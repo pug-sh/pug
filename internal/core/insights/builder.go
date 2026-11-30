@@ -1557,7 +1557,8 @@ func aggregationExpr(agg insightsv1.AggregationType, property string) (string, e
 		insightsv1.AggregationType_AGGREGATION_TYPE_MIN,
 		insightsv1.AggregationType_AGGREGATION_TYPE_MAX:
 		numeric := "toFloat64OrNull(" + chq.PropertyExpr(property) + ")"
-		//exhaustive:ignore unreachable: the outer case already narrowed to these four
+		// Unreachable: the outer case already narrowed to these four.
+		//exhaustive:ignore
 		switch agg {
 		case insightsv1.AggregationType_AGGREGATION_TYPE_SUM:
 			return "ifNull(sum(" + numeric + "), 0)", nil
@@ -1601,7 +1602,8 @@ func aggregationExprIf(cond chq.Condition, agg insightsv1.AggregationType, prope
 		insightsv1.AggregationType_AGGREGATION_TYPE_MIN,
 		insightsv1.AggregationType_AGGREGATION_TYPE_MAX:
 		numeric := "toFloat64OrNull(" + chq.PropertyExpr(property) + ")"
-		//exhaustive:ignore unreachable: the outer case already narrowed to these four
+		// Unreachable: the outer case already narrowed to these four.
+		//exhaustive:ignore
 		switch agg {
 		case insightsv1.AggregationType_AGGREGATION_TYPE_SUM:
 			return "ifNull(sumIf(" + numeric + ", " + c + "), 0)", a, nil

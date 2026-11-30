@@ -165,7 +165,8 @@ linters:
       default-signifies-exhaustive: false
       # Every proto enum carries an UNSPECIFIED zero value that a fail-closed
       # default already covers; a switch missing a real member is the signal.
-      ignore-enum-members: ".*_UNSPECIFIED$"
+      ignore-constants:
+        - ".*_UNSPECIFIED$"
       check:
         - switch
     spancheck:
