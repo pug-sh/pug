@@ -21,11 +21,11 @@ import (
 
 const googleList = "https://storage.googleapis.com/play_public/supported_devices.csv"
 
-type entry struct{ key, name string }
+type entry struct{ key, name, brands string }
 
 // A smaller table means its source was cut short or changed shape. Failing gets Leo's
 // failure issue opened, where writing it would open a pull request deleting names.
-const minAndroid, minApple = 18_000, 170
+const minAndroid, minApple = 15_000, 170
 
 func compareKeys(a, b entry) int { return strings.Compare(a.key, b.key) }
 
@@ -117,12 +117,16 @@ func appleHeader(commit, license string) string {
 	return b.String()
 }
 
-// render writes one entry per line, its key and name separated by a tab.
+// render writes one entry per line: its key, name and any brands, separated by tabs.
 func render(header, name string, entries []entry) ([]byte, error) {
 	var b bytes.Buffer
 	fmt.Fprintf(&b, "%s\npackage devicenames\n\nconst %s = `\n", header, name)
 	for _, e := range entries {
-		fmt.Fprintf(&b, "%s\t%s\n", e.key, e.name)
+		line := e.key + "\t" + e.name
+		if e.brands != "" {
+			line += "\t" + e.brands
+		}
+		fmt.Fprintln(&b, line)
 	}
 	b.WriteString("`\n")
 	return format.Source(b.Bytes())

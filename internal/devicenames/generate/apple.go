@@ -71,7 +71,7 @@ func appleNames(fsys fs.FS) ([]entry, error) {
 	}
 	out := make([]entry, 0, len(names))
 	for id, name := range names {
-		out = append(out, entry{id, name})
+		out = append(out, entry{key: id, name: name})
 	}
 	slices.SortFunc(out, compareKeys)
 	return out, nil

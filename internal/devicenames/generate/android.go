@@ -18,20 +18,45 @@ var googleColumns = []string{"Retail Branding", "Marketing Name", "Device", "Mod
 // Some rows give the markets a device was sold in where its name belongs. A refresh
 // that brings a new one shows in its diff as a device named after a place.
 var markets = []string{
-	"Africa", "AP", "APAC", "Argentina", "Asia", "Asia Pacific", "Australia", "Bangladesh",
-	"Benin", "Bolivia", "Brazil", "Canada", "Chile", "China", "Colombia", "Columbia",
-	"Czech", "Dominica", "Ecuador", "Egypt", "EMEA", "EU", "Europe", "France", "German",
-	"Germany", "Global", "Greece", "Hungary", "India", "Israel", "Italy", "Japan", "Kenya",
-	"Korea", "Kuwait", "Lithuania", "Malaysia", "Mexico", "Middle East", "MiddleEast",
-	"Morocco", "NA", "Nigeria", "North America", "Pakistan", "Paraguay", "Peru",
-	"Philippines", "Poland", "Portugal", "Romania", "Russia", "SA", "Saudi Arabia",
-	"Senegal", "South Africa", "South Korea", "Spain", "Taiwan", "Tanzania", "Thailand",
-	"Turkey", "UK", "Ukraine", "United Arab Emirates", "Uruguay", "US", "USA", "Venezuela",
-	"Vietnam",
+	"Africa", "America", "AP", "APAC", "Argentina", "Asia", "Asia Pacific", "Australia",
+	"Bangladesh", "Benin", "Bolivia", "Brazil", "Canada", "Central America", "Chile", "China",
+	"Colombia", "Columbia", "Czech", "Dominica", "Ecuador", "Egypt", "EMEA", "EU", "Europe",
+	"France", "German", "Germany", "Global", "Greece", "Hungary", "India", "Israel", "Italy",
+	"Japan", "Kenya", "Korea", "KR", "Kuwait", "LATAM", "Lithuania", "Malaysia", "Mexico",
+	"Middle East", "MiddleEast", "Morocco", "NA", "Nigeria", "North America", "PA", "Pakistan",
+	"Paraguay", "Peru", "Philippines", "Poland", "Portugal", "Romania", "Russia", "SA",
+	"Saudi Arabia", "Senegal", "South Africa", "South America", "South Korea",
+	"South of America", "Spain", "Taiwan", "Tanzania", "Thailand", "Turkey", "UK", "Ukraine",
+	"United Arab Emirates", "Uruguay", "US", "USA", "Venezuela", "Vietnam",
 }
 
-// isMarket reports whether a name holds only markets, such as Europe or EU、UK、AP.
+// Some rows give a kind of device where its name belongs.
+var placeholders = []string{
+	"Android TV", "Google Monitor", "Google TV", "Smart box", "Smart Monitor", "Smart TV", "Smartphone",
+	"Tab", "Tablet", "Tablet PC", "TV",
+}
+
+// isPlaceholder reports whether a name tells nothing of which device it is: it is
+// only a kind of device (Smart TV) or one of the model's brands (AOC for A731).
+func isPlaceholder(name string, ls []listing) bool {
+	same := func(s string) bool { return squash(s) == squash(name) }
+	return slices.ContainsFunc(placeholders, same) || slices.ContainsFunc(ls, func(l listing) bool { return same(l.brand) })
+}
+
+// squash keeps a string's letters and digits, lowercased: tabletpc for TABLET_PC.
+func squash(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			return unicode.ToLower(r)
+		}
+		return -1
+	}, s)
+}
+
+// isMarket reports whether a name holds only markets, such as Europe, EU、UK、AP or
+// LATAM and America.
 func isMarket(name string) bool {
+	name = strings.ReplaceAll(strings.ToLower(name), " and ", ",")
 	for part := range strings.FieldsFuncSeq(name, func(r rune) bool { return strings.ContainsRune(",、，/&", r) }) {
 		if !slices.ContainsFunc(markets, func(m string) bool { return strings.EqualFold(m, strings.TrimSpace(part)) }) {
 			return false
@@ -43,7 +68,7 @@ func isMarket(name string) bool {
 type listing struct{ brand, name string }
 
 // androidNames returns the name of each model code in Google's list that names one
-// device and isn't readable already.
+// device and isn't readable already, with the brands its rows give.
 func androidNames(list []byte) ([]entry, error) {
 	text, err := decodeUTF16LE(list)
 	if err != nil {
@@ -75,23 +100,39 @@ func androidNames(list []byte) ([]entry, error) {
 	}
 	var out []entry
 	for model, ls := range byModel {
-		if name, ok := oneName(model, ls); ok && !isMarket(name) {
-			out = append(out, entry{model, name})
+		if name, ok := oneName(model, ls); ok && !isMarket(name) && !isPlaceholder(name, ls) {
+			out = append(out, entry{model, name, brands(ls)})
 		}
 	}
 	slices.SortFunc(out, compareKeys)
 	return out, nil
 }
 
-// oneName returns the name all of a model's listings agree on, unless the code is
-// already one of its names but for case or underscores (A7_Plus for A7 Plus). Names
-// agree when they differ only by case or by a leading brand of one of the listings,
-// as A18 and OPPO A18 do. It keeps the longest.
+// brands returns the brands a model's rows give, each once, separated by tabs.
+func brands(ls []listing) string {
+	var out []string
+	for _, l := range ls {
+		if l.brand != "" && !slices.ContainsFunc(out, func(b string) bool { return squash(b) == squash(l.brand) }) {
+			out = append(out, l.brand)
+		}
+	}
+	slices.Sort(out)
+	return strings.Join(out, "\t")
+}
+
+// oneName returns the name all of a model's listings agree on, unless the code
+// already holds one of its names whole, ignoring case and reading underscores and
+// hyphens as spaces (A7_Plus for A7 Plus, B770S for Coolpad B770S). Names agree
+// when they differ only by case or by a leading brand of one of the listings, as
+// A18 and OPPO A18 do. It keeps the longest.
 func oneName(model string, ls []listing) (string, bool) {
-	loose := func(s string) string { return strings.ToLower(strings.ReplaceAll(s, "_", " ")) }
+	words := func(s string) string {
+		return " " + strings.Join(strings.FieldsFunc(strings.ToLower(s), func(r rune) bool { return strings.ContainsRune(" _-", r) }), " ") + " "
+	}
+	code := words(model)
 	var brands []string
 	for _, l := range ls {
-		if loose(l.name) == loose(model) {
+		if strings.Contains(code, words(l.name)) {
 			return "", false
 		}
 		if l.brand != "" {
@@ -119,14 +160,17 @@ func oneName(model string, ls []listing) (string, bool) {
 	return name, true
 }
 
-// clean trims a field and collapses its runs of spaces, counting invisible
-// characters as spaces. A field holding a backtick, which would end the generated
-// raw string, comes back empty.
+// Google's list puts a backslash before a quote or a backslash: G\'zOne.
+var unescape = strings.NewReplacer(`\\`, `\`, `\'`, `'`)
+
+// clean unescapes a field, trims it and collapses its runs of spaces, counting
+// invisible characters as spaces. A field holding a backtick, which would end the
+// generated raw string, comes back empty.
 func clean(s string) string {
 	if strings.Contains(s, "`") {
 		return ""
 	}
-	return strings.Join(strings.FieldsFunc(s, func(r rune) bool {
+	return strings.Join(strings.FieldsFunc(unescape.Replace(s), func(r rune) bool {
 		return unicode.IsSpace(r) || unicode.IsControl(r) || unicode.Is(unicode.Cf, r)
 	}), " ")
 }

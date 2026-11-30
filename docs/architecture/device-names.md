@@ -164,30 +164,38 @@ checkout of AppleDB's `deviceFiles/` that `make device-names` makes.
 The generator writes `internal/devicenames/android_gen.go`.
 
 1. Read the file as UTF-16. Trim each field and collapse runs of spaces,
-   counting invisible characters, such as a zero-width space, as spaces.
+   counting invisible characters, such as a zero-width space, as spaces. Drop
+   the backslash the list puts before a quote or a backslash (`G\'zOne`), so a
+   code reads as the device sends it.
 2. Skip rows with no model or no name, and rows with a backtick, which the
    generated Go string can't hold. One row has one: a stray backtick after
    `VOTO V2i`. A model of `unknown` counts as none: it is `Build.MODEL` on a
    device whose maker set nothing, so it names no one device.
-3. Group rows by model, exactly as written. Case matters: 101 of the table's
+3. Group rows by model, exactly as written. Case matters: 48 of the table's
    codes differ from another only by case.
-4. Skip a model whose code is one of its names, ignoring case and reading an
-   underscore as a space. The code is already readable (`Pixel 8`,
-   `moto g54 5G`, `A7 Plus` listed as `A7_Plus`). This skips 22,123 models.
+4. Skip a model whose code holds one of its names whole, ignoring case and
+   reading underscores and hyphens as spaces. The code is already readable,
+   and often names the brand the name leaves out (`Pixel 8`, `moto g54 5G`,
+   `A7 Plus` listed as `A7_Plus`, `Coolpad B770S` listed as `B770S`). This
+   skips 25,824 models.
 5. Treat two names as one when they differ only by case or by a leading brand
    that one of the model's rows names: `A18` and `OPPO A18`, or `realme 5`
    listed under both Oppo and Realme. Keep the longest, then the first in byte
    order.
 6. Skip a model that still has two names. We can't tell which device sent it.
-   This skips 1,275 models. Many are TVs and set-top boxes, but about 550 are
-   from phone and tablet makers: `MTN-NX1` is a HONOR X9d or a HONOR X9e s.
+   This skips 1,100 models. Many are TVs and set-top boxes, but not all:
+   `MTN-NX1` is a HONOR X9d or a HONOR X9e s.
 7. Skip a model whose name is a market rather than a device: `India` for
    `GIONEE F205 Pro`, `EU、UK、AP` for a TV. Some rows put the markets a device
    was sold in where its name belongs. The generator lists the ones Google's
-   list uses, and counts a name made only of them, split at commas, slashes
-   and `&`, as a market. This skips 188 models. A refresh that brings a new
-   market shows it in the pull request as a device named after a place.
-8. Keep the rest: 20,536 models.
+   list uses, and counts a name made only of them, split at commas, slashes,
+   `&` and `and`, as a market. This skips 196 models. A refresh that brings a
+   new market shows it in the pull request as a device named after a place.
+8. Skip a model whose name says nothing of which device it is: only one of its
+   brands (`AOC` for `A731`) or a kind of device (`Smart TV`, `Google TV`,
+   `TABLET_PC`), comparing letters and digits only. The generator lists the
+   kinds Google's list uses. This skips 245 models.
+9. Keep the rest: 16,757 models, each with the brands its rows list it under.
 
 ### Apple
 
@@ -220,10 +228,11 @@ The generator writes `internal/devicenames/apple_gen.go`.
   copyright and MIT notice, which the license asks for, and the commit it was
   built from. It keeps its old commit when no name changes, so a refresh that
   names nothing new leaves it alone.
-- Each table is one Go string, a code and its name per line, which
-  `internal/devicenames` reads into a map on first use.
+- Each table is one Go string with a line per code: the code, its name and,
+  for Android, the brands Google lists it under, separated by tabs.
+  `internal/devicenames` reads it into a map on first use.
 - The generator writes neither file when Google's list gives fewer than
-  18,000 models or AppleDB fewer than 170 identifiers. A list cut short or a
+  15,000 models or AppleDB fewer than 170 identifiers. A list cut short or a
   renamed field then fails the run, so Leo opens its failure issue instead of
   a pull request that deletes thousands of names.
 
@@ -291,14 +300,24 @@ Safari, `Generic Smartphone` for Firefox on Android. It calls
 6. It runs for both key types. The value comes from the event, not from the
    request's headers.
 7. The user-agent parser does the same for Android browsers that put the model
-   in the user agent. The code is uap-go's family when the user agent holds
-   the family whole (`vivo 1901`, `TECNO KI7`), and uap-go's model otherwise
-   (`SM-S918B`, whose family is `Samsung SM-S918B`). The model alone would be
-   wrong for the first kind, because uap-go drops the brand from it: `1901` is
-   a Coolpad's code. When the table knows the code, `$device` gets the name
-   instead of the family. It skips uap-go's Generic and Spider devices, whose
-   model is a placeholder such as `Smartphone` or `Tablet` that a refresh could
-   one day add as some device's code.
+   in the user agent. It looks up the model the user agent holds: the field
+   before `Build/` (`vivo 1901 Build/RP1A.200720.012`), else the platform's
+   last field (`Linux; Android 14; SM-S918B`). Failing that, it looks up
+   uap-go's family and then its model, which rewrite or drop a brand some
+   browsers add (`HTC_Mecha` becomes `HTC Mecha`, `SAMSUNG SM-S918B` and
+   `SonyLT30p` lose theirs), but only when Google lists the code under
+   uap-go's brand, comparing letters and digits only. Without that check
+   uap-go's codes name other brands' devices: `1901` from `vivo 1901` is a
+   Coolpad's, `A700` from `XOLO A700` an Acer's, and `CT3`, the family uap-go
+   writes for `Celkon CT3`, an Olive Oil's. Brands that only begin alike don't
+   match, since `Blu` begins `Bluebird` and `Le` begins `Lenovo`. Over
+   uap-core's 16,129 test user agents, the check stops 9 wrong names and loses
+   about 20 right ones, mostly old LG and Sony Ericsson phones that Google
+   lists under `LGE` and `Sony Ericsson`, which keep uap-go's family. When the
+   table knows the code, `$device` gets the name instead of the family. It
+   skips uap-go's Generic and Spider devices, whose model is a placeholder
+   such as `Smartphone` or `Tablet` that a refresh could one day add as some
+   device's code.
 
 A counter, `events.device_named_total{table=android|apple,result=hit|miss}`,
 counts the codes events are sent with. A miss is not always a gap: the
@@ -381,16 +400,17 @@ plugin's name.
 
 ## Speed
 
-Measured on 2026-11-30 on an AMD Ryzen 7 250 with Go 1.27 and the 20,536-model
+Measured on 2026-11-30 on an AMD Ryzen 7 250 with Go 1.27 and the 16,757-model
 Android table:
 
 | | Cost |
 | --- | --- |
-| Table text in the binary | 464 KB |
+| Table text in the binary | 502 KB |
 | Building the map, once per process | about 1 ms |
-| Map memory | 1.3 MB |
-| One lookup, hit or miss | 8 to 10 ns, no allocation |
-| Binary search over the sorted table, for comparison | 40 ns |
+| Map memory | 1.8 MB |
+| One lookup, hit or miss | 10 to 13 ns, no allocation |
+| One lookup under a brand, the user-agent parser's fallback | 10 ns on a miss; 120 ns and two small allocations on a hit |
+| Binary search over the sorted table, for comparison | 60 ns |
 
 The Apple table adds 181 entries. The server builds each map once, on first
 use, and only reads it after that. A lookup is one map read per Android or iOS
@@ -492,25 +512,32 @@ sends the model only as `$device`, so on web events the name replaces the code.
 
 - Android generator: one inline sample per shape. UTF-16 with a BOM, a quoted
   field with a comma, spaces and invisible characters, an empty name, a
-  backtick, a code that is its own name, the same but for case or an
-  underscore, a market and a list of markets for a name, `unknown` for a code,
-  two names that differ by a brand, one name under two brands, two different
-  names. It refuses a file that isn't UTF-16 and one whose columns changed.
+  backslash before a quote, a backtick, a code that is its own name, the same
+  but for case or an underscore, a code that is a brand and its name, a brand
+  and a kind of device for a name, a market, a list of markets and markets
+  joined by `and` for a name, `unknown` for a code, two names that differ by a
+  brand, one name under two brands, kept with both, and two different names.
+  It refuses a file that isn't UTF-16 and one whose columns changed.
 - Apple generator: one inline sample per shape. An identifier as a string and
   as a list, a Wi-Fi name, a carrier variant, a storage variant, an unreleased
   device, and a device that is not an iPhone, iPad or iPod. It refuses two
   names for one identifier, and keeps the file's commit when no name changes,
   returning the commit the file names.
-- Both generated tables are sorted and repeat no key.
+- Both generated tables are sorted, repeat no key and leave no field empty.
 - `devicenames.Android` and `devicenames.Apple`: a hit, a miss, exact case.
+  `devicenames.AndroidFrom`: the brand Google lists, in another case, another
+  brand, and none.
 - `enrichDevice`: one event per way an SDK sends the code, with codes a
   refresh won't move (`SM-S918B`, `iPhone17,1`, `KFTRWI`, `iPhone`), an event
   from another OS, and one with no code. An app's `$device` of `SM-S918B`
   beside a `$deviceModel` of `KFTRWI` stays, which fails if the key is read
   from the wrong property or a miss overwrites `$device`. A private-key batch
   through `BatchCreate` gets its name too.
-- The parser: a user agent with a known model, one with an unknown model, and
-  two whose brand uap-go splits off the model (`TECNO KI7`, `vivo 1901`).
+- The parser: a user agent with a known model, one with an unknown model, two
+  whose brand uap-go splits off the model (`TECNO KI7`, `vivo 1901`), the
+  second sent with an underscore (`vivo_1901`), a family uap-go cut the brand
+  from (`Celkon CT3`), one it rewrote (`HTC_Mecha`), and a model after the
+  brand Samsung Internet adds (`SAMSUNG SM-S918B`).
 - A benchmark for the lookup.
 
 ## Files
@@ -518,12 +545,12 @@ sends the model only as `$device`, so on web events the name replaces the code.
 | File | Change |
 | --- | --- |
 | `internal/devicenames/generate/` | new: the generator |
-| `internal/devicenames/devicenames.go` | new: `Android`, `Apple`, and the maps built on first use |
+| `internal/devicenames/devicenames.go` | new: `Android`, `AndroidFrom`, `Apple`, and the maps built on first use |
 | `internal/devicenames/android_gen.go` | new, generated: the Android table |
 | `internal/devicenames/apple_gen.go` | new, generated: the Apple table |
 | `internal/autoprop/autoprop.go` | `PropDeviceModel` |
 | `internal/app/server/rpc/sdk/events/handler.go` | `enrichDevice` and its counter |
-| `internal/useragent/normalize.go` | names uap-go's model |
+| `internal/useragent/normalize.go` | names the model an Android user agent holds |
 | `Makefile` | a `device-names` target, with the AppleDB sparse checkout |
 | `docs/architecture/ingestion.md` | one bullet |
 

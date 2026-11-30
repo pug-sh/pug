@@ -25,11 +25,11 @@ func TestAppleNames(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []entry{
-		{"iPad13,11", "iPad Pro 12.9-inch (5th generation)"},
-		{"iPad16,3", "iPad Pro 11-inch (M4)"},
-		{"iPad17,2", "iPad Pro 11-inch (M5)"},
-		{"iPad2,2", "iPad 2"},
-		{"iPhone17,1", "iPhone 16 Pro"},
+		{key: "iPad13,11", name: "iPad Pro 12.9-inch (5th generation)"},
+		{key: "iPad16,3", name: "iPad Pro 11-inch (M4)"},
+		{key: "iPad17,2", name: "iPad Pro 11-inch (M5)"},
+		{key: "iPad2,2", name: "iPad 2"},
+		{key: "iPhone17,1", name: "iPhone 16 Pro"},
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("got %q, want %q", got, want)
@@ -48,7 +48,7 @@ func TestAppleNamesRefusesTwoNamesForOneIdentifier(t *testing.T) {
 
 func TestWriteAppleKeepsTheCommitWhenNoNameChanges(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "apple_gen.go")
-	names := []entry{{"iPhone17,1", "iPhone 16 Pro"}}
+	names := []entry{{key: "iPhone17,1", name: "iPhone 16 Pro"}}
 	for _, step := range []struct {
 		commit string
 		names  []entry
@@ -56,7 +56,7 @@ func TestWriteAppleKeepsTheCommitWhenNoNameChanges(t *testing.T) {
 	}{
 		{"aaa", names, "aaa"},
 		{"bbb", names, "aaa"},
-		{"bbb", append(names, entry{"iPhone17,2", "iPhone 16 Pro Max"}), "bbb"},
+		{"bbb", append(names, entry{key: "iPhone17,2", name: "iPhone 16 Pro Max"}), "bbb"},
 	} {
 		commit, err := writeApple(path, step.commit, "MIT License", step.names)
 		if err != nil {

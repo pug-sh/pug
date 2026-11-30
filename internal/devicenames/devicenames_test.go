@@ -1,6 +1,7 @@
 package devicenames
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -9,14 +10,14 @@ func TestTablesAreSortedAndRepeatNoCode(t *testing.T) {
 	for table, text := range map[string]string{"android": androidTable, "apple": appleTable} {
 		prev := ""
 		for line := range strings.Lines(strings.TrimPrefix(text, "\n")) {
-			code, name, ok := strings.Cut(strings.TrimSuffix(line, "\n"), "\t")
-			if !ok || code == "" || name == "" || strings.Contains(name, "\t") {
+			fields := strings.Split(strings.TrimSuffix(line, "\n"), "\t")
+			if len(fields) < 2 || slices.Contains(fields, "") || table == "apple" && len(fields) > 2 {
 				t.Errorf("%s: malformed line %q", table, line)
 			}
-			if code <= prev {
-				t.Errorf("%s: %q follows %q", table, code, prev)
+			if fields[0] <= prev {
+				t.Errorf("%s: %q follows %q", table, fields[0], prev)
 			}
-			prev = code
+			prev = fields[0]
 		}
 	}
 }
@@ -36,6 +37,14 @@ func TestLookups(t *testing.T) {
 	} {
 		if got, ok := tt.lookup(tt.code); got != tt.want || ok != (tt.want != "") {
 			t.Errorf("lookup(%q) = %q, %v; want %q", tt.code, got, ok, tt.want)
+		}
+	}
+}
+
+func TestAndroidFrom(t *testing.T) {
+	for brand, want := range map[string]string{"Samsung": "Galaxy S23 Ultra", "SAMSUNG": "Galaxy S23 Ultra", "Huawei": "", "": ""} {
+		if got, ok := AndroidFrom(brand, "SM-S918B"); got != want || ok != (want != "") {
+			t.Errorf("AndroidFrom(%q, SM-S918B) = %q, %v; want %q", brand, got, ok, want)
 		}
 	}
 }
