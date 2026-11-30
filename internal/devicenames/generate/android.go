@@ -30,10 +30,10 @@ var markets = []string{
 	"United Arab Emirates", "Uruguay", "US", "USA", "Venezuela", "Vietnam",
 }
 
-// Some rows give a kind of device, or TBD, where its name belongs.
+// Some rows give a kind of device where its name belongs.
 var placeholders = []string{
 	"Android TV", "Google Monitor", "Google TV", "Smart box", "Smart Monitor", "Smart TV", "Smartphone",
-	"Tab", "Tablet", "Tablet PC", "TBD", "TV",
+	"Tab", "Tablet", "Tablet PC", "TV",
 }
 
 // isPlaceholder reports whether a name tells nothing of which device it is: it is
@@ -93,8 +93,8 @@ func androidNames(list []byte) ([]entry, error) {
 			return nil, err
 		}
 		model, l := clean(rec[3]), listing{brand: clean(rec[0]), name: clean(rec[1])}
-		// unknown is Build.MODEL on a device whose maker set none.
-		if model != "" && model != "unknown" && l.name != "" {
+		// unknown is Build.MODEL on a device whose maker set none, and TBD a name not given yet.
+		if model != "" && model != "unknown" && l.name != "" && !strings.EqualFold(l.name, "TBD") {
 			byModel[model] = append(byModel[model], l)
 		}
 	}

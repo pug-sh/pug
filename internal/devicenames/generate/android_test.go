@@ -28,6 +28,7 @@ func TestAndroidNames(t *testing.T) {
 		{"spaces and invisible characters", []string{"\"Samsung\",\" Galaxy S23  Ultra\u200b\",\"dm3q\",\"SM-S918B\""}, []entry{{"SM-S918B", "Galaxy S23 Ultra", "Samsung"}}},
 		{"a backslash before a quote", []string{`"NEC","Casio G\'zOne Commando","C771","C771"`}, []entry{{"C771", "Casio G'zOne Commando", "NEC"}}},
 		{"empty name", []string{`"Acme","","acme1","ACME1"`}, nil},
+		{"TBD beside a name", []string{`"TCL","TBD","Apollo84GBoostR","9132S"`, `"TCL","TCL TAB Lite","Apollo84GBoostR","9132S"`}, []entry{{"9132S", "TCL TAB Lite", "TCL"}}},
 		{"backtick", []string{"\"Voto\",\"VOTO V2i`\",\"VOTO_V2i\",\"VOTO V2\""}, nil},
 		{"code is its own name", []string{`"Google","Pixel 8","shiba","Pixel 8"`}, nil},
 		{"code is its own name but for case", []string{`"Datsun","Datsun_D5500","D5500","DATSUN_D5500"`}, nil},

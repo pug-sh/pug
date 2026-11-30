@@ -170,7 +170,9 @@ The generator writes `internal/devicenames/android_gen.go`.
 2. Skip rows with no model or no name, and rows with a backtick, which the
    generated Go string can't hold. One row has one: a stray backtick after
    `VOTO V2i`. A model of `unknown` counts as none: it is `Build.MODEL` on a
-   device whose maker set nothing, so it names no one device.
+   device whose maker set nothing, so it names no one device. A name of `TBD`
+   counts as none too, so a model's other rows still name it: `9132S` is a
+   `TCL TAB Lite`.
 3. Group rows by model, exactly as written. Case matters: 48 of the table's
    codes differ from another only by case.
 4. Skip a model whose code holds one of its names whole, ignoring case and
@@ -183,7 +185,7 @@ The generator writes `internal/devicenames/android_gen.go`.
    listed under both Oppo and Realme. Keep the longest, then the first in byte
    order.
 6. Skip a model that still has two names. We can't tell which device sent it.
-   This skips 1,100 models. Many are TVs and set-top boxes, but not all:
+   This skips 1,099 models. Many are TVs and set-top boxes, but not all:
    `MTN-NX1` is a HONOR X9d or a HONOR X9e s.
 7. Skip a model whose name is a market rather than a device: `India` for
    `GIONEE F205 Pro`, `EU、UK、AP` for a TV. Some rows put the markets a device
@@ -192,10 +194,13 @@ The generator writes `internal/devicenames/android_gen.go`.
    `&` and `and`, as a market. This skips 196 models. A refresh that brings a
    new market shows it in the pull request as a device named after a place.
 8. Skip a model whose name says nothing of which device it is: only one of its
-   brands (`AOC` for `A731`), a kind of device (`Smart TV`, `Google TV`,
-   `TABLET_PC`) or `TBD`, comparing letters and digits only. The generator
-   lists the ones Google's list uses. This skips 259 models.
-9. Keep the rest: 16,743 models, each with the brands its rows list it under.
+   brands (`AOC` for `A731`) or a kind of device (`Smart TV`, `Google TV`,
+   `TABLET_PC`), comparing letters and digits only. The generator lists the
+   kinds Google's list uses. Unlike `TBD` rows, rows that give a kind of device
+   still count as names, because they show when brands share a code:
+   `POLYTRON 2K` is HKC's `Google TV` and Polytron's `R3GS`. This skips 245
+   models.
+9. Keep the rest: 16,744 models, each with the brands its rows list it under.
 
 ### Apple
 
@@ -400,7 +405,7 @@ plugin's name.
 
 ## Speed
 
-Measured on 2026-11-30 on an AMD Ryzen 7 250 with Go 1.27 and the 16,743-model
+Measured on 2026-11-30 on an AMD Ryzen 7 250 with Go 1.27 and the 16,744-model
 Android table:
 
 | | Cost |
@@ -511,8 +516,8 @@ sends the model only as `$device`, so on web events the name replaces the code.
 ## Tests
 
 - Android generator: one inline sample per shape. UTF-16 with a BOM, a quoted
-  field with a comma, spaces and invisible characters, an empty name, a
-  backslash before a quote, a backtick, a code that is its own name, the same
+  field with a comma, spaces and invisible characters, an empty name, `TBD`
+  beside a name, a backslash before a quote, a backtick, a code that is its own name, the same
   but for case or an underscore, a code that is a brand and its name, a brand
   and a kind of device for a name, a market, a list of markets and markets
   joined by `and` for a name, `unknown` for a code, two names that differ by a
