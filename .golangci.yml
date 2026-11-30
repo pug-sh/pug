@@ -225,6 +225,12 @@ linters:
         text: G304
         linters:
           - gosec
+      # Same reason again: the device-names generator reads the AppleDB checkout
+      # and its own output, and no image ships it.
+      - path: ^internal/devicenames/generate/
+        text: G304
+        linters:
+          - gosec
       # G101 fires on apiKeyGenCachePrefix, a Redis key prefix, not a secret.
       - path: ^internal/core/projects/repo\.go$
         text: G101

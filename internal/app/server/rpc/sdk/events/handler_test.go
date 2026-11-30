@@ -501,6 +501,64 @@ func TestEnrichUserAgent(t *testing.T) {
 	})
 }
 
+func TestEnrichDevice(t *testing.T) {
+	osKey, deviceKey, modelKey := useragent.PropOS, useragent.PropDevice, autoprop.PropDeviceModel
+	for _, tt := range []struct {
+		name       string
+		props      map[string]string
+		wantDevice string
+	}{
+		{"android sdk", map[string]string{osKey: "Android", deviceKey: "SM-S918B", modelKey: "SM-S918B"}, "Galaxy S23 Ultra"},
+		{"flutter on android", map[string]string{osKey: "android", modelKey: "SM-S918B"}, "Galaxy S23 Ultra"},
+		{"chrome on android", map[string]string{osKey: "Android", deviceKey: "SM-S918B"}, "Galaxy S23 Ultra"},
+		{"android sdk, a code the table lacks", map[string]string{osKey: "Android", deviceKey: "KFTRWI", modelKey: "KFTRWI"}, "KFTRWI"},
+		{"a device the app set", map[string]string{osKey: "Android", deviceKey: "Kiosk 4", modelKey: "SM-S918B"}, "Kiosk 4"},
+		{"a device the app set to a known code", map[string]string{osKey: "Android", deviceKey: "SM-S918B", modelKey: "KFTRWI"}, "SM-S918B"},
+		{"flutter on a fire tablet", map[string]string{osKey: "android", modelKey: "KFTRWI"}, "KFTRWI"},
+		{"ios sdk", map[string]string{osKey: "iOS", deviceKey: "iPhone17,1", modelKey: "iPhone17,1"}, "iPhone 16 Pro"},
+		{"flutter on ios", map[string]string{osKey: "ios", modelKey: "iPhone17,1"}, "iPhone 16 Pro"},
+		{"safari on an iphone", map[string]string{osKey: "iOS", deviceKey: "iPhone"}, "iPhone"},
+		{"another os", map[string]string{osKey: "Windows", modelKey: "SM-S918B"}, ""},
+		{"no code", map[string]string{osKey: "Android"}, ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			event := &eventsv1.Event{AutoProperties: propMap(tt.props)}
+			enrichDevice(context.Background(), []*eventsv1.Event{event})
+			want := maps.Clone(tt.props)
+			if tt.wantDevice != "" {
+				want[deviceKey] = tt.wantDevice
+			}
+			assertProps(t, event, want)
+		})
+	}
+}
+
+// The code comes from the event, so a private-key relay's events are named too.
+func TestBatchCreateWiresDeviceEnricher(t *testing.T) {
+	js := &stubJetStream{}
+	s := &Server{publisher: coreevents.NewPublisher(js), geoProvider: stubProvider{}}
+	event := testConsentedEvent("u1")
+	event.AutoProperties = propMap(map[string]string{
+		useragent.PropOS:         "Android",
+		useragent.PropDevice:     "SM-S918B",
+		autoprop.PropDeviceModel: "SM-S918B",
+	})
+	ctx := authn.SetInfo(context.Background(), &rpc.Principal{
+		AuthType: rpc.AuthTypePrivateKey,
+		Project:  &dbread.Project{ID: "test-project"},
+	})
+	if _, err := s.BatchCreate(ctx, connect.NewRequest(&eventsv1.BatchCreateRequest{Events: []*eventsv1.Event{event}})); err != nil {
+		t.Fatalf("BatchCreate: %v", err)
+	}
+	var batch eventsv1.EventBatch
+	if err := proto.Unmarshal(js.data, &batch); err != nil {
+		t.Fatalf("unmarshal published batch: %v", err)
+	}
+	if got := propString(batch.GetEvents()[0].AutoProperties[useragent.PropDevice]); got != "Galaxy S23 Ultra" {
+		t.Errorf("published $device = %q, want Galaxy S23 Ultra; is enrichDevice still wired into BatchCreate?", got)
+	}
+}
+
 func TestEnrichBotScore(t *testing.T) {
 	tests := []struct {
 		name      string

@@ -37,6 +37,7 @@ const (
 	PropScreenHeight = "$screenHeight"
 	PropMobile       = "$mobile"
 	PropPlatform     = "$platform"
+	PropDeviceModel  = "$deviceModel"
 	// Server-only: enrichBot strips client-sent values before tagging.
 	PropBot       = "$bot"
 	PropBotReason = "$bot_reason"

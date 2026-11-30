@@ -1,6 +1,7 @@
 package events
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -28,6 +29,7 @@ import (
 	coreevents "github.com/pug-sh/pug/internal/core/events"
 	"github.com/pug-sh/pug/internal/crawler"
 	"github.com/pug-sh/pug/internal/deps/telemetry"
+	"github.com/pug-sh/pug/internal/devicenames"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	eventsv1 "github.com/pug-sh/pug/internal/gen/proto/sdk/events/v1"
 	"github.com/pug-sh/pug/internal/gen/proto/sdk/events/v1/eventsv1connect"
@@ -51,6 +53,7 @@ var (
 	cookielessSessionDegradedCounter metric.Int64Counter
 	cookielessIdentitySourceCounter  metric.Int64Counter
 	botTaggedCounter                 metric.Int64Counter
+	deviceNamedCounter               metric.Int64Counter
 	acceptedCounter                  metric.Int64Counter
 	invalidDroppedCounter            metric.Int64Counter
 )
@@ -84,6 +87,10 @@ func init() {
 	botTaggedCounter, _ = meter.Int64Counter(
 		"events.bot_tagged_total",
 		metric.WithDescription("Events tagged $bot=true at ingest. signal=user_agent: the User-Agent matched the crawler-user-agents list ($bot_reason is the crawler's name, e.g. HeadlessChrome). signal=asn: X-Pug-ASN named a datacenter-only network ($bot_reason=asn:<n>). signal=screen: the event reported headless Chrome's default 800x600 screen ($bot_reason=screen:800x600). Only $platform=web events on public-key requests are ever tagged; nothing is dropped."),
+	)
+	deviceNamedCounter, _ = meter.Int64Counter(
+		"events.device_named_total",
+		metric.WithDescription("Android and iOS events sent with a device code ($deviceModel, else $device), by table=android|apple and whether the table named it, result=hit|miss. A miss is not always a gap: the Android table leaves out codes that read as names already, such as Pixel 8, and codes two devices share, so its miss rate follows the mix of phones sending events. An SDK that sends names rather than codes counts as misses too."),
 	)
 	acceptedCounter, _ = meter.Int64Counter(
 		"events.accepted_total",
@@ -260,6 +267,7 @@ func (s *Server) BatchCreate(
 		return batchResponse(0, drops, invalid), nil
 	}
 	s.enrichGeo(ctx, projectID, principal.AuthType, req.Header(), events)
+	enrichDevice(ctx, events)
 	s.enrichUserAgent(ctx, projectID, principal.AuthType, req.Header(), events)
 	s.enrichBot(ctx, projectID, principal.AuthType, req.Header(), events)
 	s.enrichBotScore(ctx, projectID, principal.AuthType, req.Header(), events)
@@ -310,6 +318,49 @@ func dropInvalid(ctx context.Context, projectID string, authType rpc.AuthType, e
 		))
 	}
 	return kept, invalid
+}
+
+// enrichDevice names $device from an Android or iOS event's code: its $deviceModel,
+// else its $device. A $device the app set to anything but the code stays. It runs
+// before enrichUserAgent, so the counter sees only codes the event was sent with.
+func enrichDevice(ctx context.Context, events []*eventsv1.Event) {
+	type tally struct{ table, result string }
+	counts := make(map[tally]int64, 4)
+	for _, event := range events {
+		var table string
+		var lookup func(string) (string, bool)
+		switch osName := autoPropString(event.AutoProperties, useragent.PropOS); {
+		case strings.EqualFold(osName, "android"):
+			table, lookup = "android", devicenames.Android
+		case strings.EqualFold(osName, "ios"):
+			table, lookup = "apple", devicenames.Apple
+		default:
+			continue
+		}
+		device := autoPropString(event.AutoProperties, useragent.PropDevice)
+		code := cmp.Or(autoPropString(event.AutoProperties, autoprop.PropDeviceModel), device)
+		if code == "" {
+			continue
+		}
+		name, ok := lookup(code)
+		if ok {
+			counts[tally{table, "hit"}]++
+		} else {
+			counts[tally{table, "miss"}]++
+			name = code
+		}
+		if device == "" || ok && device == code {
+			event.AutoProperties[useragent.PropDevice] = &commonv1.PropertyValue{
+				Value: &commonv1.PropertyValue_StringValue{StringValue: name},
+			}
+		}
+	}
+	for t, n := range counts {
+		deviceNamedCounter.Add(ctx, n, metric.WithAttributes(
+			attribute.String("table", t.table),
+			attribute.String("result", t.result),
+		))
+	}
 }
 
 // Scoped to public-key requests: on a private-key request the User-Agent is the

@@ -6,6 +6,8 @@ import (
 	"strings"
 
 	uaparser "github.com/ua-parser/uap-go/uaparser"
+
+	"github.com/pug-sh/pug/internal/devicenames"
 )
 
 var browserFamilyNames = map[string]string{
@@ -108,6 +110,42 @@ func osVersion(os *uaparser.Os, ua string) string {
 	return v
 }
 
+// deviceName names the model an Android browser sends, looking up the model the
+// User-Agent holds as an SDK's is. Failing that it looks up uap-go's family, then
+// its model, which rewrite or drop the brand some browsers add (HTC_Sensation_Z710e,
+// SAMSUNG GT-P3100, SonyLT30p), but only from a brand Google lists that code under:
+// the A700 of XOLO A700 is an Acer's. A Generic or Spider device's model is a
+// placeholder, such as Smartphone or Tablet.
+func deviceName(d *uaparser.Device, osFamily, ua string) string {
+	if osFamily == "Android" && d.Brand != "Generic" && d.Brand != "Spider" {
+		if name, ok := devicenames.Android(androidModel(ua)); ok {
+			return name
+		}
+		for _, code := range []string{d.Family, d.Model} {
+			if name, ok := devicenames.AndroidFrom(d.Brand, code); ok {
+				return name
+			}
+		}
+	}
+	return d.Family
+}
+
+// androidModel returns the model an Android User-Agent holds: the field before
+// Build/ (vivo 1901 Build/RP1A.200720.012), else the platform's last field
+// (Linux; Android 14; SM-S918B).
+func androidModel(ua string) string {
+	_, platform, _ := strings.Cut(ua, "(")
+	platform, _, _ = strings.Cut(platform, ")")
+	var last string
+	for field := range strings.SplitSeq(platform, ";") {
+		if model, _, ok := strings.Cut(field, " Build/"); ok {
+			return strings.TrimSpace(model)
+		}
+		last = field
+	}
+	return strings.TrimSpace(last)
+}
+
 func inferMobile(ua, osFamily string) string {
 	switch osFamily {
 	case "iOS":
@@ -147,7 +185,7 @@ func propertiesFromUAParser(client *uaparser.Client, ua string) Properties {
 	}
 
 	if client.Device.Family != "" && client.Device.Family != "Other" && !isReducedAndroid(ua) {
-		props[PropDevice] = client.Device.Family
+		props[PropDevice] = deviceName(client.Device, osFamily, ua)
 	}
 
 	if len(props) == 0 {
