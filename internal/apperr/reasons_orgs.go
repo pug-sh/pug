@@ -15,7 +15,6 @@ var (
 	ReasonCannotLeaveAsLastMember  = codes.add("CANNOT_LEAVE_AS_LAST_MEMBER")
 	ReasonInvitationNotFound       = codes.add("INVITATION_NOT_FOUND")
 	ReasonInvitationNotPending     = codes.add("INVITATION_NOT_PENDING")
-	ReasonInvitationExpired        = codes.add("INVITATION_EXPIRED")
 	ReasonInvitationAlreadyPending = codes.add("INVITATION_ALREADY_PENDING")
 	ReasonInvitationWrongEmail     = codes.add("INVITATION_WRONG_EMAIL")
 	ReasonInvitationSendLimit      = codes.add("INVITATION_SEND_LIMIT")

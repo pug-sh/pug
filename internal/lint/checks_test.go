@@ -16,12 +16,29 @@ import (
 // up consumers schema/nats/consumers.yaml never declared. Listed verbatim so
 // drift fails the build in either direction — a new finding, or one of these
 // disappearing because the package was deleted rather than shipped. Their RPC
-// handlers (rpc/shared/campaigns, rpc/sdk/devices) are parked too but pinned by
-// nothing; no check covers an unmounted handler.
+// handlers (rpc/shared/campaigns, rpc/shared/delivery, rpc/sdk/devices) and the
+// helpers only parked code calls are parked too; deadcode pins them, and
+// unreferenced pins a device query held for them.
 var knownFindings = map[string][]string{
+	"deadcode": {
+		"internal/app/server/rpc/sdk/devices/handler.go: unreachable: NewServer, Server.Subscribe, Server.UpdateStatus, Server.UpdateToken",
+		"internal/app/server/rpc/shared/campaigns/handler.go: unreachable: server.BatchGet, server.Delete, server.Update, NewServer",
+		"internal/app/server/rpc/shared/delivery/handler.go: unreachable: Server.RecordEvent, NewServer",
+		"internal/app/workers/campaigns/processor.go: unreachable: NewWorker, Worker.ProcessMessage",
+		"internal/app/workers/campaigns/worker.go: unreachable: Run, StartWorker",
+		"internal/app/workers/devices/worker.go: unreachable: Run, StartWorker",
+		"internal/app/workers/scheduler/scheduler.go: unreachable: Run, StartWorker, Scheduler.pollAndPublish, init#1",
+		"internal/core/campaigns/service.go: unreachable: Service.UpdateCampaign, Service.ProjectExistsForOrgMember",
+		"internal/core/delivery/fcm.go: unreachable: NewFCMService",
+		"internal/core/delivery/router.go: unreachable: NewRouter",
+		"internal/deps/postgres/types.go: unreachable: TimestampToTimestamptz",
+	},
 	"nats-consumer-declared": {
 		`internal/app/workers/campaigns/worker.go: consumer "campaign-processor-durable" is not declared in schema/nats/consumers.yaml`,
 		`internal/app/workers/devices/worker.go: consumer "device-processor-durable" is not declared in schema/nats/consumers.yaml`,
+	},
+	"unreferenced": {
+		"internal/gen/repo/dbread/profile_devices.sql.go: unreferenced: Queries.GetProfileDevicesByProfileID",
 	},
 	"worker-reachable": {
 		"internal/app/workers/campaigns: declares an entrypoint but no cmd/pug command imports it",
@@ -80,6 +97,8 @@ insert into billing_meter_periods (org_id) values (@org_id);
 -- name: UpsertRetentionState :exec
 insert into retention_state (org_id) values (@org_id);
 `
+
+const fixtureGoMod = "module fixture\n\ngo 1.27\n"
 
 func TestChecksDetectViolations(t *testing.T) {
 	tests := []struct {
@@ -415,6 +434,109 @@ func TestChecksDetectViolations(t *testing.T) {
 				"internal/core/x/a_test.go": "package x\n\nconst src = `//exhaustive:ignore`\n",
 			},
 			want: "",
+		},
+		{
+			check: "deadcode",
+			files: map[string]string{
+				"go.mod":  fixtureGoMod,
+				"main.go": "package main\n\nfunc main() {}\n\nfunc orphan() {}\n",
+			},
+			want: "main.go: unreachable: orphan",
+		},
+		{
+			check: "deadcode",
+			files: map[string]string{
+				"go.mod":       fixtureGoMod,
+				"main.go":      "package main\n\nfunc main() {}\n\nfunc helper() {}\n",
+				"main_test.go": "package main\n\nimport \"testing\"\n\nfunc TestHelper(t *testing.T) { helper() }\n",
+			},
+			want: "",
+		},
+		{
+			check: "unreferenced",
+			files: map[string]string{
+				"go.mod": fixtureGoMod,
+				"a/a.go": "package a\n\nconst Orphan = 1\n",
+			},
+			want: "a/a.go: unreferenced: Orphan",
+		},
+		{
+			check: "unreferenced",
+			files: map[string]string{
+				"go.mod":      fixtureGoMod,
+				"a/a.go":      "package a\n\nconst Helper = 1\n",
+				"a/a_test.go": "package a\n\nimport \"testing\"\n\nfunc TestHelper(t *testing.T) { _ = Helper }\n",
+			},
+			want: "",
+		},
+		{
+			check: "unreferenced",
+			files: map[string]string{
+				"go.mod": fixtureGoMod,
+				// A const block is one enum or registry, kept whole by any member.
+				"a/a.go": "package a\n\nconst (\n\tKindA = \"a\"\n\tKindB = \"b\"\n)\n\nfunc F() string { return KindA }\n",
+			},
+			want: "",
+		},
+		{
+			check: "unreferenced",
+			files: map[string]string{
+				"go.mod": fixtureGoMod,
+				"a/a.go": "package a\n\nconst (\n\tPublic  = 1\n\tprivate = 2\n)\n\nfunc F() int { return private }\n",
+			},
+			want: "",
+		},
+		{
+			check: "unreferenced",
+			files: map[string]string{
+				"go.mod": fixtureGoMod,
+				// A sibling's use does not keep the block.
+				"a/a.go": "package a\n\nconst (\n\tbase   = 1\n\tPublic = base + 1\n)\n",
+			},
+			want: "a/a.go: unreferenced: Public",
+		},
+		{
+			check: "unreferenced",
+			files: map[string]string{
+				"go.mod": fixtureGoMod,
+				// An unkeyed literal, here an elided &T{1}, sets a field without naming it.
+				"a/a.go": "package a\n\ntype T struct {\n\tValue int\n}\n\nvar _ = []*T{{1}}\n",
+			},
+			want: "",
+		},
+		{
+			check: "unreferenced",
+			files: map[string]string{
+				"go.mod": fixtureGoMod,
+				"a/a.go": "package a\n\ntype T struct {\n\tUsed int\n\tDead int\n}\n\nfunc F() int { return T{}.Used }\n",
+			},
+			want: "a/a.go: unreferenced: T.Dead",
+		},
+		{
+			check: "unreferenced",
+			files: map[string]string{
+				"go.mod": fixtureGoMod,
+				// Decoding fills a tagged field without naming it.
+				"a/a.go": "package a\n\ntype T struct {\n\tSchema string `json:\"$schema\"`\n}\n\nvar _ T\n",
+			},
+			want: "",
+		},
+		{
+			check: "unreferenced",
+			files: map[string]string{
+				"go.mod": fixtureGoMod,
+				// Its own receiver is not a use: nothing can call M without a T.
+				"a/a.go": "package a\n\ntype T struct{}\n\nfunc (T) M() {}\n",
+			},
+			want: "a/a.go: unreferenced: T",
+		},
+		{
+			check: "unreferenced",
+			files: map[string]string{
+				"go.mod":      fixtureGoMod,
+				"db/a.sql.go": "// Code generated by sqlc. DO NOT EDIT.\n// source: a.sql\n\npackage db\n\ntype Queries struct{}\n\nfunc (q *Queries) GetThing() {}\n",
+			},
+			want: "db/a.sql.go: unreferenced: Queries.GetThing",
 		},
 	}
 

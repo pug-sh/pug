@@ -26,10 +26,6 @@ type Seeder struct {
 	deps *deps
 }
 
-func NewSeeder(deps *deps) *Seeder {
-	return &Seeder{deps: deps}
-}
-
 // nonFiniteWarned rate-limits the non-finite-float warning to one log per
 // property key so a future generator formula that starts emitting NaN/Inf
 // surfaces without flooding the insert path.

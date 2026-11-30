@@ -11,6 +11,20 @@ updates:
     schedule:
       interval: "monthly"
     open-pull-requests-limit: 10
+    # The tools in go.mod's tool block are required as `// indirect`, which
+    # Dependabot skips unless named here.
+    allow:
+      - dependency-type: "direct"
+      - dependency-name: "github.com/bufbuild/buf"
+        dependency-type: "all"
+      - dependency-name: "github.com/golangci/golangci-lint/v2"
+        dependency-type: "all"
+      - dependency-name: "github.com/pseudomuto/protoc-gen-doc"
+        dependency-type: "all"
+      - dependency-name: "github.com/sqlc-dev/sqlc"
+        dependency-type: "all"
+      - dependency-name: "golang.org/x/vuln"
+        dependency-type: "all"
     labels:
       - "dependencies"
       - "go"

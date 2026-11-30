@@ -9,27 +9,6 @@ import (
 	"context"
 )
 
-const getOrgInvitationByToken = `-- name: GetOrgInvitationByToken :one
-select create_time, email, expires_at, id, inviter_id, org_id, role, status, token from org_invitations where token = $1
-`
-
-func (q *Queries) GetOrgInvitationByToken(ctx context.Context, token string) (OrgInvitation, error) {
-	row := q.db.QueryRow(ctx, getOrgInvitationByToken, token)
-	var i OrgInvitation
-	err := row.Scan(
-		&i.CreateTime,
-		&i.Email,
-		&i.ExpiresAt,
-		&i.ID,
-		&i.InviterID,
-		&i.OrgID,
-		&i.Role,
-		&i.Status,
-		&i.Token,
-	)
-	return i, err
-}
-
 const getOrgInvitationEmailContextByID = `-- name: GetOrgInvitationEmailContextByID :one
 select
   oi.id,

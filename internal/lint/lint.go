@@ -17,8 +17,9 @@ const (
 	telemetryPkg = "github.com/pug-sh/pug/internal/deps/telemetry"
 )
 
-// A Check is a convention over an artifact the Go AST cannot see: SQL files,
-// migrations, the NATS schema, .proto files, the CLI wiring.
+// A Check is a convention a per-package analyzer cannot see: SQL files,
+// migrations, the NATS schema, .proto files, the CLI wiring, or references
+// across the whole module.
 type Check struct {
 	Name string
 	Doc  string
@@ -45,5 +46,7 @@ func Checks() []Check {
 		{"depguard-targets-exist", "every depguard glob and denied package names a real path; depguard reports nothing when a pattern matches no file", checkDepguardTargets},
 		{"property-pattern-pinned", "property fields keep the pattern that makes PropertyExpr injection-safe", checkPropertyPattern},
 		{"exhaustive-ignore-not-in-tests", "//exhaustive:ignore in a _test.go silences exhaustive where the analyzer cannot see it", checkExhaustiveIgnoreInTests},
+		{"deadcode", "every function is reachable from a binary or a test; deadcode -test is the source of truth", checkDeadcode},
+		{"unreferenced", "every exported constant, variable, type and field, and every sqlc query, is referenced from a binary or a test; deadcode covers functions", checkUnreferenced},
 	}
 }

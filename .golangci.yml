@@ -206,11 +206,12 @@ linters:
     paths:
       - internal/gen
     rules:
-      # The convention checks read repo files by construction, and this package
-      # never links into a binary, so file-inclusion and symlink-TOCTOU findings
-      # have nothing to warn about here.
+      # The convention checks read repo files and run the module's own tools by
+      # construction, and this package never links into a binary, so
+      # file-inclusion, symlink-TOCTOU and subprocess findings have nothing to
+      # warn about here.
       - path: ^internal/lint/
-        text: G304|G122
+        text: G304|G122|G204
         linters:
           - gosec
       # Fake demo traffic needs no crypto randomness; the per-user PCG streams

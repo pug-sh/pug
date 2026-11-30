@@ -590,15 +590,6 @@ func payloadKindFromJob(ctx context.Context, job *emailworkerv1.EmailJob) string
 	}
 }
 
-type AdditionalClaims struct {
-	Email string `json:"email"`
-}
-
-type UserClaims struct {
-	jwt.RegisteredClaims
-	AdditionalClaims
-}
-
 type accessClaims struct {
 	jwt.RegisteredClaims
 	// The refresh family id.

@@ -1,6 +1,3 @@
--- name: GetOrgInvitationByTokenForUpdate :one
-select * from org_invitations where token = @token for update;
-
 -- name: GetOrgInvitationByIDForUpdate :one
 select * from org_invitations where id = @id for update;
 

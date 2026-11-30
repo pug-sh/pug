@@ -15,15 +15,19 @@ jobs:
   buf:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # buf-action authenticates via its own token inputs (github_token,
           # BUF_TOKEN); it needs no persisted git credentials.
           persist-credentials: false
-      - uses: bufbuild/buf-action@v1.7.0
+      - id: buf-version
+        run: |
+          v=$(awk '$1 == "github.com/bufbuild/buf" { sub(/^v/, "", $2); print $2 }' go.mod)
+          test -n "$v"
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+      - uses: bufbuild/buf-action@37ac33d8960807670a6e9719080e885197b09cc6 # v1.7.0
         with:
-          # Keep in sync with the buf version pinned in go.mod (go tool buf / make rpc).
-          version: 1.71.0
+          version: ${{ steps.buf-version.outputs.version }}
           # We keep proto files hand-aligned (vertical = columns), which buf
           # format flattens, so the format check is disabled. Lint + breaking
           # change detection + BSR push still run.
@@ -39,7 +43,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions: {}
     steps:
-      - uses: actions/create-github-app-token@v3
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         id: token
         with:
           client-id: ${{ vars.LEO_CLIENT_ID }}
