@@ -16,9 +16,22 @@ import (
 // up consumers schema/nats/consumers.yaml never declared. Listed verbatim so
 // drift fails the build in either direction — a new finding, or one of these
 // disappearing because the package was deleted rather than shipped. Their RPC
-// handlers (rpc/shared/campaigns, rpc/sdk/devices) are parked too but pinned by
-// nothing; no check covers an unmounted handler.
+// handlers (rpc/shared/campaigns, rpc/shared/delivery, rpc/sdk/devices) and the
+// helpers only parked code calls are parked too; deadcode pins them.
 var knownFindings = map[string][]string{
+	"deadcode": {
+		"internal/app/server/rpc/sdk/devices/handler.go: unreachable: NewServer, Server.Subscribe, Server.UpdateStatus, Server.UpdateToken",
+		"internal/app/server/rpc/shared/campaigns/handler.go: unreachable: server.BatchGet, server.Delete, server.Update, NewServer",
+		"internal/app/server/rpc/shared/delivery/handler.go: unreachable: Server.RecordEvent, NewServer",
+		"internal/app/workers/campaigns/processor.go: unreachable: NewWorker, Worker.ProcessMessage",
+		"internal/app/workers/campaigns/worker.go: unreachable: Run, StartWorker",
+		"internal/app/workers/devices/worker.go: unreachable: Run, StartWorker",
+		"internal/app/workers/scheduler/scheduler.go: unreachable: Run, StartWorker, Scheduler.pollAndPublish, init#1",
+		"internal/core/campaigns/service.go: unreachable: Service.UpdateCampaign, Service.ProjectExistsForOrgMember",
+		"internal/core/delivery/fcm.go: unreachable: NewFCMService",
+		"internal/core/delivery/router.go: unreachable: NewRouter",
+		"internal/deps/postgres/types.go: unreachable: TimestampToTimestamptz",
+	},
 	"nats-consumer-declared": {
 		`internal/app/workers/campaigns/worker.go: consumer "campaign-processor-durable" is not declared in schema/nats/consumers.yaml`,
 		`internal/app/workers/devices/worker.go: consumer "device-processor-durable" is not declared in schema/nats/consumers.yaml`,
@@ -80,6 +93,8 @@ insert into billing_meter_periods (org_id) values (@org_id);
 -- name: UpsertRetentionState :exec
 insert into retention_state (org_id) values (@org_id);
 `
+
+const fixtureGoMod = "module fixture\n\ngo 1.27\n"
 
 func TestChecksDetectViolations(t *testing.T) {
 	tests := []struct {
@@ -413,6 +428,23 @@ func TestChecksDetectViolations(t *testing.T) {
 			files: map[string]string{
 				// The directive as fixture data declares nothing.
 				"internal/core/x/a_test.go": "package x\n\nconst src = `//exhaustive:ignore`\n",
+			},
+			want: "",
+		},
+		{
+			check: "deadcode",
+			files: map[string]string{
+				"go.mod":  fixtureGoMod,
+				"main.go": "package main\n\nfunc main() {}\n\nfunc orphan() {}\n",
+			},
+			want: "main.go: unreachable: orphan",
+		},
+		{
+			check: "deadcode",
+			files: map[string]string{
+				"go.mod":       fixtureGoMod,
+				"main.go":      "package main\n\nfunc main() {}\n\nfunc helper() {}\n",
+				"main_test.go": "package main\n\nimport \"testing\"\n\nfunc TestHelper(t *testing.T) { helper() }\n",
 			},
 			want: "",
 		},

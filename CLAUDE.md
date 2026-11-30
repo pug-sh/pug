@@ -238,7 +238,9 @@ make templ
 # They are written as Go tests because they need a typed package load, but they
 # are gated as a lint: a violation is a style failure, so `make test` and
 # `make cover` skip the package (`TEST_PKGS`); only a `go test` pattern that
-# matches it, such as `./...`, runs it otherwise. `vuln` is
+# matches it, such as `./...`, runs it otherwise. Its `deadcode` check runs
+# `deadcode -test`: a function no binary or test reaches fails the lint unless
+# `knownFindings` pins it as parked work. `vuln` is
 # govulncheck, which is reachability-gated: a vulnerable module stays green
 # until something calls into it.
 make lint

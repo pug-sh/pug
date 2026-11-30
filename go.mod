@@ -481,6 +481,7 @@ tool (
 	github.com/pseudomuto/protoc-gen-doc/cmd/protoc-gen-doc
 	github.com/pug-sh/pug/cmd/protoc-gen-mcp
 	github.com/sqlc-dev/sqlc/cmd/sqlc
+	golang.org/x/tools/cmd/deadcode
 	golang.org/x/vuln/cmd/govulncheck
 	google.golang.org/protobuf/cmd/protoc-gen-go
 )
