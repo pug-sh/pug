@@ -91,27 +91,6 @@ func (q *Queries) GetOrgInvitationByIDForUpdate(ctx context.Context, id string) 
 	return i, err
 }
 
-const getOrgInvitationByTokenForUpdate = `-- name: GetOrgInvitationByTokenForUpdate :one
-select create_time, email, expires_at, id, inviter_id, org_id, role, status, token from org_invitations where token = $1 for update
-`
-
-func (q *Queries) GetOrgInvitationByTokenForUpdate(ctx context.Context, token string) (OrgInvitation, error) {
-	row := q.db.QueryRow(ctx, getOrgInvitationByTokenForUpdate, token)
-	var i OrgInvitation
-	err := row.Scan(
-		&i.CreateTime,
-		&i.Email,
-		&i.ExpiresAt,
-		&i.ID,
-		&i.InviterID,
-		&i.OrgID,
-		&i.Role,
-		&i.Status,
-		&i.Token,
-	)
-	return i, err
-}
-
 const refreshOrgInvitationDelivery = `-- name: RefreshOrgInvitationDelivery :one
 update org_invitations
 set expires_at = $1,

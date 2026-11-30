@@ -240,7 +240,10 @@ make templ
 # `make cover` skip the package (`TEST_PKGS`); only a `go test` pattern that
 # matches it, such as `./...`, runs it otherwise. Its `deadcode` check runs
 # `deadcode -test`: a function no binary or test reaches fails the lint unless
-# `knownFindings` pins it as parked work. `vuln` is
+# `knownFindings` pins it as parked work. Its `unreferenced` check does the same
+# for what deadcode skips: an exported constant, variable, type or untagged
+# field, or a sqlc query, that no binary or test names (a const block counts as
+# one). `vuln` is
 # govulncheck, which is reachability-gated: a vulnerable module stays green
 # until something calls into it.
 make lint

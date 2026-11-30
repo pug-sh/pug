@@ -47,5 +47,6 @@ func Checks() []Check {
 		{"property-pattern-pinned", "property fields keep the pattern that makes PropertyExpr injection-safe", checkPropertyPattern},
 		{"exhaustive-ignore-not-in-tests", "//exhaustive:ignore in a _test.go silences exhaustive where the analyzer cannot see it", checkExhaustiveIgnoreInTests},
 		{"deadcode", "every function is reachable from a binary or a test; deadcode -test is the source of truth", checkDeadcode},
+		{"unreferenced", "every exported constant, variable, type and field, and every sqlc query, is referenced from a binary or a test; deadcode covers functions", checkUnreferenced},
 	}
 }
