@@ -20,10 +20,14 @@ jobs:
           # buf-action authenticates via its own token inputs (github_token,
           # BUF_TOKEN); it needs no persisted git credentials.
           persist-credentials: false
+      - id: buf-version
+        run: |
+          v=$(awk '$1 == "github.com/bufbuild/buf" { sub(/^v/, "", $2); print $2 }' go.mod)
+          test -n "$v"
+          echo "version=$v" >> "$GITHUB_OUTPUT"
       - uses: bufbuild/buf-action@37ac33d8960807670a6e9719080e885197b09cc6 # v1.7.0
         with:
-          # Keep in sync with the buf version pinned in go.mod (go tool buf / make rpc).
-          version: 1.71.0
+          version: ${{ steps.buf-version.outputs.version }}
           # We keep proto files hand-aligned (vertical = columns), which buf
           # format flattens, so the format check is disabled. Lint + breaking
           # change detection + BSR push still run.
