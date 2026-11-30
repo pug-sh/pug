@@ -6,6 +6,8 @@ import (
 	"strings"
 
 	uaparser "github.com/ua-parser/uap-go/uaparser"
+
+	"github.com/pug-sh/pug/internal/devicenames"
 )
 
 var browserFamilyNames = map[string]string{
@@ -108,6 +110,23 @@ func osVersion(os *uaparser.Os, ua string) string {
 	return v
 }
 
+// deviceName names the code an Android browser sends: uap-go's family when the
+// User-Agent holds it whole, as the model then drops a brand (1901 for vivo 1901, a
+// Coolpad's code), else its model (SM-S918B for the family Samsung SM-S918B). A
+// Generic or Spider device's model is a placeholder, such as Smartphone or Tablet.
+func deviceName(d *uaparser.Device, osFamily, ua string) string {
+	if osFamily == "Android" && d.Brand != "Generic" && d.Brand != "Spider" {
+		code := d.Model
+		if strings.Contains(ua, d.Family) {
+			code = d.Family
+		}
+		if name, ok := devicenames.Android(code); ok {
+			return name
+		}
+	}
+	return d.Family
+}
+
 func inferMobile(ua, osFamily string) string {
 	switch osFamily {
 	case "iOS":
@@ -147,7 +166,7 @@ func propertiesFromUAParser(client *uaparser.Client, ua string) Properties {
 	}
 
 	if client.Device.Family != "" && client.Device.Family != "Other" && !isReducedAndroid(ua) {
-		props[PropDevice] = client.Device.Family
+		props[PropDevice] = deviceName(client.Device, osFamily, ua)
 	}
 
 	if len(props) == 0 {

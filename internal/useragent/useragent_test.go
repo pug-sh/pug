@@ -179,6 +179,54 @@ func TestParse(t *testing.T) {
 			},
 		},
 		{
+			name: "samsung internet: a model the table knows is named",
+			ua:   "Mozilla/5.0 (Linux; Android 14; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/26.0 Chrome/122.0.0.0 Mobile Safari/537.36",
+			want: Properties{
+				PropBrowser:        "Samsung Internet",
+				PropBrowserVersion: "26",
+				PropOS:             "Android",
+				PropOSVersion:      "14",
+				PropDevice:         "Galaxy S23 Ultra",
+				PropMobile:         "true",
+			},
+		},
+		{
+			name: "samsung internet: a model the table lacks keeps uap-go's family",
+			ua:   "Mozilla/5.0 (Linux; Android 14; SM-X999Z) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/26.0 Chrome/122.0.0.0 Mobile Safari/537.36",
+			want: Properties{
+				PropBrowser:        "Samsung Internet",
+				PropBrowserVersion: "26",
+				PropOS:             "Android",
+				PropOSVersion:      "14",
+				PropDevice:         "Samsung SM-X999Z",
+				PropMobile:         "true",
+			},
+		},
+		{
+			name: "android webview: a code uap-go splits the brand off is looked up whole",
+			ua:   "Mozilla/5.0 (Linux; Android 13; TECNO KI7 Build/TP1A.220624.014; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/120.0.6099.230 Mobile Safari/537.36",
+			want: Properties{
+				PropBrowser:        "Chrome Mobile WebView",
+				PropBrowserVersion: "120",
+				PropOS:             "Android",
+				PropOSVersion:      "13",
+				PropDevice:         "TECNO SPARK 10 Pro",
+				PropMobile:         "true",
+			},
+		},
+		{
+			name: "android webview: the code without its brand would name a Coolpad",
+			ua:   "Mozilla/5.0 (Linux; Android 11; vivo 1901 Build/RP1A.200720.012; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/120.0.6099.230 Mobile Safari/537.36",
+			want: Properties{
+				PropBrowser:        "Chrome Mobile WebView",
+				PropBrowserVersion: "120",
+				PropOS:             "Android",
+				PropOSVersion:      "11",
+				PropDevice:         "vivo 1901",
+				PropMobile:         "true",
+			},
+		},
+		{
 			name: "ios safari 26: frozen 18.x replaced by Safari's version",
 			ua:   "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.2 Mobile/15E148 Safari/604.1",
 			want: Properties{

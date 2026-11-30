@@ -49,6 +49,15 @@ sqlc:
 templ:
 	go tool templ generate
 
+# Refreshes internal/devicenames from Google Play's device list and AppleDB. Needs network access.
+.PHONY: device-names
+device-names:
+	appledb=$$(mktemp -d) && trap 'rm -rf "$$appledb"' EXIT && \
+	git clone --quiet --depth 1 --filter=blob:none --sparse https://github.com/littlebyteorg/appledb.git "$$appledb" && \
+	git -C "$$appledb" sparse-checkout set deviceFiles && \
+	go run ./internal/devicenames/generate -appledb "$$appledb" -appledb-commit "$$(git -C "$$appledb" rev-parse HEAD)" \
+		-out internal/devicenames
+
 .PHONY: lint-proto
 lint-proto:
 	go tool buf lint
