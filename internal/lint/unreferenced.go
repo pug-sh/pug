@@ -24,6 +24,7 @@ type refDecl struct {
 	at, lo, hi int
 	block      *ast.GenDecl
 	used       bool
+	exported   bool
 }
 
 type refScan struct {
@@ -71,7 +72,12 @@ func checkUnreferenced(root string) ([]string, error) {
 	}
 	for _, p := range pkgs {
 		for id, obj := range p.TypesInfo.Uses {
-			s.use(id, obj)
+			s.use(id.Pos(), obj)
+		}
+		for e, tv := range p.TypesInfo.Types {
+			if lit, ok := e.(*ast.CompositeLit); ok {
+				s.useUnkeyed(lit, tv.Type)
+			}
 		}
 	}
 
@@ -85,7 +91,7 @@ func checkUnreferenced(root string) ([]string, error) {
 	}
 	byFile := map[string][]*refDecl{}
 	for _, d := range s.decls {
-		if !d.used && !liveBlocks[d.block] {
+		if d.exported && !d.used && !liveBlocks[d.block] {
 			byFile[d.file] = append(byFile[d.file], d)
 		}
 	}
@@ -115,16 +121,22 @@ func (s *refScan) collect(f *ast.File, file string) {
 	gen := ast.IsGenerated(f)
 	queries := gen && isSqlcQueryFile(f)
 	add := func(id *ast.Ident, name string, span ast.Node, block *ast.GenDecl) {
-		if !id.IsExported() {
+		// An unexported constant is never reported, but its use keeps its block.
+		if !id.IsExported() && block == nil {
 			return
 		}
+		// A sibling's use does not keep the block.
+		if block != nil {
+			span = block
+		}
 		s.decls[s.pos(id.Pos())] = &refDecl{
-			file:  file,
-			name:  name,
-			at:    s.fset.PositionFor(id.Pos(), false).Offset,
-			lo:    s.fset.PositionFor(span.Pos(), false).Offset,
-			hi:    s.fset.PositionFor(span.End(), false).Offset,
-			block: block,
+			file:     file,
+			name:     name,
+			at:       s.fset.PositionFor(id.Pos(), false).Offset,
+			lo:       s.fset.PositionFor(span.Pos(), false).Offset,
+			hi:       s.fset.PositionFor(span.End(), false).Offset,
+			block:    block,
+			exported: id.IsExported(),
 		}
 	}
 	for _, d := range f.Decls {
@@ -181,7 +193,7 @@ func (s *refScan) collect(f *ast.File, file string) {
 	}
 }
 
-func (s *refScan) use(id *ast.Ident, obj types.Object) {
+func (s *refScan) use(at token.Pos, obj types.Object) {
 	if obj == nil || !obj.Pos().IsValid() {
 		return
 	}
@@ -189,7 +201,7 @@ func (s *refScan) use(id *ast.Ident, obj types.Object) {
 	if d == nil || d.used {
 		return
 	}
-	u := s.fset.PositionFor(id.Pos(), false)
+	u := s.fset.PositionFor(at, false)
 	if u.Filename == d.file && u.Offset >= d.lo && u.Offset < d.hi {
 		return
 	}
@@ -197,6 +209,28 @@ func (s *refScan) use(id *ast.Ident, obj types.Object) {
 		return
 	}
 	d.used = true
+}
+
+// useUnkeyed counts the fields an unkeyed struct literal sets: no identifier
+// names them, so Uses never records them.
+func (s *refScan) useUnkeyed(lit *ast.CompositeLit, t types.Type) {
+	if len(lit.Elts) == 0 {
+		return
+	}
+	if _, ok := lit.Elts[0].(*ast.KeyValueExpr); ok {
+		return
+	}
+	// An elided &T{...} in a []*T literal is typed *T.
+	if p, ok := t.Underlying().(*types.Pointer); ok {
+		t = p.Elem()
+	}
+	st, ok := t.Underlying().(*types.Struct)
+	if !ok {
+		return
+	}
+	for i, e := range lit.Elts {
+		s.use(e.Pos(), st.Field(i))
+	}
 }
 
 // isSqlcQueryFile tells a query file from sqlc's db.go and models.go, whose

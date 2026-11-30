@@ -482,6 +482,32 @@ func TestChecksDetectViolations(t *testing.T) {
 			check: "unreferenced",
 			files: map[string]string{
 				"go.mod": fixtureGoMod,
+				"a/a.go": "package a\n\nconst (\n\tPublic  = 1\n\tprivate = 2\n)\n\nfunc F() int { return private }\n",
+			},
+			want: "",
+		},
+		{
+			check: "unreferenced",
+			files: map[string]string{
+				"go.mod": fixtureGoMod,
+				// A sibling's use does not keep the block.
+				"a/a.go": "package a\n\nconst (\n\tbase   = 1\n\tPublic = base + 1\n)\n",
+			},
+			want: "a/a.go: unreferenced: Public",
+		},
+		{
+			check: "unreferenced",
+			files: map[string]string{
+				"go.mod": fixtureGoMod,
+				// An unkeyed literal, here an elided &T{1}, sets a field without naming it.
+				"a/a.go": "package a\n\ntype T struct {\n\tValue int\n}\n\nvar _ = []*T{{1}}\n",
+			},
+			want: "",
+		},
+		{
+			check: "unreferenced",
+			files: map[string]string{
+				"go.mod": fixtureGoMod,
 				"a/a.go": "package a\n\ntype T struct {\n\tUsed int\n\tDead int\n}\n\nfunc F() int { return T{}.Used }\n",
 			},
 			want: "a/a.go: unreferenced: T.Dead",
