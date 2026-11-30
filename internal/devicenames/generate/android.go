@@ -30,10 +30,10 @@ var markets = []string{
 	"United Arab Emirates", "Uruguay", "US", "USA", "Venezuela", "Vietnam",
 }
 
-// Some rows give a kind of device where its name belongs.
+// Some rows give a kind of device, or TBD, where its name belongs.
 var placeholders = []string{
 	"Android TV", "Google Monitor", "Google TV", "Smart box", "Smart Monitor", "Smart TV", "Smartphone",
-	"Tab", "Tablet", "Tablet PC", "TV",
+	"Tab", "Tablet", "Tablet PC", "TBD", "TV",
 }
 
 // isPlaceholder reports whether a name tells nothing of which device it is: it is

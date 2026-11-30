@@ -192,10 +192,10 @@ The generator writes `internal/devicenames/android_gen.go`.
    `&` and `and`, as a market. This skips 196 models. A refresh that brings a
    new market shows it in the pull request as a device named after a place.
 8. Skip a model whose name says nothing of which device it is: only one of its
-   brands (`AOC` for `A731`) or a kind of device (`Smart TV`, `Google TV`,
-   `TABLET_PC`), comparing letters and digits only. The generator lists the
-   kinds Google's list uses. This skips 245 models.
-9. Keep the rest: 16,757 models, each with the brands its rows list it under.
+   brands (`AOC` for `A731`), a kind of device (`Smart TV`, `Google TV`,
+   `TABLET_PC`) or `TBD`, comparing letters and digits only. The generator
+   lists the ones Google's list uses. This skips 259 models.
+9. Keep the rest: 16,743 models, each with the brands its rows list it under.
 
 ### Apple
 
@@ -400,12 +400,12 @@ plugin's name.
 
 ## Speed
 
-Measured on 2026-11-30 on an AMD Ryzen 7 250 with Go 1.27 and the 16,757-model
+Measured on 2026-11-30 on an AMD Ryzen 7 250 with Go 1.27 and the 16,743-model
 Android table:
 
 | | Cost |
 | --- | --- |
-| Table text in the binary | 502 KB |
+| Table text in the binary | 501 KB |
 | Building the map, once per process | about 1 ms |
 | Map memory | 1.8 MB |
 | One lookup, hit or miss | 10 to 13 ns, no allocation |

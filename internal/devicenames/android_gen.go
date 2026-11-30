@@ -663,11 +663,9 @@ const androidTable = `
 4187D	TCL 205	TCL
 4187M	TCL L10 Lite	TCL
 4187U	TCL L10 Lite	TCL
-4188C	TBD	TCT (Alcatel)
 4188L	TCL 30 Z	TCL
 4188O	TCL 30 Z	TCL
 4188R	TCL 30 Z	TCT (Alcatel)
-4188S	tbd	TCL
 4188V	TCL 30 LE	TCL
 41EA04	Benesse	Sanyo
 4G	Myria 4G MY8303	Myria
@@ -1296,11 +1294,9 @@ const androidTable = `
 9029G	Alcatel JOY TAB KIDS	TCT (Alcatel)
 9029Z	Alcatel JOY TAB	TCT (Alcatel)
 902SO	Xperia 8	Sony
-9032W	TBD	TCT (Alcatel)
 9032X_EEA	alcatel 3T8	TCT (Alcatel)
 9032X_RU	alcatel 3T8	TCT (Alcatel)
 9032X_TR	alcatel 3T8	TCT (Alcatel)
-9032Z	tbd	TCT (Alcatel)
 9048S	TCL TAB	TCL
 9049L	TCL TAB kids	TCL
 9050S	TCL TAB Disney Edition	TCL
@@ -1326,7 +1322,6 @@ const androidTable = `
 9183W	TCL TAB 10 5G	TCL
 9185W	T-Mobile REVVL TAB 2	T-Mobile	TCL
 9198S	TCL TAB Pro 5G	Verizon Wireless
-9199G	TBD	TCT (Alcatel)
 9199S	TCL TAB 10 NXTPAPER 5G	TCL
 9288A	TCL NXTPAPAER 4G	TCL
 9288M	TCL 随学堂 S8 4G	TCT (Alcatel)
@@ -1521,7 +1516,6 @@ A463BG	Pixi3-3.5 TF	TCT (Alcatel)
 A466T	Pixi4-4 3G Telus	TCT (Alcatel)
 A4C	Bouygues Telecom Bs 402	ZTE
 A5 PLUS	A5PLUS	Acer
-A501DL	tbd	TCT (Alcatel)
 A501OP	Reno13 A	Oppo
 A501SH	AQUOS R10	Sharp
 A501SO	Xperia 1 VII	Sony
@@ -1534,7 +1528,6 @@ A502ZT	nubia Fold	Nubia
 A503DL	TCL XL2	TCT (Alcatel)
 A504SH	AQUOS R9 pro	Sharp
 A505SH	AQUOS sense10	Sharp
-A507DL	TBD	TCT (Alcatel)
 A507ZT	nubia S2e	ZTE
 A508DL	TCL A2X	TCT (Alcatel)
 A509DL	TCL A3	TCT (Alcatel)
@@ -1551,7 +1544,6 @@ A554C	Juke-A554C	TCT (Alcatel)
 A55L	A55	FOXXD
 A56L	A56	FOXXD
 A574BL	Alcatel Raven LTE	TCT (Alcatel)
-A576BL	tbd	TCT (Alcatel)
 A576CC	PIXI 5 HD	TCT (Alcatel)
 A576RW	A30	TCT (Alcatel)
 A600DL	TCL A3X	TCL
@@ -2147,14 +2139,11 @@ Alcatel one touch 908F Orange	One Touch 990	TCT (Alcatel)
 Alcatel9022S	ONETOUCH PIXI 3 (8)	TCT (Alcatel)
 Alcatel_4034F	ALCATEL ONETOUCH PIXI 4 (4)	TCT (Alcatel)
 Alcatel_4060O	No	TCT (Alcatel)
-Alcatel_5002C	TBD	TCT (Alcatel)
-Alcatel_5002R	TBD	TCT (Alcatel)
 Alcatel_5004C	Alcatel LUMOS™	TCT (Alcatel)
 Alcatel_5004R	Alcatel AXEL™	TCT (Alcatel)
 Alcatel_5005R	INSIGHT™	TCT (Alcatel)
 Alcatel_5008R	Alcatel ONYX™	TCT (Alcatel)
 Alcatel_5044R	ELEMENT5	TCT (Alcatel)
-Alcatel_5059R	tbd	TCT (Alcatel)
 Alcatel_9022S	ONETOUCH PIXI 3 (8)	TCT (Alcatel)
 Alcatel_one_touch_908F_Orange	One Touch 908	TCT (Alcatel)
 Alfa 10MX	ALFA10MX	Hometech
@@ -6748,7 +6737,6 @@ LG-F500S	LG G4	LGE
 LG-F510K	LG G Flex2	LGE
 LG-F510L	LG G Flex2	LGE
 LG-F510S	LG G Flex2	LGE
-LG-F520K	TBD	LGE
 LG-F520L	AKA	LGE
 LG-F520S	AKA	LGE
 LG-F540K	LG Volt LTE	LGE
@@ -7591,7 +7579,6 @@ Lenovo L38031	K5 S	Lenovo
 Lenovo L38041	K5X	Lenovo
 Lenovo L38043	Lenovo K9	Lenovo
 Lenovo L38083	Lenovo K11	Lenovo
-Lenovo L38111	TBD	Lenovo
 Lenovo L58041	Lenovo S5 Pro	Lenovo
 Lenovo L71091	Legion Y70	Lenovo
 Lenovo L78011	Z5	Lenovo
@@ -13828,7 +13815,6 @@ T60 Pro	T60_Pro_US	TABWEE
 T600M	8050E	TCT (Alcatel)
 T601DL	TCL 4X 5G	TCT (Alcatel)
 T602DL	TCL 30 Z	TCT (Alcatel)
-T603DL	tbd	TCT (Alcatel)
 T608DL	TCL 40T	TCL
 T608G	Jitterbug Smart4	TCL
 T608M	TCL 40XL	TCL
