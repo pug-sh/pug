@@ -5,6 +5,7 @@ ignore:
   - "internal/gen/**"              # generated protobuf + sqlc
   - "**/*_templ.go"                # generated templ email templates
   - "cmd/**"                       # binary entrypoints and CLI wiring
+  - "internal/*/generate/**"       # code generators run by make, not product code
   - "internal/testutil/**"         # test helpers, not product code
   - "internal/lint/**"             # convention analyzers, not product code
   - "internal/app/seed/**"         # demo-traffic seeders, not product code
