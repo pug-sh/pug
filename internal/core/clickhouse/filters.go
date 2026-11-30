@@ -210,7 +210,8 @@ func PropertyConditionAliased(f *commonv1.PropertyFilter, projectID, alias strin
 // in the ClickHouse profiles table. Only PROFILE and UNSPECIFIED sources are
 // accepted.
 func ProfilePropertyCondition(f *commonv1.PropertyFilter) (Condition, error) {
-	//exhaustive:ignore the case list is the allowlist; anything else is rejected
+	// The case list is the allowlist; anything else is rejected.
+	//exhaustive:ignore
 	switch f.GetSource() {
 	case commonv1.PropertySource_PROPERTY_SOURCE_UNSPECIFIED, commonv1.PropertySource_PROPERTY_SOURCE_PROFILE:
 	default:
@@ -233,7 +234,8 @@ func profilePropertyOperatorCondition(f *commonv1.PropertyFilter) (Condition, er
 // AutoPropertyConditionForMap builds a Condition for auto-properties already
 // materialized into a Map(String, Variant(...)) column on a user/profile summary row.
 func AutoPropertyConditionForMap(f *commonv1.PropertyFilter, mapExpr string) (Condition, error) {
-	//exhaustive:ignore the case list is the allowlist; anything else is rejected
+	// The case list is the allowlist; anything else is rejected.
+	//exhaustive:ignore
 	switch f.GetSource() {
 	case commonv1.PropertySource_PROPERTY_SOURCE_UNSPECIFIED, commonv1.PropertySource_PROPERTY_SOURCE_AUTO:
 	default:
@@ -247,7 +249,8 @@ func AutoPropertyConditionForMap(f *commonv1.PropertyFilter, mapExpr string) (Co
 // numericExpr may be empty for fields that have no numeric projection
 // (e.g. $browser); numeric operators against such fields return an error.
 func AutoPropertyConditionForColumns(f *commonv1.PropertyFilter, stringExpr, numericExpr string) (Condition, error) {
-	//exhaustive:ignore the case list is the allowlist; anything else is rejected
+	// The case list is the allowlist; anything else is rejected.
+	//exhaustive:ignore
 	switch f.GetSource() {
 	case commonv1.PropertySource_PROPERTY_SOURCE_UNSPECIFIED, commonv1.PropertySource_PROPERTY_SOURCE_AUTO:
 	default:

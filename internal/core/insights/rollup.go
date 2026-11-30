@@ -66,7 +66,8 @@ func isMaterializedDim(prop string) bool {
 // false for numeric property aggregations (SUM/AVG/MIN/MAX), which need raw
 // per-event values the rollup does not store.
 func rollupAggExpr(agg insightsv1.AggregationType) (string, bool) {
-	//exhaustive:ignore a metric the rollup cannot serve falls back to the raw builder
+	// A metric the rollup cannot serve falls back to the raw builder.
+	//exhaustive:ignore
 	switch agg {
 	case insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL,
 		insightsv1.AggregationType_AGGREGATION_TYPE_UNSPECIFIED:
@@ -95,7 +96,8 @@ func rollupAggExpr(agg insightsv1.AggregationType) (string, bool) {
 // inaccuracy for dashboard visualization (see docs/architecture/clickhouse.md);
 // pinned by TestIntegration/rollup_duplicate_overcount_documented.
 func canUseEventRollup(spec *insightsv1.InsightQuerySpec, gran insightsv1.Granularity) bool {
-	//exhaustive:ignore an insight type the rollup cannot serve falls back to the raw builder
+	// An insight type the rollup cannot serve falls back to the raw builder.
+	//exhaustive:ignore
 	switch spec.GetInsightType() {
 	case insightsv1.InsightType_INSIGHT_TYPE_TRENDS,
 		insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION:
@@ -103,7 +105,8 @@ func canUseEventRollup(spec *insightsv1.InsightQuerySpec, gran insightsv1.Granul
 		return false
 	}
 
-	//exhaustive:ignore a granularity finer than the day-keyed rollup falls back to raw
+	// A granularity finer than the day-keyed rollup falls back to raw.
+	//exhaustive:ignore
 	switch gran {
 	case insightsv1.Granularity_GRANULARITY_DAY,
 		insightsv1.Granularity_GRANULARITY_WEEK,
@@ -525,7 +528,8 @@ func canUseTopKRollup(spec *insightsv1.InsightQuerySpec) bool {
 	if len(tk.GetScope().GetFilters()) != 0 {
 		return false
 	}
-	//exhaustive:ignore a dimension the rollup cannot serve falls back to the raw builder
+	// A dimension the rollup cannot serve falls back to the raw builder.
+	//exhaustive:ignore
 	switch tk.GetDimension() {
 	case insightsv1.TopKQuery_DIMENSION_EVENT_KIND:
 	case insightsv1.TopKQuery_DIMENSION_PROPERTY:
@@ -567,7 +571,8 @@ func buildTopKFromRollup(req *insightsv1.QueryRequest, projectID string) (TopKQu
 	}
 
 	var dimName, dimExpr string
-	//exhaustive:ignore unreachable: canUseTopKRollup already rejected any other dimension, and this errors rather than guessing
+	// Unreachable: canUseTopKRollup already rejected any other dimension, and this errors rather than guessing.
+	//exhaustive:ignore
 	switch tk.GetDimension() {
 	case insightsv1.TopKQuery_DIMENSION_PROPERTY:
 		dimName, dimExpr = tk.GetProperty(), "dim_value"
