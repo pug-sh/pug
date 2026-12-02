@@ -10,6 +10,7 @@ import (
 	"strings"
 	"syscall"
 
+	affiliatescron "github.com/pug-sh/pug/internal/app/cron/affiliates"
 	expiredtokenscron "github.com/pug-sh/pug/internal/app/cron/expiredtokens"
 	purgecron "github.com/pug-sh/pug/internal/app/cron/purge"
 	retentioncron "github.com/pug-sh/pug/internal/app/cron/retention"
@@ -226,6 +227,13 @@ var cronExpiredTokensCmd = &cobra.Command{
 	Short: "Delete expired refresh and email-action tokens",
 	Args:  cobra.NoArgs,
 	Run:   run(expiredtokenscron.Run),
+}
+
+var cronAffiliatesCmd = &cobra.Command{
+	Use:   "affiliates",
+	Short: "Report new affiliate leads and payments to Endorsely",
+	Args:  cobra.NoArgs,
+	Run:   run(affiliatescron.Run),
 }
 
 var cronRetentionCmd = &cobra.Command{
@@ -453,8 +461,10 @@ func init() {
 	cronCmd.AddCommand(cronPurgeCmd)
 	cronCmd.AddCommand(cronRetentionCmd)
 	cronCmd.AddCommand(cronExpiredTokensCmd)
+	cronCmd.AddCommand(cronAffiliatesCmd)
 	rootCmd.AddCommand(cronCmd)
 
+	rootCmd.AddCommand(affiliatesCmd)
 	rootCmd.AddCommand(billingCmd)
 	rootCmd.AddCommand(domainsCmd)
 	rootCmd.AddCommand(projectsCmd)

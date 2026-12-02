@@ -29,7 +29,7 @@ func TestNewServerRejectsANilService(t *testing.T) {
 			t.Errorf("panic = %v, want it to name the subscription service", v)
 		}
 	}()
-	NewServer(nil, meter.NewReader(nil))
+	NewServer(nil, meter.NewReader(nil), nil)
 }
 
 // The status read and the buy button must answer to one billing switch, so the
@@ -40,7 +40,7 @@ func TestNewServerReadsEntitlementsOffTheSubscriptionService(t *testing.T) {
 	if err != nil {
 		t.Fatalf("new entitlement service: %v", err)
 	}
-	if got := NewServer(subscription.NewService(nil, nil, nil, entitlements), meter.NewReader(nil)).entitlements; got != entitlements {
+	if got := NewServer(subscription.NewService(nil, nil, nil, entitlements), meter.NewReader(nil), nil).entitlements; got != entitlements {
 		t.Error("the handler holds an entitlement service the subscription service was not built over")
 	}
 }

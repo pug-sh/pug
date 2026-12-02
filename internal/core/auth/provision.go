@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 
+	"github.com/pug-sh/pug/internal/core/affiliates"
 	coreorgs "github.com/pug-sh/pug/internal/core/orgs"
 	"github.com/pug-sh/pug/internal/deps/telemetry"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
@@ -20,6 +21,8 @@ type Signup struct {
 	ProvenDomain    string
 	// ReportingTimezone seeds a new default project (coerced to UTC if malformed).
 	ReportingTimezone string
+	// AffiliateReferral labels the default org, and nothing else this sign-in joins.
+	AffiliateReferral string
 }
 
 // FinishSignup accepts the invite and runs auto-join, at sign-in and at session refresh.
@@ -64,8 +67,14 @@ func FinishSignup(ctx context.Context, r *dbread.Queries, w *dbwrite.Queries, s 
 	if err != nil || !allowed {
 		return nil, err
 	}
-	if _, err := coreorgs.CreateOrgWithDefaultsInTx(ctx, w, s.CustomerID, "default", s.ReportingTimezone); err != nil {
+	org, err := coreorgs.CreateOrgWithDefaultsInTx(ctx, w, s.CustomerID, "default", s.ReportingTimezone)
+	if err != nil {
 		return nil, err
+	}
+	if s.AffiliateReferral != "" {
+		if err := affiliates.StoreInTx(ctx, w, org.ID, s.CustomerID, s.AffiliateReferral); err != nil {
+			return nil, err
+		}
 	}
 	return nil, nil
 }

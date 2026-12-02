@@ -234,7 +234,7 @@ func (s *Service) RequestMagicLink(ctx context.Context, email string) error {
 // created. When org_invitation_id is NULL (plain branch), a newly-created
 // account receives a default org + project, unless its email's domain restricts
 // org creation.
-func (s *Service) CompleteMagicLink(ctx context.Context, token, reportingTimezone string) (Session, error) {
+func (s *Service) CompleteMagicLink(ctx context.Context, token, reportingTimezone, affiliateReferral string) (Session, error) {
 	tx, err := s.pgW.Begin(ctx)
 	if err != nil {
 		slog.ErrorContext(ctx, "failed to begin magic-link transaction", slogx.Error(err))
@@ -307,7 +307,7 @@ func (s *Service) CompleteMagicLink(ctx context.Context, token, reportingTimezon
 		return Session{}, err
 	}
 
-	signup := Signup{CustomerID: customerID, CreatedNew: createdNew, ReportingTimezone: reportingTimezone}
+	signup := Signup{CustomerID: customerID, CreatedNew: createdNew, ReportingTimezone: reportingTimezone, AffiliateReferral: affiliateReferral}
 	if isInvite {
 		signup.OrgInvitationID = emailToken.OrgInvitationID.String
 	}
@@ -348,17 +348,17 @@ func (s *Service) CompleteMagicLink(ctx context.Context, token, reportingTimezon
 
 // CompleteOIDCSignIn signs in through a provider. An inviteToken from an invite link
 // that SSO_REQUIRED refused accepts that invite.
-func (s *Service) CompleteOIDCSignIn(ctx context.Context, provider coreoauth.ProviderName, code coreoauth.AuthorizationCode, inviteToken, reportingTimezone string) (Session, error) {
+func (s *Service) CompleteOIDCSignIn(ctx context.Context, provider coreoauth.ProviderName, code coreoauth.AuthorizationCode, inviteToken, reportingTimezone, affiliateReferral string) (Session, error) {
 	ident, err := s.oauth.ExchangeCode(ctx, provider, code)
 	if err != nil {
 		return Session{}, err
 	}
-	return s.completeOIDC(ctx, ident, nil, inviteToken, reportingTimezone)
+	return s.completeOIDC(ctx, ident, nil, inviteToken, reportingTimezone, affiliateReferral)
 }
 
 // CompleteConnectionSignIn signs in through an org's SSO connection. It reads the
 // connection at every sign-in, so an edit takes effect on every server at once.
-func (s *Service) CompleteConnectionSignIn(ctx context.Context, connectionID string, code coreoauth.AuthorizationCode, inviteToken, reportingTimezone string) (Session, error) {
+func (s *Service) CompleteConnectionSignIn(ctx context.Context, connectionID string, code coreoauth.AuthorizationCode, inviteToken, reportingTimezone, affiliateReferral string) (Session, error) {
 	if s.ssoCipher == nil {
 		return Session{}, coreoauth.ErrOAuthProviderDisabled
 	}
@@ -373,12 +373,12 @@ func (s *Service) CompleteConnectionSignIn(ctx context.Context, connectionID str
 	if err != nil {
 		return Session{}, err
 	}
-	return s.completeOIDC(ctx, ident, &conn, inviteToken, reportingTimezone)
+	return s.completeOIDC(ctx, ident, &conn, inviteToken, reportingTimezone, affiliateReferral)
 }
 
 // conn is the connection the code was exchanged through, or nil for a config provider.
-func (s *Service) completeOIDC(ctx context.Context, ident *coreoauth.Identity, conn *coreoauth.Connection, inviteToken, reportingTimezone string) (Session, error) {
-	session, err := s.completeExternalIdentity(ctx, ident, conn, inviteToken, reportingTimezone)
+func (s *Service) completeOIDC(ctx context.Context, ident *coreoauth.Identity, conn *coreoauth.Connection, inviteToken, reportingTimezone, affiliateReferral string) (Session, error) {
+	session, err := s.completeExternalIdentity(ctx, ident, conn, inviteToken, reportingTimezone, affiliateReferral)
 	// The refusal rolls back, so the invite is still good for another provider.
 	if ssoErr, ok := errors.AsType[*coreorgs.SSORequiredError](err); ok {
 		ssoErr.Invite = inviteToken != ""
@@ -386,7 +386,7 @@ func (s *Service) completeOIDC(ctx context.Context, ident *coreoauth.Identity, c
 	return session, err
 }
 
-func (s *Service) completeExternalIdentity(ctx context.Context, ident *coreoauth.Identity, conn *coreoauth.Connection, inviteToken, reportingTimezone string) (Session, error) {
+func (s *Service) completeExternalIdentity(ctx context.Context, ident *coreoauth.Identity, conn *coreoauth.Connection, inviteToken, reportingTimezone, affiliateReferral string) (Session, error) {
 	var session Session
 	var joined []string
 	provenDomain := ident.ProvenDomain()
@@ -427,6 +427,7 @@ func (s *Service) completeExternalIdentity(ctx context.Context, ident *coreoauth
 			OrgInvitationID:   invitationID,
 			ProvenDomain:      provenDomain,
 			ReportingTimezone: reportingTimezone,
+			AffiliateReferral: affiliateReferral,
 		})
 		if err != nil {
 			return err // recorded at its detect site

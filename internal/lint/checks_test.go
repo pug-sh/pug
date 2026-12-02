@@ -96,6 +96,12 @@ insert into billing_meter_periods (org_id) values (@org_id);
 
 -- name: UpsertRetentionState :exec
 insert into retention_state (org_id) values (@org_id);
+
+-- name: CreateAffiliateReferral :execrows
+insert into affiliate_referrals (org_id) values (@org_id);
+
+-- name: CreateAffiliatePayment :execrows
+insert into affiliate_payments (org_id) values (@org_id);
 `
 
 const fixtureGoMod = "module fixture\n\ngo 1.27\n"

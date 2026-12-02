@@ -165,6 +165,11 @@ message CreateCheckoutSessionRequest {
   // already resolved by the time this is sent. UNSPECIFIED leaves the provider's
   // own configured default -- it does not follow the buyer's OS.
   CheckoutTheme theme = 3 [(buf.validate.field).enum.defined_only = true];
+  // Optional. The affiliate referral id from the browser's endorsely_referral
+  // cookie. An org that has never subscribed and has no referral keeps it. A value
+  // over 64 characters fails validation; any other value that is not a referral id
+  // is ignored.
+  string affiliate_referral = 4 [(buf.validate.field).string.max_len = 64];
 }
 
 enum CheckoutTheme {

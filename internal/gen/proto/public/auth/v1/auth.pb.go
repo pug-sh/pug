@@ -278,9 +278,14 @@ type CompleteMagicLinkRequest struct {
 	// Optional IANA timezone captured from the browser completing the link. When the
 	// link provisions a new account (default org + project), it is stored as that
 	// project's reporting_timezone. Empty = UTC; a malformed value is coerced to UTC.
-	Timezone      *string `protobuf:"bytes,2,opt,name=timezone" json:"timezone,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Timezone *string `protobuf:"bytes,2,opt,name=timezone" json:"timezone,omitempty"`
+	// Optional. The affiliate referral id from the browser's endorsely_referral
+	// cookie. When the link creates the account's default org, the org keeps it. A
+	// value over 64 characters fails validation; any other value that is not a
+	// referral id is ignored.
+	AffiliateReferral *string `protobuf:"bytes,3,opt,name=affiliate_referral,json=affiliateReferral" json:"affiliate_referral,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *CompleteMagicLinkRequest) Reset() {
@@ -323,6 +328,13 @@ func (x *CompleteMagicLinkRequest) GetToken() string {
 func (x *CompleteMagicLinkRequest) GetTimezone() string {
 	if x != nil && x.Timezone != nil {
 		return *x.Timezone
+	}
+	return ""
+}
+
+func (x *CompleteMagicLinkRequest) GetAffiliateReferral() string {
+	if x != nil && x.AffiliateReferral != nil {
+		return *x.AffiliateReferral
 	}
 	return ""
 }
@@ -402,9 +414,11 @@ type CompleteOIDCSignInRequest struct {
 	// accepted only when it was sent to the email of the account signing in.
 	InviteToken *string `protobuf:"bytes,7,opt,name=invite_token,json=inviteToken" json:"invite_token,omitempty"`
 	// An org's SSO connection, from AuthProviderConfig.connection_id.
-	ConnectionId  *string `protobuf:"bytes,8,opt,name=connection_id,json=connectionId" json:"connection_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	ConnectionId *string `protobuf:"bytes,8,opt,name=connection_id,json=connectionId" json:"connection_id,omitempty"`
+	// Optional, as on CompleteMagicLinkRequest.
+	AffiliateReferral *string `protobuf:"bytes,9,opt,name=affiliate_referral,json=affiliateReferral" json:"affiliate_referral,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *CompleteOIDCSignInRequest) Reset() {
@@ -489,6 +503,13 @@ func (x *CompleteOIDCSignInRequest) GetInviteToken() string {
 func (x *CompleteOIDCSignInRequest) GetConnectionId() string {
 	if x != nil && x.ConnectionId != nil {
 		return *x.ConnectionId
+	}
+	return ""
+}
+
+func (x *CompleteOIDCSignInRequest) GetAffiliateReferral() string {
+	if x != nil && x.AffiliateReferral != nil {
+		return *x.AffiliateReferral
 	}
 	return ""
 }
@@ -1205,14 +1226,15 @@ const file_public_auth_v1_auth_proto_rawDesc = "" +
 	"\x05email\x18\x01 \x01(\tB\n" +
 	"\xbaH\a\xc8\x01\x01r\x02`\x01R\x05email\x121\n" +
 	"\x0fturnstile_token\x18\x02 \x01(\tB\b\xbaH\x05r\x03\x18\x80\x10R\x0eturnstileToken\"\x1a\n" +
-	"\x18RequestMagicLinkResponse\"q\n" +
+	"\x18RequestMagicLinkResponse\"\xa9\x01\n" +
 	"\x18CompleteMagicLinkRequest\x12\x1c\n" +
 	"\x05token\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05token\x127\n" +
-	"\btimezone\x18\x02 \x01(\tB\x1b\xbaH\x18r\x16\x18@2\x12^[A-Za-z0-9_+/-]*$R\btimezone\"|\n" +
+	"\btimezone\x18\x02 \x01(\tB\x1b\xbaH\x18r\x16\x18@2\x12^[A-Za-z0-9_+/-]*$R\btimezone\x126\n" +
+	"\x12affiliate_referral\x18\x03 \x01(\tB\a\xbaH\x04r\x02\x18@R\x11affiliateReferral\"|\n" +
 	"\x19CompleteMagicLinkResponse\x12\x14\n" +
 	"\x05token\x18\x01 \x01(\tR\x05token\x12#\n" +
 	"\rrefresh_token\x18\x02 \x01(\tR\frefreshToken\x12$\n" +
-	"\x0ejoined_org_ids\x18\x03 \x03(\tR\fjoinedOrgIds\"\xc0\x04\n" +
+	"\x0ejoined_org_ids\x18\x03 \x03(\tR\fjoinedOrgIds\"\xf8\x04\n" +
 	"\x19CompleteOIDCSignInRequest\x12<\n" +
 	"\vprovider_id\x18\x01 \x01(\tB\x1b\xbaH\x18r\x16\x18?2\x12^[a-z][a-z0-9_-]*$R\n" +
 	"providerId\x12!\n" +
@@ -1224,7 +1246,8 @@ const file_public_auth_v1_auth_proto_rawDesc = "" +
 	"\xc8\x01\x01r\x05\x10\x10\x18\x80\x01R\x05nonce\x127\n" +
 	"\btimezone\x18\x06 \x01(\tB\x1b\xbaH\x18r\x16\x18@2\x12^[A-Za-z0-9_+/-]*$R\btimezone\x12+\n" +
 	"\finvite_token\x18\a \x01(\tB\b\xbaH\x05r\x03\x18\x80\x01R\vinviteToken\x12-\n" +
-	"\rconnection_id\x18\b \x01(\tB\b\xbaH\x05r\x03\x98\x01\x14R\fconnectionId:\x8f\x01\xbaH\x8b\x01\x1a\x88\x01\n" +
+	"\rconnection_id\x18\b \x01(\tB\b\xbaH\x05r\x03\x98\x01\x14R\fconnectionId\x126\n" +
+	"\x12affiliate_referral\x18\t \x01(\tB\a\xbaH\x04r\x02\x18@R\x11affiliateReferral:\x8f\x01\xbaH\x8b\x01\x1a\x88\x01\n" +
 	"\"complete_oidc_sign_in.one_provider\x120set exactly one of provider_id and connection_id\x1a0has(this.provider_id) != has(this.connection_id)\"\x7f\n" +
 	"\vSSORequired\x12\x16\n" +
 	"\x06domain\x18\x01 \x01(\tR\x06domain\x12@\n" +

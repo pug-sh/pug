@@ -195,7 +195,7 @@ func (f *connFixture) signIn(idp *fakeIdP, connID string, claims jwt.MapClaims) 
 	idp.mu.Unlock()
 	return f.auth.CompleteConnectionSignIn(f.ctx, connID, coreoauth.AuthorizationCode{
 		Code: "code", CodeVerifier: strings.Repeat("v", 43), RedirectURI: "https://pug.example.com/oauth/callback", Nonce: connNonce,
-	}, "", "")
+	}, "", "", "")
 }
 
 func (f *connFixture) customerID(email string) string {
@@ -309,7 +309,7 @@ func TestConnectionSignInOffOrUnknown(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := off.CompleteConnectionSignIn(f.ctx, conn.ID, coreoauth.AuthorizationCode{}, "", ""); !errors.Is(err, coreoauth.ErrOAuthProviderDisabled) {
+	if _, err := off.CompleteConnectionSignIn(f.ctx, conn.ID, coreoauth.AuthorizationCode{}, "", "", ""); !errors.Is(err, coreoauth.ErrOAuthProviderDisabled) {
 		t.Fatalf("connections off: err = %v, want ErrOAuthProviderDisabled", err)
 	}
 	if d, err := off.DiscoverSignIn(f.ctx, "bob@acme.com"); err != nil || len(d.Providers) != 0 {

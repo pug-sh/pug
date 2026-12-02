@@ -100,6 +100,10 @@ func start(ctx context.Context, d *deps) error {
 	if err != nil {
 		return err
 	}
+	affiliateProgram, err := newAffiliates(ctx, d.pgW)
+	if err != nil {
+		return fmt.Errorf("affiliates: %w", err)
+	}
 	warnStalledDeletions(ctx, queriesRo.HasStalledProjectDeletions)
 	orgsSvc := coreorgs.NewServiceWithRoleCache(d.pgRo, d.pgW, d.nats, d.redis.Unwrap()).WithSSOConnections(sso.cipher, sso.checkIssuer)
 	insightsExecutor := coreinsights.NewExecutor(d.ch)
@@ -112,7 +116,7 @@ func start(ctx context.Context, d *deps) error {
 	sharedMW := authn.NewMiddleware(pogrpc.WithDualAuth(d.jwtKey, queriesRo, projectsRepo, mcpOAuth.Grants))
 
 	// Public
-	authServer, err := auth.NewServer(ctx, d.pgRo, d.pgW, d.jwtKey, d.nats, d.demoEnabled, sso.cipher, sso.client, turnstileVerifier)
+	authServer, err := auth.NewServer(ctx, d.pgRo, d.pgW, d.jwtKey, d.nats, d.demoEnabled, sso.cipher, sso.client, turnstileVerifier, affiliateProgram)
 	if err != nil {
 		return fmt.Errorf("auth server: %w", err)
 	}
@@ -170,7 +174,7 @@ func start(ctx context.Context, d *deps) error {
 	slog.InfoContext(ctx, "billing", slog.Bool("enabled", d.billing.Enabled), slog.String("provider", provider),
 		slog.Int64("retention_days", d.billing.RetentionDays))
 	billingPath, billingHandler := billingv1connect.NewBillingServiceHandler(
-		billingrpc.NewServer(subscriptionSvc, meter.NewReader(dbread.New(d.pgW))), handlerOpts)
+		billingrpc.NewServer(subscriptionSvc, meter.NewReader(dbread.New(d.pgW)), affiliateProgram), handlerOpts)
 
 	// Shared
 	sharedProjectsPath, sharedProjectsHandler := sharedprojectsv1connect.NewProjectsServiceHandler(

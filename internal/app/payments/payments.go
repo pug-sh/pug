@@ -60,5 +60,6 @@ func New(ctx context.Context, providerName string) (*corebilling.Payments, error
 		ProductBySlug: products,
 		Provider:      client,
 		Usage:         client,
+		Charges:       client,
 	}, nil
 }

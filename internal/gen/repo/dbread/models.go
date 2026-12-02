@@ -8,6 +8,34 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type AffiliatePayment struct {
+	AmountCents       int64
+	CommissionCents   pgtype.Int8
+	CreateTime        pgtype.Timestamptz
+	Currency          string
+	EndorselyID       pgtype.Text
+	Error             pgtype.Text
+	OrgID             string
+	PaidAt            pgtype.Timestamptz
+	Provider          string
+	ProviderPaymentID string
+	ReferralID        string
+	ResolvedBy        pgtype.Text
+	State             string
+	UpdateTime        pgtype.Timestamptz
+}
+
+type AffiliateReferral struct {
+	CreateTime     pgtype.Timestamptz
+	CustomerID     pgtype.Text
+	LeadError      pgtype.Text
+	LeadReportedAt pgtype.Timestamptz
+	OrgID          string
+	ReferralID     string
+	Source         string
+	UpdateTime     pgtype.Timestamptz
+}
+
 type ApiKey struct {
 	CreateTime  pgtype.Timestamptz
 	DisplayName string

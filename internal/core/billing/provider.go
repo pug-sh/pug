@@ -223,6 +223,9 @@ type Payments struct {
 	Provider PaymentProvider
 	// Usage is the provider's metering half, nil when it has none.
 	Usage UsageMeter
+	// Charges reads payments back for the affiliate program, nil when the provider
+	// cannot.
+	Charges PaymentReader
 	// ProductBySlug is the only product mapping. The webhook needs the inverse and
 	// scans for it: a stored second map could disagree, and a slug that maps one way
 	// takes money and then rejects the delivery.
@@ -271,4 +274,23 @@ type UsageMeter interface {
 	// Read-only. A finding wraps ErrMeteringMisconfigured and says what is wrong, for
 	// an operator; any other error is a read that failed.
 	VerifyMetering(ctx context.Context, tiers int, productIDs []string) error
+}
+
+// Payment is one succeeded payment. Amounts are in the currency's smallest unit,
+// and Total includes Tax.
+type Payment struct {
+	ID       string
+	PaidAt   time.Time
+	Currency string
+	Total    int64
+	Tax      int64
+}
+
+// PaymentReader reads a subscription's payments back from the provider. Apart from
+// PaymentProvider for the same reason as UsageMeter.
+type PaymentReader interface {
+	// SucceededPaymentIDs lists one subscription's succeeded payments created at or
+	// after since.
+	SucceededPaymentIDs(ctx context.Context, providerSubID string, since time.Time) ([]string, error)
+	FetchPayment(ctx context.Context, paymentID string) (Payment, error)
 }

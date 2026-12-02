@@ -81,7 +81,7 @@ func (f *ssoFixture) ssoService(email, sub, provenDomain string) *coreauth.Servi
 
 func (f *ssoFixture) signIn(svc *coreauth.Service) coreauth.Session {
 	f.t.Helper()
-	session, err := svc.CompleteOIDCSignIn(f.ctx, testOIDCProvider, coreoauth.AuthorizationCode{Code: "code"}, "", "")
+	session, err := svc.CompleteOIDCSignIn(f.ctx, testOIDCProvider, coreoauth.AuthorizationCode{Code: "code"}, "", "", "")
 	if err != nil {
 		f.t.Fatalf("CompleteOIDCSignIn: %v", err)
 	}
@@ -191,7 +191,7 @@ func TestNewAccountGetsNoOrgWhereCreationIsRestricted(t *testing.T) {
 	if err := svc.RequestMagicLink(f.ctx, "carol@acme.com"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.CompleteMagicLink(f.ctx, lastMagicToken(t, pub), ""); err != nil {
+	if _, err := svc.CompleteMagicLink(f.ctx, lastMagicToken(t, pub), "", ""); err != nil {
 		t.Fatalf("CompleteMagicLink: %v", err)
 	}
 	if got := f.orgsOf("carol@acme.com"); len(got) != 0 {
@@ -208,7 +208,7 @@ func TestMagicLinkNeverAutoJoins(t *testing.T) {
 	if err := svc.RequestMagicLink(f.ctx, "bob@acme.com"); err != nil {
 		t.Fatal(err)
 	}
-	session, err := svc.CompleteMagicLink(f.ctx, lastMagicToken(t, pub), "")
+	session, err := svc.CompleteMagicLink(f.ctx, lastMagicToken(t, pub), "", "")
 	if err != nil {
 		t.Fatalf("CompleteMagicLink: %v", err)
 	}
@@ -293,7 +293,7 @@ func TestConcurrentFirstSSOSignInsMakeOneAccount(t *testing.T) {
 	for i := range n {
 		wg.Go(func() {
 			<-start
-			session, err := svc.CompleteOIDCSignIn(f.ctx, testOIDCProvider, coreoauth.AuthorizationCode{Code: "code"}, "", "")
+			session, err := svc.CompleteOIDCSignIn(f.ctx, testOIDCProvider, coreoauth.AuthorizationCode{Code: "code"}, "", "", "")
 			errs[i], joined[i] = err, session.JoinedOrgIDs
 		})
 	}
@@ -332,7 +332,7 @@ func TestInviteMagicLinkReportsTheJoinedOrg(t *testing.T) {
 	}
 
 	svc := mustNewTestAuthService(t, f.db, &stubPublisher{})
-	session, err := svc.CompleteMagicLink(f.ctx, dispatch.RawToken, "")
+	session, err := svc.CompleteMagicLink(f.ctx, dispatch.RawToken, "", "")
 	if err != nil {
 		t.Fatalf("CompleteMagicLink: %v", err)
 	}
@@ -362,7 +362,7 @@ func TestInviteMagicLinkForAnExistingMemberKeepsTheirRole(t *testing.T) {
 		t.Fatalf("ResendInvite: %v", err)
 	}
 
-	session, err := mustNewTestAuthService(t, f.db, &stubPublisher{}).CompleteMagicLink(f.ctx, resent.RawToken, "")
+	session, err := mustNewTestAuthService(t, f.db, &stubPublisher{}).CompleteMagicLink(f.ctx, resent.RawToken, "", "")
 	if err != nil {
 		t.Fatalf("CompleteMagicLink: %v", err)
 	}
@@ -414,7 +414,7 @@ func TestRequireSSOBlocksPasswordsAndEmailLinks(t *testing.T) {
 		t.Fatal(err)
 	}
 	link := lastMagicToken(t, pub)
-	linkSession, err := svc.CompleteMagicLink(f.ctx, link, "")
+	linkSession, err := svc.CompleteMagicLink(f.ctx, link, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -440,7 +440,7 @@ func TestRequireSSOBlocksPasswordsAndEmailLinks(t *testing.T) {
 	if len(pub.jobs) != sent {
 		t.Fatal("a refused magic-link request sent an email")
 	}
-	_, err = svc.CompleteMagicLink(f.ctx, link, "")
+	_, err = svc.CompleteMagicLink(f.ctx, link, "", "")
 	wantSSORequired(t, err, "acme.com", false)
 	for _, session := range []coreauth.Session{passwordSession, rotated} {
 		_, err = svc.RefreshSession(f.ctx, session.RefreshToken)
@@ -456,7 +456,7 @@ func TestRequireSSOBlocksPasswordsAndEmailLinks(t *testing.T) {
 
 	// The refused link was left unused, so turning it off brings it back.
 	f.requireSSO(orgID, "acme.com", false)
-	if _, err := svc.CompleteMagicLink(f.ctx, link, ""); err != nil {
+	if _, err := svc.CompleteMagicLink(f.ctx, link, "", ""); err != nil {
 		t.Fatalf("the refused link was used up: %v", err)
 	}
 	// The refused session was revoked: the frontend drops it, so only a copy could come back.
@@ -501,7 +501,7 @@ func TestRequireSSOAtOIDCSignIn(t *testing.T) {
 	}
 
 	signIn := func(email, sub string) error {
-		_, err := f.ssoService(email, sub, "").CompleteOIDCSignIn(f.ctx, testOIDCProvider, coreoauth.AuthorizationCode{Code: "code"}, "", "")
+		_, err := f.ssoService(email, sub, "").CompleteOIDCSignIn(f.ctx, testOIDCProvider, coreoauth.AuthorizationCode{Code: "code"}, "", "", "")
 		return err
 	}
 	// A personal account with an address on the domain proves nothing.
@@ -570,14 +570,14 @@ func TestInviteAcceptedThroughSSO(t *testing.T) {
 	}
 	f.requireSSO(orgID, "acme.com", true)
 
-	_, err = svc.CompleteMagicLink(f.ctx, invite.RawToken, "")
+	_, err = svc.CompleteMagicLink(f.ctx, invite.RawToken, "", "")
 	wantSSORequired(t, err, "acme.com", true)
 	// A personal account proves nothing, and its refusal still carries the invite.
-	_, err = f.ssoService("carol@acme.com", "sub-personal", "").CompleteOIDCSignIn(f.ctx, testOIDCProvider, coreoauth.AuthorizationCode{Code: "code"}, invite.RawToken, "")
+	_, err = f.ssoService("carol@acme.com", "sub-personal", "").CompleteOIDCSignIn(f.ctx, testOIDCProvider, coreoauth.AuthorizationCode{Code: "code"}, invite.RawToken, "", "")
 	wantSSORequired(t, err, "acme.com", true)
 
 	signIn := func(email, sub, inviteToken string) (coreauth.Session, error) {
-		return f.ssoService(email, sub, "acme.com").CompleteOIDCSignIn(f.ctx, testOIDCProvider, coreoauth.AuthorizationCode{Code: "code"}, inviteToken, "")
+		return f.ssoService(email, sub, "acme.com").CompleteOIDCSignIn(f.ctx, testOIDCProvider, coreoauth.AuthorizationCode{Code: "code"}, inviteToken, "", "")
 	}
 	if _, err := signIn("dave@acme.com", "sub-dave", invite.RawToken); !errors.Is(err, coreauth.ErrInviteWrongEmail) {
 		t.Fatalf("another account's err = %v, want ErrInviteWrongEmail", err)
@@ -630,10 +630,10 @@ func TestExpiredInviteIsRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := mustNewTestAuthService(t, f.db, &stubPublisher{}).CompleteMagicLink(f.ctx, invite.RawToken, ""); !errors.Is(err, coreauth.ErrInvalidToken) {
+	if _, err := mustNewTestAuthService(t, f.db, &stubPublisher{}).CompleteMagicLink(f.ctx, invite.RawToken, "", ""); !errors.Is(err, coreauth.ErrInvalidToken) {
 		t.Fatalf("magic link err = %v, want ErrInvalidToken", err)
 	}
-	_, err = f.ssoService("carol@acme.com", "sub-carol", "acme.com").CompleteOIDCSignIn(f.ctx, testOIDCProvider, coreoauth.AuthorizationCode{Code: "code"}, invite.RawToken, "")
+	_, err = f.ssoService("carol@acme.com", "sub-carol", "acme.com").CompleteOIDCSignIn(f.ctx, testOIDCProvider, coreoauth.AuthorizationCode{Code: "code"}, invite.RawToken, "", "")
 	if !errors.Is(err, coreauth.ErrInvalidToken) {
 		t.Fatalf("sso err = %v, want ErrInvalidToken", err)
 	}

@@ -10,6 +10,7 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/pug-sh/pug/internal/apperr"
+	"github.com/pug-sh/pug/internal/core/affiliates"
 	coreauth "github.com/pug-sh/pug/internal/core/auth"
 	coreoauth "github.com/pug-sh/pug/internal/core/auth/oauth"
 	coreorgs "github.com/pug-sh/pug/internal/core/orgs"
@@ -39,6 +40,14 @@ type fakeAuthService struct {
 	onConnection func(connectionID string)
 	onEmail      func()
 	discovery    coreauth.SignInDiscovery
+	// Set, it receives the affiliate referral each sign-in was given.
+	referral *string
+}
+
+func (f fakeAuthService) gotReferral(referral string) {
+	if f.referral != nil {
+		*f.referral = referral
+	}
 }
 
 func (f fakeAuthService) SignInWithEmail(context.Context, string, string) (coreauth.Session, error) {
@@ -53,10 +62,12 @@ func (f fakeAuthService) RequestMagicLink(context.Context, string) error {
 	}
 	return f.magicLinkErr
 }
-func (f fakeAuthService) CompleteMagicLink(context.Context, string, string) (coreauth.Session, error) {
+func (f fakeAuthService) CompleteMagicLink(_ context.Context, _, _, referral string) (coreauth.Session, error) {
+	f.gotReferral(referral)
 	return f.session, f.completeErr
 }
-func (f fakeAuthService) CompleteOIDCSignIn(_ context.Context, provider coreoauth.ProviderName, code coreoauth.AuthorizationCode, inviteToken, _ string) (coreauth.Session, error) {
+func (f fakeAuthService) CompleteOIDCSignIn(_ context.Context, provider coreoauth.ProviderName, code coreoauth.AuthorizationCode, inviteToken, _, referral string) (coreauth.Session, error) {
+	f.gotReferral(referral)
 	if f.onOIDC != nil {
 		f.onOIDC(provider, code)
 	}
@@ -65,7 +76,8 @@ func (f fakeAuthService) CompleteOIDCSignIn(_ context.Context, provider coreoaut
 	}
 	return f.session, f.completeOIDCErr
 }
-func (f fakeAuthService) CompleteConnectionSignIn(_ context.Context, connectionID string, _ coreoauth.AuthorizationCode, _, _ string) (coreauth.Session, error) {
+func (f fakeAuthService) CompleteConnectionSignIn(_ context.Context, connectionID string, _ coreoauth.AuthorizationCode, _, _, referral string) (coreauth.Session, error) {
+	f.gotReferral(referral)
 	if f.onConnection != nil {
 		f.onConnection(connectionID)
 	}
@@ -771,12 +783,48 @@ func TestGetAuthConfigReturnsTheTurnstileSiteKey(t *testing.T) {
 func TestNewServerTurnstile(t *testing.T) {
 	t.Setenv("PUG_CONFIG_FILE", "")
 	for _, v := range []*turnstile.Verifier{nil, turnstile.New("site", "secret")} {
-		s, err := NewServer(t.Context(), nil, nil, []byte("key"), nil, false, nil, nil, v)
+		s, err := NewServer(t.Context(), nil, nil, []byte("key"), nil, false, nil, nil, v, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if on := s.turnstile != nil; on != (v != nil) {
 			t.Errorf("verifier set %v: check on = %v", v != nil, on)
 		}
+	}
+}
+
+func TestCompleteSignInForwardsTheReferralOnlyWhileTheProgramIsOn(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		program *affiliates.Service
+		sent    string
+		want    string
+	}{
+		{"off", nil, "ref-1", ""},
+		{"on", affiliates.NewService(nil), "ref-1", "ref-1"},
+		{"not a referral id", affiliates.NewService(nil), "ref 1", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := "unset"
+			s := &server{service: fakeAuthService{referral: &got}, affiliates: tc.program}
+			if _, err := s.CompleteMagicLink(t.Context(), connect.NewRequest(&authv1.CompleteMagicLinkRequest{
+				Token: proto.String("token"), AffiliateReferral: proto.String(tc.sent),
+			})); err != nil {
+				t.Fatal(err)
+			}
+			if got != tc.want {
+				t.Errorf("magic link referral = %q, want %q", got, tc.want)
+			}
+
+			got = "unset"
+			req := validCompleteOIDCRequest()
+			req.Msg.AffiliateReferral = proto.String(tc.sent)
+			if _, err := s.CompleteOIDCSignIn(t.Context(), req); err != nil {
+				t.Fatal(err)
+			}
+			if got != tc.want {
+				t.Errorf("oidc referral = %q, want %q", got, tc.want)
+			}
+		})
 	}
 }
