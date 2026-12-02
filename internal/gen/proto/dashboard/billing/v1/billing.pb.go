@@ -579,9 +579,14 @@ type CreateCheckoutSessionRequest struct {
 	// The dashboard's resolved theme, not the stored preference -- "system" is
 	// already resolved by the time this is sent. UNSPECIFIED leaves the provider's
 	// own configured default -- it does not follow the buyer's OS.
-	Theme         *CheckoutTheme `protobuf:"varint,3,opt,name=theme,enum=dashboard.billing.v1.CheckoutTheme" json:"theme,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Theme *CheckoutTheme `protobuf:"varint,3,opt,name=theme,enum=dashboard.billing.v1.CheckoutTheme" json:"theme,omitempty"`
+	// Optional. The affiliate referral id from the browser's endorsely_referral
+	// cookie. An org that has never subscribed and has no referral keeps it. A value
+	// over 64 characters fails validation; any other value that is not a referral id
+	// is ignored.
+	AffiliateReferral *string `protobuf:"bytes,4,opt,name=affiliate_referral,json=affiliateReferral" json:"affiliate_referral,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *CreateCheckoutSessionRequest) Reset() {
@@ -633,6 +638,13 @@ func (x *CreateCheckoutSessionRequest) GetTheme() CheckoutTheme {
 		return *x.Theme
 	}
 	return CheckoutTheme_CHECKOUT_THEME_UNSPECIFIED
+}
+
+func (x *CreateCheckoutSessionRequest) GetAffiliateReferral() string {
+	if x != nil && x.AffiliateReferral != nil {
+		return *x.AffiliateReferral
+	}
+	return ""
 }
 
 type CreateCheckoutSessionResponse struct {
@@ -1090,11 +1102,12 @@ const file_dashboard_billing_v1_billing_proto_rawDesc = "" +
 	"manageable\x12>\n" +
 	"\n" +
 	"tier_usage\x18\x0e \x03(\v2\x1f.dashboard.billing.v1.TierUsageR\ttierUsage\x12C\n" +
-	"\x10tier_usage_as_of\x18\x0f \x01(\v2\x1a.google.protobuf.TimestampR\rtierUsageAsOfJ\x04\b\x05\x10\x06R\rtrial_ends_at\"\xa9\x01\n" +
+	"\x10tier_usage_as_of\x18\x0f \x01(\v2\x1a.google.protobuf.TimestampR\rtierUsageAsOfJ\x04\b\x05\x10\x06R\rtrial_ends_at\"\xe1\x01\n" +
 	"\x1cCreateCheckoutSessionRequest\x12\x1e\n" +
 	"\x06org_id\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\x05orgId\x12$\n" +
 	"\tplan_slug\x18\x02 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\bplanSlug\x12C\n" +
-	"\x05theme\x18\x03 \x01(\x0e2#.dashboard.billing.v1.CheckoutThemeB\b\xbaH\x05\x82\x01\x02\x10\x01R\x05theme\"a\n" +
+	"\x05theme\x18\x03 \x01(\x0e2#.dashboard.billing.v1.CheckoutThemeB\b\xbaH\x05\x82\x01\x02\x10\x01R\x05theme\x126\n" +
+	"\x12affiliate_referral\x18\x04 \x01(\tB\a\xbaH\x04r\x02\x18@R\x11affiliateReferral\"a\n" +
 	"\x1dCreateCheckoutSessionResponse\x12!\n" +
 	"\fcheckout_url\x18\x01 \x01(\tR\vcheckoutUrl\x12\x1d\n" +
 	"\n" +

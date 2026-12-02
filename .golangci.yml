@@ -46,6 +46,10 @@ linters:
             # The SDK handlers are where an event enters, so the likeliest place a
             # quota check would be added.
             - "**/internal/app/server/rpc/sdk/**"
+            # The SDK handlers import core/auth through app/server/rpc, and core/auth
+            # stores a sign-up's affiliate referral, so both are on the ingestion path.
+            - "**/internal/core/auth/**"
+            - "**/internal/core/affiliates/**"
             - "!$test"
           deny:
             - pkg: github.com/pug-sh/pug/internal/core/billing
@@ -187,6 +191,7 @@ linters:
         - github\.com/pug-sh/pug/internal/app/cron/retention\.setupFailed
         - github\.com/pug-sh/pug/internal/app/cron/meter\.setupFailed
         - github\.com/pug-sh/pug/internal/app/cron/expiredtokens\.setupFailed
+        - github\.com/pug-sh/pug/internal/app/cron/affiliates\.setupFailed
         # recordError is the ClickHouse wrapper's RecordErrorOnSpan, minus cancels.
         - github\.com/pug-sh/pug/internal/deps/clickhouse\.recordError
     gosec:

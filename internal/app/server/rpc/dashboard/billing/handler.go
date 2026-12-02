@@ -12,6 +12,7 @@ import (
 
 	"github.com/pug-sh/pug/internal/app/server/rpc"
 	"github.com/pug-sh/pug/internal/apperr"
+	"github.com/pug-sh/pug/internal/core/affiliates"
 	corebilling "github.com/pug-sh/pug/internal/core/billing"
 	"github.com/pug-sh/pug/internal/core/billing/entitlement"
 	"github.com/pug-sh/pug/internal/core/billing/meter"
@@ -25,19 +26,21 @@ type Server struct {
 	entitlements  *entitlement.Service
 	subscriptions *subscription.Service
 	meters        *meter.Reader
+	// Nil is the affiliate program off.
+	affiliates *affiliates.Service
 }
 
 // NewServer reads the entitlement service off subscriptions rather than taking one
 // beside it. GetBillingStatus reports billing_enabled from one and purchasable from
 // the other, so a pair wired apart would contradict itself in a single response.
-func NewServer(subscriptions *subscription.Service, meters *meter.Reader) *Server {
+func NewServer(subscriptions *subscription.Service, meters *meter.Reader, affiliateProgram *affiliates.Service) *Server {
 	if subscriptions == nil {
 		panic("billing: subscription service is nil")
 	}
 	if meters == nil {
 		panic("billing: meter reader is nil")
 	}
-	return &Server{entitlements: subscriptions.Entitlements(), subscriptions: subscriptions, meters: meters}
+	return &Server{entitlements: subscriptions.Entitlements(), subscriptions: subscriptions, meters: meters, affiliates: affiliateProgram}
 }
 
 func (s *Server) GetBillingStatus(
@@ -195,6 +198,9 @@ func (s *Server) CreateCheckoutSession(
 	if err != nil {
 		return nil, checkoutErr(err, orgID, req.Msg.GetPlanSlug())
 	}
+	// Only once the checkout opened, so a refused one stores no referral. The buyer
+	// has not paid yet, so this checkout has made no subscription row.
+	s.affiliates.AttributeAtCheckout(ctx, orgID, principal.Customer.ID, req.Msg.GetAffiliateReferral())
 	return connect.NewResponse(&billingv1.CreateCheckoutSessionResponse{
 		CheckoutUrl: proto.String(url),
 		SessionId:   proto.String(sessionID),

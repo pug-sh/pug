@@ -71,6 +71,11 @@ message CompleteMagicLinkRequest {
     max_len: 64
     pattern: "^[A-Za-z0-9_+/-]*$"
   }];
+  // Optional. The affiliate referral id from the browser's endorsely_referral
+  // cookie. When the link creates the account's default org, the org keeps it. A
+  // value over 64 characters fails validation; any other value that is not a
+  // referral id is ignored.
+  string affiliate_referral = 3 [(buf.validate.field).string.max_len = 64];
 }
 
 message CompleteMagicLinkResponse {
@@ -127,6 +132,8 @@ message CompleteOIDCSignInRequest {
   string invite_token = 7 [(buf.validate.field).string.max_len = 128];
   // An org's SSO connection, from AuthProviderConfig.connection_id.
   string connection_id = 8 [(buf.validate.field).string.len = 20];
+  // Optional, as on CompleteMagicLinkRequest.
+  string affiliate_referral = 9 [(buf.validate.field).string.max_len = 64];
 }
 
 // SSORequired is the error detail of SSO_REQUIRED: accounts on the domain sign in

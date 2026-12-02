@@ -104,7 +104,7 @@ func TestCompleteMagicLink_NewEmailCreatesVerifiedAccountAndOrg(t *testing.T) {
 	}
 	raw := lastMagicToken(t, pub)
 
-	session, err := svc.CompleteMagicLink(ctx, raw, "")
+	session, err := svc.CompleteMagicLink(ctx, raw, "", "")
 	if err != nil {
 		t.Fatalf("CompleteMagicLink: %v", err)
 	}
@@ -127,7 +127,7 @@ func TestCompleteMagicLink_NewEmailCreatesVerifiedAccountAndOrg(t *testing.T) {
 	}
 
 	// Single-use: a second completion fails.
-	if _, err := svc.CompleteMagicLink(ctx, raw, ""); !errors.Is(err, coreauth.ErrInvalidToken) {
+	if _, err := svc.CompleteMagicLink(ctx, raw, "", ""); !errors.Is(err, coreauth.ErrInvalidToken) {
 		t.Fatalf("second use err = %v, want ErrInvalidToken", err)
 	}
 }
@@ -150,7 +150,7 @@ func TestCompleteMagicLink_CapturesBrowserTimezoneOnDefaultProject(t *testing.T)
 		if err := svc.RequestMagicLink(ctx, email); err != nil {
 			t.Fatalf("RequestMagicLink: %v", err)
 		}
-		if _, err := svc.CompleteMagicLink(ctx, lastMagicToken(t, pub), tz); err != nil {
+		if _, err := svc.CompleteMagicLink(ctx, lastMagicToken(t, pub), tz, ""); err != nil {
 			t.Fatalf("CompleteMagicLink: %v", err)
 		}
 		cust, err := read.GetCustomerByEmail(ctx, email)
@@ -183,7 +183,7 @@ func TestCompleteMagicLink_InvalidToken(t *testing.T) {
 	db := testutil.SetupPostgres(t)
 	ctx := context.Background()
 	svc := mustNewTestAuthService(t, db, &stubPublisher{})
-	if _, err := svc.CompleteMagicLink(ctx, "no-such-token", ""); !errors.Is(err, coreauth.ErrInvalidToken) {
+	if _, err := svc.CompleteMagicLink(ctx, "no-such-token", "", ""); !errors.Is(err, coreauth.ErrInvalidToken) {
 		t.Fatalf("err = %v, want ErrInvalidToken", err)
 	}
 }
@@ -228,7 +228,7 @@ func TestCompleteMagicLink_InviteJoinsOrgWithRole(t *testing.T) {
 	}
 
 	svc := mustNewTestAuthService(t, db, &stubPublisher{})
-	session, err := svc.CompleteMagicLink(ctx, dispatch.RawToken, "")
+	session, err := svc.CompleteMagicLink(ctx, dispatch.RawToken, "", "")
 	if err != nil {
 		t.Fatalf("CompleteMagicLink: %v", err)
 	}
@@ -281,7 +281,7 @@ func TestCompleteMagicLink_InviteExistingAccountJoinsOrg(t *testing.T) {
 	}
 
 	svc := mustNewTestAuthService(t, db, &stubPublisher{})
-	if _, err := svc.CompleteMagicLink(ctx, dispatch.RawToken, ""); err != nil {
+	if _, err := svc.CompleteMagicLink(ctx, dispatch.RawToken, "", ""); err != nil {
 		t.Fatalf("CompleteMagicLink: %v", err)
 	}
 	// The EXISTING customer joined the invited org; no new account, no default org.
@@ -329,7 +329,7 @@ func TestCompleteMagicLink_ExpiredInviteTokenRejected(t *testing.T) {
 	}
 
 	svc := mustNewTestAuthService(t, db, &stubPublisher{})
-	if _, err := svc.CompleteMagicLink(ctx, "expired-invite-raw", ""); !errors.Is(err, coreauth.ErrInvalidToken) {
+	if _, err := svc.CompleteMagicLink(ctx, "expired-invite-raw", "", ""); !errors.Is(err, coreauth.ErrInvalidToken) {
 		t.Fatalf("err = %v, want ErrInvalidToken", err)
 	}
 }
@@ -373,7 +373,7 @@ func TestCompleteMagicLink_PlainRequestPreservesPendingInvite(t *testing.T) {
 	}
 
 	// The invite token must still redeem and join the invited org.
-	if _, err := svc.CompleteMagicLink(ctx, dispatch.RawToken, ""); err != nil {
+	if _, err := svc.CompleteMagicLink(ctx, dispatch.RawToken, "", ""); err != nil {
 		t.Fatalf("invite token should survive a plain magic-link request, got: %v", err)
 	}
 	cust, err := read.GetCustomerByEmail(ctx, "preserve-invitee@example.com")
@@ -412,7 +412,7 @@ func TestCompleteMagicLink_ConcurrentRedemptionSerializes(t *testing.T) {
 	for i := range n {
 		wg.Go(func() {
 			<-start
-			_, err := svc.CompleteMagicLink(ctx, raw, "")
+			_, err := svc.CompleteMagicLink(ctx, raw, "", "")
 			results[i] = err
 		})
 	}
@@ -470,7 +470,7 @@ func TestCompleteMagicLink_ExistingAccountPlainLinkCreatesNoSecondOrg(t *testing
 	if err := svc.RequestMagicLink(ctx, "existplain@example.com"); err != nil {
 		t.Fatalf("RequestMagicLink: %v", err)
 	}
-	if _, err := svc.CompleteMagicLink(ctx, lastMagicToken(t, pub), ""); err != nil {
+	if _, err := svc.CompleteMagicLink(ctx, lastMagicToken(t, pub), "", ""); err != nil {
 		t.Fatalf("CompleteMagicLink: %v", err)
 	}
 

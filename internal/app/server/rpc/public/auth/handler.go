@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/pug-sh/pug/internal/app/server/rpc"
 	"github.com/pug-sh/pug/internal/apperr"
+	"github.com/pug-sh/pug/internal/core/affiliates"
 	coreauth "github.com/pug-sh/pug/internal/core/auth"
 	coreoauth "github.com/pug-sh/pug/internal/core/auth/oauth"
 	"github.com/pug-sh/pug/internal/core/email/secret"
@@ -32,9 +33,9 @@ import (
 type authService interface {
 	SignInWithEmail(ctx context.Context, email, password string) (coreauth.Session, error)
 	RequestMagicLink(ctx context.Context, email string) error
-	CompleteMagicLink(ctx context.Context, token, reportingTimezone string) (coreauth.Session, error)
-	CompleteOIDCSignIn(ctx context.Context, provider coreoauth.ProviderName, code coreoauth.AuthorizationCode, inviteToken, reportingTimezone string) (coreauth.Session, error)
-	CompleteConnectionSignIn(ctx context.Context, connectionID string, code coreoauth.AuthorizationCode, inviteToken, reportingTimezone string) (coreauth.Session, error)
+	CompleteMagicLink(ctx context.Context, token, reportingTimezone, affiliateReferral string) (coreauth.Session, error)
+	CompleteOIDCSignIn(ctx context.Context, provider coreoauth.ProviderName, code coreoauth.AuthorizationCode, inviteToken, reportingTimezone, affiliateReferral string) (coreauth.Session, error)
+	CompleteConnectionSignIn(ctx context.Context, connectionID string, code coreoauth.AuthorizationCode, inviteToken, reportingTimezone, affiliateReferral string) (coreauth.Session, error)
 	DiscoverSignIn(ctx context.Context, email string) (coreauth.SignInDiscovery, error)
 	ProvidersFor(ctx context.Context, domain string) ([]coreauth.SignInProvider, error)
 	RefreshSession(ctx context.Context, refreshToken string) (coreauth.Session, error)
@@ -52,9 +53,11 @@ type server struct {
 	oauthCfg coreoauth.Config
 	// Nil turns the Turnstile check off.
 	turnstile turnstileVerifier
+	// Nil is the affiliate program off: a sent referral is ignored.
+	affiliates *affiliates.Service
 }
 
-func NewServer(ctx context.Context, pgRO *pgxpool.Pool, pgW *pgxpool.Pool, jwtKey []byte, publisher *natsdeps.NATSClient, demoEnabled bool, ssoCipher *secret.Cipher, ssoClient *http.Client, verifier *turnstile.Verifier) (*server, error) {
+func NewServer(ctx context.Context, pgRO *pgxpool.Pool, pgW *pgxpool.Pool, jwtKey []byte, publisher *natsdeps.NATSClient, demoEnabled bool, ssoCipher *secret.Cipher, ssoClient *http.Client, verifier *turnstile.Verifier, affiliateProgram *affiliates.Service) (*server, error) {
 	oauthCfg, err := coreoauth.LoadConfig(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("load oauth config: %w", err)
@@ -67,8 +70,9 @@ func NewServer(ctx context.Context, pgRO *pgxpool.Pool, pgW *pgxpool.Pool, jwtKe
 	}
 
 	s := &server{
-		service:  service.WithSSOConnections(ssoCipher, ssoClient),
-		oauthCfg: oauthCfg,
+		service:    service.WithSSOConnections(ssoCipher, ssoClient),
+		oauthCfg:   oauthCfg,
+		affiliates: affiliateProgram,
 	}
 	// A nil *Verifier stored in the interface would not compare equal to nil.
 	if verifier != nil {
@@ -255,7 +259,7 @@ func (s *server) CompleteMagicLink(
 	ctx context.Context,
 	req *connect.Request[authv1.CompleteMagicLinkRequest],
 ) (*connect.Response[authv1.CompleteMagicLinkResponse], error) {
-	session, err := s.service.CompleteMagicLink(ctx, req.Msg.GetToken(), req.Msg.GetTimezone())
+	session, err := s.service.CompleteMagicLink(ctx, req.Msg.GetToken(), req.Msg.GetTimezone(), s.affiliates.Referral(req.Msg.GetAffiliateReferral()))
 	if err != nil {
 		if ssoErr := s.ssoRequiredError(ctx, err, connect.CodeFailedPrecondition); ssoErr != nil {
 			return nil, ssoErr
@@ -296,11 +300,12 @@ func (s *server) CompleteOIDCSignIn(
 		RedirectURI:  redirectURI,
 		Nonce:        req.Msg.GetNonce(),
 	}
+	referral := s.affiliates.Referral(req.Msg.GetAffiliateReferral())
 	var session coreauth.Session
 	if req.Msg.GetConnectionId() != "" {
-		session, err = s.service.CompleteConnectionSignIn(ctx, req.Msg.GetConnectionId(), code, req.Msg.GetInviteToken(), req.Msg.GetTimezone())
+		session, err = s.service.CompleteConnectionSignIn(ctx, req.Msg.GetConnectionId(), code, req.Msg.GetInviteToken(), req.Msg.GetTimezone(), referral)
 	} else {
-		session, err = s.service.CompleteOIDCSignIn(ctx, coreoauth.ProviderName(req.Msg.GetProviderId()), code, req.Msg.GetInviteToken(), req.Msg.GetTimezone())
+		session, err = s.service.CompleteOIDCSignIn(ctx, coreoauth.ProviderName(req.Msg.GetProviderId()), code, req.Msg.GetInviteToken(), req.Msg.GetTimezone(), referral)
 	}
 	if err != nil {
 		if ssoErr := s.ssoRequiredError(ctx, err, connect.CodeFailedPrecondition); ssoErr != nil {

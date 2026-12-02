@@ -10,13 +10,16 @@ import (
 
 	"connectrpc.com/authn"
 	"connectrpc.com/connect"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/pug-sh/pug/internal/app/server/rpc"
 	"github.com/pug-sh/pug/internal/apperr"
+	"github.com/pug-sh/pug/internal/core/affiliates"
 	corebilling "github.com/pug-sh/pug/internal/core/billing"
 	"github.com/pug-sh/pug/internal/core/billing/entitlement"
 	billingv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/billing/v1"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
+	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
 	"github.com/pug-sh/pug/internal/testutil"
 )
 
@@ -860,5 +863,59 @@ func TestConfirmRefusesASecondLiveSubscription(t *testing.T) {
 	}
 	if ae.Reason() != apperr.ReasonBillingTwoLiveSubscriptions {
 		t.Errorf("reason = %q, want %q", ae.Reason(), apperr.ReasonBillingTwoLiveSubscriptions)
+	}
+}
+
+func TestCheckoutAttributesAReferralAndNeverFailsOnIt(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	pg := testutil.SetupPostgres(t)
+	if _, err := dbwrite.New(pg.PgW).CreateCustomer(t.Context(), dbwrite.CreateCustomerParams{
+		ID: "cust0000000000000000", Email: "buyer@acme.com",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	srv := newPayingServer(t, pg, true)
+	srv.affiliates = affiliates.NewService(pg.PgW)
+	slug, referral := entitlement.SlugUsage, "ref-checkout"
+	open := func(ctx context.Context, orgID, slug string) error {
+		_, err := srv.CreateCheckoutSession(ctx, connect.NewRequest(&billingv1.CreateCheckoutSessionRequest{
+			OrgId: &orgID, PlanSlug: &slug, AffiliateReferral: &referral,
+		}))
+		return err
+	}
+
+	refusedOrg := seedOrg(t, pg, time.Now().AddDate(0, -1, 0))
+	if err := open(buyerCtx(t), refusedOrg, "no-such-plan"); err == nil {
+		t.Fatal("a checkout for an unknown plan opened")
+	}
+	if _, err := dbread.New(pg.PgW).GetAffiliateReferralByOrgID(t.Context(), refusedOrg); !errors.Is(err, pgx.ErrNoRows) {
+		t.Fatalf("a refused checkout stored a referral: %v", err)
+	}
+
+	orgID := seedOrg(t, pg, time.Now().AddDate(0, -1, 0))
+	if err := open(buyerCtx(t), orgID, slug); err != nil {
+		t.Fatal(err)
+	}
+	got, err := dbread.New(pg.PgW).GetAffiliateReferralByOrgID(t.Context(), orgID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.ReferralID != referral || got.Source != affiliates.SourceCheckout || got.CustomerID.String != "cust0000000000000000" {
+		t.Errorf("referral = %+v", got)
+	}
+
+	// A buyer with no customers row fails the insert's foreign key.
+	stranger := authn.SetInfo(t.Context(), &rpc.Principal{
+		AuthType: rpc.AuthTypeJWT,
+		Customer: &dbread.Customer{ID: "nobody00000000000000", Email: "nobody@acme.com"},
+	})
+	strangerOrg := seedOrg(t, pg, time.Now())
+	if err := open(stranger, strangerOrg, slug); err != nil {
+		t.Fatalf("a referral that could not be stored blocked the checkout: %v", err)
+	}
+	if _, err := dbread.New(pg.PgW).GetAffiliateReferralByOrgID(t.Context(), strangerOrg); !errors.Is(err, pgx.ErrNoRows) {
+		t.Fatalf("the referral insert was meant to fail: %v", err)
 	}
 }
