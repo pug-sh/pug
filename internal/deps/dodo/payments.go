@@ -2,6 +2,7 @@ package dodo
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -35,6 +36,11 @@ func (c *Client) FetchPayment(ctx context.Context, paymentID string) (corebillin
 	p, err := c.api.Payments.Get(ctx, paymentID)
 	if err != nil {
 		return corebilling.Payment{}, fmt.Errorf("dodo: get payment: %w", err)
+	}
+	// The SDK reads a null tax as 0. Dodo sends null on a $0 card update, where 0 is
+	// true; on a charge the tax would be unknown, not zero.
+	if p.JSON.Tax.IsNull() && p.TotalAmount > 0 {
+		return corebilling.Payment{}, errors.New("dodo: payment has a total but no tax")
 	}
 	return corebilling.Payment{
 		ID:       p.PaymentID,

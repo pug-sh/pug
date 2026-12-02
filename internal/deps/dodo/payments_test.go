@@ -54,3 +54,26 @@ func TestFetchPaymentReadsTotalAndTax(t *testing.T) {
 		t.Errorf("payment = %+v", p)
 	}
 }
+
+func TestFetchPaymentWithNullTaxFailsOnlyOnACharge(t *testing.T) {
+	cases := []struct {
+		name    string
+		total   string
+		wantErr bool
+	}{
+		{"card update", "0", false},
+		{"charge", "4720", true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			body := `{"payment_id":"pay_1","created_at":"2026-12-01T10:30:00Z","currency":"USD","total_amount":` + tc.total + `,"tax":null,"status":"succeeded"}`
+			mux := http.NewServeMux()
+			mux.Handle("/payments/pay_1", jsonHandler(t, http.StatusOK, body, nil))
+
+			p, err := apiClient(t, mux).FetchPayment(t.Context(), "pay_1")
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("payment = %+v, err = %v, want error %t", p, err, tc.wantErr)
+			}
+		})
+	}
+}

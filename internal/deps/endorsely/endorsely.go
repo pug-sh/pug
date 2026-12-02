@@ -192,6 +192,10 @@ func rawString(m json.RawMessage) string {
 }
 
 func rawCents(m json.RawMessage) *int64 {
+	// Unmarshal takes null into a float64 without an error, leaving it 0.
+	if string(m) == "null" {
+		return nil
+	}
 	var f float64
 	if json.Unmarshal(m, &f) != nil {
 		var s string

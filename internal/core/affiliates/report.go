@@ -12,6 +12,7 @@ import (
 	"github.com/pug-sh/pug/internal/deps/endorsely"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
 	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
+	"github.com/pug-sh/pug/internal/slogx"
 )
 
 // reportCurrency mirrors billing.Currency, which this package must not import.
@@ -137,7 +138,7 @@ func (p *Pass) reportLeads(ctx context.Context, r *dbread.Queries, w *dbwrite.Qu
 			}
 			rep.LeadsSent++
 		case errors.Is(err, endorsely.ErrRefused):
-			slog.WarnContext(ctx, "Endorsely refused a lead", slog.String("org_id", ref.OrgID), slog.String("reason", err.Error()))
+			slog.WarnContext(ctx, "Endorsely refused a lead", slog.String("org_id", ref.OrgID), slogx.Error(err))
 			if err := w.MarkAffiliateLeadRefused(ctx, dbwrite.MarkAffiliateLeadRefusedParams{
 				LeadError: pgtype.Text{String: err.Error(), Valid: true},
 				OrgID:     ref.OrgID,
@@ -149,7 +150,7 @@ func (p *Pass) reportLeads(ctx context.Context, r *dbread.Queries, w *dbwrite.Qu
 			return fmt.Errorf("stopped reporting: %w", err)
 		default:
 			slog.WarnContext(ctx, "Endorsely did not confirm a lead; it is sent again next pass",
-				slog.String("org_id", ref.OrgID), slog.String("reason", err.Error()))
+				slog.String("org_id", ref.OrgID), slogx.Error(err))
 			rep.LeadsUnknown++
 		}
 	}
@@ -280,7 +281,7 @@ func (p *Pass) reportPayment(ctx context.Context, ref dbread.ListAffiliateReferr
 		rep.PaymentsSent++
 	case errors.Is(referErr, endorsely.ErrRefused):
 		slog.WarnContext(ctx, "Endorsely refused a payment", slog.String("org_id", ref.OrgID),
-			slog.String("payment_id", paymentID), slog.String("reason", referErr.Error()))
+			slog.String("payment_id", paymentID), slogx.Error(referErr))
 		done.ToState, done.Error = StateRefused, pgtype.Text{String: referErr.Error(), Valid: true}
 		rep.PaymentsRefused++
 	case errors.Is(referErr, endorsely.ErrNotRecorded):

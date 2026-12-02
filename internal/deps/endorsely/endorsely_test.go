@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -28,6 +29,18 @@ func answer(status int, body string) http.HandlerFunc {
 	return func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(status)
 		_, _ = w.Write([]byte(body))
+	}
+}
+
+func TestRawCentsTellsNoCommissionFromZero(t *testing.T) {
+	for raw, want := range map[string]string{"": "none", "null": "none", "0": "0", "800": "800", `"7.6"`: "8"} {
+		got := "none"
+		if c := rawCents(json.RawMessage(raw)); c != nil {
+			got = strconv.FormatInt(*c, 10)
+		}
+		if got != want {
+			t.Errorf("rawCents(%q) = %s, want %s", raw, got, want)
+		}
 	}
 }
 
