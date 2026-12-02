@@ -17,6 +17,7 @@ server:
     <td align="center" width="72"><a href="https://github.com/pug-sh/sdk-ios"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/sdks/ios-dark.svg" /><img src="docs/assets/sdks/ios-light.svg" width="32" height="32" alt="" /></picture><br />iOS</a></td>
     <td align="center" width="72"><a href="https://github.com/pug-sh/sdk-android"><img src="docs/assets/sdks/android.svg" width="32" height="32" alt="" /><br />Android</a></td>
     <td align="center" width="72"><a href="https://github.com/pug-sh/sdk-flutter"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/sdks/flutter-dark.svg" /><img src="docs/assets/sdks/flutter-light.svg" width="32" height="32" alt="" /></picture><br />Flutter</a></td>
+    <td align="center" width="72"><a href="https://github.com/pug-sh/sdk-react-native"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/sdks/react-native-dark.svg" /><img src="docs/assets/sdks/react-native-light.svg" width="32" height="32" alt="" /></picture><br />React Native</a></td>
     <td align="center" width="72"><a href="https://github.com/pug-sh/sdk-node"><img src="docs/assets/sdks/nodejs.svg" width="32" height="32" alt="" /><br />Node.js</a></td>
     <td align="center" width="72"><a href="https://github.com/pug-sh/sdk-go"><img src="docs/assets/sdks/go.svg" width="32" height="32" alt="" /><br />Go</a></td>
     <td align="center" width="72"><a href="https://github.com/pug-sh/sdk-ruby"><img src="docs/assets/sdks/ruby.svg" width="32" height="32" alt="" /><br />Ruby</a></td>
@@ -118,6 +119,7 @@ Send events from your website, apps, and servers. Setup for each is in the
 | [iOS](https://github.com/pug-sh/sdk-ios): iOS, iPadOS, Mac Catalyst | Swift Package Manager |
 | [Android](https://github.com/pug-sh/sdk-android): Kotlin, callable from Java | [`sh.pug:android`](https://central.sonatype.com/artifact/sh.pug/android) on Maven Central |
 | [Flutter](https://github.com/pug-sh/sdk-flutter) | [`pug_flutter`](https://pub.dev/packages/pug_flutter) on pub.dev |
+| [React Native](https://github.com/pug-sh/sdk-react-native): bare React Native and Expo | [`@pug-sh/react-native`](https://www.npmjs.com/package/@pug-sh/react-native) on npm |
 | [Node.js](https://github.com/pug-sh/sdk-node) | [`@pug-sh/node`](https://www.npmjs.com/package/@pug-sh/node) on npm |
 | [Go](https://github.com/pug-sh/sdk-go) | [`github.com/pug-sh/sdk-go`](https://pkg.go.dev/github.com/pug-sh/sdk-go) |
 | [Ruby](https://github.com/pug-sh/sdk-ruby): Ruby and Rails | [`pug-sh`](https://rubygems.org/gems/pug-sh) on RubyGems |
