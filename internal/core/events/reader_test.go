@@ -1580,6 +1580,58 @@ func TestEventCursor_NewestFirstTokenKeepsItsFormat(t *testing.T) {
 	}
 }
 
+// A token minted before the explorer took a direction has no "a" field. Read
+// after the deploy, it decodes as newest first and keeps paging, in the
+// explorer and the feed.
+func TestEventPaging_LegacyTokenPagesNewestFirst(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+
+	ch := testutil.SetupClickHouse(t)
+	ctx := context.Background()
+	reader := events.NewReader(ch.Conn)
+
+	const projectID = "proj-legacy-token"
+	base := time.Now().UTC().Add(-time.Hour).Truncate(time.Second)
+	rows := make([]testutil.Event, 3)
+	for i := range rows {
+		rows[i] = testutil.Event{
+			EventID: uuid.NewString(), ProjectID: projectID, DistinctID: "user-1", Kind: "page_view",
+			SessionID: uuid.NewString(), OccurTime: base.Add(time.Duration(i) * 100 * time.Millisecond),
+		}
+	}
+	testutil.InsertEvents(ctx, t, ch.Conn, rows...)
+
+	// The token the old server issued after the newest event, byte for byte.
+	newest := rows[2]
+	legacy := base64.RawURLEncoding.EncodeToString(
+		fmt.Appendf(nil, `{"t":%q,"e":%q}`, newest.OccurTime.Format(time.RFC3339Nano), newest.EventID))
+	cursor, err := events.DecodeEventCursor(legacy)
+	if err != nil {
+		t.Fatalf("decode a legacy token: %v", err)
+	}
+	if cursor.Ascending {
+		t.Fatal("a token without a direction decoded as oldest first")
+	}
+
+	want := []string{rows[1].EventID, rows[0].EventID}
+	explored, _, err := reader.GetEventExplorer(ctx, events.EventExplorerParams{ProjectID: projectID, PageToken: cursor})
+	if err != nil {
+		t.Fatalf("GetEventExplorer: %v", err)
+	}
+	if got := eventIDs(explored); !slices.Equal(got, want) {
+		t.Errorf("explorer paged %q from a legacy token, want %q", got, want)
+	}
+	fed, _, err := reader.GetActivityFeed(ctx, events.ActivityFeedParams{ProjectID: projectID, DistinctID: "user-1", PageToken: cursor})
+	if err != nil {
+		t.Fatalf("GetActivityFeed: %v", err)
+	}
+	if got := eventIDs(fed); !slices.Equal(got, want) {
+		t.Errorf("feed paged %q from a legacy token, want %q", got, want)
+	}
+}
+
 func TestEventCursor_AscendingRoundTrip(t *testing.T) {
 	c := &events.EventCursor{OccurTime: time.Date(2026, 3, 26, 12, 0, 0, 0, time.UTC), EventID: "evt-123", Ascending: true}
 	token, err := c.Encode()
