@@ -86,15 +86,31 @@ func TestGetEventExplorerRequest_Sort(t *testing.T) {
 
 // The plain String columns are the slow ones to sort: their values are stored
 // whole in every row, where a LowCardinality column stores a small index.
-// Sorting one needs a time range of at most 14 days; every other column sorts
-// over all time.
+// Sorting one needs a time range of at most 361 hours, long enough for the
+// last 14 days counted from a local midnight; every other column sorts over
+// all time.
 func TestGetEventExplorerRequest_SortPropertyRange(t *testing.T) {
 	capped := []string{"$url", "$pathname", "$referrer", "$pageTitle", "$browserVersion", "$city", "$osVersion"}
 	from := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
 	window := func(d time.Duration) *commonv1.TimeRange {
 		return &commonv1.TimeRange{From: timestamppb.New(from), To: timestamppb.New(from.Add(d))}
 	}
-	const fortnight = 14 * 24 * time.Hour
+	const longest = 361 * time.Hour
+	// The UI's last 14 days run from local midnight 14 days back to the end of
+	// today, and New York's clocks go back on 2026-11-01, a 25-hour day.
+	newYork, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		t.Fatalf("load America/New_York: %v", err)
+	}
+	fallBack := &commonv1.TimeRange{
+		From: timestamppb.New(time.Date(2026, 10, 18, 0, 0, 0, 0, newYork)),
+		To:   timestamppb.New(time.Date(2026, 11, 2, 0, 0, 0, 0, newYork)),
+	}
+	// The difference of this range overflows a CEL duration (about 292 years).
+	centuries := &commonv1.TimeRange{
+		From: timestamppb.New(time.Date(1500, 1, 1, 0, 0, 0, 0, time.UTC)),
+		To:   timestamppb.New(from),
+	}
 	for _, name := range chq.PromotedAutoProperties() {
 		var refused []string
 		if slices.Contains(capped, name) {
@@ -106,8 +122,10 @@ func TestGetEventExplorerRequest_SortPropertyRange(t *testing.T) {
 			want  []string
 		}{
 			{"all time", nil, refused},
-			{"14 days", window(fortnight), nil},
-			{"14 days and a millisecond", window(fortnight + time.Millisecond), refused},
+			{"361 hours", window(longest), nil},
+			{"361 hours and a millisecond", window(longest + time.Millisecond), refused},
+			{"the last 14 days on the day New York's clocks go back", fallBack, nil},
+			{"since 1500", centuries, refused},
 		} {
 			t.Run(name+"/"+tc.label, func(t *testing.T) {
 				req := &activityv1.GetEventExplorerRequest{
