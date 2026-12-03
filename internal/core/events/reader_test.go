@@ -2,6 +2,10 @@ package events_test
 
 import (
 	"context"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -386,7 +390,7 @@ func TestGetActivityFeed(t *testing.T) {
 	})
 
 	t.Run("pagination via encoded token", func(t *testing.T) {
-		// Test the full encode→string→decode round-trip as used by the RPC handler
+		// Test the full encode, string, decode round-trip as used by the RPC handler
 		evts1, cursor1, err := reader.GetActivityFeed(ctx, events.ActivityFeedParams{
 			ProjectID:  "proj-1",
 			DistinctID: "user-1",
@@ -459,7 +463,7 @@ func TestGetActivityFeed(t *testing.T) {
 	})
 
 	t.Run("filters by property", func(t *testing.T) {
-		// Filter for $country = US — only user-1 events have this, not anon-1
+		// Filter for $country = US: only user-1 events have this, not anon-1
 		evts, _, err := reader.GetActivityFeed(ctx, events.ActivityFeedParams{
 			ProjectID:  "proj-1",
 			DistinctID: "user-1",
@@ -482,7 +486,7 @@ func TestGetActivityFeed(t *testing.T) {
 	})
 
 	t.Run("filters by custom property", func(t *testing.T) {
-		// Filter for plan = pro — only user-1 events have this
+		// Filter for plan = pro: only user-1 events have this
 		evts, _, err := reader.GetActivityFeed(ctx, events.ActivityFeedParams{
 			ProjectID:  "proj-1",
 			DistinctID: "user-1",
@@ -706,7 +710,7 @@ func TestActivityFeed_AliasReassignment(t *testing.T) {
 		t.Fatalf("seed profile user-2: %v", err)
 	}
 
-	// Alias mapping is reassigned: moved-alias → user-1 (old), then → user-2 (new).
+	// Alias mapping is reassigned: moved-alias to user-1 (old), then to user-2 (new).
 	if err := ch.Conn.Exec(ctx,
 		`INSERT INTO profile_aliases (alias_id, profile_id, external_id, project_id, insert_time) VALUES (?, ?, ?, ?, ?)`,
 		"moved-alias", "user-1", "ext-1", "proj-1", insertTimeOld,
@@ -777,7 +781,7 @@ func TestActivityFeed_AliasReassignment(t *testing.T) {
 		t.Fatalf("expected both direct and alias events for current profile, got direct=%v alias=%v", foundDirect, foundAlias)
 	}
 
-	// Reverse direction: querying user-1 must not surface moved_alias_event —
+	// Reverse direction: querying user-1 must not surface moved_alias_event.
 	// getAliasIDs must exclude moved-alias since its argMax row now points to
 	// user-2. A regression to a non-argMax query would leak the alias event
 	// here, which the forward direction alone cannot detect.
@@ -806,7 +810,7 @@ func TestActivityFeed_AliasReassignment(t *testing.T) {
 	}
 }
 
-// TestActivityFeed_LookupPrecedence pins the direct-profile-id → alias-id →
+// TestActivityFeed_LookupPrecedence pins the direct-profile-id, then alias-id, then
 // external-id resolution order in getProfileIDForIdentifier. The test seeds a
 // value that is simultaneously profile-A's id AND alias-id for profile-B AND
 // external-id for profile-C, then asserts the query for that value resolves
@@ -904,7 +908,7 @@ func TestActivityFeed_LookupPrecedence(t *testing.T) {
 // profile P (e.g., a race where P was tombstoned after the alias was
 // recorded). Events keyed by P's stale external_id exist. The guard at
 // reader.go's getExternalIDForProfile must exclude those events from the
-// resolved IN (...) filter — without it, the stale external_id leaks through.
+// resolved IN (...) filter; without it, the stale external_id leaks through.
 func TestActivityFeed_AliasToTombstoneExternalIDGuard(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test")
@@ -938,7 +942,7 @@ func TestActivityFeed_AliasToTombstoneExternalIDGuard(t *testing.T) {
 		now.Add(-30*time.Minute),
 	)
 
-	// Event keyed by the alias itself. This SHOULD surface — alias resolution
+	// Event keyed by the alias itself. This SHOULD surface: alias resolution
 	// doesn't filter by profile-alive status (only the external-id lookup does).
 	aliasEID := uuid.NewString()
 	testutil.InsertEvent(ctx, t, ch.Conn, aliasEID, "proj-1", "alias-X", "alias_event", uuid.NewString(),
@@ -962,7 +966,7 @@ func TestActivityFeed_AliasToTombstoneExternalIDGuard(t *testing.T) {
 			t.Fatal("getExternalIDForProfile leaked the soft-deleted profile's external_id into the IN filter")
 		}
 	}
-	// Only the alias event should be present — the events for P (its id) and
+	// Only the alias event should be present: the events for P (its id) and
 	// ext-stale (its external_id) are filtered by the is_deleted=0 guard, and
 	// there are no other aliases of P.
 	if len(evts) != 1 {
@@ -991,7 +995,7 @@ func TestActivityFeed_CrossProjectIdentifierCollision(t *testing.T) {
 	ctx := context.Background()
 	now := time.Now().Truncate(time.Second)
 
-	// proj-1: profile + alias mapping shared-id → proj1-user.
+	// proj-1: profile + alias mapping shared-id to proj1-user.
 	if err := ch.Conn.Exec(ctx,
 		`INSERT INTO profiles (id, project_id, external_id, properties, is_deleted, create_time, update_time) VALUES (?, ?, ?, ?, ?, ?, ?)`,
 		"proj1-user", "proj-1", "proj1-ext", map[string]any{}, uint8(0), now, now,
@@ -1016,9 +1020,9 @@ func TestActivityFeed_CrossProjectIdentifierCollision(t *testing.T) {
 	}
 
 	// Three proj-1 events that distinguish correct vs regression resolution.
-	// Correct path: ids resolved to ("proj1-user", "proj1-ext", "shared-id") —
+	// Correct path: ids resolved to ("proj1-user", "proj1-ext", "shared-id")
 	// matches all three direct/external/alias events.
-	// Regression path: ids resolved to ("shared-id", "proj2-ext") — misses the
+	// Regression path: ids resolved to ("shared-id", "proj2-ext") misses the
 	// proj1-user and proj1-ext events, and surfaces the unrelated proj2-ext
 	// event that doesn't belong to proj1-user.
 	directEID := uuid.NewString()
@@ -1114,7 +1118,7 @@ func TestGetEventExplorer(t *testing.T) {
 		)
 	}
 
-	// Seed alias: anon-1 → user-1 (should NOT be resolved by event explorer).
+	// Seed alias: anon-1 to user-1 (should NOT be resolved by event explorer).
 	err := ch.Conn.Exec(ctx,
 		`INSERT INTO profile_aliases (alias_id, profile_id, external_id, project_id) VALUES (?, ?, ?, ?)`,
 		"anon-1", "user-1", "ext-1", "proj-1",
@@ -1174,7 +1178,7 @@ func TestGetEventExplorer(t *testing.T) {
 	})
 
 	t.Run("does not resolve aliases", func(t *testing.T) {
-		// Query for user-1 — should NOT include anon-1 events
+		// Query for user-1: should NOT include anon-1 events
 		distinctID := "user-1"
 		evts, _, err := reader.GetEventExplorer(ctx, events.EventExplorerParams{
 			ProjectID:  "proj-1",
@@ -1464,6 +1468,166 @@ func TestDecodeEventCursor_Invalid(t *testing.T) {
 	}
 }
 
+func eventIDs(evts []events.Event) []string {
+	ids := make([]string, len(evts))
+	for i, e := range evts {
+		ids[i] = e.EventID
+	}
+	return ids
+}
+
+// pageThrough reads every page of one event and returns the events in the
+// order the pages gave them.
+func pageThrough(t *testing.T, read func(token *events.EventCursor) ([]events.Event, *events.EventCursor, error)) []events.Event {
+	t.Helper()
+	var all []events.Event
+	var token *events.EventCursor
+	for page := 0; ; page++ {
+		if page > 20 {
+			t.Fatal("pagination did not terminate")
+		}
+		evts, next, err := read(token)
+		if err != nil {
+			t.Fatalf("page %d: %v", page, err)
+		}
+		all = append(all, evts...)
+		if next == nil {
+			return all
+		}
+		token = next
+	}
+}
+
+// Events share a second, two of them a millisecond, across page boundaries.
+// Paging one event at a time returns the events of one page holding them all,
+// in the same order. A time.Time bound to a ? placeholder is formatted to
+// whole seconds, so a seek from it skipped the rest of the cursor's second.
+func TestEventPaging_WithinOneSecond(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+
+	ch := testutil.SetupClickHouse(t)
+	ctx := context.Background()
+	const projectID, distinctID = "proj-seek", "user-1"
+
+	second := time.Now().UTC().Truncate(time.Second).Add(-time.Hour)
+	offsets := []time.Duration{-time.Second, 100 * time.Millisecond, 300 * time.Millisecond, 300 * time.Millisecond, 700 * time.Millisecond, time.Second}
+	seed := make([]testutil.Event, len(offsets))
+	for i, off := range offsets {
+		seed[i] = testutil.Event{
+			EventID: uuid.NewString(), ProjectID: projectID, DistinctID: distinctID, Kind: "page_view",
+			SessionID: uuid.NewString(), OccurTime: second.Add(off),
+		}
+	}
+	testutil.InsertEvents(ctx, t, ch.Conn, seed...)
+	reader := events.NewReader(ch.Conn)
+
+	checkPaging := func(t *testing.T, ascending bool, read func(pageSize int32, token *events.EventCursor) ([]events.Event, *events.EventCursor, error)) {
+		t.Helper()
+		want, next, err := read(0, nil)
+		if err != nil {
+			t.Fatalf("one page: %v", err)
+		}
+		if next != nil || len(want) != len(seed) {
+			t.Fatalf("one page returned %d events and cursor %v, want all %d and none", len(want), next, len(seed))
+		}
+		for i := 1; i < len(want); i++ {
+			prev, cur := want[i-1].OccurTime, want[i].OccurTime
+			if (ascending && cur.Before(prev)) || (!ascending && cur.After(prev)) {
+				t.Fatalf("event %d at %v follows one at %v, want ascending %v", i, cur, prev, ascending)
+			}
+		}
+		got := pageThrough(t, func(token *events.EventCursor) ([]events.Event, *events.EventCursor, error) {
+			return read(1, token)
+		})
+		if !slices.Equal(eventIDs(got), eventIDs(want)) {
+			t.Fatalf("paged %q, want %q", eventIDs(got), eventIDs(want))
+		}
+	}
+
+	for _, ascending := range []bool{false, true} {
+		t.Run(fmt.Sprintf("explorer ascending %v", ascending), func(t *testing.T) {
+			checkPaging(t, ascending, func(pageSize int32, token *events.EventCursor) ([]events.Event, *events.EventCursor, error) {
+				return reader.GetEventExplorer(ctx, events.EventExplorerParams{
+					ProjectID: projectID, PageSize: pageSize, PageToken: token,
+					Order: events.ExplorerOrder{Ascending: ascending},
+				})
+			})
+		})
+	}
+	t.Run("feed", func(t *testing.T) {
+		checkPaging(t, false, func(pageSize int32, token *events.EventCursor) ([]events.Event, *events.EventCursor, error) {
+			return reader.GetActivityFeed(ctx, events.ActivityFeedParams{ProjectID: projectID, DistinctID: distinctID, PageSize: pageSize, PageToken: token})
+		})
+	})
+}
+
+// A newest-first token encodes exactly as it did before the explorer took a
+// direction, so a token in flight across a deploy keeps paging.
+func TestEventCursor_NewestFirstTokenKeepsItsFormat(t *testing.T) {
+	c := &events.EventCursor{OccurTime: time.Date(2026, 3, 26, 12, 0, 0, 700_000_000, time.UTC), EventID: "evt-123"}
+	token, err := c.Encode()
+	if err != nil {
+		t.Fatalf("Encode: %v", err)
+	}
+	raw, err := base64.RawURLEncoding.DecodeString(token)
+	if err != nil {
+		t.Fatalf("decode base64: %v", err)
+	}
+	if want := `{"t":"2026-03-26T12:00:00.7Z","e":"evt-123"}`; string(raw) != want {
+		t.Fatalf("token holds %s, want %s", raw, want)
+	}
+}
+
+func TestEventCursor_AscendingRoundTrip(t *testing.T) {
+	c := &events.EventCursor{OccurTime: time.Date(2026, 3, 26, 12, 0, 0, 0, time.UTC), EventID: "evt-123", Ascending: true}
+	token, err := c.Encode()
+	if err != nil {
+		t.Fatalf("Encode: %v", err)
+	}
+	decoded, err := events.DecodeEventCursor(token)
+	if err != nil {
+		t.Fatalf("Decode: %v", err)
+	}
+	if !decoded.Ascending {
+		t.Fatal("decoded cursor lost its direction")
+	}
+}
+
+// A token holds the direction it was issued under, since the seek is built
+// from it. Replayed under the other one it is refused before any query runs,
+// so the reader needs no connection here.
+func TestEventPaging_TokenBoundToDirection(t *testing.T) {
+	ctx := context.Background()
+	reader := events.NewReader(nil)
+	at := time.Date(2026, 3, 26, 12, 0, 0, 0, time.UTC)
+	newestFirst := &events.EventCursor{OccurTime: at, EventID: "evt-1"}
+	oldestFirst := &events.EventCursor{OccurTime: at, EventID: "evt-1", Ascending: true}
+
+	for _, tc := range []struct {
+		name  string
+		order events.ExplorerOrder
+		token *events.EventCursor
+	}{
+		{"newest-first token, oldest first", events.ExplorerOrder{Ascending: true}, newestFirst},
+		{"oldest-first token, newest first", events.ExplorerOrder{}, oldestFirst},
+	} {
+		t.Run("explorer "+tc.name, func(t *testing.T) {
+			_, _, err := reader.GetEventExplorer(ctx, events.EventExplorerParams{ProjectID: "p", Order: tc.order, PageToken: tc.token})
+			if !errors.Is(err, events.ErrPageTokenSortMismatch) {
+				t.Fatalf("got %v, want ErrPageTokenSortMismatch", err)
+			}
+		})
+	}
+	t.Run("feed oldest-first token", func(t *testing.T) {
+		_, _, err := reader.GetActivityFeed(ctx, events.ActivityFeedParams{ProjectID: "p", DistinctID: "u", PageToken: oldestFirst})
+		if !errors.Is(err, events.ErrPageTokenSortMismatch) {
+			t.Fatalf("got %v, want ErrPageTokenSortMismatch", err)
+		}
+	})
+}
+
 func TestGetActivityHeatmap(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test")
@@ -1495,7 +1659,7 @@ func TestGetActivityHeatmap(t *testing.T) {
 		}
 	}
 
-	// Seed alias: anon-1 -> user-1.
+	// Seed alias: anon-1 to user-1.
 	err := ch.Conn.Exec(ctx,
 		`INSERT INTO profile_aliases (alias_id, profile_id, external_id, project_id) VALUES (?, ?, ?, ?)`,
 		"anon-1", "user-1", "ext-1", "proj-1",
@@ -1571,7 +1735,7 @@ func TestGetActivityHeatmap(t *testing.T) {
 	})
 
 	t.Run("time range boundary is half-open", func(t *testing.T) {
-		// [from, to) — from inclusive, to exclusive
+		// [from, to): from inclusive, to exclusive
 		days, err := reader.GetActivityHeatmap(ctx, events.ActivityHeatmapParams{
 			ProjectID:  "proj-1",
 			DistinctID: "user-1",
@@ -1724,7 +1888,7 @@ func TestGetProfileStats(t *testing.T) {
 
 	// Seed events with auto_properties for user-1 in proj-1.
 	// Oldest event (day -5): browser=Firefox.
-	// Latest event (day 0): browser=Chrome — should be picked by argMax.
+	// Latest event (day 0): browser=Chrome, which argMax should pick.
 	oldProps := map[string]string{
 		"$browser":        "Firefox",
 		"$browserVersion": "120",
@@ -1759,7 +1923,7 @@ func TestGetProfileStats(t *testing.T) {
 		)
 	}
 
-	// Seed alias: anon-1 -> user-1.
+	// Seed alias: anon-1 to user-1.
 	err := ch.Conn.Exec(ctx,
 		`INSERT INTO profile_aliases (alias_id, profile_id, external_id, project_id) VALUES (?, ?, ?, ?)`,
 		"anon-1", "user-1", "ext-1", "proj-1",
@@ -1870,7 +2034,7 @@ func TestGetProfileStats(t *testing.T) {
 	})
 
 	t.Run("heatmap covers last 60 days only", func(t *testing.T) {
-		// Seed an event older than 60 days — should appear in stats but not heatmap.
+		// Seed an event older than 60 days, which should appear in stats but not heatmap.
 		testutil.InsertEvent(ctx, t, ch.Conn, uuid.NewString(), "proj-1", "user-1", "old_event", uuid.NewString(),
 			map[string]string{},
 			map[string]string{},
@@ -1900,7 +2064,7 @@ func TestGetProfileStats(t *testing.T) {
 	})
 
 	t.Run("sparse auto_properties returns empty strings for missing keys", func(t *testing.T) {
-		// Seed a newer event with only $os and $device — no $browser, $country, etc.
+		// Seed a newer event with only $os and $device: no $browser, $country, etc.
 		sparseProps := map[string]string{
 			"$os":     "Android",
 			"$device": "Pixel 8",
