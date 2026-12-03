@@ -83,8 +83,11 @@ func (ComplianceRequestStatus) EnumDescriptor() ([]byte, []int) {
 	return file_shared_profiles_v1_profiles_proto_rawDescGZIP(), []int{0}
 }
 
-// ProfileListSort names the ordering of List. Ordering is always descending
-// (newest or most recently active first), with the person id breaking ties.
+// ProfileListSort names the column List orders by. ListRequest.sort_direction
+// picks the direction, descending unless set, and the person id breaks ties in
+// the same direction. A person with no value in the column comes last in both
+// directions: no activity, for first or last seen, or a property that is unset
+// or empty.
 type ProfileListSort int32
 
 const (
@@ -92,21 +95,33 @@ const (
 	ProfileListSort_PROFILE_LIST_SORT_UNSPECIFIED ProfileListSort = 0
 	// Profile.create_time: when an identified profile was created, or a derived
 	// anonymous person's first event. A backfilled older event moves the latter
-	// earlier, which can return that person twice in one pass.
+	// earlier.
 	ProfileListSort_PROFILE_LIST_SORT_CREATE_TIME ProfileListSort = 1
-	// ProfileActivitySummary.first_seen. A person with no recorded activity sorts as
-	// if seen at the epoch. First seen usually moves earlier mid-pagination, when an
-	// identify merges older anonymous history or an older event is backfilled. That
-	// can return the person twice on that pass. It moves later when a person gets
-	// their first event, or when an anonymous id is identified as another user and
-	// its history leaves the profile. That can miss the person on that pass.
+	// ProfileActivitySummary.first_seen. It usually moves earlier, when an
+	// identify merges older anonymous history or an older event is backfilled.
+	// It moves later when an anonymous id is identified as another user and its
+	// history leaves the profile. A person's first event moves them out of the
+	// people with no value.
 	ProfileListSort_PROFILE_LIST_SORT_FIRST_SEEN ProfileListSort = 2
-	// ProfileActivitySummary.last_seen. A person with no recorded activity sorts as
-	// if seen at the epoch. A person who becomes active mid-pagination moves above
-	// the cursor and is not returned on that pass; restart from an empty token to
-	// see them. Last seen moves earlier when an anonymous id is identified as another
-	// user and its history leaves the profile, which can return the person twice.
+	// ProfileActivitySummary.last_seen. It moves later with every event, and
+	// earlier when an anonymous id is identified as another user and its history
+	// leaves the profile.
 	ProfileListSort_PROFILE_LIST_SORT_LAST_SEEN ProfileListSort = 3
+	// ProfileActivitySummary.pageviews. A person with no activity counts 0, so
+	// they sort among the zeros rather than last. Counts grow with activity.
+	ProfileListSort_PROFILE_LIST_SORT_PAGEVIEWS ProfileListSort = 4
+	// ProfileActivitySummary.total_events. A person with no activity counts 0.
+	ProfileListSort_PROFILE_LIST_SORT_TOTAL_EVENTS ProfileListSort = 5
+	// ProfileActivitySummary.sessions. A person with no activity counts 0.
+	ProfileListSort_PROFILE_LIST_SORT_SESSIONS ProfileListSort = 6
+	// The property ListRequest.sort_property names. A value that reads as a
+	// finite number, whether stored as a number or as text such as "10", sorts
+	// as a number. Any other value sorts as text, case-insensitively on its first
+	// 128 characters, with the exact value breaking ties. Ascending puts numbers
+	// before text and descending reverses the whole order, so only the people
+	// with no value stay last. Values sort as stored, so $country sorts by its
+	// two-letter code. An identify that changes the trait moves the person.
+	ProfileListSort_PROFILE_LIST_SORT_PROPERTY ProfileListSort = 7
 )
 
 // Enum value maps for ProfileListSort.
@@ -116,12 +131,20 @@ var (
 		1: "PROFILE_LIST_SORT_CREATE_TIME",
 		2: "PROFILE_LIST_SORT_FIRST_SEEN",
 		3: "PROFILE_LIST_SORT_LAST_SEEN",
+		4: "PROFILE_LIST_SORT_PAGEVIEWS",
+		5: "PROFILE_LIST_SORT_TOTAL_EVENTS",
+		6: "PROFILE_LIST_SORT_SESSIONS",
+		7: "PROFILE_LIST_SORT_PROPERTY",
 	}
 	ProfileListSort_value = map[string]int32{
-		"PROFILE_LIST_SORT_UNSPECIFIED": 0,
-		"PROFILE_LIST_SORT_CREATE_TIME": 1,
-		"PROFILE_LIST_SORT_FIRST_SEEN":  2,
-		"PROFILE_LIST_SORT_LAST_SEEN":   3,
+		"PROFILE_LIST_SORT_UNSPECIFIED":  0,
+		"PROFILE_LIST_SORT_CREATE_TIME":  1,
+		"PROFILE_LIST_SORT_FIRST_SEEN":   2,
+		"PROFILE_LIST_SORT_LAST_SEEN":    3,
+		"PROFILE_LIST_SORT_PAGEVIEWS":    4,
+		"PROFILE_LIST_SORT_TOTAL_EVENTS": 5,
+		"PROFILE_LIST_SORT_SESSIONS":     6,
+		"PROFILE_LIST_SORT_PROPERTY":     7,
 	}
 )
 
@@ -150,6 +173,61 @@ func (x ProfileListSort) Number() protoreflect.EnumNumber {
 // Deprecated: Use ProfileListSort.Descriptor instead.
 func (ProfileListSort) EnumDescriptor() ([]byte, []int) {
 	return file_shared_profiles_v1_profiles_proto_rawDescGZIP(), []int{1}
+}
+
+// ProfileListSortDirection is the direction of List's order. The person id
+// breaks ties in the same direction, so ascending is descending reversed,
+// except that the people with no value stay last.
+type ProfileListSortDirection int32
+
+const (
+	// Defaults to PROFILE_LIST_SORT_DIRECTION_DESCENDING.
+	ProfileListSortDirection_PROFILE_LIST_SORT_DIRECTION_UNSPECIFIED ProfileListSortDirection = 0
+	// Newest, highest, or last alphabetically first.
+	ProfileListSortDirection_PROFILE_LIST_SORT_DIRECTION_DESCENDING ProfileListSortDirection = 1
+	// Oldest, lowest, or first alphabetically first.
+	ProfileListSortDirection_PROFILE_LIST_SORT_DIRECTION_ASCENDING ProfileListSortDirection = 2
+)
+
+// Enum value maps for ProfileListSortDirection.
+var (
+	ProfileListSortDirection_name = map[int32]string{
+		0: "PROFILE_LIST_SORT_DIRECTION_UNSPECIFIED",
+		1: "PROFILE_LIST_SORT_DIRECTION_DESCENDING",
+		2: "PROFILE_LIST_SORT_DIRECTION_ASCENDING",
+	}
+	ProfileListSortDirection_value = map[string]int32{
+		"PROFILE_LIST_SORT_DIRECTION_UNSPECIFIED": 0,
+		"PROFILE_LIST_SORT_DIRECTION_DESCENDING":  1,
+		"PROFILE_LIST_SORT_DIRECTION_ASCENDING":   2,
+	}
+)
+
+func (x ProfileListSortDirection) Enum() *ProfileListSortDirection {
+	p := new(ProfileListSortDirection)
+	*p = x
+	return p
+}
+
+func (x ProfileListSortDirection) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ProfileListSortDirection) Descriptor() protoreflect.EnumDescriptor {
+	return file_shared_profiles_v1_profiles_proto_enumTypes[2].Descriptor()
+}
+
+func (ProfileListSortDirection) Type() protoreflect.EnumType {
+	return &file_shared_profiles_v1_profiles_proto_enumTypes[2]
+}
+
+func (x ProfileListSortDirection) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ProfileListSortDirection.Descriptor instead.
+func (ProfileListSortDirection) EnumDescriptor() ([]byte, []int) {
+	return file_shared_profiles_v1_profiles_proto_rawDescGZIP(), []int{2}
 }
 
 type DeleteRequest struct {
@@ -748,32 +826,100 @@ func (x *FilterGroup) GetOperator() v1.LogicalOperator {
 	return v1.LogicalOperator(0)
 }
 
+// ProfileListSortProperty names the property PROFILE_LIST_SORT_PROPERTY orders
+// by.
+type ProfileListSortProperty struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// A profile trait, with dots stepping into nested JSON as in a filter's
+	// property. With PROPERTY_SOURCE_AUTO, one of the activity summary's latest
+	// values: $browser, $browserVersion, $os, $osVersion, $device, $country,
+	// $region or $city. Any other auto property fails with INVALID_PROFILE_SORT.
+	Property *string `protobuf:"bytes,1,opt,name=property" json:"property,omitempty"`
+	// PROPERTY_SOURCE_PROFILE or PROPERTY_SOURCE_AUTO. A profile carries no
+	// event custom properties.
+	Source        *v1.PropertySource `protobuf:"varint,2,opt,name=source,enum=common.v1.PropertySource" json:"source,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ProfileListSortProperty) Reset() {
+	*x = ProfileListSortProperty{}
+	mi := &file_shared_profiles_v1_profiles_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ProfileListSortProperty) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ProfileListSortProperty) ProtoMessage() {}
+
+func (x *ProfileListSortProperty) ProtoReflect() protoreflect.Message {
+	mi := &file_shared_profiles_v1_profiles_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ProfileListSortProperty.ProtoReflect.Descriptor instead.
+func (*ProfileListSortProperty) Descriptor() ([]byte, []int) {
+	return file_shared_profiles_v1_profiles_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *ProfileListSortProperty) GetProperty() string {
+	if x != nil && x.Property != nil {
+		return *x.Property
+	}
+	return ""
+}
+
+func (x *ProfileListSortProperty) GetSource() v1.PropertySource {
+	if x != nil && x.Source != nil {
+		return *x.Source
+	}
+	return v1.PropertySource(0)
+}
+
 type ListRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Opaque cursor from a previous response's next_page_token. Empty for the first page.
-	// A token is bound to the sort it was issued under, since the seek predicate is
-	// built from the ordering column; send the same sort back, or restart from an
-	// empty token to change it.
+	// A token is bound to the order it was issued under (sort, sort_direction and
+	// sort_property), since the seek predicate is built from it; send the same
+	// order back, or restart from an empty token to change it.
+	// A person whose sort key changes mid-pagination can cross the cursor: into
+	// the part of the order not yet returned, which lists them twice, or into the
+	// part already returned, which misses them on that pass.
 	PageToken            *string             `protobuf:"bytes,1,opt,name=page_token,json=pageToken" json:"page_token,omitempty"`
 	FilterGroups         []*FilterGroup      `protobuf:"bytes,2,rep,name=filter_groups,json=filterGroups" json:"filter_groups,omitempty"`
 	FilterGroupsOperator *v1.LogicalOperator `protobuf:"varint,3,opt,name=filter_groups_operator,json=filterGroupsOperator,enum=common.v1.LogicalOperator" json:"filter_groups_operator,omitempty"`
 	// Optional. Traffic tagged as automated at ingest ($bot, set only on web events
 	// from a public key: a known crawler, a datacenter network or headless Chrome's
 	// 800x600 screen) is EXCLUDED by default. Set true to include bots.
-	// The sort key (first or last seen, or a derived anonymous person's
-	// create_time, which is its first event) is computed after this filter, so
-	// changing it mid-pagination skips rows. Keep it constant for a page_token run
-	// and restart from an empty token to flip it.
+	// Every activity sort key (first or last seen, a count, a summary auto
+	// property, or a derived anonymous person's create_time, which is its first
+	// event) is computed after this filter, so changing it mid-pagination skips
+	// rows. Keep it constant for a page_token run and restart from an empty token
+	// to flip it.
 	IncludeBots *bool `protobuf:"varint,4,opt,name=include_bots,json=includeBots" json:"include_bots,omitempty"`
 	// Optional. Defaults to PROFILE_LIST_SORT_CREATE_TIME.
-	Sort          *ProfileListSort `protobuf:"varint,5,opt,name=sort,enum=shared.profiles.v1.ProfileListSort" json:"sort,omitempty"`
+	Sort *ProfileListSort `protobuf:"varint,5,opt,name=sort,enum=shared.profiles.v1.ProfileListSort" json:"sort,omitempty"`
+	// Optional. Defaults to PROFILE_LIST_SORT_DIRECTION_DESCENDING.
+	SortDirection *ProfileListSortDirection `protobuf:"varint,6,opt,name=sort_direction,json=sortDirection,enum=shared.profiles.v1.ProfileListSortDirection" json:"sort_direction,omitempty"`
+	// Required with PROFILE_LIST_SORT_PROPERTY, and allowed only with it.
+	SortProperty  *ProfileListSortProperty `protobuf:"bytes,7,opt,name=sort_property,json=sortProperty" json:"sort_property,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ListRequest) Reset() {
 	*x = ListRequest{}
-	mi := &file_shared_profiles_v1_profiles_proto_msgTypes[11]
+	mi := &file_shared_profiles_v1_profiles_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -785,7 +931,7 @@ func (x *ListRequest) String() string {
 func (*ListRequest) ProtoMessage() {}
 
 func (x *ListRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_shared_profiles_v1_profiles_proto_msgTypes[11]
+	mi := &file_shared_profiles_v1_profiles_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -798,7 +944,7 @@ func (x *ListRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRequest.ProtoReflect.Descriptor instead.
 func (*ListRequest) Descriptor() ([]byte, []int) {
-	return file_shared_profiles_v1_profiles_proto_rawDescGZIP(), []int{11}
+	return file_shared_profiles_v1_profiles_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *ListRequest) GetPageToken() string {
@@ -836,6 +982,20 @@ func (x *ListRequest) GetSort() ProfileListSort {
 	return ProfileListSort_PROFILE_LIST_SORT_UNSPECIFIED
 }
 
+func (x *ListRequest) GetSortDirection() ProfileListSortDirection {
+	if x != nil && x.SortDirection != nil {
+		return *x.SortDirection
+	}
+	return ProfileListSortDirection_PROFILE_LIST_SORT_DIRECTION_UNSPECIFIED
+}
+
+func (x *ListRequest) GetSortProperty() *ProfileListSortProperty {
+	if x != nil {
+		return x.SortProperty
+	}
+	return nil
+}
+
 type ListResponse struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
 	Profiles []*Profile             `protobuf:"bytes,1,rep,name=profiles" json:"profiles,omitempty"`
@@ -847,7 +1007,7 @@ type ListResponse struct {
 
 func (x *ListResponse) Reset() {
 	*x = ListResponse{}
-	mi := &file_shared_profiles_v1_profiles_proto_msgTypes[12]
+	mi := &file_shared_profiles_v1_profiles_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -859,7 +1019,7 @@ func (x *ListResponse) String() string {
 func (*ListResponse) ProtoMessage() {}
 
 func (x *ListResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_shared_profiles_v1_profiles_proto_msgTypes[12]
+	mi := &file_shared_profiles_v1_profiles_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -872,7 +1032,7 @@ func (x *ListResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListResponse.ProtoReflect.Descriptor instead.
 func (*ListResponse) Descriptor() ([]byte, []int) {
-	return file_shared_profiles_v1_profiles_proto_rawDescGZIP(), []int{12}
+	return file_shared_profiles_v1_profiles_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *ListResponse) GetProfiles() []*Profile {
@@ -914,7 +1074,7 @@ type ProfileActivitySummary struct {
 
 func (x *ProfileActivitySummary) Reset() {
 	*x = ProfileActivitySummary{}
-	mi := &file_shared_profiles_v1_profiles_proto_msgTypes[13]
+	mi := &file_shared_profiles_v1_profiles_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -926,7 +1086,7 @@ func (x *ProfileActivitySummary) String() string {
 func (*ProfileActivitySummary) ProtoMessage() {}
 
 func (x *ProfileActivitySummary) ProtoReflect() protoreflect.Message {
-	mi := &file_shared_profiles_v1_profiles_proto_msgTypes[13]
+	mi := &file_shared_profiles_v1_profiles_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -939,7 +1099,7 @@ func (x *ProfileActivitySummary) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProfileActivitySummary.ProtoReflect.Descriptor instead.
 func (*ProfileActivitySummary) Descriptor() ([]byte, []int) {
-	return file_shared_profiles_v1_profiles_proto_rawDescGZIP(), []int{13}
+	return file_shared_profiles_v1_profiles_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *ProfileActivitySummary) GetFirstSeen() *timestamppb.Timestamp {
@@ -1055,7 +1215,7 @@ type Profile struct {
 
 func (x *Profile) Reset() {
 	*x = Profile{}
-	mi := &file_shared_profiles_v1_profiles_proto_msgTypes[14]
+	mi := &file_shared_profiles_v1_profiles_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1067,7 +1227,7 @@ func (x *Profile) String() string {
 func (*Profile) ProtoMessage() {}
 
 func (x *Profile) ProtoReflect() protoreflect.Message {
-	mi := &file_shared_profiles_v1_profiles_proto_msgTypes[14]
+	mi := &file_shared_profiles_v1_profiles_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1080,7 +1240,7 @@ func (x *Profile) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Profile.ProtoReflect.Descriptor instead.
 func (*Profile) Descriptor() ([]byte, []int) {
-	return file_shared_profiles_v1_profiles_proto_rawDescGZIP(), []int{14}
+	return file_shared_profiles_v1_profiles_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *Profile) GetCreateTime() *timestamppb.Timestamp {
@@ -1136,7 +1296,7 @@ var File_shared_profiles_v1_profiles_proto protoreflect.FileDescriptor
 
 const file_shared_profiles_v1_profiles_proto_rawDesc = "" +
 	"\n" +
-	"!shared/profiles/v1/profiles.proto\x12\x12shared.profiles.v1\x1a\x1bbuf/validate/validate.proto\x1a\x17common/v1/filters.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"'\n" +
+	"!shared/profiles/v1/profiles.proto\x12\x12shared.profiles.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1dcommon/v1/filter_schema.proto\x1a\x17common/v1/filters.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"'\n" +
 	"\rDeleteRequest\x12\x16\n" +
 	"\x02id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x02id\"C\n" +
 	"\x18DeleteDataSubjectRequest\x12'\n" +
@@ -1179,14 +1339,21 @@ const file_shared_profiles_v1_profiles_proto_rawDesc = "" +
 	"\aprofile\x18\x01 \x01(\v2\x1b.shared.profiles.v1.ProfileR\aprofile\"\x84\x01\n" +
 	"\vFilterGroup\x12=\n" +
 	"\afilters\x18\x01 \x03(\v2\x19.common.v1.PropertyFilterB\b\xbaH\x05\x92\x01\x02\b\x01R\afilters\x126\n" +
-	"\boperator\x18\x02 \x01(\x0e2\x1a.common.v1.LogicalOperatorR\boperator\"\xaa\x02\n" +
+	"\boperator\x18\x02 \x01(\x0e2\x1a.common.v1.LogicalOperatorR\boperator\"\xa9\x01\n" +
+	"\x17ProfileListSortProperty\x12L\n" +
+	"\bproperty\x18\x01 \x01(\tB0\xbaH-\xc8\x01\x01r(2&^\\$?[a-zA-Z0-9_-]+(\\.[a-zA-Z0-9_-]+)*$R\bproperty\x12@\n" +
+	"\x06source\x18\x02 \x01(\x0e2\x19.common.v1.PropertySourceB\r\xbaH\n" +
+	"\xc8\x01\x01\x82\x01\x04\x18\x01\x18\x03R\x06source\"\xbe\x05\n" +
 	"\vListRequest\x12\x1d\n" +
 	"\n" +
 	"page_token\x18\x01 \x01(\tR\tpageToken\x12D\n" +
 	"\rfilter_groups\x18\x02 \x03(\v2\x1f.shared.profiles.v1.FilterGroupR\ffilterGroups\x12P\n" +
 	"\x16filter_groups_operator\x18\x03 \x01(\x0e2\x1a.common.v1.LogicalOperatorR\x14filterGroupsOperator\x12!\n" +
 	"\finclude_bots\x18\x04 \x01(\bR\vincludeBots\x12A\n" +
-	"\x04sort\x18\x05 \x01(\x0e2#.shared.profiles.v1.ProfileListSortB\b\xbaH\x05\x82\x01\x02\x10\x01R\x04sort\"o\n" +
+	"\x04sort\x18\x05 \x01(\x0e2#.shared.profiles.v1.ProfileListSortB\b\xbaH\x05\x82\x01\x02\x10\x01R\x04sort\x12]\n" +
+	"\x0esort_direction\x18\x06 \x01(\x0e2,.shared.profiles.v1.ProfileListSortDirectionB\b\xbaH\x05\x82\x01\x02\x10\x01R\rsortDirection\x12P\n" +
+	"\rsort_property\x18\a \x01(\v2+.shared.profiles.v1.ProfileListSortPropertyR\fsortProperty:\xe0\x01\xbaH\xdc\x01\x1a\xd9\x01\n" +
+	"\x1alist_request.sort_property\x12Rsort_property is required with PROFILE_LIST_SORT_PROPERTY and allowed only with it\x1aghas(this.sort_property) == (this.sort == shared.profiles.v1.ProfileListSort.PROFILE_LIST_SORT_PROPERTY)\"o\n" +
 	"\fListResponse\x127\n" +
 	"\bprofiles\x18\x01 \x03(\v2\x1b.shared.profiles.v1.ProfileR\bprofiles\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\xcb\x03\n" +
@@ -1227,12 +1394,20 @@ const file_shared_profiles_v1_profiles_proto_rawDesc = "" +
 	"!COMPLIANCE_REQUEST_STATUS_PENDING\x10\x01\x12(\n" +
 	"$COMPLIANCE_REQUEST_STATUS_PROCESSING\x10\x02\x12'\n" +
 	"#COMPLIANCE_REQUEST_STATUS_COMPLETED\x10\x03\x12$\n" +
-	" COMPLIANCE_REQUEST_STATUS_FAILED\x10\x04*\x9a\x01\n" +
+	" COMPLIANCE_REQUEST_STATUS_FAILED\x10\x04*\x9f\x02\n" +
 	"\x0fProfileListSort\x12!\n" +
 	"\x1dPROFILE_LIST_SORT_UNSPECIFIED\x10\x00\x12!\n" +
 	"\x1dPROFILE_LIST_SORT_CREATE_TIME\x10\x01\x12 \n" +
 	"\x1cPROFILE_LIST_SORT_FIRST_SEEN\x10\x02\x12\x1f\n" +
-	"\x1bPROFILE_LIST_SORT_LAST_SEEN\x10\x032\xd6\x04\n" +
+	"\x1bPROFILE_LIST_SORT_LAST_SEEN\x10\x03\x12\x1f\n" +
+	"\x1bPROFILE_LIST_SORT_PAGEVIEWS\x10\x04\x12\"\n" +
+	"\x1ePROFILE_LIST_SORT_TOTAL_EVENTS\x10\x05\x12\x1e\n" +
+	"\x1aPROFILE_LIST_SORT_SESSIONS\x10\x06\x12\x1e\n" +
+	"\x1aPROFILE_LIST_SORT_PROPERTY\x10\a*\x9e\x01\n" +
+	"\x18ProfileListSortDirection\x12+\n" +
+	"'PROFILE_LIST_SORT_DIRECTION_UNSPECIFIED\x10\x00\x12*\n" +
+	"&PROFILE_LIST_SORT_DIRECTION_DESCENDING\x10\x01\x12)\n" +
+	"%PROFILE_LIST_SORT_DIRECTION_ASCENDING\x10\x022\xd6\x04\n" +
 	"\x0fProfilesService\x12H\n" +
 	"\x03Get\x12\x1e.shared.profiles.v1.GetRequest\x1a\x1f.shared.profiles.v1.GetResponse\"\x00\x12l\n" +
 	"\x0fGetByExternalId\x12*.shared.profiles.v1.GetByExternalIdRequest\x1a+.shared.profiles.v1.GetByExternalIdResponse\"\x00\x12M\n" +
@@ -1253,68 +1428,74 @@ func file_shared_profiles_v1_profiles_proto_rawDescGZIP() []byte {
 	return file_shared_profiles_v1_profiles_proto_rawDescData
 }
 
-var file_shared_profiles_v1_profiles_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_shared_profiles_v1_profiles_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
+var file_shared_profiles_v1_profiles_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
+var file_shared_profiles_v1_profiles_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
 var file_shared_profiles_v1_profiles_proto_goTypes = []any{
 	(ComplianceRequestStatus)(0),       // 0: shared.profiles.v1.ComplianceRequestStatus
 	(ProfileListSort)(0),               // 1: shared.profiles.v1.ProfileListSort
-	(*DeleteRequest)(nil),              // 2: shared.profiles.v1.DeleteRequest
-	(*DeleteDataSubjectRequest)(nil),   // 3: shared.profiles.v1.DeleteDataSubjectRequest
-	(*DeleteResponse)(nil),             // 4: shared.profiles.v1.DeleteResponse
-	(*DeleteDataSubjectResponse)(nil),  // 5: shared.profiles.v1.DeleteDataSubjectResponse
-	(*GetDeletionRequestRequest)(nil),  // 6: shared.profiles.v1.GetDeletionRequestRequest
-	(*GetDeletionRequestResponse)(nil), // 7: shared.profiles.v1.GetDeletionRequestResponse
-	(*GetByExternalIdRequest)(nil),     // 8: shared.profiles.v1.GetByExternalIdRequest
-	(*GetByExternalIdResponse)(nil),    // 9: shared.profiles.v1.GetByExternalIdResponse
-	(*GetRequest)(nil),                 // 10: shared.profiles.v1.GetRequest
-	(*GetResponse)(nil),                // 11: shared.profiles.v1.GetResponse
-	(*FilterGroup)(nil),                // 12: shared.profiles.v1.FilterGroup
-	(*ListRequest)(nil),                // 13: shared.profiles.v1.ListRequest
-	(*ListResponse)(nil),               // 14: shared.profiles.v1.ListResponse
-	(*ProfileActivitySummary)(nil),     // 15: shared.profiles.v1.ProfileActivitySummary
-	(*Profile)(nil),                    // 16: shared.profiles.v1.Profile
-	(*timestamppb.Timestamp)(nil),      // 17: google.protobuf.Timestamp
-	(*v1.PropertyFilter)(nil),          // 18: common.v1.PropertyFilter
-	(v1.LogicalOperator)(0),            // 19: common.v1.LogicalOperator
-	(*structpb.Struct)(nil),            // 20: google.protobuf.Struct
+	(ProfileListSortDirection)(0),      // 2: shared.profiles.v1.ProfileListSortDirection
+	(*DeleteRequest)(nil),              // 3: shared.profiles.v1.DeleteRequest
+	(*DeleteDataSubjectRequest)(nil),   // 4: shared.profiles.v1.DeleteDataSubjectRequest
+	(*DeleteResponse)(nil),             // 5: shared.profiles.v1.DeleteResponse
+	(*DeleteDataSubjectResponse)(nil),  // 6: shared.profiles.v1.DeleteDataSubjectResponse
+	(*GetDeletionRequestRequest)(nil),  // 7: shared.profiles.v1.GetDeletionRequestRequest
+	(*GetDeletionRequestResponse)(nil), // 8: shared.profiles.v1.GetDeletionRequestResponse
+	(*GetByExternalIdRequest)(nil),     // 9: shared.profiles.v1.GetByExternalIdRequest
+	(*GetByExternalIdResponse)(nil),    // 10: shared.profiles.v1.GetByExternalIdResponse
+	(*GetRequest)(nil),                 // 11: shared.profiles.v1.GetRequest
+	(*GetResponse)(nil),                // 12: shared.profiles.v1.GetResponse
+	(*FilterGroup)(nil),                // 13: shared.profiles.v1.FilterGroup
+	(*ProfileListSortProperty)(nil),    // 14: shared.profiles.v1.ProfileListSortProperty
+	(*ListRequest)(nil),                // 15: shared.profiles.v1.ListRequest
+	(*ListResponse)(nil),               // 16: shared.profiles.v1.ListResponse
+	(*ProfileActivitySummary)(nil),     // 17: shared.profiles.v1.ProfileActivitySummary
+	(*Profile)(nil),                    // 18: shared.profiles.v1.Profile
+	(*timestamppb.Timestamp)(nil),      // 19: google.protobuf.Timestamp
+	(*v1.PropertyFilter)(nil),          // 20: common.v1.PropertyFilter
+	(v1.LogicalOperator)(0),            // 21: common.v1.LogicalOperator
+	(v1.PropertySource)(0),             // 22: common.v1.PropertySource
+	(*structpb.Struct)(nil),            // 23: google.protobuf.Struct
 }
 var file_shared_profiles_v1_profiles_proto_depIdxs = []int32{
 	0,  // 0: shared.profiles.v1.DeleteResponse.status:type_name -> shared.profiles.v1.ComplianceRequestStatus
 	0,  // 1: shared.profiles.v1.DeleteDataSubjectResponse.status:type_name -> shared.profiles.v1.ComplianceRequestStatus
 	0,  // 2: shared.profiles.v1.GetDeletionRequestResponse.status:type_name -> shared.profiles.v1.ComplianceRequestStatus
-	17, // 3: shared.profiles.v1.GetDeletionRequestResponse.requested_at:type_name -> google.protobuf.Timestamp
-	17, // 4: shared.profiles.v1.GetDeletionRequestResponse.completed_at:type_name -> google.protobuf.Timestamp
-	16, // 5: shared.profiles.v1.GetByExternalIdResponse.profile:type_name -> shared.profiles.v1.Profile
-	16, // 6: shared.profiles.v1.GetResponse.profile:type_name -> shared.profiles.v1.Profile
-	18, // 7: shared.profiles.v1.FilterGroup.filters:type_name -> common.v1.PropertyFilter
-	19, // 8: shared.profiles.v1.FilterGroup.operator:type_name -> common.v1.LogicalOperator
-	12, // 9: shared.profiles.v1.ListRequest.filter_groups:type_name -> shared.profiles.v1.FilterGroup
-	19, // 10: shared.profiles.v1.ListRequest.filter_groups_operator:type_name -> common.v1.LogicalOperator
-	1,  // 11: shared.profiles.v1.ListRequest.sort:type_name -> shared.profiles.v1.ProfileListSort
-	16, // 12: shared.profiles.v1.ListResponse.profiles:type_name -> shared.profiles.v1.Profile
-	17, // 13: shared.profiles.v1.ProfileActivitySummary.first_seen:type_name -> google.protobuf.Timestamp
-	17, // 14: shared.profiles.v1.ProfileActivitySummary.last_seen:type_name -> google.protobuf.Timestamp
-	17, // 15: shared.profiles.v1.Profile.create_time:type_name -> google.protobuf.Timestamp
-	20, // 16: shared.profiles.v1.Profile.properties:type_name -> google.protobuf.Struct
-	17, // 17: shared.profiles.v1.Profile.update_time:type_name -> google.protobuf.Timestamp
-	15, // 18: shared.profiles.v1.Profile.activity:type_name -> shared.profiles.v1.ProfileActivitySummary
-	10, // 19: shared.profiles.v1.ProfilesService.Get:input_type -> shared.profiles.v1.GetRequest
-	8,  // 20: shared.profiles.v1.ProfilesService.GetByExternalId:input_type -> shared.profiles.v1.GetByExternalIdRequest
-	13, // 21: shared.profiles.v1.ProfilesService.List:input_type -> shared.profiles.v1.ListRequest
-	2,  // 22: shared.profiles.v1.ProfilesService.Delete:input_type -> shared.profiles.v1.DeleteRequest
-	3,  // 23: shared.profiles.v1.ProfilesService.DeleteDataSubject:input_type -> shared.profiles.v1.DeleteDataSubjectRequest
-	6,  // 24: shared.profiles.v1.ProfilesService.GetDeletionRequest:input_type -> shared.profiles.v1.GetDeletionRequestRequest
-	11, // 25: shared.profiles.v1.ProfilesService.Get:output_type -> shared.profiles.v1.GetResponse
-	9,  // 26: shared.profiles.v1.ProfilesService.GetByExternalId:output_type -> shared.profiles.v1.GetByExternalIdResponse
-	14, // 27: shared.profiles.v1.ProfilesService.List:output_type -> shared.profiles.v1.ListResponse
-	4,  // 28: shared.profiles.v1.ProfilesService.Delete:output_type -> shared.profiles.v1.DeleteResponse
-	5,  // 29: shared.profiles.v1.ProfilesService.DeleteDataSubject:output_type -> shared.profiles.v1.DeleteDataSubjectResponse
-	7,  // 30: shared.profiles.v1.ProfilesService.GetDeletionRequest:output_type -> shared.profiles.v1.GetDeletionRequestResponse
-	25, // [25:31] is the sub-list for method output_type
-	19, // [19:25] is the sub-list for method input_type
-	19, // [19:19] is the sub-list for extension type_name
-	19, // [19:19] is the sub-list for extension extendee
-	0,  // [0:19] is the sub-list for field type_name
+	19, // 3: shared.profiles.v1.GetDeletionRequestResponse.requested_at:type_name -> google.protobuf.Timestamp
+	19, // 4: shared.profiles.v1.GetDeletionRequestResponse.completed_at:type_name -> google.protobuf.Timestamp
+	18, // 5: shared.profiles.v1.GetByExternalIdResponse.profile:type_name -> shared.profiles.v1.Profile
+	18, // 6: shared.profiles.v1.GetResponse.profile:type_name -> shared.profiles.v1.Profile
+	20, // 7: shared.profiles.v1.FilterGroup.filters:type_name -> common.v1.PropertyFilter
+	21, // 8: shared.profiles.v1.FilterGroup.operator:type_name -> common.v1.LogicalOperator
+	22, // 9: shared.profiles.v1.ProfileListSortProperty.source:type_name -> common.v1.PropertySource
+	13, // 10: shared.profiles.v1.ListRequest.filter_groups:type_name -> shared.profiles.v1.FilterGroup
+	21, // 11: shared.profiles.v1.ListRequest.filter_groups_operator:type_name -> common.v1.LogicalOperator
+	1,  // 12: shared.profiles.v1.ListRequest.sort:type_name -> shared.profiles.v1.ProfileListSort
+	2,  // 13: shared.profiles.v1.ListRequest.sort_direction:type_name -> shared.profiles.v1.ProfileListSortDirection
+	14, // 14: shared.profiles.v1.ListRequest.sort_property:type_name -> shared.profiles.v1.ProfileListSortProperty
+	18, // 15: shared.profiles.v1.ListResponse.profiles:type_name -> shared.profiles.v1.Profile
+	19, // 16: shared.profiles.v1.ProfileActivitySummary.first_seen:type_name -> google.protobuf.Timestamp
+	19, // 17: shared.profiles.v1.ProfileActivitySummary.last_seen:type_name -> google.protobuf.Timestamp
+	19, // 18: shared.profiles.v1.Profile.create_time:type_name -> google.protobuf.Timestamp
+	23, // 19: shared.profiles.v1.Profile.properties:type_name -> google.protobuf.Struct
+	19, // 20: shared.profiles.v1.Profile.update_time:type_name -> google.protobuf.Timestamp
+	17, // 21: shared.profiles.v1.Profile.activity:type_name -> shared.profiles.v1.ProfileActivitySummary
+	11, // 22: shared.profiles.v1.ProfilesService.Get:input_type -> shared.profiles.v1.GetRequest
+	9,  // 23: shared.profiles.v1.ProfilesService.GetByExternalId:input_type -> shared.profiles.v1.GetByExternalIdRequest
+	15, // 24: shared.profiles.v1.ProfilesService.List:input_type -> shared.profiles.v1.ListRequest
+	3,  // 25: shared.profiles.v1.ProfilesService.Delete:input_type -> shared.profiles.v1.DeleteRequest
+	4,  // 26: shared.profiles.v1.ProfilesService.DeleteDataSubject:input_type -> shared.profiles.v1.DeleteDataSubjectRequest
+	7,  // 27: shared.profiles.v1.ProfilesService.GetDeletionRequest:input_type -> shared.profiles.v1.GetDeletionRequestRequest
+	12, // 28: shared.profiles.v1.ProfilesService.Get:output_type -> shared.profiles.v1.GetResponse
+	10, // 29: shared.profiles.v1.ProfilesService.GetByExternalId:output_type -> shared.profiles.v1.GetByExternalIdResponse
+	16, // 30: shared.profiles.v1.ProfilesService.List:output_type -> shared.profiles.v1.ListResponse
+	5,  // 31: shared.profiles.v1.ProfilesService.Delete:output_type -> shared.profiles.v1.DeleteResponse
+	6,  // 32: shared.profiles.v1.ProfilesService.DeleteDataSubject:output_type -> shared.profiles.v1.DeleteDataSubjectResponse
+	8,  // 33: shared.profiles.v1.ProfilesService.GetDeletionRequest:output_type -> shared.profiles.v1.GetDeletionRequestResponse
+	28, // [28:34] is the sub-list for method output_type
+	22, // [22:28] is the sub-list for method input_type
+	22, // [22:22] is the sub-list for extension type_name
+	22, // [22:22] is the sub-list for extension extendee
+	0,  // [0:22] is the sub-list for field type_name
 }
 
 func init() { file_shared_profiles_v1_profiles_proto_init() }
@@ -1327,8 +1508,8 @@ func file_shared_profiles_v1_profiles_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_shared_profiles_v1_profiles_proto_rawDesc), len(file_shared_profiles_v1_profiles_proto_rawDesc)),
-			NumEnums:      2,
-			NumMessages:   15,
+			NumEnums:      3,
+			NumMessages:   16,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

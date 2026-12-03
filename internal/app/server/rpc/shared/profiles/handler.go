@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"time"
 
 	"connectrpc.com/connect"
 	"github.com/pug-sh/pug/internal/app/server/rpc"
@@ -12,6 +11,7 @@ import (
 	coreprofiles "github.com/pug-sh/pug/internal/core/profiles"
 	"github.com/pug-sh/pug/internal/deps/postgres"
 	"github.com/pug-sh/pug/internal/deps/telemetry"
+	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	profilesv1 "github.com/pug-sh/pug/internal/gen/proto/shared/profiles/v1"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/profiles/v1/profilesv1connect"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
@@ -209,10 +209,52 @@ func profileListSort(sort profilesv1.ProfileListSort) coreprofiles.ListSort {
 		return coreprofiles.ListSortFirstSeen
 	case profilesv1.ProfileListSort_PROFILE_LIST_SORT_LAST_SEEN:
 		return coreprofiles.ListSortLastSeen
+	case profilesv1.ProfileListSort_PROFILE_LIST_SORT_PAGEVIEWS:
+		return coreprofiles.ListSortPageviews
+	case profilesv1.ProfileListSort_PROFILE_LIST_SORT_TOTAL_EVENTS:
+		return coreprofiles.ListSortTotalEvents
+	case profilesv1.ProfileListSort_PROFILE_LIST_SORT_SESSIONS:
+		return coreprofiles.ListSortSessions
+	case profilesv1.ProfileListSort_PROFILE_LIST_SORT_PROPERTY:
+		return coreprofiles.ListSortProperty
 	case profilesv1.ProfileListSort_PROFILE_LIST_SORT_CREATE_TIME:
 		return coreprofiles.ListSortCreateTime
 	default:
 		return coreprofiles.ListSortCreateTime
+	}
+}
+
+// profileListOrder maps the request onto the reader's order. An unset
+// direction is descending, the only order the list had before it took one.
+// It returns coreprofiles.ErrInvalidListOrder for an order the reader cannot
+// serve, such as an auto property the activity summary does not carry.
+func profileListOrder(msg *profilesv1.ListRequest) (coreprofiles.ListOrder, error) {
+	order := coreprofiles.ListOrder{
+		Sort:      profileListSort(msg.GetSort()),
+		Ascending: msg.GetSortDirection() == profilesv1.ProfileListSortDirection_PROFILE_LIST_SORT_DIRECTION_ASCENDING,
+	}
+	if p := msg.GetSortProperty(); p != nil {
+		order.Property = coreprofiles.ListProperty{Name: p.GetProperty(), Source: profileListPropertySource(p.GetSource())}
+	}
+	if err := order.Validate(); err != nil {
+		return coreprofiles.ListOrder{}, err
+	}
+	return order, nil
+}
+
+// profileListPropertySource maps a sort property's source onto the reader's.
+// A person carries no event custom properties, so CUSTOM maps to no source,
+// which the reader refuses.
+func profileListPropertySource(source commonv1.PropertySource) coreprofiles.PropertySource {
+	switch source {
+	case commonv1.PropertySource_PROPERTY_SOURCE_PROFILE:
+		return coreprofiles.PropertySourceProfile
+	case commonv1.PropertySource_PROPERTY_SOURCE_AUTO:
+		return coreprofiles.PropertySourceAuto
+	case commonv1.PropertySource_PROPERTY_SOURCE_CUSTOM:
+		return ""
+	default:
+		return ""
 	}
 }
 
@@ -230,25 +272,24 @@ func (s *Server) List(
 		return err
 	}
 
-	sort := profileListSort(req.Msg.GetSort())
-	var cursorKey int64
-	var cursorID string
-	hasCursor := false
+	order, err := profileListOrder(req.Msg)
+	if err != nil {
+		return apperr.Invalid(apperr.ReasonInvalidProfileSort, "unsupported sort property")
+	}
+	var after *coreprofiles.ListKey
 
 	if token := req.Msg.GetPageToken(); token != "" {
 		cursor, err := decodeProfileListCursor(token)
 		if err != nil {
 			return apperr.Invalid(apperr.ReasonInvalidPageToken, "invalid page token")
 		}
-		// The seek value is a time in the column the token was issued under;
-		// seeking another column's order on it would skip or repeat people.
-		if cursor.Sort != sort {
+		// The seek values are keys in the order the token was issued under;
+		// seeking another order on them would skip or repeat people.
+		if cursor.Order != order {
 			return apperr.Invalid(apperr.ReasonInvalidPageToken,
 				"page token was issued for a different sort; restart from an empty token to change it")
 		}
-		cursorKey = cursor.Time.UnixMilli()
-		cursorID = cursor.ID
-		hasCursor = true
+		after = &cursor.Key
 	}
 
 	chFilterCond, err := buildProfileFilterCondition(req.Msg.GetFilterGroups(), req.Msg.GetFilterGroupsOperator())
@@ -266,22 +307,27 @@ func (s *Server) List(
 
 		chProfiles, err := s.service.List(ctx, coreprofiles.ListParams{
 			ProjectID:   principal.Project.ID,
-			HasCursor:   hasCursor,
-			CursorKey:   cursorKey,
-			CursorID:    cursorID,
 			PageSize:    pageSize + 1,
 			Filter:      chFilterCond,
 			IncludeBots: req.Msg.GetIncludeBots(),
-			Sort:        sort,
+			Order:       order,
+			After:       after,
 		})
 		if err != nil {
+			// The cursor's key stays out of the log: a property key is a
+			// person's value, which can be personal data.
+			var cursorID string
+			if after != nil {
+				cursorID = after.ID
+			}
 			slog.ErrorContext(ctx, "failed listing profiles",
 				slogx.Error(err),
 				slog.String("project_id", principal.Project.ID),
-				slog.String("sort", string(sort)),
-				slog.Bool("has_cursor", hasCursor),
-				slog.String("cursor_id", cursorID),
-				slog.Int64("cursor_key", cursorKey))
+				slog.String("sort", string(order.Sort)),
+				slog.Bool("ascending", order.Ascending),
+				slog.String("sort_property", order.Property.Name),
+				slog.Bool("has_cursor", after != nil),
+				slog.String("cursor_id", cursorID))
 			telemetry.RecordError(ctx, err)
 			return connect.NewError(connect.CodeInternal, errors.New("failed to list profiles"))
 		}
@@ -293,14 +339,12 @@ func (s *Server) List(
 		if page.isEmpty() {
 			break
 		}
-		cursorKey = page.cursorKey
-		cursorID = page.cursorID
-		hasCursor = true
+		last := page.last
+		after = &last
 
 		nextPageToken := ""
 		if page.hasNextPage {
-			cursor := &profileListCursor{Sort: sort, Time: time.UnixMilli(cursorKey).UTC(), ID: cursorID}
-			nextPageToken, err = cursor.encode()
+			nextPageToken, err = profileListCursor{Order: order, Key: last}.encode()
 			if err != nil {
 				slog.ErrorContext(ctx, "failed encoding page token", slogx.Error(err))
 				telemetry.RecordError(ctx, err)
@@ -332,12 +376,12 @@ func (s *Server) List(
 type profilePage struct {
 	profiles    []*profilesv1.Profile
 	hasNextPage bool
-	cursorKey   int64
-	cursorID    string
+	// last is the key of the page's last person, which the next page seeks past.
+	last coreprofiles.ListKey
 }
 
 func (p profilePage) isEmpty() bool {
-	return len(p.profiles) == 0 && p.cursorID == ""
+	return len(p.profiles) == 0
 }
 
 func buildProfilePage(ctx context.Context, profiles []coreprofiles.ListedProfile) (profilePage, error) {
@@ -362,12 +406,10 @@ func buildProfilePage(ctx context.Context, profiles []coreprofiles.ListedProfile
 		out = append(out, pbProfile)
 	}
 
-	last := pageProfiles[len(pageProfiles)-1]
 	return profilePage{
 		profiles:    out,
 		hasNextPage: hasNextPage,
-		cursorKey:   last.SortKey,
-		cursorID:    last.ID,
+		last:        pageProfiles[len(pageProfiles)-1].Key,
 	}, nil
 }
 

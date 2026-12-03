@@ -96,55 +96,24 @@ type ProfileActivitySummary struct {
 	Bot            bool
 }
 
-// ListSort orders the person list. Always descending, with the person id
-// breaking ties.
-type ListSort string
-
-const (
-	ListSortCreateTime ListSort = "create_time"
-	ListSortFirstSeen  ListSort = "first_seen"
-	ListSortLastSeen   ListSort = "last_seen"
-)
-
-// ListParams configures one page of List. CursorKey and CursorID seek past
-// the previous page's last row: its ListedProfile.SortKey and ID under the
-// same Sort. The zero Sort orders by create time.
+// ListParams configures one page of List. After, when set, is the previous
+// page's last ListedProfile.Key under the same Order, and the page starts
+// past it.
 type ListParams struct {
 	ProjectID   string
-	HasCursor   bool
-	CursorKey   int64
-	CursorID    string
 	PageSize    int32
 	Filter      chq.Condition
 	IncludeBots bool
-	Sort        ListSort
+	Order       ListOrder
+	After       *ListKey
 }
 
-// ListedProfile is a List row: the profile and the key the query ordered it by
-// (listOrderExpr, epoch milliseconds). The next cursor carries this key as
-// selected, so it cannot drift from the ORDER BY.
+// ListedProfile is a List row: the profile and its key in the list's order,
+// as the query selected it. The next page seeks past exactly that key, so the
+// seek cannot drift from the ORDER BY.
 type ListedProfile struct {
 	Profile
-	SortKey int64
-}
-
-// listOrderExpr is the ordering column for sort, as epoch milliseconds. An
-// Int64 binds exactly, while a time.Time bound to a ? placeholder is formatted
-// to whole seconds and would seek from the start of the cursor's second. A
-// person with no activity row reads first and last seen as the epoch (the
-// LEFT JOIN's default for a missing row, which the coalesce repeats), so the
-// activity sorts order them after anyone active since 1970.
-func listOrderExpr(sort ListSort) string {
-	switch sort {
-	case ListSortFirstSeen:
-		return "toUnixTimestamp64Milli(coalesce(activity_summary.first_seen, toDateTime64(0, 3)))"
-	case ListSortLastSeen:
-		return "toUnixTimestamp64Milli(coalesce(activity_summary.last_seen, toDateTime64(0, 3)))"
-	case ListSortCreateTime:
-		return "toUnixTimestamp64Milli(p.create_time)"
-	default:
-		return "toUnixTimestamp64Milli(p.create_time)"
-	}
+	Key ListKey
 }
 
 type Service struct {
@@ -252,23 +221,24 @@ func (s *Service) List(ctx context.Context, params ListParams) ([]ListedProfile,
 	if s == nil || s.ch == nil {
 		return nil, errors.New("profiles: clickhouse conn is nil")
 	}
-
-	orderExpr := listOrderExpr(params.Sort)
+	keys, err := listKeyExprsFor(params.Order)
+	if err != nil {
+		return nil, err
+	}
 	wheres := []chq.Condition{
 		chq.Eq("p.is_deleted", uint8(0)),
 	}
-	if params.HasCursor {
-		wheres = append(wheres, chq.RawCond(fmt.Sprintf("(%s, p.id) < (?, ?)", orderExpr),
-			params.CursorKey, params.CursorID))
+	if params.After != nil {
+		wheres = append(wheres, keys.seek(params.Order.Ascending, *params.After))
 	}
 	if !params.Filter.IsZero() {
 		wheres = append(wheres, params.Filter)
 	}
 
 	sql, args, err := personsQuery(params.ProjectID, params.IncludeBots).
-		Select(orderExpr+" AS list_sort_key").
+		Select(keys.selects()...).
 		Where(wheres...).
-		OrderBy(orderExpr+" DESC", "p.id DESC").
+		OrderBy(keys.orderBy(params.Order.Ascending)...).
 		Limit(int64(params.PageSize)).
 		Build()
 	if err != nil {
@@ -288,12 +258,16 @@ func (s *Service) List(ctx context.Context, params ListParams) ([]ListedProfile,
 
 	items := make([]ListedProfile, 0)
 	for rows.Next() {
-		var sortKey int64
-		profile, err := scanProfile(ctx, rows, &sortKey)
+		var has, isText uint8
+		var key ListKey
+		profile, err := scanProfile(ctx, rows, keys.dests(&key, &has, &isText)...)
 		if err != nil {
 			return nil, err
 		}
-		items = append(items, ListedProfile{Profile: profile, SortKey: sortKey})
+		key.ID = profile.ID
+		key.HasValue = has == 1
+		key.IsText = isText == 1
+		items = append(items, ListedProfile{Profile: profile, Key: key})
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -325,7 +299,7 @@ func LatestProfilesCTE(projectID string) *chq.Query {
 		GroupBy("project_id", "id")
 }
 
-// LatestProfileAliasesCTE projects the latest alias_id -> profile_id mapping,
+// LatestProfileAliasesCTE projects the latest alias_id to profile_id mapping,
 // project-scoped. Registered by WithIdentityUnion; identity_union reads it by
 // name.
 func LatestProfileAliasesCTE(projectID string) *chq.Query {
@@ -377,7 +351,7 @@ func personsQuery(projectID string, includeBots bool) *chq.Query {
 //     derived person.
 //   - non-empty external_ids: post-identify events are keyed by external_id;
 //     without this every identified user would grow a trait-less anonymous
-//     doppelgänger.
+//     doppelganger.
 //
 // All three sets are identified-population-sized, so the anti-join stays cheap
 // even when the anonymous population dominates.
@@ -483,7 +457,7 @@ FROM anon_persons
 // personsActivityCTE unions the identified activity summary with the derived
 // anonymous persons' activity (already one row per distinct_id, so no alias
 // fan-out to re-aggregate). Keys are disjoint by construction: anon_persons
-// excludes every claimed id, so the LEFT JOIN in personsQuery stays 1:≤1.
+// excludes every claimed id, so the LEFT JOIN in personsQuery matches at most one row.
 func personsActivityCTE() *chq.Query {
 	return chq.NewQuery().
 		Select(

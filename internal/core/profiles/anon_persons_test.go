@@ -251,10 +251,8 @@ func TestProfilesList_MixedKeysetPagination(t *testing.T) {
 			ids[i] = p.ID
 		}
 		pages = append(pages, ids)
-		last := got[len(got)-1]
-		params.HasCursor = true
-		params.CursorKey = last.SortKey
-		params.CursorID = last.ID
+		last := got[len(got)-1].Key
+		params.After = &last
 		if len(pages) > 5 {
 			t.Fatalf("pagination did not terminate: %v", pages)
 		}
@@ -739,7 +737,7 @@ func TestProfilesList_PaginationTieBreakAtEqualCreateTime(t *testing.T) {
 	projectID := "proj-tie"
 	ts := time.Now().UTC().Truncate(time.Second).Add(-time.Hour)
 
-	// anon-x and anon-z: one event each at ts → first_seen == ts.
+	// anon-x and anon-z: one event each at ts, so first_seen == ts.
 	for _, id := range []string{"anon-x", "anon-z"} {
 		testutil.InsertEvent(ctx, t, ch.Conn, uuid.NewString(), projectID, id, "page_view", uuid.NewString(),
 			map[string]string{}, map[string]string{}, ts)
@@ -752,7 +750,7 @@ func TestProfilesList_PaginationTieBreakAtEqualCreateTime(t *testing.T) {
 		t.Fatalf("seed profile: %v", err)
 	}
 
-	// ORDER BY create_time DESC, id DESC over the tie → id DESC: u-y, anon-z, anon-x.
+	// ORDER BY create_time DESC, id DESC: the tie falls to id DESC: u-y, anon-z, anon-x.
 	service := profiles.NewService(nil, ch.Conn, nil)
 	seen := map[string]int{}
 	var order []string
@@ -772,10 +770,8 @@ func TestProfilesList_PaginationTieBreakAtEqualCreateTime(t *testing.T) {
 			seen[p.ID]++
 			order = append(order, p.ID)
 		}
-		last := got[len(got)-1]
-		params.HasCursor = true
-		params.CursorKey = last.SortKey
-		params.CursorID = last.ID
+		last := got[len(got)-1].Key
+		params.After = &last
 	}
 
 	want := []string{"u-y", "anon-z", "anon-x"}
@@ -853,7 +849,7 @@ func TestProfilesList_ClaimedByAliasOnly(t *testing.T) {
 	); err != nil {
 		t.Fatalf("seed profile: %v", err)
 	}
-	// Alias anon-1 → u-1, but deliberately NO tombstone profile row for anon-1,
+	// Alias anon-1 to u-1, but deliberately NO tombstone profile row for anon-1,
 	// so only the alias_id branch of claimed_ids can exclude it.
 	if err := ch.Conn.Exec(ctx,
 		`INSERT INTO profile_aliases (alias_id, profile_id, external_id, project_id) VALUES (?, ?, ?, ?)`,
@@ -927,7 +923,7 @@ func TestErasure_ByID_EmptyIDReturnsNotFound(t *testing.T) {
 }
 
 // TestErasure_ByID_ChainedAliasFailsClosed pins the degraded-alias fail-closed
-// path. A -> B -> C is an alias chain where the intermediate canonical B has no
+// path. A aliased to B aliased to C is a chain where the intermediate canonical B has no
 // live Postgres row (soft-deleted as a later merge source) yet is itself an
 // alias to C. Single-level fan-out cannot freeze the whole chain from A, so
 // erasing by A must NOT silently erase only A's residual events and report the
@@ -958,14 +954,14 @@ func TestErasure_ByID_ChainedAliasFailsClosed(t *testing.T) {
 		bID = "anon-chain-b"
 		cID = "canonical-chain-c"
 	)
-	// A -> B and B -> C: A resolves to B, and B is itself an alias (the chain).
+	// A aliases to B and B to C: A resolves to B, and B is itself an alias (the chain).
 	// Neither A nor B has a live Postgres profile row.
 	for _, e := range []struct{ alias, profile string }{{aID, bID}, {bID, cID}} {
 		if err := ch.Conn.Exec(ctx,
 			`INSERT INTO profile_aliases (alias_id, profile_id, external_id, project_id) VALUES (?, ?, ?, ?)`,
 			e.alias, e.profile, "", projectID,
 		); err != nil {
-			t.Fatalf("seed alias %s->%s: %v", e.alias, e.profile, err)
+			t.Fatalf("seed alias %s to %s: %v", e.alias, e.profile, err)
 		}
 	}
 	// Residual activity for the presented id, so the fall-through would otherwise
@@ -991,7 +987,7 @@ func TestErasure_ByID_ChainedAliasFailsClosed(t *testing.T) {
 }
 
 // TestErasure_ByID_TerminalAliasResidualCleanup guards the other side of the
-// discriminator: an alias A -> B where B has no live Postgres row and is NOT
+// discriminator: an alias from A to B where B has no live Postgres row and is NOT
 // itself an alias (a real canonical whose own erasure already completed) is the
 // benign case. Erasing by A must still clean up A's residual events via a
 // bare-id erasure (ledger row keyed by A), not fail closed.
@@ -1019,7 +1015,7 @@ func TestErasure_ByID_TerminalAliasResidualCleanup(t *testing.T) {
 		aID = "anon-terminal-a"
 		bID = "canonical-terminal-b"
 	)
-	// A -> B only; B is a terminal (no B -> anything), and no live PG row for B.
+	// Only A aliases to B; B is a terminal (an alias to nothing), and no live PG row for B.
 	if err := ch.Conn.Exec(ctx,
 		`INSERT INTO profile_aliases (alias_id, profile_id, external_id, project_id) VALUES (?, ?, ?, ?)`,
 		aID, bID, "", projectID,

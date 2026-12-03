@@ -2,6 +2,7 @@ edition = "2023";
 package shared.profiles.v1;
 
 import "buf/validate/validate.proto";
+import "common/v1/filter_schema.proto";
 import "common/v1/filters.proto";
 import "google/protobuf/struct.proto";
 import "google/protobuf/timestamp.proto";
@@ -125,48 +126,107 @@ message FilterGroup {
   common.v1.LogicalOperator operator = 2;
 }
 
-// ProfileListSort names the ordering of List. Ordering is always descending
-// (newest or most recently active first), with the person id breaking ties.
+// ProfileListSort names the column List orders by. ListRequest.sort_direction
+// picks the direction, descending unless set, and the person id breaks ties in
+// the same direction. A person with no value in the column comes last in both
+// directions: no activity, for first or last seen, or a property that is unset
+// or empty.
 enum ProfileListSort {
   // Defaults to PROFILE_LIST_SORT_CREATE_TIME.
   PROFILE_LIST_SORT_UNSPECIFIED = 0;
   // Profile.create_time: when an identified profile was created, or a derived
   // anonymous person's first event. A backfilled older event moves the latter
-  // earlier, which can return that person twice in one pass.
+  // earlier.
   PROFILE_LIST_SORT_CREATE_TIME = 1;
-  // ProfileActivitySummary.first_seen. A person with no recorded activity sorts as
-  // if seen at the epoch. First seen usually moves earlier mid-pagination, when an
-  // identify merges older anonymous history or an older event is backfilled. That
-  // can return the person twice on that pass. It moves later when a person gets
-  // their first event, or when an anonymous id is identified as another user and
-  // its history leaves the profile. That can miss the person on that pass.
+  // ProfileActivitySummary.first_seen. It usually moves earlier, when an
+  // identify merges older anonymous history or an older event is backfilled.
+  // It moves later when an anonymous id is identified as another user and its
+  // history leaves the profile. A person's first event moves them out of the
+  // people with no value.
   PROFILE_LIST_SORT_FIRST_SEEN = 2;
-  // ProfileActivitySummary.last_seen. A person with no recorded activity sorts as
-  // if seen at the epoch. A person who becomes active mid-pagination moves above
-  // the cursor and is not returned on that pass; restart from an empty token to
-  // see them. Last seen moves earlier when an anonymous id is identified as another
-  // user and its history leaves the profile, which can return the person twice.
+  // ProfileActivitySummary.last_seen. It moves later with every event, and
+  // earlier when an anonymous id is identified as another user and its history
+  // leaves the profile.
   PROFILE_LIST_SORT_LAST_SEEN = 3;
+  // ProfileActivitySummary.pageviews. A person with no activity counts 0, so
+  // they sort among the zeros rather than last. Counts grow with activity.
+  PROFILE_LIST_SORT_PAGEVIEWS = 4;
+  // ProfileActivitySummary.total_events. A person with no activity counts 0.
+  PROFILE_LIST_SORT_TOTAL_EVENTS = 5;
+  // ProfileActivitySummary.sessions. A person with no activity counts 0.
+  PROFILE_LIST_SORT_SESSIONS = 6;
+  // The property ListRequest.sort_property names. A value that reads as a
+  // finite number, whether stored as a number or as text such as "10", sorts
+  // as a number. Any other value sorts as text, case-insensitively on its first
+  // 128 characters, with the exact value breaking ties. Ascending puts numbers
+  // before text and descending reverses the whole order, so only the people
+  // with no value stay last. Values sort as stored, so $country sorts by its
+  // two-letter code. An identify that changes the trait moves the person.
+  PROFILE_LIST_SORT_PROPERTY = 7;
+}
+
+// ProfileListSortDirection is the direction of List's order. The person id
+// breaks ties in the same direction, so ascending is descending reversed,
+// except that the people with no value stay last.
+enum ProfileListSortDirection {
+  // Defaults to PROFILE_LIST_SORT_DIRECTION_DESCENDING.
+  PROFILE_LIST_SORT_DIRECTION_UNSPECIFIED = 0;
+  // Newest, highest, or last alphabetically first.
+  PROFILE_LIST_SORT_DIRECTION_DESCENDING = 1;
+  // Oldest, lowest, or first alphabetically first.
+  PROFILE_LIST_SORT_DIRECTION_ASCENDING = 2;
+}
+
+// ProfileListSortProperty names the property PROFILE_LIST_SORT_PROPERTY orders
+// by.
+message ProfileListSortProperty {
+  // A profile trait, with dots stepping into nested JSON as in a filter's
+  // property. With PROPERTY_SOURCE_AUTO, one of the activity summary's latest
+  // values: $browser, $browserVersion, $os, $osVersion, $device, $country,
+  // $region or $city. Any other auto property fails with INVALID_PROFILE_SORT.
+  string property = 1 [(buf.validate.field) = {
+    required: true
+    string: {pattern: "^\\$?[a-zA-Z0-9_-]+(\\.[a-zA-Z0-9_-]+)*$"}
+  }];
+  // PROPERTY_SOURCE_PROFILE or PROPERTY_SOURCE_AUTO. A profile carries no
+  // event custom properties.
+  common.v1.PropertySource source = 2 [(buf.validate.field) = {
+    required: true
+    enum: {in: [1, 3]}
+  }];
 }
 
 message ListRequest {
+  option (buf.validate.message).cel = {
+    id: "list_request.sort_property"
+    message: "sort_property is required with PROFILE_LIST_SORT_PROPERTY and allowed only with it"
+    expression: "has(this.sort_property) == (this.sort == shared.profiles.v1.ProfileListSort.PROFILE_LIST_SORT_PROPERTY)"
+  };
   // Opaque cursor from a previous response's next_page_token. Empty for the first page.
-  // A token is bound to the sort it was issued under, since the seek predicate is
-  // built from the ordering column; send the same sort back, or restart from an
-  // empty token to change it.
+  // A token is bound to the order it was issued under (sort, sort_direction and
+  // sort_property), since the seek predicate is built from it; send the same
+  // order back, or restart from an empty token to change it.
+  // A person whose sort key changes mid-pagination can cross the cursor: into
+  // the part of the order not yet returned, which lists them twice, or into the
+  // part already returned, which misses them on that pass.
   string page_token = 1;
   repeated FilterGroup filter_groups = 2;
   common.v1.LogicalOperator filter_groups_operator = 3;
   // Optional. Traffic tagged as automated at ingest ($bot, set only on web events
   // from a public key: a known crawler, a datacenter network or headless Chrome's
   // 800x600 screen) is EXCLUDED by default. Set true to include bots.
-  // The sort key (first or last seen, or a derived anonymous person's
-  // create_time, which is its first event) is computed after this filter, so
-  // changing it mid-pagination skips rows. Keep it constant for a page_token run
-  // and restart from an empty token to flip it.
+  // Every activity sort key (first or last seen, a count, a summary auto
+  // property, or a derived anonymous person's create_time, which is its first
+  // event) is computed after this filter, so changing it mid-pagination skips
+  // rows. Keep it constant for a page_token run and restart from an empty token
+  // to flip it.
   bool include_bots = 4;
   // Optional. Defaults to PROFILE_LIST_SORT_CREATE_TIME.
   ProfileListSort sort = 5 [(buf.validate.field).enum = {defined_only: true}];
+  // Optional. Defaults to PROFILE_LIST_SORT_DIRECTION_DESCENDING.
+  ProfileListSortDirection sort_direction = 6 [(buf.validate.field).enum = {defined_only: true}];
+  // Required with PROFILE_LIST_SORT_PROPERTY, and allowed only with it.
+  ProfileListSortProperty sort_property = 7;
 }
 
 message ListResponse {
