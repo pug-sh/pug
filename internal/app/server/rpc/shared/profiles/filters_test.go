@@ -6,29 +6,6 @@ import (
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 )
 
-func TestProfileAutoPropertySummaryExpr_CoalescesNullableColumns(t *testing.T) {
-	tests := map[string]string{
-		"$browser":        "coalesce(activity_summary.latest_browser, '')",
-		"$browserVersion": "coalesce(activity_summary.latest_browser_version, '')",
-		"$os":             "coalesce(activity_summary.latest_os, '')",
-		"$osVersion":      "coalesce(activity_summary.latest_os_version, '')",
-		"$device":         "coalesce(activity_summary.latest_device, '')",
-		"$country":        "coalesce(activity_summary.latest_country, '')",
-		"$region":         "coalesce(activity_summary.latest_region, '')",
-		"$city":           "coalesce(activity_summary.latest_city, '')",
-	}
-
-	for property, want := range tests {
-		got, err := profileAutoPropertySummaryExpr(property)
-		if err != nil {
-			t.Fatalf("%s: unexpected error: %v", property, err)
-		}
-		if got != want {
-			t.Fatalf("%s: expr = %q, want %q", property, got, want)
-		}
-	}
-}
-
 func TestBuildSingleProfileFilterCondition_AutoIsNotSetUsesCoalescedExpr(t *testing.T) {
 	cond, err := buildSingleProfileFilterCondition(&commonv1.PropertyFilter{
 		Property: stringp("$browser"),

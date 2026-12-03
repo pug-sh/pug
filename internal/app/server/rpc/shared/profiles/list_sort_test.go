@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/pug-sh/pug/internal/apperr"
 	coreprofiles "github.com/pug-sh/pug/internal/core/profiles"
 	natsdeps "github.com/pug-sh/pug/internal/deps/nats"
+	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	profilesv1 "github.com/pug-sh/pug/internal/gen/proto/shared/profiles/v1"
 	profilesv1connect "github.com/pug-sh/pug/internal/gen/proto/shared/profiles/v1/profilesv1connect"
 	"github.com/pug-sh/pug/internal/testutil"
@@ -31,6 +33,10 @@ func TestProfileListSort(t *testing.T) {
 		{profilesv1.ProfileListSort_PROFILE_LIST_SORT_CREATE_TIME, coreprofiles.ListSortCreateTime},
 		{profilesv1.ProfileListSort_PROFILE_LIST_SORT_FIRST_SEEN, coreprofiles.ListSortFirstSeen},
 		{profilesv1.ProfileListSort_PROFILE_LIST_SORT_LAST_SEEN, coreprofiles.ListSortLastSeen},
+		{profilesv1.ProfileListSort_PROFILE_LIST_SORT_PAGEVIEWS, coreprofiles.ListSortPageviews},
+		{profilesv1.ProfileListSort_PROFILE_LIST_SORT_TOTAL_EVENTS, coreprofiles.ListSortTotalEvents},
+		{profilesv1.ProfileListSort_PROFILE_LIST_SORT_SESSIONS, coreprofiles.ListSortSessions},
+		{profilesv1.ProfileListSort_PROFILE_LIST_SORT_PROPERTY, coreprofiles.ListSortProperty},
 	} {
 		if got := profileListSort(tc.in); got != tc.want {
 			t.Errorf("profileListSort(%v) = %q, want %q", tc.in, got, tc.want)
@@ -38,40 +44,149 @@ func TestProfileListSort(t *testing.T) {
 	}
 }
 
-// A token's seek value is a time in the ordering column it was issued under.
-// Seeking another column's order on it would skip or repeat people, so the
-// handler must refuse the token before it reads anything.
-func TestList_RejectsTokenFromAnotherSort(t *testing.T) {
-	token, err := (&profileListCursor{
-		Sort: coreprofiles.ListSortLastSeen,
-		Time: time.Date(2025, 6, 15, 10, 30, 0, 0, time.UTC),
-		ID:   "anon-1",
-	}).encode()
-	if err != nil {
-		t.Fatalf("encode: %v", err)
+// sortProperty builds a request's sort property.
+func sortProperty(name string, source commonv1.PropertySource) *profilesv1.ProfileListSortProperty {
+	return &profilesv1.ProfileListSortProperty{Property: proto.String(name), Source: source.Enum()}
+}
+
+// profileListOrder is where the request becomes the list's order. An unset
+// direction is descending, the only order clients had before they could pick
+// one, and a property keeps the source it was asked for.
+func TestProfileListOrder(t *testing.T) {
+	lastSeen := profilesv1.ProfileListSort_PROFILE_LIST_SORT_LAST_SEEN.Enum()
+	propertySort := profilesv1.ProfileListSort_PROFILE_LIST_SORT_PROPERTY.Enum()
+	for _, tc := range []struct {
+		name string
+		req  *profilesv1.ListRequest
+		want coreprofiles.ListOrder
+	}{
+		{"default", &profilesv1.ListRequest{}, coreprofiles.ListOrder{Sort: coreprofiles.ListSortCreateTime}},
+		{"descending", &profilesv1.ListRequest{
+			Sort:          lastSeen,
+			SortDirection: profilesv1.ProfileListSortDirection_PROFILE_LIST_SORT_DIRECTION_DESCENDING.Enum(),
+		}, coreprofiles.ListOrder{Sort: coreprofiles.ListSortLastSeen}},
+		{"ascending", &profilesv1.ListRequest{
+			Sort:          lastSeen,
+			SortDirection: profilesv1.ProfileListSortDirection_PROFILE_LIST_SORT_DIRECTION_ASCENDING.Enum(),
+		}, coreprofiles.ListOrder{Sort: coreprofiles.ListSortLastSeen, Ascending: true}},
+		{"trait", &profilesv1.ListRequest{
+			Sort: propertySort, SortProperty: sortProperty("plan.tier", commonv1.PropertySource_PROPERTY_SOURCE_PROFILE),
+		}, coreprofiles.ListOrder{
+			Sort:     coreprofiles.ListSortProperty,
+			Property: coreprofiles.ListProperty{Name: "plan.tier", Source: coreprofiles.PropertySourceProfile},
+		}},
+		{"auto property", &profilesv1.ListRequest{
+			Sort: propertySort, SortProperty: sortProperty("$country", commonv1.PropertySource_PROPERTY_SOURCE_AUTO),
+		}, coreprofiles.ListOrder{
+			Sort:     coreprofiles.ListSortProperty,
+			Property: coreprofiles.ListProperty{Name: "$country", Source: coreprofiles.PropertySourceAuto},
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := profileListOrder(tc.req)
+			if err != nil {
+				t.Fatalf("profileListOrder: %v", err)
+			}
+			if got != tc.want {
+				t.Fatalf("order = %+v, want %+v", got, tc.want)
+			}
+		})
 	}
 
+	_, err := profileListOrder(&profilesv1.ListRequest{
+		Sort: propertySort, SortProperty: sortProperty("$pathname", commonv1.PropertySource_PROPERTY_SOURCE_AUTO),
+	})
+	if !errors.Is(err, coreprofiles.ErrInvalidListOrder) {
+		t.Fatalf("$pathname: want ErrInvalidListOrder, got %v", err)
+	}
+}
+
+// A token's seek values are keys in the order it was issued under. Seeking
+// another order on them would skip or repeat people, so the handler refuses a
+// token from any other order before it reads anything: another column, the
+// other direction, or another property, even one of the same name from the
+// other source.
+func TestList_RejectsTokenFromAnotherSort(t *testing.T) {
+	lastSeen := profilesv1.ProfileListSort_PROFILE_LIST_SORT_LAST_SEEN.Enum()
+	propertySort := profilesv1.ProfileListSort_PROFILE_LIST_SORT_PROPERTY.Enum()
+	for _, tc := range []struct {
+		name  string
+		token coreprofiles.ListOrder
+		req   *profilesv1.ListRequest
+	}{
+		{
+			"sort",
+			coreprofiles.ListOrder{Sort: coreprofiles.ListSortLastSeen},
+			&profilesv1.ListRequest{Sort: profilesv1.ProfileListSort_PROFILE_LIST_SORT_FIRST_SEEN.Enum()},
+		},
+		{
+			"direction",
+			coreprofiles.ListOrder{Sort: coreprofiles.ListSortLastSeen, Ascending: true},
+			&profilesv1.ListRequest{Sort: lastSeen},
+		},
+		{
+			"property",
+			coreprofiles.ListOrder{
+				Sort:     coreprofiles.ListSortProperty,
+				Property: coreprofiles.ListProperty{Name: "plan", Source: coreprofiles.PropertySourceProfile},
+			},
+			&profilesv1.ListRequest{Sort: propertySort, SortProperty: sortProperty("tier", commonv1.PropertySource_PROPERTY_SOURCE_PROFILE)},
+		},
+		{
+			"property source",
+			coreprofiles.ListOrder{
+				Sort:     coreprofiles.ListSortProperty,
+				Property: coreprofiles.ListProperty{Name: "$country", Source: coreprofiles.PropertySourceAuto},
+			},
+			&profilesv1.ListRequest{Sort: propertySort, SortProperty: sortProperty("$country", commonv1.PropertySource_PROPERTY_SOURCE_PROFILE)},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			token, err := profileListCursor{Order: tc.token, Key: coreprofiles.ListKey{ID: "anon-1", HasValue: true}}.encode()
+			if err != nil {
+				t.Fatalf("encode: %v", err)
+			}
+			tc.req.PageToken = proto.String(token)
+
+			s := NewServer(coreprofiles.NewService(nil, nil, &natsdeps.NATSClient{}))
+			err = s.List(authCtx("proj_1"), connect.NewRequest(tc.req), nil)
+			var ae *apperr.Error
+			if !errors.As(err, &ae) || ae.Code() != connect.CodeInvalidArgument {
+				t.Fatalf("want apperr CodeInvalidArgument, got %v (%T)", err, err)
+			}
+			if ae.Reason() != apperr.ReasonInvalidPageToken {
+				t.Fatalf("want INVALID_PAGE_TOKEN reason, got %q", ae.Reason())
+			}
+		})
+	}
+}
+
+// An auto property the activity summary does not carry has a valid shape, so
+// it passes the proto rules. The handler refuses it by name, before it reads
+// anything, rather than fail the query.
+func TestList_RejectsUnsupportedSortProperty(t *testing.T) {
 	s := NewServer(coreprofiles.NewService(nil, nil, &natsdeps.NATSClient{}))
-	err = s.List(authCtx("proj_1"), connect.NewRequest(&profilesv1.ListRequest{
-		PageToken: proto.String(token),
-		Sort:      profilesv1.ProfileListSort_PROFILE_LIST_SORT_FIRST_SEEN.Enum(),
+	err := s.List(authCtx("proj_1"), connect.NewRequest(&profilesv1.ListRequest{
+		Sort:         profilesv1.ProfileListSort_PROFILE_LIST_SORT_PROPERTY.Enum(),
+		SortProperty: sortProperty("$pathname", commonv1.PropertySource_PROPERTY_SOURCE_AUTO),
 	}), nil)
 	var ae *apperr.Error
 	if !errors.As(err, &ae) || ae.Code() != connect.CodeInvalidArgument {
 		t.Fatalf("want apperr CodeInvalidArgument, got %v (%T)", err, err)
 	}
-	if ae.Reason() != apperr.ReasonInvalidPageToken {
-		t.Fatalf("want INVALID_PAGE_TOKEN reason, got %q", ae.Reason())
+	if ae.Reason() != apperr.ReasonInvalidProfileSort {
+		t.Fatalf("want INVALID_PROFILE_SORT reason, got %q", ae.Reason())
 	}
 }
 
-// TestList_SortedPagesResumeFromToken pins the sort through the handler. Both
+// TestList_SortedPagesResumeFromToken pins the order through the handler. Both
 // the stream's own second page and a client resuming from page one's token
 // must continue in the requested order. Each person's last seen runs opposite
-// to its first seen, so a dropped sort streams the list reversed. A cursor
-// carrying create time instead of last seen seeks past the remaining person.
-// Resuming under the default sort checks that a sort-less request accepts the
-// token a sort-less request was issued.
+// to its first seen, so a dropped sort or direction streams the list
+// reversed. A cursor carrying create time instead of last seen seeks past the
+// remaining person. Resuming under the default sort checks that a sort-less
+// request accepts the token a sort-less request was issued. Person i's
+// $osVersion is i, which sorts by number only where 10 follows 9.
 func TestList_SortedPagesResumeFromToken(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
@@ -81,7 +196,7 @@ func TestList_SortedPagesResumeFromToken(t *testing.T) {
 	ch := testutil.SetupClickHouse(t)
 	projectID := xid.New().String()
 
-	// anon-000 … anon-100: person i is first seen at base+i ms and last seen at
+	// anon-000 to anon-100: person i is first seen at base+i ms and last seen at
 	// base+1000-i ms. base sits mid-second, so a token that drops milliseconds
 	// skips the remaining person under either sort.
 	base := time.Now().UTC().Truncate(time.Second).Add(-time.Hour + 500*time.Millisecond)
@@ -92,7 +207,8 @@ func TestList_SortedPagesResumeFromToken(t *testing.T) {
 		for _, ms := range []int{i, 1000 - i} {
 			events = append(events, testutil.Event{
 				EventID: uuid.NewString(), ProjectID: projectID, DistinctID: ids[i], Kind: "page_view",
-				SessionID: uuid.NewString(), OccurTime: base.Add(time.Duration(ms) * time.Millisecond),
+				SessionID: uuid.NewString(), Auto: map[string]string{"$osVersion": strconv.Itoa(i)},
+				OccurTime: base.Add(time.Duration(ms) * time.Millisecond),
 			})
 		}
 	}
@@ -100,17 +216,25 @@ func TestList_SortedPagesResumeFromToken(t *testing.T) {
 	newestFirst := slices.Clone(ids)
 	slices.Reverse(newestFirst)
 
+	lastSeen := profilesv1.ProfileListSort_PROFILE_LIST_SORT_LAST_SEEN.Enum()
+	ascending := profilesv1.ProfileListSortDirection_PROFILE_LIST_SORT_DIRECTION_ASCENDING.Enum()
 	client := newProfilesTestClient(t, NewServer(coreprofiles.NewService(nil, ch.Conn, &natsdeps.NATSClient{})), projectID)
 	for _, tc := range []struct {
 		name string
-		sort *profilesv1.ProfileListSort
+		req  *profilesv1.ListRequest
 		want []string
 	}{
-		{"default", nil, newestFirst},
-		{"last seen", profilesv1.ProfileListSort_PROFILE_LIST_SORT_LAST_SEEN.Enum(), ids},
+		{"default", &profilesv1.ListRequest{}, newestFirst},
+		{"last seen", &profilesv1.ListRequest{Sort: lastSeen}, ids},
+		{"last seen ascending", &profilesv1.ListRequest{Sort: lastSeen, SortDirection: ascending}, newestFirst},
+		{"os version ascending", &profilesv1.ListRequest{
+			Sort:          profilesv1.ProfileListSort_PROFILE_LIST_SORT_PROPERTY.Enum(),
+			SortDirection: ascending,
+			SortProperty:  sortProperty("$osVersion", commonv1.PropertySource_PROPERTY_SOURCE_AUTO),
+		}, ids},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			pages := receiveListPages(t, ctx, client, &profilesv1.ListRequest{Sort: tc.sort})
+			pages := receiveListPages(t, ctx, client, tc.req)
 			if len(pages) != 2 {
 				t.Fatalf("pages = %d, want 2", len(pages))
 			}
@@ -118,10 +242,9 @@ func TestList_SortedPagesResumeFromToken(t *testing.T) {
 				t.Fatalf("streamed order = %v, want %v", got, tc.want)
 			}
 
-			resumed := receiveListPages(t, ctx, client, &profilesv1.ListRequest{
-				Sort:      tc.sort,
-				PageToken: proto.String(pages[0].GetNextPageToken()),
-			})
+			resume := proto.CloneOf(tc.req)
+			resume.PageToken = proto.String(pages[0].GetNextPageToken())
+			resumed := receiveListPages(t, ctx, client, resume)
 			if len(resumed) != 1 || !slices.Equal(pageIDs(resumed[0]), tc.want[pageSize:]) {
 				t.Fatalf("resumed pages = %v, want one page of %v", resumed, tc.want[pageSize:])
 			}

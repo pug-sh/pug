@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	chq "github.com/pug-sh/pug/internal/core/clickhouse"
+	coreprofiles "github.com/pug-sh/pug/internal/core/profiles"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	profilesv1 "github.com/pug-sh/pug/internal/gen/proto/shared/profiles/v1"
 )
@@ -59,35 +60,12 @@ func buildSingleProfileFilterCondition(f *commonv1.PropertyFilter) (chq.Conditio
 	case commonv1.PropertySource_PROPERTY_SOURCE_UNSPECIFIED, commonv1.PropertySource_PROPERTY_SOURCE_PROFILE:
 		return chq.ProfilePropertyCondition(f)
 	case commonv1.PropertySource_PROPERTY_SOURCE_AUTO:
-		stringExpr, err := profileAutoPropertySummaryExpr(f.GetProperty())
+		stringExpr, err := coreprofiles.AutoPropertySummaryExpr(f.GetProperty())
 		if err != nil {
 			return chq.Condition{}, err
 		}
 		return chq.AutoPropertyConditionForColumns(f, stringExpr, "")
 	default:
 		return chq.Condition{}, fmt.Errorf("unsupported filter source: %v", f.GetSource())
-	}
-}
-
-func profileAutoPropertySummaryExpr(property string) (string, error) {
-	switch property {
-	case "$browser":
-		return "coalesce(activity_summary.latest_browser, '')", nil
-	case "$browserVersion":
-		return "coalesce(activity_summary.latest_browser_version, '')", nil
-	case "$os":
-		return "coalesce(activity_summary.latest_os, '')", nil
-	case "$osVersion":
-		return "coalesce(activity_summary.latest_os_version, '')", nil
-	case "$device":
-		return "coalesce(activity_summary.latest_device, '')", nil
-	case "$country":
-		return "coalesce(activity_summary.latest_country, '')", nil
-	case "$region":
-		return "coalesce(activity_summary.latest_region, '')", nil
-	case "$city":
-		return "coalesce(activity_summary.latest_city, '')", nil
-	default:
-		return "", fmt.Errorf("unsupported auto property %q for profile list", property)
 	}
 }
