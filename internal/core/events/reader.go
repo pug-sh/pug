@@ -543,10 +543,16 @@ func afterCursor(c *EventCursor) chq.Condition {
 }
 
 // explorerQuery builds GetEventExplorer's query. It returns
-// ErrPageTokenSortMismatch for a token issued under another order, and
-// ErrInvalidFilter for a filter it cannot express.
+// ErrInvalidExplorerOrder for an order it cannot serve,
+// ErrPageTokenSortMismatch for a token issued under another direction or
+// given to an order that does not page, and ErrInvalidFilter for a filter it
+// cannot express.
 func explorerQuery(params EventExplorerParams) (*chq.Query, error) {
-	if params.PageToken != nil && params.PageToken.Ascending != params.Order.Ascending {
+	orderBy, err := params.Order.orderBy()
+	if err != nil {
+		return nil, err
+	}
+	if params.PageToken != nil && (!params.Order.pages() || params.PageToken.Ascending != params.Order.Ascending) {
 		return nil, ErrPageTokenSortMismatch
 	}
 
@@ -571,19 +577,29 @@ func explorerQuery(params EventExplorerParams) (*chq.Query, error) {
 		return nil, fmt.Errorf("%w: %w", ErrInvalidFilter, err)
 	}
 
-	return q.OrderBy(timeOrderBy(params.Order)...).
-		Limit(int64(normalizePageSize(params.PageSize))).
-		DisableTopKDynamicFiltering(), nil
+	limit := int64(normalizePageSize(params.PageSize))
+	if !params.Order.pages() {
+		limit += sortedOrderSlack
+	}
+	return q.OrderBy(orderBy...).Limit(limit).DisableTopKDynamicFiltering(), nil
 }
 
-// GetEventExplorer returns a paginated, filtered list of events across all users in a project.
-// It does not resolve aliases. Pagination is cursor-based on (occur_time, event_id), newest
-// first unless the order is ascending, and a token is refused under the other direction with
-// ErrPageTokenSortMismatch. PageSize defaults to 100 and is capped at 1000. A nil returned
-// cursor means no more pages.
+// GetEventExplorer returns a filtered list of events across all users in a project, in
+// params.Order. It does not resolve aliases. The time order pages with a cursor on
+// (occur_time, event_id), newest first unless the order is ascending, and a token is refused
+// under the other direction with ErrPageTokenSortMismatch. Every other order returns its
+// first PageSize events, each once, and no cursor. PageSize defaults to 100 and is capped at
+// 1000. A nil returned cursor means no more pages.
 func (r *Reader) GetEventExplorer(ctx context.Context, params EventExplorerParams) ([]Event, *EventCursor, error) {
 	q, err := explorerQuery(params)
 	if err != nil {
+		// Request validation admits only the orders the reader serves, so
+		// one that reaches it is a bug here, not a bad request.
+		if errors.Is(err, ErrInvalidExplorerOrder) {
+			slog.ErrorContext(ctx, "GetEventExplorer: invalid order", slogx.Error(err),
+				slog.String("project_id", params.ProjectID))
+			telemetry.RecordError(ctx, err)
+		}
 		return nil, nil, fmt.Errorf("GetEventExplorer: %w", err)
 	}
 
@@ -625,6 +641,10 @@ func (r *Reader) GetEventExplorer(ctx context.Context, params EventExplorerParam
 		recordReadError(ctx, "GetEventExplorer: row iteration failed", err,
 			slog.String("project_id", params.ProjectID))
 		return nil, nil, fmt.Errorf("GetEventExplorer: row iteration failed: %w", err)
+	}
+
+	if !params.Order.pages() {
+		return distinctEvents(events, int(pageSize)), nil, nil
 	}
 
 	var nextCursor *EventCursor

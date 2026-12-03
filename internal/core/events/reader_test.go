@@ -1626,6 +1626,222 @@ func TestEventPaging_TokenBoundToDirection(t *testing.T) {
 			t.Fatalf("got %v, want ErrPageTokenSortMismatch", err)
 		}
 	})
+	for _, sort := range []events.ExplorerSort{events.ExplorerSortKind, events.ExplorerSortProperty} {
+		t.Run("explorer token under the "+string(sort)+" order", func(t *testing.T) {
+			order := events.ExplorerOrder{Sort: sort}
+			if sort == events.ExplorerSortProperty {
+				order.Property = "$country"
+			}
+			_, _, err := reader.GetEventExplorer(ctx, events.EventExplorerParams{ProjectID: "p", Order: order, PageToken: newestFirst})
+			if !errors.Is(err, events.ErrPageTokenSortMismatch) {
+				t.Fatalf("got %v, want ErrPageTokenSortMismatch", err)
+			}
+		})
+	}
+}
+
+// An order the explorer cannot serve is refused before any query runs.
+func TestGetEventExplorer_InvalidOrder(t *testing.T) {
+	reader := events.NewReader(nil)
+	for _, tc := range []struct {
+		name  string
+		order events.ExplorerOrder
+	}{
+		{"time takes no property", events.ExplorerOrder{Property: "$country"}},
+		{"kind takes no property", events.ExplorerOrder{Sort: events.ExplorerSortKind, Property: "$country"}},
+		{"property needs one", events.ExplorerOrder{Sort: events.ExplorerSortProperty}},
+		{"a property kept in the map", events.ExplorerOrder{Sort: events.ExplorerSortProperty, Property: "$timezone"}},
+		{"a custom property", events.ExplorerOrder{Sort: events.ExplorerSortProperty, Property: "plan"}},
+		{"an unknown sort", events.ExplorerOrder{Sort: "bogus"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, _, err := reader.GetEventExplorer(context.Background(), events.EventExplorerParams{ProjectID: "p", Order: tc.order})
+			if !errors.Is(err, events.ErrInvalidExplorerOrder) {
+				t.Fatalf("got %v, want ErrInvalidExplorerOrder", err)
+			}
+		})
+	}
+}
+
+// sortCase is one event of a sorted-order test: the value it holds and the
+// minutes before the base time it occurred.
+type sortCase struct {
+	label string
+	value string
+	ago   int
+}
+
+// TestGetEventExplorer_SortedOrders pins every order but time: one page, no
+// cursor, the event name or property value in the order's direction, and the
+// newest event first among equal values.
+func TestGetEventExplorer_SortedOrders(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+
+	ch := testutil.SetupClickHouse(t)
+	ctx := context.Background()
+	reader := events.NewReader(ch.Conn)
+	base := time.Now().UTC().Add(-time.Hour).Truncate(time.Second)
+
+	// seed inserts one event per case, keyed in the returned map by its label.
+	seed := func(t *testing.T, projectID string, cases []sortCase, event func(c sortCase) testutil.Event) map[string]string {
+		t.Helper()
+		ids := make(map[string]string, len(cases))
+		rows := make([]testutil.Event, len(cases))
+		for i, c := range cases {
+			e := event(c)
+			e.EventID, e.ProjectID, e.DistinctID, e.SessionID = uuid.NewString(), projectID, "user-1", uuid.NewString()
+			e.OccurTime = base.Add(-time.Duration(c.ago) * time.Minute)
+			rows[i] = e
+			ids[e.EventID] = c.label
+		}
+		testutil.InsertEvents(ctx, t, ch.Conn, rows...)
+		return ids
+	}
+	// labels reads one sorted page and returns its events' labels in order.
+	labels := func(t *testing.T, projectID string, ids map[string]string, order events.ExplorerOrder) []string {
+		t.Helper()
+		evts, next, err := reader.GetEventExplorer(ctx, events.EventExplorerParams{ProjectID: projectID, Order: order})
+		if err != nil {
+			t.Fatalf("GetEventExplorer: %v", err)
+		}
+		if next != nil {
+			t.Fatalf("a %q order returned a cursor", order.Sort)
+		}
+		out := make([]string, len(evts))
+		for i, e := range evts {
+			out[i] = ids[e.EventID]
+		}
+		return out
+	}
+	check := func(t *testing.T, projectID string, ids map[string]string, order events.ExplorerOrder, want []string) {
+		t.Helper()
+		if got := labels(t, projectID, ids, order); !slices.Equal(got, want) {
+			t.Fatalf("ascending %v: got %q, want %q", order.Ascending, got, want)
+		}
+	}
+
+	t.Run("kind", func(t *testing.T) {
+		ids := seed(t, "proj-sort-kind", []sortCase{
+			{"b", "b", 1}, {"A", "A", 2}, {"a new", "a", 3}, {"c", "c", 4}, {"a old", "a", 5},
+		}, func(c sortCase) testutil.Event { return testutil.Event{Kind: c.value} })
+		check(t, "proj-sort-kind", ids, events.ExplorerOrder{Sort: events.ExplorerSortKind, Ascending: true},
+			[]string{"A", "a new", "a old", "b", "c"})
+		check(t, "proj-sort-kind", ids, events.ExplorerOrder{Sort: events.ExplorerSortKind},
+			[]string{"c", "b", "a new", "a old", "A"})
+	})
+
+	t.Run("text and numbers", func(t *testing.T) {
+		ids := seed(t, "proj-sort-text", []sortCase{
+			{"10", "10", 1}, {"9", "9", 2}, {"2.5", "2.5", 3}, {"abc", "abc", 4}, {"ABC", "ABC", 5},
+			{"abd", "abd", 6}, {"nan", "nan", 7}, {"inf", "inf", 8}, {"none new", "", 9}, {"none old", "", 10},
+		}, func(c sortCase) testutil.Event {
+			return testutil.Event{Kind: "page_view", Auto: map[string]string{"$pathname": c.value}}
+		})
+		order := events.ExplorerOrder{Sort: events.ExplorerSortProperty, Property: "$pathname", Ascending: true}
+		check(t, "proj-sort-text", ids, order,
+			[]string{"2.5", "9", "10", "ABC", "abc", "abd", "inf", "nan", "none new", "none old"})
+		order.Ascending = false
+		check(t, "proj-sort-text", ids, order,
+			[]string{"nan", "inf", "abd", "abc", "ABC", "10", "9", "2.5", "none new", "none old"})
+	})
+
+	t.Run("flags", func(t *testing.T) {
+		ids := seed(t, "proj-sort-flags", []sortCase{
+			{"true new", "true", 1}, {"false", "false", 2}, {"true old", "true", 3}, {"unset", "", 4},
+		}, func(c sortCase) testutil.Event {
+			auto := map[string]string{}
+			if c.value != "" {
+				auto["$mobile"], auto["$verified_bot"] = c.value, c.value
+			}
+			return testutil.Event{Kind: "page_view", Auto: auto}
+		})
+		// $mobile is a Bool column, so an unset flag reads false.
+		mobile := events.ExplorerOrder{Sort: events.ExplorerSortProperty, Property: "$mobile", Ascending: true}
+		check(t, "proj-sort-flags", ids, mobile, []string{"false", "unset", "true new", "true old"})
+		mobile.Ascending = false
+		check(t, "proj-sort-flags", ids, mobile, []string{"true new", "true old", "false", "unset"})
+		// $verified_bot is Nullable, so an unset flag has no value.
+		verified := events.ExplorerOrder{Sort: events.ExplorerSortProperty, Property: "$verified_bot", Ascending: true}
+		check(t, "proj-sort-flags", ids, verified, []string{"false", "true new", "true old", "unset"})
+		verified.Ascending = false
+		check(t, "proj-sort-flags", ids, verified, []string{"true new", "true old", "false", "unset"})
+	})
+
+	t.Run("bot score", func(t *testing.T) {
+		const projectID = "proj-sort-score"
+		ids := map[string]string{}
+		for _, c := range []struct {
+			label string
+			score *uint8
+			ago   int
+		}{{"5", new(uint8(5)), 1}, {"40", new(uint8(40)), 2}, {"unset", nil, 3}} {
+			id := uuid.NewString()
+			ids[id] = c.label
+			// Ingestion sets a score as an integer, which the string-valued
+			// helper cannot carry to the column.
+			if err := ch.Conn.Exec(ctx,
+				`INSERT INTO events (event_id, project_id, distinct_id, kind, session_id, occur_time, bot_score) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+				id, projectID, "user-1", "page_view", uuid.NewString(), base.Add(-time.Duration(c.ago)*time.Minute), c.score,
+			); err != nil {
+				t.Fatalf("insert: %v", err)
+			}
+		}
+		order := events.ExplorerOrder{Sort: events.ExplorerSortProperty, Property: "$bot_score", Ascending: true}
+		check(t, projectID, ids, order, []string{"5", "40", "unset"})
+		order.Ascending = false
+		check(t, projectID, ids, order, []string{"40", "5", "unset"})
+	})
+
+	t.Run("no event has a value", func(t *testing.T) {
+		ids := seed(t, "proj-sort-none", []sortCase{{"new", "", 1}, {"mid", "", 2}, {"old", "", 3}},
+			func(sortCase) testutil.Event { return testutil.Event{Kind: "page_view"} })
+		for _, asc := range []bool{true, false} {
+			check(t, "proj-sort-none", ids, events.ExplorerOrder{Sort: events.ExplorerSortProperty, Property: "$utmTerm", Ascending: asc},
+				[]string{"new", "mid", "old"})
+			// Bots are excluded by default, so every $bot reads false.
+			check(t, "proj-sort-none", ids, events.ExplorerOrder{Sort: events.ExplorerSortProperty, Property: "$bot", Ascending: asc},
+				[]string{"new", "mid", "old"})
+		}
+	})
+
+	// A redelivered event lives in two rows until a merge folds them, and both
+	// sort together. It is listed once, and the page still holds page_size
+	// events when that many match.
+	t.Run("a duplicated row is listed once", func(t *testing.T) {
+		const projectID = "proj-sort-dup"
+		if err := ch.Conn.Exec(ctx, "SYSTEM STOP MERGES events"); err != nil {
+			t.Fatalf("stop merges: %v", err)
+		}
+		t.Cleanup(func() { _ = ch.Conn.Exec(context.Background(), "SYSTEM START MERGES events") })
+		ids := seed(t, projectID, []sortCase{{"a", "a", 1}, {"b", "b", 2}, {"c", "c", 3}},
+			func(c sortCase) testutil.Event { return testutil.Event{Kind: c.value} })
+		var dup string
+		for id, label := range ids {
+			if label == "a" {
+				dup = id
+			}
+		}
+		testutil.InsertEvent(ctx, t, ch.Conn, dup, projectID, "user-1", "a", uuid.NewString(), nil, nil, base.Add(-time.Minute))
+		var rows uint64
+		if err := ch.Conn.QueryRow(ctx, "SELECT count() FROM events WHERE event_id = ?", dup).Scan(&rows); err != nil || rows != 2 {
+			t.Fatalf("duplicate rows = %d (%v), want 2", rows, err)
+		}
+		evts, next, err := reader.GetEventExplorer(ctx, events.EventExplorerParams{
+			ProjectID: projectID, PageSize: 3, Order: events.ExplorerOrder{Sort: events.ExplorerSortKind, Ascending: true},
+		})
+		if err != nil || next != nil {
+			t.Fatalf("GetEventExplorer: %v, cursor %v", err, next)
+		}
+		got := make([]string, len(evts))
+		for i, e := range evts {
+			got[i] = ids[e.EventID]
+		}
+		if want := []string{"a", "b", "c"}; !slices.Equal(got, want) {
+			t.Fatalf("got %q, want %q", got, want)
+		}
+	})
 }
 
 func TestGetActivityHeatmap(t *testing.T) {

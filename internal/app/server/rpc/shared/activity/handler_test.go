@@ -305,6 +305,99 @@ func TestProfileSessionSort_MapsEveryProtoValue(t *testing.T) {
 	}
 }
 
+func TestExplorerSort_MapsEveryProtoValue(t *testing.T) {
+	values := activityv1.EventExplorerSort(0).Descriptor().Values()
+	seen := make(map[events.ExplorerSort]string, values.Len())
+	for i := range values.Len() {
+		value := values.Get(i)
+		sort := activityv1.EventExplorerSort(value.Number())
+		if sort == activityv1.EventExplorerSort_EVENT_EXPLORER_SORT_UNSPECIFIED {
+			if got := explorerSort(sort); got != events.ExplorerSortTime {
+				t.Errorf("an unset sort maps to %q, want time", got)
+			}
+			continue
+		}
+		got := explorerSort(sort)
+		if got == events.ExplorerSortTime && sort != activityv1.EventExplorerSort_EVENT_EXPLORER_SORT_TIME {
+			t.Errorf("explorerSort(%s) fell through to time; add it to the switch", value.Name())
+			continue
+		}
+		if prev, dup := seen[got]; dup {
+			t.Errorf("explorerSort(%s) and (%s) both map to %q", value.Name(), prev, got)
+		}
+		seen[got] = string(value.Name())
+	}
+	if len(seen) != values.Len()-1 {
+		t.Errorf("mapped %d sorts, want %d", len(seen), values.Len()-1)
+	}
+}
+
+// Pins the sort, its direction and its property through the handler: a
+// handler that drops one of them passes every core test.
+func TestGetEventExplorer_SortReachesTheReader(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+
+	ctx := context.Background()
+	pg := testutil.SetupPostgres(t)
+	ch := testutil.SetupClickHouse(t)
+
+	// Newest first, these list a, c, b; no sort below lists them so.
+	const projectID = "proj-explorer-sort"
+	base := time.Now().UTC().Add(-time.Hour).Truncate(time.Millisecond)
+	kinds := map[string]string{}
+	for i, e := range []struct{ kind, country string }{{"b", "IN"}, {"c", "US"}, {"a", "DE"}} {
+		id := uuid.NewString()
+		kinds[id] = e.kind
+		testutil.InsertEvent(ctx, t, ch.Conn, id, projectID, "user-1", e.kind, uuid.NewString(),
+			map[string]string{"$country": e.country}, nil, base.Add(time.Duration(i)*time.Minute))
+	}
+
+	srv := NewServer(ch.Conn, nil, dbread.New(pg.PgRO))
+	reqCtx := authn.SetInfo(ctx, &rpc.Principal{
+		AuthType: rpc.AuthTypePrivateKey,
+		Project:  &dbread.Project{ID: projectID},
+	})
+
+	for _, tc := range []struct {
+		name string
+		req  *activityv1.GetEventExplorerRequest
+		want []string
+	}{
+		{"event name, ascending", &activityv1.GetEventExplorerRequest{
+			Sort:          activityv1.EventExplorerSort_EVENT_EXPLORER_SORT_KIND.Enum(),
+			SortDirection: activityv1.EventExplorerSortDirection_EVENT_EXPLORER_SORT_DIRECTION_ASCENDING.Enum(),
+			PageSize:      proto.Int32(2),
+		}, []string{"a", "b"}},
+		{"country, descending", &activityv1.GetEventExplorerRequest{
+			Sort: activityv1.EventExplorerSort_EVENT_EXPLORER_SORT_PROPERTY.Enum(),
+			SortProperty: &activityv1.EventExplorerSortProperty{
+				Property: proto.String("$country"),
+				Source:   commonv1.PropertySource_PROPERTY_SOURCE_AUTO.Enum(),
+			},
+			PageSize: proto.Int32(2),
+		}, []string{"c", "b"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			resp, err := srv.GetEventExplorer(reqCtx, connect.NewRequest(tc.req))
+			if err != nil {
+				t.Fatalf("GetEventExplorer: %v", err)
+			}
+			if resp.Msg.GetNextPageToken() != "" {
+				t.Error("a sorted order returned a page token")
+			}
+			var got []string
+			for _, e := range resp.Msg.GetEvents() {
+				got = append(got, kinds[e.GetEventId()])
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Fatalf("got %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestGetActivityHeatmap_Unauthenticated(t *testing.T) {
 	s := &server{}
 	_, err := s.GetActivityHeatmap(context.Background(), connect.NewRequest(&activityv1.GetActivityHeatmapRequest{}))
