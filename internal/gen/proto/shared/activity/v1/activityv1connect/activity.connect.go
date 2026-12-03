@@ -71,7 +71,8 @@ type ActivityServiceClient interface {
 	// property stored in its own column, such as $country or $browser, with
 	// source PROPERTY_SOURCE_AUTO. Sorting by $url, $pathname, $referrer,
 	// $pageTitle, $browserVersion, $city or $osVersion also needs a time_range
-	// of at most 14 days.
+	// of at most 361 hours, long enough for the last 14 days counted from a
+	// local midnight.
 	// Traffic tagged as a bot at ingest is excluded unless include_bots is true.
 	GetEventExplorer(context.Context, *connect.Request[v1.GetEventExplorerRequest]) (*connect.Response[v1.GetEventExplorerResponse], error)
 	// GetFilterSchema returns event names, property keys, and profile property keys for filter UIs.
@@ -228,7 +229,8 @@ type ActivityServiceHandler interface {
 	// property stored in its own column, such as $country or $browser, with
 	// source PROPERTY_SOURCE_AUTO. Sorting by $url, $pathname, $referrer,
 	// $pageTitle, $browserVersion, $city or $osVersion also needs a time_range
-	// of at most 14 days.
+	// of at most 361 hours, long enough for the last 14 days counted from a
+	// local midnight.
 	// Traffic tagged as a bot at ingest is excluded unless include_bots is true.
 	GetEventExplorer(context.Context, *connect.Request[v1.GetEventExplorerRequest]) (*connect.Response[v1.GetEventExplorerResponse], error)
 	// GetFilterSchema returns event names, property keys, and profile property keys for filter UIs.

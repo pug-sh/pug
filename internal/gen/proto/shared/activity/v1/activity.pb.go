@@ -527,7 +527,7 @@ type GetEventExplorerRequest struct {
 	SessionId *string `protobuf:"bytes,2,opt,name=session_id,json=sessionId" json:"session_id,omitempty"`
 	// Optional. Restrict to events within this time window. Sorting by one of
 	// the properties event_explorer.sort_property_range names requires one of
-	// at most 14 days.
+	// at most 361 hours.
 	TimeRange *v1.TimeRange `protobuf:"bytes,3,opt,name=time_range,json=timeRange" json:"time_range,omitempty"`
 	// Optional. Filter by event properties (auto or custom).
 	PropertyFilters []*v1.PropertyFilter `protobuf:"bytes,4,rep,name=property_filters,json=propertyFilters" json:"property_filters,omitempty"`
@@ -1540,7 +1540,7 @@ const file_shared_activity_v1_activity_proto_rawDesc = "" +
 	"$utmSourceR\n" +
 	"$utmMediumR\f$utmCampaignR\t$pathnameR\t$hostnameR\t$referrerR\x0f$referrerDomainR\b$channelR\a$localeR\v$screenSizeR\b$utmTermR\v$utmContentR\n" +
 	"$pageTitleR\x04$botR\v$bot_reasonR\bproperty\x12>\n" +
-	"\x06source\x18\x02 \x01(\x0e2\x19.common.v1.PropertySourceB\v\xbaH\b\xc8\x01\x01\x82\x01\x02\x18\x01R\x06source\"\xa9\x10\n" +
+	"\x06source\x18\x02 \x01(\x0e2\x19.common.v1.PropertySourceB\v\xbaH\b\xc8\x01\x01\x82\x01\x02\x18\x01R\x06source\"\xab\x10\n" +
 	"\x17GetEventExplorerRequest\x12\x1f\n" +
 	"\vdistinct_id\x18\x01 \x01(\tR\n" +
 	"distinctId\x12\x1d\n" +
@@ -1558,12 +1558,12 @@ const file_shared_activity_v1_activity_proto_rawDesc = "" +
 	"\x04sort\x18\t \x01(\x0e2%.shared.activity.v1.EventExplorerSortB\b\xbaH\x05\x82\x01\x02\x10\x01R\x04sort\x12_\n" +
 	"\x0esort_direction\x18\n" +
 	" \x01(\x0e2..shared.activity.v1.EventExplorerSortDirectionB\b\xbaH\x05\x82\x01\x02\x10\x01R\rsortDirection\x12R\n" +
-	"\rsort_property\x18\v \x01(\v2-.shared.activity.v1.EventExplorerSortPropertyR\fsortProperty:\xa9\v\xbaH\xa5\v\x1a\xc5\x01\n" +
+	"\rsort_property\x18\v \x01(\v2-.shared.activity.v1.EventExplorerSortPropertyR\fsortProperty:\xab\v\xbaH\xa7\v\x1a\xc5\x01\n" +
 	"(event_explorer.events_non_empty_in_multi\x12Eeach event filter must specify a kind or at least one property filter\x1aRthis.events.size() <= 1|| this.events.all(e, e.kind != '' || e.filters.size() > 0)\x1a\xe1\x01\n" +
 	"\x1cevent_explorer.sort_property\x12Tsort_property is required with EVENT_EXPLORER_SORT_PROPERTY and allowed only with it\x1akhas(this.sort_property) == (this.sort == shared.activity.v1.EventExplorerSort.EVENT_EXPLORER_SORT_PROPERTY)\x1a\xac\x02\n" +
 	"#event_explorer.page_token_time_sort\x12Lonly the time sort pages: send page_token only with EVENT_EXPLORER_SORT_TIME\x1a\xb6\x01this.page_token == ''|| this.sort == shared.activity.v1.EventExplorerSort.EVENT_EXPLORER_SORT_UNSPECIFIED|| this.sort == shared.activity.v1.EventExplorerSort.EVENT_EXPLORER_SORT_TIME\x1a\xa9\x02\n" +
-	"\x1devent_explorer.sort_page_size\x12Oa sort other than time returns at most 200 events: set page_size to 200 or less\x1a\xb6\x01this.sort == shared.activity.v1.EventExplorerSort.EVENT_EXPLORER_SORT_UNSPECIFIED|| this.sort == shared.activity.v1.EventExplorerSort.EVENT_EXPLORER_SORT_TIME|| this.page_size <= 200\x1a\x9b\x03\n" +
-	"\"event_explorer.sort_property_range\x12\x80\x01sorting by $url, $pathname, $referrer, $pageTitle, $browserVersion, $city or $osVersion requires a time range of at most 14 days\x1a\xf1\x01!has(this.sort_property)|| !(this.sort_property.property in ['$url', '$pathname', '$referrer', '$pageTitle', '$browserVersion', '$city', '$osVersion'])|| (has(this.time_range) && this.time_range.to - this.time_range.from <= duration('336h'))\"}\n" +
+	"\x1devent_explorer.sort_page_size\x12Oa sort other than time returns at most 200 events: set page_size to 200 or less\x1a\xb6\x01this.sort == shared.activity.v1.EventExplorerSort.EVENT_EXPLORER_SORT_UNSPECIFIED|| this.sort == shared.activity.v1.EventExplorerSort.EVENT_EXPLORER_SORT_TIME|| this.page_size <= 200\x1a\x9d\x03\n" +
+	"\"event_explorer.sort_property_range\x12\x82\x01sorting by $url, $pathname, $referrer, $pageTitle, $browserVersion, $city or $osVersion requires a time range of at most 361 hours\x1a\xf1\x01!has(this.sort_property)|| !(this.sort_property.property in ['$url', '$pathname', '$referrer', '$pageTitle', '$browserVersion', '$city', '$osVersion'])|| (has(this.time_range) && this.time_range.to <= this.time_range.from + duration('361h'))\"}\n" +
 	"\x18GetEventExplorerResponse\x129\n" +
 	"\x06events\x18\x01 \x03(\v2!.shared.activity.v1.ActivityEventR\x06events\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\xcb\x03\n" +

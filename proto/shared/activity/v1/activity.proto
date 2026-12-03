@@ -24,7 +24,8 @@ service ActivityService {
   // property stored in its own column, such as $country or $browser, with
   // source PROPERTY_SOURCE_AUTO. Sorting by $url, $pathname, $referrer,
   // $pageTitle, $browserVersion, $city or $osVersion also needs a time_range
-  // of at most 14 days.
+  // of at most 361 hours, long enough for the last 14 days counted from a
+  // local midnight.
   // Traffic tagged as a bot at ingest is excluded unless include_bots is true.
   rpc GetEventExplorer(GetEventExplorerRequest) returns (GetEventExplorerResponse);
   // GetFilterSchema returns event names, property keys, and profile property keys for filter UIs.
@@ -235,13 +236,17 @@ message GetEventExplorerRequest {
   };
   // These properties are stored as plain text in every event, so sorting by
   // one reads all of that text in the range. An absent time_range is all time.
+  // The last 14 days counted from a local midnight last 336 hours plus the
+  // part of today that has passed: up to 360, or 361 on the day the clocks go
+  // back. The rule adds to a timestamp rather than subtracting two, since a
+  // difference longer than about 292 years overflows a CEL duration.
   option (buf.validate.message).cel = {
     id: "event_explorer.sort_property_range"
-    message: "sorting by $url, $pathname, $referrer, $pageTitle, $browserVersion, $city or $osVersion requires a time range of at most 14 days"
+    message: "sorting by $url, $pathname, $referrer, $pageTitle, $browserVersion, $city or $osVersion requires a time range of at most 361 hours"
     expression:
       "!has(this.sort_property)"
       "|| !(this.sort_property.property in ['$url', '$pathname', '$referrer', '$pageTitle', '$browserVersion', '$city', '$osVersion'])"
-      "|| (has(this.time_range) && this.time_range.to - this.time_range.from <= duration('336h'))"
+      "|| (has(this.time_range) && this.time_range.to <= this.time_range.from + duration('361h'))"
   };
   // Optional. Filter to a specific user. Empty means all users.
   string distinct_id = 1;
@@ -249,7 +254,7 @@ message GetEventExplorerRequest {
   string session_id = 2;
   // Optional. Restrict to events within this time window. Sorting by one of
   // the properties event_explorer.sort_property_range names requires one of
-  // at most 14 days.
+  // at most 361 hours.
   common.v1.TimeRange time_range = 3;
   // Optional. Filter by event properties (auto or custom).
   repeated common.v1.PropertyFilter property_filters = 4 [(buf.validate.field).repeated.max_items = 20];
