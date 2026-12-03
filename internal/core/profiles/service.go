@@ -278,11 +278,6 @@ func (s *Service) List(ctx context.Context, params ListParams) ([]ListedProfile,
 // LatestProfilesCTE projects the latest state of each profile row
 // (argMax by insert_time over the ReplacingMergeTree), project-scoped.
 // Registered by WithIdentityUnion; identity_union reads it by name.
-//
-// WARNING: personsCTE unions this projection by POSITION. Keep this Select's
-// column order (create_time, external_id, id, project_id, properties,
-// update_time, is_deleted) in sync with personsCTE's anon branch, or the union
-// will silently transpose data rather than error.
 func LatestProfilesCTE(projectID string) *chq.Query {
 	return chq.NewQuery().
 		Select(
@@ -315,25 +310,28 @@ func LatestProfileAliasesCTE(projectID string) *chq.Query {
 }
 
 // personsQuery assembles the shared skeleton of every person read (List and
-// getSingle): the CTE chain that unions identified profiles with derived
-// anonymous persons, joined to the per-person activity summary under the
-// `p` / `activity_summary` aliases that the caller-supplied filter conditions
-// bind against. Callers add WHERE / ORDER BY / LIMIT.
+// getSingle): the CTE chain that unions identified profiles, each joined to
+// its activity summary, with derived anonymous persons, which carry their
+// own, under the `p` alias that the caller-supplied filter conditions bind
+// against. Callers add WHERE / ORDER BY / LIMIT.
 //
 // CTE order is dependency order: identity_union and claimed_ids read the
 // latest_* CTEs, anon_persons reads claimed_ids, identified_activity reads
-// identity_union, and persons / persons_activity read anon_persons (plus
-// identified_activity for the latter).
+// identity_union, and persons reads anon_persons and identified_activity.
+//
+// ClickHouse runs a CTE again at every reference, so anon_persons and every
+// CTE that reads it have exactly one reader. A second one would repeat the
+// GROUP BY over every distinct_id in the project on every page
+// (TestPersonReadsComputeAnonymousPeopleOnce pins the scans).
 func personsQuery(projectID string, includeBots bool) *chq.Query {
 	q := chq.NewQuery().
 		Select(profileSelectColumns()...).
-		From("persons p LEFT JOIN persons_activity activity_summary ON activity_summary.project_id = p.project_id AND activity_summary.profile_id = p.id")
+		From("persons p")
 	return WithIdentityUnion(q, projectID).
 		With("claimed_ids", claimedIDsCTE()).
 		With("anon_persons", anonPersonsCTE(projectID, includeBots)).
-		With("persons", personsCTE()).
 		With("identified_activity", profileActivitySummaryCTE(projectID, includeBots)).
-		With("persons_activity", personsActivityCTE())
+		With("persons", personsCTE())
 }
 
 // claimedIDsCTE projects every distinct_id already owned by the identify
@@ -373,16 +371,16 @@ SELECT external_id AS claimed_id FROM latest_profiles WHERE external_id != ''
 // is the merged first-seen. It is stable in the common case, but an
 // out-of-order backfill can shift it earlier and list the person twice in one
 // keyset pass (bounded; see docs/architecture/profiles.md). update_time is the
-// merged last-seen. The activity fields are aliased exactly as
-// profileActivitySummaryCTE's output so personsActivityCTE can union the two by
-// position.
+// merged last-seen. The activity fields are named as profileActivitySummaryCTE's
+// output, so personsCTE reads the two the same way.
 //
 // Cost posture: this is a streaming GROUP BY over the states table's own
 // primary key, and only the state columns a reference actually uses are read.
 // It is O(project distinct_ids) per query, the same class as the identified
-// summary CTE, with a dedicated first-seen-ordered person index as the
-// documented escape hatch if per-project cardinality outgrows it. That index
-// cannot serve ListSortLastSeen, which moves on every event.
+// summary CTE, and every reference runs it again, so personsCTE is its only
+// reader. A dedicated first-seen-ordered person index is the documented escape
+// hatch if per-project cardinality outgrows it. That index cannot serve
+// ListSortLastSeen, which moves on every event.
 func anonPersonsCTE(projectID string, includeBots bool) *chq.Query {
 	return chq.NewQuery().
 		Select(
@@ -421,26 +419,56 @@ func anonPersonsCTE(projectID string, includeBots bool) *chq.Query {
 // out of the compliance worker; a test pins the two.
 const crawlerIDPrefix = "crawler-"
 
-// personsCTE unions identified profiles with derived anonymous persons into
-// the single relation the read queries page over. Column order mirrors
-// LatestProfilesCTE's projection (UNION ALL matches by position). The
+// personsCTE is the single relation the read queries page over: identified
+// profiles, each LEFT JOINed to its activity summary, then the derived
+// anonymous persons, which carry their own. The summary has one row per
+// profile, so the join cannot repeat a profile, and the two branches never
+// share an id, since anon_persons excludes every claimed one.
+//
+// Joining inside the identified branch keeps the join's hash table to
+// identified people's activity. Anonymous people, usually most of a project,
+// never enter it.
+//
+// UNION ALL matches by position, so both branches list the same columns in the
+// same order (TestPersonsUnionBranchesAlign checks the names). The FROM stays
+// one constant so the chqtenant lint can see it reads no table directly. The
 // properties literal is cast to the profiles column's exact JSON type so the
 // union types line up and profile-property filters (dot-path access,
 // IS_NOT_SET, numeric subcolumns) evaluate against an anonymous person the
 // same way they evaluate against a trait-less identified profile.
 func personsCTE() *chq.Query {
 	return chq.NewQuery().
-		Select("create_time", "external_id", "id", "project_id", "properties", "update_time", "is_deleted").
+		Select(
+			"create_time", "external_id", "id", "project_id", "properties", "update_time", "is_deleted",
+			"first_seen", "last_seen", "total_events", "pageviews", "sessions",
+			"latest_browser", "latest_browser_version", "latest_os", "latest_os_version",
+			"latest_device", "latest_country", "latest_region", "latest_city", "bot",
+		).
 		From(`(
 SELECT
-    create_time,
-    external_id,
-    id,
-    project_id,
-    properties,
-    update_time,
-    is_deleted
-FROM latest_profiles
+    lp.create_time AS create_time,
+    lp.external_id AS external_id,
+    lp.id AS id,
+    lp.project_id AS project_id,
+    lp.properties AS properties,
+    lp.update_time AS update_time,
+    lp.is_deleted AS is_deleted,
+    ia.first_seen AS first_seen,
+    ia.last_seen AS last_seen,
+    ia.total_events AS total_events,
+    ia.pageviews AS pageviews,
+    ia.sessions AS sessions,
+    ia.latest_browser AS latest_browser,
+    ia.latest_browser_version AS latest_browser_version,
+    ia.latest_os AS latest_os,
+    ia.latest_os_version AS latest_os_version,
+    ia.latest_device AS latest_device,
+    ia.latest_country AS latest_country,
+    ia.latest_region AS latest_region,
+    ia.latest_city AS latest_city,
+    ia.bot AS bot
+FROM latest_profiles lp
+LEFT JOIN identified_activity ia ON ia.project_id = lp.project_id AND ia.profile_id = lp.id
 UNION ALL
 SELECT
     first_seen  AS create_time,
@@ -449,38 +477,23 @@ SELECT
     project_id,
     CAST('{}', 'JSON(max_dynamic_paths = 1000)') AS properties,
     last_seen   AS update_time,
-    toUInt8(0)  AS is_deleted
+    toUInt8(0)  AS is_deleted,
+    first_seen,
+    last_seen,
+    total_events,
+    pageviews,
+    sessions,
+    latest_browser,
+    latest_browser_version,
+    latest_os,
+    latest_os_version,
+    latest_device,
+    latest_country,
+    latest_region,
+    latest_city,
+    bot
 FROM anon_persons
 ) u`)
-}
-
-// personsActivityCTE unions the identified activity summary with the derived
-// anonymous persons' activity (already one row per distinct_id, so no alias
-// fan-out to re-aggregate). Keys are disjoint by construction: anon_persons
-// excludes every claimed id, so the LEFT JOIN in personsQuery matches at most one row.
-func personsActivityCTE() *chq.Query {
-	return chq.NewQuery().
-		Select(
-			"project_id", "profile_id", "first_seen", "last_seen",
-			"total_events", "pageviews", "sessions",
-			"latest_browser", "latest_browser_version", "latest_os", "latest_os_version",
-			"latest_device", "latest_country", "latest_region", "latest_city", "bot",
-		).
-		From(`(
-SELECT
-    project_id, profile_id, first_seen, last_seen,
-    total_events, pageviews, sessions,
-    latest_browser, latest_browser_version, latest_os, latest_os_version,
-    latest_device, latest_country, latest_region, latest_city, bot
-FROM identified_activity
-UNION ALL
-SELECT
-    project_id, id AS profile_id, first_seen, last_seen,
-    total_events, pageviews, sessions,
-    latest_browser, latest_browser_version, latest_os, latest_os_version,
-    latest_device, latest_country, latest_region, latest_city, bot
-FROM anon_persons
-) s`)
 }
 
 // resolveAliasTarget returns the canonical profile id an alias maps to,
@@ -521,11 +534,8 @@ func (s *Service) resolveAliasTarget(ctx context.Context, projectID, aliasID str
 // to the distinct_id_activity_states rollup and re-aggregating to one row per
 // profile. identity_union's arrayDistinct dedups across all three id
 // sources, so a value repeated between id, external_id and an alias_id yields
-// one row and its state is merged once.
-//
-// WARNING: personsActivityCTE unions this output by POSITION with anonPersonsCTE.
-// Keep this Select's column order in sync with both, or the activity summary
-// will silently bind to the wrong columns.
+// one row and its state is merged once. personsCTE reads its activity columns
+// by name, under the same names anonPersonsCTE gives its own.
 func profileActivitySummaryCTE(projectID string, includeBots bool) *chq.Query {
 	return chq.NewQuery().
 		Select(
@@ -721,19 +731,19 @@ func profileSelectColumns() []string {
 		"p.project_id",
 		"p.properties",
 		"p.update_time",
-		"coalesce(activity_summary.first_seen, toDateTime64(0, 3)) AS first_seen",
-		"coalesce(activity_summary.last_seen, toDateTime64(0, 3)) AS last_seen",
-		"toUInt64(coalesce(activity_summary.total_events, 0)) AS total_events",
-		"toUInt64(coalesce(activity_summary.pageviews, 0)) AS pageviews",
-		"toUInt64(coalesce(activity_summary.sessions, 0)) AS sessions",
-		"coalesce(activity_summary.latest_browser, '') AS latest_browser",
-		"coalesce(activity_summary.latest_browser_version, '') AS latest_browser_version",
-		"coalesce(activity_summary.latest_os, '') AS latest_os",
-		"coalesce(activity_summary.latest_os_version, '') AS latest_os_version",
-		"coalesce(activity_summary.latest_device, '') AS latest_device",
-		"coalesce(activity_summary.latest_country, '') AS latest_country",
-		"coalesce(activity_summary.latest_region, '') AS latest_region",
-		"coalesce(activity_summary.latest_city, '') AS latest_city",
-		"toUInt8(coalesce(activity_summary.bot, 0)) AS bot",
+		"coalesce(p.first_seen, toDateTime64(0, 3)) AS first_seen",
+		"coalesce(p.last_seen, toDateTime64(0, 3)) AS last_seen",
+		"toUInt64(coalesce(p.total_events, 0)) AS total_events",
+		"toUInt64(coalesce(p.pageviews, 0)) AS pageviews",
+		"toUInt64(coalesce(p.sessions, 0)) AS sessions",
+		"coalesce(p.latest_browser, '') AS latest_browser",
+		"coalesce(p.latest_browser_version, '') AS latest_browser_version",
+		"coalesce(p.latest_os, '') AS latest_os",
+		"coalesce(p.latest_os_version, '') AS latest_os_version",
+		"coalesce(p.latest_device, '') AS latest_device",
+		"coalesce(p.latest_country, '') AS latest_country",
+		"coalesce(p.latest_region, '') AS latest_region",
+		"coalesce(p.latest_city, '') AS latest_city",
+		"toUInt8(coalesce(p.bot, 0)) AS bot",
 	}
 }
