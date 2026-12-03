@@ -2,6 +2,7 @@ package events
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -67,4 +68,43 @@ func TestExplorerTimeOrderReadsInKeyOrder(t *testing.T) {
 			t.Errorf("ascending %v: plan lacks %q:\n%s", tc.ascending, tc.want, plan)
 		}
 	}
+}
+
+// A sorted order ranks every event in the range, so only its key may be read
+// for all of them: the two property maps, the widest columns, are read for
+// the returned page alone. ClickHouse does this only up to a LIMIT
+// (query_plan_max_limit_for_lazy_materialization), so the test reads the
+// largest page a sorted order serves.
+func TestExplorerSortedOrdersReadMapsLazily(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	ch := testutil.SetupClickHouse(t)
+	ctx := context.Background()
+	testutil.InsertEvent(ctx, t, ch.Conn, uuid.NewString(), "p", "u", "page_view", uuid.NewString(), nil, nil, time.Now())
+
+	for _, order := range []ExplorerOrder{
+		{Sort: ExplorerSortKind},
+		{Sort: ExplorerSortProperty, Property: "$pathname", Ascending: true},
+		{Sort: ExplorerSortProperty, Property: "$mobile"},
+	} {
+		plan := explainPlan(ctx, t, ch.Conn, EventExplorerParams{ProjectID: "p", PageSize: 200, Order: order})
+		lazy := lazilyReadColumns(plan)
+		for _, col := range []string{"auto_properties", "custom_properties"} {
+			if !slices.Contains(lazy, col) {
+				t.Errorf("%s %s: %s is not read lazily (lazy: %q):\n%s", order.Sort, order.Property, col, lazy, plan)
+			}
+		}
+	}
+}
+
+// lazilyReadColumns returns the columns a plan reads only for the rows that
+// survive its LIMIT.
+func lazilyReadColumns(plan string) []string {
+	for line := range strings.Lines(plan) {
+		if rest, ok := strings.CutPrefix(strings.TrimSpace(line), "Lazily read columns:"); ok {
+			return strings.Split(strings.TrimSpace(rest), ", ")
+		}
+	}
+	return nil
 }
