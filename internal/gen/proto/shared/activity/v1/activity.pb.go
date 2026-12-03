@@ -1532,9 +1532,9 @@ const file_shared_activity_v1_activity_proto_rawDesc = "" +
 	"\x11custom_properties\x18\a \x01(\v2\x17.google.protobuf.StructR\x10customProperties\"|\n" +
 	"\x17GetActivityFeedResponse\x129\n" +
 	"\x06events\x18\x01 \x03(\v2!.shared.activity.v1.ActivityEventR\x06events\x12&\n" +
-	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\xb7\x03\n" +
-	"\x19EventExplorerSortProperty\x12\xd9\x02\n" +
-	"\bproperty\x18\x01 \x01(\tB\xbc\x02\xbaH\xb8\x02\xc8\x01\x01r\xb2\x02R\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\xcd\x03\n" +
+	"\x19EventExplorerSortProperty\x12\xef\x02\n" +
+	"\bproperty\x18\x01 \x01(\tB\xd2\x02\xbaH\xce\x02\xc8\x01\x01r\xc8\x022\x14^\\$?[a-zA-Z0-9_.-]+$R\n" +
 	"$bot_scoreR\r$verified_botR\a$mobileR\b$countryR\a$regionR\x05$cityR\b$browserR\x0f$browserVersionR\x03$osR\n" +
 	"$osVersionR\a$deviceR\t$platformR\x04$urlR\n" +
 	"$utmSourceR\n" +
