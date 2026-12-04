@@ -558,6 +558,7 @@ const androidTable = `
 305SH	SoftBank 305SH	Sharp
 31TL04	Benesse	Sanyo
 3576	SP_E800302	Spaisen
+36018343	onn13Pro	onn.
 36018344	onn8Kids	onn.
 36018345	onn11Kids	onn.
 3917JR	Rakuten BIG s	Rakuten
@@ -1441,7 +1442,6 @@ A16-11MN	A16M1N	Acer
 A16-11MN_EEA	A16M1N	Acer
 A161	INOI A62 64GB	INOI
 A161_Plus	INOI A62 64GB	INOI
-A17	AT7-C	Toshiba
 A170_Plus	INOI A72	INOI
 A171_Plus	INOI A72	INOI
 A180_Plus	INOI Note 12	INOI
@@ -1567,7 +1567,7 @@ A61L	Acer_A61L	Acer
 A61LX	Acer_A61LX	Acer
 A62 ULTRA V25	ACER_A62_ULTRA_V25	Acer
 A62LX	Acer_A62_LX_GT	Acer
-A67X	FOXXD A67X	FOXX
+A67X	FOXXD A67X	FOXXD
 A700	Iconia Tab A700	Acer
 A7009	Retailer Stores	CYX Group
 A701	Iconia Tab A701	Acer
@@ -1781,7 +1781,9 @@ AP02 PLUS	iMACHINE AP02 PLUS	iMACHINE
 AP5702	Athesi AP5702	Athesi
 AP5705S	Athesi professional AP5705S	Athesi
 AP6001	AP6001_EEA	Athesi
+APE401	Ai+ Pulse 2 FE	AIPLUS
 APLE	ActivPanel-LE	Promethean
+APM501	Nova 2 Power	AIPLUS
 AQ9	Acer_AQ9_EU	Acer
 AQ9PRO	ACER_AQ9PRO	Acer
 AQT80	Slate 8 Tablet	Sprint
@@ -2623,9 +2625,11 @@ C1504	Xperia E	Sony
 C1505	Xperia E	Sony
 C1604	Xperia E dual	Sony
 C1605	Xperia E dual	Sony
+C17 Lite	C17_Lite_EEA	FOSSiBOT
 C17 Mini	C17_Mini_go_EEA	Oukitel
 C17 Plus	C17_Plus_EEA	Oukitel
 C17 X	C17_X_EEA_GO	FOSSiBOT
+C18 Pro Max	C18_Pro_Max_EEA	Oukitel
 C1904	Xperia M	Sony
 C1905	Xperia M	Sony
 C20 Plus	C20PlusN00	LANDI
@@ -2832,6 +2836,7 @@ COMEK Tab K10	COMEK_Tab_K	MYCOM
 COMEK Tab K20	COMEK_Tab_K2	MYCOM
 COMPAQ ANDROID 2K TV	India/Srilanka/Bangladesh/GCC	Compaq
 COMPAQ ANDROID 4K TV	India/Srilanka/Bangladesh/GCC	Compaq
+CONNECT U7	M01	7TECH
 CONNECT_22	M1_IC0_N702_BC	BODYCRAFT
 COOLMINTT P3	ULTRAMINTT_P3	Mintt
 COR-AL00	Honor Play	Huawei
@@ -3368,6 +3373,7 @@ DEYI10M18A53	DEYI10M18	DEYI
 DG-D07SGP	DG-D07S/GP	Diginnos
 DG11PROGN	11_inch_tablet	DGTEC
 DH10Kids	DH10XS	DOUNDY
+DI1C_M7_WIFI	DI01_M7_WIFI	Multilaser
 DICLE_IPLAY40_PRO	DicleTab iPlay40 Pro	Dicle
 DIG-AL00	华为畅享6S	Huawei
 DIG-L01	GR3 2017	Huawei
@@ -3518,6 +3524,7 @@ Durabrand 4K Android TV	Durabrand android TV	Durabrand
 Dynalink TV Box	STI6130-D350	Dynalink
 E-Tab 4G	chagall	Pegatron
 E1 Selfie	mobiistar E1 Selfie	MobiiStar
+E1006	Max_Ai_Tab_Alpha	Softlogic
 E10319	microstar E10319	Medion
 E1041X	LIFETAB E1041X	Medion
 E1060X	LIFETAB E1060X	Medion
@@ -3572,6 +3579,7 @@ E5333	Xperia™ C4 Dual	Sony
 E5343	Xperia™ C4 Dual	Sony
 E5353	Xperia™ C4	Sony
 E5363	Xperia™ C4 Dual	Sony
+E550	E550_EEA	Athesi
 E5506	Xperia C5 Ultra	Sony
 E5533	Xperia C5 Ultra Dual	Sony
 E5553	Xperia C5 Ultra	Sony
@@ -3882,6 +3890,7 @@ F3215	Xperia XA Ultra	Sony
 F3216	Xperia XA Ultra	Sony
 F3311	Xperia E5	Sony
 F3313	Xperia E5	Sony
+F3T10-WCE4	F3T10WCE4	FFFSMARTLIFE
 F5121	Xperia X	Sony
 F5122	Xperia X	Sony
 F5281	Sero 8 pro	Hisense
@@ -4050,7 +4059,6 @@ Fadelite	Fossil Sport	Fossil
 Fest-Pro	K2050 C1 Fest Pro	HighScreen
 FestXL	Fest XL	HighScreen
 FestXL-Pro	Fest XL PRO	HighScreen
-Fire 7 Ultra	Fire 7 Max	Doogee
 Fire_5_LTE	Elite Dual	Innjoo
 Fire_II_WiFi	Turbo-X Fire II (2GB) Tablet 10.1" WIFI	Turbo-X
 Flair	AG Flair	AG Mobile
@@ -4087,6 +4095,7 @@ FrogOne	Frog One	iReplace
 Frozen	BMF00001	Disney Frozen
 Ftwo	FIGI Ftwo	Figi
 Fuel F2	iris Fuel F2	Lava
+FunPad	CP31	Atozee
 FunPad-8-WIFI	G1_Tab_Mini	Umidigi
 FunPad-8Max	CP80K	Future Mobile Technology
 FunTab2	FunTab 2	Ematic
@@ -4163,6 +4172,7 @@ G901	GM Phoenix 5G d	General Mobile
 G905	GM 26 5G	General Mobile
 G907	GM 26 SE 5G	General Mobile
 GAP	GAPYOQ	Artel
+GAS-L09	HONOR CHOICE T20	iotapk
 GEM-701L	X2	Huawei
 GEM-702L	X2	Huawei
 GEM-703L	X2	Huawei
@@ -5482,6 +5492,7 @@ I26K01	Penguin 1 mini	iMin
 I26K02	Penguin1	iMin
 I26K03	Penguin 1 Pro mini	iMin
 I26K04	Penguin1Pro	iMin
+I26P01	Lark1SoftPOS	iMin
 I3113	Xperia 10	Sony
 I3123	Xperia 10	Sony
 I3213	Xperia 10 Plus	Sony
@@ -5862,9 +5873,10 @@ Infinix X6836	Infinix HOT 40	Infinix
 Infinix X6837	Infinix HOT 40 Pro	Infinix
 Infinix X6838	Infinix NOTE 40X 5G	Infinix
 Infinix X683B	NOTE 8i	Infinix
-Infinix X6840	SMART 20	Infinix
+Infinix X6840	Infinix SMART 20	Infinix
 Infinix X6840B	SMART 20	Infinix
-Infinix X6843B	SMART 20e	Infinix
+Infinix X6843	Infinix SMART 20e	Infinix
+Infinix X6843B	Infinix SMART 20e	Infinix
 Infinix X6850	Infinix NOTE 40 Pro	Infinix
 Infinix X6850B	Infinix NOTE 40S	Infinix
 Infinix X6851	Infinix NOTE 40 Pro 5G	Infinix
@@ -7535,6 +7547,7 @@ LeFit	Le Fit	Logicom
 LeMoov	le Moov	Logicom
 LeNumero2	Ordissimo LeNumero2	Ordissimo
 LeNumero2Mini	LeNumero2Mini EEA	Ordissimo
+Leaderhub	HPro	leaderhub
 Lenovo 2 A7-30HC	TAB 2 A7-30HC	Lenovo
 Lenovo 2 A7-30TC	TAB 2 A7-30TC	Lenovo
 Lenovo 2 A8-50F	TAB 2 A8-50F	Lenovo
@@ -8005,6 +8018,7 @@ MAR-LX3Bm	HUAWEI P30 lite	Huawei
 MAR-TL00	nova 4e	Huawei
 MATE 70	SP666	Condor
 MAX	STYLO MAX	Stylo
+MAX 15	Symphony MAX 15	Symphony
 MAX3 ULTRA	MAX 3 ULTRA	Yezz
 MB200	CLIQ	Motorola
 MB300	Backflip	Motorola
@@ -8056,6 +8070,9 @@ ME860	Atrix	Motorola
 MEAI26	ME05_2026	Mind_Efficiency
 MEDION B5530	E5504	Medion
 MEGA2	MEGA	Ipro
+MEL-LX2	HONOR Play20C	Honor
+MEL-LX2X	HONOR Play20C	Honor
+MEL-LX3	HONOR Play20C	Honor
 MEMOR 10	Datalogic MEMOR 10	Datalogic
 MEO SMART A16	Kis 3	ZTE
 MEO Smart A16	Kis 3	ZTE
@@ -8070,6 +8087,7 @@ MEP2Q421G	MEP2	ModeEarnPhone
 MESA	STYLO_MESA	Stylo
 METHOD_XI_8600	KW_IWB	METHOD_XI
 MEY-AN00	HONOR 500	Honor
+MEY-LX2	HONOR X7f s	Honor
 MF8604	Blade	ZTE
 MF97V	Spro 2	ZTE
 MFC145FR1	Fluo	Lexibook
@@ -8154,7 +8172,6 @@ MLAB 9786 STUDIO SUITE PRO 12	MLAB9786	MLAB
 MLAB_9339	Studio_Phone_10	MLAB
 MLAB_9617	Studio_Sleeve_Pro_10	MLAB
 MLAB_9618	Studio_Suite_Pro_12	MLAB
-MLD-LX3	Melody	Honor
 MM-3201	MM3202	iRiver
 MM-3202	MM3202	iRiver
 MM5114G	MM5514G	Mint
@@ -8880,6 +8897,7 @@ OPD2506	OPPO Pad 5	Oppo
 OPD2508	一加平板 2	OnePlus
 OPD2510	Pad Air5	Oppo
 OPD2511	Pad 5 Pro	Oppo
+OPD2512	Pad 5 Pro	Oppo
 OPD2513	一加平板 3 Pro	OnePlus
 OPD2514	OnePlus Pad 4	OnePlus
 OPD2515	Pad Mini	Oppo
@@ -8887,9 +8905,12 @@ OPD2516	Pad Mini	Oppo
 OPD2601	OPPO Pad 6	Oppo
 OPD2604	Pad 6 F/Pad 6 F Matte Display Edition	Oppo
 OPD2605	Pad 6 F/Pad 6 F Matte Display Edition	Oppo
+OPD2607	OnePlus Pad Go 2r	OnePlus
+OPD2608	OnePlus Pad Go 2r	OnePlus
 OPD2613	Pad Air6	Oppo
 OPD2614	Pad Air6	Oppo
 OPD2615	Pad 6 F Lite Edition	Oppo
+OPD2621	OnePlus Pad Go 2r Lite Edition	OnePlus
 OPG01	Find X2 Pro	Oppo
 OPG02	OPG02_jp_kdi	Oppo
 OPG03	Find X3 Pro	Oppo
@@ -8920,17 +8941,14 @@ ORINOQUIA Auyantepui+Y221-U03	Y221-U03	Huawei
 OT13	OT13_A16_EEA	Oukitel
 OT15	OT15_EEA	Oukitel
 OT5	OT5_EEA	Oukitel
-OT6	OT6_EEA	Oukitel
 OT6 Air	OT6_Air_ROW	Oukitel
 OT6 Air Kids	OT6_Air_Kids_ROW	Oukitel
-OT6 Kids	OT6_Kids_EEA	Oukitel
 OT6 Pro	OT6_Pro_EEA	Oukitel
 OT7	OT7_EEA	Oukitel
 OUKITEL C1	OUKITEL_C1_EEA	Oukitel
 OUKITEL C1 Plus	OUKITEL_C2_EEA	Oukitel
 OUKITEL C1 Pro	OUKITEL_C1_Pro_EEA	Oukitel
 OUKITEL C1 plus	OUKITEL_C2_EEA	Oukitel
-OUKITEL C2	OUKITEL_C2_EEA	Oukitel
 OUKITEL G3	OUKITEL_G3_EEA	Oukitel
 OUKITEL G5	OUKITEL_G5_EEA	Oukitel
 OWN S3010	ONE TOUCH 4033X	TCT (Alcatel)
@@ -9030,6 +9048,8 @@ P15 Pro	GIONEE P15 Pro	Gionee
 P170	DEXP P170	DEXP
 P1X	AQUOS P1	Sharp
 P1_AMATEUR	KEMPLER_P1_AMATEUR_PLUS	KEMPLER STRAUSS
+P2 Plus	P2_Plus_EEA	Oukitel
+P2 Plus 5G	P2_Plus_5G_EEA	Oukitel
 P210	Dexp Ursus P210	DEXP
 P27+	P27PLUS	Mintt
 P2Lite	P2 Lite	Blackview
@@ -9232,6 +9252,7 @@ PHB110	OnePlus 11 5G 中国版	OnePlus
 PHF110	OPPO K11x 5G	Oppo
 PHILIPS S6211	Essence 11	Philips
 PHILIPS S6311	Essence 21	Philips
+PHILIPS S6321	PHILIPS Essence 40	Philips
 PHN110	Find N3	Oppo
 PHOENIX_H1PLUS	H1 PLUS	Raylandz
 PHQ110	A1 Pro 5G	Oppo
@@ -9614,6 +9635,7 @@ Primo GM3 plus	Primo GM3+	Walton
 Primo H6 Plus	Primo H6+	Walton
 Prism	Multiboard Prism	Prestigio_Solutions
 Pro 8	Web 3 Pro 8	VOD_Horizon
+Pro Series	AILiveBoard-Pro	PeopleLink
 Pro_P310_4G	Pro_P300_4G	Vertex
 Prowise	ProwiseTouchscreenTen	prowise
 Pryme 01	Pryme01	Hyve
@@ -10266,6 +10288,7 @@ S8-821w	t1_8p0lte	Huawei
 S9-KC	Android One S9	Kyocera
 S90_Apex	iHunt S90 Apex	iHunt
 S9_4G	Benten_S9_4G	Benten
+SA12	OPS_PC_MODULE	DeepHub
 SA55 2GB/16GB 2400mAh GMS	SA55_21624	F-Plus
 SAH55	TAP-POS	SPECTRA
 SAH55AM	tap-POS-AM	SPECTRA
@@ -13563,6 +13586,7 @@ SX930C-CC	Smart TV II	C&M
 SX930C_CJ	Hello TV Smart	CJHelloVision
 SXPro	CP31	Atozee
 SXX01G	Veld Board	Veld
+SXXHRK	3XX4RK	Optoma
 SXXSRK	IFP3Gen3	Optoma
 SY07-PC01	T30A_SY07PC01	hitabt
 SYCO RS-442	RS-442_EEA	Syco
@@ -14025,6 +14049,7 @@ TBDG773	Zeki TBDG773	Anydata
 TBDG874	TBDG874 Tablet	Zeki
 TBQC1063	TBQC1063B	Zeki
 TBQG884	Zeki TBQG884	Zeki
+TB_GQ86LDP	IFPD	TAMBOARD
 TC101L	TC101	Zebra
 TC101W	TC101	Zebra
 TC1031	Yuho_Tab10	Yuho
@@ -14297,6 +14322,7 @@ TECNO KN4n	TECNO SPARK 50	Tecno
 TECNO KN8	TECNO SPARK 50 5G	Tecno
 TECNO KN8s	TECNO SPARK 50S 5G	Tecno
 TECNO KO2	TECNO POP 20C	Tecno
+TECNO KO2s	TECNO POP 20C	Tecno
 TECNO KO3	TECNO SPARK 50C	Tecno
 TECNO L6502S	TECNO POP X5	Tecno
 TECNO L9 Plus	L9Plus	Tecno
@@ -14389,6 +14415,7 @@ TECNO T1101	TECNO MegaPad 11	Tecno
 TECNO T1102	TECNO MEGAPAD SE	Tecno
 TECNO T1102W	TECNO MEGAPAD SE	Tecno
 TECNO T1103	TECNO MEGAPAD 2	Tecno
+TECNO T1103B	TECNO MEGAPAD 2	Tecno
 TECNO W5006S	TECNOPOP 5C	Tecno
 TECNO-L6	Techno L6	Tecno
 TECTOY	Alcatel 3L	TCT (Alcatel)
@@ -14562,6 +14589,7 @@ Telenor_One_Touch_C	ALCATEL ONE TOUCH 985	TCT (Alcatel)
 Telenor_One_Touch_S	ALCATEL_one_touch_995	TCT (Alcatel)
 Telenor_Smart_4G	Smart4G	Telenor
 Telenor_Smart_Pro	ALCATEL ONE TOUCH 991	TCT (Alcatel)
+Telia Play Box	Telia Nordic STB	Telia
 Telia box	Get Box	Get
 Telpad Dual S	S7	Huawei
 Telpad Quad S	MediaPad 7 Lite Quad	Huawei
@@ -15078,6 +15106,7 @@ V2649	V80	vivo
 V2650	Y05i	vivo
 V2656	X500 E	vivo
 V2664	Y05	vivo
+V2665	V80 FE	vivo
 V2667	T6 Lite 5G	vivo
 V2668	Y05s	vivo
 V2669	Y11s 5G	vivo
@@ -15194,6 +15223,7 @@ VILLAON V654L	V50s	VILLAON
 VILLAON V655L	V60	VILLAON
 VILLAON V671NP	VILLAON X50	VILLAON
 VILLAON V6751L	V30 RS	VILLAON
+VILLAON V6753L	VILLAON Hyper 200	VILLAON
 VILLAON-VP1002L	VP1002L-OP	VILLAON
 VIMOQ A507LA	VIMOQ A19S	Itel
 VIMOQ A507LD	VIMOQ AC50	VIMOQ
@@ -15259,6 +15289,7 @@ VR5014	TEMPO R14	Vulcan
 VR5533	Vulcan VR5533	Vulcan
 VR6031	Vulcan VR6031	Vulcan
 VR6032	Vulcan VR6032	Vulcan
+VS1688	VS1688_EEA	Vison
 VS4011	TEMPO S11	Vulcan
 VS415PP	LG Optimus Zone 2	LGE
 VS425	LG K4	LGE
@@ -15541,6 +15572,7 @@ WP55 S	WP55_S_EEA	Oukitel
 WP55 Ultra	WP55_Ultra_EEA	Oukitel
 WP58	WP58_EEA	Oukitel
 WP60	WP60_EEA	Oukitel
+WP60 4G	WP60_4G_EEA	Oukitel
 WP61	WP61_EEA	Oukitel
 WP61 Plus	WP61_Plus_EEA	Oukitel
 WP61 TI	WP61_TI_EEA	Oukitel
@@ -15552,6 +15584,7 @@ WP68	WP68_EEA	Oukitel
 WP68 Air	WP68_Pro_EEA	Oukitel
 WP68 Air 4G	WP68_EEA	Oukitel
 WP68 Pro	WP68_Pro_EEA	Oukitel
+WP70	WP70_EEA	Oukitel
 WS107	WS107_eea	Yokis
 WSCU3	WSCU	Panasonic
 WT3 Pro	ORCATAB_WT3_Pro	ORCATAB
@@ -15998,9 +16031,13 @@ Z2586N	ZTE A77 5G	ZTE
 Z3001S	sapphire lte	ZTE
 Z30_EEA	K70_EEA_B	Rebecco
 Z410	Liquid Z410	Acer
+Z510	ZEED Z PRO 5G	ZEED
+Z510M	ZEED_Z-PRO_MAX_5G	ZEED
+Z510P	Z-PRO PLUS 5G	ZEED
 Z5157V	ZTE Blade A3v	ZTE
 Z5157Y	ZTE Blade A3v	ZTE
 Z558VL	ZTE ZFive C LTE	ZTE
+Z610	Z Ultra 5G	ZEED
 Z6103	Verve Connect	ZTE
 Z610DL	Sirius	ZTE
 Z6255CA	nubia A75	ZTE
@@ -16009,6 +16046,7 @@ Z6400C	Blade X2 Max	ZTE
 Z6410S	Z6410	ZTE
 Z6657CA	nubia A76	ZTE
 Z6750M	Blade X1 5G	ZTE
+Z710	ZEED Z-PLAY 5G	ZEED
 Z718TL	Jasper LTE	ZTE
 Z719DL	Zmax One	ZTE
 Z798BL	Majesty Pro LTE	ZTE
@@ -16048,7 +16086,6 @@ ZER A10	JH105	ZUOPU
 ZERO 50	SEGO_Zero_50	SEGO
 ZEUS 2 ELITE	ZEUS_2_ELITE_EEA	SPC
 ZEUS HALO	ZEUS_HALO_EEA	SPC
-ZG65H	ZG65	Vortex
 ZH600_Series	Interactive_Flat_Display	ZBOE
 ZKB2A	Spro 2	ZTE
 ZKEMPLERPRO	ZKEMPLER PRO	KEMPLER STRAUSS
@@ -16353,6 +16390,7 @@ iPlay40_5G	iPlay_40_5G	Alldocube
 iPlay70MaxPro	iPlay 70 Max Pro	Alldocube
 iPlay70MaxPro5G	iPlay 70 Max Pro 5G	Alldocube
 iPlay70SE	iPlay 70 SE	Alldocube
+iPlay80E	iPlay 80E	Alldocube
 iPlay80SE	iPlay 80 SE	Alldocube
 iPlay80miniPro	iPlay 80 mini Pro	Alldocube
 iPlay80miniUltra	iPlay 80 miniUltra	Alldocube
@@ -16419,6 +16457,7 @@ itel A632W	itel A04	Itel
 itel A632WM	itel A04	Itel
 itel A6610L	itel A90	Itel
 itel A6611L	itel A100C	Itel
+itel A6612L	itel A300C	Itel
 itel A6613L	itel A300X	Itel
 itel A661L	A49	Itel
 itel A661W	A58	Itel
@@ -16438,6 +16477,9 @@ itel A671N	itel A95 5G	Itel
 itel A673L	itel A100	Itel
 itel A675L	itel A200	Itel
 itel A676L	itel A200+	Itel
+itel A681L	itel A300+	Itel
+itel A681N	itel City 300i 5G	Itel
+itel A682L	itel A300	Itel
 itel Android TV	G5550	Itel
 itel AndroidTV	G4350	Itel
 itel C671L	itel City100	Itel
@@ -16489,6 +16531,7 @@ itel P671L	itel P65	Itel
 itel P671LN	itel P65	Itel
 itel P681L	itel P37 Pro(Vision2 Plus)	Itel
 itel P681LM	P37 Pro（Vision2 Plus）	Itel
+itel P681N	itel POWER 80 5G	Itel
 itel P682L	itel P38 Pro(Vision 3 Plus)	Itel
 itel P682LP	itel Vision 3 Plus(P38 Pro)	Itel
 itel P682LPN	itel Vision 3 Plus	Itel
@@ -16685,6 +16728,7 @@ uie4027lgu	U+tv UHD3	LGU+
 uie4057lgu	UHD4T	LGU+
 uiw4030dnm	NETBOX	Technicolor
 uiy7057lgu	U+tv Soundbar Black2	LGU+
+ultimate	DeepHub Ultimate	DeepHub
 umts	Droid	Motorola
 ute7057lgu	U+tv Soundbar Black	LGU+
 uvh1301	Kitchen Hub	GE Appliances
