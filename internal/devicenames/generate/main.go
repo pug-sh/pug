@@ -1,5 +1,5 @@
 // Command generate writes the tables internal/devicenames names devices from:
-// Google Play's list of Android devices, and AppleDB's iPhones, iPads and iPods.
+// Google Play's list of Android devices, and AppleDB's iPhones, iPads, iPods and Macs.
 // make device-names runs it. docs/architecture/device-names.md has the rules.
 package main
 
@@ -25,7 +25,25 @@ type entry struct{ key, name, brands string }
 
 // A smaller table means its source was cut short or changed shape. Failing gets Leo's
 // failure issue opened, where writing it would open a pull request deleting names.
-const minAndroid, minApple = 15_000, 170
+// The Apple table's halves are checked apart, so Macs can't hide a cut-short list of
+// iPhones, iPads and iPods.
+const minAndroid, minMobile, minMac = 15_000, 170, 140
+
+// checkFloors fails when a table is shorter than its floor.
+func checkFloors(android, apple []entry) error {
+	macs := 0
+	for _, e := range apple {
+		if macIdentifier.MatchString(e.key) {
+			macs++
+		}
+	}
+	mobile := len(apple) - macs
+	if len(android) < minAndroid || mobile < minMobile || macs < minMac {
+		return fmt.Errorf("%d Android models, %d iPhone, iPad and iPod identifiers and %d Mac identifiers, want at least %d, %d and %d",
+			len(android), mobile, macs, minAndroid, minMobile, minMac)
+	}
+	return nil
+}
 
 func compareKeys(a, b entry) int { return strings.Compare(a.key, b.key) }
 
@@ -61,9 +79,8 @@ func run(appleDB, commit, out string) error {
 	if err != nil {
 		return err
 	}
-	if len(android) < minAndroid || len(apple) < minApple {
-		return fmt.Errorf("%d Android models and %d Apple identifiers, want at least %d and %d",
-			len(android), len(apple), minAndroid, minApple)
+	if err := checkFloors(android, apple); err != nil {
+		return err
 	}
 	src, err := render(androidHeader, "androidTable", android)
 	if err != nil {
