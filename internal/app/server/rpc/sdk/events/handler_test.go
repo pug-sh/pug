@@ -518,6 +518,10 @@ func TestEnrichDevice(t *testing.T) {
 		{"ios sdk", map[string]string{osKey: "iOS", deviceKey: "iPhone17,1", modelKey: "iPhone17,1"}, "iPhone 16 Pro"},
 		{"flutter on ios", map[string]string{osKey: "ios", modelKey: "iPhone17,1"}, "iPhone 16 Pro"},
 		{"safari on an iphone", map[string]string{osKey: "iOS", deviceKey: "iPhone"}, "iPhone"},
+		{"ios sdk on a mac", map[string]string{osKey: "iOS", deviceKey: "Mac14,2", modelKey: "Mac14,2"}, "MacBook Air (M2, 2022)"},
+		{"flutter on macos", map[string]string{osKey: "macos", modelKey: "MacBookPro18,3"}, "MacBook Pro (14-inch, M1 Pro, 2021)"},
+		{"flutter on macos, the plugin's name", map[string]string{osKey: "macos", modelKey: "MacBook Pro (14-inch, 2021)"}, "MacBook Pro (14-inch, 2021)"},
+		{"chrome on a mac", map[string]string{osKey: "macOS"}, ""},
 		{"another os", map[string]string{osKey: "Windows", modelKey: "SM-S918B"}, ""},
 		{"no code", map[string]string{osKey: "Android"}, ""},
 	} {
@@ -788,7 +792,7 @@ func TestEnrichGeoAndUserAgentAndBotScore(t *testing.T) {
 	s.enrichVerifiedBot(context.Background(), "test-project", rpc.AuthTypePublicKey, h, events)
 
 	want := map[string]string{
-		// Geo props (public key → always overwrite).
+		// Geo props (a public key always overwrites them).
 		geo.PropCountry: "US",
 		geo.PropCity:    "San Francisco",
 		// UA props (skip existing keys; client-supplied OS preserved).
@@ -1095,7 +1099,7 @@ func TestEnrichAttribution(t *testing.T) {
 	})
 
 	// A JavaScript SDK has no int/double distinction, so a generic
-	// "any JS number → PropertyValue" helper maps window.screen.width to the
+	// "any JS number to PropertyValue" helper maps window.screen.width to the
 	// DoubleValue slot. That must derive $screenSize exactly as the IntValue
 	// slot does, reading it the way autoprop.String (the promotion layer's
 	// coercion) renders it, not a hand-rolled slot switch that forgets Double.

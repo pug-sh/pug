@@ -320,9 +320,10 @@ func dropInvalid(ctx context.Context, projectID string, authType rpc.AuthType, e
 	return kept, invalid
 }
 
-// enrichDevice names $device from an Android or iOS event's code: its $deviceModel,
-// else its $device. A $device the app set to anything but the code stays. It runs
-// before enrichUserAgent, so the counter sees only codes the event was sent with.
+// enrichDevice names $device from an Android, iOS or macOS event's code: its
+// $deviceModel, else its $device. A $device the app set to anything but the code
+// stays. It runs before enrichUserAgent, so the counter sees only codes the event
+// was sent with.
 func enrichDevice(ctx context.Context, events []*eventsv1.Event) {
 	type tally struct{ table, result string }
 	counts := make(map[tally]int64, 4)
@@ -332,7 +333,7 @@ func enrichDevice(ctx context.Context, events []*eventsv1.Event) {
 		switch osName := autoPropString(event.AutoProperties, useragent.PropOS); {
 		case strings.EqualFold(osName, "android"):
 			table, lookup = "android", devicenames.Android
-		case strings.EqualFold(osName, "ios"):
+		case strings.EqualFold(osName, "ios"), strings.EqualFold(osName, "macos"):
 			table, lookup = "apple", devicenames.Apple
 		default:
 			continue
