@@ -323,7 +323,7 @@ func TestProfilesList_FiltersApplyToAnonymousPersons(t *testing.T) {
 		Property: proto.String("$browser"),
 		Operator: commonv1.FilterOperator_FILTER_OPERATOR_EQUALS.Enum(),
 		Value:    proto.String("Chrome"),
-	}, "coalesce(activity_summary.latest_browser, '')", "")
+	}, "coalesce(p.latest_browser, '')", "")
 	if err != nil {
 		t.Fatalf("build browser condition: %v", err)
 	}

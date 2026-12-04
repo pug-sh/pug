@@ -15,7 +15,7 @@ func TestBuildSingleProfileFilterCondition_AutoIsNotSetUsesCoalescedExpr(t *test
 	if err != nil {
 		t.Fatalf("buildSingleProfileFilterCondition: %v", err)
 	}
-	if got, want := cond.SQL(), "coalesce(activity_summary.latest_browser, '') = ''"; got != want {
+	if got, want := cond.SQL(), "coalesce(p.latest_browser, '') = ''"; got != want {
 		t.Fatalf("SQL = %q, want %q", got, want)
 	}
 	if args := cond.Args(); len(args) != 0 {
