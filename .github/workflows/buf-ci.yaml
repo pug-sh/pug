@@ -57,4 +57,5 @@ jobs:
         run: |
           gh api --method PUT repos/pug-sh/leo/actions/workflows/inbox.yml/enable
           gh api --method PUT repos/pug-sh/leo/actions/workflows/protos.yml/enable
+          gh api --method PUT repos/pug-sh/leo/actions/workflows/devices.yml/enable
           gh workflow run protos.yml --repo pug-sh/leo

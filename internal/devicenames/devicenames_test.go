@@ -34,6 +34,8 @@ func TestLookups(t *testing.T) {
 		{Apple, "iPhone17,1", "iPhone 16 Pro"},
 		{Apple, "iphone17,1", ""},
 		{Apple, "iPhone", ""},
+		{Apple, "Mac14,2", "MacBook Air (M2, 2022)"},
+		{Apple, "MacBookPro15,1", ""}, // the 2018 and the 2019 15-inch MacBook Pro share it
 	} {
 		if got, ok := tt.lookup(tt.code); got != tt.want || ok != (tt.want != "") {
 			t.Errorf("lookup(%q) = %q, %v; want %q", tt.code, got, ok, tt.want)
