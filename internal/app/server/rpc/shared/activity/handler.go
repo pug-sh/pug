@@ -74,6 +74,9 @@ func (s *server) GetActivityFeed(
 
 	evts, nextCursor, err := s.eventsReader.GetActivityFeed(ctx, params)
 	if err != nil {
+		if errors.Is(err, events.ErrPageTokenSortMismatch) {
+			return nil, pageTokenSortMismatch()
+		}
 		if errors.Is(err, events.ErrInvalidFilter) {
 			slog.WarnContext(ctx, "invalid filter in activity feed request",
 				slogx.Error(err),
@@ -126,6 +129,7 @@ func (s *server) GetEventExplorer(
 		EventFilters:    req.Msg.GetEvents(),
 		PageSize:        req.Msg.GetPageSize(),
 		IncludeBots:     req.Msg.GetIncludeBots(),
+		Order:           explorerOrder(req.Msg),
 	}
 
 	if req.Msg.GetPageToken() != "" {
@@ -138,6 +142,9 @@ func (s *server) GetEventExplorer(
 
 	evts, nextCursor, err := s.eventsReader.GetEventExplorer(ctx, params)
 	if err != nil {
+		if errors.Is(err, events.ErrPageTokenSortMismatch) {
+			return nil, pageTokenSortMismatch()
+		}
 		if errors.Is(err, events.ErrInvalidFilter) {
 			slog.WarnContext(ctx, "invalid filter in event explorer request",
 				slogx.Error(err),
@@ -251,6 +258,39 @@ func (s *server) GetActivityHeatmap(
 	return connect.NewResponse(&activityv1.GetActivityHeatmapResponse{Days: heatmapDays}), nil
 }
 
+// explorerOrder maps the request onto the reader's order. An unset sort and
+// direction are time, newest first, the only order the explorer had before it
+// took one. A property's source is always auto, which validation enforces.
+func explorerOrder(msg *activityv1.GetEventExplorerRequest) events.ExplorerOrder {
+	return events.ExplorerOrder{
+		Sort:      explorerSort(msg.GetSort()),
+		Ascending: msg.GetSortDirection() == activityv1.EventExplorerSortDirection_EVENT_EXPLORER_SORT_DIRECTION_ASCENDING,
+		Property:  msg.GetSortProperty().GetProperty(),
+	}
+}
+
+// explorerSort maps the request's sort onto the reader's. An unset sort is
+// time.
+func explorerSort(sort activityv1.EventExplorerSort) events.ExplorerSort {
+	switch sort {
+	case activityv1.EventExplorerSort_EVENT_EXPLORER_SORT_KIND:
+		return events.ExplorerSortKind
+	case activityv1.EventExplorerSort_EVENT_EXPLORER_SORT_PROPERTY:
+		return events.ExplorerSortProperty
+	case activityv1.EventExplorerSort_EVENT_EXPLORER_SORT_TIME:
+		return events.ExplorerSortTime
+	default:
+		return events.ExplorerSortTime
+	}
+}
+
+// pageTokenSortMismatch is the error for a page token replayed under an order
+// other than the one it was issued under.
+func pageTokenSortMismatch() error {
+	return apperr.Invalid(apperr.ReasonInvalidPageToken,
+		"page token was issued for a different sort; restart from an empty token to change it")
+}
+
 func profileSessionSort(sort activityv1.ProfileSessionSort) events.ProfileSessionSort {
 	switch sort {
 	case activityv1.ProfileSessionSort_PROFILE_SESSION_SORT_DURATION:
@@ -297,8 +337,7 @@ func (s *server) GetProfileSessions(
 	sessions, nextCursor, err := s.eventsReader.GetProfileSessions(ctx, params)
 	if err != nil {
 		if errors.Is(err, events.ErrPageTokenSortMismatch) {
-			return nil, apperr.Invalid(apperr.ReasonInvalidPageToken,
-				"page token was issued for a different sort; restart from an empty token to change it")
+			return nil, pageTokenSortMismatch()
 		}
 		return nil, connect.NewError(connect.CodeInternal, errors.New("internal error"))
 	}
