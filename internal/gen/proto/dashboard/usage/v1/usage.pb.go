@@ -29,7 +29,7 @@ type GetUsageRequest struct {
 	OrgId *string                `protobuf:"bytes,1,opt,name=org_id,json=orgId" json:"org_id,omitempty"`
 	// Bounds the daily series only; used_events always covers the current period.
 	// Absent means the current period. The bounds snap outwards to whole UTC days,
-	// since that is the grain the counts are stored at — asking for half a day
+	// since that is the grain the counts are stored at: asking for half a day
 	// returns that day's whole cell. Metered days are pruned once they age past the
 	// retention window, so a longer range simply returns fewer rows than it asked
 	// for rather than failing.
@@ -91,9 +91,12 @@ type UsageDay struct {
 	// This is a DATE carried as an instant, so format it in UTC. A client west of
 	// UTC that renders it in local time (`new Date(day)` in a browser, say) shows
 	// the PREVIOUS day for every cell.
-	Day           *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=day" json:"day,omitempty"`
-	ProjectId     *string                `protobuf:"bytes,2,opt,name=project_id,json=projectId" json:"project_id,omitempty"`
-	EventCount    *int64                 `protobuf:"varint,3,opt,name=event_count,json=eventCount" json:"event_count,omitempty"`
+	Day        *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=day" json:"day,omitempty"`
+	ProjectId  *string                `protobuf:"bytes,2,opt,name=project_id,json=projectId" json:"project_id,omitempty"`
+	EventCount *int64                 `protobuf:"varint,3,opt,name=event_count,json=eventCount" json:"event_count,omitempty"`
+	// Session replay recordings counted that day, by where they were made.
+	WebRecordings *int64 `protobuf:"varint,4,opt,name=web_recordings,json=webRecordings" json:"web_recordings,omitempty"`
+	AppRecordings *int64 `protobuf:"varint,5,opt,name=app_recordings,json=appRecordings" json:"app_recordings,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -149,10 +152,24 @@ func (x *UsageDay) GetEventCount() int64 {
 	return 0
 }
 
+func (x *UsageDay) GetWebRecordings() int64 {
+	if x != nil && x.WebRecordings != nil {
+		return *x.WebRecordings
+	}
+	return 0
+}
+
+func (x *UsageDay) GetAppRecordings() int64 {
+	if x != nil && x.AppRecordings != nil {
+		return *x.AppRecordings
+	}
+	return 0
+}
+
 type GetUsageResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Distinct events recorded across all of the org's projects this period.
-	// MEANINGLESS unless `counted` is true — never render it as 0 on its own.
+	// MEANINGLESS unless `counted` is true: never render it as 0 on its own.
 	//
 	// It is absent on the wire until the meter has summed this period, but do not
 	// rely on that: protoc-gen-es renders an edition-2023 singular scalar as a
@@ -161,7 +178,7 @@ type GetUsageResponse struct {
 	PeriodStart *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=period_start,json=periodStart" json:"period_start,omitempty"`
 	PeriodEnd   *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=period_end,json=periodEnd" json:"period_end,omitempty"`
 	// When the meter last ran for this org, in any period. ABSENT means it never
-	// has — there is no answer at all, which a deployment not running
+	// has, so there is no answer at all, which a deployment not running
 	// `pug cron usage` must render as "unknown" rather than "0".
 	UsageComputedAt *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=usage_computed_at,json=usageComputedAt" json:"usage_computed_at,omitempty"`
 	// Per-project daily counts over the requested window, oldest first, capped at
@@ -180,11 +197,15 @@ type GetUsageResponse struct {
 	// Read this rather than comparing usage_computed_at against period_start.
 	//
 	// A plain bool rather than a wrapper: it is only ever emitted true, so a
-	// generator that drops the presence bit reads absence as false — which is the
+	// generator that drops the presence bit reads absence as false, which is the
 	// right answer, unlike the 0 the same erasure makes of used_events.
-	Counted       *bool `protobuf:"varint,6,opt,name=counted" json:"counted,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Counted *bool `protobuf:"varint,6,opt,name=counted" json:"counted,omitempty"`
+	// Session replay recordings counted across the org's projects this period, by
+	// where they were made. Meaningless unless `counted` is true, like used_events.
+	UsedWebRecordings *int64 `protobuf:"varint,7,opt,name=used_web_recordings,json=usedWebRecordings" json:"used_web_recordings,omitempty"`
+	UsedAppRecordings *int64 `protobuf:"varint,8,opt,name=used_app_recordings,json=usedAppRecordings" json:"used_app_recordings,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *GetUsageResponse) Reset() {
@@ -259,6 +280,20 @@ func (x *GetUsageResponse) GetCounted() bool {
 	return false
 }
 
+func (x *GetUsageResponse) GetUsedWebRecordings() int64 {
+	if x != nil && x.UsedWebRecordings != nil {
+		return *x.UsedWebRecordings
+	}
+	return 0
+}
+
+func (x *GetUsageResponse) GetUsedAppRecordings() int64 {
+	if x != nil && x.UsedAppRecordings != nil {
+		return *x.UsedAppRecordings
+	}
+	return 0
+}
+
 var File_dashboard_usage_v1_usage_proto protoreflect.FileDescriptor
 
 const file_dashboard_usage_v1_usage_proto_rawDesc = "" +
@@ -267,13 +302,15 @@ const file_dashboard_usage_v1_usage_proto_rawDesc = "" +
 	"\x0fGetUsageRequest\x12\x1e\n" +
 	"\x06org_id\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\x05orgId\x12*\n" +
 	"\x05range\x18\x02 \x01(\v2\x14.common.v1.TimeRangeR\x05range:\x8e\x01\xbaH\x8a\x01\x1a\x87\x01\n" +
-	"\x13get_usage.range_max\x12&range must not span more than 400 days\x1aH!has(this.range) || this.range.to - this.range.from <= duration('9600h')\"x\n" +
+	"\x13get_usage.range_max\x12&range must not span more than 400 days\x1aH!has(this.range) || this.range.to - this.range.from <= duration('9600h')\"\xc6\x01\n" +
 	"\bUsageDay\x12,\n" +
 	"\x03day\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x03day\x12\x1d\n" +
 	"\n" +
 	"project_id\x18\x02 \x01(\tR\tprojectId\x12\x1f\n" +
 	"\vevent_count\x18\x03 \x01(\x03R\n" +
-	"eventCount\"\xc3\x02\n" +
+	"eventCount\x12%\n" +
+	"\x0eweb_recordings\x18\x04 \x01(\x03R\rwebRecordings\x12%\n" +
+	"\x0eapp_recordings\x18\x05 \x01(\x03R\rappRecordings\"\xa3\x03\n" +
 	"\x10GetUsageResponse\x12\x1f\n" +
 	"\vused_events\x18\x01 \x01(\x03R\n" +
 	"usedEvents\x12=\n" +
@@ -282,7 +319,9 @@ const file_dashboard_usage_v1_usage_proto_rawDesc = "" +
 	"period_end\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\tperiodEnd\x12F\n" +
 	"\x11usage_computed_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x0fusageComputedAt\x122\n" +
 	"\x05daily\x18\x05 \x03(\v2\x1c.dashboard.usage.v1.UsageDayR\x05daily\x12\x18\n" +
-	"\acounted\x18\x06 \x01(\bR\acounted2g\n" +
+	"\acounted\x18\x06 \x01(\bR\acounted\x12.\n" +
+	"\x13used_web_recordings\x18\a \x01(\x03R\x11usedWebRecordings\x12.\n" +
+	"\x13used_app_recordings\x18\b \x01(\x03R\x11usedAppRecordings2g\n" +
 	"\fUsageService\x12W\n" +
 	"\bGetUsage\x12#.dashboard.usage.v1.GetUsageRequest\x1a$.dashboard.usage.v1.GetUsageResponse\"\x00BEZCgithub.com/pug-sh/pug/internal/gen/proto/dashboard/usage/v1;usagev1b\beditionsp\xe8\a"
 

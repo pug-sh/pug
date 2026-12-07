@@ -26,7 +26,7 @@ const (
 )
 
 // ProfileSessionSort names the ordering of GetProfileSessions. Ordering is always
-// descending — newest, longest, or busiest first — with the session id breaking ties.
+// descending (newest, longest, or busiest first), with the session id breaking ties.
 type ProfileSessionSort int32
 
 const (
@@ -779,7 +779,7 @@ type GetProfileSessionsRequest struct {
 	// Opaque cursor from a previous response's next_page_token. Empty for the first page.
 	// A token is bound to the sort it was issued under, since the seek predicate is
 	// built from the ordering column; send the same sort back, or restart from an
-	// empty token to change it. It is not bound to the other fields — changing
+	// empty token to change it. It is not bound to the other fields: changing
 	// time_range or include_bots mid-pagination gives undefined paging.
 	PageToken *string `protobuf:"bytes,3,opt,name=page_token,json=pageToken" json:"page_token,omitempty"`
 	// Optional. Defaults to PROFILE_SESSION_SORT_STARTED_AT.
@@ -889,7 +889,9 @@ type ProfileSession struct {
 	// True when EVERY event in the session was tagged as automated at ingest ($bot).
 	// Only ever true on a read that set include_bots, since a session with any tagged
 	// event is otherwise excluded.
-	Bot           *bool `protobuf:"varint,9,opt,name=bot" json:"bot,omitempty"`
+	Bot *bool `protobuf:"varint,9,opt,name=bot" json:"bot,omitempty"`
+	// True when the session has a session replay recording to watch.
+	HasRecording  *bool `protobuf:"varint,10,opt,name=has_recording,json=hasRecording" json:"has_recording,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -983,6 +985,13 @@ func (x *ProfileSession) GetPlatform() string {
 func (x *ProfileSession) GetBot() bool {
 	if x != nil && x.Bot != nil {
 		return *x.Bot
+	}
+	return false
+}
+
+func (x *ProfileSession) GetHasRecording() bool {
+	if x != nil && x.HasRecording != nil {
+		return *x.HasRecording
 	}
 	return false
 }
@@ -1371,7 +1380,7 @@ const file_shared_activity_v1_activity_proto_rawDesc = "" +
 	"\x04sort\x18\x04 \x01(\x0e2&.shared.activity.v1.ProfileSessionSortB\b\xbaH\x05\x82\x01\x02\x10\x01R\x04sort\x12!\n" +
 	"\finclude_bots\x18\x05 \x01(\bR\vincludeBots\x123\n" +
 	"\n" +
-	"time_range\x18\x06 \x01(\v2\x14.common.v1.TimeRangeR\ttimeRange\"\xb2\x02\n" +
+	"time_range\x18\x06 \x01(\v2\x14.common.v1.TimeRangeR\ttimeRange\"\xd7\x02\n" +
 	"\x0eProfileSession\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x129\n" +
@@ -1384,7 +1393,9 @@ const file_shared_activity_v1_activity_proto_rawDesc = "" +
 	"\x02os\x18\x06 \x01(\tR\x02os\x12\x16\n" +
 	"\x06device\x18\a \x01(\tR\x06device\x12\x1a\n" +
 	"\bplatform\x18\b \x01(\tR\bplatform\x12\x10\n" +
-	"\x03bot\x18\t \x01(\bR\x03bot\"\x84\x01\n" +
+	"\x03bot\x18\t \x01(\bR\x03bot\x12#\n" +
+	"\rhas_recording\x18\n" +
+	" \x01(\bR\fhasRecording\"\x84\x01\n" +
 	"\x1aGetProfileSessionsResponse\x12>\n" +
 	"\bsessions\x18\x01 \x03(\v2\".shared.activity.v1.ProfileSessionR\bsessions\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"d\n" +

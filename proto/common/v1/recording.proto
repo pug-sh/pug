@@ -1,0 +1,42 @@
+edition = "2023";
+package common.v1;
+
+import "buf/validate/validate.proto";
+
+option go_package = "github.com/pug-sh/pug/internal/gen/proto/common/v1;commonv1";
+
+// Where a session recording was made. Session replay's SDK upload, its index
+// records and the dashboard's reads all use it.
+enum RecordingPlatform {
+  RECORDING_PLATFORM_UNSPECIFIED = 0;
+  // A website, recorded as page changes by the browser SDK.
+  RECORDING_PLATFORM_WEB = 1;
+  // An app, recorded as masked screenshots by a mobile SDK.
+  RECORDING_PLATFORM_APP = 2;
+}
+
+// Why a session was recorded.
+enum RecordingTrigger {
+  RECORDING_TRIGGER_UNSPECIFIED = 0;
+  // The project's share of sessions picked it.
+  RECORDING_TRIGGER_SHARE = 1;
+  RECORDING_TRIGGER_RAGE_CLICK = 2;
+  RECORDING_TRIGGER_DEAD_CLICK = 3;
+  // An event the project's admin named.
+  RECORDING_TRIGGER_EVENT = 4;
+}
+
+// What records a session the share didn't pick.
+message RecordingTriggers {
+  bool rage_clicks = 1;
+  bool dead_clicks = 2;
+  // Event kinds, with the same character set as an event's kind.
+  repeated string event_names = 3 [
+    (buf.validate.field).repeated.max_items = 20,
+    (buf.validate.field).repeated.items.string = {
+      min_len: 1
+      max_len: 200
+      pattern: "^[a-zA-Z0-9_.-]+$"
+    }
+  ];
+}

@@ -1,0 +1,166 @@
+edition = "2023";
+package dashboard.recordings.v1;
+
+import "buf/validate/validate.proto";
+import "common/v1/recording.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/pug-sh/pug/internal/gen/proto/dashboard/recordings/v1;recordingsv1";
+
+// Session replay's reads for the dashboard, scoped to the x-project-id project.
+// Always served; a call that needs file storage answers FAILED_PRECONDITION on a
+// server without it.
+service RecordingsService {
+  // Whether replay is available to the project, and how much of its cap and its
+  // org's limit this usage period has used.
+  rpc GetRecordingStatus(GetRecordingStatusRequest) returns (GetRecordingStatusResponse) {}
+  // The project's counted recordings, newest first.
+  rpc ListRecordings(ListRecordingsRequest) returns (ListRecordingsResponse) {}
+  // One session's streams: its page loads, in every tab.
+  rpc GetSessionRecording(GetSessionRecordingRequest) returns (GetSessionRecordingResponse) {}
+  // A stream's chunks, as stored, at most 4 MiB per response.
+  rpc GetRecordingChunks(GetRecordingChunksRequest) returns (GetRecordingChunksResponse) {}
+  // How many of the last 30 days' sessions could have been recorded.
+  rpc GetRecordingEstimate(GetRecordingEstimateRequest) returns (GetRecordingEstimateResponse) {}
+}
+
+message GetRecordingStatusRequest {}
+
+// Why replay isn't available.
+enum Unavailable {
+  UNAVAILABLE_UNSPECIFIED = 0;
+  // The server has no file storage configured.
+  UNAVAILABLE_NO_STORAGE = 1;
+  // Billing is on and no operator has enabled replay for the org.
+  UNAVAILABLE_ORG_NOT_ENABLED = 2;
+}
+
+message GetRecordingStatusResponse {
+  bool available = 1;
+  // Set when available is false.
+  Unavailable reason = 2;
+  // Recordings the org may make this usage period, across its projects. 0 when
+  // the org has no limit.
+  int64 org_monthly_limit = 3;
+  int64 org_used = 4;
+  int64 project_used = 5;
+  // How many of project_used came from datacenter networks.
+  int64 project_used_flagged = 6;
+}
+
+message RecordingFilter {
+  // Only sessions with a rage click.
+  bool rage_clicks = 1;
+  // Only sessions with a dead click.
+  bool dead_clicks = 2;
+  int64 min_duration_ms = 3 [(buf.validate.field).int64.gte = 0];
+  // Only sessions with a page whose URL contains this text.
+  string page_contains = 4 [(buf.validate.field).string.max_len = 512];
+  string distinct_id = 5 [(buf.validate.field).string.max_bytes = 512];
+  google.protobuf.Timestamp from = 6;
+  google.protobuf.Timestamp to = 7;
+  // Include sessions from datacenter networks, which are left out by default.
+  bool include_bots = 8;
+}
+
+message ListRecordingsRequest {
+  RecordingFilter filter = 1;
+  int32 page_size = 2 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 100
+  }];
+  // Opaque cursor from a previous response's next_page_token. Empty for the first page.
+  string page_token = 3 [(buf.validate.field).string.max_len = 512];
+}
+
+message RecordingSummary {
+  string session_id = 1;
+  string distinct_id = 2;
+  google.protobuf.Timestamp started_at = 3;
+  google.protobuf.Timestamp ended_at = 4;
+  int64 duration_ms = 5;
+  // Page loads, in every tab.
+  int32 streams = 6;
+  int32 pages = 7;
+  string first_page_url = 8;
+  int32 rage_clicks = 9;
+  int32 dead_clicks = 10;
+  common.v1.RecordingPlatform platform = 11;
+  common.v1.RecordingTrigger trigger = 12;
+  // Recorded from a datacenter network.
+  bool bot = 13;
+}
+
+message ListRecordingsResponse {
+  repeated RecordingSummary recordings = 1;
+  string next_page_token = 2;
+}
+
+message GetSessionRecordingRequest {
+  string session_id = 1 [
+    (buf.validate.field).required = true,
+    (buf.validate.field).string.uuid = true
+  ];
+}
+
+// One page load in one tab.
+message RecordingStream {
+  string stream_id = 1;
+  google.protobuf.Timestamp started_at = 2;
+  google.protobuf.Timestamp ended_at = 3;
+  string page_url = 4;
+  uint32 chunk_count = 5;
+  uint32 max_seq = 6;
+  int64 bytes = 7;
+}
+
+message GetSessionRecordingResponse {
+  // Oldest first. Empty when the session wasn't recorded.
+  repeated RecordingStream streams = 1;
+  // Whether the session counts as a recording. An uncounted session is shorter
+  // than the project's minimum and isn't listed.
+  bool counted = 2;
+}
+
+message GetRecordingChunksRequest {
+  option (buf.validate.message).cel = {
+    id: "get_recording_chunks.seq_order"
+    message: "to_seq must not be before from_seq"
+    expression: "this.to_seq >= this.from_seq"
+  };
+
+  string session_id = 1 [
+    (buf.validate.field).required = true,
+    (buf.validate.field).string.uuid = true
+  ];
+  string stream_id = 2 [
+    (buf.validate.field).required = true,
+    (buf.validate.field).string.uuid = true
+  ];
+  uint32 from_seq = 3;
+  uint32 to_seq = 4 [(buf.validate.field).uint32.lte = 100000];
+}
+
+message RecordingChunk {
+  uint32 seq = 1;
+  // The chunk as uploaded: a gzip-compressed JSON array of the recorder's events.
+  bytes data = 2;
+  google.protobuf.Timestamp first_event_at = 3;
+  google.protobuf.Timestamp last_event_at = 4;
+}
+
+message GetRecordingChunksResponse {
+  // In seq order. A seq with no stored chunk is skipped.
+  repeated RecordingChunk chunks = 1;
+  // Where the next call starts when done is false.
+  uint32 next_seq = 2;
+  bool done = 3;
+}
+
+message GetRecordingEstimateRequest {}
+
+message GetRecordingEstimateResponse {
+  // Sessions in the last 30 days with tracking consent, not from a bot, on the
+  // web, and at least the project's minimum length.
+  int64 sessions_last_30_days = 1;
+}
