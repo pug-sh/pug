@@ -6,11 +6,15 @@ import (
 	"encoding/base64"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"google.golang.org/protobuf/encoding/protowire"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protoreflect"
+	"google.golang.org/protobuf/types/dynamicpb"
 
 	eventsv1 "github.com/pug-sh/pug/internal/gen/proto/sdk/events/v1"
 	sdkprofilesv1 "github.com/pug-sh/pug/internal/gen/proto/sdk/profiles/v1"
@@ -184,6 +188,53 @@ func TestMapKeysStay(t *testing.T) {
 	}
 	if want := `{"customProperties":{"p_123":{"stringValue":"p_9"}}}`; string(got) != want {
 		t.Errorf("JSON = %s, want %s", got, want)
+	}
+}
+
+// Replaceable reads a decoded message by the rules Proto applies to the wire, so for every string
+// a message holds, Replaceable lists it exactly when Proto would replace it.
+func TestReplaceableIsWhatProtoReplaces(t *testing.T) {
+	identify := str(nil, 1, "u_1")
+	identify = msg(identify, 2, msg(nil, 1, entry("email", str(nil, 3, "a@example.com")))) // a Struct
+	identify = str(identify, 3, "anon-1")
+	cases := []struct {
+		name    string
+		md      protoreflect.MessageDescriptor
+		wire    []byte
+		strs    []string // every string in wire
+		replace []string // the ones Proto replaces
+	}{{
+		name:    "events",
+		md:      batchCreate.Input(),
+		wire:    msg(nil, 1, event(100)),
+		strs:    []string{"203.0.113.9", "pug-go/0.1.0", "8b1f5e2a-3c4d-4e5f-8a9b-0c1d2e3f4a5b", "$pageview", "u_1", "plan", "pro", "seats", "0d9b7a8e-1c1f-4c55-9a0e-5f1d6c2b3a41"},
+		replace: []string{"$pageview", "0d9b7a8e-1c1f-4c55-9a0e-5f1d6c2b3a41", "203.0.113.9", "8b1f5e2a-3c4d-4e5f-8a9b-0c1d2e3f4a5b", "pro", "pug-go/0.1.0", "u_1"},
+	}, {
+		name:    "identify",
+		md:      identifyMD,
+		wire:    identify,
+		strs:    []string{"u_1", "email", "a@example.com", "anon-1"},
+		replace: []string{"anon-1", "u_1"},
+	}}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			m := dynamicpb.NewMessage(tc.md)
+			if err := proto.Unmarshal(tc.wire, m); err != nil {
+				t.Fatal(err)
+			}
+			if got := patch.Replaceable(m); !slices.Equal(got, tc.replace) {
+				t.Errorf("Replaceable = %q, want %q", got, tc.replace)
+			}
+			for _, s := range tc.strs {
+				patched, err := patch.Proto(tc.wire, tc.md, patch.Patches{Strings: map[string]string{s: s + "!"}})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if replaced := !bytes.Equal(patched, tc.wire); replaced != slices.Contains(tc.replace, s) {
+					t.Errorf("Proto replaces %q: %v, want %v", s, replaced, !replaced)
+				}
+			}
+		})
 	}
 }
 
