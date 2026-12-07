@@ -294,3 +294,15 @@ func (l *Limits) AddBytes(ctx context.Context, projectID string, n, budget int64
 	}
 	return false, nil
 }
+
+// dailyBytesPerRecording is what the byte budget allows per recording: about the
+// heaviest measured web recording, 2 MiB for 5 minutes.
+const dailyBytesPerRecording = 2 << 20
+
+// DailyByteBudget is a project's upload budget for one day: four times a day's share
+// of its cap at 2 MiB a recording. It bounds what a public-key holder can store in
+// uncounted chunks, which the cap doesn't cover. Sized for the web; app recordings
+// run heavier and get their own sizing with Flutter replay.
+func DailyByteBudget(projectCap int64) int64 {
+	return max(projectCap/30, 1) * dailyBytesPerRecording * 4
+}

@@ -1,0 +1,108 @@
+package recordings
+
+import (
+	"context"
+	"fmt"
+	"sync"
+	"time"
+
+	"github.com/pug-sh/pug/internal/core/billing/entitlement"
+	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
+	"github.com/pug-sh/pug/internal/gen/repo/dbread"
+)
+
+// entitlementTTL is how long an org's entitlement is cached. `pug billing` writes
+// Postgres only and can't clear a cache, so an operator's change reaches uploads
+// within this long.
+const entitlementTTL = time.Minute
+
+type entitlementGetter interface {
+	GetEntitlement(ctx context.Context, orgID string, now time.Time) (entitlement.Entitlement, error)
+}
+
+// Settings is a project's session replay settings, from its row.
+type Settings struct {
+	Enabled     bool
+	Share       float64
+	MinDuration time.Duration
+	ProjectCap  int64
+	MaskAllText bool
+	Triggers    *commonv1.RecordingTriggers
+}
+
+// Decision is whether a project's sessions may record now, and what with.
+type Decision struct {
+	// Allowed: the project's switch is on and its org may record (always, with
+	// billing off; with an operator's recordings limit, with it on).
+	Allowed  bool
+	Settings Settings
+	// OrgLimit is the org's limit across its projects; nil for none (billing off).
+	OrgLimit *int64
+	// Period is the org's usage period, which caps and limits count over.
+	Period Period
+}
+
+type cachedEntitlement struct {
+	ent     entitlement.Entitlement
+	fetched time.Time
+}
+
+// Eligibility decides whether a project's sessions may record. The project row
+// comes with the request (SDK auth caches it); the org's entitlement is cached here.
+type Eligibility struct {
+	ents entitlementGetter
+	now  func() time.Time
+
+	mu    sync.Mutex
+	cache map[string]cachedEntitlement
+}
+
+func NewEligibility(ents entitlementGetter, now func() time.Time) *Eligibility {
+	return &Eligibility{ents: ents, now: now, cache: make(map[string]cachedEntitlement)}
+}
+
+// For decides for project p.
+func (e *Eligibility) For(ctx context.Context, p dbread.Project) (Decision, error) {
+	ent, err := e.entitlement(ctx, p.OrgID)
+	if err != nil {
+		return Decision{}, err
+	}
+	triggers, err := DecodeTriggers(p.RecordingTriggers)
+	if err != nil {
+		triggers = &commonv1.RecordingTriggers{} // only EncodeTriggers writes the column
+	}
+	d := Decision{
+		Allowed: p.RecordingEnabled && entitlement.RecordingsAllowed(ent),
+		Settings: Settings{
+			Enabled:     p.RecordingEnabled,
+			Share:       p.RecordingShare,
+			MinDuration: time.Duration(p.RecordingMinDurationMs) * time.Millisecond,
+			ProjectCap:  p.RecordingMonthlyCap,
+			MaskAllText: p.RecordingMaskAllText,
+			Triggers:    triggers,
+		},
+		Period: Period{Start: ent.PeriodStart, End: ent.PeriodEnd},
+	}
+	if ent.BillingEnabled {
+		d.OrgLimit = ent.RecordingsLimit
+	}
+	return d, nil
+}
+
+func (e *Eligibility) entitlement(ctx context.Context, orgID string) (entitlement.Entitlement, error) {
+	now := e.now()
+	e.mu.Lock()
+	cached, ok := e.cache[orgID]
+	e.mu.Unlock()
+	if ok && now.Sub(cached.fetched) < entitlementTTL {
+		return cached.ent, nil
+	}
+	ent, err := e.ents.GetEntitlement(ctx, orgID, now)
+	if err != nil {
+		return entitlement.Entitlement{}, fmt.Errorf("recordings: entitlement of org %s: %w", orgID, err)
+	}
+	e.mu.Lock()
+	e.cache[orgID] = cachedEntitlement{ent: ent, fetched: now}
+	e.mu.Unlock()
+	return ent, nil
+}

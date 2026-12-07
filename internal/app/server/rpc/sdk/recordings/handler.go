@@ -1,0 +1,206 @@
+// Package recordings serves sdk.recordings.v1, session replay for the SDKs. It is
+// mounted only on a server with file storage configured.
+package recordings
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"time"
+
+	"connectrpc.com/connect"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
+
+	"github.com/pug-sh/pug/internal/app/server/rpc"
+	"github.com/pug-sh/pug/internal/apperr"
+	"github.com/pug-sh/pug/internal/botdetect"
+	corerecordings "github.com/pug-sh/pug/internal/core/recordings"
+	"github.com/pug-sh/pug/internal/deps/telemetry"
+	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
+	sdkrecordingsv1 "github.com/pug-sh/pug/internal/gen/proto/sdk/recordings/v1"
+	"github.com/pug-sh/pug/internal/gen/proto/sdk/recordings/v1/sdkrecordingsv1connect"
+	workerrecordingsv1 "github.com/pug-sh/pug/internal/gen/proto/workers/recordings/v1"
+	"github.com/pug-sh/pug/internal/geo"
+	"github.com/pug-sh/pug/internal/slogx"
+)
+
+// unavailableMsg is every per-project or per-org refusal's message, so whoever holds
+// a public key learns nothing about which one it was.
+const unavailableMsg = "recording is not available for this session"
+
+type indexPublisher interface {
+	Publish(ctx context.Context, rec *workerrecordingsv1.ChunkIndexed) error
+}
+
+// Server is sdk.recordings.v1.
+type Server struct {
+	sdkrecordingsv1connect.UnimplementedRecordingsServiceHandler
+
+	store  corerecordings.Store
+	pub    indexPublisher
+	elig   *corerecordings.Eligibility
+	limits *corerecordings.Limits
+	now    func() time.Time
+}
+
+func NewServer(store corerecordings.Store, pub *corerecordings.IndexPublisher, elig *corerecordings.Eligibility, limits *corerecordings.Limits) *Server {
+	return &Server{store: store, pub: pub, elig: elig, limits: limits, now: time.Now}
+}
+
+// GetSettings answers whether this project's sessions may record and, if so, with
+// what settings. Off reads the same whatever the reason.
+func (s *Server) GetSettings(
+	ctx context.Context,
+	_ *connect.Request[sdkrecordingsv1.GetSettingsRequest],
+) (*connect.Response[sdkrecordingsv1.GetSettingsResponse], error) {
+	if err := ctx.Err(); err != nil {
+		return nil, rpc.ConnectCtxErr(err)
+	}
+	principal, err := rpc.MustGetPrincipalWithProject(ctx)
+	if err != nil {
+		return nil, err
+	}
+	p := *principal.Project
+
+	d, err := s.elig.For(ctx, p)
+	if err != nil {
+		return nil, fault(ctx, "failed to read recording eligibility", err, p.ID, connect.CodeInternal)
+	}
+	off := connect.NewResponse(&sdkrecordingsv1.GetSettingsResponse{Enabled: proto.Bool(false)})
+	if !d.Allowed {
+		return off, nil
+	}
+	reached, err := s.limits.Reached(ctx, corerecordings.CountInput{
+		ProjectID: p.ID, OrgID: p.OrgID, ProjectCap: d.Settings.ProjectCap, OrgLimit: d.OrgLimit, Period: d.Period,
+	})
+	if err != nil {
+		return nil, fault(ctx, "failed to read recording counters", err, p.ID, connect.CodeInternal)
+	}
+	if reached {
+		return off, nil
+	}
+	return connect.NewResponse(&sdkrecordingsv1.GetSettingsResponse{
+		Enabled:       proto.Bool(true),
+		Share:         proto.Float64(d.Settings.Share),
+		MinDurationMs: proto.Int32(int32(d.Settings.MinDuration / time.Millisecond)),
+		Triggers:      d.Settings.Triggers,
+		MaskAllText:   proto.Bool(d.Settings.MaskAllText),
+	}), nil
+}
+
+// Upload stores one chunk of a session's recording, after checking, in order: that
+// the session may record, that it isn't a crawler's, whether it counts against the
+// caps, and the day's byte budget.
+func (s *Server) Upload(
+	ctx context.Context,
+	req *connect.Request[sdkrecordingsv1.UploadRequest],
+) (*connect.Response[sdkrecordingsv1.UploadResponse], error) {
+	if err := ctx.Err(); err != nil {
+		return nil, rpc.ConnectCtxErr(err)
+	}
+	principal, err := rpc.MustGetPrincipalWithProject(ctx)
+	if err != nil {
+		return nil, err
+	}
+	p := *principal.Project
+	msg := req.Msg
+
+	d, err := s.elig.For(ctx, p)
+	if err != nil {
+		return nil, fault(ctx, "failed to read recording eligibility", err, p.ID, connect.CodeInternal)
+	}
+	if !d.Allowed {
+		return nil, apperr.FailedPrecondition(apperr.ReasonRecordingUnavailable, unavailableMsg)
+	}
+
+	// Crawlers are refused and datacenter networks flagged, on the web only, the way
+	// events are tagged: an app's HTTP client names no browser.
+	web := msg.GetPlatform() == commonv1.RecordingPlatform_RECORDING_PLATFORM_WEB
+	if web {
+		if _, crawler := botdetect.MatchUserAgent(req.Header().Get("User-Agent")); crawler {
+			return nil, apperr.PermissionDenied(apperr.ReasonRecordingRefused, "recording refused")
+		}
+	}
+	bot := false
+	if web && principal.AuthType == rpc.AuthTypePublicKey {
+		if asn, ok, err := botdetect.ASNFromHeader(req.Header()); err == nil && ok {
+			_, bot = botdetect.MatchASN(asn)
+		}
+	}
+
+	first, err := s.limits.FirstMoment(ctx, p.ID, msg.GetSessionId(), msg.GetFirstEventAt().AsTime())
+	if err != nil {
+		return nil, fault(ctx, "failed to read the session's first moment", err, p.ID, connect.CodeUnavailable)
+	}
+	// Behind no proxy there is no client IP header, and the per-IP brake is skipped.
+	clientIP, _ := geo.ClientIPWithSource(req.Header())
+	result, err := s.limits.Count(ctx, corerecordings.CountInput{
+		ProjectID:   p.ID,
+		OrgID:       p.OrgID,
+		SessionID:   msg.GetSessionId(),
+		StreamID:    msg.GetStreamId(),
+		Seq:         msg.GetSeq(),
+		Span:        msg.GetLastEventAt().AsTime().Sub(first),
+		MinDuration: d.Settings.MinDuration,
+		ProjectCap:  d.Settings.ProjectCap,
+		OrgLimit:    d.OrgLimit,
+		Period:      d.Period,
+		ClientIP:    clientIP,
+	})
+	if err != nil {
+		return nil, fault(ctx, "failed to count the recorded session", err, p.ID, connect.CodeUnavailable)
+	}
+	if result == corerecordings.Refused {
+		return nil, apperr.FailedPrecondition(apperr.ReasonRecordingUnavailable, unavailableMsg)
+	}
+
+	data := msg.GetData()
+	within, err := s.limits.AddBytes(ctx, p.ID, int64(len(data)), corerecordings.DailyByteBudget(d.Settings.ProjectCap))
+	if err != nil {
+		return nil, fault(ctx, "failed to check the recording byte budget", err, p.ID, connect.CodeUnavailable)
+	}
+	if !within {
+		return nil, apperr.Err(connect.CodeResourceExhausted, apperr.ReasonRecordingBudgetExhausted,
+			"the project's recording uploads for today are used up")
+	}
+
+	key := corerecordings.ChunkKey(msg.GetSessionStartedAt().AsTime(), p.ID, msg.GetSessionId(), msg.GetStreamId(), msg.GetSeq())
+	if err := s.store.Put(ctx, key, data); err != nil {
+		return nil, fault(ctx, "failed to store a recording chunk", err, p.ID, connect.CodeUnavailable)
+	}
+	rec := &workerrecordingsv1.ChunkIndexed{
+		ProjectId:        proto.String(p.ID),
+		OrgId:            proto.String(p.OrgID),
+		SessionId:        proto.String(msg.GetSessionId()),
+		StreamId:         proto.String(msg.GetStreamId()),
+		Seq:              proto.Uint32(msg.GetSeq()),
+		DistinctId:       proto.String(msg.GetDistinctId()),
+		SessionStartedAt: msg.GetSessionStartedAt(),
+		StreamStartedAt:  msg.GetStreamStartedAt(),
+		FirstEventAt:     msg.GetFirstEventAt(),
+		LastEventAt:      msg.GetLastEventAt(),
+		PageUrl:          proto.String(msg.GetPageUrl()),
+		Platform:         msg.GetPlatform().Enum(),
+		SdkVersion:       proto.String(msg.GetSdkVersion()),
+		Trigger:          msg.GetTrigger().Enum(),
+		RageClicks:       proto.Uint32(msg.GetRageClicks()),
+		DeadClicks:       proto.Uint32(msg.GetDeadClicks()),
+		Bytes:            proto.Int64(int64(len(data))),
+		Counted:          proto.Bool(result == corerecordings.Counted),
+		Bot:              proto.Bool(bot),
+		ReceivedAt:       timestamppb.New(s.now()),
+	}
+	if err := s.pub.Publish(ctx, rec); err != nil {
+		return nil, fault(ctx, "failed to publish a recording chunk's index record", err, p.ID, connect.CodeUnavailable)
+	}
+	return connect.NewResponse(&sdkrecordingsv1.UploadResponse{}), nil
+}
+
+// fault logs and records an error this handler detected, and answers with code: an
+// outage of Redis, storage or NATS is Unavailable, so the SDK retries.
+func fault(ctx context.Context, msg string, err error, projectID string, code connect.Code) error {
+	slog.ErrorContext(ctx, msg, slogx.Error(err), slog.String("project_id", projectID))
+	telemetry.RecordError(ctx, err)
+	return connect.NewError(code, errors.New(msg))
+}
