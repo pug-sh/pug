@@ -92,41 +92,41 @@ func TestIntegrationWebAnalytics(t *testing.T) {
 			name string
 			tk   *insightsv1.TopKQuery
 		}{
-			{"pathname_total_scoped", &insightsv1.TopKQuery{
+			{"pathname_total_scoped", insightsv1.TopKQuery_builder{
 				Dimension: insightsv1.TopKQuery_DIMENSION_PROPERTY.Enum(),
 				Property:  proto.String("$pathname"),
-				Scope:     &commonv1.EventFilter{Kind: proto.String("page_view")},
+				Scope:     commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build(),
 				Limit:     proto.Int32(2),
-			}},
-			{"channel_unique_users", &insightsv1.TopKQuery{
+			}.Build()},
+			{"channel_unique_users", insightsv1.TopKQuery_builder{
 				Dimension: insightsv1.TopKQuery_DIMENSION_PROPERTY.Enum(),
 				Property:  proto.String("$channel"),
 				Metric:    insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS.Enum(),
 				Limit:     proto.Int32(2),
-			}},
-			{"screen_size_total", &insightsv1.TopKQuery{
+			}.Build()},
+			{"screen_size_total", insightsv1.TopKQuery_builder{
 				Dimension: insightsv1.TopKQuery_DIMENSION_PROPERTY.Enum(),
 				Property:  proto.String("$screenSize"),
-				Scope:     &commonv1.EventFilter{Kind: proto.String("page_view")},
+				Scope:     commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build(),
 				Limit:     proto.Int32(2),
-			}},
-			{"utm_term_total", &insightsv1.TopKQuery{
+			}.Build()},
+			{"utm_term_total", insightsv1.TopKQuery_builder{
 				Dimension: insightsv1.TopKQuery_DIMENSION_PROPERTY.Enum(),
 				Property:  proto.String("$utmTerm"),
-				Scope:     &commonv1.EventFilter{Kind: proto.String("page_view")},
+				Scope:     commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build(),
 				Limit:     proto.Int32(2),
-			}},
+			}.Build()},
 		}
 		for _, c := range cases {
 			t.Run(c.name, func(t *testing.T) {
-				req := &insightsv1.QueryRequest{
-					Spec: &insightsv1.InsightQuerySpec{
+				req := insightsv1.QueryRequest_builder{
+					Spec: insightsv1.InsightQuerySpec_builder{
 						InsightType: insightsv1.InsightType_INSIGHT_TYPE_TOP_K.Enum(),
 						TopK:        c.tk,
-					},
+					}.Build(),
 					TimeRange:   webWindow(),
 					Granularity: insightsv1.Granularity_GRANULARITY_DAY.Enum(),
-				}
+				}.Build()
 				rawQ, err := insights.BuildTopKQuery(req, webRollProject)
 				if err != nil {
 					t.Fatalf("BuildTopKQuery (raw): %v", err)
@@ -197,17 +197,17 @@ func TestIntegrationWebAnalytics(t *testing.T) {
 
 	t.Run("session_avg_events_per_session", func(t *testing.T) {
 		// Sessions carry 2, 1, and 3 page_views → pages/session = 2 over the window.
-		seg := &insightsv1.QueryRequest{
-			Spec: &insightsv1.InsightQuerySpec{
+		seg := insightsv1.QueryRequest_builder{
+			Spec: insightsv1.InsightQuerySpec_builder{
 				InsightType: insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION.Enum(),
-				Session: &insightsv1.SessionQuery{
+				Session: insightsv1.SessionQuery_builder{
 					Metric: insightsv1.SessionMetric_SESSION_METRIC_AVG_EVENTS_PER_SESSION.Enum(),
-					Scope:  &commonv1.EventFilter{Kind: proto.String("page_view")},
-				},
-			},
+					Scope:  commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build(),
+				}.Build(),
+			}.Build(),
 			TimeRange:   webWindow(),
 			Granularity: insightsv1.Granularity_GRANULARITY_DAY.Enum(),
-		}
+		}.Build()
 		if got := sessionSegTotal(t, ctx, executor, webSessProject, seg); got != 2 {
 			t.Errorf("avg events/session = %v, want 2", got)
 		}
@@ -260,18 +260,18 @@ func TestIntegrationWebAnalytics(t *testing.T) {
 // sessionSegmentationValue runs AVG_EVENTS_PER_SESSION segmentation and returns its value.
 func sessionSegmentationValue(t *testing.T, ctx context.Context, executor *insights.Executor, projectID, scopeKind string) float64 {
 	t.Helper()
-	session := &insightsv1.SessionQuery{Metric: insightsv1.SessionMetric_SESSION_METRIC_AVG_EVENTS_PER_SESSION.Enum()}
+	session := insightsv1.SessionQuery_builder{Metric: insightsv1.SessionMetric_SESSION_METRIC_AVG_EVENTS_PER_SESSION.Enum()}.Build()
 	if scopeKind != "" {
-		session.Scope = &commonv1.EventFilter{Kind: proto.String(scopeKind)}
+		session.SetScope(commonv1.EventFilter_builder{Kind: proto.String(scopeKind)}.Build())
 	}
-	req := &insightsv1.QueryRequest{
-		Spec: &insightsv1.InsightQuerySpec{
+	req := insightsv1.QueryRequest_builder{
+		Spec: insightsv1.InsightQuerySpec_builder{
 			InsightType: insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION.Enum(),
 			Session:     session,
-		},
+		}.Build(),
 		TimeRange:   webMixedWindow(),
 		Granularity: insightsv1.Granularity_GRANULARITY_DAY.Enum(),
-	}
+	}.Build()
 	return sessionSegTotal(t, ctx, executor, projectID, req)
 }
 
@@ -971,52 +971,52 @@ func seedWebMixedKindGrain(t *testing.T, ctx context.Context, ch *testutil.TestC
 }
 
 func webWindow() *commonv1.TimeRange {
-	return &commonv1.TimeRange{
+	return commonv1.TimeRange_builder{
 		From: timestamppb.New(time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)),
 		To:   timestamppb.New(time.Date(2024, 1, 4, 0, 0, 0, 0, time.UTC)),
-	}
+	}.Build()
 }
 
 func webMixedWindow() *commonv1.TimeRange {
-	return &commonv1.TimeRange{
+	return commonv1.TimeRange_builder{
 		From: timestamppb.New(time.Date(2024, 4, 1, 0, 0, 0, 0, time.UTC)),
 		To:   timestamppb.New(time.Date(2024, 4, 2, 0, 0, 0, 0, time.UTC)),
-	}
+	}.Build()
 }
 
 func webTrendsReq(agg insightsv1.AggregationType, kind, breakdown string) *insightsv1.QueryRequest {
-	spec := &insightsv1.InsightQuerySpec{
+	spec := insightsv1.InsightQuerySpec_builder{
 		InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(),
 		Events: []*insightsv1.EventQuery{
-			{Event: &commonv1.EventFilter{Kind: proto.String(kind)}, Aggregation: agg.Enum()},
+			insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String(kind)}.Build(), Aggregation: agg.Enum()}.Build(),
 		},
-	}
+	}.Build()
 	if breakdown != "" {
-		spec.Breakdowns = []*insightsv1.Breakdown{{Property: proto.String(breakdown)}}
+		spec.SetBreakdowns([]*insightsv1.Breakdown{insightsv1.Breakdown_builder{Property: proto.String(breakdown)}.Build()})
 	}
-	return &insightsv1.QueryRequest{Spec: spec, TimeRange: webWindow(), Granularity: insightsv1.Granularity_GRANULARITY_DAY.Enum()}
+	return insightsv1.QueryRequest_builder{Spec: spec, TimeRange: webWindow(), Granularity: insightsv1.Granularity_GRANULARITY_DAY.Enum()}.Build()
 }
 
 func webSessionTrendsReq(metric insightsv1.SessionMetric, breakdown, scopeKind string) *insightsv1.QueryRequest {
-	session := &insightsv1.SessionQuery{Metric: metric.Enum()}
+	session := insightsv1.SessionQuery_builder{Metric: metric.Enum()}.Build()
 	if scopeKind != "" {
-		session.Scope = &commonv1.EventFilter{Kind: proto.String(scopeKind)}
+		session.SetScope(commonv1.EventFilter_builder{Kind: proto.String(scopeKind)}.Build())
 	}
-	spec := &insightsv1.InsightQuerySpec{
+	spec := insightsv1.InsightQuerySpec_builder{
 		InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(),
 		Session:     session,
-	}
+	}.Build()
 	if breakdown != "" {
-		spec.Breakdowns = []*insightsv1.Breakdown{{Property: proto.String(breakdown)}}
+		spec.SetBreakdowns([]*insightsv1.Breakdown{insightsv1.Breakdown_builder{Property: proto.String(breakdown)}.Build()})
 	}
-	return &insightsv1.QueryRequest{Spec: spec, TimeRange: webWindow(), Granularity: insightsv1.Granularity_GRANULARITY_DAY.Enum()}
+	return insightsv1.QueryRequest_builder{Spec: spec, TimeRange: webWindow(), Granularity: insightsv1.Granularity_GRANULARITY_DAY.Enum()}.Build()
 }
 
 // webMixedSessionTrendsReq is webSessionTrendsReq over the mixed-kind seed's
 // own window, which is deliberately disjoint from the Jan sessions'.
 func webMixedSessionTrendsReq(metric insightsv1.SessionMetric, breakdown, scopeKind string) *insightsv1.QueryRequest {
 	req := webSessionTrendsReq(metric, breakdown, scopeKind)
-	req.TimeRange = webMixedWindow()
+	req.SetTimeRange(webMixedWindow())
 	return req
 }
 
@@ -1056,9 +1056,9 @@ func assertTrendsParityBy(t *testing.T, ctx context.Context, executor *insights.
 	if err != nil {
 		t.Fatalf("GroupSeries (raw): %v", err)
 	}
-	raw := flattenTrendsRespBy(&insightsv1.QueryResponse{
-		Result: &insightsv1.QueryResponse_Trends{Trends: &insightsv1.TrendsResult{Series: series}},
-	}, prop)
+	raw := flattenTrendsRespBy(insightsv1.QueryResponse_builder{
+		Trends: insightsv1.TrendsResult_builder{Series: series}.Build(),
+	}.Build(), prop)
 
 	if !reflect.DeepEqual(rollup, raw) {
 		t.Errorf("rollup vs raw mismatch:\nrollup=%v\nraw=%v", rollup, raw)

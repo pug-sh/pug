@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
+	"google.golang.org/protobuf/proto"
 )
 
 // TestPromotedColumnOrderPinned pins the whole property → field → slot → column
@@ -35,9 +36,9 @@ func TestPromotedColumnOrderPinned(t *testing.T) {
 		if c.Kind != PromotedString {
 			continue
 		}
-		src[c.Property] = &commonv1.PropertyValue{
-			Value: &commonv1.PropertyValue_StringValue{StringValue: c.Column},
-		}
+		src[c.Property] = commonv1.PropertyValue_builder{
+			StringValue: proto.String(c.Column),
+		}.Build()
 	}
 	row, rest := SplitPromotedAutoProperties(src)
 	if len(rest) != 0 {
@@ -124,7 +125,7 @@ func TestPromotedBoolColumnsReachTheirSlots(t *testing.T) {
 		}
 		slot := slices.Index(cols, col.Column)
 		row, rest := SplitPromotedAutoProperties(map[string]*commonv1.PropertyValue{
-			col.Property: {Value: &commonv1.PropertyValue_BoolValue{BoolValue: true}},
+			col.Property: commonv1.PropertyValue_builder{BoolValue: proto.Bool(true)}.Build(),
 		})
 		if len(rest) != 0 {
 			t.Errorf("%s was not split out of the map", col.Property)

@@ -36,7 +36,7 @@ func TestRenderedDashboardToRPC_CorruptTileDegradesGracefully(t *testing.T) {
 	}
 	bad := msg.GetTiles()[0]
 	if bad.GetErrorMessage() == "" {
-		t.Errorf("corrupt insight tile: want error_message outcome, got %T", bad.GetOutcome())
+		t.Errorf("corrupt insight tile: want non-empty error_message outcome, got %v", bad.WhichOutcome())
 	}
 	if bad.GetTile().GetId() != "bad" {
 		t.Errorf("corrupt tile id = %q, want structural tile preserved (id %q)", bad.GetTile().GetId(), "bad")
@@ -87,11 +87,10 @@ func TestSetTileContent_InsightHappyPath(t *testing.T) {
 	if err := SetTileContent(msg, "tile_abc", TileKindInsight, q, "", false); err != nil {
 		t.Fatalf("SetTileContent insight: %v", err)
 	}
-	insight, ok := msg.Content.(*dashboardsv1.DashboardTile_Insight)
-	if !ok {
-		t.Fatalf("Content type = %T, want *DashboardTile_Insight", msg.Content)
+	if !msg.HasInsight() {
+		t.Fatalf("Content = %v, want insight", msg.WhichContent())
 	}
-	if insight.Insight.GetSpec() == nil {
+	if msg.GetInsight().GetSpec() == nil {
 		t.Fatal("Insight.Spec = nil, want non-nil")
 	}
 }
@@ -101,12 +100,11 @@ func TestSetTileContent_MarkdownHappyPath(t *testing.T) {
 	if err := SetTileContent(msg, "tile_abc", TileKindMarkdown, nil, "# heading", true); err != nil {
 		t.Fatalf("SetTileContent markdown: %v", err)
 	}
-	markdown, ok := msg.Content.(*dashboardsv1.DashboardTile_Markdown)
-	if !ok {
-		t.Fatalf("Content type = %T, want *DashboardTile_Markdown", msg.Content)
+	if !msg.HasMarkdown() {
+		t.Fatalf("Content = %v, want markdown", msg.WhichContent())
 	}
-	if markdown.Markdown.GetBody() != "# heading" {
-		t.Errorf("Markdown.Body = %q, want %q", markdown.Markdown.GetBody(), "# heading")
+	if got := msg.GetMarkdown().GetBody(); got != "# heading" {
+		t.Errorf("Markdown.Body = %q, want %q", got, "# heading")
 	}
 }
 
@@ -180,11 +178,10 @@ func TestSetTileContent_MarkdownEmptyBodyValid(t *testing.T) {
 	if err := SetTileContent(msg, "tile_abc", TileKindMarkdown, nil, "", true); err != nil {
 		t.Fatalf("SetTileContent markdown empty-but-valid: %v", err)
 	}
-	markdown, ok := msg.Content.(*dashboardsv1.DashboardTile_Markdown)
-	if !ok {
-		t.Fatalf("Content type = %T, want *DashboardTile_Markdown", msg.Content)
+	if !msg.HasMarkdown() {
+		t.Fatalf("Content = %v, want markdown", msg.WhichContent())
 	}
-	if got := markdown.Markdown.GetBody(); got != "" {
+	if got := msg.GetMarkdown().GetBody(); got != "" {
 		t.Errorf("Markdown.Body = %q, want empty string", got)
 	}
 }

@@ -1,12 +1,20 @@
-edition = "2023";
+edition = "2024";
 package common.v1;
 
 import "buf/validate/validate.proto";
 import "google/protobuf/timestamp.proto";
+import option "google/protobuf/cpp_features.proto";
+import option "google/protobuf/go_features.proto";
+
+option features.default_symbol_visibility = STRICT;
+option features.enforce_naming_style = STYLE2026;
+option features.(pb.cpp).string_type = STRING;
+option features.(pb.cpp).enum_name_uses_string_view = false;
+option features.(pb.go).api_level = API_OPEN;
 
 option go_package = "github.com/pug-sh/pug/internal/gen/proto/common/v1;commonv1";
 
-enum PropertySource {
+export enum PropertySource {
   PROPERTY_SOURCE_UNSPECIFIED = 0;
   PROPERTY_SOURCE_AUTO = 1;
   PROPERTY_SOURCE_CUSTOM = 2;
@@ -23,7 +31,7 @@ enum PropertySource {
 // loses the integer-vs-float distinction. OTHER is a catch-all for
 // non-primitive types (e.g. JSON objects/arrays in profile properties) that
 // don't map to a specific variant.
-enum PropertyValueType {
+export enum PropertyValueType {
   PROPERTY_VALUE_TYPE_UNSPECIFIED = 0;
   PROPERTY_VALUE_TYPE_STRING      = 1;
   PROPERTY_VALUE_TYPE_INTEGER     = 2;
@@ -33,13 +41,13 @@ enum PropertyValueType {
   PROPERTY_VALUE_TYPE_OTHER       = 6;
 }
 
-message EventNameMeta {
+export message EventNameMeta {
   string name = 1;
   uint64 count = 2;
   google.protobuf.Timestamp last_seen_at = 3;
 }
 
-message PropertyKeyMeta {
+export message PropertyKeyMeta {
   string name = 1;
   uint64 count = 2;
   google.protobuf.Timestamp last_seen_at = 3;
@@ -54,7 +62,7 @@ message PropertyKeyMeta {
 // GetFilterSchema RPC (currently shared.activity.v1 and shared.insights.v1).
 // Keeping the request shape here avoids drift between services and is also a
 // signal that the filter-schema concept is service-agnostic.
-message GetFilterSchemaRequest {
+export message GetFilterSchemaRequest {
   string event_kind = 1 [(buf.validate.field) = {
     string: {pattern: "^[a-zA-Z0-9_.-]*$"}
   }];
@@ -66,7 +74,7 @@ message GetFilterSchemaRequest {
 }
 
 // GetFilterSchemaResponse mirrors the shared request shape — same reason.
-message GetFilterSchemaResponse {
+export message GetFilterSchemaResponse {
   repeated EventNameMeta events = 1;
   repeated PropertyKeyMeta auto_property_keys = 2;
   repeated PropertyKeyMeta custom_property_keys = 3;

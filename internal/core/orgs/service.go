@@ -872,16 +872,14 @@ func (s *Service) publishInviteEmailJob(ctx context.Context, inv dbwrite.OrgInvi
 	if s.publisher == nil {
 		return
 	}
-	data, err := proto.Marshal(&emailworkerv1.EmailJob{
+	data, err := proto.Marshal(emailworkerv1.EmailJob_builder{
 		DispatchId: proto.String(dispatchID),
-		Payload: &emailworkerv1.EmailJob_OrgMemberInvite{
-			OrgMemberInvite: &emailworkerv1.OrgMemberInvitePayload{
-				Email:        proto.String(inv.Email),
-				InvitationId: proto.String(inv.ID),
-				Token:        proto.String(token),
-			},
-		},
-	})
+		OrgMemberInvite: emailworkerv1.OrgMemberInvitePayload_builder{
+			Email:        proto.String(inv.Email),
+			InvitationId: proto.String(inv.ID),
+			Token:        proto.String(token),
+		}.Build(),
+	}.Build())
 	if err != nil {
 		slog.ErrorContext(ctx, "failed to marshal org invite email job", slogx.Error(err), slog.String("invitation_id", inv.ID))
 		telemetry.RecordError(ctx, err)

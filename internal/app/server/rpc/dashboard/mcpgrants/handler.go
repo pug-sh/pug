@@ -48,14 +48,14 @@ func (s *Server) DescribeAuthorization(
 	for i, p := range c.Projects {
 		projects[i] = projectToRPC(p)
 	}
-	return connect.NewResponse(&mcpgrantsv1.DescribeAuthorizationResponse{
+	return connect.NewResponse(mcpgrantsv1.DescribeAuthorizationResponse_builder{
 		ClientHost:       proto.String(c.ClientHost),
 		ClientName:       proto.String(c.ClientName),
 		RedirectHost:     proto.String(c.RedirectHost),
 		LoopbackRedirect: proto.Bool(c.Loopback),
 		Projects:         projects,
 		CancelUri:        proto.String(c.CancelURL),
-	}), nil
+	}.Build()), nil
 }
 
 func (s *Server) ApproveAuthorization(
@@ -77,7 +77,7 @@ func (s *Server) ApproveAuthorization(
 	if err != nil {
 		return nil, approvalError(err)
 	}
-	return connect.NewResponse(&mcpgrantsv1.ApproveAuthorizationResponse{RedirectUri: proto.String(redirect)}), nil
+	return connect.NewResponse(mcpgrantsv1.ApproveAuthorizationResponse_builder{RedirectUri: proto.String(redirect)}.Build()), nil
 }
 
 func (s *Server) ListGrants(
@@ -89,7 +89,7 @@ func (s *Server) ListGrants(
 		return nil, err
 	}
 	if s.grants == nil {
-		return connect.NewResponse(&mcpgrantsv1.ListGrantsResponse{OauthEnabled: proto.Bool(false)}), nil
+		return connect.NewResponse(mcpgrantsv1.ListGrantsResponse_builder{OauthEnabled: proto.Bool(false)}.Build()), nil
 	}
 	grants, err := s.grants.ListGrants(ctx, principal.Customer.ID)
 	if err != nil {
@@ -99,7 +99,7 @@ func (s *Server) ListGrants(
 	for i, g := range grants {
 		out[i] = grantToRPC(g)
 	}
-	return connect.NewResponse(&mcpgrantsv1.ListGrantsResponse{OauthEnabled: proto.Bool(true), Grants: out}), nil
+	return connect.NewResponse(mcpgrantsv1.ListGrantsResponse_builder{OauthEnabled: proto.Bool(true), Grants: out}.Build()), nil
 }
 
 func (s *Server) RevokeGrant(
@@ -127,10 +127,10 @@ func (s *Server) RevokeGrant(
 func approvalError(err error) error {
 	if redirectErr, ok := errors.AsType[*coremcpgrants.RedirectError](err); ok {
 		return apperr.Invalid(apperr.ReasonMCPAuthorizationInvalid, "the app's authorization request is invalid",
-			apperr.Detail(&mcpgrantsv1.AuthorizationError{
+			apperr.Detail(mcpgrantsv1.AuthorizationError_builder{
 				Error:       proto.String(redirectErr.Err.Code()),
 				RedirectUri: proto.String(redirectErr.URL),
-			}))
+			}.Build()))
 	}
 	// Unauthenticated, so the app refreshes the session, whose refusal names the
 	// providers that can sign the domain in.

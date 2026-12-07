@@ -79,13 +79,13 @@ func makeIdentifyData(t *testing.T, projectID, externalID, anonymousID, deviceID
 			t.Fatalf("structpb.NewStruct: %v", err)
 		}
 	}
-	msg := &sdkprofilesv1.ProfileIdentifyMessage{
+	msg := sdkprofilesv1.ProfileIdentifyMessage_builder{
 		ProjectId:   proto.String(projectID),
 		ExternalId:  proto.String(externalID),
 		AnonymousId: proto.String(anonymousID),
 		DeviceId:    proto.String(deviceID),
 		Traits:      traitsPB,
-	}
+	}.Build()
 	data, err := proto.Marshal(msg)
 	if err != nil {
 		t.Fatalf("marshal: %v", err)

@@ -40,10 +40,10 @@ func (f *fakeExecutor) MarkErasureFailed(ctx context.Context, projectID, request
 
 func mustMarshalErase(t *testing.T, projectID, requestID string) []byte {
 	t.Helper()
-	data, err := proto.Marshal(&workercompliancev1.EraseMessage{
+	data, err := proto.Marshal(workercompliancev1.EraseMessage_builder{
 		ProjectId: proto.String(projectID),
 		RequestId: proto.String(requestID),
-	})
+	}.Build())
 	if err != nil {
 		t.Fatalf("marshal erase message: %v", err)
 	}

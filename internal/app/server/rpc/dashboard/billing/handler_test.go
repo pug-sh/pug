@@ -51,9 +51,9 @@ func newServer(t *testing.T, pg *testutil.TestPostgres, billingEnabled bool) *Se
 
 func getStatus(t *testing.T, srv *Server, orgID string) *billingv1.GetBillingStatusResponse {
 	t.Helper()
-	resp, err := srv.GetBillingStatus(t.Context(), connect.NewRequest(&billingv1.GetBillingStatusRequest{
+	resp, err := srv.GetBillingStatus(t.Context(), connect.NewRequest(billingv1.GetBillingStatusRequest_builder{
 		OrgId: &orgID,
-	}))
+	}.Build()))
 	if err != nil {
 		t.Fatalf("GetBillingStatus: %v", err)
 	}
@@ -120,9 +120,9 @@ func TestGetBillingStatusReportsAnUnknownOrg(t *testing.T) {
 	srv := newServer(t, pg, true)
 
 	unknown := xid.New().String()
-	_, err := srv.GetBillingStatus(t.Context(), connect.NewRequest(&billingv1.GetBillingStatusRequest{
+	_, err := srv.GetBillingStatus(t.Context(), connect.NewRequest(billingv1.GetBillingStatusRequest_builder{
 		OrgId: &unknown,
-	}))
+	}.Build()))
 
 	// The handler returns an *apperr.Error; ErrorInterceptor is what turns it into
 	// a connect error on the wire, and it is not in this call path.

@@ -529,7 +529,7 @@ func overCapViolations(t *testing.T) *protovalidate.ValidationError {
 	for i := range 30 {
 		props[fmt.Sprintf("k%d", i)] = &commonv1.PropertyValue{}
 	}
-	err := protovalidate.Validate(&eventsv1.IncomingEvent{Event: &eventsv1.Event{CustomProperties: props}})
+	err := protovalidate.Validate(eventsv1.IncomingEvent_builder{Event: eventsv1.Event_builder{CustomProperties: props}.Build()}.Build())
 	vErr, ok := errors.AsType[*protovalidate.ValidationError](err)
 	if !ok || len(vErr.Violations) <= maxViolationLines {
 		t.Fatalf("want more than %d violations, got %v", maxViolationLines, err)
@@ -554,7 +554,7 @@ func TestViolationsCapsLinesAndCountsTheRest(t *testing.T) {
 }
 
 func TestViolationsUnderTheCapListsEveryOne(t *testing.T) {
-	err := protovalidate.Validate(&eventsv1.IncomingEvent{Event: &eventsv1.Event{}})
+	err := protovalidate.Validate(eventsv1.IncomingEvent_builder{Event: &eventsv1.Event{}}.Build())
 	vErr, ok := errors.AsType[*protovalidate.ValidationError](err)
 	if !ok || len(vErr.Violations) == 0 || len(vErr.Violations) > maxViolationLines {
 		t.Fatalf("want 1 to %d violations, got %v", maxViolationLines, err)

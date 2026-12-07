@@ -36,17 +36,15 @@ func seedProject(t *testing.T, ctx context.Context, pg *testutil.TestPostgres) s
 // makeSubscribeData marshals a DeviceOperationMessage with a Subscribe payload.
 func makeSubscribeData(t *testing.T, deviceID, projectID, platform, token, profileExternalID string) []byte {
 	t.Helper()
-	msg := &devicesv1.DeviceOperationMessage{
+	msg := devicesv1.DeviceOperationMessage_builder{
 		DeviceId:  proto.String(deviceID),
 		ProjectId: proto.String(projectID),
-		OperationPayload: &devicesv1.DeviceOperationMessage_Subscribe{
-			Subscribe: &devicesv1.SubscribePayload{
-				Platform:          proto.String(platform),
-				Token:             proto.String(token),
-				ProfileExternalId: proto.String(profileExternalID),
-			},
-		},
-	}
+		Subscribe: devicesv1.SubscribePayload_builder{
+			Platform:          proto.String(platform),
+			Token:             proto.String(token),
+			ProfileExternalId: proto.String(profileExternalID),
+		}.Build(),
+	}.Build()
 	data, err := proto.Marshal(msg)
 	if err != nil {
 		t.Fatalf("proto.Marshal: %v", err)

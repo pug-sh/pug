@@ -994,12 +994,12 @@ func (s *Service) publishErase(ctx context.Context, projectID, requestID, profil
 	// The request row has committed, so enqueue it even if the client left. JetStream
 	// times out the publish itself.
 	ctx = context.WithoutCancel(ctx)
-	msg := &workercompliancev1.EraseMessage{
+	msg := workercompliancev1.EraseMessage_builder{
 		ProjectId:  proto.String(projectID),
 		RequestId:  proto.String(requestID),
 		ProfileId:  proto.String(profileID),
 		ExternalId: proto.String(externalID),
-	}
+	}.Build()
 	data, err := proto.Marshal(msg)
 	if err != nil {
 		slog.ErrorContext(ctx, "failed marshalling profile erase message", slogx.Error(err),

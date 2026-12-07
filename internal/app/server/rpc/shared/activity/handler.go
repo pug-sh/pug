@@ -88,9 +88,9 @@ func (s *server) GetActivityFeed(
 		return nil, err
 	}
 
-	resp := &activityv1.GetActivityFeedResponse{
+	resp := activityv1.GetActivityFeedResponse_builder{
 		Events: protoEvents,
-	}
+	}.Build()
 	if nextCursor != nil {
 		token, err := nextCursor.Encode()
 		if err != nil {
@@ -98,7 +98,7 @@ func (s *server) GetActivityFeed(
 			telemetry.RecordError(ctx, err)
 			return nil, connect.NewError(connect.CodeInternal, errors.New("internal error"))
 		}
-		resp.NextPageToken = proto.String(token)
+		resp.SetNextPageToken(token)
 	}
 
 	return connect.NewResponse(resp), nil
@@ -152,9 +152,9 @@ func (s *server) GetEventExplorer(
 		return nil, err
 	}
 
-	resp := &activityv1.GetEventExplorerResponse{
+	resp := activityv1.GetEventExplorerResponse_builder{
 		Events: protoEvents,
-	}
+	}.Build()
 	if nextCursor != nil {
 		token, err := nextCursor.Encode()
 		if err != nil {
@@ -162,7 +162,7 @@ func (s *server) GetEventExplorer(
 			telemetry.RecordError(ctx, err)
 			return nil, connect.NewError(connect.CodeInternal, errors.New("internal error"))
 		}
-		resp.NextPageToken = proto.String(token)
+		resp.SetNextPageToken(token)
 	}
 
 	return connect.NewResponse(resp), nil
@@ -192,7 +192,7 @@ func eventsToProto(ctx context.Context, evts []events.Event, projectID string) (
 			telemetry.RecordError(ctx, err)
 			return nil, connect.NewError(connect.CodeInternal, errors.New("internal error"))
 		}
-		protoEvents[i] = &activityv1.ActivityEvent{
+		protoEvents[i] = activityv1.ActivityEvent_builder{
 			EventId:          proto.String(e.EventID),
 			Kind:             proto.String(e.Kind),
 			DistinctId:       proto.String(e.DistinctID),
@@ -200,7 +200,7 @@ func eventsToProto(ctx context.Context, evts []events.Event, projectID string) (
 			SessionId:        proto.String(e.SessionID),
 			AutoProperties:   autoProps,
 			CustomProperties: customProps,
-		}
+		}.Build()
 	}
 	return protoEvents, nil
 }
@@ -227,10 +227,10 @@ func (s *server) GetActivityHeatmap(
 	tr := req.Msg.GetTimeRange()
 	if tr == nil {
 		now := time.Now().UTC()
-		tr = &commonv1.TimeRange{
+		tr = commonv1.TimeRange_builder{
 			From: timestamppb.New(now.AddDate(0, 0, -events.DefaultHeatmapDays)),
 			To:   timestamppb.New(now),
-		}
+		}.Build()
 	}
 
 	days, err := s.eventsReader.GetActivityHeatmap(ctx, events.ActivityHeatmapParams{
@@ -245,10 +245,10 @@ func (s *server) GetActivityHeatmap(
 
 	heatmapDays := make([]*activityv1.HeatmapDay, len(days))
 	for i, d := range days {
-		heatmapDays[i] = &activityv1.HeatmapDay{Date: proto.String(d.Date), Count: proto.Int64(d.Count)}
+		heatmapDays[i] = activityv1.HeatmapDay_builder{Date: proto.String(d.Date), Count: proto.Int64(d.Count)}.Build()
 	}
 
-	return connect.NewResponse(&activityv1.GetActivityHeatmapResponse{Days: heatmapDays}), nil
+	return connect.NewResponse(activityv1.GetActivityHeatmapResponse_builder{Days: heatmapDays}.Build()), nil
 }
 
 func profileSessionSort(sort activityv1.ProfileSessionSort) events.ProfileSessionSort {
@@ -303,11 +303,11 @@ func (s *server) GetProfileSessions(
 		return nil, connect.NewError(connect.CodeInternal, errors.New("internal error"))
 	}
 
-	resp := &activityv1.GetProfileSessionsResponse{
+	resp := activityv1.GetProfileSessionsResponse_builder{
 		Sessions: make([]*activityv1.ProfileSession, len(sessions)),
-	}
+	}.Build()
 	for i, sess := range sessions {
-		resp.Sessions[i] = &activityv1.ProfileSession{
+		resp.GetSessions()[i] = activityv1.ProfileSession_builder{
 			SessionId:  proto.String(sess.SessionID),
 			StartedAt:  timestamppb.New(sess.StartedAt),
 			EndedAt:    timestamppb.New(sess.EndedAt),
@@ -317,7 +317,7 @@ func (s *server) GetProfileSessions(
 			Device:     proto.String(sess.Device),
 			Platform:   proto.String(sess.Platform),
 			Bot:        proto.Bool(sess.Bot),
-		}
+		}.Build()
 	}
 	if nextCursor != nil {
 		token, err := nextCursor.Encode()
@@ -326,7 +326,7 @@ func (s *server) GetProfileSessions(
 			telemetry.RecordError(ctx, err)
 			return nil, connect.NewError(connect.CodeInternal, errors.New("internal error"))
 		}
-		resp.NextPageToken = proto.String(token)
+		resp.SetNextPageToken(token)
 	}
 
 	return connect.NewResponse(resp), nil
@@ -357,7 +357,7 @@ func (s *server) GetProfileStats(
 	resp := &activityv1.GetProfileStatsResponse{}
 
 	if stats != nil {
-		resp.Stats = &activityv1.ProfileStats{
+		resp.SetStats(activityv1.ProfileStats_builder{
 			FirstSeen:      timestamppb.New(stats.FirstSeen),
 			LastSeen:       timestamppb.New(stats.LastSeen),
 			TotalEvents:    proto.Int64(stats.TotalEvents),
@@ -368,12 +368,12 @@ func (s *server) GetProfileStats(
 			Device:         proto.String(stats.Device),
 			Country:        proto.String(stats.Country),
 			City:           proto.String(stats.City),
-		}
+		}.Build())
 	}
 
-	resp.Heatmap = make([]*activityv1.HeatmapDay, len(heatmap))
+	resp.SetHeatmap(make([]*activityv1.HeatmapDay, len(heatmap)))
 	for i, d := range heatmap {
-		resp.Heatmap[i] = &activityv1.HeatmapDay{Date: proto.String(d.Date), Count: proto.Int64(d.Count)}
+		resp.GetHeatmap()[i] = activityv1.HeatmapDay_builder{Date: proto.String(d.Date), Count: proto.Int64(d.Count)}.Build()
 	}
 
 	profile, err := s.profilesRead.GetProfileByIDAndProjectID(ctx, dbread.GetProfileByIDAndProjectIDParams{
@@ -398,7 +398,7 @@ func (s *server) GetProfileStats(
 			telemetry.RecordError(ctx, err)
 			return nil, connect.NewError(connect.CodeInternal, errors.New("internal error"))
 		}
-		resp.Properties = props
+		resp.SetProperties(props)
 	}
 
 	return connect.NewResponse(resp), nil
@@ -447,5 +447,5 @@ func (s *server) GetPropertyValues(
 		return nil, connect.NewError(connect.CodeInternal, errors.New("internal error"))
 	}
 
-	return connect.NewResponse(&activityv1.GetPropertyValuesResponse{Values: values}), nil
+	return connect.NewResponse(activityv1.GetPropertyValuesResponse_builder{Values: values}.Build()), nil
 }

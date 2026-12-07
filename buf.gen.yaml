@@ -1,8 +1,8 @@
 version: v2
 clean: true
 plugins:
-  # Go plugins (existing)
-  - local: ["go", "tool", "protoc-gen-go"]
+  # Use the Opaque API internally while published schemas retain the Open Struct API.
+  - local: ["go", "tool", "protoc-gen-go-opaque"]
     out: internal/gen/proto
     opt: paths=source_relative
   - local: ["go", "tool", "protoc-gen-connect-go"]

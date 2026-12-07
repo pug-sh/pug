@@ -360,7 +360,7 @@ func buildUpsertData(ctx context.Context, profileID, projectID, externalID strin
 			With("profile_id", profileID)
 	}
 
-	upsertMsg := &workerprofilesv1.ProfileUpsertMessage{
+	upsertMsg := workerprofilesv1.ProfileUpsertMessage_builder{
 		ProfileId:  proto.String(profileID),
 		ProjectId:  proto.String(projectID),
 		ExternalId: proto.String(externalID),
@@ -368,7 +368,7 @@ func buildUpsertData(ctx context.Context, profileID, projectID, externalID strin
 		IsDeleted:  proto.Bool(isDeleted),
 		CreateTime: timestamppb.New(createTime),
 		UpdateTime: timestamppb.New(updateTime),
-	}
+	}.Build()
 
 	if err := protovalidate.Validate(upsertMsg); err != nil {
 		slog.ErrorContext(ctx, "constructed invalid upsert message", slogx.Error(err),
@@ -396,12 +396,12 @@ func buildUpsertData(ctx context.Context, profileID, projectID, externalID strin
 // Returns the serialized bytes ready for NATS publish, or a PermanentError
 // if the message is invalid.
 func buildAliasData(ctx context.Context, anonymousID, targetID, externalID, projectID string) ([]byte, error) {
-	aliasMsg := &workerprofilesv1.ProfileAliasMessage{
+	aliasMsg := workerprofilesv1.ProfileAliasMessage_builder{
 		AliasId:    proto.String(anonymousID),
 		ProfileId:  proto.String(targetID),
 		ExternalId: proto.String(externalID),
 		ProjectId:  proto.String(projectID),
-	}
+	}.Build()
 
 	if err := protovalidate.Validate(aliasMsg); err != nil {
 		slog.ErrorContext(ctx, "constructed invalid alias message", slogx.Error(err),

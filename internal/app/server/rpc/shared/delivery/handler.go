@@ -45,7 +45,7 @@ func (s *Server) RecordEvent(
 	}
 
 	// Create delivery event message for NATS
-	msg := &deliveryv1.DeliveryEventMessage{
+	msg := deliveryv1.DeliveryEventMessage_builder{
 		ProjectId:      proto.String(projectID),
 		CampaignId:     proto.String(req.Msg.GetCampaignId()),
 		MessageId:      proto.String(req.Msg.GetMessageId()),
@@ -54,7 +54,7 @@ func (s *Server) RecordEvent(
 		Platform:       req.Msg.GetPlatform().Enum(),
 		EventTimestamp: eventTimestamp,
 		Metadata:       req.Msg.GetMetadata(),
-	}
+	}.Build()
 
 	data, err := proto.Marshal(msg)
 	if err != nil {
@@ -70,12 +70,12 @@ func (s *Server) RecordEvent(
 		return nil, connect.NewError(connect.CodeUnavailable, errors.New("failed to process request"))
 	}
 
-	return connect.NewResponse(&deliveryv1.RecordEventResponse{
+	return connect.NewResponse(deliveryv1.RecordEventResponse_builder{
 		Success:           proto.Bool(true),
 		Message:           proto.String("Successfully recorded delivery event"),
 		ShouldRetry:       proto.Bool(false),
 		RetryAfterSeconds: proto.Int32(0),
-	}), nil
+	}.Build()), nil
 }
 
 // NewServer creates a new Delivery service server

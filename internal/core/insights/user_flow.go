@@ -328,11 +328,11 @@ func GroupUserFlowResult(_ context.Context, rows []UserFlowRow, maxNodes, maxLin
 
 	protoLinks := make([]*insightsv1.UserFlowLink, 0, len(links))
 	for _, l := range links {
-		protoLinks = append(protoLinks, &insightsv1.UserFlowLink{
+		protoLinks = append(protoLinks, insightsv1.UserFlowLink_builder{
 			Source: proto.String(idByRef[l.source]),
 			Target: proto.String(idByRef[l.target]),
 			Value:  proto.Int64(l.value),
-		})
+		}.Build())
 	}
 
 	// Emit nodes in layout order: depth asc, then weight desc / label asc within a
@@ -352,13 +352,13 @@ func GroupUserFlowResult(_ context.Context, rows []UserFlowRow, maxNodes, maxLin
 
 	protoNodes := make([]*insightsv1.UserFlowNode, 0, len(refs))
 	for _, ref := range refs {
-		protoNodes = append(protoNodes, &insightsv1.UserFlowNode{
+		protoNodes = append(protoNodes, insightsv1.UserFlowNode_builder{
 			Id:       proto.String(idByRef[ref]),
 			IsOthers: proto.Bool(ref.others),
 			Depth:    proto.Int32(ref.depth),
 			Label:    proto.String(ref.label),
-		})
+		}.Build())
 	}
 
-	return &insightsv1.UserFlowResult{Nodes: protoNodes, Links: protoLinks}
+	return insightsv1.UserFlowResult_builder{Nodes: protoNodes, Links: protoLinks}.Build()
 }

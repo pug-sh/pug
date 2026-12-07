@@ -11,7 +11,7 @@ import (
 
 func TestExcludeCookielessForAgg(t *testing.T) {
 	spec := &insightsv1.InsightQuerySpec{}
-	inc := &insightsv1.InsightQuerySpec{IncludeCookieless: proto.Bool(true)}
+	inc := insightsv1.InsightQuerySpec_builder{IncludeCookieless: proto.Bool(true)}.Build()
 	cases := []struct {
 		name string
 		spec *insightsv1.InsightQuerySpec
@@ -39,7 +39,7 @@ func TestExcludeCookielessForPersons(t *testing.T) {
 	if !excludeCookielessForPersons(&insightsv1.InsightQuerySpec{}) {
 		t.Error("person-based insights must exclude by default")
 	}
-	if excludeCookielessForPersons(&insightsv1.InsightQuerySpec{IncludeCookieless: proto.Bool(true)}) {
+	if excludeCookielessForPersons(insightsv1.InsightQuerySpec_builder{IncludeCookieless: proto.Bool(true)}.Build()) {
 		t.Error("toggle must lift person-based exclusion")
 	}
 }
@@ -95,7 +95,7 @@ func TestExcludeCookielessForAgg_IsExhaustive(t *testing.T) {
 
 	// The toggle must re-admit cookieless ids for every aggregation, including
 	// the ones that exclude by default.
-	on := &insightsv1.InsightQuerySpec{IncludeCookieless: proto.Bool(true)}
+	on := insightsv1.InsightQuerySpec_builder{IncludeCookieless: proto.Bool(true)}.Build()
 	for num, name := range insightsv1.AggregationType_name {
 		if excludeCookielessForAgg(on, insightsv1.AggregationType(num)) {
 			t.Errorf("include_cookieless=true must admit cookieless ids for %s", name)

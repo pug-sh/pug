@@ -33,10 +33,10 @@ func NewPublisher(producer jetstream.JetStream) *Publisher {
 }
 
 func (p *Publisher) Publish(ctx context.Context, projectID string, events []*eventsv1.Event) error {
-	batch := &eventsv1.EventBatch{
+	batch := eventsv1.EventBatch_builder{
 		ProjectId: &projectID,
 		Events:    events,
-	}
+	}.Build()
 
 	if err := protovalidate.Validate(batch); err != nil {
 		slog.ErrorContext(ctx, "event batch validation failed", slogx.Error(err), slog.String("project_id", projectID))

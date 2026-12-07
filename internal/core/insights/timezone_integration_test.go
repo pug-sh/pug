@@ -47,18 +47,18 @@ func TestIntegration_WeekAndMonthBucketsStartAtTheProjectsMidnight(t *testing.T)
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			resp, err := insights.ExecuteQuery(ctx, executor, projectID, &insightsv1.QueryRequest{
-				Spec: &insightsv1.InsightQuerySpec{
+			resp, err := insights.ExecuteQuery(ctx, executor, projectID, insightsv1.QueryRequest_builder{
+				Spec: insightsv1.InsightQuerySpec_builder{
 					InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(),
-					Events:      []*insightsv1.EventQuery{{Event: &commonv1.EventFilter{Kind: proto.String("page_view")}}},
-				},
-				TimeRange: &commonv1.TimeRange{
+					Events:      []*insightsv1.EventQuery{insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build()}.Build()},
+				}.Build(),
+				TimeRange: commonv1.TimeRange_builder{
 					From: timestamppb.New(time.Date(2024, 3, 1, 0, 0, 0, 0, time.UTC)),
 					To:   timestamppb.New(time.Date(2024, 4, 1, 0, 0, 0, 0, time.UTC)),
-				},
+				}.Build(),
 				Granularity: c.granularity.Enum(),
 				Timezone:    proto.String("Asia/Kolkata"),
-			}, time.Now())
+			}.Build(), time.Now())
 			if err != nil {
 				t.Fatalf("ExecuteQuery: %v", err)
 			}

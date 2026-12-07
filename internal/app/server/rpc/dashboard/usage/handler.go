@@ -63,21 +63,21 @@ func (s *Server) GetUsage(
 		return nil, internalErr()
 	}
 
-	resp := &usagev1.GetUsageResponse{
+	resp := usagev1.GetUsageResponse_builder{
 		Daily:       dailyToRPCMsgs(daily),
 		PeriodEnd:   timestamppb.New(periodEnd),
 		PeriodStart: timestamppb.New(periodStart),
-	}
+	}.Build()
 	// usage_computed_at and counted carry three states between them, so a client
 	// never has to compare the stamp against period_start: no stamp means the meter
 	// has never run, stamp alone means it has not reached this period yet, and both
 	// mean used_events is a real sum.
 	if !usage.UsageComputedAt.IsZero() {
-		resp.UsageComputedAt = timestamppb.New(usage.UsageComputedAt)
+		resp.SetUsageComputedAt(timestamppb.New(usage.UsageComputedAt))
 	}
 	if usage.Counted {
-		resp.Counted = proto.Bool(true)
-		resp.UsedEvents = proto.Int64(usage.EventCount)
+		resp.SetCounted(true)
+		resp.SetUsedEvents(usage.EventCount)
 	}
 	return connect.NewResponse(resp), nil
 }
@@ -85,11 +85,11 @@ func (s *Server) GetUsage(
 func dailyToRPCMsgs(daily []coreusage.DailyUsage) []*usagev1.UsageDay {
 	out := make([]*usagev1.UsageDay, 0, len(daily))
 	for _, d := range daily {
-		out = append(out, &usagev1.UsageDay{
+		out = append(out, usagev1.UsageDay_builder{
 			Day:        timestamppb.New(d.Day),
 			EventCount: proto.Int64(d.EventCount),
 			ProjectId:  proto.String(d.ProjectID),
-		})
+		}.Build())
 	}
 	return out
 }

@@ -98,15 +98,15 @@ func (s *server) Get(ctx context.Context, req *connect.Request[orgemailproviders
 		return nil, connect.NewError(connect.CodeInternal, errors.New("internal error"))
 	}
 
-	resp := &orgemailprovidersv1.GetResponse{
+	resp := orgemailprovidersv1.GetResponse_builder{
 		Kind:           protoKind.Enum(),
 		FromAddress:    &row.FromAddress,
 		RedactedSecret: &redacted,
 		UpdateTime:     timestamppb.New(row.UpdateTime.Time),
-	}
+	}.Build()
 	if row.ReplyTo.Valid {
 		v := row.ReplyTo.String
-		resp.ReplyTo = &v
+		resp.SetReplyTo(v)
 	}
 	return connect.NewResponse(resp), nil
 }
@@ -168,9 +168,9 @@ func (s *server) Set(ctx context.Context, req *connect.Request[orgemailproviders
 		}
 	}
 
-	return connect.NewResponse(&orgemailprovidersv1.SetResponse{
+	return connect.NewResponse(orgemailprovidersv1.SetResponse_builder{
 		UpdateTime: timestamppb.New(row.UpdateTime.Time),
-	}), nil
+	}.Build()), nil
 }
 
 func (s *server) Remove(ctx context.Context, req *connect.Request[orgemailprovidersv1.RemoveRequest]) (*connect.Response[orgemailprovidersv1.RemoveResponse], error) {
@@ -226,12 +226,12 @@ func (s *server) SendTest(ctx context.Context, req *connect.Request[orgemailprov
 			telemetry.RecordError(ctx, err)
 		}
 		errMsg := classifySendTestError(err)
-		return connect.NewResponse(&orgemailprovidersv1.SendTestResponse{
+		return connect.NewResponse(orgemailprovidersv1.SendTestResponse_builder{
 			Success:      boolPtr(false),
 			ErrorMessage: &errMsg,
-		}), nil
+		}.Build()), nil
 	}
-	return connect.NewResponse(&orgemailprovidersv1.SendTestResponse{Success: boolPtr(true)}), nil
+	return connect.NewResponse(orgemailprovidersv1.SendTestResponse_builder{Success: boolPtr(true)}.Build()), nil
 }
 
 // classifySendTestError converts a raw resolver/provider error into a

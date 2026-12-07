@@ -344,10 +344,10 @@ func buildTrends(req *insightsv1.QueryRequest, projectID string) (*chq.Query, er
 
 func normalizeTrendsEvents(events []*insightsv1.EventQuery) []*insightsv1.EventQuery {
 	if len(events) == 0 {
-		return []*insightsv1.EventQuery{{
+		return []*insightsv1.EventQuery{insightsv1.EventQuery_builder{
 			Event:       &commonv1.EventFilter{},
 			Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum(),
-		}}
+		}.Build()}
 	}
 	return events
 }

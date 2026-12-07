@@ -14,7 +14,6 @@ import (
 	structpb "google.golang.org/protobuf/types/known/structpb"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
-	sync "sync"
 	unsafe "unsafe"
 )
 
@@ -78,33 +77,20 @@ func (x ProfileSessionSort) Number() protoreflect.EnumNumber {
 	return protoreflect.EnumNumber(x)
 }
 
-// Deprecated: Use ProfileSessionSort.Descriptor instead.
-func (ProfileSessionSort) EnumDescriptor() ([]byte, []int) {
-	return file_shared_activity_v1_activity_proto_rawDescGZIP(), []int{0}
-}
-
 type GetActivityFeedRequest struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Required. The profile ID to fetch events for.
-	DistinctId *string `protobuf:"bytes,1,opt,name=distinct_id,json=distinctId" json:"distinct_id,omitempty"`
-	// Optional. Filter by session. Empty means all sessions.
-	SessionId *string `protobuf:"bytes,2,opt,name=session_id,json=sessionId" json:"session_id,omitempty"`
-	// Optional. Restrict to events within this time window.
-	TimeRange *v1.TimeRange `protobuf:"bytes,3,opt,name=time_range,json=timeRange" json:"time_range,omitempty"`
-	// Optional. Filter by event properties (auto or custom).
-	PropertyFilters []*v1.PropertyFilter `protobuf:"bytes,4,rep,name=property_filters,json=propertyFilters" json:"property_filters,omitempty"`
-	// 0 means server default (100). Max 1000.
-	PageSize *int32 `protobuf:"varint,5,opt,name=page_size,json=pageSize" json:"page_size,omitempty"`
-	// Opaque cursor from a previous response's next_page_token. Empty for the first page.
-	PageToken *string `protobuf:"bytes,6,opt,name=page_token,json=pageToken" json:"page_token,omitempty"`
-	// Optional. Filter by multiple event types with per-event property filters.
-	Events []*v1.EventFilter `protobuf:"bytes,7,rep,name=events" json:"events,omitempty"`
-	// Optional. Traffic tagged as automated at ingest ($bot, set only on web events
-	// from a public key: a known crawler, a datacenter network or headless Chrome's
-	// 800x600 screen) is EXCLUDED by default. Set true to include bots.
-	IncludeBots   *bool `protobuf:"varint,8,opt,name=include_bots,json=includeBots" json:"include_bots,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                      protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_DistinctId      *string                `protobuf:"bytes,1,opt,name=distinct_id,json=distinctId"`
+	xxx_hidden_SessionId       *string                `protobuf:"bytes,2,opt,name=session_id,json=sessionId"`
+	xxx_hidden_TimeRange       *v1.TimeRange          `protobuf:"bytes,3,opt,name=time_range,json=timeRange"`
+	xxx_hidden_PropertyFilters *[]*v1.PropertyFilter  `protobuf:"bytes,4,rep,name=property_filters,json=propertyFilters"`
+	xxx_hidden_PageSize        int32                  `protobuf:"varint,5,opt,name=page_size,json=pageSize"`
+	xxx_hidden_PageToken       *string                `protobuf:"bytes,6,opt,name=page_token,json=pageToken"`
+	xxx_hidden_Events          *[]*v1.EventFilter     `protobuf:"bytes,7,rep,name=events"`
+	xxx_hidden_IncludeBots     bool                   `protobuf:"varint,8,opt,name=include_bots,json=includeBots"`
+	XXX_raceDetectHookData     protoimpl.RaceDetectHookData
+	XXX_presence               [1]uint32
+	unknownFields              protoimpl.UnknownFields
+	sizeCache                  protoimpl.SizeCache
 }
 
 func (x *GetActivityFeedRequest) Reset() {
@@ -132,81 +118,249 @@ func (x *GetActivityFeedRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use GetActivityFeedRequest.ProtoReflect.Descriptor instead.
-func (*GetActivityFeedRequest) Descriptor() ([]byte, []int) {
-	return file_shared_activity_v1_activity_proto_rawDescGZIP(), []int{0}
-}
-
 func (x *GetActivityFeedRequest) GetDistinctId() string {
-	if x != nil && x.DistinctId != nil {
-		return *x.DistinctId
+	if x != nil {
+		if x.xxx_hidden_DistinctId != nil {
+			return *x.xxx_hidden_DistinctId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *GetActivityFeedRequest) GetSessionId() string {
-	if x != nil && x.SessionId != nil {
-		return *x.SessionId
+	if x != nil {
+		if x.xxx_hidden_SessionId != nil {
+			return *x.xxx_hidden_SessionId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *GetActivityFeedRequest) GetTimeRange() *v1.TimeRange {
 	if x != nil {
-		return x.TimeRange
+		return x.xxx_hidden_TimeRange
 	}
 	return nil
 }
 
 func (x *GetActivityFeedRequest) GetPropertyFilters() []*v1.PropertyFilter {
 	if x != nil {
-		return x.PropertyFilters
+		if x.xxx_hidden_PropertyFilters != nil {
+			return *x.xxx_hidden_PropertyFilters
+		}
 	}
 	return nil
 }
 
 func (x *GetActivityFeedRequest) GetPageSize() int32 {
-	if x != nil && x.PageSize != nil {
-		return *x.PageSize
+	if x != nil {
+		return x.xxx_hidden_PageSize
 	}
 	return 0
 }
 
 func (x *GetActivityFeedRequest) GetPageToken() string {
-	if x != nil && x.PageToken != nil {
-		return *x.PageToken
+	if x != nil {
+		if x.xxx_hidden_PageToken != nil {
+			return *x.xxx_hidden_PageToken
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *GetActivityFeedRequest) GetEvents() []*v1.EventFilter {
 	if x != nil {
-		return x.Events
+		if x.xxx_hidden_Events != nil {
+			return *x.xxx_hidden_Events
+		}
 	}
 	return nil
 }
 
 func (x *GetActivityFeedRequest) GetIncludeBots() bool {
-	if x != nil && x.IncludeBots != nil {
-		return *x.IncludeBots
+	if x != nil {
+		return x.xxx_hidden_IncludeBots
 	}
 	return false
 }
 
+func (x *GetActivityFeedRequest) SetDistinctId(v string) {
+	x.xxx_hidden_DistinctId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 8)
+}
+
+func (x *GetActivityFeedRequest) SetSessionId(v string) {
+	x.xxx_hidden_SessionId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 8)
+}
+
+func (x *GetActivityFeedRequest) SetTimeRange(v *v1.TimeRange) {
+	x.xxx_hidden_TimeRange = v
+}
+
+func (x *GetActivityFeedRequest) SetPropertyFilters(v []*v1.PropertyFilter) {
+	x.xxx_hidden_PropertyFilters = &v
+}
+
+func (x *GetActivityFeedRequest) SetPageSize(v int32) {
+	x.xxx_hidden_PageSize = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 8)
+}
+
+func (x *GetActivityFeedRequest) SetPageToken(v string) {
+	x.xxx_hidden_PageToken = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 8)
+}
+
+func (x *GetActivityFeedRequest) SetEvents(v []*v1.EventFilter) {
+	x.xxx_hidden_Events = &v
+}
+
+func (x *GetActivityFeedRequest) SetIncludeBots(v bool) {
+	x.xxx_hidden_IncludeBots = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 7, 8)
+}
+
+func (x *GetActivityFeedRequest) HasDistinctId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *GetActivityFeedRequest) HasSessionId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *GetActivityFeedRequest) HasTimeRange() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_TimeRange != nil
+}
+
+func (x *GetActivityFeedRequest) HasPageSize() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
+func (x *GetActivityFeedRequest) HasPageToken() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 5)
+}
+
+func (x *GetActivityFeedRequest) HasIncludeBots() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 7)
+}
+
+func (x *GetActivityFeedRequest) ClearDistinctId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_DistinctId = nil
+}
+
+func (x *GetActivityFeedRequest) ClearSessionId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_SessionId = nil
+}
+
+func (x *GetActivityFeedRequest) ClearTimeRange() {
+	x.xxx_hidden_TimeRange = nil
+}
+
+func (x *GetActivityFeedRequest) ClearPageSize() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_PageSize = 0
+}
+
+func (x *GetActivityFeedRequest) ClearPageToken() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 5)
+	x.xxx_hidden_PageToken = nil
+}
+
+func (x *GetActivityFeedRequest) ClearIncludeBots() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 7)
+	x.xxx_hidden_IncludeBots = false
+}
+
+type GetActivityFeedRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// Required. The profile ID to fetch events for.
+	DistinctId *string
+	// Optional. Filter by session. Empty means all sessions.
+	SessionId *string
+	// Optional. Restrict to events within this time window.
+	TimeRange *v1.TimeRange
+	// Optional. Filter by event properties (auto or custom).
+	PropertyFilters []*v1.PropertyFilter
+	// 0 means server default (100). Max 1000.
+	PageSize *int32
+	// Opaque cursor from a previous response's next_page_token. Empty for the first page.
+	PageToken *string
+	// Optional. Filter by multiple event types with per-event property filters.
+	Events []*v1.EventFilter
+	// Optional. Traffic tagged as automated at ingest ($bot, set only on web events
+	// from a public key: a known crawler, a datacenter network or headless Chrome's
+	// 800x600 screen) is EXCLUDED by default. Set true to include bots.
+	IncludeBots *bool
+}
+
+func (b0 GetActivityFeedRequest_builder) Build() *GetActivityFeedRequest {
+	m0 := &GetActivityFeedRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.DistinctId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 8)
+		x.xxx_hidden_DistinctId = b.DistinctId
+	}
+	if b.SessionId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 8)
+		x.xxx_hidden_SessionId = b.SessionId
+	}
+	x.xxx_hidden_TimeRange = b.TimeRange
+	x.xxx_hidden_PropertyFilters = &b.PropertyFilters
+	if b.PageSize != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 8)
+		x.xxx_hidden_PageSize = *b.PageSize
+	}
+	if b.PageToken != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 8)
+		x.xxx_hidden_PageToken = b.PageToken
+	}
+	x.xxx_hidden_Events = &b.Events
+	if b.IncludeBots != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 7, 8)
+		x.xxx_hidden_IncludeBots = *b.IncludeBots
+	}
+	return m0
+}
+
 type ActivityEvent struct {
-	state      protoimpl.MessageState `protogen:"open.v1"`
-	EventId    *string                `protobuf:"bytes,1,opt,name=event_id,json=eventId" json:"event_id,omitempty"`
-	Kind       *string                `protobuf:"bytes,2,opt,name=kind" json:"kind,omitempty"`
-	DistinctId *string                `protobuf:"bytes,3,opt,name=distinct_id,json=distinctId" json:"distinct_id,omitempty"`
-	OccurTime  *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=occur_time,json=occurTime" json:"occur_time,omitempty"`
-	// May be empty if no session was active.
-	SessionId *string `protobuf:"bytes,5,opt,name=session_id,json=sessionId" json:"session_id,omitempty"`
-	// System-enriched properties (geo, user-agent, etc.).
-	AutoProperties *structpb.Struct `protobuf:"bytes,6,opt,name=auto_properties,json=autoProperties" json:"auto_properties,omitempty"`
-	// Client-supplied custom properties.
-	CustomProperties *structpb.Struct `protobuf:"bytes,7,opt,name=custom_properties,json=customProperties" json:"custom_properties,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	state                       protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_EventId          *string                `protobuf:"bytes,1,opt,name=event_id,json=eventId"`
+	xxx_hidden_Kind             *string                `protobuf:"bytes,2,opt,name=kind"`
+	xxx_hidden_DistinctId       *string                `protobuf:"bytes,3,opt,name=distinct_id,json=distinctId"`
+	xxx_hidden_OccurTime        *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=occur_time,json=occurTime"`
+	xxx_hidden_SessionId        *string                `protobuf:"bytes,5,opt,name=session_id,json=sessionId"`
+	xxx_hidden_AutoProperties   *structpb.Struct       `protobuf:"bytes,6,opt,name=auto_properties,json=autoProperties"`
+	xxx_hidden_CustomProperties *structpb.Struct       `protobuf:"bytes,7,opt,name=custom_properties,json=customProperties"`
+	XXX_raceDetectHookData      protoimpl.RaceDetectHookData
+	XXX_presence                [1]uint32
+	unknownFields               protoimpl.UnknownFields
+	sizeCache                   protoimpl.SizeCache
 }
 
 func (x *ActivityEvent) Reset() {
@@ -234,67 +388,229 @@ func (x *ActivityEvent) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ActivityEvent.ProtoReflect.Descriptor instead.
-func (*ActivityEvent) Descriptor() ([]byte, []int) {
-	return file_shared_activity_v1_activity_proto_rawDescGZIP(), []int{1}
-}
-
 func (x *ActivityEvent) GetEventId() string {
-	if x != nil && x.EventId != nil {
-		return *x.EventId
+	if x != nil {
+		if x.xxx_hidden_EventId != nil {
+			return *x.xxx_hidden_EventId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ActivityEvent) GetKind() string {
-	if x != nil && x.Kind != nil {
-		return *x.Kind
+	if x != nil {
+		if x.xxx_hidden_Kind != nil {
+			return *x.xxx_hidden_Kind
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ActivityEvent) GetDistinctId() string {
-	if x != nil && x.DistinctId != nil {
-		return *x.DistinctId
+	if x != nil {
+		if x.xxx_hidden_DistinctId != nil {
+			return *x.xxx_hidden_DistinctId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ActivityEvent) GetOccurTime() *timestamppb.Timestamp {
 	if x != nil {
-		return x.OccurTime
+		return x.xxx_hidden_OccurTime
 	}
 	return nil
 }
 
 func (x *ActivityEvent) GetSessionId() string {
-	if x != nil && x.SessionId != nil {
-		return *x.SessionId
+	if x != nil {
+		if x.xxx_hidden_SessionId != nil {
+			return *x.xxx_hidden_SessionId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ActivityEvent) GetAutoProperties() *structpb.Struct {
 	if x != nil {
-		return x.AutoProperties
+		return x.xxx_hidden_AutoProperties
 	}
 	return nil
 }
 
 func (x *ActivityEvent) GetCustomProperties() *structpb.Struct {
 	if x != nil {
-		return x.CustomProperties
+		return x.xxx_hidden_CustomProperties
 	}
 	return nil
 }
 
+func (x *ActivityEvent) SetEventId(v string) {
+	x.xxx_hidden_EventId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 7)
+}
+
+func (x *ActivityEvent) SetKind(v string) {
+	x.xxx_hidden_Kind = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 7)
+}
+
+func (x *ActivityEvent) SetDistinctId(v string) {
+	x.xxx_hidden_DistinctId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 7)
+}
+
+func (x *ActivityEvent) SetOccurTime(v *timestamppb.Timestamp) {
+	x.xxx_hidden_OccurTime = v
+}
+
+func (x *ActivityEvent) SetSessionId(v string) {
+	x.xxx_hidden_SessionId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 7)
+}
+
+func (x *ActivityEvent) SetAutoProperties(v *structpb.Struct) {
+	x.xxx_hidden_AutoProperties = v
+}
+
+func (x *ActivityEvent) SetCustomProperties(v *structpb.Struct) {
+	x.xxx_hidden_CustomProperties = v
+}
+
+func (x *ActivityEvent) HasEventId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *ActivityEvent) HasKind() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *ActivityEvent) HasDistinctId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *ActivityEvent) HasOccurTime() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_OccurTime != nil
+}
+
+func (x *ActivityEvent) HasSessionId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
+func (x *ActivityEvent) HasAutoProperties() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_AutoProperties != nil
+}
+
+func (x *ActivityEvent) HasCustomProperties() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_CustomProperties != nil
+}
+
+func (x *ActivityEvent) ClearEventId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_EventId = nil
+}
+
+func (x *ActivityEvent) ClearKind() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Kind = nil
+}
+
+func (x *ActivityEvent) ClearDistinctId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_DistinctId = nil
+}
+
+func (x *ActivityEvent) ClearOccurTime() {
+	x.xxx_hidden_OccurTime = nil
+}
+
+func (x *ActivityEvent) ClearSessionId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_SessionId = nil
+}
+
+func (x *ActivityEvent) ClearAutoProperties() {
+	x.xxx_hidden_AutoProperties = nil
+}
+
+func (x *ActivityEvent) ClearCustomProperties() {
+	x.xxx_hidden_CustomProperties = nil
+}
+
+type ActivityEvent_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	EventId    *string
+	Kind       *string
+	DistinctId *string
+	OccurTime  *timestamppb.Timestamp
+	// May be empty if no session was active.
+	SessionId *string
+	// System-enriched properties (geo, user-agent, etc.).
+	AutoProperties *structpb.Struct
+	// Client-supplied custom properties.
+	CustomProperties *structpb.Struct
+}
+
+func (b0 ActivityEvent_builder) Build() *ActivityEvent {
+	m0 := &ActivityEvent{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.EventId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 7)
+		x.xxx_hidden_EventId = b.EventId
+	}
+	if b.Kind != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 7)
+		x.xxx_hidden_Kind = b.Kind
+	}
+	if b.DistinctId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 7)
+		x.xxx_hidden_DistinctId = b.DistinctId
+	}
+	x.xxx_hidden_OccurTime = b.OccurTime
+	if b.SessionId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 7)
+		x.xxx_hidden_SessionId = b.SessionId
+	}
+	x.xxx_hidden_AutoProperties = b.AutoProperties
+	x.xxx_hidden_CustomProperties = b.CustomProperties
+	return m0
+}
+
 type GetActivityFeedResponse struct {
-	state  protoimpl.MessageState `protogen:"open.v1"`
-	Events []*ActivityEvent       `protobuf:"bytes,1,rep,name=events" json:"events,omitempty"`
-	// Empty when there are no more pages.
-	NextPageToken *string `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken" json:"next_page_token,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                    protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Events        *[]*ActivityEvent      `protobuf:"bytes,1,rep,name=events"`
+	xxx_hidden_NextPageToken *string                `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken"`
+	XXX_raceDetectHookData   protoimpl.RaceDetectHookData
+	XXX_presence             [1]uint32
+	unknownFields            protoimpl.UnknownFields
+	sizeCache                protoimpl.SizeCache
 }
 
 func (x *GetActivityFeedResponse) Reset() {
@@ -322,47 +638,80 @@ func (x *GetActivityFeedResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use GetActivityFeedResponse.ProtoReflect.Descriptor instead.
-func (*GetActivityFeedResponse) Descriptor() ([]byte, []int) {
-	return file_shared_activity_v1_activity_proto_rawDescGZIP(), []int{2}
-}
-
 func (x *GetActivityFeedResponse) GetEvents() []*ActivityEvent {
 	if x != nil {
-		return x.Events
+		if x.xxx_hidden_Events != nil {
+			return *x.xxx_hidden_Events
+		}
 	}
 	return nil
 }
 
 func (x *GetActivityFeedResponse) GetNextPageToken() string {
-	if x != nil && x.NextPageToken != nil {
-		return *x.NextPageToken
+	if x != nil {
+		if x.xxx_hidden_NextPageToken != nil {
+			return *x.xxx_hidden_NextPageToken
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *GetActivityFeedResponse) SetEvents(v []*ActivityEvent) {
+	x.xxx_hidden_Events = &v
+}
+
+func (x *GetActivityFeedResponse) SetNextPageToken(v string) {
+	x.xxx_hidden_NextPageToken = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *GetActivityFeedResponse) HasNextPageToken() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *GetActivityFeedResponse) ClearNextPageToken() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_NextPageToken = nil
+}
+
+type GetActivityFeedResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Events []*ActivityEvent
+	// Empty when there are no more pages.
+	NextPageToken *string
+}
+
+func (b0 GetActivityFeedResponse_builder) Build() *GetActivityFeedResponse {
+	m0 := &GetActivityFeedResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Events = &b.Events
+	if b.NextPageToken != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_NextPageToken = b.NextPageToken
+	}
+	return m0
+}
+
 type GetEventExplorerRequest struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Optional. Filter to a specific user. Empty means all users.
-	DistinctId *string `protobuf:"bytes,1,opt,name=distinct_id,json=distinctId" json:"distinct_id,omitempty"`
-	// Optional. Filter by session. Empty means all sessions.
-	SessionId *string `protobuf:"bytes,2,opt,name=session_id,json=sessionId" json:"session_id,omitempty"`
-	// Optional. Restrict to events within this time window.
-	TimeRange *v1.TimeRange `protobuf:"bytes,3,opt,name=time_range,json=timeRange" json:"time_range,omitempty"`
-	// Optional. Filter by event properties (auto or custom).
-	PropertyFilters []*v1.PropertyFilter `protobuf:"bytes,4,rep,name=property_filters,json=propertyFilters" json:"property_filters,omitempty"`
-	// 0 means server default (100). Max 1000.
-	PageSize *int32 `protobuf:"varint,5,opt,name=page_size,json=pageSize" json:"page_size,omitempty"`
-	// Opaque cursor from a previous response's next_page_token. Empty for the first page.
-	PageToken *string `protobuf:"bytes,6,opt,name=page_token,json=pageToken" json:"page_token,omitempty"`
-	// Optional. Filter by multiple event types with per-event property filters.
-	Events []*v1.EventFilter `protobuf:"bytes,7,rep,name=events" json:"events,omitempty"`
-	// Optional. Traffic tagged as automated at ingest ($bot, set only on web events
-	// from a public key: a known crawler, a datacenter network or headless Chrome's
-	// 800x600 screen) is EXCLUDED by default. Set true to include bots.
-	IncludeBots   *bool `protobuf:"varint,8,opt,name=include_bots,json=includeBots" json:"include_bots,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                      protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_DistinctId      *string                `protobuf:"bytes,1,opt,name=distinct_id,json=distinctId"`
+	xxx_hidden_SessionId       *string                `protobuf:"bytes,2,opt,name=session_id,json=sessionId"`
+	xxx_hidden_TimeRange       *v1.TimeRange          `protobuf:"bytes,3,opt,name=time_range,json=timeRange"`
+	xxx_hidden_PropertyFilters *[]*v1.PropertyFilter  `protobuf:"bytes,4,rep,name=property_filters,json=propertyFilters"`
+	xxx_hidden_PageSize        int32                  `protobuf:"varint,5,opt,name=page_size,json=pageSize"`
+	xxx_hidden_PageToken       *string                `protobuf:"bytes,6,opt,name=page_token,json=pageToken"`
+	xxx_hidden_Events          *[]*v1.EventFilter     `protobuf:"bytes,7,rep,name=events"`
+	xxx_hidden_IncludeBots     bool                   `protobuf:"varint,8,opt,name=include_bots,json=includeBots"`
+	XXX_raceDetectHookData     protoimpl.RaceDetectHookData
+	XXX_presence               [1]uint32
+	unknownFields              protoimpl.UnknownFields
+	sizeCache                  protoimpl.SizeCache
 }
 
 func (x *GetEventExplorerRequest) Reset() {
@@ -390,74 +739,244 @@ func (x *GetEventExplorerRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use GetEventExplorerRequest.ProtoReflect.Descriptor instead.
-func (*GetEventExplorerRequest) Descriptor() ([]byte, []int) {
-	return file_shared_activity_v1_activity_proto_rawDescGZIP(), []int{3}
-}
-
 func (x *GetEventExplorerRequest) GetDistinctId() string {
-	if x != nil && x.DistinctId != nil {
-		return *x.DistinctId
+	if x != nil {
+		if x.xxx_hidden_DistinctId != nil {
+			return *x.xxx_hidden_DistinctId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *GetEventExplorerRequest) GetSessionId() string {
-	if x != nil && x.SessionId != nil {
-		return *x.SessionId
+	if x != nil {
+		if x.xxx_hidden_SessionId != nil {
+			return *x.xxx_hidden_SessionId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *GetEventExplorerRequest) GetTimeRange() *v1.TimeRange {
 	if x != nil {
-		return x.TimeRange
+		return x.xxx_hidden_TimeRange
 	}
 	return nil
 }
 
 func (x *GetEventExplorerRequest) GetPropertyFilters() []*v1.PropertyFilter {
 	if x != nil {
-		return x.PropertyFilters
+		if x.xxx_hidden_PropertyFilters != nil {
+			return *x.xxx_hidden_PropertyFilters
+		}
 	}
 	return nil
 }
 
 func (x *GetEventExplorerRequest) GetPageSize() int32 {
-	if x != nil && x.PageSize != nil {
-		return *x.PageSize
+	if x != nil {
+		return x.xxx_hidden_PageSize
 	}
 	return 0
 }
 
 func (x *GetEventExplorerRequest) GetPageToken() string {
-	if x != nil && x.PageToken != nil {
-		return *x.PageToken
+	if x != nil {
+		if x.xxx_hidden_PageToken != nil {
+			return *x.xxx_hidden_PageToken
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *GetEventExplorerRequest) GetEvents() []*v1.EventFilter {
 	if x != nil {
-		return x.Events
+		if x.xxx_hidden_Events != nil {
+			return *x.xxx_hidden_Events
+		}
 	}
 	return nil
 }
 
 func (x *GetEventExplorerRequest) GetIncludeBots() bool {
-	if x != nil && x.IncludeBots != nil {
-		return *x.IncludeBots
+	if x != nil {
+		return x.xxx_hidden_IncludeBots
 	}
 	return false
 }
 
+func (x *GetEventExplorerRequest) SetDistinctId(v string) {
+	x.xxx_hidden_DistinctId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 8)
+}
+
+func (x *GetEventExplorerRequest) SetSessionId(v string) {
+	x.xxx_hidden_SessionId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 8)
+}
+
+func (x *GetEventExplorerRequest) SetTimeRange(v *v1.TimeRange) {
+	x.xxx_hidden_TimeRange = v
+}
+
+func (x *GetEventExplorerRequest) SetPropertyFilters(v []*v1.PropertyFilter) {
+	x.xxx_hidden_PropertyFilters = &v
+}
+
+func (x *GetEventExplorerRequest) SetPageSize(v int32) {
+	x.xxx_hidden_PageSize = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 8)
+}
+
+func (x *GetEventExplorerRequest) SetPageToken(v string) {
+	x.xxx_hidden_PageToken = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 8)
+}
+
+func (x *GetEventExplorerRequest) SetEvents(v []*v1.EventFilter) {
+	x.xxx_hidden_Events = &v
+}
+
+func (x *GetEventExplorerRequest) SetIncludeBots(v bool) {
+	x.xxx_hidden_IncludeBots = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 7, 8)
+}
+
+func (x *GetEventExplorerRequest) HasDistinctId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *GetEventExplorerRequest) HasSessionId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *GetEventExplorerRequest) HasTimeRange() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_TimeRange != nil
+}
+
+func (x *GetEventExplorerRequest) HasPageSize() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
+func (x *GetEventExplorerRequest) HasPageToken() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 5)
+}
+
+func (x *GetEventExplorerRequest) HasIncludeBots() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 7)
+}
+
+func (x *GetEventExplorerRequest) ClearDistinctId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_DistinctId = nil
+}
+
+func (x *GetEventExplorerRequest) ClearSessionId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_SessionId = nil
+}
+
+func (x *GetEventExplorerRequest) ClearTimeRange() {
+	x.xxx_hidden_TimeRange = nil
+}
+
+func (x *GetEventExplorerRequest) ClearPageSize() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_PageSize = 0
+}
+
+func (x *GetEventExplorerRequest) ClearPageToken() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 5)
+	x.xxx_hidden_PageToken = nil
+}
+
+func (x *GetEventExplorerRequest) ClearIncludeBots() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 7)
+	x.xxx_hidden_IncludeBots = false
+}
+
+type GetEventExplorerRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// Optional. Filter to a specific user. Empty means all users.
+	DistinctId *string
+	// Optional. Filter by session. Empty means all sessions.
+	SessionId *string
+	// Optional. Restrict to events within this time window.
+	TimeRange *v1.TimeRange
+	// Optional. Filter by event properties (auto or custom).
+	PropertyFilters []*v1.PropertyFilter
+	// 0 means server default (100). Max 1000.
+	PageSize *int32
+	// Opaque cursor from a previous response's next_page_token. Empty for the first page.
+	PageToken *string
+	// Optional. Filter by multiple event types with per-event property filters.
+	Events []*v1.EventFilter
+	// Optional. Traffic tagged as automated at ingest ($bot, set only on web events
+	// from a public key: a known crawler, a datacenter network or headless Chrome's
+	// 800x600 screen) is EXCLUDED by default. Set true to include bots.
+	IncludeBots *bool
+}
+
+func (b0 GetEventExplorerRequest_builder) Build() *GetEventExplorerRequest {
+	m0 := &GetEventExplorerRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.DistinctId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 8)
+		x.xxx_hidden_DistinctId = b.DistinctId
+	}
+	if b.SessionId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 8)
+		x.xxx_hidden_SessionId = b.SessionId
+	}
+	x.xxx_hidden_TimeRange = b.TimeRange
+	x.xxx_hidden_PropertyFilters = &b.PropertyFilters
+	if b.PageSize != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 8)
+		x.xxx_hidden_PageSize = *b.PageSize
+	}
+	if b.PageToken != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 8)
+		x.xxx_hidden_PageToken = b.PageToken
+	}
+	x.xxx_hidden_Events = &b.Events
+	if b.IncludeBots != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 7, 8)
+		x.xxx_hidden_IncludeBots = *b.IncludeBots
+	}
+	return m0
+}
+
 type GetEventExplorerResponse struct {
-	state  protoimpl.MessageState `protogen:"open.v1"`
-	Events []*ActivityEvent       `protobuf:"bytes,1,rep,name=events" json:"events,omitempty"`
-	// Empty when there are no more pages.
-	NextPageToken *string `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken" json:"next_page_token,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                    protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Events        *[]*ActivityEvent      `protobuf:"bytes,1,rep,name=events"`
+	xxx_hidden_NextPageToken *string                `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken"`
+	XXX_raceDetectHookData   protoimpl.RaceDetectHookData
+	XXX_presence             [1]uint32
+	unknownFields            protoimpl.UnknownFields
+	sizeCache                protoimpl.SizeCache
 }
 
 func (x *GetEventExplorerResponse) Reset() {
@@ -485,32 +1004,75 @@ func (x *GetEventExplorerResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use GetEventExplorerResponse.ProtoReflect.Descriptor instead.
-func (*GetEventExplorerResponse) Descriptor() ([]byte, []int) {
-	return file_shared_activity_v1_activity_proto_rawDescGZIP(), []int{4}
-}
-
 func (x *GetEventExplorerResponse) GetEvents() []*ActivityEvent {
 	if x != nil {
-		return x.Events
+		if x.xxx_hidden_Events != nil {
+			return *x.xxx_hidden_Events
+		}
 	}
 	return nil
 }
 
 func (x *GetEventExplorerResponse) GetNextPageToken() string {
-	if x != nil && x.NextPageToken != nil {
-		return *x.NextPageToken
+	if x != nil {
+		if x.xxx_hidden_NextPageToken != nil {
+			return *x.xxx_hidden_NextPageToken
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *GetEventExplorerResponse) SetEvents(v []*ActivityEvent) {
+	x.xxx_hidden_Events = &v
+}
+
+func (x *GetEventExplorerResponse) SetNextPageToken(v string) {
+	x.xxx_hidden_NextPageToken = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *GetEventExplorerResponse) HasNextPageToken() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *GetEventExplorerResponse) ClearNextPageToken() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_NextPageToken = nil
+}
+
+type GetEventExplorerResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Events []*ActivityEvent
+	// Empty when there are no more pages.
+	NextPageToken *string
+}
+
+func (b0 GetEventExplorerResponse_builder) Build() *GetEventExplorerResponse {
+	m0 := &GetEventExplorerResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Events = &b.Events
+	if b.NextPageToken != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_NextPageToken = b.NextPageToken
+	}
+	return m0
+}
+
 type GetPropertyValuesRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	PropertyKey   *string                `protobuf:"bytes,1,opt,name=property_key,json=propertyKey" json:"property_key,omitempty"`
-	Source        *v1.PropertySource     `protobuf:"varint,2,opt,name=source,enum=common.v1.PropertySource" json:"source,omitempty"`
-	EventKind     *string                `protobuf:"bytes,3,opt,name=event_kind,json=eventKind" json:"event_kind,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_PropertyKey *string                `protobuf:"bytes,1,opt,name=property_key,json=propertyKey"`
+	xxx_hidden_Source      v1.PropertySource      `protobuf:"varint,2,opt,name=source,enum=common.v1.PropertySource"`
+	xxx_hidden_EventKind   *string                `protobuf:"bytes,3,opt,name=event_kind,json=eventKind"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *GetPropertyValuesRequest) Reset() {
@@ -538,37 +1100,118 @@ func (x *GetPropertyValuesRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use GetPropertyValuesRequest.ProtoReflect.Descriptor instead.
-func (*GetPropertyValuesRequest) Descriptor() ([]byte, []int) {
-	return file_shared_activity_v1_activity_proto_rawDescGZIP(), []int{5}
-}
-
 func (x *GetPropertyValuesRequest) GetPropertyKey() string {
-	if x != nil && x.PropertyKey != nil {
-		return *x.PropertyKey
+	if x != nil {
+		if x.xxx_hidden_PropertyKey != nil {
+			return *x.xxx_hidden_PropertyKey
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *GetPropertyValuesRequest) GetSource() v1.PropertySource {
-	if x != nil && x.Source != nil {
-		return *x.Source
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 1) {
+			return x.xxx_hidden_Source
+		}
 	}
 	return v1.PropertySource(0)
 }
 
 func (x *GetPropertyValuesRequest) GetEventKind() string {
-	if x != nil && x.EventKind != nil {
-		return *x.EventKind
+	if x != nil {
+		if x.xxx_hidden_EventKind != nil {
+			return *x.xxx_hidden_EventKind
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *GetPropertyValuesRequest) SetPropertyKey(v string) {
+	x.xxx_hidden_PropertyKey = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
+}
+
+func (x *GetPropertyValuesRequest) SetSource(v v1.PropertySource) {
+	x.xxx_hidden_Source = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+}
+
+func (x *GetPropertyValuesRequest) SetEventKind(v string) {
+	x.xxx_hidden_EventKind = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 3)
+}
+
+func (x *GetPropertyValuesRequest) HasPropertyKey() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *GetPropertyValuesRequest) HasSource() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *GetPropertyValuesRequest) HasEventKind() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *GetPropertyValuesRequest) ClearPropertyKey() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_PropertyKey = nil
+}
+
+func (x *GetPropertyValuesRequest) ClearSource() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Source = v1.PropertySource_PROPERTY_SOURCE_UNSPECIFIED
+}
+
+func (x *GetPropertyValuesRequest) ClearEventKind() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_EventKind = nil
+}
+
+type GetPropertyValuesRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	PropertyKey *string
+	Source      *v1.PropertySource
+	EventKind   *string
+}
+
+func (b0 GetPropertyValuesRequest_builder) Build() *GetPropertyValuesRequest {
+	m0 := &GetPropertyValuesRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.PropertyKey != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
+		x.xxx_hidden_PropertyKey = b.PropertyKey
+	}
+	if b.Source != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
+		x.xxx_hidden_Source = *b.Source
+	}
+	if b.EventKind != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 3)
+		x.xxx_hidden_EventKind = b.EventKind
+	}
+	return m0
+}
+
 type GetPropertyValuesResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Values        []string               `protobuf:"bytes,1,rep,name=values" json:"values,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state             protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Values []string               `protobuf:"bytes,1,rep,name=values"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *GetPropertyValuesResponse) Reset() {
@@ -596,29 +1239,40 @@ func (x *GetPropertyValuesResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use GetPropertyValuesResponse.ProtoReflect.Descriptor instead.
-func (*GetPropertyValuesResponse) Descriptor() ([]byte, []int) {
-	return file_shared_activity_v1_activity_proto_rawDescGZIP(), []int{6}
-}
-
 func (x *GetPropertyValuesResponse) GetValues() []string {
 	if x != nil {
-		return x.Values
+		return x.xxx_hidden_Values
 	}
 	return nil
 }
 
+func (x *GetPropertyValuesResponse) SetValues(v []string) {
+	x.xxx_hidden_Values = v
+}
+
+type GetPropertyValuesResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Values []string
+}
+
+func (b0 GetPropertyValuesResponse_builder) Build() *GetPropertyValuesResponse {
+	m0 := &GetPropertyValuesResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Values = b.Values
+	return m0
+}
+
 type GetActivityHeatmapRequest struct {
-	state      protoimpl.MessageState `protogen:"open.v1"`
-	DistinctId *string                `protobuf:"bytes,1,opt,name=distinct_id,json=distinctId" json:"distinct_id,omitempty"`
-	// Optional. Defaults to the last 60 days when omitted.
-	TimeRange *v1.TimeRange `protobuf:"bytes,2,opt,name=time_range,json=timeRange" json:"time_range,omitempty"`
-	// Optional. Traffic tagged as automated at ingest ($bot, set only on web events
-	// from a public key: a known crawler, a datacenter network or headless Chrome's
-	// 800x600 screen) is EXCLUDED by default. Set true to include bots.
-	IncludeBots   *bool `protobuf:"varint,3,opt,name=include_bots,json=includeBots" json:"include_bots,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_DistinctId  *string                `protobuf:"bytes,1,opt,name=distinct_id,json=distinctId"`
+	xxx_hidden_TimeRange   *v1.TimeRange          `protobuf:"bytes,2,opt,name=time_range,json=timeRange"`
+	xxx_hidden_IncludeBots bool                   `protobuf:"varint,3,opt,name=include_bots,json=includeBots"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *GetActivityHeatmapRequest) Reset() {
@@ -646,40 +1300,116 @@ func (x *GetActivityHeatmapRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use GetActivityHeatmapRequest.ProtoReflect.Descriptor instead.
-func (*GetActivityHeatmapRequest) Descriptor() ([]byte, []int) {
-	return file_shared_activity_v1_activity_proto_rawDescGZIP(), []int{7}
-}
-
 func (x *GetActivityHeatmapRequest) GetDistinctId() string {
-	if x != nil && x.DistinctId != nil {
-		return *x.DistinctId
+	if x != nil {
+		if x.xxx_hidden_DistinctId != nil {
+			return *x.xxx_hidden_DistinctId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *GetActivityHeatmapRequest) GetTimeRange() *v1.TimeRange {
 	if x != nil {
-		return x.TimeRange
+		return x.xxx_hidden_TimeRange
 	}
 	return nil
 }
 
 func (x *GetActivityHeatmapRequest) GetIncludeBots() bool {
-	if x != nil && x.IncludeBots != nil {
-		return *x.IncludeBots
+	if x != nil {
+		return x.xxx_hidden_IncludeBots
 	}
 	return false
 }
 
+func (x *GetActivityHeatmapRequest) SetDistinctId(v string) {
+	x.xxx_hidden_DistinctId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
+}
+
+func (x *GetActivityHeatmapRequest) SetTimeRange(v *v1.TimeRange) {
+	x.xxx_hidden_TimeRange = v
+}
+
+func (x *GetActivityHeatmapRequest) SetIncludeBots(v bool) {
+	x.xxx_hidden_IncludeBots = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 3)
+}
+
+func (x *GetActivityHeatmapRequest) HasDistinctId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *GetActivityHeatmapRequest) HasTimeRange() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_TimeRange != nil
+}
+
+func (x *GetActivityHeatmapRequest) HasIncludeBots() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *GetActivityHeatmapRequest) ClearDistinctId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_DistinctId = nil
+}
+
+func (x *GetActivityHeatmapRequest) ClearTimeRange() {
+	x.xxx_hidden_TimeRange = nil
+}
+
+func (x *GetActivityHeatmapRequest) ClearIncludeBots() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_IncludeBots = false
+}
+
+type GetActivityHeatmapRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	DistinctId *string
+	// Optional. Defaults to the last 60 days when omitted.
+	TimeRange *v1.TimeRange
+	// Optional. Traffic tagged as automated at ingest ($bot, set only on web events
+	// from a public key: a known crawler, a datacenter network or headless Chrome's
+	// 800x600 screen) is EXCLUDED by default. Set true to include bots.
+	IncludeBots *bool
+}
+
+func (b0 GetActivityHeatmapRequest_builder) Build() *GetActivityHeatmapRequest {
+	m0 := &GetActivityHeatmapRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.DistinctId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
+		x.xxx_hidden_DistinctId = b.DistinctId
+	}
+	x.xxx_hidden_TimeRange = b.TimeRange
+	if b.IncludeBots != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 3)
+		x.xxx_hidden_IncludeBots = *b.IncludeBots
+	}
+	return m0
+}
+
 // HeatmapDay holds the event count for a single calendar day.
 type HeatmapDay struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Date in YYYY-MM-DD format (UTC).
-	Date          *string `protobuf:"bytes,1,opt,name=date" json:"date,omitempty"`
-	Count         *int64  `protobuf:"varint,2,opt,name=count" json:"count,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Date        *string                `protobuf:"bytes,1,opt,name=date"`
+	xxx_hidden_Count       int64                  `protobuf:"varint,2,opt,name=count"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *HeatmapDay) Reset() {
@@ -707,30 +1437,85 @@ func (x *HeatmapDay) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use HeatmapDay.ProtoReflect.Descriptor instead.
-func (*HeatmapDay) Descriptor() ([]byte, []int) {
-	return file_shared_activity_v1_activity_proto_rawDescGZIP(), []int{8}
-}
-
 func (x *HeatmapDay) GetDate() string {
-	if x != nil && x.Date != nil {
-		return *x.Date
+	if x != nil {
+		if x.xxx_hidden_Date != nil {
+			return *x.xxx_hidden_Date
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *HeatmapDay) GetCount() int64 {
-	if x != nil && x.Count != nil {
-		return *x.Count
+	if x != nil {
+		return x.xxx_hidden_Count
 	}
 	return 0
 }
 
+func (x *HeatmapDay) SetDate(v string) {
+	x.xxx_hidden_Date = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *HeatmapDay) SetCount(v int64) {
+	x.xxx_hidden_Count = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *HeatmapDay) HasDate() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *HeatmapDay) HasCount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *HeatmapDay) ClearDate() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Date = nil
+}
+
+func (x *HeatmapDay) ClearCount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Count = 0
+}
+
+type HeatmapDay_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// Date in YYYY-MM-DD format (UTC).
+	Date  *string
+	Count *int64
+}
+
+func (b0 HeatmapDay_builder) Build() *HeatmapDay {
+	m0 := &HeatmapDay{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Date != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_Date = b.Date
+	}
+	if b.Count != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_Count = *b.Count
+	}
+	return m0
+}
+
 type GetActivityHeatmapResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Days          []*HeatmapDay          `protobuf:"bytes,1,rep,name=days" json:"days,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state           protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Days *[]*HeatmapDay         `protobuf:"bytes,1,rep,name=days"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *GetActivityHeatmapResponse) Reset() {
@@ -758,42 +1543,45 @@ func (x *GetActivityHeatmapResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use GetActivityHeatmapResponse.ProtoReflect.Descriptor instead.
-func (*GetActivityHeatmapResponse) Descriptor() ([]byte, []int) {
-	return file_shared_activity_v1_activity_proto_rawDescGZIP(), []int{9}
-}
-
 func (x *GetActivityHeatmapResponse) GetDays() []*HeatmapDay {
 	if x != nil {
-		return x.Days
+		if x.xxx_hidden_Days != nil {
+			return *x.xxx_hidden_Days
+		}
 	}
 	return nil
 }
 
+func (x *GetActivityHeatmapResponse) SetDays(v []*HeatmapDay) {
+	x.xxx_hidden_Days = &v
+}
+
+type GetActivityHeatmapResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Days []*HeatmapDay
+}
+
+func (b0 GetActivityHeatmapResponse_builder) Build() *GetActivityHeatmapResponse {
+	m0 := &GetActivityHeatmapResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Days = &b.Days
+	return m0
+}
+
 type GetProfileSessionsRequest struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Required. The profile ID to list sessions for.
-	DistinctId *string `protobuf:"bytes,1,opt,name=distinct_id,json=distinctId" json:"distinct_id,omitempty"`
-	// 0 means server default (100). Values above 1000 are rejected.
-	PageSize *int32 `protobuf:"varint,2,opt,name=page_size,json=pageSize" json:"page_size,omitempty"`
-	// Opaque cursor from a previous response's next_page_token. Empty for the first page.
-	// A token is bound to the sort it was issued under, since the seek predicate is
-	// built from the ordering column; send the same sort back, or restart from an
-	// empty token to change it. It is not bound to the other fields — changing
-	// time_range or include_bots mid-pagination gives undefined paging.
-	PageToken *string `protobuf:"bytes,3,opt,name=page_token,json=pageToken" json:"page_token,omitempty"`
-	// Optional. Defaults to PROFILE_SESSION_SORT_STARTED_AT.
-	Sort *ProfileSessionSort `protobuf:"varint,4,opt,name=sort,enum=shared.activity.v1.ProfileSessionSort" json:"sort,omitempty"`
-	// Optional. Traffic tagged as automated at ingest ($bot, set only on web events
-	// from a public key: a known crawler, a datacenter network or headless Chrome's
-	// 800x600 screen) is EXCLUDED by default. Set true to include bots.
-	IncludeBots *bool `protobuf:"varint,5,opt,name=include_bots,json=includeBots" json:"include_bots,omitempty"`
-	// Optional. Restricts to sessions with an event in the window; omitted means the
-	// profile's whole history. Every page aggregates the window, so narrowing it is
-	// the only way to bound the read.
-	TimeRange     *v1.TimeRange `protobuf:"bytes,6,opt,name=time_range,json=timeRange" json:"time_range,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_DistinctId  *string                `protobuf:"bytes,1,opt,name=distinct_id,json=distinctId"`
+	xxx_hidden_PageSize    int32                  `protobuf:"varint,2,opt,name=page_size,json=pageSize"`
+	xxx_hidden_PageToken   *string                `protobuf:"bytes,3,opt,name=page_token,json=pageToken"`
+	xxx_hidden_Sort        ProfileSessionSort     `protobuf:"varint,4,opt,name=sort,enum=shared.activity.v1.ProfileSessionSort"`
+	xxx_hidden_IncludeBots bool                   `protobuf:"varint,5,opt,name=include_bots,json=includeBots"`
+	xxx_hidden_TimeRange   *v1.TimeRange          `protobuf:"bytes,6,opt,name=time_range,json=timeRange"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *GetProfileSessionsRequest) Reset() {
@@ -821,77 +1609,225 @@ func (x *GetProfileSessionsRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use GetProfileSessionsRequest.ProtoReflect.Descriptor instead.
-func (*GetProfileSessionsRequest) Descriptor() ([]byte, []int) {
-	return file_shared_activity_v1_activity_proto_rawDescGZIP(), []int{10}
-}
-
 func (x *GetProfileSessionsRequest) GetDistinctId() string {
-	if x != nil && x.DistinctId != nil {
-		return *x.DistinctId
+	if x != nil {
+		if x.xxx_hidden_DistinctId != nil {
+			return *x.xxx_hidden_DistinctId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *GetProfileSessionsRequest) GetPageSize() int32 {
-	if x != nil && x.PageSize != nil {
-		return *x.PageSize
+	if x != nil {
+		return x.xxx_hidden_PageSize
 	}
 	return 0
 }
 
 func (x *GetProfileSessionsRequest) GetPageToken() string {
-	if x != nil && x.PageToken != nil {
-		return *x.PageToken
+	if x != nil {
+		if x.xxx_hidden_PageToken != nil {
+			return *x.xxx_hidden_PageToken
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *GetProfileSessionsRequest) GetSort() ProfileSessionSort {
-	if x != nil && x.Sort != nil {
-		return *x.Sort
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 3) {
+			return x.xxx_hidden_Sort
+		}
 	}
 	return ProfileSessionSort_PROFILE_SESSION_SORT_UNSPECIFIED
 }
 
 func (x *GetProfileSessionsRequest) GetIncludeBots() bool {
-	if x != nil && x.IncludeBots != nil {
-		return *x.IncludeBots
+	if x != nil {
+		return x.xxx_hidden_IncludeBots
 	}
 	return false
 }
 
 func (x *GetProfileSessionsRequest) GetTimeRange() *v1.TimeRange {
 	if x != nil {
-		return x.TimeRange
+		return x.xxx_hidden_TimeRange
 	}
 	return nil
 }
 
+func (x *GetProfileSessionsRequest) SetDistinctId(v string) {
+	x.xxx_hidden_DistinctId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 6)
+}
+
+func (x *GetProfileSessionsRequest) SetPageSize(v int32) {
+	x.xxx_hidden_PageSize = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 6)
+}
+
+func (x *GetProfileSessionsRequest) SetPageToken(v string) {
+	x.xxx_hidden_PageToken = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 6)
+}
+
+func (x *GetProfileSessionsRequest) SetSort(v ProfileSessionSort) {
+	x.xxx_hidden_Sort = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 6)
+}
+
+func (x *GetProfileSessionsRequest) SetIncludeBots(v bool) {
+	x.xxx_hidden_IncludeBots = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 6)
+}
+
+func (x *GetProfileSessionsRequest) SetTimeRange(v *v1.TimeRange) {
+	x.xxx_hidden_TimeRange = v
+}
+
+func (x *GetProfileSessionsRequest) HasDistinctId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *GetProfileSessionsRequest) HasPageSize() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *GetProfileSessionsRequest) HasPageToken() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *GetProfileSessionsRequest) HasSort() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *GetProfileSessionsRequest) HasIncludeBots() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
+func (x *GetProfileSessionsRequest) HasTimeRange() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_TimeRange != nil
+}
+
+func (x *GetProfileSessionsRequest) ClearDistinctId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_DistinctId = nil
+}
+
+func (x *GetProfileSessionsRequest) ClearPageSize() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_PageSize = 0
+}
+
+func (x *GetProfileSessionsRequest) ClearPageToken() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_PageToken = nil
+}
+
+func (x *GetProfileSessionsRequest) ClearSort() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_Sort = ProfileSessionSort_PROFILE_SESSION_SORT_UNSPECIFIED
+}
+
+func (x *GetProfileSessionsRequest) ClearIncludeBots() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_IncludeBots = false
+}
+
+func (x *GetProfileSessionsRequest) ClearTimeRange() {
+	x.xxx_hidden_TimeRange = nil
+}
+
+type GetProfileSessionsRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// Required. The profile ID to list sessions for.
+	DistinctId *string
+	// 0 means server default (100). Values above 1000 are rejected.
+	PageSize *int32
+	// Opaque cursor from a previous response's next_page_token. Empty for the first page.
+	// A token is bound to the sort it was issued under, since the seek predicate is
+	// built from the ordering column; send the same sort back, or restart from an
+	// empty token to change it. It is not bound to the other fields — changing
+	// time_range or include_bots mid-pagination gives undefined paging.
+	PageToken *string
+	// Optional. Defaults to PROFILE_SESSION_SORT_STARTED_AT.
+	Sort *ProfileSessionSort
+	// Optional. Traffic tagged as automated at ingest ($bot, set only on web events
+	// from a public key: a known crawler, a datacenter network or headless Chrome's
+	// 800x600 screen) is EXCLUDED by default. Set true to include bots.
+	IncludeBots *bool
+	// Optional. Restricts to sessions with an event in the window; omitted means the
+	// profile's whole history. Every page aggregates the window, so narrowing it is
+	// the only way to bound the read.
+	TimeRange *v1.TimeRange
+}
+
+func (b0 GetProfileSessionsRequest_builder) Build() *GetProfileSessionsRequest {
+	m0 := &GetProfileSessionsRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.DistinctId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 6)
+		x.xxx_hidden_DistinctId = b.DistinctId
+	}
+	if b.PageSize != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 6)
+		x.xxx_hidden_PageSize = *b.PageSize
+	}
+	if b.PageToken != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 6)
+		x.xxx_hidden_PageToken = b.PageToken
+	}
+	if b.Sort != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 6)
+		x.xxx_hidden_Sort = *b.Sort
+	}
+	if b.IncludeBots != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 6)
+		x.xxx_hidden_IncludeBots = *b.IncludeBots
+	}
+	x.xxx_hidden_TimeRange = b.TimeRange
+	return m0
+}
+
 // ProfileSession is one session of a profile, aggregated over every event in it.
 type ProfileSession struct {
-	state     protoimpl.MessageState `protogen:"open.v1"`
-	SessionId *string                `protobuf:"bytes,1,opt,name=session_id,json=sessionId" json:"session_id,omitempty"`
-	// Time of the session's first event.
-	StartedAt *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=started_at,json=startedAt" json:"started_at,omitempty"`
-	// Time of the session's last event; equals started_at for a single-event session.
-	EndedAt *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=ended_at,json=endedAt" json:"ended_at,omitempty"`
-	// Events recorded in the session.
-	EventCount *int64 `protobuf:"varint,4,opt,name=event_count,json=eventCount" json:"event_count,omitempty"`
-	// Browser name from the session's latest event (e.g. "Chrome"). Empty if unavailable.
-	Browser *string `protobuf:"bytes,5,opt,name=browser" json:"browser,omitempty"`
-	// OS name from the session's latest event (e.g. "Mac OS X"). Empty if unavailable.
-	Os *string `protobuf:"bytes,6,opt,name=os" json:"os,omitempty"`
-	// Device model from the session's latest event (e.g. "iPhone"). Empty for desktop browsers.
-	Device *string `protobuf:"bytes,7,opt,name=device" json:"device,omitempty"`
-	// Platform from the session's latest event (e.g. "web", "ios"). Empty if unavailable.
-	Platform *string `protobuf:"bytes,8,opt,name=platform" json:"platform,omitempty"`
-	// True when EVERY event in the session was tagged as automated at ingest ($bot).
-	// Only ever true on a read that set include_bots, since a session with any tagged
-	// event is otherwise excluded.
-	Bot           *bool `protobuf:"varint,9,opt,name=bot" json:"bot,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_SessionId   *string                `protobuf:"bytes,1,opt,name=session_id,json=sessionId"`
+	xxx_hidden_StartedAt   *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=started_at,json=startedAt"`
+	xxx_hidden_EndedAt     *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=ended_at,json=endedAt"`
+	xxx_hidden_EventCount  int64                  `protobuf:"varint,4,opt,name=event_count,json=eventCount"`
+	xxx_hidden_Browser     *string                `protobuf:"bytes,5,opt,name=browser"`
+	xxx_hidden_Os          *string                `protobuf:"bytes,6,opt,name=os"`
+	xxx_hidden_Device      *string                `protobuf:"bytes,7,opt,name=device"`
+	xxx_hidden_Platform    *string                `protobuf:"bytes,8,opt,name=platform"`
+	xxx_hidden_Bot         bool                   `protobuf:"varint,9,opt,name=bot"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *ProfileSession) Reset() {
@@ -919,81 +1855,302 @@ func (x *ProfileSession) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ProfileSession.ProtoReflect.Descriptor instead.
-func (*ProfileSession) Descriptor() ([]byte, []int) {
-	return file_shared_activity_v1_activity_proto_rawDescGZIP(), []int{11}
-}
-
 func (x *ProfileSession) GetSessionId() string {
-	if x != nil && x.SessionId != nil {
-		return *x.SessionId
+	if x != nil {
+		if x.xxx_hidden_SessionId != nil {
+			return *x.xxx_hidden_SessionId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ProfileSession) GetStartedAt() *timestamppb.Timestamp {
 	if x != nil {
-		return x.StartedAt
+		return x.xxx_hidden_StartedAt
 	}
 	return nil
 }
 
 func (x *ProfileSession) GetEndedAt() *timestamppb.Timestamp {
 	if x != nil {
-		return x.EndedAt
+		return x.xxx_hidden_EndedAt
 	}
 	return nil
 }
 
 func (x *ProfileSession) GetEventCount() int64 {
-	if x != nil && x.EventCount != nil {
-		return *x.EventCount
+	if x != nil {
+		return x.xxx_hidden_EventCount
 	}
 	return 0
 }
 
 func (x *ProfileSession) GetBrowser() string {
-	if x != nil && x.Browser != nil {
-		return *x.Browser
+	if x != nil {
+		if x.xxx_hidden_Browser != nil {
+			return *x.xxx_hidden_Browser
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ProfileSession) GetOs() string {
-	if x != nil && x.Os != nil {
-		return *x.Os
+	if x != nil {
+		if x.xxx_hidden_Os != nil {
+			return *x.xxx_hidden_Os
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ProfileSession) GetDevice() string {
-	if x != nil && x.Device != nil {
-		return *x.Device
+	if x != nil {
+		if x.xxx_hidden_Device != nil {
+			return *x.xxx_hidden_Device
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ProfileSession) GetPlatform() string {
-	if x != nil && x.Platform != nil {
-		return *x.Platform
+	if x != nil {
+		if x.xxx_hidden_Platform != nil {
+			return *x.xxx_hidden_Platform
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ProfileSession) GetBot() bool {
-	if x != nil && x.Bot != nil {
-		return *x.Bot
+	if x != nil {
+		return x.xxx_hidden_Bot
 	}
 	return false
 }
 
+func (x *ProfileSession) SetSessionId(v string) {
+	x.xxx_hidden_SessionId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 9)
+}
+
+func (x *ProfileSession) SetStartedAt(v *timestamppb.Timestamp) {
+	x.xxx_hidden_StartedAt = v
+}
+
+func (x *ProfileSession) SetEndedAt(v *timestamppb.Timestamp) {
+	x.xxx_hidden_EndedAt = v
+}
+
+func (x *ProfileSession) SetEventCount(v int64) {
+	x.xxx_hidden_EventCount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 9)
+}
+
+func (x *ProfileSession) SetBrowser(v string) {
+	x.xxx_hidden_Browser = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 9)
+}
+
+func (x *ProfileSession) SetOs(v string) {
+	x.xxx_hidden_Os = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 9)
+}
+
+func (x *ProfileSession) SetDevice(v string) {
+	x.xxx_hidden_Device = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 9)
+}
+
+func (x *ProfileSession) SetPlatform(v string) {
+	x.xxx_hidden_Platform = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 7, 9)
+}
+
+func (x *ProfileSession) SetBot(v bool) {
+	x.xxx_hidden_Bot = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 8, 9)
+}
+
+func (x *ProfileSession) HasSessionId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *ProfileSession) HasStartedAt() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_StartedAt != nil
+}
+
+func (x *ProfileSession) HasEndedAt() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_EndedAt != nil
+}
+
+func (x *ProfileSession) HasEventCount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *ProfileSession) HasBrowser() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
+func (x *ProfileSession) HasOs() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 5)
+}
+
+func (x *ProfileSession) HasDevice() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 6)
+}
+
+func (x *ProfileSession) HasPlatform() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 7)
+}
+
+func (x *ProfileSession) HasBot() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 8)
+}
+
+func (x *ProfileSession) ClearSessionId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_SessionId = nil
+}
+
+func (x *ProfileSession) ClearStartedAt() {
+	x.xxx_hidden_StartedAt = nil
+}
+
+func (x *ProfileSession) ClearEndedAt() {
+	x.xxx_hidden_EndedAt = nil
+}
+
+func (x *ProfileSession) ClearEventCount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_EventCount = 0
+}
+
+func (x *ProfileSession) ClearBrowser() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_Browser = nil
+}
+
+func (x *ProfileSession) ClearOs() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 5)
+	x.xxx_hidden_Os = nil
+}
+
+func (x *ProfileSession) ClearDevice() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 6)
+	x.xxx_hidden_Device = nil
+}
+
+func (x *ProfileSession) ClearPlatform() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 7)
+	x.xxx_hidden_Platform = nil
+}
+
+func (x *ProfileSession) ClearBot() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 8)
+	x.xxx_hidden_Bot = false
+}
+
+type ProfileSession_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	SessionId *string
+	// Time of the session's first event.
+	StartedAt *timestamppb.Timestamp
+	// Time of the session's last event; equals started_at for a single-event session.
+	EndedAt *timestamppb.Timestamp
+	// Events recorded in the session.
+	EventCount *int64
+	// Browser name from the session's latest event (e.g. "Chrome"). Empty if unavailable.
+	Browser *string
+	// OS name from the session's latest event (e.g. "Mac OS X"). Empty if unavailable.
+	Os *string
+	// Device model from the session's latest event (e.g. "iPhone"). Empty for desktop browsers.
+	Device *string
+	// Platform from the session's latest event (e.g. "web", "ios"). Empty if unavailable.
+	Platform *string
+	// True when EVERY event in the session was tagged as automated at ingest ($bot).
+	// Only ever true on a read that set include_bots, since a session with any tagged
+	// event is otherwise excluded.
+	Bot *bool
+}
+
+func (b0 ProfileSession_builder) Build() *ProfileSession {
+	m0 := &ProfileSession{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.SessionId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 9)
+		x.xxx_hidden_SessionId = b.SessionId
+	}
+	x.xxx_hidden_StartedAt = b.StartedAt
+	x.xxx_hidden_EndedAt = b.EndedAt
+	if b.EventCount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 9)
+		x.xxx_hidden_EventCount = *b.EventCount
+	}
+	if b.Browser != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 9)
+		x.xxx_hidden_Browser = b.Browser
+	}
+	if b.Os != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 9)
+		x.xxx_hidden_Os = b.Os
+	}
+	if b.Device != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 9)
+		x.xxx_hidden_Device = b.Device
+	}
+	if b.Platform != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 7, 9)
+		x.xxx_hidden_Platform = b.Platform
+	}
+	if b.Bot != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 8, 9)
+		x.xxx_hidden_Bot = *b.Bot
+	}
+	return m0
+}
+
 type GetProfileSessionsResponse struct {
-	state    protoimpl.MessageState `protogen:"open.v1"`
-	Sessions []*ProfileSession      `protobuf:"bytes,1,rep,name=sessions" json:"sessions,omitempty"`
-	// Empty when there are no more pages. Set only when a further session exists.
-	NextPageToken *string `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken" json:"next_page_token,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                    protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Sessions      *[]*ProfileSession     `protobuf:"bytes,1,rep,name=sessions"`
+	xxx_hidden_NextPageToken *string                `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken"`
+	XXX_raceDetectHookData   protoimpl.RaceDetectHookData
+	XXX_presence             [1]uint32
+	unknownFields            protoimpl.UnknownFields
+	sizeCache                protoimpl.SizeCache
 }
 
 func (x *GetProfileSessionsResponse) Reset() {
@@ -1021,34 +2178,74 @@ func (x *GetProfileSessionsResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use GetProfileSessionsResponse.ProtoReflect.Descriptor instead.
-func (*GetProfileSessionsResponse) Descriptor() ([]byte, []int) {
-	return file_shared_activity_v1_activity_proto_rawDescGZIP(), []int{12}
-}
-
 func (x *GetProfileSessionsResponse) GetSessions() []*ProfileSession {
 	if x != nil {
-		return x.Sessions
+		if x.xxx_hidden_Sessions != nil {
+			return *x.xxx_hidden_Sessions
+		}
 	}
 	return nil
 }
 
 func (x *GetProfileSessionsResponse) GetNextPageToken() string {
-	if x != nil && x.NextPageToken != nil {
-		return *x.NextPageToken
+	if x != nil {
+		if x.xxx_hidden_NextPageToken != nil {
+			return *x.xxx_hidden_NextPageToken
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *GetProfileSessionsResponse) SetSessions(v []*ProfileSession) {
+	x.xxx_hidden_Sessions = &v
+}
+
+func (x *GetProfileSessionsResponse) SetNextPageToken(v string) {
+	x.xxx_hidden_NextPageToken = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *GetProfileSessionsResponse) HasNextPageToken() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *GetProfileSessionsResponse) ClearNextPageToken() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_NextPageToken = nil
+}
+
+type GetProfileSessionsResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Sessions []*ProfileSession
+	// Empty when there are no more pages. Set only when a further session exists.
+	NextPageToken *string
+}
+
+func (b0 GetProfileSessionsResponse_builder) Build() *GetProfileSessionsResponse {
+	m0 := &GetProfileSessionsResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Sessions = &b.Sessions
+	if b.NextPageToken != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_NextPageToken = b.NextPageToken
+	}
+	return m0
+}
+
 type GetProfileStatsRequest struct {
-	state      protoimpl.MessageState `protogen:"open.v1"`
-	DistinctId *string                `protobuf:"bytes,1,opt,name=distinct_id,json=distinctId" json:"distinct_id,omitempty"`
-	// Optional. Traffic tagged as automated at ingest ($bot, set only on web events
-	// from a public key: a known crawler, a datacenter network or headless Chrome's
-	// 800x600 screen) is EXCLUDED by default. Set true to include bots.
-	IncludeBots   *bool `protobuf:"varint,2,opt,name=include_bots,json=includeBots" json:"include_bots,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_DistinctId  *string                `protobuf:"bytes,1,opt,name=distinct_id,json=distinctId"`
+	xxx_hidden_IncludeBots bool                   `protobuf:"varint,2,opt,name=include_bots,json=includeBots"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *GetProfileStatsRequest) Reset() {
@@ -1076,51 +2273,100 @@ func (x *GetProfileStatsRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use GetProfileStatsRequest.ProtoReflect.Descriptor instead.
-func (*GetProfileStatsRequest) Descriptor() ([]byte, []int) {
-	return file_shared_activity_v1_activity_proto_rawDescGZIP(), []int{13}
-}
-
 func (x *GetProfileStatsRequest) GetDistinctId() string {
-	if x != nil && x.DistinctId != nil {
-		return *x.DistinctId
+	if x != nil {
+		if x.xxx_hidden_DistinctId != nil {
+			return *x.xxx_hidden_DistinctId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *GetProfileStatsRequest) GetIncludeBots() bool {
-	if x != nil && x.IncludeBots != nil {
-		return *x.IncludeBots
+	if x != nil {
+		return x.xxx_hidden_IncludeBots
 	}
 	return false
+}
+
+func (x *GetProfileStatsRequest) SetDistinctId(v string) {
+	x.xxx_hidden_DistinctId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *GetProfileStatsRequest) SetIncludeBots(v bool) {
+	x.xxx_hidden_IncludeBots = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *GetProfileStatsRequest) HasDistinctId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *GetProfileStatsRequest) HasIncludeBots() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *GetProfileStatsRequest) ClearDistinctId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_DistinctId = nil
+}
+
+func (x *GetProfileStatsRequest) ClearIncludeBots() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_IncludeBots = false
+}
+
+type GetProfileStatsRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	DistinctId *string
+	// Optional. Traffic tagged as automated at ingest ($bot, set only on web events
+	// from a public key: a known crawler, a datacenter network or headless Chrome's
+	// 800x600 screen) is EXCLUDED by default. Set true to include bots.
+	IncludeBots *bool
+}
+
+func (b0 GetProfileStatsRequest_builder) Build() *GetProfileStatsRequest {
+	m0 := &GetProfileStatsRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.DistinctId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_DistinctId = b.DistinctId
+	}
+	if b.IncludeBots != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_IncludeBots = *b.IncludeBots
+	}
+	return m0
 }
 
 // ProfileStats holds aggregate event statistics and device/location context
 // derived from the profile's latest event.
 type ProfileStats struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Timestamp of the earliest event recorded for this profile.
-	FirstSeen *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=first_seen,json=firstSeen" json:"first_seen,omitempty"`
-	// Timestamp of the most recent event recorded for this profile.
-	LastSeen *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=last_seen,json=lastSeen" json:"last_seen,omitempty"`
-	// Total number of events recorded for this profile.
-	TotalEvents *int64 `protobuf:"varint,3,opt,name=total_events,json=totalEvents" json:"total_events,omitempty"`
-	// Browser name from the latest event (e.g. "Chrome"). Empty if unavailable.
-	Browser *string `protobuf:"bytes,4,opt,name=browser" json:"browser,omitempty"`
-	// Major browser version from the latest event (e.g. "124"). Empty if unavailable.
-	BrowserVersion *string `protobuf:"bytes,5,opt,name=browser_version,json=browserVersion" json:"browser_version,omitempty"`
-	// OS name from the latest event (e.g. "Mac OS X"). Empty if unavailable.
-	Os *string `protobuf:"bytes,6,opt,name=os" json:"os,omitempty"`
-	// Major OS version from the latest event (e.g. "14"). Empty if unavailable.
-	OsVersion *string `protobuf:"bytes,7,opt,name=os_version,json=osVersion" json:"os_version,omitempty"`
-	// Device model from the latest event (e.g. "iPhone"). Empty for desktop browsers.
-	Device *string `protobuf:"bytes,8,opt,name=device" json:"device,omitempty"`
-	// Country name from the latest event (e.g. "United States"). Empty if unavailable.
-	Country *string `protobuf:"bytes,9,opt,name=country" json:"country,omitempty"`
-	// City name from the latest event (e.g. "San Francisco"). Empty if unavailable.
-	City          *string `protobuf:"bytes,10,opt,name=city" json:"city,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                     protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_FirstSeen      *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=first_seen,json=firstSeen"`
+	xxx_hidden_LastSeen       *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=last_seen,json=lastSeen"`
+	xxx_hidden_TotalEvents    int64                  `protobuf:"varint,3,opt,name=total_events,json=totalEvents"`
+	xxx_hidden_Browser        *string                `protobuf:"bytes,4,opt,name=browser"`
+	xxx_hidden_BrowserVersion *string                `protobuf:"bytes,5,opt,name=browser_version,json=browserVersion"`
+	xxx_hidden_Os             *string                `protobuf:"bytes,6,opt,name=os"`
+	xxx_hidden_OsVersion      *string                `protobuf:"bytes,7,opt,name=os_version,json=osVersion"`
+	xxx_hidden_Device         *string                `protobuf:"bytes,8,opt,name=device"`
+	xxx_hidden_Country        *string                `protobuf:"bytes,9,opt,name=country"`
+	xxx_hidden_City           *string                `protobuf:"bytes,10,opt,name=city"`
+	XXX_raceDetectHookData    protoimpl.RaceDetectHookData
+	XXX_presence              [1]uint32
+	unknownFields             protoimpl.UnknownFields
+	sizeCache                 protoimpl.SizeCache
 }
 
 func (x *ProfileStats) Reset() {
@@ -1148,92 +2394,336 @@ func (x *ProfileStats) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ProfileStats.ProtoReflect.Descriptor instead.
-func (*ProfileStats) Descriptor() ([]byte, []int) {
-	return file_shared_activity_v1_activity_proto_rawDescGZIP(), []int{14}
-}
-
 func (x *ProfileStats) GetFirstSeen() *timestamppb.Timestamp {
 	if x != nil {
-		return x.FirstSeen
+		return x.xxx_hidden_FirstSeen
 	}
 	return nil
 }
 
 func (x *ProfileStats) GetLastSeen() *timestamppb.Timestamp {
 	if x != nil {
-		return x.LastSeen
+		return x.xxx_hidden_LastSeen
 	}
 	return nil
 }
 
 func (x *ProfileStats) GetTotalEvents() int64 {
-	if x != nil && x.TotalEvents != nil {
-		return *x.TotalEvents
+	if x != nil {
+		return x.xxx_hidden_TotalEvents
 	}
 	return 0
 }
 
 func (x *ProfileStats) GetBrowser() string {
-	if x != nil && x.Browser != nil {
-		return *x.Browser
+	if x != nil {
+		if x.xxx_hidden_Browser != nil {
+			return *x.xxx_hidden_Browser
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ProfileStats) GetBrowserVersion() string {
-	if x != nil && x.BrowserVersion != nil {
-		return *x.BrowserVersion
+	if x != nil {
+		if x.xxx_hidden_BrowserVersion != nil {
+			return *x.xxx_hidden_BrowserVersion
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ProfileStats) GetOs() string {
-	if x != nil && x.Os != nil {
-		return *x.Os
+	if x != nil {
+		if x.xxx_hidden_Os != nil {
+			return *x.xxx_hidden_Os
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ProfileStats) GetOsVersion() string {
-	if x != nil && x.OsVersion != nil {
-		return *x.OsVersion
+	if x != nil {
+		if x.xxx_hidden_OsVersion != nil {
+			return *x.xxx_hidden_OsVersion
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ProfileStats) GetDevice() string {
-	if x != nil && x.Device != nil {
-		return *x.Device
+	if x != nil {
+		if x.xxx_hidden_Device != nil {
+			return *x.xxx_hidden_Device
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ProfileStats) GetCountry() string {
-	if x != nil && x.Country != nil {
-		return *x.Country
+	if x != nil {
+		if x.xxx_hidden_Country != nil {
+			return *x.xxx_hidden_Country
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ProfileStats) GetCity() string {
-	if x != nil && x.City != nil {
-		return *x.City
+	if x != nil {
+		if x.xxx_hidden_City != nil {
+			return *x.xxx_hidden_City
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *ProfileStats) SetFirstSeen(v *timestamppb.Timestamp) {
+	x.xxx_hidden_FirstSeen = v
+}
+
+func (x *ProfileStats) SetLastSeen(v *timestamppb.Timestamp) {
+	x.xxx_hidden_LastSeen = v
+}
+
+func (x *ProfileStats) SetTotalEvents(v int64) {
+	x.xxx_hidden_TotalEvents = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 10)
+}
+
+func (x *ProfileStats) SetBrowser(v string) {
+	x.xxx_hidden_Browser = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 10)
+}
+
+func (x *ProfileStats) SetBrowserVersion(v string) {
+	x.xxx_hidden_BrowserVersion = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 10)
+}
+
+func (x *ProfileStats) SetOs(v string) {
+	x.xxx_hidden_Os = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 10)
+}
+
+func (x *ProfileStats) SetOsVersion(v string) {
+	x.xxx_hidden_OsVersion = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 10)
+}
+
+func (x *ProfileStats) SetDevice(v string) {
+	x.xxx_hidden_Device = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 7, 10)
+}
+
+func (x *ProfileStats) SetCountry(v string) {
+	x.xxx_hidden_Country = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 8, 10)
+}
+
+func (x *ProfileStats) SetCity(v string) {
+	x.xxx_hidden_City = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 9, 10)
+}
+
+func (x *ProfileStats) HasFirstSeen() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_FirstSeen != nil
+}
+
+func (x *ProfileStats) HasLastSeen() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_LastSeen != nil
+}
+
+func (x *ProfileStats) HasTotalEvents() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *ProfileStats) HasBrowser() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *ProfileStats) HasBrowserVersion() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
+func (x *ProfileStats) HasOs() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 5)
+}
+
+func (x *ProfileStats) HasOsVersion() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 6)
+}
+
+func (x *ProfileStats) HasDevice() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 7)
+}
+
+func (x *ProfileStats) HasCountry() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 8)
+}
+
+func (x *ProfileStats) HasCity() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 9)
+}
+
+func (x *ProfileStats) ClearFirstSeen() {
+	x.xxx_hidden_FirstSeen = nil
+}
+
+func (x *ProfileStats) ClearLastSeen() {
+	x.xxx_hidden_LastSeen = nil
+}
+
+func (x *ProfileStats) ClearTotalEvents() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_TotalEvents = 0
+}
+
+func (x *ProfileStats) ClearBrowser() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_Browser = nil
+}
+
+func (x *ProfileStats) ClearBrowserVersion() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_BrowserVersion = nil
+}
+
+func (x *ProfileStats) ClearOs() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 5)
+	x.xxx_hidden_Os = nil
+}
+
+func (x *ProfileStats) ClearOsVersion() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 6)
+	x.xxx_hidden_OsVersion = nil
+}
+
+func (x *ProfileStats) ClearDevice() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 7)
+	x.xxx_hidden_Device = nil
+}
+
+func (x *ProfileStats) ClearCountry() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 8)
+	x.xxx_hidden_Country = nil
+}
+
+func (x *ProfileStats) ClearCity() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 9)
+	x.xxx_hidden_City = nil
+}
+
+type ProfileStats_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// Timestamp of the earliest event recorded for this profile.
+	FirstSeen *timestamppb.Timestamp
+	// Timestamp of the most recent event recorded for this profile.
+	LastSeen *timestamppb.Timestamp
+	// Total number of events recorded for this profile.
+	TotalEvents *int64
+	// Browser name from the latest event (e.g. "Chrome"). Empty if unavailable.
+	Browser *string
+	// Major browser version from the latest event (e.g. "124"). Empty if unavailable.
+	BrowserVersion *string
+	// OS name from the latest event (e.g. "Mac OS X"). Empty if unavailable.
+	Os *string
+	// Major OS version from the latest event (e.g. "14"). Empty if unavailable.
+	OsVersion *string
+	// Device model from the latest event (e.g. "iPhone"). Empty for desktop browsers.
+	Device *string
+	// Country name from the latest event (e.g. "United States"). Empty if unavailable.
+	Country *string
+	// City name from the latest event (e.g. "San Francisco"). Empty if unavailable.
+	City *string
+}
+
+func (b0 ProfileStats_builder) Build() *ProfileStats {
+	m0 := &ProfileStats{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_FirstSeen = b.FirstSeen
+	x.xxx_hidden_LastSeen = b.LastSeen
+	if b.TotalEvents != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 10)
+		x.xxx_hidden_TotalEvents = *b.TotalEvents
+	}
+	if b.Browser != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 10)
+		x.xxx_hidden_Browser = b.Browser
+	}
+	if b.BrowserVersion != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 10)
+		x.xxx_hidden_BrowserVersion = b.BrowserVersion
+	}
+	if b.Os != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 10)
+		x.xxx_hidden_Os = b.Os
+	}
+	if b.OsVersion != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 10)
+		x.xxx_hidden_OsVersion = b.OsVersion
+	}
+	if b.Device != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 7, 10)
+		x.xxx_hidden_Device = b.Device
+	}
+	if b.Country != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 8, 10)
+		x.xxx_hidden_Country = b.Country
+	}
+	if b.City != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 9, 10)
+		x.xxx_hidden_City = b.City
+	}
+	return m0
+}
+
 type GetProfileStatsResponse struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Not set when the profile has no recorded events in ClickHouse.
-	Stats *ProfileStats `protobuf:"bytes,1,opt,name=stats" json:"stats,omitempty"`
-	// Per-day event counts for the last 60 days.
-	Heatmap []*HeatmapDay `protobuf:"bytes,2,rep,name=heatmap" json:"heatmap,omitempty"`
-	// Profile properties set via identify() calls. Includes both auto-properties
-	// (prefixed with '$') and custom properties. Not set when no profile record exists in PostgreSQL.
-	Properties    *structpb.Struct `protobuf:"bytes,3,opt,name=properties" json:"properties,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                 protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Stats      *ProfileStats          `protobuf:"bytes,1,opt,name=stats"`
+	xxx_hidden_Heatmap    *[]*HeatmapDay         `protobuf:"bytes,2,rep,name=heatmap"`
+	xxx_hidden_Properties *structpb.Struct       `protobuf:"bytes,3,opt,name=properties"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
 }
 
 func (x *GetProfileStatsResponse) Reset() {
@@ -1261,37 +2751,90 @@ func (x *GetProfileStatsResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use GetProfileStatsResponse.ProtoReflect.Descriptor instead.
-func (*GetProfileStatsResponse) Descriptor() ([]byte, []int) {
-	return file_shared_activity_v1_activity_proto_rawDescGZIP(), []int{15}
-}
-
 func (x *GetProfileStatsResponse) GetStats() *ProfileStats {
 	if x != nil {
-		return x.Stats
+		return x.xxx_hidden_Stats
 	}
 	return nil
 }
 
 func (x *GetProfileStatsResponse) GetHeatmap() []*HeatmapDay {
 	if x != nil {
-		return x.Heatmap
+		if x.xxx_hidden_Heatmap != nil {
+			return *x.xxx_hidden_Heatmap
+		}
 	}
 	return nil
 }
 
 func (x *GetProfileStatsResponse) GetProperties() *structpb.Struct {
 	if x != nil {
-		return x.Properties
+		return x.xxx_hidden_Properties
 	}
 	return nil
+}
+
+func (x *GetProfileStatsResponse) SetStats(v *ProfileStats) {
+	x.xxx_hidden_Stats = v
+}
+
+func (x *GetProfileStatsResponse) SetHeatmap(v []*HeatmapDay) {
+	x.xxx_hidden_Heatmap = &v
+}
+
+func (x *GetProfileStatsResponse) SetProperties(v *structpb.Struct) {
+	x.xxx_hidden_Properties = v
+}
+
+func (x *GetProfileStatsResponse) HasStats() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Stats != nil
+}
+
+func (x *GetProfileStatsResponse) HasProperties() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Properties != nil
+}
+
+func (x *GetProfileStatsResponse) ClearStats() {
+	x.xxx_hidden_Stats = nil
+}
+
+func (x *GetProfileStatsResponse) ClearProperties() {
+	x.xxx_hidden_Properties = nil
+}
+
+type GetProfileStatsResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// Not set when the profile has no recorded events in ClickHouse.
+	Stats *ProfileStats
+	// Per-day event counts for the last 60 days.
+	Heatmap []*HeatmapDay
+	// Profile properties set via identify() calls. Includes both auto-properties
+	// (prefixed with '$') and custom properties. Not set when no profile record exists in PostgreSQL.
+	Properties *structpb.Struct
+}
+
+func (b0 GetProfileStatsResponse_builder) Build() *GetProfileStatsResponse {
+	m0 := &GetProfileStatsResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Stats = b.Stats
+	x.xxx_hidden_Heatmap = &b.Heatmap
+	x.xxx_hidden_Properties = b.Properties
+	return m0
 }
 
 var File_shared_activity_v1_activity_proto protoreflect.FileDescriptor
 
 const file_shared_activity_v1_activity_proto_rawDesc = "" +
 	"\n" +
-	"!shared/activity/v1/activity.proto\x12\x12shared.activity.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1dcommon/v1/filter_schema.proto\x1a\x17common/v1/filters.proto\x1a\x14common/v1/time.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xd8\x04\n" +
+	"!shared/activity/v1/activity.proto\x12\x12shared.activity.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1dcommon/v1/filter_schema.proto\x1a\x17common/v1/filters.proto\x1a\x14common/v1/time.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xda\x04\n" +
 	"\x16GetActivityFeedRequest\x12'\n" +
 	"\vdistinct_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\n" +
 	"distinctId\x12\x1d\n" +
@@ -1306,7 +2849,7 @@ const file_shared_activity_v1_activity_proto_rawDesc = "" +
 	"page_token\x18\x06 \x01(\tR\tpageToken\x128\n" +
 	"\x06events\x18\a \x03(\v2\x16.common.v1.EventFilterB\b\xbaH\x05\x92\x01\x02\x102R\x06events\x12!\n" +
 	"\finclude_bots\x18\b \x01(\bR\vincludeBots:\xcb\x01\xbaH\xc7\x01\x1a\xc4\x01\n" +
-	"'activity_feed.events_non_empty_in_multi\x12Eeach event filter must specify a kind or at least one property filter\x1aRthis.events.size() <= 1|| this.events.all(e, e.kind != '' || e.filters.size() > 0)\"\xc1\x02\n" +
+	"'activity_feed.events_non_empty_in_multi\x12Eeach event filter must specify a kind or at least one property filter\x1aRthis.events.size() <= 1|| this.events.all(e, e.kind != '' || e.filters.size() > 0)X\x02\"\xc3\x02\n" +
 	"\rActivityEvent\x12\x19\n" +
 	"\bevent_id\x18\x01 \x01(\tR\aeventId\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x1f\n" +
@@ -1317,10 +2860,10 @@ const file_shared_activity_v1_activity_proto_rawDesc = "" +
 	"\n" +
 	"session_id\x18\x05 \x01(\tR\tsessionId\x12@\n" +
 	"\x0fauto_properties\x18\x06 \x01(\v2\x17.google.protobuf.StructR\x0eautoProperties\x12D\n" +
-	"\x11custom_properties\x18\a \x01(\v2\x17.google.protobuf.StructR\x10customProperties\"|\n" +
+	"\x11custom_properties\x18\a \x01(\v2\x17.google.protobuf.StructR\x10customPropertiesX\x02\"~\n" +
 	"\x17GetActivityFeedResponse\x129\n" +
 	"\x06events\x18\x01 \x03(\v2!.shared.activity.v1.ActivityEventR\x06events\x12&\n" +
-	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\xd2\x04\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageTokenX\x02\"\xd4\x04\n" +
 	"\x17GetEventExplorerRequest\x12\x1f\n" +
 	"\vdistinct_id\x18\x01 \x01(\tR\n" +
 	"distinctId\x12\x1d\n" +
@@ -1335,31 +2878,31 @@ const file_shared_activity_v1_activity_proto_rawDesc = "" +
 	"page_token\x18\x06 \x01(\tR\tpageToken\x128\n" +
 	"\x06events\x18\a \x03(\v2\x16.common.v1.EventFilterB\b\xbaH\x05\x92\x01\x02\x102R\x06events\x12!\n" +
 	"\finclude_bots\x18\b \x01(\bR\vincludeBots:\xcc\x01\xbaH\xc8\x01\x1a\xc5\x01\n" +
-	"(event_explorer.events_non_empty_in_multi\x12Eeach event filter must specify a kind or at least one property filter\x1aRthis.events.size() <= 1|| this.events.all(e, e.kind != '' || e.filters.size() > 0)\"}\n" +
+	"(event_explorer.events_non_empty_in_multi\x12Eeach event filter must specify a kind or at least one property filter\x1aRthis.events.size() <= 1|| this.events.all(e, e.kind != '' || e.filters.size() > 0)X\x02\"\x7f\n" +
 	"\x18GetEventExplorerResponse\x129\n" +
 	"\x06events\x18\x01 \x03(\v2!.shared.activity.v1.ActivityEventR\x06events\x12&\n" +
-	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\xcb\x03\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageTokenX\x02\"\xcd\x03\n" +
 	"\x18GetPropertyValuesRequest\x12S\n" +
 	"\fproperty_key\x18\x01 \x01(\tB0\xbaH-\xc8\x01\x01r(2&^\\$?[a-zA-Z0-9_-]+(\\.[a-zA-Z0-9_-]+)*$R\vpropertyKey\x12@\n" +
 	"\x06source\x18\x02 \x01(\x0e2\x19.common.v1.PropertySourceB\r\xbaH\n" +
 	"\xc8\x01\x01\x82\x01\x04\x10\x01 \x00R\x06source\x127\n" +
 	"\n" +
 	"event_kind\x18\x03 \x01(\tB\x18\xbaH\x15r\x132\x11^[a-zA-Z0-9_.-]*$R\teventKind:\xde\x01\xbaH\xda\x01\x1a\xd7\x01\n" +
-	"2get_property_values_request.auto_key_dollar_prefix\x12?auto property keys must start with '$' (for example '$browser')\x1a`this.source != common.v1.PropertySource.PROPERTY_SOURCE_AUTO|| this.property_key.startsWith('$')\"3\n" +
+	"2get_property_values_request.auto_key_dollar_prefix\x12?auto property keys must start with '$' (for example '$browser')\x1a`this.source != common.v1.PropertySource.PROPERTY_SOURCE_AUTO|| this.property_key.startsWith('$')X\x02\"5\n" +
 	"\x19GetPropertyValuesResponse\x12\x16\n" +
-	"\x06values\x18\x01 \x03(\tR\x06values\"\x9c\x01\n" +
+	"\x06values\x18\x01 \x03(\tR\x06valuesX\x02\"\x9e\x01\n" +
 	"\x19GetActivityHeatmapRequest\x12'\n" +
 	"\vdistinct_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\n" +
 	"distinctId\x123\n" +
 	"\n" +
 	"time_range\x18\x02 \x01(\v2\x14.common.v1.TimeRangeR\ttimeRange\x12!\n" +
-	"\finclude_bots\x18\x03 \x01(\bR\vincludeBots\"6\n" +
+	"\finclude_bots\x18\x03 \x01(\bR\vincludeBotsX\x02\"8\n" +
 	"\n" +
 	"HeatmapDay\x12\x12\n" +
 	"\x04date\x18\x01 \x01(\tR\x04date\x12\x14\n" +
-	"\x05count\x18\x02 \x01(\x03R\x05count\"P\n" +
+	"\x05count\x18\x02 \x01(\x03R\x05countX\x02\"R\n" +
 	"\x1aGetActivityHeatmapResponse\x122\n" +
-	"\x04days\x18\x01 \x03(\v2\x1e.shared.activity.v1.HeatmapDayR\x04days\"\xae\x02\n" +
+	"\x04days\x18\x01 \x03(\v2\x1e.shared.activity.v1.HeatmapDayR\x04daysX\x02\"\xb0\x02\n" +
 	"\x19GetProfileSessionsRequest\x12+\n" +
 	"\vdistinct_id\x18\x01 \x01(\tB\n" +
 	"\xbaH\a\xc8\x01\x01r\x02\x10\x01R\n" +
@@ -1371,7 +2914,7 @@ const file_shared_activity_v1_activity_proto_rawDesc = "" +
 	"\x04sort\x18\x04 \x01(\x0e2&.shared.activity.v1.ProfileSessionSortB\b\xbaH\x05\x82\x01\x02\x10\x01R\x04sort\x12!\n" +
 	"\finclude_bots\x18\x05 \x01(\bR\vincludeBots\x123\n" +
 	"\n" +
-	"time_range\x18\x06 \x01(\v2\x14.common.v1.TimeRangeR\ttimeRange\"\xb2\x02\n" +
+	"time_range\x18\x06 \x01(\v2\x14.common.v1.TimeRangeR\ttimeRangeX\x02\"\xb4\x02\n" +
 	"\x0eProfileSession\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x129\n" +
@@ -1384,14 +2927,14 @@ const file_shared_activity_v1_activity_proto_rawDesc = "" +
 	"\x02os\x18\x06 \x01(\tR\x02os\x12\x16\n" +
 	"\x06device\x18\a \x01(\tR\x06device\x12\x1a\n" +
 	"\bplatform\x18\b \x01(\tR\bplatform\x12\x10\n" +
-	"\x03bot\x18\t \x01(\bR\x03bot\"\x84\x01\n" +
+	"\x03bot\x18\t \x01(\bR\x03botX\x02\"\x86\x01\n" +
 	"\x1aGetProfileSessionsResponse\x12>\n" +
 	"\bsessions\x18\x01 \x03(\v2\".shared.activity.v1.ProfileSessionR\bsessions\x12&\n" +
-	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"d\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageTokenX\x02\"f\n" +
 	"\x16GetProfileStatsRequest\x12'\n" +
 	"\vdistinct_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\n" +
 	"distinctId\x12!\n" +
-	"\finclude_bots\x18\x02 \x01(\bR\vincludeBots\"\xdd\x02\n" +
+	"\finclude_bots\x18\x02 \x01(\bR\vincludeBotsX\x02\"\xdf\x02\n" +
 	"\fProfileStats\x129\n" +
 	"\n" +
 	"first_seen\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\tfirstSeen\x127\n" +
@@ -1405,18 +2948,18 @@ const file_shared_activity_v1_activity_proto_rawDesc = "" +
 	"\x06device\x18\b \x01(\tR\x06device\x12\x18\n" +
 	"\acountry\x18\t \x01(\tR\acountry\x12\x12\n" +
 	"\x04city\x18\n" +
-	" \x01(\tR\x04city\"\xc4\x01\n" +
+	" \x01(\tR\x04cityX\x02\"\xc6\x01\n" +
 	"\x17GetProfileStatsResponse\x126\n" +
 	"\x05stats\x18\x01 \x01(\v2 .shared.activity.v1.ProfileStatsR\x05stats\x128\n" +
 	"\aheatmap\x18\x02 \x03(\v2\x1e.shared.activity.v1.HeatmapDayR\aheatmap\x127\n" +
 	"\n" +
 	"properties\x18\x03 \x01(\v2\x17.google.protobuf.StructR\n" +
-	"properties*\xa8\x01\n" +
+	"propertiesX\x02*\xaa\x01\n" +
 	"\x12ProfileSessionSort\x12$\n" +
 	" PROFILE_SESSION_SORT_UNSPECIFIED\x10\x00\x12#\n" +
 	"\x1fPROFILE_SESSION_SORT_STARTED_AT\x10\x01\x12!\n" +
 	"\x1dPROFILE_SESSION_SORT_DURATION\x10\x02\x12$\n" +
-	" PROFILE_SESSION_SORT_EVENT_COUNT\x10\x032\x8e\x06\n" +
+	" PROFILE_SESSION_SORT_EVENT_COUNT\x10\x030\x022\x8e\x06\n" +
 	"\x0fActivityService\x12j\n" +
 	"\x0fGetActivityFeed\x12*.shared.activity.v1.GetActivityFeedRequest\x1a+.shared.activity.v1.GetActivityFeedResponse\x12m\n" +
 	"\x10GetEventExplorer\x12+.shared.activity.v1.GetEventExplorerRequest\x1a,.shared.activity.v1.GetEventExplorerResponse\x12X\n" +
@@ -1424,19 +2967,7 @@ const file_shared_activity_v1_activity_proto_rawDesc = "" +
 	"\x11GetPropertyValues\x12,.shared.activity.v1.GetPropertyValuesRequest\x1a-.shared.activity.v1.GetPropertyValuesResponse\x12s\n" +
 	"\x12GetActivityHeatmap\x12-.shared.activity.v1.GetActivityHeatmapRequest\x1a..shared.activity.v1.GetActivityHeatmapResponse\x12s\n" +
 	"\x12GetProfileSessions\x12-.shared.activity.v1.GetProfileSessionsRequest\x1a..shared.activity.v1.GetProfileSessionsResponse\x12j\n" +
-	"\x0fGetProfileStats\x12*.shared.activity.v1.GetProfileStatsRequest\x1a+.shared.activity.v1.GetProfileStatsResponseBHZFgithub.com/pug-sh/pug/internal/gen/proto/shared/activity/v1;activityv1b\beditionsp\xe8\a"
-
-var (
-	file_shared_activity_v1_activity_proto_rawDescOnce sync.Once
-	file_shared_activity_v1_activity_proto_rawDescData []byte
-)
-
-func file_shared_activity_v1_activity_proto_rawDescGZIP() []byte {
-	file_shared_activity_v1_activity_proto_rawDescOnce.Do(func() {
-		file_shared_activity_v1_activity_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_shared_activity_v1_activity_proto_rawDesc), len(file_shared_activity_v1_activity_proto_rawDesc)))
-	})
-	return file_shared_activity_v1_activity_proto_rawDescData
-}
+	"\x0fGetProfileStats\x12*.shared.activity.v1.GetProfileStatsRequest\x1a+.shared.activity.v1.GetProfileStatsResponseBWZFgithub.com/pug-sh/pug/internal/gen/proto/shared/activity/v1;activityv1\x92\x03\f\xd2>\x02\x10\x03\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.protoz!google/protobuf/go_features.proto"
 
 var file_shared_activity_v1_activity_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
 var file_shared_activity_v1_activity_proto_msgTypes = make([]protoimpl.MessageInfo, 16)

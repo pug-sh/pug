@@ -23,10 +23,10 @@ func startOfDayIn(t time.Time, loc *time.Location) time.Time {
 
 func lastNHours(now time.Time, n int) *commonv1.TimeRange {
 	from := now.Add(-time.Duration(n) * time.Hour)
-	return &commonv1.TimeRange{
+	return commonv1.TimeRange_builder{
 		From: timestamppb.New(from),
 		To:   timestamppb.New(now),
-	}
+	}.Build()
 }
 
 // lastNDays spans the N calendar days ending today: from the start of the day
@@ -38,10 +38,10 @@ func lastNHours(now time.Time, n int) *commonv1.TimeRange {
 // yields exactly N daily buckets rather than N+1.
 func lastNDays(now time.Time, n int, loc *time.Location) *commonv1.TimeRange {
 	from := startOfDayIn(now.AddDate(0, 0, -(n-1)), loc)
-	return &commonv1.TimeRange{
+	return commonv1.TimeRange_builder{
 		From: timestamppb.New(from),
 		To:   timestamppb.New(now),
-	}
+	}.Build()
 }
 
 // DashboardDefaultTimeRangePresetFromDB maps the stored dashboards.default_time_range

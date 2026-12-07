@@ -1,9 +1,17 @@
-edition = "2023";
+edition = "2024";
 package dashboard.usage.v1;
 
 import "buf/validate/validate.proto";
 import "common/v1/time.proto";
 import "google/protobuf/timestamp.proto";
+import option "google/protobuf/cpp_features.proto";
+import option "google/protobuf/go_features.proto";
+
+option features.default_symbol_visibility = STRICT;
+option features.enforce_naming_style = STYLE2026;
+option features.(pb.cpp).string_type = STRING;
+option features.(pb.cpp).enum_name_uses_string_view = false;
+option features.(pb.go).api_level = API_OPEN;
 
 option go_package = "github.com/pug-sh/pug/internal/gen/proto/dashboard/usage/v1;usagev1";
 
@@ -17,7 +25,7 @@ service UsageService {
   rpc GetUsage(GetUsageRequest) returns (GetUsageResponse) {}
 }
 
-message GetUsageRequest {
+export message GetUsageRequest {
   option (buf.validate.message).cel = {
     id: "get_usage.range_max"
     message: "range must not span more than 400 days"
@@ -36,7 +44,7 @@ message GetUsageRequest {
 
 // UsageDay is one metered (project, day) cell. Cells are per project so a client
 // can break the series down or sum it; days with no events have no row.
-message UsageDay {
+export message UsageDay {
   // UTC midnight starting the day the events were recorded.
   //
   // This is a DATE carried as an instant, so format it in UTC. A client west of
@@ -47,7 +55,7 @@ message UsageDay {
   int64 event_count = 3;
 }
 
-message GetUsageResponse {
+export message GetUsageResponse {
   // Distinct events recorded across all of the org's projects this period.
   // MEANINGLESS unless `counted` is true — never render it as 0 on its own.
   //

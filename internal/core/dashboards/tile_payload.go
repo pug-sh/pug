@@ -121,7 +121,7 @@ func computeTilePayloadHash(p TilePayload, viewMode dashboardsv1.DashboardTileVi
 		position = nil
 	}
 
-	input := &dashboardsv1.DashboardTileInput{
+	input := dashboardsv1.DashboardTileInput_builder{
 		DisplayName:   proto.String(p.DisplayName),
 		Description:   proto.String(p.Description),
 		Position:      position,
@@ -130,16 +130,12 @@ func computeTilePayloadHash(p TilePayload, viewMode dashboardsv1.DashboardTileVi
 		Thresholds:    p.Thresholds,
 		Header:        header,
 		Visualization: visualization,
-	}
+	}.Build()
 	switch c := p.Content.(type) {
 	case InsightTile:
-		input.Content = &dashboardsv1.DashboardTileInput_Insight{
-			Insight: &dashboardsv1.InsightTileContent{Spec: c.Spec},
-		}
+		input.SetInsight(dashboardsv1.InsightTileContent_builder{Spec: c.Spec}.Build())
 	case MarkdownTile:
-		input.Content = &dashboardsv1.DashboardTileInput_Markdown{
-			Markdown: &dashboardsv1.MarkdownTileContent{Body: proto.String(c.Body)},
-		}
+		input.SetMarkdown(dashboardsv1.MarkdownTileContent_builder{Body: proto.String(c.Body)}.Build())
 	}
 
 	bytes, err := proto.MarshalOptions{Deterministic: true}.Marshal(input)

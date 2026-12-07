@@ -478,6 +478,7 @@ tool (
 	github.com/bufbuild/buf/cmd/buf
 	github.com/golangci/golangci-lint/v2/cmd/golangci-lint
 	github.com/pseudomuto/protoc-gen-doc/cmd/protoc-gen-doc
+	github.com/pug-sh/pug/cmd/protoc-gen-go-opaque
 	github.com/pug-sh/pug/cmd/protoc-gen-mcp
 	github.com/sqlc-dev/sqlc/cmd/sqlc
 	golang.org/x/tools/cmd/deadcode

@@ -28,7 +28,7 @@ func TestExcludeBots(t *testing.T) {
 	if !excludeBots(&insightsv1.InsightQuerySpec{}) {
 		t.Error("bots must be excluded by default")
 	}
-	if excludeBots(&insightsv1.InsightQuerySpec{IncludeBots: proto.Bool(true)}) {
+	if excludeBots(insightsv1.InsightQuerySpec_builder{IncludeBots: proto.Bool(true)}.Build()) {
 		t.Error("include_bots=true must lift the exclusion")
 	}
 }
@@ -77,7 +77,7 @@ type botScan struct {
 
 func botScanTrendsSpec(agg insightsv1.AggregationType, include bool) *insightsv1.InsightQuerySpec {
 	spec := rollupTrendsSpec(agg, "page_view", "$country")
-	spec.IncludeBots = proto.Bool(include)
+	spec.SetIncludeBots(include)
 	return spec
 }
 
@@ -112,7 +112,7 @@ func TestBotExclusion_EveryInsightType(t *testing.T) {
 
 		insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION: func(t *testing.T, include bool) []botScan {
 			spec := rollupSegSpec(uu, "page_view")
-			spec.IncludeBots = proto.Bool(include)
+			spec.SetIncludeBots(include)
 			req := rollupDayReq(spec)
 			raw, err := BuildSegmentationQuery(req, "p1")
 			must(t, err)
@@ -125,15 +125,15 @@ func TestBotExclusion_EveryInsightType(t *testing.T) {
 		},
 
 		insightsv1.InsightType_INSIGHT_TYPE_FUNNEL: func(t *testing.T, include bool) []botScan {
-			req := rollupDayReq(&insightsv1.InsightQuerySpec{
+			req := rollupDayReq(insightsv1.InsightQuerySpec_builder{
 				InsightType: insightsv1.InsightType_INSIGHT_TYPE_FUNNEL.Enum(),
 				Events: []*insightsv1.EventQuery{
-					{Event: &commonv1.EventFilter{Kind: proto.String("page_view")}},
-					{Event: &commonv1.EventFilter{Kind: proto.String("purchase")}},
+					insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build()}.Build(),
+					insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("purchase")}.Build()}.Build(),
 				},
 				IncludeStepTiming: proto.Bool(true),
 				IncludeBots:       proto.Bool(include),
-			})
+			}.Build())
 			counts, err := BuildFunnelCountsQuery(req, "p1")
 			must(t, err)
 			timing, err := BuildFunnelTimingQuery(req, "p1")
@@ -146,11 +146,11 @@ func TestBotExclusion_EveryInsightType(t *testing.T) {
 		},
 
 		insightsv1.InsightType_INSIGHT_TYPE_RETENTION: func(t *testing.T, include bool) []botScan {
-			req := rollupDayReq(&insightsv1.InsightQuerySpec{
+			req := rollupDayReq(insightsv1.InsightQuerySpec_builder{
 				InsightType: insightsv1.InsightType_INSIGHT_TYPE_RETENTION.Enum(),
-				Events:      []*insightsv1.EventQuery{{Event: &commonv1.EventFilter{Kind: proto.String("page_view")}}},
+				Events:      []*insightsv1.EventQuery{insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build()}.Build()},
 				IncludeBots: proto.Bool(include),
-			})
+			}.Build())
 			q, err := BuildRetentionQuery(req, "p1")
 			must(t, err)
 			// cohorts + return_events.
@@ -158,11 +158,11 @@ func TestBotExclusion_EveryInsightType(t *testing.T) {
 		},
 
 		insightsv1.InsightType_INSIGHT_TYPE_USER_FLOW: func(t *testing.T, include bool) []botScan {
-			req := rollupDayReq(&insightsv1.InsightQuerySpec{
+			req := rollupDayReq(insightsv1.InsightQuerySpec_builder{
 				InsightType: insightsv1.InsightType_INSIGHT_TYPE_USER_FLOW.Enum(),
 				UserFlow:    &insightsv1.UserFlowQuery{},
 				IncludeBots: proto.Bool(include),
-			})
+			}.Build())
 			q, err := BuildUserFlowQuery(req, "p1")
 			must(t, err)
 			// Groups by session, so the predicate is session-level; a row-level
@@ -172,14 +172,14 @@ func TestBotExclusion_EveryInsightType(t *testing.T) {
 
 		insightsv1.InsightType_INSIGHT_TYPE_TOP_K: func(t *testing.T, include bool) []botScan {
 			spec := rollupTopKSpec(insightsv1.TopKQuery_DIMENSION_PROPERTY, "$pathname", "", uu)
-			spec.IncludeBots = proto.Bool(include)
+			spec.SetIncludeBots(include)
 			req := rollupDayReq(spec)
 			raw, err := BuildTopKQuery(req, "p1")
 			must(t, err)
 			rollup, err := buildTopKFromRollup(req, "p1")
 			must(t, err)
 			userSpec := rollupTopKSpec(insightsv1.TopKQuery_DIMENSION_USER, "", "", insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL)
-			userSpec.IncludeBots = proto.Bool(include)
+			userSpec.SetIncludeBots(include)
 			users, err := BuildTopKQuery(rollupDayReq(userSpec), "p1")
 			must(t, err)
 			return []botScan{
@@ -192,7 +192,7 @@ func TestBotExclusion_EveryInsightType(t *testing.T) {
 
 		insightsv1.InsightType_INSIGHT_TYPE_MAP: func(t *testing.T, include bool) []botScan {
 			req := mapRequest(&insightsv1.MapQuery{})
-			req.Spec.IncludeBots = proto.Bool(include)
+			req.GetSpec().SetIncludeBots(include)
 			topK := topKRequestForMap(req)
 			raw, err := BuildTopKQuery(topK, "p1")
 			must(t, err)
@@ -258,7 +258,7 @@ func TestBotExclusion_EverySessionMetric(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			for _, include := range []bool{false, true} {
 				req := sessionReq(metric, "page_view", "$pathname")
-				req.Spec.IncludeBots = proto.Bool(include)
+				req.GetSpec().SetIncludeBots(include)
 
 				trends, err := BuildSessionTrendsQuery(req, "p1")
 				if err != nil {
@@ -294,19 +294,19 @@ func TestBotExclusion_KeepsFastPath(t *testing.T) {
 	now := time.Now()
 	for _, include := range []bool{false, true} {
 		trendsSpec := rollupTrendsSpec(uu, "page_view", "")
-		trendsSpec.IncludeBots = proto.Bool(include)
+		trendsSpec.SetIncludeBots(include)
 		if _, usedRollup, err := trendsQueryForExecution(rollupDayReq(trendsSpec), "p1", now); err != nil || !usedRollup {
 			t.Errorf("include=%v trends: usedRollup=%v err=%v", include, usedRollup, err)
 		}
 
 		segSpec := rollupSegSpec(uu, "page_view")
-		segSpec.IncludeBots = proto.Bool(include)
+		segSpec.SetIncludeBots(include)
 		if _, usedRollup, err := segmentationQueryForExecution(rollupDayReq(segSpec), "p1", now); err != nil || !usedRollup {
 			t.Errorf("include=%v segmentation: usedRollup=%v err=%v", include, usedRollup, err)
 		}
 
 		topKSpec := rollupTopKSpec(insightsv1.TopKQuery_DIMENSION_PROPERTY, "$pathname", "", uu)
-		topKSpec.IncludeBots = proto.Bool(include)
+		topKSpec.SetIncludeBots(include)
 		if _, usedRollup, err := topKQueryForExecution(rollupDayReq(topKSpec), "p1", now); err != nil || !usedRollup {
 			t.Errorf("include=%v top k: usedRollup=%v err=%v", include, usedRollup, err)
 		}
@@ -317,7 +317,7 @@ func TestBotExclusion_KeepsFastPath(t *testing.T) {
 // cookieless, which is per branch because a TOTAL sibling keeps that traffic.
 func TestBotExclusion_MultiEventTrendsSharedWhere(t *testing.T) {
 	spec := rollupMultiEventTrendsSpec("page_view", "signup")
-	spec.Events[1].Aggregation = insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS.Enum()
+	spec.GetEvents()[1].SetAggregation(insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS)
 	q, err := BuildTrendsQuery(rollupDayReq(spec), "p1")
 	if err != nil {
 		t.Fatal(err)
@@ -334,10 +334,10 @@ func TestBotExclusion_MultiEventTrendsSharedWhere(t *testing.T) {
 // SegmentUsers enumerates "who is behind this number" and carries no
 // InsightQuerySpec, so the exclusion is unconditional, as for cookieless ids.
 func TestBuildSegmentUsersQuery_ExcludesBots(t *testing.T) {
-	sql, _, err := BuildSegmentUsersQuery(&insightsv1.SegmentUsersRequest{
-		Events:    []*insightsv1.EventQuery{{Event: &commonv1.EventFilter{Kind: proto.String("page_view")}}},
+	sql, _, err := BuildSegmentUsersQuery(insightsv1.SegmentUsersRequest_builder{
+		Events:    []*insightsv1.EventQuery{insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build()}.Build()},
 		TimeRange: rollupTimeRange("2024-01-01T00:00:00Z", "2024-01-08T00:00:00Z"),
-	}, "p1")
+	}.Build(), "p1")
 	if err != nil {
 		t.Fatal(err)
 	}

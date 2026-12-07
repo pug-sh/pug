@@ -21,15 +21,15 @@ import (
 // clTrendsReq mirrors rollupParityTrendsReq's day-aligned window without a
 // breakdown: one page_view event with the given aggregation over 2024-01-01..04.
 func clTrendsReq(agg insightsv1.AggregationType, include bool) *insightsv1.QueryRequest {
-	return &insightsv1.QueryRequest{
-		Spec: &insightsv1.InsightQuerySpec{
+	return insightsv1.QueryRequest_builder{
+		Spec: insightsv1.InsightQuerySpec_builder{
 			InsightType:       insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(),
-			Events:            []*insightsv1.EventQuery{{Event: &commonv1.EventFilter{Kind: proto.String("page_view")}, Aggregation: agg.Enum()}},
+			Events:            []*insightsv1.EventQuery{insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build(), Aggregation: agg.Enum()}.Build()},
 			IncludeCookieless: proto.Bool(include),
-		},
-		TimeRange:   &commonv1.TimeRange{From: timestamppb.New(time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)), To: timestamppb.New(time.Date(2024, 1, 4, 0, 0, 0, 0, time.UTC))},
+		}.Build(),
+		TimeRange:   commonv1.TimeRange_builder{From: timestamppb.New(time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)), To: timestamppb.New(time.Date(2024, 1, 4, 0, 0, 0, 0, time.UTC))}.Build(),
 		Granularity: insightsv1.Granularity_GRANULARITY_DAY.Enum(),
-	}
+	}.Build()
 }
 
 func sumTrendsValues(resp *insightsv1.QueryResponse) float64 {
@@ -150,16 +150,16 @@ func TestIntegrationCookieless(t *testing.T) {
 				}
 			}
 		}
-		req := &insightsv1.QueryRequest{
-			Spec: &insightsv1.InsightQuerySpec{
+		req := insightsv1.QueryRequest_builder{
+			Spec: insightsv1.InsightQuerySpec_builder{
 				InsightType: insightsv1.InsightType_INSIGHT_TYPE_FUNNEL.Enum(),
 				Events: []*insightsv1.EventQuery{
-					{Event: &commonv1.EventFilter{Kind: proto.String("view_item")}},
-					{Event: &commonv1.EventFilter{Kind: proto.String("buy_item")}},
+					insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("view_item")}.Build()}.Build(),
+					insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("buy_item")}.Build()}.Build(),
 				},
-			},
-			TimeRange: &commonv1.TimeRange{From: timestamppb.New(time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)), To: timestamppb.New(time.Date(2024, 1, 4, 0, 0, 0, 0, time.UTC))},
-		}
+			}.Build(),
+			TimeRange: commonv1.TimeRange_builder{From: timestamppb.New(time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)), To: timestamppb.New(time.Date(2024, 1, 4, 0, 0, 0, 0, time.UTC))}.Build(),
+		}.Build()
 
 		q, err := insights.BuildFunnelCountsQuery(req, projectID)
 		if err != nil {
@@ -176,7 +176,7 @@ func TestIntegrationCookieless(t *testing.T) {
 			t.Errorf("funnel steps = (%v, %v), want (1, 1): only the consented visitor sequences", rows[0].Value, rows[1].Value)
 		}
 
-		req.Spec.IncludeCookieless = proto.Bool(true)
+		req.GetSpec().SetIncludeCookieless(true)
 		q, err = insights.BuildFunnelCountsQuery(req, projectID)
 		if err != nil {
 			t.Fatal(err)
@@ -241,27 +241,27 @@ func TestIntegrationRollupBreakdownOrderIndependent(t *testing.T) {
 		seed(c, "anon-"+c, "signup", 1)
 	}
 
-	pv := &insightsv1.EventQuery{
-		Event:       &commonv1.EventFilter{Kind: proto.String("page_view")},
+	pv := insightsv1.EventQuery_builder{
+		Event:       commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build(),
 		Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum(),
-	}
-	su := &insightsv1.EventQuery{
-		Event:       &commonv1.EventFilter{Kind: proto.String("signup")},
+	}.Build()
+	su := insightsv1.EventQuery_builder{
+		Event:       commonv1.EventFilter_builder{Kind: proto.String("signup")}.Build(),
 		Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS.Enum(),
-	}
+	}.Build()
 	req := func(events ...*insightsv1.EventQuery) *insightsv1.QueryRequest {
-		return &insightsv1.QueryRequest{
-			Spec: &insightsv1.InsightQuerySpec{
+		return insightsv1.QueryRequest_builder{
+			Spec: insightsv1.InsightQuerySpec_builder{
 				InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(),
 				Events:      events,
-				Breakdowns:  []*insightsv1.Breakdown{{Property: proto.String("$country")}},
-			},
-			TimeRange: &commonv1.TimeRange{
+				Breakdowns:  []*insightsv1.Breakdown{insightsv1.Breakdown_builder{Property: proto.String("$country")}.Build()},
+			}.Build(),
+			TimeRange: commonv1.TimeRange_builder{
 				From: timestamppb.New(time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)),
 				To:   timestamppb.New(time.Date(2024, 1, 4, 0, 0, 0, 0, time.UTC)),
-			},
+			}.Build(),
 			Granularity: insightsv1.Granularity_GRANULARITY_DAY.Enum(),
-		}
+		}.Build()
 	}
 
 	// totals maps "<kind>|<breakdown value>" to the series total. Values, not

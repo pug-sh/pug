@@ -168,7 +168,7 @@ func (stubProjects) List(ctx context.Context, _ *connect.Request[sharedprojectsv
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&sharedprojectsv1.ListResponse{Projects: []*sharedprojectsv1.Project{{Id: proto.String(p.Project.ID)}}}), nil
+	return connect.NewResponse(sharedprojectsv1.ListResponse_builder{Projects: []*sharedprojectsv1.Project{sharedprojectsv1.Project_builder{Id: proto.String(p.Project.ID)}.Build()}}.Build()), nil
 }
 
 type stubProfiles struct {
@@ -462,12 +462,12 @@ func TestE2E_GetProfileReturnsBody(t *testing.T) {
 	// A populated response must round-trip through the loopback responseRecorder
 	// and the generated forwarder into readable MCP tool text — the adapter's
 	// whole job. The empty-response happy path can't catch a dropped body/header.
-	deps.profiles.getResp = &profilesv1.GetResponse{
-		Profile: &profilesv1.Profile{
+	deps.profiles.getResp = profilesv1.GetResponse_builder{
+		Profile: profilesv1.Profile_builder{
 			Id:         proto.String("user-123"),
 			ExternalId: proto.String("ext-abc"),
-		},
-	}
+		}.Build(),
+	}.Build()
 	session, ctx := connectMCP(t, deps.server.URL+"/mcp", pogrpc.HeaderAPIKey, testPrivateKey)
 
 	res, err := session.CallTool(ctx, &gomcp.CallToolParams{

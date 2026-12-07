@@ -39,13 +39,13 @@ func TestPublisher(t *testing.T) {
 
 	t.Run("publish valid batch", func(t *testing.T) {
 		err := publisher.Publish(ctx, "proj-1", []*eventsv1.Event{
-			{
+			eventsv1.Event_builder{
 				EventId:    proto.String(uuid.NewString()),
 				DistinctId: proto.String("user-1"),
 				SessionId:  proto.String(uuid.NewString()),
 				Kind:       proto.String("page_view"),
 				OccurTime:  timestamppb.Now(),
-			},
+			}.Build(),
 		})
 		if err != nil {
 			t.Fatalf("Publish: %v", err)
@@ -72,10 +72,10 @@ func TestPublisher(t *testing.T) {
 			if batch.GetProjectId() != "proj-1" {
 				t.Errorf("ProjectId = %q, want %q", batch.GetProjectId(), "proj-1")
 			}
-			if len(batch.Events) != 1 {
-				t.Errorf("events count = %d, want 1", len(batch.Events))
+			if len(batch.GetEvents()) != 1 {
+				t.Errorf("events count = %d, want 1", len(batch.GetEvents()))
 			}
-			if batch.Events[0].GetEventId() == "" {
+			if batch.GetEvents()[0].GetEventId() == "" {
 				t.Error("EventId should not be empty")
 			}
 			received++
@@ -87,8 +87,8 @@ func TestPublisher(t *testing.T) {
 
 	t.Run("publish multiple events", func(t *testing.T) {
 		err := publisher.Publish(ctx, "proj-2", []*eventsv1.Event{
-			{EventId: proto.String(uuid.NewString()), DistinctId: proto.String("user-1"), SessionId: proto.String(uuid.NewString()), Kind: proto.String("click"), OccurTime: timestamppb.Now()},
-			{EventId: proto.String(uuid.NewString()), DistinctId: proto.String("user-2"), SessionId: proto.String(uuid.NewString()), Kind: proto.String("purchase"), OccurTime: timestamppb.Now()},
+			eventsv1.Event_builder{EventId: proto.String(uuid.NewString()), DistinctId: proto.String("user-1"), SessionId: proto.String(uuid.NewString()), Kind: proto.String("click"), OccurTime: timestamppb.Now()}.Build(),
+			eventsv1.Event_builder{EventId: proto.String(uuid.NewString()), DistinctId: proto.String("user-2"), SessionId: proto.String(uuid.NewString()), Kind: proto.String("purchase"), OccurTime: timestamppb.Now()}.Build(),
 		})
 		if err != nil {
 			t.Fatalf("Publish: %v", err)
@@ -97,7 +97,7 @@ func TestPublisher(t *testing.T) {
 
 	t.Run("empty project ID fails validation", func(t *testing.T) {
 		err := publisher.Publish(ctx, "", []*eventsv1.Event{
-			{EventId: proto.String(uuid.NewString()), DistinctId: proto.String("user-1"), SessionId: proto.String(uuid.NewString()), Kind: proto.String("test"), OccurTime: timestamppb.Now()},
+			eventsv1.Event_builder{EventId: proto.String(uuid.NewString()), DistinctId: proto.String("user-1"), SessionId: proto.String(uuid.NewString()), Kind: proto.String("test"), OccurTime: timestamppb.Now()}.Build(),
 		})
 		if err == nil {
 			t.Fatal("expected validation error for empty project ID, got nil")
@@ -115,7 +115,7 @@ func TestPublisher(t *testing.T) {
 		}
 
 		batch := []*eventsv1.Event{
-			{EventId: proto.String(uuid.NewString()), DistinctId: proto.String("user-1"), SessionId: proto.String(uuid.NewString()), Kind: proto.String("click"), OccurTime: timestamppb.Now()},
+			eventsv1.Event_builder{EventId: proto.String(uuid.NewString()), DistinctId: proto.String("user-1"), SessionId: proto.String(uuid.NewString()), Kind: proto.String("click"), OccurTime: timestamppb.Now()}.Build(),
 		}
 		for range 2 {
 			if err := publisher.Publish(ctx, "proj-3", batch); err != nil {

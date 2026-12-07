@@ -88,9 +88,9 @@ func TestMapToStruct_AllValuesAreStrings(t *testing.T) {
 
 func TestGetActivityFeed_InvalidPageToken(t *testing.T) {
 	s := &server{}
-	req := connect.NewRequest(&activityv1.GetActivityFeedRequest{
+	req := connect.NewRequest(activityv1.GetActivityFeedRequest_builder{
 		PageToken: proto.String("!!!not-valid-base64!!!"),
-	})
+	}.Build())
 	// Inject a project principal so we reach the page-token decode path.
 	ctx := ctxWithProject(context.Background())
 	_, err := s.GetActivityFeed(ctx, req)
@@ -111,9 +111,9 @@ func TestGetActivityFeed_InvalidPageToken(t *testing.T) {
 
 func TestGetEventExplorer_InvalidPageToken(t *testing.T) {
 	s := &server{}
-	req := connect.NewRequest(&activityv1.GetEventExplorerRequest{
+	req := connect.NewRequest(activityv1.GetEventExplorerRequest_builder{
 		PageToken: proto.String("!!!not-valid-base64!!!"),
-	})
+	}.Build())
 	ctx := ctxWithProject(context.Background())
 	_, err := s.GetEventExplorer(ctx, req)
 	if err == nil {
@@ -145,11 +145,11 @@ func TestGetProfileSessions_InvalidPageToken(t *testing.T) {
 			activityv1.ProfileSessionSort_PROFILE_SESSION_SORT_DURATION},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := s.GetProfileSessions(ctx, connect.NewRequest(&activityv1.GetProfileSessionsRequest{
+			_, err := s.GetProfileSessions(ctx, connect.NewRequest(activityv1.GetProfileSessionsRequest_builder{
 				DistinctId: proto.String("user-1"),
 				PageToken:  proto.String(tc.token),
 				Sort:       tc.sort.Enum(),
-			}))
+			}.Build()))
 			var ae *apperr.Error
 			if !errors.As(err, &ae) {
 				t.Fatalf("want *apperr.Error, got %T: %v", err, err)
@@ -263,10 +263,10 @@ func TestIncludeBots_ReachesTheReader(t *testing.T) {
 		AuthType: rpc.AuthTypePrivateKey,
 		Project:  &dbread.Project{ID: projectID},
 	})
-	timeRange := &commonv1.TimeRange{
+	timeRange := commonv1.TimeRange_builder{
 		From: timestamppb.New(now.AddDate(0, 0, -1)),
 		To:   timestamppb.New(now.Add(time.Hour)),
-	}
+	}.Build()
 
 	for _, tc := range []struct {
 		name string
@@ -274,27 +274,27 @@ func TestIncludeBots_ReachesTheReader(t *testing.T) {
 		call func(includeBots bool) (int64, error)
 	}{
 		{"GetActivityFeed", 0, func(b bool) (int64, error) {
-			resp, err := srv.GetActivityFeed(reqCtx, connect.NewRequest(&activityv1.GetActivityFeedRequest{
+			resp, err := srv.GetActivityFeed(reqCtx, connect.NewRequest(activityv1.GetActivityFeedRequest_builder{
 				DistinctId: proto.String(distinctID), TimeRange: timeRange, IncludeBots: proto.Bool(b),
-			}))
+			}.Build()))
 			if err != nil {
 				return 0, err
 			}
 			return int64(len(resp.Msg.GetEvents())), nil
 		}},
 		{"GetEventExplorer", 0, func(b bool) (int64, error) {
-			resp, err := srv.GetEventExplorer(reqCtx, connect.NewRequest(&activityv1.GetEventExplorerRequest{
+			resp, err := srv.GetEventExplorer(reqCtx, connect.NewRequest(activityv1.GetEventExplorerRequest_builder{
 				TimeRange: timeRange, IncludeBots: proto.Bool(b),
-			}))
+			}.Build()))
 			if err != nil {
 				return 0, err
 			}
 			return int64(len(resp.Msg.GetEvents())), nil
 		}},
 		{"GetActivityHeatmap", 0, func(b bool) (int64, error) {
-			resp, err := srv.GetActivityHeatmap(reqCtx, connect.NewRequest(&activityv1.GetActivityHeatmapRequest{
+			resp, err := srv.GetActivityHeatmap(reqCtx, connect.NewRequest(activityv1.GetActivityHeatmapRequest_builder{
 				DistinctId: proto.String(distinctID), TimeRange: timeRange, IncludeBots: proto.Bool(b),
-			}))
+			}.Build()))
 			if err != nil {
 				return 0, err
 			}
@@ -305,18 +305,18 @@ func TestIncludeBots_ReachesTheReader(t *testing.T) {
 			return total, nil
 		}},
 		{"GetProfileSessions", 0, func(b bool) (int64, error) {
-			resp, err := srv.GetProfileSessions(reqCtx, connect.NewRequest(&activityv1.GetProfileSessionsRequest{
+			resp, err := srv.GetProfileSessions(reqCtx, connect.NewRequest(activityv1.GetProfileSessionsRequest_builder{
 				DistinctId: proto.String(distinctID), IncludeBots: proto.Bool(b),
-			}))
+			}.Build()))
 			if err != nil {
 				return 0, err
 			}
 			return int64(len(resp.Msg.GetSessions())), nil
 		}},
 		{"GetProfileStats", 0, func(b bool) (int64, error) {
-			resp, err := srv.GetProfileStats(reqCtx, connect.NewRequest(&activityv1.GetProfileStatsRequest{
+			resp, err := srv.GetProfileStats(reqCtx, connect.NewRequest(activityv1.GetProfileStatsRequest_builder{
 				DistinctId: proto.String(distinctID), IncludeBots: proto.Bool(b),
-			}))
+			}.Build()))
 			if err != nil {
 				return 0, err
 			}
@@ -377,11 +377,11 @@ func TestGetProfileSessions_PageTokenRoundTrip(t *testing.T) {
 		if page > 3 {
 			t.Fatal("pagination did not terminate")
 		}
-		resp, err := srv.GetProfileSessions(reqCtx, connect.NewRequest(&activityv1.GetProfileSessionsRequest{
+		resp, err := srv.GetProfileSessions(reqCtx, connect.NewRequest(activityv1.GetProfileSessionsRequest_builder{
 			DistinctId: proto.String(distinctID),
 			PageSize:   proto.Int32(1),
 			PageToken:  proto.String(token),
-		}))
+		}.Build()))
 		if err != nil {
 			t.Fatalf("GetProfileSessions page %d: %v", page, err)
 		}

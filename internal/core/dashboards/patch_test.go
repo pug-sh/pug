@@ -29,39 +29,39 @@ const (
 )
 
 func gridPos(x, y, w, h int32) *dashboardsv1.GridPosition {
-	return &dashboardsv1.GridPosition{X: proto.Int32(x), Y: proto.Int32(y), W: proto.Int32(w), H: proto.Int32(h)}
+	return dashboardsv1.GridPosition_builder{X: proto.Int32(x), Y: proto.Int32(y), W: proto.Int32(w), H: proto.Int32(h)}.Build()
 }
 
 func eventQuery(kind string) *insightsv1.EventQuery {
-	return &insightsv1.EventQuery{Event: &commonv1.EventFilter{Kind: proto.String(kind)}}
+	return insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String(kind)}.Build()}.Build()
 }
 
 func trendsSpec(kind string) *insightsv1.InsightQuerySpec {
-	return &insightsv1.InsightQuerySpec{
+	return insightsv1.InsightQuerySpec_builder{
 		InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(),
 		Events:      []*insightsv1.EventQuery{eventQuery(kind)},
-	}
+	}.Build()
 }
 
 func topKSpec() *insightsv1.InsightQuerySpec {
-	return &insightsv1.InsightQuerySpec{
+	return insightsv1.InsightQuerySpec_builder{
 		InsightType: insightsv1.InsightType_INSIGHT_TYPE_TOP_K.Enum(),
-		TopK: &insightsv1.TopKQuery{
+		TopK: insightsv1.TopKQuery_builder{
 			Dimension: insightsv1.TopKQuery_DIMENSION_PROPERTY.Enum(),
 			Property:  proto.String("page"),
-			Scope:     &commonv1.EventFilter{Kind: proto.String("page_view")},
+			Scope:     commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build(),
 			Metric:    insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum(),
 			Limit:     proto.Int32(10),
-		},
-	}
+		}.Build(),
+	}.Build()
 }
 
 func funnelSpec() *insightsv1.InsightQuerySpec {
-	return &insightsv1.InsightQuerySpec{
+	return insightsv1.InsightQuerySpec_builder{
 		InsightType:      insightsv1.InsightType_INSIGHT_TYPE_FUNNEL.Enum(),
 		Events:           []*insightsv1.EventQuery{eventQuery("page_view"), eventQuery("purchase")},
 		ConversionWindow: durationpb.New(24 * time.Hour),
-	}
+	}.Build()
 }
 
 func markdownInput(name string) UpsertTileInput {
@@ -200,20 +200,20 @@ func TestPatchDashboard_EditKeepsWhatItDoesNotName(t *testing.T) {
 			Content:     InsightTile{Spec: trendsSpec("signup")},
 			ViewMode:    viewArea,
 			Compare:     dashboardsv1.ComparePeriod_COMPARE_PERIOD_PRIOR,
-			Header:      &dashboardsv1.TileHeader{Icon: proto.String("chart"), HideTitle: proto.Bool(true)},
-			Thresholds: []*dashboardsv1.ThresholdRule{{
+			Header:      dashboardsv1.TileHeader_builder{Icon: proto.String("chart"), HideTitle: proto.Bool(true)}.Build(),
+			Thresholds: []*dashboardsv1.ThresholdRule{dashboardsv1.ThresholdRule_builder{
 				Operator: dashboardsv1.ThresholdRule_OPERATOR_GTE.Enum(),
 				Value:    proto.Float64(5),
 				Tone:     dashboardsv1.ThresholdRule_TONE_GOOD.Enum(),
-			}},
-			Visualization: &dashboardsv1.VisualizationOptions{YAxisFormat: dashboardsv1.VisualizationOptions_Y_AXIS_FORMAT_COMPACT.Enum()},
+			}.Build()},
+			Visualization: dashboardsv1.VisualizationOptions_builder{YAxisFormat: dashboardsv1.VisualizationOptions_Y_AXIS_FORMAT_COMPACT.Enum()}.Build(),
 			Position:      gridPos(0, 0, 36, 22),
 		}},
 		UpsertTileInput{Payload: TilePayload{
 			DisplayName: "B",
 			Description: "About B",
 			Content:     MarkdownTile{Body: "notes"},
-			Header:      &dashboardsv1.TileHeader{Borderless: proto.Bool(true)},
+			Header:      dashboardsv1.TileHeader_builder{Borderless: proto.Bool(true)}.Build(),
 			Position:    gridPos(36, 0, 36, 22),
 		}},
 		UpsertTileInput{Payload: TilePayload{DisplayName: "C", Content: InsightTile{Spec: trendsSpec("purchase")}, Position: gridPos(0, 22, 72, 22)}},
@@ -244,8 +244,9 @@ func TestPatchDashboard_EditKeepsWhatItDoesNotName(t *testing.T) {
 		t.Errorf("untouched tile B changed:\n got %+v\nwant %+v", tiles[b.ID], b)
 	}
 	before, after := tileMessage(t, a), tileMessage(t, tiles[a.ID])
-	before.DisplayName = proto.String("A, renamed")
-	before.UpdateTime, after.UpdateTime = nil, nil
+	before.SetDisplayName("A, renamed")
+	before.ClearUpdateTime()
+	after.ClearUpdateTime()
 	if !proto.Equal(before, after) {
 		t.Errorf("renamed tile A lost a field:\n got %v\nwant %v", after, before)
 	}
@@ -275,7 +276,7 @@ func TestPatchDashboard_ChangeSpec(t *testing.T) {
 	svc, projectID := newPatchTestService(t)
 	ctx := context.Background()
 	split := trendsSpec("signup")
-	split.Breakdowns = []*insightsv1.Breakdown{{Property: proto.String("$platform")}}
+	split.SetBreakdowns([]*insightsv1.Breakdown{insightsv1.Breakdown_builder{Property: proto.String("$platform")}.Build()})
 	seeded := seedBoard(t, svc, projectID,
 		UpsertTileInput{Payload: TilePayload{DisplayName: "Same type", Content: InsightTile{Spec: split}, ViewMode: viewArea, Position: gridPos(0, 0, 36, 22)}},
 		UpsertTileInput{Payload: TilePayload{DisplayName: "Retyped", Content: InsightTile{Spec: trendsSpec("signup")}, ViewMode: viewArea, Position: gridPos(36, 0, 36, 22)}},
@@ -401,13 +402,13 @@ func TestPatchDashboard_StaleUpdateTimeRefused(t *testing.T) {
 
 func TestPlaceNewTiles(t *testing.T) {
 	spec := func(insightType insightsv1.InsightType) *insightsv1.InsightQuerySpec {
-		return &insightsv1.InsightQuerySpec{InsightType: insightType.Enum()}
+		return insightsv1.InsightQuerySpec_builder{InsightType: insightType.Enum()}.Build()
 	}
 	insight := func(s *insightsv1.InsightQuerySpec, view dashboardsv1.DashboardTileViewMode) patchTile {
 		return patchTile{payload: TilePayload{Content: InsightTile{Spec: s}, ViewMode: view}}
 	}
 	splitFunnel := spec(insightsv1.InsightType_INSIGHT_TYPE_FUNNEL)
-	splitFunnel.Breakdowns = []*insightsv1.Breakdown{{Property: proto.String("$platform")}}
+	splitFunnel.SetBreakdowns([]*insightsv1.Breakdown{insightsv1.Breakdown_builder{Property: proto.String("$platform")}.Build()})
 
 	existing := insight(spec(insightsv1.InsightType_INSIGHT_TYPE_TRENDS), viewLine)
 	existing.id = "existing"

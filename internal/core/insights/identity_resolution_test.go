@@ -31,20 +31,20 @@ func TestIdentityResolution(t *testing.T) {
 	executor := insights.NewExecutor(ch.Conn)
 
 	t.Run("funnel", func(t *testing.T) {
-		req := &insightsv1.QueryRequest{
-			Spec: &insightsv1.InsightQuerySpec{
+		req := insightsv1.QueryRequest_builder{
+			Spec: insightsv1.InsightQuerySpec_builder{
 				InsightType: insightsv1.InsightType_INSIGHT_TYPE_FUNNEL.Enum(),
 				Events: []*insightsv1.EventQuery{
-					{Event: &commonv1.EventFilter{Kind: proto.String("ir_landing")}, Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum()},
-					{Event: &commonv1.EventFilter{Kind: proto.String("ir_add_to_cart")}, Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum()},
-					{Event: &commonv1.EventFilter{Kind: proto.String("ir_purchase")}, Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum()},
+					insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("ir_landing")}.Build(), Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum()}.Build(),
+					insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("ir_add_to_cart")}.Build(), Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum()}.Build(),
+					insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("ir_purchase")}.Build(), Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum()}.Build(),
 				},
-			},
-			TimeRange: &commonv1.TimeRange{
+			}.Build(),
+			TimeRange: commonv1.TimeRange_builder{
 				From: timestamppb.New(time.Date(2024, 6, 1, 0, 0, 0, 0, time.UTC)),
 				To:   timestamppb.New(time.Date(2024, 6, 2, 0, 0, 0, 0, time.UTC)),
-			},
-		}
+			}.Build(),
+		}.Build()
 
 		q, err := insights.BuildFunnelCountsQuery(req, testProjectID)
 		if err != nil {
@@ -73,20 +73,20 @@ func TestIdentityResolution(t *testing.T) {
 	})
 
 	t.Run("retention", func(t *testing.T) {
-		req := &insightsv1.QueryRequest{
-			Spec: &insightsv1.InsightQuerySpec{
+		req := insightsv1.QueryRequest_builder{
+			Spec: insightsv1.InsightQuerySpec_builder{
 				InsightType: insightsv1.InsightType_INSIGHT_TYPE_RETENTION.Enum(),
 				Events: []*insightsv1.EventQuery{
-					{Event: &commonv1.EventFilter{Kind: proto.String("ir_signup")}, Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum()},
-					{Event: &commonv1.EventFilter{Kind: proto.String("ir_login")}, Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum()},
+					insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("ir_signup")}.Build(), Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum()}.Build(),
+					insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("ir_login")}.Build(), Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum()}.Build(),
 				},
-			},
-			TimeRange: &commonv1.TimeRange{
+			}.Build(),
+			TimeRange: commonv1.TimeRange_builder{
 				From: timestamppb.New(time.Date(2024, 6, 10, 0, 0, 0, 0, time.UTC)),
 				To:   timestamppb.New(time.Date(2024, 6, 14, 0, 0, 0, 0, time.UTC)),
-			},
+			}.Build(),
 			Granularity: insightsv1.Granularity_GRANULARITY_DAY.Enum(),
-		}
+		}.Build()
 
 		q, err := insights.BuildRetentionQuery(req, testProjectID)
 		if err != nil {
@@ -102,23 +102,23 @@ func TestIdentityResolution(t *testing.T) {
 		if err != nil {
 			t.Fatalf("GroupRetentionSeries: %v", err)
 		}
-		if len(series) == 0 || len(series[0].Cohorts) == 0 {
+		if len(series) == 0 || len(series[0].GetCohorts()) == 0 {
 			t.Fatal("expected at least 1 retention cohort")
 		}
 
-		cohort := series[0].Cohorts[0]
+		cohort := series[0].GetCohorts()[0]
 		if cohort.GetCohortSize() != 2 {
 			t.Fatalf("expected cohort size 2 (split + whole signed up Jun 10), got %v", cohort.GetCohortSize())
 		}
 		// Points carries only buckets that had returns, so index by date, not position.
 		dayOne := -1.0
-		for _, pt := range cohort.Points {
+		for _, pt := range cohort.GetPoints() {
 			if pt.GetTime().AsTime().UTC().Day() == 11 {
 				dayOne = pt.GetValue()
 			}
 		}
 		if dayOne < 0 {
-			t.Fatalf("no Jun 11 retention point in %d points", len(cohort.Points))
+			t.Fatalf("no Jun 11 retention point in %d points", len(cohort.GetPoints()))
 		}
 		if dayOne != 100 {
 			t.Errorf("day-1 retention: expected 100%%, got %v%% — split enters the cohort as "+
@@ -127,21 +127,21 @@ func TestIdentityResolution(t *testing.T) {
 	})
 
 	t.Run("funnel_timing", func(t *testing.T) {
-		req := &insightsv1.QueryRequest{
-			Spec: &insightsv1.InsightQuerySpec{
+		req := insightsv1.QueryRequest_builder{
+			Spec: insightsv1.InsightQuerySpec_builder{
 				InsightType:       insightsv1.InsightType_INSIGHT_TYPE_FUNNEL.Enum(),
 				IncludeStepTiming: proto.Bool(true),
 				Events: []*insightsv1.EventQuery{
-					{Event: &commonv1.EventFilter{Kind: proto.String("ir_landing")}, Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum()},
-					{Event: &commonv1.EventFilter{Kind: proto.String("ir_add_to_cart")}, Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum()},
-					{Event: &commonv1.EventFilter{Kind: proto.String("ir_purchase")}, Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum()},
+					insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("ir_landing")}.Build(), Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum()}.Build(),
+					insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("ir_add_to_cart")}.Build(), Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum()}.Build(),
+					insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("ir_purchase")}.Build(), Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum()}.Build(),
 				},
-			},
-			TimeRange: &commonv1.TimeRange{
+			}.Build(),
+			TimeRange: commonv1.TimeRange_builder{
 				From: timestamppb.New(time.Date(2024, 6, 1, 0, 0, 0, 0, time.UTC)),
 				To:   timestamppb.New(time.Date(2024, 6, 2, 0, 0, 0, 0, time.UTC)),
-			},
-		}
+			}.Build(),
+		}.Build()
 
 		q, err := insights.BuildFunnelTimingQuery(req, testProjectID)
 		if err != nil {
@@ -206,21 +206,21 @@ func TestIdentityResolution(t *testing.T) {
 	// (DE), so the whole chain is attributed US. Unstitched this was US 1/1/0
 	// plus a stray DE 0/0/1.
 	t.Run("funnel_breakdown_attributes_to_the_person", func(t *testing.T) {
-		req := &insightsv1.QueryRequest{
-			Spec: &insightsv1.InsightQuerySpec{
+		req := insightsv1.QueryRequest_builder{
+			Spec: insightsv1.InsightQuerySpec_builder{
 				InsightType: insightsv1.InsightType_INSIGHT_TYPE_FUNNEL.Enum(),
 				Events: []*insightsv1.EventQuery{
-					{Event: &commonv1.EventFilter{Kind: proto.String("ir_landing")}, Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum()},
-					{Event: &commonv1.EventFilter{Kind: proto.String("ir_add_to_cart")}, Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum()},
-					{Event: &commonv1.EventFilter{Kind: proto.String("ir_purchase")}, Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum()},
+					insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("ir_landing")}.Build(), Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum()}.Build(),
+					insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("ir_add_to_cart")}.Build(), Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum()}.Build(),
+					insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("ir_purchase")}.Build(), Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum()}.Build(),
 				},
-				Breakdowns: []*insightsv1.Breakdown{{Property: proto.String("$country")}},
-			},
-			TimeRange: &commonv1.TimeRange{
+				Breakdowns: []*insightsv1.Breakdown{insightsv1.Breakdown_builder{Property: proto.String("$country")}.Build()},
+			}.Build(),
+			TimeRange: commonv1.TimeRange_builder{
 				From: timestamppb.New(time.Date(2024, 6, 1, 0, 0, 0, 0, time.UTC)),
 				To:   timestamppb.New(time.Date(2024, 6, 2, 0, 0, 0, 0, time.UTC)),
-			},
-		}
+			}.Build(),
+		}.Build()
 
 		q, err := insights.BuildFunnelCountsQuery(req, testProjectID)
 		if err != nil {
@@ -259,19 +259,19 @@ func TestIdentityResolution(t *testing.T) {
 	// pre- and post-signup sessions arguably should count separately. Pinned so
 	// extending the identity join to trends is a decision, not an accident.
 	t.Run("trends_unique_users_deliberately_unstitched", func(t *testing.T) {
-		req := &insightsv1.QueryRequest{
-			Spec: &insightsv1.InsightQuerySpec{
+		req := insightsv1.QueryRequest_builder{
+			Spec: insightsv1.InsightQuerySpec_builder{
 				InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(),
 				Events: []*insightsv1.EventQuery{
-					{Event: &commonv1.EventFilter{Kind: proto.String("ir_view")}, Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS.Enum()},
+					insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("ir_view")}.Build(), Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS.Enum()}.Build(),
 				},
-			},
-			TimeRange: &commonv1.TimeRange{
+			}.Build(),
+			TimeRange: commonv1.TimeRange_builder{
 				From: timestamppb.New(time.Date(2024, 6, 20, 0, 0, 0, 0, time.UTC)),
 				To:   timestamppb.New(time.Date(2024, 6, 21, 0, 0, 0, 0, time.UTC)),
-			},
+			}.Build(),
 			Granularity: insightsv1.Granularity_GRANULARITY_DAY.Enum(),
-		}
+		}.Build()
 
 		q, err := insights.BuildTrendsQuery(req, testProjectID)
 		if err != nil {
@@ -298,21 +298,21 @@ func TestIdentityResolution(t *testing.T) {
 	// share one filter condition. A filter that reached only one scan would
 	// silently drop users from timing while funnel counts stayed right.
 	t.Run("funnel_timing_with_profile_filter", func(t *testing.T) {
-		req := &insightsv1.QueryRequest{
-			Spec: &insightsv1.InsightQuerySpec{
+		req := insightsv1.QueryRequest_builder{
+			Spec: insightsv1.InsightQuerySpec_builder{
 				InsightType:       insightsv1.InsightType_INSIGHT_TYPE_FUNNEL.Enum(),
 				IncludeStepTiming: proto.Bool(true),
 				Events: []*insightsv1.EventQuery{
-					{Event: &commonv1.EventFilter{Kind: proto.String("irf_landing")}, Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum()},
-					{Event: &commonv1.EventFilter{Kind: proto.String("irf_purchase")}, Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum()},
+					insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("irf_landing")}.Build(), Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum()}.Build(),
+					insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("irf_purchase")}.Build(), Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum()}.Build(),
 				},
 				FilterGroups: planProGroups(),
-			},
-			TimeRange: &commonv1.TimeRange{
+			}.Build(),
+			TimeRange: commonv1.TimeRange_builder{
 				From: timestamppb.New(time.Date(2024, 6, 1, 0, 0, 0, 0, time.UTC)),
 				To:   timestamppb.New(time.Date(2024, 6, 3, 0, 0, 0, 0, time.UTC)),
-			},
-		}
+			}.Build(),
+		}.Build()
 
 		q, err := insights.BuildFunnelTimingQuery(req, testProjectID)
 		if err != nil {
@@ -338,20 +338,20 @@ func TestIdentityResolution(t *testing.T) {
 	})
 
 	t.Run("profile_filter", func(t *testing.T) {
-		req := &insightsv1.QueryRequest{
-			Spec: &insightsv1.InsightQuerySpec{
+		req := insightsv1.QueryRequest_builder{
+			Spec: insightsv1.InsightQuerySpec_builder{
 				InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(),
 				Events: []*insightsv1.EventQuery{
-					{Event: &commonv1.EventFilter{Kind: proto.String("ir_view")}, Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum()},
+					insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("ir_view")}.Build(), Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum()}.Build(),
 				},
 				FilterGroups: planProGroups(),
-			},
-			TimeRange: &commonv1.TimeRange{
+			}.Build(),
+			TimeRange: commonv1.TimeRange_builder{
 				From: timestamppb.New(time.Date(2024, 6, 20, 0, 0, 0, 0, time.UTC)),
 				To:   timestamppb.New(time.Date(2024, 6, 21, 0, 0, 0, 0, time.UTC)),
-			},
+			}.Build(),
 			Granularity: insightsv1.Granularity_GRANULARITY_DAY.Enum(),
-		}
+		}.Build()
 
 		q, err := insights.BuildTrendsQuery(req, testProjectID)
 		if err != nil {
@@ -381,20 +381,20 @@ func TestIdentityResolution(t *testing.T) {
 	t.Run("anonymous_profile_filter_resolves", func(t *testing.T) {
 		run := func(t *testing.T, groups []*insightsv1.FilterGroup) float64 {
 			t.Helper()
-			req := &insightsv1.QueryRequest{
-				Spec: &insightsv1.InsightQuerySpec{
+			req := insightsv1.QueryRequest_builder{
+				Spec: insightsv1.InsightQuerySpec_builder{
 					InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(),
 					Events: []*insightsv1.EventQuery{
-						{Event: &commonv1.EventFilter{Kind: proto.String("ira_view")}, Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum()},
+						insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("ira_view")}.Build(), Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum()}.Build(),
 					},
 					FilterGroups: groups,
-				},
-				TimeRange: &commonv1.TimeRange{
+				}.Build(),
+				TimeRange: commonv1.TimeRange_builder{
 					From: timestamppb.New(time.Date(2024, 6, 22, 0, 0, 0, 0, time.UTC)),
 					To:   timestamppb.New(time.Date(2024, 6, 23, 0, 0, 0, 0, time.UTC)),
-				},
+				}.Build(),
 				Granularity: insightsv1.Granularity_GRANULARITY_DAY.Enum(),
-			}
+			}.Build()
 			q, err := insights.BuildTrendsQuery(req, testProjectID)
 			if err != nil {
 				t.Fatalf("BuildTrendsQuery: %v", err)
@@ -427,20 +427,20 @@ func TestIdentityResolution(t *testing.T) {
 	// plan=pro for the chain to survive the filter.
 	t.Run("funnel_profile_filter", func(t *testing.T) {
 		funnelReq := func(groups []*insightsv1.FilterGroup) *insightsv1.QueryRequest {
-			return &insightsv1.QueryRequest{
-				Spec: &insightsv1.InsightQuerySpec{
+			return insightsv1.QueryRequest_builder{
+				Spec: insightsv1.InsightQuerySpec_builder{
 					InsightType: insightsv1.InsightType_INSIGHT_TYPE_FUNNEL.Enum(),
 					Events: []*insightsv1.EventQuery{
-						{Event: &commonv1.EventFilter{Kind: proto.String("irf_landing")}, Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum()},
-						{Event: &commonv1.EventFilter{Kind: proto.String("irf_purchase")}, Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum()},
+						insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("irf_landing")}.Build(), Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum()}.Build(),
+						insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("irf_purchase")}.Build(), Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum()}.Build(),
 					},
 					FilterGroups: groups,
-				},
-				TimeRange: &commonv1.TimeRange{
+				}.Build(),
+				TimeRange: commonv1.TimeRange_builder{
 					From: timestamppb.New(time.Date(2024, 6, 2, 0, 0, 0, 0, time.UTC)),
 					To:   timestamppb.New(time.Date(2024, 6, 3, 0, 0, 0, 0, time.UTC)),
-				},
-			}
+				}.Build(),
+			}.Build()
 		}
 
 		run := func(t *testing.T, groups []*insightsv1.FilterGroup) []insights.FunnelRow {
@@ -473,21 +473,21 @@ func TestIdentityResolution(t *testing.T) {
 
 	t.Run("retention_profile_filter", func(t *testing.T) {
 		retentionReq := func(groups []*insightsv1.FilterGroup) *insightsv1.QueryRequest {
-			return &insightsv1.QueryRequest{
-				Spec: &insightsv1.InsightQuerySpec{
+			return insightsv1.QueryRequest_builder{
+				Spec: insightsv1.InsightQuerySpec_builder{
 					InsightType: insightsv1.InsightType_INSIGHT_TYPE_RETENTION.Enum(),
 					Events: []*insightsv1.EventQuery{
-						{Event: &commonv1.EventFilter{Kind: proto.String("irf_signup")}, Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum()},
-						{Event: &commonv1.EventFilter{Kind: proto.String("irf_login")}, Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum()},
+						insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("irf_signup")}.Build(), Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum()}.Build(),
+						insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("irf_login")}.Build(), Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum()}.Build(),
 					},
 					FilterGroups: groups,
-				},
-				TimeRange: &commonv1.TimeRange{
+				}.Build(),
+				TimeRange: commonv1.TimeRange_builder{
 					From: timestamppb.New(time.Date(2024, 6, 12, 0, 0, 0, 0, time.UTC)),
 					To:   timestamppb.New(time.Date(2024, 6, 16, 0, 0, 0, 0, time.UTC)),
-				},
+				}.Build(),
 				Granularity: insightsv1.Granularity_GRANULARITY_DAY.Enum(),
-			}
+			}.Build()
 		}
 
 		run := func(t *testing.T, groups []*insightsv1.FilterGroup) *insightsv1.RetentionCohort {
@@ -504,10 +504,10 @@ func TestIdentityResolution(t *testing.T) {
 			if err != nil {
 				t.Fatalf("GroupRetentionSeries: %v", err)
 			}
-			if len(series) == 0 || len(series[0].Cohorts) == 0 {
+			if len(series) == 0 || len(series[0].GetCohorts()) == 0 {
 				t.Fatal("expected at least 1 retention cohort")
 			}
-			return series[0].Cohorts[0]
+			return series[0].GetCohorts()[0]
 		}
 
 		if got := run(t, nil).GetCohortSize(); got != 2 {
@@ -519,7 +519,7 @@ func TestIdentityResolution(t *testing.T) {
 			t.Errorf("plan=pro cohort: expected 1 (split only), got %v", cohort.GetCohortSize())
 		}
 		dayOne := -1.0
-		for _, pt := range cohort.Points {
+		for _, pt := range cohort.GetPoints() {
 			if pt.GetTime().AsTime().UTC().Day() == 13 {
 				dayOne = pt.GetValue()
 			}
@@ -549,14 +549,14 @@ func TestIdentityResolution(t *testing.T) {
 // planProGroups is the PROPERTY_SOURCE_PROFILE plan=pro filter, which compiles
 // to distinct_id IN (ids ∪ external_ids ∪ alias ids of matching profiles).
 func planProGroups() []*insightsv1.FilterGroup {
-	return []*insightsv1.FilterGroup{{
-		Filters: []*commonv1.PropertyFilter{{
+	return []*insightsv1.FilterGroup{insightsv1.FilterGroup_builder{
+		Filters: []*commonv1.PropertyFilter{commonv1.PropertyFilter_builder{
 			Property: proto.String("plan"),
 			Operator: commonv1.FilterOperator_FILTER_OPERATOR_EQUALS.Enum(),
 			Value:    proto.String("pro"),
 			Source:   commonv1.PropertySource_PROPERTY_SOURCE_PROFILE.Enum(),
-		}},
-	}}
+		}.Build()},
+	}.Build()}
 }
 
 func runIdentityTopK(t *testing.T, ctx context.Context, executor *insights.Executor, includeCookieless bool) []insights.TopKRow {
@@ -567,23 +567,23 @@ func runIdentityTopK(t *testing.T, ctx context.Context, executor *insights.Execu
 func runIdentityTopKScope(t *testing.T, ctx context.Context, executor *insights.Executor, includeCookieless bool, kind string, day int) []insights.TopKRow {
 	t.Helper()
 
-	req := &insightsv1.QueryRequest{
-		Spec: &insightsv1.InsightQuerySpec{
+	req := insightsv1.QueryRequest_builder{
+		Spec: insightsv1.InsightQuerySpec_builder{
 			InsightType:       insightsv1.InsightType_INSIGHT_TYPE_TOP_K.Enum(),
 			IncludeCookieless: proto.Bool(includeCookieless),
-			TopK: &insightsv1.TopKQuery{
+			TopK: insightsv1.TopKQuery_builder{
 				Dimension:  insightsv1.TopKQuery_DIMENSION_USER.Enum(),
-				Scope:      &commonv1.EventFilter{Kind: proto.String(kind)},
+				Scope:      commonv1.EventFilter_builder{Kind: proto.String(kind)}.Build(),
 				Limit:      proto.Int32(10),
 				OmitOthers: proto.Bool(true),
-			},
-		},
-		TimeRange: &commonv1.TimeRange{
+			}.Build(),
+		}.Build(),
+		TimeRange: commonv1.TimeRange_builder{
 			From: timestamppb.New(time.Date(2024, 6, day, 0, 0, 0, 0, time.UTC)),
 			To:   timestamppb.New(time.Date(2024, 6, day+1, 0, 0, 0, 0, time.UTC)),
-		},
+		}.Build(),
 		Granularity: insightsv1.Granularity_GRANULARITY_DAY.Enum(),
-	}
+	}.Build()
 
 	q, err := insights.BuildTopKQuery(req, testProjectID)
 	if err != nil {
@@ -766,24 +766,24 @@ func TestIdentityResolutionCollision(t *testing.T) {
 	}
 
 	executor := insights.NewExecutor(ch.Conn)
-	window := &commonv1.TimeRange{
+	window := commonv1.TimeRange_builder{
 		From: timestamppb.New(time.Date(2024, 6, 1, 0, 0, 0, 0, time.UTC)),
 		To:   timestamppb.New(time.Date(2024, 6, 4, 0, 0, 0, 0, time.UTC)),
-	}
+	}.Build()
 
 	t.Run("does_not_multiply_events", func(t *testing.T) {
-		req := &insightsv1.QueryRequest{
-			Spec: &insightsv1.InsightQuerySpec{
+		req := insightsv1.QueryRequest_builder{
+			Spec: insightsv1.InsightQuerySpec_builder{
 				InsightType: insightsv1.InsightType_INSIGHT_TYPE_TOP_K.Enum(),
-				TopK: &insightsv1.TopKQuery{
+				TopK: insightsv1.TopKQuery_builder{
 					Dimension: insightsv1.TopKQuery_DIMENSION_USER.Enum(),
 					Metric:    insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum(),
 					Limit:     proto.Int32(10),
-				},
-			},
+				}.Build(),
+			}.Build(),
 			TimeRange:   window,
 			Granularity: insightsv1.Granularity_GRANULARITY_DAY.Enum(),
-		}
+		}.Build()
 
 		q, err := insights.BuildTopKQuery(req, testProjectID)
 		if err != nil {
@@ -815,17 +815,17 @@ func TestIdentityResolutionCollision(t *testing.T) {
 	})
 
 	t.Run("both_joins_in_one_query_agree", func(t *testing.T) {
-		req := &insightsv1.QueryRequest{
-			Spec: &insightsv1.InsightQuerySpec{
+		req := insightsv1.QueryRequest_builder{
+			Spec: insightsv1.InsightQuerySpec_builder{
 				InsightType: insightsv1.InsightType_INSIGHT_TYPE_RETENTION.Enum(),
 				Events: []*insightsv1.EventQuery{
-					{Event: &commonv1.EventFilter{Kind: proto.String("irc_signup")}, Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum()},
-					{Event: &commonv1.EventFilter{Kind: proto.String("irc_login")}, Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum()},
+					insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("irc_signup")}.Build(), Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum()}.Build(),
+					insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("irc_login")}.Build(), Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum()}.Build(),
 				},
-			},
+			}.Build(),
 			TimeRange:   window,
 			Granularity: insightsv1.Granularity_GRANULARITY_DAY.Enum(),
-		}
+		}.Build()
 
 		q, err := insights.BuildRetentionQuery(req, testProjectID)
 		if err != nil {

@@ -1,7 +1,15 @@
-edition = "2023";
+edition = "2024";
 package common.events.v1;
 
 import "google/protobuf/descriptor.proto";
+import option "google/protobuf/cpp_features.proto";
+import option "google/protobuf/go_features.proto";
+
+option features.default_symbol_visibility = STRICT;
+option features.enforce_naming_style = STYLE2026;
+option features.(pb.cpp).string_type = STRING;
+option features.(pb.cpp).enum_name_uses_string_view = false;
+option features.(pb.go).api_level = API_OPEN;
 
 option go_package = "github.com/pug-sh/pug/internal/gen/proto/common/events/v1;commoneventsv1";
 
@@ -120,7 +128,7 @@ extend google.protobuf.FieldOptions {
 // they are `commoneventsv1.Platform` vs `deliveryv1.Platform`. Their
 // ordinal integers are independent — do not assume a value name shared
 // between them encodes to the same wire integer in both packages.
-enum Platform {
+export enum Platform {
   PLATFORM_UNSPECIFIED = 0;
   PLATFORM_WEB = 1;        // Browser-based JavaScript SDKs.
   PLATFORM_IOS = 2;        // Native iOS apps (Swift/Objective-C).

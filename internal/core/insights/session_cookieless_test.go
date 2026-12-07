@@ -15,13 +15,13 @@ import (
 // read only session-level state, so no insight_type dispatch or breakdown is
 // needed. timeRange is the shared helper from builder_test.go.
 func sessionMetricReq(metric insightsv1.SessionMetric) *insightsv1.QueryRequest {
-	return &insightsv1.QueryRequest{
-		Spec: &insightsv1.InsightQuerySpec{
-			Session: &insightsv1.SessionQuery{Metric: metric.Enum()},
-		},
+	return insightsv1.QueryRequest_builder{
+		Spec: insightsv1.InsightQuerySpec_builder{
+			Session: insightsv1.SessionQuery_builder{Metric: metric.Enum()}.Build(),
+		}.Build(),
 		TimeRange:   timeRange("2026-07-13T00:00:00Z", "2026-07-20T00:00:00Z"),
 		Granularity: insightsv1.Granularity_GRANULARITY_DAY.Enum(),
-	}
+	}.Build()
 }
 
 // TestSessionMetrics_NeverExcludeCookieless is the SessionMetric-axis mirror of

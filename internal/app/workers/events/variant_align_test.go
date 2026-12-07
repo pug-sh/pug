@@ -9,6 +9,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
+	"google.golang.org/protobuf/proto"
 )
 
 // expectedVariantTypes pins each PropertyValue oneof field name to its
@@ -34,12 +35,12 @@ var expectedVariantTypes = map[string]string{
 // one without the other is caught by TestPropertyValueOneofCoverage.
 func samplePropertyValues() map[string]*commonv1.PropertyValue {
 	return map[string]*commonv1.PropertyValue{
-		"string_value":    {Value: &commonv1.PropertyValue_StringValue{StringValue: "x"}},
-		"int_value":       {Value: &commonv1.PropertyValue_IntValue{IntValue: 1}},
-		"double_value":    {Value: &commonv1.PropertyValue_DoubleValue{DoubleValue: 1.5}},
-		"bool_value":      {Value: &commonv1.PropertyValue_BoolValue{BoolValue: true}},
-		"timestamp_value": {Value: &commonv1.PropertyValue_TimestampValue{TimestampValue: timestamppb.New(time.Unix(0, 0).UTC())}},
-		"duration_value":  {Value: &commonv1.PropertyValue_DurationValue{DurationValue: durationpb.New(time.Second)}},
+		"string_value":    commonv1.PropertyValue_builder{StringValue: proto.String("x")}.Build(),
+		"int_value":       commonv1.PropertyValue_builder{IntValue: proto.Int64(1)}.Build(),
+		"double_value":    commonv1.PropertyValue_builder{DoubleValue: proto.Float64(1.5)}.Build(),
+		"bool_value":      commonv1.PropertyValue_builder{BoolValue: proto.Bool(true)}.Build(),
+		"timestamp_value": commonv1.PropertyValue_builder{TimestampValue: proto.ValueOrDefault(timestamppb.New(time.Unix(0, 0).UTC()))}.Build(),
+		"duration_value":  commonv1.PropertyValue_builder{DurationValue: proto.ValueOrDefault(durationpb.New(time.Second))}.Build(),
 	}
 }
 
@@ -156,7 +157,7 @@ func TestPropertyValueMapToVariantMap(t *testing.T) {
 		// Build the input map directly without the helper so the zero-cap
 		// PropertyValue doesn't get filtered upstream.
 		src := map[string]*commonv1.PropertyValue{
-			"good":   {Value: &commonv1.PropertyValue_StringValue{StringValue: "ok"}},
+			"good":   commonv1.PropertyValue_builder{StringValue: proto.String("ok")}.Build(),
 			"absent": nil,
 			"empty":  {},
 		}
@@ -175,7 +176,7 @@ func TestPropertyValueMapToVariantMap(t *testing.T) {
 
 func TestPropertyValueToVariant_DurationAsSeconds(t *testing.T) {
 	for _, d := range []time.Duration{1500 * time.Millisecond, -1500 * time.Millisecond} {
-		pv := &commonv1.PropertyValue{Value: &commonv1.PropertyValue_DurationValue{DurationValue: durationpb.New(d)}}
+		pv := commonv1.PropertyValue_builder{DurationValue: proto.ValueOrDefault(durationpb.New(d))}.Build()
 		v, err := propertyValueToVariant(pv)
 		if err != nil {
 			t.Fatalf("%v: %v", d, err)

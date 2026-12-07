@@ -344,7 +344,7 @@ func (s *Service) GetFilterSchema(ctx context.Context, projectID, eventKind stri
 		for i, m := range rows {
 			key := m.Key
 			count := m.Count
-			out[i] = &commonv1.EventNameMeta{Name: proto.String(key), Count: &count, LastSeenAt: lastSeenTimestamp(m.LastSeen)}
+			out[i] = commonv1.EventNameMeta_builder{Name: proto.String(key), Count: &count, LastSeenAt: lastSeenTimestamp(m.LastSeen)}.Build()
 		}
 		return out
 	}
@@ -354,17 +354,17 @@ func (s *Service) GetFilterSchema(ctx context.Context, projectID, eventKind stri
 			key := m.Key
 			count := m.Count
 			valueType := variantTypeToPropertyValueType(m.ValueType)
-			out[i] = &commonv1.PropertyKeyMeta{Name: proto.String(key), Count: &count, LastSeenAt: lastSeenTimestamp(m.LastSeen), ValueType: &valueType}
+			out[i] = commonv1.PropertyKeyMeta_builder{Name: proto.String(key), Count: &count, LastSeenAt: lastSeenTimestamp(m.LastSeen), ValueType: &valueType}.Build()
 		}
 		return out
 	}
 
-	resp := &commonv1.GetFilterSchemaResponse{
+	resp := commonv1.GetFilterSchemaResponse_builder{
 		Events:              toEventMetas(eventMetas),
 		AutoPropertyKeys:    toPropKeyMetas(autoPropKeys),
 		CustomPropertyKeys:  toPropKeyMetas(customPropKeys),
 		ProfilePropertyKeys: toPropKeyMetas(profilePropKeys),
-	}
+	}.Build()
 
 	// A degraded schema — promoted dimensions served at count 0 because the rollup
 	// fast-path was unavailable — must not be cached. Caching it would freeze the

@@ -28,6 +28,7 @@ import (
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	"github.com/pug-sh/pug/internal/geo"
 	"github.com/pug-sh/pug/internal/slogx"
+	"google.golang.org/protobuf/proto"
 )
 
 const (
@@ -81,22 +82,22 @@ func PropertyValue(ctx context.Context, projectID, key, value string) *commonv1.
 	switch key {
 	case PropVerifiedBot, PropMobile, PropBot:
 		if b, err := strconv.ParseBool(value); err == nil {
-			return &commonv1.PropertyValue{Value: &commonv1.PropertyValue_BoolValue{BoolValue: b}}
+			return commonv1.PropertyValue_builder{BoolValue: proto.Bool(b)}.Build()
 		}
 		recordParseFailed(ctx, projectID, key, value)
 	case PropBotScore, PropScreenWidth, PropScreenHeight:
 		if n, err := strconv.ParseInt(value, 10, 64); err == nil {
-			return &commonv1.PropertyValue{Value: &commonv1.PropertyValue_IntValue{IntValue: n}}
+			return commonv1.PropertyValue_builder{IntValue: proto.Int64(n)}.Build()
 		}
 		recordParseFailed(ctx, projectID, key, value)
 	case PropLatitude, PropLongitude:
 		if f, err := strconv.ParseFloat(value, 64); err == nil {
-			return &commonv1.PropertyValue{Value: &commonv1.PropertyValue_DoubleValue{DoubleValue: f}}
+			return commonv1.PropertyValue_builder{DoubleValue: proto.Float64(f)}.Build()
 		}
 		recordParseFailed(ctx, projectID, key, value)
 	}
 
-	return &commonv1.PropertyValue{Value: &commonv1.PropertyValue_StringValue{StringValue: value}}
+	return commonv1.PropertyValue_builder{StringValue: proto.String(value)}.Build()
 }
 
 // String renders a PropertyValue as the string the promotion layer stores
@@ -109,15 +110,15 @@ func PropertyValue(ctx context.Context, projectID, key, value string) *commonv1.
 // column, so a divergence would mean a row whose derived columns describe a
 // value the row does not contain.
 func String(pv *commonv1.PropertyValue) (string, bool) {
-	switch v := pv.GetValue().(type) {
-	case *commonv1.PropertyValue_StringValue:
-		return v.StringValue, true
-	case *commonv1.PropertyValue_IntValue:
-		return strconv.FormatInt(v.IntValue, 10), true
-	case *commonv1.PropertyValue_DoubleValue:
-		return strconv.FormatFloat(v.DoubleValue, 'g', -1, 64), true
-	case *commonv1.PropertyValue_BoolValue:
-		return strconv.FormatBool(v.BoolValue), true
+	switch {
+	case pv.HasStringValue():
+		return pv.GetStringValue(), true
+	case pv.HasIntValue():
+		return strconv.FormatInt(pv.GetIntValue(), 10), true
+	case pv.HasDoubleValue():
+		return strconv.FormatFloat(pv.GetDoubleValue(), 'g', -1, 64), true
+	case pv.HasBoolValue():
+		return strconv.FormatBool(pv.GetBoolValue()), true
 	default:
 		return "", false
 	}
@@ -128,15 +129,15 @@ func String(pv *commonv1.PropertyValue) (string, bool) {
 // truth, then maps the resulting oneof case to a Variant slot.
 func Variant(ctx context.Context, projectID, key, value string) chcol.Variant {
 	pv := PropertyValue(ctx, projectID, key, value)
-	switch v := pv.GetValue().(type) {
-	case *commonv1.PropertyValue_IntValue:
-		return chcol.NewVariantWithType(v.IntValue, "Int64")
-	case *commonv1.PropertyValue_DoubleValue:
-		return chcol.NewVariantWithType(v.DoubleValue, "Float64")
-	case *commonv1.PropertyValue_BoolValue:
-		return chcol.NewVariantWithType(v.BoolValue, "Bool")
-	case *commonv1.PropertyValue_StringValue:
-		return chcol.NewVariantWithType(v.StringValue, "String")
+	switch {
+	case pv.HasIntValue():
+		return chcol.NewVariantWithType(pv.GetIntValue(), "Int64")
+	case pv.HasDoubleValue():
+		return chcol.NewVariantWithType(pv.GetDoubleValue(), "Float64")
+	case pv.HasBoolValue():
+		return chcol.NewVariantWithType(pv.GetBoolValue(), "Bool")
+	case pv.HasStringValue():
+		return chcol.NewVariantWithType(pv.GetStringValue(), "String")
 	}
 	return chcol.NewVariantWithType(value, "String")
 }

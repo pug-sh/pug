@@ -5,8 +5,6 @@ import (
 	"testing"
 	"time"
 
-	"google.golang.org/protobuf/proto"
-
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 )
 
@@ -98,7 +96,7 @@ func TestCookielessExclusion_RollupBuilders(t *testing.T) {
 
 	t.Run("toggle_keeps_fast_path", func(t *testing.T) {
 		spec := rollupTrendsSpec(uu, "page_view", "")
-		spec.IncludeCookieless = proto.Bool(true)
+		spec.SetIncludeCookieless(true)
 		req := rollupDayReq(spec)
 		q, usedRollup, err := trendsQueryForExecution(req, "proj_123", time.Now())
 		if err != nil {

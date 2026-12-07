@@ -57,9 +57,9 @@ func withKey(authType rpc.AuthType) context.Context {
 
 func visit(ua, url, ip string) *eventsv1.Event {
 	e := crawlerRequest()
-	e.EventId = proto.String(uuid.NewString())
-	e.AutoProperties = propMap(map[string]string{"$url": url})
-	e.Client = &eventsv1.Client{UserAgent: proto.String(ua), Ip: proto.String(ip)}
+	e.SetEventId(uuid.NewString())
+	e.SetAutoProperties(propMap(map[string]string{"$url": url}))
+	e.SetClient(eventsv1.Client_builder{UserAgent: proto.String(ua), Ip: proto.String(ip)}.Build())
 	return e
 }
 
@@ -69,7 +69,7 @@ func sendCrawlerRequests(t *testing.T, ranges rangeChecker, authType rpc.AuthTyp
 	t.Helper()
 	js := &stubJetStream{}
 	s := &Server{publisher: coreevents.NewPublisher(js), geoProvider: stubProvider{}, ranges: ranges}
-	resp, err := s.BatchCreate(withKey(authType), connect.NewRequest(&eventsv1.BatchCreateRequest{Events: events}))
+	resp, err := s.BatchCreate(withKey(authType), connect.NewRequest(eventsv1.BatchCreateRequest_builder{Events: events}.Build()))
 	if err != nil {
 		t.Fatalf("BatchCreate: %v", err)
 	}
@@ -86,13 +86,13 @@ func sendCrawlerRequests(t *testing.T, ranges rangeChecker, authType rpc.AuthTyp
 func typedProps(e *eventsv1.Event) map[string]string {
 	out := map[string]string{}
 	for k, v := range e.GetAutoProperties() {
-		switch x := v.GetValue().(type) {
-		case *commonv1.PropertyValue_StringValue:
-			out[k] = x.StringValue
-		case *commonv1.PropertyValue_BoolValue:
-			out[k] = "bool:" + strconv.FormatBool(x.BoolValue)
-		case *commonv1.PropertyValue_IntValue:
-			out[k] = "int:" + strconv.FormatInt(x.IntValue, 10)
+		switch {
+		case v.HasStringValue():
+			out[k] = v.GetStringValue()
+		case v.HasBoolValue():
+			out[k] = "bool:" + strconv.FormatBool(v.GetBoolValue())
+		case v.HasIntValue():
+			out[k] = "int:" + strconv.FormatInt(v.GetIntValue(), 10)
 		default:
 			out[k] = "?"
 		}
@@ -103,9 +103,9 @@ func typedProps(e *eventsv1.Event) map[string]string {
 func TestCrawlerRequestIsStored(t *testing.T) {
 	ranges := &stubRanges{verdicts: map[string]crawlerips.Verdict{"20.171.207.5": crawlerips.Verified}}
 	req := visit(gptBotUA, "https://Example.com/pricing/caf%C3%A9?utm_source=x&token=secret#plans", "20.171.207.5")
-	req.AutoProperties["$status_code"] = &commonv1.PropertyValue{Value: &commonv1.PropertyValue_IntValue{IntValue: 404}}
-	req.AutoProperties["$browser"] = propValue("Chrome")
-	req.CustomProperties = propMap(map[string]string{"plan": "pro"})
+	req.GetAutoProperties()["$status_code"] = commonv1.PropertyValue_builder{IntValue: proto.Int64(404)}.Build()
+	req.GetAutoProperties()["$browser"] = propValue("Chrome")
+	req.SetCustomProperties(propMap(map[string]string{"plan": "pro"}))
 	// BatchCreate rebuilds req in place, so compare against a copy.
 	sent := proto.CloneOf(req)
 
@@ -215,7 +215,7 @@ func TestCrawlerRequestUnknownAgents(t *testing.T) {
 func TestCrawlerRequestNeedsAPrivateKey(t *testing.T) {
 	page := func() *eventsv1.Event {
 		e := validEvent()
-		e.EventId = proto.String(uuid.NewString())
+		e.SetEventId(uuid.NewString())
 		return e
 	}
 	resp, got := sendCrawlerRequests(t, &stubRanges{}, rpc.AuthTypePublicKey,
@@ -235,13 +235,13 @@ func TestCrawlerRequestStatusCode(t *testing.T) {
 		sent *commonv1.PropertyValue
 		want string
 	}{
-		"an integer":   {&commonv1.PropertyValue{Value: &commonv1.PropertyValue_IntValue{IntValue: 404}}, "int:404"},
-		"a JS number":  {&commonv1.PropertyValue{Value: &commonv1.PropertyValue_DoubleValue{DoubleValue: 404}}, "int:404"},
-		"a fraction":   {&commonv1.PropertyValue{Value: &commonv1.PropertyValue_DoubleValue{DoubleValue: 404.5}}, ""},
-		"not a status": {&commonv1.PropertyValue{Value: &commonv1.PropertyValue_IntValue{IntValue: 99999}}, ""},
+		"an integer":   {commonv1.PropertyValue_builder{IntValue: proto.Int64(404)}.Build(), "int:404"},
+		"a JS number":  {commonv1.PropertyValue_builder{DoubleValue: proto.Float64(404)}.Build(), "int:404"},
+		"a fraction":   {commonv1.PropertyValue_builder{DoubleValue: proto.Float64(404.5)}.Build(), ""},
+		"not a status": {commonv1.PropertyValue_builder{IntValue: proto.Int64(99999)}.Build(), ""},
 	} {
 		req := visit(gptBotUA, "https://example.com/", "")
-		req.AutoProperties["$status_code"] = tt.sent
+		req.GetAutoProperties()["$status_code"] = tt.sent
 		_, got := sendCrawlerRequests(t, &stubRanges{}, rpc.AuthTypePrivateKey, req)
 		if len(got) != 1 {
 			t.Fatalf("%s: published %d events, want 1", name, len(got))
@@ -256,7 +256,7 @@ func TestCrawlerRequestStatusCode(t *testing.T) {
 // crawler event's server-set properties alone.
 func TestCrawlerRequestsJoinTheBatch(t *testing.T) {
 	server := validEvent()
-	server.AutoProperties = propMap(map[string]string{"$url": "https://example.com/checkout?utm_source=mail"})
+	server.SetAutoProperties(propMap(map[string]string{"$url": "https://example.com/checkout?utm_source=mail"}))
 	_, got := sendCrawlerRequests(t, &stubRanges{}, rpc.AuthTypePrivateKey, visit(gptBotUA, "https://example.com/", ""), server)
 	if len(got) != 2 {
 		t.Fatalf("published %d events, want both", len(got))

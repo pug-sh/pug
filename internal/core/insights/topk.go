@@ -499,15 +499,15 @@ func buildTopKResult(ctx context.Context, executor *Executor, projectID string, 
 		}
 	}
 
-	result := &insightsv1.TopKResult{Rows: make([]*insightsv1.TopKRow, 0, len(rows))}
+	result := insightsv1.TopKResult_builder{Rows: make([]*insightsv1.TopKRow, 0, len(rows))}.Build()
 	for _, r := range rows {
-		row := &insightsv1.TopKRow{
+		row := insightsv1.TopKRow_builder{
 			DimensionValue: proto.String(r.DimensionValue),
 			Value:          proto.Float64(r.Value),
 			IsOthers:       proto.Bool(r.IsOthers),
-		}
+		}.Build()
 		if p, ok := profilesByID[r.DimensionValue]; ok && !r.IsOthers {
-			prof := &insightsv1.TopKProfile{Id: proto.String(p.ID), ExternalId: proto.String(p.ExternalID)}
+			prof := insightsv1.TopKProfile_builder{Id: proto.String(p.ID), ExternalId: proto.String(p.ExternalID)}.Build()
 			if len(p.Properties) > 0 {
 				props, err := structpb.NewStruct(p.Properties)
 				if err != nil {
@@ -519,12 +519,12 @@ func buildTopKResult(ctx context.Context, executor *Executor, projectID string, 
 						slog.String("project_id", projectID), slog.String("profile_id", p.ID))
 					telemetry.RecordError(ctx, err)
 				} else {
-					prof.Properties = props
+					prof.SetProperties(props)
 				}
 			}
-			row.Profile = prof
+			row.SetProfile(prof)
 		}
-		result.Rows = append(result.Rows, row)
+		result.SetRows(append(result.GetRows(), row))
 	}
 	return result, nil
 }

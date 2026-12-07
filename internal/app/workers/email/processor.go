@@ -50,38 +50,38 @@ func (p *Processor) ProcessMessage(ctx context.Context, data []byte) error {
 		return natsworker.NewPermanentError(err).With("worker", "misc_email")
 	}
 
-	switch payload := job.Payload.(type) {
-	case *emailworkerv1.EmailJob_MagicLink:
+	switch job.WhichPayload() {
+	case emailworkerv1.EmailJob_MagicLink_case:
 		err = p.mailer.SendMagicLink(
 			ctx,
-			payload.MagicLink.GetEmail(),
-			payload.MagicLink.GetToken(),
+			job.GetMagicLink().GetEmail(),
+			job.GetMagicLink().GetToken(),
 			key,
 		)
-	case *emailworkerv1.EmailJob_OrgMemberInvite:
-		details, lookupErr := p.read.GetOrgInvitationEmailContextByID(ctx, payload.OrgMemberInvite.GetInvitationId())
+	case emailworkerv1.EmailJob_OrgMemberInvite_case:
+		details, lookupErr := p.read.GetOrgInvitationEmailContextByID(ctx, job.GetOrgMemberInvite().GetInvitationId())
 		if lookupErr != nil {
 			slog.ErrorContext(ctx, "failed to load org invitation email context", slogx.Error(lookupErr),
-				slog.String("invitation_id", payload.OrgMemberInvite.GetInvitationId()))
+				slog.String("invitation_id", job.GetOrgMemberInvite().GetInvitationId()))
 			telemetry.RecordError(ctx, lookupErr)
 			if errors.Is(lookupErr, pgx.ErrNoRows) {
 				return natsworker.NewPermanentError(lookupErr).
 					With("worker", "misc_email").
-					With("invitation_id", payload.OrgMemberInvite.GetInvitationId())
+					With("invitation_id", job.GetOrgMemberInvite().GetInvitationId())
 			}
 			return lookupErr
 		}
 		err = p.mailer.SendOrgMemberInvite(
 			ctx,
 			details.OrgID,
-			payload.OrgMemberInvite.GetEmail(),
+			job.GetOrgMemberInvite().GetEmail(),
 			details.OrgDisplayName,
 			details.InviterDisplayName,
-			payload.OrgMemberInvite.GetToken(),
+			job.GetOrgMemberInvite().GetToken(),
 			key,
 		)
-	default:
-		err := fmt.Errorf("unknown email job payload %T", job.Payload)
+	case emailworkerv1.EmailJob_Payload_not_set_case:
+		err := fmt.Errorf("unknown email job payload %v", job.WhichPayload())
 		slog.ErrorContext(ctx, "email job carries an unknown payload", slogx.Error(err),
 			slog.String("dispatch_id", job.GetDispatchId()))
 		telemetry.RecordError(ctx, err)

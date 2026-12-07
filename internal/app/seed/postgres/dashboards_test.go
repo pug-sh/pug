@@ -68,12 +68,12 @@ func TestDemoDashboardTilesValidate(t *testing.T) {
 					t.Errorf("dashboard %q tile #%d: markdown tile has empty body", d.displayName, i)
 				}
 			case coredashboards.InsightTile:
-				assembled := &insightsv1.QueryRequest{
+				assembled := insightsv1.QueryRequest_builder{
 					Spec:        content.Spec,
 					TimeRange:   timeRange,
 					Granularity: d.granularity.Enum(),
 					Timezone:    proto.String(""),
-				}
+				}.Build()
 				if err := protovalidate.Validate(assembled); err != nil {
 					t.Errorf("dashboard %q tile %q (#%d) failed validation: %v",
 						d.displayName, name, i, err)

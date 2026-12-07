@@ -179,11 +179,11 @@ func TestPropertyExprPromotedBotScore(t *testing.T) {
 }
 
 func TestPropertyNumericExprPromotedBotScore(t *testing.T) {
-	f := &commonv1.PropertyFilter{
+	f := commonv1.PropertyFilter_builder{
 		Property: proto.String("$bot_score"),
 		Operator: commonv1.FilterOperator_FILTER_OPERATOR_GTE.Enum(),
 		Value:    proto.String("30"),
-	}
+	}.Build()
 	cond, err := clickhouse.PropertyCondition(f, "proj-1")
 	if err != nil {
 		t.Fatalf("PropertyCondition: %v", err)

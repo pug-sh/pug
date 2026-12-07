@@ -185,10 +185,10 @@ func renderInsightTile(
 
 // tileQuery is the request an insight tile runs as on its dashboard.
 func tileQuery(spec *insightsv1.InsightQuerySpec, timeRange *commonv1.TimeRange, granularity insightsv1.Granularity, timezone string) *insightsv1.QueryRequest {
-	return &insightsv1.QueryRequest{
+	return insightsv1.QueryRequest_builder{
 		Spec:        spec,
 		TimeRange:   timeRange,
 		Granularity: granularity.Enum(),
 		Timezone:    &timezone,
-	}
+	}.Build()
 }

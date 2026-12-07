@@ -68,32 +68,32 @@ func (s *stubResolver) SessionID(_ context.Context, _, _ string, _ cookieless.Da
 }
 
 func cookielessReq(events ...*eventsv1.Event) *connect.Request[eventsv1.BatchCreateRequest] {
-	req := connect.NewRequest(&eventsv1.BatchCreateRequest{Events: events})
+	req := connect.NewRequest(eventsv1.BatchCreateRequest_builder{Events: events}.Build())
 	req.Header().Set("User-Agent", "Mozilla/5.0 TestUA")
 	req.Header().Set("CF-Connecting-IP", "203.0.113.7")
 	return req
 }
 
 func testCookielessEvent() *eventsv1.Event {
-	return &eventsv1.Event{
+	return eventsv1.Event_builder{
 		EventId:    proto.String(uuid.NewString()),
 		Kind:       proto.String("page_view"),
 		OccurTime:  timestamppb.New(time.Unix(1700000000, 0)),
 		Cookieless: proto.Bool(true),
-	}
+	}.Build()
 }
 
 // testConsentedEvent is an ordinary identified event. Batches legitimately mix
 // the two (`cookieless` is per-event and every event is validated on its own),
 // which is precisely why a cookieless fault must not fail the whole request.
 func testConsentedEvent(distinctID string) *eventsv1.Event {
-	return &eventsv1.Event{
+	return eventsv1.Event_builder{
 		EventId:    proto.String(uuid.NewString()),
 		DistinctId: proto.String(distinctID),
 		Kind:       proto.String("page_view"),
 		OccurTime:  timestamppb.New(time.Unix(1700000000, 0)),
 		SessionId:  proto.String(uuid.NewString()),
-	}
+	}.Build()
 }
 
 func TestResolveCookieless_FillsIdentityAndPublishes(t *testing.T) {
@@ -123,7 +123,7 @@ func TestResolveCookieless_FillsIdentityAndPublishes(t *testing.T) {
 
 func TestResolveCookieless_MissingUA_RejectsBatch(t *testing.T) {
 	s := &Server{geoProvider: stubProvider{}, cookieless: &stubResolver{dayOK: true, did: "cookieless-x", sid: "s"}}
-	req := connect.NewRequest(&eventsv1.BatchCreateRequest{Events: []*eventsv1.Event{testCookielessEvent()}})
+	req := connect.NewRequest(eventsv1.BatchCreateRequest_builder{Events: []*eventsv1.Event{testCookielessEvent()}}.Build())
 	req.Header().Set("CF-Connecting-IP", "203.0.113.7") // IP present, UA absent
 
 	_, err := s.BatchCreate(ctxWithProject(context.Background()), req)
@@ -137,7 +137,7 @@ func TestResolveCookieless_PeerAddrFallback(t *testing.T) {
 	js := &stubJetStream{}
 	res := &stubResolver{dayOK: true, did: "cookieless-x", sid: "f47ac10b-58cc-4372-a567-0e02b2c3d998"}
 	s := &Server{publisher: coreevents.NewPublisher(js), geoProvider: stubProvider{}, cookieless: res}
-	req := connect.NewRequest(&eventsv1.BatchCreateRequest{Events: []*eventsv1.Event{testCookielessEvent()}})
+	req := connect.NewRequest(eventsv1.BatchCreateRequest_builder{Events: []*eventsv1.Event{testCookielessEvent()}}.Build())
 	req.Header().Set("User-Agent", "UA") // no proxy IP headers at all
 
 	// connect.Request.Peer() is not settable in tests; resolveCookieless takes
@@ -262,7 +262,7 @@ func TestBatchCreate_InvalidAndCookielessDropsShareTheTally(t *testing.T) {
 			res := &stubResolver{dayOK: true, didErr: errors.New("redis down")}
 			s := &Server{publisher: coreevents.NewPublisher(js), geoProvider: stubProvider{}, cookieless: res}
 			bad := testConsentedEvent("anon-u1")
-			bad.Kind = proto.String("Order Completed")
+			bad.SetKind("Order Completed")
 			events := []*eventsv1.Event{bad, testCookielessEvent()}
 			if tc.withConsented {
 				events = append(events, testConsentedEvent("anon-u2"))
@@ -288,15 +288,15 @@ func TestBatchCreate_InvalidAndCookielessDropsShareTheTally(t *testing.T) {
 func TestResolveCookieless_NoCookielessEvents_NoResolverNeeded(t *testing.T) {
 	js := &stubJetStream{}
 	s := &Server{publisher: coreevents.NewPublisher(js), geoProvider: stubProvider{}} // cookieless nil
-	normal := &eventsv1.Event{
+	normal := eventsv1.Event_builder{
 		EventId:    proto.String(uuid.NewString()),
 		DistinctId: proto.String("u1"),
 		Kind:       proto.String("k"),
 		OccurTime:  timestamppb.New(time.Unix(1700000000, 0)),
 		SessionId:  proto.String(uuid.NewString()),
-	}
+	}.Build()
 	if _, err := s.BatchCreate(ctxWithProject(context.Background()),
-		connect.NewRequest(&eventsv1.BatchCreateRequest{Events: []*eventsv1.Event{normal}})); err != nil {
+		connect.NewRequest(eventsv1.BatchCreateRequest_builder{Events: []*eventsv1.Event{normal}}.Build())); err != nil {
 		t.Fatalf("non-cookieless traffic must not touch the resolver: %v", err)
 	}
 }
@@ -346,9 +346,9 @@ func TestResolveCookieless_BatchStraddlingMidnightGetsTwoIDs(t *testing.T) {
 	s := &Server{publisher: coreevents.NewPublisher(js), geoProvider: stubProvider{}, cookieless: res}
 
 	before := testCookielessEvent()
-	before.OccurTime = timestamppb.New(time.Date(2026, 7, 20, 23, 59, 0, 0, time.UTC))
+	before.SetOccurTime(timestamppb.New(time.Date(2026, 7, 20, 23, 59, 0, 0, time.UTC)))
 	after := testCookielessEvent()
-	after.OccurTime = timestamppb.New(time.Date(2026, 7, 21, 0, 1, 0, 0, time.UTC))
+	after.SetOccurTime(timestamppb.New(time.Date(2026, 7, 21, 0, 1, 0, 0, time.UTC)))
 
 	req := cookielessReq(before, after)
 	kept, _, err := s.resolveCookieless(ctxWithProject(context.Background()), "proj_abc",

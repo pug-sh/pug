@@ -140,16 +140,16 @@ func TestValidAbsoluteTimeRange(t *testing.T) {
 	if validAbsoluteTimeRange(nil) {
 		t.Fatal("nil range should be invalid")
 	}
-	if validAbsoluteTimeRange(&commonv1.TimeRange{
+	if validAbsoluteTimeRange(commonv1.TimeRange_builder{
 		From: timestamppb.New(now),
 		To:   timestamppb.New(now),
-	}) {
+	}.Build()) {
 		t.Fatal("equal bounds should be invalid")
 	}
-	if !validAbsoluteTimeRange(&commonv1.TimeRange{
+	if !validAbsoluteTimeRange(commonv1.TimeRange_builder{
 		From: timestamppb.New(now.Add(-time.Hour)),
 		To:   timestamppb.New(now),
-	}) {
+	}.Build()) {
 		t.Fatal("expected valid range")
 	}
 }
@@ -165,10 +165,10 @@ func TestResolveDashboardTimeRangePreset(t *testing.T) {
 		t.Fatalf("to = %v, want %v", got.GetTo().AsTime(), now)
 	}
 
-	fallback := &commonv1.TimeRange{
+	fallback := commonv1.TimeRange_builder{
 		From: timestamppb.New(now.Add(-2 * time.Hour)),
 		To:   timestamppb.New(now.Add(-time.Hour)),
-	}
+	}.Build()
 	got = ResolveDashboardTimeRangePreset(commonv1.TimeRangePreset_TIME_RANGE_PRESET_UNSPECIFIED, fallback, now, time.UTC)
 	if !got.GetFrom().AsTime().Equal(fallback.GetFrom().AsTime()) || !got.GetTo().AsTime().Equal(fallback.GetTo().AsTime()) {
 		t.Fatalf("got fallback range %v-%v, want %v-%v", got.GetFrom().AsTime(), got.GetTo().AsTime(), fallback.GetFrom().AsTime(), fallback.GetTo().AsTime())
@@ -229,7 +229,7 @@ func TestResolveDashboardTimeRangePreset_NonUTCAlignsToLocalMidnight(t *testing.
 
 func TestResolveEffectiveWindow_OverrideWins(t *testing.T) {
 	now := time.Date(2026, 5, 24, 12, 0, 0, 0, time.UTC)
-	override := &commonv1.TimeRange{From: timestamppb.New(now.Add(-2 * time.Hour)), To: timestamppb.New(now)}
+	override := commonv1.TimeRange_builder{From: timestamppb.New(now.Add(-2 * time.Hour)), To: timestamppb.New(now)}.Build()
 	dash := dbread.Dashboard{DefaultTimeRange: "TIME_RANGE_PRESET_LAST_7_DAYS", DefaultGranularity: "GRANULARITY_WEEK"}
 
 	tr, gran := resolveEffectiveWindow(context.Background(), dash, DashboardQueryOverrides{TimeRange: override, Granularity: insightsv1.Granularity_GRANULARITY_HOUR}, now)
@@ -356,12 +356,12 @@ func TestRenderDashboard_PerTileRangeCapErrorIsolation(t *testing.T) {
 	// overall render are unaffected. This guards the per-tile range-cap
 	// re-validation path (query.go) that only runs because the window is attached
 	// at render time.
-	spec := &insightsv1.InsightQuerySpec{
+	spec := insightsv1.InsightQuerySpec_builder{
 		InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(),
 		Events: []*insightsv1.EventQuery{
-			{Event: &commonv1.EventFilter{Kind: proto.String("page_view")}, Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum()},
+			insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build(), Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum()}.Build(),
 		},
-	}
+	}.Build()
 	queryJSON, err := SpecMessageToMap(spec)
 	if err != nil {
 		t.Fatalf("SpecMessageToMap: %v", err)
@@ -404,12 +404,12 @@ func TestRenderDashboard_PropagatesContextCancellation(t *testing.T) {
 	// DeadlineExceeded) rather than being masked as a per-tile "query failed" in a
 	// 200 response. Guards that the executor wraps the context error, and
 	// ExecuteQuery must preserve its identity so renderInsightTile can propagate it.
-	spec := &insightsv1.InsightQuerySpec{
+	spec := insightsv1.InsightQuerySpec_builder{
 		InsightType: insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION.Enum(),
 		Events: []*insightsv1.EventQuery{
-			{Event: &commonv1.EventFilter{Kind: proto.String("page_view")}, Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum()},
+			insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build(), Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum()}.Build(),
 		},
-	}
+	}.Build()
 	queryJSON, err := SpecMessageToMap(spec)
 	if err != nil {
 		t.Fatalf("SpecMessageToMap: %v", err)
@@ -431,12 +431,12 @@ func TestRenderDashboard_PropagatesContextCancellation(t *testing.T) {
 func TestRenderDashboard_PropagatesDeadlineExceeded(t *testing.T) {
 	// Deadline is the other request-lifecycle error that must fail the whole render
 	// (not become a per-tile message), mirroring the cancellation path.
-	spec := &insightsv1.InsightQuerySpec{
+	spec := insightsv1.InsightQuerySpec_builder{
 		InsightType: insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION.Enum(),
 		Events: []*insightsv1.EventQuery{
-			{Event: &commonv1.EventFilter{Kind: proto.String("page_view")}, Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum()},
+			insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build(), Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum()}.Build(),
 		},
-	}
+	}.Build()
 	queryJSON, err := SpecMessageToMap(spec)
 	if err != nil {
 		t.Fatalf("SpecMessageToMap: %v", err)
@@ -458,25 +458,25 @@ func TestRenderDashboard_MixedOutcomes(t *testing.T) {
 	// a missing-query tile, an invalid-spec tile (segmentation + breakdown violates
 	// the proto CEL at the per-tile re-validation), and a healthy tile — interleaved
 	// with markdown. Order is preserved and no tile poisons another.
-	okSpec := &insightsv1.InsightQuerySpec{
+	okSpec := insightsv1.InsightQuerySpec_builder{
 		InsightType: insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION.Enum(),
 		Events: []*insightsv1.EventQuery{
-			{Event: &commonv1.EventFilter{Kind: proto.String("page_view")}, Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum()},
+			insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build(), Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum()}.Build(),
 		},
-	}
+	}.Build()
 	okJSON, err := SpecMessageToMap(okSpec)
 	if err != nil {
 		t.Fatalf("SpecMessageToMap(ok): %v", err)
 	}
 	// Segmentation does not support breakdowns (proto CEL); this stored spec fails
 	// the assembled QueryRequest's re-validation at render time.
-	invalidSpec := &insightsv1.InsightQuerySpec{
+	invalidSpec := insightsv1.InsightQuerySpec_builder{
 		InsightType: insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION.Enum(),
 		Events: []*insightsv1.EventQuery{
-			{Event: &commonv1.EventFilter{Kind: proto.String("page_view")}, Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum()},
+			insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build(), Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum()}.Build(),
 		},
-		Breakdowns: []*insightsv1.Breakdown{{Property: proto.String("$country")}},
-	}
+		Breakdowns: []*insightsv1.Breakdown{insightsv1.Breakdown_builder{Property: proto.String("$country")}.Build()},
+	}.Build()
 	invalidJSON, err := SpecMessageToMap(invalidSpec)
 	if err != nil {
 		t.Fatalf("SpecMessageToMap(invalid): %v", err)
@@ -555,12 +555,12 @@ func TestRenderDashboard_PartialSuccessIsolatesFailure(t *testing.T) {
 	// One tile fails (missing query) while a sibling succeeds with a real Result in
 	// the same render — proves per-tile isolation doesn't poison healthy siblings.
 	// Guards partial-success isolation.
-	spec := &insightsv1.InsightQuerySpec{
+	spec := insightsv1.InsightQuerySpec_builder{
 		InsightType: insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION.Enum(),
 		Events: []*insightsv1.EventQuery{
-			{Event: &commonv1.EventFilter{Kind: proto.String("page_view")}, Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum()},
+			insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build(), Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum()}.Build(),
 		},
-	}
+	}.Build()
 	queryJSON, err := SpecMessageToMap(spec)
 	if err != nil {
 		t.Fatalf("SpecMessageToMap: %v", err)
@@ -592,10 +592,10 @@ func TestRenderDashboard_PartialSuccessIsolatesFailure(t *testing.T) {
 }
 
 func TestRenderDashboard_UserFlowTile(t *testing.T) {
-	spec := &insightsv1.InsightQuerySpec{
+	spec := insightsv1.InsightQuerySpec_builder{
 		InsightType: insightsv1.InsightType_INSIGHT_TYPE_USER_FLOW.Enum(),
 		UserFlow:    &insightsv1.UserFlowQuery{},
-	}
+	}.Build()
 	queryJSON, err := SpecMessageToMap(spec)
 	if err != nil {
 		t.Fatalf("SpecMessageToMap: %v", err)
@@ -667,10 +667,10 @@ func (r *topKRows) Close() error { return nil }
 // so this proves the spec survives the JSONB round-trip and per-tile revalidation, and
 // that the unresolved-country row is dropped on the render path too.
 func TestRenderDashboard_MapTile(t *testing.T) {
-	spec := &insightsv1.InsightQuerySpec{
+	spec := insightsv1.InsightQuerySpec_builder{
 		InsightType: insightsv1.InsightType_INSIGHT_TYPE_MAP.Enum(),
 		Map:         &insightsv1.MapQuery{},
-	}
+	}.Build()
 	queryJSON, err := SpecMessageToMap(spec)
 	if err != nil {
 		t.Fatalf("SpecMessageToMap: %v", err)

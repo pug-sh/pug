@@ -41,7 +41,7 @@ func publishedIdentifies(t *testing.T, spy *spyJetStream) []*sdkprofilesv1.Profi
 }
 
 func batch(items ...*sdkprofilesv1.IdentifyRequest) *connect.Request[sdkprofilesv1.BatchIdentifyRequest] {
-	return connect.NewRequest(&sdkprofilesv1.BatchIdentifyRequest{Identifies: items})
+	return connect.NewRequest(sdkprofilesv1.BatchIdentifyRequest_builder{Identifies: items}.Build())
 }
 
 // acceptBatch sends items through a fresh spy and checks every one was accepted.
@@ -62,19 +62,19 @@ func acceptBatch(t *testing.T, items ...*sdkprofilesv1.IdentifyRequest) *spyJetS
 // stay unset.
 func identify(t *testing.T, externalID, anonymousID, deviceID string, traits map[string]any) *sdkprofilesv1.IdentifyRequest {
 	t.Helper()
-	item := &sdkprofilesv1.IdentifyRequest{ExternalId: proto.String(externalID)}
+	item := sdkprofilesv1.IdentifyRequest_builder{ExternalId: proto.String(externalID)}.Build()
 	if anonymousID != "" {
-		item.AnonymousId = proto.String(anonymousID)
+		item.SetAnonymousId(anonymousID)
 	}
 	if deviceID != "" {
-		item.DeviceId = proto.String(deviceID)
+		item.SetDeviceId(deviceID)
 	}
 	if traits != nil {
 		s, err := structpb.NewStruct(traits)
 		if err != nil {
 			t.Fatalf("traits: %v", err)
 		}
-		item.Traits = s
+		item.SetTraits(s)
 	}
 	return item
 }
@@ -85,13 +85,13 @@ func TestBatchIdentify_PublishesEachItem(t *testing.T) {
 	traits, _ := structpb.NewStruct(map[string]any{"plan": "pro"})
 
 	res, err := srv.BatchIdentify(sdkContext("proj-test"), batch(
-		&sdkprofilesv1.IdentifyRequest{
+		sdkprofilesv1.IdentifyRequest_builder{
 			ExternalId:  proto.String("user-1"),
 			Traits:      traits,
 			AnonymousId: proto.String("anon-1"),
 			DeviceId:    proto.String("device-1"),
-		},
-		&sdkprofilesv1.IdentifyRequest{ExternalId: proto.String("user-2")}, // no traits
+		}.Build(),
+		sdkprofilesv1.IdentifyRequest_builder{ExternalId: proto.String("user-2")}.Build(), // no traits
 	))
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -121,7 +121,7 @@ func TestBatchIdentify_StripsClientSuppliedIP(t *testing.T) {
 	traits, _ := structpb.NewStruct(map[string]any{geo.PropIP: "203.0.113.7", "plan": "pro"})
 
 	if _, err := srv.BatchIdentify(sdkContext("proj-test"), batch(
-		&sdkprofilesv1.IdentifyRequest{ExternalId: proto.String("user-1"), Traits: traits},
+		sdkprofilesv1.IdentifyRequest_builder{ExternalId: proto.String("user-1"), Traits: traits}.Build(),
 	)); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -161,7 +161,7 @@ func TestBatchIdentify_Unauthenticated(t *testing.T) {
 
 	// No principal in context.
 	_, err := srv.BatchIdentify(context.Background(), batch(
-		&sdkprofilesv1.IdentifyRequest{ExternalId: proto.String("user-1")},
+		sdkprofilesv1.IdentifyRequest_builder{ExternalId: proto.String("user-1")}.Build(),
 	))
 	var ae *apperr.Error
 	if !errors.As(err, &ae) || ae.Code() != connect.CodeUnauthenticated {
@@ -177,9 +177,9 @@ func TestBatchIdentify_PublishErrorStopsTheBatch(t *testing.T) {
 	srv := NewServer(spy)
 
 	_, err := srv.BatchIdentify(sdkContext("proj-test"), batch(
-		&sdkprofilesv1.IdentifyRequest{ExternalId: proto.String("user-1")},
-		&sdkprofilesv1.IdentifyRequest{ExternalId: proto.String("user-2")},
-		&sdkprofilesv1.IdentifyRequest{ExternalId: proto.String("user-3")},
+		sdkprofilesv1.IdentifyRequest_builder{ExternalId: proto.String("user-1")}.Build(),
+		sdkprofilesv1.IdentifyRequest_builder{ExternalId: proto.String("user-2")}.Build(),
+		sdkprofilesv1.IdentifyRequest_builder{ExternalId: proto.String("user-3")}.Build(),
 	))
 	if code := connect.CodeOf(err); code != connect.CodeInternal {
 		t.Fatalf("code = %v (err %v), want %v", code, err, connect.CodeInternal)
@@ -242,8 +242,8 @@ func TestBatchIdentify_HandlesEveryItem(t *testing.T) {
 	for i := range items {
 		items[i] = identify(t, fmt.Sprintf("user-%d", i), "", "", map[string]any{geo.PropIP: "203.0.113.7", "plan": "pro"})
 	}
-	items[0].AnonymousId = proto.String("anon-1")
-	items[0].DeviceId = proto.String("device-1")
+	items[0].SetAnonymousId("anon-1")
+	items[0].SetDeviceId("device-1")
 
 	msgs := publishedIdentifies(t, acceptBatch(t, items...))
 	if len(msgs) != 1000 {
@@ -320,7 +320,7 @@ func TestBatchIdentify_MergesItemsThatOnlySetTraits(t *testing.T) {
 		{
 			name: "earlier item has an empty traits struct",
 			items: []*sdkprofilesv1.IdentifyRequest{
-				{ExternalId: proto.String("user-1"), Traits: &structpb.Struct{}},
+				sdkprofilesv1.IdentifyRequest_builder{ExternalId: proto.String("user-1"), Traits: &structpb.Struct{}}.Build(),
 				identify(t, "user-1", "", "", map[string]any{"plan": "pro"}),
 			},
 			want: []message{{externalID: "user-1", traits: map[string]any{"plan": "pro"}}},
