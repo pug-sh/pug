@@ -25,7 +25,9 @@ func (s *Service) Assign(ctx context.Context, projectID, claimID, actor, inviteE
 		switch claim.Provider {
 		case GooglePlay:
 			// Verify compares the ID as text with the token's azp, which never
-			// carries a leading zero, so a padded ID could never verify.
+			// carries a leading zero, so a padded ID could never verify. Google's
+			// examples show 21 digits, but its docs promise only a unique numeric
+			// ID, so the length is only capped, not fixed.
 			if !strings.HasSuffix(inviteEmail, ".iam.gserviceaccount.com") || len(verifierID) > 32 ||
 				!digits.MatchString(verifierID) || strings.HasPrefix(verifierID, "0") {
 				return Claim{}, ErrInvalidInput
