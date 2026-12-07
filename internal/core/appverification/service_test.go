@@ -225,6 +225,15 @@ func TestClaimLifecycle(t *testing.T) {
 	if !errors.Is(err, appverification.ErrNotFound) {
 		t.Fatalf("Verify of a claim whose project was deleted during the store lookup: err = %v, want ErrNotFound", err)
 	}
+	// Verify stops at the deleted project without reading the claim, so read the
+	// row itself: deleting the project revoked it.
+	var state string
+	if err := pg.PgW.QueryRow(ctx, "select state from app_verification_claims where id = $1", draft.ID).Scan(&state); err != nil {
+		t.Fatalf("read the claim: %v", err)
+	}
+	if state != string(appverification.Revoked) {
+		t.Fatalf("claim state after its project was deleted during the store lookup = %s, want %s", state, appverification.Revoked)
+	}
 }
 
 func TestAppleClaimExpiresAndRetiresVerifier(t *testing.T) {
