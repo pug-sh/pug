@@ -47,6 +47,43 @@ type ApiKey struct {
 	UpdateTime  pgtype.Timestamptz
 }
 
+type AppVerificationClaim struct {
+	ID              string
+	ProjectID       string
+	Provider        string
+	AppID           string
+	State           string
+	CreateTime      pgtype.Timestamptz
+	ExpiresAt       pgtype.Timestamptz
+	CreatedBy       string
+	InviteEmail     pgtype.Text
+	GoogleAccountID pgtype.Text
+	AppleKeyID      pgtype.Text
+	AssignedBy      pgtype.Text
+	AppleKeyBoundBy pgtype.Text
+	VerifiedAt      pgtype.Timestamptz
+	VerifiedBy      pgtype.Text
+	BundleID        pgtype.Text
+	RevokedAt       pgtype.Timestamptz
+	RevokedBy       pgtype.Text
+}
+
+type AppVerificationVerifier struct {
+	Provider      string
+	Kind          string
+	Discriminator string
+}
+
+type Audience struct {
+	ID         string
+	ProjectID  string
+	Name       string
+	RuleSet    []byte
+	Revision   int32
+	CreateTime pgtype.Timestamptz
+	UpdateTime pgtype.Timestamptz
+}
+
 type BillingCheckoutSession struct {
 	CreateTime pgtype.Timestamptz
 	OrgID      string

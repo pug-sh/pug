@@ -85,6 +85,17 @@ func init() {
 	}
 }
 
+// PromotedAutoProperties returns the canonical property key of every promoted
+// events column, in declaration order: the properties stored in a column of
+// their own rather than in the auto_properties map.
+func PromotedAutoProperties() []string {
+	out := make([]string, 0, len(promotedAutoColumns))
+	for _, col := range promotedAutoColumns {
+		out = append(out, col.Property)
+	}
+	return out
+}
+
 // PromotedStringAutoProperties returns the canonical property keys of every
 // PromotedString events column, in declaration order. Ingest strips these
 // keys from the auto_properties map, so the property_keys discovery MV never

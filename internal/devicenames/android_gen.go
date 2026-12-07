@@ -2291,6 +2291,7 @@ BBF100-9	BlackBerry KEY2	BlackBerry
 BBG100-1	BlackBerry Evolve	BlackBerry
 BBH100-1	Blackberry Evolve X	BlackBerry
 BCGA92	SWA310_NEU	SWACONNECT
+BD17 PRO MAX	XPERIO_BD17_PRO_MAX	5STAR
 BDL4152E	65BDL4152E	Philips
 BDL5048PR001	BDL5048	Polaroid
 BE2011	OnePlus Nord N100	OnePlus
@@ -2630,6 +2631,7 @@ C17 Mini	C17_Mini_go_EEA	Oukitel
 C17 Plus	C17_Plus_EEA	Oukitel
 C17 X	C17_X_EEA_GO	FOSSiBOT
 C18 Pro Max	C18_Pro_Max_EEA	Oukitel
+C18 Ultra	C18_Ultra_EEA	Oukitel
 C1904	Xperia M	Sony
 C1905	Xperia M	Sony
 C20 Plus	C20PlusN00	LANDI
@@ -4816,6 +4818,7 @@ HMA-L09	HUAWEI Mate 20	Huawei
 HMA-L29	HUAWEI Mate 20	Huawei
 HMA-TL00	Mate 20	Huawei
 HMD Pulse Plus	HMD Pulse+	HMD
+HMD Rise 4G	HMD NYX3	HMD
 HMP8100_ATV_93	HMP8100/93	Philips
 HMP8100_ATV_INT	HMP8100/98	Philips
 HMR5012	HMR NETWORKS (PTY) LTD	HMR NETWORKS
@@ -5938,6 +5941,7 @@ Inspire_4	Inspire 4.0	GTPL
 Interactive-Flat-Panel	Interactive-Touch-Screen	Virtual
 Ira_bharatab_803	IRAT803	IRA (explore more)
 Iron Va	Hammer_Iron_Va_EEA	Hammer
+Iron_7_Thermal	Hammer_Iron_7_Thermal	Hammer
 Itel W7001	itel KidPad 1	Itel
 Ixion M850	DEXP Ixion M850	DEXP
 Ixion MS255	lxion MS255	DEXP
@@ -6335,6 +6339,7 @@ LAVA LE9940	V7 Prime	Lava
 LAVA LE9940_W	V7s Prime	Lava
 LAVA LEX402	Z33	Lava
 LAVA LEX403	LAVA Z36	Lava
+LAVA LEX501	Shark 2 pro 5G	Lava
 LAVA LH9930	iris 54	Lava
 LAVA LH9931	iris 54	Lava
 LAVA LMG01	Z2	Lava
@@ -6342,6 +6347,7 @@ LAVA LMX04	Z3	Lava
 LAVA LMX06	Z4/Z6	Lava
 LAVA LT4901	Lava S91	Lava
 LAVA LXX501	LAVA AGNI 5G	Lava
+LAVA LXX527	Shark 2 Pro 5G	Lava
 LAVA LXX528	Shark 2 5G	Lava
 LAVA LXX529	Virat Curve 5G	Lava
 LAVA LXX532	Shark 3 5G	Lava
@@ -6357,6 +6363,7 @@ LAVA LZG414	Smart 4	Lava
 LAVA LZX406	Blaze 2 Pro	Lava
 LAVA LZX408	YUVA 2 PRO	Lava
 LAVA LZX422	Smart 4 Pro	Lava
+LAVA;LXX527	Shark 2 Pro 5G	Lava
 LAVAA1	A1	Lava
 LAVIE T7 7SD1	Tab M7 3rd Gen	NEC
 LAVIE Tab 10FHD3	LAVIE Tab T10	NEC
@@ -8338,6 +8345,7 @@ Mediatek MT8173 Chromebook	Mediatek MTK8173 Chromebook	Google
 Mega	Life Mega	Fly
 MegaFon_SP-AI	Megafon Login	TCT (Alcatel)
 Meizu mblu S6	M6s	Meizu
+Melefon2	Melefon 2	Melefon
 Meri	MI 5C	Xiaomi
 Mi Note 2	Mi Note2	Xiaomi
 Mi Watch	小米手表	Xiaomi
@@ -8825,7 +8833,6 @@ Npad Y1	NpadY	N-one
 Nura 2	Nura2	Orange
 O1 Icon	X2033	OMIX
 O1 Neo	X2032	OMIX
-O2	FONOS O2	Fonos
 O3	O3_EEA	Fonos
 O4S23	O4S231AZ	Orbic
 OA-DUNE	T30_PLUS	Veidoo
@@ -8949,6 +8956,7 @@ OUKITEL C1	OUKITEL_C1_EEA	Oukitel
 OUKITEL C1 Plus	OUKITEL_C2_EEA	Oukitel
 OUKITEL C1 Pro	OUKITEL_C1_Pro_EEA	Oukitel
 OUKITEL C1 plus	OUKITEL_C2_EEA	Oukitel
+OUKITEL C62	C62_A16_EEA	Oukitel
 OUKITEL G3	OUKITEL_G3_EEA	Oukitel
 OUKITEL G5	OUKITEL_G5_EEA	Oukitel
 OWN S3010	ONE TOUCH 4033X	TCT (Alcatel)
@@ -8962,6 +8970,7 @@ OYYUT11	T11	OYYU
 Omega HD 3	Omega HD3	Cherry Mobile
 Omega Icon Lite 2	Omage Icon Lite 2	Cherry Mobile
 Omni8	Omni 8	Ford
+OmniTab 2	T8017	Philips
 Omnis One	OmnisOne	tecmobile
 One Pad	V9	ZTE
 OneScreen Wandr	Wandr_W1	OneScreen
@@ -9068,11 +9077,13 @@ P480	Canvas Tab	Micromax
 P5026A	Cosmo L	Polaroid
 P5046A	Cosmo P5s	Polaroid
 P5047A	Cosmo Z	Polaroid
+P50T_YC	P50T_YC_EEA	Teclast
 P50_B	P50_B_EEA	Teclast
 P52_Pride5C	Pride 5C	ColorsMobile
 P550S	PowerMaxP550S	Energizer
 P570	186HS1080233	Premio
 P5Life_TM	P5 Life	AllView
+P6 Plus	P6_Plus_EEA	Oukitel
 P6 S-L04	P6S	Huawei
 P602	Optus X-Plus	ZTE
 P60_Pro	P60Pro	Plimpton
@@ -10161,6 +10172,9 @@ RX2	AVA-RM-RX2-US	AVA(USA)
 RZ-H270	RZ-H271	Sharp
 R_6503	RADDY_JANJA	RADDY
 Radar Deluxe 2	Superion Radar Deluxe 2	Cherry Mobile
+Raddy P1	Raddy Prime	RADDY
+Raddy ST1	Raddy X	RADDY
+Raddy ST2	Raddy Pro	RADDY
 RainbowII 3G	Rainbow II 3G 8"	Plaisio
 Ranger8	Ranger 8 Handheld	SpectraPrecision
 Raptor	Raptor LTD	IIIF150
@@ -10285,6 +10299,8 @@ S8-306L	MediaPad M1 8.0	Huawei
 S8-701u	t1_8p0	Huawei
 S8-701w	t1_8p0	Huawei
 S8-821w	t1_8p0lte	Huawei
+S818	Sunelan_S818	Sunelan
+S827	Sunelan_S827	Sunelan
 S9-KC	Android One S9	Kyocera
 S90_Apex	iHunt S90 Apex	iHunt
 S9_4G	Benten_S9_4G	Benten
@@ -13712,6 +13728,7 @@ T-101	T101	Huawei
 T-Mobile G2 Touch	Hero	HTC
 T-Mobile_G2_Touch	Hero	HTC
 T01	Liquid Z330	Acer
+T01-SE	ZTE PAD SE	ZTE
 T012	Liquid Z320	Acer
 T03	Liquid Z630	Acer
 T04	Liquid Z630S	Acer
@@ -15224,6 +15241,7 @@ VILLAON V655L	V60	VILLAON
 VILLAON V671NP	VILLAON X50	VILLAON
 VILLAON V6751L	V30 RS	VILLAON
 VILLAON V6753L	VILLAON Hyper 200	VILLAON
+VILLAON-V658L	V658L-OP	VILLAON
 VILLAON-VP1002L	VP1002L-OP	VILLAON
 VIMOQ A507LA	VIMOQ A19S	Itel
 VIMOQ A507LD	VIMOQ AC50	VIMOQ
@@ -15573,6 +15591,7 @@ WP55 Ultra	WP55_Ultra_EEA	Oukitel
 WP58	WP58_EEA	Oukitel
 WP60	WP60_EEA	Oukitel
 WP60 4G	WP60_4G_EEA	Oukitel
+WP60 Pro	WP60_Pro_EEA	Oukitel
 WP61	WP61_EEA	Oukitel
 WP61 Plus	WP61_Plus_EEA	Oukitel
 WP61 TI	WP61_TI_EEA	Oukitel
@@ -15585,6 +15604,7 @@ WP68 Air	WP68_Pro_EEA	Oukitel
 WP68 Air 4G	WP68_EEA	Oukitel
 WP68 Pro	WP68_Pro_EEA	Oukitel
 WP70	WP70_EEA	Oukitel
+WP70 Ultra	WP70_Ultra_EEA	Oukitel
 WS107	WS107_eea	Yokis
 WSCU3	WSCU	Panasonic
 WT3 Pro	ORCATAB_WT3_Pro	ORCATAB
@@ -15616,6 +15636,7 @@ Winner7	Winner 7	Explay
 Winner8	Winner 8	Explay
 Wooze_I5	Wooze I 5	Sourcing Creation
 Wooze_I55	Wooze I 5.5 Gris	Sourcing Creation
+Workpad_LTE	Hammer_Workpad_LTE	Hammer
 X Bot Senior	XBOT_SENIOR	xTouch
 X-AGE	Leap_Plus	X-Age
 X-ViewTablet	X_ViewTablet10	X-View
@@ -15682,7 +15703,6 @@ XIG03	Redmi 12 5G	Redmi
 XIG04	Xiaomi 13T	Xiaomi
 XIG05	Redmi Note 13 Pro 5G	Redmi
 XIG07	Xiaomi 14T	Xiaomi
-XK10T	MoGo 2 Pro (New)	XGIMI
 XL100	KumoPal	Drkumo
 XL150	DNS_DEXP XL150 Project	DEXP
 XL39h	Xperia Z Ultra	Sony
@@ -16478,7 +16498,6 @@ itel A673L	itel A100	Itel
 itel A675L	itel A200	Itel
 itel A676L	itel A200+	Itel
 itel A681L	itel A300+	Itel
-itel A681N	itel City 300i 5G	Itel
 itel A682L	itel A300	Itel
 itel Android TV	G5550	Itel
 itel AndroidTV	G4350	Itel
@@ -16508,6 +16527,7 @@ itel L6501	Vision1 Plus(P36 Pro LTE)	Itel
 itel L6502	Vision1Pro	Itel
 itel L6503	itel S16 Pro（Vision 2）	Itel
 itel P08003L	itel VistaTab go	Itel
+itel P08004L	itel VistaTab go	Itel
 itel P10001L	Pad1	Itel
 itel P10003L	itel VistaTab 30	Itel
 itel P10004L	itel VistaTab 10	Itel

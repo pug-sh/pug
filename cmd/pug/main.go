@@ -297,8 +297,8 @@ var emailPreviewCmd = &cobra.Command{
 }
 
 // renderEmailPreview dispatches to the renderer for the named email kind. It is
-// kept separate from the cobra wiring so the kind->renderer mapping is
-// unit-testable.
+// kept separate from the cobra wiring so the mapping from kind to
+// renderer is unit-testable.
 func renderEmailPreview(ctx context.Context, r *coreemail.Renderer, kind, sampleLink string) (html, text string, err error) {
 	switch kind {
 	case "magic_link":
@@ -478,6 +478,7 @@ func init() {
 	rootCmd.AddCommand(billingCmd)
 	rootCmd.AddCommand(domainsCmd)
 	rootCmd.AddCommand(projectsCmd)
+	rootCmd.AddCommand(newAppsCmd())
 	rootCmd.AddCommand(retentionCmd)
 	rootCmd.AddCommand(serverCmd)
 	rootCmd.AddCommand(workerCmd)
