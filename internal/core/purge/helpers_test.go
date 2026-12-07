@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/rs/xid"
 
+	"github.com/pug-sh/pug/internal/core/recordings"
 	"github.com/pug-sh/pug/internal/testutil"
 )
 
@@ -42,6 +43,17 @@ func seedClickHouse(t *testing.T, ch *testutil.TestClickHouse, projectID string,
 		if err := ch.Conn.Exec(ctx, ins.query, ins.args...); err != nil {
 			t.Fatalf("seed %s: %v", ins.query, err)
 		}
+	}
+
+	// Uncounted, so a test counting recordings counts only its own. The chunk
+	// fills recording_sessions too.
+	day := time.Date(at.Year(), at.Month(), at.Day(), 0, 0, 0, 0, time.UTC)
+	if err := recordings.InsertChunks(ctx, ch.Conn, []recordings.ChunkRow{{
+		ProjectID: projectID, OrgID: "org-1", SessionDay: day, SessionID: uuid.NewString(), StreamID: uuid.NewString(),
+		DistinctID: "user-1", SessionStartedAt: at, StreamStartedAt: at, FirstEventAt: at, LastEventAt: at,
+		Platform: "web", Trigger: "share", ReceivedAt: at,
+	}}); err != nil {
+		t.Fatalf("seed recording_chunks: %v", err)
 	}
 }
 

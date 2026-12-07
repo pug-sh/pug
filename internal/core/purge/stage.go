@@ -24,6 +24,8 @@ var tables = []Table{
 	{Name: "event_names"},
 	{Name: "property_keys_event_buckets"},
 	{Name: "property_keys_profile_current", Rebuilt: true},
+	{Name: "recording_chunks"},
+	{Name: "recording_sessions"},
 }
 
 // Filter selects the rows a delete removes.

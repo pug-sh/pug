@@ -13,6 +13,7 @@ import (
 	corepurge "github.com/pug-sh/pug/internal/core/purge"
 	chdb "github.com/pug-sh/pug/internal/deps/clickhouse"
 	"github.com/pug-sh/pug/internal/deps/postgres"
+	"github.com/pug-sh/pug/internal/deps/s3store"
 	"github.com/pug-sh/pug/internal/deps/telemetry"
 	"github.com/pug-sh/pug/internal/slogx"
 	"github.com/sethvargo/go-envconfig"
@@ -65,6 +66,18 @@ func Run(ctx context.Context) error {
 	}()
 
 	svc := corepurge.NewService(pgW, ch)
+	// The server's storage settings. Unset, a deletion erases recordings' index only.
+	var storeCfg s3store.Config
+	if err := envconfig.Process(ctx, &storeCfg); err != nil {
+		return setupFailed(ctx, "recordings storage config", err)
+	}
+	store, err := s3store.New(ctx, storeCfg)
+	if err != nil {
+		return setupFailed(ctx, "recordings storage", err)
+	}
+	if store != nil {
+		svc = svc.WithRecordings(store)
+	}
 	err = cron.WithLock(ctx, pgW, cron.JobPurge, func(ctx context.Context) error {
 		return svc.Pass(ctx, time.Now().UTC())
 	})
