@@ -39,7 +39,7 @@ func (s *Server) GetUsage(
 
 	orgID := req.Msg.GetOrgId()
 	// The org's own quota window, which starts on its billing anniversary rather
-	// than the 1st — resolved through the same helper the meter uses, so the
+	// than the 1st, resolved through the same helper the meter uses, so the
 	// window shown and the window summed cannot diverge.
 	periodStart, periodEnd, err := s.service.GetOrgPeriod(ctx, orgID, time.Now())
 	if err != nil {
@@ -78,6 +78,8 @@ func (s *Server) GetUsage(
 	if usage.Counted {
 		resp.Counted = proto.Bool(true)
 		resp.UsedEvents = proto.Int64(usage.EventCount)
+		resp.UsedWebRecordings = proto.Int64(usage.WebRecordings)
+		resp.UsedAppRecordings = proto.Int64(usage.AppRecordings)
 	}
 	return connect.NewResponse(resp), nil
 }
@@ -86,9 +88,11 @@ func dailyToRPCMsgs(daily []coreusage.DailyUsage) []*usagev1.UsageDay {
 	out := make([]*usagev1.UsageDay, 0, len(daily))
 	for _, d := range daily {
 		out = append(out, &usagev1.UsageDay{
-			Day:        timestamppb.New(d.Day),
-			EventCount: proto.Int64(d.EventCount),
-			ProjectId:  proto.String(d.ProjectID),
+			Day:           timestamppb.New(d.Day),
+			EventCount:    proto.Int64(d.EventCount),
+			ProjectId:     proto.String(d.ProjectID),
+			WebRecordings: proto.Int64(d.WebRecordings),
+			AppRecordings: proto.Int64(d.AppRecordings),
 		})
 	}
 	return out

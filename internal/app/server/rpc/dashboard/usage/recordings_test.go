@@ -1,0 +1,72 @@
+package usage
+
+import (
+	"testing"
+	"time"
+
+	"connectrpc.com/connect"
+
+	coreusage "github.com/pug-sh/pug/internal/core/usage"
+	usagev1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/usage/v1"
+	"github.com/pug-sh/pug/internal/testutil"
+)
+
+func TestGetUsageReturnsRecordingCounts(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	pg := testutil.SetupPostgres(t)
+	svc := coreusage.NewService(pg.PgRO, pg.PgW)
+	orgID, projectID := seedOrgProject(t, pg)
+
+	periodStart, periodEnd := coreusage.PeriodFor(time.Now().UTC(), 1)
+	first, second := periodStart, periodStart.AddDate(0, 0, 1)
+	if err := svc.RecordDailyUsage(t.Context(), []coreusage.DailyUsage{
+		{Day: first, EventCount: 3, WebRecordings: 2, AppRecordings: 1, ProjectID: projectID},
+		{Day: second, WebRecordings: 4, ProjectID: projectID},
+	}); err != nil {
+		t.Fatalf("RecordDailyUsage: %v", err)
+	}
+	if _, err := svc.RefreshPeriodUsage(t.Context(), orgID, periodStart, periodEnd); err != nil {
+		t.Fatalf("RefreshPeriodUsage: %v", err)
+	}
+
+	resp, err := NewServer(svc).GetUsage(t.Context(), connect.NewRequest(&usagev1.GetUsageRequest{OrgId: &orgID}))
+	if err != nil {
+		t.Fatalf("GetUsage: %v", err)
+	}
+	daily := resp.Msg.GetDaily()
+	if len(daily) != 2 {
+		t.Fatalf("daily = %+v, want two cells", daily)
+	}
+	if daily[0].GetWebRecordings() != 2 || daily[0].GetAppRecordings() != 1 || daily[1].GetWebRecordings() != 4 {
+		t.Errorf("daily recordings = %d/%d, %d/%d; want 2/1, 4/0", daily[0].GetWebRecordings(), daily[0].GetAppRecordings(),
+			daily[1].GetWebRecordings(), daily[1].GetAppRecordings())
+	}
+	if resp.Msg.GetUsedWebRecordings() != 6 || resp.Msg.GetUsedAppRecordings() != 1 {
+		t.Errorf("used = %d web, %d app; want 6, 1", resp.Msg.GetUsedWebRecordings(), resp.Msg.GetUsedAppRecordings())
+	}
+	if resp.Msg.GetUsedEvents() != 3 {
+		t.Errorf("used_events = %d, want 3", resp.Msg.GetUsedEvents())
+	}
+}
+
+// Like used_events, the period's recording counts mean nothing until the meter has
+// summed the period, so they stay off the wire.
+func TestGetUsageOmitsRecordingCountsUntilMetered(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	pg := testutil.SetupPostgres(t)
+	svc := coreusage.NewService(pg.PgRO, pg.PgW)
+	orgID, _ := seedOrgProject(t, pg)
+
+	resp, err := NewServer(svc).GetUsage(t.Context(), connect.NewRequest(&usagev1.GetUsageRequest{OrgId: &orgID}))
+	if err != nil {
+		t.Fatalf("GetUsage: %v", err)
+	}
+	if resp.Msg.UsedWebRecordings != nil || resp.Msg.UsedAppRecordings != nil {
+		t.Errorf("used recordings = %v, %v; want both absent before the meter has run",
+			resp.Msg.UsedWebRecordings, resp.Msg.UsedAppRecordings)
+	}
+}

@@ -401,17 +401,21 @@ type RetentionState struct {
 }
 
 type UsageDaily struct {
-	Day        pgtype.Date
-	EventCount int64
-	OrgID      string
-	ProjectID  string
-	UpdateTime pgtype.Timestamptz
+	Day               pgtype.Date
+	EventCount        int64
+	OrgID             string
+	ProjectID         string
+	UpdateTime        pgtype.Timestamptz
+	WebRecordingCount int64
+	AppRecordingCount int64
 }
 
 type UsagePeriod struct {
-	EventCount      int64
-	OrgID           string
-	PeriodEnd       pgtype.Timestamptz
-	PeriodStart     pgtype.Timestamptz
-	UsageComputedAt pgtype.Timestamptz
+	EventCount        int64
+	OrgID             string
+	PeriodEnd         pgtype.Timestamptz
+	PeriodStart       pgtype.Timestamptz
+	UsageComputedAt   pgtype.Timestamptz
+	WebRecordingCount int64
+	AppRecordingCount int64
 }

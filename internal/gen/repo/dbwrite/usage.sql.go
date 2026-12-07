@@ -56,19 +56,25 @@ func (q *Queries) DeleteUnmeteredUsageDaily(ctx context.Context, arg DeleteUnmet
 }
 
 const freezeUsageDaily = `-- name: FreezeUsageDaily :exec
-insert into usage_daily (day, event_count, org_id, project_id)
-select unnest($1::date[]), unnest($2::bigint[]), $3::text, $4::text
+insert into usage_daily (day, event_count, org_id, project_id, web_recording_count, app_recording_count)
+select unnest($1::date[]), unnest($2::bigint[]), $3::text, $4::text,
+       unnest($5::bigint[]), unnest($6::bigint[])
 on conflict (project_id, day) do update
 set event_count = excluded.event_count,
+    web_recording_count = excluded.web_recording_count,
+    app_recording_count = excluded.app_recording_count,
     update_time = now()
-where usage_daily.event_count is distinct from excluded.event_count
+where (usage_daily.event_count, usage_daily.web_recording_count, usage_daily.app_recording_count)
+  is distinct from (excluded.event_count, excluded.web_recording_count, excluded.app_recording_count)
 `
 
 type FreezeUsageDailyParams struct {
-	Days        []pgtype.Date
-	EventCounts []int64
-	OrgID       string
-	ProjectID   string
+	Days               []pgtype.Date
+	EventCounts        []int64
+	OrgID              string
+	ProjectID          string
+	WebRecordingCounts []int64
+	AppRecordingCounts []int64
 }
 
 // The purge job's last count of a project being deleted, which UpsertUsageDaily
@@ -79,6 +85,8 @@ func (q *Queries) FreezeUsageDaily(ctx context.Context, arg FreezeUsageDailyPara
 		arg.EventCounts,
 		arg.OrgID,
 		arg.ProjectID,
+		arg.WebRecordingCounts,
+		arg.AppRecordingCounts,
 	)
 	return err
 }
@@ -96,12 +104,16 @@ func (q *Queries) PruneUsageDaily(ctx context.Context, olderThan pgtype.Date) (i
 }
 
 const refreshUsagePeriod = `-- name: RefreshUsagePeriod :one
-insert into usage_periods (event_count, org_id, period_end, period_start, usage_computed_at)
-select coalesce(sum(d.event_count), 0)::bigint, $1, $2, $3, now()
+insert into usage_periods (event_count, org_id, period_end, period_start, usage_computed_at,
+                           web_recording_count, app_recording_count)
+select coalesce(sum(d.event_count), 0)::bigint, $1, $2, $3, now(),
+       coalesce(sum(d.web_recording_count), 0)::bigint, coalesce(sum(d.app_recording_count), 0)::bigint
 from usage_daily d
 where d.org_id = $1 and d.day >= $4 and d.day < $5
 on conflict (org_id, period_start) do update
 set event_count = excluded.event_count,
+    web_recording_count = excluded.web_recording_count,
+    app_recording_count = excluded.app_recording_count,
     period_end = excluded.period_end,
     usage_computed_at = now()
 returning event_count
