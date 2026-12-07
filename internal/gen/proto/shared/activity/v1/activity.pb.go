@@ -24,6 +24,118 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// EventExplorerSort names the column GetEventExplorer orders by.
+// GetEventExplorerRequest.sort_direction picks the direction, descending unless
+// set. Only the time order pages: every other order returns up to page_size
+// events and no next_page_token.
+type EventExplorerSort int32
+
+const (
+	// Defaults to EVENT_EXPLORER_SORT_TIME.
+	EventExplorerSort_EVENT_EXPLORER_SORT_UNSPECIFIED EventExplorerSort = 0
+	// occur_time, with event_id breaking ties in the same direction. The only
+	// order that pages with page_token.
+	EventExplorerSort_EVENT_EXPLORER_SORT_TIME EventExplorerSort = 1
+	// kind, the event name: case-insensitively, then exactly. Ties are newest
+	// first.
+	EventExplorerSort_EVENT_EXPLORER_SORT_KIND EventExplorerSort = 2
+	// The system property sort_property names. A value that reads as a finite
+	// number sorts as a number. Any other value sorts as text,
+	// case-insensitively, with the exact value breaking ties. Ascending puts
+	// numbers before text and descending reverses the whole order, but events
+	// with no value come last in both directions. Values sort as stored, so
+	// $country sorts by its two-letter code and a flag as the text false or
+	// true. $mobile and $bot are stored as false when an event does not set
+	// them, so such an event sorts as false. Ties are newest first.
+	EventExplorerSort_EVENT_EXPLORER_SORT_PROPERTY EventExplorerSort = 3
+)
+
+// Enum value maps for EventExplorerSort.
+var (
+	EventExplorerSort_name = map[int32]string{
+		0: "EVENT_EXPLORER_SORT_UNSPECIFIED",
+		1: "EVENT_EXPLORER_SORT_TIME",
+		2: "EVENT_EXPLORER_SORT_KIND",
+		3: "EVENT_EXPLORER_SORT_PROPERTY",
+	}
+	EventExplorerSort_value = map[string]int32{
+		"EVENT_EXPLORER_SORT_UNSPECIFIED": 0,
+		"EVENT_EXPLORER_SORT_TIME":        1,
+		"EVENT_EXPLORER_SORT_KIND":        2,
+		"EVENT_EXPLORER_SORT_PROPERTY":    3,
+	}
+)
+
+func (x EventExplorerSort) Enum() *EventExplorerSort {
+	p := new(EventExplorerSort)
+	*p = x
+	return p
+}
+
+func (x EventExplorerSort) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (EventExplorerSort) Descriptor() protoreflect.EnumDescriptor {
+	return file_shared_activity_v1_activity_proto_enumTypes[0].Descriptor()
+}
+
+func (EventExplorerSort) Type() protoreflect.EnumType {
+	return &file_shared_activity_v1_activity_proto_enumTypes[0]
+}
+
+func (x EventExplorerSort) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// EventExplorerSortDirection is the direction of GetEventExplorer's order.
+type EventExplorerSortDirection int32
+
+const (
+	// Defaults to EVENT_EXPLORER_SORT_DIRECTION_DESCENDING.
+	EventExplorerSortDirection_EVENT_EXPLORER_SORT_DIRECTION_UNSPECIFIED EventExplorerSortDirection = 0
+	// Newest, highest, or last alphabetically first.
+	EventExplorerSortDirection_EVENT_EXPLORER_SORT_DIRECTION_DESCENDING EventExplorerSortDirection = 1
+	// Oldest, lowest, or first alphabetically first.
+	EventExplorerSortDirection_EVENT_EXPLORER_SORT_DIRECTION_ASCENDING EventExplorerSortDirection = 2
+)
+
+// Enum value maps for EventExplorerSortDirection.
+var (
+	EventExplorerSortDirection_name = map[int32]string{
+		0: "EVENT_EXPLORER_SORT_DIRECTION_UNSPECIFIED",
+		1: "EVENT_EXPLORER_SORT_DIRECTION_DESCENDING",
+		2: "EVENT_EXPLORER_SORT_DIRECTION_ASCENDING",
+	}
+	EventExplorerSortDirection_value = map[string]int32{
+		"EVENT_EXPLORER_SORT_DIRECTION_UNSPECIFIED": 0,
+		"EVENT_EXPLORER_SORT_DIRECTION_DESCENDING":  1,
+		"EVENT_EXPLORER_SORT_DIRECTION_ASCENDING":   2,
+	}
+)
+
+func (x EventExplorerSortDirection) Enum() *EventExplorerSortDirection {
+	p := new(EventExplorerSortDirection)
+	*p = x
+	return p
+}
+
+func (x EventExplorerSortDirection) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (EventExplorerSortDirection) Descriptor() protoreflect.EnumDescriptor {
+	return file_shared_activity_v1_activity_proto_enumTypes[1].Descriptor()
+}
+
+func (EventExplorerSortDirection) Type() protoreflect.EnumType {
+	return &file_shared_activity_v1_activity_proto_enumTypes[1]
+}
+
+func (x EventExplorerSortDirection) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
 // ProfileSessionSort names the ordering of GetProfileSessions. Ordering is always
 // descending (newest, longest, or busiest first), with the session id breaking ties.
 type ProfileSessionSort int32
@@ -66,11 +178,11 @@ func (x ProfileSessionSort) String() string {
 }
 
 func (ProfileSessionSort) Descriptor() protoreflect.EnumDescriptor {
-	return file_shared_activity_v1_activity_proto_enumTypes[0].Descriptor()
+	return file_shared_activity_v1_activity_proto_enumTypes[2].Descriptor()
 }
 
 func (ProfileSessionSort) Type() protoreflect.EnumType {
-	return &file_shared_activity_v1_activity_proto_enumTypes[0]
+	return &file_shared_activity_v1_activity_proto_enumTypes[2]
 }
 
 func (x ProfileSessionSort) Number() protoreflect.EnumNumber {
@@ -698,16 +810,134 @@ func (b0 GetActivityFeedResponse_builder) Build() *GetActivityFeedResponse {
 	return m0
 }
 
+// EventExplorerSortProperty names the property EVENT_EXPLORER_SORT_PROPERTY
+// orders by: a system property stored in a column of its own. Properties held
+// in the auto_properties or custom_properties maps cannot be sorted on.
+type EventExplorerSortProperty struct {
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Property    *string                `protobuf:"bytes,1,opt,name=property"`
+	xxx_hidden_Source      v1.PropertySource      `protobuf:"varint,2,opt,name=source,enum=common.v1.PropertySource"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
+}
+
+func (x *EventExplorerSortProperty) Reset() {
+	*x = EventExplorerSortProperty{}
+	mi := &file_shared_activity_v1_activity_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *EventExplorerSortProperty) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*EventExplorerSortProperty) ProtoMessage() {}
+
+func (x *EventExplorerSortProperty) ProtoReflect() protoreflect.Message {
+	mi := &file_shared_activity_v1_activity_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *EventExplorerSortProperty) GetProperty() string {
+	if x != nil {
+		if x.xxx_hidden_Property != nil {
+			return *x.xxx_hidden_Property
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *EventExplorerSortProperty) GetSource() v1.PropertySource {
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 1) {
+			return x.xxx_hidden_Source
+		}
+	}
+	return v1.PropertySource(0)
+}
+
+func (x *EventExplorerSortProperty) SetProperty(v string) {
+	x.xxx_hidden_Property = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *EventExplorerSortProperty) SetSource(v v1.PropertySource) {
+	x.xxx_hidden_Source = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *EventExplorerSortProperty) HasProperty() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *EventExplorerSortProperty) HasSource() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *EventExplorerSortProperty) ClearProperty() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Property = nil
+}
+
+func (x *EventExplorerSortProperty) ClearSource() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Source = v1.PropertySource_PROPERTY_SOURCE_UNSPECIFIED
+}
+
+type EventExplorerSortProperty_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// One of the system properties stored in a column of its own.
+	Property *string
+	// PROPERTY_SOURCE_AUTO.
+	Source *v1.PropertySource
+}
+
+func (b0 EventExplorerSortProperty_builder) Build() *EventExplorerSortProperty {
+	m0 := &EventExplorerSortProperty{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Property != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_Property = b.Property
+	}
+	if b.Source != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_Source = *b.Source
+	}
+	return m0
+}
+
 type GetEventExplorerRequest struct {
-	state                      protoimpl.MessageState `protogen:"opaque.v1"`
-	xxx_hidden_DistinctId      *string                `protobuf:"bytes,1,opt,name=distinct_id,json=distinctId"`
-	xxx_hidden_SessionId       *string                `protobuf:"bytes,2,opt,name=session_id,json=sessionId"`
-	xxx_hidden_TimeRange       *v1.TimeRange          `protobuf:"bytes,3,opt,name=time_range,json=timeRange"`
-	xxx_hidden_PropertyFilters *[]*v1.PropertyFilter  `protobuf:"bytes,4,rep,name=property_filters,json=propertyFilters"`
-	xxx_hidden_PageSize        int32                  `protobuf:"varint,5,opt,name=page_size,json=pageSize"`
-	xxx_hidden_PageToken       *string                `protobuf:"bytes,6,opt,name=page_token,json=pageToken"`
-	xxx_hidden_Events          *[]*v1.EventFilter     `protobuf:"bytes,7,rep,name=events"`
-	xxx_hidden_IncludeBots     bool                   `protobuf:"varint,8,opt,name=include_bots,json=includeBots"`
+	state                      protoimpl.MessageState     `protogen:"opaque.v1"`
+	xxx_hidden_DistinctId      *string                    `protobuf:"bytes,1,opt,name=distinct_id,json=distinctId"`
+	xxx_hidden_SessionId       *string                    `protobuf:"bytes,2,opt,name=session_id,json=sessionId"`
+	xxx_hidden_TimeRange       *v1.TimeRange              `protobuf:"bytes,3,opt,name=time_range,json=timeRange"`
+	xxx_hidden_PropertyFilters *[]*v1.PropertyFilter      `protobuf:"bytes,4,rep,name=property_filters,json=propertyFilters"`
+	xxx_hidden_PageSize        int32                      `protobuf:"varint,5,opt,name=page_size,json=pageSize"`
+	xxx_hidden_PageToken       *string                    `protobuf:"bytes,6,opt,name=page_token,json=pageToken"`
+	xxx_hidden_Events          *[]*v1.EventFilter         `protobuf:"bytes,7,rep,name=events"`
+	xxx_hidden_IncludeBots     bool                       `protobuf:"varint,8,opt,name=include_bots,json=includeBots"`
+	xxx_hidden_Sort            EventExplorerSort          `protobuf:"varint,9,opt,name=sort,enum=shared.activity.v1.EventExplorerSort"`
+	xxx_hidden_SortDirection   EventExplorerSortDirection `protobuf:"varint,10,opt,name=sort_direction,json=sortDirection,enum=shared.activity.v1.EventExplorerSortDirection"`
+	xxx_hidden_SortProperty    *EventExplorerSortProperty `protobuf:"bytes,11,opt,name=sort_property,json=sortProperty"`
 	XXX_raceDetectHookData     protoimpl.RaceDetectHookData
 	XXX_presence               [1]uint32
 	unknownFields              protoimpl.UnknownFields
@@ -716,7 +946,7 @@ type GetEventExplorerRequest struct {
 
 func (x *GetEventExplorerRequest) Reset() {
 	*x = GetEventExplorerRequest{}
-	mi := &file_shared_activity_v1_activity_proto_msgTypes[3]
+	mi := &file_shared_activity_v1_activity_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -728,7 +958,7 @@ func (x *GetEventExplorerRequest) String() string {
 func (*GetEventExplorerRequest) ProtoMessage() {}
 
 func (x *GetEventExplorerRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_shared_activity_v1_activity_proto_msgTypes[3]
+	mi := &file_shared_activity_v1_activity_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -808,14 +1038,39 @@ func (x *GetEventExplorerRequest) GetIncludeBots() bool {
 	return false
 }
 
+func (x *GetEventExplorerRequest) GetSort() EventExplorerSort {
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 8) {
+			return x.xxx_hidden_Sort
+		}
+	}
+	return EventExplorerSort_EVENT_EXPLORER_SORT_UNSPECIFIED
+}
+
+func (x *GetEventExplorerRequest) GetSortDirection() EventExplorerSortDirection {
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 9) {
+			return x.xxx_hidden_SortDirection
+		}
+	}
+	return EventExplorerSortDirection_EVENT_EXPLORER_SORT_DIRECTION_UNSPECIFIED
+}
+
+func (x *GetEventExplorerRequest) GetSortProperty() *EventExplorerSortProperty {
+	if x != nil {
+		return x.xxx_hidden_SortProperty
+	}
+	return nil
+}
+
 func (x *GetEventExplorerRequest) SetDistinctId(v string) {
 	x.xxx_hidden_DistinctId = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 8)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 11)
 }
 
 func (x *GetEventExplorerRequest) SetSessionId(v string) {
 	x.xxx_hidden_SessionId = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 8)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 11)
 }
 
 func (x *GetEventExplorerRequest) SetTimeRange(v *v1.TimeRange) {
@@ -828,12 +1083,12 @@ func (x *GetEventExplorerRequest) SetPropertyFilters(v []*v1.PropertyFilter) {
 
 func (x *GetEventExplorerRequest) SetPageSize(v int32) {
 	x.xxx_hidden_PageSize = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 8)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 11)
 }
 
 func (x *GetEventExplorerRequest) SetPageToken(v string) {
 	x.xxx_hidden_PageToken = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 8)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 11)
 }
 
 func (x *GetEventExplorerRequest) SetEvents(v []*v1.EventFilter) {
@@ -842,7 +1097,21 @@ func (x *GetEventExplorerRequest) SetEvents(v []*v1.EventFilter) {
 
 func (x *GetEventExplorerRequest) SetIncludeBots(v bool) {
 	x.xxx_hidden_IncludeBots = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 7, 8)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 7, 11)
+}
+
+func (x *GetEventExplorerRequest) SetSort(v EventExplorerSort) {
+	x.xxx_hidden_Sort = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 8, 11)
+}
+
+func (x *GetEventExplorerRequest) SetSortDirection(v EventExplorerSortDirection) {
+	x.xxx_hidden_SortDirection = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 9, 11)
+}
+
+func (x *GetEventExplorerRequest) SetSortProperty(v *EventExplorerSortProperty) {
+	x.xxx_hidden_SortProperty = v
 }
 
 func (x *GetEventExplorerRequest) HasDistinctId() bool {
@@ -887,6 +1156,27 @@ func (x *GetEventExplorerRequest) HasIncludeBots() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 7)
 }
 
+func (x *GetEventExplorerRequest) HasSort() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 8)
+}
+
+func (x *GetEventExplorerRequest) HasSortDirection() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 9)
+}
+
+func (x *GetEventExplorerRequest) HasSortProperty() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_SortProperty != nil
+}
+
 func (x *GetEventExplorerRequest) ClearDistinctId() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_DistinctId = nil
@@ -916,6 +1206,20 @@ func (x *GetEventExplorerRequest) ClearIncludeBots() {
 	x.xxx_hidden_IncludeBots = false
 }
 
+func (x *GetEventExplorerRequest) ClearSort() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 8)
+	x.xxx_hidden_Sort = EventExplorerSort_EVENT_EXPLORER_SORT_UNSPECIFIED
+}
+
+func (x *GetEventExplorerRequest) ClearSortDirection() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 9)
+	x.xxx_hidden_SortDirection = EventExplorerSortDirection_EVENT_EXPLORER_SORT_DIRECTION_UNSPECIFIED
+}
+
+func (x *GetEventExplorerRequest) ClearSortProperty() {
+	x.xxx_hidden_SortProperty = nil
+}
+
 type GetEventExplorerRequest_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
@@ -923,13 +1227,20 @@ type GetEventExplorerRequest_builder struct {
 	DistinctId *string
 	// Optional. Filter by session. Empty means all sessions.
 	SessionId *string
-	// Optional. Restrict to events within this time window.
+	// Optional. Restrict to events within this time window. Sorting by one of
+	// the properties event_explorer.sort_property_range names requires one of
+	// at most 361 hours.
 	TimeRange *v1.TimeRange
 	// Optional. Filter by event properties (auto or custom).
 	PropertyFilters []*v1.PropertyFilter
-	// 0 means server default (100). Max 1000.
+	// 0 means server default (100). Max 1000, or 200 under any order but time,
+	// where the response holds up to page_size events and there is no next
+	// page.
 	PageSize *int32
 	// Opaque cursor from a previous response's next_page_token. Empty for the first page.
+	// Only the time order pages. A token is bound to the direction it was issued
+	// under; send the same sort_direction back, or restart from an empty token
+	// to change it.
 	PageToken *string
 	// Optional. Filter by multiple event types with per-event property filters.
 	Events []*v1.EventFilter
@@ -937,6 +1248,12 @@ type GetEventExplorerRequest_builder struct {
 	// from a public key: a known crawler, a datacenter network or headless Chrome's
 	// 800x600 screen) is EXCLUDED by default. Set true to include bots.
 	IncludeBots *bool
+	// Optional. Defaults to EVENT_EXPLORER_SORT_TIME.
+	Sort *EventExplorerSort
+	// Optional. Defaults to EVENT_EXPLORER_SORT_DIRECTION_DESCENDING.
+	SortDirection *EventExplorerSortDirection
+	// Required with EVENT_EXPLORER_SORT_PROPERTY, and allowed only with it.
+	SortProperty *EventExplorerSortProperty
 }
 
 func (b0 GetEventExplorerRequest_builder) Build() *GetEventExplorerRequest {
@@ -944,28 +1261,37 @@ func (b0 GetEventExplorerRequest_builder) Build() *GetEventExplorerRequest {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.DistinctId != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 8)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 11)
 		x.xxx_hidden_DistinctId = b.DistinctId
 	}
 	if b.SessionId != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 8)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 11)
 		x.xxx_hidden_SessionId = b.SessionId
 	}
 	x.xxx_hidden_TimeRange = b.TimeRange
 	x.xxx_hidden_PropertyFilters = &b.PropertyFilters
 	if b.PageSize != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 8)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 11)
 		x.xxx_hidden_PageSize = *b.PageSize
 	}
 	if b.PageToken != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 8)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 11)
 		x.xxx_hidden_PageToken = b.PageToken
 	}
 	x.xxx_hidden_Events = &b.Events
 	if b.IncludeBots != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 7, 8)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 7, 11)
 		x.xxx_hidden_IncludeBots = *b.IncludeBots
 	}
+	if b.Sort != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 8, 11)
+		x.xxx_hidden_Sort = *b.Sort
+	}
+	if b.SortDirection != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 9, 11)
+		x.xxx_hidden_SortDirection = *b.SortDirection
+	}
+	x.xxx_hidden_SortProperty = b.SortProperty
 	return m0
 }
 
@@ -981,7 +1307,7 @@ type GetEventExplorerResponse struct {
 
 func (x *GetEventExplorerResponse) Reset() {
 	*x = GetEventExplorerResponse{}
-	mi := &file_shared_activity_v1_activity_proto_msgTypes[4]
+	mi := &file_shared_activity_v1_activity_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -993,7 +1319,7 @@ func (x *GetEventExplorerResponse) String() string {
 func (*GetEventExplorerResponse) ProtoMessage() {}
 
 func (x *GetEventExplorerResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_shared_activity_v1_activity_proto_msgTypes[4]
+	mi := &file_shared_activity_v1_activity_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1048,7 +1374,8 @@ type GetEventExplorerResponse_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
 	Events []*ActivityEvent
-	// Empty when there are no more pages.
+	// Empty when there are no more pages, and always under a sort other than
+	// time.
 	NextPageToken *string
 }
 
@@ -1077,7 +1404,7 @@ type GetPropertyValuesRequest struct {
 
 func (x *GetPropertyValuesRequest) Reset() {
 	*x = GetPropertyValuesRequest{}
-	mi := &file_shared_activity_v1_activity_proto_msgTypes[5]
+	mi := &file_shared_activity_v1_activity_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1089,7 +1416,7 @@ func (x *GetPropertyValuesRequest) String() string {
 func (*GetPropertyValuesRequest) ProtoMessage() {}
 
 func (x *GetPropertyValuesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_shared_activity_v1_activity_proto_msgTypes[5]
+	mi := &file_shared_activity_v1_activity_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1216,7 +1543,7 @@ type GetPropertyValuesResponse struct {
 
 func (x *GetPropertyValuesResponse) Reset() {
 	*x = GetPropertyValuesResponse{}
-	mi := &file_shared_activity_v1_activity_proto_msgTypes[6]
+	mi := &file_shared_activity_v1_activity_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1228,7 +1555,7 @@ func (x *GetPropertyValuesResponse) String() string {
 func (*GetPropertyValuesResponse) ProtoMessage() {}
 
 func (x *GetPropertyValuesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_shared_activity_v1_activity_proto_msgTypes[6]
+	mi := &file_shared_activity_v1_activity_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1277,7 +1604,7 @@ type GetActivityHeatmapRequest struct {
 
 func (x *GetActivityHeatmapRequest) Reset() {
 	*x = GetActivityHeatmapRequest{}
-	mi := &file_shared_activity_v1_activity_proto_msgTypes[7]
+	mi := &file_shared_activity_v1_activity_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1289,7 +1616,7 @@ func (x *GetActivityHeatmapRequest) String() string {
 func (*GetActivityHeatmapRequest) ProtoMessage() {}
 
 func (x *GetActivityHeatmapRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_shared_activity_v1_activity_proto_msgTypes[7]
+	mi := &file_shared_activity_v1_activity_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1414,7 +1741,7 @@ type HeatmapDay struct {
 
 func (x *HeatmapDay) Reset() {
 	*x = HeatmapDay{}
-	mi := &file_shared_activity_v1_activity_proto_msgTypes[8]
+	mi := &file_shared_activity_v1_activity_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1426,7 +1753,7 @@ func (x *HeatmapDay) String() string {
 func (*HeatmapDay) ProtoMessage() {}
 
 func (x *HeatmapDay) ProtoReflect() protoreflect.Message {
-	mi := &file_shared_activity_v1_activity_proto_msgTypes[8]
+	mi := &file_shared_activity_v1_activity_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1520,7 +1847,7 @@ type GetActivityHeatmapResponse struct {
 
 func (x *GetActivityHeatmapResponse) Reset() {
 	*x = GetActivityHeatmapResponse{}
-	mi := &file_shared_activity_v1_activity_proto_msgTypes[9]
+	mi := &file_shared_activity_v1_activity_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1532,7 +1859,7 @@ func (x *GetActivityHeatmapResponse) String() string {
 func (*GetActivityHeatmapResponse) ProtoMessage() {}
 
 func (x *GetActivityHeatmapResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_shared_activity_v1_activity_proto_msgTypes[9]
+	mi := &file_shared_activity_v1_activity_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1586,7 +1913,7 @@ type GetProfileSessionsRequest struct {
 
 func (x *GetProfileSessionsRequest) Reset() {
 	*x = GetProfileSessionsRequest{}
-	mi := &file_shared_activity_v1_activity_proto_msgTypes[10]
+	mi := &file_shared_activity_v1_activity_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1598,7 +1925,7 @@ func (x *GetProfileSessionsRequest) String() string {
 func (*GetProfileSessionsRequest) ProtoMessage() {}
 
 func (x *GetProfileSessionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_shared_activity_v1_activity_proto_msgTypes[10]
+	mi := &file_shared_activity_v1_activity_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1832,7 +2159,7 @@ type ProfileSession struct {
 
 func (x *ProfileSession) Reset() {
 	*x = ProfileSession{}
-	mi := &file_shared_activity_v1_activity_proto_msgTypes[11]
+	mi := &file_shared_activity_v1_activity_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1844,7 +2171,7 @@ func (x *ProfileSession) String() string {
 func (*ProfileSession) ProtoMessage() {}
 
 func (x *ProfileSession) ProtoReflect() protoreflect.Message {
-	mi := &file_shared_activity_v1_activity_proto_msgTypes[11]
+	mi := &file_shared_activity_v1_activity_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2155,7 +2482,7 @@ type GetProfileSessionsResponse struct {
 
 func (x *GetProfileSessionsResponse) Reset() {
 	*x = GetProfileSessionsResponse{}
-	mi := &file_shared_activity_v1_activity_proto_msgTypes[12]
+	mi := &file_shared_activity_v1_activity_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2167,7 +2494,7 @@ func (x *GetProfileSessionsResponse) String() string {
 func (*GetProfileSessionsResponse) ProtoMessage() {}
 
 func (x *GetProfileSessionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_shared_activity_v1_activity_proto_msgTypes[12]
+	mi := &file_shared_activity_v1_activity_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2250,7 +2577,7 @@ type GetProfileStatsRequest struct {
 
 func (x *GetProfileStatsRequest) Reset() {
 	*x = GetProfileStatsRequest{}
-	mi := &file_shared_activity_v1_activity_proto_msgTypes[13]
+	mi := &file_shared_activity_v1_activity_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2262,7 +2589,7 @@ func (x *GetProfileStatsRequest) String() string {
 func (*GetProfileStatsRequest) ProtoMessage() {}
 
 func (x *GetProfileStatsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_shared_activity_v1_activity_proto_msgTypes[13]
+	mi := &file_shared_activity_v1_activity_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2371,7 +2698,7 @@ type ProfileStats struct {
 
 func (x *ProfileStats) Reset() {
 	*x = ProfileStats{}
-	mi := &file_shared_activity_v1_activity_proto_msgTypes[14]
+	mi := &file_shared_activity_v1_activity_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2383,7 +2710,7 @@ func (x *ProfileStats) String() string {
 func (*ProfileStats) ProtoMessage() {}
 
 func (x *ProfileStats) ProtoReflect() protoreflect.Message {
-	mi := &file_shared_activity_v1_activity_proto_msgTypes[14]
+	mi := &file_shared_activity_v1_activity_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2728,7 +3055,7 @@ type GetProfileStatsResponse struct {
 
 func (x *GetProfileStatsResponse) Reset() {
 	*x = GetProfileStatsResponse{}
-	mi := &file_shared_activity_v1_activity_proto_msgTypes[15]
+	mi := &file_shared_activity_v1_activity_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2740,7 +3067,7 @@ func (x *GetProfileStatsResponse) String() string {
 func (*GetProfileStatsResponse) ProtoMessage() {}
 
 func (x *GetProfileStatsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_shared_activity_v1_activity_proto_msgTypes[15]
+	mi := &file_shared_activity_v1_activity_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2863,7 +3190,15 @@ const file_shared_activity_v1_activity_proto_rawDesc = "" +
 	"\x11custom_properties\x18\a \x01(\v2\x17.google.protobuf.StructR\x10customPropertiesX\x02\"~\n" +
 	"\x17GetActivityFeedResponse\x129\n" +
 	"\x06events\x18\x01 \x03(\v2!.shared.activity.v1.ActivityEventR\x06events\x12&\n" +
-	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageTokenX\x02\"\xd4\x04\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageTokenX\x02\"\xcf\x03\n" +
+	"\x19EventExplorerSortProperty\x12\xef\x02\n" +
+	"\bproperty\x18\x01 \x01(\tB\xd2\x02\xbaH\xce\x02\xc8\x01\x01r\xc8\x022\x14^\\$?[a-zA-Z0-9_.-]+$R\n" +
+	"$bot_scoreR\r$verified_botR\a$mobileR\b$countryR\a$regionR\x05$cityR\b$browserR\x0f$browserVersionR\x03$osR\n" +
+	"$osVersionR\a$deviceR\t$platformR\x04$urlR\n" +
+	"$utmSourceR\n" +
+	"$utmMediumR\f$utmCampaignR\t$pathnameR\t$hostnameR\t$referrerR\x0f$referrerDomainR\b$channelR\a$localeR\v$screenSizeR\b$utmTermR\v$utmContentR\n" +
+	"$pageTitleR\x04$botR\v$bot_reasonR\bproperty\x12>\n" +
+	"\x06source\x18\x02 \x01(\x0e2\x19.common.v1.PropertySourceB\v\xbaH\b\xc8\x01\x01\x82\x01\x02\x18\x01R\x06sourceX\x02\"\xad\x10\n" +
 	"\x17GetEventExplorerRequest\x12\x1f\n" +
 	"\vdistinct_id\x18\x01 \x01(\tR\n" +
 	"distinctId\x12\x1d\n" +
@@ -2877,8 +3212,16 @@ const file_shared_activity_v1_activity_proto_rawDesc = "" +
 	"\n" +
 	"page_token\x18\x06 \x01(\tR\tpageToken\x128\n" +
 	"\x06events\x18\a \x03(\v2\x16.common.v1.EventFilterB\b\xbaH\x05\x92\x01\x02\x102R\x06events\x12!\n" +
-	"\finclude_bots\x18\b \x01(\bR\vincludeBots:\xcc\x01\xbaH\xc8\x01\x1a\xc5\x01\n" +
-	"(event_explorer.events_non_empty_in_multi\x12Eeach event filter must specify a kind or at least one property filter\x1aRthis.events.size() <= 1|| this.events.all(e, e.kind != '' || e.filters.size() > 0)X\x02\"\x7f\n" +
+	"\finclude_bots\x18\b \x01(\bR\vincludeBots\x12C\n" +
+	"\x04sort\x18\t \x01(\x0e2%.shared.activity.v1.EventExplorerSortB\b\xbaH\x05\x82\x01\x02\x10\x01R\x04sort\x12_\n" +
+	"\x0esort_direction\x18\n" +
+	" \x01(\x0e2..shared.activity.v1.EventExplorerSortDirectionB\b\xbaH\x05\x82\x01\x02\x10\x01R\rsortDirection\x12R\n" +
+	"\rsort_property\x18\v \x01(\v2-.shared.activity.v1.EventExplorerSortPropertyR\fsortProperty:\xab\v\xbaH\xa7\v\x1a\xc5\x01\n" +
+	"(event_explorer.events_non_empty_in_multi\x12Eeach event filter must specify a kind or at least one property filter\x1aRthis.events.size() <= 1|| this.events.all(e, e.kind != '' || e.filters.size() > 0)\x1a\xe1\x01\n" +
+	"\x1cevent_explorer.sort_property\x12Tsort_property is required with EVENT_EXPLORER_SORT_PROPERTY and allowed only with it\x1akhas(this.sort_property) == (this.sort == shared.activity.v1.EventExplorerSort.EVENT_EXPLORER_SORT_PROPERTY)\x1a\xac\x02\n" +
+	"#event_explorer.page_token_time_sort\x12Lonly the time sort pages: send page_token only with EVENT_EXPLORER_SORT_TIME\x1a\xb6\x01this.page_token == ''|| this.sort == shared.activity.v1.EventExplorerSort.EVENT_EXPLORER_SORT_UNSPECIFIED|| this.sort == shared.activity.v1.EventExplorerSort.EVENT_EXPLORER_SORT_TIME\x1a\xa9\x02\n" +
+	"\x1devent_explorer.sort_page_size\x12Oa sort other than time returns at most 200 events: set page_size to 200 or less\x1a\xb6\x01this.sort == shared.activity.v1.EventExplorerSort.EVENT_EXPLORER_SORT_UNSPECIFIED|| this.sort == shared.activity.v1.EventExplorerSort.EVENT_EXPLORER_SORT_TIME|| this.page_size <= 200\x1a\x9d\x03\n" +
+	"\"event_explorer.sort_property_range\x12\x82\x01sorting by $url, $pathname, $referrer, $pageTitle, $browserVersion, $city or $osVersion requires a time range of at most 361 hours\x1a\xf1\x01!has(this.sort_property)|| !(this.sort_property.property in ['$url', '$pathname', '$referrer', '$pageTitle', '$browserVersion', '$city', '$osVersion'])|| (has(this.time_range) && this.time_range.to <= this.time_range.from + duration('361h'))X\x02\"\x7f\n" +
 	"\x18GetEventExplorerResponse\x129\n" +
 	"\x06events\x18\x01 \x03(\v2!.shared.activity.v1.ActivityEventR\x06events\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageTokenX\x02\"\xcd\x03\n" +
@@ -2954,7 +3297,16 @@ const file_shared_activity_v1_activity_proto_rawDesc = "" +
 	"\aheatmap\x18\x02 \x03(\v2\x1e.shared.activity.v1.HeatmapDayR\aheatmap\x127\n" +
 	"\n" +
 	"properties\x18\x03 \x01(\v2\x17.google.protobuf.StructR\n" +
-	"propertiesX\x02*\xaa\x01\n" +
+	"propertiesX\x02*\x98\x01\n" +
+	"\x11EventExplorerSort\x12#\n" +
+	"\x1fEVENT_EXPLORER_SORT_UNSPECIFIED\x10\x00\x12\x1c\n" +
+	"\x18EVENT_EXPLORER_SORT_TIME\x10\x01\x12\x1c\n" +
+	"\x18EVENT_EXPLORER_SORT_KIND\x10\x02\x12 \n" +
+	"\x1cEVENT_EXPLORER_SORT_PROPERTY\x10\x030\x02*\xa8\x01\n" +
+	"\x1aEventExplorerSortDirection\x12-\n" +
+	")EVENT_EXPLORER_SORT_DIRECTION_UNSPECIFIED\x10\x00\x12,\n" +
+	"(EVENT_EXPLORER_SORT_DIRECTION_DESCENDING\x10\x01\x12+\n" +
+	"'EVENT_EXPLORER_SORT_DIRECTION_ASCENDING\x10\x020\x02*\xaa\x01\n" +
 	"\x12ProfileSessionSort\x12$\n" +
 	" PROFILE_SESSION_SORT_UNSPECIFIED\x10\x00\x12#\n" +
 	"\x1fPROFILE_SESSION_SORT_STARTED_AT\x10\x01\x12!\n" +
@@ -2969,79 +3321,86 @@ const file_shared_activity_v1_activity_proto_rawDesc = "" +
 	"\x12GetProfileSessions\x12-.shared.activity.v1.GetProfileSessionsRequest\x1a..shared.activity.v1.GetProfileSessionsResponse\x12j\n" +
 	"\x0fGetProfileStats\x12*.shared.activity.v1.GetProfileStatsRequest\x1a+.shared.activity.v1.GetProfileStatsResponseBRZFgithub.com/pug-sh/pug/internal/gen/proto/shared/activity/v1;activityv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
-var file_shared_activity_v1_activity_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_shared_activity_v1_activity_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
+var file_shared_activity_v1_activity_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
+var file_shared_activity_v1_activity_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
 var file_shared_activity_v1_activity_proto_goTypes = []any{
-	(ProfileSessionSort)(0),            // 0: shared.activity.v1.ProfileSessionSort
-	(*GetActivityFeedRequest)(nil),     // 1: shared.activity.v1.GetActivityFeedRequest
-	(*ActivityEvent)(nil),              // 2: shared.activity.v1.ActivityEvent
-	(*GetActivityFeedResponse)(nil),    // 3: shared.activity.v1.GetActivityFeedResponse
-	(*GetEventExplorerRequest)(nil),    // 4: shared.activity.v1.GetEventExplorerRequest
-	(*GetEventExplorerResponse)(nil),   // 5: shared.activity.v1.GetEventExplorerResponse
-	(*GetPropertyValuesRequest)(nil),   // 6: shared.activity.v1.GetPropertyValuesRequest
-	(*GetPropertyValuesResponse)(nil),  // 7: shared.activity.v1.GetPropertyValuesResponse
-	(*GetActivityHeatmapRequest)(nil),  // 8: shared.activity.v1.GetActivityHeatmapRequest
-	(*HeatmapDay)(nil),                 // 9: shared.activity.v1.HeatmapDay
-	(*GetActivityHeatmapResponse)(nil), // 10: shared.activity.v1.GetActivityHeatmapResponse
-	(*GetProfileSessionsRequest)(nil),  // 11: shared.activity.v1.GetProfileSessionsRequest
-	(*ProfileSession)(nil),             // 12: shared.activity.v1.ProfileSession
-	(*GetProfileSessionsResponse)(nil), // 13: shared.activity.v1.GetProfileSessionsResponse
-	(*GetProfileStatsRequest)(nil),     // 14: shared.activity.v1.GetProfileStatsRequest
-	(*ProfileStats)(nil),               // 15: shared.activity.v1.ProfileStats
-	(*GetProfileStatsResponse)(nil),    // 16: shared.activity.v1.GetProfileStatsResponse
-	(*v1.TimeRange)(nil),               // 17: common.v1.TimeRange
-	(*v1.PropertyFilter)(nil),          // 18: common.v1.PropertyFilter
-	(*v1.EventFilter)(nil),             // 19: common.v1.EventFilter
-	(*timestamppb.Timestamp)(nil),      // 20: google.protobuf.Timestamp
-	(*structpb.Struct)(nil),            // 21: google.protobuf.Struct
-	(v1.PropertySource)(0),             // 22: common.v1.PropertySource
-	(*v1.GetFilterSchemaRequest)(nil),  // 23: common.v1.GetFilterSchemaRequest
-	(*v1.GetFilterSchemaResponse)(nil), // 24: common.v1.GetFilterSchemaResponse
+	(EventExplorerSort)(0),             // 0: shared.activity.v1.EventExplorerSort
+	(EventExplorerSortDirection)(0),    // 1: shared.activity.v1.EventExplorerSortDirection
+	(ProfileSessionSort)(0),            // 2: shared.activity.v1.ProfileSessionSort
+	(*GetActivityFeedRequest)(nil),     // 3: shared.activity.v1.GetActivityFeedRequest
+	(*ActivityEvent)(nil),              // 4: shared.activity.v1.ActivityEvent
+	(*GetActivityFeedResponse)(nil),    // 5: shared.activity.v1.GetActivityFeedResponse
+	(*EventExplorerSortProperty)(nil),  // 6: shared.activity.v1.EventExplorerSortProperty
+	(*GetEventExplorerRequest)(nil),    // 7: shared.activity.v1.GetEventExplorerRequest
+	(*GetEventExplorerResponse)(nil),   // 8: shared.activity.v1.GetEventExplorerResponse
+	(*GetPropertyValuesRequest)(nil),   // 9: shared.activity.v1.GetPropertyValuesRequest
+	(*GetPropertyValuesResponse)(nil),  // 10: shared.activity.v1.GetPropertyValuesResponse
+	(*GetActivityHeatmapRequest)(nil),  // 11: shared.activity.v1.GetActivityHeatmapRequest
+	(*HeatmapDay)(nil),                 // 12: shared.activity.v1.HeatmapDay
+	(*GetActivityHeatmapResponse)(nil), // 13: shared.activity.v1.GetActivityHeatmapResponse
+	(*GetProfileSessionsRequest)(nil),  // 14: shared.activity.v1.GetProfileSessionsRequest
+	(*ProfileSession)(nil),             // 15: shared.activity.v1.ProfileSession
+	(*GetProfileSessionsResponse)(nil), // 16: shared.activity.v1.GetProfileSessionsResponse
+	(*GetProfileStatsRequest)(nil),     // 17: shared.activity.v1.GetProfileStatsRequest
+	(*ProfileStats)(nil),               // 18: shared.activity.v1.ProfileStats
+	(*GetProfileStatsResponse)(nil),    // 19: shared.activity.v1.GetProfileStatsResponse
+	(*v1.TimeRange)(nil),               // 20: common.v1.TimeRange
+	(*v1.PropertyFilter)(nil),          // 21: common.v1.PropertyFilter
+	(*v1.EventFilter)(nil),             // 22: common.v1.EventFilter
+	(*timestamppb.Timestamp)(nil),      // 23: google.protobuf.Timestamp
+	(*structpb.Struct)(nil),            // 24: google.protobuf.Struct
+	(v1.PropertySource)(0),             // 25: common.v1.PropertySource
+	(*v1.GetFilterSchemaRequest)(nil),  // 26: common.v1.GetFilterSchemaRequest
+	(*v1.GetFilterSchemaResponse)(nil), // 27: common.v1.GetFilterSchemaResponse
 }
 var file_shared_activity_v1_activity_proto_depIdxs = []int32{
-	17, // 0: shared.activity.v1.GetActivityFeedRequest.time_range:type_name -> common.v1.TimeRange
-	18, // 1: shared.activity.v1.GetActivityFeedRequest.property_filters:type_name -> common.v1.PropertyFilter
-	19, // 2: shared.activity.v1.GetActivityFeedRequest.events:type_name -> common.v1.EventFilter
-	20, // 3: shared.activity.v1.ActivityEvent.occur_time:type_name -> google.protobuf.Timestamp
-	21, // 4: shared.activity.v1.ActivityEvent.auto_properties:type_name -> google.protobuf.Struct
-	21, // 5: shared.activity.v1.ActivityEvent.custom_properties:type_name -> google.protobuf.Struct
-	2,  // 6: shared.activity.v1.GetActivityFeedResponse.events:type_name -> shared.activity.v1.ActivityEvent
-	17, // 7: shared.activity.v1.GetEventExplorerRequest.time_range:type_name -> common.v1.TimeRange
-	18, // 8: shared.activity.v1.GetEventExplorerRequest.property_filters:type_name -> common.v1.PropertyFilter
-	19, // 9: shared.activity.v1.GetEventExplorerRequest.events:type_name -> common.v1.EventFilter
-	2,  // 10: shared.activity.v1.GetEventExplorerResponse.events:type_name -> shared.activity.v1.ActivityEvent
-	22, // 11: shared.activity.v1.GetPropertyValuesRequest.source:type_name -> common.v1.PropertySource
-	17, // 12: shared.activity.v1.GetActivityHeatmapRequest.time_range:type_name -> common.v1.TimeRange
-	9,  // 13: shared.activity.v1.GetActivityHeatmapResponse.days:type_name -> shared.activity.v1.HeatmapDay
-	0,  // 14: shared.activity.v1.GetProfileSessionsRequest.sort:type_name -> shared.activity.v1.ProfileSessionSort
-	17, // 15: shared.activity.v1.GetProfileSessionsRequest.time_range:type_name -> common.v1.TimeRange
-	20, // 16: shared.activity.v1.ProfileSession.started_at:type_name -> google.protobuf.Timestamp
-	20, // 17: shared.activity.v1.ProfileSession.ended_at:type_name -> google.protobuf.Timestamp
-	12, // 18: shared.activity.v1.GetProfileSessionsResponse.sessions:type_name -> shared.activity.v1.ProfileSession
-	20, // 19: shared.activity.v1.ProfileStats.first_seen:type_name -> google.protobuf.Timestamp
-	20, // 20: shared.activity.v1.ProfileStats.last_seen:type_name -> google.protobuf.Timestamp
-	15, // 21: shared.activity.v1.GetProfileStatsResponse.stats:type_name -> shared.activity.v1.ProfileStats
-	9,  // 22: shared.activity.v1.GetProfileStatsResponse.heatmap:type_name -> shared.activity.v1.HeatmapDay
-	21, // 23: shared.activity.v1.GetProfileStatsResponse.properties:type_name -> google.protobuf.Struct
-	1,  // 24: shared.activity.v1.ActivityService.GetActivityFeed:input_type -> shared.activity.v1.GetActivityFeedRequest
-	4,  // 25: shared.activity.v1.ActivityService.GetEventExplorer:input_type -> shared.activity.v1.GetEventExplorerRequest
-	23, // 26: shared.activity.v1.ActivityService.GetFilterSchema:input_type -> common.v1.GetFilterSchemaRequest
-	6,  // 27: shared.activity.v1.ActivityService.GetPropertyValues:input_type -> shared.activity.v1.GetPropertyValuesRequest
-	8,  // 28: shared.activity.v1.ActivityService.GetActivityHeatmap:input_type -> shared.activity.v1.GetActivityHeatmapRequest
-	11, // 29: shared.activity.v1.ActivityService.GetProfileSessions:input_type -> shared.activity.v1.GetProfileSessionsRequest
-	14, // 30: shared.activity.v1.ActivityService.GetProfileStats:input_type -> shared.activity.v1.GetProfileStatsRequest
-	3,  // 31: shared.activity.v1.ActivityService.GetActivityFeed:output_type -> shared.activity.v1.GetActivityFeedResponse
-	5,  // 32: shared.activity.v1.ActivityService.GetEventExplorer:output_type -> shared.activity.v1.GetEventExplorerResponse
-	24, // 33: shared.activity.v1.ActivityService.GetFilterSchema:output_type -> common.v1.GetFilterSchemaResponse
-	7,  // 34: shared.activity.v1.ActivityService.GetPropertyValues:output_type -> shared.activity.v1.GetPropertyValuesResponse
-	10, // 35: shared.activity.v1.ActivityService.GetActivityHeatmap:output_type -> shared.activity.v1.GetActivityHeatmapResponse
-	13, // 36: shared.activity.v1.ActivityService.GetProfileSessions:output_type -> shared.activity.v1.GetProfileSessionsResponse
-	16, // 37: shared.activity.v1.ActivityService.GetProfileStats:output_type -> shared.activity.v1.GetProfileStatsResponse
-	31, // [31:38] is the sub-list for method output_type
-	24, // [24:31] is the sub-list for method input_type
-	24, // [24:24] is the sub-list for extension type_name
-	24, // [24:24] is the sub-list for extension extendee
-	0,  // [0:24] is the sub-list for field type_name
+	20, // 0: shared.activity.v1.GetActivityFeedRequest.time_range:type_name -> common.v1.TimeRange
+	21, // 1: shared.activity.v1.GetActivityFeedRequest.property_filters:type_name -> common.v1.PropertyFilter
+	22, // 2: shared.activity.v1.GetActivityFeedRequest.events:type_name -> common.v1.EventFilter
+	23, // 3: shared.activity.v1.ActivityEvent.occur_time:type_name -> google.protobuf.Timestamp
+	24, // 4: shared.activity.v1.ActivityEvent.auto_properties:type_name -> google.protobuf.Struct
+	24, // 5: shared.activity.v1.ActivityEvent.custom_properties:type_name -> google.protobuf.Struct
+	4,  // 6: shared.activity.v1.GetActivityFeedResponse.events:type_name -> shared.activity.v1.ActivityEvent
+	25, // 7: shared.activity.v1.EventExplorerSortProperty.source:type_name -> common.v1.PropertySource
+	20, // 8: shared.activity.v1.GetEventExplorerRequest.time_range:type_name -> common.v1.TimeRange
+	21, // 9: shared.activity.v1.GetEventExplorerRequest.property_filters:type_name -> common.v1.PropertyFilter
+	22, // 10: shared.activity.v1.GetEventExplorerRequest.events:type_name -> common.v1.EventFilter
+	0,  // 11: shared.activity.v1.GetEventExplorerRequest.sort:type_name -> shared.activity.v1.EventExplorerSort
+	1,  // 12: shared.activity.v1.GetEventExplorerRequest.sort_direction:type_name -> shared.activity.v1.EventExplorerSortDirection
+	6,  // 13: shared.activity.v1.GetEventExplorerRequest.sort_property:type_name -> shared.activity.v1.EventExplorerSortProperty
+	4,  // 14: shared.activity.v1.GetEventExplorerResponse.events:type_name -> shared.activity.v1.ActivityEvent
+	25, // 15: shared.activity.v1.GetPropertyValuesRequest.source:type_name -> common.v1.PropertySource
+	20, // 16: shared.activity.v1.GetActivityHeatmapRequest.time_range:type_name -> common.v1.TimeRange
+	12, // 17: shared.activity.v1.GetActivityHeatmapResponse.days:type_name -> shared.activity.v1.HeatmapDay
+	2,  // 18: shared.activity.v1.GetProfileSessionsRequest.sort:type_name -> shared.activity.v1.ProfileSessionSort
+	20, // 19: shared.activity.v1.GetProfileSessionsRequest.time_range:type_name -> common.v1.TimeRange
+	23, // 20: shared.activity.v1.ProfileSession.started_at:type_name -> google.protobuf.Timestamp
+	23, // 21: shared.activity.v1.ProfileSession.ended_at:type_name -> google.protobuf.Timestamp
+	15, // 22: shared.activity.v1.GetProfileSessionsResponse.sessions:type_name -> shared.activity.v1.ProfileSession
+	23, // 23: shared.activity.v1.ProfileStats.first_seen:type_name -> google.protobuf.Timestamp
+	23, // 24: shared.activity.v1.ProfileStats.last_seen:type_name -> google.protobuf.Timestamp
+	18, // 25: shared.activity.v1.GetProfileStatsResponse.stats:type_name -> shared.activity.v1.ProfileStats
+	12, // 26: shared.activity.v1.GetProfileStatsResponse.heatmap:type_name -> shared.activity.v1.HeatmapDay
+	24, // 27: shared.activity.v1.GetProfileStatsResponse.properties:type_name -> google.protobuf.Struct
+	3,  // 28: shared.activity.v1.ActivityService.GetActivityFeed:input_type -> shared.activity.v1.GetActivityFeedRequest
+	7,  // 29: shared.activity.v1.ActivityService.GetEventExplorer:input_type -> shared.activity.v1.GetEventExplorerRequest
+	26, // 30: shared.activity.v1.ActivityService.GetFilterSchema:input_type -> common.v1.GetFilterSchemaRequest
+	9,  // 31: shared.activity.v1.ActivityService.GetPropertyValues:input_type -> shared.activity.v1.GetPropertyValuesRequest
+	11, // 32: shared.activity.v1.ActivityService.GetActivityHeatmap:input_type -> shared.activity.v1.GetActivityHeatmapRequest
+	14, // 33: shared.activity.v1.ActivityService.GetProfileSessions:input_type -> shared.activity.v1.GetProfileSessionsRequest
+	17, // 34: shared.activity.v1.ActivityService.GetProfileStats:input_type -> shared.activity.v1.GetProfileStatsRequest
+	5,  // 35: shared.activity.v1.ActivityService.GetActivityFeed:output_type -> shared.activity.v1.GetActivityFeedResponse
+	8,  // 36: shared.activity.v1.ActivityService.GetEventExplorer:output_type -> shared.activity.v1.GetEventExplorerResponse
+	27, // 37: shared.activity.v1.ActivityService.GetFilterSchema:output_type -> common.v1.GetFilterSchemaResponse
+	10, // 38: shared.activity.v1.ActivityService.GetPropertyValues:output_type -> shared.activity.v1.GetPropertyValuesResponse
+	13, // 39: shared.activity.v1.ActivityService.GetActivityHeatmap:output_type -> shared.activity.v1.GetActivityHeatmapResponse
+	16, // 40: shared.activity.v1.ActivityService.GetProfileSessions:output_type -> shared.activity.v1.GetProfileSessionsResponse
+	19, // 41: shared.activity.v1.ActivityService.GetProfileStats:output_type -> shared.activity.v1.GetProfileStatsResponse
+	35, // [35:42] is the sub-list for method output_type
+	28, // [28:35] is the sub-list for method input_type
+	28, // [28:28] is the sub-list for extension type_name
+	28, // [28:28] is the sub-list for extension extendee
+	0,  // [0:28] is the sub-list for field type_name
 }
 
 func init() { file_shared_activity_v1_activity_proto_init() }
@@ -3054,8 +3413,8 @@ func file_shared_activity_v1_activity_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_shared_activity_v1_activity_proto_rawDesc), len(file_shared_activity_v1_activity_proto_rawDesc)),
-			NumEnums:      1,
-			NumMessages:   16,
+			NumEnums:      3,
+			NumMessages:   17,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
