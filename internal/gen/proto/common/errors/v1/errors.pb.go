@@ -199,8 +199,9 @@ const (
 	ErrorReason_ERROR_REASON_BILLING_NO_CUSTOMER ErrorReason = 65
 	// The requested billing plan could not be found. Connect code is NOT_FOUND.
 	ErrorReason_ERROR_REASON_BILLING_PLAN_NOT_FOUND ErrorReason = 66
-	// The checkout belongs to a different organization. Connect code is
-	// PERMISSION_DENIED.
+	// Pug cannot verify the checkout as one it opened for this organization: the
+	// checkout names another organization or none, or carries no reference Pug
+	// issued for this organization. Connect code is PERMISSION_DENIED.
 	ErrorReason_ERROR_REASON_BILLING_CHECKOUT_NOT_FOR_ORG ErrorReason = 67
 	// The checkout succeeded in a currency this server cannot apply. Connect
 	// code is FAILED_PRECONDITION.
