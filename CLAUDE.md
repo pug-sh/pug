@@ -244,6 +244,11 @@ make sqlc
 # its MCP tool description; for those five services a proto comment is shipped to the
 # model, so treat it as runtime behavior. Delete the wrapper and point buf at upstream once it
 # declares editions.
+# make rpc first runs cmd/protocol (`make protocol`). It digests each SDK-facing
+# package's contract and writes protocol.json and
+# proto/public/protocol/v1/table.proto, raising a package's minor by one against
+# protocol.json at the merge base with origin/main. Run `git fetch origin main`
+# first, or the minors count from a stale base and CI's drift check fails.
 make rpc
 
 # Generate templ email templates (after modifying .templ files)

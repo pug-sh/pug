@@ -238,6 +238,12 @@ linters:
         text: G304
         linters:
           - gosec
+      # And again: make rpc runs cmd/protocol on buf's image and protocol.json,
+      # and it runs git on the base commit make names; no image ships it.
+      - path: ^cmd/protocol/
+        text: G304|G204|G703
+        linters:
+          - gosec
       # G101 fires on apiKeyGenCachePrefix, a Redis key prefix, not a secret.
       - path: ^internal/core/projects/repo\.go$
         text: G101
