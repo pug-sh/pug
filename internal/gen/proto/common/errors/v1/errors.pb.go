@@ -102,13 +102,15 @@ const (
 	// The supplied organization role is unsupported. Connect code is
 	// INVALID_ARGUMENT.
 	ErrorReason_ERROR_REASON_ORG_UNSUPPORTED_ROLE ErrorReason = 34
-	// Removing the member would leave the organization without an administrator.
-	// Connect code is FAILED_PRECONDITION.
+	// Removing the member, or the member leaving, would leave the organization
+	// without an administrator. Leaving gets this even when the admin is also the
+	// only member. Connect code is FAILED_PRECONDITION.
 	ErrorReason_ERROR_REASON_CANNOT_REMOVE_LAST_ADMIN ErrorReason = 35
 	// Changing the member's role would leave the organization without an
 	// administrator. Connect code is FAILED_PRECONDITION.
 	ErrorReason_ERROR_REASON_CANNOT_DEMOTE_LAST_ADMIN ErrorReason = 36
-	// Leaving would leave the organization without members. Connect code is
+	// Leaving would leave the organization without members. An admin who is the
+	// only member gets CANNOT_REMOVE_LAST_ADMIN instead. Connect code is
 	// FAILED_PRECONDITION.
 	ErrorReason_ERROR_REASON_CANNOT_LEAVE_AS_LAST_MEMBER ErrorReason = 37
 	// The requested organization invitation could not be found. Connect code is
