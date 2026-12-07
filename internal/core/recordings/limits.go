@@ -1,0 +1,296 @@
+package recordings
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strconv"
+	"time"
+
+	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
+	"github.com/redis/go-redis/v9"
+
+	"github.com/pug-sh/pug/internal/cookieless"
+)
+
+// CountResult is what Count decided about one chunk's session.
+type CountResult int
+
+const (
+	// NotYet: the session doesn't count from this chunk, because it is still shorter
+	// than the minimum, or an earlier chunk already counted it. Store the chunk
+	// uncounted.
+	NotYet CountResult = iota
+	// Counted: this chunk counts its session. Store it counted.
+	Counted
+	// Refused: counting the session would pass a cap, a limit or the per-IP brake.
+	// Don't store the chunk.
+	Refused
+)
+
+// Period is the usage period caps and limits are counted over: the org's, from its
+// entitlement.
+type Period struct {
+	Start, End time.Time
+}
+
+// CountInput is one uploaded chunk, as Count needs it.
+type CountInput struct {
+	ProjectID string
+	OrgID     string
+	SessionID string
+	StreamID  string
+	Seq       uint32
+	// Span is the session's length so far: this chunk's last event minus the
+	// session's first recorded moment (FirstMoment).
+	Span        time.Duration
+	MinDuration time.Duration
+	ProjectCap  int64
+	// OrgLimit is the org's limit across its projects; nil for none (billing off).
+	OrgLimit *int64
+	Period   Period
+	// ClientIP is the request's client IP, used only through ipHasher. Empty skips
+	// the per-IP brake.
+	ClientIP string
+}
+
+const (
+	// sessionKeyTTL outlives any session (24 hours at most) and the window an
+	// upload's session start is accepted in (48 hours).
+	sessionKeyTTL = 48 * time.Hour
+	// perIPHourlyNewSessions is a flood brake for whoever holds a public key, set well
+	// above what one office or carrier NAT shares so real visitors behind one address
+	// are never refused.
+	perIPHourlyNewSessions = 500
+)
+
+type ipHasher interface {
+	DayOf(occur time.Time) (cookieless.Day, bool)
+	HashIP(ctx context.Context, day cookieless.Day, projectID, ip string) (string, error)
+}
+
+// Limits counts recorded sessions against their project's cap and their org's
+// limit, in Redis, and rebuilds a lost counter from ClickHouse.
+type Limits struct {
+	rdb   redis.Cmdable
+	ch    driver.Conn
+	ips   ipHasher
+	now   func() time.Time
+	perIP int64
+}
+
+func NewLimits(rdb redis.Cmdable, ch driver.Conn, ips ipHasher, now func() time.Time) *Limits {
+	return &Limits{rdb: rdb, ch: ch, ips: ips, now: now, perIP: perIPHourlyNewSessions}
+}
+
+func firstKey(projectID, sessionID string) string { return "rec:first:" + projectID + ":" + sessionID }
+func countedKey(projectID, sessionID string) string {
+	return "rec:counted:" + projectID + ":" + sessionID
+}
+func projectCounterKey(in CountInput) string {
+	return "rec:count:p:" + in.ProjectID + ":" + strconv.FormatInt(in.Period.Start.Unix(), 10)
+}
+func orgCounterKey(in CountInput) string {
+	return "rec:count:o:" + in.OrgID + ":" + strconv.FormatInt(in.Period.Start.Unix(), 10)
+}
+
+// FirstMoment returns the session's first recorded moment: at, if no chunk of the
+// session has set one yet, or the one set first. A session's chunks come from every
+// tab, so the first writer wins rather than the earliest time.
+func (l *Limits) FirstMoment(ctx context.Context, projectID, sessionID string, at time.Time) (time.Time, error) {
+	prev, err := l.rdb.SetArgs(ctx, firstKey(projectID, sessionID), at.UnixMilli(),
+		redis.SetArgs{Mode: "NX", Get: true, TTL: sessionKeyTTL}).Result()
+	if errors.Is(err, redis.Nil) {
+		return at, nil
+	}
+	if err != nil {
+		return time.Time{}, fmt.Errorf("recordings: first moment: %w", err)
+	}
+	ms, err := strconv.ParseInt(prev, 10, 64)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("recordings: first moment %q: %w", prev, err)
+	}
+	return time.UnixMilli(ms).UTC(), nil
+}
+
+// Count decides whether this chunk counts its session. A session counts once, the
+// first time its span reaches the minimum, if its project's cap, its org's limit
+// and the per-IP brake allow. The counting chunk's stream and seq are kept, so a
+// retry of that same chunk is counted again rather than stored uncounted.
+func (l *Limits) Count(ctx context.Context, in CountInput) (CountResult, error) {
+	if in.Span < in.MinDuration {
+		return NotYet, nil
+	}
+	key := countedKey(in.ProjectID, in.SessionID)
+	ours := in.StreamID + ":" + strconv.FormatUint(uint64(in.Seq), 10)
+
+	holder, err := l.rdb.Get(ctx, key).Result()
+	switch {
+	case err == nil:
+		if holder == ours {
+			return Counted, nil
+		}
+		return NotYet, nil
+	case !errors.Is(err, redis.Nil):
+		return NotYet, fmt.Errorf("recordings: read counted mark: %w", err)
+	}
+
+	// Redis doesn't know the session as counted. If it lost the mark, ClickHouse
+	// still has the counted chunk, and a counted session keeps recording uncounted.
+	already, err := sessionCounted(ctx, l.ch, in.ProjectID, in.SessionID)
+	if err != nil {
+		return NotYet, err
+	}
+	if already {
+		// A mark no chunk's stream and seq can equal.
+		if err := l.rdb.SetNX(ctx, key, "restored", sessionKeyTTL).Err(); err != nil {
+			return NotYet, fmt.Errorf("recordings: restore counted mark: %w", err)
+		}
+		return NotYet, nil
+	}
+
+	reached, err := l.Reached(ctx, in)
+	if err != nil {
+		return NotYet, err
+	}
+	if reached {
+		return Refused, nil
+	}
+	ipKey, err := l.ipKey(ctx, in)
+	if err != nil {
+		return NotYet, err
+	}
+	if ipKey != "" {
+		n, err := l.rdb.Get(ctx, ipKey).Int64()
+		if err != nil && !errors.Is(err, redis.Nil) {
+			return NotYet, fmt.Errorf("recordings: read per-IP count: %w", err)
+		}
+		if n >= l.perIP {
+			return Refused, nil
+		}
+	}
+
+	won, err := l.rdb.SetNX(ctx, key, ours, sessionKeyTTL).Result()
+	if err != nil {
+		return NotYet, fmt.Errorf("recordings: set counted mark: %w", err)
+	}
+	if !won {
+		// Another tab's chunk counted it in the meantime, or this one's retry did.
+		holder, err := l.rdb.Get(ctx, key).Result()
+		if err != nil {
+			return NotYet, fmt.Errorf("recordings: read counted mark: %w", err)
+		}
+		if holder == ours {
+			return Counted, nil
+		}
+		return NotYet, nil
+	}
+
+	expireAt := in.Period.End.Add(24 * time.Hour)
+	pipe := l.rdb.TxPipeline()
+	for _, k := range []string{projectCounterKey(in), orgCounterKey(in)} {
+		pipe.Incr(ctx, k)
+		pipe.ExpireAt(ctx, k, expireAt)
+	}
+	if ipKey != "" {
+		pipe.Incr(ctx, ipKey)
+		pipe.Expire(ctx, ipKey, time.Hour)
+	}
+	if _, err := pipe.Exec(ctx); err != nil {
+		return Counted, fmt.Errorf("recordings: count session: %w", err)
+	}
+	return Counted, nil
+}
+
+// Reached is whether the project's cap or the org's limit is used up this period.
+// Concurrent sessions can overshoot by a few: the limits are soft.
+func (l *Limits) Reached(ctx context.Context, in CountInput) (bool, error) {
+	project, org, err := l.counters(ctx, in)
+	if err != nil {
+		return false, err
+	}
+	if project >= in.ProjectCap {
+		return true, nil
+	}
+	return in.OrgLimit != nil && org >= *in.OrgLimit, nil
+}
+
+// counters reads both period counters, rebuilding a missing one from the counted
+// chunks in ClickHouse.
+func (l *Limits) counters(ctx context.Context, in CountInput) (project, org int64, err error) {
+	keys := []string{projectCounterKey(in), orgCounterKey(in)}
+	vals, err := l.rdb.MGet(ctx, keys...).Result()
+	if err != nil {
+		return 0, 0, fmt.Errorf("recordings: read counters: %w", err)
+	}
+	if vals[0] == nil || vals[1] == nil {
+		p, o, err := ReadCountedSessions(ctx, l.ch, in.ProjectID, in.OrgID, in.Period.Start, in.Period.End)
+		if err != nil {
+			return 0, 0, err
+		}
+		expireAt := in.Period.End.Add(24 * time.Hour)
+		for i, n := range []int64{p, o} {
+			if vals[i] != nil {
+				continue
+			}
+			if err := l.rdb.SetArgs(ctx, keys[i], n, redis.SetArgs{Mode: "NX", ExpireAt: expireAt}).Err(); err != nil && !errors.Is(err, redis.Nil) {
+				return 0, 0, fmt.Errorf("recordings: rebuild counter: %w", err)
+			}
+		}
+		if vals, err = l.rdb.MGet(ctx, keys...).Result(); err != nil {
+			return 0, 0, fmt.Errorf("recordings: read counters: %w", err)
+		}
+	}
+	if project, err = counterValue(vals[0]); err != nil {
+		return 0, 0, err
+	}
+	if org, err = counterValue(vals[1]); err != nil {
+		return 0, 0, err
+	}
+	return project, org, nil
+}
+
+func counterValue(v any) (int64, error) {
+	s, ok := v.(string)
+	if !ok {
+		return 0, nil
+	}
+	n, err := strconv.ParseInt(s, 10, 64)
+	if err != nil {
+		return 0, fmt.Errorf("recordings: counter %q: %w", s, err)
+	}
+	return n, nil
+}
+
+func (l *Limits) ipKey(ctx context.Context, in CountInput) (string, error) {
+	if in.ClientIP == "" {
+		return "", nil
+	}
+	now := l.now()
+	day, _ := l.ips.DayOf(now) // today is always in the window
+	hash, err := l.ips.HashIP(ctx, day, in.ProjectID, in.ClientIP)
+	if err != nil {
+		return "", fmt.Errorf("recordings: hash client IP: %w", err)
+	}
+	return "rec:ip:" + in.ProjectID + ":" + hash + ":" + now.UTC().Format("2006010215"), nil
+}
+
+// AddBytes adds n to the project's bytes for today and reports whether that stays
+// within budget. Bytes over budget are taken back out, so the upload refused for
+// them doesn't count against a smaller one later.
+func (l *Limits) AddBytes(ctx context.Context, projectID string, n, budget int64) (bool, error) {
+	key := "rec:bytes:" + projectID + ":" + l.now().UTC().Format("20060102")
+	pipe := l.rdb.TxPipeline()
+	total := pipe.IncrBy(ctx, key, n)
+	pipe.Expire(ctx, key, sessionKeyTTL)
+	if _, err := pipe.Exec(ctx); err != nil {
+		return false, fmt.Errorf("recordings: add bytes: %w", err)
+	}
+	if total.Val() <= budget {
+		return true, nil
+	}
+	if err := l.rdb.DecrBy(ctx, key, n).Err(); err != nil {
+		return false, fmt.Errorf("recordings: take bytes back: %w", err)
+	}
+	return false, nil
+}

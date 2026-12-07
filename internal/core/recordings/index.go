@@ -145,3 +145,30 @@ func ReadSessionSummary(ctx context.Context, ch driver.Conn, projectID, sessionI
 	}
 	return s, true, rows.Err()
 }
+
+// sessionCounted is whether any chunk of the session was stored counted: what
+// Count falls back on when Redis has lost the session's counted mark.
+func sessionCounted(ctx context.Context, ch driver.Conn, projectID, sessionID string) (bool, error) {
+	var counted uint8
+	if err := ch.QueryRow(ctx,
+		`SELECT max(counted) FROM recording_chunks WHERE project_id = ? AND session_id = ?`,
+		projectID, sessionID).Scan(&counted); err != nil {
+		return false, fmt.Errorf("recordings: read whether session %s counted: %w", sessionID, err)
+	}
+	return counted == 1, nil
+}
+
+// ReadCountedSessions counts the sessions counted in [from, to), by the day each
+// session started: the project's, and its whole org's. It rebuilds a period counter
+// Redis lost.
+func ReadCountedSessions(ctx context.Context, ch driver.Conn, projectID, orgID string, from, to time.Time) (project, org int64, err error) {
+	var p, o uint64
+	if err := ch.QueryRow(ctx, `
+		SELECT uniqExactIf(session_id, project_id = ?), uniqExact(session_id)
+		FROM recording_chunks
+		WHERE org_id = ? AND counted = 1 AND session_day >= toDate(?) AND session_day < toDate(?)`,
+		projectID, orgID, from.UTC(), to.UTC()).Scan(&p, &o); err != nil {
+		return 0, 0, fmt.Errorf("recordings: count sessions of org %s: %w", orgID, err)
+	}
+	return int64(p), int64(o), nil
+}
