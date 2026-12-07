@@ -340,7 +340,7 @@ func (r *Reader) getProfileIDForIdentifier(ctx context.Context, projectID, disti
 // getExternalIDForProfile returns the current external ID for a non-deleted
 // profile. Empty string means the profile is not found, is soft-deleted, or
 // has no external ID set. Soft-deleted profiles are excluded so their stale
-// external IDs do not feed back into the events IN (...) filter — matching
+// external IDs do not feed back into the events IN (...) filter, matching
 // the is_deleted=0 guard in getProfileIDForIdentifier.
 func (r *Reader) getExternalIDForProfile(ctx context.Context, projectID, profileID string) (string, error) {
 	sql, args, err := chq.NewQuery().
@@ -427,14 +427,18 @@ const DefaultHeatmapDays = 60
 
 // EventCursor is a keyset pagination cursor for event queries (activity feed, event explorer).
 // It encodes the occur_time and event_id of the last returned row, used as a
-// seek point for the next page. Matches the ORDER BY occur_time DESC, event_id DESC.
+// seek point for the next page, and the direction it was issued under: the
+// seek is built from it, so a token replayed under the other direction is
+// refused. A newest-first cursor omits the direction, which keeps its token
+// identical to those issued before the explorer took one.
 type EventCursor struct {
 	OccurTime time.Time `json:"t"`
 	EventID   string    `json:"e"`
+	Ascending bool      `json:"a,omitempty"`
 }
 
 // Encode returns the cursor as a base64-encoded JSON string for use as a page token.
-// NOTE: Does not validate cursor fields — all call sites construct cursors from
+// NOTE: Does not validate cursor fields: all call sites construct cursors from
 // valid ClickHouse query results. DecodeEventCursor validates on the decode side.
 func (c *EventCursor) Encode() (string, error) {
 	b, err := json.Marshal(c)
@@ -462,7 +466,7 @@ func DecodeEventCursor(token string) (*EventCursor, error) {
 }
 
 // EventExplorerParams configures the GetEventExplorer query.
-// String filter fields are optional — empty means no filter.
+// String filter fields are optional: empty means no filter.
 type EventExplorerParams struct {
 	ProjectID       string
 	DistinctID      string
@@ -473,6 +477,7 @@ type EventExplorerParams struct {
 	PageSize        int32
 	PageToken       *EventCursor
 	IncludeBots     bool
+	Order           ExplorerOrder
 }
 
 func normalizePageSize(pageSize int32) int32 {
@@ -514,25 +519,46 @@ func applyCommonEventFilters(
 	}
 
 	if pageToken != nil {
-		q.Where(chq.Or(
-			chq.Lt("occur_time", pageToken.OccurTime),
-			chq.And(
-				chq.Eq("occur_time", pageToken.OccurTime),
-				chq.Lt("event_id", pageToken.EventID),
-			),
-		))
+		q.Where(afterCursor(pageToken))
 	}
 
 	return nil
 }
 
-// GetEventExplorer returns a paginated, filtered list of events across all users in a project.
-// It does not resolve aliases. Pagination is cursor-based on (occur_time DESC, event_id DESC).
-// PageSize defaults to 100 and is capped at 1000. A nil returned cursor means no more pages.
-func (r *Reader) GetEventExplorer(ctx context.Context, params EventExplorerParams) ([]Event, *EventCursor, error) {
+// afterCursor returns the condition for the events after c, in c's direction.
+// The time binds as epoch milliseconds: a time.Time bound to a ? placeholder
+// is formatted to whole seconds, and a seek from it skips the rest of the
+// cursor's second.
+func afterCursor(c *EventCursor) chq.Condition {
+	const at = "fromUnixTimestamp64Milli(toInt64(?))"
+	ms := c.OccurTime.UnixMilli()
+	beyond, idBeyond := " < ", chq.Lt("event_id", c.EventID)
+	if c.Ascending {
+		beyond, idBeyond = " > ", chq.Gt("event_id", c.EventID)
+	}
+	return chq.Or(
+		chq.RawCond("occur_time"+beyond+at, ms),
+		chq.And(chq.RawCond("occur_time = "+at, ms), idBeyond),
+	)
+}
+
+// explorerQuery builds GetEventExplorer's query. It returns
+// ErrInvalidExplorerOrder for an order it cannot serve,
+// ErrPageTokenSortMismatch for a token issued under another direction or
+// given to an order that does not page, and ErrInvalidFilter for a filter it
+// cannot express.
+func explorerQuery(params EventExplorerParams) (*chq.Query, error) {
+	orderBy, err := params.Order.orderBy()
+	if err != nil {
+		return nil, err
+	}
+	if params.PageToken != nil && (!params.Order.pages() || params.PageToken.Ascending != params.Order.Ascending) {
+		return nil, ErrPageTokenSortMismatch
+	}
+
 	eventCond, err := chq.EventCondition(params.EventFilters, params.ProjectID)
 	if err != nil {
-		return nil, nil, fmt.Errorf("GetEventExplorer: %w: %w", ErrInvalidFilter, err)
+		return nil, fmt.Errorf("%w: %w", ErrInvalidFilter, err)
 	}
 
 	q := chq.NewQuery().
@@ -543,20 +569,48 @@ func (r *Reader) GetEventExplorer(ctx context.Context, params EventExplorerParam
 			chq.When(params.DistinctID != "", chq.Eq("distinct_id", params.DistinctID)),
 			eventCond,
 			chq.When(params.SessionID != "", chq.Eq("session_id", params.SessionID)),
+			chq.When(params.TimeRange == nil, chq.And(
+				chq.Gte("occur_time", minuteKeyFrom),
+				chq.Lt("occur_time", minuteKeyTo),
+			)),
 		)
 
 	if err := applyCommonEventFilters(
 		q, params.ProjectID, params.TimeRange, params.PropertyFilters, params.PageToken, params.IncludeBots,
 	); err != nil {
-		return nil, nil, fmt.Errorf("GetEventExplorer: %w: %w", ErrInvalidFilter, err)
+		return nil, fmt.Errorf("%w: %w", ErrInvalidFilter, err)
+	}
+
+	limit := int64(normalizePageSize(params.PageSize))
+	if !params.Order.pages() {
+		limit += sortedOrderSlack
+	}
+	return q.OrderBy(orderBy...).Limit(limit).DisableTopKDynamicFiltering(), nil
+}
+
+// GetEventExplorer returns a filtered list of events across all users in a project, in
+// params.Order. It does not resolve aliases. The time order pages with a cursor on
+// (occur_time, event_id), newest first unless the order is ascending, and a token is refused
+// under another direction or order with ErrPageTokenSortMismatch. Every other order returns
+// up to PageSize events, each once, and no cursor. Without a TimeRange it reads events from
+// 1970 to 2106-02-07, as any time range does. PageSize defaults to 100 and is capped at 1000.
+// Under the time order, a nil returned cursor means no more pages.
+func (r *Reader) GetEventExplorer(ctx context.Context, params EventExplorerParams) ([]Event, *EventCursor, error) {
+	q, err := explorerQuery(params)
+	if err != nil {
+		// Request validation admits only the orders the reader serves, so
+		// one that reaches it is a bug here, not a bad request.
+		if errors.Is(err, ErrInvalidExplorerOrder) {
+			slog.ErrorContext(ctx, "GetEventExplorer: invalid order", slogx.Error(err),
+				slog.String("project_id", params.ProjectID))
+			telemetry.RecordError(ctx, err)
+		}
+		return nil, nil, fmt.Errorf("GetEventExplorer: %w", err)
 	}
 
 	pageSize := normalizePageSize(params.PageSize)
 
-	sql, args, err := q.OrderBy("occur_time DESC", "event_id DESC").
-		Limit(int64(pageSize)).
-		DisableTopKDynamicFiltering().
-		Build()
+	sql, args, err := q.Build()
 	if err != nil {
 		slog.ErrorContext(ctx, "GetEventExplorer: build query failed", slogx.Error(err),
 			slog.String("project_id", params.ProjectID))
@@ -594,12 +648,17 @@ func (r *Reader) GetEventExplorer(ctx context.Context, params EventExplorerParam
 		return nil, nil, fmt.Errorf("GetEventExplorer: row iteration failed: %w", err)
 	}
 
+	if !params.Order.pages() {
+		return distinctEvents(events, int(pageSize)), nil, nil
+	}
+
 	var nextCursor *EventCursor
 	if int32(len(events)) == pageSize {
 		last := events[len(events)-1]
 		nextCursor = &EventCursor{
 			OccurTime: last.OccurTime,
 			EventID:   last.EventID,
+			Ascending: params.Order.Ascending,
 		}
 	}
 
@@ -607,7 +666,7 @@ func (r *Reader) GetEventExplorer(ctx context.Context, params EventExplorerParam
 }
 
 // ActivityFeedParams configures the GetActivityFeed query.
-// String filter fields are optional — empty means no filter. TimeRange and PageToken use nil.
+// String filter fields are optional: empty means no filter. TimeRange and PageToken use nil.
 type ActivityFeedParams struct {
 	ProjectID       string
 	DistinctID      string
@@ -627,8 +686,14 @@ type ActivityFeedParams struct {
 //
 // ProjectID and DistinctID are required. At the RPC boundary these are guaranteed by
 // MustGetPrincipalWithProject (non-empty project ID) and proto validation (required = true).
-// Internal callers must ensure both are non-empty — empty values return an error.
+// Internal callers must ensure both are non-empty: empty values return an error.
 func (r *Reader) GetActivityFeed(ctx context.Context, params ActivityFeedParams) ([]Event, *EventCursor, error) {
+	// The feed reads newest first only, so an oldest-first token is the
+	// explorer's and its seek would run the wrong way.
+	if params.PageToken != nil && params.PageToken.Ascending {
+		return nil, nil, fmt.Errorf("GetActivityFeed: %w", ErrPageTokenSortMismatch)
+	}
+
 	ids, err := r.resolveProfileIDs(ctx, params.ProjectID, params.DistinctID)
 	if err != nil {
 		return nil, nil, fmt.Errorf("GetActivityFeed: %w", err)
@@ -791,7 +856,7 @@ type ActivityHeatmapParams struct {
 //
 // ProjectID and DistinctID are required. At the RPC boundary these are guaranteed by
 // MustGetPrincipalWithProject (non-empty project ID) and proto validation (required = true).
-// Internal callers must ensure both are non-empty — empty values return an error.
+// Internal callers must ensure both are non-empty: empty values return an error.
 func (r *Reader) GetActivityHeatmap(ctx context.Context, params ActivityHeatmapParams) ([]HeatmapDay, error) {
 	ids, err := r.resolveProfileIDs(ctx, params.ProjectID, params.DistinctID)
 	if err != nil {
@@ -879,7 +944,7 @@ func (r *Reader) queryProfileStats(
 	}()
 
 	// ClickHouse aggregates without GROUP BY always return one row. Zero rows
-	// indicates a driver bug or connection issue — return an error.
+	// indicates a driver bug or connection issue, so it returns an error.
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
 			recordReadError(ctx, "queryProfileStats: row iteration failed", err,
@@ -950,7 +1015,7 @@ type ProfileStatsParams struct {
 //
 // ProjectID and DistinctID are required. At the RPC boundary these are guaranteed by
 // MustGetPrincipalWithProject (non-empty project ID) and proto validation (required = true).
-// Internal callers must ensure both are non-empty — empty values return an error.
+// Internal callers must ensure both are non-empty: empty values return an error.
 func (r *Reader) GetProfileStats(ctx context.Context, params ProfileStatsParams) (*ProfileStats, []HeatmapDay, error) {
 	ids, err := r.resolveProfileIDs(ctx, params.ProjectID, params.DistinctID)
 	if err != nil {
