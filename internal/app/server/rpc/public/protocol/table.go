@@ -70,7 +70,7 @@ func Answer(table []*protocolv1.TableEntry, mounted map[string]bool, serverVersi
 			case e.GetConfigurable() != "":
 				p.Status = protocolv1.Status_STATUS_DISABLED.Enum()
 			default:
-				return nil, fmt.Errorf("%s is versioned but not mounted, and nothing configures it off: mount it, or mark it removed in protocol.json", e.GetName())
+				return nil, fmt.Errorf("%s is versioned but not mounted, and nothing configures it off: mount it, or in protocol.json list it as unserved if no release has served it, or mark it removed if one has (docs/architecture/protocol.md)", e.GetName())
 			}
 		case protocolv1.Status_STATUS_REMOVED:
 			p.Status = protocolv1.Status_STATUS_REMOVED.Enum()

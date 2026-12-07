@@ -115,6 +115,25 @@ func TestAnswerRefuses(t *testing.T) {
 	}
 }
 
+// A versioned package nothing mounts is one of two kinds: one no release has
+// served yet, which belongs under unserved, or one being taken away, which is
+// marked removed. The error names every fix. Offered only removed, someone
+// holding a new package back would mark it removed, and the release that
+// ships would tell the compatibility page it was taken away.
+func TestAnswerUnmountedNamesEveryFix(t *testing.T) {
+	table, mounted, _ := fixture(t)
+	delete(mounted, "sdk.events.v1.EventsService")
+	_, err := Answer(table, mounted, "")
+	if err == nil {
+		t.Fatal("Answer = nil, want an error")
+	}
+	for _, fix := range []string{"mount it", "unserved", "removed"} {
+		if !strings.Contains(err.Error(), fix) {
+			t.Errorf("Answer = %v, want it to name the fix %q", err, fix)
+		}
+	}
+}
+
 // Only a server says disabled, by its configuration; make rpc never writes it,
 // so a table that holds it was edited by hand.
 func TestAnswerRefusesTableStatus(t *testing.T) {
