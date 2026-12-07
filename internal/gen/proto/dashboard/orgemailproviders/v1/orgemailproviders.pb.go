@@ -841,7 +841,7 @@ type SetRequest_builder struct {
 
 	OrgId       *string
 	FromAddress *string
-	// reply_to is optional. An empty string (the proto default) → no reply-to
+	// reply_to is optional. An empty string (the proto default) means no reply-to
 	// header is added; any non-empty value must be a valid email.
 	ReplyTo *string
 	// Fields of oneof xxx_hidden_Config:

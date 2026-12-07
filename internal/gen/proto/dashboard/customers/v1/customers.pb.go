@@ -270,7 +270,7 @@ type SetPasswordRequest_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
 	// min_len is a character count (>= 6); max_bytes is bcrypt's 72-byte input
-	// ceiling. Enforced here on the password-creation path — SignInWithEmail
+	// ceiling. Enforced here on the password-creation path; SignInWithEmail
 	// deliberately omits a min so a tightened policy never locks out an account
 	// whose password predates it.
 	Password *string

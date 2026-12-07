@@ -4364,7 +4364,7 @@ func (b0 ChatCallRecordingStartedProperties_builder) Build() *ChatCallRecordingS
 	return m0
 }
 
-// mute_duration is optional — populate when the mute is time-bounded
+// mute_duration is optional: populate when the mute is time-bounded
 // (e.g. "mute for 1h"); leave unset for indefinite mutes.
 type ChatMemberMutedProperties struct {
 	state                     protoimpl.MessageState `protogen:"opaque.v1"`

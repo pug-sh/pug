@@ -54,7 +54,7 @@ export message GetResponse {
 export message SetRequest {
   string org_id       = 1 [(buf.validate.field).string.min_len = 1];
   string from_address = 2 [(buf.validate.field).string.email = true];
-  // reply_to is optional. An empty string (the proto default) → no reply-to
+  // reply_to is optional. An empty string (the proto default) means no reply-to
   // header is added; any non-empty value must be a valid email.
   string reply_to     = 3 [(buf.validate.field).cel = {
     id: "reply_to.empty_or_email",

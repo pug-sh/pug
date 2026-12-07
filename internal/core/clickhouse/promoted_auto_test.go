@@ -229,8 +229,8 @@ func TestWebAnalyticsPromotedKeysRoundTrip(t *testing.T) {
 // Writing each column's own NAME through ScanDest and reading it back through
 // AppendArgs is what makes a crossed pair visible.
 //
-// TestPromotedColumnOrderPinned covers the property → field → AppendArgs half
-// of the chain; this covers the ScanDest half.
+// TestPromotedColumnOrderPinned covers the half of the chain from property to
+// field to AppendArgs; this covers the ScanDest half.
 func TestScanDestAndAppendArgsAddressTheSameFields(t *testing.T) {
 	cols := strings.Split(clickhouse.EventsInsertPromotedColumns, ", ")
 	var row clickhouse.PromotedAutoRow

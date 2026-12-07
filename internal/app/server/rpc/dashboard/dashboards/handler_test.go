@@ -25,7 +25,7 @@ import (
 	"github.com/pug-sh/pug/internal/testutil"
 )
 
-// authCtx returns a context with a Principal that has a Project — what
+// authCtx returns a context with a Principal that has a Project, what
 // MustGetPrincipalWithProject expects in the happy path.
 func authCtx(projectID string) context.Context {
 	return authn.SetInfo(context.Background(), &rpc.Principal{
@@ -36,7 +36,7 @@ func authCtx(projectID string) context.Context {
 // ----- Unauthenticated paths (no DB needed) ----------------------------
 //
 // Every handler entry must return CodeUnauthenticated when the context has
-// no principal. Pins the auth-failure → CodeUnauthenticated mapping; a
+// no principal. Pins the auth-failure to CodeUnauthenticated mapping; a
 // regression that drops the MustGetPrincipalWithProject call would silently
 // fall through and panic on a nil service deref.
 
@@ -87,12 +87,12 @@ func TestHandler_QueryDashboard_Unauthenticated(t *testing.T) {
 	assertCode(t, err, connect.CodeUnauthenticated)
 }
 
-// ----- Service-error → connect.Code mapping (integration) ----------------
+// ----- Service-error to connect.Code mapping (integration) ---------------
 //
 // The handler translates sentinels (ErrDashboardNotFound, ErrDashboardTileNotFound,
 // ErrDashboardTileDisplayNameConflict) into specific connect codes. A regression
 // that adds a new sentinel without wiring it up would silently fall through to
-// CodeInternal — a user-facing wrong-HTTP-status bug. These tests pin the
+// CodeInternal, a user-facing wrong-HTTP-status bug. These tests pin the
 // mappings end-to-end against a real Postgres.
 
 func TestHandler_Get_NotFound_MapsToCodeNotFound(t *testing.T) {
@@ -256,7 +256,7 @@ func TestHandler_Update_EmptyDescriptionPreservesExisting(t *testing.T) {
 		t.Fatalf("CreateDashboard: %v", err)
 	}
 
-	// Empty description → existing preserved.
+	// Empty description preserves the existing one.
 	updateResp, err := s.Update(authCtx(projectID), connect.NewRequest(dashboardsv1.DashboardsServiceUpdateRequest_builder{
 		Id:          proto.String(dash.ID),
 		DisplayName: proto.String("Renamed"),
@@ -269,7 +269,7 @@ func TestHandler_Update_EmptyDescriptionPreservesExisting(t *testing.T) {
 		t.Errorf("description after empty-update = %q, want %q (preserve)", got, "original description")
 	}
 
-	// Non-empty description → overwritten.
+	// Non-empty description overwrites it.
 	updateResp, err = s.Update(authCtx(projectID), connect.NewRequest(dashboardsv1.DashboardsServiceUpdateRequest_builder{
 		Id:          proto.String(dash.ID),
 		DisplayName: proto.String("Renamed"),
@@ -286,7 +286,7 @@ func TestHandler_Update_EmptyDescriptionPreservesExisting(t *testing.T) {
 // TestHandler_Update_IsPublicPresenceSemantics pins the presence-aware sharing
 // contract on Update: is_public is acted on only when the field is present.
 // Enabling returns a share_id; a later Update that OMITS is_public must preserve
-// the share (not silently disable it — the footgun this guards against); false
+// the share (not silently disable it, the footgun this guards against); false
 // disables it; and re-enabling returns the same token (ON CONFLICT preserves it).
 func TestHandler_Update_IsPublicPresenceSemantics(t *testing.T) {
 	if testing.Short() {
@@ -315,7 +315,7 @@ func TestHandler_Update_IsPublicPresenceSemantics(t *testing.T) {
 		t.Fatal("enable: share_id empty, want non-empty")
 	}
 
-	// Omit is_public (rename only) → the share must be preserved, NOT disabled.
+	// Omitting is_public (rename only) must preserve the share, NOT disable it.
 	r2, err := s.Update(authCtx(projectID), connect.NewRequest(dashboardsv1.DashboardsServiceUpdateRequest_builder{
 		Id:          proto.String(dash.ID),
 		DisplayName: proto.String("Renamed"),
@@ -340,7 +340,7 @@ func TestHandler_Update_IsPublicPresenceSemantics(t *testing.T) {
 		t.Errorf("disable: share_id = %q, want empty", got)
 	}
 
-	// Re-enable → same token preserved across the disable/re-enable cycle.
+	// Re-enabling preserves the same token across the disable/re-enable cycle.
 	r4, err := s.Update(authCtx(projectID), connect.NewRequest(dashboardsv1.DashboardsServiceUpdateRequest_builder{
 		Id:          proto.String(dash.ID),
 		DisplayName: proto.String("Renamed"),
@@ -355,7 +355,7 @@ func TestHandler_Update_IsPublicPresenceSemantics(t *testing.T) {
 }
 
 // TestHandler_Get_ShareReadFailureDegradesToPrivate pins S2: a transient
-// dashboard_shares read failure must not fail the whole Get — the dashboard is
+// dashboard_shares read failure must not fail the whole Get: the dashboard is
 // returned without a share_id rather than 500ing (the share is supplementary).
 // Simulated by dropping the share table after enabling sharing.
 func TestHandler_Get_ShareReadFailureDegradesToPrivate(t *testing.T) {

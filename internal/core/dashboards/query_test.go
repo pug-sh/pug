@@ -214,14 +214,14 @@ func TestResolveDashboardTimeRangePreset_NonUTCAlignsToLocalMidnight(t *testing.
 		commonv1.TimeRangePreset_TIME_RANGE_PRESET_LAST_7_DAYS, nil, now, loc,
 	).GetFrom().AsTime()
 
-	// LAST_7_DAYS = today + 6 prior days → local midnight of 2026-06-04 IST,
+	// LAST_7_DAYS = today + 6 prior days, from local midnight of 2026-06-04 IST,
 	// which is 2026-06-03 18:30:00 UTC.
 	want := time.Date(2026, 6, 3, 18, 30, 0, 0, time.UTC)
 	if !from.Equal(want) {
 		t.Errorf("from = %v, want %v (local midnight in Asia/Kolkata)", from.UTC(), want)
 	}
 
-	// It must NOT be midnight UTC — that was the bug.
+	// It must NOT be midnight UTC; that was the bug.
 	if from.UTC().Hour() == 0 && from.UTC().Minute() == 0 {
 		t.Error("from aligned to midnight UTC, want local midnight")
 	}
@@ -260,8 +260,8 @@ func TestResolveEffectiveWindow_FallsBackToDashboardDefault(t *testing.T) {
 
 // The project's reporting_timezone (threaded as DashboardQueryOverrides.Timezone)
 // must align the resolved default-preset window to local midnight, confirming the
-// overrides.Timezone → tzx.Load → preset wiring. Asia/Kolkata is UTC+05:30, so local
-// midnight lands at 18:30 UTC the previous day — not midnight UTC.
+// overrides.Timezone, tzx.Load and preset wiring. Asia/Kolkata is UTC+05:30, so local
+// midnight lands at 18:30 UTC the previous day, not midnight UTC.
 func TestResolveEffectiveWindow_AppliesProjectTimezone(t *testing.T) {
 	if _, err := time.LoadLocation("Asia/Kolkata"); err != nil {
 		t.Skipf("tz data unavailable: %v", err)
@@ -271,7 +271,7 @@ func TestResolveEffectiveWindow_AppliesProjectTimezone(t *testing.T) {
 
 	tr, _ := resolveEffectiveWindow(context.Background(), dash, DashboardQueryOverrides{Timezone: "Asia/Kolkata"}, now)
 
-	// LAST_7_DAYS = today + 6 prior days → local midnight of 2026-06-04 IST = 2026-06-03 18:30 UTC.
+	// LAST_7_DAYS = today + 6 prior days, from local midnight of 2026-06-04 IST = 2026-06-03 18:30 UTC.
 	want := time.Date(2026, 6, 3, 18, 30, 0, 0, time.UTC)
 	if !tr.GetFrom().AsTime().Equal(want) {
 		t.Fatalf("from = %v, want %v (local midnight Asia/Kolkata)", tr.GetFrom().AsTime().UTC(), want)
@@ -291,7 +291,7 @@ func TestResolveEffectiveWindow_InvalidTimezoneFallsBackToUTC(t *testing.T) {
 
 	tr, _ := resolveEffectiveWindow(context.Background(), dash, DashboardQueryOverrides{Timezone: "Not/A/Zone"}, now)
 
-	// UTC fallback: LAST_7_DAYS = today + 6 prior days → midnight UTC of 2026-06-04.
+	// UTC fallback: LAST_7_DAYS = today + 6 prior days, from midnight UTC of 2026-06-04.
 	want := startOfDayIn(now.AddDate(0, 0, -6), time.UTC)
 	if !tr.GetFrom().AsTime().Equal(want) {
 		t.Fatalf("from = %v, want %v (UTC fallback)", tr.GetFrom().AsTime().UTC(), want)
@@ -456,7 +456,7 @@ func TestRenderDashboard_PropagatesDeadlineExceeded(t *testing.T) {
 func TestRenderDashboard_MixedOutcomes(t *testing.T) {
 	// One render with three insight tiles exercising every per-tile path at once:
 	// a missing-query tile, an invalid-spec tile (segmentation + breakdown violates
-	// the proto CEL at the per-tile re-validation), and a healthy tile — interleaved
+	// the proto CEL at the per-tile re-validation), and a healthy tile, interleaved
 	// with markdown. Order is preserved and no tile poisons another.
 	okSpec := insightsv1.InsightQuerySpec_builder{
 		InsightType: insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION.Enum(),
@@ -553,7 +553,7 @@ func TestRenderDashboard_EmptyDashboard(t *testing.T) {
 
 func TestRenderDashboard_PartialSuccessIsolatesFailure(t *testing.T) {
 	// One tile fails (missing query) while a sibling succeeds with a real Result in
-	// the same render — proves per-tile isolation doesn't poison healthy siblings.
+	// the same render; proves per-tile isolation doesn't poison healthy siblings.
 	// Guards partial-success isolation.
 	spec := insightsv1.InsightQuerySpec_builder{
 		InsightType: insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION.Enum(),
@@ -568,7 +568,7 @@ func TestRenderDashboard_PartialSuccessIsolatesFailure(t *testing.T) {
 	dashboard := DashboardWithTiles{
 		Dashboard: dbread.Dashboard{ProjectID: "proj", DefaultTimeRange: "TIME_RANGE_PRESET_LAST_7_DAYS", DefaultGranularity: "GRANULARITY_DAY"},
 		Tiles: []dbread.DashboardTile{
-			{ID: "broken", Kind: int16(TileKindInsight)}, // empty InsightQuery → per-tile error
+			{ID: "broken", Kind: int16(TileKindInsight)}, // empty InsightQuery gives a per-tile error
 			{ID: "ok", Kind: int16(TileKindInsight), InsightQuery: queryJSON},
 		},
 	}

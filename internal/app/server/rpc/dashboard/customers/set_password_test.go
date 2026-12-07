@@ -48,7 +48,7 @@ func TestSetPasswordHandler(t *testing.T) {
 		t.Fatal("expected password_hash to be set after SetPassword")
 	}
 
-	// No principal → Unauthenticated.
+	// No principal gives Unauthenticated.
 	_, err = srv.SetPassword(context.Background(), connect.NewRequest(customersv1.SetPasswordRequest_builder{Password: proto.String("x")}.Build()))
 	wantUnauthenticated(t, err)
 }

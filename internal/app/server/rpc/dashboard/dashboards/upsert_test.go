@@ -105,12 +105,12 @@ func TestHandler_Upsert_InsertUpdateDeleteRoundTrip(t *testing.T) {
 				DisplayName: proto.String("keep"),
 				Markdown:    dashboardsv1.MarkdownTileContent_builder{Body: proto.String("after")}.Build(),
 			}.Build(),
-			// New (empty id) — placed second so request order is observable.
+			// New (empty id), placed second so request order is observable.
 			dashboardsv1.DashboardTileInput_builder{
 				DisplayName: proto.String("brand new"),
 				Markdown:    dashboardsv1.MarkdownTileContent_builder{Body: proto.String("hello")}.Build(),
 			}.Build(),
-			// `toDelete` is omitted → should be deleted.
+			// `toDelete` is omitted, so it should be deleted.
 		},
 	}.Build()))
 	if err != nil {
@@ -169,7 +169,7 @@ func TestHandler_Upsert_InsertUpdateDeleteRoundTrip(t *testing.T) {
 }
 
 // TestHandler_Upsert_HashShortCircuit verifies that an Upsert whose tile
-// payload matches the stored hash does NOT bump the tile's update_time —
+// payload matches the stored hash does NOT bump the tile's update_time:
 // the SQL WHERE payload_hash <> $1 should match zero rows.
 func TestHandler_Upsert_HashShortCircuit(t *testing.T) {
 	if testing.Short() {
@@ -208,7 +208,7 @@ func TestHandler_Upsert_HashShortCircuit(t *testing.T) {
 	t1 := resp1.Msg.GetDashboard().GetTiles()[0].GetUpdateTime().AsTime()
 
 	// Second Upsert with identical payload should be a no-op at the row level.
-	// Build a fresh request rather than reusing the same pointer — defensive
+	// Build a fresh request rather than reusing the same pointer: defensive
 	// against future Connect versions that might mutate the message.
 	resp2, err := s.Upsert(authCtx(projectID), connect.NewRequest(buildReq()))
 	if err != nil {
@@ -217,7 +217,7 @@ func TestHandler_Upsert_HashShortCircuit(t *testing.T) {
 	t2 := resp2.Msg.GetDashboard().GetTiles()[0].GetUpdateTime().AsTime()
 
 	if !t1.Equal(t2) {
-		t.Errorf("tile update_time bumped on byte-equal upsert: %v -> %v", t1, t2)
+		t.Errorf("tile update_time bumped on byte-equal upsert: %v to %v", t1, t2)
 	}
 }
 
@@ -300,13 +300,13 @@ func TestHandler_Upsert_OnlyChangedTileBumpsUpdateTime(t *testing.T) {
 		Id:          proto.String(dash.ID),
 		DisplayName: proto.String("Board"),
 		Tiles: []*dashboardsv1.DashboardTileInput{
-			// Identical payload — hash matches stored, no UPDATE.
+			// Identical payload: hash matches stored, no UPDATE.
 			dashboardsv1.DashboardTileInput_builder{
 				Id:          proto.String(idStable),
 				DisplayName: proto.String("stable"),
 				Markdown:    dashboardsv1.MarkdownTileContent_builder{Body: proto.String("still")}.Build(),
 			}.Build(),
-			// New body — hash differs, UPDATE fires.
+			// New body: hash differs, UPDATE fires.
 			dashboardsv1.DashboardTileInput_builder{
 				Id:          proto.String(idChanged),
 				DisplayName: proto.String("changed"),
@@ -322,10 +322,10 @@ func TestHandler_Upsert_OnlyChangedTileBumpsUpdateTime(t *testing.T) {
 		gotTimes[tile.GetId()] = tile.GetUpdateTime().AsTime()
 	}
 	if !initialTimes[idStable].Equal(gotTimes[idStable]) {
-		t.Errorf("stable tile update_time bumped: %v -> %v", initialTimes[idStable], gotTimes[idStable])
+		t.Errorf("stable tile update_time bumped: %v to %v", initialTimes[idStable], gotTimes[idStable])
 	}
 	if gotTimes[idChanged].Equal(initialTimes[idChanged]) {
-		t.Errorf("changed tile update_time did not bump: %v -> %v", initialTimes[idChanged], gotTimes[idChanged])
+		t.Errorf("changed tile update_time did not bump: %v to %v", initialTimes[idChanged], gotTimes[idChanged])
 	}
 }
 
@@ -355,7 +355,7 @@ func TestHandler_Upsert_DuplicateNameRollsBack(t *testing.T) {
 
 	// Keep both seeded tiles in the request (alpha gets a body change so its
 	// update is observable on rollback). The third slot is a new tile claiming
-	// alpha's name — collides with the kept alpha row mid-tx.
+	// alpha's name, which collides with the kept alpha row mid-tx.
 	_, err = s.Upsert(authCtx(projectID), connect.NewRequest(dashboardsv1.DashboardsServiceUpsertRequest_builder{
 		Id:          proto.String(dash.ID),
 		DisplayName: proto.String("Board"),
@@ -401,7 +401,7 @@ func TestHandler_Upsert_DuplicateNameRollsBack(t *testing.T) {
 }
 
 // TestHandler_Upsert_KpiUnspecifiedComparePersists pins that KPI tiles don't
-// require a compare period — COMPARE_PERIOD_UNSPECIFIED must round-trip rather
+// require a compare period: COMPARE_PERIOD_UNSPECIFIED must round-trip rather
 // than being rejected or normalized away into something else.
 func TestHandler_Upsert_KpiUnspecifiedComparePersists(t *testing.T) {
 	if testing.Short() {
@@ -503,9 +503,9 @@ func TestHandler_Upsert_CrossProjectIsolation(t *testing.T) {
 }
 
 // TestHandler_Upsert_TileCustomizationRoundTrip pins that every per-tile
-// customization field — Compare (non-default), Thresholds (populated), Header
-// (populated), Visualization (populated), Position (populated) — survives
-// Upsert→Postgres→Get with byte-identical content. This is the headline feature
+// customization field (Compare (non-default), Thresholds (populated), Header
+// (populated), Visualization (populated), Position (populated)) survives Upsert
+// to Postgres to Get with byte-identical content. This is the headline feature
 // of the PR and the only test that exercises non-zero values across the whole
 // pipeline.
 func TestHandler_Upsert_TileCustomizationRoundTrip(t *testing.T) {
@@ -617,7 +617,7 @@ func TestHandler_Upsert_TileCustomizationRoundTrip(t *testing.T) {
 // TestHandler_Upsert_CaseInsensitiveDisplayNameConflict pins that the partial
 // unique index on `lower(display_name)` is honored. If a future migration
 // drops the `lower()` wrapper, "Notes" and "notes" would no longer collide and
-// this test would break — surfacing the regression at CI.
+// this test would break, surfacing the regression at CI.
 func TestHandler_Upsert_CaseInsensitiveDisplayNameConflict(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
@@ -689,7 +689,7 @@ func TestHandler_Upsert_RenameIntoExistingConflict(t *testing.T) {
 }
 
 // TestHandler_Upsert_TileKindSwap pins that an existing markdown tile can be
-// updated in place to an insight tile (and vice-versa) — the
+// updated in place to an insight tile (and vice-versa): the
 // dashboard_tiles_kind_payload CHECK constraint must allow both directions.
 // If a future SQL refactor leaves a stale insight_query / markdown_body
 // alongside the new kind, this test surfaces the violation.
@@ -707,7 +707,7 @@ func TestHandler_Upsert_TileKindSwap(t *testing.T) {
 	}
 	tileID := upsertSeedTiles(t, s, projectID, dash.ID, seedTile{name: "swap", body: "as markdown"})[0]
 
-	// Swap markdown → insight.
+	// Swap markdown to insight.
 	resp, err := s.Upsert(authCtx(projectID), connect.NewRequest(dashboardsv1.DashboardsServiceUpsertRequest_builder{
 		Id:          proto.String(dash.ID),
 		DisplayName: proto.String("Board"),
@@ -727,7 +727,7 @@ func TestHandler_Upsert_TileKindSwap(t *testing.T) {
 		},
 	}.Build()))
 	if err != nil {
-		t.Fatalf("markdown→insight upsert: %v", err)
+		t.Fatalf("markdown to insight upsert: %v", err)
 	}
 	tile := resp.Msg.GetDashboard().GetTiles()[0]
 	if tile.GetInsight() == nil {
@@ -737,7 +737,7 @@ func TestHandler_Upsert_TileKindSwap(t *testing.T) {
 		t.Errorf("after swap, markdown content still present: %v", tile.GetMarkdown())
 	}
 
-	// Swap insight → markdown.
+	// Swap insight to markdown.
 	resp, err = s.Upsert(authCtx(projectID), connect.NewRequest(dashboardsv1.DashboardsServiceUpsertRequest_builder{
 		Id:          proto.String(dash.ID),
 		DisplayName: proto.String("Board"),
@@ -750,7 +750,7 @@ func TestHandler_Upsert_TileKindSwap(t *testing.T) {
 		},
 	}.Build()))
 	if err != nil {
-		t.Fatalf("insight→markdown upsert: %v", err)
+		t.Fatalf("insight to markdown upsert: %v", err)
 	}
 	tile = resp.Msg.GetDashboard().GetTiles()[0]
 	if tile.GetMarkdown().GetBody() != "back to markdown" {
@@ -763,8 +763,8 @@ func TestHandler_Upsert_TileKindSwap(t *testing.T) {
 
 // TestHandler_Upsert_ReplaceAllTilesWithNewSet pins the corner of the omit-to-
 // delete contract where every existing tile is omitted AND new tiles are
-// inserted in the same call: 3 existing → 2 new (empty-id) → all 3 originals
-// deleted, exactly the 2 new tiles present.
+// inserted in the same call: 3 existing, then 2 new (empty-id), then all 3
+// originals deleted, exactly the 2 new tiles present.
 func TestHandler_Upsert_ReplaceAllTilesWithNewSet(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
@@ -859,7 +859,7 @@ func TestHandler_Upsert_InsightSpecUpdate(t *testing.T) {
 	tileID := resp1.Msg.GetDashboard().GetTiles()[0].GetId()
 	t1 := resp1.Msg.GetDashboard().GetTiles()[0].GetUpdateTime().AsTime()
 
-	// Re-upsert with a different event kind — hash must change, update_time
+	// Re-upsert with a different event kind: hash must change, update_time
 	// must bump, returned spec must reflect the new event.
 	updated := build("purchase")
 	updated.SetId(tileID)
@@ -884,7 +884,7 @@ func TestHandler_Upsert_InsightSpecUpdate(t *testing.T) {
 // TestHandler_Upsert_DuplicateTileID pins the batch-level guard that rejects
 // two tiles sharing a non-empty id in one request. Without this rejection the
 // loop would silently run UPDATE twice (last-write-wins) and the response
-// would include the same tile object twice — protovalidate can't express the
+// would include the same tile object twice; protovalidate can't express the
 // cross-element check on a repeated field.
 func TestHandler_Upsert_DuplicateTileID(t *testing.T) {
 	if testing.Short() {
@@ -919,7 +919,7 @@ func TestHandler_Upsert_DuplicateTileID(t *testing.T) {
 	assertCode(t, err, connect.CodeInvalidArgument)
 	assertReason(t, err, apperr.ReasonInvalidTileContent)
 
-	// Original tile must still have its pre-Upsert body — the rejection ran
+	// Original tile must still have its pre-Upsert body: the rejection ran
 	// before any DB write.
 	getResp, err := s.Get(authCtx(projectID), connect.NewRequest(dashboardsv1.DashboardsServiceGetRequest_builder{
 		Id: proto.String(dash.ID),
@@ -933,7 +933,7 @@ func TestHandler_Upsert_DuplicateTileID(t *testing.T) {
 }
 
 // TestHandler_Upsert_LastWriteWins pins the documented contract (CLAUDE.md
-// "Dashboards" — last-write-wins, no optimistic locking) by running two
+// "Dashboards": last-write-wins, no optimistic locking) by running two
 // concurrent Upserts against the same dashboard and asserting both succeed
 // and the final stored state matches *one* of the two inputs verbatim (not
 // a merge / interleave). Postgres row locks serialize the transactions
@@ -995,7 +995,7 @@ func TestHandler_Upsert_LastWriteWins(t *testing.T) {
 		t.Fatalf("final tile count = %d, want 1 (each Upsert sends one tile, last-write-wins)", len(dashGot.GetTiles()))
 	}
 	tile := dashGot.GetTiles()[0]
-	// Final state must be one of the two inputs in full — no merging.
+	// Final state must be one of the two inputs in full: no merging.
 	for _, label := range []string{"A", "B"} {
 		if dashGot.GetDisplayName() == "Board "+label &&
 			tile.GetDisplayName() == "tile-"+label &&
@@ -1011,7 +1011,7 @@ func TestHandler_Upsert_LastWriteWins(t *testing.T) {
 // invariant for positioned tiles: a tile sent with only some GridPosition fields
 // (W/H set, X/Y unset), fetched, then re-upserted verbatim must NOT bump
 // update_time. The hash function and storage round-trip must agree on the
-// presence semantics of the position message — protojson omits the unset X/Y on
+// presence semantics of the position message: protojson omits the unset X/Y on
 // both the store and the read, so the echoed tile hashes identically.
 func TestHandler_Upsert_PositionRoundTripHashStable(t *testing.T) {
 	if testing.Short() {
@@ -1026,7 +1026,7 @@ func TestHandler_Upsert_PositionRoundTripHashStable(t *testing.T) {
 		t.Fatalf("CreateDashboard: %v", err)
 	}
 
-	// Seed a position that sets only W/H (X/Y unset, nil) — a realistic FE shape.
+	// Seed a position that sets only W/H (X/Y unset, nil), a realistic FE shape.
 	// The hash + storage round-trip must treat the echoed-back tile as
 	// byte-identical so the no-op short-circuit holds.
 	initialResp, err := s.Upsert(authCtx(projectID), connect.NewRequest(dashboardsv1.DashboardsServiceUpsertRequest_builder{
@@ -1076,7 +1076,7 @@ func TestHandler_Upsert_PositionRoundTripHashStable(t *testing.T) {
 	}
 	t1 := resp2.Msg.GetDashboard().GetTiles()[0].GetUpdateTime().AsTime()
 	if !t0.Equal(t1) {
-		t.Errorf("tile update_time bumped on Get→Upsert echo of positioned tile: %v -> %v", t0, t1)
+		t.Errorf("tile update_time bumped on Get-then-Upsert echo of positioned tile: %v to %v", t0, t1)
 	}
 }
 
@@ -1172,7 +1172,7 @@ func TestHandler_Upsert_NoChangeKeepsDashboardUpdateTime(t *testing.T) {
 	}
 	t1 := after.Msg.GetDashboard().GetUpdateTime().AsTime()
 	if !t0.Equal(t1) {
-		t.Errorf("dashboard update_time bumped on byte-identical re-Upsert: %v -> %v", t0, t1)
+		t.Errorf("dashboard update_time bumped on byte-identical re-Upsert: %v to %v", t0, t1)
 	}
 }
 
@@ -1228,7 +1228,7 @@ func TestHandler_Upsert_OnlyTileEditBumpsDashboardUpdateTime(t *testing.T) {
 	}
 	t1 := after.Msg.GetDashboard().GetUpdateTime().AsTime()
 	if t1.Equal(t0) || t1.Before(t0) {
-		t.Errorf("dashboard update_time did not bump on tile edit: %v -> %v", t0, t1)
+		t.Errorf("dashboard update_time did not bump on tile edit: %v to %v", t0, t1)
 	}
 }
 
@@ -1286,10 +1286,10 @@ func TestHandler_Upsert_OnlyMetadataEditBumpsDashboardUpdateTime(t *testing.T) {
 	dt1 := after.Msg.GetDashboard().GetUpdateTime().AsTime()
 	tt1 := after.Msg.GetDashboard().GetTiles()[0].GetUpdateTime().AsTime()
 	if dt1.Equal(dt0) || dt1.Before(dt0) {
-		t.Errorf("dashboard update_time did not bump on metadata-only edit: %v -> %v", dt0, dt1)
+		t.Errorf("dashboard update_time did not bump on metadata-only edit: %v to %v", dt0, dt1)
 	}
 	if !tt0.Equal(tt1) {
-		t.Errorf("tile update_time bumped on metadata-only edit (payload_hash short-circuit failed): %v -> %v", tt0, tt1)
+		t.Errorf("tile update_time bumped on metadata-only edit (payload_hash short-circuit failed): %v to %v", tt0, tt1)
 	}
 }
 

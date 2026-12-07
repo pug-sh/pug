@@ -228,7 +228,7 @@ func TestUpdateMemberRoleHandlerPromote(t *testing.T) {
 
 	adminID := seedRawCustomer(t, ctx, write, "admin")
 	// Inline the member's customer row so we can assert display_name and email
-	// flow into the joined UpdateMemberRole response — the seedRawCustomer
+	// flow into the joined UpdateMemberRole response: the seedRawCustomer
 	// helper hardcodes display_name to "" which would mask the joined-field bug.
 	memberID := xid.New().String()
 	memberEmail := "promoted-" + memberID + "@example.com"
@@ -288,7 +288,7 @@ func TestUpdateMemberRoleHandlerPromote(t *testing.T) {
 }
 
 // TestUpdateMemberRoleHandlerLastAdminDemoteRejected: the sole admin cannot
-// demote themselves to a non-admin role — the handler surfaces ErrLastAdmin as
+// demote themselves to a non-admin role; the handler surfaces ErrLastAdmin as
 // FailedPrecondition(CANNOT_DEMOTE_LAST_ADMIN). With a second admin present the
 // same demotion is allowed (see TestUpdateMemberRoleHandlerDemoteCoAdmin).
 func TestUpdateMemberRoleHandlerLastAdminDemoteRejected(t *testing.T) {
@@ -473,7 +473,7 @@ func TestInviteMemberHandlerAcceptsViewerRole(t *testing.T) {
 }
 
 // InviteMember with the role field omitted (UNSPECIFIED on the wire) must default
-// to ORG_ROLE_MEMBER via inviteRoleFromProto — not be rejected. This is the whole
+// to ORG_ROLE_MEMBER via inviteRoleFromProto, not be rejected. This is the whole
 // reason inviteRoleFromProto differs from roleFromProto.
 func TestInviteMemberHandlerDefaultsOmittedRoleToMember(t *testing.T) {
 	if testing.Short() {
@@ -498,7 +498,7 @@ func TestInviteMemberHandlerDefaultsOmittedRoleToMember(t *testing.T) {
 		connect.NewRequest(orgsv1.InviteMemberRequest_builder{
 			Email: proto.String("norole-invitee@example.com"),
 			OrgId: proto.String(org.ID),
-			// Role intentionally omitted → UNSPECIFIED → should default to MEMBER.
+			// Role intentionally omitted (UNSPECIFIED) should default to MEMBER.
 		}.Build()),
 	)
 	if err != nil {
@@ -569,8 +569,8 @@ func TestGetHandlerReturnsRoleAndMapsNonMemberToNotFound(t *testing.T) {
 // TestGetHandlerReturnsMemberRoleForActualMember pins that Get returns the
 // CALLER's role, not the org owner's role. Without this, a regression that
 // joined to the wrong row (e.g. always returning the admin's role) would pass
-// TestGetHandlerReturnsRoleAndMapsNonMemberToNotFound — which only exercises
-// the admin path — but silently mis-report role for member callers.
+// TestGetHandlerReturnsRoleAndMapsNonMemberToNotFound (which only exercises
+// the admin path) but silently mis-report role for member callers.
 func TestGetHandlerReturnsMemberRoleForActualMember(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test")
@@ -649,7 +649,7 @@ func TestUpdateDisplayNameHandlerReturnsAdminRole(t *testing.T) {
 
 // TestLeaveHandlerLastMemberReturnsFailedPrecondition mirrors the service
 // test TestLeaveNonAdminSoleMember at the handler layer to pin the
-// ErrLastMember → CodeFailedPrecondition mapping. The state (non-admin sole
+// ErrLastMember to CodeFailedPrecondition mapping. The state (non-admin sole
 // member) is unreachable through the public API, so we construct it by
 // seeding admin+member then directly deleting the admin via the unchecked
 // query (same approach as the service-level test).
@@ -750,7 +750,7 @@ func TestListHandlerRoleFieldPerOrg(t *testing.T) {
 // TestLeaveHandlerSoloAdminReturnsFailedPrecondition pins the precedence
 // rule from service.go:360-363: an admin who is also the only member of
 // their org is blocked with ErrLastAdmin (not ErrLastMember). The handler
-// maps both to CodeFailedPrecondition but with verb-specific messages —
+// maps both to CodeFailedPrecondition but with verb-specific messages;
 // this test confirms the "cannot leave as the last admin" message wins
 // when both guards would fire.
 func TestLeaveHandlerSoloAdminReturnsFailedPrecondition(t *testing.T) {
@@ -782,7 +782,7 @@ func TestLeaveHandlerSoloAdminReturnsFailedPrecondition(t *testing.T) {
 	if ae.Reason() != apperr.ReasonCannotRemoveLastAdmin {
 		t.Errorf("reason = %q, want %q", ae.Reason(), apperr.ReasonCannotRemoveLastAdmin)
 	}
-	// Pin the verb-specific message — confirms ErrLastAdmin precedence won,
+	// Pin the verb-specific message: confirms ErrLastAdmin precedence won,
 	// not ErrLastMember. A regression that swapped the precedence would
 	// surface "cannot leave as the only member" here.
 	if got, want := ae.Message(), "cannot leave as the last admin"; got != want {
@@ -956,7 +956,7 @@ func TestRemoveMemberHandlerSelfRemovalRejected(t *testing.T) {
 	}
 }
 
-// TestRemoveMemberHandlerNotFound pins ErrMemberNotFound → CodeNotFound when
+// TestRemoveMemberHandlerNotFound pins ErrMemberNotFound to CodeNotFound when
 // the admin tries to remove a customer who is not a member of the org.
 //
 // Note on ErrLastAdmin coverage: a sole-admin attempting to remove themself
@@ -1014,7 +1014,7 @@ func newHandlerFixture(t *testing.T) *handlerFixture {
 	t.Helper()
 	db := testutil.SetupPostgres(t)
 	write := dbwrite.New(db.PgW)
-	svc := coreorgs.NewService(db.PgRO, db.PgW, nil) // publisher nil — handler tests don't need NATS round-trip
+	svc := coreorgs.NewService(db.PgRO, db.PgW, nil) // publisher nil: handler tests don't need NATS round-trip
 	ctx := context.Background()
 
 	adminID := xid.New().String()
@@ -1090,7 +1090,7 @@ func TestResendInviteHandler_HappyPath(t *testing.T) {
 }
 
 // TestResendInviteHandler_SendLimitReturnsFailedPrecondition pins
-// ErrInviteSendLimit → FailedPrecondition/INVITATION_SEND_LIMIT. The cap is the
+// ErrInviteSendLimit to FailedPrecondition/INVITATION_SEND_LIMIT. The cap is the
 // only bound on mail to an invitee address, so the reason code is a contract
 // the FE keys off to explain why the button stopped working.
 func TestResendInviteHandler_SendLimitReturnsFailedPrecondition(t *testing.T) {
@@ -1161,7 +1161,7 @@ func TestRevokeInviteHandler_HappyPath(t *testing.T) {
 	}
 }
 
-// TestResendInviteHandler_UnknownReturnsNotFound pins ErrInviteNotFound →
+// TestResendInviteHandler_UnknownReturnsNotFound pins ErrInviteNotFound to
 // CodeNotFound mapping for a bogus invitation_id.
 func TestResendInviteHandler_UnknownReturnsNotFound(t *testing.T) {
 	if testing.Short() {
@@ -1225,7 +1225,7 @@ func TestResendInviteHandler_CrossOrgReturnsNotFound(t *testing.T) {
 }
 
 // TestResendInviteHandler_AcceptedReturnsFailedPrecondition pins
-// ErrInviteNotPending → CodeFailedPrecondition mapping.
+// ErrInviteNotPending to CodeFailedPrecondition mapping.
 func TestResendInviteHandler_AcceptedReturnsFailedPrecondition(t *testing.T) {
 	if testing.Short() {
 		t.Skip("integration test")

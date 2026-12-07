@@ -113,7 +113,7 @@ type GetUsageRequest_builder struct {
 	OrgId *string
 	// Bounds the daily series only; used_events always covers the current period.
 	// Absent means the current period. The bounds snap outwards to whole UTC days,
-	// since that is the grain the counts are stored at — asking for half a day
+	// since that is the grain the counts are stored at: asking for half a day
 	// returns that day's whole cell. Metered days are pruned once they age past the
 	// retention window, so a longer range simply returns fewer rows than it asked
 	// for rather than failing.
@@ -442,7 +442,7 @@ type GetUsageResponse_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
 	// Distinct events recorded across all of the org's projects this period.
-	// MEANINGLESS unless `counted` is true — never render it as 0 on its own.
+	// MEANINGLESS unless `counted` is true; never render it as 0 on its own.
 	//
 	// It is absent on the wire until the meter has summed this period, but do not
 	// rely on that: protoc-gen-es renders an edition-2023 singular scalar as a
@@ -451,7 +451,7 @@ type GetUsageResponse_builder struct {
 	PeriodStart *timestamppb.Timestamp
 	PeriodEnd   *timestamppb.Timestamp
 	// When the meter last ran for this org, in any period. ABSENT means it never
-	// has — there is no answer at all, which a deployment not running
+	// has: there is no answer at all, which a deployment not running
 	// `pug cron usage` must render as "unknown" rather than "0".
 	UsageComputedAt *timestamppb.Timestamp
 	// Per-project daily counts over the requested window, oldest first, capped at
@@ -470,7 +470,7 @@ type GetUsageResponse_builder struct {
 	// Read this rather than comparing usage_computed_at against period_start.
 	//
 	// A plain bool rather than a wrapper: it is only ever emitted true, so a
-	// generator that drops the presence bit reads absence as false — which is the
+	// generator that drops the presence bit reads absence as false, which is the
 	// right answer, unlike the 0 the same erasure makes of used_events.
 	Counted *bool
 }

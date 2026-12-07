@@ -253,9 +253,9 @@ func TestDelete_NonExistent(t *testing.T) {
 	projectID := seedProject(t, ctx, pg)
 
 	// A real ClickHouse (no alias / no activity for the id) so Delete exercises
-	// the full resolution ladder (Postgres miss → CH alias miss → external_id
-	// miss → activity-probe miss → NotFound) rather than the removed nil-ch
-	// shortcut.
+	// the full resolution ladder (Postgres miss, then CH alias miss, then
+	// external_id miss, then activity-probe miss, then NotFound) rather than
+	// the removed nil-ch shortcut.
 	s := NewServer(coreprofiles.NewService(pg.PgW, ch.Conn, natsClient))
 
 	delID := proto.String("nonexistent-id")
@@ -638,7 +638,7 @@ func TestGetByExternalId_ReturnsProfile(t *testing.T) {
 
 // TestList_BoolPropertyExcludedFromNumericFilter pins the load-bearing
 // invariant on ProfilePropertyNumericExpr: a Bool-stored property must NOT
-// match a numeric comparison. CH would otherwise coerce true → 1 with a
+// match a numeric comparison. CH would otherwise coerce true to 1 with a
 // direct CAST(JSON AS Float64), producing surprising filter results. The
 // coalesce ladder explicitly omits .:Bool so this returns NULL (no match).
 func TestList_BoolPropertyExcludedFromNumericFilter(t *testing.T) {

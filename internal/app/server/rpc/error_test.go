@@ -402,7 +402,7 @@ func TestErrorInterceptor_fullDetailRoundTrip(t *testing.T) {
 
 func TestErrorInterceptor_preconditionAndFieldOnWire(t *testing.T) {
 	// fullDetailRoundTrip covers Resource; this covers the other two option
-	// constructors (Precondition -> PreconditionFailure, Field -> BadRequest)
+	// constructors (Precondition to PreconditionFailure, Field to BadRequest)
 	// surviving the interceptor and arriving intact at the client.
 	handlerErr := apperr.FailedPrecondition(apperr.ReasonProfileNotFound, "blocked",
 		apperr.Precondition("TOS", "user", "must accept"),
@@ -484,7 +484,7 @@ func TestErrorInterceptor_validationBecomesBadRequest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	verr := v.Validate(&insightsv1.QueryRequest{}) // empty → required fields fail
+	verr := v.Validate(&insightsv1.QueryRequest{}) // empty, so required fields fail
 	if verr == nil {
 		t.Skip("empty QueryRequest unexpectedly valid")
 	}

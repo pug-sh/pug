@@ -63,7 +63,7 @@ func TestHandleUpsert_ValidationRejectsCorruptData(t *testing.T) {
 
 // TestHandleUpsert_InsertsProfileIntoClickHouse drives the handler against a
 // real ClickHouse so the shared ProfilesInsertStmt column list is exercised
-// end-to-end (PrepareBatch → Append → Send) against the live profiles schema.
+// end-to-end (PrepareBatch, Append, then Send) against the live profiles schema.
 // Any drift between the const and the table would surface here as an insert
 // error rather than silently in production.
 func TestHandleUpsert_InsertsProfileIntoClickHouse(t *testing.T) {

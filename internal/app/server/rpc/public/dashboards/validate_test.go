@@ -13,7 +13,7 @@ import (
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 )
 
-// These pin the protovalidate constraints on the unauthenticated request — the
+// These pin the protovalidate constraints on the unauthenticated request: the
 // input-validation boundary for a public endpoint, where a CEL typo fails open.
 
 func TestSharedQueryRequest_RequiresShareID(t *testing.T) {
@@ -23,7 +23,7 @@ func TestSharedQueryRequest_RequiresShareID(t *testing.T) {
 }
 
 func TestSharedQueryRequest_AcceptsShareIDOnly(t *testing.T) {
-	// No time_range → the `!has(this.time_range)` short-circuit must pass.
+	// No time_range, so the `!has(this.time_range)` short-circuit must pass.
 	req := publicdashboardsv1.SharedDashboardsServiceQueryRequest_builder{ShareId: proto.String("tok")}.Build()
 	if err := protovalidate.Validate(req); err != nil {
 		t.Fatalf("share_id only should pass: %v", err)

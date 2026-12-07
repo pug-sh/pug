@@ -136,7 +136,7 @@ func newIntegrationServerWithDB(t *testing.T) (*server, dbread.Customer, string,
 	return srv, customer, orgID, db
 }
 
-// ----- Delete: project not found → CodeNotFound + ReasonProjectNotFound ----
+// ----- Delete: project not found maps to CodeNotFound + ReasonProjectNotFound ----
 
 func TestHandler_Delete_ProjectNotFound(t *testing.T) {
 	if testing.Short() {
@@ -202,7 +202,7 @@ func TestHandler_Delete_DeletedProjectFailsAuth(t *testing.T) {
 	assertCode(t, authenticate(), connect.CodeUnauthenticated)
 }
 
-// ----- UpdateMeta: project not found → CodeNotFound + ReasonProjectNotFound ----
+// ----- UpdateMeta: project not found maps to CodeNotFound + ReasonProjectNotFound ----
 
 func TestHandler_UpdateMeta_ProjectNotFound(t *testing.T) {
 	if testing.Short() {
@@ -221,7 +221,7 @@ func TestHandler_UpdateMeta_ProjectNotFound(t *testing.T) {
 	assertReason(t, err, apperr.ReasonProjectNotFound)
 }
 
-// ----- UpdateMeta: malformed timezone → CodeInvalidArgument (rejected, not coerced) ----
+// ----- UpdateMeta: malformed timezone maps to CodeInvalidArgument (rejected, not coerced) ----
 
 func TestHandler_UpdateMeta_InvalidTimezone(t *testing.T) {
 	if testing.Short() {
@@ -333,7 +333,7 @@ func TestHandler_UpdateMeta_ClearsTimezoneToUTC(t *testing.T) {
 	}
 }
 
-// ----- Create: admin required → CodePermissionDenied + ReasonOrgAdminRequired ----
+// ----- Create: admin required maps to CodePermissionDenied + ReasonOrgAdminRequired ----
 
 // TestHandler_Create_NonAdminReturnsPermissionDenied verifies the admin gate on
 // project Create that lives in the CreateProjectAsAdmin SQL CTE: a race-safe,
@@ -394,7 +394,7 @@ func TestHandler_Create_NonAdminReturnsPermissionDenied(t *testing.T) {
 	}
 }
 
-// ----- Create: duplicate project name → CodeAlreadyExists + ReasonProjectNameTaken ----
+// ----- Create: duplicate project name maps to CodeAlreadyExists + ReasonProjectNameTaken ----
 
 func TestHandler_Create_DuplicateNameReturnsAlreadyExists(t *testing.T) {
 	if testing.Short() {
@@ -426,7 +426,7 @@ func TestHandler_Create_DuplicateNameReturnsAlreadyExists(t *testing.T) {
 	assertReason(t, err, apperr.ReasonProjectNameTaken)
 }
 
-// ----- UpdateMeta: renaming onto a taken name → CodeAlreadyExists -----
+// ----- UpdateMeta: renaming onto a taken name maps to CodeAlreadyExists -----
 
 func TestHandler_UpdateMeta_DuplicateNameReturnsAlreadyExists(t *testing.T) {
 	if testing.Short() {
@@ -504,7 +504,7 @@ func TestHandler_UpdateMeta_TimezoneOnlyPreservesName(t *testing.T) {
 
 	created, err := srv.Create(ctxWithCustomer(ctx, customer), connect.NewRequest(projectsv1.CreateRequest_builder{
 		OrgId:       proto.String(orgID),
-		DisplayName: proto.String("keep me"), // timezone omitted → tzx.StoredUTC
+		DisplayName: proto.String("keep me"), // timezone omitted gives tzx.StoredUTC
 	}.Build()))
 	if err != nil {
 		t.Fatalf("Create: %v", err)
@@ -581,7 +581,7 @@ func TestHandler_UpdateMeta_EmptyStringResetsTimezoneToUTC(t *testing.T) {
 	updated, err := srv.UpdateMeta(
 		ctxWithCustomerProject(ctx, customer, dbread.Project{ID: projectID, OrgID: orgID}),
 		connect.NewRequest(projectsv1.UpdateMetaRequest_builder{
-			ReportingTimezone: proto.String(""), // explicit empty → reset to UTC (display_name omitted)
+			ReportingTimezone: proto.String(""), // explicit empty resets to UTC (display_name omitted)
 		}.Build()),
 	)
 	if err != nil {
@@ -590,7 +590,7 @@ func TestHandler_UpdateMeta_EmptyStringResetsTimezoneToUTC(t *testing.T) {
 	if got := updated.Msg.GetProject().GetReportingTimezone(); got != tzx.StoredUTC {
 		t.Errorf("UpdateMeta response ReportingTimezone = %q, want %q", got, tzx.StoredUTC)
 	}
-	// display_name was omitted → must be preserved.
+	// display_name was omitted, so it must be preserved.
 	if got := updated.Msg.GetProject().GetDisplayName(); got != "tz empty project" {
 		t.Errorf("display_name = %q, want 'tz empty project' (preserved)", got)
 	}

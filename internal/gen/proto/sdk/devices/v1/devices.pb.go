@@ -223,9 +223,9 @@ type SubscribeRequest_builder struct {
 
 	DeviceId *string
 	Platform *string
-	// Optional — when provided, links the device to a profile.
+	// Optional. When provided, links the device to a profile.
 	ProfileExternalId *string
-	// Optional — alternative to profile_external_id for linking.
+	// Optional. Alternative to profile_external_id for linking.
 	ProfileId  *string
 	Token      *string
 	Properties *structpb.Struct

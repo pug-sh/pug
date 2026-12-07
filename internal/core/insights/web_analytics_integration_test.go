@@ -196,7 +196,7 @@ func TestIntegrationWebAnalytics(t *testing.T) {
 	})
 
 	t.Run("session_avg_events_per_session", func(t *testing.T) {
-		// Sessions carry 2, 1, and 3 page_views → pages/session = 2 over the window.
+		// Sessions carry 2, 1, and 3 page_views, so pages/session = 2 over the window.
 		seg := insightsv1.QueryRequest_builder{
 			Spec: insightsv1.InsightQuerySpec_builder{
 				InsightType: insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION.Enum(),
@@ -276,7 +276,7 @@ func sessionSegmentationValue(t *testing.T, ctx context.Context, executor *insig
 }
 
 // ---------------------------------------------------------------------------
-// 008 mutation ↔ attribution.Derive parity
+// 008 mutation vs attribution.Derive parity
 // ---------------------------------------------------------------------------
 
 // pre008InsertStmt inserts rows the way pre-008 binaries stored them: the
@@ -459,7 +459,7 @@ var mutationCorpus = []mutationCorpusRow{
 	{name: "ipv6_literal_host", url: "https://[::1]/p"},
 	{name: "userinfo_host_confusion", url: "https://user:pw@evil.com@real.com/p"},
 	// Uppercase non-ASCII host/referrer: Go lowercases with Unicode-aware
-	// strings.ToLower (Ü→ü), so the mutation must use lowerUTF8, not ASCII
+	// strings.ToLower (Ü to ü), so the mutation must use lowerUTF8, not ASCII
 	// lower(), which leaves Ü intact and would split one site into two
 	// permanent hostname/referrer_domain rollup dim_values between live traffic
 	// and backfilled history. Unreachable from a browser's location.href (hosts
@@ -694,7 +694,7 @@ func testMutation008DeriveParity(t *testing.T, ctx context.Context, ch *testutil
 	// copies, so leaving the raw map entry behind would outrank the normalized
 	// column on read (MergeIntoAutoProperties is map-wins): the events API would
 	// answer "en-us" where insights answer "en-US". The mutation drops that key
-	// and ONLY that key; the copied-verbatim residue ($referrer/$utmTerm/…)
+	// and ONLY that key; the copied-verbatim residue ($referrer/$utmTerm/...)
 	// merges to an identical value and is left alone.
 	var localeResidue uint64
 	if err := ch.Conn.QueryRow(ctx,
@@ -906,9 +906,9 @@ func seedWebEventGrain(t *testing.T, ctx context.Context, ch *testutil.TestClick
 }
 
 // seedWebSessionGrain: three sessions for the session-grain panels.
-// S1 alice Jan1: /landing (Organic Search, google.com) 10:00 → /checkout (Direct) 10:05.
+// S1 alice Jan1: /landing (Organic Search, google.com) 10:00 then /checkout (Direct) 10:05.
 // S2 bob   Jan1: /home (Direct) 11:00: bounce.
-// S3 carol Jan2: /a (Organic Social, reddit.com) 9:00 → /b 9:10 → /c 9:30.
+// S3 carol Jan2: /a (Organic Social, reddit.com) 9:00 then /b 9:10 then /c 9:30.
 func seedWebSessionGrain(t *testing.T, ctx context.Context, ch *testutil.TestClickHouse, projectID string) {
 	t.Helper()
 	jan := func(day, hour, minute int) time.Time {
@@ -942,7 +942,7 @@ func seedWebSessionGrain(t *testing.T, ctx context.Context, ch *testutil.TestCli
 // seedWebMixedKindGrain: one session that opens with a URL-less non-web event
 // and then pageviews, so unscoped and kind=page_view session queries see
 // different entry pages and event counts.
-// S4 dave Apr1: identify (no url) 8:00 → /landing 8:01 → /checkout 8:20.
+// S4 dave Apr1: identify (no url) 8:00 then /landing 8:01 then /checkout 8:20.
 func seedWebMixedKindGrain(t *testing.T, ctx context.Context, ch *testutil.TestClickHouse, projectID string) {
 	t.Helper()
 	const sessionID = "00000000-0000-0000-0000-00000000f004"

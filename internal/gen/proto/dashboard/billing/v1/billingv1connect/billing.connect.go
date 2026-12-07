@@ -63,11 +63,11 @@ type BillingServiceClient interface {
 	CreateCheckoutSession(context.Context, *connect.Request[v1.CreateCheckoutSessionRequest]) (*connect.Response[v1.CreateCheckoutSessionResponse], error)
 	// Verifies one checkout against the provider and applies its subscription:
 	// what confirms a returning buyer on a deployment with no reachable webhook
-	// URL. Admin-only, like the checkout it settles. session_id is a claim -- the
+	// URL. Admin-only, like the checkout it settles. session_id is a claim: the
 	// subscription must carry this org.
 	ConfirmCheckout(context.Context, *connect.Request[v1.ConfirmCheckoutRequest]) (*connect.Response[v1.ConfirmCheckoutResponse], error)
 	// Opens the provider's customer portal, where plan changes, card updates,
-	// invoices and cancellation live -- hence no ChangePlan or CancelSubscription.
+	// invoices and cancellation live, hence no ChangePlan or CancelSubscription.
 	// FailedPrecondition for an org that has never checked out.
 	CreatePortalSession(context.Context, *connect.Request[v1.CreatePortalSessionRequest]) (*connect.Response[v1.CreatePortalSessionResponse], error)
 	// The plans this deployment sells, in display order, as quantities: the rates
@@ -169,11 +169,11 @@ type BillingServiceHandler interface {
 	CreateCheckoutSession(context.Context, *connect.Request[v1.CreateCheckoutSessionRequest]) (*connect.Response[v1.CreateCheckoutSessionResponse], error)
 	// Verifies one checkout against the provider and applies its subscription:
 	// what confirms a returning buyer on a deployment with no reachable webhook
-	// URL. Admin-only, like the checkout it settles. session_id is a claim -- the
+	// URL. Admin-only, like the checkout it settles. session_id is a claim: the
 	// subscription must carry this org.
 	ConfirmCheckout(context.Context, *connect.Request[v1.ConfirmCheckoutRequest]) (*connect.Response[v1.ConfirmCheckoutResponse], error)
 	// Opens the provider's customer portal, where plan changes, card updates,
-	// invoices and cancellation live -- hence no ChangePlan or CancelSubscription.
+	// invoices and cancellation live, hence no ChangePlan or CancelSubscription.
 	// FailedPrecondition for an org that has never checked out.
 	CreatePortalSession(context.Context, *connect.Request[v1.CreatePortalSessionRequest]) (*connect.Response[v1.CreatePortalSessionResponse], error)
 	// The plans this deployment sells, in display order, as quantities: the rates

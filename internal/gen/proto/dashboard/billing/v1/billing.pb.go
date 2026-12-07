@@ -80,7 +80,7 @@ func (x BillingStatus) Number() protoreflect.EnumNumber {
 }
 
 // SubscriptionStatus is the provider subscription behind the entitlement, in pug's
-// own vocabulary. Only UNSPECIFIED, ACTIVE and PAST_DUE are ever emitted -- the
+// own vocabulary. Only UNSPECIFIED, ACTIVE and PAST_DUE are ever emitted; the
 // rest exist because a stored row holds them.
 type SubscriptionStatus int32
 
@@ -489,7 +489,7 @@ func (x *TierUsage) ClearFromEvents() {
 type TierUsage_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
-	// Exclusive upper bound. ABSENT for the last tier, which is unbounded -- never
+	// Exclusive upper bound. ABSENT for the last tier, which is unbounded; never
 	// render its absence as 0.
 	UpToEvents *wrapperspb.Int64Value
 	// Events in this tier stated for the current period, carry included.
@@ -931,7 +931,7 @@ type GetBillingStatusResponse_builder struct {
 	Plan           *Plan
 	Status         *BillingStatus
 	// The free allowance: events below it are never billed, and past it an org with
-	// no subscription sees a banner. ABSENT means NONE -- billing is off, or a
+	// no subscription sees a banner. ABSENT means NONE: billing is off, or a
 	// subscription resolves to a plan pug no longer knows. Never render its absence
 	// as 0.
 	IncludedEvents *wrapperspb.Int64Value
@@ -952,13 +952,13 @@ type GetBillingStatusResponse_builder struct {
 	// this instant's day up to, not including, current_period_end's, except that
 	// after a change of subscription it skips the days the previous one counted.
 	CurrentPeriodStart *timestamppb.Timestamp
-	// When the provider stops waiting for the failed card -- the banner's "update
-	// your card by". Past it the provider holds the subscription (still PAST_DUE,
+	// When the provider stops waiting for the failed card (the banner's "update
+	// your card by"). Past it the provider holds the subscription (still PAST_DUE,
 	// this field then absent) or cancels it, and this can read as past until pug sees
 	// which. Set only beside PAST_DUE; absent with no grace window open: none
 	// configured, or one already ended in a hold.
 	GracePeriodEndsAt *timestamppb.Timestamp
-	// Whether a checkout would open at all -- billing on, a provider configured, and
+	// Whether a checkout would open at all: billing on, a provider configured, and
 	// a product to check out against. Per plan it is PlanOption.purchasable.
 	Purchasable *bool
 	// Days of event history this org keeps: its own override, else its plan's or
@@ -1169,9 +1169,9 @@ type CreateCheckoutSessionRequest_builder struct {
 	// never a product id.
 	PlanSlug *string
 	// The mode the overlay opens over, so it does not land light on a dark page.
-	// The dashboard's resolved theme, not the stored preference -- "system" is
+	// The dashboard's resolved theme, not the stored preference: "system" is
 	// already resolved by the time this is sent. UNSPECIFIED leaves the provider's
-	// own configured default -- it does not follow the buyer's OS.
+	// own configured default; it does not follow the buyer's OS.
 	Theme *CheckoutTheme
 	// Optional. The affiliate referral id from the browser's endorsely_referral
 	// cookie. An org that has never subscribed and has no referral keeps it. A value
@@ -1912,12 +1912,12 @@ type PlanOption_builder struct {
 	Slug        *string
 	DisplayName *string
 	// The plan's free allowance. ABSENT is a deal: once bought, its terms are the
-	// org's entitlement -- its base plan's unless its row overrides them --
+	// org's entitlement (its base plan's unless its row overrides them);
 	// absence is never zero, here or below.
 	IncludedEvents *wrapperspb.Int64Value
 	// Days of history the plan keeps. ABSENT is a deal.
 	RetentionDays *wrapperspb.Int64Value
-	// Whether a checkout for THIS plan would open -- the same helper
+	// Whether a checkout for THIS plan would open: the same helper
 	// CreateCheckoutSession refuses on, so a dead button is impossible.
 	Purchasable *bool
 }

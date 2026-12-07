@@ -626,7 +626,7 @@ func TestRollupDayBounds(t *testing.T) {
 }
 
 func TestTrendsExecution_FallsBackToRaw(t *testing.T) {
-	// HOUR granularity is rollup-ineligible → must hit raw events.
+	// HOUR granularity is rollup-ineligible: must hit raw events.
 	req := rollupDayReq(rollupTrendsSpec(insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL, "page_view", "$country"))
 	req.SetGranularity(insightsv1.Granularity_GRANULARITY_HOUR)
 	q, _, err := trendsQueryForExecution(req, "proj_123", time.Now())
@@ -702,7 +702,7 @@ func extractArrayJoinBlocks(sql string) []string {
 }
 
 // arrayJoinDimNames extracts the first tuple element of each dim tuple in a
-// block, e.g. ('$country', ...) → $country.
+// block, e.g. ('$country', ...) gives $country.
 func arrayJoinDimNames(block string) []string {
 	dimRe := regexp.MustCompile(`\('([^']*)',`)
 	var out []string
@@ -912,7 +912,7 @@ func TestMigration012BotKeyColumns(t *testing.T) {
 		}
 	}
 	if strings.Contains(up, "DROP") || strings.Contains(up, "CREATE MATERIALIZED VIEW") {
-		t.Error("012 must MODIFY QUERY the rollup MV, never DROP->CREATE")
+		t.Error("012 must MODIFY QUERY the rollup MV, never DROP then CREATE")
 	}
 }
 
@@ -968,7 +968,7 @@ func TestMigration011CookielessPrefixMatchesGo(t *testing.T) {
 func TestMigration011ActivityStatesExcludeCookieless(t *testing.T) {
 	up := migrationUpSection(t, migration011Path)
 	if !strings.Contains(up, "ALTER TABLE distinct_id_activity_states_mv MODIFY QUERY") {
-		t.Fatal("011 must MODIFY QUERY the activity-states MV (never DROP->CREATE)")
+		t.Fatal("011 must MODIFY QUERY the activity-states MV (never DROP then CREATE)")
 	}
 	if !strings.Contains(up, "WHERE NOT startsWith(distinct_id, '"+cookieless.IDPrefix+"')") {
 		t.Error("activity-states MV must exclude cookieless ids")
@@ -1095,7 +1095,7 @@ func TestBuildTopKFromRollup(t *testing.T) {
 		}
 		for v, n := range wantArgs {
 			if counts[v] != n {
-				t.Errorf("expected arg %v ×%d, got %d: %v", v, n, counts[v], q.Args())
+				t.Errorf("expected arg %v x%d, got %d: %v", v, n, counts[v], q.Args())
 			}
 		}
 		if q.Limit() != 5 || q.Dimension() != insightsv1.TopKQuery_DIMENSION_PROPERTY {
@@ -1132,7 +1132,7 @@ func TestBuildTopKFromRollup(t *testing.T) {
 	})
 
 	t.Run("default_limit_when_unset", func(t *testing.T) {
-		// buildTopKFromRollup carries its own limit==0 → defaultTopKLimit block,
+		// buildTopKFromRollup carries its own limit==0 to defaultTopKLimit block,
 		// independent of the raw BuildTopKQuery copy. Pin it: a regression dropping
 		// it would send LIMIT 0 to the rollup (zero ranked rows) on the fast path
 		// only, while the raw path stayed correct: exactly the kind of divergence

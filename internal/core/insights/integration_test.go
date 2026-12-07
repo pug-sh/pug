@@ -494,7 +494,7 @@ func TestIntegration(t *testing.T) {
 	t.Run("trends_with_profile_filter", func(t *testing.T) {
 		// alice(pro): 3 page_views; bob(free): 2; charlie(no profile): 1.
 		// Plus 1 event from alias "alice_anon" which maps to alice (plan=pro).
-		// Filter plan=pro → alice's 3 events + 1 alias event = 4.
+		// Filter plan=pro gives alice's 3 events + 1 alias event = 4.
 
 		// Insert an event with an alias distinct_id to exercise the alias branch of the IN set.
 		if err := insertAutoEvent(ctx, ch.Conn,
@@ -741,7 +741,7 @@ func TestIntegration(t *testing.T) {
 		// Reuses seedFunnelEventsWithCountry data (Apr 2024):
 		//   US: alice sign_up+purchase, bob sign_up = 3 step-matching events
 		//   GB: charlie sign_up+purchase = 2 step-matching events
-		// BreakdownLimit=1: US stays (most events), GB → $others.
+		// BreakdownLimit=1: US stays (most events), GB goes to $others.
 		seedFunnelEventsWithCountry(t, ctx, ch)
 
 		req := insightsv1.QueryRequest_builder{
@@ -788,8 +788,8 @@ func TestIntegration(t *testing.T) {
 
 	t.Run("retention_breakdown_others_bucket", func(t *testing.T) {
 		// Uses seedRetentionEventsForOthersBucket (June 2024):
-		//   US: alice+bob sign_up = 2 start events → top 1
-		//   GB: charlie sign_up = 1 start event → $others
+		//   US: alice+bob sign_up = 2 start events (top 1)
+		//   GB: charlie sign_up = 1 start event ($others)
 		seedRetentionEventsForOthersBucket(t, ctx, ch)
 
 		req := insightsv1.QueryRequest_builder{
@@ -1077,10 +1077,10 @@ func TestIntegration(t *testing.T) {
 			}
 			linkMap := userFlowLinkMap(resp.GetUserFlow())
 			if v := linkMap[[2]string{"settings", "logout"}]; v != 0 {
-				t.Errorf("settings->logout should be truncated by max_hops=2, got %d", v)
+				t.Errorf("settings to logout should be truncated by max_hops=2, got %d", v)
 			}
 			if linkMap[[2]string{"login", "dashboard"}] != 2 {
-				t.Errorf("login->dashboard: got %d want 2", linkMap[[2]string{"login", "dashboard"}])
+				t.Errorf("login to dashboard: got %d want 2", linkMap[[2]string{"login", "dashboard"}])
 			}
 		})
 
@@ -1105,13 +1105,13 @@ func TestIntegration(t *testing.T) {
 			result := resp.GetUserFlow()
 			linkMap := userFlowLinkMap(result)
 			if got := linkMap[[2]string{"hub", "a"}]; got != 1 {
-				t.Errorf("hub->a: got %d want 1", got)
+				t.Errorf("hub to a: got %d want 1", got)
 			}
 			if got := linkMap[[2]string{"hub", "b"}]; got != 1 {
-				t.Errorf("hub->b: got %d want 1 (b survives per-step top-2)", got)
+				t.Errorf("hub to b: got %d want 1 (b survives per-step top-2)", got)
 			}
 			if got := linkMap[[2]string{"hub", "$others"}]; got != 2 {
-				t.Errorf("hub->$others: got %d want 2 (c+d collapsed and summed)", got)
+				t.Errorf("hub to $others: got %d want 2 (c+d collapsed and summed)", got)
 			}
 			bucket := false
 			realLabels := map[string]bool{}
@@ -1142,8 +1142,8 @@ func TestIntegration(t *testing.T) {
 			base := time.Date(2024, 3, 1, 10, 0, 0, 0, time.UTC)
 			sid := "00000000-0000-0000-0000-0000000000e5"
 			// Insert in REVERSE time order: c (latest), a (earliest), b (middle).
-			// arraySort must order the session's nodes by occur_time → a→b→c, not
-			// the c→a→b that insertion/scan order would otherwise produce.
+			// arraySort must order the session's nodes by occur_time (a, b, c), not
+			// the c, a, b that insertion/scan order would otherwise produce.
 			steps := []struct {
 				kind   string
 				offset time.Duration
@@ -1164,10 +1164,10 @@ func TestIntegration(t *testing.T) {
 			}
 			linkMap := userFlowLinkMap(resp.GetUserFlow())
 			if linkMap[[2]string{"a", "b"}] != 1 || linkMap[[2]string{"b", "c"}] != 1 {
-				t.Errorf("expected time-ordered a->b->c, got %v", linkMap)
+				t.Errorf("expected the time-ordered path a, b, c, got %v", linkMap)
 			}
 			if got := linkMap[[2]string{"c", "a"}]; got != 0 {
-				t.Errorf("c->a must not exist (would mean insertion order, not time order), got %d", got)
+				t.Errorf("c to a must not exist (would mean insertion order, not time order), got %d", got)
 			}
 		})
 	})
@@ -1370,7 +1370,7 @@ func TestIntegration(t *testing.T) {
 			metric insightsv1.AggregationType
 			want   map[string]float64
 		}{
-			// alice(US) ×3 + charlie(US) ×1, bob(GB) ×2 → US 4 / GB 2 by event, 2 / 1 by person.
+			// alice(US) x3 + charlie(US) x1, bob(GB) x2: US 4 / GB 2 by event, 2 / 1 by person.
 			{"total", insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL, map[string]float64{"US": 4, "GB": 2}},
 			{"unique_users", insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS, map[string]float64{"US": 2, "GB": 1}},
 		} {
@@ -1526,7 +1526,7 @@ func TestIntegration(t *testing.T) {
 					InsightType: insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION.Enum(),
 					Events:      []*insightsv1.EventQuery{insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build(), Aggregation: agg.Enum()}.Build()},
 				}.Build(),
-				// Day-aligned window (midnight→midnight) covering the occur day, so it
+				// Day-aligned window (midnight to midnight) covering the occur day, so it
 				// stays rollup-eligible after the window-alignment guard; a mid-day
 				// window would correctly fall back to raw and not exercise the over-count.
 				TimeRange:   commonv1.TimeRange_builder{From: timestamppb.New(time.Date(2024, 2, 1, 0, 0, 0, 0, time.UTC)), To: timestamppb.New(time.Date(2024, 2, 2, 0, 0, 0, 0, time.UTC))}.Build(),
@@ -1565,7 +1565,7 @@ func TestIntegration(t *testing.T) {
 	fullTo := time.Date(2024, 1, 3, 0, 0, 0, 0, time.UTC)
 
 	t.Run("session_scalar_numeric", func(t *testing.T) {
-		// SESSIONS: A,B,C,D all start in [Jan1,Jan3) → 4.
+		// SESSIONS: A,B,C,D all start in [Jan1,Jan3), so 4.
 		if got := sessionSegTotal(t, ctx, executor, sessionProjectID,
 			sessionSegReq(insightsv1.SessionMetric_SESSION_METRIC_SESSIONS, fullFrom, fullTo)); got != 4 {
 			t.Errorf("SESSIONS = %v, want 4", got)
@@ -1575,7 +1575,7 @@ func TestIntegration(t *testing.T) {
 			sessionSegReq(insightsv1.SessionMetric_SESSION_METRIC_AVG_DURATION, fullFrom, fullTo)); got != 1425 {
 			t.Errorf("AVG_DURATION = %v, want 1425", got)
 		}
-		// BOUNCE_RATE: only B is single-event → 1/4 = 25%.
+		// BOUNCE_RATE: only B is single-event, so 1/4 = 25%.
 		if got := sessionSegTotal(t, ctx, executor, sessionProjectID,
 			sessionSegReq(insightsv1.SessionMetric_SESSION_METRIC_BOUNCE_RATE, fullFrom, fullTo)); got != 25 {
 			t.Errorf("BOUNCE_RATE = %v, want 25", got)
@@ -1656,7 +1656,7 @@ func TestIntegration(t *testing.T) {
 
 	t.Run("session_empty_window", func(t *testing.T) {
 		// No sessions start in [Jan5,Jan6): scalar metrics must return 0, not NULL/NaN
-		// (the if(count()=0,0,…) guards in sessionMetricAggExpr).
+		// (the if(count()=0,0,...) guards in sessionMetricAggExpr).
 		from := time.Date(2024, 1, 5, 0, 0, 0, 0, time.UTC)
 		to := time.Date(2024, 1, 6, 0, 0, 0, 0, time.UTC)
 		for _, m := range []insightsv1.SessionMetric{
@@ -1801,8 +1801,8 @@ func TestIntegration(t *testing.T) {
 		// for UNIQUE_USERS whenever a user appears in more than one bucket, since
 		// the sum of daily uniques is not the window unique.
 		//
-		//   US: u1,u2 on BOTH days -> daily 2,2 -> raw total 4 ; window uniq = 2
-		//   GB: g1,g2,g3 on day 1  -> daily 3,0 -> raw total 3 ; window uniq = 3
+		//   US: u1,u2 on BOTH days gives daily 2,2 gives raw total 4 ; window uniq = 2
+		//   GB: g1,g2,g3 on day 1  gives daily 3,0 gives raw total 3 ; window uniq = 3
 		//
 		// At breakdown_limit=1 the paths therefore name OPPOSITE countries: raw
 		// keeps US and buckets GB into $others, the rollup does the reverse.
@@ -1994,8 +1994,8 @@ func TestIntegration(t *testing.T) {
 
 	t.Run("rollup_parity_matrix", func(t *testing.T) {
 		// Exhaustive rollup == raw across the eligible grid: trends over
-		// {TOTAL, UNIQUE_USERS, PER_USER_AVG} × {DAY, WEEK, MONTH} × {no-breakdown,
-		// $country} × {single, multi-event}, plus segmentation over {agg} × {single,
+		// {TOTAL, UNIQUE_USERS, PER_USER_AVG} x {DAY, WEEK, MONTH} x {no-breakdown,
+		// $country} x {single, multi-event}, plus segmentation over {agg} x {single,
 		// multi-event}. Each cell runs the request through ExecuteQuery (rollup) and
 		// the raw builder + executor, and asserts identical output. Non-vacuous:
 		// rollup_duplicate_overcount_documented proves ExecuteQuery actually routes
@@ -2068,7 +2068,7 @@ func TestIntegration(t *testing.T) {
 	})
 
 	t.Run("top_k", func(t *testing.T) {
-		// Sept 2024 window, isolated from every other seed (Jan–Jun).
+		// Sept 2024 window, isolated from every other seed (Jan to Jun).
 		seedTopKEvents(t, ctx, ch)
 		topKWindow := commonv1.TimeRange_builder{
 			From: timestamppb.New(time.Date(2024, 9, 1, 0, 0, 0, 0, time.UTC)),
@@ -2132,7 +2132,7 @@ func TestIntegration(t *testing.T) {
 
 		t.Run("property_basic", func(t *testing.T) {
 			// tk_view browsers: chrome 5, safari 3, firefox 2, edge 1.
-			// K=2 → chrome, safari, then $others = firefox + edge = 3.
+			// K=2: chrome, safari, then $others = firefox + edge = 3.
 			rows := runTopK(t, insightsv1.TopKQuery_builder{
 				Dimension: insightsv1.TopKQuery_DIMENSION_PROPERTY.Enum(),
 				Property:  proto.String("$browser"),
@@ -2151,7 +2151,7 @@ func TestIntegration(t *testing.T) {
 
 		t.Run("event_kind", func(t *testing.T) {
 			// Kinds in the window: tk_view 11, tk_click 7, tk_lit 6, tk_purchase 5.
-			// K=2 → tk_view, tk_click, then $others = 6 + 5 = 11.
+			// K=2: tk_view, tk_click, then $others = 6 + 5 = 11.
 			rows := runTopK(t, insightsv1.TopKQuery_builder{
 				Dimension: insightsv1.TopKQuery_DIMENSION_EVENT_KIND.Enum(),
 				Limit:     proto.Int32(2),
@@ -2168,7 +2168,7 @@ func TestIntegration(t *testing.T) {
 
 		t.Run("unique_users_others_no_overlap_inflation", func(t *testing.T) {
 			// tk_click browsers by UNIQUE_USERS: chrome {u1,u2,u3}, safari {u4,u5},
-			// opera {dup}, brave {dup}. K=2 → chrome 3, safari 2. The $others bucket
+			// opera {dup}, brave {dup}. K=2: chrome 3, safari 2. The $others bucket
 			// re-aggregates raw events, so dup (active in BOTH non-top browsers)
 			// counts once (uniq of the union), not twice (sum of per-dim uniqs).
 			// This pins the SQL re-aggregation design for the bucket.
@@ -2215,7 +2215,7 @@ func TestIntegration(t *testing.T) {
 			// profile enrichment. tk_purchase order_amount sums per canonical user:
 			// alice = 100 (id) + 50 (external_id) + 25 (alias) = 175,
 			// bob = 120 (via external_id bob_ext), ghost (no profile) = 80.
-			// K=2 → alice, bob enriched; ghost in un-enriched $others.
+			// K=2: alice, bob enriched; ghost in un-enriched $others.
 			resp, err := insights.ExecuteQuery(ctx, executor, testProjectID, topKReq(insightsv1.TopKQuery_builder{
 				Dimension:      insightsv1.TopKQuery_DIMENSION_USER.Enum(),
 				Scope:          commonv1.EventFilter_builder{Kind: proto.String("tk_purchase")}.Build(),
@@ -2353,7 +2353,7 @@ func TestIntegration(t *testing.T) {
 		t.Run("user_profile_filter", func(t *testing.T) {
 			// PROPERTY_SOURCE_PROFILE plan=pro restricts the ranking to alice's
 			// events. The filter matches distinct_id against her full identity
-			// set (id ∪ external_id ∪ aliases), so all three of her tk_purchase
+			// set (id, external_id and aliases), so all three of her tk_purchase
 			// keys pass and group to the canonical key.
 			req := topKReq(insightsv1.TopKQuery_builder{
 				Dimension: insightsv1.TopKQuery_DIMENSION_USER.Enum(),
@@ -2383,7 +2383,7 @@ func TestIntegration(t *testing.T) {
 
 		t.Run("user_avg_others_remerge", func(t *testing.T) {
 			// tk_metric per-user order_amount avgs: m1 15, m2 100, m3 20, m4 50,
-			// mnull none (non-numeric → NULL). K=2 → top m2, m4; $others =
+			// mnull none (non-numeric becomes NULL). K=2: top m2, m4; $others =
 			// {m3,m1,mnull}. AVG is not re-mergeable from per-user avgs; the
 			// bucket re-divides summed numerator by summed non-NULL denominator =
 			// (60+30+0)/(3+2+0) = 18, NOT avg-of-avgs (17.5 or 11.67). The all-NULL
@@ -2406,10 +2406,10 @@ func TestIntegration(t *testing.T) {
 		})
 
 		t.Run("user_min_others_null_skip", func(t *testing.T) {
-			// Per-user min: m1 10, m2 100, m3 10, m4 50, mnull NULL→rank 0. K=2 →
+			// Per-user min: m1 10, m2 100, m3 10, m4 50, mnull NULL (rank 0). K=2:
 			// top m2, m4; $others = {m1,m3,mnull}. The bucket min skips mnull's
 			// NULL partial = min(10,10,NULL) = 10, NOT 0, which a toFloat64OrZero
-			// regression (NULL→0) would produce.
+			// regression (NULL becomes 0) would produce.
 			rows := runTopKWindow(t, edgeWindow, insightsv1.TopKQuery_builder{
 				Dimension:      insightsv1.TopKQuery_DIMENSION_USER.Enum(),
 				Scope:          commonv1.EventFilter_builder{Kind: proto.String("tk_metric")}.Build(),
@@ -2428,7 +2428,7 @@ func TestIntegration(t *testing.T) {
 		})
 
 		t.Run("user_max_others", func(t *testing.T) {
-			// Per-user max: m1 20, m2 100, m3 30, m4 50, mnull NULL→rank 0. K=2 →
+			// Per-user max: m1 20, m2 100, m3 30, m4 50, mnull NULL (rank 0). K=2:
 			// top m2, m4; $others = max over {m1,m3,mnull} = max(20,30,NULL) = 30.
 			rows := runTopKWindow(t, edgeWindow, insightsv1.TopKQuery_builder{
 				Dimension:      insightsv1.TopKQuery_DIMENSION_USER.Enum(),
@@ -2448,7 +2448,7 @@ func TestIntegration(t *testing.T) {
 		})
 
 		t.Run("property_empty_string_dimension", func(t *testing.T) {
-			// chrome×3, ""(no browser)×2, safari×1. K=2 keeps chrome and the
+			// chrome x3, ""(no browser) x2, safari x1. K=2 keeps chrome and the
 			// empty/direct bucket as a REAL ranked row (is_others=false); it is
 			// not hidden; safari collapses into the synthetic $others.
 			rows := runTopKWindow(t, edgeWindow, insightsv1.TopKQuery_builder{
@@ -2694,7 +2694,7 @@ func seedRollupEvents(t *testing.T, ctx context.Context, ch *testutil.TestClickH
 	}
 }
 
-// seedMatrixEvents inserts page_view + signup events spread across Jan–Mar 2024
+// seedMatrixEvents inserts page_view + signup events spread across Jan to Mar 2024
 // over several users/countries, so the rollup parity matrix has non-trivial buckets
 // at DAY, WEEK, and MONTH granularity and across breakdown values.
 func seedMatrixEvents(t *testing.T, ctx context.Context, ch *testutil.TestClickHouse, projectID string) {
@@ -2782,11 +2782,11 @@ func assertSegParity(t *testing.T, ctx context.Context, executor *insights.Execu
 //
 // Layout (all Feb 2024, project_id = testProjectID):
 //
-//	alice:   sign_up (Feb 1 10:00) → add_to_cart (Feb 1 11:00) → purchase (Feb 1 12:00)
-//	bob:     sign_up (Feb 1 10:00) → add_to_cart (Feb 1 14:00)
+//	alice:   sign_up (Feb 1 10:00) then add_to_cart (Feb 1 11:00) then purchase (Feb 1 12:00)
+//	bob:     sign_up (Feb 1 10:00) then add_to_cart (Feb 1 14:00)
 //	charlie: sign_up (Feb 1 10:00)
 //
-// Funnel: 3 → 2 → 1
+// Funnel: 3, 2, 1
 func seedFunnelEvents(t *testing.T, ctx context.Context, ch *testutil.TestClickHouse) {
 	t.Helper()
 
@@ -2827,8 +2827,8 @@ func seedFunnelEvents(t *testing.T, ctx context.Context, ch *testutil.TestClickH
 //
 //	Mar 1: alice, bob, charlie sign_up (10:00)
 //	Mar 1: alice, bob, charlie login (12:00): day-0 return, all 3 = 100%
-//	Mar 2: alice, bob login: day-1 return, 2/3 ≈ 66.7%
-//	Mar 3: alice login: day-2 return, 1/3 ≈ 33.3%
+//	Mar 2: alice, bob login: day-1 return, 2/3 (about 66.7%)
+//	Mar 3: alice login: day-2 return, 1/3 (about 33.3%)
 func seedRetentionEvents(t *testing.T, ctx context.Context, ch *testutil.TestClickHouse) {
 	t.Helper()
 
@@ -2875,14 +2875,14 @@ func seedRetentionEvents(t *testing.T, ctx context.Context, ch *testutil.TestCli
 //
 // Profiles (project_id = testProjectID):
 //
-//	alice   → plan=pro, role=admin   (active, id matches events distinct_id)
-//	bob     → plan=free, role=member (active, id matches events distinct_id)
-//	deleted → plan=pro, role=admin   (is_deleted=1, must be excluded by soft-delete guard)
+//	alice:   plan=pro, role=admin   (active, id matches events distinct_id)
+//	bob:     plan=free, role=member (active, id matches events distinct_id)
+//	deleted: plan=pro, role=admin   (is_deleted=1, must be excluded by soft-delete guard)
 //	(charlie has no profile)
 //
 // Aliases:
 //
-//	alice_anon → alice (exercises the alias branch of the IN set)
+//	alice_anon maps to alice (exercises the alias branch of the IN set)
 func seedIntegrationProfiles(t *testing.T, ctx context.Context, ch *testutil.TestClickHouse) {
 	t.Helper()
 
@@ -2919,9 +2919,9 @@ func seedIntegrationProfiles(t *testing.T, ctx context.Context, ch *testutil.Tes
 //
 // Layout (all page_view, project_id = testProjectID):
 //
-//	Jan 1: alice(US), bob(GB), charlie(US)  → 3 events, 3 unique users
-//	Jan 2: alice(US), bob(GB)               → 2 events, 2 unique users
-//	Jan 3: alice(US)                        → 1 event,  1 unique user
+//	Jan 1: alice(US), bob(GB), charlie(US)  (3 events, 3 unique users)
+//	Jan 2: alice(US), bob(GB)               (2 events, 2 unique users)
+//	Jan 3: alice(US)                        (1 event,  1 unique user)
 //
 // Total: 6 events, 3 unique users, 3 US + 3 GB
 func seedEvents(t *testing.T, ctx context.Context, ch *testutil.TestClickHouse) {
@@ -2962,9 +2962,9 @@ func seedEvents(t *testing.T, ctx context.Context, ch *testutil.TestClickHouse) 
 //
 // Layout (all Apr 2024, project_id = testProjectID):
 //
-//	alice(US):   sign_up (Apr 1 10:00) → purchase (Apr 1 12:00)
+//	alice(US):   sign_up (Apr 1 10:00) then purchase (Apr 1 12:00)
 //	bob(US):     sign_up (Apr 1 10:00)
-//	charlie(GB): sign_up (Apr 1 10:00) → purchase (Apr 1 11:00)
+//	charlie(GB): sign_up (Apr 1 10:00) then purchase (Apr 1 11:00)
 func seedFunnelEventsWithCountry(t *testing.T, ctx context.Context, ch *testutil.TestClickHouse) {
 	t.Helper()
 
@@ -3050,7 +3050,7 @@ func seedRetentionEventsWithCountry(t *testing.T, ctx context.Context, ch *testu
 //	June 1: alice(US), bob(US), charlie(GB) login (12:00)
 //	June 2: alice(US) login
 //
-// Start-event (sign_up) count: US=2, GB=1. With BreakdownLimit=1, US stays, GB → $others.
+// Start-event (sign_up) count: US=2, GB=1. With BreakdownLimit=1, US stays, GB goes to $others.
 func seedRetentionEventsForOthersBucket(t *testing.T, ctx context.Context, ch *testutil.TestClickHouse) {
 	t.Helper()
 
@@ -3094,7 +3094,7 @@ func seedRetentionEventsForOthersBucket(t *testing.T, ctx context.Context, ch *t
 //
 //	US: 5 events, GB: 3 events, FR: 2 events, JP: 1 event
 //
-// With breakdown_limit=2, top 2 (US, GB) stay; FR + JP → $others.
+// With breakdown_limit=2, top 2 (US, GB) stay; FR + JP go to $others.
 func seedPurchases(t *testing.T, ctx context.Context, ch *testutil.TestClickHouse) {
 	t.Helper()
 
@@ -3128,13 +3128,13 @@ func seedPurchases(t *testing.T, ctx context.Context, ch *testutil.TestClickHous
 
 // seedTopKEvents inserts the top-K fixtures in an isolated Sept 2024 window.
 //
-// Layout (project_id = testProjectID, all Sep 1–3 2024):
+// Layout (project_id = testProjectID, all Sep 1 to 3, 2024):
 //
-//	tk_view (11): $browser chrome×5, safari×3, firefox×2, edge×1
+//	tk_view (11): $browser chrome x5, safari x3, firefox x2, edge x1
 //	tk_click (7): $browser chrome by u1,u2,u3; safari by u4,u5; opera + brave both by dup
 //	tk_purchase (5): order_amount: alice 100, alice_ext 50, alice_anon 25 (one
 //	  canonical user via seedIntegrationProfiles), bob_ext 120, ghost 80 (no profile)
-//	tk_lit (6): label big×3, literal "$others"×2, small×1
+//	tk_lit (6): label big x3, literal "$others" x2, small x1
 func seedTopKEvents(t *testing.T, ctx context.Context, ch *testutil.TestClickHouse) {
 	t.Helper()
 
@@ -3216,12 +3216,12 @@ func seedTopKEvents(t *testing.T, ctx context.Context, ch *testutil.TestClickHou
 // seedTopKEdgeEvents inserts top-K edge-case fixtures in an isolated, day-aligned
 // Oct 2024 window so the no-scope event_kind test (Sept window) is unaffected.
 //
-// Layout (project_id = testProjectID, Oct 1–3 2024):
+// Layout (project_id = testProjectID, Oct 1 to 3, 2024):
 //
 //	tk_metric: per-user order_amount for AVG/MIN/MAX $others re-merge:
-//	  m1 [10,20], m2 [100], m3 [10,20,30], m4 [50], mnull ["x" non-numeric → NULL]
-//	tk_empty:  $browser chrome×3, ""(absent)×2, safari×1 (empty value is a real row)
-//	tk_tie:    $browser aaa×2, bbb×2, ccc×1 (equal-value tie-break)
+//	  m1 [10,20], m2 [100], m3 [10,20,30], m4 [50], mnull ["x" non-numeric becomes NULL]
+//	tk_empty:  $browser chrome x3, ""(absent) x2, safari x1 (empty value is a real row)
+//	tk_tie:    $browser aaa x2, bbb x2, ccc x1 (equal-value tie-break)
 func seedTopKEdgeEvents(t *testing.T, ctx context.Context, ch *testutil.TestClickHouse) {
 	t.Helper()
 
@@ -3242,7 +3242,7 @@ func seedTopKEdgeEvents(t *testing.T, ctx context.Context, ch *testutil.TestClic
 		floatAmt("m2", 100),
 		floatAmt("m3", 10), floatAmt("m3", 20), floatAmt("m3", 30),
 		floatAmt("m4", 50),
-		// Non-numeric metric value → toFloat64OrNull NULL; the all-NULL user must
+		// Non-numeric metric value gives toFloat64OrNull NULL; the all-NULL user must
 		// fold into $others contributing nothing (and not collapse MIN to 0).
 		event{kind: "tk_metric", user: "mnull",
 			custom: map[string]chcol.Variant{"order_amount": chcol.NewVariantWithType("x", "String")}},
@@ -3412,7 +3412,7 @@ func insertSessionEvent(
 }
 
 // seedUserFlowEvents inserts four sessions with known event-kind sequences for
-// user-flow integration tests (see docs/architecture/user-flow.md §9).
+// user-flow integration tests (see docs/architecture/user-flow.md section 9).
 func seedUserFlowEvents(t *testing.T, ctx context.Context, ch *testutil.TestClickHouse, projectID string) {
 	t.Helper()
 	seedUserFlowKindSequences(t, ctx, ch, projectID, map[string][]string{
@@ -3530,15 +3530,15 @@ type sessionSeed struct {
 // seedSessionEvents inserts a fixed set of sessions under a dedicated project so
 // session assertions are deterministic. Layout (all "page_view", Jan 2024):
 //
-//	A (alice, US): /landing @ Jan1 10:00 → /checkout @ Jan1 10:05  (2 ev, dur 300s, start Jan1)
-//	B (bob, GB):   /home    @ Jan1 11:00                            (1 ev, bounce, start Jan1)
-//	C (carol, US): /a @ Jan2 09:00 → /b @ Jan2 09:10 → /c @ Jan2 09:30 (3 ev, dur 1800s, start Jan2)
-//	D (dave, US):  /x @ Jan1 23:30 → /y @ Jan2 00:30                (2 ev, dur 3600s, start Jan1)
+//	A (alice, US): /landing @ Jan1 10:00 then /checkout @ Jan1 10:05  (2 ev, dur 300s, start Jan1)
+//	B (bob, GB):   /home    @ Jan1 11:00                               (1 ev, bounce, start Jan1)
+//	C (carol, US): /a @ Jan2 09:00 then /b @ Jan2 09:10 then /c @ Jan2 09:30 (3 ev, dur 1800s, start Jan2)
+//	D (dave, US):  /x @ Jan1 23:30 then /y @ Jan2 00:30                (2 ev, dur 3600s, start Jan1)
 //
 // D straddles the Jan1/Jan2 boundary: it starts Jan1 23:30, so a [Jan2,Jan3) window
 // must EXCLUDE it entirely (keyed on start, not clipped) even though it has a Jan2
 // event: the property that distinguishes full-session semantics from event clipping.
-// Entry≠exit for A (/landing vs /checkout) and D (/x vs /y) exercises argMin vs argMax.
+// Entry != exit for A (/landing vs /checkout) and D (/x vs /y) exercises argMin vs argMax.
 func seedSessionEvents(t *testing.T, ctx context.Context, ch *testutil.TestClickHouse, projectID string) {
 	t.Helper()
 	jan := func(day, hour, min int) time.Time {

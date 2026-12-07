@@ -253,7 +253,7 @@ func TestIntegrationBotTagging(t *testing.T) {
 				t.Errorf("default user flow links = %v, want none (the straddling session is excluded whole)", links)
 			}
 			if include && (len(links) != 2 || links[0].GetValue() != 1 || links[1].GetValue() != 1) {
-				t.Errorf("include_bots user flow links = %v, want the straddler's two page_view→page_view hops of 1", links)
+				t.Errorf("include_bots user flow links = %v, want the straddler's two page_view to page_view hops of 1", links)
 			}
 		}
 	})

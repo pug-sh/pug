@@ -294,7 +294,7 @@ func (b0 ProductViewedProperties_builder) Build() *ProductViewedProperties {
 	return m0
 }
 
-// A list/category/search-results impression — fired when the user views a
+// A list/category/search-results impression, fired when the user views a
 // collection of products rather than a single product detail page.
 type ProductListViewedProperties struct {
 	state                  protoimpl.MessageState `protogen:"opaque.v1"`

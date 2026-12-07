@@ -75,7 +75,7 @@ func (x PropertySource) Number() protoreflect.EnumNumber {
 // DateTime64(3). INTEGER and FLOAT are kept distinct so future filters can
 // express integer-only constraints (counts, ages, enum-as-int) without
 // re-versioning. Profile properties are stored as JSON; their value_type is
-// derived from the JSON shape (Number → FLOAT, Object/Array/null → OTHER) and
+// derived from the JSON shape (Number to FLOAT, Object/Array/null to OTHER) and
 // loses the integer-vs-float distinction. OTHER is a catch-all for
 // non-primitive types (e.g. JSON objects/arrays in profile properties) that
 // don't map to a specific variant.
@@ -533,7 +533,7 @@ func (b0 GetFilterSchemaRequest_builder) Build() *GetFilterSchemaRequest {
 	return m0
 }
 
-// GetFilterSchemaResponse mirrors the shared request shape — same reason.
+// GetFilterSchemaResponse mirrors the shared request shape, for the same reason.
 type GetFilterSchemaResponse struct {
 	state                          protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_Events              *[]*EventNameMeta      `protobuf:"bytes,1,rep,name=events"`

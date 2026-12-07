@@ -22,7 +22,7 @@ func init() {
 	meter := otel.Meter("github.com/pug-sh/pug/internal/app/workers/events")
 	propertyDroppedCounter, _ = meter.Int64Counter(
 		"events.property_dropped_total",
-		metric.WithDescription("Per-property translation failures during proto->Variant conversion. Reason labels: nil, unsupported_variant."),
+		metric.WithDescription("Per-property translation failures during proto-to-Variant conversion. Reason labels: nil, unsupported_variant."),
 	)
 }
 

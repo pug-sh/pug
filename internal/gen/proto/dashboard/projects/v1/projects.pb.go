@@ -1639,7 +1639,7 @@ type UpdateMetaRequest_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
 	// Optional (partial update): omit to leave the name unchanged. When present it
-	// must be 1–150 chars; an explicit "" is rejected.
+	// must be 1 to 150 chars; an explicit "" is rejected.
 	DisplayName *string
 	// IANA timezone (e.g. "Asia/Kolkata") aligning insight/dashboard bucket
 	// boundaries to the project's calendar. Empty = UTC. Unlike creation, a malformed
