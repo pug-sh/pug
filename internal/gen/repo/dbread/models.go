@@ -74,6 +74,16 @@ type AppVerificationVerifier struct {
 	Discriminator string
 }
 
+type Audience struct {
+	ID         string
+	ProjectID  string
+	Name       string
+	RuleSet    []byte
+	Revision   int32
+	CreateTime pgtype.Timestamptz
+	UpdateTime pgtype.Timestamptz
+}
+
 type BillingCheckoutSession struct {
 	CreateTime pgtype.Timestamptz
 	OrgID      string
