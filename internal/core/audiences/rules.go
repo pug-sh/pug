@@ -91,9 +91,9 @@ func membersQuery(projectID string, rules *audiencesv1.AudienceRuleSet, asOf tim
 	}
 
 	query := chq.NewQuery().Select("p.id AS id")
-	from := "latest_profiles p"
 	if len(eventRanges) == 0 {
-		query.With("latest_profiles", profiles.LatestProfilesCTE(projectID))
+		query.With("latest_profiles", profiles.LatestProfilesCTE(projectID)).
+			From("latest_profiles p")
 	} else {
 		events.
 			From(profiles.IdentityJoinedEvents()).
@@ -105,11 +105,12 @@ func membersQuery(projectID string, rules *audiencesv1.AudienceRuleSet, asOf tim
 				chq.Or(eventRanges...),
 			).
 			GroupBy("i.profile_id")
-		profiles.WithIdentityUnion(query, projectID).With("audience_activity", events)
-		from += " LEFT JOIN audience_activity ON audience_activity.profile_id = p.id"
+		profiles.WithIdentityUnion(query, projectID).
+			With("audience_activity", events).
+			From("latest_profiles p LEFT JOIN audience_activity ON audience_activity.profile_id = p.id")
 	}
 	// Historic anonymous profile rows can still be present in latest_profiles.
-	return query.From(from).Where(
+	return query.Where(
 		chq.RawCond("p.is_deleted = 0"),
 		chq.Neq("p.external_id", ""),
 		combine(rules.GetGroupsOperator(), groups),
