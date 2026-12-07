@@ -12,6 +12,7 @@ import (
 	"github.com/pug-sh/pug/internal/app/server/rpc"
 	"github.com/pug-sh/pug/internal/apperr"
 	"github.com/pug-sh/pug/internal/core/events"
+	"github.com/pug-sh/pug/internal/core/recordings"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	activityv1 "github.com/pug-sh/pug/internal/gen/proto/shared/activity/v1"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
@@ -199,7 +200,7 @@ func TestProfileSessionSort_MapsEveryProtoValue(t *testing.T) {
 		}
 		got := profileSessionSort(mode)
 		if got == events.ProfileSessionSortStartedAt && mode != activityv1.ProfileSessionSort_PROFILE_SESSION_SORT_STARTED_AT {
-			t.Errorf("profileSessionSort(%s) fell through to %q — add it to the switch", value.Name(), got)
+			t.Errorf("profileSessionSort(%s) fell through to %q; add it to the switch", value.Name(), got)
 			continue
 		}
 		if prev, dup := seen[got]; dup {
@@ -238,7 +239,7 @@ func TestGetProfileStats_Unauthenticated(t *testing.T) {
 
 // TestIncludeBots_ReachesTheReader pins the proto field through the handler for all
 // five activity RPCs. The core-layer toggle is covered by events.TestBotExclusion;
-// what is untested without this is the plumbing — a handler that drops the field or
+// what is untested without this is the plumbing: a handler that drops the field or
 // hardcodes it passes every core test.
 func TestIncludeBots_ReachesTheReader(t *testing.T) {
 	if testing.Short() {
@@ -336,14 +337,15 @@ func TestIncludeBots_ReachesTheReader(t *testing.T) {
 				t.Fatalf("%s(include_bots=true): %v", tc.name, err)
 			}
 			if included != 2 {
-				t.Errorf("%s with bots included = %d, want 2 — the field is not reaching the reader", tc.name, included)
+				t.Errorf("%s with bots included = %d, want 2: the field is not reaching the reader", tc.name, included)
 			}
 		})
 	}
 }
 
-// Pins encode → response → decode → seek. Without it, dropping the NextPageToken
-// assignment in the handler fails nothing — the same shape as the bug this RPC fixes.
+// Pins the token's whole trip: encoded, sent in the response, decoded and sought.
+// Without it, dropping the NextPageToken assignment in the handler fails nothing,
+// the same shape as the bug this RPC fixes.
 func TestGetProfileSessions_PageTokenRoundTrip(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
@@ -400,5 +402,37 @@ func TestGetProfileSessions_PageTokenRoundTrip(t *testing.T) {
 		if !got[id] {
 			t.Errorf("session %s never returned", id)
 		}
+	}
+}
+
+func TestGetProfileSessionsCarriesTheRecordingMark(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	ctx := context.Background()
+	pg := testutil.SetupPostgres(t)
+	ch := testutil.SetupClickHouse(t)
+	const projectID, distinctID = "proj-activity-recorded", "user-1"
+	now := time.Now().UTC().Truncate(time.Second)
+	sessionID := uuid.NewString()
+	testutil.InsertEvent(ctx, t, ch.Conn, uuid.NewString(), projectID, distinctID, "page_view",
+		sessionID, map[string]string{}, map[string]string{}, now)
+	day := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
+	if err := recordings.InsertChunks(ctx, ch.Conn, []recordings.ChunkRow{{
+		ProjectID: projectID, OrgID: "org-1", SessionDay: day, SessionID: sessionID, StreamID: uuid.NewString(),
+		DistinctID: distinctID, SessionStartedAt: now, StreamStartedAt: now, FirstEventAt: now, LastEventAt: now.Add(time.Minute),
+		Platform: "web", Trigger: "share", Counted: 1, ReceivedAt: now,
+	}}); err != nil {
+		t.Fatalf("insert recording chunk: %v", err)
+	}
+
+	srv := NewServer(ch.Conn, nil, dbread.New(pg.PgRO))
+	reqCtx := authn.SetInfo(ctx, &rpc.Principal{AuthType: rpc.AuthTypePrivateKey, Project: &dbread.Project{ID: projectID}})
+	resp, err := srv.GetProfileSessions(reqCtx, connect.NewRequest(&activityv1.GetProfileSessionsRequest{DistinctId: proto.String(distinctID)}))
+	if err != nil {
+		t.Fatalf("GetProfileSessions: %v", err)
+	}
+	if got := resp.Msg.GetSessions(); len(got) != 1 || !got[0].GetHasRecording() {
+		t.Fatalf("sessions: got %v, want one with has_recording", got)
 	}
 }

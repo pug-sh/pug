@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/pug-sh/pug/internal/core/events"
+	"github.com/pug-sh/pug/internal/core/recordings"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	"github.com/pug-sh/pug/internal/testutil"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -169,7 +170,7 @@ func TestGetProfileSessions_ResolvesAliases(t *testing.T) {
 	}
 }
 
-// A session straddling the anonymous→identified merge is one row, not two.
+// A session straddling the merge of anonymous into identified is one row, not two.
 func TestGetProfileSessions_SessionSpanningIdentities(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test")
@@ -452,7 +453,7 @@ func TestDecodeProfileSessionCursor_NonPositiveAccepted(t *testing.T) {
 	}
 }
 
-// Ties on the sort column are the common case — every single-event session ties on
+// Ties on the sort column are the common case: every single-event session ties on
 // both duration and event count. The cursor's (value, session_id) tuple is what keeps
 // a page boundary inside a run of them from dropping or repeating rows.
 func TestGetProfileSessions_PaginatesThroughTies(t *testing.T) {
@@ -666,5 +667,78 @@ func TestGetProfileSessions_TimeRange(t *testing.T) {
 		TimeRange: &commonv1.TimeRange{From: timestamppb.New(now.Add(-24 * time.Hour))},
 	}); err == nil {
 		t.Error("partial TimeRange: expected an error")
+	}
+}
+
+// seedRecording indexes one chunk of a recording of sessionID, as the recordings
+// index worker would.
+func seedRecording(ctx context.Context, t *testing.T, ch *testutil.TestClickHouse, projectID, sessionID string, at time.Time, counted bool) {
+	t.Helper()
+	var c uint8
+	if counted {
+		c = 1
+	}
+	day := time.Date(at.Year(), at.Month(), at.Day(), 0, 0, 0, 0, time.UTC)
+	if err := recordings.InsertChunks(ctx, ch.Conn, []recordings.ChunkRow{{
+		ProjectID: projectID, OrgID: "org-1", SessionDay: day, SessionID: sessionID, StreamID: uuid.NewString(),
+		DistinctID: "user-1", SessionStartedAt: at, StreamStartedAt: at, FirstEventAt: at, LastEventAt: at.Add(time.Minute),
+		Platform: "web", Trigger: "share", Counted: c, ReceivedAt: at,
+	}}); err != nil {
+		t.Fatalf("insert recording chunk: %v", err)
+	}
+}
+
+func TestProfileSessionsMarkRecordedSessions(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	ch := testutil.SetupClickHouse(t)
+	ctx := context.Background()
+	now := time.Now().UTC().Truncate(time.Second)
+	recorded, uncounted := uuid.NewString(), uuid.NewString()
+	seedSession(ctx, t, ch, "proj-1", "user-1", recorded, 5, now, nil)
+	seedSession(ctx, t, ch, "proj-1", "user-1", uncounted, 5, now.Add(-time.Hour), nil)
+	seedRecording(ctx, t, ch, "proj-1", recorded, now.Add(-time.Minute), true)
+	// Shorter than the project's minimum: stored, but not a recording.
+	seedRecording(ctx, t, ch, "proj-1", uncounted, now.Add(-time.Hour), false)
+	// The same session id in another project says nothing about this one's.
+	seedRecording(ctx, t, ch, "proj-2", uncounted, now.Add(-time.Hour), true)
+
+	sessions, _, err := events.NewReader(ch.Conn).GetProfileSessions(ctx, events.ProfileSessionsParams{ProjectID: "proj-1", DistinctID: "user-1"})
+	if err != nil {
+		t.Fatalf("GetProfileSessions: %v", err)
+	}
+	if got, want := sessionIDs(sessions), []string{recorded, uncounted}; !slices.Equal(got, want) {
+		t.Fatalf("sessions: got %v, want %v", got, want)
+	}
+	if !sessions[0].HasRecording || sessions[1].HasRecording {
+		t.Errorf("HasRecording: got %t, %t; want true, false", sessions[0].HasRecording, sessions[1].HasRecording)
+	}
+}
+
+// Marks are a convenience: a failing recordings lookup leaves the page unmarked
+// rather than failing it.
+func TestProfileSessionsListWhenTheRecordingLookupFails(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	ch := testutil.SetupClickHouse(t)
+	ctx := context.Background()
+	now := time.Now().UTC().Truncate(time.Second)
+	session := uuid.NewString()
+	seedSession(ctx, t, ch, "proj-1", "user-1", session, 5, now, nil)
+	if err := ch.Conn.Exec(ctx, "DROP TABLE recording_sessions_mv"); err != nil {
+		t.Fatalf("drop view: %v", err)
+	}
+	if err := ch.Conn.Exec(ctx, "DROP TABLE recording_sessions"); err != nil {
+		t.Fatalf("drop table: %v", err)
+	}
+
+	sessions, _, err := events.NewReader(ch.Conn).GetProfileSessions(ctx, events.ProfileSessionsParams{ProjectID: "proj-1", DistinctID: "user-1"})
+	if err != nil {
+		t.Fatalf("GetProfileSessions: %v", err)
+	}
+	if got := sessionIDs(sessions); !slices.Equal(got, []string{session}) || sessions[0].HasRecording {
+		t.Errorf("sessions: got %v (marked %t), want [%s] unmarked", got, len(sessions) > 0 && sessions[0].HasRecording, session)
 	}
 }

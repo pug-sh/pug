@@ -308,15 +308,16 @@ func (s *server) GetProfileSessions(
 	}
 	for i, sess := range sessions {
 		resp.Sessions[i] = &activityv1.ProfileSession{
-			SessionId:  proto.String(sess.SessionID),
-			StartedAt:  timestamppb.New(sess.StartedAt),
-			EndedAt:    timestamppb.New(sess.EndedAt),
-			EventCount: proto.Int64(sess.EventCount),
-			Browser:    proto.String(sess.Browser),
-			Os:         proto.String(sess.OS),
-			Device:     proto.String(sess.Device),
-			Platform:   proto.String(sess.Platform),
-			Bot:        proto.Bool(sess.Bot),
+			SessionId:    proto.String(sess.SessionID),
+			StartedAt:    timestamppb.New(sess.StartedAt),
+			EndedAt:      timestamppb.New(sess.EndedAt),
+			EventCount:   proto.Int64(sess.EventCount),
+			Browser:      proto.String(sess.Browser),
+			Os:           proto.String(sess.OS),
+			Device:       proto.String(sess.Device),
+			Platform:     proto.String(sess.Platform),
+			Bot:          proto.Bool(sess.Bot),
+			HasRecording: proto.Bool(sess.HasRecording),
 		}
 	}
 	if nextCursor != nil {

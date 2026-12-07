@@ -246,3 +246,33 @@ func EstimateSessions(ctx context.Context, ch driver.Conn, projectID string, sin
 	}
 	return int64(n), nil
 }
+
+// CountedSessions returns which of sessionIDs have a counted recording in the
+// project: the sessions the dashboard can open in replay.
+func CountedSessions(ctx context.Context, ch driver.Conn, projectID string, sessionIDs []string) (map[string]bool, error) {
+	out := make(map[string]bool)
+	if len(sessionIDs) == 0 {
+		return out, nil
+	}
+	rows, err := ch.Query(ctx, `
+		SELECT toString(session_id)
+		FROM recording_sessions
+		WHERE project_id = ? AND has(?, toString(session_id))
+		GROUP BY session_id
+		HAVING max(counted) = 1`, projectID, sessionIDs)
+	if err != nil {
+		return nil, fmt.Errorf("recordings: read counted sessions of project %s: %w", projectID, err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("recordings: scan counted session: %w", err)
+		}
+		out[id] = true
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("recordings: read counted sessions of project %s: %w", projectID, err)
+	}
+	return out, nil
+}
