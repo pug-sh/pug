@@ -48,7 +48,7 @@ func newAppsCmd() *cobra.Command {
 	verify := appClaimCommand("verify", "Confirm the assigned verifier has access to the exact app",
 		func(ctx context.Context, svc *appverification.Service, cmd *cobra.Command, args []string) (appverification.Claim, error) {
 			return svc.Verify(ctx, args[0], args[1], actor, func(ctx context.Context, claim appverification.Claim) (string, error) {
-				input, err := readAppCredential(cmd.InOrStdin(), credentialFile)
+				input, err := readAppCredential(ctx, cmd.InOrStdin(), credentialFile)
 				if err != nil {
 					return "", err
 				}
@@ -119,10 +119,33 @@ func appClaimCommand(name, description string, action func(context.Context, *app
 	}
 }
 
-func readAppCredential(stdin io.Reader, filename string) ([]byte, error) {
+// readAppCredential reads the verifier credential from a file, or from stdin
+// for "-". The command turns Ctrl-C into a canceled ctx, and this returns then
+// even while stdin is open with nothing to read. Nothing here can end a read
+// that stdin leaves waiting, so the worker stays in it until the process exits,
+// which happens as soon as the command returns.
+func readAppCredential(ctx context.Context, stdin io.Reader, filename string) ([]byte, error) {
 	if filename == "" {
 		return nil, errors.New("credential file is required")
 	}
+	type result struct {
+		raw []byte
+		err error
+	}
+	read := make(chan result, 1) // buffered: a read that ends after a cancel never blocks its worker
+	go func() {
+		raw, err := loadAppCredential(stdin, filename)
+		read <- result{raw, err}
+	}()
+	select {
+	case r := <-read:
+		return r.raw, r.err
+	case <-ctx.Done():
+		return nil, fmt.Errorf("read verifier credential: %w", ctx.Err())
+	}
+}
+
+func loadAppCredential(stdin io.Reader, filename string) ([]byte, error) {
 	input := stdin
 	if filename != "-" {
 		file, err := os.Open(filename) //nolint:gosec // The local operator explicitly selects the credential path.
