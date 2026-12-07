@@ -55,6 +55,7 @@ const (
 	// Project-data resources, their org resolved from the x-project-id project.
 	// viewer holds read on each, member full CRUD. The API-key path is a deliberate
 	// no-op (coarse project scope).
+	ResourceAudience  Resource = "audience"
 	ResourceDashboard Resource = "dashboard"
 	ResourceInsight   Resource = "insight"
 	ResourceActivity  Resource = "activity"
@@ -75,7 +76,7 @@ const (
 var allResources = []Resource{
 	ResourceOrg, ResourceMember, ResourceInvitation, ResourceEmailProvider,
 	ResourceProject, ResourceDomain, ResourceUsage, ResourceBilling, ResourceAPIKey,
-	ResourceDashboard, ResourceInsight, ResourceActivity, ResourceProfile,
+	ResourceAudience, ResourceDashboard, ResourceInsight, ResourceActivity, ResourceProfile,
 }
 
 var allActions = []Action{ActionCreate, ActionRead, ActionUpdate, ActionDelete}

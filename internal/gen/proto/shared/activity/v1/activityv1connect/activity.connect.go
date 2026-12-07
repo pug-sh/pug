@@ -65,6 +65,15 @@ type ActivityServiceClient interface {
 	GetActivityFeed(context.Context, *connect.Request[v1.GetActivityFeedRequest]) (*connect.Response[v1.GetActivityFeedResponse], error)
 	// GetEventExplorer returns a paginated, filterable list of events across all users
 	// in a project. Does not resolve aliases.
+	// Newest first unless sort or sort_direction says otherwise. Every sort is
+	// descending unless sort_direction is ascending, so an event-name sort runs
+	// from z to a. Only the time order pages: a sort by event name or by a
+	// system property returns up to page_size events, which must then be 200 or
+	// less, and no next_page_token. A property sort names a system property
+	// stored in its own column, such as $country or $browser, with source
+	// PROPERTY_SOURCE_AUTO. Sorting by $url, $pathname, $referrer, $pageTitle,
+	// $browserVersion, $city or $osVersion also needs a time_range of at most
+	// 361 hours, long enough for the last 14 days counted from a local midnight.
 	// Traffic tagged as a bot at ingest is excluded unless include_bots is true.
 	GetEventExplorer(context.Context, *connect.Request[v1.GetEventExplorerRequest]) (*connect.Response[v1.GetEventExplorerResponse], error)
 	// GetFilterSchema returns event names, property keys, and profile property keys for filter UIs.
@@ -82,14 +91,14 @@ type ActivityServiceClient interface {
 	GetActivityHeatmap(context.Context, *connect.Request[v1.GetActivityHeatmapRequest]) (*connect.Response[v1.GetActivityHeatmapResponse], error)
 	// GetProfileSessions returns a paginated list of one user profile's sessions,
 	// newest first unless sort says otherwise. Requires that user's distinct_id (the
-	// pug profile id a profile lookup gives you). Sessions are aggregated server-side
-	// — one row per session with its start, end, event count and device context — so
+	// pug profile id a profile lookup gives you). Sessions are aggregated server-side,
+	// one row per session with its start, end, event count and device context, so
 	// a profile with more events than any one page can hold still lists every
 	// session, with exact durations and counts. Resolves profile aliases so merged anonymous events are
 	// included.
 	// To page, send the previous response's next_page_token back as page_token; an
 	// empty next_page_token means there are no more pages. A token is only valid for
-	// the sort it was issued under — to change sort, start again with no page_token.
+	// the sort it was issued under: to change sort, start again with no page_token.
 	// sort defaults to PROFILE_SESSION_SORT_STARTED_AT and every sort is descending,
 	// so DURATION lists the longest sessions first and EVENT_COUNT the busiest.
 	// Traffic tagged as a bot at ingest is excluded unless include_bots is true, and
@@ -101,7 +110,7 @@ type ActivityServiceClient interface {
 	// Resolves aliases so merged anonymous events are included.
 	// Traffic tagged as a bot at ingest is excluded unless include_bots is true, so a
 	// profile whose events are all bot-tagged omits stats entirely and returns no heatmap
-	// days — not a NotFound, and profile properties are still returned.
+	// days. That is not a NotFound, and profile properties are still returned.
 	GetProfileStats(context.Context, *connect.Request[v1.GetProfileStatsRequest]) (*connect.Response[v1.GetProfileStatsResponse], error)
 }
 
@@ -215,6 +224,15 @@ type ActivityServiceHandler interface {
 	GetActivityFeed(context.Context, *connect.Request[v1.GetActivityFeedRequest]) (*connect.Response[v1.GetActivityFeedResponse], error)
 	// GetEventExplorer returns a paginated, filterable list of events across all users
 	// in a project. Does not resolve aliases.
+	// Newest first unless sort or sort_direction says otherwise. Every sort is
+	// descending unless sort_direction is ascending, so an event-name sort runs
+	// from z to a. Only the time order pages: a sort by event name or by a
+	// system property returns up to page_size events, which must then be 200 or
+	// less, and no next_page_token. A property sort names a system property
+	// stored in its own column, such as $country or $browser, with source
+	// PROPERTY_SOURCE_AUTO. Sorting by $url, $pathname, $referrer, $pageTitle,
+	// $browserVersion, $city or $osVersion also needs a time_range of at most
+	// 361 hours, long enough for the last 14 days counted from a local midnight.
 	// Traffic tagged as a bot at ingest is excluded unless include_bots is true.
 	GetEventExplorer(context.Context, *connect.Request[v1.GetEventExplorerRequest]) (*connect.Response[v1.GetEventExplorerResponse], error)
 	// GetFilterSchema returns event names, property keys, and profile property keys for filter UIs.
@@ -232,14 +250,14 @@ type ActivityServiceHandler interface {
 	GetActivityHeatmap(context.Context, *connect.Request[v1.GetActivityHeatmapRequest]) (*connect.Response[v1.GetActivityHeatmapResponse], error)
 	// GetProfileSessions returns a paginated list of one user profile's sessions,
 	// newest first unless sort says otherwise. Requires that user's distinct_id (the
-	// pug profile id a profile lookup gives you). Sessions are aggregated server-side
-	// — one row per session with its start, end, event count and device context — so
+	// pug profile id a profile lookup gives you). Sessions are aggregated server-side,
+	// one row per session with its start, end, event count and device context, so
 	// a profile with more events than any one page can hold still lists every
 	// session, with exact durations and counts. Resolves profile aliases so merged anonymous events are
 	// included.
 	// To page, send the previous response's next_page_token back as page_token; an
 	// empty next_page_token means there are no more pages. A token is only valid for
-	// the sort it was issued under — to change sort, start again with no page_token.
+	// the sort it was issued under: to change sort, start again with no page_token.
 	// sort defaults to PROFILE_SESSION_SORT_STARTED_AT and every sort is descending,
 	// so DURATION lists the longest sessions first and EVENT_COUNT the busiest.
 	// Traffic tagged as a bot at ingest is excluded unless include_bots is true, and
@@ -251,7 +269,7 @@ type ActivityServiceHandler interface {
 	// Resolves aliases so merged anonymous events are included.
 	// Traffic tagged as a bot at ingest is excluded unless include_bots is true, so a
 	// profile whose events are all bot-tagged omits stats entirely and returns no heatmap
-	// days — not a NotFound, and profile properties are still returned.
+	// days. That is not a NotFound, and profile properties are still returned.
 	GetProfileStats(context.Context, *connect.Request[v1.GetProfileStatsRequest]) (*connect.Response[v1.GetProfileStatsResponse], error)
 }
 
