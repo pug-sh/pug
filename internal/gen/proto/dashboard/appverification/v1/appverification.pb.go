@@ -12,7 +12,6 @@ import (
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
-	sync "sync"
 	unsafe "unsafe"
 )
 
@@ -65,11 +64,6 @@ func (StoreProvider) Type() protoreflect.EnumType {
 
 func (x StoreProvider) Number() protoreflect.EnumNumber {
 	return protoreflect.EnumNumber(x)
-}
-
-// Deprecated: Use StoreProvider.Descriptor instead.
-func (StoreProvider) EnumDescriptor() ([]byte, []int) {
-	return file_dashboard_appverification_v1_appverification_proto_rawDescGZIP(), []int{0}
 }
 
 type ClaimState int32
@@ -125,28 +119,22 @@ func (x ClaimState) Number() protoreflect.EnumNumber {
 	return protoreflect.EnumNumber(x)
 }
 
-// Deprecated: Use ClaimState.Descriptor instead.
-func (ClaimState) EnumDescriptor() ([]byte, []int) {
-	return file_dashboard_appverification_v1_appverification_proto_rawDescGZIP(), []int{1}
-}
-
 type AppClaim struct {
-	state     protoimpl.MessageState `protogen:"open.v1"`
-	Id        *string                `protobuf:"bytes,1,opt,name=id" json:"id,omitempty"`
-	ProjectId *string                `protobuf:"bytes,2,opt,name=project_id,json=projectId" json:"project_id,omitempty"`
-	Provider  *StoreProvider         `protobuf:"varint,3,opt,name=provider,enum=dashboard.appverification.v1.StoreProvider" json:"provider,omitempty"`
-	// The canonical Android application ID or numeric App Store ID.
-	AppId      *string                `protobuf:"bytes,4,opt,name=app_id,json=appId" json:"app_id,omitempty"`
-	State      *ClaimState            `protobuf:"varint,5,opt,name=state,enum=dashboard.appverification.v1.ClaimState" json:"state,omitempty"`
-	CreateTime *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=create_time,json=createTime" json:"create_time,omitempty"`
-	ExpireTime *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=expire_time,json=expireTime" json:"expire_time,omitempty"`
-	VerifyTime *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=verify_time,json=verifyTime" json:"verify_time,omitempty"`
-	// The bundle ID returned by App Store Connect after verification.
-	BundleId *string `protobuf:"bytes,9,opt,name=bundle_id,json=bundleId" json:"bundle_id,omitempty"`
-	// Available while Pug is waiting for the store invitation.
-	StoreInvitation *StoreInvitation `protobuf:"bytes,10,opt,name=store_invitation,json=storeInvitation" json:"store_invitation,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	state                      protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Id              *string                `protobuf:"bytes,1,opt,name=id"`
+	xxx_hidden_ProjectId       *string                `protobuf:"bytes,2,opt,name=project_id,json=projectId"`
+	xxx_hidden_Provider        StoreProvider          `protobuf:"varint,3,opt,name=provider,enum=dashboard.appverification.v1.StoreProvider"`
+	xxx_hidden_AppId           *string                `protobuf:"bytes,4,opt,name=app_id,json=appId"`
+	xxx_hidden_State           ClaimState             `protobuf:"varint,5,opt,name=state,enum=dashboard.appverification.v1.ClaimState"`
+	xxx_hidden_CreateTime      *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=create_time,json=createTime"`
+	xxx_hidden_ExpireTime      *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=expire_time,json=expireTime"`
+	xxx_hidden_VerifyTime      *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=verify_time,json=verifyTime"`
+	xxx_hidden_BundleId        *string                `protobuf:"bytes,9,opt,name=bundle_id,json=bundleId"`
+	xxx_hidden_StoreInvitation *StoreInvitation       `protobuf:"bytes,10,opt,name=store_invitation,json=storeInvitation"`
+	XXX_raceDetectHookData     protoimpl.RaceDetectHookData
+	XXX_presence               [1]uint32
+	unknownFields              protoimpl.UnknownFields
+	sizeCache                  protoimpl.SizeCache
 }
 
 func (x *AppClaim) Reset() {
@@ -174,87 +162,315 @@ func (x *AppClaim) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use AppClaim.ProtoReflect.Descriptor instead.
-func (*AppClaim) Descriptor() ([]byte, []int) {
-	return file_dashboard_appverification_v1_appverification_proto_rawDescGZIP(), []int{0}
-}
-
 func (x *AppClaim) GetId() string {
-	if x != nil && x.Id != nil {
-		return *x.Id
+	if x != nil {
+		if x.xxx_hidden_Id != nil {
+			return *x.xxx_hidden_Id
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *AppClaim) GetProjectId() string {
-	if x != nil && x.ProjectId != nil {
-		return *x.ProjectId
+	if x != nil {
+		if x.xxx_hidden_ProjectId != nil {
+			return *x.xxx_hidden_ProjectId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *AppClaim) GetProvider() StoreProvider {
-	if x != nil && x.Provider != nil {
-		return *x.Provider
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 2) {
+			return x.xxx_hidden_Provider
+		}
 	}
 	return StoreProvider_STORE_PROVIDER_UNSPECIFIED
 }
 
 func (x *AppClaim) GetAppId() string {
-	if x != nil && x.AppId != nil {
-		return *x.AppId
+	if x != nil {
+		if x.xxx_hidden_AppId != nil {
+			return *x.xxx_hidden_AppId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *AppClaim) GetState() ClaimState {
-	if x != nil && x.State != nil {
-		return *x.State
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 4) {
+			return x.xxx_hidden_State
+		}
 	}
 	return ClaimState_CLAIM_STATE_UNSPECIFIED
 }
 
 func (x *AppClaim) GetCreateTime() *timestamppb.Timestamp {
 	if x != nil {
-		return x.CreateTime
+		return x.xxx_hidden_CreateTime
 	}
 	return nil
 }
 
 func (x *AppClaim) GetExpireTime() *timestamppb.Timestamp {
 	if x != nil {
-		return x.ExpireTime
+		return x.xxx_hidden_ExpireTime
 	}
 	return nil
 }
 
 func (x *AppClaim) GetVerifyTime() *timestamppb.Timestamp {
 	if x != nil {
-		return x.VerifyTime
+		return x.xxx_hidden_VerifyTime
 	}
 	return nil
 }
 
 func (x *AppClaim) GetBundleId() string {
-	if x != nil && x.BundleId != nil {
-		return *x.BundleId
+	if x != nil {
+		if x.xxx_hidden_BundleId != nil {
+			return *x.xxx_hidden_BundleId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *AppClaim) GetStoreInvitation() *StoreInvitation {
 	if x != nil {
-		return x.StoreInvitation
+		return x.xxx_hidden_StoreInvitation
 	}
 	return nil
 }
 
+func (x *AppClaim) SetId(v string) {
+	x.xxx_hidden_Id = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 10)
+}
+
+func (x *AppClaim) SetProjectId(v string) {
+	x.xxx_hidden_ProjectId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 10)
+}
+
+func (x *AppClaim) SetProvider(v StoreProvider) {
+	x.xxx_hidden_Provider = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 10)
+}
+
+func (x *AppClaim) SetAppId(v string) {
+	x.xxx_hidden_AppId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 10)
+}
+
+func (x *AppClaim) SetState(v ClaimState) {
+	x.xxx_hidden_State = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 10)
+}
+
+func (x *AppClaim) SetCreateTime(v *timestamppb.Timestamp) {
+	x.xxx_hidden_CreateTime = v
+}
+
+func (x *AppClaim) SetExpireTime(v *timestamppb.Timestamp) {
+	x.xxx_hidden_ExpireTime = v
+}
+
+func (x *AppClaim) SetVerifyTime(v *timestamppb.Timestamp) {
+	x.xxx_hidden_VerifyTime = v
+}
+
+func (x *AppClaim) SetBundleId(v string) {
+	x.xxx_hidden_BundleId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 8, 10)
+}
+
+func (x *AppClaim) SetStoreInvitation(v *StoreInvitation) {
+	x.xxx_hidden_StoreInvitation = v
+}
+
+func (x *AppClaim) HasId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *AppClaim) HasProjectId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *AppClaim) HasProvider() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *AppClaim) HasAppId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *AppClaim) HasState() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
+func (x *AppClaim) HasCreateTime() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_CreateTime != nil
+}
+
+func (x *AppClaim) HasExpireTime() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_ExpireTime != nil
+}
+
+func (x *AppClaim) HasVerifyTime() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_VerifyTime != nil
+}
+
+func (x *AppClaim) HasBundleId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 8)
+}
+
+func (x *AppClaim) HasStoreInvitation() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_StoreInvitation != nil
+}
+
+func (x *AppClaim) ClearId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Id = nil
+}
+
+func (x *AppClaim) ClearProjectId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_ProjectId = nil
+}
+
+func (x *AppClaim) ClearProvider() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_Provider = StoreProvider_STORE_PROVIDER_UNSPECIFIED
+}
+
+func (x *AppClaim) ClearAppId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_AppId = nil
+}
+
+func (x *AppClaim) ClearState() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_State = ClaimState_CLAIM_STATE_UNSPECIFIED
+}
+
+func (x *AppClaim) ClearCreateTime() {
+	x.xxx_hidden_CreateTime = nil
+}
+
+func (x *AppClaim) ClearExpireTime() {
+	x.xxx_hidden_ExpireTime = nil
+}
+
+func (x *AppClaim) ClearVerifyTime() {
+	x.xxx_hidden_VerifyTime = nil
+}
+
+func (x *AppClaim) ClearBundleId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 8)
+	x.xxx_hidden_BundleId = nil
+}
+
+func (x *AppClaim) ClearStoreInvitation() {
+	x.xxx_hidden_StoreInvitation = nil
+}
+
+type AppClaim_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Id        *string
+	ProjectId *string
+	Provider  *StoreProvider
+	// The canonical Android application ID or numeric App Store ID.
+	AppId      *string
+	State      *ClaimState
+	CreateTime *timestamppb.Timestamp
+	ExpireTime *timestamppb.Timestamp
+	VerifyTime *timestamppb.Timestamp
+	// The bundle ID returned by App Store Connect after verification.
+	BundleId *string
+	// Available while Pug is waiting for the store invitation.
+	StoreInvitation *StoreInvitation
+}
+
+func (b0 AppClaim_builder) Build() *AppClaim {
+	m0 := &AppClaim{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Id != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 10)
+		x.xxx_hidden_Id = b.Id
+	}
+	if b.ProjectId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 10)
+		x.xxx_hidden_ProjectId = b.ProjectId
+	}
+	if b.Provider != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 10)
+		x.xxx_hidden_Provider = *b.Provider
+	}
+	if b.AppId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 10)
+		x.xxx_hidden_AppId = b.AppId
+	}
+	if b.State != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 10)
+		x.xxx_hidden_State = *b.State
+	}
+	x.xxx_hidden_CreateTime = b.CreateTime
+	x.xxx_hidden_ExpireTime = b.ExpireTime
+	x.xxx_hidden_VerifyTime = b.VerifyTime
+	if b.BundleId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 8, 10)
+		x.xxx_hidden_BundleId = b.BundleId
+	}
+	x.xxx_hidden_StoreInvitation = b.StoreInvitation
+	return m0
+}
+
 type StoreInvitation struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Email         *string                `protobuf:"bytes,1,opt,name=email" json:"email,omitempty"`
-	Instructions  *string                `protobuf:"bytes,2,opt,name=instructions" json:"instructions,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                   protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Email        *string                `protobuf:"bytes,1,opt,name=email"`
+	xxx_hidden_Instructions *string                `protobuf:"bytes,2,opt,name=instructions"`
+	XXX_raceDetectHookData  protoimpl.RaceDetectHookData
+	XXX_presence            [1]uint32
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
 }
 
 func (x *StoreInvitation) Reset() {
@@ -282,33 +498,90 @@ func (x *StoreInvitation) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use StoreInvitation.ProtoReflect.Descriptor instead.
-func (*StoreInvitation) Descriptor() ([]byte, []int) {
-	return file_dashboard_appverification_v1_appverification_proto_rawDescGZIP(), []int{1}
-}
-
 func (x *StoreInvitation) GetEmail() string {
-	if x != nil && x.Email != nil {
-		return *x.Email
+	if x != nil {
+		if x.xxx_hidden_Email != nil {
+			return *x.xxx_hidden_Email
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *StoreInvitation) GetInstructions() string {
-	if x != nil && x.Instructions != nil {
-		return *x.Instructions
+	if x != nil {
+		if x.xxx_hidden_Instructions != nil {
+			return *x.xxx_hidden_Instructions
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *StoreInvitation) SetEmail(v string) {
+	x.xxx_hidden_Email = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *StoreInvitation) SetInstructions(v string) {
+	x.xxx_hidden_Instructions = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *StoreInvitation) HasEmail() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *StoreInvitation) HasInstructions() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *StoreInvitation) ClearEmail() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Email = nil
+}
+
+func (x *StoreInvitation) ClearInstructions() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Instructions = nil
+}
+
+type StoreInvitation_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Email        *string
+	Instructions *string
+}
+
+func (b0 StoreInvitation_builder) Build() *StoreInvitation {
+	m0 := &StoreInvitation{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Email != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_Email = b.Email
+	}
+	if b.Instructions != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_Instructions = b.Instructions
+	}
+	return m0
+}
+
 type CreateRequest struct {
-	state    protoimpl.MessageState `protogen:"open.v1"`
-	Provider *StoreProvider         `protobuf:"varint,1,opt,name=provider,enum=dashboard.appverification.v1.StoreProvider" json:"provider,omitempty"`
-	// An Android application ID, numeric App Store ID, or listing URL for the
-	// chosen store.
-	AppIdOrUrl    *string `protobuf:"bytes,2,opt,name=app_id_or_url,json=appIdOrUrl" json:"app_id_or_url,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Provider    StoreProvider          `protobuf:"varint,1,opt,name=provider,enum=dashboard.appverification.v1.StoreProvider"`
+	xxx_hidden_AppIdOrUrl  *string                `protobuf:"bytes,2,opt,name=app_id_or_url,json=appIdOrUrl"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *CreateRequest) Reset() {
@@ -336,30 +609,88 @@ func (x *CreateRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use CreateRequest.ProtoReflect.Descriptor instead.
-func (*CreateRequest) Descriptor() ([]byte, []int) {
-	return file_dashboard_appverification_v1_appverification_proto_rawDescGZIP(), []int{2}
-}
-
 func (x *CreateRequest) GetProvider() StoreProvider {
-	if x != nil && x.Provider != nil {
-		return *x.Provider
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 0) {
+			return x.xxx_hidden_Provider
+		}
 	}
 	return StoreProvider_STORE_PROVIDER_UNSPECIFIED
 }
 
 func (x *CreateRequest) GetAppIdOrUrl() string {
-	if x != nil && x.AppIdOrUrl != nil {
-		return *x.AppIdOrUrl
+	if x != nil {
+		if x.xxx_hidden_AppIdOrUrl != nil {
+			return *x.xxx_hidden_AppIdOrUrl
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *CreateRequest) SetProvider(v StoreProvider) {
+	x.xxx_hidden_Provider = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *CreateRequest) SetAppIdOrUrl(v string) {
+	x.xxx_hidden_AppIdOrUrl = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *CreateRequest) HasProvider() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *CreateRequest) HasAppIdOrUrl() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *CreateRequest) ClearProvider() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Provider = StoreProvider_STORE_PROVIDER_UNSPECIFIED
+}
+
+func (x *CreateRequest) ClearAppIdOrUrl() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_AppIdOrUrl = nil
+}
+
+type CreateRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Provider *StoreProvider
+	// An Android application ID, numeric App Store ID, or listing URL for the
+	// chosen store.
+	AppIdOrUrl *string
+}
+
+func (b0 CreateRequest_builder) Build() *CreateRequest {
+	m0 := &CreateRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Provider != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_Provider = *b.Provider
+	}
+	if b.AppIdOrUrl != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_AppIdOrUrl = b.AppIdOrUrl
+	}
+	return m0
+}
+
 type CreateResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Claim         *AppClaim              `protobuf:"bytes,1,opt,name=claim" json:"claim,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state            protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Claim *AppClaim              `protobuf:"bytes,1,opt,name=claim"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *CreateResponse) Reset() {
@@ -387,23 +718,49 @@ func (x *CreateResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use CreateResponse.ProtoReflect.Descriptor instead.
-func (*CreateResponse) Descriptor() ([]byte, []int) {
-	return file_dashboard_appverification_v1_appverification_proto_rawDescGZIP(), []int{3}
-}
-
 func (x *CreateResponse) GetClaim() *AppClaim {
 	if x != nil {
-		return x.Claim
+		return x.xxx_hidden_Claim
 	}
 	return nil
 }
 
+func (x *CreateResponse) SetClaim(v *AppClaim) {
+	x.xxx_hidden_Claim = v
+}
+
+func (x *CreateResponse) HasClaim() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Claim != nil
+}
+
+func (x *CreateResponse) ClearClaim() {
+	x.xxx_hidden_Claim = nil
+}
+
+type CreateResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Claim *AppClaim
+}
+
+func (b0 CreateResponse_builder) Build() *CreateResponse {
+	m0 := &CreateResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Claim = b.Claim
+	return m0
+}
+
 type GetRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ClaimId       *string                `protobuf:"bytes,1,opt,name=claim_id,json=claimId" json:"claim_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_ClaimId     *string                `protobuf:"bytes,1,opt,name=claim_id,json=claimId"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *GetRequest) Reset() {
@@ -431,23 +788,55 @@ func (x *GetRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use GetRequest.ProtoReflect.Descriptor instead.
-func (*GetRequest) Descriptor() ([]byte, []int) {
-	return file_dashboard_appverification_v1_appverification_proto_rawDescGZIP(), []int{4}
-}
-
 func (x *GetRequest) GetClaimId() string {
-	if x != nil && x.ClaimId != nil {
-		return *x.ClaimId
+	if x != nil {
+		if x.xxx_hidden_ClaimId != nil {
+			return *x.xxx_hidden_ClaimId
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *GetRequest) SetClaimId(v string) {
+	x.xxx_hidden_ClaimId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 1)
+}
+
+func (x *GetRequest) HasClaimId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *GetRequest) ClearClaimId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_ClaimId = nil
+}
+
+type GetRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	ClaimId *string
+}
+
+func (b0 GetRequest_builder) Build() *GetRequest {
+	m0 := &GetRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.ClaimId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 1)
+		x.xxx_hidden_ClaimId = b.ClaimId
+	}
+	return m0
+}
+
 type GetResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Claim         *AppClaim              `protobuf:"bytes,1,opt,name=claim" json:"claim,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state            protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Claim *AppClaim              `protobuf:"bytes,1,opt,name=claim"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *GetResponse) Reset() {
@@ -475,26 +864,50 @@ func (x *GetResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use GetResponse.ProtoReflect.Descriptor instead.
-func (*GetResponse) Descriptor() ([]byte, []int) {
-	return file_dashboard_appverification_v1_appverification_proto_rawDescGZIP(), []int{5}
-}
-
 func (x *GetResponse) GetClaim() *AppClaim {
 	if x != nil {
-		return x.Claim
+		return x.xxx_hidden_Claim
 	}
 	return nil
 }
 
+func (x *GetResponse) SetClaim(v *AppClaim) {
+	x.xxx_hidden_Claim = v
+}
+
+func (x *GetResponse) HasClaim() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Claim != nil
+}
+
+func (x *GetResponse) ClearClaim() {
+	x.xxx_hidden_Claim = nil
+}
+
+type GetResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Claim *AppClaim
+}
+
+func (b0 GetResponse_builder) Build() *GetResponse {
+	m0 := &GetResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Claim = b.Claim
+	return m0
+}
+
 type ListRequest struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Defaults to 50. The maximum is 100.
-	PageSize *int32 `protobuf:"varint,1,opt,name=page_size,json=pageSize" json:"page_size,omitempty"`
-	// Pass next_page_token from the previous response. Empty for the first page.
-	PageToken     *string `protobuf:"bytes,2,opt,name=page_token,json=pageToken" json:"page_token,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_PageSize    int32                  `protobuf:"varint,1,opt,name=page_size,json=pageSize"`
+	xxx_hidden_PageToken   *string                `protobuf:"bytes,2,opt,name=page_token,json=pageToken"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *ListRequest) Reset() {
@@ -522,32 +935,89 @@ func (x *ListRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ListRequest.ProtoReflect.Descriptor instead.
-func (*ListRequest) Descriptor() ([]byte, []int) {
-	return file_dashboard_appverification_v1_appverification_proto_rawDescGZIP(), []int{6}
-}
-
 func (x *ListRequest) GetPageSize() int32 {
-	if x != nil && x.PageSize != nil {
-		return *x.PageSize
+	if x != nil {
+		return x.xxx_hidden_PageSize
 	}
 	return 0
 }
 
 func (x *ListRequest) GetPageToken() string {
-	if x != nil && x.PageToken != nil {
-		return *x.PageToken
+	if x != nil {
+		if x.xxx_hidden_PageToken != nil {
+			return *x.xxx_hidden_PageToken
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *ListRequest) SetPageSize(v int32) {
+	x.xxx_hidden_PageSize = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *ListRequest) SetPageToken(v string) {
+	x.xxx_hidden_PageToken = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *ListRequest) HasPageSize() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *ListRequest) HasPageToken() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *ListRequest) ClearPageSize() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_PageSize = 0
+}
+
+func (x *ListRequest) ClearPageToken() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_PageToken = nil
+}
+
+type ListRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// Defaults to 50. The maximum is 100.
+	PageSize *int32
+	// Pass next_page_token from the previous response. Empty for the first page.
+	PageToken *string
+}
+
+func (b0 ListRequest_builder) Build() *ListRequest {
+	m0 := &ListRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.PageSize != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_PageSize = *b.PageSize
+	}
+	if b.PageToken != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_PageToken = b.PageToken
+	}
+	return m0
+}
+
 type ListResponse struct {
-	state  protoimpl.MessageState `protogen:"open.v1"`
-	Claims []*AppClaim            `protobuf:"bytes,1,rep,name=claims" json:"claims,omitempty"`
-	// Empty when there are no further claims.
-	NextPageToken *string `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken" json:"next_page_token,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                    protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Claims        *[]*AppClaim           `protobuf:"bytes,1,rep,name=claims"`
+	xxx_hidden_NextPageToken *string                `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken"`
+	XXX_raceDetectHookData   protoimpl.RaceDetectHookData
+	XXX_presence             [1]uint32
+	unknownFields            protoimpl.UnknownFields
+	sizeCache                protoimpl.SizeCache
 }
 
 func (x *ListResponse) Reset() {
@@ -575,30 +1045,73 @@ func (x *ListResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ListResponse.ProtoReflect.Descriptor instead.
-func (*ListResponse) Descriptor() ([]byte, []int) {
-	return file_dashboard_appverification_v1_appverification_proto_rawDescGZIP(), []int{7}
-}
-
 func (x *ListResponse) GetClaims() []*AppClaim {
 	if x != nil {
-		return x.Claims
+		if x.xxx_hidden_Claims != nil {
+			return *x.xxx_hidden_Claims
+		}
 	}
 	return nil
 }
 
 func (x *ListResponse) GetNextPageToken() string {
-	if x != nil && x.NextPageToken != nil {
-		return *x.NextPageToken
+	if x != nil {
+		if x.xxx_hidden_NextPageToken != nil {
+			return *x.xxx_hidden_NextPageToken
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *ListResponse) SetClaims(v []*AppClaim) {
+	x.xxx_hidden_Claims = &v
+}
+
+func (x *ListResponse) SetNextPageToken(v string) {
+	x.xxx_hidden_NextPageToken = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *ListResponse) HasNextPageToken() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *ListResponse) ClearNextPageToken() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_NextPageToken = nil
+}
+
+type ListResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Claims []*AppClaim
+	// Empty when there are no further claims.
+	NextPageToken *string
+}
+
+func (b0 ListResponse_builder) Build() *ListResponse {
+	m0 := &ListResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Claims = &b.Claims
+	if b.NextPageToken != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_NextPageToken = b.NextPageToken
+	}
+	return m0
+}
+
 type RevokeRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ClaimId       *string                `protobuf:"bytes,1,opt,name=claim_id,json=claimId" json:"claim_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_ClaimId     *string                `protobuf:"bytes,1,opt,name=claim_id,json=claimId"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *RevokeRequest) Reset() {
@@ -626,23 +1139,55 @@ func (x *RevokeRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use RevokeRequest.ProtoReflect.Descriptor instead.
-func (*RevokeRequest) Descriptor() ([]byte, []int) {
-	return file_dashboard_appverification_v1_appverification_proto_rawDescGZIP(), []int{8}
-}
-
 func (x *RevokeRequest) GetClaimId() string {
-	if x != nil && x.ClaimId != nil {
-		return *x.ClaimId
+	if x != nil {
+		if x.xxx_hidden_ClaimId != nil {
+			return *x.xxx_hidden_ClaimId
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *RevokeRequest) SetClaimId(v string) {
+	x.xxx_hidden_ClaimId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 1)
+}
+
+func (x *RevokeRequest) HasClaimId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *RevokeRequest) ClearClaimId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_ClaimId = nil
+}
+
+type RevokeRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	ClaimId *string
+}
+
+func (b0 RevokeRequest_builder) Build() *RevokeRequest {
+	m0 := &RevokeRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.ClaimId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 1)
+		x.xxx_hidden_ClaimId = b.ClaimId
+	}
+	return m0
+}
+
 type RevokeResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Claim         *AppClaim              `protobuf:"bytes,1,opt,name=claim" json:"claim,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state            protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Claim *AppClaim              `protobuf:"bytes,1,opt,name=claim"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *RevokeResponse) Reset() {
@@ -670,23 +1215,47 @@ func (x *RevokeResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use RevokeResponse.ProtoReflect.Descriptor instead.
-func (*RevokeResponse) Descriptor() ([]byte, []int) {
-	return file_dashboard_appverification_v1_appverification_proto_rawDescGZIP(), []int{9}
-}
-
 func (x *RevokeResponse) GetClaim() *AppClaim {
 	if x != nil {
-		return x.Claim
+		return x.xxx_hidden_Claim
 	}
 	return nil
+}
+
+func (x *RevokeResponse) SetClaim(v *AppClaim) {
+	x.xxx_hidden_Claim = v
+}
+
+func (x *RevokeResponse) HasClaim() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Claim != nil
+}
+
+func (x *RevokeResponse) ClearClaim() {
+	x.xxx_hidden_Claim = nil
+}
+
+type RevokeResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Claim *AppClaim
+}
+
+func (b0 RevokeResponse_builder) Build() *RevokeResponse {
+	m0 := &RevokeResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Claim = b.Claim
+	return m0
 }
 
 var File_dashboard_appverification_v1_appverification_proto protoreflect.FileDescriptor
 
 const file_dashboard_appverification_v1_appverification_proto_rawDesc = "" +
 	"\n" +
-	"2dashboard/appverification/v1/appverification.proto\x12\x1cdashboard.appverification.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x87\x04\n" +
+	"2dashboard/appverification/v1/appverification.proto\x12\x1cdashboard.appverification.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x89\x04\n" +
 	"\bAppClaim\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1d\n" +
 	"\n" +
@@ -702,38 +1271,38 @@ const file_dashboard_appverification_v1_appverification_proto_rawDesc = "" +
 	"verifyTime\x12\x1b\n" +
 	"\tbundle_id\x18\t \x01(\tR\bbundleId\x12X\n" +
 	"\x10store_invitation\x18\n" +
-	" \x01(\v2-.dashboard.appverification.v1.StoreInvitationR\x0fstoreInvitation\"K\n" +
+	" \x01(\v2-.dashboard.appverification.v1.StoreInvitationR\x0fstoreInvitationX\x02\"M\n" +
 	"\x0fStoreInvitation\x12\x14\n" +
 	"\x05email\x18\x01 \x01(\tR\x05email\x12\"\n" +
-	"\finstructions\x18\x02 \x01(\tR\finstructions\"\x93\x01\n" +
+	"\finstructions\x18\x02 \x01(\tR\finstructionsX\x02\"\x95\x01\n" +
 	"\rCreateRequest\x12S\n" +
 	"\bprovider\x18\x01 \x01(\x0e2+.dashboard.appverification.v1.StoreProviderB\n" +
 	"\xbaH\a\x82\x01\x04\x10\x01 \x00R\bprovider\x12-\n" +
 	"\rapp_id_or_url\x18\x02 \x01(\tB\n" +
 	"\xbaH\ar\x05\x10\x01\x18\x80\x10R\n" +
-	"appIdOrUrl\"N\n" +
+	"appIdOrUrlX\x02\"P\n" +
 	"\x0eCreateResponse\x12<\n" +
-	"\x05claim\x18\x01 \x01(\v2&.dashboard.appverification.v1.AppClaimR\x05claim\"1\n" +
+	"\x05claim\x18\x01 \x01(\v2&.dashboard.appverification.v1.AppClaimR\x05claimX\x02\"3\n" +
 	"\n" +
 	"GetRequest\x12#\n" +
-	"\bclaim_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\x98\x01\x14R\aclaimId\"K\n" +
+	"\bclaim_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\x98\x01\x14R\aclaimIdX\x02\"M\n" +
 	"\vGetResponse\x12<\n" +
-	"\x05claim\x18\x01 \x01(\v2&.dashboard.appverification.v1.AppClaimR\x05claim\"]\n" +
+	"\x05claim\x18\x01 \x01(\v2&.dashboard.appverification.v1.AppClaimR\x05claimX\x02\"_\n" +
 	"\vListRequest\x12&\n" +
 	"\tpage_size\x18\x01 \x01(\x05B\t\xbaH\x06\x1a\x04\x18d(\x00R\bpageSize\x12&\n" +
 	"\n" +
-	"page_token\x18\x02 \x01(\tB\a\xbaH\x04r\x02\x18\x14R\tpageToken\"v\n" +
+	"page_token\x18\x02 \x01(\tB\a\xbaH\x04r\x02\x18\x14R\tpageTokenX\x02\"x\n" +
 	"\fListResponse\x12>\n" +
 	"\x06claims\x18\x01 \x03(\v2&.dashboard.appverification.v1.AppClaimR\x06claims\x12&\n" +
-	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"4\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageTokenX\x02\"6\n" +
 	"\rRevokeRequest\x12#\n" +
-	"\bclaim_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\x98\x01\x14R\aclaimId\"N\n" +
+	"\bclaim_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\x98\x01\x14R\aclaimIdX\x02\"P\n" +
 	"\x0eRevokeResponse\x12<\n" +
-	"\x05claim\x18\x01 \x01(\v2&.dashboard.appverification.v1.AppClaimR\x05claim*u\n" +
+	"\x05claim\x18\x01 \x01(\v2&.dashboard.appverification.v1.AppClaimR\x05claimX\x02*w\n" +
 	"\rStoreProvider\x12\x1e\n" +
 	"\x1aSTORE_PROVIDER_UNSPECIFIED\x10\x00\x12\x1e\n" +
 	"\x1aSTORE_PROVIDER_GOOGLE_PLAY\x10\x01\x12$\n" +
-	" STORE_PROVIDER_APP_STORE_CONNECT\x10\x02*\xbe\x01\n" +
+	" STORE_PROVIDER_APP_STORE_CONNECT\x10\x020\x02*\xc0\x01\n" +
 	"\n" +
 	"ClaimState\x12\x1b\n" +
 	"\x17CLAIM_STATE_UNSPECIFIED\x10\x00\x12 \n" +
@@ -741,24 +1310,12 @@ const file_dashboard_appverification_v1_appverification_proto_rawDesc = "" +
 	"!CLAIM_STATE_AWAITING_STORE_ACCESS\x10\x02\x12\x18\n" +
 	"\x14CLAIM_STATE_VERIFIED\x10\x03\x12\x17\n" +
 	"\x13CLAIM_STATE_EXPIRED\x10\x04\x12\x17\n" +
-	"\x13CLAIM_STATE_REVOKED\x10\x052\x9d\x03\n" +
+	"\x13CLAIM_STATE_REVOKED\x10\x050\x022\x9d\x03\n" +
 	"\x16AppVerificationService\x12c\n" +
 	"\x06Create\x12+.dashboard.appverification.v1.CreateRequest\x1a,.dashboard.appverification.v1.CreateResponse\x12Z\n" +
 	"\x03Get\x12(.dashboard.appverification.v1.GetRequest\x1a).dashboard.appverification.v1.GetResponse\x12]\n" +
 	"\x04List\x12).dashboard.appverification.v1.ListRequest\x1a*.dashboard.appverification.v1.ListResponse\x12c\n" +
-	"\x06Revoke\x12+.dashboard.appverification.v1.RevokeRequest\x1a,.dashboard.appverification.v1.RevokeResponseBYZWgithub.com/pug-sh/pug/internal/gen/proto/dashboard/appverification/v1;appverificationv1b\beditionsp\xe8\a"
-
-var (
-	file_dashboard_appverification_v1_appverification_proto_rawDescOnce sync.Once
-	file_dashboard_appverification_v1_appverification_proto_rawDescData []byte
-)
-
-func file_dashboard_appverification_v1_appverification_proto_rawDescGZIP() []byte {
-	file_dashboard_appverification_v1_appverification_proto_rawDescOnce.Do(func() {
-		file_dashboard_appverification_v1_appverification_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_dashboard_appverification_v1_appverification_proto_rawDesc), len(file_dashboard_appverification_v1_appverification_proto_rawDesc)))
-	})
-	return file_dashboard_appverification_v1_appverification_proto_rawDescData
-}
+	"\x06Revoke\x12+.dashboard.appverification.v1.RevokeRequest\x1a,.dashboard.appverification.v1.RevokeResponseBcZWgithub.com/pug-sh/pug/internal/gen/proto/dashboard/appverification/v1;appverificationv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_dashboard_appverification_v1_appverification_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
 var file_dashboard_appverification_v1_appverification_proto_msgTypes = make([]protoimpl.MessageInfo, 10)

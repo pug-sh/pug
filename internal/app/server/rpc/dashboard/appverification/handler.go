@@ -34,7 +34,7 @@ func (s *Server) Create(ctx context.Context, req *connect.Request[appverificatio
 	if err != nil {
 		return nil, claimError(err)
 	}
-	return connect.NewResponse(&appverificationv1.CreateResponse{Claim: toProto(claim)}), nil
+	return connect.NewResponse(appverificationv1.CreateResponse_builder{Claim: toProto(claim)}.Build()), nil
 }
 
 func (s *Server) Get(ctx context.Context, req *connect.Request[appverificationv1.GetRequest]) (*connect.Response[appverificationv1.GetResponse], error) {
@@ -46,7 +46,7 @@ func (s *Server) Get(ctx context.Context, req *connect.Request[appverificationv1
 	if err != nil {
 		return nil, claimError(err)
 	}
-	return connect.NewResponse(&appverificationv1.GetResponse{Claim: toProto(claim)}), nil
+	return connect.NewResponse(appverificationv1.GetResponse_builder{Claim: toProto(claim)}.Build()), nil
 }
 
 func (s *Server) List(ctx context.Context, req *connect.Request[appverificationv1.ListRequest]) (*connect.Response[appverificationv1.ListResponse], error) {
@@ -65,10 +65,10 @@ func (s *Server) List(ctx context.Context, req *connect.Request[appverificationv
 	resp := &appverificationv1.ListResponse{}
 	if len(claims) > pageSize {
 		claims = claims[:pageSize]
-		resp.NextPageToken = proto.String(claims[pageSize-1].ID)
+		resp.SetNextPageToken(claims[pageSize-1].ID)
 	}
 	for _, claim := range claims {
-		resp.Claims = append(resp.Claims, toProto(claim))
+		resp.SetClaims(append(resp.GetClaims(), toProto(claim)))
 	}
 	return connect.NewResponse(resp), nil
 }
@@ -82,7 +82,7 @@ func (s *Server) Revoke(ctx context.Context, req *connect.Request[appverificatio
 	if err != nil {
 		return nil, claimError(err)
 	}
-	return connect.NewResponse(&appverificationv1.RevokeResponse{Claim: toProto(claim)}), nil
+	return connect.NewResponse(appverificationv1.RevokeResponse_builder{Claim: toProto(claim)}.Build()), nil
 }
 
 func claimError(err error) error {
@@ -117,37 +117,37 @@ func storeProvider(provider appverificationv1.StoreProvider) appverification.Pro
 }
 
 func toProto(claim appverification.Claim) *appverificationv1.AppClaim {
-	result := &appverificationv1.AppClaim{
+	result := appverificationv1.AppClaim_builder{
 		Id:         proto.String(claim.ID),
 		ProjectId:  proto.String(claim.ProjectID),
 		AppId:      proto.String(claim.AppID),
 		CreateTime: timestamppb.New(claim.CreatedAt),
 		ExpireTime: timestamppb.New(claim.ExpiresAt),
-	}
+	}.Build()
 	switch claim.Provider {
 	case appverification.GooglePlay:
-		result.Provider = appverificationv1.StoreProvider_STORE_PROVIDER_GOOGLE_PLAY.Enum()
+		result.SetProvider(appverificationv1.StoreProvider_STORE_PROVIDER_GOOGLE_PLAY)
 	case appverification.AppStoreConnect:
-		result.Provider = appverificationv1.StoreProvider_STORE_PROVIDER_APP_STORE_CONNECT.Enum()
+		result.SetProvider(appverificationv1.StoreProvider_STORE_PROVIDER_APP_STORE_CONNECT)
 	}
 	switch claim.State {
 	case appverification.PendingVerifier:
-		result.State = appverificationv1.ClaimState_CLAIM_STATE_PENDING_VERIFIER.Enum()
+		result.SetState(appverificationv1.ClaimState_CLAIM_STATE_PENDING_VERIFIER)
 	case appverification.AwaitingStoreAccess:
-		result.State = appverificationv1.ClaimState_CLAIM_STATE_AWAITING_STORE_ACCESS.Enum()
-		result.StoreInvitation = invitation(claim.Provider, claim.InviteEmail)
+		result.SetState(appverificationv1.ClaimState_CLAIM_STATE_AWAITING_STORE_ACCESS)
+		result.SetStoreInvitation(invitation(claim.Provider, claim.InviteEmail))
 	case appverification.Verified:
-		result.State = appverificationv1.ClaimState_CLAIM_STATE_VERIFIED.Enum()
+		result.SetState(appverificationv1.ClaimState_CLAIM_STATE_VERIFIED)
 	case appverification.Expired:
-		result.State = appverificationv1.ClaimState_CLAIM_STATE_EXPIRED.Enum()
+		result.SetState(appverificationv1.ClaimState_CLAIM_STATE_EXPIRED)
 	case appverification.Revoked:
-		result.State = appverificationv1.ClaimState_CLAIM_STATE_REVOKED.Enum()
+		result.SetState(appverificationv1.ClaimState_CLAIM_STATE_REVOKED)
 	}
 	if claim.BundleID != "" {
-		result.BundleId = proto.String(claim.BundleID)
+		result.SetBundleId(claim.BundleID)
 	}
 	if !claim.VerifiedAt.IsZero() {
-		result.VerifyTime = timestamppb.New(claim.VerifiedAt)
+		result.SetVerifyTime(timestamppb.New(claim.VerifiedAt))
 	}
 	return result
 }
@@ -165,5 +165,5 @@ func invitation(provider appverification.Provider, email string) *appverificatio
 	default:
 		return nil
 	}
-	return &appverificationv1.StoreInvitation{Email: proto.String(email), Instructions: proto.String(instructions)}
+	return appverificationv1.StoreInvitation_builder{Email: proto.String(email), Instructions: proto.String(instructions)}.Build()
 }
