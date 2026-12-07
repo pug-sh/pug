@@ -36,11 +36,13 @@ func TestUploadRequestRules(t *testing.T) {
 	require.NoError(t, v.Validate(validUpload()))
 
 	for name, mutate := range map[string]func(*sdkrecordingsv1.UploadRequest){
-		"session id not uuid":    func(r *sdkrecordingsv1.UploadRequest) { r.SessionId = proto.String("../x") },
-		"stream id not uuid":     func(r *sdkrecordingsv1.UploadRequest) { r.StreamId = proto.String("a/b") },
-		"chunk over 1 MiB":       func(r *sdkrecordingsv1.UploadRequest) { r.Data = make([]byte, 1048577) },
-		"empty chunk":            func(r *sdkrecordingsv1.UploadRequest) { r.Data = nil },
-		"session older than 48h": func(r *sdkrecordingsv1.UploadRequest) { r.SessionStartedAt = timestamppb.New(time.Now().Add(-49 * time.Hour)) },
+		"session id not uuid": func(r *sdkrecordingsv1.UploadRequest) { r.SessionId = proto.String("../x") },
+		"stream id not uuid":  func(r *sdkrecordingsv1.UploadRequest) { r.StreamId = proto.String("a/b") },
+		"chunk over 1 MiB":    func(r *sdkrecordingsv1.UploadRequest) { r.Data = make([]byte, 1048577) },
+		"empty chunk":         func(r *sdkrecordingsv1.UploadRequest) { r.Data = nil },
+		"session older than 48h": func(r *sdkrecordingsv1.UploadRequest) {
+			r.SessionStartedAt = timestamppb.New(time.Now().Add(-49 * time.Hour))
+		},
 		"last before first": func(r *sdkrecordingsv1.UploadRequest) {
 			r.LastEventAt = timestamppb.New(r.GetFirstEventAt().AsTime().Add(-time.Second))
 		},
