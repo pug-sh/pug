@@ -7,7 +7,11 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pug-sh/pug/internal/core/recordings"
+	"github.com/pug-sh/pug/internal/deps/s3store"
 )
+
+// The S3 store is what the server, the crons and the workers hand around as a Store.
+var _ recordings.Store = (*s3store.Store)(nil)
 
 func TestChunkKeyTakesTheDayInUTC(t *testing.T) {
 	// 01:00 on Dec 8 in India is still Dec 7 in UTC, and the key must say Dec 7.

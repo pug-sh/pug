@@ -30,7 +30,7 @@ consumers:
     max_deliver: 5
     replay_policy: "instant"
 
-  # Compliance worker — GDPR/DPDP erasure (export + retention join here later).
+  # Compliance worker: GDPR/DPDP erasure (export and retention join here later).
   # Heavy, slow ClickHouse mutations run here off the request path; the worker uses
   # generous timeouts and is idempotent, so over-long mutations redeliver and re-run.
   - name: "compliance-erase-processor"
@@ -46,6 +46,13 @@ consumers:
   - name: "events-writer"
     stream_name: "events"
     durable_name: "events-writer-durable"
+    max_deliver: 5
+
+  # Consumer for session replay index records -> ClickHouse
+  - name: "recordings-index-writer"
+    stream_name: "recordings"
+    durable_name: "recordings-index-writer-durable"
+    filter_subject: "recordings.index"
     max_deliver: 5
 
   - name: "misc-email-processor"
