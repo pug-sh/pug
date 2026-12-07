@@ -3,7 +3,9 @@ package events
 import (
 	"errors"
 	"fmt"
+	"math"
 	"slices"
+	"time"
 
 	chq "github.com/pug-sh/pug/internal/core/clickhouse"
 )
@@ -24,9 +26,14 @@ const (
 )
 
 // sortedOrderSlack is how many rows past the page an order other than time
-// reads. A redelivered event lives in two rows until a merge folds them, so
-// the extra rows keep the page full once each event is listed once.
+// reads. A redelivered event has a row per delivery until a merge folds them,
+// so a page holding more copies than this comes back short.
 const sortedOrderSlack = 16
+
+// toStartOfMinute returns a DateTime, which wraps outside these instants and
+// would misplace an event in the time order. A time range binds as a DateTime
+// and keeps to them anyway, so a read without one is held to them.
+var minuteKeyFrom, minuteKeyTo = time.Unix(0, 0).UTC(), time.Unix(math.MaxUint32, 0).UTC()
 
 // ErrInvalidExplorerOrder is returned for an order the explorer cannot serve.
 var ErrInvalidExplorerOrder = errors.New("events: invalid explorer order")
@@ -90,7 +97,8 @@ func (o ExplorerOrder) orderBy() ([]string, error) {
 // finite number sorts as a number and before text when ascending, and text
 // compares case-insensitively, then exactly, so values that differ only in
 // case still have one order. A flag has no numeric projection and sorts as
-// its text.
+// its text, and a Bool column such as $mobile reads false when unset, so it
+// is never empty.
 func propertyOrderBy(p chq.AutoPropertyProjection, dir string) []string {
 	keys := []string{"(" + p.StringSQL + " != '') DESC"}
 	if p.NumericSQL != "" {
@@ -101,8 +109,8 @@ func propertyOrderBy(p chq.AutoPropertyProjection, dir string) []string {
 }
 
 // distinctEvents returns the first n of evts with distinct event ids, keeping
-// the first row of each. A redelivered event lives in two rows until a merge
-// folds them.
+// the first row of each. A redelivered event has a row per delivery until a
+// merge folds them.
 func distinctEvents(evts []Event, n int) []Event {
 	seen := make(map[string]struct{}, len(evts))
 	out := evts[:0]

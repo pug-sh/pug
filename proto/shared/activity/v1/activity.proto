@@ -18,14 +18,15 @@ service ActivityService {
   rpc GetActivityFeed(GetActivityFeedRequest) returns (GetActivityFeedResponse);
   // GetEventExplorer returns a paginated, filterable list of events across all users
   // in a project. Does not resolve aliases.
-  // Newest first unless sort says otherwise. Only the time order pages: a sort
-  // by event name or by a system property returns its first page_size events,
-  // at most 200, and no next_page_token. A property sort names a system
-  // property stored in its own column, such as $country or $browser, with
-  // source PROPERTY_SOURCE_AUTO. Sorting by $url, $pathname, $referrer,
-  // $pageTitle, $browserVersion, $city or $osVersion also needs a time_range
-  // of at most 361 hours, long enough for the last 14 days counted from a
-  // local midnight.
+  // Newest first unless sort or sort_direction says otherwise. Every sort is
+  // descending unless sort_direction is ascending, so an event-name sort runs
+  // from z to a. Only the time order pages: a sort by event name or by a
+  // system property returns up to page_size events, which must then be 200 or
+  // less, and no next_page_token. A property sort names a system property
+  // stored in its own column, such as $country or $browser, with source
+  // PROPERTY_SOURCE_AUTO. Sorting by $url, $pathname, $referrer, $pageTitle,
+  // $browserVersion, $city or $osVersion also needs a time_range of at most
+  // 361 hours, long enough for the last 14 days counted from a local midnight.
   // Traffic tagged as a bot at ingest is excluded unless include_bots is true.
   rpc GetEventExplorer(GetEventExplorerRequest) returns (GetEventExplorerResponse);
   // GetFilterSchema returns event names, property keys, and profile property keys for filter UIs.
@@ -120,7 +121,7 @@ message GetActivityFeedResponse {
 
 // EventExplorerSort names the column GetEventExplorer orders by.
 // GetEventExplorerRequest.sort_direction picks the direction, descending unless
-// set. Only the time order pages: every other order returns its first page_size
+// set. Only the time order pages: every other order returns up to page_size
 // events and no next_page_token.
 enum EventExplorerSort {
   // Defaults to EVENT_EXPLORER_SORT_TIME.
@@ -136,8 +137,9 @@ enum EventExplorerSort {
   // case-insensitively, with the exact value breaking ties. Ascending puts
   // numbers before text and descending reverses the whole order, but events
   // with no value come last in both directions. Values sort as stored, so
-  // $country sorts by its two-letter code and a flag such as $mobile as the
-  // text false or true. Ties are newest first.
+  // $country sorts by its two-letter code and a flag as the text false or
+  // true. $mobile and $bot are stored as false when an event does not set
+  // them, so such an event sorts as false. Ties are newest first.
   EVENT_EXPLORER_SORT_PROPERTY = 3;
 }
 
@@ -234,11 +236,12 @@ message GetEventExplorerRequest {
       "|| this.sort == shared.activity.v1.EventExplorerSort.EVENT_EXPLORER_SORT_TIME"
       "|| this.page_size <= 200"
   };
-  // These properties are stored as plain text in every event, so sorting by
-  // one reads all of that text in the range. An absent time_range is all time.
-  // The last 14 days counted from a local midnight last 336 hours plus the
-  // part of today that has passed: up to 360, or 361 on the day the clocks go
-  // back. The rule adds to a timestamp rather than subtracting two, since a
+  // These properties are plain String columns, stored whole in every event
+  // rather than as a LowCardinality index, so sorting by one reads all of that
+  // text in the range. An absent time_range is all time. The last 14 days
+  // counted from a local midnight last 336 hours plus the part of today that
+  // has passed: up to 360, or 361 when those days include the one the clocks
+  // go back. The rule adds to a timestamp rather than subtracting two, since a
   // difference longer than about 292 years overflows a CEL duration.
   option (buf.validate.message).cel = {
     id: "event_explorer.sort_property_range"
@@ -259,7 +262,7 @@ message GetEventExplorerRequest {
   // Optional. Filter by event properties (auto or custom).
   repeated common.v1.PropertyFilter property_filters = 4 [(buf.validate.field).repeated.max_items = 20];
   // 0 means server default (100). Max 1000, or 200 under any order but time,
-  // where the response holds the first page_size events and there is no next
+  // where the response holds up to page_size events and there is no next
   // page.
   int32 page_size = 5 [(buf.validate.field).int32 = {
     gte: 0
@@ -286,7 +289,8 @@ message GetEventExplorerRequest {
 
 message GetEventExplorerResponse {
   repeated ActivityEvent events = 1;
-  // Empty when there are no more pages.
+  // Empty when there are no more pages, and always under a sort other than
+  // time.
   string next_page_token = 2;
 }
 

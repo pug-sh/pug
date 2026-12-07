@@ -288,7 +288,7 @@ func explorerSort(sort activityv1.EventExplorerSort) events.ExplorerSort {
 // other than the one it was issued under.
 func pageTokenSortMismatch() error {
 	return apperr.Invalid(apperr.ReasonInvalidPageToken,
-		"page token was issued for a different sort; restart from an empty token to change it")
+		"page token was issued for a different sort or direction; restart from an empty token to change it")
 }
 
 func profileSessionSort(sort activityv1.ProfileSessionSort) events.ProfileSessionSort {

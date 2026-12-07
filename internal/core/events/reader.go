@@ -569,6 +569,10 @@ func explorerQuery(params EventExplorerParams) (*chq.Query, error) {
 			chq.When(params.DistinctID != "", chq.Eq("distinct_id", params.DistinctID)),
 			eventCond,
 			chq.When(params.SessionID != "", chq.Eq("session_id", params.SessionID)),
+			chq.When(params.TimeRange == nil, chq.And(
+				chq.Gte("occur_time", minuteKeyFrom),
+				chq.Lt("occur_time", minuteKeyTo),
+			)),
 		)
 
 	if err := applyCommonEventFilters(
@@ -587,9 +591,10 @@ func explorerQuery(params EventExplorerParams) (*chq.Query, error) {
 // GetEventExplorer returns a filtered list of events across all users in a project, in
 // params.Order. It does not resolve aliases. The time order pages with a cursor on
 // (occur_time, event_id), newest first unless the order is ascending, and a token is refused
-// under the other direction with ErrPageTokenSortMismatch. Every other order returns its
-// first PageSize events, each once, and no cursor. PageSize defaults to 100 and is capped at
-// 1000. A nil returned cursor means no more pages.
+// under another direction or order with ErrPageTokenSortMismatch. Every other order returns
+// up to PageSize events, each once, and no cursor. Without a TimeRange it reads events from
+// 1970 to 2106-02-07, as any time range does. PageSize defaults to 100 and is capped at 1000.
+// Under the time order, a nil returned cursor means no more pages.
 func (r *Reader) GetEventExplorer(ctx context.Context, params EventExplorerParams) ([]Event, *EventCursor, error) {
 	q, err := explorerQuery(params)
 	if err != nil {

@@ -27,7 +27,7 @@ const (
 
 // EventExplorerSort names the column GetEventExplorer orders by.
 // GetEventExplorerRequest.sort_direction picks the direction, descending unless
-// set. Only the time order pages: every other order returns its first page_size
+// set. Only the time order pages: every other order returns up to page_size
 // events and no next_page_token.
 type EventExplorerSort int32
 
@@ -45,8 +45,9 @@ const (
 	// case-insensitively, with the exact value breaking ties. Ascending puts
 	// numbers before text and descending reverses the whole order, but events
 	// with no value come last in both directions. Values sort as stored, so
-	// $country sorts by its two-letter code and a flag such as $mobile as the
-	// text false or true. Ties are newest first.
+	// $country sorts by its two-letter code and a flag as the text false or
+	// true. $mobile and $bot are stored as false when an event does not set
+	// them, so such an event sorts as false. Ties are newest first.
 	EventExplorerSort_EVENT_EXPLORER_SORT_PROPERTY EventExplorerSort = 3
 )
 
@@ -532,7 +533,7 @@ type GetEventExplorerRequest struct {
 	// Optional. Filter by event properties (auto or custom).
 	PropertyFilters []*v1.PropertyFilter `protobuf:"bytes,4,rep,name=property_filters,json=propertyFilters" json:"property_filters,omitempty"`
 	// 0 means server default (100). Max 1000, or 200 under any order but time,
-	// where the response holds the first page_size events and there is no next
+	// where the response holds up to page_size events and there is no next
 	// page.
 	PageSize *int32 `protobuf:"varint,5,opt,name=page_size,json=pageSize" json:"page_size,omitempty"`
 	// Opaque cursor from a previous response's next_page_token. Empty for the first page.
@@ -666,7 +667,8 @@ func (x *GetEventExplorerRequest) GetSortProperty() *EventExplorerSortProperty {
 type GetEventExplorerResponse struct {
 	state  protoimpl.MessageState `protogen:"open.v1"`
 	Events []*ActivityEvent       `protobuf:"bytes,1,rep,name=events" json:"events,omitempty"`
-	// Empty when there are no more pages.
+	// Empty when there are no more pages, and always under a sort other than
+	// time.
 	NextPageToken *string `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken" json:"next_page_token,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

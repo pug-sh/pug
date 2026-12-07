@@ -1563,6 +1563,67 @@ func TestEventPaging_WithinOneSecond(t *testing.T) {
 	})
 }
 
+// toStartOfMinute wraps outside 1970 to 2106-02-07, which would put an event
+// from a clock reset to 1970 in IST first in the time order and end paging
+// after it. A read with no time range leaves such events out, as a range does.
+func TestGetEventExplorer_AllTimeKeepsToTheMinuteKey(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+
+	ch := testutil.SetupClickHouse(t)
+	ctx := context.Background()
+	reader := events.NewReader(ch.Conn)
+
+	const projectID = "proj-minute-key"
+	recent := time.Now().UTC().Truncate(time.Second)
+	times := []time.Time{
+		time.Date(1969, 12, 31, 18, 30, 0, 0, time.UTC),
+		recent.Add(-2 * time.Hour),
+		recent.Add(-time.Hour),
+		time.Date(2150, 1, 1, 0, 0, 0, 0, time.UTC),
+	}
+	rows := make([]testutil.Event, len(times))
+	for i, at := range times {
+		rows[i] = testutil.Event{
+			EventID: uuid.NewString(), ProjectID: projectID, DistinctID: "user-1", Kind: "page_view",
+			SessionID: uuid.NewString(), OccurTime: at,
+		}
+	}
+	testutil.InsertEvents(ctx, t, ch.Conn, rows...)
+	oldestFirst := []string{rows[1].EventID, rows[2].EventID}
+	newestFirst := []string{rows[2].EventID, rows[1].EventID}
+
+	for _, ascending := range []bool{false, true} {
+		t.Run(fmt.Sprintf("time ascending %v", ascending), func(t *testing.T) {
+			got := pageThrough(t, func(token *events.EventCursor) ([]events.Event, *events.EventCursor, error) {
+				return reader.GetEventExplorer(ctx, events.EventExplorerParams{
+					ProjectID: projectID, PageSize: 1, PageToken: token,
+					Order: events.ExplorerOrder{Ascending: ascending},
+				})
+			})
+			want := newestFirst
+			if ascending {
+				want = oldestFirst
+			}
+			if !slices.Equal(eventIDs(got), want) {
+				t.Fatalf("paged %q, want %q", eventIDs(got), want)
+			}
+		})
+	}
+	t.Run("kind", func(t *testing.T) {
+		evts, _, err := reader.GetEventExplorer(ctx, events.EventExplorerParams{
+			ProjectID: projectID, Order: events.ExplorerOrder{Sort: events.ExplorerSortKind},
+		})
+		if err != nil {
+			t.Fatalf("GetEventExplorer: %v", err)
+		}
+		if got := eventIDs(evts); !slices.Equal(got, newestFirst) {
+			t.Fatalf("got %q, want %q", got, newestFirst)
+		}
+	})
+}
+
 // A newest-first token encodes exactly as it did before the explorer took a
 // direction, so a token in flight across a deploy keeps paging.
 func TestEventCursor_NewestFirstTokenKeepsItsFormat(t *testing.T) {
@@ -1776,27 +1837,27 @@ func TestGetEventExplorer_SortedOrders(t *testing.T) {
 
 	t.Run("kind", func(t *testing.T) {
 		ids := seed(t, "proj-sort-kind", []sortCase{
-			{"b", "b", 1}, {"A", "A", 2}, {"a new", "a", 3}, {"c", "c", 4}, {"a old", "a", 5},
+			{"B", "B", 1}, {"A", "A", 2}, {"a new", "a", 3}, {"c", "c", 4}, {"a old", "a", 5},
 		}, func(c sortCase) testutil.Event { return testutil.Event{Kind: c.value} })
 		check(t, "proj-sort-kind", ids, events.ExplorerOrder{Sort: events.ExplorerSortKind, Ascending: true},
-			[]string{"A", "a new", "a old", "b", "c"})
+			[]string{"A", "a new", "a old", "B", "c"})
 		check(t, "proj-sort-kind", ids, events.ExplorerOrder{Sort: events.ExplorerSortKind},
-			[]string{"c", "b", "a new", "a old", "A"})
+			[]string{"c", "B", "a new", "a old", "A"})
 	})
 
 	t.Run("text and numbers", func(t *testing.T) {
 		ids := seed(t, "proj-sort-text", []sortCase{
 			{"10", "10", 1}, {"9", "9", 2}, {"2.5", "2.5", 3}, {"abc", "abc", 4}, {"ABC", "ABC", 5},
-			{"abd", "abd", 6}, {"nan", "nan", 7}, {"inf", "inf", 8}, {"none new", "", 9}, {"none old", "", 10},
+			{"Abd", "Abd", 6}, {"nan", "nan", 7}, {"inf", "inf", 8}, {"none new", "", 9}, {"none old", "", 10},
 		}, func(c sortCase) testutil.Event {
 			return testutil.Event{Kind: "page_view", Auto: map[string]string{"$pathname": c.value}}
 		})
 		order := events.ExplorerOrder{Sort: events.ExplorerSortProperty, Property: "$pathname", Ascending: true}
 		check(t, "proj-sort-text", ids, order,
-			[]string{"2.5", "9", "10", "ABC", "abc", "abd", "inf", "nan", "none new", "none old"})
+			[]string{"2.5", "9", "10", "ABC", "abc", "Abd", "inf", "nan", "none new", "none old"})
 		order.Ascending = false
 		check(t, "proj-sort-text", ids, order,
-			[]string{"nan", "inf", "abd", "abc", "ABC", "10", "9", "2.5", "none new", "none old"})
+			[]string{"nan", "inf", "Abd", "abc", "ABC", "10", "9", "2.5", "none new", "none old"})
 	})
 
 	t.Run("flags", func(t *testing.T) {
@@ -1858,9 +1919,9 @@ func TestGetEventExplorer_SortedOrders(t *testing.T) {
 		}
 	})
 
-	// A redelivered event lives in two rows until a merge folds them, and both
-	// sort together. It is listed once, and the page still holds page_size
-	// events when that many match.
+	// A redelivered event has a row per delivery until a merge folds them, and
+	// they sort together. It is listed once, and with fewer copies than the
+	// slack the page still holds page_size events.
 	t.Run("a duplicated row is listed once", func(t *testing.T) {
 		const projectID = "proj-sort-dup"
 		if err := ch.Conn.Exec(ctx, "SYSTEM STOP MERGES events"); err != nil {
