@@ -108,8 +108,7 @@ func (s *Store) Get(ctx context.Context, key string) ([]byte, error) {
 		Key:    aws.String(key),
 	})
 	if err != nil {
-		var noKey *types.NoSuchKey
-		if errors.As(err, &noKey) {
+		if _, ok := errors.AsType[*types.NoSuchKey](err); ok {
 			return nil, ErrNotFound
 		}
 		return nil, fmt.Errorf("s3store: get %s: %w", key, err)

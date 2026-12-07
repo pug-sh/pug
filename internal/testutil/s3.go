@@ -95,18 +95,16 @@ func startS3() (_ *sharedS3, err error) {
 	ctx := context.Background()
 
 	ctr, err := testcontainers.GenericContainer(ctx, testcontainers.GenericContainerRequest{
-		ContainerRequest: testcontainers.ContainerRequest{
-			Image:        testS3Image,
-			ExposedPorts: []string{"7070/tcp"},
-			Env: map[string]string{
-				"ROOT_ACCESS_KEY": testS3AccessKey,
-				"ROOT_SECRET_KEY": testS3SecretKey,
-			},
-			// The gateway stores objects as files under /tmp, which needs no volume.
-			Cmd:        []string{"--port", ":7070", "posix", "/tmp"},
-			WaitingFor: wait.ForListeningPort("7070/tcp"),
+		Image:        testS3Image,
+		ExposedPorts: []string{"7070/tcp"},
+		Env: map[string]string{
+			"ROOT_ACCESS_KEY": testS3AccessKey,
+			"ROOT_SECRET_KEY": testS3SecretKey,
 		},
-		Started: true,
+		// The gateway stores objects as files under /tmp, which needs no volume.
+		Cmd:        []string{"--port", ":7070", "posix", "/tmp"},
+		WaitingFor: wait.ForListeningPort("7070/tcp"),
+		Started:    true,
 	})
 	// A start that times out hands back the created container too, so every failure
 	// path below terminates it. TerminateContainer tolerates a nil container.

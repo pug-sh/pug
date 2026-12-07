@@ -96,16 +96,14 @@ func TestConcurrentCrossingIncrementsOnce(t *testing.T) {
 		counted int
 	)
 	for _, stream := range []string{"tabA", "tabB", "tabC"} {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			got, err := f.limits.Count(context.Background(), countInput("s1", stream, 0, 12*time.Second))
 			if err == nil && got == recordings.Counted {
 				mu.Lock()
 				counted++
 				mu.Unlock()
 			}
-		}()
+		})
 	}
 	wg.Wait()
 	require.Equal(t, 1, counted)

@@ -16,9 +16,9 @@ func TestEncodeTriggersShape(t *testing.T) {
 		RageClicks: proto.Bool(true),
 		EventNames: []string{"checkout_started"},
 	})
-	require.Equal(t, `{"rage_clicks":true,"dead_clicks":false,"event_names":["checkout_started"]}`, string(got))
+	require.JSONEq(t, `{"rage_clicks":true,"dead_clicks":false,"event_names":["checkout_started"]}`, string(got))
 
-	require.Equal(t, `{"rage_clicks":false,"dead_clicks":false,"event_names":[]}`, string(recordings.EncodeTriggers(nil)))
+	require.JSONEq(t, `{"rage_clicks":false,"dead_clicks":false,"event_names":[]}`, string(recordings.EncodeTriggers(nil)))
 }
 
 func TestDecodeTriggersReadsTheColumnDefault(t *testing.T) {
