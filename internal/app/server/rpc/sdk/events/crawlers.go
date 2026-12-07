@@ -8,7 +8,6 @@ import (
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
-	"google.golang.org/protobuf/proto"
 
 	"github.com/pug-sh/pug/internal/attribution"
 	"github.com/pug-sh/pug/internal/autoprop"
@@ -82,7 +81,7 @@ func asCrawlerEvent(projectID string, agent crawler.Agent, verdict crawlerips.Ve
 	derived := attribution.Derive(attribution.Input{URL: page})
 	props := map[string]*commonv1.PropertyValue{
 		attribution.PropURL:          stringValue(page),
-		autoprop.PropBot:             commonv1.PropertyValue_builder{BoolValue: proto.Bool(true)}.Build(),
+		autoprop.PropBot:             boolValue(true),
 		autoprop.PropBotReason:       stringValue(agent.Name),
 		autoprop.PropCrawlerCategory: stringValue(string(agent.Category)),
 		autoprop.PropCrawlerVerified: stringValue(string(verdict)),
@@ -97,7 +96,7 @@ func asCrawlerEvent(projectID string, agent crawler.Agent, verdict crawlerips.Ve
 		props[autoprop.PropCrawlerCompany] = stringValue(agent.Company)
 	}
 	if status := autoPropInt64(e.GetAutoProperties(), autoprop.PropStatusCode); status >= 100 && status <= 599 {
-		props[autoprop.PropStatusCode] = commonv1.PropertyValue_builder{IntValue: proto.Int64(status)}.Build()
+		props[autoprop.PropStatusCode] = intValue(status)
 	}
 	e.SetAutoProperties(props)
 	e.SetDistinctId(agent.DistinctID())
@@ -121,8 +120,4 @@ func withoutQuery(raw string) string {
 		return raw[:i]
 	}
 	return raw
-}
-
-func stringValue(s string) *commonv1.PropertyValue {
-	return commonv1.PropertyValue_builder{StringValue: proto.String(s)}.Build()
 }

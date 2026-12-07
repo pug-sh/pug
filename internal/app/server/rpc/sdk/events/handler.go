@@ -351,9 +351,7 @@ func enrichDevice(ctx context.Context, events []*eventsv1.Event) {
 			name = code
 		}
 		if device == "" || ok && device == code {
-			event.GetAutoProperties()[useragent.PropDevice] = commonv1.PropertyValue_builder{
-				StringValue: proto.String(name),
-			}.Build()
+			event.GetAutoProperties()[useragent.PropDevice] = stringValue(name)
 		}
 	}
 	for t, n := range counts {
@@ -480,9 +478,7 @@ func (s *Server) enrichBotScore(ctx context.Context, projectID string, authType 
 		if event.GetAutoProperties() == nil {
 			event.SetAutoProperties(make(map[string]*commonv1.PropertyValue))
 		}
-		event.GetAutoProperties()[autoprop.PropBotScore] = commonv1.PropertyValue_builder{
-			IntValue: proto.Int64(int64(val)),
-		}.Build()
+		event.GetAutoProperties()[autoprop.PropBotScore] = intValue(int64(val))
 	}
 }
 
@@ -542,9 +538,7 @@ func (s *Server) enrichAttribution(ctx context.Context, projectID string, events
 			if event.GetAutoProperties() == nil {
 				event.SetAutoProperties(make(map[string]*commonv1.PropertyValue))
 			}
-			event.GetAutoProperties()[p.Key] = commonv1.PropertyValue_builder{
-				StringValue: proto.String(p.Value),
-			}.Build()
+			event.GetAutoProperties()[p.Key] = stringValue(p.Value)
 		}
 	}
 }
@@ -598,6 +592,27 @@ func autoPropInt64(m map[string]*commonv1.PropertyValue, key string) int64 {
 		return 0
 	}
 	return n
+}
+
+// stringValue, boolValue and intValue build auto-property values with setters
+// rather than builders. Enrichment calls them for every property of every
+// event, and a builder costs one more allocation for each scalar it sets.
+func stringValue(s string) *commonv1.PropertyValue {
+	v := &commonv1.PropertyValue{}
+	v.SetStringValue(s)
+	return v
+}
+
+func boolValue(b bool) *commonv1.PropertyValue {
+	v := &commonv1.PropertyValue{}
+	v.SetBoolValue(b)
+	return v
+}
+
+func intValue(n int64) *commonv1.PropertyValue {
+	v := &commonv1.PropertyValue{}
+	v.SetIntValue(n)
+	return v
 }
 
 // resolveCookieless derives server-side identity for cookieless events (the
@@ -810,9 +825,7 @@ func (s *Server) enrichVerifiedBot(ctx context.Context, projectID string, authTy
 		if event.GetAutoProperties() == nil {
 			event.SetAutoProperties(make(map[string]*commonv1.PropertyValue))
 		}
-		event.GetAutoProperties()[autoprop.PropVerifiedBot] = commonv1.PropertyValue_builder{
-			BoolValue: proto.Bool(verified),
-		}.Build()
+		event.GetAutoProperties()[autoprop.PropVerifiedBot] = boolValue(verified)
 	}
 }
 
@@ -864,20 +877,12 @@ func (s *Server) enrichBot(ctx context.Context, projectID string, authType rpc.A
 		if !tag {
 			continue
 		}
-		event.GetAutoProperties()[autoprop.PropBot] = commonv1.PropertyValue_builder{
-			BoolValue: proto.Bool(true),
-		}.Build()
-		event.GetAutoProperties()[autoprop.PropBotReason] = commonv1.PropertyValue_builder{
-			StringValue: proto.String(eventReason),
-		}.Build()
+		event.GetAutoProperties()[autoprop.PropBot] = boolValue(true)
+		event.GetAutoProperties()[autoprop.PropBotReason] = stringValue(eventReason)
 		if known {
-			event.GetAutoProperties()[autoprop.PropCrawlerCategory] = commonv1.PropertyValue_builder{
-				StringValue: proto.String(string(agent.Category)),
-			}.Build()
+			event.GetAutoProperties()[autoprop.PropCrawlerCategory] = stringValue(string(agent.Category))
 			if agent.Company != "" {
-				event.GetAutoProperties()[autoprop.PropCrawlerCompany] = commonv1.PropertyValue_builder{
-					StringValue: proto.String(agent.Company),
-				}.Build()
+				event.GetAutoProperties()[autoprop.PropCrawlerCompany] = stringValue(agent.Company)
 			}
 		}
 		tagged++

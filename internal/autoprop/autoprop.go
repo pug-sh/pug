@@ -28,7 +28,6 @@ import (
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	"github.com/pug-sh/pug/internal/geo"
 	"github.com/pug-sh/pug/internal/slogx"
-	"google.golang.org/protobuf/proto"
 )
 
 const (
@@ -77,27 +76,34 @@ func init() {
 // PropertyValue returns the typed PropertyValue for a known auto-property
 // key, or a StringValue fallback. When a known typed key's value fails the
 // expected parse, records events.property_dropped_total{reason="parse_failed"}
-// against the supplied ctx.
+// against the supplied ctx. It sets the value with a setter rather than a
+// builder because ingestion calls it for every auto-property of every event,
+// and a builder costs one more allocation.
 func PropertyValue(ctx context.Context, projectID, key, value string) *commonv1.PropertyValue {
+	pv := &commonv1.PropertyValue{}
 	switch key {
 	case PropVerifiedBot, PropMobile, PropBot:
 		if b, err := strconv.ParseBool(value); err == nil {
-			return commonv1.PropertyValue_builder{BoolValue: proto.Bool(b)}.Build()
+			pv.SetBoolValue(b)
+			return pv
 		}
 		recordParseFailed(ctx, projectID, key, value)
 	case PropBotScore, PropScreenWidth, PropScreenHeight:
 		if n, err := strconv.ParseInt(value, 10, 64); err == nil {
-			return commonv1.PropertyValue_builder{IntValue: proto.Int64(n)}.Build()
+			pv.SetIntValue(n)
+			return pv
 		}
 		recordParseFailed(ctx, projectID, key, value)
 	case PropLatitude, PropLongitude:
 		if f, err := strconv.ParseFloat(value, 64); err == nil {
-			return commonv1.PropertyValue_builder{DoubleValue: proto.Float64(f)}.Build()
+			pv.SetDoubleValue(f)
+			return pv
 		}
 		recordParseFailed(ctx, projectID, key, value)
 	}
 
-	return commonv1.PropertyValue_builder{StringValue: proto.String(value)}.Build()
+	pv.SetStringValue(value)
+	return pv
 }
 
 // String renders a PropertyValue as the string the promotion layer stores
