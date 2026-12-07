@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -12,7 +13,6 @@ import (
 	"connectrpc.com/otelconnect"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/rs/xid"
-	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
@@ -36,93 +36,165 @@ func TestAppClaimLifecycle(t *testing.T) {
 	ctx := t.Context()
 	googleID := "com.example.catalog"
 	createGoogle := func(app string) *appverificationv1.AppClaim {
+		t.Helper()
 		resp, err := f.client.Create(ctx, scoped(f.adminJWT, f.projectID, &appverificationv1.CreateRequest{
 			Provider:   appverificationv1.StoreProvider_STORE_PROVIDER_GOOGLE_PLAY.Enum(),
 			AppIdOrUrl: proto.String(app),
 		}))
-		require.NoError(t, err)
+		if err != nil {
+			t.Fatalf("Create(%q): %v", app, err)
+		}
 		return resp.Msg.GetClaim()
 	}
 
 	first := createGoogle("https://play.google.com/store/apps/details?id=" + googleID)
-	require.Equal(t, googleID, first.GetAppId())
-	require.Equal(t, f.projectID, first.GetProjectId())
-	require.Equal(t, appverificationv1.ClaimState_CLAIM_STATE_PENDING_VERIFIER, first.GetState())
-	require.Nil(t, first.GetStoreInvitation())
-	require.Nil(t, first.GetVerifyTime())
-	require.WithinDuration(t, first.GetCreateTime().AsTime().Add(7*24*time.Hour), first.GetExpireTime().AsTime(), time.Second)
-	require.Equal(t, first.GetId(), createGoogle(googleID).GetId())
+	if first.GetAppId() != googleID || first.GetProjectId() != f.projectID {
+		t.Errorf("Create = app %q in project %q, want %q in %q", first.GetAppId(), first.GetProjectId(), googleID, f.projectID)
+	}
+	if first.GetState() != appverificationv1.ClaimState_CLAIM_STATE_PENDING_VERIFIER {
+		t.Errorf("new claim state = %v, want CLAIM_STATE_PENDING_VERIFIER", first.GetState())
+	}
+	if first.GetStoreInvitation() != nil || first.GetVerifyTime() != nil {
+		t.Errorf("new claim has invitation %v and verify time %v, want neither", first.GetStoreInvitation(), first.GetVerifyTime())
+	}
+	wantExpiry := first.GetCreateTime().AsTime().Add(7 * 24 * time.Hour)
+	if gotExpiry := first.GetExpireTime().AsTime(); gotExpiry.Sub(wantExpiry).Abs() > time.Second {
+		t.Errorf("expire_time = %v, want %v", gotExpiry, wantExpiry)
+	}
+	if again := createGoogle(googleID); again.GetId() != first.GetId() {
+		t.Fatalf("Create of the same app = claim %s, want the pending claim %s", again.GetId(), first.GetId())
+	}
 
 	const inviteEmail = "test-verifier@pug-verifiers.iam.gserviceaccount.com"
 	const verifierID = "100000000000000000000"
 	_, err := f.service.Assign(ctx, f.projectID, first.GetId(), "operator", inviteEmail, verifierID)
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatalf("Assign: %v", err)
+	}
 	id := proto.String(first.GetId())
 	get, err := f.client.Get(ctx, scoped(f.adminJWT, f.projectID, &appverificationv1.GetRequest{ClaimId: id}))
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
 	awaiting := get.Msg.GetClaim()
-	require.Equal(t, appverificationv1.ClaimState_CLAIM_STATE_AWAITING_STORE_ACCESS, awaiting.GetState())
-	require.Equal(t, inviteEmail, awaiting.GetStoreInvitation().GetEmail())
-	require.Contains(t, awaiting.GetStoreInvitation().GetInstructions(), "View app information (read-only)")
+	if awaiting.GetState() != appverificationv1.ClaimState_CLAIM_STATE_AWAITING_STORE_ACCESS {
+		t.Errorf("state after Assign = %v, want CLAIM_STATE_AWAITING_STORE_ACCESS", awaiting.GetState())
+	}
+	if got := awaiting.GetStoreInvitation().GetEmail(); got != inviteEmail {
+		t.Errorf("invitation email = %q, want %q", got, inviteEmail)
+	}
+	if got := awaiting.GetStoreInvitation().GetInstructions(); !strings.Contains(got, "View app information (read-only)") {
+		t.Errorf("Play instructions = %q, want them to name View app information (read-only)", got)
+	}
 	wire, err := protojson.Marshal(awaiting)
-	require.NoError(t, err)
-	require.NotContains(t, string(wire), verifierID)
+	if err != nil {
+		t.Fatalf("marshal claim: %v", err)
+	}
+	if strings.Contains(string(wire), verifierID) {
+		t.Errorf("claim on the wire = %s, want no verifier account ID", wire)
+	}
 
 	apple, err := f.client.Create(ctx, scoped(f.adminJWT, f.projectID, &appverificationv1.CreateRequest{
 		Provider:   appverificationv1.StoreProvider_STORE_PROVIDER_APP_STORE_CONNECT.Enum(),
 		AppIdOrUrl: proto.String("https://apps.apple.com/us/app/catalog/id1234567890"),
 	}))
-	require.NoError(t, err)
-	require.Equal(t, "1234567890", apple.Msg.GetClaim().GetAppId())
+	if err != nil {
+		t.Fatalf("Create of an Apple app: %v", err)
+	}
+	if got := apple.Msg.GetClaim().GetAppId(); got != "1234567890" {
+		t.Errorf("Apple app_id = %q, want 1234567890", got)
+	}
 
 	appleClaimID := apple.Msg.GetClaim().GetId()
 	const appleInvite = "apple-verifier@example.com"
 	const appleKeyID = "ABCDEF1234"
 	_, err = f.service.Assign(ctx, f.projectID, appleClaimID, "operator", appleInvite, "")
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatalf("Assign of the Apple claim: %v", err)
+	}
 	_, err = f.service.BindAppleKey(ctx, f.projectID, appleClaimID, "operator", appleKeyID)
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatalf("BindAppleKey: %v", err)
+	}
 	appleReq := &appverificationv1.GetRequest{ClaimId: proto.String(appleClaimID)}
 	appleAwaiting, err := f.client.Get(ctx, scoped(f.adminJWT, f.projectID, appleReq))
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatalf("Get of the Apple claim: %v", err)
+	}
 	appleInvitation := appleAwaiting.Msg.GetClaim().GetStoreInvitation()
-	require.Equal(t, appleInvite, appleInvitation.GetEmail())
-	require.Contains(t, appleInvitation.GetInstructions(), "Users and Access")
+	if appleInvitation.GetEmail() != appleInvite {
+		t.Errorf("Apple invitation email = %q, want %q", appleInvitation.GetEmail(), appleInvite)
+	}
+	if !strings.Contains(appleInvitation.GetInstructions(), "Users and Access") {
+		t.Errorf("Apple instructions = %q, want them to name Users and Access", appleInvitation.GetInstructions())
+	}
 	wire, err = protojson.Marshal(appleAwaiting.Msg.GetClaim())
-	require.NoError(t, err)
-	require.NotContains(t, string(wire), appleKeyID)
+	if err != nil {
+		t.Fatalf("marshal Apple claim: %v", err)
+	}
+	if strings.Contains(string(wire), appleKeyID) {
+		t.Errorf("Apple claim on the wire = %s, want no key ID", wire)
+	}
 
 	const bundleID = "com.example.apple-catalog"
 	verified, err := f.service.Verify(ctx, f.projectID, appleClaimID, "operator", func(context.Context, appverification.Claim) (string, error) {
 		return bundleID, nil
 	})
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatalf("Verify of the Apple claim: %v", err)
+	}
 	appleVerified, err := f.client.Get(ctx, scoped(f.adminJWT, f.projectID, appleReq))
-	require.NoError(t, err)
-	require.Equal(t, appverificationv1.ClaimState_CLAIM_STATE_VERIFIED, appleVerified.Msg.GetClaim().GetState())
-	require.Equal(t, bundleID, appleVerified.Msg.GetClaim().GetBundleId())
-	require.True(t, verified.VerifiedAt.Equal(appleVerified.Msg.GetClaim().GetVerifyTime().AsTime()))
-	require.Nil(t, appleVerified.Msg.GetClaim().GetStoreInvitation())
+	if err != nil {
+		t.Fatalf("Get of the verified Apple claim: %v", err)
+	}
+	verifiedClaim := appleVerified.Msg.GetClaim()
+	if verifiedClaim.GetState() != appverificationv1.ClaimState_CLAIM_STATE_VERIFIED || verifiedClaim.GetBundleId() != bundleID {
+		t.Errorf("verified Apple claim = %v with bundle %q, want CLAIM_STATE_VERIFIED with %q", verifiedClaim.GetState(), verifiedClaim.GetBundleId(), bundleID)
+	}
+	if got := verifiedClaim.GetVerifyTime().AsTime(); !verified.VerifiedAt.Equal(got) {
+		t.Errorf("verify_time = %v, want %v", got, verified.VerifiedAt)
+	}
+	if verifiedClaim.GetStoreInvitation() != nil {
+		t.Errorf("verified claim still has invitation %v", verifiedClaim.GetStoreInvitation())
+	}
 
 	from, err := f.client.List(ctx, scoped(f.adminJWT, f.projectID, &appverificationv1.ListRequest{PageSize: proto.Int32(1)}))
-	require.NoError(t, err)
-	require.Len(t, from.Msg.GetClaims(), 1)
-	require.Equal(t, apple.Msg.GetClaim().GetId(), from.Msg.GetClaims()[0].GetId())
-	require.NotEmpty(t, from.Msg.GetNextPageToken())
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if claims := from.Msg.GetClaims(); len(claims) != 1 || claims[0].GetId() != apple.Msg.GetClaim().GetId() {
+		t.Fatalf("first page = %v, want only the Apple claim %s", claims, apple.Msg.GetClaim().GetId())
+	}
+	if from.Msg.GetNextPageToken() == "" {
+		t.Fatal("first page has no next_page_token")
+	}
 	tail, err := f.client.List(ctx, scoped(f.adminJWT, f.projectID, &appverificationv1.ListRequest{
 		PageSize:  proto.Int32(1),
 		PageToken: proto.String(from.Msg.GetNextPageToken()),
 	}))
-	require.NoError(t, err)
-	require.Len(t, tail.Msg.GetClaims(), 1)
-	require.Equal(t, first.GetId(), tail.Msg.GetClaims()[0].GetId())
-	require.Empty(t, tail.Msg.GetNextPageToken())
+	if err != nil {
+		t.Fatalf("List of the second page: %v", err)
+	}
+	if claims := tail.Msg.GetClaims(); len(claims) != 1 || claims[0].GetId() != first.GetId() {
+		t.Fatalf("second page = %v, want only the Play claim %s", claims, first.GetId())
+	}
+	if got := tail.Msg.GetNextPageToken(); got != "" {
+		t.Errorf("last page next_page_token = %q, want none", got)
+	}
 
 	revoked, err := f.client.Revoke(ctx, scoped(f.adminJWT, f.projectID, &appverificationv1.RevokeRequest{ClaimId: id}))
-	require.NoError(t, err)
-	require.Equal(t, appverificationv1.ClaimState_CLAIM_STATE_REVOKED, revoked.Msg.GetClaim().GetState())
-	require.Nil(t, revoked.Msg.GetClaim().GetStoreInvitation())
-	require.NotEqual(t, first.GetId(), createGoogle(googleID).GetId())
+	if err != nil {
+		t.Fatalf("Revoke: %v", err)
+	}
+	if got := revoked.Msg.GetClaim().GetState(); got != appverificationv1.ClaimState_CLAIM_STATE_REVOKED {
+		t.Errorf("state after Revoke = %v, want CLAIM_STATE_REVOKED", got)
+	}
+	if inv := revoked.Msg.GetClaim().GetStoreInvitation(); inv != nil {
+		t.Errorf("revoked claim still has invitation %v", inv)
+	}
+	if again := createGoogle(googleID); again.GetId() == first.GetId() {
+		t.Errorf("Create after Revoke returned the revoked claim %s, want a new one", first.GetId())
+	}
 }
 
 func TestAppClaimsRequireOrgAdminAndStayInProject(t *testing.T) {
@@ -133,7 +205,9 @@ func TestAppClaimsRequireOrgAdminAndStayInProject(t *testing.T) {
 		AppIdOrUrl: proto.String("com.example.hidden"),
 	}
 	created, err := f.client.Create(ctx, scoped(f.adminJWT, f.projectID, newClaim))
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
 	id := proto.String(created.Msg.GetClaim().GetId())
 
 	for _, tc := range []struct {
@@ -146,9 +220,13 @@ func TestAppClaimsRequireOrgAdminAndStayInProject(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := f.client.List(ctx, scoped(tc.jwt, tc.projectID, &appverificationv1.ListRequest{}))
-			require.Equal(t, tc.code, connect.CodeOf(err), "%v", err)
+			if got := connect.CodeOf(err); got != tc.code {
+				t.Errorf("List: code %v (%v), want %v", got, err, tc.code)
+			}
 			_, err = f.client.Revoke(ctx, scoped(tc.jwt, tc.projectID, &appverificationv1.RevokeRequest{ClaimId: id}))
-			require.Equal(t, tc.code, connect.CodeOf(err), "%v", err)
+			if got := connect.CodeOf(err); got != tc.code {
+				t.Errorf("Revoke: code %v (%v), want %v", got, err, tc.code)
+			}
 		})
 	}
 
@@ -156,20 +234,34 @@ func TestAppClaimsRequireOrgAdminAndStayInProject(t *testing.T) {
 		req := scoped("", f.projectID, newClaim)
 		req.Header().Set(rpc.HeaderAPIKey, apiKey)
 		_, err := f.client.Create(ctx, req)
-		require.Equal(t, connect.CodeUnauthenticated, connect.CodeOf(err), "%v", err)
+		if got := connect.CodeOf(err); got != connect.CodeUnauthenticated {
+			t.Errorf("Create with API key %s: code %v (%v), want %v", apiKey, got, err, connect.CodeUnauthenticated)
+		}
 	}
 
 	list, err := f.client.List(ctx, scoped(f.adminJWT, f.siblingProjectID, &appverificationv1.ListRequest{}))
-	require.NoError(t, err)
-	require.Empty(t, list.Msg.GetClaims())
+	if err != nil {
+		t.Fatalf("List in the sibling project: %v", err)
+	}
+	if claims := list.Msg.GetClaims(); len(claims) != 0 {
+		t.Errorf("sibling project lists %v, want no claims", claims)
+	}
 	_, err = f.client.Get(ctx, scoped(f.adminJWT, f.siblingProjectID, &appverificationv1.GetRequest{ClaimId: id}))
-	require.Equal(t, connect.CodeNotFound, connect.CodeOf(err), "%v", err)
+	if got := connect.CodeOf(err); got != connect.CodeNotFound {
+		t.Errorf("Get from the sibling project: code %v (%v), want %v", got, err, connect.CodeNotFound)
+	}
 	_, err = f.client.Revoke(ctx, scoped(f.adminJWT, f.siblingProjectID, &appverificationv1.RevokeRequest{ClaimId: id}))
-	require.Equal(t, connect.CodeNotFound, connect.CodeOf(err), "%v", err)
+	if got := connect.CodeOf(err); got != connect.CodeNotFound {
+		t.Errorf("Revoke from the sibling project: code %v (%v), want %v", got, err, connect.CodeNotFound)
+	}
 
 	get, err := f.client.Get(ctx, scoped(f.adminJWT, f.projectID, &appverificationv1.GetRequest{ClaimId: id}))
-	require.NoError(t, err)
-	require.Equal(t, appverificationv1.ClaimState_CLAIM_STATE_PENDING_VERIFIER, get.Msg.GetClaim().GetState())
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	if got := get.Msg.GetClaim().GetState(); got != appverificationv1.ClaimState_CLAIM_STATE_PENDING_VERIFIER {
+		t.Errorf("state after the refused calls = %v, want CLAIM_STATE_PENDING_VERIFIER", got)
+	}
 }
 
 type dashboard struct {
@@ -193,36 +285,50 @@ func newDashboard(t *testing.T) dashboard {
 	secret := []byte("test-app-claims-dashboard-key")
 	createOrg := func() string {
 		org, err := write.CreateOrg(ctx, dbwrite.CreateOrgParams{ID: xid.New().String(), DisplayName: "App verification"})
-		require.NoError(t, err)
+		if err != nil {
+			t.Fatalf("CreateOrg: %v", err)
+		}
 		return org.ID
 	}
 	createProject := func(orgID, displayName string) string {
 		project, err := write.CreateProject(ctx, dbwrite.CreateProjectParams{
 			ID: xid.New().String(), OrgID: orgID, DisplayName: displayName, ReportingTimezone: "Etc/UTC",
 		})
-		require.NoError(t, err)
+		if err != nil {
+			t.Fatalf("CreateProject(%s): %v", displayName, err)
+		}
 		return project.ID
 	}
 	addMember := func(orgID string, role coreorgs.Role) string {
 		id := xid.New().String()
 		_, err := write.CreateCustomer(ctx, dbwrite.CreateCustomerParams{ID: id, Email: id + "@example.com", PasswordHash: "x"})
-		require.NoError(t, err)
+		if err != nil {
+			t.Fatalf("CreateCustomer: %v", err)
+		}
 		_, err = write.CreateOrgMember(ctx, dbwrite.CreateOrgMemberParams{OrgID: orgID, CustomerID: id, Role: role.String()})
-		require.NoError(t, err)
+		if err != nil {
+			t.Fatalf("CreateOrgMember(%s): %v", role, err)
+		}
 		token, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.RegisteredClaims{
 			Issuer:    coreauth.Issuer,
 			Subject:   id,
 			Audience:  jwt.ClaimStrings{coreauth.Audience},
 			ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour)),
 		}).SignedString(secret)
-		require.NoError(t, err)
+		if err != nil {
+			t.Fatalf("sign JWT: %v", err)
+		}
 		return token
 	}
 
 	authorizer, err := authz.NewAuthorizer()
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatalf("NewAuthorizer: %v", err)
+	}
 	otel, err := otelconnect.NewInterceptor()
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatalf("otelconnect.NewInterceptor: %v", err)
+	}
 	orgs := coreorgs.NewService(db.PgRO, db.PgW, nil)
 	service := appverification.NewService(db.PgW)
 	path, handler := appverificationv1connect.NewAppVerificationServiceHandler(appverificationrpc.NewServer(service), rpc.HandlerOptions(otel, authorizer, orgs))

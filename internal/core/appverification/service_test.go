@@ -3,6 +3,7 @@ package appverification_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -12,7 +13,6 @@ import (
 	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
 	"github.com/pug-sh/pug/internal/testutil"
 	"github.com/rs/xid"
-	"github.com/stretchr/testify/require"
 )
 
 func TestMain(m *testing.M) { testutil.Main(m) }
@@ -39,11 +39,14 @@ func TestNormalizeStoreApp(t *testing.T) {
 		t.Run(tt.input, func(t *testing.T) {
 			got, err := appverification.NormalizeAppID(tt.provider, tt.input)
 			if tt.want == "" {
-				require.ErrorIs(t, err, appverification.ErrInvalidInput)
+				if !errors.Is(err, appverification.ErrInvalidInput) {
+					t.Errorf("NormalizeAppID(%s, %q) = %q, %v; want ErrInvalidInput", tt.provider, tt.input, got, err)
+				}
 				return
 			}
-			require.NoError(t, err)
-			require.Equal(t, tt.want, got)
+			if err != nil || got != tt.want {
+				t.Errorf("NormalizeAppID(%s, %q) = %q, %v; want %q", tt.provider, tt.input, got, err, tt.want)
+			}
 		})
 	}
 }
@@ -63,42 +66,69 @@ func TestClaimLifecycle(t *testing.T) {
 	orgB, projectB, adminB := newClaimProject(t, w, projectSvc, "App verification B")
 
 	create := func(orgID, projectID, admin, input string) appverification.Claim {
+		t.Helper()
 		row, err := svc.Create(ctx, orgID, projectID, admin, appverification.GooglePlay, input)
-		require.NoError(t, err)
+		if err != nil {
+			t.Fatalf("Create(%q): %v", input, err)
+		}
 		return row
 	}
 	confirm := func(context.Context, appverification.Claim) (string, error) { return "", nil }
 	a := create(orgA, projectA, adminA, "com.example.pug")
-	require.Equal(t, appverification.PendingVerifier, a.State)
-	require.Equal(t, a.ID, create(orgA, projectA, adminA, "https://play.google.com/store/apps/details?id=com.example.pug").ID)
+	if a.State != appverification.PendingVerifier {
+		t.Fatalf("new claim state = %s, want %s", a.State, appverification.PendingVerifier)
+	}
+	if again := create(orgA, projectA, adminA, "https://play.google.com/store/apps/details?id=com.example.pug"); again.ID != a.ID {
+		t.Fatalf("Create of the same app by URL = claim %s, want the pending claim %s", again.ID, a.ID)
+	}
 	b := create(orgB, projectB, adminB, a.AppID)
 	_, err := svc.Get(ctx, orgA, projectA, b.ID, adminA)
-	require.ErrorIs(t, err, appverification.ErrNotFound)
+	if !errors.Is(err, appverification.ErrNotFound) {
+		t.Fatalf("Get of another project's claim: err = %v, want ErrNotFound", err)
+	}
 	_, err = w.CreateOrgMember(ctx, dbwrite.CreateOrgMemberParams{OrgID: orgA, CustomerID: adminB, Role: "ORG_ROLE_MEMBER"})
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatalf("CreateOrgMember: %v", err)
+	}
 	_, err = svc.Get(ctx, orgA, projectA, a.ID, adminB)
-	require.ErrorIs(t, err, appverification.ErrForbidden)
+	if !errors.Is(err, appverification.ErrForbidden) {
+		t.Fatalf("Get as a member: err = %v, want ErrForbidden", err)
+	}
 	_, err = svc.List(ctx, orgA, projectA, "", adminB, 10)
-	require.ErrorIs(t, err, appverification.ErrForbidden)
+	if !errors.Is(err, appverification.ErrForbidden) {
+		t.Fatalf("List as a member: err = %v, want ErrForbidden", err)
+	}
 	_, err = svc.Create(ctx, orgA, projectA, adminB, appverification.GooglePlay, a.AppID)
-	require.ErrorIs(t, err, appverification.ErrForbidden)
+	if !errors.Is(err, appverification.ErrForbidden) {
+		t.Fatalf("Create as a member: err = %v, want ErrForbidden", err)
+	}
 
 	emailA := "pug-a@example.iam.gserviceaccount.com"
 	emailB := "pug-b@example.iam.gserviceaccount.com"
 	_, err = svc.Assign(ctx, projectA, a.ID, "operator", emailA, "101")
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatalf("Assign(%s, 101): %v", emailA, err)
+	}
 	_, err = svc.Assign(ctx, projectB, b.ID, "operator", emailA, "102")
-	require.ErrorIs(t, err, appverification.ErrConflict)
+	if !errors.Is(err, appverification.ErrConflict) {
+		t.Fatalf("Assign of a reserved email: err = %v, want ErrConflict", err)
+	}
 	_, err = svc.Assign(ctx, projectB, b.ID, "operator", emailB, "101")
-	require.ErrorIs(t, err, appverification.ErrConflict)
+	if !errors.Is(err, appverification.ErrConflict) {
+		t.Fatalf("Assign of a reserved account ID: err = %v, want ErrConflict", err)
+	}
 	_, err = svc.Assign(ctx, projectB, b.ID, "operator", emailB, "102")
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatalf("Assign(%s, 102): %v", emailB, err)
+	}
 
 	unavailable := errors.New("store unavailable")
 	_, err = svc.Verify(ctx, projectA, a.ID, "operator", func(context.Context, appverification.Claim) (string, error) {
 		return "", unavailable
 	})
-	require.ErrorIs(t, err, unavailable)
+	if !errors.Is(err, unavailable) {
+		t.Fatalf("Verify with the store down: err = %v, want %v", err, unavailable)
+	}
 	resultCh := make(chan error, 2)
 	entered := make(chan struct{}, 2)
 	release := make(chan struct{})
@@ -125,46 +155,71 @@ func TestClaimLifecycle(t *testing.T) {
 	}
 	close(release)
 	results := []error{<-resultCh, <-resultCh}
-	require.Contains(t, results, nil)
-	require.Contains(t, results, appverification.ErrConflict)
+	isConflict := func(err error) bool { return errors.Is(err, appverification.ErrConflict) }
+	if !slices.Contains(results, nil) || !slices.ContainsFunc(results, isConflict) {
+		t.Fatalf("concurrent Verify results = %v, want one success and one ErrConflict", results)
+	}
 	currentA, err := svc.Get(ctx, orgA, projectA, a.ID, adminA)
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
 	winner, loser, winnerAdmin, loserOrg, loserAdmin := a, b, adminA, orgB, adminB
 	if currentA.State != appverification.Verified {
 		winner, loser, winnerAdmin, loserOrg, loserAdmin = b, a, adminB, orgA, adminA
 	}
 	first, err := svc.Verify(ctx, winner.ProjectID, winner.ID, "operator", confirm)
-	require.NoError(t, err)
-	require.Equal(t, appverification.Verified, first.State)
-	require.False(t, first.VerifiedAt.IsZero())
+	if err != nil {
+		t.Fatalf("Verify of the winning claim: %v", err)
+	}
+	if first.State != appverification.Verified || first.VerifiedAt.IsZero() {
+		t.Fatalf("Verify of the winning claim = %s at %v, want %s with a time", first.State, first.VerifiedAt, appverification.Verified)
+	}
 	again, err := svc.Verify(ctx, winner.ProjectID, winner.ID, "operator", func(context.Context, appverification.Claim) (string, error) {
 		return "", errors.New("verified claim should not call the provider twice")
 	})
-	require.NoError(t, err)
-	require.Equal(t, first.VerifiedAt, again.VerifiedAt)
+	if err != nil {
+		t.Fatalf("Verify of a verified claim: %v", err)
+	}
+	if !again.VerifiedAt.Equal(first.VerifiedAt) {
+		t.Fatalf("Verify of a verified claim moved verified_at from %v to %v", first.VerifiedAt, again.VerifiedAt)
+	}
 	_, err = projectSvc.DeleteProjectByOperator(ctx, winner.ProjectID, winnerAdmin)
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatalf("DeleteProjectByOperator: %v", err)
+	}
 	late, err := svc.Verify(ctx, loser.ProjectID, loser.ID, "operator", confirm)
-	require.NoError(t, err)
-	require.Equal(t, appverification.Verified, late.State)
+	if err != nil {
+		t.Fatalf("Verify after the winning project was deleted: %v", err)
+	}
+	if late.State != appverification.Verified {
+		t.Fatalf("Verify after the winning project was deleted = %s, want %s", late.State, appverification.Verified)
+	}
 
 	draft := create(loserOrg, loser.ProjectID, loserAdmin, "com.example.late")
 	_, err = svc.Assign(ctx, draft.ProjectID, draft.ID, "operator", "pug-c@example.iam.gserviceaccount.com", "103")
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatalf("Assign: %v", err)
+	}
 	_, err = svc.Verify(ctx, draft.ProjectID, draft.ID, "operator", func(ctx context.Context, _ appverification.Claim) (string, error) {
 		_, revokeErr := svc.RevokeByOperator(ctx, draft.ProjectID, draft.ID, "operator")
 		return "", revokeErr
 	})
-	require.ErrorIs(t, err, appverification.ErrInvalidState)
+	if !errors.Is(err, appverification.ErrInvalidState) {
+		t.Fatalf("Verify of a claim revoked during the store lookup: err = %v, want ErrInvalidState", err)
+	}
 
 	draft = create(loserOrg, loser.ProjectID, loserAdmin, "com.example.late")
 	_, err = svc.Assign(ctx, draft.ProjectID, draft.ID, "operator", "pug-d@example.iam.gserviceaccount.com", "104")
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatalf("Assign: %v", err)
+	}
 	_, err = svc.Verify(ctx, draft.ProjectID, draft.ID, "operator", func(ctx context.Context, _ appverification.Claim) (string, error) {
 		_, deleteErr := projectSvc.DeleteProjectByOperator(ctx, draft.ProjectID, loserAdmin)
 		return "", deleteErr
 	})
-	require.ErrorIs(t, err, appverification.ErrNotFound)
+	if !errors.Is(err, appverification.ErrNotFound) {
+		t.Fatalf("Verify of a claim whose project was deleted during the store lookup: err = %v, want ErrNotFound", err)
+	}
 }
 
 func TestAppleClaimExpiresAndRetiresVerifier(t *testing.T) {
@@ -180,56 +235,92 @@ func TestAppleClaimExpiresAndRetiresVerifier(t *testing.T) {
 	svc := appverification.NewService(pg.PgW)
 
 	claim, err := svc.Create(ctx, org, project, admin, appverification.AppStoreConnect, "12345")
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
 	const invite = "pug-verifier-a@example.com"
 	const keyID = "ABCDEFGHIJ"
 	_, err = svc.Assign(ctx, project, claim.ID, "operator", invite, "")
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatalf("Assign: %v", err)
+	}
 	_, err = svc.Verify(ctx, project, claim.ID, "operator", func(context.Context, appverification.Claim) (string, error) {
 		t.Fatal("store lookup called before binding the individual key")
 		return "", nil
 	})
-	require.ErrorIs(t, err, appverification.ErrInvalidState)
+	if !errors.Is(err, appverification.ErrInvalidState) {
+		t.Fatalf("Verify before binding a key: err = %v, want ErrInvalidState", err)
+	}
 	_, err = svc.BindAppleKey(ctx, project, claim.ID, "operator", keyID)
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatalf("BindAppleKey: %v", err)
+	}
 
 	_, err = svc.Verify(ctx, project, claim.ID, "operator", func(ctx context.Context, c appverification.Claim) (string, error) {
-		require.Equal(t, keyID, c.AppleKeyID)
-		require.Equal(t, "12345", c.AppID)
+		if c.AppleKeyID != keyID || c.AppID != "12345" {
+			t.Errorf("store lookup got key %q for app %q, want key %q for app 12345", c.AppleKeyID, c.AppID, keyID)
+		}
 		_, err := pg.PgW.Exec(ctx, "update app_verification_claims set expires_at = clock_timestamp() where project_id = $1 and id = $2", project, claim.ID)
 		return "com.example.original", err
 	})
-	require.ErrorIs(t, err, appverification.ErrInvalidState)
+	if !errors.Is(err, appverification.ErrInvalidState) {
+		t.Fatalf("Verify of a claim that expired during the store lookup: err = %v, want ErrInvalidState", err)
+	}
 	expired, err := svc.Get(ctx, org, project, claim.ID, admin)
-	require.NoError(t, err)
-	require.Equal(t, appverification.Expired, expired.State)
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	if expired.State != appverification.Expired {
+		t.Fatalf("state after expiry = %s, want %s", expired.State, appverification.Expired)
+	}
 	replacement, err := svc.Create(ctx, org, project, admin, appverification.AppStoreConnect, "12345")
-	require.NoError(t, err)
-	require.NotEqual(t, replacement.ID, claim.ID)
+	if err != nil {
+		t.Fatalf("Create after expiry: %v", err)
+	}
+	if replacement.ID == claim.ID {
+		t.Fatalf("Create after expiry returned the expired claim %s, want a new one", claim.ID)
+	}
 
 	// Exercise the cascade used by project purge. The issuance ledger has no
 	// claim/project foreign key and must continue to deny both old identifiers.
 	_, err = pg.PgW.Exec(ctx, "delete from projects where id = $1", project)
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatalf("delete project: %v", err)
+	}
 	_, err = svc.Get(ctx, org, project, claim.ID, admin)
-	require.ErrorIs(t, err, appverification.ErrNotFound)
+	if !errors.Is(err, appverification.ErrNotFound) {
+		t.Fatalf("Get after the project was purged: err = %v, want ErrNotFound", err)
+	}
 
 	next, err := svc.Create(ctx, otherOrg, otherProject, otherAdmin, appverification.AppStoreConnect, "12345")
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatalf("Create in another project: %v", err)
+	}
 	_, err = svc.Assign(ctx, otherProject, next.ID, "operator", "PUG-VERIFIER-A@example.com", "")
-	require.ErrorIs(t, err, appverification.ErrConflict)
+	if !errors.Is(err, appverification.ErrConflict) {
+		t.Fatalf("Assign of a retired invite email: err = %v, want ErrConflict", err)
+	}
 	_, err = svc.Assign(ctx, otherProject, next.ID, "operator", "pug-verifier-b@example.com", "")
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatalf("Assign of a fresh invite email: %v", err)
+	}
 	_, err = svc.BindAppleKey(ctx, otherProject, next.ID, "operator", keyID)
-	require.ErrorIs(t, err, appverification.ErrConflict)
+	if !errors.Is(err, appverification.ErrConflict) {
+		t.Fatalf("BindAppleKey of a retired key: err = %v, want ErrConflict", err)
+	}
 	_, err = svc.BindAppleKey(ctx, otherProject, next.ID, "operator", "A123456789")
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatalf("BindAppleKey of a fresh key: %v", err)
+	}
 	verified, err := svc.Verify(ctx, otherProject, next.ID, "operator", func(context.Context, appverification.Claim) (string, error) {
 		return "com.example.original", nil
 	})
-	require.NoError(t, err)
-	require.Equal(t, appverification.Verified, verified.State)
-	require.Equal(t, "com.example.original", verified.BundleID)
+	if err != nil {
+		t.Fatalf("Verify: %v", err)
+	}
+	if verified.State != appverification.Verified || verified.BundleID != "com.example.original" {
+		t.Fatalf("Verify = %s with bundle %q, want %s with com.example.original", verified.State, verified.BundleID, appverification.Verified)
+	}
 }
 
 func newClaimProject(t *testing.T, w *dbwrite.Queries, projectSvc *projects.Service, name string) (string, string, string) {
@@ -237,14 +328,22 @@ func newClaimProject(t *testing.T, w *dbwrite.Queries, projectSvc *projects.Serv
 	ctx := t.Context()
 	orgID, admin := xid.New().String(), xid.New().String()
 	_, err := w.CreateOrg(ctx, dbwrite.CreateOrgParams{ID: orgID, DisplayName: name})
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatalf("CreateOrg: %v", err)
+	}
 	_, err = w.CreateCustomer(ctx, dbwrite.CreateCustomerParams{
 		ID: admin, Email: admin + "@example.com", DisplayName: "Admin", PasswordHash: "h",
 	})
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatalf("CreateCustomer: %v", err)
+	}
 	_, err = w.CreateOrgMember(ctx, dbwrite.CreateOrgMemberParams{OrgID: orgID, CustomerID: admin, Role: "ORG_ROLE_ADMIN"})
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatalf("CreateOrgMember: %v", err)
+	}
 	project, err := projectSvc.CreateProject(ctx, orgID, name, "Etc/UTC")
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatalf("CreateProject: %v", err)
+	}
 	return orgID, project.ID, admin
 }

@@ -155,11 +155,11 @@ func claimFromRow(row dbwrite.AppVerificationClaim) Claim {
 	}
 }
 
-func (claim Claim) at(checkedAt time.Time) Claim {
-	if (claim.State == PendingVerifier || claim.State == AwaitingStoreAccess) && !checkedAt.Before(claim.ExpiresAt) {
-		claim.State = Expired
+func (c Claim) at(checkedAt time.Time) Claim {
+	if (c.State == PendingVerifier || c.State == AwaitingStoreAccess) && !checkedAt.Before(c.ExpiresAt) {
+		c.State = Expired
 	}
-	return claim
+	return c
 }
 
 func validIDs(ids ...string) bool {
