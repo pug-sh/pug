@@ -328,6 +328,89 @@ func TestAppleClaimExpiresAndRetiresVerifier(t *testing.T) {
 	}
 }
 
+func TestVerifyRechecksDeadlineAfterWait(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	ctx := t.Context()
+	pg := testutil.SetupPostgres(t)
+	w := dbwrite.New(pg.PgW)
+	projectSvc := projects.NewService(pg.PgRO, pg.PgW, nil)
+	svc := appverification.NewService(pg.PgW)
+	orgA, projectA, adminA := newClaimProject(t, w, projectSvc, "Expiring claim")
+	orgB, projectB, adminB := newClaimProject(t, w, projectSvc, "Competing claim")
+
+	mine, err := svc.Create(ctx, orgA, projectA, adminA, appverification.GooglePlay, "com.example.race")
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	theirs, err := svc.Create(ctx, orgB, projectB, adminB, appverification.GooglePlay, "com.example.race")
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	if _, err := svc.Assign(ctx, projectA, mine.ID, "operator", "pug-e@example.iam.gserviceaccount.com", "105"); err != nil {
+		t.Fatalf("Assign: %v", err)
+	}
+	if _, err := svc.Assign(ctx, projectB, theirs.ID, "operator", "pug-f@example.iam.gserviceaccount.com", "106"); err != nil {
+		t.Fatalf("Assign: %v", err)
+	}
+
+	// Another project's verify of the same app holds its verified row, uncommitted.
+	other, err := pg.PgW.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = other.Rollback(ctx) }()
+	if _, err := other.Exec(ctx, "update app_verification_claims set state = 'verified' where id = $1", theirs.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	result := make(chan error, 1)
+	go func() {
+		_, err := svc.Verify(ctx, projectA, mine.ID, "operator", func(ctx context.Context, _ appverification.Claim) (string, error) {
+			// A second is time enough for the update to pass its deadline check.
+			_, err := pg.PgW.Exec(ctx, "update app_verification_claims set expires_at = clock_timestamp() + interval '1 second' where id = $1", mine.ID)
+			return "", err
+		})
+		result <- err
+	}()
+	for waiting := 0; waiting == 0; time.Sleep(10 * time.Millisecond) {
+		select {
+		case err := <-result:
+			t.Fatalf("Verify returned before it waited on the other verify: %v", err)
+		default:
+		}
+		if err := pg.PgW.QueryRow(ctx, `select count(*) from pg_stat_activity
+			where datname = current_database() and wait_event_type = 'Lock'`).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The deadline passes while the update waits, and then the other verify fails.
+	for expired := false; !expired; time.Sleep(10 * time.Millisecond) {
+		if err := pg.PgW.QueryRow(ctx, "select expires_at <= clock_timestamp() from app_verification_claims where id = $1", mine.ID).Scan(&expired); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := other.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-result:
+		if !errors.Is(err, appverification.ErrInvalidState) {
+			t.Fatalf("Verify that waited past the claim's deadline: err = %v, want ErrInvalidState", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("Verify never returned after the other verify ended")
+	}
+	got, err := svc.Get(ctx, orgA, projectA, mine.ID, adminA)
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	if got.State != appverification.Expired {
+		t.Fatalf("state after a verify that waited past the deadline = %s, want %s", got.State, appverification.Expired)
+	}
+}
+
 func newClaimProject(t *testing.T, w *dbwrite.Queries, projectSvc *projects.Service, name string) (string, string, string) {
 	t.Helper()
 	ctx := t.Context()

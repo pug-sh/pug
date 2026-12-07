@@ -122,7 +122,20 @@ func (s *Service) Verify(ctx context.Context, projectID, claimID, actor string, 
 		if errors.As(err, &pgErr) && pgErr.Code == pgerrcode.UniqueViolation && pgErr.ConstraintName == "app_verification_claims_verified_app_idx" {
 			return Claim{}, ErrConflict
 		}
-		return claimFromRow(row), missingAs(err, ErrInvalidState)
+		if err != nil {
+			return Claim{}, missingAs(err, ErrInvalidState)
+		}
+		// The update checks the deadline before the unique index makes it wait
+		// for another transaction that holds this app's verified row, so check
+		// it again after that wait. Returning an error rolls the update back.
+		after, err := w.GetAppClaimForUpdate(ctx, dbwrite.GetAppClaimForUpdateParams{ProjectID: projectID, ID: claimID})
+		if err != nil {
+			return Claim{}, err
+		}
+		if !after.CheckedAt.Time.Before(row.ExpiresAt.Time) {
+			return Claim{}, ErrInvalidState
+		}
+		return claimFromRow(row), nil
 	})
 }
 
