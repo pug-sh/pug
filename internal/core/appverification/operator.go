@@ -24,7 +24,10 @@ func (s *Service) Assign(ctx context.Context, projectID, claimID, actor, inviteE
 	return s.withClaim(ctx, "", projectID, claimID, actor, func(w *dbwrite.Queries, claim Claim) (Claim, error) {
 		switch claim.Provider {
 		case GooglePlay:
-			if !strings.HasSuffix(inviteEmail, ".iam.gserviceaccount.com") || len(verifierID) > 32 || !digits.MatchString(verifierID) {
+			// Verify compares the ID as text with the token's azp, which never
+			// carries a leading zero, so a padded ID could never verify.
+			if !strings.HasSuffix(inviteEmail, ".iam.gserviceaccount.com") || len(verifierID) > 32 ||
+				!digits.MatchString(verifierID) || strings.HasPrefix(verifierID, "0") {
 				return Claim{}, ErrInvalidInput
 			}
 		case AppStoreConnect:

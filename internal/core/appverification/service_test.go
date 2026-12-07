@@ -105,6 +105,11 @@ func TestClaimLifecycle(t *testing.T) {
 
 	emailA := "pug-a@example.iam.gserviceaccount.com"
 	emailB := "pug-b@example.iam.gserviceaccount.com"
+	_, err = svc.Assign(ctx, projectA, a.ID, "operator", emailA, "000101")
+	if !errors.Is(err, appverification.ErrInvalidInput) {
+		t.Fatalf("Assign of a zero-padded account ID: err = %v, want ErrInvalidInput", err)
+	}
+	// The next Assign shows the rejected one left the claim pending and the email free.
 	_, err = svc.Assign(ctx, projectA, a.ID, "operator", emailA, "101")
 	if err != nil {
 		t.Fatalf("Assign(%s, 101): %v", emailA, err)
