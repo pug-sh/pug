@@ -5,6 +5,8 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	coreprojects "github.com/pug-sh/pug/internal/core/projects"
+	"github.com/pug-sh/pug/internal/core/recordings"
+	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	projectsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/projects/v1"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
 	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
@@ -21,6 +23,25 @@ func roToRPCMsg(p dbread.Project) *projectsv1.Project {
 		Id:                proto.String(p.ID),
 		OrgId:             proto.String(p.OrgID),
 		ReportingTimezone: proto.String(p.ReportingTimezone),
+		Recording:         recordingToRPCMsg(p),
+	}
+}
+
+// recordingToRPCMsg is the project's session replay settings. The triggers column
+// is only ever written by recordings.EncodeTriggers, so one that doesn't decode is
+// read as no triggers rather than failing the whole project.
+func recordingToRPCMsg(p dbread.Project) *projectsv1.RecordingSettings {
+	triggers, err := recordings.DecodeTriggers(p.RecordingTriggers)
+	if err != nil {
+		triggers = &commonv1.RecordingTriggers{}
+	}
+	return &projectsv1.RecordingSettings{
+		Enabled:       proto.Bool(p.RecordingEnabled),
+		Share:         proto.Float64(p.RecordingShare),
+		MinDurationMs: proto.Int32(p.RecordingMinDurationMs),
+		MonthlyCap:    proto.Int64(p.RecordingMonthlyCap),
+		MaskAllText:   proto.Bool(p.RecordingMaskAllText),
+		Triggers:      triggers,
 	}
 }
 

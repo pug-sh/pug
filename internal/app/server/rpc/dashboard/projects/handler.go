@@ -7,11 +7,13 @@ import (
 	"log/slog"
 
 	"connectrpc.com/connect"
+	"github.com/jackc/pgx/v5/pgtype"
 	"google.golang.org/protobuf/proto"
 
 	"github.com/pug-sh/pug/internal/app/server/rpc"
 	"github.com/pug-sh/pug/internal/apperr"
 	"github.com/pug-sh/pug/internal/core/projects"
+	"github.com/pug-sh/pug/internal/core/recordings"
 	"github.com/pug-sh/pug/internal/deps/postgres"
 	"github.com/pug-sh/pug/internal/deps/telemetry"
 	projectsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/projects/v1"
@@ -225,7 +227,8 @@ func (s *server) Delete(
 }
 
 // UpdateMeta partially updates the editable metadata (display name, reporting
-// timezone and default theme) of the project specified by the x-project-id header.
+// timezone, default theme and recording settings) of the project specified by the
+// x-project-id header.
 // An omitted field is left unchanged; a present reporting_timezone of "" resets it
 // to UTC, and a present default_theme of "" clears it.
 func (s *server) UpdateMeta(
@@ -261,6 +264,16 @@ func (s *server) UpdateMeta(
 		DisplayName:       postgres.NewNullableText(req.Msg.DisplayName),
 		ReportingTimezone: postgres.NewNullableText(tz),
 		DefaultTheme:      postgres.NewNullableText(req.Msg.DefaultTheme),
+	}
+	// The recording settings replace each other whole: a present message writes all
+	// six columns, its falses and zeros included, and an absent one writes none.
+	if rec := req.Msg.GetRecording(); rec != nil {
+		wParams.RecordingEnabled = pgtype.Bool{Bool: rec.GetEnabled(), Valid: true}
+		wParams.RecordingShare = pgtype.Float8{Float64: rec.GetShare(), Valid: true}
+		wParams.RecordingMinDurationMs = pgtype.Int4{Int32: rec.GetMinDurationMs(), Valid: true}
+		wParams.RecordingMonthlyCap = pgtype.Int8{Int64: rec.GetMonthlyCap(), Valid: true}
+		wParams.RecordingMaskAllText = pgtype.Bool{Bool: rec.GetMaskAllText(), Valid: true}
+		wParams.RecordingTriggers = recordings.EncodeTriggers(rec.GetTriggers())
 	}
 	projectData, err := s.service.UpdateProjectMeta(ctx, wParams)
 	if err != nil {

@@ -11,6 +11,7 @@ import (
 
 	coreprojects "github.com/pug-sh/pug/internal/core/projects"
 	"github.com/pug-sh/pug/internal/deps/postgres"
+	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	projectsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/projects/v1"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
 	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
@@ -27,6 +28,13 @@ func TestROToRPCMsg(t *testing.T) {
 		ReportingTimezone: "Asia/Kolkata",
 		DefaultTheme:      "pug#dark",
 		FcmServiceJson:    postgres.NewText(`{"type":"service_account","private_key":"-----BEGIN PRIVATE KEY-----"}`),
+
+		RecordingEnabled:       true,
+		RecordingShare:         0.25,
+		RecordingMinDurationMs: 7000,
+		RecordingMonthlyCap:    300,
+		RecordingMaskAllText:   true,
+		RecordingTriggers:      []byte(`{"rage_clicks":true,"dead_clicks":false,"event_names":["signup"]}`),
 	}
 	want := &projectsv1.Project{
 		DisplayName:       proto.String("My Project"),
@@ -34,6 +42,18 @@ func TestROToRPCMsg(t *testing.T) {
 		OrgId:             proto.String("org_abc"),
 		ReportingTimezone: proto.String("Asia/Kolkata"),
 		DefaultTheme:      proto.String("pug#dark"),
+		Recording: &projectsv1.RecordingSettings{
+			Enabled:       proto.Bool(true),
+			Share:         proto.Float64(0.25),
+			MinDurationMs: proto.Int32(7000),
+			MonthlyCap:    proto.Int64(300),
+			MaskAllText:   proto.Bool(true),
+			Triggers: &commonv1.RecordingTriggers{
+				RageClicks: proto.Bool(true),
+				DeadClicks: proto.Bool(false),
+				EventNames: []string{"signup"},
+			},
+		},
 	}
 
 	if diff := cmp.Diff(want, roToRPCMsg(in), protocmp.Transform()); diff != "" {
