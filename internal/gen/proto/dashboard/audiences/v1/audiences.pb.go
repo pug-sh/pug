@@ -13,7 +13,6 @@ import (
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
-	sync "sync"
 	unsafe "unsafe"
 )
 
@@ -25,15 +24,17 @@ const (
 )
 
 type Audience struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            *string                `protobuf:"bytes,1,opt,name=id" json:"id,omitempty"`
-	Name          *string                `protobuf:"bytes,2,opt,name=name" json:"name,omitempty"`
-	RuleSet       *AudienceRuleSet       `protobuf:"bytes,3,opt,name=rule_set,json=ruleSet" json:"rule_set,omitempty"`
-	Revision      *int32                 `protobuf:"varint,4,opt,name=revision" json:"revision,omitempty"`
-	CreateTime    *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=create_time,json=createTime" json:"create_time,omitempty"`
-	UpdateTime    *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=update_time,json=updateTime" json:"update_time,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Id          *string                `protobuf:"bytes,1,opt,name=id"`
+	xxx_hidden_Name        *string                `protobuf:"bytes,2,opt,name=name"`
+	xxx_hidden_RuleSet     *AudienceRuleSet       `protobuf:"bytes,3,opt,name=rule_set,json=ruleSet"`
+	xxx_hidden_Revision    int32                  `protobuf:"varint,4,opt,name=revision"`
+	xxx_hidden_CreateTime  *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=create_time,json=createTime"`
+	xxx_hidden_UpdateTime  *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=update_time,json=updateTime"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *Audience) Reset() {
@@ -61,60 +62,191 @@ func (x *Audience) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use Audience.ProtoReflect.Descriptor instead.
-func (*Audience) Descriptor() ([]byte, []int) {
-	return file_dashboard_audiences_v1_audiences_proto_rawDescGZIP(), []int{0}
-}
-
 func (x *Audience) GetId() string {
-	if x != nil && x.Id != nil {
-		return *x.Id
+	if x != nil {
+		if x.xxx_hidden_Id != nil {
+			return *x.xxx_hidden_Id
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *Audience) GetName() string {
-	if x != nil && x.Name != nil {
-		return *x.Name
+	if x != nil {
+		if x.xxx_hidden_Name != nil {
+			return *x.xxx_hidden_Name
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *Audience) GetRuleSet() *AudienceRuleSet {
 	if x != nil {
-		return x.RuleSet
+		return x.xxx_hidden_RuleSet
 	}
 	return nil
 }
 
 func (x *Audience) GetRevision() int32 {
-	if x != nil && x.Revision != nil {
-		return *x.Revision
+	if x != nil {
+		return x.xxx_hidden_Revision
 	}
 	return 0
 }
 
 func (x *Audience) GetCreateTime() *timestamppb.Timestamp {
 	if x != nil {
-		return x.CreateTime
+		return x.xxx_hidden_CreateTime
 	}
 	return nil
 }
 
 func (x *Audience) GetUpdateTime() *timestamppb.Timestamp {
 	if x != nil {
-		return x.UpdateTime
+		return x.xxx_hidden_UpdateTime
 	}
 	return nil
 }
 
+func (x *Audience) SetId(v string) {
+	x.xxx_hidden_Id = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 6)
+}
+
+func (x *Audience) SetName(v string) {
+	x.xxx_hidden_Name = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 6)
+}
+
+func (x *Audience) SetRuleSet(v *AudienceRuleSet) {
+	x.xxx_hidden_RuleSet = v
+}
+
+func (x *Audience) SetRevision(v int32) {
+	x.xxx_hidden_Revision = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 6)
+}
+
+func (x *Audience) SetCreateTime(v *timestamppb.Timestamp) {
+	x.xxx_hidden_CreateTime = v
+}
+
+func (x *Audience) SetUpdateTime(v *timestamppb.Timestamp) {
+	x.xxx_hidden_UpdateTime = v
+}
+
+func (x *Audience) HasId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *Audience) HasName() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *Audience) HasRuleSet() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_RuleSet != nil
+}
+
+func (x *Audience) HasRevision() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *Audience) HasCreateTime() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_CreateTime != nil
+}
+
+func (x *Audience) HasUpdateTime() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_UpdateTime != nil
+}
+
+func (x *Audience) ClearId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Id = nil
+}
+
+func (x *Audience) ClearName() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Name = nil
+}
+
+func (x *Audience) ClearRuleSet() {
+	x.xxx_hidden_RuleSet = nil
+}
+
+func (x *Audience) ClearRevision() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_Revision = 0
+}
+
+func (x *Audience) ClearCreateTime() {
+	x.xxx_hidden_CreateTime = nil
+}
+
+func (x *Audience) ClearUpdateTime() {
+	x.xxx_hidden_UpdateTime = nil
+}
+
+type Audience_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Id         *string
+	Name       *string
+	RuleSet    *AudienceRuleSet
+	Revision   *int32
+	CreateTime *timestamppb.Timestamp
+	UpdateTime *timestamppb.Timestamp
+}
+
+func (b0 Audience_builder) Build() *Audience {
+	m0 := &Audience{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Id != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 6)
+		x.xxx_hidden_Id = b.Id
+	}
+	if b.Name != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 6)
+		x.xxx_hidden_Name = b.Name
+	}
+	x.xxx_hidden_RuleSet = b.RuleSet
+	if b.Revision != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 6)
+		x.xxx_hidden_Revision = *b.Revision
+	}
+	x.xxx_hidden_CreateTime = b.CreateTime
+	x.xxx_hidden_UpdateTime = b.UpdateTime
+	return m0
+}
+
 type AudienceRuleSet struct {
-	state  protoimpl.MessageState `protogen:"open.v1"`
-	Groups []*AudienceRuleGroup   `protobuf:"bytes,1,rep,name=groups" json:"groups,omitempty"`
-	// Defaults to AND.
-	GroupsOperator *v1.LogicalOperator `protobuf:"varint,2,opt,name=groups_operator,json=groupsOperator,enum=common.v1.LogicalOperator" json:"groups_operator,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	state                     protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Groups         *[]*AudienceRuleGroup  `protobuf:"bytes,1,rep,name=groups"`
+	xxx_hidden_GroupsOperator v1.LogicalOperator     `protobuf:"varint,2,opt,name=groups_operator,json=groupsOperator,enum=common.v1.LogicalOperator"`
+	XXX_raceDetectHookData    protoimpl.RaceDetectHookData
+	XXX_presence              [1]uint32
+	unknownFields             protoimpl.UnknownFields
+	sizeCache                 protoimpl.SizeCache
 }
 
 func (x *AudienceRuleSet) Reset() {
@@ -142,32 +274,73 @@ func (x *AudienceRuleSet) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use AudienceRuleSet.ProtoReflect.Descriptor instead.
-func (*AudienceRuleSet) Descriptor() ([]byte, []int) {
-	return file_dashboard_audiences_v1_audiences_proto_rawDescGZIP(), []int{1}
-}
-
 func (x *AudienceRuleSet) GetGroups() []*AudienceRuleGroup {
 	if x != nil {
-		return x.Groups
+		if x.xxx_hidden_Groups != nil {
+			return *x.xxx_hidden_Groups
+		}
 	}
 	return nil
 }
 
 func (x *AudienceRuleSet) GetGroupsOperator() v1.LogicalOperator {
-	if x != nil && x.GroupsOperator != nil {
-		return *x.GroupsOperator
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 1) {
+			return x.xxx_hidden_GroupsOperator
+		}
 	}
 	return v1.LogicalOperator(0)
 }
 
-type AudienceRuleGroup struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	Rules []*AudienceRule        `protobuf:"bytes,1,rep,name=rules" json:"rules,omitempty"`
+func (x *AudienceRuleSet) SetGroups(v []*AudienceRuleGroup) {
+	x.xxx_hidden_Groups = &v
+}
+
+func (x *AudienceRuleSet) SetGroupsOperator(v v1.LogicalOperator) {
+	x.xxx_hidden_GroupsOperator = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *AudienceRuleSet) HasGroupsOperator() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *AudienceRuleSet) ClearGroupsOperator() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_GroupsOperator = v1.LogicalOperator_LOGICAL_OPERATOR_UNSPECIFIED
+}
+
+type AudienceRuleSet_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Groups []*AudienceRuleGroup
 	// Defaults to AND.
-	Operator      *v1.LogicalOperator `protobuf:"varint,2,opt,name=operator,enum=common.v1.LogicalOperator" json:"operator,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	GroupsOperator *v1.LogicalOperator
+}
+
+func (b0 AudienceRuleSet_builder) Build() *AudienceRuleSet {
+	m0 := &AudienceRuleSet{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Groups = &b.Groups
+	if b.GroupsOperator != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_GroupsOperator = *b.GroupsOperator
+	}
+	return m0
+}
+
+type AudienceRuleGroup struct {
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Rules       *[]*AudienceRule       `protobuf:"bytes,1,rep,name=rules"`
+	xxx_hidden_Operator    v1.LogicalOperator     `protobuf:"varint,2,opt,name=operator,enum=common.v1.LogicalOperator"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *AudienceRuleGroup) Reset() {
@@ -195,34 +368,70 @@ func (x *AudienceRuleGroup) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use AudienceRuleGroup.ProtoReflect.Descriptor instead.
-func (*AudienceRuleGroup) Descriptor() ([]byte, []int) {
-	return file_dashboard_audiences_v1_audiences_proto_rawDescGZIP(), []int{2}
-}
-
 func (x *AudienceRuleGroup) GetRules() []*AudienceRule {
 	if x != nil {
-		return x.Rules
+		if x.xxx_hidden_Rules != nil {
+			return *x.xxx_hidden_Rules
+		}
 	}
 	return nil
 }
 
 func (x *AudienceRuleGroup) GetOperator() v1.LogicalOperator {
-	if x != nil && x.Operator != nil {
-		return *x.Operator
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 1) {
+			return x.xxx_hidden_Operator
+		}
 	}
 	return v1.LogicalOperator(0)
 }
 
+func (x *AudienceRuleGroup) SetRules(v []*AudienceRule) {
+	x.xxx_hidden_Rules = &v
+}
+
+func (x *AudienceRuleGroup) SetOperator(v v1.LogicalOperator) {
+	x.xxx_hidden_Operator = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *AudienceRuleGroup) HasOperator() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *AudienceRuleGroup) ClearOperator() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Operator = v1.LogicalOperator_LOGICAL_OPERATOR_UNSPECIFIED
+}
+
+type AudienceRuleGroup_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Rules []*AudienceRule
+	// Defaults to AND.
+	Operator *v1.LogicalOperator
+}
+
+func (b0 AudienceRuleGroup_builder) Build() *AudienceRuleGroup {
+	m0 := &AudienceRuleGroup{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Rules = &b.Rules
+	if b.Operator != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_Operator = *b.Operator
+	}
+	return m0
+}
+
 type AudienceRule struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Types that are valid to be assigned to Condition:
-	//
-	//	*AudienceRule_ProfileTrait
-	//	*AudienceRule_EventCount
-	Condition     isAudienceRule_Condition `protobuf_oneof:"condition"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                protoimpl.MessageState   `protogen:"opaque.v1"`
+	xxx_hidden_Condition isAudienceRule_Condition `protobuf_oneof:"condition"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
 }
 
 func (x *AudienceRule) Reset() {
@@ -250,21 +459,9 @@ func (x *AudienceRule) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use AudienceRule.ProtoReflect.Descriptor instead.
-func (*AudienceRule) Descriptor() ([]byte, []int) {
-	return file_dashboard_audiences_v1_audiences_proto_rawDescGZIP(), []int{3}
-}
-
-func (x *AudienceRule) GetCondition() isAudienceRule_Condition {
-	if x != nil {
-		return x.Condition
-	}
-	return nil
-}
-
 func (x *AudienceRule) GetProfileTrait() *v1.PropertyFilter {
 	if x != nil {
-		if x, ok := x.Condition.(*AudienceRule_ProfileTrait); ok {
+		if x, ok := x.xxx_hidden_Condition.(*audienceRule_ProfileTrait); ok {
 			return x.ProfileTrait
 		}
 	}
@@ -273,47 +470,143 @@ func (x *AudienceRule) GetProfileTrait() *v1.PropertyFilter {
 
 func (x *AudienceRule) GetEventCount() *EventCountRule {
 	if x != nil {
-		if x, ok := x.Condition.(*AudienceRule_EventCount); ok {
+		if x, ok := x.xxx_hidden_Condition.(*audienceRule_EventCount); ok {
 			return x.EventCount
 		}
 	}
 	return nil
 }
 
+func (x *AudienceRule) SetProfileTrait(v *v1.PropertyFilter) {
+	if v == nil {
+		x.xxx_hidden_Condition = nil
+		return
+	}
+	x.xxx_hidden_Condition = &audienceRule_ProfileTrait{v}
+}
+
+func (x *AudienceRule) SetEventCount(v *EventCountRule) {
+	if v == nil {
+		x.xxx_hidden_Condition = nil
+		return
+	}
+	x.xxx_hidden_Condition = &audienceRule_EventCount{v}
+}
+
+func (x *AudienceRule) HasCondition() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Condition != nil
+}
+
+func (x *AudienceRule) HasProfileTrait() bool {
+	if x == nil {
+		return false
+	}
+	_, ok := x.xxx_hidden_Condition.(*audienceRule_ProfileTrait)
+	return ok
+}
+
+func (x *AudienceRule) HasEventCount() bool {
+	if x == nil {
+		return false
+	}
+	_, ok := x.xxx_hidden_Condition.(*audienceRule_EventCount)
+	return ok
+}
+
+func (x *AudienceRule) ClearCondition() {
+	x.xxx_hidden_Condition = nil
+}
+
+func (x *AudienceRule) ClearProfileTrait() {
+	if _, ok := x.xxx_hidden_Condition.(*audienceRule_ProfileTrait); ok {
+		x.xxx_hidden_Condition = nil
+	}
+}
+
+func (x *AudienceRule) ClearEventCount() {
+	if _, ok := x.xxx_hidden_Condition.(*audienceRule_EventCount); ok {
+		x.xxx_hidden_Condition = nil
+	}
+}
+
+const AudienceRule_Condition_not_set_case case_AudienceRule_Condition = 0
+const AudienceRule_ProfileTrait_case case_AudienceRule_Condition = 1
+const AudienceRule_EventCount_case case_AudienceRule_Condition = 2
+
+func (x *AudienceRule) WhichCondition() case_AudienceRule_Condition {
+	if x == nil {
+		return AudienceRule_Condition_not_set_case
+	}
+	switch x.xxx_hidden_Condition.(type) {
+	case *audienceRule_ProfileTrait:
+		return AudienceRule_ProfileTrait_case
+	case *audienceRule_EventCount:
+		return AudienceRule_EventCount_case
+	default:
+		return AudienceRule_Condition_not_set_case
+	}
+}
+
+type AudienceRule_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// Fields of oneof xxx_hidden_Condition:
+	// A condition on the person's current profile properties.
+	ProfileTrait *v1.PropertyFilter
+	EventCount   *EventCountRule
+	// -- end of xxx_hidden_Condition
+}
+
+func (b0 AudienceRule_builder) Build() *AudienceRule {
+	m0 := &AudienceRule{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.ProfileTrait != nil {
+		x.xxx_hidden_Condition = &audienceRule_ProfileTrait{b.ProfileTrait}
+	}
+	if b.EventCount != nil {
+		x.xxx_hidden_Condition = &audienceRule_EventCount{b.EventCount}
+	}
+	return m0
+}
+
+type case_AudienceRule_Condition protoreflect.FieldNumber
+
+func (x case_AudienceRule_Condition) String() string {
+	md := file_dashboard_audiences_v1_audiences_proto_msgTypes[3].Descriptor()
+	if x == 0 {
+		return "not set"
+	}
+	return protoimpl.X.MessageFieldStringOf(md, protoreflect.FieldNumber(x))
+}
+
 type isAudienceRule_Condition interface {
 	isAudienceRule_Condition()
 }
 
-type AudienceRule_ProfileTrait struct {
+type audienceRule_ProfileTrait struct {
 	// A condition on the person's current profile properties.
 	ProfileTrait *v1.PropertyFilter `protobuf:"bytes,1,opt,name=profile_trait,json=profileTrait,oneof"`
 }
 
-type AudienceRule_EventCount struct {
+type audienceRule_EventCount struct {
 	EventCount *EventCountRule `protobuf:"bytes,2,opt,name=event_count,json=eventCount,oneof"`
 }
 
-func (*AudienceRule_ProfileTrait) isAudienceRule_Condition() {}
+func (*audienceRule_ProfileTrait) isAudienceRule_Condition() {}
 
-func (*AudienceRule_EventCount) isAudienceRule_Condition() {}
+func (*audienceRule_EventCount) isAudienceRule_Condition() {}
 
 type EventCountRule struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// A named event, optionally narrowed by event properties. Automatic properties
-	// use keys starting with '$'. Use a profile_trait rule for profile properties.
-	Event *v1.EventFilter `protobuf:"bytes,1,opt,name=event" json:"event,omitempty"`
-	// Types that are valid to be assigned to Window:
-	//
-	//	*EventCountRule_LookbackSeconds
-	//	*EventCountRule_TimeRange
-	Window isEventCountRule_Window `protobuf_oneof:"window"`
-	// Types that are valid to be assigned to Count:
-	//
-	//	*EventCountRule_AtLeast
-	//	*EventCountRule_AtMost
-	Count         isEventCountRule_Count `protobuf_oneof:"count"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state             protoimpl.MessageState  `protogen:"opaque.v1"`
+	xxx_hidden_Event  *v1.EventFilter         `protobuf:"bytes,1,opt,name=event"`
+	xxx_hidden_Window isEventCountRule_Window `protobuf_oneof:"window"`
+	xxx_hidden_Count  isEventCountRule_Count  `protobuf_oneof:"count"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *EventCountRule) Reset() {
@@ -341,28 +634,16 @@ func (x *EventCountRule) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use EventCountRule.ProtoReflect.Descriptor instead.
-func (*EventCountRule) Descriptor() ([]byte, []int) {
-	return file_dashboard_audiences_v1_audiences_proto_rawDescGZIP(), []int{4}
-}
-
 func (x *EventCountRule) GetEvent() *v1.EventFilter {
 	if x != nil {
-		return x.Event
-	}
-	return nil
-}
-
-func (x *EventCountRule) GetWindow() isEventCountRule_Window {
-	if x != nil {
-		return x.Window
+		return x.xxx_hidden_Event
 	}
 	return nil
 }
 
 func (x *EventCountRule) GetLookbackSeconds() uint32 {
 	if x != nil {
-		if x, ok := x.Window.(*EventCountRule_LookbackSeconds); ok {
+		if x, ok := x.xxx_hidden_Window.(*eventCountRule_LookbackSeconds); ok {
 			return x.LookbackSeconds
 		}
 	}
@@ -371,23 +652,16 @@ func (x *EventCountRule) GetLookbackSeconds() uint32 {
 
 func (x *EventCountRule) GetTimeRange() *v1.TimeRange {
 	if x != nil {
-		if x, ok := x.Window.(*EventCountRule_TimeRange); ok {
+		if x, ok := x.xxx_hidden_Window.(*eventCountRule_TimeRange); ok {
 			return x.TimeRange
 		}
 	}
 	return nil
 }
 
-func (x *EventCountRule) GetCount() isEventCountRule_Count {
-	if x != nil {
-		return x.Count
-	}
-	return nil
-}
-
 func (x *EventCountRule) GetAtLeast() uint32 {
 	if x != nil {
-		if x, ok := x.Count.(*EventCountRule_AtLeast); ok {
+		if x, ok := x.xxx_hidden_Count.(*eventCountRule_AtLeast); ok {
 			return x.AtLeast
 		}
 	}
@@ -396,54 +670,264 @@ func (x *EventCountRule) GetAtLeast() uint32 {
 
 func (x *EventCountRule) GetAtMost() uint32 {
 	if x != nil {
-		if x, ok := x.Count.(*EventCountRule_AtMost); ok {
+		if x, ok := x.xxx_hidden_Count.(*eventCountRule_AtMost); ok {
 			return x.AtMost
 		}
 	}
 	return 0
 }
 
+func (x *EventCountRule) SetEvent(v *v1.EventFilter) {
+	x.xxx_hidden_Event = v
+}
+
+func (x *EventCountRule) SetLookbackSeconds(v uint32) {
+	x.xxx_hidden_Window = &eventCountRule_LookbackSeconds{v}
+}
+
+func (x *EventCountRule) SetTimeRange(v *v1.TimeRange) {
+	if v == nil {
+		x.xxx_hidden_Window = nil
+		return
+	}
+	x.xxx_hidden_Window = &eventCountRule_TimeRange{v}
+}
+
+func (x *EventCountRule) SetAtLeast(v uint32) {
+	x.xxx_hidden_Count = &eventCountRule_AtLeast{v}
+}
+
+func (x *EventCountRule) SetAtMost(v uint32) {
+	x.xxx_hidden_Count = &eventCountRule_AtMost{v}
+}
+
+func (x *EventCountRule) HasEvent() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Event != nil
+}
+
+func (x *EventCountRule) HasWindow() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Window != nil
+}
+
+func (x *EventCountRule) HasLookbackSeconds() bool {
+	if x == nil {
+		return false
+	}
+	_, ok := x.xxx_hidden_Window.(*eventCountRule_LookbackSeconds)
+	return ok
+}
+
+func (x *EventCountRule) HasTimeRange() bool {
+	if x == nil {
+		return false
+	}
+	_, ok := x.xxx_hidden_Window.(*eventCountRule_TimeRange)
+	return ok
+}
+
+func (x *EventCountRule) HasCount() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Count != nil
+}
+
+func (x *EventCountRule) HasAtLeast() bool {
+	if x == nil {
+		return false
+	}
+	_, ok := x.xxx_hidden_Count.(*eventCountRule_AtLeast)
+	return ok
+}
+
+func (x *EventCountRule) HasAtMost() bool {
+	if x == nil {
+		return false
+	}
+	_, ok := x.xxx_hidden_Count.(*eventCountRule_AtMost)
+	return ok
+}
+
+func (x *EventCountRule) ClearEvent() {
+	x.xxx_hidden_Event = nil
+}
+
+func (x *EventCountRule) ClearWindow() {
+	x.xxx_hidden_Window = nil
+}
+
+func (x *EventCountRule) ClearLookbackSeconds() {
+	if _, ok := x.xxx_hidden_Window.(*eventCountRule_LookbackSeconds); ok {
+		x.xxx_hidden_Window = nil
+	}
+}
+
+func (x *EventCountRule) ClearTimeRange() {
+	if _, ok := x.xxx_hidden_Window.(*eventCountRule_TimeRange); ok {
+		x.xxx_hidden_Window = nil
+	}
+}
+
+func (x *EventCountRule) ClearCount() {
+	x.xxx_hidden_Count = nil
+}
+
+func (x *EventCountRule) ClearAtLeast() {
+	if _, ok := x.xxx_hidden_Count.(*eventCountRule_AtLeast); ok {
+		x.xxx_hidden_Count = nil
+	}
+}
+
+func (x *EventCountRule) ClearAtMost() {
+	if _, ok := x.xxx_hidden_Count.(*eventCountRule_AtMost); ok {
+		x.xxx_hidden_Count = nil
+	}
+}
+
+const EventCountRule_Window_not_set_case case_EventCountRule_Window = 0
+const EventCountRule_LookbackSeconds_case case_EventCountRule_Window = 2
+const EventCountRule_TimeRange_case case_EventCountRule_Window = 3
+
+func (x *EventCountRule) WhichWindow() case_EventCountRule_Window {
+	if x == nil {
+		return EventCountRule_Window_not_set_case
+	}
+	switch x.xxx_hidden_Window.(type) {
+	case *eventCountRule_LookbackSeconds:
+		return EventCountRule_LookbackSeconds_case
+	case *eventCountRule_TimeRange:
+		return EventCountRule_TimeRange_case
+	default:
+		return EventCountRule_Window_not_set_case
+	}
+}
+
+const EventCountRule_Count_not_set_case case_EventCountRule_Count = 0
+const EventCountRule_AtLeast_case case_EventCountRule_Count = 4
+const EventCountRule_AtMost_case case_EventCountRule_Count = 5
+
+func (x *EventCountRule) WhichCount() case_EventCountRule_Count {
+	if x == nil {
+		return EventCountRule_Count_not_set_case
+	}
+	switch x.xxx_hidden_Count.(type) {
+	case *eventCountRule_AtLeast:
+		return EventCountRule_AtLeast_case
+	case *eventCountRule_AtMost:
+		return EventCountRule_AtMost_case
+	default:
+		return EventCountRule_Count_not_set_case
+	}
+}
+
+type EventCountRule_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// A named event, optionally narrowed by event properties. Automatic properties
+	// use keys starting with '$'. Use a profile_trait rule for profile properties.
+	Event *v1.EventFilter
+	// Fields of oneof xxx_hidden_Window:
+	// A rolling interval ending at evaluation time, up to 365 days.
+	LookbackSeconds *uint32
+	// A fixed half-open interval, from inclusive to exclusive.
+	TimeRange *v1.TimeRange
+	// -- end of xxx_hidden_Window
+	// Fields of oneof xxx_hidden_Count:
+	AtLeast *uint32
+	// Set to zero to match people who did not perform the event in the window.
+	AtMost *uint32
+	// -- end of xxx_hidden_Count
+}
+
+func (b0 EventCountRule_builder) Build() *EventCountRule {
+	m0 := &EventCountRule{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Event = b.Event
+	if b.LookbackSeconds != nil {
+		x.xxx_hidden_Window = &eventCountRule_LookbackSeconds{*b.LookbackSeconds}
+	}
+	if b.TimeRange != nil {
+		x.xxx_hidden_Window = &eventCountRule_TimeRange{b.TimeRange}
+	}
+	if b.AtLeast != nil {
+		x.xxx_hidden_Count = &eventCountRule_AtLeast{*b.AtLeast}
+	}
+	if b.AtMost != nil {
+		x.xxx_hidden_Count = &eventCountRule_AtMost{*b.AtMost}
+	}
+	return m0
+}
+
+type case_EventCountRule_Window protoreflect.FieldNumber
+
+func (x case_EventCountRule_Window) String() string {
+	md := file_dashboard_audiences_v1_audiences_proto_msgTypes[4].Descriptor()
+	if x == 0 {
+		return "not set"
+	}
+	return protoimpl.X.MessageFieldStringOf(md, protoreflect.FieldNumber(x))
+}
+
+type case_EventCountRule_Count protoreflect.FieldNumber
+
+func (x case_EventCountRule_Count) String() string {
+	md := file_dashboard_audiences_v1_audiences_proto_msgTypes[4].Descriptor()
+	if x == 0 {
+		return "not set"
+	}
+	return protoimpl.X.MessageFieldStringOf(md, protoreflect.FieldNumber(x))
+}
+
 type isEventCountRule_Window interface {
 	isEventCountRule_Window()
 }
 
-type EventCountRule_LookbackSeconds struct {
+type eventCountRule_LookbackSeconds struct {
 	// A rolling interval ending at evaluation time, up to 365 days.
 	LookbackSeconds uint32 `protobuf:"varint,2,opt,name=lookback_seconds,json=lookbackSeconds,oneof"`
 }
 
-type EventCountRule_TimeRange struct {
+type eventCountRule_TimeRange struct {
 	// A fixed half-open interval, from inclusive to exclusive.
 	TimeRange *v1.TimeRange `protobuf:"bytes,3,opt,name=time_range,json=timeRange,oneof"`
 }
 
-func (*EventCountRule_LookbackSeconds) isEventCountRule_Window() {}
+func (*eventCountRule_LookbackSeconds) isEventCountRule_Window() {}
 
-func (*EventCountRule_TimeRange) isEventCountRule_Window() {}
+func (*eventCountRule_TimeRange) isEventCountRule_Window() {}
 
 type isEventCountRule_Count interface {
 	isEventCountRule_Count()
 }
 
-type EventCountRule_AtLeast struct {
+type eventCountRule_AtLeast struct {
 	AtLeast uint32 `protobuf:"varint,4,opt,name=at_least,json=atLeast,oneof"`
 }
 
-type EventCountRule_AtMost struct {
+type eventCountRule_AtMost struct {
 	// Set to zero to match people who did not perform the event in the window.
 	AtMost uint32 `protobuf:"varint,5,opt,name=at_most,json=atMost,oneof"`
 }
 
-func (*EventCountRule_AtLeast) isEventCountRule_Count() {}
+func (*eventCountRule_AtLeast) isEventCountRule_Count() {}
 
-func (*EventCountRule_AtMost) isEventCountRule_Count() {}
+func (*eventCountRule_AtMost) isEventCountRule_Count() {}
 
 type CreateRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Name          *string                `protobuf:"bytes,1,opt,name=name" json:"name,omitempty"`
-	RuleSet       *AudienceRuleSet       `protobuf:"bytes,2,opt,name=rule_set,json=ruleSet" json:"rule_set,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Name        *string                `protobuf:"bytes,1,opt,name=name"`
+	xxx_hidden_RuleSet     *AudienceRuleSet       `protobuf:"bytes,2,opt,name=rule_set,json=ruleSet"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *CreateRequest) Reset() {
@@ -471,30 +955,79 @@ func (x *CreateRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use CreateRequest.ProtoReflect.Descriptor instead.
-func (*CreateRequest) Descriptor() ([]byte, []int) {
-	return file_dashboard_audiences_v1_audiences_proto_rawDescGZIP(), []int{5}
-}
-
 func (x *CreateRequest) GetName() string {
-	if x != nil && x.Name != nil {
-		return *x.Name
+	if x != nil {
+		if x.xxx_hidden_Name != nil {
+			return *x.xxx_hidden_Name
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *CreateRequest) GetRuleSet() *AudienceRuleSet {
 	if x != nil {
-		return x.RuleSet
+		return x.xxx_hidden_RuleSet
 	}
 	return nil
 }
 
+func (x *CreateRequest) SetName(v string) {
+	x.xxx_hidden_Name = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *CreateRequest) SetRuleSet(v *AudienceRuleSet) {
+	x.xxx_hidden_RuleSet = v
+}
+
+func (x *CreateRequest) HasName() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *CreateRequest) HasRuleSet() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_RuleSet != nil
+}
+
+func (x *CreateRequest) ClearName() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Name = nil
+}
+
+func (x *CreateRequest) ClearRuleSet() {
+	x.xxx_hidden_RuleSet = nil
+}
+
+type CreateRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Name    *string
+	RuleSet *AudienceRuleSet
+}
+
+func (b0 CreateRequest_builder) Build() *CreateRequest {
+	m0 := &CreateRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Name != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_Name = b.Name
+	}
+	x.xxx_hidden_RuleSet = b.RuleSet
+	return m0
+}
+
 type CreateResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Audience      *Audience              `protobuf:"bytes,1,opt,name=audience" json:"audience,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state               protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Audience *Audience              `protobuf:"bytes,1,opt,name=audience"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *CreateResponse) Reset() {
@@ -522,23 +1055,49 @@ func (x *CreateResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use CreateResponse.ProtoReflect.Descriptor instead.
-func (*CreateResponse) Descriptor() ([]byte, []int) {
-	return file_dashboard_audiences_v1_audiences_proto_rawDescGZIP(), []int{6}
-}
-
 func (x *CreateResponse) GetAudience() *Audience {
 	if x != nil {
-		return x.Audience
+		return x.xxx_hidden_Audience
 	}
 	return nil
 }
 
+func (x *CreateResponse) SetAudience(v *Audience) {
+	x.xxx_hidden_Audience = v
+}
+
+func (x *CreateResponse) HasAudience() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Audience != nil
+}
+
+func (x *CreateResponse) ClearAudience() {
+	x.xxx_hidden_Audience = nil
+}
+
+type CreateResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Audience *Audience
+}
+
+func (b0 CreateResponse_builder) Build() *CreateResponse {
+	m0 := &CreateResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Audience = b.Audience
+	return m0
+}
+
 type GetRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            *string                `protobuf:"bytes,1,opt,name=id" json:"id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Id          *string                `protobuf:"bytes,1,opt,name=id"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *GetRequest) Reset() {
@@ -566,23 +1125,55 @@ func (x *GetRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use GetRequest.ProtoReflect.Descriptor instead.
-func (*GetRequest) Descriptor() ([]byte, []int) {
-	return file_dashboard_audiences_v1_audiences_proto_rawDescGZIP(), []int{7}
-}
-
 func (x *GetRequest) GetId() string {
-	if x != nil && x.Id != nil {
-		return *x.Id
+	if x != nil {
+		if x.xxx_hidden_Id != nil {
+			return *x.xxx_hidden_Id
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *GetRequest) SetId(v string) {
+	x.xxx_hidden_Id = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 1)
+}
+
+func (x *GetRequest) HasId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *GetRequest) ClearId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Id = nil
+}
+
+type GetRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Id *string
+}
+
+func (b0 GetRequest_builder) Build() *GetRequest {
+	m0 := &GetRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Id != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 1)
+		x.xxx_hidden_Id = b.Id
+	}
+	return m0
+}
+
 type GetResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Audience      *Audience              `protobuf:"bytes,1,opt,name=audience" json:"audience,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state               protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Audience *Audience              `protobuf:"bytes,1,opt,name=audience"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *GetResponse) Reset() {
@@ -610,25 +1201,50 @@ func (x *GetResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use GetResponse.ProtoReflect.Descriptor instead.
-func (*GetResponse) Descriptor() ([]byte, []int) {
-	return file_dashboard_audiences_v1_audiences_proto_rawDescGZIP(), []int{8}
-}
-
 func (x *GetResponse) GetAudience() *Audience {
 	if x != nil {
-		return x.Audience
+		return x.xxx_hidden_Audience
 	}
 	return nil
 }
 
+func (x *GetResponse) SetAudience(v *Audience) {
+	x.xxx_hidden_Audience = v
+}
+
+func (x *GetResponse) HasAudience() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Audience != nil
+}
+
+func (x *GetResponse) ClearAudience() {
+	x.xxx_hidden_Audience = nil
+}
+
+type GetResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Audience *Audience
+}
+
+func (b0 GetResponse_builder) Build() *GetResponse {
+	m0 := &GetResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Audience = b.Audience
+	return m0
+}
+
 type ListRequest struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Defaults to 50.
-	PageSize      *int32  `protobuf:"varint,1,opt,name=page_size,json=pageSize" json:"page_size,omitempty"`
-	PageToken     *string `protobuf:"bytes,2,opt,name=page_token,json=pageToken" json:"page_token,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_PageSize    int32                  `protobuf:"varint,1,opt,name=page_size,json=pageSize"`
+	xxx_hidden_PageToken   *string                `protobuf:"bytes,2,opt,name=page_token,json=pageToken"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *ListRequest) Reset() {
@@ -656,31 +1272,88 @@ func (x *ListRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ListRequest.ProtoReflect.Descriptor instead.
-func (*ListRequest) Descriptor() ([]byte, []int) {
-	return file_dashboard_audiences_v1_audiences_proto_rawDescGZIP(), []int{9}
-}
-
 func (x *ListRequest) GetPageSize() int32 {
-	if x != nil && x.PageSize != nil {
-		return *x.PageSize
+	if x != nil {
+		return x.xxx_hidden_PageSize
 	}
 	return 0
 }
 
 func (x *ListRequest) GetPageToken() string {
-	if x != nil && x.PageToken != nil {
-		return *x.PageToken
+	if x != nil {
+		if x.xxx_hidden_PageToken != nil {
+			return *x.xxx_hidden_PageToken
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *ListRequest) SetPageSize(v int32) {
+	x.xxx_hidden_PageSize = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *ListRequest) SetPageToken(v string) {
+	x.xxx_hidden_PageToken = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *ListRequest) HasPageSize() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *ListRequest) HasPageToken() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *ListRequest) ClearPageSize() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_PageSize = 0
+}
+
+func (x *ListRequest) ClearPageToken() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_PageToken = nil
+}
+
+type ListRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// Defaults to 50.
+	PageSize  *int32
+	PageToken *string
+}
+
+func (b0 ListRequest_builder) Build() *ListRequest {
+	m0 := &ListRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.PageSize != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_PageSize = *b.PageSize
+	}
+	if b.PageToken != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_PageToken = b.PageToken
+	}
+	return m0
+}
+
 type ListResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Audiences     []*Audience            `protobuf:"bytes,1,rep,name=audiences" json:"audiences,omitempty"`
-	NextPageToken *string                `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken" json:"next_page_token,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                    protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Audiences     *[]*Audience           `protobuf:"bytes,1,rep,name=audiences"`
+	xxx_hidden_NextPageToken *string                `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken"`
+	XXX_raceDetectHookData   protoimpl.RaceDetectHookData
+	XXX_presence             [1]uint32
+	unknownFields            protoimpl.UnknownFields
+	sizeCache                protoimpl.SizeCache
 }
 
 func (x *ListResponse) Reset() {
@@ -708,34 +1381,75 @@ func (x *ListResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ListResponse.ProtoReflect.Descriptor instead.
-func (*ListResponse) Descriptor() ([]byte, []int) {
-	return file_dashboard_audiences_v1_audiences_proto_rawDescGZIP(), []int{10}
-}
-
 func (x *ListResponse) GetAudiences() []*Audience {
 	if x != nil {
-		return x.Audiences
+		if x.xxx_hidden_Audiences != nil {
+			return *x.xxx_hidden_Audiences
+		}
 	}
 	return nil
 }
 
 func (x *ListResponse) GetNextPageToken() string {
-	if x != nil && x.NextPageToken != nil {
-		return *x.NextPageToken
+	if x != nil {
+		if x.xxx_hidden_NextPageToken != nil {
+			return *x.xxx_hidden_NextPageToken
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *ListResponse) SetAudiences(v []*Audience) {
+	x.xxx_hidden_Audiences = &v
+}
+
+func (x *ListResponse) SetNextPageToken(v string) {
+	x.xxx_hidden_NextPageToken = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *ListResponse) HasNextPageToken() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *ListResponse) ClearNextPageToken() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_NextPageToken = nil
+}
+
+type ListResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Audiences     []*Audience
+	NextPageToken *string
+}
+
+func (b0 ListResponse_builder) Build() *ListResponse {
+	m0 := &ListResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Audiences = &b.Audiences
+	if b.NextPageToken != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_NextPageToken = b.NextPageToken
+	}
+	return m0
+}
+
 type UpdateRequest struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	Id    *string                `protobuf:"bytes,1,opt,name=id" json:"id,omitempty"`
-	// Revision from the last read. A stale revision cannot overwrite a newer edit.
-	Revision      *int32           `protobuf:"varint,2,opt,name=revision" json:"revision,omitempty"`
-	Name          *string          `protobuf:"bytes,3,opt,name=name" json:"name,omitempty"`
-	RuleSet       *AudienceRuleSet `protobuf:"bytes,4,opt,name=rule_set,json=ruleSet" json:"rule_set,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Id          *string                `protobuf:"bytes,1,opt,name=id"`
+	xxx_hidden_Revision    int32                  `protobuf:"varint,2,opt,name=revision"`
+	xxx_hidden_Name        *string                `protobuf:"bytes,3,opt,name=name"`
+	xxx_hidden_RuleSet     *AudienceRuleSet       `protobuf:"bytes,4,opt,name=rule_set,json=ruleSet"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *UpdateRequest) Reset() {
@@ -763,44 +1477,141 @@ func (x *UpdateRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use UpdateRequest.ProtoReflect.Descriptor instead.
-func (*UpdateRequest) Descriptor() ([]byte, []int) {
-	return file_dashboard_audiences_v1_audiences_proto_rawDescGZIP(), []int{11}
-}
-
 func (x *UpdateRequest) GetId() string {
-	if x != nil && x.Id != nil {
-		return *x.Id
+	if x != nil {
+		if x.xxx_hidden_Id != nil {
+			return *x.xxx_hidden_Id
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *UpdateRequest) GetRevision() int32 {
-	if x != nil && x.Revision != nil {
-		return *x.Revision
+	if x != nil {
+		return x.xxx_hidden_Revision
 	}
 	return 0
 }
 
 func (x *UpdateRequest) GetName() string {
-	if x != nil && x.Name != nil {
-		return *x.Name
+	if x != nil {
+		if x.xxx_hidden_Name != nil {
+			return *x.xxx_hidden_Name
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *UpdateRequest) GetRuleSet() *AudienceRuleSet {
 	if x != nil {
-		return x.RuleSet
+		return x.xxx_hidden_RuleSet
 	}
 	return nil
 }
 
+func (x *UpdateRequest) SetId(v string) {
+	x.xxx_hidden_Id = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
+}
+
+func (x *UpdateRequest) SetRevision(v int32) {
+	x.xxx_hidden_Revision = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
+}
+
+func (x *UpdateRequest) SetName(v string) {
+	x.xxx_hidden_Name = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+}
+
+func (x *UpdateRequest) SetRuleSet(v *AudienceRuleSet) {
+	x.xxx_hidden_RuleSet = v
+}
+
+func (x *UpdateRequest) HasId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *UpdateRequest) HasRevision() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *UpdateRequest) HasName() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *UpdateRequest) HasRuleSet() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_RuleSet != nil
+}
+
+func (x *UpdateRequest) ClearId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Id = nil
+}
+
+func (x *UpdateRequest) ClearRevision() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Revision = 0
+}
+
+func (x *UpdateRequest) ClearName() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_Name = nil
+}
+
+func (x *UpdateRequest) ClearRuleSet() {
+	x.xxx_hidden_RuleSet = nil
+}
+
+type UpdateRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Id *string
+	// Revision from the last read. A stale revision cannot overwrite a newer edit.
+	Revision *int32
+	Name     *string
+	RuleSet  *AudienceRuleSet
+}
+
+func (b0 UpdateRequest_builder) Build() *UpdateRequest {
+	m0 := &UpdateRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Id != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
+		x.xxx_hidden_Id = b.Id
+	}
+	if b.Revision != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
+		x.xxx_hidden_Revision = *b.Revision
+	}
+	if b.Name != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
+		x.xxx_hidden_Name = b.Name
+	}
+	x.xxx_hidden_RuleSet = b.RuleSet
+	return m0
+}
+
 type UpdateResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Audience      *Audience              `protobuf:"bytes,1,opt,name=audience" json:"audience,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state               protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Audience *Audience              `protobuf:"bytes,1,opt,name=audience"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *UpdateResponse) Reset() {
@@ -828,23 +1639,49 @@ func (x *UpdateResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use UpdateResponse.ProtoReflect.Descriptor instead.
-func (*UpdateResponse) Descriptor() ([]byte, []int) {
-	return file_dashboard_audiences_v1_audiences_proto_rawDescGZIP(), []int{12}
-}
-
 func (x *UpdateResponse) GetAudience() *Audience {
 	if x != nil {
-		return x.Audience
+		return x.xxx_hidden_Audience
 	}
 	return nil
 }
 
+func (x *UpdateResponse) SetAudience(v *Audience) {
+	x.xxx_hidden_Audience = v
+}
+
+func (x *UpdateResponse) HasAudience() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Audience != nil
+}
+
+func (x *UpdateResponse) ClearAudience() {
+	x.xxx_hidden_Audience = nil
+}
+
+type UpdateResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Audience *Audience
+}
+
+func (b0 UpdateResponse_builder) Build() *UpdateResponse {
+	m0 := &UpdateResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Audience = b.Audience
+	return m0
+}
+
 type DeleteRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            *string                `protobuf:"bytes,1,opt,name=id" json:"id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Id          *string                `protobuf:"bytes,1,opt,name=id"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *DeleteRequest) Reset() {
@@ -872,20 +1709,52 @@ func (x *DeleteRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use DeleteRequest.ProtoReflect.Descriptor instead.
-func (*DeleteRequest) Descriptor() ([]byte, []int) {
-	return file_dashboard_audiences_v1_audiences_proto_rawDescGZIP(), []int{13}
-}
-
 func (x *DeleteRequest) GetId() string {
-	if x != nil && x.Id != nil {
-		return *x.Id
+	if x != nil {
+		if x.xxx_hidden_Id != nil {
+			return *x.xxx_hidden_Id
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *DeleteRequest) SetId(v string) {
+	x.xxx_hidden_Id = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 1)
+}
+
+func (x *DeleteRequest) HasId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *DeleteRequest) ClearId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Id = nil
+}
+
+type DeleteRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Id *string
+}
+
+func (b0 DeleteRequest_builder) Build() *DeleteRequest {
+	m0 := &DeleteRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Id != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 1)
+		x.xxx_hidden_Id = b.Id
+	}
+	return m0
+}
+
 type DeleteResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state         protoimpl.MessageState `protogen:"opaque.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -915,20 +1784,23 @@ func (x *DeleteResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use DeleteResponse.ProtoReflect.Descriptor instead.
-func (*DeleteResponse) Descriptor() ([]byte, []int) {
-	return file_dashboard_audiences_v1_audiences_proto_rawDescGZIP(), []int{14}
+type DeleteResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+}
+
+func (b0 DeleteResponse_builder) Build() *DeleteResponse {
+	m0 := &DeleteResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	return m0
 }
 
 type PreviewRequest struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Types that are valid to be assigned to Source:
-	//
-	//	*PreviewRequest_AudienceId
-	//	*PreviewRequest_RuleSet
-	Source        isPreviewRequest_Source `protobuf_oneof:"source"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state             protoimpl.MessageState  `protogen:"opaque.v1"`
+	xxx_hidden_Source isPreviewRequest_Source `protobuf_oneof:"source"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *PreviewRequest) Reset() {
@@ -956,21 +1828,9 @@ func (x *PreviewRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use PreviewRequest.ProtoReflect.Descriptor instead.
-func (*PreviewRequest) Descriptor() ([]byte, []int) {
-	return file_dashboard_audiences_v1_audiences_proto_rawDescGZIP(), []int{15}
-}
-
-func (x *PreviewRequest) GetSource() isPreviewRequest_Source {
-	if x != nil {
-		return x.Source
-	}
-	return nil
-}
-
 func (x *PreviewRequest) GetAudienceId() string {
 	if x != nil {
-		if x, ok := x.Source.(*PreviewRequest_AudienceId); ok {
+		if x, ok := x.xxx_hidden_Source.(*previewRequest_AudienceId); ok {
 			return x.AudienceId
 		}
 	}
@@ -979,37 +1839,139 @@ func (x *PreviewRequest) GetAudienceId() string {
 
 func (x *PreviewRequest) GetRuleSet() *AudienceRuleSet {
 	if x != nil {
-		if x, ok := x.Source.(*PreviewRequest_RuleSet); ok {
+		if x, ok := x.xxx_hidden_Source.(*previewRequest_RuleSet); ok {
 			return x.RuleSet
 		}
 	}
 	return nil
 }
 
+func (x *PreviewRequest) SetAudienceId(v string) {
+	x.xxx_hidden_Source = &previewRequest_AudienceId{v}
+}
+
+func (x *PreviewRequest) SetRuleSet(v *AudienceRuleSet) {
+	if v == nil {
+		x.xxx_hidden_Source = nil
+		return
+	}
+	x.xxx_hidden_Source = &previewRequest_RuleSet{v}
+}
+
+func (x *PreviewRequest) HasSource() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Source != nil
+}
+
+func (x *PreviewRequest) HasAudienceId() bool {
+	if x == nil {
+		return false
+	}
+	_, ok := x.xxx_hidden_Source.(*previewRequest_AudienceId)
+	return ok
+}
+
+func (x *PreviewRequest) HasRuleSet() bool {
+	if x == nil {
+		return false
+	}
+	_, ok := x.xxx_hidden_Source.(*previewRequest_RuleSet)
+	return ok
+}
+
+func (x *PreviewRequest) ClearSource() {
+	x.xxx_hidden_Source = nil
+}
+
+func (x *PreviewRequest) ClearAudienceId() {
+	if _, ok := x.xxx_hidden_Source.(*previewRequest_AudienceId); ok {
+		x.xxx_hidden_Source = nil
+	}
+}
+
+func (x *PreviewRequest) ClearRuleSet() {
+	if _, ok := x.xxx_hidden_Source.(*previewRequest_RuleSet); ok {
+		x.xxx_hidden_Source = nil
+	}
+}
+
+const PreviewRequest_Source_not_set_case case_PreviewRequest_Source = 0
+const PreviewRequest_AudienceId_case case_PreviewRequest_Source = 1
+const PreviewRequest_RuleSet_case case_PreviewRequest_Source = 2
+
+func (x *PreviewRequest) WhichSource() case_PreviewRequest_Source {
+	if x == nil {
+		return PreviewRequest_Source_not_set_case
+	}
+	switch x.xxx_hidden_Source.(type) {
+	case *previewRequest_AudienceId:
+		return PreviewRequest_AudienceId_case
+	case *previewRequest_RuleSet:
+		return PreviewRequest_RuleSet_case
+	default:
+		return PreviewRequest_Source_not_set_case
+	}
+}
+
+type PreviewRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// Fields of oneof xxx_hidden_Source:
+	AudienceId *string
+	RuleSet    *AudienceRuleSet
+	// -- end of xxx_hidden_Source
+}
+
+func (b0 PreviewRequest_builder) Build() *PreviewRequest {
+	m0 := &PreviewRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.AudienceId != nil {
+		x.xxx_hidden_Source = &previewRequest_AudienceId{*b.AudienceId}
+	}
+	if b.RuleSet != nil {
+		x.xxx_hidden_Source = &previewRequest_RuleSet{b.RuleSet}
+	}
+	return m0
+}
+
+type case_PreviewRequest_Source protoreflect.FieldNumber
+
+func (x case_PreviewRequest_Source) String() string {
+	md := file_dashboard_audiences_v1_audiences_proto_msgTypes[15].Descriptor()
+	if x == 0 {
+		return "not set"
+	}
+	return protoimpl.X.MessageFieldStringOf(md, protoreflect.FieldNumber(x))
+}
+
 type isPreviewRequest_Source interface {
 	isPreviewRequest_Source()
 }
 
-type PreviewRequest_AudienceId struct {
+type previewRequest_AudienceId struct {
 	AudienceId string `protobuf:"bytes,1,opt,name=audience_id,json=audienceId,oneof"`
 }
 
-type PreviewRequest_RuleSet struct {
+type previewRequest_RuleSet struct {
 	RuleSet *AudienceRuleSet `protobuf:"bytes,2,opt,name=rule_set,json=ruleSet,oneof"`
 }
 
-func (*PreviewRequest_AudienceId) isPreviewRequest_Source() {}
+func (*previewRequest_AudienceId) isPreviewRequest_Source() {}
 
-func (*PreviewRequest_RuleSet) isPreviewRequest_Source() {}
+func (*previewRequest_RuleSet) isPreviewRequest_Source() {}
 
 type PreviewResponse struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	Count *uint64                `protobuf:"varint,1,opt,name=count" json:"count,omitempty"`
-	// Up to 20 canonical profile IDs ordered by ID.
-	ProfileIds     []string               `protobuf:"bytes,2,rep,name=profile_ids,json=profileIds" json:"profile_ids,omitempty"`
-	EvaluationTime *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=evaluation_time,json=evaluationTime" json:"evaluation_time,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	state                     protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Count          uint64                 `protobuf:"varint,1,opt,name=count"`
+	xxx_hidden_ProfileIds     []string               `protobuf:"bytes,2,rep,name=profile_ids,json=profileIds"`
+	xxx_hidden_EvaluationTime *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=evaluation_time,json=evaluationTime"`
+	XXX_raceDetectHookData    protoimpl.RaceDetectHookData
+	XXX_presence              [1]uint32
+	unknownFields             protoimpl.UnknownFields
+	sizeCache                 protoimpl.SizeCache
 }
 
 func (x *PreviewResponse) Reset() {
@@ -1037,37 +1999,90 @@ func (x *PreviewResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use PreviewResponse.ProtoReflect.Descriptor instead.
-func (*PreviewResponse) Descriptor() ([]byte, []int) {
-	return file_dashboard_audiences_v1_audiences_proto_rawDescGZIP(), []int{16}
-}
-
 func (x *PreviewResponse) GetCount() uint64 {
-	if x != nil && x.Count != nil {
-		return *x.Count
+	if x != nil {
+		return x.xxx_hidden_Count
 	}
 	return 0
 }
 
 func (x *PreviewResponse) GetProfileIds() []string {
 	if x != nil {
-		return x.ProfileIds
+		return x.xxx_hidden_ProfileIds
 	}
 	return nil
 }
 
 func (x *PreviewResponse) GetEvaluationTime() *timestamppb.Timestamp {
 	if x != nil {
-		return x.EvaluationTime
+		return x.xxx_hidden_EvaluationTime
 	}
 	return nil
+}
+
+func (x *PreviewResponse) SetCount(v uint64) {
+	x.xxx_hidden_Count = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
+}
+
+func (x *PreviewResponse) SetProfileIds(v []string) {
+	x.xxx_hidden_ProfileIds = v
+}
+
+func (x *PreviewResponse) SetEvaluationTime(v *timestamppb.Timestamp) {
+	x.xxx_hidden_EvaluationTime = v
+}
+
+func (x *PreviewResponse) HasCount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *PreviewResponse) HasEvaluationTime() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_EvaluationTime != nil
+}
+
+func (x *PreviewResponse) ClearCount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Count = 0
+}
+
+func (x *PreviewResponse) ClearEvaluationTime() {
+	x.xxx_hidden_EvaluationTime = nil
+}
+
+type PreviewResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Count *uint64
+	// Up to 20 canonical profile IDs ordered by ID.
+	ProfileIds     []string
+	EvaluationTime *timestamppb.Timestamp
+}
+
+func (b0 PreviewResponse_builder) Build() *PreviewResponse {
+	m0 := &PreviewResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Count != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
+		x.xxx_hidden_Count = *b.Count
+	}
+	x.xxx_hidden_ProfileIds = b.ProfileIds
+	x.xxx_hidden_EvaluationTime = b.EvaluationTime
+	return m0
 }
 
 var File_dashboard_audiences_v1_audiences_proto protoreflect.FileDescriptor
 
 const file_dashboard_audiences_v1_audiences_proto_rawDesc = "" +
 	"\n" +
-	"&dashboard/audiences/v1/audiences.proto\x12\x16dashboard.audiences.v1\x1a\x1bbuf/validate/validate.proto\x1a\x17common/v1/filters.proto\x1a\x14common/v1/time.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x88\x02\n" +
+	"&dashboard/audiences/v1/audiences.proto\x12\x16dashboard.audiences.v1\x1a\x1bbuf/validate/validate.proto\x1a\x17common/v1/filters.proto\x1a\x14common/v1/time.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x8a\x02\n" +
 	"\bAudience\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12B\n" +
@@ -1076,21 +2091,21 @@ const file_dashboard_audiences_v1_audiences_proto_rawDesc = "" +
 	"\vcreate_time\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"createTime\x12;\n" +
 	"\vupdate_time\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"updateTime\"\xaf\x01\n" +
+	"updateTimeX\x02\"\xb1\x01\n" +
 	"\x0fAudienceRuleSet\x12M\n" +
 	"\x06groups\x18\x01 \x03(\v2).dashboard.audiences.v1.AudienceRuleGroupB\n" +
 	"\xbaH\a\x92\x01\x04\b\x01\x10\x05R\x06groups\x12M\n" +
-	"\x0fgroups_operator\x18\x02 \x01(\x0e2\x1a.common.v1.LogicalOperatorB\b\xbaH\x05\x82\x01\x02\x10\x01R\x0egroupsOperator\"\x9d\x01\n" +
+	"\x0fgroups_operator\x18\x02 \x01(\x0e2\x1a.common.v1.LogicalOperatorB\b\xbaH\x05\x82\x01\x02\x10\x01R\x0egroupsOperatorX\x02\"\x9f\x01\n" +
 	"\x11AudienceRuleGroup\x12F\n" +
 	"\x05rules\x18\x01 \x03(\v2$.dashboard.audiences.v1.AudienceRuleB\n" +
 	"\xbaH\a\x92\x01\x04\b\x01\x10\n" +
 	"R\x05rules\x12@\n" +
-	"\boperator\x18\x02 \x01(\x0e2\x1a.common.v1.LogicalOperatorB\b\xbaH\x05\x82\x01\x02\x10\x01R\boperator\"\xaf\x01\n" +
+	"\boperator\x18\x02 \x01(\x0e2\x1a.common.v1.LogicalOperatorB\b\xbaH\x05\x82\x01\x02\x10\x01R\boperatorX\x02\"\xb1\x01\n" +
 	"\fAudienceRule\x12@\n" +
 	"\rprofile_trait\x18\x01 \x01(\v2\x19.common.v1.PropertyFilterH\x00R\fprofileTrait\x12I\n" +
 	"\vevent_count\x18\x02 \x01(\v2&.dashboard.audiences.v1.EventCountRuleH\x00R\n" +
 	"eventCountB\x12\n" +
-	"\tcondition\x12\x05\xbaH\x02\b\x01\"\x9a\x02\n" +
+	"\tcondition\x12\x05\xbaH\x02\b\x01X\x02\"\x9c\x02\n" +
 	"\x0eEventCountRule\x124\n" +
 	"\x05event\x18\x01 \x01(\v2\x16.common.v1.EventFilterB\x06\xbaH\x03\xc8\x01\x01R\x05event\x129\n" +
 	"\x10lookback_seconds\x18\x02 \x01(\rB\f\xbaH\t*\a\x18\x80\xe7\x84\x0f(\x01H\x00R\x0flookbackSeconds\x125\n" +
@@ -1099,66 +2114,54 @@ const file_dashboard_audiences_v1_audiences_proto_rawDesc = "" +
 	"\bat_least\x18\x04 \x01(\rB\a\xbaH\x04*\x02(\x01H\x01R\aatLeast\x12\x19\n" +
 	"\aat_most\x18\x05 \x01(\rH\x01R\x06atMostB\x0f\n" +
 	"\x06window\x12\x05\xbaH\x02\b\x01B\x0e\n" +
-	"\x05count\x12\x05\xbaH\x02\b\x01\"~\n" +
+	"\x05count\x12\x05\xbaH\x02\b\x01X\x02\"\x80\x01\n" +
 	"\rCreateRequest\x12!\n" +
 	"\x04name\x18\x01 \x01(\tB\r\xbaH\n" +
 	"\xc8\x01\x01r\x05\x10\x01\x18\x96\x01R\x04name\x12J\n" +
-	"\brule_set\x18\x02 \x01(\v2'.dashboard.audiences.v1.AudienceRuleSetB\x06\xbaH\x03\xc8\x01\x01R\aruleSet\"N\n" +
+	"\brule_set\x18\x02 \x01(\v2'.dashboard.audiences.v1.AudienceRuleSetB\x06\xbaH\x03\xc8\x01\x01R\aruleSetX\x02\"P\n" +
 	"\x0eCreateResponse\x12<\n" +
-	"\baudience\x18\x01 \x01(\v2 .dashboard.audiences.v1.AudienceR\baudience\"6\n" +
+	"\baudience\x18\x01 \x01(\v2 .dashboard.audiences.v1.AudienceR\baudienceX\x02\"8\n" +
 	"\n" +
 	"GetRequest\x12(\n" +
-	"\x02id\x18\x01 \x01(\tB\x18\xbaH\x15\xc8\x01\x01r\x102\x0e^[0-9a-v]{20}$R\x02id\"K\n" +
+	"\x02id\x18\x01 \x01(\tB\x18\xbaH\x15\xc8\x01\x01r\x102\x0e^[0-9a-v]{20}$R\x02idX\x02\"M\n" +
 	"\vGetResponse\x12<\n" +
-	"\baudience\x18\x01 \x01(\v2 .dashboard.audiences.v1.AudienceR\baudience\"n\n" +
+	"\baudience\x18\x01 \x01(\v2 .dashboard.audiences.v1.AudienceR\baudienceX\x02\"p\n" +
 	"\vListRequest\x12&\n" +
 	"\tpage_size\x18\x01 \x01(\x05B\t\xbaH\x06\x1a\x04\x18d(\x00R\bpageSize\x127\n" +
 	"\n" +
-	"page_token\x18\x02 \x01(\tB\x18\xbaH\x15r\x132\x11^$|^[0-9a-v]{20}$R\tpageToken\"v\n" +
+	"page_token\x18\x02 \x01(\tB\x18\xbaH\x15r\x132\x11^$|^[0-9a-v]{20}$R\tpageTokenX\x02\"x\n" +
 	"\fListResponse\x12>\n" +
 	"\taudiences\x18\x01 \x03(\v2 .dashboard.audiences.v1.AudienceR\taudiences\x12&\n" +
-	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\xd0\x01\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageTokenX\x02\"\xd2\x01\n" +
 	"\rUpdateRequest\x12(\n" +
 	"\x02id\x18\x01 \x01(\tB\x18\xbaH\x15\xc8\x01\x01r\x102\x0e^[0-9a-v]{20}$R\x02id\x12&\n" +
 	"\brevision\x18\x02 \x01(\x05B\n" +
 	"\xbaH\a\xc8\x01\x01\x1a\x02(\x01R\brevision\x12!\n" +
 	"\x04name\x18\x03 \x01(\tB\r\xbaH\n" +
 	"\xc8\x01\x01r\x05\x10\x01\x18\x96\x01R\x04name\x12J\n" +
-	"\brule_set\x18\x04 \x01(\v2'.dashboard.audiences.v1.AudienceRuleSetB\x06\xbaH\x03\xc8\x01\x01R\aruleSet\"N\n" +
+	"\brule_set\x18\x04 \x01(\v2'.dashboard.audiences.v1.AudienceRuleSetB\x06\xbaH\x03\xc8\x01\x01R\aruleSetX\x02\"P\n" +
 	"\x0eUpdateResponse\x12<\n" +
-	"\baudience\x18\x01 \x01(\v2 .dashboard.audiences.v1.AudienceR\baudience\"9\n" +
+	"\baudience\x18\x01 \x01(\v2 .dashboard.audiences.v1.AudienceR\baudienceX\x02\";\n" +
 	"\rDeleteRequest\x12(\n" +
-	"\x02id\x18\x01 \x01(\tB\x18\xbaH\x15\xc8\x01\x01r\x102\x0e^[0-9a-v]{20}$R\x02id\"\x10\n" +
-	"\x0eDeleteResponse\"\xa1\x01\n" +
+	"\x02id\x18\x01 \x01(\tB\x18\xbaH\x15\xc8\x01\x01r\x102\x0e^[0-9a-v]{20}$R\x02idX\x02\"\x12\n" +
+	"\x0eDeleteResponseX\x02\"\xa3\x01\n" +
 	"\x0ePreviewRequest\x128\n" +
 	"\vaudience_id\x18\x01 \x01(\tB\x15\xbaH\x12r\x102\x0e^[0-9a-v]{20}$H\x00R\n" +
 	"audienceId\x12D\n" +
 	"\brule_set\x18\x02 \x01(\v2'.dashboard.audiences.v1.AudienceRuleSetH\x00R\aruleSetB\x0f\n" +
-	"\x06source\x12\x05\xbaH\x02\b\x01\"\x8d\x01\n" +
+	"\x06source\x12\x05\xbaH\x02\b\x01X\x02\"\x8f\x01\n" +
 	"\x0fPreviewResponse\x12\x14\n" +
 	"\x05count\x18\x01 \x01(\x04R\x05count\x12\x1f\n" +
 	"\vprofile_ids\x18\x02 \x03(\tR\n" +
 	"profileIds\x12C\n" +
-	"\x0fevaluation_time\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\x0eevaluationTime2\x9c\x04\n" +
+	"\x0fevaluation_time\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\x0eevaluationTimeX\x022\x9c\x04\n" +
 	"\x10AudiencesService\x12W\n" +
 	"\x06Create\x12%.dashboard.audiences.v1.CreateRequest\x1a&.dashboard.audiences.v1.CreateResponse\x12N\n" +
 	"\x03Get\x12\".dashboard.audiences.v1.GetRequest\x1a#.dashboard.audiences.v1.GetResponse\x12Q\n" +
 	"\x04List\x12#.dashboard.audiences.v1.ListRequest\x1a$.dashboard.audiences.v1.ListResponse\x12W\n" +
 	"\x06Update\x12%.dashboard.audiences.v1.UpdateRequest\x1a&.dashboard.audiences.v1.UpdateResponse\x12W\n" +
 	"\x06Delete\x12%.dashboard.audiences.v1.DeleteRequest\x1a&.dashboard.audiences.v1.DeleteResponse\x12Z\n" +
-	"\aPreview\x12&.dashboard.audiences.v1.PreviewRequest\x1a'.dashboard.audiences.v1.PreviewResponseBMZKgithub.com/pug-sh/pug/internal/gen/proto/dashboard/audiences/v1;audiencesv1b\beditionsp\xe8\a"
-
-var (
-	file_dashboard_audiences_v1_audiences_proto_rawDescOnce sync.Once
-	file_dashboard_audiences_v1_audiences_proto_rawDescData []byte
-)
-
-func file_dashboard_audiences_v1_audiences_proto_rawDescGZIP() []byte {
-	file_dashboard_audiences_v1_audiences_proto_rawDescOnce.Do(func() {
-		file_dashboard_audiences_v1_audiences_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_dashboard_audiences_v1_audiences_proto_rawDesc), len(file_dashboard_audiences_v1_audiences_proto_rawDesc)))
-	})
-	return file_dashboard_audiences_v1_audiences_proto_rawDescData
-}
+	"\aPreview\x12&.dashboard.audiences.v1.PreviewRequest\x1a'.dashboard.audiences.v1.PreviewResponseBWZKgithub.com/pug-sh/pug/internal/gen/proto/dashboard/audiences/v1;audiencesv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_dashboard_audiences_v1_audiences_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
 var file_dashboard_audiences_v1_audiences_proto_goTypes = []any{
@@ -1230,18 +2233,18 @@ func file_dashboard_audiences_v1_audiences_proto_init() {
 		return
 	}
 	file_dashboard_audiences_v1_audiences_proto_msgTypes[3].OneofWrappers = []any{
-		(*AudienceRule_ProfileTrait)(nil),
-		(*AudienceRule_EventCount)(nil),
+		(*audienceRule_ProfileTrait)(nil),
+		(*audienceRule_EventCount)(nil),
 	}
 	file_dashboard_audiences_v1_audiences_proto_msgTypes[4].OneofWrappers = []any{
-		(*EventCountRule_LookbackSeconds)(nil),
-		(*EventCountRule_TimeRange)(nil),
-		(*EventCountRule_AtLeast)(nil),
-		(*EventCountRule_AtMost)(nil),
+		(*eventCountRule_LookbackSeconds)(nil),
+		(*eventCountRule_TimeRange)(nil),
+		(*eventCountRule_AtLeast)(nil),
+		(*eventCountRule_AtMost)(nil),
 	}
 	file_dashboard_audiences_v1_audiences_proto_msgTypes[15].OneofWrappers = []any{
-		(*PreviewRequest_AudienceId)(nil),
-		(*PreviewRequest_RuleSet)(nil),
+		(*previewRequest_AudienceId)(nil),
+		(*previewRequest_RuleSet)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{

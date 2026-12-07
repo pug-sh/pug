@@ -188,8 +188,8 @@ func addEventRule(query *chq.Query, projectID string, rule *audiencesv1.EventCou
 	// zero value. Coalesce also covers deployments using join_use_nulls.
 	count := "coalesce(audience_activity." + column + ", toUInt64(0))"
 	eventRange := chq.And(window, chq.Eq("e.kind", event.GetKind()))
-	if minimum, ok := rule.GetCount().(*audiencesv1.EventCountRule_AtLeast); ok {
-		return chq.Gte(count, minimum.AtLeast), eventRange, nil
+	if rule.HasAtLeast() {
+		return chq.Gte(count, rule.GetAtLeast()), eventRange, nil
 	}
 	return chq.Lte(count, rule.GetAtMost()), eventRange, nil
 }
