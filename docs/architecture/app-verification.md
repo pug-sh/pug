@@ -25,7 +25,7 @@ operator who performed it.
    In Play Console, grant **View app information (read-only)**. In App Store
    Connect, use an app-limited role confirmed during provider preflight. The
    Account Holder may need to enable API access. Resend an expired Apple
-   invitation while the Pug claim is still active. [Play permissions](https://support.google.com/googleplay/android-developer/answer/9844686) · [App Store Connect invitations](https://developer.apple.com/help/app-store-connect/manage-your-team/add-and-edit-users/) · [Apple API access](https://developer.apple.com/help/app-store-connect/get-started/app-store-connect-api/)
+   invitation while the Pug claim is still active. [Play permissions](https://support.google.com/googleplay/android-developer/answer/9844686), [App Store Connect invitations](https://developer.apple.com/help/app-store-connect/manage-your-team/add-and-edit-users/), [Apple API access](https://developer.apple.com/help/app-store-connect/get-started/app-store-connect-api/)
 3. For Apple, accept the invite as the assigned account, generate an individual
    API key in that account's profile, and record its ID with
    `pug apps bind-apple-key <project-id> <claim-id> --key-id <key-id> --actor <actor>`.
@@ -44,4 +44,4 @@ Before running a store for customers, complete this workflow on a controlled
 app. Verify the app-scoped grant gives access to the intended app, a different
 app is refused, and removing the grant removes provider access. Start with
 Google Play. Confirm Apple's role can authorize both the exact app read and
-individual key generation before using Apple with customers. [Play Developer Reporting apps.search](https://developers.google.com/play/developer/reporting/reference/rest/v1beta1/apps/search) · [Apple individual API tokens](https://developer.apple.com/documentation/appstoreconnectapi/generating-tokens-for-api-requests) · [App Store Connect app read](https://developer.apple.com/documentation/appstoreconnectapi/get-v1-apps-_id_)
+individual key generation before using Apple with customers. [Play Developer Reporting apps.search](https://developers.google.com/play/developer/reporting/reference/rest/v1beta1/apps/search), [Apple individual API tokens](https://developer.apple.com/documentation/appstoreconnectapi/generating-tokens-for-api-requests), [App Store Connect app read](https://developer.apple.com/documentation/appstoreconnectapi/get-v1-apps-_id_)
