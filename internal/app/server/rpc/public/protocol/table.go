@@ -1,0 +1,88 @@
+package protocol
+
+import (
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+
+	"google.golang.org/protobuf/proto"
+
+	protocolv1 "github.com/pug-sh/pug/internal/gen/proto/public/protocol/v1"
+)
+
+// Table is the version table make rpc generated into table.proto: every
+// SDK-facing package's minor and status, sorted by package name.
+func Table() []*protocolv1.TableEntry {
+	return proto.GetExtension(protocolv1.File_public_protocol_v1_table_proto.Options(), protocolv1.E_Packages).([]*protocolv1.TableEntry)
+}
+
+// ConfigurablePackages names the table's packages a deployment may leave off
+// by configuration. Answer reports one it didn't mount as disabled.
+func ConfigurablePackages(table []*protocolv1.TableEntry) map[string]bool {
+	out := map[string]bool{}
+	for _, e := range table {
+		if e.GetConfigurable() != "" && e.GetStatus() != protocolv1.Status_STATUS_REMOVED {
+			out[e.GetName()] = true
+		}
+	}
+	return out
+}
+
+// Answer builds the response Hello gives every caller, from the table and the
+// full names of the services this server mounted. It refuses a table that
+// disagrees with what is mounted: a package served with no version, a package
+// served that the table removed, or a versioned package missing with no
+// configuration to explain it.
+func Answer(table []*protocolv1.TableEntry, mounted map[string]bool, serverVersion string) (*protocolv1.HelloResponse, error) {
+	served := map[string]bool{}
+	for service := range mounted {
+		pkg := service[:max(strings.LastIndexByte(service, '.'), 0)]
+		if strings.HasPrefix(pkg, "sdk.") || strings.HasPrefix(pkg, "shared.") {
+			served[pkg] = true
+		}
+	}
+	entries := map[string]*protocolv1.TableEntry{}
+	for _, e := range table {
+		entries[e.GetName()] = e
+	}
+	for _, pkg := range slices.Sorted(maps.Keys(served)) {
+		e, ok := entries[pkg]
+		switch {
+		case !ok:
+			return nil, fmt.Errorf("%s is mounted but the version table has no entry for it", pkg)
+		case e.GetStatus() == protocolv1.Status_STATUS_REMOVED:
+			return nil, fmt.Errorf("%s is mounted but the version table marks it removed", pkg)
+		}
+	}
+
+	res := &protocolv1.HelloResponse{}
+	for _, e := range table {
+		p := &protocolv1.Package{Name: proto.String(e.GetName()), Minor: proto.Uint32(e.GetMinor())}
+		switch e.GetStatus() {
+		case protocolv1.Status_STATUS_SERVED, protocolv1.Status_STATUS_DEPRECATED:
+			switch {
+			case served[e.GetName()]:
+				p.Status = e.GetStatus().Enum()
+				if e.GetSunset() != "" {
+					p.Sunset = proto.String(e.GetSunset())
+				}
+			case e.GetConfigurable() != "":
+				p.Status = protocolv1.Status_STATUS_DISABLED.Enum()
+			default:
+				return nil, fmt.Errorf("%s is versioned but not mounted, and nothing configures it off: mount it, or mark it removed in protocol.json", e.GetName())
+			}
+		case protocolv1.Status_STATUS_REMOVED:
+			p.Status = protocolv1.Status_STATUS_REMOVED.Enum()
+		case protocolv1.Status_STATUS_DISABLED, protocolv1.Status_STATUS_UNSPECIFIED:
+			// Only a server says disabled, by its configuration, so make rpc
+			// never writes it: a table that holds it was edited by hand.
+			return nil, fmt.Errorf("the version table gives %s status %s; make rpc writes only served, deprecated and removed", e.GetName(), e.GetStatus())
+		}
+		res.Packages = append(res.Packages, p)
+	}
+	if serverVersion != "" {
+		res.ServerVersion = proto.String(serverVersion)
+	}
+	return res, nil
+}
