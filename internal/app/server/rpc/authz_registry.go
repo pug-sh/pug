@@ -69,6 +69,12 @@ var permissionRegistry = map[string]authzspec.Spec{
 	"/dashboard.projects.v1.ProjectsService/CreateApiKey":         authzspec.ProjGated(authz.ResourceAPIKey, authz.ActionCreate, "admin-only; org resolved from the x-project-id project"),
 	"/dashboard.projects.v1.ProjectsService/DeleteApiKey":         authzspec.ProjGated(authz.ResourceAPIKey, authz.ActionDelete, "admin-only; org resolved from the x-project-id project"),
 
+	// --- dashboard.appverification.v1.AppVerificationService ---
+	"/dashboard.appverification.v1.AppVerificationService/Create": authzspec.JWTProjGated(authz.ResourceAppClaim, authz.ActionCreate),
+	"/dashboard.appverification.v1.AppVerificationService/Get":    authzspec.JWTProjGated(authz.ResourceAppClaim, authz.ActionRead),
+	"/dashboard.appverification.v1.AppVerificationService/List":   authzspec.JWTProjGated(authz.ResourceAppClaim, authz.ActionRead),
+	"/dashboard.appverification.v1.AppVerificationService/Revoke": authzspec.JWTProjGated(authz.ResourceAppClaim, authz.ActionDelete),
+
 	// --- dashboard.audiences.v1.AudiencesService ---
 	"/dashboard.audiences.v1.AudiencesService/Create":  authzspec.ProjGated(authz.ResourceAudience, authz.ActionCreate),
 	"/dashboard.audiences.v1.AudiencesService/Get":     authzspec.ProjGated(authz.ResourceAudience, authz.ActionRead),

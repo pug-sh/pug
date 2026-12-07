@@ -1,24 +1,37 @@
 // Package apperr defines application errors tagged with a stable reason code.
 // The correlation id is attached centrally by the RPC error interceptor; this
 // package carries the {code, reason, message} triple plus optional typed
-// google.rpc detail payloads, and owns the reason registry.
+// google.rpc detail payloads. Reason names come from common.errors.v1.ErrorReason.
 package apperr
 
 import (
 	"fmt"
-	"regexp"
+	"strings"
 
 	"connectrpc.com/connect"
+	commonerrorsv1 "github.com/pug-sh/pug/internal/gen/proto/common/errors/v1"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protoreflect"
 )
 
 // Domain namespaces all reason codes (google.rpc.ErrorInfo style).
 const Domain = "pug.sh"
 
-// Reason is a stable, public error reason code. The only valid values are those
-// minted by codes.add in a reasons_*.go file; Err panics on any other value, so
-// a Reason that reaches an Error is always registered, format-valid, and unique.
+// Reason is the stable string sent in google.rpc.ErrorInfo. It is the protobuf
+// enum name with the ERROR_REASON_ prefix removed.
 type Reason string
+
+const reasonPrefix = "ERROR_REASON_"
+
+var catalogReasons = commonerrorsv1.ErrorReason_ERROR_REASON_UNSPECIFIED.Descriptor().Values()
+
+func reasonFromCatalog(value commonerrorsv1.ErrorReason) Reason {
+	name, ok := strings.CutPrefix(value.String(), reasonPrefix)
+	if !ok || value == commonerrorsv1.ErrorReason_ERROR_REASON_UNSPECIFIED {
+		panic(fmt.Sprintf("apperr: invalid catalog reason %v", value))
+	}
+	return Reason(name)
+}
 
 // Error is an application error tagged with a stable, public reason code. It is
 // immutable once built by Err: the fields are unexported and read through
@@ -53,11 +66,12 @@ type detailSink struct{ details []proto.Message }
 // Option augments an Error with typed error details.
 type Option func(*detailSink)
 
-// Err builds a tagged application error. Pass a registered Reason* value; an
-// unregistered reason panics (see the construction-time guard below).
+// Err builds a tagged application error. Pass a catalog reason. An unknown or
+// unspecified reason panics.
 func Err(code connect.Code, reason Reason, message string, opts ...Option) error {
-	if !codes.registered(reason) {
-		panic(fmt.Sprintf("apperr: unregistered reason %q (declare it via codes.add in a reasons_*.go file)", reason))
+	value := catalogReasons.ByName(protoreflect.Name(reasonPrefix + string(reason)))
+	if value == nil || value.Number() == 0 {
+		panic(fmt.Sprintf("apperr: unknown reason %q (see proto/common/errors/v1/errors.proto)", reason))
 	}
 	var sink detailSink
 	for _, opt := range opts {
@@ -66,53 +80,24 @@ func Err(code connect.Code, reason Reason, message string, opts ...Option) error
 	return &Error{code: code, reason: reason, message: message, details: sink.details}
 }
 
-// reasonFormat is canonical UPPER_SNAKE_CASE: a leading letter, then
-// underscore-separated runs of letters/digits. Rejects leading/trailing/double
-// underscores so a typo cannot become a permanent public reason code.
-var reasonFormat = regexp.MustCompile(`^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$`)
-
-// reasonRegistry enforces format + uniqueness of reason codes at package init.
-type reasonRegistry struct{ seen map[Reason]struct{} }
-
-func (r *reasonRegistry) add(code string) Reason {
-	if !reasonFormat.MatchString(code) {
-		panic(fmt.Sprintf("apperr: invalid reason code %q (want UPPER_SNAKE_CASE)", code))
-	}
-	reason := Reason(code)
-	if _, dup := r.seen[reason]; dup {
-		panic(fmt.Sprintf("apperr: duplicate reason code %q", code))
-	}
-	r.seen[reason] = struct{}{}
-	return reason
-}
-
-// registered reports whether reason was minted via add (i.e. is a valid public
-// reason). Err uses it to reject unregistered reasons at construction time.
-func (r *reasonRegistry) registered(reason Reason) bool {
-	_, ok := r.seen[reason]
-	return ok
-}
-
-var codes = &reasonRegistry{seen: map[Reason]struct{}{}}
-
 // Generic reasons — mirror Connect codes, used as fallbacks for untagged errors.
 var (
-	ReasonUnknown            = codes.add("UNKNOWN")
-	ReasonCanceled           = codes.add("CANCELED")
-	ReasonInvalidArgument    = codes.add("INVALID_ARGUMENT")
-	ReasonDeadlineExceeded   = codes.add("DEADLINE_EXCEEDED")
-	ReasonNotFound           = codes.add("NOT_FOUND")
-	ReasonAlreadyExists      = codes.add("ALREADY_EXISTS")
-	ReasonPermissionDenied   = codes.add("PERMISSION_DENIED")
-	ReasonResourceExhausted  = codes.add("RESOURCE_EXHAUSTED")
-	ReasonFailedPrecondition = codes.add("FAILED_PRECONDITION")
-	ReasonAborted            = codes.add("ABORTED")
-	ReasonOutOfRange         = codes.add("OUT_OF_RANGE")
-	ReasonUnimplemented      = codes.add("UNIMPLEMENTED")
-	ReasonInternal           = codes.add("INTERNAL")
-	ReasonUnavailable        = codes.add("UNAVAILABLE")
-	ReasonDataLoss           = codes.add("DATA_LOSS")
-	ReasonUnauthenticated    = codes.add("UNAUTHENTICATED")
+	ReasonUnknown            = reasonFromCatalog(commonerrorsv1.ErrorReason_ERROR_REASON_UNKNOWN)
+	ReasonCanceled           = reasonFromCatalog(commonerrorsv1.ErrorReason_ERROR_REASON_CANCELED)
+	ReasonInvalidArgument    = reasonFromCatalog(commonerrorsv1.ErrorReason_ERROR_REASON_INVALID_ARGUMENT)
+	ReasonDeadlineExceeded   = reasonFromCatalog(commonerrorsv1.ErrorReason_ERROR_REASON_DEADLINE_EXCEEDED)
+	ReasonNotFound           = reasonFromCatalog(commonerrorsv1.ErrorReason_ERROR_REASON_NOT_FOUND)
+	ReasonAlreadyExists      = reasonFromCatalog(commonerrorsv1.ErrorReason_ERROR_REASON_ALREADY_EXISTS)
+	ReasonPermissionDenied   = reasonFromCatalog(commonerrorsv1.ErrorReason_ERROR_REASON_PERMISSION_DENIED)
+	ReasonResourceExhausted  = reasonFromCatalog(commonerrorsv1.ErrorReason_ERROR_REASON_RESOURCE_EXHAUSTED)
+	ReasonFailedPrecondition = reasonFromCatalog(commonerrorsv1.ErrorReason_ERROR_REASON_FAILED_PRECONDITION)
+	ReasonAborted            = reasonFromCatalog(commonerrorsv1.ErrorReason_ERROR_REASON_ABORTED)
+	ReasonOutOfRange         = reasonFromCatalog(commonerrorsv1.ErrorReason_ERROR_REASON_OUT_OF_RANGE)
+	ReasonUnimplemented      = reasonFromCatalog(commonerrorsv1.ErrorReason_ERROR_REASON_UNIMPLEMENTED)
+	ReasonInternal           = reasonFromCatalog(commonerrorsv1.ErrorReason_ERROR_REASON_INTERNAL)
+	ReasonUnavailable        = reasonFromCatalog(commonerrorsv1.ErrorReason_ERROR_REASON_UNAVAILABLE)
+	ReasonDataLoss           = reasonFromCatalog(commonerrorsv1.ErrorReason_ERROR_REASON_DATA_LOSS)
+	ReasonUnauthenticated    = reasonFromCatalog(commonerrorsv1.ErrorReason_ERROR_REASON_UNAUTHENTICATED)
 )
 
 // ReasonForCode returns the generic reason for a Connect code (fallback for
