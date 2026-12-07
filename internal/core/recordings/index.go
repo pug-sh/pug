@@ -1,0 +1,147 @@
+package recordings
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	chgo "github.com/ClickHouse/clickhouse-go/v2"
+	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
+
+	"github.com/pug-sh/pug/internal/deps/clickhouse"
+)
+
+// ChunkRow is one recording_chunks row: one uploaded chunk's metadata.
+type ChunkRow struct {
+	ProjectID        string
+	OrgID            string
+	SessionDay       time.Time
+	SessionID        string
+	StreamID         string
+	Seq              uint32
+	DistinctID       string
+	SessionStartedAt time.Time
+	StreamStartedAt  time.Time
+	FirstEventAt     time.Time
+	LastEventAt      time.Time
+	PageURL          string
+	Platform         string
+	Trigger          string
+	RageClicks       uint32
+	DeadClicks       uint32
+	Bytes            uint32
+	Counted          uint8
+	Bot              uint8
+	SDKVersion       string
+	ReceivedAt       time.Time
+}
+
+// SessionSummary is one recorded session, from recording_sessions.
+type SessionSummary struct {
+	SessionID  string
+	DistinctID string
+	Day        time.Time
+	FirstAt    time.Time
+	LastAt     time.Time
+	Streams    int32
+	Pages      int32
+	FirstPage  string
+	RageClicks int32
+	DeadClicks int32
+	Platform   string
+	Trigger    string
+	Counted    bool
+	Bot        bool
+}
+
+const chunkInsert = `INSERT INTO recording_chunks (
+	project_id, org_id, session_day, session_id, stream_id, seq, distinct_id,
+	session_started_at, stream_started_at, first_event_at, last_event_at,
+	page_url, platform, trigger, rage_clicks, dead_clicks, bytes, counted, bot,
+	sdk_version, received_at)`
+
+// InsertChunks writes rows to recording_chunks. Each upload is one small insert, so
+// it goes in as an async insert that ClickHouse batches, and waits for the flush
+// so a caller that acks afterwards never acks a row that isn't stored.
+func InsertChunks(ctx context.Context, ch driver.Conn, rows []ChunkRow) error {
+	if len(rows) == 0 {
+		return nil
+	}
+	ctx = chgo.Context(ctx, chgo.WithSettings(chgo.Settings{
+		"async_insert":          1,
+		"wait_for_async_insert": 1,
+	}))
+	batch, err := ch.PrepareBatch(ctx, chunkInsert)
+	if err != nil {
+		return fmt.Errorf("recordings: prepare chunk insert: %w", err)
+	}
+	defer clickhouse.AbortUnsent(ctx, batch)
+	for _, r := range rows {
+		if err := batch.Append(
+			r.ProjectID, r.OrgID, r.SessionDay, r.SessionID, r.StreamID, r.Seq, r.DistinctID,
+			r.SessionStartedAt, r.StreamStartedAt, r.FirstEventAt, r.LastEventAt,
+			r.PageURL, r.Platform, r.Trigger, r.RageClicks, r.DeadClicks, r.Bytes, r.Counted, r.Bot,
+			r.SDKVersion, r.ReceivedAt,
+		); err != nil {
+			return fmt.Errorf("recordings: append chunk %s/%s/%d: %w", r.SessionID, r.StreamID, r.Seq, err)
+		}
+	}
+	if err := batch.Send(); err != nil {
+		return fmt.Errorf("recordings: send chunk insert: %w", err)
+	}
+	return nil
+}
+
+// sessionSummarySelect reads recording_sessions rows into SessionSummary's column
+// order. Callers add a WHERE and group by session_id, session_day.
+const sessionSummarySelect = `SELECT
+	toString(session_id),
+	any(distinct_id),
+	session_day,
+	min(first_at),
+	max(last_at),
+	toInt32(uniqExactMerge(streams)),
+	toInt32(length(groupUniqArrayIfMerge(50)(pages))),
+	argMinIfMerge(first_page),
+	toInt32(arraySum(maxMapMerge(rage).2)),
+	toInt32(arraySum(maxMapMerge(dead).2)),
+	any(platform),
+	any(trigger),
+	max(counted),
+	max(bot)
+FROM recording_sessions`
+
+func scanSessionSummary(rows driver.Rows) (SessionSummary, error) {
+	var (
+		s            SessionSummary
+		counted, bot uint8
+	)
+	err := rows.Scan(&s.SessionID, &s.DistinctID, &s.Day, &s.FirstAt, &s.LastAt, &s.Streams, &s.Pages,
+		&s.FirstPage, &s.RageClicks, &s.DeadClicks, &s.Platform, &s.Trigger, &counted, &bot)
+	s.Counted, s.Bot = counted == 1, bot == 1
+	return s, err
+}
+
+// ReadSessionSummary reads one session's summary. ok is false when the session has
+// no recording.
+func ReadSessionSummary(ctx context.Context, ch driver.Conn, projectID, sessionID string) (SessionSummary, bool, error) {
+	rows, err := ch.Query(ctx, sessionSummarySelect+`
+		WHERE project_id = ? AND session_id = ?
+		GROUP BY session_id, session_day`, projectID, sessionID)
+	if err != nil {
+		return SessionSummary{}, false, fmt.Errorf("recordings: read session %s: %w", sessionID, err)
+	}
+	defer func() { _ = rows.Close() }()
+	if !rows.Next() {
+		return SessionSummary{}, false, rows.Err()
+	}
+	s, err := scanSessionSummary(rows)
+	if err != nil {
+		return SessionSummary{}, false, fmt.Errorf("recordings: scan session %s: %w", sessionID, err)
+	}
+	if rows.Next() {
+		return SessionSummary{}, false, errors.New("recordings: a session has rows on two days")
+	}
+	return s, true, rows.Err()
+}
