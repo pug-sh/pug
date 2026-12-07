@@ -14,10 +14,16 @@ import (
 
 const timestampName protoreflect.FullName = "google.protobuf.Timestamp"
 
-// leaveAlone reports whether md's values are never patched: every well-known type but
-// Timestamp. A Struct, Value or ListValue is the app's own data, not a field pug minted.
+// leaveAlone reports whether a replay sends every value of a message of type md as the SDK sent
+// it: every well-known type but Timestamp. A Struct, Value or ListValue is the app's own data,
+// not a field pug minted.
 func leaveAlone(md protoreflect.MessageDescriptor) bool {
 	return md.ParentFile().Package() == "google.protobuf" && md.FullName() != timestampName
+}
+
+// isMapKey reports whether fd is the key of a map entry: a name the app chose, never replaced.
+func isMapKey(fd protoreflect.FieldDescriptor) bool {
+	return fd.ContainingMessage().IsMapEntry() && fd.Number() == 1
 }
 
 // Proto patches one binary message of type md. A field the descriptor doesn't know, or whose
@@ -55,7 +61,7 @@ func walk(b []byte, md protoreflect.MessageDescriptor, p Patches) ([]byte, bool,
 				return nil, false, fmt.Errorf("%s: %w", fd.Name(), err)
 			}
 			repl, replace = sub, subChanged
-		case fd.Kind() == protoreflect.StringKind:
+		case fd.Kind() == protoreflect.StringKind && !isMapKey(fd):
 			if s, ok := p.Strings[string(val)]; ok {
 				repl, replace = []byte(s), true
 			}

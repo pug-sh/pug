@@ -164,6 +164,29 @@ func TestProtoSubstitutesStrings(t *testing.T) {
 	}
 }
 
+// A map key is a name the app chose, never a value a server minted, so neither encoding replaces
+// one; the value beside it is replaced.
+func TestMapKeysStay(t *testing.T) {
+	p := patch.Patches{Strings: map[string]string{"p_123": "p_9"}}
+
+	in := msg(nil, 3, entry("p_123", str(nil, 1, "p_123")))
+	got, err := patch.Proto(in, eventMD, p)
+	if err != nil {
+		t.Fatalf("Proto: %v", err)
+	}
+	if want := msg(nil, 3, entry("p_123", str(nil, 1, "p_9"))); !bytes.Equal(got, want) {
+		t.Errorf("Proto:\n got %x\nwant %x", got, want)
+	}
+
+	got, err = patch.JSON([]byte(`{"customProperties":{"p_123":{"stringValue":"p_123"}}}`), eventMD, p)
+	if err != nil {
+		t.Fatalf("JSON: %v", err)
+	}
+	if want := `{"customProperties":{"p_123":{"stringValue":"p_9"}}}`; string(got) != want {
+		t.Errorf("JSON = %s, want %s", got, want)
+	}
+}
+
 func TestProtoRefusesBadWire(t *testing.T) {
 	if _, err := patch.Proto([]byte{0x0a, 0x05, 'a'}, eventMD, shift49h); err == nil {
 		t.Error("Proto accepted a field longer than its message")
