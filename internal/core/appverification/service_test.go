@@ -305,6 +305,14 @@ func TestAppleClaimExpiresAndRetiresVerifier(t *testing.T) {
 	if !errors.Is(err, appverification.ErrNotFound) {
 		t.Fatalf("Get after the project was purged: err = %v, want ErrNotFound", err)
 	}
+	// Get reads claims through live projects, so count the rows themselves.
+	var left int
+	if err := pg.PgW.QueryRow(ctx, "select count(*) from app_verification_claims where project_id = $1", project).Scan(&left); err != nil {
+		t.Fatalf("count the purged project's claims: %v", err)
+	}
+	if left != 0 {
+		t.Fatalf("purging the project left %d of its claims", left)
+	}
 
 	next, err := svc.Create(ctx, otherOrg, otherProject, otherAdmin, appverification.AppStoreConnect, "12345")
 	if err != nil {
