@@ -51,6 +51,8 @@ const (
 	// with admin while every role reads. There is deliberately no update action —
 	// a key is created and revoked, never edited.
 	ResourceAPIKey Resource = "api_key"
+	// ResourceAppClaim is a project's store app claims. Org admins manage and read them.
+	ResourceAppClaim Resource = "app_claim"
 
 	// Project-data resources, their org resolved from the x-project-id project.
 	// viewer holds read on each, member full CRUD. The API-key path is a deliberate
@@ -75,7 +77,7 @@ const (
 var allResources = []Resource{
 	ResourceOrg, ResourceMember, ResourceInvitation, ResourceEmailProvider,
 	ResourceProject, ResourceDomain, ResourceUsage, ResourceBilling, ResourceAPIKey,
-	ResourceDashboard, ResourceInsight, ResourceActivity, ResourceProfile,
+	ResourceAppClaim, ResourceDashboard, ResourceInsight, ResourceActivity, ResourceProfile,
 }
 
 var allActions = []Action{ActionCreate, ActionRead, ActionUpdate, ActionDelete}

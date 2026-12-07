@@ -124,6 +124,9 @@ func buildPolicyRules() [][]string {
 		ResourceDomain,
 	)...)
 
+	// Store app claims are administered through the dashboard.
+	rules = append(rules, grant(roleAdmin, ResourceAppClaim, ActionCreate, ActionRead, ActionDelete)...)
+
 	// admin — minting and revoking a project's API keys. Explicit rather than
 	// manage(): there is no update action to confer, and read is already the floor.
 	rules = append(rules, grant(roleAdmin, ResourceAPIKey, ActionCreate, ActionDelete)...)

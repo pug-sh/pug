@@ -89,6 +89,7 @@ type Spec struct {
 	resource  authz.Resource
 	action    authz.Action
 	orgSource OrgSource
+	jwtOnly   bool
 	note      string
 }
 
@@ -129,6 +130,13 @@ func ProjGated(resource authz.Resource, action authz.Action, notes ...string) Sp
 	return Spec{kind: kindRoleGated, resource: resource, action: action, orgSource: OrgFromProject, note: firstNote(notes)}
 }
 
+// JWTProjGated builds a project-scoped role gate that requires a dashboard JWT.
+func JWTProjGated(resource authz.Resource, action authz.Action, notes ...string) Spec {
+	spec := ProjGated(resource, action, notes...)
+	spec.jwtOnly = true
+	return spec
+}
+
 // Defined reports whether the Spec was built by a constructor (i.e. is not a bare
 // zero Spec{}). The registry-completeness test asserts every entry is Defined.
 func (s Spec) Defined() bool { return s.kind != kindUnset }
@@ -146,6 +154,9 @@ func (s Spec) IsSelfWrite() bool { return s.kind == kindSelfWrite }
 func (s Spec) IsProjectScoped() bool {
 	return s.kind == kindProject || s.kind == kindSDKKey || s.orgSource == OrgFromProject
 }
+
+// IsJWTOnly reports whether the project role gate requires a dashboard JWT.
+func (s Spec) IsJWTOnly() bool { return s.jwtOnly }
 
 // Resource is the enforced resource for a role-gated Spec (empty otherwise).
 func (s Spec) Resource() authz.Resource { return s.resource }
