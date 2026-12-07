@@ -1,9 +1,15 @@
 # Device names
 
-> **Status: pug's part built 2026-11-30**: the generator, both tables, the
-> ingest step and the parser. The SDK, app and Leo changes are under "Not built
-> yet". The numbers below come from Google's list as published on 2026-11-29,
-> and from AppleDB at commit `583229b` (2026-11-29).
+> **Status: built.** pug's part was built on 2026-11-30: the generator, both
+> tables, the ingest step and the parser. The SDK, app and Leo changes
+> shipped by 2026-12-01: sdk-ios, sdk-react-native's vendored copy,
+> sdk-flutter#18, app#278 and leo#2. Macs joined the Apple table on
+> 2026-12-04. Flutter's switch to sending a Mac's identifier is under
+> "Not built yet". The numbers below come from Google's list as published on
+> 2026-11-29 and from AppleDB at commit `583229b` (2026-11-29), except the
+> Macs', which come from AppleDB at `cfd44aa` (2026-12-03), the commit
+> `apple_gen.go` names. Its iPhone, iPad and iPod numbers are the same as
+> `583229b`'s.
 
 ## The problem
 
@@ -11,7 +17,7 @@ An Android phone reports its model as a code. A Galaxy S23 Ultra reports
 `SM-S918B`. A breakdown by `$device` shows these codes, and most people can't
 read them.
 
-What reaches the server today:
+What reached the server before this change:
 
 | Source | `$device` | `$deviceModel` |
 | --- | --- | --- |
@@ -27,8 +33,8 @@ cookieless visitor sends no model. The hint also arrives asynchronously, so an
 event sent before it can lack the model. Browsers on iOS and on desktops expose
 no model at all.
 
-Apple devices arrive named today, but each SDK names them its own way. Under
-"Apple devices", the server takes that over.
+Apple devices arrived named, but each SDK named them its own way. Under
+"Apple devices", the server took that over.
 
 ## Before and after
 
@@ -60,10 +66,6 @@ What the Overview's Devices panels show:
 only apps send, keeps the exact code the device reported. Safari stays as it
 is, and so does Chrome for a cookieless visitor, because neither sends a model
 to look up.
-
-The iOS rows and the Apps panel also need the changes under "Not built yet".
-Until then the iOS SDK and Flutter on iOS send names, which no table knows, so
-the iOS SDK's events keep them, and Flutter's name is copied into `$device`.
 
 ## Google's list
 
@@ -100,7 +102,8 @@ Apple devices, and its data is under the MIT license.
 | --- | --- |
 | Layout | one JSON file per device in `deviceFiles/`, such as `deviceFiles/iPhone/iPhone19,2.json` |
 | Size | 1,892 files, 7.5 MB |
-| iPhones, iPads and iPods | 181 identifiers once the rules below run |
+| iPhones, iPads and iPods | 181 kept by the rules below |
+| Macs | 147 kept by the rules below, and 38 that Apple reused left out |
 | Updated | Often. Its newest commit on 2026-11-30 was from the day before, and it had the iPhone 18 Pro. |
 
 The other sources we looked at fall short:
@@ -209,9 +212,15 @@ The generator writes `internal/devicenames/apple_gen.go`.
 1. Read every file in `deviceFiles/`. A file's `identifier` is one string or a
    list.
 2. Keep iPhone, iPad and iPod identifiers (`iPhone19,2`, `iPad16,3`,
-   `iPod9,1`).
+   `iPod9,1`), and those of the Mac families: `Mac`, `MacBook`, `MacBookAir`,
+   `MacBookPro`, `MacPro`, `Macmini`, `iMac`, `iMacPro` and `VirtualMac`
+   (`Mac14,2`, `MacBookPro18,3`, and `VirtualMac2,1`, which a macOS virtual
+   machine reports). PowerPC-era Macs (`PowerMac`, `PowerBook`, `RackMac`),
+   Xserves and developer kits (`ADP`) can't run an SDK, so they stay out.
 3. Skip what AppleDB marks `internal`: prototypes that never shipped
-   (`Unreleased iPad`) and virtual devices (`iPhone99,11`). This skips 9.
+   (`Unreleased iPad`, `Unreleased MacBook Air`) and some virtual devices
+   (`iPhone99,11`, `VirtualMac2,3`). This skips 18: 9 iPhones, iPads and iPods,
+   and 9 Macs.
 4. Drop the connectivity words (`Wi-Fi`, `Cellular`, `Wi-Fi + Cellular`,
    `Wi-Fi + 3G`).
 5. Drop a trailing variant in parentheses: a carrier or region (`(CDMA)`,
@@ -220,9 +229,15 @@ The generator writes `internal/devicenames/apple_gen.go`.
    `iPad Pro 11-inch Wi-Fi (M5)` becomes `iPad Pro 11-inch (M5)`, and
    `iPhone 18 Pro Max (US)` and `iPhone 18 Pro Max (Global)` both become
    `iPhone 18 Pro Max`.
-6. Keep the rest as AppleDB writes it: 181 identifiers, each with one name.
-   Two files that give one identifier different names stop the run, since the
-   rules above then miss a variant.
+6. Keep the rest as AppleDB writes it, each identifier with one name. Two
+   files that give an iPhone, iPad or iPod identifier different names stop the
+   run, since the rules above then miss a variant.
+7. Leave out a Mac identifier that two files give different names. Apple
+   reused some Mac identifiers for a later model: `MacBookAir7,2` is both the
+   2015 and the 2017 13-inch MacBook Air, so an event with it could be either.
+   This leaves out 38, which keep their codes. All but the 2023 Mac Pro's
+   (`Mac14,8`, the tower and the rack) are Intel Macs from 2019 or earlier.
+   That leaves 328 identifiers: 181 iPhones, iPads and iPods, and 147 Macs.
 
 ### Both
 
@@ -237,9 +252,11 @@ The generator writes `internal/devicenames/apple_gen.go`.
   for Android, the brands Google lists it under, separated by tabs.
   `internal/devicenames` reads it into a map on first use.
 - The generator writes neither file when Google's list gives fewer than
-  15,000 models or AppleDB fewer than 170 identifiers. A list cut short or a
-  renamed field then fails the run, so Leo opens its failure issue instead of
-  a pull request that deletes thousands of names.
+  15,000 models, or AppleDB fewer than 170 iPhone, iPad and iPod identifiers
+  or fewer than 140 Mac identifiers. The two Apple counts are checked apart,
+  so plenty of Macs can't hide an iPhone list that was cut short. A list cut
+  short or a renamed field then fails the run, so Leo opens its failure issue
+  instead of a pull request that deletes thousands of names.
 
 ## Keeping it fresh
 
@@ -276,8 +293,8 @@ Some things hold because Leo opens the pull request:
 - It lands on Inbox like any pull request: Kind PR, Priority Normal. The
   failure issue is Normal too, since a stale table isn't urgent.
 - GitHub turns off a public repo's scheduled workflows after 60 days with no
-  activity. pug's `buf-ci.yaml` already turns Leo's `inbox.yml` and
-  `protos.yml` back on, and turns `devices.yml` on too once Leo has it.
+  activity. pug's `buf-ci.yaml` turns Leo's `inbox.yml`, `protos.yml` and
+  `devices.yml` back on with each push to main.
 
 ## Applying it at ingest
 
@@ -289,10 +306,12 @@ Safari, `Generic Smartphone` for Firefox on Android. It calls
 `devicenames.Android(model)` or `devicenames.Apple(identifier)`, each returning
 `(string, bool)`.
 
-1. It looks only at events whose `$os` is Android or iOS, ignoring case, and
-   picks the table by it: Google's for Android, AppleDB's for iOS. Flutter
-   sends `android` and `ios`, the others `Android` and `iOS`. This keeps a code
-   like `Phone`, a Razer Phone's, from renaming an event from another platform.
+1. It looks only at events whose `$os` is Android, iOS or macOS, ignoring
+   case, and picks the table by it: Google's for Android, AppleDB's for iOS
+   and macOS. Flutter sends `android`, `ios` and `macos`, the other SDKs
+   `Android` and `iOS`. The browser SDK sends `macOS` for Chrome on a Mac, but
+   no model, so there is nothing to look up. This keeps a code like `Phone`, a
+   Razer Phone's, from renaming an event from another platform.
 2. The key is `$deviceModel` when the event has one, else `$device`.
 3. On a hit, `$device` becomes the name, but only when `$device` is missing or
    equals the key. A `$device` the app set itself stays.
@@ -328,8 +347,10 @@ A counter, `events.device_named_total{table=android|apple,result=hit|miss}`,
 counts the codes events are sent with. A miss is not always a gap: the
 Android table leaves out readable codes such as `Pixel 8` and codes two
 devices share, so the Android miss rate follows the mix of phones sending
-events, not the table's age. Until the iOS SDK and Flutter send identifiers,
-their iOS events count as Apple misses.
+events, not the table's age. The Apple table misses a device newer than the
+release, a Mac identifier Apple reused, such as `MacBookPro15,1`, and, until
+sdk-flutter's change under "Not built yet" ships, a Flutter macOS app's
+events, which carry the plugin's name for the Mac rather than its identifier.
 
 | Sent | Stored `$device` | Stored `$deviceModel` |
 | --- | --- | --- |
@@ -350,36 +371,36 @@ After this, the two have one meaning each, on every platform:
 | `$device` | the name people read, or the code when no table knows it | `Galaxy S23 Ultra` | `iPhone 16 Pro` |
 | `$deviceModel` | the exact code the device reported, never changed by the server; only apps send it | `SM-S918B` | `iPhone17,1` |
 
-The app's Overview reads the wrong one for apps. Its Devices panel for apps
-(`../app/src/pages/routegen/overview/traffic-panels.ts`) breaks down by
-`$deviceModel`, so it would keep showing Android codes and start showing iOS
-identifiers. It moves to `$device`, which the web panel already uses. A comment
-there calls `$device` noise on apps, since it once came from the HTTP client's
-user agent. The server stopped parsing that for app events, so the reason no
-longer holds.
+The app's Overview read the wrong one for apps. Its Devices panel for apps
+(`../app/src/pages/routegen/overview/traffic-panels.ts`) broke down by
+`$deviceModel`, so it would have kept showing Android codes and started
+showing iOS identifiers. app#278 moved it to `$device`, which the web panel
+already used. It also replaced a comment there that called `$device` noise on
+apps, since it once came from the HTTP client's user agent: the server had
+stopped parsing that for app events, so the reason no longer held.
 
 ## Apple devices
 
-Today each SDK names Apple devices its own way:
+Each SDK used to name Apple devices its own way:
 
-| SDK | How | A model it doesn't know |
+| SDK | How | A model it didn't know |
 | --- | --- | --- |
 | iOS SDK, and React Native on iOS | its own table, `DeviceModels.swift` | the identifier, `iPhone19,2` |
 | Flutter on iOS | the device_info_plus plugin's names | just `iPhone` or `iPad` |
 
-The two disagree on 69 of the 113 identifiers both know (`iPhone 13 Mini` and
-`iPhone 13 mini`). And a name on the device only changes when the app ships
+The two disagreed on 69 of the 113 identifiers both knew (`iPhone 13 Mini` and
+`iPhone 13 mini`). And a name on the device only changed when the app shipped
 an update: on 2026-11-30 the iOS SDK's table already lacked 15 identifiers.
 
-So the SDKs stop naming, and the server names every Apple device from the
+So the SDKs stopped naming, and the server names every Apple device from the
 AppleDB table:
 
-1. The iOS SDK drops `DeviceModels.swift`. It sends the identifier as both
-   `$device` and `$deviceModel`, as it already does for a model its table
-   lacks. React Native's vendored copy follows.
+1. The iOS SDK dropped `DeviceModels.swift`. It sends the identifier as both
+   `$device` and `$deviceModel`, as it already did for a model its table
+   lacked. React Native's vendored copy followed.
 2. Flutter sends the identifier as `$deviceModel` on iOS. It is
-   `utsname.machine`, which device_info_plus already returns, and the simulated
-   model's on a simulator. It still sends no `$device`.
+   `utsname.machine`, which device_info_plus already returned, and the
+   simulated model's on a simulator. It still sends no `$device`.
 3. The server names `$device` with the rules under "Applying it at ingest".
    Every SDK gets the same name for the same model, and a new model gets its
    name from a server release instead of an app update.
@@ -387,19 +408,30 @@ AppleDB table:
    variants stay apart there, such as `iPad16,3` and `iPad16,4` (Wi-Fi and
    cellular).
 
+The table names Macs too. An app on the iOS SDK that runs on a Mac (a Mac
+Catalyst app, or an iPhone or iPad app on Apple silicon) sends the Mac's
+identifier, `hw.model`, with `$os` iOS. A Flutter macOS app sends `$os`
+`macos`, which the server looks up in the same table. Until sdk-flutter's
+change under "Not built yet" ships, Flutter sends the plugin's own name for a
+Mac as `$deviceModel`. That misses, so it is copied into `$device`, as
+Flutter's iOS names once were.
+
 | Sent | Stored `$device` | Stored `$deviceModel` |
 | --- | --- | --- |
 | iOS SDK, `iPhone17,1` in both | `iPhone 16 Pro` | `iPhone17,1` |
 | iOS SDK, `iPhone19,2` in both | `iPhone 18 Pro` | `iPhone19,2` |
 | iOS SDK, `iPad16,4` in both | `iPad Pro 11-inch (M4)` | `iPad16,4` |
 | Flutter on iOS, `$deviceModel` `iPhone14,4` | `iPhone 13 mini` | `iPhone14,4` |
+| iOS SDK, a Catalyst app on a MacBook Air (M2), `Mac14,2` in both | `MacBook Air (M2, 2022)` | `Mac14,2` |
+| Flutter on macOS after its change, `$deviceModel` `MacBookPro18,3` | `MacBook Pro (14-inch, M1 Pro, 2021)` | `MacBookPro18,3` |
+| iOS SDK on a 2019 15-inch MacBook Pro, `MacBookPro15,1` in both, which the 2018 one reports too | `MacBookPro15,1` | `MacBookPro15,1` |
 | Safari on an iPhone | unchanged: `iPhone`, since the user agent names no model | none |
 
-Some names change from the iOS SDK's. 96 of the 122 identifiers in its table
-get the same name from AppleDB. The other 26 are all iPad Pros: AppleDB writes
+Some names changed from the iOS SDK's. 96 of the 122 identifiers in its table
+got the same name from AppleDB. The other 26 are all iPad Pros: AppleDB writes
 `iPad Pro 11-inch (3rd generation)` where the SDK wrote
-`iPad Pro (11-inch) (3rd generation)`. No app uses the iOS SDK yet, so no
-stored data changes. A Flutter app on the new SDK version that sends to a
+`iPad Pro (11-inch) (3rd generation)`. No app used the iOS SDK yet, so no
+stored data changed. A Flutter app on the new SDK version that sends to a
 server without this table shows the identifier in `$deviceModel`, not the
 plugin's name.
 
@@ -417,9 +449,9 @@ Android table:
 | One lookup under a brand, the user-agent parser's fallback | 10 ns on a miss; 120 ns and two small allocations on a hit |
 | Binary search over the sorted table, for comparison | 60 ns |
 
-The Apple table adds 181 entries. The server builds each map once, on first
-use, and only reads it after that. A lookup is one map read per Android or iOS
-event. It makes no network call and no database read.
+The Apple table adds 328 entries. The server builds each map once, on first
+use, and only reads it after that. A lookup is one map read per Android, iOS
+or macOS event. It makes no network call and no database read.
 
 Queries don't change. The name is stored in the events table's `device` column
 (`LowCardinality(String)`), which breakdowns, filters, the event rollup and a
@@ -484,11 +516,12 @@ sends the model only as `$device`, so on web events the name replaces the code.
 
 ## Later
 
-- **Macs.** An iPad app on a Mac sends a Mac identifier, such as `Mac14,2`.
-  AppleDB lists Macs too, so the Apple table could add them.
+- **A Flutter iPhone or iPad app on a Mac.** device_info_plus reports `arm64`
+  there, so Flutter sends no identifier. Reading `hw.model` from Dart needs
+  FFI.
 - **Flutter's `$device`.** Flutter sends no `$device` on any platform. On
-  Android and iOS the server now fills it. Elsewhere it stays empty until the
-  SDK sends it.
+  Android, iOS and macOS the server now fills it. Elsewhere it stays empty
+  until the SDK sends it.
 - **Shared codes.** `Build.DEVICE`, the Device column, would tell most of them
   apart. No SDK sends it today.
 - **Devices without Google Play** aren't on the list: Amazon Fire tablets,
@@ -525,19 +558,31 @@ sends the model only as `$device`, so on web events the name replaces the code.
   It refuses a file that isn't UTF-16 and one whose columns changed.
 - Apple generator: one inline sample per shape. An identifier as a string and
   as a list, a Wi-Fi name, a carrier variant, a storage variant, an unreleased
-  device, and a device that is not an iPhone, iPad or iPod. It refuses two
-  names for one identifier, and keeps the file's commit when no name changes,
-  returning the commit the file names.
+  device, and a device that is not an iPhone, iPad, iPod or Mac. Macs from four
+  families kept (`Mac14,2`, `MacBookPro18,3`, `iMac21,1`, `VirtualMac2,1`),
+  and an unreleased Mac, a PowerPC Mac and an Xserve left out. It refuses two
+  names for one iPhone identifier. It leaves out a Mac identifier with two
+  names, even when a third file repeats the first, and keeps one that two files
+  give the same name, or that only an internal file names differently. It
+  keeps the file's commit when no name changes, returning the commit the file
+  names.
+- The floors: each table at its floor passes; a short Android list, a short
+  iPhone, iPad and iPod list however many Macs come with it, and a short Mac
+  list each fail.
 - Both generated tables are sorted, repeat no key and leave no field empty.
-- `devicenames.Android` and `devicenames.Apple`: a hit, a miss, exact case.
+- `devicenames.Android` and `devicenames.Apple`: a hit, a miss, exact case, a
+  Mac, and a Mac identifier Apple reused, which misses.
   `devicenames.AndroidFrom`: the brand Google lists, in another case, another
   brand, and none.
 - `enrichDevice`: one event per way an SDK sends the code, with codes a
   refresh won't move (`SM-S918B`, `iPhone17,1`, `KFTRWI`, `iPhone`), an event
   from another OS, and one with no code. An app's `$device` of `SM-S918B`
   beside a `$deviceModel` of `KFTRWI` stays, which fails if the key is read
-  from the wrong property or a miss overwrites `$device`. A private-key batch
-  through `BatchCreate` gets its name too.
+  from the wrong property or a miss overwrites `$device`. From a Mac: an iOS
+  SDK event (`$os` iOS, `Mac14,2`), Flutter on macOS with an identifier and
+  with the plugin's name, which misses and fills `$device`, and Chrome on a
+  Mac, which sends no code and stays as it was. A private-key batch through
+  `BatchCreate` gets its name too.
 - The parser: a user agent with a known model, one with an unknown model, two
   whose brand uap-go splits off the model (`TECNO KI7`, `vivo 1901`), the
   second sent with an underscore (`vivo_1901`), a family uap-go cut the brand
@@ -558,21 +603,14 @@ sends the model only as `$device`, so on web events the name replaces the code.
 | `internal/useragent/normalize.go` | names the model an Android user agent holds |
 | `Makefile` | a `device-names` target, with the AppleDB sparse checkout |
 | `docs/architecture/ingestion.md` | one bullet |
+| `.github/workflows/buf-ci.yaml` | also turns Leo's `devices.yml` back on |
 
 ## Not built yet
 
-Release the SDK changes only once a pug release with the tables is deployed. A
-server without them stores the identifier as the iOS SDK's `$device`, and as
-Flutter's `$deviceModel` with no `$device` at all.
+Release it only once a pug release with Macs is deployed. An older server
+looks up no macOS event, so it would store the identifier in `$deviceModel`
+and no `$device` at all.
 
 | Repo | File | Change |
 | --- | --- | --- |
-| `../sdk-ios` | `Sources/Pug/Internal/Platform/DeviceAutoProperties.swift` | sets `$device` and `$deviceModel` to the hardware identifier, `model` (`iPhone17,3`), instead of `DeviceModels.name(model) ?? model` |
-| `../sdk-ios` | `Sources/Pug/Internal/Platform/DeviceModels.swift` | deleted, with what `Tests/PugTests/Internal/Platform/DeviceAutoPropertiesTests.swift` asserts about its names |
-| `../sdk-react-native` | `ios/Vendor/Pug/Internal/Platform/` | the same two files, vendored again from sdk-ios |
-| `../sdk-flutter` | `lib/src/auto_properties.dart` | `appleProperties` sends `data['utsname']['machine']` as `$deviceModel`, not `_appleModel(data)`. device_info_plus 13.3.0 returns the simulated model's identifier there on a simulator. macOS keeps `_appleModel`, since the table has no Macs. Still no `$device`. |
-| `../app` | `src/pages/routegen/overview/traffic-panels.ts` | the app Devices panel breaks down by `$device`, not `$deviceModel`, and the comment calling `$device` noise on apps goes |
-| `../leo` | `cmd/leo`, `internal/devices/` | new: `leo devices`, as "Keeping it fresh" describes. Its first job needs Go, from pug's `go.mod`, and git. The generator prints Google's Last-Modified date and the AppleDB commit `apple_gen.go` names, for the pull request body. |
-| `../leo` | `.github/workflows/devices.yml` | new: the weekly run |
-| `../leo` | `README.md` | a row in Commands |
-| `pug` | `.github/workflows/buf-ci.yaml` | also turns Leo's `devices.yml` back on, once it exists: enabling a workflow Leo lacks fails the job |
+| `../sdk-flutter` | `lib/src/auto_properties.dart` | `macosProperties` sends `data['model']`, the hardware identifier (`MacBookPro18,3`), as `$deviceModel` instead of the plugin's `modelName`, and `_unknownMacModel` goes. Still no `$device`. The changelog names the pug release it needs. |

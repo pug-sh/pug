@@ -63,27 +63,27 @@ func (o ListOrder) Validate() error {
 
 // AutoPropertySummaryExpr returns the expression for an auto property a person
 // carries: one of the activity summary's latest values, over personsQuery's
-// activity_summary alias. A person with no activity row reads it as NULL, so
-// it is coalesced to the empty string. Filters and the property sort share
-// this list.
+// p alias. An identified person with no activity row reads it as NULL, so it
+// is coalesced to the empty string. Filters and the property sort share this
+// list.
 func AutoPropertySummaryExpr(name string) (string, error) {
 	switch name {
 	case "$browser":
-		return "coalesce(activity_summary.latest_browser, '')", nil
+		return "coalesce(p.latest_browser, '')", nil
 	case "$browserVersion":
-		return "coalesce(activity_summary.latest_browser_version, '')", nil
+		return "coalesce(p.latest_browser_version, '')", nil
 	case "$os":
-		return "coalesce(activity_summary.latest_os, '')", nil
+		return "coalesce(p.latest_os, '')", nil
 	case "$osVersion":
-		return "coalesce(activity_summary.latest_os_version, '')", nil
+		return "coalesce(p.latest_os_version, '')", nil
 	case "$device":
-		return "coalesce(activity_summary.latest_device, '')", nil
+		return "coalesce(p.latest_device, '')", nil
 	case "$country":
-		return "coalesce(activity_summary.latest_country, '')", nil
+		return "coalesce(p.latest_country, '')", nil
 	case "$region":
-		return "coalesce(activity_summary.latest_region, '')", nil
+		return "coalesce(p.latest_region, '')", nil
 	case "$city":
-		return "coalesce(activity_summary.latest_city, '')", nil
+		return "coalesce(p.latest_city, '')", nil
 	default:
 		return "", fmt.Errorf("unsupported auto property %q for profile list", name)
 	}
@@ -115,11 +115,11 @@ type ListKey struct {
 }
 
 // listKeyExprs are the expressions an order sorts and seeks on, over
-// personsQuery's p and activity_summary aliases. has is a UInt8 that is 1 when
-// the person has a value in the column, or empty when everyone does. A time or
-// count order keys on intKey, an Int64. A property order keys on isText (a
-// UInt8), number (a Float64, 0 for text) and text (the value's first
-// listKeyTextChars characters) instead, and leaves intKey empty.
+// personsQuery's p alias. has is a UInt8 that is 1 when the person has a value
+// in the column, or empty when everyone does. A time or count order keys on
+// intKey, an Int64. A property order keys on isText (a UInt8), number (a
+// Float64, 0 for text) and text (the value's first listKeyTextChars
+// characters) instead, and leaves intKey empty.
 type listKeyExprs struct {
 	has    string
 	intKey string
@@ -139,20 +139,20 @@ func listKeyExprsFor(o ListOrder) (listKeyExprs, error) {
 	if o.Sort != ListSortProperty && o.Property != (ListProperty{}) {
 		return listKeyExprs{}, fmt.Errorf("%w: sort %q takes no property", ErrInvalidListOrder, o.Sort)
 	}
-	const hasActivity = "coalesce(activity_summary.total_events, 0) > 0"
+	const hasActivity = "coalesce(p.total_events, 0) > 0"
 	switch o.Sort {
 	case "", ListSortCreateTime:
 		return listKeyExprs{intKey: "toUnixTimestamp64Milli(p.create_time)"}, nil
 	case ListSortFirstSeen:
-		return listKeyExprs{has: hasActivity, intKey: "toUnixTimestamp64Milli(coalesce(activity_summary.first_seen, toDateTime64(0, 3)))"}, nil
+		return listKeyExprs{has: hasActivity, intKey: "toUnixTimestamp64Milli(coalesce(p.first_seen, toDateTime64(0, 3)))"}, nil
 	case ListSortLastSeen:
-		return listKeyExprs{has: hasActivity, intKey: "toUnixTimestamp64Milli(coalesce(activity_summary.last_seen, toDateTime64(0, 3)))"}, nil
+		return listKeyExprs{has: hasActivity, intKey: "toUnixTimestamp64Milli(coalesce(p.last_seen, toDateTime64(0, 3)))"}, nil
 	case ListSortPageviews:
-		return listKeyExprs{intKey: "toInt64(coalesce(activity_summary.pageviews, 0))"}, nil
+		return listKeyExprs{intKey: "toInt64(coalesce(p.pageviews, 0))"}, nil
 	case ListSortTotalEvents:
-		return listKeyExprs{intKey: "toInt64(coalesce(activity_summary.total_events, 0))"}, nil
+		return listKeyExprs{intKey: "toInt64(coalesce(p.total_events, 0))"}, nil
 	case ListSortSessions:
-		return listKeyExprs{intKey: "toInt64(coalesce(activity_summary.sessions, 0))"}, nil
+		return listKeyExprs{intKey: "toInt64(coalesce(p.sessions, 0))"}, nil
 	case ListSortProperty:
 		return propertyKeyExprs(o.Property)
 	default:

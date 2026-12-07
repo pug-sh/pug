@@ -312,6 +312,27 @@ const (
 	// The account has no organization to connect to the MCP client. Connect code
 	// is FAILED_PRECONDITION.
 	ErrorReason_ERROR_REASON_MCP_NO_ORG ErrorReason = 104
+	// Audiences.
+	// The audience name, rules or page size is invalid. Connect code is
+	// INVALID_ARGUMENT.
+	ErrorReason_ERROR_REASON_INVALID_AUDIENCE ErrorReason = 105
+	// The requested audience could not be found. Connect code is NOT_FOUND.
+	ErrorReason_ERROR_REASON_AUDIENCE_NOT_FOUND ErrorReason = 106
+	// The audience was edited since the caller read it. Connect code is
+	// FAILED_PRECONDITION.
+	ErrorReason_ERROR_REASON_AUDIENCE_CHANGED ErrorReason = 107
+	// App verification.
+	// The app claim request is invalid. Connect code is INVALID_ARGUMENT.
+	ErrorReason_ERROR_REASON_APP_CLAIM_INVALID_INPUT ErrorReason = 108
+	// The requested app claim or its project could not be found. Connect code is
+	// NOT_FOUND.
+	ErrorReason_ERROR_REASON_APP_CLAIM_NOT_FOUND ErrorReason = 109
+	// The store app or its verifier is already in use. Connect code is
+	// ALREADY_EXISTS.
+	ErrorReason_ERROR_REASON_APP_CLAIM_CONFLICT ErrorReason = 110
+	// The app claim's state does not allow the requested action. Connect code is
+	// FAILED_PRECONDITION.
+	ErrorReason_ERROR_REASON_APP_CLAIM_INVALID_STATE ErrorReason = 111
 )
 
 // Enum value maps for ErrorReason.
@@ -422,6 +443,13 @@ var (
 		102: "ERROR_REASON_MCP_AUTHORIZATION_INVALID",
 		103: "ERROR_REASON_MCP_GRANT_NOT_FOUND",
 		104: "ERROR_REASON_MCP_NO_ORG",
+		105: "ERROR_REASON_INVALID_AUDIENCE",
+		106: "ERROR_REASON_AUDIENCE_NOT_FOUND",
+		107: "ERROR_REASON_AUDIENCE_CHANGED",
+		108: "ERROR_REASON_APP_CLAIM_INVALID_INPUT",
+		109: "ERROR_REASON_APP_CLAIM_NOT_FOUND",
+		110: "ERROR_REASON_APP_CLAIM_CONFLICT",
+		111: "ERROR_REASON_APP_CLAIM_INVALID_STATE",
 	}
 	ErrorReason_value = map[string]int32{
 		"ERROR_REASON_UNSPECIFIED":                           0,
@@ -529,6 +557,13 @@ var (
 		"ERROR_REASON_MCP_AUTHORIZATION_INVALID":             102,
 		"ERROR_REASON_MCP_GRANT_NOT_FOUND":                   103,
 		"ERROR_REASON_MCP_NO_ORG":                            104,
+		"ERROR_REASON_INVALID_AUDIENCE":                      105,
+		"ERROR_REASON_AUDIENCE_NOT_FOUND":                    106,
+		"ERROR_REASON_AUDIENCE_CHANGED":                      107,
+		"ERROR_REASON_APP_CLAIM_INVALID_INPUT":               108,
+		"ERROR_REASON_APP_CLAIM_NOT_FOUND":                   109,
+		"ERROR_REASON_APP_CLAIM_CONFLICT":                    110,
+		"ERROR_REASON_APP_CLAIM_INVALID_STATE":               111,
 	}
 )
 
@@ -563,7 +598,7 @@ var File_common_errors_v1_errors_proto protoreflect.FileDescriptor
 
 const file_common_errors_v1_errors_proto_rawDesc = "" +
 	"\n" +
-	"\x1dcommon/errors/v1/errors.proto\x12\x10common.errors.v1*\xc7 \n" +
+	"\x1dcommon/errors/v1/errors.proto\x12\x10common.errors.v1*\xd1\"\n" +
 	"\vErrorReason\x12\x1c\n" +
 	"\x18ERROR_REASON_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14ERROR_REASON_UNKNOWN\x10\x01\x12\x19\n" +
@@ -670,7 +705,14 @@ const file_common_errors_v1_errors_proto_rawDesc = "" +
 	"$ERROR_REASON_MCP_REDIRECT_NOT_LISTED\x10e\x12*\n" +
 	"&ERROR_REASON_MCP_AUTHORIZATION_INVALID\x10f\x12$\n" +
 	" ERROR_REASON_MCP_GRANT_NOT_FOUND\x10g\x12\x1b\n" +
-	"\x17ERROR_REASON_MCP_NO_ORG\x10hBJZHgithub.com/pug-sh/pug/internal/gen/proto/common/errors/v1;commonerrorsv1b\beditionsp\xe8\a"
+	"\x17ERROR_REASON_MCP_NO_ORG\x10h\x12!\n" +
+	"\x1dERROR_REASON_INVALID_AUDIENCE\x10i\x12#\n" +
+	"\x1fERROR_REASON_AUDIENCE_NOT_FOUND\x10j\x12!\n" +
+	"\x1dERROR_REASON_AUDIENCE_CHANGED\x10k\x12(\n" +
+	"$ERROR_REASON_APP_CLAIM_INVALID_INPUT\x10l\x12$\n" +
+	" ERROR_REASON_APP_CLAIM_NOT_FOUND\x10m\x12#\n" +
+	"\x1fERROR_REASON_APP_CLAIM_CONFLICT\x10n\x12(\n" +
+	"$ERROR_REASON_APP_CLAIM_INVALID_STATE\x10oBJZHgithub.com/pug-sh/pug/internal/gen/proto/common/errors/v1;commonerrorsv1b\beditionsp\xe8\a"
 
 var (
 	file_common_errors_v1_errors_proto_rawDescOnce sync.Once

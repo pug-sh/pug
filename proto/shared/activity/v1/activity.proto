@@ -18,6 +18,15 @@ service ActivityService {
   rpc GetActivityFeed(GetActivityFeedRequest) returns (GetActivityFeedResponse);
   // GetEventExplorer returns a paginated, filterable list of events across all users
   // in a project. Does not resolve aliases.
+  // Newest first unless sort or sort_direction says otherwise. Every sort is
+  // descending unless sort_direction is ascending, so an event-name sort runs
+  // from z to a. Only the time order pages: a sort by event name or by a
+  // system property returns up to page_size events, which must then be 200 or
+  // less, and no next_page_token. A property sort names a system property
+  // stored in its own column, such as $country or $browser, with source
+  // PROPERTY_SOURCE_AUTO. Sorting by $url, $pathname, $referrer, $pageTitle,
+  // $browserVersion, $city or $osVersion also needs a time_range of at most
+  // 361 hours, long enough for the last 14 days counted from a local midnight.
   // Traffic tagged as a bot at ingest is excluded unless include_bots is true.
   rpc GetEventExplorer(GetEventExplorerRequest) returns (GetEventExplorerResponse);
   // GetFilterSchema returns event names, property keys, and profile property keys for filter UIs.
@@ -35,14 +44,14 @@ service ActivityService {
   rpc GetActivityHeatmap(GetActivityHeatmapRequest) returns (GetActivityHeatmapResponse);
   // GetProfileSessions returns a paginated list of one user profile's sessions,
   // newest first unless sort says otherwise. Requires that user's distinct_id (the
-  // pug profile id a profile lookup gives you). Sessions are aggregated server-side
-  // — one row per session with its start, end, event count and device context — so
+  // pug profile id a profile lookup gives you). Sessions are aggregated server-side,
+  // one row per session with its start, end, event count and device context, so
   // a profile with more events than any one page can hold still lists every
   // session, with exact durations and counts. Resolves profile aliases so merged anonymous events are
   // included.
   // To page, send the previous response's next_page_token back as page_token; an
   // empty next_page_token means there are no more pages. A token is only valid for
-  // the sort it was issued under — to change sort, start again with no page_token.
+  // the sort it was issued under: to change sort, start again with no page_token.
   // sort defaults to PROFILE_SESSION_SORT_STARTED_AT and every sort is descending,
   // so DURATION lists the longest sessions first and EVENT_COUNT the busiest.
   // Traffic tagged as a bot at ingest is excluded unless include_bots is true, and
@@ -54,7 +63,7 @@ service ActivityService {
   // Resolves aliases so merged anonymous events are included.
   // Traffic tagged as a bot at ingest is excluded unless include_bots is true, so a
   // profile whose events are all bot-tagged omits stats entirely and returns no heatmap
-  // days — not a NotFound, and profile properties are still returned.
+  // days. That is not a NotFound, and profile properties are still returned.
   rpc GetProfileStats(GetProfileStatsRequest) returns (GetProfileStatsResponse);
 }
 
@@ -110,6 +119,90 @@ message GetActivityFeedResponse {
   string next_page_token = 2;
 }
 
+// EventExplorerSort names the column GetEventExplorer orders by.
+// GetEventExplorerRequest.sort_direction picks the direction, descending unless
+// set. Only the time order pages: every other order returns up to page_size
+// events and no next_page_token.
+enum EventExplorerSort {
+  // Defaults to EVENT_EXPLORER_SORT_TIME.
+  EVENT_EXPLORER_SORT_UNSPECIFIED = 0;
+  // occur_time, with event_id breaking ties in the same direction. The only
+  // order that pages with page_token.
+  EVENT_EXPLORER_SORT_TIME = 1;
+  // kind, the event name: case-insensitively, then exactly. Ties are newest
+  // first.
+  EVENT_EXPLORER_SORT_KIND = 2;
+  // The system property sort_property names. A value that reads as a finite
+  // number sorts as a number. Any other value sorts as text,
+  // case-insensitively, with the exact value breaking ties. Ascending puts
+  // numbers before text and descending reverses the whole order, but events
+  // with no value come last in both directions. Values sort as stored, so
+  // $country sorts by its two-letter code and a flag as the text false or
+  // true. $mobile and $bot are stored as false when an event does not set
+  // them, so such an event sorts as false. Ties are newest first.
+  EVENT_EXPLORER_SORT_PROPERTY = 3;
+}
+
+// EventExplorerSortDirection is the direction of GetEventExplorer's order.
+enum EventExplorerSortDirection {
+  // Defaults to EVENT_EXPLORER_SORT_DIRECTION_DESCENDING.
+  EVENT_EXPLORER_SORT_DIRECTION_UNSPECIFIED = 0;
+  // Newest, highest, or last alphabetically first.
+  EVENT_EXPLORER_SORT_DIRECTION_DESCENDING = 1;
+  // Oldest, lowest, or first alphabetically first.
+  EVENT_EXPLORER_SORT_DIRECTION_ASCENDING = 2;
+}
+
+// EventExplorerSortProperty names the property EVENT_EXPLORER_SORT_PROPERTY
+// orders by: a system property stored in a column of its own. Properties held
+// in the auto_properties or custom_properties maps cannot be sorted on.
+message EventExplorerSortProperty {
+  // One of the system properties stored in a column of its own.
+  string property = 1 [
+    (buf.validate.field).required = true,
+    (buf.validate.field).string = {
+      pattern: "^\\$?[a-zA-Z0-9_.-]+$"
+      in: [
+        "$bot_score",
+        "$verified_bot",
+        "$mobile",
+        "$country",
+        "$region",
+        "$city",
+        "$browser",
+        "$browserVersion",
+        "$os",
+        "$osVersion",
+        "$device",
+        "$platform",
+        "$url",
+        "$utmSource",
+        "$utmMedium",
+        "$utmCampaign",
+        "$pathname",
+        "$hostname",
+        "$referrer",
+        "$referrerDomain",
+        "$channel",
+        "$locale",
+        "$screenSize",
+        "$utmTerm",
+        "$utmContent",
+        "$pageTitle",
+        "$bot",
+        "$bot_reason"
+      ]
+    }
+  ];
+  // PROPERTY_SOURCE_AUTO.
+  common.v1.PropertySource source = 2 [
+    (buf.validate.field).required = true,
+    (buf.validate.field).enum = {
+      in: [1]
+    }
+  ];
+}
+
 message GetEventExplorerRequest {
   // In a multi-event filter list, each event must specify a kind or at least one property filter.
   option (buf.validate.message).cel = {
@@ -119,20 +212,66 @@ message GetEventExplorerRequest {
       "this.events.size() <= 1"
       "|| this.events.all(e, e.kind != '' || e.filters.size() > 0)"
   };
+  option (buf.validate.message).cel = {
+    id: "event_explorer.sort_property"
+    message: "sort_property is required with EVENT_EXPLORER_SORT_PROPERTY and allowed only with it"
+    expression: "has(this.sort_property) == (this.sort == shared.activity.v1.EventExplorerSort.EVENT_EXPLORER_SORT_PROPERTY)"
+  };
+  // Only the time order pages.
+  option (buf.validate.message).cel = {
+    id: "event_explorer.page_token_time_sort"
+    message: "only the time sort pages: send page_token only with EVENT_EXPLORER_SORT_TIME"
+    expression:
+      "this.page_token == ''"
+      "|| this.sort == shared.activity.v1.EventExplorerSort.EVENT_EXPLORER_SORT_UNSPECIFIED"
+      "|| this.sort == shared.activity.v1.EventExplorerSort.EVENT_EXPLORER_SORT_TIME"
+  };
+  // Every order but time is computed over the whole range at once, so it is
+  // bounded by the events it returns.
+  option (buf.validate.message).cel = {
+    id: "event_explorer.sort_page_size"
+    message: "a sort other than time returns at most 200 events: set page_size to 200 or less"
+    expression:
+      "this.sort == shared.activity.v1.EventExplorerSort.EVENT_EXPLORER_SORT_UNSPECIFIED"
+      "|| this.sort == shared.activity.v1.EventExplorerSort.EVENT_EXPLORER_SORT_TIME"
+      "|| this.page_size <= 200"
+  };
+  // These properties are plain String columns, stored whole in every event
+  // rather than as a LowCardinality index, so sorting by one reads all of that
+  // text in the range. An absent time_range is all time. The last 14 days
+  // counted from a local midnight last 336 hours plus the part of today that
+  // has passed: up to 360, or 361 when those days include the one the clocks
+  // go back. The rule adds to a timestamp rather than subtracting two, since a
+  // difference longer than about 292 years overflows a CEL duration.
+  option (buf.validate.message).cel = {
+    id: "event_explorer.sort_property_range"
+    message: "sorting by $url, $pathname, $referrer, $pageTitle, $browserVersion, $city or $osVersion requires a time range of at most 361 hours"
+    expression:
+      "!has(this.sort_property)"
+      "|| !(this.sort_property.property in ['$url', '$pathname', '$referrer', '$pageTitle', '$browserVersion', '$city', '$osVersion'])"
+      "|| (has(this.time_range) && this.time_range.to <= this.time_range.from + duration('361h'))"
+  };
   // Optional. Filter to a specific user. Empty means all users.
   string distinct_id = 1;
   // Optional. Filter by session. Empty means all sessions.
   string session_id = 2;
-  // Optional. Restrict to events within this time window.
+  // Optional. Restrict to events within this time window. Sorting by one of
+  // the properties event_explorer.sort_property_range names requires one of
+  // at most 361 hours.
   common.v1.TimeRange time_range = 3;
   // Optional. Filter by event properties (auto or custom).
   repeated common.v1.PropertyFilter property_filters = 4 [(buf.validate.field).repeated.max_items = 20];
-  // 0 means server default (100). Max 1000.
+  // 0 means server default (100). Max 1000, or 200 under any order but time,
+  // where the response holds up to page_size events and there is no next
+  // page.
   int32 page_size = 5 [(buf.validate.field).int32 = {
     gte: 0
     lte: 1000
   }];
   // Opaque cursor from a previous response's next_page_token. Empty for the first page.
+  // Only the time order pages. A token is bound to the direction it was issued
+  // under; send the same sort_direction back, or restart from an empty token
+  // to change it.
   string page_token = 6;
   // Optional. Filter by multiple event types with per-event property filters.
   repeated common.v1.EventFilter events = 7 [(buf.validate.field).repeated.max_items = 50];
@@ -140,11 +279,18 @@ message GetEventExplorerRequest {
   // from a public key: a known crawler, a datacenter network or headless Chrome's
   // 800x600 screen) is EXCLUDED by default. Set true to include bots.
   bool include_bots = 8;
+  // Optional. Defaults to EVENT_EXPLORER_SORT_TIME.
+  EventExplorerSort sort = 9 [(buf.validate.field).enum = {defined_only: true}];
+  // Optional. Defaults to EVENT_EXPLORER_SORT_DIRECTION_DESCENDING.
+  EventExplorerSortDirection sort_direction = 10 [(buf.validate.field).enum = {defined_only: true}];
+  // Required with EVENT_EXPLORER_SORT_PROPERTY, and allowed only with it.
+  EventExplorerSortProperty sort_property = 11;
 }
 
 message GetEventExplorerResponse {
   repeated ActivityEvent events = 1;
-  // Empty when there are no more pages.
+  // Empty when there are no more pages, and always under a sort other than
+  // time.
   string next_page_token = 2;
 }
 
@@ -199,7 +345,7 @@ message GetActivityHeatmapResponse {
 }
 
 // ProfileSessionSort names the ordering of GetProfileSessions. Ordering is always
-// descending — newest, longest, or busiest first — with the session id breaking ties.
+// descending (newest, longest, or busiest first), with the session id breaking ties.
 enum ProfileSessionSort {
   // Defaults to PROFILE_SESSION_SORT_STARTED_AT.
   PROFILE_SESSION_SORT_UNSPECIFIED = 0;
@@ -222,7 +368,7 @@ message GetProfileSessionsRequest {
   // Opaque cursor from a previous response's next_page_token. Empty for the first page.
   // A token is bound to the sort it was issued under, since the seek predicate is
   // built from the ordering column; send the same sort back, or restart from an
-  // empty token to change it. It is not bound to the other fields — changing
+  // empty token to change it. It is not bound to the other fields: changing
   // time_range or include_bots mid-pagination gives undefined paging.
   string page_token = 3;
   // Optional. Defaults to PROFILE_SESSION_SORT_STARTED_AT.

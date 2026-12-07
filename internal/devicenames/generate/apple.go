@@ -10,8 +10,12 @@ import (
 )
 
 var (
-	appleIdentifier = regexp.MustCompile(`^(?:iPhone|iPad|iPod)\d+,\d+$`)
-	connectivity    = regexp.MustCompile(` Wi-Fi(?: \+ (?:Cellular|3G))?\b| Cellular\b`)
+	// Apple never gave an iPhone, iPad or iPod identifier to two models, so two names
+	// for one means the cleanup below missed a variant.
+	mobileIdentifier = regexp.MustCompile(`^(?:iPhone|iPad|iPod)\d+,\d+$`)
+	// Apple did reuse Mac identifiers: MacBookAir7,2 is the 2015 and the 2017 MacBook Air.
+	macIdentifier = regexp.MustCompile(`^(?:Mac|MacBook|MacBookAir|MacBookPro|MacPro|Macmini|iMac|iMacPro|VirtualMac)\d+,\d+$`)
+	connectivity  = regexp.MustCompile(` Wi-Fi(?: \+ (?:Cellular|3G))?\b| Cellular\b`)
 	// The carrier, region or storage size that tells one model's variants apart.
 	variant = regexp.MustCompile(` \((?:CDMA|GSM|Global|US|China mainland|MM|VZ|TD-LTE|(?:\d+ or )?\d+ ?TB)\)$`)
 )
@@ -34,11 +38,14 @@ func (ids *identifiers) UnmarshalJSON(b []byte) error {
 	return json.Unmarshal(b, (*[]string)(ids))
 }
 
-// appleNames names the iPhone, iPad and iPod identifiers in AppleDB's deviceFiles/.
-// It skips what AppleDB marks internal: prototypes that never shipped, and virtual
-// devices.
+// appleNames names the iPhone, iPad, iPod and Mac identifiers in AppleDB's
+// deviceFiles/. It skips what AppleDB marks internal, such as prototypes that never
+// shipped, and leaves out a Mac identifier AppleDB gives two names.
 func appleNames(fsys fs.FS) ([]entry, error) {
 	names := map[string]string{}
+	// Kept apart from names, so a third file repeating the first name can't bring an
+	// identifier back.
+	reused := map[string]bool{}
 	err := fs.WalkDir(fsys, ".", func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".json") {
 			return err
@@ -56,11 +63,15 @@ func appleNames(fsys fs.FS) ([]entry, error) {
 			return nil
 		}
 		for _, id := range dev.Identifier {
-			if !appleIdentifier.MatchString(id) {
+			mac := macIdentifier.MatchString(id)
+			if !mac && !mobileIdentifier.MatchString(id) {
 				continue
 			}
 			if prev, ok := names[id]; ok && prev != name {
-				return fmt.Errorf("%s is both %q and %q", id, prev, name)
+				if !mac {
+					return fmt.Errorf("%s is both %q and %q", id, prev, name)
+				}
+				reused[id] = true
 			}
 			names[id] = name
 		}
@@ -71,7 +82,9 @@ func appleNames(fsys fs.FS) ([]entry, error) {
 	}
 	out := make([]entry, 0, len(names))
 	for id, name := range names {
-		out = append(out, entry{key: id, name: name})
+		if !reused[id] {
+			out = append(out, entry{key: id, name: name})
+		}
 	}
 	slices.SortFunc(out, compareKeys)
 	return out, nil

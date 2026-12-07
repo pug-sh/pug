@@ -53,14 +53,14 @@ func TestListOrderValidate(t *testing.T) {
 // list, so a name one accepts the other accepts too.
 func TestAutoPropertySummaryExpr(t *testing.T) {
 	for property, want := range map[string]string{
-		"$browser":        "coalesce(activity_summary.latest_browser, '')",
-		"$browserVersion": "coalesce(activity_summary.latest_browser_version, '')",
-		"$os":             "coalesce(activity_summary.latest_os, '')",
-		"$osVersion":      "coalesce(activity_summary.latest_os_version, '')",
-		"$device":         "coalesce(activity_summary.latest_device, '')",
-		"$country":        "coalesce(activity_summary.latest_country, '')",
-		"$region":         "coalesce(activity_summary.latest_region, '')",
-		"$city":           "coalesce(activity_summary.latest_city, '')",
+		"$browser":        "coalesce(p.latest_browser, '')",
+		"$browserVersion": "coalesce(p.latest_browser_version, '')",
+		"$os":             "coalesce(p.latest_os, '')",
+		"$osVersion":      "coalesce(p.latest_os_version, '')",
+		"$device":         "coalesce(p.latest_device, '')",
+		"$country":        "coalesce(p.latest_country, '')",
+		"$region":         "coalesce(p.latest_region, '')",
+		"$city":           "coalesce(p.latest_city, '')",
 	} {
 		got, err := profiles.AutoPropertySummaryExpr(property)
 		if err != nil {

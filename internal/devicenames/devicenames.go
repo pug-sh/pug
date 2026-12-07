@@ -1,6 +1,7 @@
 // Package devicenames names a device from the model code it reports: an Android
-// Build.MODEL from Google Play's list, and an iPhone, iPad or iPod identifier from
-// AppleDB. The tables are built into the binary; make device-names refreshes them.
+// Build.MODEL from Google Play's list, and an iPhone, iPad, iPod or Mac identifier
+// from AppleDB. The tables are built into the binary; make device-names refreshes
+// them.
 package devicenames
 
 import (
@@ -42,8 +43,8 @@ func AndroidFrom(brand, model string) (string, bool) {
 	return "", false
 }
 
-// Apple returns the name of an iPhone, iPad or iPod identifier: iPhone 16 Pro for
-// iPhone17,1.
+// Apple returns the name of an iPhone, iPad, iPod or Mac identifier: iPhone 16 Pro
+// for iPhone17,1, MacBook Air (M2, 2022) for Mac14,2.
 func Apple(identifier string) (string, bool) {
 	d, ok := apple()[identifier]
 	return d.name, ok
