@@ -67,6 +67,7 @@ type BillingEntitlement struct {
 	UpdateTime             pgtype.Timestamptz
 	ProviderProductID      pgtype.Text
 	BasePlanSlug           pgtype.Text
+	RecordingsMonthlyLimit pgtype.Int8
 }
 
 type BillingEntitlementHistory struct {
@@ -84,6 +85,7 @@ type BillingEntitlementHistory struct {
 	TrialEndsAt            pgtype.Timestamptz
 	ProviderProductID      pgtype.Text
 	BasePlanSlug           pgtype.Text
+	RecordingsMonthlyLimit pgtype.Int8
 }
 
 type BillingMeterPeriod struct {

@@ -1,5 +1,5 @@
 // Package billing is the operator CLI behind `pug billing`: the only writer of
-// billing_entitlements. Postgres only — no provider and no network — and ungated
+// billing_entitlements. Postgres only (no provider and no network), and ungated
 // by PUG_BILLING_ENABLED, which decides only how the resolved half is reported.
 package billing
 
@@ -92,8 +92,19 @@ func (c *CLI) Set(ctx context.Context, out io.Writer, orgID, actor string, chang
 
 // Clear deletes the row, returning the org to the free allowance.
 func (c *CLI) Clear(ctx context.Context, out io.Writer, orgID, actor string) error {
+	// Read before the delete, only to say what the clear turned off: the delete is
+	// the authoritative write either way.
+	before, err := c.svc.StoredRecord(ctx, orgID)
+	if err != nil {
+		return err
+	}
 	if err := c.svc.Clear(ctx, orgID, actor); err != nil {
 		return err
+	}
+	if before.RecordingsLimitOverride > 0 && c.svc.BillingEnabled() {
+		if _, err := fmt.Fprintln(out, "replay turned off for this org: it had a recordings limit, and billing is on"); err != nil {
+			return err
+		}
 	}
 	// The empty record rather than a re-read: the delete is what just committed,
 	// so this is the authoritative answer even where the reader is a replica.

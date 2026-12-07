@@ -11,6 +11,7 @@ select
   e.note,
   e.plan_slug,
   e.provider_product_id,
+  e.recordings_monthly_limit,
   e.retention_days_override
 from orgs o
 left join billing_entitlements e on e.org_id = o.id

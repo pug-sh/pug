@@ -25,7 +25,7 @@ func newBillingCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "billing",
 		Short: "Set and inspect org billing entitlements",
-		Long: "Operator commands for the entitlement store — an org's free allowance, its\n" +
+		Long: "Operator commands for the entitlement store: an org's free allowance, its\n" +
 			"retention and any negotiated deal. Postgres only: no payments provider is\n" +
 			"contacted, and no price is ever written here. Every write is attributed to\n" +
 			"--actor and appended to the org's history in the same transaction.",
@@ -66,8 +66,8 @@ func newBillingSetCmd() *cobra.Command {
 			"and negotiated terms). A deal splits over the plan current when its product is\n" +
 			"set, pinned on its row; a renewal on the same product keeps the pin. A usage\n" +
 			"plan is held only through a subscription, so it is never set here. Omitting an\n" +
-			"override flag leaves the stored value alone — the common re-set is a renewal\n" +
-			"on terms that have not changed — and passing its empty value (--events 0,\n" +
+			"override flag leaves the stored value alone (the common re-set is a renewal\n" +
+			"on terms that have not changed), and passing its empty value (--events 0,\n" +
 			"--retention-days 0, --name \"\", --anchor-day 0, --until \"\") clears it back\n" +
 			"to the default. A deal refuses --events 0: pass --events 1 to bill from the\n" +
 			"first event.\n\n" +
@@ -94,6 +94,7 @@ func newBillingSetCmd() *cobra.Command {
 	cmd.Flags().String("plan", "", "free, or custom for a negotiated deal")
 	cmd.Flags().Int64("events", 0, "negotiated monthly free allowance; 0 clears the override, except on a deal")
 	cmd.Flags().Int64("retention-days", 0, "days of event history this org keeps, billing on or off; 0 clears the override")
+	cmd.Flags().Int64("recordings", 0, "session replay recordings this org may make per usage period; with billing on, an org with none can't record; 0 clears it")
 	cmd.Flags().String("name", "", "display name shown to the org; empty clears the override")
 	cmd.Flags().Int("anchor-day", 0, "day of month the usage period turns over (1-31); 0 clears the override")
 	cmd.Flags().String("until", "", "last day the deal runs, YYYY-MM-DD and inclusive; empty clears it")
@@ -127,6 +128,7 @@ func billingChange(cmd *cobra.Command) (entitlement.Change, error) {
 		PlanSlug:          planSlug,
 		IncludedEvents:    flagIfSet(cmd, "events", flags.GetInt64),
 		RetentionDays:     flagIfSet(cmd, "retention-days", flags.GetInt64),
+		RecordingsLimit:   flagIfSet(cmd, "recordings", flags.GetInt64),
 		DisplayName:       flagIfSet(cmd, "name", flags.GetString),
 		AnchorDay:         flagIfSet(cmd, "anchor-day", flags.GetInt),
 		Note:              flagIfSet(cmd, "note", flags.GetString),
@@ -149,6 +151,8 @@ func checkOverrides(change entitlement.Change) error {
 		return errors.New("--events cannot be negative; pass 0 to clear the override")
 	case change.RetentionDays != nil && *change.RetentionDays < 0:
 		return errors.New("--retention-days cannot be negative; pass 0 to clear the override")
+	case change.RecordingsLimit != nil && *change.RecordingsLimit < 0:
+		return errors.New("--recordings cannot be negative; pass 0 to clear it")
 	case change.AnchorDay != nil && (*change.AnchorDay < 0 || *change.AnchorDay > 31):
 		return errors.New("--anchor-day must be between 1 and 31, or 0 to clear it")
 	}

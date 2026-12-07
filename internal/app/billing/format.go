@@ -14,7 +14,7 @@ import (
 )
 
 // none is what an absent value prints as. Never a zero: absent means no allowance
-// and no bound on history — "0 days of history" worst of all.
+// and no bound on history, and "0 days of history" is the worst of all.
 const none = "(none)"
 
 func writeReport(out io.Writer, org dbread.Org, ent entitlement.Entitlement, rec entitlement.Record, subs []dbread.BillingSubscription, history []entitlement.HistoryEntry) error {
@@ -28,7 +28,7 @@ func writeReport(out io.Writer, org dbread.Org, ent entitlement.Entitlement, rec
 		// Said in full because every field below it but retention is the disabled
 		// answer, not this org's: with the switch off every org resolves free with no
 		// allowance at all.
-		row(w, "billing", "DISABLED (PUG_BILLING_ENABLED) — every org resolves with no allowance")
+		row(w, "billing", "DISABLED (PUG_BILLING_ENABLED): every org resolves with no allowance")
 	}
 
 	section(w, "RESOLVED", "")
@@ -37,17 +37,19 @@ func writeReport(out io.Writer, org dbread.Org, ent entitlement.Entitlement, rec
 	row(w, "  included events", quota(ent.IncludedEvents))
 	row(w, "  tiers", tiers(ent.IncludedEvents, ent.TierUpTo))
 	row(w, "  retention", retention(ent.RetentionDays))
+	row(w, "  recordings", recordings(ent))
 	row(w, "  usage period", fmt.Sprintf("%s → %s", instant(ent.PeriodStart), instant(ent.PeriodEnd)))
 	row(w, "  contract ends", contractEnd(ent.ContractEndsAt))
 	row(w, "  subscription", subscription(ent))
 
 	if !rec.Present {
-		section(w, "STORED", "(no row — free, unless a subscription says otherwise)")
+		section(w, "STORED", "(no row: free, unless a subscription says otherwise)")
 	} else {
 		section(w, "STORED", "")
 		row(w, "  plan slug", rec.PlanSlug)
 		row(w, "  included events", override(rec.IncludedEventsOverride))
 		row(w, "  retention days", override(rec.RetentionDaysOverride))
+		row(w, "  recordings limit", override(rec.RecordingsLimitOverride))
 		row(w, "  display name", text(rec.DisplayNameOverride))
 		row(w, "  anchor day", override(int64(rec.AnchorDay)))
 		row(w, "  contract ends", contractEnd(rec.ContractEndsAt))
@@ -66,7 +68,7 @@ func writeReport(out io.Writer, org dbread.Org, ent entitlement.Entitlement, rec
 	}
 
 	// nil is "--history was not asked for"; empty is "asked for, and nothing is
-	// recorded" — which has to say so rather than print no section at all.
+	// recorded", which has to say so rather than print no section at all.
 	if history != nil {
 		if len(history) == 0 {
 			section(w, "HISTORY", "(no recorded changes)")
@@ -109,6 +111,9 @@ func historyLine(h entitlement.HistoryEntry) string {
 	}
 	if rec.RetentionDaysOverride > 0 {
 		parts = append(parts, "retention="+comma(rec.RetentionDaysOverride)+"d")
+	}
+	if rec.RecordingsLimitOverride > 0 {
+		parts = append(parts, "recordings="+comma(rec.RecordingsLimitOverride))
 	}
 	if rec.DisplayNameOverride != "" {
 		parts = append(parts, fmt.Sprintf("name=%q", rec.DisplayNameOverride))
@@ -211,7 +216,7 @@ func retention(v *int64) string {
 }
 
 // tiers renders how an org's usage is split: where its allowance ends and each
-// tier's upper bound, by the meter's rule — a tier starts where the allowance ends,
+// tier's upper bound, by the meter's rule: a tier starts where the allowance ends,
 // so one whose bound the allowance passes bills nothing and is not listed.
 // Quantities only: the rates live on the provider's product.
 func tiers(allowance *int64, upTo []int64) string {
@@ -262,4 +267,16 @@ func comma(v int64) string {
 		b.WriteByte(s[i])
 	}
 	return sign + b.String()
+}
+
+// recordings is how many session replay recordings the org may make. With billing
+// off every org may record, bounded only by its projects' caps.
+func recordings(ent entitlement.Entitlement) string {
+	switch {
+	case !ent.BillingEnabled:
+		return "no org limit (billing off)"
+	case ent.RecordingsLimit == nil:
+		return "not enabled"
+	}
+	return comma(*ent.RecordingsLimit) + " per usage period"
 }
