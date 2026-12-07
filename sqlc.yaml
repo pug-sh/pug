@@ -15,6 +15,9 @@ sql:
             nullable: true
             go_type:
               type: "map[string]any"
+          - column: "audiences.rule_set"
+            go_type:
+              type: "[]byte"
           - column: "dashboard_tiles.thresholds"
             go_type:
               type: "[]byte"
@@ -38,6 +41,9 @@ sql:
             nullable: true
             go_type:
               type: "map[string]any"
+          - column: "audiences.rule_set"
+            go_type:
+              type: "[]byte"
           - column: "dashboard_tiles.thresholds"
             go_type:
               type: "[]byte"
