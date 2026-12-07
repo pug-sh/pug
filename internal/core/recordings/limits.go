@@ -215,6 +215,12 @@ func (l *Limits) Reached(ctx context.Context, in CountInput) (bool, error) {
 	return in.OrgLimit != nil && org >= *in.OrgLimit, nil
 }
 
+// Used reads how many sessions the project, and its whole org, counted in the
+// period.
+func (l *Limits) Used(ctx context.Context, projectID, orgID string, period Period) (project, org int64, err error) {
+	return l.counters(ctx, CountInput{ProjectID: projectID, OrgID: orgID, Period: period})
+}
+
 // counters reads both period counters, rebuilding a missing one from the counted
 // chunks in ClickHouse.
 func (l *Limits) counters(ctx context.Context, in CountInput) (project, org int64, err error) {

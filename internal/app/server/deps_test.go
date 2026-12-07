@@ -21,3 +21,10 @@ func TestNewDepsFailsWithoutPostgres(t *testing.T) {
 		t.Fatalf("newDeps = %v, want a Postgres connect error", err)
 	}
 }
+
+// A nil *s3store.Store inside a non-nil interface would read as storage configured.
+func TestRecordingsStoreWithoutStorageIsNil(t *testing.T) {
+	if recordingsStore(nil) != nil {
+		t.Fatal("recordingsStore(nil) is a non-nil interface")
+	}
+}

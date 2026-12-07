@@ -12,10 +12,12 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/pug-sh/pug/internal/core/authz"
 	corebilling "github.com/pug-sh/pug/internal/core/billing"
+	corerecordings "github.com/pug-sh/pug/internal/core/recordings"
 	chdb "github.com/pug-sh/pug/internal/deps/clickhouse"
 	"github.com/pug-sh/pug/internal/deps/nats"
 	"github.com/pug-sh/pug/internal/deps/postgres"
 	"github.com/pug-sh/pug/internal/deps/redis"
+	"github.com/pug-sh/pug/internal/deps/s3store"
 	"github.com/pug-sh/pug/internal/deps/telemetry"
 	"github.com/pug-sh/pug/internal/slogx"
 	"github.com/sethvargo/go-envconfig"
@@ -30,6 +32,7 @@ type deps struct {
 	nats            *nats.NATSClient
 	otelInterceptor *otelconnect.Interceptor
 	payments        *corebilling.Payments
+	recordings      *s3store.Store // session replay's file storage; nil when none is configured
 	pgRo            *pgxpool.Pool
 	pgW             *pgxpool.Pool
 	redis           *redis.Client
@@ -173,6 +176,17 @@ func newDeps(ctx context.Context) (*deps, error) {
 		return nil, fmt.Errorf("payments provider: %w", err)
 	}
 
+	// Nil when no storage is configured, which is a supported mode: session replay
+	// is unavailable. A partial configuration fails startup.
+	var recordingsCfg s3store.Config
+	if err := envconfig.Process(ctx, &recordingsCfg); err != nil {
+		return nil, err
+	}
+	recordings, err := s3store.New(ctx, recordingsCfg)
+	if err != nil {
+		return nil, fmt.Errorf("recordings storage: %w", err)
+	}
+
 	// Authorization policy is built from static in-code rules; it has no I/O or
 	// lifecycle, so it is constructed here and injected like any other dep. A
 	// malformed policy fails startup via this error (no panic, no global).
@@ -191,6 +205,7 @@ func newDeps(ctx context.Context) (*deps, error) {
 		nats:            natsClient,
 		otelInterceptor: otelInterceptor,
 		payments:        payments,
+		recordings:      recordings,
 		pgRo:            pgRo,
 		pgW:             pgW,
 		redis:           redisClient,
@@ -201,4 +216,14 @@ func newDeps(ctx context.Context) (*deps, error) {
 		dashboardURL:    serverCfg.DashboardBaseURL,
 		crawlerRanges:   serverCfg.CrawlerRangesEnabled,
 	}, nil
+}
+
+// recordingsStore is the store as the recordings services take it: nil when none
+// is configured. A nil *s3store.Store passed straight through would be a non-nil
+// interface, and they would read storage as configured.
+func recordingsStore(s *s3store.Store) corerecordings.Store {
+	if s == nil {
+		return nil
+	}
+	return s
 }

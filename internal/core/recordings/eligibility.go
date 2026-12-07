@@ -32,10 +32,12 @@ type Settings struct {
 
 // Decision is whether a project's sessions may record now, and what with.
 type Decision struct {
-	// Allowed: the project's switch is on and its org may record (always, with
-	// billing off; with an operator's recordings limit, with it on).
-	Allowed  bool
-	Settings Settings
+	// Allowed: the project's switch is on and its org may record.
+	Allowed bool
+	// OrgAllowed: the org may record, whatever the project's switch says: always
+	// with billing off, and with an operator's recordings limit with it on.
+	OrgAllowed bool
+	Settings   Settings
 	// OrgLimit is the org's limit across its projects; nil for none (billing off).
 	OrgLimit *int64
 	// Period is the org's usage period, which caps and limits count over.
@@ -71,8 +73,10 @@ func (e *Eligibility) For(ctx context.Context, p dbread.Project) (Decision, erro
 	if err != nil {
 		triggers = &commonv1.RecordingTriggers{} // only EncodeTriggers writes the column
 	}
+	orgAllowed := entitlement.RecordingsAllowed(ent)
 	d := Decision{
-		Allowed: p.RecordingEnabled && entitlement.RecordingsAllowed(ent),
+		Allowed:    p.RecordingEnabled && orgAllowed,
+		OrgAllowed: orgAllowed,
 		Settings: Settings{
 			Enabled:     p.RecordingEnabled,
 			Share:       p.RecordingShare,
