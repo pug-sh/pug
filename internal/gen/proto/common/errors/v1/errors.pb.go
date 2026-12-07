@@ -316,8 +316,9 @@ const (
 	// is FAILED_PRECONDITION.
 	ErrorReason_ERROR_REASON_MCP_NO_ORG ErrorReason = 104
 	// Audiences.
-	// The audience name, rules or page size is invalid. Connect code is
-	// INVALID_ARGUMENT.
+	// The audience's name or rules are invalid. A request that fails field
+	// validation, such as a page size over 100, carries the generic
+	// INVALID_ARGUMENT reason instead. Connect code is INVALID_ARGUMENT.
 	ErrorReason_ERROR_REASON_INVALID_AUDIENCE ErrorReason = 105
 	// The requested audience could not be found. Connect code is NOT_FOUND.
 	ErrorReason_ERROR_REASON_AUDIENCE_NOT_FOUND ErrorReason = 106
