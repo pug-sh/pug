@@ -242,7 +242,7 @@ const file_common_events_v1_error_events_proto_rawDesc = "" +
 	"\amessage\x18\x02 \x01(\tB\x04\x88\xb5\x18\x01R\amessage\x12\x1a\n" +
 	"\bseverity\x18\x03 \x01(\tR\bseverity\x12\x1c\n" +
 	"\tunhandled\x18\x04 \x01(\bR\tunhandled\x12\x1a\n" +
-	"\x05stack\x18\x05 \x01(\tB\x04\x88\xb5\x18\x01R\x05stack:\x12\x82\xb5\x18\x0eerror_occurredBYZHgithub.com/pug-sh/pug/internal/gen/proto/common/events/v1;commoneventsv1\x92\x03\f\xd2>\x02\x10\x03\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.protoz!google/protobuf/go_features.proto"
+	"\x05stack\x18\x05 \x01(\tB\x04\x88\xb5\x18\x01R\x05stack:\x12\x82\xb5\x18\x0eerror_occurredBTZHgithub.com/pug-sh/pug/internal/gen/proto/common/events/v1;commoneventsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_common_events_v1_error_events_proto_msgTypes = make([]protoimpl.MessageInfo, 1)
 var file_common_events_v1_error_events_proto_goTypes = []any{

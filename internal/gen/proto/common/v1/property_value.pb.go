@@ -413,7 +413,7 @@ const file_common_v1_property_value_proto_rawDesc = "" +
 	"bool_value\x18\x04 \x01(\bH\x00R\tboolValue\x12E\n" +
 	"\x0ftimestamp_value\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampH\x00R\x0etimestampValue\x12B\n" +
 	"\x0eduration_value\x18\x06 \x01(\v2\x19.google.protobuf.DurationH\x00R\rdurationValueB\x0e\n" +
-	"\x05value\x12\x05\xbaH\x02\b\x01X\x02BLZ;github.com/pug-sh/pug/internal/gen/proto/common/v1;commonv1\x92\x03\f\xd2>\x02\x10\x03\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.protoz!google/protobuf/go_features.proto"
+	"\x05value\x12\x05\xbaH\x02\b\x01X\x02BGZ;github.com/pug-sh/pug/internal/gen/proto/common/v1;commonv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_common_v1_property_value_proto_msgTypes = make([]protoimpl.MessageInfo, 1)
 var file_common_v1_property_value_proto_goTypes = []any{

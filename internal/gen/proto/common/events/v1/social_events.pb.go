@@ -68,7 +68,7 @@ var File_common_events_v1_social_events_proto protoreflect.FileDescriptor
 const file_common_events_v1_social_events_proto_rawDesc = "" +
 	"\n" +
 	"$common/events/v1/social_events.proto\x12\x10common.events.v1\x1a\x1ecommon/events/v1/options.proto\"\x1c\n" +
-	"\x0fShareProperties:\t\x82\xb5\x18\x05shareBYZHgithub.com/pug-sh/pug/internal/gen/proto/common/events/v1;commoneventsv1\x92\x03\f\xd2>\x02\x10\x03\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.protoz!google/protobuf/go_features.proto"
+	"\x0fShareProperties:\t\x82\xb5\x18\x05shareBTZHgithub.com/pug-sh/pug/internal/gen/proto/common/events/v1;commoneventsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_common_events_v1_social_events_proto_msgTypes = make([]protoimpl.MessageInfo, 1)
 var file_common_events_v1_social_events_proto_goTypes = []any{

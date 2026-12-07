@@ -492,7 +492,7 @@ const file_workers_profiles_v1_profiles_proto_rawDesc = "" +
 	"\vcreate_time\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"createTime\x12;\n" +
 	"\vupdate_time\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"updateTimeX\x02B^ZMgithub.com/pug-sh/pug/internal/gen/proto/workers/profiles/v1;workerprofilesv1\x92\x03\f\xd2>\x02\x10\x03\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.protoz!google/protobuf/go_features.proto"
+	"updateTimeX\x02BYZMgithub.com/pug-sh/pug/internal/gen/proto/workers/profiles/v1;workerprofilesv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_workers_profiles_v1_profiles_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
 var file_workers_profiles_v1_profiles_proto_goTypes = []any{

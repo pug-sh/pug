@@ -219,7 +219,7 @@ const file_workers_compliance_v1_compliance_proto_rawDesc = "" +
 	"\n" +
 	"profile_id\x18\x03 \x01(\tR\tprofileId\x12\x1f\n" +
 	"\vexternal_id\x18\x04 \x01(\tR\n" +
-	"externalIdX\x02BbZQgithub.com/pug-sh/pug/internal/gen/proto/workers/compliance/v1;workercompliancev1\x92\x03\f\xd2>\x02\x10\x03\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.protoz!google/protobuf/go_features.proto"
+	"externalIdX\x02B]ZQgithub.com/pug-sh/pug/internal/gen/proto/workers/compliance/v1;workercompliancev1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_workers_compliance_v1_compliance_proto_msgTypes = make([]protoimpl.MessageInfo, 1)
 var file_workers_compliance_v1_compliance_proto_goTypes = []any{

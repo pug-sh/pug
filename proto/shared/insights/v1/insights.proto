@@ -9,14 +9,12 @@ import "google/protobuf/duration.proto";
 import "google/protobuf/struct.proto";
 import "google/protobuf/timestamp.proto";
 import option "google/protobuf/cpp_features.proto";
-import option "google/protobuf/go_features.proto";
 
 // Keep existing nested types importable by downstream schemas.
 option features.default_symbol_visibility = EXPORT_ALL;
 option features.enforce_naming_style = STYLE2026;
 option features.(pb.cpp).string_type = STRING;
 option features.(pb.cpp).enum_name_uses_string_view = false;
-option features.(pb.go).api_level = API_OPEN;
 
 option go_package = "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1;insightsv1";
 

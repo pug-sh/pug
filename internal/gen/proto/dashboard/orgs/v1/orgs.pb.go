@@ -5589,7 +5589,7 @@ const file_dashboard_orgs_v1_orgs_proto_rawDesc = "" +
 	"\fUpdateDomain\x12&.dashboard.orgs.v1.UpdateDomainRequest\x1a'.dashboard.orgs.v1.UpdateDomainResponse\"\x00\x12s\n" +
 	"\x12ListSSOConnections\x12,.dashboard.orgs.v1.ListSSOConnectionsRequest\x1a-.dashboard.orgs.v1.ListSSOConnectionsResponse\"\x00\x12m\n" +
 	"\x10SetSSOConnection\x12*.dashboard.orgs.v1.SetSSOConnectionRequest\x1a+.dashboard.orgs.v1.SetSSOConnectionResponse\"\x00\x12v\n" +
-	"\x13DeleteSSOConnection\x12-.dashboard.orgs.v1.DeleteSSOConnectionRequest\x1a..dashboard.orgs.v1.DeleteSSOConnectionResponse\"\x00BRZAgithub.com/pug-sh/pug/internal/gen/proto/dashboard/orgs/v1;orgsv1\x92\x03\f\xd2>\x02\x10\x03\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.protoz!google/protobuf/go_features.proto"
+	"\x13DeleteSSOConnection\x12-.dashboard.orgs.v1.DeleteSSOConnectionRequest\x1a..dashboard.orgs.v1.DeleteSSOConnectionResponse\"\x00BMZAgithub.com/pug-sh/pug/internal/gen/proto/dashboard/orgs/v1;orgsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_dashboard_orgs_v1_orgs_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
 var file_dashboard_orgs_v1_orgs_proto_msgTypes = make([]protoimpl.MessageInfo, 49)

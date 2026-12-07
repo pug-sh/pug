@@ -746,7 +746,7 @@ const file_sdk_profiles_v1_profiles_proto_rawDesc = "" +
 	"\tdevice_id\x18\x05 \x01(\tR\bdeviceIdX\x022\xc5\x01\n" +
 	"\x12ProfilesSDKService\x12O\n" +
 	"\bIdentify\x12 .sdk.profiles.v1.IdentifyRequest\x1a!.sdk.profiles.v1.IdentifyResponse\x12^\n" +
-	"\rBatchIdentify\x12%.sdk.profiles.v1.BatchIdentifyRequest\x1a&.sdk.profiles.v1.BatchIdentifyResponseBWZFgithub.com/pug-sh/pug/internal/gen/proto/sdk/profiles/v1;sdkprofilesv1\x92\x03\f\xd2>\x02\x10\x03\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.protoz!google/protobuf/go_features.proto"
+	"\rBatchIdentify\x12%.sdk.profiles.v1.BatchIdentifyRequest\x1a&.sdk.profiles.v1.BatchIdentifyResponseBRZFgithub.com/pug-sh/pug/internal/gen/proto/sdk/profiles/v1;sdkprofilesv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_sdk_profiles_v1_profiles_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
 var file_sdk_profiles_v1_profiles_proto_goTypes = []any{

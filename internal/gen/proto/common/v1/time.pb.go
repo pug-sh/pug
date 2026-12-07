@@ -199,7 +199,7 @@ const file_common_v1_time_proto_rawDesc = "" +
 	"\x1eTIME_RANGE_PRESET_LAST_30_DAYS\x10\x06\x12\"\n" +
 	"\x1eTIME_RANGE_PRESET_LAST_90_DAYS\x10\a\x12#\n" +
 	"\x1fTIME_RANGE_PRESET_LAST_180_DAYS\x10\b\x12#\n" +
-	"\x1fTIME_RANGE_PRESET_LAST_365_DAYS\x10\t\x1a\x02:\x000\x02BLZ;github.com/pug-sh/pug/internal/gen/proto/common/v1;commonv1\x92\x03\f\xd2>\x02\x10\x03\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.protoz!google/protobuf/go_features.proto"
+	"\x1fTIME_RANGE_PRESET_LAST_365_DAYS\x10\t\x1a\x02:\x000\x02BGZ;github.com/pug-sh/pug/internal/gen/proto/common/v1;commonv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_common_v1_time_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
 var file_common_v1_time_proto_msgTypes = make([]protoimpl.MessageInfo, 1)

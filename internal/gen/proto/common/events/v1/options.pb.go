@@ -141,7 +141,7 @@ const file_common_events_v1_options_proto_rawDesc = "" +
 	"\x0fPLATFORM_SERVER\x10\x050\x02:5\n" +
 	"\x04kind\x12\x1f.google.protobuf.MessageOptions\x18І\x03 \x01(\tR\x04kind:1\n" +
 	"\x03pii\x12\x1d.google.protobuf.FieldOptions\x18ц\x03 \x01(\bR\x03pii:[\n" +
-	"\tplatforms\x12\x1f.google.protobuf.MessageOptions\x18҆\x03 \x03(\x0e2\x1a.common.events.v1.PlatformR\tplatformsBYZHgithub.com/pug-sh/pug/internal/gen/proto/common/events/v1;commoneventsv1\x92\x03\f\xd2>\x02\x10\x03\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.protoz!google/protobuf/go_features.proto"
+	"\tplatforms\x12\x1f.google.protobuf.MessageOptions\x18҆\x03 \x03(\x0e2\x1a.common.events.v1.PlatformR\tplatformsBTZHgithub.com/pug-sh/pug/internal/gen/proto/common/events/v1;commoneventsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_common_events_v1_options_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
 var file_common_events_v1_options_proto_goTypes = []any{

@@ -666,7 +666,7 @@ const file_common_events_v1_app_events_proto_rawDesc = "" +
 	"\x15FeatureUsedProperties\x12%\n" +
 	"\n" +
 	"feature_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\tfeatureId\x12!\n" +
-	"\ffeature_name\x18\x02 \x01(\tR\vfeatureName:\x10\x82\xb5\x18\ffeature_usedBYZHgithub.com/pug-sh/pug/internal/gen/proto/common/events/v1;commoneventsv1\x92\x03\f\xd2>\x02\x10\x03\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.protoz!google/protobuf/go_features.proto"
+	"\ffeature_name\x18\x02 \x01(\tR\vfeatureName:\x10\x82\xb5\x18\ffeature_usedBTZHgithub.com/pug-sh/pug/internal/gen/proto/common/events/v1;commoneventsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_common_events_v1_app_events_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
 var file_common_events_v1_app_events_proto_goTypes = []any{

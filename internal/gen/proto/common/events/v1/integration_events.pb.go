@@ -287,7 +287,7 @@ const file_common_events_v1_integration_events_proto_rawDesc = "" +
 	"!IntegrationDisconnectedProperties\x12%\n" +
 	"\x0eintegration_id\x18\x01 \x01(\tR\rintegrationId\x121\n" +
 	"\x10integration_type\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x0fintegrationType\x12\x16\n" +
-	"\x06reason\x18\x03 \x01(\tR\x06reason:\x1c\x82\xb5\x18\x18integration_disconnectedBYZHgithub.com/pug-sh/pug/internal/gen/proto/common/events/v1;commoneventsv1\x92\x03\f\xd2>\x02\x10\x03\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.protoz!google/protobuf/go_features.proto"
+	"\x06reason\x18\x03 \x01(\tR\x06reason:\x1c\x82\xb5\x18\x18integration_disconnectedBTZHgithub.com/pug-sh/pug/internal/gen/proto/common/events/v1;commoneventsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_common_events_v1_integration_events_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
 var file_common_events_v1_integration_events_proto_goTypes = []any{

@@ -365,7 +365,7 @@ const file_common_crawlers_v1_crawlers_proto_rawDesc = "" +
 	"\bcategory\x12!.google.protobuf.EnumValueOptions\x18҆\x03 \x01(\x0e2\x1c.common.crawlers.v1.CategoryR\bcategory:@\n" +
 	"\tip_ranges\x12!.google.protobuf.EnumValueOptions\x18ӆ\x03 \x03(\tR\bipRanges:H\n" +
 	"\roperator_page\x12!.google.protobuf.EnumValueOptions\x18Ԇ\x03 \x01(\tR\foperatorPage:@\n" +
-	"\tlisted_by\x12!.google.protobuf.EnumValueOptions\x18Ն\x03 \x03(\tR\blistedByB]ZLgithub.com/pug-sh/pug/internal/gen/proto/common/crawlers/v1;commoncrawlersv1\x92\x03\f\xd2>\x02\x10\x03\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.protoz!google/protobuf/go_features.proto"
+	"\tlisted_by\x12!.google.protobuf.EnumValueOptions\x18Ն\x03 \x03(\tR\blistedByBXZLgithub.com/pug-sh/pug/internal/gen/proto/common/crawlers/v1;commoncrawlersv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_common_crawlers_v1_crawlers_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
 var file_common_crawlers_v1_crawlers_proto_goTypes = []any{

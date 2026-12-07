@@ -2967,7 +2967,7 @@ const file_shared_activity_v1_activity_proto_rawDesc = "" +
 	"\x11GetPropertyValues\x12,.shared.activity.v1.GetPropertyValuesRequest\x1a-.shared.activity.v1.GetPropertyValuesResponse\x12s\n" +
 	"\x12GetActivityHeatmap\x12-.shared.activity.v1.GetActivityHeatmapRequest\x1a..shared.activity.v1.GetActivityHeatmapResponse\x12s\n" +
 	"\x12GetProfileSessions\x12-.shared.activity.v1.GetProfileSessionsRequest\x1a..shared.activity.v1.GetProfileSessionsResponse\x12j\n" +
-	"\x0fGetProfileStats\x12*.shared.activity.v1.GetProfileStatsRequest\x1a+.shared.activity.v1.GetProfileStatsResponseBWZFgithub.com/pug-sh/pug/internal/gen/proto/shared/activity/v1;activityv1\x92\x03\f\xd2>\x02\x10\x03\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.protoz!google/protobuf/go_features.proto"
+	"\x0fGetProfileStats\x12*.shared.activity.v1.GetProfileStatsRequest\x1a+.shared.activity.v1.GetProfileStatsResponseBRZFgithub.com/pug-sh/pug/internal/gen/proto/shared/activity/v1;activityv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_shared_activity_v1_activity_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
 var file_shared_activity_v1_activity_proto_msgTypes = make([]protoimpl.MessageInfo, 16)

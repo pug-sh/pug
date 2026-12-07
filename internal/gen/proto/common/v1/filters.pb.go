@@ -474,7 +474,7 @@ const file_common_v1_filters_proto_rawDesc = "" +
 	"\x0fLogicalOperator\x12 \n" +
 	"\x1cLOGICAL_OPERATOR_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14LOGICAL_OPERATOR_AND\x10\x01\x12\x17\n" +
-	"\x13LOGICAL_OPERATOR_OR\x10\x020\x02BLZ;github.com/pug-sh/pug/internal/gen/proto/common/v1;commonv1\x92\x03\f\xd2>\x02\x10\x03\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.protoz!google/protobuf/go_features.proto"
+	"\x13LOGICAL_OPERATOR_OR\x10\x020\x02BGZ;github.com/pug-sh/pug/internal/gen/proto/common/v1;commonv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_common_v1_filters_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
 var file_common_v1_filters_proto_msgTypes = make([]protoimpl.MessageInfo, 2)

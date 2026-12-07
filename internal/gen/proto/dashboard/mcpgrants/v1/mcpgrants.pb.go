@@ -1690,7 +1690,7 @@ const file_dashboard_mcpgrants_v1_mcpgrants_proto_rawDesc = "" +
 	"\x14ApproveAuthorization\x123.dashboard.mcpgrants.v1.ApproveAuthorizationRequest\x1a4.dashboard.mcpgrants.v1.ApproveAuthorizationResponse\"\x00\x12e\n" +
 	"\n" +
 	"ListGrants\x12).dashboard.mcpgrants.v1.ListGrantsRequest\x1a*.dashboard.mcpgrants.v1.ListGrantsResponse\"\x00\x12h\n" +
-	"\vRevokeGrant\x12*.dashboard.mcpgrants.v1.RevokeGrantRequest\x1a+.dashboard.mcpgrants.v1.RevokeGrantResponse\"\x00B\\ZKgithub.com/pug-sh/pug/internal/gen/proto/dashboard/mcpgrants/v1;mcpgrantsv1\x92\x03\f\xd2>\x02\x10\x03\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.protoz!google/protobuf/go_features.proto"
+	"\vRevokeGrant\x12*.dashboard.mcpgrants.v1.RevokeGrantRequest\x1a+.dashboard.mcpgrants.v1.RevokeGrantResponse\"\x00BWZKgithub.com/pug-sh/pug/internal/gen/proto/dashboard/mcpgrants/v1;mcpgrantsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_dashboard_mcpgrants_v1_mcpgrants_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
 var file_dashboard_mcpgrants_v1_mcpgrants_proto_goTypes = []any{

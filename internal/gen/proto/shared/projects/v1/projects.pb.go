@@ -315,7 +315,7 @@ const file_shared_projects_v1_projects_proto_rawDesc = "" +
 	"\x06org_id\x18\x03 \x01(\tR\x05orgId\x12(\n" +
 	"\x10org_display_name\x18\x04 \x01(\tR\x0eorgDisplayNameX\x022\\\n" +
 	"\x0fProjectsService\x12I\n" +
-	"\x04List\x12\x1f.shared.projects.v1.ListRequest\x1a .shared.projects.v1.ListResponseB]ZLgithub.com/pug-sh/pug/internal/gen/proto/shared/projects/v1;sharedprojectsv1\x92\x03\f\xd2>\x02\x10\x03\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.protoz!google/protobuf/go_features.proto"
+	"\x04List\x12\x1f.shared.projects.v1.ListRequest\x1a .shared.projects.v1.ListResponseBXZLgithub.com/pug-sh/pug/internal/gen/proto/shared/projects/v1;sharedprojectsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_shared_projects_v1_projects_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
 var file_shared_projects_v1_projects_proto_goTypes = []any{

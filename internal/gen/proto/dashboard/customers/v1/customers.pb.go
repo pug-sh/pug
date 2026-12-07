@@ -346,7 +346,7 @@ const file_dashboard_customers_v1_customers_proto_rawDesc = "" +
 	"\x13SetPasswordResponseX\x022\xd4\x01\n" +
 	"\x10CustomersService\x12V\n" +
 	"\x05GetMe\x12$.dashboard.customers.v1.GetMeRequest\x1a%.dashboard.customers.v1.GetMeResponse\"\x00\x12h\n" +
-	"\vSetPassword\x12*.dashboard.customers.v1.SetPasswordRequest\x1a+.dashboard.customers.v1.SetPasswordResponse\"\x00B\\ZKgithub.com/pug-sh/pug/internal/gen/proto/dashboard/customers/v1;customersv1\x92\x03\f\xd2>\x02\x10\x03\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.protoz!google/protobuf/go_features.proto"
+	"\vSetPassword\x12*.dashboard.customers.v1.SetPasswordRequest\x1a+.dashboard.customers.v1.SetPasswordResponse\"\x00BWZKgithub.com/pug-sh/pug/internal/gen/proto/dashboard/customers/v1;customersv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_dashboard_customers_v1_customers_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
 var file_dashboard_customers_v1_customers_proto_goTypes = []any{

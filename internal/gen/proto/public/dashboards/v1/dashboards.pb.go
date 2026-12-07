@@ -280,7 +280,7 @@ const file_public_dashboards_v1_dashboards_proto_rawDesc = "" +
 	"\tdashboard\x18\x01 \x01(\v2*.dashboard.dashboards.v1.RenderedDashboardR\tdashboard\x12-\n" +
 	"\x12reporting_timezone\x18\x02 \x01(\tR\x11reportingTimezoneX\x022\x9c\x01\n" +
 	"\x17SharedDashboardsService\x12\x80\x01\n" +
-	"\x05Query\x129.public.dashboards.v1.SharedDashboardsServiceQueryRequest\x1a:.public.dashboards.v1.SharedDashboardsServiceQueryResponse\"\x00BaZPgithub.com/pug-sh/pug/internal/gen/proto/public/dashboards/v1;publicdashboardsv1\x92\x03\f\xd2>\x02\x10\x03\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.protoz!google/protobuf/go_features.proto"
+	"\x05Query\x129.public.dashboards.v1.SharedDashboardsServiceQueryRequest\x1a:.public.dashboards.v1.SharedDashboardsServiceQueryResponse\"\x00B\\ZPgithub.com/pug-sh/pug/internal/gen/proto/public/dashboards/v1;publicdashboardsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_public_dashboards_v1_dashboards_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
 var file_public_dashboards_v1_dashboards_proto_goTypes = []any{

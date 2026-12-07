@@ -679,7 +679,7 @@ const file_common_v1_filter_schema_proto_rawDesc = "" +
 	"\x19PROPERTY_VALUE_TYPE_FLOAT\x10\x03\x12\x1f\n" +
 	"\x1bPROPERTY_VALUE_TYPE_BOOLEAN\x10\x04\x12 \n" +
 	"\x1cPROPERTY_VALUE_TYPE_DATETIME\x10\x05\x12\x1d\n" +
-	"\x19PROPERTY_VALUE_TYPE_OTHER\x10\x060\x02BLZ;github.com/pug-sh/pug/internal/gen/proto/common/v1;commonv1\x92\x03\f\xd2>\x02\x10\x03\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.protoz!google/protobuf/go_features.proto"
+	"\x19PROPERTY_VALUE_TYPE_OTHER\x10\x060\x02BGZ;github.com/pug-sh/pug/internal/gen/proto/common/v1;commonv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_common_v1_filter_schema_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
 var file_common_v1_filter_schema_proto_msgTypes = make([]protoimpl.MessageInfo, 4)

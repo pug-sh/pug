@@ -1936,7 +1936,7 @@ const file_dashboard_projects_v1_projects_proto_rawDesc = "" +
 	"\x14UpdateFCMServiceJSON\x122.dashboard.projects.v1.UpdateFCMServiceJSONRequest\x1a3.dashboard.projects.v1.UpdateFCMServiceJSONResponse\"\x00\x12f\n" +
 	"\vListApiKeys\x12).dashboard.projects.v1.ListApiKeysRequest\x1a*.dashboard.projects.v1.ListApiKeysResponse\"\x00\x12i\n" +
 	"\fCreateApiKey\x12*.dashboard.projects.v1.CreateApiKeyRequest\x1a+.dashboard.projects.v1.CreateApiKeyResponse\"\x00\x12i\n" +
-	"\fDeleteApiKey\x12*.dashboard.projects.v1.DeleteApiKeyRequest\x1a+.dashboard.projects.v1.DeleteApiKeyResponse\"\x00BZZIgithub.com/pug-sh/pug/internal/gen/proto/dashboard/projects/v1;projectsv1\x92\x03\f\xd2>\x02\x10\x03\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.protoz!google/protobuf/go_features.proto"
+	"\fDeleteApiKey\x12*.dashboard.projects.v1.DeleteApiKeyRequest\x1a+.dashboard.projects.v1.DeleteApiKeyResponse\"\x00BUZIgithub.com/pug-sh/pug/internal/gen/proto/dashboard/projects/v1;projectsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_dashboard_projects_v1_projects_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
 var file_dashboard_projects_v1_projects_proto_msgTypes = make([]protoimpl.MessageInfo, 20)

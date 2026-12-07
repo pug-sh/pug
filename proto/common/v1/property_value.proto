@@ -5,13 +5,11 @@ import "buf/validate/validate.proto";
 import "google/protobuf/duration.proto";
 import "google/protobuf/timestamp.proto";
 import option "google/protobuf/cpp_features.proto";
-import option "google/protobuf/go_features.proto";
 
 option features.default_symbol_visibility = STRICT;
 option features.enforce_naming_style = STYLE2026;
 option features.(pb.cpp).string_type = STRING;
 option features.(pb.cpp).enum_name_uses_string_view = false;
-option features.(pb.go).api_level = API_OPEN;
 
 option go_package = "github.com/pug-sh/pug/internal/gen/proto/common/v1;commonv1";
 

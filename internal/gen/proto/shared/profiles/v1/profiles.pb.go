@@ -2742,7 +2742,7 @@ const file_shared_profiles_v1_profiles_proto_rawDesc = "" +
 	"\x04List\x12\x1f.shared.profiles.v1.ListRequest\x1a .shared.profiles.v1.ListResponse\"\x000\x01\x12Q\n" +
 	"\x06Delete\x12!.shared.profiles.v1.DeleteRequest\x1a\".shared.profiles.v1.DeleteResponse\"\x00\x12r\n" +
 	"\x11DeleteDataSubject\x12,.shared.profiles.v1.DeleteDataSubjectRequest\x1a-.shared.profiles.v1.DeleteDataSubjectResponse\"\x00\x12u\n" +
-	"\x12GetDeletionRequest\x12-.shared.profiles.v1.GetDeletionRequestRequest\x1a..shared.profiles.v1.GetDeletionRequestResponse\"\x00BWZFgithub.com/pug-sh/pug/internal/gen/proto/shared/profiles/v1;profilesv1\x92\x03\f\xd2>\x02\x10\x03\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.protoz!google/protobuf/go_features.proto"
+	"\x12GetDeletionRequest\x12-.shared.profiles.v1.GetDeletionRequestRequest\x1a..shared.profiles.v1.GetDeletionRequestResponse\"\x00BRZFgithub.com/pug-sh/pug/internal/gen/proto/shared/profiles/v1;profilesv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_shared_profiles_v1_profiles_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
 var file_shared_profiles_v1_profiles_proto_msgTypes = make([]protoimpl.MessageInfo, 16)

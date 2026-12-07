@@ -1,8 +1,9 @@
 version: v2
 clean: true
 plugins:
-  # Use the Opaque API internally while published schemas retain the Open Struct API.
-  - local: ["go", "tool", "protoc-gen-go-opaque"]
+  # Edition 2024 protos generate the Opaque Go API: the protos set no api_level, and
+  # protoc-gen-go ignores its API level flags on Edition 2024 files.
+  - local: ["go", "tool", "protoc-gen-go"]
     out: internal/gen/proto
     opt: paths=source_relative
   - local: ["go", "tool", "protoc-gen-connect-go"]

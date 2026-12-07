@@ -528,7 +528,7 @@ const file_common_events_v1_invitation_events_proto_rawDesc = "" +
 	"\n" +
 	"invitee_id\x18\x04 \x01(\tR\tinviteeId\x12)\n" +
 	"\rinvitee_email\x18\x05 \x01(\tB\x04\x88\xb5\x18\x01R\finviteeEmail\x12\x12\n" +
-	"\x04role\x18\x06 \x01(\tR\x04role:\x13\x82\xb5\x18\x0finvite_acceptedBYZHgithub.com/pug-sh/pug/internal/gen/proto/common/events/v1;commoneventsv1\x92\x03\f\xd2>\x02\x10\x03\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.protoz!google/protobuf/go_features.proto"
+	"\x04role\x18\x06 \x01(\tR\x04role:\x13\x82\xb5\x18\x0finvite_acceptedBTZHgithub.com/pug-sh/pug/internal/gen/proto/common/events/v1;commoneventsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_common_events_v1_invitation_events_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
 var file_common_events_v1_invitation_events_proto_goTypes = []any{

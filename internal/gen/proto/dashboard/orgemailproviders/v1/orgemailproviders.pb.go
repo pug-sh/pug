@@ -1363,7 +1363,7 @@ const file_dashboard_orgemailproviders_v1_orgemailproviders_proto_rawDesc = "" +
 	"\x03Get\x12*.dashboard.orgemailproviders.v1.GetRequest\x1a+.dashboard.orgemailproviders.v1.GetResponse\x12^\n" +
 	"\x03Set\x12*.dashboard.orgemailproviders.v1.SetRequest\x1a+.dashboard.orgemailproviders.v1.SetResponse\x12g\n" +
 	"\x06Remove\x12-.dashboard.orgemailproviders.v1.RemoveRequest\x1a..dashboard.orgemailproviders.v1.RemoveResponse\x12m\n" +
-	"\bSendTest\x12/.dashboard.orgemailproviders.v1.SendTestRequest\x1a0.dashboard.orgemailproviders.v1.SendTestResponseBlZ[github.com/pug-sh/pug/internal/gen/proto/dashboard/orgemailproviders/v1;orgemailprovidersv1\x92\x03\f\xd2>\x02\x10\x03\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.protoz!google/protobuf/go_features.proto"
+	"\bSendTest\x12/.dashboard.orgemailproviders.v1.SendTestRequest\x1a0.dashboard.orgemailproviders.v1.SendTestResponseBgZ[github.com/pug-sh/pug/internal/gen/proto/dashboard/orgemailproviders/v1;orgemailprovidersv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_dashboard_orgemailproviders_v1_orgemailproviders_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
 var file_dashboard_orgemailproviders_v1_orgemailproviders_proto_msgTypes = make([]protoimpl.MessageInfo, 10)

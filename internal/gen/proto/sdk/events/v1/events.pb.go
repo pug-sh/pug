@@ -966,7 +966,7 @@ const file_sdk_events_v1_events_proto_rawDesc = "" +
 	"project_id\x18\x02 \x01(\tB\n" +
 	"\xbaH\a\xc8\x01\x01r\x02\x10\x01R\tprojectIdX\x022e\n" +
 	"\rEventsService\x12T\n" +
-	"\vBatchCreate\x12!.sdk.events.v1.BatchCreateRequest\x1a\".sdk.events.v1.BatchCreateResponseBPZ?github.com/pug-sh/pug/internal/gen/proto/sdk/events/v1;eventsv1\x92\x03\f\xd2>\x02\x10\x03\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.protoz!google/protobuf/go_features.proto"
+	"\vBatchCreate\x12!.sdk.events.v1.BatchCreateRequest\x1a\".sdk.events.v1.BatchCreateResponseBKZ?github.com/pug-sh/pug/internal/gen/proto/sdk/events/v1;eventsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_sdk_events_v1_events_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
 var file_sdk_events_v1_events_proto_goTypes = []any{

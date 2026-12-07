@@ -1491,7 +1491,7 @@ const file_shared_delivery_v1_delivery_proto_rawDesc = "" +
 	"\x10PLATFORM_ANDROID\x10\x01\x12\x10\n" +
 	"\fPLATFORM_IOS\x10\x020\x022q\n" +
 	"\x0fDeliveryService\x12^\n" +
-	"\vRecordEvent\x12&.shared.delivery.v1.RecordEventRequest\x1a'.shared.delivery.v1.RecordEventResponseBWZFgithub.com/pug-sh/pug/internal/gen/proto/shared/delivery/v1;deliveryv1\x92\x03\f\xd2>\x02\x10\x03\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.protoz!google/protobuf/go_features.proto"
+	"\vRecordEvent\x12&.shared.delivery.v1.RecordEventRequest\x1a'.shared.delivery.v1.RecordEventResponseBRZFgithub.com/pug-sh/pug/internal/gen/proto/shared/delivery/v1;deliveryv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_shared_delivery_v1_delivery_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
 var file_shared_delivery_v1_delivery_proto_msgTypes = make([]protoimpl.MessageInfo, 10)

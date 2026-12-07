@@ -2093,7 +2093,7 @@ const file_dashboard_billing_v1_billing_proto_rawDesc = "" +
 	"\x15CreateCheckoutSession\x122.dashboard.billing.v1.CreateCheckoutSessionRequest\x1a3.dashboard.billing.v1.CreateCheckoutSessionResponse\"\x00\x12p\n" +
 	"\x0fConfirmCheckout\x12,.dashboard.billing.v1.ConfirmCheckoutRequest\x1a-.dashboard.billing.v1.ConfirmCheckoutResponse\"\x00\x12|\n" +
 	"\x13CreatePortalSession\x120.dashboard.billing.v1.CreatePortalSessionRequest\x1a1.dashboard.billing.v1.CreatePortalSessionResponse\"\x00\x12^\n" +
-	"\tListPlans\x12&.dashboard.billing.v1.ListPlansRequest\x1a'.dashboard.billing.v1.ListPlansResponse\"\x00BXZGgithub.com/pug-sh/pug/internal/gen/proto/dashboard/billing/v1;billingv1\x92\x03\f\xd2>\x02\x10\x03\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.protoz!google/protobuf/go_features.proto"
+	"\tListPlans\x12&.dashboard.billing.v1.ListPlansRequest\x1a'.dashboard.billing.v1.ListPlansResponse\"\x00BSZGgithub.com/pug-sh/pug/internal/gen/proto/dashboard/billing/v1;billingv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_dashboard_billing_v1_billing_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
 var file_dashboard_billing_v1_billing_proto_msgTypes = make([]protoimpl.MessageInfo, 13)

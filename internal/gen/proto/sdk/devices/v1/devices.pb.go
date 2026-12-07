@@ -1305,7 +1305,7 @@ const file_sdk_devices_v1_devices_proto_rawDesc = "" +
 	"\x0eDevicesService\x12R\n" +
 	"\tSubscribe\x12 .sdk.devices.v1.SubscribeRequest\x1a!.sdk.devices.v1.SubscribeResponse\"\x00\x12[\n" +
 	"\fUpdateStatus\x12#.sdk.devices.v1.UpdateStatusRequest\x1a$.sdk.devices.v1.UpdateStatusResponse\"\x00\x12X\n" +
-	"\vUpdateToken\x12\".sdk.devices.v1.UpdateTokenRequest\x1a#.sdk.devices.v1.UpdateTokenResponse\"\x00BRZAgithub.com/pug-sh/pug/internal/gen/proto/sdk/devices/v1;devicesv1\x92\x03\f\xd2>\x02\x10\x03\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.protoz!google/protobuf/go_features.proto"
+	"\vUpdateToken\x12\".sdk.devices.v1.UpdateTokenRequest\x1a#.sdk.devices.v1.UpdateTokenResponse\"\x00BMZAgithub.com/pug-sh/pug/internal/gen/proto/sdk/devices/v1;devicesv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_sdk_devices_v1_devices_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
 var file_sdk_devices_v1_devices_proto_goTypes = []any{

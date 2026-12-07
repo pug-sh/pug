@@ -908,7 +908,7 @@ const file_common_events_v1_navigation_events_proto_rawDesc = "" +
 	"dead_click\x92\xb5\x18\x01\x01\"n\n" +
 	"\x10ScrollProperties\x12#\n" +
 	"\apercent\x18\x01 \x01(\x05B\t\xbaH\x06\x1a\x04\x18d(\x00R\apercent\x12\"\n" +
-	"\bscroll_y\x18\x02 \x01(\x05B\a\xbaH\x04\x1a\x02(\x00R\ascrollY:\x11\x82\xb5\x18\x06scroll\x92\xb5\x18\x03\x01\x02\x03BYZHgithub.com/pug-sh/pug/internal/gen/proto/common/events/v1;commoneventsv1\x92\x03\f\xd2>\x02\x10\x03\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.protoz!google/protobuf/go_features.proto"
+	"\bscroll_y\x18\x02 \x01(\x05B\a\xbaH\x04\x1a\x02(\x00R\ascrollY:\x11\x82\xb5\x18\x06scroll\x92\xb5\x18\x03\x01\x02\x03BTZHgithub.com/pug-sh/pug/internal/gen/proto/common/events/v1;commoneventsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_common_events_v1_navigation_events_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
 var file_common_events_v1_navigation_events_proto_goTypes = []any{

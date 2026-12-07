@@ -519,7 +519,7 @@ const file_dashboard_usage_v1_usage_proto_rawDesc = "" +
 	"\x05daily\x18\x05 \x03(\v2\x1c.dashboard.usage.v1.UsageDayR\x05daily\x12\x18\n" +
 	"\acounted\x18\x06 \x01(\bR\acountedX\x022g\n" +
 	"\fUsageService\x12W\n" +
-	"\bGetUsage\x12#.dashboard.usage.v1.GetUsageRequest\x1a$.dashboard.usage.v1.GetUsageResponse\"\x00BTZCgithub.com/pug-sh/pug/internal/gen/proto/dashboard/usage/v1;usagev1\x92\x03\f\xd2>\x02\x10\x03\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.protoz!google/protobuf/go_features.proto"
+	"\bGetUsage\x12#.dashboard.usage.v1.GetUsageRequest\x1a$.dashboard.usage.v1.GetUsageResponse\"\x00BOZCgithub.com/pug-sh/pug/internal/gen/proto/dashboard/usage/v1;usagev1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_dashboard_usage_v1_usage_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
 var file_dashboard_usage_v1_usage_proto_goTypes = []any{

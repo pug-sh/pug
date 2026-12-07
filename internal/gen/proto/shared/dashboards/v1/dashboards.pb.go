@@ -1818,7 +1818,7 @@ const file_shared_dashboards_v1_dashboards_proto_rawDesc = "" +
 	"\x11DashboardsService\x12M\n" +
 	"\x04List\x12!.shared.dashboards.v1.ListRequest\x1a\".shared.dashboards.v1.ListResponse\x12J\n" +
 	"\x03Get\x12 .shared.dashboards.v1.GetRequest\x1a!.shared.dashboards.v1.GetResponse\x12S\n" +
-	"\x06Upsert\x12#.shared.dashboards.v1.UpsertRequest\x1a$.shared.dashboards.v1.UpsertResponseBaZPgithub.com/pug-sh/pug/internal/gen/proto/shared/dashboards/v1;shareddashboardsv1\x92\x03\f\xd2>\x02\x10\x03\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.protoz!google/protobuf/go_features.proto"
+	"\x06Upsert\x12#.shared.dashboards.v1.UpsertRequest\x1a$.shared.dashboards.v1.UpsertResponseB\\ZPgithub.com/pug-sh/pug/internal/gen/proto/shared/dashboards/v1;shareddashboardsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_shared_dashboards_v1_dashboards_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
 var file_shared_dashboards_v1_dashboards_proto_msgTypes = make([]protoimpl.MessageInfo, 10)

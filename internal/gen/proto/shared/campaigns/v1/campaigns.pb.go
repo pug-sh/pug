@@ -1297,7 +1297,7 @@ const file_shared_campaigns_v1_campaigns_proto_rawDesc = "" +
 	"\x06Create\x12\".shared.campaigns.v1.CreateRequest\x1a#.shared.campaigns.v1.CreateResponse\"\x00\x12S\n" +
 	"\x06Delete\x12\".shared.campaigns.v1.DeleteRequest\x1a#.shared.campaigns.v1.DeleteResponse\"\x00\x12J\n" +
 	"\x03Get\x12\x1f.shared.campaigns.v1.GetRequest\x1a .shared.campaigns.v1.GetResponse\"\x00\x12S\n" +
-	"\x06Update\x12\".shared.campaigns.v1.UpdateRequest\x1a#.shared.campaigns.v1.UpdateResponse\"\x00BYZHgithub.com/pug-sh/pug/internal/gen/proto/shared/campaigns/v1;campaignsv1\x92\x03\f\xd2>\x02\x10\x03\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.protoz!google/protobuf/go_features.proto"
+	"\x06Update\x12\".shared.campaigns.v1.UpdateRequest\x1a#.shared.campaigns.v1.UpdateResponse\"\x00BTZHgithub.com/pug-sh/pug/internal/gen/proto/shared/campaigns/v1;campaignsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_shared_campaigns_v1_campaigns_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
 var file_shared_campaigns_v1_campaigns_proto_goTypes = []any{

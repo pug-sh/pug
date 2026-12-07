@@ -647,7 +647,7 @@ const file_common_events_v1_file_events_proto_rawDesc = "" +
 	"\vexport_type\x18\x02 \x01(\tR\n" +
 	"exportType\x12&\n" +
 	"\n" +
-	"size_bytes\x18\x03 \x01(\x03B\a\xbaH\x04\"\x02(\x00R\tsizeBytes:\x14\x82\xb5\x18\x10export_completedBYZHgithub.com/pug-sh/pug/internal/gen/proto/common/events/v1;commoneventsv1\x92\x03\f\xd2>\x02\x10\x03\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.protoz!google/protobuf/go_features.proto"
+	"size_bytes\x18\x03 \x01(\x03B\a\xbaH\x04\"\x02(\x00R\tsizeBytes:\x14\x82\xb5\x18\x10export_completedBTZHgithub.com/pug-sh/pug/internal/gen/proto/common/events/v1;commoneventsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_common_events_v1_file_events_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
 var file_common_events_v1_file_events_proto_goTypes = []any{

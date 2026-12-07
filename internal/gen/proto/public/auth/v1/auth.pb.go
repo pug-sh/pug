@@ -2556,7 +2556,7 @@ const file_public_auth_v1_auth_proto_rawDesc = "" +
 	"\aSignOut\x12\x1e.public.auth.v1.SignOutRequest\x1a\x1f.public.auth.v1.SignOutResponse\"\x00\x12U\n" +
 	"\n" +
 	"DemoSignIn\x12!.public.auth.v1.DemoSignInRequest\x1a\".public.auth.v1.DemoSignInResponse\"\x00\x12a\n" +
-	"\x0eDiscoverSignIn\x12%.public.auth.v1.DiscoverSignInRequest\x1a&.public.auth.v1.DiscoverSignInResponse\"\x00BOZ>github.com/pug-sh/pug/internal/gen/proto/public/auth/v1;authv1\x92\x03\f\xd2>\x02\x10\x03\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.protoz!google/protobuf/go_features.proto"
+	"\x0eDiscoverSignIn\x12%.public.auth.v1.DiscoverSignInRequest\x1a&.public.auth.v1.DiscoverSignInResponse\"\x00BJZ>github.com/pug-sh/pug/internal/gen/proto/public/auth/v1;authv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_public_auth_v1_auth_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
 var file_public_auth_v1_auth_proto_msgTypes = make([]protoimpl.MessageInfo, 20)
