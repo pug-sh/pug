@@ -2,10 +2,14 @@ package apperr
 
 import (
 	"errors"
+	"regexp"
+	"strings"
 	"testing"
 
 	"connectrpc.com/connect"
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
+	"google.golang.org/protobuf/reflect/protoreflect"
+	"google.golang.org/protobuf/reflect/protoregistry"
 )
 
 func assertPanics(t *testing.T, fn func()) {
@@ -18,33 +22,37 @@ func assertPanics(t *testing.T, fn func()) {
 	fn()
 }
 
-func TestReasonRegistry_add(t *testing.T) {
-	t.Run("rejects bad format", func(t *testing.T) {
-		for _, bad := range []string{"bad-format", "not_found", "TRAILING_", "DOUBLE__US", "_LEADING", "1BAD", ""} {
-			r := &reasonRegistry{seen: map[Reason]struct{}{}}
-			assertPanics(t, func() { r.add(bad) })
+func TestReasonCatalog(t *testing.T) {
+	descriptor, err := protoregistry.GlobalFiles.FindDescriptorByName("common.errors.v1.ErrorReason")
+	if err != nil {
+		t.Fatal(err)
+	}
+	values := descriptor.(protoreflect.EnumDescriptor).Values()
+	if zero := values.ByNumber(0); zero == nil || zero.Name() != "ERROR_REASON_UNSPECIFIED" {
+		t.Fatalf("zero enum value = %v, want ERROR_REASON_UNSPECIFIED", zero)
+	}
+	format := regexp.MustCompile(`^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$`)
+	for i := range values.Len() {
+		value := values.Get(i)
+		if value.Number() == 0 {
+			continue
 		}
-	})
-	t.Run("rejects duplicate", func(t *testing.T) {
-		r := &reasonRegistry{seen: map[Reason]struct{}{}}
-		r.add("OK_CODE")
-		assertPanics(t, func() { r.add("OK_CODE") })
-	})
-	t.Run("accepts valid unique", func(t *testing.T) {
-		r := &reasonRegistry{seen: map[Reason]struct{}{}}
-		if got := r.add("PROFILE_NOT_FOUND"); got != "PROFILE_NOT_FOUND" {
-			t.Errorf("add = %q, want PROFILE_NOT_FOUND", got)
+		name, ok := strings.CutPrefix(string(value.Name()), "ERROR_REASON_")
+		if !ok || !format.MatchString(name) {
+			t.Errorf("catalog entry %q must have a prefixed UPPER_SNAKE_CASE name", value.Name())
+			continue
 		}
-	})
+		// Every nonzero catalog entry is accepted under its existing wire name.
+		_ = Err(connect.CodeUnknown, Reason(name), "test")
+	}
 }
 
 func TestErr_panicsOnUnregisteredReason(t *testing.T) {
-	// A reason that was never minted via codes.add must not be constructible — it
-	// would otherwise become a public ErrorInfo.Reason with no validity guarantee.
-	assertPanics(t, func() { _ = Err(connect.CodeNotFound, Reason("NEVER_REGISTERED"), "x") })
-	// A format-valid but unregistered reason is still rejected (registration, not
-	// just format, is the gate).
-	assertPanics(t, func() { _ = Err(connect.CodeNotFound, Reason("LOOKS_FINE_BUT_UNDECLARED"), "x") })
+	for _, reason := range []Reason{"", "bad-format", "NEVER_REGISTERED", "UNSPECIFIED", "ERROR_REASON_PROFILE_NOT_FOUND"} {
+		t.Run(string(reason), func(t *testing.T) {
+			assertPanics(t, func() { _ = Err(connect.CodeNotFound, reason, "x") })
+		})
+	}
 }
 
 func TestErr_acceptsRegisteredReason(t *testing.T) {
@@ -71,9 +79,11 @@ func TestReasonForCode_coversConnectCodes(t *testing.T) {
 		if r == "" {
 			t.Errorf("ReasonForCode(%v) is empty", c)
 		}
-		if _, ok := codes.seen[r]; !ok {
-			t.Errorf("ReasonForCode(%v)=%q not registered", c, r)
+		want := Reason(strings.ToUpper(c.String()))
+		if r != want {
+			t.Errorf("ReasonForCode(%v) = %q, want %q", c, r, want)
 		}
+		_ = Err(c, r, "test")
 	}
 }
 
