@@ -95,6 +95,8 @@ Profiles use soft-delete via a `deletion_time timestamptz` column (NULL = active
 
 ClickHouse profiles use `is_deleted UInt8` for the same purpose; the identify worker publishes `ProfileUpsertMessage` with `is_deleted=true` to sync soft-deletes. The erasure path does **not** publish a ClickHouse tombstone; the compliance worker physically deletes the ClickHouse profile rows instead (a separate tombstone would race that delete and could resurrect a hidden row). The worker's profiles delete covers **every frozen distinct_id**, not just the canonical profile id, so merge-tombstone rows keyed by absorbed anon ids are physically removed too.
 
+Erasure also deletes the subject's session replay recordings: every session any frozen distinct_id recorded in, whole, since any chunk of it can show them. The objects go first, by session prefix in file storage, then the `recording_chunks` and `recording_sessions` rows by session id, so a retry after a failed row delete still finds the sessions through their rows. A worker without file storage deletes the rows alone. `TestEraseCoversEveryDistinctIDTable` fails when a migration adds a table with a `distinct_id` column that erasure neither deletes from (`erasedTables`) nor exempts with a reason (`eraseExempt`).
+
 Erasure **by id** (`Delete`) also accepts non-profile person ids via a resolution ladder: claimed alias to its canonical subject, external_id-shaped id to the external_id path, derived anonymous person (`id` IS the `distinct_id`) to bare-id erasure with no Postgres side effects.
 
 ## Device Subscriptions

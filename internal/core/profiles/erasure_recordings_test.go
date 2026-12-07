@@ -1,0 +1,186 @@
+package profiles_test
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
+	"github.com/google/uuid"
+	"github.com/rs/xid"
+
+	"github.com/pug-sh/pug/internal/core/profiles"
+	"github.com/pug-sh/pug/internal/core/recordings"
+	natsdeps "github.com/pug-sh/pug/internal/deps/nats"
+	"github.com/pug-sh/pug/internal/deps/postgres"
+	"github.com/pug-sh/pug/internal/deps/s3store"
+	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
+	"github.com/pug-sh/pug/internal/testutil"
+)
+
+// seedRecordedSession stores and indexes one chunk of a session distinctID
+// recorded, and returns the session id and the chunk's key.
+func seedRecordedSession(t *testing.T, ch *testutil.TestClickHouse, store recordings.Store, projectID, distinctID string, at time.Time) (string, string) {
+	t.Helper()
+	session, stream := uuid.NewString(), uuid.NewString()
+	if err := recordings.InsertChunks(t.Context(), ch.Conn, []recordings.ChunkRow{{
+		ProjectID: projectID, OrgID: "org-1", SessionDay: time.Date(at.Year(), at.Month(), at.Day(), 0, 0, 0, 0, time.UTC),
+		SessionID: session, StreamID: stream, DistinctID: distinctID,
+		SessionStartedAt: at, StreamStartedAt: at, FirstEventAt: at, LastEventAt: at.Add(time.Minute),
+		Platform: "web", Trigger: "share", Counted: 1, ReceivedAt: at,
+	}}); err != nil {
+		t.Fatalf("insert chunk: %v", err)
+	}
+	key := recordings.ChunkKey(at, projectID, session, stream, 0)
+	if err := store.Put(t.Context(), key, []byte("chunk")); err != nil {
+		t.Fatalf("put chunk: %v", err)
+	}
+	return session, key
+}
+
+func recordingRows(t *testing.T, ch *testutil.TestClickHouse, table, projectID, sessionID string) uint64 {
+	t.Helper()
+	return chCount(t, context.Background(), ch,
+		"SELECT count() FROM "+table+" WHERE project_id = ? AND session_id = toUUID(?)", projectID, sessionID)
+}
+
+func newNATS(t *testing.T) *natsdeps.NATSClient {
+	t.Helper()
+	tn := testutil.SetupNATS(t)
+	t.Setenv("NATS_URL", tn.URL)
+	nc, err := natsdeps.New(t.Context())
+	if err != nil {
+		t.Fatalf("create nats client: %v", err)
+	}
+	t.Cleanup(nc.Close)
+	return nc
+}
+
+// Every session the subject recorded under any of their ids goes, objects and
+// rows; another person's stays.
+func TestErasureDeletesRecordingObjectsAndRows(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	ctx := context.Background()
+	pg := testutil.SetupPostgres(t)
+	ch := testutil.SetupClickHouse(t)
+	store := testutil.SetupS3(t).Store
+	natsClient := newNATS(t)
+	projectID := seedProject(t, ctx, pg)
+	now := time.Now().UTC().Truncate(time.Second)
+
+	const externalID, anonID, otherID = "rec-erase@example.com", "anon-rec-1", "someone-else"
+	profileID := xid.New().String()
+	if _, err := dbwrite.New(pg.PgW).UpsertProfileByExternalID(ctx, dbwrite.UpsertProfileByExternalIDParams{
+		ID: profileID, ProjectID: projectID, ExternalID: postgres.NewText(externalID), Properties: map[string]any{},
+	}); err != nil {
+		t.Fatalf("seed pg profile: %v", err)
+	}
+	if err := ch.Conn.Exec(ctx,
+		`INSERT INTO profile_aliases (alias_id, profile_id, external_id, project_id) VALUES (?, ?, ?, ?)`,
+		anonID, profileID, externalID, projectID); err != nil {
+		t.Fatalf("seed alias: %v", err)
+	}
+	for _, id := range []string{externalID, anonID, otherID} {
+		testutil.InsertEvent(ctx, t, ch.Conn, uuid.NewString(), projectID, id, "page_view", uuid.NewString(),
+			map[string]string{}, map[string]string{}, now)
+	}
+	identified, identifiedKey := seedRecordedSession(t, ch, store, projectID, externalID, now.Add(-time.Hour))
+	anonymous, anonymousKey := seedRecordedSession(t, ch, store, projectID, anonID, now.Add(-2*time.Hour))
+	other, otherKey := seedRecordedSession(t, ch, store, projectID, otherID, now.Add(-time.Hour))
+
+	svc := profiles.NewService(pg.PgW, ch.Conn, natsClient).WithRecordings(store)
+	requestID, _, err := svc.RequestErasureByID(ctx, projectID, profileID, "")
+	if err != nil {
+		t.Fatalf("RequestErasureByID: %v", err)
+	}
+	if err := svc.ExecuteErasure(ctx, projectID, requestID); err != nil {
+		t.Fatalf("ExecuteErasure: %v", err)
+	}
+
+	for _, key := range []string{identifiedKey, anonymousKey} {
+		if _, err := store.Get(ctx, key); !errors.Is(err, s3store.ErrNotFound) {
+			t.Errorf("%s: Get err = %v, want ErrNotFound", key, err)
+		}
+	}
+	if _, err := store.Get(ctx, otherKey); err != nil {
+		t.Errorf("another person's chunk: %v, want kept", err)
+	}
+	for _, table := range []string{"recording_chunks", "recording_sessions"} {
+		for _, session := range []string{identified, anonymous} {
+			if n := recordingRows(t, ch, table, projectID, session); n != 0 {
+				t.Errorf("%s keeps %d rows of an erased session", table, n)
+			}
+		}
+		if n := recordingRows(t, ch, table, projectID, other); n == 0 {
+			t.Errorf("%s lost another person's session", table)
+		}
+	}
+}
+
+// failOnce fails the first Exec whose query contains match.
+type failOnce struct {
+	driver.Conn
+	match  string
+	failed atomic.Bool
+}
+
+func (c *failOnce) Exec(ctx context.Context, query string, args ...any) error {
+	if strings.Contains(query, c.match) && c.failed.CompareAndSwap(false, true) {
+		return errors.New("injected failure")
+	}
+	return c.Conn.Exec(ctx, query, args...)
+}
+
+// Objects go before rows, so a retry after a failed row delete still finds the
+// sessions through their rows, and completes.
+func TestErasureRetryAfterObjectDeletionStillCompletes(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	ctx := context.Background()
+	pg := testutil.SetupPostgres(t)
+	ch := testutil.SetupClickHouse(t)
+	store := testutil.SetupS3(t).Store
+	natsClient := newNATS(t)
+	projectID := seedProject(t, ctx, pg)
+	now := time.Now().UTC().Truncate(time.Second)
+
+	const ghostID = "rec-ghost@example.com"
+	testutil.InsertEvent(ctx, t, ch.Conn, uuid.NewString(), projectID, ghostID, "page_view", uuid.NewString(),
+		map[string]string{}, map[string]string{}, now)
+	session, key := seedRecordedSession(t, ch, store, projectID, ghostID, now.Add(-time.Hour))
+
+	conn := &failOnce{Conn: ch.Conn, match: "ALTER TABLE recording_chunks DELETE"}
+	svc := profiles.NewService(pg.PgW, conn, natsClient).WithRecordings(store)
+	requestID, _, err := svc.RequestErasureByExternalID(ctx, projectID, ghostID, "")
+	if err != nil {
+		t.Fatalf("RequestErasureByExternalID: %v", err)
+	}
+	if err := svc.ExecuteErasure(ctx, projectID, requestID); err == nil {
+		t.Fatal("first ExecuteErasure succeeded; want the injected row-delete failure")
+	}
+	if _, err := store.Get(ctx, key); !errors.Is(err, s3store.ErrNotFound) {
+		t.Fatalf("after the failed run: Get err = %v, want the object already gone", err)
+	}
+
+	if err := svc.ExecuteErasure(ctx, projectID, requestID); err != nil {
+		t.Fatalf("retried ExecuteErasure: %v", err)
+	}
+	for _, table := range []string{"recording_chunks", "recording_sessions"} {
+		if n := recordingRows(t, ch, table, projectID, session); n != 0 {
+			t.Errorf("%s keeps %d rows after the retry", table, n)
+		}
+	}
+	dr, err := svc.GetDeletionRequest(ctx, projectID, requestID)
+	if err != nil {
+		t.Fatalf("GetDeletionRequest: %v", err)
+	}
+	if profiles.ComplianceStatus(dr.Status) != profiles.ComplianceStatusCompleted {
+		t.Errorf("status = %q, want completed", dr.Status)
+	}
+}

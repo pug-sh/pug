@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/pug-sh/pug/internal/cookieless"
+	"github.com/pug-sh/pug/internal/core/recordings"
 	natsdeps "github.com/pug-sh/pug/internal/deps/nats"
 	"github.com/pug-sh/pug/internal/deps/postgres"
 	"github.com/pug-sh/pug/internal/deps/telemetry"
@@ -604,6 +605,9 @@ func (s *Service) ExecuteErasure(ctx context.Context, projectID, requestID strin
 		}
 	}
 
+	if err := s.eraseRecordings(ctx, projectID, distinctIDs); err != nil {
+		return err
+	}
 	if err := s.eraseClickHouse(ctx, projectID, profileID, distinctIDs); err != nil {
 		return err
 	}
@@ -903,6 +907,77 @@ func (s *Service) hardDeletePostgres(ctx context.Context, projectID, profileID s
 			slog.String("profile_id", profileID), slog.String("project_id", projectID))
 		telemetry.RecordError(ctx, err)
 		return err
+	}
+	return nil
+}
+
+// erasedTables are the ClickHouse tables with a distinct_id column that an erasure
+// deletes the subject's rows from, by id or through their recorded sessions.
+var erasedTables = []string{"events", "distinct_id_activity_states", "recording_chunks", "recording_sessions"}
+
+// eraseExempt are the other tables with a distinct_id column, each with why an
+// erasure leaves it alone. None today.
+var eraseExempt = map[string]string{}
+
+// WithRecordings returns the service deleting the subject's recording objects
+// from store too. Without it, an erasure deletes only their index.
+func (s *Service) WithRecordings(store recordings.Store) *Service {
+	c := *s
+	c.recordings = store
+	return &c
+}
+
+// eraseRecordings deletes the subject's session replay recordings: every session
+// any of distinctIDs recorded in, whole, since any of its chunks can show them.
+// Objects go before rows, so a retry after a failed row delete still finds the
+// sessions through their rows. Without file storage it deletes the rows alone.
+func (s *Service) eraseRecordings(ctx context.Context, projectID string, distinctIDs []string) error {
+	type session struct {
+		day time.Time
+		id  string
+	}
+	var sessions []session
+	err := forEachBatch(distinctIDs, func(batch []string) error {
+		in, args := chInClause(batch)
+		rows, err := s.ch.Query(ctx, `
+			SELECT DISTINCT session_day, toString(session_id)
+			FROM recording_chunks FINAL
+			WHERE project_id = ? AND distinct_id IN `+in, append([]any{projectID}, args...)...)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = rows.Close() }()
+		for rows.Next() {
+			var ss session
+			if err := rows.Scan(&ss.day, &ss.id); err != nil {
+				return err
+			}
+			sessions = append(sessions, ss)
+		}
+		return rows.Err()
+	})
+	if err != nil {
+		return s.recordEraseError(ctx, "read recorded sessions", projectID, err)
+	}
+	if len(sessions) == 0 {
+		return nil
+	}
+
+	ids := make([]string, 0, len(sessions))
+	for _, ss := range sessions {
+		if s.recordings != nil {
+			if _, err := s.recordings.DeletePrefix(ctx, recordings.SessionPrefix(ss.day, projectID, ss.id)); err != nil {
+				return s.recordEraseError(ctx, "delete recording objects", projectID, err)
+			}
+		}
+		ids = append(ids, ss.id)
+	}
+	for _, table := range []string{"recording_chunks", "recording_sessions"} {
+		if err := s.eraseByBatch(ctx, "erase "+table, projectID, ids, func(in string) string {
+			return "ALTER TABLE " + table + " DELETE WHERE project_id = ? AND toString(session_id) IN " + in
+		}); err != nil {
+			return err
+		}
 	}
 	return nil
 }
