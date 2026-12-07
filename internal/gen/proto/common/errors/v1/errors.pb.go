@@ -10,7 +10,6 @@ import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
-	sync "sync"
 	unsafe "unsafe"
 )
 
@@ -593,16 +592,11 @@ func (x ErrorReason) Number() protoreflect.EnumNumber {
 	return protoreflect.EnumNumber(x)
 }
 
-// Deprecated: Use ErrorReason.Descriptor instead.
-func (ErrorReason) EnumDescriptor() ([]byte, []int) {
-	return file_common_errors_v1_errors_proto_rawDescGZIP(), []int{0}
-}
-
 var File_common_errors_v1_errors_proto protoreflect.FileDescriptor
 
 const file_common_errors_v1_errors_proto_rawDesc = "" +
 	"\n" +
-	"\x1dcommon/errors/v1/errors.proto\x12\x10common.errors.v1*\xd1\"\n" +
+	"\x1dcommon/errors/v1/errors.proto\x12\x10common.errors.v1*\xd3\"\n" +
 	"\vErrorReason\x12\x1c\n" +
 	"\x18ERROR_REASON_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14ERROR_REASON_UNKNOWN\x10\x01\x12\x19\n" +
@@ -716,19 +710,7 @@ const file_common_errors_v1_errors_proto_rawDesc = "" +
 	"$ERROR_REASON_APP_CLAIM_INVALID_INPUT\x10l\x12$\n" +
 	" ERROR_REASON_APP_CLAIM_NOT_FOUND\x10m\x12#\n" +
 	"\x1fERROR_REASON_APP_CLAIM_CONFLICT\x10n\x12(\n" +
-	"$ERROR_REASON_APP_CLAIM_INVALID_STATE\x10oBJZHgithub.com/pug-sh/pug/internal/gen/proto/common/errors/v1;commonerrorsv1b\beditionsp\xe8\a"
-
-var (
-	file_common_errors_v1_errors_proto_rawDescOnce sync.Once
-	file_common_errors_v1_errors_proto_rawDescData []byte
-)
-
-func file_common_errors_v1_errors_proto_rawDescGZIP() []byte {
-	file_common_errors_v1_errors_proto_rawDescOnce.Do(func() {
-		file_common_errors_v1_errors_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_common_errors_v1_errors_proto_rawDesc), len(file_common_errors_v1_errors_proto_rawDesc)))
-	})
-	return file_common_errors_v1_errors_proto_rawDescData
-}
+	"$ERROR_REASON_APP_CLAIM_INVALID_STATE\x10o0\x02BTZHgithub.com/pug-sh/pug/internal/gen/proto/common/errors/v1;commonerrorsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_common_errors_v1_errors_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
 var file_common_errors_v1_errors_proto_goTypes = []any{

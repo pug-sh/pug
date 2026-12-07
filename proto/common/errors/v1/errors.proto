@@ -1,5 +1,11 @@
-edition = "2023";
+edition = "2024";
 package common.errors.v1;
+import option "google/protobuf/cpp_features.proto";
+
+option features.default_symbol_visibility = STRICT;
+option features.enforce_naming_style = STYLE2026;
+option features.(pb.cpp).string_type = STRING;
+option features.(pb.cpp).enum_name_uses_string_view = false;
 
 option go_package = "github.com/pug-sh/pug/internal/gen/proto/common/errors/v1;commonerrorsv1";
 
@@ -7,7 +13,7 @@ option go_package = "github.com/pug-sh/pug/internal/gen/proto/common/errors/v1;c
 // The wire reason is the enum name with ERROR_REASON_ removed.
 // Existing names and numbers are part of the catalog. Assign a fresh number
 // when adding a reason.
-enum ErrorReason {
+export enum ErrorReason {
   // Reserved as the protobuf default. Pug never emits this reason.
   ERROR_REASON_UNSPECIFIED = 0;
 
