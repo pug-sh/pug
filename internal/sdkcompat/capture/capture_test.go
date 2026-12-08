@@ -248,6 +248,14 @@ func TestCheckDirFindsKeys(t *testing.T) {
 			},
 			want: []string{"exchange 0", "request body", `"compress"`},
 		},
+		{
+			// The error quotes an encoding it can't undo, escaping the quotes around the key.
+			name: "encoding that repeats the key",
+			edit: func(t *testing.T, c *capture.Capture) {
+				c.Exchanges[1].Response.Header.Set("Content-Encoding", `x"`+privateKey+`"`)
+			},
+			want: []string{"exchange 1", "response header Content-Encoding", "response body", "unsupported content encoding"},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -312,6 +320,26 @@ func TestCheckDirRefusesALinkOutOfTheDir(t *testing.T) {
 	}
 	if err := capture.CheckDir(dir, nil); err == nil {
 		t.Fatal("CheckDir passed a capture holding a link out of its directory")
+	}
+}
+
+// A problem whose text held a key still says the directory may hold one, so Scrub acts on it.
+func TestCheckDirRedactsWithoutLosingTheKey(t *testing.T) {
+	outside := filepath.Join(t.TempDir(), "notes.txt")
+	if err := os.WriteFile(outside, []byte("nothing secret"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	dir := writeDir(t, cleanCapture(), nil)
+	// The only problem: a link CheckDir can't read, whose name its error repeats.
+	if err := os.Symlink(outside, filepath.Join(dir, privateKey)); err != nil {
+		t.Fatal(err)
+	}
+	err := capture.CheckDir(dir, capture.KeyPatterns(capture.Keys{Private: privateKey}))
+	if err == nil || strings.Contains(err.Error(), privateKey) {
+		t.Fatalf("CheckDir: %v, want a problem that doesn't repeat the key", err)
+	}
+	if !errors.Is(err, capture.ErrKey) {
+		t.Errorf("CheckDir's error isn't ErrKey once its key is replaced: %v", err)
 	}
 }
 
@@ -424,6 +452,20 @@ func TestCheckDirSizeWithoutACapture(t *testing.T) {
 	}
 	if err := capture.CheckDir(dir, nil); err == nil || !strings.Contains(err.Error(), "over the 1 MiB budget") {
 		t.Errorf("CheckDir: %v, want the budget named", err)
+	}
+}
+
+// The budget names the largest exchanges by their paths, and the proxy doesn't redact a path.
+func TestCheckDirSizeNeverRepeatsAKey(t *testing.T) {
+	c := cleanCapture()
+	c.Exchanges[0].Request.Path = "/v1/" + privateKey + "/events"
+	c.Exchanges[0].Request.Body = make([]byte, capture.MaxDirBytes)
+	err := capture.CheckDir(writeDir(t, c, nil), capture.KeyPatterns(capture.Keys{Private: privateKey}))
+	if err == nil || !strings.Contains(err.Error(), "over the 1 MiB budget; largest: exchange 0") {
+		t.Fatalf("CheckDir: %v, want the budget and its largest exchange named", err)
+	}
+	if strings.Contains(err.Error(), privateKey) {
+		t.Errorf("CheckDir's error repeats the key: %v", err)
 	}
 }
 

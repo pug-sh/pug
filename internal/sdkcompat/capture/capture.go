@@ -207,15 +207,44 @@ func KeyPatterns(k Keys) []*regexp.Regexp {
 // capture.json that can't be loaded and a file that can't be read, a link out of dir among them,
 // since git would keep the link rather than what it points at. Without capture.json there is no
 // exchange to scan, but every other file still is. The error names where a key is, never the
-// key.
+// key, even where a problem repeats what it found, such as a path or an encoding it can't undo.
 func CheckDir(dir string, keyPatterns []*regexp.Regexp) error {
+	problems := checkDir(dir, keyPatterns)
+	for i, p := range problems {
+		problems[i] = redact(p, keyPatterns)
+	}
+	return errors.Join(problems...)
+}
+
+// redactedKey replaces a key in a CheckDir problem.
+const redactedKey = "[API key]"
+
+// redact replaces every match of patterns in err's text, keeping only that it is ErrKey, since
+// what it wraps still holds the key. The keys pug issues, a prefix and hex digits, read the same
+// quoted, so one inside a value the text quotes is replaced too.
+func redact(err error, patterns []*regexp.Regexp) error {
+	msg := err.Error()
+	for _, p := range patterns {
+		msg = p.ReplaceAllLiteralString(msg, redactedKey)
+	}
+	switch {
+	case msg == err.Error():
+		return err
+	case errors.Is(err, ErrKey):
+		return keyProblem{errors.New(msg)}
+	default:
+		return errors.New(msg)
+	}
+}
+
+func checkDir(dir string, keyPatterns []*regexp.Regexp) []error {
 	c, loadErr := Load(dir)
 	root, err := os.OpenRoot(dir)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		return fmt.Errorf("check capture: %w", err)
+		return []error{fmt.Errorf("check capture: %w", err)}
 	case err != nil:
-		return keyProblem{fmt.Errorf("check capture: %w", err)}
+		return []error{keyProblem{fmt.Errorf("check capture: %w", err)}}
 	}
 	defer root.Close()
 	type file struct {
@@ -239,7 +268,7 @@ func CheckDir(dir string, keyPatterns []*regexp.Regexp) error {
 	})
 	if err != nil {
 		// A file that can't be read can't be scanned.
-		return keyProblem{fmt.Errorf("check capture %s: %w", dir, err)}
+		return []error{keyProblem{fmt.Errorf("check capture %s: %w", dir, err)}}
 	}
 
 	var problems []error
@@ -269,7 +298,7 @@ func CheckDir(dir string, keyPatterns []*regexp.Regexp) error {
 			problems = append(problems, keyProblem{fmt.Errorf("%s holds an API key", f.name)})
 		}
 	}
-	return errors.Join(problems...)
+	return problems
 }
 
 // Scrub readies dir to be kept whatever a check found, such as a workflow artifact, which on a

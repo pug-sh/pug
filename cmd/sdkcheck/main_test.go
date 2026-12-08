@@ -424,6 +424,7 @@ func TestScrub(t *testing.T) {
 	tests := []struct {
 		name      string
 		body      string            // the capture's one request body; no directory at all when empty
+		encoding  string            // the answer's Content-Encoding
 		extra     map[string]string // files beside capture.json
 		noCapture bool              // capture.json deleted, as a verify step that found a key leaves it
 		wantCode  int
@@ -453,6 +454,14 @@ func TestScrub(t *testing.T) {
 			wantKept: []string{"notes.txt"},
 		},
 		{
+			// The decoder's error quotes an encoding it can't undo.
+			name:     "a key in an encoding",
+			body:     `{}`,
+			encoding: `x"` + privateKey + `"`,
+			wantLog:  []string{"capture.json: exchange 0 response body can't be scanned for keys", "deleted=capture.json"},
+			wantGone: []string{"capture.json"},
+		},
+		{
 			name:      "after verify deleted a key",
 			body:      `{"note":"` + publicKey + `"}`,
 			extra:     map[string]string{"descriptors.binpb.gz": "protos"},
@@ -478,6 +487,9 @@ func TestScrub(t *testing.T) {
 							Body:   []byte(tt.body)},
 						Response: capture.Response{Status: http.StatusOK, Header: http.Header{}, Body: []byte(`{"accepted":1}`)},
 					}}}
+				if tt.encoding != "" {
+					c.Exchanges[0].Response.Header.Set("Content-Encoding", tt.encoding)
+				}
 				if err := c.Write(dir); err != nil {
 					t.Fatal(err)
 				}
