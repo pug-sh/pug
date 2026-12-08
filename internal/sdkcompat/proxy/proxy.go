@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/http/httputil"
 	"net/url"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -38,6 +39,10 @@ type Config struct {
 type Proxy struct {
 	cfg Config
 	rp  *httputil.ReverseProxy
+	// logKeys match what the proxy may not log: the run's keys, and anything shaped like a key.
+	// The finish action prints the proxy's log into the job's, which masks only the secrets a
+	// workflow registered.
+	logKeys []*regexp.Regexp
 
 	mu        sync.Mutex
 	exchanges []capture.Exchange
@@ -58,7 +63,7 @@ func New(cfg Config) (*Proxy, error) {
 	// Go would otherwise add its own Accept-Encoding and decompress the answer itself.
 	transport.DisableCompression = true
 
-	p := &Proxy{cfg: cfg}
+	p := &Proxy{cfg: cfg, logKeys: append(capture.KeyPatterns(cfg.Keys), capture.KeyShape)}
 	p.rp = &httputil.ReverseProxy{
 		// Rewrite, unlike Director, adds no X-Forwarded-* headers and strips any that came in.
 		Rewrite: func(pr *httputil.ProxyRequest) {
@@ -126,11 +131,13 @@ func (p *Proxy) recordAnswer(resp *http.Response) error {
 }
 
 // upstreamFailed answers 502, as ReverseProxy does by default, and records that answer: it is
-// what the SDK saw.
+// what the SDK saw. The log names the request with its keys replaced, in the error too, since
+// Go's transport may quote the request as sent.
 func (p *Proxy) upstreamFailed(w http.ResponseWriter, r *http.Request, err error) {
-	slog.WarnContext(r.Context(), "sdkcheck proxy: upstream request failed",
-		slog.String("method", r.Method), slog.String("path", r.URL.Path), slogx.Error(err))
 	i, _ := r.Context().Value(exchangeKey{}).(int)
+	slog.WarnContext(r.Context(), "sdkcheck proxy: upstream request failed", slog.Int("exchange", i),
+		slog.String("method", r.Method), slog.String("path", capture.RedactKeys(r.URL.Path, p.logKeys)),
+		slogx.Error(errors.New(capture.RedactKeys(err.Error(), p.logKeys))))
 	p.answered(i, http.StatusBadGateway, http.Header{}, nil)
 	w.WriteHeader(http.StatusBadGateway)
 }

@@ -218,17 +218,39 @@ func CheckDir(dir string, keyPatterns []*regexp.Regexp) error {
 	return errors.Join(problems...)
 }
 
-// redactedKey replaces a key in a CheckDir problem.
+// redactedKey replaces a key in a CheckDir problem, or in what a log says.
 const redactedKey = "[API key]"
 
-// redact replaces every match of patterns in err's text, keeping only that it is ErrKey, since
-// what it wraps still holds the key. The keys pug issues, a prefix and hex digits, read the same
-// quoted, so one inside a value the text quotes is replaced too.
-func redact(err error, patterns []*regexp.Regexp) error {
-	msg := err.Error()
-	for _, p := range patterns {
-		msg = p.ReplaceAllLiteralString(msg, redactedKey)
+// escapedByte is a percent-encoded byte.
+var escapedByte = regexp.MustCompile(`%[0-9A-Fa-f]{2}`)
+
+// RedactKeys replaces every match of patterns in s. A key percent-encoded in s, as in a query
+// quoted as sent, is replaced too, and s is then given decoded: a server decodes a query before
+// it reads a key, so an escaped _ still signs in. The keys pug issues, a prefix and hex digits,
+// read the same quoted, so one inside a value s quotes is replaced too.
+func RedactKeys(s string, patterns []*regexp.Regexp) string {
+	s = replaceAll(s, patterns)
+	decoded := escapedByte.ReplaceAllStringFunc(s, func(e string) string {
+		b, _ := hex.DecodeString(e[1:])
+		return string(b)
+	})
+	if r := replaceAll(decoded, patterns); r != decoded {
+		return r
 	}
+	return s
+}
+
+func replaceAll(s string, patterns []*regexp.Regexp) string {
+	for _, p := range patterns {
+		s = p.ReplaceAllLiteralString(s, redactedKey)
+	}
+	return s
+}
+
+// redact replaces the keys in err's text (RedactKeys), keeping only that it is ErrKey, since
+// what it wraps still holds the key.
+func redact(err error, patterns []*regexp.Regexp) error {
+	msg := RedactKeys(err.Error(), patterns)
 	switch {
 	case msg == err.Error():
 		return err

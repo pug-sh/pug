@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"maps"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -421,6 +423,118 @@ func TestProxyRecordsAnUnreachableUpstream(t *testing.T) {
 	c := p.Capture(time.Now())
 	if len(c.Exchanges) != 1 || c.Exchanges[0].Response.Status != http.StatusBadGateway || c.Exchanges[0].Response.Code != "unavailable" {
 		t.Fatalf("capture = %+v, want one exchange answered 502 unavailable", c.Exchanges)
+	}
+}
+
+// logBuffer is a log the proxy's server goroutine writes while the test reads it.
+type logBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (l *logBuffer) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.buf.Write(p)
+}
+
+func (l *logBuffer) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.buf.String()
+}
+
+// logged collects what the proxy logs until the test ends. The proxy logs through slog's
+// default logger, as sdkcheck's main sets it.
+func logged(t *testing.T) *logBuffer {
+	t.Helper()
+	l := &logBuffer{}
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(l, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	return l
+}
+
+// unreachable is an upstream nothing listens on.
+func unreachable(t *testing.T) *url.URL {
+	t.Helper()
+	up := httptest.NewServer(http.NotFoundHandler())
+	u, err := url.Parse(up.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	up.Close()
+	return u
+}
+
+// echoing is an upstream that answers a request with its own bytes, as a server that doesn't
+// speak HTTP might: Go's transport quotes the start of such an answer in its error.
+func echoing(t *testing.T) *url.URL {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer func() { _ = c.Close() }()
+				buf := make([]byte, 64<<10)
+				n, _ := c.Read(buf)
+				_, _ = c.Write(buf[:n])
+			}()
+		}
+	}()
+	return &url.URL{Scheme: "http", Host: ln.Addr().String()}
+}
+
+// The finish action prints the proxy's log into the job's, which masks only the secrets a
+// workflow registered. When upstream fails, the log names the request without a key a
+// misbehaving SDK put in it: the run's own keys, whatever their shape, and anything shaped like
+// a key, in what the log says of the request and in the error, which may quote the request as
+// sent, a percent-encoded key with it.
+func TestProxyKeepsKeysOutOfAnUpstreamFailureLog(t *testing.T) {
+	const devKey = "prv_minted-by-a-dev-stack" // a run's key, though not shaped like one pug issues
+	const other = "prv_fedcba9876543210fedc"   // another project's, which only its shape gives away
+	encoded := strings.Replace(publicKey, "_", "%5F", 1)
+	for _, tc := range []struct {
+		name     string
+		upstream func(*testing.T) *url.URL
+		failure  string // what the error says
+	}{
+		{"unreachable", unreachable, "connection refused"},
+		{"not speaking HTTP", echoing, "malformed HTTP"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			log := logged(t)
+			p, err := proxy.New(proxy.Config{Upstream: tc.upstream(t), Keys: capture.Keys{Public: publicKey, Private: devKey}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			front := httptest.NewServer(p)
+			defer front.Close()
+
+			resp, _ := send(t, front, http.MethodPost, "/v1/"+devKey+"/"+other+"?api_key="+encoded, nil, []byte("x"))
+			if resp.StatusCode != http.StatusBadGateway {
+				t.Fatalf("client got %d, want 502", resp.StatusCode)
+			}
+			got := log.String()
+			for _, key := range []string{publicKey, encoded, devKey, other} {
+				if strings.Contains(got, key) {
+					t.Errorf("the log holds the key %s:\n%s", key, got)
+				}
+			}
+			for _, part := range []string{"upstream request failed", "exchange=0", "/v1/[API key]/[API key]", tc.failure} {
+				if !strings.Contains(got, part) {
+					t.Errorf("the log doesn't say %q:\n%s", part, got)
+				}
+			}
+		})
 	}
 }
 
