@@ -19,26 +19,26 @@ func fullPayload() TilePayload {
 	return TilePayload{
 		DisplayName: "Card",
 		Description: "blurb",
-		Content: InsightTile{Spec: &insightsv1.InsightQuerySpec{
+		Content: InsightTile{Spec: insightsv1.InsightQuerySpec_builder{
 			InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(),
-		}},
+		}.Build()},
 		ViewMode: dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_LINE,
 		Compare:  dashboardsv1.ComparePeriod_COMPARE_PERIOD_PRIOR,
 		Thresholds: []*dashboardsv1.ThresholdRule{
-			{Operator: dashboardsv1.ThresholdRule_OPERATOR_GTE.Enum(), Value: proto.Float64(0.5), Tone: dashboardsv1.ThresholdRule_TONE_GOOD.Enum()},
+			dashboardsv1.ThresholdRule_builder{Operator: dashboardsv1.ThresholdRule_OPERATOR_GTE.Enum(), Value: proto.Float64(0.5), Tone: dashboardsv1.ThresholdRule_TONE_GOOD.Enum()}.Build(),
 		},
-		Header: &dashboardsv1.TileHeader{
+		Header: dashboardsv1.TileHeader_builder{
 			Icon:        proto.String("📈"),
 			AccentColor: proto.String("blue"),
-		},
-		Visualization: &dashboardsv1.VisualizationOptions{
+		}.Build(),
+		Visualization: dashboardsv1.VisualizationOptions_builder{
 			YAxisFormat: dashboardsv1.VisualizationOptions_Y_AXIS_FORMAT_PERCENT.Enum(),
 			LogScale:    proto.Bool(true),
-		},
-		Position: &dashboardsv1.GridPosition{
+		}.Build(),
+		Position: dashboardsv1.GridPosition_builder{
 			X: proto.Int32(1), Y: proto.Int32(2),
 			W: proto.Int32(4), H: proto.Int32(3),
-		},
+		}.Build(),
 	}
 }
 
@@ -53,7 +53,7 @@ func mustEncode(t *testing.T, p TilePayload) EncodedTilePayload {
 
 // Pins the cardinal Encode invariant: identical inputs produce identical
 // hashes. If this fails, the SQL `payload_hash <> $1` short-circuit becomes
-// non-deterministic — the same content can be UPDATEd or no-op on different
+// non-deterministic: the same content can be UPDATEd or no-op on different
 // runs.
 func TestTilePayload_HashStableAcrossRewrites(t *testing.T) {
 	a := mustEncode(t, fullPayload())
@@ -82,7 +82,7 @@ func TestTilePayload_HashStableAcrossNilVsEmptyHeader(t *testing.T) {
 }
 
 // Position: nil and Position: &GridPosition{} both store as `{}` bytes, so they
-// must hash identically — same nil-vs-empty contract as header/visualization.
+// must hash identically (same nil-vs-empty contract as header/visualization).
 func TestTilePayload_HashStableAcrossNilVsEmptyPosition(t *testing.T) {
 	p := fullPayload()
 	p.Position = nil
@@ -97,8 +97,8 @@ func TestTilePayload_HashStableAcrossNilVsEmptyPosition(t *testing.T) {
 }
 
 // Encode must serialize position to the stored jsonb map, and a tile echoed back
-// from storage (map decoded via MapToMessage) must re-hash identically — the
-// Get→Upsert no-op short-circuit relies on it.
+// from storage (map decoded via MapToMessage) must re-hash identically: the
+// Get-then-Upsert no-op short-circuit relies on it.
 func TestTilePayload_PositionEchoStableThroughStoredMap(t *testing.T) {
 	p := fullPayload()
 	enc := mustEncode(t, p)
@@ -127,7 +127,7 @@ func TestMapStoredMessage_SurfacesSchemaDrift(t *testing.T) {
 	t.Cleanup(func() { slog.SetDefault(prev) })
 
 	var pos dashboardsv1.GridPosition
-	// "breakpoint" is a stale layouts-shaped key — unknown to GridPosition.
+	// "breakpoint" is a stale layouts-shaped key, unknown to GridPosition.
 	if err := MapStoredMessage(context.Background(), "test.drift_surfaces", map[string]any{"breakpoint": "lg"}, &pos); err != nil {
 		t.Fatalf("MapStoredMessage: %v", err)
 	}
@@ -165,7 +165,7 @@ func TestMapStoredMessage_NoDriftForValidOrEmpty(t *testing.T) {
 // Each customization field is part of the hash domain; mutating any of them
 // must produce a different hash. Without this, a future refactor that drops a
 // field from the hash input would silently break the short-circuit invariant
-// in the "should re-write" direction (no false negatives — but a non-trivial
+// in the "should re-write" direction (no false negatives, but a non-trivial
 // change could end up no-op'd in SQL).
 func TestTilePayload_HashChangesPerField(t *testing.T) {
 	base := mustEncode(t, fullPayload()).PayloadHash
@@ -184,28 +184,28 @@ func TestTilePayload_HashChangesPerField(t *testing.T) {
 		}},
 		{"Compare", func(p *TilePayload) { p.Compare = dashboardsv1.ComparePeriod_COMPARE_PERIOD_UNSPECIFIED }},
 		{"Thresholds", func(p *TilePayload) {
-			p.Thresholds = append(p.Thresholds, &dashboardsv1.ThresholdRule{
+			p.Thresholds = append(p.Thresholds, dashboardsv1.ThresholdRule_builder{
 				Operator: dashboardsv1.ThresholdRule_OPERATOR_LT.Enum(),
 				Value:    proto.Float64(0.1),
 				Tone:     dashboardsv1.ThresholdRule_TONE_BAD.Enum(),
-			})
+			}.Build())
 		}},
-		{"Header.Icon", func(p *TilePayload) { p.Header.Icon = proto.String("🔥") }},
-		{"Header.Borderless", func(p *TilePayload) { p.Header.Borderless = proto.Bool(true) }},
-		{"Visualization.LogScale", func(p *TilePayload) { p.Visualization.LogScale = proto.Bool(false) }},
-		{"Visualization.HideSparkline", func(p *TilePayload) { p.Visualization.HideSparkline = proto.Bool(true) }},
+		{"Header.Icon", func(p *TilePayload) { p.Header.SetIcon("🔥") }},
+		{"Header.Borderless", func(p *TilePayload) { p.Header.SetBorderless(true) }},
+		{"Visualization.LogScale", func(p *TilePayload) { p.Visualization.SetLogScale(false) }},
+		{"Visualization.HideSparkline", func(p *TilePayload) { p.Visualization.SetHideSparkline(true) }},
 		{"InsightSpec", func(p *TilePayload) {
-			p.Content = InsightTile{Spec: &insightsv1.InsightQuerySpec{
+			p.Content = InsightTile{Spec: insightsv1.InsightQuerySpec_builder{
 				InsightType: insightsv1.InsightType_INSIGHT_TYPE_FUNNEL.Enum(),
-			}}
+			}.Build()}
 		}},
 		{"Markdown swap", func(p *TilePayload) {
 			p.Content = MarkdownTile{Body: "now markdown"}
 		}},
 		{"Position move", func(p *TilePayload) {
-			p.Position = &dashboardsv1.GridPosition{
+			p.Position = dashboardsv1.GridPosition_builder{
 				X: proto.Int32(9), Y: proto.Int32(9), W: proto.Int32(5), H: proto.Int32(5),
-			}
+			}.Build()
 		}},
 	}
 	for _, tc := range cases {
@@ -321,22 +321,22 @@ func TestTilePayload_HashContractCoversEveryInputField(t *testing.T) {
 		{"description", func(p *TilePayload) { p.Description = "desc" }, []string{"description"}},
 		{"content/markdown", func(p *TilePayload) { p.Content = MarkdownTile{Body: "different"} }, []string{"markdown"}},
 		{"content/insight", func(p *TilePayload) {
-			p.Content = InsightTile{Spec: &insightsv1.InsightQuerySpec{InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum()}}
+			p.Content = InsightTile{Spec: insightsv1.InsightQuerySpec_builder{InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum()}.Build()}
 		}, []string{"insight"}},
 		{"view_mode", func(p *TilePayload) {
-			p.Content = InsightTile{Spec: &insightsv1.InsightQuerySpec{InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum()}}
+			p.Content = InsightTile{Spec: insightsv1.InsightQuerySpec_builder{InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum()}.Build()}
 			p.ViewMode = dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_AREA
 		}, []string{"view_mode"}},
 		{"compare", func(p *TilePayload) { p.Compare = dashboardsv1.ComparePeriod_COMPARE_PERIOD_PRIOR }, []string{"compare"}},
 		{"thresholds", func(p *TilePayload) {
-			p.Thresholds = []*dashboardsv1.ThresholdRule{{Operator: dashboardsv1.ThresholdRule_OPERATOR_GT.Enum(), Value: proto.Float64(1), Tone: dashboardsv1.ThresholdRule_TONE_GOOD.Enum()}}
+			p.Thresholds = []*dashboardsv1.ThresholdRule{dashboardsv1.ThresholdRule_builder{Operator: dashboardsv1.ThresholdRule_OPERATOR_GT.Enum(), Value: proto.Float64(1), Tone: dashboardsv1.ThresholdRule_TONE_GOOD.Enum()}.Build()}
 		}, []string{"thresholds"}},
-		{"header", func(p *TilePayload) { p.Header = &dashboardsv1.TileHeader{Icon: proto.String("📈")} }, []string{"header"}},
+		{"header", func(p *TilePayload) { p.Header = dashboardsv1.TileHeader_builder{Icon: proto.String("📈")}.Build() }, []string{"header"}},
 		{"visualization", func(p *TilePayload) {
-			p.Visualization = &dashboardsv1.VisualizationOptions{LogScale: proto.Bool(true)}
+			p.Visualization = dashboardsv1.VisualizationOptions_builder{LogScale: proto.Bool(true)}.Build()
 		}, []string{"visualization"}},
 		{"position", func(p *TilePayload) {
-			p.Position = &dashboardsv1.GridPosition{X: proto.Int32(1), Y: proto.Int32(1), W: proto.Int32(2), H: proto.Int32(2)}
+			p.Position = dashboardsv1.GridPosition_builder{X: proto.Int32(1), Y: proto.Int32(1), W: proto.Int32(2), H: proto.Int32(2)}.Build()
 		}, []string{"position"}},
 	}
 
@@ -346,17 +346,17 @@ func TestTilePayload_HashContractCoversEveryInputField(t *testing.T) {
 			tc.mut(&p)
 			got := mustEncode(t, p).PayloadHash
 			if bytes.Equal(got, zeroHash) {
-				t.Errorf("populating %q produced the zero-payload hash — field is not in the hash domain", tc.fields)
+				t.Errorf("populating %q produced the zero-payload hash: field is not in the hash domain", tc.fields)
 			}
 		})
 	}
 
 	// Sentinel: enumerate the proto descriptor's top-level fields and report
 	// any that don't appear in the case list above. Catches drift the other
-	// direction — a new proto field whose hash status nobody decided.
+	// direction: a new proto field whose hash status nobody decided.
 	desc := (&dashboardsv1.DashboardTileInput{}).ProtoReflect().Descriptor()
 	covered := map[string]bool{
-		// id is intentionally excluded — hash represents content, not identity.
+		// id is intentionally excluded: hash represents content, not identity.
 		"id": true,
 	}
 	for _, tc := range cases {
@@ -368,7 +368,7 @@ func TestTilePayload_HashContractCoversEveryInputField(t *testing.T) {
 	for i := range fields.Len() {
 		name := string(fields.Get(i).Name())
 		if !covered[name] {
-			t.Errorf("DashboardTileInput field %q is not covered by the hash contract test — decide whether it should affect the hash and update either computeTilePayloadHash or this test", name)
+			t.Errorf("DashboardTileInput field %q is not covered by the hash contract test; decide whether it should affect the hash and update either computeTilePayloadHash or this test", name)
 		}
 	}
 }

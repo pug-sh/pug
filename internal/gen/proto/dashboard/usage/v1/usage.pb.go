@@ -13,7 +13,6 @@ import (
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
-	sync "sync"
 	unsafe "unsafe"
 )
 
@@ -25,17 +24,13 @@ const (
 )
 
 type GetUsageRequest struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	OrgId *string                `protobuf:"bytes,1,opt,name=org_id,json=orgId" json:"org_id,omitempty"`
-	// Bounds the daily series only; used_events always covers the current period.
-	// Absent means the current period. The bounds snap outwards to whole UTC days,
-	// since that is the grain the counts are stored at — asking for half a day
-	// returns that day's whole cell. Metered days are pruned once they age past the
-	// retention window, so a longer range simply returns fewer rows than it asked
-	// for rather than failing.
-	Range         *v1.TimeRange `protobuf:"bytes,2,opt,name=range" json:"range,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_OrgId       *string                `protobuf:"bytes,1,opt,name=org_id,json=orgId"`
+	xxx_hidden_Range       *v1.TimeRange          `protobuf:"bytes,2,opt,name=range"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *GetUsageRequest) Reset() {
@@ -63,39 +58,91 @@ func (x *GetUsageRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use GetUsageRequest.ProtoReflect.Descriptor instead.
-func (*GetUsageRequest) Descriptor() ([]byte, []int) {
-	return file_dashboard_usage_v1_usage_proto_rawDescGZIP(), []int{0}
-}
-
 func (x *GetUsageRequest) GetOrgId() string {
-	if x != nil && x.OrgId != nil {
-		return *x.OrgId
+	if x != nil {
+		if x.xxx_hidden_OrgId != nil {
+			return *x.xxx_hidden_OrgId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *GetUsageRequest) GetRange() *v1.TimeRange {
 	if x != nil {
-		return x.Range
+		return x.xxx_hidden_Range
 	}
 	return nil
+}
+
+func (x *GetUsageRequest) SetOrgId(v string) {
+	x.xxx_hidden_OrgId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *GetUsageRequest) SetRange(v *v1.TimeRange) {
+	x.xxx_hidden_Range = v
+}
+
+func (x *GetUsageRequest) HasOrgId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *GetUsageRequest) HasRange() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Range != nil
+}
+
+func (x *GetUsageRequest) ClearOrgId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_OrgId = nil
+}
+
+func (x *GetUsageRequest) ClearRange() {
+	x.xxx_hidden_Range = nil
+}
+
+type GetUsageRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	OrgId *string
+	// Bounds the daily series only; used_events always covers the current period.
+	// Absent means the current period. The bounds snap outwards to whole UTC days,
+	// since that is the grain the counts are stored at: asking for half a day
+	// returns that day's whole cell. Metered days are pruned once they age past the
+	// retention window, so a longer range simply returns fewer rows than it asked
+	// for rather than failing.
+	Range *v1.TimeRange
+}
+
+func (b0 GetUsageRequest_builder) Build() *GetUsageRequest {
+	m0 := &GetUsageRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.OrgId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_OrgId = b.OrgId
+	}
+	x.xxx_hidden_Range = b.Range
+	return m0
 }
 
 // UsageDay is one metered (project, day) cell. Cells are per project so a client
 // can break the series down or sum it; days with no events have no row.
 type UsageDay struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// UTC midnight starting the day the events were recorded.
-	//
-	// This is a DATE carried as an instant, so format it in UTC. A client west of
-	// UTC that renders it in local time (`new Date(day)` in a browser, say) shows
-	// the PREVIOUS day for every cell.
-	Day           *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=day" json:"day,omitempty"`
-	ProjectId     *string                `protobuf:"bytes,2,opt,name=project_id,json=projectId" json:"project_id,omitempty"`
-	EventCount    *int64                 `protobuf:"varint,3,opt,name=event_count,json=eventCount" json:"event_count,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Day         *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=day"`
+	xxx_hidden_ProjectId   *string                `protobuf:"bytes,2,opt,name=project_id,json=projectId"`
+	xxx_hidden_EventCount  int64                  `protobuf:"varint,3,opt,name=event_count,json=eventCount"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *UsageDay) Reset() {
@@ -123,68 +170,120 @@ func (x *UsageDay) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use UsageDay.ProtoReflect.Descriptor instead.
-func (*UsageDay) Descriptor() ([]byte, []int) {
-	return file_dashboard_usage_v1_usage_proto_rawDescGZIP(), []int{1}
-}
-
 func (x *UsageDay) GetDay() *timestamppb.Timestamp {
 	if x != nil {
-		return x.Day
+		return x.xxx_hidden_Day
 	}
 	return nil
 }
 
 func (x *UsageDay) GetProjectId() string {
-	if x != nil && x.ProjectId != nil {
-		return *x.ProjectId
+	if x != nil {
+		if x.xxx_hidden_ProjectId != nil {
+			return *x.xxx_hidden_ProjectId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *UsageDay) GetEventCount() int64 {
-	if x != nil && x.EventCount != nil {
-		return *x.EventCount
+	if x != nil {
+		return x.xxx_hidden_EventCount
 	}
 	return 0
 }
 
+func (x *UsageDay) SetDay(v *timestamppb.Timestamp) {
+	x.xxx_hidden_Day = v
+}
+
+func (x *UsageDay) SetProjectId(v string) {
+	x.xxx_hidden_ProjectId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+}
+
+func (x *UsageDay) SetEventCount(v int64) {
+	x.xxx_hidden_EventCount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 3)
+}
+
+func (x *UsageDay) HasDay() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Day != nil
+}
+
+func (x *UsageDay) HasProjectId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *UsageDay) HasEventCount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *UsageDay) ClearDay() {
+	x.xxx_hidden_Day = nil
+}
+
+func (x *UsageDay) ClearProjectId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_ProjectId = nil
+}
+
+func (x *UsageDay) ClearEventCount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_EventCount = 0
+}
+
+type UsageDay_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// UTC midnight starting the day the events were recorded.
+	//
+	// This is a DATE carried as an instant, so format it in UTC. A client west of
+	// UTC that renders it in local time (`new Date(day)` in a browser, say) shows
+	// the PREVIOUS day for every cell.
+	Day        *timestamppb.Timestamp
+	ProjectId  *string
+	EventCount *int64
+}
+
+func (b0 UsageDay_builder) Build() *UsageDay {
+	m0 := &UsageDay{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Day = b.Day
+	if b.ProjectId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
+		x.xxx_hidden_ProjectId = b.ProjectId
+	}
+	if b.EventCount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 3)
+		x.xxx_hidden_EventCount = *b.EventCount
+	}
+	return m0
+}
+
 type GetUsageResponse struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Distinct events recorded across all of the org's projects this period.
-	// MEANINGLESS unless `counted` is true — never render it as 0 on its own.
-	//
-	// It is absent on the wire until the meter has summed this period, but do not
-	// rely on that: protoc-gen-es renders an edition-2023 singular scalar as a
-	// non-optional bigint, so absence reaches a TypeScript client as 0.
-	UsedEvents  *int64                 `protobuf:"varint,1,opt,name=used_events,json=usedEvents" json:"used_events,omitempty"`
-	PeriodStart *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=period_start,json=periodStart" json:"period_start,omitempty"`
-	PeriodEnd   *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=period_end,json=periodEnd" json:"period_end,omitempty"`
-	// When the meter last ran for this org, in any period. ABSENT means it never
-	// has — there is no answer at all, which a deployment not running
-	// `pug cron usage` must render as "unknown" rather than "0".
-	UsageComputedAt *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=usage_computed_at,json=usageComputedAt" json:"usage_computed_at,omitempty"`
-	// Per-project daily counts over the requested window, oldest first, capped at
-	// 10,000 rows. A row is (day x project), so a wide window on an org with many
-	// projects can reach the cap and lose its newest days; narrow the range if the
-	// series looks short.
-	Daily []*UsageDay `protobuf:"bytes,5,rep,name=daily" json:"daily,omitempty"`
-	// Whether used_events is a measurement of THIS period. With
-	// usage_computed_at it carries three states:
-	//
-	//   - no stamp: the meter has never run. Render "unknown".
-	//   - stamp, not counted: it has not reached this period yet (just after a
-	//     period boundary, when the stamp is the previous period's). "Computing".
-	//   - stamp, counted: used_events is a real total, and a 0 there is a real 0.
-	//
-	// Read this rather than comparing usage_computed_at against period_start.
-	//
-	// A plain bool rather than a wrapper: it is only ever emitted true, so a
-	// generator that drops the presence bit reads absence as false — which is the
-	// right answer, unlike the 0 the same erasure makes of used_events.
-	Counted       *bool `protobuf:"varint,6,opt,name=counted" json:"counted,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                      protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_UsedEvents      int64                  `protobuf:"varint,1,opt,name=used_events,json=usedEvents"`
+	xxx_hidden_PeriodStart     *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=period_start,json=periodStart"`
+	xxx_hidden_PeriodEnd       *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=period_end,json=periodEnd"`
+	xxx_hidden_UsageComputedAt *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=usage_computed_at,json=usageComputedAt"`
+	xxx_hidden_Daily           *[]*UsageDay           `protobuf:"bytes,5,rep,name=daily"`
+	xxx_hidden_Counted         bool                   `protobuf:"varint,6,opt,name=counted"`
+	XXX_raceDetectHookData     protoimpl.RaceDetectHookData
+	XXX_presence               [1]uint32
+	unknownFields              protoimpl.UnknownFields
+	sizeCache                  protoimpl.SizeCache
 }
 
 func (x *GetUsageResponse) Reset() {
@@ -212,68 +311,204 @@ func (x *GetUsageResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use GetUsageResponse.ProtoReflect.Descriptor instead.
-func (*GetUsageResponse) Descriptor() ([]byte, []int) {
-	return file_dashboard_usage_v1_usage_proto_rawDescGZIP(), []int{2}
-}
-
 func (x *GetUsageResponse) GetUsedEvents() int64 {
-	if x != nil && x.UsedEvents != nil {
-		return *x.UsedEvents
+	if x != nil {
+		return x.xxx_hidden_UsedEvents
 	}
 	return 0
 }
 
 func (x *GetUsageResponse) GetPeriodStart() *timestamppb.Timestamp {
 	if x != nil {
-		return x.PeriodStart
+		return x.xxx_hidden_PeriodStart
 	}
 	return nil
 }
 
 func (x *GetUsageResponse) GetPeriodEnd() *timestamppb.Timestamp {
 	if x != nil {
-		return x.PeriodEnd
+		return x.xxx_hidden_PeriodEnd
 	}
 	return nil
 }
 
 func (x *GetUsageResponse) GetUsageComputedAt() *timestamppb.Timestamp {
 	if x != nil {
-		return x.UsageComputedAt
+		return x.xxx_hidden_UsageComputedAt
 	}
 	return nil
 }
 
 func (x *GetUsageResponse) GetDaily() []*UsageDay {
 	if x != nil {
-		return x.Daily
+		if x.xxx_hidden_Daily != nil {
+			return *x.xxx_hidden_Daily
+		}
 	}
 	return nil
 }
 
 func (x *GetUsageResponse) GetCounted() bool {
-	if x != nil && x.Counted != nil {
-		return *x.Counted
+	if x != nil {
+		return x.xxx_hidden_Counted
 	}
 	return false
+}
+
+func (x *GetUsageResponse) SetUsedEvents(v int64) {
+	x.xxx_hidden_UsedEvents = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 6)
+}
+
+func (x *GetUsageResponse) SetPeriodStart(v *timestamppb.Timestamp) {
+	x.xxx_hidden_PeriodStart = v
+}
+
+func (x *GetUsageResponse) SetPeriodEnd(v *timestamppb.Timestamp) {
+	x.xxx_hidden_PeriodEnd = v
+}
+
+func (x *GetUsageResponse) SetUsageComputedAt(v *timestamppb.Timestamp) {
+	x.xxx_hidden_UsageComputedAt = v
+}
+
+func (x *GetUsageResponse) SetDaily(v []*UsageDay) {
+	x.xxx_hidden_Daily = &v
+}
+
+func (x *GetUsageResponse) SetCounted(v bool) {
+	x.xxx_hidden_Counted = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 6)
+}
+
+func (x *GetUsageResponse) HasUsedEvents() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *GetUsageResponse) HasPeriodStart() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_PeriodStart != nil
+}
+
+func (x *GetUsageResponse) HasPeriodEnd() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_PeriodEnd != nil
+}
+
+func (x *GetUsageResponse) HasUsageComputedAt() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_UsageComputedAt != nil
+}
+
+func (x *GetUsageResponse) HasCounted() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 5)
+}
+
+func (x *GetUsageResponse) ClearUsedEvents() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_UsedEvents = 0
+}
+
+func (x *GetUsageResponse) ClearPeriodStart() {
+	x.xxx_hidden_PeriodStart = nil
+}
+
+func (x *GetUsageResponse) ClearPeriodEnd() {
+	x.xxx_hidden_PeriodEnd = nil
+}
+
+func (x *GetUsageResponse) ClearUsageComputedAt() {
+	x.xxx_hidden_UsageComputedAt = nil
+}
+
+func (x *GetUsageResponse) ClearCounted() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 5)
+	x.xxx_hidden_Counted = false
+}
+
+type GetUsageResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// Distinct events recorded across all of the org's projects this period.
+	// MEANINGLESS unless `counted` is true; never render it as 0 on its own.
+	//
+	// It is absent on the wire until the meter has summed this period, but do not
+	// rely on that: protoc-gen-es renders an edition-2023 singular scalar as a
+	// non-optional bigint, so absence reaches a TypeScript client as 0.
+	UsedEvents  *int64
+	PeriodStart *timestamppb.Timestamp
+	PeriodEnd   *timestamppb.Timestamp
+	// When the meter last ran for this org, in any period. ABSENT means it never
+	// has: there is no answer at all, which a deployment not running
+	// `pug cron usage` must render as "unknown" rather than "0".
+	UsageComputedAt *timestamppb.Timestamp
+	// Per-project daily counts over the requested window, oldest first, capped at
+	// 10,000 rows. A row is (day x project), so a wide window on an org with many
+	// projects can reach the cap and lose its newest days; narrow the range if the
+	// series looks short.
+	Daily []*UsageDay
+	// Whether used_events is a measurement of THIS period. With
+	// usage_computed_at it carries three states:
+	//
+	//   - no stamp: the meter has never run. Render "unknown".
+	//   - stamp, not counted: it has not reached this period yet (just after a
+	//     period boundary, when the stamp is the previous period's). "Computing".
+	//   - stamp, counted: used_events is a real total, and a 0 there is a real 0.
+	//
+	// Read this rather than comparing usage_computed_at against period_start.
+	//
+	// A plain bool rather than a wrapper: it is only ever emitted true, so a
+	// generator that drops the presence bit reads absence as false, which is the
+	// right answer, unlike the 0 the same erasure makes of used_events.
+	Counted *bool
+}
+
+func (b0 GetUsageResponse_builder) Build() *GetUsageResponse {
+	m0 := &GetUsageResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.UsedEvents != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 6)
+		x.xxx_hidden_UsedEvents = *b.UsedEvents
+	}
+	x.xxx_hidden_PeriodStart = b.PeriodStart
+	x.xxx_hidden_PeriodEnd = b.PeriodEnd
+	x.xxx_hidden_UsageComputedAt = b.UsageComputedAt
+	x.xxx_hidden_Daily = &b.Daily
+	if b.Counted != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 6)
+		x.xxx_hidden_Counted = *b.Counted
+	}
+	return m0
 }
 
 var File_dashboard_usage_v1_usage_proto protoreflect.FileDescriptor
 
 const file_dashboard_usage_v1_usage_proto_rawDesc = "" +
 	"\n" +
-	"\x1edashboard/usage/v1/usage.proto\x12\x12dashboard.usage.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14common/v1/time.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xee\x01\n" +
+	"\x1edashboard/usage/v1/usage.proto\x12\x12dashboard.usage.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14common/v1/time.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xf0\x01\n" +
 	"\x0fGetUsageRequest\x12\x1e\n" +
 	"\x06org_id\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\x05orgId\x12*\n" +
 	"\x05range\x18\x02 \x01(\v2\x14.common.v1.TimeRangeR\x05range:\x8e\x01\xbaH\x8a\x01\x1a\x87\x01\n" +
-	"\x13get_usage.range_max\x12&range must not span more than 400 days\x1aH!has(this.range) || this.range.to - this.range.from <= duration('9600h')\"x\n" +
+	"\x13get_usage.range_max\x12&range must not span more than 400 days\x1aH!has(this.range) || this.range.to - this.range.from <= duration('9600h')X\x02\"z\n" +
 	"\bUsageDay\x12,\n" +
 	"\x03day\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x03day\x12\x1d\n" +
 	"\n" +
 	"project_id\x18\x02 \x01(\tR\tprojectId\x12\x1f\n" +
 	"\vevent_count\x18\x03 \x01(\x03R\n" +
-	"eventCount\"\xc3\x02\n" +
+	"eventCountX\x02\"\xc5\x02\n" +
 	"\x10GetUsageResponse\x12\x1f\n" +
 	"\vused_events\x18\x01 \x01(\x03R\n" +
 	"usedEvents\x12=\n" +
@@ -282,21 +517,9 @@ const file_dashboard_usage_v1_usage_proto_rawDesc = "" +
 	"period_end\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\tperiodEnd\x12F\n" +
 	"\x11usage_computed_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x0fusageComputedAt\x122\n" +
 	"\x05daily\x18\x05 \x03(\v2\x1c.dashboard.usage.v1.UsageDayR\x05daily\x12\x18\n" +
-	"\acounted\x18\x06 \x01(\bR\acounted2g\n" +
+	"\acounted\x18\x06 \x01(\bR\acountedX\x022g\n" +
 	"\fUsageService\x12W\n" +
-	"\bGetUsage\x12#.dashboard.usage.v1.GetUsageRequest\x1a$.dashboard.usage.v1.GetUsageResponse\"\x00BEZCgithub.com/pug-sh/pug/internal/gen/proto/dashboard/usage/v1;usagev1b\beditionsp\xe8\a"
-
-var (
-	file_dashboard_usage_v1_usage_proto_rawDescOnce sync.Once
-	file_dashboard_usage_v1_usage_proto_rawDescData []byte
-)
-
-func file_dashboard_usage_v1_usage_proto_rawDescGZIP() []byte {
-	file_dashboard_usage_v1_usage_proto_rawDescOnce.Do(func() {
-		file_dashboard_usage_v1_usage_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_dashboard_usage_v1_usage_proto_rawDesc), len(file_dashboard_usage_v1_usage_proto_rawDesc)))
-	})
-	return file_dashboard_usage_v1_usage_proto_rawDescData
-}
+	"\bGetUsage\x12#.dashboard.usage.v1.GetUsageRequest\x1a$.dashboard.usage.v1.GetUsageResponse\"\x00BOZCgithub.com/pug-sh/pug/internal/gen/proto/dashboard/usage/v1;usagev1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_dashboard_usage_v1_usage_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
 var file_dashboard_usage_v1_usage_proto_goTypes = []any{

@@ -8,8 +8,6 @@ import (
 
 	"connectrpc.com/connect"
 
-	"google.golang.org/protobuf/proto"
-
 	"github.com/pug-sh/pug/internal/app/server/rpc"
 	"github.com/pug-sh/pug/internal/apperr"
 	coreinsights "github.com/pug-sh/pug/internal/core/insights"
@@ -56,7 +54,7 @@ func (s *server) Query(
 	// Bucketing timezone is server-authoritative: inject the project's stored
 	// reporting_timezone, ignoring any client-supplied value, so day/week/month
 	// buckets align to the project's calendar consistently for every viewer.
-	req.Msg.Timezone = &principal.Project.ReportingTimezone
+	req.Msg.SetTimezone(principal.Project.ReportingTimezone)
 
 	resp, err := coreinsights.ExecuteQuery(ctx, s.executor, principal.Project.ID, req.Msg, time.Now())
 	if err != nil {
@@ -106,11 +104,11 @@ func (s *server) SegmentUsers(
 		nextPageToken = ids[len(ids)-1]
 	}
 
-	resp := &insightsv1.SegmentUsersResponse{
+	resp := insightsv1.SegmentUsersResponse_builder{
 		DistinctIds: ids,
-	}
+	}.Build()
 	if nextPageToken != "" {
-		resp.NextPageToken = proto.String(nextPageToken)
+		resp.SetNextPageToken(nextPageToken)
 	}
 
 	return connect.NewResponse(resp), nil
@@ -159,5 +157,5 @@ func (s *server) GetPropertyValues(
 		return nil, connect.NewError(connect.CodeInternal, errors.New("internal error"))
 	}
 
-	return connect.NewResponse(&insightsv1.GetPropertyValuesResponse{Values: values}), nil
+	return connect.NewResponse(insightsv1.GetPropertyValuesResponse_builder{Values: values}.Build()), nil
 }

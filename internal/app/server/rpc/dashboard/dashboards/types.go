@@ -23,7 +23,7 @@ func roDashboardToRPC(ctx context.Context, dashboard coredashboards.DashboardWit
 		}
 		tiles = append(tiles, msg)
 	}
-	out := &dashboardsv1.Dashboard{
+	out := dashboardsv1.Dashboard_builder{
 		Id:                 proto.String(dashboard.Dashboard.ID),
 		ProjectId:          proto.String(dashboard.Dashboard.ProjectID),
 		DisplayName:        proto.String(dashboard.Dashboard.DisplayName),
@@ -33,19 +33,19 @@ func roDashboardToRPC(ctx context.Context, dashboard coredashboards.DashboardWit
 		Tiles:              tiles,
 		DefaultTimeRange:   coredashboards.DashboardDefaultTimeRangePresetFromDB(ctx, dashboard.Dashboard.DefaultTimeRange).Enum(),
 		DefaultGranularity: coredashboards.DashboardGranularityFromDB(ctx, dashboard.Dashboard.DefaultGranularity).Enum(),
-	}
+	}.Build()
 	// Share is non-nil only when enabled (DashboardWithTiles invariant), so a
-	// presence check is sufficient — no need to re-check Enabled here.
+	// presence check is sufficient; no need to re-check Enabled here.
 	if dashboard.Share != nil {
-		out.ShareId = proto.String(dashboard.Share.ShareToken)
+		out.SetShareId(dashboard.Share.ShareToken)
 	}
 	return out, nil
 }
 
 // wDashboardToRPC encodes a freshly-created dashboard. The Tiles slice is
-// intentionally absent — a brand-new dashboard has no tiles.
+// intentionally absent: a brand-new dashboard has no tiles.
 func wDashboardToRPC(ctx context.Context, dashboard dbwrite.Dashboard) *dashboardsv1.Dashboard {
-	return &dashboardsv1.Dashboard{
+	return dashboardsv1.Dashboard_builder{
 		Id:                 proto.String(dashboard.ID),
 		ProjectId:          proto.String(dashboard.ProjectID),
 		DisplayName:        proto.String(dashboard.DisplayName),
@@ -54,7 +54,7 @@ func wDashboardToRPC(ctx context.Context, dashboard dbwrite.Dashboard) *dashboar
 		UpdateTime:         toTimestamp(dashboard.UpdateTime.Time),
 		DefaultTimeRange:   coredashboards.DashboardDefaultTimeRangePresetFromDB(ctx, dashboard.DefaultTimeRange).Enum(),
 		DefaultGranularity: coredashboards.DashboardGranularityFromDB(ctx, dashboard.DefaultGranularity).Enum(),
-	}
+	}.Build()
 }
 
 // upsertTileInputFromRPC translates a single proto DashboardTileInput to its
@@ -67,12 +67,12 @@ func upsertTileInputFromRPC(in *dashboardsv1.DashboardTileInput) (coredashboards
 		return coredashboards.UpsertTileInput{}, errors.New("nil tile input")
 	}
 	var content coredashboards.TileContent
-	switch v := in.GetContent().(type) {
-	case *dashboardsv1.DashboardTileInput_Insight:
-		content = coredashboards.InsightTile{Spec: v.Insight.GetSpec()}
-	case *dashboardsv1.DashboardTileInput_Markdown:
-		content = coredashboards.MarkdownTile{Body: v.Markdown.GetBody()}
-	default:
+	switch in.WhichContent() {
+	case dashboardsv1.DashboardTileInput_Insight_case:
+		content = coredashboards.InsightTile{Spec: in.GetInsight().GetSpec()}
+	case dashboardsv1.DashboardTileInput_Markdown_case:
+		content = coredashboards.MarkdownTile{Body: in.GetMarkdown().GetBody()}
+	case dashboardsv1.DashboardTileInput_Content_not_set_case:
 		return coredashboards.UpsertTileInput{}, errors.New("unknown tile content")
 	}
 	return coredashboards.UpsertTileInput{

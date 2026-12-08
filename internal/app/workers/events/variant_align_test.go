@@ -9,6 +9,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
+	"google.golang.org/protobuf/proto"
 )
 
 // expectedVariantTypes pins each PropertyValue oneof field name to its
@@ -18,7 +19,7 @@ import (
 //	Variant(String, Int64, Float64, Bool, DateTime64(3))
 //
 // Adding a new oneof case to property_value.proto without updating this
-// table — and the matching ClickHouse schema / insights type mapping — will make
+// table (and the matching ClickHouse schema / insights type mapping) will make
 // TestPropertyValueOneofCoverage fail.
 var expectedVariantTypes = map[string]string{
 	"string_value":    "String",
@@ -34,12 +35,12 @@ var expectedVariantTypes = map[string]string{
 // one without the other is caught by TestPropertyValueOneofCoverage.
 func samplePropertyValues() map[string]*commonv1.PropertyValue {
 	return map[string]*commonv1.PropertyValue{
-		"string_value":    {Value: &commonv1.PropertyValue_StringValue{StringValue: "x"}},
-		"int_value":       {Value: &commonv1.PropertyValue_IntValue{IntValue: 1}},
-		"double_value":    {Value: &commonv1.PropertyValue_DoubleValue{DoubleValue: 1.5}},
-		"bool_value":      {Value: &commonv1.PropertyValue_BoolValue{BoolValue: true}},
-		"timestamp_value": {Value: &commonv1.PropertyValue_TimestampValue{TimestampValue: timestamppb.New(time.Unix(0, 0).UTC())}},
-		"duration_value":  {Value: &commonv1.PropertyValue_DurationValue{DurationValue: durationpb.New(time.Second)}},
+		"string_value":    commonv1.PropertyValue_builder{StringValue: proto.String("x")}.Build(),
+		"int_value":       commonv1.PropertyValue_builder{IntValue: proto.Int64(1)}.Build(),
+		"double_value":    commonv1.PropertyValue_builder{DoubleValue: proto.Float64(1.5)}.Build(),
+		"bool_value":      commonv1.PropertyValue_builder{BoolValue: proto.Bool(true)}.Build(),
+		"timestamp_value": commonv1.PropertyValue_builder{TimestampValue: proto.ValueOrDefault(timestamppb.New(time.Unix(0, 0).UTC()))}.Build(),
+		"duration_value":  commonv1.PropertyValue_builder{DurationValue: proto.ValueOrDefault(durationpb.New(time.Second))}.Build(),
 	}
 }
 
@@ -47,7 +48,7 @@ func samplePropertyValues() map[string]*commonv1.PropertyValue {
 // and asserts every oneof case (a) has an entry in expectedVariantTypes, (b)
 // has a sample value, and (c) when fed through propertyValueToVariant produces
 // a chcol.Variant whose slot tag matches the declared mapping. Together these
-// pin the proto-oneof → ClickHouse Variant slot wiring so that adding a new
+// pin the proto-oneof to ClickHouse Variant slot wiring so that adding a new
 // oneof case without touching propertyValueToVariant fails CI loudly.
 //
 // What this test alone does NOT cover (covered elsewhere):
@@ -58,7 +59,7 @@ func TestPropertyValueOneofCoverage(t *testing.T) {
 	descriptor := (&commonv1.PropertyValue{}).ProtoReflect().Descriptor()
 	oneof := descriptor.Oneofs().ByName("value")
 	if oneof == nil {
-		t.Fatal("PropertyValue.value oneof not found in descriptor — proto contract changed")
+		t.Fatal("PropertyValue.value oneof not found in descriptor: proto contract changed")
 	}
 
 	samples := samplePropertyValues()
@@ -70,22 +71,22 @@ func TestPropertyValueOneofCoverage(t *testing.T) {
 
 		wantSlot, declared := expectedVariantTypes[field]
 		if !declared {
-			t.Errorf("oneof case %q is missing from expectedVariantTypes — wire it through propertyValueToVariant, the migration's Variant(...), and variantTypeToPropertyValueType", field)
+			t.Errorf("oneof case %q is missing from expectedVariantTypes; wire it through propertyValueToVariant, the migration's Variant(...), and variantTypeToPropertyValueType", field)
 			continue
 		}
 
 		sample, ok := samples[field]
 		if !ok {
-			t.Errorf("oneof case %q missing a sample value — extend samplePropertyValues", field)
+			t.Errorf("oneof case %q missing a sample value; extend samplePropertyValues", field)
 			continue
 		}
 
 		// Round-trip the sample through propertyValueToVariant and assert it
 		// lands in the expected ClickHouse Variant slot. This is what locks
-		// the proto-oneof → write-side translator together.
+		// the proto-oneof and the write-side translator together.
 		variant, err := propertyValueToVariant(sample)
 		if err != nil {
-			t.Errorf("oneof case %q: propertyValueToVariant returned error: %v — extend the switch", field, err)
+			t.Errorf("oneof case %q: propertyValueToVariant returned error: %v; extend the switch", field, err)
 			continue
 		}
 		gotSlot := variant.Type()
@@ -96,7 +97,7 @@ func TestPropertyValueOneofCoverage(t *testing.T) {
 
 	for declared := range expectedVariantTypes {
 		if !seen[declared] {
-			t.Errorf("expectedVariantTypes lists %q but the proto oneof no longer contains a matching case — remove the stale entry", declared)
+			t.Errorf("expectedVariantTypes lists %q but the proto oneof no longer contains a matching case; remove the stale entry", declared)
 		}
 	}
 }
@@ -156,7 +157,7 @@ func TestPropertyValueMapToVariantMap(t *testing.T) {
 		// Build the input map directly without the helper so the zero-cap
 		// PropertyValue doesn't get filtered upstream.
 		src := map[string]*commonv1.PropertyValue{
-			"good":   {Value: &commonv1.PropertyValue_StringValue{StringValue: "ok"}},
+			"good":   commonv1.PropertyValue_builder{StringValue: proto.String("ok")}.Build(),
 			"absent": nil,
 			"empty":  {},
 		}
@@ -175,7 +176,7 @@ func TestPropertyValueMapToVariantMap(t *testing.T) {
 
 func TestPropertyValueToVariant_DurationAsSeconds(t *testing.T) {
 	for _, d := range []time.Duration{1500 * time.Millisecond, -1500 * time.Millisecond} {
-		pv := &commonv1.PropertyValue{Value: &commonv1.PropertyValue_DurationValue{DurationValue: durationpb.New(d)}}
+		pv := commonv1.PropertyValue_builder{DurationValue: proto.ValueOrDefault(durationpb.New(d))}.Build()
 		v, err := propertyValueToVariant(pv)
 		if err != nil {
 			t.Fatalf("%v: %v", d, err)

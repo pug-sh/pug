@@ -12,7 +12,6 @@ import (
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
-	sync "sync"
 	unsafe "unsafe"
 )
 
@@ -70,18 +69,13 @@ func (x PropertySource) Number() protoreflect.EnumNumber {
 	return protoreflect.EnumNumber(x)
 }
 
-// Deprecated: Use PropertySource.Descriptor instead.
-func (PropertySource) EnumDescriptor() ([]byte, []int) {
-	return file_common_v1_filter_schema_proto_rawDescGZIP(), []int{0}
-}
-
 // PropertyValueType enumerates the storage-side variant types a property key
 // can have. Mirrors the ClickHouse Variant inner types used in events
 // auto_properties and custom_properties: String, Int64, Float64, Bool,
 // DateTime64(3). INTEGER and FLOAT are kept distinct so future filters can
 // express integer-only constraints (counts, ages, enum-as-int) without
 // re-versioning. Profile properties are stored as JSON; their value_type is
-// derived from the JSON shape (Number → FLOAT, Object/Array/null → OTHER) and
+// derived from the JSON shape (Number to FLOAT, Object/Array/null to OTHER) and
 // loses the integer-vs-float distinction. OTHER is a catch-all for
 // non-primitive types (e.g. JSON objects/arrays in profile properties) that
 // don't map to a specific variant.
@@ -141,18 +135,15 @@ func (x PropertyValueType) Number() protoreflect.EnumNumber {
 	return protoreflect.EnumNumber(x)
 }
 
-// Deprecated: Use PropertyValueType.Descriptor instead.
-func (PropertyValueType) EnumDescriptor() ([]byte, []int) {
-	return file_common_v1_filter_schema_proto_rawDescGZIP(), []int{1}
-}
-
 type EventNameMeta struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Name          *string                `protobuf:"bytes,1,opt,name=name" json:"name,omitempty"`
-	Count         *uint64                `protobuf:"varint,2,opt,name=count" json:"count,omitempty"`
-	LastSeenAt    *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=last_seen_at,json=lastSeenAt" json:"last_seen_at,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Name        *string                `protobuf:"bytes,1,opt,name=name"`
+	xxx_hidden_Count       uint64                 `protobuf:"varint,2,opt,name=count"`
+	xxx_hidden_LastSeenAt  *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=last_seen_at,json=lastSeenAt"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *EventNameMeta) Reset() {
@@ -180,44 +171,113 @@ func (x *EventNameMeta) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use EventNameMeta.ProtoReflect.Descriptor instead.
-func (*EventNameMeta) Descriptor() ([]byte, []int) {
-	return file_common_v1_filter_schema_proto_rawDescGZIP(), []int{0}
-}
-
 func (x *EventNameMeta) GetName() string {
-	if x != nil && x.Name != nil {
-		return *x.Name
+	if x != nil {
+		if x.xxx_hidden_Name != nil {
+			return *x.xxx_hidden_Name
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *EventNameMeta) GetCount() uint64 {
-	if x != nil && x.Count != nil {
-		return *x.Count
+	if x != nil {
+		return x.xxx_hidden_Count
 	}
 	return 0
 }
 
 func (x *EventNameMeta) GetLastSeenAt() *timestamppb.Timestamp {
 	if x != nil {
-		return x.LastSeenAt
+		return x.xxx_hidden_LastSeenAt
 	}
 	return nil
 }
 
+func (x *EventNameMeta) SetName(v string) {
+	x.xxx_hidden_Name = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
+}
+
+func (x *EventNameMeta) SetCount(v uint64) {
+	x.xxx_hidden_Count = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+}
+
+func (x *EventNameMeta) SetLastSeenAt(v *timestamppb.Timestamp) {
+	x.xxx_hidden_LastSeenAt = v
+}
+
+func (x *EventNameMeta) HasName() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *EventNameMeta) HasCount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *EventNameMeta) HasLastSeenAt() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_LastSeenAt != nil
+}
+
+func (x *EventNameMeta) ClearName() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Name = nil
+}
+
+func (x *EventNameMeta) ClearCount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Count = 0
+}
+
+func (x *EventNameMeta) ClearLastSeenAt() {
+	x.xxx_hidden_LastSeenAt = nil
+}
+
+type EventNameMeta_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Name       *string
+	Count      *uint64
+	LastSeenAt *timestamppb.Timestamp
+}
+
+func (b0 EventNameMeta_builder) Build() *EventNameMeta {
+	m0 := &EventNameMeta{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Name != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
+		x.xxx_hidden_Name = b.Name
+	}
+	if b.Count != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
+		x.xxx_hidden_Count = *b.Count
+	}
+	x.xxx_hidden_LastSeenAt = b.LastSeenAt
+	return m0
+}
+
 type PropertyKeyMeta struct {
-	state      protoimpl.MessageState `protogen:"open.v1"`
-	Name       *string                `protobuf:"bytes,1,opt,name=name" json:"name,omitempty"`
-	Count      *uint64                `protobuf:"varint,2,opt,name=count" json:"count,omitempty"`
-	LastSeenAt *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=last_seen_at,json=lastSeenAt" json:"last_seen_at,omitempty"`
-	// The value_type observed at the earliest last_seen for this key
-	// (first-touch). Deterministic across calls. When values for the same key
-	// span multiple types (rare drift), this stays pinned to the first-observed
-	// type, matching the funnel/retention breakdown attribution rule.
-	ValueType     *PropertyValueType `protobuf:"varint,4,opt,name=value_type,json=valueType,enum=common.v1.PropertyValueType" json:"value_type,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Name        *string                `protobuf:"bytes,1,opt,name=name"`
+	xxx_hidden_Count       uint64                 `protobuf:"varint,2,opt,name=count"`
+	xxx_hidden_LastSeenAt  *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=last_seen_at,json=lastSeenAt"`
+	xxx_hidden_ValueType   PropertyValueType      `protobuf:"varint,4,opt,name=value_type,json=valueType,enum=common.v1.PropertyValueType"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *PropertyKeyMeta) Reset() {
@@ -245,37 +305,136 @@ func (x *PropertyKeyMeta) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use PropertyKeyMeta.ProtoReflect.Descriptor instead.
-func (*PropertyKeyMeta) Descriptor() ([]byte, []int) {
-	return file_common_v1_filter_schema_proto_rawDescGZIP(), []int{1}
-}
-
 func (x *PropertyKeyMeta) GetName() string {
-	if x != nil && x.Name != nil {
-		return *x.Name
+	if x != nil {
+		if x.xxx_hidden_Name != nil {
+			return *x.xxx_hidden_Name
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *PropertyKeyMeta) GetCount() uint64 {
-	if x != nil && x.Count != nil {
-		return *x.Count
+	if x != nil {
+		return x.xxx_hidden_Count
 	}
 	return 0
 }
 
 func (x *PropertyKeyMeta) GetLastSeenAt() *timestamppb.Timestamp {
 	if x != nil {
-		return x.LastSeenAt
+		return x.xxx_hidden_LastSeenAt
 	}
 	return nil
 }
 
 func (x *PropertyKeyMeta) GetValueType() PropertyValueType {
-	if x != nil && x.ValueType != nil {
-		return *x.ValueType
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 3) {
+			return x.xxx_hidden_ValueType
+		}
 	}
 	return PropertyValueType_PROPERTY_VALUE_TYPE_UNSPECIFIED
+}
+
+func (x *PropertyKeyMeta) SetName(v string) {
+	x.xxx_hidden_Name = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
+}
+
+func (x *PropertyKeyMeta) SetCount(v uint64) {
+	x.xxx_hidden_Count = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
+}
+
+func (x *PropertyKeyMeta) SetLastSeenAt(v *timestamppb.Timestamp) {
+	x.xxx_hidden_LastSeenAt = v
+}
+
+func (x *PropertyKeyMeta) SetValueType(v PropertyValueType) {
+	x.xxx_hidden_ValueType = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 4)
+}
+
+func (x *PropertyKeyMeta) HasName() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *PropertyKeyMeta) HasCount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *PropertyKeyMeta) HasLastSeenAt() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_LastSeenAt != nil
+}
+
+func (x *PropertyKeyMeta) HasValueType() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *PropertyKeyMeta) ClearName() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Name = nil
+}
+
+func (x *PropertyKeyMeta) ClearCount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Count = 0
+}
+
+func (x *PropertyKeyMeta) ClearLastSeenAt() {
+	x.xxx_hidden_LastSeenAt = nil
+}
+
+func (x *PropertyKeyMeta) ClearValueType() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_ValueType = PropertyValueType_PROPERTY_VALUE_TYPE_UNSPECIFIED
+}
+
+type PropertyKeyMeta_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Name       *string
+	Count      *uint64
+	LastSeenAt *timestamppb.Timestamp
+	// The value_type observed at the earliest last_seen for this key
+	// (first-touch). Deterministic across calls. When values for the same key
+	// span multiple types (rare drift), this stays pinned to the first-observed
+	// type, matching the funnel/retention breakdown attribution rule.
+	ValueType *PropertyValueType
+}
+
+func (b0 PropertyKeyMeta_builder) Build() *PropertyKeyMeta {
+	m0 := &PropertyKeyMeta{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Name != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
+		x.xxx_hidden_Name = b.Name
+	}
+	if b.Count != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
+		x.xxx_hidden_Count = *b.Count
+	}
+	x.xxx_hidden_LastSeenAt = b.LastSeenAt
+	if b.ValueType != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 4)
+		x.xxx_hidden_ValueType = *b.ValueType
+	}
+	return m0
 }
 
 // GetFilterSchemaRequest is shared by every service that exposes a
@@ -283,11 +442,13 @@ func (x *PropertyKeyMeta) GetValueType() PropertyValueType {
 // Keeping the request shape here avoids drift between services and is also a
 // signal that the filter-schema concept is service-agnostic.
 type GetFilterSchemaRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	EventKind     *string                `protobuf:"bytes,1,opt,name=event_kind,json=eventKind" json:"event_kind,omitempty"`
-	AllowedTypes  []PropertyValueType    `protobuf:"varint,2,rep,packed,name=allowed_types,json=allowedTypes,enum=common.v1.PropertyValueType" json:"allowed_types,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                   protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_EventKind    *string                `protobuf:"bytes,1,opt,name=event_kind,json=eventKind"`
+	xxx_hidden_AllowedTypes []PropertyValueType    `protobuf:"varint,2,rep,packed,name=allowed_types,json=allowedTypes,enum=common.v1.PropertyValueType"`
+	XXX_raceDetectHookData  protoimpl.RaceDetectHookData
+	XXX_presence            [1]uint32
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
 }
 
 func (x *GetFilterSchemaRequest) Reset() {
@@ -315,34 +476,72 @@ func (x *GetFilterSchemaRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use GetFilterSchemaRequest.ProtoReflect.Descriptor instead.
-func (*GetFilterSchemaRequest) Descriptor() ([]byte, []int) {
-	return file_common_v1_filter_schema_proto_rawDescGZIP(), []int{2}
-}
-
 func (x *GetFilterSchemaRequest) GetEventKind() string {
-	if x != nil && x.EventKind != nil {
-		return *x.EventKind
+	if x != nil {
+		if x.xxx_hidden_EventKind != nil {
+			return *x.xxx_hidden_EventKind
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *GetFilterSchemaRequest) GetAllowedTypes() []PropertyValueType {
 	if x != nil {
-		return x.AllowedTypes
+		return x.xxx_hidden_AllowedTypes
 	}
 	return nil
 }
 
-// GetFilterSchemaResponse mirrors the shared request shape — same reason.
+func (x *GetFilterSchemaRequest) SetEventKind(v string) {
+	x.xxx_hidden_EventKind = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *GetFilterSchemaRequest) SetAllowedTypes(v []PropertyValueType) {
+	x.xxx_hidden_AllowedTypes = v
+}
+
+func (x *GetFilterSchemaRequest) HasEventKind() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *GetFilterSchemaRequest) ClearEventKind() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_EventKind = nil
+}
+
+type GetFilterSchemaRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	EventKind    *string
+	AllowedTypes []PropertyValueType
+}
+
+func (b0 GetFilterSchemaRequest_builder) Build() *GetFilterSchemaRequest {
+	m0 := &GetFilterSchemaRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.EventKind != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_EventKind = b.EventKind
+	}
+	x.xxx_hidden_AllowedTypes = b.AllowedTypes
+	return m0
+}
+
+// GetFilterSchemaResponse mirrors the shared request shape, for the same reason.
 type GetFilterSchemaResponse struct {
-	state               protoimpl.MessageState `protogen:"open.v1"`
-	Events              []*EventNameMeta       `protobuf:"bytes,1,rep,name=events" json:"events,omitempty"`
-	AutoPropertyKeys    []*PropertyKeyMeta     `protobuf:"bytes,2,rep,name=auto_property_keys,json=autoPropertyKeys" json:"auto_property_keys,omitempty"`
-	CustomPropertyKeys  []*PropertyKeyMeta     `protobuf:"bytes,3,rep,name=custom_property_keys,json=customPropertyKeys" json:"custom_property_keys,omitempty"`
-	ProfilePropertyKeys []*PropertyKeyMeta     `protobuf:"bytes,4,rep,name=profile_property_keys,json=profilePropertyKeys" json:"profile_property_keys,omitempty"`
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
+	state                          protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Events              *[]*EventNameMeta      `protobuf:"bytes,1,rep,name=events"`
+	xxx_hidden_AutoPropertyKeys    *[]*PropertyKeyMeta    `protobuf:"bytes,2,rep,name=auto_property_keys,json=autoPropertyKeys"`
+	xxx_hidden_CustomPropertyKeys  *[]*PropertyKeyMeta    `protobuf:"bytes,3,rep,name=custom_property_keys,json=customPropertyKeys"`
+	xxx_hidden_ProfilePropertyKeys *[]*PropertyKeyMeta    `protobuf:"bytes,4,rep,name=profile_property_keys,json=profilePropertyKeys"`
+	unknownFields                  protoimpl.UnknownFields
+	sizeCache                      protoimpl.SizeCache
 }
 
 func (x *GetFilterSchemaResponse) Reset() {
@@ -370,70 +569,109 @@ func (x *GetFilterSchemaResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use GetFilterSchemaResponse.ProtoReflect.Descriptor instead.
-func (*GetFilterSchemaResponse) Descriptor() ([]byte, []int) {
-	return file_common_v1_filter_schema_proto_rawDescGZIP(), []int{3}
-}
-
 func (x *GetFilterSchemaResponse) GetEvents() []*EventNameMeta {
 	if x != nil {
-		return x.Events
+		if x.xxx_hidden_Events != nil {
+			return *x.xxx_hidden_Events
+		}
 	}
 	return nil
 }
 
 func (x *GetFilterSchemaResponse) GetAutoPropertyKeys() []*PropertyKeyMeta {
 	if x != nil {
-		return x.AutoPropertyKeys
+		if x.xxx_hidden_AutoPropertyKeys != nil {
+			return *x.xxx_hidden_AutoPropertyKeys
+		}
 	}
 	return nil
 }
 
 func (x *GetFilterSchemaResponse) GetCustomPropertyKeys() []*PropertyKeyMeta {
 	if x != nil {
-		return x.CustomPropertyKeys
+		if x.xxx_hidden_CustomPropertyKeys != nil {
+			return *x.xxx_hidden_CustomPropertyKeys
+		}
 	}
 	return nil
 }
 
 func (x *GetFilterSchemaResponse) GetProfilePropertyKeys() []*PropertyKeyMeta {
 	if x != nil {
-		return x.ProfilePropertyKeys
+		if x.xxx_hidden_ProfilePropertyKeys != nil {
+			return *x.xxx_hidden_ProfilePropertyKeys
+		}
 	}
 	return nil
+}
+
+func (x *GetFilterSchemaResponse) SetEvents(v []*EventNameMeta) {
+	x.xxx_hidden_Events = &v
+}
+
+func (x *GetFilterSchemaResponse) SetAutoPropertyKeys(v []*PropertyKeyMeta) {
+	x.xxx_hidden_AutoPropertyKeys = &v
+}
+
+func (x *GetFilterSchemaResponse) SetCustomPropertyKeys(v []*PropertyKeyMeta) {
+	x.xxx_hidden_CustomPropertyKeys = &v
+}
+
+func (x *GetFilterSchemaResponse) SetProfilePropertyKeys(v []*PropertyKeyMeta) {
+	x.xxx_hidden_ProfilePropertyKeys = &v
+}
+
+type GetFilterSchemaResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Events              []*EventNameMeta
+	AutoPropertyKeys    []*PropertyKeyMeta
+	CustomPropertyKeys  []*PropertyKeyMeta
+	ProfilePropertyKeys []*PropertyKeyMeta
+}
+
+func (b0 GetFilterSchemaResponse_builder) Build() *GetFilterSchemaResponse {
+	m0 := &GetFilterSchemaResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Events = &b.Events
+	x.xxx_hidden_AutoPropertyKeys = &b.AutoPropertyKeys
+	x.xxx_hidden_CustomPropertyKeys = &b.CustomPropertyKeys
+	x.xxx_hidden_ProfilePropertyKeys = &b.ProfilePropertyKeys
+	return m0
 }
 
 var File_common_v1_filter_schema_proto protoreflect.FileDescriptor
 
 const file_common_v1_filter_schema_proto_rawDesc = "" +
 	"\n" +
-	"\x1dcommon/v1/filter_schema.proto\x12\tcommon.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"w\n" +
+	"\x1dcommon/v1/filter_schema.proto\x12\tcommon.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"y\n" +
 	"\rEventNameMeta\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
 	"\x05count\x18\x02 \x01(\x04R\x05count\x12<\n" +
 	"\flast_seen_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"lastSeenAt\"\xb6\x01\n" +
+	"lastSeenAtX\x02\"\xb8\x01\n" +
 	"\x0fPropertyKeyMeta\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
 	"\x05count\x18\x02 \x01(\x04R\x05count\x12<\n" +
 	"\flast_seen_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"lastSeenAt\x12;\n" +
 	"\n" +
-	"value_type\x18\x04 \x01(\x0e2\x1c.common.v1.PropertyValueTypeR\tvalueType\"\xa5\x01\n" +
+	"value_type\x18\x04 \x01(\x0e2\x1c.common.v1.PropertyValueTypeR\tvalueTypeX\x02\"\xa7\x01\n" +
 	"\x16GetFilterSchemaRequest\x127\n" +
 	"\n" +
 	"event_kind\x18\x01 \x01(\tB\x18\xbaH\x15r\x132\x11^[a-zA-Z0-9_.-]*$R\teventKind\x12R\n" +
-	"\rallowed_types\x18\x02 \x03(\x0e2\x1c.common.v1.PropertyValueTypeB\x0f\xbaH\f\x92\x01\t\"\a\x82\x01\x04\x10\x01 \x00R\fallowedTypes\"\xb3\x02\n" +
+	"\rallowed_types\x18\x02 \x03(\x0e2\x1c.common.v1.PropertyValueTypeB\x0f\xbaH\f\x92\x01\t\"\a\x82\x01\x04\x10\x01 \x00R\fallowedTypesX\x02\"\xb5\x02\n" +
 	"\x17GetFilterSchemaResponse\x120\n" +
 	"\x06events\x18\x01 \x03(\v2\x18.common.v1.EventNameMetaR\x06events\x12H\n" +
 	"\x12auto_property_keys\x18\x02 \x03(\v2\x1a.common.v1.PropertyKeyMetaR\x10autoPropertyKeys\x12L\n" +
 	"\x14custom_property_keys\x18\x03 \x03(\v2\x1a.common.v1.PropertyKeyMetaR\x12customPropertyKeys\x12N\n" +
-	"\x15profile_property_keys\x18\x04 \x03(\v2\x1a.common.v1.PropertyKeyMetaR\x13profilePropertyKeys*\x84\x01\n" +
+	"\x15profile_property_keys\x18\x04 \x03(\v2\x1a.common.v1.PropertyKeyMetaR\x13profilePropertyKeysX\x02*\x86\x01\n" +
 	"\x0ePropertySource\x12\x1f\n" +
 	"\x1bPROPERTY_SOURCE_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14PROPERTY_SOURCE_AUTO\x10\x01\x12\x1a\n" +
 	"\x16PROPERTY_SOURCE_CUSTOM\x10\x02\x12\x1b\n" +
-	"\x17PROPERTY_SOURCE_PROFILE\x10\x03*\xfa\x01\n" +
+	"\x17PROPERTY_SOURCE_PROFILE\x10\x030\x02*\xfc\x01\n" +
 	"\x11PropertyValueType\x12#\n" +
 	"\x1fPROPERTY_VALUE_TYPE_UNSPECIFIED\x10\x00\x12\x1e\n" +
 	"\x1aPROPERTY_VALUE_TYPE_STRING\x10\x01\x12\x1f\n" +
@@ -441,19 +679,7 @@ const file_common_v1_filter_schema_proto_rawDesc = "" +
 	"\x19PROPERTY_VALUE_TYPE_FLOAT\x10\x03\x12\x1f\n" +
 	"\x1bPROPERTY_VALUE_TYPE_BOOLEAN\x10\x04\x12 \n" +
 	"\x1cPROPERTY_VALUE_TYPE_DATETIME\x10\x05\x12\x1d\n" +
-	"\x19PROPERTY_VALUE_TYPE_OTHER\x10\x06B=Z;github.com/pug-sh/pug/internal/gen/proto/common/v1;commonv1b\beditionsp\xe8\a"
-
-var (
-	file_common_v1_filter_schema_proto_rawDescOnce sync.Once
-	file_common_v1_filter_schema_proto_rawDescData []byte
-)
-
-func file_common_v1_filter_schema_proto_rawDescGZIP() []byte {
-	file_common_v1_filter_schema_proto_rawDescOnce.Do(func() {
-		file_common_v1_filter_schema_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_common_v1_filter_schema_proto_rawDesc), len(file_common_v1_filter_schema_proto_rawDesc)))
-	})
-	return file_common_v1_filter_schema_proto_rawDescData
-}
+	"\x19PROPERTY_VALUE_TYPE_OTHER\x10\x060\x02BGZ;github.com/pug-sh/pug/internal/gen/proto/common/v1;commonv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_common_v1_filter_schema_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
 var file_common_v1_filter_schema_proto_msgTypes = make([]protoimpl.MessageInfo, 4)

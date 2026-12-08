@@ -41,7 +41,7 @@ type DashboardQueryOverrides struct {
 // Invariant, upheld by renderInsightTile (the sole producer): for an insight tile
 // exactly one of Result / ErrorMessage is set, and Result is non-nil whenever
 // ErrorMessage == ""; markdown tiles carry neither. RenderedDashboardToRPC depends
-// on this — it checks ErrorMessage before Result — and renderInsightTile's
+// on this (it checks ErrorMessage before Result), and renderInsightTile's
 // result == nil guard prevents an outcome-less insight tile. The proto RenderedTile
 // models this as a oneof, but that is not validated outbound, so this Go-side
 // discipline is the actual enforcement.
@@ -58,7 +58,7 @@ type RenderedDashboard struct {
 }
 
 // RenderDashboard executes every insight tile against the dashboard's effective
-// window (request override → dashboard default), resolved once, and returns all
+// window (request override, else dashboard default), resolved once, and returns all
 // tiles in dashboard order with markdown included. A per-tile query/validation
 // failure populates that tile's ErrorMessage without failing the call. The only
 // error returned is a request-level context cancellation/deadline: a tile
@@ -166,7 +166,7 @@ func renderInsightTile(
 	result, err := coreinsights.ExecuteQuery(ctx, executor, projectID, assembled, now)
 	if err != nil {
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-			return nil, "", err // request lifecycle, not a tile fault — propagate
+			return nil, "", err // request lifecycle, not a tile fault; propagate
 		}
 		if invalid, ok := errors.AsType[*coreinsights.InvalidQueryError](err); ok {
 			return nil, "invalid query parameters: " + invalid.Message, nil
@@ -185,10 +185,10 @@ func renderInsightTile(
 
 // tileQuery is the request an insight tile runs as on its dashboard.
 func tileQuery(spec *insightsv1.InsightQuerySpec, timeRange *commonv1.TimeRange, granularity insightsv1.Granularity, timezone string) *insightsv1.QueryRequest {
-	return &insightsv1.QueryRequest{
+	return insightsv1.QueryRequest_builder{
 		Spec:        spec,
 		TimeRange:   timeRange,
 		Granularity: granularity.Enum(),
 		Timezone:    &timezone,
-	}
+	}.Build()
 }

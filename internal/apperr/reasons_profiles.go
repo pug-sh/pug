@@ -1,11 +1,13 @@
 package apperr
 
+import commonerrorsv1 "github.com/pug-sh/pug/internal/gen/proto/common/errors/v1"
+
 // Profiles domain reasons.
 var (
-	ReasonProfileNotFound         = codes.add("PROFILE_NOT_FOUND")
-	ReasonInvalidPageToken        = codes.add("INVALID_PAGE_TOKEN")
-	ReasonInvalidProfileFilter    = codes.add("INVALID_PROFILE_FILTER")
-	ReasonInvalidProfileSort      = codes.add("INVALID_PROFILE_SORT")
-	ReasonDeletionRequestNotFound = codes.add("DELETION_REQUEST_NOT_FOUND")
-	ReasonIdentifyTooLarge        = codes.add("IDENTIFY_TOO_LARGE")
+	ReasonProfileNotFound         = reasonFromCatalog(commonerrorsv1.ErrorReason_ERROR_REASON_PROFILE_NOT_FOUND)
+	ReasonInvalidPageToken        = reasonFromCatalog(commonerrorsv1.ErrorReason_ERROR_REASON_INVALID_PAGE_TOKEN)
+	ReasonInvalidProfileFilter    = reasonFromCatalog(commonerrorsv1.ErrorReason_ERROR_REASON_INVALID_PROFILE_FILTER)
+	ReasonInvalidProfileSort      = reasonFromCatalog(commonerrorsv1.ErrorReason_ERROR_REASON_INVALID_PROFILE_SORT)
+	ReasonDeletionRequestNotFound = reasonFromCatalog(commonerrorsv1.ErrorReason_ERROR_REASON_DELETION_REQUEST_NOT_FOUND)
+	ReasonIdentifyTooLarge        = reasonFromCatalog(commonerrorsv1.ErrorReason_ERROR_REASON_IDENTIFY_TOO_LARGE)
 )

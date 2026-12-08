@@ -1,0 +1,171 @@
+edition = "2024";
+package dashboard.audiences.v1;
+
+import "buf/validate/validate.proto";
+import "common/v1/filters.proto";
+import "common/v1/time.proto";
+import "google/protobuf/timestamp.proto";
+import option "google/protobuf/cpp_features.proto";
+
+option features.default_symbol_visibility = STRICT;
+option features.enforce_naming_style = STYLE2026;
+option features.(pb.cpp).string_type = STRING;
+option features.(pb.cpp).enum_name_uses_string_view = false;
+
+option go_package = "github.com/pug-sh/pug/internal/gen/proto/dashboard/audiences/v1;audiencesv1";
+
+// Audiences are saved rules for identified profiles in the selected project.
+service AudiencesService {
+  rpc Create(CreateRequest) returns (CreateResponse);
+  rpc Get(GetRequest) returns (GetResponse);
+  rpc List(ListRequest) returns (ListResponse);
+  rpc Update(UpdateRequest) returns (UpdateResponse);
+  rpc Delete(DeleteRequest) returns (DeleteResponse);
+  rpc Preview(PreviewRequest) returns (PreviewResponse);
+}
+
+export message Audience {
+  string id = 1;
+  string name = 2;
+  AudienceRuleSet rule_set = 3;
+  int32 revision = 4;
+  google.protobuf.Timestamp create_time = 5;
+  google.protobuf.Timestamp update_time = 6;
+}
+
+export message AudienceRuleSet {
+  repeated AudienceRuleGroup groups = 1 [(buf.validate.field).repeated = {
+    min_items: 1
+    max_items: 5
+  }];
+  // Defaults to AND.
+  common.v1.LogicalOperator groups_operator = 2 [(buf.validate.field).enum.defined_only = true];
+}
+
+export message AudienceRuleGroup {
+  repeated AudienceRule rules = 1 [(buf.validate.field).repeated = {
+    min_items: 1
+    max_items: 10
+  }];
+  // Defaults to AND.
+  common.v1.LogicalOperator operator = 2 [(buf.validate.field).enum.defined_only = true];
+}
+
+export message AudienceRule {
+  oneof condition {
+    option (buf.validate.oneof).required = true;
+    // A condition on the person's current profile properties.
+    common.v1.PropertyFilter profile_trait = 1;
+    EventCountRule event_count = 2;
+  }
+}
+
+export message EventCountRule {
+  // A named event, optionally narrowed by event properties. Automatic properties
+  // use keys starting with '$'. Use a profile_trait rule for profile properties.
+  common.v1.EventFilter event = 1 [(buf.validate.field).required = true];
+  oneof window {
+    option (buf.validate.oneof).required = true;
+    // A rolling interval ending at evaluation time, up to 365 days.
+    uint32 lookback_seconds = 2 [(buf.validate.field).uint32 = {
+      gte: 1
+      lte: 31536000
+    }];
+    // A fixed half-open interval, from inclusive to exclusive.
+    common.v1.TimeRange time_range = 3;
+  }
+  oneof count {
+    option (buf.validate.oneof).required = true;
+    uint32 at_least = 4 [(buf.validate.field).uint32.gte = 1];
+    // Set to zero to match people who did not perform the event in the window.
+    uint32 at_most = 5;
+  }
+}
+
+export message CreateRequest {
+  string name = 1 [(buf.validate.field) = {
+    required: true
+    string: {
+      min_len: 1
+      max_len: 150
+    }
+  }];
+  AudienceRuleSet rule_set = 2 [(buf.validate.field).required = true];
+}
+
+export message CreateResponse {
+  Audience audience = 1;
+}
+
+export message GetRequest {
+  string id = 1 [(buf.validate.field) = {
+    required: true
+    string: {pattern: "^[0-9a-v]{20}$"}
+  }];
+}
+
+export message GetResponse {
+  Audience audience = 1;
+}
+
+export message ListRequest {
+  // Defaults to 50.
+  int32 page_size = 1 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 100
+  }];
+  string page_token = 2 [(buf.validate.field).string.pattern = "^$|^[0-9a-v]{20}$"];
+}
+
+export message ListResponse {
+  repeated Audience audiences = 1;
+  string next_page_token = 2;
+}
+
+export message UpdateRequest {
+  string id = 1 [(buf.validate.field) = {
+    required: true
+    string: {pattern: "^[0-9a-v]{20}$"}
+  }];
+  // Revision from the last read. A stale revision cannot overwrite a newer edit.
+  int32 revision = 2 [(buf.validate.field) = {
+    required: true
+    int32: {gte: 1}
+  }];
+  string name = 3 [(buf.validate.field) = {
+    required: true
+    string: {
+      min_len: 1
+      max_len: 150
+    }
+  }];
+  AudienceRuleSet rule_set = 4 [(buf.validate.field).required = true];
+}
+
+export message UpdateResponse {
+  Audience audience = 1;
+}
+
+export message DeleteRequest {
+  string id = 1 [(buf.validate.field) = {
+    required: true
+    string: {pattern: "^[0-9a-v]{20}$"}
+  }];
+}
+
+export message DeleteResponse {}
+
+export message PreviewRequest {
+  oneof source {
+    option (buf.validate.oneof).required = true;
+    string audience_id = 1 [(buf.validate.field).string.pattern = "^[0-9a-v]{20}$"];
+    AudienceRuleSet rule_set = 2;
+  }
+}
+
+export message PreviewResponse {
+  uint64 count = 1;
+  // Up to 20 canonical profile IDs ordered by ID.
+  repeated string profile_ids = 2;
+  google.protobuf.Timestamp evaluation_time = 3;
+}

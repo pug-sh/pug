@@ -1,0 +1,341 @@
+edition = "2024";
+package common.errors.v1;
+import option "google/protobuf/cpp_features.proto";
+
+option features.default_symbol_visibility = STRICT;
+option features.enforce_naming_style = STYLE2026;
+option features.(pb.cpp).string_type = STRING;
+option features.(pb.cpp).enum_name_uses_string_view = false;
+
+option go_package = "github.com/pug-sh/pug/internal/gen/proto/common/errors/v1;commonerrorsv1";
+
+// Stable reasons emitted by Pug in google.rpc.ErrorInfo for the pug.sh domain.
+// The wire reason is the enum name with ERROR_REASON_ removed.
+// Existing names and numbers are part of the catalog. Assign a fresh number
+// when adding a reason.
+export enum ErrorReason {
+  // Reserved as the protobuf default. Pug never emits this reason.
+  ERROR_REASON_UNSPECIFIED = 0;
+
+  // Generic Connect reasons.
+  // These mirror the Connect codes and cover errors without a specific reason.
+  ERROR_REASON_UNKNOWN = 1;
+  ERROR_REASON_CANCELED = 2;
+  ERROR_REASON_INVALID_ARGUMENT = 3;
+  ERROR_REASON_DEADLINE_EXCEEDED = 4;
+  ERROR_REASON_NOT_FOUND = 5;
+  ERROR_REASON_ALREADY_EXISTS = 6;
+  ERROR_REASON_PERMISSION_DENIED = 7;
+  ERROR_REASON_RESOURCE_EXHAUSTED = 8;
+  ERROR_REASON_FAILED_PRECONDITION = 9;
+  ERROR_REASON_ABORTED = 10;
+  ERROR_REASON_OUT_OF_RANGE = 11;
+  ERROR_REASON_UNIMPLEMENTED = 12;
+  ERROR_REASON_INTERNAL = 13;
+  ERROR_REASON_UNAVAILABLE = 14;
+  ERROR_REASON_DATA_LOSS = 15;
+  ERROR_REASON_UNAUTHENTICATED = 16;
+
+  // Authentication.
+  // The supplied sign-in credentials could not be verified. Connect code is
+  // UNAUTHENTICATED.
+  ERROR_REASON_INVALID_CREDENTIALS = 17;
+  // A sign-in, invitation, or session token is invalid or expired. Connect
+  // code is INVALID_ARGUMENT or UNAUTHENTICATED.
+  ERROR_REASON_INVALID_TOKEN = 18;
+  // The new password exceeds 72 bytes. Connect code is INVALID_ARGUMENT.
+  ERROR_REASON_PASSWORD_TOO_LONG = 19;
+  // The requested OAuth provider or SSO connection is unavailable for
+  // sign-in. Connect code is INVALID_ARGUMENT.
+  ERROR_REASON_OAUTH_PROVIDER_DISABLED = 20;
+  // The OAuth sign-in credential could not be verified. Connect code is
+  // UNAUTHENTICATED.
+  ERROR_REASON_OAUTH_CREDENTIAL_INVALID = 21;
+  // The OAuth provider could not complete the sign-in right now. Connect code
+  // is UNAVAILABLE.
+  ERROR_REASON_OAUTH_PROVIDER_UNAVAILABLE = 22;
+  // The account's email domain requires SSO. Connect code is
+  // FAILED_PRECONDITION or UNAUTHENTICATED.
+  ERROR_REASON_SSO_REQUIRED = 23;
+  // The account's domain is outside this SSO connection's allowed domains.
+  // Connect code is PERMISSION_DENIED.
+  ERROR_REASON_SSO_CONNECTION_DOMAIN_MISMATCH = 24;
+  // The verification challenge was rejected. Connect code is
+  // PERMISSION_DENIED.
+  ERROR_REASON_TURNSTILE_FAILED = 25;
+  // The verification service could not be reached or used. Connect code is
+  // UNAVAILABLE.
+  ERROR_REASON_TURNSTILE_UNAVAILABLE = 26;
+
+  // Organizations, domains and SSO connections.
+  // The requested organization could not be found. Connect code is NOT_FOUND.
+  ERROR_REASON_ORG_NOT_FOUND = 27;
+  // The caller lacks membership in the organization. Connect code is
+  // PERMISSION_DENIED.
+  ERROR_REASON_ORG_NOT_A_MEMBER = 28;
+  // The operation requires an organization administrator. Connect code is
+  // PERMISSION_DENIED.
+  ERROR_REASON_ORG_ADMIN_REQUIRED = 29;
+  // The member's organization role lacks permission, or the operation writes
+  // through a read-only demo account. Connect code is PERMISSION_DENIED.
+  ERROR_REASON_ORG_ROLE_FORBIDDEN = 30;
+  // The requested organization membership could not be found. Connect code is
+  // NOT_FOUND.
+  ERROR_REASON_ORG_MEMBER_NOT_FOUND = 31;
+  // The invitee is already a member of the organization. Connect code is
+  // ALREADY_EXISTS.
+  ERROR_REASON_ORG_MEMBER_ALREADY_EXISTS = 32;
+  // A member tried to remove their own membership through the member-removal
+  // operation. Connect code is INVALID_ARGUMENT.
+  ERROR_REASON_ORG_CANNOT_REMOVE_SELF = 33;
+  // The supplied organization role is unsupported. Connect code is
+  // INVALID_ARGUMENT.
+  ERROR_REASON_ORG_UNSUPPORTED_ROLE = 34;
+  // Removing the member, or the member leaving, would leave the organization
+  // without an administrator. Leaving gets this even when the admin is also the
+  // only member. Connect code is FAILED_PRECONDITION.
+  ERROR_REASON_CANNOT_REMOVE_LAST_ADMIN = 35;
+  // Changing the member's role would leave the organization without an
+  // administrator. Connect code is FAILED_PRECONDITION.
+  ERROR_REASON_CANNOT_DEMOTE_LAST_ADMIN = 36;
+  // Leaving would leave the organization without members. An admin who is the
+  // only member gets CANNOT_REMOVE_LAST_ADMIN instead. Connect code is
+  // FAILED_PRECONDITION.
+  ERROR_REASON_CANNOT_LEAVE_AS_LAST_MEMBER = 37;
+  // The requested organization invitation could not be found. Connect code is
+  // NOT_FOUND.
+  ERROR_REASON_INVITATION_NOT_FOUND = 38;
+  // The organization invitation is no longer pending. Connect code is
+  // FAILED_PRECONDITION.
+  ERROR_REASON_INVITATION_NOT_PENDING = 39;
+  // An organization invitation is already pending for this email address.
+  // Connect code is ALREADY_EXISTS.
+  ERROR_REASON_INVITATION_ALREADY_PENDING = 40;
+  // The account's email address differs from the invitation recipient. Connect
+  // code is PERMISSION_DENIED.
+  ERROR_REASON_INVITATION_WRONG_EMAIL = 41;
+  // The organization invitation reached its daily send limit. Connect code is
+  // FAILED_PRECONDITION.
+  ERROR_REASON_INVITATION_SEND_LIMIT = 42;
+  // The organization already has a project with this name. Connect code is
+  // ALREADY_EXISTS.
+  ERROR_REASON_PROJECT_NAME_TAKEN = 43;
+  // An organization that verified the caller's email domain restricts the
+  // caller from creating organizations. Connect code is PERMISSION_DENIED.
+  ERROR_REASON_ORG_CREATION_RESTRICTED = 44;
+  // The supplied organization domain is invalid. Connect code is
+  // INVALID_ARGUMENT.
+  ERROR_REASON_DOMAIN_INVALID = 45;
+  // The requested organization domain could not be found. Connect code is
+  // NOT_FOUND.
+  ERROR_REASON_DOMAIN_NOT_FOUND = 46;
+  // The organization reached its domain limit. Connect code is
+  // FAILED_PRECONDITION.
+  ERROR_REASON_DOMAIN_LIMIT_REACHED = 47;
+  // The domain must be verified before this operation. Connect code is
+  // FAILED_PRECONDITION.
+  ERROR_REASON_DOMAIN_NOT_VERIFIED = 48;
+  // The domain verification TXT record is absent or does not match. Connect
+  // code is FAILED_PRECONDITION.
+  ERROR_REASON_DOMAIN_VERIFICATION_FAILED = 49;
+  // DNS could not be reached to verify the domain. Connect code is
+  // UNAVAILABLE.
+  ERROR_REASON_DOMAIN_LOOKUP_FAILED = 50;
+  // An account on the domain must sign in through SSO before SSO can be
+  // required. Connect code is FAILED_PRECONDITION.
+  ERROR_REASON_DOMAIN_SSO_NOT_SEEN = 51;
+  // The server does not offer organization SSO connections. Connect code is
+  // FAILED_PRECONDITION.
+  ERROR_REASON_SSO_CONNECTIONS_DISABLED = 52;
+  // The requested SSO connection could not be found. Connect code is
+  // NOT_FOUND.
+  ERROR_REASON_SSO_CONNECTION_NOT_FOUND = 53;
+  // The organization reached its SSO connection limit. Connect code is
+  // FAILED_PRECONDITION.
+  ERROR_REASON_SSO_CONNECTION_LIMIT_REACHED = 54;
+  // The issuer URL is invalid or unsuitable for a custom SSO connection.
+  // Connect code is INVALID_ARGUMENT.
+  ERROR_REASON_SSO_CONNECTION_ISSUER_INVALID = 55;
+  // The issuer's discovery configuration could not be used. Connect code is
+  // FAILED_PRECONDITION.
+  ERROR_REASON_SSO_CONNECTION_DISCOVERY_FAILED = 56;
+  // The request must supply a usable client secret for the SSO connection.
+  // Connect code is INVALID_ARGUMENT.
+  ERROR_REASON_SSO_CONNECTION_SECRET_REQUIRED = 57;
+  // A domain that requires SSO depends on this connection. Connect code is
+  // FAILED_PRECONDITION.
+  ERROR_REASON_SSO_CONNECTION_IN_USE = 58;
+  // A different SSO connection already serves the domain. Connect code is
+  // FAILED_PRECONDITION.
+  ERROR_REASON_DOMAIN_SSO_CONNECTION_TAKEN = 59;
+
+  // Projects.
+  // The requested project could not be found. Connect code is NOT_FOUND.
+  ERROR_REASON_PROJECT_NOT_FOUND = 60;
+  // The supplied project timezone is unsupported. Connect code is
+  // INVALID_ARGUMENT.
+  ERROR_REASON_INVALID_TIMEZONE = 61;
+  // The requested API key could not be found. Connect code is NOT_FOUND.
+  ERROR_REASON_API_KEY_NOT_FOUND = 62;
+
+  // Billing.
+  // This deployment has no configured payments provider. Connect code is
+  // UNAVAILABLE.
+  ERROR_REASON_BILLING_UNAVAILABLE = 63;
+  // The requested plan cannot be purchased. Connect code is
+  // FAILED_PRECONDITION.
+  ERROR_REASON_BILLING_NOT_PURCHASABLE = 64;
+  // The organization has no billing customer record for this operation.
+  // Connect code is FAILED_PRECONDITION.
+  ERROR_REASON_BILLING_NO_CUSTOMER = 65;
+  // The requested billing plan could not be found. Connect code is NOT_FOUND.
+  ERROR_REASON_BILLING_PLAN_NOT_FOUND = 66;
+  // Pug cannot verify the checkout as one it opened for this organization: the
+  // checkout names another organization or none, or carries no reference Pug
+  // issued for this organization. Connect code is PERMISSION_DENIED.
+  ERROR_REASON_BILLING_CHECKOUT_NOT_FOR_ORG = 67;
+  // The checkout succeeded in a currency this server cannot apply. Connect
+  // code is FAILED_PRECONDITION.
+  ERROR_REASON_BILLING_CURRENCY_UNSUPPORTED = 68;
+  // The purchased product could not be matched to a plan. Connect code is
+  // FAILED_PRECONDITION.
+  ERROR_REASON_BILLING_PRODUCT_UNMAPPED = 69;
+  // Applying the checkout would give the organization two live subscriptions.
+  // Connect code is FAILED_PRECONDITION.
+  ERROR_REASON_BILLING_TWO_LIVE_SUBSCRIPTIONS = 70;
+  // The checkout failed before taking payment. Connect code is
+  // FAILED_PRECONDITION.
+  ERROR_REASON_BILLING_CHECKOUT_FAILED = 71;
+  // The paid subscription is in a state the server cannot apply. Connect code
+  // is FAILED_PRECONDITION.
+  ERROR_REASON_BILLING_SUBSCRIPTION_UNAPPLICABLE = 72;
+
+  // Organization email providers.
+  // The organization has no configured email provider. Connect code is
+  // NOT_FOUND.
+  ERROR_REASON_EMAIL_PROVIDER_NOT_FOUND = 73;
+  // The server has no encryption key for the email provider credentials.
+  // Connect code is FAILED_PRECONDITION.
+  ERROR_REASON_EMAIL_PROVIDER_ENCRYPTION_KEY_MISSING = 74;
+  // The saved email provider secret cannot be decrypted. Connect code is
+  // FAILED_PRECONDITION.
+  ERROR_REASON_EMAIL_PROVIDER_SECRET_DECRYPT_FAILED = 75;
+  // The supplied email provider configuration is invalid. Connect code is
+  // INVALID_ARGUMENT.
+  ERROR_REASON_INVALID_EMAIL_PROVIDER_CONFIG = 76;
+  // The current email provider setup cannot send a test email. Connect code is
+  // FAILED_PRECONDITION.
+  ERROR_REASON_EMAIL_TEST_SEND_UNAVAILABLE = 77;
+  // The test recipient differs from the signed-in account's email address.
+  // Connect code is PERMISSION_DENIED.
+  ERROR_REASON_EMAIL_TEST_RECIPIENT_MISMATCH = 78;
+
+  // Dashboards.
+  // The requested dashboard or dashboard share could not be found. Connect
+  // code is NOT_FOUND.
+  ERROR_REASON_DASHBOARD_NOT_FOUND = 79;
+  // A referenced tile could not be found on the dashboard. Connect code is
+  // NOT_FOUND.
+  ERROR_REASON_DASHBOARD_TILE_NOT_FOUND = 80;
+  // The requested tile content or tile set is invalid. Connect code is
+  // INVALID_ARGUMENT.
+  ERROR_REASON_INVALID_TILE_CONTENT = 81;
+  // The dashboard already has a tile with this display name. Connect code is
+  // ALREADY_EXISTS.
+  ERROR_REASON_DASHBOARD_TILE_NAME_CONFLICT = 82;
+  // The dashboard changed since the client read it. Connect code is
+  // FAILED_PRECONDITION.
+  ERROR_REASON_DASHBOARD_CHANGED = 83;
+  // Sharing is enabled, so the dashboard can only be edited in Pug. Connect
+  // code is FAILED_PRECONDITION.
+  ERROR_REASON_DASHBOARD_SHARED = 84;
+  // The requested tile position is invalid. Connect code is INVALID_ARGUMENT.
+  ERROR_REASON_INVALID_TILE_POSITION = 85;
+  // The requested edit would exceed the dashboard's tile limit. Connect code
+  // is INVALID_ARGUMENT.
+  ERROR_REASON_DASHBOARD_TILE_LIMIT = 86;
+
+  // Insights.
+  // An insight query has invalid parameters. Connect code is INVALID_ARGUMENT.
+  ERROR_REASON_INVALID_INSIGHT_QUERY = 87;
+
+  // Profiles.
+  // The requested profile could not be found. Connect code is NOT_FOUND.
+  ERROR_REASON_PROFILE_NOT_FOUND = 88;
+  // The pagination token is invalid or incompatible with the query. Connect
+  // code is INVALID_ARGUMENT.
+  ERROR_REASON_INVALID_PAGE_TOKEN = 89;
+  // The profile filter is invalid. Connect code is INVALID_ARGUMENT.
+  ERROR_REASON_INVALID_PROFILE_FILTER = 90;
+  // The requested profile sort property is unsupported. Connect code is
+  // INVALID_ARGUMENT.
+  ERROR_REASON_INVALID_PROFILE_SORT = 91;
+  // The requested data-deletion record could not be found. Connect code is
+  // NOT_FOUND.
+  ERROR_REASON_DELETION_REQUEST_NOT_FOUND = 92;
+  // The identify payload exceeds the supported size. Connect code is
+  // INVALID_ARGUMENT.
+  ERROR_REASON_IDENTIFY_TOO_LARGE = 93;
+
+  // Activity.
+  // The activity filter is invalid. Connect code is INVALID_ARGUMENT.
+  ERROR_REASON_INVALID_ACTIVITY_FILTER = 94;
+
+  // Campaigns.
+  // The campaign notification data is invalid. Connect code is
+  // INVALID_ARGUMENT.
+  ERROR_REASON_INVALID_NOTIFICATION_DATA = 95;
+  // The requested campaign could not be found. Connect code is NOT_FOUND.
+  ERROR_REASON_CAMPAIGN_NOT_FOUND = 96;
+
+  // SDK events.
+  // The server cannot use cookieless identity for the supplied event. Connect
+  // code is INVALID_ARGUMENT.
+  ERROR_REASON_COOKIELESS_IDENTITY_UNAVAILABLE = 97;
+
+  // MCP grants.
+  // The server does not offer OAuth for MCP. Connect code is
+  // FAILED_PRECONDITION.
+  ERROR_REASON_MCP_OAUTH_DISABLED = 98;
+  // The MCP client's identifier or metadata is invalid. Connect code is
+  // INVALID_ARGUMENT.
+  ERROR_REASON_MCP_CLIENT_INVALID = 99;
+  // The MCP client's metadata could not be loaded. Connect code is
+  // FAILED_PRECONDITION.
+  ERROR_REASON_MCP_CLIENT_UNAVAILABLE = 100;
+  // The MCP client's metadata does not list an accepted redirect URI. Connect
+  // code is INVALID_ARGUMENT.
+  ERROR_REASON_MCP_REDIRECT_NOT_LISTED = 101;
+  // The supplied MCP authorization request is invalid. Connect code is
+  // INVALID_ARGUMENT.
+  ERROR_REASON_MCP_AUTHORIZATION_INVALID = 102;
+  // The selected MCP grant could not be found. Connect code is NOT_FOUND.
+  ERROR_REASON_MCP_GRANT_NOT_FOUND = 103;
+  // The account has no organization to connect to the MCP client. Connect code
+  // is FAILED_PRECONDITION.
+  ERROR_REASON_MCP_NO_ORG = 104;
+
+  // Audiences.
+  // The audience's name or rules are invalid. A request that fails field
+  // validation, such as a page size over 100, carries the generic
+  // INVALID_ARGUMENT reason instead. Connect code is INVALID_ARGUMENT.
+  ERROR_REASON_INVALID_AUDIENCE = 105;
+  // The requested audience could not be found. Connect code is NOT_FOUND.
+  ERROR_REASON_AUDIENCE_NOT_FOUND = 106;
+  // The audience was edited since the caller read it. Connect code is
+  // FAILED_PRECONDITION.
+  ERROR_REASON_AUDIENCE_CHANGED = 107;
+
+  // App verification.
+  // The app claim request is invalid. Connect code is INVALID_ARGUMENT.
+  ERROR_REASON_APP_CLAIM_INVALID_INPUT = 108;
+  // The requested app claim or its project could not be found. Connect code is
+  // NOT_FOUND.
+  ERROR_REASON_APP_CLAIM_NOT_FOUND = 109;
+  // The store app or its verifier is already in use. Connect code is
+  // ALREADY_EXISTS.
+  ERROR_REASON_APP_CLAIM_CONFLICT = 110;
+  // The app claim's state does not allow the requested action. Connect code is
+  // FAILED_PRECONDITION.
+  ERROR_REASON_APP_CLAIM_INVALID_STATE = 111;
+}

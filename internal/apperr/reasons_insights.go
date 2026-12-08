@@ -1,6 +1,8 @@
 package apperr
 
+import commonerrorsv1 "github.com/pug-sh/pug/internal/gen/proto/common/errors/v1"
+
 // Insights domain reasons.
 var (
-	ReasonInvalidInsightQuery = codes.add("INVALID_INSIGHT_QUERY")
+	ReasonInvalidInsightQuery = reasonFromCatalog(commonerrorsv1.ErrorReason_ERROR_REASON_INVALID_INSIGHT_QUERY)
 )

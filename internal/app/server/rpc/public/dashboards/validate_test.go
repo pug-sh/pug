@@ -13,7 +13,7 @@ import (
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 )
 
-// These pin the protovalidate constraints on the unauthenticated request — the
+// These pin the protovalidate constraints on the unauthenticated request: the
 // input-validation boundary for a public endpoint, where a CEL typo fails open.
 
 func TestSharedQueryRequest_RequiresShareID(t *testing.T) {
@@ -23,8 +23,8 @@ func TestSharedQueryRequest_RequiresShareID(t *testing.T) {
 }
 
 func TestSharedQueryRequest_AcceptsShareIDOnly(t *testing.T) {
-	// No time_range → the `!has(this.time_range)` short-circuit must pass.
-	req := &publicdashboardsv1.SharedDashboardsServiceQueryRequest{ShareId: proto.String("tok")}
+	// No time_range, so the `!has(this.time_range)` short-circuit must pass.
+	req := publicdashboardsv1.SharedDashboardsServiceQueryRequest_builder{ShareId: proto.String("tok")}.Build()
 	if err := protovalidate.Validate(req); err != nil {
 		t.Fatalf("share_id only should pass: %v", err)
 	}
@@ -32,13 +32,13 @@ func TestSharedQueryRequest_AcceptsShareIDOnly(t *testing.T) {
 
 func TestSharedQueryRequest_TimeRangeOrdering(t *testing.T) {
 	mk := func(fromSec, toSec int64) *publicdashboardsv1.SharedDashboardsServiceQueryRequest {
-		return &publicdashboardsv1.SharedDashboardsServiceQueryRequest{
+		return publicdashboardsv1.SharedDashboardsServiceQueryRequest_builder{
 			ShareId: proto.String("tok"),
-			TimeRange: &commonv1.TimeRange{
+			TimeRange: commonv1.TimeRange_builder{
 				From: timestamppb.New(time.Unix(fromSec, 0)),
 				To:   timestamppb.New(time.Unix(toSec, 0)),
-			},
-		}
+			}.Build(),
+		}.Build()
 	}
 	if err := protovalidate.Validate(mk(100, 200)); err != nil {
 		t.Errorf("from < to should pass: %v", err)
@@ -52,10 +52,10 @@ func TestSharedQueryRequest_TimeRangeOrdering(t *testing.T) {
 }
 
 func TestSharedQueryRequest_RejectsUndefinedGranularity(t *testing.T) {
-	req := &publicdashboardsv1.SharedDashboardsServiceQueryRequest{
+	req := publicdashboardsv1.SharedDashboardsServiceQueryRequest_builder{
 		ShareId:     proto.String("tok"),
 		Granularity: insightsv1.Granularity(9999).Enum(),
-	}
+	}.Build()
 	if err := protovalidate.Validate(req); err == nil {
 		t.Fatal("expected validation error for undefined granularity (enum.defined_only)")
 	}

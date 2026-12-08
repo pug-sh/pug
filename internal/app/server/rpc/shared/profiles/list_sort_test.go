@@ -46,7 +46,7 @@ func TestProfileListSort(t *testing.T) {
 
 // sortProperty builds a request's sort property.
 func sortProperty(name string, source commonv1.PropertySource) *profilesv1.ProfileListSortProperty {
-	return &profilesv1.ProfileListSortProperty{Property: proto.String(name), Source: source.Enum()}
+	return profilesv1.ProfileListSortProperty_builder{Property: proto.String(name), Source: source.Enum()}.Build()
 }
 
 // profileListOrder is where the request becomes the list's order. An unset
@@ -61,23 +61,23 @@ func TestProfileListOrder(t *testing.T) {
 		want coreprofiles.ListOrder
 	}{
 		{"default", &profilesv1.ListRequest{}, coreprofiles.ListOrder{Sort: coreprofiles.ListSortCreateTime}},
-		{"descending", &profilesv1.ListRequest{
+		{"descending", profilesv1.ListRequest_builder{
 			Sort:          lastSeen,
 			SortDirection: profilesv1.ProfileListSortDirection_PROFILE_LIST_SORT_DIRECTION_DESCENDING.Enum(),
-		}, coreprofiles.ListOrder{Sort: coreprofiles.ListSortLastSeen}},
-		{"ascending", &profilesv1.ListRequest{
+		}.Build(), coreprofiles.ListOrder{Sort: coreprofiles.ListSortLastSeen}},
+		{"ascending", profilesv1.ListRequest_builder{
 			Sort:          lastSeen,
 			SortDirection: profilesv1.ProfileListSortDirection_PROFILE_LIST_SORT_DIRECTION_ASCENDING.Enum(),
-		}, coreprofiles.ListOrder{Sort: coreprofiles.ListSortLastSeen, Ascending: true}},
-		{"trait", &profilesv1.ListRequest{
+		}.Build(), coreprofiles.ListOrder{Sort: coreprofiles.ListSortLastSeen, Ascending: true}},
+		{"trait", profilesv1.ListRequest_builder{
 			Sort: propertySort, SortProperty: sortProperty("plan.tier", commonv1.PropertySource_PROPERTY_SOURCE_PROFILE),
-		}, coreprofiles.ListOrder{
+		}.Build(), coreprofiles.ListOrder{
 			Sort:     coreprofiles.ListSortProperty,
 			Property: coreprofiles.ListProperty{Name: "plan.tier", Source: coreprofiles.PropertySourceProfile},
 		}},
-		{"auto property", &profilesv1.ListRequest{
+		{"auto property", profilesv1.ListRequest_builder{
 			Sort: propertySort, SortProperty: sortProperty("$country", commonv1.PropertySource_PROPERTY_SOURCE_AUTO),
-		}, coreprofiles.ListOrder{
+		}.Build(), coreprofiles.ListOrder{
 			Sort:     coreprofiles.ListSortProperty,
 			Property: coreprofiles.ListProperty{Name: "$country", Source: coreprofiles.PropertySourceAuto},
 		}},
@@ -93,9 +93,9 @@ func TestProfileListOrder(t *testing.T) {
 		})
 	}
 
-	_, err := profileListOrder(&profilesv1.ListRequest{
+	_, err := profileListOrder(profilesv1.ListRequest_builder{
 		Sort: propertySort, SortProperty: sortProperty("$pathname", commonv1.PropertySource_PROPERTY_SOURCE_AUTO),
-	})
+	}.Build())
 	if !errors.Is(err, coreprofiles.ErrInvalidListOrder) {
 		t.Fatalf("$pathname: want ErrInvalidListOrder, got %v", err)
 	}
@@ -117,12 +117,12 @@ func TestList_RejectsTokenFromAnotherSort(t *testing.T) {
 		{
 			"sort",
 			coreprofiles.ListOrder{Sort: coreprofiles.ListSortLastSeen},
-			&profilesv1.ListRequest{Sort: profilesv1.ProfileListSort_PROFILE_LIST_SORT_FIRST_SEEN.Enum()},
+			profilesv1.ListRequest_builder{Sort: profilesv1.ProfileListSort_PROFILE_LIST_SORT_FIRST_SEEN.Enum()}.Build(),
 		},
 		{
 			"direction",
 			coreprofiles.ListOrder{Sort: coreprofiles.ListSortLastSeen, Ascending: true},
-			&profilesv1.ListRequest{Sort: lastSeen},
+			profilesv1.ListRequest_builder{Sort: lastSeen}.Build(),
 		},
 		{
 			"property",
@@ -130,7 +130,7 @@ func TestList_RejectsTokenFromAnotherSort(t *testing.T) {
 				Sort:     coreprofiles.ListSortProperty,
 				Property: coreprofiles.ListProperty{Name: "plan", Source: coreprofiles.PropertySourceProfile},
 			},
-			&profilesv1.ListRequest{Sort: propertySort, SortProperty: sortProperty("tier", commonv1.PropertySource_PROPERTY_SOURCE_PROFILE)},
+			profilesv1.ListRequest_builder{Sort: propertySort, SortProperty: sortProperty("tier", commonv1.PropertySource_PROPERTY_SOURCE_PROFILE)}.Build(),
 		},
 		{
 			"property source",
@@ -138,7 +138,7 @@ func TestList_RejectsTokenFromAnotherSort(t *testing.T) {
 				Sort:     coreprofiles.ListSortProperty,
 				Property: coreprofiles.ListProperty{Name: "$country", Source: coreprofiles.PropertySourceAuto},
 			},
-			&profilesv1.ListRequest{Sort: propertySort, SortProperty: sortProperty("$country", commonv1.PropertySource_PROPERTY_SOURCE_PROFILE)},
+			profilesv1.ListRequest_builder{Sort: propertySort, SortProperty: sortProperty("$country", commonv1.PropertySource_PROPERTY_SOURCE_PROFILE)}.Build(),
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -146,7 +146,7 @@ func TestList_RejectsTokenFromAnotherSort(t *testing.T) {
 			if err != nil {
 				t.Fatalf("encode: %v", err)
 			}
-			tc.req.PageToken = proto.String(token)
+			tc.req.SetPageToken(token)
 
 			s := NewServer(coreprofiles.NewService(nil, nil, &natsdeps.NATSClient{}))
 			err = s.List(authCtx("proj_1"), connect.NewRequest(tc.req), nil)
@@ -166,10 +166,10 @@ func TestList_RejectsTokenFromAnotherSort(t *testing.T) {
 // anything, rather than fail the query.
 func TestList_RejectsUnsupportedSortProperty(t *testing.T) {
 	s := NewServer(coreprofiles.NewService(nil, nil, &natsdeps.NATSClient{}))
-	err := s.List(authCtx("proj_1"), connect.NewRequest(&profilesv1.ListRequest{
+	err := s.List(authCtx("proj_1"), connect.NewRequest(profilesv1.ListRequest_builder{
 		Sort:         profilesv1.ProfileListSort_PROFILE_LIST_SORT_PROPERTY.Enum(),
 		SortProperty: sortProperty("$pathname", commonv1.PropertySource_PROPERTY_SOURCE_AUTO),
-	}), nil)
+	}.Build()), nil)
 	var ae *apperr.Error
 	if !errors.As(err, &ae) || ae.Code() != connect.CodeInvalidArgument {
 		t.Fatalf("want apperr CodeInvalidArgument, got %v (%T)", err, err)
@@ -225,13 +225,13 @@ func TestList_SortedPagesResumeFromToken(t *testing.T) {
 		want []string
 	}{
 		{"default", &profilesv1.ListRequest{}, newestFirst},
-		{"last seen", &profilesv1.ListRequest{Sort: lastSeen}, ids},
-		{"last seen ascending", &profilesv1.ListRequest{Sort: lastSeen, SortDirection: ascending}, newestFirst},
-		{"os version ascending", &profilesv1.ListRequest{
+		{"last seen", profilesv1.ListRequest_builder{Sort: lastSeen}.Build(), ids},
+		{"last seen ascending", profilesv1.ListRequest_builder{Sort: lastSeen, SortDirection: ascending}.Build(), newestFirst},
+		{"os version ascending", profilesv1.ListRequest_builder{
 			Sort:          profilesv1.ProfileListSort_PROFILE_LIST_SORT_PROPERTY.Enum(),
 			SortDirection: ascending,
 			SortProperty:  sortProperty("$osVersion", commonv1.PropertySource_PROPERTY_SOURCE_AUTO),
-		}, ids},
+		}.Build(), ids},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			pages := receiveListPages(t, ctx, client, tc.req)
@@ -243,7 +243,7 @@ func TestList_SortedPagesResumeFromToken(t *testing.T) {
 			}
 
 			resume := proto.CloneOf(tc.req)
-			resume.PageToken = proto.String(pages[0].GetNextPageToken())
+			resume.SetPageToken(pages[0].GetNextPageToken())
 			resumed := receiveListPages(t, ctx, client, resume)
 			if len(resumed) != 1 || !slices.Equal(pageIDs(resumed[0]), tc.want[pageSize:]) {
 				t.Fatalf("resumed pages = %v, want one page of %v", resumed, tc.want[pageSize:])

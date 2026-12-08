@@ -1,11 +1,17 @@
-edition = "2023";
+edition = "2024";
 package workers.email.v1;
 
 import "buf/validate/validate.proto";
+import option "google/protobuf/cpp_features.proto";
+
+option features.default_symbol_visibility = STRICT;
+option features.enforce_naming_style = STYLE2026;
+option features.(pb.cpp).string_type = STRING;
+option features.(pb.cpp).enum_name_uses_string_view = false;
 
 option go_package = "github.com/pug-sh/pug/internal/gen/proto/workers/email/v1;emailworkerv1";
 
-message EmailJob {
+export message EmailJob {
   // Burned by deleted payload types; messages with these tags may still sit in
   // the 30-day NATS stream, so reuse would decode onto the wrong branch.
   reserved 1, 2, 4;
@@ -25,7 +31,7 @@ message EmailJob {
   ];
 }
 
-message OrgMemberInvitePayload {
+export message OrgMemberInvitePayload {
   string email = 1 [
     (buf.validate.field).required = true,
     (buf.validate.field).string.email = true
@@ -34,7 +40,7 @@ message OrgMemberInvitePayload {
   string token = 3 [(buf.validate.field).required = true];
 }
 
-message MagicLinkPayload {
+export message MagicLinkPayload {
   string email = 1 [
     (buf.validate.field).required = true,
     (buf.validate.field).string.email = true

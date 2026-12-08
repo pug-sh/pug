@@ -66,112 +66,112 @@ var paidChannels = []string{attribution.ChannelPaidSearch, attribution.ChannelPa
 // pf builds a single-value property filter. Pass value "" for the set
 // operators: the proto rejects a value there.
 func pf(property string, op commonv1.FilterOperator, src commonv1.PropertySource, value string) *commonv1.PropertyFilter {
-	f := &commonv1.PropertyFilter{
+	f := commonv1.PropertyFilter_builder{
 		Property: proto.String(property),
 		Operator: op.Enum(),
 		Source:   src.Enum(),
-	}
+	}.Build()
 	if value != "" {
-		f.Value = proto.String(value)
+		f.SetValue(value)
 	}
 	return f
 }
 
 // pfv builds a multi-value property filter (in / not_in / between / not_between).
 func pfv(property string, op commonv1.FilterOperator, src commonv1.PropertySource, values ...string) *commonv1.PropertyFilter {
-	return &commonv1.PropertyFilter{
+	return commonv1.PropertyFilter_builder{
 		Property: proto.String(property),
 		Operator: op.Enum(),
 		Source:   src.Enum(),
 		Values:   values,
-	}
+	}.Build()
 }
 
 func efilter(kind string, filters ...*commonv1.PropertyFilter) *commonv1.EventFilter {
-	ef := &commonv1.EventFilter{Filters: filters}
+	ef := commonv1.EventFilter_builder{Filters: filters}.Build()
 	if kind != "" {
-		ef.Kind = proto.String(kind)
+		ef.SetKind(kind)
 	}
 	return ef
 }
 
 func evq(kind string, filters ...*commonv1.PropertyFilter) *insightsv1.EventQuery {
-	return &insightsv1.EventQuery{Event: efilter(kind, filters...)}
+	return insightsv1.EventQuery_builder{Event: efilter(kind, filters...)}.Build()
 }
 
 // evqAgg sets an explicit aggregation. aggProp is required for SUM/AVG/MIN/MAX
 // and ignored ("") otherwise.
 func evqAgg(kind string, agg insightsv1.AggregationType, aggProp string) *insightsv1.EventQuery {
 	q := evq(kind)
-	q.Aggregation = agg.Enum()
+	q.SetAggregation(agg)
 	if aggProp != "" {
-		q.AggregationProperty = proto.String(aggProp)
+		q.SetAggregationProperty(aggProp)
 	}
 	return q
 }
 
 func trend(events ...*insightsv1.EventQuery) *insightsv1.InsightQuerySpec {
-	return &insightsv1.InsightQuerySpec{InsightType: itTrends.Enum(), Events: events}
+	return insightsv1.InsightQuerySpec_builder{InsightType: itTrends.Enum(), Events: events}.Build()
 }
 
 // split breaks a spec down by one event property. A limit of 0 keeps the
 // server default.
 func split(spec *insightsv1.InsightQuerySpec, property string, limit int32) *insightsv1.InsightQuerySpec {
-	spec.Breakdowns = []*insightsv1.Breakdown{{Property: proto.String(property)}}
+	spec.SetBreakdowns([]*insightsv1.Breakdown{insightsv1.Breakdown_builder{Property: proto.String(property)}.Build()})
 	if limit > 0 {
-		spec.BreakdownLimit = proto.Int32(limit)
+		spec.SetBreakdownLimit(limit)
 	}
 	return spec
 }
 
 // where ANDs filters onto the whole spec.
 func where(spec *insightsv1.InsightQuerySpec, filters ...*commonv1.PropertyFilter) *insightsv1.InsightQuerySpec {
-	spec.FilterGroups = append(spec.FilterGroups, &insightsv1.FilterGroup{Operator: logAnd.Enum(), Filters: filters})
-	spec.FilterGroupsOperator = logAnd.Enum()
+	spec.SetFilterGroups(append(spec.GetFilterGroups(), insightsv1.FilterGroup_builder{Operator: logAnd.Enum(), Filters: filters}.Build()))
+	spec.SetFilterGroupsOperator(logAnd)
 	return spec
 }
 
 // withBots turns on the include-bots toggle, which every insight leaves off by
 // default.
 func withBots(spec *insightsv1.InsightQuerySpec) *insightsv1.InsightQuerySpec {
-	spec.IncludeBots = proto.Bool(true)
+	spec.SetIncludeBots(true)
 	return spec
 }
 
 func funnel(window time.Duration, stepTiming bool, steps ...*insightsv1.EventQuery) *insightsv1.InsightQuerySpec {
-	spec := &insightsv1.InsightQuerySpec{
+	spec := insightsv1.InsightQuerySpec_builder{
 		InsightType:      itFunnel.Enum(),
 		Events:           steps,
 		ConversionWindow: durationpb.New(window),
-	}
+	}.Build()
 	if stepTiming {
-		spec.IncludeStepTiming = proto.Bool(true)
+		spec.SetIncludeStepTiming(true)
 	}
 	return spec
 }
 
 // ranked is a top K over a property. metricProp is "" for count metrics.
 func ranked(property string, metric insightsv1.AggregationType, metricProp string, scope *commonv1.EventFilter, limit int32, others bool) *insightsv1.InsightQuerySpec {
-	q := &insightsv1.TopKQuery{
+	q := insightsv1.TopKQuery_builder{
 		Dimension:  dimProperty.Enum(),
 		Property:   proto.String(property),
 		Metric:     metric.Enum(),
 		Scope:      scope,
 		Limit:      proto.Int32(limit),
 		OmitOthers: proto.Bool(!others),
-	}
+	}.Build()
 	if metricProp != "" {
-		q.MetricProperty = proto.String(metricProp)
+		q.SetMetricProperty(metricProp)
 	}
-	return &insightsv1.InsightQuerySpec{InsightType: itTopK.Enum(), TopK: q}
+	return insightsv1.InsightQuerySpec_builder{InsightType: itTopK.Enum(), TopK: q}.Build()
 }
 
 func countryMap(scope *commonv1.EventFilter, metric insightsv1.AggregationType, metricProp string) *insightsv1.InsightQuerySpec {
-	q := &insightsv1.MapQuery{Scope: scope, Metric: metric.Enum()}
+	q := insightsv1.MapQuery_builder{Scope: scope, Metric: metric.Enum()}.Build()
 	if metricProp != "" {
-		q.MetricProperty = proto.String(metricProp)
+		q.SetMetricProperty(metricProp)
 	}
-	return &insightsv1.InsightQuerySpec{InsightType: itMap.Enum(), Map: q}
+	return insightsv1.InsightQuerySpec_builder{InsightType: itMap.Enum(), Map: q}.Build()
 }
 
 // The FE grid is 72 columns of ~18px rows with no margin, so cell() leaves one
@@ -200,11 +200,11 @@ const (
 )
 
 func cell(x, y, w, h int32) *dashboardsv1.GridPosition {
-	return &dashboardsv1.GridPosition{X: proto.Int32(x), Y: proto.Int32(y), W: proto.Int32(w - gap), H: proto.Int32(h)}
+	return dashboardsv1.GridPosition_builder{X: proto.Int32(x), Y: proto.Int32(y), W: proto.Int32(w - gap), H: proto.Int32(h)}.Build()
 }
 
 func threshold(op dashboardsv1.ThresholdRule_Operator, value float64, tone dashboardsv1.ThresholdRule_Tone) *dashboardsv1.ThresholdRule {
-	return &dashboardsv1.ThresholdRule{Operator: op.Enum(), Value: proto.Float64(value), Tone: tone.Enum()}
+	return dashboardsv1.ThresholdRule_builder{Operator: op.Enum(), Value: proto.Float64(value), Tone: tone.Enum()}.Build()
 }
 
 type tileOpt func(*coredashboards.TilePayload)
@@ -221,7 +221,7 @@ func withThresholds(rules ...*dashboardsv1.ThresholdRule) tileOpt {
 
 func withFormat(format dashboardsv1.VisualizationOptions_YAxisFormat) tileOpt {
 	return func(p *coredashboards.TilePayload) {
-		p.Visualization = &dashboardsv1.VisualizationOptions{YAxisFormat: format.Enum()}
+		p.Visualization = dashboardsv1.VisualizationOptions_builder{YAxisFormat: format.Enum()}.Build()
 	}
 }
 
@@ -403,16 +403,16 @@ func journeysDashboard() dashDef {
 			// scroll sideways at two-thirds width.
 			insightTile("How shoppers move", "A user flow over page types, from the landing page toward checkout.",
 				viewSankey, cell(0, 0, wFull, hSankey),
-				&insightsv1.InsightQuerySpec{
+				insightsv1.InsightQuerySpec_builder{
 					InsightType: itUserFlow.Enum(),
-					UserFlow: &insightsv1.UserFlowQuery{
+					UserFlow: insightsv1.UserFlowQuery_builder{
 						NodeKind:     insightsv1.UserFlowQuery_NODE_KIND_PROPERTY.Enum(),
 						NodeProperty: proto.String("page_type"),
 						Scope:        efilter("page_view"),
 						MaxHops:      proto.Int32(4),
 						MaxNodes:     proto.Int32(10),
-					},
-				}),
+					}.Build(),
+				}.Build()),
 
 			markdownTile(
 				"### 🧭 Shopper journeys\n\n"+
@@ -476,10 +476,10 @@ func loyaltyDashboard() dashDef {
 
 			insightTile("Do new customers come back?", "Weekly signup cohorts, and how many browse again in later weeks.",
 				viewTable, cell(0, 26, wFull, hCohort),
-				&insightsv1.InsightQuerySpec{
+				insightsv1.InsightQuerySpec_builder{
 					InsightType: itRetention.Enum(),
 					Events:      []*insightsv1.EventQuery{evq("signup"), evq("product_viewed")},
-				}),
+				}.Build()),
 
 			insightTile("Orders: members vs everyone else", "Purchases each week, split by Pug Club membership.",
 				viewBarGroup, cell(0, 66, wFull, hStd),
@@ -501,16 +501,16 @@ func loyaltyDashboard() dashDef {
 
 			insightTile("Top customers", "Customers ranked by orders, each with their dog's profile.",
 				viewTable, cell(0, 134, wWide, hUsers),
-				&insightsv1.InsightQuerySpec{
+				insightsv1.InsightQuerySpec_builder{
 					InsightType: itTopK.Enum(),
-					TopK: &insightsv1.TopKQuery{
+					TopK: insightsv1.TopKQuery_builder{
 						Dimension:  dimUser.Enum(),
 						Metric:     aggTotal.Enum(),
 						Scope:      efilter("purchase"),
 						Limit:      proto.Int32(10),
 						OmitOthers: proto.Bool(true),
-					},
-				}),
+					}.Build(),
+				}.Build()),
 			insightTile("Customer satisfaction", "Average survey score out of 10. Green from 8 up.",
 				viewKPI, cell(wWide, 134, wNarrow, hKPI),
 				trend(evqAgg("nps_submitted", aggAvg, "score")),

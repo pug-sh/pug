@@ -67,9 +67,9 @@ func (s *server) Get(
 		return nil, connect.NewError(connect.CodeInternal, errors.New("internal error"))
 	}
 
-	return connect.NewResponse(&campaignsv1.GetResponse{
+	return connect.NewResponse(campaignsv1.GetResponse_builder{
 		Campaign: campaignProto,
-	}), nil
+	}.Build()), nil
 }
 
 func (s *server) BatchGet(
@@ -101,9 +101,9 @@ func (s *server) BatchGet(
 		campaignProtos[i] = proto
 	}
 
-	return connect.NewResponse(&campaignsv1.BatchGetResponse{
+	return connect.NewResponse(campaignsv1.BatchGetResponse_builder{
 		Campaigns: campaignProtos,
-	}), nil
+	}.Build()), nil
 }
 
 func (s *server) Create(
@@ -118,10 +118,10 @@ func (s *server) Create(
 	projectID := principal.Project.ID
 
 	var scheduledTimeParam *timestamppb.Timestamp
-	if req.Msg.ScheduledTime == nil {
+	if !req.Msg.HasScheduledTime() {
 		scheduledTimeParam = timestamppb.Now()
 	} else {
-		scheduledTimeParam = req.Msg.ScheduledTime
+		scheduledTimeParam = req.Msg.GetScheduledTime()
 	}
 
 	var notificationData map[string]any
@@ -149,9 +149,9 @@ func (s *server) Create(
 		return nil, connect.NewError(connect.CodeInternal, errors.New("internal error"))
 	}
 
-	return connect.NewResponse(&campaignsv1.CreateResponse{
+	return connect.NewResponse(campaignsv1.CreateResponse_builder{
 		Campaign: campaignProto,
-	}), nil
+	}.Build()), nil
 }
 
 func (s *server) Delete(
@@ -207,9 +207,9 @@ func (s *server) Update(
 		return nil, connect.NewError(connect.CodeInternal, errors.New("internal error"))
 	}
 
-	return connect.NewResponse(&campaignsv1.UpdateResponse{
+	return connect.NewResponse(campaignsv1.UpdateResponse_builder{
 		Campaign: campaignProto,
-	}), nil
+	}.Build()), nil
 }
 
 func NewServer(pgRO *pgxpool.Pool, pgW *pgxpool.Pool, producer jetstream.JetStream) *server {

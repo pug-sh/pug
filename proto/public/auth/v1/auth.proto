@@ -1,7 +1,13 @@
-edition = "2023";
+edition = "2024";
 package public.auth.v1;
 
 import "buf/validate/validate.proto";
+import option "google/protobuf/cpp_features.proto";
+
+option features.default_symbol_visibility = STRICT;
+option features.enforce_naming_style = STYLE2026;
+option features.(pb.cpp).string_type = STRING;
+option features.(pb.cpp).enum_name_uses_string_view = false;
 
 option go_package = "github.com/pug-sh/pug/internal/gen/proto/public/auth/v1;authv1";
 
@@ -31,7 +37,7 @@ service AuthService {
   rpc DiscoverSignIn(DiscoverSignInRequest) returns (DiscoverSignInResponse) {}
 }
 
-message SignInWithEmailRequest {
+export message SignInWithEmailRequest {
   string email = 1 [
     (buf.validate.field).required = true,
     (buf.validate.field).string.email = true
@@ -46,12 +52,12 @@ message SignInWithEmailRequest {
   string turnstile_token = 3 [(buf.validate.field).string.max_len = 2048];
 }
 
-message SignInWithEmailResponse {
+export message SignInWithEmailResponse {
   string token = 1; // short-lived access JWT
   string refresh_token = 2; // long-lived opaque refresh token
 }
 
-message RequestMagicLinkRequest {
+export message RequestMagicLinkRequest {
   string email = 1 [
     (buf.validate.field).required = true,
     (buf.validate.field).string.email = true
@@ -60,9 +66,9 @@ message RequestMagicLinkRequest {
   string turnstile_token = 2 [(buf.validate.field).string.max_len = 2048];
 }
 
-message RequestMagicLinkResponse {}
+export message RequestMagicLinkResponse {}
 
-message CompleteMagicLinkRequest {
+export message CompleteMagicLinkRequest {
   string token = 1 [(buf.validate.field).required = true];
   // Optional IANA timezone captured from the browser completing the link. When the
   // link provisions a new account (default org + project), it is stored as that
@@ -78,14 +84,14 @@ message CompleteMagicLinkRequest {
   string affiliate_referral = 3 [(buf.validate.field).string.max_len = 64];
 }
 
-message CompleteMagicLinkResponse {
+export message CompleteMagicLinkResponse {
   string token = 1; // short-lived access JWT
   string refresh_token = 2; // long-lived opaque refresh token
   // Orgs this sign-in added the account to, by invite.
   repeated string joined_org_ids = 3;
 }
 
-message CompleteOIDCSignInRequest {
+export message CompleteOIDCSignInRequest {
   option (buf.validate.message).cel = {
     id: "complete_oidc_sign_in.one_provider"
     message: "set exactly one of provider_id and connection_id"
@@ -138,7 +144,7 @@ message CompleteOIDCSignInRequest {
 
 // SSORequired is the error detail of SSO_REQUIRED: accounts on the domain sign in
 // only through SSO.
-message SSORequired {
+export message SSORequired {
   string domain = 1;
   // The providers that can sign the domain in.
   repeated AuthProviderConfig providers = 2;
@@ -147,7 +153,7 @@ message SSORequired {
   bool invite = 3;
 }
 
-message CompleteOIDCSignInResponse {
+export message CompleteOIDCSignInResponse {
   string token = 1;
   string refresh_token = 2;
   // Orgs this sign-in added the account to, by invite or by auto-join on a
@@ -155,14 +161,14 @@ message CompleteOIDCSignInResponse {
   repeated string joined_org_ids = 3;
 }
 
-message GetAuthConfigRequest {}
+export message GetAuthConfigRequest {}
 
-enum AuthProviderType {
+export enum AuthProviderType {
   AUTH_PROVIDER_TYPE_UNSPECIFIED = 0;
   AUTH_PROVIDER_TYPE_OIDC = 1;
 }
 
-message AuthProviderConfig {
+export message AuthProviderConfig {
   string id = 1;
   AuthProviderType type = 2;
   string display_name = 3;
@@ -175,32 +181,32 @@ message AuthProviderConfig {
   string connection_id = 7;
 }
 
-message GetAuthConfigResponse {
+export message GetAuthConfigResponse {
   repeated AuthProviderConfig providers = 1;
   // Set when SignInWithEmail and RequestMagicLink need a turnstile_token.
   string turnstile_site_key = 2;
 }
 
-message RefreshSessionRequest {
+export message RefreshSessionRequest {
   string refresh_token = 1 [(buf.validate.field).required = true];
 }
 
-message RefreshSessionResponse {
+export message RefreshSessionResponse {
   string token = 1; // new short-lived access JWT
   string refresh_token = 2; // rotated refresh token (replaces the one sent)
 }
 
-message SignOutRequest {
+export message SignOutRequest {
   // The refresh token to revoke. Optional: an empty/stale token is a no-op so a
   // client without a stored token can still call SignOut idempotently.
   string refresh_token = 1;
 }
 
-message SignOutResponse {}
+export message SignOutResponse {}
 
-message DemoSignInRequest {}
+export message DemoSignInRequest {}
 
-message DemoSignInResponse {
+export message DemoSignInResponse {
   string token = 1; // short-lived access JWT for the demo viewer
   string refresh_token = 2; // long-lived opaque refresh token
   // The demo project to scope reads to; the client sends it back as the
@@ -208,14 +214,14 @@ message DemoSignInResponse {
   string project_id = 3;
 }
 
-message DiscoverSignInRequest {
+export message DiscoverSignInRequest {
   string email = 1 [
     (buf.validate.field).required = true,
     (buf.validate.field).string.email = true
   ];
 }
 
-message DiscoverSignInResponse {
+export message DiscoverSignInResponse {
   string domain = 1;
   // The domain's connection and the config providers that list it, or Google when
   // there are none.

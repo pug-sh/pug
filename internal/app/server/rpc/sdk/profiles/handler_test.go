@@ -75,12 +75,12 @@ func TestIdentify_Success(t *testing.T) {
 	srv := NewServer(spy)
 
 	traits, _ := structpb.NewStruct(map[string]any{"plan": "pro"})
-	req := connect.NewRequest(&sdkprofilesv1.IdentifyRequest{
+	req := connect.NewRequest(sdkprofilesv1.IdentifyRequest_builder{
 		ExternalId:  proto.String("user-42"),
 		Traits:      traits,
 		AnonymousId: proto.String("anon-1"),
 		DeviceId:    proto.String("xid-device-id-test1234"),
-	})
+	}.Build())
 
 	ctx := sdkContext("proj-test")
 	resp, err := srv.Identify(ctx, req)
@@ -119,8 +119,8 @@ func TestIdentify_Success(t *testing.T) {
 	if ident.GetDeviceId() != "xid-device-id-test1234" {
 		t.Errorf("DeviceId = %q, want %q", ident.GetDeviceId(), "xid-device-id-test1234")
 	}
-	if ident.Traits == nil || ident.Traits.Fields["plan"].GetStringValue() != "pro" {
-		t.Errorf("Traits.plan = %v, want %q", ident.Traits, "pro")
+	if !ident.HasTraits() || ident.GetTraits().Fields["plan"].GetStringValue() != "pro" {
+		t.Errorf("Traits.plan = %v, want %q", ident.GetTraits(), "pro")
 	}
 }
 
@@ -135,10 +135,10 @@ func TestIdentify_StripsClientSuppliedIP(t *testing.T) {
 		"$ip":  "203.0.113.7",
 		"plan": "pro",
 	})
-	req := connect.NewRequest(&sdkprofilesv1.IdentifyRequest{
+	req := connect.NewRequest(sdkprofilesv1.IdentifyRequest_builder{
 		ExternalId: proto.String("user-42"),
 		Traits:     traits,
-	})
+	}.Build())
 
 	if _, err := srv.Identify(sdkContext("proj-test"), req); err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -172,12 +172,12 @@ func TestIdentify_DropsNULTraits(t *testing.T) {
 		"a\x00b": "key",
 		"plan":   "pro",
 	})
-	req := connect.NewRequest(&sdkprofilesv1.IdentifyRequest{
+	req := connect.NewRequest(sdkprofilesv1.IdentifyRequest_builder{
 		ExternalId:  proto.String("user-42"),
 		Traits:      traits,
 		AnonymousId: proto.String("anon-1"),
 		DeviceId:    proto.String("device-1"),
-	})
+	}.Build())
 	if _, err := NewServer(spy).Identify(sdkContext("proj-test"), req); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -201,9 +201,9 @@ func TestIdentify_NilTraitsIsSafe(t *testing.T) {
 	// Traits unset (nil Struct). The $ip strip dereferences GetTraits().GetFields(),
 	// a nil map, so this pins the handler comment's "safe no-op" claim: no panic,
 	// and the identify still publishes.
-	req := connect.NewRequest(&sdkprofilesv1.IdentifyRequest{
+	req := connect.NewRequest(sdkprofilesv1.IdentifyRequest_builder{
 		ExternalId: proto.String("user-7"),
-	})
+	}.Build())
 
 	if _, err := srv.Identify(sdkContext("proj-test"), req); err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -227,9 +227,9 @@ func TestIdentify_NilTraitsIsSafe(t *testing.T) {
 func TestIdentify_Unauthenticated(t *testing.T) {
 	srv := NewServer(&spyJetStream{})
 
-	req := connect.NewRequest(&sdkprofilesv1.IdentifyRequest{
+	req := connect.NewRequest(sdkprofilesv1.IdentifyRequest_builder{
 		ExternalId: proto.String("user-42"),
-	})
+	}.Build())
 
 	// No principal in context.
 	_, err := srv.Identify(context.Background(), req)
@@ -246,9 +246,9 @@ func TestIdentify_PublishError(t *testing.T) {
 	spy := &spyJetStream{publishErr: errors.New("nats down")}
 	srv := NewServer(spy)
 
-	req := connect.NewRequest(&sdkprofilesv1.IdentifyRequest{
+	req := connect.NewRequest(sdkprofilesv1.IdentifyRequest_builder{
 		ExternalId: proto.String("user-42"),
-	})
+	}.Build())
 
 	_, err := srv.Identify(sdkContext("proj-test"), req)
 	if err == nil {
@@ -263,7 +263,7 @@ func TestIdentify_PublishError(t *testing.T) {
 // client treats as transient would have it resend the same bytes forever.
 func TestIdentify_OverMaxPayloadIsInvalid(t *testing.T) {
 	spy := &spyJetStream{publishErr: natsgo.ErrMaxPayload}
-	req := connect.NewRequest(&sdkprofilesv1.IdentifyRequest{ExternalId: proto.String("user-42")})
+	req := connect.NewRequest(sdkprofilesv1.IdentifyRequest_builder{ExternalId: proto.String("user-42")}.Build())
 
 	_, err := NewServer(spy).Identify(sdkContext("proj-test"), req)
 

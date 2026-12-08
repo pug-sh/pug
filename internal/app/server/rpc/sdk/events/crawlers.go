@@ -8,7 +8,6 @@ import (
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
-	"google.golang.org/protobuf/proto"
 
 	"github.com/pug-sh/pug/internal/attribution"
 	"github.com/pug-sh/pug/internal/autoprop"
@@ -78,11 +77,11 @@ func (s *Server) buildCrawlerEvents(ctx context.Context, projectID string, reque
 // it carries no geo, user agent parsing, channel or UTM. Clearing client keeps
 // the IP out of NATS.
 func asCrawlerEvent(projectID string, agent crawler.Agent, verdict crawlerips.Verdict, e *eventsv1.Event) {
-	page := withoutQuery(autoPropString(e.AutoProperties, attribution.PropURL))
+	page := withoutQuery(autoPropString(e.GetAutoProperties(), attribution.PropURL))
 	derived := attribution.Derive(attribution.Input{URL: page})
 	props := map[string]*commonv1.PropertyValue{
 		attribution.PropURL:          stringValue(page),
-		autoprop.PropBot:             {Value: &commonv1.PropertyValue_BoolValue{BoolValue: true}},
+		autoprop.PropBot:             boolValue(true),
 		autoprop.PropBotReason:       stringValue(agent.Name),
 		autoprop.PropCrawlerCategory: stringValue(string(agent.Category)),
 		autoprop.PropCrawlerVerified: stringValue(string(verdict)),
@@ -96,20 +95,20 @@ func asCrawlerEvent(projectID string, agent crawler.Agent, verdict crawlerips.Ve
 	if agent.Company != "" {
 		props[autoprop.PropCrawlerCompany] = stringValue(agent.Company)
 	}
-	if status := autoPropInt64(e.AutoProperties, autoprop.PropStatusCode); status >= 100 && status <= 599 {
-		props[autoprop.PropStatusCode] = &commonv1.PropertyValue{Value: &commonv1.PropertyValue_IntValue{IntValue: status}}
+	if status := autoPropInt64(e.GetAutoProperties(), autoprop.PropStatusCode); status >= 100 && status <= 599 {
+		props[autoprop.PropStatusCode] = intValue(status)
 	}
-	e.AutoProperties = props
-	e.DistinctId = proto.String(agent.DistinctID())
-	e.SessionId = proto.String(crawler.SessionID(projectID, agent.Name, e.GetOccurTime().AsTime()))
-	e.Client = nil
+	e.SetAutoProperties(props)
+	e.SetDistinctId(agent.DistinctID())
+	e.SetSessionId(crawler.SessionID(projectID, agent.Name, e.GetOccurTime().AsTime()))
+	e.ClearClient()
 }
 
 func countCrawlerEvents(ctx context.Context, events []*eventsv1.Event) {
 	for _, e := range events {
 		crawlerAcceptedCounter.Add(ctx, 1, metric.WithAttributes(
-			attribute.String("category", autoPropString(e.AutoProperties, autoprop.PropCrawlerCategory)),
-			attribute.String("verdict", autoPropString(e.AutoProperties, autoprop.PropCrawlerVerified)),
+			attribute.String("category", autoPropString(e.GetAutoProperties(), autoprop.PropCrawlerCategory)),
+			attribute.String("verdict", autoPropString(e.GetAutoProperties(), autoprop.PropCrawlerVerified)),
 		))
 	}
 }
@@ -121,8 +120,4 @@ func withoutQuery(raw string) string {
 		return raw[:i]
 	}
 	return raw
-}
-
-func stringValue(s string) *commonv1.PropertyValue {
-	return &commonv1.PropertyValue{Value: &commonv1.PropertyValue_StringValue{StringValue: s}}
 }

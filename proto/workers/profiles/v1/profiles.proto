@@ -1,13 +1,19 @@
-edition = "2023";
+edition = "2024";
 package workers.profiles.v1;
 
 import "buf/validate/validate.proto";
 import "google/protobuf/struct.proto";
 import "google/protobuf/timestamp.proto";
+import option "google/protobuf/cpp_features.proto";
+
+option features.default_symbol_visibility = STRICT;
+option features.enforce_naming_style = STYLE2026;
+option features.(pb.cpp).string_type = STRING;
+option features.(pb.cpp).enum_name_uses_string_view = false;
 
 option go_package = "github.com/pug-sh/pug/internal/gen/proto/workers/profiles/v1;workerprofilesv1";
 
-message ProfileAliasMessage {
+export message ProfileAliasMessage {
   string alias_id = 1 [
     (buf.validate.field).required = true,
     (buf.validate.field).string.min_len = 1
@@ -29,7 +35,7 @@ message ProfileAliasMessage {
 // ProfileUpsertMessage is published to profiles.upsert by the identify and
 // delete handlers to sync profile state to ClickHouse.
 // The upsert worker writes all fields into a ReplacingMergeTree keyed by (project_id, profile_id).
-message ProfileUpsertMessage {
+export message ProfileUpsertMessage {
   string profile_id = 1 [
     (buf.validate.field).required = true,
     (buf.validate.field).string.min_len = 1

@@ -11,7 +11,6 @@ import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
-	sync "sync"
 	unsafe "unsafe"
 )
 
@@ -23,13 +22,15 @@ const (
 )
 
 type FileUploadedProperties struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	FileId        *string                `protobuf:"bytes,1,opt,name=file_id,json=fileId" json:"file_id,omitempty"`
-	FileName      *string                `protobuf:"bytes,2,opt,name=file_name,json=fileName" json:"file_name,omitempty"`
-	FileType      *string                `protobuf:"bytes,3,opt,name=file_type,json=fileType" json:"file_type,omitempty"`
-	SizeBytes     *int64                 `protobuf:"varint,4,opt,name=size_bytes,json=sizeBytes" json:"size_bytes,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_FileId      *string                `protobuf:"bytes,1,opt,name=file_id,json=fileId"`
+	xxx_hidden_FileName    *string                `protobuf:"bytes,2,opt,name=file_name,json=fileName"`
+	xxx_hidden_FileType    *string                `protobuf:"bytes,3,opt,name=file_type,json=fileType"`
+	xxx_hidden_SizeBytes   int64                  `protobuf:"varint,4,opt,name=size_bytes,json=sizeBytes"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *FileUploadedProperties) Reset() {
@@ -57,47 +58,153 @@ func (x *FileUploadedProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use FileUploadedProperties.ProtoReflect.Descriptor instead.
-func (*FileUploadedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_file_events_proto_rawDescGZIP(), []int{0}
-}
-
 func (x *FileUploadedProperties) GetFileId() string {
-	if x != nil && x.FileId != nil {
-		return *x.FileId
+	if x != nil {
+		if x.xxx_hidden_FileId != nil {
+			return *x.xxx_hidden_FileId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *FileUploadedProperties) GetFileName() string {
-	if x != nil && x.FileName != nil {
-		return *x.FileName
+	if x != nil {
+		if x.xxx_hidden_FileName != nil {
+			return *x.xxx_hidden_FileName
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *FileUploadedProperties) GetFileType() string {
-	if x != nil && x.FileType != nil {
-		return *x.FileType
+	if x != nil {
+		if x.xxx_hidden_FileType != nil {
+			return *x.xxx_hidden_FileType
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *FileUploadedProperties) GetSizeBytes() int64 {
-	if x != nil && x.SizeBytes != nil {
-		return *x.SizeBytes
+	if x != nil {
+		return x.xxx_hidden_SizeBytes
 	}
 	return 0
 }
 
+func (x *FileUploadedProperties) SetFileId(v string) {
+	x.xxx_hidden_FileId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
+}
+
+func (x *FileUploadedProperties) SetFileName(v string) {
+	x.xxx_hidden_FileName = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
+}
+
+func (x *FileUploadedProperties) SetFileType(v string) {
+	x.xxx_hidden_FileType = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+}
+
+func (x *FileUploadedProperties) SetSizeBytes(v int64) {
+	x.xxx_hidden_SizeBytes = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 4)
+}
+
+func (x *FileUploadedProperties) HasFileId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *FileUploadedProperties) HasFileName() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *FileUploadedProperties) HasFileType() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *FileUploadedProperties) HasSizeBytes() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *FileUploadedProperties) ClearFileId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_FileId = nil
+}
+
+func (x *FileUploadedProperties) ClearFileName() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_FileName = nil
+}
+
+func (x *FileUploadedProperties) ClearFileType() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_FileType = nil
+}
+
+func (x *FileUploadedProperties) ClearSizeBytes() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_SizeBytes = 0
+}
+
+type FileUploadedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	FileId    *string
+	FileName  *string
+	FileType  *string
+	SizeBytes *int64
+}
+
+func (b0 FileUploadedProperties_builder) Build() *FileUploadedProperties {
+	m0 := &FileUploadedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.FileId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
+		x.xxx_hidden_FileId = b.FileId
+	}
+	if b.FileName != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
+		x.xxx_hidden_FileName = b.FileName
+	}
+	if b.FileType != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
+		x.xxx_hidden_FileType = b.FileType
+	}
+	if b.SizeBytes != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 4)
+		x.xxx_hidden_SizeBytes = *b.SizeBytes
+	}
+	return m0
+}
+
 type FileDownloadedProperties struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	FileId        *string                `protobuf:"bytes,1,opt,name=file_id,json=fileId" json:"file_id,omitempty"`
-	FileName      *string                `protobuf:"bytes,2,opt,name=file_name,json=fileName" json:"file_name,omitempty"`
-	FileType      *string                `protobuf:"bytes,3,opt,name=file_type,json=fileType" json:"file_type,omitempty"`
-	SizeBytes     *int64                 `protobuf:"varint,4,opt,name=size_bytes,json=sizeBytes" json:"size_bytes,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_FileId      *string                `protobuf:"bytes,1,opt,name=file_id,json=fileId"`
+	xxx_hidden_FileName    *string                `protobuf:"bytes,2,opt,name=file_name,json=fileName"`
+	xxx_hidden_FileType    *string                `protobuf:"bytes,3,opt,name=file_type,json=fileType"`
+	xxx_hidden_SizeBytes   int64                  `protobuf:"varint,4,opt,name=size_bytes,json=sizeBytes"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *FileDownloadedProperties) Reset() {
@@ -125,45 +232,151 @@ func (x *FileDownloadedProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use FileDownloadedProperties.ProtoReflect.Descriptor instead.
-func (*FileDownloadedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_file_events_proto_rawDescGZIP(), []int{1}
-}
-
 func (x *FileDownloadedProperties) GetFileId() string {
-	if x != nil && x.FileId != nil {
-		return *x.FileId
+	if x != nil {
+		if x.xxx_hidden_FileId != nil {
+			return *x.xxx_hidden_FileId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *FileDownloadedProperties) GetFileName() string {
-	if x != nil && x.FileName != nil {
-		return *x.FileName
+	if x != nil {
+		if x.xxx_hidden_FileName != nil {
+			return *x.xxx_hidden_FileName
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *FileDownloadedProperties) GetFileType() string {
-	if x != nil && x.FileType != nil {
-		return *x.FileType
+	if x != nil {
+		if x.xxx_hidden_FileType != nil {
+			return *x.xxx_hidden_FileType
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *FileDownloadedProperties) GetSizeBytes() int64 {
-	if x != nil && x.SizeBytes != nil {
-		return *x.SizeBytes
+	if x != nil {
+		return x.xxx_hidden_SizeBytes
 	}
 	return 0
 }
 
+func (x *FileDownloadedProperties) SetFileId(v string) {
+	x.xxx_hidden_FileId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
+}
+
+func (x *FileDownloadedProperties) SetFileName(v string) {
+	x.xxx_hidden_FileName = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
+}
+
+func (x *FileDownloadedProperties) SetFileType(v string) {
+	x.xxx_hidden_FileType = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+}
+
+func (x *FileDownloadedProperties) SetSizeBytes(v int64) {
+	x.xxx_hidden_SizeBytes = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 4)
+}
+
+func (x *FileDownloadedProperties) HasFileId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *FileDownloadedProperties) HasFileName() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *FileDownloadedProperties) HasFileType() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *FileDownloadedProperties) HasSizeBytes() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *FileDownloadedProperties) ClearFileId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_FileId = nil
+}
+
+func (x *FileDownloadedProperties) ClearFileName() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_FileName = nil
+}
+
+func (x *FileDownloadedProperties) ClearFileType() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_FileType = nil
+}
+
+func (x *FileDownloadedProperties) ClearSizeBytes() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_SizeBytes = 0
+}
+
+type FileDownloadedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	FileId    *string
+	FileName  *string
+	FileType  *string
+	SizeBytes *int64
+}
+
+func (b0 FileDownloadedProperties_builder) Build() *FileDownloadedProperties {
+	m0 := &FileDownloadedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.FileId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
+		x.xxx_hidden_FileId = b.FileId
+	}
+	if b.FileName != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
+		x.xxx_hidden_FileName = b.FileName
+	}
+	if b.FileType != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
+		x.xxx_hidden_FileType = b.FileType
+	}
+	if b.SizeBytes != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 4)
+		x.xxx_hidden_SizeBytes = *b.SizeBytes
+	}
+	return m0
+}
+
 type ExportStartedProperties struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ExportId      *string                `protobuf:"bytes,1,opt,name=export_id,json=exportId" json:"export_id,omitempty"`
-	ExportType    *string                `protobuf:"bytes,2,opt,name=export_type,json=exportType" json:"export_type,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_ExportId    *string                `protobuf:"bytes,1,opt,name=export_id,json=exportId"`
+	xxx_hidden_ExportType  *string                `protobuf:"bytes,2,opt,name=export_type,json=exportType"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *ExportStartedProperties) Reset() {
@@ -191,32 +404,91 @@ func (x *ExportStartedProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ExportStartedProperties.ProtoReflect.Descriptor instead.
-func (*ExportStartedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_file_events_proto_rawDescGZIP(), []int{2}
-}
-
 func (x *ExportStartedProperties) GetExportId() string {
-	if x != nil && x.ExportId != nil {
-		return *x.ExportId
+	if x != nil {
+		if x.xxx_hidden_ExportId != nil {
+			return *x.xxx_hidden_ExportId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ExportStartedProperties) GetExportType() string {
-	if x != nil && x.ExportType != nil {
-		return *x.ExportType
+	if x != nil {
+		if x.xxx_hidden_ExportType != nil {
+			return *x.xxx_hidden_ExportType
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *ExportStartedProperties) SetExportId(v string) {
+	x.xxx_hidden_ExportId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *ExportStartedProperties) SetExportType(v string) {
+	x.xxx_hidden_ExportType = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *ExportStartedProperties) HasExportId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *ExportStartedProperties) HasExportType() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *ExportStartedProperties) ClearExportId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_ExportId = nil
+}
+
+func (x *ExportStartedProperties) ClearExportType() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_ExportType = nil
+}
+
+type ExportStartedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	ExportId   *string
+	ExportType *string
+}
+
+func (b0 ExportStartedProperties_builder) Build() *ExportStartedProperties {
+	m0 := &ExportStartedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.ExportId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_ExportId = b.ExportId
+	}
+	if b.ExportType != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_ExportType = b.ExportType
+	}
+	return m0
+}
+
 type ExportCompletedProperties struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ExportId      *string                `protobuf:"bytes,1,opt,name=export_id,json=exportId" json:"export_id,omitempty"`
-	ExportType    *string                `protobuf:"bytes,2,opt,name=export_type,json=exportType" json:"export_type,omitempty"`
-	SizeBytes     *int64                 `protobuf:"varint,3,opt,name=size_bytes,json=sizeBytes" json:"size_bytes,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_ExportId    *string                `protobuf:"bytes,1,opt,name=export_id,json=exportId"`
+	xxx_hidden_ExportType  *string                `protobuf:"bytes,2,opt,name=export_type,json=exportType"`
+	xxx_hidden_SizeBytes   int64                  `protobuf:"varint,3,opt,name=size_bytes,json=sizeBytes"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *ExportCompletedProperties) Reset() {
@@ -244,30 +516,109 @@ func (x *ExportCompletedProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ExportCompletedProperties.ProtoReflect.Descriptor instead.
-func (*ExportCompletedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_file_events_proto_rawDescGZIP(), []int{3}
-}
-
 func (x *ExportCompletedProperties) GetExportId() string {
-	if x != nil && x.ExportId != nil {
-		return *x.ExportId
+	if x != nil {
+		if x.xxx_hidden_ExportId != nil {
+			return *x.xxx_hidden_ExportId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ExportCompletedProperties) GetExportType() string {
-	if x != nil && x.ExportType != nil {
-		return *x.ExportType
+	if x != nil {
+		if x.xxx_hidden_ExportType != nil {
+			return *x.xxx_hidden_ExportType
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ExportCompletedProperties) GetSizeBytes() int64 {
-	if x != nil && x.SizeBytes != nil {
-		return *x.SizeBytes
+	if x != nil {
+		return x.xxx_hidden_SizeBytes
 	}
 	return 0
+}
+
+func (x *ExportCompletedProperties) SetExportId(v string) {
+	x.xxx_hidden_ExportId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
+}
+
+func (x *ExportCompletedProperties) SetExportType(v string) {
+	x.xxx_hidden_ExportType = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+}
+
+func (x *ExportCompletedProperties) SetSizeBytes(v int64) {
+	x.xxx_hidden_SizeBytes = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 3)
+}
+
+func (x *ExportCompletedProperties) HasExportId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *ExportCompletedProperties) HasExportType() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *ExportCompletedProperties) HasSizeBytes() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *ExportCompletedProperties) ClearExportId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_ExportId = nil
+}
+
+func (x *ExportCompletedProperties) ClearExportType() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_ExportType = nil
+}
+
+func (x *ExportCompletedProperties) ClearSizeBytes() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_SizeBytes = 0
+}
+
+type ExportCompletedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	ExportId   *string
+	ExportType *string
+	SizeBytes  *int64
+}
+
+func (b0 ExportCompletedProperties_builder) Build() *ExportCompletedProperties {
+	m0 := &ExportCompletedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.ExportId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
+		x.xxx_hidden_ExportId = b.ExportId
+	}
+	if b.ExportType != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
+		x.xxx_hidden_ExportType = b.ExportType
+	}
+	if b.SizeBytes != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 3)
+		x.xxx_hidden_SizeBytes = *b.SizeBytes
+	}
+	return m0
 }
 
 var File_common_events_v1_file_events_proto protoreflect.FileDescriptor
@@ -296,19 +647,7 @@ const file_common_events_v1_file_events_proto_rawDesc = "" +
 	"\vexport_type\x18\x02 \x01(\tR\n" +
 	"exportType\x12&\n" +
 	"\n" +
-	"size_bytes\x18\x03 \x01(\x03B\a\xbaH\x04\"\x02(\x00R\tsizeBytes:\x14\x82\xb5\x18\x10export_completedBJZHgithub.com/pug-sh/pug/internal/gen/proto/common/events/v1;commoneventsv1b\beditionsp\xe8\a"
-
-var (
-	file_common_events_v1_file_events_proto_rawDescOnce sync.Once
-	file_common_events_v1_file_events_proto_rawDescData []byte
-)
-
-func file_common_events_v1_file_events_proto_rawDescGZIP() []byte {
-	file_common_events_v1_file_events_proto_rawDescOnce.Do(func() {
-		file_common_events_v1_file_events_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_common_events_v1_file_events_proto_rawDesc), len(file_common_events_v1_file_events_proto_rawDesc)))
-	})
-	return file_common_events_v1_file_events_proto_rawDescData
-}
+	"size_bytes\x18\x03 \x01(\x03B\a\xbaH\x04\"\x02(\x00R\tsizeBytes:\x14\x82\xb5\x18\x10export_completedBTZHgithub.com/pug-sh/pug/internal/gen/proto/common/events/v1;commoneventsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_common_events_v1_file_events_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
 var file_common_events_v1_file_events_proto_goTypes = []any{

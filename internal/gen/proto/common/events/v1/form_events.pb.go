@@ -11,7 +11,6 @@ import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
-	sync "sync"
 	unsafe "unsafe"
 )
 
@@ -23,11 +22,13 @@ const (
 )
 
 type FormStartProperties struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	FormId        *string                `protobuf:"bytes,1,opt,name=form_id,json=formId" json:"form_id,omitempty"`
-	FormName      *string                `protobuf:"bytes,2,opt,name=form_name,json=formName" json:"form_name,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_FormId      *string                `protobuf:"bytes,1,opt,name=form_id,json=formId"`
+	xxx_hidden_FormName    *string                `protobuf:"bytes,2,opt,name=form_name,json=formName"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *FormStartProperties) Reset() {
@@ -55,32 +56,91 @@ func (x *FormStartProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use FormStartProperties.ProtoReflect.Descriptor instead.
-func (*FormStartProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_form_events_proto_rawDescGZIP(), []int{0}
-}
-
 func (x *FormStartProperties) GetFormId() string {
-	if x != nil && x.FormId != nil {
-		return *x.FormId
+	if x != nil {
+		if x.xxx_hidden_FormId != nil {
+			return *x.xxx_hidden_FormId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *FormStartProperties) GetFormName() string {
-	if x != nil && x.FormName != nil {
-		return *x.FormName
+	if x != nil {
+		if x.xxx_hidden_FormName != nil {
+			return *x.xxx_hidden_FormName
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *FormStartProperties) SetFormId(v string) {
+	x.xxx_hidden_FormId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *FormStartProperties) SetFormName(v string) {
+	x.xxx_hidden_FormName = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *FormStartProperties) HasFormId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *FormStartProperties) HasFormName() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *FormStartProperties) ClearFormId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_FormId = nil
+}
+
+func (x *FormStartProperties) ClearFormName() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_FormName = nil
+}
+
+type FormStartProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	FormId   *string
+	FormName *string
+}
+
+func (b0 FormStartProperties_builder) Build() *FormStartProperties {
+	m0 := &FormStartProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.FormId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_FormId = b.FormId
+	}
+	if b.FormName != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_FormName = b.FormName
+	}
+	return m0
+}
+
 type FormSubmitProperties struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	FormId        *string                `protobuf:"bytes,1,opt,name=form_id,json=formId" json:"form_id,omitempty"`
-	FormName      *string                `protobuf:"bytes,2,opt,name=form_name,json=formName" json:"form_name,omitempty"`
-	Action        *string                `protobuf:"bytes,3,opt,name=action" json:"action,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_FormId      *string                `protobuf:"bytes,1,opt,name=form_id,json=formId"`
+	xxx_hidden_FormName    *string                `protobuf:"bytes,2,opt,name=form_name,json=formName"`
+	xxx_hidden_Action      *string                `protobuf:"bytes,3,opt,name=action"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *FormSubmitProperties) Reset() {
@@ -108,30 +168,112 @@ func (x *FormSubmitProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use FormSubmitProperties.ProtoReflect.Descriptor instead.
-func (*FormSubmitProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_form_events_proto_rawDescGZIP(), []int{1}
-}
-
 func (x *FormSubmitProperties) GetFormId() string {
-	if x != nil && x.FormId != nil {
-		return *x.FormId
+	if x != nil {
+		if x.xxx_hidden_FormId != nil {
+			return *x.xxx_hidden_FormId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *FormSubmitProperties) GetFormName() string {
-	if x != nil && x.FormName != nil {
-		return *x.FormName
+	if x != nil {
+		if x.xxx_hidden_FormName != nil {
+			return *x.xxx_hidden_FormName
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *FormSubmitProperties) GetAction() string {
-	if x != nil && x.Action != nil {
-		return *x.Action
+	if x != nil {
+		if x.xxx_hidden_Action != nil {
+			return *x.xxx_hidden_Action
+		}
+		return ""
 	}
 	return ""
+}
+
+func (x *FormSubmitProperties) SetFormId(v string) {
+	x.xxx_hidden_FormId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
+}
+
+func (x *FormSubmitProperties) SetFormName(v string) {
+	x.xxx_hidden_FormName = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+}
+
+func (x *FormSubmitProperties) SetAction(v string) {
+	x.xxx_hidden_Action = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 3)
+}
+
+func (x *FormSubmitProperties) HasFormId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *FormSubmitProperties) HasFormName() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *FormSubmitProperties) HasAction() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *FormSubmitProperties) ClearFormId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_FormId = nil
+}
+
+func (x *FormSubmitProperties) ClearFormName() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_FormName = nil
+}
+
+func (x *FormSubmitProperties) ClearAction() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_Action = nil
+}
+
+type FormSubmitProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	FormId   *string
+	FormName *string
+	Action   *string
+}
+
+func (b0 FormSubmitProperties_builder) Build() *FormSubmitProperties {
+	m0 := &FormSubmitProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.FormId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
+		x.xxx_hidden_FormId = b.FormId
+	}
+	if b.FormName != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
+		x.xxx_hidden_FormName = b.FormName
+	}
+	if b.Action != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 3)
+		x.xxx_hidden_Action = b.Action
+	}
+	return m0
 }
 
 var File_common_events_v1_form_events_proto protoreflect.FileDescriptor
@@ -146,19 +288,7 @@ const file_common_events_v1_form_events_proto_rawDesc = "" +
 	"\x14FormSubmitProperties\x12\x1f\n" +
 	"\aform_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x06formId\x12\x1b\n" +
 	"\tform_name\x18\x02 \x01(\tR\bformName\x12\x16\n" +
-	"\x06action\x18\x03 \x01(\tR\x06action:\x0f\x82\xb5\x18\vform_submitBJZHgithub.com/pug-sh/pug/internal/gen/proto/common/events/v1;commoneventsv1b\beditionsp\xe8\a"
-
-var (
-	file_common_events_v1_form_events_proto_rawDescOnce sync.Once
-	file_common_events_v1_form_events_proto_rawDescData []byte
-)
-
-func file_common_events_v1_form_events_proto_rawDescGZIP() []byte {
-	file_common_events_v1_form_events_proto_rawDescOnce.Do(func() {
-		file_common_events_v1_form_events_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_common_events_v1_form_events_proto_rawDesc), len(file_common_events_v1_form_events_proto_rawDesc)))
-	})
-	return file_common_events_v1_form_events_proto_rawDescData
-}
+	"\x06action\x18\x03 \x01(\tR\x06action:\x0f\x82\xb5\x18\vform_submitBTZHgithub.com/pug-sh/pug/internal/gen/proto/common/events/v1;commoneventsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_common_events_v1_form_events_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
 var file_common_events_v1_form_events_proto_goTypes = []any{

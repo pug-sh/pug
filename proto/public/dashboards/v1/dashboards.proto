@@ -1,10 +1,16 @@
-edition = "2023";
+edition = "2024";
 package public.dashboards.v1;
 
 import "buf/validate/validate.proto";
 import "common/v1/time.proto";
 import "dashboard/dashboards/v1/dashboards.proto";
 import "shared/insights/v1/insights.proto";
+import option "google/protobuf/cpp_features.proto";
+
+option features.default_symbol_visibility = STRICT;
+option features.enforce_naming_style = STYLE2026;
+option features.(pb.cpp).string_type = STRING;
+option features.(pb.cpp).enum_name_uses_string_view = false;
 
 option go_package = "github.com/pug-sh/pug/internal/gen/proto/public/dashboards/v1;publicdashboardsv1";
 
@@ -12,7 +18,7 @@ service SharedDashboardsService {
   rpc Query(SharedDashboardsServiceQueryRequest) returns (SharedDashboardsServiceQueryResponse) {}
 }
 
-message SharedDashboardsServiceQueryRequest {
+export message SharedDashboardsServiceQueryRequest {
   option (buf.validate.message).cel = {
     id: "query_shared_dashboard_request.valid_time_range_override"
     message: "time_range override must have from < to"
@@ -24,7 +30,7 @@ message SharedDashboardsServiceQueryRequest {
   shared.insights.v1.Granularity granularity = 3 [(buf.validate.field).enum.defined_only = true];
 }
 
-message SharedDashboardsServiceQueryResponse {
+export message SharedDashboardsServiceQueryResponse {
   dashboard.dashboards.v1.RenderedDashboard dashboard = 1;
   // The shared project's IANA reporting timezone, which the tiles were bucketed in and
   // a public viewer has no project to read. Empty: an older project that names no

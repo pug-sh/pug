@@ -157,7 +157,7 @@ func TestHandlerOptions_orgRPCNamesOnlyAuthorizedOrg(t *testing.T) {
 			}, handler)
 
 			_, err := orgsv1connect.NewOrgsServiceClient(srv.Client(), srv.URL).
-				ListMembers(context.Background(), connect.NewRequest(&orgsv1.ListMembersRequest{OrgId: proto.String("org-9")}))
+				ListMembers(context.Background(), connect.NewRequest(orgsv1.ListMembersRequest_builder{OrgId: proto.String("org-9")}.Build()))
 			if connect.CodeOf(err) != tt.wantCode {
 				t.Fatalf("code = %v, want %v", connect.CodeOf(err), tt.wantCode)
 			}
@@ -192,7 +192,7 @@ func TestHandlerOptions_canceledRequestIsNotAServerError(t *testing.T) {
 		}))
 
 	_, err := orgsv1connect.NewOrgsServiceClient(srv.Client(), srv.URL).
-		ListMembers(context.Background(), connect.NewRequest(&orgsv1.ListMembersRequest{OrgId: proto.String("org-9")}))
+		ListMembers(context.Background(), connect.NewRequest(orgsv1.ListMembersRequest_builder{OrgId: proto.String("org-9")}.Build()))
 	if connect.CodeOf(err) != connect.CodeCanceled {
 		t.Fatalf("code = %v, want Canceled", connect.CodeOf(err))
 	}

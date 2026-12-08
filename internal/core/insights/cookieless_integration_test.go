@@ -21,15 +21,15 @@ import (
 // clTrendsReq mirrors rollupParityTrendsReq's day-aligned window without a
 // breakdown: one page_view event with the given aggregation over 2024-01-01..04.
 func clTrendsReq(agg insightsv1.AggregationType, include bool) *insightsv1.QueryRequest {
-	return &insightsv1.QueryRequest{
-		Spec: &insightsv1.InsightQuerySpec{
+	return insightsv1.QueryRequest_builder{
+		Spec: insightsv1.InsightQuerySpec_builder{
 			InsightType:       insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(),
-			Events:            []*insightsv1.EventQuery{{Event: &commonv1.EventFilter{Kind: proto.String("page_view")}, Aggregation: agg.Enum()}},
+			Events:            []*insightsv1.EventQuery{insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build(), Aggregation: agg.Enum()}.Build()},
 			IncludeCookieless: proto.Bool(include),
-		},
-		TimeRange:   &commonv1.TimeRange{From: timestamppb.New(time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)), To: timestamppb.New(time.Date(2024, 1, 4, 0, 0, 0, 0, time.UTC))},
+		}.Build(),
+		TimeRange:   commonv1.TimeRange_builder{From: timestamppb.New(time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)), To: timestamppb.New(time.Date(2024, 1, 4, 0, 0, 0, 0, time.UTC))}.Build(),
 		Granularity: insightsv1.Granularity_GRANULARITY_DAY.Enum(),
-	}
+	}.Build()
 }
 
 func sumTrendsValues(resp *insightsv1.QueryResponse) float64 {
@@ -44,7 +44,7 @@ func sumTrendsValues(resp *insightsv1.QueryResponse) float64 {
 
 // TestIntegrationCookieless proves the exclusion end to end through real
 // ClickHouse (migration 011 applied by testutil): the derived counts, the
-// toggle, and rollup↔raw parity in both toggle states.
+// toggle, and rollup vs raw parity in both toggle states.
 func TestIntegrationCookieless(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
@@ -105,7 +105,7 @@ func TestIntegrationCookieless(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		// Consented only: 3 events / 2 users = 1.5 — a mixed-population ratio
+		// Consented only: 3 events / 2 users = 1.5; a mixed-population ratio
 		// (5/2 or 5/4) would prove numerator and denominator diverged.
 		if got := sumTrendsValues(resp); got != 1.5 {
 			t.Errorf("PER_USER_AVG = %v, want 1.5 (3 consented events / 2 consented users)", got)
@@ -141,7 +141,7 @@ func TestIntegrationCookieless(t *testing.T) {
 
 	t.Run("funnel_excludes_cookieless_sequences", func(t *testing.T) {
 		// One consented and one cookieless visitor each complete
-		// view_item -> buy_item within the window.
+		// view_item then buy_item within the window.
 		for _, id := range []string{"anon-funnel", cookieless.IDPrefix + "vf"} {
 			for i, kind := range []string{"view_item", "buy_item"} {
 				if err := insertAutoEvent(ctx, ch.Conn, projectID, uuid.NewString(),
@@ -150,16 +150,16 @@ func TestIntegrationCookieless(t *testing.T) {
 				}
 			}
 		}
-		req := &insightsv1.QueryRequest{
-			Spec: &insightsv1.InsightQuerySpec{
+		req := insightsv1.QueryRequest_builder{
+			Spec: insightsv1.InsightQuerySpec_builder{
 				InsightType: insightsv1.InsightType_INSIGHT_TYPE_FUNNEL.Enum(),
 				Events: []*insightsv1.EventQuery{
-					{Event: &commonv1.EventFilter{Kind: proto.String("view_item")}},
-					{Event: &commonv1.EventFilter{Kind: proto.String("buy_item")}},
+					insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("view_item")}.Build()}.Build(),
+					insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("buy_item")}.Build()}.Build(),
 				},
-			},
-			TimeRange: &commonv1.TimeRange{From: timestamppb.New(time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)), To: timestamppb.New(time.Date(2024, 1, 4, 0, 0, 0, 0, time.UTC))},
-		}
+			}.Build(),
+			TimeRange: commonv1.TimeRange_builder{From: timestamppb.New(time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)), To: timestamppb.New(time.Date(2024, 1, 4, 0, 0, 0, 0, time.UTC))}.Build(),
+		}.Build()
 
 		q, err := insights.BuildFunnelCountsQuery(req, projectID)
 		if err != nil {
@@ -176,7 +176,7 @@ func TestIntegrationCookieless(t *testing.T) {
 			t.Errorf("funnel steps = (%v, %v), want (1, 1): only the consented visitor sequences", rows[0].Value, rows[1].Value)
 		}
 
-		req.Spec.IncludeCookieless = proto.Bool(true)
+		req.GetSpec().SetIncludeCookieless(true)
 		q, err = insights.BuildFunnelCountsQuery(req, projectID)
 		if err != nil {
 			t.Fatal(err)
@@ -202,7 +202,7 @@ func TestIntegrationCookieless(t *testing.T) {
 // that swap maximally visible: C01..C10 carry only cookieless traffic (high
 // event volume, zero consented users) while C11/C12 carry only consented
 // traffic (low volume, real users). Ranked over all traffic the top-10 is
-// C01..C10; ranked over consented-only it is C11/C12 — disjoint, so a
+// C01..C10; ranked over consented-only it is C11/C12: disjoint, so a
 // regression cannot squeak through on a tie.
 //
 // Note WHAT gets corrupted: the page_view series is TOTAL and carries no
@@ -241,27 +241,27 @@ func TestIntegrationRollupBreakdownOrderIndependent(t *testing.T) {
 		seed(c, "anon-"+c, "signup", 1)
 	}
 
-	pv := &insightsv1.EventQuery{
-		Event:       &commonv1.EventFilter{Kind: proto.String("page_view")},
+	pv := insightsv1.EventQuery_builder{
+		Event:       commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build(),
 		Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum(),
-	}
-	su := &insightsv1.EventQuery{
-		Event:       &commonv1.EventFilter{Kind: proto.String("signup")},
+	}.Build()
+	su := insightsv1.EventQuery_builder{
+		Event:       commonv1.EventFilter_builder{Kind: proto.String("signup")}.Build(),
 		Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS.Enum(),
-	}
+	}.Build()
 	req := func(events ...*insightsv1.EventQuery) *insightsv1.QueryRequest {
-		return &insightsv1.QueryRequest{
-			Spec: &insightsv1.InsightQuerySpec{
+		return insightsv1.QueryRequest_builder{
+			Spec: insightsv1.InsightQuerySpec_builder{
 				InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(),
 				Events:      events,
-				Breakdowns:  []*insightsv1.Breakdown{{Property: proto.String("$country")}},
-			},
-			TimeRange: &commonv1.TimeRange{
+				Breakdowns:  []*insightsv1.Breakdown{insightsv1.Breakdown_builder{Property: proto.String("$country")}.Build()},
+			}.Build(),
+			TimeRange: commonv1.TimeRange_builder{
 				From: timestamppb.New(time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)),
 				To:   timestamppb.New(time.Date(2024, 1, 4, 0, 0, 0, 0, time.UTC)),
-			},
+			}.Build(),
 			Granularity: insightsv1.Granularity_GRANULARITY_DAY.Enum(),
-		}
+		}.Build()
 	}
 
 	// totals maps "<kind>|<breakdown value>" to the series total. Values, not
@@ -296,7 +296,7 @@ func TestIntegrationRollupBreakdownOrderIndependent(t *testing.T) {
 	// Positive checks, so the equality above cannot pass by both sides being
 	// equally wrong. page_view's $others is the discriminator: ranked over ALL
 	// traffic only C11+C12 fold into it (1+1=2). Had it ranked over the
-	// consented-only population — what events[0]=UNIQUE_USERS used to impose —
+	// consented-only population (what events[0]=UNIQUE_USERS used to impose),
 	// C01..C10 would fold instead and $others would total 30.
 	if got := forward["page_view|$others"]; got != 2 {
 		t.Errorf("page_view $others = %v, want 2 (only consented-only C11+C12 fold); "+

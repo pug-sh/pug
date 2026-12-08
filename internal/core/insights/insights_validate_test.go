@@ -18,7 +18,7 @@ import (
 
 // hasRule returns true if err is a *protovalidate.ValidationError and any of
 // its violations has a rule id containing the given substring. Returns false
-// for any other error type — strict matching prevents accidental false-positive
+// for any other error type: strict matching prevents accidental false-positive
 // matches against CEL compile-time diagnostics that may embed rule ids verbatim.
 func hasRule(err error, ruleSubstring string) bool {
 	var ve *protovalidate.ValidationError
@@ -41,63 +41,63 @@ var validQueryAnchor = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 // The TimeRange is anchored to a fixed time so tests that don't override it
 // remain deterministic across runs.
 func validQueryRequest() *insightsv1.QueryRequest {
-	return &insightsv1.QueryRequest{
-		Spec: &insightsv1.InsightQuerySpec{
+	return insightsv1.QueryRequest_builder{
+		Spec: insightsv1.InsightQuerySpec_builder{
 			InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(),
-			Events: []*insightsv1.EventQuery{{
-				Event: &commonv1.EventFilter{Kind: proto.String("page_view")},
-			}},
-		},
+			Events: []*insightsv1.EventQuery{insightsv1.EventQuery_builder{
+				Event: commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build(),
+			}.Build()},
+		}.Build(),
 		Granularity: insightsv1.Granularity_GRANULARITY_DAY.Enum(),
-		TimeRange: &commonv1.TimeRange{
+		TimeRange: commonv1.TimeRange_builder{
 			From: timestamppb.New(validQueryAnchor),
 			To:   timestamppb.New(validQueryAnchor.Add(24 * time.Hour)),
-		},
-	}
+		}.Build(),
+	}.Build()
 }
 
 func validUserFlowQueryRequest() *insightsv1.QueryRequest {
-	return &insightsv1.QueryRequest{
-		Spec: &insightsv1.InsightQuerySpec{
+	return insightsv1.QueryRequest_builder{
+		Spec: insightsv1.InsightQuerySpec_builder{
 			InsightType: insightsv1.InsightType_INSIGHT_TYPE_USER_FLOW.Enum(),
 			UserFlow:    &insightsv1.UserFlowQuery{},
-		},
+		}.Build(),
 		Granularity: insightsv1.Granularity_GRANULARITY_DAY.Enum(),
-		TimeRange: &commonv1.TimeRange{
+		TimeRange: commonv1.TimeRange_builder{
 			From: timestamppb.New(validQueryAnchor),
 			To:   timestamppb.New(validQueryAnchor.Add(24 * time.Hour)),
-		},
-	}
+		}.Build(),
+	}.Build()
 }
 
 func validTopKQueryRequest() *insightsv1.QueryRequest {
-	return &insightsv1.QueryRequest{
-		Spec: &insightsv1.InsightQuerySpec{
+	return insightsv1.QueryRequest_builder{
+		Spec: insightsv1.InsightQuerySpec_builder{
 			InsightType: insightsv1.InsightType_INSIGHT_TYPE_TOP_K.Enum(),
-			TopK: &insightsv1.TopKQuery{
+			TopK: insightsv1.TopKQuery_builder{
 				Dimension: insightsv1.TopKQuery_DIMENSION_EVENT_KIND.Enum(),
-			},
-		},
+			}.Build(),
+		}.Build(),
 		Granularity: insightsv1.Granularity_GRANULARITY_DAY.Enum(),
-		TimeRange: &commonv1.TimeRange{
+		TimeRange: commonv1.TimeRange_builder{
 			From: timestamppb.New(validQueryAnchor),
 			To:   timestamppb.New(validQueryAnchor.Add(24 * time.Hour)),
-		},
-	}
+		}.Build(),
+	}.Build()
 }
 
 func validMapQueryRequest() *insightsv1.QueryRequest {
-	return &insightsv1.QueryRequest{
-		Spec: &insightsv1.InsightQuerySpec{
+	return insightsv1.QueryRequest_builder{
+		Spec: insightsv1.InsightQuerySpec_builder{
 			InsightType: insightsv1.InsightType_INSIGHT_TYPE_MAP.Enum(),
 			Map:         &insightsv1.MapQuery{},
-		},
+		}.Build(),
 		Granularity: insightsv1.Granularity_GRANULARITY_DAY.Enum(),
-		TimeRange: &commonv1.TimeRange{
+		TimeRange: commonv1.TimeRange_builder{
 			From: timestamppb.New(validQueryAnchor),
 			To:   timestamppb.New(validQueryAnchor.Add(24 * time.Hour)),
-		},
-	}
+		}.Build(),
+	}.Build()
 }
 
 // TestInsightTypeValidation exercises the required + defined_only constraints on InsightType.
@@ -129,7 +129,7 @@ func TestInsightTypeValidation(t *testing.T) {
 			if tt.insightType == insightsv1.InsightType_INSIGHT_TYPE_MAP {
 				req = validMapQueryRequest()
 			}
-			req.Spec.InsightType = tt.insightType.Enum()
+			req.GetSpec().SetInsightType(tt.insightType)
 			err := protovalidate.Validate(req)
 			if tt.wantErr && err == nil {
 				t.Error("expected validation error, got nil")
@@ -155,8 +155,8 @@ func TestQueryRequest_FunnelRetentionRequireEvents(t *testing.T) {
 		{name: "retention_zero_events_rejected", insightType: insightsv1.InsightType_INSIGHT_TYPE_RETENTION, events: nil, wantErr: true},
 		{name: "trends_zero_events_accepted", insightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS, events: nil, wantErr: false},
 		{name: "user_flow_zero_events_accepted", insightType: insightsv1.InsightType_INSIGHT_TYPE_USER_FLOW, events: nil, wantErr: false},
-		{name: "funnel_one_event_accepted", insightType: insightsv1.InsightType_INSIGHT_TYPE_FUNNEL, events: []*insightsv1.EventQuery{{Event: &commonv1.EventFilter{Kind: proto.String("signup")}}}, wantErr: false},
-		{name: "retention_one_event_accepted", insightType: insightsv1.InsightType_INSIGHT_TYPE_RETENTION, events: []*insightsv1.EventQuery{{Event: &commonv1.EventFilter{Kind: proto.String("signup")}}}, wantErr: false},
+		{name: "funnel_one_event_accepted", insightType: insightsv1.InsightType_INSIGHT_TYPE_FUNNEL, events: []*insightsv1.EventQuery{insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("signup")}.Build()}.Build()}, wantErr: false},
+		{name: "retention_one_event_accepted", insightType: insightsv1.InsightType_INSIGHT_TYPE_RETENTION, events: []*insightsv1.EventQuery{insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("signup")}.Build()}.Build()}, wantErr: false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -164,8 +164,8 @@ func TestQueryRequest_FunnelRetentionRequireEvents(t *testing.T) {
 			if tt.insightType == insightsv1.InsightType_INSIGHT_TYPE_USER_FLOW {
 				req = validUserFlowQueryRequest()
 			}
-			req.Spec.InsightType = tt.insightType.Enum()
-			req.Spec.Events = tt.events
+			req.GetSpec().SetInsightType(tt.insightType)
+			req.GetSpec().SetEvents(tt.events)
 			err := protovalidate.Validate(req)
 			if tt.wantErr {
 				if err == nil {
@@ -187,9 +187,9 @@ func TestQueryRequest_FunnelRetentionRequireEvents(t *testing.T) {
 func TestUserFlowQueryValidation(t *testing.T) {
 	t.Run("property_requires_node_property", func(t *testing.T) {
 		req := validUserFlowQueryRequest()
-		req.Spec.UserFlow = &insightsv1.UserFlowQuery{
+		req.GetSpec().SetUserFlow(insightsv1.UserFlowQuery_builder{
 			NodeKind: insightsv1.UserFlowQuery_NODE_KIND_PROPERTY.Enum(),
-		}
+		}.Build())
 		err := protovalidate.Validate(req)
 		if err == nil {
 			t.Fatal("expected validation error, got nil")
@@ -207,7 +207,7 @@ func TestUserFlowQueryValidation(t *testing.T) {
 
 	t.Run("user_flow_rejects_events", func(t *testing.T) {
 		req := validUserFlowQueryRequest()
-		req.Spec.Events = []*insightsv1.EventQuery{{Event: &commonv1.EventFilter{Kind: proto.String("page_view")}}}
+		req.GetSpec().SetEvents([]*insightsv1.EventQuery{insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build()}.Build()})
 		err := protovalidate.Validate(req)
 		if err == nil {
 			t.Fatal("expected validation error, got nil")
@@ -219,15 +219,15 @@ func TestUserFlowQueryValidation(t *testing.T) {
 
 	t.Run("user_flow_required_when_insight_type_is_user_flow", func(t *testing.T) {
 		req := validUserFlowQueryRequest()
-		req.Spec.UserFlow = nil
+		req.GetSpec().ClearUserFlow()
 		if err := protovalidate.Validate(req); !hasRule(err, "user_flow_required") {
 			t.Errorf("expected user_flow_required, got: %v", err)
 		}
 	})
 
 	t.Run("user_flow_only_for_user_flow_insight_type", func(t *testing.T) {
-		req := validQueryRequest() // TRENDS with events — otherwise valid
-		req.Spec.UserFlow = &insightsv1.UserFlowQuery{}
+		req := validQueryRequest() // TRENDS with events, otherwise valid
+		req.GetSpec().SetUserFlow(&insightsv1.UserFlowQuery{})
 		if err := protovalidate.Validate(req); !hasRule(err, "user_flow_only_for_user_flow") {
 			t.Errorf("expected user_flow_only_for_user_flow, got: %v", err)
 		}
@@ -235,9 +235,9 @@ func TestUserFlowQueryValidation(t *testing.T) {
 
 	t.Run("user_flow_rejects_session", func(t *testing.T) {
 		req := validUserFlowQueryRequest()
-		req.Spec.Session = &insightsv1.SessionQuery{
+		req.GetSpec().SetSession(insightsv1.SessionQuery_builder{
 			Metric: insightsv1.SessionMetric_SESSION_METRIC_SESSIONS.Enum(),
-		}
+		}.Build())
 		if err := protovalidate.Validate(req); !hasRule(err, "user_flow_no_session") {
 			t.Errorf("expected user_flow_no_session, got: %v", err)
 		}
@@ -245,7 +245,7 @@ func TestUserFlowQueryValidation(t *testing.T) {
 
 	t.Run("user_flow_rejects_breakdowns", func(t *testing.T) {
 		req := validUserFlowQueryRequest()
-		req.Spec.Breakdowns = []*insightsv1.Breakdown{{Property: proto.String("$url")}}
+		req.GetSpec().SetBreakdowns([]*insightsv1.Breakdown{insightsv1.Breakdown_builder{Property: proto.String("$url")}.Build()})
 		if err := protovalidate.Validate(req); !hasRule(err, "user_flow_no_breakdowns") {
 			t.Errorf("expected user_flow_no_breakdowns, got: %v", err)
 		}
@@ -253,7 +253,7 @@ func TestUserFlowQueryValidation(t *testing.T) {
 
 	t.Run("user_flow_rejects_breakdown_limit", func(t *testing.T) {
 		req := validUserFlowQueryRequest()
-		req.Spec.BreakdownLimit = proto.Int32(5)
+		req.GetSpec().SetBreakdownLimit(5)
 		if err := protovalidate.Validate(req); !hasRule(err, "user_flow_no_breakdown_limit") {
 			t.Errorf("expected user_flow_no_breakdown_limit, got: %v", err)
 		}
@@ -261,10 +261,10 @@ func TestUserFlowQueryValidation(t *testing.T) {
 
 	t.Run("node_property_pattern_rejects_invalid_chars", func(t *testing.T) {
 		req := validUserFlowQueryRequest()
-		req.Spec.UserFlow = &insightsv1.UserFlowQuery{
+		req.GetSpec().SetUserFlow(insightsv1.UserFlowQuery_builder{
 			NodeKind:     insightsv1.UserFlowQuery_NODE_KIND_PROPERTY.Enum(),
 			NodeProperty: proto.String("bad prop"), // space is outside the field pattern
-		}
+		}.Build())
 		if err := protovalidate.Validate(req); err == nil {
 			t.Error("expected validation error for node_property containing a space")
 		}
@@ -275,24 +275,24 @@ func TestUserFlowQueryValidation(t *testing.T) {
 	rangeTests := []struct {
 		name string
 		mut  func(*insightsv1.UserFlowQuery)
-		rule string // "" => expect the request to be valid
+		rule string // if "", expect the request to be valid
 	}{
-		{"max_hops_unset_ok", func(q *insightsv1.UserFlowQuery) { q.MaxHops = proto.Int32(0) }, ""},
-		{"max_hops_min_ok", func(q *insightsv1.UserFlowQuery) { q.MaxHops = proto.Int32(1) }, ""},
-		{"max_hops_max_ok", func(q *insightsv1.UserFlowQuery) { q.MaxHops = proto.Int32(10) }, ""},
-		{"max_hops_over_max", func(q *insightsv1.UserFlowQuery) { q.MaxHops = proto.Int32(11) }, "user_flow_max_hops_range"},
-		{"max_nodes_under_min", func(q *insightsv1.UserFlowQuery) { q.MaxNodes = proto.Int32(1) }, "user_flow_max_nodes_range"},
-		{"max_nodes_min_ok", func(q *insightsv1.UserFlowQuery) { q.MaxNodes = proto.Int32(2) }, ""},
-		{"max_nodes_max_ok", func(q *insightsv1.UserFlowQuery) { q.MaxNodes = proto.Int32(50) }, ""},
-		{"max_nodes_over_max", func(q *insightsv1.UserFlowQuery) { q.MaxNodes = proto.Int32(51) }, "user_flow_max_nodes_range"},
-		{"max_links_min_ok", func(q *insightsv1.UserFlowQuery) { q.MaxLinks = proto.Int32(1) }, ""},
-		{"max_links_max_ok", func(q *insightsv1.UserFlowQuery) { q.MaxLinks = proto.Int32(500) }, ""},
-		{"max_links_over_max", func(q *insightsv1.UserFlowQuery) { q.MaxLinks = proto.Int32(501) }, "user_flow_max_links_range"},
+		{"max_hops_unset_ok", func(q *insightsv1.UserFlowQuery) { q.SetMaxHops(0) }, ""},
+		{"max_hops_min_ok", func(q *insightsv1.UserFlowQuery) { q.SetMaxHops(1) }, ""},
+		{"max_hops_max_ok", func(q *insightsv1.UserFlowQuery) { q.SetMaxHops(10) }, ""},
+		{"max_hops_over_max", func(q *insightsv1.UserFlowQuery) { q.SetMaxHops(11) }, "user_flow_max_hops_range"},
+		{"max_nodes_under_min", func(q *insightsv1.UserFlowQuery) { q.SetMaxNodes(1) }, "user_flow_max_nodes_range"},
+		{"max_nodes_min_ok", func(q *insightsv1.UserFlowQuery) { q.SetMaxNodes(2) }, ""},
+		{"max_nodes_max_ok", func(q *insightsv1.UserFlowQuery) { q.SetMaxNodes(50) }, ""},
+		{"max_nodes_over_max", func(q *insightsv1.UserFlowQuery) { q.SetMaxNodes(51) }, "user_flow_max_nodes_range"},
+		{"max_links_min_ok", func(q *insightsv1.UserFlowQuery) { q.SetMaxLinks(1) }, ""},
+		{"max_links_max_ok", func(q *insightsv1.UserFlowQuery) { q.SetMaxLinks(500) }, ""},
+		{"max_links_over_max", func(q *insightsv1.UserFlowQuery) { q.SetMaxLinks(501) }, "user_flow_max_links_range"},
 	}
 	for _, tt := range rangeTests {
 		t.Run(tt.name, func(t *testing.T) {
 			req := validUserFlowQueryRequest()
-			tt.mut(req.Spec.UserFlow)
+			tt.mut(req.GetSpec().GetUserFlow())
 			err := protovalidate.Validate(req)
 			if tt.rule == "" {
 				if err != nil {
@@ -319,10 +319,10 @@ func TestMapQueryValidation(t *testing.T) {
 
 	t.Run("valid_scoped_map_with_metric", func(t *testing.T) {
 		req := validMapQueryRequest()
-		req.Spec.Map = &insightsv1.MapQuery{
-			Scope:  &commonv1.EventFilter{Kind: proto.String("page_view")},
+		req.GetSpec().SetMap(insightsv1.MapQuery_builder{
+			Scope:  commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build(),
 			Metric: insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS.Enum(),
-		}
+		}.Build())
 		if err := protovalidate.Validate(req); err != nil {
 			t.Fatalf("expected valid, got error: %v", err)
 		}
@@ -330,7 +330,7 @@ func TestMapQueryValidation(t *testing.T) {
 
 	t.Run("map_required_when_insight_type_is_map", func(t *testing.T) {
 		req := validMapQueryRequest()
-		req.Spec.Map = nil
+		req.GetSpec().ClearMap()
 		if err := protovalidate.Validate(req); !hasRule(err, "map_required") {
 			t.Errorf("expected map_required, got: %v", err)
 		}
@@ -338,7 +338,7 @@ func TestMapQueryValidation(t *testing.T) {
 
 	t.Run("map_rejected_for_other_insight_type", func(t *testing.T) {
 		req := validQueryRequest()
-		req.Spec.Map = &insightsv1.MapQuery{}
+		req.GetSpec().SetMap(&insightsv1.MapQuery{})
 		if err := protovalidate.Validate(req); !hasRule(err, "map_only_for_map") {
 			t.Errorf("expected map_only_for_map, got: %v", err)
 		}
@@ -346,9 +346,9 @@ func TestMapQueryValidation(t *testing.T) {
 
 	t.Run("map_rejects_events", func(t *testing.T) {
 		req := validMapQueryRequest()
-		req.Spec.Events = []*insightsv1.EventQuery{
-			{Event: &commonv1.EventFilter{Kind: proto.String("page_view")}},
-		}
+		req.GetSpec().SetEvents([]*insightsv1.EventQuery{
+			insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build()}.Build(),
+		})
 		if err := protovalidate.Validate(req); !hasRule(err, "map_no_events") {
 			t.Errorf("expected map_no_events, got: %v", err)
 		}
@@ -356,9 +356,9 @@ func TestMapQueryValidation(t *testing.T) {
 
 	t.Run("map_rejects_session", func(t *testing.T) {
 		req := validMapQueryRequest()
-		req.Spec.Session = &insightsv1.SessionQuery{
+		req.GetSpec().SetSession(insightsv1.SessionQuery_builder{
 			Metric: insightsv1.SessionMetric_SESSION_METRIC_SESSIONS.Enum(),
-		}
+		}.Build())
 		if err := protovalidate.Validate(req); !hasRule(err, "map_no_session") {
 			t.Errorf("expected map_no_session, got: %v", err)
 		}
@@ -366,7 +366,7 @@ func TestMapQueryValidation(t *testing.T) {
 
 	t.Run("map_rejects_breakdowns", func(t *testing.T) {
 		req := validMapQueryRequest()
-		req.Spec.Breakdowns = []*insightsv1.Breakdown{{Property: proto.String("$browser")}}
+		req.GetSpec().SetBreakdowns([]*insightsv1.Breakdown{insightsv1.Breakdown_builder{Property: proto.String("$browser")}.Build()})
 		if err := protovalidate.Validate(req); !hasRule(err, "map_no_breakdowns") {
 			t.Errorf("expected map_no_breakdowns, got: %v", err)
 		}
@@ -374,7 +374,7 @@ func TestMapQueryValidation(t *testing.T) {
 
 	t.Run("map_rejects_breakdown_limit", func(t *testing.T) {
 		req := validMapQueryRequest()
-		req.Spec.BreakdownLimit = proto.Int32(25)
+		req.GetSpec().SetBreakdownLimit(25)
 		if err := protovalidate.Validate(req); !hasRule(err, "map_no_breakdown_limit") {
 			t.Errorf("expected map_no_breakdown_limit, got: %v", err)
 		}
@@ -382,13 +382,13 @@ func TestMapQueryValidation(t *testing.T) {
 
 	t.Run("map_numeric_metric_requires_metric_property", func(t *testing.T) {
 		req := validMapQueryRequest()
-		req.Spec.Map = &insightsv1.MapQuery{
+		req.GetSpec().SetMap(insightsv1.MapQuery_builder{
 			Metric: insightsv1.AggregationType_AGGREGATION_TYPE_SUM.Enum(),
-		}
+		}.Build())
 		if err := protovalidate.Validate(req); !hasRule(err, "map_metric_property_required") {
 			t.Errorf("expected map_metric_property_required, got: %v", err)
 		}
-		req.Spec.Map.MetricProperty = proto.String("order_amount")
+		req.GetSpec().GetMap().SetMetricProperty("order_amount")
 		if err := protovalidate.Validate(req); err != nil {
 			t.Fatalf("expected valid with metric_property, got error: %v", err)
 		}
@@ -396,10 +396,10 @@ func TestMapQueryValidation(t *testing.T) {
 
 	t.Run("map_counting_metric_rejects_metric_property", func(t *testing.T) {
 		req := validMapQueryRequest()
-		req.Spec.Map = &insightsv1.MapQuery{
+		req.GetSpec().SetMap(insightsv1.MapQuery_builder{
 			Metric:         insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS.Enum(),
 			MetricProperty: proto.String("order_amount"),
-		}
+		}.Build())
 		if err := protovalidate.Validate(req); !hasRule(err, "map_metric_property_only_for_numeric") {
 			t.Errorf("expected map_metric_property_only_for_numeric, got: %v", err)
 		}
@@ -417,13 +417,13 @@ func TestTopKQueryValidation(t *testing.T) {
 
 	t.Run("valid_property_dimension_with_scope_and_metric", func(t *testing.T) {
 		req := validTopKQueryRequest()
-		req.Spec.TopK = &insightsv1.TopKQuery{
+		req.GetSpec().SetTopK(insightsv1.TopKQuery_builder{
 			Dimension: insightsv1.TopKQuery_DIMENSION_PROPERTY.Enum(),
 			Property:  proto.String("$browser"),
-			Scope:     &commonv1.EventFilter{Kind: proto.String("page_view")},
+			Scope:     commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build(),
 			Metric:    insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS.Enum(),
 			Limit:     proto.Int32(5),
-		}
+		}.Build())
 		if err := protovalidate.Validate(req); err != nil {
 			t.Fatalf("expected valid, got error: %v", err)
 		}
@@ -431,11 +431,11 @@ func TestTopKQueryValidation(t *testing.T) {
 
 	t.Run("valid_user_dimension_sum_metric", func(t *testing.T) {
 		req := validTopKQueryRequest()
-		req.Spec.TopK = &insightsv1.TopKQuery{
+		req.GetSpec().SetTopK(insightsv1.TopKQuery_builder{
 			Dimension:      insightsv1.TopKQuery_DIMENSION_USER.Enum(),
 			Metric:         insightsv1.AggregationType_AGGREGATION_TYPE_SUM.Enum(),
 			MetricProperty: proto.String("order_amount"),
-		}
+		}.Build())
 		if err := protovalidate.Validate(req); err != nil {
 			t.Fatalf("expected valid, got error: %v", err)
 		}
@@ -443,17 +443,17 @@ func TestTopKQueryValidation(t *testing.T) {
 
 	t.Run("top_k_required_when_insight_type_is_top_k", func(t *testing.T) {
 		req := validTopKQueryRequest()
-		req.Spec.TopK = nil
+		req.GetSpec().ClearTopK()
 		if err := protovalidate.Validate(req); !hasRule(err, "top_k_required") {
 			t.Errorf("expected top_k_required, got: %v", err)
 		}
 	})
 
 	t.Run("top_k_only_for_top_k_insight_type", func(t *testing.T) {
-		req := validQueryRequest() // TRENDS with events — otherwise valid
-		req.Spec.TopK = &insightsv1.TopKQuery{
+		req := validQueryRequest() // TRENDS with events, otherwise valid
+		req.GetSpec().SetTopK(insightsv1.TopKQuery_builder{
 			Dimension: insightsv1.TopKQuery_DIMENSION_EVENT_KIND.Enum(),
-		}
+		}.Build())
 		if err := protovalidate.Validate(req); !hasRule(err, "top_k_only_for_top_k") {
 			t.Errorf("expected top_k_only_for_top_k, got: %v", err)
 		}
@@ -461,7 +461,7 @@ func TestTopKQueryValidation(t *testing.T) {
 
 	t.Run("top_k_rejects_events", func(t *testing.T) {
 		req := validTopKQueryRequest()
-		req.Spec.Events = []*insightsv1.EventQuery{{Event: &commonv1.EventFilter{Kind: proto.String("page_view")}}}
+		req.GetSpec().SetEvents([]*insightsv1.EventQuery{insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build()}.Build()})
 		if err := protovalidate.Validate(req); !hasRule(err, "top_k_no_events") {
 			t.Errorf("expected top_k_no_events, got: %v", err)
 		}
@@ -469,9 +469,9 @@ func TestTopKQueryValidation(t *testing.T) {
 
 	t.Run("top_k_rejects_session", func(t *testing.T) {
 		req := validTopKQueryRequest()
-		req.Spec.Session = &insightsv1.SessionQuery{
+		req.GetSpec().SetSession(insightsv1.SessionQuery_builder{
 			Metric: insightsv1.SessionMetric_SESSION_METRIC_SESSIONS.Enum(),
-		}
+		}.Build())
 		if err := protovalidate.Validate(req); !hasRule(err, "top_k_no_session") {
 			t.Errorf("expected top_k_no_session, got: %v", err)
 		}
@@ -479,7 +479,7 @@ func TestTopKQueryValidation(t *testing.T) {
 
 	t.Run("top_k_rejects_breakdowns", func(t *testing.T) {
 		req := validTopKQueryRequest()
-		req.Spec.Breakdowns = []*insightsv1.Breakdown{{Property: proto.String("$url")}}
+		req.GetSpec().SetBreakdowns([]*insightsv1.Breakdown{insightsv1.Breakdown_builder{Property: proto.String("$url")}.Build()})
 		if err := protovalidate.Validate(req); !hasRule(err, "top_k_no_breakdowns") {
 			t.Errorf("expected top_k_no_breakdowns, got: %v", err)
 		}
@@ -487,7 +487,7 @@ func TestTopKQueryValidation(t *testing.T) {
 
 	t.Run("top_k_rejects_breakdown_limit", func(t *testing.T) {
 		req := validTopKQueryRequest()
-		req.Spec.BreakdownLimit = proto.Int32(5)
+		req.GetSpec().SetBreakdownLimit(5)
 		if err := protovalidate.Validate(req); !hasRule(err, "top_k_no_breakdown_limit") {
 			t.Errorf("expected top_k_no_breakdown_limit, got: %v", err)
 		}
@@ -495,9 +495,9 @@ func TestTopKQueryValidation(t *testing.T) {
 
 	t.Run("property_dimension_requires_property", func(t *testing.T) {
 		req := validTopKQueryRequest()
-		req.Spec.TopK = &insightsv1.TopKQuery{
+		req.GetSpec().SetTopK(insightsv1.TopKQuery_builder{
 			Dimension: insightsv1.TopKQuery_DIMENSION_PROPERTY.Enum(),
-		}
+		}.Build())
 		if err := protovalidate.Validate(req); !hasRule(err, "top_k_property_required") {
 			t.Errorf("expected top_k_property_required, got: %v", err)
 		}
@@ -505,7 +505,7 @@ func TestTopKQueryValidation(t *testing.T) {
 
 	t.Run("property_forbidden_for_event_kind_dimension", func(t *testing.T) {
 		req := validTopKQueryRequest()
-		req.Spec.TopK.Property = proto.String("$browser")
+		req.GetSpec().GetTopK().SetProperty("$browser")
 		if err := protovalidate.Validate(req); !hasRule(err, "top_k_property_only_for_property_dimension") {
 			t.Errorf("expected top_k_property_only_for_property_dimension, got: %v", err)
 		}
@@ -513,10 +513,10 @@ func TestTopKQueryValidation(t *testing.T) {
 
 	t.Run("property_forbidden_for_user_dimension", func(t *testing.T) {
 		req := validTopKQueryRequest()
-		req.Spec.TopK = &insightsv1.TopKQuery{
+		req.GetSpec().SetTopK(insightsv1.TopKQuery_builder{
 			Dimension: insightsv1.TopKQuery_DIMENSION_USER.Enum(),
 			Property:  proto.String("$browser"),
-		}
+		}.Build())
 		if err := protovalidate.Validate(req); !hasRule(err, "top_k_property_only_for_property_dimension") {
 			t.Errorf("expected top_k_property_only_for_property_dimension, got: %v", err)
 		}
@@ -524,10 +524,10 @@ func TestTopKQueryValidation(t *testing.T) {
 
 	t.Run("property_pattern_rejects_invalid_chars", func(t *testing.T) {
 		req := validTopKQueryRequest()
-		req.Spec.TopK = &insightsv1.TopKQuery{
+		req.GetSpec().SetTopK(insightsv1.TopKQuery_builder{
 			Dimension: insightsv1.TopKQuery_DIMENSION_PROPERTY.Enum(),
 			Property:  proto.String("bad prop"), // space is outside the field pattern
-		}
+		}.Build())
 		if err := protovalidate.Validate(req); err == nil {
 			t.Error("expected validation error for property containing a space")
 		}
@@ -535,7 +535,7 @@ func TestTopKQueryValidation(t *testing.T) {
 
 	t.Run("dimension_unspecified_rejected", func(t *testing.T) {
 		req := validTopKQueryRequest()
-		req.Spec.TopK.Dimension = insightsv1.TopKQuery_DIMENSION_UNSPECIFIED.Enum()
+		req.GetSpec().GetTopK().SetDimension(insightsv1.TopKQuery_DIMENSION_UNSPECIFIED)
 		if err := protovalidate.Validate(req); err == nil {
 			t.Error("expected validation error for unspecified dimension")
 		}
@@ -544,7 +544,7 @@ func TestTopKQueryValidation(t *testing.T) {
 	t.Run("dimension_undefined_rejected", func(t *testing.T) {
 		req := validTopKQueryRequest()
 		undefined := insightsv1.TopKQuery_Dimension(999)
-		req.Spec.TopK.Dimension = &undefined
+		req.GetSpec().GetTopK().SetDimension(undefined)
 		if err := protovalidate.Validate(req); err == nil {
 			t.Error("expected validation error for undefined dimension")
 		}
@@ -561,7 +561,7 @@ func TestTopKQueryValidation(t *testing.T) {
 	for _, m := range numericMetrics {
 		t.Run("metric_property_required_for_"+m.String(), func(t *testing.T) {
 			req := validTopKQueryRequest()
-			req.Spec.TopK.Metric = m.Enum()
+			req.GetSpec().GetTopK().SetMetric(m)
 			if err := protovalidate.Validate(req); !hasRule(err, "top_k_metric_property_required") {
 				t.Errorf("expected top_k_metric_property_required, got: %v", err)
 			}
@@ -570,7 +570,7 @@ func TestTopKQueryValidation(t *testing.T) {
 
 	t.Run("metric_property_not_required_for_total", func(t *testing.T) {
 		req := validTopKQueryRequest()
-		req.Spec.TopK.Metric = insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum()
+		req.GetSpec().GetTopK().SetMetric(insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL)
 		if err := protovalidate.Validate(req); err != nil {
 			t.Errorf("expected valid, got: %v", err)
 		}
@@ -584,17 +584,17 @@ func TestTopKQueryValidation(t *testing.T) {
 	} {
 		t.Run("user_dimension_rejects_"+m.String(), func(t *testing.T) {
 			req := validTopKQueryRequest()
-			req.Spec.TopK = &insightsv1.TopKQuery{
+			req.GetSpec().SetTopK(insightsv1.TopKQuery_builder{
 				Dimension: insightsv1.TopKQuery_DIMENSION_USER.Enum(),
 				Metric:    m.Enum(),
-			}
+			}.Build())
 			if err := protovalidate.Validate(req); !hasRule(err, "top_k_user_dimension_metric") {
 				t.Errorf("expected top_k_user_dimension_metric, got: %v", err)
 			}
 		})
 		t.Run("event_kind_dimension_accepts_"+m.String(), func(t *testing.T) {
 			req := validTopKQueryRequest()
-			req.Spec.TopK.Metric = m.Enum()
+			req.GetSpec().GetTopK().SetMetric(m)
 			if err := protovalidate.Validate(req); err != nil {
 				t.Errorf("expected valid, got: %v", err)
 			}
@@ -616,7 +616,7 @@ func TestTopKQueryValidation(t *testing.T) {
 	for _, tt := range limitTests {
 		t.Run(tt.name, func(t *testing.T) {
 			req := validTopKQueryRequest()
-			req.Spec.TopK.Limit = proto.Int32(tt.limit)
+			req.GetSpec().GetTopK().SetLimit(tt.limit)
 			err := protovalidate.Validate(req)
 			if tt.wantErr && err == nil {
 				t.Error("expected validation error, got nil")
@@ -651,11 +651,11 @@ func TestEventQuery_PropertyRequiredForNumericAgg(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			req := validQueryRequest()
-			req.Spec.Events = []*insightsv1.EventQuery{{
-				Event:               &commonv1.EventFilter{Kind: proto.String("purchase")},
+			req.GetSpec().SetEvents([]*insightsv1.EventQuery{insightsv1.EventQuery_builder{
+				Event:               commonv1.EventFilter_builder{Kind: proto.String("purchase")}.Build(),
 				Aggregation:         tt.aggregation.Enum(),
 				AggregationProperty: proto.String(tt.property),
-			}}
+			}.Build()})
 			err := protovalidate.Validate(req)
 			if tt.wantErr {
 				if err == nil {
@@ -680,10 +680,10 @@ func TestEventQuery_PropertyRequiredForNumericAgg(t *testing.T) {
 func TestQueryRequest_GranularityMaxRange(t *testing.T) {
 	anchor := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	rng := func(d time.Duration) *commonv1.TimeRange {
-		return &commonv1.TimeRange{
+		return commonv1.TimeRange_builder{
 			From: timestamppb.New(anchor),
 			To:   timestamppb.New(anchor.Add(d)),
-		}
+		}.Build()
 	}
 	const (
 		hour = time.Hour
@@ -723,8 +723,8 @@ func TestQueryRequest_GranularityMaxRange(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			req := validQueryRequest()
-			req.Granularity = tt.granularity.Enum()
-			req.TimeRange = tt.timeRange
+			req.SetGranularity(tt.granularity)
+			req.SetTimeRange(tt.timeRange)
 			err := protovalidate.Validate(req)
 			if tt.wantRule == "" {
 				if err != nil {
@@ -749,11 +749,11 @@ func TestQueryRequest_GranularityMaxRange(t *testing.T) {
 // required guard before message-level CEL can dereference a nil submessage.
 func TestQueryRequest_GranularityMaxRange_EdgeRanges(t *testing.T) {
 	now := timestamppb.Now()
-	zeroRange := &commonv1.TimeRange{From: now, To: now}
-	negativeRange := &commonv1.TimeRange{
+	zeroRange := commonv1.TimeRange_builder{From: now, To: now}.Build()
+	negativeRange := commonv1.TimeRange_builder{
 		From: timestamppb.New(now.AsTime().Add(time.Hour)),
 		To:   timestamppb.New(now.AsTime()),
-	}
+	}.Build()
 
 	tests := []struct {
 		name        string
@@ -767,8 +767,8 @@ func TestQueryRequest_GranularityMaxRange_EdgeRanges(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			req := validQueryRequest()
-			req.Granularity = tt.granularity.Enum()
-			req.TimeRange = tt.timeRange
+			req.SetGranularity(tt.granularity)
+			req.SetTimeRange(tt.timeRange)
 			err := protovalidate.Validate(req)
 			if err == nil {
 				t.Fatal("expected validation error, got nil")
@@ -781,8 +781,8 @@ func TestQueryRequest_GranularityMaxRange_EdgeRanges(t *testing.T) {
 
 	t.Run("nil_time_range_rejected_by_required", func(t *testing.T) {
 		req := validQueryRequest()
-		req.Granularity = insightsv1.Granularity_GRANULARITY_MINUTE.Enum()
-		req.TimeRange = nil
+		req.SetGranularity(insightsv1.Granularity_GRANULARITY_MINUTE)
+		req.ClearTimeRange()
 		err := protovalidate.Validate(req)
 		if err == nil {
 			t.Fatal("expected validation error, got nil")
@@ -798,11 +798,11 @@ func TestQueryRequest_GranularityMaxRange_EdgeRanges(t *testing.T) {
 	// cap rule short-circuits. Pinning both halves protects against future CEL changes.
 	t.Run("over_cap_AND_negative_range_reports_only_from_before_to", func(t *testing.T) {
 		req := validQueryRequest()
-		req.Granularity = insightsv1.Granularity_GRANULARITY_MINUTE.Enum()
-		req.TimeRange = &commonv1.TimeRange{
+		req.SetGranularity(insightsv1.Granularity_GRANULARITY_MINUTE)
+		req.SetTimeRange(commonv1.TimeRange_builder{
 			From: timestamppb.New(validQueryAnchor.Add(7 * time.Hour)),
 			To:   timestamppb.New(validQueryAnchor),
-		}
+		}.Build())
 		err := protovalidate.Validate(req)
 		if !hasRule(err, "from_before_to") {
 			t.Errorf("expected from_before_to violation, got: %v", err)
@@ -818,13 +818,13 @@ func TestQueryRequest_GranularityMaxRange_EdgeRanges(t *testing.T) {
 // segmentation builders ignore granularity at query-build time.
 func TestQueryRequest_GranularityMaxRange_AllInsightTypes(t *testing.T) {
 	twoEvents := []*insightsv1.EventQuery{
-		{Event: &commonv1.EventFilter{Kind: proto.String("step_a")}},
-		{Event: &commonv1.EventFilter{Kind: proto.String("step_b")}},
+		insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("step_a")}.Build()}.Build(),
+		insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("step_b")}.Build()}.Build(),
 	}
-	overCap := &commonv1.TimeRange{
+	overCap := commonv1.TimeRange_builder{
 		From: timestamppb.New(validQueryAnchor),
 		To:   timestamppb.New(validQueryAnchor.Add(7 * time.Hour)), // > 6h MINUTE cap
-	}
+	}.Build()
 
 	tests := []struct {
 		name        string
@@ -847,10 +847,10 @@ func TestQueryRequest_GranularityMaxRange_AllInsightTypes(t *testing.T) {
 			if tt.insightType == insightsv1.InsightType_INSIGHT_TYPE_MAP {
 				req = validMapQueryRequest()
 			}
-			req.Spec.InsightType = tt.insightType.Enum()
-			req.Spec.Events = tt.events
-			req.Granularity = insightsv1.Granularity_GRANULARITY_MINUTE.Enum()
-			req.TimeRange = overCap
+			req.GetSpec().SetInsightType(tt.insightType)
+			req.GetSpec().SetEvents(tt.events)
+			req.SetGranularity(insightsv1.Granularity_GRANULARITY_MINUTE)
+			req.SetTimeRange(overCap)
 			err := protovalidate.Validate(req)
 			if !hasRule(err, "granularity_minute_max_range") {
 				t.Errorf("expected granularity_minute_max_range to fire for %s, got: %v", tt.name, err)
@@ -864,10 +864,10 @@ func TestQueryRequest_GranularityMaxRange_AllInsightTypes(t *testing.T) {
 // Uses a 1-hour time range that satisfies every granularity's max-range cap so
 // the field-level validation is exercised in isolation from the message-level caps.
 func TestGranularityValidation(t *testing.T) {
-	smallRange := &commonv1.TimeRange{
+	smallRange := commonv1.TimeRange_builder{
 		From: timestamppb.New(validQueryAnchor),
 		To:   timestamppb.New(validQueryAnchor.Add(time.Hour)),
-	}
+	}.Build()
 	tests := []struct {
 		name        string
 		granularity insightsv1.Granularity
@@ -885,8 +885,8 @@ func TestGranularityValidation(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			req := validQueryRequest()
-			req.Granularity = tt.granularity.Enum()
-			req.TimeRange = smallRange
+			req.SetGranularity(tt.granularity)
+			req.SetTimeRange(smallRange)
 			err := protovalidate.Validate(req)
 			if tt.wantErr {
 				if err == nil {
@@ -905,8 +905,8 @@ func TestGranularityValidation(t *testing.T) {
 }
 
 // TestFunnelOnlyConversionWindow exercises the funnel_only_conversion_window CEL rule.
-// The rule changed semantics this PR — from "conversion_window_seconds == 0" to
-// "!has(this.conversion_window)" — so any *set* (even zero-Duration) field on a non-funnel
+// The rule changed semantics this PR, from "conversion_window_seconds == 0" to
+// "!has(this.conversion_window)", so any *set* (even zero-Duration) field on a non-funnel
 // insight type now fails validation.
 func TestFunnelOnlyConversionWindow(t *testing.T) {
 	tests := []struct {
@@ -917,29 +917,29 @@ func TestFunnelOnlyConversionWindow(t *testing.T) {
 		wantRule    string
 	}{
 		{
-			name:        "funnel with window — accepted",
+			name:        "funnel with window: accepted",
 			insightType: insightsv1.InsightType_INSIGHT_TYPE_FUNNEL,
 			window:      durationpb.New(1 * time.Hour),
 		},
 		{
-			name:        "funnel without window — accepted",
+			name:        "funnel without window: accepted",
 			insightType: insightsv1.InsightType_INSIGHT_TYPE_FUNNEL,
 			window:      nil,
 		},
 		{
-			name:        "trends without window — accepted",
+			name:        "trends without window: accepted",
 			insightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS,
 			window:      nil,
 		},
 		{
-			name:        "trends with explicit window — rejected",
+			name:        "trends with explicit window: rejected",
 			insightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS,
 			window:      durationpb.New(1 * time.Hour),
 			wantErr:     true,
 			wantRule:    "funnel_only_conversion_window",
 		},
 		{
-			name:        "retention with window — rejected",
+			name:        "retention with window: rejected",
 			insightType: insightsv1.InsightType_INSIGHT_TYPE_RETENTION,
 			window:      durationpb.New(30 * time.Minute),
 			wantErr:     true,
@@ -949,13 +949,13 @@ func TestFunnelOnlyConversionWindow(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			req := validQueryRequest()
-			req.Spec.InsightType = tt.insightType.Enum()
-			req.Spec.ConversionWindow = tt.window
+			req.GetSpec().SetInsightType(tt.insightType)
+			req.GetSpec().SetConversionWindow(tt.window)
 			if tt.insightType == insightsv1.InsightType_INSIGHT_TYPE_FUNNEL ||
 				tt.insightType == insightsv1.InsightType_INSIGHT_TYPE_RETENTION {
-				req.Spec.Events = append(req.Spec.Events, &insightsv1.EventQuery{
-					Event: &commonv1.EventFilter{Kind: proto.String("purchase")},
-				})
+				req.GetSpec().SetEvents(append(req.GetSpec().GetEvents(), insightsv1.EventQuery_builder{
+					Event: commonv1.EventFilter_builder{Kind: proto.String("purchase")}.Build(),
+				}.Build()))
 			}
 			err := protovalidate.Validate(req)
 			if tt.wantErr {
@@ -985,29 +985,29 @@ func TestFunnelOnlyStepTiming(t *testing.T) {
 		wantRule    string
 	}{
 		{
-			name:        "funnel with include_step_timing=true — accepted",
+			name:        "funnel with include_step_timing=true: accepted",
 			insightType: insightsv1.InsightType_INSIGHT_TYPE_FUNNEL,
 			include:     true,
 		},
 		{
-			name:        "funnel with include_step_timing=false — accepted",
+			name:        "funnel with include_step_timing=false: accepted",
 			insightType: insightsv1.InsightType_INSIGHT_TYPE_FUNNEL,
 			include:     false,
 		},
 		{
-			name:        "trends with include_step_timing=false — accepted",
+			name:        "trends with include_step_timing=false: accepted",
 			insightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS,
 			include:     false,
 		},
 		{
-			name:        "trends with include_step_timing=true — rejected",
+			name:        "trends with include_step_timing=true: rejected",
 			insightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS,
 			include:     true,
 			wantErr:     true,
 			wantRule:    "funnel_only_step_timing",
 		},
 		{
-			name:        "segmentation with include_step_timing=true — rejected",
+			name:        "segmentation with include_step_timing=true: rejected",
 			insightType: insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION,
 			include:     true,
 			wantErr:     true,
@@ -1017,12 +1017,12 @@ func TestFunnelOnlyStepTiming(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			req := validQueryRequest()
-			req.Spec.InsightType = tt.insightType.Enum()
-			req.Spec.IncludeStepTiming = proto.Bool(tt.include)
+			req.GetSpec().SetInsightType(tt.insightType)
+			req.GetSpec().SetIncludeStepTiming(tt.include)
 			if tt.insightType == insightsv1.InsightType_INSIGHT_TYPE_FUNNEL {
-				req.Spec.Events = append(req.Spec.Events, &insightsv1.EventQuery{
-					Event: &commonv1.EventFilter{Kind: proto.String("purchase")},
-				})
+				req.GetSpec().SetEvents(append(req.GetSpec().GetEvents(), insightsv1.EventQuery_builder{
+					Event: commonv1.EventFilter_builder{Kind: proto.String("purchase")}.Build(),
+				}.Build()))
 			}
 			err := protovalidate.Validate(req)
 			if tt.wantErr {
@@ -1050,20 +1050,20 @@ func TestConversionWindowMinimum(t *testing.T) {
 		window  *durationpb.Duration
 		wantErr bool
 	}{
-		{name: "1s — accepted", window: durationpb.New(1 * time.Second)},
-		{name: "1h — accepted", window: durationpb.New(1 * time.Hour)},
-		{name: "500ms — rejected (sub-second)", window: durationpb.New(500 * time.Millisecond), wantErr: true},
-		{name: "0s — rejected (sub-second)", window: durationpb.New(0), wantErr: true},
-		{name: "negative — rejected", window: durationpb.New(-1 * time.Second), wantErr: true},
+		{name: "1s: accepted", window: durationpb.New(1 * time.Second)},
+		{name: "1h: accepted", window: durationpb.New(1 * time.Hour)},
+		{name: "500ms: rejected (sub-second)", window: durationpb.New(500 * time.Millisecond), wantErr: true},
+		{name: "0s: rejected (sub-second)", window: durationpb.New(0), wantErr: true},
+		{name: "negative: rejected", window: durationpb.New(-1 * time.Second), wantErr: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			req := validQueryRequest()
-			req.Spec.InsightType = insightsv1.InsightType_INSIGHT_TYPE_FUNNEL.Enum()
-			req.Spec.Events = append(req.Spec.Events, &insightsv1.EventQuery{
-				Event: &commonv1.EventFilter{Kind: proto.String("purchase")},
-			})
-			req.Spec.ConversionWindow = tt.window
+			req.GetSpec().SetInsightType(insightsv1.InsightType_INSIGHT_TYPE_FUNNEL)
+			req.GetSpec().SetEvents(append(req.GetSpec().GetEvents(), insightsv1.EventQuery_builder{
+				Event: commonv1.EventFilter_builder{Kind: proto.String("purchase")}.Build(),
+			}.Build()))
+			req.GetSpec().SetConversionWindow(tt.window)
 			err := protovalidate.Validate(req)
 			if tt.wantErr {
 				if err == nil {
@@ -1087,21 +1087,21 @@ func TestConversionWindowWholeSeconds(t *testing.T) {
 		window  *durationpb.Duration
 		wantErr bool
 	}{
-		{name: "1s — accepted", window: durationpb.New(1 * time.Second)},
-		{name: "30s — accepted", window: durationpb.New(30 * time.Second)},
-		{name: "1h — accepted", window: durationpb.New(1 * time.Hour)},
-		{name: "1500ms — rejected (sub-second precision)", window: durationpb.New(1500 * time.Millisecond), wantErr: true},
-		{name: "1s + 1ns — rejected", window: durationpb.New(time.Second + time.Nanosecond), wantErr: true},
-		{name: "2700ms — rejected", window: durationpb.New(2700 * time.Millisecond), wantErr: true},
+		{name: "1s: accepted", window: durationpb.New(1 * time.Second)},
+		{name: "30s: accepted", window: durationpb.New(30 * time.Second)},
+		{name: "1h: accepted", window: durationpb.New(1 * time.Hour)},
+		{name: "1500ms: rejected (sub-second precision)", window: durationpb.New(1500 * time.Millisecond), wantErr: true},
+		{name: "1s + 1ns: rejected", window: durationpb.New(time.Second + time.Nanosecond), wantErr: true},
+		{name: "2700ms: rejected", window: durationpb.New(2700 * time.Millisecond), wantErr: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			req := validQueryRequest()
-			req.Spec.InsightType = insightsv1.InsightType_INSIGHT_TYPE_FUNNEL.Enum()
-			req.Spec.Events = append(req.Spec.Events, &insightsv1.EventQuery{
-				Event: &commonv1.EventFilter{Kind: proto.String("purchase")},
-			})
-			req.Spec.ConversionWindow = tt.window
+			req.GetSpec().SetInsightType(insightsv1.InsightType_INSIGHT_TYPE_FUNNEL)
+			req.GetSpec().SetEvents(append(req.GetSpec().GetEvents(), insightsv1.EventQuery_builder{
+				Event: commonv1.EventFilter_builder{Kind: proto.String("purchase")}.Build(),
+			}.Build()))
+			req.GetSpec().SetConversionWindow(tt.window)
 			err := protovalidate.Validate(req)
 			if tt.wantErr {
 				if err == nil {
@@ -1128,7 +1128,7 @@ func TestStepTiming_DistributionExactly8Buckets(t *testing.T) {
 	mkBuckets := func(n int) []*insightsv1.DistributionBucket {
 		out := make([]*insightsv1.DistributionBucket, n)
 		for i := range out {
-			out[i] = &insightsv1.DistributionBucket{Label: proto.String("bucket"), Count: proto.Int64(0)}
+			out[i] = insightsv1.DistributionBucket_builder{Label: proto.String("bucket"), Count: proto.Int64(0)}.Build()
 		}
 		return out
 	}
@@ -1143,7 +1143,7 @@ func TestStepTiming_DistributionExactly8Buckets(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			st := &insightsv1.StepTiming{Distribution: mkBuckets(tt.n)}
+			st := insightsv1.StepTiming_builder{Distribution: mkBuckets(tt.n)}.Build()
 			err := protovalidate.Validate(st)
 			if tt.wantErr {
 				if err == nil {
@@ -1163,9 +1163,9 @@ func TestStepTiming_DistributionExactly8Buckets(t *testing.T) {
 func mkSequentialEvents(n int) []*insightsv1.EventQuery {
 	events := make([]*insightsv1.EventQuery, n)
 	for i := range events {
-		events[i] = &insightsv1.EventQuery{
-			Event: &commonv1.EventFilter{Kind: proto.String(fmt.Sprintf("step_%d", i))},
-		}
+		events[i] = insightsv1.EventQuery_builder{
+			Event: commonv1.EventFilter_builder{Kind: proto.String(fmt.Sprintf("step_%d", i))}.Build(),
+		}.Build()
 	}
 	return events
 }
@@ -1189,8 +1189,8 @@ func TestFunnelMaxSteps(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			req := validQueryRequest()
-			req.Spec.InsightType = tt.insightType.Enum()
-			req.Spec.Events = mkSequentialEvents(tt.n)
+			req.GetSpec().SetInsightType(tt.insightType)
+			req.GetSpec().SetEvents(mkSequentialEvents(tt.n))
 			err := protovalidate.Validate(req)
 			if tt.wantErr {
 				if err == nil {
@@ -1227,8 +1227,8 @@ func TestRetentionMaxEvents(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			req := validQueryRequest()
-			req.Spec.InsightType = tt.insightType.Enum()
-			req.Spec.Events = mkSequentialEvents(tt.n)
+			req.GetSpec().SetInsightType(tt.insightType)
+			req.GetSpec().SetEvents(mkSequentialEvents(tt.n))
 			err := protovalidate.Validate(req)
 			if tt.wantErr {
 				if err == nil {
@@ -1250,7 +1250,7 @@ func TestRetentionMaxEvents(t *testing.T) {
 // duplicate breakdown property names produce silently wrong aggregation, so reject early.
 func TestUniqueBreakdownProperties(t *testing.T) {
 	bd := func(prop string) *insightsv1.Breakdown {
-		return &insightsv1.Breakdown{Property: proto.String(prop)}
+		return insightsv1.Breakdown_builder{Property: proto.String(prop)}.Build()
 	}
 	tests := []struct {
 		name       string
@@ -1267,7 +1267,7 @@ func TestUniqueBreakdownProperties(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			req := validQueryRequest()
-			req.Spec.Breakdowns = tt.breakdowns
+			req.GetSpec().SetBreakdowns(tt.breakdowns)
 			err := protovalidate.Validate(req)
 			if tt.wantErr {
 				if err == nil {
@@ -1288,7 +1288,7 @@ func TestUniqueBreakdownProperties(t *testing.T) {
 // TestBreakdownLimitRequiresBreakdowns exercises the breakdown_limit_requires_breakdowns
 // CEL rule: a non-zero breakdown_limit without any breakdowns is a no-op (likely a client mistake).
 func TestBreakdownLimitRequiresBreakdowns(t *testing.T) {
-	bd := []*insightsv1.Breakdown{{Property: proto.String("$country")}}
+	bd := []*insightsv1.Breakdown{insightsv1.Breakdown_builder{Property: proto.String("$country")}.Build()}
 	tests := []struct {
 		name       string
 		limit      int32
@@ -1304,8 +1304,8 @@ func TestBreakdownLimitRequiresBreakdowns(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			req := validQueryRequest()
-			req.Spec.BreakdownLimit = proto.Int32(tt.limit)
-			req.Spec.Breakdowns = tt.breakdowns
+			req.GetSpec().SetBreakdownLimit(tt.limit)
+			req.GetSpec().SetBreakdowns(tt.breakdowns)
 			err := protovalidate.Validate(req)
 			if tt.wantErr {
 				if err == nil {
@@ -1326,7 +1326,7 @@ func TestBreakdownLimitRequiresBreakdowns(t *testing.T) {
 // TestSegmentationNoBreakdowns exercises the segmentation_no_breakdowns CEL rule:
 // segmentation insights ignore breakdowns at query-build time, so reject at the boundary.
 func TestSegmentationNoBreakdowns(t *testing.T) {
-	bd := []*insightsv1.Breakdown{{Property: proto.String("$country")}}
+	bd := []*insightsv1.Breakdown{insightsv1.Breakdown_builder{Property: proto.String("$country")}.Build()}
 	tests := []struct {
 		name        string
 		insightType insightsv1.InsightType
@@ -1343,8 +1343,8 @@ func TestSegmentationNoBreakdowns(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			req := validQueryRequest()
-			req.Spec.InsightType = tt.insightType.Enum()
-			req.Spec.Breakdowns = tt.breakdowns
+			req.GetSpec().SetInsightType(tt.insightType)
+			req.GetSpec().SetBreakdowns(tt.breakdowns)
 			// Funnel and retention require at least one event (already provided by validQueryRequest);
 			// no extra setup needed.
 			err := protovalidate.Validate(req)
@@ -1385,12 +1385,12 @@ func TestNumericAggOnlyTrendsSegmentation(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			req := validQueryRequest()
-			req.Spec.InsightType = tt.insightType.Enum()
-			req.Spec.Events = []*insightsv1.EventQuery{{
-				Event:               &commonv1.EventFilter{Kind: proto.String("purchase")},
+			req.GetSpec().SetInsightType(tt.insightType)
+			req.GetSpec().SetEvents([]*insightsv1.EventQuery{insightsv1.EventQuery_builder{
+				Event:               commonv1.EventFilter_builder{Kind: proto.String("purchase")}.Build(),
 				Aggregation:         tt.agg.Enum(),
 				AggregationProperty: proto.String("amount"), // satisfies property_required_for_numeric_agg
-			}}
+			}.Build()})
 			err := protovalidate.Validate(req)
 			if tt.wantErr {
 				if err == nil {
@@ -1411,10 +1411,10 @@ func TestNumericAggOnlyTrendsSegmentation(t *testing.T) {
 func TestSessionQueryValidation(t *testing.T) {
 	validSessionReq := func() *insightsv1.QueryRequest {
 		req := validQueryRequest()
-		req.Spec.Events = nil
-		req.Spec.Session = &insightsv1.SessionQuery{
+		req.GetSpec().SetEvents(nil)
+		req.GetSpec().SetSession(insightsv1.SessionQuery_builder{
 			Metric: insightsv1.SessionMetric_SESSION_METRIC_SESSIONS.Enum(),
-		}
+		}.Build())
 		return req
 	}
 
@@ -1425,33 +1425,33 @@ func TestSessionQueryValidation(t *testing.T) {
 	}{
 		{"valid_trends_sessions", func(*insightsv1.QueryRequest) {}, ""},
 		{"valid_segmentation_avg_duration", func(req *insightsv1.QueryRequest) {
-			req.Spec.InsightType = insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION.Enum()
-			req.Spec.Session.Metric = insightsv1.SessionMetric_SESSION_METRIC_AVG_DURATION.Enum()
+			req.GetSpec().SetInsightType(insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION)
+			req.GetSpec().GetSession().SetMetric(insightsv1.SessionMetric_SESSION_METRIC_AVG_DURATION)
 		}, ""},
 		{"session_rejects_events", func(req *insightsv1.QueryRequest) {
-			req.Spec.Events = []*insightsv1.EventQuery{{Event: &commonv1.EventFilter{Kind: proto.String("page_view")}}}
+			req.GetSpec().SetEvents([]*insightsv1.EventQuery{insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build()}.Build()})
 		}, "session_no_events"},
 		{"session_rejects_funnel", func(req *insightsv1.QueryRequest) {
-			req.Spec.InsightType = insightsv1.InsightType_INSIGHT_TYPE_FUNNEL.Enum()
+			req.GetSpec().SetInsightType(insightsv1.InsightType_INSIGHT_TYPE_FUNNEL)
 		}, "session_only_trends_segmentation"},
 		{"entry_requires_breakdown", func(req *insightsv1.QueryRequest) {
-			req.Spec.Session.Metric = insightsv1.SessionMetric_SESSION_METRIC_ENTRY.Enum()
+			req.GetSpec().GetSession().SetMetric(insightsv1.SessionMetric_SESSION_METRIC_ENTRY)
 		}, "session_page_metrics_require_trends_breakdown"},
 		{"entry_accepts_trends_breakdown", func(req *insightsv1.QueryRequest) {
-			req.Spec.Session.Metric = insightsv1.SessionMetric_SESSION_METRIC_ENTRY.Enum()
-			req.Spec.Breakdowns = []*insightsv1.Breakdown{{Property: proto.String("$url")}}
+			req.GetSpec().GetSession().SetMetric(insightsv1.SessionMetric_SESSION_METRIC_ENTRY)
+			req.GetSpec().SetBreakdowns([]*insightsv1.Breakdown{insightsv1.Breakdown_builder{Property: proto.String("$url")}.Build()})
 		}, ""},
 		{"entry_rejects_two_breakdowns", func(req *insightsv1.QueryRequest) {
-			req.Spec.Session.Metric = insightsv1.SessionMetric_SESSION_METRIC_ENTRY.Enum()
-			req.Spec.Breakdowns = []*insightsv1.Breakdown{
-				{Property: proto.String("$url")},
-				{Property: proto.String("$country")},
-			}
+			req.GetSpec().GetSession().SetMetric(insightsv1.SessionMetric_SESSION_METRIC_ENTRY)
+			req.GetSpec().SetBreakdowns([]*insightsv1.Breakdown{
+				insightsv1.Breakdown_builder{Property: proto.String("$url")}.Build(),
+				insightsv1.Breakdown_builder{Property: proto.String("$country")}.Build(),
+			})
 		}, "session_page_metrics_require_trends_breakdown"},
 		{"exit_rejects_segmentation", func(req *insightsv1.QueryRequest) {
-			req.Spec.InsightType = insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION.Enum()
-			req.Spec.Session.Metric = insightsv1.SessionMetric_SESSION_METRIC_EXIT.Enum()
-			req.Spec.Breakdowns = []*insightsv1.Breakdown{{Property: proto.String("$url")}}
+			req.GetSpec().SetInsightType(insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION)
+			req.GetSpec().GetSession().SetMetric(insightsv1.SessionMetric_SESSION_METRIC_EXIT)
+			req.GetSpec().SetBreakdowns([]*insightsv1.Breakdown{insightsv1.Breakdown_builder{Property: proto.String("$url")}.Build()})
 		}, "session_page_metrics_require_trends_breakdown"},
 	}
 

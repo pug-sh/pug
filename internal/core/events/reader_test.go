@@ -2,6 +2,10 @@ package events_test
 
 import (
 	"context"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -212,7 +216,7 @@ func TestGetActivityFeed(t *testing.T) {
 		evts, _, err := reader.GetActivityFeed(ctx, events.ActivityFeedParams{
 			ProjectID:    "proj-1",
 			DistinctID:   "user-1",
-			EventFilters: []*commonv1.EventFilter{{Kind: proto.String("page_view")}},
+			EventFilters: []*commonv1.EventFilter{commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build()},
 			PageSize:     100,
 		})
 		if err != nil {
@@ -386,7 +390,7 @@ func TestGetActivityFeed(t *testing.T) {
 	})
 
 	t.Run("pagination via encoded token", func(t *testing.T) {
-		// Test the full encode→string→decode round-trip as used by the RPC handler
+		// Test the full encode, string, decode round-trip as used by the RPC handler
 		evts1, cursor1, err := reader.GetActivityFeed(ctx, events.ActivityFeedParams{
 			ProjectID:  "proj-1",
 			DistinctID: "user-1",
@@ -440,10 +444,10 @@ func TestGetActivityFeed(t *testing.T) {
 			ProjectID:  "proj-1",
 			DistinctID: "user-1",
 			PageSize:   100,
-			TimeRange: &commonv1.TimeRange{
+			TimeRange: commonv1.TimeRange_builder{
 				From: timestamppb.New(now.Add(-90 * time.Second)),
 				To:   timestamppb.New(now.Add(time.Second)),
-			},
+			}.Build(),
 		})
 		if err != nil {
 			t.Fatalf("GetActivityFeed: %v", err)
@@ -459,17 +463,17 @@ func TestGetActivityFeed(t *testing.T) {
 	})
 
 	t.Run("filters by property", func(t *testing.T) {
-		// Filter for $country = US — only user-1 events have this, not anon-1
+		// Filter for $country = US: only user-1 events have this, not anon-1
 		evts, _, err := reader.GetActivityFeed(ctx, events.ActivityFeedParams{
 			ProjectID:  "proj-1",
 			DistinctID: "user-1",
 			PageSize:   100,
 			PropertyFilters: []*commonv1.PropertyFilter{
-				{
+				commonv1.PropertyFilter_builder{
 					Property: proto.String("$country"),
 					Operator: commonv1.FilterOperator_FILTER_OPERATOR_EQUALS.Enum(),
 					Value:    proto.String("US"),
-				},
+				}.Build(),
 			},
 		})
 		if err != nil {
@@ -482,17 +486,17 @@ func TestGetActivityFeed(t *testing.T) {
 	})
 
 	t.Run("filters by custom property", func(t *testing.T) {
-		// Filter for plan = pro — only user-1 events have this
+		// Filter for plan = pro: only user-1 events have this
 		evts, _, err := reader.GetActivityFeed(ctx, events.ActivityFeedParams{
 			ProjectID:  "proj-1",
 			DistinctID: "user-1",
 			PageSize:   100,
 			PropertyFilters: []*commonv1.PropertyFilter{
-				{
+				commonv1.PropertyFilter_builder{
 					Property: proto.String("plan"),
 					Operator: commonv1.FilterOperator_FILTER_OPERATOR_EQUALS.Enum(),
 					Value:    proto.String("pro"),
-				},
+				}.Build(),
 			},
 		})
 		if err != nil {
@@ -523,19 +527,19 @@ func TestGetActivityFeed(t *testing.T) {
 		evts, _, err := reader.GetActivityFeed(ctx, events.ActivityFeedParams{
 			ProjectID:    "proj-1",
 			DistinctID:   "user-1",
-			EventFilters: []*commonv1.EventFilter{{Kind: proto.String("page_view")}},
+			EventFilters: []*commonv1.EventFilter{commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build()},
 			SessionID:    sessionA,
 			PageSize:     100,
-			TimeRange: &commonv1.TimeRange{
+			TimeRange: commonv1.TimeRange_builder{
 				From: timestamppb.New(now.Add(-90 * time.Second)),
 				To:   timestamppb.New(now.Add(time.Second)),
-			},
+			}.Build(),
 			PropertyFilters: []*commonv1.PropertyFilter{
-				{
+				commonv1.PropertyFilter_builder{
 					Property: proto.String("$country"),
 					Operator: commonv1.FilterOperator_FILTER_OPERATOR_EQUALS.Enum(),
 					Value:    proto.String("US"),
-				},
+				}.Build(),
 			},
 		})
 		if err != nil {
@@ -555,8 +559,8 @@ func TestGetActivityFeed(t *testing.T) {
 			ProjectID:  "proj-1",
 			DistinctID: "user-1",
 			EventFilters: []*commonv1.EventFilter{
-				{Kind: proto.String("page_view")},
-				{Kind: proto.String("purchase")},
+				commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build(),
+				commonv1.EventFilter_builder{Kind: proto.String("purchase")}.Build(),
 			},
 			PageSize: 100,
 		})
@@ -579,13 +583,13 @@ func TestGetActivityFeed(t *testing.T) {
 			ProjectID:  "proj-1",
 			DistinctID: "user-1",
 			EventFilters: []*commonv1.EventFilter{
-				{
+				commonv1.EventFilter_builder{
 					Kind: proto.String("page_view"),
 					Filters: []*commonv1.PropertyFilter{
-						{Property: proto.String("$country"), Operator: commonv1.FilterOperator_FILTER_OPERATOR_EQUALS.Enum(), Value: proto.String("US")},
+						commonv1.PropertyFilter_builder{Property: proto.String("$country"), Operator: commonv1.FilterOperator_FILTER_OPERATOR_EQUALS.Enum(), Value: proto.String("US")}.Build(),
 					},
-				},
-				{Kind: proto.String("signup")},
+				}.Build(),
+				commonv1.EventFilter_builder{Kind: proto.String("signup")}.Build(),
 			},
 			PageSize: 100,
 		})
@@ -706,7 +710,7 @@ func TestActivityFeed_AliasReassignment(t *testing.T) {
 		t.Fatalf("seed profile user-2: %v", err)
 	}
 
-	// Alias mapping is reassigned: moved-alias → user-1 (old), then → user-2 (new).
+	// Alias mapping is reassigned: moved-alias to user-1 (old), then to user-2 (new).
 	if err := ch.Conn.Exec(ctx,
 		`INSERT INTO profile_aliases (alias_id, profile_id, external_id, project_id, insert_time) VALUES (?, ?, ?, ?, ?)`,
 		"moved-alias", "user-1", "ext-1", "proj-1", insertTimeOld,
@@ -777,7 +781,7 @@ func TestActivityFeed_AliasReassignment(t *testing.T) {
 		t.Fatalf("expected both direct and alias events for current profile, got direct=%v alias=%v", foundDirect, foundAlias)
 	}
 
-	// Reverse direction: querying user-1 must not surface moved_alias_event —
+	// Reverse direction: querying user-1 must not surface moved_alias_event.
 	// getAliasIDs must exclude moved-alias since its argMax row now points to
 	// user-2. A regression to a non-argMax query would leak the alias event
 	// here, which the forward direction alone cannot detect.
@@ -806,7 +810,7 @@ func TestActivityFeed_AliasReassignment(t *testing.T) {
 	}
 }
 
-// TestActivityFeed_LookupPrecedence pins the direct-profile-id → alias-id →
+// TestActivityFeed_LookupPrecedence pins the direct-profile-id, then alias-id, then
 // external-id resolution order in getProfileIDForIdentifier. The test seeds a
 // value that is simultaneously profile-A's id AND alias-id for profile-B AND
 // external-id for profile-C, then asserts the query for that value resolves
@@ -904,7 +908,7 @@ func TestActivityFeed_LookupPrecedence(t *testing.T) {
 // profile P (e.g., a race where P was tombstoned after the alias was
 // recorded). Events keyed by P's stale external_id exist. The guard at
 // reader.go's getExternalIDForProfile must exclude those events from the
-// resolved IN (...) filter — without it, the stale external_id leaks through.
+// resolved IN (...) filter; without it, the stale external_id leaks through.
 func TestActivityFeed_AliasToTombstoneExternalIDGuard(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test")
@@ -938,7 +942,7 @@ func TestActivityFeed_AliasToTombstoneExternalIDGuard(t *testing.T) {
 		now.Add(-30*time.Minute),
 	)
 
-	// Event keyed by the alias itself. This SHOULD surface — alias resolution
+	// Event keyed by the alias itself. This SHOULD surface: alias resolution
 	// doesn't filter by profile-alive status (only the external-id lookup does).
 	aliasEID := uuid.NewString()
 	testutil.InsertEvent(ctx, t, ch.Conn, aliasEID, "proj-1", "alias-X", "alias_event", uuid.NewString(),
@@ -962,7 +966,7 @@ func TestActivityFeed_AliasToTombstoneExternalIDGuard(t *testing.T) {
 			t.Fatal("getExternalIDForProfile leaked the soft-deleted profile's external_id into the IN filter")
 		}
 	}
-	// Only the alias event should be present — the events for P (its id) and
+	// Only the alias event should be present: the events for P (its id) and
 	// ext-stale (its external_id) are filtered by the is_deleted=0 guard, and
 	// there are no other aliases of P.
 	if len(evts) != 1 {
@@ -991,7 +995,7 @@ func TestActivityFeed_CrossProjectIdentifierCollision(t *testing.T) {
 	ctx := context.Background()
 	now := time.Now().Truncate(time.Second)
 
-	// proj-1: profile + alias mapping shared-id → proj1-user.
+	// proj-1: profile + alias mapping shared-id to proj1-user.
 	if err := ch.Conn.Exec(ctx,
 		`INSERT INTO profiles (id, project_id, external_id, properties, is_deleted, create_time, update_time) VALUES (?, ?, ?, ?, ?, ?, ?)`,
 		"proj1-user", "proj-1", "proj1-ext", map[string]any{}, uint8(0), now, now,
@@ -1016,9 +1020,9 @@ func TestActivityFeed_CrossProjectIdentifierCollision(t *testing.T) {
 	}
 
 	// Three proj-1 events that distinguish correct vs regression resolution.
-	// Correct path: ids resolved to ("proj1-user", "proj1-ext", "shared-id") —
+	// Correct path: ids resolved to ("proj1-user", "proj1-ext", "shared-id")
 	// matches all three direct/external/alias events.
-	// Regression path: ids resolved to ("shared-id", "proj2-ext") — misses the
+	// Regression path: ids resolved to ("shared-id", "proj2-ext") misses the
 	// proj1-user and proj1-ext events, and surfaces the unrelated proj2-ext
 	// event that doesn't belong to proj1-user.
 	directEID := uuid.NewString()
@@ -1114,7 +1118,7 @@ func TestGetEventExplorer(t *testing.T) {
 		)
 	}
 
-	// Seed alias: anon-1 → user-1 (should NOT be resolved by event explorer).
+	// Seed alias: anon-1 to user-1 (should NOT be resolved by event explorer).
 	err := ch.Conn.Exec(ctx,
 		`INSERT INTO profile_aliases (alias_id, profile_id, external_id, project_id) VALUES (?, ?, ?, ?)`,
 		"anon-1", "user-1", "ext-1", "proj-1",
@@ -1174,7 +1178,7 @@ func TestGetEventExplorer(t *testing.T) {
 	})
 
 	t.Run("does not resolve aliases", func(t *testing.T) {
-		// Query for user-1 — should NOT include anon-1 events
+		// Query for user-1: should NOT include anon-1 events
 		distinctID := "user-1"
 		evts, _, err := reader.GetEventExplorer(ctx, events.EventExplorerParams{
 			ProjectID:  "proj-1",
@@ -1226,7 +1230,7 @@ func TestGetEventExplorer(t *testing.T) {
 	t.Run("filters by kind", func(t *testing.T) {
 		evts, _, err := reader.GetEventExplorer(ctx, events.EventExplorerParams{
 			ProjectID:    "proj-1",
-			EventFilters: []*commonv1.EventFilter{{Kind: proto.String("page_view")}},
+			EventFilters: []*commonv1.EventFilter{commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build()},
 			PageSize:     100,
 		})
 		if err != nil {
@@ -1257,10 +1261,10 @@ func TestGetEventExplorer(t *testing.T) {
 		evts, _, err := reader.GetEventExplorer(ctx, events.EventExplorerParams{
 			ProjectID: "proj-1",
 			PageSize:  100,
-			TimeRange: &commonv1.TimeRange{
+			TimeRange: commonv1.TimeRange_builder{
 				From: timestamppb.New(now.Add(-90 * time.Second)),
 				To:   timestamppb.New(now.Add(time.Second)),
-			},
+			}.Build(),
 		})
 		if err != nil {
 			t.Fatalf("GetEventExplorer: %v", err)
@@ -1276,11 +1280,11 @@ func TestGetEventExplorer(t *testing.T) {
 			ProjectID: "proj-1",
 			PageSize:  100,
 			PropertyFilters: []*commonv1.PropertyFilter{
-				{
+				commonv1.PropertyFilter_builder{
 					Property: proto.String("$country"),
 					Operator: commonv1.FilterOperator_FILTER_OPERATOR_EQUALS.Enum(),
 					Value:    proto.String("DE"),
-				},
+				}.Build(),
 			},
 		})
 		if err != nil {
@@ -1346,19 +1350,19 @@ func TestGetEventExplorer(t *testing.T) {
 	t.Run("combined filters", func(t *testing.T) {
 		evts, _, err := reader.GetEventExplorer(ctx, events.EventExplorerParams{
 			ProjectID:    "proj-1",
-			EventFilters: []*commonv1.EventFilter{{Kind: proto.String("page_view")}},
+			EventFilters: []*commonv1.EventFilter{commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build()},
 			SessionID:    sessionA,
 			PageSize:     100,
-			TimeRange: &commonv1.TimeRange{
+			TimeRange: commonv1.TimeRange_builder{
 				From: timestamppb.New(now.Add(-90 * time.Second)),
 				To:   timestamppb.New(now.Add(time.Second)),
-			},
+			}.Build(),
 			PropertyFilters: []*commonv1.PropertyFilter{
-				{
+				commonv1.PropertyFilter_builder{
 					Property: proto.String("$country"),
 					Operator: commonv1.FilterOperator_FILTER_OPERATOR_EQUALS.Enum(),
 					Value:    proto.String("US"),
-				},
+				}.Build(),
 			},
 		})
 		if err != nil {
@@ -1374,8 +1378,8 @@ func TestGetEventExplorer(t *testing.T) {
 		evts, _, err := reader.GetEventExplorer(ctx, events.EventExplorerParams{
 			ProjectID: "proj-1",
 			EventFilters: []*commonv1.EventFilter{
-				{Kind: proto.String("page_view")},
-				{Kind: proto.String("purchase")},
+				commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build(),
+				commonv1.EventFilter_builder{Kind: proto.String("purchase")}.Build(),
 			},
 			PageSize: 100,
 		})
@@ -1397,13 +1401,13 @@ func TestGetEventExplorer(t *testing.T) {
 		evts, _, err := reader.GetEventExplorer(ctx, events.EventExplorerParams{
 			ProjectID: "proj-1",
 			EventFilters: []*commonv1.EventFilter{
-				{
+				commonv1.EventFilter_builder{
 					Kind: proto.String("page_view"),
 					Filters: []*commonv1.PropertyFilter{
-						{Property: proto.String("$country"), Operator: commonv1.FilterOperator_FILTER_OPERATOR_EQUALS.Enum(), Value: proto.String("US")},
+						commonv1.PropertyFilter_builder{Property: proto.String("$country"), Operator: commonv1.FilterOperator_FILTER_OPERATOR_EQUALS.Enum(), Value: proto.String("US")}.Build(),
 					},
-				},
-				{Kind: proto.String("signup")},
+				}.Build(),
+				commonv1.EventFilter_builder{Kind: proto.String("signup")}.Build(),
 			},
 			PageSize: 100,
 		})
@@ -1464,6 +1468,495 @@ func TestDecodeEventCursor_Invalid(t *testing.T) {
 	}
 }
 
+func eventIDs(evts []events.Event) []string {
+	ids := make([]string, len(evts))
+	for i, e := range evts {
+		ids[i] = e.EventID
+	}
+	return ids
+}
+
+// pageThrough reads every page of one event and returns the events in the
+// order the pages gave them.
+func pageThrough(t *testing.T, read func(token *events.EventCursor) ([]events.Event, *events.EventCursor, error)) []events.Event {
+	t.Helper()
+	var all []events.Event
+	var token *events.EventCursor
+	for page := 0; ; page++ {
+		if page > 20 {
+			t.Fatal("pagination did not terminate")
+		}
+		evts, next, err := read(token)
+		if err != nil {
+			t.Fatalf("page %d: %v", page, err)
+		}
+		all = append(all, evts...)
+		if next == nil {
+			return all
+		}
+		token = next
+	}
+}
+
+// Events share a second, two of them a millisecond, across page boundaries.
+// Paging one event at a time returns the events of one page holding them all,
+// in the same order. A time.Time bound to a ? placeholder is formatted to
+// whole seconds, so a seek from it skipped the rest of the cursor's second.
+func TestEventPaging_WithinOneSecond(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+
+	ch := testutil.SetupClickHouse(t)
+	ctx := context.Background()
+	const projectID, distinctID = "proj-seek", "user-1"
+
+	second := time.Now().UTC().Truncate(time.Second).Add(-time.Hour)
+	offsets := []time.Duration{-time.Second, 100 * time.Millisecond, 300 * time.Millisecond, 300 * time.Millisecond, 700 * time.Millisecond, time.Second}
+	seed := make([]testutil.Event, len(offsets))
+	for i, off := range offsets {
+		seed[i] = testutil.Event{
+			EventID: uuid.NewString(), ProjectID: projectID, DistinctID: distinctID, Kind: "page_view",
+			SessionID: uuid.NewString(), OccurTime: second.Add(off),
+		}
+	}
+	testutil.InsertEvents(ctx, t, ch.Conn, seed...)
+	reader := events.NewReader(ch.Conn)
+
+	checkPaging := func(t *testing.T, ascending bool, read func(pageSize int32, token *events.EventCursor) ([]events.Event, *events.EventCursor, error)) {
+		t.Helper()
+		want, next, err := read(0, nil)
+		if err != nil {
+			t.Fatalf("one page: %v", err)
+		}
+		if next != nil || len(want) != len(seed) {
+			t.Fatalf("one page returned %d events and cursor %v, want all %d and none", len(want), next, len(seed))
+		}
+		for i := 1; i < len(want); i++ {
+			prev, cur := want[i-1].OccurTime, want[i].OccurTime
+			if (ascending && cur.Before(prev)) || (!ascending && cur.After(prev)) {
+				t.Fatalf("event %d at %v follows one at %v, want ascending %v", i, cur, prev, ascending)
+			}
+		}
+		got := pageThrough(t, func(token *events.EventCursor) ([]events.Event, *events.EventCursor, error) {
+			return read(1, token)
+		})
+		if !slices.Equal(eventIDs(got), eventIDs(want)) {
+			t.Fatalf("paged %q, want %q", eventIDs(got), eventIDs(want))
+		}
+	}
+
+	for _, ascending := range []bool{false, true} {
+		t.Run(fmt.Sprintf("explorer ascending %v", ascending), func(t *testing.T) {
+			checkPaging(t, ascending, func(pageSize int32, token *events.EventCursor) ([]events.Event, *events.EventCursor, error) {
+				return reader.GetEventExplorer(ctx, events.EventExplorerParams{
+					ProjectID: projectID, PageSize: pageSize, PageToken: token,
+					Order: events.ExplorerOrder{Ascending: ascending},
+				})
+			})
+		})
+	}
+	t.Run("feed", func(t *testing.T) {
+		checkPaging(t, false, func(pageSize int32, token *events.EventCursor) ([]events.Event, *events.EventCursor, error) {
+			return reader.GetActivityFeed(ctx, events.ActivityFeedParams{ProjectID: projectID, DistinctID: distinctID, PageSize: pageSize, PageToken: token})
+		})
+	})
+}
+
+// toStartOfMinute wraps outside 1970 to 2106-02-07, which would put an event
+// from a clock reset to 1970 in IST first in the time order and end paging
+// after it. A read with no time range leaves such events out, as a range does.
+func TestGetEventExplorer_AllTimeKeepsToTheMinuteKey(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+
+	ch := testutil.SetupClickHouse(t)
+	ctx := context.Background()
+	reader := events.NewReader(ch.Conn)
+
+	const projectID = "proj-minute-key"
+	recent := time.Now().UTC().Truncate(time.Second)
+	times := []time.Time{
+		time.Date(1969, 12, 31, 18, 30, 0, 0, time.UTC),
+		recent.Add(-2 * time.Hour),
+		recent.Add(-time.Hour),
+		time.Date(2150, 1, 1, 0, 0, 0, 0, time.UTC),
+	}
+	rows := make([]testutil.Event, len(times))
+	for i, at := range times {
+		rows[i] = testutil.Event{
+			EventID: uuid.NewString(), ProjectID: projectID, DistinctID: "user-1", Kind: "page_view",
+			SessionID: uuid.NewString(), OccurTime: at,
+		}
+	}
+	testutil.InsertEvents(ctx, t, ch.Conn, rows...)
+	oldestFirst := []string{rows[1].EventID, rows[2].EventID}
+	newestFirst := []string{rows[2].EventID, rows[1].EventID}
+
+	for _, ascending := range []bool{false, true} {
+		t.Run(fmt.Sprintf("time ascending %v", ascending), func(t *testing.T) {
+			got := pageThrough(t, func(token *events.EventCursor) ([]events.Event, *events.EventCursor, error) {
+				return reader.GetEventExplorer(ctx, events.EventExplorerParams{
+					ProjectID: projectID, PageSize: 1, PageToken: token,
+					Order: events.ExplorerOrder{Ascending: ascending},
+				})
+			})
+			want := newestFirst
+			if ascending {
+				want = oldestFirst
+			}
+			if !slices.Equal(eventIDs(got), want) {
+				t.Fatalf("paged %q, want %q", eventIDs(got), want)
+			}
+		})
+	}
+	t.Run("kind", func(t *testing.T) {
+		evts, _, err := reader.GetEventExplorer(ctx, events.EventExplorerParams{
+			ProjectID: projectID, Order: events.ExplorerOrder{Sort: events.ExplorerSortKind},
+		})
+		if err != nil {
+			t.Fatalf("GetEventExplorer: %v", err)
+		}
+		if got := eventIDs(evts); !slices.Equal(got, newestFirst) {
+			t.Fatalf("got %q, want %q", got, newestFirst)
+		}
+	})
+}
+
+// A newest-first token encodes exactly as it did before the explorer took a
+// direction, so a token in flight across a deploy keeps paging.
+func TestEventCursor_NewestFirstTokenKeepsItsFormat(t *testing.T) {
+	c := &events.EventCursor{OccurTime: time.Date(2026, 3, 26, 12, 0, 0, 700_000_000, time.UTC), EventID: "evt-123"}
+	token, err := c.Encode()
+	if err != nil {
+		t.Fatalf("Encode: %v", err)
+	}
+	raw, err := base64.RawURLEncoding.DecodeString(token)
+	if err != nil {
+		t.Fatalf("decode base64: %v", err)
+	}
+	if want := `{"t":"2026-03-26T12:00:00.7Z","e":"evt-123"}`; string(raw) != want {
+		t.Fatalf("token holds %s, want %s", raw, want)
+	}
+}
+
+// A token minted before the explorer took a direction has no "a" field. Read
+// after the deploy, it decodes as newest first and keeps paging, in the
+// explorer and the feed.
+func TestEventPaging_LegacyTokenPagesNewestFirst(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+
+	ch := testutil.SetupClickHouse(t)
+	ctx := context.Background()
+	reader := events.NewReader(ch.Conn)
+
+	const projectID = "proj-legacy-token"
+	base := time.Now().UTC().Add(-time.Hour).Truncate(time.Second)
+	rows := make([]testutil.Event, 3)
+	for i := range rows {
+		rows[i] = testutil.Event{
+			EventID: uuid.NewString(), ProjectID: projectID, DistinctID: "user-1", Kind: "page_view",
+			SessionID: uuid.NewString(), OccurTime: base.Add(time.Duration(i) * 100 * time.Millisecond),
+		}
+	}
+	testutil.InsertEvents(ctx, t, ch.Conn, rows...)
+
+	// The token the old server issued after the newest event, byte for byte.
+	newest := rows[2]
+	legacy := base64.RawURLEncoding.EncodeToString(
+		fmt.Appendf(nil, `{"t":%q,"e":%q}`, newest.OccurTime.Format(time.RFC3339Nano), newest.EventID))
+	cursor, err := events.DecodeEventCursor(legacy)
+	if err != nil {
+		t.Fatalf("decode a legacy token: %v", err)
+	}
+	if cursor.Ascending {
+		t.Fatal("a token without a direction decoded as oldest first")
+	}
+
+	want := []string{rows[1].EventID, rows[0].EventID}
+	explored, _, err := reader.GetEventExplorer(ctx, events.EventExplorerParams{ProjectID: projectID, PageToken: cursor})
+	if err != nil {
+		t.Fatalf("GetEventExplorer: %v", err)
+	}
+	if got := eventIDs(explored); !slices.Equal(got, want) {
+		t.Errorf("explorer paged %q from a legacy token, want %q", got, want)
+	}
+	fed, _, err := reader.GetActivityFeed(ctx, events.ActivityFeedParams{ProjectID: projectID, DistinctID: "user-1", PageToken: cursor})
+	if err != nil {
+		t.Fatalf("GetActivityFeed: %v", err)
+	}
+	if got := eventIDs(fed); !slices.Equal(got, want) {
+		t.Errorf("feed paged %q from a legacy token, want %q", got, want)
+	}
+}
+
+func TestEventCursor_AscendingRoundTrip(t *testing.T) {
+	c := &events.EventCursor{OccurTime: time.Date(2026, 3, 26, 12, 0, 0, 0, time.UTC), EventID: "evt-123", Ascending: true}
+	token, err := c.Encode()
+	if err != nil {
+		t.Fatalf("Encode: %v", err)
+	}
+	decoded, err := events.DecodeEventCursor(token)
+	if err != nil {
+		t.Fatalf("Decode: %v", err)
+	}
+	if !decoded.Ascending {
+		t.Fatal("decoded cursor lost its direction")
+	}
+}
+
+// A token holds the direction it was issued under, since the seek is built
+// from it. Replayed under the other one it is refused before any query runs,
+// so the reader needs no connection here.
+func TestEventPaging_TokenBoundToDirection(t *testing.T) {
+	ctx := context.Background()
+	reader := events.NewReader(nil)
+	at := time.Date(2026, 3, 26, 12, 0, 0, 0, time.UTC)
+	newestFirst := &events.EventCursor{OccurTime: at, EventID: "evt-1"}
+	oldestFirst := &events.EventCursor{OccurTime: at, EventID: "evt-1", Ascending: true}
+
+	for _, tc := range []struct {
+		name  string
+		order events.ExplorerOrder
+		token *events.EventCursor
+	}{
+		{"newest-first token, oldest first", events.ExplorerOrder{Ascending: true}, newestFirst},
+		{"oldest-first token, newest first", events.ExplorerOrder{}, oldestFirst},
+	} {
+		t.Run("explorer "+tc.name, func(t *testing.T) {
+			_, _, err := reader.GetEventExplorer(ctx, events.EventExplorerParams{ProjectID: "p", Order: tc.order, PageToken: tc.token})
+			if !errors.Is(err, events.ErrPageTokenSortMismatch) {
+				t.Fatalf("got %v, want ErrPageTokenSortMismatch", err)
+			}
+		})
+	}
+	t.Run("feed oldest-first token", func(t *testing.T) {
+		_, _, err := reader.GetActivityFeed(ctx, events.ActivityFeedParams{ProjectID: "p", DistinctID: "u", PageToken: oldestFirst})
+		if !errors.Is(err, events.ErrPageTokenSortMismatch) {
+			t.Fatalf("got %v, want ErrPageTokenSortMismatch", err)
+		}
+	})
+	for _, sort := range []events.ExplorerSort{events.ExplorerSortKind, events.ExplorerSortProperty} {
+		t.Run("explorer token under the "+string(sort)+" order", func(t *testing.T) {
+			order := events.ExplorerOrder{Sort: sort}
+			if sort == events.ExplorerSortProperty {
+				order.Property = "$country"
+			}
+			_, _, err := reader.GetEventExplorer(ctx, events.EventExplorerParams{ProjectID: "p", Order: order, PageToken: newestFirst})
+			if !errors.Is(err, events.ErrPageTokenSortMismatch) {
+				t.Fatalf("got %v, want ErrPageTokenSortMismatch", err)
+			}
+		})
+	}
+}
+
+// An order the explorer cannot serve is refused before any query runs.
+func TestGetEventExplorer_InvalidOrder(t *testing.T) {
+	reader := events.NewReader(nil)
+	for _, tc := range []struct {
+		name  string
+		order events.ExplorerOrder
+	}{
+		{"time takes no property", events.ExplorerOrder{Property: "$country"}},
+		{"kind takes no property", events.ExplorerOrder{Sort: events.ExplorerSortKind, Property: "$country"}},
+		{"property needs one", events.ExplorerOrder{Sort: events.ExplorerSortProperty}},
+		{"a property kept in the map", events.ExplorerOrder{Sort: events.ExplorerSortProperty, Property: "$timezone"}},
+		{"a custom property", events.ExplorerOrder{Sort: events.ExplorerSortProperty, Property: "plan"}},
+		{"an unknown sort", events.ExplorerOrder{Sort: "bogus"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, _, err := reader.GetEventExplorer(context.Background(), events.EventExplorerParams{ProjectID: "p", Order: tc.order})
+			if !errors.Is(err, events.ErrInvalidExplorerOrder) {
+				t.Fatalf("got %v, want ErrInvalidExplorerOrder", err)
+			}
+		})
+	}
+}
+
+// sortCase is one event of a sorted-order test: the value it holds and the
+// minutes before the base time it occurred.
+type sortCase struct {
+	label string
+	value string
+	ago   int
+}
+
+// TestGetEventExplorer_SortedOrders pins every order but time: one page, no
+// cursor, the event name or property value in the order's direction, and the
+// newest event first among equal values.
+func TestGetEventExplorer_SortedOrders(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+
+	ch := testutil.SetupClickHouse(t)
+	ctx := context.Background()
+	reader := events.NewReader(ch.Conn)
+	base := time.Now().UTC().Add(-time.Hour).Truncate(time.Second)
+
+	// seed inserts one event per case, keyed in the returned map by its label.
+	seed := func(t *testing.T, projectID string, cases []sortCase, event func(c sortCase) testutil.Event) map[string]string {
+		t.Helper()
+		ids := make(map[string]string, len(cases))
+		rows := make([]testutil.Event, len(cases))
+		for i, c := range cases {
+			e := event(c)
+			e.EventID, e.ProjectID, e.DistinctID, e.SessionID = uuid.NewString(), projectID, "user-1", uuid.NewString()
+			e.OccurTime = base.Add(-time.Duration(c.ago) * time.Minute)
+			rows[i] = e
+			ids[e.EventID] = c.label
+		}
+		testutil.InsertEvents(ctx, t, ch.Conn, rows...)
+		return ids
+	}
+	// labels reads one sorted page and returns its events' labels in order.
+	labels := func(t *testing.T, projectID string, ids map[string]string, order events.ExplorerOrder) []string {
+		t.Helper()
+		evts, next, err := reader.GetEventExplorer(ctx, events.EventExplorerParams{ProjectID: projectID, Order: order})
+		if err != nil {
+			t.Fatalf("GetEventExplorer: %v", err)
+		}
+		if next != nil {
+			t.Fatalf("a %q order returned a cursor", order.Sort)
+		}
+		out := make([]string, len(evts))
+		for i, e := range evts {
+			out[i] = ids[e.EventID]
+		}
+		return out
+	}
+	check := func(t *testing.T, projectID string, ids map[string]string, order events.ExplorerOrder, want []string) {
+		t.Helper()
+		if got := labels(t, projectID, ids, order); !slices.Equal(got, want) {
+			t.Fatalf("ascending %v: got %q, want %q", order.Ascending, got, want)
+		}
+	}
+
+	t.Run("kind", func(t *testing.T) {
+		ids := seed(t, "proj-sort-kind", []sortCase{
+			{"B", "B", 1}, {"A", "A", 2}, {"a new", "a", 3}, {"c", "c", 4}, {"a old", "a", 5},
+		}, func(c sortCase) testutil.Event { return testutil.Event{Kind: c.value} })
+		check(t, "proj-sort-kind", ids, events.ExplorerOrder{Sort: events.ExplorerSortKind, Ascending: true},
+			[]string{"A", "a new", "a old", "B", "c"})
+		check(t, "proj-sort-kind", ids, events.ExplorerOrder{Sort: events.ExplorerSortKind},
+			[]string{"c", "B", "a new", "a old", "A"})
+	})
+
+	t.Run("text and numbers", func(t *testing.T) {
+		ids := seed(t, "proj-sort-text", []sortCase{
+			{"10", "10", 1}, {"9", "9", 2}, {"2.5", "2.5", 3}, {"abc", "abc", 4}, {"ABC", "ABC", 5},
+			{"Abd", "Abd", 6}, {"nan", "nan", 7}, {"inf", "inf", 8}, {"none new", "", 9}, {"none old", "", 10},
+		}, func(c sortCase) testutil.Event {
+			return testutil.Event{Kind: "page_view", Auto: map[string]string{"$pathname": c.value}}
+		})
+		order := events.ExplorerOrder{Sort: events.ExplorerSortProperty, Property: "$pathname", Ascending: true}
+		check(t, "proj-sort-text", ids, order,
+			[]string{"2.5", "9", "10", "ABC", "abc", "Abd", "inf", "nan", "none new", "none old"})
+		order.Ascending = false
+		check(t, "proj-sort-text", ids, order,
+			[]string{"nan", "inf", "Abd", "abc", "ABC", "10", "9", "2.5", "none new", "none old"})
+	})
+
+	t.Run("flags", func(t *testing.T) {
+		ids := seed(t, "proj-sort-flags", []sortCase{
+			{"true new", "true", 1}, {"false", "false", 2}, {"true old", "true", 3}, {"unset", "", 4},
+		}, func(c sortCase) testutil.Event {
+			auto := map[string]string{}
+			if c.value != "" {
+				auto["$mobile"], auto["$verified_bot"] = c.value, c.value
+			}
+			return testutil.Event{Kind: "page_view", Auto: auto}
+		})
+		// $mobile is a Bool column, so an unset flag reads false.
+		mobile := events.ExplorerOrder{Sort: events.ExplorerSortProperty, Property: "$mobile", Ascending: true}
+		check(t, "proj-sort-flags", ids, mobile, []string{"false", "unset", "true new", "true old"})
+		mobile.Ascending = false
+		check(t, "proj-sort-flags", ids, mobile, []string{"true new", "true old", "false", "unset"})
+		// $verified_bot is Nullable, so an unset flag has no value.
+		verified := events.ExplorerOrder{Sort: events.ExplorerSortProperty, Property: "$verified_bot", Ascending: true}
+		check(t, "proj-sort-flags", ids, verified, []string{"false", "true new", "true old", "unset"})
+		verified.Ascending = false
+		check(t, "proj-sort-flags", ids, verified, []string{"true new", "true old", "false", "unset"})
+	})
+
+	t.Run("bot score", func(t *testing.T) {
+		const projectID = "proj-sort-score"
+		ids := map[string]string{}
+		for _, c := range []struct {
+			label string
+			score *uint8
+			ago   int
+		}{{"5", new(uint8(5)), 1}, {"40", new(uint8(40)), 2}, {"unset", nil, 3}} {
+			id := uuid.NewString()
+			ids[id] = c.label
+			// Ingestion sets a score as an integer, which the string-valued
+			// helper cannot carry to the column.
+			if err := ch.Conn.Exec(ctx,
+				`INSERT INTO events (event_id, project_id, distinct_id, kind, session_id, occur_time, bot_score) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+				id, projectID, "user-1", "page_view", uuid.NewString(), base.Add(-time.Duration(c.ago)*time.Minute), c.score,
+			); err != nil {
+				t.Fatalf("insert: %v", err)
+			}
+		}
+		order := events.ExplorerOrder{Sort: events.ExplorerSortProperty, Property: "$bot_score", Ascending: true}
+		check(t, projectID, ids, order, []string{"5", "40", "unset"})
+		order.Ascending = false
+		check(t, projectID, ids, order, []string{"40", "5", "unset"})
+	})
+
+	t.Run("no event has a value", func(t *testing.T) {
+		ids := seed(t, "proj-sort-none", []sortCase{{"new", "", 1}, {"mid", "", 2}, {"old", "", 3}},
+			func(sortCase) testutil.Event { return testutil.Event{Kind: "page_view"} })
+		for _, asc := range []bool{true, false} {
+			check(t, "proj-sort-none", ids, events.ExplorerOrder{Sort: events.ExplorerSortProperty, Property: "$utmTerm", Ascending: asc},
+				[]string{"new", "mid", "old"})
+			// Bots are excluded by default, so every $bot reads false.
+			check(t, "proj-sort-none", ids, events.ExplorerOrder{Sort: events.ExplorerSortProperty, Property: "$bot", Ascending: asc},
+				[]string{"new", "mid", "old"})
+		}
+	})
+
+	// A redelivered event has a row per delivery until a merge folds them, and
+	// they sort together. It is listed once, and with fewer copies than the
+	// slack the page still holds page_size events.
+	t.Run("a duplicated row is listed once", func(t *testing.T) {
+		const projectID = "proj-sort-dup"
+		if err := ch.Conn.Exec(ctx, "SYSTEM STOP MERGES events"); err != nil {
+			t.Fatalf("stop merges: %v", err)
+		}
+		t.Cleanup(func() { _ = ch.Conn.Exec(context.Background(), "SYSTEM START MERGES events") })
+		ids := seed(t, projectID, []sortCase{{"a", "a", 1}, {"b", "b", 2}, {"c", "c", 3}},
+			func(c sortCase) testutil.Event { return testutil.Event{Kind: c.value} })
+		var dup string
+		for id, label := range ids {
+			if label == "a" {
+				dup = id
+			}
+		}
+		testutil.InsertEvent(ctx, t, ch.Conn, dup, projectID, "user-1", "a", uuid.NewString(), nil, nil, base.Add(-time.Minute))
+		var rows uint64
+		if err := ch.Conn.QueryRow(ctx, "SELECT count() FROM events WHERE event_id = ?", dup).Scan(&rows); err != nil || rows != 2 {
+			t.Fatalf("duplicate rows = %d (%v), want 2", rows, err)
+		}
+		evts, next, err := reader.GetEventExplorer(ctx, events.EventExplorerParams{
+			ProjectID: projectID, PageSize: 3, Order: events.ExplorerOrder{Sort: events.ExplorerSortKind, Ascending: true},
+		})
+		if err != nil || next != nil {
+			t.Fatalf("GetEventExplorer: %v, cursor %v", err, next)
+		}
+		got := make([]string, len(evts))
+		for i, e := range evts {
+			got[i] = ids[e.EventID]
+		}
+		if want := []string{"a", "b", "c"}; !slices.Equal(got, want) {
+			t.Fatalf("got %q, want %q", got, want)
+		}
+	})
+}
+
 func TestGetActivityHeatmap(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test")
@@ -1495,7 +1988,7 @@ func TestGetActivityHeatmap(t *testing.T) {
 		}
 	}
 
-	// Seed alias: anon-1 -> user-1.
+	// Seed alias: anon-1 to user-1.
 	err := ch.Conn.Exec(ctx,
 		`INSERT INTO profile_aliases (alias_id, profile_id, external_id, project_id) VALUES (?, ?, ?, ?)`,
 		"anon-1", "user-1", "ext-1", "proj-1",
@@ -1520,10 +2013,10 @@ func TestGetActivityHeatmap(t *testing.T) {
 
 	reader := events.NewReader(ch.Conn)
 
-	fullRange := &commonv1.TimeRange{
+	fullRange := commonv1.TimeRange_builder{
 		From: timestamppb.New(now.AddDate(0, 0, -7)),
 		To:   timestamppb.New(now.AddDate(0, 0, 1)),
-	}
+	}.Build()
 
 	t.Run("aggregates per-day counts", func(t *testing.T) {
 		days, err := reader.GetActivityHeatmap(ctx, events.ActivityHeatmapParams{
@@ -1553,10 +2046,10 @@ func TestGetActivityHeatmap(t *testing.T) {
 		days, err := reader.GetActivityHeatmap(ctx, events.ActivityHeatmapParams{
 			ProjectID:  "proj-1",
 			DistinctID: "user-1",
-			TimeRange: &commonv1.TimeRange{
+			TimeRange: commonv1.TimeRange_builder{
 				From: timestamppb.New(now.AddDate(0, 0, -2)),
 				To:   timestamppb.New(now),
-			},
+			}.Build(),
 		})
 		if err != nil {
 			t.Fatalf("GetActivityHeatmap: %v", err)
@@ -1571,14 +2064,14 @@ func TestGetActivityHeatmap(t *testing.T) {
 	})
 
 	t.Run("time range boundary is half-open", func(t *testing.T) {
-		// [from, to) — from inclusive, to exclusive
+		// [from, to): from inclusive, to exclusive
 		days, err := reader.GetActivityHeatmap(ctx, events.ActivityHeatmapParams{
 			ProjectID:  "proj-1",
 			DistinctID: "user-1",
-			TimeRange: &commonv1.TimeRange{
+			TimeRange: commonv1.TimeRange_builder{
 				From: timestamppb.New(now),
 				To:   timestamppb.New(now.AddDate(0, 0, 1)),
-			},
+			}.Build(),
 		})
 		if err != nil {
 			t.Fatalf("GetActivityHeatmap: %v", err)
@@ -1642,10 +2135,10 @@ func TestGetActivityHeatmap(t *testing.T) {
 		days, err := reader.GetActivityHeatmap(ctx, events.ActivityHeatmapParams{
 			ProjectID:  "proj-1",
 			DistinctID: "user-1",
-			TimeRange: &commonv1.TimeRange{
+			TimeRange: commonv1.TimeRange_builder{
 				From: timestamppb.New(now),
 				To:   timestamppb.New(now.AddDate(0, 0, 1)),
-			},
+			}.Build(),
 		})
 		if err != nil {
 			t.Fatalf("GetActivityHeatmap: %v", err)
@@ -1724,7 +2217,7 @@ func TestGetProfileStats(t *testing.T) {
 
 	// Seed events with auto_properties for user-1 in proj-1.
 	// Oldest event (day -5): browser=Firefox.
-	// Latest event (day 0): browser=Chrome — should be picked by argMax.
+	// Latest event (day 0): browser=Chrome, which argMax should pick.
 	oldProps := map[string]string{
 		"$browser":        "Firefox",
 		"$browserVersion": "120",
@@ -1759,7 +2252,7 @@ func TestGetProfileStats(t *testing.T) {
 		)
 	}
 
-	// Seed alias: anon-1 -> user-1.
+	// Seed alias: anon-1 to user-1.
 	err := ch.Conn.Exec(ctx,
 		`INSERT INTO profile_aliases (alias_id, profile_id, external_id, project_id) VALUES (?, ?, ?, ?)`,
 		"anon-1", "user-1", "ext-1", "proj-1",
@@ -1870,7 +2363,7 @@ func TestGetProfileStats(t *testing.T) {
 	})
 
 	t.Run("heatmap covers last 60 days only", func(t *testing.T) {
-		// Seed an event older than 60 days — should appear in stats but not heatmap.
+		// Seed an event older than 60 days, which should appear in stats but not heatmap.
 		testutil.InsertEvent(ctx, t, ch.Conn, uuid.NewString(), "proj-1", "user-1", "old_event", uuid.NewString(),
 			map[string]string{},
 			map[string]string{},
@@ -1900,7 +2393,7 @@ func TestGetProfileStats(t *testing.T) {
 	})
 
 	t.Run("sparse auto_properties returns empty strings for missing keys", func(t *testing.T) {
-		// Seed a newer event with only $os and $device — no $browser, $country, etc.
+		// Seed a newer event with only $os and $device: no $browser, $country, etc.
 		sparseProps := map[string]string{
 			"$os":     "Android",
 			"$device": "Pixel 8",
@@ -1985,11 +2478,11 @@ func TestGetActivityHeatmap_PartialTimeRangeReturnError(t *testing.T) {
 	}{
 		{
 			name: "zero From",
-			tr:   &commonv1.TimeRange{To: timestamppb.New(now)},
+			tr:   commonv1.TimeRange_builder{To: timestamppb.New(now)}.Build(),
 		},
 		{
 			name: "zero To",
-			tr:   &commonv1.TimeRange{From: timestamppb.New(now)},
+			tr:   commonv1.TimeRange_builder{From: timestamppb.New(now)}.Build(),
 		},
 	}
 
@@ -2086,10 +2579,10 @@ func TestBotExclusion(t *testing.T) {
 		crawler, map[string]string{}, now.Add(-time.Hour))
 
 	reader := events.NewReader(ch.Conn)
-	timeRange := &commonv1.TimeRange{
+	timeRange := commonv1.TimeRange_builder{
 		From: timestamppb.New(now.AddDate(0, 0, -1)),
 		To:   timestamppb.New(now.Add(time.Hour)),
-	}
+	}.Build()
 
 	t.Run("event explorer", func(t *testing.T) {
 		for _, tc := range []struct {

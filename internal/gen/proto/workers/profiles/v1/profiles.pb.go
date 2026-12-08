@@ -13,7 +13,6 @@ import (
 	structpb "google.golang.org/protobuf/types/known/structpb"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
-	sync "sync"
 	unsafe "unsafe"
 )
 
@@ -25,13 +24,15 @@ const (
 )
 
 type ProfileAliasMessage struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	AliasId       *string                `protobuf:"bytes,1,opt,name=alias_id,json=aliasId" json:"alias_id,omitempty"`
-	ProfileId     *string                `protobuf:"bytes,2,opt,name=profile_id,json=profileId" json:"profile_id,omitempty"`
-	ExternalId    *string                `protobuf:"bytes,3,opt,name=external_id,json=externalId" json:"external_id,omitempty"`
-	ProjectId     *string                `protobuf:"bytes,4,opt,name=project_id,json=projectId" json:"project_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_AliasId     *string                `protobuf:"bytes,1,opt,name=alias_id,json=aliasId"`
+	xxx_hidden_ProfileId   *string                `protobuf:"bytes,2,opt,name=profile_id,json=profileId"`
+	xxx_hidden_ExternalId  *string                `protobuf:"bytes,3,opt,name=external_id,json=externalId"`
+	xxx_hidden_ProjectId   *string                `protobuf:"bytes,4,opt,name=project_id,json=projectId"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *ProfileAliasMessage) Reset() {
@@ -59,59 +60,162 @@ func (x *ProfileAliasMessage) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ProfileAliasMessage.ProtoReflect.Descriptor instead.
-func (*ProfileAliasMessage) Descriptor() ([]byte, []int) {
-	return file_workers_profiles_v1_profiles_proto_rawDescGZIP(), []int{0}
-}
-
 func (x *ProfileAliasMessage) GetAliasId() string {
-	if x != nil && x.AliasId != nil {
-		return *x.AliasId
+	if x != nil {
+		if x.xxx_hidden_AliasId != nil {
+			return *x.xxx_hidden_AliasId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ProfileAliasMessage) GetProfileId() string {
-	if x != nil && x.ProfileId != nil {
-		return *x.ProfileId
+	if x != nil {
+		if x.xxx_hidden_ProfileId != nil {
+			return *x.xxx_hidden_ProfileId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ProfileAliasMessage) GetExternalId() string {
-	if x != nil && x.ExternalId != nil {
-		return *x.ExternalId
+	if x != nil {
+		if x.xxx_hidden_ExternalId != nil {
+			return *x.xxx_hidden_ExternalId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ProfileAliasMessage) GetProjectId() string {
-	if x != nil && x.ProjectId != nil {
-		return *x.ProjectId
+	if x != nil {
+		if x.xxx_hidden_ProjectId != nil {
+			return *x.xxx_hidden_ProjectId
+		}
+		return ""
 	}
 	return ""
+}
+
+func (x *ProfileAliasMessage) SetAliasId(v string) {
+	x.xxx_hidden_AliasId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
+}
+
+func (x *ProfileAliasMessage) SetProfileId(v string) {
+	x.xxx_hidden_ProfileId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
+}
+
+func (x *ProfileAliasMessage) SetExternalId(v string) {
+	x.xxx_hidden_ExternalId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+}
+
+func (x *ProfileAliasMessage) SetProjectId(v string) {
+	x.xxx_hidden_ProjectId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 4)
+}
+
+func (x *ProfileAliasMessage) HasAliasId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *ProfileAliasMessage) HasProfileId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *ProfileAliasMessage) HasExternalId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *ProfileAliasMessage) HasProjectId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *ProfileAliasMessage) ClearAliasId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_AliasId = nil
+}
+
+func (x *ProfileAliasMessage) ClearProfileId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_ProfileId = nil
+}
+
+func (x *ProfileAliasMessage) ClearExternalId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_ExternalId = nil
+}
+
+func (x *ProfileAliasMessage) ClearProjectId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_ProjectId = nil
+}
+
+type ProfileAliasMessage_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	AliasId    *string
+	ProfileId  *string
+	ExternalId *string
+	ProjectId  *string
+}
+
+func (b0 ProfileAliasMessage_builder) Build() *ProfileAliasMessage {
+	m0 := &ProfileAliasMessage{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.AliasId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
+		x.xxx_hidden_AliasId = b.AliasId
+	}
+	if b.ProfileId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
+		x.xxx_hidden_ProfileId = b.ProfileId
+	}
+	if b.ExternalId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
+		x.xxx_hidden_ExternalId = b.ExternalId
+	}
+	if b.ProjectId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 4)
+		x.xxx_hidden_ProjectId = b.ProjectId
+	}
+	return m0
 }
 
 // ProfileUpsertMessage is published to profiles.upsert by the identify and
 // delete handlers to sync profile state to ClickHouse.
 // The upsert worker writes all fields into a ReplacingMergeTree keyed by (project_id, profile_id).
 type ProfileUpsertMessage struct {
-	state     protoimpl.MessageState `protogen:"open.v1"`
-	ProfileId *string                `protobuf:"bytes,1,opt,name=profile_id,json=profileId" json:"profile_id,omitempty"`
-	ProjectId *string                `protobuf:"bytes,2,opt,name=project_id,json=projectId" json:"project_id,omitempty"`
-	// May be empty for anonymous profiles that have not been identified yet.
-	ExternalId *string `protobuf:"bytes,3,opt,name=external_id,json=externalId" json:"external_id,omitempty"`
-	// JSONB profile properties. Empty struct for deletes.
-	Properties *structpb.Struct `protobuf:"bytes,4,opt,name=properties" json:"properties,omitempty"`
-	// When true, this message represents a soft-delete in ClickHouse.
-	// The upsert worker maps this to a UInt8 is_deleted column (1 = deleted).
-	// properties, external_id, create_time, and update_time may be zero-valued for deletes.
-	IsDeleted *bool `protobuf:"varint,5,opt,name=is_deleted,json=isDeleted" json:"is_deleted,omitempty"`
-	// PostgreSQL row timestamps. Zero-valued for soft-delete messages.
-	CreateTime    *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=create_time,json=createTime" json:"create_time,omitempty"`
-	UpdateTime    *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=update_time,json=updateTime" json:"update_time,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_ProfileId   *string                `protobuf:"bytes,1,opt,name=profile_id,json=profileId"`
+	xxx_hidden_ProjectId   *string                `protobuf:"bytes,2,opt,name=project_id,json=projectId"`
+	xxx_hidden_ExternalId  *string                `protobuf:"bytes,3,opt,name=external_id,json=externalId"`
+	xxx_hidden_Properties  *structpb.Struct       `protobuf:"bytes,4,opt,name=properties"`
+	xxx_hidden_IsDeleted   bool                   `protobuf:"varint,5,opt,name=is_deleted,json=isDeleted"`
+	xxx_hidden_CreateTime  *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=create_time,json=createTime"`
+	xxx_hidden_UpdateTime  *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=update_time,json=updateTime"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *ProfileUpsertMessage) Reset() {
@@ -139,65 +243,226 @@ func (x *ProfileUpsertMessage) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ProfileUpsertMessage.ProtoReflect.Descriptor instead.
-func (*ProfileUpsertMessage) Descriptor() ([]byte, []int) {
-	return file_workers_profiles_v1_profiles_proto_rawDescGZIP(), []int{1}
-}
-
 func (x *ProfileUpsertMessage) GetProfileId() string {
-	if x != nil && x.ProfileId != nil {
-		return *x.ProfileId
+	if x != nil {
+		if x.xxx_hidden_ProfileId != nil {
+			return *x.xxx_hidden_ProfileId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ProfileUpsertMessage) GetProjectId() string {
-	if x != nil && x.ProjectId != nil {
-		return *x.ProjectId
+	if x != nil {
+		if x.xxx_hidden_ProjectId != nil {
+			return *x.xxx_hidden_ProjectId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ProfileUpsertMessage) GetExternalId() string {
-	if x != nil && x.ExternalId != nil {
-		return *x.ExternalId
+	if x != nil {
+		if x.xxx_hidden_ExternalId != nil {
+			return *x.xxx_hidden_ExternalId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ProfileUpsertMessage) GetProperties() *structpb.Struct {
 	if x != nil {
-		return x.Properties
+		return x.xxx_hidden_Properties
 	}
 	return nil
 }
 
 func (x *ProfileUpsertMessage) GetIsDeleted() bool {
-	if x != nil && x.IsDeleted != nil {
-		return *x.IsDeleted
+	if x != nil {
+		return x.xxx_hidden_IsDeleted
 	}
 	return false
 }
 
 func (x *ProfileUpsertMessage) GetCreateTime() *timestamppb.Timestamp {
 	if x != nil {
-		return x.CreateTime
+		return x.xxx_hidden_CreateTime
 	}
 	return nil
 }
 
 func (x *ProfileUpsertMessage) GetUpdateTime() *timestamppb.Timestamp {
 	if x != nil {
-		return x.UpdateTime
+		return x.xxx_hidden_UpdateTime
 	}
 	return nil
+}
+
+func (x *ProfileUpsertMessage) SetProfileId(v string) {
+	x.xxx_hidden_ProfileId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 7)
+}
+
+func (x *ProfileUpsertMessage) SetProjectId(v string) {
+	x.xxx_hidden_ProjectId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 7)
+}
+
+func (x *ProfileUpsertMessage) SetExternalId(v string) {
+	x.xxx_hidden_ExternalId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 7)
+}
+
+func (x *ProfileUpsertMessage) SetProperties(v *structpb.Struct) {
+	x.xxx_hidden_Properties = v
+}
+
+func (x *ProfileUpsertMessage) SetIsDeleted(v bool) {
+	x.xxx_hidden_IsDeleted = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 7)
+}
+
+func (x *ProfileUpsertMessage) SetCreateTime(v *timestamppb.Timestamp) {
+	x.xxx_hidden_CreateTime = v
+}
+
+func (x *ProfileUpsertMessage) SetUpdateTime(v *timestamppb.Timestamp) {
+	x.xxx_hidden_UpdateTime = v
+}
+
+func (x *ProfileUpsertMessage) HasProfileId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *ProfileUpsertMessage) HasProjectId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *ProfileUpsertMessage) HasExternalId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *ProfileUpsertMessage) HasProperties() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Properties != nil
+}
+
+func (x *ProfileUpsertMessage) HasIsDeleted() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
+func (x *ProfileUpsertMessage) HasCreateTime() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_CreateTime != nil
+}
+
+func (x *ProfileUpsertMessage) HasUpdateTime() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_UpdateTime != nil
+}
+
+func (x *ProfileUpsertMessage) ClearProfileId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_ProfileId = nil
+}
+
+func (x *ProfileUpsertMessage) ClearProjectId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_ProjectId = nil
+}
+
+func (x *ProfileUpsertMessage) ClearExternalId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_ExternalId = nil
+}
+
+func (x *ProfileUpsertMessage) ClearProperties() {
+	x.xxx_hidden_Properties = nil
+}
+
+func (x *ProfileUpsertMessage) ClearIsDeleted() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_IsDeleted = false
+}
+
+func (x *ProfileUpsertMessage) ClearCreateTime() {
+	x.xxx_hidden_CreateTime = nil
+}
+
+func (x *ProfileUpsertMessage) ClearUpdateTime() {
+	x.xxx_hidden_UpdateTime = nil
+}
+
+type ProfileUpsertMessage_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	ProfileId *string
+	ProjectId *string
+	// May be empty for anonymous profiles that have not been identified yet.
+	ExternalId *string
+	// JSONB profile properties. Empty struct for deletes.
+	Properties *structpb.Struct
+	// When true, this message represents a soft-delete in ClickHouse.
+	// The upsert worker maps this to a UInt8 is_deleted column (1 = deleted).
+	// properties, external_id, create_time, and update_time may be zero-valued for deletes.
+	IsDeleted *bool
+	// PostgreSQL row timestamps. Zero-valued for soft-delete messages.
+	CreateTime *timestamppb.Timestamp
+	UpdateTime *timestamppb.Timestamp
+}
+
+func (b0 ProfileUpsertMessage_builder) Build() *ProfileUpsertMessage {
+	m0 := &ProfileUpsertMessage{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.ProfileId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 7)
+		x.xxx_hidden_ProfileId = b.ProfileId
+	}
+	if b.ProjectId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 7)
+		x.xxx_hidden_ProjectId = b.ProjectId
+	}
+	if b.ExternalId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 7)
+		x.xxx_hidden_ExternalId = b.ExternalId
+	}
+	x.xxx_hidden_Properties = b.Properties
+	if b.IsDeleted != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 7)
+		x.xxx_hidden_IsDeleted = *b.IsDeleted
+	}
+	x.xxx_hidden_CreateTime = b.CreateTime
+	x.xxx_hidden_UpdateTime = b.UpdateTime
+	return m0
 }
 
 var File_workers_profiles_v1_profiles_proto protoreflect.FileDescriptor
 
 const file_workers_profiles_v1_profiles_proto_rawDesc = "" +
 	"\n" +
-	"\"workers/profiles/v1/profiles.proto\x12\x13workers.profiles.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xbf\x01\n" +
+	"\"workers/profiles/v1/profiles.proto\x12\x13workers.profiles.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xc1\x01\n" +
 	"\x13ProfileAliasMessage\x12%\n" +
 	"\balias_id\x18\x01 \x01(\tB\n" +
 	"\xbaH\a\xc8\x01\x01r\x02\x10\x01R\aaliasId\x12)\n" +
@@ -209,7 +474,7 @@ const file_workers_profiles_v1_profiles_proto_rawDesc = "" +
 	"externalId\x12)\n" +
 	"\n" +
 	"project_id\x18\x04 \x01(\tB\n" +
-	"\xbaH\a\xc8\x01\x01r\x02\x10\x01R\tprojectId\"\xdf\x02\n" +
+	"\xbaH\a\xc8\x01\x01r\x02\x10\x01R\tprojectIdX\x02\"\xe1\x02\n" +
 	"\x14ProfileUpsertMessage\x12)\n" +
 	"\n" +
 	"profile_id\x18\x01 \x01(\tB\n" +
@@ -227,19 +492,7 @@ const file_workers_profiles_v1_profiles_proto_rawDesc = "" +
 	"\vcreate_time\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"createTime\x12;\n" +
 	"\vupdate_time\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"updateTimeBOZMgithub.com/pug-sh/pug/internal/gen/proto/workers/profiles/v1;workerprofilesv1b\beditionsp\xe8\a"
-
-var (
-	file_workers_profiles_v1_profiles_proto_rawDescOnce sync.Once
-	file_workers_profiles_v1_profiles_proto_rawDescData []byte
-)
-
-func file_workers_profiles_v1_profiles_proto_rawDescGZIP() []byte {
-	file_workers_profiles_v1_profiles_proto_rawDescOnce.Do(func() {
-		file_workers_profiles_v1_profiles_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_workers_profiles_v1_profiles_proto_rawDesc), len(file_workers_profiles_v1_profiles_proto_rawDesc)))
-	})
-	return file_workers_profiles_v1_profiles_proto_rawDescData
-}
+	"updateTimeX\x02BYZMgithub.com/pug-sh/pug/internal/gen/proto/workers/profiles/v1;workerprofilesv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_workers_profiles_v1_profiles_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
 var file_workers_profiles_v1_profiles_proto_goTypes = []any{

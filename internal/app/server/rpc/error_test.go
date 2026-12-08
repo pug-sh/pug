@@ -402,7 +402,7 @@ func TestErrorInterceptor_fullDetailRoundTrip(t *testing.T) {
 
 func TestErrorInterceptor_preconditionAndFieldOnWire(t *testing.T) {
 	// fullDetailRoundTrip covers Resource; this covers the other two option
-	// constructors (Precondition -> PreconditionFailure, Field -> BadRequest)
+	// constructors (Precondition to PreconditionFailure, Field to BadRequest)
 	// surviving the interceptor and arriving intact at the client.
 	handlerErr := apperr.FailedPrecondition(apperr.ReasonProfileNotFound, "blocked",
 		apperr.Precondition("TOS", "user", "must accept"),
@@ -484,7 +484,7 @@ func TestErrorInterceptor_validationBecomesBadRequest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	verr := v.Validate(&insightsv1.QueryRequest{}) // empty → required fields fail
+	verr := v.Validate(&insightsv1.QueryRequest{}) // empty, so required fields fail
 	if verr == nil {
 		t.Skip("empty QueryRequest unexpectedly valid")
 	}
@@ -529,7 +529,7 @@ func overCapViolations(t *testing.T) *protovalidate.ValidationError {
 	for i := range 30 {
 		props[fmt.Sprintf("k%d", i)] = &commonv1.PropertyValue{}
 	}
-	err := protovalidate.Validate(&eventsv1.IncomingEvent{Event: &eventsv1.Event{CustomProperties: props}})
+	err := protovalidate.Validate(eventsv1.IncomingEvent_builder{Event: eventsv1.Event_builder{CustomProperties: props}.Build()}.Build())
 	vErr, ok := errors.AsType[*protovalidate.ValidationError](err)
 	if !ok || len(vErr.Violations) <= maxViolationLines {
 		t.Fatalf("want more than %d violations, got %v", maxViolationLines, err)
@@ -554,7 +554,7 @@ func TestViolationsCapsLinesAndCountsTheRest(t *testing.T) {
 }
 
 func TestViolationsUnderTheCapListsEveryOne(t *testing.T) {
-	err := protovalidate.Validate(&eventsv1.IncomingEvent{Event: &eventsv1.Event{}})
+	err := protovalidate.Validate(eventsv1.IncomingEvent_builder{Event: &eventsv1.Event{}}.Build())
 	vErr, ok := errors.AsType[*protovalidate.ValidationError](err)
 	if !ok || len(vErr.Violations) == 0 || len(vErr.Violations) > maxViolationLines {
 		t.Fatalf("want 1 to %d violations, got %v", maxViolationLines, err)

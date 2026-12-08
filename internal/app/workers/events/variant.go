@@ -22,7 +22,7 @@ func init() {
 	meter := otel.Meter("github.com/pug-sh/pug/internal/app/workers/events")
 	propertyDroppedCounter, _ = meter.Int64Counter(
 		"events.property_dropped_total",
-		metric.WithDescription("Per-property translation failures during proto->Variant conversion. Reason labels: nil, unsupported_variant."),
+		metric.WithDescription("Per-property translation failures during proto-to-Variant conversion. Reason labels: nil, unsupported_variant."),
 	)
 }
 
@@ -40,23 +40,24 @@ func propertyValueToVariant(pv *commonv1.PropertyValue) (chcol.Variant, error) {
 	if pv == nil {
 		return chcol.Variant{}, errors.New("propertyValueToVariant: nil PropertyValue")
 	}
-	switch v := pv.GetValue().(type) {
-	case *commonv1.PropertyValue_StringValue:
-		return chcol.NewVariantWithType(v.StringValue, "String"), nil
-	case *commonv1.PropertyValue_IntValue:
-		return chcol.NewVariantWithType(v.IntValue, "Int64"), nil
-	case *commonv1.PropertyValue_DoubleValue:
-		return chcol.NewVariantWithType(v.DoubleValue, "Float64"), nil
-	case *commonv1.PropertyValue_BoolValue:
-		return chcol.NewVariantWithType(v.BoolValue, "Bool"), nil
-	case *commonv1.PropertyValue_TimestampValue:
-		return chcol.NewVariantWithType(v.TimestampValue.AsTime(), "DateTime64(3)"), nil
-	case *commonv1.PropertyValue_DurationValue:
-		d := v.DurationValue
+	v := pv.WhichValue()
+	switch v {
+	case commonv1.PropertyValue_StringValue_case:
+		return chcol.NewVariantWithType(pv.GetStringValue(), "String"), nil
+	case commonv1.PropertyValue_IntValue_case:
+		return chcol.NewVariantWithType(pv.GetIntValue(), "Int64"), nil
+	case commonv1.PropertyValue_DoubleValue_case:
+		return chcol.NewVariantWithType(pv.GetDoubleValue(), "Float64"), nil
+	case commonv1.PropertyValue_BoolValue_case:
+		return chcol.NewVariantWithType(pv.GetBoolValue(), "Bool"), nil
+	case commonv1.PropertyValue_TimestampValue_case:
+		return chcol.NewVariantWithType(pv.GetTimestampValue().AsTime(), "DateTime64(3)"), nil
+	case commonv1.PropertyValue_DurationValue_case:
+		d := pv.GetDurationValue()
 		return chcol.NewVariantWithType(float64(d.GetSeconds())+float64(d.GetNanos())/1e9, "Float64"), nil
-	default:
-		return chcol.Variant{}, fmt.Errorf("propertyValueToVariant: unsupported PropertyValue variant %T", v)
+	case commonv1.PropertyValue_Value_not_set_case:
 	}
+	return chcol.Variant{}, fmt.Errorf("propertyValueToVariant: unsupported PropertyValue variant %v", v)
 }
 
 // propertyValueMapToVariantMap converts a proto property map into the

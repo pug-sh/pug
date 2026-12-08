@@ -56,22 +56,22 @@ func roleFromDBJoinRow(ctx context.Context, raw string) coreorgs.Role {
 }
 
 func toRPCOrgFromWrite(o dbwrite.Org, role coreorgs.Role) *orgsv1.Org {
-	return &orgsv1.Org{
+	return orgsv1.Org_builder{
 		DisplayName: proto.String(o.DisplayName),
 		Id:          proto.String(o.ID),
 		Role:        toRPCRole(role).Enum(),
-	}
+	}.Build()
 }
 
 // toRPCOrgWithRole converts the joined read-row (which already carries the
 // caller's role) into the proto Org. The role is parsed at this boundary so
 // drift surfaces as UNSPECIFIED on the wire with an operator-visible log.
 func toRPCOrgWithRole(ctx context.Context, row dbread.GetOrgWithRoleByIDAndCustomerIDRow) *orgsv1.Org {
-	return &orgsv1.Org{
+	return orgsv1.Org_builder{
 		DisplayName: proto.String(row.DisplayName),
 		Id:          proto.String(row.ID),
 		Role:        toRPCRole(roleFromDBJoinRow(ctx, row.Role)).Enum(),
-	}
+	}.Build()
 }
 
 // toRPCRole maps a coreorgs.Role to its proto enum equivalent. Anything else,
@@ -97,7 +97,7 @@ func toRPCInvitationStatus(ctx context.Context, status string) orgsv1.Invitation
 	return orgsv1.InvitationStatus_INVITATION_STATUS_UNSPECIFIED
 }
 
-// toRPCInvitation and toRPCInvitationRO must be kept in sync — they convert
+// toRPCInvitation and toRPCInvitationRO must be kept in sync: they convert
 // the write and read invitation models to the same proto message. The proto
 // OrgInvitation has no token field; invite acceptance is driven by the emailed
 // link, never by a value returned from these endpoints.
@@ -106,14 +106,14 @@ func toRPCInvitation(ctx context.Context, inv dbwrite.OrgInvitation) *orgsv1.Org
 	if inv.ExpiresAt.Valid {
 		expiresAt = inv.ExpiresAt.Time.UTC().Format("2006-01-02T15:04:05Z")
 	}
-	return &orgsv1.OrgInvitation{
+	return orgsv1.OrgInvitation_builder{
 		Email:     proto.String(inv.Email),
 		ExpiresAt: proto.String(expiresAt),
 		Id:        proto.String(inv.ID),
 		OrgId:     proto.String(inv.OrgID),
 		Status:    toRPCInvitationStatus(ctx, inv.Status).Enum(),
 		Role:      toRPCRole(roleFromDBJoinRow(ctx, inv.Role)).Enum(),
-	}
+	}.Build()
 }
 
 func toRPCInvitationRO(ctx context.Context, inv dbread.OrgInvitation) *orgsv1.OrgInvitation {
@@ -121,14 +121,14 @@ func toRPCInvitationRO(ctx context.Context, inv dbread.OrgInvitation) *orgsv1.Or
 	if inv.ExpiresAt.Valid {
 		expiresAt = inv.ExpiresAt.Time.UTC().Format("2006-01-02T15:04:05Z")
 	}
-	return &orgsv1.OrgInvitation{
+	return orgsv1.OrgInvitation_builder{
 		Email:     proto.String(inv.Email),
 		ExpiresAt: proto.String(expiresAt),
 		Id:        proto.String(inv.ID),
 		OrgId:     proto.String(inv.OrgID),
 		Status:    toRPCInvitationStatus(ctx, inv.Status).Enum(),
 		Role:      toRPCRole(roleFromDBJoinRow(ctx, inv.Role)).Enum(),
-	}
+	}.Build()
 }
 
 func optionalString(t pgtype.Text) *string {
@@ -139,10 +139,10 @@ func optionalString(t pgtype.Text) *string {
 }
 
 func toRPCDomainSettings(s coreorgs.DomainSettings) *orgsv1.DomainSettings {
-	return &orgsv1.DomainSettings{
+	return orgsv1.DomainSettings_builder{
 		AutoJoinRole:         toRPCRole(s.AutoJoinRole).Enum(),
 		MembersCanCreateOrgs: proto.Bool(s.MembersCanCreateOrgs),
-	}
+	}.Build()
 }
 
 func toRPCDomain(d coreorgs.Domain) *orgsv1.OrgDomain {
@@ -159,7 +159,7 @@ func toRPCDomain(d coreorgs.Domain) *orgsv1.OrgDomain {
 	case coreorgs.VerificationMethodOperator:
 		method = orgsv1.DomainVerificationMethod_DOMAIN_VERIFICATION_METHOD_OPERATOR
 	}
-	return &orgsv1.OrgDomain{
+	return orgsv1.OrgDomain_builder{
 		Id:                             proto.String(d.ID),
 		Domain:                         proto.String(d.Domain),
 		Status:                         status.Enum(),
@@ -173,19 +173,19 @@ func toRPCDomain(d coreorgs.Domain) *orgsv1.OrgDomain {
 		SsoRequiredElsewhere:           proto.Bool(d.SSORequiredElsewhere),
 		SsoConnectionId:                proto.String(d.SSOConnectionID),
 		SsoConnectionElsewhere:         proto.Bool(d.SSOConnectionElsewhere),
-	}
+	}.Build()
 }
 
 func toRPCSSOConnection(c coreorgs.SSOConnection) *orgsv1.SSOConnection {
 	domains := make([]*orgsv1.SSOConnectionDomain, 0, len(c.Domains))
 	for _, d := range c.Domains {
-		domains = append(domains, &orgsv1.SSOConnectionDomain{Id: proto.String(d.ID), Domain: proto.String(d.Domain)})
+		domains = append(domains, orgsv1.SSOConnectionDomain_builder{Id: proto.String(d.ID), Domain: proto.String(d.Domain)}.Build())
 	}
-	return &orgsv1.SSOConnection{
+	return orgsv1.SSOConnection_builder{
 		Id:        proto.String(c.ID),
 		Label:     proto.String(c.Label),
 		IssuerUrl: proto.String(c.IssuerURL),
 		ClientId:  proto.String(c.ClientID),
 		Domains:   domains,
-	}
+	}.Build()
 }

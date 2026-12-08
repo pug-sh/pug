@@ -119,11 +119,11 @@ func TestEscapeLike(t *testing.T) {
 }
 
 func TestPropertyCondition_Equals(t *testing.T) {
-	f := &commonv1.PropertyFilter{
+	f := commonv1.PropertyFilter_builder{
 		Property: proto.String("$country"),
 		Operator: commonv1.FilterOperator_FILTER_OPERATOR_EQUALS.Enum(),
 		Value:    proto.String("US"),
-	}
+	}.Build()
 	cond, err := clickhouse.PropertyCondition(f, "proj1")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -138,11 +138,11 @@ func TestPropertyCondition_Equals(t *testing.T) {
 }
 
 func TestPropertyCondition_Contains(t *testing.T) {
-	f := &commonv1.PropertyFilter{
+	f := commonv1.PropertyFilter_builder{
 		Property: proto.String("name"),
 		Operator: commonv1.FilterOperator_FILTER_OPERATOR_CONTAINS.Enum(),
 		Value:    proto.String("test%val"),
-	}
+	}.Build()
 	cond, err := clickhouse.PropertyCondition(f, "proj1")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -157,10 +157,10 @@ func TestPropertyCondition_Contains(t *testing.T) {
 }
 
 func TestPropertyCondition_IsSet(t *testing.T) {
-	f := &commonv1.PropertyFilter{
+	f := commonv1.PropertyFilter_builder{
 		Property: proto.String("email"),
 		Operator: commonv1.FilterOperator_FILTER_OPERATOR_IS_SET.Enum(),
-	}
+	}.Build()
 	cond, err := clickhouse.PropertyCondition(f, "proj1")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -175,11 +175,11 @@ func TestPropertyCondition_IsSet(t *testing.T) {
 }
 
 func TestPropertyCondition_GTE_Numeric(t *testing.T) {
-	f := &commonv1.PropertyFilter{
+	f := commonv1.PropertyFilter_builder{
 		Property: proto.String("score"),
 		Operator: commonv1.FilterOperator_FILTER_OPERATOR_GTE.Enum(),
 		Value:    proto.String("42.5"),
-	}
+	}.Build()
 	cond, err := clickhouse.PropertyCondition(f, "proj1")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -194,22 +194,22 @@ func TestPropertyCondition_GTE_Numeric(t *testing.T) {
 }
 
 func TestPropertyCondition_GTE_InvalidNumeric(t *testing.T) {
-	f := &commonv1.PropertyFilter{
+	f := commonv1.PropertyFilter_builder{
 		Property: proto.String("score"),
 		Operator: commonv1.FilterOperator_FILTER_OPERATOR_GTE.Enum(),
 		Value:    proto.String("not-a-number"),
-	}
+	}.Build()
 	if _, err := clickhouse.PropertyCondition(f, "proj1"); err == nil {
 		t.Fatal("expected error for non-numeric value with GTE operator")
 	}
 }
 
 func TestPropertyCondition_In(t *testing.T) {
-	f := &commonv1.PropertyFilter{
+	f := commonv1.PropertyFilter_builder{
 		Property: proto.String("$country"),
 		Operator: commonv1.FilterOperator_FILTER_OPERATOR_IN.Enum(),
 		Values:   []string{"US", "UK", "CA"},
-	}
+	}.Build()
 	cond, err := clickhouse.PropertyCondition(f, "proj1")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -224,11 +224,11 @@ func TestPropertyCondition_In(t *testing.T) {
 }
 
 func TestPropertyCondition_NotEquals(t *testing.T) {
-	f := &commonv1.PropertyFilter{
+	f := commonv1.PropertyFilter_builder{
 		Property: proto.String("status"),
 		Operator: commonv1.FilterOperator_FILTER_OPERATOR_NOT_EQUALS.Enum(),
 		Value:    proto.String("inactive"),
-	}
+	}.Build()
 	cond, err := clickhouse.PropertyCondition(f, "proj1")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -243,11 +243,11 @@ func TestPropertyCondition_NotEquals(t *testing.T) {
 }
 
 func TestPropertyCondition_NotContains(t *testing.T) {
-	f := &commonv1.PropertyFilter{
+	f := commonv1.PropertyFilter_builder{
 		Property: proto.String("url"),
 		Operator: commonv1.FilterOperator_FILTER_OPERATOR_NOT_CONTAINS.Enum(),
 		Value:    proto.String("admin"),
-	}
+	}.Build()
 	cond, err := clickhouse.PropertyCondition(f, "proj1")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -262,10 +262,10 @@ func TestPropertyCondition_NotContains(t *testing.T) {
 }
 
 func TestPropertyCondition_IsNotSet(t *testing.T) {
-	f := &commonv1.PropertyFilter{
+	f := commonv1.PropertyFilter_builder{
 		Property: proto.String("email"),
 		Operator: commonv1.FilterOperator_FILTER_OPERATOR_IS_NOT_SET.Enum(),
-	}
+	}.Build()
 	cond, err := clickhouse.PropertyCondition(f, "proj1")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -280,11 +280,11 @@ func TestPropertyCondition_IsNotSet(t *testing.T) {
 }
 
 func TestPropertyCondition_LTE(t *testing.T) {
-	f := &commonv1.PropertyFilter{
+	f := commonv1.PropertyFilter_builder{
 		Property: proto.String("age"),
 		Operator: commonv1.FilterOperator_FILTER_OPERATOR_LTE.Enum(),
 		Value:    proto.String("30"),
-	}
+	}.Build()
 	cond, err := clickhouse.PropertyCondition(f, "proj1")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -299,11 +299,11 @@ func TestPropertyCondition_LTE(t *testing.T) {
 }
 
 func TestPropertyCondition_LT(t *testing.T) {
-	f := &commonv1.PropertyFilter{
+	f := commonv1.PropertyFilter_builder{
 		Property: proto.String("score"),
 		Operator: commonv1.FilterOperator_FILTER_OPERATOR_LT.Enum(),
 		Value:    proto.String("100"),
-	}
+	}.Build()
 	cond, err := clickhouse.PropertyCondition(f, "proj1")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -315,11 +315,11 @@ func TestPropertyCondition_LT(t *testing.T) {
 }
 
 func TestPropertyCondition_GT(t *testing.T) {
-	f := &commonv1.PropertyFilter{
+	f := commonv1.PropertyFilter_builder{
 		Property: proto.String("revenue"),
 		Operator: commonv1.FilterOperator_FILTER_OPERATOR_GT.Enum(),
 		Value:    proto.String("0"),
-	}
+	}.Build()
 	cond, err := clickhouse.PropertyCondition(f, "proj1")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -334,11 +334,11 @@ func TestPropertyCondition_GT(t *testing.T) {
 }
 
 func TestPropertyCondition_NotIn(t *testing.T) {
-	f := &commonv1.PropertyFilter{
+	f := commonv1.PropertyFilter_builder{
 		Property: proto.String("$country"),
 		Operator: commonv1.FilterOperator_FILTER_OPERATOR_NOT_IN.Enum(),
 		Values:   []string{"CN", "RU"},
-	}
+	}.Build()
 	cond, err := clickhouse.PropertyCondition(f, "proj1")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -353,22 +353,22 @@ func TestPropertyCondition_NotIn(t *testing.T) {
 }
 
 func TestPropertyCondition_Unsupported(t *testing.T) {
-	f := &commonv1.PropertyFilter{
+	f := commonv1.PropertyFilter_builder{
 		Property: proto.String("x"),
 		Operator: commonv1.FilterOperator_FILTER_OPERATOR_UNSPECIFIED.Enum(),
-	}
+	}.Build()
 	if _, err := clickhouse.PropertyCondition(f, "proj1"); err == nil {
 		t.Fatal("expected error for unsupported operator")
 	}
 }
 
 func TestPropertyCondition_ProfileSource_Equals(t *testing.T) {
-	f := &commonv1.PropertyFilter{
+	f := commonv1.PropertyFilter_builder{
 		Property: proto.String("plan"),
 		Operator: commonv1.FilterOperator_FILTER_OPERATOR_EQUALS.Enum(),
 		Value:    proto.String("pro"),
 		Source:   commonv1.PropertySource_PROPERTY_SOURCE_PROFILE.Enum(),
-	}
+	}.Build()
 	cond, err := clickhouse.PropertyCondition(f, "proj_abc")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -426,11 +426,11 @@ func TestPropertyCondition_ProfileSource_Equals(t *testing.T) {
 }
 
 func TestPropertyCondition_ProfileSource_IsSet(t *testing.T) {
-	f := &commonv1.PropertyFilter{
+	f := commonv1.PropertyFilter_builder{
 		Property: proto.String("email"),
 		Operator: commonv1.FilterOperator_FILTER_OPERATOR_IS_SET.Enum(),
 		Source:   commonv1.PropertySource_PROPERTY_SOURCE_PROFILE.Enum(),
-	}
+	}.Build()
 	cond, err := clickhouse.PropertyCondition(f, "proj_abc")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -456,11 +456,11 @@ func TestPropertyCondition_ProfileSource_IsSet(t *testing.T) {
 }
 
 func TestPropertyCondition_ProfileSource_IsNotSet(t *testing.T) {
-	f := &commonv1.PropertyFilter{
+	f := commonv1.PropertyFilter_builder{
 		Property: proto.String("phone"),
 		Operator: commonv1.FilterOperator_FILTER_OPERATOR_IS_NOT_SET.Enum(),
 		Source:   commonv1.PropertySource_PROPERTY_SOURCE_PROFILE.Enum(),
-	}
+	}.Build()
 	cond, err := clickhouse.PropertyCondition(f, "proj_abc")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -486,12 +486,12 @@ func TestPropertyCondition_ProfileSource_IsNotSet(t *testing.T) {
 }
 
 func TestPropertyCondition_ProfileSource_In(t *testing.T) {
-	f := &commonv1.PropertyFilter{
+	f := commonv1.PropertyFilter_builder{
 		Property: proto.String("plan"),
 		Operator: commonv1.FilterOperator_FILTER_OPERATOR_IN.Enum(),
 		Values:   []string{"pro", "enterprise"},
 		Source:   commonv1.PropertySource_PROPERTY_SOURCE_PROFILE.Enum(),
-	}
+	}.Build()
 	cond, err := clickhouse.PropertyCondition(f, "proj_abc")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -504,7 +504,7 @@ func TestPropertyCondition_ProfileSource_In(t *testing.T) {
 		t.Errorf("expected IN condition for profile property, got: %s", sql)
 	}
 	// Multi-value operator: one (projectID, val1, val2) group per branch (id,
-	// external_id, alias — the alias branch carries outer + inner projectIDs).
+	// external_id, alias; the alias branch carries outer + inner projectIDs).
 	args := cond.Args()
 	wantArgs := []any{"proj_abc", "pro", "enterprise", "proj_abc", "pro", "enterprise", "proj_abc", "proj_abc", "pro", "enterprise"}
 	if len(args) != len(wantArgs) {
@@ -518,12 +518,12 @@ func TestPropertyCondition_ProfileSource_In(t *testing.T) {
 }
 
 func TestPropertyCondition_ProfileSource_GTE(t *testing.T) {
-	f := &commonv1.PropertyFilter{
+	f := commonv1.PropertyFilter_builder{
 		Property: proto.String("score"),
 		Operator: commonv1.FilterOperator_FILTER_OPERATOR_GTE.Enum(),
 		Value:    proto.String("42.5"),
 		Source:   commonv1.PropertySource_PROPERTY_SOURCE_PROFILE.Enum(),
-	}
+	}.Build()
 	cond, err := clickhouse.PropertyCondition(f, "proj_abc")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -549,12 +549,12 @@ func TestPropertyCondition_ProfileSource_GTE(t *testing.T) {
 }
 
 func TestPropertyCondition_ProfileSource_EmptyProjectID(t *testing.T) {
-	f := &commonv1.PropertyFilter{
+	f := commonv1.PropertyFilter_builder{
 		Property: proto.String("plan"),
 		Operator: commonv1.FilterOperator_FILTER_OPERATOR_EQUALS.Enum(),
 		Value:    proto.String("pro"),
 		Source:   commonv1.PropertySource_PROPERTY_SOURCE_PROFILE.Enum(),
-	}
+	}.Build()
 	_, err := clickhouse.PropertyCondition(f, "")
 	if err == nil {
 		t.Fatal("expected error for empty projectID with profile source")
@@ -565,12 +565,12 @@ func TestPropertyCondition_ProfileSource_EmptyProjectID(t *testing.T) {
 }
 
 func TestPropertyCondition_ProfileSource_Aliased(t *testing.T) {
-	f := &commonv1.PropertyFilter{
+	f := commonv1.PropertyFilter_builder{
 		Property: proto.String("plan"),
 		Operator: commonv1.FilterOperator_FILTER_OPERATOR_EQUALS.Enum(),
 		Value:    proto.String("pro"),
 		Source:   commonv1.PropertySource_PROPERTY_SOURCE_PROFILE.Enum(),
-	}
+	}.Build()
 	cond, err := clickhouse.PropertyConditionAliased(f, "proj_abc", "e")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -585,12 +585,12 @@ func TestPropertyCondition_ProfileSource_Aliased(t *testing.T) {
 }
 
 func TestAutoPropertyConditionForMap_Equals(t *testing.T) {
-	f := &commonv1.PropertyFilter{
+	f := commonv1.PropertyFilter_builder{
 		Property: proto.String("$country"),
 		Operator: commonv1.FilterOperator_FILTER_OPERATOR_EQUALS.Enum(),
 		Value:    proto.String("IN"),
 		Source:   commonv1.PropertySource_PROPERTY_SOURCE_AUTO.Enum(),
-	}
+	}.Build()
 	cond, err := clickhouse.AutoPropertyConditionForMap(f, "activity_summary.latest_auto_properties")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -605,12 +605,12 @@ func TestAutoPropertyConditionForMap_Equals(t *testing.T) {
 }
 
 func TestAutoPropertyConditionForMap_GTE(t *testing.T) {
-	f := &commonv1.PropertyFilter{
+	f := commonv1.PropertyFilter_builder{
 		Property: proto.String("$bot_score"),
 		Operator: commonv1.FilterOperator_FILTER_OPERATOR_GTE.Enum(),
 		Value:    proto.String("30"),
 		Source:   commonv1.PropertySource_PROPERTY_SOURCE_AUTO.Enum(),
-	}
+	}.Build()
 	cond, err := clickhouse.AutoPropertyConditionForMap(f, "activity_summary.latest_auto_properties")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -625,23 +625,23 @@ func TestAutoPropertyConditionForMap_GTE(t *testing.T) {
 }
 
 func TestAutoPropertyConditionForMap_RejectsNonAutoSource(t *testing.T) {
-	f := &commonv1.PropertyFilter{
+	f := commonv1.PropertyFilter_builder{
 		Property: proto.String("$country"),
 		Operator: commonv1.FilterOperator_FILTER_OPERATOR_EQUALS.Enum(),
 		Value:    proto.String("IN"),
 		Source:   commonv1.PropertySource_PROPERTY_SOURCE_CUSTOM.Enum(),
-	}
+	}.Build()
 	if _, err := clickhouse.AutoPropertyConditionForMap(f, "activity_summary.latest_auto_properties"); err == nil {
 		t.Fatal("expected error for unsupported source")
 	}
 }
 
 func TestPropertyConditionAliased(t *testing.T) {
-	f := &commonv1.PropertyFilter{
+	f := commonv1.PropertyFilter_builder{
 		Property: proto.String("$country"),
 		Operator: commonv1.FilterOperator_FILTER_OPERATOR_EQUALS.Enum(),
 		Value:    proto.String("US"),
-	}
+	}.Build()
 	cond, err := clickhouse.PropertyConditionAliased(f, "proj1", "e")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -675,7 +675,7 @@ func TestEventCondition_EmptySlice(t *testing.T) {
 }
 
 func TestEventCondition_SingleKindOnly(t *testing.T) {
-	cond, err := clickhouse.EventCondition([]*commonv1.EventFilter{{Kind: proto.String("page_view")}}, "proj1")
+	cond, err := clickhouse.EventCondition([]*commonv1.EventFilter{commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build()}, "proj1")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -689,8 +689,8 @@ func TestEventCondition_SingleKindOnly(t *testing.T) {
 
 func TestEventCondition_MultipleEvents(t *testing.T) {
 	cond, err := clickhouse.EventCondition([]*commonv1.EventFilter{
-		{Kind: proto.String("page_view")},
-		{Kind: proto.String("purchase")},
+		commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build(),
+		commonv1.EventFilter_builder{Kind: proto.String("purchase")}.Build(),
 	}, "proj1")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -716,7 +716,7 @@ func TestEventCondition_NilEvent(t *testing.T) {
 
 func TestEventCondition_MultipleWithEmptyFilter(t *testing.T) {
 	if _, err := clickhouse.EventCondition([]*commonv1.EventFilter{
-		{Kind: proto.String("page_view")},
+		commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build(),
 		{},
 	}, "proj1"); err == nil {
 		t.Fatal("expected error for empty EventFilter in multi-event list")
@@ -727,12 +727,12 @@ func TestEventCondition_MultipleWithEmptyFilter(t *testing.T) {
 
 func TestEventConditionAliased(t *testing.T) {
 	cond, err := clickhouse.EventConditionAliased([]*commonv1.EventFilter{
-		{
+		commonv1.EventFilter_builder{
 			Kind: proto.String("page_view"),
 			Filters: []*commonv1.PropertyFilter{
-				{Property: proto.String("$country"), Operator: commonv1.FilterOperator_FILTER_OPERATOR_EQUALS.Enum(), Value: proto.String("US")},
+				commonv1.PropertyFilter_builder{Property: proto.String("$country"), Operator: commonv1.FilterOperator_FILTER_OPERATOR_EQUALS.Enum(), Value: proto.String("US")}.Build(),
 			},
-		},
+		}.Build(),
 	}, "proj1", "e")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -747,11 +747,11 @@ func TestEventConditionAliased(t *testing.T) {
 }
 
 func TestPropertyConditionAliased_NotBetween(t *testing.T) {
-	f := &commonv1.PropertyFilter{
+	f := commonv1.PropertyFilter_builder{
 		Property: proto.String("amount"),
 		Operator: commonv1.FilterOperator_FILTER_OPERATOR_NOT_BETWEEN.Enum(),
 		Values:   []string{"10", "50"},
-	}
+	}.Build()
 	cond, err := clickhouse.PropertyConditionAliased(f, "proj1", "e")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -769,11 +769,11 @@ func TestPropertyConditionAliased_NotBetween(t *testing.T) {
 }
 
 func TestPropertyCondition_Between(t *testing.T) {
-	f := &commonv1.PropertyFilter{
+	f := commonv1.PropertyFilter_builder{
 		Property: proto.String("amount"),
 		Operator: commonv1.FilterOperator_FILTER_OPERATOR_BETWEEN.Enum(),
 		Values:   []string{"10", "50"},
-	}
+	}.Build()
 	cond, err := clickhouse.PropertyCondition(f, "proj1")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -791,11 +791,11 @@ func TestPropertyCondition_Between(t *testing.T) {
 }
 
 func TestPropertyCondition_NotBetween(t *testing.T) {
-	f := &commonv1.PropertyFilter{
+	f := commonv1.PropertyFilter_builder{
 		Property: proto.String("amount"),
 		Operator: commonv1.FilterOperator_FILTER_OPERATOR_NOT_BETWEEN.Enum(),
 		Values:   []string{"10", "50"},
-	}
+	}.Build()
 	cond, err := clickhouse.PropertyCondition(f, "proj1")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -870,11 +870,11 @@ func TestPropertyCondition_Between_Errors(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			f := &commonv1.PropertyFilter{
+			f := commonv1.PropertyFilter_builder{
 				Property: proto.String("amount"),
 				Operator: tt.operator.Enum(),
 				Values:   tt.values,
-			}
+			}.Build()
 			_, err := clickhouse.PropertyCondition(f, "proj1")
 			if err == nil {
 				t.Fatalf("expected error containing %q, got nil", tt.wantErrFrag)
@@ -955,16 +955,16 @@ func TestPropertyCondition_ProfileSource_OperatorRouting(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			f := &commonv1.PropertyFilter{
+			f := commonv1.PropertyFilter_builder{
 				Property: proto.String("p"),
 				Operator: tt.operator.Enum(),
 				Source:   commonv1.PropertySource_PROPERTY_SOURCE_PROFILE.Enum(),
-			}
+			}.Build()
 			if tt.value != "" {
-				f.Value = proto.String(tt.value)
+				f.SetValue(tt.value)
 			}
 			if tt.values != nil {
-				f.Values = tt.values
+				f.SetValues(tt.values)
 			}
 			cond, err := clickhouse.PropertyCondition(f, "proj_abc")
 			if err != nil {
@@ -979,12 +979,12 @@ func TestPropertyCondition_ProfileSource_OperatorRouting(t *testing.T) {
 }
 
 func TestPropertyCondition_ProfileSource_Between(t *testing.T) {
-	f := &commonv1.PropertyFilter{
+	f := commonv1.PropertyFilter_builder{
 		Property: proto.String("score"),
 		Operator: commonv1.FilterOperator_FILTER_OPERATOR_BETWEEN.Enum(),
 		Values:   []string{"10", "50"},
 		Source:   commonv1.PropertySource_PROPERTY_SOURCE_PROFILE.Enum(),
-	}
+	}.Build()
 	cond, err := clickhouse.PropertyCondition(f, "proj_abc")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)

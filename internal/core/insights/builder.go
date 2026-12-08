@@ -64,8 +64,8 @@ const analyticsCacheTTL = 60
 // that lives in each builder's aggregation CTE.
 //
 // Ops tuning: this is a per-query ceiling, so N concurrent spilling queries can
-// hold up to N × this resident; size relative to max_memory_usage and expected
-// parallelism.
+// hold up to N times this resident; size relative to max_memory_usage and
+// expected parallelism.
 const insightsSpillThresholdBytes = 1 << 30
 
 // Typed query structs link builder output to the correct executor method at compile time.
@@ -344,10 +344,10 @@ func buildTrends(req *insightsv1.QueryRequest, projectID string) (*chq.Query, er
 
 func normalizeTrendsEvents(events []*insightsv1.EventQuery) []*insightsv1.EventQuery {
 	if len(events) == 0 {
-		return []*insightsv1.EventQuery{{
+		return []*insightsv1.EventQuery{insightsv1.EventQuery_builder{
 			Event:       &commonv1.EventFilter{},
 			Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum(),
-		}}
+		}.Build()}
 	}
 	return events
 }
@@ -453,7 +453,7 @@ func buildTrendsBranchQuery(
 }
 
 // buildTrendsMultiEvent compiles a multi-event trends query as a single events scan
-// with conditional aggregates (countIf/uniqIf/…) per event, unpivoted via CROSS JOIN
+// with conditional aggregates (countIf/uniqIf/...) per event, unpivoted via CROSS JOIN
 // against a compact event-index table, same pattern as funnel counts.
 func buildTrendsMultiEvent(req *insightsv1.QueryRequest, projectID string, events []*insightsv1.EventQuery) (*chq.Query, error) {
 	bucket, err := bucketExpr(req.GetGranularity(), "occur_time", req.GetTimezone())
@@ -1160,7 +1160,7 @@ func buildRetention(req *insightsv1.QueryRequest, projectID string) (*chq.Query,
 		Where(chq.RawCond("re.occur_time >= c.first_event_time")).
 		GroupBy(retainedGroupBy...)
 
-	// Final join: retained × cohort_sizes on (cohort_time[, breakdown...]).
+	// Final join: retained with cohort_sizes on (cohort_time[, breakdown...]).
 	joinParts := make([]string, 0, 1+len(breakdowns))
 	joinParts = append(joinParts, "r.cohort_time = cs.cohort_time")
 	for j := range breakdowns {
@@ -1436,7 +1436,7 @@ func BuildProfilePropertyKeysQuery(projectID string) (string, []any, error) {
 // until ReplacingMergeTree background merges complete. Acceptable for typeahead
 // (showing the user every value they've ever stored) but worth knowing.
 //
-// The `!= ”` filter collapses two cases that the underlying JSON column can
+// The non-empty filter collapses two cases that the underlying JSON column can
 // distinguish but the string projection cannot: properties absent from a
 // profile and properties stored as the literal empty string both surface as
 // "" after the coalesce. Both are excluded from the returned distinct-values
@@ -1540,7 +1540,7 @@ func aggregationType(req *insightsv1.QueryRequest) insightsv1.AggregationType {
 //	ifNull(sum(toFloat64OrNull(ifNull(nullIf(auto_properties[EMPTY], EMPTY), custom_properties[EMPTY]))), 0)
 //
 // where EMPTY is the SQL empty-string literal (two single-quotes). For an empty property name:
-// auto_properties[EMPTY] returns empty string, nullIf maps empty → NULL, ifNull falls back to
+// auto_properties[EMPTY] returns empty string, nullIf maps empty to NULL, ifNull falls back to
 // custom_properties[EMPTY] (also empty), toFloat64OrNull(empty) returns NULL, so the sum is NULL
 // and the outer ifNull makes it 0. AVG/MIN/MAX use the same ifNull(agg(...), 0) wrapper. Pre-validate
 // or accept the silent-zero behavior.
@@ -1572,7 +1572,7 @@ func aggregationExpr(agg insightsv1.AggregationType, property string) (string, e
 			return "", fmt.Errorf("unsupported aggregation type %s", agg)
 		}
 	case insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS:
-		// uniq() is an approximate distinct count (HyperLogLog, ~0.5–2% error),
+		// uniq() is an approximate distinct count (HyperLogLog, ~0.5 to 2% error),
 		// chosen over count(DISTINCT), which resolves to exact uniqExact under the
 		// default count_distinct_implementation, for bounded memory and speed on
 		// high-cardinality, breakdown, and long-range queries. uniq() is exact for
@@ -1589,7 +1589,7 @@ func aggregationExpr(agg insightsv1.AggregationType, property string) (string, e
 }
 
 // aggregationExprIf returns a conditional aggregate expression suitable for a single-scan
-// multi-event trends query (countIf, uniqIf, sumIf, …).
+// multi-event trends query (countIf, uniqIf, sumIf, ...).
 func aggregationExprIf(cond chq.Condition, agg insightsv1.AggregationType, property string) (expr string, args []any, err error) {
 	if cond.IsZero() {
 		return "", nil, errors.New("empty event condition")

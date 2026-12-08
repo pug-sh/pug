@@ -1,10 +1,16 @@
-edition = "2023";
+edition = "2024";
 
 package dashboard.billing.v1;
 
 import "buf/validate/validate.proto";
 import "google/protobuf/timestamp.proto";
 import "google/protobuf/wrappers.proto";
+import option "google/protobuf/cpp_features.proto";
+
+option features.default_symbol_visibility = STRICT;
+option features.enforce_naming_style = STYLE2026;
+option features.(pb.cpp).string_type = STRING;
+option features.(pb.cpp).enum_name_uses_string_view = false;
 
 option go_package = "github.com/pug-sh/pug/internal/gen/proto/dashboard/billing/v1;billingv1";
 
@@ -22,12 +28,12 @@ service BillingService {
 
   // Verifies one checkout against the provider and applies its subscription:
   // what confirms a returning buyer on a deployment with no reachable webhook
-  // URL. Admin-only, like the checkout it settles. session_id is a claim -- the
+  // URL. Admin-only, like the checkout it settles. session_id is a claim: the
   // subscription must carry this org.
   rpc ConfirmCheckout(ConfirmCheckoutRequest) returns (ConfirmCheckoutResponse) {}
 
   // Opens the provider's customer portal, where plan changes, card updates,
-  // invoices and cancellation live -- hence no ChangePlan or CancelSubscription.
+  // invoices and cancellation live, hence no ChangePlan or CancelSubscription.
   // FailedPrecondition for an org that has never checked out.
   rpc CreatePortalSession(CreatePortalSessionRequest) returns (CreatePortalSessionResponse) {}
 
@@ -42,7 +48,7 @@ service BillingService {
 // BillingStatus is derived on every read from the billing switch and the live
 // subscription, never stored. The states a provider reports live on
 // SubscriptionStatus instead.
-enum BillingStatus {
+export enum BillingStatus {
   BILLING_STATUS_UNSPECIFIED = 0;
   // Never emitted: the trial was removed. Kept because buf bans deleting an enum
   // value.
@@ -54,9 +60,9 @@ enum BillingStatus {
 }
 
 // SubscriptionStatus is the provider subscription behind the entitlement, in pug's
-// own vocabulary. Only UNSPECIFIED, ACTIVE and PAST_DUE are ever emitted -- the
+// own vocabulary. Only UNSPECIFIED, ACTIVE and PAST_DUE are ever emitted; the
 // rest exist because a stored row holds them.
-enum SubscriptionStatus {
+export enum SubscriptionStatus {
   // No live subscription: free, comped, or no provider configured.
   SUBSCRIPTION_STATUS_UNSPECIFIED = 0;
   SUBSCRIPTION_STATUS_ACTIVE = 1;
@@ -70,13 +76,13 @@ enum SubscriptionStatus {
   SUBSCRIPTION_STATUS_FAILED = 6;
 }
 
-message GetBillingStatusRequest {
+export message GetBillingStatusRequest {
   string org_id = 1 [(buf.validate.field).string.min_len = 1];
 }
 
 // Plan is the plan as this org holds it, overrides applied. It carries no price:
 // every rate lives on the provider's product.
-message Plan {
+export message Plan {
   string slug = 1;
   string display_name = 2;
   reserved 3, 4;
@@ -86,8 +92,8 @@ message Plan {
 // TierUsage is one tier of the current billing period as last stated to the
 // provider: a running count, never a price. The provider bills each tier the most
 // it was told by the period's end, so a later statement can still raise it.
-message TierUsage {
-  // Exclusive upper bound. ABSENT for the last tier, which is unbounded -- never
+export message TierUsage {
+  // Exclusive upper bound. ABSENT for the last tier, which is unbounded; never
   // render its absence as 0.
   google.protobuf.Int64Value up_to_events = 1;
   // Events in this tier stated for the current period, carry included.
@@ -99,13 +105,13 @@ message TierUsage {
   int64 from_events = 3;
 }
 
-message GetBillingStatusResponse {
+export message GetBillingStatusResponse {
   // False on a deployment with billing switched off. Hide every billing surface.
   bool billing_enabled = 1;
   Plan plan = 2;
   BillingStatus status = 3;
   // The free allowance: events below it are never billed, and past it an org with
-  // no subscription sees a banner. ABSENT means NONE -- billing is off, or a
+  // no subscription sees a banner. ABSENT means NONE: billing is off, or a
   // subscription resolves to a plan pug no longer knows. Never render its absence
   // as 0.
   google.protobuf.Int64Value included_events = 4;
@@ -128,13 +134,13 @@ message GetBillingStatusResponse {
   // this instant's day up to, not including, current_period_end's, except that
   // after a change of subscription it skips the days the previous one counted.
   google.protobuf.Timestamp current_period_start = 17;
-  // When the provider stops waiting for the failed card -- the banner's "update
-  // your card by". Past it the provider holds the subscription (still PAST_DUE,
+  // When the provider stops waiting for the failed card (the banner's "update
+  // your card by"). Past it the provider holds the subscription (still PAST_DUE,
   // this field then absent) or cancels it, and this can read as past until pug sees
   // which. Set only beside PAST_DUE; absent with no grace window open: none
   // configured, or one already ended in a hold.
   google.protobuf.Timestamp grace_period_ends_at = 16;
-  // Whether a checkout would open at all -- billing on, a provider configured, and
+  // Whether a checkout would open at all: billing on, a provider configured, and
   // a product to check out against. Per plan it is PlanOption.purchasable.
   bool purchasable = 11;
   // Days of event history this org keeps: its own override, else its plan's or
@@ -155,15 +161,15 @@ message GetBillingStatusResponse {
   google.protobuf.Timestamp tier_usage_as_of = 15;
 }
 
-message CreateCheckoutSessionRequest {
+export message CreateCheckoutSessionRequest {
   string org_id = 1 [(buf.validate.field).string.min_len = 1];
   // A catalog plan's slug, or custom for the org's own deal. Never a price and
   // never a product id.
   string plan_slug = 2 [(buf.validate.field).string.min_len = 1];
   // The mode the overlay opens over, so it does not land light on a dark page.
-  // The dashboard's resolved theme, not the stored preference -- "system" is
+  // The dashboard's resolved theme, not the stored preference: "system" is
   // already resolved by the time this is sent. UNSPECIFIED leaves the provider's
-  // own configured default -- it does not follow the buyer's OS.
+  // own configured default; it does not follow the buyer's OS.
   CheckoutTheme theme = 3 [(buf.validate.field).enum.defined_only = true];
   // Optional. The affiliate referral id from the browser's endorsely_referral
   // cookie. An org that has never subscribed and has no referral keeps it. A value
@@ -172,13 +178,13 @@ message CreateCheckoutSessionRequest {
   string affiliate_referral = 4 [(buf.validate.field).string.max_len = 64];
 }
 
-enum CheckoutTheme {
+export enum CheckoutTheme {
   CHECKOUT_THEME_UNSPECIFIED = 0;
   CHECKOUT_THEME_LIGHT = 1;
   CHECKOUT_THEME_DARK = 2;
 }
 
-message CreateCheckoutSessionResponse {
+export message CreateCheckoutSessionResponse {
   // Send the buyer here. Single-use and short-lived; never store it.
   string checkout_url = 1;
   // Hand back to ConfirmCheckout when the buyer returns. Not proof: the server
@@ -186,7 +192,7 @@ message CreateCheckoutSessionResponse {
   string session_id = 2;
 }
 
-message ConfirmCheckoutRequest {
+export message ConfirmCheckoutRequest {
   string org_id = 1 [(buf.validate.field).string.min_len = 1];
   // Bounded to the provider's own id alphabet: it is echoed into the provider's
   // URL path, where a `../` would address another endpoint with pug's API key.
@@ -197,21 +203,21 @@ message ConfirmCheckoutRequest {
   }];
 }
 
-message ConfirmCheckoutResponse {
+export message ConfirmCheckoutResponse {
   // False is "not settled yet", never a failure; a checkout that will not settle
   // is an error instead.
   bool confirmed = 1;
 }
 
-message CreatePortalSessionRequest {
+export message CreatePortalSessionRequest {
   string org_id = 1 [(buf.validate.field).string.min_len = 1];
 }
 
-message CreatePortalSessionResponse {
+export message CreatePortalSessionResponse {
   string portal_url = 1;
 }
 
-message ListPlansRequest {
+export message ListPlansRequest {
   // Scoped to an org because purchasability is: only the org whose row records a
   // product can buy its deal.
   string org_id = 1 [(buf.validate.field).string.min_len = 1];
@@ -220,22 +226,22 @@ message ListPlansRequest {
 // PlanOption is a plan as this deployment sells it. Plan is a plan as ONE ORG
 // holds it, overrides applied. Quantities only: the rates live on the provider's
 // product.
-message PlanOption {
+export message PlanOption {
   string slug = 1;
   string display_name = 2;
   reserved 3, 4;
   reserved price_cents, currency;
   // The plan's free allowance. ABSENT is a deal: once bought, its terms are the
-  // org's entitlement -- its base plan's unless its row overrides them --
+  // org's entitlement (its base plan's unless its row overrides them);
   // absence is never zero, here or below.
   google.protobuf.Int64Value included_events = 5;
   // Days of history the plan keeps. ABSENT is a deal.
   google.protobuf.Int64Value retention_days = 7;
-  // Whether a checkout for THIS plan would open -- the same helper
+  // Whether a checkout for THIS plan would open: the same helper
   // CreateCheckoutSession refuses on, so a dead button is impossible.
   bool purchasable = 6;
 }
 
-message ListPlansResponse {
+export message ListPlansResponse {
   repeated PlanOption plans = 1;
 }

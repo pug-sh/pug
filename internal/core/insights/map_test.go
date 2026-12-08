@@ -15,17 +15,17 @@ import (
 
 func mapRequest(m *insightsv1.MapQuery) *insightsv1.QueryRequest {
 	from := time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC)
-	return &insightsv1.QueryRequest{
-		Spec: &insightsv1.InsightQuerySpec{
+	return insightsv1.QueryRequest_builder{
+		Spec: insightsv1.InsightQuerySpec_builder{
 			InsightType: insightsv1.InsightType_INSIGHT_TYPE_MAP.Enum(),
 			Map:         m,
-		},
+		}.Build(),
 		Granularity: insightsv1.Granularity_GRANULARITY_DAY.Enum(),
-		TimeRange: &commonv1.TimeRange{
+		TimeRange: commonv1.TimeRange_builder{
 			From: timestamppb.New(from),
 			To:   timestamppb.New(from.Add(7 * 24 * time.Hour)),
-		},
-	}
+		}.Build(),
+	}.Build()
 }
 
 func TestTopKRequestForMap(t *testing.T) {
@@ -49,16 +49,16 @@ func TestTopKRequestForMap(t *testing.T) {
 			t.Errorf("limit = %d, want %d", got, mapCountryLimit)
 		}
 		if !tk.GetOmitOthers() {
-			t.Error("omit_others = false, want true — an $others bucket cannot be drawn on a map")
+			t.Error("omit_others = false, want true; an $others bucket cannot be drawn on a map")
 		}
 	})
 
 	t.Run("carries the metric and scope through", func(t *testing.T) {
-		out := topKRequestForMap(mapRequest(&insightsv1.MapQuery{
-			Scope:          &commonv1.EventFilter{Kind: proto.String("page_view")},
+		out := topKRequestForMap(mapRequest(insightsv1.MapQuery_builder{
+			Scope:          commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build(),
 			Metric:         insightsv1.AggregationType_AGGREGATION_TYPE_SUM.Enum(),
 			MetricProperty: proto.String("order_amount"),
-		}))
+		}.Build()))
 		tk := out.GetSpec().GetTopK()
 
 		if got := tk.GetScope().GetKind(); got != "page_view" {
@@ -73,9 +73,9 @@ func TestTopKRequestForMap(t *testing.T) {
 	})
 
 	t.Run("shares no state with the caller's request", func(t *testing.T) {
-		req := mapRequest(&insightsv1.MapQuery{
-			Scope: &commonv1.EventFilter{Kind: proto.String("page_view")},
-		})
+		req := mapRequest(insightsv1.MapQuery_builder{
+			Scope: commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build(),
+		}.Build())
 		before := proto.CloneOf(req)
 		out := topKRequestForMap(req)
 		if !proto.Equal(req, before) {
@@ -91,14 +91,14 @@ func TestTopKRequestForMap(t *testing.T) {
 	// query rollup-eligible, so the two assertions belong together.
 	t.Run("carries spec-level filters through", func(t *testing.T) {
 		req := mapRequest(&insightsv1.MapQuery{})
-		req.Spec.IncludeCookieless = proto.Bool(true)
-		req.Spec.FilterGroups = []*insightsv1.FilterGroup{{
-			Filters: []*commonv1.PropertyFilter{{
+		req.GetSpec().SetIncludeCookieless(true)
+		req.GetSpec().SetFilterGroups([]*insightsv1.FilterGroup{insightsv1.FilterGroup_builder{
+			Filters: []*commonv1.PropertyFilter{commonv1.PropertyFilter_builder{
 				Property: proto.String("$browser"),
 				Operator: commonv1.FilterOperator_FILTER_OPERATOR_EQUALS.Enum(),
 				Value:    proto.String("Chrome"),
-			}},
-		}}
+			}.Build()},
+		}.Build()})
 		out := topKRequestForMap(req)
 
 		if !out.GetSpec().GetIncludeCookieless() {
@@ -113,7 +113,7 @@ func TestTopKRequestForMap(t *testing.T) {
 	})
 
 	// mapCountryLimit deliberately exceeds TopKQuery.limit's lte:100. That is only safe
-	// because the rewrite runs downstream of every protovalidate call — this pins the
+	// because the rewrite runs downstream of every protovalidate call; this pins the
 	// tradeoff so a defensive re-validate fails here rather than on every map tile.
 	t.Run("is deliberately not schema-valid", func(t *testing.T) {
 		out := topKRequestForMap(mapRequest(&insightsv1.MapQuery{}))
@@ -122,13 +122,13 @@ func TestTopKRequestForMap(t *testing.T) {
 		}
 	})
 
-	// PROPERTY dimension + a numeric metric is the shape only map reaches by default —
+	// PROPERTY dimension + a numeric metric is the shape only map reaches by default:
 	// every other top-K numeric test goes through the USER-dimension builder.
 	t.Run("builds a numeric metric over the country dimension", func(t *testing.T) {
-		out := topKRequestForMap(mapRequest(&insightsv1.MapQuery{
+		out := topKRequestForMap(mapRequest(insightsv1.MapQuery_builder{
 			Metric:         insightsv1.AggregationType_AGGREGATION_TYPE_SUM.Enum(),
 			MetricProperty: proto.String("order_amount"),
-		}))
+		}.Build()))
 		q, err := BuildTopKQuery(out, "proj_123")
 		if err != nil {
 			t.Fatalf("BuildTopKQuery: %v", err)
@@ -139,10 +139,10 @@ func TestTopKRequestForMap(t *testing.T) {
 	})
 
 	t.Run("rides the top-K rollup fast path", func(t *testing.T) {
-		out := topKRequestForMap(mapRequest(&insightsv1.MapQuery{
-			Scope:  &commonv1.EventFilter{Kind: proto.String("page_view")},
+		out := topKRequestForMap(mapRequest(insightsv1.MapQuery_builder{
+			Scope:  commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build(),
 			Metric: insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS.Enum(),
-		}))
+		}.Build()))
 		if !canUseTopKRollup(out.GetSpec()) {
 			t.Error("a scoped, unfiltered map should be rollup-eligible: $country is a materialized dim")
 		}
@@ -153,15 +153,15 @@ func TestTopKRequestForMap(t *testing.T) {
 // cases here are reachable from an untrusted caller, not hypothetical.
 func TestKeepISOCountries(t *testing.T) {
 	row := func(v string) *insightsv1.TopKRow {
-		return &insightsv1.TopKRow{DimensionValue: proto.String(v), Value: proto.Float64(1)}
+		return insightsv1.TopKRow_builder{DimensionValue: proto.String(v), Value: proto.Float64(1)}.Build()
 	}
-	got := keepISOCountries(&insightsv1.TopKResult{
+	got := keepISOCountries(insightsv1.TopKResult_builder{
 		// ZZ is the case a two-letter shape check would have let through: correctly
 		// shaped, but not an assigned code, so no map can place it.
 		Rows: []*insightsv1.TopKRow{
 			row("US"), row(""), row("USA"), row("unknown"), row("us"), row("G1"), row("ZZ"), row("GB"),
 		},
-	})
+	}.Build())
 	var kept []string
 	for _, r := range got.GetRows() {
 		kept = append(kept, r.GetDimensionValue())
