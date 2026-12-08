@@ -177,6 +177,11 @@ func TestCompareEventAuto(t *testing.T) {
 	asStored := func() map[string]any {
 		return map[string]any{"$platform": "web", "$screenWidth": int64(1280), "$country": "US", "$channel": "direct"}
 	}
+	// $mobile as a string, the way the browser SDK and the server's user-agent parse both send it.
+	// Ingest reads "false", "0" and "" as false, which its Bool column stores as no value at all.
+	mobile := func(v string) string {
+		return `,"autoProperties":{"$mobile":{"stringValue":"` + v + `"}}`
+	}
 	cases := []struct {
 		name   string
 		event  string
@@ -191,6 +196,10 @@ func TestCompareEventAuto(t *testing.T) {
 			[]string{`auto_properties["$screenWidth"]: want Int64 1280; stored Int64 1024`}},
 		{"another key stored as a string", person(auto), func(m map[string]any) { m["$screenWidth"] = "1280" },
 			[]string{`auto_properties["$screenWidth"]: want Int64 1280; stored String "1280"`}},
+		{"$mobile false, as a string", person(mobile("false")), func(map[string]any) {}, nil},
+		{"$mobile false, as 0", person(mobile("0")), func(map[string]any) {}, nil},
+		{"$mobile true, gone", person(mobile("true")), func(map[string]any) {},
+			[]string{`auto_properties["$mobile"]: want String "true"; stored none`}},
 		{"a crawler's request", `"eventId":"` + eventID + `","kind":"crawler_request",` + sentAt + auto,
 			func(m map[string]any) { clear(m) }, nil},
 	}

@@ -91,7 +91,8 @@ var serverOwned = map[string]bool{
 }
 
 // promoted are the auto-properties stored in a column of their own. Ingest may rewrite one (a
-// device code becomes its name) and drops an empty one, so a sent value needs only to be there.
+// device code becomes its name), so a sent value needs only to be there, unless ingest stores it
+// as no value (storesNothing).
 var promoted = func() map[string]bool {
 	m := map[string]bool{autoprop.PropMobile: true}
 	for _, k := range chq.PromotedStringAutoProperties() {
@@ -172,7 +173,7 @@ func CompareEvent(sent *dynamicpb.Message, row EventRow, shift time.Duration) []
 		got, has := row.Auto[k]
 		switch {
 		case promoted[k]:
-			if !has && w.v != "" && w.v != false {
+			if !has && !storesNothing(k, w.v) {
 				add("%s: want %s; stored none", path, w)
 			}
 		case !has:
@@ -182,6 +183,20 @@ func CompareEvent(sent *dynamicpb.Message, row EventRow, shift time.Duration) []
 		}
 	}
 	return problems
+}
+
+// storesNothing reports whether ingest stores v, sent for the promoted key k, as no value: an
+// empty string, or false. $mobile's Bool column is shown only when true, and ingest reads its
+// strings "false" and "0" as false too (parseBoolString in internal/core/clickhouse), the form
+// the browser SDK and the server's own user-agent parse both send.
+func storesNothing(k string, v any) bool {
+	switch v {
+	case "", false:
+		return true
+	case "false", "0":
+		return k == autoprop.PropMobile
+	}
+	return false
 }
 
 // value is a property as the events worker stores it: a Variant slot and the value in it.
