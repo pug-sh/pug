@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -381,4 +382,206 @@ func dirSize(t *testing.T, dir string) int {
 		t.Fatal(err)
 	}
 	return total
+}
+
+func TestNewRunID(t *testing.T) {
+	shape := regexp.MustCompile(`^sdkcheck-[0-9a-f]{16}$`)
+	a, b := capture.NewRunID(), capture.NewRunID()
+	for _, id := range []string{a, b} {
+		if !shape.MatchString(id) {
+			t.Errorf("run ID %q, want sdkcheck- and 16 lowercase hex digits", id)
+		}
+	}
+	if a == b {
+		t.Errorf("two run IDs are both %q", a)
+	}
+}
+
+// A capture.json that can't be loaded can't be scanned, so it may hold a key.
+func TestCheckDirUnloadableCaptureMayHoldAKey(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "capture.json"), []byte(`{"format": 1, "exchanges": [`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := capture.CheckDir(dir, nil); !errors.Is(err, capture.ErrKey) {
+		t.Errorf("CheckDir of a truncated capture.json: %v, want ErrKey", err)
+	}
+}
+
+// A directory that doesn't exist holds nothing, so nothing in it can be a key.
+func TestCheckDirOfNoDirectory(t *testing.T) {
+	err := capture.CheckDir(filepath.Join(t.TempDir(), "never-made"), nil)
+	if err == nil || errors.Is(err, capture.ErrKey) {
+		t.Errorf("CheckDir of a missing directory: %v, want an error that isn't ErrKey", err)
+	}
+}
+
+// Without capture.json there is no exchange to name as the largest, but the budget still holds.
+func TestCheckDirSizeWithoutACapture(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "pad.bin"), make([]byte, capture.MaxDirBytes), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := capture.CheckDir(dir, nil); err == nil || !strings.Contains(err.Error(), "over the 1 MiB budget") {
+		t.Errorf("CheckDir: %v, want the budget named", err)
+	}
+}
+
+// Without capture.json there is no exchange to scan, but every other file still is.
+func TestCheckDirWithoutACaptureScansTheRest(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "readable.json"), []byte(`{"key": "`+publicKey+`"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	err := capture.CheckDir(dir, capture.KeyPatterns(capture.Keys{Public: publicKey}))
+	if !errors.Is(err, capture.ErrKey) || !strings.Contains(err.Error(), "readable.json holds an API key") {
+		t.Errorf("CheckDir: %v, want readable.json's key", err)
+	}
+}
+
+func TestScrub(t *testing.T) {
+	keys := capture.Keys{Public: publicKey, Private: privateKey}
+	beside := map[string][]byte{"descriptors.binpb.gz": []byte("protos"), "readable.json": []byte("[]")}
+	tests := []struct {
+		name        string
+		dir         func(t *testing.T) string
+		asRoot      bool     // root deletes from a read-only directory, so the case can't run as root
+		wantFound   string   // in what CheckDir found; empty means it found nothing
+		wantDeleted []string // in order
+		wantErr     string   // in the error that says dir may still hold a key; empty means none
+		wantKept    []string // still in the directory afterwards
+	}{
+		{
+			name:     "clean",
+			dir:      func(t *testing.T) string { return writeDir(t, cleanCapture(), beside) },
+			wantKept: []string{"capture.json", "descriptors.binpb.gz", "readable.json"},
+		},
+		{
+			name: "a key in a body",
+			dir: func(t *testing.T) string {
+				c := cleanCapture()
+				c.Exchanges[0].Request.Body = []byte(`{"token": "` + privateKey + `"}`)
+				return writeDir(t, c, beside)
+			},
+			wantFound:   "capture.json: exchange 0 request body holds an API key",
+			wantDeleted: []string{"capture.json", "readable.json"},
+			wantKept:    []string{"descriptors.binpb.gz"},
+		},
+		{
+			name: "a capture that can't be loaded",
+			dir: func(t *testing.T) string {
+				dir := writeDir(t, cleanCapture(), beside)
+				if err := os.WriteFile(filepath.Join(dir, "capture.json"), []byte("{"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				return dir
+			},
+			wantFound:   "can't be scanned for an API key",
+			wantDeleted: []string{"capture.json", "readable.json"},
+			wantKept:    []string{"descriptors.binpb.gz"},
+		},
+		{
+			name: "a key in another file",
+			dir: func(t *testing.T) string {
+				return writeDir(t, cleanCapture(), map[string][]byte{"notes.txt": []byte(publicKey)})
+			},
+			wantFound:   "notes.txt holds an API key",
+			wantDeleted: []string{"capture.json"},
+			wantErr:     "may still hold an API key",
+			wantKept:    []string{"notes.txt"},
+		},
+		{
+			name: "a link out of the directory",
+			dir: func(t *testing.T) string {
+				outside := filepath.Join(t.TempDir(), "notes.txt")
+				if err := os.WriteFile(outside, []byte("nothing secret"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				dir := writeDir(t, cleanCapture(), nil)
+				if err := os.Symlink(outside, filepath.Join(dir, "notes.txt")); err != nil {
+					t.Fatal(err)
+				}
+				return dir
+			},
+			wantFound:   "notes.txt",
+			wantDeleted: []string{"capture.json"},
+			wantErr:     "may still hold an API key",
+			wantKept:    []string{"notes.txt"},
+		},
+		{
+			name: "no directory",
+			dir:  func(t *testing.T) string { return filepath.Join(t.TempDir(), "never-made") },
+		},
+		{
+			name: "a file, not a directory",
+			dir: func(t *testing.T) string {
+				path := filepath.Join(t.TempDir(), "sdk-check")
+				if err := os.WriteFile(path, []byte(publicKey), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				return path
+			},
+			wantFound: "check capture",
+			wantErr:   "can't be deleted",
+		},
+		{
+			name: "over the budget only",
+			dir: func(t *testing.T) string {
+				return writeDir(t, cleanCapture(), map[string][]byte{"pad.bin": make([]byte, capture.MaxDirBytes)})
+			},
+			wantFound: "over the 1 MiB budget",
+			wantKept:  []string{"capture.json", "pad.bin"},
+		},
+		{
+			name: "a file that can't be deleted",
+			dir: func(t *testing.T) string {
+				c := cleanCapture()
+				c.Exchanges[0].Request.Body = []byte(publicKey)
+				dir := writeDir(t, c, nil)
+				if err := os.Chmod(dir, 0o500); err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+				return dir
+			},
+			asRoot:    true,
+			wantFound: "request body holds an API key",
+			wantErr:   "capture.json may hold an API key and can't be deleted",
+			wantKept:  []string{"capture.json"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if tt.asRoot && os.Geteuid() == 0 {
+				t.Skip("root deletes from a read-only directory")
+			}
+			dir := tt.dir(t)
+			found, deleted, err := capture.Scrub(dir, capture.KeyPatterns(keys))
+			switch {
+			case tt.wantFound == "" && found != nil:
+				t.Errorf("found %v, want nothing", found)
+			case tt.wantFound != "" && (found == nil || !strings.Contains(found.Error(), tt.wantFound)):
+				t.Errorf("found %v, want %q", found, tt.wantFound)
+			}
+			if !slices.Equal(deleted, tt.wantDeleted) {
+				t.Errorf("deleted %q, want %q", deleted, tt.wantDeleted)
+			}
+			switch {
+			case tt.wantErr == "" && err != nil:
+				t.Errorf("error %v, want the directory safe to keep", err)
+			case tt.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tt.wantErr)):
+				t.Errorf("error %v, want %q", err, tt.wantErr)
+			}
+			for _, name := range tt.wantKept {
+				if _, err := os.Lstat(filepath.Join(dir, name)); err != nil {
+					t.Errorf("%s: %v, want it kept", name, err)
+				}
+			}
+			for _, name := range tt.wantDeleted {
+				if _, err := os.Lstat(filepath.Join(dir, name)); !errors.Is(err, fs.ErrNotExist) {
+					t.Errorf("%s: %v, want it deleted", name, err)
+				}
+			}
+		})
+	}
 }

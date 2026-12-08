@@ -182,6 +182,7 @@ type check struct {
 	timeout   time.Duration   // 2s when zero
 	ctx       context.Context // the test's when nil
 	opts      func(*verify.Options)
+	extra     map[string][]byte // files written beside capture.json
 }
 
 // run verifies the check's capture and returns the report and the capture's directory.
@@ -202,6 +203,11 @@ func (c check) runErr(t *testing.T) (verify.Report, string, error) {
 		Exchanges: c.exchanges}
 	if err := capt.Write(dir); err != nil {
 		t.Fatal(err)
+	}
+	for name, b := range c.extra {
+		if err := os.WriteFile(filepath.Join(dir, name), b, 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
 	set, err := proto.Marshal(protoset.FromFiles(eventsv1.File_sdk_events_v1_events_proto,
 		sdkprofilesv1.File_sdk_profiles_v1_profiles_proto, profilesv1.File_shared_profiles_v1_profiles_proto,
@@ -512,7 +518,25 @@ func TestVerifyFindsKeyInBody(t *testing.T) {
 			t.Errorf("%s is still there: %v", name, err)
 		}
 	}
+	wantNote(t, rep, "capture.json and readable.json were deleted, so the directory keeps no API key")
+}
+
+// A key outside capture.json and readable.json is still there once they go, so the report can't
+// say the directory keeps none.
+func TestVerifyKeyOutsideTheCapture(t *testing.T) {
+	rep, _ := check{
+		exchanges: []capture.Exchange{sent("")},
+		api:       &fakeAPI{events: []*activityv1.ActivityEvent{stored(id1, "page_view", "run-u1", occur, nil)}},
+		extra:     map[string][]byte{"notes.txt": []byte(keys.Public)},
+	}.run(t)
+	wantProblem(t, rep, "notes.txt holds an API key")
+	wantProblem(t, rep, "may still hold an API key outside capture.json and readable.json")
 	wantNote(t, rep, "capture.json and readable.json were deleted")
+	for _, n := range rep.Notes {
+		if strings.Contains(n, "keeps no API key") {
+			t.Errorf("a note says the directory keeps no key: %q", n)
+		}
+	}
 }
 
 func TestVerifyNamesCloudflareChallenge(t *testing.T) {

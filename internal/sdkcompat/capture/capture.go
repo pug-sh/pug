@@ -6,6 +6,8 @@ package capture
 
 import (
 	"bytes"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -35,7 +37,19 @@ const (
 	ExpectProperty = "sdkcheck_expect"
 )
 
-const captureFile = "capture.json"
+const (
+	captureFile = "capture.json"
+	// readableFile is capture.json rendered for review, which shows every body it can decode.
+	readableFile = "readable.json"
+)
+
+// NewRunID returns a fresh run ID, sdkcheck- and 16 lowercase hex digits: unique enough that one
+// run's data never passes for another's on hosted, where every run's data stays.
+func NewRunID() string {
+	b := make([]byte, 8)
+	_, _ = rand.Read(b) // never fails; see crypto/rand.Read
+	return "sdkcheck-" + hex.EncodeToString(b)
+}
 
 // Capture is one SDK version's traffic.
 type Capture struct {
@@ -178,17 +192,19 @@ func KeyPatterns(k Keys) []*regexp.Regexp {
 // CheckDir checks a capture directory before it is kept. Everything in it must stay under
 // MaxDirBytes, and nothing may match keyPatterns: no file's bytes, and no exchange's path,
 // query, header value or body, a body read after undoing its encoding and inside each
-// compressed stream frame. A body that can't be read that way fails the check too, and so does
-// a link out of dir, since git would keep the link rather than what it points at. The error
-// names where a key is, never the key.
+// compressed stream frame. A body that can't be read that way fails the check too, and so do a
+// capture.json that can't be loaded and a file that can't be read, a link out of dir among them,
+// since git would keep the link rather than what it points at. Without capture.json there is no
+// exchange to scan, but every other file still is. The error names where a key is, never the
+// key.
 func CheckDir(dir string, keyPatterns []*regexp.Regexp) error {
-	c, err := Load(dir)
-	if err != nil {
-		return err
-	}
+	c, loadErr := Load(dir)
 	root, err := os.OpenRoot(dir)
-	if err != nil {
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
 		return fmt.Errorf("check capture: %w", err)
+	case err != nil:
+		return keyProblem{fmt.Errorf("check capture: %w", err)}
 	}
 	defer root.Close()
 	type file struct {
@@ -211,14 +227,25 @@ func CheckDir(dir string, keyPatterns []*regexp.Regexp) error {
 		return nil
 	})
 	if err != nil {
-		return fmt.Errorf("check capture %s: %w", dir, err)
+		// A file that can't be read can't be scanned.
+		return keyProblem{fmt.Errorf("check capture %s: %w", dir, err)}
 	}
 
 	var problems []error
+	switch {
+	case loadErr == nil:
+	case errors.Is(loadErr, fs.ErrNotExist):
+		problems = append(problems, loadErr) // no exchange to scan, but every other file is
+	default:
+		problems = append(problems, keyProblem{fmt.Errorf("%w, so its exchanges can't be scanned for an API key", loadErr)})
+	}
 	if total >= MaxDirBytes {
 		problems = append(problems, sizeProblem(dir, total, c))
 	}
-	found := scanExchanges(c, keyPatterns)
+	var found []error
+	if c != nil {
+		found = scanExchanges(c, keyPatterns)
+	}
 	for _, p := range found {
 		problems = append(problems, keyProblem{p})
 	}
@@ -234,9 +261,43 @@ func CheckDir(dir string, keyPatterns []*regexp.Regexp) error {
 	return errors.Join(problems...)
 }
 
+// Scrub readies dir to be kept whatever a check found, such as a workflow artifact, which on a
+// public repository anyone can download. It runs CheckDir, and when that finds a key or can't
+// rule one out, it deletes capture.json and readable.json, the two files an exchange's key can be
+// in, and checks again. It returns what CheckDir found first and the files it deleted. Its error
+// says dir may still hold a key, from a file it couldn't delete or a key the second check still
+// finds: keep dir only when it is nil. A dir that doesn't exist holds nothing to keep.
+func Scrub(dir string, keyPatterns []*regexp.Regexp) (found error, deleted []string, err error) {
+	if _, err := os.Lstat(dir); errors.Is(err, fs.ErrNotExist) {
+		return nil, nil, nil
+	}
+	found = CheckDir(dir, keyPatterns)
+	if !errors.Is(found, ErrKey) {
+		return found, nil, nil
+	}
+	var failed []error
+	for _, name := range []string{captureFile, readableFile} {
+		switch err := os.Remove(filepath.Join(dir, name)); {
+		case err == nil:
+			deleted = append(deleted, name)
+		case !errors.Is(err, fs.ErrNotExist):
+			failed = append(failed, fmt.Errorf("%s may hold an API key and can't be deleted: %w", name, err))
+		}
+	}
+	if len(failed) > 0 {
+		return found, deleted, errors.Join(failed...)
+	}
+	// found already names what holds the key; repeating it here would only add the capture.json
+	// this just deleted.
+	if again := CheckDir(dir, keyPatterns); errors.Is(again, ErrKey) {
+		return found, deleted, fmt.Errorf("%s may still hold an API key outside %s and %s", dir, captureFile, readableFile)
+	}
+	return found, deleted, nil
+}
+
 // ErrKey marks each CheckDir problem that leaves a key in the directory, or may: a key found, or
-// a body that can't be scanned for one. errors.Is finds it in CheckDir's error, whose text it
-// never is.
+// something that can't be scanned for one, a body, a capture.json that can't be loaded or a file
+// that can't be read. errors.Is finds it in CheckDir's error, whose text it never is.
 var ErrKey = errors.New("the capture may hold an API key")
 
 // keyProblem is a problem that is ErrKey and keeps its own message.
@@ -245,6 +306,9 @@ type keyProblem struct{ error }
 func (keyProblem) Is(target error) bool { return target == ErrKey }
 
 func sizeProblem(dir string, total int, c *Capture) error {
+	if c == nil {
+		return fmt.Errorf("%s is %d bytes, over the %d MiB budget", dir, total, MaxDirBytes>>20)
+	}
 	type sized struct{ i, n int }
 	var ss []sized
 	for i, e := range c.Exchanges {

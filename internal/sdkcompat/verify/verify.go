@@ -8,7 +8,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -28,7 +27,6 @@ const (
 	modeRelease  = "release"
 	modeBackfill = "backfill"
 
-	captureFile  = "capture.json"
 	readableFile = "readable.json"
 
 	defaultTimeout = 3 * time.Minute
@@ -151,34 +149,33 @@ func keepDescriptors(dir, path string, c *capture.Capture) (*protoset.Registry, 
 	return protoset.Load(dir)
 }
 
-// checkDir runs CheckDir. A key, or what may hide one, takes capture.json and readable.json with
-// it, the two files an exchange's key can be in: the directory is uploaded whatever the result.
+// checkDir scrubs the directory, which is uploaded whatever the result: a key, or what may hide
+// one, takes capture.json and readable.json with it, the two files an exchange's key can be in.
 func (r *Report) checkDir(dir string) {
-	err := capture.CheckDir(dir, capture.KeyPatterns(r.keys))
+	found, deleted, err := capture.Scrub(dir, capture.KeyPatterns(r.keys))
+	r.problems(found)
+	if len(deleted) > 0 {
+		kept := ", so the directory keeps no API key"
+		if err != nil {
+			kept = ""
+		}
+		r.note("%s %s deleted%s", strings.Join(deleted, " and "), plural(len(deleted), "was", "were"), kept)
+	}
+	r.problems(err)
+}
+
+// problems adds each of err's joined errors as a problem, or err itself when it joins none.
+func (r *Report) problems(err error) {
 	if err == nil {
 		return
 	}
-	if joined, ok := err.(interface{ Unwrap() []error }); ok {
-		for _, e := range joined.Unwrap() {
-			r.Problems = append(r.Problems, e.Error())
-		}
-	} else {
+	joined, ok := err.(interface{ Unwrap() []error })
+	if !ok {
 		r.Problems = append(r.Problems, err.Error())
-	}
-	if !errors.Is(err, capture.ErrKey) {
 		return
 	}
-	var deleted []string
-	for _, name := range []string{captureFile, readableFile} {
-		switch err := os.Remove(filepath.Join(dir, name)); {
-		case err == nil:
-			deleted = append(deleted, name)
-		case !errors.Is(err, fs.ErrNotExist):
-			r.problem("%s may hold an API key and can't be deleted: %v", name, err)
-		}
-	}
-	if len(deleted) > 0 {
-		r.note("%s %s deleted, so the directory keeps no API key", strings.Join(deleted, " and "), plural(len(deleted), "was", "were"))
+	for _, e := range joined.Unwrap() {
+		r.Problems = append(r.Problems, e.Error())
 	}
 }
 
