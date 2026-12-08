@@ -9,13 +9,14 @@ import (
 
 	"github.com/pug-sh/pug/internal/core/clickhouse"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
+	"google.golang.org/protobuf/proto"
 )
 
 func TestSplitPromotedAutoProperties(t *testing.T) {
 	src := map[string]*commonv1.PropertyValue{
-		"$country":  {Value: &commonv1.PropertyValue_StringValue{StringValue: "US"}},
-		"$browser":  {Value: &commonv1.PropertyValue_StringValue{StringValue: "Chrome"}},
-		"$timezone": {Value: &commonv1.PropertyValue_StringValue{StringValue: "America/New_York"}},
+		"$country":  commonv1.PropertyValue_builder{StringValue: proto.String("US")}.Build(),
+		"$browser":  commonv1.PropertyValue_builder{StringValue: proto.String("Chrome")}.Build(),
+		"$timezone": commonv1.PropertyValue_builder{StringValue: proto.String("America/New_York")}.Build(),
 	}
 	row, rest := clickhouse.SplitPromotedAutoProperties(src)
 	if row.Country != "US" || row.Browser != "Chrome" {
@@ -80,7 +81,7 @@ func TestPromotedAutoRowMergeEmitsKnownVerifiedBot(t *testing.T) {
 func TestSplitPromotedAutoPropertiesVerifiedBot(t *testing.T) {
 	t.Run("known false via BoolValue", func(t *testing.T) {
 		src := map[string]*commonv1.PropertyValue{
-			"$verified_bot": {Value: &commonv1.PropertyValue_BoolValue{BoolValue: false}},
+			"$verified_bot": commonv1.PropertyValue_builder{BoolValue: proto.Bool(false)}.Build(),
 		}
 		row, rest := clickhouse.SplitPromotedAutoProperties(src)
 		if row.VerifiedBot == nil || *row.VerifiedBot != false {
@@ -92,7 +93,7 @@ func TestSplitPromotedAutoPropertiesVerifiedBot(t *testing.T) {
 	})
 	t.Run("known true via BoolValue", func(t *testing.T) {
 		src := map[string]*commonv1.PropertyValue{
-			"$verified_bot": {Value: &commonv1.PropertyValue_BoolValue{BoolValue: true}},
+			"$verified_bot": commonv1.PropertyValue_builder{BoolValue: proto.Bool(true)}.Build(),
 		}
 		row, rest := clickhouse.SplitPromotedAutoProperties(src)
 		if row.VerifiedBot == nil || *row.VerifiedBot != true {
@@ -104,7 +105,7 @@ func TestSplitPromotedAutoPropertiesVerifiedBot(t *testing.T) {
 	})
 	t.Run("StringValue fallback parses bool", func(t *testing.T) {
 		src := map[string]*commonv1.PropertyValue{
-			"$verified_bot": {Value: &commonv1.PropertyValue_StringValue{StringValue: "true"}},
+			"$verified_bot": commonv1.PropertyValue_builder{StringValue: proto.String("true")}.Build(),
 		}
 		row, _ := clickhouse.SplitPromotedAutoProperties(src)
 		if row.VerifiedBot == nil || *row.VerifiedBot != true {
@@ -113,7 +114,7 @@ func TestSplitPromotedAutoPropertiesVerifiedBot(t *testing.T) {
 	})
 	t.Run("unparseable routes to rest", func(t *testing.T) {
 		src := map[string]*commonv1.PropertyValue{
-			"$verified_bot": {Value: &commonv1.PropertyValue_StringValue{StringValue: "maybe"}},
+			"$verified_bot": commonv1.PropertyValue_builder{StringValue: proto.String("maybe")}.Build(),
 		}
 		row, rest := clickhouse.SplitPromotedAutoProperties(src)
 		if row.VerifiedBot != nil {
@@ -188,7 +189,7 @@ func TestWebAnalyticsPromotedKeysRoundTrip(t *testing.T) {
 	}
 	src := make(map[string]*commonv1.PropertyValue, len(vals))
 	for k, v := range vals {
-		src[k] = &commonv1.PropertyValue{Value: &commonv1.PropertyValue_StringValue{StringValue: v}}
+		src[k] = commonv1.PropertyValue_builder{StringValue: proto.String(v)}.Build()
 	}
 	row, rest := clickhouse.SplitPromotedAutoProperties(src)
 	if len(rest) != 0 {
@@ -228,8 +229,8 @@ func TestWebAnalyticsPromotedKeysRoundTrip(t *testing.T) {
 // Writing each column's own NAME through ScanDest and reading it back through
 // AppendArgs is what makes a crossed pair visible.
 //
-// TestPromotedColumnOrderPinned covers the property → field → AppendArgs half
-// of the chain; this covers the ScanDest half.
+// TestPromotedColumnOrderPinned covers the half of the chain from property to
+// field to AppendArgs; this covers the ScanDest half.
 func TestScanDestAndAppendArgsAddressTheSameFields(t *testing.T) {
 	cols := strings.Split(clickhouse.EventsInsertPromotedColumns, ", ")
 	var row clickhouse.PromotedAutoRow
@@ -274,8 +275,8 @@ func TestPromotedStringAutoPropertiesSurfacesPickerKeys(t *testing.T) {
 
 func TestSplitPromotedAutoPropertiesBot(t *testing.T) {
 	row, rest := clickhouse.SplitPromotedAutoProperties(map[string]*commonv1.PropertyValue{
-		"$bot":        {Value: &commonv1.PropertyValue_BoolValue{BoolValue: true}},
-		"$bot_reason": {Value: &commonv1.PropertyValue_StringValue{StringValue: "HeadlessChrome"}},
+		"$bot":        commonv1.PropertyValue_builder{BoolValue: proto.Bool(true)}.Build(),
+		"$bot_reason": commonv1.PropertyValue_builder{StringValue: proto.String("HeadlessChrome")}.Build(),
 	})
 	if !row.Bot || row.BotReason != "HeadlessChrome" {
 		t.Fatalf("got Bot=%v BotReason=%q, want true/HeadlessChrome", row.Bot, row.BotReason)

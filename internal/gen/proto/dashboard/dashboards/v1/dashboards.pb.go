@@ -14,7 +14,6 @@ import (
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
-	sync "sync"
 	unsafe "unsafe"
 )
 
@@ -94,11 +93,6 @@ func (x DashboardTileViewMode) Number() protoreflect.EnumNumber {
 	return protoreflect.EnumNumber(x)
 }
 
-// Deprecated: Use DashboardTileViewMode.Descriptor instead.
-func (DashboardTileViewMode) EnumDescriptor() ([]byte, []int) {
-	return file_dashboard_dashboards_v1_dashboards_proto_rawDescGZIP(), []int{0}
-}
-
 // ComparePeriod selects an automatic comparison window for KPI / trend tiles.
 // Comparison itself is computed client-side (the FE issues a second Query with
 // a shifted time range); the server only stores and returns the selected period.
@@ -141,11 +135,6 @@ func (ComparePeriod) Type() protoreflect.EnumType {
 
 func (x ComparePeriod) Number() protoreflect.EnumNumber {
 	return protoreflect.EnumNumber(x)
-}
-
-// Deprecated: Use ComparePeriod.Descriptor instead.
-func (ComparePeriod) EnumDescriptor() ([]byte, []int) {
-	return file_dashboard_dashboards_v1_dashboards_proto_rawDescGZIP(), []int{1}
 }
 
 type ThresholdRule_Operator int32
@@ -198,11 +187,6 @@ func (x ThresholdRule_Operator) Number() protoreflect.EnumNumber {
 	return protoreflect.EnumNumber(x)
 }
 
-// Deprecated: Use ThresholdRule_Operator.Descriptor instead.
-func (ThresholdRule_Operator) EnumDescriptor() ([]byte, []int) {
-	return file_dashboard_dashboards_v1_dashboards_proto_rawDescGZIP(), []int{4, 0}
-}
-
 type ThresholdRule_Tone int32
 
 const (
@@ -251,11 +235,6 @@ func (ThresholdRule_Tone) Type() protoreflect.EnumType {
 
 func (x ThresholdRule_Tone) Number() protoreflect.EnumNumber {
 	return protoreflect.EnumNumber(x)
-}
-
-// Deprecated: Use ThresholdRule_Tone.Descriptor instead.
-func (ThresholdRule_Tone) EnumDescriptor() ([]byte, []int) {
-	return file_dashboard_dashboards_v1_dashboards_proto_rawDescGZIP(), []int{4, 1}
 }
 
 type VisualizationOptions_YAxisFormat int32
@@ -308,11 +287,6 @@ func (x VisualizationOptions_YAxisFormat) Number() protoreflect.EnumNumber {
 	return protoreflect.EnumNumber(x)
 }
 
-// Deprecated: Use VisualizationOptions_YAxisFormat.Descriptor instead.
-func (VisualizationOptions_YAxisFormat) EnumDescriptor() ([]byte, []int) {
-	return file_dashboard_dashboards_v1_dashboards_proto_rawDescGZIP(), []int{6, 0}
-}
-
 type VisualizationOptions_LegendPosition int32
 
 const (
@@ -360,30 +334,22 @@ func (x VisualizationOptions_LegendPosition) Number() protoreflect.EnumNumber {
 	return protoreflect.EnumNumber(x)
 }
 
-// Deprecated: Use VisualizationOptions_LegendPosition.Descriptor instead.
-func (VisualizationOptions_LegendPosition) EnumDescriptor() ([]byte, []int) {
-	return file_dashboard_dashboards_v1_dashboards_proto_rawDescGZIP(), []int{6, 1}
-}
-
 type Dashboard struct {
-	state       protoimpl.MessageState `protogen:"open.v1"`
-	Id          *string                `protobuf:"bytes,1,opt,name=id" json:"id,omitempty"`
-	ProjectId   *string                `protobuf:"bytes,2,opt,name=project_id,json=projectId" json:"project_id,omitempty"`
-	DisplayName *string                `protobuf:"bytes,3,opt,name=display_name,json=displayName" json:"display_name,omitempty"`
-	Description *string                `protobuf:"bytes,4,opt,name=description" json:"description,omitempty"`
-	CreateTime  *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=create_time,json=createTime" json:"create_time,omitempty"`
-	UpdateTime  *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=update_time,json=updateTime" json:"update_time,omitempty"`
-	Tiles       []*DashboardTile       `protobuf:"bytes,7,rep,name=tiles" json:"tiles,omitempty"`
-	// Dashboard-level time window applied to every insight tile at render time.
-	DefaultTimeRange   *v1.TimeRangePreset `protobuf:"varint,8,opt,name=default_time_range,json=defaultTimeRange,enum=common.v1.TimeRangePreset" json:"default_time_range,omitempty"`
-	DefaultGranularity *v11.Granularity    `protobuf:"varint,9,opt,name=default_granularity,json=defaultGranularity,enum=shared.insights.v1.Granularity" json:"default_granularity,omitempty"`
-	// share_id is the crypto-random public share token — treat it as a secret
-	// (anyone with it can read the dashboard via SharedDashboardsService). Set
-	// only while public sharing is enabled; empty when the dashboard has never
-	// been shared OR sharing is currently disabled.
-	ShareId       *string `protobuf:"bytes,10,opt,name=share_id,json=shareId" json:"share_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                         protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Id                 *string                `protobuf:"bytes,1,opt,name=id"`
+	xxx_hidden_ProjectId          *string                `protobuf:"bytes,2,opt,name=project_id,json=projectId"`
+	xxx_hidden_DisplayName        *string                `protobuf:"bytes,3,opt,name=display_name,json=displayName"`
+	xxx_hidden_Description        *string                `protobuf:"bytes,4,opt,name=description"`
+	xxx_hidden_CreateTime         *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=create_time,json=createTime"`
+	xxx_hidden_UpdateTime         *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=update_time,json=updateTime"`
+	xxx_hidden_Tiles              *[]*DashboardTile      `protobuf:"bytes,7,rep,name=tiles"`
+	xxx_hidden_DefaultTimeRange   v1.TimeRangePreset     `protobuf:"varint,8,opt,name=default_time_range,json=defaultTimeRange,enum=common.v1.TimeRangePreset"`
+	xxx_hidden_DefaultGranularity v11.Granularity        `protobuf:"varint,9,opt,name=default_granularity,json=defaultGranularity,enum=shared.insights.v1.Granularity"`
+	xxx_hidden_ShareId            *string                `protobuf:"bytes,10,opt,name=share_id,json=shareId"`
+	XXX_raceDetectHookData        protoimpl.RaceDetectHookData
+	XXX_presence                  [1]uint32
+	unknownFields                 protoimpl.UnknownFields
+	sizeCache                     protoimpl.SizeCache
 }
 
 func (x *Dashboard) Reset() {
@@ -411,103 +377,327 @@ func (x *Dashboard) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use Dashboard.ProtoReflect.Descriptor instead.
-func (*Dashboard) Descriptor() ([]byte, []int) {
-	return file_dashboard_dashboards_v1_dashboards_proto_rawDescGZIP(), []int{0}
-}
-
 func (x *Dashboard) GetId() string {
-	if x != nil && x.Id != nil {
-		return *x.Id
+	if x != nil {
+		if x.xxx_hidden_Id != nil {
+			return *x.xxx_hidden_Id
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *Dashboard) GetProjectId() string {
-	if x != nil && x.ProjectId != nil {
-		return *x.ProjectId
+	if x != nil {
+		if x.xxx_hidden_ProjectId != nil {
+			return *x.xxx_hidden_ProjectId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *Dashboard) GetDisplayName() string {
-	if x != nil && x.DisplayName != nil {
-		return *x.DisplayName
+	if x != nil {
+		if x.xxx_hidden_DisplayName != nil {
+			return *x.xxx_hidden_DisplayName
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *Dashboard) GetDescription() string {
-	if x != nil && x.Description != nil {
-		return *x.Description
+	if x != nil {
+		if x.xxx_hidden_Description != nil {
+			return *x.xxx_hidden_Description
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *Dashboard) GetCreateTime() *timestamppb.Timestamp {
 	if x != nil {
-		return x.CreateTime
+		return x.xxx_hidden_CreateTime
 	}
 	return nil
 }
 
 func (x *Dashboard) GetUpdateTime() *timestamppb.Timestamp {
 	if x != nil {
-		return x.UpdateTime
+		return x.xxx_hidden_UpdateTime
 	}
 	return nil
 }
 
 func (x *Dashboard) GetTiles() []*DashboardTile {
 	if x != nil {
-		return x.Tiles
+		if x.xxx_hidden_Tiles != nil {
+			return *x.xxx_hidden_Tiles
+		}
 	}
 	return nil
 }
 
 func (x *Dashboard) GetDefaultTimeRange() v1.TimeRangePreset {
-	if x != nil && x.DefaultTimeRange != nil {
-		return *x.DefaultTimeRange
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 7) {
+			return x.xxx_hidden_DefaultTimeRange
+		}
 	}
 	return v1.TimeRangePreset(0)
 }
 
 func (x *Dashboard) GetDefaultGranularity() v11.Granularity {
-	if x != nil && x.DefaultGranularity != nil {
-		return *x.DefaultGranularity
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 8) {
+			return x.xxx_hidden_DefaultGranularity
+		}
 	}
 	return v11.Granularity(0)
 }
 
 func (x *Dashboard) GetShareId() string {
-	if x != nil && x.ShareId != nil {
-		return *x.ShareId
+	if x != nil {
+		if x.xxx_hidden_ShareId != nil {
+			return *x.xxx_hidden_ShareId
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *Dashboard) SetId(v string) {
+	x.xxx_hidden_Id = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 10)
+}
+
+func (x *Dashboard) SetProjectId(v string) {
+	x.xxx_hidden_ProjectId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 10)
+}
+
+func (x *Dashboard) SetDisplayName(v string) {
+	x.xxx_hidden_DisplayName = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 10)
+}
+
+func (x *Dashboard) SetDescription(v string) {
+	x.xxx_hidden_Description = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 10)
+}
+
+func (x *Dashboard) SetCreateTime(v *timestamppb.Timestamp) {
+	x.xxx_hidden_CreateTime = v
+}
+
+func (x *Dashboard) SetUpdateTime(v *timestamppb.Timestamp) {
+	x.xxx_hidden_UpdateTime = v
+}
+
+func (x *Dashboard) SetTiles(v []*DashboardTile) {
+	x.xxx_hidden_Tiles = &v
+}
+
+func (x *Dashboard) SetDefaultTimeRange(v v1.TimeRangePreset) {
+	x.xxx_hidden_DefaultTimeRange = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 7, 10)
+}
+
+func (x *Dashboard) SetDefaultGranularity(v v11.Granularity) {
+	x.xxx_hidden_DefaultGranularity = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 8, 10)
+}
+
+func (x *Dashboard) SetShareId(v string) {
+	x.xxx_hidden_ShareId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 9, 10)
+}
+
+func (x *Dashboard) HasId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *Dashboard) HasProjectId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *Dashboard) HasDisplayName() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *Dashboard) HasDescription() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *Dashboard) HasCreateTime() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_CreateTime != nil
+}
+
+func (x *Dashboard) HasUpdateTime() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_UpdateTime != nil
+}
+
+func (x *Dashboard) HasDefaultTimeRange() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 7)
+}
+
+func (x *Dashboard) HasDefaultGranularity() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 8)
+}
+
+func (x *Dashboard) HasShareId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 9)
+}
+
+func (x *Dashboard) ClearId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Id = nil
+}
+
+func (x *Dashboard) ClearProjectId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_ProjectId = nil
+}
+
+func (x *Dashboard) ClearDisplayName() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_DisplayName = nil
+}
+
+func (x *Dashboard) ClearDescription() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_Description = nil
+}
+
+func (x *Dashboard) ClearCreateTime() {
+	x.xxx_hidden_CreateTime = nil
+}
+
+func (x *Dashboard) ClearUpdateTime() {
+	x.xxx_hidden_UpdateTime = nil
+}
+
+func (x *Dashboard) ClearDefaultTimeRange() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 7)
+	x.xxx_hidden_DefaultTimeRange = v1.TimeRangePreset_TIME_RANGE_PRESET_UNSPECIFIED
+}
+
+func (x *Dashboard) ClearDefaultGranularity() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 8)
+	x.xxx_hidden_DefaultGranularity = v11.Granularity_GRANULARITY_UNSPECIFIED
+}
+
+func (x *Dashboard) ClearShareId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 9)
+	x.xxx_hidden_ShareId = nil
+}
+
+type Dashboard_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Id          *string
+	ProjectId   *string
+	DisplayName *string
+	Description *string
+	CreateTime  *timestamppb.Timestamp
+	UpdateTime  *timestamppb.Timestamp
+	Tiles       []*DashboardTile
+	// Dashboard-level time window applied to every insight tile at render time.
+	DefaultTimeRange   *v1.TimeRangePreset
+	DefaultGranularity *v11.Granularity
+	// share_id is the crypto-random public share token; treat it as a secret
+	// (anyone with it can read the dashboard via SharedDashboardsService). Set
+	// only while public sharing is enabled; empty when the dashboard has never
+	// been shared OR sharing is currently disabled.
+	ShareId *string
+}
+
+func (b0 Dashboard_builder) Build() *Dashboard {
+	m0 := &Dashboard{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Id != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 10)
+		x.xxx_hidden_Id = b.Id
+	}
+	if b.ProjectId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 10)
+		x.xxx_hidden_ProjectId = b.ProjectId
+	}
+	if b.DisplayName != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 10)
+		x.xxx_hidden_DisplayName = b.DisplayName
+	}
+	if b.Description != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 10)
+		x.xxx_hidden_Description = b.Description
+	}
+	x.xxx_hidden_CreateTime = b.CreateTime
+	x.xxx_hidden_UpdateTime = b.UpdateTime
+	x.xxx_hidden_Tiles = &b.Tiles
+	if b.DefaultTimeRange != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 7, 10)
+		x.xxx_hidden_DefaultTimeRange = *b.DefaultTimeRange
+	}
+	if b.DefaultGranularity != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 8, 10)
+		x.xxx_hidden_DefaultGranularity = *b.DefaultGranularity
+	}
+	if b.ShareId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 9, 10)
+		x.xxx_hidden_ShareId = b.ShareId
+	}
+	return m0
+}
+
 type DashboardTile struct {
-	state       protoimpl.MessageState `protogen:"open.v1"`
-	Id          *string                `protobuf:"bytes,1,opt,name=id" json:"id,omitempty"`
-	DashboardId *string                `protobuf:"bytes,2,opt,name=dashboard_id,json=dashboardId" json:"dashboard_id,omitempty"`
-	DisplayName *string                `protobuf:"bytes,3,opt,name=display_name,json=displayName" json:"display_name,omitempty"`
-	Description *string                `protobuf:"bytes,4,opt,name=description" json:"description,omitempty"`
-	// Types that are valid to be assigned to Content:
-	//
-	//	*DashboardTile_Insight
-	//	*DashboardTile_Markdown
-	Content isDashboardTile_Content `protobuf_oneof:"content"`
-	// The tile's placement on the uniform dashboard grid.
-	Position      *GridPosition          `protobuf:"bytes,15,opt,name=position" json:"position,omitempty"`
-	CreateTime    *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=create_time,json=createTime" json:"create_time,omitempty"`
-	UpdateTime    *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=update_time,json=updateTime" json:"update_time,omitempty"`
-	ViewMode      *DashboardTileViewMode `protobuf:"varint,10,opt,name=view_mode,json=viewMode,enum=dashboard.dashboards.v1.DashboardTileViewMode" json:"view_mode,omitempty"`
-	Compare       *ComparePeriod         `protobuf:"varint,11,opt,name=compare,enum=dashboard.dashboards.v1.ComparePeriod" json:"compare,omitempty"`
-	Thresholds    []*ThresholdRule       `protobuf:"bytes,12,rep,name=thresholds" json:"thresholds,omitempty"`
-	Header        *TileHeader            `protobuf:"bytes,13,opt,name=header" json:"header,omitempty"`
-	Visualization *VisualizationOptions  `protobuf:"bytes,14,opt,name=visualization" json:"visualization,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                    protoimpl.MessageState  `protogen:"opaque.v1"`
+	xxx_hidden_Id            *string                 `protobuf:"bytes,1,opt,name=id"`
+	xxx_hidden_DashboardId   *string                 `protobuf:"bytes,2,opt,name=dashboard_id,json=dashboardId"`
+	xxx_hidden_DisplayName   *string                 `protobuf:"bytes,3,opt,name=display_name,json=displayName"`
+	xxx_hidden_Description   *string                 `protobuf:"bytes,4,opt,name=description"`
+	xxx_hidden_Content       isDashboardTile_Content `protobuf_oneof:"content"`
+	xxx_hidden_Position      *GridPosition           `protobuf:"bytes,15,opt,name=position"`
+	xxx_hidden_CreateTime    *timestamppb.Timestamp  `protobuf:"bytes,8,opt,name=create_time,json=createTime"`
+	xxx_hidden_UpdateTime    *timestamppb.Timestamp  `protobuf:"bytes,9,opt,name=update_time,json=updateTime"`
+	xxx_hidden_ViewMode      DashboardTileViewMode   `protobuf:"varint,10,opt,name=view_mode,json=viewMode,enum=dashboard.dashboards.v1.DashboardTileViewMode"`
+	xxx_hidden_Compare       ComparePeriod           `protobuf:"varint,11,opt,name=compare,enum=dashboard.dashboards.v1.ComparePeriod"`
+	xxx_hidden_Thresholds    *[]*ThresholdRule       `protobuf:"bytes,12,rep,name=thresholds"`
+	xxx_hidden_Header        *TileHeader             `protobuf:"bytes,13,opt,name=header"`
+	xxx_hidden_Visualization *VisualizationOptions   `protobuf:"bytes,14,opt,name=visualization"`
+	XXX_raceDetectHookData   protoimpl.RaceDetectHookData
+	XXX_presence             [1]uint32
+	unknownFields            protoimpl.UnknownFields
+	sizeCache                protoimpl.SizeCache
 }
 
 func (x *DashboardTile) Reset() {
@@ -535,49 +725,49 @@ func (x *DashboardTile) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use DashboardTile.ProtoReflect.Descriptor instead.
-func (*DashboardTile) Descriptor() ([]byte, []int) {
-	return file_dashboard_dashboards_v1_dashboards_proto_rawDescGZIP(), []int{1}
-}
-
 func (x *DashboardTile) GetId() string {
-	if x != nil && x.Id != nil {
-		return *x.Id
+	if x != nil {
+		if x.xxx_hidden_Id != nil {
+			return *x.xxx_hidden_Id
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *DashboardTile) GetDashboardId() string {
-	if x != nil && x.DashboardId != nil {
-		return *x.DashboardId
+	if x != nil {
+		if x.xxx_hidden_DashboardId != nil {
+			return *x.xxx_hidden_DashboardId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *DashboardTile) GetDisplayName() string {
-	if x != nil && x.DisplayName != nil {
-		return *x.DisplayName
+	if x != nil {
+		if x.xxx_hidden_DisplayName != nil {
+			return *x.xxx_hidden_DisplayName
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *DashboardTile) GetDescription() string {
-	if x != nil && x.Description != nil {
-		return *x.Description
+	if x != nil {
+		if x.xxx_hidden_Description != nil {
+			return *x.xxx_hidden_Description
+		}
+		return ""
 	}
 	return ""
 }
 
-func (x *DashboardTile) GetContent() isDashboardTile_Content {
-	if x != nil {
-		return x.Content
-	}
-	return nil
-}
-
 func (x *DashboardTile) GetInsight() *InsightTileContent {
 	if x != nil {
-		if x, ok := x.Content.(*DashboardTile_Insight); ok {
+		if x, ok := x.xxx_hidden_Content.(*dashboardTile_Insight); ok {
 			return x.Insight
 		}
 	}
@@ -586,7 +776,7 @@ func (x *DashboardTile) GetInsight() *InsightTileContent {
 
 func (x *DashboardTile) GetMarkdown() *MarkdownTileContent {
 	if x != nil {
-		if x, ok := x.Content.(*DashboardTile_Markdown); ok {
+		if x, ok := x.xxx_hidden_Content.(*dashboardTile_Markdown); ok {
 			return x.Markdown
 		}
 	}
@@ -595,81 +785,416 @@ func (x *DashboardTile) GetMarkdown() *MarkdownTileContent {
 
 func (x *DashboardTile) GetPosition() *GridPosition {
 	if x != nil {
-		return x.Position
+		return x.xxx_hidden_Position
 	}
 	return nil
 }
 
 func (x *DashboardTile) GetCreateTime() *timestamppb.Timestamp {
 	if x != nil {
-		return x.CreateTime
+		return x.xxx_hidden_CreateTime
 	}
 	return nil
 }
 
 func (x *DashboardTile) GetUpdateTime() *timestamppb.Timestamp {
 	if x != nil {
-		return x.UpdateTime
+		return x.xxx_hidden_UpdateTime
 	}
 	return nil
 }
 
 func (x *DashboardTile) GetViewMode() DashboardTileViewMode {
-	if x != nil && x.ViewMode != nil {
-		return *x.ViewMode
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 8) {
+			return x.xxx_hidden_ViewMode
+		}
 	}
 	return DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_UNSPECIFIED
 }
 
 func (x *DashboardTile) GetCompare() ComparePeriod {
-	if x != nil && x.Compare != nil {
-		return *x.Compare
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 9) {
+			return x.xxx_hidden_Compare
+		}
 	}
 	return ComparePeriod_COMPARE_PERIOD_UNSPECIFIED
 }
 
 func (x *DashboardTile) GetThresholds() []*ThresholdRule {
 	if x != nil {
-		return x.Thresholds
+		if x.xxx_hidden_Thresholds != nil {
+			return *x.xxx_hidden_Thresholds
+		}
 	}
 	return nil
 }
 
 func (x *DashboardTile) GetHeader() *TileHeader {
 	if x != nil {
-		return x.Header
+		return x.xxx_hidden_Header
 	}
 	return nil
 }
 
 func (x *DashboardTile) GetVisualization() *VisualizationOptions {
 	if x != nil {
-		return x.Visualization
+		return x.xxx_hidden_Visualization
 	}
 	return nil
+}
+
+func (x *DashboardTile) SetId(v string) {
+	x.xxx_hidden_Id = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 13)
+}
+
+func (x *DashboardTile) SetDashboardId(v string) {
+	x.xxx_hidden_DashboardId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 13)
+}
+
+func (x *DashboardTile) SetDisplayName(v string) {
+	x.xxx_hidden_DisplayName = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 13)
+}
+
+func (x *DashboardTile) SetDescription(v string) {
+	x.xxx_hidden_Description = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 13)
+}
+
+func (x *DashboardTile) SetInsight(v *InsightTileContent) {
+	if v == nil {
+		x.xxx_hidden_Content = nil
+		return
+	}
+	x.xxx_hidden_Content = &dashboardTile_Insight{v}
+}
+
+func (x *DashboardTile) SetMarkdown(v *MarkdownTileContent) {
+	if v == nil {
+		x.xxx_hidden_Content = nil
+		return
+	}
+	x.xxx_hidden_Content = &dashboardTile_Markdown{v}
+}
+
+func (x *DashboardTile) SetPosition(v *GridPosition) {
+	x.xxx_hidden_Position = v
+}
+
+func (x *DashboardTile) SetCreateTime(v *timestamppb.Timestamp) {
+	x.xxx_hidden_CreateTime = v
+}
+
+func (x *DashboardTile) SetUpdateTime(v *timestamppb.Timestamp) {
+	x.xxx_hidden_UpdateTime = v
+}
+
+func (x *DashboardTile) SetViewMode(v DashboardTileViewMode) {
+	x.xxx_hidden_ViewMode = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 8, 13)
+}
+
+func (x *DashboardTile) SetCompare(v ComparePeriod) {
+	x.xxx_hidden_Compare = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 9, 13)
+}
+
+func (x *DashboardTile) SetThresholds(v []*ThresholdRule) {
+	x.xxx_hidden_Thresholds = &v
+}
+
+func (x *DashboardTile) SetHeader(v *TileHeader) {
+	x.xxx_hidden_Header = v
+}
+
+func (x *DashboardTile) SetVisualization(v *VisualizationOptions) {
+	x.xxx_hidden_Visualization = v
+}
+
+func (x *DashboardTile) HasId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *DashboardTile) HasDashboardId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *DashboardTile) HasDisplayName() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *DashboardTile) HasDescription() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *DashboardTile) HasContent() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Content != nil
+}
+
+func (x *DashboardTile) HasInsight() bool {
+	if x == nil {
+		return false
+	}
+	_, ok := x.xxx_hidden_Content.(*dashboardTile_Insight)
+	return ok
+}
+
+func (x *DashboardTile) HasMarkdown() bool {
+	if x == nil {
+		return false
+	}
+	_, ok := x.xxx_hidden_Content.(*dashboardTile_Markdown)
+	return ok
+}
+
+func (x *DashboardTile) HasPosition() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Position != nil
+}
+
+func (x *DashboardTile) HasCreateTime() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_CreateTime != nil
+}
+
+func (x *DashboardTile) HasUpdateTime() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_UpdateTime != nil
+}
+
+func (x *DashboardTile) HasViewMode() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 8)
+}
+
+func (x *DashboardTile) HasCompare() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 9)
+}
+
+func (x *DashboardTile) HasHeader() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Header != nil
+}
+
+func (x *DashboardTile) HasVisualization() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Visualization != nil
+}
+
+func (x *DashboardTile) ClearId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Id = nil
+}
+
+func (x *DashboardTile) ClearDashboardId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_DashboardId = nil
+}
+
+func (x *DashboardTile) ClearDisplayName() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_DisplayName = nil
+}
+
+func (x *DashboardTile) ClearDescription() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_Description = nil
+}
+
+func (x *DashboardTile) ClearContent() {
+	x.xxx_hidden_Content = nil
+}
+
+func (x *DashboardTile) ClearInsight() {
+	if _, ok := x.xxx_hidden_Content.(*dashboardTile_Insight); ok {
+		x.xxx_hidden_Content = nil
+	}
+}
+
+func (x *DashboardTile) ClearMarkdown() {
+	if _, ok := x.xxx_hidden_Content.(*dashboardTile_Markdown); ok {
+		x.xxx_hidden_Content = nil
+	}
+}
+
+func (x *DashboardTile) ClearPosition() {
+	x.xxx_hidden_Position = nil
+}
+
+func (x *DashboardTile) ClearCreateTime() {
+	x.xxx_hidden_CreateTime = nil
+}
+
+func (x *DashboardTile) ClearUpdateTime() {
+	x.xxx_hidden_UpdateTime = nil
+}
+
+func (x *DashboardTile) ClearViewMode() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 8)
+	x.xxx_hidden_ViewMode = DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_UNSPECIFIED
+}
+
+func (x *DashboardTile) ClearCompare() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 9)
+	x.xxx_hidden_Compare = ComparePeriod_COMPARE_PERIOD_UNSPECIFIED
+}
+
+func (x *DashboardTile) ClearHeader() {
+	x.xxx_hidden_Header = nil
+}
+
+func (x *DashboardTile) ClearVisualization() {
+	x.xxx_hidden_Visualization = nil
+}
+
+const DashboardTile_Content_not_set_case case_DashboardTile_Content = 0
+const DashboardTile_Insight_case case_DashboardTile_Content = 5
+const DashboardTile_Markdown_case case_DashboardTile_Content = 6
+
+func (x *DashboardTile) WhichContent() case_DashboardTile_Content {
+	if x == nil {
+		return DashboardTile_Content_not_set_case
+	}
+	switch x.xxx_hidden_Content.(type) {
+	case *dashboardTile_Insight:
+		return DashboardTile_Insight_case
+	case *dashboardTile_Markdown:
+		return DashboardTile_Markdown_case
+	default:
+		return DashboardTile_Content_not_set_case
+	}
+}
+
+type DashboardTile_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Id          *string
+	DashboardId *string
+	DisplayName *string
+	Description *string
+	// Fields of oneof xxx_hidden_Content:
+	Insight  *InsightTileContent
+	Markdown *MarkdownTileContent
+	// -- end of xxx_hidden_Content
+	// The tile's placement on the uniform dashboard grid.
+	Position      *GridPosition
+	CreateTime    *timestamppb.Timestamp
+	UpdateTime    *timestamppb.Timestamp
+	ViewMode      *DashboardTileViewMode
+	Compare       *ComparePeriod
+	Thresholds    []*ThresholdRule
+	Header        *TileHeader
+	Visualization *VisualizationOptions
+}
+
+func (b0 DashboardTile_builder) Build() *DashboardTile {
+	m0 := &DashboardTile{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Id != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 13)
+		x.xxx_hidden_Id = b.Id
+	}
+	if b.DashboardId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 13)
+		x.xxx_hidden_DashboardId = b.DashboardId
+	}
+	if b.DisplayName != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 13)
+		x.xxx_hidden_DisplayName = b.DisplayName
+	}
+	if b.Description != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 13)
+		x.xxx_hidden_Description = b.Description
+	}
+	if b.Insight != nil {
+		x.xxx_hidden_Content = &dashboardTile_Insight{b.Insight}
+	}
+	if b.Markdown != nil {
+		x.xxx_hidden_Content = &dashboardTile_Markdown{b.Markdown}
+	}
+	x.xxx_hidden_Position = b.Position
+	x.xxx_hidden_CreateTime = b.CreateTime
+	x.xxx_hidden_UpdateTime = b.UpdateTime
+	if b.ViewMode != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 8, 13)
+		x.xxx_hidden_ViewMode = *b.ViewMode
+	}
+	if b.Compare != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 9, 13)
+		x.xxx_hidden_Compare = *b.Compare
+	}
+	x.xxx_hidden_Thresholds = &b.Thresholds
+	x.xxx_hidden_Header = b.Header
+	x.xxx_hidden_Visualization = b.Visualization
+	return m0
+}
+
+type case_DashboardTile_Content protoreflect.FieldNumber
+
+func (x case_DashboardTile_Content) String() string {
+	md := file_dashboard_dashboards_v1_dashboards_proto_msgTypes[1].Descriptor()
+	if x == 0 {
+		return "not set"
+	}
+	return protoimpl.X.MessageFieldStringOf(md, protoreflect.FieldNumber(x))
 }
 
 type isDashboardTile_Content interface {
 	isDashboardTile_Content()
 }
 
-type DashboardTile_Insight struct {
+type dashboardTile_Insight struct {
 	Insight *InsightTileContent `protobuf:"bytes,5,opt,name=insight,oneof"`
 }
 
-type DashboardTile_Markdown struct {
+type dashboardTile_Markdown struct {
 	Markdown *MarkdownTileContent `protobuf:"bytes,6,opt,name=markdown,oneof"`
 }
 
-func (*DashboardTile_Insight) isDashboardTile_Content() {}
+func (*dashboardTile_Insight) isDashboardTile_Content() {}
 
-func (*DashboardTile_Markdown) isDashboardTile_Content() {}
+func (*dashboardTile_Markdown) isDashboardTile_Content() {}
 
 type InsightTileContent struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Spec          *v11.InsightQuerySpec  `protobuf:"bytes,1,opt,name=spec" json:"spec,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state           protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Spec *v11.InsightQuerySpec  `protobuf:"bytes,1,opt,name=spec"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *InsightTileContent) Reset() {
@@ -697,23 +1222,49 @@ func (x *InsightTileContent) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use InsightTileContent.ProtoReflect.Descriptor instead.
-func (*InsightTileContent) Descriptor() ([]byte, []int) {
-	return file_dashboard_dashboards_v1_dashboards_proto_rawDescGZIP(), []int{2}
-}
-
 func (x *InsightTileContent) GetSpec() *v11.InsightQuerySpec {
 	if x != nil {
-		return x.Spec
+		return x.xxx_hidden_Spec
 	}
 	return nil
 }
 
+func (x *InsightTileContent) SetSpec(v *v11.InsightQuerySpec) {
+	x.xxx_hidden_Spec = v
+}
+
+func (x *InsightTileContent) HasSpec() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Spec != nil
+}
+
+func (x *InsightTileContent) ClearSpec() {
+	x.xxx_hidden_Spec = nil
+}
+
+type InsightTileContent_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Spec *v11.InsightQuerySpec
+}
+
+func (b0 InsightTileContent_builder) Build() *InsightTileContent {
+	m0 := &InsightTileContent{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Spec = b.Spec
+	return m0
+}
+
 type MarkdownTileContent struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Body          *string                `protobuf:"bytes,1,opt,name=body" json:"body,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Body        *string                `protobuf:"bytes,1,opt,name=body"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *MarkdownTileContent) Reset() {
@@ -741,29 +1292,61 @@ func (x *MarkdownTileContent) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use MarkdownTileContent.ProtoReflect.Descriptor instead.
-func (*MarkdownTileContent) Descriptor() ([]byte, []int) {
-	return file_dashboard_dashboards_v1_dashboards_proto_rawDescGZIP(), []int{3}
-}
-
 func (x *MarkdownTileContent) GetBody() string {
-	if x != nil && x.Body != nil {
-		return *x.Body
+	if x != nil {
+		if x.xxx_hidden_Body != nil {
+			return *x.xxx_hidden_Body
+		}
+		return ""
 	}
 	return ""
+}
+
+func (x *MarkdownTileContent) SetBody(v string) {
+	x.xxx_hidden_Body = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 1)
+}
+
+func (x *MarkdownTileContent) HasBody() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *MarkdownTileContent) ClearBody() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Body = nil
+}
+
+type MarkdownTileContent_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Body *string
+}
+
+func (b0 MarkdownTileContent_builder) Build() *MarkdownTileContent {
+	m0 := &MarkdownTileContent{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Body != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 1)
+		x.xxx_hidden_Body = b.Body
+	}
+	return m0
 }
 
 // ThresholdRule colors a KPI value based on a comparison against `value`.
 // Evaluation is client-side; the server only stores and returns the rule.
 type ThresholdRule struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// operator and tone are required so an UNSPECIFIED rule (which would match
-	// every value or apply no tone) can't be persisted as a wire-valid no-op.
-	Operator      *ThresholdRule_Operator `protobuf:"varint,1,opt,name=operator,enum=dashboard.dashboards.v1.ThresholdRule_Operator" json:"operator,omitempty"`
-	Value         *float64                `protobuf:"fixed64,2,opt,name=value" json:"value,omitempty"`
-	Tone          *ThresholdRule_Tone     `protobuf:"varint,3,opt,name=tone,enum=dashboard.dashboards.v1.ThresholdRule_Tone" json:"tone,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Operator    ThresholdRule_Operator `protobuf:"varint,1,opt,name=operator,enum=dashboard.dashboards.v1.ThresholdRule_Operator"`
+	xxx_hidden_Value       float64                `protobuf:"fixed64,2,opt,name=value"`
+	xxx_hidden_Tone        ThresholdRule_Tone     `protobuf:"varint,3,opt,name=tone,enum=dashboard.dashboards.v1.ThresholdRule_Tone"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *ThresholdRule) Reset() {
@@ -791,49 +1374,122 @@ func (x *ThresholdRule) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ThresholdRule.ProtoReflect.Descriptor instead.
-func (*ThresholdRule) Descriptor() ([]byte, []int) {
-	return file_dashboard_dashboards_v1_dashboards_proto_rawDescGZIP(), []int{4}
-}
-
 func (x *ThresholdRule) GetOperator() ThresholdRule_Operator {
-	if x != nil && x.Operator != nil {
-		return *x.Operator
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 0) {
+			return x.xxx_hidden_Operator
+		}
 	}
 	return ThresholdRule_OPERATOR_UNSPECIFIED
 }
 
 func (x *ThresholdRule) GetValue() float64 {
-	if x != nil && x.Value != nil {
-		return *x.Value
+	if x != nil {
+		return x.xxx_hidden_Value
 	}
 	return 0
 }
 
 func (x *ThresholdRule) GetTone() ThresholdRule_Tone {
-	if x != nil && x.Tone != nil {
-		return *x.Tone
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 2) {
+			return x.xxx_hidden_Tone
+		}
 	}
 	return ThresholdRule_TONE_UNSPECIFIED
 }
 
+func (x *ThresholdRule) SetOperator(v ThresholdRule_Operator) {
+	x.xxx_hidden_Operator = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
+}
+
+func (x *ThresholdRule) SetValue(v float64) {
+	x.xxx_hidden_Value = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+}
+
+func (x *ThresholdRule) SetTone(v ThresholdRule_Tone) {
+	x.xxx_hidden_Tone = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 3)
+}
+
+func (x *ThresholdRule) HasOperator() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *ThresholdRule) HasValue() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *ThresholdRule) HasTone() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *ThresholdRule) ClearOperator() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Operator = ThresholdRule_OPERATOR_UNSPECIFIED
+}
+
+func (x *ThresholdRule) ClearValue() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Value = 0
+}
+
+func (x *ThresholdRule) ClearTone() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_Tone = ThresholdRule_TONE_UNSPECIFIED
+}
+
+type ThresholdRule_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// operator and tone are required so an UNSPECIFIED rule (which would match
+	// every value or apply no tone) can't be persisted as a wire-valid no-op.
+	Operator *ThresholdRule_Operator
+	Value    *float64
+	Tone     *ThresholdRule_Tone
+}
+
+func (b0 ThresholdRule_builder) Build() *ThresholdRule {
+	m0 := &ThresholdRule{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Operator != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
+		x.xxx_hidden_Operator = *b.Operator
+	}
+	if b.Value != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
+		x.xxx_hidden_Value = *b.Value
+	}
+	if b.Tone != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 3)
+		x.xxx_hidden_Tone = *b.Tone
+	}
+	return m0
+}
+
 // TileHeader customizes the tile's header rendering. All fields are optional.
 type TileHeader struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Short label rendered in the tile header — typically a single grapheme
-	// cluster (one emoji or character). Capped at 8 bytes, so multi-codepoint
-	// emoji (flags, ZWJ-joined family sequences) may not fit; the FE should
-	// fall back to no icon when the client-side grapheme count exceeds 1.
-	Icon *string `protobuf:"bytes,1,opt,name=icon" json:"icon,omitempty"`
-	// Semantic accent token. Empty means "no accent".
-	AccentColor *string `protobuf:"bytes,2,opt,name=accent_color,json=accentColor" json:"accent_color,omitempty"`
-	HideTitle   *bool   `protobuf:"varint,3,opt,name=hide_title,json=hideTitle" json:"hide_title,omitempty"`
-	// When true, the tile renders without its border and background (a transparent
-	// surface that blends into the dashboard canvas), keeping inner padding.
-	// Client-side rendering hint.
-	Borderless    *bool `protobuf:"varint,4,opt,name=borderless" json:"borderless,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Icon        *string                `protobuf:"bytes,1,opt,name=icon"`
+	xxx_hidden_AccentColor *string                `protobuf:"bytes,2,opt,name=accent_color,json=accentColor"`
+	xxx_hidden_HideTitle   bool                   `protobuf:"varint,3,opt,name=hide_title,json=hideTitle"`
+	xxx_hidden_Borderless  bool                   `protobuf:"varint,4,opt,name=borderless"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *TileHeader) Reset() {
@@ -861,54 +1517,162 @@ func (x *TileHeader) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use TileHeader.ProtoReflect.Descriptor instead.
-func (*TileHeader) Descriptor() ([]byte, []int) {
-	return file_dashboard_dashboards_v1_dashboards_proto_rawDescGZIP(), []int{5}
-}
-
 func (x *TileHeader) GetIcon() string {
-	if x != nil && x.Icon != nil {
-		return *x.Icon
+	if x != nil {
+		if x.xxx_hidden_Icon != nil {
+			return *x.xxx_hidden_Icon
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *TileHeader) GetAccentColor() string {
-	if x != nil && x.AccentColor != nil {
-		return *x.AccentColor
+	if x != nil {
+		if x.xxx_hidden_AccentColor != nil {
+			return *x.xxx_hidden_AccentColor
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *TileHeader) GetHideTitle() bool {
-	if x != nil && x.HideTitle != nil {
-		return *x.HideTitle
+	if x != nil {
+		return x.xxx_hidden_HideTitle
 	}
 	return false
 }
 
 func (x *TileHeader) GetBorderless() bool {
-	if x != nil && x.Borderless != nil {
-		return *x.Borderless
+	if x != nil {
+		return x.xxx_hidden_Borderless
 	}
 	return false
 }
 
+func (x *TileHeader) SetIcon(v string) {
+	x.xxx_hidden_Icon = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
+}
+
+func (x *TileHeader) SetAccentColor(v string) {
+	x.xxx_hidden_AccentColor = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
+}
+
+func (x *TileHeader) SetHideTitle(v bool) {
+	x.xxx_hidden_HideTitle = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+}
+
+func (x *TileHeader) SetBorderless(v bool) {
+	x.xxx_hidden_Borderless = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 4)
+}
+
+func (x *TileHeader) HasIcon() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *TileHeader) HasAccentColor() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *TileHeader) HasHideTitle() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *TileHeader) HasBorderless() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *TileHeader) ClearIcon() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Icon = nil
+}
+
+func (x *TileHeader) ClearAccentColor() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_AccentColor = nil
+}
+
+func (x *TileHeader) ClearHideTitle() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_HideTitle = false
+}
+
+func (x *TileHeader) ClearBorderless() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_Borderless = false
+}
+
+type TileHeader_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// Short label rendered in the tile header, typically a single grapheme
+	// cluster (one emoji or character). Capped at 8 bytes, so multi-codepoint
+	// emoji (flags, ZWJ-joined family sequences) may not fit; the FE should
+	// fall back to no icon when the client-side grapheme count exceeds 1.
+	Icon *string
+	// Semantic accent token. Empty means "no accent".
+	AccentColor *string
+	HideTitle   *bool
+	// When true, the tile renders without its border and background (a transparent
+	// surface that blends into the dashboard canvas), keeping inner padding.
+	// Client-side rendering hint.
+	Borderless *bool
+}
+
+func (b0 TileHeader_builder) Build() *TileHeader {
+	m0 := &TileHeader{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Icon != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
+		x.xxx_hidden_Icon = b.Icon
+	}
+	if b.AccentColor != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
+		x.xxx_hidden_AccentColor = b.AccentColor
+	}
+	if b.HideTitle != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
+		x.xxx_hidden_HideTitle = *b.HideTitle
+	}
+	if b.Borderless != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 4)
+		x.xxx_hidden_Borderless = *b.Borderless
+	}
+	return m0
+}
+
 // VisualizationOptions tunes chart rendering. All fields apply client-side only.
 type VisualizationOptions struct {
-	state        protoimpl.MessageState            `protogen:"open.v1"`
-	YAxisFormat  *VisualizationOptions_YAxisFormat `protobuf:"varint,1,opt,name=y_axis_format,json=yAxisFormat,enum=dashboard.dashboards.v1.VisualizationOptions_YAxisFormat" json:"y_axis_format,omitempty"`
-	LogScale     *bool                             `protobuf:"varint,2,opt,name=log_scale,json=logScale" json:"log_scale,omitempty"`
-	HideLegend   *bool                             `protobuf:"varint,3,opt,name=hide_legend,json=hideLegend" json:"hide_legend,omitempty"`
-	ZeroBaseline *bool                             `protobuf:"varint,4,opt,name=zero_baseline,json=zeroBaseline" json:"zero_baseline,omitempty"` // force Y axis to start at zero
-	// KPI tiles only: hide the trend sparkline, leaving just the value + delta.
-	HideSparkline *bool `protobuf:"varint,5,opt,name=hide_sparkline,json=hideSparkline" json:"hide_sparkline,omitempty"`
-	// Shared legend placement for chart and table tiles.
-	LegendPosition *VisualizationOptions_LegendPosition `protobuf:"varint,6,opt,name=legend_position,json=legendPosition,enum=dashboard.dashboards.v1.VisualizationOptions_LegendPosition" json:"legend_position,omitempty"`
-	// Pie tiles only: hide labels drawn inside sufficiently large slices.
-	HidePieLabels *bool `protobuf:"varint,7,opt,name=hide_pie_labels,json=hidePieLabels" json:"hide_pie_labels,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                     protoimpl.MessageState              `protogen:"opaque.v1"`
+	xxx_hidden_YAxisFormat    VisualizationOptions_YAxisFormat    `protobuf:"varint,1,opt,name=y_axis_format,json=yAxisFormat,enum=dashboard.dashboards.v1.VisualizationOptions_YAxisFormat"`
+	xxx_hidden_LogScale       bool                                `protobuf:"varint,2,opt,name=log_scale,json=logScale"`
+	xxx_hidden_HideLegend     bool                                `protobuf:"varint,3,opt,name=hide_legend,json=hideLegend"`
+	xxx_hidden_ZeroBaseline   bool                                `protobuf:"varint,4,opt,name=zero_baseline,json=zeroBaseline"`
+	xxx_hidden_HideSparkline  bool                                `protobuf:"varint,5,opt,name=hide_sparkline,json=hideSparkline"`
+	xxx_hidden_LegendPosition VisualizationOptions_LegendPosition `protobuf:"varint,6,opt,name=legend_position,json=legendPosition,enum=dashboard.dashboards.v1.VisualizationOptions_LegendPosition"`
+	xxx_hidden_HidePieLabels  bool                                `protobuf:"varint,7,opt,name=hide_pie_labels,json=hidePieLabels"`
+	XXX_raceDetectHookData    protoimpl.RaceDetectHookData
+	XXX_presence              [1]uint32
+	unknownFields             protoimpl.UnknownFields
+	sizeCache                 protoimpl.SizeCache
 }
 
 func (x *VisualizationOptions) Reset() {
@@ -936,72 +1700,242 @@ func (x *VisualizationOptions) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use VisualizationOptions.ProtoReflect.Descriptor instead.
-func (*VisualizationOptions) Descriptor() ([]byte, []int) {
-	return file_dashboard_dashboards_v1_dashboards_proto_rawDescGZIP(), []int{6}
-}
-
 func (x *VisualizationOptions) GetYAxisFormat() VisualizationOptions_YAxisFormat {
-	if x != nil && x.YAxisFormat != nil {
-		return *x.YAxisFormat
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 0) {
+			return x.xxx_hidden_YAxisFormat
+		}
 	}
 	return VisualizationOptions_Y_AXIS_FORMAT_UNSPECIFIED
 }
 
 func (x *VisualizationOptions) GetLogScale() bool {
-	if x != nil && x.LogScale != nil {
-		return *x.LogScale
+	if x != nil {
+		return x.xxx_hidden_LogScale
 	}
 	return false
 }
 
 func (x *VisualizationOptions) GetHideLegend() bool {
-	if x != nil && x.HideLegend != nil {
-		return *x.HideLegend
+	if x != nil {
+		return x.xxx_hidden_HideLegend
 	}
 	return false
 }
 
 func (x *VisualizationOptions) GetZeroBaseline() bool {
-	if x != nil && x.ZeroBaseline != nil {
-		return *x.ZeroBaseline
+	if x != nil {
+		return x.xxx_hidden_ZeroBaseline
 	}
 	return false
 }
 
 func (x *VisualizationOptions) GetHideSparkline() bool {
-	if x != nil && x.HideSparkline != nil {
-		return *x.HideSparkline
+	if x != nil {
+		return x.xxx_hidden_HideSparkline
 	}
 	return false
 }
 
 func (x *VisualizationOptions) GetLegendPosition() VisualizationOptions_LegendPosition {
-	if x != nil && x.LegendPosition != nil {
-		return *x.LegendPosition
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 5) {
+			return x.xxx_hidden_LegendPosition
+		}
 	}
 	return VisualizationOptions_LEGEND_POSITION_UNSPECIFIED
 }
 
 func (x *VisualizationOptions) GetHidePieLabels() bool {
-	if x != nil && x.HidePieLabels != nil {
-		return *x.HidePieLabels
+	if x != nil {
+		return x.xxx_hidden_HidePieLabels
 	}
 	return false
 }
 
+func (x *VisualizationOptions) SetYAxisFormat(v VisualizationOptions_YAxisFormat) {
+	x.xxx_hidden_YAxisFormat = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 7)
+}
+
+func (x *VisualizationOptions) SetLogScale(v bool) {
+	x.xxx_hidden_LogScale = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 7)
+}
+
+func (x *VisualizationOptions) SetHideLegend(v bool) {
+	x.xxx_hidden_HideLegend = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 7)
+}
+
+func (x *VisualizationOptions) SetZeroBaseline(v bool) {
+	x.xxx_hidden_ZeroBaseline = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 7)
+}
+
+func (x *VisualizationOptions) SetHideSparkline(v bool) {
+	x.xxx_hidden_HideSparkline = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 7)
+}
+
+func (x *VisualizationOptions) SetLegendPosition(v VisualizationOptions_LegendPosition) {
+	x.xxx_hidden_LegendPosition = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 7)
+}
+
+func (x *VisualizationOptions) SetHidePieLabels(v bool) {
+	x.xxx_hidden_HidePieLabels = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 7)
+}
+
+func (x *VisualizationOptions) HasYAxisFormat() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *VisualizationOptions) HasLogScale() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *VisualizationOptions) HasHideLegend() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *VisualizationOptions) HasZeroBaseline() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *VisualizationOptions) HasHideSparkline() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
+func (x *VisualizationOptions) HasLegendPosition() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 5)
+}
+
+func (x *VisualizationOptions) HasHidePieLabels() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 6)
+}
+
+func (x *VisualizationOptions) ClearYAxisFormat() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_YAxisFormat = VisualizationOptions_Y_AXIS_FORMAT_UNSPECIFIED
+}
+
+func (x *VisualizationOptions) ClearLogScale() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_LogScale = false
+}
+
+func (x *VisualizationOptions) ClearHideLegend() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_HideLegend = false
+}
+
+func (x *VisualizationOptions) ClearZeroBaseline() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_ZeroBaseline = false
+}
+
+func (x *VisualizationOptions) ClearHideSparkline() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_HideSparkline = false
+}
+
+func (x *VisualizationOptions) ClearLegendPosition() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 5)
+	x.xxx_hidden_LegendPosition = VisualizationOptions_LEGEND_POSITION_UNSPECIFIED
+}
+
+func (x *VisualizationOptions) ClearHidePieLabels() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 6)
+	x.xxx_hidden_HidePieLabels = false
+}
+
+type VisualizationOptions_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	YAxisFormat  *VisualizationOptions_YAxisFormat
+	LogScale     *bool
+	HideLegend   *bool
+	ZeroBaseline *bool
+	// KPI tiles only: hide the trend sparkline, leaving just the value + delta.
+	HideSparkline *bool
+	// Shared legend placement for chart and table tiles.
+	LegendPosition *VisualizationOptions_LegendPosition
+	// Pie tiles only: hide labels drawn inside sufficiently large slices.
+	HidePieLabels *bool
+}
+
+func (b0 VisualizationOptions_builder) Build() *VisualizationOptions {
+	m0 := &VisualizationOptions{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.YAxisFormat != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 7)
+		x.xxx_hidden_YAxisFormat = *b.YAxisFormat
+	}
+	if b.LogScale != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 7)
+		x.xxx_hidden_LogScale = *b.LogScale
+	}
+	if b.HideLegend != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 7)
+		x.xxx_hidden_HideLegend = *b.HideLegend
+	}
+	if b.ZeroBaseline != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 7)
+		x.xxx_hidden_ZeroBaseline = *b.ZeroBaseline
+	}
+	if b.HideSparkline != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 7)
+		x.xxx_hidden_HideSparkline = *b.HideSparkline
+	}
+	if b.LegendPosition != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 7)
+		x.xxx_hidden_LegendPosition = *b.LegendPosition
+	}
+	if b.HidePieLabels != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 7)
+		x.xxx_hidden_HidePieLabels = *b.HidePieLabels
+	}
+	return m0
+}
+
 // GridPosition is the single source of truth for a tile's placement on the
 // uniform dashboard grid: integer column/row coordinates and span. The grid is
-// fine-grained (72 columns; one column/row ≈ the ~18px visual gap), so a tile
-// may span the full 72-column width.
+// fine-grained (72 columns; one column/row is about the 18px visual gap), so
+// a tile may span the full 72-column width.
 type GridPosition struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	X             *int32                 `protobuf:"varint,1,opt,name=x" json:"x,omitempty"`
-	Y             *int32                 `protobuf:"varint,2,opt,name=y" json:"y,omitempty"`
-	W             *int32                 `protobuf:"varint,3,opt,name=w" json:"w,omitempty"`
-	H             *int32                 `protobuf:"varint,4,opt,name=h" json:"h,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_X           int32                  `protobuf:"varint,1,opt,name=x"`
+	xxx_hidden_Y           int32                  `protobuf:"varint,2,opt,name=y"`
+	xxx_hidden_W           int32                  `protobuf:"varint,3,opt,name=w"`
+	xxx_hidden_H           int32                  `protobuf:"varint,4,opt,name=h"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *GridPosition) Reset() {
@@ -1029,47 +1963,144 @@ func (x *GridPosition) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use GridPosition.ProtoReflect.Descriptor instead.
-func (*GridPosition) Descriptor() ([]byte, []int) {
-	return file_dashboard_dashboards_v1_dashboards_proto_rawDescGZIP(), []int{7}
-}
-
 func (x *GridPosition) GetX() int32 {
-	if x != nil && x.X != nil {
-		return *x.X
+	if x != nil {
+		return x.xxx_hidden_X
 	}
 	return 0
 }
 
 func (x *GridPosition) GetY() int32 {
-	if x != nil && x.Y != nil {
-		return *x.Y
+	if x != nil {
+		return x.xxx_hidden_Y
 	}
 	return 0
 }
 
 func (x *GridPosition) GetW() int32 {
-	if x != nil && x.W != nil {
-		return *x.W
+	if x != nil {
+		return x.xxx_hidden_W
 	}
 	return 0
 }
 
 func (x *GridPosition) GetH() int32 {
-	if x != nil && x.H != nil {
-		return *x.H
+	if x != nil {
+		return x.xxx_hidden_H
 	}
 	return 0
 }
 
+func (x *GridPosition) SetX(v int32) {
+	x.xxx_hidden_X = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
+}
+
+func (x *GridPosition) SetY(v int32) {
+	x.xxx_hidden_Y = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
+}
+
+func (x *GridPosition) SetW(v int32) {
+	x.xxx_hidden_W = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+}
+
+func (x *GridPosition) SetH(v int32) {
+	x.xxx_hidden_H = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 4)
+}
+
+func (x *GridPosition) HasX() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *GridPosition) HasY() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *GridPosition) HasW() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *GridPosition) HasH() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *GridPosition) ClearX() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_X = 0
+}
+
+func (x *GridPosition) ClearY() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Y = 0
+}
+
+func (x *GridPosition) ClearW() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_W = 0
+}
+
+func (x *GridPosition) ClearH() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_H = 0
+}
+
+type GridPosition_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	X *int32
+	Y *int32
+	W *int32
+	H *int32
+}
+
+func (b0 GridPosition_builder) Build() *GridPosition {
+	m0 := &GridPosition{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.X != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
+		x.xxx_hidden_X = *b.X
+	}
+	if b.Y != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
+		x.xxx_hidden_Y = *b.Y
+	}
+	if b.W != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
+		x.xxx_hidden_W = *b.W
+	}
+	if b.H != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 4)
+		x.xxx_hidden_H = *b.H
+	}
+	return m0
+}
+
 type DashboardsServiceCreateRequest struct {
-	state              protoimpl.MessageState `protogen:"open.v1"`
-	DisplayName        *string                `protobuf:"bytes,1,opt,name=display_name,json=displayName" json:"display_name,omitempty"`
-	Description        *string                `protobuf:"bytes,2,opt,name=description" json:"description,omitempty"`
-	DefaultTimeRange   *v1.TimeRangePreset    `protobuf:"varint,3,opt,name=default_time_range,json=defaultTimeRange,enum=common.v1.TimeRangePreset" json:"default_time_range,omitempty"`
-	DefaultGranularity *v11.Granularity       `protobuf:"varint,4,opt,name=default_granularity,json=defaultGranularity,enum=shared.insights.v1.Granularity" json:"default_granularity,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	state                         protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_DisplayName        *string                `protobuf:"bytes,1,opt,name=display_name,json=displayName"`
+	xxx_hidden_Description        *string                `protobuf:"bytes,2,opt,name=description"`
+	xxx_hidden_DefaultTimeRange   v1.TimeRangePreset     `protobuf:"varint,3,opt,name=default_time_range,json=defaultTimeRange,enum=common.v1.TimeRangePreset"`
+	xxx_hidden_DefaultGranularity v11.Granularity        `protobuf:"varint,4,opt,name=default_granularity,json=defaultGranularity,enum=shared.insights.v1.Granularity"`
+	XXX_raceDetectHookData        protoimpl.RaceDetectHookData
+	XXX_presence                  [1]uint32
+	unknownFields                 protoimpl.UnknownFields
+	sizeCache                     protoimpl.SizeCache
 }
 
 func (x *DashboardsServiceCreateRequest) Reset() {
@@ -1097,44 +2128,149 @@ func (x *DashboardsServiceCreateRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use DashboardsServiceCreateRequest.ProtoReflect.Descriptor instead.
-func (*DashboardsServiceCreateRequest) Descriptor() ([]byte, []int) {
-	return file_dashboard_dashboards_v1_dashboards_proto_rawDescGZIP(), []int{8}
-}
-
 func (x *DashboardsServiceCreateRequest) GetDisplayName() string {
-	if x != nil && x.DisplayName != nil {
-		return *x.DisplayName
+	if x != nil {
+		if x.xxx_hidden_DisplayName != nil {
+			return *x.xxx_hidden_DisplayName
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *DashboardsServiceCreateRequest) GetDescription() string {
-	if x != nil && x.Description != nil {
-		return *x.Description
+	if x != nil {
+		if x.xxx_hidden_Description != nil {
+			return *x.xxx_hidden_Description
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *DashboardsServiceCreateRequest) GetDefaultTimeRange() v1.TimeRangePreset {
-	if x != nil && x.DefaultTimeRange != nil {
-		return *x.DefaultTimeRange
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 2) {
+			return x.xxx_hidden_DefaultTimeRange
+		}
 	}
 	return v1.TimeRangePreset(0)
 }
 
 func (x *DashboardsServiceCreateRequest) GetDefaultGranularity() v11.Granularity {
-	if x != nil && x.DefaultGranularity != nil {
-		return *x.DefaultGranularity
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 3) {
+			return x.xxx_hidden_DefaultGranularity
+		}
 	}
 	return v11.Granularity(0)
 }
 
+func (x *DashboardsServiceCreateRequest) SetDisplayName(v string) {
+	x.xxx_hidden_DisplayName = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
+}
+
+func (x *DashboardsServiceCreateRequest) SetDescription(v string) {
+	x.xxx_hidden_Description = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
+}
+
+func (x *DashboardsServiceCreateRequest) SetDefaultTimeRange(v v1.TimeRangePreset) {
+	x.xxx_hidden_DefaultTimeRange = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+}
+
+func (x *DashboardsServiceCreateRequest) SetDefaultGranularity(v v11.Granularity) {
+	x.xxx_hidden_DefaultGranularity = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 4)
+}
+
+func (x *DashboardsServiceCreateRequest) HasDisplayName() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *DashboardsServiceCreateRequest) HasDescription() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *DashboardsServiceCreateRequest) HasDefaultTimeRange() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *DashboardsServiceCreateRequest) HasDefaultGranularity() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *DashboardsServiceCreateRequest) ClearDisplayName() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_DisplayName = nil
+}
+
+func (x *DashboardsServiceCreateRequest) ClearDescription() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Description = nil
+}
+
+func (x *DashboardsServiceCreateRequest) ClearDefaultTimeRange() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_DefaultTimeRange = v1.TimeRangePreset_TIME_RANGE_PRESET_UNSPECIFIED
+}
+
+func (x *DashboardsServiceCreateRequest) ClearDefaultGranularity() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_DefaultGranularity = v11.Granularity_GRANULARITY_UNSPECIFIED
+}
+
+type DashboardsServiceCreateRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	DisplayName        *string
+	Description        *string
+	DefaultTimeRange   *v1.TimeRangePreset
+	DefaultGranularity *v11.Granularity
+}
+
+func (b0 DashboardsServiceCreateRequest_builder) Build() *DashboardsServiceCreateRequest {
+	m0 := &DashboardsServiceCreateRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.DisplayName != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
+		x.xxx_hidden_DisplayName = b.DisplayName
+	}
+	if b.Description != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
+		x.xxx_hidden_Description = b.Description
+	}
+	if b.DefaultTimeRange != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
+		x.xxx_hidden_DefaultTimeRange = *b.DefaultTimeRange
+	}
+	if b.DefaultGranularity != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 4)
+		x.xxx_hidden_DefaultGranularity = *b.DefaultGranularity
+	}
+	return m0
+}
+
 type DashboardsServiceCreateResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Dashboard     *Dashboard             `protobuf:"bytes,1,opt,name=dashboard" json:"dashboard,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Dashboard *Dashboard             `protobuf:"bytes,1,opt,name=dashboard"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
 }
 
 func (x *DashboardsServiceCreateResponse) Reset() {
@@ -1162,23 +2298,49 @@ func (x *DashboardsServiceCreateResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use DashboardsServiceCreateResponse.ProtoReflect.Descriptor instead.
-func (*DashboardsServiceCreateResponse) Descriptor() ([]byte, []int) {
-	return file_dashboard_dashboards_v1_dashboards_proto_rawDescGZIP(), []int{9}
-}
-
 func (x *DashboardsServiceCreateResponse) GetDashboard() *Dashboard {
 	if x != nil {
-		return x.Dashboard
+		return x.xxx_hidden_Dashboard
 	}
 	return nil
 }
 
+func (x *DashboardsServiceCreateResponse) SetDashboard(v *Dashboard) {
+	x.xxx_hidden_Dashboard = v
+}
+
+func (x *DashboardsServiceCreateResponse) HasDashboard() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Dashboard != nil
+}
+
+func (x *DashboardsServiceCreateResponse) ClearDashboard() {
+	x.xxx_hidden_Dashboard = nil
+}
+
+type DashboardsServiceCreateResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Dashboard *Dashboard
+}
+
+func (b0 DashboardsServiceCreateResponse_builder) Build() *DashboardsServiceCreateResponse {
+	m0 := &DashboardsServiceCreateResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Dashboard = b.Dashboard
+	return m0
+}
+
 type DashboardsServiceDeleteRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            *string                `protobuf:"bytes,1,opt,name=id" json:"id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Id          *string                `protobuf:"bytes,1,opt,name=id"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *DashboardsServiceDeleteRequest) Reset() {
@@ -1206,20 +2368,52 @@ func (x *DashboardsServiceDeleteRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use DashboardsServiceDeleteRequest.ProtoReflect.Descriptor instead.
-func (*DashboardsServiceDeleteRequest) Descriptor() ([]byte, []int) {
-	return file_dashboard_dashboards_v1_dashboards_proto_rawDescGZIP(), []int{10}
-}
-
 func (x *DashboardsServiceDeleteRequest) GetId() string {
-	if x != nil && x.Id != nil {
-		return *x.Id
+	if x != nil {
+		if x.xxx_hidden_Id != nil {
+			return *x.xxx_hidden_Id
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *DashboardsServiceDeleteRequest) SetId(v string) {
+	x.xxx_hidden_Id = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 1)
+}
+
+func (x *DashboardsServiceDeleteRequest) HasId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *DashboardsServiceDeleteRequest) ClearId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Id = nil
+}
+
+type DashboardsServiceDeleteRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Id *string
+}
+
+func (b0 DashboardsServiceDeleteRequest_builder) Build() *DashboardsServiceDeleteRequest {
+	m0 := &DashboardsServiceDeleteRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Id != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 1)
+		x.xxx_hidden_Id = b.Id
+	}
+	return m0
+}
+
 type DashboardsServiceDeleteResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state         protoimpl.MessageState `protogen:"opaque.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1249,16 +2443,25 @@ func (x *DashboardsServiceDeleteResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use DashboardsServiceDeleteResponse.ProtoReflect.Descriptor instead.
-func (*DashboardsServiceDeleteResponse) Descriptor() ([]byte, []int) {
-	return file_dashboard_dashboards_v1_dashboards_proto_rawDescGZIP(), []int{11}
+type DashboardsServiceDeleteResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+}
+
+func (b0 DashboardsServiceDeleteResponse_builder) Build() *DashboardsServiceDeleteResponse {
+	m0 := &DashboardsServiceDeleteResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	return m0
 }
 
 type DashboardsServiceGetRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            *string                `protobuf:"bytes,1,opt,name=id" json:"id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Id          *string                `protobuf:"bytes,1,opt,name=id"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *DashboardsServiceGetRequest) Reset() {
@@ -1286,23 +2489,55 @@ func (x *DashboardsServiceGetRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use DashboardsServiceGetRequest.ProtoReflect.Descriptor instead.
-func (*DashboardsServiceGetRequest) Descriptor() ([]byte, []int) {
-	return file_dashboard_dashboards_v1_dashboards_proto_rawDescGZIP(), []int{12}
-}
-
 func (x *DashboardsServiceGetRequest) GetId() string {
-	if x != nil && x.Id != nil {
-		return *x.Id
+	if x != nil {
+		if x.xxx_hidden_Id != nil {
+			return *x.xxx_hidden_Id
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *DashboardsServiceGetRequest) SetId(v string) {
+	x.xxx_hidden_Id = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 1)
+}
+
+func (x *DashboardsServiceGetRequest) HasId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *DashboardsServiceGetRequest) ClearId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Id = nil
+}
+
+type DashboardsServiceGetRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Id *string
+}
+
+func (b0 DashboardsServiceGetRequest_builder) Build() *DashboardsServiceGetRequest {
+	m0 := &DashboardsServiceGetRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Id != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 1)
+		x.xxx_hidden_Id = b.Id
+	}
+	return m0
+}
+
 type DashboardsServiceGetResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Dashboard     *Dashboard             `protobuf:"bytes,1,opt,name=dashboard" json:"dashboard,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Dashboard *Dashboard             `protobuf:"bytes,1,opt,name=dashboard"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
 }
 
 func (x *DashboardsServiceGetResponse) Reset() {
@@ -1330,20 +2565,44 @@ func (x *DashboardsServiceGetResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use DashboardsServiceGetResponse.ProtoReflect.Descriptor instead.
-func (*DashboardsServiceGetResponse) Descriptor() ([]byte, []int) {
-	return file_dashboard_dashboards_v1_dashboards_proto_rawDescGZIP(), []int{13}
-}
-
 func (x *DashboardsServiceGetResponse) GetDashboard() *Dashboard {
 	if x != nil {
-		return x.Dashboard
+		return x.xxx_hidden_Dashboard
 	}
 	return nil
 }
 
+func (x *DashboardsServiceGetResponse) SetDashboard(v *Dashboard) {
+	x.xxx_hidden_Dashboard = v
+}
+
+func (x *DashboardsServiceGetResponse) HasDashboard() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Dashboard != nil
+}
+
+func (x *DashboardsServiceGetResponse) ClearDashboard() {
+	x.xxx_hidden_Dashboard = nil
+}
+
+type DashboardsServiceGetResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Dashboard *Dashboard
+}
+
+func (b0 DashboardsServiceGetResponse_builder) Build() *DashboardsServiceGetResponse {
+	m0 := &DashboardsServiceGetResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Dashboard = b.Dashboard
+	return m0
+}
+
 type DashboardsServiceListRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state         protoimpl.MessageState `protogen:"opaque.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1373,16 +2632,23 @@ func (x *DashboardsServiceListRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use DashboardsServiceListRequest.ProtoReflect.Descriptor instead.
-func (*DashboardsServiceListRequest) Descriptor() ([]byte, []int) {
-	return file_dashboard_dashboards_v1_dashboards_proto_rawDescGZIP(), []int{14}
+type DashboardsServiceListRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+}
+
+func (b0 DashboardsServiceListRequest_builder) Build() *DashboardsServiceListRequest {
+	m0 := &DashboardsServiceListRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	return m0
 }
 
 type DashboardsServiceListResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Dashboards    []*Dashboard           `protobuf:"bytes,1,rep,name=dashboards" json:"dashboards,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                 protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Dashboards *[]*Dashboard          `protobuf:"bytes,1,rep,name=dashboards"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
 }
 
 func (x *DashboardsServiceListResponse) Reset() {
@@ -1410,33 +2676,45 @@ func (x *DashboardsServiceListResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use DashboardsServiceListResponse.ProtoReflect.Descriptor instead.
-func (*DashboardsServiceListResponse) Descriptor() ([]byte, []int) {
-	return file_dashboard_dashboards_v1_dashboards_proto_rawDescGZIP(), []int{15}
-}
-
 func (x *DashboardsServiceListResponse) GetDashboards() []*Dashboard {
 	if x != nil {
-		return x.Dashboards
+		if x.xxx_hidden_Dashboards != nil {
+			return *x.xxx_hidden_Dashboards
+		}
 	}
 	return nil
 }
 
+func (x *DashboardsServiceListResponse) SetDashboards(v []*Dashboard) {
+	x.xxx_hidden_Dashboards = &v
+}
+
+type DashboardsServiceListResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Dashboards []*Dashboard
+}
+
+func (b0 DashboardsServiceListResponse_builder) Build() *DashboardsServiceListResponse {
+	m0 := &DashboardsServiceListResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Dashboards = &b.Dashboards
+	return m0
+}
+
 type DashboardsServiceUpdateRequest struct {
-	state              protoimpl.MessageState `protogen:"open.v1"`
-	Id                 *string                `protobuf:"bytes,1,opt,name=id" json:"id,omitempty"`
-	DisplayName        *string                `protobuf:"bytes,2,opt,name=display_name,json=displayName" json:"display_name,omitempty"`
-	Description        *string                `protobuf:"bytes,3,opt,name=description" json:"description,omitempty"`
-	DefaultTimeRange   *v1.TimeRangePreset    `protobuf:"varint,4,opt,name=default_time_range,json=defaultTimeRange,enum=common.v1.TimeRangePreset" json:"default_time_range,omitempty"`
-	DefaultGranularity *v11.Granularity       `protobuf:"varint,5,opt,name=default_granularity,json=defaultGranularity,enum=shared.insights.v1.Granularity" json:"default_granularity,omitempty"`
-	// Public sharing toggle, presence-aware (edition-2023 explicit presence):
-	// OMIT to leave the current sharing state unchanged, true to enable, false to
-	// disable. A client doing a partial update (e.g. renaming) should not send
-	// this field unless it intends to change sharing — sending false disables an
-	// active share.
-	IsPublic      *bool `protobuf:"varint,6,opt,name=is_public,json=isPublic" json:"is_public,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                         protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Id                 *string                `protobuf:"bytes,1,opt,name=id"`
+	xxx_hidden_DisplayName        *string                `protobuf:"bytes,2,opt,name=display_name,json=displayName"`
+	xxx_hidden_Description        *string                `protobuf:"bytes,3,opt,name=description"`
+	xxx_hidden_DefaultTimeRange   v1.TimeRangePreset     `protobuf:"varint,4,opt,name=default_time_range,json=defaultTimeRange,enum=common.v1.TimeRangePreset"`
+	xxx_hidden_DefaultGranularity v11.Granularity        `protobuf:"varint,5,opt,name=default_granularity,json=defaultGranularity,enum=shared.insights.v1.Granularity"`
+	xxx_hidden_IsPublic           bool                   `protobuf:"varint,6,opt,name=is_public,json=isPublic"`
+	XXX_raceDetectHookData        protoimpl.RaceDetectHookData
+	XXX_presence                  [1]uint32
+	unknownFields                 protoimpl.UnknownFields
+	sizeCache                     protoimpl.SizeCache
 }
 
 func (x *DashboardsServiceUpdateRequest) Reset() {
@@ -1464,58 +2742,215 @@ func (x *DashboardsServiceUpdateRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use DashboardsServiceUpdateRequest.ProtoReflect.Descriptor instead.
-func (*DashboardsServiceUpdateRequest) Descriptor() ([]byte, []int) {
-	return file_dashboard_dashboards_v1_dashboards_proto_rawDescGZIP(), []int{16}
-}
-
 func (x *DashboardsServiceUpdateRequest) GetId() string {
-	if x != nil && x.Id != nil {
-		return *x.Id
+	if x != nil {
+		if x.xxx_hidden_Id != nil {
+			return *x.xxx_hidden_Id
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *DashboardsServiceUpdateRequest) GetDisplayName() string {
-	if x != nil && x.DisplayName != nil {
-		return *x.DisplayName
+	if x != nil {
+		if x.xxx_hidden_DisplayName != nil {
+			return *x.xxx_hidden_DisplayName
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *DashboardsServiceUpdateRequest) GetDescription() string {
-	if x != nil && x.Description != nil {
-		return *x.Description
+	if x != nil {
+		if x.xxx_hidden_Description != nil {
+			return *x.xxx_hidden_Description
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *DashboardsServiceUpdateRequest) GetDefaultTimeRange() v1.TimeRangePreset {
-	if x != nil && x.DefaultTimeRange != nil {
-		return *x.DefaultTimeRange
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 3) {
+			return x.xxx_hidden_DefaultTimeRange
+		}
 	}
 	return v1.TimeRangePreset(0)
 }
 
 func (x *DashboardsServiceUpdateRequest) GetDefaultGranularity() v11.Granularity {
-	if x != nil && x.DefaultGranularity != nil {
-		return *x.DefaultGranularity
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 4) {
+			return x.xxx_hidden_DefaultGranularity
+		}
 	}
 	return v11.Granularity(0)
 }
 
 func (x *DashboardsServiceUpdateRequest) GetIsPublic() bool {
-	if x != nil && x.IsPublic != nil {
-		return *x.IsPublic
+	if x != nil {
+		return x.xxx_hidden_IsPublic
 	}
 	return false
 }
 
+func (x *DashboardsServiceUpdateRequest) SetId(v string) {
+	x.xxx_hidden_Id = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 6)
+}
+
+func (x *DashboardsServiceUpdateRequest) SetDisplayName(v string) {
+	x.xxx_hidden_DisplayName = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 6)
+}
+
+func (x *DashboardsServiceUpdateRequest) SetDescription(v string) {
+	x.xxx_hidden_Description = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 6)
+}
+
+func (x *DashboardsServiceUpdateRequest) SetDefaultTimeRange(v v1.TimeRangePreset) {
+	x.xxx_hidden_DefaultTimeRange = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 6)
+}
+
+func (x *DashboardsServiceUpdateRequest) SetDefaultGranularity(v v11.Granularity) {
+	x.xxx_hidden_DefaultGranularity = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 6)
+}
+
+func (x *DashboardsServiceUpdateRequest) SetIsPublic(v bool) {
+	x.xxx_hidden_IsPublic = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 6)
+}
+
+func (x *DashboardsServiceUpdateRequest) HasId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *DashboardsServiceUpdateRequest) HasDisplayName() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *DashboardsServiceUpdateRequest) HasDescription() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *DashboardsServiceUpdateRequest) HasDefaultTimeRange() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *DashboardsServiceUpdateRequest) HasDefaultGranularity() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
+func (x *DashboardsServiceUpdateRequest) HasIsPublic() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 5)
+}
+
+func (x *DashboardsServiceUpdateRequest) ClearId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Id = nil
+}
+
+func (x *DashboardsServiceUpdateRequest) ClearDisplayName() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_DisplayName = nil
+}
+
+func (x *DashboardsServiceUpdateRequest) ClearDescription() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_Description = nil
+}
+
+func (x *DashboardsServiceUpdateRequest) ClearDefaultTimeRange() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_DefaultTimeRange = v1.TimeRangePreset_TIME_RANGE_PRESET_UNSPECIFIED
+}
+
+func (x *DashboardsServiceUpdateRequest) ClearDefaultGranularity() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_DefaultGranularity = v11.Granularity_GRANULARITY_UNSPECIFIED
+}
+
+func (x *DashboardsServiceUpdateRequest) ClearIsPublic() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 5)
+	x.xxx_hidden_IsPublic = false
+}
+
+type DashboardsServiceUpdateRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Id                 *string
+	DisplayName        *string
+	Description        *string
+	DefaultTimeRange   *v1.TimeRangePreset
+	DefaultGranularity *v11.Granularity
+	// Public sharing toggle, presence-aware (edition-2023 explicit presence):
+	// OMIT to leave the current sharing state unchanged, true to enable, false to
+	// disable. A client doing a partial update (e.g. renaming) should not send
+	// this field unless it intends to change sharing: sending false disables an
+	// active share.
+	IsPublic *bool
+}
+
+func (b0 DashboardsServiceUpdateRequest_builder) Build() *DashboardsServiceUpdateRequest {
+	m0 := &DashboardsServiceUpdateRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Id != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 6)
+		x.xxx_hidden_Id = b.Id
+	}
+	if b.DisplayName != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 6)
+		x.xxx_hidden_DisplayName = b.DisplayName
+	}
+	if b.Description != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 6)
+		x.xxx_hidden_Description = b.Description
+	}
+	if b.DefaultTimeRange != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 6)
+		x.xxx_hidden_DefaultTimeRange = *b.DefaultTimeRange
+	}
+	if b.DefaultGranularity != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 6)
+		x.xxx_hidden_DefaultGranularity = *b.DefaultGranularity
+	}
+	if b.IsPublic != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 6)
+		x.xxx_hidden_IsPublic = *b.IsPublic
+	}
+	return m0
+}
+
 type DashboardsServiceUpdateResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Dashboard     *Dashboard             `protobuf:"bytes,1,opt,name=dashboard" json:"dashboard,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Dashboard *Dashboard             `protobuf:"bytes,1,opt,name=dashboard"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
 }
 
 func (x *DashboardsServiceUpdateResponse) Reset() {
@@ -1543,28 +2978,54 @@ func (x *DashboardsServiceUpdateResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use DashboardsServiceUpdateResponse.ProtoReflect.Descriptor instead.
-func (*DashboardsServiceUpdateResponse) Descriptor() ([]byte, []int) {
-	return file_dashboard_dashboards_v1_dashboards_proto_rawDescGZIP(), []int{17}
-}
-
 func (x *DashboardsServiceUpdateResponse) GetDashboard() *Dashboard {
 	if x != nil {
-		return x.Dashboard
+		return x.xxx_hidden_Dashboard
 	}
 	return nil
 }
 
+func (x *DashboardsServiceUpdateResponse) SetDashboard(v *Dashboard) {
+	x.xxx_hidden_Dashboard = v
+}
+
+func (x *DashboardsServiceUpdateResponse) HasDashboard() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Dashboard != nil
+}
+
+func (x *DashboardsServiceUpdateResponse) ClearDashboard() {
+	x.xxx_hidden_Dashboard = nil
+}
+
+type DashboardsServiceUpdateResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Dashboard *Dashboard
+}
+
+func (b0 DashboardsServiceUpdateResponse_builder) Build() *DashboardsServiceUpdateResponse {
+	m0 := &DashboardsServiceUpdateResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Dashboard = b.Dashboard
+	return m0
+}
+
 type DashboardsServiceUpsertRequest struct {
-	state              protoimpl.MessageState `protogen:"open.v1"`
-	Id                 *string                `protobuf:"bytes,1,opt,name=id" json:"id,omitempty"`
-	DisplayName        *string                `protobuf:"bytes,2,opt,name=display_name,json=displayName" json:"display_name,omitempty"`
-	Description        *string                `protobuf:"bytes,3,opt,name=description" json:"description,omitempty"`
-	DefaultTimeRange   *v1.TimeRangePreset    `protobuf:"varint,4,opt,name=default_time_range,json=defaultTimeRange,enum=common.v1.TimeRangePreset" json:"default_time_range,omitempty"`
-	DefaultGranularity *v11.Granularity       `protobuf:"varint,5,opt,name=default_granularity,json=defaultGranularity,enum=shared.insights.v1.Granularity" json:"default_granularity,omitempty"`
-	Tiles              []*DashboardTileInput  `protobuf:"bytes,6,rep,name=tiles" json:"tiles,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	state                         protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Id                 *string                `protobuf:"bytes,1,opt,name=id"`
+	xxx_hidden_DisplayName        *string                `protobuf:"bytes,2,opt,name=display_name,json=displayName"`
+	xxx_hidden_Description        *string                `protobuf:"bytes,3,opt,name=description"`
+	xxx_hidden_DefaultTimeRange   v1.TimeRangePreset     `protobuf:"varint,4,opt,name=default_time_range,json=defaultTimeRange,enum=common.v1.TimeRangePreset"`
+	xxx_hidden_DefaultGranularity v11.Granularity        `protobuf:"varint,5,opt,name=default_granularity,json=defaultGranularity,enum=shared.insights.v1.Granularity"`
+	xxx_hidden_Tiles              *[]*DashboardTileInput `protobuf:"bytes,6,rep,name=tiles"`
+	XXX_raceDetectHookData        protoimpl.RaceDetectHookData
+	XXX_presence                  [1]uint32
+	unknownFields                 protoimpl.UnknownFields
+	sizeCache                     protoimpl.SizeCache
 }
 
 func (x *DashboardsServiceUpsertRequest) Reset() {
@@ -1592,51 +3053,189 @@ func (x *DashboardsServiceUpsertRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use DashboardsServiceUpsertRequest.ProtoReflect.Descriptor instead.
-func (*DashboardsServiceUpsertRequest) Descriptor() ([]byte, []int) {
-	return file_dashboard_dashboards_v1_dashboards_proto_rawDescGZIP(), []int{18}
-}
-
 func (x *DashboardsServiceUpsertRequest) GetId() string {
-	if x != nil && x.Id != nil {
-		return *x.Id
+	if x != nil {
+		if x.xxx_hidden_Id != nil {
+			return *x.xxx_hidden_Id
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *DashboardsServiceUpsertRequest) GetDisplayName() string {
-	if x != nil && x.DisplayName != nil {
-		return *x.DisplayName
+	if x != nil {
+		if x.xxx_hidden_DisplayName != nil {
+			return *x.xxx_hidden_DisplayName
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *DashboardsServiceUpsertRequest) GetDescription() string {
-	if x != nil && x.Description != nil {
-		return *x.Description
+	if x != nil {
+		if x.xxx_hidden_Description != nil {
+			return *x.xxx_hidden_Description
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *DashboardsServiceUpsertRequest) GetDefaultTimeRange() v1.TimeRangePreset {
-	if x != nil && x.DefaultTimeRange != nil {
-		return *x.DefaultTimeRange
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 3) {
+			return x.xxx_hidden_DefaultTimeRange
+		}
 	}
 	return v1.TimeRangePreset(0)
 }
 
 func (x *DashboardsServiceUpsertRequest) GetDefaultGranularity() v11.Granularity {
-	if x != nil && x.DefaultGranularity != nil {
-		return *x.DefaultGranularity
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 4) {
+			return x.xxx_hidden_DefaultGranularity
+		}
 	}
 	return v11.Granularity(0)
 }
 
 func (x *DashboardsServiceUpsertRequest) GetTiles() []*DashboardTileInput {
 	if x != nil {
-		return x.Tiles
+		if x.xxx_hidden_Tiles != nil {
+			return *x.xxx_hidden_Tiles
+		}
 	}
 	return nil
+}
+
+func (x *DashboardsServiceUpsertRequest) SetId(v string) {
+	x.xxx_hidden_Id = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 6)
+}
+
+func (x *DashboardsServiceUpsertRequest) SetDisplayName(v string) {
+	x.xxx_hidden_DisplayName = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 6)
+}
+
+func (x *DashboardsServiceUpsertRequest) SetDescription(v string) {
+	x.xxx_hidden_Description = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 6)
+}
+
+func (x *DashboardsServiceUpsertRequest) SetDefaultTimeRange(v v1.TimeRangePreset) {
+	x.xxx_hidden_DefaultTimeRange = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 6)
+}
+
+func (x *DashboardsServiceUpsertRequest) SetDefaultGranularity(v v11.Granularity) {
+	x.xxx_hidden_DefaultGranularity = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 6)
+}
+
+func (x *DashboardsServiceUpsertRequest) SetTiles(v []*DashboardTileInput) {
+	x.xxx_hidden_Tiles = &v
+}
+
+func (x *DashboardsServiceUpsertRequest) HasId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *DashboardsServiceUpsertRequest) HasDisplayName() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *DashboardsServiceUpsertRequest) HasDescription() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *DashboardsServiceUpsertRequest) HasDefaultTimeRange() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *DashboardsServiceUpsertRequest) HasDefaultGranularity() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
+func (x *DashboardsServiceUpsertRequest) ClearId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Id = nil
+}
+
+func (x *DashboardsServiceUpsertRequest) ClearDisplayName() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_DisplayName = nil
+}
+
+func (x *DashboardsServiceUpsertRequest) ClearDescription() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_Description = nil
+}
+
+func (x *DashboardsServiceUpsertRequest) ClearDefaultTimeRange() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_DefaultTimeRange = v1.TimeRangePreset_TIME_RANGE_PRESET_UNSPECIFIED
+}
+
+func (x *DashboardsServiceUpsertRequest) ClearDefaultGranularity() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_DefaultGranularity = v11.Granularity_GRANULARITY_UNSPECIFIED
+}
+
+type DashboardsServiceUpsertRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Id                 *string
+	DisplayName        *string
+	Description        *string
+	DefaultTimeRange   *v1.TimeRangePreset
+	DefaultGranularity *v11.Granularity
+	Tiles              []*DashboardTileInput
+}
+
+func (b0 DashboardsServiceUpsertRequest_builder) Build() *DashboardsServiceUpsertRequest {
+	m0 := &DashboardsServiceUpsertRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Id != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 6)
+		x.xxx_hidden_Id = b.Id
+	}
+	if b.DisplayName != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 6)
+		x.xxx_hidden_DisplayName = b.DisplayName
+	}
+	if b.Description != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 6)
+		x.xxx_hidden_Description = b.Description
+	}
+	if b.DefaultTimeRange != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 6)
+		x.xxx_hidden_DefaultTimeRange = *b.DefaultTimeRange
+	}
+	if b.DefaultGranularity != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 6)
+		x.xxx_hidden_DefaultGranularity = *b.DefaultGranularity
+	}
+	x.xxx_hidden_Tiles = &b.Tiles
+	return m0
 }
 
 // DashboardTileInput is the same shape as DashboardTile minus server-assigned
@@ -1648,24 +3247,21 @@ func (x *DashboardsServiceUpsertRequest) GetTiles() []*DashboardTileInput {
 // insert-as-new fallback). Duplicate non-empty ids within a single request are
 // rejected with CodeInvalidArgument.
 type DashboardTileInput struct {
-	state       protoimpl.MessageState `protogen:"open.v1"`
-	Id          *string                `protobuf:"bytes,1,opt,name=id" json:"id,omitempty"`
-	DisplayName *string                `protobuf:"bytes,2,opt,name=display_name,json=displayName" json:"display_name,omitempty"`
-	Description *string                `protobuf:"bytes,3,opt,name=description" json:"description,omitempty"`
-	// Types that are valid to be assigned to Content:
-	//
-	//	*DashboardTileInput_Insight
-	//	*DashboardTileInput_Markdown
-	Content isDashboardTileInput_Content `protobuf_oneof:"content"`
-	// The tile's placement on the uniform dashboard grid.
-	Position      *GridPosition          `protobuf:"bytes,12,opt,name=position" json:"position,omitempty"`
-	ViewMode      *DashboardTileViewMode `protobuf:"varint,7,opt,name=view_mode,json=viewMode,enum=dashboard.dashboards.v1.DashboardTileViewMode" json:"view_mode,omitempty"`
-	Compare       *ComparePeriod         `protobuf:"varint,8,opt,name=compare,enum=dashboard.dashboards.v1.ComparePeriod" json:"compare,omitempty"`
-	Thresholds    []*ThresholdRule       `protobuf:"bytes,9,rep,name=thresholds" json:"thresholds,omitempty"`
-	Header        *TileHeader            `protobuf:"bytes,10,opt,name=header" json:"header,omitempty"`
-	Visualization *VisualizationOptions  `protobuf:"bytes,11,opt,name=visualization" json:"visualization,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                    protoimpl.MessageState       `protogen:"opaque.v1"`
+	xxx_hidden_Id            *string                      `protobuf:"bytes,1,opt,name=id"`
+	xxx_hidden_DisplayName   *string                      `protobuf:"bytes,2,opt,name=display_name,json=displayName"`
+	xxx_hidden_Description   *string                      `protobuf:"bytes,3,opt,name=description"`
+	xxx_hidden_Content       isDashboardTileInput_Content `protobuf_oneof:"content"`
+	xxx_hidden_Position      *GridPosition                `protobuf:"bytes,12,opt,name=position"`
+	xxx_hidden_ViewMode      DashboardTileViewMode        `protobuf:"varint,7,opt,name=view_mode,json=viewMode,enum=dashboard.dashboards.v1.DashboardTileViewMode"`
+	xxx_hidden_Compare       ComparePeriod                `protobuf:"varint,8,opt,name=compare,enum=dashboard.dashboards.v1.ComparePeriod"`
+	xxx_hidden_Thresholds    *[]*ThresholdRule            `protobuf:"bytes,9,rep,name=thresholds"`
+	xxx_hidden_Header        *TileHeader                  `protobuf:"bytes,10,opt,name=header"`
+	xxx_hidden_Visualization *VisualizationOptions        `protobuf:"bytes,11,opt,name=visualization"`
+	XXX_raceDetectHookData   protoimpl.RaceDetectHookData
+	XXX_presence             [1]uint32
+	unknownFields            protoimpl.UnknownFields
+	sizeCache                protoimpl.SizeCache
 }
 
 func (x *DashboardTileInput) Reset() {
@@ -1693,42 +3289,39 @@ func (x *DashboardTileInput) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use DashboardTileInput.ProtoReflect.Descriptor instead.
-func (*DashboardTileInput) Descriptor() ([]byte, []int) {
-	return file_dashboard_dashboards_v1_dashboards_proto_rawDescGZIP(), []int{19}
-}
-
 func (x *DashboardTileInput) GetId() string {
-	if x != nil && x.Id != nil {
-		return *x.Id
+	if x != nil {
+		if x.xxx_hidden_Id != nil {
+			return *x.xxx_hidden_Id
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *DashboardTileInput) GetDisplayName() string {
-	if x != nil && x.DisplayName != nil {
-		return *x.DisplayName
+	if x != nil {
+		if x.xxx_hidden_DisplayName != nil {
+			return *x.xxx_hidden_DisplayName
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *DashboardTileInput) GetDescription() string {
-	if x != nil && x.Description != nil {
-		return *x.Description
+	if x != nil {
+		if x.xxx_hidden_Description != nil {
+			return *x.xxx_hidden_Description
+		}
+		return ""
 	}
 	return ""
 }
 
-func (x *DashboardTileInput) GetContent() isDashboardTileInput_Content {
-	if x != nil {
-		return x.Content
-	}
-	return nil
-}
-
 func (x *DashboardTileInput) GetInsight() *InsightTileContent {
 	if x != nil {
-		if x, ok := x.Content.(*DashboardTileInput_Insight); ok {
+		if x, ok := x.xxx_hidden_Content.(*dashboardTileInput_Insight); ok {
 			return x.Insight
 		}
 	}
@@ -1737,7 +3330,7 @@ func (x *DashboardTileInput) GetInsight() *InsightTileContent {
 
 func (x *DashboardTileInput) GetMarkdown() *MarkdownTileContent {
 	if x != nil {
-		if x, ok := x.Content.(*DashboardTileInput_Markdown); ok {
+		if x, ok := x.xxx_hidden_Content.(*dashboardTileInput_Markdown); ok {
 			return x.Markdown
 		}
 	}
@@ -1746,67 +3339,346 @@ func (x *DashboardTileInput) GetMarkdown() *MarkdownTileContent {
 
 func (x *DashboardTileInput) GetPosition() *GridPosition {
 	if x != nil {
-		return x.Position
+		return x.xxx_hidden_Position
 	}
 	return nil
 }
 
 func (x *DashboardTileInput) GetViewMode() DashboardTileViewMode {
-	if x != nil && x.ViewMode != nil {
-		return *x.ViewMode
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 5) {
+			return x.xxx_hidden_ViewMode
+		}
 	}
 	return DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_UNSPECIFIED
 }
 
 func (x *DashboardTileInput) GetCompare() ComparePeriod {
-	if x != nil && x.Compare != nil {
-		return *x.Compare
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 6) {
+			return x.xxx_hidden_Compare
+		}
 	}
 	return ComparePeriod_COMPARE_PERIOD_UNSPECIFIED
 }
 
 func (x *DashboardTileInput) GetThresholds() []*ThresholdRule {
 	if x != nil {
-		return x.Thresholds
+		if x.xxx_hidden_Thresholds != nil {
+			return *x.xxx_hidden_Thresholds
+		}
 	}
 	return nil
 }
 
 func (x *DashboardTileInput) GetHeader() *TileHeader {
 	if x != nil {
-		return x.Header
+		return x.xxx_hidden_Header
 	}
 	return nil
 }
 
 func (x *DashboardTileInput) GetVisualization() *VisualizationOptions {
 	if x != nil {
-		return x.Visualization
+		return x.xxx_hidden_Visualization
 	}
 	return nil
+}
+
+func (x *DashboardTileInput) SetId(v string) {
+	x.xxx_hidden_Id = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 10)
+}
+
+func (x *DashboardTileInput) SetDisplayName(v string) {
+	x.xxx_hidden_DisplayName = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 10)
+}
+
+func (x *DashboardTileInput) SetDescription(v string) {
+	x.xxx_hidden_Description = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 10)
+}
+
+func (x *DashboardTileInput) SetInsight(v *InsightTileContent) {
+	if v == nil {
+		x.xxx_hidden_Content = nil
+		return
+	}
+	x.xxx_hidden_Content = &dashboardTileInput_Insight{v}
+}
+
+func (x *DashboardTileInput) SetMarkdown(v *MarkdownTileContent) {
+	if v == nil {
+		x.xxx_hidden_Content = nil
+		return
+	}
+	x.xxx_hidden_Content = &dashboardTileInput_Markdown{v}
+}
+
+func (x *DashboardTileInput) SetPosition(v *GridPosition) {
+	x.xxx_hidden_Position = v
+}
+
+func (x *DashboardTileInput) SetViewMode(v DashboardTileViewMode) {
+	x.xxx_hidden_ViewMode = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 10)
+}
+
+func (x *DashboardTileInput) SetCompare(v ComparePeriod) {
+	x.xxx_hidden_Compare = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 10)
+}
+
+func (x *DashboardTileInput) SetThresholds(v []*ThresholdRule) {
+	x.xxx_hidden_Thresholds = &v
+}
+
+func (x *DashboardTileInput) SetHeader(v *TileHeader) {
+	x.xxx_hidden_Header = v
+}
+
+func (x *DashboardTileInput) SetVisualization(v *VisualizationOptions) {
+	x.xxx_hidden_Visualization = v
+}
+
+func (x *DashboardTileInput) HasId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *DashboardTileInput) HasDisplayName() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *DashboardTileInput) HasDescription() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *DashboardTileInput) HasContent() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Content != nil
+}
+
+func (x *DashboardTileInput) HasInsight() bool {
+	if x == nil {
+		return false
+	}
+	_, ok := x.xxx_hidden_Content.(*dashboardTileInput_Insight)
+	return ok
+}
+
+func (x *DashboardTileInput) HasMarkdown() bool {
+	if x == nil {
+		return false
+	}
+	_, ok := x.xxx_hidden_Content.(*dashboardTileInput_Markdown)
+	return ok
+}
+
+func (x *DashboardTileInput) HasPosition() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Position != nil
+}
+
+func (x *DashboardTileInput) HasViewMode() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 5)
+}
+
+func (x *DashboardTileInput) HasCompare() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 6)
+}
+
+func (x *DashboardTileInput) HasHeader() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Header != nil
+}
+
+func (x *DashboardTileInput) HasVisualization() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Visualization != nil
+}
+
+func (x *DashboardTileInput) ClearId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Id = nil
+}
+
+func (x *DashboardTileInput) ClearDisplayName() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_DisplayName = nil
+}
+
+func (x *DashboardTileInput) ClearDescription() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_Description = nil
+}
+
+func (x *DashboardTileInput) ClearContent() {
+	x.xxx_hidden_Content = nil
+}
+
+func (x *DashboardTileInput) ClearInsight() {
+	if _, ok := x.xxx_hidden_Content.(*dashboardTileInput_Insight); ok {
+		x.xxx_hidden_Content = nil
+	}
+}
+
+func (x *DashboardTileInput) ClearMarkdown() {
+	if _, ok := x.xxx_hidden_Content.(*dashboardTileInput_Markdown); ok {
+		x.xxx_hidden_Content = nil
+	}
+}
+
+func (x *DashboardTileInput) ClearPosition() {
+	x.xxx_hidden_Position = nil
+}
+
+func (x *DashboardTileInput) ClearViewMode() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 5)
+	x.xxx_hidden_ViewMode = DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_UNSPECIFIED
+}
+
+func (x *DashboardTileInput) ClearCompare() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 6)
+	x.xxx_hidden_Compare = ComparePeriod_COMPARE_PERIOD_UNSPECIFIED
+}
+
+func (x *DashboardTileInput) ClearHeader() {
+	x.xxx_hidden_Header = nil
+}
+
+func (x *DashboardTileInput) ClearVisualization() {
+	x.xxx_hidden_Visualization = nil
+}
+
+const DashboardTileInput_Content_not_set_case case_DashboardTileInput_Content = 0
+const DashboardTileInput_Insight_case case_DashboardTileInput_Content = 4
+const DashboardTileInput_Markdown_case case_DashboardTileInput_Content = 5
+
+func (x *DashboardTileInput) WhichContent() case_DashboardTileInput_Content {
+	if x == nil {
+		return DashboardTileInput_Content_not_set_case
+	}
+	switch x.xxx_hidden_Content.(type) {
+	case *dashboardTileInput_Insight:
+		return DashboardTileInput_Insight_case
+	case *dashboardTileInput_Markdown:
+		return DashboardTileInput_Markdown_case
+	default:
+		return DashboardTileInput_Content_not_set_case
+	}
+}
+
+type DashboardTileInput_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Id          *string
+	DisplayName *string
+	Description *string
+	// Fields of oneof xxx_hidden_Content:
+	Insight  *InsightTileContent
+	Markdown *MarkdownTileContent
+	// -- end of xxx_hidden_Content
+	// The tile's placement on the uniform dashboard grid.
+	Position      *GridPosition
+	ViewMode      *DashboardTileViewMode
+	Compare       *ComparePeriod
+	Thresholds    []*ThresholdRule
+	Header        *TileHeader
+	Visualization *VisualizationOptions
+}
+
+func (b0 DashboardTileInput_builder) Build() *DashboardTileInput {
+	m0 := &DashboardTileInput{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Id != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 10)
+		x.xxx_hidden_Id = b.Id
+	}
+	if b.DisplayName != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 10)
+		x.xxx_hidden_DisplayName = b.DisplayName
+	}
+	if b.Description != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 10)
+		x.xxx_hidden_Description = b.Description
+	}
+	if b.Insight != nil {
+		x.xxx_hidden_Content = &dashboardTileInput_Insight{b.Insight}
+	}
+	if b.Markdown != nil {
+		x.xxx_hidden_Content = &dashboardTileInput_Markdown{b.Markdown}
+	}
+	x.xxx_hidden_Position = b.Position
+	if b.ViewMode != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 10)
+		x.xxx_hidden_ViewMode = *b.ViewMode
+	}
+	if b.Compare != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 10)
+		x.xxx_hidden_Compare = *b.Compare
+	}
+	x.xxx_hidden_Thresholds = &b.Thresholds
+	x.xxx_hidden_Header = b.Header
+	x.xxx_hidden_Visualization = b.Visualization
+	return m0
+}
+
+type case_DashboardTileInput_Content protoreflect.FieldNumber
+
+func (x case_DashboardTileInput_Content) String() string {
+	md := file_dashboard_dashboards_v1_dashboards_proto_msgTypes[19].Descriptor()
+	if x == 0 {
+		return "not set"
+	}
+	return protoimpl.X.MessageFieldStringOf(md, protoreflect.FieldNumber(x))
 }
 
 type isDashboardTileInput_Content interface {
 	isDashboardTileInput_Content()
 }
 
-type DashboardTileInput_Insight struct {
+type dashboardTileInput_Insight struct {
 	Insight *InsightTileContent `protobuf:"bytes,4,opt,name=insight,oneof"`
 }
 
-type DashboardTileInput_Markdown struct {
+type dashboardTileInput_Markdown struct {
 	Markdown *MarkdownTileContent `protobuf:"bytes,5,opt,name=markdown,oneof"`
 }
 
-func (*DashboardTileInput_Insight) isDashboardTileInput_Content() {}
+func (*dashboardTileInput_Insight) isDashboardTileInput_Content() {}
 
-func (*DashboardTileInput_Markdown) isDashboardTileInput_Content() {}
+func (*dashboardTileInput_Markdown) isDashboardTileInput_Content() {}
 
 type DashboardsServiceUpsertResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Dashboard     *Dashboard             `protobuf:"bytes,1,opt,name=dashboard" json:"dashboard,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Dashboard *Dashboard             `protobuf:"bytes,1,opt,name=dashboard"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
 }
 
 func (x *DashboardsServiceUpsertResponse) Reset() {
@@ -1834,27 +3706,51 @@ func (x *DashboardsServiceUpsertResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use DashboardsServiceUpsertResponse.ProtoReflect.Descriptor instead.
-func (*DashboardsServiceUpsertResponse) Descriptor() ([]byte, []int) {
-	return file_dashboard_dashboards_v1_dashboards_proto_rawDescGZIP(), []int{20}
-}
-
 func (x *DashboardsServiceUpsertResponse) GetDashboard() *Dashboard {
 	if x != nil {
-		return x.Dashboard
+		return x.xxx_hidden_Dashboard
 	}
 	return nil
 }
 
+func (x *DashboardsServiceUpsertResponse) SetDashboard(v *Dashboard) {
+	x.xxx_hidden_Dashboard = v
+}
+
+func (x *DashboardsServiceUpsertResponse) HasDashboard() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Dashboard != nil
+}
+
+func (x *DashboardsServiceUpsertResponse) ClearDashboard() {
+	x.xxx_hidden_Dashboard = nil
+}
+
+type DashboardsServiceUpsertResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Dashboard *Dashboard
+}
+
+func (b0 DashboardsServiceUpsertResponse_builder) Build() *DashboardsServiceUpsertResponse {
+	m0 := &DashboardsServiceUpsertResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Dashboard = b.Dashboard
+	return m0
+}
+
 type DashboardsServiceQueryDashboardRequest struct {
-	state       protoimpl.MessageState `protogen:"open.v1"`
-	DashboardId *string                `protobuf:"bytes,1,opt,name=dashboard_id,json=dashboardId" json:"dashboard_id,omitempty"`
-	// Optional view-time overrides of the dashboard's default window/granularity,
-	// applied uniformly to every insight tile.
-	TimeRange     *v1.TimeRange    `protobuf:"bytes,2,opt,name=time_range,json=timeRange" json:"time_range,omitempty"`
-	Granularity   *v11.Granularity `protobuf:"varint,3,opt,name=granularity,enum=shared.insights.v1.Granularity" json:"granularity,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_DashboardId *string                `protobuf:"bytes,1,opt,name=dashboard_id,json=dashboardId"`
+	xxx_hidden_TimeRange   *v1.TimeRange          `protobuf:"bytes,2,opt,name=time_range,json=timeRange"`
+	xxx_hidden_Granularity v11.Granularity        `protobuf:"varint,3,opt,name=granularity,enum=shared.insights.v1.Granularity"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *DashboardsServiceQueryDashboardRequest) Reset() {
@@ -1882,42 +3778,113 @@ func (x *DashboardsServiceQueryDashboardRequest) ProtoReflect() protoreflect.Mes
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use DashboardsServiceQueryDashboardRequest.ProtoReflect.Descriptor instead.
-func (*DashboardsServiceQueryDashboardRequest) Descriptor() ([]byte, []int) {
-	return file_dashboard_dashboards_v1_dashboards_proto_rawDescGZIP(), []int{21}
-}
-
 func (x *DashboardsServiceQueryDashboardRequest) GetDashboardId() string {
-	if x != nil && x.DashboardId != nil {
-		return *x.DashboardId
+	if x != nil {
+		if x.xxx_hidden_DashboardId != nil {
+			return *x.xxx_hidden_DashboardId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *DashboardsServiceQueryDashboardRequest) GetTimeRange() *v1.TimeRange {
 	if x != nil {
-		return x.TimeRange
+		return x.xxx_hidden_TimeRange
 	}
 	return nil
 }
 
 func (x *DashboardsServiceQueryDashboardRequest) GetGranularity() v11.Granularity {
-	if x != nil && x.Granularity != nil {
-		return *x.Granularity
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 2) {
+			return x.xxx_hidden_Granularity
+		}
 	}
 	return v11.Granularity(0)
 }
 
+func (x *DashboardsServiceQueryDashboardRequest) SetDashboardId(v string) {
+	x.xxx_hidden_DashboardId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
+}
+
+func (x *DashboardsServiceQueryDashboardRequest) SetTimeRange(v *v1.TimeRange) {
+	x.xxx_hidden_TimeRange = v
+}
+
+func (x *DashboardsServiceQueryDashboardRequest) SetGranularity(v v11.Granularity) {
+	x.xxx_hidden_Granularity = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 3)
+}
+
+func (x *DashboardsServiceQueryDashboardRequest) HasDashboardId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *DashboardsServiceQueryDashboardRequest) HasTimeRange() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_TimeRange != nil
+}
+
+func (x *DashboardsServiceQueryDashboardRequest) HasGranularity() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *DashboardsServiceQueryDashboardRequest) ClearDashboardId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_DashboardId = nil
+}
+
+func (x *DashboardsServiceQueryDashboardRequest) ClearTimeRange() {
+	x.xxx_hidden_TimeRange = nil
+}
+
+func (x *DashboardsServiceQueryDashboardRequest) ClearGranularity() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_Granularity = v11.Granularity_GRANULARITY_UNSPECIFIED
+}
+
+type DashboardsServiceQueryDashboardRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	DashboardId *string
+	// Optional view-time overrides of the dashboard's default window/granularity,
+	// applied uniformly to every insight tile.
+	TimeRange   *v1.TimeRange
+	Granularity *v11.Granularity
+}
+
+func (b0 DashboardsServiceQueryDashboardRequest_builder) Build() *DashboardsServiceQueryDashboardRequest {
+	m0 := &DashboardsServiceQueryDashboardRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.DashboardId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
+		x.xxx_hidden_DashboardId = b.DashboardId
+	}
+	x.xxx_hidden_TimeRange = b.TimeRange
+	if b.Granularity != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 3)
+		x.xxx_hidden_Granularity = *b.Granularity
+	}
+	return m0
+}
+
 type RenderedTile struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	Tile  *DashboardTile         `protobuf:"bytes,1,opt,name=tile" json:"tile,omitempty"`
-	// Types that are valid to be assigned to Outcome:
-	//
-	//	*RenderedTile_Result
-	//	*RenderedTile_ErrorMessage
-	Outcome       isRenderedTile_Outcome `protobuf_oneof:"outcome"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state              protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Tile    *DashboardTile         `protobuf:"bytes,1,opt,name=tile"`
+	xxx_hidden_Outcome isRenderedTile_Outcome `protobuf_oneof:"outcome"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *RenderedTile) Reset() {
@@ -1945,28 +3912,16 @@ func (x *RenderedTile) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use RenderedTile.ProtoReflect.Descriptor instead.
-func (*RenderedTile) Descriptor() ([]byte, []int) {
-	return file_dashboard_dashboards_v1_dashboards_proto_rawDescGZIP(), []int{22}
-}
-
 func (x *RenderedTile) GetTile() *DashboardTile {
 	if x != nil {
-		return x.Tile
-	}
-	return nil
-}
-
-func (x *RenderedTile) GetOutcome() isRenderedTile_Outcome {
-	if x != nil {
-		return x.Outcome
+		return x.xxx_hidden_Tile
 	}
 	return nil
 }
 
 func (x *RenderedTile) GetResult() *v11.QueryResponse {
 	if x != nil {
-		if x, ok := x.Outcome.(*RenderedTile_Result); ok {
+		if x, ok := x.xxx_hidden_Outcome.(*renderedTile_Result); ok {
 			return x.Result
 		}
 	}
@@ -1975,41 +3930,161 @@ func (x *RenderedTile) GetResult() *v11.QueryResponse {
 
 func (x *RenderedTile) GetErrorMessage() string {
 	if x != nil {
-		if x, ok := x.Outcome.(*RenderedTile_ErrorMessage); ok {
+		if x, ok := x.xxx_hidden_Outcome.(*renderedTile_ErrorMessage); ok {
 			return x.ErrorMessage
 		}
 	}
 	return ""
 }
 
+func (x *RenderedTile) SetTile(v *DashboardTile) {
+	x.xxx_hidden_Tile = v
+}
+
+func (x *RenderedTile) SetResult(v *v11.QueryResponse) {
+	if v == nil {
+		x.xxx_hidden_Outcome = nil
+		return
+	}
+	x.xxx_hidden_Outcome = &renderedTile_Result{v}
+}
+
+func (x *RenderedTile) SetErrorMessage(v string) {
+	x.xxx_hidden_Outcome = &renderedTile_ErrorMessage{v}
+}
+
+func (x *RenderedTile) HasTile() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Tile != nil
+}
+
+func (x *RenderedTile) HasOutcome() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Outcome != nil
+}
+
+func (x *RenderedTile) HasResult() bool {
+	if x == nil {
+		return false
+	}
+	_, ok := x.xxx_hidden_Outcome.(*renderedTile_Result)
+	return ok
+}
+
+func (x *RenderedTile) HasErrorMessage() bool {
+	if x == nil {
+		return false
+	}
+	_, ok := x.xxx_hidden_Outcome.(*renderedTile_ErrorMessage)
+	return ok
+}
+
+func (x *RenderedTile) ClearTile() {
+	x.xxx_hidden_Tile = nil
+}
+
+func (x *RenderedTile) ClearOutcome() {
+	x.xxx_hidden_Outcome = nil
+}
+
+func (x *RenderedTile) ClearResult() {
+	if _, ok := x.xxx_hidden_Outcome.(*renderedTile_Result); ok {
+		x.xxx_hidden_Outcome = nil
+	}
+}
+
+func (x *RenderedTile) ClearErrorMessage() {
+	if _, ok := x.xxx_hidden_Outcome.(*renderedTile_ErrorMessage); ok {
+		x.xxx_hidden_Outcome = nil
+	}
+}
+
+const RenderedTile_Outcome_not_set_case case_RenderedTile_Outcome = 0
+const RenderedTile_Result_case case_RenderedTile_Outcome = 2
+const RenderedTile_ErrorMessage_case case_RenderedTile_Outcome = 3
+
+func (x *RenderedTile) WhichOutcome() case_RenderedTile_Outcome {
+	if x == nil {
+		return RenderedTile_Outcome_not_set_case
+	}
+	switch x.xxx_hidden_Outcome.(type) {
+	case *renderedTile_Result:
+		return RenderedTile_Result_case
+	case *renderedTile_ErrorMessage:
+		return RenderedTile_ErrorMessage_case
+	default:
+		return RenderedTile_Outcome_not_set_case
+	}
+}
+
+type RenderedTile_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Tile *DashboardTile
+	// Fields of oneof xxx_hidden_Outcome:
+	Result       *v11.QueryResponse
+	ErrorMessage *string
+	// -- end of xxx_hidden_Outcome
+}
+
+func (b0 RenderedTile_builder) Build() *RenderedTile {
+	m0 := &RenderedTile{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Tile = b.Tile
+	if b.Result != nil {
+		x.xxx_hidden_Outcome = &renderedTile_Result{b.Result}
+	}
+	if b.ErrorMessage != nil {
+		x.xxx_hidden_Outcome = &renderedTile_ErrorMessage{*b.ErrorMessage}
+	}
+	return m0
+}
+
+type case_RenderedTile_Outcome protoreflect.FieldNumber
+
+func (x case_RenderedTile_Outcome) String() string {
+	md := file_dashboard_dashboards_v1_dashboards_proto_msgTypes[22].Descriptor()
+	if x == 0 {
+		return "not set"
+	}
+	return protoimpl.X.MessageFieldStringOf(md, protoreflect.FieldNumber(x))
+}
+
 type isRenderedTile_Outcome interface {
 	isRenderedTile_Outcome()
 }
 
-type RenderedTile_Result struct {
+type renderedTile_Result struct {
 	Result *v11.QueryResponse `protobuf:"bytes,2,opt,name=result,oneof"`
 }
 
-type RenderedTile_ErrorMessage struct {
+type renderedTile_ErrorMessage struct {
 	ErrorMessage string `protobuf:"bytes,3,opt,name=error_message,json=errorMessage,oneof"`
 }
 
-func (*RenderedTile_Result) isRenderedTile_Outcome() {}
+func (*renderedTile_Result) isRenderedTile_Outcome() {}
 
-func (*RenderedTile_ErrorMessage) isRenderedTile_Outcome() {}
+func (*renderedTile_ErrorMessage) isRenderedTile_Outcome() {}
 
 type RenderedDashboard struct {
-	state              protoimpl.MessageState `protogen:"open.v1"`
-	Id                 *string                `protobuf:"bytes,1,opt,name=id" json:"id,omitempty"`
-	DisplayName        *string                `protobuf:"bytes,2,opt,name=display_name,json=displayName" json:"display_name,omitempty"`
-	Description        *string                `protobuf:"bytes,3,opt,name=description" json:"description,omitempty"`
-	DefaultTimeRange   *v1.TimeRangePreset    `protobuf:"varint,4,opt,name=default_time_range,json=defaultTimeRange,enum=common.v1.TimeRangePreset" json:"default_time_range,omitempty"`
-	DefaultGranularity *v11.Granularity       `protobuf:"varint,5,opt,name=default_granularity,json=defaultGranularity,enum=shared.insights.v1.Granularity" json:"default_granularity,omitempty"`
-	CreateTime         *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=create_time,json=createTime" json:"create_time,omitempty"`
-	UpdateTime         *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=update_time,json=updateTime" json:"update_time,omitempty"`
-	Tiles              []*RenderedTile        `protobuf:"bytes,8,rep,name=tiles" json:"tiles,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	state                         protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Id                 *string                `protobuf:"bytes,1,opt,name=id"`
+	xxx_hidden_DisplayName        *string                `protobuf:"bytes,2,opt,name=display_name,json=displayName"`
+	xxx_hidden_Description        *string                `protobuf:"bytes,3,opt,name=description"`
+	xxx_hidden_DefaultTimeRange   v1.TimeRangePreset     `protobuf:"varint,4,opt,name=default_time_range,json=defaultTimeRange,enum=common.v1.TimeRangePreset"`
+	xxx_hidden_DefaultGranularity v11.Granularity        `protobuf:"varint,5,opt,name=default_granularity,json=defaultGranularity,enum=shared.insights.v1.Granularity"`
+	xxx_hidden_CreateTime         *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=create_time,json=createTime"`
+	xxx_hidden_UpdateTime         *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=update_time,json=updateTime"`
+	xxx_hidden_Tiles              *[]*RenderedTile       `protobuf:"bytes,8,rep,name=tiles"`
+	XXX_raceDetectHookData        protoimpl.RaceDetectHookData
+	XXX_presence                  [1]uint32
+	unknownFields                 protoimpl.UnknownFields
+	sizeCache                     protoimpl.SizeCache
 }
 
 func (x *RenderedDashboard) Reset() {
@@ -2037,72 +4112,244 @@ func (x *RenderedDashboard) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use RenderedDashboard.ProtoReflect.Descriptor instead.
-func (*RenderedDashboard) Descriptor() ([]byte, []int) {
-	return file_dashboard_dashboards_v1_dashboards_proto_rawDescGZIP(), []int{23}
-}
-
 func (x *RenderedDashboard) GetId() string {
-	if x != nil && x.Id != nil {
-		return *x.Id
+	if x != nil {
+		if x.xxx_hidden_Id != nil {
+			return *x.xxx_hidden_Id
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *RenderedDashboard) GetDisplayName() string {
-	if x != nil && x.DisplayName != nil {
-		return *x.DisplayName
+	if x != nil {
+		if x.xxx_hidden_DisplayName != nil {
+			return *x.xxx_hidden_DisplayName
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *RenderedDashboard) GetDescription() string {
-	if x != nil && x.Description != nil {
-		return *x.Description
+	if x != nil {
+		if x.xxx_hidden_Description != nil {
+			return *x.xxx_hidden_Description
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *RenderedDashboard) GetDefaultTimeRange() v1.TimeRangePreset {
-	if x != nil && x.DefaultTimeRange != nil {
-		return *x.DefaultTimeRange
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 3) {
+			return x.xxx_hidden_DefaultTimeRange
+		}
 	}
 	return v1.TimeRangePreset(0)
 }
 
 func (x *RenderedDashboard) GetDefaultGranularity() v11.Granularity {
-	if x != nil && x.DefaultGranularity != nil {
-		return *x.DefaultGranularity
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 4) {
+			return x.xxx_hidden_DefaultGranularity
+		}
 	}
 	return v11.Granularity(0)
 }
 
 func (x *RenderedDashboard) GetCreateTime() *timestamppb.Timestamp {
 	if x != nil {
-		return x.CreateTime
+		return x.xxx_hidden_CreateTime
 	}
 	return nil
 }
 
 func (x *RenderedDashboard) GetUpdateTime() *timestamppb.Timestamp {
 	if x != nil {
-		return x.UpdateTime
+		return x.xxx_hidden_UpdateTime
 	}
 	return nil
 }
 
 func (x *RenderedDashboard) GetTiles() []*RenderedTile {
 	if x != nil {
-		return x.Tiles
+		if x.xxx_hidden_Tiles != nil {
+			return *x.xxx_hidden_Tiles
+		}
 	}
 	return nil
 }
 
+func (x *RenderedDashboard) SetId(v string) {
+	x.xxx_hidden_Id = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 8)
+}
+
+func (x *RenderedDashboard) SetDisplayName(v string) {
+	x.xxx_hidden_DisplayName = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 8)
+}
+
+func (x *RenderedDashboard) SetDescription(v string) {
+	x.xxx_hidden_Description = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 8)
+}
+
+func (x *RenderedDashboard) SetDefaultTimeRange(v v1.TimeRangePreset) {
+	x.xxx_hidden_DefaultTimeRange = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 8)
+}
+
+func (x *RenderedDashboard) SetDefaultGranularity(v v11.Granularity) {
+	x.xxx_hidden_DefaultGranularity = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 8)
+}
+
+func (x *RenderedDashboard) SetCreateTime(v *timestamppb.Timestamp) {
+	x.xxx_hidden_CreateTime = v
+}
+
+func (x *RenderedDashboard) SetUpdateTime(v *timestamppb.Timestamp) {
+	x.xxx_hidden_UpdateTime = v
+}
+
+func (x *RenderedDashboard) SetTiles(v []*RenderedTile) {
+	x.xxx_hidden_Tiles = &v
+}
+
+func (x *RenderedDashboard) HasId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *RenderedDashboard) HasDisplayName() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *RenderedDashboard) HasDescription() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *RenderedDashboard) HasDefaultTimeRange() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *RenderedDashboard) HasDefaultGranularity() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
+func (x *RenderedDashboard) HasCreateTime() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_CreateTime != nil
+}
+
+func (x *RenderedDashboard) HasUpdateTime() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_UpdateTime != nil
+}
+
+func (x *RenderedDashboard) ClearId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Id = nil
+}
+
+func (x *RenderedDashboard) ClearDisplayName() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_DisplayName = nil
+}
+
+func (x *RenderedDashboard) ClearDescription() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_Description = nil
+}
+
+func (x *RenderedDashboard) ClearDefaultTimeRange() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_DefaultTimeRange = v1.TimeRangePreset_TIME_RANGE_PRESET_UNSPECIFIED
+}
+
+func (x *RenderedDashboard) ClearDefaultGranularity() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_DefaultGranularity = v11.Granularity_GRANULARITY_UNSPECIFIED
+}
+
+func (x *RenderedDashboard) ClearCreateTime() {
+	x.xxx_hidden_CreateTime = nil
+}
+
+func (x *RenderedDashboard) ClearUpdateTime() {
+	x.xxx_hidden_UpdateTime = nil
+}
+
+type RenderedDashboard_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Id                 *string
+	DisplayName        *string
+	Description        *string
+	DefaultTimeRange   *v1.TimeRangePreset
+	DefaultGranularity *v11.Granularity
+	CreateTime         *timestamppb.Timestamp
+	UpdateTime         *timestamppb.Timestamp
+	Tiles              []*RenderedTile
+}
+
+func (b0 RenderedDashboard_builder) Build() *RenderedDashboard {
+	m0 := &RenderedDashboard{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Id != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 8)
+		x.xxx_hidden_Id = b.Id
+	}
+	if b.DisplayName != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 8)
+		x.xxx_hidden_DisplayName = b.DisplayName
+	}
+	if b.Description != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 8)
+		x.xxx_hidden_Description = b.Description
+	}
+	if b.DefaultTimeRange != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 8)
+		x.xxx_hidden_DefaultTimeRange = *b.DefaultTimeRange
+	}
+	if b.DefaultGranularity != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 8)
+		x.xxx_hidden_DefaultGranularity = *b.DefaultGranularity
+	}
+	x.xxx_hidden_CreateTime = b.CreateTime
+	x.xxx_hidden_UpdateTime = b.UpdateTime
+	x.xxx_hidden_Tiles = &b.Tiles
+	return m0
+}
+
 type DashboardsServiceQueryDashboardResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Dashboard     *RenderedDashboard     `protobuf:"bytes,1,opt,name=dashboard" json:"dashboard,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Dashboard *RenderedDashboard     `protobuf:"bytes,1,opt,name=dashboard"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
 }
 
 func (x *DashboardsServiceQueryDashboardResponse) Reset() {
@@ -2130,16 +4377,40 @@ func (x *DashboardsServiceQueryDashboardResponse) ProtoReflect() protoreflect.Me
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use DashboardsServiceQueryDashboardResponse.ProtoReflect.Descriptor instead.
-func (*DashboardsServiceQueryDashboardResponse) Descriptor() ([]byte, []int) {
-	return file_dashboard_dashboards_v1_dashboards_proto_rawDescGZIP(), []int{24}
-}
-
 func (x *DashboardsServiceQueryDashboardResponse) GetDashboard() *RenderedDashboard {
 	if x != nil {
-		return x.Dashboard
+		return x.xxx_hidden_Dashboard
 	}
 	return nil
+}
+
+func (x *DashboardsServiceQueryDashboardResponse) SetDashboard(v *RenderedDashboard) {
+	x.xxx_hidden_Dashboard = v
+}
+
+func (x *DashboardsServiceQueryDashboardResponse) HasDashboard() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Dashboard != nil
+}
+
+func (x *DashboardsServiceQueryDashboardResponse) ClearDashboard() {
+	x.xxx_hidden_Dashboard = nil
+}
+
+type DashboardsServiceQueryDashboardResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Dashboard *RenderedDashboard
+}
+
+func (b0 DashboardsServiceQueryDashboardResponse_builder) Build() *DashboardsServiceQueryDashboardResponse {
+	m0 := &DashboardsServiceQueryDashboardResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Dashboard = b.Dashboard
+	return m0
 }
 
 var File_dashboard_dashboards_v1_dashboards_proto protoreflect.FileDescriptor
@@ -2342,19 +4613,7 @@ const file_dashboard_dashboards_v1_dashboards_proto_rawDesc = "" +
 	"\x04List\x125.dashboard.dashboards.v1.DashboardsServiceListRequest\x1a6.dashboard.dashboards.v1.DashboardsServiceListResponse\"\x00\x12}\n" +
 	"\x06Update\x127.dashboard.dashboards.v1.DashboardsServiceUpdateRequest\x1a8.dashboard.dashboards.v1.DashboardsServiceUpdateResponse\"\x00\x12}\n" +
 	"\x06Upsert\x127.dashboard.dashboards.v1.DashboardsServiceUpsertRequest\x1a8.dashboard.dashboards.v1.DashboardsServiceUpsertResponse\"\x00\x12\x95\x01\n" +
-	"\x0eQueryDashboard\x12?.dashboard.dashboards.v1.DashboardsServiceQueryDashboardRequest\x1a@.dashboard.dashboards.v1.DashboardsServiceQueryDashboardResponse\"\x00BOZMgithub.com/pug-sh/pug/internal/gen/proto/dashboard/dashboards/v1;dashboardsv1b\beditionsp\xe8\a"
-
-var (
-	file_dashboard_dashboards_v1_dashboards_proto_rawDescOnce sync.Once
-	file_dashboard_dashboards_v1_dashboards_proto_rawDescData []byte
-)
-
-func file_dashboard_dashboards_v1_dashboards_proto_rawDescGZIP() []byte {
-	file_dashboard_dashboards_v1_dashboards_proto_rawDescOnce.Do(func() {
-		file_dashboard_dashboards_v1_dashboards_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_dashboard_dashboards_v1_dashboards_proto_rawDesc), len(file_dashboard_dashboards_v1_dashboards_proto_rawDesc)))
-	})
-	return file_dashboard_dashboards_v1_dashboards_proto_rawDescData
-}
+	"\x0eQueryDashboard\x12?.dashboard.dashboards.v1.DashboardsServiceQueryDashboardRequest\x1a@.dashboard.dashboards.v1.DashboardsServiceQueryDashboardResponse\"\x00BYZMgithub.com/pug-sh/pug/internal/gen/proto/dashboard/dashboards/v1;dashboardsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_dashboard_dashboards_v1_dashboards_proto_enumTypes = make([]protoimpl.EnumInfo, 6)
 var file_dashboard_dashboards_v1_dashboards_proto_msgTypes = make([]protoimpl.MessageInfo, 25)
@@ -2475,16 +4734,16 @@ func file_dashboard_dashboards_v1_dashboards_proto_init() {
 		return
 	}
 	file_dashboard_dashboards_v1_dashboards_proto_msgTypes[1].OneofWrappers = []any{
-		(*DashboardTile_Insight)(nil),
-		(*DashboardTile_Markdown)(nil),
+		(*dashboardTile_Insight)(nil),
+		(*dashboardTile_Markdown)(nil),
 	}
 	file_dashboard_dashboards_v1_dashboards_proto_msgTypes[19].OneofWrappers = []any{
-		(*DashboardTileInput_Insight)(nil),
-		(*DashboardTileInput_Markdown)(nil),
+		(*dashboardTileInput_Insight)(nil),
+		(*dashboardTileInput_Markdown)(nil),
 	}
 	file_dashboard_dashboards_v1_dashboards_proto_msgTypes[22].OneofWrappers = []any{
-		(*RenderedTile_Result)(nil),
-		(*RenderedTile_ErrorMessage)(nil),
+		(*renderedTile_Result)(nil),
+		(*renderedTile_ErrorMessage)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{

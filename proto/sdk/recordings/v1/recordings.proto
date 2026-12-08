@@ -1,9 +1,15 @@
-edition = "2023";
+edition = "2024";
 package sdk.recordings.v1;
 
 import "buf/validate/validate.proto";
 import "common/v1/recording.proto";
 import "google/protobuf/timestamp.proto";
+import option "google/protobuf/cpp_features.proto";
+
+option features.default_symbol_visibility = STRICT;
+option features.enforce_naming_style = STYLE2026;
+option features.(pb.cpp).string_type = STRING;
+option features.(pb.cpp).enum_name_uses_string_view = false;
 
 option go_package = "github.com/pug-sh/pug/internal/gen/proto/sdk/recordings/v1;sdkrecordingsv1";
 
@@ -21,9 +27,9 @@ service RecordingsService {
   rpc Upload(UploadRequest) returns (UploadResponse);
 }
 
-message GetSettingsRequest {}
+export message GetSettingsRequest {}
 
-message GetSettingsResponse {
+export message GetSettingsResponse {
   // False when recording is off, for any reason. Every other field is then empty.
   bool enabled = 1;
   // Share of sessions to record, from 0 to 1.
@@ -36,7 +42,7 @@ message GetSettingsResponse {
 
 // UploadRequest is one chunk of one stream: about 10 seconds of one page load's
 // recording, compressed. Times are the device's.
-message UploadRequest {
+export message UploadRequest {
   option (buf.validate.message).cel = {
     id: "upload.event_order"
     message: "last_event_at must not be before first_event_at"
@@ -105,4 +111,4 @@ message UploadRequest {
   ];
 }
 
-message UploadResponse {}
+export message UploadResponse {}

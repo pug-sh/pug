@@ -76,7 +76,7 @@ func TestPromotedAutoKindExhaustiveness(t *testing.T) {
 		t.Run(key, func(t *testing.T) {
 			proj := clickhouse.AutoPropertyProjectionFor(key, "")
 			if proj.StringSQL == "" {
-				t.Errorf("AutoPropertyProjectionFor(%q).StringSQL empty — missing kind branch in promotedAutoStringSQL", key)
+				t.Errorf("AutoPropertyProjectionFor(%q).StringSQL empty: missing kind branch in promotedAutoStringSQL", key)
 			}
 			dv, ok := clickhouse.AutoPropertyDistinctValuesFor(key)
 			if !ok {
@@ -84,7 +84,7 @@ func TestPromotedAutoKindExhaustiveness(t *testing.T) {
 				return
 			}
 			if dv.SelectExpr == "" {
-				t.Errorf("AutoPropertyDistinctValuesFor(%q).SelectExpr empty — missing kind branch in promotedAutoDistinctValues", key)
+				t.Errorf("AutoPropertyDistinctValuesFor(%q).SelectExpr empty: missing kind branch in promotedAutoDistinctValues", key)
 			}
 		})
 	}
@@ -179,11 +179,11 @@ func TestPropertyExprPromotedBotScore(t *testing.T) {
 }
 
 func TestPropertyNumericExprPromotedBotScore(t *testing.T) {
-	f := &commonv1.PropertyFilter{
+	f := commonv1.PropertyFilter_builder{
 		Property: proto.String("$bot_score"),
 		Operator: commonv1.FilterOperator_FILTER_OPERATOR_GTE.Enum(),
 		Value:    proto.String("30"),
-	}
+	}.Build()
 	cond, err := clickhouse.PropertyCondition(f, "proj-1")
 	if err != nil {
 		t.Fatalf("PropertyCondition: %v", err)

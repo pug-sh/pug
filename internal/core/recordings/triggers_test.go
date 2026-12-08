@@ -12,10 +12,10 @@ import (
 
 // The shape is a contract: pug-0's release check writes it through UpdateProjectMeta.
 func TestEncodeTriggersShape(t *testing.T) {
-	got := recordings.EncodeTriggers(&commonv1.RecordingTriggers{
+	got := recordings.EncodeTriggers(commonv1.RecordingTriggers_builder{
 		RageClicks: proto.Bool(true),
 		EventNames: []string{"checkout_started"},
-	})
+	}.Build())
 	require.JSONEq(t, `{"rage_clicks":true,"dead_clicks":false,"event_names":["checkout_started"]}`, string(got))
 
 	require.JSONEq(t, `{"rage_clicks":false,"dead_clicks":false,"event_names":[]}`, string(recordings.EncodeTriggers(nil)))

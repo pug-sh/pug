@@ -21,34 +21,34 @@ import (
 )
 
 func rollupTrendsSpec(agg insightsv1.AggregationType, kind string, breakdown string) *insightsv1.InsightQuerySpec {
-	ev := &insightsv1.EventQuery{
-		Event:       &commonv1.EventFilter{Kind: proto.String(kind)},
+	ev := insightsv1.EventQuery_builder{
+		Event:       commonv1.EventFilter_builder{Kind: proto.String(kind)}.Build(),
 		Aggregation: agg.Enum(),
-	}
-	spec := &insightsv1.InsightQuerySpec{
+	}.Build()
+	spec := insightsv1.InsightQuerySpec_builder{
 		InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(),
 		Events:      []*insightsv1.EventQuery{ev},
-	}
+	}.Build()
 	if breakdown != "" {
-		spec.Breakdowns = []*insightsv1.Breakdown{{Property: proto.String(breakdown)}}
+		spec.SetBreakdowns([]*insightsv1.Breakdown{insightsv1.Breakdown_builder{Property: proto.String(breakdown)}.Build()})
 	}
 	return spec
 }
 
 func rollupSegSpec(agg insightsv1.AggregationType, kind string) *insightsv1.InsightQuerySpec {
-	return &insightsv1.InsightQuerySpec{
+	return insightsv1.InsightQuerySpec_builder{
 		InsightType: insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION.Enum(),
-		Events:      []*insightsv1.EventQuery{{Event: &commonv1.EventFilter{Kind: proto.String(kind)}, Aggregation: agg.Enum()}},
-	}
+		Events:      []*insightsv1.EventQuery{insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String(kind)}.Build(), Aggregation: agg.Enum()}.Build()},
+	}.Build()
 }
 
 func rollupMultiEventTrendsSpec(kinds ...string) *insightsv1.InsightQuerySpec {
-	spec := &insightsv1.InsightQuerySpec{InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum()}
+	spec := insightsv1.InsightQuerySpec_builder{InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum()}.Build()
 	for _, k := range kinds {
-		spec.Events = append(spec.Events, &insightsv1.EventQuery{
-			Event:       &commonv1.EventFilter{Kind: proto.String(k)},
+		spec.SetEvents(append(spec.GetEvents(), insightsv1.EventQuery_builder{
+			Event:       commonv1.EventFilter_builder{Kind: proto.String(k)}.Build(),
 			Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum(),
-		})
+		}.Build()))
 	}
 	return spec
 }
@@ -63,15 +63,15 @@ type rollupEventSpec struct {
 }
 
 func rollupTrendsSpecFor(breakdown string, evs ...rollupEventSpec) *insightsv1.InsightQuerySpec {
-	spec := &insightsv1.InsightQuerySpec{InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum()}
+	spec := insightsv1.InsightQuerySpec_builder{InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum()}.Build()
 	for _, e := range evs {
-		spec.Events = append(spec.Events, &insightsv1.EventQuery{
-			Event:       &commonv1.EventFilter{Kind: proto.String(e.kind)},
+		spec.SetEvents(append(spec.GetEvents(), insightsv1.EventQuery_builder{
+			Event:       commonv1.EventFilter_builder{Kind: proto.String(e.kind)}.Build(),
 			Aggregation: e.agg.Enum(),
-		})
+		}.Build()))
 	}
 	if breakdown != "" {
-		spec.Breakdowns = []*insightsv1.Breakdown{{Property: proto.String(breakdown)}}
+		spec.SetBreakdowns([]*insightsv1.Breakdown{insightsv1.Breakdown_builder{Property: proto.String(breakdown)}.Build()})
 	}
 	return spec
 }
@@ -188,21 +188,21 @@ func TestCanUseEventRollup(t *testing.T) {
 		{"non-materialized breakdown rejected", rollupTrendsSpec(insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL, "page_view", "$customProp"), day, false},
 		{"numeric agg rejected", rollupTrendsSpec(insightsv1.AggregationType_AGGREGATION_TYPE_SUM, "page_view", "$country"), day, false},
 		{"empty kind rejected", rollupTrendsSpec(insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL, "", ""), day, false},
-		{"funnel rejected", &insightsv1.InsightQuerySpec{InsightType: insightsv1.InsightType_INSIGHT_TYPE_FUNNEL.Enum(), Events: []*insightsv1.EventQuery{{Event: &commonv1.EventFilter{Kind: proto.String("page_view")}}}}, day, false},
+		{"funnel rejected", insightsv1.InsightQuerySpec_builder{InsightType: insightsv1.InsightType_INSIGHT_TYPE_FUNNEL.Enum(), Events: []*insightsv1.EventQuery{insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build()}.Build()}}.Build(), day, false},
 		{"month granularity accepted", rollupTrendsSpec(insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL, "page_view", "$country"), insightsv1.Granularity_GRANULARITY_MONTH, true},
 		{"minute granularity rejected", rollupTrendsSpec(insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL, "page_view", ""), insightsv1.Granularity_GRANULARITY_MINUTE, false},
 		{"unspecified granularity rejected", rollupTrendsSpec(insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL, "page_view", ""), insightsv1.Granularity_GRANULARITY_UNSPECIFIED, false},
 		{"segmentation no breakdown accepted", rollupSegSpec(insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL, "page_view"), day, true},
 		{"segmentation unique users accepted", rollupSegSpec(insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS, "page_view"), day, true},
-		{"retention rejected", &insightsv1.InsightQuerySpec{InsightType: insightsv1.InsightType_INSIGHT_TYPE_RETENTION.Enum(), Events: []*insightsv1.EventQuery{{Event: &commonv1.EventFilter{Kind: proto.String("page_view")}}}}, day, false},
-		{"unspecified insight type rejected", &insightsv1.InsightQuerySpec{Events: []*insightsv1.EventQuery{{Event: &commonv1.EventFilter{Kind: proto.String("page_view")}}}}, day, false},
-		{"zero events rejected", &insightsv1.InsightQuerySpec{InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum()}, day, false},
+		{"retention rejected", insightsv1.InsightQuerySpec_builder{InsightType: insightsv1.InsightType_INSIGHT_TYPE_RETENTION.Enum(), Events: []*insightsv1.EventQuery{insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build()}.Build()}}.Build(), day, false},
+		{"unspecified insight type rejected", insightsv1.InsightQuerySpec_builder{Events: []*insightsv1.EventQuery{insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build()}.Build()}}.Build(), day, false},
+		{"zero events rejected", insightsv1.InsightQuerySpec_builder{InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum()}.Build(), day, false},
 		{"multi-event all valid accepted", rollupMultiEventTrendsSpec("page_view", "signup"), day, true},
 		{"multi-event one empty kind rejected", rollupMultiEventTrendsSpec("page_view", ""), day, false},
-		{"multi-event one numeric agg rejected", &insightsv1.InsightQuerySpec{InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(), Events: []*insightsv1.EventQuery{
-			{Event: &commonv1.EventFilter{Kind: proto.String("page_view")}, Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum()},
-			{Event: &commonv1.EventFilter{Kind: proto.String("signup")}, Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_SUM.Enum()},
-		}}, day, false},
+		{"multi-event one numeric agg rejected", insightsv1.InsightQuerySpec_builder{InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(), Events: []*insightsv1.EventQuery{
+			insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build(), Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum()}.Build(),
+			insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("signup")}.Build(), Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_SUM.Enum()}.Build(),
+		}}.Build(), day, false},
 	}
 	for _, c := range cases {
 		if got := canUseEventRollup(c.spec, c.gran); got != c.want {
@@ -215,19 +215,19 @@ func TestCanUseEventRollup_RejectsFilters(t *testing.T) {
 	day := insightsv1.Granularity_GRANULARITY_DAY
 
 	topLevelFiltered := rollupTrendsSpec(insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL, "page_view", "$country")
-	topLevelFiltered.FilterGroups = []*insightsv1.FilterGroup{{}}
+	topLevelFiltered.SetFilterGroups([]*insightsv1.FilterGroup{{}})
 	if canUseEventRollup(topLevelFiltered, day) {
 		t.Error("expected rollup rejected when filter_groups present")
 	}
 
 	eventFiltered := rollupTrendsSpec(insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL, "page_view", "$country")
-	eventFiltered.Events[0].Event.Filters = []*commonv1.PropertyFilter{{Property: proto.String("$os")}}
+	eventFiltered.GetEvents()[0].GetEvent().SetFilters([]*commonv1.PropertyFilter{commonv1.PropertyFilter_builder{Property: proto.String("$os")}.Build()})
 	if canUseEventRollup(eventFiltered, day) {
 		t.Error("expected rollup rejected when per-event filters present")
 	}
 
 	twoBreakdowns := rollupTrendsSpec(insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL, "page_view", "$country")
-	twoBreakdowns.Breakdowns = append(twoBreakdowns.Breakdowns, &insightsv1.Breakdown{Property: proto.String("$os")})
+	twoBreakdowns.SetBreakdowns(append(twoBreakdowns.GetBreakdowns(), insightsv1.Breakdown_builder{Property: proto.String("$os")}.Build()))
 	if canUseEventRollup(twoBreakdowns, day) {
 		t.Error("expected rollup rejected with two breakdowns")
 	}
@@ -245,15 +245,15 @@ func rollupTimeRange(fromRFC, toRFC string) *commonv1.TimeRange {
 	if err != nil {
 		panic(err)
 	}
-	return &commonv1.TimeRange{From: timestamppb.New(from), To: timestamppb.New(to)}
+	return commonv1.TimeRange_builder{From: timestamppb.New(from), To: timestamppb.New(to)}.Build()
 }
 
 func rollupDayReq(spec *insightsv1.InsightQuerySpec) *insightsv1.QueryRequest {
-	return &insightsv1.QueryRequest{
+	return insightsv1.QueryRequest_builder{
 		Spec:        spec,
 		TimeRange:   rollupTimeRange("2024-01-01T00:00:00Z", "2024-01-08T00:00:00Z"),
 		Granularity: insightsv1.Granularity_GRANULARITY_DAY.Enum(),
-	}
+	}.Build()
 }
 
 func TestBuildTrendsFromRollup_Breakdown(t *testing.T) {
@@ -459,17 +459,17 @@ func TestBuildTrendsFromRollup_UniqueUsers(t *testing.T) {
 }
 
 func TestBuildSegmentationFromRollup(t *testing.T) {
-	spec := &insightsv1.InsightQuerySpec{
+	spec := insightsv1.InsightQuerySpec_builder{
 		InsightType: insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION.Enum(),
 		Events: []*insightsv1.EventQuery{
-			{Event: &commonv1.EventFilter{Kind: proto.String("page_view")}, Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum()},
+			insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build(), Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum()}.Build(),
 		},
-	}
-	req := &insightsv1.QueryRequest{
+	}.Build()
+	req := insightsv1.QueryRequest_builder{
 		Spec:        spec,
 		TimeRange:   rollupTimeRange("2024-01-01T00:00:00Z", "2024-01-08T00:00:00Z"),
 		Granularity: insightsv1.Granularity_GRANULARITY_DAY.Enum(),
-	}
+	}.Build()
 	q, err := buildSegmentationFromRollup(req, "proj_123")
 	if err != nil {
 		t.Fatalf("buildSegmentationFromRollup: %v", err)
@@ -509,7 +509,7 @@ func TestTrendsExecution_FallsBackToRaw_NonAlignedWindow(t *testing.T) {
 	// to raw: the rollup is keyed on whole days and would widen the window, over-
 	// counting the partial boundary days. The raw builder filters exact instants.
 	req := rollupDayReq(rollupTrendsSpec(insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL, "page_view", "$country"))
-	req.TimeRange = rollupTimeRange("2024-01-01T06:00:00Z", "2024-01-08T12:00:00Z")
+	req.SetTimeRange(rollupTimeRange("2024-01-01T06:00:00Z", "2024-01-08T12:00:00Z"))
 	q, _, err := trendsQueryForExecution(req, "proj_123", time.Now())
 	if err != nil {
 		t.Fatalf("trendsQueryForExecution: %v", err)
@@ -528,7 +528,7 @@ func TestTrendsExecution_FallsBackToRaw_NamedTimezone(t *testing.T) {
 	// StoredUTC included, must take the raw path and bucket in that zone.
 	for _, tz := range []string{"Asia/Kolkata", tzx.StoredUTC} {
 		req := rollupDayReq(rollupTrendsSpec(insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL, "page_view", "$country"))
-		req.Timezone = proto.String(tz)
+		req.SetTimezone(tz)
 		q, usedRollup, err := trendsQueryForExecution(req, "proj_123", time.Now())
 		if err != nil {
 			t.Fatalf("%s: trendsQueryForExecution: %v", tz, err)
@@ -552,7 +552,7 @@ func TestSegmentationExecution_FallsBackToRaw_NamedTimezone(t *testing.T) {
 	// Same gate on the segmentation dispatch path.
 	for _, tz := range []string{"Asia/Kolkata", tzx.StoredUTC} {
 		req := rollupDayReq(rollupSegSpec(insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL, "page_view"))
-		req.Timezone = proto.String(tz)
+		req.SetTimezone(tz)
 		q, usedRollup, err := segmentationQueryForExecution(req, "proj_123", time.Now())
 		if err != nil {
 			t.Fatalf("%s: segmentationQueryForExecution: %v", tz, err)
@@ -578,21 +578,21 @@ func TestRollupWindowAligned(t *testing.T) {
 	}{
 		{"both midnight aligned", rollupTimeRange("2024-01-01T00:00:00Z", "2024-01-08T00:00:00Z"), true},
 		{"single aligned day", rollupTimeRange("2024-01-01T00:00:00Z", "2024-01-02T00:00:00Z"), true},
-		{"from midnight, to=now (live preset)", &commonv1.TimeRange{From: timestamppb.New(startOfDayUTC(now)), To: timestamppb.New(now)}, true},
-		{"from midnight, to future", &commonv1.TimeRange{From: timestamppb.New(startOfDayUTC(now)), To: timestamppb.New(now.Add(time.Hour))}, true},
+		{"from midnight, to=now (live preset)", commonv1.TimeRange_builder{From: timestamppb.New(startOfDayUTC(now)), To: timestamppb.New(now)}.Build(), true},
+		{"from midnight, to future", commonv1.TimeRange_builder{From: timestamppb.New(startOfDayUTC(now)), To: timestamppb.New(now.Add(time.Hour))}.Build(), true},
 		{"from mid-day rejected", rollupTimeRange("2024-01-01T06:00:00Z", "2024-01-08T00:00:00Z"), false},
 		{"to past mid-day rejected", rollupTimeRange("2024-01-01T00:00:00Z", "2024-01-04T06:00:00Z"), false},
-		{"to earlier today (past, mid-day) rejected", &commonv1.TimeRange{From: timestamppb.New(startOfDayUTC(now)), To: timestamppb.New(now.Add(-2 * time.Hour))}, false},
+		{"to earlier today (past, mid-day) rejected", commonv1.TimeRange_builder{From: timestamppb.New(startOfDayUTC(now)), To: timestamppb.New(now.Add(-2 * time.Hour))}.Build(), false},
 		// Alignment is evaluated in UTC: a non-UTC instant that *is* midnight UTC is
 		// aligned; a wall-clock midnight in a non-UTC zone is not.
-		{"non-UTC instant equal to midnight UTC accepted", &commonv1.TimeRange{
+		{"non-UTC instant equal to midnight UTC accepted", commonv1.TimeRange_builder{
 			From: timestamppb.New(time.Date(2024, 1, 1, 5, 30, 0, 0, time.FixedZone("IST", 5*3600+30*60))),
 			To:   timestamppb.New(time.Date(2024, 1, 8, 5, 30, 0, 0, time.FixedZone("IST", 5*3600+30*60))),
-		}, true},
-		{"wall-clock midnight in non-UTC zone rejected", &commonv1.TimeRange{
+		}.Build(), true},
+		{"wall-clock midnight in non-UTC zone rejected", commonv1.TimeRange_builder{
 			From: timestamppb.New(time.Date(2024, 1, 1, 0, 0, 0, 0, time.FixedZone("IST", 5*3600+30*60))),
 			To:   timestamppb.New(time.Date(2024, 1, 8, 0, 0, 0, 0, time.UTC)),
-		}, false},
+		}.Build(), false},
 	}
 	for _, c := range cases {
 		if got := rollupWindowAligned(c.tr, now); got != c.want {
@@ -617,7 +617,7 @@ func TestRollupDayBounds(t *testing.T) {
 		{"non-UTC instant normalized to UTC day", "2024-01-01T05:30:00+05:30", "2024-01-08T05:30:00+05:30", "2024-01-01", "2024-01-07"},
 	}
 	for _, c := range cases {
-		req := &insightsv1.QueryRequest{TimeRange: rollupTimeRange(c.fromRFC, c.toRFC)}
+		req := insightsv1.QueryRequest_builder{TimeRange: rollupTimeRange(c.fromRFC, c.toRFC)}.Build()
 		gotFrom, gotTo := rollupDayBounds(req)
 		if gotFrom != c.wantFrom || gotTo != c.wantTo {
 			t.Errorf("%s: rollupDayBounds = (%q, %q), want (%q, %q)", c.name, gotFrom, gotTo, c.wantFrom, c.wantTo)
@@ -626,9 +626,9 @@ func TestRollupDayBounds(t *testing.T) {
 }
 
 func TestTrendsExecution_FallsBackToRaw(t *testing.T) {
-	// HOUR granularity is rollup-ineligible → must hit raw events.
+	// HOUR granularity is rollup-ineligible: must hit raw events.
 	req := rollupDayReq(rollupTrendsSpec(insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL, "page_view", "$country"))
-	req.Granularity = insightsv1.Granularity_GRANULARITY_HOUR.Enum()
+	req.SetGranularity(insightsv1.Granularity_GRANULARITY_HOUR)
 	q, _, err := trendsQueryForExecution(req, "proj_123", time.Now())
 	if err != nil {
 		t.Fatalf("trendsQueryForExecution: %v", err)
@@ -642,17 +642,17 @@ func TestTrendsExecution_FallsBackToRaw(t *testing.T) {
 }
 
 func TestSegmentationExecution_RoutesToRollup(t *testing.T) {
-	spec := &insightsv1.InsightQuerySpec{
+	spec := insightsv1.InsightQuerySpec_builder{
 		InsightType: insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION.Enum(),
 		Events: []*insightsv1.EventQuery{
-			{Event: &commonv1.EventFilter{Kind: proto.String("page_view")}, Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum()},
+			insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build(), Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum()}.Build(),
 		},
-	}
-	req := &insightsv1.QueryRequest{
+	}.Build()
+	req := insightsv1.QueryRequest_builder{
 		Spec:        spec,
 		TimeRange:   rollupTimeRange("2024-01-01T00:00:00Z", "2024-01-08T00:00:00Z"),
 		Granularity: insightsv1.Granularity_GRANULARITY_DAY.Enum(),
-	}
+	}.Build()
 	q, _, err := segmentationQueryForExecution(req, "proj_123", time.Now())
 	if err != nil {
 		t.Fatalf("segmentationQueryForExecution: %v", err)
@@ -702,7 +702,7 @@ func extractArrayJoinBlocks(sql string) []string {
 }
 
 // arrayJoinDimNames extracts the first tuple element of each dim tuple in a
-// block, e.g. ('$country', ...) → $country.
+// block, e.g. ('$country', ...) gives $country.
 func arrayJoinDimNames(block string) []string {
 	dimRe := regexp.MustCompile(`\('([^']*)',`)
 	var out []string
@@ -912,7 +912,7 @@ func TestMigration012BotKeyColumns(t *testing.T) {
 		}
 	}
 	if strings.Contains(up, "DROP") || strings.Contains(up, "CREATE MATERIALIZED VIEW") {
-		t.Error("012 must MODIFY QUERY the rollup MV, never DROP->CREATE")
+		t.Error("012 must MODIFY QUERY the rollup MV, never DROP then CREATE")
 	}
 }
 
@@ -968,7 +968,7 @@ func TestMigration011CookielessPrefixMatchesGo(t *testing.T) {
 func TestMigration011ActivityStatesExcludeCookieless(t *testing.T) {
 	up := migrationUpSection(t, migration011Path)
 	if !strings.Contains(up, "ALTER TABLE distinct_id_activity_states_mv MODIFY QUERY") {
-		t.Fatal("011 must MODIFY QUERY the activity-states MV (never DROP->CREATE)")
+		t.Fatal("011 must MODIFY QUERY the activity-states MV (never DROP then CREATE)")
 	}
 	if !strings.Contains(up, "WHERE NOT startsWith(distinct_id, '"+cookieless.IDPrefix+"')") {
 		t.Error("activity-states MV must exclude cookieless ids")
@@ -997,20 +997,20 @@ func TestMigration011RollupCookielessKeyColumn(t *testing.T) {
 }
 
 func rollupTopKSpec(dim insightsv1.TopKQuery_Dimension, property, scopeKind string, metric insightsv1.AggregationType) *insightsv1.InsightQuerySpec {
-	tk := &insightsv1.TopKQuery{
+	tk := insightsv1.TopKQuery_builder{
 		Dimension: dim.Enum(),
 		Metric:    metric.Enum(),
-	}
+	}.Build()
 	if property != "" {
-		tk.Property = proto.String(property)
+		tk.SetProperty(property)
 	}
 	if scopeKind != "" {
-		tk.Scope = &commonv1.EventFilter{Kind: proto.String(scopeKind)}
+		tk.SetScope(commonv1.EventFilter_builder{Kind: proto.String(scopeKind)}.Build())
 	}
-	return &insightsv1.InsightQuerySpec{
+	return insightsv1.InsightQuerySpec_builder{
 		InsightType: insightsv1.InsightType_INSIGHT_TYPE_TOP_K.Enum(),
 		TopK:        tk,
-	}
+	}.Build()
 }
 
 func TestCanUseTopKRollup(t *testing.T) {
@@ -1031,7 +1031,7 @@ func TestCanUseTopKRollup(t *testing.T) {
 		{"custom property rejected", rollupTopKSpec(insightsv1.TopKQuery_DIMENSION_PROPERTY, "plan", "", total), false},
 		{"numeric metric rejected", rollupTopKSpec(insightsv1.TopKQuery_DIMENSION_PROPERTY, "$browser", "", insightsv1.AggregationType_AGGREGATION_TYPE_SUM), false},
 		{"non-top-k insight type rejected", rollupTrendsSpec(total, "page_view", ""), false},
-		{"missing top_k rejected", &insightsv1.InsightQuerySpec{InsightType: insightsv1.InsightType_INSIGHT_TYPE_TOP_K.Enum()}, false},
+		{"missing top_k rejected", insightsv1.InsightQuerySpec_builder{InsightType: insightsv1.InsightType_INSIGHT_TYPE_TOP_K.Enum()}.Build(), false},
 	}
 	for _, c := range cases {
 		if got := canUseTopKRollup(c.spec); got != c.want {
@@ -1041,7 +1041,7 @@ func TestCanUseTopKRollup(t *testing.T) {
 
 	t.Run("filter_groups rejected", func(t *testing.T) {
 		spec := rollupTopKSpec(insightsv1.TopKQuery_DIMENSION_PROPERTY, "$browser", "", total)
-		spec.FilterGroups = []*insightsv1.FilterGroup{{}}
+		spec.SetFilterGroups([]*insightsv1.FilterGroup{{}})
 		if canUseTopKRollup(spec) {
 			t.Error("expected rollup rejected when filter_groups present")
 		}
@@ -1049,7 +1049,7 @@ func TestCanUseTopKRollup(t *testing.T) {
 
 	t.Run("scope filters rejected", func(t *testing.T) {
 		spec := rollupTopKSpec(insightsv1.TopKQuery_DIMENSION_PROPERTY, "$browser", "page_view", total)
-		spec.TopK.Scope.Filters = []*commonv1.PropertyFilter{{Property: proto.String("$os")}}
+		spec.GetTopK().GetScope().SetFilters([]*commonv1.PropertyFilter{commonv1.PropertyFilter_builder{Property: proto.String("$os")}.Build()})
 		if canUseTopKRollup(spec) {
 			t.Error("expected rollup rejected when scope has per-event filters")
 		}
@@ -1059,7 +1059,7 @@ func TestCanUseTopKRollup(t *testing.T) {
 func TestBuildTopKFromRollup(t *testing.T) {
 	t.Run("property_dimension", func(t *testing.T) {
 		req := rollupDayReq(rollupTopKSpec(insightsv1.TopKQuery_DIMENSION_PROPERTY, "$browser", "page_view", insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL))
-		req.Spec.TopK.Limit = proto.Int32(5)
+		req.GetSpec().GetTopK().SetLimit(5)
 		q, err := buildTopKFromRollup(req, "proj_123")
 		if err != nil {
 			t.Fatalf("buildTopKFromRollup: %v", err)
@@ -1095,7 +1095,7 @@ func TestBuildTopKFromRollup(t *testing.T) {
 		}
 		for v, n := range wantArgs {
 			if counts[v] != n {
-				t.Errorf("expected arg %v ×%d, got %d: %v", v, n, counts[v], q.Args())
+				t.Errorf("expected arg %v x%d, got %d: %v", v, n, counts[v], q.Args())
 			}
 		}
 		if q.Limit() != 5 || q.Dimension() != insightsv1.TopKQuery_DIMENSION_PROPERTY {
@@ -1132,7 +1132,7 @@ func TestBuildTopKFromRollup(t *testing.T) {
 	})
 
 	t.Run("default_limit_when_unset", func(t *testing.T) {
-		// buildTopKFromRollup carries its own limit==0 → defaultTopKLimit block,
+		// buildTopKFromRollup carries its own limit==0 to defaultTopKLimit block,
 		// independent of the raw BuildTopKQuery copy. Pin it: a regression dropping
 		// it would send LIMIT 0 to the rollup (zero ranked rows) on the fast path
 		// only, while the raw path stayed correct: exactly the kind of divergence
@@ -1162,8 +1162,8 @@ func TestBuildTopKFromRollup(t *testing.T) {
 		// top_vals re-aggregation, is_others projected as a constant 0. The
 		// query cache stays on; the spill threshold stays off (bounded rollup).
 		req := rollupDayReq(rollupTopKSpec(insightsv1.TopKQuery_DIMENSION_PROPERTY, "$browser", "page_view", insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL))
-		req.Spec.TopK.Limit = proto.Int32(5)
-		req.Spec.TopK.OmitOthers = proto.Bool(true)
+		req.GetSpec().GetTopK().SetLimit(5)
+		req.GetSpec().GetTopK().SetOmitOthers(true)
 		q, err := buildTopKFromRollup(req, "proj_123")
 		if err != nil {
 			t.Fatalf("buildTopKFromRollup: %v", err)
@@ -1216,7 +1216,7 @@ func TestTopKQueryForExecution_Dispatch(t *testing.T) {
 		// with no duplicate deliveries the raw and rollup omit paths are
 		// byte-identical, so output parity alone can't catch a silent raw fallback.
 		req := eligible()
-		req.Spec.TopK.OmitOthers = proto.Bool(true)
+		req.GetSpec().GetTopK().SetOmitOthers(true)
 		q, usedRollup, err := topKQueryForExecution(req, "proj_123", now)
 		if err != nil {
 			t.Fatalf("topKQueryForExecution: %v", err)
@@ -1231,7 +1231,7 @@ func TestTopKQueryForExecution_Dispatch(t *testing.T) {
 
 	t.Run("misaligned_window_falls_back_raw", func(t *testing.T) {
 		req := eligible()
-		req.TimeRange = rollupTimeRange("2024-01-01T12:00:00Z", "2024-01-08T00:00:00Z")
+		req.SetTimeRange(rollupTimeRange("2024-01-01T12:00:00Z", "2024-01-08T00:00:00Z"))
 		q, usedRollup, err := topKQueryForExecution(req, "proj_123", now)
 		if err != nil {
 			t.Fatalf("topKQueryForExecution: %v", err)

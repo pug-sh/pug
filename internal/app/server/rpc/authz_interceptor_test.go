@@ -69,7 +69,7 @@ func apiKeyCtx() context.Context {
 // orgFromMessage path (any such message works; the interceptor only reads
 // GetOrgId()).
 func msgReq(orgID string) connect.AnyRequest {
-	return connect.NewRequest(&orgsv1.ListMembersRequest{OrgId: proto.String(orgID)})
+	return connect.NewRequest(orgsv1.ListMembersRequest_builder{OrgId: proto.String(orgID)}.Build())
 }
 
 // emptyReq builds a request whose message carries no org_id, fine for

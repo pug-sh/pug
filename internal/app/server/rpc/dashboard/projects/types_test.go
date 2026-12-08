@@ -36,25 +36,25 @@ func TestROToRPCMsg(t *testing.T) {
 		RecordingMaskAllText:   true,
 		RecordingTriggers:      []byte(`{"rage_clicks":true,"dead_clicks":false,"event_names":["signup"]}`),
 	}
-	want := &projectsv1.Project{
+	want := projectsv1.Project_builder{
 		DisplayName:       proto.String("My Project"),
 		Id:                proto.String("proj_001"),
 		OrgId:             proto.String("org_abc"),
 		ReportingTimezone: proto.String("Asia/Kolkata"),
 		DefaultTheme:      proto.String("pug#dark"),
-		Recording: &projectsv1.RecordingSettings{
+		Recording: projectsv1.RecordingSettings_builder{
 			Enabled:       proto.Bool(true),
 			Share:         proto.Float64(0.25),
 			MinDurationMs: proto.Int32(7000),
 			MonthlyCap:    proto.Int64(300),
 			MaskAllText:   proto.Bool(true),
-			Triggers: &commonv1.RecordingTriggers{
+			Triggers: commonv1.RecordingTriggers_builder{
 				RageClicks: proto.Bool(true),
 				DeadClicks: proto.Bool(false),
 				EventNames: []string{"signup"},
-			},
-		},
-	}
+			}.Build(),
+		}.Build(),
+	}.Build()
 
 	if diff := cmp.Diff(want, roToRPCMsg(in), protocmp.Transform()); diff != "" {
 		t.Errorf("roToRPCMsg mismatch (-want +got):\n%s", diff)

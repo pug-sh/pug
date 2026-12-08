@@ -14,7 +14,7 @@ import (
 	eventsv1 "github.com/pug-sh/pug/internal/gen/proto/sdk/events/v1"
 )
 
-// fakeChConn embeds a nil driver.Conn — only PrepareBatch is overridden. Any
+// fakeChConn embeds a nil driver.Conn; only PrepareBatch is overridden. Any
 // other method will panic via nil-interface dispatch, which is what we want
 // for a failing-path test (the processor only calls PrepareBatch).
 type fakeChConn struct {
@@ -50,18 +50,18 @@ func TestProcessMessage_UnmarshalFailure(t *testing.T) {
 }
 
 func TestProcessMessage_MissingProjectID(t *testing.T) {
-	batch := &eventsv1.EventBatch{
+	batch := eventsv1.EventBatch_builder{
 		Events: []*eventsv1.Event{
-			{
+			eventsv1.Event_builder{
 				EventId:    proto.String("550e8400-e29b-41d4-a716-446655440000"),
 				DistinctId: proto.String("user-1"),
 				Kind:       proto.String("page_view"),
 				OccurTime:  timestamppb.Now(),
 				SessionId:  proto.String("550e8400-e29b-41d4-a716-446655440001"),
-			},
+			}.Build(),
 		},
 		// ProjectId intentionally omitted
-	}
+	}.Build()
 	data, err := proto.Marshal(batch)
 	if err != nil {
 		t.Fatalf("proto.Marshal: %v", err)
@@ -82,21 +82,21 @@ func TestProcessMessage_MissingProjectID(t *testing.T) {
 // surface as PermanentError so the NATS worker DLQs on first delivery instead
 // of retrying the poison batch up to MaxDeliver times.
 func TestProcessMessage_AppendErrorIsPermanent(t *testing.T) {
-	batch := &eventsv1.EventBatch{
+	batch := eventsv1.EventBatch_builder{
 		ProjectId: proto.String("proj-123"),
 		Events: []*eventsv1.Event{
-			{
+			eventsv1.Event_builder{
 				EventId:    proto.String("550e8400-e29b-41d4-a716-446655440000"),
 				DistinctId: proto.String("user-1"),
 				Kind:       proto.String("page_view"),
 				OccurTime:  timestamppb.Now(),
 				SessionId:  proto.String("550e8400-e29b-41d4-a716-446655440001"),
 				CustomProperties: map[string]*commonv1.PropertyValue{
-					"k": {Value: &commonv1.PropertyValue_StringValue{StringValue: "v"}},
+					"k": commonv1.PropertyValue_builder{StringValue: proto.String("v")}.Build(),
 				},
-			},
+			}.Build(),
 		},
-	}
+	}.Build()
 	data, err := proto.Marshal(batch)
 	if err != nil {
 		t.Fatalf("proto.Marshal: %v", err)
@@ -119,9 +119,9 @@ func TestProcessMessage_AppendErrorIsPermanent(t *testing.T) {
 }
 
 func TestProcessMessage_EmptyBatch(t *testing.T) {
-	batch := &eventsv1.EventBatch{
+	batch := eventsv1.EventBatch_builder{
 		ProjectId: proto.String("proj-123"),
-	}
+	}.Build()
 	data, err := proto.Marshal(batch)
 	if err != nil {
 		t.Fatalf("proto.Marshal: %v", err)

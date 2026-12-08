@@ -34,7 +34,7 @@ func (s *Server) Create(ctx context.Context, req *connect.Request[audiencesv1.Cr
 	if err != nil {
 		return nil, audienceError(ctx, err)
 	}
-	return connect.NewResponse(&audiencesv1.CreateResponse{Audience: audience}), nil
+	return connect.NewResponse(audiencesv1.CreateResponse_builder{Audience: audience}.Build()), nil
 }
 
 func (s *Server) Get(ctx context.Context, req *connect.Request[audiencesv1.GetRequest]) (*connect.Response[audiencesv1.GetResponse], error) {
@@ -46,7 +46,7 @@ func (s *Server) Get(ctx context.Context, req *connect.Request[audiencesv1.GetRe
 	if err != nil {
 		return nil, audienceError(ctx, err)
 	}
-	return connect.NewResponse(&audiencesv1.GetResponse{Audience: audience}), nil
+	return connect.NewResponse(audiencesv1.GetResponse_builder{Audience: audience}.Build()), nil
 }
 
 func (s *Server) List(ctx context.Context, req *connect.Request[audiencesv1.ListRequest]) (*connect.Response[audiencesv1.ListResponse], error) {
@@ -58,10 +58,10 @@ func (s *Server) List(ctx context.Context, req *connect.Request[audiencesv1.List
 	if err != nil {
 		return nil, audienceError(ctx, err)
 	}
-	return connect.NewResponse(&audiencesv1.ListResponse{
+	return connect.NewResponse(audiencesv1.ListResponse_builder{
 		Audiences:     audiences,
 		NextPageToken: proto.String(next),
-	}), nil
+	}.Build()), nil
 }
 
 func (s *Server) Update(ctx context.Context, req *connect.Request[audiencesv1.UpdateRequest]) (*connect.Response[audiencesv1.UpdateResponse], error) {
@@ -74,7 +74,7 @@ func (s *Server) Update(ctx context.Context, req *connect.Request[audiencesv1.Up
 	if err != nil {
 		return nil, audienceError(ctx, err)
 	}
-	return connect.NewResponse(&audiencesv1.UpdateResponse{Audience: audience}), nil
+	return connect.NewResponse(audiencesv1.UpdateResponse_builder{Audience: audience}.Build()), nil
 }
 
 func (s *Server) Delete(ctx context.Context, req *connect.Request[audiencesv1.DeleteRequest]) (*connect.Response[audiencesv1.DeleteResponse], error) {
@@ -107,11 +107,11 @@ func (s *Server) Preview(ctx context.Context, req *connect.Request[audiencesv1.P
 	if err != nil {
 		return nil, audienceError(ctx, err)
 	}
-	return connect.NewResponse(&audiencesv1.PreviewResponse{
+	return connect.NewResponse(audiencesv1.PreviewResponse_builder{
 		Count:          proto.Uint64(preview.Count),
 		ProfileIds:     preview.ProfileIDs,
 		EvaluationTime: timestamppb.New(now),
-	}), nil
+	}.Build()), nil
 }
 
 func audienceError(ctx context.Context, err error) error {

@@ -7,11 +7,11 @@ import (
 )
 
 func TestBuildSingleProfileFilterCondition_AutoIsNotSetUsesCoalescedExpr(t *testing.T) {
-	cond, err := buildSingleProfileFilterCondition(&commonv1.PropertyFilter{
+	cond, err := buildSingleProfileFilterCondition(commonv1.PropertyFilter_builder{
 		Property: stringp("$browser"),
 		Operator: commonv1.FilterOperator_FILTER_OPERATOR_IS_NOT_SET.Enum(),
 		Source:   commonv1.PropertySource_PROPERTY_SOURCE_AUTO.Enum(),
-	})
+	}.Build())
 	if err != nil {
 		t.Fatalf("buildSingleProfileFilterCondition: %v", err)
 	}

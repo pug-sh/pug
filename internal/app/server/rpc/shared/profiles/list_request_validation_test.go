@@ -18,7 +18,7 @@ import (
 // an event's custom property, which a profile does not carry.
 func TestListRequest_SortValidation(t *testing.T) {
 	property := func(name string, source commonv1.PropertySource) *profilesv1.ProfileListSortProperty {
-		return &profilesv1.ProfileListSortProperty{Property: proto.String(name), Source: source.Enum()}
+		return profilesv1.ProfileListSortProperty_builder{Property: proto.String(name), Source: source.Enum()}.Build()
 	}
 	propertySort := profilesv1.ProfileListSort_PROFILE_LIST_SORT_PROPERTY.Enum()
 	profile := commonv1.PropertySource_PROPERTY_SOURCE_PROFILE
@@ -31,31 +31,31 @@ func TestListRequest_SortValidation(t *testing.T) {
 		wantErr string
 	}{
 		{"empty", &profilesv1.ListRequest{}, ""},
-		{"ascending alone", &profilesv1.ListRequest{
+		{"ascending alone", profilesv1.ListRequest_builder{
 			SortDirection: profilesv1.ProfileListSortDirection_PROFILE_LIST_SORT_DIRECTION_ASCENDING.Enum(),
-		}, ""},
-		{"profile property", &profilesv1.ListRequest{Sort: propertySort, SortProperty: property("plan", profile)}, ""},
-		{"auto property", &profilesv1.ListRequest{
+		}.Build(), ""},
+		{"profile property", profilesv1.ListRequest_builder{Sort: propertySort, SortProperty: property("plan", profile)}.Build(), ""},
+		{"auto property", profilesv1.ListRequest_builder{
 			Sort:         propertySort,
 			SortProperty: property("$browser", commonv1.PropertySource_PROPERTY_SOURCE_AUTO),
-		}, ""},
-		{"property sort without a property", &profilesv1.ListRequest{Sort: propertySort}, "list_request.sort_property"},
-		{"column sort with a property", &profilesv1.ListRequest{
+		}.Build(), ""},
+		{"property sort without a property", profilesv1.ListRequest_builder{Sort: propertySort}.Build(), "list_request.sort_property"},
+		{"column sort with a property", profilesv1.ListRequest_builder{
 			Sort:         profilesv1.ProfileListSort_PROFILE_LIST_SORT_LAST_SEEN.Enum(),
 			SortProperty: property("plan", profile),
-		}, "list_request.sort_property"},
-		{"custom source", &profilesv1.ListRequest{
+		}.Build(), "list_request.sort_property"},
+		{"custom source", profilesv1.ListRequest_builder{
 			Sort:         propertySort,
 			SortProperty: property("plan", commonv1.PropertySource_PROPERTY_SOURCE_CUSTOM),
-		}, "sort_property.source"},
-		{"unset source", &profilesv1.ListRequest{
+		}.Build(), "sort_property.source"},
+		{"unset source", profilesv1.ListRequest_builder{
 			Sort:         propertySort,
-			SortProperty: &profilesv1.ProfileListSortProperty{Property: proto.String("plan")},
-		}, "sort_property.source"},
-		{"empty path segment", &profilesv1.ListRequest{Sort: propertySort, SortProperty: property("a..b", profile)}, "sort_property.property"},
-		{"undefined direction", &profilesv1.ListRequest{
+			SortProperty: profilesv1.ProfileListSortProperty_builder{Property: proto.String("plan")}.Build(),
+		}.Build(), "sort_property.source"},
+		{"empty path segment", profilesv1.ListRequest_builder{Sort: propertySort, SortProperty: property("a..b", profile)}.Build(), "sort_property.property"},
+		{"undefined direction", profilesv1.ListRequest_builder{
 			SortDirection: profilesv1.ProfileListSortDirection(99).Enum(),
-		}, "sort_direction"},
+		}.Build(), "sort_direction"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			err := protovalidate.Validate(tc.req)

@@ -40,9 +40,9 @@ func DecodeTriggers(data []byte) (*commonv1.RecordingTriggers, error) {
 	if err := json.Unmarshal(data, &v); err != nil {
 		return nil, fmt.Errorf("recordings: decode triggers: %w", err)
 	}
-	return &commonv1.RecordingTriggers{
+	return commonv1.RecordingTriggers_builder{
 		RageClicks: proto.Bool(v.RageClicks),
 		DeadClicks: proto.Bool(v.DeadClicks),
 		EventNames: v.EventNames,
-	}, nil
+	}.Build(), nil
 }

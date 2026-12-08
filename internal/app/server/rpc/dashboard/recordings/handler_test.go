@@ -116,7 +116,7 @@ func ids(rs []*recordingsv1.RecordingSummary) []string {
 
 func (f *fixture) list(t *testing.T, filter *recordingsv1.RecordingFilter) []*recordingsv1.RecordingSummary {
 	t.Helper()
-	resp, err := f.srv.ListRecordings(asMember(), connect.NewRequest(&recordingsv1.ListRecordingsRequest{Filter: filter}))
+	resp, err := f.srv.ListRecordings(asMember(), connect.NewRequest(recordingsv1.ListRecordingsRequest_builder{Filter: filter}.Build()))
 	require.NoError(t, err)
 	return resp.Msg.GetRecordings()
 }
@@ -134,7 +134,7 @@ func TestListRecordingsNewestFirstCountedOnlyNoBotsByDefault(t *testing.T) {
 
 	require.Equal(t, []string{uid("s2"), uid("s1")}, ids(f.list(t, &recordingsv1.RecordingFilter{})))
 	require.Equal(t, []string{uid("s4"), uid("s2"), uid("s1")},
-		ids(f.list(t, &recordingsv1.RecordingFilter{IncludeBots: proto.Bool(true)})))
+		ids(f.list(t, recordingsv1.RecordingFilter_builder{IncludeBots: proto.Bool(true)}.Build())))
 }
 
 func TestListRecordingsFilters(t *testing.T) {
@@ -147,10 +147,10 @@ func TestListRecordingsFilters(t *testing.T) {
 	f.seed(t, "long", at.Add(2*time.Hour), func(r *corerecordings.ChunkRow) { r.LastEventAt = r.FirstEventAt.Add(10 * time.Minute) })
 	f.seed(t, "checkout", at.Add(3*time.Hour), func(r *corerecordings.ChunkRow) { r.PageURL = "https://shop.example/Checkout?step=2" })
 
-	require.Equal(t, []string{uid("rage")}, ids(f.list(t, &recordingsv1.RecordingFilter{RageClicks: proto.Bool(true)})))
-	require.Equal(t, []string{uid("long")}, ids(f.list(t, &recordingsv1.RecordingFilter{MinDurationMs: proto.Int64(5 * 60 * 1000)})))
-	require.Equal(t, []string{uid("checkout")}, ids(f.list(t, &recordingsv1.RecordingFilter{PageContains: proto.String("checkout")})))
-	require.Equal(t, []string{uid("long")}, ids(f.list(t, &recordingsv1.RecordingFilter{DistinctId: proto.String("user-long")})))
+	require.Equal(t, []string{uid("rage")}, ids(f.list(t, recordingsv1.RecordingFilter_builder{RageClicks: proto.Bool(true)}.Build())))
+	require.Equal(t, []string{uid("long")}, ids(f.list(t, recordingsv1.RecordingFilter_builder{MinDurationMs: proto.Int64(5 * 60 * 1000)}.Build())))
+	require.Equal(t, []string{uid("checkout")}, ids(f.list(t, recordingsv1.RecordingFilter_builder{PageContains: proto.String("checkout")}.Build())))
+	require.Equal(t, []string{uid("long")}, ids(f.list(t, recordingsv1.RecordingFilter_builder{DistinctId: proto.String("user-long")}.Build())))
 }
 
 func TestListRecordingsPagesNewestFirst(t *testing.T) {
@@ -165,9 +165,9 @@ func TestListRecordingsPagesNewestFirst(t *testing.T) {
 	var got []string
 	token := ""
 	for range 4 {
-		resp, err := f.srv.ListRecordings(asMember(), connect.NewRequest(&recordingsv1.ListRecordingsRequest{
+		resp, err := f.srv.ListRecordings(asMember(), connect.NewRequest(recordingsv1.ListRecordingsRequest_builder{
 			PageSize: proto.Int32(2), PageToken: proto.String(token),
-		}))
+		}.Build()))
 		require.NoError(t, err)
 		got = append(got, ids(resp.Msg.GetRecordings())...)
 		token = resp.Msg.GetNextPageToken()
@@ -184,7 +184,7 @@ func TestListRecordingsRefusesABadPageToken(t *testing.T) {
 	}
 	f := newFixture(t, entitlement.Entitlement{}, true)
 	for _, token := range []string{"not base64!", "e30", corerecordings.Cursor{SessionID: "not-a-uuid"}.Encode()} {
-		_, err := f.srv.ListRecordings(asMember(), connect.NewRequest(&recordingsv1.ListRecordingsRequest{PageToken: proto.String(token)}))
+		_, err := f.srv.ListRecordings(asMember(), connect.NewRequest(recordingsv1.ListRecordingsRequest_builder{PageToken: proto.String(token)}.Build()))
 		require.Equal(t, connect.CodeInvalidArgument, codeOf(err), token)
 	}
 }
@@ -203,7 +203,7 @@ func TestGetSessionRecordingStreamsOldestFirst(t *testing.T) {
 	})
 	f.seed(t, "s1", start, func(r *corerecordings.ChunkRow) { r.Seq = 1; r.PageURL = "" })
 
-	resp, err := f.srv.GetSessionRecording(asMember(), connect.NewRequest(&recordingsv1.GetSessionRecordingRequest{SessionId: proto.String(uid("s1"))}))
+	resp, err := f.srv.GetSessionRecording(asMember(), connect.NewRequest(recordingsv1.GetSessionRecordingRequest_builder{SessionId: proto.String(uid("s1"))}.Build()))
 	require.NoError(t, err)
 	streams := resp.Msg.GetStreams()
 	require.Len(t, streams, 2)
@@ -227,16 +227,16 @@ func TestGetRecordingChunksCapsAt4MiB(t *testing.T) {
 		require.NoError(t, f.s3.Store.Put(context.Background(), corerecordings.ChunkKey(start, "proj1", uid("s1"), uid("s1/t1"), seq), big))
 	}
 
-	req := &recordingsv1.GetRecordingChunksRequest{
+	req := recordingsv1.GetRecordingChunksRequest_builder{
 		SessionId: proto.String(uid("s1")), StreamId: proto.String(uid("s1/t1")), FromSeq: proto.Uint32(0), ToSeq: proto.Uint32(2),
-	}
+	}.Build()
 	resp, err := f.srv.GetRecordingChunks(asMember(), connect.NewRequest(req))
 	require.NoError(t, err)
 	require.Len(t, resp.Msg.GetChunks(), 2)
 	require.Equal(t, uint32(2), resp.Msg.GetNextSeq())
 	require.False(t, resp.Msg.GetDone())
 
-	req.FromSeq = proto.Uint32(2)
+	req.SetFromSeq(2)
 	resp, err = f.srv.GetRecordingChunks(asMember(), connect.NewRequest(req))
 	require.NoError(t, err)
 	require.Len(t, resp.Msg.GetChunks(), 1)
@@ -249,9 +249,9 @@ func TestStorageReadsWithoutStorage(t *testing.T) {
 	}
 	f := newFixture(t, entitlement.Entitlement{}, false)
 
-	_, err := f.srv.GetRecordingChunks(asMember(), connect.NewRequest(&recordingsv1.GetRecordingChunksRequest{
+	_, err := f.srv.GetRecordingChunks(asMember(), connect.NewRequest(recordingsv1.GetRecordingChunksRequest_builder{
 		SessionId: proto.String(uid("s1")), StreamId: proto.String(uid("t1")),
-	}))
+	}.Build()))
 	require.Equal(t, connect.CodeFailedPrecondition, codeOf(err))
 
 	status, err := f.srv.GetRecordingStatus(asMember(), connect.NewRequest(&recordingsv1.GetRecordingStatusRequest{}))
@@ -314,5 +314,5 @@ func TestGetRecordingEstimateCountsConsentedWebSessionsOfTheMinimum(t *testing.T
 
 	resp, err := f.srv.GetRecordingEstimate(asMember(), connect.NewRequest(&recordingsv1.GetRecordingEstimateRequest{}))
 	require.NoError(t, err)
-	require.Equal(t, int64(1), resp.Msg.GetSessionsLast_30Days())
+	require.Equal(t, int64(1), resp.Msg.GetRecentSessions())
 }

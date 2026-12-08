@@ -18,7 +18,7 @@ import (
 
 func indexed(session, stream string, seq uint32, counted bool) *workerrecordingsv1.ChunkIndexed {
 	start := time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC)
-	return &workerrecordingsv1.ChunkIndexed{
+	return workerrecordingsv1.ChunkIndexed_builder{
 		ProjectId:        proto.String("proj1"),
 		OrgId:            proto.String("org1"),
 		SessionId:        proto.String(uid(session)),
@@ -31,7 +31,7 @@ func indexed(session, stream string, seq uint32, counted bool) *workerrecordings
 		LastEventAt:      timestamppb.New(start.Add(10 * time.Second)),
 		Counted:          proto.Bool(counted),
 		ReceivedAt:       timestamppb.New(start.Add(time.Minute)),
-	}
+	}.Build()
 }
 
 func jetStream(t *testing.T) jetstream.JetStream {

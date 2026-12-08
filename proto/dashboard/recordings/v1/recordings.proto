@@ -1,9 +1,15 @@
-edition = "2023";
+edition = "2024";
 package dashboard.recordings.v1;
 
 import "buf/validate/validate.proto";
 import "common/v1/recording.proto";
 import "google/protobuf/timestamp.proto";
+import option "google/protobuf/cpp_features.proto";
+
+option features.default_symbol_visibility = STRICT;
+option features.enforce_naming_style = STYLE2026;
+option features.(pb.cpp).string_type = STRING;
+option features.(pb.cpp).enum_name_uses_string_view = false;
 
 option go_package = "github.com/pug-sh/pug/internal/gen/proto/dashboard/recordings/v1;recordingsv1";
 
@@ -24,10 +30,10 @@ service RecordingsService {
   rpc GetRecordingEstimate(GetRecordingEstimateRequest) returns (GetRecordingEstimateResponse) {}
 }
 
-message GetRecordingStatusRequest {}
+export message GetRecordingStatusRequest {}
 
 // Why replay isn't available.
-enum Unavailable {
+export enum Unavailable {
   UNAVAILABLE_UNSPECIFIED = 0;
   // The server has no file storage configured.
   UNAVAILABLE_NO_STORAGE = 1;
@@ -35,7 +41,7 @@ enum Unavailable {
   UNAVAILABLE_ORG_NOT_ENABLED = 2;
 }
 
-message GetRecordingStatusResponse {
+export message GetRecordingStatusResponse {
   bool available = 1;
   // Set when available is false.
   Unavailable reason = 2;
@@ -48,7 +54,7 @@ message GetRecordingStatusResponse {
   int64 project_used_flagged = 6;
 }
 
-message RecordingFilter {
+export message RecordingFilter {
   // Only sessions with a rage click.
   bool rage_clicks = 1;
   // Only sessions with a dead click.
@@ -63,7 +69,7 @@ message RecordingFilter {
   bool include_bots = 8;
 }
 
-message ListRecordingsRequest {
+export message ListRecordingsRequest {
   RecordingFilter filter = 1;
   int32 page_size = 2 [(buf.validate.field).int32 = {
     gte: 0
@@ -73,7 +79,7 @@ message ListRecordingsRequest {
   string page_token = 3 [(buf.validate.field).string.max_len = 512];
 }
 
-message RecordingSummary {
+export message RecordingSummary {
   string session_id = 1;
   string distinct_id = 2;
   google.protobuf.Timestamp started_at = 3;
@@ -91,12 +97,12 @@ message RecordingSummary {
   bool bot = 13;
 }
 
-message ListRecordingsResponse {
+export message ListRecordingsResponse {
   repeated RecordingSummary recordings = 1;
   string next_page_token = 2;
 }
 
-message GetSessionRecordingRequest {
+export message GetSessionRecordingRequest {
   string session_id = 1 [
     (buf.validate.field).required = true,
     (buf.validate.field).string.uuid = true
@@ -104,7 +110,7 @@ message GetSessionRecordingRequest {
 }
 
 // One page load in one tab.
-message RecordingStream {
+export message RecordingStream {
   string stream_id = 1;
   google.protobuf.Timestamp started_at = 2;
   google.protobuf.Timestamp ended_at = 3;
@@ -114,7 +120,7 @@ message RecordingStream {
   int64 bytes = 7;
 }
 
-message GetSessionRecordingResponse {
+export message GetSessionRecordingResponse {
   // Oldest first. Empty when the session wasn't recorded.
   repeated RecordingStream streams = 1;
   // Whether the session counts as a recording. An uncounted session is shorter
@@ -122,7 +128,7 @@ message GetSessionRecordingResponse {
   bool counted = 2;
 }
 
-message GetRecordingChunksRequest {
+export message GetRecordingChunksRequest {
   option (buf.validate.message).cel = {
     id: "get_recording_chunks.seq_order"
     message: "to_seq must not be before from_seq"
@@ -141,7 +147,7 @@ message GetRecordingChunksRequest {
   uint32 to_seq = 4 [(buf.validate.field).uint32.lte = 100000];
 }
 
-message RecordingChunk {
+export message RecordingChunk {
   uint32 seq = 1;
   // The chunk as uploaded: a gzip-compressed JSON array of the recorder's events.
   bytes data = 2;
@@ -149,7 +155,7 @@ message RecordingChunk {
   google.protobuf.Timestamp last_event_at = 4;
 }
 
-message GetRecordingChunksResponse {
+export message GetRecordingChunksResponse {
   // In seq order. A seq with no stored chunk is skipped.
   repeated RecordingChunk chunks = 1;
   // Where the next call starts when done is false.
@@ -157,10 +163,10 @@ message GetRecordingChunksResponse {
   bool done = 3;
 }
 
-message GetRecordingEstimateRequest {}
+export message GetRecordingEstimateRequest {}
 
-message GetRecordingEstimateResponse {
+export message GetRecordingEstimateResponse {
   // Sessions in the last 30 days with tracking consent, not from a bot, on the
   // web, and at least the project's minimum length.
-  int64 sessions_last_30_days = 1;
+  int64 recent_sessions = 1;
 }

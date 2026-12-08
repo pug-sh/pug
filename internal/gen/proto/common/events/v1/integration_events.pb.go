@@ -11,7 +11,6 @@ import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
-	sync "sync"
 	unsafe "unsafe"
 )
 
@@ -23,11 +22,13 @@ const (
 )
 
 type IntegrationConnectedProperties struct {
-	state           protoimpl.MessageState `protogen:"open.v1"`
-	IntegrationId   *string                `protobuf:"bytes,1,opt,name=integration_id,json=integrationId" json:"integration_id,omitempty"`
-	IntegrationType *string                `protobuf:"bytes,2,opt,name=integration_type,json=integrationType" json:"integration_type,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	state                      protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_IntegrationId   *string                `protobuf:"bytes,1,opt,name=integration_id,json=integrationId"`
+	xxx_hidden_IntegrationType *string                `protobuf:"bytes,2,opt,name=integration_type,json=integrationType"`
+	XXX_raceDetectHookData     protoimpl.RaceDetectHookData
+	XXX_presence               [1]uint32
+	unknownFields              protoimpl.UnknownFields
+	sizeCache                  protoimpl.SizeCache
 }
 
 func (x *IntegrationConnectedProperties) Reset() {
@@ -55,32 +56,91 @@ func (x *IntegrationConnectedProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use IntegrationConnectedProperties.ProtoReflect.Descriptor instead.
-func (*IntegrationConnectedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_integration_events_proto_rawDescGZIP(), []int{0}
-}
-
 func (x *IntegrationConnectedProperties) GetIntegrationId() string {
-	if x != nil && x.IntegrationId != nil {
-		return *x.IntegrationId
+	if x != nil {
+		if x.xxx_hidden_IntegrationId != nil {
+			return *x.xxx_hidden_IntegrationId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *IntegrationConnectedProperties) GetIntegrationType() string {
-	if x != nil && x.IntegrationType != nil {
-		return *x.IntegrationType
+	if x != nil {
+		if x.xxx_hidden_IntegrationType != nil {
+			return *x.xxx_hidden_IntegrationType
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *IntegrationConnectedProperties) SetIntegrationId(v string) {
+	x.xxx_hidden_IntegrationId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *IntegrationConnectedProperties) SetIntegrationType(v string) {
+	x.xxx_hidden_IntegrationType = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *IntegrationConnectedProperties) HasIntegrationId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *IntegrationConnectedProperties) HasIntegrationType() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *IntegrationConnectedProperties) ClearIntegrationId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_IntegrationId = nil
+}
+
+func (x *IntegrationConnectedProperties) ClearIntegrationType() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_IntegrationType = nil
+}
+
+type IntegrationConnectedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	IntegrationId   *string
+	IntegrationType *string
+}
+
+func (b0 IntegrationConnectedProperties_builder) Build() *IntegrationConnectedProperties {
+	m0 := &IntegrationConnectedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.IntegrationId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_IntegrationId = b.IntegrationId
+	}
+	if b.IntegrationType != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_IntegrationType = b.IntegrationType
+	}
+	return m0
+}
+
 type IntegrationDisconnectedProperties struct {
-	state           protoimpl.MessageState `protogen:"open.v1"`
-	IntegrationId   *string                `protobuf:"bytes,1,opt,name=integration_id,json=integrationId" json:"integration_id,omitempty"`
-	IntegrationType *string                `protobuf:"bytes,2,opt,name=integration_type,json=integrationType" json:"integration_type,omitempty"`
-	Reason          *string                `protobuf:"bytes,3,opt,name=reason" json:"reason,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	state                      protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_IntegrationId   *string                `protobuf:"bytes,1,opt,name=integration_id,json=integrationId"`
+	xxx_hidden_IntegrationType *string                `protobuf:"bytes,2,opt,name=integration_type,json=integrationType"`
+	xxx_hidden_Reason          *string                `protobuf:"bytes,3,opt,name=reason"`
+	XXX_raceDetectHookData     protoimpl.RaceDetectHookData
+	XXX_presence               [1]uint32
+	unknownFields              protoimpl.UnknownFields
+	sizeCache                  protoimpl.SizeCache
 }
 
 func (x *IntegrationDisconnectedProperties) Reset() {
@@ -108,30 +168,112 @@ func (x *IntegrationDisconnectedProperties) ProtoReflect() protoreflect.Message 
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use IntegrationDisconnectedProperties.ProtoReflect.Descriptor instead.
-func (*IntegrationDisconnectedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_integration_events_proto_rawDescGZIP(), []int{1}
-}
-
 func (x *IntegrationDisconnectedProperties) GetIntegrationId() string {
-	if x != nil && x.IntegrationId != nil {
-		return *x.IntegrationId
+	if x != nil {
+		if x.xxx_hidden_IntegrationId != nil {
+			return *x.xxx_hidden_IntegrationId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *IntegrationDisconnectedProperties) GetIntegrationType() string {
-	if x != nil && x.IntegrationType != nil {
-		return *x.IntegrationType
+	if x != nil {
+		if x.xxx_hidden_IntegrationType != nil {
+			return *x.xxx_hidden_IntegrationType
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *IntegrationDisconnectedProperties) GetReason() string {
-	if x != nil && x.Reason != nil {
-		return *x.Reason
+	if x != nil {
+		if x.xxx_hidden_Reason != nil {
+			return *x.xxx_hidden_Reason
+		}
+		return ""
 	}
 	return ""
+}
+
+func (x *IntegrationDisconnectedProperties) SetIntegrationId(v string) {
+	x.xxx_hidden_IntegrationId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
+}
+
+func (x *IntegrationDisconnectedProperties) SetIntegrationType(v string) {
+	x.xxx_hidden_IntegrationType = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+}
+
+func (x *IntegrationDisconnectedProperties) SetReason(v string) {
+	x.xxx_hidden_Reason = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 3)
+}
+
+func (x *IntegrationDisconnectedProperties) HasIntegrationId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *IntegrationDisconnectedProperties) HasIntegrationType() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *IntegrationDisconnectedProperties) HasReason() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *IntegrationDisconnectedProperties) ClearIntegrationId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_IntegrationId = nil
+}
+
+func (x *IntegrationDisconnectedProperties) ClearIntegrationType() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_IntegrationType = nil
+}
+
+func (x *IntegrationDisconnectedProperties) ClearReason() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_Reason = nil
+}
+
+type IntegrationDisconnectedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	IntegrationId   *string
+	IntegrationType *string
+	Reason          *string
+}
+
+func (b0 IntegrationDisconnectedProperties_builder) Build() *IntegrationDisconnectedProperties {
+	m0 := &IntegrationDisconnectedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.IntegrationId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
+		x.xxx_hidden_IntegrationId = b.IntegrationId
+	}
+	if b.IntegrationType != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
+		x.xxx_hidden_IntegrationType = b.IntegrationType
+	}
+	if b.Reason != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 3)
+		x.xxx_hidden_Reason = b.Reason
+	}
+	return m0
 }
 
 var File_common_events_v1_integration_events_proto protoreflect.FileDescriptor
@@ -145,19 +287,7 @@ const file_common_events_v1_integration_events_proto_rawDesc = "" +
 	"!IntegrationDisconnectedProperties\x12%\n" +
 	"\x0eintegration_id\x18\x01 \x01(\tR\rintegrationId\x121\n" +
 	"\x10integration_type\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x0fintegrationType\x12\x16\n" +
-	"\x06reason\x18\x03 \x01(\tR\x06reason:\x1c\x82\xb5\x18\x18integration_disconnectedBJZHgithub.com/pug-sh/pug/internal/gen/proto/common/events/v1;commoneventsv1b\beditionsp\xe8\a"
-
-var (
-	file_common_events_v1_integration_events_proto_rawDescOnce sync.Once
-	file_common_events_v1_integration_events_proto_rawDescData []byte
-)
-
-func file_common_events_v1_integration_events_proto_rawDescGZIP() []byte {
-	file_common_events_v1_integration_events_proto_rawDescOnce.Do(func() {
-		file_common_events_v1_integration_events_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_common_events_v1_integration_events_proto_rawDesc), len(file_common_events_v1_integration_events_proto_rawDesc)))
-	})
-	return file_common_events_v1_integration_events_proto_rawDescData
-}
+	"\x06reason\x18\x03 \x01(\tR\x06reason:\x1c\x82\xb5\x18\x18integration_disconnectedBTZHgithub.com/pug-sh/pug/internal/gen/proto/common/events/v1;commoneventsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_common_events_v1_integration_events_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
 var file_common_events_v1_integration_events_proto_goTypes = []any{

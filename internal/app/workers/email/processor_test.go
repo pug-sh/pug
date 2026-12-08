@@ -42,15 +42,13 @@ func TestProcessorMagicLinkIdempotencyKeyIsStableOnRetry(t *testing.T) {
 		t.Fatalf("NewService: %v", err)
 	}
 	processor := NewProcessor(nil, mailer)
-	data, err := proto.Marshal(&emailworkerv1.EmailJob{
+	data, err := proto.Marshal(emailworkerv1.EmailJob_builder{
 		DispatchId: proto.String("dispatch-1"),
-		Payload: &emailworkerv1.EmailJob_MagicLink{
-			MagicLink: &emailworkerv1.MagicLinkPayload{
-				Email: proto.String("retry@example.com"),
-				Token: proto.String("stable-token"),
-			},
-		},
-	})
+		MagicLink: emailworkerv1.MagicLinkPayload_builder{
+			Email: proto.String("retry@example.com"),
+			Token: proto.String("stable-token"),
+		}.Build(),
+	}.Build())
 	if err != nil {
 		t.Fatalf("proto.Marshal: %v", err)
 	}
@@ -76,23 +74,21 @@ func TestProcessorMagicLinkIdempotencyKeyIsStableOnRetry(t *testing.T) {
 
 // inviteJob builds an invite job carrying dispatchID, for the key tests below.
 func inviteJob(dispatchID string) *emailworkerv1.EmailJob {
-	return &emailworkerv1.EmailJob{
+	return emailworkerv1.EmailJob_builder{
 		DispatchId: proto.String(dispatchID),
-		Payload: &emailworkerv1.EmailJob_OrgMemberInvite{
-			OrgMemberInvite: &emailworkerv1.OrgMemberInvitePayload{
-				Email:        proto.String("invitee@example.com"),
-				InvitationId: proto.String("invite-1"),
-				Token:        proto.String("a-token"),
-			},
-		},
-	}
+		OrgMemberInvite: emailworkerv1.OrgMemberInvitePayload_builder{
+			Email:        proto.String("invitee@example.com"),
+			InvitationId: proto.String("invite-1"),
+			Token:        proto.String("a-token"),
+		}.Build(),
+	}.Build()
 }
 
 // inviteJobWithoutDispatchID builds the same job with the field unset, so
 // protovalidate's `required` has-bit check is what rejects it.
 func inviteJobWithoutDispatchID() *emailworkerv1.EmailJob {
 	job := inviteJob("")
-	job.DispatchId = nil
+	job.ClearDispatchId()
 	return job
 }
 
@@ -126,7 +122,7 @@ func TestIdempotencyKeyRejectsBlankDispatchID(t *testing.T) {
 }
 
 // TestProcessorRejectsJobWithoutDispatchID pins that an unusable dispatch id is
-// rejected before any send — validation runs ahead of the mailer, so a nil
+// rejected before any send: validation runs ahead of the mailer, so a nil
 // mailer is enough to prove nothing was sent.
 //
 // Two guards, not one: protovalidate's `required` catches an absent id, but
@@ -164,15 +160,13 @@ func TestProcessorPermanentProviderErrorMapsToDLQ(t *testing.T) {
 		t.Fatalf("NewService: %v", err)
 	}
 	processor := NewProcessor(nil, mailer)
-	data, err := proto.Marshal(&emailworkerv1.EmailJob{
+	data, err := proto.Marshal(emailworkerv1.EmailJob_builder{
 		DispatchId: proto.String("dispatch-1"),
-		Payload: &emailworkerv1.EmailJob_MagicLink{
-			MagicLink: &emailworkerv1.MagicLinkPayload{
-				Email: proto.String("test@example.com"),
-				Token: proto.String("magic-token"),
-			},
-		},
-	})
+		MagicLink: emailworkerv1.MagicLinkPayload_builder{
+			Email: proto.String("test@example.com"),
+			Token: proto.String("magic-token"),
+		}.Build(),
+	}.Build())
 	if err != nil {
 		t.Fatalf("proto.Marshal: %v", err)
 	}
@@ -224,16 +218,14 @@ func TestProcessorOrgInviteMissingInvitationIsPermanent(t *testing.T) {
 		t.Fatalf("NewService: %v", err)
 	}
 	processor := NewProcessor(dbread.New(db.PgW), mailer)
-	data, err := proto.Marshal(&emailworkerv1.EmailJob{
+	data, err := proto.Marshal(emailworkerv1.EmailJob_builder{
 		DispatchId: proto.String("dispatch-1"),
-		Payload: &emailworkerv1.EmailJob_OrgMemberInvite{
-			OrgMemberInvite: &emailworkerv1.OrgMemberInvitePayload{
-				Email:        proto.String("ghost@example.com"),
-				InvitationId: proto.String("does-not-exist"),
-				Token:        proto.String("any-token"),
-			},
-		},
-	})
+		OrgMemberInvite: emailworkerv1.OrgMemberInvitePayload_builder{
+			Email:        proto.String("ghost@example.com"),
+			InvitationId: proto.String("does-not-exist"),
+			Token:        proto.String("any-token"),
+		}.Build(),
+	}.Build())
 	if err != nil {
 		t.Fatalf("proto.Marshal: %v", err)
 	}
@@ -293,16 +285,14 @@ func TestProcessorOrgInviteLoadsInvitationContext(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateOrgInvitation: %v", err)
 	}
-	data, err := proto.Marshal(&emailworkerv1.EmailJob{
+	data, err := proto.Marshal(emailworkerv1.EmailJob_builder{
 		DispatchId: proto.String("dispatch-1"),
-		Payload: &emailworkerv1.EmailJob_OrgMemberInvite{
-			OrgMemberInvite: &emailworkerv1.OrgMemberInvitePayload{
-				Email:        proto.String(inv.Email),
-				InvitationId: proto.String(inv.ID),
-				Token:        proto.String("invite-token"),
-			},
-		},
-	})
+		OrgMemberInvite: emailworkerv1.OrgMemberInvitePayload_builder{
+			Email:        proto.String(inv.Email),
+			InvitationId: proto.String(inv.ID),
+			Token:        proto.String("invite-token"),
+		}.Build(),
+	}.Build())
 	if err != nil {
 		t.Fatalf("proto.Marshal: %v", err)
 	}

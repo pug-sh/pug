@@ -17,14 +17,14 @@ import (
 // the FCM service-account key, whose field Project reserves: Get and BatchGet
 // serve this message to every org role, viewers included.
 func roToRPCMsg(p dbread.Project) *projectsv1.Project {
-	return &projectsv1.Project{
+	return projectsv1.Project_builder{
 		DefaultTheme:      proto.String(p.DefaultTheme),
 		DisplayName:       proto.String(p.DisplayName),
 		Id:                proto.String(p.ID),
 		OrgId:             proto.String(p.OrgID),
 		ReportingTimezone: proto.String(p.ReportingTimezone),
 		Recording:         recordingToRPCMsg(p),
-	}
+	}.Build()
 }
 
 // recordingToRPCMsg is the project's session replay settings. The triggers column
@@ -35,14 +35,14 @@ func recordingToRPCMsg(p dbread.Project) *projectsv1.RecordingSettings {
 	if err != nil {
 		triggers = &commonv1.RecordingTriggers{}
 	}
-	return &projectsv1.RecordingSettings{
+	return projectsv1.RecordingSettings_builder{
 		Enabled:       proto.Bool(p.RecordingEnabled),
 		Share:         proto.Float64(p.RecordingShare),
 		MinDurationMs: proto.Int32(p.RecordingMinDurationMs),
 		MonthlyCap:    proto.Int64(p.RecordingMonthlyCap),
 		MaskAllText:   proto.Bool(p.RecordingMaskAllText),
 		Triggers:      triggers,
-	}
+	}.Build()
 }
 
 // wToRPCMsg converts a write model to RPC message. dbread.Project and
@@ -84,15 +84,15 @@ func kindFromRPCEnum(kind projectsv1.ApiKeyKind) (coreprojects.Kind, bool) {
 // populated only for a public key: a private key's token is a digest, so there is
 // nothing to return but the mask.
 func apiKeyToRPCMsg(k dbread.ApiKey) *projectsv1.ApiKey {
-	msg := &projectsv1.ApiKey{
+	msg := projectsv1.ApiKey_builder{
 		CreateTime:  timestamppb.New(k.CreateTime.Time),
 		DisplayName: proto.String(k.DisplayName),
 		Id:          proto.String(k.ID),
 		Kind:        kindToRPCEnum(k.Kind).Enum(),
 		Masked:      proto.String(k.Masked),
-	}
+	}.Build()
 	if coreprojects.Kind(k.Kind) == coreprojects.KindPublic {
-		msg.Key = proto.String(k.Token)
+		msg.SetKey(k.Token)
 	}
 	return msg
 }

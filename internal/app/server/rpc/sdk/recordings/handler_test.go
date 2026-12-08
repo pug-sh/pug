@@ -126,7 +126,7 @@ func asProject(p *dbread.Project) context.Context {
 
 func (f *fixture) upload(session, stream string, seq uint32, span time.Duration) *connect.Request[sdkrecordingsv1.UploadRequest] {
 	first := f.start.Add(time.Duration(seq) * 10 * time.Second)
-	req := connect.NewRequest(&sdkrecordingsv1.UploadRequest{
+	req := connect.NewRequest(sdkrecordingsv1.UploadRequest_builder{
 		SessionId:        proto.String(uid(session)),
 		StreamId:         proto.String(uid(stream)),
 		Seq:              proto.Uint32(seq),
@@ -139,7 +139,7 @@ func (f *fixture) upload(session, stream string, seq uint32, span time.Duration)
 		Platform:         commonv1.RecordingPlatform_RECORDING_PLATFORM_WEB.Enum(),
 		Trigger:          commonv1.RecordingTrigger_RECORDING_TRIGGER_SHARE.Enum(),
 		Data:             []byte("gzip bytes"),
-	})
+	}.Build())
 	req.Header().Set("User-Agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
 	return req
 }
@@ -209,7 +209,7 @@ func TestGetSettingsHidesWhy(t *testing.T) {
 	require.InDelta(t, 1.0, on.Msg.GetShare(), 1e-9)
 	require.Equal(t, int32(10000), on.Msg.GetMinDurationMs())
 
-	off := &sdkrecordingsv1.GetSettingsResponse{Enabled: proto.Bool(false)}
+	off := sdkrecordingsv1.GetSettingsResponse_builder{Enabled: proto.Bool(false)}.Build()
 
 	switchedOff := project()
 	switchedOff.RecordingEnabled = false
@@ -243,7 +243,7 @@ func TestCrawlerRefusedOnWebOnly(t *testing.T) {
 	require.Equal(t, connect.CodePermissionDenied, codeOf(err))
 
 	app := f.upload("s2", "t1", 0, 12*time.Second)
-	app.Msg.Platform = commonv1.RecordingPlatform_RECORDING_PLATFORM_APP.Enum()
+	app.Msg.SetPlatform(commonv1.RecordingPlatform_RECORDING_PLATFORM_APP)
 	app.Header().Set("User-Agent", "Dart/3.5 (dart:io)")
 	_, err = f.srv.Upload(asProject(project()), app)
 	require.NoError(t, err)

@@ -15,7 +15,7 @@ import (
 
 func validUpload() *sdkrecordingsv1.UploadRequest {
 	now := time.Now()
-	return &sdkrecordingsv1.UploadRequest{
+	return sdkrecordingsv1.UploadRequest_builder{
 		SessionId:        proto.String("0193b1a2-7c3d-7e4f-8a5b-6c7d8e9f0a1b"),
 		StreamId:         proto.String("0193b1a2-7c3d-7e4f-8a5b-6c7d8e9f0a1c"),
 		Seq:              proto.Uint32(0),
@@ -27,7 +27,7 @@ func validUpload() *sdkrecordingsv1.UploadRequest {
 		Platform:         commonv1.RecordingPlatform_RECORDING_PLATFORM_WEB.Enum(),
 		Trigger:          commonv1.RecordingTrigger_RECORDING_TRIGGER_SHARE.Enum(),
 		Data:             []byte{1},
-	}
+	}.Build()
 }
 
 func TestUploadRequestRules(t *testing.T) {
@@ -36,20 +36,21 @@ func TestUploadRequestRules(t *testing.T) {
 	require.NoError(t, v.Validate(validUpload()))
 
 	for name, mutate := range map[string]func(*sdkrecordingsv1.UploadRequest){
-		"session id not uuid": func(r *sdkrecordingsv1.UploadRequest) { r.SessionId = proto.String("../x") },
-		"stream id not uuid":  func(r *sdkrecordingsv1.UploadRequest) { r.StreamId = proto.String("a/b") },
-		"chunk over 1 MiB":    func(r *sdkrecordingsv1.UploadRequest) { r.Data = make([]byte, 1048577) },
-		"empty chunk":         func(r *sdkrecordingsv1.UploadRequest) { r.Data = nil },
+		"session id not uuid": func(r *sdkrecordingsv1.UploadRequest) { r.SetSessionId("../x") },
+		"stream id not uuid":  func(r *sdkrecordingsv1.UploadRequest) { r.SetStreamId("a/b") },
+		"chunk over 1 MiB":    func(r *sdkrecordingsv1.UploadRequest) { r.SetData(make([]byte, 1048577)) },
+		"missing chunk":       func(r *sdkrecordingsv1.UploadRequest) { r.ClearData() },
+		"empty chunk":         func(r *sdkrecordingsv1.UploadRequest) { r.SetData([]byte{}) },
 		"session older than 48h": func(r *sdkrecordingsv1.UploadRequest) {
-			r.SessionStartedAt = timestamppb.New(time.Now().Add(-49 * time.Hour))
+			r.SetSessionStartedAt(timestamppb.New(time.Now().Add(-49 * time.Hour)))
 		},
 		"last before first": func(r *sdkrecordingsv1.UploadRequest) {
-			r.LastEventAt = timestamppb.New(r.GetFirstEventAt().AsTime().Add(-time.Second))
+			r.SetLastEventAt(timestamppb.New(r.GetFirstEventAt().AsTime().Add(-time.Second)))
 		},
 		"platform unspecified": func(r *sdkrecordingsv1.UploadRequest) {
-			r.Platform = commonv1.RecordingPlatform_RECORDING_PLATFORM_UNSPECIFIED.Enum()
+			r.SetPlatform(commonv1.RecordingPlatform_RECORDING_PLATFORM_UNSPECIFIED)
 		},
-		"reserved cookieless id": func(r *sdkrecordingsv1.UploadRequest) { r.DistinctId = proto.String("cookieless-abc") },
+		"reserved cookieless id": func(r *sdkrecordingsv1.UploadRequest) { r.SetDistinctId("cookieless-abc") },
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := proto.Clone(validUpload()).(*sdkrecordingsv1.UploadRequest)

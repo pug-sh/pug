@@ -18,10 +18,10 @@ func TestGetUsageRequest_OrgIDMinLenOnlyAppliesWhenPresent(t *testing.T) {
 	if err := protovalidate.Validate(&usagev1.GetUsageRequest{}); err != nil {
 		t.Fatalf("omitted org_id should be valid: %v", err)
 	}
-	if err := protovalidate.Validate(&usagev1.GetUsageRequest{OrgId: proto.String("")}); err == nil {
+	if err := protovalidate.Validate(usagev1.GetUsageRequest_builder{OrgId: proto.String("")}.Build()); err == nil {
 		t.Fatal("present empty org_id should fail min_len")
 	}
-	if err := protovalidate.Validate(&usagev1.GetUsageRequest{OrgId: proto.String("org1")}); err != nil {
+	if err := protovalidate.Validate(usagev1.GetUsageRequest_builder{OrgId: proto.String("org1")}.Build()); err != nil {
 		t.Fatalf("present org_id should be valid: %v", err)
 	}
 }
@@ -42,13 +42,13 @@ func TestGetUsageRequest_RangeSpanCap(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			req := &usagev1.GetUsageRequest{
+			req := usagev1.GetUsageRequest_builder{
 				OrgId: proto.String("org1"),
-				Range: &commonv1.TimeRange{
+				Range: commonv1.TimeRange_builder{
 					From: timestamppb.New(from),
 					To:   timestamppb.New(from.Add(tt.span)),
-				},
-			}
+				}.Build(),
+			}.Build()
 			err := protovalidate.Validate(req)
 			if tt.ok && err != nil {
 				t.Fatalf("expected valid, got %v", err)
@@ -63,7 +63,7 @@ func TestGetUsageRequest_RangeSpanCap(t *testing.T) {
 // An omitted range means "the current period"; a `has(this.range)` slip in the
 // message-level CEL would make it mandatory.
 func TestGetUsageRequest_OmittedRangeIsValid(t *testing.T) {
-	if err := protovalidate.Validate(&usagev1.GetUsageRequest{OrgId: proto.String("org1")}); err != nil {
+	if err := protovalidate.Validate(usagev1.GetUsageRequest_builder{OrgId: proto.String("org1")}.Build()); err != nil {
 		t.Fatalf("omitted range should be valid: %v", err)
 	}
 }
@@ -71,13 +71,13 @@ func TestGetUsageRequest_OmittedRangeIsValid(t *testing.T) {
 // The handler reads from/to with no ordering check of its own.
 func TestGetUsageRequest_InvertedRangeRejected(t *testing.T) {
 	from := time.Date(2026, 1, 10, 0, 0, 0, 0, time.UTC)
-	req := &usagev1.GetUsageRequest{
+	req := usagev1.GetUsageRequest_builder{
 		OrgId: proto.String("org1"),
-		Range: &commonv1.TimeRange{
+		Range: commonv1.TimeRange_builder{
 			From: timestamppb.New(from),
 			To:   timestamppb.New(from.Add(-24 * time.Hour)),
-		},
-	}
+		}.Build(),
+	}.Build()
 	if err := protovalidate.Validate(req); err == nil {
 		t.Fatal("to before from should fail time_range.from_before_to")
 	}

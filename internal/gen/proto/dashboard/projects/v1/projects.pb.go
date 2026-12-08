@@ -13,7 +13,6 @@ import (
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
-	sync "sync"
 	unsafe "unsafe"
 )
 
@@ -72,16 +71,13 @@ func (x ApiKeyKind) Number() protoreflect.EnumNumber {
 	return protoreflect.EnumNumber(x)
 }
 
-// Deprecated: Use ApiKeyKind.Descriptor instead.
-func (ApiKeyKind) EnumDescriptor() ([]byte, []int) {
-	return file_dashboard_projects_v1_projects_proto_rawDescGZIP(), []int{0}
-}
-
 type BatchGetRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	OrgId         *string                `protobuf:"bytes,1,opt,name=org_id,json=orgId" json:"org_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_OrgId       *string                `protobuf:"bytes,1,opt,name=org_id,json=orgId"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *BatchGetRequest) Reset() {
@@ -109,23 +105,55 @@ func (x *BatchGetRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use BatchGetRequest.ProtoReflect.Descriptor instead.
-func (*BatchGetRequest) Descriptor() ([]byte, []int) {
-	return file_dashboard_projects_v1_projects_proto_rawDescGZIP(), []int{0}
-}
-
 func (x *BatchGetRequest) GetOrgId() string {
-	if x != nil && x.OrgId != nil {
-		return *x.OrgId
+	if x != nil {
+		if x.xxx_hidden_OrgId != nil {
+			return *x.xxx_hidden_OrgId
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *BatchGetRequest) SetOrgId(v string) {
+	x.xxx_hidden_OrgId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 1)
+}
+
+func (x *BatchGetRequest) HasOrgId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *BatchGetRequest) ClearOrgId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_OrgId = nil
+}
+
+type BatchGetRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	OrgId *string
+}
+
+func (b0 BatchGetRequest_builder) Build() *BatchGetRequest {
+	m0 := &BatchGetRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.OrgId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 1)
+		x.xxx_hidden_OrgId = b.OrgId
+	}
+	return m0
+}
+
 type BatchGetResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Projects      []*Project             `protobuf:"bytes,1,rep,name=projects" json:"projects,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state               protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Projects *[]*Project            `protobuf:"bytes,1,rep,name=projects"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *BatchGetResponse) Reset() {
@@ -153,28 +181,42 @@ func (x *BatchGetResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use BatchGetResponse.ProtoReflect.Descriptor instead.
-func (*BatchGetResponse) Descriptor() ([]byte, []int) {
-	return file_dashboard_projects_v1_projects_proto_rawDescGZIP(), []int{1}
-}
-
 func (x *BatchGetResponse) GetProjects() []*Project {
 	if x != nil {
-		return x.Projects
+		if x.xxx_hidden_Projects != nil {
+			return *x.xxx_hidden_Projects
+		}
 	}
 	return nil
 }
 
+func (x *BatchGetResponse) SetProjects(v []*Project) {
+	x.xxx_hidden_Projects = &v
+}
+
+type BatchGetResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Projects []*Project
+}
+
+func (b0 BatchGetResponse_builder) Build() *BatchGetResponse {
+	m0 := &BatchGetResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Projects = &b.Projects
+	return m0
+}
+
 type CreateRequest struct {
-	state       protoimpl.MessageState `protogen:"open.v1"`
-	DisplayName *string                `protobuf:"bytes,1,opt,name=display_name,json=displayName" json:"display_name,omitempty"`
-	OrgId       *string                `protobuf:"bytes,2,opt,name=org_id,json=orgId" json:"org_id,omitempty"`
-	// Optional IANA timezone (e.g. "Asia/Kolkata") captured from the creator's browser
-	// and stored as the project's reporting_timezone. Empty = UTC. A malformed value is
-	// coerced to UTC server-side rather than rejected, so creation never fails on it.
-	ReportingTimezone *string `protobuf:"bytes,3,opt,name=reporting_timezone,json=reportingTimezone" json:"reporting_timezone,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	state                        protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_DisplayName       *string                `protobuf:"bytes,1,opt,name=display_name,json=displayName"`
+	xxx_hidden_OrgId             *string                `protobuf:"bytes,2,opt,name=org_id,json=orgId"`
+	xxx_hidden_ReportingTimezone *string                `protobuf:"bytes,3,opt,name=reporting_timezone,json=reportingTimezone"`
+	XXX_raceDetectHookData       protoimpl.RaceDetectHookData
+	XXX_presence                 [1]uint32
+	unknownFields                protoimpl.UnknownFields
+	sizeCache                    protoimpl.SizeCache
 }
 
 func (x *CreateRequest) Reset() {
@@ -202,37 +244,122 @@ func (x *CreateRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use CreateRequest.ProtoReflect.Descriptor instead.
-func (*CreateRequest) Descriptor() ([]byte, []int) {
-	return file_dashboard_projects_v1_projects_proto_rawDescGZIP(), []int{2}
-}
-
 func (x *CreateRequest) GetDisplayName() string {
-	if x != nil && x.DisplayName != nil {
-		return *x.DisplayName
+	if x != nil {
+		if x.xxx_hidden_DisplayName != nil {
+			return *x.xxx_hidden_DisplayName
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *CreateRequest) GetOrgId() string {
-	if x != nil && x.OrgId != nil {
-		return *x.OrgId
+	if x != nil {
+		if x.xxx_hidden_OrgId != nil {
+			return *x.xxx_hidden_OrgId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *CreateRequest) GetReportingTimezone() string {
-	if x != nil && x.ReportingTimezone != nil {
-		return *x.ReportingTimezone
+	if x != nil {
+		if x.xxx_hidden_ReportingTimezone != nil {
+			return *x.xxx_hidden_ReportingTimezone
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *CreateRequest) SetDisplayName(v string) {
+	x.xxx_hidden_DisplayName = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
+}
+
+func (x *CreateRequest) SetOrgId(v string) {
+	x.xxx_hidden_OrgId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+}
+
+func (x *CreateRequest) SetReportingTimezone(v string) {
+	x.xxx_hidden_ReportingTimezone = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 3)
+}
+
+func (x *CreateRequest) HasDisplayName() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *CreateRequest) HasOrgId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *CreateRequest) HasReportingTimezone() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *CreateRequest) ClearDisplayName() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_DisplayName = nil
+}
+
+func (x *CreateRequest) ClearOrgId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_OrgId = nil
+}
+
+func (x *CreateRequest) ClearReportingTimezone() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_ReportingTimezone = nil
+}
+
+type CreateRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	DisplayName *string
+	OrgId       *string
+	// Optional IANA timezone (e.g. "Asia/Kolkata") captured from the creator's browser
+	// and stored as the project's reporting_timezone. Empty = UTC. A malformed value is
+	// coerced to UTC server-side rather than rejected, so creation never fails on it.
+	ReportingTimezone *string
+}
+
+func (b0 CreateRequest_builder) Build() *CreateRequest {
+	m0 := &CreateRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.DisplayName != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
+		x.xxx_hidden_DisplayName = b.DisplayName
+	}
+	if b.OrgId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
+		x.xxx_hidden_OrgId = b.OrgId
+	}
+	if b.ReportingTimezone != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 3)
+		x.xxx_hidden_ReportingTimezone = b.ReportingTimezone
+	}
+	return m0
+}
+
 type CreateResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Project       *Project               `protobuf:"bytes,1,opt,name=project" json:"project,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state              protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Project *Project               `protobuf:"bytes,1,opt,name=project"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *CreateResponse) Reset() {
@@ -260,20 +387,44 @@ func (x *CreateResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use CreateResponse.ProtoReflect.Descriptor instead.
-func (*CreateResponse) Descriptor() ([]byte, []int) {
-	return file_dashboard_projects_v1_projects_proto_rawDescGZIP(), []int{3}
-}
-
 func (x *CreateResponse) GetProject() *Project {
 	if x != nil {
-		return x.Project
+		return x.xxx_hidden_Project
 	}
 	return nil
 }
 
+func (x *CreateResponse) SetProject(v *Project) {
+	x.xxx_hidden_Project = v
+}
+
+func (x *CreateResponse) HasProject() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Project != nil
+}
+
+func (x *CreateResponse) ClearProject() {
+	x.xxx_hidden_Project = nil
+}
+
+type CreateResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Project *Project
+}
+
+func (b0 CreateResponse_builder) Build() *CreateResponse {
+	m0 := &CreateResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Project = b.Project
+	return m0
+}
+
 type DeleteRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state         protoimpl.MessageState `protogen:"opaque.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -303,13 +454,20 @@ func (x *DeleteRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use DeleteRequest.ProtoReflect.Descriptor instead.
-func (*DeleteRequest) Descriptor() ([]byte, []int) {
-	return file_dashboard_projects_v1_projects_proto_rawDescGZIP(), []int{4}
+type DeleteRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+}
+
+func (b0 DeleteRequest_builder) Build() *DeleteRequest {
+	m0 := &DeleteRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	return m0
 }
 
 type DeleteResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state         protoimpl.MessageState `protogen:"opaque.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -339,13 +497,20 @@ func (x *DeleteResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use DeleteResponse.ProtoReflect.Descriptor instead.
-func (*DeleteResponse) Descriptor() ([]byte, []int) {
-	return file_dashboard_projects_v1_projects_proto_rawDescGZIP(), []int{5}
+type DeleteResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+}
+
+func (b0 DeleteResponse_builder) Build() *DeleteResponse {
+	m0 := &DeleteResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	return m0
 }
 
 type GetRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state         protoimpl.MessageState `protogen:"opaque.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -375,16 +540,23 @@ func (x *GetRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use GetRequest.ProtoReflect.Descriptor instead.
-func (*GetRequest) Descriptor() ([]byte, []int) {
-	return file_dashboard_projects_v1_projects_proto_rawDescGZIP(), []int{6}
+type GetRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+}
+
+func (b0 GetRequest_builder) Build() *GetRequest {
+	m0 := &GetRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	return m0
 }
 
 type GetResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Project       *Project               `protobuf:"bytes,1,opt,name=project" json:"project,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state              protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Project *Project               `protobuf:"bytes,1,opt,name=project"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *GetResponse) Reset() {
@@ -412,36 +584,54 @@ func (x *GetResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use GetResponse.ProtoReflect.Descriptor instead.
-func (*GetResponse) Descriptor() ([]byte, []int) {
-	return file_dashboard_projects_v1_projects_proto_rawDescGZIP(), []int{7}
-}
-
 func (x *GetResponse) GetProject() *Project {
 	if x != nil {
-		return x.Project
+		return x.xxx_hidden_Project
 	}
 	return nil
 }
 
+func (x *GetResponse) SetProject(v *Project) {
+	x.xxx_hidden_Project = v
+}
+
+func (x *GetResponse) HasProject() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Project != nil
+}
+
+func (x *GetResponse) ClearProject() {
+	x.xxx_hidden_Project = nil
+}
+
+type GetResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Project *Project
+}
+
+func (b0 GetResponse_builder) Build() *GetResponse {
+	m0 := &GetResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Project = b.Project
+	return m0
+}
+
 type Project struct {
-	state       protoimpl.MessageState `protogen:"open.v1"`
-	DisplayName *string                `protobuf:"bytes,1,opt,name=display_name,json=displayName" json:"display_name,omitempty"`
-	Id          *string                `protobuf:"bytes,3,opt,name=id" json:"id,omitempty"`
-	OrgId       *string                `protobuf:"bytes,4,opt,name=org_id,json=orgId" json:"org_id,omitempty"`
-	// IANA reporting timezone (e.g. "Asia/Kolkata") used to bucket day/week/month
-	// boundaries for this project's insights and dashboards. UTC reads back as
-	// "Etc/UTC"; an older project may hold "", which names no zone, so its buckets
-	// follow ClickHouse's own zone.
-	ReportingTimezone *string `protobuf:"bytes,7,opt,name=reporting_timezone,json=reportingTimezone" json:"reporting_timezone,omitempty"`
-	// The project's default theme, as a theme reference: a built-in id
-	// ("pug-colourblind") or an https URL of a theme file, either optionally ending
-	// in #light or #dark to pin the mode. Empty = no default.
-	DefaultTheme *string `protobuf:"bytes,8,opt,name=default_theme,json=defaultTheme" json:"default_theme,omitempty"`
-	// The project's session replay settings.
-	Recording     *RecordingSettings `protobuf:"bytes,9,opt,name=recording" json:"recording,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                        protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_DisplayName       *string                `protobuf:"bytes,1,opt,name=display_name,json=displayName"`
+	xxx_hidden_Id                *string                `protobuf:"bytes,3,opt,name=id"`
+	xxx_hidden_OrgId             *string                `protobuf:"bytes,4,opt,name=org_id,json=orgId"`
+	xxx_hidden_ReportingTimezone *string                `protobuf:"bytes,7,opt,name=reporting_timezone,json=reportingTimezone"`
+	xxx_hidden_DefaultTheme      *string                `protobuf:"bytes,8,opt,name=default_theme,json=defaultTheme"`
+	xxx_hidden_Recording         *RecordingSettings     `protobuf:"bytes,9,opt,name=recording"`
+	XXX_raceDetectHookData       protoimpl.RaceDetectHookData
+	XXX_presence                 [1]uint32
+	unknownFields                protoimpl.UnknownFields
+	sizeCache                    protoimpl.SizeCache
 }
 
 func (x *Project) Reset() {
@@ -469,68 +659,224 @@ func (x *Project) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use Project.ProtoReflect.Descriptor instead.
-func (*Project) Descriptor() ([]byte, []int) {
-	return file_dashboard_projects_v1_projects_proto_rawDescGZIP(), []int{8}
-}
-
 func (x *Project) GetDisplayName() string {
-	if x != nil && x.DisplayName != nil {
-		return *x.DisplayName
+	if x != nil {
+		if x.xxx_hidden_DisplayName != nil {
+			return *x.xxx_hidden_DisplayName
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *Project) GetId() string {
-	if x != nil && x.Id != nil {
-		return *x.Id
+	if x != nil {
+		if x.xxx_hidden_Id != nil {
+			return *x.xxx_hidden_Id
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *Project) GetOrgId() string {
-	if x != nil && x.OrgId != nil {
-		return *x.OrgId
+	if x != nil {
+		if x.xxx_hidden_OrgId != nil {
+			return *x.xxx_hidden_OrgId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *Project) GetReportingTimezone() string {
-	if x != nil && x.ReportingTimezone != nil {
-		return *x.ReportingTimezone
+	if x != nil {
+		if x.xxx_hidden_ReportingTimezone != nil {
+			return *x.xxx_hidden_ReportingTimezone
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *Project) GetDefaultTheme() string {
-	if x != nil && x.DefaultTheme != nil {
-		return *x.DefaultTheme
+	if x != nil {
+		if x.xxx_hidden_DefaultTheme != nil {
+			return *x.xxx_hidden_DefaultTheme
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *Project) GetRecording() *RecordingSettings {
 	if x != nil {
-		return x.Recording
+		return x.xxx_hidden_Recording
 	}
 	return nil
+}
+
+func (x *Project) SetDisplayName(v string) {
+	x.xxx_hidden_DisplayName = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 6)
+}
+
+func (x *Project) SetId(v string) {
+	x.xxx_hidden_Id = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 6)
+}
+
+func (x *Project) SetOrgId(v string) {
+	x.xxx_hidden_OrgId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 6)
+}
+
+func (x *Project) SetReportingTimezone(v string) {
+	x.xxx_hidden_ReportingTimezone = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 6)
+}
+
+func (x *Project) SetDefaultTheme(v string) {
+	x.xxx_hidden_DefaultTheme = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 6)
+}
+
+func (x *Project) SetRecording(v *RecordingSettings) {
+	x.xxx_hidden_Recording = v
+}
+
+func (x *Project) HasDisplayName() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *Project) HasId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *Project) HasOrgId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *Project) HasReportingTimezone() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *Project) HasDefaultTheme() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
+func (x *Project) HasRecording() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Recording != nil
+}
+
+func (x *Project) ClearDisplayName() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_DisplayName = nil
+}
+
+func (x *Project) ClearId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Id = nil
+}
+
+func (x *Project) ClearOrgId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_OrgId = nil
+}
+
+func (x *Project) ClearReportingTimezone() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_ReportingTimezone = nil
+}
+
+func (x *Project) ClearDefaultTheme() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_DefaultTheme = nil
+}
+
+func (x *Project) ClearRecording() {
+	x.xxx_hidden_Recording = nil
+}
+
+type Project_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	DisplayName *string
+	Id          *string
+	OrgId       *string
+	// IANA reporting timezone (e.g. "Asia/Kolkata") used to bucket day/week/month
+	// boundaries for this project's insights and dashboards. UTC reads back as
+	// "Etc/UTC"; an older project may hold "", which names no zone, so its buckets
+	// follow ClickHouse's own zone.
+	ReportingTimezone *string
+	// The project's default theme, as a theme reference: a built-in id
+	// ("pug-colourblind") or an https URL of a theme file, either optionally ending
+	// in #light or #dark to pin the mode. Empty = no default.
+	DefaultTheme *string
+	// The project's session replay settings.
+	Recording *RecordingSettings
+}
+
+func (b0 Project_builder) Build() *Project {
+	m0 := &Project{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.DisplayName != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 6)
+		x.xxx_hidden_DisplayName = b.DisplayName
+	}
+	if b.Id != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 6)
+		x.xxx_hidden_Id = b.Id
+	}
+	if b.OrgId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 6)
+		x.xxx_hidden_OrgId = b.OrgId
+	}
+	if b.ReportingTimezone != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 6)
+		x.xxx_hidden_ReportingTimezone = b.ReportingTimezone
+	}
+	if b.DefaultTheme != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 6)
+		x.xxx_hidden_DefaultTheme = b.DefaultTheme
+	}
+	x.xxx_hidden_Recording = b.Recording
+	return m0
 }
 
 // RecordingSettings is a project's session replay settings. Whether replay is
 // available to the project at all is GetRecordingStatus's answer, not this.
 type RecordingSettings struct {
-	state   protoimpl.MessageState `protogen:"open.v1"`
-	Enabled *bool                  `protobuf:"varint,1,opt,name=enabled" json:"enabled,omitempty"`
-	// Share of sessions to record, from 0 to 1.
-	Share *float64 `protobuf:"fixed64,2,opt,name=share" json:"share,omitempty"`
-	// Sessions shorter than this, across all their pages, are not kept.
-	MinDurationMs *int32 `protobuf:"varint,3,opt,name=min_duration_ms,json=minDurationMs" json:"min_duration_ms,omitempty"`
-	// Sessions to record per usage period.
-	MonthlyCap    *int64                `protobuf:"varint,4,opt,name=monthly_cap,json=monthlyCap" json:"monthly_cap,omitempty"`
-	MaskAllText   *bool                 `protobuf:"varint,5,opt,name=mask_all_text,json=maskAllText" json:"mask_all_text,omitempty"`
-	Triggers      *v1.RecordingTriggers `protobuf:"bytes,6,opt,name=triggers" json:"triggers,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                    protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Enabled       bool                   `protobuf:"varint,1,opt,name=enabled"`
+	xxx_hidden_Share         float64                `protobuf:"fixed64,2,opt,name=share"`
+	xxx_hidden_MinDurationMs int32                  `protobuf:"varint,3,opt,name=min_duration_ms,json=minDurationMs"`
+	xxx_hidden_MonthlyCap    int64                  `protobuf:"varint,4,opt,name=monthly_cap,json=monthlyCap"`
+	xxx_hidden_MaskAllText   bool                   `protobuf:"varint,5,opt,name=mask_all_text,json=maskAllText"`
+	xxx_hidden_Triggers      *v1.RecordingTriggers  `protobuf:"bytes,6,opt,name=triggers"`
+	XXX_raceDetectHookData   protoimpl.RaceDetectHookData
+	XXX_presence             [1]uint32
+	unknownFields            protoimpl.UnknownFields
+	sizeCache                protoimpl.SizeCache
 }
 
 func (x *RecordingSettings) Reset() {
@@ -558,69 +904,205 @@ func (x *RecordingSettings) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use RecordingSettings.ProtoReflect.Descriptor instead.
-func (*RecordingSettings) Descriptor() ([]byte, []int) {
-	return file_dashboard_projects_v1_projects_proto_rawDescGZIP(), []int{9}
-}
-
 func (x *RecordingSettings) GetEnabled() bool {
-	if x != nil && x.Enabled != nil {
-		return *x.Enabled
+	if x != nil {
+		return x.xxx_hidden_Enabled
 	}
 	return false
 }
 
 func (x *RecordingSettings) GetShare() float64 {
-	if x != nil && x.Share != nil {
-		return *x.Share
+	if x != nil {
+		return x.xxx_hidden_Share
 	}
 	return 0
 }
 
 func (x *RecordingSettings) GetMinDurationMs() int32 {
-	if x != nil && x.MinDurationMs != nil {
-		return *x.MinDurationMs
+	if x != nil {
+		return x.xxx_hidden_MinDurationMs
 	}
 	return 0
 }
 
 func (x *RecordingSettings) GetMonthlyCap() int64 {
-	if x != nil && x.MonthlyCap != nil {
-		return *x.MonthlyCap
+	if x != nil {
+		return x.xxx_hidden_MonthlyCap
 	}
 	return 0
 }
 
 func (x *RecordingSettings) GetMaskAllText() bool {
-	if x != nil && x.MaskAllText != nil {
-		return *x.MaskAllText
+	if x != nil {
+		return x.xxx_hidden_MaskAllText
 	}
 	return false
 }
 
 func (x *RecordingSettings) GetTriggers() *v1.RecordingTriggers {
 	if x != nil {
-		return x.Triggers
+		return x.xxx_hidden_Triggers
 	}
 	return nil
+}
+
+func (x *RecordingSettings) SetEnabled(v bool) {
+	x.xxx_hidden_Enabled = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 6)
+}
+
+func (x *RecordingSettings) SetShare(v float64) {
+	x.xxx_hidden_Share = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 6)
+}
+
+func (x *RecordingSettings) SetMinDurationMs(v int32) {
+	x.xxx_hidden_MinDurationMs = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 6)
+}
+
+func (x *RecordingSettings) SetMonthlyCap(v int64) {
+	x.xxx_hidden_MonthlyCap = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 6)
+}
+
+func (x *RecordingSettings) SetMaskAllText(v bool) {
+	x.xxx_hidden_MaskAllText = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 6)
+}
+
+func (x *RecordingSettings) SetTriggers(v *v1.RecordingTriggers) {
+	x.xxx_hidden_Triggers = v
+}
+
+func (x *RecordingSettings) HasEnabled() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *RecordingSettings) HasShare() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *RecordingSettings) HasMinDurationMs() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *RecordingSettings) HasMonthlyCap() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *RecordingSettings) HasMaskAllText() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
+func (x *RecordingSettings) HasTriggers() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Triggers != nil
+}
+
+func (x *RecordingSettings) ClearEnabled() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Enabled = false
+}
+
+func (x *RecordingSettings) ClearShare() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Share = 0
+}
+
+func (x *RecordingSettings) ClearMinDurationMs() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_MinDurationMs = 0
+}
+
+func (x *RecordingSettings) ClearMonthlyCap() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_MonthlyCap = 0
+}
+
+func (x *RecordingSettings) ClearMaskAllText() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_MaskAllText = false
+}
+
+func (x *RecordingSettings) ClearTriggers() {
+	x.xxx_hidden_Triggers = nil
+}
+
+type RecordingSettings_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Enabled *bool
+	// Share of sessions to record, from 0 to 1.
+	Share *float64
+	// Sessions shorter than this, across all their pages, are not kept.
+	MinDurationMs *int32
+	// Sessions to record per usage period.
+	MonthlyCap  *int64
+	MaskAllText *bool
+	Triggers    *v1.RecordingTriggers
+}
+
+func (b0 RecordingSettings_builder) Build() *RecordingSettings {
+	m0 := &RecordingSettings{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Enabled != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 6)
+		x.xxx_hidden_Enabled = *b.Enabled
+	}
+	if b.Share != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 6)
+		x.xxx_hidden_Share = *b.Share
+	}
+	if b.MinDurationMs != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 6)
+		x.xxx_hidden_MinDurationMs = *b.MinDurationMs
+	}
+	if b.MonthlyCap != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 6)
+		x.xxx_hidden_MonthlyCap = *b.MonthlyCap
+	}
+	if b.MaskAllText != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 6)
+		x.xxx_hidden_MaskAllText = *b.MaskAllText
+	}
+	x.xxx_hidden_Triggers = b.Triggers
+	return m0
 }
 
 // ApiKey is one of a project's API keys. It never carries a private key's value:
 // only its digest is stored, so CreateApiKey's response is the one and only time
 // a private key is visible.
 type ApiKey struct {
-	state       protoimpl.MessageState `protogen:"open.v1"`
-	CreateTime  *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=create_time,json=createTime" json:"create_time,omitempty"`
-	DisplayName *string                `protobuf:"bytes,2,opt,name=display_name,json=displayName" json:"display_name,omitempty"`
-	Id          *string                `protobuf:"bytes,3,opt,name=id" json:"id,omitempty"`
-	Kind        *ApiKeyKind            `protobuf:"varint,4,opt,name=kind,enum=dashboard.projects.v1.ApiKeyKind" json:"kind,omitempty"`
-	// Full value for a public key; empty for a private key (use `masked` to
-	// identify one of those).
-	Key *string `protobuf:"bytes,5,opt,name=key" json:"key,omitempty"`
-	// Fixed-format hint ("prv_...3f9c") to tell a project's keys apart.
-	Masked        *string `protobuf:"bytes,6,opt,name=masked" json:"masked,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_CreateTime  *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=create_time,json=createTime"`
+	xxx_hidden_DisplayName *string                `protobuf:"bytes,2,opt,name=display_name,json=displayName"`
+	xxx_hidden_Id          *string                `protobuf:"bytes,3,opt,name=id"`
+	xxx_hidden_Kind        ApiKeyKind             `protobuf:"varint,4,opt,name=kind,enum=dashboard.projects.v1.ApiKeyKind"`
+	xxx_hidden_Key         *string                `protobuf:"bytes,5,opt,name=key"`
+	xxx_hidden_Masked      *string                `protobuf:"bytes,6,opt,name=masked"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *ApiKey) Reset() {
@@ -648,55 +1130,206 @@ func (x *ApiKey) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ApiKey.ProtoReflect.Descriptor instead.
-func (*ApiKey) Descriptor() ([]byte, []int) {
-	return file_dashboard_projects_v1_projects_proto_rawDescGZIP(), []int{10}
-}
-
 func (x *ApiKey) GetCreateTime() *timestamppb.Timestamp {
 	if x != nil {
-		return x.CreateTime
+		return x.xxx_hidden_CreateTime
 	}
 	return nil
 }
 
 func (x *ApiKey) GetDisplayName() string {
-	if x != nil && x.DisplayName != nil {
-		return *x.DisplayName
+	if x != nil {
+		if x.xxx_hidden_DisplayName != nil {
+			return *x.xxx_hidden_DisplayName
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ApiKey) GetId() string {
-	if x != nil && x.Id != nil {
-		return *x.Id
+	if x != nil {
+		if x.xxx_hidden_Id != nil {
+			return *x.xxx_hidden_Id
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ApiKey) GetKind() ApiKeyKind {
-	if x != nil && x.Kind != nil {
-		return *x.Kind
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 3) {
+			return x.xxx_hidden_Kind
+		}
 	}
 	return ApiKeyKind_API_KEY_KIND_UNSPECIFIED
 }
 
 func (x *ApiKey) GetKey() string {
-	if x != nil && x.Key != nil {
-		return *x.Key
+	if x != nil {
+		if x.xxx_hidden_Key != nil {
+			return *x.xxx_hidden_Key
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ApiKey) GetMasked() string {
-	if x != nil && x.Masked != nil {
-		return *x.Masked
+	if x != nil {
+		if x.xxx_hidden_Masked != nil {
+			return *x.xxx_hidden_Masked
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *ApiKey) SetCreateTime(v *timestamppb.Timestamp) {
+	x.xxx_hidden_CreateTime = v
+}
+
+func (x *ApiKey) SetDisplayName(v string) {
+	x.xxx_hidden_DisplayName = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 6)
+}
+
+func (x *ApiKey) SetId(v string) {
+	x.xxx_hidden_Id = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 6)
+}
+
+func (x *ApiKey) SetKind(v ApiKeyKind) {
+	x.xxx_hidden_Kind = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 6)
+}
+
+func (x *ApiKey) SetKey(v string) {
+	x.xxx_hidden_Key = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 6)
+}
+
+func (x *ApiKey) SetMasked(v string) {
+	x.xxx_hidden_Masked = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 6)
+}
+
+func (x *ApiKey) HasCreateTime() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_CreateTime != nil
+}
+
+func (x *ApiKey) HasDisplayName() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *ApiKey) HasId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *ApiKey) HasKind() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *ApiKey) HasKey() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
+func (x *ApiKey) HasMasked() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 5)
+}
+
+func (x *ApiKey) ClearCreateTime() {
+	x.xxx_hidden_CreateTime = nil
+}
+
+func (x *ApiKey) ClearDisplayName() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_DisplayName = nil
+}
+
+func (x *ApiKey) ClearId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_Id = nil
+}
+
+func (x *ApiKey) ClearKind() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_Kind = ApiKeyKind_API_KEY_KIND_UNSPECIFIED
+}
+
+func (x *ApiKey) ClearKey() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_Key = nil
+}
+
+func (x *ApiKey) ClearMasked() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 5)
+	x.xxx_hidden_Masked = nil
+}
+
+type ApiKey_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	CreateTime  *timestamppb.Timestamp
+	DisplayName *string
+	Id          *string
+	Kind        *ApiKeyKind
+	// Full value for a public key; empty for a private key (use `masked` to
+	// identify one of those).
+	Key *string
+	// Fixed-format hint ("prv_...3f9c") to tell a project's keys apart.
+	Masked *string
+}
+
+func (b0 ApiKey_builder) Build() *ApiKey {
+	m0 := &ApiKey{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_CreateTime = b.CreateTime
+	if b.DisplayName != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 6)
+		x.xxx_hidden_DisplayName = b.DisplayName
+	}
+	if b.Id != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 6)
+		x.xxx_hidden_Id = b.Id
+	}
+	if b.Kind != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 6)
+		x.xxx_hidden_Kind = *b.Kind
+	}
+	if b.Key != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 6)
+		x.xxx_hidden_Key = b.Key
+	}
+	if b.Masked != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 6)
+		x.xxx_hidden_Masked = b.Masked
+	}
+	return m0
+}
+
 type ListApiKeysRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state         protoimpl.MessageState `protogen:"opaque.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -726,16 +1359,23 @@ func (x *ListApiKeysRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ListApiKeysRequest.ProtoReflect.Descriptor instead.
-func (*ListApiKeysRequest) Descriptor() ([]byte, []int) {
-	return file_dashboard_projects_v1_projects_proto_rawDescGZIP(), []int{11}
+type ListApiKeysRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+}
+
+func (b0 ListApiKeysRequest_builder) Build() *ListApiKeysRequest {
+	m0 := &ListApiKeysRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	return m0
 }
 
 type ListApiKeysResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ApiKeys       []*ApiKey              `protobuf:"bytes,1,rep,name=api_keys,json=apiKeys" json:"api_keys,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state              protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_ApiKeys *[]*ApiKey             `protobuf:"bytes,1,rep,name=api_keys,json=apiKeys"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *ListApiKeysResponse) Reset() {
@@ -763,25 +1403,41 @@ func (x *ListApiKeysResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ListApiKeysResponse.ProtoReflect.Descriptor instead.
-func (*ListApiKeysResponse) Descriptor() ([]byte, []int) {
-	return file_dashboard_projects_v1_projects_proto_rawDescGZIP(), []int{12}
-}
-
 func (x *ListApiKeysResponse) GetApiKeys() []*ApiKey {
 	if x != nil {
-		return x.ApiKeys
+		if x.xxx_hidden_ApiKeys != nil {
+			return *x.xxx_hidden_ApiKeys
+		}
 	}
 	return nil
 }
 
+func (x *ListApiKeysResponse) SetApiKeys(v []*ApiKey) {
+	x.xxx_hidden_ApiKeys = &v
+}
+
+type ListApiKeysResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	ApiKeys []*ApiKey
+}
+
+func (b0 ListApiKeysResponse_builder) Build() *ListApiKeysResponse {
+	m0 := &ListApiKeysResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_ApiKeys = &b.ApiKeys
+	return m0
+}
+
 type CreateApiKeyRequest struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	Kind  *ApiKeyKind            `protobuf:"varint,1,opt,name=kind,enum=dashboard.projects.v1.ApiKeyKind" json:"kind,omitempty"`
-	// Optional label to tell keys apart on the settings page (e.g. "CI", "staging").
-	DisplayName   *string `protobuf:"bytes,2,opt,name=display_name,json=displayName" json:"display_name,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Kind        ApiKeyKind             `protobuf:"varint,1,opt,name=kind,enum=dashboard.projects.v1.ApiKeyKind"`
+	xxx_hidden_DisplayName *string                `protobuf:"bytes,2,opt,name=display_name,json=displayName"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *CreateApiKeyRequest) Reset() {
@@ -809,33 +1465,90 @@ func (x *CreateApiKeyRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use CreateApiKeyRequest.ProtoReflect.Descriptor instead.
-func (*CreateApiKeyRequest) Descriptor() ([]byte, []int) {
-	return file_dashboard_projects_v1_projects_proto_rawDescGZIP(), []int{13}
-}
-
 func (x *CreateApiKeyRequest) GetKind() ApiKeyKind {
-	if x != nil && x.Kind != nil {
-		return *x.Kind
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 0) {
+			return x.xxx_hidden_Kind
+		}
 	}
 	return ApiKeyKind_API_KEY_KIND_UNSPECIFIED
 }
 
 func (x *CreateApiKeyRequest) GetDisplayName() string {
-	if x != nil && x.DisplayName != nil {
-		return *x.DisplayName
+	if x != nil {
+		if x.xxx_hidden_DisplayName != nil {
+			return *x.xxx_hidden_DisplayName
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *CreateApiKeyRequest) SetKind(v ApiKeyKind) {
+	x.xxx_hidden_Kind = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *CreateApiKeyRequest) SetDisplayName(v string) {
+	x.xxx_hidden_DisplayName = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *CreateApiKeyRequest) HasKind() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *CreateApiKeyRequest) HasDisplayName() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *CreateApiKeyRequest) ClearKind() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Kind = ApiKeyKind_API_KEY_KIND_UNSPECIFIED
+}
+
+func (x *CreateApiKeyRequest) ClearDisplayName() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_DisplayName = nil
+}
+
+type CreateApiKeyRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Kind *ApiKeyKind
+	// Optional label to tell keys apart on the settings page (e.g. "CI", "staging").
+	DisplayName *string
+}
+
+func (b0 CreateApiKeyRequest_builder) Build() *CreateApiKeyRequest {
+	m0 := &CreateApiKeyRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Kind != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_Kind = *b.Kind
+	}
+	if b.DisplayName != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_DisplayName = b.DisplayName
+	}
+	return m0
+}
+
 type CreateApiKeyResponse struct {
-	state  protoimpl.MessageState `protogen:"open.v1"`
-	ApiKey *ApiKey                `protobuf:"bytes,1,opt,name=api_key,json=apiKey" json:"api_key,omitempty"`
-	// The full key. For a private key this is the only time it is ever returned;
-	// it is unrecoverable afterwards.
-	Key           *string `protobuf:"bytes,2,opt,name=key" json:"key,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_ApiKey      *ApiKey                `protobuf:"bytes,1,opt,name=api_key,json=apiKey"`
+	xxx_hidden_Key         *string                `protobuf:"bytes,2,opt,name=key"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *CreateApiKeyResponse) Reset() {
@@ -863,30 +1576,83 @@ func (x *CreateApiKeyResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use CreateApiKeyResponse.ProtoReflect.Descriptor instead.
-func (*CreateApiKeyResponse) Descriptor() ([]byte, []int) {
-	return file_dashboard_projects_v1_projects_proto_rawDescGZIP(), []int{14}
-}
-
 func (x *CreateApiKeyResponse) GetApiKey() *ApiKey {
 	if x != nil {
-		return x.ApiKey
+		return x.xxx_hidden_ApiKey
 	}
 	return nil
 }
 
 func (x *CreateApiKeyResponse) GetKey() string {
-	if x != nil && x.Key != nil {
-		return *x.Key
+	if x != nil {
+		if x.xxx_hidden_Key != nil {
+			return *x.xxx_hidden_Key
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *CreateApiKeyResponse) SetApiKey(v *ApiKey) {
+	x.xxx_hidden_ApiKey = v
+}
+
+func (x *CreateApiKeyResponse) SetKey(v string) {
+	x.xxx_hidden_Key = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *CreateApiKeyResponse) HasApiKey() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_ApiKey != nil
+}
+
+func (x *CreateApiKeyResponse) HasKey() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *CreateApiKeyResponse) ClearApiKey() {
+	x.xxx_hidden_ApiKey = nil
+}
+
+func (x *CreateApiKeyResponse) ClearKey() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Key = nil
+}
+
+type CreateApiKeyResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	ApiKey *ApiKey
+	// The full key. For a private key this is the only time it is ever returned;
+	// it is unrecoverable afterwards.
+	Key *string
+}
+
+func (b0 CreateApiKeyResponse_builder) Build() *CreateApiKeyResponse {
+	m0 := &CreateApiKeyResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_ApiKey = b.ApiKey
+	if b.Key != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_Key = b.Key
+	}
+	return m0
+}
+
 type DeleteApiKeyRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            *string                `protobuf:"bytes,1,opt,name=id" json:"id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Id          *string                `protobuf:"bytes,1,opt,name=id"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *DeleteApiKeyRequest) Reset() {
@@ -914,20 +1680,52 @@ func (x *DeleteApiKeyRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use DeleteApiKeyRequest.ProtoReflect.Descriptor instead.
-func (*DeleteApiKeyRequest) Descriptor() ([]byte, []int) {
-	return file_dashboard_projects_v1_projects_proto_rawDescGZIP(), []int{15}
-}
-
 func (x *DeleteApiKeyRequest) GetId() string {
-	if x != nil && x.Id != nil {
-		return *x.Id
+	if x != nil {
+		if x.xxx_hidden_Id != nil {
+			return *x.xxx_hidden_Id
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *DeleteApiKeyRequest) SetId(v string) {
+	x.xxx_hidden_Id = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 1)
+}
+
+func (x *DeleteApiKeyRequest) HasId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *DeleteApiKeyRequest) ClearId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Id = nil
+}
+
+type DeleteApiKeyRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Id *string
+}
+
+func (b0 DeleteApiKeyRequest_builder) Build() *DeleteApiKeyRequest {
+	m0 := &DeleteApiKeyRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Id != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 1)
+		x.xxx_hidden_Id = b.Id
+	}
+	return m0
+}
+
 type DeleteApiKeyResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state         protoimpl.MessageState `protogen:"opaque.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -957,33 +1755,31 @@ func (x *DeleteApiKeyResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use DeleteApiKeyResponse.ProtoReflect.Descriptor instead.
-func (*DeleteApiKeyResponse) Descriptor() ([]byte, []int) {
-	return file_dashboard_projects_v1_projects_proto_rawDescGZIP(), []int{16}
+type DeleteApiKeyResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+}
+
+func (b0 DeleteApiKeyResponse_builder) Build() *DeleteApiKeyResponse {
+	m0 := &DeleteApiKeyResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	return m0
 }
 
 // UpdateMetaRequest is a partial update of the project's editable metadata: every
 // field is optional and an omitted field leaves the stored value unchanged. A
 // present reporting_timezone of "" resets to UTC (distinct from omitted).
 type UpdateMetaRequest struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Optional (partial update): omit to leave the name unchanged. When present it
-	// must be 1–150 chars; an explicit "" is rejected.
-	DisplayName *string `protobuf:"bytes,1,opt,name=display_name,json=displayName" json:"display_name,omitempty"`
-	// IANA timezone (e.g. "Asia/Kolkata") aligning insight/dashboard bucket
-	// boundaries to the project's calendar. Empty = UTC. Unlike creation, a malformed
-	// value is rejected (CodeInvalidArgument) rather than coerced, since this is an
-	// explicit settings action.
-	ReportingTimezone *string `protobuf:"bytes,2,opt,name=reporting_timezone,json=reportingTimezone" json:"reporting_timezone,omitempty"`
-	// Optional (partial update): omit to leave it unchanged; "" clears it. Members'
-	// browsers fetch a URL stored here and the server never does, so a URL must be
-	// https with a lowercase DNS host: no userinfo, no IP address, no localhost.
-	DefaultTheme *string `protobuf:"bytes,3,opt,name=default_theme,json=defaultTheme" json:"default_theme,omitempty"`
-	// Optional: omit to leave the settings unchanged. When present it replaces every
-	// recording setting at once, so a false or a 0 in it is written.
-	Recording     *RecordingSettings `protobuf:"bytes,4,opt,name=recording" json:"recording,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                        protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_DisplayName       *string                `protobuf:"bytes,1,opt,name=display_name,json=displayName"`
+	xxx_hidden_ReportingTimezone *string                `protobuf:"bytes,2,opt,name=reporting_timezone,json=reportingTimezone"`
+	xxx_hidden_DefaultTheme      *string                `protobuf:"bytes,3,opt,name=default_theme,json=defaultTheme"`
+	xxx_hidden_Recording         *RecordingSettings     `protobuf:"bytes,4,opt,name=recording"`
+	XXX_raceDetectHookData       protoimpl.RaceDetectHookData
+	XXX_presence                 [1]uint32
+	unknownFields                protoimpl.UnknownFields
+	sizeCache                    protoimpl.SizeCache
 }
 
 func (x *UpdateMetaRequest) Reset() {
@@ -1011,44 +1807,154 @@ func (x *UpdateMetaRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use UpdateMetaRequest.ProtoReflect.Descriptor instead.
-func (*UpdateMetaRequest) Descriptor() ([]byte, []int) {
-	return file_dashboard_projects_v1_projects_proto_rawDescGZIP(), []int{17}
-}
-
 func (x *UpdateMetaRequest) GetDisplayName() string {
-	if x != nil && x.DisplayName != nil {
-		return *x.DisplayName
+	if x != nil {
+		if x.xxx_hidden_DisplayName != nil {
+			return *x.xxx_hidden_DisplayName
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *UpdateMetaRequest) GetReportingTimezone() string {
-	if x != nil && x.ReportingTimezone != nil {
-		return *x.ReportingTimezone
+	if x != nil {
+		if x.xxx_hidden_ReportingTimezone != nil {
+			return *x.xxx_hidden_ReportingTimezone
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *UpdateMetaRequest) GetDefaultTheme() string {
-	if x != nil && x.DefaultTheme != nil {
-		return *x.DefaultTheme
+	if x != nil {
+		if x.xxx_hidden_DefaultTheme != nil {
+			return *x.xxx_hidden_DefaultTheme
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *UpdateMetaRequest) GetRecording() *RecordingSettings {
 	if x != nil {
-		return x.Recording
+		return x.xxx_hidden_Recording
 	}
 	return nil
 }
 
+func (x *UpdateMetaRequest) SetDisplayName(v string) {
+	x.xxx_hidden_DisplayName = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
+}
+
+func (x *UpdateMetaRequest) SetReportingTimezone(v string) {
+	x.xxx_hidden_ReportingTimezone = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
+}
+
+func (x *UpdateMetaRequest) SetDefaultTheme(v string) {
+	x.xxx_hidden_DefaultTheme = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+}
+
+func (x *UpdateMetaRequest) SetRecording(v *RecordingSettings) {
+	x.xxx_hidden_Recording = v
+}
+
+func (x *UpdateMetaRequest) HasDisplayName() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *UpdateMetaRequest) HasReportingTimezone() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *UpdateMetaRequest) HasDefaultTheme() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *UpdateMetaRequest) HasRecording() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Recording != nil
+}
+
+func (x *UpdateMetaRequest) ClearDisplayName() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_DisplayName = nil
+}
+
+func (x *UpdateMetaRequest) ClearReportingTimezone() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_ReportingTimezone = nil
+}
+
+func (x *UpdateMetaRequest) ClearDefaultTheme() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_DefaultTheme = nil
+}
+
+func (x *UpdateMetaRequest) ClearRecording() {
+	x.xxx_hidden_Recording = nil
+}
+
+type UpdateMetaRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// Optional (partial update): omit to leave the name unchanged. When present it
+	// must be 1 to 150 chars; an explicit "" is rejected.
+	DisplayName *string
+	// IANA timezone (e.g. "Asia/Kolkata") aligning insight/dashboard bucket
+	// boundaries to the project's calendar. Empty = UTC. Unlike creation, a malformed
+	// value is rejected (CodeInvalidArgument) rather than coerced, since this is an
+	// explicit settings action.
+	ReportingTimezone *string
+	// Optional (partial update): omit to leave it unchanged; "" clears it. Members'
+	// browsers fetch a URL stored here and the server never does, so a URL must be
+	// https with a lowercase DNS host: no userinfo, no IP address, no localhost.
+	DefaultTheme *string
+	// Optional: omit to leave the settings unchanged. When present it replaces every
+	// recording setting at once, so a false or a 0 in it is written.
+	Recording *RecordingSettings
+}
+
+func (b0 UpdateMetaRequest_builder) Build() *UpdateMetaRequest {
+	m0 := &UpdateMetaRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.DisplayName != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
+		x.xxx_hidden_DisplayName = b.DisplayName
+	}
+	if b.ReportingTimezone != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
+		x.xxx_hidden_ReportingTimezone = b.ReportingTimezone
+	}
+	if b.DefaultTheme != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
+		x.xxx_hidden_DefaultTheme = b.DefaultTheme
+	}
+	x.xxx_hidden_Recording = b.Recording
+	return m0
+}
+
 type UpdateMetaResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Project       *Project               `protobuf:"bytes,1,opt,name=project" json:"project,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state              protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Project *Project               `protobuf:"bytes,1,opt,name=project"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *UpdateMetaResponse) Reset() {
@@ -1076,23 +1982,49 @@ func (x *UpdateMetaResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use UpdateMetaResponse.ProtoReflect.Descriptor instead.
-func (*UpdateMetaResponse) Descriptor() ([]byte, []int) {
-	return file_dashboard_projects_v1_projects_proto_rawDescGZIP(), []int{18}
-}
-
 func (x *UpdateMetaResponse) GetProject() *Project {
 	if x != nil {
-		return x.Project
+		return x.xxx_hidden_Project
 	}
 	return nil
 }
 
+func (x *UpdateMetaResponse) SetProject(v *Project) {
+	x.xxx_hidden_Project = v
+}
+
+func (x *UpdateMetaResponse) HasProject() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Project != nil
+}
+
+func (x *UpdateMetaResponse) ClearProject() {
+	x.xxx_hidden_Project = nil
+}
+
+type UpdateMetaResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Project *Project
+}
+
+func (b0 UpdateMetaResponse_builder) Build() *UpdateMetaResponse {
+	m0 := &UpdateMetaResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Project = b.Project
+	return m0
+}
+
 type UpdateFCMServiceJSONRequest struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	FcmServiceJson *string                `protobuf:"bytes,1,opt,name=fcm_service_json,json=fcmServiceJson" json:"fcm_service_json,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	state                     protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_FcmServiceJson *string                `protobuf:"bytes,1,opt,name=fcm_service_json,json=fcmServiceJson"`
+	XXX_raceDetectHookData    protoimpl.RaceDetectHookData
+	XXX_presence              [1]uint32
+	unknownFields             protoimpl.UnknownFields
+	sizeCache                 protoimpl.SizeCache
 }
 
 func (x *UpdateFCMServiceJSONRequest) Reset() {
@@ -1120,20 +2052,52 @@ func (x *UpdateFCMServiceJSONRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use UpdateFCMServiceJSONRequest.ProtoReflect.Descriptor instead.
-func (*UpdateFCMServiceJSONRequest) Descriptor() ([]byte, []int) {
-	return file_dashboard_projects_v1_projects_proto_rawDescGZIP(), []int{19}
-}
-
 func (x *UpdateFCMServiceJSONRequest) GetFcmServiceJson() string {
-	if x != nil && x.FcmServiceJson != nil {
-		return *x.FcmServiceJson
+	if x != nil {
+		if x.xxx_hidden_FcmServiceJson != nil {
+			return *x.xxx_hidden_FcmServiceJson
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *UpdateFCMServiceJSONRequest) SetFcmServiceJson(v string) {
+	x.xxx_hidden_FcmServiceJson = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 1)
+}
+
+func (x *UpdateFCMServiceJSONRequest) HasFcmServiceJson() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *UpdateFCMServiceJSONRequest) ClearFcmServiceJson() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_FcmServiceJson = nil
+}
+
+type UpdateFCMServiceJSONRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	FcmServiceJson *string
+}
+
+func (b0 UpdateFCMServiceJSONRequest_builder) Build() *UpdateFCMServiceJSONRequest {
+	m0 := &UpdateFCMServiceJSONRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.FcmServiceJson != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 1)
+		x.xxx_hidden_FcmServiceJson = b.FcmServiceJson
+	}
+	return m0
+}
+
 type UpdateFCMServiceJSONResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state         protoimpl.MessageState `protogen:"opaque.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1163,39 +2127,46 @@ func (x *UpdateFCMServiceJSONResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use UpdateFCMServiceJSONResponse.ProtoReflect.Descriptor instead.
-func (*UpdateFCMServiceJSONResponse) Descriptor() ([]byte, []int) {
-	return file_dashboard_projects_v1_projects_proto_rawDescGZIP(), []int{20}
+type UpdateFCMServiceJSONResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+}
+
+func (b0 UpdateFCMServiceJSONResponse_builder) Build() *UpdateFCMServiceJSONResponse {
+	m0 := &UpdateFCMServiceJSONResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	return m0
 }
 
 var File_dashboard_projects_v1_projects_proto protoreflect.FileDescriptor
 
 const file_dashboard_projects_v1_projects_proto_rawDesc = "" +
 	"\n" +
-	"$dashboard/projects/v1/projects.proto\x12\x15dashboard.projects.v1\x1a\x1bbuf/validate/validate.proto\x1a\x19common/v1/recording.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"0\n" +
+	"$dashboard/projects/v1/projects.proto\x12\x15dashboard.projects.v1\x1a\x1bbuf/validate/validate.proto\x1a\x19common/v1/recording.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"2\n" +
 	"\x0fBatchGetRequest\x12\x1d\n" +
-	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\"N\n" +
+	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgIdX\x02\"P\n" +
 	"\x10BatchGetResponse\x12:\n" +
-	"\bprojects\x18\x01 \x03(\v2\x1e.dashboard.projects.v1.ProjectR\bprojects\"\xaa\x01\n" +
+	"\bprojects\x18\x01 \x03(\v2\x1e.dashboard.projects.v1.ProjectR\bprojectsX\x02\"\xac\x01\n" +
 	"\rCreateRequest\x12.\n" +
 	"\fdisplay_name\x18\x01 \x01(\tB\v\xbaH\b\xc8\x01\x01r\x03\x18\x96\x01R\vdisplayName\x12\x1d\n" +
 	"\x06org_id\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x12J\n" +
-	"\x12reporting_timezone\x18\x03 \x01(\tB\x1b\xbaH\x18r\x16\x18@2\x12^[A-Za-z0-9_+/-]*$R\x11reportingTimezone\"J\n" +
+	"\x12reporting_timezone\x18\x03 \x01(\tB\x1b\xbaH\x18r\x16\x18@2\x12^[A-Za-z0-9_+/-]*$R\x11reportingTimezoneX\x02\"L\n" +
 	"\x0eCreateResponse\x128\n" +
-	"\aproject\x18\x01 \x01(\v2\x1e.dashboard.projects.v1.ProjectR\aproject\"\x0f\n" +
-	"\rDeleteRequest\"\x10\n" +
-	"\x0eDeleteResponse\"\f\n" +
+	"\aproject\x18\x01 \x01(\v2\x1e.dashboard.projects.v1.ProjectR\aprojectX\x02\"\x11\n" +
+	"\rDeleteRequestX\x02\"\x12\n" +
+	"\x0eDeleteResponseX\x02\"\x0e\n" +
 	"\n" +
-	"GetRequest\"G\n" +
+	"GetRequestX\x02\"I\n" +
 	"\vGetResponse\x128\n" +
-	"\aproject\x18\x01 \x01(\v2\x1e.dashboard.projects.v1.ProjectR\aproject\"\xb4\x02\n" +
+	"\aproject\x18\x01 \x01(\v2\x1e.dashboard.projects.v1.ProjectR\aprojectX\x02\"\xb6\x02\n" +
 	"\aProject\x12!\n" +
 	"\fdisplay_name\x18\x01 \x01(\tR\vdisplayName\x12\x0e\n" +
 	"\x02id\x18\x03 \x01(\tR\x02id\x12\x15\n" +
 	"\x06org_id\x18\x04 \x01(\tR\x05orgId\x12-\n" +
 	"\x12reporting_timezone\x18\a \x01(\tR\x11reportingTimezone\x12#\n" +
 	"\rdefault_theme\x18\b \x01(\tR\fdefaultTheme\x12F\n" +
-	"\trecording\x18\t \x01(\v2(.dashboard.projects.v1.RecordingSettingsR\trecordingJ\x04\b\x02\x10\x03J\x04\b\x05\x10\x06J\x04\b\x06\x10\aR\x10fcm_service_jsonR\x0fprivate_api_keyR\x0epublic_api_key\"\x9e\x02\n" +
+	"\trecording\x18\t \x01(\v2(.dashboard.projects.v1.RecordingSettingsR\trecordingJ\x04\b\x02\x10\x03J\x04\b\x05\x10\x06J\x04\b\x06\x10\aR\x10fcm_service_jsonR\x0fprivate_api_keyR\x0epublic_api_keyX\x02\"\xa0\x02\n" +
 	"\x11RecordingSettings\x12\x18\n" +
 	"\aenabled\x18\x01 \x01(\bR\aenabled\x12-\n" +
 	"\x05share\x18\x02 \x01(\x01B\x17\xbaH\x14\x12\x12\x19\x00\x00\x00\x00\x00\x00\xf0?)\x00\x00\x00\x00\x00\x00\x00\x00R\x05share\x123\n" +
@@ -1203,7 +2174,7 @@ const file_dashboard_projects_v1_projects_proto_rawDesc = "" +
 	"\vmonthly_cap\x18\x04 \x01(\x03B\f\xbaH\t\"\a\x18\x80\xc2\xd7/(\x00R\n" +
 	"monthlyCap\x12\"\n" +
 	"\rmask_all_text\x18\x05 \x01(\bR\vmaskAllText\x128\n" +
-	"\btriggers\x18\x06 \x01(\v2\x1c.common.v1.RecordingTriggersR\btriggers\"\xd9\x01\n" +
+	"\btriggers\x18\x06 \x01(\v2\x1c.common.v1.RecordingTriggersR\btriggersX\x02\"\xdb\x01\n" +
 	"\x06ApiKey\x12;\n" +
 	"\vcreate_time\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"createTime\x12!\n" +
@@ -1211,20 +2182,20 @@ const file_dashboard_projects_v1_projects_proto_rawDesc = "" +
 	"\x02id\x18\x03 \x01(\tR\x02id\x125\n" +
 	"\x04kind\x18\x04 \x01(\x0e2!.dashboard.projects.v1.ApiKeyKindR\x04kind\x12\x10\n" +
 	"\x03key\x18\x05 \x01(\tR\x03key\x12\x16\n" +
-	"\x06masked\x18\x06 \x01(\tR\x06masked\"\x14\n" +
-	"\x12ListApiKeysRequest\"O\n" +
+	"\x06masked\x18\x06 \x01(\tR\x06maskedX\x02\"\x16\n" +
+	"\x12ListApiKeysRequestX\x02\"Q\n" +
 	"\x13ListApiKeysResponse\x128\n" +
-	"\bapi_keys\x18\x01 \x03(\v2\x1d.dashboard.projects.v1.ApiKeyR\aapiKeys\"\x88\x01\n" +
+	"\bapi_keys\x18\x01 \x03(\v2\x1d.dashboard.projects.v1.ApiKeyR\aapiKeysX\x02\"\x8a\x01\n" +
 	"\x13CreateApiKeyRequest\x12D\n" +
 	"\x04kind\x18\x01 \x01(\x0e2!.dashboard.projects.v1.ApiKeyKindB\r\xbaH\n" +
 	"\xc8\x01\x01\x82\x01\x04\x10\x01 \x00R\x04kind\x12+\n" +
-	"\fdisplay_name\x18\x02 \x01(\tB\b\xbaH\x05r\x03\x18\x96\x01R\vdisplayName\"`\n" +
+	"\fdisplay_name\x18\x02 \x01(\tB\b\xbaH\x05r\x03\x18\x96\x01R\vdisplayNameX\x02\"b\n" +
 	"\x14CreateApiKeyResponse\x126\n" +
 	"\aapi_key\x18\x01 \x01(\v2\x1d.dashboard.projects.v1.ApiKeyR\x06apiKey\x12\x10\n" +
-	"\x03key\x18\x02 \x01(\tR\x03key\"-\n" +
+	"\x03key\x18\x02 \x01(\tR\x03keyX\x02\"/\n" +
 	"\x13DeleteApiKeyRequest\x12\x16\n" +
-	"\x02id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x02id\"\x16\n" +
-	"\x14DeleteApiKeyResponse\"\xf1\a\n" +
+	"\x02id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x02idX\x02\"\x18\n" +
+	"\x14DeleteApiKeyResponseX\x02\"\xf3\a\n" +
 	"\x11UpdateMetaRequest\x12-\n" +
 	"\fdisplay_name\x18\x01 \x01(\tB\n" +
 	"\xbaH\ar\x05\x10\x01\x18\x96\x01R\vdisplayName\x12J\n" +
@@ -1233,17 +2204,17 @@ const file_dashboard_projects_v1_projects_proto_rawDesc = "" +
 	"\x12default_theme.form\x12smust be empty, a built-in theme id, or an https URL with a lowercase DNS host, optionally ending in #light or #dark\x1a\xf6\x01this == '' || this.matches('^[a-z0-9-]{1,64}(#(light|dark))?$')|| this.matches('^https://[a-z0-9-]{1,63}([.][a-z0-9-]{1,63})*[.]?(:([0-9]{1,4}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5]))?(/[!-\"$-~]*)?(#(light|dark))?$')\xba\x01u\n" +
 	"\x17default_theme.installed\x12:can't be an installed theme: it exists in one browser only\x1a\x1e!this.startsWith('installed-')\xba\x01\xe7\x01\n" +
 	"\x12default_theme.host\x12,the host can't be localhost or an IP address\x1a\xa2\x01!this.matches('^https://([a-z0-9.-]*[.])?localhost[.]?(:[0-9]+)?([/#]|$)') && !this.matches('^https://([a-z0-9-]*[.])*([0-9]+|0x[0-9a-f]*)[.]?(:[0-9]+)?([/#]|$)')r\x03\x18\x80\x10R\fdefaultTheme\x12F\n" +
-	"\trecording\x18\x04 \x01(\v2(.dashboard.projects.v1.RecordingSettingsR\trecording\"N\n" +
+	"\trecording\x18\x04 \x01(\v2(.dashboard.projects.v1.RecordingSettingsR\trecordingX\x02\"P\n" +
 	"\x12UpdateMetaResponse\x128\n" +
-	"\aproject\x18\x01 \x01(\v2\x1e.dashboard.projects.v1.ProjectR\aproject\"G\n" +
+	"\aproject\x18\x01 \x01(\v2\x1e.dashboard.projects.v1.ProjectR\aprojectX\x02\"I\n" +
 	"\x1bUpdateFCMServiceJSONRequest\x12(\n" +
-	"\x10fcm_service_json\x18\x01 \x01(\tR\x0efcmServiceJson\"\x1e\n" +
-	"\x1cUpdateFCMServiceJSONResponse*]\n" +
+	"\x10fcm_service_json\x18\x01 \x01(\tR\x0efcmServiceJsonX\x02\" \n" +
+	"\x1cUpdateFCMServiceJSONResponseX\x02*_\n" +
 	"\n" +
 	"ApiKeyKind\x12\x1c\n" +
 	"\x18API_KEY_KIND_UNSPECIFIED\x10\x00\x12\x17\n" +
 	"\x13API_KEY_KIND_PUBLIC\x10\x01\x12\x18\n" +
-	"\x14API_KEY_KIND_PRIVATE\x10\x022\x99\a\n" +
+	"\x14API_KEY_KIND_PRIVATE\x10\x020\x022\x99\a\n" +
 	"\x0fProjectsService\x12]\n" +
 	"\bBatchGet\x12&.dashboard.projects.v1.BatchGetRequest\x1a'.dashboard.projects.v1.BatchGetResponse\"\x00\x12W\n" +
 	"\x06Create\x12$.dashboard.projects.v1.CreateRequest\x1a%.dashboard.projects.v1.CreateResponse\"\x00\x12W\n" +
@@ -1254,19 +2225,7 @@ const file_dashboard_projects_v1_projects_proto_rawDesc = "" +
 	"\x14UpdateFCMServiceJSON\x122.dashboard.projects.v1.UpdateFCMServiceJSONRequest\x1a3.dashboard.projects.v1.UpdateFCMServiceJSONResponse\"\x00\x12f\n" +
 	"\vListApiKeys\x12).dashboard.projects.v1.ListApiKeysRequest\x1a*.dashboard.projects.v1.ListApiKeysResponse\"\x00\x12i\n" +
 	"\fCreateApiKey\x12*.dashboard.projects.v1.CreateApiKeyRequest\x1a+.dashboard.projects.v1.CreateApiKeyResponse\"\x00\x12i\n" +
-	"\fDeleteApiKey\x12*.dashboard.projects.v1.DeleteApiKeyRequest\x1a+.dashboard.projects.v1.DeleteApiKeyResponse\"\x00BKZIgithub.com/pug-sh/pug/internal/gen/proto/dashboard/projects/v1;projectsv1b\beditionsp\xe8\a"
-
-var (
-	file_dashboard_projects_v1_projects_proto_rawDescOnce sync.Once
-	file_dashboard_projects_v1_projects_proto_rawDescData []byte
-)
-
-func file_dashboard_projects_v1_projects_proto_rawDescGZIP() []byte {
-	file_dashboard_projects_v1_projects_proto_rawDescOnce.Do(func() {
-		file_dashboard_projects_v1_projects_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_dashboard_projects_v1_projects_proto_rawDesc), len(file_dashboard_projects_v1_projects_proto_rawDesc)))
-	})
-	return file_dashboard_projects_v1_projects_proto_rawDescData
-}
+	"\fDeleteApiKey\x12*.dashboard.projects.v1.DeleteApiKeyRequest\x1a+.dashboard.projects.v1.DeleteApiKeyResponse\"\x00BUZIgithub.com/pug-sh/pug/internal/gen/proto/dashboard/projects/v1;projectsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_dashboard_projects_v1_projects_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
 var file_dashboard_projects_v1_projects_proto_msgTypes = make([]protoimpl.MessageInfo, 21)

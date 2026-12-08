@@ -12,7 +12,6 @@ import (
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	durationpb "google.golang.org/protobuf/types/known/durationpb"
 	reflect "reflect"
-	sync "sync"
 	unsafe "unsafe"
 )
 
@@ -24,12 +23,14 @@ const (
 )
 
 type ChatCreatedProperties struct {
-	state            protoimpl.MessageState `protogen:"open.v1"`
-	ConversationId   *string                `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId" json:"conversation_id,omitempty"`
-	ConversationType *string                `protobuf:"bytes,2,opt,name=conversation_type,json=conversationType" json:"conversation_type,omitempty"`
-	ParticipantCount *int32                 `protobuf:"varint,3,opt,name=participant_count,json=participantCount" json:"participant_count,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	state                       protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_ConversationId   *string                `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId"`
+	xxx_hidden_ConversationType *string                `protobuf:"bytes,2,opt,name=conversation_type,json=conversationType"`
+	xxx_hidden_ParticipantCount int32                  `protobuf:"varint,3,opt,name=participant_count,json=participantCount"`
+	XXX_raceDetectHookData      protoimpl.RaceDetectHookData
+	XXX_presence                [1]uint32
+	unknownFields               protoimpl.UnknownFields
+	sizeCache                   protoimpl.SizeCache
 }
 
 func (x *ChatCreatedProperties) Reset() {
@@ -57,38 +58,119 @@ func (x *ChatCreatedProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ChatCreatedProperties.ProtoReflect.Descriptor instead.
-func (*ChatCreatedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_chat_events_proto_rawDescGZIP(), []int{0}
-}
-
 func (x *ChatCreatedProperties) GetConversationId() string {
-	if x != nil && x.ConversationId != nil {
-		return *x.ConversationId
+	if x != nil {
+		if x.xxx_hidden_ConversationId != nil {
+			return *x.xxx_hidden_ConversationId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ChatCreatedProperties) GetConversationType() string {
-	if x != nil && x.ConversationType != nil {
-		return *x.ConversationType
+	if x != nil {
+		if x.xxx_hidden_ConversationType != nil {
+			return *x.xxx_hidden_ConversationType
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ChatCreatedProperties) GetParticipantCount() int32 {
-	if x != nil && x.ParticipantCount != nil {
-		return *x.ParticipantCount
+	if x != nil {
+		return x.xxx_hidden_ParticipantCount
 	}
 	return 0
 }
 
+func (x *ChatCreatedProperties) SetConversationId(v string) {
+	x.xxx_hidden_ConversationId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
+}
+
+func (x *ChatCreatedProperties) SetConversationType(v string) {
+	x.xxx_hidden_ConversationType = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+}
+
+func (x *ChatCreatedProperties) SetParticipantCount(v int32) {
+	x.xxx_hidden_ParticipantCount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 3)
+}
+
+func (x *ChatCreatedProperties) HasConversationId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *ChatCreatedProperties) HasConversationType() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *ChatCreatedProperties) HasParticipantCount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *ChatCreatedProperties) ClearConversationId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_ConversationId = nil
+}
+
+func (x *ChatCreatedProperties) ClearConversationType() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_ConversationType = nil
+}
+
+func (x *ChatCreatedProperties) ClearParticipantCount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_ParticipantCount = 0
+}
+
+type ChatCreatedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	ConversationId   *string
+	ConversationType *string
+	ParticipantCount *int32
+}
+
+func (b0 ChatCreatedProperties_builder) Build() *ChatCreatedProperties {
+	m0 := &ChatCreatedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.ConversationId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
+		x.xxx_hidden_ConversationId = b.ConversationId
+	}
+	if b.ConversationType != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
+		x.xxx_hidden_ConversationType = b.ConversationType
+	}
+	if b.ParticipantCount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 3)
+		x.xxx_hidden_ParticipantCount = *b.ParticipantCount
+	}
+	return m0
+}
+
 type ChatJoinedProperties struct {
-	state            protoimpl.MessageState `protogen:"open.v1"`
-	ConversationId   *string                `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId" json:"conversation_id,omitempty"`
-	ConversationType *string                `protobuf:"bytes,2,opt,name=conversation_type,json=conversationType" json:"conversation_type,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	state                       protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_ConversationId   *string                `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId"`
+	xxx_hidden_ConversationType *string                `protobuf:"bytes,2,opt,name=conversation_type,json=conversationType"`
+	XXX_raceDetectHookData      protoimpl.RaceDetectHookData
+	XXX_presence                [1]uint32
+	unknownFields               protoimpl.UnknownFields
+	sizeCache                   protoimpl.SizeCache
 }
 
 func (x *ChatJoinedProperties) Reset() {
@@ -116,32 +198,91 @@ func (x *ChatJoinedProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ChatJoinedProperties.ProtoReflect.Descriptor instead.
-func (*ChatJoinedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_chat_events_proto_rawDescGZIP(), []int{1}
-}
-
 func (x *ChatJoinedProperties) GetConversationId() string {
-	if x != nil && x.ConversationId != nil {
-		return *x.ConversationId
+	if x != nil {
+		if x.xxx_hidden_ConversationId != nil {
+			return *x.xxx_hidden_ConversationId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ChatJoinedProperties) GetConversationType() string {
-	if x != nil && x.ConversationType != nil {
-		return *x.ConversationType
+	if x != nil {
+		if x.xxx_hidden_ConversationType != nil {
+			return *x.xxx_hidden_ConversationType
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *ChatJoinedProperties) SetConversationId(v string) {
+	x.xxx_hidden_ConversationId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *ChatJoinedProperties) SetConversationType(v string) {
+	x.xxx_hidden_ConversationType = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *ChatJoinedProperties) HasConversationId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *ChatJoinedProperties) HasConversationType() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *ChatJoinedProperties) ClearConversationId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_ConversationId = nil
+}
+
+func (x *ChatJoinedProperties) ClearConversationType() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_ConversationType = nil
+}
+
+type ChatJoinedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	ConversationId   *string
+	ConversationType *string
+}
+
+func (b0 ChatJoinedProperties_builder) Build() *ChatJoinedProperties {
+	m0 := &ChatJoinedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.ConversationId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_ConversationId = b.ConversationId
+	}
+	if b.ConversationType != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_ConversationType = b.ConversationType
+	}
+	return m0
+}
+
 type ChatLeftProperties struct {
-	state            protoimpl.MessageState `protogen:"open.v1"`
-	ConversationId   *string                `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId" json:"conversation_id,omitempty"`
-	ConversationType *string                `protobuf:"bytes,2,opt,name=conversation_type,json=conversationType" json:"conversation_type,omitempty"`
-	Reason           *string                `protobuf:"bytes,3,opt,name=reason" json:"reason,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	state                       protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_ConversationId   *string                `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId"`
+	xxx_hidden_ConversationType *string                `protobuf:"bytes,2,opt,name=conversation_type,json=conversationType"`
+	xxx_hidden_Reason           *string                `protobuf:"bytes,3,opt,name=reason"`
+	XXX_raceDetectHookData      protoimpl.RaceDetectHookData
+	XXX_presence                [1]uint32
+	unknownFields               protoimpl.UnknownFields
+	sizeCache                   protoimpl.SizeCache
 }
 
 func (x *ChatLeftProperties) Reset() {
@@ -169,39 +310,123 @@ func (x *ChatLeftProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ChatLeftProperties.ProtoReflect.Descriptor instead.
-func (*ChatLeftProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_chat_events_proto_rawDescGZIP(), []int{2}
-}
-
 func (x *ChatLeftProperties) GetConversationId() string {
-	if x != nil && x.ConversationId != nil {
-		return *x.ConversationId
+	if x != nil {
+		if x.xxx_hidden_ConversationId != nil {
+			return *x.xxx_hidden_ConversationId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ChatLeftProperties) GetConversationType() string {
-	if x != nil && x.ConversationType != nil {
-		return *x.ConversationType
+	if x != nil {
+		if x.xxx_hidden_ConversationType != nil {
+			return *x.xxx_hidden_ConversationType
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ChatLeftProperties) GetReason() string {
-	if x != nil && x.Reason != nil {
-		return *x.Reason
+	if x != nil {
+		if x.xxx_hidden_Reason != nil {
+			return *x.xxx_hidden_Reason
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *ChatLeftProperties) SetConversationId(v string) {
+	x.xxx_hidden_ConversationId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
+}
+
+func (x *ChatLeftProperties) SetConversationType(v string) {
+	x.xxx_hidden_ConversationType = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+}
+
+func (x *ChatLeftProperties) SetReason(v string) {
+	x.xxx_hidden_Reason = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 3)
+}
+
+func (x *ChatLeftProperties) HasConversationId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *ChatLeftProperties) HasConversationType() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *ChatLeftProperties) HasReason() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *ChatLeftProperties) ClearConversationId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_ConversationId = nil
+}
+
+func (x *ChatLeftProperties) ClearConversationType() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_ConversationType = nil
+}
+
+func (x *ChatLeftProperties) ClearReason() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_Reason = nil
+}
+
+type ChatLeftProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	ConversationId   *string
+	ConversationType *string
+	Reason           *string
+}
+
+func (b0 ChatLeftProperties_builder) Build() *ChatLeftProperties {
+	m0 := &ChatLeftProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.ConversationId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
+		x.xxx_hidden_ConversationId = b.ConversationId
+	}
+	if b.ConversationType != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
+		x.xxx_hidden_ConversationType = b.ConversationType
+	}
+	if b.Reason != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 3)
+		x.xxx_hidden_Reason = b.Reason
+	}
+	return m0
+}
+
 type ChatDeletedProperties struct {
-	state            protoimpl.MessageState `protogen:"open.v1"`
-	ConversationId   *string                `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId" json:"conversation_id,omitempty"`
-	ConversationType *string                `protobuf:"bytes,2,opt,name=conversation_type,json=conversationType" json:"conversation_type,omitempty"`
-	Reason           *string                `protobuf:"bytes,3,opt,name=reason" json:"reason,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	state                       protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_ConversationId   *string                `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId"`
+	xxx_hidden_ConversationType *string                `protobuf:"bytes,2,opt,name=conversation_type,json=conversationType"`
+	xxx_hidden_Reason           *string                `protobuf:"bytes,3,opt,name=reason"`
+	XXX_raceDetectHookData      protoimpl.RaceDetectHookData
+	XXX_presence                [1]uint32
+	unknownFields               protoimpl.UnknownFields
+	sizeCache                   protoimpl.SizeCache
 }
 
 func (x *ChatDeletedProperties) Reset() {
@@ -229,38 +454,122 @@ func (x *ChatDeletedProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ChatDeletedProperties.ProtoReflect.Descriptor instead.
-func (*ChatDeletedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_chat_events_proto_rawDescGZIP(), []int{3}
-}
-
 func (x *ChatDeletedProperties) GetConversationId() string {
-	if x != nil && x.ConversationId != nil {
-		return *x.ConversationId
+	if x != nil {
+		if x.xxx_hidden_ConversationId != nil {
+			return *x.xxx_hidden_ConversationId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ChatDeletedProperties) GetConversationType() string {
-	if x != nil && x.ConversationType != nil {
-		return *x.ConversationType
+	if x != nil {
+		if x.xxx_hidden_ConversationType != nil {
+			return *x.xxx_hidden_ConversationType
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ChatDeletedProperties) GetReason() string {
-	if x != nil && x.Reason != nil {
-		return *x.Reason
+	if x != nil {
+		if x.xxx_hidden_Reason != nil {
+			return *x.xxx_hidden_Reason
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *ChatDeletedProperties) SetConversationId(v string) {
+	x.xxx_hidden_ConversationId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
+}
+
+func (x *ChatDeletedProperties) SetConversationType(v string) {
+	x.xxx_hidden_ConversationType = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+}
+
+func (x *ChatDeletedProperties) SetReason(v string) {
+	x.xxx_hidden_Reason = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 3)
+}
+
+func (x *ChatDeletedProperties) HasConversationId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *ChatDeletedProperties) HasConversationType() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *ChatDeletedProperties) HasReason() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *ChatDeletedProperties) ClearConversationId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_ConversationId = nil
+}
+
+func (x *ChatDeletedProperties) ClearConversationType() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_ConversationType = nil
+}
+
+func (x *ChatDeletedProperties) ClearReason() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_Reason = nil
+}
+
+type ChatDeletedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	ConversationId   *string
+	ConversationType *string
+	Reason           *string
+}
+
+func (b0 ChatDeletedProperties_builder) Build() *ChatDeletedProperties {
+	m0 := &ChatDeletedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.ConversationId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
+		x.xxx_hidden_ConversationId = b.ConversationId
+	}
+	if b.ConversationType != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
+		x.xxx_hidden_ConversationType = b.ConversationType
+	}
+	if b.Reason != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 3)
+		x.xxx_hidden_Reason = b.Reason
+	}
+	return m0
+}
+
 type ChatArchivedProperties struct {
-	state            protoimpl.MessageState `protogen:"open.v1"`
-	ConversationId   *string                `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId" json:"conversation_id,omitempty"`
-	ConversationType *string                `protobuf:"bytes,2,opt,name=conversation_type,json=conversationType" json:"conversation_type,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	state                       protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_ConversationId   *string                `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId"`
+	xxx_hidden_ConversationType *string                `protobuf:"bytes,2,opt,name=conversation_type,json=conversationType"`
+	XXX_raceDetectHookData      protoimpl.RaceDetectHookData
+	XXX_presence                [1]uint32
+	unknownFields               protoimpl.UnknownFields
+	sizeCache                   protoimpl.SizeCache
 }
 
 func (x *ChatArchivedProperties) Reset() {
@@ -288,31 +597,90 @@ func (x *ChatArchivedProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ChatArchivedProperties.ProtoReflect.Descriptor instead.
-func (*ChatArchivedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_chat_events_proto_rawDescGZIP(), []int{4}
-}
-
 func (x *ChatArchivedProperties) GetConversationId() string {
-	if x != nil && x.ConversationId != nil {
-		return *x.ConversationId
+	if x != nil {
+		if x.xxx_hidden_ConversationId != nil {
+			return *x.xxx_hidden_ConversationId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ChatArchivedProperties) GetConversationType() string {
-	if x != nil && x.ConversationType != nil {
-		return *x.ConversationType
+	if x != nil {
+		if x.xxx_hidden_ConversationType != nil {
+			return *x.xxx_hidden_ConversationType
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *ChatArchivedProperties) SetConversationId(v string) {
+	x.xxx_hidden_ConversationId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *ChatArchivedProperties) SetConversationType(v string) {
+	x.xxx_hidden_ConversationType = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *ChatArchivedProperties) HasConversationId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *ChatArchivedProperties) HasConversationType() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *ChatArchivedProperties) ClearConversationId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_ConversationId = nil
+}
+
+func (x *ChatArchivedProperties) ClearConversationType() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_ConversationType = nil
+}
+
+type ChatArchivedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	ConversationId   *string
+	ConversationType *string
+}
+
+func (b0 ChatArchivedProperties_builder) Build() *ChatArchivedProperties {
+	m0 := &ChatArchivedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.ConversationId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_ConversationId = b.ConversationId
+	}
+	if b.ConversationType != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_ConversationType = b.ConversationType
+	}
+	return m0
+}
+
 type ChatUnarchivedProperties struct {
-	state            protoimpl.MessageState `protogen:"open.v1"`
-	ConversationId   *string                `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId" json:"conversation_id,omitempty"`
-	ConversationType *string                `protobuf:"bytes,2,opt,name=conversation_type,json=conversationType" json:"conversation_type,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	state                       protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_ConversationId   *string                `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId"`
+	xxx_hidden_ConversationType *string                `protobuf:"bytes,2,opt,name=conversation_type,json=conversationType"`
+	XXX_raceDetectHookData      protoimpl.RaceDetectHookData
+	XXX_presence                [1]uint32
+	unknownFields               protoimpl.UnknownFields
+	sizeCache                   protoimpl.SizeCache
 }
 
 func (x *ChatUnarchivedProperties) Reset() {
@@ -340,32 +708,91 @@ func (x *ChatUnarchivedProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ChatUnarchivedProperties.ProtoReflect.Descriptor instead.
-func (*ChatUnarchivedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_chat_events_proto_rawDescGZIP(), []int{5}
-}
-
 func (x *ChatUnarchivedProperties) GetConversationId() string {
-	if x != nil && x.ConversationId != nil {
-		return *x.ConversationId
+	if x != nil {
+		if x.xxx_hidden_ConversationId != nil {
+			return *x.xxx_hidden_ConversationId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ChatUnarchivedProperties) GetConversationType() string {
-	if x != nil && x.ConversationType != nil {
-		return *x.ConversationType
+	if x != nil {
+		if x.xxx_hidden_ConversationType != nil {
+			return *x.xxx_hidden_ConversationType
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *ChatUnarchivedProperties) SetConversationId(v string) {
+	x.xxx_hidden_ConversationId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *ChatUnarchivedProperties) SetConversationType(v string) {
+	x.xxx_hidden_ConversationType = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *ChatUnarchivedProperties) HasConversationId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *ChatUnarchivedProperties) HasConversationType() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *ChatUnarchivedProperties) ClearConversationId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_ConversationId = nil
+}
+
+func (x *ChatUnarchivedProperties) ClearConversationType() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_ConversationType = nil
+}
+
+type ChatUnarchivedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	ConversationId   *string
+	ConversationType *string
+}
+
+func (b0 ChatUnarchivedProperties_builder) Build() *ChatUnarchivedProperties {
+	m0 := &ChatUnarchivedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.ConversationId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_ConversationId = b.ConversationId
+	}
+	if b.ConversationType != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_ConversationType = b.ConversationType
+	}
+	return m0
+}
+
 type ChatMemberAddedProperties struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	ConversationId *string                `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId" json:"conversation_id,omitempty"`
-	MemberId       *string                `protobuf:"bytes,2,opt,name=member_id,json=memberId" json:"member_id,omitempty"`
-	Role           *string                `protobuf:"bytes,3,opt,name=role" json:"role,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	state                     protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_ConversationId *string                `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId"`
+	xxx_hidden_MemberId       *string                `protobuf:"bytes,2,opt,name=member_id,json=memberId"`
+	xxx_hidden_Role           *string                `protobuf:"bytes,3,opt,name=role"`
+	XXX_raceDetectHookData    protoimpl.RaceDetectHookData
+	XXX_presence              [1]uint32
+	unknownFields             protoimpl.UnknownFields
+	sizeCache                 protoimpl.SizeCache
 }
 
 func (x *ChatMemberAddedProperties) Reset() {
@@ -393,39 +820,123 @@ func (x *ChatMemberAddedProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ChatMemberAddedProperties.ProtoReflect.Descriptor instead.
-func (*ChatMemberAddedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_chat_events_proto_rawDescGZIP(), []int{6}
-}
-
 func (x *ChatMemberAddedProperties) GetConversationId() string {
-	if x != nil && x.ConversationId != nil {
-		return *x.ConversationId
+	if x != nil {
+		if x.xxx_hidden_ConversationId != nil {
+			return *x.xxx_hidden_ConversationId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ChatMemberAddedProperties) GetMemberId() string {
-	if x != nil && x.MemberId != nil {
-		return *x.MemberId
+	if x != nil {
+		if x.xxx_hidden_MemberId != nil {
+			return *x.xxx_hidden_MemberId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ChatMemberAddedProperties) GetRole() string {
-	if x != nil && x.Role != nil {
-		return *x.Role
+	if x != nil {
+		if x.xxx_hidden_Role != nil {
+			return *x.xxx_hidden_Role
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *ChatMemberAddedProperties) SetConversationId(v string) {
+	x.xxx_hidden_ConversationId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
+}
+
+func (x *ChatMemberAddedProperties) SetMemberId(v string) {
+	x.xxx_hidden_MemberId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+}
+
+func (x *ChatMemberAddedProperties) SetRole(v string) {
+	x.xxx_hidden_Role = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 3)
+}
+
+func (x *ChatMemberAddedProperties) HasConversationId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *ChatMemberAddedProperties) HasMemberId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *ChatMemberAddedProperties) HasRole() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *ChatMemberAddedProperties) ClearConversationId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_ConversationId = nil
+}
+
+func (x *ChatMemberAddedProperties) ClearMemberId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_MemberId = nil
+}
+
+func (x *ChatMemberAddedProperties) ClearRole() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_Role = nil
+}
+
+type ChatMemberAddedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	ConversationId *string
+	MemberId       *string
+	Role           *string
+}
+
+func (b0 ChatMemberAddedProperties_builder) Build() *ChatMemberAddedProperties {
+	m0 := &ChatMemberAddedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.ConversationId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
+		x.xxx_hidden_ConversationId = b.ConversationId
+	}
+	if b.MemberId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
+		x.xxx_hidden_MemberId = b.MemberId
+	}
+	if b.Role != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 3)
+		x.xxx_hidden_Role = b.Role
+	}
+	return m0
+}
+
 type ChatMemberRemovedProperties struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	ConversationId *string                `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId" json:"conversation_id,omitempty"`
-	MemberId       *string                `protobuf:"bytes,2,opt,name=member_id,json=memberId" json:"member_id,omitempty"`
-	Reason         *string                `protobuf:"bytes,3,opt,name=reason" json:"reason,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	state                     protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_ConversationId *string                `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId"`
+	xxx_hidden_MemberId       *string                `protobuf:"bytes,2,opt,name=member_id,json=memberId"`
+	xxx_hidden_Reason         *string                `protobuf:"bytes,3,opt,name=reason"`
+	XXX_raceDetectHookData    protoimpl.RaceDetectHookData
+	XXX_presence              [1]uint32
+	unknownFields             protoimpl.UnknownFields
+	sizeCache                 protoimpl.SizeCache
 }
 
 func (x *ChatMemberRemovedProperties) Reset() {
@@ -453,40 +964,124 @@ func (x *ChatMemberRemovedProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ChatMemberRemovedProperties.ProtoReflect.Descriptor instead.
-func (*ChatMemberRemovedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_chat_events_proto_rawDescGZIP(), []int{7}
-}
-
 func (x *ChatMemberRemovedProperties) GetConversationId() string {
-	if x != nil && x.ConversationId != nil {
-		return *x.ConversationId
+	if x != nil {
+		if x.xxx_hidden_ConversationId != nil {
+			return *x.xxx_hidden_ConversationId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ChatMemberRemovedProperties) GetMemberId() string {
-	if x != nil && x.MemberId != nil {
-		return *x.MemberId
+	if x != nil {
+		if x.xxx_hidden_MemberId != nil {
+			return *x.xxx_hidden_MemberId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ChatMemberRemovedProperties) GetReason() string {
-	if x != nil && x.Reason != nil {
-		return *x.Reason
+	if x != nil {
+		if x.xxx_hidden_Reason != nil {
+			return *x.xxx_hidden_Reason
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *ChatMemberRemovedProperties) SetConversationId(v string) {
+	x.xxx_hidden_ConversationId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
+}
+
+func (x *ChatMemberRemovedProperties) SetMemberId(v string) {
+	x.xxx_hidden_MemberId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+}
+
+func (x *ChatMemberRemovedProperties) SetReason(v string) {
+	x.xxx_hidden_Reason = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 3)
+}
+
+func (x *ChatMemberRemovedProperties) HasConversationId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *ChatMemberRemovedProperties) HasMemberId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *ChatMemberRemovedProperties) HasReason() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *ChatMemberRemovedProperties) ClearConversationId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_ConversationId = nil
+}
+
+func (x *ChatMemberRemovedProperties) ClearMemberId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_MemberId = nil
+}
+
+func (x *ChatMemberRemovedProperties) ClearReason() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_Reason = nil
+}
+
+type ChatMemberRemovedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	ConversationId *string
+	MemberId       *string
+	Reason         *string
+}
+
+func (b0 ChatMemberRemovedProperties_builder) Build() *ChatMemberRemovedProperties {
+	m0 := &ChatMemberRemovedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.ConversationId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
+		x.xxx_hidden_ConversationId = b.ConversationId
+	}
+	if b.MemberId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
+		x.xxx_hidden_MemberId = b.MemberId
+	}
+	if b.Reason != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 3)
+		x.xxx_hidden_Reason = b.Reason
+	}
+	return m0
+}
+
 type ChatMemberRoleChangedProperties struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	ConversationId *string                `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId" json:"conversation_id,omitempty"`
-	MemberId       *string                `protobuf:"bytes,2,opt,name=member_id,json=memberId" json:"member_id,omitempty"`
-	PreviousRole   *string                `protobuf:"bytes,3,opt,name=previous_role,json=previousRole" json:"previous_role,omitempty"`
-	NewRole        *string                `protobuf:"bytes,4,opt,name=new_role,json=newRole" json:"new_role,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	state                     protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_ConversationId *string                `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId"`
+	xxx_hidden_MemberId       *string                `protobuf:"bytes,2,opt,name=member_id,json=memberId"`
+	xxx_hidden_PreviousRole   *string                `protobuf:"bytes,3,opt,name=previous_role,json=previousRole"`
+	xxx_hidden_NewRole        *string                `protobuf:"bytes,4,opt,name=new_role,json=newRole"`
+	XXX_raceDetectHookData    protoimpl.RaceDetectHookData
+	XXX_presence              [1]uint32
+	unknownFields             protoimpl.UnknownFields
+	sizeCache                 protoimpl.SizeCache
 }
 
 func (x *ChatMemberRoleChangedProperties) Reset() {
@@ -514,51 +1109,160 @@ func (x *ChatMemberRoleChangedProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ChatMemberRoleChangedProperties.ProtoReflect.Descriptor instead.
-func (*ChatMemberRoleChangedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_chat_events_proto_rawDescGZIP(), []int{8}
-}
-
 func (x *ChatMemberRoleChangedProperties) GetConversationId() string {
-	if x != nil && x.ConversationId != nil {
-		return *x.ConversationId
+	if x != nil {
+		if x.xxx_hidden_ConversationId != nil {
+			return *x.xxx_hidden_ConversationId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ChatMemberRoleChangedProperties) GetMemberId() string {
-	if x != nil && x.MemberId != nil {
-		return *x.MemberId
+	if x != nil {
+		if x.xxx_hidden_MemberId != nil {
+			return *x.xxx_hidden_MemberId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ChatMemberRoleChangedProperties) GetPreviousRole() string {
-	if x != nil && x.PreviousRole != nil {
-		return *x.PreviousRole
+	if x != nil {
+		if x.xxx_hidden_PreviousRole != nil {
+			return *x.xxx_hidden_PreviousRole
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ChatMemberRoleChangedProperties) GetNewRole() string {
-	if x != nil && x.NewRole != nil {
-		return *x.NewRole
+	if x != nil {
+		if x.xxx_hidden_NewRole != nil {
+			return *x.xxx_hidden_NewRole
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *ChatMemberRoleChangedProperties) SetConversationId(v string) {
+	x.xxx_hidden_ConversationId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
+}
+
+func (x *ChatMemberRoleChangedProperties) SetMemberId(v string) {
+	x.xxx_hidden_MemberId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
+}
+
+func (x *ChatMemberRoleChangedProperties) SetPreviousRole(v string) {
+	x.xxx_hidden_PreviousRole = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+}
+
+func (x *ChatMemberRoleChangedProperties) SetNewRole(v string) {
+	x.xxx_hidden_NewRole = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 4)
+}
+
+func (x *ChatMemberRoleChangedProperties) HasConversationId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *ChatMemberRoleChangedProperties) HasMemberId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *ChatMemberRoleChangedProperties) HasPreviousRole() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *ChatMemberRoleChangedProperties) HasNewRole() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *ChatMemberRoleChangedProperties) ClearConversationId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_ConversationId = nil
+}
+
+func (x *ChatMemberRoleChangedProperties) ClearMemberId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_MemberId = nil
+}
+
+func (x *ChatMemberRoleChangedProperties) ClearPreviousRole() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_PreviousRole = nil
+}
+
+func (x *ChatMemberRoleChangedProperties) ClearNewRole() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_NewRole = nil
+}
+
+type ChatMemberRoleChangedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	ConversationId *string
+	MemberId       *string
+	PreviousRole   *string
+	NewRole        *string
+}
+
+func (b0 ChatMemberRoleChangedProperties_builder) Build() *ChatMemberRoleChangedProperties {
+	m0 := &ChatMemberRoleChangedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.ConversationId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
+		x.xxx_hidden_ConversationId = b.ConversationId
+	}
+	if b.MemberId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
+		x.xxx_hidden_MemberId = b.MemberId
+	}
+	if b.PreviousRole != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
+		x.xxx_hidden_PreviousRole = b.PreviousRole
+	}
+	if b.NewRole != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 4)
+		x.xxx_hidden_NewRole = b.NewRole
+	}
+	return m0
+}
+
 type ChatMessageSentProperties struct {
-	state            protoimpl.MessageState `protogen:"open.v1"`
-	ConversationId   *string                `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId" json:"conversation_id,omitempty"`
-	MessageId        *string                `protobuf:"bytes,2,opt,name=message_id,json=messageId" json:"message_id,omitempty"`
-	ConversationType *string                `protobuf:"bytes,3,opt,name=conversation_type,json=conversationType" json:"conversation_type,omitempty"`
-	MessageType      *string                `protobuf:"bytes,4,opt,name=message_type,json=messageType" json:"message_type,omitempty"`
-	CharacterCount   *int32                 `protobuf:"varint,5,opt,name=character_count,json=characterCount" json:"character_count,omitempty"`
-	AttachmentCount  *int32                 `protobuf:"varint,6,opt,name=attachment_count,json=attachmentCount" json:"attachment_count,omitempty"`
-	ThreadId         *string                `protobuf:"bytes,7,opt,name=thread_id,json=threadId" json:"thread_id,omitempty"`
-	ParentMessageId  *string                `protobuf:"bytes,8,opt,name=parent_message_id,json=parentMessageId" json:"parent_message_id,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	state                       protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_ConversationId   *string                `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId"`
+	xxx_hidden_MessageId        *string                `protobuf:"bytes,2,opt,name=message_id,json=messageId"`
+	xxx_hidden_ConversationType *string                `protobuf:"bytes,3,opt,name=conversation_type,json=conversationType"`
+	xxx_hidden_MessageType      *string                `protobuf:"bytes,4,opt,name=message_type,json=messageType"`
+	xxx_hidden_CharacterCount   int32                  `protobuf:"varint,5,opt,name=character_count,json=characterCount"`
+	xxx_hidden_AttachmentCount  int32                  `protobuf:"varint,6,opt,name=attachment_count,json=attachmentCount"`
+	xxx_hidden_ThreadId         *string                `protobuf:"bytes,7,opt,name=thread_id,json=threadId"`
+	xxx_hidden_ParentMessageId  *string                `protobuf:"bytes,8,opt,name=parent_message_id,json=parentMessageId"`
+	XXX_raceDetectHookData      protoimpl.RaceDetectHookData
+	XXX_presence                [1]uint32
+	unknownFields               protoimpl.UnknownFields
+	sizeCache                   protoimpl.SizeCache
 }
 
 func (x *ChatMessageSentProperties) Reset() {
@@ -586,79 +1290,282 @@ func (x *ChatMessageSentProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ChatMessageSentProperties.ProtoReflect.Descriptor instead.
-func (*ChatMessageSentProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_chat_events_proto_rawDescGZIP(), []int{9}
-}
-
 func (x *ChatMessageSentProperties) GetConversationId() string {
-	if x != nil && x.ConversationId != nil {
-		return *x.ConversationId
+	if x != nil {
+		if x.xxx_hidden_ConversationId != nil {
+			return *x.xxx_hidden_ConversationId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ChatMessageSentProperties) GetMessageId() string {
-	if x != nil && x.MessageId != nil {
-		return *x.MessageId
+	if x != nil {
+		if x.xxx_hidden_MessageId != nil {
+			return *x.xxx_hidden_MessageId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ChatMessageSentProperties) GetConversationType() string {
-	if x != nil && x.ConversationType != nil {
-		return *x.ConversationType
+	if x != nil {
+		if x.xxx_hidden_ConversationType != nil {
+			return *x.xxx_hidden_ConversationType
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ChatMessageSentProperties) GetMessageType() string {
-	if x != nil && x.MessageType != nil {
-		return *x.MessageType
+	if x != nil {
+		if x.xxx_hidden_MessageType != nil {
+			return *x.xxx_hidden_MessageType
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ChatMessageSentProperties) GetCharacterCount() int32 {
-	if x != nil && x.CharacterCount != nil {
-		return *x.CharacterCount
+	if x != nil {
+		return x.xxx_hidden_CharacterCount
 	}
 	return 0
 }
 
 func (x *ChatMessageSentProperties) GetAttachmentCount() int32 {
-	if x != nil && x.AttachmentCount != nil {
-		return *x.AttachmentCount
+	if x != nil {
+		return x.xxx_hidden_AttachmentCount
 	}
 	return 0
 }
 
 func (x *ChatMessageSentProperties) GetThreadId() string {
-	if x != nil && x.ThreadId != nil {
-		return *x.ThreadId
+	if x != nil {
+		if x.xxx_hidden_ThreadId != nil {
+			return *x.xxx_hidden_ThreadId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ChatMessageSentProperties) GetParentMessageId() string {
-	if x != nil && x.ParentMessageId != nil {
-		return *x.ParentMessageId
+	if x != nil {
+		if x.xxx_hidden_ParentMessageId != nil {
+			return *x.xxx_hidden_ParentMessageId
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *ChatMessageSentProperties) SetConversationId(v string) {
+	x.xxx_hidden_ConversationId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 8)
+}
+
+func (x *ChatMessageSentProperties) SetMessageId(v string) {
+	x.xxx_hidden_MessageId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 8)
+}
+
+func (x *ChatMessageSentProperties) SetConversationType(v string) {
+	x.xxx_hidden_ConversationType = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 8)
+}
+
+func (x *ChatMessageSentProperties) SetMessageType(v string) {
+	x.xxx_hidden_MessageType = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 8)
+}
+
+func (x *ChatMessageSentProperties) SetCharacterCount(v int32) {
+	x.xxx_hidden_CharacterCount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 8)
+}
+
+func (x *ChatMessageSentProperties) SetAttachmentCount(v int32) {
+	x.xxx_hidden_AttachmentCount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 8)
+}
+
+func (x *ChatMessageSentProperties) SetThreadId(v string) {
+	x.xxx_hidden_ThreadId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 8)
+}
+
+func (x *ChatMessageSentProperties) SetParentMessageId(v string) {
+	x.xxx_hidden_ParentMessageId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 7, 8)
+}
+
+func (x *ChatMessageSentProperties) HasConversationId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *ChatMessageSentProperties) HasMessageId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *ChatMessageSentProperties) HasConversationType() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *ChatMessageSentProperties) HasMessageType() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *ChatMessageSentProperties) HasCharacterCount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
+func (x *ChatMessageSentProperties) HasAttachmentCount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 5)
+}
+
+func (x *ChatMessageSentProperties) HasThreadId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 6)
+}
+
+func (x *ChatMessageSentProperties) HasParentMessageId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 7)
+}
+
+func (x *ChatMessageSentProperties) ClearConversationId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_ConversationId = nil
+}
+
+func (x *ChatMessageSentProperties) ClearMessageId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_MessageId = nil
+}
+
+func (x *ChatMessageSentProperties) ClearConversationType() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_ConversationType = nil
+}
+
+func (x *ChatMessageSentProperties) ClearMessageType() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_MessageType = nil
+}
+
+func (x *ChatMessageSentProperties) ClearCharacterCount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_CharacterCount = 0
+}
+
+func (x *ChatMessageSentProperties) ClearAttachmentCount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 5)
+	x.xxx_hidden_AttachmentCount = 0
+}
+
+func (x *ChatMessageSentProperties) ClearThreadId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 6)
+	x.xxx_hidden_ThreadId = nil
+}
+
+func (x *ChatMessageSentProperties) ClearParentMessageId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 7)
+	x.xxx_hidden_ParentMessageId = nil
+}
+
+type ChatMessageSentProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	ConversationId   *string
+	MessageId        *string
+	ConversationType *string
+	MessageType      *string
+	CharacterCount   *int32
+	AttachmentCount  *int32
+	ThreadId         *string
+	ParentMessageId  *string
+}
+
+func (b0 ChatMessageSentProperties_builder) Build() *ChatMessageSentProperties {
+	m0 := &ChatMessageSentProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.ConversationId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 8)
+		x.xxx_hidden_ConversationId = b.ConversationId
+	}
+	if b.MessageId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 8)
+		x.xxx_hidden_MessageId = b.MessageId
+	}
+	if b.ConversationType != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 8)
+		x.xxx_hidden_ConversationType = b.ConversationType
+	}
+	if b.MessageType != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 8)
+		x.xxx_hidden_MessageType = b.MessageType
+	}
+	if b.CharacterCount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 8)
+		x.xxx_hidden_CharacterCount = *b.CharacterCount
+	}
+	if b.AttachmentCount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 8)
+		x.xxx_hidden_AttachmentCount = *b.AttachmentCount
+	}
+	if b.ThreadId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 8)
+		x.xxx_hidden_ThreadId = b.ThreadId
+	}
+	if b.ParentMessageId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 7, 8)
+		x.xxx_hidden_ParentMessageId = b.ParentMessageId
+	}
+	return m0
+}
+
 type ChatMessageReceivedProperties struct {
-	state            protoimpl.MessageState `protogen:"open.v1"`
-	ConversationId   *string                `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId" json:"conversation_id,omitempty"`
-	MessageId        *string                `protobuf:"bytes,2,opt,name=message_id,json=messageId" json:"message_id,omitempty"`
-	ConversationType *string                `protobuf:"bytes,3,opt,name=conversation_type,json=conversationType" json:"conversation_type,omitempty"`
-	MessageType      *string                `protobuf:"bytes,4,opt,name=message_type,json=messageType" json:"message_type,omitempty"`
-	CharacterCount   *int32                 `protobuf:"varint,5,opt,name=character_count,json=characterCount" json:"character_count,omitempty"`
-	AttachmentCount  *int32                 `protobuf:"varint,6,opt,name=attachment_count,json=attachmentCount" json:"attachment_count,omitempty"`
-	ThreadId         *string                `protobuf:"bytes,7,opt,name=thread_id,json=threadId" json:"thread_id,omitempty"`
-	ParentMessageId  *string                `protobuf:"bytes,8,opt,name=parent_message_id,json=parentMessageId" json:"parent_message_id,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	state                       protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_ConversationId   *string                `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId"`
+	xxx_hidden_MessageId        *string                `protobuf:"bytes,2,opt,name=message_id,json=messageId"`
+	xxx_hidden_ConversationType *string                `protobuf:"bytes,3,opt,name=conversation_type,json=conversationType"`
+	xxx_hidden_MessageType      *string                `protobuf:"bytes,4,opt,name=message_type,json=messageType"`
+	xxx_hidden_CharacterCount   int32                  `protobuf:"varint,5,opt,name=character_count,json=characterCount"`
+	xxx_hidden_AttachmentCount  int32                  `protobuf:"varint,6,opt,name=attachment_count,json=attachmentCount"`
+	xxx_hidden_ThreadId         *string                `protobuf:"bytes,7,opt,name=thread_id,json=threadId"`
+	xxx_hidden_ParentMessageId  *string                `protobuf:"bytes,8,opt,name=parent_message_id,json=parentMessageId"`
+	XXX_raceDetectHookData      protoimpl.RaceDetectHookData
+	XXX_presence                [1]uint32
+	unknownFields               protoimpl.UnknownFields
+	sizeCache                   protoimpl.SizeCache
 }
 
 func (x *ChatMessageReceivedProperties) Reset() {
@@ -686,76 +1593,279 @@ func (x *ChatMessageReceivedProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ChatMessageReceivedProperties.ProtoReflect.Descriptor instead.
-func (*ChatMessageReceivedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_chat_events_proto_rawDescGZIP(), []int{10}
-}
-
 func (x *ChatMessageReceivedProperties) GetConversationId() string {
-	if x != nil && x.ConversationId != nil {
-		return *x.ConversationId
+	if x != nil {
+		if x.xxx_hidden_ConversationId != nil {
+			return *x.xxx_hidden_ConversationId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ChatMessageReceivedProperties) GetMessageId() string {
-	if x != nil && x.MessageId != nil {
-		return *x.MessageId
+	if x != nil {
+		if x.xxx_hidden_MessageId != nil {
+			return *x.xxx_hidden_MessageId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ChatMessageReceivedProperties) GetConversationType() string {
-	if x != nil && x.ConversationType != nil {
-		return *x.ConversationType
+	if x != nil {
+		if x.xxx_hidden_ConversationType != nil {
+			return *x.xxx_hidden_ConversationType
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ChatMessageReceivedProperties) GetMessageType() string {
-	if x != nil && x.MessageType != nil {
-		return *x.MessageType
+	if x != nil {
+		if x.xxx_hidden_MessageType != nil {
+			return *x.xxx_hidden_MessageType
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ChatMessageReceivedProperties) GetCharacterCount() int32 {
-	if x != nil && x.CharacterCount != nil {
-		return *x.CharacterCount
+	if x != nil {
+		return x.xxx_hidden_CharacterCount
 	}
 	return 0
 }
 
 func (x *ChatMessageReceivedProperties) GetAttachmentCount() int32 {
-	if x != nil && x.AttachmentCount != nil {
-		return *x.AttachmentCount
+	if x != nil {
+		return x.xxx_hidden_AttachmentCount
 	}
 	return 0
 }
 
 func (x *ChatMessageReceivedProperties) GetThreadId() string {
-	if x != nil && x.ThreadId != nil {
-		return *x.ThreadId
+	if x != nil {
+		if x.xxx_hidden_ThreadId != nil {
+			return *x.xxx_hidden_ThreadId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ChatMessageReceivedProperties) GetParentMessageId() string {
-	if x != nil && x.ParentMessageId != nil {
-		return *x.ParentMessageId
+	if x != nil {
+		if x.xxx_hidden_ParentMessageId != nil {
+			return *x.xxx_hidden_ParentMessageId
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *ChatMessageReceivedProperties) SetConversationId(v string) {
+	x.xxx_hidden_ConversationId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 8)
+}
+
+func (x *ChatMessageReceivedProperties) SetMessageId(v string) {
+	x.xxx_hidden_MessageId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 8)
+}
+
+func (x *ChatMessageReceivedProperties) SetConversationType(v string) {
+	x.xxx_hidden_ConversationType = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 8)
+}
+
+func (x *ChatMessageReceivedProperties) SetMessageType(v string) {
+	x.xxx_hidden_MessageType = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 8)
+}
+
+func (x *ChatMessageReceivedProperties) SetCharacterCount(v int32) {
+	x.xxx_hidden_CharacterCount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 8)
+}
+
+func (x *ChatMessageReceivedProperties) SetAttachmentCount(v int32) {
+	x.xxx_hidden_AttachmentCount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 8)
+}
+
+func (x *ChatMessageReceivedProperties) SetThreadId(v string) {
+	x.xxx_hidden_ThreadId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 8)
+}
+
+func (x *ChatMessageReceivedProperties) SetParentMessageId(v string) {
+	x.xxx_hidden_ParentMessageId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 7, 8)
+}
+
+func (x *ChatMessageReceivedProperties) HasConversationId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *ChatMessageReceivedProperties) HasMessageId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *ChatMessageReceivedProperties) HasConversationType() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *ChatMessageReceivedProperties) HasMessageType() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *ChatMessageReceivedProperties) HasCharacterCount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
+func (x *ChatMessageReceivedProperties) HasAttachmentCount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 5)
+}
+
+func (x *ChatMessageReceivedProperties) HasThreadId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 6)
+}
+
+func (x *ChatMessageReceivedProperties) HasParentMessageId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 7)
+}
+
+func (x *ChatMessageReceivedProperties) ClearConversationId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_ConversationId = nil
+}
+
+func (x *ChatMessageReceivedProperties) ClearMessageId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_MessageId = nil
+}
+
+func (x *ChatMessageReceivedProperties) ClearConversationType() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_ConversationType = nil
+}
+
+func (x *ChatMessageReceivedProperties) ClearMessageType() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_MessageType = nil
+}
+
+func (x *ChatMessageReceivedProperties) ClearCharacterCount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_CharacterCount = 0
+}
+
+func (x *ChatMessageReceivedProperties) ClearAttachmentCount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 5)
+	x.xxx_hidden_AttachmentCount = 0
+}
+
+func (x *ChatMessageReceivedProperties) ClearThreadId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 6)
+	x.xxx_hidden_ThreadId = nil
+}
+
+func (x *ChatMessageReceivedProperties) ClearParentMessageId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 7)
+	x.xxx_hidden_ParentMessageId = nil
+}
+
+type ChatMessageReceivedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	ConversationId   *string
+	MessageId        *string
+	ConversationType *string
+	MessageType      *string
+	CharacterCount   *int32
+	AttachmentCount  *int32
+	ThreadId         *string
+	ParentMessageId  *string
+}
+
+func (b0 ChatMessageReceivedProperties_builder) Build() *ChatMessageReceivedProperties {
+	m0 := &ChatMessageReceivedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.ConversationId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 8)
+		x.xxx_hidden_ConversationId = b.ConversationId
+	}
+	if b.MessageId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 8)
+		x.xxx_hidden_MessageId = b.MessageId
+	}
+	if b.ConversationType != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 8)
+		x.xxx_hidden_ConversationType = b.ConversationType
+	}
+	if b.MessageType != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 8)
+		x.xxx_hidden_MessageType = b.MessageType
+	}
+	if b.CharacterCount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 8)
+		x.xxx_hidden_CharacterCount = *b.CharacterCount
+	}
+	if b.AttachmentCount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 8)
+		x.xxx_hidden_AttachmentCount = *b.AttachmentCount
+	}
+	if b.ThreadId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 8)
+		x.xxx_hidden_ThreadId = b.ThreadId
+	}
+	if b.ParentMessageId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 7, 8)
+		x.xxx_hidden_ParentMessageId = b.ParentMessageId
+	}
+	return m0
+}
+
 type ChatMessageFailedProperties struct {
-	state            protoimpl.MessageState `protogen:"open.v1"`
-	ConversationId   *string                `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId" json:"conversation_id,omitempty"`
-	MessageId        *string                `protobuf:"bytes,2,opt,name=message_id,json=messageId" json:"message_id,omitempty"`
-	ConversationType *string                `protobuf:"bytes,3,opt,name=conversation_type,json=conversationType" json:"conversation_type,omitempty"`
-	Reason           *string                `protobuf:"bytes,4,opt,name=reason" json:"reason,omitempty"`
-	ThreadId         *string                `protobuf:"bytes,5,opt,name=thread_id,json=threadId" json:"thread_id,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	state                       protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_ConversationId   *string                `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId"`
+	xxx_hidden_MessageId        *string                `protobuf:"bytes,2,opt,name=message_id,json=messageId"`
+	xxx_hidden_ConversationType *string                `protobuf:"bytes,3,opt,name=conversation_type,json=conversationType"`
+	xxx_hidden_Reason           *string                `protobuf:"bytes,4,opt,name=reason"`
+	xxx_hidden_ThreadId         *string                `protobuf:"bytes,5,opt,name=thread_id,json=threadId"`
+	XXX_raceDetectHookData      protoimpl.RaceDetectHookData
+	XXX_presence                [1]uint32
+	unknownFields               protoimpl.UnknownFields
+	sizeCache                   protoimpl.SizeCache
 }
 
 func (x *ChatMessageFailedProperties) Reset() {
@@ -783,54 +1893,188 @@ func (x *ChatMessageFailedProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ChatMessageFailedProperties.ProtoReflect.Descriptor instead.
-func (*ChatMessageFailedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_chat_events_proto_rawDescGZIP(), []int{11}
-}
-
 func (x *ChatMessageFailedProperties) GetConversationId() string {
-	if x != nil && x.ConversationId != nil {
-		return *x.ConversationId
+	if x != nil {
+		if x.xxx_hidden_ConversationId != nil {
+			return *x.xxx_hidden_ConversationId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ChatMessageFailedProperties) GetMessageId() string {
-	if x != nil && x.MessageId != nil {
-		return *x.MessageId
+	if x != nil {
+		if x.xxx_hidden_MessageId != nil {
+			return *x.xxx_hidden_MessageId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ChatMessageFailedProperties) GetConversationType() string {
-	if x != nil && x.ConversationType != nil {
-		return *x.ConversationType
+	if x != nil {
+		if x.xxx_hidden_ConversationType != nil {
+			return *x.xxx_hidden_ConversationType
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ChatMessageFailedProperties) GetReason() string {
-	if x != nil && x.Reason != nil {
-		return *x.Reason
+	if x != nil {
+		if x.xxx_hidden_Reason != nil {
+			return *x.xxx_hidden_Reason
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ChatMessageFailedProperties) GetThreadId() string {
-	if x != nil && x.ThreadId != nil {
-		return *x.ThreadId
+	if x != nil {
+		if x.xxx_hidden_ThreadId != nil {
+			return *x.xxx_hidden_ThreadId
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *ChatMessageFailedProperties) SetConversationId(v string) {
+	x.xxx_hidden_ConversationId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 5)
+}
+
+func (x *ChatMessageFailedProperties) SetMessageId(v string) {
+	x.xxx_hidden_MessageId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 5)
+}
+
+func (x *ChatMessageFailedProperties) SetConversationType(v string) {
+	x.xxx_hidden_ConversationType = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 5)
+}
+
+func (x *ChatMessageFailedProperties) SetReason(v string) {
+	x.xxx_hidden_Reason = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 5)
+}
+
+func (x *ChatMessageFailedProperties) SetThreadId(v string) {
+	x.xxx_hidden_ThreadId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 5)
+}
+
+func (x *ChatMessageFailedProperties) HasConversationId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *ChatMessageFailedProperties) HasMessageId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *ChatMessageFailedProperties) HasConversationType() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *ChatMessageFailedProperties) HasReason() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *ChatMessageFailedProperties) HasThreadId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
+func (x *ChatMessageFailedProperties) ClearConversationId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_ConversationId = nil
+}
+
+func (x *ChatMessageFailedProperties) ClearMessageId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_MessageId = nil
+}
+
+func (x *ChatMessageFailedProperties) ClearConversationType() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_ConversationType = nil
+}
+
+func (x *ChatMessageFailedProperties) ClearReason() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_Reason = nil
+}
+
+func (x *ChatMessageFailedProperties) ClearThreadId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_ThreadId = nil
+}
+
+type ChatMessageFailedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	ConversationId   *string
+	MessageId        *string
+	ConversationType *string
+	Reason           *string
+	ThreadId         *string
+}
+
+func (b0 ChatMessageFailedProperties_builder) Build() *ChatMessageFailedProperties {
+	m0 := &ChatMessageFailedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.ConversationId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 5)
+		x.xxx_hidden_ConversationId = b.ConversationId
+	}
+	if b.MessageId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 5)
+		x.xxx_hidden_MessageId = b.MessageId
+	}
+	if b.ConversationType != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 5)
+		x.xxx_hidden_ConversationType = b.ConversationType
+	}
+	if b.Reason != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 5)
+		x.xxx_hidden_Reason = b.Reason
+	}
+	if b.ThreadId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 5)
+		x.xxx_hidden_ThreadId = b.ThreadId
+	}
+	return m0
+}
+
 type ChatMessageReadProperties struct {
-	state            protoimpl.MessageState `protogen:"open.v1"`
-	ConversationId   *string                `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId" json:"conversation_id,omitempty"`
-	MessageId        *string                `protobuf:"bytes,2,opt,name=message_id,json=messageId" json:"message_id,omitempty"`
-	ConversationType *string                `protobuf:"bytes,3,opt,name=conversation_type,json=conversationType" json:"conversation_type,omitempty"`
-	ThreadId         *string                `protobuf:"bytes,4,opt,name=thread_id,json=threadId" json:"thread_id,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	state                       protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_ConversationId   *string                `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId"`
+	xxx_hidden_MessageId        *string                `protobuf:"bytes,2,opt,name=message_id,json=messageId"`
+	xxx_hidden_ConversationType *string                `protobuf:"bytes,3,opt,name=conversation_type,json=conversationType"`
+	xxx_hidden_ThreadId         *string                `protobuf:"bytes,4,opt,name=thread_id,json=threadId"`
+	XXX_raceDetectHookData      protoimpl.RaceDetectHookData
+	XXX_presence                [1]uint32
+	unknownFields               protoimpl.UnknownFields
+	sizeCache                   protoimpl.SizeCache
 }
 
 func (x *ChatMessageReadProperties) Reset() {
@@ -858,48 +2102,157 @@ func (x *ChatMessageReadProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ChatMessageReadProperties.ProtoReflect.Descriptor instead.
-func (*ChatMessageReadProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_chat_events_proto_rawDescGZIP(), []int{12}
-}
-
 func (x *ChatMessageReadProperties) GetConversationId() string {
-	if x != nil && x.ConversationId != nil {
-		return *x.ConversationId
+	if x != nil {
+		if x.xxx_hidden_ConversationId != nil {
+			return *x.xxx_hidden_ConversationId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ChatMessageReadProperties) GetMessageId() string {
-	if x != nil && x.MessageId != nil {
-		return *x.MessageId
+	if x != nil {
+		if x.xxx_hidden_MessageId != nil {
+			return *x.xxx_hidden_MessageId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ChatMessageReadProperties) GetConversationType() string {
-	if x != nil && x.ConversationType != nil {
-		return *x.ConversationType
+	if x != nil {
+		if x.xxx_hidden_ConversationType != nil {
+			return *x.xxx_hidden_ConversationType
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ChatMessageReadProperties) GetThreadId() string {
-	if x != nil && x.ThreadId != nil {
-		return *x.ThreadId
+	if x != nil {
+		if x.xxx_hidden_ThreadId != nil {
+			return *x.xxx_hidden_ThreadId
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *ChatMessageReadProperties) SetConversationId(v string) {
+	x.xxx_hidden_ConversationId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
+}
+
+func (x *ChatMessageReadProperties) SetMessageId(v string) {
+	x.xxx_hidden_MessageId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
+}
+
+func (x *ChatMessageReadProperties) SetConversationType(v string) {
+	x.xxx_hidden_ConversationType = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+}
+
+func (x *ChatMessageReadProperties) SetThreadId(v string) {
+	x.xxx_hidden_ThreadId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 4)
+}
+
+func (x *ChatMessageReadProperties) HasConversationId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *ChatMessageReadProperties) HasMessageId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *ChatMessageReadProperties) HasConversationType() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *ChatMessageReadProperties) HasThreadId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *ChatMessageReadProperties) ClearConversationId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_ConversationId = nil
+}
+
+func (x *ChatMessageReadProperties) ClearMessageId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_MessageId = nil
+}
+
+func (x *ChatMessageReadProperties) ClearConversationType() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_ConversationType = nil
+}
+
+func (x *ChatMessageReadProperties) ClearThreadId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_ThreadId = nil
+}
+
+type ChatMessageReadProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	ConversationId   *string
+	MessageId        *string
+	ConversationType *string
+	ThreadId         *string
+}
+
+func (b0 ChatMessageReadProperties_builder) Build() *ChatMessageReadProperties {
+	m0 := &ChatMessageReadProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.ConversationId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
+		x.xxx_hidden_ConversationId = b.ConversationId
+	}
+	if b.MessageId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
+		x.xxx_hidden_MessageId = b.MessageId
+	}
+	if b.ConversationType != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
+		x.xxx_hidden_ConversationType = b.ConversationType
+	}
+	if b.ThreadId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 4)
+		x.xxx_hidden_ThreadId = b.ThreadId
+	}
+	return m0
+}
+
 type ChatMessageDeletedProperties struct {
-	state            protoimpl.MessageState `protogen:"open.v1"`
-	ConversationId   *string                `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId" json:"conversation_id,omitempty"`
-	MessageId        *string                `protobuf:"bytes,2,opt,name=message_id,json=messageId" json:"message_id,omitempty"`
-	ConversationType *string                `protobuf:"bytes,3,opt,name=conversation_type,json=conversationType" json:"conversation_type,omitempty"`
-	Reason           *string                `protobuf:"bytes,4,opt,name=reason" json:"reason,omitempty"`
-	ThreadId         *string                `protobuf:"bytes,5,opt,name=thread_id,json=threadId" json:"thread_id,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	state                       protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_ConversationId   *string                `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId"`
+	xxx_hidden_MessageId        *string                `protobuf:"bytes,2,opt,name=message_id,json=messageId"`
+	xxx_hidden_ConversationType *string                `protobuf:"bytes,3,opt,name=conversation_type,json=conversationType"`
+	xxx_hidden_Reason           *string                `protobuf:"bytes,4,opt,name=reason"`
+	xxx_hidden_ThreadId         *string                `protobuf:"bytes,5,opt,name=thread_id,json=threadId"`
+	XXX_raceDetectHookData      protoimpl.RaceDetectHookData
+	XXX_presence                [1]uint32
+	unknownFields               protoimpl.UnknownFields
+	sizeCache                   protoimpl.SizeCache
 }
 
 func (x *ChatMessageDeletedProperties) Reset() {
@@ -927,54 +2280,188 @@ func (x *ChatMessageDeletedProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ChatMessageDeletedProperties.ProtoReflect.Descriptor instead.
-func (*ChatMessageDeletedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_chat_events_proto_rawDescGZIP(), []int{13}
-}
-
 func (x *ChatMessageDeletedProperties) GetConversationId() string {
-	if x != nil && x.ConversationId != nil {
-		return *x.ConversationId
+	if x != nil {
+		if x.xxx_hidden_ConversationId != nil {
+			return *x.xxx_hidden_ConversationId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ChatMessageDeletedProperties) GetMessageId() string {
-	if x != nil && x.MessageId != nil {
-		return *x.MessageId
+	if x != nil {
+		if x.xxx_hidden_MessageId != nil {
+			return *x.xxx_hidden_MessageId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ChatMessageDeletedProperties) GetConversationType() string {
-	if x != nil && x.ConversationType != nil {
-		return *x.ConversationType
+	if x != nil {
+		if x.xxx_hidden_ConversationType != nil {
+			return *x.xxx_hidden_ConversationType
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ChatMessageDeletedProperties) GetReason() string {
-	if x != nil && x.Reason != nil {
-		return *x.Reason
+	if x != nil {
+		if x.xxx_hidden_Reason != nil {
+			return *x.xxx_hidden_Reason
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ChatMessageDeletedProperties) GetThreadId() string {
-	if x != nil && x.ThreadId != nil {
-		return *x.ThreadId
+	if x != nil {
+		if x.xxx_hidden_ThreadId != nil {
+			return *x.xxx_hidden_ThreadId
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *ChatMessageDeletedProperties) SetConversationId(v string) {
+	x.xxx_hidden_ConversationId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 5)
+}
+
+func (x *ChatMessageDeletedProperties) SetMessageId(v string) {
+	x.xxx_hidden_MessageId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 5)
+}
+
+func (x *ChatMessageDeletedProperties) SetConversationType(v string) {
+	x.xxx_hidden_ConversationType = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 5)
+}
+
+func (x *ChatMessageDeletedProperties) SetReason(v string) {
+	x.xxx_hidden_Reason = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 5)
+}
+
+func (x *ChatMessageDeletedProperties) SetThreadId(v string) {
+	x.xxx_hidden_ThreadId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 5)
+}
+
+func (x *ChatMessageDeletedProperties) HasConversationId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *ChatMessageDeletedProperties) HasMessageId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *ChatMessageDeletedProperties) HasConversationType() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *ChatMessageDeletedProperties) HasReason() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *ChatMessageDeletedProperties) HasThreadId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
+func (x *ChatMessageDeletedProperties) ClearConversationId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_ConversationId = nil
+}
+
+func (x *ChatMessageDeletedProperties) ClearMessageId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_MessageId = nil
+}
+
+func (x *ChatMessageDeletedProperties) ClearConversationType() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_ConversationType = nil
+}
+
+func (x *ChatMessageDeletedProperties) ClearReason() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_Reason = nil
+}
+
+func (x *ChatMessageDeletedProperties) ClearThreadId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_ThreadId = nil
+}
+
+type ChatMessageDeletedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	ConversationId   *string
+	MessageId        *string
+	ConversationType *string
+	Reason           *string
+	ThreadId         *string
+}
+
+func (b0 ChatMessageDeletedProperties_builder) Build() *ChatMessageDeletedProperties {
+	m0 := &ChatMessageDeletedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.ConversationId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 5)
+		x.xxx_hidden_ConversationId = b.ConversationId
+	}
+	if b.MessageId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 5)
+		x.xxx_hidden_MessageId = b.MessageId
+	}
+	if b.ConversationType != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 5)
+		x.xxx_hidden_ConversationType = b.ConversationType
+	}
+	if b.Reason != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 5)
+		x.xxx_hidden_Reason = b.Reason
+	}
+	if b.ThreadId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 5)
+		x.xxx_hidden_ThreadId = b.ThreadId
+	}
+	return m0
+}
+
 type ChatMessageEditedProperties struct {
-	state            protoimpl.MessageState `protogen:"open.v1"`
-	ConversationId   *string                `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId" json:"conversation_id,omitempty"`
-	MessageId        *string                `protobuf:"bytes,2,opt,name=message_id,json=messageId" json:"message_id,omitempty"`
-	ConversationType *string                `protobuf:"bytes,3,opt,name=conversation_type,json=conversationType" json:"conversation_type,omitempty"`
-	ThreadId         *string                `protobuf:"bytes,4,opt,name=thread_id,json=threadId" json:"thread_id,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	state                       protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_ConversationId   *string                `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId"`
+	xxx_hidden_MessageId        *string                `protobuf:"bytes,2,opt,name=message_id,json=messageId"`
+	xxx_hidden_ConversationType *string                `protobuf:"bytes,3,opt,name=conversation_type,json=conversationType"`
+	xxx_hidden_ThreadId         *string                `protobuf:"bytes,4,opt,name=thread_id,json=threadId"`
+	XXX_raceDetectHookData      protoimpl.RaceDetectHookData
+	XXX_presence                [1]uint32
+	unknownFields               protoimpl.UnknownFields
+	sizeCache                   protoimpl.SizeCache
 }
 
 func (x *ChatMessageEditedProperties) Reset() {
@@ -1002,47 +2489,156 @@ func (x *ChatMessageEditedProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ChatMessageEditedProperties.ProtoReflect.Descriptor instead.
-func (*ChatMessageEditedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_chat_events_proto_rawDescGZIP(), []int{14}
-}
-
 func (x *ChatMessageEditedProperties) GetConversationId() string {
-	if x != nil && x.ConversationId != nil {
-		return *x.ConversationId
+	if x != nil {
+		if x.xxx_hidden_ConversationId != nil {
+			return *x.xxx_hidden_ConversationId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ChatMessageEditedProperties) GetMessageId() string {
-	if x != nil && x.MessageId != nil {
-		return *x.MessageId
+	if x != nil {
+		if x.xxx_hidden_MessageId != nil {
+			return *x.xxx_hidden_MessageId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ChatMessageEditedProperties) GetConversationType() string {
-	if x != nil && x.ConversationType != nil {
-		return *x.ConversationType
+	if x != nil {
+		if x.xxx_hidden_ConversationType != nil {
+			return *x.xxx_hidden_ConversationType
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ChatMessageEditedProperties) GetThreadId() string {
-	if x != nil && x.ThreadId != nil {
-		return *x.ThreadId
+	if x != nil {
+		if x.xxx_hidden_ThreadId != nil {
+			return *x.xxx_hidden_ThreadId
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *ChatMessageEditedProperties) SetConversationId(v string) {
+	x.xxx_hidden_ConversationId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
+}
+
+func (x *ChatMessageEditedProperties) SetMessageId(v string) {
+	x.xxx_hidden_MessageId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
+}
+
+func (x *ChatMessageEditedProperties) SetConversationType(v string) {
+	x.xxx_hidden_ConversationType = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+}
+
+func (x *ChatMessageEditedProperties) SetThreadId(v string) {
+	x.xxx_hidden_ThreadId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 4)
+}
+
+func (x *ChatMessageEditedProperties) HasConversationId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *ChatMessageEditedProperties) HasMessageId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *ChatMessageEditedProperties) HasConversationType() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *ChatMessageEditedProperties) HasThreadId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *ChatMessageEditedProperties) ClearConversationId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_ConversationId = nil
+}
+
+func (x *ChatMessageEditedProperties) ClearMessageId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_MessageId = nil
+}
+
+func (x *ChatMessageEditedProperties) ClearConversationType() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_ConversationType = nil
+}
+
+func (x *ChatMessageEditedProperties) ClearThreadId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_ThreadId = nil
+}
+
+type ChatMessageEditedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	ConversationId   *string
+	MessageId        *string
+	ConversationType *string
+	ThreadId         *string
+}
+
+func (b0 ChatMessageEditedProperties_builder) Build() *ChatMessageEditedProperties {
+	m0 := &ChatMessageEditedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.ConversationId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
+		x.xxx_hidden_ConversationId = b.ConversationId
+	}
+	if b.MessageId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
+		x.xxx_hidden_MessageId = b.MessageId
+	}
+	if b.ConversationType != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
+		x.xxx_hidden_ConversationType = b.ConversationType
+	}
+	if b.ThreadId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 4)
+		x.xxx_hidden_ThreadId = b.ThreadId
+	}
+	return m0
+}
+
 type ChatMessagePinnedProperties struct {
-	state            protoimpl.MessageState `protogen:"open.v1"`
-	ConversationId   *string                `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId" json:"conversation_id,omitempty"`
-	MessageId        *string                `protobuf:"bytes,2,opt,name=message_id,json=messageId" json:"message_id,omitempty"`
-	ConversationType *string                `protobuf:"bytes,3,opt,name=conversation_type,json=conversationType" json:"conversation_type,omitempty"`
-	ThreadId         *string                `protobuf:"bytes,4,opt,name=thread_id,json=threadId" json:"thread_id,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	state                       protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_ConversationId   *string                `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId"`
+	xxx_hidden_MessageId        *string                `protobuf:"bytes,2,opt,name=message_id,json=messageId"`
+	xxx_hidden_ConversationType *string                `protobuf:"bytes,3,opt,name=conversation_type,json=conversationType"`
+	xxx_hidden_ThreadId         *string                `protobuf:"bytes,4,opt,name=thread_id,json=threadId"`
+	XXX_raceDetectHookData      protoimpl.RaceDetectHookData
+	XXX_presence                [1]uint32
+	unknownFields               protoimpl.UnknownFields
+	sizeCache                   protoimpl.SizeCache
 }
 
 func (x *ChatMessagePinnedProperties) Reset() {
@@ -1070,47 +2666,156 @@ func (x *ChatMessagePinnedProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ChatMessagePinnedProperties.ProtoReflect.Descriptor instead.
-func (*ChatMessagePinnedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_chat_events_proto_rawDescGZIP(), []int{15}
-}
-
 func (x *ChatMessagePinnedProperties) GetConversationId() string {
-	if x != nil && x.ConversationId != nil {
-		return *x.ConversationId
+	if x != nil {
+		if x.xxx_hidden_ConversationId != nil {
+			return *x.xxx_hidden_ConversationId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ChatMessagePinnedProperties) GetMessageId() string {
-	if x != nil && x.MessageId != nil {
-		return *x.MessageId
+	if x != nil {
+		if x.xxx_hidden_MessageId != nil {
+			return *x.xxx_hidden_MessageId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ChatMessagePinnedProperties) GetConversationType() string {
-	if x != nil && x.ConversationType != nil {
-		return *x.ConversationType
+	if x != nil {
+		if x.xxx_hidden_ConversationType != nil {
+			return *x.xxx_hidden_ConversationType
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ChatMessagePinnedProperties) GetThreadId() string {
-	if x != nil && x.ThreadId != nil {
-		return *x.ThreadId
+	if x != nil {
+		if x.xxx_hidden_ThreadId != nil {
+			return *x.xxx_hidden_ThreadId
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *ChatMessagePinnedProperties) SetConversationId(v string) {
+	x.xxx_hidden_ConversationId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
+}
+
+func (x *ChatMessagePinnedProperties) SetMessageId(v string) {
+	x.xxx_hidden_MessageId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
+}
+
+func (x *ChatMessagePinnedProperties) SetConversationType(v string) {
+	x.xxx_hidden_ConversationType = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+}
+
+func (x *ChatMessagePinnedProperties) SetThreadId(v string) {
+	x.xxx_hidden_ThreadId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 4)
+}
+
+func (x *ChatMessagePinnedProperties) HasConversationId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *ChatMessagePinnedProperties) HasMessageId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *ChatMessagePinnedProperties) HasConversationType() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *ChatMessagePinnedProperties) HasThreadId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *ChatMessagePinnedProperties) ClearConversationId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_ConversationId = nil
+}
+
+func (x *ChatMessagePinnedProperties) ClearMessageId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_MessageId = nil
+}
+
+func (x *ChatMessagePinnedProperties) ClearConversationType() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_ConversationType = nil
+}
+
+func (x *ChatMessagePinnedProperties) ClearThreadId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_ThreadId = nil
+}
+
+type ChatMessagePinnedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	ConversationId   *string
+	MessageId        *string
+	ConversationType *string
+	ThreadId         *string
+}
+
+func (b0 ChatMessagePinnedProperties_builder) Build() *ChatMessagePinnedProperties {
+	m0 := &ChatMessagePinnedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.ConversationId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
+		x.xxx_hidden_ConversationId = b.ConversationId
+	}
+	if b.MessageId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
+		x.xxx_hidden_MessageId = b.MessageId
+	}
+	if b.ConversationType != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
+		x.xxx_hidden_ConversationType = b.ConversationType
+	}
+	if b.ThreadId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 4)
+		x.xxx_hidden_ThreadId = b.ThreadId
+	}
+	return m0
+}
+
 type ChatMessageUnpinnedProperties struct {
-	state            protoimpl.MessageState `protogen:"open.v1"`
-	ConversationId   *string                `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId" json:"conversation_id,omitempty"`
-	MessageId        *string                `protobuf:"bytes,2,opt,name=message_id,json=messageId" json:"message_id,omitempty"`
-	ConversationType *string                `protobuf:"bytes,3,opt,name=conversation_type,json=conversationType" json:"conversation_type,omitempty"`
-	ThreadId         *string                `protobuf:"bytes,4,opt,name=thread_id,json=threadId" json:"thread_id,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	state                       protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_ConversationId   *string                `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId"`
+	xxx_hidden_MessageId        *string                `protobuf:"bytes,2,opt,name=message_id,json=messageId"`
+	xxx_hidden_ConversationType *string                `protobuf:"bytes,3,opt,name=conversation_type,json=conversationType"`
+	xxx_hidden_ThreadId         *string                `protobuf:"bytes,4,opt,name=thread_id,json=threadId"`
+	XXX_raceDetectHookData      protoimpl.RaceDetectHookData
+	XXX_presence                [1]uint32
+	unknownFields               protoimpl.UnknownFields
+	sizeCache                   protoimpl.SizeCache
 }
 
 func (x *ChatMessageUnpinnedProperties) Reset() {
@@ -1138,45 +2843,154 @@ func (x *ChatMessageUnpinnedProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ChatMessageUnpinnedProperties.ProtoReflect.Descriptor instead.
-func (*ChatMessageUnpinnedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_chat_events_proto_rawDescGZIP(), []int{16}
-}
-
 func (x *ChatMessageUnpinnedProperties) GetConversationId() string {
-	if x != nil && x.ConversationId != nil {
-		return *x.ConversationId
+	if x != nil {
+		if x.xxx_hidden_ConversationId != nil {
+			return *x.xxx_hidden_ConversationId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ChatMessageUnpinnedProperties) GetMessageId() string {
-	if x != nil && x.MessageId != nil {
-		return *x.MessageId
+	if x != nil {
+		if x.xxx_hidden_MessageId != nil {
+			return *x.xxx_hidden_MessageId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ChatMessageUnpinnedProperties) GetConversationType() string {
-	if x != nil && x.ConversationType != nil {
-		return *x.ConversationType
+	if x != nil {
+		if x.xxx_hidden_ConversationType != nil {
+			return *x.xxx_hidden_ConversationType
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ChatMessageUnpinnedProperties) GetThreadId() string {
-	if x != nil && x.ThreadId != nil {
-		return *x.ThreadId
+	if x != nil {
+		if x.xxx_hidden_ThreadId != nil {
+			return *x.xxx_hidden_ThreadId
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *ChatMessageUnpinnedProperties) SetConversationId(v string) {
+	x.xxx_hidden_ConversationId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
+}
+
+func (x *ChatMessageUnpinnedProperties) SetMessageId(v string) {
+	x.xxx_hidden_MessageId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
+}
+
+func (x *ChatMessageUnpinnedProperties) SetConversationType(v string) {
+	x.xxx_hidden_ConversationType = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+}
+
+func (x *ChatMessageUnpinnedProperties) SetThreadId(v string) {
+	x.xxx_hidden_ThreadId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 4)
+}
+
+func (x *ChatMessageUnpinnedProperties) HasConversationId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *ChatMessageUnpinnedProperties) HasMessageId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *ChatMessageUnpinnedProperties) HasConversationType() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *ChatMessageUnpinnedProperties) HasThreadId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *ChatMessageUnpinnedProperties) ClearConversationId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_ConversationId = nil
+}
+
+func (x *ChatMessageUnpinnedProperties) ClearMessageId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_MessageId = nil
+}
+
+func (x *ChatMessageUnpinnedProperties) ClearConversationType() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_ConversationType = nil
+}
+
+func (x *ChatMessageUnpinnedProperties) ClearThreadId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_ThreadId = nil
+}
+
+type ChatMessageUnpinnedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	ConversationId   *string
+	MessageId        *string
+	ConversationType *string
+	ThreadId         *string
+}
+
+func (b0 ChatMessageUnpinnedProperties_builder) Build() *ChatMessageUnpinnedProperties {
+	m0 := &ChatMessageUnpinnedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.ConversationId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
+		x.xxx_hidden_ConversationId = b.ConversationId
+	}
+	if b.MessageId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
+		x.xxx_hidden_MessageId = b.MessageId
+	}
+	if b.ConversationType != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
+		x.xxx_hidden_ConversationType = b.ConversationType
+	}
+	if b.ThreadId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 4)
+		x.xxx_hidden_ThreadId = b.ThreadId
+	}
+	return m0
+}
+
 type ChatTypingStartedProperties struct {
-	state            protoimpl.MessageState `protogen:"open.v1"`
-	ConversationId   *string                `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId" json:"conversation_id,omitempty"`
-	ConversationType *string                `protobuf:"bytes,2,opt,name=conversation_type,json=conversationType" json:"conversation_type,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	state                       protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_ConversationId   *string                `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId"`
+	xxx_hidden_ConversationType *string                `protobuf:"bytes,2,opt,name=conversation_type,json=conversationType"`
+	XXX_raceDetectHookData      protoimpl.RaceDetectHookData
+	XXX_presence                [1]uint32
+	unknownFields               protoimpl.UnknownFields
+	sizeCache                   protoimpl.SizeCache
 }
 
 func (x *ChatTypingStartedProperties) Reset() {
@@ -1204,31 +3018,90 @@ func (x *ChatTypingStartedProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ChatTypingStartedProperties.ProtoReflect.Descriptor instead.
-func (*ChatTypingStartedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_chat_events_proto_rawDescGZIP(), []int{17}
-}
-
 func (x *ChatTypingStartedProperties) GetConversationId() string {
-	if x != nil && x.ConversationId != nil {
-		return *x.ConversationId
+	if x != nil {
+		if x.xxx_hidden_ConversationId != nil {
+			return *x.xxx_hidden_ConversationId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ChatTypingStartedProperties) GetConversationType() string {
-	if x != nil && x.ConversationType != nil {
-		return *x.ConversationType
+	if x != nil {
+		if x.xxx_hidden_ConversationType != nil {
+			return *x.xxx_hidden_ConversationType
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *ChatTypingStartedProperties) SetConversationId(v string) {
+	x.xxx_hidden_ConversationId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *ChatTypingStartedProperties) SetConversationType(v string) {
+	x.xxx_hidden_ConversationType = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *ChatTypingStartedProperties) HasConversationId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *ChatTypingStartedProperties) HasConversationType() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *ChatTypingStartedProperties) ClearConversationId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_ConversationId = nil
+}
+
+func (x *ChatTypingStartedProperties) ClearConversationType() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_ConversationType = nil
+}
+
+type ChatTypingStartedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	ConversationId   *string
+	ConversationType *string
+}
+
+func (b0 ChatTypingStartedProperties_builder) Build() *ChatTypingStartedProperties {
+	m0 := &ChatTypingStartedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.ConversationId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_ConversationId = b.ConversationId
+	}
+	if b.ConversationType != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_ConversationType = b.ConversationType
+	}
+	return m0
+}
+
 type ChatTypingStoppedProperties struct {
-	state            protoimpl.MessageState `protogen:"open.v1"`
-	ConversationId   *string                `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId" json:"conversation_id,omitempty"`
-	ConversationType *string                `protobuf:"bytes,2,opt,name=conversation_type,json=conversationType" json:"conversation_type,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	state                       protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_ConversationId   *string                `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId"`
+	xxx_hidden_ConversationType *string                `protobuf:"bytes,2,opt,name=conversation_type,json=conversationType"`
+	XXX_raceDetectHookData      protoimpl.RaceDetectHookData
+	XXX_presence                [1]uint32
+	unknownFields               protoimpl.UnknownFields
+	sizeCache                   protoimpl.SizeCache
 }
 
 func (x *ChatTypingStoppedProperties) Reset() {
@@ -1256,35 +3129,94 @@ func (x *ChatTypingStoppedProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ChatTypingStoppedProperties.ProtoReflect.Descriptor instead.
-func (*ChatTypingStoppedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_chat_events_proto_rawDescGZIP(), []int{18}
-}
-
 func (x *ChatTypingStoppedProperties) GetConversationId() string {
-	if x != nil && x.ConversationId != nil {
-		return *x.ConversationId
+	if x != nil {
+		if x.xxx_hidden_ConversationId != nil {
+			return *x.xxx_hidden_ConversationId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ChatTypingStoppedProperties) GetConversationType() string {
-	if x != nil && x.ConversationType != nil {
-		return *x.ConversationType
+	if x != nil {
+		if x.xxx_hidden_ConversationType != nil {
+			return *x.xxx_hidden_ConversationType
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *ChatTypingStoppedProperties) SetConversationId(v string) {
+	x.xxx_hidden_ConversationId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *ChatTypingStoppedProperties) SetConversationType(v string) {
+	x.xxx_hidden_ConversationType = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *ChatTypingStoppedProperties) HasConversationId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *ChatTypingStoppedProperties) HasConversationType() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *ChatTypingStoppedProperties) ClearConversationId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_ConversationId = nil
+}
+
+func (x *ChatTypingStoppedProperties) ClearConversationType() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_ConversationType = nil
+}
+
+type ChatTypingStoppedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	ConversationId   *string
+	ConversationType *string
+}
+
+func (b0 ChatTypingStoppedProperties_builder) Build() *ChatTypingStoppedProperties {
+	m0 := &ChatTypingStoppedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.ConversationId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_ConversationId = b.ConversationId
+	}
+	if b.ConversationType != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_ConversationType = b.ConversationType
+	}
+	return m0
+}
+
 type ChatAttachmentUploadedProperties struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	ConversationId *string                `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId" json:"conversation_id,omitempty"`
-	MessageId      *string                `protobuf:"bytes,2,opt,name=message_id,json=messageId" json:"message_id,omitempty"`
-	AttachmentId   *string                `protobuf:"bytes,3,opt,name=attachment_id,json=attachmentId" json:"attachment_id,omitempty"`
-	AttachmentType *string                `protobuf:"bytes,4,opt,name=attachment_type,json=attachmentType" json:"attachment_type,omitempty"`
-	SizeBytes      *int64                 `protobuf:"varint,5,opt,name=size_bytes,json=sizeBytes" json:"size_bytes,omitempty"`
-	ThreadId       *string                `protobuf:"bytes,6,opt,name=thread_id,json=threadId" json:"thread_id,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	state                     protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_ConversationId *string                `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId"`
+	xxx_hidden_MessageId      *string                `protobuf:"bytes,2,opt,name=message_id,json=messageId"`
+	xxx_hidden_AttachmentId   *string                `protobuf:"bytes,3,opt,name=attachment_id,json=attachmentId"`
+	xxx_hidden_AttachmentType *string                `protobuf:"bytes,4,opt,name=attachment_type,json=attachmentType"`
+	xxx_hidden_SizeBytes      int64                  `protobuf:"varint,5,opt,name=size_bytes,json=sizeBytes"`
+	xxx_hidden_ThreadId       *string                `protobuf:"bytes,6,opt,name=thread_id,json=threadId"`
+	XXX_raceDetectHookData    protoimpl.RaceDetectHookData
+	XXX_presence              [1]uint32
+	unknownFields             protoimpl.UnknownFields
+	sizeCache                 protoimpl.SizeCache
 }
 
 func (x *ChatAttachmentUploadedProperties) Reset() {
@@ -1312,63 +3244,219 @@ func (x *ChatAttachmentUploadedProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ChatAttachmentUploadedProperties.ProtoReflect.Descriptor instead.
-func (*ChatAttachmentUploadedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_chat_events_proto_rawDescGZIP(), []int{19}
-}
-
 func (x *ChatAttachmentUploadedProperties) GetConversationId() string {
-	if x != nil && x.ConversationId != nil {
-		return *x.ConversationId
+	if x != nil {
+		if x.xxx_hidden_ConversationId != nil {
+			return *x.xxx_hidden_ConversationId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ChatAttachmentUploadedProperties) GetMessageId() string {
-	if x != nil && x.MessageId != nil {
-		return *x.MessageId
+	if x != nil {
+		if x.xxx_hidden_MessageId != nil {
+			return *x.xxx_hidden_MessageId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ChatAttachmentUploadedProperties) GetAttachmentId() string {
-	if x != nil && x.AttachmentId != nil {
-		return *x.AttachmentId
+	if x != nil {
+		if x.xxx_hidden_AttachmentId != nil {
+			return *x.xxx_hidden_AttachmentId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ChatAttachmentUploadedProperties) GetAttachmentType() string {
-	if x != nil && x.AttachmentType != nil {
-		return *x.AttachmentType
+	if x != nil {
+		if x.xxx_hidden_AttachmentType != nil {
+			return *x.xxx_hidden_AttachmentType
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ChatAttachmentUploadedProperties) GetSizeBytes() int64 {
-	if x != nil && x.SizeBytes != nil {
-		return *x.SizeBytes
+	if x != nil {
+		return x.xxx_hidden_SizeBytes
 	}
 	return 0
 }
 
 func (x *ChatAttachmentUploadedProperties) GetThreadId() string {
-	if x != nil && x.ThreadId != nil {
-		return *x.ThreadId
+	if x != nil {
+		if x.xxx_hidden_ThreadId != nil {
+			return *x.xxx_hidden_ThreadId
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *ChatAttachmentUploadedProperties) SetConversationId(v string) {
+	x.xxx_hidden_ConversationId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 6)
+}
+
+func (x *ChatAttachmentUploadedProperties) SetMessageId(v string) {
+	x.xxx_hidden_MessageId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 6)
+}
+
+func (x *ChatAttachmentUploadedProperties) SetAttachmentId(v string) {
+	x.xxx_hidden_AttachmentId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 6)
+}
+
+func (x *ChatAttachmentUploadedProperties) SetAttachmentType(v string) {
+	x.xxx_hidden_AttachmentType = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 6)
+}
+
+func (x *ChatAttachmentUploadedProperties) SetSizeBytes(v int64) {
+	x.xxx_hidden_SizeBytes = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 6)
+}
+
+func (x *ChatAttachmentUploadedProperties) SetThreadId(v string) {
+	x.xxx_hidden_ThreadId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 6)
+}
+
+func (x *ChatAttachmentUploadedProperties) HasConversationId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *ChatAttachmentUploadedProperties) HasMessageId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *ChatAttachmentUploadedProperties) HasAttachmentId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *ChatAttachmentUploadedProperties) HasAttachmentType() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *ChatAttachmentUploadedProperties) HasSizeBytes() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
+func (x *ChatAttachmentUploadedProperties) HasThreadId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 5)
+}
+
+func (x *ChatAttachmentUploadedProperties) ClearConversationId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_ConversationId = nil
+}
+
+func (x *ChatAttachmentUploadedProperties) ClearMessageId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_MessageId = nil
+}
+
+func (x *ChatAttachmentUploadedProperties) ClearAttachmentId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_AttachmentId = nil
+}
+
+func (x *ChatAttachmentUploadedProperties) ClearAttachmentType() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_AttachmentType = nil
+}
+
+func (x *ChatAttachmentUploadedProperties) ClearSizeBytes() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_SizeBytes = 0
+}
+
+func (x *ChatAttachmentUploadedProperties) ClearThreadId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 5)
+	x.xxx_hidden_ThreadId = nil
+}
+
+type ChatAttachmentUploadedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	ConversationId *string
+	MessageId      *string
+	AttachmentId   *string
+	AttachmentType *string
+	SizeBytes      *int64
+	ThreadId       *string
+}
+
+func (b0 ChatAttachmentUploadedProperties_builder) Build() *ChatAttachmentUploadedProperties {
+	m0 := &ChatAttachmentUploadedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.ConversationId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 6)
+		x.xxx_hidden_ConversationId = b.ConversationId
+	}
+	if b.MessageId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 6)
+		x.xxx_hidden_MessageId = b.MessageId
+	}
+	if b.AttachmentId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 6)
+		x.xxx_hidden_AttachmentId = b.AttachmentId
+	}
+	if b.AttachmentType != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 6)
+		x.xxx_hidden_AttachmentType = b.AttachmentType
+	}
+	if b.SizeBytes != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 6)
+		x.xxx_hidden_SizeBytes = *b.SizeBytes
+	}
+	if b.ThreadId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 6)
+		x.xxx_hidden_ThreadId = b.ThreadId
+	}
+	return m0
+}
+
 type ChatAttachmentDownloadedProperties struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	ConversationId *string                `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId" json:"conversation_id,omitempty"`
-	MessageId      *string                `protobuf:"bytes,2,opt,name=message_id,json=messageId" json:"message_id,omitempty"`
-	AttachmentId   *string                `protobuf:"bytes,3,opt,name=attachment_id,json=attachmentId" json:"attachment_id,omitempty"`
-	AttachmentType *string                `protobuf:"bytes,4,opt,name=attachment_type,json=attachmentType" json:"attachment_type,omitempty"`
-	SizeBytes      *int64                 `protobuf:"varint,5,opt,name=size_bytes,json=sizeBytes" json:"size_bytes,omitempty"`
-	ThreadId       *string                `protobuf:"bytes,6,opt,name=thread_id,json=threadId" json:"thread_id,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	state                     protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_ConversationId *string                `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId"`
+	xxx_hidden_MessageId      *string                `protobuf:"bytes,2,opt,name=message_id,json=messageId"`
+	xxx_hidden_AttachmentId   *string                `protobuf:"bytes,3,opt,name=attachment_id,json=attachmentId"`
+	xxx_hidden_AttachmentType *string                `protobuf:"bytes,4,opt,name=attachment_type,json=attachmentType"`
+	xxx_hidden_SizeBytes      int64                  `protobuf:"varint,5,opt,name=size_bytes,json=sizeBytes"`
+	xxx_hidden_ThreadId       *string                `protobuf:"bytes,6,opt,name=thread_id,json=threadId"`
+	XXX_raceDetectHookData    protoimpl.RaceDetectHookData
+	XXX_presence              [1]uint32
+	unknownFields             protoimpl.UnknownFields
+	sizeCache                 protoimpl.SizeCache
 }
 
 func (x *ChatAttachmentDownloadedProperties) Reset() {
@@ -1396,60 +3484,216 @@ func (x *ChatAttachmentDownloadedProperties) ProtoReflect() protoreflect.Message
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ChatAttachmentDownloadedProperties.ProtoReflect.Descriptor instead.
-func (*ChatAttachmentDownloadedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_chat_events_proto_rawDescGZIP(), []int{20}
-}
-
 func (x *ChatAttachmentDownloadedProperties) GetConversationId() string {
-	if x != nil && x.ConversationId != nil {
-		return *x.ConversationId
+	if x != nil {
+		if x.xxx_hidden_ConversationId != nil {
+			return *x.xxx_hidden_ConversationId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ChatAttachmentDownloadedProperties) GetMessageId() string {
-	if x != nil && x.MessageId != nil {
-		return *x.MessageId
+	if x != nil {
+		if x.xxx_hidden_MessageId != nil {
+			return *x.xxx_hidden_MessageId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ChatAttachmentDownloadedProperties) GetAttachmentId() string {
-	if x != nil && x.AttachmentId != nil {
-		return *x.AttachmentId
+	if x != nil {
+		if x.xxx_hidden_AttachmentId != nil {
+			return *x.xxx_hidden_AttachmentId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ChatAttachmentDownloadedProperties) GetAttachmentType() string {
-	if x != nil && x.AttachmentType != nil {
-		return *x.AttachmentType
+	if x != nil {
+		if x.xxx_hidden_AttachmentType != nil {
+			return *x.xxx_hidden_AttachmentType
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ChatAttachmentDownloadedProperties) GetSizeBytes() int64 {
-	if x != nil && x.SizeBytes != nil {
-		return *x.SizeBytes
+	if x != nil {
+		return x.xxx_hidden_SizeBytes
 	}
 	return 0
 }
 
 func (x *ChatAttachmentDownloadedProperties) GetThreadId() string {
-	if x != nil && x.ThreadId != nil {
-		return *x.ThreadId
+	if x != nil {
+		if x.xxx_hidden_ThreadId != nil {
+			return *x.xxx_hidden_ThreadId
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *ChatAttachmentDownloadedProperties) SetConversationId(v string) {
+	x.xxx_hidden_ConversationId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 6)
+}
+
+func (x *ChatAttachmentDownloadedProperties) SetMessageId(v string) {
+	x.xxx_hidden_MessageId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 6)
+}
+
+func (x *ChatAttachmentDownloadedProperties) SetAttachmentId(v string) {
+	x.xxx_hidden_AttachmentId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 6)
+}
+
+func (x *ChatAttachmentDownloadedProperties) SetAttachmentType(v string) {
+	x.xxx_hidden_AttachmentType = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 6)
+}
+
+func (x *ChatAttachmentDownloadedProperties) SetSizeBytes(v int64) {
+	x.xxx_hidden_SizeBytes = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 6)
+}
+
+func (x *ChatAttachmentDownloadedProperties) SetThreadId(v string) {
+	x.xxx_hidden_ThreadId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 6)
+}
+
+func (x *ChatAttachmentDownloadedProperties) HasConversationId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *ChatAttachmentDownloadedProperties) HasMessageId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *ChatAttachmentDownloadedProperties) HasAttachmentId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *ChatAttachmentDownloadedProperties) HasAttachmentType() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *ChatAttachmentDownloadedProperties) HasSizeBytes() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
+func (x *ChatAttachmentDownloadedProperties) HasThreadId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 5)
+}
+
+func (x *ChatAttachmentDownloadedProperties) ClearConversationId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_ConversationId = nil
+}
+
+func (x *ChatAttachmentDownloadedProperties) ClearMessageId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_MessageId = nil
+}
+
+func (x *ChatAttachmentDownloadedProperties) ClearAttachmentId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_AttachmentId = nil
+}
+
+func (x *ChatAttachmentDownloadedProperties) ClearAttachmentType() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_AttachmentType = nil
+}
+
+func (x *ChatAttachmentDownloadedProperties) ClearSizeBytes() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_SizeBytes = 0
+}
+
+func (x *ChatAttachmentDownloadedProperties) ClearThreadId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 5)
+	x.xxx_hidden_ThreadId = nil
+}
+
+type ChatAttachmentDownloadedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	ConversationId *string
+	MessageId      *string
+	AttachmentId   *string
+	AttachmentType *string
+	SizeBytes      *int64
+	ThreadId       *string
+}
+
+func (b0 ChatAttachmentDownloadedProperties_builder) Build() *ChatAttachmentDownloadedProperties {
+	m0 := &ChatAttachmentDownloadedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.ConversationId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 6)
+		x.xxx_hidden_ConversationId = b.ConversationId
+	}
+	if b.MessageId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 6)
+		x.xxx_hidden_MessageId = b.MessageId
+	}
+	if b.AttachmentId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 6)
+		x.xxx_hidden_AttachmentId = b.AttachmentId
+	}
+	if b.AttachmentType != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 6)
+		x.xxx_hidden_AttachmentType = b.AttachmentType
+	}
+	if b.SizeBytes != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 6)
+		x.xxx_hidden_SizeBytes = *b.SizeBytes
+	}
+	if b.ThreadId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 6)
+		x.xxx_hidden_ThreadId = b.ThreadId
+	}
+	return m0
+}
+
 type ChatCallStartedProperties struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	ConversationId *string                `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId" json:"conversation_id,omitempty"`
-	CallId         *string                `protobuf:"bytes,2,opt,name=call_id,json=callId" json:"call_id,omitempty"`
-	CallType       *string                `protobuf:"bytes,3,opt,name=call_type,json=callType" json:"call_type,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	state                     protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_ConversationId *string                `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId"`
+	xxx_hidden_CallId         *string                `protobuf:"bytes,2,opt,name=call_id,json=callId"`
+	xxx_hidden_CallType       *string                `protobuf:"bytes,3,opt,name=call_type,json=callType"`
+	XXX_raceDetectHookData    protoimpl.RaceDetectHookData
+	XXX_presence              [1]uint32
+	unknownFields             protoimpl.UnknownFields
+	sizeCache                 protoimpl.SizeCache
 }
 
 func (x *ChatCallStartedProperties) Reset() {
@@ -1477,39 +3721,123 @@ func (x *ChatCallStartedProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ChatCallStartedProperties.ProtoReflect.Descriptor instead.
-func (*ChatCallStartedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_chat_events_proto_rawDescGZIP(), []int{21}
-}
-
 func (x *ChatCallStartedProperties) GetConversationId() string {
-	if x != nil && x.ConversationId != nil {
-		return *x.ConversationId
+	if x != nil {
+		if x.xxx_hidden_ConversationId != nil {
+			return *x.xxx_hidden_ConversationId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ChatCallStartedProperties) GetCallId() string {
-	if x != nil && x.CallId != nil {
-		return *x.CallId
+	if x != nil {
+		if x.xxx_hidden_CallId != nil {
+			return *x.xxx_hidden_CallId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ChatCallStartedProperties) GetCallType() string {
-	if x != nil && x.CallType != nil {
-		return *x.CallType
+	if x != nil {
+		if x.xxx_hidden_CallType != nil {
+			return *x.xxx_hidden_CallType
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *ChatCallStartedProperties) SetConversationId(v string) {
+	x.xxx_hidden_ConversationId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
+}
+
+func (x *ChatCallStartedProperties) SetCallId(v string) {
+	x.xxx_hidden_CallId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+}
+
+func (x *ChatCallStartedProperties) SetCallType(v string) {
+	x.xxx_hidden_CallType = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 3)
+}
+
+func (x *ChatCallStartedProperties) HasConversationId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *ChatCallStartedProperties) HasCallId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *ChatCallStartedProperties) HasCallType() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *ChatCallStartedProperties) ClearConversationId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_ConversationId = nil
+}
+
+func (x *ChatCallStartedProperties) ClearCallId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_CallId = nil
+}
+
+func (x *ChatCallStartedProperties) ClearCallType() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_CallType = nil
+}
+
+type ChatCallStartedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	ConversationId *string
+	CallId         *string
+	CallType       *string
+}
+
+func (b0 ChatCallStartedProperties_builder) Build() *ChatCallStartedProperties {
+	m0 := &ChatCallStartedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.ConversationId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
+		x.xxx_hidden_ConversationId = b.ConversationId
+	}
+	if b.CallId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
+		x.xxx_hidden_CallId = b.CallId
+	}
+	if b.CallType != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 3)
+		x.xxx_hidden_CallType = b.CallType
+	}
+	return m0
+}
+
 type ChatCallJoinedProperties struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	ConversationId *string                `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId" json:"conversation_id,omitempty"`
-	CallId         *string                `protobuf:"bytes,2,opt,name=call_id,json=callId" json:"call_id,omitempty"`
-	CallType       *string                `protobuf:"bytes,3,opt,name=call_type,json=callType" json:"call_type,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	state                     protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_ConversationId *string                `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId"`
+	xxx_hidden_CallId         *string                `protobuf:"bytes,2,opt,name=call_id,json=callId"`
+	xxx_hidden_CallType       *string                `protobuf:"bytes,3,opt,name=call_type,json=callType"`
+	XXX_raceDetectHookData    protoimpl.RaceDetectHookData
+	XXX_presence              [1]uint32
+	unknownFields             protoimpl.UnknownFields
+	sizeCache                 protoimpl.SizeCache
 }
 
 func (x *ChatCallJoinedProperties) Reset() {
@@ -1537,40 +3865,124 @@ func (x *ChatCallJoinedProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ChatCallJoinedProperties.ProtoReflect.Descriptor instead.
-func (*ChatCallJoinedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_chat_events_proto_rawDescGZIP(), []int{22}
-}
-
 func (x *ChatCallJoinedProperties) GetConversationId() string {
-	if x != nil && x.ConversationId != nil {
-		return *x.ConversationId
+	if x != nil {
+		if x.xxx_hidden_ConversationId != nil {
+			return *x.xxx_hidden_ConversationId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ChatCallJoinedProperties) GetCallId() string {
-	if x != nil && x.CallId != nil {
-		return *x.CallId
+	if x != nil {
+		if x.xxx_hidden_CallId != nil {
+			return *x.xxx_hidden_CallId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ChatCallJoinedProperties) GetCallType() string {
-	if x != nil && x.CallType != nil {
-		return *x.CallType
+	if x != nil {
+		if x.xxx_hidden_CallType != nil {
+			return *x.xxx_hidden_CallType
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *ChatCallJoinedProperties) SetConversationId(v string) {
+	x.xxx_hidden_ConversationId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
+}
+
+func (x *ChatCallJoinedProperties) SetCallId(v string) {
+	x.xxx_hidden_CallId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+}
+
+func (x *ChatCallJoinedProperties) SetCallType(v string) {
+	x.xxx_hidden_CallType = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 3)
+}
+
+func (x *ChatCallJoinedProperties) HasConversationId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *ChatCallJoinedProperties) HasCallId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *ChatCallJoinedProperties) HasCallType() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *ChatCallJoinedProperties) ClearConversationId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_ConversationId = nil
+}
+
+func (x *ChatCallJoinedProperties) ClearCallId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_CallId = nil
+}
+
+func (x *ChatCallJoinedProperties) ClearCallType() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_CallType = nil
+}
+
+type ChatCallJoinedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	ConversationId *string
+	CallId         *string
+	CallType       *string
+}
+
+func (b0 ChatCallJoinedProperties_builder) Build() *ChatCallJoinedProperties {
+	m0 := &ChatCallJoinedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.ConversationId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
+		x.xxx_hidden_ConversationId = b.ConversationId
+	}
+	if b.CallId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
+		x.xxx_hidden_CallId = b.CallId
+	}
+	if b.CallType != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 3)
+		x.xxx_hidden_CallType = b.CallType
+	}
+	return m0
+}
+
 type ChatCallLeftProperties struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	ConversationId *string                `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId" json:"conversation_id,omitempty"`
-	CallId         *string                `protobuf:"bytes,2,opt,name=call_id,json=callId" json:"call_id,omitempty"`
-	CallType       *string                `protobuf:"bytes,3,opt,name=call_type,json=callType" json:"call_type,omitempty"`
-	Duration       *durationpb.Duration   `protobuf:"bytes,4,opt,name=duration" json:"duration,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	state                     protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_ConversationId *string                `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId"`
+	xxx_hidden_CallId         *string                `protobuf:"bytes,2,opt,name=call_id,json=callId"`
+	xxx_hidden_CallType       *string                `protobuf:"bytes,3,opt,name=call_type,json=callType"`
+	xxx_hidden_Duration       *durationpb.Duration   `protobuf:"bytes,4,opt,name=duration"`
+	XXX_raceDetectHookData    protoimpl.RaceDetectHookData
+	XXX_presence              [1]uint32
+	unknownFields             protoimpl.UnknownFields
+	sizeCache                 protoimpl.SizeCache
 }
 
 func (x *ChatCallLeftProperties) Reset() {
@@ -1598,45 +4010,146 @@ func (x *ChatCallLeftProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ChatCallLeftProperties.ProtoReflect.Descriptor instead.
-func (*ChatCallLeftProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_chat_events_proto_rawDescGZIP(), []int{23}
-}
-
 func (x *ChatCallLeftProperties) GetConversationId() string {
-	if x != nil && x.ConversationId != nil {
-		return *x.ConversationId
+	if x != nil {
+		if x.xxx_hidden_ConversationId != nil {
+			return *x.xxx_hidden_ConversationId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ChatCallLeftProperties) GetCallId() string {
-	if x != nil && x.CallId != nil {
-		return *x.CallId
+	if x != nil {
+		if x.xxx_hidden_CallId != nil {
+			return *x.xxx_hidden_CallId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ChatCallLeftProperties) GetCallType() string {
-	if x != nil && x.CallType != nil {
-		return *x.CallType
+	if x != nil {
+		if x.xxx_hidden_CallType != nil {
+			return *x.xxx_hidden_CallType
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ChatCallLeftProperties) GetDuration() *durationpb.Duration {
 	if x != nil {
-		return x.Duration
+		return x.xxx_hidden_Duration
 	}
 	return nil
 }
 
+func (x *ChatCallLeftProperties) SetConversationId(v string) {
+	x.xxx_hidden_ConversationId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
+}
+
+func (x *ChatCallLeftProperties) SetCallId(v string) {
+	x.xxx_hidden_CallId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
+}
+
+func (x *ChatCallLeftProperties) SetCallType(v string) {
+	x.xxx_hidden_CallType = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+}
+
+func (x *ChatCallLeftProperties) SetDuration(v *durationpb.Duration) {
+	x.xxx_hidden_Duration = v
+}
+
+func (x *ChatCallLeftProperties) HasConversationId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *ChatCallLeftProperties) HasCallId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *ChatCallLeftProperties) HasCallType() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *ChatCallLeftProperties) HasDuration() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Duration != nil
+}
+
+func (x *ChatCallLeftProperties) ClearConversationId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_ConversationId = nil
+}
+
+func (x *ChatCallLeftProperties) ClearCallId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_CallId = nil
+}
+
+func (x *ChatCallLeftProperties) ClearCallType() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_CallType = nil
+}
+
+func (x *ChatCallLeftProperties) ClearDuration() {
+	x.xxx_hidden_Duration = nil
+}
+
+type ChatCallLeftProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	ConversationId *string
+	CallId         *string
+	CallType       *string
+	Duration       *durationpb.Duration
+}
+
+func (b0 ChatCallLeftProperties_builder) Build() *ChatCallLeftProperties {
+	m0 := &ChatCallLeftProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.ConversationId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
+		x.xxx_hidden_ConversationId = b.ConversationId
+	}
+	if b.CallId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
+		x.xxx_hidden_CallId = b.CallId
+	}
+	if b.CallType != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
+		x.xxx_hidden_CallType = b.CallType
+	}
+	x.xxx_hidden_Duration = b.Duration
+	return m0
+}
+
 type ChatCallScreenSharedProperties struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	ConversationId *string                `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId" json:"conversation_id,omitempty"`
-	CallId         *string                `protobuf:"bytes,2,opt,name=call_id,json=callId" json:"call_id,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	state                     protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_ConversationId *string                `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId"`
+	xxx_hidden_CallId         *string                `protobuf:"bytes,2,opt,name=call_id,json=callId"`
+	XXX_raceDetectHookData    protoimpl.RaceDetectHookData
+	XXX_presence              [1]uint32
+	unknownFields             protoimpl.UnknownFields
+	sizeCache                 protoimpl.SizeCache
 }
 
 func (x *ChatCallScreenSharedProperties) Reset() {
@@ -1664,31 +4177,90 @@ func (x *ChatCallScreenSharedProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ChatCallScreenSharedProperties.ProtoReflect.Descriptor instead.
-func (*ChatCallScreenSharedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_chat_events_proto_rawDescGZIP(), []int{24}
-}
-
 func (x *ChatCallScreenSharedProperties) GetConversationId() string {
-	if x != nil && x.ConversationId != nil {
-		return *x.ConversationId
+	if x != nil {
+		if x.xxx_hidden_ConversationId != nil {
+			return *x.xxx_hidden_ConversationId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ChatCallScreenSharedProperties) GetCallId() string {
-	if x != nil && x.CallId != nil {
-		return *x.CallId
+	if x != nil {
+		if x.xxx_hidden_CallId != nil {
+			return *x.xxx_hidden_CallId
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *ChatCallScreenSharedProperties) SetConversationId(v string) {
+	x.xxx_hidden_ConversationId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *ChatCallScreenSharedProperties) SetCallId(v string) {
+	x.xxx_hidden_CallId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *ChatCallScreenSharedProperties) HasConversationId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *ChatCallScreenSharedProperties) HasCallId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *ChatCallScreenSharedProperties) ClearConversationId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_ConversationId = nil
+}
+
+func (x *ChatCallScreenSharedProperties) ClearCallId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_CallId = nil
+}
+
+type ChatCallScreenSharedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	ConversationId *string
+	CallId         *string
+}
+
+func (b0 ChatCallScreenSharedProperties_builder) Build() *ChatCallScreenSharedProperties {
+	m0 := &ChatCallScreenSharedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.ConversationId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_ConversationId = b.ConversationId
+	}
+	if b.CallId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_CallId = b.CallId
+	}
+	return m0
+}
+
 type ChatCallRecordingStartedProperties struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	ConversationId *string                `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId" json:"conversation_id,omitempty"`
-	CallId         *string                `protobuf:"bytes,2,opt,name=call_id,json=callId" json:"call_id,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	state                     protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_ConversationId *string                `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId"`
+	xxx_hidden_CallId         *string                `protobuf:"bytes,2,opt,name=call_id,json=callId"`
+	XXX_raceDetectHookData    protoimpl.RaceDetectHookData
+	XXX_presence              [1]uint32
+	unknownFields             protoimpl.UnknownFields
+	sizeCache                 protoimpl.SizeCache
 }
 
 func (x *ChatCallRecordingStartedProperties) Reset() {
@@ -1716,34 +4288,93 @@ func (x *ChatCallRecordingStartedProperties) ProtoReflect() protoreflect.Message
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ChatCallRecordingStartedProperties.ProtoReflect.Descriptor instead.
-func (*ChatCallRecordingStartedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_chat_events_proto_rawDescGZIP(), []int{25}
-}
-
 func (x *ChatCallRecordingStartedProperties) GetConversationId() string {
-	if x != nil && x.ConversationId != nil {
-		return *x.ConversationId
+	if x != nil {
+		if x.xxx_hidden_ConversationId != nil {
+			return *x.xxx_hidden_ConversationId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ChatCallRecordingStartedProperties) GetCallId() string {
-	if x != nil && x.CallId != nil {
-		return *x.CallId
+	if x != nil {
+		if x.xxx_hidden_CallId != nil {
+			return *x.xxx_hidden_CallId
+		}
+		return ""
 	}
 	return ""
 }
 
-// mute_duration is optional — populate when the mute is time-bounded
+func (x *ChatCallRecordingStartedProperties) SetConversationId(v string) {
+	x.xxx_hidden_ConversationId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *ChatCallRecordingStartedProperties) SetCallId(v string) {
+	x.xxx_hidden_CallId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *ChatCallRecordingStartedProperties) HasConversationId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *ChatCallRecordingStartedProperties) HasCallId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *ChatCallRecordingStartedProperties) ClearConversationId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_ConversationId = nil
+}
+
+func (x *ChatCallRecordingStartedProperties) ClearCallId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_CallId = nil
+}
+
+type ChatCallRecordingStartedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	ConversationId *string
+	CallId         *string
+}
+
+func (b0 ChatCallRecordingStartedProperties_builder) Build() *ChatCallRecordingStartedProperties {
+	m0 := &ChatCallRecordingStartedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.ConversationId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_ConversationId = b.ConversationId
+	}
+	if b.CallId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_CallId = b.CallId
+	}
+	return m0
+}
+
+// mute_duration is optional: populate when the mute is time-bounded
 // (e.g. "mute for 1h"); leave unset for indefinite mutes.
 type ChatMemberMutedProperties struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	ConversationId *string                `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId" json:"conversation_id,omitempty"`
-	MemberId       *string                `protobuf:"bytes,2,opt,name=member_id,json=memberId" json:"member_id,omitempty"`
-	MuteDuration   *durationpb.Duration   `protobuf:"bytes,3,opt,name=mute_duration,json=muteDuration" json:"mute_duration,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	state                     protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_ConversationId *string                `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId"`
+	xxx_hidden_MemberId       *string                `protobuf:"bytes,2,opt,name=member_id,json=memberId"`
+	xxx_hidden_MuteDuration   *durationpb.Duration   `protobuf:"bytes,3,opt,name=mute_duration,json=muteDuration"`
+	XXX_raceDetectHookData    protoimpl.RaceDetectHookData
+	XXX_presence              [1]uint32
+	unknownFields             protoimpl.UnknownFields
+	sizeCache                 protoimpl.SizeCache
 }
 
 func (x *ChatMemberMutedProperties) Reset() {
@@ -1771,38 +4402,114 @@ func (x *ChatMemberMutedProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ChatMemberMutedProperties.ProtoReflect.Descriptor instead.
-func (*ChatMemberMutedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_chat_events_proto_rawDescGZIP(), []int{26}
-}
-
 func (x *ChatMemberMutedProperties) GetConversationId() string {
-	if x != nil && x.ConversationId != nil {
-		return *x.ConversationId
+	if x != nil {
+		if x.xxx_hidden_ConversationId != nil {
+			return *x.xxx_hidden_ConversationId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ChatMemberMutedProperties) GetMemberId() string {
-	if x != nil && x.MemberId != nil {
-		return *x.MemberId
+	if x != nil {
+		if x.xxx_hidden_MemberId != nil {
+			return *x.xxx_hidden_MemberId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ChatMemberMutedProperties) GetMuteDuration() *durationpb.Duration {
 	if x != nil {
-		return x.MuteDuration
+		return x.xxx_hidden_MuteDuration
 	}
 	return nil
 }
 
+func (x *ChatMemberMutedProperties) SetConversationId(v string) {
+	x.xxx_hidden_ConversationId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
+}
+
+func (x *ChatMemberMutedProperties) SetMemberId(v string) {
+	x.xxx_hidden_MemberId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+}
+
+func (x *ChatMemberMutedProperties) SetMuteDuration(v *durationpb.Duration) {
+	x.xxx_hidden_MuteDuration = v
+}
+
+func (x *ChatMemberMutedProperties) HasConversationId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *ChatMemberMutedProperties) HasMemberId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *ChatMemberMutedProperties) HasMuteDuration() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_MuteDuration != nil
+}
+
+func (x *ChatMemberMutedProperties) ClearConversationId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_ConversationId = nil
+}
+
+func (x *ChatMemberMutedProperties) ClearMemberId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_MemberId = nil
+}
+
+func (x *ChatMemberMutedProperties) ClearMuteDuration() {
+	x.xxx_hidden_MuteDuration = nil
+}
+
+type ChatMemberMutedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	ConversationId *string
+	MemberId       *string
+	MuteDuration   *durationpb.Duration
+}
+
+func (b0 ChatMemberMutedProperties_builder) Build() *ChatMemberMutedProperties {
+	m0 := &ChatMemberMutedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.ConversationId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
+		x.xxx_hidden_ConversationId = b.ConversationId
+	}
+	if b.MemberId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
+		x.xxx_hidden_MemberId = b.MemberId
+	}
+	x.xxx_hidden_MuteDuration = b.MuteDuration
+	return m0
+}
+
 // User-level block (not conversation-scoped), so no conversation_id.
 type ChatUserBlockedProperties struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	UserId        *string                `protobuf:"bytes,1,opt,name=user_id,json=userId" json:"user_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_UserId      *string                `protobuf:"bytes,1,opt,name=user_id,json=userId"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *ChatUserBlockedProperties) Reset() {
@@ -1830,29 +4537,63 @@ func (x *ChatUserBlockedProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ChatUserBlockedProperties.ProtoReflect.Descriptor instead.
-func (*ChatUserBlockedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_chat_events_proto_rawDescGZIP(), []int{27}
-}
-
 func (x *ChatUserBlockedProperties) GetUserId() string {
-	if x != nil && x.UserId != nil {
-		return *x.UserId
+	if x != nil {
+		if x.xxx_hidden_UserId != nil {
+			return *x.xxx_hidden_UserId
+		}
+		return ""
 	}
 	return ""
+}
+
+func (x *ChatUserBlockedProperties) SetUserId(v string) {
+	x.xxx_hidden_UserId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 1)
+}
+
+func (x *ChatUserBlockedProperties) HasUserId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *ChatUserBlockedProperties) ClearUserId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_UserId = nil
+}
+
+type ChatUserBlockedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	UserId *string
+}
+
+func (b0 ChatUserBlockedProperties_builder) Build() *ChatUserBlockedProperties {
+	m0 := &ChatUserBlockedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.UserId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 1)
+		x.xxx_hidden_UserId = b.UserId
+	}
+	return m0
 }
 
 // `reaction` is the literal reaction value (emoji, shortcode, sticker id),
 // not a category. Compare reaction_type if a future schema needs to
 // distinguish emoji from sticker from gif reactions.
 type ChatReactionAddedProperties struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	ConversationId *string                `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId" json:"conversation_id,omitempty"`
-	MessageId      *string                `protobuf:"bytes,2,opt,name=message_id,json=messageId" json:"message_id,omitempty"`
-	Reaction       *string                `protobuf:"bytes,3,opt,name=reaction" json:"reaction,omitempty"`
-	ThreadId       *string                `protobuf:"bytes,4,opt,name=thread_id,json=threadId" json:"thread_id,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	state                     protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_ConversationId *string                `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId"`
+	xxx_hidden_MessageId      *string                `protobuf:"bytes,2,opt,name=message_id,json=messageId"`
+	xxx_hidden_Reaction       *string                `protobuf:"bytes,3,opt,name=reaction"`
+	xxx_hidden_ThreadId       *string                `protobuf:"bytes,4,opt,name=thread_id,json=threadId"`
+	XXX_raceDetectHookData    protoimpl.RaceDetectHookData
+	XXX_presence              [1]uint32
+	unknownFields             protoimpl.UnknownFields
+	sizeCache                 protoimpl.SizeCache
 }
 
 func (x *ChatReactionAddedProperties) Reset() {
@@ -1880,49 +4621,158 @@ func (x *ChatReactionAddedProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ChatReactionAddedProperties.ProtoReflect.Descriptor instead.
-func (*ChatReactionAddedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_chat_events_proto_rawDescGZIP(), []int{28}
-}
-
 func (x *ChatReactionAddedProperties) GetConversationId() string {
-	if x != nil && x.ConversationId != nil {
-		return *x.ConversationId
+	if x != nil {
+		if x.xxx_hidden_ConversationId != nil {
+			return *x.xxx_hidden_ConversationId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ChatReactionAddedProperties) GetMessageId() string {
-	if x != nil && x.MessageId != nil {
-		return *x.MessageId
+	if x != nil {
+		if x.xxx_hidden_MessageId != nil {
+			return *x.xxx_hidden_MessageId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ChatReactionAddedProperties) GetReaction() string {
-	if x != nil && x.Reaction != nil {
-		return *x.Reaction
+	if x != nil {
+		if x.xxx_hidden_Reaction != nil {
+			return *x.xxx_hidden_Reaction
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ChatReactionAddedProperties) GetThreadId() string {
-	if x != nil && x.ThreadId != nil {
-		return *x.ThreadId
+	if x != nil {
+		if x.xxx_hidden_ThreadId != nil {
+			return *x.xxx_hidden_ThreadId
+		}
+		return ""
 	}
 	return ""
+}
+
+func (x *ChatReactionAddedProperties) SetConversationId(v string) {
+	x.xxx_hidden_ConversationId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
+}
+
+func (x *ChatReactionAddedProperties) SetMessageId(v string) {
+	x.xxx_hidden_MessageId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
+}
+
+func (x *ChatReactionAddedProperties) SetReaction(v string) {
+	x.xxx_hidden_Reaction = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+}
+
+func (x *ChatReactionAddedProperties) SetThreadId(v string) {
+	x.xxx_hidden_ThreadId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 4)
+}
+
+func (x *ChatReactionAddedProperties) HasConversationId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *ChatReactionAddedProperties) HasMessageId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *ChatReactionAddedProperties) HasReaction() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *ChatReactionAddedProperties) HasThreadId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *ChatReactionAddedProperties) ClearConversationId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_ConversationId = nil
+}
+
+func (x *ChatReactionAddedProperties) ClearMessageId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_MessageId = nil
+}
+
+func (x *ChatReactionAddedProperties) ClearReaction() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_Reaction = nil
+}
+
+func (x *ChatReactionAddedProperties) ClearThreadId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_ThreadId = nil
+}
+
+type ChatReactionAddedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	ConversationId *string
+	MessageId      *string
+	Reaction       *string
+	ThreadId       *string
+}
+
+func (b0 ChatReactionAddedProperties_builder) Build() *ChatReactionAddedProperties {
+	m0 := &ChatReactionAddedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.ConversationId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
+		x.xxx_hidden_ConversationId = b.ConversationId
+	}
+	if b.MessageId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
+		x.xxx_hidden_MessageId = b.MessageId
+	}
+	if b.Reaction != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
+		x.xxx_hidden_Reaction = b.Reaction
+	}
+	if b.ThreadId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 4)
+		x.xxx_hidden_ThreadId = b.ThreadId
+	}
+	return m0
 }
 
 // `reaction` is the literal reaction value (emoji, shortcode, sticker id),
 // not a category.
 type ChatReactionRemovedProperties struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	ConversationId *string                `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId" json:"conversation_id,omitempty"`
-	MessageId      *string                `protobuf:"bytes,2,opt,name=message_id,json=messageId" json:"message_id,omitempty"`
-	Reaction       *string                `protobuf:"bytes,3,opt,name=reaction" json:"reaction,omitempty"`
-	ThreadId       *string                `protobuf:"bytes,4,opt,name=thread_id,json=threadId" json:"thread_id,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	state                     protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_ConversationId *string                `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId"`
+	xxx_hidden_MessageId      *string                `protobuf:"bytes,2,opt,name=message_id,json=messageId"`
+	xxx_hidden_Reaction       *string                `protobuf:"bytes,3,opt,name=reaction"`
+	xxx_hidden_ThreadId       *string                `protobuf:"bytes,4,opt,name=thread_id,json=threadId"`
+	XXX_raceDetectHookData    protoimpl.RaceDetectHookData
+	XXX_presence              [1]uint32
+	unknownFields             protoimpl.UnknownFields
+	sizeCache                 protoimpl.SizeCache
 }
 
 func (x *ChatReactionRemovedProperties) Reset() {
@@ -1950,37 +4800,144 @@ func (x *ChatReactionRemovedProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ChatReactionRemovedProperties.ProtoReflect.Descriptor instead.
-func (*ChatReactionRemovedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_chat_events_proto_rawDescGZIP(), []int{29}
-}
-
 func (x *ChatReactionRemovedProperties) GetConversationId() string {
-	if x != nil && x.ConversationId != nil {
-		return *x.ConversationId
+	if x != nil {
+		if x.xxx_hidden_ConversationId != nil {
+			return *x.xxx_hidden_ConversationId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ChatReactionRemovedProperties) GetMessageId() string {
-	if x != nil && x.MessageId != nil {
-		return *x.MessageId
+	if x != nil {
+		if x.xxx_hidden_MessageId != nil {
+			return *x.xxx_hidden_MessageId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ChatReactionRemovedProperties) GetReaction() string {
-	if x != nil && x.Reaction != nil {
-		return *x.Reaction
+	if x != nil {
+		if x.xxx_hidden_Reaction != nil {
+			return *x.xxx_hidden_Reaction
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ChatReactionRemovedProperties) GetThreadId() string {
-	if x != nil && x.ThreadId != nil {
-		return *x.ThreadId
+	if x != nil {
+		if x.xxx_hidden_ThreadId != nil {
+			return *x.xxx_hidden_ThreadId
+		}
+		return ""
 	}
 	return ""
+}
+
+func (x *ChatReactionRemovedProperties) SetConversationId(v string) {
+	x.xxx_hidden_ConversationId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
+}
+
+func (x *ChatReactionRemovedProperties) SetMessageId(v string) {
+	x.xxx_hidden_MessageId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
+}
+
+func (x *ChatReactionRemovedProperties) SetReaction(v string) {
+	x.xxx_hidden_Reaction = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+}
+
+func (x *ChatReactionRemovedProperties) SetThreadId(v string) {
+	x.xxx_hidden_ThreadId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 4)
+}
+
+func (x *ChatReactionRemovedProperties) HasConversationId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *ChatReactionRemovedProperties) HasMessageId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *ChatReactionRemovedProperties) HasReaction() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *ChatReactionRemovedProperties) HasThreadId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *ChatReactionRemovedProperties) ClearConversationId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_ConversationId = nil
+}
+
+func (x *ChatReactionRemovedProperties) ClearMessageId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_MessageId = nil
+}
+
+func (x *ChatReactionRemovedProperties) ClearReaction() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_Reaction = nil
+}
+
+func (x *ChatReactionRemovedProperties) ClearThreadId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_ThreadId = nil
+}
+
+type ChatReactionRemovedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	ConversationId *string
+	MessageId      *string
+	Reaction       *string
+	ThreadId       *string
+}
+
+func (b0 ChatReactionRemovedProperties_builder) Build() *ChatReactionRemovedProperties {
+	m0 := &ChatReactionRemovedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.ConversationId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
+		x.xxx_hidden_ConversationId = b.ConversationId
+	}
+	if b.MessageId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
+		x.xxx_hidden_MessageId = b.MessageId
+	}
+	if b.Reaction != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
+		x.xxx_hidden_Reaction = b.Reaction
+	}
+	if b.ThreadId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 4)
+		x.xxx_hidden_ThreadId = b.ThreadId
+	}
+	return m0
 }
 
 var File_common_events_v1_chat_events_proto protoreflect.FileDescriptor
@@ -2140,19 +5097,7 @@ const file_common_events_v1_chat_events_proto_rawDesc = "" +
 	"\n" +
 	"message_id\x18\x02 \x01(\tR\tmessageId\x12\"\n" +
 	"\breaction\x18\x03 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\breaction\x12\x1b\n" +
-	"\tthread_id\x18\x04 \x01(\tR\bthreadId:\x19\x82\xb5\x18\x15chat_reaction_removedBJZHgithub.com/pug-sh/pug/internal/gen/proto/common/events/v1;commoneventsv1b\beditionsp\xe8\a"
-
-var (
-	file_common_events_v1_chat_events_proto_rawDescOnce sync.Once
-	file_common_events_v1_chat_events_proto_rawDescData []byte
-)
-
-func file_common_events_v1_chat_events_proto_rawDescGZIP() []byte {
-	file_common_events_v1_chat_events_proto_rawDescOnce.Do(func() {
-		file_common_events_v1_chat_events_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_common_events_v1_chat_events_proto_rawDesc), len(file_common_events_v1_chat_events_proto_rawDesc)))
-	})
-	return file_common_events_v1_chat_events_proto_rawDescData
-}
+	"\tthread_id\x18\x04 \x01(\tR\bthreadId:\x19\x82\xb5\x18\x15chat_reaction_removedBTZHgithub.com/pug-sh/pug/internal/gen/proto/common/events/v1;commoneventsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_common_events_v1_chat_events_proto_msgTypes = make([]protoimpl.MessageInfo, 30)
 var file_common_events_v1_chat_events_proto_goTypes = []any{

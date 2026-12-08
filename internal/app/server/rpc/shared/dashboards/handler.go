@@ -49,16 +49,16 @@ func (s *Server) List(
 	}
 	out := make([]*shareddashboardsv1.DashboardSummary, len(dashboards))
 	for i, d := range dashboards {
-		out[i] = &shareddashboardsv1.DashboardSummary{
+		out[i] = shareddashboardsv1.DashboardSummary_builder{
 			Id:          proto.String(d.Dashboard.ID),
 			DisplayName: proto.String(d.Dashboard.DisplayName),
 			Description: proto.String(d.Dashboard.Description),
 			TileCount:   proto.Int32(int32(len(d.Tiles))),
 			Shared:      proto.Bool(d.Share != nil),
 			UpdateTime:  timestamppb.New(d.Dashboard.UpdateTime.Time),
-		}
+		}.Build()
 	}
-	return connect.NewResponse(&shareddashboardsv1.ListResponse{Dashboards: out}), nil
+	return connect.NewResponse(shareddashboardsv1.ListResponse_builder{Dashboards: out}.Build()), nil
 }
 
 func (s *Server) Get(
@@ -88,7 +88,7 @@ func (s *Server) Get(
 		tiles[i] = tileToRPC(msg)
 	}
 	d := dashboard.Dashboard
-	return connect.NewResponse(&shareddashboardsv1.GetResponse{Dashboard: &shareddashboardsv1.Dashboard{
+	return connect.NewResponse(shareddashboardsv1.GetResponse_builder{Dashboard: shareddashboardsv1.Dashboard_builder{
 		Id:                 proto.String(d.ID),
 		DisplayName:        proto.String(d.DisplayName),
 		Description:        proto.String(d.Description),
@@ -98,7 +98,7 @@ func (s *Server) Get(
 		UpdateTime:         timestamppb.New(d.UpdateTime.Time),
 		Url:                s.link(principal.Project.ID, d.ID),
 		Tiles:              tiles,
-	}}), nil
+	}.Build()}.Build()), nil
 }
 
 func (s *Server) Upsert(
@@ -112,10 +112,10 @@ func (s *Server) Upsert(
 	msg := req.Msg
 	in := coredashboards.PatchDashboardInput{
 		ID:                 msg.GetId(),
-		DisplayName:        msg.DisplayName,
-		Description:        msg.Description,
-		DefaultTimeRange:   chosen(msg.DefaultTimeRange),
-		DefaultGranularity: chosen(msg.DefaultGranularity),
+		DisplayName:        proto.ValueOrNil(msg.HasDisplayName(), msg.GetDisplayName),
+		Description:        proto.ValueOrNil(msg.HasDescription(), msg.GetDescription),
+		DefaultTimeRange:   chosen(proto.ValueOrNil(msg.HasDefaultTimeRange(), msg.GetDefaultTimeRange)),
+		DefaultGranularity: chosen(proto.ValueOrNil(msg.HasDefaultGranularity(), msg.GetDefaultGranularity)),
 		Tiles:              make([]coredashboards.PatchTileInput, len(msg.GetTiles())),
 		Remove:             msg.GetRemove(),
 		Timezone:           principal.Project.ReportingTimezone,
@@ -126,10 +126,10 @@ func (s *Server) Upsert(
 	for i, t := range msg.GetTiles() {
 		in.Tiles[i] = coredashboards.PatchTileInput{
 			ID:          t.GetId(),
-			DisplayName: t.DisplayName,
-			Description: t.Description,
+			DisplayName: proto.ValueOrNil(t.HasDisplayName(), t.GetDisplayName),
+			Description: proto.ValueOrNil(t.HasDescription(), t.GetDescription),
 			Spec:        t.GetSpec(),
-			Markdown:    t.Markdown,
+			Markdown:    proto.ValueOrNil(t.HasMarkdown(), t.GetMarkdown),
 			ViewMode:    viewModeFromChart(t.GetChart()),
 			Position:    positionToStored(t.GetPosition()),
 		}
@@ -139,12 +139,12 @@ func (s *Server) Upsert(
 	if err != nil {
 		return nil, upsertError(err, msg.GetId())
 	}
-	return connect.NewResponse(&shareddashboardsv1.UpsertResponse{
+	return connect.NewResponse(shareddashboardsv1.UpsertResponse_builder{
 		Id:         proto.String(res.ID),
 		UpdateTime: timestamppb.New(res.UpdateTime),
 		Url:        s.link(principal.Project.ID, res.ID),
 		TileIds:    res.TileIDs,
-	}), nil
+	}.Build()), nil
 }
 
 // link opens the dashboard in its own project, which the app may not have active.

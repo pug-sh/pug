@@ -11,7 +11,6 @@ import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
-	sync "sync"
 	unsafe "unsafe"
 )
 
@@ -23,7 +22,7 @@ const (
 )
 
 type GetMeRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state         protoimpl.MessageState `protogen:"opaque.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -53,18 +52,27 @@ func (x *GetMeRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use GetMeRequest.ProtoReflect.Descriptor instead.
-func (*GetMeRequest) Descriptor() ([]byte, []int) {
-	return file_dashboard_customers_v1_customers_proto_rawDescGZIP(), []int{0}
+type GetMeRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+}
+
+func (b0 GetMeRequest_builder) Build() *GetMeRequest {
+	m0 := &GetMeRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	return m0
 }
 
 type GetMeResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	CustomerId    *string                `protobuf:"bytes,1,opt,name=customer_id,json=customerId" json:"customer_id,omitempty"`
-	Email         *string                `protobuf:"bytes,2,opt,name=email" json:"email,omitempty"`
-	EmailVerified *bool                  `protobuf:"varint,3,opt,name=email_verified,json=emailVerified" json:"email_verified,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                    protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_CustomerId    *string                `protobuf:"bytes,1,opt,name=customer_id,json=customerId"`
+	xxx_hidden_Email         *string                `protobuf:"bytes,2,opt,name=email"`
+	xxx_hidden_EmailVerified bool                   `protobuf:"varint,3,opt,name=email_verified,json=emailVerified"`
+	XXX_raceDetectHookData   protoimpl.RaceDetectHookData
+	XXX_presence             [1]uint32
+	unknownFields            protoimpl.UnknownFields
+	sizeCache                protoimpl.SizeCache
 }
 
 func (x *GetMeResponse) Reset() {
@@ -92,41 +100,118 @@ func (x *GetMeResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use GetMeResponse.ProtoReflect.Descriptor instead.
-func (*GetMeResponse) Descriptor() ([]byte, []int) {
-	return file_dashboard_customers_v1_customers_proto_rawDescGZIP(), []int{1}
-}
-
 func (x *GetMeResponse) GetCustomerId() string {
-	if x != nil && x.CustomerId != nil {
-		return *x.CustomerId
+	if x != nil {
+		if x.xxx_hidden_CustomerId != nil {
+			return *x.xxx_hidden_CustomerId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *GetMeResponse) GetEmail() string {
-	if x != nil && x.Email != nil {
-		return *x.Email
+	if x != nil {
+		if x.xxx_hidden_Email != nil {
+			return *x.xxx_hidden_Email
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *GetMeResponse) GetEmailVerified() bool {
-	if x != nil && x.EmailVerified != nil {
-		return *x.EmailVerified
+	if x != nil {
+		return x.xxx_hidden_EmailVerified
 	}
 	return false
 }
 
+func (x *GetMeResponse) SetCustomerId(v string) {
+	x.xxx_hidden_CustomerId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
+}
+
+func (x *GetMeResponse) SetEmail(v string) {
+	x.xxx_hidden_Email = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+}
+
+func (x *GetMeResponse) SetEmailVerified(v bool) {
+	x.xxx_hidden_EmailVerified = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 3)
+}
+
+func (x *GetMeResponse) HasCustomerId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *GetMeResponse) HasEmail() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *GetMeResponse) HasEmailVerified() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *GetMeResponse) ClearCustomerId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_CustomerId = nil
+}
+
+func (x *GetMeResponse) ClearEmail() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Email = nil
+}
+
+func (x *GetMeResponse) ClearEmailVerified() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_EmailVerified = false
+}
+
+type GetMeResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	CustomerId    *string
+	Email         *string
+	EmailVerified *bool
+}
+
+func (b0 GetMeResponse_builder) Build() *GetMeResponse {
+	m0 := &GetMeResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.CustomerId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
+		x.xxx_hidden_CustomerId = b.CustomerId
+	}
+	if b.Email != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
+		x.xxx_hidden_Email = b.Email
+	}
+	if b.EmailVerified != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 3)
+		x.xxx_hidden_EmailVerified = *b.EmailVerified
+	}
+	return m0
+}
+
 type SetPasswordRequest struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// min_len is a character count (>= 6); max_bytes is bcrypt's 72-byte input
-	// ceiling. Enforced here on the password-creation path — SignInWithEmail
-	// deliberately omits a min so a tightened policy never locks out an account
-	// whose password predates it.
-	Password      *string `protobuf:"bytes,1,opt,name=password" json:"password,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Password    *string                `protobuf:"bytes,1,opt,name=password"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *SetPasswordRequest) Reset() {
@@ -154,20 +239,56 @@ func (x *SetPasswordRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SetPasswordRequest.ProtoReflect.Descriptor instead.
-func (*SetPasswordRequest) Descriptor() ([]byte, []int) {
-	return file_dashboard_customers_v1_customers_proto_rawDescGZIP(), []int{2}
-}
-
 func (x *SetPasswordRequest) GetPassword() string {
-	if x != nil && x.Password != nil {
-		return *x.Password
+	if x != nil {
+		if x.xxx_hidden_Password != nil {
+			return *x.xxx_hidden_Password
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *SetPasswordRequest) SetPassword(v string) {
+	x.xxx_hidden_Password = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 1)
+}
+
+func (x *SetPasswordRequest) HasPassword() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *SetPasswordRequest) ClearPassword() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Password = nil
+}
+
+type SetPasswordRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// min_len is a character count (>= 6); max_bytes is bcrypt's 72-byte input
+	// ceiling. Enforced here on the password-creation path; SignInWithEmail
+	// deliberately omits a min so a tightened policy never locks out an account
+	// whose password predates it.
+	Password *string
+}
+
+func (b0 SetPasswordRequest_builder) Build() *SetPasswordRequest {
+	m0 := &SetPasswordRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Password != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 1)
+		x.xxx_hidden_Password = b.Password
+	}
+	return m0
+}
+
 type SetPasswordResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state         protoimpl.MessageState `protogen:"opaque.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -197,40 +318,35 @@ func (x *SetPasswordResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SetPasswordResponse.ProtoReflect.Descriptor instead.
-func (*SetPasswordResponse) Descriptor() ([]byte, []int) {
-	return file_dashboard_customers_v1_customers_proto_rawDescGZIP(), []int{3}
+type SetPasswordResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+}
+
+func (b0 SetPasswordResponse_builder) Build() *SetPasswordResponse {
+	m0 := &SetPasswordResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	return m0
 }
 
 var File_dashboard_customers_v1_customers_proto protoreflect.FileDescriptor
 
 const file_dashboard_customers_v1_customers_proto_rawDesc = "" +
 	"\n" +
-	"&dashboard/customers/v1/customers.proto\x12\x16dashboard.customers.v1\x1a\x1bbuf/validate/validate.proto\"\x0e\n" +
-	"\fGetMeRequest\"m\n" +
+	"&dashboard/customers/v1/customers.proto\x12\x16dashboard.customers.v1\x1a\x1bbuf/validate/validate.proto\"\x10\n" +
+	"\fGetMeRequestX\x02\"o\n" +
 	"\rGetMeResponse\x12\x1f\n" +
 	"\vcustomer_id\x18\x01 \x01(\tR\n" +
 	"customerId\x12\x14\n" +
 	"\x05email\x18\x02 \x01(\tR\x05email\x12%\n" +
-	"\x0eemail_verified\x18\x03 \x01(\bR\remailVerified\">\n" +
+	"\x0eemail_verified\x18\x03 \x01(\bR\remailVerifiedX\x02\"@\n" +
 	"\x12SetPasswordRequest\x12(\n" +
-	"\bpassword\x18\x01 \x01(\tB\f\xbaH\t\xc8\x01\x01r\x04\x10\x06(HR\bpassword\"\x15\n" +
-	"\x13SetPasswordResponse2\xd4\x01\n" +
+	"\bpassword\x18\x01 \x01(\tB\f\xbaH\t\xc8\x01\x01r\x04\x10\x06(HR\bpasswordX\x02\"\x17\n" +
+	"\x13SetPasswordResponseX\x022\xd4\x01\n" +
 	"\x10CustomersService\x12V\n" +
 	"\x05GetMe\x12$.dashboard.customers.v1.GetMeRequest\x1a%.dashboard.customers.v1.GetMeResponse\"\x00\x12h\n" +
-	"\vSetPassword\x12*.dashboard.customers.v1.SetPasswordRequest\x1a+.dashboard.customers.v1.SetPasswordResponse\"\x00BMZKgithub.com/pug-sh/pug/internal/gen/proto/dashboard/customers/v1;customersv1b\beditionsp\xe8\a"
-
-var (
-	file_dashboard_customers_v1_customers_proto_rawDescOnce sync.Once
-	file_dashboard_customers_v1_customers_proto_rawDescData []byte
-)
-
-func file_dashboard_customers_v1_customers_proto_rawDescGZIP() []byte {
-	file_dashboard_customers_v1_customers_proto_rawDescOnce.Do(func() {
-		file_dashboard_customers_v1_customers_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_dashboard_customers_v1_customers_proto_rawDesc), len(file_dashboard_customers_v1_customers_proto_rawDesc)))
-	})
-	return file_dashboard_customers_v1_customers_proto_rawDescData
-}
+	"\vSetPassword\x12*.dashboard.customers.v1.SetPasswordRequest\x1a+.dashboard.customers.v1.SetPasswordResponse\"\x00BWZKgithub.com/pug-sh/pug/internal/gen/proto/dashboard/customers/v1;customersv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_dashboard_customers_v1_customers_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
 var file_dashboard_customers_v1_customers_proto_goTypes = []any{

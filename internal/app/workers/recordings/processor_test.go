@@ -24,7 +24,7 @@ var sessionID = uuid.NewSHA1(uuid.NameSpaceOID, []byte("s1")).String()
 func indexedChunk() *workerrecordingsv1.ChunkIndexed {
 	// 23:00 in UTC on Dec 7 is already Dec 8 in India; the row's day must be Dec 7.
 	start := time.Date(2026, 12, 7, 23, 0, 0, 0, time.UTC)
-	return &workerrecordingsv1.ChunkIndexed{
+	return workerrecordingsv1.ChunkIndexed_builder{
 		ProjectId:        proto.String("proj1"),
 		OrgId:            proto.String("org1"),
 		SessionId:        proto.String(sessionID),
@@ -43,7 +43,7 @@ func indexedChunk() *workerrecordingsv1.ChunkIndexed {
 		Counted:          proto.Bool(true),
 		Bot:              proto.Bool(true),
 		ReceivedAt:       timestamppb.New(start.Add(time.Minute)),
-	}
+	}.Build()
 }
 
 func TestProcessMessageInsertsOneRow(t *testing.T) {
@@ -85,7 +85,7 @@ func TestProcessMessageGarbageIsPermanent(t *testing.T) {
 
 func TestProcessMessageWithoutSessionStartIsPermanent(t *testing.T) {
 	rec := indexedChunk()
-	rec.SessionStartedAt = nil
+	rec.ClearSessionStartedAt()
 	data, err := proto.Marshal(rec)
 	require.NoError(t, err)
 	err = NewProcessor(&fakeChConn{}).ProcessMessage(context.Background(), data)

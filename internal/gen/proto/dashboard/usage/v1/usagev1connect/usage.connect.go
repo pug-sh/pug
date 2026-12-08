@@ -41,7 +41,7 @@ const (
 type UsageServiceClient interface {
 	// Returns how many events the org's projects recorded in the current billing
 	// period (which runs from the org's billing anchor, defaulting to its signup
-	// anniversary rather than the 1st of the month), plus the per-project daily
+	// anniversary rather than the 1st of the month) plus the per-project daily
 	// series behind it. The numbers come from a scheduled meter whose cadence the
 	// deployment sets, so read usage_computed_at for how stale they are rather than
 	// assuming one, and read counted before rendering used_events at all.
@@ -82,7 +82,7 @@ func (c *usageServiceClient) GetUsage(ctx context.Context, req *connect.Request[
 type UsageServiceHandler interface {
 	// Returns how many events the org's projects recorded in the current billing
 	// period (which runs from the org's billing anchor, defaulting to its signup
-	// anniversary rather than the 1st of the month), plus the per-project daily
+	// anniversary rather than the 1st of the month) plus the per-project daily
 	// series behind it. The numbers come from a scheduled meter whose cadence the
 	// deployment sets, so read usage_computed_at for how stale they are rather than
 	// assuming one, and read counted before rendering used_events at all.

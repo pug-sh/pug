@@ -10,7 +10,6 @@ import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
-	sync "sync"
 	unsafe "unsafe"
 )
 
@@ -22,7 +21,7 @@ const (
 )
 
 type ListRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state         protoimpl.MessageState `protogen:"opaque.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -52,17 +51,23 @@ func (x *ListRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ListRequest.ProtoReflect.Descriptor instead.
-func (*ListRequest) Descriptor() ([]byte, []int) {
-	return file_shared_projects_v1_projects_proto_rawDescGZIP(), []int{0}
+type ListRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+}
+
+func (b0 ListRequest_builder) Build() *ListRequest {
+	m0 := &ListRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	return m0
 }
 
 type ListResponse struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Oldest org first, and oldest project first within each org.
-	Projects      []*Project `protobuf:"bytes,1,rep,name=projects" json:"projects,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state               protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Projects *[]*Project            `protobuf:"bytes,1,rep,name=projects"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *ListResponse) Reset() {
@@ -90,27 +95,45 @@ func (x *ListResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ListResponse.ProtoReflect.Descriptor instead.
-func (*ListResponse) Descriptor() ([]byte, []int) {
-	return file_shared_projects_v1_projects_proto_rawDescGZIP(), []int{1}
-}
-
 func (x *ListResponse) GetProjects() []*Project {
 	if x != nil {
-		return x.Projects
+		if x.xxx_hidden_Projects != nil {
+			return *x.xxx_hidden_Projects
+		}
 	}
 	return nil
 }
 
+func (x *ListResponse) SetProjects(v []*Project) {
+	x.xxx_hidden_Projects = &v
+}
+
+type ListResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// Oldest org first, and oldest project first within each org.
+	Projects []*Project
+}
+
+func (b0 ListResponse_builder) Build() *ListResponse {
+	m0 := &ListResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Projects = &b.Projects
+	return m0
+}
+
 // Project is a project with its org's name.
 type Project struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	Id             *string                `protobuf:"bytes,1,opt,name=id" json:"id,omitempty"`
-	DisplayName    *string                `protobuf:"bytes,2,opt,name=display_name,json=displayName" json:"display_name,omitempty"`
-	OrgId          *string                `protobuf:"bytes,3,opt,name=org_id,json=orgId" json:"org_id,omitempty"`
-	OrgDisplayName *string                `protobuf:"bytes,4,opt,name=org_display_name,json=orgDisplayName" json:"org_display_name,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	state                     protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Id             *string                `protobuf:"bytes,1,opt,name=id"`
+	xxx_hidden_DisplayName    *string                `protobuf:"bytes,2,opt,name=display_name,json=displayName"`
+	xxx_hidden_OrgId          *string                `protobuf:"bytes,3,opt,name=org_id,json=orgId"`
+	xxx_hidden_OrgDisplayName *string                `protobuf:"bytes,4,opt,name=org_display_name,json=orgDisplayName"`
+	XXX_raceDetectHookData    protoimpl.RaceDetectHookData
+	XXX_presence              [1]uint32
+	unknownFields             protoimpl.UnknownFields
+	sizeCache                 protoimpl.SizeCache
 }
 
 func (x *Project) Reset() {
@@ -138,66 +161,161 @@ func (x *Project) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use Project.ProtoReflect.Descriptor instead.
-func (*Project) Descriptor() ([]byte, []int) {
-	return file_shared_projects_v1_projects_proto_rawDescGZIP(), []int{2}
-}
-
 func (x *Project) GetId() string {
-	if x != nil && x.Id != nil {
-		return *x.Id
+	if x != nil {
+		if x.xxx_hidden_Id != nil {
+			return *x.xxx_hidden_Id
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *Project) GetDisplayName() string {
-	if x != nil && x.DisplayName != nil {
-		return *x.DisplayName
+	if x != nil {
+		if x.xxx_hidden_DisplayName != nil {
+			return *x.xxx_hidden_DisplayName
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *Project) GetOrgId() string {
-	if x != nil && x.OrgId != nil {
-		return *x.OrgId
+	if x != nil {
+		if x.xxx_hidden_OrgId != nil {
+			return *x.xxx_hidden_OrgId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *Project) GetOrgDisplayName() string {
-	if x != nil && x.OrgDisplayName != nil {
-		return *x.OrgDisplayName
+	if x != nil {
+		if x.xxx_hidden_OrgDisplayName != nil {
+			return *x.xxx_hidden_OrgDisplayName
+		}
+		return ""
 	}
 	return ""
+}
+
+func (x *Project) SetId(v string) {
+	x.xxx_hidden_Id = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
+}
+
+func (x *Project) SetDisplayName(v string) {
+	x.xxx_hidden_DisplayName = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
+}
+
+func (x *Project) SetOrgId(v string) {
+	x.xxx_hidden_OrgId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+}
+
+func (x *Project) SetOrgDisplayName(v string) {
+	x.xxx_hidden_OrgDisplayName = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 4)
+}
+
+func (x *Project) HasId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *Project) HasDisplayName() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *Project) HasOrgId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *Project) HasOrgDisplayName() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *Project) ClearId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Id = nil
+}
+
+func (x *Project) ClearDisplayName() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_DisplayName = nil
+}
+
+func (x *Project) ClearOrgId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_OrgId = nil
+}
+
+func (x *Project) ClearOrgDisplayName() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_OrgDisplayName = nil
+}
+
+type Project_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Id             *string
+	DisplayName    *string
+	OrgId          *string
+	OrgDisplayName *string
+}
+
+func (b0 Project_builder) Build() *Project {
+	m0 := &Project{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Id != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
+		x.xxx_hidden_Id = b.Id
+	}
+	if b.DisplayName != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
+		x.xxx_hidden_DisplayName = b.DisplayName
+	}
+	if b.OrgId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
+		x.xxx_hidden_OrgId = b.OrgId
+	}
+	if b.OrgDisplayName != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 4)
+		x.xxx_hidden_OrgDisplayName = b.OrgDisplayName
+	}
+	return m0
 }
 
 var File_shared_projects_v1_projects_proto protoreflect.FileDescriptor
 
 const file_shared_projects_v1_projects_proto_rawDesc = "" +
 	"\n" +
-	"!shared/projects/v1/projects.proto\x12\x12shared.projects.v1\"\r\n" +
-	"\vListRequest\"G\n" +
+	"!shared/projects/v1/projects.proto\x12\x12shared.projects.v1\"\x0f\n" +
+	"\vListRequestX\x02\"I\n" +
 	"\fListResponse\x127\n" +
-	"\bprojects\x18\x01 \x03(\v2\x1b.shared.projects.v1.ProjectR\bprojects\"}\n" +
+	"\bprojects\x18\x01 \x03(\v2\x1b.shared.projects.v1.ProjectR\bprojectsX\x02\"\x7f\n" +
 	"\aProject\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12!\n" +
 	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\x12\x15\n" +
 	"\x06org_id\x18\x03 \x01(\tR\x05orgId\x12(\n" +
-	"\x10org_display_name\x18\x04 \x01(\tR\x0eorgDisplayName2\\\n" +
+	"\x10org_display_name\x18\x04 \x01(\tR\x0eorgDisplayNameX\x022\\\n" +
 	"\x0fProjectsService\x12I\n" +
-	"\x04List\x12\x1f.shared.projects.v1.ListRequest\x1a .shared.projects.v1.ListResponseBNZLgithub.com/pug-sh/pug/internal/gen/proto/shared/projects/v1;sharedprojectsv1b\beditionsp\xe8\a"
-
-var (
-	file_shared_projects_v1_projects_proto_rawDescOnce sync.Once
-	file_shared_projects_v1_projects_proto_rawDescData []byte
-)
-
-func file_shared_projects_v1_projects_proto_rawDescGZIP() []byte {
-	file_shared_projects_v1_projects_proto_rawDescOnce.Do(func() {
-		file_shared_projects_v1_projects_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_shared_projects_v1_projects_proto_rawDesc), len(file_shared_projects_v1_projects_proto_rawDesc)))
-	})
-	return file_shared_projects_v1_projects_proto_rawDescData
-}
+	"\x04List\x12\x1f.shared.projects.v1.ListRequest\x1a .shared.projects.v1.ListResponseBXZLgithub.com/pug-sh/pug/internal/gen/proto/shared/projects/v1;sharedprojectsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_shared_projects_v1_projects_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
 var file_shared_projects_v1_projects_proto_goTypes = []any{

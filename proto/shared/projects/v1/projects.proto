@@ -1,6 +1,12 @@
-edition = "2023";
+edition = "2024";
 
 package shared.projects.v1;
+import option "google/protobuf/cpp_features.proto";
+
+option features.default_symbol_visibility = STRICT;
+option features.enforce_naming_style = STYLE2026;
+option features.(pb.cpp).string_type = STRING;
+option features.(pb.cpp).enum_name_uses_string_view = false;
 
 option go_package = "github.com/pug-sh/pug/internal/gen/proto/shared/projects/v1;sharedprojectsv1";
 
@@ -15,15 +21,15 @@ service ProjectsService {
   rpc List(ListRequest) returns (ListResponse);
 }
 
-message ListRequest {}
+export message ListRequest {}
 
-message ListResponse {
+export message ListResponse {
   // Oldest org first, and oldest project first within each org.
   repeated Project projects = 1;
 }
 
 // Project is a project with its org's name.
-message Project {
+export message Project {
   string id = 1;
   string display_name = 2;
   string org_id = 3;

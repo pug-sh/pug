@@ -16,8 +16,8 @@ import (
 )
 
 // TestDemoDashboardTilesValidate is the safety net for the hand-authored demo
-// tile specs: it mirrors the dashboard render path (coredashboards.RenderDashboard
-// → renderInsightTile), assembling each insight tile's QueryRequest from the
+// tile specs: it mirrors the dashboard render path (coredashboards.RenderDashboard,
+// then renderInsightTile), assembling each insight tile's QueryRequest from the
 // stored spec plus the dashboard's resolved window + granularity and running the
 // exact same protovalidate.Validate the server runs per tile. A bad operator/value
 // pairing, a missing aggregation_property, a breakdown on segmentation, or an
@@ -68,12 +68,12 @@ func TestDemoDashboardTilesValidate(t *testing.T) {
 					t.Errorf("dashboard %q tile #%d: markdown tile has empty body", d.displayName, i)
 				}
 			case coredashboards.InsightTile:
-				assembled := &insightsv1.QueryRequest{
+				assembled := insightsv1.QueryRequest_builder{
 					Spec:        content.Spec,
 					TimeRange:   timeRange,
 					Granularity: d.granularity.Enum(),
 					Timezone:    proto.String(""),
-				}
+				}.Build()
 				if err := protovalidate.Validate(assembled); err != nil {
 					t.Errorf("dashboard %q tile %q (#%d) failed validation: %v",
 						d.displayName, name, i, err)
@@ -87,8 +87,8 @@ func TestDemoDashboardTilesValidate(t *testing.T) {
 
 // TestDemoDashboardTileLayout pins the hand-authored tile geometry against the
 // dashboard FE's 72-column fine grid. The seed was originally authored for a
-// 12-column grid, which squished every board into the leftmost 1/6 and — because
-// the FE clamps any sub-minimum height UP (grid.tsx Math.max(pos.h, minH)) —
+// 12-column grid, which squished every board into the leftmost 1/6 and, because
+// the FE clamps any sub-minimum height UP (grid.tsx Math.max(pos.h, minH)),
 // cascaded the tiles into an overlapping pile.
 // This guards against that whole class of regression: every tile must carry a
 // fully-specified position, sit within the 72-col width at >= the FE's min tile
@@ -311,7 +311,7 @@ func TestDemoTilesReadGeneratedData(t *testing.T) {
 }
 
 // TestDemoDashboardTilesEncode pins that every tile also survives the storage
-// encode path (the (columns, payload_hash) projection Upsert persists) — the
+// encode path (the (columns, payload_hash) projection Upsert persists), the
 // step SeedDemoDashboards relies on. Catches a tile that validates as a query
 // but can't be marshaled for storage.
 func TestDemoDashboardTilesEncode(t *testing.T) {

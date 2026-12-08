@@ -10,7 +10,6 @@ import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
-	sync "sync"
 	unsafe "unsafe"
 )
 
@@ -22,7 +21,7 @@ const (
 )
 
 type ShareProperties struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state         protoimpl.MessageState `protogen:"opaque.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -52,9 +51,16 @@ func (x *ShareProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ShareProperties.ProtoReflect.Descriptor instead.
-func (*ShareProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_social_events_proto_rawDescGZIP(), []int{0}
+type ShareProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+}
+
+func (b0 ShareProperties_builder) Build() *ShareProperties {
+	m0 := &ShareProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	return m0
 }
 
 var File_common_events_v1_social_events_proto protoreflect.FileDescriptor
@@ -62,19 +68,7 @@ var File_common_events_v1_social_events_proto protoreflect.FileDescriptor
 const file_common_events_v1_social_events_proto_rawDesc = "" +
 	"\n" +
 	"$common/events/v1/social_events.proto\x12\x10common.events.v1\x1a\x1ecommon/events/v1/options.proto\"\x1c\n" +
-	"\x0fShareProperties:\t\x82\xb5\x18\x05shareBJZHgithub.com/pug-sh/pug/internal/gen/proto/common/events/v1;commoneventsv1b\beditionsp\xe8\a"
-
-var (
-	file_common_events_v1_social_events_proto_rawDescOnce sync.Once
-	file_common_events_v1_social_events_proto_rawDescData []byte
-)
-
-func file_common_events_v1_social_events_proto_rawDescGZIP() []byte {
-	file_common_events_v1_social_events_proto_rawDescOnce.Do(func() {
-		file_common_events_v1_social_events_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_common_events_v1_social_events_proto_rawDesc), len(file_common_events_v1_social_events_proto_rawDesc)))
-	})
-	return file_common_events_v1_social_events_proto_rawDescData
-}
+	"\x0fShareProperties:\t\x82\xb5\x18\x05shareBTZHgithub.com/pug-sh/pug/internal/gen/proto/common/events/v1;commoneventsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_common_events_v1_social_events_proto_msgTypes = make([]protoimpl.MessageInfo, 1)
 var file_common_events_v1_social_events_proto_goTypes = []any{

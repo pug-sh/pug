@@ -22,7 +22,7 @@ import (
 )
 
 // TestIntegration_FunnelHandlerIncludeStepTimingDispatch verifies the handler-level
-// dispatch through ExecuteQuery — the `if req.GetSpec().GetIncludeStepTiming()` branch must
+// dispatch through ExecuteQuery: the `if req.GetSpec().GetIncludeStepTiming()` branch must
 // route to the timing-aware path (parallel windowFunnel counts + ComputeFunnelTiming merge).
 // A regression that drops the check (or wires the wrong builder) would silently downgrade
 // timing requests to the counts-only path, returning zero medians/p95s and an empty
@@ -47,21 +47,21 @@ func TestIntegration_FunnelHandlerIncludeStepTimingDispatch(t *testing.T) {
 	authedCtx := authn.SetInfo(ctx, principal)
 
 	makeReq := func(includeTiming bool) *connect.Request[insightsv1.QueryRequest] {
-		return connect.NewRequest(&insightsv1.QueryRequest{
-			Spec: &insightsv1.InsightQuerySpec{
+		return connect.NewRequest(insightsv1.QueryRequest_builder{
+			Spec: insightsv1.InsightQuerySpec_builder{
 				InsightType:       insightsv1.InsightType_INSIGHT_TYPE_FUNNEL.Enum(),
 				IncludeStepTiming: proto.Bool(includeTiming),
 				Events: []*insightsv1.EventQuery{
-					{Event: &commonv1.EventFilter{Kind: proto.String("sign_up")}, Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum()},
-					{Event: &commonv1.EventFilter{Kind: proto.String("add_to_cart")}, Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum()},
-					{Event: &commonv1.EventFilter{Kind: proto.String("purchase")}, Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum()},
+					insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("sign_up")}.Build(), Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum()}.Build(),
+					insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("add_to_cart")}.Build(), Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum()}.Build(),
+					insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("purchase")}.Build(), Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum()}.Build(),
 				},
-			},
-			TimeRange: &commonv1.TimeRange{
+			}.Build(),
+			TimeRange: commonv1.TimeRange_builder{
 				From: timestamppb.New(time.Date(2024, 2, 1, 0, 0, 0, 0, time.UTC)),
 				To:   timestamppb.New(time.Date(2024, 2, 8, 0, 0, 0, 0, time.UTC)),
-			},
-		})
+			}.Build(),
+		}.Build())
 	}
 
 	t.Run("include_step_timing_true_populates_distribution", func(t *testing.T) {
@@ -84,7 +84,7 @@ func TestIntegration_FunnelHandlerIncludeStepTimingDispatch(t *testing.T) {
 			t.Errorf("step 0 timing: expected nil (entry step), got %+v", steps[0].GetTiming())
 		}
 
-		// Step 1 has converters (alice, bob) — timing must be present with the full 8-bucket
+		// Step 1 has converters (alice, bob): timing must be present with the full 8-bucket
 		// histogram and a positive median. If the dispatch silently routed to the counts-only
 		// path, Timing would be nil.
 		timing := steps[1].GetTiming()
@@ -105,10 +105,10 @@ func TestIntegration_FunnelHandlerIncludeStepTimingDispatch(t *testing.T) {
 		// bucket has UpperBound absent. Verifies the proto-translation contract end-to-end
 		// at the dispatch path (not just at the unit-level GroupFunnelSeries test).
 		buckets := timing.GetDistribution()
-		if buckets[0].UpperBound == nil {
+		if !buckets[0].HasUpperBound() {
 			t.Errorf("bucket 0 (finite): UpperBound should be set")
 		}
-		if buckets[7].UpperBound != nil {
+		if buckets[7].HasUpperBound() {
 			t.Errorf("bucket 7 (open-ended): UpperBound should be absent, got %v", buckets[7].GetUpperBound().AsDuration())
 		}
 	})
@@ -157,17 +157,17 @@ func TestIntegration_UserFlowHandler(t *testing.T) {
 	principal := &rpc.Principal{Project: &dbread.Project{ID: userFlowProjectID}}
 	authedCtx := authn.SetInfo(ctx, principal)
 
-	resp, err := srv.Query(authedCtx, connect.NewRequest(&insightsv1.QueryRequest{
-		Spec: &insightsv1.InsightQuerySpec{
+	resp, err := srv.Query(authedCtx, connect.NewRequest(insightsv1.QueryRequest_builder{
+		Spec: insightsv1.InsightQuerySpec_builder{
 			InsightType: insightsv1.InsightType_INSIGHT_TYPE_USER_FLOW.Enum(),
 			UserFlow:    &insightsv1.UserFlowQuery{},
-		},
-		TimeRange: &commonv1.TimeRange{
+		}.Build(),
+		TimeRange: commonv1.TimeRange_builder{
 			From: timestamppb.New(time.Date(2024, 3, 1, 0, 0, 0, 0, time.UTC)),
 			To:   timestamppb.New(time.Date(2024, 3, 2, 0, 0, 0, 0, time.UTC)),
-		},
+		}.Build(),
 		Granularity: insightsv1.Granularity_GRANULARITY_DAY.Enum(),
-	}))
+	}.Build()))
 	if err != nil {
 		t.Fatalf("Query: %v", err)
 	}
@@ -198,7 +198,7 @@ func TestIntegration_UserFlowHandler(t *testing.T) {
 // TestIntegration_GetFilterSchemaHandlerForwardsAllowedTypes verifies the
 // handler reads req.Msg.GetAllowedTypes() and forwards it to the service. The
 // service-level test (TestServiceGetFilterSchema/allowed_types_filters_custom_keys)
-// exercises the same path but bypasses the handler — a regression that drops
+// exercises the same path but bypasses the handler: a regression that drops
 // the field forwarding (e.g., passing nil) would silently disable filtering on
 // every dashboard request and the service-level test would not catch it.
 func TestIntegration_GetFilterSchemaHandlerForwardsAllowedTypes(t *testing.T) {
@@ -224,12 +224,12 @@ func TestIntegration_GetFilterSchemaHandlerForwardsAllowedTypes(t *testing.T) {
 	// and Int64 (user_id) custom properties. If the handler forwards
 	// allowed_types, the response must contain only those keys; if it drops
 	// the field, the response includes Bool/String/DateTime keys too.
-	resp, err := srv.GetFilterSchema(authedCtx, connect.NewRequest(&commonv1.GetFilterSchemaRequest{
+	resp, err := srv.GetFilterSchema(authedCtx, connect.NewRequest(commonv1.GetFilterSchemaRequest_builder{
 		AllowedTypes: []commonv1.PropertyValueType{
 			commonv1.PropertyValueType_PROPERTY_VALUE_TYPE_INTEGER,
 			commonv1.PropertyValueType_PROPERTY_VALUE_TYPE_FLOAT,
 		},
-	}))
+	}.Build()))
 	if err != nil {
 		t.Fatalf("GetFilterSchema: %v", err)
 	}
@@ -245,14 +245,14 @@ func TestIntegration_GetFilterSchemaHandlerForwardsAllowedTypes(t *testing.T) {
 	}
 	for _, name := range []string{"is_cached", "plan_name", "shipped_at", "coupon"} {
 		if got[name] {
-			t.Errorf("did not expect %q in INTEGER+FLOAT-filtered response — handler may be passing nil for allowed_types", name)
+			t.Errorf("did not expect %q in INTEGER+FLOAT-filtered response; handler may be passing nil for allowed_types", name)
 		}
 	}
 }
 
 // TestIntegration_TopKHandler verifies the handler-level dispatch of TOP_K
 // through ExecuteQuery (ranked rows + $others through the full RPC path) and
-// the InvalidQueryError → CodeInvalidArgument mapping for a builder-level
+// the InvalidQueryError to CodeInvalidArgument mapping for a builder-level
 // failure that bypasses the proto interceptor.
 func TestIntegration_TopKHandler(t *testing.T) {
 	if testing.Short() {
@@ -273,25 +273,25 @@ func TestIntegration_TopKHandler(t *testing.T) {
 	authedCtx := authn.SetInfo(ctx, principal)
 
 	makeReq := func(tk *insightsv1.TopKQuery) *connect.Request[insightsv1.QueryRequest] {
-		return connect.NewRequest(&insightsv1.QueryRequest{
-			Spec: &insightsv1.InsightQuerySpec{
+		return connect.NewRequest(insightsv1.QueryRequest_builder{
+			Spec: insightsv1.InsightQuerySpec_builder{
 				InsightType: insightsv1.InsightType_INSIGHT_TYPE_TOP_K.Enum(),
 				TopK:        tk,
-			},
-			TimeRange: &commonv1.TimeRange{
+			}.Build(),
+			TimeRange: commonv1.TimeRange_builder{
 				From: timestamppb.New(time.Date(2024, 9, 1, 0, 0, 0, 0, time.UTC)),
 				To:   timestamppb.New(time.Date(2024, 9, 8, 0, 0, 0, 0, time.UTC)),
-			},
+			}.Build(),
 			Granularity: insightsv1.Granularity_GRANULARITY_DAY.Enum(),
-		})
+		}.Build())
 	}
 
-	resp, err := srv.Query(authedCtx, makeReq(&insightsv1.TopKQuery{
+	resp, err := srv.Query(authedCtx, makeReq(insightsv1.TopKQuery_builder{
 		Dimension: insightsv1.TopKQuery_DIMENSION_PROPERTY.Enum(),
 		Property:  proto.String("$browser"),
-		Scope:     &commonv1.EventFilter{Kind: proto.String("tk_view")},
+		Scope:     commonv1.EventFilter_builder{Kind: proto.String("tk_view")}.Build(),
 		Limit:     proto.Int32(2),
-	}))
+	}.Build()))
 	if err != nil {
 		t.Fatalf("Query: %v", err)
 	}
@@ -315,12 +315,12 @@ func TestIntegration_TopKHandler(t *testing.T) {
 
 	// PROPERTY dimension without a property fails in the builder (the proto CEL
 	// rule is bypassed because the handler is called directly, without the
-	// validate interceptor) and must surface as an invalid-argument apperr —
+	// validate interceptor) and must surface as an invalid-argument apperr,
 	// translated to CodeInvalidArgument by the apperr interceptor in the served
 	// stack, which a direct handler call bypasses.
-	_, err = srv.Query(authedCtx, makeReq(&insightsv1.TopKQuery{
+	_, err = srv.Query(authedCtx, makeReq(insightsv1.TopKQuery_builder{
 		Dimension: insightsv1.TopKQuery_DIMENSION_PROPERTY.Enum(),
-	}))
+	}.Build()))
 	var ae *apperr.Error
 	if !errors.As(err, &ae) || ae.Code() != connect.CodeInvalidArgument {
 		t.Fatalf("expected apperr with CodeInvalidArgument, got: %v", err)

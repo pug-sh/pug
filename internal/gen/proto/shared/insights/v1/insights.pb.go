@@ -15,7 +15,6 @@ import (
 	structpb "google.golang.org/protobuf/types/known/structpb"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
-	sync "sync"
 	unsafe "unsafe"
 )
 
@@ -85,14 +84,9 @@ func (x InsightType) Number() protoreflect.EnumNumber {
 	return protoreflect.EnumNumber(x)
 }
 
-// Deprecated: Use InsightType.Descriptor instead.
-func (InsightType) EnumDescriptor() ([]byte, []int) {
-	return file_shared_insights_v1_insights_proto_rawDescGZIP(), []int{0}
-}
-
-// Granularity values are listed finest → coarsest by source-order convention.
+// Granularity values are listed from finest to coarsest by source-order convention.
 // Going forward (post-deployment of this enum): do not reorder or renumber existing
-// values — protobuf identity is the numeric tag, not the symbol. Add new values at
+// values; protobuf identity is the numeric tag, not the symbol. Add new values at
 // the next free ordinal.
 type Granularity int32
 
@@ -145,11 +139,6 @@ func (Granularity) Type() protoreflect.EnumType {
 
 func (x Granularity) Number() protoreflect.EnumNumber {
 	return protoreflect.EnumNumber(x)
-}
-
-// Deprecated: Use Granularity.Descriptor instead.
-func (Granularity) EnumDescriptor() ([]byte, []int) {
-	return file_shared_insights_v1_insights_proto_rawDescGZIP(), []int{1}
 }
 
 type AggregationType int32
@@ -211,11 +200,6 @@ func (x AggregationType) Number() protoreflect.EnumNumber {
 	return protoreflect.EnumNumber(x)
 }
 
-// Deprecated: Use AggregationType.Descriptor instead.
-func (AggregationType) EnumDescriptor() ([]byte, []int) {
-	return file_shared_insights_v1_insights_proto_rawDescGZIP(), []int{2}
-}
-
 type SessionMetric int32
 
 const (
@@ -236,7 +220,7 @@ const (
 	// is pages per session. A first-class metric (not a client-side division of
 	// a pageview tile by a session tile) because pageviews are windowed on
 	// occurrence day while sessions are keyed on session start and never
-	// clipped — dividing two tiles disagrees visibly on boundary days.
+	// clipped; dividing two tiles disagrees visibly on boundary days.
 	SessionMetric_SESSION_METRIC_AVG_EVENTS_PER_SESSION SessionMetric = 6
 )
 
@@ -284,11 +268,6 @@ func (x SessionMetric) Number() protoreflect.EnumNumber {
 	return protoreflect.EnumNumber(x)
 }
 
-// Deprecated: Use SessionMetric.Descriptor instead.
-func (SessionMetric) EnumDescriptor() ([]byte, []int) {
-	return file_shared_insights_v1_insights_proto_rawDescGZIP(), []int{3}
-}
-
 // Which attribute names each node.
 type UserFlowQuery_NodeKind int32
 
@@ -334,13 +313,8 @@ func (x UserFlowQuery_NodeKind) Number() protoreflect.EnumNumber {
 	return protoreflect.EnumNumber(x)
 }
 
-// Deprecated: Use UserFlowQuery_NodeKind.Descriptor instead.
-func (UserFlowQuery_NodeKind) EnumDescriptor() ([]byte, []int) {
-	return file_shared_insights_v1_insights_proto_rawDescGZIP(), []int{6, 0}
-}
-
 // Traversal unit. UNSPECIFIED resolves to SESSION in the builder.
-// Per-user (cross-session) grouping is not in the API yet — add a new enum
+// Per-user (cross-session) grouping is not in the API yet; add a new enum
 // value when semantics are defined.
 type UserFlowQuery_GroupBy int32
 
@@ -381,11 +355,6 @@ func (UserFlowQuery_GroupBy) Type() protoreflect.EnumType {
 
 func (x UserFlowQuery_GroupBy) Number() protoreflect.EnumNumber {
 	return protoreflect.EnumNumber(x)
-}
-
-// Deprecated: Use UserFlowQuery_GroupBy.Descriptor instead.
-func (UserFlowQuery_GroupBy) EnumDescriptor() ([]byte, []int) {
-	return file_shared_insights_v1_insights_proto_rawDescGZIP(), []int{6, 1}
 }
 
 // What is being ranked.
@@ -440,67 +409,26 @@ func (x TopKQuery_Dimension) Number() protoreflect.EnumNumber {
 	return protoreflect.EnumNumber(x)
 }
 
-// Deprecated: Use TopKQuery_Dimension.Descriptor instead.
-func (TopKQuery_Dimension) EnumDescriptor() ([]byte, []int) {
-	return file_shared_insights_v1_insights_proto_rawDescGZIP(), []int{7, 0}
-}
-
 type InsightQuerySpec struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	InsightType    *InsightType           `protobuf:"varint,1,opt,name=insight_type,json=insightType,enum=shared.insights.v1.InsightType" json:"insight_type,omitempty"`
-	Events         []*EventQuery          `protobuf:"bytes,2,rep,name=events" json:"events,omitempty"`
-	Breakdowns     []*Breakdown           `protobuf:"bytes,3,rep,name=breakdowns" json:"breakdowns,omitempty"`
-	BreakdownLimit *int32                 `protobuf:"varint,4,opt,name=breakdown_limit,json=breakdownLimit" json:"breakdown_limit,omitempty"`
-	// Optional grouped filters for top-level conditions.
-	// Each group combines its filters via group.operator.
-	// Groups are combined via filter_groups_operator.
-	FilterGroups         []*FilterGroup      `protobuf:"bytes,5,rep,name=filter_groups,json=filterGroups" json:"filter_groups,omitempty"`
-	FilterGroupsOperator *v1.LogicalOperator `protobuf:"varint,6,opt,name=filter_groups_operator,json=filterGroupsOperator,enum=common.v1.LogicalOperator" json:"filter_groups_operator,omitempty"`
-	// Funnel conversion window. Only used for INSIGHT_TYPE_FUNNEL.
-	// The maximum time allowed from the first step to the last step per user.
-	// Absent means use the full time range as the window (no constraint).
-	// Must be a whole-second value of at least 1 second — windowFunnel only accepts
-	// integer-second windows, so sub-second precision would be silently truncated.
-	ConversionWindow *durationpb.Duration `protobuf:"bytes,7,opt,name=conversion_window,json=conversionWindow" json:"conversion_window,omitempty"`
-	// When true, funnel queries include per-step conversion-time statistics:
-	// average, median, p95, and an 8-bucket distribution histogram.
-	// Uses an array-based single-scan query that captures per-step timestamps,
-	// then computes timing in Go. When false (default), uses windowFunnel() for faster counts only.
-	IncludeStepTiming *bool `protobuf:"varint,8,opt,name=include_step_timing,json=includeStepTiming" json:"include_step_timing,omitempty"`
-	// Session-level metric. When present, events must be empty and the existing
-	// insight_type decides the response shape: TRENDS returns a time series,
-	// SEGMENTATION returns a scalar. ENTRY and EXIT additionally require TRENDS
-	// with exactly one breakdown (they bucket sessions by an entry/exit attribute);
-	// SESSIONS, AVG_DURATION, and BOUNCE_RATE work with either insight_type and
-	// any breakdown count. Each session is measured over its full set of (scoped)
-	// events and attributed to its start instant — the time window selects sessions
-	// by start time, it does not clip a session's events.
-	Session *SessionQuery `protobuf:"bytes,9,opt,name=session" json:"session,omitempty"`
-	// User-flow graph query. Only valid when insight_type == USER_FLOW.
-	UserFlow *UserFlowQuery `protobuf:"bytes,10,opt,name=user_flow,json=userFlow" json:"user_flow,omitempty"`
-	// Top-K ranking query. Only valid when insight_type == TOP_K.
-	TopK *TopKQuery `protobuf:"bytes,11,opt,name=top_k,json=topK" json:"top_k,omitempty"`
-	// Cookieless (no-consent) visitors carry server-derived ids that rotate
-	// daily, so one returning human counts as a new user every day. By default
-	// they are EXCLUDED from user-counting metrics (UNIQUE_USERS and
-	// PER_USER_AVG, numerator and denominator alike, wherever those metrics
-	// appear — trends, segmentation, top K) and from person-based insights
-	// (funnel, retention, user flow, and USER-dimension top K — these resolve
-	// people rather than events, so they exclude regardless of which metric is
-	// selected). Set true to include them. Event totals, numeric aggregations,
-	// and all session metrics always count all traffic regardless of this flag.
-	IncludeCookieless *bool `protobuf:"varint,12,opt,name=include_cookieless,json=includeCookieless" json:"include_cookieless,omitempty"`
-	// Country-choropleth query. Only valid when insight_type == MAP.
-	Map *MapQuery `protobuf:"bytes,13,opt,name=map" json:"map,omitempty"`
-	// Traffic tagged as automated at ingest ($bot, set on web events from a public
-	// key that come from a known crawler, a datacenter network or headless Chrome's
-	// 800x600 screen, and on every crawler_request event) is EXCLUDED by default
-	// from every insight and every metric.
-	// Session metrics and user flow judge a session whole: one tagged event
-	// excludes the session. Set true to include bots.
-	IncludeBots   *bool `protobuf:"varint,14,opt,name=include_bots,json=includeBots" json:"include_bots,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                           protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_InsightType          InsightType            `protobuf:"varint,1,opt,name=insight_type,json=insightType,enum=shared.insights.v1.InsightType"`
+	xxx_hidden_Events               *[]*EventQuery         `protobuf:"bytes,2,rep,name=events"`
+	xxx_hidden_Breakdowns           *[]*Breakdown          `protobuf:"bytes,3,rep,name=breakdowns"`
+	xxx_hidden_BreakdownLimit       int32                  `protobuf:"varint,4,opt,name=breakdown_limit,json=breakdownLimit"`
+	xxx_hidden_FilterGroups         *[]*FilterGroup        `protobuf:"bytes,5,rep,name=filter_groups,json=filterGroups"`
+	xxx_hidden_FilterGroupsOperator v1.LogicalOperator     `protobuf:"varint,6,opt,name=filter_groups_operator,json=filterGroupsOperator,enum=common.v1.LogicalOperator"`
+	xxx_hidden_ConversionWindow     *durationpb.Duration   `protobuf:"bytes,7,opt,name=conversion_window,json=conversionWindow"`
+	xxx_hidden_IncludeStepTiming    bool                   `protobuf:"varint,8,opt,name=include_step_timing,json=includeStepTiming"`
+	xxx_hidden_Session              *SessionQuery          `protobuf:"bytes,9,opt,name=session"`
+	xxx_hidden_UserFlow             *UserFlowQuery         `protobuf:"bytes,10,opt,name=user_flow,json=userFlow"`
+	xxx_hidden_TopK                 *TopKQuery             `protobuf:"bytes,11,opt,name=top_k,json=topK"`
+	xxx_hidden_IncludeCookieless    bool                   `protobuf:"varint,12,opt,name=include_cookieless,json=includeCookieless"`
+	xxx_hidden_Map                  *MapQuery              `protobuf:"bytes,13,opt,name=map"`
+	xxx_hidden_IncludeBots          bool                   `protobuf:"varint,14,opt,name=include_bots,json=includeBots"`
+	XXX_raceDetectHookData          protoimpl.RaceDetectHookData
+	XXX_presence                    [1]uint32
+	unknownFields                   protoimpl.UnknownFields
+	sizeCache                       protoimpl.SizeCache
 }
 
 func (x *InsightQuerySpec) Reset() {
@@ -528,128 +456,409 @@ func (x *InsightQuerySpec) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use InsightQuerySpec.ProtoReflect.Descriptor instead.
-func (*InsightQuerySpec) Descriptor() ([]byte, []int) {
-	return file_shared_insights_v1_insights_proto_rawDescGZIP(), []int{0}
-}
-
 func (x *InsightQuerySpec) GetInsightType() InsightType {
-	if x != nil && x.InsightType != nil {
-		return *x.InsightType
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 0) {
+			return x.xxx_hidden_InsightType
+		}
 	}
 	return InsightType_INSIGHT_TYPE_UNSPECIFIED
 }
 
 func (x *InsightQuerySpec) GetEvents() []*EventQuery {
 	if x != nil {
-		return x.Events
+		if x.xxx_hidden_Events != nil {
+			return *x.xxx_hidden_Events
+		}
 	}
 	return nil
 }
 
 func (x *InsightQuerySpec) GetBreakdowns() []*Breakdown {
 	if x != nil {
-		return x.Breakdowns
+		if x.xxx_hidden_Breakdowns != nil {
+			return *x.xxx_hidden_Breakdowns
+		}
 	}
 	return nil
 }
 
 func (x *InsightQuerySpec) GetBreakdownLimit() int32 {
-	if x != nil && x.BreakdownLimit != nil {
-		return *x.BreakdownLimit
+	if x != nil {
+		return x.xxx_hidden_BreakdownLimit
 	}
 	return 0
 }
 
 func (x *InsightQuerySpec) GetFilterGroups() []*FilterGroup {
 	if x != nil {
-		return x.FilterGroups
+		if x.xxx_hidden_FilterGroups != nil {
+			return *x.xxx_hidden_FilterGroups
+		}
 	}
 	return nil
 }
 
 func (x *InsightQuerySpec) GetFilterGroupsOperator() v1.LogicalOperator {
-	if x != nil && x.FilterGroupsOperator != nil {
-		return *x.FilterGroupsOperator
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 5) {
+			return x.xxx_hidden_FilterGroupsOperator
+		}
 	}
 	return v1.LogicalOperator(0)
 }
 
 func (x *InsightQuerySpec) GetConversionWindow() *durationpb.Duration {
 	if x != nil {
-		return x.ConversionWindow
+		return x.xxx_hidden_ConversionWindow
 	}
 	return nil
 }
 
 func (x *InsightQuerySpec) GetIncludeStepTiming() bool {
-	if x != nil && x.IncludeStepTiming != nil {
-		return *x.IncludeStepTiming
+	if x != nil {
+		return x.xxx_hidden_IncludeStepTiming
 	}
 	return false
 }
 
 func (x *InsightQuerySpec) GetSession() *SessionQuery {
 	if x != nil {
-		return x.Session
+		return x.xxx_hidden_Session
 	}
 	return nil
 }
 
 func (x *InsightQuerySpec) GetUserFlow() *UserFlowQuery {
 	if x != nil {
-		return x.UserFlow
+		return x.xxx_hidden_UserFlow
 	}
 	return nil
 }
 
 func (x *InsightQuerySpec) GetTopK() *TopKQuery {
 	if x != nil {
-		return x.TopK
+		return x.xxx_hidden_TopK
 	}
 	return nil
 }
 
 func (x *InsightQuerySpec) GetIncludeCookieless() bool {
-	if x != nil && x.IncludeCookieless != nil {
-		return *x.IncludeCookieless
+	if x != nil {
+		return x.xxx_hidden_IncludeCookieless
 	}
 	return false
 }
 
 func (x *InsightQuerySpec) GetMap() *MapQuery {
 	if x != nil {
-		return x.Map
+		return x.xxx_hidden_Map
 	}
 	return nil
 }
 
 func (x *InsightQuerySpec) GetIncludeBots() bool {
-	if x != nil && x.IncludeBots != nil {
-		return *x.IncludeBots
+	if x != nil {
+		return x.xxx_hidden_IncludeBots
 	}
 	return false
 }
 
+func (x *InsightQuerySpec) SetInsightType(v InsightType) {
+	x.xxx_hidden_InsightType = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 14)
+}
+
+func (x *InsightQuerySpec) SetEvents(v []*EventQuery) {
+	x.xxx_hidden_Events = &v
+}
+
+func (x *InsightQuerySpec) SetBreakdowns(v []*Breakdown) {
+	x.xxx_hidden_Breakdowns = &v
+}
+
+func (x *InsightQuerySpec) SetBreakdownLimit(v int32) {
+	x.xxx_hidden_BreakdownLimit = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 14)
+}
+
+func (x *InsightQuerySpec) SetFilterGroups(v []*FilterGroup) {
+	x.xxx_hidden_FilterGroups = &v
+}
+
+func (x *InsightQuerySpec) SetFilterGroupsOperator(v v1.LogicalOperator) {
+	x.xxx_hidden_FilterGroupsOperator = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 14)
+}
+
+func (x *InsightQuerySpec) SetConversionWindow(v *durationpb.Duration) {
+	x.xxx_hidden_ConversionWindow = v
+}
+
+func (x *InsightQuerySpec) SetIncludeStepTiming(v bool) {
+	x.xxx_hidden_IncludeStepTiming = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 7, 14)
+}
+
+func (x *InsightQuerySpec) SetSession(v *SessionQuery) {
+	x.xxx_hidden_Session = v
+}
+
+func (x *InsightQuerySpec) SetUserFlow(v *UserFlowQuery) {
+	x.xxx_hidden_UserFlow = v
+}
+
+func (x *InsightQuerySpec) SetTopK(v *TopKQuery) {
+	x.xxx_hidden_TopK = v
+}
+
+func (x *InsightQuerySpec) SetIncludeCookieless(v bool) {
+	x.xxx_hidden_IncludeCookieless = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 11, 14)
+}
+
+func (x *InsightQuerySpec) SetMap(v *MapQuery) {
+	x.xxx_hidden_Map = v
+}
+
+func (x *InsightQuerySpec) SetIncludeBots(v bool) {
+	x.xxx_hidden_IncludeBots = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 13, 14)
+}
+
+func (x *InsightQuerySpec) HasInsightType() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *InsightQuerySpec) HasBreakdownLimit() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *InsightQuerySpec) HasFilterGroupsOperator() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 5)
+}
+
+func (x *InsightQuerySpec) HasConversionWindow() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_ConversionWindow != nil
+}
+
+func (x *InsightQuerySpec) HasIncludeStepTiming() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 7)
+}
+
+func (x *InsightQuerySpec) HasSession() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Session != nil
+}
+
+func (x *InsightQuerySpec) HasUserFlow() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_UserFlow != nil
+}
+
+func (x *InsightQuerySpec) HasTopK() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_TopK != nil
+}
+
+func (x *InsightQuerySpec) HasIncludeCookieless() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 11)
+}
+
+func (x *InsightQuerySpec) HasMap() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Map != nil
+}
+
+func (x *InsightQuerySpec) HasIncludeBots() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 13)
+}
+
+func (x *InsightQuerySpec) ClearInsightType() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_InsightType = InsightType_INSIGHT_TYPE_UNSPECIFIED
+}
+
+func (x *InsightQuerySpec) ClearBreakdownLimit() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_BreakdownLimit = 0
+}
+
+func (x *InsightQuerySpec) ClearFilterGroupsOperator() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 5)
+	x.xxx_hidden_FilterGroupsOperator = v1.LogicalOperator_LOGICAL_OPERATOR_UNSPECIFIED
+}
+
+func (x *InsightQuerySpec) ClearConversionWindow() {
+	x.xxx_hidden_ConversionWindow = nil
+}
+
+func (x *InsightQuerySpec) ClearIncludeStepTiming() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 7)
+	x.xxx_hidden_IncludeStepTiming = false
+}
+
+func (x *InsightQuerySpec) ClearSession() {
+	x.xxx_hidden_Session = nil
+}
+
+func (x *InsightQuerySpec) ClearUserFlow() {
+	x.xxx_hidden_UserFlow = nil
+}
+
+func (x *InsightQuerySpec) ClearTopK() {
+	x.xxx_hidden_TopK = nil
+}
+
+func (x *InsightQuerySpec) ClearIncludeCookieless() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 11)
+	x.xxx_hidden_IncludeCookieless = false
+}
+
+func (x *InsightQuerySpec) ClearMap() {
+	x.xxx_hidden_Map = nil
+}
+
+func (x *InsightQuerySpec) ClearIncludeBots() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 13)
+	x.xxx_hidden_IncludeBots = false
+}
+
+type InsightQuerySpec_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	InsightType    *InsightType
+	Events         []*EventQuery
+	Breakdowns     []*Breakdown
+	BreakdownLimit *int32
+	// Optional grouped filters for top-level conditions.
+	// Each group combines its filters via group.operator.
+	// Groups are combined via filter_groups_operator.
+	FilterGroups         []*FilterGroup
+	FilterGroupsOperator *v1.LogicalOperator
+	// Funnel conversion window. Only used for INSIGHT_TYPE_FUNNEL.
+	// The maximum time allowed from the first step to the last step per user.
+	// Absent means use the full time range as the window (no constraint).
+	// Must be a whole-second value of at least 1 second: windowFunnel only accepts
+	// integer-second windows, so sub-second precision would be silently truncated.
+	ConversionWindow *durationpb.Duration
+	// When true, funnel queries include per-step conversion-time statistics:
+	// average, median, p95, and an 8-bucket distribution histogram.
+	// Uses an array-based single-scan query that captures per-step timestamps,
+	// then computes timing in Go. When false (default), uses windowFunnel() for faster counts only.
+	IncludeStepTiming *bool
+	// Session-level metric. When present, events must be empty and the existing
+	// insight_type decides the response shape: TRENDS returns a time series,
+	// SEGMENTATION returns a scalar. ENTRY and EXIT additionally require TRENDS
+	// with exactly one breakdown (they bucket sessions by an entry/exit attribute);
+	// SESSIONS, AVG_DURATION, and BOUNCE_RATE work with either insight_type and
+	// any breakdown count. Each session is measured over its full set of (scoped)
+	// events and attributed to its start instant: the time window selects sessions
+	// by start time, it does not clip a session's events.
+	Session *SessionQuery
+	// User-flow graph query. Only valid when insight_type == USER_FLOW.
+	UserFlow *UserFlowQuery
+	// Top-K ranking query. Only valid when insight_type == TOP_K.
+	TopK *TopKQuery
+	// Cookieless (no-consent) visitors carry server-derived ids that rotate
+	// daily, so one returning human counts as a new user every day. By default
+	// they are EXCLUDED from user-counting metrics (UNIQUE_USERS and
+	// PER_USER_AVG, numerator and denominator alike, wherever those metrics
+	// appear: trends, segmentation, top K) and from person-based insights
+	// (funnel, retention, user flow, and USER-dimension top K; these resolve
+	// people rather than events, so they exclude regardless of which metric is
+	// selected). Set true to include them. Event totals, numeric aggregations,
+	// and all session metrics always count all traffic regardless of this flag.
+	IncludeCookieless *bool
+	// Country-choropleth query. Only valid when insight_type == MAP.
+	Map *MapQuery
+	// Traffic tagged as automated at ingest ($bot, set on web events from a public
+	// key that come from a known crawler, a datacenter network or headless Chrome's
+	// 800x600 screen, and on every crawler_request event) is EXCLUDED by default
+	// from every insight and every metric.
+	// Session metrics and user flow judge a session whole: one tagged event
+	// excludes the session. Set true to include bots.
+	IncludeBots *bool
+}
+
+func (b0 InsightQuerySpec_builder) Build() *InsightQuerySpec {
+	m0 := &InsightQuerySpec{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.InsightType != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 14)
+		x.xxx_hidden_InsightType = *b.InsightType
+	}
+	x.xxx_hidden_Events = &b.Events
+	x.xxx_hidden_Breakdowns = &b.Breakdowns
+	if b.BreakdownLimit != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 14)
+		x.xxx_hidden_BreakdownLimit = *b.BreakdownLimit
+	}
+	x.xxx_hidden_FilterGroups = &b.FilterGroups
+	if b.FilterGroupsOperator != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 14)
+		x.xxx_hidden_FilterGroupsOperator = *b.FilterGroupsOperator
+	}
+	x.xxx_hidden_ConversionWindow = b.ConversionWindow
+	if b.IncludeStepTiming != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 7, 14)
+		x.xxx_hidden_IncludeStepTiming = *b.IncludeStepTiming
+	}
+	x.xxx_hidden_Session = b.Session
+	x.xxx_hidden_UserFlow = b.UserFlow
+	x.xxx_hidden_TopK = b.TopK
+	if b.IncludeCookieless != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 11, 14)
+		x.xxx_hidden_IncludeCookieless = *b.IncludeCookieless
+	}
+	x.xxx_hidden_Map = b.Map
+	if b.IncludeBots != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 13, 14)
+		x.xxx_hidden_IncludeBots = *b.IncludeBots
+	}
+	return m0
+}
+
 type QueryRequest struct {
-	state       protoimpl.MessageState `protogen:"open.v1"`
-	Spec        *InsightQuerySpec      `protobuf:"bytes,1,opt,name=spec" json:"spec,omitempty"`
-	TimeRange   *v1.TimeRange          `protobuf:"bytes,2,opt,name=time_range,json=timeRange" json:"time_range,omitempty"`
-	Granularity *Granularity           `protobuf:"varint,3,opt,name=granularity,enum=shared.insights.v1.Granularity" json:"granularity,omitempty"`
-	// IANA timezone name (e.g. "Asia/Kolkata") used to align time-bucket boundaries
-	// to the project's local day/week/month. Empty (or "UTC") names no zone, so buckets
-	// follow ClickHouse's own zone, the historical behavior. The charset is restricted
-	// so the value can be embedded in the ClickHouse toTimeZone() call without an
-	// injection surface; the zone is otherwise validated server-side.
-	//
-	// SERVER-OVERWRITTEN, IGNORED ON INPUT: the InsightsService.Query handler replaces
-	// any client-supplied value with the project's stored reporting_timezone, so
-	// bucketing is server-authoritative. Do not set it on the request: it has no
-	// effect. (The field is retained rather than reserved because the executor and the
-	// dashboard render path both populate it internally.)
-	Timezone      *string `protobuf:"bytes,12,opt,name=timezone" json:"timezone,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Spec        *InsightQuerySpec      `protobuf:"bytes,1,opt,name=spec"`
+	xxx_hidden_TimeRange   *v1.TimeRange          `protobuf:"bytes,2,opt,name=time_range,json=timeRange"`
+	xxx_hidden_Granularity Granularity            `protobuf:"varint,3,opt,name=granularity,enum=shared.insights.v1.Granularity"`
+	xxx_hidden_Timezone    *string                `protobuf:"bytes,12,opt,name=timezone"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *QueryRequest) Reset() {
@@ -677,52 +886,145 @@ func (x *QueryRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use QueryRequest.ProtoReflect.Descriptor instead.
-func (*QueryRequest) Descriptor() ([]byte, []int) {
-	return file_shared_insights_v1_insights_proto_rawDescGZIP(), []int{1}
-}
-
 func (x *QueryRequest) GetSpec() *InsightQuerySpec {
 	if x != nil {
-		return x.Spec
+		return x.xxx_hidden_Spec
 	}
 	return nil
 }
 
 func (x *QueryRequest) GetTimeRange() *v1.TimeRange {
 	if x != nil {
-		return x.TimeRange
+		return x.xxx_hidden_TimeRange
 	}
 	return nil
 }
 
 func (x *QueryRequest) GetGranularity() Granularity {
-	if x != nil && x.Granularity != nil {
-		return *x.Granularity
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 2) {
+			return x.xxx_hidden_Granularity
+		}
 	}
 	return Granularity_GRANULARITY_UNSPECIFIED
 }
 
 func (x *QueryRequest) GetTimezone() string {
-	if x != nil && x.Timezone != nil {
-		return *x.Timezone
+	if x != nil {
+		if x.xxx_hidden_Timezone != nil {
+			return *x.xxx_hidden_Timezone
+		}
+		return ""
 	}
 	return ""
 }
 
-type QueryResponse struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Types that are valid to be assigned to Result:
+func (x *QueryRequest) SetSpec(v *InsightQuerySpec) {
+	x.xxx_hidden_Spec = v
+}
+
+func (x *QueryRequest) SetTimeRange(v *v1.TimeRange) {
+	x.xxx_hidden_TimeRange = v
+}
+
+func (x *QueryRequest) SetGranularity(v Granularity) {
+	x.xxx_hidden_Granularity = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+}
+
+func (x *QueryRequest) SetTimezone(v string) {
+	x.xxx_hidden_Timezone = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 4)
+}
+
+func (x *QueryRequest) HasSpec() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Spec != nil
+}
+
+func (x *QueryRequest) HasTimeRange() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_TimeRange != nil
+}
+
+func (x *QueryRequest) HasGranularity() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *QueryRequest) HasTimezone() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *QueryRequest) ClearSpec() {
+	x.xxx_hidden_Spec = nil
+}
+
+func (x *QueryRequest) ClearTimeRange() {
+	x.xxx_hidden_TimeRange = nil
+}
+
+func (x *QueryRequest) ClearGranularity() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_Granularity = Granularity_GRANULARITY_UNSPECIFIED
+}
+
+func (x *QueryRequest) ClearTimezone() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_Timezone = nil
+}
+
+type QueryRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Spec        *InsightQuerySpec
+	TimeRange   *v1.TimeRange
+	Granularity *Granularity
+	// IANA timezone name (e.g. "Asia/Kolkata") used to align time-bucket boundaries
+	// to the project's local day/week/month. Empty (or "UTC") names no zone, so buckets
+	// follow ClickHouse's own zone, the historical behavior. The charset is restricted
+	// so the value can be embedded in the ClickHouse toTimeZone() call without an
+	// injection surface; the zone is otherwise validated server-side.
 	//
-	//	*QueryResponse_Trends
-	//	*QueryResponse_Segmentation
-	//	*QueryResponse_Funnel
-	//	*QueryResponse_Retention
-	//	*QueryResponse_UserFlow
-	//	*QueryResponse_TopK
-	Result        isQueryResponse_Result `protobuf_oneof:"result"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// SERVER-OVERWRITTEN, IGNORED ON INPUT: the InsightsService.Query handler replaces
+	// any client-supplied value with the project's stored reporting_timezone, so
+	// bucketing is server-authoritative. Do not set it on the request: it has no
+	// effect. (The field is retained rather than reserved because the executor and the
+	// dashboard render path both populate it internally.)
+	Timezone *string
+}
+
+func (b0 QueryRequest_builder) Build() *QueryRequest {
+	m0 := &QueryRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Spec = b.Spec
+	x.xxx_hidden_TimeRange = b.TimeRange
+	if b.Granularity != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
+		x.xxx_hidden_Granularity = *b.Granularity
+	}
+	if b.Timezone != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 4)
+		x.xxx_hidden_Timezone = b.Timezone
+	}
+	return m0
+}
+
+type QueryResponse struct {
+	state             protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Result isQueryResponse_Result `protobuf_oneof:"result"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *QueryResponse) Reset() {
@@ -750,21 +1052,9 @@ func (x *QueryResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use QueryResponse.ProtoReflect.Descriptor instead.
-func (*QueryResponse) Descriptor() ([]byte, []int) {
-	return file_shared_insights_v1_insights_proto_rawDescGZIP(), []int{2}
-}
-
-func (x *QueryResponse) GetResult() isQueryResponse_Result {
-	if x != nil {
-		return x.Result
-	}
-	return nil
-}
-
 func (x *QueryResponse) GetTrends() *TrendsResult {
 	if x != nil {
-		if x, ok := x.Result.(*QueryResponse_Trends); ok {
+		if x, ok := x.xxx_hidden_Result.(*queryResponse_Trends); ok {
 			return x.Trends
 		}
 	}
@@ -773,7 +1063,7 @@ func (x *QueryResponse) GetTrends() *TrendsResult {
 
 func (x *QueryResponse) GetSegmentation() *SegmentationResult {
 	if x != nil {
-		if x, ok := x.Result.(*QueryResponse_Segmentation); ok {
+		if x, ok := x.xxx_hidden_Result.(*queryResponse_Segmentation); ok {
 			return x.Segmentation
 		}
 	}
@@ -782,7 +1072,7 @@ func (x *QueryResponse) GetSegmentation() *SegmentationResult {
 
 func (x *QueryResponse) GetFunnel() *FunnelResult {
 	if x != nil {
-		if x, ok := x.Result.(*QueryResponse_Funnel); ok {
+		if x, ok := x.xxx_hidden_Result.(*queryResponse_Funnel); ok {
 			return x.Funnel
 		}
 	}
@@ -791,7 +1081,7 @@ func (x *QueryResponse) GetFunnel() *FunnelResult {
 
 func (x *QueryResponse) GetRetention() *RetentionResult {
 	if x != nil {
-		if x, ok := x.Result.(*QueryResponse_Retention); ok {
+		if x, ok := x.xxx_hidden_Result.(*queryResponse_Retention); ok {
 			return x.Retention
 		}
 	}
@@ -800,7 +1090,7 @@ func (x *QueryResponse) GetRetention() *RetentionResult {
 
 func (x *QueryResponse) GetUserFlow() *UserFlowResult {
 	if x != nil {
-		if x, ok := x.Result.(*QueryResponse_UserFlow); ok {
+		if x, ok := x.xxx_hidden_Result.(*queryResponse_UserFlow); ok {
 			return x.UserFlow
 		}
 	}
@@ -809,64 +1099,286 @@ func (x *QueryResponse) GetUserFlow() *UserFlowResult {
 
 func (x *QueryResponse) GetTopK() *TopKResult {
 	if x != nil {
-		if x, ok := x.Result.(*QueryResponse_TopK); ok {
+		if x, ok := x.xxx_hidden_Result.(*queryResponse_TopK); ok {
 			return x.TopK
 		}
 	}
 	return nil
 }
 
+func (x *QueryResponse) SetTrends(v *TrendsResult) {
+	if v == nil {
+		x.xxx_hidden_Result = nil
+		return
+	}
+	x.xxx_hidden_Result = &queryResponse_Trends{v}
+}
+
+func (x *QueryResponse) SetSegmentation(v *SegmentationResult) {
+	if v == nil {
+		x.xxx_hidden_Result = nil
+		return
+	}
+	x.xxx_hidden_Result = &queryResponse_Segmentation{v}
+}
+
+func (x *QueryResponse) SetFunnel(v *FunnelResult) {
+	if v == nil {
+		x.xxx_hidden_Result = nil
+		return
+	}
+	x.xxx_hidden_Result = &queryResponse_Funnel{v}
+}
+
+func (x *QueryResponse) SetRetention(v *RetentionResult) {
+	if v == nil {
+		x.xxx_hidden_Result = nil
+		return
+	}
+	x.xxx_hidden_Result = &queryResponse_Retention{v}
+}
+
+func (x *QueryResponse) SetUserFlow(v *UserFlowResult) {
+	if v == nil {
+		x.xxx_hidden_Result = nil
+		return
+	}
+	x.xxx_hidden_Result = &queryResponse_UserFlow{v}
+}
+
+func (x *QueryResponse) SetTopK(v *TopKResult) {
+	if v == nil {
+		x.xxx_hidden_Result = nil
+		return
+	}
+	x.xxx_hidden_Result = &queryResponse_TopK{v}
+}
+
+func (x *QueryResponse) HasResult() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Result != nil
+}
+
+func (x *QueryResponse) HasTrends() bool {
+	if x == nil {
+		return false
+	}
+	_, ok := x.xxx_hidden_Result.(*queryResponse_Trends)
+	return ok
+}
+
+func (x *QueryResponse) HasSegmentation() bool {
+	if x == nil {
+		return false
+	}
+	_, ok := x.xxx_hidden_Result.(*queryResponse_Segmentation)
+	return ok
+}
+
+func (x *QueryResponse) HasFunnel() bool {
+	if x == nil {
+		return false
+	}
+	_, ok := x.xxx_hidden_Result.(*queryResponse_Funnel)
+	return ok
+}
+
+func (x *QueryResponse) HasRetention() bool {
+	if x == nil {
+		return false
+	}
+	_, ok := x.xxx_hidden_Result.(*queryResponse_Retention)
+	return ok
+}
+
+func (x *QueryResponse) HasUserFlow() bool {
+	if x == nil {
+		return false
+	}
+	_, ok := x.xxx_hidden_Result.(*queryResponse_UserFlow)
+	return ok
+}
+
+func (x *QueryResponse) HasTopK() bool {
+	if x == nil {
+		return false
+	}
+	_, ok := x.xxx_hidden_Result.(*queryResponse_TopK)
+	return ok
+}
+
+func (x *QueryResponse) ClearResult() {
+	x.xxx_hidden_Result = nil
+}
+
+func (x *QueryResponse) ClearTrends() {
+	if _, ok := x.xxx_hidden_Result.(*queryResponse_Trends); ok {
+		x.xxx_hidden_Result = nil
+	}
+}
+
+func (x *QueryResponse) ClearSegmentation() {
+	if _, ok := x.xxx_hidden_Result.(*queryResponse_Segmentation); ok {
+		x.xxx_hidden_Result = nil
+	}
+}
+
+func (x *QueryResponse) ClearFunnel() {
+	if _, ok := x.xxx_hidden_Result.(*queryResponse_Funnel); ok {
+		x.xxx_hidden_Result = nil
+	}
+}
+
+func (x *QueryResponse) ClearRetention() {
+	if _, ok := x.xxx_hidden_Result.(*queryResponse_Retention); ok {
+		x.xxx_hidden_Result = nil
+	}
+}
+
+func (x *QueryResponse) ClearUserFlow() {
+	if _, ok := x.xxx_hidden_Result.(*queryResponse_UserFlow); ok {
+		x.xxx_hidden_Result = nil
+	}
+}
+
+func (x *QueryResponse) ClearTopK() {
+	if _, ok := x.xxx_hidden_Result.(*queryResponse_TopK); ok {
+		x.xxx_hidden_Result = nil
+	}
+}
+
+const QueryResponse_Result_not_set_case case_QueryResponse_Result = 0
+const QueryResponse_Trends_case case_QueryResponse_Result = 2
+const QueryResponse_Segmentation_case case_QueryResponse_Result = 3
+const QueryResponse_Funnel_case case_QueryResponse_Result = 4
+const QueryResponse_Retention_case case_QueryResponse_Result = 5
+const QueryResponse_UserFlow_case case_QueryResponse_Result = 6
+const QueryResponse_TopK_case case_QueryResponse_Result = 7
+
+func (x *QueryResponse) WhichResult() case_QueryResponse_Result {
+	if x == nil {
+		return QueryResponse_Result_not_set_case
+	}
+	switch x.xxx_hidden_Result.(type) {
+	case *queryResponse_Trends:
+		return QueryResponse_Trends_case
+	case *queryResponse_Segmentation:
+		return QueryResponse_Segmentation_case
+	case *queryResponse_Funnel:
+		return QueryResponse_Funnel_case
+	case *queryResponse_Retention:
+		return QueryResponse_Retention_case
+	case *queryResponse_UserFlow:
+		return QueryResponse_UserFlow_case
+	case *queryResponse_TopK:
+		return QueryResponse_TopK_case
+	default:
+		return QueryResponse_Result_not_set_case
+	}
+}
+
+type QueryResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// Fields of oneof xxx_hidden_Result:
+	Trends       *TrendsResult
+	Segmentation *SegmentationResult
+	Funnel       *FunnelResult
+	Retention    *RetentionResult
+	UserFlow     *UserFlowResult
+	TopK         *TopKResult
+	// -- end of xxx_hidden_Result
+}
+
+func (b0 QueryResponse_builder) Build() *QueryResponse {
+	m0 := &QueryResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Trends != nil {
+		x.xxx_hidden_Result = &queryResponse_Trends{b.Trends}
+	}
+	if b.Segmentation != nil {
+		x.xxx_hidden_Result = &queryResponse_Segmentation{b.Segmentation}
+	}
+	if b.Funnel != nil {
+		x.xxx_hidden_Result = &queryResponse_Funnel{b.Funnel}
+	}
+	if b.Retention != nil {
+		x.xxx_hidden_Result = &queryResponse_Retention{b.Retention}
+	}
+	if b.UserFlow != nil {
+		x.xxx_hidden_Result = &queryResponse_UserFlow{b.UserFlow}
+	}
+	if b.TopK != nil {
+		x.xxx_hidden_Result = &queryResponse_TopK{b.TopK}
+	}
+	return m0
+}
+
+type case_QueryResponse_Result protoreflect.FieldNumber
+
+func (x case_QueryResponse_Result) String() string {
+	md := file_shared_insights_v1_insights_proto_msgTypes[2].Descriptor()
+	if x == 0 {
+		return "not set"
+	}
+	return protoimpl.X.MessageFieldStringOf(md, protoreflect.FieldNumber(x))
+}
+
 type isQueryResponse_Result interface {
 	isQueryResponse_Result()
 }
 
-type QueryResponse_Trends struct {
+type queryResponse_Trends struct {
 	Trends *TrendsResult `protobuf:"bytes,2,opt,name=trends,oneof"`
 }
 
-type QueryResponse_Segmentation struct {
+type queryResponse_Segmentation struct {
 	Segmentation *SegmentationResult `protobuf:"bytes,3,opt,name=segmentation,oneof"`
 }
 
-type QueryResponse_Funnel struct {
+type queryResponse_Funnel struct {
 	Funnel *FunnelResult `protobuf:"bytes,4,opt,name=funnel,oneof"`
 }
 
-type QueryResponse_Retention struct {
+type queryResponse_Retention struct {
 	Retention *RetentionResult `protobuf:"bytes,5,opt,name=retention,oneof"`
 }
 
-type QueryResponse_UserFlow struct {
+type queryResponse_UserFlow struct {
 	UserFlow *UserFlowResult `protobuf:"bytes,6,opt,name=user_flow,json=userFlow,oneof"`
 }
 
-type QueryResponse_TopK struct {
+type queryResponse_TopK struct {
 	TopK *TopKResult `protobuf:"bytes,7,opt,name=top_k,json=topK,oneof"`
 }
 
-func (*QueryResponse_Trends) isQueryResponse_Result() {}
+func (*queryResponse_Trends) isQueryResponse_Result() {}
 
-func (*QueryResponse_Segmentation) isQueryResponse_Result() {}
+func (*queryResponse_Segmentation) isQueryResponse_Result() {}
 
-func (*QueryResponse_Funnel) isQueryResponse_Result() {}
+func (*queryResponse_Funnel) isQueryResponse_Result() {}
 
-func (*QueryResponse_Retention) isQueryResponse_Result() {}
+func (*queryResponse_Retention) isQueryResponse_Result() {}
 
-func (*QueryResponse_UserFlow) isQueryResponse_Result() {}
+func (*queryResponse_UserFlow) isQueryResponse_Result() {}
 
-func (*QueryResponse_TopK) isQueryResponse_Result() {}
+func (*queryResponse_TopK) isQueryResponse_Result() {}
 
 type SegmentUsersRequest struct {
-	state     protoimpl.MessageState `protogen:"open.v1"`
-	TimeRange *v1.TimeRange          `protobuf:"bytes,1,opt,name=time_range,json=timeRange" json:"time_range,omitempty"`
-	Events    []*EventQuery          `protobuf:"bytes,2,rep,name=events" json:"events,omitempty"`
-	PageSize  *int32                 `protobuf:"varint,4,opt,name=page_size,json=pageSize" json:"page_size,omitempty"`
-	PageToken *string                `protobuf:"bytes,5,opt,name=page_token,json=pageToken" json:"page_token,omitempty"`
-	// Optional grouped filters for top-level conditions.
-	FilterGroups         []*FilterGroup      `protobuf:"bytes,6,rep,name=filter_groups,json=filterGroups" json:"filter_groups,omitempty"`
-	FilterGroupsOperator *v1.LogicalOperator `protobuf:"varint,7,opt,name=filter_groups_operator,json=filterGroupsOperator,enum=common.v1.LogicalOperator" json:"filter_groups_operator,omitempty"`
-	unknownFields        protoimpl.UnknownFields
-	sizeCache            protoimpl.SizeCache
+	state                           protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_TimeRange            *v1.TimeRange          `protobuf:"bytes,1,opt,name=time_range,json=timeRange"`
+	xxx_hidden_Events               *[]*EventQuery         `protobuf:"bytes,2,rep,name=events"`
+	xxx_hidden_PageSize             int32                  `protobuf:"varint,4,opt,name=page_size,json=pageSize"`
+	xxx_hidden_PageToken            *string                `protobuf:"bytes,5,opt,name=page_token,json=pageToken"`
+	xxx_hidden_FilterGroups         *[]*FilterGroup        `protobuf:"bytes,6,rep,name=filter_groups,json=filterGroups"`
+	xxx_hidden_FilterGroupsOperator v1.LogicalOperator     `protobuf:"varint,7,opt,name=filter_groups_operator,json=filterGroupsOperator,enum=common.v1.LogicalOperator"`
+	XXX_raceDetectHookData          protoimpl.RaceDetectHookData
+	XXX_presence                    [1]uint32
+	unknownFields                   protoimpl.UnknownFields
+	sizeCache                       protoimpl.SizeCache
 }
 
 func (x *SegmentUsersRequest) Reset() {
@@ -894,59 +1406,173 @@ func (x *SegmentUsersRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SegmentUsersRequest.ProtoReflect.Descriptor instead.
-func (*SegmentUsersRequest) Descriptor() ([]byte, []int) {
-	return file_shared_insights_v1_insights_proto_rawDescGZIP(), []int{3}
-}
-
 func (x *SegmentUsersRequest) GetTimeRange() *v1.TimeRange {
 	if x != nil {
-		return x.TimeRange
+		return x.xxx_hidden_TimeRange
 	}
 	return nil
 }
 
 func (x *SegmentUsersRequest) GetEvents() []*EventQuery {
 	if x != nil {
-		return x.Events
+		if x.xxx_hidden_Events != nil {
+			return *x.xxx_hidden_Events
+		}
 	}
 	return nil
 }
 
 func (x *SegmentUsersRequest) GetPageSize() int32 {
-	if x != nil && x.PageSize != nil {
-		return *x.PageSize
+	if x != nil {
+		return x.xxx_hidden_PageSize
 	}
 	return 0
 }
 
 func (x *SegmentUsersRequest) GetPageToken() string {
-	if x != nil && x.PageToken != nil {
-		return *x.PageToken
+	if x != nil {
+		if x.xxx_hidden_PageToken != nil {
+			return *x.xxx_hidden_PageToken
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *SegmentUsersRequest) GetFilterGroups() []*FilterGroup {
 	if x != nil {
-		return x.FilterGroups
+		if x.xxx_hidden_FilterGroups != nil {
+			return *x.xxx_hidden_FilterGroups
+		}
 	}
 	return nil
 }
 
 func (x *SegmentUsersRequest) GetFilterGroupsOperator() v1.LogicalOperator {
-	if x != nil && x.FilterGroupsOperator != nil {
-		return *x.FilterGroupsOperator
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 5) {
+			return x.xxx_hidden_FilterGroupsOperator
+		}
 	}
 	return v1.LogicalOperator(0)
 }
 
+func (x *SegmentUsersRequest) SetTimeRange(v *v1.TimeRange) {
+	x.xxx_hidden_TimeRange = v
+}
+
+func (x *SegmentUsersRequest) SetEvents(v []*EventQuery) {
+	x.xxx_hidden_Events = &v
+}
+
+func (x *SegmentUsersRequest) SetPageSize(v int32) {
+	x.xxx_hidden_PageSize = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 6)
+}
+
+func (x *SegmentUsersRequest) SetPageToken(v string) {
+	x.xxx_hidden_PageToken = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 6)
+}
+
+func (x *SegmentUsersRequest) SetFilterGroups(v []*FilterGroup) {
+	x.xxx_hidden_FilterGroups = &v
+}
+
+func (x *SegmentUsersRequest) SetFilterGroupsOperator(v v1.LogicalOperator) {
+	x.xxx_hidden_FilterGroupsOperator = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 6)
+}
+
+func (x *SegmentUsersRequest) HasTimeRange() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_TimeRange != nil
+}
+
+func (x *SegmentUsersRequest) HasPageSize() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *SegmentUsersRequest) HasPageToken() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *SegmentUsersRequest) HasFilterGroupsOperator() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 5)
+}
+
+func (x *SegmentUsersRequest) ClearTimeRange() {
+	x.xxx_hidden_TimeRange = nil
+}
+
+func (x *SegmentUsersRequest) ClearPageSize() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_PageSize = 0
+}
+
+func (x *SegmentUsersRequest) ClearPageToken() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_PageToken = nil
+}
+
+func (x *SegmentUsersRequest) ClearFilterGroupsOperator() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 5)
+	x.xxx_hidden_FilterGroupsOperator = v1.LogicalOperator_LOGICAL_OPERATOR_UNSPECIFIED
+}
+
+type SegmentUsersRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	TimeRange *v1.TimeRange
+	Events    []*EventQuery
+	PageSize  *int32
+	PageToken *string
+	// Optional grouped filters for top-level conditions.
+	FilterGroups         []*FilterGroup
+	FilterGroupsOperator *v1.LogicalOperator
+}
+
+func (b0 SegmentUsersRequest_builder) Build() *SegmentUsersRequest {
+	m0 := &SegmentUsersRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_TimeRange = b.TimeRange
+	x.xxx_hidden_Events = &b.Events
+	if b.PageSize != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 6)
+		x.xxx_hidden_PageSize = *b.PageSize
+	}
+	if b.PageToken != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 6)
+		x.xxx_hidden_PageToken = b.PageToken
+	}
+	x.xxx_hidden_FilterGroups = &b.FilterGroups
+	if b.FilterGroupsOperator != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 6)
+		x.xxx_hidden_FilterGroupsOperator = *b.FilterGroupsOperator
+	}
+	return m0
+}
+
 type SegmentUsersResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	DistinctIds   []string               `protobuf:"bytes,1,rep,name=distinct_ids,json=distinctIds" json:"distinct_ids,omitempty"`
-	NextPageToken *string                `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken" json:"next_page_token,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                    protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_DistinctIds   []string               `protobuf:"bytes,1,rep,name=distinct_ids,json=distinctIds"`
+	xxx_hidden_NextPageToken *string                `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken"`
+	XXX_raceDetectHookData   protoimpl.RaceDetectHookData
+	XXX_presence             [1]uint32
+	unknownFields            protoimpl.UnknownFields
+	sizeCache                protoimpl.SizeCache
 }
 
 func (x *SegmentUsersResponse) Reset() {
@@ -974,34 +1600,71 @@ func (x *SegmentUsersResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SegmentUsersResponse.ProtoReflect.Descriptor instead.
-func (*SegmentUsersResponse) Descriptor() ([]byte, []int) {
-	return file_shared_insights_v1_insights_proto_rawDescGZIP(), []int{4}
-}
-
 func (x *SegmentUsersResponse) GetDistinctIds() []string {
 	if x != nil {
-		return x.DistinctIds
+		return x.xxx_hidden_DistinctIds
 	}
 	return nil
 }
 
 func (x *SegmentUsersResponse) GetNextPageToken() string {
-	if x != nil && x.NextPageToken != nil {
-		return *x.NextPageToken
+	if x != nil {
+		if x.xxx_hidden_NextPageToken != nil {
+			return *x.xxx_hidden_NextPageToken
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *SegmentUsersResponse) SetDistinctIds(v []string) {
+	x.xxx_hidden_DistinctIds = v
+}
+
+func (x *SegmentUsersResponse) SetNextPageToken(v string) {
+	x.xxx_hidden_NextPageToken = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *SegmentUsersResponse) HasNextPageToken() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *SegmentUsersResponse) ClearNextPageToken() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_NextPageToken = nil
+}
+
+type SegmentUsersResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	DistinctIds   []string
+	NextPageToken *string
+}
+
+func (b0 SegmentUsersResponse_builder) Build() *SegmentUsersResponse {
+	m0 := &SegmentUsersResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_DistinctIds = b.DistinctIds
+	if b.NextPageToken != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_NextPageToken = b.NextPageToken
+	}
+	return m0
+}
+
 type SessionQuery struct {
-	state  protoimpl.MessageState `protogen:"open.v1"`
-	Metric *SessionMetric         `protobuf:"varint,1,opt,name=metric,enum=shared.insights.v1.SessionMetric" json:"metric,omitempty"`
-	// Optional event scope used to decide which events participate in a session
-	// metric. Empty scope means all events in the session; a kind/filters scope
-	// measures only matching events inside each session.
-	Scope         *v1.EventFilter `protobuf:"bytes,2,opt,name=scope" json:"scope,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Metric      SessionMetric          `protobuf:"varint,1,opt,name=metric,enum=shared.insights.v1.SessionMetric"`
+	xxx_hidden_Scope       *v1.EventFilter        `protobuf:"bytes,2,opt,name=scope"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *SessionQuery) Reset() {
@@ -1029,47 +1692,90 @@ func (x *SessionQuery) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SessionQuery.ProtoReflect.Descriptor instead.
-func (*SessionQuery) Descriptor() ([]byte, []int) {
-	return file_shared_insights_v1_insights_proto_rawDescGZIP(), []int{5}
-}
-
 func (x *SessionQuery) GetMetric() SessionMetric {
-	if x != nil && x.Metric != nil {
-		return *x.Metric
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 0) {
+			return x.xxx_hidden_Metric
+		}
 	}
 	return SessionMetric_SESSION_METRIC_UNSPECIFIED
 }
 
 func (x *SessionQuery) GetScope() *v1.EventFilter {
 	if x != nil {
-		return x.Scope
+		return x.xxx_hidden_Scope
 	}
 	return nil
 }
 
+func (x *SessionQuery) SetMetric(v SessionMetric) {
+	x.xxx_hidden_Metric = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *SessionQuery) SetScope(v *v1.EventFilter) {
+	x.xxx_hidden_Scope = v
+}
+
+func (x *SessionQuery) HasMetric() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *SessionQuery) HasScope() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Scope != nil
+}
+
+func (x *SessionQuery) ClearMetric() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Metric = SessionMetric_SESSION_METRIC_UNSPECIFIED
+}
+
+func (x *SessionQuery) ClearScope() {
+	x.xxx_hidden_Scope = nil
+}
+
+type SessionQuery_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Metric *SessionMetric
+	// Optional event scope used to decide which events participate in a session
+	// metric. Empty scope means all events in the session; a kind/filters scope
+	// measures only matching events inside each session.
+	Scope *v1.EventFilter
+}
+
+func (b0 SessionQuery_builder) Build() *SessionQuery {
+	m0 := &SessionQuery{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Metric != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_Metric = *b.Metric
+	}
+	x.xxx_hidden_Scope = b.Scope
+	return m0
+}
+
 // UserFlowQuery configures a user-flow (Sankey) graph insight.
 type UserFlowQuery struct {
-	state    protoimpl.MessageState  `protogen:"open.v1"`
-	NodeKind *UserFlowQuery_NodeKind `protobuf:"varint,1,opt,name=node_kind,json=nodeKind,enum=shared.insights.v1.UserFlowQuery_NodeKind" json:"node_kind,omitempty"`
-	// Required when node_kind == NODE_KIND_PROPERTY.
-	NodeProperty *string                `protobuf:"bytes,2,opt,name=node_property,json=nodeProperty" json:"node_property,omitempty"`
-	GroupBy      *UserFlowQuery_GroupBy `protobuf:"varint,3,opt,name=group_by,json=groupBy,enum=shared.insights.v1.UserFlowQuery_GroupBy" json:"group_by,omitempty"`
-	// Event-level filter: restricts which events are eligible to become nodes.
-	// Not a session filter — sessions with no eligible events emit no transitions.
-	Scope *v1.EventFilter `protobuf:"bytes,4,opt,name=scope" json:"scope,omitempty"`
-	// Maximum transitions (edges) per session/user, i.e. the number of Sankey
-	// steps. A max_hops = N flow touches at most N+1 nodes (depths 0..N).
-	// Default 5 in builder. CEL max: 10.
-	MaxHops *int32 `protobuf:"varint,5,opt,name=max_hops,json=maxHops" json:"max_hops,omitempty"`
-	// Top-N nodes to keep PER STEP (per depth) before collapsing the rest of that
-	// step into its $others bucket. Default 20. CEL min 2, max 50 when set.
-	MaxNodes *int32 `protobuf:"varint,6,opt,name=max_nodes,json=maxNodes" json:"max_nodes,omitempty"`
-	// Maximum links in response after the per-step $others collapse (lowest-value
-	// links dropped). Default 250. CEL max 500 when set.
-	MaxLinks      *int32 `protobuf:"varint,7,opt,name=max_links,json=maxLinks" json:"max_links,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                   protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_NodeKind     UserFlowQuery_NodeKind `protobuf:"varint,1,opt,name=node_kind,json=nodeKind,enum=shared.insights.v1.UserFlowQuery_NodeKind"`
+	xxx_hidden_NodeProperty *string                `protobuf:"bytes,2,opt,name=node_property,json=nodeProperty"`
+	xxx_hidden_GroupBy      UserFlowQuery_GroupBy  `protobuf:"varint,3,opt,name=group_by,json=groupBy,enum=shared.insights.v1.UserFlowQuery_GroupBy"`
+	xxx_hidden_Scope        *v1.EventFilter        `protobuf:"bytes,4,opt,name=scope"`
+	xxx_hidden_MaxHops      int32                  `protobuf:"varint,5,opt,name=max_hops,json=maxHops"`
+	xxx_hidden_MaxNodes     int32                  `protobuf:"varint,6,opt,name=max_nodes,json=maxNodes"`
+	xxx_hidden_MaxLinks     int32                  `protobuf:"varint,7,opt,name=max_links,json=maxLinks"`
+	XXX_raceDetectHookData  protoimpl.RaceDetectHookData
+	XXX_presence            [1]uint32
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
 }
 
 func (x *UserFlowQuery) Reset() {
@@ -1097,58 +1803,231 @@ func (x *UserFlowQuery) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use UserFlowQuery.ProtoReflect.Descriptor instead.
-func (*UserFlowQuery) Descriptor() ([]byte, []int) {
-	return file_shared_insights_v1_insights_proto_rawDescGZIP(), []int{6}
-}
-
 func (x *UserFlowQuery) GetNodeKind() UserFlowQuery_NodeKind {
-	if x != nil && x.NodeKind != nil {
-		return *x.NodeKind
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 0) {
+			return x.xxx_hidden_NodeKind
+		}
 	}
 	return UserFlowQuery_NODE_KIND_UNSPECIFIED
 }
 
 func (x *UserFlowQuery) GetNodeProperty() string {
-	if x != nil && x.NodeProperty != nil {
-		return *x.NodeProperty
+	if x != nil {
+		if x.xxx_hidden_NodeProperty != nil {
+			return *x.xxx_hidden_NodeProperty
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *UserFlowQuery) GetGroupBy() UserFlowQuery_GroupBy {
-	if x != nil && x.GroupBy != nil {
-		return *x.GroupBy
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 2) {
+			return x.xxx_hidden_GroupBy
+		}
 	}
 	return UserFlowQuery_GROUP_BY_UNSPECIFIED
 }
 
 func (x *UserFlowQuery) GetScope() *v1.EventFilter {
 	if x != nil {
-		return x.Scope
+		return x.xxx_hidden_Scope
 	}
 	return nil
 }
 
 func (x *UserFlowQuery) GetMaxHops() int32 {
-	if x != nil && x.MaxHops != nil {
-		return *x.MaxHops
+	if x != nil {
+		return x.xxx_hidden_MaxHops
 	}
 	return 0
 }
 
 func (x *UserFlowQuery) GetMaxNodes() int32 {
-	if x != nil && x.MaxNodes != nil {
-		return *x.MaxNodes
+	if x != nil {
+		return x.xxx_hidden_MaxNodes
 	}
 	return 0
 }
 
 func (x *UserFlowQuery) GetMaxLinks() int32 {
-	if x != nil && x.MaxLinks != nil {
-		return *x.MaxLinks
+	if x != nil {
+		return x.xxx_hidden_MaxLinks
 	}
 	return 0
+}
+
+func (x *UserFlowQuery) SetNodeKind(v UserFlowQuery_NodeKind) {
+	x.xxx_hidden_NodeKind = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 7)
+}
+
+func (x *UserFlowQuery) SetNodeProperty(v string) {
+	x.xxx_hidden_NodeProperty = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 7)
+}
+
+func (x *UserFlowQuery) SetGroupBy(v UserFlowQuery_GroupBy) {
+	x.xxx_hidden_GroupBy = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 7)
+}
+
+func (x *UserFlowQuery) SetScope(v *v1.EventFilter) {
+	x.xxx_hidden_Scope = v
+}
+
+func (x *UserFlowQuery) SetMaxHops(v int32) {
+	x.xxx_hidden_MaxHops = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 7)
+}
+
+func (x *UserFlowQuery) SetMaxNodes(v int32) {
+	x.xxx_hidden_MaxNodes = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 7)
+}
+
+func (x *UserFlowQuery) SetMaxLinks(v int32) {
+	x.xxx_hidden_MaxLinks = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 7)
+}
+
+func (x *UserFlowQuery) HasNodeKind() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *UserFlowQuery) HasNodeProperty() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *UserFlowQuery) HasGroupBy() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *UserFlowQuery) HasScope() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Scope != nil
+}
+
+func (x *UserFlowQuery) HasMaxHops() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
+func (x *UserFlowQuery) HasMaxNodes() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 5)
+}
+
+func (x *UserFlowQuery) HasMaxLinks() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 6)
+}
+
+func (x *UserFlowQuery) ClearNodeKind() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_NodeKind = UserFlowQuery_NODE_KIND_UNSPECIFIED
+}
+
+func (x *UserFlowQuery) ClearNodeProperty() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_NodeProperty = nil
+}
+
+func (x *UserFlowQuery) ClearGroupBy() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_GroupBy = UserFlowQuery_GROUP_BY_UNSPECIFIED
+}
+
+func (x *UserFlowQuery) ClearScope() {
+	x.xxx_hidden_Scope = nil
+}
+
+func (x *UserFlowQuery) ClearMaxHops() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_MaxHops = 0
+}
+
+func (x *UserFlowQuery) ClearMaxNodes() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 5)
+	x.xxx_hidden_MaxNodes = 0
+}
+
+func (x *UserFlowQuery) ClearMaxLinks() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 6)
+	x.xxx_hidden_MaxLinks = 0
+}
+
+type UserFlowQuery_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	NodeKind *UserFlowQuery_NodeKind
+	// Required when node_kind == NODE_KIND_PROPERTY.
+	NodeProperty *string
+	GroupBy      *UserFlowQuery_GroupBy
+	// Event-level filter: restricts which events are eligible to become nodes.
+	// Not a session filter: sessions with no eligible events emit no transitions.
+	Scope *v1.EventFilter
+	// Maximum transitions (edges) per session/user, i.e. the number of Sankey
+	// steps. A max_hops = N flow touches at most N+1 nodes (depths 0..N).
+	// Default 5 in builder. CEL max: 10.
+	MaxHops *int32
+	// Top-N nodes to keep PER STEP (per depth) before collapsing the rest of that
+	// step into its $others bucket. Default 20. CEL min 2, max 50 when set.
+	MaxNodes *int32
+	// Maximum links in response after the per-step $others collapse (lowest-value
+	// links dropped). Default 250. CEL max 500 when set.
+	MaxLinks *int32
+}
+
+func (b0 UserFlowQuery_builder) Build() *UserFlowQuery {
+	m0 := &UserFlowQuery{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.NodeKind != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 7)
+		x.xxx_hidden_NodeKind = *b.NodeKind
+	}
+	if b.NodeProperty != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 7)
+		x.xxx_hidden_NodeProperty = b.NodeProperty
+	}
+	if b.GroupBy != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 7)
+		x.xxx_hidden_GroupBy = *b.GroupBy
+	}
+	x.xxx_hidden_Scope = b.Scope
+	if b.MaxHops != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 7)
+		x.xxx_hidden_MaxHops = *b.MaxHops
+	}
+	if b.MaxNodes != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 7)
+		x.xxx_hidden_MaxNodes = *b.MaxNodes
+	}
+	if b.MaxLinks != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 7)
+		x.xxx_hidden_MaxLinks = *b.MaxLinks
+	}
+	return m0
 }
 
 // TopKQuery configures a "top K" ranking insight: the top K values of a
@@ -1158,38 +2037,23 @@ func (x *UserFlowQuery) GetMaxLinks() int32 {
 // Granularity note: top K has no time bucketing, so QueryRequest.granularity
 // does not affect a top-K result. It is still required (every QueryRequest
 // requires one) and, for top K, serves only to select which time-range cap
-// applies — see the query_request.granularity_*_max_range rules: e.g.
+// applies; see the query_request.granularity_*_max_range rules: e.g.
 // GRANULARITY_MINUTE caps the window at 6h, GRANULARITY_MONTH at ~10y. Send the
 // coarsest granularity whose cap admits your intended window; the value is
 // otherwise inert for top K.
 type TopKQuery struct {
-	state     protoimpl.MessageState `protogen:"open.v1"`
-	Dimension *TopKQuery_Dimension   `protobuf:"varint,1,opt,name=dimension,enum=shared.insights.v1.TopKQuery_Dimension" json:"dimension,omitempty"`
-	// Property to rank values of. Required when dimension == DIMENSION_PROPERTY,
-	// forbidden otherwise. Same $-prefix encoding as Breakdown.property.
-	// Pattern uses * (not +) because this field is empty for other dimensions.
-	Property *string `protobuf:"bytes,2,opt,name=property" json:"property,omitempty"`
-	// Optional event scope (kind and/or per-event filters), same reuse as
-	// SessionQuery.scope. Empty scope means all events participate.
-	Scope *v1.EventFilter `protobuf:"bytes,3,opt,name=scope" json:"scope,omitempty"`
-	// Metric to rank by. Defaults to TOTAL when unspecified. UNIQUE_USERS and
-	// PER_USER_AVG are rejected for DIMENSION_USER (degenerate when each group
-	// is a single user).
-	Metric *AggregationType `protobuf:"varint,4,opt,name=metric,enum=shared.insights.v1.AggregationType" json:"metric,omitempty"`
-	// Property to aggregate. Required for SUM/AVG/MIN/MAX; ignored otherwise.
-	// Pattern uses * (not +) because this field may be empty for count-based metrics.
-	MetricProperty *string `protobuf:"bytes,5,opt,name=metric_property,json=metricProperty" json:"metric_property,omitempty"`
-	// Number of top rows to return, followed by the synthetic $others bucket
-	// unless omit_others is set. Default 10 in builder. CEL max 100.
-	Limit *int32 `protobuf:"varint,6,opt,name=limit" json:"limit,omitempty"`
-	// When true, omit the trailing synthetic $others overflow bucket and return
-	// only the top `limit` rows. Default false preserves the $others bucket, so
-	// every existing caller is unaffected and GetOmitOthers() is safe to read
-	// without a presence check. is_others is still projected on every row (always
-	// false when omitting), so clients keep reading the flag uniformly.
-	OmitOthers    *bool `protobuf:"varint,7,opt,name=omit_others,json=omitOthers" json:"omit_others,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                     protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Dimension      TopKQuery_Dimension    `protobuf:"varint,1,opt,name=dimension,enum=shared.insights.v1.TopKQuery_Dimension"`
+	xxx_hidden_Property       *string                `protobuf:"bytes,2,opt,name=property"`
+	xxx_hidden_Scope          *v1.EventFilter        `protobuf:"bytes,3,opt,name=scope"`
+	xxx_hidden_Metric         AggregationType        `protobuf:"varint,4,opt,name=metric,enum=shared.insights.v1.AggregationType"`
+	xxx_hidden_MetricProperty *string                `protobuf:"bytes,5,opt,name=metric_property,json=metricProperty"`
+	xxx_hidden_Limit          int32                  `protobuf:"varint,6,opt,name=limit"`
+	xxx_hidden_OmitOthers     bool                   `protobuf:"varint,7,opt,name=omit_others,json=omitOthers"`
+	XXX_raceDetectHookData    protoimpl.RaceDetectHookData
+	XXX_presence              [1]uint32
+	unknownFields             protoimpl.UnknownFields
+	sizeCache                 protoimpl.SizeCache
 }
 
 func (x *TopKQuery) Reset() {
@@ -1217,67 +2081,250 @@ func (x *TopKQuery) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use TopKQuery.ProtoReflect.Descriptor instead.
-func (*TopKQuery) Descriptor() ([]byte, []int) {
-	return file_shared_insights_v1_insights_proto_rawDescGZIP(), []int{7}
-}
-
 func (x *TopKQuery) GetDimension() TopKQuery_Dimension {
-	if x != nil && x.Dimension != nil {
-		return *x.Dimension
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 0) {
+			return x.xxx_hidden_Dimension
+		}
 	}
 	return TopKQuery_DIMENSION_UNSPECIFIED
 }
 
 func (x *TopKQuery) GetProperty() string {
-	if x != nil && x.Property != nil {
-		return *x.Property
+	if x != nil {
+		if x.xxx_hidden_Property != nil {
+			return *x.xxx_hidden_Property
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *TopKQuery) GetScope() *v1.EventFilter {
 	if x != nil {
-		return x.Scope
+		return x.xxx_hidden_Scope
 	}
 	return nil
 }
 
 func (x *TopKQuery) GetMetric() AggregationType {
-	if x != nil && x.Metric != nil {
-		return *x.Metric
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 3) {
+			return x.xxx_hidden_Metric
+		}
 	}
 	return AggregationType_AGGREGATION_TYPE_UNSPECIFIED
 }
 
 func (x *TopKQuery) GetMetricProperty() string {
-	if x != nil && x.MetricProperty != nil {
-		return *x.MetricProperty
+	if x != nil {
+		if x.xxx_hidden_MetricProperty != nil {
+			return *x.xxx_hidden_MetricProperty
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *TopKQuery) GetLimit() int32 {
-	if x != nil && x.Limit != nil {
-		return *x.Limit
+	if x != nil {
+		return x.xxx_hidden_Limit
 	}
 	return 0
 }
 
 func (x *TopKQuery) GetOmitOthers() bool {
-	if x != nil && x.OmitOthers != nil {
-		return *x.OmitOthers
+	if x != nil {
+		return x.xxx_hidden_OmitOthers
 	}
 	return false
+}
+
+func (x *TopKQuery) SetDimension(v TopKQuery_Dimension) {
+	x.xxx_hidden_Dimension = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 7)
+}
+
+func (x *TopKQuery) SetProperty(v string) {
+	x.xxx_hidden_Property = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 7)
+}
+
+func (x *TopKQuery) SetScope(v *v1.EventFilter) {
+	x.xxx_hidden_Scope = v
+}
+
+func (x *TopKQuery) SetMetric(v AggregationType) {
+	x.xxx_hidden_Metric = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 7)
+}
+
+func (x *TopKQuery) SetMetricProperty(v string) {
+	x.xxx_hidden_MetricProperty = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 7)
+}
+
+func (x *TopKQuery) SetLimit(v int32) {
+	x.xxx_hidden_Limit = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 7)
+}
+
+func (x *TopKQuery) SetOmitOthers(v bool) {
+	x.xxx_hidden_OmitOthers = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 7)
+}
+
+func (x *TopKQuery) HasDimension() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *TopKQuery) HasProperty() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *TopKQuery) HasScope() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Scope != nil
+}
+
+func (x *TopKQuery) HasMetric() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *TopKQuery) HasMetricProperty() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
+func (x *TopKQuery) HasLimit() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 5)
+}
+
+func (x *TopKQuery) HasOmitOthers() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 6)
+}
+
+func (x *TopKQuery) ClearDimension() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Dimension = TopKQuery_DIMENSION_UNSPECIFIED
+}
+
+func (x *TopKQuery) ClearProperty() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Property = nil
+}
+
+func (x *TopKQuery) ClearScope() {
+	x.xxx_hidden_Scope = nil
+}
+
+func (x *TopKQuery) ClearMetric() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_Metric = AggregationType_AGGREGATION_TYPE_UNSPECIFIED
+}
+
+func (x *TopKQuery) ClearMetricProperty() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_MetricProperty = nil
+}
+
+func (x *TopKQuery) ClearLimit() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 5)
+	x.xxx_hidden_Limit = 0
+}
+
+func (x *TopKQuery) ClearOmitOthers() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 6)
+	x.xxx_hidden_OmitOthers = false
+}
+
+type TopKQuery_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Dimension *TopKQuery_Dimension
+	// Property to rank values of. Required when dimension == DIMENSION_PROPERTY,
+	// forbidden otherwise. Same $-prefix encoding as Breakdown.property.
+	// Pattern uses * (not +) because this field is empty for other dimensions.
+	Property *string
+	// Optional event scope (kind and/or per-event filters), same reuse as
+	// SessionQuery.scope. Empty scope means all events participate.
+	Scope *v1.EventFilter
+	// Metric to rank by. Defaults to TOTAL when unspecified. UNIQUE_USERS and
+	// PER_USER_AVG are rejected for DIMENSION_USER (degenerate when each group
+	// is a single user).
+	Metric *AggregationType
+	// Property to aggregate. Required for SUM/AVG/MIN/MAX; ignored otherwise.
+	// Pattern uses * (not +) because this field may be empty for count-based metrics.
+	MetricProperty *string
+	// Number of top rows to return, followed by the synthetic $others bucket
+	// unless omit_others is set. Default 10 in builder. CEL max 100.
+	Limit *int32
+	// When true, omit the trailing synthetic $others overflow bucket and return
+	// only the top `limit` rows. Default false preserves the $others bucket, so
+	// every existing caller is unaffected and GetOmitOthers() is safe to read
+	// without a presence check. is_others is still projected on every row (always
+	// false when omitting), so clients keep reading the flag uniformly.
+	OmitOthers *bool
+}
+
+func (b0 TopKQuery_builder) Build() *TopKQuery {
+	m0 := &TopKQuery{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Dimension != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 7)
+		x.xxx_hidden_Dimension = *b.Dimension
+	}
+	if b.Property != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 7)
+		x.xxx_hidden_Property = b.Property
+	}
+	x.xxx_hidden_Scope = b.Scope
+	if b.Metric != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 7)
+		x.xxx_hidden_Metric = *b.Metric
+	}
+	if b.MetricProperty != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 7)
+		x.xxx_hidden_MetricProperty = b.MetricProperty
+	}
+	if b.Limit != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 7)
+		x.xxx_hidden_Limit = *b.Limit
+	}
+	if b.OmitOthers != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 7)
+		x.xxx_hidden_OmitOthers = *b.OmitOthers
+	}
+	return m0
 }
 
 // TopKResult holds the ranked rows, ordered metric-descending with the
 // synthetic $others bucket last (omitted when empty, or when omit_others is set).
 type TopKResult struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Rows          []*TopKRow             `protobuf:"bytes,1,rep,name=rows" json:"rows,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state           protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Rows *[]*TopKRow            `protobuf:"bytes,1,rep,name=rows"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *TopKResult) Reset() {
@@ -1305,34 +2352,43 @@ func (x *TopKResult) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use TopKResult.ProtoReflect.Descriptor instead.
-func (*TopKResult) Descriptor() ([]byte, []int) {
-	return file_shared_insights_v1_insights_proto_rawDescGZIP(), []int{8}
-}
-
 func (x *TopKResult) GetRows() []*TopKRow {
 	if x != nil {
-		return x.Rows
+		if x.xxx_hidden_Rows != nil {
+			return *x.xxx_hidden_Rows
+		}
 	}
 	return nil
 }
 
+func (x *TopKResult) SetRows(v []*TopKRow) {
+	x.xxx_hidden_Rows = &v
+}
+
+type TopKResult_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Rows []*TopKRow
+}
+
+func (b0 TopKResult_builder) Build() *TopKResult {
+	m0 := &TopKResult{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Rows = &b.Rows
+	return m0
+}
+
 type TopKRow struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Dimension value: property value, event kind, or user key (canonical
-	// profile id when resolved, else the raw distinct_id). "$others" for the
-	// overflow bucket — but identify the bucket by is_others, NOT by matching
-	// this string: a real value can legitimately be the literal "$others"
-	// (same contract as UserFlowNode).
-	DimensionValue *string  `protobuf:"bytes,1,opt,name=dimension_value,json=dimensionValue" json:"dimension_value,omitempty"`
-	Value          *float64 `protobuf:"fixed64,2,opt,name=value" json:"value,omitempty"`
-	IsOthers       *bool    `protobuf:"varint,3,opt,name=is_others,json=isOthers" json:"is_others,omitempty"`
-	// Profile enrichment, populated only for DIMENSION_USER rows whose key
-	// resolved to a profile. Absent for the $others bucket and for
-	// unidentified distinct_ids.
-	Profile       *TopKProfile `protobuf:"bytes,4,opt,name=profile" json:"profile,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                     protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_DimensionValue *string                `protobuf:"bytes,1,opt,name=dimension_value,json=dimensionValue"`
+	xxx_hidden_Value          float64                `protobuf:"fixed64,2,opt,name=value"`
+	xxx_hidden_IsOthers       bool                   `protobuf:"varint,3,opt,name=is_others,json=isOthers"`
+	xxx_hidden_Profile        *TopKProfile           `protobuf:"bytes,4,opt,name=profile"`
+	XXX_raceDetectHookData    protoimpl.RaceDetectHookData
+	XXX_presence              [1]uint32
+	unknownFields             protoimpl.UnknownFields
+	sizeCache                 protoimpl.SizeCache
 }
 
 func (x *TopKRow) Reset() {
@@ -1360,37 +2416,138 @@ func (x *TopKRow) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use TopKRow.ProtoReflect.Descriptor instead.
-func (*TopKRow) Descriptor() ([]byte, []int) {
-	return file_shared_insights_v1_insights_proto_rawDescGZIP(), []int{9}
-}
-
 func (x *TopKRow) GetDimensionValue() string {
-	if x != nil && x.DimensionValue != nil {
-		return *x.DimensionValue
+	if x != nil {
+		if x.xxx_hidden_DimensionValue != nil {
+			return *x.xxx_hidden_DimensionValue
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *TopKRow) GetValue() float64 {
-	if x != nil && x.Value != nil {
-		return *x.Value
+	if x != nil {
+		return x.xxx_hidden_Value
 	}
 	return 0
 }
 
 func (x *TopKRow) GetIsOthers() bool {
-	if x != nil && x.IsOthers != nil {
-		return *x.IsOthers
+	if x != nil {
+		return x.xxx_hidden_IsOthers
 	}
 	return false
 }
 
 func (x *TopKRow) GetProfile() *TopKProfile {
 	if x != nil {
-		return x.Profile
+		return x.xxx_hidden_Profile
 	}
 	return nil
+}
+
+func (x *TopKRow) SetDimensionValue(v string) {
+	x.xxx_hidden_DimensionValue = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
+}
+
+func (x *TopKRow) SetValue(v float64) {
+	x.xxx_hidden_Value = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
+}
+
+func (x *TopKRow) SetIsOthers(v bool) {
+	x.xxx_hidden_IsOthers = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+}
+
+func (x *TopKRow) SetProfile(v *TopKProfile) {
+	x.xxx_hidden_Profile = v
+}
+
+func (x *TopKRow) HasDimensionValue() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *TopKRow) HasValue() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *TopKRow) HasIsOthers() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *TopKRow) HasProfile() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Profile != nil
+}
+
+func (x *TopKRow) ClearDimensionValue() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_DimensionValue = nil
+}
+
+func (x *TopKRow) ClearValue() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Value = 0
+}
+
+func (x *TopKRow) ClearIsOthers() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_IsOthers = false
+}
+
+func (x *TopKRow) ClearProfile() {
+	x.xxx_hidden_Profile = nil
+}
+
+type TopKRow_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// Dimension value: property value, event kind, or user key (canonical
+	// profile id when resolved, else the raw distinct_id). "$others" for the
+	// overflow bucket, but identify the bucket by is_others, NOT by matching
+	// this string: a real value can legitimately be the literal "$others"
+	// (same contract as UserFlowNode).
+	DimensionValue *string
+	Value          *float64
+	IsOthers       *bool
+	// Profile enrichment, populated only for DIMENSION_USER rows whose key
+	// resolved to a profile. Absent for the $others bucket and for
+	// unidentified distinct_ids.
+	Profile *TopKProfile
+}
+
+func (b0 TopKRow_builder) Build() *TopKRow {
+	m0 := &TopKRow{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.DimensionValue != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
+		x.xxx_hidden_DimensionValue = b.DimensionValue
+	}
+	if b.Value != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
+		x.xxx_hidden_Value = *b.Value
+	}
+	if b.IsOthers != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
+		x.xxx_hidden_IsOthers = *b.IsOthers
+	}
+	x.xxx_hidden_Profile = b.Profile
+	return m0
 }
 
 // MapQuery measures a metric per country for a choropleth. The dimension is
@@ -1399,20 +2556,17 @@ func (x *TopKRow) GetProfile() *TopKProfile {
 //
 // Results arrive as QueryResponse.top_k, with no $others bucket. Every key is an
 // assigned ISO 3166-1 alpha-2 code; rows the server cannot confirm as one are
-// dropped — unresolved traffic, and any value a client wrote to $country
-// directly — so the rows do not sum to the project's total.
+// dropped (unresolved traffic, and any value a client wrote to $country
+// directly), so the rows do not sum to the project's total.
 type MapQuery struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Optional event scope (kind and/or per-event filters), same reuse as
-	// TopKQuery.scope. Empty scope means all events participate.
-	Scope *v1.EventFilter `protobuf:"bytes,1,opt,name=scope" json:"scope,omitempty"`
-	// Metric to measure per country. Defaults to TOTAL when unspecified.
-	Metric *AggregationType `protobuf:"varint,2,opt,name=metric,enum=shared.insights.v1.AggregationType" json:"metric,omitempty"`
-	// Property to aggregate. Required for SUM/AVG/MIN/MAX; ignored otherwise.
-	// Pattern uses * (not +) because this field may be empty for count-based metrics.
-	MetricProperty *string `protobuf:"bytes,3,opt,name=metric_property,json=metricProperty" json:"metric_property,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	state                     protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Scope          *v1.EventFilter        `protobuf:"bytes,1,opt,name=scope"`
+	xxx_hidden_Metric         AggregationType        `protobuf:"varint,2,opt,name=metric,enum=shared.insights.v1.AggregationType"`
+	xxx_hidden_MetricProperty *string                `protobuf:"bytes,3,opt,name=metric_property,json=metricProperty"`
+	XXX_raceDetectHookData    protoimpl.RaceDetectHookData
+	XXX_presence              [1]uint32
+	unknownFields             protoimpl.UnknownFields
+	sizeCache                 protoimpl.SizeCache
 }
 
 func (x *MapQuery) Reset() {
@@ -1440,41 +2594,120 @@ func (x *MapQuery) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use MapQuery.ProtoReflect.Descriptor instead.
-func (*MapQuery) Descriptor() ([]byte, []int) {
-	return file_shared_insights_v1_insights_proto_rawDescGZIP(), []int{10}
-}
-
 func (x *MapQuery) GetScope() *v1.EventFilter {
 	if x != nil {
-		return x.Scope
+		return x.xxx_hidden_Scope
 	}
 	return nil
 }
 
 func (x *MapQuery) GetMetric() AggregationType {
-	if x != nil && x.Metric != nil {
-		return *x.Metric
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 1) {
+			return x.xxx_hidden_Metric
+		}
 	}
 	return AggregationType_AGGREGATION_TYPE_UNSPECIFIED
 }
 
 func (x *MapQuery) GetMetricProperty() string {
-	if x != nil && x.MetricProperty != nil {
-		return *x.MetricProperty
+	if x != nil {
+		if x.xxx_hidden_MetricProperty != nil {
+			return *x.xxx_hidden_MetricProperty
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *MapQuery) SetScope(v *v1.EventFilter) {
+	x.xxx_hidden_Scope = v
+}
+
+func (x *MapQuery) SetMetric(v AggregationType) {
+	x.xxx_hidden_Metric = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+}
+
+func (x *MapQuery) SetMetricProperty(v string) {
+	x.xxx_hidden_MetricProperty = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 3)
+}
+
+func (x *MapQuery) HasScope() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Scope != nil
+}
+
+func (x *MapQuery) HasMetric() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *MapQuery) HasMetricProperty() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *MapQuery) ClearScope() {
+	x.xxx_hidden_Scope = nil
+}
+
+func (x *MapQuery) ClearMetric() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Metric = AggregationType_AGGREGATION_TYPE_UNSPECIFIED
+}
+
+func (x *MapQuery) ClearMetricProperty() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_MetricProperty = nil
+}
+
+type MapQuery_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// Optional event scope (kind and/or per-event filters), same reuse as
+	// TopKQuery.scope. Empty scope means all events participate.
+	Scope *v1.EventFilter
+	// Metric to measure per country. Defaults to TOTAL when unspecified.
+	Metric *AggregationType
+	// Property to aggregate. Required for SUM/AVG/MIN/MAX; ignored otherwise.
+	// Pattern uses * (not +) because this field may be empty for count-based metrics.
+	MetricProperty *string
+}
+
+func (b0 MapQuery_builder) Build() *MapQuery {
+	m0 := &MapQuery{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Scope = b.Scope
+	if b.Metric != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
+		x.xxx_hidden_Metric = *b.Metric
+	}
+	if b.MetricProperty != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 3)
+		x.xxx_hidden_MetricProperty = b.MetricProperty
+	}
+	return m0
+}
+
 // TopKProfile is the profile enrichment attached to a DIMENSION_USER row.
 type TopKProfile struct {
-	state      protoimpl.MessageState `protogen:"open.v1"`
-	Id         *string                `protobuf:"bytes,1,opt,name=id" json:"id,omitempty"`
-	ExternalId *string                `protobuf:"bytes,2,opt,name=external_id,json=externalId" json:"external_id,omitempty"`
-	// Same shape as shared.profiles.v1.Profile.properties.
-	Properties    *structpb.Struct `protobuf:"bytes,3,opt,name=properties" json:"properties,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Id          *string                `protobuf:"bytes,1,opt,name=id"`
+	xxx_hidden_ExternalId  *string                `protobuf:"bytes,2,opt,name=external_id,json=externalId"`
+	xxx_hidden_Properties  *structpb.Struct       `protobuf:"bytes,3,opt,name=properties"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *TopKProfile) Reset() {
@@ -1502,55 +2735,117 @@ func (x *TopKProfile) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use TopKProfile.ProtoReflect.Descriptor instead.
-func (*TopKProfile) Descriptor() ([]byte, []int) {
-	return file_shared_insights_v1_insights_proto_rawDescGZIP(), []int{11}
-}
-
 func (x *TopKProfile) GetId() string {
-	if x != nil && x.Id != nil {
-		return *x.Id
+	if x != nil {
+		if x.xxx_hidden_Id != nil {
+			return *x.xxx_hidden_Id
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *TopKProfile) GetExternalId() string {
-	if x != nil && x.ExternalId != nil {
-		return *x.ExternalId
+	if x != nil {
+		if x.xxx_hidden_ExternalId != nil {
+			return *x.xxx_hidden_ExternalId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *TopKProfile) GetProperties() *structpb.Struct {
 	if x != nil {
-		return x.Properties
+		return x.xxx_hidden_Properties
 	}
 	return nil
 }
 
+func (x *TopKProfile) SetId(v string) {
+	x.xxx_hidden_Id = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
+}
+
+func (x *TopKProfile) SetExternalId(v string) {
+	x.xxx_hidden_ExternalId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+}
+
+func (x *TopKProfile) SetProperties(v *structpb.Struct) {
+	x.xxx_hidden_Properties = v
+}
+
+func (x *TopKProfile) HasId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *TopKProfile) HasExternalId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *TopKProfile) HasProperties() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Properties != nil
+}
+
+func (x *TopKProfile) ClearId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Id = nil
+}
+
+func (x *TopKProfile) ClearExternalId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_ExternalId = nil
+}
+
+func (x *TopKProfile) ClearProperties() {
+	x.xxx_hidden_Properties = nil
+}
+
+type TopKProfile_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Id         *string
+	ExternalId *string
+	// Same shape as shared.profiles.v1.Profile.properties.
+	Properties *structpb.Struct
+}
+
+func (b0 TopKProfile_builder) Build() *TopKProfile {
+	m0 := &TopKProfile{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Id != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
+		x.xxx_hidden_Id = b.Id
+	}
+	if b.ExternalId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
+		x.xxx_hidden_ExternalId = b.ExternalId
+	}
+	x.xxx_hidden_Properties = b.Properties
+	return m0
+}
+
 type UserFlowNode struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Opaque unique key, referenced by UserFlowLink.source/target. Unique per
-	// (depth, label): the same event kind or property value at two different steps
-	// is two distinct nodes (e.g. "page_view" at step 0 and step 2). Treat as an
-	// opaque token — do not parse it; use label for display and depth for column.
-	Id *string `protobuf:"bytes,1,opt,name=id" json:"id,omitempty"`
-	// is_others marks the synthetic per-step overflow bucket that aggregates the
-	// nodes pruned by max_nodes at that depth. Real nodes have is_others=false.
-	// Clients must identify the bucket by this flag, NOT by matching id/label
-	// against "$others" — a real event kind or property value can legitimately be
-	// the literal string "$others".
-	IsOthers *bool `protobuf:"varint,2,opt,name=is_others,json=isOthers" json:"is_others,omitempty"`
-	// depth is the 0-based step index — the Sankey column. It is the node's
-	// position in each session's time-ordered event sequence. Every link connects
-	// a node at depth d to a node at depth d+1, so the graph is a layered DAG.
-	Depth *int32 `protobuf:"varint,3,opt,name=depth" json:"depth,omitempty"`
-	// label is the display name: the event kind (NODE_KIND_EVENT_KIND) or property
-	// value (NODE_KIND_PROPERTY). The overflow bucket carries "$others" but must be
-	// rendered from is_others, not by matching this string.
-	Label         *string `protobuf:"bytes,4,opt,name=label" json:"label,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Id          *string                `protobuf:"bytes,1,opt,name=id"`
+	xxx_hidden_IsOthers    bool                   `protobuf:"varint,2,opt,name=is_others,json=isOthers"`
+	xxx_hidden_Depth       int32                  `protobuf:"varint,3,opt,name=depth"`
+	xxx_hidden_Label       *string                `protobuf:"bytes,4,opt,name=label"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *UserFlowNode) Reset() {
@@ -1578,46 +2873,164 @@ func (x *UserFlowNode) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use UserFlowNode.ProtoReflect.Descriptor instead.
-func (*UserFlowNode) Descriptor() ([]byte, []int) {
-	return file_shared_insights_v1_insights_proto_rawDescGZIP(), []int{12}
-}
-
 func (x *UserFlowNode) GetId() string {
-	if x != nil && x.Id != nil {
-		return *x.Id
+	if x != nil {
+		if x.xxx_hidden_Id != nil {
+			return *x.xxx_hidden_Id
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *UserFlowNode) GetIsOthers() bool {
-	if x != nil && x.IsOthers != nil {
-		return *x.IsOthers
+	if x != nil {
+		return x.xxx_hidden_IsOthers
 	}
 	return false
 }
 
 func (x *UserFlowNode) GetDepth() int32 {
-	if x != nil && x.Depth != nil {
-		return *x.Depth
+	if x != nil {
+		return x.xxx_hidden_Depth
 	}
 	return 0
 }
 
 func (x *UserFlowNode) GetLabel() string {
-	if x != nil && x.Label != nil {
-		return *x.Label
+	if x != nil {
+		if x.xxx_hidden_Label != nil {
+			return *x.xxx_hidden_Label
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *UserFlowNode) SetId(v string) {
+	x.xxx_hidden_Id = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
+}
+
+func (x *UserFlowNode) SetIsOthers(v bool) {
+	x.xxx_hidden_IsOthers = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
+}
+
+func (x *UserFlowNode) SetDepth(v int32) {
+	x.xxx_hidden_Depth = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+}
+
+func (x *UserFlowNode) SetLabel(v string) {
+	x.xxx_hidden_Label = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 4)
+}
+
+func (x *UserFlowNode) HasId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *UserFlowNode) HasIsOthers() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *UserFlowNode) HasDepth() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *UserFlowNode) HasLabel() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *UserFlowNode) ClearId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Id = nil
+}
+
+func (x *UserFlowNode) ClearIsOthers() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_IsOthers = false
+}
+
+func (x *UserFlowNode) ClearDepth() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_Depth = 0
+}
+
+func (x *UserFlowNode) ClearLabel() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_Label = nil
+}
+
+type UserFlowNode_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// Opaque unique key, referenced by UserFlowLink.source/target. Unique per
+	// (depth, label): the same event kind or property value at two different steps
+	// is two distinct nodes (e.g. "page_view" at step 0 and step 2). Treat as an
+	// opaque token: do not parse it; use label for display and depth for column.
+	Id *string
+	// is_others marks the synthetic per-step overflow bucket that aggregates the
+	// nodes pruned by max_nodes at that depth. Real nodes have is_others=false.
+	// Clients must identify the bucket by this flag, NOT by matching id/label
+	// against "$others": a real event kind or property value can legitimately be
+	// the literal string "$others".
+	IsOthers *bool
+	// depth is the 0-based step index (the Sankey column). It is the node's
+	// position in each session's time-ordered event sequence. Every link connects
+	// a node at depth d to a node at depth d+1, so the graph is a layered DAG.
+	Depth *int32
+	// label is the display name: the event kind (NODE_KIND_EVENT_KIND) or property
+	// value (NODE_KIND_PROPERTY). The overflow bucket carries "$others" but must be
+	// rendered from is_others, not by matching this string.
+	Label *string
+}
+
+func (b0 UserFlowNode_builder) Build() *UserFlowNode {
+	m0 := &UserFlowNode{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Id != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
+		x.xxx_hidden_Id = b.Id
+	}
+	if b.IsOthers != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
+		x.xxx_hidden_IsOthers = *b.IsOthers
+	}
+	if b.Depth != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
+		x.xxx_hidden_Depth = *b.Depth
+	}
+	if b.Label != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 4)
+		x.xxx_hidden_Label = b.Label
+	}
+	return m0
+}
+
 type UserFlowLink struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Source        *string                `protobuf:"bytes,1,opt,name=source" json:"source,omitempty"`
-	Target        *string                `protobuf:"bytes,2,opt,name=target" json:"target,omitempty"`
-	Value         *int64                 `protobuf:"varint,3,opt,name=value" json:"value,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Source      *string                `protobuf:"bytes,1,opt,name=source"`
+	xxx_hidden_Target      *string                `protobuf:"bytes,2,opt,name=target"`
+	xxx_hidden_Value       int64                  `protobuf:"varint,3,opt,name=value"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *UserFlowLink) Reset() {
@@ -1645,38 +3058,117 @@ func (x *UserFlowLink) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use UserFlowLink.ProtoReflect.Descriptor instead.
-func (*UserFlowLink) Descriptor() ([]byte, []int) {
-	return file_shared_insights_v1_insights_proto_rawDescGZIP(), []int{13}
-}
-
 func (x *UserFlowLink) GetSource() string {
-	if x != nil && x.Source != nil {
-		return *x.Source
+	if x != nil {
+		if x.xxx_hidden_Source != nil {
+			return *x.xxx_hidden_Source
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *UserFlowLink) GetTarget() string {
-	if x != nil && x.Target != nil {
-		return *x.Target
+	if x != nil {
+		if x.xxx_hidden_Target != nil {
+			return *x.xxx_hidden_Target
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *UserFlowLink) GetValue() int64 {
-	if x != nil && x.Value != nil {
-		return *x.Value
+	if x != nil {
+		return x.xxx_hidden_Value
 	}
 	return 0
 }
 
+func (x *UserFlowLink) SetSource(v string) {
+	x.xxx_hidden_Source = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
+}
+
+func (x *UserFlowLink) SetTarget(v string) {
+	x.xxx_hidden_Target = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+}
+
+func (x *UserFlowLink) SetValue(v int64) {
+	x.xxx_hidden_Value = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 3)
+}
+
+func (x *UserFlowLink) HasSource() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *UserFlowLink) HasTarget() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *UserFlowLink) HasValue() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *UserFlowLink) ClearSource() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Source = nil
+}
+
+func (x *UserFlowLink) ClearTarget() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Target = nil
+}
+
+func (x *UserFlowLink) ClearValue() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_Value = 0
+}
+
+type UserFlowLink_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Source *string
+	Target *string
+	Value  *int64
+}
+
+func (b0 UserFlowLink_builder) Build() *UserFlowLink {
+	m0 := &UserFlowLink{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Source != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
+		x.xxx_hidden_Source = b.Source
+	}
+	if b.Target != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
+		x.xxx_hidden_Target = b.Target
+	}
+	if b.Value != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 3)
+		x.xxx_hidden_Value = *b.Value
+	}
+	return m0
+}
+
 type UserFlowResult struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Nodes         []*UserFlowNode        `protobuf:"bytes,1,rep,name=nodes" json:"nodes,omitempty"`
-	Links         []*UserFlowLink        `protobuf:"bytes,2,rep,name=links" json:"links,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state            protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Nodes *[]*UserFlowNode       `protobuf:"bytes,1,rep,name=nodes"`
+	xxx_hidden_Links *[]*UserFlowLink       `protobuf:"bytes,2,rep,name=links"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *UserFlowResult) Reset() {
@@ -1704,31 +3196,56 @@ func (x *UserFlowResult) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use UserFlowResult.ProtoReflect.Descriptor instead.
-func (*UserFlowResult) Descriptor() ([]byte, []int) {
-	return file_shared_insights_v1_insights_proto_rawDescGZIP(), []int{14}
-}
-
 func (x *UserFlowResult) GetNodes() []*UserFlowNode {
 	if x != nil {
-		return x.Nodes
+		if x.xxx_hidden_Nodes != nil {
+			return *x.xxx_hidden_Nodes
+		}
 	}
 	return nil
 }
 
 func (x *UserFlowResult) GetLinks() []*UserFlowLink {
 	if x != nil {
-		return x.Links
+		if x.xxx_hidden_Links != nil {
+			return *x.xxx_hidden_Links
+		}
 	}
 	return nil
 }
 
+func (x *UserFlowResult) SetNodes(v []*UserFlowNode) {
+	x.xxx_hidden_Nodes = &v
+}
+
+func (x *UserFlowResult) SetLinks(v []*UserFlowLink) {
+	x.xxx_hidden_Links = &v
+}
+
+type UserFlowResult_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Nodes []*UserFlowNode
+	Links []*UserFlowLink
+}
+
+func (b0 UserFlowResult_builder) Build() *UserFlowResult {
+	m0 := &UserFlowResult{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Nodes = &b.Nodes
+	x.xxx_hidden_Links = &b.Links
+	return m0
+}
+
 type FilterGroup struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Filters       []*v1.PropertyFilter   `protobuf:"bytes,1,rep,name=filters" json:"filters,omitempty"`
-	Operator      *v1.LogicalOperator    `protobuf:"varint,2,opt,name=operator,enum=common.v1.LogicalOperator" json:"operator,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Filters     *[]*v1.PropertyFilter  `protobuf:"bytes,1,rep,name=filters"`
+	xxx_hidden_Operator    v1.LogicalOperator     `protobuf:"varint,2,opt,name=operator,enum=common.v1.LogicalOperator"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *FilterGroup) Reset() {
@@ -1756,36 +3273,73 @@ func (x *FilterGroup) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use FilterGroup.ProtoReflect.Descriptor instead.
-func (*FilterGroup) Descriptor() ([]byte, []int) {
-	return file_shared_insights_v1_insights_proto_rawDescGZIP(), []int{15}
-}
-
 func (x *FilterGroup) GetFilters() []*v1.PropertyFilter {
 	if x != nil {
-		return x.Filters
+		if x.xxx_hidden_Filters != nil {
+			return *x.xxx_hidden_Filters
+		}
 	}
 	return nil
 }
 
 func (x *FilterGroup) GetOperator() v1.LogicalOperator {
-	if x != nil && x.Operator != nil {
-		return *x.Operator
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 1) {
+			return x.xxx_hidden_Operator
+		}
 	}
 	return v1.LogicalOperator(0)
 }
 
+func (x *FilterGroup) SetFilters(v []*v1.PropertyFilter) {
+	x.xxx_hidden_Filters = &v
+}
+
+func (x *FilterGroup) SetOperator(v v1.LogicalOperator) {
+	x.xxx_hidden_Operator = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *FilterGroup) HasOperator() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *FilterGroup) ClearOperator() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Operator = v1.LogicalOperator_LOGICAL_OPERATOR_UNSPECIFIED
+}
+
+type FilterGroup_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Filters  []*v1.PropertyFilter
+	Operator *v1.LogicalOperator
+}
+
+func (b0 FilterGroup_builder) Build() *FilterGroup {
+	m0 := &FilterGroup{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Filters = &b.Filters
+	if b.Operator != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_Operator = *b.Operator
+	}
+	return m0
+}
+
 type EventQuery struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	Event *v1.EventFilter        `protobuf:"bytes,1,opt,name=event" json:"event,omitempty"`
-	// Aggregation type. Defaults to TOTAL when unspecified.
-	// Only used for trends and segmentation; ignored for funnel and retention.
-	Aggregation *AggregationType `protobuf:"varint,2,opt,name=aggregation,enum=shared.insights.v1.AggregationType" json:"aggregation,omitempty"`
-	// Property name to aggregate on. Required for SUM/AVG/MIN/MAX; ignored for TOTAL/UNIQUE_USERS/PER_USER_AVG.
-	// Pattern uses * (not +) because this field may be empty for count-based aggregation types.
-	AggregationProperty *string `protobuf:"bytes,3,opt,name=aggregation_property,json=aggregationProperty" json:"aggregation_property,omitempty"`
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
+	state                          protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Event               *v1.EventFilter        `protobuf:"bytes,1,opt,name=event"`
+	xxx_hidden_Aggregation         AggregationType        `protobuf:"varint,2,opt,name=aggregation,enum=shared.insights.v1.AggregationType"`
+	xxx_hidden_AggregationProperty *string                `protobuf:"bytes,3,opt,name=aggregation_property,json=aggregationProperty"`
+	XXX_raceDetectHookData         protoimpl.RaceDetectHookData
+	XXX_presence                   [1]uint32
+	unknownFields                  protoimpl.UnknownFields
+	sizeCache                      protoimpl.SizeCache
 }
 
 func (x *EventQuery) Reset() {
@@ -1813,37 +3367,116 @@ func (x *EventQuery) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use EventQuery.ProtoReflect.Descriptor instead.
-func (*EventQuery) Descriptor() ([]byte, []int) {
-	return file_shared_insights_v1_insights_proto_rawDescGZIP(), []int{16}
-}
-
 func (x *EventQuery) GetEvent() *v1.EventFilter {
 	if x != nil {
-		return x.Event
+		return x.xxx_hidden_Event
 	}
 	return nil
 }
 
 func (x *EventQuery) GetAggregation() AggregationType {
-	if x != nil && x.Aggregation != nil {
-		return *x.Aggregation
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 1) {
+			return x.xxx_hidden_Aggregation
+		}
 	}
 	return AggregationType_AGGREGATION_TYPE_UNSPECIFIED
 }
 
 func (x *EventQuery) GetAggregationProperty() string {
-	if x != nil && x.AggregationProperty != nil {
-		return *x.AggregationProperty
+	if x != nil {
+		if x.xxx_hidden_AggregationProperty != nil {
+			return *x.xxx_hidden_AggregationProperty
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *EventQuery) SetEvent(v *v1.EventFilter) {
+	x.xxx_hidden_Event = v
+}
+
+func (x *EventQuery) SetAggregation(v AggregationType) {
+	x.xxx_hidden_Aggregation = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+}
+
+func (x *EventQuery) SetAggregationProperty(v string) {
+	x.xxx_hidden_AggregationProperty = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 3)
+}
+
+func (x *EventQuery) HasEvent() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Event != nil
+}
+
+func (x *EventQuery) HasAggregation() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *EventQuery) HasAggregationProperty() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *EventQuery) ClearEvent() {
+	x.xxx_hidden_Event = nil
+}
+
+func (x *EventQuery) ClearAggregation() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Aggregation = AggregationType_AGGREGATION_TYPE_UNSPECIFIED
+}
+
+func (x *EventQuery) ClearAggregationProperty() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_AggregationProperty = nil
+}
+
+type EventQuery_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Event *v1.EventFilter
+	// Aggregation type. Defaults to TOTAL when unspecified.
+	// Only used for trends and segmentation; ignored for funnel and retention.
+	Aggregation *AggregationType
+	// Property name to aggregate on. Required for SUM/AVG/MIN/MAX; ignored for TOTAL/UNIQUE_USERS/PER_USER_AVG.
+	// Pattern uses * (not +) because this field may be empty for count-based aggregation types.
+	AggregationProperty *string
+}
+
+func (b0 EventQuery_builder) Build() *EventQuery {
+	m0 := &EventQuery{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Event = b.Event
+	if b.Aggregation != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
+		x.xxx_hidden_Aggregation = *b.Aggregation
+	}
+	if b.AggregationProperty != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 3)
+		x.xxx_hidden_AggregationProperty = b.AggregationProperty
+	}
+	return m0
+}
+
 type Breakdown struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Property      *string                `protobuf:"bytes,1,opt,name=property" json:"property,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Property    *string                `protobuf:"bytes,1,opt,name=property"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *Breakdown) Reset() {
@@ -1871,24 +3504,56 @@ func (x *Breakdown) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use Breakdown.ProtoReflect.Descriptor instead.
-func (*Breakdown) Descriptor() ([]byte, []int) {
-	return file_shared_insights_v1_insights_proto_rawDescGZIP(), []int{17}
-}
-
 func (x *Breakdown) GetProperty() string {
-	if x != nil && x.Property != nil {
-		return *x.Property
+	if x != nil {
+		if x.xxx_hidden_Property != nil {
+			return *x.xxx_hidden_Property
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *Breakdown) SetProperty(v string) {
+	x.xxx_hidden_Property = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 1)
+}
+
+func (x *Breakdown) HasProperty() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *Breakdown) ClearProperty() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Property = nil
+}
+
+type Breakdown_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Property *string
+}
+
+func (b0 Breakdown_builder) Build() *Breakdown {
+	m0 := &Breakdown{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Property != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 1)
+		x.xxx_hidden_Property = b.Property
+	}
+	return m0
+}
+
 // TrendsResult contains one TrendSeries per (event_kind, breakdown) combination.
 type TrendsResult struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Series        []*TrendSeries         `protobuf:"bytes,1,rep,name=series" json:"series,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state             protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Series *[]*TrendSeries        `protobuf:"bytes,1,rep,name=series"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *TrendsResult) Reset() {
@@ -1916,26 +3581,43 @@ func (x *TrendsResult) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use TrendsResult.ProtoReflect.Descriptor instead.
-func (*TrendsResult) Descriptor() ([]byte, []int) {
-	return file_shared_insights_v1_insights_proto_rawDescGZIP(), []int{18}
-}
-
 func (x *TrendsResult) GetSeries() []*TrendSeries {
 	if x != nil {
-		return x.Series
+		if x.xxx_hidden_Series != nil {
+			return *x.xxx_hidden_Series
+		}
 	}
 	return nil
 }
 
+func (x *TrendsResult) SetSeries(v []*TrendSeries) {
+	x.xxx_hidden_Series = &v
+}
+
+type TrendsResult_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Series []*TrendSeries
+}
+
+func (b0 TrendsResult_builder) Build() *TrendsResult {
+	m0 := &TrendsResult{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Series = &b.Series
+	return m0
+}
+
 // TrendSeries is a single time series for a trends insight.
 type TrendSeries struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	EventKind     *string                `protobuf:"bytes,1,opt,name=event_kind,json=eventKind" json:"event_kind,omitempty"`
-	Breakdown     map[string]string      `protobuf:"bytes,2,rep,name=breakdown" json:"breakdown,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Points        []*DataPoint           `protobuf:"bytes,3,rep,name=points" json:"points,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_EventKind   *string                `protobuf:"bytes,1,opt,name=event_kind,json=eventKind"`
+	xxx_hidden_Breakdown   map[string]string      `protobuf:"bytes,2,rep,name=breakdown" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	xxx_hidden_Points      *[]*DataPoint          `protobuf:"bytes,3,rep,name=points"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *TrendSeries) Reset() {
@@ -1963,38 +3645,86 @@ func (x *TrendSeries) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use TrendSeries.ProtoReflect.Descriptor instead.
-func (*TrendSeries) Descriptor() ([]byte, []int) {
-	return file_shared_insights_v1_insights_proto_rawDescGZIP(), []int{19}
-}
-
 func (x *TrendSeries) GetEventKind() string {
-	if x != nil && x.EventKind != nil {
-		return *x.EventKind
+	if x != nil {
+		if x.xxx_hidden_EventKind != nil {
+			return *x.xxx_hidden_EventKind
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *TrendSeries) GetBreakdown() map[string]string {
 	if x != nil {
-		return x.Breakdown
+		return x.xxx_hidden_Breakdown
 	}
 	return nil
 }
 
 func (x *TrendSeries) GetPoints() []*DataPoint {
 	if x != nil {
-		return x.Points
+		if x.xxx_hidden_Points != nil {
+			return *x.xxx_hidden_Points
+		}
 	}
 	return nil
 }
 
+func (x *TrendSeries) SetEventKind(v string) {
+	x.xxx_hidden_EventKind = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
+}
+
+func (x *TrendSeries) SetBreakdown(v map[string]string) {
+	x.xxx_hidden_Breakdown = v
+}
+
+func (x *TrendSeries) SetPoints(v []*DataPoint) {
+	x.xxx_hidden_Points = &v
+}
+
+func (x *TrendSeries) HasEventKind() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *TrendSeries) ClearEventKind() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_EventKind = nil
+}
+
+type TrendSeries_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	EventKind *string
+	Breakdown map[string]string
+	Points    []*DataPoint
+}
+
+func (b0 TrendSeries_builder) Build() *TrendSeries {
+	m0 := &TrendSeries{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.EventKind != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
+		x.xxx_hidden_EventKind = b.EventKind
+	}
+	x.xxx_hidden_Breakdown = b.Breakdown
+	x.xxx_hidden_Points = &b.Points
+	return m0
+}
+
 // SegmentationResult is a single aggregate value.
 type SegmentationResult struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Total         *float64               `protobuf:"fixed64,1,opt,name=total" json:"total,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Total       float64                `protobuf:"fixed64,1,opt,name=total"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *SegmentationResult) Reset() {
@@ -2022,25 +3752,54 @@ func (x *SegmentationResult) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SegmentationResult.ProtoReflect.Descriptor instead.
-func (*SegmentationResult) Descriptor() ([]byte, []int) {
-	return file_shared_insights_v1_insights_proto_rawDescGZIP(), []int{20}
-}
-
 func (x *SegmentationResult) GetTotal() float64 {
-	if x != nil && x.Total != nil {
-		return *x.Total
+	if x != nil {
+		return x.xxx_hidden_Total
 	}
 	return 0
+}
+
+func (x *SegmentationResult) SetTotal(v float64) {
+	x.xxx_hidden_Total = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 1)
+}
+
+func (x *SegmentationResult) HasTotal() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *SegmentationResult) ClearTotal() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Total = 0
+}
+
+type SegmentationResult_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Total *float64
+}
+
+func (b0 SegmentationResult_builder) Build() *SegmentationResult {
+	m0 := &SegmentationResult{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Total != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 1)
+		x.xxx_hidden_Total = *b.Total
+	}
+	return m0
 }
 
 // FunnelResult contains one FunnelSeries per breakdown combination.
 // When no breakdown is requested, there is exactly one series with an empty breakdown map.
 type FunnelResult struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Series        []*FunnelSeries        `protobuf:"bytes,1,rep,name=series" json:"series,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state             protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Series *[]*FunnelSeries       `protobuf:"bytes,1,rep,name=series"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *FunnelResult) Reset() {
@@ -2068,26 +3827,41 @@ func (x *FunnelResult) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use FunnelResult.ProtoReflect.Descriptor instead.
-func (*FunnelResult) Descriptor() ([]byte, []int) {
-	return file_shared_insights_v1_insights_proto_rawDescGZIP(), []int{21}
-}
-
 func (x *FunnelResult) GetSeries() []*FunnelSeries {
 	if x != nil {
-		return x.Series
+		if x.xxx_hidden_Series != nil {
+			return *x.xxx_hidden_Series
+		}
 	}
 	return nil
+}
+
+func (x *FunnelResult) SetSeries(v []*FunnelSeries) {
+	x.xxx_hidden_Series = &v
+}
+
+type FunnelResult_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Series []*FunnelSeries
+}
+
+func (b0 FunnelResult_builder) Build() *FunnelResult {
+	m0 := &FunnelResult{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Series = &b.Series
+	return m0
 }
 
 // FunnelSeries groups funnel steps for a single breakdown combination.
 // Map keys are property names from the request's breakdowns list; values are the attributed breakdown values for this series.
 type FunnelSeries struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Breakdown     map[string]string      `protobuf:"bytes,1,rep,name=breakdown" json:"breakdown,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Steps         []*FunnelStep          `protobuf:"bytes,2,rep,name=steps" json:"steps,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Breakdown map[string]string      `protobuf:"bytes,1,rep,name=breakdown" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	xxx_hidden_Steps     *[]*FunnelStep         `protobuf:"bytes,2,rep,name=steps"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
 }
 
 func (x *FunnelSeries) Reset() {
@@ -2115,36 +3889,56 @@ func (x *FunnelSeries) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use FunnelSeries.ProtoReflect.Descriptor instead.
-func (*FunnelSeries) Descriptor() ([]byte, []int) {
-	return file_shared_insights_v1_insights_proto_rawDescGZIP(), []int{22}
-}
-
 func (x *FunnelSeries) GetBreakdown() map[string]string {
 	if x != nil {
-		return x.Breakdown
+		return x.xxx_hidden_Breakdown
 	}
 	return nil
 }
 
 func (x *FunnelSeries) GetSteps() []*FunnelStep {
 	if x != nil {
-		return x.Steps
+		if x.xxx_hidden_Steps != nil {
+			return *x.xxx_hidden_Steps
+		}
 	}
 	return nil
 }
 
+func (x *FunnelSeries) SetBreakdown(v map[string]string) {
+	x.xxx_hidden_Breakdown = v
+}
+
+func (x *FunnelSeries) SetSteps(v []*FunnelStep) {
+	x.xxx_hidden_Steps = &v
+}
+
+type FunnelSeries_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Breakdown map[string]string
+	Steps     []*FunnelStep
+}
+
+func (b0 FunnelSeries_builder) Build() *FunnelSeries {
+	m0 := &FunnelSeries{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Breakdown = b.Breakdown
+	x.xxx_hidden_Steps = &b.Steps
+	return m0
+}
+
 // DistributionBucket is a single histogram bucket for conversion time distribution.
 type DistributionBucket struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Human-readable label, e.g. "0-30s", "30s-2m".
-	Label *string `protobuf:"bytes,1,opt,name=label" json:"label,omitempty"`
-	// Exclusive upper bound. Absent for the last open-ended bucket ("24h+"); use the label instead.
-	UpperBound *durationpb.Duration `protobuf:"bytes,2,opt,name=upper_bound,json=upperBound" json:"upper_bound,omitempty"`
-	// Number of users whose conversion time fell in this bucket.
-	Count         *int64 `protobuf:"varint,3,opt,name=count" json:"count,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Label       *string                `protobuf:"bytes,1,opt,name=label"`
+	xxx_hidden_UpperBound  *durationpb.Duration   `protobuf:"bytes,2,opt,name=upper_bound,json=upperBound"`
+	xxx_hidden_Count       int64                  `protobuf:"varint,3,opt,name=count"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *DistributionBucket) Reset() {
@@ -2172,30 +3966,104 @@ func (x *DistributionBucket) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use DistributionBucket.ProtoReflect.Descriptor instead.
-func (*DistributionBucket) Descriptor() ([]byte, []int) {
-	return file_shared_insights_v1_insights_proto_rawDescGZIP(), []int{23}
-}
-
 func (x *DistributionBucket) GetLabel() string {
-	if x != nil && x.Label != nil {
-		return *x.Label
+	if x != nil {
+		if x.xxx_hidden_Label != nil {
+			return *x.xxx_hidden_Label
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *DistributionBucket) GetUpperBound() *durationpb.Duration {
 	if x != nil {
-		return x.UpperBound
+		return x.xxx_hidden_UpperBound
 	}
 	return nil
 }
 
 func (x *DistributionBucket) GetCount() int64 {
-	if x != nil && x.Count != nil {
-		return *x.Count
+	if x != nil {
+		return x.xxx_hidden_Count
 	}
 	return 0
+}
+
+func (x *DistributionBucket) SetLabel(v string) {
+	x.xxx_hidden_Label = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
+}
+
+func (x *DistributionBucket) SetUpperBound(v *durationpb.Duration) {
+	x.xxx_hidden_UpperBound = v
+}
+
+func (x *DistributionBucket) SetCount(v int64) {
+	x.xxx_hidden_Count = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 3)
+}
+
+func (x *DistributionBucket) HasLabel() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *DistributionBucket) HasUpperBound() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_UpperBound != nil
+}
+
+func (x *DistributionBucket) HasCount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *DistributionBucket) ClearLabel() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Label = nil
+}
+
+func (x *DistributionBucket) ClearUpperBound() {
+	x.xxx_hidden_UpperBound = nil
+}
+
+func (x *DistributionBucket) ClearCount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_Count = 0
+}
+
+type DistributionBucket_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// Human-readable label, e.g. "0-30s", "30s-2m".
+	Label *string
+	// Exclusive upper bound. Absent for the last open-ended bucket ("24h+"); use the label instead.
+	UpperBound *durationpb.Duration
+	// Number of users whose conversion time fell in this bucket.
+	Count *int64
+}
+
+func (b0 DistributionBucket_builder) Build() *DistributionBucket {
+	m0 := &DistributionBucket{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Label != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
+		x.xxx_hidden_Label = b.Label
+	}
+	x.xxx_hidden_UpperBound = b.UpperBound
+	if b.Count != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 3)
+		x.xxx_hidden_Count = *b.Count
+	}
+	return m0
 }
 
 // StepTiming captures conversion-time statistics for a single funnel step
@@ -2209,18 +4077,13 @@ func (x *DistributionBucket) GetCount() int64 {
 // distribution always contains exactly 8 buckets in the canonical order
 // documented on each bucket's label.
 type StepTiming struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Average time from the previous step to this one.
-	Avg *durationpb.Duration `protobuf:"bytes,1,opt,name=avg" json:"avg,omitempty"`
-	// Median time from the previous step to this one.
-	Median *durationpb.Duration `protobuf:"bytes,2,opt,name=median" json:"median,omitempty"`
-	// 95th-percentile time from the previous step to this one.
-	P95 *durationpb.Duration `protobuf:"bytes,3,opt,name=p95" json:"p95,omitempty"`
-	// Histogram of conversion times across 8 fixed buckets in canonical order.
-	// Length is exactly 8 by contract; clients can index by position.
-	Distribution  []*DistributionBucket `protobuf:"bytes,4,rep,name=distribution" json:"distribution,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                   protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Avg          *durationpb.Duration   `protobuf:"bytes,1,opt,name=avg"`
+	xxx_hidden_Median       *durationpb.Duration   `protobuf:"bytes,2,opt,name=median"`
+	xxx_hidden_P95          *durationpb.Duration   `protobuf:"bytes,3,opt,name=p95"`
+	xxx_hidden_Distribution *[]*DistributionBucket `protobuf:"bytes,4,rep,name=distribution"`
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
 }
 
 func (x *StepTiming) Reset() {
@@ -2248,49 +4111,120 @@ func (x *StepTiming) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use StepTiming.ProtoReflect.Descriptor instead.
-func (*StepTiming) Descriptor() ([]byte, []int) {
-	return file_shared_insights_v1_insights_proto_rawDescGZIP(), []int{24}
-}
-
 func (x *StepTiming) GetAvg() *durationpb.Duration {
 	if x != nil {
-		return x.Avg
+		return x.xxx_hidden_Avg
 	}
 	return nil
 }
 
 func (x *StepTiming) GetMedian() *durationpb.Duration {
 	if x != nil {
-		return x.Median
+		return x.xxx_hidden_Median
 	}
 	return nil
 }
 
 func (x *StepTiming) GetP95() *durationpb.Duration {
 	if x != nil {
-		return x.P95
+		return x.xxx_hidden_P95
 	}
 	return nil
 }
 
 func (x *StepTiming) GetDistribution() []*DistributionBucket {
 	if x != nil {
-		return x.Distribution
+		if x.xxx_hidden_Distribution != nil {
+			return *x.xxx_hidden_Distribution
+		}
 	}
 	return nil
 }
 
+func (x *StepTiming) SetAvg(v *durationpb.Duration) {
+	x.xxx_hidden_Avg = v
+}
+
+func (x *StepTiming) SetMedian(v *durationpb.Duration) {
+	x.xxx_hidden_Median = v
+}
+
+func (x *StepTiming) SetP95(v *durationpb.Duration) {
+	x.xxx_hidden_P95 = v
+}
+
+func (x *StepTiming) SetDistribution(v []*DistributionBucket) {
+	x.xxx_hidden_Distribution = &v
+}
+
+func (x *StepTiming) HasAvg() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Avg != nil
+}
+
+func (x *StepTiming) HasMedian() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Median != nil
+}
+
+func (x *StepTiming) HasP95() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_P95 != nil
+}
+
+func (x *StepTiming) ClearAvg() {
+	x.xxx_hidden_Avg = nil
+}
+
+func (x *StepTiming) ClearMedian() {
+	x.xxx_hidden_Median = nil
+}
+
+func (x *StepTiming) ClearP95() {
+	x.xxx_hidden_P95 = nil
+}
+
+type StepTiming_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// Average time from the previous step to this one.
+	Avg *durationpb.Duration
+	// Median time from the previous step to this one.
+	Median *durationpb.Duration
+	// 95th-percentile time from the previous step to this one.
+	P95 *durationpb.Duration
+	// Histogram of conversion times across 8 fixed buckets in canonical order.
+	// Length is exactly 8 by contract; clients can index by position.
+	Distribution []*DistributionBucket
+}
+
+func (b0 StepTiming_builder) Build() *StepTiming {
+	m0 := &StepTiming{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Avg = b.Avg
+	x.xxx_hidden_Median = b.Median
+	x.xxx_hidden_P95 = b.P95
+	x.xxx_hidden_Distribution = &b.Distribution
+	return m0
+}
+
 // FunnelStep is a single stage in a funnel.
 type FunnelStep struct {
-	state     protoimpl.MessageState `protogen:"open.v1"`
-	EventKind *string                `protobuf:"bytes,1,opt,name=event_kind,json=eventKind" json:"event_kind,omitempty"`
-	Total     *float64               `protobuf:"fixed64,2,opt,name=total" json:"total,omitempty"`
-	// Conversion-time stats for this step. Absent for the first step (no previous
-	// step to convert from) and when include_step_timing is false on the request.
-	Timing        *StepTiming `protobuf:"bytes,3,opt,name=timing" json:"timing,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_EventKind   *string                `protobuf:"bytes,1,opt,name=event_kind,json=eventKind"`
+	xxx_hidden_Total       float64                `protobuf:"fixed64,2,opt,name=total"`
+	xxx_hidden_Timing      *StepTiming            `protobuf:"bytes,3,opt,name=timing"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *FunnelStep) Reset() {
@@ -2318,39 +4252,112 @@ func (x *FunnelStep) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use FunnelStep.ProtoReflect.Descriptor instead.
-func (*FunnelStep) Descriptor() ([]byte, []int) {
-	return file_shared_insights_v1_insights_proto_rawDescGZIP(), []int{25}
-}
-
 func (x *FunnelStep) GetEventKind() string {
-	if x != nil && x.EventKind != nil {
-		return *x.EventKind
+	if x != nil {
+		if x.xxx_hidden_EventKind != nil {
+			return *x.xxx_hidden_EventKind
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *FunnelStep) GetTotal() float64 {
-	if x != nil && x.Total != nil {
-		return *x.Total
+	if x != nil {
+		return x.xxx_hidden_Total
 	}
 	return 0
 }
 
 func (x *FunnelStep) GetTiming() *StepTiming {
 	if x != nil {
-		return x.Timing
+		return x.xxx_hidden_Timing
 	}
 	return nil
+}
+
+func (x *FunnelStep) SetEventKind(v string) {
+	x.xxx_hidden_EventKind = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
+}
+
+func (x *FunnelStep) SetTotal(v float64) {
+	x.xxx_hidden_Total = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+}
+
+func (x *FunnelStep) SetTiming(v *StepTiming) {
+	x.xxx_hidden_Timing = v
+}
+
+func (x *FunnelStep) HasEventKind() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *FunnelStep) HasTotal() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *FunnelStep) HasTiming() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Timing != nil
+}
+
+func (x *FunnelStep) ClearEventKind() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_EventKind = nil
+}
+
+func (x *FunnelStep) ClearTotal() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Total = 0
+}
+
+func (x *FunnelStep) ClearTiming() {
+	x.xxx_hidden_Timing = nil
+}
+
+type FunnelStep_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	EventKind *string
+	Total     *float64
+	// Conversion-time stats for this step. Absent for the first step (no previous
+	// step to convert from) and when include_step_timing is false on the request.
+	Timing *StepTiming
+}
+
+func (b0 FunnelStep_builder) Build() *FunnelStep {
+	m0 := &FunnelStep{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.EventKind != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
+		x.xxx_hidden_EventKind = b.EventKind
+	}
+	if b.Total != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
+		x.xxx_hidden_Total = *b.Total
+	}
+	x.xxx_hidden_Timing = b.Timing
+	return m0
 }
 
 // RetentionResult contains one RetentionSeries per breakdown combination.
 // When no breakdown is requested, there is exactly one series with an empty breakdown map.
 type RetentionResult struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Series        []*RetentionSeries     `protobuf:"bytes,1,rep,name=series" json:"series,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state             protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Series *[]*RetentionSeries    `protobuf:"bytes,1,rep,name=series"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *RetentionResult) Reset() {
@@ -2378,26 +4385,41 @@ func (x *RetentionResult) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use RetentionResult.ProtoReflect.Descriptor instead.
-func (*RetentionResult) Descriptor() ([]byte, []int) {
-	return file_shared_insights_v1_insights_proto_rawDescGZIP(), []int{26}
-}
-
 func (x *RetentionResult) GetSeries() []*RetentionSeries {
 	if x != nil {
-		return x.Series
+		if x.xxx_hidden_Series != nil {
+			return *x.xxx_hidden_Series
+		}
 	}
 	return nil
+}
+
+func (x *RetentionResult) SetSeries(v []*RetentionSeries) {
+	x.xxx_hidden_Series = &v
+}
+
+type RetentionResult_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Series []*RetentionSeries
+}
+
+func (b0 RetentionResult_builder) Build() *RetentionResult {
+	m0 := &RetentionResult{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Series = &b.Series
+	return m0
 }
 
 // RetentionSeries groups retention cohorts for a single breakdown combination.
 // Map keys are property names from the request's breakdowns list; values are the attributed breakdown values for this series.
 type RetentionSeries struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Breakdown     map[string]string      `protobuf:"bytes,1,rep,name=breakdown" json:"breakdown,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Cohorts       []*RetentionCohort     `protobuf:"bytes,2,rep,name=cohorts" json:"cohorts,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Breakdown map[string]string      `protobuf:"bytes,1,rep,name=breakdown" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	xxx_hidden_Cohorts   *[]*RetentionCohort    `protobuf:"bytes,2,rep,name=cohorts"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
 }
 
 func (x *RetentionSeries) Reset() {
@@ -2425,34 +4447,56 @@ func (x *RetentionSeries) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use RetentionSeries.ProtoReflect.Descriptor instead.
-func (*RetentionSeries) Descriptor() ([]byte, []int) {
-	return file_shared_insights_v1_insights_proto_rawDescGZIP(), []int{27}
-}
-
 func (x *RetentionSeries) GetBreakdown() map[string]string {
 	if x != nil {
-		return x.Breakdown
+		return x.xxx_hidden_Breakdown
 	}
 	return nil
 }
 
 func (x *RetentionSeries) GetCohorts() []*RetentionCohort {
 	if x != nil {
-		return x.Cohorts
+		if x.xxx_hidden_Cohorts != nil {
+			return *x.xxx_hidden_Cohorts
+		}
 	}
 	return nil
 }
 
+func (x *RetentionSeries) SetBreakdown(v map[string]string) {
+	x.xxx_hidden_Breakdown = v
+}
+
+func (x *RetentionSeries) SetCohorts(v []*RetentionCohort) {
+	x.xxx_hidden_Cohorts = &v
+}
+
+type RetentionSeries_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Breakdown map[string]string
+	Cohorts   []*RetentionCohort
+}
+
+func (b0 RetentionSeries_builder) Build() *RetentionSeries {
+	m0 := &RetentionSeries{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Breakdown = b.Breakdown
+	x.xxx_hidden_Cohorts = &b.Cohorts
+	return m0
+}
+
 // RetentionCohort is a single cohort's retention data.
 type RetentionCohort struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Cohort bucket timestamp (RFC3339).
-	Cohort        *string      `protobuf:"bytes,1,opt,name=cohort" json:"cohort,omitempty"`
-	CohortSize    *float64     `protobuf:"fixed64,2,opt,name=cohort_size,json=cohortSize" json:"cohort_size,omitempty"`
-	Points        []*DataPoint `protobuf:"bytes,3,rep,name=points" json:"points,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Cohort      *string                `protobuf:"bytes,1,opt,name=cohort"`
+	xxx_hidden_CohortSize  float64                `protobuf:"fixed64,2,opt,name=cohort_size,json=cohortSize"`
+	xxx_hidden_Points      *[]*DataPoint          `protobuf:"bytes,3,rep,name=points"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *RetentionCohort) Reset() {
@@ -2480,38 +4524,103 @@ func (x *RetentionCohort) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use RetentionCohort.ProtoReflect.Descriptor instead.
-func (*RetentionCohort) Descriptor() ([]byte, []int) {
-	return file_shared_insights_v1_insights_proto_rawDescGZIP(), []int{28}
-}
-
 func (x *RetentionCohort) GetCohort() string {
-	if x != nil && x.Cohort != nil {
-		return *x.Cohort
+	if x != nil {
+		if x.xxx_hidden_Cohort != nil {
+			return *x.xxx_hidden_Cohort
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *RetentionCohort) GetCohortSize() float64 {
-	if x != nil && x.CohortSize != nil {
-		return *x.CohortSize
+	if x != nil {
+		return x.xxx_hidden_CohortSize
 	}
 	return 0
 }
 
 func (x *RetentionCohort) GetPoints() []*DataPoint {
 	if x != nil {
-		return x.Points
+		if x.xxx_hidden_Points != nil {
+			return *x.xxx_hidden_Points
+		}
 	}
 	return nil
 }
 
+func (x *RetentionCohort) SetCohort(v string) {
+	x.xxx_hidden_Cohort = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
+}
+
+func (x *RetentionCohort) SetCohortSize(v float64) {
+	x.xxx_hidden_CohortSize = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+}
+
+func (x *RetentionCohort) SetPoints(v []*DataPoint) {
+	x.xxx_hidden_Points = &v
+}
+
+func (x *RetentionCohort) HasCohort() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *RetentionCohort) HasCohortSize() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *RetentionCohort) ClearCohort() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Cohort = nil
+}
+
+func (x *RetentionCohort) ClearCohortSize() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_CohortSize = 0
+}
+
+type RetentionCohort_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// Cohort bucket timestamp (RFC3339).
+	Cohort     *string
+	CohortSize *float64
+	Points     []*DataPoint
+}
+
+func (b0 RetentionCohort_builder) Build() *RetentionCohort {
+	m0 := &RetentionCohort{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Cohort != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
+		x.xxx_hidden_Cohort = b.Cohort
+	}
+	if b.CohortSize != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
+		x.xxx_hidden_CohortSize = *b.CohortSize
+	}
+	x.xxx_hidden_Points = &b.Points
+	return m0
+}
+
 type DataPoint struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Time          *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=time" json:"time,omitempty"`
-	Value         *float64               `protobuf:"fixed64,2,opt,name=value" json:"value,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Time        *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=time"`
+	xxx_hidden_Value       float64                `protobuf:"fixed64,2,opt,name=value"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *DataPoint) Reset() {
@@ -2539,32 +4648,80 @@ func (x *DataPoint) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use DataPoint.ProtoReflect.Descriptor instead.
-func (*DataPoint) Descriptor() ([]byte, []int) {
-	return file_shared_insights_v1_insights_proto_rawDescGZIP(), []int{29}
-}
-
 func (x *DataPoint) GetTime() *timestamppb.Timestamp {
 	if x != nil {
-		return x.Time
+		return x.xxx_hidden_Time
 	}
 	return nil
 }
 
 func (x *DataPoint) GetValue() float64 {
-	if x != nil && x.Value != nil {
-		return *x.Value
+	if x != nil {
+		return x.xxx_hidden_Value
 	}
 	return 0
 }
 
+func (x *DataPoint) SetTime(v *timestamppb.Timestamp) {
+	x.xxx_hidden_Time = v
+}
+
+func (x *DataPoint) SetValue(v float64) {
+	x.xxx_hidden_Value = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *DataPoint) HasTime() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Time != nil
+}
+
+func (x *DataPoint) HasValue() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *DataPoint) ClearTime() {
+	x.xxx_hidden_Time = nil
+}
+
+func (x *DataPoint) ClearValue() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Value = 0
+}
+
+type DataPoint_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Time  *timestamppb.Timestamp
+	Value *float64
+}
+
+func (b0 DataPoint_builder) Build() *DataPoint {
+	m0 := &DataPoint{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Time = b.Time
+	if b.Value != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_Value = *b.Value
+	}
+	return m0
+}
+
 type GetPropertyValuesRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	PropertyKey   *string                `protobuf:"bytes,1,opt,name=property_key,json=propertyKey" json:"property_key,omitempty"`
-	Source        *v1.PropertySource     `protobuf:"varint,2,opt,name=source,enum=common.v1.PropertySource" json:"source,omitempty"`
-	EventKind     *string                `protobuf:"bytes,3,opt,name=event_kind,json=eventKind" json:"event_kind,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_PropertyKey *string                `protobuf:"bytes,1,opt,name=property_key,json=propertyKey"`
+	xxx_hidden_Source      v1.PropertySource      `protobuf:"varint,2,opt,name=source,enum=common.v1.PropertySource"`
+	xxx_hidden_EventKind   *string                `protobuf:"bytes,3,opt,name=event_kind,json=eventKind"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *GetPropertyValuesRequest) Reset() {
@@ -2592,37 +4749,118 @@ func (x *GetPropertyValuesRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use GetPropertyValuesRequest.ProtoReflect.Descriptor instead.
-func (*GetPropertyValuesRequest) Descriptor() ([]byte, []int) {
-	return file_shared_insights_v1_insights_proto_rawDescGZIP(), []int{30}
-}
-
 func (x *GetPropertyValuesRequest) GetPropertyKey() string {
-	if x != nil && x.PropertyKey != nil {
-		return *x.PropertyKey
+	if x != nil {
+		if x.xxx_hidden_PropertyKey != nil {
+			return *x.xxx_hidden_PropertyKey
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *GetPropertyValuesRequest) GetSource() v1.PropertySource {
-	if x != nil && x.Source != nil {
-		return *x.Source
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 1) {
+			return x.xxx_hidden_Source
+		}
 	}
 	return v1.PropertySource(0)
 }
 
 func (x *GetPropertyValuesRequest) GetEventKind() string {
-	if x != nil && x.EventKind != nil {
-		return *x.EventKind
+	if x != nil {
+		if x.xxx_hidden_EventKind != nil {
+			return *x.xxx_hidden_EventKind
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *GetPropertyValuesRequest) SetPropertyKey(v string) {
+	x.xxx_hidden_PropertyKey = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
+}
+
+func (x *GetPropertyValuesRequest) SetSource(v v1.PropertySource) {
+	x.xxx_hidden_Source = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+}
+
+func (x *GetPropertyValuesRequest) SetEventKind(v string) {
+	x.xxx_hidden_EventKind = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 3)
+}
+
+func (x *GetPropertyValuesRequest) HasPropertyKey() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *GetPropertyValuesRequest) HasSource() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *GetPropertyValuesRequest) HasEventKind() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *GetPropertyValuesRequest) ClearPropertyKey() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_PropertyKey = nil
+}
+
+func (x *GetPropertyValuesRequest) ClearSource() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Source = v1.PropertySource_PROPERTY_SOURCE_UNSPECIFIED
+}
+
+func (x *GetPropertyValuesRequest) ClearEventKind() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_EventKind = nil
+}
+
+type GetPropertyValuesRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	PropertyKey *string
+	Source      *v1.PropertySource
+	EventKind   *string
+}
+
+func (b0 GetPropertyValuesRequest_builder) Build() *GetPropertyValuesRequest {
+	m0 := &GetPropertyValuesRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.PropertyKey != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
+		x.xxx_hidden_PropertyKey = b.PropertyKey
+	}
+	if b.Source != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
+		x.xxx_hidden_Source = *b.Source
+	}
+	if b.EventKind != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 3)
+		x.xxx_hidden_EventKind = b.EventKind
+	}
+	return m0
+}
+
 type GetPropertyValuesResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Values        []string               `protobuf:"bytes,1,rep,name=values" json:"values,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state             protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Values []string               `protobuf:"bytes,1,rep,name=values"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *GetPropertyValuesResponse) Reset() {
@@ -2650,16 +4888,29 @@ func (x *GetPropertyValuesResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use GetPropertyValuesResponse.ProtoReflect.Descriptor instead.
-func (*GetPropertyValuesResponse) Descriptor() ([]byte, []int) {
-	return file_shared_insights_v1_insights_proto_rawDescGZIP(), []int{31}
-}
-
 func (x *GetPropertyValuesResponse) GetValues() []string {
 	if x != nil {
-		return x.Values
+		return x.xxx_hidden_Values
 	}
 	return nil
+}
+
+func (x *GetPropertyValuesResponse) SetValues(v []string) {
+	x.xxx_hidden_Values = v
+}
+
+type GetPropertyValuesResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Values []string
+}
+
+func (b0 GetPropertyValuesResponse_builder) Build() *GetPropertyValuesResponse {
+	m0 := &GetPropertyValuesResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Values = b.Values
+	return m0
 }
 
 var File_shared_insights_v1_insights_proto protoreflect.FileDescriptor
@@ -2939,19 +5190,7 @@ const file_shared_insights_v1_insights_proto_rawDesc = "" +
 	"\x05Query\x12 .shared.insights.v1.QueryRequest\x1a!.shared.insights.v1.QueryResponse\x12a\n" +
 	"\fSegmentUsers\x12'.shared.insights.v1.SegmentUsersRequest\x1a(.shared.insights.v1.SegmentUsersResponse\x12X\n" +
 	"\x0fGetFilterSchema\x12!.common.v1.GetFilterSchemaRequest\x1a\".common.v1.GetFilterSchemaResponse\x12p\n" +
-	"\x11GetPropertyValues\x12,.shared.insights.v1.GetPropertyValuesRequest\x1a-.shared.insights.v1.GetPropertyValuesResponseBHZFgithub.com/pug-sh/pug/internal/gen/proto/shared/insights/v1;insightsv1b\beditionsp\xe8\a"
-
-var (
-	file_shared_insights_v1_insights_proto_rawDescOnce sync.Once
-	file_shared_insights_v1_insights_proto_rawDescData []byte
-)
-
-func file_shared_insights_v1_insights_proto_rawDescGZIP() []byte {
-	file_shared_insights_v1_insights_proto_rawDescOnce.Do(func() {
-		file_shared_insights_v1_insights_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_shared_insights_v1_insights_proto_rawDesc), len(file_shared_insights_v1_insights_proto_rawDesc)))
-	})
-	return file_shared_insights_v1_insights_proto_rawDescData
-}
+	"\x11GetPropertyValues\x12,.shared.insights.v1.GetPropertyValuesRequest\x1a-.shared.insights.v1.GetPropertyValuesResponseBRZFgithub.com/pug-sh/pug/internal/gen/proto/shared/insights/v1;insightsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_shared_insights_v1_insights_proto_enumTypes = make([]protoimpl.EnumInfo, 7)
 var file_shared_insights_v1_insights_proto_msgTypes = make([]protoimpl.MessageInfo, 35)
@@ -3091,12 +5330,12 @@ func file_shared_insights_v1_insights_proto_init() {
 		return
 	}
 	file_shared_insights_v1_insights_proto_msgTypes[2].OneofWrappers = []any{
-		(*QueryResponse_Trends)(nil),
-		(*QueryResponse_Segmentation)(nil),
-		(*QueryResponse_Funnel)(nil),
-		(*QueryResponse_Retention)(nil),
-		(*QueryResponse_UserFlow)(nil),
-		(*QueryResponse_TopK)(nil),
+		(*queryResponse_Trends)(nil),
+		(*queryResponse_Segmentation)(nil),
+		(*queryResponse_Funnel)(nil),
+		(*queryResponse_Retention)(nil),
+		(*queryResponse_UserFlow)(nil),
+		(*queryResponse_TopK)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{

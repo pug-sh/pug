@@ -1,13 +1,19 @@
-edition = "2023";
+edition = "2024";
 package common.v1;
 
 import "buf/validate/validate.proto";
+import option "google/protobuf/cpp_features.proto";
+
+option features.default_symbol_visibility = STRICT;
+option features.enforce_naming_style = STYLE2026;
+option features.(pb.cpp).string_type = STRING;
+option features.(pb.cpp).enum_name_uses_string_view = false;
 
 option go_package = "github.com/pug-sh/pug/internal/gen/proto/common/v1;commonv1";
 
 // Where a session recording was made. Session replay's SDK upload, its index
 // records and the dashboard's reads all use it.
-enum RecordingPlatform {
+export enum RecordingPlatform {
   RECORDING_PLATFORM_UNSPECIFIED = 0;
   // A website, recorded as page changes by the browser SDK.
   RECORDING_PLATFORM_WEB = 1;
@@ -16,7 +22,7 @@ enum RecordingPlatform {
 }
 
 // Why a session was recorded.
-enum RecordingTrigger {
+export enum RecordingTrigger {
   RECORDING_TRIGGER_UNSPECIFIED = 0;
   // The project's share of sessions picked it.
   RECORDING_TRIGGER_SHARE = 1;
@@ -27,7 +33,7 @@ enum RecordingTrigger {
 }
 
 // What records a session the share didn't pick.
-message RecordingTriggers {
+export message RecordingTriggers {
   bool rage_clicks = 1;
   bool dead_clicks = 2;
   // Event kinds, with the same character set as an event's kind.

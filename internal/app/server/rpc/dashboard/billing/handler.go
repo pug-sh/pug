@@ -69,32 +69,32 @@ func (s *Server) GetBillingStatus(
 		return nil, internalErr()
 	}
 
-	resp := &billingv1.GetBillingStatusResponse{
+	resp := billingv1.GetBillingStatusResponse_builder{
 		BillingEnabled: proto.Bool(ent.BillingEnabled),
-		Plan: &billingv1.Plan{
+		Plan: billingv1.Plan_builder{
 			Slug:        proto.String(ent.Slug),
 			DisplayName: proto.String(ent.DisplayName),
-		},
+		}.Build(),
 		PeriodEnd:   timestamppb.New(ent.PeriodEnd),
 		PeriodStart: timestamppb.New(ent.PeriodStart),
 		Status:      statusToRPC(ent.Status).Enum(),
-	}
+	}.Build()
 	// The free allowance. Absent means NONE, which a disabled deployment and an
 	// unresolvable plan both report. A zero would tell every org on a self-hosted
 	// install it is over.
-	resp.IncludedEvents = int64Value(ent.IncludedEvents)
+	resp.SetIncludedEvents(int64Value(ent.IncludedEvents))
 	// Absent means no bound, never zero: nothing prunes on this number, so a 0
 	// would promise a deletion that has not happened and cannot.
-	resp.RetentionDays = int64Value(ent.RetentionDays)
-	resp.SubscriptionStatus = subStatusToRPC(ent.SubStatus).Enum()
+	resp.SetRetentionDays(int64Value(ent.RetentionDays))
+	resp.SetSubscriptionStatus(subStatusToRPC(ent.SubStatus))
 	// Read from the same helpers the two session RPCs refuse on, so a button the
 	// dashboard renders and a call that would fail cannot drift apart.
-	resp.Purchasable = proto.Bool(s.subscriptions.Purchasable(rec))
-	resp.Manageable = proto.Bool(s.subscriptions.Manageable(ctx, orgID))
-	resp.CurrentPeriodStart = timestamp(ent.SubPeriodStart)
-	resp.CurrentPeriodEnd = timestamp(ent.SubPeriodEnd)
-	resp.GracePeriodEndsAt = timestamp(ent.SubGracePeriodEndsAt)
-	resp.ContractEndsAt = timestamp(ent.ContractEndsAt)
+	resp.SetPurchasable(s.subscriptions.Purchasable(rec))
+	resp.SetManageable(s.subscriptions.Manageable(ctx, orgID))
+	resp.SetCurrentPeriodStart(timestamp(ent.SubPeriodStart))
+	resp.SetCurrentPeriodEnd(timestamp(ent.SubPeriodEnd))
+	resp.SetGracePeriodEndsAt(timestamp(ent.SubGracePeriodEndsAt))
+	resp.SetContractEndsAt(timestamp(ent.ContractEndsAt))
 	// Each tier's count as last stated to the provider. Quantities only: the rates
 	// live on the provider's product.
 	if ent.SubStatus.Live() && !ent.SubPeriodStart.IsZero() {
@@ -103,15 +103,15 @@ func (s *Server) GetBillingStatus(
 			return nil, internalErr()
 		}
 		if tiers, known := tierUsage(stated); ok && known {
-			resp.TierUsage = tiers
-			resp.TierUsageAsOf = timestamppb.New(stated.AsOf)
+			resp.SetTierUsage(tiers)
+			resp.SetTierUsageAsOf(timestamppb.New(stated.AsOf))
 		}
 	}
 	return connect.NewResponse(resp), nil
 }
 
 // tierUsage pairs each stated count with its tier's bounds, under the plan and the
-// allowance the period was split by — the bounds meter.Split used. False for a plan
+// allowance the period was split by: the bounds meter.Split used. False for a plan
 // the catalog no longer knows: bounds taken from any other would misdescribe what
 // the provider bills.
 func tierUsage(stated meter.Stated) ([]*billingv1.TierUsage, bool) {
@@ -122,10 +122,10 @@ func tierUsage(stated meter.Stated) ([]*billingv1.TierUsage, bool) {
 	out := make([]*billingv1.TierUsage, len(stated.Tiers))
 	var prev int64
 	for k, n := range stated.Tiers {
-		tier := &billingv1.TierUsage{FromEvents: proto.Int64(max(prev, stated.Allowance)), Events: proto.Int64(n)}
+		tier := billingv1.TierUsage_builder{FromEvents: proto.Int64(max(prev, stated.Allowance)), Events: proto.Int64(n)}.Build()
 		// The last tier is unbounded, so its bound stays absent rather than 0.
 		if k < len(bounds) {
-			tier.UpToEvents = wrapperspb.Int64(bounds[k])
+			tier.SetUpToEvents(wrapperspb.Int64(bounds[k]))
 			prev = bounds[k]
 		}
 		out[k] = tier
@@ -201,10 +201,10 @@ func (s *Server) CreateCheckoutSession(
 	// Only once the checkout opened, so a refused one stores no referral. The buyer
 	// has not paid yet, so this checkout has made no subscription row.
 	s.affiliates.AttributeAtCheckout(ctx, orgID, principal.Customer.ID, req.Msg.GetAffiliateReferral())
-	return connect.NewResponse(&billingv1.CreateCheckoutSessionResponse{
+	return connect.NewResponse(billingv1.CreateCheckoutSessionResponse_builder{
 		CheckoutUrl: proto.String(url),
 		SessionId:   proto.String(sessionID),
-	}), nil
+	}.Build()), nil
 }
 
 // ConfirmCheckout verifies a returning buyer's checkout against the provider.
@@ -221,14 +221,14 @@ func (s *Server) ConfirmCheckout(
 	if err != nil {
 		return nil, confirmErr(err, orgID)
 	}
-	return connect.NewResponse(&billingv1.ConfirmCheckoutResponse{
+	return connect.NewResponse(billingv1.ConfirmCheckoutResponse_builder{
 		Confirmed: proto.Bool(confirmed),
-	}), nil
+	}.Build()), nil
 }
 
 // confirmErr translates the confirm path: every case below has already taken the
 // customer's money, so none may fall through to checkoutErr, which answers as
-// though none had moved. FailedPrecondition throughout — a person is needed.
+// though none had moved. FailedPrecondition throughout: a person is needed.
 func confirmErr(err error, orgID string) error {
 	paid := func(reason apperr.Reason, msg string) error {
 		return apperr.FailedPrecondition(reason, msg,
@@ -277,9 +277,9 @@ func (s *Server) CreatePortalSession(
 	if err != nil {
 		return nil, checkoutErr(err, orgID, "")
 	}
-	return connect.NewResponse(&billingv1.CreatePortalSessionResponse{
+	return connect.NewResponse(billingv1.CreatePortalSessionResponse_builder{
 		PortalUrl: proto.String(url),
-	}), nil
+	}.Build()), nil
 }
 
 // ListPlans returns what this deployment sells the org: the plans on sale, and its
@@ -304,15 +304,15 @@ func (s *Server) ListPlans(
 
 	plans := make([]*billingv1.PlanOption, 0, len(options))
 	for _, opt := range options {
-		plans = append(plans, &billingv1.PlanOption{
+		plans = append(plans, billingv1.PlanOption_builder{
 			DisplayName:    proto.String(opt.DisplayName),
 			IncludedEvents: int64Value(opt.IncludedEvents),
 			Purchasable:    proto.Bool(opt.Purchasable),
 			RetentionDays:  int64Value(opt.RetentionDays),
 			Slug:           proto.String(opt.Slug),
-		})
+		}.Build())
 	}
-	return connect.NewResponse(&billingv1.ListPlansResponse{Plans: plans}), nil
+	return connect.NewResponse(billingv1.ListPlansResponse_builder{Plans: plans}.Build()), nil
 }
 
 // checkoutErr translates the session paths. A provider call that simply failed is

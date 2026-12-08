@@ -67,7 +67,7 @@ func (s *Server) GetSettings(
 	if err != nil {
 		return nil, fault(ctx, "failed to read recording eligibility", err, p.ID, connect.CodeInternal)
 	}
-	off := connect.NewResponse(&sdkrecordingsv1.GetSettingsResponse{Enabled: proto.Bool(false)})
+	off := connect.NewResponse(sdkrecordingsv1.GetSettingsResponse_builder{Enabled: proto.Bool(false)}.Build())
 	if !d.Allowed {
 		return off, nil
 	}
@@ -80,13 +80,13 @@ func (s *Server) GetSettings(
 	if reached {
 		return off, nil
 	}
-	return connect.NewResponse(&sdkrecordingsv1.GetSettingsResponse{
+	return connect.NewResponse(sdkrecordingsv1.GetSettingsResponse_builder{
 		Enabled:       proto.Bool(true),
 		Share:         proto.Float64(d.Settings.Share),
 		MinDurationMs: proto.Int32(int32(d.Settings.MinDuration / time.Millisecond)),
 		Triggers:      d.Settings.Triggers,
 		MaskAllText:   proto.Bool(d.Settings.MaskAllText),
-	}), nil
+	}.Build()), nil
 }
 
 // Upload stores one chunk of a session's recording, after checking, in order: that
@@ -169,7 +169,7 @@ func (s *Server) Upload(
 	if err := s.store.Put(ctx, key, data); err != nil {
 		return nil, fault(ctx, "failed to store a recording chunk", err, p.ID, connect.CodeUnavailable)
 	}
-	rec := &workerrecordingsv1.ChunkIndexed{
+	rec := workerrecordingsv1.ChunkIndexed_builder{
 		ProjectId:        proto.String(p.ID),
 		OrgId:            proto.String(p.OrgID),
 		SessionId:        proto.String(msg.GetSessionId()),
@@ -190,7 +190,7 @@ func (s *Server) Upload(
 		Counted:          proto.Bool(result == corerecordings.Counted),
 		Bot:              proto.Bool(bot),
 		ReceivedAt:       timestamppb.New(s.now()),
-	}
+	}.Build()
 	if err := s.pub.Publish(ctx, rec); err != nil {
 		return nil, fault(ctx, "failed to publish a recording chunk's index record", err, p.ID, connect.CodeUnavailable)
 	}

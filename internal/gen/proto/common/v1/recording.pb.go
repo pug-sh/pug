@@ -11,7 +11,6 @@ import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
-	sync "sync"
 	unsafe "unsafe"
 )
 
@@ -70,11 +69,6 @@ func (x RecordingPlatform) Number() protoreflect.EnumNumber {
 	return protoreflect.EnumNumber(x)
 }
 
-// Deprecated: Use RecordingPlatform.Descriptor instead.
-func (RecordingPlatform) EnumDescriptor() ([]byte, []int) {
-	return file_common_v1_recording_proto_rawDescGZIP(), []int{0}
-}
-
 // Why a session was recorded.
 type RecordingTrigger int32
 
@@ -128,20 +122,16 @@ func (x RecordingTrigger) Number() protoreflect.EnumNumber {
 	return protoreflect.EnumNumber(x)
 }
 
-// Deprecated: Use RecordingTrigger.Descriptor instead.
-func (RecordingTrigger) EnumDescriptor() ([]byte, []int) {
-	return file_common_v1_recording_proto_rawDescGZIP(), []int{1}
-}
-
 // What records a session the share didn't pick.
 type RecordingTriggers struct {
-	state      protoimpl.MessageState `protogen:"open.v1"`
-	RageClicks *bool                  `protobuf:"varint,1,opt,name=rage_clicks,json=rageClicks" json:"rage_clicks,omitempty"`
-	DeadClicks *bool                  `protobuf:"varint,2,opt,name=dead_clicks,json=deadClicks" json:"dead_clicks,omitempty"`
-	// Event kinds, with the same character set as an event's kind.
-	EventNames    []string `protobuf:"bytes,3,rep,name=event_names,json=eventNames" json:"event_names,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_RageClicks  bool                   `protobuf:"varint,1,opt,name=rage_clicks,json=rageClicks"`
+	xxx_hidden_DeadClicks  bool                   `protobuf:"varint,2,opt,name=dead_clicks,json=deadClicks"`
+	xxx_hidden_EventNames  []string               `protobuf:"bytes,3,rep,name=event_names,json=eventNames"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *RecordingTriggers) Reset() {
@@ -169,66 +159,112 @@ func (x *RecordingTriggers) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use RecordingTriggers.ProtoReflect.Descriptor instead.
-func (*RecordingTriggers) Descriptor() ([]byte, []int) {
-	return file_common_v1_recording_proto_rawDescGZIP(), []int{0}
-}
-
 func (x *RecordingTriggers) GetRageClicks() bool {
-	if x != nil && x.RageClicks != nil {
-		return *x.RageClicks
+	if x != nil {
+		return x.xxx_hidden_RageClicks
 	}
 	return false
 }
 
 func (x *RecordingTriggers) GetDeadClicks() bool {
-	if x != nil && x.DeadClicks != nil {
-		return *x.DeadClicks
+	if x != nil {
+		return x.xxx_hidden_DeadClicks
 	}
 	return false
 }
 
 func (x *RecordingTriggers) GetEventNames() []string {
 	if x != nil {
-		return x.EventNames
+		return x.xxx_hidden_EventNames
 	}
 	return nil
+}
+
+func (x *RecordingTriggers) SetRageClicks(v bool) {
+	x.xxx_hidden_RageClicks = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
+}
+
+func (x *RecordingTriggers) SetDeadClicks(v bool) {
+	x.xxx_hidden_DeadClicks = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+}
+
+func (x *RecordingTriggers) SetEventNames(v []string) {
+	x.xxx_hidden_EventNames = v
+}
+
+func (x *RecordingTriggers) HasRageClicks() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *RecordingTriggers) HasDeadClicks() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *RecordingTriggers) ClearRageClicks() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_RageClicks = false
+}
+
+func (x *RecordingTriggers) ClearDeadClicks() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_DeadClicks = false
+}
+
+type RecordingTriggers_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	RageClicks *bool
+	DeadClicks *bool
+	// Event kinds, with the same character set as an event's kind.
+	EventNames []string
+}
+
+func (b0 RecordingTriggers_builder) Build() *RecordingTriggers {
+	m0 := &RecordingTriggers{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.RageClicks != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
+		x.xxx_hidden_RageClicks = *b.RageClicks
+	}
+	if b.DeadClicks != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
+		x.xxx_hidden_DeadClicks = *b.DeadClicks
+	}
+	x.xxx_hidden_EventNames = b.EventNames
+	return m0
 }
 
 var File_common_v1_recording_proto protoreflect.FileDescriptor
 
 const file_common_v1_recording_proto_rawDesc = "" +
 	"\n" +
-	"\x19common/v1/recording.proto\x12\tcommon.v1\x1a\x1bbuf/validate/validate.proto\"\x9c\x01\n" +
+	"\x19common/v1/recording.proto\x12\tcommon.v1\x1a\x1bbuf/validate/validate.proto\"\x9e\x01\n" +
 	"\x11RecordingTriggers\x12\x1f\n" +
 	"\vrage_clicks\x18\x01 \x01(\bR\n" +
 	"rageClicks\x12\x1f\n" +
 	"\vdead_clicks\x18\x02 \x01(\bR\n" +
 	"deadClicks\x12E\n" +
 	"\vevent_names\x18\x03 \x03(\tB$\xbaH!\x92\x01\x1e\x10\x14\"\x1ar\x18\x10\x01\x18\xc8\x012\x11^[a-zA-Z0-9_.-]+$R\n" +
-	"eventNames*o\n" +
+	"eventNamesX\x02*q\n" +
 	"\x11RecordingPlatform\x12\"\n" +
 	"\x1eRECORDING_PLATFORM_UNSPECIFIED\x10\x00\x12\x1a\n" +
 	"\x16RECORDING_PLATFORM_WEB\x10\x01\x12\x1a\n" +
-	"\x16RECORDING_PLATFORM_APP\x10\x02*\xb3\x01\n" +
+	"\x16RECORDING_PLATFORM_APP\x10\x020\x02*\xb5\x01\n" +
 	"\x10RecordingTrigger\x12!\n" +
 	"\x1dRECORDING_TRIGGER_UNSPECIFIED\x10\x00\x12\x1b\n" +
 	"\x17RECORDING_TRIGGER_SHARE\x10\x01\x12 \n" +
 	"\x1cRECORDING_TRIGGER_RAGE_CLICK\x10\x02\x12 \n" +
 	"\x1cRECORDING_TRIGGER_DEAD_CLICK\x10\x03\x12\x1b\n" +
-	"\x17RECORDING_TRIGGER_EVENT\x10\x04B=Z;github.com/pug-sh/pug/internal/gen/proto/common/v1;commonv1b\beditionsp\xe8\a"
-
-var (
-	file_common_v1_recording_proto_rawDescOnce sync.Once
-	file_common_v1_recording_proto_rawDescData []byte
-)
-
-func file_common_v1_recording_proto_rawDescGZIP() []byte {
-	file_common_v1_recording_proto_rawDescOnce.Do(func() {
-		file_common_v1_recording_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_common_v1_recording_proto_rawDesc), len(file_common_v1_recording_proto_rawDesc)))
-	})
-	return file_common_v1_recording_proto_rawDescData
-}
+	"\x17RECORDING_TRIGGER_EVENT\x10\x040\x02BGZ;github.com/pug-sh/pug/internal/gen/proto/common/v1;commonv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_common_v1_recording_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
 var file_common_v1_recording_proto_msgTypes = make([]protoimpl.MessageInfo, 1)

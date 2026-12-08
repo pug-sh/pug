@@ -13,7 +13,6 @@ import (
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
-	sync "sync"
 	unsafe "unsafe"
 )
 
@@ -25,7 +24,7 @@ const (
 )
 
 type GetSettingsRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state         protoimpl.MessageState `protogen:"opaque.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -55,23 +54,29 @@ func (x *GetSettingsRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use GetSettingsRequest.ProtoReflect.Descriptor instead.
-func (*GetSettingsRequest) Descriptor() ([]byte, []int) {
-	return file_sdk_recordings_v1_recordings_proto_rawDescGZIP(), []int{0}
+type GetSettingsRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+}
+
+func (b0 GetSettingsRequest_builder) Build() *GetSettingsRequest {
+	m0 := &GetSettingsRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	return m0
 }
 
 type GetSettingsResponse struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// False when recording is off, for any reason. Every other field is then empty.
-	Enabled *bool `protobuf:"varint,1,opt,name=enabled" json:"enabled,omitempty"`
-	// Share of sessions to record, from 0 to 1.
-	Share *float64 `protobuf:"fixed64,2,opt,name=share" json:"share,omitempty"`
-	// Sessions shorter than this, across all their pages, are not kept.
-	MinDurationMs *int32                `protobuf:"varint,3,opt,name=min_duration_ms,json=minDurationMs" json:"min_duration_ms,omitempty"`
-	Triggers      *v1.RecordingTriggers `protobuf:"bytes,4,opt,name=triggers" json:"triggers,omitempty"`
-	MaskAllText   *bool                 `protobuf:"varint,5,opt,name=mask_all_text,json=maskAllText" json:"mask_all_text,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                    protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Enabled       bool                   `protobuf:"varint,1,opt,name=enabled"`
+	xxx_hidden_Share         float64                `protobuf:"fixed64,2,opt,name=share"`
+	xxx_hidden_MinDurationMs int32                  `protobuf:"varint,3,opt,name=min_duration_ms,json=minDurationMs"`
+	xxx_hidden_Triggers      *v1.RecordingTriggers  `protobuf:"bytes,4,opt,name=triggers"`
+	xxx_hidden_MaskAllText   bool                   `protobuf:"varint,5,opt,name=mask_all_text,json=maskAllText"`
+	XXX_raceDetectHookData   protoimpl.RaceDetectHookData
+	XXX_presence             [1]uint32
+	unknownFields            protoimpl.UnknownFields
+	sizeCache                protoimpl.SizeCache
 }
 
 func (x *GetSettingsResponse) Reset() {
@@ -99,74 +104,184 @@ func (x *GetSettingsResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use GetSettingsResponse.ProtoReflect.Descriptor instead.
-func (*GetSettingsResponse) Descriptor() ([]byte, []int) {
-	return file_sdk_recordings_v1_recordings_proto_rawDescGZIP(), []int{1}
-}
-
 func (x *GetSettingsResponse) GetEnabled() bool {
-	if x != nil && x.Enabled != nil {
-		return *x.Enabled
+	if x != nil {
+		return x.xxx_hidden_Enabled
 	}
 	return false
 }
 
 func (x *GetSettingsResponse) GetShare() float64 {
-	if x != nil && x.Share != nil {
-		return *x.Share
+	if x != nil {
+		return x.xxx_hidden_Share
 	}
 	return 0
 }
 
 func (x *GetSettingsResponse) GetMinDurationMs() int32 {
-	if x != nil && x.MinDurationMs != nil {
-		return *x.MinDurationMs
+	if x != nil {
+		return x.xxx_hidden_MinDurationMs
 	}
 	return 0
 }
 
 func (x *GetSettingsResponse) GetTriggers() *v1.RecordingTriggers {
 	if x != nil {
-		return x.Triggers
+		return x.xxx_hidden_Triggers
 	}
 	return nil
 }
 
 func (x *GetSettingsResponse) GetMaskAllText() bool {
-	if x != nil && x.MaskAllText != nil {
-		return *x.MaskAllText
+	if x != nil {
+		return x.xxx_hidden_MaskAllText
 	}
 	return false
+}
+
+func (x *GetSettingsResponse) SetEnabled(v bool) {
+	x.xxx_hidden_Enabled = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 5)
+}
+
+func (x *GetSettingsResponse) SetShare(v float64) {
+	x.xxx_hidden_Share = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 5)
+}
+
+func (x *GetSettingsResponse) SetMinDurationMs(v int32) {
+	x.xxx_hidden_MinDurationMs = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 5)
+}
+
+func (x *GetSettingsResponse) SetTriggers(v *v1.RecordingTriggers) {
+	x.xxx_hidden_Triggers = v
+}
+
+func (x *GetSettingsResponse) SetMaskAllText(v bool) {
+	x.xxx_hidden_MaskAllText = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 5)
+}
+
+func (x *GetSettingsResponse) HasEnabled() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *GetSettingsResponse) HasShare() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *GetSettingsResponse) HasMinDurationMs() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *GetSettingsResponse) HasTriggers() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Triggers != nil
+}
+
+func (x *GetSettingsResponse) HasMaskAllText() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
+func (x *GetSettingsResponse) ClearEnabled() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Enabled = false
+}
+
+func (x *GetSettingsResponse) ClearShare() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Share = 0
+}
+
+func (x *GetSettingsResponse) ClearMinDurationMs() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_MinDurationMs = 0
+}
+
+func (x *GetSettingsResponse) ClearTriggers() {
+	x.xxx_hidden_Triggers = nil
+}
+
+func (x *GetSettingsResponse) ClearMaskAllText() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_MaskAllText = false
+}
+
+type GetSettingsResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// False when recording is off, for any reason. Every other field is then empty.
+	Enabled *bool
+	// Share of sessions to record, from 0 to 1.
+	Share *float64
+	// Sessions shorter than this, across all their pages, are not kept.
+	MinDurationMs *int32
+	Triggers      *v1.RecordingTriggers
+	MaskAllText   *bool
+}
+
+func (b0 GetSettingsResponse_builder) Build() *GetSettingsResponse {
+	m0 := &GetSettingsResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Enabled != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 5)
+		x.xxx_hidden_Enabled = *b.Enabled
+	}
+	if b.Share != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 5)
+		x.xxx_hidden_Share = *b.Share
+	}
+	if b.MinDurationMs != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 5)
+		x.xxx_hidden_MinDurationMs = *b.MinDurationMs
+	}
+	x.xxx_hidden_Triggers = b.Triggers
+	if b.MaskAllText != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 5)
+		x.xxx_hidden_MaskAllText = *b.MaskAllText
+	}
+	return m0
 }
 
 // UploadRequest is one chunk of one stream: about 10 seconds of one page load's
 // recording, compressed. Times are the device's.
 type UploadRequest struct {
-	state     protoimpl.MessageState `protogen:"open.v1"`
-	SessionId *string                `protobuf:"bytes,1,opt,name=session_id,json=sessionId" json:"session_id,omitempty"`
-	// One page load in one tab.
-	StreamId *string `protobuf:"bytes,2,opt,name=stream_id,json=streamId" json:"stream_id,omitempty"`
-	// The chunk's number within its stream, from 0.
-	Seq        *uint32 `protobuf:"varint,3,opt,name=seq" json:"seq,omitempty"`
-	DistinctId *string `protobuf:"bytes,4,opt,name=distinct_id,json=distinctId" json:"distinct_id,omitempty"`
-	// When the session started, as every tab of it reports. Its UTC day files the
-	// session in storage, so a session that crosses midnight stays whole.
-	SessionStartedAt *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=session_started_at,json=sessionStartedAt" json:"session_started_at,omitempty"`
-	StreamStartedAt  *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=stream_started_at,json=streamStartedAt" json:"stream_started_at,omitempty"`
-	FirstEventAt     *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=first_event_at,json=firstEventAt" json:"first_event_at,omitempty"`
-	LastEventAt      *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=last_event_at,json=lastEventAt" json:"last_event_at,omitempty"`
-	// The page's URL, already scrubbed. Sent with a stream's first chunk only.
-	PageUrl    *string               `protobuf:"bytes,9,opt,name=page_url,json=pageUrl" json:"page_url,omitempty"`
-	Platform   *v1.RecordingPlatform `protobuf:"varint,10,opt,name=platform,enum=common.v1.RecordingPlatform" json:"platform,omitempty"`
-	SdkVersion *string               `protobuf:"bytes,11,opt,name=sdk_version,json=sdkVersion" json:"sdk_version,omitempty"`
-	// What started this session's recording.
-	Trigger    *v1.RecordingTrigger `protobuf:"varint,12,opt,name=trigger,enum=common.v1.RecordingTrigger" json:"trigger,omitempty"`
-	RageClicks *uint32              `protobuf:"varint,13,opt,name=rage_clicks,json=rageClicks" json:"rage_clicks,omitempty"`
-	DeadClicks *uint32              `protobuf:"varint,14,opt,name=dead_clicks,json=deadClicks" json:"dead_clicks,omitempty"`
-	// The chunk, gzip-compressed.
-	Data          []byte `protobuf:"bytes,15,opt,name=data" json:"data,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                       protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_SessionId        *string                `protobuf:"bytes,1,opt,name=session_id,json=sessionId"`
+	xxx_hidden_StreamId         *string                `protobuf:"bytes,2,opt,name=stream_id,json=streamId"`
+	xxx_hidden_Seq              uint32                 `protobuf:"varint,3,opt,name=seq"`
+	xxx_hidden_DistinctId       *string                `protobuf:"bytes,4,opt,name=distinct_id,json=distinctId"`
+	xxx_hidden_SessionStartedAt *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=session_started_at,json=sessionStartedAt"`
+	xxx_hidden_StreamStartedAt  *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=stream_started_at,json=streamStartedAt"`
+	xxx_hidden_FirstEventAt     *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=first_event_at,json=firstEventAt"`
+	xxx_hidden_LastEventAt      *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=last_event_at,json=lastEventAt"`
+	xxx_hidden_PageUrl          *string                `protobuf:"bytes,9,opt,name=page_url,json=pageUrl"`
+	xxx_hidden_Platform         v1.RecordingPlatform   `protobuf:"varint,10,opt,name=platform,enum=common.v1.RecordingPlatform"`
+	xxx_hidden_SdkVersion       *string                `protobuf:"bytes,11,opt,name=sdk_version,json=sdkVersion"`
+	xxx_hidden_Trigger          v1.RecordingTrigger    `protobuf:"varint,12,opt,name=trigger,enum=common.v1.RecordingTrigger"`
+	xxx_hidden_RageClicks       uint32                 `protobuf:"varint,13,opt,name=rage_clicks,json=rageClicks"`
+	xxx_hidden_DeadClicks       uint32                 `protobuf:"varint,14,opt,name=dead_clicks,json=deadClicks"`
+	xxx_hidden_Data             []byte                 `protobuf:"bytes,15,opt,name=data"`
+	XXX_raceDetectHookData      protoimpl.RaceDetectHookData
+	XXX_presence                [1]uint32
+	unknownFields               protoimpl.UnknownFields
+	sizeCache                   protoimpl.SizeCache
 }
 
 func (x *UploadRequest) Reset() {
@@ -194,118 +309,464 @@ func (x *UploadRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use UploadRequest.ProtoReflect.Descriptor instead.
-func (*UploadRequest) Descriptor() ([]byte, []int) {
-	return file_sdk_recordings_v1_recordings_proto_rawDescGZIP(), []int{2}
-}
-
 func (x *UploadRequest) GetSessionId() string {
-	if x != nil && x.SessionId != nil {
-		return *x.SessionId
+	if x != nil {
+		if x.xxx_hidden_SessionId != nil {
+			return *x.xxx_hidden_SessionId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *UploadRequest) GetStreamId() string {
-	if x != nil && x.StreamId != nil {
-		return *x.StreamId
+	if x != nil {
+		if x.xxx_hidden_StreamId != nil {
+			return *x.xxx_hidden_StreamId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *UploadRequest) GetSeq() uint32 {
-	if x != nil && x.Seq != nil {
-		return *x.Seq
+	if x != nil {
+		return x.xxx_hidden_Seq
 	}
 	return 0
 }
 
 func (x *UploadRequest) GetDistinctId() string {
-	if x != nil && x.DistinctId != nil {
-		return *x.DistinctId
+	if x != nil {
+		if x.xxx_hidden_DistinctId != nil {
+			return *x.xxx_hidden_DistinctId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *UploadRequest) GetSessionStartedAt() *timestamppb.Timestamp {
 	if x != nil {
-		return x.SessionStartedAt
+		return x.xxx_hidden_SessionStartedAt
 	}
 	return nil
 }
 
 func (x *UploadRequest) GetStreamStartedAt() *timestamppb.Timestamp {
 	if x != nil {
-		return x.StreamStartedAt
+		return x.xxx_hidden_StreamStartedAt
 	}
 	return nil
 }
 
 func (x *UploadRequest) GetFirstEventAt() *timestamppb.Timestamp {
 	if x != nil {
-		return x.FirstEventAt
+		return x.xxx_hidden_FirstEventAt
 	}
 	return nil
 }
 
 func (x *UploadRequest) GetLastEventAt() *timestamppb.Timestamp {
 	if x != nil {
-		return x.LastEventAt
+		return x.xxx_hidden_LastEventAt
 	}
 	return nil
 }
 
 func (x *UploadRequest) GetPageUrl() string {
-	if x != nil && x.PageUrl != nil {
-		return *x.PageUrl
+	if x != nil {
+		if x.xxx_hidden_PageUrl != nil {
+			return *x.xxx_hidden_PageUrl
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *UploadRequest) GetPlatform() v1.RecordingPlatform {
-	if x != nil && x.Platform != nil {
-		return *x.Platform
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 9) {
+			return x.xxx_hidden_Platform
+		}
 	}
 	return v1.RecordingPlatform(0)
 }
 
 func (x *UploadRequest) GetSdkVersion() string {
-	if x != nil && x.SdkVersion != nil {
-		return *x.SdkVersion
+	if x != nil {
+		if x.xxx_hidden_SdkVersion != nil {
+			return *x.xxx_hidden_SdkVersion
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *UploadRequest) GetTrigger() v1.RecordingTrigger {
-	if x != nil && x.Trigger != nil {
-		return *x.Trigger
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 11) {
+			return x.xxx_hidden_Trigger
+		}
 	}
 	return v1.RecordingTrigger(0)
 }
 
 func (x *UploadRequest) GetRageClicks() uint32 {
-	if x != nil && x.RageClicks != nil {
-		return *x.RageClicks
+	if x != nil {
+		return x.xxx_hidden_RageClicks
 	}
 	return 0
 }
 
 func (x *UploadRequest) GetDeadClicks() uint32 {
-	if x != nil && x.DeadClicks != nil {
-		return *x.DeadClicks
+	if x != nil {
+		return x.xxx_hidden_DeadClicks
 	}
 	return 0
 }
 
 func (x *UploadRequest) GetData() []byte {
 	if x != nil {
-		return x.Data
+		return x.xxx_hidden_Data
 	}
 	return nil
 }
 
+func (x *UploadRequest) SetSessionId(v string) {
+	x.xxx_hidden_SessionId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 15)
+}
+
+func (x *UploadRequest) SetStreamId(v string) {
+	x.xxx_hidden_StreamId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 15)
+}
+
+func (x *UploadRequest) SetSeq(v uint32) {
+	x.xxx_hidden_Seq = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 15)
+}
+
+func (x *UploadRequest) SetDistinctId(v string) {
+	x.xxx_hidden_DistinctId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 15)
+}
+
+func (x *UploadRequest) SetSessionStartedAt(v *timestamppb.Timestamp) {
+	x.xxx_hidden_SessionStartedAt = v
+}
+
+func (x *UploadRequest) SetStreamStartedAt(v *timestamppb.Timestamp) {
+	x.xxx_hidden_StreamStartedAt = v
+}
+
+func (x *UploadRequest) SetFirstEventAt(v *timestamppb.Timestamp) {
+	x.xxx_hidden_FirstEventAt = v
+}
+
+func (x *UploadRequest) SetLastEventAt(v *timestamppb.Timestamp) {
+	x.xxx_hidden_LastEventAt = v
+}
+
+func (x *UploadRequest) SetPageUrl(v string) {
+	x.xxx_hidden_PageUrl = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 8, 15)
+}
+
+func (x *UploadRequest) SetPlatform(v v1.RecordingPlatform) {
+	x.xxx_hidden_Platform = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 9, 15)
+}
+
+func (x *UploadRequest) SetSdkVersion(v string) {
+	x.xxx_hidden_SdkVersion = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 10, 15)
+}
+
+func (x *UploadRequest) SetTrigger(v v1.RecordingTrigger) {
+	x.xxx_hidden_Trigger = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 11, 15)
+}
+
+func (x *UploadRequest) SetRageClicks(v uint32) {
+	x.xxx_hidden_RageClicks = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 12, 15)
+}
+
+func (x *UploadRequest) SetDeadClicks(v uint32) {
+	x.xxx_hidden_DeadClicks = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 13, 15)
+}
+
+func (x *UploadRequest) SetData(v []byte) {
+	if v == nil {
+		v = []byte{}
+	}
+	x.xxx_hidden_Data = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 14, 15)
+}
+
+func (x *UploadRequest) HasSessionId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *UploadRequest) HasStreamId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *UploadRequest) HasSeq() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *UploadRequest) HasDistinctId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *UploadRequest) HasSessionStartedAt() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_SessionStartedAt != nil
+}
+
+func (x *UploadRequest) HasStreamStartedAt() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_StreamStartedAt != nil
+}
+
+func (x *UploadRequest) HasFirstEventAt() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_FirstEventAt != nil
+}
+
+func (x *UploadRequest) HasLastEventAt() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_LastEventAt != nil
+}
+
+func (x *UploadRequest) HasPageUrl() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 8)
+}
+
+func (x *UploadRequest) HasPlatform() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 9)
+}
+
+func (x *UploadRequest) HasSdkVersion() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 10)
+}
+
+func (x *UploadRequest) HasTrigger() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 11)
+}
+
+func (x *UploadRequest) HasRageClicks() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 12)
+}
+
+func (x *UploadRequest) HasDeadClicks() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 13)
+}
+
+func (x *UploadRequest) HasData() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 14)
+}
+
+func (x *UploadRequest) ClearSessionId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_SessionId = nil
+}
+
+func (x *UploadRequest) ClearStreamId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_StreamId = nil
+}
+
+func (x *UploadRequest) ClearSeq() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_Seq = 0
+}
+
+func (x *UploadRequest) ClearDistinctId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_DistinctId = nil
+}
+
+func (x *UploadRequest) ClearSessionStartedAt() {
+	x.xxx_hidden_SessionStartedAt = nil
+}
+
+func (x *UploadRequest) ClearStreamStartedAt() {
+	x.xxx_hidden_StreamStartedAt = nil
+}
+
+func (x *UploadRequest) ClearFirstEventAt() {
+	x.xxx_hidden_FirstEventAt = nil
+}
+
+func (x *UploadRequest) ClearLastEventAt() {
+	x.xxx_hidden_LastEventAt = nil
+}
+
+func (x *UploadRequest) ClearPageUrl() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 8)
+	x.xxx_hidden_PageUrl = nil
+}
+
+func (x *UploadRequest) ClearPlatform() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 9)
+	x.xxx_hidden_Platform = v1.RecordingPlatform_RECORDING_PLATFORM_UNSPECIFIED
+}
+
+func (x *UploadRequest) ClearSdkVersion() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 10)
+	x.xxx_hidden_SdkVersion = nil
+}
+
+func (x *UploadRequest) ClearTrigger() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 11)
+	x.xxx_hidden_Trigger = v1.RecordingTrigger_RECORDING_TRIGGER_UNSPECIFIED
+}
+
+func (x *UploadRequest) ClearRageClicks() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 12)
+	x.xxx_hidden_RageClicks = 0
+}
+
+func (x *UploadRequest) ClearDeadClicks() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 13)
+	x.xxx_hidden_DeadClicks = 0
+}
+
+func (x *UploadRequest) ClearData() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 14)
+	x.xxx_hidden_Data = nil
+}
+
+type UploadRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	SessionId *string
+	// One page load in one tab.
+	StreamId *string
+	// The chunk's number within its stream, from 0.
+	Seq        *uint32
+	DistinctId *string
+	// When the session started, as every tab of it reports. Its UTC day files the
+	// session in storage, so a session that crosses midnight stays whole.
+	SessionStartedAt *timestamppb.Timestamp
+	StreamStartedAt  *timestamppb.Timestamp
+	FirstEventAt     *timestamppb.Timestamp
+	LastEventAt      *timestamppb.Timestamp
+	// The page's URL, already scrubbed. Sent with a stream's first chunk only.
+	PageUrl    *string
+	Platform   *v1.RecordingPlatform
+	SdkVersion *string
+	// What started this session's recording.
+	Trigger    *v1.RecordingTrigger
+	RageClicks *uint32
+	DeadClicks *uint32
+	// The chunk, gzip-compressed.
+	Data []byte
+}
+
+func (b0 UploadRequest_builder) Build() *UploadRequest {
+	m0 := &UploadRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.SessionId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 15)
+		x.xxx_hidden_SessionId = b.SessionId
+	}
+	if b.StreamId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 15)
+		x.xxx_hidden_StreamId = b.StreamId
+	}
+	if b.Seq != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 15)
+		x.xxx_hidden_Seq = *b.Seq
+	}
+	if b.DistinctId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 15)
+		x.xxx_hidden_DistinctId = b.DistinctId
+	}
+	x.xxx_hidden_SessionStartedAt = b.SessionStartedAt
+	x.xxx_hidden_StreamStartedAt = b.StreamStartedAt
+	x.xxx_hidden_FirstEventAt = b.FirstEventAt
+	x.xxx_hidden_LastEventAt = b.LastEventAt
+	if b.PageUrl != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 8, 15)
+		x.xxx_hidden_PageUrl = b.PageUrl
+	}
+	if b.Platform != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 9, 15)
+		x.xxx_hidden_Platform = *b.Platform
+	}
+	if b.SdkVersion != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 10, 15)
+		x.xxx_hidden_SdkVersion = b.SdkVersion
+	}
+	if b.Trigger != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 11, 15)
+		x.xxx_hidden_Trigger = *b.Trigger
+	}
+	if b.RageClicks != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 12, 15)
+		x.xxx_hidden_RageClicks = *b.RageClicks
+	}
+	if b.DeadClicks != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 13, 15)
+		x.xxx_hidden_DeadClicks = *b.DeadClicks
+	}
+	if b.Data != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 14, 15)
+		x.xxx_hidden_Data = b.Data
+	}
+	return m0
+}
+
 type UploadResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state         protoimpl.MessageState `protogen:"opaque.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -335,23 +796,30 @@ func (x *UploadResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use UploadResponse.ProtoReflect.Descriptor instead.
-func (*UploadResponse) Descriptor() ([]byte, []int) {
-	return file_sdk_recordings_v1_recordings_proto_rawDescGZIP(), []int{3}
+type UploadResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+}
+
+func (b0 UploadResponse_builder) Build() *UploadResponse {
+	m0 := &UploadResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	return m0
 }
 
 var File_sdk_recordings_v1_recordings_proto protoreflect.FileDescriptor
 
 const file_sdk_recordings_v1_recordings_proto_rawDesc = "" +
 	"\n" +
-	"\"sdk/recordings/v1/recordings.proto\x12\x11sdk.recordings.v1\x1a\x1bbuf/validate/validate.proto\x1a\x19common/v1/recording.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x14\n" +
-	"\x12GetSettingsRequest\"\xcb\x01\n" +
+	"\"sdk/recordings/v1/recordings.proto\x12\x11sdk.recordings.v1\x1a\x1bbuf/validate/validate.proto\x1a\x19common/v1/recording.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x16\n" +
+	"\x12GetSettingsRequestX\x02\"\xcd\x01\n" +
 	"\x13GetSettingsResponse\x12\x18\n" +
 	"\aenabled\x18\x01 \x01(\bR\aenabled\x12\x14\n" +
 	"\x05share\x18\x02 \x01(\x01R\x05share\x12&\n" +
 	"\x0fmin_duration_ms\x18\x03 \x01(\x05R\rminDurationMs\x128\n" +
 	"\btriggers\x18\x04 \x01(\v2\x1c.common.v1.RecordingTriggersR\btriggers\x12\"\n" +
-	"\rmask_all_text\x18\x05 \x01(\bR\vmaskAllText\"\xe9\n" +
+	"\rmask_all_text\x18\x05 \x01(\bR\vmaskAllTextX\x02\"\xeb\n" +
 	"\n" +
 	"\rUploadRequest\x12*\n" +
 	"\n" +
@@ -380,23 +848,11 @@ const file_sdk_recordings_v1_recordings_proto_rawDesc = "" +
 	"\vdead_clicks\x18\x0e \x01(\rB\b\xbaH\x05*\x03\x18\x90NR\n" +
 	"deadClicks\x12\"\n" +
 	"\x04data\x18\x0f \x01(\fB\x0e\xbaH\v\xc8\x01\x01z\x06\x10\x01\x18\x80\x80@R\x04data:u\xbaHr\x1ap\n" +
-	"\x12upload.event_order\x12/last_event_at must not be before first_event_at\x1a)this.last_event_at >= this.first_event_at\"\x10\n" +
-	"\x0eUploadResponse2\xc5\x01\n" +
+	"\x12upload.event_order\x12/last_event_at must not be before first_event_at\x1a)this.last_event_at >= this.first_event_atX\x02\"\x12\n" +
+	"\x0eUploadResponseX\x022\xc5\x01\n" +
 	"\x11RecordingsService\x12a\n" +
 	"\vGetSettings\x12%.sdk.recordings.v1.GetSettingsRequest\x1a&.sdk.recordings.v1.GetSettingsResponse\"\x03\x90\x02\x01\x12M\n" +
-	"\x06Upload\x12 .sdk.recordings.v1.UploadRequest\x1a!.sdk.recordings.v1.UploadResponseBLZJgithub.com/pug-sh/pug/internal/gen/proto/sdk/recordings/v1;sdkrecordingsv1b\beditionsp\xe8\a"
-
-var (
-	file_sdk_recordings_v1_recordings_proto_rawDescOnce sync.Once
-	file_sdk_recordings_v1_recordings_proto_rawDescData []byte
-)
-
-func file_sdk_recordings_v1_recordings_proto_rawDescGZIP() []byte {
-	file_sdk_recordings_v1_recordings_proto_rawDescOnce.Do(func() {
-		file_sdk_recordings_v1_recordings_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_sdk_recordings_v1_recordings_proto_rawDesc), len(file_sdk_recordings_v1_recordings_proto_rawDesc)))
-	})
-	return file_sdk_recordings_v1_recordings_proto_rawDescData
-}
+	"\x06Upload\x12 .sdk.recordings.v1.UploadRequest\x1a!.sdk.recordings.v1.UploadResponseBVZJgithub.com/pug-sh/pug/internal/gen/proto/sdk/recordings/v1;sdkrecordingsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_sdk_recordings_v1_recordings_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
 var file_sdk_recordings_v1_recordings_proto_goTypes = []any{

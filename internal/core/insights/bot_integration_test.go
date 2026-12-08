@@ -22,34 +22,34 @@ import (
 // and top K ride the rollup fast path and the raw builders are run explicitly
 // for parity.
 func botWindow() *commonv1.TimeRange {
-	return &commonv1.TimeRange{
+	return commonv1.TimeRange_builder{
 		From: timestamppb.New(time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)),
 		To:   timestamppb.New(time.Date(2024, 1, 4, 0, 0, 0, 0, time.UTC)),
-	}
+	}.Build()
 }
 
 func botTrendsReq(agg insightsv1.AggregationType, include bool) *insightsv1.QueryRequest {
-	return &insightsv1.QueryRequest{
-		Spec: &insightsv1.InsightQuerySpec{
+	return insightsv1.QueryRequest_builder{
+		Spec: insightsv1.InsightQuerySpec_builder{
 			InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(),
-			Events:      []*insightsv1.EventQuery{{Event: &commonv1.EventFilter{Kind: proto.String("page_view")}, Aggregation: agg.Enum()}},
+			Events:      []*insightsv1.EventQuery{insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build(), Aggregation: agg.Enum()}.Build()},
 			IncludeBots: proto.Bool(include),
-		},
+		}.Build(),
 		TimeRange:   botWindow(),
 		Granularity: insightsv1.Granularity_GRANULARITY_DAY.Enum(),
-	}
+	}.Build()
 }
 
 func botSessionsReq(metric insightsv1.SessionMetric, include bool) *insightsv1.QueryRequest {
-	return &insightsv1.QueryRequest{
-		Spec: &insightsv1.InsightQuerySpec{
+	return insightsv1.QueryRequest_builder{
+		Spec: insightsv1.InsightQuerySpec_builder{
 			InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(),
-			Session:     &insightsv1.SessionQuery{Metric: metric.Enum()},
+			Session:     insightsv1.SessionQuery_builder{Metric: metric.Enum()}.Build(),
 			IncludeBots: proto.Bool(include),
-		},
+		}.Build(),
 		TimeRange:   botWindow(),
 		Granularity: insightsv1.Granularity_GRANULARITY_DAY.Enum(),
-	}
+	}.Build()
 }
 
 // TestIntegrationBotTagging proves migration 012 and the include_bots toggle
@@ -158,14 +158,14 @@ func TestIntegrationBotTagging(t *testing.T) {
 			if include {
 				want = 3
 			}
-			topK := &insightsv1.QueryRequest{
-				Spec: &insightsv1.InsightQuerySpec{
+			topK := insightsv1.QueryRequest_builder{
+				Spec: insightsv1.InsightQuerySpec_builder{
 					InsightType: insightsv1.InsightType_INSIGHT_TYPE_TOP_K.Enum(),
-					TopK:        &insightsv1.TopKQuery{Dimension: insightsv1.TopKQuery_DIMENSION_EVENT_KIND.Enum()},
+					TopK:        insightsv1.TopKQuery_builder{Dimension: insightsv1.TopKQuery_DIMENSION_EVENT_KIND.Enum()}.Build(),
 					IncludeBots: proto.Bool(include),
-				},
+				}.Build(),
 				TimeRange: botWindow(),
-			}
+			}.Build()
 			resp, err := insights.ExecuteQuery(ctx, executor, projectID, topK, time.Now())
 			if err != nil {
 				t.Fatal(err)
@@ -185,14 +185,14 @@ func TestIntegrationBotTagging(t *testing.T) {
 				t.Errorf("include_bots=%v raw top K rows = %v, want one page_view row of %v", include, rawRows, want)
 			}
 
-			funnel := &insightsv1.QueryRequest{
-				Spec: &insightsv1.InsightQuerySpec{
+			funnel := insightsv1.QueryRequest_builder{
+				Spec: insightsv1.InsightQuerySpec_builder{
 					InsightType: insightsv1.InsightType_INSIGHT_TYPE_FUNNEL.Enum(),
-					Events:      []*insightsv1.EventQuery{{Event: &commonv1.EventFilter{Kind: proto.String("page_view")}}},
+					Events:      []*insightsv1.EventQuery{insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build()}.Build()},
 					IncludeBots: proto.Bool(include),
-				},
+				}.Build(),
 				TimeRange: botWindow(),
-			}
+			}.Build()
 			q, err := insights.BuildFunnelCountsQuery(funnel, projectID)
 			if err != nil {
 				t.Fatal(err)
@@ -236,14 +236,14 @@ func TestIntegrationBotTagging(t *testing.T) {
 		// The straddler is the only multi-event session, so the only source of
 		// links; judged whole, the default graph is empty.
 		for _, include := range []bool{false, true} {
-			req := &insightsv1.QueryRequest{
-				Spec: &insightsv1.InsightQuerySpec{
+			req := insightsv1.QueryRequest_builder{
+				Spec: insightsv1.InsightQuerySpec_builder{
 					InsightType: insightsv1.InsightType_INSIGHT_TYPE_USER_FLOW.Enum(),
 					UserFlow:    &insightsv1.UserFlowQuery{},
 					IncludeBots: proto.Bool(include),
-				},
+				}.Build(),
 				TimeRange: botWindow(),
-			}
+			}.Build()
 			resp, err := insights.ExecuteQuery(ctx, executor, projectID, req, time.Now())
 			if err != nil {
 				t.Fatal(err)
@@ -253,7 +253,7 @@ func TestIntegrationBotTagging(t *testing.T) {
 				t.Errorf("default user flow links = %v, want none (the straddling session is excluded whole)", links)
 			}
 			if include && (len(links) != 2 || links[0].GetValue() != 1 || links[1].GetValue() != 1) {
-				t.Errorf("include_bots user flow links = %v, want the straddler's two page_view→page_view hops of 1", links)
+				t.Errorf("include_bots user flow links = %v, want the straddler's two page_view to page_view hops of 1", links)
 			}
 		}
 	})

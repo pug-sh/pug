@@ -11,7 +11,6 @@ import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
-	sync "sync"
 	unsafe "unsafe"
 )
 
@@ -69,11 +68,6 @@ func (x OrgRole) Number() protoreflect.EnumNumber {
 	return protoreflect.EnumNumber(x)
 }
 
-// Deprecated: Use OrgRole.Descriptor instead.
-func (OrgRole) EnumDescriptor() ([]byte, []int) {
-	return file_dashboard_orgs_v1_orgs_proto_rawDescGZIP(), []int{0}
-}
-
 type InvitationStatus int32
 
 const (
@@ -118,11 +112,6 @@ func (x InvitationStatus) Number() protoreflect.EnumNumber {
 	return protoreflect.EnumNumber(x)
 }
 
-// Deprecated: Use InvitationStatus.Descriptor instead.
-func (InvitationStatus) EnumDescriptor() ([]byte, []int) {
-	return file_dashboard_orgs_v1_orgs_proto_rawDescGZIP(), []int{1}
-}
-
 type DomainStatus int32
 
 const (
@@ -165,11 +154,6 @@ func (DomainStatus) Type() protoreflect.EnumType {
 
 func (x DomainStatus) Number() protoreflect.EnumNumber {
 	return protoreflect.EnumNumber(x)
-}
-
-// Deprecated: Use DomainStatus.Descriptor instead.
-func (DomainStatus) EnumDescriptor() ([]byte, []int) {
-	return file_dashboard_orgs_v1_orgs_proto_rawDescGZIP(), []int{2}
 }
 
 type DomainVerificationMethod int32
@@ -217,18 +201,15 @@ func (x DomainVerificationMethod) Number() protoreflect.EnumNumber {
 	return protoreflect.EnumNumber(x)
 }
 
-// Deprecated: Use DomainVerificationMethod.Descriptor instead.
-func (DomainVerificationMethod) EnumDescriptor() ([]byte, []int) {
-	return file_dashboard_orgs_v1_orgs_proto_rawDescGZIP(), []int{3}
-}
-
 type Org struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	DisplayName   *string                `protobuf:"bytes,1,opt,name=display_name,json=displayName" json:"display_name,omitempty"`
-	Id            *string                `protobuf:"bytes,2,opt,name=id" json:"id,omitempty"`
-	Role          *OrgRole               `protobuf:"varint,3,opt,name=role,enum=dashboard.orgs.v1.OrgRole" json:"role,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_DisplayName *string                `protobuf:"bytes,1,opt,name=display_name,json=displayName"`
+	xxx_hidden_Id          *string                `protobuf:"bytes,2,opt,name=id"`
+	xxx_hidden_Role        OrgRole                `protobuf:"varint,3,opt,name=role,enum=dashboard.orgs.v1.OrgRole"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *Org) Reset() {
@@ -256,43 +237,125 @@ func (x *Org) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use Org.ProtoReflect.Descriptor instead.
-func (*Org) Descriptor() ([]byte, []int) {
-	return file_dashboard_orgs_v1_orgs_proto_rawDescGZIP(), []int{0}
-}
-
 func (x *Org) GetDisplayName() string {
-	if x != nil && x.DisplayName != nil {
-		return *x.DisplayName
+	if x != nil {
+		if x.xxx_hidden_DisplayName != nil {
+			return *x.xxx_hidden_DisplayName
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *Org) GetId() string {
-	if x != nil && x.Id != nil {
-		return *x.Id
+	if x != nil {
+		if x.xxx_hidden_Id != nil {
+			return *x.xxx_hidden_Id
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *Org) GetRole() OrgRole {
-	if x != nil && x.Role != nil {
-		return *x.Role
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 2) {
+			return x.xxx_hidden_Role
+		}
 	}
 	return OrgRole_ORG_ROLE_UNSPECIFIED
 }
 
+func (x *Org) SetDisplayName(v string) {
+	x.xxx_hidden_DisplayName = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
+}
+
+func (x *Org) SetId(v string) {
+	x.xxx_hidden_Id = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+}
+
+func (x *Org) SetRole(v OrgRole) {
+	x.xxx_hidden_Role = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 3)
+}
+
+func (x *Org) HasDisplayName() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *Org) HasId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *Org) HasRole() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *Org) ClearDisplayName() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_DisplayName = nil
+}
+
+func (x *Org) ClearId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Id = nil
+}
+
+func (x *Org) ClearRole() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_Role = OrgRole_ORG_ROLE_UNSPECIFIED
+}
+
+type Org_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	DisplayName *string
+	Id          *string
+	Role        *OrgRole
+}
+
+func (b0 Org_builder) Build() *Org {
+	m0 := &Org{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.DisplayName != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
+		x.xxx_hidden_DisplayName = b.DisplayName
+	}
+	if b.Id != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
+		x.xxx_hidden_Id = b.Id
+	}
+	if b.Role != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 3)
+		x.xxx_hidden_Role = *b.Role
+	}
+	return m0
+}
+
 type OrgMember struct {
-	state       protoimpl.MessageState `protogen:"open.v1"`
-	CustomerId  *string                `protobuf:"bytes,1,opt,name=customer_id,json=customerId" json:"customer_id,omitempty"`
-	DisplayName *string                `protobuf:"bytes,2,opt,name=display_name,json=displayName" json:"display_name,omitempty"`
-	Email       *string                `protobuf:"bytes,3,opt,name=email" json:"email,omitempty"`
-	OrgId       *string                `protobuf:"bytes,4,opt,name=org_id,json=orgId" json:"org_id,omitempty"`
-	Role        *OrgRole               `protobuf:"varint,5,opt,name=role,enum=dashboard.orgs.v1.OrgRole" json:"role,omitempty"`
-	// The verified domain the member auto-joined through; empty otherwise.
-	JoinedViaDomain *string `protobuf:"bytes,6,opt,name=joined_via_domain,json=joinedViaDomain" json:"joined_via_domain,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	state                      protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_CustomerId      *string                `protobuf:"bytes,1,opt,name=customer_id,json=customerId"`
+	xxx_hidden_DisplayName     *string                `protobuf:"bytes,2,opt,name=display_name,json=displayName"`
+	xxx_hidden_Email           *string                `protobuf:"bytes,3,opt,name=email"`
+	xxx_hidden_OrgId           *string                `protobuf:"bytes,4,opt,name=org_id,json=orgId"`
+	xxx_hidden_Role            OrgRole                `protobuf:"varint,5,opt,name=role,enum=dashboard.orgs.v1.OrgRole"`
+	xxx_hidden_JoinedViaDomain *string                `protobuf:"bytes,6,opt,name=joined_via_domain,json=joinedViaDomain"`
+	XXX_raceDetectHookData     protoimpl.RaceDetectHookData
+	XXX_presence               [1]uint32
+	unknownFields              protoimpl.UnknownFields
+	sizeCache                  protoimpl.SizeCache
 }
 
 func (x *OrgMember) Reset() {
@@ -320,63 +383,222 @@ func (x *OrgMember) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use OrgMember.ProtoReflect.Descriptor instead.
-func (*OrgMember) Descriptor() ([]byte, []int) {
-	return file_dashboard_orgs_v1_orgs_proto_rawDescGZIP(), []int{1}
-}
-
 func (x *OrgMember) GetCustomerId() string {
-	if x != nil && x.CustomerId != nil {
-		return *x.CustomerId
+	if x != nil {
+		if x.xxx_hidden_CustomerId != nil {
+			return *x.xxx_hidden_CustomerId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *OrgMember) GetDisplayName() string {
-	if x != nil && x.DisplayName != nil {
-		return *x.DisplayName
+	if x != nil {
+		if x.xxx_hidden_DisplayName != nil {
+			return *x.xxx_hidden_DisplayName
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *OrgMember) GetEmail() string {
-	if x != nil && x.Email != nil {
-		return *x.Email
+	if x != nil {
+		if x.xxx_hidden_Email != nil {
+			return *x.xxx_hidden_Email
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *OrgMember) GetOrgId() string {
-	if x != nil && x.OrgId != nil {
-		return *x.OrgId
+	if x != nil {
+		if x.xxx_hidden_OrgId != nil {
+			return *x.xxx_hidden_OrgId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *OrgMember) GetRole() OrgRole {
-	if x != nil && x.Role != nil {
-		return *x.Role
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 4) {
+			return x.xxx_hidden_Role
+		}
 	}
 	return OrgRole_ORG_ROLE_UNSPECIFIED
 }
 
 func (x *OrgMember) GetJoinedViaDomain() string {
-	if x != nil && x.JoinedViaDomain != nil {
-		return *x.JoinedViaDomain
+	if x != nil {
+		if x.xxx_hidden_JoinedViaDomain != nil {
+			return *x.xxx_hidden_JoinedViaDomain
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *OrgMember) SetCustomerId(v string) {
+	x.xxx_hidden_CustomerId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 6)
+}
+
+func (x *OrgMember) SetDisplayName(v string) {
+	x.xxx_hidden_DisplayName = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 6)
+}
+
+func (x *OrgMember) SetEmail(v string) {
+	x.xxx_hidden_Email = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 6)
+}
+
+func (x *OrgMember) SetOrgId(v string) {
+	x.xxx_hidden_OrgId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 6)
+}
+
+func (x *OrgMember) SetRole(v OrgRole) {
+	x.xxx_hidden_Role = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 6)
+}
+
+func (x *OrgMember) SetJoinedViaDomain(v string) {
+	x.xxx_hidden_JoinedViaDomain = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 6)
+}
+
+func (x *OrgMember) HasCustomerId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *OrgMember) HasDisplayName() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *OrgMember) HasEmail() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *OrgMember) HasOrgId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *OrgMember) HasRole() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
+func (x *OrgMember) HasJoinedViaDomain() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 5)
+}
+
+func (x *OrgMember) ClearCustomerId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_CustomerId = nil
+}
+
+func (x *OrgMember) ClearDisplayName() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_DisplayName = nil
+}
+
+func (x *OrgMember) ClearEmail() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_Email = nil
+}
+
+func (x *OrgMember) ClearOrgId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_OrgId = nil
+}
+
+func (x *OrgMember) ClearRole() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_Role = OrgRole_ORG_ROLE_UNSPECIFIED
+}
+
+func (x *OrgMember) ClearJoinedViaDomain() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 5)
+	x.xxx_hidden_JoinedViaDomain = nil
+}
+
+type OrgMember_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	CustomerId  *string
+	DisplayName *string
+	Email       *string
+	OrgId       *string
+	Role        *OrgRole
+	// The verified domain the member auto-joined through; empty otherwise.
+	JoinedViaDomain *string
+}
+
+func (b0 OrgMember_builder) Build() *OrgMember {
+	m0 := &OrgMember{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.CustomerId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 6)
+		x.xxx_hidden_CustomerId = b.CustomerId
+	}
+	if b.DisplayName != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 6)
+		x.xxx_hidden_DisplayName = b.DisplayName
+	}
+	if b.Email != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 6)
+		x.xxx_hidden_Email = b.Email
+	}
+	if b.OrgId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 6)
+		x.xxx_hidden_OrgId = b.OrgId
+	}
+	if b.Role != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 6)
+		x.xxx_hidden_Role = *b.Role
+	}
+	if b.JoinedViaDomain != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 6)
+		x.xxx_hidden_JoinedViaDomain = b.JoinedViaDomain
+	}
+	return m0
+}
+
 type OrgInvitation struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Email         *string                `protobuf:"bytes,1,opt,name=email" json:"email,omitempty"`
-	ExpiresAt     *string                `protobuf:"bytes,2,opt,name=expires_at,json=expiresAt" json:"expires_at,omitempty"`
-	Id            *string                `protobuf:"bytes,3,opt,name=id" json:"id,omitempty"`
-	OrgId         *string                `protobuf:"bytes,4,opt,name=org_id,json=orgId" json:"org_id,omitempty"`
-	Status        *InvitationStatus      `protobuf:"varint,5,opt,name=status,enum=dashboard.orgs.v1.InvitationStatus" json:"status,omitempty"`
-	Role          *OrgRole               `protobuf:"varint,6,opt,name=role,enum=dashboard.orgs.v1.OrgRole" json:"role,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Email       *string                `protobuf:"bytes,1,opt,name=email"`
+	xxx_hidden_ExpiresAt   *string                `protobuf:"bytes,2,opt,name=expires_at,json=expiresAt"`
+	xxx_hidden_Id          *string                `protobuf:"bytes,3,opt,name=id"`
+	xxx_hidden_OrgId       *string                `protobuf:"bytes,4,opt,name=org_id,json=orgId"`
+	xxx_hidden_Status      InvitationStatus       `protobuf:"varint,5,opt,name=status,enum=dashboard.orgs.v1.InvitationStatus"`
+	xxx_hidden_Role        OrgRole                `protobuf:"varint,6,opt,name=role,enum=dashboard.orgs.v1.OrgRole"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *OrgInvitation) Reset() {
@@ -404,55 +626,210 @@ func (x *OrgInvitation) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use OrgInvitation.ProtoReflect.Descriptor instead.
-func (*OrgInvitation) Descriptor() ([]byte, []int) {
-	return file_dashboard_orgs_v1_orgs_proto_rawDescGZIP(), []int{2}
-}
-
 func (x *OrgInvitation) GetEmail() string {
-	if x != nil && x.Email != nil {
-		return *x.Email
+	if x != nil {
+		if x.xxx_hidden_Email != nil {
+			return *x.xxx_hidden_Email
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *OrgInvitation) GetExpiresAt() string {
-	if x != nil && x.ExpiresAt != nil {
-		return *x.ExpiresAt
+	if x != nil {
+		if x.xxx_hidden_ExpiresAt != nil {
+			return *x.xxx_hidden_ExpiresAt
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *OrgInvitation) GetId() string {
-	if x != nil && x.Id != nil {
-		return *x.Id
+	if x != nil {
+		if x.xxx_hidden_Id != nil {
+			return *x.xxx_hidden_Id
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *OrgInvitation) GetOrgId() string {
-	if x != nil && x.OrgId != nil {
-		return *x.OrgId
+	if x != nil {
+		if x.xxx_hidden_OrgId != nil {
+			return *x.xxx_hidden_OrgId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *OrgInvitation) GetStatus() InvitationStatus {
-	if x != nil && x.Status != nil {
-		return *x.Status
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 4) {
+			return x.xxx_hidden_Status
+		}
 	}
 	return InvitationStatus_INVITATION_STATUS_UNSPECIFIED
 }
 
 func (x *OrgInvitation) GetRole() OrgRole {
-	if x != nil && x.Role != nil {
-		return *x.Role
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 5) {
+			return x.xxx_hidden_Role
+		}
 	}
 	return OrgRole_ORG_ROLE_UNSPECIFIED
 }
 
+func (x *OrgInvitation) SetEmail(v string) {
+	x.xxx_hidden_Email = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 6)
+}
+
+func (x *OrgInvitation) SetExpiresAt(v string) {
+	x.xxx_hidden_ExpiresAt = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 6)
+}
+
+func (x *OrgInvitation) SetId(v string) {
+	x.xxx_hidden_Id = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 6)
+}
+
+func (x *OrgInvitation) SetOrgId(v string) {
+	x.xxx_hidden_OrgId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 6)
+}
+
+func (x *OrgInvitation) SetStatus(v InvitationStatus) {
+	x.xxx_hidden_Status = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 6)
+}
+
+func (x *OrgInvitation) SetRole(v OrgRole) {
+	x.xxx_hidden_Role = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 6)
+}
+
+func (x *OrgInvitation) HasEmail() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *OrgInvitation) HasExpiresAt() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *OrgInvitation) HasId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *OrgInvitation) HasOrgId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *OrgInvitation) HasStatus() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
+func (x *OrgInvitation) HasRole() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 5)
+}
+
+func (x *OrgInvitation) ClearEmail() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Email = nil
+}
+
+func (x *OrgInvitation) ClearExpiresAt() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_ExpiresAt = nil
+}
+
+func (x *OrgInvitation) ClearId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_Id = nil
+}
+
+func (x *OrgInvitation) ClearOrgId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_OrgId = nil
+}
+
+func (x *OrgInvitation) ClearStatus() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_Status = InvitationStatus_INVITATION_STATUS_UNSPECIFIED
+}
+
+func (x *OrgInvitation) ClearRole() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 5)
+	x.xxx_hidden_Role = OrgRole_ORG_ROLE_UNSPECIFIED
+}
+
+type OrgInvitation_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Email     *string
+	ExpiresAt *string
+	Id        *string
+	OrgId     *string
+	Status    *InvitationStatus
+	Role      *OrgRole
+}
+
+func (b0 OrgInvitation_builder) Build() *OrgInvitation {
+	m0 := &OrgInvitation{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Email != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 6)
+		x.xxx_hidden_Email = b.Email
+	}
+	if b.ExpiresAt != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 6)
+		x.xxx_hidden_ExpiresAt = b.ExpiresAt
+	}
+	if b.Id != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 6)
+		x.xxx_hidden_Id = b.Id
+	}
+	if b.OrgId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 6)
+		x.xxx_hidden_OrgId = b.OrgId
+	}
+	if b.Status != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 6)
+		x.xxx_hidden_Status = *b.Status
+	}
+	if b.Role != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 6)
+		x.xxx_hidden_Role = *b.Role
+	}
+	return m0
+}
+
 type ListRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state         protoimpl.MessageState `protogen:"opaque.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -482,18 +859,26 @@ func (x *ListRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ListRequest.ProtoReflect.Descriptor instead.
-func (*ListRequest) Descriptor() ([]byte, []int) {
-	return file_dashboard_orgs_v1_orgs_proto_rawDescGZIP(), []int{3}
+type ListRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+}
+
+func (b0 ListRequest_builder) Build() *ListRequest {
+	m0 := &ListRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	return m0
 }
 
 type ListResponse struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	Orgs  []*Org                 `protobuf:"bytes,1,rep,name=orgs" json:"orgs,omitempty"`
-	// False when the caller's email domain restricts org creation.
-	CanCreateOrg  *bool `protobuf:"varint,2,opt,name=can_create_org,json=canCreateOrg" json:"can_create_org,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                   protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Orgs         *[]*Org                `protobuf:"bytes,1,rep,name=orgs"`
+	xxx_hidden_CanCreateOrg bool                   `protobuf:"varint,2,opt,name=can_create_org,json=canCreateOrg"`
+	XXX_raceDetectHookData  protoimpl.RaceDetectHookData
+	XXX_presence            [1]uint32
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
 }
 
 func (x *ListResponse) Reset() {
@@ -521,30 +906,70 @@ func (x *ListResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ListResponse.ProtoReflect.Descriptor instead.
-func (*ListResponse) Descriptor() ([]byte, []int) {
-	return file_dashboard_orgs_v1_orgs_proto_rawDescGZIP(), []int{4}
-}
-
 func (x *ListResponse) GetOrgs() []*Org {
 	if x != nil {
-		return x.Orgs
+		if x.xxx_hidden_Orgs != nil {
+			return *x.xxx_hidden_Orgs
+		}
 	}
 	return nil
 }
 
 func (x *ListResponse) GetCanCreateOrg() bool {
-	if x != nil && x.CanCreateOrg != nil {
-		return *x.CanCreateOrg
+	if x != nil {
+		return x.xxx_hidden_CanCreateOrg
 	}
 	return false
 }
 
+func (x *ListResponse) SetOrgs(v []*Org) {
+	x.xxx_hidden_Orgs = &v
+}
+
+func (x *ListResponse) SetCanCreateOrg(v bool) {
+	x.xxx_hidden_CanCreateOrg = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *ListResponse) HasCanCreateOrg() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *ListResponse) ClearCanCreateOrg() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_CanCreateOrg = false
+}
+
+type ListResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Orgs []*Org
+	// False when the caller's email domain restricts org creation.
+	CanCreateOrg *bool
+}
+
+func (b0 ListResponse_builder) Build() *ListResponse {
+	m0 := &ListResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Orgs = &b.Orgs
+	if b.CanCreateOrg != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_CanCreateOrg = *b.CanCreateOrg
+	}
+	return m0
+}
+
 type GetRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	OrgId         *string                `protobuf:"bytes,1,opt,name=org_id,json=orgId" json:"org_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_OrgId       *string                `protobuf:"bytes,1,opt,name=org_id,json=orgId"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *GetRequest) Reset() {
@@ -572,23 +997,55 @@ func (x *GetRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use GetRequest.ProtoReflect.Descriptor instead.
-func (*GetRequest) Descriptor() ([]byte, []int) {
-	return file_dashboard_orgs_v1_orgs_proto_rawDescGZIP(), []int{5}
-}
-
 func (x *GetRequest) GetOrgId() string {
-	if x != nil && x.OrgId != nil {
-		return *x.OrgId
+	if x != nil {
+		if x.xxx_hidden_OrgId != nil {
+			return *x.xxx_hidden_OrgId
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *GetRequest) SetOrgId(v string) {
+	x.xxx_hidden_OrgId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 1)
+}
+
+func (x *GetRequest) HasOrgId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *GetRequest) ClearOrgId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_OrgId = nil
+}
+
+type GetRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	OrgId *string
+}
+
+func (b0 GetRequest_builder) Build() *GetRequest {
+	m0 := &GetRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.OrgId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 1)
+		x.xxx_hidden_OrgId = b.OrgId
+	}
+	return m0
+}
+
 type GetResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Org           *Org                   `protobuf:"bytes,1,opt,name=org" json:"org,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state          protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Org *Org                   `protobuf:"bytes,1,opt,name=org"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *GetResponse) Reset() {
@@ -616,24 +1073,50 @@ func (x *GetResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use GetResponse.ProtoReflect.Descriptor instead.
-func (*GetResponse) Descriptor() ([]byte, []int) {
-	return file_dashboard_orgs_v1_orgs_proto_rawDescGZIP(), []int{6}
-}
-
 func (x *GetResponse) GetOrg() *Org {
 	if x != nil {
-		return x.Org
+		return x.xxx_hidden_Org
 	}
 	return nil
 }
 
+func (x *GetResponse) SetOrg(v *Org) {
+	x.xxx_hidden_Org = v
+}
+
+func (x *GetResponse) HasOrg() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Org != nil
+}
+
+func (x *GetResponse) ClearOrg() {
+	x.xxx_hidden_Org = nil
+}
+
+type GetResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Org *Org
+}
+
+func (b0 GetResponse_builder) Build() *GetResponse {
+	m0 := &GetResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Org = b.Org
+	return m0
+}
+
 type UpdateDisplayNameRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	DisplayName   *string                `protobuf:"bytes,1,opt,name=display_name,json=displayName" json:"display_name,omitempty"`
-	OrgId         *string                `protobuf:"bytes,2,opt,name=org_id,json=orgId" json:"org_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_DisplayName *string                `protobuf:"bytes,1,opt,name=display_name,json=displayName"`
+	xxx_hidden_OrgId       *string                `protobuf:"bytes,2,opt,name=org_id,json=orgId"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *UpdateDisplayNameRequest) Reset() {
@@ -661,30 +1144,87 @@ func (x *UpdateDisplayNameRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use UpdateDisplayNameRequest.ProtoReflect.Descriptor instead.
-func (*UpdateDisplayNameRequest) Descriptor() ([]byte, []int) {
-	return file_dashboard_orgs_v1_orgs_proto_rawDescGZIP(), []int{7}
-}
-
 func (x *UpdateDisplayNameRequest) GetDisplayName() string {
-	if x != nil && x.DisplayName != nil {
-		return *x.DisplayName
+	if x != nil {
+		if x.xxx_hidden_DisplayName != nil {
+			return *x.xxx_hidden_DisplayName
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *UpdateDisplayNameRequest) GetOrgId() string {
-	if x != nil && x.OrgId != nil {
-		return *x.OrgId
+	if x != nil {
+		if x.xxx_hidden_OrgId != nil {
+			return *x.xxx_hidden_OrgId
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *UpdateDisplayNameRequest) SetDisplayName(v string) {
+	x.xxx_hidden_DisplayName = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *UpdateDisplayNameRequest) SetOrgId(v string) {
+	x.xxx_hidden_OrgId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *UpdateDisplayNameRequest) HasDisplayName() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *UpdateDisplayNameRequest) HasOrgId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *UpdateDisplayNameRequest) ClearDisplayName() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_DisplayName = nil
+}
+
+func (x *UpdateDisplayNameRequest) ClearOrgId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_OrgId = nil
+}
+
+type UpdateDisplayNameRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	DisplayName *string
+	OrgId       *string
+}
+
+func (b0 UpdateDisplayNameRequest_builder) Build() *UpdateDisplayNameRequest {
+	m0 := &UpdateDisplayNameRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.DisplayName != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_DisplayName = b.DisplayName
+	}
+	if b.OrgId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_OrgId = b.OrgId
+	}
+	return m0
+}
+
 type UpdateDisplayNameResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Org           *Org                   `protobuf:"bytes,1,opt,name=org" json:"org,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state          protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Org *Org                   `protobuf:"bytes,1,opt,name=org"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *UpdateDisplayNameResponse) Reset() {
@@ -712,23 +1252,49 @@ func (x *UpdateDisplayNameResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use UpdateDisplayNameResponse.ProtoReflect.Descriptor instead.
-func (*UpdateDisplayNameResponse) Descriptor() ([]byte, []int) {
-	return file_dashboard_orgs_v1_orgs_proto_rawDescGZIP(), []int{8}
-}
-
 func (x *UpdateDisplayNameResponse) GetOrg() *Org {
 	if x != nil {
-		return x.Org
+		return x.xxx_hidden_Org
 	}
 	return nil
 }
 
+func (x *UpdateDisplayNameResponse) SetOrg(v *Org) {
+	x.xxx_hidden_Org = v
+}
+
+func (x *UpdateDisplayNameResponse) HasOrg() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Org != nil
+}
+
+func (x *UpdateDisplayNameResponse) ClearOrg() {
+	x.xxx_hidden_Org = nil
+}
+
+type UpdateDisplayNameResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Org *Org
+}
+
+func (b0 UpdateDisplayNameResponse_builder) Build() *UpdateDisplayNameResponse {
+	m0 := &UpdateDisplayNameResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Org = b.Org
+	return m0
+}
+
 type ListMembersRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	OrgId         *string                `protobuf:"bytes,1,opt,name=org_id,json=orgId" json:"org_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_OrgId       *string                `protobuf:"bytes,1,opt,name=org_id,json=orgId"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *ListMembersRequest) Reset() {
@@ -756,23 +1322,55 @@ func (x *ListMembersRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ListMembersRequest.ProtoReflect.Descriptor instead.
-func (*ListMembersRequest) Descriptor() ([]byte, []int) {
-	return file_dashboard_orgs_v1_orgs_proto_rawDescGZIP(), []int{9}
-}
-
 func (x *ListMembersRequest) GetOrgId() string {
-	if x != nil && x.OrgId != nil {
-		return *x.OrgId
+	if x != nil {
+		if x.xxx_hidden_OrgId != nil {
+			return *x.xxx_hidden_OrgId
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *ListMembersRequest) SetOrgId(v string) {
+	x.xxx_hidden_OrgId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 1)
+}
+
+func (x *ListMembersRequest) HasOrgId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *ListMembersRequest) ClearOrgId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_OrgId = nil
+}
+
+type ListMembersRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	OrgId *string
+}
+
+func (b0 ListMembersRequest_builder) Build() *ListMembersRequest {
+	m0 := &ListMembersRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.OrgId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 1)
+		x.xxx_hidden_OrgId = b.OrgId
+	}
+	return m0
+}
+
 type ListMembersResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Members       []*OrgMember           `protobuf:"bytes,1,rep,name=members" json:"members,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state              protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Members *[]*OrgMember          `protobuf:"bytes,1,rep,name=members"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *ListMembersResponse) Reset() {
@@ -800,24 +1398,41 @@ func (x *ListMembersResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ListMembersResponse.ProtoReflect.Descriptor instead.
-func (*ListMembersResponse) Descriptor() ([]byte, []int) {
-	return file_dashboard_orgs_v1_orgs_proto_rawDescGZIP(), []int{10}
-}
-
 func (x *ListMembersResponse) GetMembers() []*OrgMember {
 	if x != nil {
-		return x.Members
+		if x.xxx_hidden_Members != nil {
+			return *x.xxx_hidden_Members
+		}
 	}
 	return nil
 }
 
+func (x *ListMembersResponse) SetMembers(v []*OrgMember) {
+	x.xxx_hidden_Members = &v
+}
+
+type ListMembersResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Members []*OrgMember
+}
+
+func (b0 ListMembersResponse_builder) Build() *ListMembersResponse {
+	m0 := &ListMembersResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Members = &b.Members
+	return m0
+}
+
 type RemoveMemberRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	CustomerId    *string                `protobuf:"bytes,1,opt,name=customer_id,json=customerId" json:"customer_id,omitempty"`
-	OrgId         *string                `protobuf:"bytes,2,opt,name=org_id,json=orgId" json:"org_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_CustomerId  *string                `protobuf:"bytes,1,opt,name=customer_id,json=customerId"`
+	xxx_hidden_OrgId       *string                `protobuf:"bytes,2,opt,name=org_id,json=orgId"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *RemoveMemberRequest) Reset() {
@@ -845,27 +1460,84 @@ func (x *RemoveMemberRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use RemoveMemberRequest.ProtoReflect.Descriptor instead.
-func (*RemoveMemberRequest) Descriptor() ([]byte, []int) {
-	return file_dashboard_orgs_v1_orgs_proto_rawDescGZIP(), []int{11}
-}
-
 func (x *RemoveMemberRequest) GetCustomerId() string {
-	if x != nil && x.CustomerId != nil {
-		return *x.CustomerId
+	if x != nil {
+		if x.xxx_hidden_CustomerId != nil {
+			return *x.xxx_hidden_CustomerId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *RemoveMemberRequest) GetOrgId() string {
-	if x != nil && x.OrgId != nil {
-		return *x.OrgId
+	if x != nil {
+		if x.xxx_hidden_OrgId != nil {
+			return *x.xxx_hidden_OrgId
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *RemoveMemberRequest) SetCustomerId(v string) {
+	x.xxx_hidden_CustomerId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *RemoveMemberRequest) SetOrgId(v string) {
+	x.xxx_hidden_OrgId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *RemoveMemberRequest) HasCustomerId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *RemoveMemberRequest) HasOrgId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *RemoveMemberRequest) ClearCustomerId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_CustomerId = nil
+}
+
+func (x *RemoveMemberRequest) ClearOrgId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_OrgId = nil
+}
+
+type RemoveMemberRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	CustomerId *string
+	OrgId      *string
+}
+
+func (b0 RemoveMemberRequest_builder) Build() *RemoveMemberRequest {
+	m0 := &RemoveMemberRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.CustomerId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_CustomerId = b.CustomerId
+	}
+	if b.OrgId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_OrgId = b.OrgId
+	}
+	return m0
+}
+
 type RemoveMemberResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state         protoimpl.MessageState `protogen:"opaque.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -895,19 +1567,27 @@ func (x *RemoveMemberResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use RemoveMemberResponse.ProtoReflect.Descriptor instead.
-func (*RemoveMemberResponse) Descriptor() ([]byte, []int) {
-	return file_dashboard_orgs_v1_orgs_proto_rawDescGZIP(), []int{12}
+type RemoveMemberResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+}
+
+func (b0 RemoveMemberResponse_builder) Build() *RemoveMemberResponse {
+	m0 := &RemoveMemberResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	return m0
 }
 
 type InviteMemberRequest struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	Email *string                `protobuf:"bytes,1,opt,name=email" json:"email,omitempty"`
-	OrgId *string                `protobuf:"bytes,2,opt,name=org_id,json=orgId" json:"org_id,omitempty"`
-	// Optional; when omitted/UNSPECIFIED the invite is issued for ORG_ROLE_MEMBER.
-	Role          *OrgRole `protobuf:"varint,3,opt,name=role,enum=dashboard.orgs.v1.OrgRole" json:"role,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Email       *string                `protobuf:"bytes,1,opt,name=email"`
+	xxx_hidden_OrgId       *string                `protobuf:"bytes,2,opt,name=org_id,json=orgId"`
+	xxx_hidden_Role        OrgRole                `protobuf:"varint,3,opt,name=role,enum=dashboard.orgs.v1.OrgRole"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *InviteMemberRequest) Reset() {
@@ -935,37 +1615,119 @@ func (x *InviteMemberRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use InviteMemberRequest.ProtoReflect.Descriptor instead.
-func (*InviteMemberRequest) Descriptor() ([]byte, []int) {
-	return file_dashboard_orgs_v1_orgs_proto_rawDescGZIP(), []int{13}
-}
-
 func (x *InviteMemberRequest) GetEmail() string {
-	if x != nil && x.Email != nil {
-		return *x.Email
+	if x != nil {
+		if x.xxx_hidden_Email != nil {
+			return *x.xxx_hidden_Email
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *InviteMemberRequest) GetOrgId() string {
-	if x != nil && x.OrgId != nil {
-		return *x.OrgId
+	if x != nil {
+		if x.xxx_hidden_OrgId != nil {
+			return *x.xxx_hidden_OrgId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *InviteMemberRequest) GetRole() OrgRole {
-	if x != nil && x.Role != nil {
-		return *x.Role
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 2) {
+			return x.xxx_hidden_Role
+		}
 	}
 	return OrgRole_ORG_ROLE_UNSPECIFIED
 }
 
+func (x *InviteMemberRequest) SetEmail(v string) {
+	x.xxx_hidden_Email = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
+}
+
+func (x *InviteMemberRequest) SetOrgId(v string) {
+	x.xxx_hidden_OrgId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+}
+
+func (x *InviteMemberRequest) SetRole(v OrgRole) {
+	x.xxx_hidden_Role = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 3)
+}
+
+func (x *InviteMemberRequest) HasEmail() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *InviteMemberRequest) HasOrgId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *InviteMemberRequest) HasRole() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *InviteMemberRequest) ClearEmail() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Email = nil
+}
+
+func (x *InviteMemberRequest) ClearOrgId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_OrgId = nil
+}
+
+func (x *InviteMemberRequest) ClearRole() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_Role = OrgRole_ORG_ROLE_UNSPECIFIED
+}
+
+type InviteMemberRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Email *string
+	OrgId *string
+	// Optional; when omitted/UNSPECIFIED the invite is issued for ORG_ROLE_MEMBER.
+	Role *OrgRole
+}
+
+func (b0 InviteMemberRequest_builder) Build() *InviteMemberRequest {
+	m0 := &InviteMemberRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Email != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
+		x.xxx_hidden_Email = b.Email
+	}
+	if b.OrgId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
+		x.xxx_hidden_OrgId = b.OrgId
+	}
+	if b.Role != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 3)
+		x.xxx_hidden_Role = *b.Role
+	}
+	return m0
+}
+
 type InviteMemberResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Invitation    *OrgInvitation         `protobuf:"bytes,1,opt,name=invitation" json:"invitation,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                 protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Invitation *OrgInvitation         `protobuf:"bytes,1,opt,name=invitation"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
 }
 
 func (x *InviteMemberResponse) Reset() {
@@ -993,24 +1755,50 @@ func (x *InviteMemberResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use InviteMemberResponse.ProtoReflect.Descriptor instead.
-func (*InviteMemberResponse) Descriptor() ([]byte, []int) {
-	return file_dashboard_orgs_v1_orgs_proto_rawDescGZIP(), []int{14}
-}
-
 func (x *InviteMemberResponse) GetInvitation() *OrgInvitation {
 	if x != nil {
-		return x.Invitation
+		return x.xxx_hidden_Invitation
 	}
 	return nil
 }
 
+func (x *InviteMemberResponse) SetInvitation(v *OrgInvitation) {
+	x.xxx_hidden_Invitation = v
+}
+
+func (x *InviteMemberResponse) HasInvitation() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Invitation != nil
+}
+
+func (x *InviteMemberResponse) ClearInvitation() {
+	x.xxx_hidden_Invitation = nil
+}
+
+type InviteMemberResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Invitation *OrgInvitation
+}
+
+func (b0 InviteMemberResponse_builder) Build() *InviteMemberResponse {
+	m0 := &InviteMemberResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Invitation = b.Invitation
+	return m0
+}
+
 type ResendInviteRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	InvitationId  *string                `protobuf:"bytes,1,opt,name=invitation_id,json=invitationId" json:"invitation_id,omitempty"`
-	OrgId         *string                `protobuf:"bytes,2,opt,name=org_id,json=orgId" json:"org_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                   protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_InvitationId *string                `protobuf:"bytes,1,opt,name=invitation_id,json=invitationId"`
+	xxx_hidden_OrgId        *string                `protobuf:"bytes,2,opt,name=org_id,json=orgId"`
+	XXX_raceDetectHookData  protoimpl.RaceDetectHookData
+	XXX_presence            [1]uint32
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
 }
 
 func (x *ResendInviteRequest) Reset() {
@@ -1038,30 +1826,87 @@ func (x *ResendInviteRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ResendInviteRequest.ProtoReflect.Descriptor instead.
-func (*ResendInviteRequest) Descriptor() ([]byte, []int) {
-	return file_dashboard_orgs_v1_orgs_proto_rawDescGZIP(), []int{15}
-}
-
 func (x *ResendInviteRequest) GetInvitationId() string {
-	if x != nil && x.InvitationId != nil {
-		return *x.InvitationId
+	if x != nil {
+		if x.xxx_hidden_InvitationId != nil {
+			return *x.xxx_hidden_InvitationId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ResendInviteRequest) GetOrgId() string {
-	if x != nil && x.OrgId != nil {
-		return *x.OrgId
+	if x != nil {
+		if x.xxx_hidden_OrgId != nil {
+			return *x.xxx_hidden_OrgId
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *ResendInviteRequest) SetInvitationId(v string) {
+	x.xxx_hidden_InvitationId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *ResendInviteRequest) SetOrgId(v string) {
+	x.xxx_hidden_OrgId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *ResendInviteRequest) HasInvitationId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *ResendInviteRequest) HasOrgId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *ResendInviteRequest) ClearInvitationId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_InvitationId = nil
+}
+
+func (x *ResendInviteRequest) ClearOrgId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_OrgId = nil
+}
+
+type ResendInviteRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	InvitationId *string
+	OrgId        *string
+}
+
+func (b0 ResendInviteRequest_builder) Build() *ResendInviteRequest {
+	m0 := &ResendInviteRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.InvitationId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_InvitationId = b.InvitationId
+	}
+	if b.OrgId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_OrgId = b.OrgId
+	}
+	return m0
+}
+
 type ResendInviteResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Invitation    *OrgInvitation         `protobuf:"bytes,1,opt,name=invitation" json:"invitation,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                 protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Invitation *OrgInvitation         `protobuf:"bytes,1,opt,name=invitation"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
 }
 
 func (x *ResendInviteResponse) Reset() {
@@ -1089,24 +1934,50 @@ func (x *ResendInviteResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ResendInviteResponse.ProtoReflect.Descriptor instead.
-func (*ResendInviteResponse) Descriptor() ([]byte, []int) {
-	return file_dashboard_orgs_v1_orgs_proto_rawDescGZIP(), []int{16}
-}
-
 func (x *ResendInviteResponse) GetInvitation() *OrgInvitation {
 	if x != nil {
-		return x.Invitation
+		return x.xxx_hidden_Invitation
 	}
 	return nil
 }
 
+func (x *ResendInviteResponse) SetInvitation(v *OrgInvitation) {
+	x.xxx_hidden_Invitation = v
+}
+
+func (x *ResendInviteResponse) HasInvitation() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Invitation != nil
+}
+
+func (x *ResendInviteResponse) ClearInvitation() {
+	x.xxx_hidden_Invitation = nil
+}
+
+type ResendInviteResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Invitation *OrgInvitation
+}
+
+func (b0 ResendInviteResponse_builder) Build() *ResendInviteResponse {
+	m0 := &ResendInviteResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Invitation = b.Invitation
+	return m0
+}
+
 type RevokeInviteRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	InvitationId  *string                `protobuf:"bytes,1,opt,name=invitation_id,json=invitationId" json:"invitation_id,omitempty"`
-	OrgId         *string                `protobuf:"bytes,2,opt,name=org_id,json=orgId" json:"org_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                   protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_InvitationId *string                `protobuf:"bytes,1,opt,name=invitation_id,json=invitationId"`
+	xxx_hidden_OrgId        *string                `protobuf:"bytes,2,opt,name=org_id,json=orgId"`
+	XXX_raceDetectHookData  protoimpl.RaceDetectHookData
+	XXX_presence            [1]uint32
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
 }
 
 func (x *RevokeInviteRequest) Reset() {
@@ -1134,27 +2005,84 @@ func (x *RevokeInviteRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use RevokeInviteRequest.ProtoReflect.Descriptor instead.
-func (*RevokeInviteRequest) Descriptor() ([]byte, []int) {
-	return file_dashboard_orgs_v1_orgs_proto_rawDescGZIP(), []int{17}
-}
-
 func (x *RevokeInviteRequest) GetInvitationId() string {
-	if x != nil && x.InvitationId != nil {
-		return *x.InvitationId
+	if x != nil {
+		if x.xxx_hidden_InvitationId != nil {
+			return *x.xxx_hidden_InvitationId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *RevokeInviteRequest) GetOrgId() string {
-	if x != nil && x.OrgId != nil {
-		return *x.OrgId
+	if x != nil {
+		if x.xxx_hidden_OrgId != nil {
+			return *x.xxx_hidden_OrgId
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *RevokeInviteRequest) SetInvitationId(v string) {
+	x.xxx_hidden_InvitationId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *RevokeInviteRequest) SetOrgId(v string) {
+	x.xxx_hidden_OrgId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *RevokeInviteRequest) HasInvitationId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *RevokeInviteRequest) HasOrgId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *RevokeInviteRequest) ClearInvitationId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_InvitationId = nil
+}
+
+func (x *RevokeInviteRequest) ClearOrgId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_OrgId = nil
+}
+
+type RevokeInviteRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	InvitationId *string
+	OrgId        *string
+}
+
+func (b0 RevokeInviteRequest_builder) Build() *RevokeInviteRequest {
+	m0 := &RevokeInviteRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.InvitationId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_InvitationId = b.InvitationId
+	}
+	if b.OrgId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_OrgId = b.OrgId
+	}
+	return m0
+}
+
 type RevokeInviteResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state         protoimpl.MessageState `protogen:"opaque.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1184,16 +2112,25 @@ func (x *RevokeInviteResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use RevokeInviteResponse.ProtoReflect.Descriptor instead.
-func (*RevokeInviteResponse) Descriptor() ([]byte, []int) {
-	return file_dashboard_orgs_v1_orgs_proto_rawDescGZIP(), []int{18}
+type RevokeInviteResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+}
+
+func (b0 RevokeInviteResponse_builder) Build() *RevokeInviteResponse {
+	m0 := &RevokeInviteResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	return m0
 }
 
 type ListInvitationsRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	OrgId         *string                `protobuf:"bytes,1,opt,name=org_id,json=orgId" json:"org_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_OrgId       *string                `protobuf:"bytes,1,opt,name=org_id,json=orgId"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *ListInvitationsRequest) Reset() {
@@ -1221,23 +2158,55 @@ func (x *ListInvitationsRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ListInvitationsRequest.ProtoReflect.Descriptor instead.
-func (*ListInvitationsRequest) Descriptor() ([]byte, []int) {
-	return file_dashboard_orgs_v1_orgs_proto_rawDescGZIP(), []int{19}
-}
-
 func (x *ListInvitationsRequest) GetOrgId() string {
-	if x != nil && x.OrgId != nil {
-		return *x.OrgId
+	if x != nil {
+		if x.xxx_hidden_OrgId != nil {
+			return *x.xxx_hidden_OrgId
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *ListInvitationsRequest) SetOrgId(v string) {
+	x.xxx_hidden_OrgId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 1)
+}
+
+func (x *ListInvitationsRequest) HasOrgId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *ListInvitationsRequest) ClearOrgId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_OrgId = nil
+}
+
+type ListInvitationsRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	OrgId *string
+}
+
+func (b0 ListInvitationsRequest_builder) Build() *ListInvitationsRequest {
+	m0 := &ListInvitationsRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.OrgId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 1)
+		x.xxx_hidden_OrgId = b.OrgId
+	}
+	return m0
+}
+
 type ListInvitationsResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Invitations   []*OrgInvitation       `protobuf:"bytes,1,rep,name=invitations" json:"invitations,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Invitations *[]*OrgInvitation      `protobuf:"bytes,1,rep,name=invitations"`
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *ListInvitationsResponse) Reset() {
@@ -1265,26 +2234,41 @@ func (x *ListInvitationsResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ListInvitationsResponse.ProtoReflect.Descriptor instead.
-func (*ListInvitationsResponse) Descriptor() ([]byte, []int) {
-	return file_dashboard_orgs_v1_orgs_proto_rawDescGZIP(), []int{20}
-}
-
 func (x *ListInvitationsResponse) GetInvitations() []*OrgInvitation {
 	if x != nil {
-		return x.Invitations
+		if x.xxx_hidden_Invitations != nil {
+			return *x.xxx_hidden_Invitations
+		}
 	}
 	return nil
 }
 
+func (x *ListInvitationsResponse) SetInvitations(v []*OrgInvitation) {
+	x.xxx_hidden_Invitations = &v
+}
+
+type ListInvitationsResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Invitations []*OrgInvitation
+}
+
+func (b0 ListInvitationsResponse_builder) Build() *ListInvitationsResponse {
+	m0 := &ListInvitationsResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Invitations = &b.Invitations
+	return m0
+}
+
 type CreateRequest struct {
-	state       protoimpl.MessageState `protogen:"open.v1"`
-	DisplayName *string                `protobuf:"bytes,1,opt,name=display_name,json=displayName" json:"display_name,omitempty"`
-	// Optional IANA timezone captured from the creator's browser, stored on the org's default project.
-	// Empty means UTC, and a zone the server doesn't know is stored as UTC rather than rejected.
-	ReportingTimezone *string `protobuf:"bytes,2,opt,name=reporting_timezone,json=reportingTimezone" json:"reporting_timezone,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	state                        protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_DisplayName       *string                `protobuf:"bytes,1,opt,name=display_name,json=displayName"`
+	xxx_hidden_ReportingTimezone *string                `protobuf:"bytes,2,opt,name=reporting_timezone,json=reportingTimezone"`
+	XXX_raceDetectHookData       protoimpl.RaceDetectHookData
+	XXX_presence                 [1]uint32
+	unknownFields                protoimpl.UnknownFields
+	sizeCache                    protoimpl.SizeCache
 }
 
 func (x *CreateRequest) Reset() {
@@ -1312,30 +2296,89 @@ func (x *CreateRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use CreateRequest.ProtoReflect.Descriptor instead.
-func (*CreateRequest) Descriptor() ([]byte, []int) {
-	return file_dashboard_orgs_v1_orgs_proto_rawDescGZIP(), []int{21}
-}
-
 func (x *CreateRequest) GetDisplayName() string {
-	if x != nil && x.DisplayName != nil {
-		return *x.DisplayName
+	if x != nil {
+		if x.xxx_hidden_DisplayName != nil {
+			return *x.xxx_hidden_DisplayName
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *CreateRequest) GetReportingTimezone() string {
-	if x != nil && x.ReportingTimezone != nil {
-		return *x.ReportingTimezone
+	if x != nil {
+		if x.xxx_hidden_ReportingTimezone != nil {
+			return *x.xxx_hidden_ReportingTimezone
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *CreateRequest) SetDisplayName(v string) {
+	x.xxx_hidden_DisplayName = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *CreateRequest) SetReportingTimezone(v string) {
+	x.xxx_hidden_ReportingTimezone = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *CreateRequest) HasDisplayName() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *CreateRequest) HasReportingTimezone() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *CreateRequest) ClearDisplayName() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_DisplayName = nil
+}
+
+func (x *CreateRequest) ClearReportingTimezone() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_ReportingTimezone = nil
+}
+
+type CreateRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	DisplayName *string
+	// Optional IANA timezone captured from the creator's browser, stored on the org's default project.
+	// Empty means UTC, and a zone the server doesn't know is stored as UTC rather than rejected.
+	ReportingTimezone *string
+}
+
+func (b0 CreateRequest_builder) Build() *CreateRequest {
+	m0 := &CreateRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.DisplayName != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_DisplayName = b.DisplayName
+	}
+	if b.ReportingTimezone != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_ReportingTimezone = b.ReportingTimezone
+	}
+	return m0
+}
+
 type CreateResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Org           *Org                   `protobuf:"bytes,1,opt,name=org" json:"org,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state          protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Org *Org                   `protobuf:"bytes,1,opt,name=org"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *CreateResponse) Reset() {
@@ -1363,23 +2406,49 @@ func (x *CreateResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use CreateResponse.ProtoReflect.Descriptor instead.
-func (*CreateResponse) Descriptor() ([]byte, []int) {
-	return file_dashboard_orgs_v1_orgs_proto_rawDescGZIP(), []int{22}
-}
-
 func (x *CreateResponse) GetOrg() *Org {
 	if x != nil {
-		return x.Org
+		return x.xxx_hidden_Org
 	}
 	return nil
 }
 
+func (x *CreateResponse) SetOrg(v *Org) {
+	x.xxx_hidden_Org = v
+}
+
+func (x *CreateResponse) HasOrg() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Org != nil
+}
+
+func (x *CreateResponse) ClearOrg() {
+	x.xxx_hidden_Org = nil
+}
+
+type CreateResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Org *Org
+}
+
+func (b0 CreateResponse_builder) Build() *CreateResponse {
+	m0 := &CreateResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Org = b.Org
+	return m0
+}
+
 type LeaveRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	OrgId         *string                `protobuf:"bytes,1,opt,name=org_id,json=orgId" json:"org_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_OrgId       *string                `protobuf:"bytes,1,opt,name=org_id,json=orgId"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *LeaveRequest) Reset() {
@@ -1407,20 +2476,52 @@ func (x *LeaveRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use LeaveRequest.ProtoReflect.Descriptor instead.
-func (*LeaveRequest) Descriptor() ([]byte, []int) {
-	return file_dashboard_orgs_v1_orgs_proto_rawDescGZIP(), []int{23}
-}
-
 func (x *LeaveRequest) GetOrgId() string {
-	if x != nil && x.OrgId != nil {
-		return *x.OrgId
+	if x != nil {
+		if x.xxx_hidden_OrgId != nil {
+			return *x.xxx_hidden_OrgId
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *LeaveRequest) SetOrgId(v string) {
+	x.xxx_hidden_OrgId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 1)
+}
+
+func (x *LeaveRequest) HasOrgId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *LeaveRequest) ClearOrgId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_OrgId = nil
+}
+
+type LeaveRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	OrgId *string
+}
+
+func (b0 LeaveRequest_builder) Build() *LeaveRequest {
+	m0 := &LeaveRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.OrgId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 1)
+		x.xxx_hidden_OrgId = b.OrgId
+	}
+	return m0
+}
+
 type LeaveResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state         protoimpl.MessageState `protogen:"opaque.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1450,18 +2551,27 @@ func (x *LeaveResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use LeaveResponse.ProtoReflect.Descriptor instead.
-func (*LeaveResponse) Descriptor() ([]byte, []int) {
-	return file_dashboard_orgs_v1_orgs_proto_rawDescGZIP(), []int{24}
+type LeaveResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+}
+
+func (b0 LeaveResponse_builder) Build() *LeaveResponse {
+	m0 := &LeaveResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	return m0
 }
 
 type UpdateMemberRoleRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	OrgId         *string                `protobuf:"bytes,1,opt,name=org_id,json=orgId" json:"org_id,omitempty"`
-	CustomerId    *string                `protobuf:"bytes,2,opt,name=customer_id,json=customerId" json:"customer_id,omitempty"`
-	Role          *OrgRole               `protobuf:"varint,3,opt,name=role,enum=dashboard.orgs.v1.OrgRole" json:"role,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_OrgId       *string                `protobuf:"bytes,1,opt,name=org_id,json=orgId"`
+	xxx_hidden_CustomerId  *string                `protobuf:"bytes,2,opt,name=customer_id,json=customerId"`
+	xxx_hidden_Role        OrgRole                `protobuf:"varint,3,opt,name=role,enum=dashboard.orgs.v1.OrgRole"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *UpdateMemberRoleRequest) Reset() {
@@ -1489,37 +2599,118 @@ func (x *UpdateMemberRoleRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use UpdateMemberRoleRequest.ProtoReflect.Descriptor instead.
-func (*UpdateMemberRoleRequest) Descriptor() ([]byte, []int) {
-	return file_dashboard_orgs_v1_orgs_proto_rawDescGZIP(), []int{25}
-}
-
 func (x *UpdateMemberRoleRequest) GetOrgId() string {
-	if x != nil && x.OrgId != nil {
-		return *x.OrgId
+	if x != nil {
+		if x.xxx_hidden_OrgId != nil {
+			return *x.xxx_hidden_OrgId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *UpdateMemberRoleRequest) GetCustomerId() string {
-	if x != nil && x.CustomerId != nil {
-		return *x.CustomerId
+	if x != nil {
+		if x.xxx_hidden_CustomerId != nil {
+			return *x.xxx_hidden_CustomerId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *UpdateMemberRoleRequest) GetRole() OrgRole {
-	if x != nil && x.Role != nil {
-		return *x.Role
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 2) {
+			return x.xxx_hidden_Role
+		}
 	}
 	return OrgRole_ORG_ROLE_UNSPECIFIED
 }
 
+func (x *UpdateMemberRoleRequest) SetOrgId(v string) {
+	x.xxx_hidden_OrgId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
+}
+
+func (x *UpdateMemberRoleRequest) SetCustomerId(v string) {
+	x.xxx_hidden_CustomerId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+}
+
+func (x *UpdateMemberRoleRequest) SetRole(v OrgRole) {
+	x.xxx_hidden_Role = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 3)
+}
+
+func (x *UpdateMemberRoleRequest) HasOrgId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *UpdateMemberRoleRequest) HasCustomerId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *UpdateMemberRoleRequest) HasRole() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *UpdateMemberRoleRequest) ClearOrgId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_OrgId = nil
+}
+
+func (x *UpdateMemberRoleRequest) ClearCustomerId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_CustomerId = nil
+}
+
+func (x *UpdateMemberRoleRequest) ClearRole() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_Role = OrgRole_ORG_ROLE_UNSPECIFIED
+}
+
+type UpdateMemberRoleRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	OrgId      *string
+	CustomerId *string
+	Role       *OrgRole
+}
+
+func (b0 UpdateMemberRoleRequest_builder) Build() *UpdateMemberRoleRequest {
+	m0 := &UpdateMemberRoleRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.OrgId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
+		x.xxx_hidden_OrgId = b.OrgId
+	}
+	if b.CustomerId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
+		x.xxx_hidden_CustomerId = b.CustomerId
+	}
+	if b.Role != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 3)
+		x.xxx_hidden_Role = *b.Role
+	}
+	return m0
+}
+
 type UpdateMemberRoleResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Member        *OrgMember             `protobuf:"bytes,1,opt,name=member" json:"member,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state             protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Member *OrgMember             `protobuf:"bytes,1,opt,name=member"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *UpdateMemberRoleResponse) Reset() {
@@ -1547,49 +2738,61 @@ func (x *UpdateMemberRoleResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use UpdateMemberRoleResponse.ProtoReflect.Descriptor instead.
-func (*UpdateMemberRoleResponse) Descriptor() ([]byte, []int) {
-	return file_dashboard_orgs_v1_orgs_proto_rawDescGZIP(), []int{26}
-}
-
 func (x *UpdateMemberRoleResponse) GetMember() *OrgMember {
 	if x != nil {
-		return x.Member
+		return x.xxx_hidden_Member
 	}
 	return nil
 }
 
+func (x *UpdateMemberRoleResponse) SetMember(v *OrgMember) {
+	x.xxx_hidden_Member = v
+}
+
+func (x *UpdateMemberRoleResponse) HasMember() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Member != nil
+}
+
+func (x *UpdateMemberRoleResponse) ClearMember() {
+	x.xxx_hidden_Member = nil
+}
+
+type UpdateMemberRoleResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Member *OrgMember
+}
+
+func (b0 UpdateMemberRoleResponse_builder) Build() *UpdateMemberRoleResponse {
+	m0 := &UpdateMemberRoleResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Member = b.Member
+	return m0
+}
+
 type OrgDomain struct {
-	state  protoimpl.MessageState `protogen:"open.v1"`
-	Id     *string                `protobuf:"bytes,1,opt,name=id" json:"id,omitempty"`
-	Domain *string                `protobuf:"bytes,2,opt,name=domain" json:"domain,omitempty"`
-	Status *DomainStatus          `protobuf:"varint,3,opt,name=status,enum=dashboard.orgs.v1.DomainStatus" json:"status,omitempty"`
-	// UNSPECIFIED while pending.
-	VerificationMethod *DomainVerificationMethod `protobuf:"varint,4,opt,name=verification_method,json=verificationMethod,enum=dashboard.orgs.v1.DomainVerificationMethod" json:"verification_method,omitempty"`
-	// The TXT record that proves the domain, e.g. _pug-verification.acme.com.
-	TxtRecordName  *string `protobuf:"bytes,5,opt,name=txt_record_name,json=txtRecordName" json:"txt_record_name,omitempty"`
-	TxtRecordValue *string `protobuf:"bytes,6,opt,name=txt_record_value,json=txtRecordValue" json:"txt_record_value,omitempty"`
-	// RFC 3339; empty while pending.
-	VerifiedAt *string `protobuf:"bytes,7,opt,name=verified_at,json=verifiedAt" json:"verified_at,omitempty"`
-	// True when another org that verified this domain turned org creation off.
-	// Set only by ListDomains, and only on a verified domain.
-	OrgCreationRestrictedElsewhere *bool `protobuf:"varint,8,opt,name=org_creation_restricted_elsewhere,json=orgCreationRestrictedElsewhere" json:"org_creation_restricted_elsewhere,omitempty"`
-	// Accounts on the domain may sign in only through SSO.
-	RequireSso *bool `protobuf:"varint,9,opt,name=require_sso,json=requireSso" json:"require_sso,omitempty"`
-	// Someone has signed in through SSO with an account on the domain since it was verified,
-	// and since an SSO connection last dropped it or changed issuer. Require SSO can't be
-	// turned on before that.
-	SsoSeen *bool `protobuf:"varint,10,opt,name=sso_seen,json=ssoSeen" json:"sso_seen,omitempty"`
-	// True when another org that verified this domain requires SSO for it.
-	// Set only by ListDomains, and only on a verified domain.
-	SsoRequiredElsewhere *bool `protobuf:"varint,11,opt,name=sso_required_elsewhere,json=ssoRequiredElsewhere" json:"sso_required_elsewhere,omitempty"`
-	// The org's SSO connection that signs the domain in; empty when none does.
-	SsoConnectionId *string `protobuf:"bytes,12,opt,name=sso_connection_id,json=ssoConnectionId" json:"sso_connection_id,omitempty"`
-	// True when another org's SSO connection signs the domain in.
-	// Set only by ListDomains, and only on a verified domain.
-	SsoConnectionElsewhere *bool `protobuf:"varint,13,opt,name=sso_connection_elsewhere,json=ssoConnectionElsewhere" json:"sso_connection_elsewhere,omitempty"`
-	unknownFields          protoimpl.UnknownFields
-	sizeCache              protoimpl.SizeCache
+	state                                     protoimpl.MessageState   `protogen:"opaque.v1"`
+	xxx_hidden_Id                             *string                  `protobuf:"bytes,1,opt,name=id"`
+	xxx_hidden_Domain                         *string                  `protobuf:"bytes,2,opt,name=domain"`
+	xxx_hidden_Status                         DomainStatus             `protobuf:"varint,3,opt,name=status,enum=dashboard.orgs.v1.DomainStatus"`
+	xxx_hidden_VerificationMethod             DomainVerificationMethod `protobuf:"varint,4,opt,name=verification_method,json=verificationMethod,enum=dashboard.orgs.v1.DomainVerificationMethod"`
+	xxx_hidden_TxtRecordName                  *string                  `protobuf:"bytes,5,opt,name=txt_record_name,json=txtRecordName"`
+	xxx_hidden_TxtRecordValue                 *string                  `protobuf:"bytes,6,opt,name=txt_record_value,json=txtRecordValue"`
+	xxx_hidden_VerifiedAt                     *string                  `protobuf:"bytes,7,opt,name=verified_at,json=verifiedAt"`
+	xxx_hidden_OrgCreationRestrictedElsewhere bool                     `protobuf:"varint,8,opt,name=org_creation_restricted_elsewhere,json=orgCreationRestrictedElsewhere"`
+	xxx_hidden_RequireSso                     bool                     `protobuf:"varint,9,opt,name=require_sso,json=requireSso"`
+	xxx_hidden_SsoSeen                        bool                     `protobuf:"varint,10,opt,name=sso_seen,json=ssoSeen"`
+	xxx_hidden_SsoRequiredElsewhere           bool                     `protobuf:"varint,11,opt,name=sso_required_elsewhere,json=ssoRequiredElsewhere"`
+	xxx_hidden_SsoConnectionId                *string                  `protobuf:"bytes,12,opt,name=sso_connection_id,json=ssoConnectionId"`
+	xxx_hidden_SsoConnectionElsewhere         bool                     `protobuf:"varint,13,opt,name=sso_connection_elsewhere,json=ssoConnectionElsewhere"`
+	XXX_raceDetectHookData                    protoimpl.RaceDetectHookData
+	XXX_presence                              [1]uint32
+	unknownFields                             protoimpl.UnknownFields
+	sizeCache                                 protoimpl.SizeCache
 }
 
 func (x *OrgDomain) Reset() {
@@ -1617,109 +2820,439 @@ func (x *OrgDomain) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use OrgDomain.ProtoReflect.Descriptor instead.
-func (*OrgDomain) Descriptor() ([]byte, []int) {
-	return file_dashboard_orgs_v1_orgs_proto_rawDescGZIP(), []int{27}
-}
-
 func (x *OrgDomain) GetId() string {
-	if x != nil && x.Id != nil {
-		return *x.Id
+	if x != nil {
+		if x.xxx_hidden_Id != nil {
+			return *x.xxx_hidden_Id
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *OrgDomain) GetDomain() string {
-	if x != nil && x.Domain != nil {
-		return *x.Domain
+	if x != nil {
+		if x.xxx_hidden_Domain != nil {
+			return *x.xxx_hidden_Domain
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *OrgDomain) GetStatus() DomainStatus {
-	if x != nil && x.Status != nil {
-		return *x.Status
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 2) {
+			return x.xxx_hidden_Status
+		}
 	}
 	return DomainStatus_DOMAIN_STATUS_UNSPECIFIED
 }
 
 func (x *OrgDomain) GetVerificationMethod() DomainVerificationMethod {
-	if x != nil && x.VerificationMethod != nil {
-		return *x.VerificationMethod
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 3) {
+			return x.xxx_hidden_VerificationMethod
+		}
 	}
 	return DomainVerificationMethod_DOMAIN_VERIFICATION_METHOD_UNSPECIFIED
 }
 
 func (x *OrgDomain) GetTxtRecordName() string {
-	if x != nil && x.TxtRecordName != nil {
-		return *x.TxtRecordName
+	if x != nil {
+		if x.xxx_hidden_TxtRecordName != nil {
+			return *x.xxx_hidden_TxtRecordName
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *OrgDomain) GetTxtRecordValue() string {
-	if x != nil && x.TxtRecordValue != nil {
-		return *x.TxtRecordValue
+	if x != nil {
+		if x.xxx_hidden_TxtRecordValue != nil {
+			return *x.xxx_hidden_TxtRecordValue
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *OrgDomain) GetVerifiedAt() string {
-	if x != nil && x.VerifiedAt != nil {
-		return *x.VerifiedAt
+	if x != nil {
+		if x.xxx_hidden_VerifiedAt != nil {
+			return *x.xxx_hidden_VerifiedAt
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *OrgDomain) GetOrgCreationRestrictedElsewhere() bool {
-	if x != nil && x.OrgCreationRestrictedElsewhere != nil {
-		return *x.OrgCreationRestrictedElsewhere
+	if x != nil {
+		return x.xxx_hidden_OrgCreationRestrictedElsewhere
 	}
 	return false
 }
 
 func (x *OrgDomain) GetRequireSso() bool {
-	if x != nil && x.RequireSso != nil {
-		return *x.RequireSso
+	if x != nil {
+		return x.xxx_hidden_RequireSso
 	}
 	return false
 }
 
 func (x *OrgDomain) GetSsoSeen() bool {
-	if x != nil && x.SsoSeen != nil {
-		return *x.SsoSeen
+	if x != nil {
+		return x.xxx_hidden_SsoSeen
 	}
 	return false
 }
 
 func (x *OrgDomain) GetSsoRequiredElsewhere() bool {
-	if x != nil && x.SsoRequiredElsewhere != nil {
-		return *x.SsoRequiredElsewhere
+	if x != nil {
+		return x.xxx_hidden_SsoRequiredElsewhere
 	}
 	return false
 }
 
 func (x *OrgDomain) GetSsoConnectionId() string {
-	if x != nil && x.SsoConnectionId != nil {
-		return *x.SsoConnectionId
+	if x != nil {
+		if x.xxx_hidden_SsoConnectionId != nil {
+			return *x.xxx_hidden_SsoConnectionId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *OrgDomain) GetSsoConnectionElsewhere() bool {
-	if x != nil && x.SsoConnectionElsewhere != nil {
-		return *x.SsoConnectionElsewhere
+	if x != nil {
+		return x.xxx_hidden_SsoConnectionElsewhere
 	}
 	return false
 }
 
+func (x *OrgDomain) SetId(v string) {
+	x.xxx_hidden_Id = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 13)
+}
+
+func (x *OrgDomain) SetDomain(v string) {
+	x.xxx_hidden_Domain = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 13)
+}
+
+func (x *OrgDomain) SetStatus(v DomainStatus) {
+	x.xxx_hidden_Status = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 13)
+}
+
+func (x *OrgDomain) SetVerificationMethod(v DomainVerificationMethod) {
+	x.xxx_hidden_VerificationMethod = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 13)
+}
+
+func (x *OrgDomain) SetTxtRecordName(v string) {
+	x.xxx_hidden_TxtRecordName = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 13)
+}
+
+func (x *OrgDomain) SetTxtRecordValue(v string) {
+	x.xxx_hidden_TxtRecordValue = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 13)
+}
+
+func (x *OrgDomain) SetVerifiedAt(v string) {
+	x.xxx_hidden_VerifiedAt = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 13)
+}
+
+func (x *OrgDomain) SetOrgCreationRestrictedElsewhere(v bool) {
+	x.xxx_hidden_OrgCreationRestrictedElsewhere = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 7, 13)
+}
+
+func (x *OrgDomain) SetRequireSso(v bool) {
+	x.xxx_hidden_RequireSso = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 8, 13)
+}
+
+func (x *OrgDomain) SetSsoSeen(v bool) {
+	x.xxx_hidden_SsoSeen = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 9, 13)
+}
+
+func (x *OrgDomain) SetSsoRequiredElsewhere(v bool) {
+	x.xxx_hidden_SsoRequiredElsewhere = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 10, 13)
+}
+
+func (x *OrgDomain) SetSsoConnectionId(v string) {
+	x.xxx_hidden_SsoConnectionId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 11, 13)
+}
+
+func (x *OrgDomain) SetSsoConnectionElsewhere(v bool) {
+	x.xxx_hidden_SsoConnectionElsewhere = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 12, 13)
+}
+
+func (x *OrgDomain) HasId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *OrgDomain) HasDomain() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *OrgDomain) HasStatus() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *OrgDomain) HasVerificationMethod() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *OrgDomain) HasTxtRecordName() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
+func (x *OrgDomain) HasTxtRecordValue() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 5)
+}
+
+func (x *OrgDomain) HasVerifiedAt() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 6)
+}
+
+func (x *OrgDomain) HasOrgCreationRestrictedElsewhere() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 7)
+}
+
+func (x *OrgDomain) HasRequireSso() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 8)
+}
+
+func (x *OrgDomain) HasSsoSeen() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 9)
+}
+
+func (x *OrgDomain) HasSsoRequiredElsewhere() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 10)
+}
+
+func (x *OrgDomain) HasSsoConnectionId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 11)
+}
+
+func (x *OrgDomain) HasSsoConnectionElsewhere() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 12)
+}
+
+func (x *OrgDomain) ClearId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Id = nil
+}
+
+func (x *OrgDomain) ClearDomain() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Domain = nil
+}
+
+func (x *OrgDomain) ClearStatus() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_Status = DomainStatus_DOMAIN_STATUS_UNSPECIFIED
+}
+
+func (x *OrgDomain) ClearVerificationMethod() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_VerificationMethod = DomainVerificationMethod_DOMAIN_VERIFICATION_METHOD_UNSPECIFIED
+}
+
+func (x *OrgDomain) ClearTxtRecordName() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_TxtRecordName = nil
+}
+
+func (x *OrgDomain) ClearTxtRecordValue() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 5)
+	x.xxx_hidden_TxtRecordValue = nil
+}
+
+func (x *OrgDomain) ClearVerifiedAt() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 6)
+	x.xxx_hidden_VerifiedAt = nil
+}
+
+func (x *OrgDomain) ClearOrgCreationRestrictedElsewhere() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 7)
+	x.xxx_hidden_OrgCreationRestrictedElsewhere = false
+}
+
+func (x *OrgDomain) ClearRequireSso() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 8)
+	x.xxx_hidden_RequireSso = false
+}
+
+func (x *OrgDomain) ClearSsoSeen() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 9)
+	x.xxx_hidden_SsoSeen = false
+}
+
+func (x *OrgDomain) ClearSsoRequiredElsewhere() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 10)
+	x.xxx_hidden_SsoRequiredElsewhere = false
+}
+
+func (x *OrgDomain) ClearSsoConnectionId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 11)
+	x.xxx_hidden_SsoConnectionId = nil
+}
+
+func (x *OrgDomain) ClearSsoConnectionElsewhere() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 12)
+	x.xxx_hidden_SsoConnectionElsewhere = false
+}
+
+type OrgDomain_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Id     *string
+	Domain *string
+	Status *DomainStatus
+	// UNSPECIFIED while pending.
+	VerificationMethod *DomainVerificationMethod
+	// The TXT record that proves the domain, e.g. _pug-verification.acme.com.
+	TxtRecordName  *string
+	TxtRecordValue *string
+	// RFC 3339; empty while pending.
+	VerifiedAt *string
+	// True when another org that verified this domain turned org creation off.
+	// Set only by ListDomains, and only on a verified domain.
+	OrgCreationRestrictedElsewhere *bool
+	// Accounts on the domain may sign in only through SSO.
+	RequireSso *bool
+	// Someone has signed in through SSO with an account on the domain since it was verified,
+	// and since an SSO connection last dropped it or changed issuer. Require SSO can't be
+	// turned on before that.
+	SsoSeen *bool
+	// True when another org that verified this domain requires SSO for it.
+	// Set only by ListDomains, and only on a verified domain.
+	SsoRequiredElsewhere *bool
+	// The org's SSO connection that signs the domain in; empty when none does.
+	SsoConnectionId *string
+	// True when another org's SSO connection signs the domain in.
+	// Set only by ListDomains, and only on a verified domain.
+	SsoConnectionElsewhere *bool
+}
+
+func (b0 OrgDomain_builder) Build() *OrgDomain {
+	m0 := &OrgDomain{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Id != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 13)
+		x.xxx_hidden_Id = b.Id
+	}
+	if b.Domain != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 13)
+		x.xxx_hidden_Domain = b.Domain
+	}
+	if b.Status != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 13)
+		x.xxx_hidden_Status = *b.Status
+	}
+	if b.VerificationMethod != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 13)
+		x.xxx_hidden_VerificationMethod = *b.VerificationMethod
+	}
+	if b.TxtRecordName != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 13)
+		x.xxx_hidden_TxtRecordName = b.TxtRecordName
+	}
+	if b.TxtRecordValue != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 13)
+		x.xxx_hidden_TxtRecordValue = b.TxtRecordValue
+	}
+	if b.VerifiedAt != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 13)
+		x.xxx_hidden_VerifiedAt = b.VerifiedAt
+	}
+	if b.OrgCreationRestrictedElsewhere != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 7, 13)
+		x.xxx_hidden_OrgCreationRestrictedElsewhere = *b.OrgCreationRestrictedElsewhere
+	}
+	if b.RequireSso != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 8, 13)
+		x.xxx_hidden_RequireSso = *b.RequireSso
+	}
+	if b.SsoSeen != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 9, 13)
+		x.xxx_hidden_SsoSeen = *b.SsoSeen
+	}
+	if b.SsoRequiredElsewhere != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 10, 13)
+		x.xxx_hidden_SsoRequiredElsewhere = *b.SsoRequiredElsewhere
+	}
+	if b.SsoConnectionId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 11, 13)
+		x.xxx_hidden_SsoConnectionId = b.SsoConnectionId
+	}
+	if b.SsoConnectionElsewhere != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 12, 13)
+		x.xxx_hidden_SsoConnectionElsewhere = *b.SsoConnectionElsewhere
+	}
+	return m0
+}
+
 type DomainSettings struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// The role auto-join grants; UNSPECIFIED means auto-join is off.
-	AutoJoinRole         *OrgRole `protobuf:"varint,1,opt,name=auto_join_role,json=autoJoinRole,enum=dashboard.orgs.v1.OrgRole" json:"auto_join_role,omitempty"`
-	MembersCanCreateOrgs *bool    `protobuf:"varint,2,opt,name=members_can_create_orgs,json=membersCanCreateOrgs" json:"members_can_create_orgs,omitempty"`
-	unknownFields        protoimpl.UnknownFields
-	sizeCache            protoimpl.SizeCache
+	state                           protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_AutoJoinRole         OrgRole                `protobuf:"varint,1,opt,name=auto_join_role,json=autoJoinRole,enum=dashboard.orgs.v1.OrgRole"`
+	xxx_hidden_MembersCanCreateOrgs bool                   `protobuf:"varint,2,opt,name=members_can_create_orgs,json=membersCanCreateOrgs"`
+	XXX_raceDetectHookData          protoimpl.RaceDetectHookData
+	XXX_presence                    [1]uint32
+	unknownFields                   protoimpl.UnknownFields
+	sizeCache                       protoimpl.SizeCache
 }
 
 func (x *DomainSettings) Reset() {
@@ -1747,30 +3280,86 @@ func (x *DomainSettings) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use DomainSettings.ProtoReflect.Descriptor instead.
-func (*DomainSettings) Descriptor() ([]byte, []int) {
-	return file_dashboard_orgs_v1_orgs_proto_rawDescGZIP(), []int{28}
-}
-
 func (x *DomainSettings) GetAutoJoinRole() OrgRole {
-	if x != nil && x.AutoJoinRole != nil {
-		return *x.AutoJoinRole
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 0) {
+			return x.xxx_hidden_AutoJoinRole
+		}
 	}
 	return OrgRole_ORG_ROLE_UNSPECIFIED
 }
 
 func (x *DomainSettings) GetMembersCanCreateOrgs() bool {
-	if x != nil && x.MembersCanCreateOrgs != nil {
-		return *x.MembersCanCreateOrgs
+	if x != nil {
+		return x.xxx_hidden_MembersCanCreateOrgs
 	}
 	return false
 }
 
+func (x *DomainSettings) SetAutoJoinRole(v OrgRole) {
+	x.xxx_hidden_AutoJoinRole = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *DomainSettings) SetMembersCanCreateOrgs(v bool) {
+	x.xxx_hidden_MembersCanCreateOrgs = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *DomainSettings) HasAutoJoinRole() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *DomainSettings) HasMembersCanCreateOrgs() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *DomainSettings) ClearAutoJoinRole() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_AutoJoinRole = OrgRole_ORG_ROLE_UNSPECIFIED
+}
+
+func (x *DomainSettings) ClearMembersCanCreateOrgs() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_MembersCanCreateOrgs = false
+}
+
+type DomainSettings_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// The role auto-join grants; UNSPECIFIED means auto-join is off.
+	AutoJoinRole         *OrgRole
+	MembersCanCreateOrgs *bool
+}
+
+func (b0 DomainSettings_builder) Build() *DomainSettings {
+	m0 := &DomainSettings{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.AutoJoinRole != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_AutoJoinRole = *b.AutoJoinRole
+	}
+	if b.MembersCanCreateOrgs != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_MembersCanCreateOrgs = *b.MembersCanCreateOrgs
+	}
+	return m0
+}
+
 type ListDomainsRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	OrgId         *string                `protobuf:"bytes,1,opt,name=org_id,json=orgId" json:"org_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_OrgId       *string                `protobuf:"bytes,1,opt,name=org_id,json=orgId"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *ListDomainsRequest) Reset() {
@@ -1798,24 +3387,56 @@ func (x *ListDomainsRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ListDomainsRequest.ProtoReflect.Descriptor instead.
-func (*ListDomainsRequest) Descriptor() ([]byte, []int) {
-	return file_dashboard_orgs_v1_orgs_proto_rawDescGZIP(), []int{29}
-}
-
 func (x *ListDomainsRequest) GetOrgId() string {
-	if x != nil && x.OrgId != nil {
-		return *x.OrgId
+	if x != nil {
+		if x.xxx_hidden_OrgId != nil {
+			return *x.xxx_hidden_OrgId
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *ListDomainsRequest) SetOrgId(v string) {
+	x.xxx_hidden_OrgId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 1)
+}
+
+func (x *ListDomainsRequest) HasOrgId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *ListDomainsRequest) ClearOrgId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_OrgId = nil
+}
+
+type ListDomainsRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	OrgId *string
+}
+
+func (b0 ListDomainsRequest_builder) Build() *ListDomainsRequest {
+	m0 := &ListDomainsRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.OrgId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 1)
+		x.xxx_hidden_OrgId = b.OrgId
+	}
+	return m0
+}
+
 type ListDomainsResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Settings      *DomainSettings        `protobuf:"bytes,1,opt,name=settings" json:"settings,omitempty"`
-	Domains       []*OrgDomain           `protobuf:"bytes,2,rep,name=domains" json:"domains,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state               protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Settings *DomainSettings        `protobuf:"bytes,1,opt,name=settings"`
+	xxx_hidden_Domains  *[]*OrgDomain          `protobuf:"bytes,2,rep,name=domains"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *ListDomainsResponse) Reset() {
@@ -1843,34 +3464,66 @@ func (x *ListDomainsResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ListDomainsResponse.ProtoReflect.Descriptor instead.
-func (*ListDomainsResponse) Descriptor() ([]byte, []int) {
-	return file_dashboard_orgs_v1_orgs_proto_rawDescGZIP(), []int{30}
-}
-
 func (x *ListDomainsResponse) GetSettings() *DomainSettings {
 	if x != nil {
-		return x.Settings
+		return x.xxx_hidden_Settings
 	}
 	return nil
 }
 
 func (x *ListDomainsResponse) GetDomains() []*OrgDomain {
 	if x != nil {
-		return x.Domains
+		if x.xxx_hidden_Domains != nil {
+			return *x.xxx_hidden_Domains
+		}
 	}
 	return nil
 }
 
+func (x *ListDomainsResponse) SetSettings(v *DomainSettings) {
+	x.xxx_hidden_Settings = v
+}
+
+func (x *ListDomainsResponse) SetDomains(v []*OrgDomain) {
+	x.xxx_hidden_Domains = &v
+}
+
+func (x *ListDomainsResponse) HasSettings() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Settings != nil
+}
+
+func (x *ListDomainsResponse) ClearSettings() {
+	x.xxx_hidden_Settings = nil
+}
+
+type ListDomainsResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Settings *DomainSettings
+	Domains  []*OrgDomain
+}
+
+func (b0 ListDomainsResponse_builder) Build() *ListDomainsResponse {
+	m0 := &ListDomainsResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Settings = b.Settings
+	x.xxx_hidden_Domains = &b.Domains
+	return m0
+}
+
 type SetDomainSettingsRequest struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	OrgId *string                `protobuf:"bytes,1,opt,name=org_id,json=orgId" json:"org_id,omitempty"`
-	// UNSPECIFIED turns auto-join off. Otherwise member or viewer: never admin, nor any OrgRole value added later.
-	AutoJoinRole *OrgRole `protobuf:"varint,2,opt,name=auto_join_role,json=autoJoinRole,enum=dashboard.orgs.v1.OrgRole" json:"auto_join_role,omitempty"`
-	// Required so an omitted field can't silently turn org creation off.
-	MembersCanCreateOrgs *bool `protobuf:"varint,3,opt,name=members_can_create_orgs,json=membersCanCreateOrgs" json:"members_can_create_orgs,omitempty"`
-	unknownFields        protoimpl.UnknownFields
-	sizeCache            protoimpl.SizeCache
+	state                           protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_OrgId                *string                `protobuf:"bytes,1,opt,name=org_id,json=orgId"`
+	xxx_hidden_AutoJoinRole         OrgRole                `protobuf:"varint,2,opt,name=auto_join_role,json=autoJoinRole,enum=dashboard.orgs.v1.OrgRole"`
+	xxx_hidden_MembersCanCreateOrgs bool                   `protobuf:"varint,3,opt,name=members_can_create_orgs,json=membersCanCreateOrgs"`
+	XXX_raceDetectHookData          protoimpl.RaceDetectHookData
+	XXX_presence                    [1]uint32
+	unknownFields                   protoimpl.UnknownFields
+	sizeCache                       protoimpl.SizeCache
 }
 
 func (x *SetDomainSettingsRequest) Reset() {
@@ -1898,37 +3551,117 @@ func (x *SetDomainSettingsRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SetDomainSettingsRequest.ProtoReflect.Descriptor instead.
-func (*SetDomainSettingsRequest) Descriptor() ([]byte, []int) {
-	return file_dashboard_orgs_v1_orgs_proto_rawDescGZIP(), []int{31}
-}
-
 func (x *SetDomainSettingsRequest) GetOrgId() string {
-	if x != nil && x.OrgId != nil {
-		return *x.OrgId
+	if x != nil {
+		if x.xxx_hidden_OrgId != nil {
+			return *x.xxx_hidden_OrgId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *SetDomainSettingsRequest) GetAutoJoinRole() OrgRole {
-	if x != nil && x.AutoJoinRole != nil {
-		return *x.AutoJoinRole
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 1) {
+			return x.xxx_hidden_AutoJoinRole
+		}
 	}
 	return OrgRole_ORG_ROLE_UNSPECIFIED
 }
 
 func (x *SetDomainSettingsRequest) GetMembersCanCreateOrgs() bool {
-	if x != nil && x.MembersCanCreateOrgs != nil {
-		return *x.MembersCanCreateOrgs
+	if x != nil {
+		return x.xxx_hidden_MembersCanCreateOrgs
 	}
 	return false
 }
 
+func (x *SetDomainSettingsRequest) SetOrgId(v string) {
+	x.xxx_hidden_OrgId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
+}
+
+func (x *SetDomainSettingsRequest) SetAutoJoinRole(v OrgRole) {
+	x.xxx_hidden_AutoJoinRole = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+}
+
+func (x *SetDomainSettingsRequest) SetMembersCanCreateOrgs(v bool) {
+	x.xxx_hidden_MembersCanCreateOrgs = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 3)
+}
+
+func (x *SetDomainSettingsRequest) HasOrgId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *SetDomainSettingsRequest) HasAutoJoinRole() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *SetDomainSettingsRequest) HasMembersCanCreateOrgs() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *SetDomainSettingsRequest) ClearOrgId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_OrgId = nil
+}
+
+func (x *SetDomainSettingsRequest) ClearAutoJoinRole() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_AutoJoinRole = OrgRole_ORG_ROLE_UNSPECIFIED
+}
+
+func (x *SetDomainSettingsRequest) ClearMembersCanCreateOrgs() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_MembersCanCreateOrgs = false
+}
+
+type SetDomainSettingsRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	OrgId *string
+	// UNSPECIFIED turns auto-join off. Otherwise member or viewer: never admin, nor any OrgRole value added later.
+	AutoJoinRole *OrgRole
+	// Required so an omitted field can't silently turn org creation off.
+	MembersCanCreateOrgs *bool
+}
+
+func (b0 SetDomainSettingsRequest_builder) Build() *SetDomainSettingsRequest {
+	m0 := &SetDomainSettingsRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.OrgId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
+		x.xxx_hidden_OrgId = b.OrgId
+	}
+	if b.AutoJoinRole != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
+		x.xxx_hidden_AutoJoinRole = *b.AutoJoinRole
+	}
+	if b.MembersCanCreateOrgs != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 3)
+		x.xxx_hidden_MembersCanCreateOrgs = *b.MembersCanCreateOrgs
+	}
+	return m0
+}
+
 type SetDomainSettingsResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Settings      *DomainSettings        `protobuf:"bytes,1,opt,name=settings" json:"settings,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state               protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Settings *DomainSettings        `protobuf:"bytes,1,opt,name=settings"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *SetDomainSettingsResponse) Reset() {
@@ -1956,24 +3689,50 @@ func (x *SetDomainSettingsResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SetDomainSettingsResponse.ProtoReflect.Descriptor instead.
-func (*SetDomainSettingsResponse) Descriptor() ([]byte, []int) {
-	return file_dashboard_orgs_v1_orgs_proto_rawDescGZIP(), []int{32}
-}
-
 func (x *SetDomainSettingsResponse) GetSettings() *DomainSettings {
 	if x != nil {
-		return x.Settings
+		return x.xxx_hidden_Settings
 	}
 	return nil
 }
 
+func (x *SetDomainSettingsResponse) SetSettings(v *DomainSettings) {
+	x.xxx_hidden_Settings = v
+}
+
+func (x *SetDomainSettingsResponse) HasSettings() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Settings != nil
+}
+
+func (x *SetDomainSettingsResponse) ClearSettings() {
+	x.xxx_hidden_Settings = nil
+}
+
+type SetDomainSettingsResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Settings *DomainSettings
+}
+
+func (b0 SetDomainSettingsResponse_builder) Build() *SetDomainSettingsResponse {
+	m0 := &SetDomainSettingsResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Settings = b.Settings
+	return m0
+}
+
 type AddDomainRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	OrgId         *string                `protobuf:"bytes,1,opt,name=org_id,json=orgId" json:"org_id,omitempty"`
-	Domain        *string                `protobuf:"bytes,2,opt,name=domain" json:"domain,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_OrgId       *string                `protobuf:"bytes,1,opt,name=org_id,json=orgId"`
+	xxx_hidden_Domain      *string                `protobuf:"bytes,2,opt,name=domain"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *AddDomainRequest) Reset() {
@@ -2001,30 +3760,87 @@ func (x *AddDomainRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use AddDomainRequest.ProtoReflect.Descriptor instead.
-func (*AddDomainRequest) Descriptor() ([]byte, []int) {
-	return file_dashboard_orgs_v1_orgs_proto_rawDescGZIP(), []int{33}
-}
-
 func (x *AddDomainRequest) GetOrgId() string {
-	if x != nil && x.OrgId != nil {
-		return *x.OrgId
+	if x != nil {
+		if x.xxx_hidden_OrgId != nil {
+			return *x.xxx_hidden_OrgId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *AddDomainRequest) GetDomain() string {
-	if x != nil && x.Domain != nil {
-		return *x.Domain
+	if x != nil {
+		if x.xxx_hidden_Domain != nil {
+			return *x.xxx_hidden_Domain
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *AddDomainRequest) SetOrgId(v string) {
+	x.xxx_hidden_OrgId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *AddDomainRequest) SetDomain(v string) {
+	x.xxx_hidden_Domain = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *AddDomainRequest) HasOrgId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *AddDomainRequest) HasDomain() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *AddDomainRequest) ClearOrgId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_OrgId = nil
+}
+
+func (x *AddDomainRequest) ClearDomain() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Domain = nil
+}
+
+type AddDomainRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	OrgId  *string
+	Domain *string
+}
+
+func (b0 AddDomainRequest_builder) Build() *AddDomainRequest {
+	m0 := &AddDomainRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.OrgId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_OrgId = b.OrgId
+	}
+	if b.Domain != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_Domain = b.Domain
+	}
+	return m0
+}
+
 type AddDomainResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Domain        *OrgDomain             `protobuf:"bytes,1,opt,name=domain" json:"domain,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state             protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Domain *OrgDomain             `protobuf:"bytes,1,opt,name=domain"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *AddDomainResponse) Reset() {
@@ -2052,24 +3868,50 @@ func (x *AddDomainResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use AddDomainResponse.ProtoReflect.Descriptor instead.
-func (*AddDomainResponse) Descriptor() ([]byte, []int) {
-	return file_dashboard_orgs_v1_orgs_proto_rawDescGZIP(), []int{34}
-}
-
 func (x *AddDomainResponse) GetDomain() *OrgDomain {
 	if x != nil {
-		return x.Domain
+		return x.xxx_hidden_Domain
 	}
 	return nil
 }
 
+func (x *AddDomainResponse) SetDomain(v *OrgDomain) {
+	x.xxx_hidden_Domain = v
+}
+
+func (x *AddDomainResponse) HasDomain() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Domain != nil
+}
+
+func (x *AddDomainResponse) ClearDomain() {
+	x.xxx_hidden_Domain = nil
+}
+
+type AddDomainResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Domain *OrgDomain
+}
+
+func (b0 AddDomainResponse_builder) Build() *AddDomainResponse {
+	m0 := &AddDomainResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Domain = b.Domain
+	return m0
+}
+
 type VerifyDomainRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	OrgId         *string                `protobuf:"bytes,1,opt,name=org_id,json=orgId" json:"org_id,omitempty"`
-	DomainId      *string                `protobuf:"bytes,2,opt,name=domain_id,json=domainId" json:"domain_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_OrgId       *string                `protobuf:"bytes,1,opt,name=org_id,json=orgId"`
+	xxx_hidden_DomainId    *string                `protobuf:"bytes,2,opt,name=domain_id,json=domainId"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *VerifyDomainRequest) Reset() {
@@ -2097,30 +3939,87 @@ func (x *VerifyDomainRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use VerifyDomainRequest.ProtoReflect.Descriptor instead.
-func (*VerifyDomainRequest) Descriptor() ([]byte, []int) {
-	return file_dashboard_orgs_v1_orgs_proto_rawDescGZIP(), []int{35}
-}
-
 func (x *VerifyDomainRequest) GetOrgId() string {
-	if x != nil && x.OrgId != nil {
-		return *x.OrgId
+	if x != nil {
+		if x.xxx_hidden_OrgId != nil {
+			return *x.xxx_hidden_OrgId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *VerifyDomainRequest) GetDomainId() string {
-	if x != nil && x.DomainId != nil {
-		return *x.DomainId
+	if x != nil {
+		if x.xxx_hidden_DomainId != nil {
+			return *x.xxx_hidden_DomainId
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *VerifyDomainRequest) SetOrgId(v string) {
+	x.xxx_hidden_OrgId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *VerifyDomainRequest) SetDomainId(v string) {
+	x.xxx_hidden_DomainId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *VerifyDomainRequest) HasOrgId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *VerifyDomainRequest) HasDomainId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *VerifyDomainRequest) ClearOrgId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_OrgId = nil
+}
+
+func (x *VerifyDomainRequest) ClearDomainId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_DomainId = nil
+}
+
+type VerifyDomainRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	OrgId    *string
+	DomainId *string
+}
+
+func (b0 VerifyDomainRequest_builder) Build() *VerifyDomainRequest {
+	m0 := &VerifyDomainRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.OrgId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_OrgId = b.OrgId
+	}
+	if b.DomainId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_DomainId = b.DomainId
+	}
+	return m0
+}
+
 type VerifyDomainResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Domain        *OrgDomain             `protobuf:"bytes,1,opt,name=domain" json:"domain,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state             protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Domain *OrgDomain             `protobuf:"bytes,1,opt,name=domain"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *VerifyDomainResponse) Reset() {
@@ -2148,24 +4047,50 @@ func (x *VerifyDomainResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use VerifyDomainResponse.ProtoReflect.Descriptor instead.
-func (*VerifyDomainResponse) Descriptor() ([]byte, []int) {
-	return file_dashboard_orgs_v1_orgs_proto_rawDescGZIP(), []int{36}
-}
-
 func (x *VerifyDomainResponse) GetDomain() *OrgDomain {
 	if x != nil {
-		return x.Domain
+		return x.xxx_hidden_Domain
 	}
 	return nil
 }
 
+func (x *VerifyDomainResponse) SetDomain(v *OrgDomain) {
+	x.xxx_hidden_Domain = v
+}
+
+func (x *VerifyDomainResponse) HasDomain() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Domain != nil
+}
+
+func (x *VerifyDomainResponse) ClearDomain() {
+	x.xxx_hidden_Domain = nil
+}
+
+type VerifyDomainResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Domain *OrgDomain
+}
+
+func (b0 VerifyDomainResponse_builder) Build() *VerifyDomainResponse {
+	m0 := &VerifyDomainResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Domain = b.Domain
+	return m0
+}
+
 type RemoveDomainRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	OrgId         *string                `protobuf:"bytes,1,opt,name=org_id,json=orgId" json:"org_id,omitempty"`
-	DomainId      *string                `protobuf:"bytes,2,opt,name=domain_id,json=domainId" json:"domain_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_OrgId       *string                `protobuf:"bytes,1,opt,name=org_id,json=orgId"`
+	xxx_hidden_DomainId    *string                `protobuf:"bytes,2,opt,name=domain_id,json=domainId"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *RemoveDomainRequest) Reset() {
@@ -2193,27 +4118,84 @@ func (x *RemoveDomainRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use RemoveDomainRequest.ProtoReflect.Descriptor instead.
-func (*RemoveDomainRequest) Descriptor() ([]byte, []int) {
-	return file_dashboard_orgs_v1_orgs_proto_rawDescGZIP(), []int{37}
-}
-
 func (x *RemoveDomainRequest) GetOrgId() string {
-	if x != nil && x.OrgId != nil {
-		return *x.OrgId
+	if x != nil {
+		if x.xxx_hidden_OrgId != nil {
+			return *x.xxx_hidden_OrgId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *RemoveDomainRequest) GetDomainId() string {
-	if x != nil && x.DomainId != nil {
-		return *x.DomainId
+	if x != nil {
+		if x.xxx_hidden_DomainId != nil {
+			return *x.xxx_hidden_DomainId
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *RemoveDomainRequest) SetOrgId(v string) {
+	x.xxx_hidden_OrgId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *RemoveDomainRequest) SetDomainId(v string) {
+	x.xxx_hidden_DomainId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *RemoveDomainRequest) HasOrgId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *RemoveDomainRequest) HasDomainId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *RemoveDomainRequest) ClearOrgId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_OrgId = nil
+}
+
+func (x *RemoveDomainRequest) ClearDomainId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_DomainId = nil
+}
+
+type RemoveDomainRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	OrgId    *string
+	DomainId *string
+}
+
+func (b0 RemoveDomainRequest_builder) Build() *RemoveDomainRequest {
+	m0 := &RemoveDomainRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.OrgId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_OrgId = b.OrgId
+	}
+	if b.DomainId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_DomainId = b.DomainId
+	}
+	return m0
+}
+
 type RemoveDomainResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state         protoimpl.MessageState `protogen:"opaque.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2243,19 +4225,27 @@ func (x *RemoveDomainResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use RemoveDomainResponse.ProtoReflect.Descriptor instead.
-func (*RemoveDomainResponse) Descriptor() ([]byte, []int) {
-	return file_dashboard_orgs_v1_orgs_proto_rawDescGZIP(), []int{38}
+type RemoveDomainResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+}
+
+func (b0 RemoveDomainResponse_builder) Build() *RemoveDomainResponse {
+	m0 := &RemoveDomainResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	return m0
 }
 
 type UpdateDomainRequest struct {
-	state    protoimpl.MessageState `protogen:"open.v1"`
-	OrgId    *string                `protobuf:"bytes,1,opt,name=org_id,json=orgId" json:"org_id,omitempty"`
-	DomainId *string                `protobuf:"bytes,2,opt,name=domain_id,json=domainId" json:"domain_id,omitempty"`
-	// Required so an omitted field can't silently turn Require SSO off.
-	RequireSso    *bool `protobuf:"varint,3,opt,name=require_sso,json=requireSso" json:"require_sso,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_OrgId       *string                `protobuf:"bytes,1,opt,name=org_id,json=orgId"`
+	xxx_hidden_DomainId    *string                `protobuf:"bytes,2,opt,name=domain_id,json=domainId"`
+	xxx_hidden_RequireSso  bool                   `protobuf:"varint,3,opt,name=require_sso,json=requireSso"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *UpdateDomainRequest) Reset() {
@@ -2283,37 +4273,117 @@ func (x *UpdateDomainRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use UpdateDomainRequest.ProtoReflect.Descriptor instead.
-func (*UpdateDomainRequest) Descriptor() ([]byte, []int) {
-	return file_dashboard_orgs_v1_orgs_proto_rawDescGZIP(), []int{39}
-}
-
 func (x *UpdateDomainRequest) GetOrgId() string {
-	if x != nil && x.OrgId != nil {
-		return *x.OrgId
+	if x != nil {
+		if x.xxx_hidden_OrgId != nil {
+			return *x.xxx_hidden_OrgId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *UpdateDomainRequest) GetDomainId() string {
-	if x != nil && x.DomainId != nil {
-		return *x.DomainId
+	if x != nil {
+		if x.xxx_hidden_DomainId != nil {
+			return *x.xxx_hidden_DomainId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *UpdateDomainRequest) GetRequireSso() bool {
-	if x != nil && x.RequireSso != nil {
-		return *x.RequireSso
+	if x != nil {
+		return x.xxx_hidden_RequireSso
 	}
 	return false
 }
 
+func (x *UpdateDomainRequest) SetOrgId(v string) {
+	x.xxx_hidden_OrgId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
+}
+
+func (x *UpdateDomainRequest) SetDomainId(v string) {
+	x.xxx_hidden_DomainId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+}
+
+func (x *UpdateDomainRequest) SetRequireSso(v bool) {
+	x.xxx_hidden_RequireSso = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 3)
+}
+
+func (x *UpdateDomainRequest) HasOrgId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *UpdateDomainRequest) HasDomainId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *UpdateDomainRequest) HasRequireSso() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *UpdateDomainRequest) ClearOrgId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_OrgId = nil
+}
+
+func (x *UpdateDomainRequest) ClearDomainId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_DomainId = nil
+}
+
+func (x *UpdateDomainRequest) ClearRequireSso() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_RequireSso = false
+}
+
+type UpdateDomainRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	OrgId    *string
+	DomainId *string
+	// Required so an omitted field can't silently turn Require SSO off.
+	RequireSso *bool
+}
+
+func (b0 UpdateDomainRequest_builder) Build() *UpdateDomainRequest {
+	m0 := &UpdateDomainRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.OrgId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
+		x.xxx_hidden_OrgId = b.OrgId
+	}
+	if b.DomainId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
+		x.xxx_hidden_DomainId = b.DomainId
+	}
+	if b.RequireSso != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 3)
+		x.xxx_hidden_RequireSso = *b.RequireSso
+	}
+	return m0
+}
+
 type UpdateDomainResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Domain        *OrgDomain             `protobuf:"bytes,1,opt,name=domain" json:"domain,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state             protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Domain *OrgDomain             `protobuf:"bytes,1,opt,name=domain"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *UpdateDomainResponse) Reset() {
@@ -2341,28 +4411,53 @@ func (x *UpdateDomainResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use UpdateDomainResponse.ProtoReflect.Descriptor instead.
-func (*UpdateDomainResponse) Descriptor() ([]byte, []int) {
-	return file_dashboard_orgs_v1_orgs_proto_rawDescGZIP(), []int{40}
-}
-
 func (x *UpdateDomainResponse) GetDomain() *OrgDomain {
 	if x != nil {
-		return x.Domain
+		return x.xxx_hidden_Domain
 	}
 	return nil
 }
 
+func (x *UpdateDomainResponse) SetDomain(v *OrgDomain) {
+	x.xxx_hidden_Domain = v
+}
+
+func (x *UpdateDomainResponse) HasDomain() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Domain != nil
+}
+
+func (x *UpdateDomainResponse) ClearDomain() {
+	x.xxx_hidden_Domain = nil
+}
+
+type UpdateDomainResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Domain *OrgDomain
+}
+
+func (b0 UpdateDomainResponse_builder) Build() *UpdateDomainResponse {
+	m0 := &UpdateDomainResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Domain = b.Domain
+	return m0
+}
+
 type SSOConnection struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	Id    *string                `protobuf:"bytes,1,opt,name=id" json:"id,omitempty"`
-	// The sign-in button's label.
-	Label         *string                `protobuf:"bytes,2,opt,name=label" json:"label,omitempty"`
-	IssuerUrl     *string                `protobuf:"bytes,3,opt,name=issuer_url,json=issuerUrl" json:"issuer_url,omitempty"`
-	ClientId      *string                `protobuf:"bytes,4,opt,name=client_id,json=clientId" json:"client_id,omitempty"`
-	Domains       []*SSOConnectionDomain `protobuf:"bytes,5,rep,name=domains" json:"domains,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState  `protogen:"opaque.v1"`
+	xxx_hidden_Id          *string                 `protobuf:"bytes,1,opt,name=id"`
+	xxx_hidden_Label       *string                 `protobuf:"bytes,2,opt,name=label"`
+	xxx_hidden_IssuerUrl   *string                 `protobuf:"bytes,3,opt,name=issuer_url,json=issuerUrl"`
+	xxx_hidden_ClientId    *string                 `protobuf:"bytes,4,opt,name=client_id,json=clientId"`
+	xxx_hidden_Domains     *[]*SSOConnectionDomain `protobuf:"bytes,5,rep,name=domains"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *SSOConnection) Reset() {
@@ -2390,52 +4485,170 @@ func (x *SSOConnection) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SSOConnection.ProtoReflect.Descriptor instead.
-func (*SSOConnection) Descriptor() ([]byte, []int) {
-	return file_dashboard_orgs_v1_orgs_proto_rawDescGZIP(), []int{41}
-}
-
 func (x *SSOConnection) GetId() string {
-	if x != nil && x.Id != nil {
-		return *x.Id
+	if x != nil {
+		if x.xxx_hidden_Id != nil {
+			return *x.xxx_hidden_Id
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *SSOConnection) GetLabel() string {
-	if x != nil && x.Label != nil {
-		return *x.Label
+	if x != nil {
+		if x.xxx_hidden_Label != nil {
+			return *x.xxx_hidden_Label
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *SSOConnection) GetIssuerUrl() string {
-	if x != nil && x.IssuerUrl != nil {
-		return *x.IssuerUrl
+	if x != nil {
+		if x.xxx_hidden_IssuerUrl != nil {
+			return *x.xxx_hidden_IssuerUrl
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *SSOConnection) GetClientId() string {
-	if x != nil && x.ClientId != nil {
-		return *x.ClientId
+	if x != nil {
+		if x.xxx_hidden_ClientId != nil {
+			return *x.xxx_hidden_ClientId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *SSOConnection) GetDomains() []*SSOConnectionDomain {
 	if x != nil {
-		return x.Domains
+		if x.xxx_hidden_Domains != nil {
+			return *x.xxx_hidden_Domains
+		}
 	}
 	return nil
 }
 
+func (x *SSOConnection) SetId(v string) {
+	x.xxx_hidden_Id = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 5)
+}
+
+func (x *SSOConnection) SetLabel(v string) {
+	x.xxx_hidden_Label = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 5)
+}
+
+func (x *SSOConnection) SetIssuerUrl(v string) {
+	x.xxx_hidden_IssuerUrl = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 5)
+}
+
+func (x *SSOConnection) SetClientId(v string) {
+	x.xxx_hidden_ClientId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 5)
+}
+
+func (x *SSOConnection) SetDomains(v []*SSOConnectionDomain) {
+	x.xxx_hidden_Domains = &v
+}
+
+func (x *SSOConnection) HasId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *SSOConnection) HasLabel() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *SSOConnection) HasIssuerUrl() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *SSOConnection) HasClientId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *SSOConnection) ClearId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Id = nil
+}
+
+func (x *SSOConnection) ClearLabel() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Label = nil
+}
+
+func (x *SSOConnection) ClearIssuerUrl() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_IssuerUrl = nil
+}
+
+func (x *SSOConnection) ClearClientId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_ClientId = nil
+}
+
+type SSOConnection_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Id *string
+	// The sign-in button's label.
+	Label     *string
+	IssuerUrl *string
+	ClientId  *string
+	Domains   []*SSOConnectionDomain
+}
+
+func (b0 SSOConnection_builder) Build() *SSOConnection {
+	m0 := &SSOConnection{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Id != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 5)
+		x.xxx_hidden_Id = b.Id
+	}
+	if b.Label != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 5)
+		x.xxx_hidden_Label = b.Label
+	}
+	if b.IssuerUrl != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 5)
+		x.xxx_hidden_IssuerUrl = b.IssuerUrl
+	}
+	if b.ClientId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 5)
+		x.xxx_hidden_ClientId = b.ClientId
+	}
+	x.xxx_hidden_Domains = &b.Domains
+	return m0
+}
+
 type SSOConnectionDomain struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            *string                `protobuf:"bytes,1,opt,name=id" json:"id,omitempty"`
-	Domain        *string                `protobuf:"bytes,2,opt,name=domain" json:"domain,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Id          *string                `protobuf:"bytes,1,opt,name=id"`
+	xxx_hidden_Domain      *string                `protobuf:"bytes,2,opt,name=domain"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *SSOConnectionDomain) Reset() {
@@ -2463,30 +4676,89 @@ func (x *SSOConnectionDomain) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SSOConnectionDomain.ProtoReflect.Descriptor instead.
-func (*SSOConnectionDomain) Descriptor() ([]byte, []int) {
-	return file_dashboard_orgs_v1_orgs_proto_rawDescGZIP(), []int{42}
-}
-
 func (x *SSOConnectionDomain) GetId() string {
-	if x != nil && x.Id != nil {
-		return *x.Id
+	if x != nil {
+		if x.xxx_hidden_Id != nil {
+			return *x.xxx_hidden_Id
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *SSOConnectionDomain) GetDomain() string {
-	if x != nil && x.Domain != nil {
-		return *x.Domain
+	if x != nil {
+		if x.xxx_hidden_Domain != nil {
+			return *x.xxx_hidden_Domain
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *SSOConnectionDomain) SetId(v string) {
+	x.xxx_hidden_Id = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *SSOConnectionDomain) SetDomain(v string) {
+	x.xxx_hidden_Domain = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *SSOConnectionDomain) HasId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *SSOConnectionDomain) HasDomain() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *SSOConnectionDomain) ClearId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Id = nil
+}
+
+func (x *SSOConnectionDomain) ClearDomain() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Domain = nil
+}
+
+type SSOConnectionDomain_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Id     *string
+	Domain *string
+}
+
+func (b0 SSOConnectionDomain_builder) Build() *SSOConnectionDomain {
+	m0 := &SSOConnectionDomain{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Id != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_Id = b.Id
+	}
+	if b.Domain != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_Domain = b.Domain
+	}
+	return m0
+}
+
 type ListSSOConnectionsRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	OrgId         *string                `protobuf:"bytes,1,opt,name=org_id,json=orgId" json:"org_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_OrgId       *string                `protobuf:"bytes,1,opt,name=org_id,json=orgId"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *ListSSOConnectionsRequest) Reset() {
@@ -2514,23 +4786,55 @@ func (x *ListSSOConnectionsRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ListSSOConnectionsRequest.ProtoReflect.Descriptor instead.
-func (*ListSSOConnectionsRequest) Descriptor() ([]byte, []int) {
-	return file_dashboard_orgs_v1_orgs_proto_rawDescGZIP(), []int{43}
-}
-
 func (x *ListSSOConnectionsRequest) GetOrgId() string {
-	if x != nil && x.OrgId != nil {
-		return *x.OrgId
+	if x != nil {
+		if x.xxx_hidden_OrgId != nil {
+			return *x.xxx_hidden_OrgId
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *ListSSOConnectionsRequest) SetOrgId(v string) {
+	x.xxx_hidden_OrgId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 1)
+}
+
+func (x *ListSSOConnectionsRequest) HasOrgId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *ListSSOConnectionsRequest) ClearOrgId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_OrgId = nil
+}
+
+type ListSSOConnectionsRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	OrgId *string
+}
+
+func (b0 ListSSOConnectionsRequest_builder) Build() *ListSSOConnectionsRequest {
+	m0 := &ListSSOConnectionsRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.OrgId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 1)
+		x.xxx_hidden_OrgId = b.OrgId
+	}
+	return m0
+}
+
 type ListSSOConnectionsResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Connections   []*SSOConnection       `protobuf:"bytes,1,rep,name=connections" json:"connections,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Connections *[]*SSOConnection      `protobuf:"bytes,1,rep,name=connections"`
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *ListSSOConnectionsResponse) Reset() {
@@ -2558,33 +4862,46 @@ func (x *ListSSOConnectionsResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ListSSOConnectionsResponse.ProtoReflect.Descriptor instead.
-func (*ListSSOConnectionsResponse) Descriptor() ([]byte, []int) {
-	return file_dashboard_orgs_v1_orgs_proto_rawDescGZIP(), []int{44}
-}
-
 func (x *ListSSOConnectionsResponse) GetConnections() []*SSOConnection {
 	if x != nil {
-		return x.Connections
+		if x.xxx_hidden_Connections != nil {
+			return *x.xxx_hidden_Connections
+		}
 	}
 	return nil
 }
 
+func (x *ListSSOConnectionsResponse) SetConnections(v []*SSOConnection) {
+	x.xxx_hidden_Connections = &v
+}
+
+type ListSSOConnectionsResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Connections []*SSOConnection
+}
+
+func (b0 ListSSOConnectionsResponse_builder) Build() *ListSSOConnectionsResponse {
+	m0 := &ListSSOConnectionsResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Connections = &b.Connections
+	return m0
+}
+
 type SetSSOConnectionRequest struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	OrgId *string                `protobuf:"bytes,1,opt,name=org_id,json=orgId" json:"org_id,omitempty"`
-	// Unset creates a connection.
-	ConnectionId *string `protobuf:"bytes,2,opt,name=connection_id,json=connectionId" json:"connection_id,omitempty"`
-	Label        *string `protobuf:"bytes,3,opt,name=label" json:"label,omitempty"`
-	IssuerUrl    *string `protobuf:"bytes,4,opt,name=issuer_url,json=issuerUrl" json:"issuer_url,omitempty"`
-	ClientId     *string `protobuf:"bytes,5,opt,name=client_id,json=clientId" json:"client_id,omitempty"`
-	// Empty keeps the stored secret, unless the issuer or client id changes or the server's key
-	// can't read it.
-	ClientSecret *string `protobuf:"bytes,6,opt,name=client_secret,json=clientSecret" json:"client_secret,omitempty"`
-	// The org's verified domains the connection signs in.
-	DomainIds     []string `protobuf:"bytes,7,rep,name=domain_ids,json=domainIds" json:"domain_ids,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                   protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_OrgId        *string                `protobuf:"bytes,1,opt,name=org_id,json=orgId"`
+	xxx_hidden_ConnectionId *string                `protobuf:"bytes,2,opt,name=connection_id,json=connectionId"`
+	xxx_hidden_Label        *string                `protobuf:"bytes,3,opt,name=label"`
+	xxx_hidden_IssuerUrl    *string                `protobuf:"bytes,4,opt,name=issuer_url,json=issuerUrl"`
+	xxx_hidden_ClientId     *string                `protobuf:"bytes,5,opt,name=client_id,json=clientId"`
+	xxx_hidden_ClientSecret *string                `protobuf:"bytes,6,opt,name=client_secret,json=clientSecret"`
+	xxx_hidden_DomainIds    []string               `protobuf:"bytes,7,rep,name=domain_ids,json=domainIds"`
+	XXX_raceDetectHookData  protoimpl.RaceDetectHookData
+	XXX_presence            [1]uint32
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
 }
 
 func (x *SetSSOConnectionRequest) Reset() {
@@ -2612,65 +4929,232 @@ func (x *SetSSOConnectionRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SetSSOConnectionRequest.ProtoReflect.Descriptor instead.
-func (*SetSSOConnectionRequest) Descriptor() ([]byte, []int) {
-	return file_dashboard_orgs_v1_orgs_proto_rawDescGZIP(), []int{45}
-}
-
 func (x *SetSSOConnectionRequest) GetOrgId() string {
-	if x != nil && x.OrgId != nil {
-		return *x.OrgId
+	if x != nil {
+		if x.xxx_hidden_OrgId != nil {
+			return *x.xxx_hidden_OrgId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *SetSSOConnectionRequest) GetConnectionId() string {
-	if x != nil && x.ConnectionId != nil {
-		return *x.ConnectionId
+	if x != nil {
+		if x.xxx_hidden_ConnectionId != nil {
+			return *x.xxx_hidden_ConnectionId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *SetSSOConnectionRequest) GetLabel() string {
-	if x != nil && x.Label != nil {
-		return *x.Label
+	if x != nil {
+		if x.xxx_hidden_Label != nil {
+			return *x.xxx_hidden_Label
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *SetSSOConnectionRequest) GetIssuerUrl() string {
-	if x != nil && x.IssuerUrl != nil {
-		return *x.IssuerUrl
+	if x != nil {
+		if x.xxx_hidden_IssuerUrl != nil {
+			return *x.xxx_hidden_IssuerUrl
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *SetSSOConnectionRequest) GetClientId() string {
-	if x != nil && x.ClientId != nil {
-		return *x.ClientId
+	if x != nil {
+		if x.xxx_hidden_ClientId != nil {
+			return *x.xxx_hidden_ClientId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *SetSSOConnectionRequest) GetClientSecret() string {
-	if x != nil && x.ClientSecret != nil {
-		return *x.ClientSecret
+	if x != nil {
+		if x.xxx_hidden_ClientSecret != nil {
+			return *x.xxx_hidden_ClientSecret
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *SetSSOConnectionRequest) GetDomainIds() []string {
 	if x != nil {
-		return x.DomainIds
+		return x.xxx_hidden_DomainIds
 	}
 	return nil
 }
 
+func (x *SetSSOConnectionRequest) SetOrgId(v string) {
+	x.xxx_hidden_OrgId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 7)
+}
+
+func (x *SetSSOConnectionRequest) SetConnectionId(v string) {
+	x.xxx_hidden_ConnectionId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 7)
+}
+
+func (x *SetSSOConnectionRequest) SetLabel(v string) {
+	x.xxx_hidden_Label = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 7)
+}
+
+func (x *SetSSOConnectionRequest) SetIssuerUrl(v string) {
+	x.xxx_hidden_IssuerUrl = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 7)
+}
+
+func (x *SetSSOConnectionRequest) SetClientId(v string) {
+	x.xxx_hidden_ClientId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 7)
+}
+
+func (x *SetSSOConnectionRequest) SetClientSecret(v string) {
+	x.xxx_hidden_ClientSecret = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 7)
+}
+
+func (x *SetSSOConnectionRequest) SetDomainIds(v []string) {
+	x.xxx_hidden_DomainIds = v
+}
+
+func (x *SetSSOConnectionRequest) HasOrgId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *SetSSOConnectionRequest) HasConnectionId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *SetSSOConnectionRequest) HasLabel() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *SetSSOConnectionRequest) HasIssuerUrl() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *SetSSOConnectionRequest) HasClientId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
+func (x *SetSSOConnectionRequest) HasClientSecret() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 5)
+}
+
+func (x *SetSSOConnectionRequest) ClearOrgId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_OrgId = nil
+}
+
+func (x *SetSSOConnectionRequest) ClearConnectionId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_ConnectionId = nil
+}
+
+func (x *SetSSOConnectionRequest) ClearLabel() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_Label = nil
+}
+
+func (x *SetSSOConnectionRequest) ClearIssuerUrl() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_IssuerUrl = nil
+}
+
+func (x *SetSSOConnectionRequest) ClearClientId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_ClientId = nil
+}
+
+func (x *SetSSOConnectionRequest) ClearClientSecret() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 5)
+	x.xxx_hidden_ClientSecret = nil
+}
+
+type SetSSOConnectionRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	OrgId *string
+	// Unset creates a connection.
+	ConnectionId *string
+	Label        *string
+	IssuerUrl    *string
+	ClientId     *string
+	// Empty keeps the stored secret, unless the issuer or client id changes or the server's key
+	// can't read it.
+	ClientSecret *string
+	// The org's verified domains the connection signs in.
+	DomainIds []string
+}
+
+func (b0 SetSSOConnectionRequest_builder) Build() *SetSSOConnectionRequest {
+	m0 := &SetSSOConnectionRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.OrgId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 7)
+		x.xxx_hidden_OrgId = b.OrgId
+	}
+	if b.ConnectionId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 7)
+		x.xxx_hidden_ConnectionId = b.ConnectionId
+	}
+	if b.Label != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 7)
+		x.xxx_hidden_Label = b.Label
+	}
+	if b.IssuerUrl != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 7)
+		x.xxx_hidden_IssuerUrl = b.IssuerUrl
+	}
+	if b.ClientId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 7)
+		x.xxx_hidden_ClientId = b.ClientId
+	}
+	if b.ClientSecret != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 7)
+		x.xxx_hidden_ClientSecret = b.ClientSecret
+	}
+	x.xxx_hidden_DomainIds = b.DomainIds
+	return m0
+}
+
 type SetSSOConnectionResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Connection    *SSOConnection         `protobuf:"bytes,1,opt,name=connection" json:"connection,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                 protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Connection *SSOConnection         `protobuf:"bytes,1,opt,name=connection"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
 }
 
 func (x *SetSSOConnectionResponse) Reset() {
@@ -2698,24 +5182,50 @@ func (x *SetSSOConnectionResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SetSSOConnectionResponse.ProtoReflect.Descriptor instead.
-func (*SetSSOConnectionResponse) Descriptor() ([]byte, []int) {
-	return file_dashboard_orgs_v1_orgs_proto_rawDescGZIP(), []int{46}
-}
-
 func (x *SetSSOConnectionResponse) GetConnection() *SSOConnection {
 	if x != nil {
-		return x.Connection
+		return x.xxx_hidden_Connection
 	}
 	return nil
 }
 
+func (x *SetSSOConnectionResponse) SetConnection(v *SSOConnection) {
+	x.xxx_hidden_Connection = v
+}
+
+func (x *SetSSOConnectionResponse) HasConnection() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Connection != nil
+}
+
+func (x *SetSSOConnectionResponse) ClearConnection() {
+	x.xxx_hidden_Connection = nil
+}
+
+type SetSSOConnectionResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Connection *SSOConnection
+}
+
+func (b0 SetSSOConnectionResponse_builder) Build() *SetSSOConnectionResponse {
+	m0 := &SetSSOConnectionResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Connection = b.Connection
+	return m0
+}
+
 type DeleteSSOConnectionRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	OrgId         *string                `protobuf:"bytes,1,opt,name=org_id,json=orgId" json:"org_id,omitempty"`
-	ConnectionId  *string                `protobuf:"bytes,2,opt,name=connection_id,json=connectionId" json:"connection_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                   protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_OrgId        *string                `protobuf:"bytes,1,opt,name=org_id,json=orgId"`
+	xxx_hidden_ConnectionId *string                `protobuf:"bytes,2,opt,name=connection_id,json=connectionId"`
+	XXX_raceDetectHookData  protoimpl.RaceDetectHookData
+	XXX_presence            [1]uint32
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
 }
 
 func (x *DeleteSSOConnectionRequest) Reset() {
@@ -2743,27 +5253,84 @@ func (x *DeleteSSOConnectionRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use DeleteSSOConnectionRequest.ProtoReflect.Descriptor instead.
-func (*DeleteSSOConnectionRequest) Descriptor() ([]byte, []int) {
-	return file_dashboard_orgs_v1_orgs_proto_rawDescGZIP(), []int{47}
-}
-
 func (x *DeleteSSOConnectionRequest) GetOrgId() string {
-	if x != nil && x.OrgId != nil {
-		return *x.OrgId
+	if x != nil {
+		if x.xxx_hidden_OrgId != nil {
+			return *x.xxx_hidden_OrgId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *DeleteSSOConnectionRequest) GetConnectionId() string {
-	if x != nil && x.ConnectionId != nil {
-		return *x.ConnectionId
+	if x != nil {
+		if x.xxx_hidden_ConnectionId != nil {
+			return *x.xxx_hidden_ConnectionId
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *DeleteSSOConnectionRequest) SetOrgId(v string) {
+	x.xxx_hidden_OrgId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *DeleteSSOConnectionRequest) SetConnectionId(v string) {
+	x.xxx_hidden_ConnectionId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *DeleteSSOConnectionRequest) HasOrgId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *DeleteSSOConnectionRequest) HasConnectionId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *DeleteSSOConnectionRequest) ClearOrgId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_OrgId = nil
+}
+
+func (x *DeleteSSOConnectionRequest) ClearConnectionId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_ConnectionId = nil
+}
+
+type DeleteSSOConnectionRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	OrgId        *string
+	ConnectionId *string
+}
+
+func (b0 DeleteSSOConnectionRequest_builder) Build() *DeleteSSOConnectionRequest {
+	m0 := &DeleteSSOConnectionRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.OrgId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_OrgId = b.OrgId
+	}
+	if b.ConnectionId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_ConnectionId = b.ConnectionId
+	}
+	return m0
+}
+
 type DeleteSSOConnectionResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state         protoimpl.MessageState `protogen:"opaque.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2793,20 +5360,27 @@ func (x *DeleteSSOConnectionResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use DeleteSSOConnectionResponse.ProtoReflect.Descriptor instead.
-func (*DeleteSSOConnectionResponse) Descriptor() ([]byte, []int) {
-	return file_dashboard_orgs_v1_orgs_proto_rawDescGZIP(), []int{48}
+type DeleteSSOConnectionResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+}
+
+func (b0 DeleteSSOConnectionResponse_builder) Build() *DeleteSSOConnectionResponse {
+	m0 := &DeleteSSOConnectionResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	return m0
 }
 
 var File_dashboard_orgs_v1_orgs_proto protoreflect.FileDescriptor
 
 const file_dashboard_orgs_v1_orgs_proto_rawDesc = "" +
 	"\n" +
-	"\x1cdashboard/orgs/v1/orgs.proto\x12\x11dashboard.orgs.v1\x1a\x1bbuf/validate/validate.proto\"h\n" +
+	"\x1cdashboard/orgs/v1/orgs.proto\x12\x11dashboard.orgs.v1\x1a\x1bbuf/validate/validate.proto\"j\n" +
 	"\x03Org\x12!\n" +
 	"\fdisplay_name\x18\x01 \x01(\tR\vdisplayName\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\tR\x02id\x12.\n" +
-	"\x04role\x18\x03 \x01(\x0e2\x1a.dashboard.orgs.v1.OrgRoleR\x04role\"\xd8\x01\n" +
+	"\x04role\x18\x03 \x01(\x0e2\x1a.dashboard.orgs.v1.OrgRoleR\x04roleX\x02\"\xda\x01\n" +
 	"\tOrgMember\x12\x1f\n" +
 	"\vcustomer_id\x18\x01 \x01(\tR\n" +
 	"customerId\x12!\n" +
@@ -2814,7 +5388,7 @@ const file_dashboard_orgs_v1_orgs_proto_rawDesc = "" +
 	"\x05email\x18\x03 \x01(\tR\x05email\x12\x15\n" +
 	"\x06org_id\x18\x04 \x01(\tR\x05orgId\x12.\n" +
 	"\x04role\x18\x05 \x01(\x0e2\x1a.dashboard.orgs.v1.OrgRoleR\x04role\x12*\n" +
-	"\x11joined_via_domain\x18\x06 \x01(\tR\x0fjoinedViaDomain\"\xd8\x01\n" +
+	"\x11joined_via_domain\x18\x06 \x01(\tR\x0fjoinedViaDomainX\x02\"\xda\x01\n" +
 	"\rOrgInvitation\x12\x14\n" +
 	"\x05email\x18\x01 \x01(\tR\x05email\x12\x1d\n" +
 	"\n" +
@@ -2822,72 +5396,72 @@ const file_dashboard_orgs_v1_orgs_proto_rawDesc = "" +
 	"\x02id\x18\x03 \x01(\tR\x02id\x12\x15\n" +
 	"\x06org_id\x18\x04 \x01(\tR\x05orgId\x12;\n" +
 	"\x06status\x18\x05 \x01(\x0e2#.dashboard.orgs.v1.InvitationStatusR\x06status\x12.\n" +
-	"\x04role\x18\x06 \x01(\x0e2\x1a.dashboard.orgs.v1.OrgRoleR\x04role\"\r\n" +
-	"\vListRequest\"`\n" +
+	"\x04role\x18\x06 \x01(\x0e2\x1a.dashboard.orgs.v1.OrgRoleR\x04roleX\x02\"\x0f\n" +
+	"\vListRequestX\x02\"b\n" +
 	"\fListResponse\x12*\n" +
 	"\x04orgs\x18\x01 \x03(\v2\x16.dashboard.orgs.v1.OrgR\x04orgs\x12$\n" +
-	"\x0ecan_create_org\x18\x02 \x01(\bR\fcanCreateOrg\"+\n" +
+	"\x0ecan_create_org\x18\x02 \x01(\bR\fcanCreateOrgX\x02\"-\n" +
 	"\n" +
 	"GetRequest\x12\x1d\n" +
-	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\"7\n" +
+	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgIdX\x02\"9\n" +
 	"\vGetResponse\x12(\n" +
-	"\x03org\x18\x01 \x01(\v2\x16.dashboard.orgs.v1.OrgR\x03org\"k\n" +
+	"\x03org\x18\x01 \x01(\v2\x16.dashboard.orgs.v1.OrgR\x03orgX\x02\"m\n" +
 	"\x18UpdateDisplayNameRequest\x120\n" +
 	"\fdisplay_name\x18\x01 \x01(\tB\r\xbaH\n" +
 	"\xc8\x01\x01r\x05\x10\x01\x18\x96\x01R\vdisplayName\x12\x1d\n" +
-	"\x06org_id\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\"E\n" +
+	"\x06org_id\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgIdX\x02\"G\n" +
 	"\x19UpdateDisplayNameResponse\x12(\n" +
-	"\x03org\x18\x01 \x01(\v2\x16.dashboard.orgs.v1.OrgR\x03org\"3\n" +
+	"\x03org\x18\x01 \x01(\v2\x16.dashboard.orgs.v1.OrgR\x03orgX\x02\"5\n" +
 	"\x12ListMembersRequest\x12\x1d\n" +
-	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\"M\n" +
+	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgIdX\x02\"O\n" +
 	"\x13ListMembersResponse\x126\n" +
-	"\amembers\x18\x01 \x03(\v2\x1c.dashboard.orgs.v1.OrgMemberR\amembers\"]\n" +
+	"\amembers\x18\x01 \x03(\v2\x1c.dashboard.orgs.v1.OrgMemberR\amembersX\x02\"_\n" +
 	"\x13RemoveMemberRequest\x12'\n" +
 	"\vcustomer_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\n" +
 	"customerId\x12\x1d\n" +
-	"\x06org_id\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\"\x16\n" +
-	"\x14RemoveMemberResponse\"\x90\x01\n" +
+	"\x06org_id\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgIdX\x02\"\x18\n" +
+	"\x14RemoveMemberResponseX\x02\"\x92\x01\n" +
 	"\x13InviteMemberRequest\x12 \n" +
 	"\x05email\x18\x01 \x01(\tB\n" +
 	"\xbaH\a\xc8\x01\x01r\x02`\x01R\x05email\x12\x1d\n" +
 	"\x06org_id\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x128\n" +
-	"\x04role\x18\x03 \x01(\x0e2\x1a.dashboard.orgs.v1.OrgRoleB\b\xbaH\x05\x82\x01\x02\x10\x01R\x04role\"X\n" +
+	"\x04role\x18\x03 \x01(\x0e2\x1a.dashboard.orgs.v1.OrgRoleB\b\xbaH\x05\x82\x01\x02\x10\x01R\x04roleX\x02\"Z\n" +
 	"\x14InviteMemberResponse\x12@\n" +
 	"\n" +
 	"invitation\x18\x01 \x01(\v2 .dashboard.orgs.v1.OrgInvitationR\n" +
-	"invitation\"a\n" +
+	"invitationX\x02\"c\n" +
 	"\x13ResendInviteRequest\x12+\n" +
 	"\rinvitation_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\finvitationId\x12\x1d\n" +
-	"\x06org_id\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\"X\n" +
+	"\x06org_id\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgIdX\x02\"Z\n" +
 	"\x14ResendInviteResponse\x12@\n" +
 	"\n" +
 	"invitation\x18\x01 \x01(\v2 .dashboard.orgs.v1.OrgInvitationR\n" +
-	"invitation\"a\n" +
+	"invitationX\x02\"c\n" +
 	"\x13RevokeInviteRequest\x12+\n" +
 	"\rinvitation_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\finvitationId\x12\x1d\n" +
-	"\x06org_id\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\"\x16\n" +
-	"\x14RevokeInviteResponse\"7\n" +
+	"\x06org_id\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgIdX\x02\"\x18\n" +
+	"\x14RevokeInviteResponseX\x02\"9\n" +
 	"\x16ListInvitationsRequest\x12\x1d\n" +
-	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\"]\n" +
+	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgIdX\x02\"_\n" +
 	"\x17ListInvitationsResponse\x12B\n" +
-	"\vinvitations\x18\x01 \x03(\v2 .dashboard.orgs.v1.OrgInvitationR\vinvitations\"\x8d\x01\n" +
+	"\vinvitations\x18\x01 \x03(\v2 .dashboard.orgs.v1.OrgInvitationR\vinvitationsX\x02\"\x8f\x01\n" +
 	"\rCreateRequest\x120\n" +
 	"\fdisplay_name\x18\x01 \x01(\tB\r\xbaH\n" +
 	"\xc8\x01\x01r\x05\x10\x01\x18\x96\x01R\vdisplayName\x12J\n" +
-	"\x12reporting_timezone\x18\x02 \x01(\tB\x1b\xbaH\x18r\x16\x18@2\x12^[A-Za-z0-9_+/-]*$R\x11reportingTimezone\":\n" +
+	"\x12reporting_timezone\x18\x02 \x01(\tB\x1b\xbaH\x18r\x16\x18@2\x12^[A-Za-z0-9_+/-]*$R\x11reportingTimezoneX\x02\"<\n" +
 	"\x0eCreateResponse\x12(\n" +
-	"\x03org\x18\x01 \x01(\v2\x16.dashboard.orgs.v1.OrgR\x03org\"-\n" +
+	"\x03org\x18\x01 \x01(\v2\x16.dashboard.orgs.v1.OrgR\x03orgX\x02\"/\n" +
 	"\fLeaveRequest\x12\x1d\n" +
-	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\"\x0f\n" +
-	"\rLeaveResponse\"\xa0\x01\n" +
+	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgIdX\x02\"\x11\n" +
+	"\rLeaveResponseX\x02\"\xa2\x01\n" +
 	"\x17UpdateMemberRoleRequest\x12\x1d\n" +
 	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x12'\n" +
 	"\vcustomer_id\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\n" +
 	"customerId\x12=\n" +
 	"\x04role\x18\x03 \x01(\x0e2\x1a.dashboard.orgs.v1.OrgRoleB\r\xbaH\n" +
-	"\xc8\x01\x01\x82\x01\x04\x10\x01 \x00R\x04role\"P\n" +
+	"\xc8\x01\x01\x82\x01\x04\x10\x01 \x00R\x04roleX\x02\"R\n" +
 	"\x18UpdateMemberRoleResponse\x124\n" +
-	"\x06member\x18\x01 \x01(\v2\x1c.dashboard.orgs.v1.OrgMemberR\x06member\"\xe0\x04\n" +
+	"\x06member\x18\x01 \x01(\v2\x1c.dashboard.orgs.v1.OrgMemberR\x06memberX\x02\"\xe2\x04\n" +
 	"\tOrgDomain\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x16\n" +
 	"\x06domain\x18\x02 \x01(\tR\x06domain\x127\n" +
@@ -2904,57 +5478,57 @@ const file_dashboard_orgs_v1_orgs_proto_rawDesc = "" +
 	" \x01(\bR\assoSeen\x124\n" +
 	"\x16sso_required_elsewhere\x18\v \x01(\bR\x14ssoRequiredElsewhere\x12*\n" +
 	"\x11sso_connection_id\x18\f \x01(\tR\x0fssoConnectionId\x128\n" +
-	"\x18sso_connection_elsewhere\x18\r \x01(\bR\x16ssoConnectionElsewhere\"\x89\x01\n" +
+	"\x18sso_connection_elsewhere\x18\r \x01(\bR\x16ssoConnectionElsewhereX\x02\"\x8b\x01\n" +
 	"\x0eDomainSettings\x12@\n" +
 	"\x0eauto_join_role\x18\x01 \x01(\x0e2\x1a.dashboard.orgs.v1.OrgRoleR\fautoJoinRole\x125\n" +
-	"\x17members_can_create_orgs\x18\x02 \x01(\bR\x14membersCanCreateOrgs\"3\n" +
+	"\x17members_can_create_orgs\x18\x02 \x01(\bR\x14membersCanCreateOrgsX\x02\"5\n" +
 	"\x12ListDomainsRequest\x12\x1d\n" +
-	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\"\x8c\x01\n" +
+	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgIdX\x02\"\x8e\x01\n" +
 	"\x13ListDomainsResponse\x12=\n" +
 	"\bsettings\x18\x01 \x01(\v2!.dashboard.orgs.v1.DomainSettingsR\bsettings\x126\n" +
-	"\adomains\x18\x02 \x03(\v2\x1c.dashboard.orgs.v1.OrgDomainR\adomains\"\xc8\x01\n" +
+	"\adomains\x18\x02 \x03(\v2\x1c.dashboard.orgs.v1.OrgDomainR\adomainsX\x02\"\xca\x01\n" +
 	"\x18SetDomainSettingsRequest\x12\x1d\n" +
 	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x12N\n" +
 	"\x0eauto_join_role\x18\x02 \x01(\x0e2\x1a.dashboard.orgs.v1.OrgRoleB\f\xbaH\t\x82\x01\x06\x18\x00\x18\x02\x18\x03R\fautoJoinRole\x12=\n" +
-	"\x17members_can_create_orgs\x18\x03 \x01(\bB\x06\xbaH\x03\xc8\x01\x01R\x14membersCanCreateOrgs\"Z\n" +
+	"\x17members_can_create_orgs\x18\x03 \x01(\bB\x06\xbaH\x03\xc8\x01\x01R\x14membersCanCreateOrgsX\x02\"\\\n" +
 	"\x19SetDomainSettingsResponse\x12=\n" +
-	"\bsettings\x18\x01 \x01(\v2!.dashboard.orgs.v1.DomainSettingsR\bsettings\"U\n" +
+	"\bsettings\x18\x01 \x01(\v2!.dashboard.orgs.v1.DomainSettingsR\bsettingsX\x02\"W\n" +
 	"\x10AddDomainRequest\x12\x1d\n" +
 	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x12\"\n" +
 	"\x06domain\x18\x02 \x01(\tB\n" +
-	"\xbaH\a\xc8\x01\x01r\x02h\x01R\x06domain\"I\n" +
+	"\xbaH\a\xc8\x01\x01r\x02h\x01R\x06domainX\x02\"K\n" +
 	"\x11AddDomainResponse\x124\n" +
-	"\x06domain\x18\x01 \x01(\v2\x1c.dashboard.orgs.v1.OrgDomainR\x06domain\"Y\n" +
+	"\x06domain\x18\x01 \x01(\v2\x1c.dashboard.orgs.v1.OrgDomainR\x06domainX\x02\"[\n" +
 	"\x13VerifyDomainRequest\x12\x1d\n" +
 	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x12#\n" +
-	"\tdomain_id\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\bdomainId\"L\n" +
+	"\tdomain_id\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\bdomainIdX\x02\"N\n" +
 	"\x14VerifyDomainResponse\x124\n" +
-	"\x06domain\x18\x01 \x01(\v2\x1c.dashboard.orgs.v1.OrgDomainR\x06domain\"Y\n" +
+	"\x06domain\x18\x01 \x01(\v2\x1c.dashboard.orgs.v1.OrgDomainR\x06domainX\x02\"[\n" +
 	"\x13RemoveDomainRequest\x12\x1d\n" +
 	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x12#\n" +
-	"\tdomain_id\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\bdomainId\"\x16\n" +
-	"\x14RemoveDomainResponse\"\x82\x01\n" +
+	"\tdomain_id\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\bdomainIdX\x02\"\x18\n" +
+	"\x14RemoveDomainResponseX\x02\"\x84\x01\n" +
 	"\x13UpdateDomainRequest\x12\x1d\n" +
 	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x12#\n" +
 	"\tdomain_id\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\bdomainId\x12'\n" +
 	"\vrequire_sso\x18\x03 \x01(\bB\x06\xbaH\x03\xc8\x01\x01R\n" +
-	"requireSso\"L\n" +
+	"requireSsoX\x02\"N\n" +
 	"\x14UpdateDomainResponse\x124\n" +
-	"\x06domain\x18\x01 \x01(\v2\x1c.dashboard.orgs.v1.OrgDomainR\x06domain\"\xb3\x01\n" +
+	"\x06domain\x18\x01 \x01(\v2\x1c.dashboard.orgs.v1.OrgDomainR\x06domainX\x02\"\xb5\x01\n" +
 	"\rSSOConnection\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
 	"\x05label\x18\x02 \x01(\tR\x05label\x12\x1d\n" +
 	"\n" +
 	"issuer_url\x18\x03 \x01(\tR\tissuerUrl\x12\x1b\n" +
 	"\tclient_id\x18\x04 \x01(\tR\bclientId\x12@\n" +
-	"\adomains\x18\x05 \x03(\v2&.dashboard.orgs.v1.SSOConnectionDomainR\adomains\"=\n" +
+	"\adomains\x18\x05 \x03(\v2&.dashboard.orgs.v1.SSOConnectionDomainR\adomainsX\x02\"?\n" +
 	"\x13SSOConnectionDomain\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x16\n" +
-	"\x06domain\x18\x02 \x01(\tR\x06domain\":\n" +
+	"\x06domain\x18\x02 \x01(\tR\x06domainX\x02\"<\n" +
 	"\x19ListSSOConnectionsRequest\x12\x1d\n" +
-	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\"`\n" +
+	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgIdX\x02\"b\n" +
 	"\x1aListSSOConnectionsResponse\x12B\n" +
-	"\vconnections\x18\x01 \x03(\v2 .dashboard.orgs.v1.SSOConnectionR\vconnections\"\xd3\x03\n" +
+	"\vconnections\x18\x01 \x03(\v2 .dashboard.orgs.v1.SSOConnectionR\vconnectionsX\x02\"\xd5\x03\n" +
 	"\x17SetSSOConnectionRequest\x12\x1d\n" +
 	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x12-\n" +
 	"\rconnection_id\x18\x02 \x01(\tB\b\xbaH\x05r\x03\x98\x01\x14R\fconnectionId\x12\"\n" +
@@ -2968,32 +5542,32 @@ const file_dashboard_orgs_v1_orgs_proto_rawDesc = "" +
 	"domain_ids\x18\a \x03(\tB\n" +
 	"\xbaH\a\x92\x01\x04\b\x01\x10\n" +
 	"R\tdomainIds:\x90\x01\xbaH\x8c\x01\x1a\x89\x01\n" +
-	"\"set_sso_connection.secret_required\x12.client_secret is required for a new connection\x1a3has(this.connection_id) || this.client_secret != ''\"\\\n" +
+	"\"set_sso_connection.secret_required\x12.client_secret is required for a new connection\x1a3has(this.connection_id) || this.client_secret != ''X\x02\"^\n" +
 	"\x18SetSSOConnectionResponse\x12@\n" +
 	"\n" +
 	"connection\x18\x01 \x01(\v2 .dashboard.orgs.v1.SSOConnectionR\n" +
-	"connection\"h\n" +
+	"connectionX\x02\"j\n" +
 	"\x1aDeleteSSOConnectionRequest\x12\x1d\n" +
 	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x12+\n" +
-	"\rconnection_id\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\fconnectionId\"\x1d\n" +
-	"\x1bDeleteSSOConnectionResponse*a\n" +
+	"\rconnection_id\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\fconnectionIdX\x02\"\x1f\n" +
+	"\x1bDeleteSSOConnectionResponseX\x02*c\n" +
 	"\aOrgRole\x12\x18\n" +
 	"\x14ORG_ROLE_UNSPECIFIED\x10\x00\x12\x12\n" +
 	"\x0eORG_ROLE_ADMIN\x10\x01\x12\x13\n" +
 	"\x0fORG_ROLE_MEMBER\x10\x02\x12\x13\n" +
-	"\x0fORG_ROLE_VIEWER\x10\x03*t\n" +
+	"\x0fORG_ROLE_VIEWER\x10\x030\x02*v\n" +
 	"\x10InvitationStatus\x12!\n" +
 	"\x1dINVITATION_STATUS_UNSPECIFIED\x10\x00\x12\x1d\n" +
 	"\x19INVITATION_STATUS_PENDING\x10\x01\x12\x1e\n" +
-	"\x1aINVITATION_STATUS_ACCEPTED\x10\x02*d\n" +
+	"\x1aINVITATION_STATUS_ACCEPTED\x10\x020\x02*f\n" +
 	"\fDomainStatus\x12\x1d\n" +
 	"\x19DOMAIN_STATUS_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15DOMAIN_STATUS_PENDING\x10\x01\x12\x1a\n" +
-	"\x16DOMAIN_STATUS_VERIFIED\x10\x02*\x93\x01\n" +
+	"\x16DOMAIN_STATUS_VERIFIED\x10\x020\x02*\x95\x01\n" +
 	"\x18DomainVerificationMethod\x12*\n" +
 	"&DOMAIN_VERIFICATION_METHOD_UNSPECIFIED\x10\x00\x12\"\n" +
 	"\x1eDOMAIN_VERIFICATION_METHOD_DNS\x10\x01\x12'\n" +
-	"#DOMAIN_VERIFICATION_METHOD_OPERATOR\x10\x022\xa9\x10\n" +
+	"#DOMAIN_VERIFICATION_METHOD_OPERATOR\x10\x020\x022\xa9\x10\n" +
 	"\vOrgsService\x12I\n" +
 	"\x04List\x12\x1e.dashboard.orgs.v1.ListRequest\x1a\x1f.dashboard.orgs.v1.ListResponse\"\x00\x12F\n" +
 	"\x03Get\x12\x1d.dashboard.orgs.v1.GetRequest\x1a\x1e.dashboard.orgs.v1.GetResponse\"\x00\x12p\n" +
@@ -3015,19 +5589,7 @@ const file_dashboard_orgs_v1_orgs_proto_rawDesc = "" +
 	"\fUpdateDomain\x12&.dashboard.orgs.v1.UpdateDomainRequest\x1a'.dashboard.orgs.v1.UpdateDomainResponse\"\x00\x12s\n" +
 	"\x12ListSSOConnections\x12,.dashboard.orgs.v1.ListSSOConnectionsRequest\x1a-.dashboard.orgs.v1.ListSSOConnectionsResponse\"\x00\x12m\n" +
 	"\x10SetSSOConnection\x12*.dashboard.orgs.v1.SetSSOConnectionRequest\x1a+.dashboard.orgs.v1.SetSSOConnectionResponse\"\x00\x12v\n" +
-	"\x13DeleteSSOConnection\x12-.dashboard.orgs.v1.DeleteSSOConnectionRequest\x1a..dashboard.orgs.v1.DeleteSSOConnectionResponse\"\x00BCZAgithub.com/pug-sh/pug/internal/gen/proto/dashboard/orgs/v1;orgsv1b\beditionsp\xe8\a"
-
-var (
-	file_dashboard_orgs_v1_orgs_proto_rawDescOnce sync.Once
-	file_dashboard_orgs_v1_orgs_proto_rawDescData []byte
-)
-
-func file_dashboard_orgs_v1_orgs_proto_rawDescGZIP() []byte {
-	file_dashboard_orgs_v1_orgs_proto_rawDescOnce.Do(func() {
-		file_dashboard_orgs_v1_orgs_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_dashboard_orgs_v1_orgs_proto_rawDesc), len(file_dashboard_orgs_v1_orgs_proto_rawDesc)))
-	})
-	return file_dashboard_orgs_v1_orgs_proto_rawDescData
-}
+	"\x13DeleteSSOConnection\x12-.dashboard.orgs.v1.DeleteSSOConnectionRequest\x1a..dashboard.orgs.v1.DeleteSSOConnectionResponse\"\x00BMZAgithub.com/pug-sh/pug/internal/gen/proto/dashboard/orgs/v1;orgsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_dashboard_orgs_v1_orgs_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
 var file_dashboard_orgs_v1_orgs_proto_msgTypes = make([]protoimpl.MessageInfo, 49)

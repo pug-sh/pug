@@ -11,7 +11,6 @@ import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
-	sync "sync"
 	unsafe "unsafe"
 )
 
@@ -27,10 +26,10 @@ const (
 // Page URL, title, referrer, and UTM parameters are provided by SDK-injected
 // auto-properties ($url, $pageTitle, $referrer, $utmSource, $utmMedium,
 // $utmCampaign, $utmTerm, $utmContent) on every event. SDK authors:
-// do not add these as typed fields here — let the auto-property pipeline
+// do not add these as typed fields here; let the auto-property pipeline
 // supply them so they stay consistent across all event kinds.
 type PageViewProperties struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state         protoimpl.MessageState `protogen:"opaque.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -60,9 +59,16 @@ func (x *PageViewProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use PageViewProperties.ProtoReflect.Descriptor instead.
-func (*PageViewProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_navigation_events_proto_rawDescGZIP(), []int{0}
+type PageViewProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+}
+
+func (b0 PageViewProperties_builder) Build() *PageViewProperties {
+	m0 := &PageViewProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	return m0
 }
 
 // Native mobile screen navigation. Use page_view for web pages.
@@ -70,11 +76,13 @@ func (*PageViewProperties) Descriptor() ([]byte, []int) {
 // Device, OS, app version, and locale are provided by SDK-injected
 // auto-properties on every event. Only screen-specific fields belong here.
 type ScreenViewProperties struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ScreenName    *string                `protobuf:"bytes,1,opt,name=screen_name,json=screenName" json:"screen_name,omitempty"`
-	ScreenClass   *string                `protobuf:"bytes,2,opt,name=screen_class,json=screenClass" json:"screen_class,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_ScreenName  *string                `protobuf:"bytes,1,opt,name=screen_name,json=screenName"`
+	xxx_hidden_ScreenClass *string                `protobuf:"bytes,2,opt,name=screen_class,json=screenClass"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *ScreenViewProperties) Reset() {
@@ -102,23 +110,80 @@ func (x *ScreenViewProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ScreenViewProperties.ProtoReflect.Descriptor instead.
-func (*ScreenViewProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_navigation_events_proto_rawDescGZIP(), []int{1}
-}
-
 func (x *ScreenViewProperties) GetScreenName() string {
-	if x != nil && x.ScreenName != nil {
-		return *x.ScreenName
+	if x != nil {
+		if x.xxx_hidden_ScreenName != nil {
+			return *x.xxx_hidden_ScreenName
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ScreenViewProperties) GetScreenClass() string {
-	if x != nil && x.ScreenClass != nil {
-		return *x.ScreenClass
+	if x != nil {
+		if x.xxx_hidden_ScreenClass != nil {
+			return *x.xxx_hidden_ScreenClass
+		}
+		return ""
 	}
 	return ""
+}
+
+func (x *ScreenViewProperties) SetScreenName(v string) {
+	x.xxx_hidden_ScreenName = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *ScreenViewProperties) SetScreenClass(v string) {
+	x.xxx_hidden_ScreenClass = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *ScreenViewProperties) HasScreenName() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *ScreenViewProperties) HasScreenClass() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *ScreenViewProperties) ClearScreenName() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_ScreenName = nil
+}
+
+func (x *ScreenViewProperties) ClearScreenClass() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_ScreenClass = nil
+}
+
+type ScreenViewProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	ScreenName  *string
+	ScreenClass *string
+}
+
+func (b0 ScreenViewProperties_builder) Build() *ScreenViewProperties {
+	m0 := &ScreenViewProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.ScreenName != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_ScreenName = b.ScreenName
+	}
+	if b.ScreenClass != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_ScreenClass = b.ScreenClass
+	}
+	return m0
 }
 
 // A normal user click. Decomposed element fields (class/id/tag/text) match
@@ -126,15 +191,17 @@ func (x *ScreenViewProperties) GetScreenClass() string {
 // rage_click and dead_click which carry an opaque element selector from
 // session-replay tooling.
 type ClickProperties struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Class         *string                `protobuf:"bytes,1,opt,name=class" json:"class,omitempty"`
-	Id            *string                `protobuf:"bytes,2,opt,name=id" json:"id,omitempty"`
-	Tag           *string                `protobuf:"bytes,3,opt,name=tag" json:"tag,omitempty"`
-	Text          *string                `protobuf:"bytes,4,opt,name=text" json:"text,omitempty"`
-	X             *int32                 `protobuf:"varint,5,opt,name=x" json:"x,omitempty"`
-	Y             *int32                 `protobuf:"varint,6,opt,name=y" json:"y,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Class       *string                `protobuf:"bytes,1,opt,name=class"`
+	xxx_hidden_Id          *string                `protobuf:"bytes,2,opt,name=id"`
+	xxx_hidden_Tag         *string                `protobuf:"bytes,3,opt,name=tag"`
+	xxx_hidden_Text        *string                `protobuf:"bytes,4,opt,name=text"`
+	xxx_hidden_X           int32                  `protobuf:"varint,5,opt,name=x"`
+	xxx_hidden_Y           int32                  `protobuf:"varint,6,opt,name=y"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *ClickProperties) Reset() {
@@ -162,64 +229,217 @@ func (x *ClickProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ClickProperties.ProtoReflect.Descriptor instead.
-func (*ClickProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_navigation_events_proto_rawDescGZIP(), []int{2}
-}
-
 func (x *ClickProperties) GetClass() string {
-	if x != nil && x.Class != nil {
-		return *x.Class
+	if x != nil {
+		if x.xxx_hidden_Class != nil {
+			return *x.xxx_hidden_Class
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ClickProperties) GetId() string {
-	if x != nil && x.Id != nil {
-		return *x.Id
+	if x != nil {
+		if x.xxx_hidden_Id != nil {
+			return *x.xxx_hidden_Id
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ClickProperties) GetTag() string {
-	if x != nil && x.Tag != nil {
-		return *x.Tag
+	if x != nil {
+		if x.xxx_hidden_Tag != nil {
+			return *x.xxx_hidden_Tag
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ClickProperties) GetText() string {
-	if x != nil && x.Text != nil {
-		return *x.Text
+	if x != nil {
+		if x.xxx_hidden_Text != nil {
+			return *x.xxx_hidden_Text
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ClickProperties) GetX() int32 {
-	if x != nil && x.X != nil {
-		return *x.X
+	if x != nil {
+		return x.xxx_hidden_X
 	}
 	return 0
 }
 
 func (x *ClickProperties) GetY() int32 {
-	if x != nil && x.Y != nil {
-		return *x.Y
+	if x != nil {
+		return x.xxx_hidden_Y
 	}
 	return 0
+}
+
+func (x *ClickProperties) SetClass(v string) {
+	x.xxx_hidden_Class = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 6)
+}
+
+func (x *ClickProperties) SetId(v string) {
+	x.xxx_hidden_Id = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 6)
+}
+
+func (x *ClickProperties) SetTag(v string) {
+	x.xxx_hidden_Tag = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 6)
+}
+
+func (x *ClickProperties) SetText(v string) {
+	x.xxx_hidden_Text = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 6)
+}
+
+func (x *ClickProperties) SetX(v int32) {
+	x.xxx_hidden_X = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 6)
+}
+
+func (x *ClickProperties) SetY(v int32) {
+	x.xxx_hidden_Y = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 6)
+}
+
+func (x *ClickProperties) HasClass() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *ClickProperties) HasId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *ClickProperties) HasTag() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *ClickProperties) HasText() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *ClickProperties) HasX() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
+func (x *ClickProperties) HasY() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 5)
+}
+
+func (x *ClickProperties) ClearClass() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Class = nil
+}
+
+func (x *ClickProperties) ClearId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Id = nil
+}
+
+func (x *ClickProperties) ClearTag() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_Tag = nil
+}
+
+func (x *ClickProperties) ClearText() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_Text = nil
+}
+
+func (x *ClickProperties) ClearX() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_X = 0
+}
+
+func (x *ClickProperties) ClearY() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 5)
+	x.xxx_hidden_Y = 0
+}
+
+type ClickProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Class *string
+	Id    *string
+	Tag   *string
+	Text  *string
+	X     *int32
+	Y     *int32
+}
+
+func (b0 ClickProperties_builder) Build() *ClickProperties {
+	m0 := &ClickProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Class != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 6)
+		x.xxx_hidden_Class = b.Class
+	}
+	if b.Id != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 6)
+		x.xxx_hidden_Id = b.Id
+	}
+	if b.Tag != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 6)
+		x.xxx_hidden_Tag = b.Tag
+	}
+	if b.Text != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 6)
+		x.xxx_hidden_Text = b.Text
+	}
+	if b.X != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 6)
+		x.xxx_hidden_X = *b.X
+	}
+	if b.Y != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 6)
+		x.xxx_hidden_Y = *b.Y
+	}
+	return m0
 }
 
 // Multiple rapid clicks on the same target, typically detected by
 // session-replay or heuristic tooling. element is an opaque selector
 // produced by that tooling, not a DOM-tree decomposition.
 type RageClickProperties struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ClickCount    *int32                 `protobuf:"varint,1,opt,name=click_count,json=clickCount" json:"click_count,omitempty"`
-	Element       *string                `protobuf:"bytes,2,opt,name=element" json:"element,omitempty"`
-	X             *int32                 `protobuf:"varint,3,opt,name=x" json:"x,omitempty"`
-	Y             *int32                 `protobuf:"varint,4,opt,name=y" json:"y,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_ClickCount  int32                  `protobuf:"varint,1,opt,name=click_count,json=clickCount"`
+	xxx_hidden_Element     *string                `protobuf:"bytes,2,opt,name=element"`
+	xxx_hidden_X           int32                  `protobuf:"varint,3,opt,name=x"`
+	xxx_hidden_Y           int32                  `protobuf:"varint,4,opt,name=y"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *RageClickProperties) Reset() {
@@ -247,49 +467,149 @@ func (x *RageClickProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use RageClickProperties.ProtoReflect.Descriptor instead.
-func (*RageClickProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_navigation_events_proto_rawDescGZIP(), []int{3}
-}
-
 func (x *RageClickProperties) GetClickCount() int32 {
-	if x != nil && x.ClickCount != nil {
-		return *x.ClickCount
+	if x != nil {
+		return x.xxx_hidden_ClickCount
 	}
 	return 0
 }
 
 func (x *RageClickProperties) GetElement() string {
-	if x != nil && x.Element != nil {
-		return *x.Element
+	if x != nil {
+		if x.xxx_hidden_Element != nil {
+			return *x.xxx_hidden_Element
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *RageClickProperties) GetX() int32 {
-	if x != nil && x.X != nil {
-		return *x.X
+	if x != nil {
+		return x.xxx_hidden_X
 	}
 	return 0
 }
 
 func (x *RageClickProperties) GetY() int32 {
-	if x != nil && x.Y != nil {
-		return *x.Y
+	if x != nil {
+		return x.xxx_hidden_Y
 	}
 	return 0
+}
+
+func (x *RageClickProperties) SetClickCount(v int32) {
+	x.xxx_hidden_ClickCount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
+}
+
+func (x *RageClickProperties) SetElement(v string) {
+	x.xxx_hidden_Element = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
+}
+
+func (x *RageClickProperties) SetX(v int32) {
+	x.xxx_hidden_X = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+}
+
+func (x *RageClickProperties) SetY(v int32) {
+	x.xxx_hidden_Y = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 4)
+}
+
+func (x *RageClickProperties) HasClickCount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *RageClickProperties) HasElement() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *RageClickProperties) HasX() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *RageClickProperties) HasY() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *RageClickProperties) ClearClickCount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_ClickCount = 0
+}
+
+func (x *RageClickProperties) ClearElement() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Element = nil
+}
+
+func (x *RageClickProperties) ClearX() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_X = 0
+}
+
+func (x *RageClickProperties) ClearY() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_Y = 0
+}
+
+type RageClickProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	ClickCount *int32
+	Element    *string
+	X          *int32
+	Y          *int32
+}
+
+func (b0 RageClickProperties_builder) Build() *RageClickProperties {
+	m0 := &RageClickProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.ClickCount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
+		x.xxx_hidden_ClickCount = *b.ClickCount
+	}
+	if b.Element != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
+		x.xxx_hidden_Element = b.Element
+	}
+	if b.X != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
+		x.xxx_hidden_X = *b.X
+	}
+	if b.Y != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 4)
+		x.xxx_hidden_Y = *b.Y
+	}
+	return m0
 }
 
 // A click on an element that produced no observable response.
 // element is an opaque selector from session-replay tooling.
 type DeadClickProperties struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Element       *string                `protobuf:"bytes,1,opt,name=element" json:"element,omitempty"`
-	Text          *string                `protobuf:"bytes,2,opt,name=text" json:"text,omitempty"`
-	X             *int32                 `protobuf:"varint,3,opt,name=x" json:"x,omitempty"`
-	Y             *int32                 `protobuf:"varint,4,opt,name=y" json:"y,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Element     *string                `protobuf:"bytes,1,opt,name=element"`
+	xxx_hidden_Text        *string                `protobuf:"bytes,2,opt,name=text"`
+	xxx_hidden_X           int32                  `protobuf:"varint,3,opt,name=x"`
+	xxx_hidden_Y           int32                  `protobuf:"varint,4,opt,name=y"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *DeadClickProperties) Reset() {
@@ -317,45 +637,148 @@ func (x *DeadClickProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use DeadClickProperties.ProtoReflect.Descriptor instead.
-func (*DeadClickProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_navigation_events_proto_rawDescGZIP(), []int{4}
-}
-
 func (x *DeadClickProperties) GetElement() string {
-	if x != nil && x.Element != nil {
-		return *x.Element
+	if x != nil {
+		if x.xxx_hidden_Element != nil {
+			return *x.xxx_hidden_Element
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *DeadClickProperties) GetText() string {
-	if x != nil && x.Text != nil {
-		return *x.Text
+	if x != nil {
+		if x.xxx_hidden_Text != nil {
+			return *x.xxx_hidden_Text
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *DeadClickProperties) GetX() int32 {
-	if x != nil && x.X != nil {
-		return *x.X
+	if x != nil {
+		return x.xxx_hidden_X
 	}
 	return 0
 }
 
 func (x *DeadClickProperties) GetY() int32 {
-	if x != nil && x.Y != nil {
-		return *x.Y
+	if x != nil {
+		return x.xxx_hidden_Y
 	}
 	return 0
 }
 
+func (x *DeadClickProperties) SetElement(v string) {
+	x.xxx_hidden_Element = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
+}
+
+func (x *DeadClickProperties) SetText(v string) {
+	x.xxx_hidden_Text = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
+}
+
+func (x *DeadClickProperties) SetX(v int32) {
+	x.xxx_hidden_X = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+}
+
+func (x *DeadClickProperties) SetY(v int32) {
+	x.xxx_hidden_Y = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 4)
+}
+
+func (x *DeadClickProperties) HasElement() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *DeadClickProperties) HasText() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *DeadClickProperties) HasX() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *DeadClickProperties) HasY() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *DeadClickProperties) ClearElement() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Element = nil
+}
+
+func (x *DeadClickProperties) ClearText() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Text = nil
+}
+
+func (x *DeadClickProperties) ClearX() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_X = 0
+}
+
+func (x *DeadClickProperties) ClearY() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_Y = 0
+}
+
+type DeadClickProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Element *string
+	Text    *string
+	X       *int32
+	Y       *int32
+}
+
+func (b0 DeadClickProperties_builder) Build() *DeadClickProperties {
+	m0 := &DeadClickProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Element != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
+		x.xxx_hidden_Element = b.Element
+	}
+	if b.Text != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
+		x.xxx_hidden_Text = b.Text
+	}
+	if b.X != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
+		x.xxx_hidden_X = *b.X
+	}
+	if b.Y != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 4)
+		x.xxx_hidden_Y = *b.Y
+	}
+	return m0
+}
+
 type ScrollProperties struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Percent       *int32                 `protobuf:"varint,1,opt,name=percent" json:"percent,omitempty"`
-	ScrollY       *int32                 `protobuf:"varint,2,opt,name=scroll_y,json=scrollY" json:"scroll_y,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Percent     int32                  `protobuf:"varint,1,opt,name=percent"`
+	xxx_hidden_ScrollY     int32                  `protobuf:"varint,2,opt,name=scroll_y,json=scrollY"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *ScrollProperties) Reset() {
@@ -383,23 +806,74 @@ func (x *ScrollProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ScrollProperties.ProtoReflect.Descriptor instead.
-func (*ScrollProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_navigation_events_proto_rawDescGZIP(), []int{5}
-}
-
 func (x *ScrollProperties) GetPercent() int32 {
-	if x != nil && x.Percent != nil {
-		return *x.Percent
+	if x != nil {
+		return x.xxx_hidden_Percent
 	}
 	return 0
 }
 
 func (x *ScrollProperties) GetScrollY() int32 {
-	if x != nil && x.ScrollY != nil {
-		return *x.ScrollY
+	if x != nil {
+		return x.xxx_hidden_ScrollY
 	}
 	return 0
+}
+
+func (x *ScrollProperties) SetPercent(v int32) {
+	x.xxx_hidden_Percent = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *ScrollProperties) SetScrollY(v int32) {
+	x.xxx_hidden_ScrollY = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *ScrollProperties) HasPercent() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *ScrollProperties) HasScrollY() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *ScrollProperties) ClearPercent() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Percent = 0
+}
+
+func (x *ScrollProperties) ClearScrollY() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_ScrollY = 0
+}
+
+type ScrollProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Percent *int32
+	ScrollY *int32
+}
+
+func (b0 ScrollProperties_builder) Build() *ScrollProperties {
+	m0 := &ScrollProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Percent != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_Percent = *b.Percent
+	}
+	if b.ScrollY != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_ScrollY = *b.ScrollY
+	}
+	return m0
 }
 
 var File_common_events_v1_navigation_events_proto protoreflect.FileDescriptor
@@ -434,19 +908,7 @@ const file_common_events_v1_navigation_events_proto_rawDesc = "" +
 	"dead_click\x92\xb5\x18\x01\x01\"n\n" +
 	"\x10ScrollProperties\x12#\n" +
 	"\apercent\x18\x01 \x01(\x05B\t\xbaH\x06\x1a\x04\x18d(\x00R\apercent\x12\"\n" +
-	"\bscroll_y\x18\x02 \x01(\x05B\a\xbaH\x04\x1a\x02(\x00R\ascrollY:\x11\x82\xb5\x18\x06scroll\x92\xb5\x18\x03\x01\x02\x03BJZHgithub.com/pug-sh/pug/internal/gen/proto/common/events/v1;commoneventsv1b\beditionsp\xe8\a"
-
-var (
-	file_common_events_v1_navigation_events_proto_rawDescOnce sync.Once
-	file_common_events_v1_navigation_events_proto_rawDescData []byte
-)
-
-func file_common_events_v1_navigation_events_proto_rawDescGZIP() []byte {
-	file_common_events_v1_navigation_events_proto_rawDescOnce.Do(func() {
-		file_common_events_v1_navigation_events_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_common_events_v1_navigation_events_proto_rawDesc), len(file_common_events_v1_navigation_events_proto_rawDesc)))
-	})
-	return file_common_events_v1_navigation_events_proto_rawDescData
-}
+	"\bscroll_y\x18\x02 \x01(\x05B\a\xbaH\x04\x1a\x02(\x00R\ascrollY:\x11\x82\xb5\x18\x06scroll\x92\xb5\x18\x03\x01\x02\x03BTZHgithub.com/pug-sh/pug/internal/gen/proto/common/events/v1;commoneventsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_common_events_v1_navigation_events_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
 var file_common_events_v1_navigation_events_proto_goTypes = []any{

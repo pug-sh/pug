@@ -207,13 +207,13 @@ func TestCompleteOIDCInternalErrorDoesNotLeak(t *testing.T) {
 }
 
 func validCompleteOIDCRequest() *connect.Request[authv1.CompleteOIDCSignInRequest] {
-	req := connect.NewRequest(&authv1.CompleteOIDCSignInRequest{
+	req := connect.NewRequest(authv1.CompleteOIDCSignInRequest_builder{
 		ProviderId:   proto.String("company_sso"),
 		Code:         proto.String("authorization-code"),
 		CodeVerifier: proto.String("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~"),
 		RedirectUri:  proto.String("https://pug.example.com/oauth/callback"),
 		Nonce:        proto.String("request-nonce"),
-	})
+	}.Build())
 	req.Header().Set("Origin", "https://pug.example.com")
 	return req
 }
@@ -226,7 +226,7 @@ func TestCompleteOIDCForwardsAuthorizationCodeValues(t *testing.T) {
 		gotProvider, gotCode = provider, code
 	}, oidcInvite: &gotInvite}}
 	req := validCompleteOIDCRequest()
-	req.Msg.InviteToken = proto.String("invite-token")
+	req.Msg.SetInviteToken("invite-token")
 
 	if _, err := s.CompleteOIDCSignIn(context.Background(), req); err != nil {
 		t.Fatal(err)
@@ -340,7 +340,7 @@ func TestSSORequiredWithAConnection(t *testing.T) {
 		t.Fatalf("err = %v, want Unauthenticated", err)
 	}
 	p := ae.Details()[0].(*authv1.SSORequired).GetProviders()
-	if len(p) != 1 || p[0].GetConnectionId() != "db0bnpqvh7le8fq2jqug" || p[0].Id != nil {
+	if len(p) != 1 || p[0].GetConnectionId() != "db0bnpqvh7le8fq2jqug" || p[0].HasId() {
 		t.Fatalf("providers = %v, want the connection", p)
 	}
 
@@ -352,12 +352,12 @@ func TestSSORequiredWithAConnection(t *testing.T) {
 }
 
 func TestCompleteOIDCRejectsMismatchedRedirectOrigin(t *testing.T) {
-	// onOIDC fails the test so a refactor that validated *after* the exchange —
-	// minting a session for an attacker-controlled redirect — can't stay green.
+	// onOIDC fails the test so a refactor that validated *after* the exchange,
+	// minting a session for an attacker-controlled redirect, can't stay green.
 	s := &server{service: fakeAuthService{onOIDC: func(coreoauth.ProviderName, coreoauth.AuthorizationCode) {
 		t.Fatal("service must not be called for a rejected redirect URI")
 	}}}
-	req := connect.NewRequest(&authv1.CompleteOIDCSignInRequest{RedirectUri: proto.String("https://pug.example.com/oauth/callback")})
+	req := connect.NewRequest(authv1.CompleteOIDCSignInRequest_builder{RedirectUri: proto.String("https://pug.example.com/oauth/callback")}.Build())
 	req.Header().Set("Origin", "https://attacker.example.com")
 
 	_, err := s.CompleteOIDCSignIn(context.Background(), req)
@@ -457,7 +457,7 @@ func TestCompleteOIDCUnverifiedEmailMapping(t *testing.T) {
 }
 
 // TestRefreshSessionInvalidTokenMapping pins that an invalid/expired/revoked/reused
-// refresh token maps to Unauthenticated / ReasonInvalidToken — deliberately
+// refresh token maps to Unauthenticated / ReasonInvalidToken, deliberately
 // DIFFERENT from CompleteMagicLink (which maps the same sentinel to InvalidArgument),
 // because the FE's 401 handler is what clears the session on a failed refresh.
 func TestRefreshSessionInvalidTokenMapping(t *testing.T) {
@@ -531,8 +531,8 @@ func TestSignOut(t *testing.T) {
 }
 
 // TestDemoSignInUnavailableMapping pins that the demo login being off/unseeded
-// (ErrDemoUnavailable) maps to CodeUnavailable — not Unauthenticated, since there
-// are no credentials to be wrong — without leaking the sentinel string.
+// (ErrDemoUnavailable) maps to CodeUnavailable (not Unauthenticated, since there
+// are no credentials to be wrong) without leaking the sentinel string.
 func TestDemoSignInUnavailableMapping(t *testing.T) {
 	s := &server{service: fakeAuthService{demoErr: coreauth.ErrDemoUnavailable}}
 
@@ -608,7 +608,7 @@ func TestSignInResponsesCarryJoinedOrgs(t *testing.T) {
 	if got := oidc.Msg.GetJoinedOrgIds(); strings.Join(got, ",") != "org-a,org-b" {
 		t.Fatalf("oidc joined_org_ids = %v", got)
 	}
-	link, err := s.CompleteMagicLink(context.Background(), connect.NewRequest(&authv1.CompleteMagicLinkRequest{Token: proto.String("t")}))
+	link, err := s.CompleteMagicLink(context.Background(), connect.NewRequest(authv1.CompleteMagicLinkRequest_builder{Token: proto.String("t")}.Build()))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -626,18 +626,18 @@ func TestCompleteOIDCWithAConnection(t *testing.T) {
 		onConnection: func(id string) { gotConn = id },
 	}}
 	req := validCompleteOIDCRequest()
-	req.Msg.ProviderId = nil
-	req.Msg.ConnectionId = proto.String("db0bnpqvh7le8fq2jqug")
+	req.Msg.ClearProviderId()
+	req.Msg.SetConnectionId("db0bnpqvh7le8fq2jqug")
 	// The shared callback, or another connection's, would let another provider's code
 	// reach the connection (mix-up).
 	if _, err := s.CompleteOIDCSignIn(context.Background(), req); !isInvalidArgument(err) || gotConn != "" {
 		t.Fatalf("connection on the shared callback: err = %v, connection = %q; want InvalidArgument", err, gotConn)
 	}
-	req.Msg.RedirectUri = proto.String("https://pug.example.com/oauth/callback/c00bnpqvh7le8fq2jqug")
+	req.Msg.SetRedirectUri("https://pug.example.com/oauth/callback/c00bnpqvh7le8fq2jqug")
 	if _, err := s.CompleteOIDCSignIn(context.Background(), req); !isInvalidArgument(err) || gotConn != "" {
 		t.Fatalf("connection on another connection's callback: err = %v, connection = %q; want InvalidArgument", err, gotConn)
 	}
-	req.Msg.RedirectUri = proto.String("https://pug.example.com/oauth/callback/db0bnpqvh7le8fq2jqug")
+	req.Msg.SetRedirectUri("https://pug.example.com/oauth/callback/db0bnpqvh7le8fq2jqug")
 	if _, err := s.CompleteOIDCSignIn(context.Background(), req); err != nil {
 		t.Fatal(err)
 	}
@@ -645,7 +645,11 @@ func TestCompleteOIDCWithAConnection(t *testing.T) {
 		t.Fatalf("connection = %q", gotConn)
 	}
 	provider := validCompleteOIDCRequest()
-	provider.Msg.RedirectUri = req.Msg.RedirectUri
+	if req.Msg.HasRedirectUri() {
+		provider.Msg.SetRedirectUri(req.Msg.GetRedirectUri())
+	} else {
+		provider.Msg.ClearRedirectUri()
+	}
 	if _, err := s.CompleteOIDCSignIn(context.Background(), provider); !isInvalidArgument(err) {
 		t.Fatalf("provider on a connection's callback: err = %v, want InvalidArgument", err)
 	}
@@ -673,7 +677,7 @@ func TestDiscoverSignInReturnsTheConnection(t *testing.T) {
 			{Config: coreoauth.ProviderConfig{ID: "okta", Type: coreoauth.ProviderTypeOIDC, DisplayName: "Okta", ClientID: "o", IssuerURL: "https://okta.example.com"}},
 		},
 	}}}
-	resp, err := s.DiscoverSignIn(context.Background(), connect.NewRequest(&authv1.DiscoverSignInRequest{Email: proto.String("bob@acme.com")}))
+	resp, err := s.DiscoverSignIn(context.Background(), connect.NewRequest(authv1.DiscoverSignInRequest_builder{Email: proto.String("bob@acme.com")}.Build()))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -681,10 +685,10 @@ func TestDiscoverSignInReturnsTheConnection(t *testing.T) {
 	if resp.Msg.GetDomain() != "acme.com" || !resp.Msg.GetRequireSso() || len(p) != 2 {
 		t.Fatalf("response = %v", resp.Msg)
 	}
-	if p[0].Id != nil || p[0].GetConnectionId() != "db0bnpqvh7le8fq2jqug" || p[0].GetDisplayName() != "Acme SSO" {
+	if p[0].HasId() || p[0].GetConnectionId() != "db0bnpqvh7le8fq2jqug" || p[0].GetDisplayName() != "Acme SSO" {
 		t.Fatalf("connection = %v", p[0])
 	}
-	if p[1].GetId() != "okta" || p[1].ConnectionId != nil {
+	if p[1].GetId() != "okta" || p[1].HasConnectionId() {
 		t.Fatalf("config provider = %v", p[1])
 	}
 }
@@ -709,11 +713,11 @@ func TestTurnstileGuardsEmailSignIn(t *testing.T) {
 	svc := fakeAuthService{signInErr: reached, magicLinkErr: reached, onEmail: func() { ran = true }}
 	rpcs := map[string]func(context.Context, *server, string) error{
 		"SignInWithEmail": func(ctx context.Context, s *server, token string) error {
-			_, err := s.SignInWithEmail(ctx, connect.NewRequest(&authv1.SignInWithEmailRequest{TurnstileToken: proto.String(token)}))
+			_, err := s.SignInWithEmail(ctx, connect.NewRequest(authv1.SignInWithEmailRequest_builder{TurnstileToken: proto.String(token)}.Build()))
 			return err
 		},
 		"RequestMagicLink": func(ctx context.Context, s *server, token string) error {
-			_, err := s.RequestMagicLink(ctx, connect.NewRequest(&authv1.RequestMagicLinkRequest{TurnstileToken: proto.String(token)}))
+			_, err := s.RequestMagicLink(ctx, connect.NewRequest(authv1.RequestMagicLinkRequest_builder{TurnstileToken: proto.String(token)}.Build()))
 			return err
 		},
 	}
@@ -774,7 +778,7 @@ func TestGetAuthConfigReturnsTheTurnstileSiteKey(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := resp.Msg.TurnstileSiteKey; !reflect.DeepEqual(got, tc.want) {
+		if got := proto.ValueOrNil(resp.Msg.HasTurnstileSiteKey(), resp.Msg.GetTurnstileSiteKey); !reflect.DeepEqual(got, tc.want) {
 			t.Errorf("turnstile_site_key = %v, want %v", got, tc.want)
 		}
 	}
@@ -807,9 +811,9 @@ func TestCompleteSignInForwardsTheReferralOnlyWhileTheProgramIsOn(t *testing.T) 
 		t.Run(tc.name, func(t *testing.T) {
 			got := "unset"
 			s := &server{service: fakeAuthService{referral: &got}, affiliates: tc.program}
-			if _, err := s.CompleteMagicLink(t.Context(), connect.NewRequest(&authv1.CompleteMagicLinkRequest{
+			if _, err := s.CompleteMagicLink(t.Context(), connect.NewRequest(authv1.CompleteMagicLinkRequest_builder{
 				Token: proto.String("token"), AffiliateReferral: proto.String(tc.sent),
-			})); err != nil {
+			}.Build())); err != nil {
 				t.Fatal(err)
 			}
 			if got != tc.want {
@@ -818,7 +822,7 @@ func TestCompleteSignInForwardsTheReferralOnlyWhileTheProgramIsOn(t *testing.T) 
 
 			got = "unset"
 			req := validCompleteOIDCRequest()
-			req.Msg.AffiliateReferral = proto.String(tc.sent)
+			req.Msg.SetAffiliateReferral(tc.sent)
 			if _, err := s.CompleteOIDCSignIn(t.Context(), req); err != nil {
 				t.Fatal(err)
 			}

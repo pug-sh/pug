@@ -31,7 +31,7 @@ func TestGetUsageReturnsRecordingCounts(t *testing.T) {
 		t.Fatalf("RefreshPeriodUsage: %v", err)
 	}
 
-	resp, err := NewServer(svc).GetUsage(t.Context(), connect.NewRequest(&usagev1.GetUsageRequest{OrgId: &orgID}))
+	resp, err := NewServer(svc).GetUsage(t.Context(), connect.NewRequest(usagev1.GetUsageRequest_builder{OrgId: &orgID}.Build()))
 	if err != nil {
 		t.Fatalf("GetUsage: %v", err)
 	}
@@ -61,12 +61,12 @@ func TestGetUsageOmitsRecordingCountsUntilMetered(t *testing.T) {
 	svc := coreusage.NewService(pg.PgRO, pg.PgW)
 	orgID, _ := seedOrgProject(t, pg)
 
-	resp, err := NewServer(svc).GetUsage(t.Context(), connect.NewRequest(&usagev1.GetUsageRequest{OrgId: &orgID}))
+	resp, err := NewServer(svc).GetUsage(t.Context(), connect.NewRequest(usagev1.GetUsageRequest_builder{OrgId: &orgID}.Build()))
 	if err != nil {
 		t.Fatalf("GetUsage: %v", err)
 	}
-	if resp.Msg.UsedWebRecordings != nil || resp.Msg.UsedAppRecordings != nil {
-		t.Errorf("used recordings = %v, %v; want both absent before the meter has run",
-			resp.Msg.UsedWebRecordings, resp.Msg.UsedAppRecordings)
+	if resp.Msg.HasUsedWebRecordings() || resp.Msg.HasUsedAppRecordings() {
+		t.Errorf("used recordings present = %v, %v; want both absent before the meter has run",
+			resp.Msg.HasUsedWebRecordings(), resp.Msg.HasUsedAppRecordings())
 	}
 }

@@ -27,10 +27,10 @@ func (s *server) ListDomains(
 	for _, d := range domains {
 		result = append(result, toRPCDomain(d))
 	}
-	return connect.NewResponse(&orgsv1.ListDomainsResponse{
+	return connect.NewResponse(orgsv1.ListDomainsResponse_builder{
 		Settings: toRPCDomainSettings(settings),
 		Domains:  result,
-	}), nil
+	}.Build()), nil
 }
 
 func (s *server) SetDomainSettings(
@@ -57,7 +57,7 @@ func (s *server) SetDomainSettings(
 	if err != nil {
 		return nil, domainError(err, req.Msg.GetOrgId())
 	}
-	return connect.NewResponse(&orgsv1.SetDomainSettingsResponse{Settings: toRPCDomainSettings(settings)}), nil
+	return connect.NewResponse(orgsv1.SetDomainSettingsResponse_builder{Settings: toRPCDomainSettings(settings)}.Build()), nil
 }
 
 func (s *server) AddDomain(
@@ -72,7 +72,7 @@ func (s *server) AddDomain(
 	if err != nil {
 		return nil, domainError(err, req.Msg.GetOrgId())
 	}
-	return connect.NewResponse(&orgsv1.AddDomainResponse{Domain: toRPCDomain(d)}), nil
+	return connect.NewResponse(orgsv1.AddDomainResponse_builder{Domain: toRPCDomain(d)}.Build()), nil
 }
 
 func (s *server) VerifyDomain(
@@ -87,7 +87,7 @@ func (s *server) VerifyDomain(
 	if err != nil {
 		return nil, domainError(err, req.Msg.GetOrgId())
 	}
-	return connect.NewResponse(&orgsv1.VerifyDomainResponse{Domain: toRPCDomain(d)}), nil
+	return connect.NewResponse(orgsv1.VerifyDomainResponse_builder{Domain: toRPCDomain(d)}.Build()), nil
 }
 
 func (s *server) RemoveDomain(
@@ -116,7 +116,7 @@ func (s *server) UpdateDomain(
 	if err != nil {
 		return nil, domainError(err, req.Msg.GetOrgId())
 	}
-	return connect.NewResponse(&orgsv1.UpdateDomainResponse{Domain: toRPCDomain(d)}), nil
+	return connect.NewResponse(orgsv1.UpdateDomainResponse_builder{Domain: toRPCDomain(d)}.Build()), nil
 }
 
 func (s *server) ListSSOConnections(
@@ -135,7 +135,7 @@ func (s *server) ListSSOConnections(
 	for _, c := range conns {
 		result = append(result, toRPCSSOConnection(c))
 	}
-	return connect.NewResponse(&orgsv1.ListSSOConnectionsResponse{Connections: result}), nil
+	return connect.NewResponse(orgsv1.ListSSOConnectionsResponse_builder{Connections: result}.Build()), nil
 }
 
 func (s *server) SetSSOConnection(
@@ -157,7 +157,7 @@ func (s *server) SetSSOConnection(
 	if err != nil {
 		return nil, domainError(err, req.Msg.GetOrgId())
 	}
-	return connect.NewResponse(&orgsv1.SetSSOConnectionResponse{Connection: toRPCSSOConnection(c)}), nil
+	return connect.NewResponse(orgsv1.SetSSOConnectionResponse_builder{Connection: toRPCSSOConnection(c)}.Build()), nil
 }
 
 func (s *server) DeleteSSOConnection(

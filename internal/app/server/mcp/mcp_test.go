@@ -72,7 +72,7 @@ func signDashboardJWT(t *testing.T, claims jwt.MapClaims) string {
 
 // curatedToolNames is the pinned public contract: exactly the tools /mcp exposes.
 // Kept as a literal (deliberately NOT derived from toolPolicy) so an accidental
-// edit to the policy table is caught here — a derived list would pass tautologically.
+// edit to the policy table is caught here; a derived list would pass tautologically.
 var curatedToolNames = []string{
 	"explore_events",
 	"get_activity_feed",
@@ -168,7 +168,7 @@ func (stubProjects) List(ctx context.Context, _ *connect.Request[sharedprojectsv
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&sharedprojectsv1.ListResponse{Projects: []*sharedprojectsv1.Project{{Id: proto.String(p.Project.ID)}}}), nil
+	return connect.NewResponse(sharedprojectsv1.ListResponse_builder{Projects: []*sharedprojectsv1.Project{sharedprojectsv1.Project_builder{Id: proto.String(p.Project.ID)}.Build()}}.Build()), nil
 }
 
 type stubProfiles struct {
@@ -191,7 +191,7 @@ func (s *stubProfiles) Get(ctx context.Context, req *connect.Request[profilesv1.
 	_, s.sawDeadline = ctx.Deadline()
 	if s.getPanic {
 		// Stands in for a latent nil deref / nil-map write / out-of-range index in a
-		// real handler — the class of bug an LLM's arbitrary-but-schema-valid arguments
+		// real handler, the class of bug an LLM's arbitrary-but-schema-valid arguments
 		// are most likely to find. Reached through /mcp it unwinds on a go-sdk jsonrpc2
 		// goroutine that net/http's per-connection recover does not cover, so without
 		// containment it kills the process.
@@ -460,14 +460,14 @@ func TestE2E_KeyReadsOnlyItsOwnProject(t *testing.T) {
 func TestE2E_GetProfileReturnsBody(t *testing.T) {
 	deps := newTestServer(t)
 	// A populated response must round-trip through the loopback responseRecorder
-	// and the generated forwarder into readable MCP tool text — the adapter's
+	// and the generated forwarder into readable MCP tool text: the adapter's
 	// whole job. The empty-response happy path can't catch a dropped body/header.
-	deps.profiles.getResp = &profilesv1.GetResponse{
-		Profile: &profilesv1.Profile{
+	deps.profiles.getResp = profilesv1.GetResponse_builder{
+		Profile: profilesv1.Profile_builder{
 			Id:         proto.String("user-123"),
 			ExternalId: proto.String("ext-abc"),
-		},
-	}
+		}.Build(),
+	}.Build()
 	session, ctx := connectMCP(t, deps.server.URL+"/mcp", pogrpc.HeaderAPIKey, testPrivateKey)
 
 	res, err := session.CallTool(ctx, &gomcp.CallToolParams{
@@ -515,7 +515,7 @@ func TestE2E_GetProfileHandlerErrorSurfaces(t *testing.T) {
 // TestE2E_HandlerPanicSurfacesAsToolError is the regression guard for the
 // loopback's worst failure mode. A handler panic on the ordinary Connect path is
 // contained by net/http's per-connection recover, but a tool call runs the
-// handler on a go-sdk jsonrpc2 goroutine that recover never reaches — so an
+// handler on a go-sdk jsonrpc2 goroutine that recover never reaches, so an
 // escaping panic took down the whole process (every tenant), remotely triggerable
 // by any key or token holder. The panic must surface as a tool error and the
 // process must live.
@@ -548,7 +548,7 @@ func TestE2E_HandlerPanicSurfacesAsToolError(t *testing.T) {
 //
 // It is also the only place the sanitisation on this layer can be pinned.
 // TestE2E_HandlerPanicSurfacesAsToolError panics *inside* a handler, so
-// RecoverHandlerPanic contains it first and the recover here never runs — that test
+// RecoverHandlerPanic contains it first and the recover here never runs; that test
 // guards a path which is already safe. Only a panic from outside the Connect chain
 // reaches the error Do builds, and runtime.HandleError renders that error straight
 // into the tool text the model reads.
@@ -718,7 +718,7 @@ func TestE2E_UnauthorizedRawPOST(t *testing.T) {
 		{"public key", pogrpc.HeaderAPIKey, "pub_something"},
 		{"unknown private key", pogrpc.HeaderAPIKey, "prv_unknown"},
 		{"non-prv bearer", "Authorization", "Bearer pub_something"},
-		// A valid dashboard JWT — one the shared Connect services would accept —
+		// A valid dashboard JWT (one the shared Connect services would accept)
 		// must still be refused at /mcp. Mount builds WithMCPAuth itself, so there is
 		// no wiring in which this endpoint admits a JWT.
 		{"valid dashboard jwt", "Authorization", "Bearer " + signDashboardJWT(t, jwt.MapClaims{"sub": "cust-mcp"})},
@@ -747,7 +747,7 @@ func TestE2E_UnauthorizedRawPOST(t *testing.T) {
 
 // TestE2E_TrailingSlashServed pins both spellings of the endpoint. Go 1.22's
 // ServeMux exact-matches a pattern with no trailing slash, and the subtree
-// redirect only fires the other way, so "/mcp/" would 404 — an opaque failure for
+// redirect only fires the other way, so "/mcp/" would 404, an opaque failure for
 // anyone who pastes the URL with a slash or sits behind an ingress that appends
 // one. MCP clients POST byte-for-byte what they are configured with.
 func TestE2E_TrailingSlashServed(t *testing.T) {
@@ -791,7 +791,7 @@ func TestRegisterToolsPinsCuratedSurface(t *testing.T) {
 // TestRenamerRejectsUnknownTool exercises the FAILURE direction of the drift
 // guard: a generated tool with no policy row must make registration error (and
 // must NOT reach the inner server). This is the case a codegen change that adds a
-// new shared RPC hits — it must fail startup, not ship unnamed.
+// new shared RPC hits: it must fail startup, not ship unnamed.
 func TestRenamerRejectsUnknownTool(t *testing.T) {
 	rec := &recordingServer{}
 	err := registerRenamed(rec, func(srv mcpruntime.MCPServer) {
@@ -827,7 +827,7 @@ func TestRenamerRejectsStaleEntry(t *testing.T) {
 
 // TestRenamerRejectsHiddenToolReachingRegistration is the belt-and-braces guard.
 // keepTool already withholds hidden tools, so this state is unreachable in
-// production — which is exactly why it must fail loudly if it ever happens: a
+// production, which is exactly why it must fail loudly if it ever happens: a
 // regressed filter must not silently hand GDPR erasure to an LLM agent.
 func TestRenamerRejectsHiddenToolReachingRegistration(t *testing.T) {
 	rec := &recordingServer{}
@@ -849,7 +849,7 @@ func TestRenamerRejectsHiddenToolReachingRegistration(t *testing.T) {
 // TestRenamerRejectsCuratedNameCollision guards a failure the old rename table was
 // blind to: two generated tools mapping to one curated name. checkComplete saw no
 // stale entry and no unnamed tool, while the go-sdk's feature set silently REPLACED
-// the first registration with the second — quietly dropping a tool from the surface.
+// the first registration with the second, quietly dropping a tool from the surface.
 func TestRenamerRejectsCuratedNameCollision(t *testing.T) {
 	rec := &recordingServer{}
 	// Two real generated tools, both forced through the same curated name.

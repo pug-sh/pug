@@ -75,10 +75,10 @@ func TestQuery_InjectsProjectTimezone_IgnoresClient(t *testing.T) {
 	})
 	s := &server{executor: &coreinsights.Executor{}}
 	insightType := insightsv1.InsightType_INSIGHT_TYPE_TRENDS
-	req := connect.NewRequest(&insightsv1.QueryRequest{
-		Spec:     &insightsv1.InsightQuerySpec{InsightType: &insightType},
+	req := connect.NewRequest(insightsv1.QueryRequest_builder{
+		Spec:     insightsv1.InsightQuerySpec_builder{InsightType: &insightType}.Build(),
 		Timezone: proto.String("America/New_York"), // client-supplied; must be ignored
-	})
+	}.Build())
 	_, _ = s.Query(ctx, req) // fails downstream (no ClickHouse); we only check the override
 	if got := req.Msg.GetTimezone(); got != "Asia/Kolkata" {
 		t.Errorf("timezone = %q, want project's Asia/Kolkata (client value must be ignored)", got)
@@ -117,11 +117,11 @@ func TestQuery_UnsupportedInsightType(t *testing.T) {
 	})
 	s := &server{executor: &coreinsights.Executor{}}
 	driftedType := insightsv1.InsightType(999)
-	_, err := s.Query(ctx, connect.NewRequest(&insightsv1.QueryRequest{
-		Spec: &insightsv1.InsightQuerySpec{
+	_, err := s.Query(ctx, connect.NewRequest(insightsv1.QueryRequest_builder{
+		Spec: insightsv1.InsightQuerySpec_builder{
 			InsightType: &driftedType,
-		},
-	}))
+		}.Build(),
+	}.Build()))
 	if err == nil {
 		t.Fatal("expected error, got nil")
 	}
@@ -140,15 +140,15 @@ func TestQuery_InvalidBuildError(t *testing.T) {
 	})
 	s := &server{executor: &coreinsights.Executor{}}
 	insightType := insightsv1.InsightType_INSIGHT_TYPE_TRENDS
-	_, err := s.Query(ctx, connect.NewRequest(&insightsv1.QueryRequest{
-		Spec: &insightsv1.InsightQuerySpec{
+	_, err := s.Query(ctx, connect.NewRequest(insightsv1.QueryRequest_builder{
+		Spec: insightsv1.InsightQuerySpec_builder{
 			InsightType: &insightType,
 			// A filter group with no filters triggers "group must contain at least one filter"
-			// inside buildSingleFilterGroupCondition — this exercises the slog.WarnContext +
+			// inside buildSingleFilterGroupCondition; this exercises the slog.WarnContext +
 			// apperr.Invalid(ReasonInvalidInsightQuery, ...) path.
 			FilterGroups: []*insightsv1.FilterGroup{{}},
-		},
-	}))
+		}.Build(),
+	}.Build()))
 	if err == nil {
 		t.Fatal("expected error, got nil")
 	}

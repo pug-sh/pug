@@ -11,7 +11,6 @@ import (
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	descriptorpb "google.golang.org/protobuf/types/descriptorpb"
 	reflect "reflect"
-	sync "sync"
 	unsafe "unsafe"
 )
 
@@ -24,7 +23,7 @@ const (
 
 // Platform identifies the client/runtime an event is intended for.
 // Used by SDK codegen tooling to decide which language targets should
-// surface a given well-known event. Like `kind`, this is an SDK hint —
+// surface a given well-known event. Like `kind`, this is an SDK hint:
 // the server does not enforce it.
 //
 // Naming note: a separate `Platform` enum exists in
@@ -32,7 +31,7 @@ const (
 // targets (ANDROID/IOS only). The two enums describe different concepts
 // (event source vs push transport) and intentionally coexist; in Go
 // they are `commoneventsv1.Platform` vs `deliveryv1.Platform`. Their
-// ordinal integers are independent — do not assume a value name shared
+// ordinal integers are independent; do not assume a value name shared
 // between them encodes to the same wire integer in both packages.
 type Platform int32
 
@@ -87,11 +86,6 @@ func (x Platform) Number() protoreflect.EnumNumber {
 	return protoreflect.EnumNumber(x)
 }
 
-// Deprecated: Use Platform.Descriptor instead.
-func (Platform) EnumDescriptor() ([]byte, []int) {
-	return file_common_events_v1_options_proto_rawDescGZIP(), []int{0}
-}
-
 var file_common_events_v1_options_proto_extTypes = []protoimpl.ExtensionInfo{
 	{
 		ExtendedType:  (*descriptorpb.MessageOptions)(nil),
@@ -137,29 +131,17 @@ var File_common_events_v1_options_proto protoreflect.FileDescriptor
 
 const file_common_events_v1_options_proto_rawDesc = "" +
 	"\n" +
-	"\x1ecommon/events/v1/options.proto\x12\x10common.events.v1\x1a google/protobuf/descriptor.proto*\x89\x01\n" +
+	"\x1ecommon/events/v1/options.proto\x12\x10common.events.v1\x1a google/protobuf/descriptor.proto*\x8b\x01\n" +
 	"\bPlatform\x12\x18\n" +
 	"\x14PLATFORM_UNSPECIFIED\x10\x00\x12\x10\n" +
 	"\fPLATFORM_WEB\x10\x01\x12\x10\n" +
 	"\fPLATFORM_IOS\x10\x02\x12\x14\n" +
 	"\x10PLATFORM_ANDROID\x10\x03\x12\x14\n" +
 	"\x10PLATFORM_DESKTOP\x10\x04\x12\x13\n" +
-	"\x0fPLATFORM_SERVER\x10\x05:5\n" +
+	"\x0fPLATFORM_SERVER\x10\x050\x02:5\n" +
 	"\x04kind\x12\x1f.google.protobuf.MessageOptions\x18І\x03 \x01(\tR\x04kind:1\n" +
 	"\x03pii\x12\x1d.google.protobuf.FieldOptions\x18ц\x03 \x01(\bR\x03pii:[\n" +
-	"\tplatforms\x12\x1f.google.protobuf.MessageOptions\x18҆\x03 \x03(\x0e2\x1a.common.events.v1.PlatformR\tplatformsBJZHgithub.com/pug-sh/pug/internal/gen/proto/common/events/v1;commoneventsv1b\beditionsp\xe8\a"
-
-var (
-	file_common_events_v1_options_proto_rawDescOnce sync.Once
-	file_common_events_v1_options_proto_rawDescData []byte
-)
-
-func file_common_events_v1_options_proto_rawDescGZIP() []byte {
-	file_common_events_v1_options_proto_rawDescOnce.Do(func() {
-		file_common_events_v1_options_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_common_events_v1_options_proto_rawDesc), len(file_common_events_v1_options_proto_rawDesc)))
-	})
-	return file_common_events_v1_options_proto_rawDescData
-}
+	"\tplatforms\x12\x1f.google.protobuf.MessageOptions\x18҆\x03 \x03(\x0e2\x1a.common.events.v1.PlatformR\tplatformsBTZHgithub.com/pug-sh/pug/internal/gen/proto/common/events/v1;commoneventsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_common_events_v1_options_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
 var file_common_events_v1_options_proto_goTypes = []any{

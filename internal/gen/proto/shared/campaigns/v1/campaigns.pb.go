@@ -12,7 +12,6 @@ import (
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
-	sync "sync"
 	unsafe "unsafe"
 )
 
@@ -24,7 +23,7 @@ const (
 )
 
 type BatchGetRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state         protoimpl.MessageState `protogen:"opaque.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -54,16 +53,23 @@ func (x *BatchGetRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use BatchGetRequest.ProtoReflect.Descriptor instead.
-func (*BatchGetRequest) Descriptor() ([]byte, []int) {
-	return file_shared_campaigns_v1_campaigns_proto_rawDescGZIP(), []int{0}
+type BatchGetRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+}
+
+func (b0 BatchGetRequest_builder) Build() *BatchGetRequest {
+	m0 := &BatchGetRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	return m0
 }
 
 type BatchGetResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Campaigns     []*Campaign            `protobuf:"bytes,1,rep,name=campaigns" json:"campaigns,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Campaigns *[]*Campaign           `protobuf:"bytes,1,rep,name=campaigns"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
 }
 
 func (x *BatchGetResponse) Reset() {
@@ -91,32 +97,49 @@ func (x *BatchGetResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use BatchGetResponse.ProtoReflect.Descriptor instead.
-func (*BatchGetResponse) Descriptor() ([]byte, []int) {
-	return file_shared_campaigns_v1_campaigns_proto_rawDescGZIP(), []int{1}
-}
-
 func (x *BatchGetResponse) GetCampaigns() []*Campaign {
 	if x != nil {
-		return x.Campaigns
+		if x.xxx_hidden_Campaigns != nil {
+			return *x.xxx_hidden_Campaigns
+		}
 	}
 	return nil
 }
 
+func (x *BatchGetResponse) SetCampaigns(v []*Campaign) {
+	x.xxx_hidden_Campaigns = &v
+}
+
+type BatchGetResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Campaigns []*Campaign
+}
+
+func (b0 BatchGetResponse_builder) Build() *BatchGetResponse {
+	m0 := &BatchGetResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Campaigns = &b.Campaigns
+	return m0
+}
+
 type Campaign struct {
-	state            protoimpl.MessageState `protogen:"open.v1"`
-	CreateTime       *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=create_time,json=createTime" json:"create_time,omitempty"`
-	EndTime          *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=end_time,json=endTime" json:"end_time,omitempty"`
-	Id               *string                `protobuf:"bytes,3,opt,name=id" json:"id,omitempty"`
-	Name             *string                `protobuf:"bytes,4,opt,name=name" json:"name,omitempty"`
-	NotificationData []byte                 `protobuf:"bytes,5,opt,name=notification_data,json=notificationData" json:"notification_data,omitempty"`
-	ProjectId        *string                `protobuf:"bytes,6,opt,name=project_id,json=projectId" json:"project_id,omitempty"`
-	ScheduledTime    *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=scheduled_time,json=scheduledTime" json:"scheduled_time,omitempty"`
-	StartTime        *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=start_time,json=startTime" json:"start_time,omitempty"`
-	Status           *string                `protobuf:"bytes,9,opt,name=status" json:"status,omitempty"`
-	UpdateTime       *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=update_time,json=updateTime" json:"update_time,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	state                       protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_CreateTime       *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=create_time,json=createTime"`
+	xxx_hidden_EndTime          *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=end_time,json=endTime"`
+	xxx_hidden_Id               *string                `protobuf:"bytes,3,opt,name=id"`
+	xxx_hidden_Name             *string                `protobuf:"bytes,4,opt,name=name"`
+	xxx_hidden_NotificationData []byte                 `protobuf:"bytes,5,opt,name=notification_data,json=notificationData"`
+	xxx_hidden_ProjectId        *string                `protobuf:"bytes,6,opt,name=project_id,json=projectId"`
+	xxx_hidden_ScheduledTime    *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=scheduled_time,json=scheduledTime"`
+	xxx_hidden_StartTime        *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=start_time,json=startTime"`
+	xxx_hidden_Status           *string                `protobuf:"bytes,9,opt,name=status"`
+	xxx_hidden_UpdateTime       *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=update_time,json=updateTime"`
+	XXX_raceDetectHookData      protoimpl.RaceDetectHookData
+	XXX_presence                [1]uint32
+	unknownFields               protoimpl.UnknownFields
+	sizeCache                   protoimpl.SizeCache
 }
 
 func (x *Campaign) Reset() {
@@ -144,86 +167,305 @@ func (x *Campaign) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use Campaign.ProtoReflect.Descriptor instead.
-func (*Campaign) Descriptor() ([]byte, []int) {
-	return file_shared_campaigns_v1_campaigns_proto_rawDescGZIP(), []int{2}
-}
-
 func (x *Campaign) GetCreateTime() *timestamppb.Timestamp {
 	if x != nil {
-		return x.CreateTime
+		return x.xxx_hidden_CreateTime
 	}
 	return nil
 }
 
 func (x *Campaign) GetEndTime() *timestamppb.Timestamp {
 	if x != nil {
-		return x.EndTime
+		return x.xxx_hidden_EndTime
 	}
 	return nil
 }
 
 func (x *Campaign) GetId() string {
-	if x != nil && x.Id != nil {
-		return *x.Id
+	if x != nil {
+		if x.xxx_hidden_Id != nil {
+			return *x.xxx_hidden_Id
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *Campaign) GetName() string {
-	if x != nil && x.Name != nil {
-		return *x.Name
+	if x != nil {
+		if x.xxx_hidden_Name != nil {
+			return *x.xxx_hidden_Name
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *Campaign) GetNotificationData() []byte {
 	if x != nil {
-		return x.NotificationData
+		return x.xxx_hidden_NotificationData
 	}
 	return nil
 }
 
 func (x *Campaign) GetProjectId() string {
-	if x != nil && x.ProjectId != nil {
-		return *x.ProjectId
+	if x != nil {
+		if x.xxx_hidden_ProjectId != nil {
+			return *x.xxx_hidden_ProjectId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *Campaign) GetScheduledTime() *timestamppb.Timestamp {
 	if x != nil {
-		return x.ScheduledTime
+		return x.xxx_hidden_ScheduledTime
 	}
 	return nil
 }
 
 func (x *Campaign) GetStartTime() *timestamppb.Timestamp {
 	if x != nil {
-		return x.StartTime
+		return x.xxx_hidden_StartTime
 	}
 	return nil
 }
 
 func (x *Campaign) GetStatus() string {
-	if x != nil && x.Status != nil {
-		return *x.Status
+	if x != nil {
+		if x.xxx_hidden_Status != nil {
+			return *x.xxx_hidden_Status
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *Campaign) GetUpdateTime() *timestamppb.Timestamp {
 	if x != nil {
-		return x.UpdateTime
+		return x.xxx_hidden_UpdateTime
 	}
 	return nil
 }
 
+func (x *Campaign) SetCreateTime(v *timestamppb.Timestamp) {
+	x.xxx_hidden_CreateTime = v
+}
+
+func (x *Campaign) SetEndTime(v *timestamppb.Timestamp) {
+	x.xxx_hidden_EndTime = v
+}
+
+func (x *Campaign) SetId(v string) {
+	x.xxx_hidden_Id = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 10)
+}
+
+func (x *Campaign) SetName(v string) {
+	x.xxx_hidden_Name = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 10)
+}
+
+func (x *Campaign) SetNotificationData(v []byte) {
+	if v == nil {
+		v = []byte{}
+	}
+	x.xxx_hidden_NotificationData = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 10)
+}
+
+func (x *Campaign) SetProjectId(v string) {
+	x.xxx_hidden_ProjectId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 10)
+}
+
+func (x *Campaign) SetScheduledTime(v *timestamppb.Timestamp) {
+	x.xxx_hidden_ScheduledTime = v
+}
+
+func (x *Campaign) SetStartTime(v *timestamppb.Timestamp) {
+	x.xxx_hidden_StartTime = v
+}
+
+func (x *Campaign) SetStatus(v string) {
+	x.xxx_hidden_Status = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 8, 10)
+}
+
+func (x *Campaign) SetUpdateTime(v *timestamppb.Timestamp) {
+	x.xxx_hidden_UpdateTime = v
+}
+
+func (x *Campaign) HasCreateTime() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_CreateTime != nil
+}
+
+func (x *Campaign) HasEndTime() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_EndTime != nil
+}
+
+func (x *Campaign) HasId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *Campaign) HasName() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *Campaign) HasNotificationData() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
+func (x *Campaign) HasProjectId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 5)
+}
+
+func (x *Campaign) HasScheduledTime() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_ScheduledTime != nil
+}
+
+func (x *Campaign) HasStartTime() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_StartTime != nil
+}
+
+func (x *Campaign) HasStatus() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 8)
+}
+
+func (x *Campaign) HasUpdateTime() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_UpdateTime != nil
+}
+
+func (x *Campaign) ClearCreateTime() {
+	x.xxx_hidden_CreateTime = nil
+}
+
+func (x *Campaign) ClearEndTime() {
+	x.xxx_hidden_EndTime = nil
+}
+
+func (x *Campaign) ClearId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_Id = nil
+}
+
+func (x *Campaign) ClearName() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_Name = nil
+}
+
+func (x *Campaign) ClearNotificationData() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_NotificationData = nil
+}
+
+func (x *Campaign) ClearProjectId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 5)
+	x.xxx_hidden_ProjectId = nil
+}
+
+func (x *Campaign) ClearScheduledTime() {
+	x.xxx_hidden_ScheduledTime = nil
+}
+
+func (x *Campaign) ClearStartTime() {
+	x.xxx_hidden_StartTime = nil
+}
+
+func (x *Campaign) ClearStatus() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 8)
+	x.xxx_hidden_Status = nil
+}
+
+func (x *Campaign) ClearUpdateTime() {
+	x.xxx_hidden_UpdateTime = nil
+}
+
+type Campaign_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	CreateTime       *timestamppb.Timestamp
+	EndTime          *timestamppb.Timestamp
+	Id               *string
+	Name             *string
+	NotificationData []byte
+	ProjectId        *string
+	ScheduledTime    *timestamppb.Timestamp
+	StartTime        *timestamppb.Timestamp
+	Status           *string
+	UpdateTime       *timestamppb.Timestamp
+}
+
+func (b0 Campaign_builder) Build() *Campaign {
+	m0 := &Campaign{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_CreateTime = b.CreateTime
+	x.xxx_hidden_EndTime = b.EndTime
+	if b.Id != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 10)
+		x.xxx_hidden_Id = b.Id
+	}
+	if b.Name != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 10)
+		x.xxx_hidden_Name = b.Name
+	}
+	if b.NotificationData != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 10)
+		x.xxx_hidden_NotificationData = b.NotificationData
+	}
+	if b.ProjectId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 10)
+		x.xxx_hidden_ProjectId = b.ProjectId
+	}
+	x.xxx_hidden_ScheduledTime = b.ScheduledTime
+	x.xxx_hidden_StartTime = b.StartTime
+	if b.Status != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 8, 10)
+		x.xxx_hidden_Status = b.Status
+	}
+	x.xxx_hidden_UpdateTime = b.UpdateTime
+	return m0
+}
+
 type CampaignSchedule struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            *string                `protobuf:"bytes,1,opt,name=id" json:"id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Id          *string                `protobuf:"bytes,1,opt,name=id"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *CampaignSchedule) Reset() {
@@ -251,25 +493,59 @@ func (x *CampaignSchedule) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use CampaignSchedule.ProtoReflect.Descriptor instead.
-func (*CampaignSchedule) Descriptor() ([]byte, []int) {
-	return file_shared_campaigns_v1_campaigns_proto_rawDescGZIP(), []int{3}
-}
-
 func (x *CampaignSchedule) GetId() string {
-	if x != nil && x.Id != nil {
-		return *x.Id
+	if x != nil {
+		if x.xxx_hidden_Id != nil {
+			return *x.xxx_hidden_Id
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *CampaignSchedule) SetId(v string) {
+	x.xxx_hidden_Id = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 1)
+}
+
+func (x *CampaignSchedule) HasId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *CampaignSchedule) ClearId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Id = nil
+}
+
+type CampaignSchedule_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Id *string
+}
+
+func (b0 CampaignSchedule_builder) Build() *CampaignSchedule {
+	m0 := &CampaignSchedule{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Id != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 1)
+		x.xxx_hidden_Id = b.Id
+	}
+	return m0
+}
+
 type CreateRequest struct {
-	state            protoimpl.MessageState `protogen:"open.v1"`
-	Name             *string                `protobuf:"bytes,1,opt,name=name" json:"name,omitempty"`
-	NotificationData []byte                 `protobuf:"bytes,2,opt,name=notification_data,json=notificationData" json:"notification_data,omitempty"`
-	ScheduledTime    *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=scheduled_time,json=scheduledTime" json:"scheduled_time,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	state                       protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Name             *string                `protobuf:"bytes,1,opt,name=name"`
+	xxx_hidden_NotificationData []byte                 `protobuf:"bytes,2,opt,name=notification_data,json=notificationData"`
+	xxx_hidden_ScheduledTime    *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=scheduled_time,json=scheduledTime"`
+	XXX_raceDetectHookData      protoimpl.RaceDetectHookData
+	XXX_presence                [1]uint32
+	unknownFields               protoimpl.UnknownFields
+	sizeCache                   protoimpl.SizeCache
 }
 
 func (x *CreateRequest) Reset() {
@@ -297,37 +573,111 @@ func (x *CreateRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use CreateRequest.ProtoReflect.Descriptor instead.
-func (*CreateRequest) Descriptor() ([]byte, []int) {
-	return file_shared_campaigns_v1_campaigns_proto_rawDescGZIP(), []int{4}
-}
-
 func (x *CreateRequest) GetName() string {
-	if x != nil && x.Name != nil {
-		return *x.Name
+	if x != nil {
+		if x.xxx_hidden_Name != nil {
+			return *x.xxx_hidden_Name
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *CreateRequest) GetNotificationData() []byte {
 	if x != nil {
-		return x.NotificationData
+		return x.xxx_hidden_NotificationData
 	}
 	return nil
 }
 
 func (x *CreateRequest) GetScheduledTime() *timestamppb.Timestamp {
 	if x != nil {
-		return x.ScheduledTime
+		return x.xxx_hidden_ScheduledTime
 	}
 	return nil
 }
 
+func (x *CreateRequest) SetName(v string) {
+	x.xxx_hidden_Name = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
+}
+
+func (x *CreateRequest) SetNotificationData(v []byte) {
+	if v == nil {
+		v = []byte{}
+	}
+	x.xxx_hidden_NotificationData = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+}
+
+func (x *CreateRequest) SetScheduledTime(v *timestamppb.Timestamp) {
+	x.xxx_hidden_ScheduledTime = v
+}
+
+func (x *CreateRequest) HasName() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *CreateRequest) HasNotificationData() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *CreateRequest) HasScheduledTime() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_ScheduledTime != nil
+}
+
+func (x *CreateRequest) ClearName() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Name = nil
+}
+
+func (x *CreateRequest) ClearNotificationData() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_NotificationData = nil
+}
+
+func (x *CreateRequest) ClearScheduledTime() {
+	x.xxx_hidden_ScheduledTime = nil
+}
+
+type CreateRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Name             *string
+	NotificationData []byte
+	ScheduledTime    *timestamppb.Timestamp
+}
+
+func (b0 CreateRequest_builder) Build() *CreateRequest {
+	m0 := &CreateRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Name != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
+		x.xxx_hidden_Name = b.Name
+	}
+	if b.NotificationData != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
+		x.xxx_hidden_NotificationData = b.NotificationData
+	}
+	x.xxx_hidden_ScheduledTime = b.ScheduledTime
+	return m0
+}
+
 type CreateResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Campaign      *Campaign              `protobuf:"bytes,1,opt,name=campaign" json:"campaign,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state               protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Campaign *Campaign              `protobuf:"bytes,1,opt,name=campaign"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *CreateResponse) Reset() {
@@ -355,23 +705,49 @@ func (x *CreateResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use CreateResponse.ProtoReflect.Descriptor instead.
-func (*CreateResponse) Descriptor() ([]byte, []int) {
-	return file_shared_campaigns_v1_campaigns_proto_rawDescGZIP(), []int{5}
-}
-
 func (x *CreateResponse) GetCampaign() *Campaign {
 	if x != nil {
-		return x.Campaign
+		return x.xxx_hidden_Campaign
 	}
 	return nil
 }
 
+func (x *CreateResponse) SetCampaign(v *Campaign) {
+	x.xxx_hidden_Campaign = v
+}
+
+func (x *CreateResponse) HasCampaign() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Campaign != nil
+}
+
+func (x *CreateResponse) ClearCampaign() {
+	x.xxx_hidden_Campaign = nil
+}
+
+type CreateResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Campaign *Campaign
+}
+
+func (b0 CreateResponse_builder) Build() *CreateResponse {
+	m0 := &CreateResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Campaign = b.Campaign
+	return m0
+}
+
 type DeleteRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            *string                `protobuf:"bytes,1,opt,name=id" json:"id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Id          *string                `protobuf:"bytes,1,opt,name=id"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *DeleteRequest) Reset() {
@@ -399,20 +775,52 @@ func (x *DeleteRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use DeleteRequest.ProtoReflect.Descriptor instead.
-func (*DeleteRequest) Descriptor() ([]byte, []int) {
-	return file_shared_campaigns_v1_campaigns_proto_rawDescGZIP(), []int{6}
-}
-
 func (x *DeleteRequest) GetId() string {
-	if x != nil && x.Id != nil {
-		return *x.Id
+	if x != nil {
+		if x.xxx_hidden_Id != nil {
+			return *x.xxx_hidden_Id
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *DeleteRequest) SetId(v string) {
+	x.xxx_hidden_Id = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 1)
+}
+
+func (x *DeleteRequest) HasId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *DeleteRequest) ClearId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Id = nil
+}
+
+type DeleteRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Id *string
+}
+
+func (b0 DeleteRequest_builder) Build() *DeleteRequest {
+	m0 := &DeleteRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Id != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 1)
+		x.xxx_hidden_Id = b.Id
+	}
+	return m0
+}
+
 type DeleteResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state         protoimpl.MessageState `protogen:"opaque.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -442,16 +850,25 @@ func (x *DeleteResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use DeleteResponse.ProtoReflect.Descriptor instead.
-func (*DeleteResponse) Descriptor() ([]byte, []int) {
-	return file_shared_campaigns_v1_campaigns_proto_rawDescGZIP(), []int{7}
+type DeleteResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+}
+
+func (b0 DeleteResponse_builder) Build() *DeleteResponse {
+	m0 := &DeleteResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	return m0
 }
 
 type GetRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            *string                `protobuf:"bytes,1,opt,name=id" json:"id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Id          *string                `protobuf:"bytes,1,opt,name=id"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *GetRequest) Reset() {
@@ -479,23 +896,55 @@ func (x *GetRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use GetRequest.ProtoReflect.Descriptor instead.
-func (*GetRequest) Descriptor() ([]byte, []int) {
-	return file_shared_campaigns_v1_campaigns_proto_rawDescGZIP(), []int{8}
-}
-
 func (x *GetRequest) GetId() string {
-	if x != nil && x.Id != nil {
-		return *x.Id
+	if x != nil {
+		if x.xxx_hidden_Id != nil {
+			return *x.xxx_hidden_Id
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *GetRequest) SetId(v string) {
+	x.xxx_hidden_Id = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 1)
+}
+
+func (x *GetRequest) HasId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *GetRequest) ClearId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Id = nil
+}
+
+type GetRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Id *string
+}
+
+func (b0 GetRequest_builder) Build() *GetRequest {
+	m0 := &GetRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Id != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 1)
+		x.xxx_hidden_Id = b.Id
+	}
+	return m0
+}
+
 type GetResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Campaign      *Campaign              `protobuf:"bytes,1,opt,name=campaign" json:"campaign,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state               protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Campaign *Campaign              `protobuf:"bytes,1,opt,name=campaign"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *GetResponse) Reset() {
@@ -523,26 +972,52 @@ func (x *GetResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use GetResponse.ProtoReflect.Descriptor instead.
-func (*GetResponse) Descriptor() ([]byte, []int) {
-	return file_shared_campaigns_v1_campaigns_proto_rawDescGZIP(), []int{9}
-}
-
 func (x *GetResponse) GetCampaign() *Campaign {
 	if x != nil {
-		return x.Campaign
+		return x.xxx_hidden_Campaign
 	}
 	return nil
 }
 
+func (x *GetResponse) SetCampaign(v *Campaign) {
+	x.xxx_hidden_Campaign = v
+}
+
+func (x *GetResponse) HasCampaign() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Campaign != nil
+}
+
+func (x *GetResponse) ClearCampaign() {
+	x.xxx_hidden_Campaign = nil
+}
+
+type GetResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Campaign *Campaign
+}
+
+func (b0 GetResponse_builder) Build() *GetResponse {
+	m0 := &GetResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Campaign = b.Campaign
+	return m0
+}
+
 type UpdateRequest struct {
-	state            protoimpl.MessageState `protogen:"open.v1"`
-	Id               *string                `protobuf:"bytes,1,opt,name=id" json:"id,omitempty"`
-	Name             *string                `protobuf:"bytes,2,opt,name=name" json:"name,omitempty"`
-	NotificationData []byte                 `protobuf:"bytes,3,opt,name=notification_data,json=notificationData" json:"notification_data,omitempty"`
-	ScheduledTime    *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=scheduled_time,json=scheduledTime" json:"scheduled_time,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	state                       protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Id               *string                `protobuf:"bytes,1,opt,name=id"`
+	xxx_hidden_Name             *string                `protobuf:"bytes,2,opt,name=name"`
+	xxx_hidden_NotificationData []byte                 `protobuf:"bytes,3,opt,name=notification_data,json=notificationData"`
+	xxx_hidden_ScheduledTime    *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=scheduled_time,json=scheduledTime"`
+	XXX_raceDetectHookData      protoimpl.RaceDetectHookData
+	XXX_presence                [1]uint32
+	unknownFields               protoimpl.UnknownFields
+	sizeCache                   protoimpl.SizeCache
 }
 
 func (x *UpdateRequest) Reset() {
@@ -570,44 +1045,143 @@ func (x *UpdateRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use UpdateRequest.ProtoReflect.Descriptor instead.
-func (*UpdateRequest) Descriptor() ([]byte, []int) {
-	return file_shared_campaigns_v1_campaigns_proto_rawDescGZIP(), []int{10}
-}
-
 func (x *UpdateRequest) GetId() string {
-	if x != nil && x.Id != nil {
-		return *x.Id
+	if x != nil {
+		if x.xxx_hidden_Id != nil {
+			return *x.xxx_hidden_Id
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *UpdateRequest) GetName() string {
-	if x != nil && x.Name != nil {
-		return *x.Name
+	if x != nil {
+		if x.xxx_hidden_Name != nil {
+			return *x.xxx_hidden_Name
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *UpdateRequest) GetNotificationData() []byte {
 	if x != nil {
-		return x.NotificationData
+		return x.xxx_hidden_NotificationData
 	}
 	return nil
 }
 
 func (x *UpdateRequest) GetScheduledTime() *timestamppb.Timestamp {
 	if x != nil {
-		return x.ScheduledTime
+		return x.xxx_hidden_ScheduledTime
 	}
 	return nil
 }
 
+func (x *UpdateRequest) SetId(v string) {
+	x.xxx_hidden_Id = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
+}
+
+func (x *UpdateRequest) SetName(v string) {
+	x.xxx_hidden_Name = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
+}
+
+func (x *UpdateRequest) SetNotificationData(v []byte) {
+	if v == nil {
+		v = []byte{}
+	}
+	x.xxx_hidden_NotificationData = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+}
+
+func (x *UpdateRequest) SetScheduledTime(v *timestamppb.Timestamp) {
+	x.xxx_hidden_ScheduledTime = v
+}
+
+func (x *UpdateRequest) HasId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *UpdateRequest) HasName() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *UpdateRequest) HasNotificationData() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *UpdateRequest) HasScheduledTime() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_ScheduledTime != nil
+}
+
+func (x *UpdateRequest) ClearId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Id = nil
+}
+
+func (x *UpdateRequest) ClearName() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Name = nil
+}
+
+func (x *UpdateRequest) ClearNotificationData() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_NotificationData = nil
+}
+
+func (x *UpdateRequest) ClearScheduledTime() {
+	x.xxx_hidden_ScheduledTime = nil
+}
+
+type UpdateRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Id               *string
+	Name             *string
+	NotificationData []byte
+	ScheduledTime    *timestamppb.Timestamp
+}
+
+func (b0 UpdateRequest_builder) Build() *UpdateRequest {
+	m0 := &UpdateRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Id != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
+		x.xxx_hidden_Id = b.Id
+	}
+	if b.Name != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
+		x.xxx_hidden_Name = b.Name
+	}
+	if b.NotificationData != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
+		x.xxx_hidden_NotificationData = b.NotificationData
+	}
+	x.xxx_hidden_ScheduledTime = b.ScheduledTime
+	return m0
+}
+
 type UpdateResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Campaign      *Campaign              `protobuf:"bytes,1,opt,name=campaign" json:"campaign,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state               protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Campaign *Campaign              `protobuf:"bytes,1,opt,name=campaign"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *UpdateResponse) Reset() {
@@ -635,26 +1209,50 @@ func (x *UpdateResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use UpdateResponse.ProtoReflect.Descriptor instead.
-func (*UpdateResponse) Descriptor() ([]byte, []int) {
-	return file_shared_campaigns_v1_campaigns_proto_rawDescGZIP(), []int{11}
-}
-
 func (x *UpdateResponse) GetCampaign() *Campaign {
 	if x != nil {
-		return x.Campaign
+		return x.xxx_hidden_Campaign
 	}
 	return nil
+}
+
+func (x *UpdateResponse) SetCampaign(v *Campaign) {
+	x.xxx_hidden_Campaign = v
+}
+
+func (x *UpdateResponse) HasCampaign() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Campaign != nil
+}
+
+func (x *UpdateResponse) ClearCampaign() {
+	x.xxx_hidden_Campaign = nil
+}
+
+type UpdateResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Campaign *Campaign
+}
+
+func (b0 UpdateResponse_builder) Build() *UpdateResponse {
+	m0 := &UpdateResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Campaign = b.Campaign
+	return m0
 }
 
 var File_shared_campaigns_v1_campaigns_proto protoreflect.FileDescriptor
 
 const file_shared_campaigns_v1_campaigns_proto_rawDesc = "" +
 	"\n" +
-	"#shared/campaigns/v1/campaigns.proto\x12\x13shared.campaigns.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x11\n" +
-	"\x0fBatchGetRequest\"O\n" +
+	"#shared/campaigns/v1/campaigns.proto\x12\x13shared.campaigns.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x13\n" +
+	"\x0fBatchGetRequestX\x02\"Q\n" +
 	"\x10BatchGetResponse\x12;\n" +
-	"\tcampaigns\x18\x01 \x03(\v2\x1d.shared.campaigns.v1.CampaignR\tcampaigns\"\xc1\x03\n" +
+	"\tcampaigns\x18\x01 \x03(\v2\x1d.shared.campaigns.v1.CampaignR\tcampaignsX\x02\"\xc3\x03\n" +
 	"\bCampaign\x12;\n" +
 	"\vcreate_time\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"createTime\x125\n" +
@@ -670,48 +1268,36 @@ const file_shared_campaigns_v1_campaigns_proto_rawDesc = "" +
 	"\x06status\x18\t \x01(\tR\x06status\x12;\n" +
 	"\vupdate_time\x18\n" +
 	" \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"updateTime\"\"\n" +
+	"updateTimeX\x02\"$\n" +
 	"\x10CampaignSchedule\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\tR\x02id\"\x93\x01\n" +
+	"\x02id\x18\x01 \x01(\tR\x02idX\x02\"\x95\x01\n" +
 	"\rCreateRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12+\n" +
 	"\x11notification_data\x18\x02 \x01(\fR\x10notificationData\x12A\n" +
-	"\x0escheduled_time\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\rscheduledTime\"K\n" +
+	"\x0escheduled_time\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\rscheduledTimeX\x02\"M\n" +
 	"\x0eCreateResponse\x129\n" +
-	"\bcampaign\x18\x01 \x01(\v2\x1d.shared.campaigns.v1.CampaignR\bcampaign\"'\n" +
+	"\bcampaign\x18\x01 \x01(\v2\x1d.shared.campaigns.v1.CampaignR\bcampaignX\x02\")\n" +
 	"\rDeleteRequest\x12\x16\n" +
-	"\x02id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x02id\"\x10\n" +
-	"\x0eDeleteResponse\"$\n" +
+	"\x02id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x02idX\x02\"\x12\n" +
+	"\x0eDeleteResponseX\x02\"&\n" +
 	"\n" +
 	"GetRequest\x12\x16\n" +
-	"\x02id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x02id\"H\n" +
+	"\x02id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x02idX\x02\"J\n" +
 	"\vGetResponse\x129\n" +
-	"\bcampaign\x18\x01 \x01(\v2\x1d.shared.campaigns.v1.CampaignR\bcampaign\"\xab\x01\n" +
+	"\bcampaign\x18\x01 \x01(\v2\x1d.shared.campaigns.v1.CampaignR\bcampaignX\x02\"\xad\x01\n" +
 	"\rUpdateRequest\x12\x16\n" +
 	"\x02id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12+\n" +
 	"\x11notification_data\x18\x03 \x01(\fR\x10notificationData\x12A\n" +
-	"\x0escheduled_time\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\rscheduledTime\"K\n" +
+	"\x0escheduled_time\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\rscheduledTimeX\x02\"M\n" +
 	"\x0eUpdateResponse\x129\n" +
-	"\bcampaign\x18\x01 \x01(\v2\x1d.shared.campaigns.v1.CampaignR\bcampaign2\xb7\x03\n" +
+	"\bcampaign\x18\x01 \x01(\v2\x1d.shared.campaigns.v1.CampaignR\bcampaignX\x022\xb7\x03\n" +
 	"\x0fCampaignService\x12Y\n" +
 	"\bBatchGet\x12$.shared.campaigns.v1.BatchGetRequest\x1a%.shared.campaigns.v1.BatchGetResponse\"\x00\x12S\n" +
 	"\x06Create\x12\".shared.campaigns.v1.CreateRequest\x1a#.shared.campaigns.v1.CreateResponse\"\x00\x12S\n" +
 	"\x06Delete\x12\".shared.campaigns.v1.DeleteRequest\x1a#.shared.campaigns.v1.DeleteResponse\"\x00\x12J\n" +
 	"\x03Get\x12\x1f.shared.campaigns.v1.GetRequest\x1a .shared.campaigns.v1.GetResponse\"\x00\x12S\n" +
-	"\x06Update\x12\".shared.campaigns.v1.UpdateRequest\x1a#.shared.campaigns.v1.UpdateResponse\"\x00BJZHgithub.com/pug-sh/pug/internal/gen/proto/shared/campaigns/v1;campaignsv1b\beditionsp\xe8\a"
-
-var (
-	file_shared_campaigns_v1_campaigns_proto_rawDescOnce sync.Once
-	file_shared_campaigns_v1_campaigns_proto_rawDescData []byte
-)
-
-func file_shared_campaigns_v1_campaigns_proto_rawDescGZIP() []byte {
-	file_shared_campaigns_v1_campaigns_proto_rawDescOnce.Do(func() {
-		file_shared_campaigns_v1_campaigns_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_shared_campaigns_v1_campaigns_proto_rawDesc), len(file_shared_campaigns_v1_campaigns_proto_rawDesc)))
-	})
-	return file_shared_campaigns_v1_campaigns_proto_rawDescData
-}
+	"\x06Update\x12\".shared.campaigns.v1.UpdateRequest\x1a#.shared.campaigns.v1.UpdateResponse\"\x00BTZHgithub.com/pug-sh/pug/internal/gen/proto/shared/campaigns/v1;campaignsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_shared_campaigns_v1_campaigns_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
 var file_shared_campaigns_v1_campaigns_proto_goTypes = []any{

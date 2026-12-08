@@ -12,7 +12,6 @@ import (
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	durationpb "google.golang.org/protobuf/types/known/durationpb"
 	reflect "reflect"
-	sync "sync"
 	unsafe "unsafe"
 )
 
@@ -24,10 +23,12 @@ const (
 )
 
 type VideoStartedProperties struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	VideoId       *string                `protobuf:"bytes,1,opt,name=video_id,json=videoId" json:"video_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_VideoId     *string                `protobuf:"bytes,1,opt,name=video_id,json=videoId"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *VideoStartedProperties) Reset() {
@@ -55,24 +56,58 @@ func (x *VideoStartedProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use VideoStartedProperties.ProtoReflect.Descriptor instead.
-func (*VideoStartedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_media_events_proto_rawDescGZIP(), []int{0}
-}
-
 func (x *VideoStartedProperties) GetVideoId() string {
-	if x != nil && x.VideoId != nil {
-		return *x.VideoId
+	if x != nil {
+		if x.xxx_hidden_VideoId != nil {
+			return *x.xxx_hidden_VideoId
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *VideoStartedProperties) SetVideoId(v string) {
+	x.xxx_hidden_VideoId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 1)
+}
+
+func (x *VideoStartedProperties) HasVideoId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *VideoStartedProperties) ClearVideoId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_VideoId = nil
+}
+
+type VideoStartedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	VideoId *string
+}
+
+func (b0 VideoStartedProperties_builder) Build() *VideoStartedProperties {
+	m0 := &VideoStartedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.VideoId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 1)
+		x.xxx_hidden_VideoId = b.VideoId
+	}
+	return m0
+}
+
 type VideoPlayProperties struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	VideoId       *string                `protobuf:"bytes,1,opt,name=video_id,json=videoId" json:"video_id,omitempty"`
-	Position      *durationpb.Duration   `protobuf:"bytes,2,opt,name=position" json:"position,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_VideoId     *string                `protobuf:"bytes,1,opt,name=video_id,json=videoId"`
+	xxx_hidden_Position    *durationpb.Duration   `protobuf:"bytes,2,opt,name=position"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *VideoPlayProperties) Reset() {
@@ -100,31 +135,82 @@ func (x *VideoPlayProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use VideoPlayProperties.ProtoReflect.Descriptor instead.
-func (*VideoPlayProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_media_events_proto_rawDescGZIP(), []int{1}
-}
-
 func (x *VideoPlayProperties) GetVideoId() string {
-	if x != nil && x.VideoId != nil {
-		return *x.VideoId
+	if x != nil {
+		if x.xxx_hidden_VideoId != nil {
+			return *x.xxx_hidden_VideoId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *VideoPlayProperties) GetPosition() *durationpb.Duration {
 	if x != nil {
-		return x.Position
+		return x.xxx_hidden_Position
 	}
 	return nil
 }
 
+func (x *VideoPlayProperties) SetVideoId(v string) {
+	x.xxx_hidden_VideoId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *VideoPlayProperties) SetPosition(v *durationpb.Duration) {
+	x.xxx_hidden_Position = v
+}
+
+func (x *VideoPlayProperties) HasVideoId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *VideoPlayProperties) HasPosition() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Position != nil
+}
+
+func (x *VideoPlayProperties) ClearVideoId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_VideoId = nil
+}
+
+func (x *VideoPlayProperties) ClearPosition() {
+	x.xxx_hidden_Position = nil
+}
+
+type VideoPlayProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	VideoId  *string
+	Position *durationpb.Duration
+}
+
+func (b0 VideoPlayProperties_builder) Build() *VideoPlayProperties {
+	m0 := &VideoPlayProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.VideoId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_VideoId = b.VideoId
+	}
+	x.xxx_hidden_Position = b.Position
+	return m0
+}
+
 type VideoPauseProperties struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	VideoId       *string                `protobuf:"bytes,1,opt,name=video_id,json=videoId" json:"video_id,omitempty"`
-	Position      *durationpb.Duration   `protobuf:"bytes,2,opt,name=position" json:"position,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_VideoId     *string                `protobuf:"bytes,1,opt,name=video_id,json=videoId"`
+	xxx_hidden_Position    *durationpb.Duration   `protobuf:"bytes,2,opt,name=position"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *VideoPauseProperties) Reset() {
@@ -152,32 +238,83 @@ func (x *VideoPauseProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use VideoPauseProperties.ProtoReflect.Descriptor instead.
-func (*VideoPauseProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_media_events_proto_rawDescGZIP(), []int{2}
-}
-
 func (x *VideoPauseProperties) GetVideoId() string {
-	if x != nil && x.VideoId != nil {
-		return *x.VideoId
+	if x != nil {
+		if x.xxx_hidden_VideoId != nil {
+			return *x.xxx_hidden_VideoId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *VideoPauseProperties) GetPosition() *durationpb.Duration {
 	if x != nil {
-		return x.Position
+		return x.xxx_hidden_Position
 	}
 	return nil
 }
 
+func (x *VideoPauseProperties) SetVideoId(v string) {
+	x.xxx_hidden_VideoId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *VideoPauseProperties) SetPosition(v *durationpb.Duration) {
+	x.xxx_hidden_Position = v
+}
+
+func (x *VideoPauseProperties) HasVideoId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *VideoPauseProperties) HasPosition() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Position != nil
+}
+
+func (x *VideoPauseProperties) ClearVideoId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_VideoId = nil
+}
+
+func (x *VideoPauseProperties) ClearPosition() {
+	x.xxx_hidden_Position = nil
+}
+
+type VideoPauseProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	VideoId  *string
+	Position *durationpb.Duration
+}
+
+func (b0 VideoPauseProperties_builder) Build() *VideoPauseProperties {
+	m0 := &VideoPauseProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.VideoId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_VideoId = b.VideoId
+	}
+	x.xxx_hidden_Position = b.Position
+	return m0
+}
+
 type VideoSeekedProperties struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	VideoId       *string                `protobuf:"bytes,1,opt,name=video_id,json=videoId" json:"video_id,omitempty"`
-	FromPosition  *durationpb.Duration   `protobuf:"bytes,2,opt,name=from_position,json=fromPosition" json:"from_position,omitempty"`
-	ToPosition    *durationpb.Duration   `protobuf:"bytes,3,opt,name=to_position,json=toPosition" json:"to_position,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                   protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_VideoId      *string                `protobuf:"bytes,1,opt,name=video_id,json=videoId"`
+	xxx_hidden_FromPosition *durationpb.Duration   `protobuf:"bytes,2,opt,name=from_position,json=fromPosition"`
+	xxx_hidden_ToPosition   *durationpb.Duration   `protobuf:"bytes,3,opt,name=to_position,json=toPosition"`
+	XXX_raceDetectHookData  protoimpl.RaceDetectHookData
+	XXX_presence            [1]uint32
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
 }
 
 func (x *VideoSeekedProperties) Reset() {
@@ -205,37 +342,105 @@ func (x *VideoSeekedProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use VideoSeekedProperties.ProtoReflect.Descriptor instead.
-func (*VideoSeekedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_media_events_proto_rawDescGZIP(), []int{3}
-}
-
 func (x *VideoSeekedProperties) GetVideoId() string {
-	if x != nil && x.VideoId != nil {
-		return *x.VideoId
+	if x != nil {
+		if x.xxx_hidden_VideoId != nil {
+			return *x.xxx_hidden_VideoId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *VideoSeekedProperties) GetFromPosition() *durationpb.Duration {
 	if x != nil {
-		return x.FromPosition
+		return x.xxx_hidden_FromPosition
 	}
 	return nil
 }
 
 func (x *VideoSeekedProperties) GetToPosition() *durationpb.Duration {
 	if x != nil {
-		return x.ToPosition
+		return x.xxx_hidden_ToPosition
 	}
 	return nil
 }
 
+func (x *VideoSeekedProperties) SetVideoId(v string) {
+	x.xxx_hidden_VideoId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
+}
+
+func (x *VideoSeekedProperties) SetFromPosition(v *durationpb.Duration) {
+	x.xxx_hidden_FromPosition = v
+}
+
+func (x *VideoSeekedProperties) SetToPosition(v *durationpb.Duration) {
+	x.xxx_hidden_ToPosition = v
+}
+
+func (x *VideoSeekedProperties) HasVideoId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *VideoSeekedProperties) HasFromPosition() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_FromPosition != nil
+}
+
+func (x *VideoSeekedProperties) HasToPosition() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_ToPosition != nil
+}
+
+func (x *VideoSeekedProperties) ClearVideoId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_VideoId = nil
+}
+
+func (x *VideoSeekedProperties) ClearFromPosition() {
+	x.xxx_hidden_FromPosition = nil
+}
+
+func (x *VideoSeekedProperties) ClearToPosition() {
+	x.xxx_hidden_ToPosition = nil
+}
+
+type VideoSeekedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	VideoId      *string
+	FromPosition *durationpb.Duration
+	ToPosition   *durationpb.Duration
+}
+
+func (b0 VideoSeekedProperties_builder) Build() *VideoSeekedProperties {
+	m0 := &VideoSeekedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.VideoId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
+		x.xxx_hidden_VideoId = b.VideoId
+	}
+	x.xxx_hidden_FromPosition = b.FromPosition
+	x.xxx_hidden_ToPosition = b.ToPosition
+	return m0
+}
+
 type VideoCompletedProperties struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	VideoId       *string                `protobuf:"bytes,1,opt,name=video_id,json=videoId" json:"video_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_VideoId     *string                `protobuf:"bytes,1,opt,name=video_id,json=videoId"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *VideoCompletedProperties) Reset() {
@@ -263,23 +468,57 @@ func (x *VideoCompletedProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use VideoCompletedProperties.ProtoReflect.Descriptor instead.
-func (*VideoCompletedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_media_events_proto_rawDescGZIP(), []int{4}
-}
-
 func (x *VideoCompletedProperties) GetVideoId() string {
-	if x != nil && x.VideoId != nil {
-		return *x.VideoId
+	if x != nil {
+		if x.xxx_hidden_VideoId != nil {
+			return *x.xxx_hidden_VideoId
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *VideoCompletedProperties) SetVideoId(v string) {
+	x.xxx_hidden_VideoId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 1)
+}
+
+func (x *VideoCompletedProperties) HasVideoId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *VideoCompletedProperties) ClearVideoId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_VideoId = nil
+}
+
+type VideoCompletedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	VideoId *string
+}
+
+func (b0 VideoCompletedProperties_builder) Build() *VideoCompletedProperties {
+	m0 := &VideoCompletedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.VideoId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 1)
+		x.xxx_hidden_VideoId = b.VideoId
+	}
+	return m0
+}
+
 type AudioStartedProperties struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	AudioId       *string                `protobuf:"bytes,1,opt,name=audio_id,json=audioId" json:"audio_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_AudioId     *string                `protobuf:"bytes,1,opt,name=audio_id,json=audioId"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *AudioStartedProperties) Reset() {
@@ -307,24 +546,58 @@ func (x *AudioStartedProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use AudioStartedProperties.ProtoReflect.Descriptor instead.
-func (*AudioStartedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_media_events_proto_rawDescGZIP(), []int{5}
-}
-
 func (x *AudioStartedProperties) GetAudioId() string {
-	if x != nil && x.AudioId != nil {
-		return *x.AudioId
+	if x != nil {
+		if x.xxx_hidden_AudioId != nil {
+			return *x.xxx_hidden_AudioId
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *AudioStartedProperties) SetAudioId(v string) {
+	x.xxx_hidden_AudioId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 1)
+}
+
+func (x *AudioStartedProperties) HasAudioId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *AudioStartedProperties) ClearAudioId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_AudioId = nil
+}
+
+type AudioStartedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	AudioId *string
+}
+
+func (b0 AudioStartedProperties_builder) Build() *AudioStartedProperties {
+	m0 := &AudioStartedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.AudioId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 1)
+		x.xxx_hidden_AudioId = b.AudioId
+	}
+	return m0
+}
+
 type AudioPlayProperties struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	AudioId       *string                `protobuf:"bytes,1,opt,name=audio_id,json=audioId" json:"audio_id,omitempty"`
-	Position      *durationpb.Duration   `protobuf:"bytes,2,opt,name=position" json:"position,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_AudioId     *string                `protobuf:"bytes,1,opt,name=audio_id,json=audioId"`
+	xxx_hidden_Position    *durationpb.Duration   `protobuf:"bytes,2,opt,name=position"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *AudioPlayProperties) Reset() {
@@ -352,31 +625,82 @@ func (x *AudioPlayProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use AudioPlayProperties.ProtoReflect.Descriptor instead.
-func (*AudioPlayProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_media_events_proto_rawDescGZIP(), []int{6}
-}
-
 func (x *AudioPlayProperties) GetAudioId() string {
-	if x != nil && x.AudioId != nil {
-		return *x.AudioId
+	if x != nil {
+		if x.xxx_hidden_AudioId != nil {
+			return *x.xxx_hidden_AudioId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *AudioPlayProperties) GetPosition() *durationpb.Duration {
 	if x != nil {
-		return x.Position
+		return x.xxx_hidden_Position
 	}
 	return nil
 }
 
+func (x *AudioPlayProperties) SetAudioId(v string) {
+	x.xxx_hidden_AudioId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *AudioPlayProperties) SetPosition(v *durationpb.Duration) {
+	x.xxx_hidden_Position = v
+}
+
+func (x *AudioPlayProperties) HasAudioId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *AudioPlayProperties) HasPosition() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Position != nil
+}
+
+func (x *AudioPlayProperties) ClearAudioId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_AudioId = nil
+}
+
+func (x *AudioPlayProperties) ClearPosition() {
+	x.xxx_hidden_Position = nil
+}
+
+type AudioPlayProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	AudioId  *string
+	Position *durationpb.Duration
+}
+
+func (b0 AudioPlayProperties_builder) Build() *AudioPlayProperties {
+	m0 := &AudioPlayProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.AudioId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_AudioId = b.AudioId
+	}
+	x.xxx_hidden_Position = b.Position
+	return m0
+}
+
 type AudioPauseProperties struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	AudioId       *string                `protobuf:"bytes,1,opt,name=audio_id,json=audioId" json:"audio_id,omitempty"`
-	Position      *durationpb.Duration   `protobuf:"bytes,2,opt,name=position" json:"position,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_AudioId     *string                `protobuf:"bytes,1,opt,name=audio_id,json=audioId"`
+	xxx_hidden_Position    *durationpb.Duration   `protobuf:"bytes,2,opt,name=position"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *AudioPauseProperties) Reset() {
@@ -404,32 +728,83 @@ func (x *AudioPauseProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use AudioPauseProperties.ProtoReflect.Descriptor instead.
-func (*AudioPauseProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_media_events_proto_rawDescGZIP(), []int{7}
-}
-
 func (x *AudioPauseProperties) GetAudioId() string {
-	if x != nil && x.AudioId != nil {
-		return *x.AudioId
+	if x != nil {
+		if x.xxx_hidden_AudioId != nil {
+			return *x.xxx_hidden_AudioId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *AudioPauseProperties) GetPosition() *durationpb.Duration {
 	if x != nil {
-		return x.Position
+		return x.xxx_hidden_Position
 	}
 	return nil
 }
 
+func (x *AudioPauseProperties) SetAudioId(v string) {
+	x.xxx_hidden_AudioId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *AudioPauseProperties) SetPosition(v *durationpb.Duration) {
+	x.xxx_hidden_Position = v
+}
+
+func (x *AudioPauseProperties) HasAudioId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *AudioPauseProperties) HasPosition() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Position != nil
+}
+
+func (x *AudioPauseProperties) ClearAudioId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_AudioId = nil
+}
+
+func (x *AudioPauseProperties) ClearPosition() {
+	x.xxx_hidden_Position = nil
+}
+
+type AudioPauseProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	AudioId  *string
+	Position *durationpb.Duration
+}
+
+func (b0 AudioPauseProperties_builder) Build() *AudioPauseProperties {
+	m0 := &AudioPauseProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.AudioId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_AudioId = b.AudioId
+	}
+	x.xxx_hidden_Position = b.Position
+	return m0
+}
+
 type AudioSeekedProperties struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	AudioId       *string                `protobuf:"bytes,1,opt,name=audio_id,json=audioId" json:"audio_id,omitempty"`
-	FromPosition  *durationpb.Duration   `protobuf:"bytes,2,opt,name=from_position,json=fromPosition" json:"from_position,omitempty"`
-	ToPosition    *durationpb.Duration   `protobuf:"bytes,3,opt,name=to_position,json=toPosition" json:"to_position,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                   protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_AudioId      *string                `protobuf:"bytes,1,opt,name=audio_id,json=audioId"`
+	xxx_hidden_FromPosition *durationpb.Duration   `protobuf:"bytes,2,opt,name=from_position,json=fromPosition"`
+	xxx_hidden_ToPosition   *durationpb.Duration   `protobuf:"bytes,3,opt,name=to_position,json=toPosition"`
+	XXX_raceDetectHookData  protoimpl.RaceDetectHookData
+	XXX_presence            [1]uint32
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
 }
 
 func (x *AudioSeekedProperties) Reset() {
@@ -457,37 +832,105 @@ func (x *AudioSeekedProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use AudioSeekedProperties.ProtoReflect.Descriptor instead.
-func (*AudioSeekedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_media_events_proto_rawDescGZIP(), []int{8}
-}
-
 func (x *AudioSeekedProperties) GetAudioId() string {
-	if x != nil && x.AudioId != nil {
-		return *x.AudioId
+	if x != nil {
+		if x.xxx_hidden_AudioId != nil {
+			return *x.xxx_hidden_AudioId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *AudioSeekedProperties) GetFromPosition() *durationpb.Duration {
 	if x != nil {
-		return x.FromPosition
+		return x.xxx_hidden_FromPosition
 	}
 	return nil
 }
 
 func (x *AudioSeekedProperties) GetToPosition() *durationpb.Duration {
 	if x != nil {
-		return x.ToPosition
+		return x.xxx_hidden_ToPosition
 	}
 	return nil
 }
 
+func (x *AudioSeekedProperties) SetAudioId(v string) {
+	x.xxx_hidden_AudioId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
+}
+
+func (x *AudioSeekedProperties) SetFromPosition(v *durationpb.Duration) {
+	x.xxx_hidden_FromPosition = v
+}
+
+func (x *AudioSeekedProperties) SetToPosition(v *durationpb.Duration) {
+	x.xxx_hidden_ToPosition = v
+}
+
+func (x *AudioSeekedProperties) HasAudioId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *AudioSeekedProperties) HasFromPosition() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_FromPosition != nil
+}
+
+func (x *AudioSeekedProperties) HasToPosition() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_ToPosition != nil
+}
+
+func (x *AudioSeekedProperties) ClearAudioId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_AudioId = nil
+}
+
+func (x *AudioSeekedProperties) ClearFromPosition() {
+	x.xxx_hidden_FromPosition = nil
+}
+
+func (x *AudioSeekedProperties) ClearToPosition() {
+	x.xxx_hidden_ToPosition = nil
+}
+
+type AudioSeekedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	AudioId      *string
+	FromPosition *durationpb.Duration
+	ToPosition   *durationpb.Duration
+}
+
+func (b0 AudioSeekedProperties_builder) Build() *AudioSeekedProperties {
+	m0 := &AudioSeekedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.AudioId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
+		x.xxx_hidden_AudioId = b.AudioId
+	}
+	x.xxx_hidden_FromPosition = b.FromPosition
+	x.xxx_hidden_ToPosition = b.ToPosition
+	return m0
+}
+
 type AudioCompletedProperties struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	AudioId       *string                `protobuf:"bytes,1,opt,name=audio_id,json=audioId" json:"audio_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_AudioId     *string                `protobuf:"bytes,1,opt,name=audio_id,json=audioId"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *AudioCompletedProperties) Reset() {
@@ -515,16 +958,48 @@ func (x *AudioCompletedProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use AudioCompletedProperties.ProtoReflect.Descriptor instead.
-func (*AudioCompletedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_media_events_proto_rawDescGZIP(), []int{9}
-}
-
 func (x *AudioCompletedProperties) GetAudioId() string {
-	if x != nil && x.AudioId != nil {
-		return *x.AudioId
+	if x != nil {
+		if x.xxx_hidden_AudioId != nil {
+			return *x.xxx_hidden_AudioId
+		}
+		return ""
 	}
 	return ""
+}
+
+func (x *AudioCompletedProperties) SetAudioId(v string) {
+	x.xxx_hidden_AudioId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 1)
+}
+
+func (x *AudioCompletedProperties) HasAudioId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *AudioCompletedProperties) ClearAudioId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_AudioId = nil
+}
+
+type AudioCompletedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	AudioId *string
+}
+
+func (b0 AudioCompletedProperties_builder) Build() *AudioCompletedProperties {
+	m0 := &AudioCompletedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.AudioId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 1)
+		x.xxx_hidden_AudioId = b.AudioId
+	}
+	return m0
 }
 
 var File_common_events_v1_media_events_proto protoreflect.FileDescriptor
@@ -563,19 +1038,7 @@ const file_common_events_v1_media_events_proto_rawDesc = "" +
 	"\vto_position\x18\x03 \x01(\v2\x19.google.protobuf.DurationB\b\xbaH\x05\xaa\x01\x022\x00R\n" +
 	"toPosition:\x10\x82\xb5\x18\faudio_seeked\"R\n" +
 	"\x18AudioCompletedProperties\x12!\n" +
-	"\baudio_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\aaudioId:\x13\x82\xb5\x18\x0faudio_completedBJZHgithub.com/pug-sh/pug/internal/gen/proto/common/events/v1;commoneventsv1b\beditionsp\xe8\a"
-
-var (
-	file_common_events_v1_media_events_proto_rawDescOnce sync.Once
-	file_common_events_v1_media_events_proto_rawDescData []byte
-)
-
-func file_common_events_v1_media_events_proto_rawDescGZIP() []byte {
-	file_common_events_v1_media_events_proto_rawDescOnce.Do(func() {
-		file_common_events_v1_media_events_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_common_events_v1_media_events_proto_rawDesc), len(file_common_events_v1_media_events_proto_rawDesc)))
-	})
-	return file_common_events_v1_media_events_proto_rawDescData
-}
+	"\baudio_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\aaudioId:\x13\x82\xb5\x18\x0faudio_completedBTZHgithub.com/pug-sh/pug/internal/gen/proto/common/events/v1;commoneventsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_common_events_v1_media_events_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
 var file_common_events_v1_media_events_proto_goTypes = []any{

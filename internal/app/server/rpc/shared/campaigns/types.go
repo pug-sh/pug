@@ -11,14 +11,14 @@ import (
 	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
 )
 
-// wToRPCMsg and roToRPCMsg must be kept in sync — they convert
+// wToRPCMsg and roToRPCMsg must be kept in sync: they convert
 // the write and read models to the same proto message.
 func wToRPCMsg(c dbwrite.Campaign) (*campaignsv1.Campaign, error) {
 	notificationData, err := json.Marshal(c.NotificationData)
 	if err != nil {
 		return nil, err
 	}
-	return &campaignsv1.Campaign{
+	return campaignsv1.Campaign_builder{
 		CreateTime:       postgres.TimestamptzToTimestamp(c.CreateTime),
 		EndTime:          postgres.TimestamptzToTimestamp(c.EndTime),
 		Id:               proto.String(c.ID),
@@ -29,7 +29,7 @@ func wToRPCMsg(c dbwrite.Campaign) (*campaignsv1.Campaign, error) {
 		StartTime:        postgres.TimestamptzToTimestamp(c.StartTime),
 		Status:           proto.String(c.Status),
 		UpdateTime:       postgres.TimestamptzToTimestamp(c.UpdateTime),
-	}, nil
+	}.Build(), nil
 }
 
 func roToRPCMsg(c dbread.Campaign) (*campaignsv1.Campaign, error) {
@@ -37,7 +37,7 @@ func roToRPCMsg(c dbread.Campaign) (*campaignsv1.Campaign, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &campaignsv1.Campaign{
+	return campaignsv1.Campaign_builder{
 		CreateTime:       postgres.TimestamptzToTimestamp(c.CreateTime),
 		EndTime:          postgres.TimestamptzToTimestamp(c.EndTime),
 		Id:               proto.String(c.ID),
@@ -48,5 +48,5 @@ func roToRPCMsg(c dbread.Campaign) (*campaignsv1.Campaign, error) {
 		StartTime:        postgres.TimestamptzToTimestamp(c.StartTime),
 		Status:           proto.String(c.Status),
 		UpdateTime:       postgres.TimestamptzToTimestamp(c.UpdateTime),
-	}, nil
+	}.Build(), nil
 }
