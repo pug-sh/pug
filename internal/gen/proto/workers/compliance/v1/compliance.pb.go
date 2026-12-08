@@ -11,7 +11,6 @@ import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
-	sync "sync"
 	unsafe "unsafe"
 )
 
@@ -23,19 +22,20 @@ const (
 )
 
 // EraseMessage is published to compliance.erase by the deletion RPCs to trigger
-// asynchronous hard erasure of a data subject — events across every distinct_id,
+// asynchronous hard erasure of a data subject: events across every distinct_id,
 // the profile, aliases, and the per-person derived rollups. The worker loads the
 // compliance_requests row by (project_id, request_id) as the source of truth;
 // profile_id and external_id are carried for logging.
 type EraseMessage struct {
-	state     protoimpl.MessageState `protogen:"open.v1"`
-	ProjectId *string                `protobuf:"bytes,1,opt,name=project_id,json=projectId" json:"project_id,omitempty"`
-	RequestId *string                `protobuf:"bytes,2,opt,name=request_id,json=requestId" json:"request_id,omitempty"`
-	// May be empty when erasing by external_id with no resolved profile row.
-	ProfileId     *string `protobuf:"bytes,3,opt,name=profile_id,json=profileId" json:"profile_id,omitempty"`
-	ExternalId    *string `protobuf:"bytes,4,opt,name=external_id,json=externalId" json:"external_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_ProjectId   *string                `protobuf:"bytes,1,opt,name=project_id,json=projectId"`
+	xxx_hidden_RequestId   *string                `protobuf:"bytes,2,opt,name=request_id,json=requestId"`
+	xxx_hidden_ProfileId   *string                `protobuf:"bytes,3,opt,name=profile_id,json=profileId"`
+	xxx_hidden_ExternalId  *string                `protobuf:"bytes,4,opt,name=external_id,json=externalId"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *EraseMessage) Reset() {
@@ -63,44 +63,152 @@ func (x *EraseMessage) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use EraseMessage.ProtoReflect.Descriptor instead.
-func (*EraseMessage) Descriptor() ([]byte, []int) {
-	return file_workers_compliance_v1_compliance_proto_rawDescGZIP(), []int{0}
-}
-
 func (x *EraseMessage) GetProjectId() string {
-	if x != nil && x.ProjectId != nil {
-		return *x.ProjectId
+	if x != nil {
+		if x.xxx_hidden_ProjectId != nil {
+			return *x.xxx_hidden_ProjectId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *EraseMessage) GetRequestId() string {
-	if x != nil && x.RequestId != nil {
-		return *x.RequestId
+	if x != nil {
+		if x.xxx_hidden_RequestId != nil {
+			return *x.xxx_hidden_RequestId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *EraseMessage) GetProfileId() string {
-	if x != nil && x.ProfileId != nil {
-		return *x.ProfileId
+	if x != nil {
+		if x.xxx_hidden_ProfileId != nil {
+			return *x.xxx_hidden_ProfileId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *EraseMessage) GetExternalId() string {
-	if x != nil && x.ExternalId != nil {
-		return *x.ExternalId
+	if x != nil {
+		if x.xxx_hidden_ExternalId != nil {
+			return *x.xxx_hidden_ExternalId
+		}
+		return ""
 	}
 	return ""
+}
+
+func (x *EraseMessage) SetProjectId(v string) {
+	x.xxx_hidden_ProjectId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
+}
+
+func (x *EraseMessage) SetRequestId(v string) {
+	x.xxx_hidden_RequestId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
+}
+
+func (x *EraseMessage) SetProfileId(v string) {
+	x.xxx_hidden_ProfileId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+}
+
+func (x *EraseMessage) SetExternalId(v string) {
+	x.xxx_hidden_ExternalId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 4)
+}
+
+func (x *EraseMessage) HasProjectId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *EraseMessage) HasRequestId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *EraseMessage) HasProfileId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *EraseMessage) HasExternalId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *EraseMessage) ClearProjectId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_ProjectId = nil
+}
+
+func (x *EraseMessage) ClearRequestId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_RequestId = nil
+}
+
+func (x *EraseMessage) ClearProfileId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_ProfileId = nil
+}
+
+func (x *EraseMessage) ClearExternalId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_ExternalId = nil
+}
+
+type EraseMessage_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	ProjectId *string
+	RequestId *string
+	// May be empty when erasing by external_id with no resolved profile row.
+	ProfileId  *string
+	ExternalId *string
+}
+
+func (b0 EraseMessage_builder) Build() *EraseMessage {
+	m0 := &EraseMessage{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.ProjectId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
+		x.xxx_hidden_ProjectId = b.ProjectId
+	}
+	if b.RequestId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
+		x.xxx_hidden_RequestId = b.RequestId
+	}
+	if b.ProfileId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
+		x.xxx_hidden_ProfileId = b.ProfileId
+	}
+	if b.ExternalId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 4)
+		x.xxx_hidden_ExternalId = b.ExternalId
+	}
+	return m0
 }
 
 var File_workers_compliance_v1_compliance_proto protoreflect.FileDescriptor
 
 const file_workers_compliance_v1_compliance_proto_rawDesc = "" +
 	"\n" +
-	"&workers/compliance/v1/compliance.proto\x12\x15workers.compliance.v1\x1a\x1bbuf/validate/validate.proto\"\xa4\x01\n" +
+	"&workers/compliance/v1/compliance.proto\x12\x15workers.compliance.v1\x1a\x1bbuf/validate/validate.proto\"\xa6\x01\n" +
 	"\fEraseMessage\x12)\n" +
 	"\n" +
 	"project_id\x18\x01 \x01(\tB\n" +
@@ -111,19 +219,7 @@ const file_workers_compliance_v1_compliance_proto_rawDesc = "" +
 	"\n" +
 	"profile_id\x18\x03 \x01(\tR\tprofileId\x12\x1f\n" +
 	"\vexternal_id\x18\x04 \x01(\tR\n" +
-	"externalIdBSZQgithub.com/pug-sh/pug/internal/gen/proto/workers/compliance/v1;workercompliancev1b\beditionsp\xe8\a"
-
-var (
-	file_workers_compliance_v1_compliance_proto_rawDescOnce sync.Once
-	file_workers_compliance_v1_compliance_proto_rawDescData []byte
-)
-
-func file_workers_compliance_v1_compliance_proto_rawDescGZIP() []byte {
-	file_workers_compliance_v1_compliance_proto_rawDescOnce.Do(func() {
-		file_workers_compliance_v1_compliance_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_workers_compliance_v1_compliance_proto_rawDesc), len(file_workers_compliance_v1_compliance_proto_rawDesc)))
-	})
-	return file_workers_compliance_v1_compliance_proto_rawDescData
-}
+	"externalIdX\x02B]ZQgithub.com/pug-sh/pug/internal/gen/proto/workers/compliance/v1;workercompliancev1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_workers_compliance_v1_compliance_proto_msgTypes = make([]protoimpl.MessageInfo, 1)
 var file_workers_compliance_v1_compliance_proto_goTypes = []any{

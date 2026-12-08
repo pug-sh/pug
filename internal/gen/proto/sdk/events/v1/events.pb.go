@@ -13,7 +13,6 @@ import (
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
-	sync "sync"
 	unsafe "unsafe"
 )
 
@@ -25,13 +24,10 @@ const (
 )
 
 type BatchCreateRequest struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// BatchCreate validates each event on its own, as an IncomingEvent, so an
-	// event that breaks a rule, or repeats an earlier kept event's event_id, is
-	// dropped as invalid_event and the rest are kept.
-	Events        []*Event `protobuf:"bytes,1,rep,name=events" json:"events,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state             protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Events *[]*Event              `protobuf:"bytes,1,rep,name=events"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *BatchCreateRequest) Reset() {
@@ -59,38 +55,46 @@ func (x *BatchCreateRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use BatchCreateRequest.ProtoReflect.Descriptor instead.
-func (*BatchCreateRequest) Descriptor() ([]byte, []int) {
-	return file_sdk_events_v1_events_proto_rawDescGZIP(), []int{0}
-}
-
 func (x *BatchCreateRequest) GetEvents() []*Event {
 	if x != nil {
-		return x.Events
+		if x.xxx_hidden_Events != nil {
+			return *x.xxx_hidden_Events
+		}
 	}
 	return nil
 }
 
+func (x *BatchCreateRequest) SetEvents(v []*Event) {
+	x.xxx_hidden_Events = &v
+}
+
+type BatchCreateRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// BatchCreate validates each event on its own, as an IncomingEvent, so an
+	// event that breaks a rule, or repeats an earlier kept event's event_id, is
+	// dropped as invalid_event and the rest are kept.
+	Events []*Event
+}
+
+func (b0 BatchCreateRequest_builder) Build() *BatchCreateRequest {
+	m0 := &BatchCreateRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Events = &b.Events
+	return m0
+}
+
 type BatchCreateResponse struct {
-	state    protoimpl.MessageState `protogen:"open.v1"`
-	Accepted *uint32                `protobuf:"varint,1,opt,name=accepted" json:"accepted,omitempty"`
-	// Events the server refused to ingest; accepted + dropped equals the number
-	// sent. A drop is deliberately not an error: a batch may legitimately mix
-	// cookieless and consented events, so failing the request would discard
-	// healthy traffic to report a fault affecting only part of it. That makes
-	// this field the only signal to the caller that anything was lost.
-	Dropped *uint32 `protobuf:"varint,2,opt,name=dropped" json:"dropped,omitempty"`
-	// Per-reason breakdown of `dropped`, keyed by a stable reason token. This is
-	// what makes a drop actionable rather than merely visible: `salt_unavailable`
-	// is a server-side fault and the same payload may be retried, whereas
-	// `day_out_of_range` is client clock skew and `invalid_event` an event that
-	// broke a validation rule or repeated an earlier kept event's event_id, and
-	// both drop again on every retry.
-	DroppedByReason map[string]uint32 `protobuf:"bytes,3,rep,name=dropped_by_reason,json=droppedByReason" json:"dropped_by_reason,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"`
-	// The events dropped as `invalid_event`, in request order.
-	InvalidEvents []*InvalidEvent `protobuf:"bytes,4,rep,name=invalid_events,json=invalidEvents" json:"invalid_events,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                      protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Accepted        uint32                 `protobuf:"varint,1,opt,name=accepted"`
+	xxx_hidden_Dropped         uint32                 `protobuf:"varint,2,opt,name=dropped"`
+	xxx_hidden_DroppedByReason map[string]uint32      `protobuf:"bytes,3,rep,name=dropped_by_reason,json=droppedByReason" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"`
+	xxx_hidden_InvalidEvents   *[]*InvalidEvent       `protobuf:"bytes,4,rep,name=invalid_events,json=invalidEvents"`
+	XXX_raceDetectHookData     protoimpl.RaceDetectHookData
+	XXX_presence               [1]uint32
+	unknownFields              protoimpl.UnknownFields
+	sizeCache                  protoimpl.SizeCache
 }
 
 func (x *BatchCreateResponse) Reset() {
@@ -118,48 +122,124 @@ func (x *BatchCreateResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use BatchCreateResponse.ProtoReflect.Descriptor instead.
-func (*BatchCreateResponse) Descriptor() ([]byte, []int) {
-	return file_sdk_events_v1_events_proto_rawDescGZIP(), []int{1}
-}
-
 func (x *BatchCreateResponse) GetAccepted() uint32 {
-	if x != nil && x.Accepted != nil {
-		return *x.Accepted
+	if x != nil {
+		return x.xxx_hidden_Accepted
 	}
 	return 0
 }
 
 func (x *BatchCreateResponse) GetDropped() uint32 {
-	if x != nil && x.Dropped != nil {
-		return *x.Dropped
+	if x != nil {
+		return x.xxx_hidden_Dropped
 	}
 	return 0
 }
 
 func (x *BatchCreateResponse) GetDroppedByReason() map[string]uint32 {
 	if x != nil {
-		return x.DroppedByReason
+		return x.xxx_hidden_DroppedByReason
 	}
 	return nil
 }
 
 func (x *BatchCreateResponse) GetInvalidEvents() []*InvalidEvent {
 	if x != nil {
-		return x.InvalidEvents
+		if x.xxx_hidden_InvalidEvents != nil {
+			return *x.xxx_hidden_InvalidEvents
+		}
 	}
 	return nil
 }
 
+func (x *BatchCreateResponse) SetAccepted(v uint32) {
+	x.xxx_hidden_Accepted = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
+}
+
+func (x *BatchCreateResponse) SetDropped(v uint32) {
+	x.xxx_hidden_Dropped = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
+}
+
+func (x *BatchCreateResponse) SetDroppedByReason(v map[string]uint32) {
+	x.xxx_hidden_DroppedByReason = v
+}
+
+func (x *BatchCreateResponse) SetInvalidEvents(v []*InvalidEvent) {
+	x.xxx_hidden_InvalidEvents = &v
+}
+
+func (x *BatchCreateResponse) HasAccepted() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *BatchCreateResponse) HasDropped() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *BatchCreateResponse) ClearAccepted() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Accepted = 0
+}
+
+func (x *BatchCreateResponse) ClearDropped() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Dropped = 0
+}
+
+type BatchCreateResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Accepted *uint32
+	// Events the server refused to ingest; accepted + dropped equals the number
+	// sent. A drop is deliberately not an error: a batch may legitimately mix
+	// cookieless and consented events, so failing the request would discard
+	// healthy traffic to report a fault affecting only part of it. That makes
+	// this field the only signal to the caller that anything was lost.
+	Dropped *uint32
+	// Per-reason breakdown of `dropped`, keyed by a stable reason token. This is
+	// what makes a drop actionable rather than merely visible: `salt_unavailable`
+	// is a server-side fault and the same payload may be retried, whereas
+	// `day_out_of_range` is client clock skew and `invalid_event` an event that
+	// broke a validation rule or repeated an earlier kept event's event_id, and
+	// both drop again on every retry.
+	DroppedByReason map[string]uint32
+	// The events dropped as `invalid_event`, in request order.
+	InvalidEvents []*InvalidEvent
+}
+
+func (b0 BatchCreateResponse_builder) Build() *BatchCreateResponse {
+	m0 := &BatchCreateResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Accepted != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
+		x.xxx_hidden_Accepted = *b.Accepted
+	}
+	if b.Dropped != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
+		x.xxx_hidden_Dropped = *b.Dropped
+	}
+	x.xxx_hidden_DroppedByReason = b.DroppedByReason
+	x.xxx_hidden_InvalidEvents = &b.InvalidEvents
+	return m0
+}
+
 type InvalidEvent struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Position in BatchCreateRequest.events, counting from 0.
-	Index *uint32 `protobuf:"varint,1,opt,name=index" json:"index,omitempty"`
-	// The rules it broke, e.g. "event.kind: does not match regex pattern `^[a-zA-Z0-9_.-]+$`".
-	// At most 10, then one more entry that counts the rest, e.g. "and 3 more".
-	Violations    []string `protobuf:"bytes,2,rep,name=violations" json:"violations,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Index       uint32                 `protobuf:"varint,1,opt,name=index"`
+	xxx_hidden_Violations  []string               `protobuf:"bytes,2,rep,name=violations"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *InvalidEvent) Reset() {
@@ -187,23 +267,61 @@ func (x *InvalidEvent) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use InvalidEvent.ProtoReflect.Descriptor instead.
-func (*InvalidEvent) Descriptor() ([]byte, []int) {
-	return file_sdk_events_v1_events_proto_rawDescGZIP(), []int{2}
-}
-
 func (x *InvalidEvent) GetIndex() uint32 {
-	if x != nil && x.Index != nil {
-		return *x.Index
+	if x != nil {
+		return x.xxx_hidden_Index
 	}
 	return 0
 }
 
 func (x *InvalidEvent) GetViolations() []string {
 	if x != nil {
-		return x.Violations
+		return x.xxx_hidden_Violations
 	}
 	return nil
+}
+
+func (x *InvalidEvent) SetIndex(v uint32) {
+	x.xxx_hidden_Index = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *InvalidEvent) SetViolations(v []string) {
+	x.xxx_hidden_Violations = v
+}
+
+func (x *InvalidEvent) HasIndex() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *InvalidEvent) ClearIndex() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Index = 0
+}
+
+type InvalidEvent_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// Position in BatchCreateRequest.events, counting from 0.
+	Index *uint32
+	// The rules it broke, e.g. "event.kind: does not match regex pattern `^[a-zA-Z0-9_.-]+$`".
+	// At most 10, then one more entry that counts the rest, e.g. "and 3 more".
+	Violations []string
+}
+
+func (b0 InvalidEvent_builder) Build() *InvalidEvent {
+	m0 := &InvalidEvent{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Index != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_Index = *b.Index
+	}
+	x.xxx_hidden_Violations = b.Violations
+	return m0
 }
 
 // Never sent. BatchCreate validates each event as one: Event's rules plus those
@@ -211,10 +329,10 @@ func (x *InvalidEvent) GetViolations() []string {
 // crawler_request event's identity, with 'cookieless-' or 'crawler-' ids,
 // before the EventBatch envelope re-validates it.
 type IncomingEvent struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Event         *Event                 `protobuf:"bytes,1,opt,name=event" json:"event,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state            protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Event *Event                 `protobuf:"bytes,1,opt,name=event"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *IncomingEvent) Reset() {
@@ -242,26 +360,51 @@ func (x *IncomingEvent) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use IncomingEvent.ProtoReflect.Descriptor instead.
-func (*IncomingEvent) Descriptor() ([]byte, []int) {
-	return file_sdk_events_v1_events_proto_rawDescGZIP(), []int{3}
-}
-
 func (x *IncomingEvent) GetEvent() *Event {
 	if x != nil {
-		return x.Event
+		return x.xxx_hidden_Event
 	}
 	return nil
 }
 
+func (x *IncomingEvent) SetEvent(v *Event) {
+	x.xxx_hidden_Event = v
+}
+
+func (x *IncomingEvent) HasEvent() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Event != nil
+}
+
+func (x *IncomingEvent) ClearEvent() {
+	x.xxx_hidden_Event = nil
+}
+
+type IncomingEvent_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Event *Event
+}
+
+func (b0 IncomingEvent_builder) Build() *IncomingEvent {
+	m0 := &IncomingEvent{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Event = b.Event
+	return m0
+}
+
 // The requester a customer's server saw. The server checks it and drops it.
 type Client struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Empty when the caller doesn't know it.
-	Ip            *string `protobuf:"bytes,1,opt,name=ip" json:"ip,omitempty"`
-	UserAgent     *string `protobuf:"bytes,2,opt,name=user_agent,json=userAgent" json:"user_agent,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Ip          *string                `protobuf:"bytes,1,opt,name=ip"`
+	xxx_hidden_UserAgent   *string                `protobuf:"bytes,2,opt,name=user_agent,json=userAgent"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *Client) Reset() {
@@ -289,51 +432,98 @@ func (x *Client) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use Client.ProtoReflect.Descriptor instead.
-func (*Client) Descriptor() ([]byte, []int) {
-	return file_sdk_events_v1_events_proto_rawDescGZIP(), []int{4}
-}
-
 func (x *Client) GetIp() string {
-	if x != nil && x.Ip != nil {
-		return *x.Ip
+	if x != nil {
+		if x.xxx_hidden_Ip != nil {
+			return *x.xxx_hidden_Ip
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *Client) GetUserAgent() string {
-	if x != nil && x.UserAgent != nil {
-		return *x.UserAgent
+	if x != nil {
+		if x.xxx_hidden_UserAgent != nil {
+			return *x.xxx_hidden_UserAgent
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *Client) SetIp(v string) {
+	x.xxx_hidden_Ip = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *Client) SetUserAgent(v string) {
+	x.xxx_hidden_UserAgent = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *Client) HasIp() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *Client) HasUserAgent() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *Client) ClearIp() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Ip = nil
+}
+
+func (x *Client) ClearUserAgent() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_UserAgent = nil
+}
+
+type Client_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// Empty when the caller doesn't know it.
+	Ip        *string
+	UserAgent *string
+}
+
+func (b0 Client_builder) Build() *Client {
+	m0 := &Client{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Ip != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_Ip = b.Ip
+	}
+	if b.UserAgent != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_UserAgent = b.UserAgent
+	}
+	return m0
+}
+
 type Event struct {
-	state            protoimpl.MessageState       `protogen:"open.v1"`
-	EventId          *string                      `protobuf:"bytes,1,opt,name=event_id,json=eventId" json:"event_id,omitempty"`
-	AutoProperties   map[string]*v1.PropertyValue `protobuf:"bytes,2,rep,name=auto_properties,json=autoProperties" json:"auto_properties,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	CustomProperties map[string]*v1.PropertyValue `protobuf:"bytes,3,rep,name=custom_properties,json=customProperties" json:"custom_properties,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	// Empty only when cookieless or a crawler_request
-	// (event.identity_required_unless_cookieless); never client-settable to a
-	// 'cookieless-' or 'crawler-'-prefixed value
-	// (incoming_event.distinct_id_reserved_prefix and
-	// incoming_event.distinct_id_reserved_crawler_prefix).
-	DistinctId *string `protobuf:"bytes,4,opt,name=distinct_id,json=distinctId" json:"distinct_id,omitempty"`
-	// Same character set as common.v1.EventFilter.kind (filters.proto); + requires non-empty at ingest.
-	Kind      *string                `protobuf:"bytes,5,opt,name=kind" json:"kind,omitempty"`
-	OccurTime *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=occur_time,json=occurTime" json:"occur_time,omitempty"`
-	// A UUID whenever set; omit entirely in cookieless mode (an explicit "" also
-	// drops the event as invalid_event, since a set field must be a UUID).
-	SessionId *string `protobuf:"bytes,7,opt,name=session_id,json=sessionId" json:"session_id,omitempty"`
-	// Cookieless (no-consent) mode: the client stores nothing on the device and
-	// sends no identity; the ingest server derives an ephemeral daily-rotating
-	// distinct_id and a stitched session_id. See docs/architecture/ingestion.md.
-	Cookieless *bool `protobuf:"varint,8,opt,name=cookieless" json:"cookieless,omitempty"`
-	// Only on a crawler_request event, and only from a private key, which a crawler
-	// collector sends from the site's server.
-	Client        *Client `protobuf:"bytes,9,opt,name=client" json:"client,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                       protoimpl.MessageState       `protogen:"opaque.v1"`
+	xxx_hidden_EventId          *string                      `protobuf:"bytes,1,opt,name=event_id,json=eventId"`
+	xxx_hidden_AutoProperties   map[string]*v1.PropertyValue `protobuf:"bytes,2,rep,name=auto_properties,json=autoProperties" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	xxx_hidden_CustomProperties map[string]*v1.PropertyValue `protobuf:"bytes,3,rep,name=custom_properties,json=customProperties" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	xxx_hidden_DistinctId       *string                      `protobuf:"bytes,4,opt,name=distinct_id,json=distinctId"`
+	xxx_hidden_Kind             *string                      `protobuf:"bytes,5,opt,name=kind"`
+	xxx_hidden_OccurTime        *timestamppb.Timestamp       `protobuf:"bytes,6,opt,name=occur_time,json=occurTime"`
+	xxx_hidden_SessionId        *string                      `protobuf:"bytes,7,opt,name=session_id,json=sessionId"`
+	xxx_hidden_Cookieless       bool                         `protobuf:"varint,8,opt,name=cookieless"`
+	xxx_hidden_Client           *Client                      `protobuf:"bytes,9,opt,name=client"`
+	XXX_raceDetectHookData      protoimpl.RaceDetectHookData
+	XXX_presence                [1]uint32
+	unknownFields               protoimpl.UnknownFields
+	sizeCache                   protoimpl.SizeCache
 }
 
 func (x *Event) Reset() {
@@ -361,80 +551,270 @@ func (x *Event) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use Event.ProtoReflect.Descriptor instead.
-func (*Event) Descriptor() ([]byte, []int) {
-	return file_sdk_events_v1_events_proto_rawDescGZIP(), []int{5}
-}
-
 func (x *Event) GetEventId() string {
-	if x != nil && x.EventId != nil {
-		return *x.EventId
+	if x != nil {
+		if x.xxx_hidden_EventId != nil {
+			return *x.xxx_hidden_EventId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *Event) GetAutoProperties() map[string]*v1.PropertyValue {
 	if x != nil {
-		return x.AutoProperties
+		return x.xxx_hidden_AutoProperties
 	}
 	return nil
 }
 
 func (x *Event) GetCustomProperties() map[string]*v1.PropertyValue {
 	if x != nil {
-		return x.CustomProperties
+		return x.xxx_hidden_CustomProperties
 	}
 	return nil
 }
 
 func (x *Event) GetDistinctId() string {
-	if x != nil && x.DistinctId != nil {
-		return *x.DistinctId
+	if x != nil {
+		if x.xxx_hidden_DistinctId != nil {
+			return *x.xxx_hidden_DistinctId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *Event) GetKind() string {
-	if x != nil && x.Kind != nil {
-		return *x.Kind
+	if x != nil {
+		if x.xxx_hidden_Kind != nil {
+			return *x.xxx_hidden_Kind
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *Event) GetOccurTime() *timestamppb.Timestamp {
 	if x != nil {
-		return x.OccurTime
+		return x.xxx_hidden_OccurTime
 	}
 	return nil
 }
 
 func (x *Event) GetSessionId() string {
-	if x != nil && x.SessionId != nil {
-		return *x.SessionId
+	if x != nil {
+		if x.xxx_hidden_SessionId != nil {
+			return *x.xxx_hidden_SessionId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *Event) GetCookieless() bool {
-	if x != nil && x.Cookieless != nil {
-		return *x.Cookieless
+	if x != nil {
+		return x.xxx_hidden_Cookieless
 	}
 	return false
 }
 
 func (x *Event) GetClient() *Client {
 	if x != nil {
-		return x.Client
+		return x.xxx_hidden_Client
 	}
 	return nil
 }
 
+func (x *Event) SetEventId(v string) {
+	x.xxx_hidden_EventId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 9)
+}
+
+func (x *Event) SetAutoProperties(v map[string]*v1.PropertyValue) {
+	x.xxx_hidden_AutoProperties = v
+}
+
+func (x *Event) SetCustomProperties(v map[string]*v1.PropertyValue) {
+	x.xxx_hidden_CustomProperties = v
+}
+
+func (x *Event) SetDistinctId(v string) {
+	x.xxx_hidden_DistinctId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 9)
+}
+
+func (x *Event) SetKind(v string) {
+	x.xxx_hidden_Kind = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 9)
+}
+
+func (x *Event) SetOccurTime(v *timestamppb.Timestamp) {
+	x.xxx_hidden_OccurTime = v
+}
+
+func (x *Event) SetSessionId(v string) {
+	x.xxx_hidden_SessionId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 9)
+}
+
+func (x *Event) SetCookieless(v bool) {
+	x.xxx_hidden_Cookieless = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 7, 9)
+}
+
+func (x *Event) SetClient(v *Client) {
+	x.xxx_hidden_Client = v
+}
+
+func (x *Event) HasEventId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *Event) HasDistinctId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *Event) HasKind() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
+func (x *Event) HasOccurTime() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_OccurTime != nil
+}
+
+func (x *Event) HasSessionId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 6)
+}
+
+func (x *Event) HasCookieless() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 7)
+}
+
+func (x *Event) HasClient() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Client != nil
+}
+
+func (x *Event) ClearEventId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_EventId = nil
+}
+
+func (x *Event) ClearDistinctId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_DistinctId = nil
+}
+
+func (x *Event) ClearKind() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_Kind = nil
+}
+
+func (x *Event) ClearOccurTime() {
+	x.xxx_hidden_OccurTime = nil
+}
+
+func (x *Event) ClearSessionId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 6)
+	x.xxx_hidden_SessionId = nil
+}
+
+func (x *Event) ClearCookieless() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 7)
+	x.xxx_hidden_Cookieless = false
+}
+
+func (x *Event) ClearClient() {
+	x.xxx_hidden_Client = nil
+}
+
+type Event_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	EventId          *string
+	AutoProperties   map[string]*v1.PropertyValue
+	CustomProperties map[string]*v1.PropertyValue
+	// Empty only when cookieless or a crawler_request
+	// (event.identity_required_unless_cookieless); never client-settable to a
+	// 'cookieless-' or 'crawler-'-prefixed value
+	// (incoming_event.distinct_id_reserved_prefix and
+	// incoming_event.distinct_id_reserved_crawler_prefix).
+	DistinctId *string
+	// Same character set as common.v1.EventFilter.kind (filters.proto); + requires non-empty at ingest.
+	Kind      *string
+	OccurTime *timestamppb.Timestamp
+	// A UUID whenever set; omit entirely in cookieless mode (an explicit "" also
+	// drops the event as invalid_event, since a set field must be a UUID).
+	SessionId *string
+	// Cookieless (no-consent) mode: the client stores nothing on the device and
+	// sends no identity; the ingest server derives an ephemeral daily-rotating
+	// distinct_id and a stitched session_id. See docs/architecture/ingestion.md.
+	Cookieless *bool
+	// Only on a crawler_request event, and only from a private key, which a crawler
+	// collector sends from the site's server.
+	Client *Client
+}
+
+func (b0 Event_builder) Build() *Event {
+	m0 := &Event{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.EventId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 9)
+		x.xxx_hidden_EventId = b.EventId
+	}
+	x.xxx_hidden_AutoProperties = b.AutoProperties
+	x.xxx_hidden_CustomProperties = b.CustomProperties
+	if b.DistinctId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 9)
+		x.xxx_hidden_DistinctId = b.DistinctId
+	}
+	if b.Kind != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 9)
+		x.xxx_hidden_Kind = b.Kind
+	}
+	x.xxx_hidden_OccurTime = b.OccurTime
+	if b.SessionId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 9)
+		x.xxx_hidden_SessionId = b.SessionId
+	}
+	if b.Cookieless != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 7, 9)
+		x.xxx_hidden_Cookieless = *b.Cookieless
+	}
+	x.xxx_hidden_Client = b.Client
+	return m0
+}
+
 type EventBatch struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Events        []*Event               `protobuf:"bytes,1,rep,name=events" json:"events,omitempty"`
-	ProjectId     *string                `protobuf:"bytes,2,opt,name=project_id,json=projectId" json:"project_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Events      *[]*Event              `protobuf:"bytes,1,rep,name=events"`
+	xxx_hidden_ProjectId   *string                `protobuf:"bytes,2,opt,name=project_id,json=projectId"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *EventBatch) Reset() {
@@ -462,32 +842,72 @@ func (x *EventBatch) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use EventBatch.ProtoReflect.Descriptor instead.
-func (*EventBatch) Descriptor() ([]byte, []int) {
-	return file_sdk_events_v1_events_proto_rawDescGZIP(), []int{6}
-}
-
 func (x *EventBatch) GetEvents() []*Event {
 	if x != nil {
-		return x.Events
+		if x.xxx_hidden_Events != nil {
+			return *x.xxx_hidden_Events
+		}
 	}
 	return nil
 }
 
 func (x *EventBatch) GetProjectId() string {
-	if x != nil && x.ProjectId != nil {
-		return *x.ProjectId
+	if x != nil {
+		if x.xxx_hidden_ProjectId != nil {
+			return *x.xxx_hidden_ProjectId
+		}
+		return ""
 	}
 	return ""
+}
+
+func (x *EventBatch) SetEvents(v []*Event) {
+	x.xxx_hidden_Events = &v
+}
+
+func (x *EventBatch) SetProjectId(v string) {
+	x.xxx_hidden_ProjectId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *EventBatch) HasProjectId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *EventBatch) ClearProjectId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_ProjectId = nil
+}
+
+type EventBatch_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Events    []*Event
+	ProjectId *string
+}
+
+func (b0 EventBatch_builder) Build() *EventBatch {
+	m0 := &EventBatch{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Events = &b.Events
+	if b.ProjectId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_ProjectId = b.ProjectId
+	}
+	return m0
 }
 
 var File_sdk_events_v1_events_proto protoreflect.FileDescriptor
 
 const file_sdk_events_v1_events_proto_rawDesc = "" +
 	"\n" +
-	"\x1asdk/events/v1/events.proto\x12\rsdk.events.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1ecommon/v1/property_value.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"R\n" +
+	"\x1asdk/events/v1/events.proto\x12\rsdk.events.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1ecommon/v1/property_value.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"T\n" +
 	"\x12BatchCreateRequest\x12<\n" +
-	"\x06events\x18\x01 \x03(\v2\x14.sdk.events.v1.EventB\x0e\xbaH\v\x92\x01\b\x10\xe8\a\"\x03\xd8\x01\x03R\x06events\"\xb8\x02\n" +
+	"\x06events\x18\x01 \x03(\v2\x14.sdk.events.v1.EventB\x0e\xbaH\v\x92\x01\b\x10\xe8\a\"\x03\xd8\x01\x03R\x06eventsX\x02\"\xba\x02\n" +
 	"\x13BatchCreateResponse\x12\x1a\n" +
 	"\baccepted\x18\x01 \x01(\rR\baccepted\x12\x18\n" +
 	"\adropped\x18\x02 \x01(\rR\adropped\x12c\n" +
@@ -495,12 +915,12 @@ const file_sdk_events_v1_events_proto_rawDesc = "" +
 	"\x0einvalid_events\x18\x04 \x03(\v2\x1b.sdk.events.v1.InvalidEventR\rinvalidEvents\x1aB\n" +
 	"\x14DroppedByReasonEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\rR\x05value:\x028\x01\"D\n" +
+	"\x05value\x18\x02 \x01(\rR\x05value:\x028\x01X\x02\"F\n" +
 	"\fInvalidEvent\x12\x14\n" +
 	"\x05index\x18\x01 \x01(\rR\x05index\x12\x1e\n" +
 	"\n" +
 	"violations\x18\x02 \x03(\tR\n" +
-	"violations\"\xd7\t\n" +
+	"violationsX\x02\"\xd9\t\n" +
 	"\rIncomingEvent\x12\xc5\t\n" +
 	"\x05event\x18\x01 \x01(\v2\x14.sdk.events.v1.EventB\x98\t\xbaH\x94\t\xba\x01\xb3\x01\n" +
 	"/incoming_event.cookieless_identity_server_owned\x129cookieless events must not send distinct_id or session_id\x1aE!this.cookieless || (this.distinct_id == '' && this.session_id == '')\xba\x01\x9c\x01\n" +
@@ -508,13 +928,13 @@ const file_sdk_events_v1_events_proto_rawDesc = "" +
 	"2incoming_event.distinct_id_reserved_crawler_prefix\x12>distinct_id must not start with the reserved 'crawler-' prefix\x1a(!this.distinct_id.startsWith('crawler-')\xba\x01\x98\x01\n" +
 	"-incoming_event.client_only_on_crawler_request\x122client is accepted only on a crawler_request event\x1a3!has(this.client) || this.kind == 'crawler_request'\xba\x01\x89\x02\n" +
 	"$incoming_event.crawler_request_shape\x12>a crawler_request event needs client and an http or https $url\x1a\xa0\x01this.kind != 'crawler_request' || (has(this.client) && '$url' in this.auto_properties && this.auto_properties['$url'].string_value.matches('^https?://[^/?#]+'))\xba\x01\xeb\x01\n" +
-	"4incoming_event.crawler_request_identity_server_owned\x12Jcrawler_request events must not send distinct_id, session_id or cookieless\x1agthis.kind != 'crawler_request' || (this.distinct_id == '' && this.session_id == '' && !this.cookieless)\xc8\x01\x01R\x05event\"\x8e\x01\n" +
+	"4incoming_event.crawler_request_identity_server_owned\x12Jcrawler_request events must not send distinct_id, session_id or cookieless\x1agthis.kind != 'crawler_request' || (this.distinct_id == '' && this.session_id == '' && !this.cookieless)\xc8\x01\x01R\x05eventX\x02\"\x90\x01\n" +
 	"\x06Client\x12V\n" +
 	"\x02ip\x18\x01 \x01(\tBF\xbaHC\xba\x01@\n" +
 	"\tclient.ip\x12\x18ip must be an IP address\x1a\x19this == '' || this.isIp()R\x02ip\x12,\n" +
 	"\n" +
 	"user_agent\x18\x02 \x01(\tB\r\xbaH\n" +
-	"\xc8\x01\x01r\x05\x10\x01(\x80\x10R\tuserAgent\"\xd8\t\n" +
+	"\xc8\x01\x01r\x05\x10\x01(\x80\x10R\tuserAgentX\x02\"\xda\t\n" +
 	"\x05Event\x12&\n" +
 	"\bevent_id\x18\x01 \x01(\tB\v\xbaH\b\xc8\x01\x01r\x03\xb0\x01\x01R\aeventId\x12Q\n" +
 	"\x0fauto_properties\x18\x02 \x03(\v2(.sdk.events.v1.Event.AutoPropertiesEntryR\x0eautoProperties\x12W\n" +
@@ -538,27 +958,15 @@ const file_sdk_events_v1_events_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\v2\x18.common.v1.PropertyValueR\x05value:\x028\x01:\xb1\x04\xbaH\xad\x04\x1a\x83\x01\n" +
 	"#event.auto_properties_dollar_prefix\x12(auto_properties keys must start with '$'\x1a2this.auto_properties.all(key, key.startsWith('$'))\x1a\xb0\x01\n" +
 	"(event.custom_properties_no_dollar_prefix\x12Mcustom_properties keys must not start with '$' (reserved for auto-properties)\x1a5this.custom_properties.all(key, !key.startsWith('$'))\x1a\xf1\x01\n" +
-	")event.identity_required_unless_cookieless\x12\\distinct_id and session_id are required unless cookieless is true or kind is crawler_request\x1afthis.cookieless || this.kind == 'crawler_request' || (this.distinct_id != '' && this.session_id != '')\"e\n" +
+	")event.identity_required_unless_cookieless\x12\\distinct_id and session_id are required unless cookieless is true or kind is crawler_request\x1afthis.cookieless || this.kind == 'crawler_request' || (this.distinct_id != '' && this.session_id != '')X\x02\"g\n" +
 	"\n" +
 	"EventBatch\x12,\n" +
 	"\x06events\x18\x01 \x03(\v2\x14.sdk.events.v1.EventR\x06events\x12)\n" +
 	"\n" +
 	"project_id\x18\x02 \x01(\tB\n" +
-	"\xbaH\a\xc8\x01\x01r\x02\x10\x01R\tprojectId2e\n" +
+	"\xbaH\a\xc8\x01\x01r\x02\x10\x01R\tprojectIdX\x022e\n" +
 	"\rEventsService\x12T\n" +
-	"\vBatchCreate\x12!.sdk.events.v1.BatchCreateRequest\x1a\".sdk.events.v1.BatchCreateResponseBAZ?github.com/pug-sh/pug/internal/gen/proto/sdk/events/v1;eventsv1b\beditionsp\xe8\a"
-
-var (
-	file_sdk_events_v1_events_proto_rawDescOnce sync.Once
-	file_sdk_events_v1_events_proto_rawDescData []byte
-)
-
-func file_sdk_events_v1_events_proto_rawDescGZIP() []byte {
-	file_sdk_events_v1_events_proto_rawDescOnce.Do(func() {
-		file_sdk_events_v1_events_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_sdk_events_v1_events_proto_rawDesc), len(file_sdk_events_v1_events_proto_rawDesc)))
-	})
-	return file_sdk_events_v1_events_proto_rawDescData
-}
+	"\vBatchCreate\x12!.sdk.events.v1.BatchCreateRequest\x1a\".sdk.events.v1.BatchCreateResponseBKZ?github.com/pug-sh/pug/internal/gen/proto/sdk/events/v1;eventsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_sdk_events_v1_events_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
 var file_sdk_events_v1_events_proto_goTypes = []any{

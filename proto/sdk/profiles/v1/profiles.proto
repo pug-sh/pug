@@ -1,8 +1,14 @@
-edition = "2023";
+edition = "2024";
 package sdk.profiles.v1;
 
 import "buf/validate/validate.proto";
 import "google/protobuf/struct.proto";
+import option "google/protobuf/cpp_features.proto";
+
+option features.default_symbol_visibility = STRICT;
+option features.enforce_naming_style = STYLE2026;
+option features.(pb.cpp).string_type = STRING;
+option features.(pb.cpp).enum_name_uses_string_view = false;
 
 option go_package = "github.com/pug-sh/pug/internal/gen/proto/sdk/profiles/v1;sdkprofilesv1";
 
@@ -20,7 +26,7 @@ service ProfilesSDKService {
   rpc BatchIdentify(BatchIdentifyRequest) returns (BatchIdentifyResponse);
 }
 
-message IdentifyRequest {
+export message IdentifyRequest {
   // Stable, unique user identifier: your database user ID, not an email, which
   // can change.
   // The 'cookieless-' and 'crawler-' prefixes are server-owned: ingest mints
@@ -77,9 +83,9 @@ message IdentifyRequest {
   ];
 }
 
-message IdentifyResponse {}
+export message IdentifyResponse {}
 
-message BatchIdentifyRequest {
+export message BatchIdentifyRequest {
   // BatchIdentify validates each item on its own with IdentifyRequest's rules,
   // so an invalid item is skipped and the rest are queued.
   repeated IdentifyRequest identifies = 1 [(buf.validate.field).repeated = {
@@ -88,14 +94,14 @@ message BatchIdentifyRequest {
   }];
 }
 
-message BatchIdentifyResponse {
+export message BatchIdentifyResponse {
   // Identifies queued for the worker, not yet applied.
   uint32 accepted = 1;
   // The items skipped for breaking a validation rule, in request order.
   repeated InvalidIdentify invalid_identifies = 2;
 }
 
-message InvalidIdentify {
+export message InvalidIdentify {
   // Position in BatchIdentifyRequest.identifies, counting from 0.
   uint32 index = 1;
   // The rules it broke, e.g. "external_id: external_id must not start with the
@@ -106,7 +112,7 @@ message InvalidIdentify {
 
 // ProfileIdentifyMessage is the internal NATS envelope for the identify worker.
 // project_id is injected server-side from the authenticated principal.
-message ProfileIdentifyMessage {
+export message ProfileIdentifyMessage {
   // Mirrors IdentifyRequest.external_id: the worker re-validates this envelope,
   // so its rules hold at both stages rather than trusting that the value only
   // ever arrives from an already-validated request.

@@ -11,7 +11,7 @@ import (
 
 func TestExcludeCookielessForAgg(t *testing.T) {
 	spec := &insightsv1.InsightQuerySpec{}
-	inc := &insightsv1.InsightQuerySpec{IncludeCookieless: proto.Bool(true)}
+	inc := insightsv1.InsightQuerySpec_builder{IncludeCookieless: proto.Bool(true)}.Build()
 	cases := []struct {
 		name string
 		spec *insightsv1.InsightQuerySpec
@@ -39,7 +39,7 @@ func TestExcludeCookielessForPersons(t *testing.T) {
 	if !excludeCookielessForPersons(&insightsv1.InsightQuerySpec{}) {
 		t.Error("person-based insights must exclude by default")
 	}
-	if excludeCookielessForPersons(&insightsv1.InsightQuerySpec{IncludeCookieless: proto.Bool(true)}) {
+	if excludeCookielessForPersons(insightsv1.InsightQuerySpec_builder{IncludeCookieless: proto.Bool(true)}.Build()) {
 		t.Error("toggle must lift person-based exclusion")
 	}
 }
@@ -60,7 +60,7 @@ func TestCookielessExclusionCond(t *testing.T) {
 // excludeCookielessForAgg's switch: it ranges over every AggregationType the
 // proto defines and requires an explicit decision for each.
 //
-// The helper previously used a two-member inclusion list, which failed open — a
+// The helper previously used a two-member inclusion list, which failed open: a
 // new aggregation returned false and silently admitted cookieless ids into a
 // metric that might count people. No other layer catches that: protovalidate's
 // enum.defined_only accepts any defined member, and both rollupAggExpr and
@@ -85,7 +85,7 @@ func TestExcludeCookielessForAgg_IsExhaustive(t *testing.T) {
 		agg := insightsv1.AggregationType(num)
 		want, ok := decided[agg]
 		if !ok {
-			t.Errorf("%s has no cookieless decision: add it to excludeCookielessForAgg's switch AND to this table — does it count people?", name)
+			t.Errorf("%s has no cookieless decision: add it to excludeCookielessForAgg's switch AND to this table. Does it count people?", name)
 			continue
 		}
 		if got := excludeCookielessForAgg(spec, agg); got != want {
@@ -95,7 +95,7 @@ func TestExcludeCookielessForAgg_IsExhaustive(t *testing.T) {
 
 	// The toggle must re-admit cookieless ids for every aggregation, including
 	// the ones that exclude by default.
-	on := &insightsv1.InsightQuerySpec{IncludeCookieless: proto.Bool(true)}
+	on := insightsv1.InsightQuerySpec_builder{IncludeCookieless: proto.Bool(true)}.Build()
 	for num, name := range insightsv1.AggregationType_name {
 		if excludeCookielessForAgg(on, insightsv1.AggregationType(num)) {
 			t.Errorf("include_cookieless=true must admit cookieless ids for %s", name)

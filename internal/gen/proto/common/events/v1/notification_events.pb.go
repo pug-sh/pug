@@ -11,7 +11,6 @@ import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
-	sync "sync"
 	unsafe "unsafe"
 )
 
@@ -23,11 +22,13 @@ const (
 )
 
 type NotificationReceivedProperties struct {
-	state            protoimpl.MessageState `protogen:"open.v1"`
-	CampaignId       *string                `protobuf:"bytes,1,opt,name=campaign_id,json=campaignId" json:"campaign_id,omitempty"`
-	NotificationType *string                `protobuf:"bytes,2,opt,name=notification_type,json=notificationType" json:"notification_type,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	state                       protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_CampaignId       *string                `protobuf:"bytes,1,opt,name=campaign_id,json=campaignId"`
+	xxx_hidden_NotificationType *string                `protobuf:"bytes,2,opt,name=notification_type,json=notificationType"`
+	XXX_raceDetectHookData      protoimpl.RaceDetectHookData
+	XXX_presence                [1]uint32
+	unknownFields               protoimpl.UnknownFields
+	sizeCache                   protoimpl.SizeCache
 }
 
 func (x *NotificationReceivedProperties) Reset() {
@@ -55,31 +56,90 @@ func (x *NotificationReceivedProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use NotificationReceivedProperties.ProtoReflect.Descriptor instead.
-func (*NotificationReceivedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_notification_events_proto_rawDescGZIP(), []int{0}
-}
-
 func (x *NotificationReceivedProperties) GetCampaignId() string {
-	if x != nil && x.CampaignId != nil {
-		return *x.CampaignId
+	if x != nil {
+		if x.xxx_hidden_CampaignId != nil {
+			return *x.xxx_hidden_CampaignId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *NotificationReceivedProperties) GetNotificationType() string {
-	if x != nil && x.NotificationType != nil {
-		return *x.NotificationType
+	if x != nil {
+		if x.xxx_hidden_NotificationType != nil {
+			return *x.xxx_hidden_NotificationType
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *NotificationReceivedProperties) SetCampaignId(v string) {
+	x.xxx_hidden_CampaignId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *NotificationReceivedProperties) SetNotificationType(v string) {
+	x.xxx_hidden_NotificationType = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *NotificationReceivedProperties) HasCampaignId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *NotificationReceivedProperties) HasNotificationType() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *NotificationReceivedProperties) ClearCampaignId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_CampaignId = nil
+}
+
+func (x *NotificationReceivedProperties) ClearNotificationType() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_NotificationType = nil
+}
+
+type NotificationReceivedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	CampaignId       *string
+	NotificationType *string
+}
+
+func (b0 NotificationReceivedProperties_builder) Build() *NotificationReceivedProperties {
+	m0 := &NotificationReceivedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.CampaignId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_CampaignId = b.CampaignId
+	}
+	if b.NotificationType != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_NotificationType = b.NotificationType
+	}
+	return m0
+}
+
 type NotificationClickedProperties struct {
-	state            protoimpl.MessageState `protogen:"open.v1"`
-	CampaignId       *string                `protobuf:"bytes,1,opt,name=campaign_id,json=campaignId" json:"campaign_id,omitempty"`
-	NotificationType *string                `protobuf:"bytes,2,opt,name=notification_type,json=notificationType" json:"notification_type,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	state                       protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_CampaignId       *string                `protobuf:"bytes,1,opt,name=campaign_id,json=campaignId"`
+	xxx_hidden_NotificationType *string                `protobuf:"bytes,2,opt,name=notification_type,json=notificationType"`
+	XXX_raceDetectHookData      protoimpl.RaceDetectHookData
+	XXX_presence                [1]uint32
+	unknownFields               protoimpl.UnknownFields
+	sizeCache                   protoimpl.SizeCache
 }
 
 func (x *NotificationClickedProperties) Reset() {
@@ -107,31 +167,90 @@ func (x *NotificationClickedProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use NotificationClickedProperties.ProtoReflect.Descriptor instead.
-func (*NotificationClickedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_notification_events_proto_rawDescGZIP(), []int{1}
-}
-
 func (x *NotificationClickedProperties) GetCampaignId() string {
-	if x != nil && x.CampaignId != nil {
-		return *x.CampaignId
+	if x != nil {
+		if x.xxx_hidden_CampaignId != nil {
+			return *x.xxx_hidden_CampaignId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *NotificationClickedProperties) GetNotificationType() string {
-	if x != nil && x.NotificationType != nil {
-		return *x.NotificationType
+	if x != nil {
+		if x.xxx_hidden_NotificationType != nil {
+			return *x.xxx_hidden_NotificationType
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *NotificationClickedProperties) SetCampaignId(v string) {
+	x.xxx_hidden_CampaignId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *NotificationClickedProperties) SetNotificationType(v string) {
+	x.xxx_hidden_NotificationType = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *NotificationClickedProperties) HasCampaignId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *NotificationClickedProperties) HasNotificationType() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *NotificationClickedProperties) ClearCampaignId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_CampaignId = nil
+}
+
+func (x *NotificationClickedProperties) ClearNotificationType() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_NotificationType = nil
+}
+
+type NotificationClickedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	CampaignId       *string
+	NotificationType *string
+}
+
+func (b0 NotificationClickedProperties_builder) Build() *NotificationClickedProperties {
+	m0 := &NotificationClickedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.CampaignId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_CampaignId = b.CampaignId
+	}
+	if b.NotificationType != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_NotificationType = b.NotificationType
+	}
+	return m0
+}
+
 type NotificationDismissedProperties struct {
-	state            protoimpl.MessageState `protogen:"open.v1"`
-	CampaignId       *string                `protobuf:"bytes,1,opt,name=campaign_id,json=campaignId" json:"campaign_id,omitempty"`
-	NotificationType *string                `protobuf:"bytes,2,opt,name=notification_type,json=notificationType" json:"notification_type,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	state                       protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_CampaignId       *string                `protobuf:"bytes,1,opt,name=campaign_id,json=campaignId"`
+	xxx_hidden_NotificationType *string                `protobuf:"bytes,2,opt,name=notification_type,json=notificationType"`
+	XXX_raceDetectHookData      protoimpl.RaceDetectHookData
+	XXX_presence                [1]uint32
+	unknownFields               protoimpl.UnknownFields
+	sizeCache                   protoimpl.SizeCache
 }
 
 func (x *NotificationDismissedProperties) Reset() {
@@ -159,23 +278,80 @@ func (x *NotificationDismissedProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use NotificationDismissedProperties.ProtoReflect.Descriptor instead.
-func (*NotificationDismissedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_notification_events_proto_rawDescGZIP(), []int{2}
-}
-
 func (x *NotificationDismissedProperties) GetCampaignId() string {
-	if x != nil && x.CampaignId != nil {
-		return *x.CampaignId
+	if x != nil {
+		if x.xxx_hidden_CampaignId != nil {
+			return *x.xxx_hidden_CampaignId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *NotificationDismissedProperties) GetNotificationType() string {
-	if x != nil && x.NotificationType != nil {
-		return *x.NotificationType
+	if x != nil {
+		if x.xxx_hidden_NotificationType != nil {
+			return *x.xxx_hidden_NotificationType
+		}
+		return ""
 	}
 	return ""
+}
+
+func (x *NotificationDismissedProperties) SetCampaignId(v string) {
+	x.xxx_hidden_CampaignId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *NotificationDismissedProperties) SetNotificationType(v string) {
+	x.xxx_hidden_NotificationType = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *NotificationDismissedProperties) HasCampaignId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *NotificationDismissedProperties) HasNotificationType() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *NotificationDismissedProperties) ClearCampaignId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_CampaignId = nil
+}
+
+func (x *NotificationDismissedProperties) ClearNotificationType() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_NotificationType = nil
+}
+
+type NotificationDismissedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	CampaignId       *string
+	NotificationType *string
+}
+
+func (b0 NotificationDismissedProperties_builder) Build() *NotificationDismissedProperties {
+	m0 := &NotificationDismissedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.CampaignId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_CampaignId = b.CampaignId
+	}
+	if b.NotificationType != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_NotificationType = b.NotificationType
+	}
+	return m0
 }
 
 var File_common_events_v1_notification_events_proto protoreflect.FileDescriptor
@@ -194,19 +370,7 @@ const file_common_events_v1_notification_events_proto_rawDesc = "" +
 	"\x1fNotificationDismissedProperties\x12'\n" +
 	"\vcampaign_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\n" +
 	"campaignId\x12+\n" +
-	"\x11notification_type\x18\x02 \x01(\tR\x10notificationType:\x1a\x82\xb5\x18\x16notification_dismissedBJZHgithub.com/pug-sh/pug/internal/gen/proto/common/events/v1;commoneventsv1b\beditionsp\xe8\a"
-
-var (
-	file_common_events_v1_notification_events_proto_rawDescOnce sync.Once
-	file_common_events_v1_notification_events_proto_rawDescData []byte
-)
-
-func file_common_events_v1_notification_events_proto_rawDescGZIP() []byte {
-	file_common_events_v1_notification_events_proto_rawDescOnce.Do(func() {
-		file_common_events_v1_notification_events_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_common_events_v1_notification_events_proto_rawDesc), len(file_common_events_v1_notification_events_proto_rawDesc)))
-	})
-	return file_common_events_v1_notification_events_proto_rawDescData
-}
+	"\x11notification_type\x18\x02 \x01(\tR\x10notificationType:\x1a\x82\xb5\x18\x16notification_dismissedBTZHgithub.com/pug-sh/pug/internal/gen/proto/common/events/v1;commoneventsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_common_events_v1_notification_events_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
 var file_common_events_v1_notification_events_proto_goTypes = []any{

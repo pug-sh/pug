@@ -50,9 +50,9 @@ type StepTiming struct {
 	Distribution []int64
 }
 
-// UserFlowRow is a single step-scoped source→target edge aggregate from
+// UserFlowRow is a single step-scoped source-to-target edge aggregate from
 // QueryUserFlow. Step is the 0-based depth of Source (the Sankey column); the
-// edge connects depth Step → Step+1, so Target lives at depth Step+1.
+// edge connects depth Step to Step+1, so Target lives at depth Step+1.
 type UserFlowRow struct {
 	Step   int32
 	Source string
@@ -203,7 +203,7 @@ func (e *Executor) QueryAggregateKeys(ctx context.Context, projectID string, sql
 		}
 	}()
 
-	// Dispatch on the presence of the value_type column rather than column count —
+	// Dispatch on the presence of the value_type column rather than column count:
 	// less brittle if either query ever adds an unrelated projection.
 	hasValueType := slices.Contains(rows.Columns(), "value_type")
 
@@ -390,7 +390,7 @@ func (e *Executor) QueryTopK(ctx context.Context, projectID string, q TopKQuery)
 	var result []TopKRow
 	for rows.Next() {
 		var row TopKRow
-		// is_others is a UInt8 in ClickHouse — if(..., 0, 1) on the default
+		// is_others is a UInt8 in ClickHouse: if(..., 0, 1) on the default
 		// path, a constant 0 on the omit_others fast path.
 		var isOthers uint8
 		if err := rows.Scan(&row.DimensionValue, &isOthers, &row.Value); err != nil {
@@ -571,10 +571,10 @@ func GroupSeries(ctx context.Context, rows []TrendRow, properties []string, brea
 			entriesByKey[key] = &trendSeriesEntry{eventKind: r.EventKind, breakdown: bd}
 		}
 		entriesByKey[key].total += r.Value
-		entriesByKey[key].points = append(entriesByKey[key].points, &insightsv1.DataPoint{
+		entriesByKey[key].points = append(entriesByKey[key].points, insightsv1.DataPoint_builder{
 			Time:  timestamppb.New(r.Time),
 			Value: proto.Float64(r.Value),
-		})
+		}.Build())
 	}
 
 	if breakdownLimit > 0 && len(properties) > 0 {
@@ -587,12 +587,12 @@ func GroupSeries(ctx context.Context, rows []TrendRow, properties []string, brea
 		slices.SortStableFunc(e.points, func(a, b *insightsv1.DataPoint) int {
 			return a.GetTime().AsTime().Compare(b.GetTime().AsTime())
 		})
-		s := &insightsv1.TrendSeries{
+		s := insightsv1.TrendSeries_builder{
 			EventKind: proto.String(e.eventKind),
 			Points:    e.points,
-		}
+		}.Build()
 		if len(e.breakdown) > 0 {
-			s.Breakdown = e.breakdown
+			s.SetBreakdown(e.breakdown)
 		}
 		series = append(series, s)
 	}
@@ -647,7 +647,7 @@ func applyTrendsTopN(
 			if c := cmp.Compare(entriesByKey[b].total, entriesByKey[a].total); c != 0 {
 				return c
 			}
-			// Tie-break on breakdown value ascending — matches rollup SQL
+			// Tie-break on breakdown value ascending: matches rollup SQL
 			// (sum(cnt) DESC, dim_value ASC) so $others bucketing is identical.
 			return cmp.Compare(a.breakdown, b.breakdown)
 		})
@@ -695,16 +695,16 @@ func mergeTrendPoints(dst *trendSeriesEntry, points []*insightsv1.DataPoint) {
 		merged := false
 		for _, op := range dst.points {
 			if op.GetTime().AsTime().Equal(pt.GetTime().AsTime()) {
-				op.Value = proto.Float64(op.GetValue() + pt.GetValue())
+				op.SetValue(op.GetValue() + pt.GetValue())
 				merged = true
 				break
 			}
 		}
 		if !merged {
-			dst.points = append(dst.points, &insightsv1.DataPoint{
-				Time:  pt.Time,
+			dst.points = append(dst.points, insightsv1.DataPoint_builder{
+				Time:  pt.GetTime(),
 				Value: proto.Float64(pt.GetValue()),
-			})
+			}.Build())
 		}
 	}
 }
@@ -745,28 +745,28 @@ func GroupFunnelSeries(ctx context.Context, rows []FunnelRow, properties []strin
 			}
 			entriesByKey[key] = &seriesEntry{breakdown: bd}
 		}
-		step := &insightsv1.FunnelStep{
+		step := insightsv1.FunnelStep_builder{
 			EventKind: proto.String(r.EventKind),
 			Total:     proto.Float64(r.Value),
-		}
+		}.Build()
 		if r.Timing != nil {
 			buckets := make([]*insightsv1.DistributionBucket, len(r.Timing.Distribution))
 			for i, count := range r.Timing.Distribution {
-				bucket := &insightsv1.DistributionBucket{
+				bucket := insightsv1.DistributionBucket_builder{
 					Label: proto.String(funnelTimingBuckets[i].label),
 					Count: proto.Int64(count),
-				}
+				}.Build()
 				if !funnelTimingBuckets[i].openEnded {
-					bucket.UpperBound = durationpb.New(funnelTimingBuckets[i].upper)
+					bucket.SetUpperBound(durationpb.New(funnelTimingBuckets[i].upper))
 				}
 				buckets[i] = bucket
 			}
-			step.Timing = &insightsv1.StepTiming{
+			step.SetTiming(insightsv1.StepTiming_builder{
 				Avg:          durationpb.New(r.Timing.Avg),
 				Median:       durationpb.New(r.Timing.Median),
 				P95:          durationpb.New(r.Timing.P95),
 				Distribution: buckets,
-			}
+			}.Build())
 		}
 		entriesByKey[key].steps = append(entriesByKey[key].steps, step)
 	}
@@ -774,9 +774,9 @@ func GroupFunnelSeries(ctx context.Context, rows []FunnelRow, properties []strin
 	series := make([]*insightsv1.FunnelSeries, 0, len(orderedKeys))
 	for _, k := range orderedKeys {
 		e := entriesByKey[k]
-		s := &insightsv1.FunnelSeries{Steps: e.steps}
+		s := insightsv1.FunnelSeries_builder{Steps: e.steps}.Build()
 		if len(e.breakdown) > 0 {
-			s.Breakdown = e.breakdown
+			s.SetBreakdown(e.breakdown)
 		}
 		series = append(series, s)
 	}
@@ -907,7 +907,7 @@ func GroupRetentionSeries(ctx context.Context, rows []RetentionRow, properties [
 			}
 			rs := &insightsv1.RetentionSeries{}
 			if len(bd) > 0 {
-				rs.Breakdown = bd
+				rs.SetBreakdown(bd)
 			}
 			entriesByKey[key] = &seriesEntry{
 				series:  rs,
@@ -917,22 +917,22 @@ func GroupRetentionSeries(ctx context.Context, rows []RetentionRow, properties [
 		entry := entriesByKey[key]
 		if _, ok := entry.cohorts.byTime[row.CohortTime]; !ok {
 			entry.cohorts.order = append(entry.cohorts.order, row.CohortTime)
-			entry.cohorts.byTime[row.CohortTime] = &insightsv1.RetentionCohort{
+			entry.cohorts.byTime[row.CohortTime] = insightsv1.RetentionCohort_builder{
 				Cohort:     proto.String(row.CohortTime.Format(time.RFC3339)),
 				CohortSize: proto.Float64(row.CohortSize),
-			}
+			}.Build()
 		}
-		entry.cohorts.byTime[row.CohortTime].Points = append(entry.cohorts.byTime[row.CohortTime].Points, &insightsv1.DataPoint{
+		entry.cohorts.byTime[row.CohortTime].SetPoints(append(entry.cohorts.byTime[row.CohortTime].GetPoints(), insightsv1.DataPoint_builder{
 			Time:  timestamppb.New(row.Time),
 			Value: proto.Float64(row.Value),
-		})
+		}.Build()))
 	}
 
 	out := make([]*insightsv1.RetentionSeries, 0, len(orderedKeys))
 	for _, key := range orderedKeys {
 		entry := entriesByKey[key]
 		for _, ct := range entry.cohorts.order {
-			entry.series.Cohorts = append(entry.series.Cohorts, entry.cohorts.byTime[ct])
+			entry.series.SetCohorts(append(entry.series.GetCohorts(), entry.cohorts.byTime[ct]))
 		}
 		out = append(out, entry.series)
 	}

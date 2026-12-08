@@ -42,7 +42,7 @@ func (p *Processor) ProcessMessage(ctx context.Context, data []byte) error {
 			With("worker", "events")
 	}
 
-	if len(batch.Events) == 0 {
+	if len(batch.GetEvents()) == 0 {
 		slog.WarnContext(ctx, "received empty event batch", slog.String("project_id", batch.GetProjectId()))
 		return nil
 	}
@@ -68,15 +68,15 @@ func (p *Processor) ProcessMessage(ctx context.Context, data []byte) error {
 	// deduplicates across partitions, producing permanent duplicates.
 	chBatch, err := p.ch.PrepareBatch(ctx, chq.EventsInsertStmt)
 	if err != nil {
-		slog.ErrorContext(ctx, "failed to prepare ClickHouse batch", slogx.Error(err), slog.String("project_id", batch.GetProjectId()), slog.Int("count", len(batch.Events)))
+		slog.ErrorContext(ctx, "failed to prepare ClickHouse batch", slogx.Error(err), slog.String("project_id", batch.GetProjectId()), slog.Int("count", len(batch.GetEvents())))
 		telemetry.RecordError(ctx, err)
 		return err
 	}
 
 	defer clickhouse.AbortUnsent(ctx, chBatch, slog.String("project_id", batch.GetProjectId()))
 
-	for i, e := range batch.Events {
-		if e.OccurTime == nil {
+	for i, e := range batch.GetEvents() {
+		if !e.HasOccurTime() {
 			err := fmt.Errorf("event[%d]: occur_time is required for dedup", i)
 			slog.ErrorContext(ctx, "event missing required occur_time",
 				slogx.Error(err),
@@ -92,9 +92,9 @@ func (p *Processor) ProcessMessage(ctx context.Context, data []byte) error {
 				With("kind", e.GetKind())
 		}
 
-		promoted, autoProps := chq.SplitPromotedAutoProperties(e.AutoProperties)
+		promoted, autoProps := chq.SplitPromotedAutoProperties(e.GetAutoProperties())
 		autoVariants := propertyValueMapToVariantMap(ctx, batch.GetProjectId(), autoProps)
-		customVariants := propertyValueMapToVariantMap(ctx, batch.GetProjectId(), e.CustomProperties)
+		customVariants := propertyValueMapToVariantMap(ctx, batch.GetProjectId(), e.GetCustomProperties())
 
 		appendArgs := []any{
 			e.GetEventId(),
@@ -105,14 +105,14 @@ func (p *Processor) ProcessMessage(ctx context.Context, data []byte) error {
 			customVariants,
 		}
 		appendArgs = append(appendArgs, promoted.AppendArgs()...)
-		appendArgs = append(appendArgs, e.OccurTime.AsTime(), e.GetSessionId())
+		appendArgs = append(appendArgs, e.GetOccurTime().AsTime(), e.GetSessionId())
 
 		if err := chBatch.Append(appendArgs...); err != nil {
-			slog.ErrorContext(ctx, "failed to append event to batch", slogx.Error(err), slog.String("project_id", batch.GetProjectId()), slog.Int("count", len(batch.Events)), slog.String("event_id", e.GetEventId()), slog.Int("event_index", i))
+			slog.ErrorContext(ctx, "failed to append event to batch", slogx.Error(err), slog.String("project_id", batch.GetProjectId()), slog.Int("count", len(batch.GetEvents())), slog.String("event_id", e.GetEventId()), slog.Int("event_index", i))
 			telemetry.RecordError(ctx, err)
 			// Append builds the batch in memory and only fails on encode-time
 			// errors (Variant slot mismatch, type drift, oversized buffer).
-			// Retry will not fix these — DLQ on first delivery.
+			// Retry will not fix these; DLQ on first delivery.
 			return natsworker.NewPermanentError(err).
 				With("worker", "events").
 				With("project_id", batch.GetProjectId()).
@@ -122,14 +122,14 @@ func (p *Processor) ProcessMessage(ctx context.Context, data []byte) error {
 	}
 
 	if err := chBatch.Send(); err != nil {
-		slog.ErrorContext(ctx, "failed to send ClickHouse batch", slogx.Error(err), slog.String("project_id", batch.GetProjectId()), slog.Int("count", len(batch.Events)))
+		slog.ErrorContext(ctx, "failed to send ClickHouse batch", slogx.Error(err), slog.String("project_id", batch.GetProjectId()), slog.Int("count", len(batch.GetEvents())))
 		telemetry.RecordError(ctx, err)
 		return err
 	}
 
 	slog.InfoContext(ctx, "inserted events into ClickHouse",
 		slog.String("project_id", batch.GetProjectId()),
-		slog.Int("count", len(batch.Events)))
+		slog.Int("count", len(batch.GetEvents())))
 
 	return nil
 }

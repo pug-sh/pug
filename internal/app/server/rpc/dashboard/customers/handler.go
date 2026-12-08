@@ -27,11 +27,11 @@ func (s *server) GetMe(
 	if err != nil {
 		return nil, err // already an apperr from the extractor
 	}
-	return connect.NewResponse(&customersv1.GetMeResponse{
+	return connect.NewResponse(customersv1.GetMeResponse_builder{
 		CustomerId:    proto.String(principal.Customer.ID),
 		Email:         proto.String(principal.Customer.Email),
 		EmailVerified: proto.Bool(principal.Customer.EmailVerifiedAt.Valid),
-	}), nil
+	}.Build()), nil
 }
 
 func (s *server) SetPassword(

@@ -1,8 +1,14 @@
-edition = "2023";
+edition = "2024";
 package shared.campaigns.v1;
 
 import "buf/validate/validate.proto";
 import "google/protobuf/timestamp.proto";
+import option "google/protobuf/cpp_features.proto";
+
+option features.default_symbol_visibility = STRICT;
+option features.enforce_naming_style = STYLE2026;
+option features.(pb.cpp).string_type = STRING;
+option features.(pb.cpp).enum_name_uses_string_view = false;
 
 option go_package = "github.com/pug-sh/pug/internal/gen/proto/shared/campaigns/v1;campaignsv1";
 
@@ -14,13 +20,13 @@ service CampaignService {
   rpc Update(UpdateRequest) returns (UpdateResponse) {}
 }
 
-message BatchGetRequest {}
+export message BatchGetRequest {}
 
-message BatchGetResponse {
+export message BatchGetResponse {
   repeated Campaign campaigns = 1;
 }
 
-message Campaign {
+export message Campaign {
   google.protobuf.Timestamp create_time = 1;
   google.protobuf.Timestamp end_time = 2;
   string id = 3;
@@ -33,41 +39,41 @@ message Campaign {
   google.protobuf.Timestamp update_time = 10;
 }
 
-message CampaignSchedule {
+export message CampaignSchedule {
   string id = 1;
 }
 
-message CreateRequest {
+export message CreateRequest {
   string name = 1;
   bytes notification_data = 2;
   google.protobuf.Timestamp scheduled_time = 3;
 }
 
-message CreateResponse {
+export message CreateResponse {
   Campaign campaign = 1;
 }
 
-message DeleteRequest {
+export message DeleteRequest {
   string id = 1 [(buf.validate.field).required = true];
 }
 
-message DeleteResponse {}
+export message DeleteResponse {}
 
-message GetRequest {
+export message GetRequest {
   string id = 1 [(buf.validate.field).required = true];
 }
 
-message GetResponse {
+export message GetResponse {
   Campaign campaign = 1;
 }
 
-message UpdateRequest {
+export message UpdateRequest {
   string id = 1 [(buf.validate.field).required = true];
   string name = 2;
   bytes notification_data = 3;
   google.protobuf.Timestamp scheduled_time = 4;
 }
 
-message UpdateResponse {
+export message UpdateResponse {
   Campaign campaign = 1;
 }

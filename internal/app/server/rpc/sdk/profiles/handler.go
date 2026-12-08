@@ -110,11 +110,11 @@ func (s *Server) BatchIdentify(
 		}
 	}
 
-	return connect.NewResponse(&sdkprofilesv1.BatchIdentifyResponse{
+	return connect.NewResponse(sdkprofilesv1.BatchIdentifyResponse_builder{
 		// Items, not messages: fewer than sent would read as refused.
 		Accepted:          proto.Uint32(uint32(len(items))),
 		InvalidIdentifies: invalid,
-	}), nil
+	}.Build()), nil
 }
 
 // coalesce merges each item that only sets traits into that user's latest message.
@@ -151,10 +151,10 @@ func coalesce(items []*sdkprofilesv1.IdentifyRequest) []*sdkprofilesv1.IdentifyR
 // key, as jsonb_shallow_merge does when the worker applies them.
 func mergeTraits(into, from *sdkprofilesv1.IdentifyRequest) {
 	if into.GetTraits().GetFields() == nil {
-		into.Traits = from.GetTraits()
+		into.SetTraits(from.GetTraits())
 		return
 	}
-	maps.Copy(into.Traits.Fields, from.GetTraits().GetFields())
+	maps.Copy(into.GetTraits().Fields, from.GetTraits().GetFields())
 }
 
 // skipInvalid validates each item on its own, so one that breaks a rule is skipped
@@ -168,10 +168,10 @@ func skipInvalid(ctx context.Context, projectID string, items []*sdkprofilesv1.I
 			kept = append(kept, item)
 			continue
 		}
-		invalid = append(invalid, &sdkprofilesv1.InvalidIdentify{
+		invalid = append(invalid, sdkprofilesv1.InvalidIdentify_builder{
 			Index:      proto.Uint32(uint32(i)),
 			Violations: violations,
-		})
+		}.Build())
 		invalidSkippedCounter.Add(ctx, 1, metric.WithAttributes(
 			attribute.String("project_id", projectID),
 			attribute.String("rule", rule),
@@ -229,13 +229,13 @@ func (s *Server) publishIdentify(ctx context.Context, projectID string, req *sdk
 	}
 	delete(traits, geo.PropIP)
 
-	msg := &sdkprofilesv1.ProfileIdentifyMessage{
+	msg := sdkprofilesv1.ProfileIdentifyMessage_builder{
 		ExternalId:  proto.String(req.GetExternalId()),
 		Traits:      req.GetTraits(),
 		ProjectId:   proto.String(projectID),
 		AnonymousId: proto.String(req.GetAnonymousId()),
 		DeviceId:    proto.String(req.GetDeviceId()),
-	}
+	}.Build()
 
 	data, err := proto.Marshal(msg)
 	if err != nil {

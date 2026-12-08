@@ -1,31 +1,36 @@
-edition = "2023";
+edition = "2024";
 package common.events.v1;
 
 import "google/protobuf/descriptor.proto";
+import option "google/protobuf/cpp_features.proto";
+
+option features.default_symbol_visibility = STRICT;
+option features.enforce_naming_style = STYLE2026;
+option features.(pb.cpp).string_type = STRING;
+option features.(pb.cpp).enum_name_uses_string_view = false;
 
 option go_package = "github.com/pug-sh/pug/internal/gen/proto/common/events/v1;commoneventsv1";
 
-// Well-known event property schemas — package overview.
+// Well-known event property schemas: package overview.
 //
 // These messages define typed properties for common Event.kind values. They
 // are SDK hints: language-level structs that give autocomplete, shape
 // consistency, and a registry that maps Event.kind strings to property
-// shapes. The server does not enforce them — events with extra keys in
+// shapes. The server does not enforce them: events with extra keys in
 // Event.custom_properties are accepted.
 //
-// ──────────────────────────────────────────────────────────────────────────
 // Wire format contract.
 //
 // Well-known event messages do NOT change the Event wire format. SDKs send
 // each set field as an Event.custom_properties entry, using this
 // common.v1.PropertyValue case for its type:
 //
-//   string                    -> string_value
-//   bool                      -> bool_value
-//   int32 / int64             -> int_value
-//   double                    -> double_value
-//   google.protobuf.Duration  -> duration_value
-//   google.protobuf.Timestamp -> timestamp_value
+//   string                    maps to string_value
+//   bool                      maps to bool_value
+//   int32 / int64             maps to int_value
+//   double                    maps to double_value
+//   google.protobuf.Duration  maps to duration_value
+//   google.protobuf.Timestamp maps to timestamp_value
 //
 // All SDKs MUST use this mapping, and so must require a server and events
 // worker that know duration_value: an older one loses the event or its
@@ -33,7 +38,6 @@ option go_package = "github.com/pug-sh/pug/internal/gen/proto/common/events/v1;c
 // duration_value as seconds, so it can be summed, averaged and compared as
 // a number; a Duration sent as text like "1.5s" stays text and cannot.
 //
-// ──────────────────────────────────────────────────────────────────────────
 // SDK callers can always attach extra custom properties.
 //
 // A well-known message describes the curated set of typed fields for a
@@ -44,14 +48,13 @@ option go_package = "github.com/pug-sh/pug/internal/gen/proto/common/events/v1;c
 // one starting with '$', which is reserved for auto-properties: the event
 // is dropped as invalid.
 //
-// ──────────────────────────────────────────────────────────────────────────
 // Naming conventions for new well-known events.
 //
 // Event.kind strings (and the matching MessageName) follow these rules.
 // Existing exceptions are noted in the relevant per-file headers.
 //
 //   - snake_case for kind strings, PascalCase + "Properties" suffix for
-//     the message name. Example: kind "page_view" -> PageViewProperties.
+//     the message name. Example: kind "page_view" maps to PageViewProperties.
 //   - Past-tense "_ed" for instantaneous actions:
 //       page_viewed (we keep page_view for industry convention), clicked,
 //       purchased, refunded, signin, signout, email_verified, file_uploaded.
@@ -64,17 +67,15 @@ option go_package = "github.com/pug-sh/pug/internal/gen/proto/common/events/v1;c
 //   - Prefix related events with the subject domain when ambiguous:
 //       chat_message_sent, chat_call_started, workspace_role_changed.
 //
-// ──────────────────────────────────────────────────────────────────────────
 // Money precision.
 //
 // `amount` and `price` fields use `double` in the major currency unit
 // (dollars, euros, yen). These events are revenue *signals* for analytics;
-// they are not authoritative for accounting or reconciliation — your
+// they are not authoritative for accounting or reconciliation. Your
 // order/invoice/ledger systems are the source of truth. Aggregations over
 // many events drift in the ~14th significant digit, well below the unit of
 // measurement.
 //
-// ──────────────────────────────────────────────────────────────────────────
 // Custom option definitions follow.
 
 // kind is the canonical Event.kind string for a well-known properties message.
@@ -94,7 +95,7 @@ extend google.protobuf.MessageOptions {
 // pii marks a field as containing personally identifiable information.
 // Downstream consumers (data warehouses, GDPR scrubbing tools, access
 // controls) use this annotation to identify fields that need special
-// handling — redaction, encryption at rest, restricted query access, etc.
+// handling: redaction, encryption at rest, restricted query access, etc.
 //
 // Be conservative: mark fields that commonly contain directly identifying
 // data (emails, phone numbers, names) or sensitive free-text user input
@@ -110,7 +111,7 @@ extend google.protobuf.FieldOptions {
 
 // Platform identifies the client/runtime an event is intended for.
 // Used by SDK codegen tooling to decide which language targets should
-// surface a given well-known event. Like `kind`, this is an SDK hint —
+// surface a given well-known event. Like `kind`, this is an SDK hint:
 // the server does not enforce it.
 //
 // Naming note: a separate `Platform` enum exists in
@@ -118,9 +119,9 @@ extend google.protobuf.FieldOptions {
 // targets (ANDROID/IOS only). The two enums describe different concepts
 // (event source vs push transport) and intentionally coexist; in Go
 // they are `commoneventsv1.Platform` vs `deliveryv1.Platform`. Their
-// ordinal integers are independent — do not assume a value name shared
+// ordinal integers are independent; do not assume a value name shared
 // between them encodes to the same wire integer in both packages.
-enum Platform {
+export enum Platform {
   PLATFORM_UNSPECIFIED = 0;
   PLATFORM_WEB = 1;        // Browser-based JavaScript SDKs.
   PLATFORM_IOS = 2;        // Native iOS apps (Swift/Objective-C).
@@ -132,15 +133,15 @@ enum Platform {
 // platforms restricts a well-known event to a set of client platforms.
 // Codegen tooling uses this to decide which language SDKs expose typed
 // helpers for the event. An empty/absent list means "all platforms"
-// (cross-platform event — the default for events without this option).
+// (cross-platform event, the default for events without this option).
 //
 // Consumer contract:
-//   * Empty/nil slice → treat as "all platforms."
-//   * Non-empty slice → restrict to listed platforms.
+//   * Empty/nil slice: treat as "all platforms."
+//   * Non-empty slice: restrict to listed platforms.
 //   * PLATFORM_UNSPECIFIED MUST NOT appear. Treat as a hard error if it does.
 //   * The set is unordered; consumers MUST NOT depend on declaration order.
 //   * Cross-platform SDKs (Flutter, React Native, KMP) include any event
-//     whose platforms list intersects their target runtimes — e.g. a
+//     whose platforms list intersects their target runtimes; e.g. a
 //     Flutter SDK includes events tagged with any of
 //     {WEB, IOS, ANDROID, DESKTOP}.
 //

@@ -23,7 +23,7 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// GDPR/DPDP data-subject erasure (roadmap §4.1). The flow is split: a thin
+// GDPR/DPDP data-subject erasure (roadmap section 4.1). The flow is split: a thin
 // synchronous prelude (record the request + soft-delete the PostgreSQL profile +
 // enqueue) and a heavy asynchronous worker (resolve the identity fan-out, hard
 // delete events + derived rollups + the profile from every store). The worker's
@@ -223,7 +223,7 @@ func (s *Service) requestErasureByUnresolvedID(ctx context.Context, projectID, i
 			//     residual events for the presented id and returns
 			//     ErrProfileNotFound when there are none, correct and safe.
 			//   - chained (itself an alias): the subject spans an alias chain
-			//     (id → canonicalID → …) whose full identifier fan-out
+			//     (id to canonicalID to ...) whose full identifier fan-out
 			//     single-level resolution cannot freeze. Erasing only the
 			//     presented id's residual events and reporting the DSAR completed
 			//     would be a partial erase misreported as fulfilled, so fail
@@ -994,12 +994,12 @@ func (s *Service) publishErase(ctx context.Context, projectID, requestID, profil
 	// The request row has committed, so enqueue it even if the client left. JetStream
 	// times out the publish itself.
 	ctx = context.WithoutCancel(ctx)
-	msg := &workercompliancev1.EraseMessage{
+	msg := workercompliancev1.EraseMessage_builder{
 		ProjectId:  proto.String(projectID),
 		RequestId:  proto.String(requestID),
 		ProfileId:  proto.String(profileID),
 		ExternalId: proto.String(externalID),
-	}
+	}.Build()
 	data, err := proto.Marshal(msg)
 	if err != nil {
 		slog.ErrorContext(ctx, "failed marshalling profile erase message", slogx.Error(err),
@@ -1039,7 +1039,7 @@ func chInClause(values []string) (string, []any) {
 }
 
 // chBatchSize bounds the IN-list size per ClickHouse statement (S1). A subject with
-// a large alias fan-out would otherwise produce one giant (?, ?, …) query
+// a large alias fan-out would otherwise produce one giant (?, ?, ...) query
 // that can exceed max_query_size / the max-AST-elements limit and fail the mutation,
 // retried forever until the DLQ, never completing. A distinct_id binds as ~1
 // placeholder + a few dozen bytes (a 20-byte xid, a ~41-byte anon-<uuid>), so

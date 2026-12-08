@@ -136,7 +136,7 @@ func newIntegrationServerWithDB(t *testing.T) (*server, dbread.Customer, string,
 	return srv, customer, orgID, db
 }
 
-// ----- Delete: project not found → CodeNotFound + ReasonProjectNotFound ----
+// ----- Delete: project not found maps to CodeNotFound + ReasonProjectNotFound ----
 
 func TestHandler_Delete_ProjectNotFound(t *testing.T) {
 	if testing.Short() {
@@ -166,9 +166,9 @@ func TestHandler_Delete_DeletedProjectFailsAuth(t *testing.T) {
 	srv, customer, orgID, db := newIntegrationServerWithDB(t)
 	ctx := context.Background()
 
-	created, err := srv.Create(ctxWithCustomer(ctx, customer), connect.NewRequest(&projectsv1.CreateRequest{
+	created, err := srv.Create(ctxWithCustomer(ctx, customer), connect.NewRequest(projectsv1.CreateRequest_builder{
 		OrgId: proto.String(orgID), DisplayName: proto.String("doomed"),
-	}))
+	}.Build()))
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -202,7 +202,7 @@ func TestHandler_Delete_DeletedProjectFailsAuth(t *testing.T) {
 	assertCode(t, authenticate(), connect.CodeUnauthenticated)
 }
 
-// ----- UpdateMeta: project not found → CodeNotFound + ReasonProjectNotFound ----
+// ----- UpdateMeta: project not found maps to CodeNotFound + ReasonProjectNotFound ----
 
 func TestHandler_UpdateMeta_ProjectNotFound(t *testing.T) {
 	if testing.Short() {
@@ -213,15 +213,15 @@ func TestHandler_UpdateMeta_ProjectNotFound(t *testing.T) {
 
 	_, err := srv.UpdateMeta(
 		ctxWithCustomerProject(ctx, customer, dbread.Project{ID: xid.New().String(), OrgID: orgID}),
-		connect.NewRequest(&projectsv1.UpdateMetaRequest{
+		connect.NewRequest(projectsv1.UpdateMetaRequest_builder{
 			DisplayName: proto.String("new name"),
-		}),
+		}.Build()),
 	)
 	assertCode(t, err, connect.CodeNotFound)
 	assertReason(t, err, apperr.ReasonProjectNotFound)
 }
 
-// ----- UpdateMeta: malformed timezone → CodeInvalidArgument (rejected, not coerced) ----
+// ----- UpdateMeta: malformed timezone maps to CodeInvalidArgument (rejected, not coerced) ----
 
 func TestHandler_UpdateMeta_InvalidTimezone(t *testing.T) {
 	if testing.Short() {
@@ -232,10 +232,10 @@ func TestHandler_UpdateMeta_InvalidTimezone(t *testing.T) {
 	srv, customer, orgID := newIntegrationServer(t)
 	_, err := srv.UpdateMeta(
 		ctxWithCustomerProject(context.Background(), customer, dbread.Project{ID: xid.New().String(), OrgID: orgID}),
-		connect.NewRequest(&projectsv1.UpdateMetaRequest{
+		connect.NewRequest(projectsv1.UpdateMetaRequest_builder{
 			DisplayName:       proto.String("name"),
 			ReportingTimezone: proto.String("Not/A/Zone"), // passes proto charset, unknown to tzdata
-		}),
+		}.Build()),
 	)
 	assertCode(t, err, connect.CodeInvalidArgument)
 	assertReason(t, err, apperr.ReasonInvalidTimezone)
@@ -277,11 +277,11 @@ func TestHandler_UpdateMeta_ClearsTimezoneToUTC(t *testing.T) {
 		t.Fatalf("insert org member: %v", err)
 	}
 
-	created, err := srv.Create(ctxWithCustomer(ctx, customer), connect.NewRequest(&projectsv1.CreateRequest{
+	created, err := srv.Create(ctxWithCustomer(ctx, customer), connect.NewRequest(projectsv1.CreateRequest_builder{
 		OrgId:             proto.String(orgID),
 		DisplayName:       proto.String("tz project"),
 		ReportingTimezone: proto.String("Asia/Kolkata"),
-	}))
+	}.Build()))
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -310,10 +310,10 @@ func TestHandler_UpdateMeta_ClearsTimezoneToUTC(t *testing.T) {
 
 	updated, err := srv.UpdateMeta(
 		ctxWithCustomerProject(ctx, customer, dbread.Project{ID: projectID, OrgID: orgID}),
-		connect.NewRequest(&projectsv1.UpdateMetaRequest{
+		connect.NewRequest(projectsv1.UpdateMetaRequest_builder{
 			DisplayName:       proto.String("tz project"),
 			ReportingTimezone: proto.String("UTC"), // must clear to UTC, not preserve Asia/Kolkata
-		}),
+		}.Build()),
 	)
 	if err != nil {
 		t.Fatalf("UpdateMeta: %v", err)
@@ -333,7 +333,7 @@ func TestHandler_UpdateMeta_ClearsTimezoneToUTC(t *testing.T) {
 	}
 }
 
-// ----- Create: admin required → CodePermissionDenied + ReasonOrgAdminRequired ----
+// ----- Create: admin required maps to CodePermissionDenied + ReasonOrgAdminRequired ----
 
 // TestHandler_Create_NonAdminReturnsPermissionDenied verifies the admin gate on
 // project Create that lives in the CreateProjectAsAdmin SQL CTE: a race-safe,
@@ -383,10 +383,10 @@ func TestHandler_Create_NonAdminReturnsPermissionDenied(t *testing.T) {
 			caller := seedRole(role)
 			_, err := srv.Create(
 				ctxWithCustomer(ctx, caller),
-				connect.NewRequest(&projectsv1.CreateRequest{
+				connect.NewRequest(projectsv1.CreateRequest_builder{
 					OrgId:       proto.String(orgID),
 					DisplayName: proto.String("new project " + role),
-				}),
+				}.Build()),
 			)
 			assertCode(t, err, connect.CodePermissionDenied)
 			assertReason(t, err, apperr.ReasonOrgAdminRequired)
@@ -394,7 +394,7 @@ func TestHandler_Create_NonAdminReturnsPermissionDenied(t *testing.T) {
 	}
 }
 
-// ----- Create: duplicate project name → CodeAlreadyExists + ReasonProjectNameTaken ----
+// ----- Create: duplicate project name maps to CodeAlreadyExists + ReasonProjectNameTaken ----
 
 func TestHandler_Create_DuplicateNameReturnsAlreadyExists(t *testing.T) {
 	if testing.Short() {
@@ -405,10 +405,10 @@ func TestHandler_Create_DuplicateNameReturnsAlreadyExists(t *testing.T) {
 
 	_, err := srv.Create(
 		ctxWithCustomer(ctx, customer),
-		connect.NewRequest(&projectsv1.CreateRequest{
+		connect.NewRequest(projectsv1.CreateRequest_builder{
 			OrgId:       proto.String(orgID),
 			DisplayName: proto.String("my project"),
-		}),
+		}.Build()),
 	)
 	if err != nil {
 		t.Fatalf("first Create: %v", err)
@@ -417,16 +417,16 @@ func TestHandler_Create_DuplicateNameReturnsAlreadyExists(t *testing.T) {
 	// Second create with the same name should conflict.
 	_, err = srv.Create(
 		ctxWithCustomer(ctx, customer),
-		connect.NewRequest(&projectsv1.CreateRequest{
+		connect.NewRequest(projectsv1.CreateRequest_builder{
 			OrgId:       proto.String(orgID),
 			DisplayName: proto.String("my project"),
-		}),
+		}.Build()),
 	)
 	assertCode(t, err, connect.CodeAlreadyExists)
 	assertReason(t, err, apperr.ReasonProjectNameTaken)
 }
 
-// ----- UpdateMeta: renaming onto a taken name → CodeAlreadyExists -----
+// ----- UpdateMeta: renaming onto a taken name maps to CodeAlreadyExists -----
 
 func TestHandler_UpdateMeta_DuplicateNameReturnsAlreadyExists(t *testing.T) {
 	if testing.Short() {
@@ -435,21 +435,21 @@ func TestHandler_UpdateMeta_DuplicateNameReturnsAlreadyExists(t *testing.T) {
 	srv, customer, orgID := newIntegrationServer(t)
 	ctx := context.Background()
 
-	if _, err := srv.Create(ctxWithCustomer(ctx, customer), connect.NewRequest(&projectsv1.CreateRequest{
+	if _, err := srv.Create(ctxWithCustomer(ctx, customer), connect.NewRequest(projectsv1.CreateRequest_builder{
 		OrgId: proto.String(orgID), DisplayName: proto.String("taken"),
-	})); err != nil {
+	}.Build())); err != nil {
 		t.Fatalf("Create: %v", err)
 	}
-	other, err := srv.Create(ctxWithCustomer(ctx, customer), connect.NewRequest(&projectsv1.CreateRequest{
+	other, err := srv.Create(ctxWithCustomer(ctx, customer), connect.NewRequest(projectsv1.CreateRequest_builder{
 		OrgId: proto.String(orgID), DisplayName: proto.String("other"),
-	}))
+	}.Build()))
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
 
 	_, err = srv.UpdateMeta(
 		ctxWithCustomerProject(ctx, customer, dbread.Project{ID: other.Msg.GetProject().GetId(), OrgID: orgID}),
-		connect.NewRequest(&projectsv1.UpdateMetaRequest{DisplayName: proto.String("taken")}),
+		connect.NewRequest(projectsv1.UpdateMetaRequest_builder{DisplayName: proto.String("taken")}.Build()),
 	)
 	assertCode(t, err, connect.CodeAlreadyExists)
 	assertReason(t, err, apperr.ReasonProjectNameTaken)
@@ -467,11 +467,11 @@ func TestHandler_UpdateMeta_NameOnlyPreservesTimezone(t *testing.T) {
 	srv, customer, orgID := newIntegrationServer(t)
 	ctx := context.Background()
 
-	created, err := srv.Create(ctxWithCustomer(ctx, customer), connect.NewRequest(&projectsv1.CreateRequest{
+	created, err := srv.Create(ctxWithCustomer(ctx, customer), connect.NewRequest(projectsv1.CreateRequest_builder{
 		OrgId:             proto.String(orgID),
 		DisplayName:       proto.String("orig"),
 		ReportingTimezone: proto.String("Asia/Kolkata"),
-	}))
+	}.Build()))
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -479,9 +479,9 @@ func TestHandler_UpdateMeta_NameOnlyPreservesTimezone(t *testing.T) {
 
 	updated, err := srv.UpdateMeta(
 		ctxWithCustomerProject(ctx, customer, dbread.Project{ID: projectID, OrgID: orgID}),
-		connect.NewRequest(&projectsv1.UpdateMetaRequest{
+		connect.NewRequest(projectsv1.UpdateMetaRequest_builder{
 			DisplayName: proto.String("renamed"), // reporting_timezone omitted (nil)
-		}),
+		}.Build()),
 	)
 	if err != nil {
 		t.Fatalf("UpdateMeta: %v", err)
@@ -502,10 +502,10 @@ func TestHandler_UpdateMeta_TimezoneOnlyPreservesName(t *testing.T) {
 	srv, customer, orgID := newIntegrationServer(t)
 	ctx := context.Background()
 
-	created, err := srv.Create(ctxWithCustomer(ctx, customer), connect.NewRequest(&projectsv1.CreateRequest{
+	created, err := srv.Create(ctxWithCustomer(ctx, customer), connect.NewRequest(projectsv1.CreateRequest_builder{
 		OrgId:       proto.String(orgID),
-		DisplayName: proto.String("keep me"), // timezone omitted → tzx.StoredUTC
-	}))
+		DisplayName: proto.String("keep me"), // timezone omitted gives tzx.StoredUTC
+	}.Build()))
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -516,9 +516,9 @@ func TestHandler_UpdateMeta_TimezoneOnlyPreservesName(t *testing.T) {
 
 	updated, err := srv.UpdateMeta(
 		ctxWithCustomerProject(ctx, customer, dbread.Project{ID: projectID, OrgID: orgID}),
-		connect.NewRequest(&projectsv1.UpdateMetaRequest{
+		connect.NewRequest(projectsv1.UpdateMetaRequest_builder{
 			ReportingTimezone: proto.String("Asia/Kolkata"), // display_name omitted (nil)
-		}),
+		}.Build()),
 	)
 	if err != nil {
 		t.Fatalf("UpdateMeta: %v", err)
@@ -568,11 +568,11 @@ func TestHandler_UpdateMeta_EmptyStringResetsTimezoneToUTC(t *testing.T) {
 		t.Fatalf("insert org member: %v", err)
 	}
 
-	created, err := srv.Create(ctxWithCustomer(ctx, customer), connect.NewRequest(&projectsv1.CreateRequest{
+	created, err := srv.Create(ctxWithCustomer(ctx, customer), connect.NewRequest(projectsv1.CreateRequest_builder{
 		OrgId:             proto.String(orgID),
 		DisplayName:       proto.String("tz empty project"),
 		ReportingTimezone: proto.String("Asia/Kolkata"),
-	}))
+	}.Build()))
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -580,9 +580,9 @@ func TestHandler_UpdateMeta_EmptyStringResetsTimezoneToUTC(t *testing.T) {
 
 	updated, err := srv.UpdateMeta(
 		ctxWithCustomerProject(ctx, customer, dbread.Project{ID: projectID, OrgID: orgID}),
-		connect.NewRequest(&projectsv1.UpdateMetaRequest{
-			ReportingTimezone: proto.String(""), // explicit empty → reset to UTC (display_name omitted)
-		}),
+		connect.NewRequest(projectsv1.UpdateMetaRequest_builder{
+			ReportingTimezone: proto.String(""), // explicit empty resets to UTC (display_name omitted)
+		}.Build()),
 	)
 	if err != nil {
 		t.Fatalf("UpdateMeta: %v", err)
@@ -590,7 +590,7 @@ func TestHandler_UpdateMeta_EmptyStringResetsTimezoneToUTC(t *testing.T) {
 	if got := updated.Msg.GetProject().GetReportingTimezone(); got != tzx.StoredUTC {
 		t.Errorf("UpdateMeta response ReportingTimezone = %q, want %q", got, tzx.StoredUTC)
 	}
-	// display_name was omitted → must be preserved.
+	// display_name was omitted, so it must be preserved.
 	if got := updated.Msg.GetProject().GetDisplayName(); got != "tz empty project" {
 		t.Errorf("display_name = %q, want 'tz empty project' (preserved)", got)
 	}
@@ -617,9 +617,9 @@ func TestHandler_ProjectLifecycle_AdminAllowed(t *testing.T) {
 	ctx := context.Background()
 
 	newProject := func() dbread.Project {
-		created, err := srv.Create(ctxWithCustomer(ctx, customer), connect.NewRequest(&projectsv1.CreateRequest{
+		created, err := srv.Create(ctxWithCustomer(ctx, customer), connect.NewRequest(projectsv1.CreateRequest_builder{
 			OrgId: proto.String(orgID), DisplayName: proto.String("p-" + xid.New().String()),
-		}))
+		}.Build()))
 		if err != nil {
 			t.Fatalf("Create: %v", err)
 		}
@@ -627,10 +627,10 @@ func TestHandler_ProjectLifecycle_AdminAllowed(t *testing.T) {
 	}
 
 	p := newProject()
-	if _, err := srv.UpdateMeta(ctxWithCustomerProject(ctx, customer, p), connect.NewRequest(&projectsv1.UpdateMetaRequest{DisplayName: proto.String("renamed")})); err != nil {
+	if _, err := srv.UpdateMeta(ctxWithCustomerProject(ctx, customer, p), connect.NewRequest(projectsv1.UpdateMetaRequest_builder{DisplayName: proto.String("renamed")}.Build())); err != nil {
 		t.Fatalf("admin UpdateMeta: %v", err)
 	}
-	if _, err := srv.UpdateFCMServiceJSON(ctxWithCustomerProject(ctx, customer, p), connect.NewRequest(&projectsv1.UpdateFCMServiceJSONRequest{FcmServiceJson: proto.String("{}")})); err != nil {
+	if _, err := srv.UpdateFCMServiceJSON(ctxWithCustomerProject(ctx, customer, p), connect.NewRequest(projectsv1.UpdateFCMServiceJSONRequest_builder{FcmServiceJson: proto.String("{}")}.Build())); err != nil {
 		t.Fatalf("admin UpdateFCMServiceJSON: %v", err)
 	}
 	if _, err := srv.Delete(ctxWithCustomerProject(ctx, customer, p), connect.NewRequest(&projectsv1.DeleteRequest{})); err != nil {
@@ -666,16 +666,16 @@ func TestHandler_FCMServiceJSON_NeverReturned(t *testing.T) {
 		}
 	}
 
-	created, err := srv.Create(ctxWithCustomer(ctx, customer), connect.NewRequest(&projectsv1.CreateRequest{
+	created, err := srv.Create(ctxWithCustomer(ctx, customer), connect.NewRequest(projectsv1.CreateRequest_builder{
 		OrgId: proto.String(orgID), DisplayName: proto.String("fcm project"),
-	}))
+	}.Build()))
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
 	projectID := created.Msg.GetProject().GetId()
 	projectCtx := ctxWithCustomerProject(ctx, customer, dbread.Project{ID: projectID, OrgID: orgID})
 
-	set, err := srv.UpdateFCMServiceJSON(projectCtx, connect.NewRequest(&projectsv1.UpdateFCMServiceJSONRequest{FcmServiceJson: proto.String(fcmJSON)}))
+	set, err := srv.UpdateFCMServiceJSON(projectCtx, connect.NewRequest(projectsv1.UpdateFCMServiceJSONRequest_builder{FcmServiceJson: proto.String(fcmJSON)}.Build()))
 	if err != nil {
 		t.Fatalf("UpdateFCMServiceJSON: %v", err)
 	}
@@ -700,7 +700,7 @@ func TestHandler_FCMServiceJSON_NeverReturned(t *testing.T) {
 	}
 	assertNoKey("Get", got.Msg)
 
-	batch, err := srv.BatchGet(ctxWithCustomer(ctx, customer), connect.NewRequest(&projectsv1.BatchGetRequest{OrgId: proto.String(orgID)}))
+	batch, err := srv.BatchGet(ctxWithCustomer(ctx, customer), connect.NewRequest(projectsv1.BatchGetRequest_builder{OrgId: proto.String(orgID)}.Build()))
 	if err != nil {
 		t.Fatalf("BatchGet: %v", err)
 	}
@@ -709,7 +709,7 @@ func TestHandler_FCMServiceJSON_NeverReturned(t *testing.T) {
 	}
 	assertNoKey("BatchGet", batch.Msg)
 
-	updated, err := srv.UpdateMeta(projectCtx, connect.NewRequest(&projectsv1.UpdateMetaRequest{DisplayName: proto.String("fcm project renamed")}))
+	updated, err := srv.UpdateMeta(projectCtx, connect.NewRequest(projectsv1.UpdateMetaRequest_builder{DisplayName: proto.String("fcm project renamed")}.Build()))
 	if err != nil {
 		t.Fatalf("UpdateMeta: %v", err)
 	}
@@ -732,10 +732,10 @@ func TestHandler_ApiKeys_Lifecycle(t *testing.T) {
 	srv, customer, orgID := newIntegrationServer(t)
 	ctx := context.Background()
 
-	created, err := srv.Create(ctxWithCustomer(ctx, customer), connect.NewRequest(&projectsv1.CreateRequest{
+	created, err := srv.Create(ctxWithCustomer(ctx, customer), connect.NewRequest(projectsv1.CreateRequest_builder{
 		OrgId:       proto.String(orgID),
 		DisplayName: proto.String("keys project"),
-	}))
+	}.Build()))
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -762,10 +762,10 @@ func TestHandler_ApiKeys_Lifecycle(t *testing.T) {
 
 	var privateKeyID string
 	t.Run("creating a private key returns it once", func(t *testing.T) {
-		res, err := srv.CreateApiKey(projectCtx, connect.NewRequest(&projectsv1.CreateApiKeyRequest{
+		res, err := srv.CreateApiKey(projectCtx, connect.NewRequest(projectsv1.CreateApiKeyRequest_builder{
 			Kind:        projectsv1.ApiKeyKind_API_KEY_KIND_PRIVATE.Enum(),
 			DisplayName: proto.String("CI"),
-		}))
+		}.Build()))
 		if err != nil {
 			t.Fatalf("CreateApiKey: %v", err)
 		}
@@ -799,9 +799,9 @@ func TestHandler_ApiKeys_Lifecycle(t *testing.T) {
 	})
 
 	t.Run("deleting the private key removes it", func(t *testing.T) {
-		if _, err := srv.DeleteApiKey(projectCtx, connect.NewRequest(&projectsv1.DeleteApiKeyRequest{
+		if _, err := srv.DeleteApiKey(projectCtx, connect.NewRequest(projectsv1.DeleteApiKeyRequest_builder{
 			Id: proto.String(privateKeyID),
-		})); err != nil {
+		}.Build())); err != nil {
 			t.Fatalf("DeleteApiKey: %v", err)
 		}
 
@@ -823,19 +823,19 @@ func TestHandler_DeleteApiKey_NotFound(t *testing.T) {
 	srv, customer, orgID := newIntegrationServer(t)
 	ctx := context.Background()
 
-	created, err := srv.Create(ctxWithCustomer(ctx, customer), connect.NewRequest(&projectsv1.CreateRequest{
+	created, err := srv.Create(ctxWithCustomer(ctx, customer), connect.NewRequest(projectsv1.CreateRequest_builder{
 		OrgId:       proto.String(orgID),
 		DisplayName: proto.String("nf project"),
-	}))
+	}.Build()))
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
 	projectCtx := ctxWithCustomerProject(ctx, customer,
 		dbread.Project{ID: created.Msg.GetProject().GetId(), OrgID: orgID})
 
-	_, err = srv.DeleteApiKey(projectCtx, connect.NewRequest(&projectsv1.DeleteApiKeyRequest{
+	_, err = srv.DeleteApiKey(projectCtx, connect.NewRequest(projectsv1.DeleteApiKeyRequest_builder{
 		Id: proto.String("nosuchkey00000000000"),
-	}))
+	}.Build()))
 	assertCode(t, err, connect.CodeNotFound)
 	assertReason(t, err, apperr.ReasonApiKeyNotFound)
 }
@@ -852,10 +852,10 @@ func TestHandler_DeleteApiKey_IsProjectScoped(t *testing.T) {
 
 	newProject := func(name string) *projectsv1.Project {
 		t.Helper()
-		res, err := srv.Create(ctxWithCustomer(ctx, customer), connect.NewRequest(&projectsv1.CreateRequest{
+		res, err := srv.Create(ctxWithCustomer(ctx, customer), connect.NewRequest(projectsv1.CreateRequest_builder{
 			OrgId:       proto.String(orgID),
 			DisplayName: proto.String(name),
-		}))
+		}.Build()))
 		if err != nil {
 			t.Fatalf("Create %s: %v", name, err)
 		}
@@ -874,9 +874,9 @@ func TestHandler_DeleteApiKey_IsProjectScoped(t *testing.T) {
 	}
 	victimKeyID := victimKeys.Msg.GetApiKeys()[0].GetId()
 
-	_, err = srv.DeleteApiKey(attackerCtx, connect.NewRequest(&projectsv1.DeleteApiKeyRequest{
+	_, err = srv.DeleteApiKey(attackerCtx, connect.NewRequest(projectsv1.DeleteApiKeyRequest_builder{
 		Id: proto.String(victimKeyID),
-	}))
+	}.Build()))
 	assertCode(t, err, connect.CodeNotFound)
 
 	after, err := srv.ListApiKeys(victimCtx, connect.NewRequest(&projectsv1.ListApiKeysRequest{}))
@@ -898,12 +898,12 @@ func TestHandler_ApiKeys_RequireProjectScope(t *testing.T) {
 	_, err := srv.ListApiKeys(ctx, connect.NewRequest(&projectsv1.ListApiKeysRequest{}))
 	assertCode(t, err, connect.CodeUnauthenticated)
 
-	_, err = srv.CreateApiKey(ctx, connect.NewRequest(&projectsv1.CreateApiKeyRequest{
+	_, err = srv.CreateApiKey(ctx, connect.NewRequest(projectsv1.CreateApiKeyRequest_builder{
 		Kind: projectsv1.ApiKeyKind_API_KEY_KIND_PRIVATE.Enum(),
-	}))
+	}.Build()))
 	assertCode(t, err, connect.CodeUnauthenticated)
 
-	_, err = srv.DeleteApiKey(ctx, connect.NewRequest(&projectsv1.DeleteApiKeyRequest{Id: proto.String("k1")}))
+	_, err = srv.DeleteApiKey(ctx, connect.NewRequest(projectsv1.DeleteApiKeyRequest_builder{Id: proto.String("k1")}.Build()))
 	assertCode(t, err, connect.CodeUnauthenticated)
 }
 
@@ -916,10 +916,10 @@ func TestHandler_UpdateMeta_DefaultTheme(t *testing.T) {
 	srv, customer, orgID := newIntegrationServer(t)
 	ctx := context.Background()
 
-	created, err := srv.Create(ctxWithCustomer(ctx, customer), connect.NewRequest(&projectsv1.CreateRequest{
+	created, err := srv.Create(ctxWithCustomer(ctx, customer), connect.NewRequest(projectsv1.CreateRequest_builder{
 		OrgId:       proto.String(orgID),
 		DisplayName: proto.String("themed"),
-	}))
+	}.Build()))
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -929,7 +929,7 @@ func TestHandler_UpdateMeta_DefaultTheme(t *testing.T) {
 	// BatchGet reads the row, where Get only echoes the principal's project.
 	served := func() string {
 		t.Helper()
-		resp, err := srv.BatchGet(ctx, connect.NewRequest(&projectsv1.BatchGetRequest{OrgId: proto.String(orgID)}))
+		resp, err := srv.BatchGet(ctx, connect.NewRequest(projectsv1.BatchGetRequest_builder{OrgId: proto.String(orgID)}.Build()))
 		if err != nil {
 			t.Fatalf("BatchGet: %v", err)
 		}
@@ -947,9 +947,9 @@ func TestHandler_UpdateMeta_DefaultTheme(t *testing.T) {
 	}
 
 	const linen = "https://themes.pug.sh/linen/theme.json#dark"
-	updated, err := srv.UpdateMeta(asAdmin, connect.NewRequest(&projectsv1.UpdateMetaRequest{
+	updated, err := srv.UpdateMeta(asAdmin, connect.NewRequest(projectsv1.UpdateMetaRequest_builder{
 		DefaultTheme: proto.String(linen),
-	}))
+	}.Build()))
 	if err != nil {
 		t.Fatalf("UpdateMeta: %v", err)
 	}
@@ -961,9 +961,9 @@ func TestHandler_UpdateMeta_DefaultTheme(t *testing.T) {
 	}
 
 	// Omitted: a name-only update must keep the theme.
-	if _, err := srv.UpdateMeta(asAdmin, connect.NewRequest(&projectsv1.UpdateMetaRequest{
+	if _, err := srv.UpdateMeta(asAdmin, connect.NewRequest(projectsv1.UpdateMetaRequest_builder{
 		DisplayName: proto.String("renamed"),
-	})); err != nil {
+	}.Build())); err != nil {
 		t.Fatalf("UpdateMeta (name only): %v", err)
 	}
 	if got := served(); got != linen {
@@ -971,9 +971,9 @@ func TestHandler_UpdateMeta_DefaultTheme(t *testing.T) {
 	}
 
 	// Present "": clears.
-	if _, err := srv.UpdateMeta(asAdmin, connect.NewRequest(&projectsv1.UpdateMetaRequest{
+	if _, err := srv.UpdateMeta(asAdmin, connect.NewRequest(projectsv1.UpdateMetaRequest_builder{
 		DefaultTheme: proto.String(""),
-	})); err != nil {
+	}.Build())); err != nil {
 		t.Fatalf("UpdateMeta (clear): %v", err)
 	}
 	if got := served(); got != "" {
@@ -984,9 +984,9 @@ func TestHandler_UpdateMeta_DefaultTheme(t *testing.T) {
 	field := (&projectsv1.UpdateMetaRequest{}).ProtoReflect().Descriptor().Fields().ByName("default_theme")
 	maxLen := int(proto.GetExtension(field.Options(), validatepb.E_Field).(*validatepb.FieldRules).GetString().GetMaxLen())
 	longest := ("https://themes.pug.sh/" + strings.Repeat("a", maxLen))[:maxLen]
-	if _, err := srv.UpdateMeta(asAdmin, connect.NewRequest(&projectsv1.UpdateMetaRequest{
+	if _, err := srv.UpdateMeta(asAdmin, connect.NewRequest(projectsv1.UpdateMetaRequest_builder{
 		DefaultTheme: proto.String(longest),
-	})); err != nil {
+	}.Build())); err != nil {
 		t.Fatalf("UpdateMeta with a %d-char default_theme: %v", maxLen, err)
 	}
 }

@@ -11,7 +11,6 @@ import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
-	sync "sync"
 	unsafe "unsafe"
 )
 
@@ -26,14 +25,16 @@ const (
 // unhandled indicates whether the error was caught by application code (false)
 // or escaped to a global handler / crashed the surface (true).
 type ErrorOccurredProperties struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ErrorCode     *string                `protobuf:"bytes,1,opt,name=error_code,json=errorCode" json:"error_code,omitempty"`
-	Message       *string                `protobuf:"bytes,2,opt,name=message" json:"message,omitempty"`
-	Severity      *string                `protobuf:"bytes,3,opt,name=severity" json:"severity,omitempty"`
-	Unhandled     *bool                  `protobuf:"varint,4,opt,name=unhandled" json:"unhandled,omitempty"`
-	Stack         *string                `protobuf:"bytes,5,opt,name=stack" json:"stack,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_ErrorCode   *string                `protobuf:"bytes,1,opt,name=error_code,json=errorCode"`
+	xxx_hidden_Message     *string                `protobuf:"bytes,2,opt,name=message"`
+	xxx_hidden_Severity    *string                `protobuf:"bytes,3,opt,name=severity"`
+	xxx_hidden_Unhandled   bool                   `protobuf:"varint,4,opt,name=unhandled"`
+	xxx_hidden_Stack       *string                `protobuf:"bytes,5,opt,name=stack"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *ErrorOccurredProperties) Reset() {
@@ -61,44 +62,173 @@ func (x *ErrorOccurredProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ErrorOccurredProperties.ProtoReflect.Descriptor instead.
-func (*ErrorOccurredProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_error_events_proto_rawDescGZIP(), []int{0}
-}
-
 func (x *ErrorOccurredProperties) GetErrorCode() string {
-	if x != nil && x.ErrorCode != nil {
-		return *x.ErrorCode
+	if x != nil {
+		if x.xxx_hidden_ErrorCode != nil {
+			return *x.xxx_hidden_ErrorCode
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ErrorOccurredProperties) GetMessage() string {
-	if x != nil && x.Message != nil {
-		return *x.Message
+	if x != nil {
+		if x.xxx_hidden_Message != nil {
+			return *x.xxx_hidden_Message
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ErrorOccurredProperties) GetSeverity() string {
-	if x != nil && x.Severity != nil {
-		return *x.Severity
+	if x != nil {
+		if x.xxx_hidden_Severity != nil {
+			return *x.xxx_hidden_Severity
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ErrorOccurredProperties) GetUnhandled() bool {
-	if x != nil && x.Unhandled != nil {
-		return *x.Unhandled
+	if x != nil {
+		return x.xxx_hidden_Unhandled
 	}
 	return false
 }
 
 func (x *ErrorOccurredProperties) GetStack() string {
-	if x != nil && x.Stack != nil {
-		return *x.Stack
+	if x != nil {
+		if x.xxx_hidden_Stack != nil {
+			return *x.xxx_hidden_Stack
+		}
+		return ""
 	}
 	return ""
+}
+
+func (x *ErrorOccurredProperties) SetErrorCode(v string) {
+	x.xxx_hidden_ErrorCode = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 5)
+}
+
+func (x *ErrorOccurredProperties) SetMessage(v string) {
+	x.xxx_hidden_Message = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 5)
+}
+
+func (x *ErrorOccurredProperties) SetSeverity(v string) {
+	x.xxx_hidden_Severity = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 5)
+}
+
+func (x *ErrorOccurredProperties) SetUnhandled(v bool) {
+	x.xxx_hidden_Unhandled = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 5)
+}
+
+func (x *ErrorOccurredProperties) SetStack(v string) {
+	x.xxx_hidden_Stack = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 5)
+}
+
+func (x *ErrorOccurredProperties) HasErrorCode() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *ErrorOccurredProperties) HasMessage() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *ErrorOccurredProperties) HasSeverity() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *ErrorOccurredProperties) HasUnhandled() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *ErrorOccurredProperties) HasStack() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
+func (x *ErrorOccurredProperties) ClearErrorCode() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_ErrorCode = nil
+}
+
+func (x *ErrorOccurredProperties) ClearMessage() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Message = nil
+}
+
+func (x *ErrorOccurredProperties) ClearSeverity() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_Severity = nil
+}
+
+func (x *ErrorOccurredProperties) ClearUnhandled() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_Unhandled = false
+}
+
+func (x *ErrorOccurredProperties) ClearStack() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_Stack = nil
+}
+
+type ErrorOccurredProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	ErrorCode *string
+	Message   *string
+	Severity  *string
+	Unhandled *bool
+	Stack     *string
+}
+
+func (b0 ErrorOccurredProperties_builder) Build() *ErrorOccurredProperties {
+	m0 := &ErrorOccurredProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.ErrorCode != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 5)
+		x.xxx_hidden_ErrorCode = b.ErrorCode
+	}
+	if b.Message != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 5)
+		x.xxx_hidden_Message = b.Message
+	}
+	if b.Severity != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 5)
+		x.xxx_hidden_Severity = b.Severity
+	}
+	if b.Unhandled != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 5)
+		x.xxx_hidden_Unhandled = *b.Unhandled
+	}
+	if b.Stack != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 5)
+		x.xxx_hidden_Stack = b.Stack
+	}
+	return m0
 }
 
 var File_common_events_v1_error_events_proto protoreflect.FileDescriptor
@@ -112,19 +242,7 @@ const file_common_events_v1_error_events_proto_rawDesc = "" +
 	"\amessage\x18\x02 \x01(\tB\x04\x88\xb5\x18\x01R\amessage\x12\x1a\n" +
 	"\bseverity\x18\x03 \x01(\tR\bseverity\x12\x1c\n" +
 	"\tunhandled\x18\x04 \x01(\bR\tunhandled\x12\x1a\n" +
-	"\x05stack\x18\x05 \x01(\tB\x04\x88\xb5\x18\x01R\x05stack:\x12\x82\xb5\x18\x0eerror_occurredBJZHgithub.com/pug-sh/pug/internal/gen/proto/common/events/v1;commoneventsv1b\beditionsp\xe8\a"
-
-var (
-	file_common_events_v1_error_events_proto_rawDescOnce sync.Once
-	file_common_events_v1_error_events_proto_rawDescData []byte
-)
-
-func file_common_events_v1_error_events_proto_rawDescGZIP() []byte {
-	file_common_events_v1_error_events_proto_rawDescOnce.Do(func() {
-		file_common_events_v1_error_events_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_common_events_v1_error_events_proto_rawDesc), len(file_common_events_v1_error_events_proto_rawDesc)))
-	})
-	return file_common_events_v1_error_events_proto_rawDescData
-}
+	"\x05stack\x18\x05 \x01(\tB\x04\x88\xb5\x18\x01R\x05stack:\x12\x82\xb5\x18\x0eerror_occurredBTZHgithub.com/pug-sh/pug/internal/gen/proto/common/events/v1;commoneventsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_common_events_v1_error_events_proto_msgTypes = make([]protoimpl.MessageInfo, 1)
 var file_common_events_v1_error_events_proto_goTypes = []any{

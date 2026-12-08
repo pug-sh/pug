@@ -12,7 +12,6 @@ import (
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
-	sync "sync"
 	unsafe "unsafe"
 )
 
@@ -27,16 +26,18 @@ const (
 // scope is ignored: every grant is read. Validation only caps lengths, because most
 // broken requests must still go back to the client as an OAuth error.
 type AuthorizationRequest struct {
-	state               protoimpl.MessageState `protogen:"open.v1"`
-	ClientId            *string                `protobuf:"bytes,1,opt,name=client_id,json=clientId" json:"client_id,omitempty"`
-	RedirectUri         *string                `protobuf:"bytes,2,opt,name=redirect_uri,json=redirectUri" json:"redirect_uri,omitempty"`
-	ResponseType        *string                `protobuf:"bytes,3,opt,name=response_type,json=responseType" json:"response_type,omitempty"`
-	State               *string                `protobuf:"bytes,4,opt,name=state" json:"state,omitempty"`
-	CodeChallenge       *string                `protobuf:"bytes,5,opt,name=code_challenge,json=codeChallenge" json:"code_challenge,omitempty"`
-	CodeChallengeMethod *string                `protobuf:"bytes,6,opt,name=code_challenge_method,json=codeChallengeMethod" json:"code_challenge_method,omitempty"`
-	Resource            *string                `protobuf:"bytes,7,opt,name=resource" json:"resource,omitempty"`
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
+	state                          protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_ClientId            *string                `protobuf:"bytes,1,opt,name=client_id,json=clientId"`
+	xxx_hidden_RedirectUri         *string                `protobuf:"bytes,2,opt,name=redirect_uri,json=redirectUri"`
+	xxx_hidden_ResponseType        *string                `protobuf:"bytes,3,opt,name=response_type,json=responseType"`
+	xxx_hidden_State               *string                `protobuf:"bytes,4,opt,name=state"`
+	xxx_hidden_CodeChallenge       *string                `protobuf:"bytes,5,opt,name=code_challenge,json=codeChallenge"`
+	xxx_hidden_CodeChallengeMethod *string                `protobuf:"bytes,6,opt,name=code_challenge_method,json=codeChallengeMethod"`
+	xxx_hidden_Resource            *string                `protobuf:"bytes,7,opt,name=resource"`
+	XXX_raceDetectHookData         protoimpl.RaceDetectHookData
+	XXX_presence                   [1]uint32
+	unknownFields                  protoimpl.UnknownFields
+	sizeCache                      protoimpl.SizeCache
 }
 
 func (x *AuthorizationRequest) Reset() {
@@ -64,70 +65,251 @@ func (x *AuthorizationRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use AuthorizationRequest.ProtoReflect.Descriptor instead.
-func (*AuthorizationRequest) Descriptor() ([]byte, []int) {
-	return file_dashboard_mcpgrants_v1_mcpgrants_proto_rawDescGZIP(), []int{0}
-}
-
 func (x *AuthorizationRequest) GetClientId() string {
-	if x != nil && x.ClientId != nil {
-		return *x.ClientId
+	if x != nil {
+		if x.xxx_hidden_ClientId != nil {
+			return *x.xxx_hidden_ClientId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *AuthorizationRequest) GetRedirectUri() string {
-	if x != nil && x.RedirectUri != nil {
-		return *x.RedirectUri
+	if x != nil {
+		if x.xxx_hidden_RedirectUri != nil {
+			return *x.xxx_hidden_RedirectUri
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *AuthorizationRequest) GetResponseType() string {
-	if x != nil && x.ResponseType != nil {
-		return *x.ResponseType
+	if x != nil {
+		if x.xxx_hidden_ResponseType != nil {
+			return *x.xxx_hidden_ResponseType
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *AuthorizationRequest) GetState() string {
-	if x != nil && x.State != nil {
-		return *x.State
+	if x != nil {
+		if x.xxx_hidden_State != nil {
+			return *x.xxx_hidden_State
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *AuthorizationRequest) GetCodeChallenge() string {
-	if x != nil && x.CodeChallenge != nil {
-		return *x.CodeChallenge
+	if x != nil {
+		if x.xxx_hidden_CodeChallenge != nil {
+			return *x.xxx_hidden_CodeChallenge
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *AuthorizationRequest) GetCodeChallengeMethod() string {
-	if x != nil && x.CodeChallengeMethod != nil {
-		return *x.CodeChallengeMethod
+	if x != nil {
+		if x.xxx_hidden_CodeChallengeMethod != nil {
+			return *x.xxx_hidden_CodeChallengeMethod
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *AuthorizationRequest) GetResource() string {
-	if x != nil && x.Resource != nil {
-		return *x.Resource
+	if x != nil {
+		if x.xxx_hidden_Resource != nil {
+			return *x.xxx_hidden_Resource
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *AuthorizationRequest) SetClientId(v string) {
+	x.xxx_hidden_ClientId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 7)
+}
+
+func (x *AuthorizationRequest) SetRedirectUri(v string) {
+	x.xxx_hidden_RedirectUri = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 7)
+}
+
+func (x *AuthorizationRequest) SetResponseType(v string) {
+	x.xxx_hidden_ResponseType = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 7)
+}
+
+func (x *AuthorizationRequest) SetState(v string) {
+	x.xxx_hidden_State = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 7)
+}
+
+func (x *AuthorizationRequest) SetCodeChallenge(v string) {
+	x.xxx_hidden_CodeChallenge = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 7)
+}
+
+func (x *AuthorizationRequest) SetCodeChallengeMethod(v string) {
+	x.xxx_hidden_CodeChallengeMethod = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 7)
+}
+
+func (x *AuthorizationRequest) SetResource(v string) {
+	x.xxx_hidden_Resource = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 7)
+}
+
+func (x *AuthorizationRequest) HasClientId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *AuthorizationRequest) HasRedirectUri() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *AuthorizationRequest) HasResponseType() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *AuthorizationRequest) HasState() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *AuthorizationRequest) HasCodeChallenge() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
+func (x *AuthorizationRequest) HasCodeChallengeMethod() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 5)
+}
+
+func (x *AuthorizationRequest) HasResource() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 6)
+}
+
+func (x *AuthorizationRequest) ClearClientId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_ClientId = nil
+}
+
+func (x *AuthorizationRequest) ClearRedirectUri() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_RedirectUri = nil
+}
+
+func (x *AuthorizationRequest) ClearResponseType() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_ResponseType = nil
+}
+
+func (x *AuthorizationRequest) ClearState() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_State = nil
+}
+
+func (x *AuthorizationRequest) ClearCodeChallenge() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_CodeChallenge = nil
+}
+
+func (x *AuthorizationRequest) ClearCodeChallengeMethod() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 5)
+	x.xxx_hidden_CodeChallengeMethod = nil
+}
+
+func (x *AuthorizationRequest) ClearResource() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 6)
+	x.xxx_hidden_Resource = nil
+}
+
+type AuthorizationRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	ClientId            *string
+	RedirectUri         *string
+	ResponseType        *string
+	State               *string
+	CodeChallenge       *string
+	CodeChallengeMethod *string
+	Resource            *string
+}
+
+func (b0 AuthorizationRequest_builder) Build() *AuthorizationRequest {
+	m0 := &AuthorizationRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.ClientId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 7)
+		x.xxx_hidden_ClientId = b.ClientId
+	}
+	if b.RedirectUri != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 7)
+		x.xxx_hidden_RedirectUri = b.RedirectUri
+	}
+	if b.ResponseType != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 7)
+		x.xxx_hidden_ResponseType = b.ResponseType
+	}
+	if b.State != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 7)
+		x.xxx_hidden_State = b.State
+	}
+	if b.CodeChallenge != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 7)
+		x.xxx_hidden_CodeChallenge = b.CodeChallenge
+	}
+	if b.CodeChallengeMethod != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 7)
+		x.xxx_hidden_CodeChallengeMethod = b.CodeChallengeMethod
+	}
+	if b.Resource != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 7)
+		x.xxx_hidden_Resource = b.Resource
+	}
+	return m0
+}
+
 // AuthorizationError is the error detail of MCP_AUTHORIZATION_INVALID.
 type AuthorizationError struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// The OAuth error, such as invalid_request.
-	Error *string `protobuf:"bytes,1,opt,name=error" json:"error,omitempty"`
-	// The client's redirect with the error, the state and iss. Follow it only if it
-	// is https, or http on a loopback host.
-	RedirectUri   *string `protobuf:"bytes,2,opt,name=redirect_uri,json=redirectUri" json:"redirect_uri,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Error       *string                `protobuf:"bytes,1,opt,name=error"`
+	xxx_hidden_RedirectUri *string                `protobuf:"bytes,2,opt,name=redirect_uri,json=redirectUri"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *AuthorizationError) Reset() {
@@ -155,34 +337,96 @@ func (x *AuthorizationError) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use AuthorizationError.ProtoReflect.Descriptor instead.
-func (*AuthorizationError) Descriptor() ([]byte, []int) {
-	return file_dashboard_mcpgrants_v1_mcpgrants_proto_rawDescGZIP(), []int{1}
-}
-
 func (x *AuthorizationError) GetError() string {
-	if x != nil && x.Error != nil {
-		return *x.Error
+	if x != nil {
+		if x.xxx_hidden_Error != nil {
+			return *x.xxx_hidden_Error
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *AuthorizationError) GetRedirectUri() string {
-	if x != nil && x.RedirectUri != nil {
-		return *x.RedirectUri
+	if x != nil {
+		if x.xxx_hidden_RedirectUri != nil {
+			return *x.xxx_hidden_RedirectUri
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *AuthorizationError) SetError(v string) {
+	x.xxx_hidden_Error = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *AuthorizationError) SetRedirectUri(v string) {
+	x.xxx_hidden_RedirectUri = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *AuthorizationError) HasError() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *AuthorizationError) HasRedirectUri() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *AuthorizationError) ClearError() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Error = nil
+}
+
+func (x *AuthorizationError) ClearRedirectUri() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_RedirectUri = nil
+}
+
+type AuthorizationError_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// The OAuth error, such as invalid_request.
+	Error *string
+	// The client's redirect with the error, the state and iss. Follow it only if it
+	// is https, or http on a loopback host.
+	RedirectUri *string
+}
+
+func (b0 AuthorizationError_builder) Build() *AuthorizationError {
+	m0 := &AuthorizationError{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Error != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_Error = b.Error
+	}
+	if b.RedirectUri != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_RedirectUri = b.RedirectUri
+	}
+	return m0
+}
+
 // Project is a project with its org's name.
 type Project struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	Id             *string                `protobuf:"bytes,1,opt,name=id" json:"id,omitempty"`
-	DisplayName    *string                `protobuf:"bytes,2,opt,name=display_name,json=displayName" json:"display_name,omitempty"`
-	OrgId          *string                `protobuf:"bytes,3,opt,name=org_id,json=orgId" json:"org_id,omitempty"`
-	OrgDisplayName *string                `protobuf:"bytes,4,opt,name=org_display_name,json=orgDisplayName" json:"org_display_name,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	state                     protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Id             *string                `protobuf:"bytes,1,opt,name=id"`
+	xxx_hidden_DisplayName    *string                `protobuf:"bytes,2,opt,name=display_name,json=displayName"`
+	xxx_hidden_OrgId          *string                `protobuf:"bytes,3,opt,name=org_id,json=orgId"`
+	xxx_hidden_OrgDisplayName *string                `protobuf:"bytes,4,opt,name=org_display_name,json=orgDisplayName"`
+	XXX_raceDetectHookData    protoimpl.RaceDetectHookData
+	XXX_presence              [1]uint32
+	unknownFields             protoimpl.UnknownFields
+	sizeCache                 protoimpl.SizeCache
 }
 
 func (x *Project) Reset() {
@@ -210,44 +454,151 @@ func (x *Project) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use Project.ProtoReflect.Descriptor instead.
-func (*Project) Descriptor() ([]byte, []int) {
-	return file_dashboard_mcpgrants_v1_mcpgrants_proto_rawDescGZIP(), []int{2}
-}
-
 func (x *Project) GetId() string {
-	if x != nil && x.Id != nil {
-		return *x.Id
+	if x != nil {
+		if x.xxx_hidden_Id != nil {
+			return *x.xxx_hidden_Id
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *Project) GetDisplayName() string {
-	if x != nil && x.DisplayName != nil {
-		return *x.DisplayName
+	if x != nil {
+		if x.xxx_hidden_DisplayName != nil {
+			return *x.xxx_hidden_DisplayName
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *Project) GetOrgId() string {
-	if x != nil && x.OrgId != nil {
-		return *x.OrgId
+	if x != nil {
+		if x.xxx_hidden_OrgId != nil {
+			return *x.xxx_hidden_OrgId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *Project) GetOrgDisplayName() string {
-	if x != nil && x.OrgDisplayName != nil {
-		return *x.OrgDisplayName
+	if x != nil {
+		if x.xxx_hidden_OrgDisplayName != nil {
+			return *x.xxx_hidden_OrgDisplayName
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *Project) SetId(v string) {
+	x.xxx_hidden_Id = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
+}
+
+func (x *Project) SetDisplayName(v string) {
+	x.xxx_hidden_DisplayName = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
+}
+
+func (x *Project) SetOrgId(v string) {
+	x.xxx_hidden_OrgId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+}
+
+func (x *Project) SetOrgDisplayName(v string) {
+	x.xxx_hidden_OrgDisplayName = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 4)
+}
+
+func (x *Project) HasId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *Project) HasDisplayName() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *Project) HasOrgId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *Project) HasOrgDisplayName() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *Project) ClearId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Id = nil
+}
+
+func (x *Project) ClearDisplayName() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_DisplayName = nil
+}
+
+func (x *Project) ClearOrgId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_OrgId = nil
+}
+
+func (x *Project) ClearOrgDisplayName() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_OrgDisplayName = nil
+}
+
+type Project_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Id             *string
+	DisplayName    *string
+	OrgId          *string
+	OrgDisplayName *string
+}
+
+func (b0 Project_builder) Build() *Project {
+	m0 := &Project{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Id != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
+		x.xxx_hidden_Id = b.Id
+	}
+	if b.DisplayName != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
+		x.xxx_hidden_DisplayName = b.DisplayName
+	}
+	if b.OrgId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
+		x.xxx_hidden_OrgId = b.OrgId
+	}
+	if b.OrgDisplayName != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 4)
+		x.xxx_hidden_OrgDisplayName = b.OrgDisplayName
+	}
+	return m0
+}
+
 type DescribeAuthorizationRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Request       *AuthorizationRequest  `protobuf:"bytes,1,opt,name=request" json:"request,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state              protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Request *AuthorizationRequest  `protobuf:"bytes,1,opt,name=request"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *DescribeAuthorizationRequest) Reset() {
@@ -275,39 +626,54 @@ func (x *DescribeAuthorizationRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use DescribeAuthorizationRequest.ProtoReflect.Descriptor instead.
-func (*DescribeAuthorizationRequest) Descriptor() ([]byte, []int) {
-	return file_dashboard_mcpgrants_v1_mcpgrants_proto_rawDescGZIP(), []int{3}
-}
-
 func (x *DescribeAuthorizationRequest) GetRequest() *AuthorizationRequest {
 	if x != nil {
-		return x.Request
+		return x.xxx_hidden_Request
 	}
 	return nil
 }
 
+func (x *DescribeAuthorizationRequest) SetRequest(v *AuthorizationRequest) {
+	x.xxx_hidden_Request = v
+}
+
+func (x *DescribeAuthorizationRequest) HasRequest() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Request != nil
+}
+
+func (x *DescribeAuthorizationRequest) ClearRequest() {
+	x.xxx_hidden_Request = nil
+}
+
+type DescribeAuthorizationRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Request *AuthorizationRequest
+}
+
+func (b0 DescribeAuthorizationRequest_builder) Build() *DescribeAuthorizationRequest {
+	m0 := &DescribeAuthorizationRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Request = b.Request
+	return m0
+}
+
 type DescribeAuthorizationResponse struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// The host of the client_id URL. It names the app, since only the app can serve a
-	// document there.
-	ClientHost *string `protobuf:"bytes,1,opt,name=client_host,json=clientHost" json:"client_host,omitempty"`
-	// The app's own name for itself. Anyone can write any name into their document,
-	// so show it only in small text.
-	ClientName *string `protobuf:"bytes,2,opt,name=client_name,json=clientName" json:"client_name,omitempty"`
-	// Where the browser goes back to. The page must always name it.
-	RedirectHost *string `protobuf:"bytes,3,opt,name=redirect_host,json=redirectHost" json:"redirect_host,omitempty"`
-	// The redirect is on a loopback host, so the app runs on the person's computer,
-	// where any program can claim the port. Warn before Allow.
-	LoopbackRedirect *bool `protobuf:"varint,4,opt,name=loopback_redirect,json=loopbackRedirect" json:"loopback_redirect,omitempty"`
-	// Every live project in every org the person belongs to, with any role. A grant
-	// reads them all, and projects added to those orgs later.
-	Projects []*Project `protobuf:"bytes,5,rep,name=projects" json:"projects,omitempty"`
-	// Where Cancel sends the browser: the redirect with error=access_denied, the
-	// state and iss. Follow it only if it is https, or http on a loopback host.
-	CancelUri     *string `protobuf:"bytes,6,opt,name=cancel_uri,json=cancelUri" json:"cancel_uri,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                       protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_ClientHost       *string                `protobuf:"bytes,1,opt,name=client_host,json=clientHost"`
+	xxx_hidden_ClientName       *string                `protobuf:"bytes,2,opt,name=client_name,json=clientName"`
+	xxx_hidden_RedirectHost     *string                `protobuf:"bytes,3,opt,name=redirect_host,json=redirectHost"`
+	xxx_hidden_LoopbackRedirect bool                   `protobuf:"varint,4,opt,name=loopback_redirect,json=loopbackRedirect"`
+	xxx_hidden_Projects         *[]*Project            `protobuf:"bytes,5,rep,name=projects"`
+	xxx_hidden_CancelUri        *string                `protobuf:"bytes,6,opt,name=cancel_uri,json=cancelUri"`
+	XXX_raceDetectHookData      protoimpl.RaceDetectHookData
+	XXX_presence                [1]uint32
+	unknownFields               protoimpl.UnknownFields
+	sizeCache                   protoimpl.SizeCache
 }
 
 func (x *DescribeAuthorizationResponse) Reset() {
@@ -335,58 +701,206 @@ func (x *DescribeAuthorizationResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use DescribeAuthorizationResponse.ProtoReflect.Descriptor instead.
-func (*DescribeAuthorizationResponse) Descriptor() ([]byte, []int) {
-	return file_dashboard_mcpgrants_v1_mcpgrants_proto_rawDescGZIP(), []int{4}
-}
-
 func (x *DescribeAuthorizationResponse) GetClientHost() string {
-	if x != nil && x.ClientHost != nil {
-		return *x.ClientHost
+	if x != nil {
+		if x.xxx_hidden_ClientHost != nil {
+			return *x.xxx_hidden_ClientHost
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *DescribeAuthorizationResponse) GetClientName() string {
-	if x != nil && x.ClientName != nil {
-		return *x.ClientName
+	if x != nil {
+		if x.xxx_hidden_ClientName != nil {
+			return *x.xxx_hidden_ClientName
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *DescribeAuthorizationResponse) GetRedirectHost() string {
-	if x != nil && x.RedirectHost != nil {
-		return *x.RedirectHost
+	if x != nil {
+		if x.xxx_hidden_RedirectHost != nil {
+			return *x.xxx_hidden_RedirectHost
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *DescribeAuthorizationResponse) GetLoopbackRedirect() bool {
-	if x != nil && x.LoopbackRedirect != nil {
-		return *x.LoopbackRedirect
+	if x != nil {
+		return x.xxx_hidden_LoopbackRedirect
 	}
 	return false
 }
 
 func (x *DescribeAuthorizationResponse) GetProjects() []*Project {
 	if x != nil {
-		return x.Projects
+		if x.xxx_hidden_Projects != nil {
+			return *x.xxx_hidden_Projects
+		}
 	}
 	return nil
 }
 
 func (x *DescribeAuthorizationResponse) GetCancelUri() string {
-	if x != nil && x.CancelUri != nil {
-		return *x.CancelUri
+	if x != nil {
+		if x.xxx_hidden_CancelUri != nil {
+			return *x.xxx_hidden_CancelUri
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *DescribeAuthorizationResponse) SetClientHost(v string) {
+	x.xxx_hidden_ClientHost = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 6)
+}
+
+func (x *DescribeAuthorizationResponse) SetClientName(v string) {
+	x.xxx_hidden_ClientName = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 6)
+}
+
+func (x *DescribeAuthorizationResponse) SetRedirectHost(v string) {
+	x.xxx_hidden_RedirectHost = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 6)
+}
+
+func (x *DescribeAuthorizationResponse) SetLoopbackRedirect(v bool) {
+	x.xxx_hidden_LoopbackRedirect = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 6)
+}
+
+func (x *DescribeAuthorizationResponse) SetProjects(v []*Project) {
+	x.xxx_hidden_Projects = &v
+}
+
+func (x *DescribeAuthorizationResponse) SetCancelUri(v string) {
+	x.xxx_hidden_CancelUri = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 6)
+}
+
+func (x *DescribeAuthorizationResponse) HasClientHost() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *DescribeAuthorizationResponse) HasClientName() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *DescribeAuthorizationResponse) HasRedirectHost() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *DescribeAuthorizationResponse) HasLoopbackRedirect() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *DescribeAuthorizationResponse) HasCancelUri() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 5)
+}
+
+func (x *DescribeAuthorizationResponse) ClearClientHost() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_ClientHost = nil
+}
+
+func (x *DescribeAuthorizationResponse) ClearClientName() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_ClientName = nil
+}
+
+func (x *DescribeAuthorizationResponse) ClearRedirectHost() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_RedirectHost = nil
+}
+
+func (x *DescribeAuthorizationResponse) ClearLoopbackRedirect() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_LoopbackRedirect = false
+}
+
+func (x *DescribeAuthorizationResponse) ClearCancelUri() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 5)
+	x.xxx_hidden_CancelUri = nil
+}
+
+type DescribeAuthorizationResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// The host of the client_id URL. It names the app, since only the app can serve a
+	// document there.
+	ClientHost *string
+	// The app's own name for itself. Anyone can write any name into their document,
+	// so show it only in small text.
+	ClientName *string
+	// Where the browser goes back to. The page must always name it.
+	RedirectHost *string
+	// The redirect is on a loopback host, so the app runs on the person's computer,
+	// where any program can claim the port. Warn before Allow.
+	LoopbackRedirect *bool
+	// Every live project in every org the person belongs to, with any role. A grant
+	// reads them all, and projects added to those orgs later.
+	Projects []*Project
+	// Where Cancel sends the browser: the redirect with error=access_denied, the
+	// state and iss. Follow it only if it is https, or http on a loopback host.
+	CancelUri *string
+}
+
+func (b0 DescribeAuthorizationResponse_builder) Build() *DescribeAuthorizationResponse {
+	m0 := &DescribeAuthorizationResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.ClientHost != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 6)
+		x.xxx_hidden_ClientHost = b.ClientHost
+	}
+	if b.ClientName != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 6)
+		x.xxx_hidden_ClientName = b.ClientName
+	}
+	if b.RedirectHost != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 6)
+		x.xxx_hidden_RedirectHost = b.RedirectHost
+	}
+	if b.LoopbackRedirect != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 6)
+		x.xxx_hidden_LoopbackRedirect = *b.LoopbackRedirect
+	}
+	x.xxx_hidden_Projects = &b.Projects
+	if b.CancelUri != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 6)
+		x.xxx_hidden_CancelUri = b.CancelUri
+	}
+	return m0
+}
+
 type ApproveAuthorizationRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Request       *AuthorizationRequest  `protobuf:"bytes,1,opt,name=request" json:"request,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state              protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Request *AuthorizationRequest  `protobuf:"bytes,1,opt,name=request"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *ApproveAuthorizationRequest) Reset() {
@@ -414,25 +928,49 @@ func (x *ApproveAuthorizationRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ApproveAuthorizationRequest.ProtoReflect.Descriptor instead.
-func (*ApproveAuthorizationRequest) Descriptor() ([]byte, []int) {
-	return file_dashboard_mcpgrants_v1_mcpgrants_proto_rawDescGZIP(), []int{5}
-}
-
 func (x *ApproveAuthorizationRequest) GetRequest() *AuthorizationRequest {
 	if x != nil {
-		return x.Request
+		return x.xxx_hidden_Request
 	}
 	return nil
 }
 
+func (x *ApproveAuthorizationRequest) SetRequest(v *AuthorizationRequest) {
+	x.xxx_hidden_Request = v
+}
+
+func (x *ApproveAuthorizationRequest) HasRequest() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Request != nil
+}
+
+func (x *ApproveAuthorizationRequest) ClearRequest() {
+	x.xxx_hidden_Request = nil
+}
+
+type ApproveAuthorizationRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Request *AuthorizationRequest
+}
+
+func (b0 ApproveAuthorizationRequest_builder) Build() *ApproveAuthorizationRequest {
+	m0 := &ApproveAuthorizationRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Request = b.Request
+	return m0
+}
+
 type ApproveAuthorizationResponse struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Where to send the browser: the redirect with the code, the state and iss.
-	// Follow it only if it is https, or http on a loopback host.
-	RedirectUri   *string `protobuf:"bytes,1,opt,name=redirect_uri,json=redirectUri" json:"redirect_uri,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_RedirectUri *string                `protobuf:"bytes,1,opt,name=redirect_uri,json=redirectUri"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *ApproveAuthorizationResponse) Reset() {
@@ -460,20 +998,54 @@ func (x *ApproveAuthorizationResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ApproveAuthorizationResponse.ProtoReflect.Descriptor instead.
-func (*ApproveAuthorizationResponse) Descriptor() ([]byte, []int) {
-	return file_dashboard_mcpgrants_v1_mcpgrants_proto_rawDescGZIP(), []int{6}
-}
-
 func (x *ApproveAuthorizationResponse) GetRedirectUri() string {
-	if x != nil && x.RedirectUri != nil {
-		return *x.RedirectUri
+	if x != nil {
+		if x.xxx_hidden_RedirectUri != nil {
+			return *x.xxx_hidden_RedirectUri
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *ApproveAuthorizationResponse) SetRedirectUri(v string) {
+	x.xxx_hidden_RedirectUri = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 1)
+}
+
+func (x *ApproveAuthorizationResponse) HasRedirectUri() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *ApproveAuthorizationResponse) ClearRedirectUri() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_RedirectUri = nil
+}
+
+type ApproveAuthorizationResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// Where to send the browser: the redirect with the code, the state and iss.
+	// Follow it only if it is https, or http on a loopback host.
+	RedirectUri *string
+}
+
+func (b0 ApproveAuthorizationResponse_builder) Build() *ApproveAuthorizationResponse {
+	m0 := &ApproveAuthorizationResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.RedirectUri != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 1)
+		x.xxx_hidden_RedirectUri = b.RedirectUri
+	}
+	return m0
+}
+
 type ListGrantsRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state         protoimpl.MessageState `protogen:"opaque.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -503,19 +1075,26 @@ func (x *ListGrantsRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ListGrantsRequest.ProtoReflect.Descriptor instead.
-func (*ListGrantsRequest) Descriptor() ([]byte, []int) {
-	return file_dashboard_mcpgrants_v1_mcpgrants_proto_rawDescGZIP(), []int{7}
+type ListGrantsRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+}
+
+func (b0 ListGrantsRequest_builder) Build() *ListGrantsRequest {
+	m0 := &ListGrantsRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	return m0
 }
 
 type ListGrantsResponse struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// False when this server has OAuth off. Hide Connected apps.
-	OauthEnabled *bool `protobuf:"varint,1,opt,name=oauth_enabled,json=oauthEnabled" json:"oauth_enabled,omitempty"`
-	// Newest first.
-	Grants        []*Grant `protobuf:"bytes,2,rep,name=grants" json:"grants,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                   protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_OauthEnabled bool                   `protobuf:"varint,1,opt,name=oauth_enabled,json=oauthEnabled"`
+	xxx_hidden_Grants       *[]*Grant              `protobuf:"bytes,2,rep,name=grants"`
+	XXX_raceDetectHookData  protoimpl.RaceDetectHookData
+	XXX_presence            [1]uint32
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
 }
 
 func (x *ListGrantsResponse) Reset() {
@@ -543,40 +1122,77 @@ func (x *ListGrantsResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ListGrantsResponse.ProtoReflect.Descriptor instead.
-func (*ListGrantsResponse) Descriptor() ([]byte, []int) {
-	return file_dashboard_mcpgrants_v1_mcpgrants_proto_rawDescGZIP(), []int{8}
-}
-
 func (x *ListGrantsResponse) GetOauthEnabled() bool {
-	if x != nil && x.OauthEnabled != nil {
-		return *x.OauthEnabled
+	if x != nil {
+		return x.xxx_hidden_OauthEnabled
 	}
 	return false
 }
 
 func (x *ListGrantsResponse) GetGrants() []*Grant {
 	if x != nil {
-		return x.Grants
+		if x.xxx_hidden_Grants != nil {
+			return *x.xxx_hidden_Grants
+		}
 	}
 	return nil
 }
 
+func (x *ListGrantsResponse) SetOauthEnabled(v bool) {
+	x.xxx_hidden_OauthEnabled = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *ListGrantsResponse) SetGrants(v []*Grant) {
+	x.xxx_hidden_Grants = &v
+}
+
+func (x *ListGrantsResponse) HasOauthEnabled() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *ListGrantsResponse) ClearOauthEnabled() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_OauthEnabled = false
+}
+
+type ListGrantsResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// False when this server has OAuth off. Hide Connected apps.
+	OauthEnabled *bool
+	// Newest first.
+	Grants []*Grant
+}
+
+func (b0 ListGrantsResponse_builder) Build() *ListGrantsResponse {
+	m0 := &ListGrantsResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.OauthEnabled != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_OauthEnabled = *b.OauthEnabled
+	}
+	x.xxx_hidden_Grants = &b.Grants
+	return m0
+}
+
 // Grant is one connection: one client reading the person's projects as them.
 type Grant struct {
-	state      protoimpl.MessageState `protogen:"open.v1"`
-	Id         *string                `protobuf:"bytes,1,opt,name=id" json:"id,omitempty"`
-	ClientHost *string                `protobuf:"bytes,2,opt,name=client_host,json=clientHost" json:"client_host,omitempty"`
-	// The app's name for itself at approval.
-	ClientName *string                `protobuf:"bytes,3,opt,name=client_name,json=clientName" json:"client_name,omitempty"`
-	CreateTime *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=create_time,json=createTime" json:"create_time,omitempty"`
-	// When the client last got a token.
-	LastUsedTime *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=last_used_time,json=lastUsedTime" json:"last_used_time,omitempty"`
-	// The orgs it reads every project of: those the person joined before they
-	// approved and hasn't left since, oldest first.
-	Orgs          []*Org `protobuf:"bytes,7,rep,name=orgs" json:"orgs,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                   protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Id           *string                `protobuf:"bytes,1,opt,name=id"`
+	xxx_hidden_ClientHost   *string                `protobuf:"bytes,2,opt,name=client_host,json=clientHost"`
+	xxx_hidden_ClientName   *string                `protobuf:"bytes,3,opt,name=client_name,json=clientName"`
+	xxx_hidden_CreateTime   *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=create_time,json=createTime"`
+	xxx_hidden_LastUsedTime *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=last_used_time,json=lastUsedTime"`
+	xxx_hidden_Orgs         *[]*Org                `protobuf:"bytes,7,rep,name=orgs"`
+	XXX_raceDetectHookData  protoimpl.RaceDetectHookData
+	XXX_presence            [1]uint32
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
 }
 
 func (x *Grant) Reset() {
@@ -604,59 +1220,189 @@ func (x *Grant) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use Grant.ProtoReflect.Descriptor instead.
-func (*Grant) Descriptor() ([]byte, []int) {
-	return file_dashboard_mcpgrants_v1_mcpgrants_proto_rawDescGZIP(), []int{9}
-}
-
 func (x *Grant) GetId() string {
-	if x != nil && x.Id != nil {
-		return *x.Id
+	if x != nil {
+		if x.xxx_hidden_Id != nil {
+			return *x.xxx_hidden_Id
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *Grant) GetClientHost() string {
-	if x != nil && x.ClientHost != nil {
-		return *x.ClientHost
+	if x != nil {
+		if x.xxx_hidden_ClientHost != nil {
+			return *x.xxx_hidden_ClientHost
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *Grant) GetClientName() string {
-	if x != nil && x.ClientName != nil {
-		return *x.ClientName
+	if x != nil {
+		if x.xxx_hidden_ClientName != nil {
+			return *x.xxx_hidden_ClientName
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *Grant) GetCreateTime() *timestamppb.Timestamp {
 	if x != nil {
-		return x.CreateTime
+		return x.xxx_hidden_CreateTime
 	}
 	return nil
 }
 
 func (x *Grant) GetLastUsedTime() *timestamppb.Timestamp {
 	if x != nil {
-		return x.LastUsedTime
+		return x.xxx_hidden_LastUsedTime
 	}
 	return nil
 }
 
 func (x *Grant) GetOrgs() []*Org {
 	if x != nil {
-		return x.Orgs
+		if x.xxx_hidden_Orgs != nil {
+			return *x.xxx_hidden_Orgs
+		}
 	}
 	return nil
 }
 
+func (x *Grant) SetId(v string) {
+	x.xxx_hidden_Id = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 6)
+}
+
+func (x *Grant) SetClientHost(v string) {
+	x.xxx_hidden_ClientHost = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 6)
+}
+
+func (x *Grant) SetClientName(v string) {
+	x.xxx_hidden_ClientName = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 6)
+}
+
+func (x *Grant) SetCreateTime(v *timestamppb.Timestamp) {
+	x.xxx_hidden_CreateTime = v
+}
+
+func (x *Grant) SetLastUsedTime(v *timestamppb.Timestamp) {
+	x.xxx_hidden_LastUsedTime = v
+}
+
+func (x *Grant) SetOrgs(v []*Org) {
+	x.xxx_hidden_Orgs = &v
+}
+
+func (x *Grant) HasId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *Grant) HasClientHost() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *Grant) HasClientName() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *Grant) HasCreateTime() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_CreateTime != nil
+}
+
+func (x *Grant) HasLastUsedTime() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_LastUsedTime != nil
+}
+
+func (x *Grant) ClearId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Id = nil
+}
+
+func (x *Grant) ClearClientHost() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_ClientHost = nil
+}
+
+func (x *Grant) ClearClientName() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_ClientName = nil
+}
+
+func (x *Grant) ClearCreateTime() {
+	x.xxx_hidden_CreateTime = nil
+}
+
+func (x *Grant) ClearLastUsedTime() {
+	x.xxx_hidden_LastUsedTime = nil
+}
+
+type Grant_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Id         *string
+	ClientHost *string
+	// The app's name for itself at approval.
+	ClientName *string
+	CreateTime *timestamppb.Timestamp
+	// When the client last got a token.
+	LastUsedTime *timestamppb.Timestamp
+	// The orgs it reads every project of: those the person joined before they
+	// approved and hasn't left since, oldest first.
+	Orgs []*Org
+}
+
+func (b0 Grant_builder) Build() *Grant {
+	m0 := &Grant{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Id != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 6)
+		x.xxx_hidden_Id = b.Id
+	}
+	if b.ClientHost != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 6)
+		x.xxx_hidden_ClientHost = b.ClientHost
+	}
+	if b.ClientName != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 6)
+		x.xxx_hidden_ClientName = b.ClientName
+	}
+	x.xxx_hidden_CreateTime = b.CreateTime
+	x.xxx_hidden_LastUsedTime = b.LastUsedTime
+	x.xxx_hidden_Orgs = &b.Orgs
+	return m0
+}
+
 type Org struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            *string                `protobuf:"bytes,1,opt,name=id" json:"id,omitempty"`
-	DisplayName   *string                `protobuf:"bytes,2,opt,name=display_name,json=displayName" json:"display_name,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Id          *string                `protobuf:"bytes,1,opt,name=id"`
+	xxx_hidden_DisplayName *string                `protobuf:"bytes,2,opt,name=display_name,json=displayName"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *Org) Reset() {
@@ -684,30 +1430,89 @@ func (x *Org) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use Org.ProtoReflect.Descriptor instead.
-func (*Org) Descriptor() ([]byte, []int) {
-	return file_dashboard_mcpgrants_v1_mcpgrants_proto_rawDescGZIP(), []int{10}
-}
-
 func (x *Org) GetId() string {
-	if x != nil && x.Id != nil {
-		return *x.Id
+	if x != nil {
+		if x.xxx_hidden_Id != nil {
+			return *x.xxx_hidden_Id
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *Org) GetDisplayName() string {
-	if x != nil && x.DisplayName != nil {
-		return *x.DisplayName
+	if x != nil {
+		if x.xxx_hidden_DisplayName != nil {
+			return *x.xxx_hidden_DisplayName
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *Org) SetId(v string) {
+	x.xxx_hidden_Id = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *Org) SetDisplayName(v string) {
+	x.xxx_hidden_DisplayName = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *Org) HasId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *Org) HasDisplayName() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *Org) ClearId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Id = nil
+}
+
+func (x *Org) ClearDisplayName() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_DisplayName = nil
+}
+
+type Org_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Id          *string
+	DisplayName *string
+}
+
+func (b0 Org_builder) Build() *Org {
+	m0 := &Org{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Id != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_Id = b.Id
+	}
+	if b.DisplayName != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_DisplayName = b.DisplayName
+	}
+	return m0
+}
+
 type RevokeGrantRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	GrantId       *string                `protobuf:"bytes,1,opt,name=grant_id,json=grantId" json:"grant_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_GrantId     *string                `protobuf:"bytes,1,opt,name=grant_id,json=grantId"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *RevokeGrantRequest) Reset() {
@@ -735,20 +1540,52 @@ func (x *RevokeGrantRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use RevokeGrantRequest.ProtoReflect.Descriptor instead.
-func (*RevokeGrantRequest) Descriptor() ([]byte, []int) {
-	return file_dashboard_mcpgrants_v1_mcpgrants_proto_rawDescGZIP(), []int{11}
-}
-
 func (x *RevokeGrantRequest) GetGrantId() string {
-	if x != nil && x.GrantId != nil {
-		return *x.GrantId
+	if x != nil {
+		if x.xxx_hidden_GrantId != nil {
+			return *x.xxx_hidden_GrantId
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *RevokeGrantRequest) SetGrantId(v string) {
+	x.xxx_hidden_GrantId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 1)
+}
+
+func (x *RevokeGrantRequest) HasGrantId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *RevokeGrantRequest) ClearGrantId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_GrantId = nil
+}
+
+type RevokeGrantRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	GrantId *string
+}
+
+func (b0 RevokeGrantRequest_builder) Build() *RevokeGrantRequest {
+	m0 := &RevokeGrantRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.GrantId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 1)
+		x.xxx_hidden_GrantId = b.GrantId
+	}
+	return m0
+}
+
 type RevokeGrantResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state         protoimpl.MessageState `protogen:"opaque.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -778,16 +1615,23 @@ func (x *RevokeGrantResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use RevokeGrantResponse.ProtoReflect.Descriptor instead.
-func (*RevokeGrantResponse) Descriptor() ([]byte, []int) {
-	return file_dashboard_mcpgrants_v1_mcpgrants_proto_rawDescGZIP(), []int{12}
+type RevokeGrantResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+}
+
+func (b0 RevokeGrantResponse_builder) Build() *RevokeGrantResponse {
+	m0 := &RevokeGrantResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	return m0
 }
 
 var File_dashboard_mcpgrants_v1_mcpgrants_proto protoreflect.FileDescriptor
 
 const file_dashboard_mcpgrants_v1_mcpgrants_proto_rawDesc = "" +
 	"\n" +
-	"&dashboard/mcpgrants/v1/mcpgrants.proto\x12\x16dashboard.mcpgrants.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xcc\x02\n" +
+	"&dashboard/mcpgrants/v1/mcpgrants.proto\x12\x16dashboard.mcpgrants.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xce\x02\n" +
 	"\x14AuthorizationRequest\x12%\n" +
 	"\tclient_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\x18\x80\x10R\bclientId\x12+\n" +
 	"\fredirect_uri\x18\x02 \x01(\tB\b\xbaH\x05r\x03\x18\x80\x10R\vredirectUri\x12,\n" +
@@ -795,17 +1639,17 @@ const file_dashboard_mcpgrants_v1_mcpgrants_proto_rawDesc = "" +
 	"\x05state\x18\x04 \x01(\tB\b\xbaH\x05r\x03\x18\x80 R\x05state\x12/\n" +
 	"\x0ecode_challenge\x18\x05 \x01(\tB\b\xbaH\x05r\x03\x18\x80\x01R\rcodeChallenge\x12;\n" +
 	"\x15code_challenge_method\x18\x06 \x01(\tB\a\xbaH\x04r\x02\x18@R\x13codeChallengeMethod\x12$\n" +
-	"\bresource\x18\a \x01(\tB\b\xbaH\x05r\x03\x18\x80\x10R\bresource\"M\n" +
+	"\bresource\x18\a \x01(\tB\b\xbaH\x05r\x03\x18\x80\x10R\bresourceX\x02\"O\n" +
 	"\x12AuthorizationError\x12\x14\n" +
 	"\x05error\x18\x01 \x01(\tR\x05error\x12!\n" +
-	"\fredirect_uri\x18\x02 \x01(\tR\vredirectUri\"}\n" +
+	"\fredirect_uri\x18\x02 \x01(\tR\vredirectUriX\x02\"\x7f\n" +
 	"\aProject\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12!\n" +
 	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\x12\x15\n" +
 	"\x06org_id\x18\x03 \x01(\tR\x05orgId\x12(\n" +
-	"\x10org_display_name\x18\x04 \x01(\tR\x0eorgDisplayName\"f\n" +
+	"\x10org_display_name\x18\x04 \x01(\tR\x0eorgDisplayNameX\x02\"h\n" +
 	"\x1cDescribeAuthorizationRequest\x12F\n" +
-	"\arequest\x18\x01 \x01(\v2,.dashboard.mcpgrants.v1.AuthorizationRequestR\arequest\"\x8f\x02\n" +
+	"\arequest\x18\x01 \x01(\v2,.dashboard.mcpgrants.v1.AuthorizationRequestR\arequestX\x02\"\x91\x02\n" +
 	"\x1dDescribeAuthorizationResponse\x12\x1f\n" +
 	"\vclient_host\x18\x01 \x01(\tR\n" +
 	"clientHost\x12\x1f\n" +
@@ -815,16 +1659,16 @@ const file_dashboard_mcpgrants_v1_mcpgrants_proto_rawDesc = "" +
 	"\x11loopback_redirect\x18\x04 \x01(\bR\x10loopbackRedirect\x12;\n" +
 	"\bprojects\x18\x05 \x03(\v2\x1f.dashboard.mcpgrants.v1.ProjectR\bprojects\x12\x1d\n" +
 	"\n" +
-	"cancel_uri\x18\x06 \x01(\tR\tcancelUri\"w\n" +
+	"cancel_uri\x18\x06 \x01(\tR\tcancelUriX\x02\"y\n" +
 	"\x1bApproveAuthorizationRequest\x12F\n" +
 	"\arequest\x18\x01 \x01(\v2,.dashboard.mcpgrants.v1.AuthorizationRequestR\arequestJ\x04\b\x02\x10\x03R\n" +
-	"project_id\"A\n" +
+	"project_idX\x02\"C\n" +
 	"\x1cApproveAuthorizationResponse\x12!\n" +
-	"\fredirect_uri\x18\x01 \x01(\tR\vredirectUri\"\x13\n" +
-	"\x11ListGrantsRequest\"p\n" +
+	"\fredirect_uri\x18\x01 \x01(\tR\vredirectUriX\x02\"\x15\n" +
+	"\x11ListGrantsRequestX\x02\"r\n" +
 	"\x12ListGrantsResponse\x12#\n" +
 	"\roauth_enabled\x18\x01 \x01(\bR\foauthEnabled\x125\n" +
-	"\x06grants\x18\x02 \x03(\v2\x1d.dashboard.mcpgrants.v1.GrantR\x06grants\"\x98\x02\n" +
+	"\x06grants\x18\x02 \x03(\v2\x1d.dashboard.mcpgrants.v1.GrantR\x06grantsX\x02\"\x9a\x02\n" +
 	"\x05Grant\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1f\n" +
 	"\vclient_host\x18\x02 \x01(\tR\n" +
@@ -834,31 +1678,19 @@ const file_dashboard_mcpgrants_v1_mcpgrants_proto_rawDesc = "" +
 	"\vcreate_time\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"createTime\x12@\n" +
 	"\x0elast_used_time\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\flastUsedTime\x12/\n" +
-	"\x04orgs\x18\a \x03(\v2\x1b.dashboard.mcpgrants.v1.OrgR\x04orgsJ\x04\b\x04\x10\x05R\aproject\"8\n" +
+	"\x04orgs\x18\a \x03(\v2\x1b.dashboard.mcpgrants.v1.OrgR\x04orgsJ\x04\b\x04\x10\x05R\aprojectX\x02\":\n" +
 	"\x03Org\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12!\n" +
-	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\"<\n" +
+	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayNameX\x02\">\n" +
 	"\x12RevokeGrantRequest\x12&\n" +
-	"\bgrant_id\x18\x01 \x01(\tB\v\xbaH\b\xc8\x01\x01r\x03\x98\x01\x14R\agrantId\"\x15\n" +
-	"\x13RevokeGrantResponse2\xf2\x03\n" +
+	"\bgrant_id\x18\x01 \x01(\tB\v\xbaH\b\xc8\x01\x01r\x03\x98\x01\x14R\agrantIdX\x02\"\x17\n" +
+	"\x13RevokeGrantResponseX\x022\xf2\x03\n" +
 	"\x10MCPGrantsService\x12\x86\x01\n" +
 	"\x15DescribeAuthorization\x124.dashboard.mcpgrants.v1.DescribeAuthorizationRequest\x1a5.dashboard.mcpgrants.v1.DescribeAuthorizationResponse\"\x00\x12\x83\x01\n" +
 	"\x14ApproveAuthorization\x123.dashboard.mcpgrants.v1.ApproveAuthorizationRequest\x1a4.dashboard.mcpgrants.v1.ApproveAuthorizationResponse\"\x00\x12e\n" +
 	"\n" +
 	"ListGrants\x12).dashboard.mcpgrants.v1.ListGrantsRequest\x1a*.dashboard.mcpgrants.v1.ListGrantsResponse\"\x00\x12h\n" +
-	"\vRevokeGrant\x12*.dashboard.mcpgrants.v1.RevokeGrantRequest\x1a+.dashboard.mcpgrants.v1.RevokeGrantResponse\"\x00BMZKgithub.com/pug-sh/pug/internal/gen/proto/dashboard/mcpgrants/v1;mcpgrantsv1b\beditionsp\xe8\a"
-
-var (
-	file_dashboard_mcpgrants_v1_mcpgrants_proto_rawDescOnce sync.Once
-	file_dashboard_mcpgrants_v1_mcpgrants_proto_rawDescData []byte
-)
-
-func file_dashboard_mcpgrants_v1_mcpgrants_proto_rawDescGZIP() []byte {
-	file_dashboard_mcpgrants_v1_mcpgrants_proto_rawDescOnce.Do(func() {
-		file_dashboard_mcpgrants_v1_mcpgrants_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_dashboard_mcpgrants_v1_mcpgrants_proto_rawDesc), len(file_dashboard_mcpgrants_v1_mcpgrants_proto_rawDesc)))
-	})
-	return file_dashboard_mcpgrants_v1_mcpgrants_proto_rawDescData
-}
+	"\vRevokeGrant\x12*.dashboard.mcpgrants.v1.RevokeGrantRequest\x1a+.dashboard.mcpgrants.v1.RevokeGrantResponse\"\x00BWZKgithub.com/pug-sh/pug/internal/gen/proto/dashboard/mcpgrants/v1;mcpgrantsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_dashboard_mcpgrants_v1_mcpgrants_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
 var file_dashboard_mcpgrants_v1_mcpgrants_proto_goTypes = []any{

@@ -10,7 +10,6 @@ import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
-	sync "sync"
 	unsafe "unsafe"
 )
 
@@ -22,15 +21,17 @@ const (
 )
 
 type InviteSentProperties struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	InviteId      *string                `protobuf:"bytes,1,opt,name=invite_id,json=inviteId" json:"invite_id,omitempty"`
-	WorkspaceId   *string                `protobuf:"bytes,2,opt,name=workspace_id,json=workspaceId" json:"workspace_id,omitempty"`
-	InviterId     *string                `protobuf:"bytes,3,opt,name=inviter_id,json=inviterId" json:"inviter_id,omitempty"`
-	InviteeId     *string                `protobuf:"bytes,4,opt,name=invitee_id,json=inviteeId" json:"invitee_id,omitempty"`
-	InviteeEmail  *string                `protobuf:"bytes,5,opt,name=invitee_email,json=inviteeEmail" json:"invitee_email,omitempty"`
-	Role          *string                `protobuf:"bytes,6,opt,name=role" json:"role,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                   protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_InviteId     *string                `protobuf:"bytes,1,opt,name=invite_id,json=inviteId"`
+	xxx_hidden_WorkspaceId  *string                `protobuf:"bytes,2,opt,name=workspace_id,json=workspaceId"`
+	xxx_hidden_InviterId    *string                `protobuf:"bytes,3,opt,name=inviter_id,json=inviterId"`
+	xxx_hidden_InviteeId    *string                `protobuf:"bytes,4,opt,name=invitee_id,json=inviteeId"`
+	xxx_hidden_InviteeEmail *string                `protobuf:"bytes,5,opt,name=invitee_email,json=inviteeEmail"`
+	xxx_hidden_Role         *string                `protobuf:"bytes,6,opt,name=role"`
+	XXX_raceDetectHookData  protoimpl.RaceDetectHookData
+	XXX_presence            [1]uint32
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
 }
 
 func (x *InviteSentProperties) Reset() {
@@ -58,63 +59,222 @@ func (x *InviteSentProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use InviteSentProperties.ProtoReflect.Descriptor instead.
-func (*InviteSentProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_invitation_events_proto_rawDescGZIP(), []int{0}
-}
-
 func (x *InviteSentProperties) GetInviteId() string {
-	if x != nil && x.InviteId != nil {
-		return *x.InviteId
+	if x != nil {
+		if x.xxx_hidden_InviteId != nil {
+			return *x.xxx_hidden_InviteId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *InviteSentProperties) GetWorkspaceId() string {
-	if x != nil && x.WorkspaceId != nil {
-		return *x.WorkspaceId
+	if x != nil {
+		if x.xxx_hidden_WorkspaceId != nil {
+			return *x.xxx_hidden_WorkspaceId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *InviteSentProperties) GetInviterId() string {
-	if x != nil && x.InviterId != nil {
-		return *x.InviterId
+	if x != nil {
+		if x.xxx_hidden_InviterId != nil {
+			return *x.xxx_hidden_InviterId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *InviteSentProperties) GetInviteeId() string {
-	if x != nil && x.InviteeId != nil {
-		return *x.InviteeId
+	if x != nil {
+		if x.xxx_hidden_InviteeId != nil {
+			return *x.xxx_hidden_InviteeId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *InviteSentProperties) GetInviteeEmail() string {
-	if x != nil && x.InviteeEmail != nil {
-		return *x.InviteeEmail
+	if x != nil {
+		if x.xxx_hidden_InviteeEmail != nil {
+			return *x.xxx_hidden_InviteeEmail
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *InviteSentProperties) GetRole() string {
-	if x != nil && x.Role != nil {
-		return *x.Role
+	if x != nil {
+		if x.xxx_hidden_Role != nil {
+			return *x.xxx_hidden_Role
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *InviteSentProperties) SetInviteId(v string) {
+	x.xxx_hidden_InviteId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 6)
+}
+
+func (x *InviteSentProperties) SetWorkspaceId(v string) {
+	x.xxx_hidden_WorkspaceId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 6)
+}
+
+func (x *InviteSentProperties) SetInviterId(v string) {
+	x.xxx_hidden_InviterId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 6)
+}
+
+func (x *InviteSentProperties) SetInviteeId(v string) {
+	x.xxx_hidden_InviteeId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 6)
+}
+
+func (x *InviteSentProperties) SetInviteeEmail(v string) {
+	x.xxx_hidden_InviteeEmail = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 6)
+}
+
+func (x *InviteSentProperties) SetRole(v string) {
+	x.xxx_hidden_Role = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 6)
+}
+
+func (x *InviteSentProperties) HasInviteId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *InviteSentProperties) HasWorkspaceId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *InviteSentProperties) HasInviterId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *InviteSentProperties) HasInviteeId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *InviteSentProperties) HasInviteeEmail() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
+func (x *InviteSentProperties) HasRole() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 5)
+}
+
+func (x *InviteSentProperties) ClearInviteId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_InviteId = nil
+}
+
+func (x *InviteSentProperties) ClearWorkspaceId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_WorkspaceId = nil
+}
+
+func (x *InviteSentProperties) ClearInviterId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_InviterId = nil
+}
+
+func (x *InviteSentProperties) ClearInviteeId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_InviteeId = nil
+}
+
+func (x *InviteSentProperties) ClearInviteeEmail() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_InviteeEmail = nil
+}
+
+func (x *InviteSentProperties) ClearRole() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 5)
+	x.xxx_hidden_Role = nil
+}
+
+type InviteSentProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	InviteId     *string
+	WorkspaceId  *string
+	InviterId    *string
+	InviteeId    *string
+	InviteeEmail *string
+	Role         *string
+}
+
+func (b0 InviteSentProperties_builder) Build() *InviteSentProperties {
+	m0 := &InviteSentProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.InviteId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 6)
+		x.xxx_hidden_InviteId = b.InviteId
+	}
+	if b.WorkspaceId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 6)
+		x.xxx_hidden_WorkspaceId = b.WorkspaceId
+	}
+	if b.InviterId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 6)
+		x.xxx_hidden_InviterId = b.InviterId
+	}
+	if b.InviteeId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 6)
+		x.xxx_hidden_InviteeId = b.InviteeId
+	}
+	if b.InviteeEmail != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 6)
+		x.xxx_hidden_InviteeEmail = b.InviteeEmail
+	}
+	if b.Role != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 6)
+		x.xxx_hidden_Role = b.Role
+	}
+	return m0
+}
+
 type InviteAcceptedProperties struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	InviteId      *string                `protobuf:"bytes,1,opt,name=invite_id,json=inviteId" json:"invite_id,omitempty"`
-	WorkspaceId   *string                `protobuf:"bytes,2,opt,name=workspace_id,json=workspaceId" json:"workspace_id,omitempty"`
-	InviterId     *string                `protobuf:"bytes,3,opt,name=inviter_id,json=inviterId" json:"inviter_id,omitempty"`
-	InviteeId     *string                `protobuf:"bytes,4,opt,name=invitee_id,json=inviteeId" json:"invitee_id,omitempty"`
-	InviteeEmail  *string                `protobuf:"bytes,5,opt,name=invitee_email,json=inviteeEmail" json:"invitee_email,omitempty"`
-	Role          *string                `protobuf:"bytes,6,opt,name=role" json:"role,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                   protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_InviteId     *string                `protobuf:"bytes,1,opt,name=invite_id,json=inviteId"`
+	xxx_hidden_WorkspaceId  *string                `protobuf:"bytes,2,opt,name=workspace_id,json=workspaceId"`
+	xxx_hidden_InviterId    *string                `protobuf:"bytes,3,opt,name=inviter_id,json=inviterId"`
+	xxx_hidden_InviteeId    *string                `protobuf:"bytes,4,opt,name=invitee_id,json=inviteeId"`
+	xxx_hidden_InviteeEmail *string                `protobuf:"bytes,5,opt,name=invitee_email,json=inviteeEmail"`
+	xxx_hidden_Role         *string                `protobuf:"bytes,6,opt,name=role"`
+	XXX_raceDetectHookData  protoimpl.RaceDetectHookData
+	XXX_presence            [1]uint32
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
 }
 
 func (x *InviteAcceptedProperties) Reset() {
@@ -142,51 +302,208 @@ func (x *InviteAcceptedProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use InviteAcceptedProperties.ProtoReflect.Descriptor instead.
-func (*InviteAcceptedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_invitation_events_proto_rawDescGZIP(), []int{1}
-}
-
 func (x *InviteAcceptedProperties) GetInviteId() string {
-	if x != nil && x.InviteId != nil {
-		return *x.InviteId
+	if x != nil {
+		if x.xxx_hidden_InviteId != nil {
+			return *x.xxx_hidden_InviteId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *InviteAcceptedProperties) GetWorkspaceId() string {
-	if x != nil && x.WorkspaceId != nil {
-		return *x.WorkspaceId
+	if x != nil {
+		if x.xxx_hidden_WorkspaceId != nil {
+			return *x.xxx_hidden_WorkspaceId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *InviteAcceptedProperties) GetInviterId() string {
-	if x != nil && x.InviterId != nil {
-		return *x.InviterId
+	if x != nil {
+		if x.xxx_hidden_InviterId != nil {
+			return *x.xxx_hidden_InviterId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *InviteAcceptedProperties) GetInviteeId() string {
-	if x != nil && x.InviteeId != nil {
-		return *x.InviteeId
+	if x != nil {
+		if x.xxx_hidden_InviteeId != nil {
+			return *x.xxx_hidden_InviteeId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *InviteAcceptedProperties) GetInviteeEmail() string {
-	if x != nil && x.InviteeEmail != nil {
-		return *x.InviteeEmail
+	if x != nil {
+		if x.xxx_hidden_InviteeEmail != nil {
+			return *x.xxx_hidden_InviteeEmail
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *InviteAcceptedProperties) GetRole() string {
-	if x != nil && x.Role != nil {
-		return *x.Role
+	if x != nil {
+		if x.xxx_hidden_Role != nil {
+			return *x.xxx_hidden_Role
+		}
+		return ""
 	}
 	return ""
+}
+
+func (x *InviteAcceptedProperties) SetInviteId(v string) {
+	x.xxx_hidden_InviteId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 6)
+}
+
+func (x *InviteAcceptedProperties) SetWorkspaceId(v string) {
+	x.xxx_hidden_WorkspaceId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 6)
+}
+
+func (x *InviteAcceptedProperties) SetInviterId(v string) {
+	x.xxx_hidden_InviterId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 6)
+}
+
+func (x *InviteAcceptedProperties) SetInviteeId(v string) {
+	x.xxx_hidden_InviteeId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 6)
+}
+
+func (x *InviteAcceptedProperties) SetInviteeEmail(v string) {
+	x.xxx_hidden_InviteeEmail = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 6)
+}
+
+func (x *InviteAcceptedProperties) SetRole(v string) {
+	x.xxx_hidden_Role = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 6)
+}
+
+func (x *InviteAcceptedProperties) HasInviteId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *InviteAcceptedProperties) HasWorkspaceId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *InviteAcceptedProperties) HasInviterId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *InviteAcceptedProperties) HasInviteeId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *InviteAcceptedProperties) HasInviteeEmail() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
+func (x *InviteAcceptedProperties) HasRole() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 5)
+}
+
+func (x *InviteAcceptedProperties) ClearInviteId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_InviteId = nil
+}
+
+func (x *InviteAcceptedProperties) ClearWorkspaceId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_WorkspaceId = nil
+}
+
+func (x *InviteAcceptedProperties) ClearInviterId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_InviterId = nil
+}
+
+func (x *InviteAcceptedProperties) ClearInviteeId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_InviteeId = nil
+}
+
+func (x *InviteAcceptedProperties) ClearInviteeEmail() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_InviteeEmail = nil
+}
+
+func (x *InviteAcceptedProperties) ClearRole() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 5)
+	x.xxx_hidden_Role = nil
+}
+
+type InviteAcceptedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	InviteId     *string
+	WorkspaceId  *string
+	InviterId    *string
+	InviteeId    *string
+	InviteeEmail *string
+	Role         *string
+}
+
+func (b0 InviteAcceptedProperties_builder) Build() *InviteAcceptedProperties {
+	m0 := &InviteAcceptedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.InviteId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 6)
+		x.xxx_hidden_InviteId = b.InviteId
+	}
+	if b.WorkspaceId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 6)
+		x.xxx_hidden_WorkspaceId = b.WorkspaceId
+	}
+	if b.InviterId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 6)
+		x.xxx_hidden_InviterId = b.InviterId
+	}
+	if b.InviteeId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 6)
+		x.xxx_hidden_InviteeId = b.InviteeId
+	}
+	if b.InviteeEmail != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 6)
+		x.xxx_hidden_InviteeEmail = b.InviteeEmail
+	}
+	if b.Role != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 6)
+		x.xxx_hidden_Role = b.Role
+	}
+	return m0
 }
 
 var File_common_events_v1_invitation_events_proto protoreflect.FileDescriptor
@@ -211,19 +528,7 @@ const file_common_events_v1_invitation_events_proto_rawDesc = "" +
 	"\n" +
 	"invitee_id\x18\x04 \x01(\tR\tinviteeId\x12)\n" +
 	"\rinvitee_email\x18\x05 \x01(\tB\x04\x88\xb5\x18\x01R\finviteeEmail\x12\x12\n" +
-	"\x04role\x18\x06 \x01(\tR\x04role:\x13\x82\xb5\x18\x0finvite_acceptedBJZHgithub.com/pug-sh/pug/internal/gen/proto/common/events/v1;commoneventsv1b\beditionsp\xe8\a"
-
-var (
-	file_common_events_v1_invitation_events_proto_rawDescOnce sync.Once
-	file_common_events_v1_invitation_events_proto_rawDescData []byte
-)
-
-func file_common_events_v1_invitation_events_proto_rawDescGZIP() []byte {
-	file_common_events_v1_invitation_events_proto_rawDescOnce.Do(func() {
-		file_common_events_v1_invitation_events_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_common_events_v1_invitation_events_proto_rawDesc), len(file_common_events_v1_invitation_events_proto_rawDesc)))
-	})
-	return file_common_events_v1_invitation_events_proto_rawDescData
-}
+	"\x04role\x18\x06 \x01(\tR\x04role:\x13\x82\xb5\x18\x0finvite_acceptedBTZHgithub.com/pug-sh/pug/internal/gen/proto/common/events/v1;commoneventsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_common_events_v1_invitation_events_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
 var file_common_events_v1_invitation_events_proto_goTypes = []any{

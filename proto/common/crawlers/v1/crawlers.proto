@@ -1,7 +1,13 @@
-edition = "2023";
+edition = "2024";
 package common.crawlers.v1;
 
 import "google/protobuf/descriptor.proto";
+import option "google/protobuf/cpp_features.proto";
+
+option features.default_symbol_visibility = STRICT;
+option features.enforce_naming_style = STYLE2026;
+option features.(pb.cpp).string_type = STRING;
+option features.(pb.cpp).enum_name_uses_string_view = false;
 
 option go_package = "github.com/pug-sh/pug/internal/gen/proto/common/crawlers/v1;commoncrawlersv1";
 
@@ -10,7 +16,7 @@ option go_package = "github.com/pug-sh/pug/internal/gen/proto/common/crawlers/v1
 // deleting a row, so retire one with deprecated = true.
 
 // Category is why a crawler fetches a page.
-enum Category {
+export enum Category {
   CATEGORY_UNSPECIFIED = 0;
   // Fetched live because a person asked an AI product or assistant.
   CATEGORY_ANSWERS = 1;
@@ -38,7 +44,7 @@ extend google.protobuf.EnumValueOptions {
   repeated string listed_by = 50005;
 }
 
-enum Crawler {
+export enum Crawler {
   CRAWLER_UNSPECIFIED = 0;
 
   CRAWLER_CHATGPT_USER = 1 [

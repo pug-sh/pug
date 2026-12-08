@@ -21,9 +21,9 @@ func coreKindToProto(k email.ProviderKind) (orgemailprovidersv1.OrgEmailProvider
 }
 
 func configFromSetRequest(req *orgemailprovidersv1.SetRequest) (email.ProviderKind, any, error) {
-	switch c := req.Config.(type) {
-	case *orgemailprovidersv1.SetRequest_Smtp:
-		smtp := c.Smtp
+	switch req.WhichConfig() {
+	case orgemailprovidersv1.SetRequest_Smtp_case:
+		smtp := req.GetSmtp()
 		return email.ProviderKindSMTP, email.SMTPConfig{
 			Host:     smtp.GetHost(),
 			Port:     int(smtp.GetPort()),
@@ -31,11 +31,11 @@ func configFromSetRequest(req *orgemailprovidersv1.SetRequest) (email.ProviderKi
 			Password: smtp.GetPassword(),
 			UseTLS:   smtp.GetUseTls(),
 		}, nil
-	case *orgemailprovidersv1.SetRequest_Resend:
-		return email.ProviderKindResend, email.ResendConfig{APIKey: c.Resend.GetApiKey()}, nil
-	default:
-		return "", nil, errors.New("config oneof is required")
+	case orgemailprovidersv1.SetRequest_Resend_case:
+		return email.ProviderKindResend, email.ResendConfig{APIKey: req.GetResend().GetApiKey()}, nil
+	case orgemailprovidersv1.SetRequest_Config_not_set_case:
 	}
+	return "", nil, errors.New("config oneof is required")
 }
 
 // redactPlaintext returns a display string that exposes shape but no secrets.

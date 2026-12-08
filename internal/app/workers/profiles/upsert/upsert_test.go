@@ -21,15 +21,15 @@ func TestHandleUpsert_ValidationRejectsMissingFields(t *testing.T) {
 	}{
 		{
 			name: "empty profile_id",
-			msg: &workerprofilesv1.ProfileUpsertMessage{
+			msg: workerprofilesv1.ProfileUpsertMessage_builder{
 				ProjectId: proto.String("proj1"),
-			},
+			}.Build(),
 		},
 		{
 			name: "empty project_id",
-			msg: &workerprofilesv1.ProfileUpsertMessage{
+			msg: workerprofilesv1.ProfileUpsertMessage_builder{
 				ProfileId: proto.String("p1"),
-			},
+			}.Build(),
 		},
 	}
 
@@ -63,7 +63,7 @@ func TestHandleUpsert_ValidationRejectsCorruptData(t *testing.T) {
 
 // TestHandleUpsert_InsertsProfileIntoClickHouse drives the handler against a
 // real ClickHouse so the shared ProfilesInsertStmt column list is exercised
-// end-to-end (PrepareBatch → Append → Send) against the live profiles schema.
+// end-to-end (PrepareBatch, Append, then Send) against the live profiles schema.
 // Any drift between the const and the table would surface here as an insert
 // error rather than silently in production.
 func TestHandleUpsert_InsertsProfileIntoClickHouse(t *testing.T) {
@@ -85,14 +85,14 @@ func TestHandleUpsert_InsertsProfileIntoClickHouse(t *testing.T) {
 	}
 	now := time.Now().UTC().Truncate(time.Millisecond)
 
-	data, err := proto.Marshal(&workerprofilesv1.ProfileUpsertMessage{
+	data, err := proto.Marshal(workerprofilesv1.ProfileUpsertMessage_builder{
 		ProfileId:  proto.String(profileID),
 		ProjectId:  proto.String(projectID),
 		ExternalId: proto.String(externalID),
 		Properties: props,
 		CreateTime: timestamppb.New(now),
 		UpdateTime: timestamppb.New(now),
-	})
+	}.Build())
 	if err != nil {
 		t.Fatalf("marshal: %v", err)
 	}

@@ -20,10 +20,10 @@ import (
 
 func TestHandler_Upsert_Unauthenticated(t *testing.T) {
 	s := &Server{}
-	_, err := s.Upsert(context.Background(), connect.NewRequest(&dashboardsv1.DashboardsServiceUpsertRequest{
+	_, err := s.Upsert(context.Background(), connect.NewRequest(dashboardsv1.DashboardsServiceUpsertRequest_builder{
 		Id:          proto.String("x"),
 		DisplayName: proto.String("y"),
-	}))
+	}.Build()))
 	assertCode(t, err, connect.CodeUnauthenticated)
 }
 
@@ -33,10 +33,10 @@ func TestHandler_Upsert_DashboardNotFound(t *testing.T) {
 	}
 	s, projectID, _ := newIntegrationServer(t)
 
-	_, err := s.Upsert(authCtx(projectID), connect.NewRequest(&dashboardsv1.DashboardsServiceUpsertRequest{
+	_, err := s.Upsert(authCtx(projectID), connect.NewRequest(dashboardsv1.DashboardsServiceUpsertRequest_builder{
 		Id:          proto.String("nonexistent_dashboard"),
 		DisplayName: proto.String("x"),
-	}))
+	}.Build()))
 	assertCode(t, err, connect.CodeNotFound)
 	assertReason(t, err, apperr.ReasonDashboardNotFound)
 }
@@ -54,18 +54,16 @@ func TestHandler_Upsert_TileIDNotFound(t *testing.T) {
 		t.Fatalf("CreateDashboard: %v", err)
 	}
 
-	_, err = s.Upsert(authCtx(projectID), connect.NewRequest(&dashboardsv1.DashboardsServiceUpsertRequest{
+	_, err = s.Upsert(authCtx(projectID), connect.NewRequest(dashboardsv1.DashboardsServiceUpsertRequest_builder{
 		Id:          proto.String(dash.ID),
 		DisplayName: proto.String("Board"),
 		Tiles: []*dashboardsv1.DashboardTileInput{
-			{
-				Id: proto.String("ghost_tile_id_00000"),
-				Content: &dashboardsv1.DashboardTileInput_Markdown{
-					Markdown: &dashboardsv1.MarkdownTileContent{Body: proto.String("body")},
-				},
-			},
+			dashboardsv1.DashboardTileInput_builder{
+				Id:       proto.String("ghost_tile_id_00000"),
+				Markdown: dashboardsv1.MarkdownTileContent_builder{Body: proto.String("body")}.Build(),
+			}.Build(),
 		},
-	}))
+	}.Build()))
 	assertCode(t, err, connect.CodeNotFound)
 	assertReason(t, err, apperr.ReasonDashboardTileNotFound)
 }
@@ -94,7 +92,7 @@ func TestHandler_Upsert_InsertUpdateDeleteRoundTrip(t *testing.T) {
 	)
 	keep, toDelete := seeded[0], seeded[1]
 
-	resp, err := s.Upsert(authCtx(projectID), connect.NewRequest(&dashboardsv1.DashboardsServiceUpsertRequest{
+	resp, err := s.Upsert(authCtx(projectID), connect.NewRequest(dashboardsv1.DashboardsServiceUpsertRequest_builder{
 		Id:                 proto.String(dash.ID),
 		DisplayName:        proto.String("Board v2"),
 		Description:        proto.String("updated"),
@@ -102,23 +100,19 @@ func TestHandler_Upsert_InsertUpdateDeleteRoundTrip(t *testing.T) {
 		DefaultGranularity: insightsv1.Granularity_GRANULARITY_DAY.Enum(),
 		Tiles: []*dashboardsv1.DashboardTileInput{
 			// Update existing
-			{
+			dashboardsv1.DashboardTileInput_builder{
 				Id:          proto.String(keep),
 				DisplayName: proto.String("keep"),
-				Content: &dashboardsv1.DashboardTileInput_Markdown{
-					Markdown: &dashboardsv1.MarkdownTileContent{Body: proto.String("after")},
-				},
-			},
-			// New (empty id) — placed second so request order is observable.
-			{
+				Markdown:    dashboardsv1.MarkdownTileContent_builder{Body: proto.String("after")}.Build(),
+			}.Build(),
+			// New (empty id), placed second so request order is observable.
+			dashboardsv1.DashboardTileInput_builder{
 				DisplayName: proto.String("brand new"),
-				Content: &dashboardsv1.DashboardTileInput_Markdown{
-					Markdown: &dashboardsv1.MarkdownTileContent{Body: proto.String("hello")},
-				},
-			},
-			// `toDelete` is omitted → should be deleted.
+				Markdown:    dashboardsv1.MarkdownTileContent_builder{Body: proto.String("hello")}.Build(),
+			}.Build(),
+			// `toDelete` is omitted, so it should be deleted.
 		},
-	}))
+	}.Build()))
 	if err != nil {
 		t.Fatalf("Upsert: %v", err)
 	}
@@ -153,9 +147,9 @@ func TestHandler_Upsert_InsertUpdateDeleteRoundTrip(t *testing.T) {
 
 	// A follow-up Get must see the same set. (Read goes through a different
 	// query than the Upsert reload; this pins both paths to the same state.)
-	getResp, err := s.Get(authCtx(projectID), connect.NewRequest(&dashboardsv1.DashboardsServiceGetRequest{
+	getResp, err := s.Get(authCtx(projectID), connect.NewRequest(dashboardsv1.DashboardsServiceGetRequest_builder{
 		Id: proto.String(dash.ID),
-	}))
+	}.Build()))
 	if err != nil {
 		t.Fatalf("Get: %v", err)
 	}
@@ -175,7 +169,7 @@ func TestHandler_Upsert_InsertUpdateDeleteRoundTrip(t *testing.T) {
 }
 
 // TestHandler_Upsert_HashShortCircuit verifies that an Upsert whose tile
-// payload matches the stored hash does NOT bump the tile's update_time —
+// payload matches the stored hash does NOT bump the tile's update_time:
 // the SQL WHERE payload_hash <> $1 should match zero rows.
 func TestHandler_Upsert_HashShortCircuit(t *testing.T) {
 	if testing.Short() {
@@ -192,19 +186,17 @@ func TestHandler_Upsert_HashShortCircuit(t *testing.T) {
 	tileID := upsertSeedTiles(t, s, projectID, dash.ID, seedTile{name: "card", body: "body"})[0]
 
 	buildReq := func() *dashboardsv1.DashboardsServiceUpsertRequest {
-		return &dashboardsv1.DashboardsServiceUpsertRequest{
+		return dashboardsv1.DashboardsServiceUpsertRequest_builder{
 			Id:          proto.String(dash.ID),
 			DisplayName: proto.String("Board"),
 			Tiles: []*dashboardsv1.DashboardTileInput{
-				{
+				dashboardsv1.DashboardTileInput_builder{
 					Id:          proto.String(tileID),
 					DisplayName: proto.String("card"),
-					Content: &dashboardsv1.DashboardTileInput_Markdown{
-						Markdown: &dashboardsv1.MarkdownTileContent{Body: proto.String("body")},
-					},
-				},
+					Markdown:    dashboardsv1.MarkdownTileContent_builder{Body: proto.String("body")}.Build(),
+				}.Build(),
 			},
-		}
+		}.Build()
 	}
 
 	// First Upsert with content matching the seeded tile. After this, the
@@ -216,7 +208,7 @@ func TestHandler_Upsert_HashShortCircuit(t *testing.T) {
 	t1 := resp1.Msg.GetDashboard().GetTiles()[0].GetUpdateTime().AsTime()
 
 	// Second Upsert with identical payload should be a no-op at the row level.
-	// Build a fresh request rather than reusing the same pointer — defensive
+	// Build a fresh request rather than reusing the same pointer: defensive
 	// against future Connect versions that might mutate the message.
 	resp2, err := s.Upsert(authCtx(projectID), connect.NewRequest(buildReq()))
 	if err != nil {
@@ -225,7 +217,7 @@ func TestHandler_Upsert_HashShortCircuit(t *testing.T) {
 	t2 := resp2.Msg.GetDashboard().GetTiles()[0].GetUpdateTime().AsTime()
 
 	if !t1.Equal(t2) {
-		t.Errorf("tile update_time bumped on byte-equal upsert: %v -> %v", t1, t2)
+		t.Errorf("tile update_time bumped on byte-equal upsert: %v to %v", t1, t2)
 	}
 }
 
@@ -249,11 +241,11 @@ func TestHandler_Upsert_EmptyTilesClearsDashboard(t *testing.T) {
 		seedTile{name: "second", body: "y"},
 	)
 
-	resp, err := s.Upsert(authCtx(projectID), connect.NewRequest(&dashboardsv1.DashboardsServiceUpsertRequest{
+	resp, err := s.Upsert(authCtx(projectID), connect.NewRequest(dashboardsv1.DashboardsServiceUpsertRequest_builder{
 		Id:          proto.String(dash.ID),
 		DisplayName: proto.String("Board"),
 		Tiles:       nil,
-	}))
+	}.Build()))
 	if err != nil {
 		t.Fatalf("Upsert with empty tiles: %v", err)
 	}
@@ -261,9 +253,9 @@ func TestHandler_Upsert_EmptyTilesClearsDashboard(t *testing.T) {
 		t.Errorf("response tiles = %d, want 0", len(got))
 	}
 
-	getResp, err := s.Get(authCtx(projectID), connect.NewRequest(&dashboardsv1.DashboardsServiceGetRequest{
+	getResp, err := s.Get(authCtx(projectID), connect.NewRequest(dashboardsv1.DashboardsServiceGetRequest_builder{
 		Id: proto.String(dash.ID),
-	}))
+	}.Build()))
 	if err != nil {
 		t.Fatalf("Get after empty upsert: %v", err)
 	}
@@ -293,9 +285,9 @@ func TestHandler_Upsert_OnlyChangedTileBumpsUpdateTime(t *testing.T) {
 	)
 	idStable, idChanged := seeded[0], seeded[1]
 
-	initial, err := s.Get(authCtx(projectID), connect.NewRequest(&dashboardsv1.DashboardsServiceGetRequest{
+	initial, err := s.Get(authCtx(projectID), connect.NewRequest(dashboardsv1.DashboardsServiceGetRequest_builder{
 		Id: proto.String(dash.ID),
-	}))
+	}.Build()))
 	if err != nil {
 		t.Fatalf("initial Get: %v", err)
 	}
@@ -304,28 +296,24 @@ func TestHandler_Upsert_OnlyChangedTileBumpsUpdateTime(t *testing.T) {
 		initialTimes[tile.GetId()] = tile.GetUpdateTime().AsTime()
 	}
 
-	resp, err := s.Upsert(authCtx(projectID), connect.NewRequest(&dashboardsv1.DashboardsServiceUpsertRequest{
+	resp, err := s.Upsert(authCtx(projectID), connect.NewRequest(dashboardsv1.DashboardsServiceUpsertRequest_builder{
 		Id:          proto.String(dash.ID),
 		DisplayName: proto.String("Board"),
 		Tiles: []*dashboardsv1.DashboardTileInput{
-			// Identical payload — hash matches stored, no UPDATE.
-			{
+			// Identical payload: hash matches stored, no UPDATE.
+			dashboardsv1.DashboardTileInput_builder{
 				Id:          proto.String(idStable),
 				DisplayName: proto.String("stable"),
-				Content: &dashboardsv1.DashboardTileInput_Markdown{
-					Markdown: &dashboardsv1.MarkdownTileContent{Body: proto.String("still")},
-				},
-			},
-			// New body — hash differs, UPDATE fires.
-			{
+				Markdown:    dashboardsv1.MarkdownTileContent_builder{Body: proto.String("still")}.Build(),
+			}.Build(),
+			// New body: hash differs, UPDATE fires.
+			dashboardsv1.DashboardTileInput_builder{
 				Id:          proto.String(idChanged),
 				DisplayName: proto.String("changed"),
-				Content: &dashboardsv1.DashboardTileInput_Markdown{
-					Markdown: &dashboardsv1.MarkdownTileContent{Body: proto.String("new body")},
-				},
-			},
+				Markdown:    dashboardsv1.MarkdownTileContent_builder{Body: proto.String("new body")}.Build(),
+			}.Build(),
 		},
-	}))
+	}.Build()))
 	if err != nil {
 		t.Fatalf("Upsert: %v", err)
 	}
@@ -334,10 +322,10 @@ func TestHandler_Upsert_OnlyChangedTileBumpsUpdateTime(t *testing.T) {
 		gotTimes[tile.GetId()] = tile.GetUpdateTime().AsTime()
 	}
 	if !initialTimes[idStable].Equal(gotTimes[idStable]) {
-		t.Errorf("stable tile update_time bumped: %v -> %v", initialTimes[idStable], gotTimes[idStable])
+		t.Errorf("stable tile update_time bumped: %v to %v", initialTimes[idStable], gotTimes[idStable])
 	}
 	if gotTimes[idChanged].Equal(initialTimes[idChanged]) {
-		t.Errorf("changed tile update_time did not bump: %v -> %v", initialTimes[idChanged], gotTimes[idChanged])
+		t.Errorf("changed tile update_time did not bump: %v to %v", initialTimes[idChanged], gotTimes[idChanged])
 	}
 }
 
@@ -367,40 +355,34 @@ func TestHandler_Upsert_DuplicateNameRollsBack(t *testing.T) {
 
 	// Keep both seeded tiles in the request (alpha gets a body change so its
 	// update is observable on rollback). The third slot is a new tile claiming
-	// alpha's name — collides with the kept alpha row mid-tx.
-	_, err = s.Upsert(authCtx(projectID), connect.NewRequest(&dashboardsv1.DashboardsServiceUpsertRequest{
+	// alpha's name, which collides with the kept alpha row mid-tx.
+	_, err = s.Upsert(authCtx(projectID), connect.NewRequest(dashboardsv1.DashboardsServiceUpsertRequest_builder{
 		Id:          proto.String(dash.ID),
 		DisplayName: proto.String("Board"),
 		Tiles: []*dashboardsv1.DashboardTileInput{
-			{
+			dashboardsv1.DashboardTileInput_builder{
 				Id:          proto.String(alpha),
 				DisplayName: proto.String("alpha"),
-				Content: &dashboardsv1.DashboardTileInput_Markdown{
-					Markdown: &dashboardsv1.MarkdownTileContent{Body: proto.String("MUTATED ALPHA")},
-				},
-			},
-			{
+				Markdown:    dashboardsv1.MarkdownTileContent_builder{Body: proto.String("MUTATED ALPHA")}.Build(),
+			}.Build(),
+			dashboardsv1.DashboardTileInput_builder{
 				Id:          proto.String(beta),
 				DisplayName: proto.String("beta"),
-				Content: &dashboardsv1.DashboardTileInput_Markdown{
-					Markdown: &dashboardsv1.MarkdownTileContent{Body: proto.String("original beta")},
-				},
-			},
-			{
+				Markdown:    dashboardsv1.MarkdownTileContent_builder{Body: proto.String("original beta")}.Build(),
+			}.Build(),
+			dashboardsv1.DashboardTileInput_builder{
 				// New tile, display_name collides with the kept alpha row.
 				DisplayName: proto.String("alpha"),
-				Content: &dashboardsv1.DashboardTileInput_Markdown{
-					Markdown: &dashboardsv1.MarkdownTileContent{Body: proto.String("conflicting")},
-				},
-			},
+				Markdown:    dashboardsv1.MarkdownTileContent_builder{Body: proto.String("conflicting")}.Build(),
+			}.Build(),
 		},
-	}))
+	}.Build()))
 	assertCode(t, err, connect.CodeAlreadyExists)
 	assertReason(t, err, apperr.ReasonDashboardTileNameConflict)
 
-	getResp, err := s.Get(authCtx(projectID), connect.NewRequest(&dashboardsv1.DashboardsServiceGetRequest{
+	getResp, err := s.Get(authCtx(projectID), connect.NewRequest(dashboardsv1.DashboardsServiceGetRequest_builder{
 		Id: proto.String(dash.ID),
-	}))
+	}.Build()))
 	if err != nil {
 		t.Fatalf("Get after rolled-back upsert: %v", err)
 	}
@@ -419,7 +401,7 @@ func TestHandler_Upsert_DuplicateNameRollsBack(t *testing.T) {
 }
 
 // TestHandler_Upsert_KpiUnspecifiedComparePersists pins that KPI tiles don't
-// require a compare period — COMPARE_PERIOD_UNSPECIFIED must round-trip rather
+// require a compare period: COMPARE_PERIOD_UNSPECIFIED must round-trip rather
 // than being rejected or normalized away into something else.
 func TestHandler_Upsert_KpiUnspecifiedComparePersists(t *testing.T) {
 	if testing.Short() {
@@ -434,28 +416,26 @@ func TestHandler_Upsert_KpiUnspecifiedComparePersists(t *testing.T) {
 		t.Fatalf("CreateDashboard: %v", err)
 	}
 
-	resp, err := s.Upsert(authCtx(projectID), connect.NewRequest(&dashboardsv1.DashboardsServiceUpsertRequest{
+	resp, err := s.Upsert(authCtx(projectID), connect.NewRequest(dashboardsv1.DashboardsServiceUpsertRequest_builder{
 		Id:          proto.String(dash.ID),
 		DisplayName: proto.String("KPIs"),
 		Tiles: []*dashboardsv1.DashboardTileInput{
-			{
+			dashboardsv1.DashboardTileInput_builder{
 				DisplayName: proto.String("Signups"),
-				Content: &dashboardsv1.DashboardTileInput_Insight{
-					Insight: &dashboardsv1.InsightTileContent{Spec: &insightsv1.InsightQuerySpec{
-						InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(),
-						Events: []*insightsv1.EventQuery{
-							{
-								Event:       &commonv1.EventFilter{Kind: proto.String("signup")},
-								Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum(),
-							},
-						},
-					}},
-				},
+				Insight: dashboardsv1.InsightTileContent_builder{Spec: insightsv1.InsightQuerySpec_builder{
+					InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(),
+					Events: []*insightsv1.EventQuery{
+						insightsv1.EventQuery_builder{
+							Event:       commonv1.EventFilter_builder{Kind: proto.String("signup")}.Build(),
+							Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum(),
+						}.Build(),
+					},
+				}.Build()}.Build(),
 				ViewMode: dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_KPI.Enum(),
 				Compare:  dashboardsv1.ComparePeriod_COMPARE_PERIOD_UNSPECIFIED.Enum(),
-			},
+			}.Build(),
 		},
-	}))
+	}.Build()))
 	if err != nil {
 		t.Fatalf("Upsert KPI tile: %v", err)
 	}
@@ -493,25 +473,23 @@ func TestHandler_Upsert_CrossProjectIsolation(t *testing.T) {
 		seedTile{name: "secret", body: "private body"})
 
 	// Project B targets A's dashboard ID. The pre-load must fail with NotFound.
-	_, err = s.Upsert(authCtx(projectB), connect.NewRequest(&dashboardsv1.DashboardsServiceUpsertRequest{
+	_, err = s.Upsert(authCtx(projectB), connect.NewRequest(dashboardsv1.DashboardsServiceUpsertRequest_builder{
 		Id:          proto.String(dash.ID),
 		DisplayName: proto.String("Hijacked"),
 		Tiles: []*dashboardsv1.DashboardTileInput{
-			{
+			dashboardsv1.DashboardTileInput_builder{
 				DisplayName: proto.String("intruder"),
-				Content: &dashboardsv1.DashboardTileInput_Markdown{
-					Markdown: &dashboardsv1.MarkdownTileContent{Body: proto.String("evil")},
-				},
-			},
+				Markdown:    dashboardsv1.MarkdownTileContent_builder{Body: proto.String("evil")}.Build(),
+			}.Build(),
 		},
-	}))
+	}.Build()))
 	assertCode(t, err, connect.CodeNotFound)
 	assertReason(t, err, apperr.ReasonDashboardNotFound)
 
 	// Project A still sees its tile intact.
-	getResp, err := s.Get(authCtx(projectA), connect.NewRequest(&dashboardsv1.DashboardsServiceGetRequest{
+	getResp, err := s.Get(authCtx(projectA), connect.NewRequest(dashboardsv1.DashboardsServiceGetRequest_builder{
 		Id: proto.String(dash.ID),
-	}))
+	}.Build()))
 	if err != nil {
 		t.Fatalf("Get from project A: %v", err)
 	}
@@ -525,9 +503,9 @@ func TestHandler_Upsert_CrossProjectIsolation(t *testing.T) {
 }
 
 // TestHandler_Upsert_TileCustomizationRoundTrip pins that every per-tile
-// customization field — Compare (non-default), Thresholds (populated), Header
-// (populated), Visualization (populated), Position (populated) — survives
-// Upsert→Postgres→Get with byte-identical content. This is the headline feature
+// customization field (Compare (non-default), Thresholds (populated), Header
+// (populated), Visualization (populated), Position (populated)) survives Upsert
+// to Postgres to Get with byte-identical content. This is the headline feature
 // of the PR and the only test that exercises non-zero values across the whole
 // pipeline.
 func TestHandler_Upsert_TileCustomizationRoundTrip(t *testing.T) {
@@ -543,56 +521,54 @@ func TestHandler_Upsert_TileCustomizationRoundTrip(t *testing.T) {
 		t.Fatalf("CreateDashboard: %v", err)
 	}
 
-	want := &dashboardsv1.DashboardTileInput{
+	want := dashboardsv1.DashboardTileInput_builder{
 		DisplayName: proto.String("Revenue"),
 		Description: proto.String("daily revenue KPI"),
-		Content: &dashboardsv1.DashboardTileInput_Insight{
-			Insight: &dashboardsv1.InsightTileContent{Spec: &insightsv1.InsightQuerySpec{
-				InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(),
-				Events: []*insightsv1.EventQuery{
-					{
-						Event:       &commonv1.EventFilter{Kind: proto.String("purchase")},
-						Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum(),
-					},
-				},
-			}},
-		},
+		Insight: dashboardsv1.InsightTileContent_builder{Spec: insightsv1.InsightQuerySpec_builder{
+			InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(),
+			Events: []*insightsv1.EventQuery{
+				insightsv1.EventQuery_builder{
+					Event:       commonv1.EventFilter_builder{Kind: proto.String("purchase")}.Build(),
+					Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum(),
+				}.Build(),
+			},
+		}.Build()}.Build(),
 		ViewMode: dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_KPI.Enum(),
 		Compare:  dashboardsv1.ComparePeriod_COMPARE_PERIOD_PRIOR.Enum(),
 		Thresholds: []*dashboardsv1.ThresholdRule{
-			{
+			dashboardsv1.ThresholdRule_builder{
 				Operator: dashboardsv1.ThresholdRule_OPERATOR_GTE.Enum(),
 				Value:    proto.Float64(1000),
 				Tone:     dashboardsv1.ThresholdRule_TONE_GOOD.Enum(),
-			},
-			{
+			}.Build(),
+			dashboardsv1.ThresholdRule_builder{
 				Operator: dashboardsv1.ThresholdRule_OPERATOR_LT.Enum(),
 				Value:    proto.Float64(500),
 				Tone:     dashboardsv1.ThresholdRule_TONE_BAD.Enum(),
-			},
+			}.Build(),
 		},
-		Header: &dashboardsv1.TileHeader{
+		Header: dashboardsv1.TileHeader_builder{
 			Icon:        proto.String("💰"),
 			AccentColor: proto.String("green"),
 			HideTitle:   proto.Bool(true),
-		},
-		Visualization: &dashboardsv1.VisualizationOptions{
+		}.Build(),
+		Visualization: dashboardsv1.VisualizationOptions_builder{
 			YAxisFormat:  dashboardsv1.VisualizationOptions_Y_AXIS_FORMAT_PERCENT.Enum(),
 			LogScale:     proto.Bool(true),
 			HideLegend:   proto.Bool(true),
 			ZeroBaseline: proto.Bool(false),
-		},
-		Position: &dashboardsv1.GridPosition{
+		}.Build(),
+		Position: dashboardsv1.GridPosition_builder{
 			X: proto.Int32(2), Y: proto.Int32(4),
 			W: proto.Int32(6), H: proto.Int32(3),
-		},
-	}
+		}.Build(),
+	}.Build()
 
-	upsertResp, err := s.Upsert(authCtx(projectID), connect.NewRequest(&dashboardsv1.DashboardsServiceUpsertRequest{
+	upsertResp, err := s.Upsert(authCtx(projectID), connect.NewRequest(dashboardsv1.DashboardsServiceUpsertRequest_builder{
 		Id:          proto.String(dash.ID),
 		DisplayName: proto.String("KPIs"),
 		Tiles:       []*dashboardsv1.DashboardTileInput{want},
-	}))
+	}.Build()))
 	if err != nil {
 		t.Fatalf("Upsert: %v", err)
 	}
@@ -602,9 +578,9 @@ func TestHandler_Upsert_TileCustomizationRoundTrip(t *testing.T) {
 
 	// Round-trip via a fresh Get (not the Upsert response) to ensure the read
 	// path is what we're testing.
-	getResp, err := s.Get(authCtx(projectID), connect.NewRequest(&dashboardsv1.DashboardsServiceGetRequest{
+	getResp, err := s.Get(authCtx(projectID), connect.NewRequest(dashboardsv1.DashboardsServiceGetRequest_builder{
 		Id: proto.String(dash.ID),
-	}))
+	}.Build()))
 	if err != nil {
 		t.Fatalf("Get: %v", err)
 	}
@@ -641,7 +617,7 @@ func TestHandler_Upsert_TileCustomizationRoundTrip(t *testing.T) {
 // TestHandler_Upsert_CaseInsensitiveDisplayNameConflict pins that the partial
 // unique index on `lower(display_name)` is honored. If a future migration
 // drops the `lower()` wrapper, "Notes" and "notes" would no longer collide and
-// this test would break — surfacing the regression at CI.
+// this test would break, surfacing the regression at CI.
 func TestHandler_Upsert_CaseInsensitiveDisplayNameConflict(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
@@ -655,24 +631,20 @@ func TestHandler_Upsert_CaseInsensitiveDisplayNameConflict(t *testing.T) {
 		t.Fatalf("CreateDashboard: %v", err)
 	}
 
-	_, err = s.Upsert(authCtx(projectID), connect.NewRequest(&dashboardsv1.DashboardsServiceUpsertRequest{
+	_, err = s.Upsert(authCtx(projectID), connect.NewRequest(dashboardsv1.DashboardsServiceUpsertRequest_builder{
 		Id:          proto.String(dash.ID),
 		DisplayName: proto.String("Board"),
 		Tiles: []*dashboardsv1.DashboardTileInput{
-			{
+			dashboardsv1.DashboardTileInput_builder{
 				DisplayName: proto.String("Notes"),
-				Content: &dashboardsv1.DashboardTileInput_Markdown{
-					Markdown: &dashboardsv1.MarkdownTileContent{Body: proto.String("uppercase")},
-				},
-			},
-			{
+				Markdown:    dashboardsv1.MarkdownTileContent_builder{Body: proto.String("uppercase")}.Build(),
+			}.Build(),
+			dashboardsv1.DashboardTileInput_builder{
 				DisplayName: proto.String("notes"),
-				Content: &dashboardsv1.DashboardTileInput_Markdown{
-					Markdown: &dashboardsv1.MarkdownTileContent{Body: proto.String("lowercase")},
-				},
-			},
+				Markdown:    dashboardsv1.MarkdownTileContent_builder{Body: proto.String("lowercase")}.Build(),
+			}.Build(),
 		},
-	}))
+	}.Build()))
 	assertCode(t, err, connect.CodeAlreadyExists)
 	assertReason(t, err, apperr.ReasonDashboardTileNameConflict)
 }
@@ -697,31 +669,27 @@ func TestHandler_Upsert_RenameIntoExistingConflict(t *testing.T) {
 	)
 	alpha := seeded[0]
 
-	_, err = s.Upsert(authCtx(projectID), connect.NewRequest(&dashboardsv1.DashboardsServiceUpsertRequest{
+	_, err = s.Upsert(authCtx(projectID), connect.NewRequest(dashboardsv1.DashboardsServiceUpsertRequest_builder{
 		Id:          proto.String(dash.ID),
 		DisplayName: proto.String("Board"),
 		Tiles: []*dashboardsv1.DashboardTileInput{
-			{
+			dashboardsv1.DashboardTileInput_builder{
 				Id:          proto.String(alpha),
 				DisplayName: proto.String("beta"), // rename into beta's name
-				Content: &dashboardsv1.DashboardTileInput_Markdown{
-					Markdown: &dashboardsv1.MarkdownTileContent{Body: proto.String("a")},
-				},
-			},
-			{
+				Markdown:    dashboardsv1.MarkdownTileContent_builder{Body: proto.String("a")}.Build(),
+			}.Build(),
+			dashboardsv1.DashboardTileInput_builder{
 				DisplayName: proto.String("beta"),
-				Content: &dashboardsv1.DashboardTileInput_Markdown{
-					Markdown: &dashboardsv1.MarkdownTileContent{Body: proto.String("b")},
-				},
-			},
+				Markdown:    dashboardsv1.MarkdownTileContent_builder{Body: proto.String("b")}.Build(),
+			}.Build(),
 		},
-	}))
+	}.Build()))
 	assertCode(t, err, connect.CodeAlreadyExists)
 	assertReason(t, err, apperr.ReasonDashboardTileNameConflict)
 }
 
 // TestHandler_Upsert_TileKindSwap pins that an existing markdown tile can be
-// updated in place to an insight tile (and vice-versa) — the
+// updated in place to an insight tile (and vice-versa): the
 // dashboard_tiles_kind_payload CHECK constraint must allow both directions.
 // If a future SQL refactor leaves a stale insight_query / markdown_body
 // alongside the new kind, this test surfaces the violation.
@@ -739,54 +707,50 @@ func TestHandler_Upsert_TileKindSwap(t *testing.T) {
 	}
 	tileID := upsertSeedTiles(t, s, projectID, dash.ID, seedTile{name: "swap", body: "as markdown"})[0]
 
-	// Swap markdown → insight.
-	resp, err := s.Upsert(authCtx(projectID), connect.NewRequest(&dashboardsv1.DashboardsServiceUpsertRequest{
+	// Swap markdown to insight.
+	resp, err := s.Upsert(authCtx(projectID), connect.NewRequest(dashboardsv1.DashboardsServiceUpsertRequest_builder{
 		Id:          proto.String(dash.ID),
 		DisplayName: proto.String("Board"),
 		Tiles: []*dashboardsv1.DashboardTileInput{
-			{
+			dashboardsv1.DashboardTileInput_builder{
 				Id:          proto.String(tileID),
 				DisplayName: proto.String("swap"),
-				Content: &dashboardsv1.DashboardTileInput_Insight{
-					Insight: &dashboardsv1.InsightTileContent{Spec: &insightsv1.InsightQuerySpec{
-						InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(),
-						Events: []*insightsv1.EventQuery{{
-							Event:       &commonv1.EventFilter{Kind: proto.String("page_view")},
-							Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum(),
-						}},
-					}},
-				},
+				Insight: dashboardsv1.InsightTileContent_builder{Spec: insightsv1.InsightQuerySpec_builder{
+					InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(),
+					Events: []*insightsv1.EventQuery{insightsv1.EventQuery_builder{
+						Event:       commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build(),
+						Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum(),
+					}.Build()},
+				}.Build()}.Build(),
 				ViewMode: dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_LINE.Enum(),
-			},
+			}.Build(),
 		},
-	}))
+	}.Build()))
 	if err != nil {
-		t.Fatalf("markdown→insight upsert: %v", err)
+		t.Fatalf("markdown to insight upsert: %v", err)
 	}
 	tile := resp.Msg.GetDashboard().GetTiles()[0]
 	if tile.GetInsight() == nil {
-		t.Errorf("after swap, expected insight tile, got %v", tile.GetContent())
+		t.Errorf("after swap, expected insight tile, got %v", tile.WhichContent())
 	}
 	if tile.GetMarkdown() != nil {
 		t.Errorf("after swap, markdown content still present: %v", tile.GetMarkdown())
 	}
 
-	// Swap insight → markdown.
-	resp, err = s.Upsert(authCtx(projectID), connect.NewRequest(&dashboardsv1.DashboardsServiceUpsertRequest{
+	// Swap insight to markdown.
+	resp, err = s.Upsert(authCtx(projectID), connect.NewRequest(dashboardsv1.DashboardsServiceUpsertRequest_builder{
 		Id:          proto.String(dash.ID),
 		DisplayName: proto.String("Board"),
 		Tiles: []*dashboardsv1.DashboardTileInput{
-			{
+			dashboardsv1.DashboardTileInput_builder{
 				Id:          proto.String(tileID),
 				DisplayName: proto.String("swap"),
-				Content: &dashboardsv1.DashboardTileInput_Markdown{
-					Markdown: &dashboardsv1.MarkdownTileContent{Body: proto.String("back to markdown")},
-				},
-			},
+				Markdown:    dashboardsv1.MarkdownTileContent_builder{Body: proto.String("back to markdown")}.Build(),
+			}.Build(),
 		},
-	}))
+	}.Build()))
 	if err != nil {
-		t.Fatalf("insight→markdown upsert: %v", err)
+		t.Fatalf("insight to markdown upsert: %v", err)
 	}
 	tile = resp.Msg.GetDashboard().GetTiles()[0]
 	if tile.GetMarkdown().GetBody() != "back to markdown" {
@@ -799,8 +763,8 @@ func TestHandler_Upsert_TileKindSwap(t *testing.T) {
 
 // TestHandler_Upsert_ReplaceAllTilesWithNewSet pins the corner of the omit-to-
 // delete contract where every existing tile is omitted AND new tiles are
-// inserted in the same call: 3 existing → 2 new (empty-id) → all 3 originals
-// deleted, exactly the 2 new tiles present.
+// inserted in the same call: 3 existing, then 2 new (empty-id), then all 3
+// originals deleted, exactly the 2 new tiles present.
 func TestHandler_Upsert_ReplaceAllTilesWithNewSet(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
@@ -819,24 +783,20 @@ func TestHandler_Upsert_ReplaceAllTilesWithNewSet(t *testing.T) {
 		seedTile{name: "three", body: "3"},
 	)
 
-	resp, err := s.Upsert(authCtx(projectID), connect.NewRequest(&dashboardsv1.DashboardsServiceUpsertRequest{
+	resp, err := s.Upsert(authCtx(projectID), connect.NewRequest(dashboardsv1.DashboardsServiceUpsertRequest_builder{
 		Id:          proto.String(dash.ID),
 		DisplayName: proto.String("Board"),
 		Tiles: []*dashboardsv1.DashboardTileInput{
-			{
+			dashboardsv1.DashboardTileInput_builder{
 				DisplayName: proto.String("fresh-one"),
-				Content: &dashboardsv1.DashboardTileInput_Markdown{
-					Markdown: &dashboardsv1.MarkdownTileContent{Body: proto.String("brand new")},
-				},
-			},
-			{
+				Markdown:    dashboardsv1.MarkdownTileContent_builder{Body: proto.String("brand new")}.Build(),
+			}.Build(),
+			dashboardsv1.DashboardTileInput_builder{
 				DisplayName: proto.String("fresh-two"),
-				Content: &dashboardsv1.DashboardTileInput_Markdown{
-					Markdown: &dashboardsv1.MarkdownTileContent{Body: proto.String("also new")},
-				},
-			},
+				Markdown:    dashboardsv1.MarkdownTileContent_builder{Body: proto.String("also new")}.Build(),
+			}.Build(),
 		},
-	}))
+	}.Build()))
 	if err != nil {
 		t.Fatalf("Upsert: %v", err)
 	}
@@ -876,40 +836,38 @@ func TestHandler_Upsert_InsightSpecUpdate(t *testing.T) {
 	}
 
 	build := func(eventKind string) *dashboardsv1.DashboardTileInput {
-		return &dashboardsv1.DashboardTileInput{
+		return dashboardsv1.DashboardTileInput_builder{
 			DisplayName: proto.String("Trends"),
-			Content: &dashboardsv1.DashboardTileInput_Insight{
-				Insight: &dashboardsv1.InsightTileContent{Spec: &insightsv1.InsightQuerySpec{
-					InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(),
-					Events: []*insightsv1.EventQuery{{
-						Event:       &commonv1.EventFilter{Kind: proto.String(eventKind)},
-						Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum(),
-					}},
-				}},
-			},
-		}
+			Insight: dashboardsv1.InsightTileContent_builder{Spec: insightsv1.InsightQuerySpec_builder{
+				InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(),
+				Events: []*insightsv1.EventQuery{insightsv1.EventQuery_builder{
+					Event:       commonv1.EventFilter_builder{Kind: proto.String(eventKind)}.Build(),
+					Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum(),
+				}.Build()},
+			}.Build()}.Build(),
+		}.Build()
 	}
 
-	resp1, err := s.Upsert(authCtx(projectID), connect.NewRequest(&dashboardsv1.DashboardsServiceUpsertRequest{
+	resp1, err := s.Upsert(authCtx(projectID), connect.NewRequest(dashboardsv1.DashboardsServiceUpsertRequest_builder{
 		Id:          proto.String(dash.ID),
 		DisplayName: proto.String("Insights"),
 		Tiles:       []*dashboardsv1.DashboardTileInput{build("signup")},
-	}))
+	}.Build()))
 	if err != nil {
 		t.Fatalf("Upsert #1: %v", err)
 	}
 	tileID := resp1.Msg.GetDashboard().GetTiles()[0].GetId()
 	t1 := resp1.Msg.GetDashboard().GetTiles()[0].GetUpdateTime().AsTime()
 
-	// Re-upsert with a different event kind — hash must change, update_time
+	// Re-upsert with a different event kind: hash must change, update_time
 	// must bump, returned spec must reflect the new event.
 	updated := build("purchase")
-	updated.Id = proto.String(tileID)
-	resp2, err := s.Upsert(authCtx(projectID), connect.NewRequest(&dashboardsv1.DashboardsServiceUpsertRequest{
+	updated.SetId(tileID)
+	resp2, err := s.Upsert(authCtx(projectID), connect.NewRequest(dashboardsv1.DashboardsServiceUpsertRequest_builder{
 		Id:          proto.String(dash.ID),
 		DisplayName: proto.String("Insights"),
 		Tiles:       []*dashboardsv1.DashboardTileInput{updated},
-	}))
+	}.Build()))
 	if err != nil {
 		t.Fatalf("Upsert #2: %v", err)
 	}
@@ -926,7 +884,7 @@ func TestHandler_Upsert_InsightSpecUpdate(t *testing.T) {
 // TestHandler_Upsert_DuplicateTileID pins the batch-level guard that rejects
 // two tiles sharing a non-empty id in one request. Without this rejection the
 // loop would silently run UPDATE twice (last-write-wins) and the response
-// would include the same tile object twice — protovalidate can't express the
+// would include the same tile object twice; protovalidate can't express the
 // cross-element check on a repeated field.
 func TestHandler_Upsert_DuplicateTileID(t *testing.T) {
 	if testing.Short() {
@@ -942,34 +900,30 @@ func TestHandler_Upsert_DuplicateTileID(t *testing.T) {
 	}
 	tileID := upsertSeedTiles(t, s, projectID, dash.ID, seedTile{name: "card", body: "original"})[0]
 
-	_, err = s.Upsert(authCtx(projectID), connect.NewRequest(&dashboardsv1.DashboardsServiceUpsertRequest{
+	_, err = s.Upsert(authCtx(projectID), connect.NewRequest(dashboardsv1.DashboardsServiceUpsertRequest_builder{
 		Id:          proto.String(dash.ID),
 		DisplayName: proto.String("Board"),
 		Tiles: []*dashboardsv1.DashboardTileInput{
-			{
+			dashboardsv1.DashboardTileInput_builder{
 				Id:          proto.String(tileID),
 				DisplayName: proto.String("first write"),
-				Content: &dashboardsv1.DashboardTileInput_Markdown{
-					Markdown: &dashboardsv1.MarkdownTileContent{Body: proto.String("first")},
-				},
-			},
-			{
+				Markdown:    dashboardsv1.MarkdownTileContent_builder{Body: proto.String("first")}.Build(),
+			}.Build(),
+			dashboardsv1.DashboardTileInput_builder{
 				Id:          proto.String(tileID), // duplicate
 				DisplayName: proto.String("second write"),
-				Content: &dashboardsv1.DashboardTileInput_Markdown{
-					Markdown: &dashboardsv1.MarkdownTileContent{Body: proto.String("second")},
-				},
-			},
+				Markdown:    dashboardsv1.MarkdownTileContent_builder{Body: proto.String("second")}.Build(),
+			}.Build(),
 		},
-	}))
+	}.Build()))
 	assertCode(t, err, connect.CodeInvalidArgument)
 	assertReason(t, err, apperr.ReasonInvalidTileContent)
 
-	// Original tile must still have its pre-Upsert body — the rejection ran
+	// Original tile must still have its pre-Upsert body: the rejection ran
 	// before any DB write.
-	getResp, err := s.Get(authCtx(projectID), connect.NewRequest(&dashboardsv1.DashboardsServiceGetRequest{
+	getResp, err := s.Get(authCtx(projectID), connect.NewRequest(dashboardsv1.DashboardsServiceGetRequest_builder{
 		Id: proto.String(dash.ID),
-	}))
+	}.Build()))
 	if err != nil {
 		t.Fatalf("Get: %v", err)
 	}
@@ -979,7 +933,7 @@ func TestHandler_Upsert_DuplicateTileID(t *testing.T) {
 }
 
 // TestHandler_Upsert_LastWriteWins pins the documented contract (CLAUDE.md
-// "Dashboards" — last-write-wins, no optimistic locking) by running two
+// "Dashboards": last-write-wins, no optimistic locking) by running two
 // concurrent Upserts against the same dashboard and asserting both succeed
 // and the final stored state matches *one* of the two inputs verbatim (not
 // a merge / interleave). Postgres row locks serialize the transactions
@@ -998,18 +952,16 @@ func TestHandler_Upsert_LastWriteWins(t *testing.T) {
 	}
 
 	build := func(label string) *dashboardsv1.DashboardsServiceUpsertRequest {
-		return &dashboardsv1.DashboardsServiceUpsertRequest{
+		return dashboardsv1.DashboardsServiceUpsertRequest_builder{
 			Id:          proto.String(dash.ID),
 			DisplayName: proto.String("Board " + label),
 			Tiles: []*dashboardsv1.DashboardTileInput{
-				{
+				dashboardsv1.DashboardTileInput_builder{
 					DisplayName: proto.String("tile-" + label),
-					Content: &dashboardsv1.DashboardTileInput_Markdown{
-						Markdown: &dashboardsv1.MarkdownTileContent{Body: proto.String("body-" + label)},
-					},
-				},
+					Markdown:    dashboardsv1.MarkdownTileContent_builder{Body: proto.String("body-" + label)}.Build(),
+				}.Build(),
 			},
-		}
+		}.Build()
 	}
 
 	var wg sync.WaitGroup
@@ -1032,9 +984,9 @@ func TestHandler_Upsert_LastWriteWins(t *testing.T) {
 		}
 	}
 
-	getResp, err := s.Get(authCtx(projectID), connect.NewRequest(&dashboardsv1.DashboardsServiceGetRequest{
+	getResp, err := s.Get(authCtx(projectID), connect.NewRequest(dashboardsv1.DashboardsServiceGetRequest_builder{
 		Id: proto.String(dash.ID),
-	}))
+	}.Build()))
 	if err != nil {
 		t.Fatalf("Get: %v", err)
 	}
@@ -1043,7 +995,7 @@ func TestHandler_Upsert_LastWriteWins(t *testing.T) {
 		t.Fatalf("final tile count = %d, want 1 (each Upsert sends one tile, last-write-wins)", len(dashGot.GetTiles()))
 	}
 	tile := dashGot.GetTiles()[0]
-	// Final state must be one of the two inputs in full — no merging.
+	// Final state must be one of the two inputs in full: no merging.
 	for _, label := range []string{"A", "B"} {
 		if dashGot.GetDisplayName() == "Board "+label &&
 			tile.GetDisplayName() == "tile-"+label &&
@@ -1059,7 +1011,7 @@ func TestHandler_Upsert_LastWriteWins(t *testing.T) {
 // invariant for positioned tiles: a tile sent with only some GridPosition fields
 // (W/H set, X/Y unset), fetched, then re-upserted verbatim must NOT bump
 // update_time. The hash function and storage round-trip must agree on the
-// presence semantics of the position message — protojson omits the unset X/Y on
+// presence semantics of the position message: protojson omits the unset X/Y on
 // both the store and the read, so the echoed tile hashes identically.
 func TestHandler_Upsert_PositionRoundTripHashStable(t *testing.T) {
 	if testing.Short() {
@@ -1074,22 +1026,20 @@ func TestHandler_Upsert_PositionRoundTripHashStable(t *testing.T) {
 		t.Fatalf("CreateDashboard: %v", err)
 	}
 
-	// Seed a position that sets only W/H (X/Y unset, nil) — a realistic FE shape.
+	// Seed a position that sets only W/H (X/Y unset, nil), a realistic FE shape.
 	// The hash + storage round-trip must treat the echoed-back tile as
 	// byte-identical so the no-op short-circuit holds.
-	initialResp, err := s.Upsert(authCtx(projectID), connect.NewRequest(&dashboardsv1.DashboardsServiceUpsertRequest{
+	initialResp, err := s.Upsert(authCtx(projectID), connect.NewRequest(dashboardsv1.DashboardsServiceUpsertRequest_builder{
 		Id:          proto.String(dash.ID),
 		DisplayName: proto.String("Board"),
 		Tiles: []*dashboardsv1.DashboardTileInput{
-			{
+			dashboardsv1.DashboardTileInput_builder{
 				DisplayName: proto.String("with-position"),
-				Content: &dashboardsv1.DashboardTileInput_Markdown{
-					Markdown: &dashboardsv1.MarkdownTileContent{Body: proto.String("body")},
-				},
-				Position: &dashboardsv1.GridPosition{W: proto.Int32(6), H: proto.Int32(3)},
-			},
+				Markdown:    dashboardsv1.MarkdownTileContent_builder{Body: proto.String("body")}.Build(),
+				Position:    dashboardsv1.GridPosition_builder{W: proto.Int32(6), H: proto.Int32(3)}.Build(),
+			}.Build(),
 		},
-	}))
+	}.Build()))
 	if err != nil {
 		t.Fatalf("initial Upsert: %v", err)
 	}
@@ -1099,36 +1049,34 @@ func TestHandler_Upsert_PositionRoundTripHashStable(t *testing.T) {
 	// Get the dashboard, copy the returned tile verbatim into a new Upsert.
 	// If hash(input) == hash(GetThenUpsert(input)) doesn't hold, the second
 	// Upsert will fire an UPDATE and bump update_time.
-	getResp, err := s.Get(authCtx(projectID), connect.NewRequest(&dashboardsv1.DashboardsServiceGetRequest{
+	getResp, err := s.Get(authCtx(projectID), connect.NewRequest(dashboardsv1.DashboardsServiceGetRequest_builder{
 		Id: proto.String(dash.ID),
-	}))
+	}.Build()))
 	if err != nil {
 		t.Fatalf("Get: %v", err)
 	}
 	fetched := getResp.Msg.GetDashboard().GetTiles()[0]
 
-	echoed := &dashboardsv1.DashboardTileInput{
+	echoed := dashboardsv1.DashboardTileInput_builder{
 		Id:          proto.String(fetched.GetId()),
 		DisplayName: proto.String(fetched.GetDisplayName()),
 		Description: proto.String(fetched.GetDescription()),
-		Content: &dashboardsv1.DashboardTileInput_Markdown{
-			Markdown: &dashboardsv1.MarkdownTileContent{Body: proto.String(fetched.GetMarkdown().GetBody())},
-		},
-		Position: fetched.GetPosition(),
-		ViewMode: fetched.ViewMode,
-		Compare:  fetched.Compare,
-	}
-	resp2, err := s.Upsert(authCtx(projectID), connect.NewRequest(&dashboardsv1.DashboardsServiceUpsertRequest{
+		Markdown:    dashboardsv1.MarkdownTileContent_builder{Body: proto.String(fetched.GetMarkdown().GetBody())}.Build(),
+		Position:    fetched.GetPosition(),
+		ViewMode:    proto.ValueOrNil(fetched.HasViewMode(), fetched.GetViewMode),
+		Compare:     proto.ValueOrNil(fetched.HasCompare(), fetched.GetCompare),
+	}.Build()
+	resp2, err := s.Upsert(authCtx(projectID), connect.NewRequest(dashboardsv1.DashboardsServiceUpsertRequest_builder{
 		Id:          proto.String(dash.ID),
 		DisplayName: proto.String("Board"),
 		Tiles:       []*dashboardsv1.DashboardTileInput{echoed},
-	}))
+	}.Build()))
 	if err != nil {
 		t.Fatalf("echo Upsert: %v", err)
 	}
 	t1 := resp2.Msg.GetDashboard().GetTiles()[0].GetUpdateTime().AsTime()
 	if !t0.Equal(t1) {
-		t.Errorf("tile update_time bumped on Get→Upsert echo of positioned tile: %v -> %v", t0, t1)
+		t.Errorf("tile update_time bumped on Get-then-Upsert echo of positioned tile: %v to %v", t0, t1)
 	}
 }
 
@@ -1150,17 +1098,17 @@ func TestHandler_Upsert_EmptyDescriptionFullReplaces(t *testing.T) {
 		t.Fatalf("CreateDashboard: %v", err)
 	}
 
-	if _, err := s.Upsert(authCtx(projectID), connect.NewRequest(&dashboardsv1.DashboardsServiceUpsertRequest{
+	if _, err := s.Upsert(authCtx(projectID), connect.NewRequest(dashboardsv1.DashboardsServiceUpsertRequest_builder{
 		Id:          proto.String(dash.ID),
 		DisplayName: proto.String("Board"),
 		Description: proto.String(""),
-	})); err != nil {
+	}.Build())); err != nil {
 		t.Fatalf("Upsert: %v", err)
 	}
 
-	getResp, err := s.Get(authCtx(projectID), connect.NewRequest(&dashboardsv1.DashboardsServiceGetRequest{
+	getResp, err := s.Get(authCtx(projectID), connect.NewRequest(dashboardsv1.DashboardsServiceGetRequest_builder{
 		Id: proto.String(dash.ID),
-	}))
+	}.Build()))
 	if err != nil {
 		t.Fatalf("Get: %v", err)
 	}
@@ -1189,21 +1137,19 @@ func TestHandler_Upsert_NoChangeKeepsDashboardUpdateTime(t *testing.T) {
 	// Establish a known baseline via Upsert so the byte-identical re-upsert
 	// below truly matches every metadata column (the seed-helper would clear
 	// description and leave other fields at zero-defaults).
-	baseline := &dashboardsv1.DashboardsServiceUpsertRequest{
+	baseline := dashboardsv1.DashboardsServiceUpsertRequest_builder{
 		Id:                 proto.String(dash.ID),
 		DisplayName:        proto.String("Board"),
 		Description:        proto.String("desc"),
 		DefaultTimeRange:   commonv1.TimeRangePreset_TIME_RANGE_PRESET_LAST_30_DAYS.Enum(),
 		DefaultGranularity: insightsv1.Granularity_GRANULARITY_DAY.Enum(),
 		Tiles: []*dashboardsv1.DashboardTileInput{
-			{
+			dashboardsv1.DashboardTileInput_builder{
 				DisplayName: proto.String("card"),
-				Content: &dashboardsv1.DashboardTileInput_Markdown{
-					Markdown: &dashboardsv1.MarkdownTileContent{Body: proto.String("body")},
-				},
-			},
+				Markdown:    dashboardsv1.MarkdownTileContent_builder{Body: proto.String("body")}.Build(),
+			}.Build(),
 		},
-	}
+	}.Build()
 	seeded, err := s.Upsert(authCtx(projectID), connect.NewRequest(baseline))
 	if err != nil {
 		t.Fatalf("baseline Upsert: %v", err)
@@ -1213,20 +1159,20 @@ func TestHandler_Upsert_NoChangeKeepsDashboardUpdateTime(t *testing.T) {
 
 	// Byte-identical re-upsert: same metadata, same tile content (now with
 	// the assigned tile id).
-	baseline.Tiles[0].Id = proto.String(tileID)
+	baseline.GetTiles()[0].SetId(tileID)
 	if _, err := s.Upsert(authCtx(projectID), connect.NewRequest(baseline)); err != nil {
 		t.Fatalf("re-Upsert: %v", err)
 	}
 
-	after, err := s.Get(authCtx(projectID), connect.NewRequest(&dashboardsv1.DashboardsServiceGetRequest{
+	after, err := s.Get(authCtx(projectID), connect.NewRequest(dashboardsv1.DashboardsServiceGetRequest_builder{
 		Id: proto.String(dash.ID),
-	}))
+	}.Build()))
 	if err != nil {
 		t.Fatalf("after Get: %v", err)
 	}
 	t1 := after.Msg.GetDashboard().GetUpdateTime().AsTime()
 	if !t0.Equal(t1) {
-		t.Errorf("dashboard update_time bumped on byte-identical re-Upsert: %v -> %v", t0, t1)
+		t.Errorf("dashboard update_time bumped on byte-identical re-Upsert: %v to %v", t0, t1)
 	}
 }
 
@@ -1247,21 +1193,19 @@ func TestHandler_Upsert_OnlyTileEditBumpsDashboardUpdateTime(t *testing.T) {
 		t.Fatalf("CreateDashboard: %v", err)
 	}
 
-	baseline := &dashboardsv1.DashboardsServiceUpsertRequest{
+	baseline := dashboardsv1.DashboardsServiceUpsertRequest_builder{
 		Id:                 proto.String(dash.ID),
 		DisplayName:        proto.String("Board"),
 		Description:        proto.String("desc"),
 		DefaultTimeRange:   commonv1.TimeRangePreset_TIME_RANGE_PRESET_LAST_30_DAYS.Enum(),
 		DefaultGranularity: insightsv1.Granularity_GRANULARITY_DAY.Enum(),
 		Tiles: []*dashboardsv1.DashboardTileInput{
-			{
+			dashboardsv1.DashboardTileInput_builder{
 				DisplayName: proto.String("card"),
-				Content: &dashboardsv1.DashboardTileInput_Markdown{
-					Markdown: &dashboardsv1.MarkdownTileContent{Body: proto.String("body")},
-				},
-			},
+				Markdown:    dashboardsv1.MarkdownTileContent_builder{Body: proto.String("body")}.Build(),
+			}.Build(),
 		},
-	}
+	}.Build()
 	seeded, err := s.Upsert(authCtx(projectID), connect.NewRequest(baseline))
 	if err != nil {
 		t.Fatalf("baseline Upsert: %v", err)
@@ -1270,23 +1214,21 @@ func TestHandler_Upsert_OnlyTileEditBumpsDashboardUpdateTime(t *testing.T) {
 	t0 := seeded.Msg.GetDashboard().GetUpdateTime().AsTime()
 
 	// Tile body changes; metadata byte-identical.
-	baseline.Tiles[0].Id = proto.String(tileID)
-	baseline.Tiles[0].Content = &dashboardsv1.DashboardTileInput_Markdown{
-		Markdown: &dashboardsv1.MarkdownTileContent{Body: proto.String("new body")},
-	}
+	baseline.GetTiles()[0].SetId(tileID)
+	baseline.GetTiles()[0].SetMarkdown(dashboardsv1.MarkdownTileContent_builder{Body: proto.String("new body")}.Build())
 	if _, err := s.Upsert(authCtx(projectID), connect.NewRequest(baseline)); err != nil {
 		t.Fatalf("Upsert: %v", err)
 	}
 
-	after, err := s.Get(authCtx(projectID), connect.NewRequest(&dashboardsv1.DashboardsServiceGetRequest{
+	after, err := s.Get(authCtx(projectID), connect.NewRequest(dashboardsv1.DashboardsServiceGetRequest_builder{
 		Id: proto.String(dash.ID),
-	}))
+	}.Build()))
 	if err != nil {
 		t.Fatalf("after Get: %v", err)
 	}
 	t1 := after.Msg.GetDashboard().GetUpdateTime().AsTime()
 	if t1.Equal(t0) || t1.Before(t0) {
-		t.Errorf("dashboard update_time did not bump on tile edit: %v -> %v", t0, t1)
+		t.Errorf("dashboard update_time did not bump on tile edit: %v to %v", t0, t1)
 	}
 }
 
@@ -1307,21 +1249,19 @@ func TestHandler_Upsert_OnlyMetadataEditBumpsDashboardUpdateTime(t *testing.T) {
 		t.Fatalf("CreateDashboard: %v", err)
 	}
 
-	baseline := &dashboardsv1.DashboardsServiceUpsertRequest{
+	baseline := dashboardsv1.DashboardsServiceUpsertRequest_builder{
 		Id:                 proto.String(dash.ID),
 		DisplayName:        proto.String("Board"),
 		Description:        proto.String("desc"),
 		DefaultTimeRange:   commonv1.TimeRangePreset_TIME_RANGE_PRESET_LAST_30_DAYS.Enum(),
 		DefaultGranularity: insightsv1.Granularity_GRANULARITY_DAY.Enum(),
 		Tiles: []*dashboardsv1.DashboardTileInput{
-			{
+			dashboardsv1.DashboardTileInput_builder{
 				DisplayName: proto.String("card"),
-				Content: &dashboardsv1.DashboardTileInput_Markdown{
-					Markdown: &dashboardsv1.MarkdownTileContent{Body: proto.String("body")},
-				},
-			},
+				Markdown:    dashboardsv1.MarkdownTileContent_builder{Body: proto.String("body")}.Build(),
+			}.Build(),
 		},
-	}
+	}.Build()
 	seeded, err := s.Upsert(authCtx(projectID), connect.NewRequest(baseline))
 	if err != nil {
 		t.Fatalf("baseline Upsert: %v", err)
@@ -1331,25 +1271,25 @@ func TestHandler_Upsert_OnlyMetadataEditBumpsDashboardUpdateTime(t *testing.T) {
 	tt0 := seeded.Msg.GetDashboard().GetTiles()[0].GetUpdateTime().AsTime()
 
 	// Display name changes; tile content byte-identical.
-	baseline.DisplayName = proto.String("Board renamed")
-	baseline.Tiles[0].Id = proto.String(tileID)
+	baseline.SetDisplayName("Board renamed")
+	baseline.GetTiles()[0].SetId(tileID)
 	if _, err := s.Upsert(authCtx(projectID), connect.NewRequest(baseline)); err != nil {
 		t.Fatalf("Upsert: %v", err)
 	}
 
-	after, err := s.Get(authCtx(projectID), connect.NewRequest(&dashboardsv1.DashboardsServiceGetRequest{
+	after, err := s.Get(authCtx(projectID), connect.NewRequest(dashboardsv1.DashboardsServiceGetRequest_builder{
 		Id: proto.String(dash.ID),
-	}))
+	}.Build()))
 	if err != nil {
 		t.Fatalf("after Get: %v", err)
 	}
 	dt1 := after.Msg.GetDashboard().GetUpdateTime().AsTime()
 	tt1 := after.Msg.GetDashboard().GetTiles()[0].GetUpdateTime().AsTime()
 	if dt1.Equal(dt0) || dt1.Before(dt0) {
-		t.Errorf("dashboard update_time did not bump on metadata-only edit: %v -> %v", dt0, dt1)
+		t.Errorf("dashboard update_time did not bump on metadata-only edit: %v to %v", dt0, dt1)
 	}
 	if !tt0.Equal(tt1) {
-		t.Errorf("tile update_time bumped on metadata-only edit (payload_hash short-circuit failed): %v -> %v", tt0, tt1)
+		t.Errorf("tile update_time bumped on metadata-only edit (payload_hash short-circuit failed): %v to %v", tt0, tt1)
 	}
 }
 
@@ -1404,18 +1344,16 @@ func upsertSeedTilesWithName(t *testing.T, s *Server, projectID, dashboardID, di
 	t.Helper()
 	inputs := make([]*dashboardsv1.DashboardTileInput, len(tiles))
 	for i, tile := range tiles {
-		inputs[i] = &dashboardsv1.DashboardTileInput{
+		inputs[i] = dashboardsv1.DashboardTileInput_builder{
 			DisplayName: proto.String(tile.name),
-			Content: &dashboardsv1.DashboardTileInput_Markdown{
-				Markdown: &dashboardsv1.MarkdownTileContent{Body: proto.String(tile.body)},
-			},
-		}
+			Markdown:    dashboardsv1.MarkdownTileContent_builder{Body: proto.String(tile.body)}.Build(),
+		}.Build()
 	}
-	resp, err := s.Upsert(authCtx(projectID), connect.NewRequest(&dashboardsv1.DashboardsServiceUpsertRequest{
+	resp, err := s.Upsert(authCtx(projectID), connect.NewRequest(dashboardsv1.DashboardsServiceUpsertRequest_builder{
 		Id:          proto.String(dashboardID),
 		DisplayName: proto.String(displayName),
 		Tiles:       inputs,
-	}))
+	}.Build()))
 	if err != nil {
 		t.Fatalf("seed Upsert: %v", err)
 	}

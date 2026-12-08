@@ -26,10 +26,10 @@ func TestPosition_RejectsWidthOutOfBounds(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			req := requestWithPosition(&dashboardsv1.GridPosition{
+			req := requestWithPosition(dashboardsv1.GridPosition_builder{
 				X: proto.Int32(0), Y: proto.Int32(0),
 				W: proto.Int32(tc.w), H: proto.Int32(4),
-			})
+			}.Build())
 			if err := protovalidate.Validate(req); err == nil {
 				t.Fatalf("expected validation error for w=%d (allowed range 1..72)", tc.w)
 			}
@@ -47,10 +47,10 @@ func TestPosition_RejectsHeightOutOfBounds(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			req := requestWithPosition(&dashboardsv1.GridPosition{
+			req := requestWithPosition(dashboardsv1.GridPosition_builder{
 				X: proto.Int32(0), Y: proto.Int32(0),
 				W: proto.Int32(4), H: proto.Int32(tc.h),
-			})
+			}.Build())
 			if err := protovalidate.Validate(req); err == nil {
 				t.Fatalf("expected validation error for h=%d (allowed range 1..800)", tc.h)
 			}
@@ -64,15 +64,15 @@ func TestPosition_RejectsNegativeCoordinates(t *testing.T) {
 		mut   func(p *dashboardsv1.GridPosition)
 		field string
 	}{
-		{"x", func(p *dashboardsv1.GridPosition) { p.X = proto.Int32(-1) }, "x"},
-		{"y", func(p *dashboardsv1.GridPosition) { p.Y = proto.Int32(-1) }, "y"},
+		{"x", func(p *dashboardsv1.GridPosition) { p.SetX(-1) }, "x"},
+		{"y", func(p *dashboardsv1.GridPosition) { p.SetY(-1) }, "y"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			pos := &dashboardsv1.GridPosition{
+			pos := dashboardsv1.GridPosition_builder{
 				X: proto.Int32(0), Y: proto.Int32(0),
 				W: proto.Int32(4), H: proto.Int32(4),
-			}
+			}.Build()
 			tc.mut(pos)
 			if err := protovalidate.Validate(requestWithPosition(pos)); err == nil {
 				t.Fatalf("expected validation error for negative %s", tc.field)
@@ -91,9 +91,9 @@ func TestPosition_RejectsMissingWidthHeight(t *testing.T) {
 		name string
 		pos  *dashboardsv1.GridPosition
 	}{
-		{"x/y only", &dashboardsv1.GridPosition{X: proto.Int32(1), Y: proto.Int32(2)}},
-		{"w only", &dashboardsv1.GridPosition{W: proto.Int32(4)}},
-		{"h only", &dashboardsv1.GridPosition{H: proto.Int32(4)}},
+		{"x/y only", dashboardsv1.GridPosition_builder{X: proto.Int32(1), Y: proto.Int32(2)}.Build()},
+		{"w only", dashboardsv1.GridPosition_builder{W: proto.Int32(4)}.Build()},
+		{"h only", dashboardsv1.GridPosition_builder{H: proto.Int32(4)}.Build()},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -111,8 +111,8 @@ func TestPosition_AcceptsBoundaryValues(t *testing.T) {
 		name string
 		pos  *dashboardsv1.GridPosition
 	}{
-		{"min", &dashboardsv1.GridPosition{X: proto.Int32(0), Y: proto.Int32(0), W: proto.Int32(1), H: proto.Int32(1)}},
-		{"max", &dashboardsv1.GridPosition{X: proto.Int32(0), Y: proto.Int32(0), W: proto.Int32(72), H: proto.Int32(800)}},
+		{"min", dashboardsv1.GridPosition_builder{X: proto.Int32(0), Y: proto.Int32(0), W: proto.Int32(1), H: proto.Int32(1)}.Build()},
+		{"max", dashboardsv1.GridPosition_builder{X: proto.Int32(0), Y: proto.Int32(0), W: proto.Int32(72), H: proto.Int32(800)}.Build()},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -128,48 +128,46 @@ func TestPosition_AcceptsBoundaryValues(t *testing.T) {
 // (width, height, non-negative coordinates) without duplicating the message
 // shape across every test.
 func requestWithPosition(position *dashboardsv1.GridPosition) *dashboardsv1.DashboardTileInput {
-	return &dashboardsv1.DashboardTileInput{
-		Content: &dashboardsv1.DashboardTileInput_Markdown{
-			Markdown: &dashboardsv1.MarkdownTileContent{Body: proto.String("x")},
-		},
+	return dashboardsv1.DashboardTileInput_builder{
+		Markdown: dashboardsv1.MarkdownTileContent_builder{Body: proto.String("x")}.Build(),
 		Position: position,
-	}
+	}.Build()
 }
 
 // ----- DashboardsServiceCreateRequest validation (T7) --------------------
 
 func TestCreateDashboardRequest_RejectsMissingDisplayName(t *testing.T) {
-	req := &dashboardsv1.DashboardsServiceCreateRequest{
+	req := dashboardsv1.DashboardsServiceCreateRequest_builder{
 		Description: proto.String("desc"),
-	}
+	}.Build()
 	if err := protovalidate.Validate(req); err == nil {
 		t.Fatal("expected validation error for missing display_name")
 	}
 }
 
 func TestCreateDashboardRequest_RejectsOverMaxDisplayName(t *testing.T) {
-	req := &dashboardsv1.DashboardsServiceCreateRequest{
+	req := dashboardsv1.DashboardsServiceCreateRequest_builder{
 		DisplayName: proto.String(strings.Repeat("a", 151)),
-	}
+	}.Build()
 	if err := protovalidate.Validate(req); err == nil {
 		t.Fatal("expected validation error for display_name over 150 chars")
 	}
 }
 
 func TestCreateDashboardRequest_AcceptsAtMaxDisplayName(t *testing.T) {
-	req := &dashboardsv1.DashboardsServiceCreateRequest{
+	req := dashboardsv1.DashboardsServiceCreateRequest_builder{
 		DisplayName: proto.String(strings.Repeat("a", 150)),
-	}
+	}.Build()
 	if err := protovalidate.Validate(req); err != nil {
 		t.Fatalf("unexpected validation error at exactly 150 chars: %v", err)
 	}
 }
 
 func TestCreateDashboardRequest_RejectsOverMaxDescription(t *testing.T) {
-	req := &dashboardsv1.DashboardsServiceCreateRequest{
+	req := dashboardsv1.DashboardsServiceCreateRequest_builder{
 		DisplayName: proto.String("ok"),
 		Description: proto.String(strings.Repeat("a", 2001)),
-	}
+	}.Build()
 	if err := protovalidate.Validate(req); err == nil {
 		t.Fatal("expected validation error for description over 2000 chars")
 	}
@@ -178,53 +176,53 @@ func TestCreateDashboardRequest_RejectsOverMaxDescription(t *testing.T) {
 // ----- DashboardsServiceUpdateRequest validation (T7) ---------
 
 func TestUpdateRequest_RejectsMissingID(t *testing.T) {
-	req := &dashboardsv1.DashboardsServiceUpdateRequest{
+	req := dashboardsv1.DashboardsServiceUpdateRequest_builder{
 		DisplayName: proto.String("renamed"),
-	}
+	}.Build()
 	if err := protovalidate.Validate(req); err == nil {
 		t.Fatal("expected validation error for missing id")
 	}
 }
 
 func TestUpdateRequest_RejectsMissingDisplayName(t *testing.T) {
-	req := &dashboardsv1.DashboardsServiceUpdateRequest{
+	req := dashboardsv1.DashboardsServiceUpdateRequest_builder{
 		Id: proto.String("dash_123"),
-	}
+	}.Build()
 	if err := protovalidate.Validate(req); err == nil {
 		t.Fatal("expected validation error for missing display_name")
 	}
 }
 
 func TestUpdateRequest_RejectsOverMaxDisplayName(t *testing.T) {
-	req := &dashboardsv1.DashboardsServiceUpdateRequest{
+	req := dashboardsv1.DashboardsServiceUpdateRequest_builder{
 		Id:          proto.String("dash_123"),
 		DisplayName: proto.String(strings.Repeat("a", 151)),
-	}
+	}.Build()
 	if err := protovalidate.Validate(req); err == nil {
 		t.Fatal("expected validation error for display_name over 150 chars")
 	}
 }
 
 func TestUpdateRequest_RejectsOverMaxDescription(t *testing.T) {
-	req := &dashboardsv1.DashboardsServiceUpdateRequest{
+	req := dashboardsv1.DashboardsServiceUpdateRequest_builder{
 		Id:          proto.String("dash_123"),
 		DisplayName: proto.String("ok"),
 		Description: proto.String(strings.Repeat("a", 2001)),
-	}
+	}.Build()
 	if err := protovalidate.Validate(req); err == nil {
 		t.Fatal("expected validation error for description over 2000 chars")
 	}
 }
 
 func TestQueryDashboardRequest_AcceptsOverrides(t *testing.T) {
-	req := &dashboardsv1.DashboardsServiceQueryDashboardRequest{
+	req := dashboardsv1.DashboardsServiceQueryDashboardRequest_builder{
 		DashboardId: proto.String("dash_123"),
-		TimeRange: &commonv1.TimeRange{
+		TimeRange: commonv1.TimeRange_builder{
 			From: timestamppb.New(time.Now().Add(-24 * time.Hour)),
 			To:   timestamppb.New(time.Now()),
-		},
+		}.Build(),
 		Granularity: insightsv1.Granularity_GRANULARITY_DAY.Enum(),
-	}
+	}.Build()
 	if err := protovalidate.Validate(req); err != nil {
 		t.Fatalf("unexpected validation error: %v", err)
 	}
@@ -238,83 +236,77 @@ func TestQueryDashboardRequest_RejectsMissingDashboardID(t *testing.T) {
 }
 
 func TestRenderedTile_InsightRequiresOutcome(t *testing.T) {
-	insightTile := &dashboardsv1.DashboardTile{
-		Content: &dashboardsv1.DashboardTile_Insight{
-			Insight: &dashboardsv1.InsightTileContent{Spec: validSpec()},
-		},
-	}
+	insightTile := dashboardsv1.DashboardTile_builder{
+		Insight: dashboardsv1.InsightTileContent_builder{Spec: validSpec()}.Build(),
+	}.Build()
 	// Insight rendered tile with no outcome violates rendered_tile.insight_requires_outcome.
-	if err := protovalidate.Validate(&dashboardsv1.RenderedTile{Tile: insightTile}); err == nil {
+	if err := protovalidate.Validate(dashboardsv1.RenderedTile_builder{Tile: insightTile}.Build()); err == nil {
 		t.Fatal("expected validation error for insight rendered tile with no outcome")
 	}
 	// With an error_message it passes.
-	withErr := &dashboardsv1.RenderedTile{
-		Tile:    insightTile,
-		Outcome: &dashboardsv1.RenderedTile_ErrorMessage{ErrorMessage: "query failed"},
-	}
+	withErr := dashboardsv1.RenderedTile_builder{
+		Tile:         insightTile,
+		ErrorMessage: proto.String("query failed"),
+	}.Build()
 	if err := protovalidate.Validate(withErr); err != nil {
 		t.Fatalf("unexpected validation error for insight tile with error_message: %v", err)
 	}
 	// A markdown rendered tile with no outcome is valid.
-	markdownTile := &dashboardsv1.RenderedTile{
-		Tile: &dashboardsv1.DashboardTile{
-			Content: &dashboardsv1.DashboardTile_Markdown{
-				Markdown: &dashboardsv1.MarkdownTileContent{Body: proto.String("x")},
-			},
-		},
-	}
+	markdownTile := dashboardsv1.RenderedTile_builder{
+		Tile: dashboardsv1.DashboardTile_builder{
+			Markdown: dashboardsv1.MarkdownTileContent_builder{Body: proto.String("x")}.Build(),
+		}.Build(),
+	}.Build()
 	if err := protovalidate.Validate(markdownTile); err != nil {
 		t.Fatalf("unexpected validation error for markdown rendered tile with no outcome: %v", err)
 	}
 }
 
 func validSpec() *insightsv1.InsightQuerySpec {
-	return &insightsv1.InsightQuerySpec{
+	return insightsv1.InsightQuerySpec_builder{
 		InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(),
 		Events: []*insightsv1.EventQuery{
-			{Event: &commonv1.EventFilter{Kind: proto.String("signup")}},
+			insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("signup")}.Build()}.Build(),
 		},
-	}
+	}.Build()
 }
 
 // ----- Upsert request & DashboardTileInput validation -------------------
 //
-// These cases pin Upsert request validation at the proto level — protovalidate
+// These cases pin Upsert request validation at the proto level: protovalidate
 // alone rejects the bad shapes before they ever reach the handler.
 
 func validTileInput() *dashboardsv1.DashboardTileInput {
-	return &dashboardsv1.DashboardTileInput{
+	return dashboardsv1.DashboardTileInput_builder{
 		DisplayName: proto.String("ok"),
-		Content: &dashboardsv1.DashboardTileInput_Markdown{
-			Markdown: &dashboardsv1.MarkdownTileContent{Body: proto.String("body")},
-		},
-	}
+		Markdown:    dashboardsv1.MarkdownTileContent_builder{Body: proto.String("body")}.Build(),
+	}.Build()
 }
 
 func TestUpsertRequest_AcceptsValidPayload(t *testing.T) {
-	req := &dashboardsv1.DashboardsServiceUpsertRequest{
+	req := dashboardsv1.DashboardsServiceUpsertRequest_builder{
 		Id:          proto.String("dash_123"),
 		DisplayName: proto.String("Board"),
 		Tiles:       []*dashboardsv1.DashboardTileInput{validTileInput()},
-	}
+	}.Build()
 	if err := protovalidate.Validate(req); err != nil {
 		t.Fatalf("unexpected validation error: %v", err)
 	}
 }
 
 func TestUpsertRequest_RejectsMissingID(t *testing.T) {
-	req := &dashboardsv1.DashboardsServiceUpsertRequest{
+	req := dashboardsv1.DashboardsServiceUpsertRequest_builder{
 		DisplayName: proto.String("Board"),
-	}
+	}.Build()
 	if err := protovalidate.Validate(req); err == nil {
 		t.Fatal("expected validation error for missing id")
 	}
 }
 
 func TestUpsertRequest_RejectsMissingDisplayName(t *testing.T) {
-	req := &dashboardsv1.DashboardsServiceUpsertRequest{
+	req := dashboardsv1.DashboardsServiceUpsertRequest_builder{
 		Id: proto.String("dash_123"),
-	}
+	}.Build()
 	if err := protovalidate.Validate(req); err == nil {
 		t.Fatal("expected validation error for missing display_name")
 	}
@@ -325,11 +317,11 @@ func TestUpsertRequest_RejectsOverMaxTiles(t *testing.T) {
 	for i := range tiles {
 		tiles[i] = validTileInput()
 	}
-	req := &dashboardsv1.DashboardsServiceUpsertRequest{
+	req := dashboardsv1.DashboardsServiceUpsertRequest_builder{
 		Id:          proto.String("dash_123"),
 		DisplayName: proto.String("Board"),
 		Tiles:       tiles,
-	}
+	}.Build()
 	if err := protovalidate.Validate(req); err == nil {
 		t.Fatal("expected validation error for 101 tiles")
 	}
@@ -337,13 +329,13 @@ func TestUpsertRequest_RejectsOverMaxTiles(t *testing.T) {
 
 func TestDashboardTileInput_RejectsOverMaxThresholds(t *testing.T) {
 	tile := validTileInput()
-	tile.Thresholds = make([]*dashboardsv1.ThresholdRule, 6)
-	for i := range tile.Thresholds {
-		tile.Thresholds[i] = &dashboardsv1.ThresholdRule{
+	tile.SetThresholds(make([]*dashboardsv1.ThresholdRule, 6))
+	for i := range tile.GetThresholds() {
+		tile.GetThresholds()[i] = dashboardsv1.ThresholdRule_builder{
 			Operator: dashboardsv1.ThresholdRule_OPERATOR_GT.Enum(),
 			Value:    proto.Float64(float64(i)),
 			Tone:     dashboardsv1.ThresholdRule_TONE_GOOD.Enum(),
-		}
+		}.Build()
 	}
 	if err := protovalidate.Validate(tile); err == nil {
 		t.Fatal("expected validation error for 6 thresholds (max 5)")
@@ -352,13 +344,13 @@ func TestDashboardTileInput_RejectsOverMaxThresholds(t *testing.T) {
 
 func TestDashboardTileInput_AcceptsMaxThresholds(t *testing.T) {
 	tile := validTileInput()
-	tile.Thresholds = make([]*dashboardsv1.ThresholdRule, 5)
-	for i := range tile.Thresholds {
-		tile.Thresholds[i] = &dashboardsv1.ThresholdRule{
+	tile.SetThresholds(make([]*dashboardsv1.ThresholdRule, 5))
+	for i := range tile.GetThresholds() {
+		tile.GetThresholds()[i] = dashboardsv1.ThresholdRule_builder{
 			Operator: dashboardsv1.ThresholdRule_OPERATOR_GTE.Enum(),
 			Value:    proto.Float64(float64(i)),
 			Tone:     dashboardsv1.ThresholdRule_TONE_NEUTRAL.Enum(),
-		}
+		}.Build()
 	}
 	if err := protovalidate.Validate(tile); err != nil {
 		t.Fatalf("unexpected validation error at max threshold count: %v", err)
@@ -366,22 +358,22 @@ func TestDashboardTileInput_AcceptsMaxThresholds(t *testing.T) {
 }
 
 func TestThresholdRule_RejectsUndefinedOperator(t *testing.T) {
-	rule := &dashboardsv1.ThresholdRule{
+	rule := dashboardsv1.ThresholdRule_builder{
 		Operator: dashboardsv1.ThresholdRule_Operator(99).Enum(),
 		Value:    proto.Float64(1),
 		Tone:     dashboardsv1.ThresholdRule_TONE_GOOD.Enum(),
-	}
+	}.Build()
 	if err := protovalidate.Validate(rule); err == nil {
 		t.Fatal("expected validation error for undefined operator")
 	}
 }
 
 func TestThresholdRule_RejectsUndefinedTone(t *testing.T) {
-	rule := &dashboardsv1.ThresholdRule{
+	rule := dashboardsv1.ThresholdRule_builder{
 		Operator: dashboardsv1.ThresholdRule_OPERATOR_LT.Enum(),
 		Value:    proto.Float64(1),
 		Tone:     dashboardsv1.ThresholdRule_Tone(99).Enum(),
-	}
+	}.Build()
 	if err := protovalidate.Validate(rule); err == nil {
 		t.Fatal("expected validation error for undefined tone")
 	}
@@ -389,7 +381,7 @@ func TestThresholdRule_RejectsUndefinedTone(t *testing.T) {
 
 func TestTileHeader_RejectsDisallowedAccentColor(t *testing.T) {
 	tile := validTileInput()
-	tile.Header = &dashboardsv1.TileHeader{AccentColor: proto.String("neon")}
+	tile.SetHeader(dashboardsv1.TileHeader_builder{AccentColor: proto.String("neon")}.Build())
 	if err := protovalidate.Validate(tile); err == nil {
 		t.Fatal("expected validation error for accent_color = neon")
 	}
@@ -400,7 +392,7 @@ func TestTileHeader_AcceptsAllowedAccentColors(t *testing.T) {
 	for _, color := range allowed {
 		t.Run(color, func(t *testing.T) {
 			tile := validTileInput()
-			tile.Header = &dashboardsv1.TileHeader{AccentColor: proto.String(color)}
+			tile.SetHeader(dashboardsv1.TileHeader_builder{AccentColor: proto.String(color)}.Build())
 			if err := protovalidate.Validate(tile); err != nil {
 				t.Fatalf("unexpected validation error for accent_color = %q: %v", color, err)
 			}
@@ -410,8 +402,8 @@ func TestTileHeader_AcceptsAllowedAccentColors(t *testing.T) {
 
 func TestTileHeader_RejectsOverlongIcon(t *testing.T) {
 	tile := validTileInput()
-	// 9 bytes — one over the max_len = 8 cap.
-	tile.Header = &dashboardsv1.TileHeader{Icon: proto.String(strings.Repeat("a", 9))}
+	// 9 bytes, one over the max_len = 8 cap.
+	tile.SetHeader(dashboardsv1.TileHeader_builder{Icon: proto.String(strings.Repeat("a", 9))}.Build())
 	if err := protovalidate.Validate(tile); err == nil {
 		t.Fatal("expected validation error for 9-byte icon")
 	}
@@ -419,7 +411,7 @@ func TestTileHeader_RejectsOverlongIcon(t *testing.T) {
 
 func TestComparePeriod_RejectsUndefined(t *testing.T) {
 	tile := validTileInput()
-	tile.Compare = dashboardsv1.ComparePeriod(99).Enum()
+	tile.SetCompare(dashboardsv1.ComparePeriod(99))
 	if err := protovalidate.Validate(tile); err == nil {
 		t.Fatal("expected validation error for undefined compare period")
 	}
@@ -427,9 +419,9 @@ func TestComparePeriod_RejectsUndefined(t *testing.T) {
 
 func TestVisualizationOptions_RejectsUndefinedYAxisFormat(t *testing.T) {
 	tile := validTileInput()
-	tile.Visualization = &dashboardsv1.VisualizationOptions{
+	tile.SetVisualization(dashboardsv1.VisualizationOptions_builder{
 		YAxisFormat: dashboardsv1.VisualizationOptions_YAxisFormat(99).Enum(),
-	}
+	}.Build())
 	if err := protovalidate.Validate(tile); err == nil {
 		t.Fatal("expected validation error for undefined y_axis_format")
 	}

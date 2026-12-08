@@ -11,7 +11,6 @@ import (
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	descriptorpb "google.golang.org/protobuf/types/descriptorpb"
 	reflect "reflect"
-	sync "sync"
 	unsafe "unsafe"
 )
 
@@ -79,11 +78,6 @@ func (Category) Type() protoreflect.EnumType {
 
 func (x Category) Number() protoreflect.EnumNumber {
 	return protoreflect.EnumNumber(x)
-}
-
-// Deprecated: Use Category.Descriptor instead.
-func (Category) EnumDescriptor() ([]byte, []int) {
-	return file_common_crawlers_v1_crawlers_proto_rawDescGZIP(), []int{0}
 }
 
 type Crawler int32
@@ -235,11 +229,6 @@ func (x Crawler) Number() protoreflect.EnumNumber {
 	return protoreflect.EnumNumber(x)
 }
 
-// Deprecated: Use Crawler.Descriptor instead.
-func (Crawler) EnumDescriptor() ([]byte, []int) {
-	return file_common_crawlers_v1_crawlers_proto_rawDescGZIP(), []int{1}
-}
-
 var file_common_crawlers_v1_crawlers_proto_extTypes = []protoimpl.ExtensionInfo{
 	{
 		ExtendedType:  (*descriptorpb.EnumValueOptions)(nil),
@@ -320,14 +309,14 @@ var File_common_crawlers_v1_crawlers_proto protoreflect.FileDescriptor
 
 const file_common_crawlers_v1_crawlers_proto_rawDesc = "" +
 	"\n" +
-	"!common/crawlers/v1/crawlers.proto\x12\x12common.crawlers.v1\x1a google/protobuf/descriptor.proto*\x8c\x01\n" +
+	"!common/crawlers/v1/crawlers.proto\x12\x12common.crawlers.v1\x1a google/protobuf/descriptor.proto*\x8e\x01\n" +
 	"\bCategory\x12\x18\n" +
 	"\x14CATEGORY_UNSPECIFIED\x10\x00\x12\x14\n" +
 	"\x10CATEGORY_ANSWERS\x10\x01\x12\x13\n" +
 	"\x0fCATEGORY_SEARCH\x10\x02\x12\x15\n" +
 	"\x11CATEGORY_TRAINING\x10\x03\x12\x10\n" +
 	"\fCATEGORY_SEO\x10\x04\x12\x12\n" +
-	"\x0eCATEGORY_OTHER\x10\x05*\xd1/\n" +
+	"\x0eCATEGORY_OTHER\x10\x050\x02*\xd3/\n" +
 	"\aCrawler\x12\x17\n" +
 	"\x13CRAWLER_UNSPECIFIED\x10\x00\x12\x8f\x01\n" +
 	"\x14CRAWLER_CHATGPT_USER\x10\x01\x1au\x82\xb5\x18\fChatGPT-User\x8a\xb5\x18\x06OpenAI\x90\xb5\x18\x01\x9a\xb5\x18$https://openai.com/chatgpt-user.json\xa2\xb5\x18+https://developers.openai.com/api/docs/bots\x12\xe6\x01\n" +
@@ -370,25 +359,13 @@ const file_common_crawlers_v1_crawlers_proto_rawDesc = "" +
 	"OAI-AdsBot\x8a\xb5\x18\x06OpenAI\x90\xb5\x18\x05\x9a\xb5\x18\x1ehttps://openai.com/adsbot.json\xa2\xb5\x18+https://developers.openai.com/api/docs/bots\x12\x87\x01\n" +
 	"\x18CRAWLER_META_EXTERNALADS\x10!\x1ai\x82\xb5\x18\x10meta-externalads\x8a\xb5\x18\x04Meta\x90\xb5\x18\x05\xa2\xb5\x18Ehttps://developers.facebook.com/docs/sharing/webmasters/web-crawlers/\x12\xe0\x01\n" +
 	"\x13CRAWLER_GOOGLEOTHER\x10\"\x1a\xc6\x01\x82\xb5\x18\vGoogleOther\x8a\xb5\x18\x06Google\x90\xb5\x18\x05\x9a\xb5\x18Khttps://developers.google.com/static/crawling/ipranges/common-crawlers.json\xa2\xb5\x18Vhttps://developers.google.com/crawling/docs/crawlers-fetchers/overview-google-crawlers\x12\xf4\x01\n" +
-	"\x1dCRAWLER_GOOGLE_CLOUDVERTEXBOT\x10#\x1a\xd0\x01\x82\xb5\x18\x15Google-CloudVertexBot\x8a\xb5\x18\x06Google\x90\xb5\x18\x05\x9a\xb5\x18Khttps://developers.google.com/static/crawling/ipranges/common-crawlers.json\xa2\xb5\x18Vhttps://developers.google.com/crawling/docs/crawlers-fetchers/overview-google-crawlers:9\n" +
+	"\x1dCRAWLER_GOOGLE_CLOUDVERTEXBOT\x10#\x1a\xd0\x01\x82\xb5\x18\x15Google-CloudVertexBot\x8a\xb5\x18\x06Google\x90\xb5\x18\x05\x9a\xb5\x18Khttps://developers.google.com/static/crawling/ipranges/common-crawlers.json\xa2\xb5\x18Vhttps://developers.google.com/crawling/docs/crawlers-fetchers/overview-google-crawlers0\x02:9\n" +
 	"\x05token\x12!.google.protobuf.EnumValueOptions\x18І\x03 \x03(\tR\x05token:=\n" +
 	"\acompany\x12!.google.protobuf.EnumValueOptions\x18ц\x03 \x01(\tR\acompany:]\n" +
 	"\bcategory\x12!.google.protobuf.EnumValueOptions\x18҆\x03 \x01(\x0e2\x1c.common.crawlers.v1.CategoryR\bcategory:@\n" +
 	"\tip_ranges\x12!.google.protobuf.EnumValueOptions\x18ӆ\x03 \x03(\tR\bipRanges:H\n" +
 	"\roperator_page\x12!.google.protobuf.EnumValueOptions\x18Ԇ\x03 \x01(\tR\foperatorPage:@\n" +
-	"\tlisted_by\x12!.google.protobuf.EnumValueOptions\x18Ն\x03 \x03(\tR\blistedByBNZLgithub.com/pug-sh/pug/internal/gen/proto/common/crawlers/v1;commoncrawlersv1b\beditionsp\xe8\a"
-
-var (
-	file_common_crawlers_v1_crawlers_proto_rawDescOnce sync.Once
-	file_common_crawlers_v1_crawlers_proto_rawDescData []byte
-)
-
-func file_common_crawlers_v1_crawlers_proto_rawDescGZIP() []byte {
-	file_common_crawlers_v1_crawlers_proto_rawDescOnce.Do(func() {
-		file_common_crawlers_v1_crawlers_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_common_crawlers_v1_crawlers_proto_rawDesc), len(file_common_crawlers_v1_crawlers_proto_rawDesc)))
-	})
-	return file_common_crawlers_v1_crawlers_proto_rawDescData
-}
+	"\tlisted_by\x12!.google.protobuf.EnumValueOptions\x18Ն\x03 \x03(\tR\blistedByBXZLgithub.com/pug-sh/pug/internal/gen/proto/common/crawlers/v1;commoncrawlersv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_common_crawlers_v1_crawlers_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
 var file_common_crawlers_v1_crawlers_proto_goTypes = []any{

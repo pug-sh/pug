@@ -13,7 +13,6 @@ import (
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	wrapperspb "google.golang.org/protobuf/types/known/wrapperspb"
 	reflect "reflect"
-	sync "sync"
 	unsafe "unsafe"
 )
 
@@ -80,13 +79,8 @@ func (x BillingStatus) Number() protoreflect.EnumNumber {
 	return protoreflect.EnumNumber(x)
 }
 
-// Deprecated: Use BillingStatus.Descriptor instead.
-func (BillingStatus) EnumDescriptor() ([]byte, []int) {
-	return file_dashboard_billing_v1_billing_proto_rawDescGZIP(), []int{0}
-}
-
 // SubscriptionStatus is the provider subscription behind the entitlement, in pug's
-// own vocabulary. Only UNSPECIFIED, ACTIVE and PAST_DUE are ever emitted -- the
+// own vocabulary. Only UNSPECIFIED, ACTIVE and PAST_DUE are ever emitted; the
 // rest exist because a stored row holds them.
 type SubscriptionStatus int32
 
@@ -148,11 +142,6 @@ func (x SubscriptionStatus) Number() protoreflect.EnumNumber {
 	return protoreflect.EnumNumber(x)
 }
 
-// Deprecated: Use SubscriptionStatus.Descriptor instead.
-func (SubscriptionStatus) EnumDescriptor() ([]byte, []int) {
-	return file_dashboard_billing_v1_billing_proto_rawDescGZIP(), []int{1}
-}
-
 type CheckoutTheme int32
 
 const (
@@ -197,16 +186,13 @@ func (x CheckoutTheme) Number() protoreflect.EnumNumber {
 	return protoreflect.EnumNumber(x)
 }
 
-// Deprecated: Use CheckoutTheme.Descriptor instead.
-func (CheckoutTheme) EnumDescriptor() ([]byte, []int) {
-	return file_dashboard_billing_v1_billing_proto_rawDescGZIP(), []int{2}
-}
-
 type GetBillingStatusRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	OrgId         *string                `protobuf:"bytes,1,opt,name=org_id,json=orgId" json:"org_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_OrgId       *string                `protobuf:"bytes,1,opt,name=org_id,json=orgId"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *GetBillingStatusRequest) Reset() {
@@ -234,26 +220,60 @@ func (x *GetBillingStatusRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use GetBillingStatusRequest.ProtoReflect.Descriptor instead.
-func (*GetBillingStatusRequest) Descriptor() ([]byte, []int) {
-	return file_dashboard_billing_v1_billing_proto_rawDescGZIP(), []int{0}
-}
-
 func (x *GetBillingStatusRequest) GetOrgId() string {
-	if x != nil && x.OrgId != nil {
-		return *x.OrgId
+	if x != nil {
+		if x.xxx_hidden_OrgId != nil {
+			return *x.xxx_hidden_OrgId
+		}
+		return ""
 	}
 	return ""
+}
+
+func (x *GetBillingStatusRequest) SetOrgId(v string) {
+	x.xxx_hidden_OrgId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 1)
+}
+
+func (x *GetBillingStatusRequest) HasOrgId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *GetBillingStatusRequest) ClearOrgId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_OrgId = nil
+}
+
+type GetBillingStatusRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	OrgId *string
+}
+
+func (b0 GetBillingStatusRequest_builder) Build() *GetBillingStatusRequest {
+	m0 := &GetBillingStatusRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.OrgId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 1)
+		x.xxx_hidden_OrgId = b.OrgId
+	}
+	return m0
 }
 
 // Plan is the plan as this org holds it, overrides applied. It carries no price:
 // every rate lives on the provider's product.
 type Plan struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Slug          *string                `protobuf:"bytes,1,opt,name=slug" json:"slug,omitempty"`
-	DisplayName   *string                `protobuf:"bytes,2,opt,name=display_name,json=displayName" json:"display_name,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Slug        *string                `protobuf:"bytes,1,opt,name=slug"`
+	xxx_hidden_DisplayName *string                `protobuf:"bytes,2,opt,name=display_name,json=displayName"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *Plan) Reset() {
@@ -281,42 +301,94 @@ func (x *Plan) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use Plan.ProtoReflect.Descriptor instead.
-func (*Plan) Descriptor() ([]byte, []int) {
-	return file_dashboard_billing_v1_billing_proto_rawDescGZIP(), []int{1}
-}
-
 func (x *Plan) GetSlug() string {
-	if x != nil && x.Slug != nil {
-		return *x.Slug
+	if x != nil {
+		if x.xxx_hidden_Slug != nil {
+			return *x.xxx_hidden_Slug
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *Plan) GetDisplayName() string {
-	if x != nil && x.DisplayName != nil {
-		return *x.DisplayName
+	if x != nil {
+		if x.xxx_hidden_DisplayName != nil {
+			return *x.xxx_hidden_DisplayName
+		}
+		return ""
 	}
 	return ""
+}
+
+func (x *Plan) SetSlug(v string) {
+	x.xxx_hidden_Slug = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *Plan) SetDisplayName(v string) {
+	x.xxx_hidden_DisplayName = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *Plan) HasSlug() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *Plan) HasDisplayName() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *Plan) ClearSlug() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Slug = nil
+}
+
+func (x *Plan) ClearDisplayName() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_DisplayName = nil
+}
+
+type Plan_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Slug        *string
+	DisplayName *string
+}
+
+func (b0 Plan_builder) Build() *Plan {
+	m0 := &Plan{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Slug != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_Slug = b.Slug
+	}
+	if b.DisplayName != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_DisplayName = b.DisplayName
+	}
+	return m0
 }
 
 // TierUsage is one tier of the current billing period as last stated to the
 // provider: a running count, never a price. The provider bills each tier the most
 // it was told by the period's end, so a later statement can still raise it.
 type TierUsage struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Exclusive upper bound. ABSENT for the last tier, which is unbounded -- never
-	// render its absence as 0.
-	UpToEvents *wrapperspb.Int64Value `protobuf:"bytes,1,opt,name=up_to_events,json=upToEvents" json:"up_to_events,omitempty"`
-	// Events in this tier stated for the current period, carry included.
-	Events *int64 `protobuf:"varint,2,opt,name=events" json:"events,omitempty"`
-	// Inclusive lower bound: the previous tier's upper bound (0 for the first), or
-	// the free allowance the period was split under where that is higher. That
-	// allowance can differ from included_events, which is today's. A tier whose
-	// from_events reaches its up_to_events holds nothing: the allowance covers it.
-	FromEvents    *int64 `protobuf:"varint,3,opt,name=from_events,json=fromEvents" json:"from_events,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_UpToEvents  *wrapperspb.Int64Value `protobuf:"bytes,1,opt,name=up_to_events,json=upToEvents"`
+	xxx_hidden_Events      int64                  `protobuf:"varint,2,opt,name=events"`
+	xxx_hidden_FromEvents  int64                  `protobuf:"varint,3,opt,name=from_events,json=fromEvents"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *TierUsage) Reset() {
@@ -344,87 +416,129 @@ func (x *TierUsage) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use TierUsage.ProtoReflect.Descriptor instead.
-func (*TierUsage) Descriptor() ([]byte, []int) {
-	return file_dashboard_billing_v1_billing_proto_rawDescGZIP(), []int{2}
-}
-
 func (x *TierUsage) GetUpToEvents() *wrapperspb.Int64Value {
 	if x != nil {
-		return x.UpToEvents
+		return x.xxx_hidden_UpToEvents
 	}
 	return nil
 }
 
 func (x *TierUsage) GetEvents() int64 {
-	if x != nil && x.Events != nil {
-		return *x.Events
+	if x != nil {
+		return x.xxx_hidden_Events
 	}
 	return 0
 }
 
 func (x *TierUsage) GetFromEvents() int64 {
-	if x != nil && x.FromEvents != nil {
-		return *x.FromEvents
+	if x != nil {
+		return x.xxx_hidden_FromEvents
 	}
 	return 0
 }
 
+func (x *TierUsage) SetUpToEvents(v *wrapperspb.Int64Value) {
+	x.xxx_hidden_UpToEvents = v
+}
+
+func (x *TierUsage) SetEvents(v int64) {
+	x.xxx_hidden_Events = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+}
+
+func (x *TierUsage) SetFromEvents(v int64) {
+	x.xxx_hidden_FromEvents = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 3)
+}
+
+func (x *TierUsage) HasUpToEvents() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_UpToEvents != nil
+}
+
+func (x *TierUsage) HasEvents() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *TierUsage) HasFromEvents() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *TierUsage) ClearUpToEvents() {
+	x.xxx_hidden_UpToEvents = nil
+}
+
+func (x *TierUsage) ClearEvents() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Events = 0
+}
+
+func (x *TierUsage) ClearFromEvents() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_FromEvents = 0
+}
+
+type TierUsage_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// Exclusive upper bound. ABSENT for the last tier, which is unbounded; never
+	// render its absence as 0.
+	UpToEvents *wrapperspb.Int64Value
+	// Events in this tier stated for the current period, carry included.
+	Events *int64
+	// Inclusive lower bound: the previous tier's upper bound (0 for the first), or
+	// the free allowance the period was split under where that is higher. That
+	// allowance can differ from included_events, which is today's. A tier whose
+	// from_events reaches its up_to_events holds nothing: the allowance covers it.
+	FromEvents *int64
+}
+
+func (b0 TierUsage_builder) Build() *TierUsage {
+	m0 := &TierUsage{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_UpToEvents = b.UpToEvents
+	if b.Events != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
+		x.xxx_hidden_Events = *b.Events
+	}
+	if b.FromEvents != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 3)
+		x.xxx_hidden_FromEvents = *b.FromEvents
+	}
+	return m0
+}
+
 type GetBillingStatusResponse struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// False on a deployment with billing switched off. Hide every billing surface.
-	BillingEnabled *bool          `protobuf:"varint,1,opt,name=billing_enabled,json=billingEnabled" json:"billing_enabled,omitempty"`
-	Plan           *Plan          `protobuf:"bytes,2,opt,name=plan" json:"plan,omitempty"`
-	Status         *BillingStatus `protobuf:"varint,3,opt,name=status,enum=dashboard.billing.v1.BillingStatus" json:"status,omitempty"`
-	// The free allowance: events below it are never billed, and past it an org with
-	// no subscription sees a banner. ABSENT means NONE -- billing is off, or a
-	// subscription resolves to a plan pug no longer knows. Never render its absence
-	// as 0.
-	IncludedEvents *wrapperspb.Int64Value `protobuf:"bytes,4,opt,name=included_events,json=includedEvents" json:"included_events,omitempty"`
-	// When a deal's negotiated terms lapse; absent means open-ended. The end of the
-	// agreement, NOT of the usage period.
-	ContractEndsAt *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=contract_ends_at,json=contractEndsAt" json:"contract_ends_at,omitempty"`
-	// The usage period, which runs from the org's billing anniversary. Identical to
-	// GetUsage's period bounds, which is what makes "X of Y" like for like.
-	PeriodStart        *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=period_start,json=periodStart" json:"period_start,omitempty"`
-	PeriodEnd          *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=period_end,json=periodEnd" json:"period_end,omitempty"`
-	SubscriptionStatus *SubscriptionStatus    `protobuf:"varint,9,opt,name=subscription_status,json=subscriptionStatus,enum=dashboard.billing.v1.SubscriptionStatus" json:"subscription_status,omitempty"`
-	// When the provider bills next: the MONEY's period, not the usage period above.
-	// Absent when there is no live subscription.
-	CurrentPeriodEnd *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=current_period_end,json=currentPeriodEnd" json:"current_period_end,omitempty"`
-	// When the provider's current billing period began, the start of the period
-	// current_period_end closes. Absent when there is no live subscription or the
-	// provider sent no start. The meter counts the period in whole UTC days, from
-	// this instant's day up to, not including, current_period_end's, except that
-	// after a change of subscription it skips the days the previous one counted.
-	CurrentPeriodStart *timestamppb.Timestamp `protobuf:"bytes,17,opt,name=current_period_start,json=currentPeriodStart" json:"current_period_start,omitempty"`
-	// When the provider stops waiting for the failed card -- the banner's "update
-	// your card by". Past it the provider holds the subscription (still PAST_DUE,
-	// this field then absent) or cancels it, and this can read as past until pug sees
-	// which. Set only beside PAST_DUE; absent with no grace window open: none
-	// configured, or one already ended in a hold.
-	GracePeriodEndsAt *timestamppb.Timestamp `protobuf:"bytes,16,opt,name=grace_period_ends_at,json=gracePeriodEndsAt" json:"grace_period_ends_at,omitempty"`
-	// Whether a checkout would open at all -- billing on, a provider configured, and
-	// a product to check out against. Per plan it is PlanOption.purchasable.
-	Purchasable *bool `protobuf:"varint,11,opt,name=purchasable" json:"purchasable,omitempty"`
-	// Days of event history this org keeps: its own override, else its plan's or
-	// free's with billing on, or the deployment's default with it off. ABSENT means
-	// NO BOUND and is never zero. A length, not what has been deleted: deletes on it
-	// are off by default and lag it when on.
-	RetentionDays *wrapperspb.Int64Value `protobuf:"bytes,13,opt,name=retention_days,json=retentionDays" json:"retention_days,omitempty"`
-	// Whether a portal session would open: this org has a customer at the provider,
-	// which only a checkout leaves behind. Not implied by subscription_status.
-	Manageable *bool `protobuf:"varint,12,opt,name=manageable" json:"manageable,omitempty"`
-	// Every tier of the live subscription's current period, zeros included, as last
-	// stated to the provider. Empty with no live subscription, until the period's
-	// first statement, and for a period split by a plan pug no longer knows.
-	// The latest statement may not have been acknowledged yet. The next pass resends
-	// it, except past the period's end, so it can lead the provider by one pass.
-	TierUsage []*TierUsage `protobuf:"bytes,14,rep,name=tier_usage,json=tierUsage" json:"tier_usage,omitempty"`
-	// When tier_usage was stated. Absent whenever tier_usage is empty.
-	TierUsageAsOf *timestamppb.Timestamp `protobuf:"bytes,15,opt,name=tier_usage_as_of,json=tierUsageAsOf" json:"tier_usage_as_of,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                         protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_BillingEnabled     bool                   `protobuf:"varint,1,opt,name=billing_enabled,json=billingEnabled"`
+	xxx_hidden_Plan               *Plan                  `protobuf:"bytes,2,opt,name=plan"`
+	xxx_hidden_Status             BillingStatus          `protobuf:"varint,3,opt,name=status,enum=dashboard.billing.v1.BillingStatus"`
+	xxx_hidden_IncludedEvents     *wrapperspb.Int64Value `protobuf:"bytes,4,opt,name=included_events,json=includedEvents"`
+	xxx_hidden_ContractEndsAt     *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=contract_ends_at,json=contractEndsAt"`
+	xxx_hidden_PeriodStart        *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=period_start,json=periodStart"`
+	xxx_hidden_PeriodEnd          *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=period_end,json=periodEnd"`
+	xxx_hidden_SubscriptionStatus SubscriptionStatus     `protobuf:"varint,9,opt,name=subscription_status,json=subscriptionStatus,enum=dashboard.billing.v1.SubscriptionStatus"`
+	xxx_hidden_CurrentPeriodEnd   *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=current_period_end,json=currentPeriodEnd"`
+	xxx_hidden_CurrentPeriodStart *timestamppb.Timestamp `protobuf:"bytes,17,opt,name=current_period_start,json=currentPeriodStart"`
+	xxx_hidden_GracePeriodEndsAt  *timestamppb.Timestamp `protobuf:"bytes,16,opt,name=grace_period_ends_at,json=gracePeriodEndsAt"`
+	xxx_hidden_Purchasable        bool                   `protobuf:"varint,11,opt,name=purchasable"`
+	xxx_hidden_RetentionDays      *wrapperspb.Int64Value `protobuf:"bytes,13,opt,name=retention_days,json=retentionDays"`
+	xxx_hidden_Manageable         bool                   `protobuf:"varint,12,opt,name=manageable"`
+	xxx_hidden_TierUsage          *[]*TierUsage          `protobuf:"bytes,14,rep,name=tier_usage,json=tierUsage"`
+	xxx_hidden_TierUsageAsOf      *timestamppb.Timestamp `protobuf:"bytes,15,opt,name=tier_usage_as_of,json=tierUsageAsOf"`
+	XXX_raceDetectHookData        protoimpl.RaceDetectHookData
+	XXX_presence                  [1]uint32
+	unknownFields                 protoimpl.UnknownFields
+	sizeCache                     protoimpl.SizeCache
 }
 
 func (x *GetBillingStatusResponse) Reset() {
@@ -452,141 +566,467 @@ func (x *GetBillingStatusResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use GetBillingStatusResponse.ProtoReflect.Descriptor instead.
-func (*GetBillingStatusResponse) Descriptor() ([]byte, []int) {
-	return file_dashboard_billing_v1_billing_proto_rawDescGZIP(), []int{3}
-}
-
 func (x *GetBillingStatusResponse) GetBillingEnabled() bool {
-	if x != nil && x.BillingEnabled != nil {
-		return *x.BillingEnabled
+	if x != nil {
+		return x.xxx_hidden_BillingEnabled
 	}
 	return false
 }
 
 func (x *GetBillingStatusResponse) GetPlan() *Plan {
 	if x != nil {
-		return x.Plan
+		return x.xxx_hidden_Plan
 	}
 	return nil
 }
 
 func (x *GetBillingStatusResponse) GetStatus() BillingStatus {
-	if x != nil && x.Status != nil {
-		return *x.Status
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 2) {
+			return x.xxx_hidden_Status
+		}
 	}
 	return BillingStatus_BILLING_STATUS_UNSPECIFIED
 }
 
 func (x *GetBillingStatusResponse) GetIncludedEvents() *wrapperspb.Int64Value {
 	if x != nil {
-		return x.IncludedEvents
+		return x.xxx_hidden_IncludedEvents
 	}
 	return nil
 }
 
 func (x *GetBillingStatusResponse) GetContractEndsAt() *timestamppb.Timestamp {
 	if x != nil {
-		return x.ContractEndsAt
+		return x.xxx_hidden_ContractEndsAt
 	}
 	return nil
 }
 
 func (x *GetBillingStatusResponse) GetPeriodStart() *timestamppb.Timestamp {
 	if x != nil {
-		return x.PeriodStart
+		return x.xxx_hidden_PeriodStart
 	}
 	return nil
 }
 
 func (x *GetBillingStatusResponse) GetPeriodEnd() *timestamppb.Timestamp {
 	if x != nil {
-		return x.PeriodEnd
+		return x.xxx_hidden_PeriodEnd
 	}
 	return nil
 }
 
 func (x *GetBillingStatusResponse) GetSubscriptionStatus() SubscriptionStatus {
-	if x != nil && x.SubscriptionStatus != nil {
-		return *x.SubscriptionStatus
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 7) {
+			return x.xxx_hidden_SubscriptionStatus
+		}
 	}
 	return SubscriptionStatus_SUBSCRIPTION_STATUS_UNSPECIFIED
 }
 
 func (x *GetBillingStatusResponse) GetCurrentPeriodEnd() *timestamppb.Timestamp {
 	if x != nil {
-		return x.CurrentPeriodEnd
+		return x.xxx_hidden_CurrentPeriodEnd
 	}
 	return nil
 }
 
 func (x *GetBillingStatusResponse) GetCurrentPeriodStart() *timestamppb.Timestamp {
 	if x != nil {
-		return x.CurrentPeriodStart
+		return x.xxx_hidden_CurrentPeriodStart
 	}
 	return nil
 }
 
 func (x *GetBillingStatusResponse) GetGracePeriodEndsAt() *timestamppb.Timestamp {
 	if x != nil {
-		return x.GracePeriodEndsAt
+		return x.xxx_hidden_GracePeriodEndsAt
 	}
 	return nil
 }
 
 func (x *GetBillingStatusResponse) GetPurchasable() bool {
-	if x != nil && x.Purchasable != nil {
-		return *x.Purchasable
+	if x != nil {
+		return x.xxx_hidden_Purchasable
 	}
 	return false
 }
 
 func (x *GetBillingStatusResponse) GetRetentionDays() *wrapperspb.Int64Value {
 	if x != nil {
-		return x.RetentionDays
+		return x.xxx_hidden_RetentionDays
 	}
 	return nil
 }
 
 func (x *GetBillingStatusResponse) GetManageable() bool {
-	if x != nil && x.Manageable != nil {
-		return *x.Manageable
+	if x != nil {
+		return x.xxx_hidden_Manageable
 	}
 	return false
 }
 
 func (x *GetBillingStatusResponse) GetTierUsage() []*TierUsage {
 	if x != nil {
-		return x.TierUsage
+		if x.xxx_hidden_TierUsage != nil {
+			return *x.xxx_hidden_TierUsage
+		}
 	}
 	return nil
 }
 
 func (x *GetBillingStatusResponse) GetTierUsageAsOf() *timestamppb.Timestamp {
 	if x != nil {
-		return x.TierUsageAsOf
+		return x.xxx_hidden_TierUsageAsOf
 	}
 	return nil
 }
 
+func (x *GetBillingStatusResponse) SetBillingEnabled(v bool) {
+	x.xxx_hidden_BillingEnabled = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 16)
+}
+
+func (x *GetBillingStatusResponse) SetPlan(v *Plan) {
+	x.xxx_hidden_Plan = v
+}
+
+func (x *GetBillingStatusResponse) SetStatus(v BillingStatus) {
+	x.xxx_hidden_Status = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 16)
+}
+
+func (x *GetBillingStatusResponse) SetIncludedEvents(v *wrapperspb.Int64Value) {
+	x.xxx_hidden_IncludedEvents = v
+}
+
+func (x *GetBillingStatusResponse) SetContractEndsAt(v *timestamppb.Timestamp) {
+	x.xxx_hidden_ContractEndsAt = v
+}
+
+func (x *GetBillingStatusResponse) SetPeriodStart(v *timestamppb.Timestamp) {
+	x.xxx_hidden_PeriodStart = v
+}
+
+func (x *GetBillingStatusResponse) SetPeriodEnd(v *timestamppb.Timestamp) {
+	x.xxx_hidden_PeriodEnd = v
+}
+
+func (x *GetBillingStatusResponse) SetSubscriptionStatus(v SubscriptionStatus) {
+	x.xxx_hidden_SubscriptionStatus = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 7, 16)
+}
+
+func (x *GetBillingStatusResponse) SetCurrentPeriodEnd(v *timestamppb.Timestamp) {
+	x.xxx_hidden_CurrentPeriodEnd = v
+}
+
+func (x *GetBillingStatusResponse) SetCurrentPeriodStart(v *timestamppb.Timestamp) {
+	x.xxx_hidden_CurrentPeriodStart = v
+}
+
+func (x *GetBillingStatusResponse) SetGracePeriodEndsAt(v *timestamppb.Timestamp) {
+	x.xxx_hidden_GracePeriodEndsAt = v
+}
+
+func (x *GetBillingStatusResponse) SetPurchasable(v bool) {
+	x.xxx_hidden_Purchasable = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 11, 16)
+}
+
+func (x *GetBillingStatusResponse) SetRetentionDays(v *wrapperspb.Int64Value) {
+	x.xxx_hidden_RetentionDays = v
+}
+
+func (x *GetBillingStatusResponse) SetManageable(v bool) {
+	x.xxx_hidden_Manageable = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 13, 16)
+}
+
+func (x *GetBillingStatusResponse) SetTierUsage(v []*TierUsage) {
+	x.xxx_hidden_TierUsage = &v
+}
+
+func (x *GetBillingStatusResponse) SetTierUsageAsOf(v *timestamppb.Timestamp) {
+	x.xxx_hidden_TierUsageAsOf = v
+}
+
+func (x *GetBillingStatusResponse) HasBillingEnabled() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *GetBillingStatusResponse) HasPlan() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Plan != nil
+}
+
+func (x *GetBillingStatusResponse) HasStatus() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *GetBillingStatusResponse) HasIncludedEvents() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_IncludedEvents != nil
+}
+
+func (x *GetBillingStatusResponse) HasContractEndsAt() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_ContractEndsAt != nil
+}
+
+func (x *GetBillingStatusResponse) HasPeriodStart() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_PeriodStart != nil
+}
+
+func (x *GetBillingStatusResponse) HasPeriodEnd() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_PeriodEnd != nil
+}
+
+func (x *GetBillingStatusResponse) HasSubscriptionStatus() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 7)
+}
+
+func (x *GetBillingStatusResponse) HasCurrentPeriodEnd() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_CurrentPeriodEnd != nil
+}
+
+func (x *GetBillingStatusResponse) HasCurrentPeriodStart() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_CurrentPeriodStart != nil
+}
+
+func (x *GetBillingStatusResponse) HasGracePeriodEndsAt() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_GracePeriodEndsAt != nil
+}
+
+func (x *GetBillingStatusResponse) HasPurchasable() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 11)
+}
+
+func (x *GetBillingStatusResponse) HasRetentionDays() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_RetentionDays != nil
+}
+
+func (x *GetBillingStatusResponse) HasManageable() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 13)
+}
+
+func (x *GetBillingStatusResponse) HasTierUsageAsOf() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_TierUsageAsOf != nil
+}
+
+func (x *GetBillingStatusResponse) ClearBillingEnabled() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_BillingEnabled = false
+}
+
+func (x *GetBillingStatusResponse) ClearPlan() {
+	x.xxx_hidden_Plan = nil
+}
+
+func (x *GetBillingStatusResponse) ClearStatus() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_Status = BillingStatus_BILLING_STATUS_UNSPECIFIED
+}
+
+func (x *GetBillingStatusResponse) ClearIncludedEvents() {
+	x.xxx_hidden_IncludedEvents = nil
+}
+
+func (x *GetBillingStatusResponse) ClearContractEndsAt() {
+	x.xxx_hidden_ContractEndsAt = nil
+}
+
+func (x *GetBillingStatusResponse) ClearPeriodStart() {
+	x.xxx_hidden_PeriodStart = nil
+}
+
+func (x *GetBillingStatusResponse) ClearPeriodEnd() {
+	x.xxx_hidden_PeriodEnd = nil
+}
+
+func (x *GetBillingStatusResponse) ClearSubscriptionStatus() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 7)
+	x.xxx_hidden_SubscriptionStatus = SubscriptionStatus_SUBSCRIPTION_STATUS_UNSPECIFIED
+}
+
+func (x *GetBillingStatusResponse) ClearCurrentPeriodEnd() {
+	x.xxx_hidden_CurrentPeriodEnd = nil
+}
+
+func (x *GetBillingStatusResponse) ClearCurrentPeriodStart() {
+	x.xxx_hidden_CurrentPeriodStart = nil
+}
+
+func (x *GetBillingStatusResponse) ClearGracePeriodEndsAt() {
+	x.xxx_hidden_GracePeriodEndsAt = nil
+}
+
+func (x *GetBillingStatusResponse) ClearPurchasable() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 11)
+	x.xxx_hidden_Purchasable = false
+}
+
+func (x *GetBillingStatusResponse) ClearRetentionDays() {
+	x.xxx_hidden_RetentionDays = nil
+}
+
+func (x *GetBillingStatusResponse) ClearManageable() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 13)
+	x.xxx_hidden_Manageable = false
+}
+
+func (x *GetBillingStatusResponse) ClearTierUsageAsOf() {
+	x.xxx_hidden_TierUsageAsOf = nil
+}
+
+type GetBillingStatusResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// False on a deployment with billing switched off. Hide every billing surface.
+	BillingEnabled *bool
+	Plan           *Plan
+	Status         *BillingStatus
+	// The free allowance: events below it are never billed, and past it an org with
+	// no subscription sees a banner. ABSENT means NONE: billing is off, or a
+	// subscription resolves to a plan pug no longer knows. Never render its absence
+	// as 0.
+	IncludedEvents *wrapperspb.Int64Value
+	// When a deal's negotiated terms lapse; absent means open-ended. The end of the
+	// agreement, NOT of the usage period.
+	ContractEndsAt *timestamppb.Timestamp
+	// The usage period, which runs from the org's billing anniversary. Identical to
+	// GetUsage's period bounds, which is what makes "X of Y" like for like.
+	PeriodStart        *timestamppb.Timestamp
+	PeriodEnd          *timestamppb.Timestamp
+	SubscriptionStatus *SubscriptionStatus
+	// When the provider bills next: the MONEY's period, not the usage period above.
+	// Absent when there is no live subscription.
+	CurrentPeriodEnd *timestamppb.Timestamp
+	// When the provider's current billing period began, the start of the period
+	// current_period_end closes. Absent when there is no live subscription or the
+	// provider sent no start. The meter counts the period in whole UTC days, from
+	// this instant's day up to, not including, current_period_end's, except that
+	// after a change of subscription it skips the days the previous one counted.
+	CurrentPeriodStart *timestamppb.Timestamp
+	// When the provider stops waiting for the failed card (the banner's "update
+	// your card by"). Past it the provider holds the subscription (still PAST_DUE,
+	// this field then absent) or cancels it, and this can read as past until pug sees
+	// which. Set only beside PAST_DUE; absent with no grace window open: none
+	// configured, or one already ended in a hold.
+	GracePeriodEndsAt *timestamppb.Timestamp
+	// Whether a checkout would open at all: billing on, a provider configured, and
+	// a product to check out against. Per plan it is PlanOption.purchasable.
+	Purchasable *bool
+	// Days of event history this org keeps: its own override, else its plan's or
+	// free's with billing on, or the deployment's default with it off. ABSENT means
+	// NO BOUND and is never zero. A length, not what has been deleted: deletes on it
+	// are off by default and lag it when on.
+	RetentionDays *wrapperspb.Int64Value
+	// Whether a portal session would open: this org has a customer at the provider,
+	// which only a checkout leaves behind. Not implied by subscription_status.
+	Manageable *bool
+	// Every tier of the live subscription's current period, zeros included, as last
+	// stated to the provider. Empty with no live subscription, until the period's
+	// first statement, and for a period split by a plan pug no longer knows.
+	// The latest statement may not have been acknowledged yet. The next pass resends
+	// it, except past the period's end, so it can lead the provider by one pass.
+	TierUsage []*TierUsage
+	// When tier_usage was stated. Absent whenever tier_usage is empty.
+	TierUsageAsOf *timestamppb.Timestamp
+}
+
+func (b0 GetBillingStatusResponse_builder) Build() *GetBillingStatusResponse {
+	m0 := &GetBillingStatusResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.BillingEnabled != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 16)
+		x.xxx_hidden_BillingEnabled = *b.BillingEnabled
+	}
+	x.xxx_hidden_Plan = b.Plan
+	if b.Status != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 16)
+		x.xxx_hidden_Status = *b.Status
+	}
+	x.xxx_hidden_IncludedEvents = b.IncludedEvents
+	x.xxx_hidden_ContractEndsAt = b.ContractEndsAt
+	x.xxx_hidden_PeriodStart = b.PeriodStart
+	x.xxx_hidden_PeriodEnd = b.PeriodEnd
+	if b.SubscriptionStatus != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 7, 16)
+		x.xxx_hidden_SubscriptionStatus = *b.SubscriptionStatus
+	}
+	x.xxx_hidden_CurrentPeriodEnd = b.CurrentPeriodEnd
+	x.xxx_hidden_CurrentPeriodStart = b.CurrentPeriodStart
+	x.xxx_hidden_GracePeriodEndsAt = b.GracePeriodEndsAt
+	if b.Purchasable != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 11, 16)
+		x.xxx_hidden_Purchasable = *b.Purchasable
+	}
+	x.xxx_hidden_RetentionDays = b.RetentionDays
+	if b.Manageable != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 13, 16)
+		x.xxx_hidden_Manageable = *b.Manageable
+	}
+	x.xxx_hidden_TierUsage = &b.TierUsage
+	x.xxx_hidden_TierUsageAsOf = b.TierUsageAsOf
+	return m0
+}
+
 type CreateCheckoutSessionRequest struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	OrgId *string                `protobuf:"bytes,1,opt,name=org_id,json=orgId" json:"org_id,omitempty"`
-	// A catalog plan's slug, or custom for the org's own deal. Never a price and
-	// never a product id.
-	PlanSlug *string `protobuf:"bytes,2,opt,name=plan_slug,json=planSlug" json:"plan_slug,omitempty"`
-	// The mode the overlay opens over, so it does not land light on a dark page.
-	// The dashboard's resolved theme, not the stored preference -- "system" is
-	// already resolved by the time this is sent. UNSPECIFIED leaves the provider's
-	// own configured default -- it does not follow the buyer's OS.
-	Theme *CheckoutTheme `protobuf:"varint,3,opt,name=theme,enum=dashboard.billing.v1.CheckoutTheme" json:"theme,omitempty"`
-	// Optional. The affiliate referral id from the browser's endorsely_referral
-	// cookie. An org that has never subscribed and has no referral keeps it. A value
-	// over 64 characters fails validation; any other value that is not a referral id
-	// is ignored.
-	AffiliateReferral *string `protobuf:"bytes,4,opt,name=affiliate_referral,json=affiliateReferral" json:"affiliate_referral,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	state                        protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_OrgId             *string                `protobuf:"bytes,1,opt,name=org_id,json=orgId"`
+	xxx_hidden_PlanSlug          *string                `protobuf:"bytes,2,opt,name=plan_slug,json=planSlug"`
+	xxx_hidden_Theme             CheckoutTheme          `protobuf:"varint,3,opt,name=theme,enum=dashboard.billing.v1.CheckoutTheme"`
+	xxx_hidden_AffiliateReferral *string                `protobuf:"bytes,4,opt,name=affiliate_referral,json=affiliateReferral"`
+	XXX_raceDetectHookData       protoimpl.RaceDetectHookData
+	XXX_presence                 [1]uint32
+	unknownFields                protoimpl.UnknownFields
+	sizeCache                    protoimpl.SizeCache
 }
 
 func (x *CreateCheckoutSessionRequest) Reset() {
@@ -614,48 +1054,163 @@ func (x *CreateCheckoutSessionRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use CreateCheckoutSessionRequest.ProtoReflect.Descriptor instead.
-func (*CreateCheckoutSessionRequest) Descriptor() ([]byte, []int) {
-	return file_dashboard_billing_v1_billing_proto_rawDescGZIP(), []int{4}
-}
-
 func (x *CreateCheckoutSessionRequest) GetOrgId() string {
-	if x != nil && x.OrgId != nil {
-		return *x.OrgId
+	if x != nil {
+		if x.xxx_hidden_OrgId != nil {
+			return *x.xxx_hidden_OrgId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *CreateCheckoutSessionRequest) GetPlanSlug() string {
-	if x != nil && x.PlanSlug != nil {
-		return *x.PlanSlug
+	if x != nil {
+		if x.xxx_hidden_PlanSlug != nil {
+			return *x.xxx_hidden_PlanSlug
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *CreateCheckoutSessionRequest) GetTheme() CheckoutTheme {
-	if x != nil && x.Theme != nil {
-		return *x.Theme
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 2) {
+			return x.xxx_hidden_Theme
+		}
 	}
 	return CheckoutTheme_CHECKOUT_THEME_UNSPECIFIED
 }
 
 func (x *CreateCheckoutSessionRequest) GetAffiliateReferral() string {
-	if x != nil && x.AffiliateReferral != nil {
-		return *x.AffiliateReferral
+	if x != nil {
+		if x.xxx_hidden_AffiliateReferral != nil {
+			return *x.xxx_hidden_AffiliateReferral
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *CreateCheckoutSessionRequest) SetOrgId(v string) {
+	x.xxx_hidden_OrgId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
+}
+
+func (x *CreateCheckoutSessionRequest) SetPlanSlug(v string) {
+	x.xxx_hidden_PlanSlug = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
+}
+
+func (x *CreateCheckoutSessionRequest) SetTheme(v CheckoutTheme) {
+	x.xxx_hidden_Theme = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+}
+
+func (x *CreateCheckoutSessionRequest) SetAffiliateReferral(v string) {
+	x.xxx_hidden_AffiliateReferral = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 4)
+}
+
+func (x *CreateCheckoutSessionRequest) HasOrgId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *CreateCheckoutSessionRequest) HasPlanSlug() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *CreateCheckoutSessionRequest) HasTheme() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *CreateCheckoutSessionRequest) HasAffiliateReferral() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *CreateCheckoutSessionRequest) ClearOrgId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_OrgId = nil
+}
+
+func (x *CreateCheckoutSessionRequest) ClearPlanSlug() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_PlanSlug = nil
+}
+
+func (x *CreateCheckoutSessionRequest) ClearTheme() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_Theme = CheckoutTheme_CHECKOUT_THEME_UNSPECIFIED
+}
+
+func (x *CreateCheckoutSessionRequest) ClearAffiliateReferral() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_AffiliateReferral = nil
+}
+
+type CreateCheckoutSessionRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	OrgId *string
+	// A catalog plan's slug, or custom for the org's own deal. Never a price and
+	// never a product id.
+	PlanSlug *string
+	// The mode the overlay opens over, so it does not land light on a dark page.
+	// The dashboard's resolved theme, not the stored preference: "system" is
+	// already resolved by the time this is sent. UNSPECIFIED leaves the provider's
+	// own configured default; it does not follow the buyer's OS.
+	Theme *CheckoutTheme
+	// Optional. The affiliate referral id from the browser's endorsely_referral
+	// cookie. An org that has never subscribed and has no referral keeps it. A value
+	// over 64 characters fails validation; any other value that is not a referral id
+	// is ignored.
+	AffiliateReferral *string
+}
+
+func (b0 CreateCheckoutSessionRequest_builder) Build() *CreateCheckoutSessionRequest {
+	m0 := &CreateCheckoutSessionRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.OrgId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
+		x.xxx_hidden_OrgId = b.OrgId
+	}
+	if b.PlanSlug != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
+		x.xxx_hidden_PlanSlug = b.PlanSlug
+	}
+	if b.Theme != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
+		x.xxx_hidden_Theme = *b.Theme
+	}
+	if b.AffiliateReferral != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 4)
+		x.xxx_hidden_AffiliateReferral = b.AffiliateReferral
+	}
+	return m0
+}
+
 type CreateCheckoutSessionResponse struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Send the buyer here. Single-use and short-lived; never store it.
-	CheckoutUrl *string `protobuf:"bytes,1,opt,name=checkout_url,json=checkoutUrl" json:"checkout_url,omitempty"`
-	// Hand back to ConfirmCheckout when the buyer returns. Not proof: the server
-	// re-reads the checkout. Empty if the provider gives no id.
-	SessionId     *string `protobuf:"bytes,2,opt,name=session_id,json=sessionId" json:"session_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_CheckoutUrl *string                `protobuf:"bytes,1,opt,name=checkout_url,json=checkoutUrl"`
+	xxx_hidden_SessionId   *string                `protobuf:"bytes,2,opt,name=session_id,json=sessionId"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *CreateCheckoutSessionResponse) Reset() {
@@ -683,33 +1238,93 @@ func (x *CreateCheckoutSessionResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use CreateCheckoutSessionResponse.ProtoReflect.Descriptor instead.
-func (*CreateCheckoutSessionResponse) Descriptor() ([]byte, []int) {
-	return file_dashboard_billing_v1_billing_proto_rawDescGZIP(), []int{5}
-}
-
 func (x *CreateCheckoutSessionResponse) GetCheckoutUrl() string {
-	if x != nil && x.CheckoutUrl != nil {
-		return *x.CheckoutUrl
+	if x != nil {
+		if x.xxx_hidden_CheckoutUrl != nil {
+			return *x.xxx_hidden_CheckoutUrl
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *CreateCheckoutSessionResponse) GetSessionId() string {
-	if x != nil && x.SessionId != nil {
-		return *x.SessionId
+	if x != nil {
+		if x.xxx_hidden_SessionId != nil {
+			return *x.xxx_hidden_SessionId
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *CreateCheckoutSessionResponse) SetCheckoutUrl(v string) {
+	x.xxx_hidden_CheckoutUrl = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *CreateCheckoutSessionResponse) SetSessionId(v string) {
+	x.xxx_hidden_SessionId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *CreateCheckoutSessionResponse) HasCheckoutUrl() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *CreateCheckoutSessionResponse) HasSessionId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *CreateCheckoutSessionResponse) ClearCheckoutUrl() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_CheckoutUrl = nil
+}
+
+func (x *CreateCheckoutSessionResponse) ClearSessionId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_SessionId = nil
+}
+
+type CreateCheckoutSessionResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// Send the buyer here. Single-use and short-lived; never store it.
+	CheckoutUrl *string
+	// Hand back to ConfirmCheckout when the buyer returns. Not proof: the server
+	// re-reads the checkout. Empty if the provider gives no id.
+	SessionId *string
+}
+
+func (b0 CreateCheckoutSessionResponse_builder) Build() *CreateCheckoutSessionResponse {
+	m0 := &CreateCheckoutSessionResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.CheckoutUrl != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_CheckoutUrl = b.CheckoutUrl
+	}
+	if b.SessionId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_SessionId = b.SessionId
+	}
+	return m0
+}
+
 type ConfirmCheckoutRequest struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	OrgId *string                `protobuf:"bytes,1,opt,name=org_id,json=orgId" json:"org_id,omitempty"`
-	// Bounded to the provider's own id alphabet: it is echoed into the provider's
-	// URL path, where a `../` would address another endpoint with pug's API key.
-	SessionId     *string `protobuf:"bytes,2,opt,name=session_id,json=sessionId" json:"session_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_OrgId       *string                `protobuf:"bytes,1,opt,name=org_id,json=orgId"`
+	xxx_hidden_SessionId   *string                `protobuf:"bytes,2,opt,name=session_id,json=sessionId"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *ConfirmCheckoutRequest) Reset() {
@@ -737,32 +1352,91 @@ func (x *ConfirmCheckoutRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ConfirmCheckoutRequest.ProtoReflect.Descriptor instead.
-func (*ConfirmCheckoutRequest) Descriptor() ([]byte, []int) {
-	return file_dashboard_billing_v1_billing_proto_rawDescGZIP(), []int{6}
-}
-
 func (x *ConfirmCheckoutRequest) GetOrgId() string {
-	if x != nil && x.OrgId != nil {
-		return *x.OrgId
+	if x != nil {
+		if x.xxx_hidden_OrgId != nil {
+			return *x.xxx_hidden_OrgId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ConfirmCheckoutRequest) GetSessionId() string {
-	if x != nil && x.SessionId != nil {
-		return *x.SessionId
+	if x != nil {
+		if x.xxx_hidden_SessionId != nil {
+			return *x.xxx_hidden_SessionId
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *ConfirmCheckoutRequest) SetOrgId(v string) {
+	x.xxx_hidden_OrgId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *ConfirmCheckoutRequest) SetSessionId(v string) {
+	x.xxx_hidden_SessionId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *ConfirmCheckoutRequest) HasOrgId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *ConfirmCheckoutRequest) HasSessionId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *ConfirmCheckoutRequest) ClearOrgId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_OrgId = nil
+}
+
+func (x *ConfirmCheckoutRequest) ClearSessionId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_SessionId = nil
+}
+
+type ConfirmCheckoutRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	OrgId *string
+	// Bounded to the provider's own id alphabet: it is echoed into the provider's
+	// URL path, where a `../` would address another endpoint with pug's API key.
+	SessionId *string
+}
+
+func (b0 ConfirmCheckoutRequest_builder) Build() *ConfirmCheckoutRequest {
+	m0 := &ConfirmCheckoutRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.OrgId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_OrgId = b.OrgId
+	}
+	if b.SessionId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_SessionId = b.SessionId
+	}
+	return m0
+}
+
 type ConfirmCheckoutResponse struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// False is "not settled yet", never a failure; a checkout that will not settle
-	// is an error instead.
-	Confirmed     *bool `protobuf:"varint,1,opt,name=confirmed" json:"confirmed,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Confirmed   bool                   `protobuf:"varint,1,opt,name=confirmed"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *ConfirmCheckoutResponse) Reset() {
@@ -790,23 +1464,56 @@ func (x *ConfirmCheckoutResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ConfirmCheckoutResponse.ProtoReflect.Descriptor instead.
-func (*ConfirmCheckoutResponse) Descriptor() ([]byte, []int) {
-	return file_dashboard_billing_v1_billing_proto_rawDescGZIP(), []int{7}
-}
-
 func (x *ConfirmCheckoutResponse) GetConfirmed() bool {
-	if x != nil && x.Confirmed != nil {
-		return *x.Confirmed
+	if x != nil {
+		return x.xxx_hidden_Confirmed
 	}
 	return false
 }
 
+func (x *ConfirmCheckoutResponse) SetConfirmed(v bool) {
+	x.xxx_hidden_Confirmed = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 1)
+}
+
+func (x *ConfirmCheckoutResponse) HasConfirmed() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *ConfirmCheckoutResponse) ClearConfirmed() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Confirmed = false
+}
+
+type ConfirmCheckoutResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// False is "not settled yet", never a failure; a checkout that will not settle
+	// is an error instead.
+	Confirmed *bool
+}
+
+func (b0 ConfirmCheckoutResponse_builder) Build() *ConfirmCheckoutResponse {
+	m0 := &ConfirmCheckoutResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Confirmed != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 1)
+		x.xxx_hidden_Confirmed = *b.Confirmed
+	}
+	return m0
+}
+
 type CreatePortalSessionRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	OrgId         *string                `protobuf:"bytes,1,opt,name=org_id,json=orgId" json:"org_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_OrgId       *string                `protobuf:"bytes,1,opt,name=org_id,json=orgId"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *CreatePortalSessionRequest) Reset() {
@@ -834,23 +1541,57 @@ func (x *CreatePortalSessionRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use CreatePortalSessionRequest.ProtoReflect.Descriptor instead.
-func (*CreatePortalSessionRequest) Descriptor() ([]byte, []int) {
-	return file_dashboard_billing_v1_billing_proto_rawDescGZIP(), []int{8}
-}
-
 func (x *CreatePortalSessionRequest) GetOrgId() string {
-	if x != nil && x.OrgId != nil {
-		return *x.OrgId
+	if x != nil {
+		if x.xxx_hidden_OrgId != nil {
+			return *x.xxx_hidden_OrgId
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *CreatePortalSessionRequest) SetOrgId(v string) {
+	x.xxx_hidden_OrgId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 1)
+}
+
+func (x *CreatePortalSessionRequest) HasOrgId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *CreatePortalSessionRequest) ClearOrgId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_OrgId = nil
+}
+
+type CreatePortalSessionRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	OrgId *string
+}
+
+func (b0 CreatePortalSessionRequest_builder) Build() *CreatePortalSessionRequest {
+	m0 := &CreatePortalSessionRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.OrgId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 1)
+		x.xxx_hidden_OrgId = b.OrgId
+	}
+	return m0
+}
+
 type CreatePortalSessionResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	PortalUrl     *string                `protobuf:"bytes,1,opt,name=portal_url,json=portalUrl" json:"portal_url,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_PortalUrl   *string                `protobuf:"bytes,1,opt,name=portal_url,json=portalUrl"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *CreatePortalSessionResponse) Reset() {
@@ -878,25 +1619,57 @@ func (x *CreatePortalSessionResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use CreatePortalSessionResponse.ProtoReflect.Descriptor instead.
-func (*CreatePortalSessionResponse) Descriptor() ([]byte, []int) {
-	return file_dashboard_billing_v1_billing_proto_rawDescGZIP(), []int{9}
-}
-
 func (x *CreatePortalSessionResponse) GetPortalUrl() string {
-	if x != nil && x.PortalUrl != nil {
-		return *x.PortalUrl
+	if x != nil {
+		if x.xxx_hidden_PortalUrl != nil {
+			return *x.xxx_hidden_PortalUrl
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *CreatePortalSessionResponse) SetPortalUrl(v string) {
+	x.xxx_hidden_PortalUrl = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 1)
+}
+
+func (x *CreatePortalSessionResponse) HasPortalUrl() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *CreatePortalSessionResponse) ClearPortalUrl() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_PortalUrl = nil
+}
+
+type CreatePortalSessionResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	PortalUrl *string
+}
+
+func (b0 CreatePortalSessionResponse_builder) Build() *CreatePortalSessionResponse {
+	m0 := &CreatePortalSessionResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.PortalUrl != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 1)
+		x.xxx_hidden_PortalUrl = b.PortalUrl
+	}
+	return m0
+}
+
 type ListPlansRequest struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Scoped to an org because purchasability is: only the org whose row records a
-	// product can buy its deal.
-	OrgId         *string `protobuf:"bytes,1,opt,name=org_id,json=orgId" json:"org_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_OrgId       *string                `protobuf:"bytes,1,opt,name=org_id,json=orgId"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *ListPlansRequest) Reset() {
@@ -924,36 +1697,66 @@ func (x *ListPlansRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ListPlansRequest.ProtoReflect.Descriptor instead.
-func (*ListPlansRequest) Descriptor() ([]byte, []int) {
-	return file_dashboard_billing_v1_billing_proto_rawDescGZIP(), []int{10}
-}
-
 func (x *ListPlansRequest) GetOrgId() string {
-	if x != nil && x.OrgId != nil {
-		return *x.OrgId
+	if x != nil {
+		if x.xxx_hidden_OrgId != nil {
+			return *x.xxx_hidden_OrgId
+		}
+		return ""
 	}
 	return ""
+}
+
+func (x *ListPlansRequest) SetOrgId(v string) {
+	x.xxx_hidden_OrgId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 1)
+}
+
+func (x *ListPlansRequest) HasOrgId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *ListPlansRequest) ClearOrgId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_OrgId = nil
+}
+
+type ListPlansRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// Scoped to an org because purchasability is: only the org whose row records a
+	// product can buy its deal.
+	OrgId *string
+}
+
+func (b0 ListPlansRequest_builder) Build() *ListPlansRequest {
+	m0 := &ListPlansRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.OrgId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 1)
+		x.xxx_hidden_OrgId = b.OrgId
+	}
+	return m0
 }
 
 // PlanOption is a plan as this deployment sells it. Plan is a plan as ONE ORG
 // holds it, overrides applied. Quantities only: the rates live on the provider's
 // product.
 type PlanOption struct {
-	state       protoimpl.MessageState `protogen:"open.v1"`
-	Slug        *string                `protobuf:"bytes,1,opt,name=slug" json:"slug,omitempty"`
-	DisplayName *string                `protobuf:"bytes,2,opt,name=display_name,json=displayName" json:"display_name,omitempty"`
-	// The plan's free allowance. ABSENT is a deal: once bought, its terms are the
-	// org's entitlement -- its base plan's unless its row overrides them --
-	// absence is never zero, here or below.
-	IncludedEvents *wrapperspb.Int64Value `protobuf:"bytes,5,opt,name=included_events,json=includedEvents" json:"included_events,omitempty"`
-	// Days of history the plan keeps. ABSENT is a deal.
-	RetentionDays *wrapperspb.Int64Value `protobuf:"bytes,7,opt,name=retention_days,json=retentionDays" json:"retention_days,omitempty"`
-	// Whether a checkout for THIS plan would open -- the same helper
-	// CreateCheckoutSession refuses on, so a dead button is impossible.
-	Purchasable   *bool `protobuf:"varint,6,opt,name=purchasable" json:"purchasable,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                     protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Slug           *string                `protobuf:"bytes,1,opt,name=slug"`
+	xxx_hidden_DisplayName    *string                `protobuf:"bytes,2,opt,name=display_name,json=displayName"`
+	xxx_hidden_IncludedEvents *wrapperspb.Int64Value `protobuf:"bytes,5,opt,name=included_events,json=includedEvents"`
+	xxx_hidden_RetentionDays  *wrapperspb.Int64Value `protobuf:"bytes,7,opt,name=retention_days,json=retentionDays"`
+	xxx_hidden_Purchasable    bool                   `protobuf:"varint,6,opt,name=purchasable"`
+	XXX_raceDetectHookData    protoimpl.RaceDetectHookData
+	XXX_presence              [1]uint32
+	unknownFields             protoimpl.UnknownFields
+	sizeCache                 protoimpl.SizeCache
 }
 
 func (x *PlanOption) Reset() {
@@ -981,51 +1784,170 @@ func (x *PlanOption) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use PlanOption.ProtoReflect.Descriptor instead.
-func (*PlanOption) Descriptor() ([]byte, []int) {
-	return file_dashboard_billing_v1_billing_proto_rawDescGZIP(), []int{11}
-}
-
 func (x *PlanOption) GetSlug() string {
-	if x != nil && x.Slug != nil {
-		return *x.Slug
+	if x != nil {
+		if x.xxx_hidden_Slug != nil {
+			return *x.xxx_hidden_Slug
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *PlanOption) GetDisplayName() string {
-	if x != nil && x.DisplayName != nil {
-		return *x.DisplayName
+	if x != nil {
+		if x.xxx_hidden_DisplayName != nil {
+			return *x.xxx_hidden_DisplayName
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *PlanOption) GetIncludedEvents() *wrapperspb.Int64Value {
 	if x != nil {
-		return x.IncludedEvents
+		return x.xxx_hidden_IncludedEvents
 	}
 	return nil
 }
 
 func (x *PlanOption) GetRetentionDays() *wrapperspb.Int64Value {
 	if x != nil {
-		return x.RetentionDays
+		return x.xxx_hidden_RetentionDays
 	}
 	return nil
 }
 
 func (x *PlanOption) GetPurchasable() bool {
-	if x != nil && x.Purchasable != nil {
-		return *x.Purchasable
+	if x != nil {
+		return x.xxx_hidden_Purchasable
 	}
 	return false
 }
 
+func (x *PlanOption) SetSlug(v string) {
+	x.xxx_hidden_Slug = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 5)
+}
+
+func (x *PlanOption) SetDisplayName(v string) {
+	x.xxx_hidden_DisplayName = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 5)
+}
+
+func (x *PlanOption) SetIncludedEvents(v *wrapperspb.Int64Value) {
+	x.xxx_hidden_IncludedEvents = v
+}
+
+func (x *PlanOption) SetRetentionDays(v *wrapperspb.Int64Value) {
+	x.xxx_hidden_RetentionDays = v
+}
+
+func (x *PlanOption) SetPurchasable(v bool) {
+	x.xxx_hidden_Purchasable = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 5)
+}
+
+func (x *PlanOption) HasSlug() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *PlanOption) HasDisplayName() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *PlanOption) HasIncludedEvents() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_IncludedEvents != nil
+}
+
+func (x *PlanOption) HasRetentionDays() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_RetentionDays != nil
+}
+
+func (x *PlanOption) HasPurchasable() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
+func (x *PlanOption) ClearSlug() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Slug = nil
+}
+
+func (x *PlanOption) ClearDisplayName() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_DisplayName = nil
+}
+
+func (x *PlanOption) ClearIncludedEvents() {
+	x.xxx_hidden_IncludedEvents = nil
+}
+
+func (x *PlanOption) ClearRetentionDays() {
+	x.xxx_hidden_RetentionDays = nil
+}
+
+func (x *PlanOption) ClearPurchasable() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_Purchasable = false
+}
+
+type PlanOption_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Slug        *string
+	DisplayName *string
+	// The plan's free allowance. ABSENT is a deal: once bought, its terms are the
+	// org's entitlement (its base plan's unless its row overrides them);
+	// absence is never zero, here or below.
+	IncludedEvents *wrapperspb.Int64Value
+	// Days of history the plan keeps. ABSENT is a deal.
+	RetentionDays *wrapperspb.Int64Value
+	// Whether a checkout for THIS plan would open: the same helper
+	// CreateCheckoutSession refuses on, so a dead button is impossible.
+	Purchasable *bool
+}
+
+func (b0 PlanOption_builder) Build() *PlanOption {
+	m0 := &PlanOption{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Slug != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 5)
+		x.xxx_hidden_Slug = b.Slug
+	}
+	if b.DisplayName != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 5)
+		x.xxx_hidden_DisplayName = b.DisplayName
+	}
+	x.xxx_hidden_IncludedEvents = b.IncludedEvents
+	x.xxx_hidden_RetentionDays = b.RetentionDays
+	if b.Purchasable != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 5)
+		x.xxx_hidden_Purchasable = *b.Purchasable
+	}
+	return m0
+}
+
 type ListPlansResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Plans         []*PlanOption          `protobuf:"bytes,1,rep,name=plans" json:"plans,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state            protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Plans *[]*PlanOption         `protobuf:"bytes,1,rep,name=plans"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *ListPlansResponse) Reset() {
@@ -1053,34 +1975,49 @@ func (x *ListPlansResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ListPlansResponse.ProtoReflect.Descriptor instead.
-func (*ListPlansResponse) Descriptor() ([]byte, []int) {
-	return file_dashboard_billing_v1_billing_proto_rawDescGZIP(), []int{12}
-}
-
 func (x *ListPlansResponse) GetPlans() []*PlanOption {
 	if x != nil {
-		return x.Plans
+		if x.xxx_hidden_Plans != nil {
+			return *x.xxx_hidden_Plans
+		}
 	}
 	return nil
+}
+
+func (x *ListPlansResponse) SetPlans(v []*PlanOption) {
+	x.xxx_hidden_Plans = &v
+}
+
+type ListPlansResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Plans []*PlanOption
+}
+
+func (b0 ListPlansResponse_builder) Build() *ListPlansResponse {
+	m0 := &ListPlansResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Plans = &b.Plans
+	return m0
 }
 
 var File_dashboard_billing_v1_billing_proto protoreflect.FileDescriptor
 
 const file_dashboard_billing_v1_billing_proto_rawDesc = "" +
 	"\n" +
-	"\"dashboard/billing/v1/billing.proto\x12\x14dashboard.billing.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1egoogle/protobuf/wrappers.proto\"9\n" +
+	"\"dashboard/billing/v1/billing.proto\x12\x14dashboard.billing.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1egoogle/protobuf/wrappers.proto\";\n" +
 	"\x17GetBillingStatusRequest\x12\x1e\n" +
-	"\x06org_id\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\x05orgId\"`\n" +
+	"\x06org_id\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\x05orgIdX\x02\"b\n" +
 	"\x04Plan\x12\x12\n" +
 	"\x04slug\x18\x01 \x01(\tR\x04slug\x12!\n" +
-	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayNameJ\x04\b\x03\x10\x04J\x04\b\x04\x10\x05R\vprice_centsR\bcurrency\"\x83\x01\n" +
+	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayNameJ\x04\b\x03\x10\x04J\x04\b\x04\x10\x05R\vprice_centsR\bcurrencyX\x02\"\x85\x01\n" +
 	"\tTierUsage\x12=\n" +
 	"\fup_to_events\x18\x01 \x01(\v2\x1b.google.protobuf.Int64ValueR\n" +
 	"upToEvents\x12\x16\n" +
 	"\x06events\x18\x02 \x01(\x03R\x06events\x12\x1f\n" +
 	"\vfrom_events\x18\x03 \x01(\x03R\n" +
-	"fromEvents\"\x96\b\n" +
+	"fromEventsX\x02\"\x98\b\n" +
 	"\x18GetBillingStatusResponse\x12'\n" +
 	"\x0fbilling_enabled\x18\x01 \x01(\bR\x0ebillingEnabled\x12.\n" +
 	"\x04plan\x18\x02 \x01(\v2\x1a.dashboard.billing.v1.PlanR\x04plan\x12;\n" +
@@ -1102,43 +2039,43 @@ const file_dashboard_billing_v1_billing_proto_rawDesc = "" +
 	"manageable\x12>\n" +
 	"\n" +
 	"tier_usage\x18\x0e \x03(\v2\x1f.dashboard.billing.v1.TierUsageR\ttierUsage\x12C\n" +
-	"\x10tier_usage_as_of\x18\x0f \x01(\v2\x1a.google.protobuf.TimestampR\rtierUsageAsOfJ\x04\b\x05\x10\x06R\rtrial_ends_at\"\xe1\x01\n" +
+	"\x10tier_usage_as_of\x18\x0f \x01(\v2\x1a.google.protobuf.TimestampR\rtierUsageAsOfJ\x04\b\x05\x10\x06R\rtrial_ends_atX\x02\"\xe3\x01\n" +
 	"\x1cCreateCheckoutSessionRequest\x12\x1e\n" +
 	"\x06org_id\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\x05orgId\x12$\n" +
 	"\tplan_slug\x18\x02 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\bplanSlug\x12C\n" +
 	"\x05theme\x18\x03 \x01(\x0e2#.dashboard.billing.v1.CheckoutThemeB\b\xbaH\x05\x82\x01\x02\x10\x01R\x05theme\x126\n" +
-	"\x12affiliate_referral\x18\x04 \x01(\tB\a\xbaH\x04r\x02\x18@R\x11affiliateReferral\"a\n" +
+	"\x12affiliate_referral\x18\x04 \x01(\tB\a\xbaH\x04r\x02\x18@R\x11affiliateReferralX\x02\"c\n" +
 	"\x1dCreateCheckoutSessionResponse\x12!\n" +
 	"\fcheckout_url\x18\x01 \x01(\tR\vcheckoutUrl\x12\x1d\n" +
 	"\n" +
-	"session_id\x18\x02 \x01(\tR\tsessionId\"u\n" +
+	"session_id\x18\x02 \x01(\tR\tsessionIdX\x02\"w\n" +
 	"\x16ConfirmCheckoutRequest\x12\x1e\n" +
 	"\x06org_id\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\x05orgId\x12;\n" +
 	"\n" +
-	"session_id\x18\x02 \x01(\tB\x1c\xbaH\x19r\x17\x10\x01\x18\x80\x012\x10^[A-Za-z0-9_-]+$R\tsessionId\"7\n" +
+	"session_id\x18\x02 \x01(\tB\x1c\xbaH\x19r\x17\x10\x01\x18\x80\x012\x10^[A-Za-z0-9_-]+$R\tsessionIdX\x02\"9\n" +
 	"\x17ConfirmCheckoutResponse\x12\x1c\n" +
-	"\tconfirmed\x18\x01 \x01(\bR\tconfirmed\"<\n" +
+	"\tconfirmed\x18\x01 \x01(\bR\tconfirmedX\x02\">\n" +
 	"\x1aCreatePortalSessionRequest\x12\x1e\n" +
-	"\x06org_id\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\x05orgId\"<\n" +
+	"\x06org_id\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\x05orgIdX\x02\">\n" +
 	"\x1bCreatePortalSessionResponse\x12\x1d\n" +
 	"\n" +
-	"portal_url\x18\x01 \x01(\tR\tportalUrl\"2\n" +
+	"portal_url\x18\x01 \x01(\tR\tportalUrlX\x02\"4\n" +
 	"\x10ListPlansRequest\x12\x1e\n" +
-	"\x06org_id\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\x05orgId\"\x92\x02\n" +
+	"\x06org_id\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\x05orgIdX\x02\"\x94\x02\n" +
 	"\n" +
 	"PlanOption\x12\x12\n" +
 	"\x04slug\x18\x01 \x01(\tR\x04slug\x12!\n" +
 	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\x12D\n" +
 	"\x0fincluded_events\x18\x05 \x01(\v2\x1b.google.protobuf.Int64ValueR\x0eincludedEvents\x12B\n" +
 	"\x0eretention_days\x18\a \x01(\v2\x1b.google.protobuf.Int64ValueR\rretentionDays\x12 \n" +
-	"\vpurchasable\x18\x06 \x01(\bR\vpurchasableJ\x04\b\x03\x10\x04J\x04\b\x04\x10\x05R\vprice_centsR\bcurrency\"K\n" +
+	"\vpurchasable\x18\x06 \x01(\bR\vpurchasableJ\x04\b\x03\x10\x04J\x04\b\x04\x10\x05R\vprice_centsR\bcurrencyX\x02\"M\n" +
 	"\x11ListPlansResponse\x126\n" +
-	"\x05plans\x18\x01 \x03(\v2 .dashboard.billing.v1.PlanOptionR\x05plans*\x84\x01\n" +
+	"\x05plans\x18\x01 \x03(\v2 .dashboard.billing.v1.PlanOptionR\x05plansX\x02*\x86\x01\n" +
 	"\rBillingStatus\x12\x1e\n" +
 	"\x1aBILLING_STATUS_UNSPECIFIED\x10\x00\x12\x1f\n" +
 	"\x17BILLING_STATUS_TRIALING\x10\x01\x1a\x02\b\x01\x12\x19\n" +
 	"\x15BILLING_STATUS_ACTIVE\x10\x02\x12\x17\n" +
-	"\x13BILLING_STATUS_FREE\x10\x03*\xff\x01\n" +
+	"\x13BILLING_STATUS_FREE\x10\x030\x02*\x81\x02\n" +
 	"\x12SubscriptionStatus\x12#\n" +
 	"\x1fSUBSCRIPTION_STATUS_UNSPECIFIED\x10\x00\x12\x1e\n" +
 	"\x1aSUBSCRIPTION_STATUS_ACTIVE\x10\x01\x12 \n" +
@@ -1146,29 +2083,17 @@ const file_dashboard_billing_v1_billing_proto_rawDesc = "" +
 	"\x1aSUBSCRIPTION_STATUS_PAUSED\x10\x03\x12!\n" +
 	"\x1dSUBSCRIPTION_STATUS_CANCELLED\x10\x04\x12\x1f\n" +
 	"\x1bSUBSCRIPTION_STATUS_EXPIRED\x10\x05\x12\x1e\n" +
-	"\x1aSUBSCRIPTION_STATUS_FAILED\x10\x06*b\n" +
+	"\x1aSUBSCRIPTION_STATUS_FAILED\x10\x060\x02*d\n" +
 	"\rCheckoutTheme\x12\x1e\n" +
 	"\x1aCHECKOUT_THEME_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14CHECKOUT_THEME_LIGHT\x10\x01\x12\x17\n" +
-	"\x13CHECKOUT_THEME_DARK\x10\x022\xda\x04\n" +
+	"\x13CHECKOUT_THEME_DARK\x10\x020\x022\xda\x04\n" +
 	"\x0eBillingService\x12s\n" +
 	"\x10GetBillingStatus\x12-.dashboard.billing.v1.GetBillingStatusRequest\x1a..dashboard.billing.v1.GetBillingStatusResponse\"\x00\x12\x82\x01\n" +
 	"\x15CreateCheckoutSession\x122.dashboard.billing.v1.CreateCheckoutSessionRequest\x1a3.dashboard.billing.v1.CreateCheckoutSessionResponse\"\x00\x12p\n" +
 	"\x0fConfirmCheckout\x12,.dashboard.billing.v1.ConfirmCheckoutRequest\x1a-.dashboard.billing.v1.ConfirmCheckoutResponse\"\x00\x12|\n" +
 	"\x13CreatePortalSession\x120.dashboard.billing.v1.CreatePortalSessionRequest\x1a1.dashboard.billing.v1.CreatePortalSessionResponse\"\x00\x12^\n" +
-	"\tListPlans\x12&.dashboard.billing.v1.ListPlansRequest\x1a'.dashboard.billing.v1.ListPlansResponse\"\x00BIZGgithub.com/pug-sh/pug/internal/gen/proto/dashboard/billing/v1;billingv1b\beditionsp\xe8\a"
-
-var (
-	file_dashboard_billing_v1_billing_proto_rawDescOnce sync.Once
-	file_dashboard_billing_v1_billing_proto_rawDescData []byte
-)
-
-func file_dashboard_billing_v1_billing_proto_rawDescGZIP() []byte {
-	file_dashboard_billing_v1_billing_proto_rawDescOnce.Do(func() {
-		file_dashboard_billing_v1_billing_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_dashboard_billing_v1_billing_proto_rawDesc), len(file_dashboard_billing_v1_billing_proto_rawDesc)))
-	})
-	return file_dashboard_billing_v1_billing_proto_rawDescData
-}
+	"\tListPlans\x12&.dashboard.billing.v1.ListPlansRequest\x1a'.dashboard.billing.v1.ListPlansResponse\"\x00BSZGgithub.com/pug-sh/pug/internal/gen/proto/dashboard/billing/v1;billingv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_dashboard_billing_v1_billing_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
 var file_dashboard_billing_v1_billing_proto_msgTypes = make([]protoimpl.MessageInfo, 13)

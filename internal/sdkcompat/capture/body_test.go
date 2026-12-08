@@ -238,3 +238,24 @@ func TestEnvelopes(t *testing.T) {
 		t.Error("SplitEnvelopes accepted a frame shorter than its length")
 	}
 }
+
+func TestChallenged(t *testing.T) {
+	tests := []struct {
+		name   string
+		status int
+		header http.Header
+		want   bool
+	}{
+		{"challenge", 403, http.Header{"Cf-Mitigated": {"challenge"}}, true},
+		{"challenge in another case", 403, http.Header{"Cf-Mitigated": {"Challenge"}}, true},
+		{"a plain 403", 403, http.Header{"Content-Type": {"text/html"}}, false},
+		{"the marker on another status", 200, http.Header{"Cf-Mitigated": {"challenge"}}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := capture.Challenged(tt.status, tt.header); got != tt.want {
+				t.Errorf("Challenged = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}

@@ -6,7 +6,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
-	"fmt"
 	"log/slog"
 	"strings"
 	"time"
@@ -213,14 +212,12 @@ func (s *Service) RequestMagicLink(ctx context.Context, email string) error {
 		Purpose:    emailaction.PurposeMagicLink.String(),
 		TTL:        magicLinkTTL,
 		RawToken:   rawToken,
-		Job: &emailworkerv1.EmailJob{
-			Payload: &emailworkerv1.EmailJob_MagicLink{
-				MagicLink: &emailworkerv1.MagicLinkPayload{
-					Email: proto.String(tokenEmail),
-					Token: proto.String(rawToken),
-				},
-			},
-		},
+		Job: emailworkerv1.EmailJob_builder{
+			MagicLink: emailworkerv1.MagicLinkPayload_builder{
+				Email: proto.String(tokenEmail),
+				Token: proto.String(rawToken),
+			}.Build(),
+		}.Build(),
 	})
 }
 
@@ -550,7 +547,7 @@ func (s *Service) issueActionTokenAndPublish(ctx context.Context, input issueAct
 	// The token row id is the job's dispatch id, so the provider idempotency key
 	// is fresh per issuance without carrying the raw token.
 	if input.Job != nil {
-		input.Job.DispatchId = proto.String(tokenID)
+		input.Job.SetDispatchId(tokenID)
 	}
 	s.publishEmailJob(ctx, input.Job)
 	return nil
@@ -575,20 +572,21 @@ func (s *Service) publishEmailJob(ctx context.Context, job *emailworkerv1.EmailJ
 }
 
 func payloadKindFromJob(ctx context.Context, job *emailworkerv1.EmailJob) string {
-	switch job.GetPayload().(type) {
-	case *emailworkerv1.EmailJob_OrgMemberInvite:
+	payload := job.WhichPayload()
+	switch payload {
+	case emailworkerv1.EmailJob_OrgMemberInvite_case:
 		return "org_member_invite"
-	case *emailworkerv1.EmailJob_MagicLink:
+	case emailworkerv1.EmailJob_MagicLink_case:
 		return "magic_link"
-	default:
-		// Unknown payload type means the EmailJob proto grew a new oneof case
-		// that this switch hasn't been updated to handle. The counter still
-		// records the failure under kind="unknown", but the warn log is the
-		// signal to add the missing case here.
-		slog.WarnContext(ctx, "unknown email job payload kind; counter falling back to 'unknown'",
-			slog.String("payload_type", fmt.Sprintf("%T", job.GetPayload())))
-		return "unknown"
+	case emailworkerv1.EmailJob_Payload_not_set_case:
 	}
+	// Unknown payload type means the EmailJob proto grew a new oneof case
+	// that this switch hasn't been updated to handle. The counter still
+	// records the failure under kind="unknown", but the warn log is the
+	// signal to add the missing case here.
+	slog.WarnContext(ctx, "unknown email job payload kind; counter falling back to 'unknown'",
+		slog.String("payload_type", payload.String()))
+	return "unknown"
 }
 
 type accessClaims struct {

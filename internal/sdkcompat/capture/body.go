@@ -164,6 +164,13 @@ func Code(status int, h http.Header, body []byte) string {
 	return codeForStatus(status)
 }
 
+// Challenged reports whether an answer is Cloudflare challenging the client, which a script
+// can't pass: a 403 marked cf-mitigated: challenge. It reads as a plain permission_denied
+// otherwise.
+func Challenged(status int, h http.Header) bool {
+	return status == http.StatusForbidden && strings.EqualFold(h.Get("Cf-Mitigated"), "challenge")
+}
+
 func streamCode(status int, h http.Header, body []byte) string {
 	if status < 200 || status >= 300 {
 		return codeForStatus(status)

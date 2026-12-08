@@ -71,8 +71,8 @@ func TestWToRPCMsg(t *testing.T) {
 			if msg.GetStatus() != tt.input.Status {
 				t.Errorf("Status = %q, want %q", msg.GetStatus(), tt.input.Status)
 			}
-			if string(msg.NotificationData) != tt.wantJSON {
-				t.Errorf("NotificationData = %s, want %s", msg.NotificationData, tt.wantJSON)
+			if string(msg.GetNotificationData()) != tt.wantJSON {
+				t.Errorf("NotificationData = %s, want %s", msg.GetNotificationData(), tt.wantJSON)
 			}
 		})
 	}
@@ -137,8 +137,8 @@ func TestROToRPCMsg(t *testing.T) {
 			if msg.GetStatus() != tt.input.Status {
 				t.Errorf("Status = %q, want %q", msg.GetStatus(), tt.input.Status)
 			}
-			if string(msg.NotificationData) != tt.wantJSON {
-				t.Errorf("NotificationData = %s, want %s", msg.NotificationData, tt.wantJSON)
+			if string(msg.GetNotificationData()) != tt.wantJSON {
+				t.Errorf("NotificationData = %s, want %s", msg.GetNotificationData(), tt.wantJSON)
 			}
 		})
 	}
@@ -165,20 +165,20 @@ func TestTimestampConversion(t *testing.T) {
 		t.Fatalf("wToRPCMsg() unexpected error: %v", err)
 	}
 
-	if msg.CreateTime == nil {
+	if !msg.HasCreateTime() {
 		t.Fatal("CreateTime should not be nil for valid timestamp")
 	}
-	if msg.ScheduledTime == nil {
+	if !msg.HasScheduledTime() {
 		t.Fatal("ScheduledTime should not be nil for valid timestamp")
 	}
-	if msg.StartTime != nil {
-		t.Errorf("StartTime should be nil for invalid timestamp, got %v", msg.StartTime)
+	if msg.HasStartTime() {
+		t.Errorf("StartTime should be nil for invalid timestamp, got %v", msg.GetStartTime())
 	}
-	if msg.EndTime != nil {
-		t.Errorf("EndTime should be nil for invalid timestamp, got %v", msg.EndTime)
+	if msg.HasEndTime() {
+		t.Errorf("EndTime should be nil for invalid timestamp, got %v", msg.GetEndTime())
 	}
 
-	got := msg.CreateTime.AsTime()
+	got := msg.GetCreateTime().AsTime()
 	if !got.Equal(now) {
 		t.Errorf("CreateTime = %v, want %v", got, now)
 	}
@@ -201,7 +201,7 @@ func TestNotificationDataJSONStructure(t *testing.T) {
 	}
 
 	var parsed map[string]any
-	if err := json.Unmarshal(msg.NotificationData, &parsed); err != nil {
+	if err := json.Unmarshal(msg.GetNotificationData(), &parsed); err != nil {
 		t.Fatalf("failed to unmarshal NotificationData: %v", err)
 	}
 	if parsed["title"] != "Test" {

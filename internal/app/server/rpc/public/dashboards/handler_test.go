@@ -41,9 +41,9 @@ func TestQuery_ResolvesEnabledShareToken(t *testing.T) {
 		t.Fatalf("share token %q is not lowercase hex", token)
 	}
 
-	resp, err := srv.Query(ctx, connect.NewRequest(&publicdashboardsv1.SharedDashboardsServiceQueryRequest{
+	resp, err := srv.Query(ctx, connect.NewRequest(publicdashboardsv1.SharedDashboardsServiceQueryRequest_builder{
 		ShareId: proto.String(token),
-	}))
+	}.Build()))
 	if err != nil {
 		t.Fatalf("Query enabled share: %v", err)
 	}
@@ -66,9 +66,9 @@ func TestQuery_UnknownShareToken_NotFound(t *testing.T) {
 		t.Skip("skipping integration test in short mode")
 	}
 	srv, _, _ := newPublicIntegrationServer(t)
-	_, err := srv.Query(context.Background(), connect.NewRequest(&publicdashboardsv1.SharedDashboardsServiceQueryRequest{
+	_, err := srv.Query(context.Background(), connect.NewRequest(publicdashboardsv1.SharedDashboardsServiceQueryRequest_builder{
 		ShareId: proto.String("0000000000000000000000000000000000000000000000000000000000000000"),
-	}))
+	}.Build()))
 	assertCode(t, err, connect.CodeNotFound)
 	assertReason(t, err, apperr.ReasonDashboardNotFound)
 }
@@ -93,9 +93,9 @@ func TestQuery_DisabledShareToken_NotFound(t *testing.T) {
 		t.Fatalf("disable share: %v", err)
 	}
 
-	_, err := srv.Query(ctx, connect.NewRequest(&publicdashboardsv1.SharedDashboardsServiceQueryRequest{
+	_, err := srv.Query(ctx, connect.NewRequest(publicdashboardsv1.SharedDashboardsServiceQueryRequest_builder{
 		ShareId: proto.String(token),
-	}))
+	}.Build()))
 	assertCode(t, err, connect.CodeNotFound)
 }
 
@@ -129,16 +129,16 @@ func TestQuery_BucketsInTheProjectsReportingTimezone(t *testing.T) {
 	}
 	testutil.InsertEvents(ctx, t, ch.Conn, events...)
 
-	_, token := seedSharedDashboard(t, ctx, svc, projectID, coredashboards.InsightTile{Spec: &insightsv1.InsightQuerySpec{
+	_, token := seedSharedDashboard(t, ctx, svc, projectID, coredashboards.InsightTile{Spec: insightsv1.InsightQuerySpec_builder{
 		InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(),
 		Events: []*insightsv1.EventQuery{
-			{Event: &commonv1.EventFilter{Kind: proto.String("page_view")}, Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum()},
+			insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build(), Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum()}.Build(),
 		},
-	}})
+	}.Build()})
 
-	resp, err := srv.Query(ctx, connect.NewRequest(&publicdashboardsv1.SharedDashboardsServiceQueryRequest{
+	resp, err := srv.Query(ctx, connect.NewRequest(publicdashboardsv1.SharedDashboardsServiceQueryRequest_builder{
 		ShareId: proto.String(token),
-	}))
+	}.Build()))
 	if err != nil {
 		t.Fatalf("Query: %v", err)
 	}

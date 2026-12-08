@@ -69,7 +69,7 @@ func apiKeyCtx() context.Context {
 // orgFromMessage path (any such message works; the interceptor only reads
 // GetOrgId()).
 func msgReq(orgID string) connect.AnyRequest {
-	return connect.NewRequest(&orgsv1.ListMembersRequest{OrgId: proto.String(orgID)})
+	return connect.NewRequest(orgsv1.ListMembersRequest_builder{OrgId: proto.String(orgID)}.Build())
 }
 
 // emptyReq builds a request whose message carries no org_id, fine for
@@ -387,6 +387,10 @@ func TestAuthzInterceptorRegistryEntriesEnforced(t *testing.T) {
 // a newly role-gated RPC missing from the list fails too.
 func TestRoleGatedRPCsAreGated(t *testing.T) {
 	roleGated := map[string]bool{
+		"/dashboard.appverification.v1.AppVerificationService/Create":       true,
+		"/dashboard.appverification.v1.AppVerificationService/Get":          true,
+		"/dashboard.appverification.v1.AppVerificationService/List":         true,
+		"/dashboard.appverification.v1.AppVerificationService/Revoke":       true,
 		"/dashboard.orgs.v1.OrgsService/Get":                                true,
 		"/dashboard.orgs.v1.OrgsService/ListMembers":                        true,
 		"/dashboard.orgs.v1.OrgsService/UpdateDisplayName":                  true,
@@ -413,6 +417,12 @@ func TestRoleGatedRPCsAreGated(t *testing.T) {
 		"/dashboard.projects.v1.ProjectsService/ListApiKeys":                true,
 		"/dashboard.projects.v1.ProjectsService/CreateApiKey":               true,
 		"/dashboard.projects.v1.ProjectsService/DeleteApiKey":               true,
+		"/dashboard.audiences.v1.AudiencesService/Create":                   true,
+		"/dashboard.audiences.v1.AudiencesService/Get":                      true,
+		"/dashboard.audiences.v1.AudiencesService/List":                     true,
+		"/dashboard.audiences.v1.AudiencesService/Update":                   true,
+		"/dashboard.audiences.v1.AudiencesService/Delete":                   true,
+		"/dashboard.audiences.v1.AudiencesService/Preview":                  true,
 		"/dashboard.dashboards.v1.DashboardsService/Get":                    true,
 		"/dashboard.dashboards.v1.DashboardsService/List":                   true,
 		"/dashboard.dashboards.v1.DashboardsService/QueryDashboard":         true,
@@ -471,10 +481,50 @@ func TestRoleGatedRPCsAreGated(t *testing.T) {
 	}
 }
 
+func TestAppVerificationAuthRejectsNonJWT(t *testing.T) {
+	authorizer := mustAuthorizer(t)
+	principals := map[string]*Principal{
+		"private key": {
+			AuthType: AuthTypePrivateKey,
+			Project:  &dbread.Project{ID: "proj-1", OrgID: "org-1"},
+		},
+		"SDK key": {
+			AuthType: AuthTypePublicKey,
+			Project:  &dbread.Project{ID: "proj-1", OrgID: "org-1"},
+		},
+		"MCP token with an admin customer": {
+			AuthType: AuthTypeMCPToken,
+			Customer: &dbread.Customer{ID: "cust-1"},
+			Project:  &dbread.Project{ID: "proj-1", OrgID: "org-1"},
+		},
+	}
+	for _, method := range []string{"Create", "Get", "List", "Revoke"} {
+		procedure := "/dashboard.appverification.v1.AppVerificationService/" + method
+		spec, ok := permissionRegistry[procedure]
+		if !ok {
+			t.Errorf("no decision for %s", procedure)
+			continue
+		}
+		for name, principal := range principals {
+			t.Run(method+"/"+name, func(t *testing.T) {
+				ctx := authn.SetInfo(t.Context(), principal)
+				err := authorizeRoleGated(ctx, authorizer, fakeRoleLookup{role: coreorgs.RoleAdmin}, emptyReq(), spec)
+				if apperrCode(err) != connect.CodeUnauthenticated {
+					t.Fatalf("error = %v, want Unauthenticated", err)
+				}
+			})
+		}
+	}
+}
+
 func TestRoleGatedAdminOnlyRPCs(t *testing.T) {
 	authorizer := mustAuthorizer(t)
 
 	adminOnly := map[string]bool{
+		"/dashboard.appverification.v1.AppVerificationService/Create":       true,
+		"/dashboard.appverification.v1.AppVerificationService/Get":          true,
+		"/dashboard.appverification.v1.AppVerificationService/List":         true,
+		"/dashboard.appverification.v1.AppVerificationService/Revoke":       true,
 		"/dashboard.orgs.v1.OrgsService/UpdateDisplayName":                  true,
 		"/dashboard.orgs.v1.OrgsService/InviteMember":                       true,
 		"/dashboard.orgs.v1.OrgsService/ResendInvite":                       true,

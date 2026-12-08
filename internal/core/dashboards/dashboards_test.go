@@ -11,12 +11,12 @@ import (
 )
 
 func TestEncodeTileContent_Insight(t *testing.T) {
-	spec := &insightsv1.InsightQuerySpec{
+	spec := insightsv1.InsightQuerySpec_builder{
 		InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(),
 		Events: []*insightsv1.EventQuery{
-			{Event: &commonv1.EventFilter{Kind: proto.String("signup")}},
+			insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("signup")}.Build()}.Build(),
 		},
-	}
+	}.Build()
 
 	enc, err := dashboards.InsightTile{Spec: spec}.Encode()
 	if err != nil {

@@ -11,7 +11,6 @@ import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
-	sync "sync"
 	unsafe "unsafe"
 )
 
@@ -23,7 +22,7 @@ const (
 )
 
 type AppOpenProperties struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state         protoimpl.MessageState `protogen:"opaque.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -53,13 +52,20 @@ func (x *AppOpenProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use AppOpenProperties.ProtoReflect.Descriptor instead.
-func (*AppOpenProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_app_events_proto_rawDescGZIP(), []int{0}
+type AppOpenProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+}
+
+func (b0 AppOpenProperties_builder) Build() *AppOpenProperties {
+	m0 := &AppOpenProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	return m0
 }
 
 type AppCloseProperties struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state         protoimpl.MessageState `protogen:"opaque.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -89,18 +95,27 @@ func (x *AppCloseProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use AppCloseProperties.ProtoReflect.Descriptor instead.
-func (*AppCloseProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_app_events_proto_rawDescGZIP(), []int{1}
+type AppCloseProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+}
+
+func (b0 AppCloseProperties_builder) Build() *AppCloseProperties {
+	m0 := &AppCloseProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	return m0
 }
 
 // First-launch / fresh-install signal. Typically fires once per install.
 type AppInstallProperties struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	AppVersion    *string                `protobuf:"bytes,1,opt,name=app_version,json=appVersion" json:"app_version,omitempty"`
-	InstallSource *string                `protobuf:"bytes,2,opt,name=install_source,json=installSource" json:"install_source,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                    protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_AppVersion    *string                `protobuf:"bytes,1,opt,name=app_version,json=appVersion"`
+	xxx_hidden_InstallSource *string                `protobuf:"bytes,2,opt,name=install_source,json=installSource"`
+	XXX_raceDetectHookData   protoimpl.RaceDetectHookData
+	XXX_presence             [1]uint32
+	unknownFields            protoimpl.UnknownFields
+	sizeCache                protoimpl.SizeCache
 }
 
 func (x *AppInstallProperties) Reset() {
@@ -128,32 +143,91 @@ func (x *AppInstallProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use AppInstallProperties.ProtoReflect.Descriptor instead.
-func (*AppInstallProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_app_events_proto_rawDescGZIP(), []int{2}
-}
-
 func (x *AppInstallProperties) GetAppVersion() string {
-	if x != nil && x.AppVersion != nil {
-		return *x.AppVersion
+	if x != nil {
+		if x.xxx_hidden_AppVersion != nil {
+			return *x.xxx_hidden_AppVersion
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *AppInstallProperties) GetInstallSource() string {
-	if x != nil && x.InstallSource != nil {
-		return *x.InstallSource
+	if x != nil {
+		if x.xxx_hidden_InstallSource != nil {
+			return *x.xxx_hidden_InstallSource
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *AppInstallProperties) SetAppVersion(v string) {
+	x.xxx_hidden_AppVersion = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *AppInstallProperties) SetInstallSource(v string) {
+	x.xxx_hidden_InstallSource = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *AppInstallProperties) HasAppVersion() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *AppInstallProperties) HasInstallSource() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *AppInstallProperties) ClearAppVersion() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_AppVersion = nil
+}
+
+func (x *AppInstallProperties) ClearInstallSource() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_InstallSource = nil
+}
+
+type AppInstallProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	AppVersion    *string
+	InstallSource *string
+}
+
+func (b0 AppInstallProperties_builder) Build() *AppInstallProperties {
+	m0 := &AppInstallProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.AppVersion != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_AppVersion = b.AppVersion
+	}
+	if b.InstallSource != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_InstallSource = b.InstallSource
+	}
+	return m0
+}
+
 // Fires the first time the app launches after an update.
 type AppUpdateProperties struct {
-	state           protoimpl.MessageState `protogen:"open.v1"`
-	AppVersion      *string                `protobuf:"bytes,1,opt,name=app_version,json=appVersion" json:"app_version,omitempty"`
-	PreviousVersion *string                `protobuf:"bytes,2,opt,name=previous_version,json=previousVersion" json:"previous_version,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	state                      protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_AppVersion      *string                `protobuf:"bytes,1,opt,name=app_version,json=appVersion"`
+	xxx_hidden_PreviousVersion *string                `protobuf:"bytes,2,opt,name=previous_version,json=previousVersion"`
+	XXX_raceDetectHookData     protoimpl.RaceDetectHookData
+	XXX_presence               [1]uint32
+	unknownFields              protoimpl.UnknownFields
+	sizeCache                  protoimpl.SizeCache
 }
 
 func (x *AppUpdateProperties) Reset() {
@@ -181,28 +255,85 @@ func (x *AppUpdateProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use AppUpdateProperties.ProtoReflect.Descriptor instead.
-func (*AppUpdateProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_app_events_proto_rawDescGZIP(), []int{3}
-}
-
 func (x *AppUpdateProperties) GetAppVersion() string {
-	if x != nil && x.AppVersion != nil {
-		return *x.AppVersion
+	if x != nil {
+		if x.xxx_hidden_AppVersion != nil {
+			return *x.xxx_hidden_AppVersion
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *AppUpdateProperties) GetPreviousVersion() string {
-	if x != nil && x.PreviousVersion != nil {
-		return *x.PreviousVersion
+	if x != nil {
+		if x.xxx_hidden_PreviousVersion != nil {
+			return *x.xxx_hidden_PreviousVersion
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *AppUpdateProperties) SetAppVersion(v string) {
+	x.xxx_hidden_AppVersion = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *AppUpdateProperties) SetPreviousVersion(v string) {
+	x.xxx_hidden_PreviousVersion = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *AppUpdateProperties) HasAppVersion() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *AppUpdateProperties) HasPreviousVersion() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *AppUpdateProperties) ClearAppVersion() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_AppVersion = nil
+}
+
+func (x *AppUpdateProperties) ClearPreviousVersion() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_PreviousVersion = nil
+}
+
+type AppUpdateProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	AppVersion      *string
+	PreviousVersion *string
+}
+
+func (b0 AppUpdateProperties_builder) Build() *AppUpdateProperties {
+	m0 := &AppUpdateProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.AppVersion != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_AppVersion = b.AppVersion
+	}
+	if b.PreviousVersion != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_PreviousVersion = b.PreviousVersion
+	}
+	return m0
+}
+
 // App moved to the background (lifecycle distinct from app_close).
 type AppBackgroundedProperties struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state         protoimpl.MessageState `protogen:"opaque.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -232,14 +363,21 @@ func (x *AppBackgroundedProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use AppBackgroundedProperties.ProtoReflect.Descriptor instead.
-func (*AppBackgroundedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_app_events_proto_rawDescGZIP(), []int{4}
+type AppBackgroundedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+}
+
+func (b0 AppBackgroundedProperties_builder) Build() *AppBackgroundedProperties {
+	m0 := &AppBackgroundedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	return m0
 }
 
 // App returned to the foreground from the background.
 type AppForegroundedProperties struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state         protoimpl.MessageState `protogen:"opaque.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -269,17 +407,26 @@ func (x *AppForegroundedProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use AppForegroundedProperties.ProtoReflect.Descriptor instead.
-func (*AppForegroundedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_app_events_proto_rawDescGZIP(), []int{5}
+type AppForegroundedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+}
+
+func (b0 AppForegroundedProperties_builder) Build() *AppForegroundedProperties {
+	m0 := &AppForegroundedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	return m0
 }
 
 type AppCrashedProperties struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ErrorMessage  *string                `protobuf:"bytes,1,opt,name=error_message,json=errorMessage" json:"error_message,omitempty"`
-	ErrorType     *string                `protobuf:"bytes,2,opt,name=error_type,json=errorType" json:"error_type,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                   protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_ErrorMessage *string                `protobuf:"bytes,1,opt,name=error_message,json=errorMessage"`
+	xxx_hidden_ErrorType    *string                `protobuf:"bytes,2,opt,name=error_type,json=errorType"`
+	XXX_raceDetectHookData  protoimpl.RaceDetectHookData
+	XXX_presence            [1]uint32
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
 }
 
 func (x *AppCrashedProperties) Reset() {
@@ -307,31 +454,90 @@ func (x *AppCrashedProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use AppCrashedProperties.ProtoReflect.Descriptor instead.
-func (*AppCrashedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_app_events_proto_rawDescGZIP(), []int{6}
-}
-
 func (x *AppCrashedProperties) GetErrorMessage() string {
-	if x != nil && x.ErrorMessage != nil {
-		return *x.ErrorMessage
+	if x != nil {
+		if x.xxx_hidden_ErrorMessage != nil {
+			return *x.xxx_hidden_ErrorMessage
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *AppCrashedProperties) GetErrorType() string {
-	if x != nil && x.ErrorType != nil {
-		return *x.ErrorType
+	if x != nil {
+		if x.xxx_hidden_ErrorType != nil {
+			return *x.xxx_hidden_ErrorType
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *AppCrashedProperties) SetErrorMessage(v string) {
+	x.xxx_hidden_ErrorMessage = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *AppCrashedProperties) SetErrorType(v string) {
+	x.xxx_hidden_ErrorType = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *AppCrashedProperties) HasErrorMessage() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *AppCrashedProperties) HasErrorType() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *AppCrashedProperties) ClearErrorMessage() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_ErrorMessage = nil
+}
+
+func (x *AppCrashedProperties) ClearErrorType() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_ErrorType = nil
+}
+
+type AppCrashedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	ErrorMessage *string
+	ErrorType    *string
+}
+
+func (b0 AppCrashedProperties_builder) Build() *AppCrashedProperties {
+	m0 := &AppCrashedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.ErrorMessage != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_ErrorMessage = b.ErrorMessage
+	}
+	if b.ErrorType != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_ErrorType = b.ErrorType
+	}
+	return m0
+}
+
 type FeatureUsedProperties struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	FeatureId     *string                `protobuf:"bytes,1,opt,name=feature_id,json=featureId" json:"feature_id,omitempty"`
-	FeatureName   *string                `protobuf:"bytes,2,opt,name=feature_name,json=featureName" json:"feature_name,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_FeatureId   *string                `protobuf:"bytes,1,opt,name=feature_id,json=featureId"`
+	xxx_hidden_FeatureName *string                `protobuf:"bytes,2,opt,name=feature_name,json=featureName"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *FeatureUsedProperties) Reset() {
@@ -359,23 +565,80 @@ func (x *FeatureUsedProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use FeatureUsedProperties.ProtoReflect.Descriptor instead.
-func (*FeatureUsedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_app_events_proto_rawDescGZIP(), []int{7}
-}
-
 func (x *FeatureUsedProperties) GetFeatureId() string {
-	if x != nil && x.FeatureId != nil {
-		return *x.FeatureId
+	if x != nil {
+		if x.xxx_hidden_FeatureId != nil {
+			return *x.xxx_hidden_FeatureId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *FeatureUsedProperties) GetFeatureName() string {
-	if x != nil && x.FeatureName != nil {
-		return *x.FeatureName
+	if x != nil {
+		if x.xxx_hidden_FeatureName != nil {
+			return *x.xxx_hidden_FeatureName
+		}
+		return ""
 	}
 	return ""
+}
+
+func (x *FeatureUsedProperties) SetFeatureId(v string) {
+	x.xxx_hidden_FeatureId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *FeatureUsedProperties) SetFeatureName(v string) {
+	x.xxx_hidden_FeatureName = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *FeatureUsedProperties) HasFeatureId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *FeatureUsedProperties) HasFeatureName() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *FeatureUsedProperties) ClearFeatureId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_FeatureId = nil
+}
+
+func (x *FeatureUsedProperties) ClearFeatureName() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_FeatureName = nil
+}
+
+type FeatureUsedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	FeatureId   *string
+	FeatureName *string
+}
+
+func (b0 FeatureUsedProperties_builder) Build() *FeatureUsedProperties {
+	m0 := &FeatureUsedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.FeatureId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_FeatureId = b.FeatureId
+	}
+	if b.FeatureName != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_FeatureName = b.FeatureName
+	}
+	return m0
 }
 
 var File_common_events_v1_app_events_proto protoreflect.FileDescriptor
@@ -403,19 +666,7 @@ const file_common_events_v1_app_events_proto_rawDesc = "" +
 	"\x15FeatureUsedProperties\x12%\n" +
 	"\n" +
 	"feature_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\tfeatureId\x12!\n" +
-	"\ffeature_name\x18\x02 \x01(\tR\vfeatureName:\x10\x82\xb5\x18\ffeature_usedBJZHgithub.com/pug-sh/pug/internal/gen/proto/common/events/v1;commoneventsv1b\beditionsp\xe8\a"
-
-var (
-	file_common_events_v1_app_events_proto_rawDescOnce sync.Once
-	file_common_events_v1_app_events_proto_rawDescData []byte
-)
-
-func file_common_events_v1_app_events_proto_rawDescGZIP() []byte {
-	file_common_events_v1_app_events_proto_rawDescOnce.Do(func() {
-		file_common_events_v1_app_events_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_common_events_v1_app_events_proto_rawDesc), len(file_common_events_v1_app_events_proto_rawDesc)))
-	})
-	return file_common_events_v1_app_events_proto_rawDescData
-}
+	"\ffeature_name\x18\x02 \x01(\tR\vfeatureName:\x10\x82\xb5\x18\ffeature_usedBTZHgithub.com/pug-sh/pug/internal/gen/proto/common/events/v1;commoneventsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_common_events_v1_app_events_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
 var file_common_events_v1_app_events_proto_goTypes = []any{

@@ -60,9 +60,9 @@ func ctxWithProject(ctx context.Context) context.Context {
 
 func TestCreate_InvalidNotificationData(t *testing.T) {
 	s := &server{}
-	req := connect.NewRequest(&campaignsv1.CreateRequest{
+	req := connect.NewRequest(campaignsv1.CreateRequest_builder{
 		NotificationData: []byte(`not-valid-json{`),
-	})
+	}.Build())
 	ctx := ctxWithProject(context.Background())
 	_, err := s.Create(ctx, req)
 	if err == nil {

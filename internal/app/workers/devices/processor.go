@@ -48,22 +48,22 @@ func (w *Worker) ProcessMessage(ctx context.Context, data []byte) error {
 			With("worker", "devices")
 	}
 
-	switch msg.OperationPayload.(type) {
-	case *devicesv1.DeviceOperationMessage_UpdateStatus:
+	switch msg.WhichOperationPayload() {
+	case devicesv1.DeviceOperationMessage_UpdateStatus_case:
 		return w.handleUpdateStatus(ctx, msg)
-	case *devicesv1.DeviceOperationMessage_UpdateToken:
+	case devicesv1.DeviceOperationMessage_UpdateToken_case:
 		return w.handleUpdateToken(ctx, msg)
-	case *devicesv1.DeviceOperationMessage_Subscribe:
+	case devicesv1.DeviceOperationMessage_Subscribe_case:
 		return w.handleSubscribe(ctx, msg)
-	default:
-		err := errors.New("unknown operation type")
-		slog.WarnContext(ctx, "unknown device operation type", slogx.Error(err))
-		telemetry.RecordError(ctx, err)
-		return natsworker.NewPermanentError(err).
-			With("worker", "devices").
-			With("device_id", msg.GetDeviceId()).
-			With("project_id", msg.GetProjectId())
+	case devicesv1.DeviceOperationMessage_OperationPayload_not_set_case:
 	}
+	err := errors.New("unknown operation type")
+	slog.WarnContext(ctx, "unknown device operation type", slogx.Error(err))
+	telemetry.RecordError(ctx, err)
+	return natsworker.NewPermanentError(err).
+		With("worker", "devices").
+		With("device_id", msg.GetDeviceId()).
+		With("project_id", msg.GetProjectId())
 }
 
 func (w *Worker) resolveProfileID(ctx context.Context, msg *devicesv1.DeviceOperationMessage, subscribe *devicesv1.SubscribePayload) (string, error) {
@@ -95,7 +95,7 @@ func (w *Worker) resolveProfileID(ctx context.Context, msg *devicesv1.DeviceOper
 func (w *Worker) handleSubscribe(ctx context.Context, msg *devicesv1.DeviceOperationMessage) error {
 	subscribe := msg.GetSubscribe()
 
-	// Profile is optional — anonymous devices have no profile yet.
+	// Profile is optional: anonymous devices have no profile yet.
 	var profileID string
 	if subscribe.GetProfileId() != "" || subscribe.GetProfileExternalId() != "" {
 		resolved, err := w.resolveProfileID(ctx, msg, subscribe)

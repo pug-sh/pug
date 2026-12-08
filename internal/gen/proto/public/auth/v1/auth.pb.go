@@ -11,7 +11,6 @@ import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
-	sync "sync"
 	unsafe "unsafe"
 )
 
@@ -63,21 +62,15 @@ func (x AuthProviderType) Number() protoreflect.EnumNumber {
 	return protoreflect.EnumNumber(x)
 }
 
-// Deprecated: Use AuthProviderType.Descriptor instead.
-func (AuthProviderType) EnumDescriptor() ([]byte, []int) {
-	return file_public_auth_v1_auth_proto_rawDescGZIP(), []int{0}
-}
-
 type SignInWithEmailRequest struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	Email *string                `protobuf:"bytes,1,opt,name=email" json:"email,omitempty"`
-	// bcrypt accepts at most 72 bytes; rejecting longer inputs at the
-	// interceptor avoids surfacing bcrypt.ErrPasswordTooLong as CodeInternal.
-	Password *string `protobuf:"bytes,2,opt,name=password" json:"password,omitempty"`
-	// Required when GetAuthConfig returns a turnstile_site_key.
-	TurnstileToken *string `protobuf:"bytes,3,opt,name=turnstile_token,json=turnstileToken" json:"turnstile_token,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	state                     protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Email          *string                `protobuf:"bytes,1,opt,name=email"`
+	xxx_hidden_Password       *string                `protobuf:"bytes,2,opt,name=password"`
+	xxx_hidden_TurnstileToken *string                `protobuf:"bytes,3,opt,name=turnstile_token,json=turnstileToken"`
+	XXX_raceDetectHookData    protoimpl.RaceDetectHookData
+	XXX_presence              [1]uint32
+	unknownFields             protoimpl.UnknownFields
+	sizeCache                 protoimpl.SizeCache
 }
 
 func (x *SignInWithEmailRequest) Reset() {
@@ -105,38 +98,125 @@ func (x *SignInWithEmailRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SignInWithEmailRequest.ProtoReflect.Descriptor instead.
-func (*SignInWithEmailRequest) Descriptor() ([]byte, []int) {
-	return file_public_auth_v1_auth_proto_rawDescGZIP(), []int{0}
-}
-
 func (x *SignInWithEmailRequest) GetEmail() string {
-	if x != nil && x.Email != nil {
-		return *x.Email
+	if x != nil {
+		if x.xxx_hidden_Email != nil {
+			return *x.xxx_hidden_Email
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *SignInWithEmailRequest) GetPassword() string {
-	if x != nil && x.Password != nil {
-		return *x.Password
+	if x != nil {
+		if x.xxx_hidden_Password != nil {
+			return *x.xxx_hidden_Password
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *SignInWithEmailRequest) GetTurnstileToken() string {
-	if x != nil && x.TurnstileToken != nil {
-		return *x.TurnstileToken
+	if x != nil {
+		if x.xxx_hidden_TurnstileToken != nil {
+			return *x.xxx_hidden_TurnstileToken
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *SignInWithEmailRequest) SetEmail(v string) {
+	x.xxx_hidden_Email = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
+}
+
+func (x *SignInWithEmailRequest) SetPassword(v string) {
+	x.xxx_hidden_Password = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+}
+
+func (x *SignInWithEmailRequest) SetTurnstileToken(v string) {
+	x.xxx_hidden_TurnstileToken = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 3)
+}
+
+func (x *SignInWithEmailRequest) HasEmail() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *SignInWithEmailRequest) HasPassword() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *SignInWithEmailRequest) HasTurnstileToken() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *SignInWithEmailRequest) ClearEmail() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Email = nil
+}
+
+func (x *SignInWithEmailRequest) ClearPassword() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Password = nil
+}
+
+func (x *SignInWithEmailRequest) ClearTurnstileToken() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_TurnstileToken = nil
+}
+
+type SignInWithEmailRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Email *string
+	// bcrypt accepts at most 72 bytes; rejecting longer inputs at the
+	// interceptor avoids surfacing bcrypt.ErrPasswordTooLong as CodeInternal.
+	Password *string
+	// Required when GetAuthConfig returns a turnstile_site_key.
+	TurnstileToken *string
+}
+
+func (b0 SignInWithEmailRequest_builder) Build() *SignInWithEmailRequest {
+	m0 := &SignInWithEmailRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Email != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
+		x.xxx_hidden_Email = b.Email
+	}
+	if b.Password != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
+		x.xxx_hidden_Password = b.Password
+	}
+	if b.TurnstileToken != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 3)
+		x.xxx_hidden_TurnstileToken = b.TurnstileToken
+	}
+	return m0
+}
+
 type SignInWithEmailResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Token         *string                `protobuf:"bytes,1,opt,name=token" json:"token,omitempty"`                                   // short-lived access JWT
-	RefreshToken  *string                `protobuf:"bytes,2,opt,name=refresh_token,json=refreshToken" json:"refresh_token,omitempty"` // long-lived opaque refresh token
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                   protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Token        *string                `protobuf:"bytes,1,opt,name=token"`
+	xxx_hidden_RefreshToken *string                `protobuf:"bytes,2,opt,name=refresh_token,json=refreshToken"`
+	XXX_raceDetectHookData  protoimpl.RaceDetectHookData
+	XXX_presence            [1]uint32
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
 }
 
 func (x *SignInWithEmailResponse) Reset() {
@@ -164,32 +244,90 @@ func (x *SignInWithEmailResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SignInWithEmailResponse.ProtoReflect.Descriptor instead.
-func (*SignInWithEmailResponse) Descriptor() ([]byte, []int) {
-	return file_public_auth_v1_auth_proto_rawDescGZIP(), []int{1}
-}
-
 func (x *SignInWithEmailResponse) GetToken() string {
-	if x != nil && x.Token != nil {
-		return *x.Token
+	if x != nil {
+		if x.xxx_hidden_Token != nil {
+			return *x.xxx_hidden_Token
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *SignInWithEmailResponse) GetRefreshToken() string {
-	if x != nil && x.RefreshToken != nil {
-		return *x.RefreshToken
+	if x != nil {
+		if x.xxx_hidden_RefreshToken != nil {
+			return *x.xxx_hidden_RefreshToken
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *SignInWithEmailResponse) SetToken(v string) {
+	x.xxx_hidden_Token = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *SignInWithEmailResponse) SetRefreshToken(v string) {
+	x.xxx_hidden_RefreshToken = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *SignInWithEmailResponse) HasToken() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *SignInWithEmailResponse) HasRefreshToken() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *SignInWithEmailResponse) ClearToken() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Token = nil
+}
+
+func (x *SignInWithEmailResponse) ClearRefreshToken() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_RefreshToken = nil
+}
+
+type SignInWithEmailResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Token        *string
+	RefreshToken *string
+}
+
+func (b0 SignInWithEmailResponse_builder) Build() *SignInWithEmailResponse {
+	m0 := &SignInWithEmailResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Token != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_Token = b.Token
+	}
+	if b.RefreshToken != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_RefreshToken = b.RefreshToken
+	}
+	return m0
+}
+
 type RequestMagicLinkRequest struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	Email *string                `protobuf:"bytes,1,opt,name=email" json:"email,omitempty"`
-	// Required when GetAuthConfig returns a turnstile_site_key.
-	TurnstileToken *string `protobuf:"bytes,2,opt,name=turnstile_token,json=turnstileToken" json:"turnstile_token,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	state                     protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Email          *string                `protobuf:"bytes,1,opt,name=email"`
+	xxx_hidden_TurnstileToken *string                `protobuf:"bytes,2,opt,name=turnstile_token,json=turnstileToken"`
+	XXX_raceDetectHookData    protoimpl.RaceDetectHookData
+	XXX_presence              [1]uint32
+	unknownFields             protoimpl.UnknownFields
+	sizeCache                 protoimpl.SizeCache
 }
 
 func (x *RequestMagicLinkRequest) Reset() {
@@ -217,27 +355,85 @@ func (x *RequestMagicLinkRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use RequestMagicLinkRequest.ProtoReflect.Descriptor instead.
-func (*RequestMagicLinkRequest) Descriptor() ([]byte, []int) {
-	return file_public_auth_v1_auth_proto_rawDescGZIP(), []int{2}
-}
-
 func (x *RequestMagicLinkRequest) GetEmail() string {
-	if x != nil && x.Email != nil {
-		return *x.Email
+	if x != nil {
+		if x.xxx_hidden_Email != nil {
+			return *x.xxx_hidden_Email
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *RequestMagicLinkRequest) GetTurnstileToken() string {
-	if x != nil && x.TurnstileToken != nil {
-		return *x.TurnstileToken
+	if x != nil {
+		if x.xxx_hidden_TurnstileToken != nil {
+			return *x.xxx_hidden_TurnstileToken
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *RequestMagicLinkRequest) SetEmail(v string) {
+	x.xxx_hidden_Email = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *RequestMagicLinkRequest) SetTurnstileToken(v string) {
+	x.xxx_hidden_TurnstileToken = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *RequestMagicLinkRequest) HasEmail() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *RequestMagicLinkRequest) HasTurnstileToken() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *RequestMagicLinkRequest) ClearEmail() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Email = nil
+}
+
+func (x *RequestMagicLinkRequest) ClearTurnstileToken() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_TurnstileToken = nil
+}
+
+type RequestMagicLinkRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Email *string
+	// Required when GetAuthConfig returns a turnstile_site_key.
+	TurnstileToken *string
+}
+
+func (b0 RequestMagicLinkRequest_builder) Build() *RequestMagicLinkRequest {
+	m0 := &RequestMagicLinkRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Email != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_Email = b.Email
+	}
+	if b.TurnstileToken != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_TurnstileToken = b.TurnstileToken
+	}
+	return m0
+}
+
 type RequestMagicLinkResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state         protoimpl.MessageState `protogen:"opaque.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -267,25 +463,27 @@ func (x *RequestMagicLinkResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use RequestMagicLinkResponse.ProtoReflect.Descriptor instead.
-func (*RequestMagicLinkResponse) Descriptor() ([]byte, []int) {
-	return file_public_auth_v1_auth_proto_rawDescGZIP(), []int{3}
+type RequestMagicLinkResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+}
+
+func (b0 RequestMagicLinkResponse_builder) Build() *RequestMagicLinkResponse {
+	m0 := &RequestMagicLinkResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	return m0
 }
 
 type CompleteMagicLinkRequest struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	Token *string                `protobuf:"bytes,1,opt,name=token" json:"token,omitempty"`
-	// Optional IANA timezone captured from the browser completing the link. When the
-	// link provisions a new account (default org + project), it is stored as that
-	// project's reporting_timezone. Empty = UTC; a malformed value is coerced to UTC.
-	Timezone *string `protobuf:"bytes,2,opt,name=timezone" json:"timezone,omitempty"`
-	// Optional. The affiliate referral id from the browser's endorsely_referral
-	// cookie. When the link creates the account's default org, the org keeps it. A
-	// value over 64 characters fails validation; any other value that is not a
-	// referral id is ignored.
-	AffiliateReferral *string `protobuf:"bytes,3,opt,name=affiliate_referral,json=affiliateReferral" json:"affiliate_referral,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	state                        protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Token             *string                `protobuf:"bytes,1,opt,name=token"`
+	xxx_hidden_Timezone          *string                `protobuf:"bytes,2,opt,name=timezone"`
+	xxx_hidden_AffiliateReferral *string                `protobuf:"bytes,3,opt,name=affiliate_referral,json=affiliateReferral"`
+	XXX_raceDetectHookData       protoimpl.RaceDetectHookData
+	XXX_presence                 [1]uint32
+	unknownFields                protoimpl.UnknownFields
+	sizeCache                    protoimpl.SizeCache
 }
 
 func (x *CompleteMagicLinkRequest) Reset() {
@@ -313,40 +511,130 @@ func (x *CompleteMagicLinkRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use CompleteMagicLinkRequest.ProtoReflect.Descriptor instead.
-func (*CompleteMagicLinkRequest) Descriptor() ([]byte, []int) {
-	return file_public_auth_v1_auth_proto_rawDescGZIP(), []int{4}
-}
-
 func (x *CompleteMagicLinkRequest) GetToken() string {
-	if x != nil && x.Token != nil {
-		return *x.Token
+	if x != nil {
+		if x.xxx_hidden_Token != nil {
+			return *x.xxx_hidden_Token
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *CompleteMagicLinkRequest) GetTimezone() string {
-	if x != nil && x.Timezone != nil {
-		return *x.Timezone
+	if x != nil {
+		if x.xxx_hidden_Timezone != nil {
+			return *x.xxx_hidden_Timezone
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *CompleteMagicLinkRequest) GetAffiliateReferral() string {
-	if x != nil && x.AffiliateReferral != nil {
-		return *x.AffiliateReferral
+	if x != nil {
+		if x.xxx_hidden_AffiliateReferral != nil {
+			return *x.xxx_hidden_AffiliateReferral
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *CompleteMagicLinkRequest) SetToken(v string) {
+	x.xxx_hidden_Token = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
+}
+
+func (x *CompleteMagicLinkRequest) SetTimezone(v string) {
+	x.xxx_hidden_Timezone = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+}
+
+func (x *CompleteMagicLinkRequest) SetAffiliateReferral(v string) {
+	x.xxx_hidden_AffiliateReferral = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 3)
+}
+
+func (x *CompleteMagicLinkRequest) HasToken() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *CompleteMagicLinkRequest) HasTimezone() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *CompleteMagicLinkRequest) HasAffiliateReferral() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *CompleteMagicLinkRequest) ClearToken() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Token = nil
+}
+
+func (x *CompleteMagicLinkRequest) ClearTimezone() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Timezone = nil
+}
+
+func (x *CompleteMagicLinkRequest) ClearAffiliateReferral() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_AffiliateReferral = nil
+}
+
+type CompleteMagicLinkRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Token *string
+	// Optional IANA timezone captured from the browser completing the link. When the
+	// link provisions a new account (default org + project), it is stored as that
+	// project's reporting_timezone. Empty = UTC; a malformed value is coerced to UTC.
+	Timezone *string
+	// Optional. The affiliate referral id from the browser's endorsely_referral
+	// cookie. When the link creates the account's default org, the org keeps it. A
+	// value over 64 characters fails validation; any other value that is not a
+	// referral id is ignored.
+	AffiliateReferral *string
+}
+
+func (b0 CompleteMagicLinkRequest_builder) Build() *CompleteMagicLinkRequest {
+	m0 := &CompleteMagicLinkRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Token != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
+		x.xxx_hidden_Token = b.Token
+	}
+	if b.Timezone != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
+		x.xxx_hidden_Timezone = b.Timezone
+	}
+	if b.AffiliateReferral != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 3)
+		x.xxx_hidden_AffiliateReferral = b.AffiliateReferral
+	}
+	return m0
+}
+
 type CompleteMagicLinkResponse struct {
-	state        protoimpl.MessageState `protogen:"open.v1"`
-	Token        *string                `protobuf:"bytes,1,opt,name=token" json:"token,omitempty"`                                   // short-lived access JWT
-	RefreshToken *string                `protobuf:"bytes,2,opt,name=refresh_token,json=refreshToken" json:"refresh_token,omitempty"` // long-lived opaque refresh token
-	// Orgs this sign-in added the account to, by invite.
-	JoinedOrgIds  []string `protobuf:"bytes,3,rep,name=joined_org_ids,json=joinedOrgIds" json:"joined_org_ids,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                   protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Token        *string                `protobuf:"bytes,1,opt,name=token"`
+	xxx_hidden_RefreshToken *string                `protobuf:"bytes,2,opt,name=refresh_token,json=refreshToken"`
+	xxx_hidden_JoinedOrgIds []string               `protobuf:"bytes,3,rep,name=joined_org_ids,json=joinedOrgIds"`
+	XXX_raceDetectHookData  protoimpl.RaceDetectHookData
+	XXX_presence            [1]uint32
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
 }
 
 func (x *CompleteMagicLinkResponse) Reset() {
@@ -374,51 +662,111 @@ func (x *CompleteMagicLinkResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use CompleteMagicLinkResponse.ProtoReflect.Descriptor instead.
-func (*CompleteMagicLinkResponse) Descriptor() ([]byte, []int) {
-	return file_public_auth_v1_auth_proto_rawDescGZIP(), []int{5}
-}
-
 func (x *CompleteMagicLinkResponse) GetToken() string {
-	if x != nil && x.Token != nil {
-		return *x.Token
+	if x != nil {
+		if x.xxx_hidden_Token != nil {
+			return *x.xxx_hidden_Token
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *CompleteMagicLinkResponse) GetRefreshToken() string {
-	if x != nil && x.RefreshToken != nil {
-		return *x.RefreshToken
+	if x != nil {
+		if x.xxx_hidden_RefreshToken != nil {
+			return *x.xxx_hidden_RefreshToken
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *CompleteMagicLinkResponse) GetJoinedOrgIds() []string {
 	if x != nil {
-		return x.JoinedOrgIds
+		return x.xxx_hidden_JoinedOrgIds
 	}
 	return nil
 }
 
+func (x *CompleteMagicLinkResponse) SetToken(v string) {
+	x.xxx_hidden_Token = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
+}
+
+func (x *CompleteMagicLinkResponse) SetRefreshToken(v string) {
+	x.xxx_hidden_RefreshToken = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+}
+
+func (x *CompleteMagicLinkResponse) SetJoinedOrgIds(v []string) {
+	x.xxx_hidden_JoinedOrgIds = v
+}
+
+func (x *CompleteMagicLinkResponse) HasToken() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *CompleteMagicLinkResponse) HasRefreshToken() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *CompleteMagicLinkResponse) ClearToken() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Token = nil
+}
+
+func (x *CompleteMagicLinkResponse) ClearRefreshToken() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_RefreshToken = nil
+}
+
+type CompleteMagicLinkResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Token        *string
+	RefreshToken *string
+	// Orgs this sign-in added the account to, by invite.
+	JoinedOrgIds []string
+}
+
+func (b0 CompleteMagicLinkResponse_builder) Build() *CompleteMagicLinkResponse {
+	m0 := &CompleteMagicLinkResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Token != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
+		x.xxx_hidden_Token = b.Token
+	}
+	if b.RefreshToken != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
+		x.xxx_hidden_RefreshToken = b.RefreshToken
+	}
+	x.xxx_hidden_JoinedOrgIds = b.JoinedOrgIds
+	return m0
+}
+
 type CompleteOIDCSignInRequest struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// A provider from GetAuthConfig.
-	ProviderId   *string `protobuf:"bytes,1,opt,name=provider_id,json=providerId" json:"provider_id,omitempty"`
-	Code         *string `protobuf:"bytes,2,opt,name=code" json:"code,omitempty"`
-	CodeVerifier *string `protobuf:"bytes,3,opt,name=code_verifier,json=codeVerifier" json:"code_verifier,omitempty"`
-	RedirectUri  *string `protobuf:"bytes,4,opt,name=redirect_uri,json=redirectUri" json:"redirect_uri,omitempty"`
-	// min_len, not just required: `required` is a presence check, so "" would pass.
-	Nonce    *string `protobuf:"bytes,5,opt,name=nonce" json:"nonce,omitempty"`
-	Timezone *string `protobuf:"bytes,6,opt,name=timezone" json:"timezone,omitempty"`
-	// Optional. The token of an invite link that SSO_REQUIRED refused. The invite is
-	// accepted only when it was sent to the email of the account signing in.
-	InviteToken *string `protobuf:"bytes,7,opt,name=invite_token,json=inviteToken" json:"invite_token,omitempty"`
-	// An org's SSO connection, from AuthProviderConfig.connection_id.
-	ConnectionId *string `protobuf:"bytes,8,opt,name=connection_id,json=connectionId" json:"connection_id,omitempty"`
-	// Optional, as on CompleteMagicLinkRequest.
-	AffiliateReferral *string `protobuf:"bytes,9,opt,name=affiliate_referral,json=affiliateReferral" json:"affiliate_referral,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	state                        protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_ProviderId        *string                `protobuf:"bytes,1,opt,name=provider_id,json=providerId"`
+	xxx_hidden_Code              *string                `protobuf:"bytes,2,opt,name=code"`
+	xxx_hidden_CodeVerifier      *string                `protobuf:"bytes,3,opt,name=code_verifier,json=codeVerifier"`
+	xxx_hidden_RedirectUri       *string                `protobuf:"bytes,4,opt,name=redirect_uri,json=redirectUri"`
+	xxx_hidden_Nonce             *string                `protobuf:"bytes,5,opt,name=nonce"`
+	xxx_hidden_Timezone          *string                `protobuf:"bytes,6,opt,name=timezone"`
+	xxx_hidden_InviteToken       *string                `protobuf:"bytes,7,opt,name=invite_token,json=inviteToken"`
+	xxx_hidden_ConnectionId      *string                `protobuf:"bytes,8,opt,name=connection_id,json=connectionId"`
+	xxx_hidden_AffiliateReferral *string                `protobuf:"bytes,9,opt,name=affiliate_referral,json=affiliateReferral"`
+	XXX_raceDetectHookData       protoimpl.RaceDetectHookData
+	XXX_presence                 [1]uint32
+	unknownFields                protoimpl.UnknownFields
+	sizeCache                    protoimpl.SizeCache
 }
 
 func (x *CompleteOIDCSignInRequest) Reset() {
@@ -446,86 +794,323 @@ func (x *CompleteOIDCSignInRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use CompleteOIDCSignInRequest.ProtoReflect.Descriptor instead.
-func (*CompleteOIDCSignInRequest) Descriptor() ([]byte, []int) {
-	return file_public_auth_v1_auth_proto_rawDescGZIP(), []int{6}
-}
-
 func (x *CompleteOIDCSignInRequest) GetProviderId() string {
-	if x != nil && x.ProviderId != nil {
-		return *x.ProviderId
+	if x != nil {
+		if x.xxx_hidden_ProviderId != nil {
+			return *x.xxx_hidden_ProviderId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *CompleteOIDCSignInRequest) GetCode() string {
-	if x != nil && x.Code != nil {
-		return *x.Code
+	if x != nil {
+		if x.xxx_hidden_Code != nil {
+			return *x.xxx_hidden_Code
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *CompleteOIDCSignInRequest) GetCodeVerifier() string {
-	if x != nil && x.CodeVerifier != nil {
-		return *x.CodeVerifier
+	if x != nil {
+		if x.xxx_hidden_CodeVerifier != nil {
+			return *x.xxx_hidden_CodeVerifier
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *CompleteOIDCSignInRequest) GetRedirectUri() string {
-	if x != nil && x.RedirectUri != nil {
-		return *x.RedirectUri
+	if x != nil {
+		if x.xxx_hidden_RedirectUri != nil {
+			return *x.xxx_hidden_RedirectUri
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *CompleteOIDCSignInRequest) GetNonce() string {
-	if x != nil && x.Nonce != nil {
-		return *x.Nonce
+	if x != nil {
+		if x.xxx_hidden_Nonce != nil {
+			return *x.xxx_hidden_Nonce
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *CompleteOIDCSignInRequest) GetTimezone() string {
-	if x != nil && x.Timezone != nil {
-		return *x.Timezone
+	if x != nil {
+		if x.xxx_hidden_Timezone != nil {
+			return *x.xxx_hidden_Timezone
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *CompleteOIDCSignInRequest) GetInviteToken() string {
-	if x != nil && x.InviteToken != nil {
-		return *x.InviteToken
+	if x != nil {
+		if x.xxx_hidden_InviteToken != nil {
+			return *x.xxx_hidden_InviteToken
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *CompleteOIDCSignInRequest) GetConnectionId() string {
-	if x != nil && x.ConnectionId != nil {
-		return *x.ConnectionId
+	if x != nil {
+		if x.xxx_hidden_ConnectionId != nil {
+			return *x.xxx_hidden_ConnectionId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *CompleteOIDCSignInRequest) GetAffiliateReferral() string {
-	if x != nil && x.AffiliateReferral != nil {
-		return *x.AffiliateReferral
+	if x != nil {
+		if x.xxx_hidden_AffiliateReferral != nil {
+			return *x.xxx_hidden_AffiliateReferral
+		}
+		return ""
 	}
 	return ""
+}
+
+func (x *CompleteOIDCSignInRequest) SetProviderId(v string) {
+	x.xxx_hidden_ProviderId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 9)
+}
+
+func (x *CompleteOIDCSignInRequest) SetCode(v string) {
+	x.xxx_hidden_Code = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 9)
+}
+
+func (x *CompleteOIDCSignInRequest) SetCodeVerifier(v string) {
+	x.xxx_hidden_CodeVerifier = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 9)
+}
+
+func (x *CompleteOIDCSignInRequest) SetRedirectUri(v string) {
+	x.xxx_hidden_RedirectUri = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 9)
+}
+
+func (x *CompleteOIDCSignInRequest) SetNonce(v string) {
+	x.xxx_hidden_Nonce = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 9)
+}
+
+func (x *CompleteOIDCSignInRequest) SetTimezone(v string) {
+	x.xxx_hidden_Timezone = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 9)
+}
+
+func (x *CompleteOIDCSignInRequest) SetInviteToken(v string) {
+	x.xxx_hidden_InviteToken = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 9)
+}
+
+func (x *CompleteOIDCSignInRequest) SetConnectionId(v string) {
+	x.xxx_hidden_ConnectionId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 7, 9)
+}
+
+func (x *CompleteOIDCSignInRequest) SetAffiliateReferral(v string) {
+	x.xxx_hidden_AffiliateReferral = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 8, 9)
+}
+
+func (x *CompleteOIDCSignInRequest) HasProviderId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *CompleteOIDCSignInRequest) HasCode() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *CompleteOIDCSignInRequest) HasCodeVerifier() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *CompleteOIDCSignInRequest) HasRedirectUri() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *CompleteOIDCSignInRequest) HasNonce() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
+func (x *CompleteOIDCSignInRequest) HasTimezone() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 5)
+}
+
+func (x *CompleteOIDCSignInRequest) HasInviteToken() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 6)
+}
+
+func (x *CompleteOIDCSignInRequest) HasConnectionId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 7)
+}
+
+func (x *CompleteOIDCSignInRequest) HasAffiliateReferral() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 8)
+}
+
+func (x *CompleteOIDCSignInRequest) ClearProviderId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_ProviderId = nil
+}
+
+func (x *CompleteOIDCSignInRequest) ClearCode() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Code = nil
+}
+
+func (x *CompleteOIDCSignInRequest) ClearCodeVerifier() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_CodeVerifier = nil
+}
+
+func (x *CompleteOIDCSignInRequest) ClearRedirectUri() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_RedirectUri = nil
+}
+
+func (x *CompleteOIDCSignInRequest) ClearNonce() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_Nonce = nil
+}
+
+func (x *CompleteOIDCSignInRequest) ClearTimezone() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 5)
+	x.xxx_hidden_Timezone = nil
+}
+
+func (x *CompleteOIDCSignInRequest) ClearInviteToken() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 6)
+	x.xxx_hidden_InviteToken = nil
+}
+
+func (x *CompleteOIDCSignInRequest) ClearConnectionId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 7)
+	x.xxx_hidden_ConnectionId = nil
+}
+
+func (x *CompleteOIDCSignInRequest) ClearAffiliateReferral() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 8)
+	x.xxx_hidden_AffiliateReferral = nil
+}
+
+type CompleteOIDCSignInRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// A provider from GetAuthConfig.
+	ProviderId   *string
+	Code         *string
+	CodeVerifier *string
+	RedirectUri  *string
+	// min_len, not just required: `required` is a presence check, so "" would pass.
+	Nonce    *string
+	Timezone *string
+	// Optional. The token of an invite link that SSO_REQUIRED refused. The invite is
+	// accepted only when it was sent to the email of the account signing in.
+	InviteToken *string
+	// An org's SSO connection, from AuthProviderConfig.connection_id.
+	ConnectionId *string
+	// Optional, as on CompleteMagicLinkRequest.
+	AffiliateReferral *string
+}
+
+func (b0 CompleteOIDCSignInRequest_builder) Build() *CompleteOIDCSignInRequest {
+	m0 := &CompleteOIDCSignInRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.ProviderId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 9)
+		x.xxx_hidden_ProviderId = b.ProviderId
+	}
+	if b.Code != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 9)
+		x.xxx_hidden_Code = b.Code
+	}
+	if b.CodeVerifier != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 9)
+		x.xxx_hidden_CodeVerifier = b.CodeVerifier
+	}
+	if b.RedirectUri != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 9)
+		x.xxx_hidden_RedirectUri = b.RedirectUri
+	}
+	if b.Nonce != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 9)
+		x.xxx_hidden_Nonce = b.Nonce
+	}
+	if b.Timezone != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 9)
+		x.xxx_hidden_Timezone = b.Timezone
+	}
+	if b.InviteToken != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 9)
+		x.xxx_hidden_InviteToken = b.InviteToken
+	}
+	if b.ConnectionId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 7, 9)
+		x.xxx_hidden_ConnectionId = b.ConnectionId
+	}
+	if b.AffiliateReferral != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 8, 9)
+		x.xxx_hidden_AffiliateReferral = b.AffiliateReferral
+	}
+	return m0
 }
 
 // SSORequired is the error detail of SSO_REQUIRED: accounts on the domain sign in
 // only through SSO.
 type SSORequired struct {
-	state  protoimpl.MessageState `protogen:"open.v1"`
-	Domain *string                `protobuf:"bytes,1,opt,name=domain" json:"domain,omitempty"`
-	// The providers that can sign the domain in.
-	Providers []*AuthProviderConfig `protobuf:"bytes,2,rep,name=providers" json:"providers,omitempty"`
-	// True when the refused sign-in carried an invite, as a link or an invite_token.
-	// Send its token as CompleteOIDCSignInRequest.invite_token to accept it after signing in.
-	Invite        *bool `protobuf:"varint,3,opt,name=invite" json:"invite,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Domain      *string                `protobuf:"bytes,1,opt,name=domain"`
+	xxx_hidden_Providers   *[]*AuthProviderConfig `protobuf:"bytes,2,rep,name=providers"`
+	xxx_hidden_Invite      bool                   `protobuf:"varint,3,opt,name=invite"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *SSORequired) Reset() {
@@ -553,41 +1138,106 @@ func (x *SSORequired) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SSORequired.ProtoReflect.Descriptor instead.
-func (*SSORequired) Descriptor() ([]byte, []int) {
-	return file_public_auth_v1_auth_proto_rawDescGZIP(), []int{7}
-}
-
 func (x *SSORequired) GetDomain() string {
-	if x != nil && x.Domain != nil {
-		return *x.Domain
+	if x != nil {
+		if x.xxx_hidden_Domain != nil {
+			return *x.xxx_hidden_Domain
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *SSORequired) GetProviders() []*AuthProviderConfig {
 	if x != nil {
-		return x.Providers
+		if x.xxx_hidden_Providers != nil {
+			return *x.xxx_hidden_Providers
+		}
 	}
 	return nil
 }
 
 func (x *SSORequired) GetInvite() bool {
-	if x != nil && x.Invite != nil {
-		return *x.Invite
+	if x != nil {
+		return x.xxx_hidden_Invite
 	}
 	return false
 }
 
+func (x *SSORequired) SetDomain(v string) {
+	x.xxx_hidden_Domain = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
+}
+
+func (x *SSORequired) SetProviders(v []*AuthProviderConfig) {
+	x.xxx_hidden_Providers = &v
+}
+
+func (x *SSORequired) SetInvite(v bool) {
+	x.xxx_hidden_Invite = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 3)
+}
+
+func (x *SSORequired) HasDomain() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *SSORequired) HasInvite() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *SSORequired) ClearDomain() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Domain = nil
+}
+
+func (x *SSORequired) ClearInvite() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_Invite = false
+}
+
+type SSORequired_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Domain *string
+	// The providers that can sign the domain in.
+	Providers []*AuthProviderConfig
+	// True when the refused sign-in carried an invite, as a link or an invite_token.
+	// Send its token as CompleteOIDCSignInRequest.invite_token to accept it after signing in.
+	Invite *bool
+}
+
+func (b0 SSORequired_builder) Build() *SSORequired {
+	m0 := &SSORequired{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Domain != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
+		x.xxx_hidden_Domain = b.Domain
+	}
+	x.xxx_hidden_Providers = &b.Providers
+	if b.Invite != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 3)
+		x.xxx_hidden_Invite = *b.Invite
+	}
+	return m0
+}
+
 type CompleteOIDCSignInResponse struct {
-	state        protoimpl.MessageState `protogen:"open.v1"`
-	Token        *string                `protobuf:"bytes,1,opt,name=token" json:"token,omitempty"`
-	RefreshToken *string                `protobuf:"bytes,2,opt,name=refresh_token,json=refreshToken" json:"refresh_token,omitempty"`
-	// Orgs this sign-in added the account to, by invite or by auto-join on a
-	// verified domain.
-	JoinedOrgIds  []string `protobuf:"bytes,3,rep,name=joined_org_ids,json=joinedOrgIds" json:"joined_org_ids,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                   protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Token        *string                `protobuf:"bytes,1,opt,name=token"`
+	xxx_hidden_RefreshToken *string                `protobuf:"bytes,2,opt,name=refresh_token,json=refreshToken"`
+	xxx_hidden_JoinedOrgIds []string               `protobuf:"bytes,3,rep,name=joined_org_ids,json=joinedOrgIds"`
+	XXX_raceDetectHookData  protoimpl.RaceDetectHookData
+	XXX_presence            [1]uint32
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
 }
 
 func (x *CompleteOIDCSignInResponse) Reset() {
@@ -615,34 +1265,99 @@ func (x *CompleteOIDCSignInResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use CompleteOIDCSignInResponse.ProtoReflect.Descriptor instead.
-func (*CompleteOIDCSignInResponse) Descriptor() ([]byte, []int) {
-	return file_public_auth_v1_auth_proto_rawDescGZIP(), []int{8}
-}
-
 func (x *CompleteOIDCSignInResponse) GetToken() string {
-	if x != nil && x.Token != nil {
-		return *x.Token
+	if x != nil {
+		if x.xxx_hidden_Token != nil {
+			return *x.xxx_hidden_Token
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *CompleteOIDCSignInResponse) GetRefreshToken() string {
-	if x != nil && x.RefreshToken != nil {
-		return *x.RefreshToken
+	if x != nil {
+		if x.xxx_hidden_RefreshToken != nil {
+			return *x.xxx_hidden_RefreshToken
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *CompleteOIDCSignInResponse) GetJoinedOrgIds() []string {
 	if x != nil {
-		return x.JoinedOrgIds
+		return x.xxx_hidden_JoinedOrgIds
 	}
 	return nil
 }
 
+func (x *CompleteOIDCSignInResponse) SetToken(v string) {
+	x.xxx_hidden_Token = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
+}
+
+func (x *CompleteOIDCSignInResponse) SetRefreshToken(v string) {
+	x.xxx_hidden_RefreshToken = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+}
+
+func (x *CompleteOIDCSignInResponse) SetJoinedOrgIds(v []string) {
+	x.xxx_hidden_JoinedOrgIds = v
+}
+
+func (x *CompleteOIDCSignInResponse) HasToken() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *CompleteOIDCSignInResponse) HasRefreshToken() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *CompleteOIDCSignInResponse) ClearToken() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Token = nil
+}
+
+func (x *CompleteOIDCSignInResponse) ClearRefreshToken() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_RefreshToken = nil
+}
+
+type CompleteOIDCSignInResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Token        *string
+	RefreshToken *string
+	// Orgs this sign-in added the account to, by invite or by auto-join on a
+	// verified domain.
+	JoinedOrgIds []string
+}
+
+func (b0 CompleteOIDCSignInResponse_builder) Build() *CompleteOIDCSignInResponse {
+	m0 := &CompleteOIDCSignInResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Token != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
+		x.xxx_hidden_Token = b.Token
+	}
+	if b.RefreshToken != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
+		x.xxx_hidden_RefreshToken = b.RefreshToken
+	}
+	x.xxx_hidden_JoinedOrgIds = b.JoinedOrgIds
+	return m0
+}
+
 type GetAuthConfigRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state         protoimpl.MessageState `protogen:"opaque.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -672,25 +1387,31 @@ func (x *GetAuthConfigRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use GetAuthConfigRequest.ProtoReflect.Descriptor instead.
-func (*GetAuthConfigRequest) Descriptor() ([]byte, []int) {
-	return file_public_auth_v1_auth_proto_rawDescGZIP(), []int{9}
+type GetAuthConfigRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+}
+
+func (b0 GetAuthConfigRequest_builder) Build() *GetAuthConfigRequest {
+	m0 := &GetAuthConfigRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	return m0
 }
 
 type AuthProviderConfig struct {
-	state       protoimpl.MessageState `protogen:"open.v1"`
-	Id          *string                `protobuf:"bytes,1,opt,name=id" json:"id,omitempty"`
-	Type        *AuthProviderType      `protobuf:"varint,2,opt,name=type,enum=public.auth.v1.AuthProviderType" json:"type,omitempty"`
-	DisplayName *string                `protobuf:"bytes,3,opt,name=display_name,json=displayName" json:"display_name,omitempty"`
-	ClientId    *string                `protobuf:"bytes,4,opt,name=client_id,json=clientId" json:"client_id,omitempty"`
-	IssuerUrl   *string                `protobuf:"bytes,5,opt,name=issuer_url,json=issuerUrl" json:"issuer_url,omitempty"`
-	Scopes      []string               `protobuf:"bytes,6,rep,name=scopes" json:"scopes,omitempty"`
-	// Set for an org's SSO connection, which has no id. Its sign-in sends connection_id and the
-	// redirect_uri /oauth/callback/<connection_id>, without the query it lands with. Refuse a
-	// callback that lands on any other path.
-	ConnectionId  *string `protobuf:"bytes,7,opt,name=connection_id,json=connectionId" json:"connection_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                   protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Id           *string                `protobuf:"bytes,1,opt,name=id"`
+	xxx_hidden_Type         AuthProviderType       `protobuf:"varint,2,opt,name=type,enum=public.auth.v1.AuthProviderType"`
+	xxx_hidden_DisplayName  *string                `protobuf:"bytes,3,opt,name=display_name,json=displayName"`
+	xxx_hidden_ClientId     *string                `protobuf:"bytes,4,opt,name=client_id,json=clientId"`
+	xxx_hidden_IssuerUrl    *string                `protobuf:"bytes,5,opt,name=issuer_url,json=issuerUrl"`
+	xxx_hidden_Scopes       []string               `protobuf:"bytes,6,rep,name=scopes"`
+	xxx_hidden_ConnectionId *string                `protobuf:"bytes,7,opt,name=connection_id,json=connectionId"`
+	XXX_raceDetectHookData  protoimpl.RaceDetectHookData
+	XXX_presence            [1]uint32
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
 }
 
 func (x *AuthProviderConfig) Reset() {
@@ -718,67 +1439,233 @@ func (x *AuthProviderConfig) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use AuthProviderConfig.ProtoReflect.Descriptor instead.
-func (*AuthProviderConfig) Descriptor() ([]byte, []int) {
-	return file_public_auth_v1_auth_proto_rawDescGZIP(), []int{10}
-}
-
 func (x *AuthProviderConfig) GetId() string {
-	if x != nil && x.Id != nil {
-		return *x.Id
+	if x != nil {
+		if x.xxx_hidden_Id != nil {
+			return *x.xxx_hidden_Id
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *AuthProviderConfig) GetType() AuthProviderType {
-	if x != nil && x.Type != nil {
-		return *x.Type
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 1) {
+			return x.xxx_hidden_Type
+		}
 	}
 	return AuthProviderType_AUTH_PROVIDER_TYPE_UNSPECIFIED
 }
 
 func (x *AuthProviderConfig) GetDisplayName() string {
-	if x != nil && x.DisplayName != nil {
-		return *x.DisplayName
+	if x != nil {
+		if x.xxx_hidden_DisplayName != nil {
+			return *x.xxx_hidden_DisplayName
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *AuthProviderConfig) GetClientId() string {
-	if x != nil && x.ClientId != nil {
-		return *x.ClientId
+	if x != nil {
+		if x.xxx_hidden_ClientId != nil {
+			return *x.xxx_hidden_ClientId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *AuthProviderConfig) GetIssuerUrl() string {
-	if x != nil && x.IssuerUrl != nil {
-		return *x.IssuerUrl
+	if x != nil {
+		if x.xxx_hidden_IssuerUrl != nil {
+			return *x.xxx_hidden_IssuerUrl
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *AuthProviderConfig) GetScopes() []string {
 	if x != nil {
-		return x.Scopes
+		return x.xxx_hidden_Scopes
 	}
 	return nil
 }
 
 func (x *AuthProviderConfig) GetConnectionId() string {
-	if x != nil && x.ConnectionId != nil {
-		return *x.ConnectionId
+	if x != nil {
+		if x.xxx_hidden_ConnectionId != nil {
+			return *x.xxx_hidden_ConnectionId
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *AuthProviderConfig) SetId(v string) {
+	x.xxx_hidden_Id = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 7)
+}
+
+func (x *AuthProviderConfig) SetType(v AuthProviderType) {
+	x.xxx_hidden_Type = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 7)
+}
+
+func (x *AuthProviderConfig) SetDisplayName(v string) {
+	x.xxx_hidden_DisplayName = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 7)
+}
+
+func (x *AuthProviderConfig) SetClientId(v string) {
+	x.xxx_hidden_ClientId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 7)
+}
+
+func (x *AuthProviderConfig) SetIssuerUrl(v string) {
+	x.xxx_hidden_IssuerUrl = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 7)
+}
+
+func (x *AuthProviderConfig) SetScopes(v []string) {
+	x.xxx_hidden_Scopes = v
+}
+
+func (x *AuthProviderConfig) SetConnectionId(v string) {
+	x.xxx_hidden_ConnectionId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 7)
+}
+
+func (x *AuthProviderConfig) HasId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *AuthProviderConfig) HasType() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *AuthProviderConfig) HasDisplayName() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *AuthProviderConfig) HasClientId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *AuthProviderConfig) HasIssuerUrl() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
+func (x *AuthProviderConfig) HasConnectionId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 6)
+}
+
+func (x *AuthProviderConfig) ClearId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Id = nil
+}
+
+func (x *AuthProviderConfig) ClearType() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Type = AuthProviderType_AUTH_PROVIDER_TYPE_UNSPECIFIED
+}
+
+func (x *AuthProviderConfig) ClearDisplayName() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_DisplayName = nil
+}
+
+func (x *AuthProviderConfig) ClearClientId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_ClientId = nil
+}
+
+func (x *AuthProviderConfig) ClearIssuerUrl() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_IssuerUrl = nil
+}
+
+func (x *AuthProviderConfig) ClearConnectionId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 6)
+	x.xxx_hidden_ConnectionId = nil
+}
+
+type AuthProviderConfig_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Id          *string
+	Type        *AuthProviderType
+	DisplayName *string
+	ClientId    *string
+	IssuerUrl   *string
+	Scopes      []string
+	// Set for an org's SSO connection, which has no id. Its sign-in sends connection_id and the
+	// redirect_uri /oauth/callback/<connection_id>, without the query it lands with. Refuse a
+	// callback that lands on any other path.
+	ConnectionId *string
+}
+
+func (b0 AuthProviderConfig_builder) Build() *AuthProviderConfig {
+	m0 := &AuthProviderConfig{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Id != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 7)
+		x.xxx_hidden_Id = b.Id
+	}
+	if b.Type != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 7)
+		x.xxx_hidden_Type = *b.Type
+	}
+	if b.DisplayName != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 7)
+		x.xxx_hidden_DisplayName = b.DisplayName
+	}
+	if b.ClientId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 7)
+		x.xxx_hidden_ClientId = b.ClientId
+	}
+	if b.IssuerUrl != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 7)
+		x.xxx_hidden_IssuerUrl = b.IssuerUrl
+	}
+	x.xxx_hidden_Scopes = b.Scopes
+	if b.ConnectionId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 7)
+		x.xxx_hidden_ConnectionId = b.ConnectionId
+	}
+	return m0
+}
+
 type GetAuthConfigResponse struct {
-	state     protoimpl.MessageState `protogen:"open.v1"`
-	Providers []*AuthProviderConfig  `protobuf:"bytes,1,rep,name=providers" json:"providers,omitempty"`
-	// Set when SignInWithEmail and RequestMagicLink need a turnstile_token.
-	TurnstileSiteKey *string `protobuf:"bytes,2,opt,name=turnstile_site_key,json=turnstileSiteKey" json:"turnstile_site_key,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	state                       protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Providers        *[]*AuthProviderConfig `protobuf:"bytes,1,rep,name=providers"`
+	xxx_hidden_TurnstileSiteKey *string                `protobuf:"bytes,2,opt,name=turnstile_site_key,json=turnstileSiteKey"`
+	XXX_raceDetectHookData      protoimpl.RaceDetectHookData
+	XXX_presence                [1]uint32
+	unknownFields               protoimpl.UnknownFields
+	sizeCache                   protoimpl.SizeCache
 }
 
 func (x *GetAuthConfigResponse) Reset() {
@@ -806,30 +1693,73 @@ func (x *GetAuthConfigResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use GetAuthConfigResponse.ProtoReflect.Descriptor instead.
-func (*GetAuthConfigResponse) Descriptor() ([]byte, []int) {
-	return file_public_auth_v1_auth_proto_rawDescGZIP(), []int{11}
-}
-
 func (x *GetAuthConfigResponse) GetProviders() []*AuthProviderConfig {
 	if x != nil {
-		return x.Providers
+		if x.xxx_hidden_Providers != nil {
+			return *x.xxx_hidden_Providers
+		}
 	}
 	return nil
 }
 
 func (x *GetAuthConfigResponse) GetTurnstileSiteKey() string {
-	if x != nil && x.TurnstileSiteKey != nil {
-		return *x.TurnstileSiteKey
+	if x != nil {
+		if x.xxx_hidden_TurnstileSiteKey != nil {
+			return *x.xxx_hidden_TurnstileSiteKey
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *GetAuthConfigResponse) SetProviders(v []*AuthProviderConfig) {
+	x.xxx_hidden_Providers = &v
+}
+
+func (x *GetAuthConfigResponse) SetTurnstileSiteKey(v string) {
+	x.xxx_hidden_TurnstileSiteKey = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *GetAuthConfigResponse) HasTurnstileSiteKey() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *GetAuthConfigResponse) ClearTurnstileSiteKey() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_TurnstileSiteKey = nil
+}
+
+type GetAuthConfigResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Providers []*AuthProviderConfig
+	// Set when SignInWithEmail and RequestMagicLink need a turnstile_token.
+	TurnstileSiteKey *string
+}
+
+func (b0 GetAuthConfigResponse_builder) Build() *GetAuthConfigResponse {
+	m0 := &GetAuthConfigResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Providers = &b.Providers
+	if b.TurnstileSiteKey != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_TurnstileSiteKey = b.TurnstileSiteKey
+	}
+	return m0
+}
+
 type RefreshSessionRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	RefreshToken  *string                `protobuf:"bytes,1,opt,name=refresh_token,json=refreshToken" json:"refresh_token,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                   protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_RefreshToken *string                `protobuf:"bytes,1,opt,name=refresh_token,json=refreshToken"`
+	XXX_raceDetectHookData  protoimpl.RaceDetectHookData
+	XXX_presence            [1]uint32
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
 }
 
 func (x *RefreshSessionRequest) Reset() {
@@ -857,24 +1787,58 @@ func (x *RefreshSessionRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use RefreshSessionRequest.ProtoReflect.Descriptor instead.
-func (*RefreshSessionRequest) Descriptor() ([]byte, []int) {
-	return file_public_auth_v1_auth_proto_rawDescGZIP(), []int{12}
-}
-
 func (x *RefreshSessionRequest) GetRefreshToken() string {
-	if x != nil && x.RefreshToken != nil {
-		return *x.RefreshToken
+	if x != nil {
+		if x.xxx_hidden_RefreshToken != nil {
+			return *x.xxx_hidden_RefreshToken
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *RefreshSessionRequest) SetRefreshToken(v string) {
+	x.xxx_hidden_RefreshToken = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 1)
+}
+
+func (x *RefreshSessionRequest) HasRefreshToken() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *RefreshSessionRequest) ClearRefreshToken() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_RefreshToken = nil
+}
+
+type RefreshSessionRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	RefreshToken *string
+}
+
+func (b0 RefreshSessionRequest_builder) Build() *RefreshSessionRequest {
+	m0 := &RefreshSessionRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.RefreshToken != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 1)
+		x.xxx_hidden_RefreshToken = b.RefreshToken
+	}
+	return m0
+}
+
 type RefreshSessionResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Token         *string                `protobuf:"bytes,1,opt,name=token" json:"token,omitempty"`                                   // new short-lived access JWT
-	RefreshToken  *string                `protobuf:"bytes,2,opt,name=refresh_token,json=refreshToken" json:"refresh_token,omitempty"` // rotated refresh token (replaces the one sent)
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                   protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Token        *string                `protobuf:"bytes,1,opt,name=token"`
+	xxx_hidden_RefreshToken *string                `protobuf:"bytes,2,opt,name=refresh_token,json=refreshToken"`
+	XXX_raceDetectHookData  protoimpl.RaceDetectHookData
+	XXX_presence            [1]uint32
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
 }
 
 func (x *RefreshSessionResponse) Reset() {
@@ -902,32 +1866,89 @@ func (x *RefreshSessionResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use RefreshSessionResponse.ProtoReflect.Descriptor instead.
-func (*RefreshSessionResponse) Descriptor() ([]byte, []int) {
-	return file_public_auth_v1_auth_proto_rawDescGZIP(), []int{13}
-}
-
 func (x *RefreshSessionResponse) GetToken() string {
-	if x != nil && x.Token != nil {
-		return *x.Token
+	if x != nil {
+		if x.xxx_hidden_Token != nil {
+			return *x.xxx_hidden_Token
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *RefreshSessionResponse) GetRefreshToken() string {
-	if x != nil && x.RefreshToken != nil {
-		return *x.RefreshToken
+	if x != nil {
+		if x.xxx_hidden_RefreshToken != nil {
+			return *x.xxx_hidden_RefreshToken
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *RefreshSessionResponse) SetToken(v string) {
+	x.xxx_hidden_Token = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *RefreshSessionResponse) SetRefreshToken(v string) {
+	x.xxx_hidden_RefreshToken = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *RefreshSessionResponse) HasToken() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *RefreshSessionResponse) HasRefreshToken() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *RefreshSessionResponse) ClearToken() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Token = nil
+}
+
+func (x *RefreshSessionResponse) ClearRefreshToken() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_RefreshToken = nil
+}
+
+type RefreshSessionResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Token        *string
+	RefreshToken *string
+}
+
+func (b0 RefreshSessionResponse_builder) Build() *RefreshSessionResponse {
+	m0 := &RefreshSessionResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Token != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_Token = b.Token
+	}
+	if b.RefreshToken != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_RefreshToken = b.RefreshToken
+	}
+	return m0
+}
+
 type SignOutRequest struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// The refresh token to revoke. Optional: an empty/stale token is a no-op so a
-	// client without a stored token can still call SignOut idempotently.
-	RefreshToken  *string `protobuf:"bytes,1,opt,name=refresh_token,json=refreshToken" json:"refresh_token,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                   protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_RefreshToken *string                `protobuf:"bytes,1,opt,name=refresh_token,json=refreshToken"`
+	XXX_raceDetectHookData  protoimpl.RaceDetectHookData
+	XXX_presence            [1]uint32
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
 }
 
 func (x *SignOutRequest) Reset() {
@@ -955,20 +1976,54 @@ func (x *SignOutRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SignOutRequest.ProtoReflect.Descriptor instead.
-func (*SignOutRequest) Descriptor() ([]byte, []int) {
-	return file_public_auth_v1_auth_proto_rawDescGZIP(), []int{14}
-}
-
 func (x *SignOutRequest) GetRefreshToken() string {
-	if x != nil && x.RefreshToken != nil {
-		return *x.RefreshToken
+	if x != nil {
+		if x.xxx_hidden_RefreshToken != nil {
+			return *x.xxx_hidden_RefreshToken
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *SignOutRequest) SetRefreshToken(v string) {
+	x.xxx_hidden_RefreshToken = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 1)
+}
+
+func (x *SignOutRequest) HasRefreshToken() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *SignOutRequest) ClearRefreshToken() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_RefreshToken = nil
+}
+
+type SignOutRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// The refresh token to revoke. Optional: an empty/stale token is a no-op so a
+	// client without a stored token can still call SignOut idempotently.
+	RefreshToken *string
+}
+
+func (b0 SignOutRequest_builder) Build() *SignOutRequest {
+	m0 := &SignOutRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.RefreshToken != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 1)
+		x.xxx_hidden_RefreshToken = b.RefreshToken
+	}
+	return m0
+}
+
 type SignOutResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state         protoimpl.MessageState `protogen:"opaque.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -998,13 +2053,20 @@ func (x *SignOutResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SignOutResponse.ProtoReflect.Descriptor instead.
-func (*SignOutResponse) Descriptor() ([]byte, []int) {
-	return file_public_auth_v1_auth_proto_rawDescGZIP(), []int{15}
+type SignOutResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+}
+
+func (b0 SignOutResponse_builder) Build() *SignOutResponse {
+	m0 := &SignOutResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	return m0
 }
 
 type DemoSignInRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state         protoimpl.MessageState `protogen:"opaque.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1034,20 +2096,27 @@ func (x *DemoSignInRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use DemoSignInRequest.ProtoReflect.Descriptor instead.
-func (*DemoSignInRequest) Descriptor() ([]byte, []int) {
-	return file_public_auth_v1_auth_proto_rawDescGZIP(), []int{16}
+type DemoSignInRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+}
+
+func (b0 DemoSignInRequest_builder) Build() *DemoSignInRequest {
+	m0 := &DemoSignInRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	return m0
 }
 
 type DemoSignInResponse struct {
-	state        protoimpl.MessageState `protogen:"open.v1"`
-	Token        *string                `protobuf:"bytes,1,opt,name=token" json:"token,omitempty"`                                   // short-lived access JWT for the demo viewer
-	RefreshToken *string                `protobuf:"bytes,2,opt,name=refresh_token,json=refreshToken" json:"refresh_token,omitempty"` // long-lived opaque refresh token
-	// The demo project to scope reads to; the client sends it back as the
-	// x-project-id header on subsequent dashboard/insights/profile requests.
-	ProjectId     *string `protobuf:"bytes,3,opt,name=project_id,json=projectId" json:"project_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                   protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Token        *string                `protobuf:"bytes,1,opt,name=token"`
+	xxx_hidden_RefreshToken *string                `protobuf:"bytes,2,opt,name=refresh_token,json=refreshToken"`
+	xxx_hidden_ProjectId    *string                `protobuf:"bytes,3,opt,name=project_id,json=projectId"`
+	XXX_raceDetectHookData  protoimpl.RaceDetectHookData
+	XXX_presence            [1]uint32
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
 }
 
 func (x *DemoSignInResponse) Reset() {
@@ -1075,37 +2144,123 @@ func (x *DemoSignInResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use DemoSignInResponse.ProtoReflect.Descriptor instead.
-func (*DemoSignInResponse) Descriptor() ([]byte, []int) {
-	return file_public_auth_v1_auth_proto_rawDescGZIP(), []int{17}
-}
-
 func (x *DemoSignInResponse) GetToken() string {
-	if x != nil && x.Token != nil {
-		return *x.Token
+	if x != nil {
+		if x.xxx_hidden_Token != nil {
+			return *x.xxx_hidden_Token
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *DemoSignInResponse) GetRefreshToken() string {
-	if x != nil && x.RefreshToken != nil {
-		return *x.RefreshToken
+	if x != nil {
+		if x.xxx_hidden_RefreshToken != nil {
+			return *x.xxx_hidden_RefreshToken
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *DemoSignInResponse) GetProjectId() string {
-	if x != nil && x.ProjectId != nil {
-		return *x.ProjectId
+	if x != nil {
+		if x.xxx_hidden_ProjectId != nil {
+			return *x.xxx_hidden_ProjectId
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *DemoSignInResponse) SetToken(v string) {
+	x.xxx_hidden_Token = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
+}
+
+func (x *DemoSignInResponse) SetRefreshToken(v string) {
+	x.xxx_hidden_RefreshToken = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+}
+
+func (x *DemoSignInResponse) SetProjectId(v string) {
+	x.xxx_hidden_ProjectId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 3)
+}
+
+func (x *DemoSignInResponse) HasToken() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *DemoSignInResponse) HasRefreshToken() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *DemoSignInResponse) HasProjectId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *DemoSignInResponse) ClearToken() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Token = nil
+}
+
+func (x *DemoSignInResponse) ClearRefreshToken() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_RefreshToken = nil
+}
+
+func (x *DemoSignInResponse) ClearProjectId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_ProjectId = nil
+}
+
+type DemoSignInResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Token        *string
+	RefreshToken *string
+	// The demo project to scope reads to; the client sends it back as the
+	// x-project-id header on subsequent dashboard/insights/profile requests.
+	ProjectId *string
+}
+
+func (b0 DemoSignInResponse_builder) Build() *DemoSignInResponse {
+	m0 := &DemoSignInResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Token != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
+		x.xxx_hidden_Token = b.Token
+	}
+	if b.RefreshToken != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
+		x.xxx_hidden_RefreshToken = b.RefreshToken
+	}
+	if b.ProjectId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 3)
+		x.xxx_hidden_ProjectId = b.ProjectId
+	}
+	return m0
+}
+
 type DiscoverSignInRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Email         *string                `protobuf:"bytes,1,opt,name=email" json:"email,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Email       *string                `protobuf:"bytes,1,opt,name=email"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *DiscoverSignInRequest) Reset() {
@@ -1133,28 +2288,59 @@ func (x *DiscoverSignInRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use DiscoverSignInRequest.ProtoReflect.Descriptor instead.
-func (*DiscoverSignInRequest) Descriptor() ([]byte, []int) {
-	return file_public_auth_v1_auth_proto_rawDescGZIP(), []int{18}
-}
-
 func (x *DiscoverSignInRequest) GetEmail() string {
-	if x != nil && x.Email != nil {
-		return *x.Email
+	if x != nil {
+		if x.xxx_hidden_Email != nil {
+			return *x.xxx_hidden_Email
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *DiscoverSignInRequest) SetEmail(v string) {
+	x.xxx_hidden_Email = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 1)
+}
+
+func (x *DiscoverSignInRequest) HasEmail() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *DiscoverSignInRequest) ClearEmail() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Email = nil
+}
+
+type DiscoverSignInRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Email *string
+}
+
+func (b0 DiscoverSignInRequest_builder) Build() *DiscoverSignInRequest {
+	m0 := &DiscoverSignInRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Email != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 1)
+		x.xxx_hidden_Email = b.Email
+	}
+	return m0
+}
+
 type DiscoverSignInResponse struct {
-	state  protoimpl.MessageState `protogen:"open.v1"`
-	Domain *string                `protobuf:"bytes,1,opt,name=domain" json:"domain,omitempty"`
-	// The domain's connection and the config providers that list it, or Google when
-	// there are none.
-	Providers []*AuthProviderConfig `protobuf:"bytes,2,rep,name=providers" json:"providers,omitempty"`
-	// Accounts on the domain sign in only through SSO.
-	RequireSso    *bool `protobuf:"varint,3,opt,name=require_sso,json=requireSso" json:"require_sso,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Domain      *string                `protobuf:"bytes,1,opt,name=domain"`
+	xxx_hidden_Providers   *[]*AuthProviderConfig `protobuf:"bytes,2,rep,name=providers"`
+	xxx_hidden_RequireSso  bool                   `protobuf:"varint,3,opt,name=require_sso,json=requireSso"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *DiscoverSignInResponse) Reset() {
@@ -1182,59 +2368,124 @@ func (x *DiscoverSignInResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use DiscoverSignInResponse.ProtoReflect.Descriptor instead.
-func (*DiscoverSignInResponse) Descriptor() ([]byte, []int) {
-	return file_public_auth_v1_auth_proto_rawDescGZIP(), []int{19}
-}
-
 func (x *DiscoverSignInResponse) GetDomain() string {
-	if x != nil && x.Domain != nil {
-		return *x.Domain
+	if x != nil {
+		if x.xxx_hidden_Domain != nil {
+			return *x.xxx_hidden_Domain
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *DiscoverSignInResponse) GetProviders() []*AuthProviderConfig {
 	if x != nil {
-		return x.Providers
+		if x.xxx_hidden_Providers != nil {
+			return *x.xxx_hidden_Providers
+		}
 	}
 	return nil
 }
 
 func (x *DiscoverSignInResponse) GetRequireSso() bool {
-	if x != nil && x.RequireSso != nil {
-		return *x.RequireSso
+	if x != nil {
+		return x.xxx_hidden_RequireSso
 	}
 	return false
+}
+
+func (x *DiscoverSignInResponse) SetDomain(v string) {
+	x.xxx_hidden_Domain = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
+}
+
+func (x *DiscoverSignInResponse) SetProviders(v []*AuthProviderConfig) {
+	x.xxx_hidden_Providers = &v
+}
+
+func (x *DiscoverSignInResponse) SetRequireSso(v bool) {
+	x.xxx_hidden_RequireSso = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 3)
+}
+
+func (x *DiscoverSignInResponse) HasDomain() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *DiscoverSignInResponse) HasRequireSso() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *DiscoverSignInResponse) ClearDomain() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Domain = nil
+}
+
+func (x *DiscoverSignInResponse) ClearRequireSso() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_RequireSso = false
+}
+
+type DiscoverSignInResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Domain *string
+	// The domain's connection and the config providers that list it, or Google when
+	// there are none.
+	Providers []*AuthProviderConfig
+	// Accounts on the domain sign in only through SSO.
+	RequireSso *bool
+}
+
+func (b0 DiscoverSignInResponse_builder) Build() *DiscoverSignInResponse {
+	m0 := &DiscoverSignInResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Domain != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
+		x.xxx_hidden_Domain = b.Domain
+	}
+	x.xxx_hidden_Providers = &b.Providers
+	if b.RequireSso != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 3)
+		x.xxx_hidden_RequireSso = *b.RequireSso
+	}
+	return m0
 }
 
 var File_public_auth_v1_auth_proto protoreflect.FileDescriptor
 
 const file_public_auth_v1_auth_proto_rawDesc = "" +
 	"\n" +
-	"\x19public/auth/v1/auth.proto\x12\x0epublic.auth.v1\x1a\x1bbuf/validate/validate.proto\"\x95\x01\n" +
+	"\x19public/auth/v1/auth.proto\x12\x0epublic.auth.v1\x1a\x1bbuf/validate/validate.proto\"\x97\x01\n" +
 	"\x16SignInWithEmailRequest\x12 \n" +
 	"\x05email\x18\x01 \x01(\tB\n" +
 	"\xbaH\a\xc8\x01\x01r\x02`\x01R\x05email\x12&\n" +
 	"\bpassword\x18\x02 \x01(\tB\n" +
 	"\xbaH\a\xc8\x01\x01r\x02(HR\bpassword\x121\n" +
-	"\x0fturnstile_token\x18\x03 \x01(\tB\b\xbaH\x05r\x03\x18\x80\x10R\x0eturnstileToken\"T\n" +
+	"\x0fturnstile_token\x18\x03 \x01(\tB\b\xbaH\x05r\x03\x18\x80\x10R\x0eturnstileTokenX\x02\"V\n" +
 	"\x17SignInWithEmailResponse\x12\x14\n" +
 	"\x05token\x18\x01 \x01(\tR\x05token\x12#\n" +
-	"\rrefresh_token\x18\x02 \x01(\tR\frefreshToken\"n\n" +
+	"\rrefresh_token\x18\x02 \x01(\tR\frefreshTokenX\x02\"p\n" +
 	"\x17RequestMagicLinkRequest\x12 \n" +
 	"\x05email\x18\x01 \x01(\tB\n" +
 	"\xbaH\a\xc8\x01\x01r\x02`\x01R\x05email\x121\n" +
-	"\x0fturnstile_token\x18\x02 \x01(\tB\b\xbaH\x05r\x03\x18\x80\x10R\x0eturnstileToken\"\x1a\n" +
-	"\x18RequestMagicLinkResponse\"\xa9\x01\n" +
+	"\x0fturnstile_token\x18\x02 \x01(\tB\b\xbaH\x05r\x03\x18\x80\x10R\x0eturnstileTokenX\x02\"\x1c\n" +
+	"\x18RequestMagicLinkResponseX\x02\"\xab\x01\n" +
 	"\x18CompleteMagicLinkRequest\x12\x1c\n" +
 	"\x05token\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05token\x127\n" +
 	"\btimezone\x18\x02 \x01(\tB\x1b\xbaH\x18r\x16\x18@2\x12^[A-Za-z0-9_+/-]*$R\btimezone\x126\n" +
-	"\x12affiliate_referral\x18\x03 \x01(\tB\a\xbaH\x04r\x02\x18@R\x11affiliateReferral\"|\n" +
+	"\x12affiliate_referral\x18\x03 \x01(\tB\a\xbaH\x04r\x02\x18@R\x11affiliateReferralX\x02\"~\n" +
 	"\x19CompleteMagicLinkResponse\x12\x14\n" +
 	"\x05token\x18\x01 \x01(\tR\x05token\x12#\n" +
 	"\rrefresh_token\x18\x02 \x01(\tR\frefreshToken\x12$\n" +
-	"\x0ejoined_org_ids\x18\x03 \x03(\tR\fjoinedOrgIds\"\xf8\x04\n" +
+	"\x0ejoined_org_ids\x18\x03 \x03(\tR\fjoinedOrgIdsX\x02\"\xfa\x04\n" +
 	"\x19CompleteOIDCSignInRequest\x12<\n" +
 	"\vprovider_id\x18\x01 \x01(\tB\x1b\xbaH\x18r\x16\x18?2\x12^[a-z][a-z0-9_-]*$R\n" +
 	"providerId\x12!\n" +
@@ -1248,16 +2499,16 @@ const file_public_auth_v1_auth_proto_rawDesc = "" +
 	"\finvite_token\x18\a \x01(\tB\b\xbaH\x05r\x03\x18\x80\x01R\vinviteToken\x12-\n" +
 	"\rconnection_id\x18\b \x01(\tB\b\xbaH\x05r\x03\x98\x01\x14R\fconnectionId\x126\n" +
 	"\x12affiliate_referral\x18\t \x01(\tB\a\xbaH\x04r\x02\x18@R\x11affiliateReferral:\x8f\x01\xbaH\x8b\x01\x1a\x88\x01\n" +
-	"\"complete_oidc_sign_in.one_provider\x120set exactly one of provider_id and connection_id\x1a0has(this.provider_id) != has(this.connection_id)\"\x7f\n" +
+	"\"complete_oidc_sign_in.one_provider\x120set exactly one of provider_id and connection_id\x1a0has(this.provider_id) != has(this.connection_id)X\x02\"\x81\x01\n" +
 	"\vSSORequired\x12\x16\n" +
 	"\x06domain\x18\x01 \x01(\tR\x06domain\x12@\n" +
 	"\tproviders\x18\x02 \x03(\v2\".public.auth.v1.AuthProviderConfigR\tproviders\x12\x16\n" +
-	"\x06invite\x18\x03 \x01(\bR\x06invite\"}\n" +
+	"\x06invite\x18\x03 \x01(\bR\x06inviteX\x02\"\x7f\n" +
 	"\x1aCompleteOIDCSignInResponse\x12\x14\n" +
 	"\x05token\x18\x01 \x01(\tR\x05token\x12#\n" +
 	"\rrefresh_token\x18\x02 \x01(\tR\frefreshToken\x12$\n" +
-	"\x0ejoined_org_ids\x18\x03 \x03(\tR\fjoinedOrgIds\"\x16\n" +
-	"\x14GetAuthConfigRequest\"\xf6\x01\n" +
+	"\x0ejoined_org_ids\x18\x03 \x03(\tR\fjoinedOrgIdsX\x02\"\x18\n" +
+	"\x14GetAuthConfigRequestX\x02\"\xf8\x01\n" +
 	"\x12AuthProviderConfig\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x124\n" +
 	"\x04type\x18\x02 \x01(\x0e2 .public.auth.v1.AuthProviderTypeR\x04type\x12!\n" +
@@ -1266,35 +2517,35 @@ const file_public_auth_v1_auth_proto_rawDesc = "" +
 	"\n" +
 	"issuer_url\x18\x05 \x01(\tR\tissuerUrl\x12\x16\n" +
 	"\x06scopes\x18\x06 \x03(\tR\x06scopes\x12#\n" +
-	"\rconnection_id\x18\a \x01(\tR\fconnectionId\"\x87\x01\n" +
+	"\rconnection_id\x18\a \x01(\tR\fconnectionIdX\x02\"\x89\x01\n" +
 	"\x15GetAuthConfigResponse\x12@\n" +
 	"\tproviders\x18\x01 \x03(\v2\".public.auth.v1.AuthProviderConfigR\tproviders\x12,\n" +
-	"\x12turnstile_site_key\x18\x02 \x01(\tR\x10turnstileSiteKey\"D\n" +
+	"\x12turnstile_site_key\x18\x02 \x01(\tR\x10turnstileSiteKeyX\x02\"F\n" +
 	"\x15RefreshSessionRequest\x12+\n" +
-	"\rrefresh_token\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\frefreshToken\"S\n" +
+	"\rrefresh_token\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\frefreshTokenX\x02\"U\n" +
 	"\x16RefreshSessionResponse\x12\x14\n" +
 	"\x05token\x18\x01 \x01(\tR\x05token\x12#\n" +
-	"\rrefresh_token\x18\x02 \x01(\tR\frefreshToken\"5\n" +
+	"\rrefresh_token\x18\x02 \x01(\tR\frefreshTokenX\x02\"7\n" +
 	"\x0eSignOutRequest\x12#\n" +
-	"\rrefresh_token\x18\x01 \x01(\tR\frefreshToken\"\x11\n" +
-	"\x0fSignOutResponse\"\x13\n" +
-	"\x11DemoSignInRequest\"n\n" +
+	"\rrefresh_token\x18\x01 \x01(\tR\frefreshTokenX\x02\"\x13\n" +
+	"\x0fSignOutResponseX\x02\"\x15\n" +
+	"\x11DemoSignInRequestX\x02\"p\n" +
 	"\x12DemoSignInResponse\x12\x14\n" +
 	"\x05token\x18\x01 \x01(\tR\x05token\x12#\n" +
 	"\rrefresh_token\x18\x02 \x01(\tR\frefreshToken\x12\x1d\n" +
 	"\n" +
-	"project_id\x18\x03 \x01(\tR\tprojectId\"9\n" +
+	"project_id\x18\x03 \x01(\tR\tprojectIdX\x02\";\n" +
 	"\x15DiscoverSignInRequest\x12 \n" +
 	"\x05email\x18\x01 \x01(\tB\n" +
-	"\xbaH\a\xc8\x01\x01r\x02`\x01R\x05email\"\x93\x01\n" +
+	"\xbaH\a\xc8\x01\x01r\x02`\x01R\x05emailX\x02\"\x95\x01\n" +
 	"\x16DiscoverSignInResponse\x12\x16\n" +
 	"\x06domain\x18\x01 \x01(\tR\x06domain\x12@\n" +
 	"\tproviders\x18\x02 \x03(\v2\".public.auth.v1.AuthProviderConfigR\tproviders\x12\x1f\n" +
 	"\vrequire_sso\x18\x03 \x01(\bR\n" +
-	"requireSso*S\n" +
+	"requireSsoX\x02*U\n" +
 	"\x10AuthProviderType\x12\"\n" +
 	"\x1eAUTH_PROVIDER_TYPE_UNSPECIFIED\x10\x00\x12\x1b\n" +
-	"\x17AUTH_PROVIDER_TYPE_OIDC\x10\x012\x82\a\n" +
+	"\x17AUTH_PROVIDER_TYPE_OIDC\x10\x010\x022\x82\a\n" +
 	"\vAuthService\x12^\n" +
 	"\rGetAuthConfig\x12$.public.auth.v1.GetAuthConfigRequest\x1a%.public.auth.v1.GetAuthConfigResponse\"\x00\x12d\n" +
 	"\x0fSignInWithEmail\x12&.public.auth.v1.SignInWithEmailRequest\x1a'.public.auth.v1.SignInWithEmailResponse\"\x00\x12g\n" +
@@ -1305,19 +2556,7 @@ const file_public_auth_v1_auth_proto_rawDesc = "" +
 	"\aSignOut\x12\x1e.public.auth.v1.SignOutRequest\x1a\x1f.public.auth.v1.SignOutResponse\"\x00\x12U\n" +
 	"\n" +
 	"DemoSignIn\x12!.public.auth.v1.DemoSignInRequest\x1a\".public.auth.v1.DemoSignInResponse\"\x00\x12a\n" +
-	"\x0eDiscoverSignIn\x12%.public.auth.v1.DiscoverSignInRequest\x1a&.public.auth.v1.DiscoverSignInResponse\"\x00B@Z>github.com/pug-sh/pug/internal/gen/proto/public/auth/v1;authv1b\beditionsp\xe8\a"
-
-var (
-	file_public_auth_v1_auth_proto_rawDescOnce sync.Once
-	file_public_auth_v1_auth_proto_rawDescData []byte
-)
-
-func file_public_auth_v1_auth_proto_rawDescGZIP() []byte {
-	file_public_auth_v1_auth_proto_rawDescOnce.Do(func() {
-		file_public_auth_v1_auth_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_public_auth_v1_auth_proto_rawDesc), len(file_public_auth_v1_auth_proto_rawDesc)))
-	})
-	return file_public_auth_v1_auth_proto_rawDescData
-}
+	"\x0eDiscoverSignIn\x12%.public.auth.v1.DiscoverSignInRequest\x1a&.public.auth.v1.DiscoverSignInResponse\"\x00BJZ>github.com/pug-sh/pug/internal/gen/proto/public/auth/v1;authv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_public_auth_v1_auth_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
 var file_public_auth_v1_auth_proto_msgTypes = make([]protoimpl.MessageInfo, 20)
