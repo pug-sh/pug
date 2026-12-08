@@ -256,9 +256,9 @@ per-project switches stay in the package's own API.
 Every SDK release with Hello holds a package whose status it doesn't know, so a
 status added later holds that package in every one of them, until each SDK
 ships a release that knows it. The release check is meant to stop such a server
-before it ships: its replay half (`docs/architecture/sdk-compat.md`, built
-next) passes a captured Hello only when each package the SDK requires is served
-or deprecated at the minor it needs or higher.
+before it ships: its replay half (`docs/architecture/sdk-compat.md`) passes a
+captured Hello only when each package the SDK requires is served or deprecated
+at the minor it needs or higher.
 
 **Removing.** Removing a major is a decision, never a side effect of deleting
 files. Its protos stay, frozen, because buf's FILE breaking rules forbid
