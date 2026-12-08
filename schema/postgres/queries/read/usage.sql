@@ -16,7 +16,7 @@ where org_id = @org_id order by usage_computed_at desc limit 1;
 -- Whether live projects have days stored over a window, across every org. An
 -- empty ClickHouse read while this is non-zero is a contradiction an idle
 -- deployment cannot produce, which is what lets the pass tell "nothing to count"
--- apart from "counted nothing" -- see docs/architecture/usage.md section 4.
+-- apart from "counted nothing"; see docs/architecture/usage.md section 4.
 -- Live projects only: a deleted project's days stay stored after its events go.
 select count(*) from usage_daily
 where day >= @from_day and day < @to_day
@@ -35,7 +35,7 @@ limit @row_limit;
 -- name: ListOrgUsageWindows :many
 -- The meter's work list: every org, with what its quota window is anchored to.
 -- create_time is the default anchor and anchor_day overrides it, so a period is
--- resolvable for an org that has never touched billing -- which is almost all of
+-- resolvable for an org that has never touched billing, which is almost all of
 -- them. Reads one column of a billing table and nothing else from it: the meter
 -- needs the window, not the entitlement.
 select o.id, o.create_time, e.anchor_day
@@ -56,6 +56,6 @@ where o.id = @org_id;
 -- Postgres actually knows. UpsertUsageDaily resolves project_id -> org_id in SQL,
 -- so an unknown project writes nothing and still reports success; counting stored
 -- rows cannot tell that apart, because cells written by earlier correct passes are
--- still there. This asks the question directly -- see docs/architecture/usage.md
+-- still there. This asks the question directly; see docs/architecture/usage.md
 -- section 4.
 select count(*) from projects where id = any(@project_ids::text[]);

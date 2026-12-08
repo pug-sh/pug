@@ -361,7 +361,7 @@ server's Redis, and a checkout's `.env` would point it at a local one.
 
 There is no delete button yet.
 
-1. **Where.** Settings → General, at the bottom. Admins only, through `<Can>`.
+1. **Where.** Settings > General, at the bottom. Admins only, through `<Can>`.
    Demo sessions never see Settings.
 2. **Confirm.** The admin types the project's name. The button stays disabled
    until it matches. This is a new pattern in the app, for its only action that
@@ -553,7 +553,7 @@ That way the job's first real deletes are of data no customer can see.
 
 | Where | Change |
 |---|---|
-| `../app`, Settings → General | the delete section in "Frontend" |
+| `../app`, Settings > General | the delete section in "Frontend" |
 | `../app`, usage page | "Deleted project" instead of "Unknown project (id…)" |
 
 Tests:

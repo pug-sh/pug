@@ -48,8 +48,8 @@ insert into billing_entitlement_history (
 
 -- name: InsertBillingWebhookDelivery :one
 -- The provider's retry reuses its webhook id, so the primary key dedups it. The
--- returned row tells a retry from a first delivery -- an unprocessed row died
--- mid-apply -- so this deliberately does not swallow the conflict.
+-- returned row tells a retry from a first delivery (an unprocessed row died
+-- mid-apply), so this deliberately does not swallow the conflict.
 insert into billing_webhook_deliveries (event_type, payload, provider, webhook_id)
 values (@event_type, @payload, @provider, @webhook_id)
 on conflict (provider, webhook_id) do update

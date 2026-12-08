@@ -94,7 +94,7 @@ func (s *Service) meter(ctx context.Context, projectID string, from, to time.Tim
 			return nil, err
 		}
 		// toDate arrives stamped in the ClickHouse server's timezone. Converting that
-		// to UTC -- which postgres.NewDate does on the way to storage -- would shift
+		// to UTC (which postgres.NewDate does on the way to storage) would shift
 		// midnight on a server *east* of UTC back into the previous day (Asia/Kolkata
 		// midnight is 18:30Z the day before). Take the calendar day as reported and
 		// re-stamp it, so what gets stored is the day ClickHouse named.
@@ -246,8 +246,8 @@ func (s *Service) RecordDailyUsage(ctx context.Context, usage []DailyUsage) erro
 		})
 		// Exec's generated body closes the batch but throws Close's error away, and
 		// the trailing Sync/ReadyForQuery is read there rather than by any Exec. A
-		// chunk that dies after its last statement result -- connection loss, a
-		// failure surfacing at the implicit transaction's commit -- therefore reaches
+		// chunk that dies after its last statement result (connection loss, a
+		// failure surfacing at the implicit transaction's commit) therefore reaches
 		// no callback. Closing again returns the error pgx latched (a second Close on
 		// a clean batch is a nil-returning no-op), so the pass cannot go on to stamp
 		// usage_computed_at over counts it never wrote.

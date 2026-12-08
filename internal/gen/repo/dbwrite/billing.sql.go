@@ -244,8 +244,8 @@ type InsertBillingWebhookDeliveryParams struct {
 }
 
 // The provider's retry reuses its webhook id, so the primary key dedups it. The
-// returned row tells a retry from a first delivery -- an unprocessed row died
-// mid-apply -- so this deliberately does not swallow the conflict.
+// returned row tells a retry from a first delivery (an unprocessed row died
+// mid-apply), so this deliberately does not swallow the conflict.
 func (q *Queries) InsertBillingWebhookDelivery(ctx context.Context, arg InsertBillingWebhookDeliveryParams) (BillingWebhookDelivery, error) {
 	row := q.db.QueryRow(ctx, insertBillingWebhookDelivery,
 		arg.EventType,

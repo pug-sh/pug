@@ -35,7 +35,7 @@ type DeleteUnmeteredUsageDailyParams struct {
 //
 // Uncorrelated on purpose. A `not exists` referencing d re-runs the unnest join
 // per candidate row, and unnest estimates 100 rows whatever the array holds, so
-// the planner picks a join filter and the cost becomes days x projects^2 -- tens
+// the planner picks a join filter and the cost becomes days x projects^2: tens
 // of seconds and gigabytes of temp spill once a full recompute widens the window
 // to a month. The arrays never contain NULL, so `not in` is exact here, and an
 // empty one still means "delete the whole window" exactly as before.

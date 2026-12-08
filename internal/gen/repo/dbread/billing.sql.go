@@ -75,7 +75,7 @@ type GetLatestBillingSubscriptionParams struct {
 	Provider string
 }
 
-// Any row, newest first -- not only a live one. A customer whose subscription
+// Any row, newest first, not only a live one. A customer whose subscription
 // lapsed still has invoices to fetch and a card to re-add. Provider-scoped, or a
 // cutover hands provider A's customer id to provider B.
 func (q *Queries) GetLatestBillingSubscription(ctx context.Context, arg GetLatestBillingSubscriptionParams) (BillingSubscription, error) {
@@ -275,7 +275,7 @@ order by create_time desc
 `
 
 // The operator's view: every stored row, newest first. Neither provider-scoped nor
-// live-only -- a lapsed row is most of what `show` exists to explain.
+// live-only: a lapsed row is most of what `show` exists to explain.
 func (q *Queries) ListBillingSubscriptionsByOrg(ctx context.Context, orgID string) ([]BillingSubscription, error) {
 	rows, err := q.db.Query(ctx, listBillingSubscriptionsByOrg, orgID)
 	if err != nil {
