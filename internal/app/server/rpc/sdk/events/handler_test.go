@@ -50,9 +50,9 @@ type stubProvider struct {
 func (s stubProvider) Locate(http.Header) geo.Location { return s.loc }
 
 func propValue(v string) *commonv1.PropertyValue {
-	return &commonv1.PropertyValue{
-		Value: &commonv1.PropertyValue_StringValue{StringValue: v},
-	}
+	return commonv1.PropertyValue_builder{
+		StringValue: proto.String(v),
+	}.Build()
 }
 
 func propMap(m map[string]string) map[string]*commonv1.PropertyValue {
@@ -70,15 +70,15 @@ func propString(v *commonv1.PropertyValue) string {
 	if v == nil {
 		return ""
 	}
-	switch x := v.GetValue().(type) {
-	case *commonv1.PropertyValue_StringValue:
-		return x.StringValue
-	case *commonv1.PropertyValue_BoolValue:
-		return strconv.FormatBool(x.BoolValue)
-	case *commonv1.PropertyValue_IntValue:
-		return strconv.FormatInt(x.IntValue, 10)
-	case *commonv1.PropertyValue_DoubleValue:
-		return strconv.FormatFloat(x.DoubleValue, 'f', -1, 64)
+	switch {
+	case v.HasStringValue():
+		return v.GetStringValue()
+	case v.HasBoolValue():
+		return strconv.FormatBool(v.GetBoolValue())
+	case v.HasIntValue():
+		return strconv.FormatInt(v.GetIntValue(), 10)
+	case v.HasDoubleValue():
+		return strconv.FormatFloat(v.GetDoubleValue(), 'f', -1, 64)
 	default:
 		return ""
 	}
@@ -134,13 +134,13 @@ func TestEnrichGeo(t *testing.T) {
 		{
 			"preserves existing auto-properties",
 			geo.Location{geo.PropCountry: "US"},
-			[]*eventsv1.Event{{AutoProperties: propMap(map[string]string{"$browser": "Chrome"})}},
+			[]*eventsv1.Event{eventsv1.Event_builder{AutoProperties: propMap(map[string]string{"$browser": "Chrome"})}.Build()},
 			map[string]string{geo.PropCountry: "US", "$browser": "Chrome"},
 		},
 		{
 			"geo overwrites existing geo keys",
 			geo.Location{geo.PropCountry: "ServerSide"},
-			[]*eventsv1.Event{{AutoProperties: propMap(map[string]string{geo.PropCountry: "ClientSide"})}},
+			[]*eventsv1.Event{eventsv1.Event_builder{AutoProperties: propMap(map[string]string{geo.PropCountry: "ClientSide"})}.Build()},
 			map[string]string{geo.PropCountry: "ServerSide"},
 		},
 		{
@@ -149,7 +149,7 @@ func TestEnrichGeo(t *testing.T) {
 			// must not be able to smuggle an IP into storage via auto_properties.
 			"client-supplied $ip is stripped",
 			geo.Location{geo.PropCountry: "US"},
-			[]*eventsv1.Event{{AutoProperties: propMap(map[string]string{geo.PropIP: "9.9.9.9", "$browser": "Chrome"})}},
+			[]*eventsv1.Event{eventsv1.Event_builder{AutoProperties: propMap(map[string]string{geo.PropIP: "9.9.9.9", "$browser": "Chrome"})}.Build()},
 			map[string]string{geo.PropCountry: "US", "$browser": "Chrome"},
 		},
 		{
@@ -157,7 +157,7 @@ func TestEnrichGeo(t *testing.T) {
 			// empty-location early-return must not skip it).
 			"client-supplied $ip stripped with empty location",
 			geo.Location{},
-			[]*eventsv1.Event{{AutoProperties: propMap(map[string]string{geo.PropIP: "9.9.9.9", "$browser": "Chrome"})}},
+			[]*eventsv1.Event{eventsv1.Event_builder{AutoProperties: propMap(map[string]string{geo.PropIP: "9.9.9.9", "$browser": "Chrome"})}.Build()},
 			map[string]string{"$browser": "Chrome"},
 		},
 		{
@@ -183,18 +183,18 @@ func TestEnrichGeo(t *testing.T) {
 
 			for _, event := range tt.events {
 				if tt.want == nil {
-					if len(event.AutoProperties) != 0 {
-						t.Errorf("expected no auto-properties, got %v", event.AutoProperties)
+					if len(event.GetAutoProperties()) != 0 {
+						t.Errorf("expected no auto-properties, got %v", event.GetAutoProperties())
 					}
 					continue
 				}
-				if len(event.AutoProperties) != len(tt.want) {
+				if len(event.GetAutoProperties()) != len(tt.want) {
 					t.Errorf("AutoProperties has %d keys, want %d\ngot:  %v\nwant: %v",
-						len(event.AutoProperties), len(tt.want), event.AutoProperties, tt.want)
+						len(event.GetAutoProperties()), len(tt.want), event.GetAutoProperties(), tt.want)
 					continue
 				}
 				for k, wantV := range tt.want {
-					gotV, ok := event.AutoProperties[k]
+					gotV, ok := event.GetAutoProperties()[k]
 					if !ok {
 						t.Errorf("missing expected key %q in AutoProperties", k)
 					} else if got := propString(gotV); got != wantV {
@@ -218,7 +218,7 @@ func TestEnrichGeoPrivateKeyIgnoresHeaderGeo(t *testing.T) {
 	}{
 		{
 			"caller location is kept",
-			[]*eventsv1.Event{{AutoProperties: propMap(map[string]string{geo.PropCountry: "DE", geo.PropCity: "Berlin"})}},
+			[]*eventsv1.Event{eventsv1.Event_builder{AutoProperties: propMap(map[string]string{geo.PropCountry: "DE", geo.PropCity: "Berlin"})}.Build()},
 			map[string]string{geo.PropCountry: "DE", geo.PropCity: "Berlin"},
 		},
 		{
@@ -228,23 +228,23 @@ func TestEnrichGeoPrivateKeyIgnoresHeaderGeo(t *testing.T) {
 		},
 		{
 			"a partial caller location is not completed from the edge",
-			[]*eventsv1.Event{{AutoProperties: propMap(map[string]string{geo.PropCity: "Berlin"})}},
+			[]*eventsv1.Event{eventsv1.Event_builder{AutoProperties: propMap(map[string]string{geo.PropCity: "Berlin"})}.Build()},
 			map[string]string{geo.PropCity: "Berlin"},
 		},
 		{
 			"non-geo properties are untouched",
-			[]*eventsv1.Event{{AutoProperties: propMap(map[string]string{"$browser": "Chrome"})}},
+			[]*eventsv1.Event{eventsv1.Event_builder{AutoProperties: propMap(map[string]string{"$browser": "Chrome"})}.Build()},
 			map[string]string{"$browser": "Chrome"},
 		},
 		{
 			// Junk reads as "not supplied" on the metric, but is never rewritten.
 			"a non-ISO country is left as sent",
-			[]*eventsv1.Event{{AutoProperties: propMap(map[string]string{geo.PropCountry: "USA"})}},
+			[]*eventsv1.Event{eventsv1.Event_builder{AutoProperties: propMap(map[string]string{geo.PropCountry: "USA"})}.Build()},
 			map[string]string{geo.PropCountry: "USA"},
 		},
 		{
 			"$ip is still stripped",
-			[]*eventsv1.Event{{AutoProperties: propMap(map[string]string{geo.PropCountry: "DE", geo.PropIP: "9.9.9.9"})}},
+			[]*eventsv1.Event{eventsv1.Event_builder{AutoProperties: propMap(map[string]string{geo.PropCountry: "DE", geo.PropIP: "9.9.9.9"})}.Build()},
 			map[string]string{geo.PropCountry: "DE"},
 		},
 	}
@@ -288,16 +288,16 @@ func TestBatchCreateWiresAuthTypedEnrichers(t *testing.T) {
 				geoProvider: stubProvider{loc: geo.Location{geo.PropCountry: "US"}},
 				uaParser:    uaParser,
 			}
-			req := connect.NewRequest(&eventsv1.BatchCreateRequest{
-				Events: []*eventsv1.Event{{
+			req := connect.NewRequest(eventsv1.BatchCreateRequest_builder{
+				Events: []*eventsv1.Event{eventsv1.Event_builder{
 					EventId:        proto.String(uuid.NewString()),
 					DistinctId:     proto.String("u1"),
 					Kind:           proto.String("page_view"),
 					OccurTime:      timestamppb.New(time.Unix(1700000000, 0)),
 					SessionId:      proto.String(uuid.NewString()),
 					AutoProperties: propMap(map[string]string{geo.PropCountry: "DE"}),
-				}},
-			})
+				}.Build()},
+			}.Build())
 			req.Header().Set("User-Agent", chromeWindowsUA)
 			req.Header().Set(cfHeaderBotScore, "5")
 			req.Header().Set(cfHeaderVerifiedBot, "false")
@@ -314,7 +314,7 @@ func TestBatchCreateWiresAuthTypedEnrichers(t *testing.T) {
 			if err := proto.Unmarshal(js.data, &batch); err != nil {
 				t.Fatalf("unmarshal published batch: %v", err)
 			}
-			published := batch.GetEvents()[0].AutoProperties
+			published := batch.GetEvents()[0].GetAutoProperties()
 			if got := propString(published[geo.PropCountry]); got != tt.want {
 				t.Errorf("published $country = %q, want %q; is principal.AuthType still passed to enrichGeo?", got, tt.want)
 			}
@@ -336,18 +336,18 @@ const chromeWindowsUA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/5
 func assertProps(t *testing.T, event *eventsv1.Event, want map[string]string) {
 	t.Helper()
 	if want == nil {
-		if len(event.AutoProperties) != 0 {
-			t.Errorf("expected no auto-properties, got %v", event.AutoProperties)
+		if len(event.GetAutoProperties()) != 0 {
+			t.Errorf("expected no auto-properties, got %v", event.GetAutoProperties())
 		}
 		return
 	}
-	if len(event.AutoProperties) != len(want) {
+	if len(event.GetAutoProperties()) != len(want) {
 		t.Errorf("AutoProperties has %d keys, want %d\ngot:  %v\nwant: %v",
-			len(event.AutoProperties), len(want), event.AutoProperties, want)
+			len(event.GetAutoProperties()), len(want), event.GetAutoProperties(), want)
 		return
 	}
 	for k, wantV := range want {
-		gotV, ok := event.AutoProperties[k]
+		gotV, ok := event.GetAutoProperties()[k]
 		if !ok {
 			t.Errorf("missing expected key %q in AutoProperties", k)
 		} else if got := propString(gotV); got != wantV {
@@ -391,7 +391,7 @@ func TestEnrichUserAgent(t *testing.T) {
 		{
 			name:     "preserves other auto-properties",
 			uaHeader: chromeWindowsUA,
-			events:   []*eventsv1.Event{{AutoProperties: propMap(map[string]string{"$custom": "value"})}},
+			events:   []*eventsv1.Event{eventsv1.Event_builder{AutoProperties: propMap(map[string]string{"$custom": "value"})}.Build()},
 			want: map[string]string{
 				"$custom":                    "value",
 				useragent.PropBrowser:        "Google Chrome",
@@ -404,7 +404,7 @@ func TestEnrichUserAgent(t *testing.T) {
 			// Mobile SDKs send device props explicitly; server must not overwrite them.
 			name:     "client-supplied ua props not overwritten",
 			uaHeader: chromeWindowsUA,
-			events:   []*eventsv1.Event{{AutoProperties: propMap(map[string]string{useragent.PropDevice: "Mobile", useragent.PropOS: "iOS"})}},
+			events:   []*eventsv1.Event{eventsv1.Event_builder{AutoProperties: propMap(map[string]string{useragent.PropDevice: "Mobile", useragent.PropOS: "iOS"})}.Build()},
 			want: map[string]string{
 				useragent.PropDevice:         "Mobile", // client value preserved
 				useragent.PropOS:             "iOS",    // client value preserved
@@ -417,13 +417,13 @@ func TestEnrichUserAgent(t *testing.T) {
 			// CupertinoClient's User-Agent: parsed, it names the app's bundle as $browser.
 			name:     "native app event skipped",
 			uaHeader: "Runner/1 CFNetwork/1568.100.1 Darwin/24.0.0",
-			events:   []*eventsv1.Event{{AutoProperties: propMap(map[string]string{autoprop.PropPlatform: "ios"})}},
+			events:   []*eventsv1.Event{eventsv1.Event_builder{AutoProperties: propMap(map[string]string{autoprop.PropPlatform: "ios"})}.Build()},
 			want:     map[string]string{autoprop.PropPlatform: "ios"},
 		},
 		{
 			name:     "hybrid app event from its webview enriched",
 			uaHeader: "Mozilla/5.0 (Linux; Android 15; Pixel 8 Build/AP4A.250105.002; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/124.0.6367.219 Mobile Safari/537.36",
-			events:   []*eventsv1.Event{{AutoProperties: propMap(map[string]string{autoprop.PropPlatform: "android"})}},
+			events:   []*eventsv1.Event{eventsv1.Event_builder{AutoProperties: propMap(map[string]string{autoprop.PropPlatform: "android"})}.Build()},
 			want: map[string]string{
 				autoprop.PropPlatform:        "android",
 				useragent.PropBrowser:        "Chrome Mobile WebView",
@@ -438,13 +438,13 @@ func TestEnrichUserAgent(t *testing.T) {
 			// An iPad's WebView sends a Mac's User-Agent by default.
 			name:     "hybrid app event from an ipad webview skipped",
 			uaHeader: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)",
-			events:   []*eventsv1.Event{{AutoProperties: propMap(map[string]string{autoprop.PropPlatform: "ios"})}},
+			events:   []*eventsv1.Event{eventsv1.Event_builder{AutoProperties: propMap(map[string]string{autoprop.PropPlatform: "ios"})}.Build()},
 			want:     map[string]string{autoprop.PropPlatform: "ios"},
 		},
 		{
 			name:     "web event enriched",
 			uaHeader: chromeWindowsUA,
-			events:   []*eventsv1.Event{{AutoProperties: propMap(map[string]string{autoprop.PropPlatform: autoprop.PlatformWeb})}},
+			events:   []*eventsv1.Event{eventsv1.Event_builder{AutoProperties: propMap(map[string]string{autoprop.PropPlatform: autoprop.PlatformWeb})}.Build()},
 			want: map[string]string{
 				autoprop.PropPlatform:        autoprop.PlatformWeb,
 				useragent.PropBrowser:        "Google Chrome",
@@ -489,7 +489,7 @@ func TestEnrichUserAgent(t *testing.T) {
 	t.Run("native event skipped, rest of batch enriched", func(t *testing.T) {
 		h := http.Header{}
 		h.Set("User-Agent", "okhttp/4.12.0")
-		native := &eventsv1.Event{AutoProperties: propMap(map[string]string{autoprop.PropPlatform: "android"})}
+		native := eventsv1.Event_builder{AutoProperties: propMap(map[string]string{autoprop.PropPlatform: "android"})}.Build()
 		plain := &eventsv1.Event{}
 		s.enrichUserAgent(context.Background(), "test-project", rpc.AuthTypePublicKey, h, []*eventsv1.Event{native, plain})
 		assertProps(t, native, map[string]string{autoprop.PropPlatform: "android"})
@@ -526,7 +526,7 @@ func TestEnrichDevice(t *testing.T) {
 		{"no code", map[string]string{osKey: "Android"}, ""},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			event := &eventsv1.Event{AutoProperties: propMap(tt.props)}
+			event := eventsv1.Event_builder{AutoProperties: propMap(tt.props)}.Build()
 			enrichDevice(context.Background(), []*eventsv1.Event{event})
 			want := maps.Clone(tt.props)
 			if tt.wantDevice != "" {
@@ -542,23 +542,23 @@ func TestBatchCreateWiresDeviceEnricher(t *testing.T) {
 	js := &stubJetStream{}
 	s := &Server{publisher: coreevents.NewPublisher(js), geoProvider: stubProvider{}}
 	event := testConsentedEvent("u1")
-	event.AutoProperties = propMap(map[string]string{
+	event.SetAutoProperties(propMap(map[string]string{
 		useragent.PropOS:         "Android",
 		useragent.PropDevice:     "SM-S918B",
 		autoprop.PropDeviceModel: "SM-S918B",
-	})
+	}))
 	ctx := authn.SetInfo(context.Background(), &rpc.Principal{
 		AuthType: rpc.AuthTypePrivateKey,
 		Project:  &dbread.Project{ID: "test-project"},
 	})
-	if _, err := s.BatchCreate(ctx, connect.NewRequest(&eventsv1.BatchCreateRequest{Events: []*eventsv1.Event{event}})); err != nil {
+	if _, err := s.BatchCreate(ctx, connect.NewRequest(eventsv1.BatchCreateRequest_builder{Events: []*eventsv1.Event{event}}.Build())); err != nil {
 		t.Fatalf("BatchCreate: %v", err)
 	}
 	var batch eventsv1.EventBatch
 	if err := proto.Unmarshal(js.data, &batch); err != nil {
 		t.Fatalf("unmarshal published batch: %v", err)
 	}
-	if got := propString(batch.GetEvents()[0].AutoProperties[useragent.PropDevice]); got != "Galaxy S23 Ultra" {
+	if got := propString(batch.GetEvents()[0].GetAutoProperties()[useragent.PropDevice]); got != "Galaxy S23 Ultra" {
 		t.Errorf("published $device = %q, want Galaxy S23 Ultra; is enrichDevice still wired into BatchCreate?", got)
 	}
 }
@@ -579,7 +579,7 @@ func TestEnrichBotScore(t *testing.T) {
 		{
 			name:      "score 0 applied (existing value overwritten)",
 			header:    "0",
-			events:    []*eventsv1.Event{{AutoProperties: propMap(map[string]string{"$bot_score": "99"})}},
+			events:    []*eventsv1.Event{eventsv1.Event_builder{AutoProperties: propMap(map[string]string{"$bot_score": "99"})}.Build()},
 			wantScore: "0",
 		},
 		{
@@ -591,19 +591,19 @@ func TestEnrichBotScore(t *testing.T) {
 		{
 			name:      "no header: client-supplied bot_score stripped",
 			header:    "",
-			events:    []*eventsv1.Event{{AutoProperties: propMap(map[string]string{"$bot_score": "50"})}},
+			events:    []*eventsv1.Event{eventsv1.Event_builder{AutoProperties: propMap(map[string]string{"$bot_score": "50"})}.Build()},
 			wantScore: "",
 		},
 		{
 			name:      "invalid header: bot_score absent",
 			header:    "not-a-number",
-			events:    []*eventsv1.Event{{AutoProperties: propMap(map[string]string{"$bot_score": "10"})}},
+			events:    []*eventsv1.Event{eventsv1.Event_builder{AutoProperties: propMap(map[string]string{"$bot_score": "10"})}.Build()},
 			wantScore: "",
 		},
 		{
 			name:      "out of range for UInt8: bot_score absent",
 			header:    "256",
-			events:    []*eventsv1.Event{{AutoProperties: propMap(map[string]string{"$bot_score": "10"})}},
+			events:    []*eventsv1.Event{eventsv1.Event_builder{AutoProperties: propMap(map[string]string{"$bot_score": "10"})}.Build()},
 			wantScore: "",
 		},
 		{
@@ -633,7 +633,7 @@ func TestEnrichBotScore(t *testing.T) {
 		{
 			name:      "preserves other auto-properties",
 			header:    "42",
-			events:    []*eventsv1.Event{{AutoProperties: propMap(map[string]string{"$browser": "Chrome"})}},
+			events:    []*eventsv1.Event{eventsv1.Event_builder{AutoProperties: propMap(map[string]string{"$browser": "Chrome"})}.Build()},
 			wantScore: "42",
 		},
 		{
@@ -654,7 +654,7 @@ func TestEnrichBotScore(t *testing.T) {
 			}
 			s.enrichBotScore(context.Background(), "test-project", rpc.AuthTypePublicKey, h, tt.events)
 			for _, event := range tt.events {
-				got, exists := event.AutoProperties["$bot_score"]
+				got, exists := event.GetAutoProperties()["$bot_score"]
 				if tt.wantScore == "" {
 					if exists {
 						t.Errorf("expected $bot_score absent, got %q", got)
@@ -671,7 +671,7 @@ func TestEnrichBotScore(t *testing.T) {
 	t.Run("private key: header ignored, client value still stripped", func(t *testing.T) {
 		h := http.Header{}
 		h.Set(cfHeaderBotScore, "5")
-		events := []*eventsv1.Event{{AutoProperties: propMap(map[string]string{"$bot_score": "99"})}}
+		events := []*eventsv1.Event{eventsv1.Event_builder{AutoProperties: propMap(map[string]string{"$bot_score": "99"})}.Build()}
 		s.enrichBotScore(context.Background(), "test-project", rpc.AuthTypePrivateKey, h, events)
 		assertProps(t, events[0], nil)
 	})
@@ -699,7 +699,7 @@ func TestEnrichVerifiedBot(t *testing.T) {
 		{
 			name:   "no header: client-supplied value stripped",
 			header: "",
-			events: []*eventsv1.Event{{AutoProperties: propMap(map[string]string{"$verified_bot": "true"})}},
+			events: []*eventsv1.Event{eventsv1.Event_builder{AutoProperties: propMap(map[string]string{"$verified_bot": "true"})}.Build()},
 			want:   "",
 		},
 		{
@@ -711,13 +711,13 @@ func TestEnrichVerifiedBot(t *testing.T) {
 		{
 			name:   "client-supplied value overwritten",
 			header: "false",
-			events: []*eventsv1.Event{{AutoProperties: propMap(map[string]string{"$verified_bot": "true"})}},
+			events: []*eventsv1.Event{eventsv1.Event_builder{AutoProperties: propMap(map[string]string{"$verified_bot": "true"})}.Build()},
 			want:   "false",
 		},
 		{
 			name:   "preserves other auto-properties",
 			header: "true",
-			events: []*eventsv1.Event{{AutoProperties: propMap(map[string]string{"$browser": "Chrome"})}},
+			events: []*eventsv1.Event{eventsv1.Event_builder{AutoProperties: propMap(map[string]string{"$browser": "Chrome"})}.Build()},
 			want:   "true",
 		},
 		{
@@ -744,7 +744,7 @@ func TestEnrichVerifiedBot(t *testing.T) {
 			}
 			s.enrichVerifiedBot(context.Background(), "test-project", rpc.AuthTypePublicKey, h, tt.events)
 			for _, event := range tt.events {
-				got, exists := event.AutoProperties["$verified_bot"]
+				got, exists := event.GetAutoProperties()["$verified_bot"]
 				if tt.want == "" {
 					if exists {
 						t.Errorf("expected $verified_bot absent, got %q", got)
@@ -761,7 +761,7 @@ func TestEnrichVerifiedBot(t *testing.T) {
 	t.Run("private key: header ignored, client value still stripped", func(t *testing.T) {
 		h := http.Header{}
 		h.Set(cfHeaderVerifiedBot, "true")
-		events := []*eventsv1.Event{{AutoProperties: propMap(map[string]string{"$verified_bot": "true"})}}
+		events := []*eventsv1.Event{eventsv1.Event_builder{AutoProperties: propMap(map[string]string{"$verified_bot": "true"})}.Build()}
 		s.enrichVerifiedBot(context.Background(), "test-project", rpc.AuthTypePrivateKey, h, events)
 		assertProps(t, events[0], nil)
 	})
@@ -776,9 +776,9 @@ func TestEnrichGeoAndUserAgentAndBotScore(t *testing.T) {
 	loc := geo.Location{geo.PropCountry: "US", geo.PropCity: "San Francisco"}
 	s := &Server{geoProvider: stubProvider{loc: loc}, uaParser: uaParser}
 
-	events := []*eventsv1.Event{{
+	events := []*eventsv1.Event{eventsv1.Event_builder{
 		AutoProperties: propMap(map[string]string{useragent.PropOS: "iOS", "$bot_score": "99", "$verified_bot": "true"}),
-	}}
+	}.Build()}
 
 	h := http.Header{}
 	h.Set("User-Agent", chromeWindowsUA)
@@ -820,10 +820,10 @@ func TestBatchCreate_DuplicateEventIDDropsTheRepeat(t *testing.T) {
 	js := &stubJetStream{}
 	s := &Server{publisher: coreevents.NewPublisher(js), geoProvider: stubProvider{}}
 	first, other, repeat := testConsentedEvent("u1"), testConsentedEvent("u2"), testConsentedEvent("u3")
-	repeat.EventId = proto.String(first.GetEventId())
+	repeat.SetEventId(first.GetEventId())
 
 	resp, err := s.BatchCreate(ctxWithProject(context.Background()),
-		connect.NewRequest(&eventsv1.BatchCreateRequest{Events: []*eventsv1.Event{first, other, repeat}}))
+		connect.NewRequest(eventsv1.BatchCreateRequest_builder{Events: []*eventsv1.Event{first, other, repeat}}.Build()))
 	if err != nil {
 		t.Fatalf("BatchCreate: %v", err)
 	}
@@ -854,22 +854,22 @@ func TestBatchCreate_DropsInvalidEventsAlone(t *testing.T) {
 		want string
 	}{
 		{"kind_with_space", []*eventsv1.Event{bad(func(e *eventsv1.Event) {
-			e.Kind = proto.String("Order Completed")
+			e.SetKind("Order Completed")
 		})}, "event.kind: "},
 		{"dollar_custom_key", []*eventsv1.Event{bad(func(e *eventsv1.Event) {
-			e.CustomProperties = propMap(map[string]string{"$plan": "pro"})
+			e.SetCustomProperties(propMap(map[string]string{"$plan": "pro"}))
 		})}, "custom_properties keys must not start with '$'"},
 		{"reserved_distinct_id", []*eventsv1.Event{bad(func(e *eventsv1.Event) {
-			e.DistinctId = proto.String(cookieless.IDPrefix + "x")
+			e.SetDistinctId(cookieless.IDPrefix + "x")
 		})}, "reserved 'cookieless-' prefix"},
 		{"cookieless_with_session_id", []*eventsv1.Event{bad(func(e *eventsv1.Event) {
-			e.Cookieless = proto.Bool(true)
-			e.DistinctId = nil
+			e.SetCookieless(true)
+			e.ClearDistinctId()
 		})}, "cookieless events must not send distinct_id or session_id"},
 		// Both lack an event_id, so the duplicate check must not see them.
 		{"two_missing_event_ids", []*eventsv1.Event{
-			bad(func(e *eventsv1.Event) { e.EventId = nil }),
-			bad(func(e *eventsv1.Event) { e.EventId = nil }),
+			bad(func(e *eventsv1.Event) { e.ClearEventId() }),
+			bad(func(e *eventsv1.Event) { e.ClearEventId() }),
 		}, "event.event_id: "},
 	}
 	for _, tc := range cases {
@@ -877,7 +877,7 @@ func TestBatchCreate_DropsInvalidEventsAlone(t *testing.T) {
 			js := &stubJetStream{}
 			s := &Server{publisher: coreevents.NewPublisher(js), geoProvider: stubProvider{}}
 			good := testConsentedEvent("u1")
-			req := connect.NewRequest(&eventsv1.BatchCreateRequest{Events: append([]*eventsv1.Event{good}, tc.bad...)})
+			req := connect.NewRequest(eventsv1.BatchCreateRequest_builder{Events: append([]*eventsv1.Event{good}, tc.bad...)}.Build())
 
 			resp, err := s.BatchCreate(ctxWithProject(context.Background()), req)
 			if err != nil {
@@ -916,9 +916,9 @@ func TestBatchCreate_AllInvalidPublishesNothing(t *testing.T) {
 	js := &stubJetStream{}
 	s := &Server{publisher: coreevents.NewPublisher(js), geoProvider: stubProvider{}}
 	e := testConsentedEvent("u1")
-	e.Kind = proto.String("signup:started")
+	e.SetKind("signup:started")
 
-	resp, err := s.BatchCreate(ctxWithProject(context.Background()), connect.NewRequest(&eventsv1.BatchCreateRequest{Events: []*eventsv1.Event{e}}))
+	resp, err := s.BatchCreate(ctxWithProject(context.Background()), connect.NewRequest(eventsv1.BatchCreateRequest_builder{Events: []*eventsv1.Event{e}}.Build()))
 	if err != nil {
 		t.Fatalf("BatchCreate: %v", err)
 	}
@@ -944,13 +944,12 @@ func TestEnrichBotAndVerified_TypedSlots(t *testing.T) {
 		h.Set(cfHeaderBotScore, "42")
 		s.enrichBotScore(context.Background(), "test-project", rpc.AuthTypePublicKey, h, events)
 
-		got := events[0].AutoProperties["$bot_score"]
-		iv, ok := got.GetValue().(*commonv1.PropertyValue_IntValue)
-		if !ok {
-			t.Fatalf("expected IntValue, got %T", got.GetValue())
+		got := events[0].GetAutoProperties()["$bot_score"]
+		if !got.HasIntValue() {
+			t.Fatalf("expected IntValue, got %v", got.WhichValue())
 		}
-		if iv.IntValue != 42 {
-			t.Errorf("IntValue = %d, want 42", iv.IntValue)
+		if value := got.GetIntValue(); value != 42 {
+			t.Errorf("IntValue = %d, want 42", value)
 		}
 	})
 
@@ -960,12 +959,11 @@ func TestEnrichBotAndVerified_TypedSlots(t *testing.T) {
 		h.Set(cfHeaderVerifiedBot, "true")
 		s.enrichVerifiedBot(context.Background(), "test-project", rpc.AuthTypePublicKey, h, events)
 
-		got := events[0].AutoProperties["$verified_bot"]
-		bv, ok := got.GetValue().(*commonv1.PropertyValue_BoolValue)
-		if !ok {
-			t.Fatalf("expected BoolValue, got %T", got.GetValue())
+		got := events[0].GetAutoProperties()["$verified_bot"]
+		if !got.HasBoolValue() {
+			t.Fatalf("expected BoolValue, got %v", got.WhichValue())
 		}
-		if !bv.BoolValue {
+		if !got.GetBoolValue() {
 			t.Errorf("BoolValue = false, want true")
 		}
 	})
@@ -985,8 +983,8 @@ func TestBatchCreateWiresAttributionEnricher(t *testing.T) {
 		publisher:   coreevents.NewPublisher(js),
 		geoProvider: stubProvider{},
 	}
-	req := connect.NewRequest(&eventsv1.BatchCreateRequest{
-		Events: []*eventsv1.Event{{
+	req := connect.NewRequest(eventsv1.BatchCreateRequest_builder{
+		Events: []*eventsv1.Event{eventsv1.Event_builder{
 			EventId:    proto.String(uuid.NewString()),
 			DistinctId: proto.String("u1"),
 			Kind:       proto.String("page_view"),
@@ -996,8 +994,8 @@ func TestBatchCreateWiresAttributionEnricher(t *testing.T) {
 				"$url":      "https://shop.example.com/products/ball",
 				"$referrer": "https://www.google.com/",
 			}),
-		}},
-	})
+		}.Build()},
+	}.Build())
 
 	if _, err := s.BatchCreate(ctxWithProject(context.Background()), req); err != nil {
 		t.Fatalf("BatchCreate: %v", err)
@@ -1016,7 +1014,7 @@ func TestBatchCreateWiresAttributionEnricher(t *testing.T) {
 		"$referrerDomain": "google.com",
 		"$channel":        "Organic Search",
 	} {
-		if got := propString(batch.GetEvents()[0].AutoProperties[key]); got != want {
+		if got := propString(batch.GetEvents()[0].GetAutoProperties()[key]); got != want {
 			t.Errorf("published event %s = %q, want %q; is enrichAttribution still wired into BatchCreate?", key, got, want)
 		}
 	}
@@ -1065,15 +1063,15 @@ func TestEnrichAttribution(t *testing.T) {
 	ctx := context.Background()
 
 	t.Run("full web pageview derives everything", func(t *testing.T) {
-		events := []*eventsv1.Event{{
+		events := []*eventsv1.Event{eventsv1.Event_builder{
 			AutoProperties: propMap(map[string]string{
 				"$url":      "https://Shop.PugAndPals.example.com/products/ball?utm_source=google&utm_medium=cpc&utm_term=dog+food",
 				"$referrer": "https://www.google.com/",
 				"$locale":   "en_us",
 			}),
-		}}
-		events[0].AutoProperties["$screenWidth"] = &commonv1.PropertyValue{Value: &commonv1.PropertyValue_IntValue{IntValue: 1920}}
-		events[0].AutoProperties["$screenHeight"] = &commonv1.PropertyValue{Value: &commonv1.PropertyValue_IntValue{IntValue: 1080}}
+		}.Build()}
+		events[0].GetAutoProperties()["$screenWidth"] = commonv1.PropertyValue_builder{IntValue: proto.Int64(1920)}.Build()
+		events[0].GetAutoProperties()["$screenHeight"] = commonv1.PropertyValue_builder{IntValue: proto.Int64(1080)}.Build()
 
 		s.enrichAttribution(ctx, "proj_test", events)
 
@@ -1089,11 +1087,11 @@ func TestEnrichAttribution(t *testing.T) {
 			"$locale":         "en-US",
 		}
 		for k, v := range want {
-			if got := propString(events[0].AutoProperties[k]); got != v {
+			if got := propString(events[0].GetAutoProperties()[k]); got != v {
 				t.Errorf("%s = %q, want %q", k, got, v)
 			}
 		}
-		if _, ok := events[0].AutoProperties["$utmContent"]; ok {
+		if _, ok := events[0].GetAutoProperties()["$utmContent"]; ok {
 			t.Error("$utmContent must stay absent when neither client nor URL carries it")
 		}
 	})
@@ -1104,12 +1102,12 @@ func TestEnrichAttribution(t *testing.T) {
 	// slot does, reading it the way autoprop.String (the promotion layer's
 	// coercion) renders it, not a hand-rolled slot switch that forgets Double.
 	t.Run("screen dims in the double slot still derive", func(t *testing.T) {
-		events := []*eventsv1.Event{{AutoProperties: map[string]*commonv1.PropertyValue{
-			"$screenWidth":  {Value: &commonv1.PropertyValue_DoubleValue{DoubleValue: 1920}},
-			"$screenHeight": {Value: &commonv1.PropertyValue_DoubleValue{DoubleValue: 1080}},
-		}}}
+		events := []*eventsv1.Event{eventsv1.Event_builder{AutoProperties: map[string]*commonv1.PropertyValue{
+			"$screenWidth":  commonv1.PropertyValue_builder{DoubleValue: proto.Float64(1920)}.Build(),
+			"$screenHeight": commonv1.PropertyValue_builder{DoubleValue: proto.Float64(1080)}.Build(),
+		}}.Build()}
 		s.enrichAttribution(ctx, "proj_test", events)
-		if got := propString(events[0].AutoProperties["$screenSize"]); got != "1920x1080" {
+		if got := propString(events[0].GetAutoProperties()["$screenSize"]); got != "1920x1080" {
 			t.Errorf("$screenSize = %q, want 1920x1080 (double-slot dims dropped)", got)
 		}
 	})
@@ -1118,11 +1116,11 @@ func TestEnrichAttribution(t *testing.T) {
 	// clear a key, so without the pre-delete the raw client value would reach
 	// the locale column and become a permanent rollup dimension value.
 	t.Run("unnormalizable locale is dropped not stored", func(t *testing.T) {
-		events := []*eventsv1.Event{{
+		events := []*eventsv1.Event{eventsv1.Event_builder{
 			AutoProperties: propMap(map[string]string{"$locale": "   "}),
-		}}
+		}.Build()}
 		s.enrichAttribution(ctx, "proj_test", events)
-		if got, ok := events[0].AutoProperties["$locale"]; ok {
+		if got, ok := events[0].GetAutoProperties()["$locale"]; ok {
 			t.Errorf("$locale = %q, want the un-normalizable client value dropped", propString(got))
 		}
 	})
@@ -1134,56 +1132,56 @@ func TestEnrichAttribution(t *testing.T) {
 	// with the value present in NEITHER the locale column NOR the map. Only a
 	// locale we could actually read may be dropped.
 	t.Run("unrenderable locale slot is preserved not destroyed", func(t *testing.T) {
-		events := []*eventsv1.Event{{AutoProperties: map[string]*commonv1.PropertyValue{
-			"$locale": {Value: &commonv1.PropertyValue_TimestampValue{TimestampValue: timestamppb.Now()}},
-		}}}
+		events := []*eventsv1.Event{eventsv1.Event_builder{AutoProperties: map[string]*commonv1.PropertyValue{
+			"$locale": commonv1.PropertyValue_builder{TimestampValue: proto.ValueOrDefault(timestamppb.Now())}.Build(),
+		}}.Build()}
 		s.enrichAttribution(ctx, "proj_test", events)
-		if _, ok := events[0].AutoProperties["$locale"]; !ok {
+		if _, ok := events[0].GetAutoProperties()["$locale"]; !ok {
 			t.Error("$locale in an unrenderable slot was destroyed; storage would have kept it in the map")
 		}
 	})
 
 	t.Run("valid locale still normalized in place", func(t *testing.T) {
-		events := []*eventsv1.Event{{
+		events := []*eventsv1.Event{eventsv1.Event_builder{
 			AutoProperties: propMap(map[string]string{"$locale": "  zh_hans_cn  "}),
-		}}
+		}.Build()}
 		s.enrichAttribution(ctx, "proj_test", events)
-		if got := propString(events[0].AutoProperties["$locale"]); got != "zh-Hans-CN" {
+		if got := propString(events[0].GetAutoProperties()["$locale"]); got != "zh-Hans-CN" {
 			t.Errorf("$locale = %q, want %q", got, "zh-Hans-CN")
 		}
 	})
 
 	t.Run("server-only keys stripped and rederived", func(t *testing.T) {
-		events := []*eventsv1.Event{{
+		events := []*eventsv1.Event{eventsv1.Event_builder{
 			AutoProperties: propMap(map[string]string{
 				"$url":            "https://pugandpals.example.com/",
 				"$referrer":       "https://reddit.com/r/pugs",
 				"$referrerDomain": "evil.example",
 				"$channel":        "Paid Search",
 			}),
-		}}
+		}.Build()}
 		s.enrichAttribution(ctx, "proj_test", events)
-		if got := propString(events[0].AutoProperties["$referrerDomain"]); got != "reddit.com" {
+		if got := propString(events[0].GetAutoProperties()["$referrerDomain"]); got != "reddit.com" {
 			t.Errorf("$referrerDomain = %q, want server-derived reddit.com", got)
 		}
-		if got := propString(events[0].AutoProperties["$channel"]); got != "Organic Social" {
+		if got := propString(events[0].GetAutoProperties()["$channel"]); got != "Organic Social" {
 			t.Errorf("$channel = %q, want server-derived Organic Social", got)
 		}
 	})
 
 	t.Run("server-only keys stripped without url stay absent", func(t *testing.T) {
-		events := []*eventsv1.Event{{
+		events := []*eventsv1.Event{eventsv1.Event_builder{
 			AutoProperties: propMap(map[string]string{
 				"$referrerDomain": "evil.example",
 				"$channel":        "Email",
 			}),
-		}}
+		}.Build()}
 		s.enrichAttribution(ctx, "proj_test", events)
 		assertProps(t, events[0], map[string]string{})
 	})
 
 	t.Run("client values win for derive-if-absent keys", func(t *testing.T) {
-		events := []*eventsv1.Event{{
+		events := []*eventsv1.Event{eventsv1.Event_builder{
 			AutoProperties: propMap(map[string]string{
 				"$url":        "https://pugandpals.example.com/real/path?utm_source=bing",
 				"$pathname":   "/logical/route",
@@ -1191,7 +1189,7 @@ func TestEnrichAttribution(t *testing.T) {
 				"$screenSize": "390x844",
 				"$utmSource":  "google",
 			}),
-		}}
+		}.Build()}
 		s.enrichAttribution(ctx, "proj_test", events)
 		for k, v := range map[string]string{
 			"$pathname":   "/logical/route",
@@ -1199,32 +1197,32 @@ func TestEnrichAttribution(t *testing.T) {
 			"$screenSize": "390x844",
 			"$utmSource":  "google",
 		} {
-			if got := propString(events[0].AutoProperties[k]); got != v {
+			if got := propString(events[0].GetAutoProperties()[k]); got != v {
 				t.Errorf("%s = %q, want client value %q", k, got, v)
 			}
 		}
 	})
 
 	t.Run("self-referral blanks referrer domain and lands direct", func(t *testing.T) {
-		events := []*eventsv1.Event{{
+		events := []*eventsv1.Event{eventsv1.Event_builder{
 			AutoProperties: propMap(map[string]string{
 				"$url":      "https://pugandpals.example.com/cart",
 				"$referrer": "https://www.pugandpals.example.com/",
 			}),
-		}}
+		}.Build()}
 		s.enrichAttribution(ctx, "proj_test", events)
-		if _, ok := events[0].AutoProperties["$referrerDomain"]; ok {
+		if _, ok := events[0].GetAutoProperties()["$referrerDomain"]; ok {
 			t.Error("$referrerDomain must be absent for a self-referral")
 		}
-		if got := propString(events[0].AutoProperties["$channel"]); got != "Direct" {
+		if got := propString(events[0].GetAutoProperties()["$channel"]); got != "Direct" {
 			t.Errorf("$channel = %q, want Direct", got)
 		}
 	})
 
 	t.Run("non-web event untouched", func(t *testing.T) {
-		events := []*eventsv1.Event{{
+		events := []*eventsv1.Event{eventsv1.Event_builder{
 			AutoProperties: propMap(map[string]string{"$platform": "ios", "$osVersion": "17.4"}),
-		}}
+		}.Build()}
 		s.enrichAttribution(ctx, "proj_test", events)
 		assertProps(t, events[0], map[string]string{"$platform": "ios", "$osVersion": "17.4"})
 	})
@@ -1232,8 +1230,8 @@ func TestEnrichAttribution(t *testing.T) {
 	t.Run("nil auto properties tolerated", func(t *testing.T) {
 		events := []*eventsv1.Event{{}}
 		s.enrichAttribution(ctx, "proj_test", events)
-		if len(events[0].AutoProperties) != 0 {
-			t.Errorf("expected no auto-properties, got %v", events[0].AutoProperties)
+		if len(events[0].GetAutoProperties()) != 0 {
+			t.Errorf("expected no auto-properties, got %v", events[0].GetAutoProperties())
 		}
 	})
 }
@@ -1245,7 +1243,7 @@ var headlessScreen = map[string]string{"$screenWidth": "800", "$screenHeight": "
 func webEvent(extra map[string]string) *eventsv1.Event {
 	m := map[string]string{autoprop.PropPlatform: autoprop.PlatformWeb}
 	maps.Copy(m, extra)
-	return &eventsv1.Event{AutoProperties: propMap(m)}
+	return eventsv1.Event_builder{AutoProperties: propMap(m)}.Build()
 }
 
 func TestEnrichBot(t *testing.T) {
@@ -1279,7 +1277,7 @@ func TestEnrichBot(t *testing.T) {
 		},
 		{
 			name: "headless screen on a non-web event", ua: chromeWindowsUA, authType: pub,
-			events: []*eventsv1.Event{{AutoProperties: propMap(map[string]string{autoprop.PropPlatform: "android", "$screenWidth": "800", "$screenHeight": "600"})}},
+			events: []*eventsv1.Event{eventsv1.Event_builder{AutoProperties: propMap(map[string]string{autoprop.PropPlatform: "android", "$screenWidth": "800", "$screenHeight": "600"})}.Build()},
 			want:   []string{""},
 		},
 		{
@@ -1311,8 +1309,8 @@ func TestEnrichBot(t *testing.T) {
 			name: "only web events are tagged", ua: headlessChromeUA, authType: pub,
 			events: []*eventsv1.Event{
 				webEvent(nil),
-				{AutoProperties: propMap(map[string]string{autoprop.PropPlatform: "android", "$bot": "true"})},
-				{AutoProperties: propMap(map[string]string{"$os": "Linux"})},
+				eventsv1.Event_builder{AutoProperties: propMap(map[string]string{autoprop.PropPlatform: "android", "$bot": "true"})}.Build(),
+				eventsv1.Event_builder{AutoProperties: propMap(map[string]string{"$os": "Linux"})}.Build(),
 				{},
 			},
 			want: []string{"HeadlessChrome", "", "", ""},
@@ -1341,16 +1339,16 @@ func TestEnrichBot(t *testing.T) {
 			}
 			s.enrichBot(context.Background(), "test-project", tt.authType, h, tt.events)
 			for i, event := range tt.events {
-				bot, botSet := event.AutoProperties["$bot"]
-				reason, reasonSet := event.AutoProperties["$bot_reason"]
+				bot, botSet := event.GetAutoProperties()["$bot"]
+				reason, reasonSet := event.GetAutoProperties()["$bot_reason"]
 				if tt.want[i] == "" {
 					if botSet || reasonSet {
 						t.Errorf("event %d: expected untagged, got $bot=%q $bot_reason=%q", i, propString(bot), propString(reason))
 					}
 					continue
 				}
-				if _, typed := bot.GetValue().(*commonv1.PropertyValue_BoolValue); !typed || propString(bot) != "true" || propString(reason) != tt.want[i] {
-					t.Errorf("event %d: got $bot=%q (%T) $bot_reason=%q, want typed true/%q", i, propString(bot), bot.GetValue(), propString(reason), tt.want[i])
+				if !bot.HasBoolValue() || propString(bot) != "true" || propString(reason) != tt.want[i] {
+					t.Errorf("event %d: got $bot=%q (%v) $bot_reason=%q, want typed true/%q", i, propString(bot), bot.WhichValue(), propString(reason), tt.want[i])
 				}
 			}
 		})
@@ -1391,7 +1389,7 @@ func TestEnrichBotNamesKnownCrawlers(t *testing.T) {
 		{"on a private key too", googlebotRendererUA, rpc.AuthTypePrivateKey, webEvent(spoofed),
 			map[string]string{}},
 		{"a non-web event is not tagged", googlebotRendererUA, rpc.AuthTypePublicKey,
-			&eventsv1.Event{AutoProperties: propMap(map[string]string{autoprop.PropPlatform: "android"})},
+			eventsv1.Event_builder{AutoProperties: propMap(map[string]string{autoprop.PropPlatform: "android"})}.Build(),
 			map[string]string{}},
 	}
 	s := &Server{}
@@ -1401,7 +1399,7 @@ func TestEnrichBotNamesKnownCrawlers(t *testing.T) {
 			h.Set("User-Agent", tt.ua)
 			s.enrichBot(context.Background(), "test-project", tt.authType, h, []*eventsv1.Event{tt.event})
 			got := map[string]string{}
-			for k, v := range tt.event.AutoProperties {
+			for k, v := range tt.event.GetAutoProperties() {
 				if strings.HasPrefix(k, autoprop.PropCrawlerPrefix) {
 					got[k] = propString(v)
 				}
@@ -1427,16 +1425,16 @@ func TestBatchCreateWiresBotEnricher(t *testing.T) {
 				publisher:   coreevents.NewPublisher(js),
 				geoProvider: stubProvider{},
 			}
-			req := connect.NewRequest(&eventsv1.BatchCreateRequest{
-				Events: []*eventsv1.Event{{
+			req := connect.NewRequest(eventsv1.BatchCreateRequest_builder{
+				Events: []*eventsv1.Event{eventsv1.Event_builder{
 					EventId:        proto.String(uuid.NewString()),
 					DistinctId:     proto.String("u1"),
 					Kind:           proto.String("page_view"),
 					OccurTime:      timestamppb.New(time.Unix(1700000000, 0)),
 					SessionId:      proto.String(uuid.NewString()),
 					AutoProperties: propMap(map[string]string{autoprop.PropPlatform: autoprop.PlatformWeb, "$url": "https://shop.example.com/"}),
-				}},
-			})
+				}.Build()},
+			}.Build())
 			req.Header().Set("User-Agent", headlessChromeUA)
 			ctx := authn.SetInfo(context.Background(), &rpc.Principal{
 				AuthType: tt.authType,
@@ -1455,7 +1453,7 @@ func TestBatchCreateWiresBotEnricher(t *testing.T) {
 				t.Fatalf("published %d events, want 1", len(batch.GetEvents()))
 			}
 			for key, want := range tt.want {
-				if got := propString(batch.GetEvents()[0].AutoProperties[key]); got != want {
+				if got := propString(batch.GetEvents()[0].GetAutoProperties()[key]); got != want {
 					t.Errorf("published event %s = %q, want %q; is enrichBot still wired into BatchCreate?", key, got, want)
 				}
 			}
@@ -1565,15 +1563,15 @@ func TestBatchCreatePublishErrors(t *testing.T) {
 			t.Cleanup(func() { slog.SetDefault(prev) })
 
 			s := &Server{publisher: coreevents.NewPublisher(apiErrorJetStream{err: tt.err}), geoProvider: stubProvider{}}
-			_, err := s.BatchCreate(ctxWithProject(context.Background()), connect.NewRequest(&eventsv1.BatchCreateRequest{
-				Events: []*eventsv1.Event{{
+			_, err := s.BatchCreate(ctxWithProject(context.Background()), connect.NewRequest(eventsv1.BatchCreateRequest_builder{
+				Events: []*eventsv1.Event{eventsv1.Event_builder{
 					EventId:    proto.String(uuid.NewString()),
 					DistinctId: proto.String("u1"),
 					Kind:       proto.String("page_view"),
 					OccurTime:  timestamppb.Now(),
 					SessionId:  proto.String(uuid.NewString()),
-				}},
-			}))
+				}.Build()},
+			}.Build()))
 			if got := connect.CodeOf(err); got != tt.wantCode {
 				t.Errorf("code = %v, want %v (err: %v)", got, tt.wantCode, err)
 			}

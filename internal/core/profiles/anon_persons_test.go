@@ -318,12 +318,12 @@ func TestProfilesList_FiltersApplyToAnonymousPersons(t *testing.T) {
 
 	// Activity filter ($browser = Chrome), the same expression the profiles
 	// RPC handler builds for PROPERTY_SOURCE_AUTO list filters.
-	browserCond, err := chq.AutoPropertyConditionForColumns(&commonv1.PropertyFilter{
+	browserCond, err := chq.AutoPropertyConditionForColumns(commonv1.PropertyFilter_builder{
 		Source:   commonv1.PropertySource_PROPERTY_SOURCE_AUTO.Enum(),
 		Property: proto.String("$browser"),
 		Operator: commonv1.FilterOperator_FILTER_OPERATOR_EQUALS.Enum(),
 		Value:    proto.String("Chrome"),
-	}, "coalesce(p.latest_browser, '')", "")
+	}.Build(), "coalesce(p.latest_browser, '')", "")
 	if err != nil {
 		t.Fatalf("build browser condition: %v", err)
 	}
@@ -332,12 +332,12 @@ func TestProfilesList_FiltersApplyToAnonymousPersons(t *testing.T) {
 	}
 
 	// Trait EQUALS excludes trait-less anonymous persons.
-	planCond, err := chq.ProfilePropertyCondition(&commonv1.PropertyFilter{
+	planCond, err := chq.ProfilePropertyCondition(commonv1.PropertyFilter_builder{
 		Source:   commonv1.PropertySource_PROPERTY_SOURCE_PROFILE.Enum(),
 		Property: proto.String("plan"),
 		Operator: commonv1.FilterOperator_FILTER_OPERATOR_EQUALS.Enum(),
 		Value:    proto.String("pro"),
-	})
+	}.Build())
 	if err != nil {
 		t.Fatalf("build plan condition: %v", err)
 	}
@@ -346,11 +346,11 @@ func TestProfilesList_FiltersApplyToAnonymousPersons(t *testing.T) {
 	}
 
 	// Trait IS_NOT_SET matches anonymous persons like any trait-less profile.
-	notSetCond, err := chq.ProfilePropertyCondition(&commonv1.PropertyFilter{
+	notSetCond, err := chq.ProfilePropertyCondition(commonv1.PropertyFilter_builder{
 		Source:   commonv1.PropertySource_PROPERTY_SOURCE_PROFILE.Enum(),
 		Property: proto.String("plan"),
 		Operator: commonv1.FilterOperator_FILTER_OPERATOR_IS_NOT_SET.Enum(),
-	})
+	}.Build())
 	if err != nil {
 		t.Fatalf("build not-set condition: %v", err)
 	}

@@ -1,9 +1,15 @@
-edition = "2023";
+edition = "2024";
 
 package dashboard.mcpgrants.v1;
 
 import "buf/validate/validate.proto";
 import "google/protobuf/timestamp.proto";
+import option "google/protobuf/cpp_features.proto";
+
+option features.default_symbol_visibility = STRICT;
+option features.enforce_naming_style = STYLE2026;
+option features.(pb.cpp).string_type = STRING;
+option features.(pb.cpp).enum_name_uses_string_view = false;
 
 option go_package = "github.com/pug-sh/pug/internal/gen/proto/dashboard/mcpgrants/v1;mcpgrantsv1";
 
@@ -36,7 +42,7 @@ service MCPGrantsService {
 // AuthorizationRequest is the query of /oauth/authorize, as the client sent it. Its
 // scope is ignored: every grant is read. Validation only caps lengths, because most
 // broken requests must still go back to the client as an OAuth error.
-message AuthorizationRequest {
+export message AuthorizationRequest {
   string client_id = 1 [(buf.validate.field).string.max_len = 2048];
   string redirect_uri = 2 [(buf.validate.field).string.max_len = 2048];
   string response_type = 3 [(buf.validate.field).string.max_len = 64];
@@ -47,7 +53,7 @@ message AuthorizationRequest {
 }
 
 // AuthorizationError is the error detail of MCP_AUTHORIZATION_INVALID.
-message AuthorizationError {
+export message AuthorizationError {
   // The OAuth error, such as invalid_request.
   string error = 1;
   // The client's redirect with the error, the state and iss. Follow it only if it
@@ -56,18 +62,18 @@ message AuthorizationError {
 }
 
 // Project is a project with its org's name.
-message Project {
+export message Project {
   string id = 1;
   string display_name = 2;
   string org_id = 3;
   string org_display_name = 4;
 }
 
-message DescribeAuthorizationRequest {
+export message DescribeAuthorizationRequest {
   AuthorizationRequest request = 1;
 }
 
-message DescribeAuthorizationResponse {
+export message DescribeAuthorizationResponse {
   // The host of the client_id URL. It names the app, since only the app can serve a
   // document there.
   string client_host = 1;
@@ -87,21 +93,21 @@ message DescribeAuthorizationResponse {
   string cancel_uri = 6;
 }
 
-message ApproveAuthorizationRequest {
+export message ApproveAuthorizationRequest {
   AuthorizationRequest request = 1;
   reserved 2;
   reserved project_id;
 }
 
-message ApproveAuthorizationResponse {
+export message ApproveAuthorizationResponse {
   // Where to send the browser: the redirect with the code, the state and iss.
   // Follow it only if it is https, or http on a loopback host.
   string redirect_uri = 1;
 }
 
-message ListGrantsRequest {}
+export message ListGrantsRequest {}
 
-message ListGrantsResponse {
+export message ListGrantsResponse {
   // False when this server has OAuth off. Hide Connected apps.
   bool oauth_enabled = 1;
   // Newest first.
@@ -109,7 +115,7 @@ message ListGrantsResponse {
 }
 
 // Grant is one connection: one client reading the person's projects as them.
-message Grant {
+export message Grant {
   string id = 1;
   string client_host = 2;
   // The app's name for itself at approval.
@@ -124,16 +130,16 @@ message Grant {
   repeated Org orgs = 7;
 }
 
-message Org {
+export message Org {
   string id = 1;
   string display_name = 2;
 }
 
-message RevokeGrantRequest {
+export message RevokeGrantRequest {
   string grant_id = 1 [
     (buf.validate.field).required = true,
     (buf.validate.field).string.len = 20
   ];
 }
 
-message RevokeGrantResponse {}
+export message RevokeGrantResponse {}

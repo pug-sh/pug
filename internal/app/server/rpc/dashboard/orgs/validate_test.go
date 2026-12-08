@@ -11,31 +11,31 @@ import (
 )
 
 func TestInviteMemberRequest_EmailRequired(t *testing.T) {
-	req := &orgsv1.InviteMemberRequest{
+	req := orgsv1.InviteMemberRequest_builder{
 		// email intentionally omitted
 		OrgId: proto.String("org-1"),
-	}
+	}.Build()
 	if err := protovalidate.Validate(req); err == nil {
 		t.Error("expected validation error for missing email, got nil")
 	}
 }
 
 func TestInviteMemberRequest_Valid(t *testing.T) {
-	req := &orgsv1.InviteMemberRequest{
+	req := orgsv1.InviteMemberRequest_builder{
 		Email: proto.String("test@example.com"),
 		OrgId: proto.String("org-1"),
-	}
+	}.Build()
 	if err := protovalidate.Validate(req); err != nil {
 		t.Errorf("expected valid, got error: %v", err)
 	}
 }
 
 func TestInviteMemberRequest_ValidWithRole(t *testing.T) {
-	req := &orgsv1.InviteMemberRequest{
+	req := orgsv1.InviteMemberRequest_builder{
 		Email: proto.String("test@example.com"),
 		OrgId: proto.String("org-1"),
 		Role:  orgsv1.OrgRole_ORG_ROLE_ADMIN.Enum(),
-	}
+	}.Build()
 	if err := protovalidate.Validate(req); err != nil {
 		t.Errorf("expected valid, got error: %v", err)
 	}
@@ -43,7 +43,7 @@ func TestInviteMemberRequest_ValidWithRole(t *testing.T) {
 
 // CreateRequest: display_name has required + min_len=1 + max_len=150.
 // Edition 2023 "required" only checks wire presence, so an explicit min_len=1
-// is needed to reject the empty string — pinning that rule keeps a future
+// is needed to reject the empty string; pinning that rule keeps a future
 // removal of min_len from silently regressing empty-name acceptance.
 
 func TestCreateRequest_DisplayNameRequired(t *testing.T) {
@@ -54,14 +54,14 @@ func TestCreateRequest_DisplayNameRequired(t *testing.T) {
 }
 
 func TestCreateRequest_DisplayNameRejectsEmpty(t *testing.T) {
-	req := &orgsv1.CreateRequest{DisplayName: proto.String("")}
+	req := orgsv1.CreateRequest_builder{DisplayName: proto.String("")}.Build()
 	if err := protovalidate.Validate(req); err == nil {
 		t.Error("expected validation error for empty display_name, got nil")
 	}
 }
 
 func TestCreateRequest_Valid(t *testing.T) {
-	req := &orgsv1.CreateRequest{DisplayName: proto.String("acme")}
+	req := orgsv1.CreateRequest_builder{DisplayName: proto.String("acme")}.Build()
 	if err := protovalidate.Validate(req); err != nil {
 		t.Errorf("expected valid, got error: %v", err)
 	}
@@ -86,10 +86,10 @@ func TestCreateRequest_ReportingTimezone(t *testing.T) {
 		{"space", proto.String("America/New York"), false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			err := protovalidate.Validate(&orgsv1.CreateRequest{
+			err := protovalidate.Validate(orgsv1.CreateRequest_builder{
 				DisplayName:       proto.String("acme"),
 				ReportingTimezone: tc.zone,
-			})
+			}.Build())
 			if (err == nil) != tc.valid {
 				t.Errorf("valid = %v, want %v: %v", err == nil, tc.valid, err)
 			}
@@ -101,10 +101,10 @@ func TestCreateRequest_ReportingTimezone(t *testing.T) {
 // min_len here too because edition 2023 "required" alone would accept "".
 
 func TestUpdateDisplayNameRequest_DisplayNameRejectsEmpty(t *testing.T) {
-	req := &orgsv1.UpdateDisplayNameRequest{
+	req := orgsv1.UpdateDisplayNameRequest_builder{
 		OrgId:       proto.String("org-1"),
 		DisplayName: proto.String(""),
-	}
+	}.Build()
 	if err := protovalidate.Validate(req); err == nil {
 		t.Error("expected validation error for empty display_name, got nil")
 	}
@@ -120,7 +120,7 @@ func TestLeaveRequest_OrgIDRequired(t *testing.T) {
 }
 
 func TestLeaveRequest_Valid(t *testing.T) {
-	req := &orgsv1.LeaveRequest{OrgId: proto.String("org-1")}
+	req := orgsv1.LeaveRequest_builder{OrgId: proto.String("org-1")}.Build()
 	if err := protovalidate.Validate(req); err != nil {
 		t.Errorf("expected valid, got error: %v", err)
 	}
@@ -131,42 +131,42 @@ func TestLeaveRequest_Valid(t *testing.T) {
 // defined_only rejects unknown enum values.
 
 func TestUpdateMemberRoleRequest_OrgIDRequired(t *testing.T) {
-	req := &orgsv1.UpdateMemberRoleRequest{
+	req := orgsv1.UpdateMemberRoleRequest_builder{
 		CustomerId: proto.String("cust-1"),
 		Role:       orgsv1.OrgRole_ORG_ROLE_ADMIN.Enum(),
-	}
+	}.Build()
 	if err := protovalidate.Validate(req); err == nil {
 		t.Error("expected validation error for missing org_id, got nil")
 	}
 }
 
 func TestUpdateMemberRoleRequest_CustomerIDRequired(t *testing.T) {
-	req := &orgsv1.UpdateMemberRoleRequest{
+	req := orgsv1.UpdateMemberRoleRequest_builder{
 		OrgId: proto.String("org-1"),
 		Role:  orgsv1.OrgRole_ORG_ROLE_ADMIN.Enum(),
-	}
+	}.Build()
 	if err := protovalidate.Validate(req); err == nil {
 		t.Error("expected validation error for missing customer_id, got nil")
 	}
 }
 
 func TestUpdateMemberRoleRequest_RoleRejectsUnspecified(t *testing.T) {
-	req := &orgsv1.UpdateMemberRoleRequest{
+	req := orgsv1.UpdateMemberRoleRequest_builder{
 		OrgId:      proto.String("org-1"),
 		CustomerId: proto.String("cust-1"),
 		Role:       orgsv1.OrgRole_ORG_ROLE_UNSPECIFIED.Enum(),
-	}
+	}.Build()
 	if err := protovalidate.Validate(req); err == nil {
 		t.Error("expected validation error for UNSPECIFIED role, got nil")
 	}
 }
 
 func TestUpdateMemberRoleRequest_Valid(t *testing.T) {
-	req := &orgsv1.UpdateMemberRoleRequest{
+	req := orgsv1.UpdateMemberRoleRequest_builder{
 		OrgId:      proto.String("org-1"),
 		CustomerId: proto.String("cust-1"),
 		Role:       orgsv1.OrgRole_ORG_ROLE_ADMIN.Enum(),
-	}
+	}.Build()
 	if err := protovalidate.Validate(req); err != nil {
 		t.Errorf("expected valid, got error: %v", err)
 	}
@@ -175,9 +175,9 @@ func TestUpdateMemberRoleRequest_Valid(t *testing.T) {
 // ResendInviteRequest: org_id + invitation_id both required.
 
 func TestResendInviteRequest_InvitationIDRequired(t *testing.T) {
-	req := &orgsv1.ResendInviteRequest{
+	req := orgsv1.ResendInviteRequest_builder{
 		OrgId: proto.String("org-1"),
-	}
+	}.Build()
 	if err := protovalidate.Validate(req); err == nil {
 		t.Error("expected validation error for missing invitation_id, got nil")
 	}
@@ -187,11 +187,11 @@ func TestResendInviteRequest_InvitationIDRequired(t *testing.T) {
 func TestSetDomainSettingsRequest_AutoJoinRoles(t *testing.T) {
 	for v := range orgsv1.OrgRole_name {
 		role := orgsv1.OrgRole(v)
-		req := &orgsv1.SetDomainSettingsRequest{
+		req := orgsv1.SetDomainSettingsRequest_builder{
 			OrgId:                proto.String("org-1"),
 			AutoJoinRole:         role.Enum(),
 			MembersCanCreateOrgs: proto.Bool(true),
-		}
+		}.Build()
 		allowed := role == orgsv1.OrgRole_ORG_ROLE_UNSPECIFIED || role == orgsv1.OrgRole_ORG_ROLE_MEMBER || role == orgsv1.OrgRole_ORG_ROLE_VIEWER
 		if err := protovalidate.Validate(req); (err == nil) != allowed {
 			t.Errorf("%s: err = %v, want allowed = %v", role, err, allowed)
@@ -200,7 +200,7 @@ func TestSetDomainSettingsRequest_AutoJoinRoles(t *testing.T) {
 }
 
 func TestSetDomainSettingsRequest_MembersCanCreateOrgsRequired(t *testing.T) {
-	req := &orgsv1.SetDomainSettingsRequest{OrgId: proto.String("org-1")}
+	req := orgsv1.SetDomainSettingsRequest_builder{OrgId: proto.String("org-1")}.Build()
 	if err := protovalidate.Validate(req); err == nil {
 		t.Error("expected validation error for missing members_can_create_orgs, got nil")
 	}
@@ -208,11 +208,11 @@ func TestSetDomainSettingsRequest_MembersCanCreateOrgsRequired(t *testing.T) {
 
 // An omitted require_sso must not read as false and silently turn Require SSO off.
 func TestUpdateDomainRequest_RequireSSORequired(t *testing.T) {
-	req := &orgsv1.UpdateDomainRequest{OrgId: proto.String("org-1"), DomainId: proto.String("d-1")}
+	req := orgsv1.UpdateDomainRequest_builder{OrgId: proto.String("org-1"), DomainId: proto.String("d-1")}.Build()
 	if err := protovalidate.Validate(req); err == nil {
 		t.Error("expected validation error for missing require_sso, got nil")
 	}
-	req.RequireSso = proto.Bool(false)
+	req.SetRequireSso(false)
 	if err := protovalidate.Validate(req); err != nil {
 		t.Errorf("explicit false: %v", err)
 	}

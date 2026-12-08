@@ -1,10 +1,16 @@
-edition = "2023";
+edition = "2024";
 package dashboard.audiences.v1;
 
 import "buf/validate/validate.proto";
 import "common/v1/filters.proto";
 import "common/v1/time.proto";
 import "google/protobuf/timestamp.proto";
+import option "google/protobuf/cpp_features.proto";
+
+option features.default_symbol_visibility = STRICT;
+option features.enforce_naming_style = STYLE2026;
+option features.(pb.cpp).string_type = STRING;
+option features.(pb.cpp).enum_name_uses_string_view = false;
 
 option go_package = "github.com/pug-sh/pug/internal/gen/proto/dashboard/audiences/v1;audiencesv1";
 
@@ -18,7 +24,7 @@ service AudiencesService {
   rpc Preview(PreviewRequest) returns (PreviewResponse);
 }
 
-message Audience {
+export message Audience {
   string id = 1;
   string name = 2;
   AudienceRuleSet rule_set = 3;
@@ -27,7 +33,7 @@ message Audience {
   google.protobuf.Timestamp update_time = 6;
 }
 
-message AudienceRuleSet {
+export message AudienceRuleSet {
   repeated AudienceRuleGroup groups = 1 [(buf.validate.field).repeated = {
     min_items: 1
     max_items: 5
@@ -36,7 +42,7 @@ message AudienceRuleSet {
   common.v1.LogicalOperator groups_operator = 2 [(buf.validate.field).enum.defined_only = true];
 }
 
-message AudienceRuleGroup {
+export message AudienceRuleGroup {
   repeated AudienceRule rules = 1 [(buf.validate.field).repeated = {
     min_items: 1
     max_items: 10
@@ -45,7 +51,7 @@ message AudienceRuleGroup {
   common.v1.LogicalOperator operator = 2 [(buf.validate.field).enum.defined_only = true];
 }
 
-message AudienceRule {
+export message AudienceRule {
   oneof condition {
     option (buf.validate.oneof).required = true;
     // A condition on the person's current profile properties.
@@ -54,7 +60,7 @@ message AudienceRule {
   }
 }
 
-message EventCountRule {
+export message EventCountRule {
   // A named event, optionally narrowed by event properties. Automatic properties
   // use keys starting with '$'. Use a profile_trait rule for profile properties.
   common.v1.EventFilter event = 1 [(buf.validate.field).required = true];
@@ -76,7 +82,7 @@ message EventCountRule {
   }
 }
 
-message CreateRequest {
+export message CreateRequest {
   string name = 1 [(buf.validate.field) = {
     required: true
     string: {
@@ -87,22 +93,22 @@ message CreateRequest {
   AudienceRuleSet rule_set = 2 [(buf.validate.field).required = true];
 }
 
-message CreateResponse {
+export message CreateResponse {
   Audience audience = 1;
 }
 
-message GetRequest {
+export message GetRequest {
   string id = 1 [(buf.validate.field) = {
     required: true
     string: {pattern: "^[0-9a-v]{20}$"}
   }];
 }
 
-message GetResponse {
+export message GetResponse {
   Audience audience = 1;
 }
 
-message ListRequest {
+export message ListRequest {
   // Defaults to 50.
   int32 page_size = 1 [(buf.validate.field).int32 = {
     gte: 0
@@ -111,12 +117,12 @@ message ListRequest {
   string page_token = 2 [(buf.validate.field).string.pattern = "^$|^[0-9a-v]{20}$"];
 }
 
-message ListResponse {
+export message ListResponse {
   repeated Audience audiences = 1;
   string next_page_token = 2;
 }
 
-message UpdateRequest {
+export message UpdateRequest {
   string id = 1 [(buf.validate.field) = {
     required: true
     string: {pattern: "^[0-9a-v]{20}$"}
@@ -136,20 +142,20 @@ message UpdateRequest {
   AudienceRuleSet rule_set = 4 [(buf.validate.field).required = true];
 }
 
-message UpdateResponse {
+export message UpdateResponse {
   Audience audience = 1;
 }
 
-message DeleteRequest {
+export message DeleteRequest {
   string id = 1 [(buf.validate.field) = {
     required: true
     string: {pattern: "^[0-9a-v]{20}$"}
   }];
 }
 
-message DeleteResponse {}
+export message DeleteResponse {}
 
-message PreviewRequest {
+export message PreviewRequest {
   oneof source {
     option (buf.validate.oneof).required = true;
     string audience_id = 1 [(buf.validate.field).string.pattern = "^[0-9a-v]{20}$"];
@@ -157,7 +163,7 @@ message PreviewRequest {
   }
 }
 
-message PreviewResponse {
+export message PreviewResponse {
   uint64 count = 1;
   // Up to 20 canonical profile IDs ordered by ID.
   repeated string profile_ids = 2;

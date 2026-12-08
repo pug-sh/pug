@@ -14,24 +14,24 @@ import (
 )
 
 func topKRequest(tk *insightsv1.TopKQuery) *insightsv1.QueryRequest {
-	return &insightsv1.QueryRequest{
-		Spec: &insightsv1.InsightQuerySpec{
+	return insightsv1.QueryRequest_builder{
+		Spec: insightsv1.InsightQuerySpec_builder{
 			InsightType: insightsv1.InsightType_INSIGHT_TYPE_TOP_K.Enum(),
 			TopK:        tk,
-		},
+		}.Build(),
 		TimeRange:   timeRange("2024-01-01T00:00:00Z", "2024-01-07T00:00:00Z"),
 		Granularity: insightsv1.Granularity_GRANULARITY_DAY.Enum(),
-	}
+	}.Build()
 }
 
 // TestBuildTopKQuery_PropertyPromoted verifies the PROPERTY-dimension shape for
 // a promoted auto property: top_vals CTE, $others collapse keyed on is_others,
 // query cache, and the default limit of 10.
 func TestBuildTopKQuery_PropertyPromoted(t *testing.T) {
-	req := topKRequest(&insightsv1.TopKQuery{
+	req := topKRequest(insightsv1.TopKQuery_builder{
 		Dimension: insightsv1.TopKQuery_DIMENSION_PROPERTY.Enum(),
 		Property:  proto.String("$browser"),
-	})
+	}.Build())
 
 	q, err := insights.BuildTopKQuery(req, "proj_123")
 	if err != nil {
@@ -44,7 +44,7 @@ func TestBuildTopKQuery_PropertyPromoted(t *testing.T) {
 		"'$others'",
 		"AS is_others",
 		"GROUP BY dim_value, is_others",
-		// Inner top_vals sort key is (Float64, String) — pins the numeric ORDER BY
+		// Inner top_vals sort key is (Float64, String): pins the numeric ORDER BY
 		// the DisableTopKDynamicFiltering-not-needed rationale in topk.go relies on.
 		"ORDER BY toFloat64(count(*)) DESC, dim_value ASC",
 		"ORDER BY is_others ASC, value DESC, dim_value ASC",
@@ -86,11 +86,11 @@ func TestBuildTopKQuery_PropertyPromoted(t *testing.T) {
 // TestBuildTopKQuery_CustomProperty verifies the map-access read for a
 // non-promoted custom property dimension and an explicit limit.
 func TestBuildTopKQuery_CustomProperty(t *testing.T) {
-	req := topKRequest(&insightsv1.TopKQuery{
+	req := topKRequest(insightsv1.TopKQuery_builder{
 		Dimension: insightsv1.TopKQuery_DIMENSION_PROPERTY.Enum(),
 		Property:  proto.String("plan"),
 		Limit:     proto.Int32(5),
-	})
+	}.Build())
 
 	q, err := insights.BuildTopKQuery(req, "proj_123")
 	if err != nil {
@@ -116,10 +116,10 @@ func TestBuildTopKQuery_CustomProperty(t *testing.T) {
 // TestBuildTopKQuery_EventKind verifies the EVENT_KIND dimension groups on the
 // kind column.
 func TestBuildTopKQuery_EventKind(t *testing.T) {
-	req := topKRequest(&insightsv1.TopKQuery{
+	req := topKRequest(insightsv1.TopKQuery_builder{
 		Dimension: insightsv1.TopKQuery_DIMENSION_EVENT_KIND.Enum(),
 		Metric:    insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS.Enum(),
-	})
+	}.Build())
 
 	q, err := insights.BuildTopKQuery(req, "proj_123")
 	if err != nil {
@@ -141,12 +141,12 @@ func TestBuildTopKQuery_EventKind(t *testing.T) {
 // is byte-identical whether the flag is unset or explicitly false.
 func TestBuildTopKQuery_OmitOthers(t *testing.T) {
 	t.Run("property_events_single_pass", func(t *testing.T) {
-		req := topKRequest(&insightsv1.TopKQuery{
+		req := topKRequest(insightsv1.TopKQuery_builder{
 			Dimension:  insightsv1.TopKQuery_DIMENSION_PROPERTY.Enum(),
 			Property:   proto.String("$browser"),
 			Limit:      proto.Int32(5),
 			OmitOthers: proto.Bool(true),
-		})
+		}.Build())
 		q, err := insights.BuildTopKQuery(req, "proj_123")
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
@@ -183,10 +183,10 @@ func TestBuildTopKQuery_OmitOthers(t *testing.T) {
 	})
 
 	t.Run("event_kind", func(t *testing.T) {
-		req := topKRequest(&insightsv1.TopKQuery{
+		req := topKRequest(insightsv1.TopKQuery_builder{
 			Dimension:  insightsv1.TopKQuery_DIMENSION_EVENT_KIND.Enum(),
 			OmitOthers: proto.Bool(true),
-		})
+		}.Build())
 		q, err := insights.BuildTopKQuery(req, "proj_123")
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
@@ -201,13 +201,13 @@ func TestBuildTopKQuery_OmitOthers(t *testing.T) {
 	})
 
 	t.Run("user_prunes_by_rn", func(t *testing.T) {
-		req := topKRequest(&insightsv1.TopKQuery{
+		req := topKRequest(insightsv1.TopKQuery_builder{
 			Dimension:      insightsv1.TopKQuery_DIMENSION_USER.Enum(),
 			Metric:         insightsv1.AggregationType_AGGREGATION_TYPE_SUM.Enum(),
 			MetricProperty: proto.String("order_amount"),
 			Limit:          proto.Int32(3),
 			OmitOthers:     proto.Bool(true),
-		})
+		}.Build())
 		q, err := insights.BuildTopKQuery(req, "proj_123")
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
@@ -246,14 +246,14 @@ func TestBuildTopKQuery_OmitOthers(t *testing.T) {
 
 	t.Run("default_path_unchanged_by_explicit_false", func(t *testing.T) {
 		// Zero-value omit_others (false) keeps the $others bucket, and an
-		// explicit false is byte-identical to leaving it unset — the
+		// explicit false is byte-identical to leaving it unset: the
 		// suppress-flag presence contract that makes every existing caller safe.
 		base := func(omit *bool) *insightsv1.TopKQuery {
-			return &insightsv1.TopKQuery{
+			return insightsv1.TopKQuery_builder{
 				Dimension:  insightsv1.TopKQuery_DIMENSION_PROPERTY.Enum(),
 				Property:   proto.String("$browser"),
 				OmitOthers: omit,
-			}
+			}.Build()
 		}
 		unset, err := insights.BuildTopKQuery(topKRequest(base(nil)), "proj_123")
 		if err != nil {
@@ -276,26 +276,26 @@ func TestBuildTopKQuery_OmitOthers(t *testing.T) {
 // top-level filter groups (including a profile-source filter) land in both the
 // top_vals CTE and the outer aggregation scan.
 func TestBuildTopKQuery_ScopeAndFiltersInBothScans(t *testing.T) {
-	req := topKRequest(&insightsv1.TopKQuery{
+	req := topKRequest(insightsv1.TopKQuery_builder{
 		Dimension: insightsv1.TopKQuery_DIMENSION_PROPERTY.Enum(),
 		Property:  proto.String("$referrer"),
-		Scope:     &commonv1.EventFilter{Kind: proto.String("page_view")},
-	})
-	req.Spec.FilterGroups = []*insightsv1.FilterGroup{{
+		Scope:     commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build(),
+	}.Build())
+	req.GetSpec().SetFilterGroups([]*insightsv1.FilterGroup{insightsv1.FilterGroup_builder{
 		Filters: []*commonv1.PropertyFilter{
-			{
+			commonv1.PropertyFilter_builder{
 				Property: proto.String("$country"),
 				Operator: commonv1.FilterOperator_FILTER_OPERATOR_EQUALS.Enum(),
 				Value:    proto.String("US"),
-			},
-			{
+			}.Build(),
+			commonv1.PropertyFilter_builder{
 				Property: proto.String("tier"),
 				Operator: commonv1.FilterOperator_FILTER_OPERATOR_EQUALS.Enum(),
 				Value:    proto.String("pro"),
 				Source:   commonv1.PropertySource_PROPERTY_SOURCE_PROFILE.Enum(),
-			},
+			}.Build(),
 		},
-	}}
+	}.Build()})
 
 	q, err := insights.BuildTopKQuery(req, "proj_123")
 	if err != nil {
@@ -312,7 +312,7 @@ func TestBuildTopKQuery_ScopeAndFiltersInBothScans(t *testing.T) {
 
 	// Args layout is [CTE scan args..., limit, outer scan args...]; the two
 	// scans share the same WHERE, so the halves around the LIMIT arg must be
-	// identical — proving scope + filters apply to both top_vals and the outer
+	// identical, proving scope + filters apply to both top_vals and the outer
 	// aggregation.
 	limitIdx := -1
 	for i, a := range args {
@@ -343,15 +343,15 @@ func TestBuildTopKQuery_ScopeAndFiltersInBothScans(t *testing.T) {
 
 // TestBuildTopKQuery_UserDimension verifies the single-pass USER shape:
 // LEFT ANY JOIN onto identity_union, e.-aliased conditions, per-user partials
-// with row_number ranking, and — critically — that events and each identity
+// with row_number ranking, and, critically, that events and each identity
 // CTE appear exactly once (a CTE referenced twice would re-execute its scan).
 // The CTE's own shape is pinned in the profiles package, next to its source.
 func TestBuildTopKQuery_UserDimension(t *testing.T) {
-	req := topKRequest(&insightsv1.TopKQuery{
+	req := topKRequest(insightsv1.TopKQuery_builder{
 		Dimension:      insightsv1.TopKQuery_DIMENSION_USER.Enum(),
 		Metric:         insightsv1.AggregationType_AGGREGATION_TYPE_SUM.Enum(),
 		MetricProperty: proto.String("order_amount"),
-	})
+	}.Build())
 
 	q, err := insights.BuildTopKQuery(req, "proj_123")
 	if err != nil {
@@ -422,11 +422,11 @@ func TestBuildTopKQuery_UserDimension(t *testing.T) {
 // not re-mergeable from per-user avgs, so the query must carry numerator and
 // non-NULL denominator separately and re-divide their sums.
 func TestBuildTopKQuery_UserAvgPartials(t *testing.T) {
-	req := topKRequest(&insightsv1.TopKQuery{
+	req := topKRequest(insightsv1.TopKQuery_builder{
 		Dimension:      insightsv1.TopKQuery_DIMENSION_USER.Enum(),
 		Metric:         insightsv1.AggregationType_AGGREGATION_TYPE_AVG.Enum(),
 		MetricProperty: proto.String("order_amount"),
-	})
+	}.Build())
 
 	q, err := insights.BuildTopKQuery(req, "proj_123")
 	if err != nil {
@@ -449,12 +449,12 @@ func TestBuildTopKQuery_UserAvgPartials(t *testing.T) {
 // CTE. A regression where topKBaseConditions drops the "e" prefix would only
 // surface in integration tests against ClickHouse otherwise.
 func TestBuildTopKQuery_UserScopeUsesAliasedColumn(t *testing.T) {
-	req := topKRequest(&insightsv1.TopKQuery{
+	req := topKRequest(insightsv1.TopKQuery_builder{
 		Dimension:      insightsv1.TopKQuery_DIMENSION_USER.Enum(),
 		Metric:         insightsv1.AggregationType_AGGREGATION_TYPE_SUM.Enum(),
 		MetricProperty: proto.String("order_amount"),
-		Scope:          &commonv1.EventFilter{Kind: proto.String("signup")},
-	})
+		Scope:          commonv1.EventFilter_builder{Kind: proto.String("signup")}.Build(),
+	}.Build())
 
 	q, err := insights.BuildTopKQuery(req, "proj_123")
 	if err != nil {
@@ -472,11 +472,11 @@ func TestBuildTopKQuery_UserScopeUsesAliasedColumn(t *testing.T) {
 // TestBuildTopKQuery_UserMinPartials pins the MIN re-merge contract: per-user
 // min(...) partial, ifNull(...,0) ranking, and ifNull(min(...),0) merge.
 func TestBuildTopKQuery_UserMinPartials(t *testing.T) {
-	req := topKRequest(&insightsv1.TopKQuery{
+	req := topKRequest(insightsv1.TopKQuery_builder{
 		Dimension:      insightsv1.TopKQuery_DIMENSION_USER.Enum(),
 		Metric:         insightsv1.AggregationType_AGGREGATION_TYPE_MIN.Enum(),
 		MetricProperty: proto.String("order_amount"),
-	})
+	}.Build())
 
 	q, err := insights.BuildTopKQuery(req, "proj_123")
 	if err != nil {
@@ -496,11 +496,11 @@ func TestBuildTopKQuery_UserMinPartials(t *testing.T) {
 // TestBuildTopKQuery_UserMaxPartials pins the MAX re-merge contract: per-user
 // max(...) partial, ifNull(...,0) ranking, and ifNull(max(...),0) merge.
 func TestBuildTopKQuery_UserMaxPartials(t *testing.T) {
-	req := topKRequest(&insightsv1.TopKQuery{
+	req := topKRequest(insightsv1.TopKQuery_builder{
 		Dimension:      insightsv1.TopKQuery_DIMENSION_USER.Enum(),
 		Metric:         insightsv1.AggregationType_AGGREGATION_TYPE_MAX.Enum(),
 		MetricProperty: proto.String("order_amount"),
-	})
+	}.Build())
 
 	q, err := insights.BuildTopKQuery(req, "proj_123")
 	if err != nil {
@@ -528,30 +528,30 @@ func TestBuildTopKQuery_Errors(t *testing.T) {
 		{name: "unspecified_dimension", tk: &insightsv1.TopKQuery{}},
 		{
 			name: "property_dimension_without_property",
-			tk: &insightsv1.TopKQuery{
+			tk: insightsv1.TopKQuery_builder{
 				Dimension: insightsv1.TopKQuery_DIMENSION_PROPERTY.Enum(),
-			},
+			}.Build(),
 		},
 		{
 			name: "user_dimension_unique_users",
-			tk: &insightsv1.TopKQuery{
+			tk: insightsv1.TopKQuery_builder{
 				Dimension: insightsv1.TopKQuery_DIMENSION_USER.Enum(),
 				Metric:    insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS.Enum(),
-			},
+			}.Build(),
 		},
 		{
 			name: "user_dimension_per_user_avg",
-			tk: &insightsv1.TopKQuery{
+			tk: insightsv1.TopKQuery_builder{
 				Dimension: insightsv1.TopKQuery_DIMENSION_USER.Enum(),
 				Metric:    insightsv1.AggregationType_AGGREGATION_TYPE_PER_USER_AVG.Enum(),
-			},
+			}.Build(),
 		},
 		{
 			name: "user_dimension_sum_without_property",
-			tk: &insightsv1.TopKQuery{
+			tk: insightsv1.TopKQuery_builder{
 				Dimension: insightsv1.TopKQuery_DIMENSION_USER.Enum(),
 				Metric:    insightsv1.AggregationType_AGGREGATION_TYPE_SUM.Enum(),
-			},
+			}.Build(),
 		},
 	}
 	for _, tt := range tests {

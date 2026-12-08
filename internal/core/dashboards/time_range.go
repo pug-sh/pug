@@ -23,25 +23,25 @@ func startOfDayIn(t time.Time, loc *time.Location) time.Time {
 
 func lastNHours(now time.Time, n int) *commonv1.TimeRange {
 	from := now.Add(-time.Duration(n) * time.Hour)
-	return &commonv1.TimeRange{
+	return commonv1.TimeRange_builder{
 		From: timestamppb.New(from),
 		To:   timestamppb.New(now),
-	}
+	}.Build()
 }
 
 // lastNDays spans the N calendar days ending today: from the start of the day
 // (N-1) days ago, to now. The span is therefore (N-1) full days plus the partial
-// current day — strictly less than N*24h — so the largest preset in each tier
+// current day (strictly less than N*24h), so the largest preset in each tier
 // (e.g. LAST_365_DAYS with GRANULARITY_DAY, LAST_14_DAYS with GRANULARITY_HOUR)
 // fits its per-granularity range cap (proto QueryRequest CEL) instead of
 // overshooting by the partial day and failing per-tile validation. It also
 // yields exactly N daily buckets rather than N+1.
 func lastNDays(now time.Time, n int, loc *time.Location) *commonv1.TimeRange {
 	from := startOfDayIn(now.AddDate(0, 0, -(n-1)), loc)
-	return &commonv1.TimeRange{
+	return commonv1.TimeRange_builder{
 		From: timestamppb.New(from),
 		To:   timestamppb.New(now),
-	}
+	}.Build()
 }
 
 // DashboardDefaultTimeRangePresetFromDB maps the stored dashboards.default_time_range

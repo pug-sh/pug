@@ -13,24 +13,24 @@ import (
 )
 
 func sessionReq(metric insightsv1.SessionMetric, kind string, breakdown string) *insightsv1.QueryRequest {
-	spec := &insightsv1.InsightQuerySpec{
+	spec := insightsv1.InsightQuerySpec_builder{
 		InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(),
-		Session: &insightsv1.SessionQuery{
+		Session: insightsv1.SessionQuery_builder{
 			Metric: metric.Enum(),
-			Scope:  &commonv1.EventFilter{Kind: proto.String(kind)},
-		},
-	}
+			Scope:  commonv1.EventFilter_builder{Kind: proto.String(kind)}.Build(),
+		}.Build(),
+	}.Build()
 	if breakdown != "" {
-		spec.Breakdowns = []*insightsv1.Breakdown{{Property: proto.String(breakdown)}}
+		spec.SetBreakdowns([]*insightsv1.Breakdown{insightsv1.Breakdown_builder{Property: proto.String(breakdown)}.Build()})
 	}
-	return &insightsv1.QueryRequest{
+	return insightsv1.QueryRequest_builder{
 		Spec: spec,
-		TimeRange: &commonv1.TimeRange{
+		TimeRange: commonv1.TimeRange_builder{
 			From: timestamppb.New(time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)),
 			To:   timestamppb.New(time.Date(2024, 1, 8, 0, 0, 0, 0, time.UTC)),
-		},
+		}.Build(),
 		Granularity: insightsv1.Granularity_GRANULARITY_DAY.Enum(),
-	}
+	}.Build()
 }
 
 func TestBuildSessionTrendsQuery_EntryPageRaw(t *testing.T) {
@@ -57,7 +57,7 @@ func TestBuildSessionTrendsQuery_EntryPageRaw(t *testing.T) {
 
 func TestBuildSessionSegmentationQuery_AvgDurationRaw(t *testing.T) {
 	req := sessionReq(insightsv1.SessionMetric_SESSION_METRIC_AVG_DURATION, "", "")
-	req.Spec.InsightType = insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION.Enum()
+	req.GetSpec().SetInsightType(insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION)
 	q, err := BuildSessionSegmentationQuery(req, "proj_123")
 	if err != nil {
 		t.Fatalf("BuildSessionSegmentationQuery: %v", err)
@@ -89,9 +89,9 @@ func TestSessionExecution_ReadsEvents(t *testing.T) {
 		t.Errorf("session trends must read events, usedRollup=%v\nSQL:\n%s", usedRollup, trends.SQL())
 	}
 
-	req.Spec.InsightType = insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION.Enum()
-	req.Spec.Session.Metric = insightsv1.SessionMetric_SESSION_METRIC_SESSIONS.Enum()
-	req.Spec.Breakdowns = nil
+	req.GetSpec().SetInsightType(insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION)
+	req.GetSpec().GetSession().SetMetric(insightsv1.SessionMetric_SESSION_METRIC_SESSIONS)
+	req.GetSpec().SetBreakdowns(nil)
 	seg, usedRollup, err := segmentationQueryForExecution(req, "proj_123", time.Now())
 	if err != nil {
 		t.Fatalf("segmentationQueryForExecution: %v", err)
@@ -103,7 +103,7 @@ func TestSessionExecution_ReadsEvents(t *testing.T) {
 
 func TestSessionTrendsExecution_BucketsInRequestedZone(t *testing.T) {
 	req := sessionReq(insightsv1.SessionMetric_SESSION_METRIC_ENTRY, "page_view", "$url")
-	req.Timezone = proto.String("Asia/Kolkata")
+	req.SetTimezone("Asia/Kolkata")
 	q, _, err := trendsQueryForExecution(req, "proj_123", time.Now())
 	if err != nil {
 		t.Fatalf("trendsQueryForExecution: %v", err)

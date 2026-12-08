@@ -36,7 +36,7 @@ func TestSetPasswordHandler(t *testing.T) {
 
 	srv := NewServer(corecustomers.NewService(db.PgW))
 	authedCtx := ctxWithCustomer(&rpc.Principal{Customer: &custRow})
-	if _, err := srv.SetPassword(authedCtx, connect.NewRequest(&customersv1.SetPasswordRequest{Password: proto.String("a-new-password")})); err != nil {
+	if _, err := srv.SetPassword(authedCtx, connect.NewRequest(customersv1.SetPasswordRequest_builder{Password: proto.String("a-new-password")}.Build())); err != nil {
 		t.Fatalf("SetPassword: %v", err)
 	}
 
@@ -48,8 +48,8 @@ func TestSetPasswordHandler(t *testing.T) {
 		t.Fatal("expected password_hash to be set after SetPassword")
 	}
 
-	// No principal → Unauthenticated.
-	_, err = srv.SetPassword(context.Background(), connect.NewRequest(&customersv1.SetPasswordRequest{Password: proto.String("x")}))
+	// No principal gives Unauthenticated.
+	_, err = srv.SetPassword(context.Background(), connect.NewRequest(customersv1.SetPasswordRequest_builder{Password: proto.String("x")}.Build()))
 	wantUnauthenticated(t, err)
 }
 
@@ -87,7 +87,7 @@ func TestSetPasswordHandlerSSORequired(t *testing.T) {
 	}
 
 	srv := NewServer(corecustomers.NewService(db.PgW))
-	_, err = srv.SetPassword(ctxWithCustomer(&rpc.Principal{Customer: &bob}), connect.NewRequest(&customersv1.SetPasswordRequest{Password: proto.String("a-new-password")}))
+	_, err = srv.SetPassword(ctxWithCustomer(&rpc.Principal{Customer: &bob}), connect.NewRequest(customersv1.SetPasswordRequest_builder{Password: proto.String("a-new-password")}.Build()))
 	ae, ok := errors.AsType[*apperr.Error](err)
 	if !ok || ae.Code() != connect.CodeFailedPrecondition || ae.Reason() != apperr.ReasonSSORequired {
 		t.Fatalf("err = %v, want FailedPrecondition / SSO_REQUIRED", err)

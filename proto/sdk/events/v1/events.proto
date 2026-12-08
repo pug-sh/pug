@@ -1,9 +1,15 @@
-edition = "2023";
+edition = "2024";
 package sdk.events.v1;
 
 import "buf/validate/validate.proto";
 import "common/v1/property_value.proto";
 import "google/protobuf/timestamp.proto";
+import option "google/protobuf/cpp_features.proto";
+
+option features.default_symbol_visibility = STRICT;
+option features.enforce_naming_style = STYLE2026;
+option features.(pb.cpp).string_type = STRING;
+option features.(pb.cpp).enum_name_uses_string_view = false;
 
 option go_package = "github.com/pug-sh/pug/internal/gen/proto/sdk/events/v1;eventsv1";
 
@@ -11,7 +17,7 @@ service EventsService {
   rpc BatchCreate(BatchCreateRequest) returns (BatchCreateResponse);
 }
 
-message BatchCreateRequest {
+export message BatchCreateRequest {
   // BatchCreate validates each event on its own, as an IncomingEvent, so an
   // event that breaks a rule, or repeats an earlier kept event's event_id, is
   // dropped as invalid_event and the rest are kept.
@@ -21,7 +27,7 @@ message BatchCreateRequest {
   }];
 }
 
-message BatchCreateResponse {
+export message BatchCreateResponse {
   uint32 accepted = 1;
 
   // Events the server refused to ingest; accepted + dropped equals the number
@@ -43,7 +49,7 @@ message BatchCreateResponse {
   repeated InvalidEvent invalid_events = 4;
 }
 
-message InvalidEvent {
+export message InvalidEvent {
   // Position in BatchCreateRequest.events, counting from 0.
   uint32 index = 1;
   // The rules it broke, e.g. "event.kind: does not match regex pattern `^[a-zA-Z0-9_.-]+$`".
@@ -55,7 +61,7 @@ message InvalidEvent {
 // that hold only at the SDK boundary, since the server fills a cookieless or
 // crawler_request event's identity, with 'cookieless-' or 'crawler-' ids,
 // before the EventBatch envelope re-validates it.
-message IncomingEvent {
+export message IncomingEvent {
   Event event = 1 [
     (buf.validate.field).required = true,
     (buf.validate.field).cel = {
@@ -92,7 +98,7 @@ message IncomingEvent {
 }
 
 // The requester a customer's server saw. The server checks it and drops it.
-message Client {
+export message Client {
   // Empty when the caller doesn't know it.
   string ip = 1 [(buf.validate.field).cel = {
     id: "client.ip"
@@ -108,7 +114,7 @@ message Client {
   ];
 }
 
-message Event {
+export message Event {
   option (buf.validate.message).cel = {
     id: "event.auto_properties_dollar_prefix"
     message: "auto_properties keys must start with '$'"
@@ -158,7 +164,7 @@ message Event {
   Client client = 9;
 }
 
-message EventBatch {
+export message EventBatch {
   repeated Event events = 1;
   string project_id = 2 [
     (buf.validate.field).required = true,

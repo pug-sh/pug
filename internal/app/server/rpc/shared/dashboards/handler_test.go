@@ -30,27 +30,27 @@ import (
 )
 
 func topKSpec() *insightsv1.InsightQuerySpec {
-	return &insightsv1.InsightQuerySpec{
+	return insightsv1.InsightQuerySpec_builder{
 		InsightType: insightsv1.InsightType_INSIGHT_TYPE_TOP_K.Enum(),
-		TopK: &insightsv1.TopKQuery{
+		TopK: insightsv1.TopKQuery_builder{
 			Dimension: insightsv1.TopKQuery_DIMENSION_PROPERTY.Enum(),
 			Property:  proto.String("page"),
-			Scope:     &commonv1.EventFilter{Kind: proto.String("page_view")},
+			Scope:     commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build(),
 			Metric:    insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum(),
 			Limit:     proto.Int32(10),
-		},
-	}
+		}.Build(),
+	}.Build()
 }
 
 func funnelSpec() *insightsv1.InsightQuerySpec {
-	return &insightsv1.InsightQuerySpec{
+	return insightsv1.InsightQuerySpec_builder{
 		InsightType: insightsv1.InsightType_INSIGHT_TYPE_FUNNEL.Enum(),
 		Events: []*insightsv1.EventQuery{
-			{Event: &commonv1.EventFilter{Kind: proto.String("page_view")}},
-			{Event: &commonv1.EventFilter{Kind: proto.String("purchase")}},
+			insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build()}.Build(),
+			insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("purchase")}.Build()}.Build(),
 		},
 		ConversionWindow: durationpb.New(24 * time.Hour),
-	}
+	}.Build()
 }
 
 type fixture struct {
@@ -97,7 +97,7 @@ func (f *fixture) upsert(t *testing.T, ctx context.Context, req *shareddashboard
 
 func (f *fixture) get(t *testing.T, ctx context.Context, id string) *shareddashboardsv1.Dashboard {
 	t.Helper()
-	resp, err := f.srv.Get(ctx, connect.NewRequest(&shareddashboardsv1.GetRequest{Id: proto.String(id)}))
+	resp, err := f.srv.Get(ctx, connect.NewRequest(shareddashboardsv1.GetRequest_builder{Id: proto.String(id)}.Build()))
 	if err != nil {
 		t.Fatalf("Get: %v", err)
 	}
@@ -112,14 +112,14 @@ func wantRefused(t *testing.T, err error, code connect.Code, reason apperr.Reaso
 }
 
 func tile(id, name string) *shareddashboardsv1.Tile {
-	return &shareddashboardsv1.Tile{Id: proto.String(id), DisplayName: proto.String(name), Description: proto.String("")}
+	return shareddashboardsv1.Tile_builder{Id: proto.String(id), DisplayName: proto.String(name), Description: proto.String("")}.Build()
 }
 
 func TestRPCsNeedAProject(t *testing.T) {
 	s := NewServer(nil, "")
 	ctx := context.Background()
 	_, listErr := s.List(ctx, connect.NewRequest(&shareddashboardsv1.ListRequest{}))
-	_, getErr := s.Get(ctx, connect.NewRequest(&shareddashboardsv1.GetRequest{Id: proto.String("d")}))
+	_, getErr := s.Get(ctx, connect.NewRequest(shareddashboardsv1.GetRequest_builder{Id: proto.String("d")}.Build()))
 	_, upsertErr := s.Upsert(ctx, connect.NewRequest(&shareddashboardsv1.UpsertRequest{}))
 	for _, err := range []error{listErr, getErr, upsertErr} {
 		wantRefused(t, err, connect.CodeUnauthenticated, apperr.ReasonUnauthenticated)
@@ -130,17 +130,17 @@ func TestCreateThenGet(t *testing.T) {
 	f := newFixture(t, "https://app.example/")
 	ctx, projectID := f.newProject(t)
 
-	created := f.upsert(t, ctx, &shareddashboardsv1.UpsertRequest{
+	created := f.upsert(t, ctx, shareddashboardsv1.UpsertRequest_builder{
 		DisplayName:      proto.String("Growth"),
 		Description:      proto.String("Weekly numbers"),
 		DefaultTimeRange: commonv1.TimeRangePreset_TIME_RANGE_PRESET_LAST_7_DAYS.Enum(),
 		Tiles: []*shareddashboardsv1.Tile{
-			{DisplayName: proto.String("Signups"), Spec: trendsSpec("signup"), Chart: shareddashboardsv1.Chart_CHART_BAR.Enum(), Position: pos(6, 0, 6, 22)},
-			{DisplayName: proto.String("Top pages"), Spec: topKSpec()},
-			{DisplayName: proto.String("Checkout"), Spec: funnelSpec()},
+			shareddashboardsv1.Tile_builder{DisplayName: proto.String("Signups"), Spec: trendsSpec("signup"), Chart: shareddashboardsv1.Chart_CHART_BAR.Enum(), Position: pos(6, 0, 6, 22)}.Build(),
+			shareddashboardsv1.Tile_builder{DisplayName: proto.String("Top pages"), Spec: topKSpec()}.Build(),
+			shareddashboardsv1.Tile_builder{DisplayName: proto.String("Checkout"), Spec: funnelSpec()}.Build(),
 			markdownTile("Notes"),
 		},
-	})
+	}.Build())
 	id, ids := created.GetId(), created.GetTileIds()
 	if want := "https://app.example/p/" + projectID + "/dashboards/" + id; created.GetUrl() != want {
 		t.Errorf("url = %q, want %q", created.GetUrl(), want)
@@ -160,10 +160,16 @@ func TestCreateThenGet(t *testing.T) {
 
 	// The call placed Signups; the rest go below it, a row at a time.
 	signups, topK, checkout, notes := tile(ids[0], "Signups"), tile(ids[1], "Top pages"), tile(ids[2], "Checkout"), tile(ids[3], "")
-	signups.Spec, signups.Chart, signups.Position = trendsSpec("signup"), shareddashboardsv1.Chart_CHART_BAR.Enum(), pos(6, 0, 6, 22)
-	topK.Spec, topK.Chart, topK.Position = topKSpec(), shareddashboardsv1.Chart_CHART_TABLE.Enum(), pos(0, 22, 6, 24)
-	checkout.Spec, checkout.Position = funnelSpec(), pos(0, 46, 12, 26)
-	notes.Markdown, notes.Position = proto.String("Notes"), pos(0, 72, 4, 16)
+	signups.SetSpec(trendsSpec("signup"))
+	signups.SetChart(shareddashboardsv1.Chart_CHART_BAR)
+	signups.SetPosition(pos(6, 0, 6, 22))
+	topK.SetSpec(topKSpec())
+	topK.SetChart(shareddashboardsv1.Chart_CHART_TABLE)
+	topK.SetPosition(pos(0, 22, 6, 24))
+	checkout.SetSpec(funnelSpec())
+	checkout.SetPosition(pos(0, 46, 12, 26))
+	notes.SetMarkdown("Notes")
+	notes.SetPosition(pos(0, 72, 4, 16))
 	want := map[string]*shareddashboardsv1.Tile{ids[0]: signups, ids[1]: topK, ids[2]: checkout, ids[3]: notes}
 	if len(got.GetTiles()) != len(want) {
 		t.Fatalf("got %d tiles, want %d", len(got.GetTiles()), len(want))
@@ -178,28 +184,28 @@ func TestCreateThenGet(t *testing.T) {
 func TestEditKeepsWhatItDoesNotName(t *testing.T) {
 	f := newFixture(t, "")
 	ctx, _ := f.newProject(t)
-	created := f.upsert(t, ctx, &shareddashboardsv1.UpsertRequest{
+	created := f.upsert(t, ctx, shareddashboardsv1.UpsertRequest_builder{
 		DisplayName:      proto.String("Growth"),
 		DefaultTimeRange: commonv1.TimeRangePreset_TIME_RANGE_PRESET_LAST_7_DAYS.Enum(),
 		Tiles: []*shareddashboardsv1.Tile{
-			{DisplayName: proto.String("Signups"), Spec: trendsSpec("signup"), Chart: shareddashboardsv1.Chart_CHART_AREA.Enum(), Position: pos(0, 0, 6, 22)},
-			{DisplayName: proto.String("Notes"), Markdown: proto.String("Old"), Position: pos(6, 0, 4, 16)},
-			{DisplayName: proto.String("Gone"), Markdown: proto.String("Bye"), Position: pos(0, 22, 4, 16)},
+			shareddashboardsv1.Tile_builder{DisplayName: proto.String("Signups"), Spec: trendsSpec("signup"), Chart: shareddashboardsv1.Chart_CHART_AREA.Enum(), Position: pos(0, 0, 6, 22)}.Build(),
+			shareddashboardsv1.Tile_builder{DisplayName: proto.String("Notes"), Markdown: proto.String("Old"), Position: pos(6, 0, 4, 16)}.Build(),
+			shareddashboardsv1.Tile_builder{DisplayName: proto.String("Gone"), Markdown: proto.String("Bye"), Position: pos(0, 22, 4, 16)}.Build(),
 		},
-	})
+	}.Build())
 	ids := created.GetTileIds()
 
-	edited := f.upsert(t, ctx, &shareddashboardsv1.UpsertRequest{
+	edited := f.upsert(t, ctx, shareddashboardsv1.UpsertRequest_builder{
 		Id:               proto.String(created.GetId()),
 		UpdateTime:       created.GetUpdateTime(),
 		Description:      proto.String("Now with notes"),
 		DefaultTimeRange: commonv1.TimeRangePreset_TIME_RANGE_PRESET_UNSPECIFIED.Enum(),
 		Tiles: []*shareddashboardsv1.Tile{
-			{Id: proto.String(ids[1]), Markdown: proto.String("New")},
-			{DisplayName: proto.String("Added"), Markdown: proto.String("Hi")},
+			shareddashboardsv1.Tile_builder{Id: proto.String(ids[1]), Markdown: proto.String("New")}.Build(),
+			shareddashboardsv1.Tile_builder{DisplayName: proto.String("Added"), Markdown: proto.String("Hi")}.Build(),
 		},
 		Remove: []string{ids[2]},
-	})
+	}.Build())
 	if len(edited.GetTileIds()) != 2 || edited.GetTileIds()[0] != ids[1] {
 		t.Fatalf("tile_ids = %v, want [%s, <new>]", edited.GetTileIds(), ids[1])
 	}
@@ -211,9 +217,13 @@ func TestEditKeepsWhatItDoesNotName(t *testing.T) {
 		t.Errorf("dashboard = %v", got)
 	}
 	signups, notes, added := tile(ids[0], "Signups"), tile(ids[1], "Notes"), tile(edited.GetTileIds()[1], "Added")
-	signups.Spec, signups.Chart, signups.Position = trendsSpec("signup"), shareddashboardsv1.Chart_CHART_AREA.Enum(), pos(0, 0, 6, 22)
-	notes.Markdown, notes.Position = proto.String("New"), pos(6, 0, 4, 16)
-	added.Markdown, added.Position = proto.String("Hi"), pos(0, 22, 4, 16)
+	signups.SetSpec(trendsSpec("signup"))
+	signups.SetChart(shareddashboardsv1.Chart_CHART_AREA)
+	signups.SetPosition(pos(0, 0, 6, 22))
+	notes.SetMarkdown("New")
+	notes.SetPosition(pos(6, 0, 4, 16))
+	added.SetMarkdown("Hi")
+	added.SetPosition(pos(0, 22, 4, 16))
 	want := map[string]*shareddashboardsv1.Tile{signups.GetId(): signups, notes.GetId(): notes, added.GetId(): added}
 	if len(got.GetTiles()) != len(want) {
 		t.Fatalf("got %d tiles, want %d", len(got.GetTiles()), len(want))
@@ -225,32 +235,32 @@ func TestEditKeepsWhatItDoesNotName(t *testing.T) {
 	}
 
 	// The update_time an edit returns is good for the next one.
-	f.upsert(t, ctx, &shareddashboardsv1.UpsertRequest{
+	f.upsert(t, ctx, shareddashboardsv1.UpsertRequest_builder{
 		Id:          proto.String(created.GetId()),
 		UpdateTime:  edited.GetUpdateTime(),
 		DisplayName: proto.String("Growth, renamed"),
-	})
+	}.Build())
 }
 
 func TestUpsertRefusals(t *testing.T) {
 	f := newFixture(t, "")
 	ctx, _ := f.newProject(t)
-	created := f.upsert(t, ctx, &shareddashboardsv1.UpsertRequest{
+	created := f.upsert(t, ctx, shareddashboardsv1.UpsertRequest_builder{
 		DisplayName: proto.String("Growth"),
 		Tiles: []*shareddashboardsv1.Tile{
-			{DisplayName: proto.String("Signups"), Spec: trendsSpec("signup"), Position: pos(0, 0, 6, 22)},
-			{DisplayName: proto.String("Checkout"), Spec: funnelSpec(), Position: pos(6, 0, 6, 26)},
-			{DisplayName: proto.String("Notes"), Markdown: proto.String("Notes"), Position: pos(0, 22, 4, 16)},
+			shareddashboardsv1.Tile_builder{DisplayName: proto.String("Signups"), Spec: trendsSpec("signup"), Position: pos(0, 0, 6, 22)}.Build(),
+			shareddashboardsv1.Tile_builder{DisplayName: proto.String("Checkout"), Spec: funnelSpec(), Position: pos(6, 0, 6, 26)}.Build(),
+			shareddashboardsv1.Tile_builder{DisplayName: proto.String("Notes"), Markdown: proto.String("Notes"), Position: pos(0, 22, 4, 16)}.Build(),
 		},
-	})
+	}.Build())
 	signups, checkout, notes := created.GetTileIds()[0], created.GetTileIds()[1], created.GetTileIds()[2]
 	edit := func(change func(*shareddashboardsv1.UpsertRequest)) *shareddashboardsv1.UpsertRequest {
-		req := &shareddashboardsv1.UpsertRequest{Id: proto.String(created.GetId()), UpdateTime: created.GetUpdateTime()}
+		req := shareddashboardsv1.UpsertRequest_builder{Id: proto.String(created.GetId()), UpdateTime: created.GetUpdateTime()}.Build()
 		change(req)
 		return req
 	}
 	tiles := func(tiles ...*shareddashboardsv1.Tile) func(*shareddashboardsv1.UpsertRequest) {
-		return func(r *shareddashboardsv1.UpsertRequest) { r.Tiles = tiles }
+		return func(r *shareddashboardsv1.UpsertRequest) { r.SetTiles(tiles) }
 	}
 	bar := shareddashboardsv1.Chart_CHART_BAR.Enum()
 
@@ -261,36 +271,36 @@ func TestUpsertRefusals(t *testing.T) {
 		reason apperr.Reason
 	}{
 		{"stale update_time", edit(func(r *shareddashboardsv1.UpsertRequest) {
-			r.UpdateTime = timestamppb.New(created.GetUpdateTime().AsTime().Add(-time.Millisecond))
+			r.SetUpdateTime(timestamppb.New(created.GetUpdateTime().AsTime().Add(-time.Millisecond)))
 		}), connect.CodeFailedPrecondition, apperr.ReasonDashboardChanged},
-		{"unknown dashboard", edit(func(r *shareddashboardsv1.UpsertRequest) { r.Id = proto.String(xid.New().String()) }),
+		{"unknown dashboard", edit(func(r *shareddashboardsv1.UpsertRequest) { r.SetId(xid.New().String()) }),
 			connect.CodeNotFound, apperr.ReasonDashboardNotFound},
-		{"unknown tile", edit(tiles(&shareddashboardsv1.Tile{Id: proto.String("nope"), DisplayName: proto.String("x")})),
+		{"unknown tile", edit(tiles(shareddashboardsv1.Tile_builder{Id: proto.String("nope"), DisplayName: proto.String("x")}.Build())),
 			connect.CodeNotFound, apperr.ReasonDashboardTileNotFound},
-		{"unknown tile in remove", edit(func(r *shareddashboardsv1.UpsertRequest) { r.Remove = []string{"nope"} }),
+		{"unknown tile in remove", edit(func(r *shareddashboardsv1.UpsertRequest) { r.SetRemove([]string{"nope"}) }),
 			connect.CodeNotFound, apperr.ReasonDashboardTileNotFound},
-		{"markdown on an insight tile", edit(tiles(&shareddashboardsv1.Tile{Id: proto.String(signups), Markdown: proto.String("x")})),
+		{"markdown on an insight tile", edit(tiles(shareddashboardsv1.Tile_builder{Id: proto.String(signups), Markdown: proto.String("x")}.Build())),
 			connect.CodeInvalidArgument, apperr.ReasonInvalidTileContent},
-		{"spec on a markdown tile", edit(tiles(&shareddashboardsv1.Tile{Id: proto.String(notes), Spec: trendsSpec("signup")})),
+		{"spec on a markdown tile", edit(tiles(shareddashboardsv1.Tile_builder{Id: proto.String(notes), Spec: trendsSpec("signup")}.Build())),
 			connect.CodeInvalidArgument, apperr.ReasonInvalidTileContent},
-		{"chart on a funnel", edit(tiles(&shareddashboardsv1.Tile{Id: proto.String(checkout), Chart: bar})),
+		{"chart on a funnel", edit(tiles(shareddashboardsv1.Tile_builder{Id: proto.String(checkout), Chart: bar}.Build())),
 			connect.CodeInvalidArgument, apperr.ReasonInvalidTileContent},
-		{"chart on a new funnel", edit(tiles(&shareddashboardsv1.Tile{Spec: funnelSpec(), Chart: bar})),
+		{"chart on a new funnel", edit(tiles(shareddashboardsv1.Tile_builder{Spec: funnelSpec(), Chart: bar}.Build())),
 			connect.CodeInvalidArgument, apperr.ReasonInvalidTileContent},
-		{"chart on markdown", edit(tiles(&shareddashboardsv1.Tile{Id: proto.String(notes), Chart: bar})),
+		{"chart on markdown", edit(tiles(shareddashboardsv1.Tile_builder{Id: proto.String(notes), Chart: bar}.Build())),
 			connect.CodeInvalidArgument, apperr.ReasonInvalidTileContent},
-		{"new tile over another", edit(tiles(&shareddashboardsv1.Tile{Markdown: proto.String("x"), Position: pos(2, 10, 4, 16)})),
+		{"new tile over another", edit(tiles(shareddashboardsv1.Tile_builder{Markdown: proto.String("x"), Position: pos(2, 10, 4, 16)}.Build())),
 			connect.CodeInvalidArgument, apperr.ReasonInvalidTilePosition},
-		{"tile moved over another", edit(tiles(&shareddashboardsv1.Tile{Id: proto.String(notes), Position: pos(4, 20, 4, 16)})),
+		{"tile moved over another", edit(tiles(shareddashboardsv1.Tile_builder{Id: proto.String(notes), Position: pos(4, 20, 4, 16)}.Build())),
 			connect.CodeInvalidArgument, apperr.ReasonInvalidTilePosition},
-		{"insight tile under 15 rows", edit(tiles(&shareddashboardsv1.Tile{Id: proto.String(signups), Position: pos(0, 0, 6, 14)})),
+		{"insight tile under 15 rows", edit(tiles(shareddashboardsv1.Tile_builder{Id: proto.String(signups), Position: pos(0, 0, 6, 14)}.Build())),
 			connect.CodeInvalidArgument, apperr.ReasonInvalidTilePosition},
-		{"markdown tile under 9 rows", edit(tiles(&shareddashboardsv1.Tile{Id: proto.String(notes), Position: pos(0, 22, 4, 8)})),
+		{"markdown tile under 9 rows", edit(tiles(shareddashboardsv1.Tile_builder{Id: proto.String(notes), Position: pos(0, 22, 4, 8)}.Build())),
 			connect.CodeInvalidArgument, apperr.ReasonInvalidTilePosition},
-		{"tile name taken, ignoring case", edit(tiles(&shareddashboardsv1.Tile{DisplayName: proto.String("signups"), Markdown: proto.String("x")})),
+		{"tile name taken, ignoring case", edit(tiles(shareddashboardsv1.Tile_builder{DisplayName: proto.String("signups"), Markdown: proto.String("x")}.Build())),
 			connect.CodeAlreadyExists, apperr.ReasonDashboardTileNameConflict},
 		{"window too wide for minute buckets", edit(func(r *shareddashboardsv1.UpsertRequest) {
-			r.DefaultGranularity = insightsv1.Granularity_GRANULARITY_MINUTE.Enum()
+			r.SetDefaultGranularity(insightsv1.Granularity_GRANULARITY_MINUTE)
 		}), connect.CodeInvalidArgument, apperr.ReasonInvalidInsightQuery},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -299,7 +309,7 @@ func TestUpsertRefusals(t *testing.T) {
 		})
 	}
 
-	_, err := f.srv.Upsert(ctx, connect.NewRequest(edit(func(r *shareddashboardsv1.UpsertRequest) { r.Remove = []string{signups, "nope"} })))
+	_, err := f.srv.Upsert(ctx, connect.NewRequest(edit(func(r *shareddashboardsv1.UpsertRequest) { r.SetRemove([]string{signups, "nope"}) })))
 	named := &errdetails.ResourceInfo{ResourceType: "dashboard_tile", ResourceName: "nope"}
 	if ae, ok := errors.AsType[*apperr.Error](err); !ok || !slices.ContainsFunc(ae.Details(), func(d proto.Message) bool { return proto.Equal(d, named) }) {
 		t.Errorf("unknown tile = %v, want it named in a ResourceInfo", err)
@@ -319,30 +329,30 @@ func TestTileLimitAfterMerge(t *testing.T) {
 	for i := range full {
 		full[i] = markdownTile("Note")
 	}
-	created := f.upsert(t, ctx, &shareddashboardsv1.UpsertRequest{DisplayName: proto.String("Full"), Tiles: full})
+	created := f.upsert(t, ctx, shareddashboardsv1.UpsertRequest_builder{DisplayName: proto.String("Full"), Tiles: full}.Build())
 
-	_, err := f.srv.Upsert(ctx, connect.NewRequest(&shareddashboardsv1.UpsertRequest{
+	_, err := f.srv.Upsert(ctx, connect.NewRequest(shareddashboardsv1.UpsertRequest_builder{
 		Id:         proto.String(created.GetId()),
 		UpdateTime: created.GetUpdateTime(),
 		Tiles:      []*shareddashboardsv1.Tile{markdownTile("One more")},
-	}))
+	}.Build()))
 	wantRefused(t, err, connect.CodeInvalidArgument, apperr.ReasonDashboardTileLimit)
 
-	f.upsert(t, ctx, &shareddashboardsv1.UpsertRequest{
+	f.upsert(t, ctx, shareddashboardsv1.UpsertRequest_builder{
 		Id:         proto.String(created.GetId()),
 		UpdateTime: created.GetUpdateTime(),
 		Tiles:      []*shareddashboardsv1.Tile{markdownTile("One more")},
 		Remove:     []string{created.GetTileIds()[0]},
-	})
+	}.Build())
 }
 
 func TestSharedDashboard(t *testing.T) {
 	f := newFixture(t, "")
 	ctx, projectID := f.newProject(t)
-	created := f.upsert(t, ctx, &shareddashboardsv1.UpsertRequest{
+	created := f.upsert(t, ctx, shareddashboardsv1.UpsertRequest_builder{
 		DisplayName: proto.String("Public"),
 		Tiles:       []*shareddashboardsv1.Tile{markdownTile("Hello")},
-	})
+	}.Build())
 	shared, err := f.svc.UpdateDashboard(context.Background(), projectID, created.GetId(), coredashboards.UpdateDashboardInput{
 		DisplayName: "Public",
 		IsPublic:    proto.Bool(true),
@@ -351,7 +361,7 @@ func TestSharedDashboard(t *testing.T) {
 		t.Fatalf("UpdateDashboard: %v, share %v", err, shared.Share)
 	}
 
-	resp, err := f.srv.Get(ctx, connect.NewRequest(&shareddashboardsv1.GetRequest{Id: proto.String(created.GetId())}))
+	resp, err := f.srv.Get(ctx, connect.NewRequest(shareddashboardsv1.GetRequest_builder{Id: proto.String(created.GetId())}.Build()))
 	if err != nil {
 		t.Fatalf("Get: %v", err)
 	}
@@ -371,35 +381,35 @@ func TestSharedDashboard(t *testing.T) {
 		t.Errorf("List = %v, %v; want the dashboard, shared", list, err)
 	}
 
-	_, err = f.srv.Upsert(ctx, connect.NewRequest(&shareddashboardsv1.UpsertRequest{
+	_, err = f.srv.Upsert(ctx, connect.NewRequest(shareddashboardsv1.UpsertRequest_builder{
 		Id:          proto.String(created.GetId()),
 		UpdateTime:  resp.Msg.GetDashboard().GetUpdateTime(),
 		DisplayName: proto.String("Renamed"),
-	}))
+	}.Build()))
 	wantRefused(t, err, connect.CodeFailedPrecondition, apperr.ReasonDashboardShared)
 }
 
 func TestList(t *testing.T) {
 	f := newFixture(t, "")
 	ctx, _ := f.newProject(t)
-	created := f.upsert(t, ctx, &shareddashboardsv1.UpsertRequest{
+	created := f.upsert(t, ctx, shareddashboardsv1.UpsertRequest_builder{
 		DisplayName: proto.String("Growth"),
 		Description: proto.String("Weekly numbers"),
 		Tiles:       []*shareddashboardsv1.Tile{markdownTile("One"), markdownTile("Two")},
-	})
+	}.Build())
 
 	resp, err := f.srv.List(ctx, connect.NewRequest(&shareddashboardsv1.ListRequest{}))
 	if err != nil {
 		t.Fatalf("List: %v", err)
 	}
-	want := &shareddashboardsv1.DashboardSummary{
+	want := shareddashboardsv1.DashboardSummary_builder{
 		Id:          proto.String(created.GetId()),
 		DisplayName: proto.String("Growth"),
 		Description: proto.String("Weekly numbers"),
 		TileCount:   proto.Int32(2),
 		Shared:      proto.Bool(false),
 		UpdateTime:  created.GetUpdateTime(),
-	}
+	}.Build()
 	if got := resp.Msg.GetDashboards(); len(got) != 1 || !proto.Equal(got[0], want) {
 		t.Errorf("List = %v, want [%v]", got, want)
 	}
@@ -410,15 +420,15 @@ func TestOtherProjectsDashboardsAreNotFound(t *testing.T) {
 	f := newFixture(t, "")
 	ours, _ := f.newProject(t)
 	theirs, _ := f.newProject(t)
-	created := f.upsert(t, theirs, &shareddashboardsv1.UpsertRequest{DisplayName: proto.String("Theirs")})
+	created := f.upsert(t, theirs, shareddashboardsv1.UpsertRequest_builder{DisplayName: proto.String("Theirs")}.Build())
 
-	_, err := f.srv.Get(ours, connect.NewRequest(&shareddashboardsv1.GetRequest{Id: proto.String(created.GetId())}))
+	_, err := f.srv.Get(ours, connect.NewRequest(shareddashboardsv1.GetRequest_builder{Id: proto.String(created.GetId())}.Build()))
 	wantRefused(t, err, connect.CodeNotFound, apperr.ReasonDashboardNotFound)
-	_, err = f.srv.Upsert(ours, connect.NewRequest(&shareddashboardsv1.UpsertRequest{
+	_, err = f.srv.Upsert(ours, connect.NewRequest(shareddashboardsv1.UpsertRequest_builder{
 		Id:          proto.String(created.GetId()),
 		UpdateTime:  created.GetUpdateTime(),
 		DisplayName: proto.String("Ours now"),
-	}))
+	}.Build()))
 	wantRefused(t, err, connect.CodeNotFound, apperr.ReasonDashboardNotFound)
 	if list, err := f.srv.List(ours, connect.NewRequest(&shareddashboardsv1.ListRequest{})); err != nil || len(list.Msg.GetDashboards()) != 0 {
 		t.Errorf("List = %v, %v; want none", list, err)
@@ -428,11 +438,11 @@ func TestOtherProjectsDashboardsAreNotFound(t *testing.T) {
 func TestNoLinkWithoutBaseURL(t *testing.T) {
 	f := newFixture(t, "")
 	ctx, _ := f.newProject(t)
-	created := f.upsert(t, ctx, &shareddashboardsv1.UpsertRequest{DisplayName: proto.String("Growth")})
-	if created.Url != nil {
+	created := f.upsert(t, ctx, shareddashboardsv1.UpsertRequest_builder{DisplayName: proto.String("Growth")}.Build())
+	if created.HasUrl() {
 		t.Errorf("upsert url = %q, want none", created.GetUrl())
 	}
-	if got := f.get(t, ctx, created.GetId()); got.Url != nil {
+	if got := f.get(t, ctx, created.GetId()); got.HasUrl() {
 		t.Errorf("get url = %q, want none", got.GetUrl())
 	}
 }
@@ -491,5 +501,5 @@ func TestStoredPositionsReadAsTheAppShowsThem(t *testing.T) {
 }
 
 func gridPos(x, y, w, h int32) *dashboardsv1.GridPosition {
-	return &dashboardsv1.GridPosition{X: proto.Int32(x), Y: proto.Int32(y), W: proto.Int32(w), H: proto.Int32(h)}
+	return dashboardsv1.GridPosition_builder{X: proto.Int32(x), Y: proto.Int32(y), W: proto.Int32(w), H: proto.Int32(h)}.Build()
 }

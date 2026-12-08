@@ -1,4 +1,4 @@
-edition = "2023";
+edition = "2024";
 package shared.profiles.v1;
 
 import "buf/validate/validate.proto";
@@ -6,6 +6,12 @@ import "common/v1/filter_schema.proto";
 import "common/v1/filters.proto";
 import "google/protobuf/struct.proto";
 import "google/protobuf/timestamp.proto";
+import option "google/protobuf/cpp_features.proto";
+
+option features.default_symbol_visibility = STRICT;
+option features.enforce_naming_style = STYLE2026;
+option features.(pb.cpp).string_type = STRING;
+option features.(pb.cpp).enum_name_uses_string_view = false;
 
 option go_package = "github.com/pug-sh/pug/internal/gen/proto/shared/profiles/v1;profilesv1";
 
@@ -46,7 +52,7 @@ service ProfilesService {
 // ComplianceRequestStatus is the lifecycle of a compliance (DSAR) request. It
 // mirrors the compliance_requests.status CHECK constraint and the
 // core/profiles.ComplianceStatus constants.
-enum ComplianceRequestStatus {
+export enum ComplianceRequestStatus {
   COMPLIANCE_REQUEST_STATUS_UNSPECIFIED = 0;
   COMPLIANCE_REQUEST_STATUS_PENDING = 1;
   COMPLIANCE_REQUEST_STATUS_PROCESSING = 2;
@@ -54,33 +60,33 @@ enum ComplianceRequestStatus {
   COMPLIANCE_REQUEST_STATUS_FAILED = 4;
 }
 
-message DeleteRequest {
+export message DeleteRequest {
   string id = 1 [(buf.validate.field).required = true];
 }
 
-message DeleteDataSubjectRequest {
+export message DeleteDataSubjectRequest {
   string external_id = 1 [(buf.validate.field).required = true];
 }
 
 // DeleteResponse and DeleteDataSubjectResponse are kept as distinct types (not a
 // shared message) to satisfy buf's RPC_REQUEST_RESPONSE_UNIQUE rule, which lets
 // each erasure RPC evolve its response independently.
-message DeleteResponse {
+export message DeleteResponse {
   // ID of the recorded erasure request; pass to GetDeletionRequest to track completion.
   string request_id = 1;
   ComplianceRequestStatus status = 2;
 }
 
-message DeleteDataSubjectResponse {
+export message DeleteDataSubjectResponse {
   string request_id = 1;
   ComplianceRequestStatus status = 2;
 }
 
-message GetDeletionRequestRequest {
+export message GetDeletionRequestRequest {
   string request_id = 1 [(buf.validate.field).required = true];
 }
 
-message GetDeletionRequestResponse {
+export message GetDeletionRequestResponse {
   string request_id = 1;
   string external_id = 2;
   string profile_id = 3;
@@ -97,7 +103,7 @@ message GetDeletionRequestResponse {
   string error = 8;
 }
 
-message GetByExternalIdRequest {
+export message GetByExternalIdRequest {
   string external_id = 1 [(buf.validate.field).required = true];
   // Optional. Traffic tagged as automated at ingest ($bot, set only on web events
   // from a public key: a known crawler, a datacenter network or headless Chrome's
@@ -105,11 +111,11 @@ message GetByExternalIdRequest {
   bool include_bots = 2;
 }
 
-message GetByExternalIdResponse {
+export message GetByExternalIdResponse {
   Profile profile = 1;
 }
 
-message GetRequest {
+export message GetRequest {
   string id = 1 [(buf.validate.field).required = true];
   // Optional. Traffic tagged as automated at ingest ($bot, set only on web events
   // from a public key: a known crawler, a datacenter network or headless Chrome's
@@ -117,11 +123,11 @@ message GetRequest {
   bool include_bots = 2;
 }
 
-message GetResponse {
+export message GetResponse {
   Profile profile = 1;
 }
 
-message FilterGroup {
+export message FilterGroup {
   repeated common.v1.PropertyFilter filters = 1 [(buf.validate.field).repeated.min_items = 1];
   common.v1.LogicalOperator operator = 2;
 }
@@ -131,7 +137,7 @@ message FilterGroup {
 // the same direction. A person with no value in the column comes last in both
 // directions: no activity, for first or last seen, or a property that is unset
 // or empty.
-enum ProfileListSort {
+export enum ProfileListSort {
   // Defaults to PROFILE_LIST_SORT_CREATE_TIME.
   PROFILE_LIST_SORT_UNSPECIFIED = 0;
   // Profile.create_time: when an identified profile was created, or a derived
@@ -168,7 +174,7 @@ enum ProfileListSort {
 // ProfileListSortDirection is the direction of List's order. The person id
 // breaks ties in the same direction, so ascending is descending reversed,
 // except that the people with no value stay last.
-enum ProfileListSortDirection {
+export enum ProfileListSortDirection {
   // Defaults to PROFILE_LIST_SORT_DIRECTION_DESCENDING.
   PROFILE_LIST_SORT_DIRECTION_UNSPECIFIED = 0;
   // Newest, highest, or last alphabetically first.
@@ -179,7 +185,7 @@ enum ProfileListSortDirection {
 
 // ProfileListSortProperty names the property PROFILE_LIST_SORT_PROPERTY orders
 // by.
-message ProfileListSortProperty {
+export message ProfileListSortProperty {
   // A profile trait, with dots stepping into nested JSON as in a filter's
   // property. With PROPERTY_SOURCE_AUTO, one of the activity summary's latest
   // values: $browser, $browserVersion, $os, $osVersion, $device, $country,
@@ -196,7 +202,7 @@ message ProfileListSortProperty {
   }];
 }
 
-message ListRequest {
+export message ListRequest {
   option (buf.validate.message).cel = {
     id: "list_request.sort_property"
     message: "sort_property is required with PROFILE_LIST_SORT_PROPERTY and allowed only with it"
@@ -229,13 +235,13 @@ message ListRequest {
   ProfileListSortProperty sort_property = 7;
 }
 
-message ListResponse {
+export message ListResponse {
   repeated Profile profiles = 1;
   // Empty when there are no more pages.
   string next_page_token = 2;
 }
 
-message ProfileActivitySummary {
+export message ProfileActivitySummary {
   google.protobuf.Timestamp first_seen = 1;
   google.protobuf.Timestamp last_seen = 2;
   int64 total_events = 3;
@@ -255,7 +261,7 @@ message ProfileActivitySummary {
   bool bot = 14;
 }
 
-message Profile {
+export message Profile {
   google.protobuf.Timestamp create_time = 1;
   string external_id = 2;
   string id = 3;

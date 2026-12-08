@@ -83,11 +83,11 @@ func TestPreviewResolvesPeopleAndEvaluatesRollingRules(t *testing.T) {
 		t.Fatalf("zero-event preview = %+v, %v", got, err)
 	}
 	empty := ruleSet(minimum("trial_started", 1))
-	empty.GetGroups()[0].GetRules()[0].GetEventCount().Window = &audiencesv1.EventCountRule_TimeRange{
-		TimeRange: &commonv1.TimeRange{From: timestamppb.New(now.Add(-time.Minute)), To: timestamppb.New(now)},
-	}
-	empty.GroupsOperator = commonv1.LogicalOperator_LOGICAL_OPERATOR_OR.Enum()
-	empty.Groups = append(empty.Groups, ruleSet(trait("free")).GetGroups()...)
+	empty.GetGroups()[0].GetRules()[0].GetEventCount().SetTimeRange(commonv1.TimeRange_builder{
+		From: timestamppb.New(now.Add(-time.Minute)), To: timestamppb.New(now),
+	}.Build())
+	empty.SetGroupsOperator(commonv1.LogicalOperator_LOGICAL_OPERATOR_OR)
+	empty.SetGroups(append(empty.GetGroups(), ruleSet(trait("free")).GetGroups()...))
 	got, err = service.Preview(ctx, "shop", empty, now)
 	if err != nil || !slices.Equal(got.ProfileIDs, []string{"wrong-plan"}) {
 		t.Fatalf("fixed range OR trait preview = %+v, %v", got, err)
@@ -165,10 +165,10 @@ func TestSavedAudiencesAreProjectScopedAndVersioned(t *testing.T) {
 }
 
 func TestInvalidRulesAreRejectedBeforeEvaluation(t *testing.T) {
-	f := &commonv1.EventFilter{Kind: proto.String("trial_started")}
-	bad := &audiencesv1.AudienceRule{Condition: &audiencesv1.AudienceRule_EventCount{
-		EventCount: &audiencesv1.EventCountRule{Event: f, Count: &audiencesv1.EventCountRule_AtMost{AtMost: 0}},
-	}}
+	f := commonv1.EventFilter_builder{Kind: proto.String("trial_started")}.Build()
+	bad := audiencesv1.AudienceRule_builder{
+		EventCount: audiencesv1.EventCountRule_builder{Event: f, AtMost: proto.Uint32(0)}.Build(),
+	}.Build()
 	_, err := NewService(nil, nil).Preview(t.Context(), "shop", ruleSet(bad), time.Now())
 	if !errors.Is(err, ErrInvalidRules) {
 		t.Fatalf("rule without a window: %v", err)
@@ -184,15 +184,15 @@ func TestRulesThatCannotBeEvaluatedCannotBeSaved(t *testing.T) {
 				rule := minimum("trial_started", 1)
 				event := rule.GetEventCount().GetEvent()
 				for range 10 {
-					event.Filters = append(event.Filters, &commonv1.PropertyFilter{
+					event.SetFilters(append(event.GetFilters(), commonv1.PropertyFilter_builder{
 						Property: proto.String(strings.Repeat("p", 42)),
 						Operator: commonv1.FilterOperator_FILTER_OPERATOR_GTE.Enum(),
 						Value:    proto.String("1"),
-					})
+					}.Build()))
 				}
-				group.Rules = append(group.Rules, rule)
+				group.SetRules(append(group.GetRules(), rule))
 			}
-			rules.Groups = append(rules.Groups, group)
+			rules.SetGroups(append(rules.GetGroups(), group))
 		}
 		if _, _, err := encodeAudience("shop", "Complex audience", rules); !errors.Is(err, ErrInvalidRules) {
 			t.Fatalf("oversized ClickHouse query accepted: %v", err)
@@ -200,12 +200,12 @@ func TestRulesThatCannotBeEvaluatedCannotBeSaved(t *testing.T) {
 	})
 	t.Run("event property source disagrees with its key", func(t *testing.T) {
 		rule := minimum("trial_started", 1)
-		rule.GetEventCount().GetEvent().Filters = []*commonv1.PropertyFilter{{
+		rule.GetEventCount().GetEvent().SetFilters([]*commonv1.PropertyFilter{commonv1.PropertyFilter_builder{
 			Property: proto.String("$browser"),
 			Operator: commonv1.FilterOperator_FILTER_OPERATOR_EQUALS.Enum(),
 			Value:    proto.String("Chrome"),
 			Source:   commonv1.PropertySource_PROPERTY_SOURCE_CUSTOM.Enum(),
-		}}
+		}.Build()})
 		if _, _, err := encodeAudience("shop", "Chrome users", ruleSet(rule)); !errors.Is(err, ErrInvalidRules) {
 			t.Fatalf("mismatched event property source accepted: %v", err)
 		}
@@ -213,26 +213,28 @@ func TestRulesThatCannotBeEvaluatedCannotBeSaved(t *testing.T) {
 }
 
 func ruleSet(rules ...*audiencesv1.AudienceRule) *audiencesv1.AudienceRuleSet {
-	return &audiencesv1.AudienceRuleSet{Groups: []*audiencesv1.AudienceRuleGroup{{Rules: rules}}}
+	return audiencesv1.AudienceRuleSet_builder{Groups: []*audiencesv1.AudienceRuleGroup{
+		audiencesv1.AudienceRuleGroup_builder{Rules: rules}.Build(),
+	}}.Build()
 }
 
 func trait(plan string) *audiencesv1.AudienceRule {
-	return &audiencesv1.AudienceRule{Condition: &audiencesv1.AudienceRule_ProfileTrait{
-		ProfileTrait: &commonv1.PropertyFilter{Property: proto.String("plan"),
-			Operator: commonv1.FilterOperator_FILTER_OPERATOR_EQUALS.Enum(), Value: proto.String(plan)},
-	}}
+	return audiencesv1.AudienceRule_builder{
+		ProfileTrait: commonv1.PropertyFilter_builder{Property: proto.String("plan"),
+			Operator: commonv1.FilterOperator_FILTER_OPERATOR_EQUALS.Enum(), Value: proto.String(plan)}.Build(),
+	}.Build()
 }
 
 func minimum(kind string, n uint32) *audiencesv1.AudienceRule {
-	return eventCount(kind, &audiencesv1.EventCountRule{Count: &audiencesv1.EventCountRule_AtLeast{AtLeast: n}})
+	return eventCount(kind, audiencesv1.EventCountRule_builder{AtLeast: proto.Uint32(n)}.Build())
 }
 
 func maximum(kind string, n uint32) *audiencesv1.AudienceRule {
-	return eventCount(kind, &audiencesv1.EventCountRule{Count: &audiencesv1.EventCountRule_AtMost{AtMost: n}})
+	return eventCount(kind, audiencesv1.EventCountRule_builder{AtMost: proto.Uint32(n)}.Build())
 }
 
 func eventCount(kind string, count *audiencesv1.EventCountRule) *audiencesv1.AudienceRule {
-	count.Event = &commonv1.EventFilter{Kind: proto.String(kind)}
-	count.Window = &audiencesv1.EventCountRule_LookbackSeconds{LookbackSeconds: 86_400}
-	return &audiencesv1.AudienceRule{Condition: &audiencesv1.AudienceRule_EventCount{EventCount: count}}
+	count.SetEvent(commonv1.EventFilter_builder{Kind: proto.String(kind)}.Build())
+	count.SetLookbackSeconds(86_400)
+	return audiencesv1.AudienceRule_builder{EventCount: count}.Build()
 }

@@ -10,7 +10,6 @@ import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
-	sync "sync"
 	unsafe "unsafe"
 )
 
@@ -22,12 +21,14 @@ const (
 )
 
 type ApiKeyCreatedProperties struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ApiKeyId      *string                `protobuf:"bytes,1,opt,name=api_key_id,json=apiKeyId" json:"api_key_id,omitempty"`
-	Name          *string                `protobuf:"bytes,2,opt,name=name" json:"name,omitempty"`
-	Scope         *string                `protobuf:"bytes,3,opt,name=scope" json:"scope,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_ApiKeyId    *string                `protobuf:"bytes,1,opt,name=api_key_id,json=apiKeyId"`
+	xxx_hidden_Name        *string                `protobuf:"bytes,2,opt,name=name"`
+	xxx_hidden_Scope       *string                `protobuf:"bytes,3,opt,name=scope"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *ApiKeyCreatedProperties) Reset() {
@@ -55,39 +56,123 @@ func (x *ApiKeyCreatedProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ApiKeyCreatedProperties.ProtoReflect.Descriptor instead.
-func (*ApiKeyCreatedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_api_events_proto_rawDescGZIP(), []int{0}
-}
-
 func (x *ApiKeyCreatedProperties) GetApiKeyId() string {
-	if x != nil && x.ApiKeyId != nil {
-		return *x.ApiKeyId
+	if x != nil {
+		if x.xxx_hidden_ApiKeyId != nil {
+			return *x.xxx_hidden_ApiKeyId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ApiKeyCreatedProperties) GetName() string {
-	if x != nil && x.Name != nil {
-		return *x.Name
+	if x != nil {
+		if x.xxx_hidden_Name != nil {
+			return *x.xxx_hidden_Name
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ApiKeyCreatedProperties) GetScope() string {
-	if x != nil && x.Scope != nil {
-		return *x.Scope
+	if x != nil {
+		if x.xxx_hidden_Scope != nil {
+			return *x.xxx_hidden_Scope
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *ApiKeyCreatedProperties) SetApiKeyId(v string) {
+	x.xxx_hidden_ApiKeyId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
+}
+
+func (x *ApiKeyCreatedProperties) SetName(v string) {
+	x.xxx_hidden_Name = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+}
+
+func (x *ApiKeyCreatedProperties) SetScope(v string) {
+	x.xxx_hidden_Scope = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 3)
+}
+
+func (x *ApiKeyCreatedProperties) HasApiKeyId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *ApiKeyCreatedProperties) HasName() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *ApiKeyCreatedProperties) HasScope() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *ApiKeyCreatedProperties) ClearApiKeyId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_ApiKeyId = nil
+}
+
+func (x *ApiKeyCreatedProperties) ClearName() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Name = nil
+}
+
+func (x *ApiKeyCreatedProperties) ClearScope() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_Scope = nil
+}
+
+type ApiKeyCreatedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	ApiKeyId *string
+	Name     *string
+	Scope    *string
+}
+
+func (b0 ApiKeyCreatedProperties_builder) Build() *ApiKeyCreatedProperties {
+	m0 := &ApiKeyCreatedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.ApiKeyId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
+		x.xxx_hidden_ApiKeyId = b.ApiKeyId
+	}
+	if b.Name != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
+		x.xxx_hidden_Name = b.Name
+	}
+	if b.Scope != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 3)
+		x.xxx_hidden_Scope = b.Scope
+	}
+	return m0
+}
+
 type ApiKeyRevokedProperties struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ApiKeyId      *string                `protobuf:"bytes,1,opt,name=api_key_id,json=apiKeyId" json:"api_key_id,omitempty"`
-	Name          *string                `protobuf:"bytes,2,opt,name=name" json:"name,omitempty"`
-	Reason        *string                `protobuf:"bytes,3,opt,name=reason" json:"reason,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_ApiKeyId    *string                `protobuf:"bytes,1,opt,name=api_key_id,json=apiKeyId"`
+	xxx_hidden_Name        *string                `protobuf:"bytes,2,opt,name=name"`
+	xxx_hidden_Reason      *string                `protobuf:"bytes,3,opt,name=reason"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *ApiKeyRevokedProperties) Reset() {
@@ -115,30 +200,112 @@ func (x *ApiKeyRevokedProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ApiKeyRevokedProperties.ProtoReflect.Descriptor instead.
-func (*ApiKeyRevokedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_api_events_proto_rawDescGZIP(), []int{1}
-}
-
 func (x *ApiKeyRevokedProperties) GetApiKeyId() string {
-	if x != nil && x.ApiKeyId != nil {
-		return *x.ApiKeyId
+	if x != nil {
+		if x.xxx_hidden_ApiKeyId != nil {
+			return *x.xxx_hidden_ApiKeyId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ApiKeyRevokedProperties) GetName() string {
-	if x != nil && x.Name != nil {
-		return *x.Name
+	if x != nil {
+		if x.xxx_hidden_Name != nil {
+			return *x.xxx_hidden_Name
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ApiKeyRevokedProperties) GetReason() string {
-	if x != nil && x.Reason != nil {
-		return *x.Reason
+	if x != nil {
+		if x.xxx_hidden_Reason != nil {
+			return *x.xxx_hidden_Reason
+		}
+		return ""
 	}
 	return ""
+}
+
+func (x *ApiKeyRevokedProperties) SetApiKeyId(v string) {
+	x.xxx_hidden_ApiKeyId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
+}
+
+func (x *ApiKeyRevokedProperties) SetName(v string) {
+	x.xxx_hidden_Name = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+}
+
+func (x *ApiKeyRevokedProperties) SetReason(v string) {
+	x.xxx_hidden_Reason = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 3)
+}
+
+func (x *ApiKeyRevokedProperties) HasApiKeyId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *ApiKeyRevokedProperties) HasName() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *ApiKeyRevokedProperties) HasReason() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *ApiKeyRevokedProperties) ClearApiKeyId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_ApiKeyId = nil
+}
+
+func (x *ApiKeyRevokedProperties) ClearName() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Name = nil
+}
+
+func (x *ApiKeyRevokedProperties) ClearReason() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_Reason = nil
+}
+
+type ApiKeyRevokedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	ApiKeyId *string
+	Name     *string
+	Reason   *string
+}
+
+func (b0 ApiKeyRevokedProperties_builder) Build() *ApiKeyRevokedProperties {
+	m0 := &ApiKeyRevokedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.ApiKeyId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
+		x.xxx_hidden_ApiKeyId = b.ApiKeyId
+	}
+	if b.Name != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
+		x.xxx_hidden_Name = b.Name
+	}
+	if b.Reason != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 3)
+		x.xxx_hidden_Reason = b.Reason
+	}
+	return m0
 }
 
 var File_common_events_v1_api_events_proto protoreflect.FileDescriptor
@@ -155,19 +322,7 @@ const file_common_events_v1_api_events_proto_rawDesc = "" +
 	"\n" +
 	"api_key_id\x18\x01 \x01(\tR\bapiKeyId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x16\n" +
-	"\x06reason\x18\x03 \x01(\tR\x06reason:\x13\x82\xb5\x18\x0fapi_key_revokedBJZHgithub.com/pug-sh/pug/internal/gen/proto/common/events/v1;commoneventsv1b\beditionsp\xe8\a"
-
-var (
-	file_common_events_v1_api_events_proto_rawDescOnce sync.Once
-	file_common_events_v1_api_events_proto_rawDescData []byte
-)
-
-func file_common_events_v1_api_events_proto_rawDescGZIP() []byte {
-	file_common_events_v1_api_events_proto_rawDescOnce.Do(func() {
-		file_common_events_v1_api_events_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_common_events_v1_api_events_proto_rawDesc), len(file_common_events_v1_api_events_proto_rawDesc)))
-	})
-	return file_common_events_v1_api_events_proto_rawDescData
-}
+	"\x06reason\x18\x03 \x01(\tR\x06reason:\x13\x82\xb5\x18\x0fapi_key_revokedBTZHgithub.com/pug-sh/pug/internal/gen/proto/common/events/v1;commoneventsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_common_events_v1_api_events_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
 var file_common_events_v1_api_events_proto_goTypes = []any{

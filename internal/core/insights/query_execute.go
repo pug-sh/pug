@@ -75,9 +75,7 @@ func ExecuteQuery(
 		if err != nil {
 			return nil, queryFailed(err)
 		}
-		resp.Result = &insightsv1.QueryResponse_Trends{
-			Trends: &insightsv1.TrendsResult{Series: series},
-		}
+		resp.SetTrends(insightsv1.TrendsResult_builder{Series: series}.Build())
 
 	case insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION:
 		q, usedRollup, err := segmentationQueryForExecution(req, projectID, now)
@@ -88,9 +86,7 @@ func ExecuteQuery(
 		if err != nil {
 			return nil, queryFailed(err)
 		}
-		resp.Result = &insightsv1.QueryResponse_Segmentation{
-			Segmentation: &insightsv1.SegmentationResult{Total: proto.Float64(value)},
-		}
+		resp.SetSegmentation(insightsv1.SegmentationResult_builder{Total: proto.Float64(value)}.Build())
 
 	case insightsv1.InsightType_INSIGHT_TYPE_FUNNEL:
 		var funnelRows []FunnelRow
@@ -165,9 +161,7 @@ func ExecuteQuery(
 		if err != nil {
 			return nil, queryFailed(err)
 		}
-		resp.Result = &insightsv1.QueryResponse_Funnel{
-			Funnel: &insightsv1.FunnelResult{Series: funnelSeries},
-		}
+		resp.SetFunnel(insightsv1.FunnelResult_builder{Series: funnelSeries}.Build())
 
 	case insightsv1.InsightType_INSIGHT_TYPE_RETENTION:
 		q, err := BuildRetentionQuery(req, projectID)
@@ -184,9 +178,7 @@ func ExecuteQuery(
 		if err != nil {
 			return nil, queryFailed(err)
 		}
-		resp.Result = &insightsv1.QueryResponse_Retention{
-			Retention: &insightsv1.RetentionResult{Series: retentionSeries},
-		}
+		resp.SetRetention(insightsv1.RetentionResult_builder{Series: retentionSeries}.Build())
 
 	case insightsv1.InsightType_INSIGHT_TYPE_USER_FLOW:
 		q, err := BuildUserFlowQuery(req, projectID)
@@ -200,7 +192,7 @@ func ExecuteQuery(
 			return nil, queryFailed(err)
 		}
 		result := GroupUserFlowResult(ctx, rows, q.MaxNodes(), q.MaxLinks())
-		resp.Result = &insightsv1.QueryResponse_UserFlow{UserFlow: result}
+		resp.SetUserFlow(proto.ValueOrDefault(result))
 
 	case insightsv1.InsightType_INSIGHT_TYPE_TOP_K, insightsv1.InsightType_INSIGHT_TYPE_MAP:
 		// A map is a top K over $country, so it shares the whole path (builders,
@@ -225,7 +217,7 @@ func ExecuteQuery(
 		if isMap {
 			result = keepISOCountries(result)
 		}
-		resp.Result = &insightsv1.QueryResponse_TopK{TopK: result}
+		resp.SetTopK(proto.ValueOrDefault(result))
 
 	default:
 		err := fmt.Errorf("unsupported insight type %s", req.GetSpec().GetInsightType().String())

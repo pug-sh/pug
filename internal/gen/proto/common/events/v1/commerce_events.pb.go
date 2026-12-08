@@ -11,7 +11,6 @@ import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
-	sync "sync"
 	unsafe "unsafe"
 )
 
@@ -23,16 +22,18 @@ const (
 )
 
 type ProductViewedProperties struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ProductId     *string                `protobuf:"bytes,1,opt,name=product_id,json=productId" json:"product_id,omitempty"`
-	ProductName   *string                `protobuf:"bytes,2,opt,name=product_name,json=productName" json:"product_name,omitempty"`
-	Category      *string                `protobuf:"bytes,3,opt,name=category" json:"category,omitempty"`
-	Brand         *string                `protobuf:"bytes,4,opt,name=brand" json:"brand,omitempty"`
-	Sku           *string                `protobuf:"bytes,5,opt,name=sku" json:"sku,omitempty"`
-	Price         *float64               `protobuf:"fixed64,6,opt,name=price" json:"price,omitempty"`
-	Currency      *string                `protobuf:"bytes,7,opt,name=currency" json:"currency,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_ProductId   *string                `protobuf:"bytes,1,opt,name=product_id,json=productId"`
+	xxx_hidden_ProductName *string                `protobuf:"bytes,2,opt,name=product_name,json=productName"`
+	xxx_hidden_Category    *string                `protobuf:"bytes,3,opt,name=category"`
+	xxx_hidden_Brand       *string                `protobuf:"bytes,4,opt,name=brand"`
+	xxx_hidden_Sku         *string                `protobuf:"bytes,5,opt,name=sku"`
+	xxx_hidden_Price       float64                `protobuf:"fixed64,6,opt,name=price"`
+	xxx_hidden_Currency    *string                `protobuf:"bytes,7,opt,name=currency"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *ProductViewedProperties) Reset() {
@@ -60,70 +61,251 @@ func (x *ProductViewedProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ProductViewedProperties.ProtoReflect.Descriptor instead.
-func (*ProductViewedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_commerce_events_proto_rawDescGZIP(), []int{0}
-}
-
 func (x *ProductViewedProperties) GetProductId() string {
-	if x != nil && x.ProductId != nil {
-		return *x.ProductId
+	if x != nil {
+		if x.xxx_hidden_ProductId != nil {
+			return *x.xxx_hidden_ProductId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ProductViewedProperties) GetProductName() string {
-	if x != nil && x.ProductName != nil {
-		return *x.ProductName
+	if x != nil {
+		if x.xxx_hidden_ProductName != nil {
+			return *x.xxx_hidden_ProductName
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ProductViewedProperties) GetCategory() string {
-	if x != nil && x.Category != nil {
-		return *x.Category
+	if x != nil {
+		if x.xxx_hidden_Category != nil {
+			return *x.xxx_hidden_Category
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ProductViewedProperties) GetBrand() string {
-	if x != nil && x.Brand != nil {
-		return *x.Brand
+	if x != nil {
+		if x.xxx_hidden_Brand != nil {
+			return *x.xxx_hidden_Brand
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ProductViewedProperties) GetSku() string {
-	if x != nil && x.Sku != nil {
-		return *x.Sku
+	if x != nil {
+		if x.xxx_hidden_Sku != nil {
+			return *x.xxx_hidden_Sku
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ProductViewedProperties) GetPrice() float64 {
-	if x != nil && x.Price != nil {
-		return *x.Price
+	if x != nil {
+		return x.xxx_hidden_Price
 	}
 	return 0
 }
 
 func (x *ProductViewedProperties) GetCurrency() string {
-	if x != nil && x.Currency != nil {
-		return *x.Currency
+	if x != nil {
+		if x.xxx_hidden_Currency != nil {
+			return *x.xxx_hidden_Currency
+		}
+		return ""
 	}
 	return ""
 }
 
-// A list/category/search-results impression — fired when the user views a
+func (x *ProductViewedProperties) SetProductId(v string) {
+	x.xxx_hidden_ProductId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 7)
+}
+
+func (x *ProductViewedProperties) SetProductName(v string) {
+	x.xxx_hidden_ProductName = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 7)
+}
+
+func (x *ProductViewedProperties) SetCategory(v string) {
+	x.xxx_hidden_Category = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 7)
+}
+
+func (x *ProductViewedProperties) SetBrand(v string) {
+	x.xxx_hidden_Brand = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 7)
+}
+
+func (x *ProductViewedProperties) SetSku(v string) {
+	x.xxx_hidden_Sku = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 7)
+}
+
+func (x *ProductViewedProperties) SetPrice(v float64) {
+	x.xxx_hidden_Price = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 7)
+}
+
+func (x *ProductViewedProperties) SetCurrency(v string) {
+	x.xxx_hidden_Currency = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 7)
+}
+
+func (x *ProductViewedProperties) HasProductId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *ProductViewedProperties) HasProductName() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *ProductViewedProperties) HasCategory() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *ProductViewedProperties) HasBrand() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *ProductViewedProperties) HasSku() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
+func (x *ProductViewedProperties) HasPrice() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 5)
+}
+
+func (x *ProductViewedProperties) HasCurrency() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 6)
+}
+
+func (x *ProductViewedProperties) ClearProductId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_ProductId = nil
+}
+
+func (x *ProductViewedProperties) ClearProductName() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_ProductName = nil
+}
+
+func (x *ProductViewedProperties) ClearCategory() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_Category = nil
+}
+
+func (x *ProductViewedProperties) ClearBrand() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_Brand = nil
+}
+
+func (x *ProductViewedProperties) ClearSku() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_Sku = nil
+}
+
+func (x *ProductViewedProperties) ClearPrice() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 5)
+	x.xxx_hidden_Price = 0
+}
+
+func (x *ProductViewedProperties) ClearCurrency() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 6)
+	x.xxx_hidden_Currency = nil
+}
+
+type ProductViewedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	ProductId   *string
+	ProductName *string
+	Category    *string
+	Brand       *string
+	Sku         *string
+	Price       *float64
+	Currency    *string
+}
+
+func (b0 ProductViewedProperties_builder) Build() *ProductViewedProperties {
+	m0 := &ProductViewedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.ProductId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 7)
+		x.xxx_hidden_ProductId = b.ProductId
+	}
+	if b.ProductName != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 7)
+		x.xxx_hidden_ProductName = b.ProductName
+	}
+	if b.Category != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 7)
+		x.xxx_hidden_Category = b.Category
+	}
+	if b.Brand != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 7)
+		x.xxx_hidden_Brand = b.Brand
+	}
+	if b.Sku != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 7)
+		x.xxx_hidden_Sku = b.Sku
+	}
+	if b.Price != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 7)
+		x.xxx_hidden_Price = *b.Price
+	}
+	if b.Currency != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 7)
+		x.xxx_hidden_Currency = b.Currency
+	}
+	return m0
+}
+
+// A list/category/search-results impression, fired when the user views a
 // collection of products rather than a single product detail page.
 type ProductListViewedProperties struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ListId        *string                `protobuf:"bytes,1,opt,name=list_id,json=listId" json:"list_id,omitempty"`
-	ListName      *string                `protobuf:"bytes,2,opt,name=list_name,json=listName" json:"list_name,omitempty"`
-	Category      *string                `protobuf:"bytes,3,opt,name=category" json:"category,omitempty"`
-	ItemCount     *int32                 `protobuf:"varint,4,opt,name=item_count,json=itemCount" json:"item_count,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_ListId      *string                `protobuf:"bytes,1,opt,name=list_id,json=listId"`
+	xxx_hidden_ListName    *string                `protobuf:"bytes,2,opt,name=list_name,json=listName"`
+	xxx_hidden_Category    *string                `protobuf:"bytes,3,opt,name=category"`
+	xxx_hidden_ItemCount   int32                  `protobuf:"varint,4,opt,name=item_count,json=itemCount"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *ProductListViewedProperties) Reset() {
@@ -151,51 +333,157 @@ func (x *ProductListViewedProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ProductListViewedProperties.ProtoReflect.Descriptor instead.
-func (*ProductListViewedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_commerce_events_proto_rawDescGZIP(), []int{1}
-}
-
 func (x *ProductListViewedProperties) GetListId() string {
-	if x != nil && x.ListId != nil {
-		return *x.ListId
+	if x != nil {
+		if x.xxx_hidden_ListId != nil {
+			return *x.xxx_hidden_ListId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ProductListViewedProperties) GetListName() string {
-	if x != nil && x.ListName != nil {
-		return *x.ListName
+	if x != nil {
+		if x.xxx_hidden_ListName != nil {
+			return *x.xxx_hidden_ListName
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ProductListViewedProperties) GetCategory() string {
-	if x != nil && x.Category != nil {
-		return *x.Category
+	if x != nil {
+		if x.xxx_hidden_Category != nil {
+			return *x.xxx_hidden_Category
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ProductListViewedProperties) GetItemCount() int32 {
-	if x != nil && x.ItemCount != nil {
-		return *x.ItemCount
+	if x != nil {
+		return x.xxx_hidden_ItemCount
 	}
 	return 0
 }
 
+func (x *ProductListViewedProperties) SetListId(v string) {
+	x.xxx_hidden_ListId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
+}
+
+func (x *ProductListViewedProperties) SetListName(v string) {
+	x.xxx_hidden_ListName = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
+}
+
+func (x *ProductListViewedProperties) SetCategory(v string) {
+	x.xxx_hidden_Category = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+}
+
+func (x *ProductListViewedProperties) SetItemCount(v int32) {
+	x.xxx_hidden_ItemCount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 4)
+}
+
+func (x *ProductListViewedProperties) HasListId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *ProductListViewedProperties) HasListName() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *ProductListViewedProperties) HasCategory() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *ProductListViewedProperties) HasItemCount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *ProductListViewedProperties) ClearListId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_ListId = nil
+}
+
+func (x *ProductListViewedProperties) ClearListName() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_ListName = nil
+}
+
+func (x *ProductListViewedProperties) ClearCategory() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_Category = nil
+}
+
+func (x *ProductListViewedProperties) ClearItemCount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_ItemCount = 0
+}
+
+type ProductListViewedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	ListId    *string
+	ListName  *string
+	Category  *string
+	ItemCount *int32
+}
+
+func (b0 ProductListViewedProperties_builder) Build() *ProductListViewedProperties {
+	m0 := &ProductListViewedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.ListId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
+		x.xxx_hidden_ListId = b.ListId
+	}
+	if b.ListName != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
+		x.xxx_hidden_ListName = b.ListName
+	}
+	if b.Category != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
+		x.xxx_hidden_Category = b.Category
+	}
+	if b.ItemCount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 4)
+		x.xxx_hidden_ItemCount = *b.ItemCount
+	}
+	return m0
+}
+
 type AddToCartProperties struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ProductId     *string                `protobuf:"bytes,1,opt,name=product_id,json=productId" json:"product_id,omitempty"`
-	Price         *float64               `protobuf:"fixed64,2,opt,name=price" json:"price,omitempty"`
-	Currency      *string                `protobuf:"bytes,3,opt,name=currency" json:"currency,omitempty"`
-	CartId        *string                `protobuf:"bytes,4,opt,name=cart_id,json=cartId" json:"cart_id,omitempty"`
-	Quantity      *int32                 `protobuf:"varint,5,opt,name=quantity" json:"quantity,omitempty"`
-	Category      *string                `protobuf:"bytes,6,opt,name=category" json:"category,omitempty"`
-	Brand         *string                `protobuf:"bytes,7,opt,name=brand" json:"brand,omitempty"`
-	Sku           *string                `protobuf:"bytes,8,opt,name=sku" json:"sku,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_ProductId   *string                `protobuf:"bytes,1,opt,name=product_id,json=productId"`
+	xxx_hidden_Price       float64                `protobuf:"fixed64,2,opt,name=price"`
+	xxx_hidden_Currency    *string                `protobuf:"bytes,3,opt,name=currency"`
+	xxx_hidden_CartId      *string                `protobuf:"bytes,4,opt,name=cart_id,json=cartId"`
+	xxx_hidden_Quantity    int32                  `protobuf:"varint,5,opt,name=quantity"`
+	xxx_hidden_Category    *string                `protobuf:"bytes,6,opt,name=category"`
+	xxx_hidden_Brand       *string                `protobuf:"bytes,7,opt,name=brand"`
+	xxx_hidden_Sku         *string                `protobuf:"bytes,8,opt,name=sku"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *AddToCartProperties) Reset() {
@@ -223,79 +511,282 @@ func (x *AddToCartProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use AddToCartProperties.ProtoReflect.Descriptor instead.
-func (*AddToCartProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_commerce_events_proto_rawDescGZIP(), []int{2}
-}
-
 func (x *AddToCartProperties) GetProductId() string {
-	if x != nil && x.ProductId != nil {
-		return *x.ProductId
+	if x != nil {
+		if x.xxx_hidden_ProductId != nil {
+			return *x.xxx_hidden_ProductId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *AddToCartProperties) GetPrice() float64 {
-	if x != nil && x.Price != nil {
-		return *x.Price
+	if x != nil {
+		return x.xxx_hidden_Price
 	}
 	return 0
 }
 
 func (x *AddToCartProperties) GetCurrency() string {
-	if x != nil && x.Currency != nil {
-		return *x.Currency
+	if x != nil {
+		if x.xxx_hidden_Currency != nil {
+			return *x.xxx_hidden_Currency
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *AddToCartProperties) GetCartId() string {
-	if x != nil && x.CartId != nil {
-		return *x.CartId
+	if x != nil {
+		if x.xxx_hidden_CartId != nil {
+			return *x.xxx_hidden_CartId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *AddToCartProperties) GetQuantity() int32 {
-	if x != nil && x.Quantity != nil {
-		return *x.Quantity
+	if x != nil {
+		return x.xxx_hidden_Quantity
 	}
 	return 0
 }
 
 func (x *AddToCartProperties) GetCategory() string {
-	if x != nil && x.Category != nil {
-		return *x.Category
+	if x != nil {
+		if x.xxx_hidden_Category != nil {
+			return *x.xxx_hidden_Category
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *AddToCartProperties) GetBrand() string {
-	if x != nil && x.Brand != nil {
-		return *x.Brand
+	if x != nil {
+		if x.xxx_hidden_Brand != nil {
+			return *x.xxx_hidden_Brand
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *AddToCartProperties) GetSku() string {
-	if x != nil && x.Sku != nil {
-		return *x.Sku
+	if x != nil {
+		if x.xxx_hidden_Sku != nil {
+			return *x.xxx_hidden_Sku
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *AddToCartProperties) SetProductId(v string) {
+	x.xxx_hidden_ProductId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 8)
+}
+
+func (x *AddToCartProperties) SetPrice(v float64) {
+	x.xxx_hidden_Price = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 8)
+}
+
+func (x *AddToCartProperties) SetCurrency(v string) {
+	x.xxx_hidden_Currency = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 8)
+}
+
+func (x *AddToCartProperties) SetCartId(v string) {
+	x.xxx_hidden_CartId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 8)
+}
+
+func (x *AddToCartProperties) SetQuantity(v int32) {
+	x.xxx_hidden_Quantity = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 8)
+}
+
+func (x *AddToCartProperties) SetCategory(v string) {
+	x.xxx_hidden_Category = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 8)
+}
+
+func (x *AddToCartProperties) SetBrand(v string) {
+	x.xxx_hidden_Brand = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 8)
+}
+
+func (x *AddToCartProperties) SetSku(v string) {
+	x.xxx_hidden_Sku = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 7, 8)
+}
+
+func (x *AddToCartProperties) HasProductId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *AddToCartProperties) HasPrice() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *AddToCartProperties) HasCurrency() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *AddToCartProperties) HasCartId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *AddToCartProperties) HasQuantity() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
+func (x *AddToCartProperties) HasCategory() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 5)
+}
+
+func (x *AddToCartProperties) HasBrand() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 6)
+}
+
+func (x *AddToCartProperties) HasSku() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 7)
+}
+
+func (x *AddToCartProperties) ClearProductId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_ProductId = nil
+}
+
+func (x *AddToCartProperties) ClearPrice() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Price = 0
+}
+
+func (x *AddToCartProperties) ClearCurrency() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_Currency = nil
+}
+
+func (x *AddToCartProperties) ClearCartId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_CartId = nil
+}
+
+func (x *AddToCartProperties) ClearQuantity() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_Quantity = 0
+}
+
+func (x *AddToCartProperties) ClearCategory() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 5)
+	x.xxx_hidden_Category = nil
+}
+
+func (x *AddToCartProperties) ClearBrand() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 6)
+	x.xxx_hidden_Brand = nil
+}
+
+func (x *AddToCartProperties) ClearSku() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 7)
+	x.xxx_hidden_Sku = nil
+}
+
+type AddToCartProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	ProductId *string
+	Price     *float64
+	Currency  *string
+	CartId    *string
+	Quantity  *int32
+	Category  *string
+	Brand     *string
+	Sku       *string
+}
+
+func (b0 AddToCartProperties_builder) Build() *AddToCartProperties {
+	m0 := &AddToCartProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.ProductId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 8)
+		x.xxx_hidden_ProductId = b.ProductId
+	}
+	if b.Price != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 8)
+		x.xxx_hidden_Price = *b.Price
+	}
+	if b.Currency != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 8)
+		x.xxx_hidden_Currency = b.Currency
+	}
+	if b.CartId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 8)
+		x.xxx_hidden_CartId = b.CartId
+	}
+	if b.Quantity != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 8)
+		x.xxx_hidden_Quantity = *b.Quantity
+	}
+	if b.Category != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 8)
+		x.xxx_hidden_Category = b.Category
+	}
+	if b.Brand != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 8)
+		x.xxx_hidden_Brand = b.Brand
+	}
+	if b.Sku != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 7, 8)
+		x.xxx_hidden_Sku = b.Sku
+	}
+	return m0
+}
+
 type RemoveFromCartProperties struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ProductId     *string                `protobuf:"bytes,1,opt,name=product_id,json=productId" json:"product_id,omitempty"`
-	Price         *float64               `protobuf:"fixed64,2,opt,name=price" json:"price,omitempty"`
-	Currency      *string                `protobuf:"bytes,3,opt,name=currency" json:"currency,omitempty"`
-	CartId        *string                `protobuf:"bytes,4,opt,name=cart_id,json=cartId" json:"cart_id,omitempty"`
-	Quantity      *int32                 `protobuf:"varint,5,opt,name=quantity" json:"quantity,omitempty"`
-	Category      *string                `protobuf:"bytes,6,opt,name=category" json:"category,omitempty"`
-	Brand         *string                `protobuf:"bytes,7,opt,name=brand" json:"brand,omitempty"`
-	Sku           *string                `protobuf:"bytes,8,opt,name=sku" json:"sku,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_ProductId   *string                `protobuf:"bytes,1,opt,name=product_id,json=productId"`
+	xxx_hidden_Price       float64                `protobuf:"fixed64,2,opt,name=price"`
+	xxx_hidden_Currency    *string                `protobuf:"bytes,3,opt,name=currency"`
+	xxx_hidden_CartId      *string                `protobuf:"bytes,4,opt,name=cart_id,json=cartId"`
+	xxx_hidden_Quantity    int32                  `protobuf:"varint,5,opt,name=quantity"`
+	xxx_hidden_Category    *string                `protobuf:"bytes,6,opt,name=category"`
+	xxx_hidden_Brand       *string                `protobuf:"bytes,7,opt,name=brand"`
+	xxx_hidden_Sku         *string                `protobuf:"bytes,8,opt,name=sku"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *RemoveFromCartProperties) Reset() {
@@ -323,75 +814,278 @@ func (x *RemoveFromCartProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use RemoveFromCartProperties.ProtoReflect.Descriptor instead.
-func (*RemoveFromCartProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_commerce_events_proto_rawDescGZIP(), []int{3}
-}
-
 func (x *RemoveFromCartProperties) GetProductId() string {
-	if x != nil && x.ProductId != nil {
-		return *x.ProductId
+	if x != nil {
+		if x.xxx_hidden_ProductId != nil {
+			return *x.xxx_hidden_ProductId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *RemoveFromCartProperties) GetPrice() float64 {
-	if x != nil && x.Price != nil {
-		return *x.Price
+	if x != nil {
+		return x.xxx_hidden_Price
 	}
 	return 0
 }
 
 func (x *RemoveFromCartProperties) GetCurrency() string {
-	if x != nil && x.Currency != nil {
-		return *x.Currency
+	if x != nil {
+		if x.xxx_hidden_Currency != nil {
+			return *x.xxx_hidden_Currency
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *RemoveFromCartProperties) GetCartId() string {
-	if x != nil && x.CartId != nil {
-		return *x.CartId
+	if x != nil {
+		if x.xxx_hidden_CartId != nil {
+			return *x.xxx_hidden_CartId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *RemoveFromCartProperties) GetQuantity() int32 {
-	if x != nil && x.Quantity != nil {
-		return *x.Quantity
+	if x != nil {
+		return x.xxx_hidden_Quantity
 	}
 	return 0
 }
 
 func (x *RemoveFromCartProperties) GetCategory() string {
-	if x != nil && x.Category != nil {
-		return *x.Category
+	if x != nil {
+		if x.xxx_hidden_Category != nil {
+			return *x.xxx_hidden_Category
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *RemoveFromCartProperties) GetBrand() string {
-	if x != nil && x.Brand != nil {
-		return *x.Brand
+	if x != nil {
+		if x.xxx_hidden_Brand != nil {
+			return *x.xxx_hidden_Brand
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *RemoveFromCartProperties) GetSku() string {
-	if x != nil && x.Sku != nil {
-		return *x.Sku
+	if x != nil {
+		if x.xxx_hidden_Sku != nil {
+			return *x.xxx_hidden_Sku
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *RemoveFromCartProperties) SetProductId(v string) {
+	x.xxx_hidden_ProductId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 8)
+}
+
+func (x *RemoveFromCartProperties) SetPrice(v float64) {
+	x.xxx_hidden_Price = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 8)
+}
+
+func (x *RemoveFromCartProperties) SetCurrency(v string) {
+	x.xxx_hidden_Currency = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 8)
+}
+
+func (x *RemoveFromCartProperties) SetCartId(v string) {
+	x.xxx_hidden_CartId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 8)
+}
+
+func (x *RemoveFromCartProperties) SetQuantity(v int32) {
+	x.xxx_hidden_Quantity = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 8)
+}
+
+func (x *RemoveFromCartProperties) SetCategory(v string) {
+	x.xxx_hidden_Category = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 8)
+}
+
+func (x *RemoveFromCartProperties) SetBrand(v string) {
+	x.xxx_hidden_Brand = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 8)
+}
+
+func (x *RemoveFromCartProperties) SetSku(v string) {
+	x.xxx_hidden_Sku = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 7, 8)
+}
+
+func (x *RemoveFromCartProperties) HasProductId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *RemoveFromCartProperties) HasPrice() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *RemoveFromCartProperties) HasCurrency() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *RemoveFromCartProperties) HasCartId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *RemoveFromCartProperties) HasQuantity() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
+func (x *RemoveFromCartProperties) HasCategory() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 5)
+}
+
+func (x *RemoveFromCartProperties) HasBrand() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 6)
+}
+
+func (x *RemoveFromCartProperties) HasSku() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 7)
+}
+
+func (x *RemoveFromCartProperties) ClearProductId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_ProductId = nil
+}
+
+func (x *RemoveFromCartProperties) ClearPrice() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Price = 0
+}
+
+func (x *RemoveFromCartProperties) ClearCurrency() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_Currency = nil
+}
+
+func (x *RemoveFromCartProperties) ClearCartId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_CartId = nil
+}
+
+func (x *RemoveFromCartProperties) ClearQuantity() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_Quantity = 0
+}
+
+func (x *RemoveFromCartProperties) ClearCategory() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 5)
+	x.xxx_hidden_Category = nil
+}
+
+func (x *RemoveFromCartProperties) ClearBrand() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 6)
+	x.xxx_hidden_Brand = nil
+}
+
+func (x *RemoveFromCartProperties) ClearSku() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 7)
+	x.xxx_hidden_Sku = nil
+}
+
+type RemoveFromCartProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	ProductId *string
+	Price     *float64
+	Currency  *string
+	CartId    *string
+	Quantity  *int32
+	Category  *string
+	Brand     *string
+	Sku       *string
+}
+
+func (b0 RemoveFromCartProperties_builder) Build() *RemoveFromCartProperties {
+	m0 := &RemoveFromCartProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.ProductId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 8)
+		x.xxx_hidden_ProductId = b.ProductId
+	}
+	if b.Price != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 8)
+		x.xxx_hidden_Price = *b.Price
+	}
+	if b.Currency != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 8)
+		x.xxx_hidden_Currency = b.Currency
+	}
+	if b.CartId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 8)
+		x.xxx_hidden_CartId = b.CartId
+	}
+	if b.Quantity != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 8)
+		x.xxx_hidden_Quantity = *b.Quantity
+	}
+	if b.Category != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 8)
+		x.xxx_hidden_Category = b.Category
+	}
+	if b.Brand != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 8)
+		x.xxx_hidden_Brand = b.Brand
+	}
+	if b.Sku != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 7, 8)
+		x.xxx_hidden_Sku = b.Sku
+	}
+	return m0
+}
+
 type CartViewedProperties struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	CartId        *string                `protobuf:"bytes,1,opt,name=cart_id,json=cartId" json:"cart_id,omitempty"`
-	ItemCount     *int32                 `protobuf:"varint,2,opt,name=item_count,json=itemCount" json:"item_count,omitempty"`
-	Amount        *float64               `protobuf:"fixed64,3,opt,name=amount" json:"amount,omitempty"`
-	Currency      *string                `protobuf:"bytes,4,opt,name=currency" json:"currency,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_CartId      *string                `protobuf:"bytes,1,opt,name=cart_id,json=cartId"`
+	xxx_hidden_ItemCount   int32                  `protobuf:"varint,2,opt,name=item_count,json=itemCount"`
+	xxx_hidden_Amount      float64                `protobuf:"fixed64,3,opt,name=amount"`
+	xxx_hidden_Currency    *string                `protobuf:"bytes,4,opt,name=currency"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *CartViewedProperties) Reset() {
@@ -419,47 +1113,150 @@ func (x *CartViewedProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use CartViewedProperties.ProtoReflect.Descriptor instead.
-func (*CartViewedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_commerce_events_proto_rawDescGZIP(), []int{4}
-}
-
 func (x *CartViewedProperties) GetCartId() string {
-	if x != nil && x.CartId != nil {
-		return *x.CartId
+	if x != nil {
+		if x.xxx_hidden_CartId != nil {
+			return *x.xxx_hidden_CartId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *CartViewedProperties) GetItemCount() int32 {
-	if x != nil && x.ItemCount != nil {
-		return *x.ItemCount
+	if x != nil {
+		return x.xxx_hidden_ItemCount
 	}
 	return 0
 }
 
 func (x *CartViewedProperties) GetAmount() float64 {
-	if x != nil && x.Amount != nil {
-		return *x.Amount
+	if x != nil {
+		return x.xxx_hidden_Amount
 	}
 	return 0
 }
 
 func (x *CartViewedProperties) GetCurrency() string {
-	if x != nil && x.Currency != nil {
-		return *x.Currency
+	if x != nil {
+		if x.xxx_hidden_Currency != nil {
+			return *x.xxx_hidden_Currency
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *CartViewedProperties) SetCartId(v string) {
+	x.xxx_hidden_CartId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
+}
+
+func (x *CartViewedProperties) SetItemCount(v int32) {
+	x.xxx_hidden_ItemCount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
+}
+
+func (x *CartViewedProperties) SetAmount(v float64) {
+	x.xxx_hidden_Amount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+}
+
+func (x *CartViewedProperties) SetCurrency(v string) {
+	x.xxx_hidden_Currency = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 4)
+}
+
+func (x *CartViewedProperties) HasCartId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *CartViewedProperties) HasItemCount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *CartViewedProperties) HasAmount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *CartViewedProperties) HasCurrency() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *CartViewedProperties) ClearCartId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_CartId = nil
+}
+
+func (x *CartViewedProperties) ClearItemCount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_ItemCount = 0
+}
+
+func (x *CartViewedProperties) ClearAmount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_Amount = 0
+}
+
+func (x *CartViewedProperties) ClearCurrency() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_Currency = nil
+}
+
+type CartViewedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	CartId    *string
+	ItemCount *int32
+	Amount    *float64
+	Currency  *string
+}
+
+func (b0 CartViewedProperties_builder) Build() *CartViewedProperties {
+	m0 := &CartViewedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.CartId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
+		x.xxx_hidden_CartId = b.CartId
+	}
+	if b.ItemCount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
+		x.xxx_hidden_ItemCount = *b.ItemCount
+	}
+	if b.Amount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
+		x.xxx_hidden_Amount = *b.Amount
+	}
+	if b.Currency != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 4)
+		x.xxx_hidden_Currency = b.Currency
+	}
+	return m0
+}
+
 type WishlistAddedProperties struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ProductId     *string                `protobuf:"bytes,1,opt,name=product_id,json=productId" json:"product_id,omitempty"`
-	WishlistId    *string                `protobuf:"bytes,2,opt,name=wishlist_id,json=wishlistId" json:"wishlist_id,omitempty"`
-	Price         *float64               `protobuf:"fixed64,3,opt,name=price" json:"price,omitempty"`
-	Currency      *string                `protobuf:"bytes,4,opt,name=currency" json:"currency,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_ProductId   *string                `protobuf:"bytes,1,opt,name=product_id,json=productId"`
+	xxx_hidden_WishlistId  *string                `protobuf:"bytes,2,opt,name=wishlist_id,json=wishlistId"`
+	xxx_hidden_Price       float64                `protobuf:"fixed64,3,opt,name=price"`
+	xxx_hidden_Currency    *string                `protobuf:"bytes,4,opt,name=currency"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *WishlistAddedProperties) Reset() {
@@ -487,45 +1284,151 @@ func (x *WishlistAddedProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use WishlistAddedProperties.ProtoReflect.Descriptor instead.
-func (*WishlistAddedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_commerce_events_proto_rawDescGZIP(), []int{5}
-}
-
 func (x *WishlistAddedProperties) GetProductId() string {
-	if x != nil && x.ProductId != nil {
-		return *x.ProductId
+	if x != nil {
+		if x.xxx_hidden_ProductId != nil {
+			return *x.xxx_hidden_ProductId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *WishlistAddedProperties) GetWishlistId() string {
-	if x != nil && x.WishlistId != nil {
-		return *x.WishlistId
+	if x != nil {
+		if x.xxx_hidden_WishlistId != nil {
+			return *x.xxx_hidden_WishlistId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *WishlistAddedProperties) GetPrice() float64 {
-	if x != nil && x.Price != nil {
-		return *x.Price
+	if x != nil {
+		return x.xxx_hidden_Price
 	}
 	return 0
 }
 
 func (x *WishlistAddedProperties) GetCurrency() string {
-	if x != nil && x.Currency != nil {
-		return *x.Currency
+	if x != nil {
+		if x.xxx_hidden_Currency != nil {
+			return *x.xxx_hidden_Currency
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *WishlistAddedProperties) SetProductId(v string) {
+	x.xxx_hidden_ProductId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
+}
+
+func (x *WishlistAddedProperties) SetWishlistId(v string) {
+	x.xxx_hidden_WishlistId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
+}
+
+func (x *WishlistAddedProperties) SetPrice(v float64) {
+	x.xxx_hidden_Price = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+}
+
+func (x *WishlistAddedProperties) SetCurrency(v string) {
+	x.xxx_hidden_Currency = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 4)
+}
+
+func (x *WishlistAddedProperties) HasProductId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *WishlistAddedProperties) HasWishlistId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *WishlistAddedProperties) HasPrice() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *WishlistAddedProperties) HasCurrency() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *WishlistAddedProperties) ClearProductId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_ProductId = nil
+}
+
+func (x *WishlistAddedProperties) ClearWishlistId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_WishlistId = nil
+}
+
+func (x *WishlistAddedProperties) ClearPrice() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_Price = 0
+}
+
+func (x *WishlistAddedProperties) ClearCurrency() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_Currency = nil
+}
+
+type WishlistAddedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	ProductId  *string
+	WishlistId *string
+	Price      *float64
+	Currency   *string
+}
+
+func (b0 WishlistAddedProperties_builder) Build() *WishlistAddedProperties {
+	m0 := &WishlistAddedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.ProductId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
+		x.xxx_hidden_ProductId = b.ProductId
+	}
+	if b.WishlistId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
+		x.xxx_hidden_WishlistId = b.WishlistId
+	}
+	if b.Price != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
+		x.xxx_hidden_Price = *b.Price
+	}
+	if b.Currency != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 4)
+		x.xxx_hidden_Currency = b.Currency
+	}
+	return m0
+}
+
 type WishlistRemovedProperties struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ProductId     *string                `protobuf:"bytes,1,opt,name=product_id,json=productId" json:"product_id,omitempty"`
-	WishlistId    *string                `protobuf:"bytes,2,opt,name=wishlist_id,json=wishlistId" json:"wishlist_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_ProductId   *string                `protobuf:"bytes,1,opt,name=product_id,json=productId"`
+	xxx_hidden_WishlistId  *string                `protobuf:"bytes,2,opt,name=wishlist_id,json=wishlistId"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *WishlistRemovedProperties) Reset() {
@@ -553,34 +1456,93 @@ func (x *WishlistRemovedProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use WishlistRemovedProperties.ProtoReflect.Descriptor instead.
-func (*WishlistRemovedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_commerce_events_proto_rawDescGZIP(), []int{6}
-}
-
 func (x *WishlistRemovedProperties) GetProductId() string {
-	if x != nil && x.ProductId != nil {
-		return *x.ProductId
+	if x != nil {
+		if x.xxx_hidden_ProductId != nil {
+			return *x.xxx_hidden_ProductId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *WishlistRemovedProperties) GetWishlistId() string {
-	if x != nil && x.WishlistId != nil {
-		return *x.WishlistId
+	if x != nil {
+		if x.xxx_hidden_WishlistId != nil {
+			return *x.xxx_hidden_WishlistId
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *WishlistRemovedProperties) SetProductId(v string) {
+	x.xxx_hidden_ProductId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *WishlistRemovedProperties) SetWishlistId(v string) {
+	x.xxx_hidden_WishlistId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *WishlistRemovedProperties) HasProductId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *WishlistRemovedProperties) HasWishlistId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *WishlistRemovedProperties) ClearProductId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_ProductId = nil
+}
+
+func (x *WishlistRemovedProperties) ClearWishlistId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_WishlistId = nil
+}
+
+type WishlistRemovedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	ProductId  *string
+	WishlistId *string
+}
+
+func (b0 WishlistRemovedProperties_builder) Build() *WishlistRemovedProperties {
+	m0 := &WishlistRemovedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.ProductId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_ProductId = b.ProductId
+	}
+	if b.WishlistId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_WishlistId = b.WishlistId
+	}
+	return m0
+}
+
 type CouponAppliedProperties struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	CouponId       *string                `protobuf:"bytes,1,opt,name=coupon_id,json=couponId" json:"coupon_id,omitempty"`
-	CouponCode     *string                `protobuf:"bytes,2,opt,name=coupon_code,json=couponCode" json:"coupon_code,omitempty"`
-	CartId         *string                `protobuf:"bytes,3,opt,name=cart_id,json=cartId" json:"cart_id,omitempty"`
-	DiscountAmount *float64               `protobuf:"fixed64,4,opt,name=discount_amount,json=discountAmount" json:"discount_amount,omitempty"`
-	Currency       *string                `protobuf:"bytes,5,opt,name=currency" json:"currency,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	state                     protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_CouponId       *string                `protobuf:"bytes,1,opt,name=coupon_id,json=couponId"`
+	xxx_hidden_CouponCode     *string                `protobuf:"bytes,2,opt,name=coupon_code,json=couponCode"`
+	xxx_hidden_CartId         *string                `protobuf:"bytes,3,opt,name=cart_id,json=cartId"`
+	xxx_hidden_DiscountAmount float64                `protobuf:"fixed64,4,opt,name=discount_amount,json=discountAmount"`
+	xxx_hidden_Currency       *string                `protobuf:"bytes,5,opt,name=currency"`
+	XXX_raceDetectHookData    protoimpl.RaceDetectHookData
+	XXX_presence              [1]uint32
+	unknownFields             protoimpl.UnknownFields
+	sizeCache                 protoimpl.SizeCache
 }
 
 func (x *CouponAppliedProperties) Reset() {
@@ -608,54 +1570,185 @@ func (x *CouponAppliedProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use CouponAppliedProperties.ProtoReflect.Descriptor instead.
-func (*CouponAppliedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_commerce_events_proto_rawDescGZIP(), []int{7}
-}
-
 func (x *CouponAppliedProperties) GetCouponId() string {
-	if x != nil && x.CouponId != nil {
-		return *x.CouponId
+	if x != nil {
+		if x.xxx_hidden_CouponId != nil {
+			return *x.xxx_hidden_CouponId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *CouponAppliedProperties) GetCouponCode() string {
-	if x != nil && x.CouponCode != nil {
-		return *x.CouponCode
+	if x != nil {
+		if x.xxx_hidden_CouponCode != nil {
+			return *x.xxx_hidden_CouponCode
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *CouponAppliedProperties) GetCartId() string {
-	if x != nil && x.CartId != nil {
-		return *x.CartId
+	if x != nil {
+		if x.xxx_hidden_CartId != nil {
+			return *x.xxx_hidden_CartId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *CouponAppliedProperties) GetDiscountAmount() float64 {
-	if x != nil && x.DiscountAmount != nil {
-		return *x.DiscountAmount
+	if x != nil {
+		return x.xxx_hidden_DiscountAmount
 	}
 	return 0
 }
 
 func (x *CouponAppliedProperties) GetCurrency() string {
-	if x != nil && x.Currency != nil {
-		return *x.Currency
+	if x != nil {
+		if x.xxx_hidden_Currency != nil {
+			return *x.xxx_hidden_Currency
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *CouponAppliedProperties) SetCouponId(v string) {
+	x.xxx_hidden_CouponId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 5)
+}
+
+func (x *CouponAppliedProperties) SetCouponCode(v string) {
+	x.xxx_hidden_CouponCode = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 5)
+}
+
+func (x *CouponAppliedProperties) SetCartId(v string) {
+	x.xxx_hidden_CartId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 5)
+}
+
+func (x *CouponAppliedProperties) SetDiscountAmount(v float64) {
+	x.xxx_hidden_DiscountAmount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 5)
+}
+
+func (x *CouponAppliedProperties) SetCurrency(v string) {
+	x.xxx_hidden_Currency = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 5)
+}
+
+func (x *CouponAppliedProperties) HasCouponId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *CouponAppliedProperties) HasCouponCode() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *CouponAppliedProperties) HasCartId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *CouponAppliedProperties) HasDiscountAmount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *CouponAppliedProperties) HasCurrency() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
+func (x *CouponAppliedProperties) ClearCouponId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_CouponId = nil
+}
+
+func (x *CouponAppliedProperties) ClearCouponCode() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_CouponCode = nil
+}
+
+func (x *CouponAppliedProperties) ClearCartId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_CartId = nil
+}
+
+func (x *CouponAppliedProperties) ClearDiscountAmount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_DiscountAmount = 0
+}
+
+func (x *CouponAppliedProperties) ClearCurrency() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_Currency = nil
+}
+
+type CouponAppliedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	CouponId       *string
+	CouponCode     *string
+	CartId         *string
+	DiscountAmount *float64
+	Currency       *string
+}
+
+func (b0 CouponAppliedProperties_builder) Build() *CouponAppliedProperties {
+	m0 := &CouponAppliedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.CouponId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 5)
+		x.xxx_hidden_CouponId = b.CouponId
+	}
+	if b.CouponCode != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 5)
+		x.xxx_hidden_CouponCode = b.CouponCode
+	}
+	if b.CartId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 5)
+		x.xxx_hidden_CartId = b.CartId
+	}
+	if b.DiscountAmount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 5)
+		x.xxx_hidden_DiscountAmount = *b.DiscountAmount
+	}
+	if b.Currency != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 5)
+		x.xxx_hidden_Currency = b.Currency
+	}
+	return m0
+}
+
 type CouponRemovedProperties struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	CouponId      *string                `protobuf:"bytes,1,opt,name=coupon_id,json=couponId" json:"coupon_id,omitempty"`
-	CouponCode    *string                `protobuf:"bytes,2,opt,name=coupon_code,json=couponCode" json:"coupon_code,omitempty"`
-	CartId        *string                `protobuf:"bytes,3,opt,name=cart_id,json=cartId" json:"cart_id,omitempty"`
-	Reason        *string                `protobuf:"bytes,4,opt,name=reason" json:"reason,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_CouponId    *string                `protobuf:"bytes,1,opt,name=coupon_id,json=couponId"`
+	xxx_hidden_CouponCode  *string                `protobuf:"bytes,2,opt,name=coupon_code,json=couponCode"`
+	xxx_hidden_CartId      *string                `protobuf:"bytes,3,opt,name=cart_id,json=cartId"`
+	xxx_hidden_Reason      *string                `protobuf:"bytes,4,opt,name=reason"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *CouponRemovedProperties) Reset() {
@@ -683,49 +1776,158 @@ func (x *CouponRemovedProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use CouponRemovedProperties.ProtoReflect.Descriptor instead.
-func (*CouponRemovedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_commerce_events_proto_rawDescGZIP(), []int{8}
-}
-
 func (x *CouponRemovedProperties) GetCouponId() string {
-	if x != nil && x.CouponId != nil {
-		return *x.CouponId
+	if x != nil {
+		if x.xxx_hidden_CouponId != nil {
+			return *x.xxx_hidden_CouponId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *CouponRemovedProperties) GetCouponCode() string {
-	if x != nil && x.CouponCode != nil {
-		return *x.CouponCode
+	if x != nil {
+		if x.xxx_hidden_CouponCode != nil {
+			return *x.xxx_hidden_CouponCode
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *CouponRemovedProperties) GetCartId() string {
-	if x != nil && x.CartId != nil {
-		return *x.CartId
+	if x != nil {
+		if x.xxx_hidden_CartId != nil {
+			return *x.xxx_hidden_CartId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *CouponRemovedProperties) GetReason() string {
-	if x != nil && x.Reason != nil {
-		return *x.Reason
+	if x != nil {
+		if x.xxx_hidden_Reason != nil {
+			return *x.xxx_hidden_Reason
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *CouponRemovedProperties) SetCouponId(v string) {
+	x.xxx_hidden_CouponId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
+}
+
+func (x *CouponRemovedProperties) SetCouponCode(v string) {
+	x.xxx_hidden_CouponCode = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
+}
+
+func (x *CouponRemovedProperties) SetCartId(v string) {
+	x.xxx_hidden_CartId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+}
+
+func (x *CouponRemovedProperties) SetReason(v string) {
+	x.xxx_hidden_Reason = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 4)
+}
+
+func (x *CouponRemovedProperties) HasCouponId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *CouponRemovedProperties) HasCouponCode() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *CouponRemovedProperties) HasCartId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *CouponRemovedProperties) HasReason() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *CouponRemovedProperties) ClearCouponId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_CouponId = nil
+}
+
+func (x *CouponRemovedProperties) ClearCouponCode() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_CouponCode = nil
+}
+
+func (x *CouponRemovedProperties) ClearCartId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_CartId = nil
+}
+
+func (x *CouponRemovedProperties) ClearReason() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_Reason = nil
+}
+
+type CouponRemovedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	CouponId   *string
+	CouponCode *string
+	CartId     *string
+	Reason     *string
+}
+
+func (b0 CouponRemovedProperties_builder) Build() *CouponRemovedProperties {
+	m0 := &CouponRemovedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.CouponId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
+		x.xxx_hidden_CouponId = b.CouponId
+	}
+	if b.CouponCode != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
+		x.xxx_hidden_CouponCode = b.CouponCode
+	}
+	if b.CartId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
+		x.xxx_hidden_CartId = b.CartId
+	}
+	if b.Reason != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 4)
+		x.xxx_hidden_Reason = b.Reason
+	}
+	return m0
+}
+
 type CheckoutStartedProperties struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ProductId     *string                `protobuf:"bytes,1,opt,name=product_id,json=productId" json:"product_id,omitempty"`
-	Amount        *float64               `protobuf:"fixed64,2,opt,name=amount" json:"amount,omitempty"`
-	Currency      *string                `protobuf:"bytes,3,opt,name=currency" json:"currency,omitempty"`
-	CartId        *string                `protobuf:"bytes,4,opt,name=cart_id,json=cartId" json:"cart_id,omitempty"`
-	CheckoutId    *string                `protobuf:"bytes,5,opt,name=checkout_id,json=checkoutId" json:"checkout_id,omitempty"`
-	ItemCount     *int32                 `protobuf:"varint,6,opt,name=item_count,json=itemCount" json:"item_count,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_ProductId   *string                `protobuf:"bytes,1,opt,name=product_id,json=productId"`
+	xxx_hidden_Amount      float64                `protobuf:"fixed64,2,opt,name=amount"`
+	xxx_hidden_Currency    *string                `protobuf:"bytes,3,opt,name=currency"`
+	xxx_hidden_CartId      *string                `protobuf:"bytes,4,opt,name=cart_id,json=cartId"`
+	xxx_hidden_CheckoutId  *string                `protobuf:"bytes,5,opt,name=checkout_id,json=checkoutId"`
+	xxx_hidden_ItemCount   int32                  `protobuf:"varint,6,opt,name=item_count,json=itemCount"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *CheckoutStartedProperties) Reset() {
@@ -753,60 +1955,213 @@ func (x *CheckoutStartedProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use CheckoutStartedProperties.ProtoReflect.Descriptor instead.
-func (*CheckoutStartedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_commerce_events_proto_rawDescGZIP(), []int{9}
-}
-
 func (x *CheckoutStartedProperties) GetProductId() string {
-	if x != nil && x.ProductId != nil {
-		return *x.ProductId
+	if x != nil {
+		if x.xxx_hidden_ProductId != nil {
+			return *x.xxx_hidden_ProductId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *CheckoutStartedProperties) GetAmount() float64 {
-	if x != nil && x.Amount != nil {
-		return *x.Amount
+	if x != nil {
+		return x.xxx_hidden_Amount
 	}
 	return 0
 }
 
 func (x *CheckoutStartedProperties) GetCurrency() string {
-	if x != nil && x.Currency != nil {
-		return *x.Currency
+	if x != nil {
+		if x.xxx_hidden_Currency != nil {
+			return *x.xxx_hidden_Currency
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *CheckoutStartedProperties) GetCartId() string {
-	if x != nil && x.CartId != nil {
-		return *x.CartId
+	if x != nil {
+		if x.xxx_hidden_CartId != nil {
+			return *x.xxx_hidden_CartId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *CheckoutStartedProperties) GetCheckoutId() string {
-	if x != nil && x.CheckoutId != nil {
-		return *x.CheckoutId
+	if x != nil {
+		if x.xxx_hidden_CheckoutId != nil {
+			return *x.xxx_hidden_CheckoutId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *CheckoutStartedProperties) GetItemCount() int32 {
-	if x != nil && x.ItemCount != nil {
-		return *x.ItemCount
+	if x != nil {
+		return x.xxx_hidden_ItemCount
 	}
 	return 0
 }
 
+func (x *CheckoutStartedProperties) SetProductId(v string) {
+	x.xxx_hidden_ProductId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 6)
+}
+
+func (x *CheckoutStartedProperties) SetAmount(v float64) {
+	x.xxx_hidden_Amount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 6)
+}
+
+func (x *CheckoutStartedProperties) SetCurrency(v string) {
+	x.xxx_hidden_Currency = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 6)
+}
+
+func (x *CheckoutStartedProperties) SetCartId(v string) {
+	x.xxx_hidden_CartId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 6)
+}
+
+func (x *CheckoutStartedProperties) SetCheckoutId(v string) {
+	x.xxx_hidden_CheckoutId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 6)
+}
+
+func (x *CheckoutStartedProperties) SetItemCount(v int32) {
+	x.xxx_hidden_ItemCount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 6)
+}
+
+func (x *CheckoutStartedProperties) HasProductId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *CheckoutStartedProperties) HasAmount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *CheckoutStartedProperties) HasCurrency() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *CheckoutStartedProperties) HasCartId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *CheckoutStartedProperties) HasCheckoutId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
+func (x *CheckoutStartedProperties) HasItemCount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 5)
+}
+
+func (x *CheckoutStartedProperties) ClearProductId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_ProductId = nil
+}
+
+func (x *CheckoutStartedProperties) ClearAmount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Amount = 0
+}
+
+func (x *CheckoutStartedProperties) ClearCurrency() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_Currency = nil
+}
+
+func (x *CheckoutStartedProperties) ClearCartId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_CartId = nil
+}
+
+func (x *CheckoutStartedProperties) ClearCheckoutId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_CheckoutId = nil
+}
+
+func (x *CheckoutStartedProperties) ClearItemCount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 5)
+	x.xxx_hidden_ItemCount = 0
+}
+
+type CheckoutStartedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	ProductId  *string
+	Amount     *float64
+	Currency   *string
+	CartId     *string
+	CheckoutId *string
+	ItemCount  *int32
+}
+
+func (b0 CheckoutStartedProperties_builder) Build() *CheckoutStartedProperties {
+	m0 := &CheckoutStartedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.ProductId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 6)
+		x.xxx_hidden_ProductId = b.ProductId
+	}
+	if b.Amount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 6)
+		x.xxx_hidden_Amount = *b.Amount
+	}
+	if b.Currency != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 6)
+		x.xxx_hidden_Currency = b.Currency
+	}
+	if b.CartId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 6)
+		x.xxx_hidden_CartId = b.CartId
+	}
+	if b.CheckoutId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 6)
+		x.xxx_hidden_CheckoutId = b.CheckoutId
+	}
+	if b.ItemCount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 6)
+		x.xxx_hidden_ItemCount = *b.ItemCount
+	}
+	return m0
+}
+
 type CheckoutStepCompletedProperties struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	CheckoutId    *string                `protobuf:"bytes,1,opt,name=checkout_id,json=checkoutId" json:"checkout_id,omitempty"`
-	Step          *string                `protobuf:"bytes,2,opt,name=step" json:"step,omitempty"`
-	StepIndex     *int32                 `protobuf:"varint,3,opt,name=step_index,json=stepIndex" json:"step_index,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_CheckoutId  *string                `protobuf:"bytes,1,opt,name=checkout_id,json=checkoutId"`
+	xxx_hidden_Step        *string                `protobuf:"bytes,2,opt,name=step"`
+	xxx_hidden_StepIndex   int32                  `protobuf:"varint,3,opt,name=step_index,json=stepIndex"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *CheckoutStepCompletedProperties) Reset() {
@@ -834,46 +2189,127 @@ func (x *CheckoutStepCompletedProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use CheckoutStepCompletedProperties.ProtoReflect.Descriptor instead.
-func (*CheckoutStepCompletedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_commerce_events_proto_rawDescGZIP(), []int{10}
-}
-
 func (x *CheckoutStepCompletedProperties) GetCheckoutId() string {
-	if x != nil && x.CheckoutId != nil {
-		return *x.CheckoutId
+	if x != nil {
+		if x.xxx_hidden_CheckoutId != nil {
+			return *x.xxx_hidden_CheckoutId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *CheckoutStepCompletedProperties) GetStep() string {
-	if x != nil && x.Step != nil {
-		return *x.Step
+	if x != nil {
+		if x.xxx_hidden_Step != nil {
+			return *x.xxx_hidden_Step
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *CheckoutStepCompletedProperties) GetStepIndex() int32 {
-	if x != nil && x.StepIndex != nil {
-		return *x.StepIndex
+	if x != nil {
+		return x.xxx_hidden_StepIndex
 	}
 	return 0
+}
+
+func (x *CheckoutStepCompletedProperties) SetCheckoutId(v string) {
+	x.xxx_hidden_CheckoutId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
+}
+
+func (x *CheckoutStepCompletedProperties) SetStep(v string) {
+	x.xxx_hidden_Step = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+}
+
+func (x *CheckoutStepCompletedProperties) SetStepIndex(v int32) {
+	x.xxx_hidden_StepIndex = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 3)
+}
+
+func (x *CheckoutStepCompletedProperties) HasCheckoutId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *CheckoutStepCompletedProperties) HasStep() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *CheckoutStepCompletedProperties) HasStepIndex() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *CheckoutStepCompletedProperties) ClearCheckoutId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_CheckoutId = nil
+}
+
+func (x *CheckoutStepCompletedProperties) ClearStep() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Step = nil
+}
+
+func (x *CheckoutStepCompletedProperties) ClearStepIndex() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_StepIndex = 0
+}
+
+type CheckoutStepCompletedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	CheckoutId *string
+	Step       *string
+	StepIndex  *int32
+}
+
+func (b0 CheckoutStepCompletedProperties_builder) Build() *CheckoutStepCompletedProperties {
+	m0 := &CheckoutStepCompletedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.CheckoutId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
+		x.xxx_hidden_CheckoutId = b.CheckoutId
+	}
+	if b.Step != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
+		x.xxx_hidden_Step = b.Step
+	}
+	if b.StepIndex != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 3)
+		x.xxx_hidden_StepIndex = *b.StepIndex
+	}
+	return m0
 }
 
 // Equivalent to Segment's "Order Completed" event. Fires once per successful
 // order, after payment is confirmed.
 type PurchaseProperties struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ProductId     *string                `protobuf:"bytes,1,opt,name=product_id,json=productId" json:"product_id,omitempty"`
-	Amount        *float64               `protobuf:"fixed64,2,opt,name=amount" json:"amount,omitempty"`
-	Currency      *string                `protobuf:"bytes,3,opt,name=currency" json:"currency,omitempty"`
-	OrderId       *string                `protobuf:"bytes,4,opt,name=order_id,json=orderId" json:"order_id,omitempty"`
-	Quantity      *int32                 `protobuf:"varint,5,opt,name=quantity" json:"quantity,omitempty"`
-	Category      *string                `protobuf:"bytes,6,opt,name=category" json:"category,omitempty"`
-	Brand         *string                `protobuf:"bytes,7,opt,name=brand" json:"brand,omitempty"`
-	Sku           *string                `protobuf:"bytes,8,opt,name=sku" json:"sku,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_ProductId   *string                `protobuf:"bytes,1,opt,name=product_id,json=productId"`
+	xxx_hidden_Amount      float64                `protobuf:"fixed64,2,opt,name=amount"`
+	xxx_hidden_Currency    *string                `protobuf:"bytes,3,opt,name=currency"`
+	xxx_hidden_OrderId     *string                `protobuf:"bytes,4,opt,name=order_id,json=orderId"`
+	xxx_hidden_Quantity    int32                  `protobuf:"varint,5,opt,name=quantity"`
+	xxx_hidden_Category    *string                `protobuf:"bytes,6,opt,name=category"`
+	xxx_hidden_Brand       *string                `protobuf:"bytes,7,opt,name=brand"`
+	xxx_hidden_Sku         *string                `protobuf:"bytes,8,opt,name=sku"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *PurchaseProperties) Reset() {
@@ -901,75 +2337,278 @@ func (x *PurchaseProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use PurchaseProperties.ProtoReflect.Descriptor instead.
-func (*PurchaseProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_commerce_events_proto_rawDescGZIP(), []int{11}
-}
-
 func (x *PurchaseProperties) GetProductId() string {
-	if x != nil && x.ProductId != nil {
-		return *x.ProductId
+	if x != nil {
+		if x.xxx_hidden_ProductId != nil {
+			return *x.xxx_hidden_ProductId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *PurchaseProperties) GetAmount() float64 {
-	if x != nil && x.Amount != nil {
-		return *x.Amount
+	if x != nil {
+		return x.xxx_hidden_Amount
 	}
 	return 0
 }
 
 func (x *PurchaseProperties) GetCurrency() string {
-	if x != nil && x.Currency != nil {
-		return *x.Currency
+	if x != nil {
+		if x.xxx_hidden_Currency != nil {
+			return *x.xxx_hidden_Currency
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *PurchaseProperties) GetOrderId() string {
-	if x != nil && x.OrderId != nil {
-		return *x.OrderId
+	if x != nil {
+		if x.xxx_hidden_OrderId != nil {
+			return *x.xxx_hidden_OrderId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *PurchaseProperties) GetQuantity() int32 {
-	if x != nil && x.Quantity != nil {
-		return *x.Quantity
+	if x != nil {
+		return x.xxx_hidden_Quantity
 	}
 	return 0
 }
 
 func (x *PurchaseProperties) GetCategory() string {
-	if x != nil && x.Category != nil {
-		return *x.Category
+	if x != nil {
+		if x.xxx_hidden_Category != nil {
+			return *x.xxx_hidden_Category
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *PurchaseProperties) GetBrand() string {
-	if x != nil && x.Brand != nil {
-		return *x.Brand
+	if x != nil {
+		if x.xxx_hidden_Brand != nil {
+			return *x.xxx_hidden_Brand
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *PurchaseProperties) GetSku() string {
-	if x != nil && x.Sku != nil {
-		return *x.Sku
+	if x != nil {
+		if x.xxx_hidden_Sku != nil {
+			return *x.xxx_hidden_Sku
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *PurchaseProperties) SetProductId(v string) {
+	x.xxx_hidden_ProductId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 8)
+}
+
+func (x *PurchaseProperties) SetAmount(v float64) {
+	x.xxx_hidden_Amount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 8)
+}
+
+func (x *PurchaseProperties) SetCurrency(v string) {
+	x.xxx_hidden_Currency = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 8)
+}
+
+func (x *PurchaseProperties) SetOrderId(v string) {
+	x.xxx_hidden_OrderId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 8)
+}
+
+func (x *PurchaseProperties) SetQuantity(v int32) {
+	x.xxx_hidden_Quantity = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 8)
+}
+
+func (x *PurchaseProperties) SetCategory(v string) {
+	x.xxx_hidden_Category = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 8)
+}
+
+func (x *PurchaseProperties) SetBrand(v string) {
+	x.xxx_hidden_Brand = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 8)
+}
+
+func (x *PurchaseProperties) SetSku(v string) {
+	x.xxx_hidden_Sku = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 7, 8)
+}
+
+func (x *PurchaseProperties) HasProductId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *PurchaseProperties) HasAmount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *PurchaseProperties) HasCurrency() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *PurchaseProperties) HasOrderId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *PurchaseProperties) HasQuantity() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
+func (x *PurchaseProperties) HasCategory() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 5)
+}
+
+func (x *PurchaseProperties) HasBrand() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 6)
+}
+
+func (x *PurchaseProperties) HasSku() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 7)
+}
+
+func (x *PurchaseProperties) ClearProductId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_ProductId = nil
+}
+
+func (x *PurchaseProperties) ClearAmount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Amount = 0
+}
+
+func (x *PurchaseProperties) ClearCurrency() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_Currency = nil
+}
+
+func (x *PurchaseProperties) ClearOrderId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_OrderId = nil
+}
+
+func (x *PurchaseProperties) ClearQuantity() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_Quantity = 0
+}
+
+func (x *PurchaseProperties) ClearCategory() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 5)
+	x.xxx_hidden_Category = nil
+}
+
+func (x *PurchaseProperties) ClearBrand() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 6)
+	x.xxx_hidden_Brand = nil
+}
+
+func (x *PurchaseProperties) ClearSku() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 7)
+	x.xxx_hidden_Sku = nil
+}
+
+type PurchaseProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	ProductId *string
+	Amount    *float64
+	Currency  *string
+	OrderId   *string
+	Quantity  *int32
+	Category  *string
+	Brand     *string
+	Sku       *string
+}
+
+func (b0 PurchaseProperties_builder) Build() *PurchaseProperties {
+	m0 := &PurchaseProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.ProductId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 8)
+		x.xxx_hidden_ProductId = b.ProductId
+	}
+	if b.Amount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 8)
+		x.xxx_hidden_Amount = *b.Amount
+	}
+	if b.Currency != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 8)
+		x.xxx_hidden_Currency = b.Currency
+	}
+	if b.OrderId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 8)
+		x.xxx_hidden_OrderId = b.OrderId
+	}
+	if b.Quantity != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 8)
+		x.xxx_hidden_Quantity = *b.Quantity
+	}
+	if b.Category != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 8)
+		x.xxx_hidden_Category = b.Category
+	}
+	if b.Brand != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 8)
+		x.xxx_hidden_Brand = b.Brand
+	}
+	if b.Sku != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 7, 8)
+		x.xxx_hidden_Sku = b.Sku
+	}
+	return m0
+}
+
 type OrderRefundedProperties struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	OrderId       *string                `protobuf:"bytes,1,opt,name=order_id,json=orderId" json:"order_id,omitempty"`
-	Amount        *float64               `protobuf:"fixed64,2,opt,name=amount" json:"amount,omitempty"`
-	Currency      *string                `protobuf:"bytes,3,opt,name=currency" json:"currency,omitempty"`
-	Reason        *string                `protobuf:"bytes,4,opt,name=reason" json:"reason,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_OrderId     *string                `protobuf:"bytes,1,opt,name=order_id,json=orderId"`
+	xxx_hidden_Amount      float64                `protobuf:"fixed64,2,opt,name=amount"`
+	xxx_hidden_Currency    *string                `protobuf:"bytes,3,opt,name=currency"`
+	xxx_hidden_Reason      *string                `protobuf:"bytes,4,opt,name=reason"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *OrderRefundedProperties) Reset() {
@@ -997,37 +2636,141 @@ func (x *OrderRefundedProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use OrderRefundedProperties.ProtoReflect.Descriptor instead.
-func (*OrderRefundedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_commerce_events_proto_rawDescGZIP(), []int{12}
-}
-
 func (x *OrderRefundedProperties) GetOrderId() string {
-	if x != nil && x.OrderId != nil {
-		return *x.OrderId
+	if x != nil {
+		if x.xxx_hidden_OrderId != nil {
+			return *x.xxx_hidden_OrderId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *OrderRefundedProperties) GetAmount() float64 {
-	if x != nil && x.Amount != nil {
-		return *x.Amount
+	if x != nil {
+		return x.xxx_hidden_Amount
 	}
 	return 0
 }
 
 func (x *OrderRefundedProperties) GetCurrency() string {
-	if x != nil && x.Currency != nil {
-		return *x.Currency
+	if x != nil {
+		if x.xxx_hidden_Currency != nil {
+			return *x.xxx_hidden_Currency
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *OrderRefundedProperties) GetReason() string {
-	if x != nil && x.Reason != nil {
-		return *x.Reason
+	if x != nil {
+		if x.xxx_hidden_Reason != nil {
+			return *x.xxx_hidden_Reason
+		}
+		return ""
 	}
 	return ""
+}
+
+func (x *OrderRefundedProperties) SetOrderId(v string) {
+	x.xxx_hidden_OrderId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
+}
+
+func (x *OrderRefundedProperties) SetAmount(v float64) {
+	x.xxx_hidden_Amount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
+}
+
+func (x *OrderRefundedProperties) SetCurrency(v string) {
+	x.xxx_hidden_Currency = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+}
+
+func (x *OrderRefundedProperties) SetReason(v string) {
+	x.xxx_hidden_Reason = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 4)
+}
+
+func (x *OrderRefundedProperties) HasOrderId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *OrderRefundedProperties) HasAmount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *OrderRefundedProperties) HasCurrency() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *OrderRefundedProperties) HasReason() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *OrderRefundedProperties) ClearOrderId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_OrderId = nil
+}
+
+func (x *OrderRefundedProperties) ClearAmount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Amount = 0
+}
+
+func (x *OrderRefundedProperties) ClearCurrency() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_Currency = nil
+}
+
+func (x *OrderRefundedProperties) ClearReason() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_Reason = nil
+}
+
+type OrderRefundedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	OrderId  *string
+	Amount   *float64
+	Currency *string
+	Reason   *string
+}
+
+func (b0 OrderRefundedProperties_builder) Build() *OrderRefundedProperties {
+	m0 := &OrderRefundedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.OrderId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
+		x.xxx_hidden_OrderId = b.OrderId
+	}
+	if b.Amount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
+		x.xxx_hidden_Amount = *b.Amount
+	}
+	if b.Currency != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
+		x.xxx_hidden_Currency = b.Currency
+	}
+	if b.Reason != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 4)
+		x.xxx_hidden_Reason = b.Reason
+	}
+	return m0
 }
 
 var File_common_events_v1_commerce_events_proto protoreflect.FileDescriptor
@@ -1140,19 +2883,7 @@ const file_common_events_v1_commerce_events_proto_rawDesc = "" +
 	"\x06amount\x18\x02 \x01(\x01B\x0e\xbaH\v\x12\t!\x00\x00\x00\x00\x00\x00\x00\x00R\x06amount\x12-\n" +
 	"\bcurrency\x18\x03 \x01(\tB\x11\xbaH\x0er\f2\n" +
 	"^[A-Z]{3}$R\bcurrency\x12\x16\n" +
-	"\x06reason\x18\x04 \x01(\tR\x06reason:\x12\x82\xb5\x18\x0eorder_refundedBJZHgithub.com/pug-sh/pug/internal/gen/proto/common/events/v1;commoneventsv1b\beditionsp\xe8\a"
-
-var (
-	file_common_events_v1_commerce_events_proto_rawDescOnce sync.Once
-	file_common_events_v1_commerce_events_proto_rawDescData []byte
-)
-
-func file_common_events_v1_commerce_events_proto_rawDescGZIP() []byte {
-	file_common_events_v1_commerce_events_proto_rawDescOnce.Do(func() {
-		file_common_events_v1_commerce_events_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_common_events_v1_commerce_events_proto_rawDesc), len(file_common_events_v1_commerce_events_proto_rawDesc)))
-	})
-	return file_common_events_v1_commerce_events_proto_rawDescData
-}
+	"\x06reason\x18\x04 \x01(\tR\x06reason:\x12\x82\xb5\x18\x0eorder_refundedBTZHgithub.com/pug-sh/pug/internal/gen/proto/common/events/v1;commoneventsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_common_events_v1_commerce_events_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
 var file_common_events_v1_commerce_events_proto_goTypes = []any{

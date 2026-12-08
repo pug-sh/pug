@@ -10,7 +10,6 @@ import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
-	sync "sync"
 	unsafe "unsafe"
 )
 
@@ -22,7 +21,7 @@ const (
 )
 
 type SignupProperties struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state         protoimpl.MessageState `protogen:"opaque.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -52,13 +51,20 @@ func (x *SignupProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SignupProperties.ProtoReflect.Descriptor instead.
-func (*SignupProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_auth_events_proto_rawDescGZIP(), []int{0}
+type SignupProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+}
+
+func (b0 SignupProperties_builder) Build() *SignupProperties {
+	m0 := &SignupProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	return m0
 }
 
 type SigninProperties struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state         protoimpl.MessageState `protogen:"opaque.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -88,13 +94,20 @@ func (x *SigninProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SigninProperties.ProtoReflect.Descriptor instead.
-func (*SigninProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_auth_events_proto_rawDescGZIP(), []int{1}
+type SigninProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+}
+
+func (b0 SigninProperties_builder) Build() *SigninProperties {
+	m0 := &SigninProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	return m0
 }
 
 type SignoutProperties struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state         protoimpl.MessageState `protogen:"opaque.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -124,13 +137,20 @@ func (x *SignoutProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SignoutProperties.ProtoReflect.Descriptor instead.
-func (*SignoutProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_auth_events_proto_rawDescGZIP(), []int{2}
+type SignoutProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+}
+
+func (b0 SignoutProperties_builder) Build() *SignoutProperties {
+	m0 := &SignoutProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	return m0
 }
 
 type EmailVerifiedProperties struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state         protoimpl.MessageState `protogen:"opaque.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -160,13 +180,20 @@ func (x *EmailVerifiedProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use EmailVerifiedProperties.ProtoReflect.Descriptor instead.
-func (*EmailVerifiedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_auth_events_proto_rawDescGZIP(), []int{3}
+type EmailVerifiedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+}
+
+func (b0 EmailVerifiedProperties_builder) Build() *EmailVerifiedProperties {
+	m0 := &EmailVerifiedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	return m0
 }
 
 type PasswordResetRequestedProperties struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state         protoimpl.MessageState `protogen:"opaque.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -196,13 +223,20 @@ func (x *PasswordResetRequestedProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use PasswordResetRequestedProperties.ProtoReflect.Descriptor instead.
-func (*PasswordResetRequestedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_auth_events_proto_rawDescGZIP(), []int{4}
+type PasswordResetRequestedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+}
+
+func (b0 PasswordResetRequestedProperties_builder) Build() *PasswordResetRequestedProperties {
+	m0 := &PasswordResetRequestedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	return m0
 }
 
 type PasswordResetCompletedProperties struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state         protoimpl.MessageState `protogen:"opaque.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -232,17 +266,26 @@ func (x *PasswordResetCompletedProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use PasswordResetCompletedProperties.ProtoReflect.Descriptor instead.
-func (*PasswordResetCompletedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_auth_events_proto_rawDescGZIP(), []int{5}
+type PasswordResetCompletedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+}
+
+func (b0 PasswordResetCompletedProperties_builder) Build() *PasswordResetCompletedProperties {
+	m0 := &PasswordResetCompletedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	return m0
 }
 
 // Common method values: "totp", "sms", "email", "webauthn", "backup_codes".
 type MfaEnabledProperties struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Method        *string                `protobuf:"bytes,1,opt,name=method" json:"method,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Method      *string                `protobuf:"bytes,1,opt,name=method"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *MfaEnabledProperties) Reset() {
@@ -270,24 +313,58 @@ func (x *MfaEnabledProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use MfaEnabledProperties.ProtoReflect.Descriptor instead.
-func (*MfaEnabledProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_auth_events_proto_rawDescGZIP(), []int{6}
-}
-
 func (x *MfaEnabledProperties) GetMethod() string {
-	if x != nil && x.Method != nil {
-		return *x.Method
+	if x != nil {
+		if x.xxx_hidden_Method != nil {
+			return *x.xxx_hidden_Method
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *MfaEnabledProperties) SetMethod(v string) {
+	x.xxx_hidden_Method = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 1)
+}
+
+func (x *MfaEnabledProperties) HasMethod() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *MfaEnabledProperties) ClearMethod() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Method = nil
+}
+
+type MfaEnabledProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Method *string
+}
+
+func (b0 MfaEnabledProperties_builder) Build() *MfaEnabledProperties {
+	m0 := &MfaEnabledProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Method != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 1)
+		x.xxx_hidden_Method = b.Method
+	}
+	return m0
+}
+
 // Common method values: "totp", "sms", "email", "webauthn", "backup_codes".
 type MfaDisabledProperties struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Method        *string                `protobuf:"bytes,1,opt,name=method" json:"method,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Method      *string                `protobuf:"bytes,1,opt,name=method"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *MfaDisabledProperties) Reset() {
@@ -315,16 +392,48 @@ func (x *MfaDisabledProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use MfaDisabledProperties.ProtoReflect.Descriptor instead.
-func (*MfaDisabledProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_auth_events_proto_rawDescGZIP(), []int{7}
-}
-
 func (x *MfaDisabledProperties) GetMethod() string {
-	if x != nil && x.Method != nil {
-		return *x.Method
+	if x != nil {
+		if x.xxx_hidden_Method != nil {
+			return *x.xxx_hidden_Method
+		}
+		return ""
 	}
 	return ""
+}
+
+func (x *MfaDisabledProperties) SetMethod(v string) {
+	x.xxx_hidden_Method = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 1)
+}
+
+func (x *MfaDisabledProperties) HasMethod() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *MfaDisabledProperties) ClearMethod() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Method = nil
+}
+
+type MfaDisabledProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Method *string
+}
+
+func (b0 MfaDisabledProperties_builder) Build() *MfaDisabledProperties {
+	m0 := &MfaDisabledProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Method != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 1)
+		x.xxx_hidden_Method = b.Method
+	}
+	return m0
 }
 
 var File_common_events_v1_auth_events_proto protoreflect.FileDescriptor
@@ -343,19 +452,7 @@ const file_common_events_v1_auth_events_proto_rawDesc = "" +
 	"\x14MfaEnabledProperties\x12\x16\n" +
 	"\x06method\x18\x01 \x01(\tR\x06method:\x0f\x82\xb5\x18\vmfa_enabled\"A\n" +
 	"\x15MfaDisabledProperties\x12\x16\n" +
-	"\x06method\x18\x01 \x01(\tR\x06method:\x10\x82\xb5\x18\fmfa_disabledBJZHgithub.com/pug-sh/pug/internal/gen/proto/common/events/v1;commoneventsv1b\beditionsp\xe8\a"
-
-var (
-	file_common_events_v1_auth_events_proto_rawDescOnce sync.Once
-	file_common_events_v1_auth_events_proto_rawDescData []byte
-)
-
-func file_common_events_v1_auth_events_proto_rawDescGZIP() []byte {
-	file_common_events_v1_auth_events_proto_rawDescOnce.Do(func() {
-		file_common_events_v1_auth_events_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_common_events_v1_auth_events_proto_rawDesc), len(file_common_events_v1_auth_events_proto_rawDesc)))
-	})
-	return file_common_events_v1_auth_events_proto_rawDescData
-}
+	"\x06method\x18\x01 \x01(\tR\x06method:\x10\x82\xb5\x18\fmfa_disabledBTZHgithub.com/pug-sh/pug/internal/gen/proto/common/events/v1;commoneventsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_common_events_v1_auth_events_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
 var file_common_events_v1_auth_events_proto_goTypes = []any{

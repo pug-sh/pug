@@ -3,7 +3,7 @@
 // and repairs one import the upstream generator gets wrong.
 //
 // The upstream plugin only advertises FEATURE_PROTO3_OPTIONAL, so buf refuses to
-// run it against our `edition = "2023"` protos ("plugin does not support
+// run it against our `edition = "2024"` protos ("plugin does not support
 // editions"). This wrapper imports the plugin's exported pkg/generator and sets
 // the editions feature bits on the protogen.Plugin before delegating to the
 // exact same generation call the upstream main performs.
@@ -54,10 +54,10 @@ func main() {
 		fail(err)
 	}
 
-	// Advertise editions support so buf will run us on `edition = "2023"` protos.
+	// Advertise editions support so buf will run us on `edition = "2024"` protos.
 	gen.SupportedFeatures |= uint64(pluginpb.CodeGeneratorResponse_FEATURE_SUPPORTS_EDITIONS)
 	gen.SupportedEditionsMinimum = descriptorpb.Edition_EDITION_PROTO2
-	gen.SupportedEditionsMaximum = descriptorpb.Edition_EDITION_2023
+	gen.SupportedEditionsMaximum = descriptorpb.Edition_EDITION_2024
 
 	for _, f := range gen.Files {
 		if !f.Generate {

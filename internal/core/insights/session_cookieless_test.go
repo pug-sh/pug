@@ -15,13 +15,13 @@ import (
 // read only session-level state, so no insight_type dispatch or breakdown is
 // needed. timeRange is the shared helper from builder_test.go.
 func sessionMetricReq(metric insightsv1.SessionMetric) *insightsv1.QueryRequest {
-	return &insightsv1.QueryRequest{
-		Spec: &insightsv1.InsightQuerySpec{
-			Session: &insightsv1.SessionQuery{Metric: metric.Enum()},
-		},
+	return insightsv1.QueryRequest_builder{
+		Spec: insightsv1.InsightQuerySpec_builder{
+			Session: insightsv1.SessionQuery_builder{Metric: metric.Enum()}.Build(),
+		}.Build(),
 		TimeRange:   timeRange("2026-07-13T00:00:00Z", "2026-07-20T00:00:00Z"),
 		Granularity: insightsv1.Granularity_GRANULARITY_DAY.Enum(),
-	}
+	}.Build()
 }
 
 // TestSessionMetrics_NeverExcludeCookieless is the SessionMetric-axis mirror of
@@ -29,7 +29,7 @@ func sessionMetricReq(metric insightsv1.SessionMetric) *insightsv1.QueryRequest 
 // metrics ALWAYS count cookieless visitors.
 //
 // Unlike the count/agg metrics there is no include_cookieless branch to flip for
-// sessions — session builders measure per-session state and never read
+// sessions: session builders measure per-session state and never read
 // distinct_id, so cookieless traffic is counted unconditionally. The ingest
 // layer's events.cookieless_session_degraded_total metric description leans on
 // exactly this ("session metrics coarsen ... data is intact either way"); no
@@ -40,7 +40,7 @@ func sessionMetricReq(metric insightsv1.SessionMetric) *insightsv1.QueryRequest 
 // green.
 //
 // The table ranges over every SessionMetric the proto defines, so adding a new
-// one without a decision here fails the build — forcing the "does this read
+// one without a decision here fails the build, forcing the "does this read
 // distinct_id?" question whose only acceptable answer for a session metric is no.
 func TestSessionMetrics_NeverExcludeCookieless(t *testing.T) {
 	// buildable == an aggregatable session metric (sessionMetricAggExpr returns

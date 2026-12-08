@@ -180,13 +180,13 @@ func batchResponse(accepted int, drops dropTally, invalid []*eventsv1.InvalidEve
 	for range invalid {
 		drops.add(dropReasonInvalidEvent)
 	}
-	msg := &eventsv1.BatchCreateResponse{
+	msg := eventsv1.BatchCreateResponse_builder{
 		Accepted:      proto.Uint32(uint32(accepted)),
 		Dropped:       proto.Uint32(drops.total()),
 		InvalidEvents: invalid,
-	}
+	}.Build()
 	if len(drops) > 0 {
-		msg.DroppedByReason = drops
+		msg.SetDroppedByReason(drops)
 	}
 	return connect.NewResponse(msg)
 }
@@ -295,7 +295,7 @@ func dropInvalid(ctx context.Context, projectID string, authType rpc.AuthType, e
 	var invalid []*eventsv1.InvalidEvent
 	firstIndex := make(map[string]int, len(events))
 	for i, e := range events {
-		rule, violations := rpc.Violations(protovalidate.Validate(&eventsv1.IncomingEvent{Event: e}))
+		rule, violations := rpc.Violations(protovalidate.Validate(eventsv1.IncomingEvent_builder{Event: e}.Build()))
 		// A rule can't see the key, and only the customer's own server can vouch for a crawler's IP.
 		if violations == nil && e.GetKind() == crawler.EventKind && authType != rpc.AuthTypePrivateKey {
 			rule, violations = "crawler_request.private_key", []string{"event.kind: crawler_request needs a private API key"}
@@ -308,10 +308,10 @@ func dropInvalid(ctx context.Context, projectID string, authType rpc.AuthType, e
 			kept = append(kept, e)
 			continue
 		}
-		invalid = append(invalid, &eventsv1.InvalidEvent{
+		invalid = append(invalid, eventsv1.InvalidEvent_builder{
 			Index:      proto.Uint32(uint32(i)),
 			Violations: violations,
-		})
+		}.Build())
 		invalidDroppedCounter.Add(ctx, 1, metric.WithAttributes(
 			attribute.String("project_id", projectID),
 			attribute.String("rule", rule),
@@ -330,7 +330,7 @@ func enrichDevice(ctx context.Context, events []*eventsv1.Event) {
 	for _, event := range events {
 		var table string
 		var lookup func(string) (string, bool)
-		switch osName := autoPropString(event.AutoProperties, useragent.PropOS); {
+		switch osName := autoPropString(event.GetAutoProperties(), useragent.PropOS); {
 		case strings.EqualFold(osName, "android"):
 			table, lookup = "android", devicenames.Android
 		case strings.EqualFold(osName, "ios"), strings.EqualFold(osName, "macos"):
@@ -338,8 +338,8 @@ func enrichDevice(ctx context.Context, events []*eventsv1.Event) {
 		default:
 			continue
 		}
-		device := autoPropString(event.AutoProperties, useragent.PropDevice)
-		code := cmp.Or(autoPropString(event.AutoProperties, autoprop.PropDeviceModel), device)
+		device := autoPropString(event.GetAutoProperties(), useragent.PropDevice)
+		code := cmp.Or(autoPropString(event.GetAutoProperties(), autoprop.PropDeviceModel), device)
 		if code == "" {
 			continue
 		}
@@ -351,9 +351,7 @@ func enrichDevice(ctx context.Context, events []*eventsv1.Event) {
 			name = code
 		}
 		if device == "" || ok && device == code {
-			event.AutoProperties[useragent.PropDevice] = &commonv1.PropertyValue{
-				Value: &commonv1.PropertyValue_StringValue{StringValue: name},
-			}
+			event.GetAutoProperties()[useragent.PropDevice] = stringValue(name)
 		}
 	}
 	for t, n := range counts {
@@ -388,16 +386,16 @@ func (s *Server) enrichUserAgent(ctx context.Context, projectID string, authType
 	}
 	browserEngine := useragent.FromBrowserEngine(h)
 	for _, event := range events {
-		p := autoPropString(event.AutoProperties, autoprop.PropPlatform)
+		p := autoPropString(event.GetAutoProperties(), autoprop.PropPlatform)
 		if p != "" && p != autoprop.PlatformWeb && (!browserEngine || !strings.EqualFold(p, props[useragent.PropOS])) {
 			continue
 		}
-		if event.AutoProperties == nil {
-			event.AutoProperties = make(map[string]*commonv1.PropertyValue, len(props))
+		if event.GetAutoProperties() == nil {
+			event.SetAutoProperties(make(map[string]*commonv1.PropertyValue, len(props)))
 		}
 		for k, v := range props {
-			if _, exists := event.AutoProperties[k]; !exists {
-				event.AutoProperties[k] = autoprop.PropertyValue(ctx, projectID, k, v)
+			if _, exists := event.GetAutoProperties()[k]; !exists {
+				event.GetAutoProperties()[k] = autoprop.PropertyValue(ctx, projectID, k, v)
 			}
 		}
 	}
@@ -414,10 +412,10 @@ func (s *Server) enrichGeo(ctx context.Context, projectID string, authType rpc.A
 	// keys, which no strip can prevent and which is never read back as an IP. The
 	// geo provider uses the IP only transiently for lookup and does not emit it.
 	for _, event := range events {
-		if _, ok := event.AutoProperties[geo.PropIP]; ok {
+		if _, ok := event.GetAutoProperties()[geo.PropIP]; ok {
 			ipStrippedCounter.Add(ctx, 1, metric.WithAttributes(attribute.String("source", "client")))
 		}
-		delete(event.AutoProperties, geo.PropIP)
+		delete(event.GetAutoProperties(), geo.PropIP)
 	}
 
 	if authType == rpc.AuthTypePrivateKey {
@@ -437,11 +435,11 @@ func (s *Server) enrichGeo(ctx context.Context, projectID string, authType rpc.A
 		return
 	}
 	for _, event := range events {
-		if event.AutoProperties == nil {
-			event.AutoProperties = make(map[string]*commonv1.PropertyValue, len(loc))
+		if event.GetAutoProperties() == nil {
+			event.SetAutoProperties(make(map[string]*commonv1.PropertyValue, len(loc)))
 		}
 		for k, v := range loc {
-			event.AutoProperties[k] = autoprop.PropertyValue(ctx, projectID, k, v)
+			event.GetAutoProperties()[k] = autoprop.PropertyValue(ctx, projectID, k, v)
 		}
 	}
 }
@@ -451,7 +449,7 @@ func (s *Server) enrichGeo(ctx context.Context, projectID string, authType rpc.A
 func (s *Server) enrichBotScore(ctx context.Context, projectID string, authType rpc.AuthType, h http.Header, events []*eventsv1.Event) {
 	// Always strip client-supplied bot score (server-only property).
 	for _, event := range events {
-		delete(event.AutoProperties, autoprop.PropBotScore)
+		delete(event.GetAutoProperties(), autoprop.PropBotScore)
 	}
 	if authType != rpc.AuthTypePublicKey {
 		return
@@ -477,12 +475,10 @@ func (s *Server) enrichBotScore(ctx context.Context, projectID string, authType 
 	}
 
 	for _, event := range events {
-		if event.AutoProperties == nil {
-			event.AutoProperties = make(map[string]*commonv1.PropertyValue)
+		if event.GetAutoProperties() == nil {
+			event.SetAutoProperties(make(map[string]*commonv1.PropertyValue))
 		}
-		event.AutoProperties[autoprop.PropBotScore] = &commonv1.PropertyValue{
-			Value: &commonv1.PropertyValue_IntValue{IntValue: int64(val)},
-		}
+		event.GetAutoProperties()[autoprop.PropBotScore] = intValue(int64(val))
 	}
 }
 
@@ -505,9 +501,9 @@ func (s *Server) enrichBotScore(ctx context.Context, projectID string, authType 
 // permanent, so fragmented variants must never reach storage).
 func (s *Server) enrichAttribution(ctx context.Context, projectID string, events []*eventsv1.Event) {
 	for _, event := range events {
-		attribution.StripServerOnly(event.AutoProperties)
+		attribution.StripServerOnly(event.GetAutoProperties())
 
-		in := attribution.InputFrom(eventProps(event.AutoProperties))
+		in := attribution.InputFrom(eventProps(event.GetAutoProperties()))
 		out := attribution.Derive(in)
 
 		if attributionDegraded(in, out) {
@@ -531,20 +527,18 @@ func (s *Server) enrichAttribution(ctx context.Context, projectID string, events
 		// (ok=false) is one the promotion layer keeps in the map (it too skips
 		// on !ok); deleting it here would destroy a value storage would have
 		// kept, leaving it in neither the column nor the map.
-		if _, ok := autoprop.String(event.AutoProperties[attribution.PropLocale]); ok {
-			delete(event.AutoProperties, attribution.PropLocale)
+		if _, ok := autoprop.String(event.GetAutoProperties()[attribution.PropLocale]); ok {
+			delete(event.GetAutoProperties(), attribution.PropLocale)
 		}
 
 		for _, p := range out.Pairs() {
-			if p.Value == "" || autoPropString(event.AutoProperties, p.Key) == p.Value {
+			if p.Value == "" || autoPropString(event.GetAutoProperties(), p.Key) == p.Value {
 				continue
 			}
-			if event.AutoProperties == nil {
-				event.AutoProperties = make(map[string]*commonv1.PropertyValue)
+			if event.GetAutoProperties() == nil {
+				event.SetAutoProperties(make(map[string]*commonv1.PropertyValue))
 			}
-			event.AutoProperties[p.Key] = &commonv1.PropertyValue{
-				Value: &commonv1.PropertyValue_StringValue{StringValue: p.Value},
-			}
+			event.GetAutoProperties()[p.Key] = stringValue(p.Value)
 		}
 	}
 }
@@ -598,6 +592,27 @@ func autoPropInt64(m map[string]*commonv1.PropertyValue, key string) int64 {
 		return 0
 	}
 	return n
+}
+
+// stringValue, boolValue and intValue build auto-property values with setters
+// rather than builders. Enrichment calls them for every property of every
+// event, and a builder costs one more allocation for each scalar it sets.
+func stringValue(s string) *commonv1.PropertyValue {
+	v := &commonv1.PropertyValue{}
+	v.SetStringValue(s)
+	return v
+}
+
+func boolValue(b bool) *commonv1.PropertyValue {
+	v := &commonv1.PropertyValue{}
+	v.SetBoolValue(b)
+	return v
+}
+
+func intValue(n int64) *commonv1.PropertyValue {
+	v := &commonv1.PropertyValue{}
+	v.SetIntValue(n)
+	return v
 }
 
 // resolveCookieless derives server-side identity for cookieless events (the
@@ -720,8 +735,8 @@ func (s *Server) resolveCookieless(ctx context.Context, projectID string, h http
 				attribute.String("reason", string(degraded)),
 			))
 		}
-		e.DistinctId = proto.String(id.distinctID)
-		e.SessionId = proto.String(sid)
+		e.SetDistinctId(id.distinctID)
+		e.SetSessionId(sid)
 		kept = append(kept, e)
 	}
 	return kept, drops, nil
@@ -783,7 +798,7 @@ func peerIP(addr string) string {
 func (s *Server) enrichVerifiedBot(ctx context.Context, projectID string, authType rpc.AuthType, h http.Header, events []*eventsv1.Event) {
 	// Always strip client-supplied verified-bot flag (server-only property).
 	for _, event := range events {
-		delete(event.AutoProperties, autoprop.PropVerifiedBot)
+		delete(event.GetAutoProperties(), autoprop.PropVerifiedBot)
 	}
 	if authType != rpc.AuthTypePublicKey {
 		return
@@ -807,12 +822,10 @@ func (s *Server) enrichVerifiedBot(ctx context.Context, projectID string, authTy
 	verified := raw == "true"
 
 	for _, event := range events {
-		if event.AutoProperties == nil {
-			event.AutoProperties = make(map[string]*commonv1.PropertyValue)
+		if event.GetAutoProperties() == nil {
+			event.SetAutoProperties(make(map[string]*commonv1.PropertyValue))
 		}
-		event.AutoProperties[autoprop.PropVerifiedBot] = &commonv1.PropertyValue{
-			Value: &commonv1.PropertyValue_BoolValue{BoolValue: verified},
-		}
+		event.GetAutoProperties()[autoprop.PropVerifiedBot] = boolValue(verified)
 	}
 }
 
@@ -824,11 +837,11 @@ func (s *Server) enrichVerifiedBot(ctx context.Context, projectID string, authTy
 // $crawler_company, but no $crawler_verified: the IP here is header-reported.
 func (s *Server) enrichBot(ctx context.Context, projectID string, authType rpc.AuthType, h http.Header, events []*eventsv1.Event) {
 	for _, event := range events {
-		delete(event.AutoProperties, autoprop.PropBot)
-		delete(event.AutoProperties, autoprop.PropBotReason)
-		for key := range event.AutoProperties {
+		delete(event.GetAutoProperties(), autoprop.PropBot)
+		delete(event.GetAutoProperties(), autoprop.PropBotReason)
+		for key := range event.GetAutoProperties() {
 			if strings.HasPrefix(key, autoprop.PropCrawlerPrefix) {
-				delete(event.AutoProperties, key)
+				delete(event.GetAutoProperties(), key)
 			}
 		}
 	}
@@ -854,30 +867,22 @@ func (s *Server) enrichBot(ctx context.Context, projectID string, authType rpc.A
 
 	tagged := 0
 	for _, event := range events {
-		if autoPropString(event.AutoProperties, autoprop.PropPlatform) != autoprop.PlatformWeb {
+		if autoPropString(event.GetAutoProperties(), autoprop.PropPlatform) != autoprop.PlatformWeb {
 			continue
 		}
 		eventReason, tag := reason, ok
 		if !tag {
-			eventReason, tag = botdetect.MatchScreen(eventProps(event.AutoProperties).ScreenDims())
+			eventReason, tag = botdetect.MatchScreen(eventProps(event.GetAutoProperties()).ScreenDims())
 		}
 		if !tag {
 			continue
 		}
-		event.AutoProperties[autoprop.PropBot] = &commonv1.PropertyValue{
-			Value: &commonv1.PropertyValue_BoolValue{BoolValue: true},
-		}
-		event.AutoProperties[autoprop.PropBotReason] = &commonv1.PropertyValue{
-			Value: &commonv1.PropertyValue_StringValue{StringValue: eventReason},
-		}
+		event.GetAutoProperties()[autoprop.PropBot] = boolValue(true)
+		event.GetAutoProperties()[autoprop.PropBotReason] = stringValue(eventReason)
 		if known {
-			event.AutoProperties[autoprop.PropCrawlerCategory] = &commonv1.PropertyValue{
-				Value: &commonv1.PropertyValue_StringValue{StringValue: string(agent.Category)},
-			}
+			event.GetAutoProperties()[autoprop.PropCrawlerCategory] = stringValue(string(agent.Category))
 			if agent.Company != "" {
-				event.AutoProperties[autoprop.PropCrawlerCompany] = &commonv1.PropertyValue{
-					Value: &commonv1.PropertyValue_StringValue{StringValue: agent.Company},
-				}
+				event.GetAutoProperties()[autoprop.PropCrawlerCompany] = stringValue(agent.Company)
 			}
 		}
 		tagged++

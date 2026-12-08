@@ -90,7 +90,7 @@ func logExternalProviders(ctx context.Context, cfg coreoauth.Config) {
 	if len(ids) == 0 {
 		msg := "no external sign-in providers configured"
 		if os.Getenv(legacyGoogleClientIDVar) != "" {
-			msg += "; " + legacyGoogleClientIDVar + " is set but no longer read — move Google into PUG_CONFIG_FILE"
+			msg += "; " + legacyGoogleClientIDVar + " is set but no longer read: move Google into PUG_CONFIG_FILE"
 		}
 		slog.WarnContext(ctx, msg)
 		return
@@ -109,9 +109,9 @@ func (s *server) GetAuthConfig(
 	context.Context,
 	*connect.Request[authv1.GetAuthConfigRequest],
 ) (*connect.Response[authv1.GetAuthConfigResponse], error) {
-	resp := &authv1.GetAuthConfigResponse{Providers: toRPCProviders(s.oauthCfg.Providers)}
+	resp := authv1.GetAuthConfigResponse_builder{Providers: toRPCProviders(s.oauthCfg.Providers)}.Build()
 	if s.turnstile != nil {
-		resp.TurnstileSiteKey = proto.String(s.turnstile.SiteKey())
+		resp.SetTurnstileSiteKey(s.turnstile.SiteKey())
 	}
 	return connect.NewResponse(resp), nil
 }
@@ -151,8 +151,8 @@ func toRPCSignInProviders(providers []coreauth.SignInProvider) []*authv1.AuthPro
 			continue
 		}
 		if provider.ConnectionID != "" {
-			p.Id = nil
-			p.ConnectionId = proto.String(provider.ConnectionID)
+			p.ClearId()
+			p.SetConnectionId(provider.ConnectionID)
 		}
 		out = append(out, p)
 	}
@@ -165,14 +165,14 @@ func toRPCProvider(provider coreoauth.ProviderConfig) *authv1.AuthProviderConfig
 	if !ok {
 		return nil
 	}
-	return &authv1.AuthProviderConfig{
+	return authv1.AuthProviderConfig_builder{
 		Id:          proto.String(provider.ID),
 		Type:        providerType.Enum(),
 		DisplayName: proto.String(provider.DisplayName),
 		ClientId:    proto.String(provider.ClientID),
 		IssuerUrl:   proto.String(provider.IssuerURL),
 		Scopes:      provider.Scopes,
-	}
+	}.Build()
 }
 
 func (s *server) DiscoverSignIn(
@@ -183,11 +183,11 @@ func (s *server) DiscoverSignIn(
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, errors.New("internal error"))
 	}
-	return connect.NewResponse(&authv1.DiscoverSignInResponse{
+	return connect.NewResponse(authv1.DiscoverSignInResponse_builder{
 		Domain:     proto.String(d.Domain),
 		Providers:  toRPCSignInProviders(d.Providers),
 		RequireSso: proto.Bool(d.RequireSSO),
-	}), nil
+	}.Build()), nil
 }
 
 // ssoRequiredError maps a Require SSO refusal to code, with the providers that can
@@ -209,11 +209,11 @@ func (s *server) ssoRequiredError(ctx context.Context, err error, code connect.C
 		telemetry.RecordError(ctx, noProvider)
 	}
 	return apperr.Err(code, apperr.ReasonSSORequired, ssoErr.Domain+" accounts sign in through SSO",
-		apperr.Detail(&authv1.SSORequired{
+		apperr.Detail(authv1.SSORequired_builder{
 			Domain:    proto.String(ssoErr.Domain),
 			Providers: providers,
 			Invite:    proto.Bool(ssoErr.Invite),
-		}))
+		}.Build()))
 }
 
 func (s *server) SignInWithEmail(
@@ -233,10 +233,10 @@ func (s *server) SignInWithEmail(
 		}
 		return nil, connect.NewError(connect.CodeInternal, errors.New("internal error"))
 	}
-	return connect.NewResponse(&authv1.SignInWithEmailResponse{
+	return connect.NewResponse(authv1.SignInWithEmailResponse_builder{
 		Token:        &session.AccessToken,
 		RefreshToken: &session.RefreshToken,
-	}), nil
+	}.Build()), nil
 }
 
 func (s *server) RequestMagicLink(
@@ -269,11 +269,11 @@ func (s *server) CompleteMagicLink(
 		}
 		return nil, connect.NewError(connect.CodeInternal, errors.New("internal error"))
 	}
-	return connect.NewResponse(&authv1.CompleteMagicLinkResponse{
+	return connect.NewResponse(authv1.CompleteMagicLinkResponse_builder{
 		Token:        &session.AccessToken,
 		RefreshToken: &session.RefreshToken,
 		JoinedOrgIds: session.JoinedOrgIDs,
-	}), nil
+	}.Build()), nil
 }
 
 func (s *server) CompleteOIDCSignIn(
@@ -313,11 +313,11 @@ func (s *server) CompleteOIDCSignIn(
 		}
 		return nil, mapOAuthHandlerError(err)
 	}
-	return connect.NewResponse(&authv1.CompleteOIDCSignInResponse{
+	return connect.NewResponse(authv1.CompleteOIDCSignInResponse_builder{
 		Token:        &session.AccessToken,
 		RefreshToken: &session.RefreshToken,
 		JoinedOrgIds: session.JoinedOrgIDs,
-	}), nil
+	}.Build()), nil
 }
 
 func validateOIDCRedirectURI(rawRedirectURI, requestOrigin, callbackPath string) (string, error) {
@@ -376,16 +376,16 @@ func (s *server) RefreshSession(
 			return nil, ssoErr
 		}
 		if errors.Is(err, coreauth.ErrInvalidToken) {
-			// Refresh failed → the client must sign in again. Unauthenticated (not
+			// Refresh failed, so the client must sign in again. Unauthenticated (not
 			// InvalidArgument) so the FE's existing 401 handling clears the session.
 			return nil, apperr.Unauthenticated(apperr.ReasonInvalidToken, "session expired")
 		}
 		return nil, connect.NewError(connect.CodeInternal, errors.New("internal error"))
 	}
-	return connect.NewResponse(&authv1.RefreshSessionResponse{
+	return connect.NewResponse(authv1.RefreshSessionResponse_builder{
 		Token:        &session.AccessToken,
 		RefreshToken: &session.RefreshToken,
-	}), nil
+	}.Build()), nil
 }
 
 func (s *server) SignOut(
@@ -411,11 +411,11 @@ func (s *server) DemoSignIn(
 		}
 		return nil, connect.NewError(connect.CodeInternal, errors.New("internal error"))
 	}
-	return connect.NewResponse(&authv1.DemoSignInResponse{
+	return connect.NewResponse(authv1.DemoSignInResponse_builder{
 		Token:        &demo.Session.AccessToken,
 		RefreshToken: &demo.Session.RefreshToken,
 		ProjectId:    &demo.ProjectID,
-	}), nil
+	}.Build()), nil
 }
 
 func mapOAuthHandlerError(err error) error {
@@ -438,7 +438,7 @@ func mapOAuthHandlerError(err error) error {
 		return apperr.PermissionDenied(apperr.ReasonInvitationWrongEmail, "this invite was sent to another email address")
 	case errors.Is(err, coreoauth.ErrInvalidCredential):
 		// A failed/expired credential is an authentication failure, not a
-		// malformed request — return Unauthenticated so clients prompt re-auth
+		// malformed request; return Unauthenticated so clients prompt re-auth
 		// (mirrors SignInWithEmail). Message stays vague for anti-enumeration.
 		return apperr.Unauthenticated(apperr.ReasonOAuthCredentialInvalid, "oauth sign-in failed")
 	default:

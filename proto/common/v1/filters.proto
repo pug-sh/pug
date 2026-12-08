@@ -1,12 +1,18 @@
-edition = "2023";
+edition = "2024";
 package common.v1;
 
 import "buf/validate/validate.proto";
 import "common/v1/filter_schema.proto";
+import option "google/protobuf/cpp_features.proto";
+
+option features.default_symbol_visibility = STRICT;
+option features.enforce_naming_style = STYLE2026;
+option features.(pb.cpp).string_type = STRING;
+option features.(pb.cpp).enum_name_uses_string_view = false;
 
 option go_package = "github.com/pug-sh/pug/internal/gen/proto/common/v1;commonv1";
 
-enum FilterOperator {
+export enum FilterOperator {
   FILTER_OPERATOR_UNSPECIFIED = 0;
   FILTER_OPERATOR_EQUALS = 1;
   FILTER_OPERATOR_NOT_EQUALS = 2;
@@ -24,7 +30,7 @@ enum FilterOperator {
   FILTER_OPERATOR_NOT_BETWEEN = 14;
 }
 
-message PropertyFilter {
+export message PropertyFilter {
   option (buf.validate.message).cel = {
     id: "property_filter.value_required"
     message: "value is required for this operator"
@@ -123,14 +129,14 @@ message PropertyFilter {
 
 // EventFilter selects events by kind with optional per-event property filters.
 // Used across activity feeds, event explorer, and insights queries.
-message EventFilter {
+export message EventFilter {
   string kind = 1 [(buf.validate.field).string = {pattern: "^[a-zA-Z0-9_.-]*$"}];
   repeated PropertyFilter filters = 2;
 }
 
 // LogicalOperator defines how conditions are combined.
 // Defaults to AND when unspecified.
-enum LogicalOperator {
+export enum LogicalOperator {
   LOGICAL_OPERATOR_UNSPECIFIED = 0;
   LOGICAL_OPERATOR_AND = 1;
   LOGICAL_OPERATOR_OR = 2;

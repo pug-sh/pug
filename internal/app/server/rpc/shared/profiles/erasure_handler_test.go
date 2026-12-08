@@ -20,7 +20,7 @@ import (
 func TestDeleteDataSubject_Unauthenticated(t *testing.T) {
 	s := NewServer(coreprofiles.NewService(nil, nil, &natsdeps.NATSClient{}))
 	_, err := s.DeleteDataSubject(context.Background(),
-		connect.NewRequest(&profilesv1.DeleteDataSubjectRequest{ExternalId: proto.String("ext-1")}))
+		connect.NewRequest(profilesv1.DeleteDataSubjectRequest_builder{ExternalId: proto.String("ext-1")}.Build()))
 	var ae *apperr.Error
 	if !errors.As(err, &ae) || ae.Code() != connect.CodeUnauthenticated {
 		t.Fatalf("want unauthenticated apperr, got %v (%T)", err, err)
@@ -30,7 +30,7 @@ func TestDeleteDataSubject_Unauthenticated(t *testing.T) {
 func TestGetDeletionRequest_Unauthenticated(t *testing.T) {
 	s := NewServer(coreprofiles.NewService(nil, nil, &natsdeps.NATSClient{}))
 	_, err := s.GetDeletionRequest(context.Background(),
-		connect.NewRequest(&profilesv1.GetDeletionRequestRequest{RequestId: proto.String("req-1")}))
+		connect.NewRequest(profilesv1.GetDeletionRequestRequest_builder{RequestId: proto.String("req-1")}.Build()))
 	var ae *apperr.Error
 	if !errors.As(err, &ae) || ae.Code() != connect.CodeUnauthenticated {
 		t.Fatalf("want unauthenticated apperr, got %v (%T)", err, err)
@@ -38,7 +38,7 @@ func TestGetDeletionRequest_Unauthenticated(t *testing.T) {
 }
 
 // toDeletionRequestResponse is the controller's proof-of-fulfilment payload, so
-// every field — including the FAILED status enum and the error reason — must map.
+// every field (including the FAILED status enum and the error reason) must map.
 func TestToDeletionRequestResponse_MapsAllFields(t *testing.T) {
 	requestedAt := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	completedAt := time.Date(2026, 1, 2, 3, 5, 0, 0, time.UTC)
@@ -94,17 +94,17 @@ func TestToDeletionRequestResponse_OmitsNullOptionalFields(t *testing.T) {
 	if resp.GetStatus() != profilesv1.ComplianceRequestStatus_COMPLIANCE_REQUEST_STATUS_PENDING {
 		t.Errorf("status = %v, want PENDING", resp.GetStatus())
 	}
-	if resp.ExternalId != nil {
-		t.Errorf("external_id = %v, want unset", resp.ExternalId)
+	if resp.HasExternalId() {
+		t.Errorf("external_id = %v, want unset", resp.GetExternalId())
 	}
-	if resp.ProfileId != nil {
-		t.Errorf("profile_id = %v, want unset", resp.ProfileId)
+	if resp.HasProfileId() {
+		t.Errorf("profile_id = %v, want unset", resp.GetProfileId())
 	}
-	if resp.CompletedAt != nil {
-		t.Errorf("completed_at = %v, want unset", resp.CompletedAt)
+	if resp.HasCompletedAt() {
+		t.Errorf("completed_at = %v, want unset", resp.GetCompletedAt())
 	}
-	if resp.Error != nil {
-		t.Errorf("error = %v, want unset", resp.Error)
+	if resp.HasError() {
+		t.Errorf("error = %v, want unset", resp.GetError())
 	}
 	if resp.GetEventsIdentified() != 0 {
 		t.Errorf("events_identified = %d, want 0", resp.GetEventsIdentified())
@@ -130,10 +130,10 @@ func TestDeleteDataSubject_RecordsRequestAndIsReadable(t *testing.T) {
 	projectID := seedProject(t, ctx, pg)
 	s := NewServer(coreprofiles.NewService(pg.PgW, nil, natsClient))
 
-	// Erase by external_id with no profile row — must still record the request.
+	// Erase by external_id with no profile row: must still record the request.
 	const externalID = "ghost@example.com"
 	resp, err := s.DeleteDataSubject(authCtx(projectID),
-		connect.NewRequest(&profilesv1.DeleteDataSubjectRequest{ExternalId: proto.String(externalID)}))
+		connect.NewRequest(profilesv1.DeleteDataSubjectRequest_builder{ExternalId: proto.String(externalID)}.Build()))
 	if err != nil {
 		t.Fatalf("DeleteDataSubject: %v", err)
 	}
@@ -146,7 +146,7 @@ func TestDeleteDataSubject_RecordsRequestAndIsReadable(t *testing.T) {
 
 	// GetDeletionRequest returns the recorded audit row (the DSAR proof).
 	got, err := s.GetDeletionRequest(authCtx(projectID),
-		connect.NewRequest(&profilesv1.GetDeletionRequestRequest{RequestId: proto.String(resp.Msg.GetRequestId())}))
+		connect.NewRequest(profilesv1.GetDeletionRequestRequest_builder{RequestId: proto.String(resp.Msg.GetRequestId())}.Build()))
 	if err != nil {
 		t.Fatalf("GetDeletionRequest: %v", err)
 	}
@@ -178,7 +178,7 @@ func TestGetDeletionRequest_NotFound(t *testing.T) {
 	s := NewServer(coreprofiles.NewService(pg.PgW, nil, natsClient))
 
 	_, err = s.GetDeletionRequest(authCtx(projectID),
-		connect.NewRequest(&profilesv1.GetDeletionRequestRequest{RequestId: proto.String("does-not-exist")}))
+		connect.NewRequest(profilesv1.GetDeletionRequestRequest_builder{RequestId: proto.String("does-not-exist")}.Build()))
 	var ae *apperr.Error
 	if !errors.As(err, &ae) || ae.Code() != connect.CodeNotFound {
 		t.Fatalf("want not-found apperr, got %v (%T)", err, err)

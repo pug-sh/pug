@@ -1,8 +1,14 @@
-edition = "2023";
+edition = "2024";
 package dashboard.projects.v1;
 
 import "buf/validate/validate.proto";
 import "google/protobuf/timestamp.proto";
+import option "google/protobuf/cpp_features.proto";
+
+option features.default_symbol_visibility = STRICT;
+option features.enforce_naming_style = STYLE2026;
+option features.(pb.cpp).string_type = STRING;
+option features.(pb.cpp).enum_name_uses_string_view = false;
 
 option go_package = "github.com/pug-sh/pug/internal/gen/proto/dashboard/projects/v1;projectsv1";
 
@@ -18,7 +24,7 @@ service ProjectsService {
   rpc DeleteApiKey(DeleteApiKeyRequest) returns (DeleteApiKeyResponse) {}
 }
 
-enum ApiKeyKind {
+export enum ApiKeyKind {
   API_KEY_KIND_UNSPECIFIED = 0;
   // Embedded in client apps to send events. Extractable by anyone who ships it,
   // so it is not a secret: it is stored and returned in full.
@@ -28,15 +34,15 @@ enum ApiKeyKind {
   API_KEY_KIND_PRIVATE = 2;
 }
 
-message BatchGetRequest {
+export message BatchGetRequest {
   string org_id = 1 [(buf.validate.field).required = true];
 }
 
-message BatchGetResponse {
+export message BatchGetResponse {
   repeated Project projects = 1;
 }
 
-message CreateRequest {
+export message CreateRequest {
   string display_name = 1 [
     (buf.validate.field).required = true,
     (buf.validate.field).string.max_len = 150
@@ -51,21 +57,21 @@ message CreateRequest {
   }];
 }
 
-message CreateResponse {
+export message CreateResponse {
   Project project = 1;
 }
 
-message DeleteRequest {}
+export message DeleteRequest {}
 
-message DeleteResponse {}
+export message DeleteResponse {}
 
-message GetRequest {}
+export message GetRequest {}
 
-message GetResponse {
+export message GetResponse {
   Project project = 1;
 }
 
-message Project {
+export message Project {
   string display_name = 1;
   // 2 was fcm_service_json, the FCM service-account JSON with its private key,
   // which this message carried to every org role. The key is write-only now:
@@ -94,7 +100,7 @@ message Project {
 // ApiKey is one of a project's API keys. It never carries a private key's value:
 // only its digest is stored, so CreateApiKey's response is the one and only time
 // a private key is visible.
-message ApiKey {
+export message ApiKey {
   google.protobuf.Timestamp create_time = 1;
   string display_name = 2;
   string id = 3;
@@ -106,13 +112,13 @@ message ApiKey {
   string masked = 6;
 }
 
-message ListApiKeysRequest {}
+export message ListApiKeysRequest {}
 
-message ListApiKeysResponse {
+export message ListApiKeysResponse {
   repeated ApiKey api_keys = 1;
 }
 
-message CreateApiKeyRequest {
+export message CreateApiKeyRequest {
   ApiKeyKind kind = 1 [(buf.validate.field) = {
     required: true
     enum: {
@@ -124,25 +130,25 @@ message CreateApiKeyRequest {
   string display_name = 2 [(buf.validate.field).string.max_len = 150];
 }
 
-message CreateApiKeyResponse {
+export message CreateApiKeyResponse {
   ApiKey api_key = 1;
   // The full key. For a private key this is the only time it is ever returned;
   // it is unrecoverable afterwards.
   string key = 2;
 }
 
-message DeleteApiKeyRequest {
+export message DeleteApiKeyRequest {
   string id = 1 [(buf.validate.field).required = true];
 }
 
-message DeleteApiKeyResponse {}
+export message DeleteApiKeyResponse {}
 
 // UpdateMetaRequest is a partial update of the project's editable metadata: every
 // field is optional and an omitted field leaves the stored value unchanged. A
 // present reporting_timezone of "" resets to UTC (distinct from omitted).
-message UpdateMetaRequest {
+export message UpdateMetaRequest {
   // Optional (partial update): omit to leave the name unchanged. When present it
-  // must be 1–150 chars; an explicit "" is rejected.
+  // must be 1 to 150 chars; an explicit "" is rejected.
   string display_name = 1 [
     (buf.validate.field).string.min_len = 1,
     (buf.validate.field).string.max_len = 150
@@ -184,12 +190,12 @@ message UpdateMetaRequest {
   ];
 }
 
-message UpdateMetaResponse {
+export message UpdateMetaResponse {
   Project project = 1;
 }
 
-message UpdateFCMServiceJSONRequest {
+export message UpdateFCMServiceJSONRequest {
   string fcm_service_json = 1;
 }
 
-message UpdateFCMServiceJSONResponse {}
+export message UpdateFCMServiceJSONResponse {}

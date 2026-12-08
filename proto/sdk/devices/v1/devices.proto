@@ -1,8 +1,14 @@
-edition = "2023";
+edition = "2024";
 package sdk.devices.v1;
 
 import "buf/validate/validate.proto";
 import "google/protobuf/struct.proto";
+import option "google/protobuf/cpp_features.proto";
+
+option features.default_symbol_visibility = STRICT;
+option features.enforce_naming_style = STYLE2026;
+option features.(pb.cpp).string_type = STRING;
+option features.(pb.cpp).enum_name_uses_string_view = false;
 
 option go_package = "github.com/pug-sh/pug/internal/gen/proto/sdk/devices/v1;devicesv1";
 
@@ -12,7 +18,7 @@ service DevicesService {
   rpc UpdateToken(UpdateTokenRequest) returns (UpdateTokenResponse) {}
 }
 
-message SubscribeRequest {
+export message SubscribeRequest {
   option (buf.validate.message).cel = {
     id: "profile_id_or_external_id",
     message: "at most one of profile_id or profile_external_id may be set",
@@ -30,17 +36,17 @@ message SubscribeRequest {
       ]
     }
   ];
-  // Optional — when provided, links the device to a profile.
+  // Optional. When provided, links the device to a profile.
   string profile_external_id = 3 [(buf.validate.field).string = {max_len: 255}];
-  // Optional — alternative to profile_external_id for linking.
+  // Optional. Alternative to profile_external_id for linking.
   string profile_id = 4 [(buf.validate.field).string = {max_len: 20}];
   string token = 5 [(buf.validate.field).required = true];
   google.protobuf.Struct properties = 6;
 }
 
-message SubscribeResponse {}
+export message SubscribeResponse {}
 
-message UpdateStatusRequest {
+export message UpdateStatusRequest {
   string id = 1 [(buf.validate.field).required = true, (buf.validate.field).string = {max_len: 36}];
   string status = 2 [
     (buf.validate.field).required = true,
@@ -53,16 +59,16 @@ message UpdateStatusRequest {
   ];
 }
 
-message UpdateStatusResponse {}
+export message UpdateStatusResponse {}
 
-message UpdateTokenRequest {
+export message UpdateTokenRequest {
   string id = 1 [(buf.validate.field).required = true, (buf.validate.field).string = {max_len: 36}];
   string token = 2 [(buf.validate.field).required = true];
 }
 
-message UpdateTokenResponse {}
+export message UpdateTokenResponse {}
 
-message DeviceOperationMessage {
+export message DeviceOperationMessage {
   string device_id = 1 [(buf.validate.field).required = true, (buf.validate.field).string = {max_len: 36}];
   string project_id = 2 [(buf.validate.field).required = true];
 
@@ -73,7 +79,7 @@ message DeviceOperationMessage {
   }
 }
 
-message SubscribePayload {
+export message SubscribePayload {
   string platform = 1 [
     (buf.validate.field).required = true,
     (buf.validate.field).string = {
@@ -90,7 +96,7 @@ message SubscribePayload {
   google.protobuf.Struct properties = 5;
 }
 
-message UpdateStatusPayload {
+export message UpdateStatusPayload {
   string status = 1 [
     (buf.validate.field).required = true,
     (buf.validate.field).string = {
@@ -102,6 +108,6 @@ message UpdateStatusPayload {
   ];
 }
 
-message UpdateTokenPayload {
+export message UpdateTokenPayload {
   string token = 1 [(buf.validate.field).required = true];
 }

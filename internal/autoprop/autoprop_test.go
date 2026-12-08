@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
+	"google.golang.org/protobuf/proto"
 )
 
 func TestPropertyValue(t *testing.T) {
@@ -50,24 +51,23 @@ func TestPropertyValue_ParseFailureFallback(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.key+"="+tt.value, func(t *testing.T) {
 			got := PropertyValue(context.Background(), "test-project", tt.key, tt.value)
-			sv, ok := got.GetValue().(*commonv1.PropertyValue_StringValue)
-			if !ok {
-				t.Fatalf("expected StringValue fallback for %s=%q, got %T", tt.key, tt.value, got.GetValue())
+			if !got.HasStringValue() {
+				t.Fatalf("expected StringValue fallback for %s=%q, got %v", tt.key, tt.value, got.WhichValue())
 			}
-			if sv.StringValue != tt.value {
-				t.Fatalf("StringValue=%q, want %q", sv.StringValue, tt.value)
+			if value := got.GetStringValue(); value != tt.value {
+				t.Fatalf("StringValue=%q, want %q", value, tt.value)
 			}
 		})
 	}
 }
 
 // TestPropertyValue_BackgroundContext verifies non-production callers can use
-// context.Background() — the OTel default meter is a no-op without an
+// context.Background(): the OTel default meter is a no-op without an
 // exporter, so seed/test paths can rely on this without setup.
 func TestPropertyValue_BackgroundContext(t *testing.T) {
 	got := PropertyValue(context.Background(), "", PropBotScore, "not-a-number")
-	if _, ok := got.GetValue().(*commonv1.PropertyValue_StringValue); !ok {
-		t.Fatalf("expected StringValue fallback, got %T", got.GetValue())
+	if !got.HasStringValue() {
+		t.Fatalf("expected StringValue fallback, got %v", got.WhichValue())
 	}
 }
 
@@ -75,7 +75,7 @@ func TestPropertyValue_BackgroundContext(t *testing.T) {
 // depend on: the SDK handler derives $channel/$pathname from this string while
 // applyPromotedPropertyValue files that same value into the column, so a
 // divergence here is a row whose derived columns describe a value the row does
-// not contain. The ok result is the promote/skip decision — false must mean
+// not contain. The ok result is the promote/skip decision: false must mean
 // "no slot", never "empty slot", or a client-sent "" would stop reaching the
 // column it belongs in.
 func TestString(t *testing.T) {
@@ -136,30 +136,29 @@ func TestStringRoundTripsPropertyValue(t *testing.T) {
 }
 
 func stringPV(s string) *commonv1.PropertyValue {
-	return &commonv1.PropertyValue{Value: &commonv1.PropertyValue_StringValue{StringValue: s}}
+	return commonv1.PropertyValue_builder{StringValue: proto.String(s)}.Build()
 }
 
 func intPV(i int64) *commonv1.PropertyValue {
-	return &commonv1.PropertyValue{Value: &commonv1.PropertyValue_IntValue{IntValue: i}}
+	return commonv1.PropertyValue_builder{IntValue: proto.Int64(i)}.Build()
 }
 
 func doublePV(f float64) *commonv1.PropertyValue {
-	return &commonv1.PropertyValue{Value: &commonv1.PropertyValue_DoubleValue{DoubleValue: f}}
+	return commonv1.PropertyValue_builder{DoubleValue: proto.Float64(f)}.Build()
 }
 
 func boolPV(b bool) *commonv1.PropertyValue {
-	return &commonv1.PropertyValue{Value: &commonv1.PropertyValue_BoolValue{BoolValue: b}}
+	return commonv1.PropertyValue_builder{BoolValue: proto.Bool(b)}.Build()
 }
 
 func assertBool(want bool) func(*testing.T, *commonv1.PropertyValue) {
 	return func(t *testing.T, pv *commonv1.PropertyValue) {
 		t.Helper()
-		bv, ok := pv.GetValue().(*commonv1.PropertyValue_BoolValue)
-		if !ok {
-			t.Fatalf("expected BoolValue, got %T", pv.GetValue())
+		if !pv.HasBoolValue() {
+			t.Fatalf("expected BoolValue, got %v", pv.WhichValue())
 		}
-		if bv.BoolValue != want {
-			t.Fatalf("BoolValue=%v, want %v", bv.BoolValue, want)
+		if got := pv.GetBoolValue(); got != want {
+			t.Fatalf("BoolValue=%v, want %v", got, want)
 		}
 	}
 }
@@ -167,12 +166,11 @@ func assertBool(want bool) func(*testing.T, *commonv1.PropertyValue) {
 func assertInt(want int64) func(*testing.T, *commonv1.PropertyValue) {
 	return func(t *testing.T, pv *commonv1.PropertyValue) {
 		t.Helper()
-		iv, ok := pv.GetValue().(*commonv1.PropertyValue_IntValue)
-		if !ok {
-			t.Fatalf("expected IntValue, got %T", pv.GetValue())
+		if !pv.HasIntValue() {
+			t.Fatalf("expected IntValue, got %v", pv.WhichValue())
 		}
-		if iv.IntValue != want {
-			t.Fatalf("IntValue=%d, want %d", iv.IntValue, want)
+		if got := pv.GetIntValue(); got != want {
+			t.Fatalf("IntValue=%d, want %d", got, want)
 		}
 	}
 }
@@ -180,12 +178,11 @@ func assertInt(want int64) func(*testing.T, *commonv1.PropertyValue) {
 func assertDouble(want float64) func(*testing.T, *commonv1.PropertyValue) {
 	return func(t *testing.T, pv *commonv1.PropertyValue) {
 		t.Helper()
-		dv, ok := pv.GetValue().(*commonv1.PropertyValue_DoubleValue)
-		if !ok {
-			t.Fatalf("expected DoubleValue, got %T", pv.GetValue())
+		if !pv.HasDoubleValue() {
+			t.Fatalf("expected DoubleValue, got %v", pv.WhichValue())
 		}
-		if dv.DoubleValue != want {
-			t.Fatalf("DoubleValue=%v, want %v", dv.DoubleValue, want)
+		if got := pv.GetDoubleValue(); got != want {
+			t.Fatalf("DoubleValue=%v, want %v", got, want)
 		}
 	}
 }
@@ -193,12 +190,11 @@ func assertDouble(want float64) func(*testing.T, *commonv1.PropertyValue) {
 func assertString(want string) func(*testing.T, *commonv1.PropertyValue) {
 	return func(t *testing.T, pv *commonv1.PropertyValue) {
 		t.Helper()
-		sv, ok := pv.GetValue().(*commonv1.PropertyValue_StringValue)
-		if !ok {
-			t.Fatalf("expected StringValue, got %T", pv.GetValue())
+		if !pv.HasStringValue() {
+			t.Fatalf("expected StringValue, got %v", pv.WhichValue())
 		}
-		if sv.StringValue != want {
-			t.Fatalf("StringValue=%q, want %q", sv.StringValue, want)
+		if got := pv.GetStringValue(); got != want {
+			t.Fatalf("StringValue=%q, want %q", got, want)
 		}
 	}
 }

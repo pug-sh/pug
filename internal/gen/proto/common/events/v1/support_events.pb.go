@@ -11,7 +11,6 @@ import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
-	sync "sync"
 	unsafe "unsafe"
 )
 
@@ -23,12 +22,14 @@ const (
 )
 
 type FeedbackSubmittedProperties struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	FeedbackId    *string                `protobuf:"bytes,1,opt,name=feedback_id,json=feedbackId" json:"feedback_id,omitempty"`
-	Category      *string                `protobuf:"bytes,2,opt,name=category" json:"category,omitempty"`
-	Comment       *string                `protobuf:"bytes,3,opt,name=comment" json:"comment,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_FeedbackId  *string                `protobuf:"bytes,1,opt,name=feedback_id,json=feedbackId"`
+	xxx_hidden_Category    *string                `protobuf:"bytes,2,opt,name=category"`
+	xxx_hidden_Comment     *string                `protobuf:"bytes,3,opt,name=comment"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *FeedbackSubmittedProperties) Reset() {
@@ -56,38 +57,122 @@ func (x *FeedbackSubmittedProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use FeedbackSubmittedProperties.ProtoReflect.Descriptor instead.
-func (*FeedbackSubmittedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_support_events_proto_rawDescGZIP(), []int{0}
-}
-
 func (x *FeedbackSubmittedProperties) GetFeedbackId() string {
-	if x != nil && x.FeedbackId != nil {
-		return *x.FeedbackId
+	if x != nil {
+		if x.xxx_hidden_FeedbackId != nil {
+			return *x.xxx_hidden_FeedbackId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *FeedbackSubmittedProperties) GetCategory() string {
-	if x != nil && x.Category != nil {
-		return *x.Category
+	if x != nil {
+		if x.xxx_hidden_Category != nil {
+			return *x.xxx_hidden_Category
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *FeedbackSubmittedProperties) GetComment() string {
-	if x != nil && x.Comment != nil {
-		return *x.Comment
+	if x != nil {
+		if x.xxx_hidden_Comment != nil {
+			return *x.xxx_hidden_Comment
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *FeedbackSubmittedProperties) SetFeedbackId(v string) {
+	x.xxx_hidden_FeedbackId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
+}
+
+func (x *FeedbackSubmittedProperties) SetCategory(v string) {
+	x.xxx_hidden_Category = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+}
+
+func (x *FeedbackSubmittedProperties) SetComment(v string) {
+	x.xxx_hidden_Comment = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 3)
+}
+
+func (x *FeedbackSubmittedProperties) HasFeedbackId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *FeedbackSubmittedProperties) HasCategory() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *FeedbackSubmittedProperties) HasComment() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *FeedbackSubmittedProperties) ClearFeedbackId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_FeedbackId = nil
+}
+
+func (x *FeedbackSubmittedProperties) ClearCategory() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Category = nil
+}
+
+func (x *FeedbackSubmittedProperties) ClearComment() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_Comment = nil
+}
+
+type FeedbackSubmittedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	FeedbackId *string
+	Category   *string
+	Comment    *string
+}
+
+func (b0 FeedbackSubmittedProperties_builder) Build() *FeedbackSubmittedProperties {
+	m0 := &FeedbackSubmittedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.FeedbackId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
+		x.xxx_hidden_FeedbackId = b.FeedbackId
+	}
+	if b.Category != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
+		x.xxx_hidden_Category = b.Category
+	}
+	if b.Comment != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 3)
+		x.xxx_hidden_Comment = b.Comment
+	}
+	return m0
+}
+
 type NpsSubmittedProperties struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Score         *int32                 `protobuf:"varint,1,opt,name=score" json:"score,omitempty"`
-	Comment       *string                `protobuf:"bytes,2,opt,name=comment" json:"comment,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Score       int32                  `protobuf:"varint,1,opt,name=score"`
+	xxx_hidden_Comment     *string                `protobuf:"bytes,2,opt,name=comment"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *NpsSubmittedProperties) Reset() {
@@ -115,30 +200,86 @@ func (x *NpsSubmittedProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use NpsSubmittedProperties.ProtoReflect.Descriptor instead.
-func (*NpsSubmittedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_support_events_proto_rawDescGZIP(), []int{1}
-}
-
 func (x *NpsSubmittedProperties) GetScore() int32 {
-	if x != nil && x.Score != nil {
-		return *x.Score
+	if x != nil {
+		return x.xxx_hidden_Score
 	}
 	return 0
 }
 
 func (x *NpsSubmittedProperties) GetComment() string {
-	if x != nil && x.Comment != nil {
-		return *x.Comment
+	if x != nil {
+		if x.xxx_hidden_Comment != nil {
+			return *x.xxx_hidden_Comment
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *NpsSubmittedProperties) SetScore(v int32) {
+	x.xxx_hidden_Score = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *NpsSubmittedProperties) SetComment(v string) {
+	x.xxx_hidden_Comment = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *NpsSubmittedProperties) HasScore() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *NpsSubmittedProperties) HasComment() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *NpsSubmittedProperties) ClearScore() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Score = 0
+}
+
+func (x *NpsSubmittedProperties) ClearComment() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Comment = nil
+}
+
+type NpsSubmittedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Score   *int32
+	Comment *string
+}
+
+func (b0 NpsSubmittedProperties_builder) Build() *NpsSubmittedProperties {
+	m0 := &NpsSubmittedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Score != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_Score = *b.Score
+	}
+	if b.Comment != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_Comment = b.Comment
+	}
+	return m0
+}
+
 type SurveyStartedProperties struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	SurveyId      *string                `protobuf:"bytes,1,opt,name=survey_id,json=surveyId" json:"survey_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_SurveyId    *string                `protobuf:"bytes,1,opt,name=survey_id,json=surveyId"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *SurveyStartedProperties) Reset() {
@@ -166,24 +307,58 @@ func (x *SurveyStartedProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SurveyStartedProperties.ProtoReflect.Descriptor instead.
-func (*SurveyStartedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_support_events_proto_rawDescGZIP(), []int{2}
-}
-
 func (x *SurveyStartedProperties) GetSurveyId() string {
-	if x != nil && x.SurveyId != nil {
-		return *x.SurveyId
+	if x != nil {
+		if x.xxx_hidden_SurveyId != nil {
+			return *x.xxx_hidden_SurveyId
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *SurveyStartedProperties) SetSurveyId(v string) {
+	x.xxx_hidden_SurveyId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 1)
+}
+
+func (x *SurveyStartedProperties) HasSurveyId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *SurveyStartedProperties) ClearSurveyId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_SurveyId = nil
+}
+
+type SurveyStartedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	SurveyId *string
+}
+
+func (b0 SurveyStartedProperties_builder) Build() *SurveyStartedProperties {
+	m0 := &SurveyStartedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.SurveyId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 1)
+		x.xxx_hidden_SurveyId = b.SurveyId
+	}
+	return m0
+}
+
 type SurveyCompletedProperties struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	SurveyId      *string                `protobuf:"bytes,1,opt,name=survey_id,json=surveyId" json:"survey_id,omitempty"`
-	QuestionCount *int32                 `protobuf:"varint,2,opt,name=question_count,json=questionCount" json:"question_count,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                    protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_SurveyId      *string                `protobuf:"bytes,1,opt,name=survey_id,json=surveyId"`
+	xxx_hidden_QuestionCount int32                  `protobuf:"varint,2,opt,name=question_count,json=questionCount"`
+	XXX_raceDetectHookData   protoimpl.RaceDetectHookData
+	XXX_presence             [1]uint32
+	unknownFields            protoimpl.UnknownFields
+	sizeCache                protoimpl.SizeCache
 }
 
 func (x *SurveyCompletedProperties) Reset() {
@@ -211,32 +386,88 @@ func (x *SurveyCompletedProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SurveyCompletedProperties.ProtoReflect.Descriptor instead.
-func (*SurveyCompletedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_support_events_proto_rawDescGZIP(), []int{3}
-}
-
 func (x *SurveyCompletedProperties) GetSurveyId() string {
-	if x != nil && x.SurveyId != nil {
-		return *x.SurveyId
+	if x != nil {
+		if x.xxx_hidden_SurveyId != nil {
+			return *x.xxx_hidden_SurveyId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *SurveyCompletedProperties) GetQuestionCount() int32 {
-	if x != nil && x.QuestionCount != nil {
-		return *x.QuestionCount
+	if x != nil {
+		return x.xxx_hidden_QuestionCount
 	}
 	return 0
 }
 
+func (x *SurveyCompletedProperties) SetSurveyId(v string) {
+	x.xxx_hidden_SurveyId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *SurveyCompletedProperties) SetQuestionCount(v int32) {
+	x.xxx_hidden_QuestionCount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *SurveyCompletedProperties) HasSurveyId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *SurveyCompletedProperties) HasQuestionCount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *SurveyCompletedProperties) ClearSurveyId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_SurveyId = nil
+}
+
+func (x *SurveyCompletedProperties) ClearQuestionCount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_QuestionCount = 0
+}
+
+type SurveyCompletedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	SurveyId      *string
+	QuestionCount *int32
+}
+
+func (b0 SurveyCompletedProperties_builder) Build() *SurveyCompletedProperties {
+	m0 := &SurveyCompletedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.SurveyId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_SurveyId = b.SurveyId
+	}
+	if b.QuestionCount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_QuestionCount = *b.QuestionCount
+	}
+	return m0
+}
+
 type SupportTicketCreatedProperties struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	TicketId      *string                `protobuf:"bytes,1,opt,name=ticket_id,json=ticketId" json:"ticket_id,omitempty"`
-	Category      *string                `protobuf:"bytes,2,opt,name=category" json:"category,omitempty"`
-	Priority      *string                `protobuf:"bytes,3,opt,name=priority" json:"priority,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_TicketId    *string                `protobuf:"bytes,1,opt,name=ticket_id,json=ticketId"`
+	xxx_hidden_Category    *string                `protobuf:"bytes,2,opt,name=category"`
+	xxx_hidden_Priority    *string                `protobuf:"bytes,3,opt,name=priority"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *SupportTicketCreatedProperties) Reset() {
@@ -264,38 +495,122 @@ func (x *SupportTicketCreatedProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SupportTicketCreatedProperties.ProtoReflect.Descriptor instead.
-func (*SupportTicketCreatedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_support_events_proto_rawDescGZIP(), []int{4}
-}
-
 func (x *SupportTicketCreatedProperties) GetTicketId() string {
-	if x != nil && x.TicketId != nil {
-		return *x.TicketId
+	if x != nil {
+		if x.xxx_hidden_TicketId != nil {
+			return *x.xxx_hidden_TicketId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *SupportTicketCreatedProperties) GetCategory() string {
-	if x != nil && x.Category != nil {
-		return *x.Category
+	if x != nil {
+		if x.xxx_hidden_Category != nil {
+			return *x.xxx_hidden_Category
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *SupportTicketCreatedProperties) GetPriority() string {
-	if x != nil && x.Priority != nil {
-		return *x.Priority
+	if x != nil {
+		if x.xxx_hidden_Priority != nil {
+			return *x.xxx_hidden_Priority
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *SupportTicketCreatedProperties) SetTicketId(v string) {
+	x.xxx_hidden_TicketId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
+}
+
+func (x *SupportTicketCreatedProperties) SetCategory(v string) {
+	x.xxx_hidden_Category = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+}
+
+func (x *SupportTicketCreatedProperties) SetPriority(v string) {
+	x.xxx_hidden_Priority = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 3)
+}
+
+func (x *SupportTicketCreatedProperties) HasTicketId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *SupportTicketCreatedProperties) HasCategory() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *SupportTicketCreatedProperties) HasPriority() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *SupportTicketCreatedProperties) ClearTicketId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_TicketId = nil
+}
+
+func (x *SupportTicketCreatedProperties) ClearCategory() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Category = nil
+}
+
+func (x *SupportTicketCreatedProperties) ClearPriority() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_Priority = nil
+}
+
+type SupportTicketCreatedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	TicketId *string
+	Category *string
+	Priority *string
+}
+
+func (b0 SupportTicketCreatedProperties_builder) Build() *SupportTicketCreatedProperties {
+	m0 := &SupportTicketCreatedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.TicketId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
+		x.xxx_hidden_TicketId = b.TicketId
+	}
+	if b.Category != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
+		x.xxx_hidden_Category = b.Category
+	}
+	if b.Priority != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 3)
+		x.xxx_hidden_Priority = b.Priority
+	}
+	return m0
+}
+
 type SupportTicketResolvedProperties struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	TicketId      *string                `protobuf:"bytes,1,opt,name=ticket_id,json=ticketId" json:"ticket_id,omitempty"`
-	Resolution    *string                `protobuf:"bytes,2,opt,name=resolution" json:"resolution,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_TicketId    *string                `protobuf:"bytes,1,opt,name=ticket_id,json=ticketId"`
+	xxx_hidden_Resolution  *string                `protobuf:"bytes,2,opt,name=resolution"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *SupportTicketResolvedProperties) Reset() {
@@ -323,31 +638,90 @@ func (x *SupportTicketResolvedProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SupportTicketResolvedProperties.ProtoReflect.Descriptor instead.
-func (*SupportTicketResolvedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_support_events_proto_rawDescGZIP(), []int{5}
-}
-
 func (x *SupportTicketResolvedProperties) GetTicketId() string {
-	if x != nil && x.TicketId != nil {
-		return *x.TicketId
+	if x != nil {
+		if x.xxx_hidden_TicketId != nil {
+			return *x.xxx_hidden_TicketId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *SupportTicketResolvedProperties) GetResolution() string {
-	if x != nil && x.Resolution != nil {
-		return *x.Resolution
+	if x != nil {
+		if x.xxx_hidden_Resolution != nil {
+			return *x.xxx_hidden_Resolution
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *SupportTicketResolvedProperties) SetTicketId(v string) {
+	x.xxx_hidden_TicketId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *SupportTicketResolvedProperties) SetResolution(v string) {
+	x.xxx_hidden_Resolution = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *SupportTicketResolvedProperties) HasTicketId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *SupportTicketResolvedProperties) HasResolution() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *SupportTicketResolvedProperties) ClearTicketId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_TicketId = nil
+}
+
+func (x *SupportTicketResolvedProperties) ClearResolution() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Resolution = nil
+}
+
+type SupportTicketResolvedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	TicketId   *string
+	Resolution *string
+}
+
+func (b0 SupportTicketResolvedProperties_builder) Build() *SupportTicketResolvedProperties {
+	m0 := &SupportTicketResolvedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.TicketId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_TicketId = b.TicketId
+	}
+	if b.Resolution != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_Resolution = b.Resolution
+	}
+	return m0
+}
+
 type SupportChatStartedProperties struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	ConversationId *string                `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId" json:"conversation_id,omitempty"`
-	Topic          *string                `protobuf:"bytes,2,opt,name=topic" json:"topic,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	state                     protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_ConversationId *string                `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId"`
+	xxx_hidden_Topic          *string                `protobuf:"bytes,2,opt,name=topic"`
+	XXX_raceDetectHookData    protoimpl.RaceDetectHookData
+	XXX_presence              [1]uint32
+	unknownFields             protoimpl.UnknownFields
+	sizeCache                 protoimpl.SizeCache
 }
 
 func (x *SupportChatStartedProperties) Reset() {
@@ -375,32 +749,91 @@ func (x *SupportChatStartedProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SupportChatStartedProperties.ProtoReflect.Descriptor instead.
-func (*SupportChatStartedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_support_events_proto_rawDescGZIP(), []int{6}
-}
-
 func (x *SupportChatStartedProperties) GetConversationId() string {
-	if x != nil && x.ConversationId != nil {
-		return *x.ConversationId
+	if x != nil {
+		if x.xxx_hidden_ConversationId != nil {
+			return *x.xxx_hidden_ConversationId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *SupportChatStartedProperties) GetTopic() string {
-	if x != nil && x.Topic != nil {
-		return *x.Topic
+	if x != nil {
+		if x.xxx_hidden_Topic != nil {
+			return *x.xxx_hidden_Topic
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *SupportChatStartedProperties) SetConversationId(v string) {
+	x.xxx_hidden_ConversationId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *SupportChatStartedProperties) SetTopic(v string) {
+	x.xxx_hidden_Topic = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *SupportChatStartedProperties) HasConversationId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *SupportChatStartedProperties) HasTopic() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *SupportChatStartedProperties) ClearConversationId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_ConversationId = nil
+}
+
+func (x *SupportChatStartedProperties) ClearTopic() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Topic = nil
+}
+
+type SupportChatStartedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	ConversationId *string
+	Topic          *string
+}
+
+func (b0 SupportChatStartedProperties_builder) Build() *SupportChatStartedProperties {
+	m0 := &SupportChatStartedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.ConversationId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_ConversationId = b.ConversationId
+	}
+	if b.Topic != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_Topic = b.Topic
+	}
+	return m0
+}
+
 type HelpArticleViewedProperties struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ArticleId     *string                `protobuf:"bytes,1,opt,name=article_id,json=articleId" json:"article_id,omitempty"`
-	ArticleTitle  *string                `protobuf:"bytes,2,opt,name=article_title,json=articleTitle" json:"article_title,omitempty"`
-	Category      *string                `protobuf:"bytes,3,opt,name=category" json:"category,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                   protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_ArticleId    *string                `protobuf:"bytes,1,opt,name=article_id,json=articleId"`
+	xxx_hidden_ArticleTitle *string                `protobuf:"bytes,2,opt,name=article_title,json=articleTitle"`
+	xxx_hidden_Category     *string                `protobuf:"bytes,3,opt,name=category"`
+	XXX_raceDetectHookData  protoimpl.RaceDetectHookData
+	XXX_presence            [1]uint32
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
 }
 
 func (x *HelpArticleViewedProperties) Reset() {
@@ -428,30 +861,112 @@ func (x *HelpArticleViewedProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use HelpArticleViewedProperties.ProtoReflect.Descriptor instead.
-func (*HelpArticleViewedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_support_events_proto_rawDescGZIP(), []int{7}
-}
-
 func (x *HelpArticleViewedProperties) GetArticleId() string {
-	if x != nil && x.ArticleId != nil {
-		return *x.ArticleId
+	if x != nil {
+		if x.xxx_hidden_ArticleId != nil {
+			return *x.xxx_hidden_ArticleId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *HelpArticleViewedProperties) GetArticleTitle() string {
-	if x != nil && x.ArticleTitle != nil {
-		return *x.ArticleTitle
+	if x != nil {
+		if x.xxx_hidden_ArticleTitle != nil {
+			return *x.xxx_hidden_ArticleTitle
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *HelpArticleViewedProperties) GetCategory() string {
-	if x != nil && x.Category != nil {
-		return *x.Category
+	if x != nil {
+		if x.xxx_hidden_Category != nil {
+			return *x.xxx_hidden_Category
+		}
+		return ""
 	}
 	return ""
+}
+
+func (x *HelpArticleViewedProperties) SetArticleId(v string) {
+	x.xxx_hidden_ArticleId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
+}
+
+func (x *HelpArticleViewedProperties) SetArticleTitle(v string) {
+	x.xxx_hidden_ArticleTitle = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+}
+
+func (x *HelpArticleViewedProperties) SetCategory(v string) {
+	x.xxx_hidden_Category = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 3)
+}
+
+func (x *HelpArticleViewedProperties) HasArticleId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *HelpArticleViewedProperties) HasArticleTitle() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *HelpArticleViewedProperties) HasCategory() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *HelpArticleViewedProperties) ClearArticleId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_ArticleId = nil
+}
+
+func (x *HelpArticleViewedProperties) ClearArticleTitle() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_ArticleTitle = nil
+}
+
+func (x *HelpArticleViewedProperties) ClearCategory() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_Category = nil
+}
+
+type HelpArticleViewedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	ArticleId    *string
+	ArticleTitle *string
+	Category     *string
+}
+
+func (b0 HelpArticleViewedProperties_builder) Build() *HelpArticleViewedProperties {
+	m0 := &HelpArticleViewedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.ArticleId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
+		x.xxx_hidden_ArticleId = b.ArticleId
+	}
+	if b.ArticleTitle != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
+		x.xxx_hidden_ArticleTitle = b.ArticleTitle
+	}
+	if b.Category != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 3)
+		x.xxx_hidden_Category = b.Category
+	}
+	return m0
 }
 
 var File_common_events_v1_support_events_proto protoreflect.FileDescriptor
@@ -489,19 +1004,7 @@ const file_common_events_v1_support_events_proto_rawDesc = "" +
 	"\n" +
 	"article_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\tarticleId\x12#\n" +
 	"\rarticle_title\x18\x02 \x01(\tR\farticleTitle\x12\x1a\n" +
-	"\bcategory\x18\x03 \x01(\tR\bcategory:\x17\x82\xb5\x18\x13help_article_viewedBJZHgithub.com/pug-sh/pug/internal/gen/proto/common/events/v1;commoneventsv1b\beditionsp\xe8\a"
-
-var (
-	file_common_events_v1_support_events_proto_rawDescOnce sync.Once
-	file_common_events_v1_support_events_proto_rawDescData []byte
-)
-
-func file_common_events_v1_support_events_proto_rawDescGZIP() []byte {
-	file_common_events_v1_support_events_proto_rawDescOnce.Do(func() {
-		file_common_events_v1_support_events_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_common_events_v1_support_events_proto_rawDesc), len(file_common_events_v1_support_events_proto_rawDesc)))
-	})
-	return file_common_events_v1_support_events_proto_rawDescData
-}
+	"\bcategory\x18\x03 \x01(\tR\bcategory:\x17\x82\xb5\x18\x13help_article_viewedBTZHgithub.com/pug-sh/pug/internal/gen/proto/common/events/v1;commoneventsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_common_events_v1_support_events_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
 var file_common_events_v1_support_events_proto_goTypes = []any{

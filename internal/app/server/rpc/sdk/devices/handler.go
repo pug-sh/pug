@@ -35,19 +35,17 @@ func (s *Server) Subscribe(
 		return nil, err
 	}
 
-	msg := &devicesv1.DeviceOperationMessage{
+	msg := devicesv1.DeviceOperationMessage_builder{
 		DeviceId:  proto.String(req.Msg.GetDeviceId()),
 		ProjectId: proto.String(principal.Project.ID),
-		OperationPayload: &devicesv1.DeviceOperationMessage_Subscribe{
-			Subscribe: &devicesv1.SubscribePayload{
-				Platform:          proto.String(req.Msg.GetPlatform()),
-				ProfileExternalId: proto.String(req.Msg.GetProfileExternalId()),
-				ProfileId:         proto.String(req.Msg.GetProfileId()),
-				Token:             proto.String(req.Msg.GetToken()),
-				Properties:        req.Msg.GetProperties(),
-			},
-		},
-	}
+		Subscribe: devicesv1.SubscribePayload_builder{
+			Platform:          proto.String(req.Msg.GetPlatform()),
+			ProfileExternalId: proto.String(req.Msg.GetProfileExternalId()),
+			ProfileId:         proto.String(req.Msg.GetProfileId()),
+			Token:             proto.String(req.Msg.GetToken()),
+			Properties:        req.Msg.GetProperties(),
+		}.Build(),
+	}.Build()
 
 	data, err := proto.Marshal(msg)
 	if err != nil {
@@ -74,15 +72,13 @@ func (s *Server) UpdateStatus(
 		return nil, err
 	}
 
-	msg := &devicesv1.DeviceOperationMessage{
+	msg := devicesv1.DeviceOperationMessage_builder{
 		DeviceId:  proto.String(req.Msg.GetId()),
 		ProjectId: proto.String(principal.Project.ID),
-		OperationPayload: &devicesv1.DeviceOperationMessage_UpdateStatus{
-			UpdateStatus: &devicesv1.UpdateStatusPayload{
-				Status: proto.String(req.Msg.GetStatus()),
-			},
-		},
-	}
+		UpdateStatus: devicesv1.UpdateStatusPayload_builder{
+			Status: proto.String(req.Msg.GetStatus()),
+		}.Build(),
+	}.Build()
 
 	data, err := proto.Marshal(msg)
 	if err != nil {
@@ -109,15 +105,13 @@ func (s *Server) UpdateToken(
 		return nil, err
 	}
 
-	msg := &devicesv1.DeviceOperationMessage{
+	msg := devicesv1.DeviceOperationMessage_builder{
 		DeviceId:  proto.String(req.Msg.GetId()),
 		ProjectId: proto.String(principal.Project.ID),
-		OperationPayload: &devicesv1.DeviceOperationMessage_UpdateToken{
-			UpdateToken: &devicesv1.UpdateTokenPayload{
-				Token: proto.String(req.Msg.GetToken()),
-			},
-		},
-	}
+		UpdateToken: devicesv1.UpdateTokenPayload_builder{
+			Token: proto.String(req.Msg.GetToken()),
+		}.Build(),
+	}.Build()
 
 	data, err := proto.Marshal(msg)
 	if err != nil {

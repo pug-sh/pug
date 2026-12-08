@@ -1,8 +1,14 @@
-edition = "2023";
+edition = "2024";
 package dashboard.orgemailproviders.v1;
 
 import "buf/validate/validate.proto";
 import "google/protobuf/timestamp.proto";
+import option "google/protobuf/cpp_features.proto";
+
+option features.default_symbol_visibility = STRICT;
+option features.enforce_naming_style = STYLE2026;
+option features.(pb.cpp).string_type = STRING;
+option features.(pb.cpp).enum_name_uses_string_view = false;
 
 option go_package = "github.com/pug-sh/pug/internal/gen/proto/dashboard/orgemailproviders/v1;orgemailprovidersv1";
 
@@ -13,13 +19,13 @@ service OrgEmailProvidersService {
   rpc SendTest (SendTestRequest)   returns (SendTestResponse);
 }
 
-enum OrgEmailProviderKind {
+export enum OrgEmailProviderKind {
   ORG_EMAIL_PROVIDER_KIND_UNSPECIFIED = 0;
   ORG_EMAIL_PROVIDER_KIND_SMTP        = 1;
   ORG_EMAIL_PROVIDER_KIND_RESEND      = 2;
 }
 
-message SMTPConfig {
+export message SMTPConfig {
   string host     = 1 [(buf.validate.field).string.min_len = 1];
   uint32 port     = 2 [(buf.validate.field).uint32 = {gt: 0, lte: 65535}];
   string username = 3 [(buf.validate.field).string.min_len = 1];
@@ -27,15 +33,15 @@ message SMTPConfig {
   bool   use_tls  = 5;
 }
 
-message ResendConfig {
+export message ResendConfig {
   string api_key = 1 [(buf.validate.field).string.min_len = 1];
 }
 
-message GetRequest {
+export message GetRequest {
   string org_id = 1 [(buf.validate.field).string.min_len = 1];
 }
 
-message GetResponse {
+export message GetResponse {
   OrgEmailProviderKind      kind            = 1;
   string                    from_address    = 2;
   string                    reply_to        = 3;
@@ -43,10 +49,10 @@ message GetResponse {
   google.protobuf.Timestamp update_time     = 5;
 }
 
-message SetRequest {
+export message SetRequest {
   string org_id       = 1 [(buf.validate.field).string.min_len = 1];
   string from_address = 2 [(buf.validate.field).string.email = true];
-  // reply_to is optional. An empty string (the proto default) → no reply-to
+  // reply_to is optional. An empty string (the proto default) means no reply-to
   // header is added; any non-empty value must be a valid email.
   string reply_to     = 3 [(buf.validate.field).cel = {
     id: "reply_to.empty_or_email",
@@ -60,22 +66,22 @@ message SetRequest {
   }
 }
 
-message SetResponse {
+export message SetResponse {
   google.protobuf.Timestamp update_time = 1;
 }
 
-message RemoveRequest {
+export message RemoveRequest {
   string org_id = 1 [(buf.validate.field).string.min_len = 1];
 }
 
-message RemoveResponse {}
+export message RemoveResponse {}
 
-message SendTestRequest {
+export message SendTestRequest {
   string org_id    = 1 [(buf.validate.field).string.min_len = 1];
   string recipient = 2 [(buf.validate.field).string.email = true];
 }
 
-message SendTestResponse {
+export message SendTestResponse {
   bool   success       = 1;
   string error_message = 2;
 }

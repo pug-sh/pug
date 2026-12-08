@@ -11,7 +11,6 @@ import (
 	"github.com/pug-sh/pug/internal/core/emailaction"
 	coreorgs "github.com/pug-sh/pug/internal/core/orgs"
 	"github.com/pug-sh/pug/internal/deps/postgres"
-	emailworkerv1 "github.com/pug-sh/pug/internal/gen/proto/workers/email/v1"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
 	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
 	"github.com/pug-sh/pug/internal/testutil"
@@ -69,11 +68,10 @@ func TestRequestMagicLink_IssuesTokenForKnownAndUnknownEmail(t *testing.T) {
 	}
 	dispatchIDs := map[string]bool{}
 	for _, pj := range pub.jobs {
-		ml, ok := pj.job.Payload.(*emailworkerv1.EmailJob_MagicLink)
-		if !ok {
-			t.Fatalf("published job is not a magic link: %T", pj.job.Payload)
+		if !pj.job.HasMagicLink() {
+			t.Fatalf("published job payload = %v, want magic link", pj.job.WhichPayload())
 		}
-		if ml.MagicLink.GetToken() == "" {
+		if pj.job.GetMagicLink().GetToken() == "" {
 			t.Fatal("magic link job missing token")
 		}
 		// The worker keys the provider send on dispatch_id and refuses a blank
@@ -194,11 +192,10 @@ func lastMagicToken(t *testing.T, pub *stubPublisher) string {
 		t.Fatal("no published jobs")
 	}
 	last := pub.jobs[len(pub.jobs)-1].job
-	ml, ok := last.Payload.(*emailworkerv1.EmailJob_MagicLink)
-	if !ok {
-		t.Fatalf("last job is not a magic link: %T", last.Payload)
+	if !last.HasMagicLink() {
+		t.Fatalf("last job payload = %v, want magic link", last.WhichPayload())
 	}
-	return ml.MagicLink.GetToken()
+	return last.GetMagicLink().GetToken()
 }
 
 func TestCompleteMagicLink_InviteJoinsOrgWithRole(t *testing.T) {

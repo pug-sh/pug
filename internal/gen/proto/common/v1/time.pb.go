@@ -12,7 +12,6 @@ import (
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
-	sync "sync"
 	unsafe "unsafe"
 )
 
@@ -88,17 +87,12 @@ func (x TimeRangePreset) Number() protoreflect.EnumNumber {
 	return protoreflect.EnumNumber(x)
 }
 
-// Deprecated: Use TimeRangePreset.Descriptor instead.
-func (TimeRangePreset) EnumDescriptor() ([]byte, []int) {
-	return file_common_v1_time_proto_rawDescGZIP(), []int{0}
-}
-
 type TimeRange struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	From          *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=from" json:"from,omitempty"`
-	To            *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=to" json:"to,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state           protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_From *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=from"`
+	xxx_hidden_To   *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=to"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *TimeRange) Reset() {
@@ -126,34 +120,75 @@ func (x *TimeRange) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use TimeRange.ProtoReflect.Descriptor instead.
-func (*TimeRange) Descriptor() ([]byte, []int) {
-	return file_common_v1_time_proto_rawDescGZIP(), []int{0}
-}
-
 func (x *TimeRange) GetFrom() *timestamppb.Timestamp {
 	if x != nil {
-		return x.From
+		return x.xxx_hidden_From
 	}
 	return nil
 }
 
 func (x *TimeRange) GetTo() *timestamppb.Timestamp {
 	if x != nil {
-		return x.To
+		return x.xxx_hidden_To
 	}
 	return nil
+}
+
+func (x *TimeRange) SetFrom(v *timestamppb.Timestamp) {
+	x.xxx_hidden_From = v
+}
+
+func (x *TimeRange) SetTo(v *timestamppb.Timestamp) {
+	x.xxx_hidden_To = v
+}
+
+func (x *TimeRange) HasFrom() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_From != nil
+}
+
+func (x *TimeRange) HasTo() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_To != nil
+}
+
+func (x *TimeRange) ClearFrom() {
+	x.xxx_hidden_From = nil
+}
+
+func (x *TimeRange) ClearTo() {
+	x.xxx_hidden_To = nil
+}
+
+type TimeRange_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	From *timestamppb.Timestamp
+	To   *timestamppb.Timestamp
+}
+
+func (b0 TimeRange_builder) Build() *TimeRange {
+	m0 := &TimeRange{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_From = b.From
+	x.xxx_hidden_To = b.To
+	return m0
 }
 
 var File_common_v1_time_proto protoreflect.FileDescriptor
 
 const file_common_v1_time_proto_rawDesc = "" +
 	"\n" +
-	"\x14common/v1/time.proto\x12\tcommon.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xdc\x01\n" +
+	"\x14common/v1/time.proto\x12\tcommon.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xde\x01\n" +
 	"\tTimeRange\x126\n" +
 	"\x04from\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampB\x06\xbaH\x03\xc8\x01\x01R\x04from\x122\n" +
 	"\x02to\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampB\x06\xbaH\x03\xc8\x01\x01R\x02to:c\xbaH`\x1a^\n" +
-	"\x19time_range.from_before_to\x12,time_range.from must be before time_range.to\x1a\x13this.from < this.to*\xf9\x02\n" +
+	"\x19time_range.from_before_to\x12,time_range.from must be before time_range.to\x1a\x13this.from < this.toX\x02*\xff\x02\n" +
 	"\x0fTimeRangePreset\x12!\n" +
 	"\x1dTIME_RANGE_PRESET_UNSPECIFIED\x10\x00\x12!\n" +
 	"\x1dTIME_RANGE_PRESET_LAST_1_HOUR\x10\x01\x12\"\n" +
@@ -164,19 +199,7 @@ const file_common_v1_time_proto_rawDesc = "" +
 	"\x1eTIME_RANGE_PRESET_LAST_30_DAYS\x10\x06\x12\"\n" +
 	"\x1eTIME_RANGE_PRESET_LAST_90_DAYS\x10\a\x12#\n" +
 	"\x1fTIME_RANGE_PRESET_LAST_180_DAYS\x10\b\x12#\n" +
-	"\x1fTIME_RANGE_PRESET_LAST_365_DAYS\x10\tB=Z;github.com/pug-sh/pug/internal/gen/proto/common/v1;commonv1b\beditionsp\xe8\a"
-
-var (
-	file_common_v1_time_proto_rawDescOnce sync.Once
-	file_common_v1_time_proto_rawDescData []byte
-)
-
-func file_common_v1_time_proto_rawDescGZIP() []byte {
-	file_common_v1_time_proto_rawDescOnce.Do(func() {
-		file_common_v1_time_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_common_v1_time_proto_rawDesc), len(file_common_v1_time_proto_rawDesc)))
-	})
-	return file_common_v1_time_proto_rawDescData
-}
+	"\x1fTIME_RANGE_PRESET_LAST_365_DAYS\x10\t\x1a\x02:\x000\x02BGZ;github.com/pug-sh/pug/internal/gen/proto/common/v1;commonv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_common_v1_time_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
 var file_common_v1_time_proto_msgTypes = make([]protoimpl.MessageInfo, 1)

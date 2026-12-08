@@ -14,7 +14,6 @@ import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
-	sync "sync"
 	unsafe "unsafe"
 )
 
@@ -26,12 +25,14 @@ const (
 )
 
 type SharedDashboardsServiceQueryRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ShareId       *string                `protobuf:"bytes,1,opt,name=share_id,json=shareId" json:"share_id,omitempty"`
-	TimeRange     *v1.TimeRange          `protobuf:"bytes,2,opt,name=time_range,json=timeRange" json:"time_range,omitempty"`
-	Granularity   *v11.Granularity       `protobuf:"varint,3,opt,name=granularity,enum=shared.insights.v1.Granularity" json:"granularity,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_ShareId     *string                `protobuf:"bytes,1,opt,name=share_id,json=shareId"`
+	xxx_hidden_TimeRange   *v1.TimeRange          `protobuf:"bytes,2,opt,name=time_range,json=timeRange"`
+	xxx_hidden_Granularity v11.Granularity        `protobuf:"varint,3,opt,name=granularity,enum=shared.insights.v1.Granularity"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *SharedDashboardsServiceQueryRequest) Reset() {
@@ -59,41 +60,113 @@ func (x *SharedDashboardsServiceQueryRequest) ProtoReflect() protoreflect.Messag
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SharedDashboardsServiceQueryRequest.ProtoReflect.Descriptor instead.
-func (*SharedDashboardsServiceQueryRequest) Descriptor() ([]byte, []int) {
-	return file_public_dashboards_v1_dashboards_proto_rawDescGZIP(), []int{0}
-}
-
 func (x *SharedDashboardsServiceQueryRequest) GetShareId() string {
-	if x != nil && x.ShareId != nil {
-		return *x.ShareId
+	if x != nil {
+		if x.xxx_hidden_ShareId != nil {
+			return *x.xxx_hidden_ShareId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *SharedDashboardsServiceQueryRequest) GetTimeRange() *v1.TimeRange {
 	if x != nil {
-		return x.TimeRange
+		return x.xxx_hidden_TimeRange
 	}
 	return nil
 }
 
 func (x *SharedDashboardsServiceQueryRequest) GetGranularity() v11.Granularity {
-	if x != nil && x.Granularity != nil {
-		return *x.Granularity
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 2) {
+			return x.xxx_hidden_Granularity
+		}
 	}
 	return v11.Granularity(0)
 }
 
+func (x *SharedDashboardsServiceQueryRequest) SetShareId(v string) {
+	x.xxx_hidden_ShareId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
+}
+
+func (x *SharedDashboardsServiceQueryRequest) SetTimeRange(v *v1.TimeRange) {
+	x.xxx_hidden_TimeRange = v
+}
+
+func (x *SharedDashboardsServiceQueryRequest) SetGranularity(v v11.Granularity) {
+	x.xxx_hidden_Granularity = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 3)
+}
+
+func (x *SharedDashboardsServiceQueryRequest) HasShareId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *SharedDashboardsServiceQueryRequest) HasTimeRange() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_TimeRange != nil
+}
+
+func (x *SharedDashboardsServiceQueryRequest) HasGranularity() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *SharedDashboardsServiceQueryRequest) ClearShareId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_ShareId = nil
+}
+
+func (x *SharedDashboardsServiceQueryRequest) ClearTimeRange() {
+	x.xxx_hidden_TimeRange = nil
+}
+
+func (x *SharedDashboardsServiceQueryRequest) ClearGranularity() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_Granularity = v11.Granularity_GRANULARITY_UNSPECIFIED
+}
+
+type SharedDashboardsServiceQueryRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	ShareId     *string
+	TimeRange   *v1.TimeRange
+	Granularity *v11.Granularity
+}
+
+func (b0 SharedDashboardsServiceQueryRequest_builder) Build() *SharedDashboardsServiceQueryRequest {
+	m0 := &SharedDashboardsServiceQueryRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.ShareId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
+		x.xxx_hidden_ShareId = b.ShareId
+	}
+	x.xxx_hidden_TimeRange = b.TimeRange
+	if b.Granularity != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 3)
+		x.xxx_hidden_Granularity = *b.Granularity
+	}
+	return m0
+}
+
 type SharedDashboardsServiceQueryResponse struct {
-	state     protoimpl.MessageState `protogen:"open.v1"`
-	Dashboard *v12.RenderedDashboard `protobuf:"bytes,1,opt,name=dashboard" json:"dashboard,omitempty"`
-	// The shared project's IANA reporting timezone, which the tiles were bucketed in and
-	// a public viewer has no project to read. Empty: an older project that names no
-	// zone, so buckets follow ClickHouse's own zone.
-	ReportingTimezone *string `protobuf:"bytes,2,opt,name=reporting_timezone,json=reportingTimezone" json:"reporting_timezone,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	state                        protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Dashboard         *v12.RenderedDashboard `protobuf:"bytes,1,opt,name=dashboard"`
+	xxx_hidden_ReportingTimezone *string                `protobuf:"bytes,2,opt,name=reporting_timezone,json=reportingTimezone"`
+	XXX_raceDetectHookData       protoimpl.RaceDetectHookData
+	XXX_presence                 [1]uint32
+	unknownFields                protoimpl.UnknownFields
+	sizeCache                    protoimpl.SizeCache
 }
 
 func (x *SharedDashboardsServiceQueryResponse) Reset() {
@@ -121,53 +194,93 @@ func (x *SharedDashboardsServiceQueryResponse) ProtoReflect() protoreflect.Messa
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SharedDashboardsServiceQueryResponse.ProtoReflect.Descriptor instead.
-func (*SharedDashboardsServiceQueryResponse) Descriptor() ([]byte, []int) {
-	return file_public_dashboards_v1_dashboards_proto_rawDescGZIP(), []int{1}
-}
-
 func (x *SharedDashboardsServiceQueryResponse) GetDashboard() *v12.RenderedDashboard {
 	if x != nil {
-		return x.Dashboard
+		return x.xxx_hidden_Dashboard
 	}
 	return nil
 }
 
 func (x *SharedDashboardsServiceQueryResponse) GetReportingTimezone() string {
-	if x != nil && x.ReportingTimezone != nil {
-		return *x.ReportingTimezone
+	if x != nil {
+		if x.xxx_hidden_ReportingTimezone != nil {
+			return *x.xxx_hidden_ReportingTimezone
+		}
+		return ""
 	}
 	return ""
+}
+
+func (x *SharedDashboardsServiceQueryResponse) SetDashboard(v *v12.RenderedDashboard) {
+	x.xxx_hidden_Dashboard = v
+}
+
+func (x *SharedDashboardsServiceQueryResponse) SetReportingTimezone(v string) {
+	x.xxx_hidden_ReportingTimezone = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *SharedDashboardsServiceQueryResponse) HasDashboard() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Dashboard != nil
+}
+
+func (x *SharedDashboardsServiceQueryResponse) HasReportingTimezone() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *SharedDashboardsServiceQueryResponse) ClearDashboard() {
+	x.xxx_hidden_Dashboard = nil
+}
+
+func (x *SharedDashboardsServiceQueryResponse) ClearReportingTimezone() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_ReportingTimezone = nil
+}
+
+type SharedDashboardsServiceQueryResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Dashboard *v12.RenderedDashboard
+	// The shared project's IANA reporting timezone, which the tiles were bucketed in and
+	// a public viewer has no project to read. Empty: an older project that names no
+	// zone, so buckets follow ClickHouse's own zone.
+	ReportingTimezone *string
+}
+
+func (b0 SharedDashboardsServiceQueryResponse_builder) Build() *SharedDashboardsServiceQueryResponse {
+	m0 := &SharedDashboardsServiceQueryResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Dashboard = b.Dashboard
+	if b.ReportingTimezone != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_ReportingTimezone = b.ReportingTimezone
+	}
+	return m0
 }
 
 var File_public_dashboards_v1_dashboards_proto protoreflect.FileDescriptor
 
 const file_public_dashboards_v1_dashboards_proto_rawDesc = "" +
 	"\n" +
-	"%public/dashboards/v1/dashboards.proto\x12\x14public.dashboards.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14common/v1/time.proto\x1a(dashboard/dashboards/v1/dashboards.proto\x1a!shared/insights/v1/insights.proto\"\xfb\x02\n" +
+	"%public/dashboards/v1/dashboards.proto\x12\x14public.dashboards.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14common/v1/time.proto\x1a(dashboard/dashboards/v1/dashboards.proto\x1a!shared/insights/v1/insights.proto\"\xfd\x02\n" +
 	"#SharedDashboardsServiceQueryRequest\x12!\n" +
 	"\bshare_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\ashareId\x123\n" +
 	"\n" +
 	"time_range\x18\x02 \x01(\v2\x14.common.v1.TimeRangeR\ttimeRange\x12K\n" +
 	"\vgranularity\x18\x03 \x01(\x0e2\x1f.shared.insights.v1.GranularityB\b\xbaH\x05\x82\x01\x02\x10\x01R\vgranularity:\xae\x01\xbaH\xaa\x01\x1a\xa7\x01\n" +
-	"8query_shared_dashboard_request.valid_time_range_override\x12'time_range override must have from < to\x1aB!has(this.time_range) || this.time_range.from < this.time_range.to\"\x9f\x01\n" +
+	"8query_shared_dashboard_request.valid_time_range_override\x12'time_range override must have from < to\x1aB!has(this.time_range) || this.time_range.from < this.time_range.toX\x02\"\xa1\x01\n" +
 	"$SharedDashboardsServiceQueryResponse\x12H\n" +
 	"\tdashboard\x18\x01 \x01(\v2*.dashboard.dashboards.v1.RenderedDashboardR\tdashboard\x12-\n" +
-	"\x12reporting_timezone\x18\x02 \x01(\tR\x11reportingTimezone2\x9c\x01\n" +
+	"\x12reporting_timezone\x18\x02 \x01(\tR\x11reportingTimezoneX\x022\x9c\x01\n" +
 	"\x17SharedDashboardsService\x12\x80\x01\n" +
-	"\x05Query\x129.public.dashboards.v1.SharedDashboardsServiceQueryRequest\x1a:.public.dashboards.v1.SharedDashboardsServiceQueryResponse\"\x00BRZPgithub.com/pug-sh/pug/internal/gen/proto/public/dashboards/v1;publicdashboardsv1b\beditionsp\xe8\a"
-
-var (
-	file_public_dashboards_v1_dashboards_proto_rawDescOnce sync.Once
-	file_public_dashboards_v1_dashboards_proto_rawDescData []byte
-)
-
-func file_public_dashboards_v1_dashboards_proto_rawDescGZIP() []byte {
-	file_public_dashboards_v1_dashboards_proto_rawDescOnce.Do(func() {
-		file_public_dashboards_v1_dashboards_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_public_dashboards_v1_dashboards_proto_rawDesc), len(file_public_dashboards_v1_dashboards_proto_rawDesc)))
-	})
-	return file_public_dashboards_v1_dashboards_proto_rawDescData
-}
+	"\x05Query\x129.public.dashboards.v1.SharedDashboardsServiceQueryRequest\x1a:.public.dashboards.v1.SharedDashboardsServiceQueryResponse\"\x00B\\ZPgithub.com/pug-sh/pug/internal/gen/proto/public/dashboards/v1;publicdashboardsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_public_dashboards_v1_dashboards_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
 var file_public_dashboards_v1_dashboards_proto_goTypes = []any{

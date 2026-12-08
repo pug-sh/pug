@@ -169,7 +169,7 @@ func TestGetProfileSessions_ResolvesAliases(t *testing.T) {
 	}
 }
 
-// A session straddling the anonymous→identified merge is one row, not two.
+// A session straddling the anonymous-to-identified merge is one row, not two.
 func TestGetProfileSessions_SessionSpanningIdentities(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test")
@@ -452,7 +452,7 @@ func TestDecodeProfileSessionCursor_NonPositiveAccepted(t *testing.T) {
 	}
 }
 
-// Ties on the sort column are the common case — every single-event session ties on
+// Ties on the sort column are the common case: every single-event session ties on
 // both duration and event count. The cursor's (value, session_id) tuple is what keeps
 // a page boundary inside a run of them from dropping or repeating rows.
 func TestGetProfileSessions_PaginatesThroughTies(t *testing.T) {
@@ -649,10 +649,10 @@ func TestGetProfileSessions_TimeRange(t *testing.T) {
 	reader := events.NewReader(ch.Conn)
 	sessions, _, err := reader.GetProfileSessions(ctx, events.ProfileSessionsParams{
 		ProjectID: "proj-1", DistinctID: "user-1",
-		TimeRange: &commonv1.TimeRange{
+		TimeRange: commonv1.TimeRange_builder{
 			From: timestamppb.New(now.Add(-24 * time.Hour)),
 			To:   timestamppb.New(now.Add(time.Hour)),
-		},
+		}.Build(),
 	})
 	if err != nil {
 		t.Fatalf("GetProfileSessions: %v", err)
@@ -663,7 +663,7 @@ func TestGetProfileSessions_TimeRange(t *testing.T) {
 
 	if _, _, err := reader.GetProfileSessions(ctx, events.ProfileSessionsParams{
 		ProjectID: "proj-1", DistinctID: "user-1",
-		TimeRange: &commonv1.TimeRange{From: timestamppb.New(now.Add(-24 * time.Hour))},
+		TimeRange: commonv1.TimeRange_builder{From: timestamppb.New(now.Add(-24 * time.Hour))}.Build(),
 	}); err == nil {
 		t.Error("partial TimeRange: expected an error")
 	}

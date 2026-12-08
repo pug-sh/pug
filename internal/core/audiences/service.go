@@ -164,12 +164,12 @@ func decodeAudience(row dbread.Audience) (*audiencesv1.Audience, error) {
 	if err := protojson.Unmarshal(row.RuleSet, rules); err != nil {
 		return nil, fmt.Errorf("decode rules for audience %s: %w", row.ID, err)
 	}
-	return &audiencesv1.Audience{
+	return audiencesv1.Audience_builder{
 		Id:         proto.String(row.ID),
 		Name:       proto.String(row.Name),
 		RuleSet:    rules,
 		Revision:   proto.Int32(row.Revision),
 		CreateTime: timestamppb.New(row.CreateTime.Time),
 		UpdateTime: timestamppb.New(row.UpdateTime.Time),
-	}, nil
+	}.Build(), nil
 }

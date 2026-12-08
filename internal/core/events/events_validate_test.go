@@ -32,13 +32,13 @@ func hasRule(err error, ruleSubstring string) bool {
 
 // validEvent returns an Event with all required fields populated.
 func validEvent() *eventsv1.Event {
-	return &eventsv1.Event{
+	return eventsv1.Event_builder{
 		EventId:    proto.String("550e8400-e29b-41d4-a716-446655440000"),
 		DistinctId: proto.String("user-1"),
 		Kind:       proto.String("page_view"),
 		OccurTime:  timestamppb.Now(),
 		SessionId:  proto.String("660e8400-e29b-41d4-a716-446655440001"),
-	}
+	}.Build()
 }
 
 // TestEventValidation_KindPattern exercises the kind string.pattern constraint (aligned with common.v1.EventFilter).
@@ -59,7 +59,7 @@ func TestEventValidation_KindPattern(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			e := validEvent()
-			e.Kind = proto.String(tt.kind)
+			e.SetKind(tt.kind)
 			err := protovalidate.Validate(e)
 			if tt.wantErr {
 				if err == nil {
@@ -95,7 +95,7 @@ func TestEventValidation_AutoPropertiesDollarPrefix(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			e := validEvent()
-			e.AutoProperties = tt.autoProperties
+			e.SetAutoProperties(tt.autoProperties)
 			err := protovalidate.Validate(e)
 			if tt.wantErr {
 				if err == nil {
@@ -119,9 +119,9 @@ func propMap(keys ...string) map[string]*commonv1.PropertyValue {
 	}
 	out := make(map[string]*commonv1.PropertyValue, len(keys))
 	for _, key := range keys {
-		out[key] = &commonv1.PropertyValue{
-			Value: &commonv1.PropertyValue_StringValue{StringValue: "value"},
-		}
+		out[key] = commonv1.PropertyValue_builder{
+			StringValue: proto.String("value"),
+		}.Build()
 	}
 	return out
 }

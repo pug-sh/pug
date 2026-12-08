@@ -11,18 +11,23 @@ import (
 
 func tileToRPC(msg *dashboardsv1.DashboardTile) *shareddashboardsv1.Tile {
 	x, y, w, h := coredashboards.DisplayPosition(msg)
-	tile := &shareddashboardsv1.Tile{
+	tile := shareddashboardsv1.Tile_builder{
 		Id:          proto.String(msg.GetId()),
 		DisplayName: proto.String(msg.GetDisplayName()),
 		Description: proto.String(msg.GetDescription()),
-		Position:    &shareddashboardsv1.Position{X: proto.Int32(x), Y: proto.Int32(y), W: proto.Int32(w), H: proto.Int32(h)},
-	}
-	switch content := msg.GetContent().(type) {
-	case *dashboardsv1.DashboardTile_Insight:
-		tile.Spec = content.Insight.GetSpec()
-		tile.Chart = chartFromView(tile.Spec.GetInsightType(), msg.GetViewMode())
-	case *dashboardsv1.DashboardTile_Markdown:
-		tile.Markdown = proto.String(content.Markdown.GetBody())
+		Position:    shareddashboardsv1.Position_builder{X: proto.Int32(x), Y: proto.Int32(y), W: proto.Int32(w), H: proto.Int32(h)}.Build(),
+	}.Build()
+	switch msg.WhichContent() {
+	case dashboardsv1.DashboardTile_Insight_case:
+		tile.SetSpec(msg.GetInsight().GetSpec())
+		if x := chartFromView(tile.GetSpec().GetInsightType(), msg.GetViewMode()); x != nil {
+			tile.SetChart(*x)
+		} else {
+			tile.ClearChart()
+		}
+	case dashboardsv1.DashboardTile_Markdown_case:
+		tile.SetMarkdown(msg.GetMarkdown().GetBody())
+	case dashboardsv1.DashboardTile_Content_not_set_case:
 	}
 	return tile
 }
@@ -79,12 +84,12 @@ func positionToStored(p *shareddashboardsv1.Position) *dashboardsv1.GridPosition
 	if p == nil {
 		return nil
 	}
-	return &dashboardsv1.GridPosition{
+	return dashboardsv1.GridPosition_builder{
 		X: proto.Int32(p.GetX() * coredashboards.UnitsPerColumn),
 		Y: proto.Int32(p.GetY()),
 		W: proto.Int32(p.GetW() * coredashboards.UnitsPerColumn),
 		H: proto.Int32(p.GetH()),
-	}
+	}.Build()
 }
 
 // chosen treats an unspecified enum like an unset one: keep the stored value, or

@@ -1,8 +1,14 @@
-edition = "2023";
+edition = "2024";
 package shared.delivery.v1;
 
 import "buf/validate/validate.proto";
 import "google/protobuf/timestamp.proto";
+import option "google/protobuf/cpp_features.proto";
+
+option features.default_symbol_visibility = STRICT;
+option features.enforce_naming_style = STYLE2026;
+option features.(pb.cpp).string_type = STRING;
+option features.(pb.cpp).enum_name_uses_string_view = false;
 
 option go_package = "github.com/pug-sh/pug/internal/gen/proto/shared/delivery/v1;deliveryv1";
 
@@ -10,7 +16,7 @@ service DeliveryService {
   rpc RecordEvent(RecordEventRequest) returns (RecordEventResponse);
 }
 
-enum EventType {
+export enum EventType {
   EVENT_TYPE_UNSPECIFIED = 0;
   EVENT_TYPE_CLICKED = 1;
   EVENT_TYPE_DISMISSED = 2;
@@ -19,17 +25,17 @@ enum EventType {
   EVENT_TYPE_SENT = 5;
 }
 
-enum Platform {
+export enum Platform {
   PLATFORM_UNSPECIFIED = 0;
   PLATFORM_ANDROID = 1;
   PLATFORM_IOS = 2;
 }
 
-message BatchDeliveryEvents {
+export message BatchDeliveryEvents {
   repeated DeliveryEventMessage events = 1;
 }
 
-message BatchMulticastMessage {
+export message BatchMulticastMessage {
   string body = 1;
   string campaign_id = 2;
   string image = 3;
@@ -38,16 +44,16 @@ message BatchMulticastMessage {
   string title = 6;
 }
 
-message BatchUnicastMessage {}
+export message BatchUnicastMessage {}
 
-message DeliveryEvent {
+export message DeliveryEvent {
   uint64 event_count = 1;
   EventType event_type = 2;
   Platform platform = 3;
   google.protobuf.Timestamp timestamp = 4;
 }
 
-message DeliveryEventMessage {
+export message DeliveryEventMessage {
   string campaign_id = 1;
   google.protobuf.Timestamp event_timestamp = 2;
   EventType event_type = 3;
@@ -58,7 +64,7 @@ message DeliveryEventMessage {
   string device_id = 8;
 }
 
-message RecordEventRequest {
+export message RecordEventRequest {
   string campaign_id = 1 [(buf.validate.field).required = true];
   google.protobuf.Timestamp event_timestamp = 2;
   EventType event_type = 3;
@@ -68,14 +74,14 @@ message RecordEventRequest {
   string device_id = 7 [(buf.validate.field).required = true];
 }
 
-message RecordEventResponse {
+export message RecordEventResponse {
   string message = 1;
   int32 retry_after_seconds = 2;
   bool should_retry = 3;
   bool success = 4;
 }
 
-message DeviceToken {
+export message DeviceToken {
   string device_id = 1;
   string token = 2;
 }

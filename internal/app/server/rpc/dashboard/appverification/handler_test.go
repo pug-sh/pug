@@ -37,10 +37,10 @@ func TestAppClaimLifecycle(t *testing.T) {
 	googleID := "com.example.catalog"
 	createGoogle := func(app string) *appverificationv1.AppClaim {
 		t.Helper()
-		resp, err := f.client.Create(ctx, scoped(f.adminJWT, f.projectID, &appverificationv1.CreateRequest{
+		resp, err := f.client.Create(ctx, scoped(f.adminJWT, f.projectID, appverificationv1.CreateRequest_builder{
 			Provider:   appverificationv1.StoreProvider_STORE_PROVIDER_GOOGLE_PLAY.Enum(),
 			AppIdOrUrl: proto.String(app),
-		}))
+		}.Build()))
 		if err != nil {
 			t.Fatalf("Create(%q): %v", app, err)
 		}
@@ -72,7 +72,7 @@ func TestAppClaimLifecycle(t *testing.T) {
 		t.Fatalf("Assign: %v", err)
 	}
 	id := proto.String(first.GetId())
-	get, err := f.client.Get(ctx, scoped(f.adminJWT, f.projectID, &appverificationv1.GetRequest{ClaimId: id}))
+	get, err := f.client.Get(ctx, scoped(f.adminJWT, f.projectID, appverificationv1.GetRequest_builder{ClaimId: id}.Build()))
 	if err != nil {
 		t.Fatalf("Get: %v", err)
 	}
@@ -94,10 +94,10 @@ func TestAppClaimLifecycle(t *testing.T) {
 		t.Errorf("claim on the wire = %s, want no verifier account ID", wire)
 	}
 
-	apple, err := f.client.Create(ctx, scoped(f.adminJWT, f.projectID, &appverificationv1.CreateRequest{
+	apple, err := f.client.Create(ctx, scoped(f.adminJWT, f.projectID, appverificationv1.CreateRequest_builder{
 		Provider:   appverificationv1.StoreProvider_STORE_PROVIDER_APP_STORE_CONNECT.Enum(),
 		AppIdOrUrl: proto.String("https://apps.apple.com/us/app/catalog/id1234567890"),
-	}))
+	}.Build()))
 	if err != nil {
 		t.Fatalf("Create of an Apple app: %v", err)
 	}
@@ -116,7 +116,7 @@ func TestAppClaimLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatalf("BindAppleKey: %v", err)
 	}
-	appleReq := &appverificationv1.GetRequest{ClaimId: proto.String(appleClaimID)}
+	appleReq := appverificationv1.GetRequest_builder{ClaimId: proto.String(appleClaimID)}.Build()
 	appleAwaiting, err := f.client.Get(ctx, scoped(f.adminJWT, f.projectID, appleReq))
 	if err != nil {
 		t.Fatalf("Get of the Apple claim: %v", err)
@@ -158,7 +158,7 @@ func TestAppClaimLifecycle(t *testing.T) {
 		t.Errorf("verified claim still has invitation %v", verifiedClaim.GetStoreInvitation())
 	}
 
-	from, err := f.client.List(ctx, scoped(f.adminJWT, f.projectID, &appverificationv1.ListRequest{PageSize: proto.Int32(1)}))
+	from, err := f.client.List(ctx, scoped(f.adminJWT, f.projectID, appverificationv1.ListRequest_builder{PageSize: proto.Int32(1)}.Build()))
 	if err != nil {
 		t.Fatalf("List: %v", err)
 	}
@@ -168,10 +168,10 @@ func TestAppClaimLifecycle(t *testing.T) {
 	if from.Msg.GetNextPageToken() == "" {
 		t.Fatal("first page has no next_page_token")
 	}
-	tail, err := f.client.List(ctx, scoped(f.adminJWT, f.projectID, &appverificationv1.ListRequest{
+	tail, err := f.client.List(ctx, scoped(f.adminJWT, f.projectID, appverificationv1.ListRequest_builder{
 		PageSize:  proto.Int32(1),
 		PageToken: proto.String(from.Msg.GetNextPageToken()),
-	}))
+	}.Build()))
 	if err != nil {
 		t.Fatalf("List of the second page: %v", err)
 	}
@@ -182,7 +182,7 @@ func TestAppClaimLifecycle(t *testing.T) {
 		t.Errorf("last page next_page_token = %q, want none", got)
 	}
 
-	revoked, err := f.client.Revoke(ctx, scoped(f.adminJWT, f.projectID, &appverificationv1.RevokeRequest{ClaimId: id}))
+	revoked, err := f.client.Revoke(ctx, scoped(f.adminJWT, f.projectID, appverificationv1.RevokeRequest_builder{ClaimId: id}.Build()))
 	if err != nil {
 		t.Fatalf("Revoke: %v", err)
 	}
@@ -200,10 +200,10 @@ func TestAppClaimLifecycle(t *testing.T) {
 func TestAppClaimsRequireOrgAdminAndStayInProject(t *testing.T) {
 	f := newDashboard(t)
 	ctx := t.Context()
-	newClaim := &appverificationv1.CreateRequest{
+	newClaim := appverificationv1.CreateRequest_builder{
 		Provider:   appverificationv1.StoreProvider_STORE_PROVIDER_GOOGLE_PLAY.Enum(),
 		AppIdOrUrl: proto.String("com.example.hidden"),
-	}
+	}.Build()
 	created, err := f.client.Create(ctx, scoped(f.adminJWT, f.projectID, newClaim))
 	if err != nil {
 		t.Fatalf("Create: %v", err)
@@ -223,7 +223,7 @@ func TestAppClaimsRequireOrgAdminAndStayInProject(t *testing.T) {
 			if got := connect.CodeOf(err); got != tc.code {
 				t.Errorf("List: code %v (%v), want %v", got, err, tc.code)
 			}
-			_, err = f.client.Revoke(ctx, scoped(tc.jwt, tc.projectID, &appverificationv1.RevokeRequest{ClaimId: id}))
+			_, err = f.client.Revoke(ctx, scoped(tc.jwt, tc.projectID, appverificationv1.RevokeRequest_builder{ClaimId: id}.Build()))
 			if got := connect.CodeOf(err); got != tc.code {
 				t.Errorf("Revoke: code %v (%v), want %v", got, err, tc.code)
 			}
@@ -246,16 +246,16 @@ func TestAppClaimsRequireOrgAdminAndStayInProject(t *testing.T) {
 	if claims := list.Msg.GetClaims(); len(claims) != 0 {
 		t.Errorf("sibling project lists %v, want no claims", claims)
 	}
-	_, err = f.client.Get(ctx, scoped(f.adminJWT, f.siblingProjectID, &appverificationv1.GetRequest{ClaimId: id}))
+	_, err = f.client.Get(ctx, scoped(f.adminJWT, f.siblingProjectID, appverificationv1.GetRequest_builder{ClaimId: id}.Build()))
 	if got := connect.CodeOf(err); got != connect.CodeNotFound {
 		t.Errorf("Get from the sibling project: code %v (%v), want %v", got, err, connect.CodeNotFound)
 	}
-	_, err = f.client.Revoke(ctx, scoped(f.adminJWT, f.siblingProjectID, &appverificationv1.RevokeRequest{ClaimId: id}))
+	_, err = f.client.Revoke(ctx, scoped(f.adminJWT, f.siblingProjectID, appverificationv1.RevokeRequest_builder{ClaimId: id}.Build()))
 	if got := connect.CodeOf(err); got != connect.CodeNotFound {
 		t.Errorf("Revoke from the sibling project: code %v (%v), want %v", got, err, connect.CodeNotFound)
 	}
 
-	get, err := f.client.Get(ctx, scoped(f.adminJWT, f.projectID, &appverificationv1.GetRequest{ClaimId: id}))
+	get, err := f.client.Get(ctx, scoped(f.adminJWT, f.projectID, appverificationv1.GetRequest_builder{ClaimId: id}.Build()))
 	if err != nil {
 		t.Fatalf("Get: %v", err)
 	}

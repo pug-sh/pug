@@ -25,7 +25,7 @@ import (
 	"github.com/pug-sh/pug/internal/testutil"
 )
 
-// authCtx returns a context with a Principal that has a Project — what
+// authCtx returns a context with a Principal that has a Project, what
 // MustGetPrincipalWithProject expects in the happy path.
 func authCtx(projectID string) context.Context {
 	return authn.SetInfo(context.Background(), &rpc.Principal{
@@ -36,15 +36,15 @@ func authCtx(projectID string) context.Context {
 // ----- Unauthenticated paths (no DB needed) ----------------------------
 //
 // Every handler entry must return CodeUnauthenticated when the context has
-// no principal. Pins the auth-failure → CodeUnauthenticated mapping; a
+// no principal. Pins the auth-failure to CodeUnauthenticated mapping; a
 // regression that drops the MustGetPrincipalWithProject call would silently
 // fall through and panic on a nil service deref.
 
 func TestHandler_Create_Unauthenticated(t *testing.T) {
 	s := &Server{}
-	_, err := s.Create(context.Background(), connect.NewRequest(&dashboardsv1.DashboardsServiceCreateRequest{
+	_, err := s.Create(context.Background(), connect.NewRequest(dashboardsv1.DashboardsServiceCreateRequest_builder{
 		DisplayName: proto.String("x"),
-	}))
+	}.Build()))
 	assertCode(t, err, connect.CodeUnauthenticated)
 }
 
@@ -56,43 +56,43 @@ func TestHandler_List_Unauthenticated(t *testing.T) {
 
 func TestHandler_Get_Unauthenticated(t *testing.T) {
 	s := &Server{}
-	_, err := s.Get(context.Background(), connect.NewRequest(&dashboardsv1.DashboardsServiceGetRequest{
+	_, err := s.Get(context.Background(), connect.NewRequest(dashboardsv1.DashboardsServiceGetRequest_builder{
 		Id: proto.String("x"),
-	}))
+	}.Build()))
 	assertCode(t, err, connect.CodeUnauthenticated)
 }
 
 func TestHandler_Update_Unauthenticated(t *testing.T) {
 	s := &Server{}
-	_, err := s.Update(context.Background(), connect.NewRequest(&dashboardsv1.DashboardsServiceUpdateRequest{
+	_, err := s.Update(context.Background(), connect.NewRequest(dashboardsv1.DashboardsServiceUpdateRequest_builder{
 		Id:          proto.String("x"),
 		DisplayName: proto.String("y"),
-	}))
+	}.Build()))
 	assertCode(t, err, connect.CodeUnauthenticated)
 }
 
 func TestHandler_Delete_Unauthenticated(t *testing.T) {
 	s := &Server{}
-	_, err := s.Delete(context.Background(), connect.NewRequest(&dashboardsv1.DashboardsServiceDeleteRequest{
+	_, err := s.Delete(context.Background(), connect.NewRequest(dashboardsv1.DashboardsServiceDeleteRequest_builder{
 		Id: proto.String("x"),
-	}))
+	}.Build()))
 	assertCode(t, err, connect.CodeUnauthenticated)
 }
 
 func TestHandler_QueryDashboard_Unauthenticated(t *testing.T) {
 	s := &Server{}
-	_, err := s.QueryDashboard(context.Background(), connect.NewRequest(&dashboardsv1.DashboardsServiceQueryDashboardRequest{
+	_, err := s.QueryDashboard(context.Background(), connect.NewRequest(dashboardsv1.DashboardsServiceQueryDashboardRequest_builder{
 		DashboardId: proto.String("x"),
-	}))
+	}.Build()))
 	assertCode(t, err, connect.CodeUnauthenticated)
 }
 
-// ----- Service-error → connect.Code mapping (integration) ----------------
+// ----- Service-error to connect.Code mapping (integration) ---------------
 //
 // The handler translates sentinels (ErrDashboardNotFound, ErrDashboardTileNotFound,
 // ErrDashboardTileDisplayNameConflict) into specific connect codes. A regression
 // that adds a new sentinel without wiring it up would silently fall through to
-// CodeInternal — a user-facing wrong-HTTP-status bug. These tests pin the
+// CodeInternal, a user-facing wrong-HTTP-status bug. These tests pin the
 // mappings end-to-end against a real Postgres.
 
 func TestHandler_Get_NotFound_MapsToCodeNotFound(t *testing.T) {
@@ -101,9 +101,9 @@ func TestHandler_Get_NotFound_MapsToCodeNotFound(t *testing.T) {
 	}
 	s, projectID, _ := newIntegrationServer(t)
 
-	_, err := s.Get(authCtx(projectID), connect.NewRequest(&dashboardsv1.DashboardsServiceGetRequest{
+	_, err := s.Get(authCtx(projectID), connect.NewRequest(dashboardsv1.DashboardsServiceGetRequest_builder{
 		Id: proto.String("nonexistent_dashboard"),
-	}))
+	}.Build()))
 	assertCode(t, err, connect.CodeNotFound)
 	assertReason(t, err, apperr.ReasonDashboardNotFound)
 }
@@ -114,9 +114,9 @@ func TestHandler_QueryDashboard_NotFound_MapsToCodeNotFound(t *testing.T) {
 	}
 	s, projectID, _ := newIntegrationServer(t)
 
-	_, err := s.QueryDashboard(authCtx(projectID), connect.NewRequest(&dashboardsv1.DashboardsServiceQueryDashboardRequest{
+	_, err := s.QueryDashboard(authCtx(projectID), connect.NewRequest(dashboardsv1.DashboardsServiceQueryDashboardRequest_builder{
 		DashboardId: proto.String("nonexistent_dashboard"),
-	}))
+	}.Build()))
 	assertCode(t, err, connect.CodeNotFound)
 	assertReason(t, err, apperr.ReasonDashboardNotFound)
 }
@@ -165,15 +165,15 @@ func TestHandler_QueryDashboard_ReturnsTrendResults(t *testing.T) {
 		Tiles: []coredashboards.UpsertTileInput{
 			{Payload: coredashboards.TilePayload{
 				DisplayName: "Page views",
-				Content: coredashboards.InsightTile{Spec: &insightsv1.InsightQuerySpec{
+				Content: coredashboards.InsightTile{Spec: insightsv1.InsightQuerySpec_builder{
 					InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(),
 					Events: []*insightsv1.EventQuery{
-						{
-							Event:       &commonv1.EventFilter{Kind: proto.String("page_view")},
+						insightsv1.EventQuery_builder{
+							Event:       commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build(),
 							Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum(),
-						},
+						}.Build(),
 					},
-				}},
+				}.Build()},
 				ViewMode: dashboardsv1.DashboardTileViewMode_DASHBOARD_TILE_VIEW_MODE_LINE,
 			}},
 		},
@@ -183,14 +183,14 @@ func TestHandler_QueryDashboard_ReturnsTrendResults(t *testing.T) {
 
 	queryFrom := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
 	queryTo := time.Date(2024, 1, 4, 0, 0, 0, 0, time.UTC)
-	resp, err := s.QueryDashboard(authCtx(projectID), connect.NewRequest(&dashboardsv1.DashboardsServiceQueryDashboardRequest{
+	resp, err := s.QueryDashboard(authCtx(projectID), connect.NewRequest(dashboardsv1.DashboardsServiceQueryDashboardRequest_builder{
 		DashboardId: proto.String(dashboard.ID),
-		TimeRange: &commonv1.TimeRange{
+		TimeRange: commonv1.TimeRange_builder{
 			From: timestamppb.New(queryFrom),
 			To:   timestamppb.New(queryTo),
-		},
+		}.Build(),
 		Granularity: insightsv1.Granularity_GRANULARITY_DAY.Enum(),
-	}))
+	}.Build()))
 	if err != nil {
 		t.Fatalf("QueryDashboard: %v", err)
 	}
@@ -218,9 +218,9 @@ func TestHandler_Delete_NotFound_MapsToCodeNotFound(t *testing.T) {
 	}
 	s, projectID, _ := newIntegrationServer(t)
 
-	_, err := s.Delete(authCtx(projectID), connect.NewRequest(&dashboardsv1.DashboardsServiceDeleteRequest{
+	_, err := s.Delete(authCtx(projectID), connect.NewRequest(dashboardsv1.DashboardsServiceDeleteRequest_builder{
 		Id: proto.String("nonexistent_dashboard"),
-	}))
+	}.Build()))
 	assertCode(t, err, connect.CodeNotFound)
 }
 
@@ -230,10 +230,10 @@ func TestHandler_Update_NotFound_MapsToCodeNotFound(t *testing.T) {
 	}
 	s, projectID, _ := newIntegrationServer(t)
 
-	_, err := s.Update(authCtx(projectID), connect.NewRequest(&dashboardsv1.DashboardsServiceUpdateRequest{
+	_, err := s.Update(authCtx(projectID), connect.NewRequest(dashboardsv1.DashboardsServiceUpdateRequest_builder{
 		Id:          proto.String("nonexistent_dashboard"),
 		DisplayName: proto.String("renamed"),
-	}))
+	}.Build()))
 	assertCode(t, err, connect.CodeNotFound)
 }
 
@@ -256,12 +256,12 @@ func TestHandler_Update_EmptyDescriptionPreservesExisting(t *testing.T) {
 		t.Fatalf("CreateDashboard: %v", err)
 	}
 
-	// Empty description → existing preserved.
-	updateResp, err := s.Update(authCtx(projectID), connect.NewRequest(&dashboardsv1.DashboardsServiceUpdateRequest{
+	// Empty description preserves the existing one.
+	updateResp, err := s.Update(authCtx(projectID), connect.NewRequest(dashboardsv1.DashboardsServiceUpdateRequest_builder{
 		Id:          proto.String(dash.ID),
 		DisplayName: proto.String("Renamed"),
 		Description: proto.String(""),
-	}))
+	}.Build()))
 	if err != nil {
 		t.Fatalf("Update with empty description: %v", err)
 	}
@@ -269,12 +269,12 @@ func TestHandler_Update_EmptyDescriptionPreservesExisting(t *testing.T) {
 		t.Errorf("description after empty-update = %q, want %q (preserve)", got, "original description")
 	}
 
-	// Non-empty description → overwritten.
-	updateResp, err = s.Update(authCtx(projectID), connect.NewRequest(&dashboardsv1.DashboardsServiceUpdateRequest{
+	// Non-empty description overwrites it.
+	updateResp, err = s.Update(authCtx(projectID), connect.NewRequest(dashboardsv1.DashboardsServiceUpdateRequest_builder{
 		Id:          proto.String(dash.ID),
 		DisplayName: proto.String("Renamed"),
 		Description: proto.String("rewritten"),
-	}))
+	}.Build()))
 	if err != nil {
 		t.Fatalf("Update with new description: %v", err)
 	}
@@ -286,7 +286,7 @@ func TestHandler_Update_EmptyDescriptionPreservesExisting(t *testing.T) {
 // TestHandler_Update_IsPublicPresenceSemantics pins the presence-aware sharing
 // contract on Update: is_public is acted on only when the field is present.
 // Enabling returns a share_id; a later Update that OMITS is_public must preserve
-// the share (not silently disable it — the footgun this guards against); false
+// the share (not silently disable it, the footgun this guards against); false
 // disables it; and re-enabling returns the same token (ON CONFLICT preserves it).
 func TestHandler_Update_IsPublicPresenceSemantics(t *testing.T) {
 	if testing.Short() {
@@ -302,11 +302,11 @@ func TestHandler_Update_IsPublicPresenceSemantics(t *testing.T) {
 	}
 
 	// Enable sharing.
-	r1, err := s.Update(authCtx(projectID), connect.NewRequest(&dashboardsv1.DashboardsServiceUpdateRequest{
+	r1, err := s.Update(authCtx(projectID), connect.NewRequest(dashboardsv1.DashboardsServiceUpdateRequest_builder{
 		Id:          proto.String(dash.ID),
 		DisplayName: proto.String("Board"),
 		IsPublic:    proto.Bool(true),
-	}))
+	}.Build()))
 	if err != nil {
 		t.Fatalf("Update enable: %v", err)
 	}
@@ -315,11 +315,11 @@ func TestHandler_Update_IsPublicPresenceSemantics(t *testing.T) {
 		t.Fatal("enable: share_id empty, want non-empty")
 	}
 
-	// Omit is_public (rename only) → the share must be preserved, NOT disabled.
-	r2, err := s.Update(authCtx(projectID), connect.NewRequest(&dashboardsv1.DashboardsServiceUpdateRequest{
+	// Omitting is_public (rename only) must preserve the share, NOT disable it.
+	r2, err := s.Update(authCtx(projectID), connect.NewRequest(dashboardsv1.DashboardsServiceUpdateRequest_builder{
 		Id:          proto.String(dash.ID),
 		DisplayName: proto.String("Renamed"),
-	}))
+	}.Build()))
 	if err != nil {
 		t.Fatalf("Update omit is_public: %v", err)
 	}
@@ -328,11 +328,11 @@ func TestHandler_Update_IsPublicPresenceSemantics(t *testing.T) {
 	}
 
 	// Disable.
-	r3, err := s.Update(authCtx(projectID), connect.NewRequest(&dashboardsv1.DashboardsServiceUpdateRequest{
+	r3, err := s.Update(authCtx(projectID), connect.NewRequest(dashboardsv1.DashboardsServiceUpdateRequest_builder{
 		Id:          proto.String(dash.ID),
 		DisplayName: proto.String("Renamed"),
 		IsPublic:    proto.Bool(false),
-	}))
+	}.Build()))
 	if err != nil {
 		t.Fatalf("Update disable: %v", err)
 	}
@@ -340,12 +340,12 @@ func TestHandler_Update_IsPublicPresenceSemantics(t *testing.T) {
 		t.Errorf("disable: share_id = %q, want empty", got)
 	}
 
-	// Re-enable → same token preserved across the disable/re-enable cycle.
-	r4, err := s.Update(authCtx(projectID), connect.NewRequest(&dashboardsv1.DashboardsServiceUpdateRequest{
+	// Re-enabling preserves the same token across the disable/re-enable cycle.
+	r4, err := s.Update(authCtx(projectID), connect.NewRequest(dashboardsv1.DashboardsServiceUpdateRequest_builder{
 		Id:          proto.String(dash.ID),
 		DisplayName: proto.String("Renamed"),
 		IsPublic:    proto.Bool(true),
-	}))
+	}.Build()))
 	if err != nil {
 		t.Fatalf("Update re-enable: %v", err)
 	}
@@ -355,7 +355,7 @@ func TestHandler_Update_IsPublicPresenceSemantics(t *testing.T) {
 }
 
 // TestHandler_Get_ShareReadFailureDegradesToPrivate pins S2: a transient
-// dashboard_shares read failure must not fail the whole Get — the dashboard is
+// dashboard_shares read failure must not fail the whole Get: the dashboard is
 // returned without a share_id rather than 500ing (the share is supplementary).
 // Simulated by dropping the share table after enabling sharing.
 func TestHandler_Get_ShareReadFailureDegradesToPrivate(t *testing.T) {
@@ -397,9 +397,9 @@ func TestHandler_Get_ShareReadFailureDegradesToPrivate(t *testing.T) {
 		t.Fatalf("drop dashboard_shares: %v", err)
 	}
 
-	resp, err := s.Get(authCtx(projectID), connect.NewRequest(&dashboardsv1.DashboardsServiceGetRequest{
+	resp, err := s.Get(authCtx(projectID), connect.NewRequest(dashboardsv1.DashboardsServiceGetRequest_builder{
 		Id: proto.String(dash.ID),
-	}))
+	}.Build()))
 	if err != nil {
 		t.Fatalf("Get should degrade on share-read error, not fail: %v", err)
 	}

@@ -76,16 +76,16 @@ func TestDomainHandlers(t *testing.T) {
 	ctx := ctxWithCustomer(h.ctx, admin)
 	orgID := proto.String(org.ID)
 
-	_, err = srv.AddDomain(ctx, connect.NewRequest(&orgsv1.AddDomainRequest{OrgId: orgID, Domain: proto.String("localhost")}))
+	_, err = srv.AddDomain(ctx, connect.NewRequest(orgsv1.AddDomainRequest_builder{OrgId: orgID, Domain: proto.String("localhost")}.Build()))
 	wantAppErr(t, err, connect.CodeInvalidArgument, apperr.ReasonDomainInvalid)
-	_, err = srv.ListDomains(ctx, connect.NewRequest(&orgsv1.ListDomainsRequest{OrgId: proto.String(xid.New().String())}))
+	_, err = srv.ListDomains(ctx, connect.NewRequest(orgsv1.ListDomainsRequest_builder{OrgId: proto.String(xid.New().String())}.Build()))
 	wantAppErr(t, err, connect.CodeNotFound, apperr.ReasonOrgNotFound)
-	_, err = srv.SetDomainSettings(ctx, connect.NewRequest(&orgsv1.SetDomainSettingsRequest{
+	_, err = srv.SetDomainSettings(ctx, connect.NewRequest(orgsv1.SetDomainSettingsRequest_builder{
 		OrgId: orgID, AutoJoinRole: orgsv1.OrgRole(99).Enum(), MembersCanCreateOrgs: proto.Bool(true),
-	}))
+	}.Build()))
 	wantAppErr(t, err, connect.CodeInvalidArgument, apperr.ReasonOrgUnsupportedRole)
 
-	added, err := srv.AddDomain(ctx, connect.NewRequest(&orgsv1.AddDomainRequest{OrgId: orgID, Domain: proto.String("Acme.com")}))
+	added, err := srv.AddDomain(ctx, connect.NewRequest(orgsv1.AddDomainRequest_builder{OrgId: orgID, Domain: proto.String("Acme.com")}.Build()))
 	if err != nil {
 		t.Fatalf("AddDomain: %v", err)
 	}
@@ -94,17 +94,17 @@ func TestDomainHandlers(t *testing.T) {
 		t.Fatalf("added = %v", d)
 	}
 
-	_, err = srv.SetDomainSettings(ctx, connect.NewRequest(&orgsv1.SetDomainSettingsRequest{
+	_, err = srv.SetDomainSettings(ctx, connect.NewRequest(orgsv1.SetDomainSettingsRequest_builder{
 		OrgId: orgID, AutoJoinRole: orgsv1.OrgRole_ORG_ROLE_VIEWER.Enum(), MembersCanCreateOrgs: proto.Bool(true),
-	}))
+	}.Build()))
 	wantAppErr(t, err, connect.CodeFailedPrecondition, apperr.ReasonDomainNotVerified)
 
 	h.svc.WithTXTResolver(servfail{})
-	_, err = srv.VerifyDomain(ctx, connect.NewRequest(&orgsv1.VerifyDomainRequest{OrgId: orgID, DomainId: proto.String(d.GetId())}))
+	_, err = srv.VerifyDomain(ctx, connect.NewRequest(orgsv1.VerifyDomainRequest_builder{OrgId: orgID, DomainId: proto.String(d.GetId())}.Build()))
 	wantAppErr(t, err, connect.CodeUnavailable, apperr.ReasonDomainLookupFailed)
 	h.svc.WithTXTResolver(dns)
 
-	_, err = srv.VerifyDomain(ctx, connect.NewRequest(&orgsv1.VerifyDomainRequest{OrgId: orgID, DomainId: proto.String(d.GetId())}))
+	_, err = srv.VerifyDomain(ctx, connect.NewRequest(orgsv1.VerifyDomainRequest_builder{OrgId: orgID, DomainId: proto.String(d.GetId())}.Build()))
 	wantAppErr(t, err, connect.CodeFailedPrecondition, apperr.ReasonDomainVerificationFailed)
 	ae, _ := errors.AsType[*apperr.Error](err)
 	pf, ok := ae.Details()[0].(*errdetails.PreconditionFailure)
@@ -113,7 +113,7 @@ func TestDomainHandlers(t *testing.T) {
 	}
 
 	dns[d.GetTxtRecordName()+"."] = []string{d.GetTxtRecordValue()}
-	verified, err := srv.VerifyDomain(ctx, connect.NewRequest(&orgsv1.VerifyDomainRequest{OrgId: orgID, DomainId: proto.String(d.GetId())}))
+	verified, err := srv.VerifyDomain(ctx, connect.NewRequest(orgsv1.VerifyDomainRequest_builder{OrgId: orgID, DomainId: proto.String(d.GetId())}.Build()))
 	if err != nil {
 		t.Fatalf("VerifyDomain: %v", err)
 	}
@@ -121,19 +121,19 @@ func TestDomainHandlers(t *testing.T) {
 		t.Fatalf("verified = %v", v)
 	}
 
-	set, err := srv.SetDomainSettings(ctx, connect.NewRequest(&orgsv1.SetDomainSettingsRequest{
+	set, err := srv.SetDomainSettings(ctx, connect.NewRequest(orgsv1.SetDomainSettingsRequest_builder{
 		OrgId: orgID, AutoJoinRole: orgsv1.OrgRole_ORG_ROLE_VIEWER.Enum(), MembersCanCreateOrgs: proto.Bool(true),
-	}))
+	}.Build()))
 	if err != nil || set.Msg.GetSettings().GetAutoJoinRole() != orgsv1.OrgRole_ORG_ROLE_VIEWER {
 		t.Fatalf("SetDomainSettings = %v, %v", set, err)
 	}
 	delete(dns, d.GetTxtRecordName()+".")
-	_, err = srv.SetDomainSettings(ctx, connect.NewRequest(&orgsv1.SetDomainSettingsRequest{
+	_, err = srv.SetDomainSettings(ctx, connect.NewRequest(orgsv1.SetDomainSettingsRequest_builder{
 		OrgId: orgID, AutoJoinRole: orgsv1.OrgRole_ORG_ROLE_VIEWER.Enum(), MembersCanCreateOrgs: proto.Bool(false),
-	}))
+	}.Build()))
 	wantAppErr(t, err, connect.CodeFailedPrecondition, apperr.ReasonDomainVerificationFailed)
 
-	list, err := srv.ListDomains(ctx, connect.NewRequest(&orgsv1.ListDomainsRequest{OrgId: orgID}))
+	list, err := srv.ListDomains(ctx, connect.NewRequest(orgsv1.ListDomainsRequest_builder{OrgId: orgID}.Build()))
 	if err != nil {
 		t.Fatalf("ListDomains: %v", err)
 	}
@@ -141,10 +141,10 @@ func TestDomainHandlers(t *testing.T) {
 		t.Fatalf("list = %v", list.Msg)
 	}
 
-	if _, err := srv.RemoveDomain(ctx, connect.NewRequest(&orgsv1.RemoveDomainRequest{OrgId: orgID, DomainId: proto.String(d.GetId())})); err != nil {
+	if _, err := srv.RemoveDomain(ctx, connect.NewRequest(orgsv1.RemoveDomainRequest_builder{OrgId: orgID, DomainId: proto.String(d.GetId())}.Build())); err != nil {
 		t.Fatalf("RemoveDomain: %v", err)
 	}
-	_, err = srv.RemoveDomain(ctx, connect.NewRequest(&orgsv1.RemoveDomainRequest{OrgId: orgID, DomainId: proto.String(d.GetId())}))
+	_, err = srv.RemoveDomain(ctx, connect.NewRequest(orgsv1.RemoveDomainRequest_builder{OrgId: orgID, DomainId: proto.String(d.GetId())}.Build()))
 	wantAppErr(t, err, connect.CodeNotFound, apperr.ReasonDomainNotFound)
 
 	for i := range 10 {
@@ -152,7 +152,7 @@ func TestDomainHandlers(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	_, err = srv.AddDomain(ctx, connect.NewRequest(&orgsv1.AddDomainRequest{OrgId: orgID, Domain: proto.String("acme.com")}))
+	_, err = srv.AddDomain(ctx, connect.NewRequest(orgsv1.AddDomainRequest_builder{OrgId: orgID, Domain: proto.String("acme.com")}.Build()))
 	wantAppErr(t, err, connect.CodeFailedPrecondition, apperr.ReasonDomainLimitReached)
 }
 
@@ -190,10 +190,10 @@ func TestOrgCreationRestrictionHandlers(t *testing.T) {
 		t.Fatalf("admin List = %v, %v; want can_create_org true", adminList, err)
 	}
 
-	_, err = srv.Create(ctxWithCustomer(h.ctx, bob), connect.NewRequest(&orgsv1.CreateRequest{DisplayName: proto.String("bob's")}))
+	_, err = srv.Create(ctxWithCustomer(h.ctx, bob), connect.NewRequest(orgsv1.CreateRequest_builder{DisplayName: proto.String("bob's")}.Build()))
 	wantAppErr(t, err, connect.CodePermissionDenied, apperr.ReasonOrgCreationRestricted)
 
-	members, err := srv.ListMembers(ctxWithCustomer(h.ctx, admin), connect.NewRequest(&orgsv1.ListMembersRequest{OrgId: proto.String(org.ID)}))
+	members, err := srv.ListMembers(ctxWithCustomer(h.ctx, admin), connect.NewRequest(orgsv1.ListMembersRequest_builder{OrgId: proto.String(org.ID)}.Build()))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -227,9 +227,9 @@ func TestRequireSSOHandlers(t *testing.T) {
 	}
 	ctx := ctxWithCustomer(h.ctx, admin)
 	update := func(domainID string) (*connect.Response[orgsv1.UpdateDomainResponse], error) {
-		return srv.UpdateDomain(ctx, connect.NewRequest(&orgsv1.UpdateDomainRequest{
+		return srv.UpdateDomain(ctx, connect.NewRequest(orgsv1.UpdateDomainRequest_builder{
 			OrgId: proto.String(org.ID), DomainId: proto.String(domainID), RequireSso: proto.Bool(true),
-		}))
+		}.Build()))
 	}
 
 	_, err = update(pending.ID)
@@ -249,7 +249,7 @@ func TestRequireSSOHandlers(t *testing.T) {
 	if got := resp.Msg.GetDomain(); !got.GetRequireSso() || !got.GetSsoSeen() {
 		t.Fatalf("updated = %v", got)
 	}
-	list, err := srv.ListDomains(ctx, connect.NewRequest(&orgsv1.ListDomainsRequest{OrgId: proto.String(org.ID)}))
+	list, err := srv.ListDomains(ctx, connect.NewRequest(orgsv1.ListDomainsRequest_builder{OrgId: proto.String(org.ID)}.Build()))
 	if err != nil {
 		t.Fatalf("ListDomains: %v", err)
 	}
@@ -271,7 +271,7 @@ func TestSSOConnectionHandlers(t *testing.T) {
 	}
 	h := setupOrgsBackend(t, nil)
 	// Without a key, the SSO tab says connections are off.
-	_, err := orgshandler.NewServer(h.svc).ListSSOConnections(h.ctx, connect.NewRequest(&orgsv1.ListSSOConnectionsRequest{OrgId: proto.String(xid.New().String())}))
+	_, err := orgshandler.NewServer(h.svc).ListSSOConnections(h.ctx, connect.NewRequest(orgsv1.ListSSOConnectionsRequest_builder{OrgId: proto.String(xid.New().String())}.Build()))
 	wantAppErr(t, err, connect.CodeFailedPrecondition, apperr.ReasonSSOConnectionsDisabled)
 	cipher, err := secret.NewCipher(base64.StdEncoding.EncodeToString([]byte(strings.Repeat("k", 32))))
 	if err != nil {
@@ -290,26 +290,26 @@ func TestSSOConnectionHandlers(t *testing.T) {
 	ctx := ctxWithCustomer(h.ctx, admin)
 	orgID := proto.String(org.ID)
 
-	created, err := srv.SetSSOConnection(ctx, connect.NewRequest(&orgsv1.SetSSOConnectionRequest{
+	created, err := srv.SetSSOConnection(ctx, connect.NewRequest(orgsv1.SetSSOConnectionRequest_builder{
 		OrgId: orgID, Label: proto.String("Acme SSO"), IssuerUrl: proto.String("https://acme.okta.com"),
 		ClientId: proto.String("cid"), ClientSecret: proto.String("s3cret"), DomainIds: []string{d.ID},
-	}))
+	}.Build()))
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
-	connID := created.Msg.GetConnection().Id
-	if _, err := srv.SetSSOConnection(ctx, connect.NewRequest(&orgsv1.SetSSOConnectionRequest{
+	connID := proto.ValueOrNil(created.Msg.GetConnection().HasId(), created.Msg.GetConnection().GetId)
+	if _, err := srv.SetSSOConnection(ctx, connect.NewRequest(orgsv1.SetSSOConnectionRequest_builder{
 		OrgId: orgID, ConnectionId: connID, Label: proto.String("Renamed"), IssuerUrl: proto.String("https://acme.okta.com"),
 		ClientId: proto.String("cid"), DomainIds: []string{d.ID},
-	})); err != nil {
+	}.Build())); err != nil {
 		t.Fatalf("update: %v", err)
 	}
-	_, err = srv.SetSSOConnection(ctx, connect.NewRequest(&orgsv1.SetSSOConnectionRequest{
+	_, err = srv.SetSSOConnection(ctx, connect.NewRequest(orgsv1.SetSSOConnectionRequest_builder{
 		OrgId: orgID, ConnectionId: connID, Label: proto.String("Renamed"), IssuerUrl: proto.String("https://acme.okta.com"),
 		ClientId: proto.String("other-cid"), DomainIds: []string{d.ID},
-	}))
+	}.Build()))
 	wantAppErr(t, err, connect.CodeInvalidArgument, apperr.ReasonSSOConnectionSecretRequired)
-	list, err := srv.ListSSOConnections(ctx, connect.NewRequest(&orgsv1.ListSSOConnectionsRequest{OrgId: orgID}))
+	list, err := srv.ListSSOConnections(ctx, connect.NewRequest(orgsv1.ListSSOConnectionsRequest_builder{OrgId: orgID}.Build()))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -324,9 +324,9 @@ func TestSSOConnectionHandlers(t *testing.T) {
 		t.Fatalf("stored secret = %q, %v", conn.ClientSecret, err)
 	}
 
-	if _, err := srv.DeleteSSOConnection(ctx, connect.NewRequest(&orgsv1.DeleteSSOConnectionRequest{OrgId: orgID, ConnectionId: connID})); err != nil {
+	if _, err := srv.DeleteSSOConnection(ctx, connect.NewRequest(orgsv1.DeleteSSOConnectionRequest_builder{OrgId: orgID, ConnectionId: connID}.Build())); err != nil {
 		t.Fatalf("delete: %v", err)
 	}
-	_, err = srv.DeleteSSOConnection(ctx, connect.NewRequest(&orgsv1.DeleteSSOConnectionRequest{OrgId: orgID, ConnectionId: connID}))
+	_, err = srv.DeleteSSOConnection(ctx, connect.NewRequest(orgsv1.DeleteSSOConnectionRequest_builder{OrgId: orgID, ConnectionId: connID}.Build()))
 	wantAppErr(t, err, connect.CodeNotFound, apperr.ReasonSSOConnectionNotFound)
 }

@@ -1,4 +1,4 @@
-edition = "2023";
+edition = "2024";
 package shared.activity.v1;
 
 import "buf/validate/validate.proto";
@@ -7,6 +7,12 @@ import "common/v1/filters.proto";
 import "common/v1/time.proto";
 import "google/protobuf/struct.proto";
 import "google/protobuf/timestamp.proto";
+import option "google/protobuf/cpp_features.proto";
+
+option features.default_symbol_visibility = STRICT;
+option features.enforce_naming_style = STYLE2026;
+option features.(pb.cpp).string_type = STRING;
+option features.(pb.cpp).enum_name_uses_string_view = false;
 
 option go_package = "github.com/pug-sh/pug/internal/gen/proto/shared/activity/v1;activityv1";
 
@@ -67,7 +73,7 @@ service ActivityService {
   rpc GetProfileStats(GetProfileStatsRequest) returns (GetProfileStatsResponse);
 }
 
-message GetActivityFeedRequest {
+export message GetActivityFeedRequest {
   // In a multi-event filter list, each event must specify a kind or at least one property filter.
   // A single-element list with an empty EventFilter is allowed (matches all events).
   option (buf.validate.message).cel = {
@@ -100,7 +106,7 @@ message GetActivityFeedRequest {
   bool include_bots = 8;
 }
 
-message ActivityEvent {
+export message ActivityEvent {
   string event_id = 1;
   string kind = 2;
   string distinct_id = 3;
@@ -113,7 +119,7 @@ message ActivityEvent {
   google.protobuf.Struct custom_properties = 7;
 }
 
-message GetActivityFeedResponse {
+export message GetActivityFeedResponse {
   repeated ActivityEvent events = 1;
   // Empty when there are no more pages.
   string next_page_token = 2;
@@ -123,7 +129,7 @@ message GetActivityFeedResponse {
 // GetEventExplorerRequest.sort_direction picks the direction, descending unless
 // set. Only the time order pages: every other order returns up to page_size
 // events and no next_page_token.
-enum EventExplorerSort {
+export enum EventExplorerSort {
   // Defaults to EVENT_EXPLORER_SORT_TIME.
   EVENT_EXPLORER_SORT_UNSPECIFIED = 0;
   // occur_time, with event_id breaking ties in the same direction. The only
@@ -144,7 +150,7 @@ enum EventExplorerSort {
 }
 
 // EventExplorerSortDirection is the direction of GetEventExplorer's order.
-enum EventExplorerSortDirection {
+export enum EventExplorerSortDirection {
   // Defaults to EVENT_EXPLORER_SORT_DIRECTION_DESCENDING.
   EVENT_EXPLORER_SORT_DIRECTION_UNSPECIFIED = 0;
   // Newest, highest, or last alphabetically first.
@@ -156,7 +162,7 @@ enum EventExplorerSortDirection {
 // EventExplorerSortProperty names the property EVENT_EXPLORER_SORT_PROPERTY
 // orders by: a system property stored in a column of its own. Properties held
 // in the auto_properties or custom_properties maps cannot be sorted on.
-message EventExplorerSortProperty {
+export message EventExplorerSortProperty {
   // One of the system properties stored in a column of its own.
   string property = 1 [
     (buf.validate.field).required = true,
@@ -203,7 +209,7 @@ message EventExplorerSortProperty {
   ];
 }
 
-message GetEventExplorerRequest {
+export message GetEventExplorerRequest {
   // In a multi-event filter list, each event must specify a kind or at least one property filter.
   option (buf.validate.message).cel = {
     id: "event_explorer.events_non_empty_in_multi"
@@ -287,14 +293,14 @@ message GetEventExplorerRequest {
   EventExplorerSortProperty sort_property = 11;
 }
 
-message GetEventExplorerResponse {
+export message GetEventExplorerResponse {
   repeated ActivityEvent events = 1;
   // Empty when there are no more pages, and always under a sort other than
   // time.
   string next_page_token = 2;
 }
 
-message GetPropertyValuesRequest {
+export message GetPropertyValuesRequest {
   // An auto property is the one pug fills in itself, and its key always carries the
   // "$" prefix. Without this a bare "browser" passes validation and only fails in the
   // query builder, which the handler reports as an internal error.
@@ -319,11 +325,11 @@ message GetPropertyValuesRequest {
   }];
 }
 
-message GetPropertyValuesResponse {
+export message GetPropertyValuesResponse {
   repeated string values = 1;
 }
 
-message GetActivityHeatmapRequest {
+export message GetActivityHeatmapRequest {
   string distinct_id = 1 [(buf.validate.field).required = true];
   // Optional. Defaults to the last 60 days when omitted.
   common.v1.TimeRange time_range = 2;
@@ -334,19 +340,19 @@ message GetActivityHeatmapRequest {
 }
 
 // HeatmapDay holds the event count for a single calendar day.
-message HeatmapDay {
+export message HeatmapDay {
   // Date in YYYY-MM-DD format (UTC).
   string date = 1;
   int64 count = 2;
 }
 
-message GetActivityHeatmapResponse {
+export message GetActivityHeatmapResponse {
   repeated HeatmapDay days = 1;
 }
 
 // ProfileSessionSort names the ordering of GetProfileSessions. Ordering is always
 // descending (newest, longest, or busiest first), with the session id breaking ties.
-enum ProfileSessionSort {
+export enum ProfileSessionSort {
   // Defaults to PROFILE_SESSION_SORT_STARTED_AT.
   PROFILE_SESSION_SORT_UNSPECIFIED = 0;
   // Session start, newest first.
@@ -357,7 +363,7 @@ enum ProfileSessionSort {
   PROFILE_SESSION_SORT_EVENT_COUNT = 3;
 }
 
-message GetProfileSessionsRequest {
+export message GetProfileSessionsRequest {
   // Required. The profile ID to list sessions for.
   string distinct_id = 1 [(buf.validate.field).required = true, (buf.validate.field).string.min_len = 1];
   // 0 means server default (100). Values above 1000 are rejected.
@@ -384,7 +390,7 @@ message GetProfileSessionsRequest {
 }
 
 // ProfileSession is one session of a profile, aggregated over every event in it.
-message ProfileSession {
+export message ProfileSession {
   string session_id = 1;
   // Time of the session's first event.
   google.protobuf.Timestamp started_at = 2;
@@ -406,13 +412,13 @@ message ProfileSession {
   bool bot = 9;
 }
 
-message GetProfileSessionsResponse {
+export message GetProfileSessionsResponse {
   repeated ProfileSession sessions = 1;
   // Empty when there are no more pages. Set only when a further session exists.
   string next_page_token = 2;
 }
 
-message GetProfileStatsRequest {
+export message GetProfileStatsRequest {
   string distinct_id = 1 [(buf.validate.field).required = true];
   // Optional. Traffic tagged as automated at ingest ($bot, set only on web events
   // from a public key: a known crawler, a datacenter network or headless Chrome's
@@ -422,7 +428,7 @@ message GetProfileStatsRequest {
 
 // ProfileStats holds aggregate event statistics and device/location context
 // derived from the profile's latest event.
-message ProfileStats {
+export message ProfileStats {
   // Timestamp of the earliest event recorded for this profile.
   google.protobuf.Timestamp first_seen = 1;
   // Timestamp of the most recent event recorded for this profile.
@@ -445,7 +451,7 @@ message ProfileStats {
   string city = 10;
 }
 
-message GetProfileStatsResponse {
+export message GetProfileStatsResponse {
   // Not set when the profile has no recorded events in ClickHouse.
   ProfileStats stats = 1;
   // Per-day event counts for the last 60 days.

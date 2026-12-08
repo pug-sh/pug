@@ -28,13 +28,13 @@ func TestROToRPCMsg(t *testing.T) {
 		DefaultTheme:      "pug#dark",
 		FcmServiceJson:    postgres.NewText(`{"type":"service_account","private_key":"-----BEGIN PRIVATE KEY-----"}`),
 	}
-	want := &projectsv1.Project{
+	want := projectsv1.Project_builder{
 		DisplayName:       proto.String("My Project"),
 		Id:                proto.String("proj_001"),
 		OrgId:             proto.String("org_abc"),
 		ReportingTimezone: proto.String("Asia/Kolkata"),
 		DefaultTheme:      proto.String("pug#dark"),
-	}
+	}.Build()
 
 	if diff := cmp.Diff(want, roToRPCMsg(in), protocmp.Transform()); diff != "" {
 		t.Errorf("roToRPCMsg mismatch (-want +got):\n%s", diff)
