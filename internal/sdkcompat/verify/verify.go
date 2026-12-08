@@ -87,29 +87,37 @@ func Erases(mode string) (bool, error) {
 }
 
 // Run checks the capture in opt.Dir. An error means the check couldn't be finished, such as a
-// capture its descriptors can't decode; the report then holds what was found before it. Either
-// way the directory is checked for keys and size last, since it is kept either way.
+// capture its descriptors can't decode; the report then holds what was found before it. Once the
+// capture has loaded, the directory is checked for keys and size last, whatever the check found,
+// since it is kept either way. Every report Run returns replaces opt.Keys in what it shows, and so
+// does every error, since a caller renders the report with the capture's exchanges even when Run
+// stopped before checking anything, and a path can hold a key.
 func Run(ctx context.Context, opt Options) (Report, error) {
-	if _, err := Erases(opt.Mode); err != nil {
-		return Report{}, err
-	}
-	if opt.Dir == "" || opt.Descriptors == "" || opt.ReadURL == "" || opt.Keys.Private == "" {
-		return Report{}, errors.New("a check needs the capture directory, the descriptors, the read URL and the private key")
-	}
-	c, err := capture.Load(opt.Dir)
-	if err != nil {
-		return Report{}, err
-	}
 	rep := Report{keys: opt.Keys}
-	err = rep.check(ctx, opt, c)
-	rep.checkDir(opt.Dir)
+	err := rep.run(ctx, opt)
 	rep.redact()
 	if err != nil {
 		if msg := rep.redactor().Replace(err.Error()); msg != err.Error() {
-			err = errors.New(msg) // a path can hold a key, and an error may quote it
+			err = errors.New(msg) // an error may quote a path, or what it refused
 		}
 	}
 	return rep, err
+}
+
+func (r *Report) run(ctx context.Context, opt Options) error {
+	if _, err := Erases(opt.Mode); err != nil {
+		return err
+	}
+	if opt.Dir == "" || opt.Descriptors == "" || opt.ReadURL == "" || opt.Keys.Private == "" {
+		return errors.New("a check needs the capture directory, the descriptors, the read URL and the private key")
+	}
+	c, err := capture.Load(opt.Dir)
+	if err != nil {
+		return err
+	}
+	err = r.check(ctx, opt, c)
+	r.checkDir(opt.Dir)
+	return err
 }
 
 func (r *Report) check(ctx context.Context, opt Options, c *capture.Capture) error {

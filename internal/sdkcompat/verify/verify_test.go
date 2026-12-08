@@ -591,6 +591,35 @@ func TestRunRejectsBadOptions(t *testing.T) {
 	}
 }
 
+// The CLI renders whatever report Run returns with the capture's exchanges, so a report that
+// stopped before checking anything still replaces the keys a path can hold, and so does the
+// error, which may quote what it refused.
+func TestRunKeysAReportThatStoppedEarly(t *testing.T) {
+	ex := post("/v1/"+keys.Public+"/"+keys.Private, `{}`, `{}`)
+	for name, edit := range map[string]func(*verify.Options){
+		"an unknown mode":      func(o *verify.Options) { o.Mode = "nightly" },
+		"a mode that is a key": func(o *verify.Options) { o.Mode = keys.Private },
+		"no read URL":          func(o *verify.Options) { o.ReadURL = "" },
+		"no capture to load":   func(o *verify.Options) { o.Dir = filepath.Join(o.Dir, "missing") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			rep, _, err := check{exchanges: []capture.Exchange{ex}, opts: edit}.runErr(t)
+			if err == nil {
+				t.Fatal("Run accepted it")
+			}
+			md := rep.Markdown(&capture.Capture{Exchanges: []capture.Exchange{ex}})
+			for what, s := range map[string]string{"the error": err.Error(), "the Markdown": md} {
+				if strings.Contains(s, keys.Public) || strings.Contains(s, keys.Private) {
+					t.Errorf("%s shows a key: %s", what, s)
+				}
+			}
+			if want := "/v1/" + capture.PublicKeyPlaceholder + "/" + capture.PrivateKeyPlaceholder; !strings.Contains(md, want) {
+				t.Errorf("the Markdown doesn't show the path as %s:\n%s", want, md)
+			}
+		})
+	}
+}
+
 // The read covers five minutes either side of the run's events and lasts until now: a stored
 // time can be a fraction of a millisecond before the one sent.
 func TestVerifyReadWindow(t *testing.T) {
