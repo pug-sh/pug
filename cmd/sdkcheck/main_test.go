@@ -424,6 +424,7 @@ func TestScrub(t *testing.T) {
 	tests := []struct {
 		name      string
 		body      string            // the capture's one request body; no directory at all when empty
+		query     string            // the request's query, as the proxy recorded it
 		encoding  string            // the answer's Content-Encoding
 		extra     map[string]string // files beside capture.json
 		noCapture bool              // capture.json deleted, as a verify step that found a key leaves it
@@ -462,6 +463,16 @@ func TestScrub(t *testing.T) {
 			wantGone: []string{"capture.json"},
 		},
 		{
+			// The server decodes the query before it reads api_key, and the proxy redacts only
+			// a key written as it is.
+			name:     "a percent-encoded key in a query",
+			body:     `{}`,
+			query:    "api_key=" + strings.Replace(privateKey, "_", "%5F", 1),
+			wantLog:  []string{"capture.json: exchange 0 request query holds a percent-encoded API key", "deleted=capture.json"},
+			notLog:   []string{strings.Replace(privateKey, "_", "%5F", 1)},
+			wantGone: []string{"capture.json"},
+		},
+		{
 			name:      "after verify deleted a key",
 			body:      `{"note":"` + publicKey + `"}`,
 			extra:     map[string]string{"descriptors.binpb.gz": "protos"},
@@ -483,6 +494,7 @@ func TestScrub(t *testing.T) {
 				c := &capture.Capture{Format: capture.Format, SDK: "sdk-go", Version: "1.2.3", RunID: runID,
 					Exchanges: []capture.Exchange{{
 						Request: capture.Request{Method: http.MethodPost, Path: "/sdk.events.v1.EventsService/BatchCreate",
+							Query:  tt.query,
 							Header: http.Header{"Content-Type": {"application/json"}, "X-Api-Key": {capture.PublicKeyPlaceholder}},
 							Body:   []byte(tt.body)},
 						Response: capture.Response{Status: http.StatusOK, Header: http.Header{}, Body: []byte(`{"accepted":1}`)},
