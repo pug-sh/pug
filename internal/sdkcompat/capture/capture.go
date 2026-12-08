@@ -20,6 +20,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/pug-sh/pug/internal/gen/proto/shared/profiles/v1/profilesv1connect"
 )
 
 const (
@@ -98,6 +100,15 @@ type Keys struct{ Public, Private string }
 // KeyShape matches anything shaped like a pug API key, for a scan that doesn't know which keys
 // a capture was made with.
 var KeyShape = regexp.MustCompile(`(pub|prv)_[0-9a-f]{20}`)
+
+// IsErasure reports whether a request to path erases a data subject: the profiles service's
+// Delete or DeleteDataSubject, matched whole, since other services have a Delete of their own.
+// Each erasure runs mutations on the server's ClickHouse, so only release and backfill runs
+// erase.
+func IsErasure(path string) bool {
+	return path == profilesv1connect.ProfilesServiceDeleteProcedure ||
+		path == profilesv1connect.ProfilesServiceDeleteDataSubjectProcedure
+}
 
 // Load reads dir/capture.json.
 func Load(dir string) (*Capture, error) {

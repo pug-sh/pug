@@ -82,6 +82,7 @@ func TestToolRoundTrip(t *testing.T) {
 		ProtoCommit: "fixture",
 		RunID:       runID,
 		Keys:        keys,
+		Erase:       true, // a release run, which erases
 	})
 	if err != nil {
 		t.Fatalf("start the proxy: %v", err)

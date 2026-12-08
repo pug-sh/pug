@@ -227,13 +227,15 @@ make clickstack
 # SDK release checks (docs/architecture/sdk-compat.md). Not a deployed binary: each SDK
 # repository runs it through .github/actions/sdk-check-start and sdk-check-finish. proxy
 # records an SDK's check script against a server (hosted by default) until SIGTERM or
-# SIGINT, then writes the capture; verify checks it, reading back from the server it was
-# made against; scrub deletes capture.json and readable.json when they may hold an API key
-# and exits 0 only when the directory is safe to keep. proxy, verify and scrub read the CI
-# project's keys from PUG_CHECK_PUBLIC_KEY and PUG_CHECK_PRIVATE_KEY, never from flags.
+# SIGINT, then writes the capture, and in a main run answers the two profile erasures
+# itself, since only release and backfill runs erase; verify checks it, reading back from the
+# server it was made against; scrub deletes capture.json and readable.json when they may
+# hold an API key and exits 0 only when the directory is safe to keep. proxy, verify and
+# scrub read the CI project's keys from PUG_CHECK_PUBLIC_KEY and PUG_CHECK_PRIVATE_KEY,
+# never from flags.
 go build -o bin/sdkcheck ./cmd/sdkcheck
 ./bin/sdkcheck runid
-./bin/sdkcheck proxy --dir D --sdk S --version V --proto-commit C --run-id R [--upstream URL]
+./bin/sdkcheck proxy --dir D --sdk S --version V --proto-commit C --run-id R --mode M [--upstream URL]
 ./bin/sdkcheck verify --dir D --descriptors F --mode main|release|backfill [--read-url URL]
 ./bin/sdkcheck scrub --dir D
 ./bin/sdkcheck readable --dir D

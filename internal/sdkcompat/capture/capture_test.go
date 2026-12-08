@@ -585,3 +585,21 @@ func TestScrub(t *testing.T) {
 		})
 	}
 }
+
+func TestIsErasure(t *testing.T) {
+	for path, want := range map[string]bool{
+		"/shared.profiles.v1.ProfilesService/Delete":            true,
+		"/shared.profiles.v1.ProfilesService/DeleteDataSubject": true,
+		// Other services have a Delete of their own, and other procedures start or end like one.
+		"/dashboard.projects.v1.ProjectsService/Delete":           false,
+		"/shared.profiles.v1.ProfilesService/GetDeletionRequest":  false,
+		"/shared.profiles.v1.ProfilesService/DeleteDataSubjectV2": false,
+		"/shared.profiles.v1.ProfilesService/Delete/":             false,
+		"shared.profiles.v1.ProfilesService/Delete":               false,
+		"/v2/shared.profiles.v1.ProfilesService/Delete":           false,
+	} {
+		if got := capture.IsErasure(path); got != want {
+			t.Errorf("IsErasure(%q) = %v, want %v", path, got, want)
+		}
+	}
+}

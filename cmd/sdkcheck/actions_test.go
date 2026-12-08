@@ -51,6 +51,48 @@ func loadAction(t *testing.T, path string) []actionStep {
 	return a.Runs.Steps
 }
 
+type actionInput struct {
+	Required bool   `yaml:"required"`
+	Default  string `yaml:"default"`
+}
+
+func loadInputs(t *testing.T, path string) map[string]actionInput {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var a struct {
+		Inputs map[string]actionInput `yaml:"inputs"`
+	}
+	if err := yaml.Unmarshal(b, &a); err != nil {
+		t.Fatalf("%s: %v", path, err)
+	}
+	return a.Inputs
+}
+
+// The start action hands the run's mode to the proxy, which answers a main run's erasure itself,
+// and to the check script as PUG_CHECK_MODE, so the two can't disagree.
+func TestStartPassesTheMode(t *testing.T) {
+	const path = "../../.github/actions/sdk-check-start/action.yml"
+	if in, ok := loadInputs(t, path)["mode"]; !ok || !in.Required || in.Default != "" {
+		t.Errorf("input mode is %+v (declared: %v), want it required with no default", in, ok)
+	}
+	i := slices.IndexFunc(loadAction(t, path), func(s actionStep) bool { return s.ID == "proxy" })
+	if i < 0 {
+		t.Fatal("no step with id proxy")
+	}
+	s := loadAction(t, path)[i]
+	if got := s.Env["MODE"]; got != "${{ inputs.mode }}" {
+		t.Errorf("the proxy step's MODE is %q, want the mode input", got)
+	}
+	for _, want := range []string{`--mode "$MODE"`, `echo "PUG_CHECK_MODE=$MODE" >>"$GITHUB_ENV"`} {
+		if !strings.Contains(s.Run, want) {
+			t.Errorf("the proxy step's script doesn't hold %s", want)
+		}
+	}
+}
+
 // An input reaches a script only through env: an expression in run is pasted into the script
 // before bash reads it, so an input could run as code.
 func TestActionsKeepExpressionsOutOfScripts(t *testing.T) {

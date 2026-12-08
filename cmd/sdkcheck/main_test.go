@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -70,9 +71,10 @@ func TestUsage(t *testing.T) {
 	}
 }
 
+// proxyArgs are a main run's; a later --mode replaces it.
 func proxyArgs(dir, upstream, listen string) []string {
 	return []string{"proxy", "--dir", dir, "--sdk", "sdk-go", "--version", "v1.2.3", "--proto-commit", "abc123",
-		"--run-id", runID, "--upstream", upstream, "--listen", listen}
+		"--run-id", runID, "--mode", "main", "--upstream", upstream, "--listen", listen}
 }
 
 func TestProxyNeedsItsSettings(t *testing.T) {
@@ -88,7 +90,8 @@ func TestProxyNeedsItsSettings(t *testing.T) {
 		env  func(string) string
 		want string
 	}{
-		{"flags", []string{"proxy", "--dir", t.TempDir()}, env(), "--sdk, --version, --proto-commit and --run-id"},
+		{"flags", []string{"proxy", "--dir", t.TempDir()}, env(), "--sdk, --version, --proto-commit, --run-id and --mode"},
+		{"mode", append(proxyArgs(t.TempDir(), "http://127.0.0.1:1", "127.0.0.1:0"), "--mode", "preview"), env(), "want main, release or backfill"},
 		{"keys", proxyArgs(t.TempDir(), "http://127.0.0.1:1", "127.0.0.1:0"), noEnv, "PUG_CHECK_PUBLIC_KEY and PUG_CHECK_PRIVATE_KEY"},
 		{"private key", proxyArgs(t.TempDir(), "http://127.0.0.1:1", "127.0.0.1:0"), publicOnly, "PUG_CHECK_PUBLIC_KEY and PUG_CHECK_PRIVATE_KEY"},
 		{"upstream", proxyArgs(t.TempDir(), "ftp://example.com", "127.0.0.1:0"), env(), "ftp://example.com"},
@@ -160,6 +163,59 @@ func TestProxyWritesCaptureOnStop(t *testing.T) {
 	}
 	if got := c.Exchanges[0].Request.Header.Get("X-Api-Key"); got != capture.PublicKeyPlaceholder {
 		t.Errorf("x-api-key %q, want the placeholder", got)
+	}
+}
+
+// The mode reaches the proxy: it answers a main run's erasure itself, and sends a release or
+// backfill run's upstream.
+func TestProxyModeDecidesErasure(t *testing.T) {
+	for mode, forwarded := range map[string]bool{"main": false, "release": true, "backfill": true} {
+		t.Run(mode, func(t *testing.T) {
+			var mu sync.Mutex
+			var upstreamSaw []string
+			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				mu.Lock()
+				upstreamSaw = append(upstreamSaw, r.URL.Path)
+				mu.Unlock()
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = io.WriteString(w, `{"requestId":"r1"}`)
+			}))
+			defer upstream.Close()
+			listen := freeAddr(t)
+			ctx, stop := context.WithCancel(t.Context())
+			defer stop()
+			done := make(chan int, 1)
+			var errOut bytes.Buffer
+			args := append(proxyArgs(t.TempDir(), upstream.URL, listen), "--mode", mode)
+			go func() { done <- run(ctx, args, env(), io.Discard, &errOut) }()
+			waitListening(t, listen, done)
+
+			req, err := http.NewRequestWithContext(t.Context(), http.MethodPost,
+				"http://"+listen+"/shared.profiles.v1.ProfilesService/DeleteDataSubject", strings.NewReader(`{"externalId":"x"}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			req.Header.Set("Content-Type", "application/json")
+			resp, err := http.DefaultClient.Do(req)
+			if err != nil {
+				t.Fatalf("send through the proxy: %v", err)
+			}
+			_ = resp.Body.Close()
+			stop()
+			if code := <-done; code != 0 {
+				t.Fatalf("exit %d: %s", code, errOut.String())
+			}
+
+			want, wantSaw := http.StatusForbidden, 0
+			if forwarded {
+				want, wantSaw = http.StatusOK, 1
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			if resp.StatusCode != want || len(upstreamSaw) != wantSaw {
+				t.Errorf("the SDK got %d and upstream saw %q, want %d and %d requests", resp.StatusCode, upstreamSaw, want, wantSaw)
+			}
+		})
 	}
 }
 

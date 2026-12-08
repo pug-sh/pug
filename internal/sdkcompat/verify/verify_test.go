@@ -476,17 +476,27 @@ func TestVerifyErasedProfile(t *testing.T) {
 }
 
 func TestVerifyMainRunMustNotErase(t *testing.T) {
-	exchanges := []capture.Exchange{
-		sent(""),
-		post(deleteDataSubject, `{"externalId":"run-erase"}`, `{"requestId":"r1","status":"COMPLIANCE_REQUEST_STATUS_PENDING"}`),
-	}
+	erased := post(deleteDataSubject, `{"externalId":"run-erase"}`, `{"requestId":"r1","status":"COMPLIANCE_REQUEST_STATUS_PENDING"}`)
+	// What the proxy of a main run answers in upstream's place.
+	refused := erased
+	refused.Response = capture.Response{Status: http.StatusForbidden, Header: http.Header{"Content-Type": {"application/json"}},
+		Body: []byte(`{"code":"permission_denied","message":"sdkcheck: only release and backfill runs erase"}`)}
 	api := func() *fakeAPI {
 		return &fakeAPI{events: []*activityv1.ActivityEvent{stored(id1, "page_view", "run-u1", occur, nil)}}
 	}
-	rep, _ := check{exchanges: exchanges, api: api(), mode: "main"}.run(t)
-	wantProblem(t, rep, "a main run erased", `"run-erase"`)
-	rep, _ = check{exchanges: exchanges, api: api(), mode: "backfill"}.run(t)
-	wantPassed(t, rep)
+	t.Run("refused by the proxy", func(t *testing.T) {
+		rep, _ := check{exchanges: []capture.Exchange{sent(""), refused}, api: api(), mode: "main"}.run(t)
+		wantProblem(t, rep, "a main run asked to erase", "exchange 1;")
+	})
+	// A proxy started for a release run lets it through, and the check still catches it.
+	t.Run("let through", func(t *testing.T) {
+		rep, _ := check{exchanges: []capture.Exchange{sent(""), erased}, api: api(), mode: "main"}.run(t)
+		wantProblem(t, rep, "a main run asked to erase", "exchange 1;")
+	})
+	t.Run("backfill", func(t *testing.T) {
+		rep, _ := check{exchanges: []capture.Exchange{sent(""), erased}, api: api(), mode: "backfill"}.run(t)
+		wantPassed(t, rep)
+	})
 }
 
 func TestVerifyFindsKeyInBody(t *testing.T) {

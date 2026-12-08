@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
@@ -27,6 +28,10 @@ type Config struct {
 	SDK, Version, ProtoCommit, RunID string
 	// Keys are the keys the SDK sends; the capture holds placeholders for them.
 	Keys capture.Keys
+	// Erase lets the SDK's erasures through, as a release or backfill run does. Otherwise the
+	// proxy answers each one itself and records that answer, since each erasure runs mutations
+	// on the server's ClickHouse and a main run reruns on every push.
+	Erase bool
 }
 
 // Proxy is an http.Handler that forwards to Config.Upstream and records what passes through.
@@ -81,6 +86,13 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	p.exchanges[i].Request.Body = body
 	p.mu.Unlock()
 
+	if !p.cfg.Erase && capture.IsErasure(r.URL.Path) {
+		slog.WarnContext(r.Context(), "sdkcheck proxy: answered an erasure itself, since this run doesn't erase",
+			slog.String("path", r.URL.Path))
+		p.answer(w, i, http.StatusForbidden, http.Header{"Content-Type": {"application/json"}}, erasureRefused)
+		return
+	}
+
 	r.Body = io.NopCloser(bytes.NewReader(body))
 	r.ContentLength = int64(len(body))
 	p.rp.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), exchangeKey{}, i)))
@@ -121,6 +133,19 @@ func (p *Proxy) upstreamFailed(w http.ResponseWriter, r *http.Request, err error
 	i, _ := r.Context().Value(exchangeKey{}).(int)
 	p.answered(i, http.StatusBadGateway, http.Header{}, nil)
 	w.WriteHeader(http.StatusBadGateway)
+}
+
+// erasureRefused is the Connect error an erasure gets in a run that doesn't erase. Connect
+// clients read the code from it; gRPC-web clients take the same code from the 403.
+var erasureRefused = []byte(`{"code":"permission_denied","message":"sdkcheck: only release and backfill runs erase, ` +
+	`since each erasure runs mutations on the server's ClickHouse, so the capture proxy answered in the server's place"}`)
+
+// answer answers the SDK in upstream's place and records that answer.
+func (p *Proxy) answer(w http.ResponseWriter, i, status int, h http.Header, body []byte) {
+	p.answered(i, status, h, body)
+	maps.Copy(w.Header(), h)
+	w.WriteHeader(status)
+	_, _ = w.Write(body)
 }
 
 func (p *Proxy) answered(i, status int, h http.Header, body []byte) {
