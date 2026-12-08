@@ -229,8 +229,12 @@ code. The finish action prints the proxy's log in its first step, and the artifa
 - **`event N refused: ...`** or **`identify N refused: ...`.** A batch's answer listed an item
   invalid that the script didn't mark refused.
 - **`the refused event was accepted`.** Hosted took what it should have refused.
-- **`the answer counts ...`** or **`dropped without being listed invalid`.** An answer's counts
-  don't add up to what was sent.
+- **`the refused event wasn't listed invalid`.** Hosted also dropped an event it didn't list, so
+  the refusal went unchecked. Hosted lists an event that breaks a rule before anything else can
+  drop it, so the drop is never taken for the refusal.
+- **`dropped without being listed invalid`.** Hosted dropped an event for a reason of its own,
+  such as `salt_unavailable`; the problem names each reason.
+- **`the answer counts ...`.** An answer's counts don't add up to what was sent.
 - **`not readable after 3m0s`.** Accepted, but never readable through the read API: ingestion is
   behind, or the data went somewhere the read-back doesn't look.
 - **`properties["k"]: sent X, read back Y`.** A value changed between the SDK and the read API.
