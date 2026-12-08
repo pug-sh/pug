@@ -1,0 +1,652 @@
+[
+  {
+    "index": 0,
+    "method": "OPTIONS",
+    "path": "/sdk.events.v1.EventsService/BatchCreate",
+    "status": 204
+  },
+  {
+    "index": 1,
+    "method": "POST",
+    "path": "/sdk.events.v1.EventsService/BatchCreate",
+    "status": 200,
+    "request": [
+      {
+        "events": [
+          {
+            "eventId": "e5b7d526-0583-4bc4-9bf2-6b44bc9e3dec",
+            "customProperties": {
+              "plan": {
+                "stringValue": "pro"
+              },
+              "sdkcheck_run": {
+                "stringValue": "sdkcheck-46898bc16aad43d1"
+              }
+            },
+            "distinctId": "sdkcheck-46898bc16aad43d1-user-1",
+            "kind": "sdkcheck_string",
+            "occurTime": "2026-12-08T03:27:02.173859Z",
+            "sessionId": "51c5e9e9-ed19-4b98-8bcb-8d24c87ccbca"
+          },
+          {
+            "eventId": "d0829fb9-79f3-4f4c-97c0-786fb112fb40",
+            "customProperties": {
+              "big": {
+                "intValue": "9007199254740993"
+              },
+              "sdkcheck_run": {
+                "stringValue": "sdkcheck-46898bc16aad43d1"
+              }
+            },
+            "distinctId": "sdkcheck-46898bc16aad43d1-user-1",
+            "kind": "sdkcheck_int",
+            "occurTime": "2026-12-08T03:27:02.173859Z",
+            "sessionId": "51c5e9e9-ed19-4b98-8bcb-8d24c87ccbca"
+          },
+          {
+            "eventId": "48322055-25fe-47f1-9721-5f20ce5ca908",
+            "customProperties": {
+              "ratio": {
+                "doubleValue": 0.25
+              },
+              "sdkcheck_run": {
+                "stringValue": "sdkcheck-46898bc16aad43d1"
+              }
+            },
+            "distinctId": "sdkcheck-46898bc16aad43d1-user-1",
+            "kind": "sdkcheck_double",
+            "occurTime": "2026-12-08T03:27:02.173859Z",
+            "sessionId": "51c5e9e9-ed19-4b98-8bcb-8d24c87ccbca"
+          },
+          {
+            "eventId": "50a818f2-ae07-47ce-9fc5-c05d7ae46f59",
+            "customProperties": {
+              "beta": {
+                "boolValue": true
+              },
+              "sdkcheck_run": {
+                "stringValue": "sdkcheck-46898bc16aad43d1"
+              }
+            },
+            "distinctId": "sdkcheck-46898bc16aad43d1-user-1",
+            "kind": "sdkcheck_bool",
+            "occurTime": "2026-12-08T03:27:02.173859Z",
+            "sessionId": "51c5e9e9-ed19-4b98-8bcb-8d24c87ccbca"
+          },
+          {
+            "eventId": "b6b76eb9-cb11-4162-8e40-65b593e9ab4d",
+            "customProperties": {
+              "sdkcheck_run": {
+                "stringValue": "sdkcheck-46898bc16aad43d1"
+              },
+              "signed_up": {
+                "timestampValue": "2026-12-01T10:20:30.123Z"
+              }
+            },
+            "distinctId": "sdkcheck-46898bc16aad43d1-user-1",
+            "kind": "sdkcheck_timestamp",
+            "occurTime": "2026-12-08T03:27:02.173859Z",
+            "sessionId": "51c5e9e9-ed19-4b98-8bcb-8d24c87ccbca"
+          },
+          {
+            "eventId": "12339efd-9fa6-4789-9dfb-0795c3c8eaf1",
+            "customProperties": {
+              "elapsed": {
+                "durationValue": "1.500s"
+              },
+              "sdkcheck_run": {
+                "stringValue": "sdkcheck-46898bc16aad43d1"
+              }
+            },
+            "distinctId": "sdkcheck-46898bc16aad43d1-user-1",
+            "kind": "sdkcheck_duration",
+            "occurTime": "2026-12-08T03:27:02.173859Z",
+            "sessionId": "51c5e9e9-ed19-4b98-8bcb-8d24c87ccbca"
+          },
+          {
+            "eventId": "971ca97d-af91-4193-9640-5f08649bd1d3",
+            "customProperties": {
+              "sdkcheck_run": {
+                "stringValue": "sdkcheck-46898bc16aad43d1"
+              }
+            },
+            "kind": "sdkcheck_cookieless",
+            "occurTime": "2026-12-08T03:27:02.173859Z",
+            "cookieless": true
+          },
+          {
+            "eventId": "cf0ab24d-2659-4046-a92d-e587cf2a8a61",
+            "customProperties": {
+              "sdkcheck_expect": {
+                "stringValue": "refused"
+              },
+              "sdkcheck_run": {
+                "stringValue": "sdkcheck-46898bc16aad43d1"
+              },
+              "too_long": {
+                "stringValue": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+              }
+            },
+            "distinctId": "sdkcheck-46898bc16aad43d1-user-1",
+            "kind": "sdkcheck_refused",
+            "occurTime": "2026-12-08T03:27:02.173859Z",
+            "sessionId": "51c5e9e9-ed19-4b98-8bcb-8d24c87ccbca"
+          }
+        ]
+      }
+    ],
+    "response": [
+      {
+        "accepted": 7,
+        "dropped": 1,
+        "droppedByReason": {
+          "invalid_event": 1
+        },
+        "invalidEvents": [
+          {
+            "index": 7,
+            "violations": [
+              "event.custom_properties[\"too_long\"].string_value: must be at most 1024 characters"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "index": 2,
+    "method": "POST",
+    "path": "/sdk.events.v1.EventsService/BatchCreate",
+    "status": 200,
+    "request": [
+      {
+        "events": [
+          {
+            "eventId": "499f5448-7f50-4c90-be2d-5dfa47e01836",
+            "autoProperties": {
+              "$url": {
+                "stringValue": "https://example.com/sdkcheck-46898bc16aad43d1"
+              }
+            },
+            "kind": "crawler_request",
+            "occurTime": "2026-12-08T03:27:02.187319Z",
+            "client": {
+              "ip": "192.0.2.10",
+              "userAgent": "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; GPTBot/1.2; +https://openai.com/gptbot)"
+            }
+          }
+        ]
+      }
+    ],
+    "response": [
+      {
+        "accepted": 1,
+        "dropped": 0
+      }
+    ]
+  },
+  {
+    "index": 3,
+    "method": "POST",
+    "path": "/sdk.profiles.v1.ProfilesSDKService/BatchIdentify",
+    "status": 200,
+    "request": [
+      {
+        "identifies": [
+          {
+            "externalId": "sdkcheck-46898bc16aad43d1-profile-1",
+            "traits": {
+              "address": {
+                "city": "Pune"
+              },
+              "beta": true,
+              "plan": "pro",
+              "sdkcheck_run": "sdkcheck-46898bc16aad43d1",
+              "seats": 3,
+              "tags": [
+                "a",
+                "b"
+              ]
+            },
+            "anonymousId": "anon-sdkcheck-46898bc16aad43d1-1"
+          },
+          {
+            "externalId": "sdkcheck-46898bc16aad43d1-profile-2",
+            "traits": {
+              "plan": "team",
+              "sdkcheck_run": "sdkcheck-46898bc16aad43d1"
+            }
+          },
+          {
+            "externalId": "sdkcheck-46898bc16aad43d1-erase",
+            "traits": {
+              "sdkcheck_run": "sdkcheck-46898bc16aad43d1"
+            }
+          }
+        ]
+      }
+    ],
+    "response": [
+      {
+        "accepted": 3
+      }
+    ]
+  },
+  {
+    "index": 4,
+    "method": "POST",
+    "path": "/shared.profiles.v1.ProfilesService/GetByExternalId",
+    "status": 200,
+    "request": [
+      {
+        "externalId": "sdkcheck-46898bc16aad43d1-profile-1",
+        "includeBots": true
+      }
+    ],
+    "response": [
+      {
+        "profile": {
+          "createTime": "2026-12-08T03:27:02.207Z",
+          "externalId": "sdkcheck-46898bc16aad43d1-profile-1",
+          "id": "dcbni1kb3s81vgvqumlg",
+          "properties": {
+            "address": {
+              "city": "Pune"
+            },
+            "beta": true,
+            "plan": "pro",
+            "sdkcheck_run": "sdkcheck-46898bc16aad43d1",
+            "seats": 3,
+            "tags": [
+              "a",
+              "b"
+            ]
+          },
+          "projectId": "dcbni1kb3s81va31pmh0",
+          "updateTime": "2026-12-08T03:27:02.207Z"
+        }
+      }
+    ]
+  },
+  {
+    "index": 5,
+    "method": "POST",
+    "path": "/shared.profiles.v1.ProfilesService/Get",
+    "status": 200,
+    "request": [
+      {
+        "id": "dcbni1kb3s81vgvqumlg",
+        "includeBots": true
+      }
+    ],
+    "response": [
+      {
+        "profile": {
+          "createTime": "2026-12-08T03:27:02.207Z",
+          "externalId": "sdkcheck-46898bc16aad43d1-profile-1",
+          "id": "dcbni1kb3s81vgvqumlg",
+          "properties": {
+            "address": {
+              "city": "Pune"
+            },
+            "beta": true,
+            "plan": "pro",
+            "sdkcheck_run": "sdkcheck-46898bc16aad43d1",
+            "seats": 3,
+            "tags": [
+              "a",
+              "b"
+            ]
+          },
+          "projectId": "dcbni1kb3s81va31pmh0",
+          "updateTime": "2026-12-08T03:27:02.207Z"
+        }
+      }
+    ]
+  },
+  {
+    "index": 6,
+    "method": "POST",
+    "path": "/shared.activity.v1.ActivityService/GetEventExplorer",
+    "status": 200,
+    "request": [
+      {
+        "propertyFilters": [
+          {
+            "property": "sdkcheck_run",
+            "operator": "FILTER_OPERATOR_EQUALS",
+            "value": "sdkcheck-46898bc16aad43d1",
+            "source": "PROPERTY_SOURCE_CUSTOM"
+          }
+        ],
+        "pageSize": 1,
+        "includeBots": true
+      }
+    ],
+    "response": [
+      {
+        "events": [
+          {
+            "eventId": "50a818f2-ae07-47ce-9fc5-c05d7ae46f59",
+            "kind": "sdkcheck_bool",
+            "distinctId": "sdkcheck-46898bc16aad43d1-user-1",
+            "occurTime": "2026-12-08T03:27:02.173Z",
+            "sessionId": "51c5e9e9-ed19-4b98-8bcb-8d24c87ccbca",
+            "autoProperties": {},
+            "customProperties": {
+              "beta": true,
+              "sdkcheck_run": "sdkcheck-46898bc16aad43d1"
+            }
+          }
+        ],
+        "nextPageToken": "eyJ0IjoiMjAyNi0xMi0wOFQwMzoyNzowMi4xNzNaIiwiZSI6IjUwYTgxOGYyLWFlMDctNDdjZS05ZmM1LWMwNWQ3YWU0NmY1OSJ9"
+      }
+    ]
+  },
+  {
+    "index": 7,
+    "method": "POST",
+    "path": "/shared.activity.v1.ActivityService/GetEventExplorer",
+    "status": 200,
+    "request": [
+      {
+        "propertyFilters": [
+          {
+            "property": "sdkcheck_run",
+            "operator": "FILTER_OPERATOR_EQUALS",
+            "value": "sdkcheck-46898bc16aad43d1",
+            "source": "PROPERTY_SOURCE_CUSTOM"
+          }
+        ],
+        "pageSize": 1,
+        "pageToken": "eyJ0IjoiMjAyNi0xMi0wOFQwMzoyNzowMi4xNzNaIiwiZSI6IjUwYTgxOGYyLWFlMDctNDdjZS05ZmM1LWMwNWQ3YWU0NmY1OSJ9",
+        "includeBots": true
+      }
+    ],
+    "response": [
+      {
+        "events": [
+          {
+            "eventId": "12339efd-9fa6-4789-9dfb-0795c3c8eaf1",
+            "kind": "sdkcheck_duration",
+            "distinctId": "sdkcheck-46898bc16aad43d1-user-1",
+            "occurTime": "2026-12-08T03:27:02.173Z",
+            "sessionId": "51c5e9e9-ed19-4b98-8bcb-8d24c87ccbca",
+            "autoProperties": {},
+            "customProperties": {
+              "elapsed": 1.5,
+              "sdkcheck_run": "sdkcheck-46898bc16aad43d1"
+            }
+          }
+        ],
+        "nextPageToken": "eyJ0IjoiMjAyNi0xMi0wOFQwMzoyNzowMi4xNzNaIiwiZSI6IjEyMzM5ZWZkLTlmYTYtNDc4OS05ZGZiLTA3OTVjM2M4ZWFmMSJ9"
+      }
+    ]
+  },
+  {
+    "index": 8,
+    "method": "POST",
+    "path": "/shared.profiles.v1.ProfilesService/List",
+    "status": 200,
+    "request": [
+      {
+        "filterGroups": [
+          {
+            "filters": [
+              {
+                "property": "sdkcheck_run",
+                "operator": "FILTER_OPERATOR_EQUALS",
+                "value": "sdkcheck-46898bc16aad43d1",
+                "source": "PROPERTY_SOURCE_PROFILE"
+              }
+            ]
+          }
+        ],
+        "includeBots": true
+      }
+    ],
+    "response": [
+      {
+        "profiles": [
+          {
+            "createTime": "2026-12-08T03:27:02.208Z",
+            "externalId": "sdkcheck-46898bc16aad43d1-erase",
+            "id": "dcbni1kb3s81vgvqummg",
+            "properties": {
+              "sdkcheck_run": "sdkcheck-46898bc16aad43d1"
+            },
+            "projectId": "dcbni1kb3s81va31pmh0",
+            "updateTime": "2026-12-08T03:27:02.208Z"
+          },
+          {
+            "createTime": "2026-12-08T03:27:02.207Z",
+            "externalId": "sdkcheck-46898bc16aad43d1-profile-1",
+            "id": "dcbni1kb3s81vgvqumlg",
+            "properties": {
+              "address": {
+                "city": "Pune"
+              },
+              "beta": true,
+              "plan": "pro",
+              "sdkcheck_run": "sdkcheck-46898bc16aad43d1",
+              "seats": 3,
+              "tags": [
+                "a",
+                "b"
+              ]
+            },
+            "projectId": "dcbni1kb3s81va31pmh0",
+            "updateTime": "2026-12-08T03:27:02.207Z"
+          },
+          {
+            "createTime": "2026-12-08T03:27:02.206Z",
+            "externalId": "sdkcheck-46898bc16aad43d1-profile-2",
+            "id": "dcbni1kb3s81vgvqumm0",
+            "properties": {
+              "plan": "team",
+              "sdkcheck_run": "sdkcheck-46898bc16aad43d1"
+            },
+            "projectId": "dcbni1kb3s81va31pmh0",
+            "updateTime": "2026-12-08T03:27:02.206Z"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "index": 9,
+    "method": "POST",
+    "path": "/shared.activity.v1.ActivityService/GetFilterSchema",
+    "status": 200,
+    "request": [
+      {}
+    ],
+    "response": [
+      {
+        "events": [
+          {
+            "name": "crawler_request",
+            "count": "1",
+            "lastSeenAt": "2026-12-08T03:27:02.187Z"
+          },
+          {
+            "name": "sdkcheck_duration",
+            "count": "1",
+            "lastSeenAt": "2026-12-08T03:27:02.173Z"
+          },
+          {
+            "name": "sdkcheck_string",
+            "count": "1",
+            "lastSeenAt": "2026-12-08T03:27:02.173Z"
+          },
+          {
+            "name": "sdkcheck_bool",
+            "count": "1",
+            "lastSeenAt": "2026-12-08T03:27:02.173Z"
+          },
+          {
+            "name": "sdkcheck_int",
+            "count": "1",
+            "lastSeenAt": "2026-12-08T03:27:02.173Z"
+          },
+          {
+            "name": "sdkcheck_cookieless",
+            "count": "1",
+            "lastSeenAt": "2026-12-08T03:27:02.173Z"
+          },
+          {
+            "name": "sdkcheck_double",
+            "count": "1",
+            "lastSeenAt": "2026-12-08T03:27:02.173Z"
+          },
+          {
+            "name": "sdkcheck_timestamp",
+            "count": "1",
+            "lastSeenAt": "2026-12-08T03:27:02.173Z"
+          }
+        ],
+        "autoPropertyKeys": [
+          {
+            "name": "$hostname",
+            "count": "1",
+            "lastSeenAt": "2026-12-08T00:00:00Z",
+            "valueType": "PROPERTY_VALUE_TYPE_STRING"
+          },
+          {
+            "name": "$pathname",
+            "count": "1",
+            "lastSeenAt": "2026-12-08T00:00:00Z",
+            "valueType": "PROPERTY_VALUE_TYPE_STRING"
+          },
+          {
+            "name": "$bot_reason",
+            "count": "0",
+            "valueType": "PROPERTY_VALUE_TYPE_STRING"
+          },
+          {
+            "name": "$browser",
+            "count": "0",
+            "valueType": "PROPERTY_VALUE_TYPE_STRING"
+          },
+          {
+            "name": "$browserVersion",
+            "count": "0",
+            "valueType": "PROPERTY_VALUE_TYPE_STRING"
+          },
+          {
+            "name": "$channel",
+            "count": "0",
+            "valueType": "PROPERTY_VALUE_TYPE_STRING"
+          },
+          {
+            "name": "$city",
+            "count": "0",
+            "valueType": "PROPERTY_VALUE_TYPE_STRING"
+          },
+          {
+            "name": "$country",
+            "count": "0",
+            "valueType": "PROPERTY_VALUE_TYPE_STRING"
+          },
+          {
+            "name": "$device",
+            "count": "0",
+            "valueType": "PROPERTY_VALUE_TYPE_STRING"
+          },
+          {
+            "name": "$locale",
+            "count": "0",
+            "valueType": "PROPERTY_VALUE_TYPE_STRING"
+          },
+          {
+            "name": "$os",
+            "count": "0",
+            "valueType": "PROPERTY_VALUE_TYPE_STRING"
+          },
+          {
+            "name": "$osVersion",
+            "count": "0",
+            "valueType": "PROPERTY_VALUE_TYPE_STRING"
+          },
+          {
+            "name": "$pageTitle",
+            "count": "0",
+            "valueType": "PROPERTY_VALUE_TYPE_STRING"
+          },
+          {
+            "name": "$platform",
+            "count": "0",
+            "valueType": "PROPERTY_VALUE_TYPE_STRING"
+          },
+          {
+            "name": "$referrer",
+            "count": "0",
+            "valueType": "PROPERTY_VALUE_TYPE_STRING"
+          },
+          {
+            "name": "$referrerDomain",
+            "count": "0",
+            "valueType": "PROPERTY_VALUE_TYPE_STRING"
+          },
+          {
+            "name": "$region",
+            "count": "0",
+            "valueType": "PROPERTY_VALUE_TYPE_STRING"
+          },
+          {
+            "name": "$screenSize",
+            "count": "0",
+            "valueType": "PROPERTY_VALUE_TYPE_STRING"
+          },
+          {
+            "name": "$url",
+            "count": "0",
+            "valueType": "PROPERTY_VALUE_TYPE_STRING"
+          },
+          {
+            "name": "$utmCampaign",
+            "count": "0",
+            "valueType": "PROPERTY_VALUE_TYPE_STRING"
+          },
+          {
+            "name": "$utmContent",
+            "count": "0",
+            "valueType": "PROPERTY_VALUE_TYPE_STRING"
+          },
+          {
+            "name": "$utmMedium",
+            "count": "0",
+            "valueType": "PROPERTY_VALUE_TYPE_STRING"
+          },
+          {
+            "name": "$utmSource",
+            "count": "0",
+            "valueType": "PROPERTY_VALUE_TYPE_STRING"
+          },
+          {
+            "name": "$utmTerm",
+            "count": "0",
+            "valueType": "PROPERTY_VALUE_TYPE_STRING"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "index": 10,
+    "method": "POST",
+    "path": "/shared.profiles.v1.ProfilesService/DeleteDataSubject",
+    "status": 200,
+    "request": [
+      {
+        "externalId": "sdkcheck-46898bc16aad43d1-erase"
+      }
+    ],
+    "response": [
+      {
+        "requestId": "dcbni1kb3s81vgaga470",
+        "status": "COMPLIANCE_REQUEST_STATUS_PENDING"
+      }
+    ]
+  }
+]

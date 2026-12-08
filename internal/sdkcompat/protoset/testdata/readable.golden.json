@@ -1,0 +1,78 @@
+[
+  {
+    "index": 0,
+    "method": "POST",
+    "path": "/sdk.events.v1.EventsService/BatchCreate",
+    "status": 200,
+    "request": [
+      {
+        "events": [
+          {
+            "eventId": "0d9b7a8e-1c1f-4c55-9a0e-5f1d6c2b3a41",
+            "customProperties": {
+              "plan": {
+                "stringValue": "pro <beta>"
+              },
+              "seats": {
+                "intValue": "3"
+              }
+            },
+            "distinctId": "u_1",
+            "kind": "$pageview",
+            "occurTime": "2026-12-08T10:11:12.345Z"
+          }
+        ]
+      }
+    ],
+    "response": [
+      {
+        "accepted": 1
+      }
+    ]
+  },
+  {
+    "index": 1,
+    "method": "OPTIONS",
+    "path": "/sdk.events.v1.EventsService/BatchCreate",
+    "status": 204
+  },
+  {
+    "index": 2,
+    "method": "POST",
+    "path": "/sdk.profiles.v1.ProfilesSDKService/Identify",
+    "status": 400,
+    "code": "invalid_argument",
+    "request": [
+      {
+        "externalId": "u_1",
+        "traits": {
+          "plan": "pro"
+        }
+      }
+    ]
+  },
+  {
+    "index": 3,
+    "method": "POST",
+    "path": "/sdk.unknown.v1.Nope/Call",
+    "status": 404,
+    "code": "unimplemented",
+    "request": [
+      {
+        "undecoded": "CgF4"
+      }
+    ]
+  },
+  {
+    "index": 4,
+    "method": "POST",
+    "path": "/sdk.events.v1.EventsService/BatchCreate",
+    "status": 400,
+    "code": "invalid_argument",
+    "request": [
+      {
+        "undecoded": "//8="
+      }
+    ]
+  }
+]
