@@ -19,9 +19,9 @@ const mapCountryLimit = 250
 func topKRequestForMap(req *insightsv1.QueryRequest) *insightsv1.QueryRequest {
 	out := proto.CloneOf(req)
 	m := out.GetSpec().GetMap()
-	out.Spec.InsightType = insightsv1.InsightType_INSIGHT_TYPE_TOP_K.Enum()
-	out.Spec.Map = nil
-	out.Spec.TopK = &insightsv1.TopKQuery{
+	out.GetSpec().SetInsightType(insightsv1.InsightType_INSIGHT_TYPE_TOP_K)
+	out.GetSpec().ClearMap()
+	out.GetSpec().SetTopK(insightsv1.TopKQuery_builder{
 		Dimension:      insightsv1.TopKQuery_DIMENSION_PROPERTY.Enum(),
 		Property:       proto.String(geo.PropCountry),
 		Scope:          m.GetScope(),
@@ -29,7 +29,7 @@ func topKRequestForMap(req *insightsv1.QueryRequest) *insightsv1.QueryRequest {
 		MetricProperty: proto.String(m.GetMetricProperty()),
 		Limit:          proto.Int32(mapCountryLimit),
 		OmitOthers:     proto.Bool(true),
-	}
+	}.Build())
 	return out
 }
 
@@ -49,6 +49,6 @@ func keepISOCountries(result *insightsv1.TopKResult) *insightsv1.TopKResult {
 			kept = append(kept, row)
 		}
 	}
-	result.Rows = kept
+	result.SetRows(kept)
 	return result
 }

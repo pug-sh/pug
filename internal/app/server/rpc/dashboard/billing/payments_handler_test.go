@@ -142,17 +142,17 @@ func TestProviderFailuresAreInternalAndSayNothing(t *testing.T) {
 	calls := map[string]func() error{
 		"CreateCheckoutSession": func() error {
 			_, err := srv.CreateCheckoutSession(buyerCtx(t), connect.NewRequest(
-				&billingv1.CreateCheckoutSessionRequest{OrgId: &orgID, PlanSlug: &slug}))
+				billingv1.CreateCheckoutSessionRequest_builder{OrgId: &orgID, PlanSlug: &slug}.Build()))
 			return err
 		},
 		"CreatePortalSession": func() error {
 			_, err := srv.CreatePortalSession(t.Context(), connect.NewRequest(
-				&billingv1.CreatePortalSessionRequest{OrgId: &orgID}))
+				billingv1.CreatePortalSessionRequest_builder{OrgId: &orgID}.Build()))
 			return err
 		},
 		"ConfirmCheckout": func() error {
 			_, err := srv.ConfirmCheckout(t.Context(), connect.NewRequest(
-				&billingv1.ConfirmCheckoutRequest{OrgId: &orgID, SessionId: &sessionID}))
+				billingv1.ConfirmCheckoutRequest_builder{OrgId: &orgID, SessionId: &sessionID}.Build()))
 			return err
 		},
 	}
@@ -173,7 +173,7 @@ func TestProviderFailuresAreInternalAndSayNothing(t *testing.T) {
 }
 
 // A provider that is fully configured except that no catalog tier has a product
-// id — the deploy variable is missing. Nothing is purchasable.
+// id: the deploy variable is missing. Nothing is purchasable.
 func newProductlessServer(t *testing.T, pg *testutil.TestPostgres) *Server {
 	t.Helper()
 	return newServerWith(t, pg, corebilling.Config{Enabled: true}, &corebilling.Payments{
@@ -218,7 +218,7 @@ func TestCheckoutPrefillsTheBuyer(t *testing.T) {
 func checkout(t *testing.T, srv *Server, orgID, slug string) (string, error) {
 	t.Helper()
 	resp, err := srv.CreateCheckoutSession(buyerCtx(t),
-		connect.NewRequest(&billingv1.CreateCheckoutSessionRequest{OrgId: &orgID, PlanSlug: &slug}))
+		connect.NewRequest(billingv1.CreateCheckoutSessionRequest_builder{OrgId: &orgID, PlanSlug: &slug}.Build()))
 	if err != nil {
 		return "", err
 	}
@@ -226,7 +226,7 @@ func checkout(t *testing.T, srv *Server, orgID, slug string) (string, error) {
 }
 
 // purchasable is what the dashboard renders the buy button from, and it must agree
-// with what CreateCheckoutSession does — a button that cannot work is worse than
+// with what CreateCheckoutSession does: a button that cannot work is worse than
 // none. Both read one helper; this asserts they agree in every configuration.
 func TestPurchasableAgreesWithCheckout(t *testing.T) {
 	if testing.Short() {
@@ -337,14 +337,14 @@ func TestCheckoutReturnsAURL(t *testing.T) {
 
 	orgIDCopy, slug := orgID, entitlement.SlugUsage
 	resp, err := newPayingServer(t, pg, true).CreateCheckoutSession(buyerCtx(t),
-		connect.NewRequest(&billingv1.CreateCheckoutSessionRequest{OrgId: &orgIDCopy, PlanSlug: &slug}))
+		connect.NewRequest(billingv1.CreateCheckoutSessionRequest_builder{OrgId: &orgIDCopy, PlanSlug: &slug}.Build()))
 	if err != nil {
 		t.Fatalf("CreateCheckoutSession: %v", err)
 	}
 	if got := resp.Msg.GetCheckoutUrl(); got != checkoutURL {
 		t.Errorf("checkout_url = %q, want %q", got, checkoutURL)
 	}
-	// Without this the buyer confirms with "", which min_len rejects — the feature
+	// Without this the buyer confirms with "", which min_len rejects; the feature
 	// dies silently and every other assertion here still passes.
 	if got := resp.Msg.GetSessionId(); got != checkoutSessionID {
 		t.Errorf("session_id = %q, want %q", got, checkoutSessionID)
@@ -460,7 +460,7 @@ func TestManageableAgreesWithThePortal(t *testing.T) {
 			}
 
 			_, err := srv.CreatePortalSession(buyerCtx(t),
-				connect.NewRequest(&billingv1.CreatePortalSessionRequest{OrgId: &orgID}))
+				connect.NewRequest(billingv1.CreatePortalSessionRequest_builder{OrgId: &orgID}.Build()))
 			if tc.want && err != nil {
 				t.Errorf("manageable is true but the portal refused: %v", err)
 			}
@@ -485,7 +485,7 @@ func TestPortalRequiresACustomer(t *testing.T) {
 		t.Error("manageable is true for an org that has never checked out")
 	}
 	_, err := srv.CreatePortalSession(buyerCtx(t),
-		connect.NewRequest(&billingv1.CreatePortalSessionRequest{OrgId: &orgID}))
+		connect.NewRequest(billingv1.CreatePortalSessionRequest_builder{OrgId: &orgID}.Build()))
 	if err == nil {
 		t.Fatal("a portal session opened for an org with no customer")
 	}
@@ -516,7 +516,7 @@ func TestCancelledOrgIsStillManageable(t *testing.T) {
 
 	status := getStatus(t, srv, orgID)
 	if status.GetSubscriptionStatus() != billingv1.SubscriptionStatus_SUBSCRIPTION_STATUS_UNSPECIFIED {
-		t.Errorf("subscription_status = %s, want UNSPECIFIED — a dead subscription supplies nothing",
+		t.Errorf("subscription_status = %s, want UNSPECIFIED: a dead subscription supplies nothing",
 			status.GetSubscriptionStatus())
 	}
 	if status.GetPlan().GetSlug() != entitlement.SlugFree {
@@ -526,7 +526,7 @@ func TestCancelledOrgIsStillManageable(t *testing.T) {
 		t.Error("manageable is false for a cancelled org that still has a customer at the provider")
 	}
 	if _, err := srv.CreatePortalSession(buyerCtx(t),
-		connect.NewRequest(&billingv1.CreatePortalSessionRequest{OrgId: &orgID})); err != nil {
+		connect.NewRequest(billingv1.CreatePortalSessionRequest_builder{OrgId: &orgID}.Build())); err != nil {
 		t.Errorf("manageable is true but the portal refused: %v", err)
 	}
 }
@@ -573,7 +573,7 @@ func TestStatusReportsALiveSubscription(t *testing.T) {
 	}
 
 	resp, err := srv.CreatePortalSession(buyerCtx(t),
-		connect.NewRequest(&billingv1.CreatePortalSessionRequest{OrgId: &orgID}))
+		connect.NewRequest(billingv1.CreatePortalSessionRequest_builder{OrgId: &orgID}.Build()))
 	if err != nil {
 		t.Fatalf("CreatePortalSession: %v", err)
 	}
@@ -584,7 +584,7 @@ func TestStatusReportsALiveSubscription(t *testing.T) {
 
 func listPlans(t *testing.T, srv *Server, orgID string) []*billingv1.PlanOption {
 	t.Helper()
-	resp, err := srv.ListPlans(t.Context(), connect.NewRequest(&billingv1.ListPlansRequest{OrgId: &orgID}))
+	resp, err := srv.ListPlans(t.Context(), connect.NewRequest(billingv1.ListPlansRequest_builder{OrgId: &orgID}.Build()))
 	if err != nil {
 		t.Fatalf("ListPlans: %v", err)
 	}
@@ -635,7 +635,7 @@ func TestListPlansOffersOnlySellableTiers(t *testing.T) {
 }
 
 // A negotiated deal is buyable from the dashboard by the org whose row records its
-// product and by nobody else — one pasted id instead of an emailed payment link.
+// product and by nobody else: one pasted id instead of an emailed payment link.
 func TestListPlansOffersCustomOnlyToItsOwnOrg(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test")
@@ -664,13 +664,13 @@ func TestListPlansOffersCustomOnlyToItsOwnOrg(t *testing.T) {
 	if !custom.GetPurchasable() {
 		t.Error("custom is not purchasable for the org that has its product id")
 	}
-	// Not this org's negotiated terms — those belong to the entitlement, which
+	// Not this org's negotiated terms: those belong to the entitlement, which
 	// GetBillingStatus reports.
 	if custom.GetIncludedEvents() != nil {
 		t.Errorf("custom quota = %v, want absent on the catalog entry", custom.GetIncludedEvents())
 	}
 	if custom.GetRetentionDays() != nil {
-		t.Errorf("custom retention = %v, want absent — a deal's term is on its own row", custom.GetRetentionDays())
+		t.Errorf("custom retention = %v, want absent: a deal's term is on its own row", custom.GetRetentionDays())
 	}
 }
 
@@ -699,7 +699,7 @@ func confirm(t *testing.T, srv *Server, orgID string) (bool, error) {
 	t.Helper()
 	session := "cs_abc"
 	resp, err := srv.ConfirmCheckout(buyerCtx(t),
-		connect.NewRequest(&billingv1.ConfirmCheckoutRequest{OrgId: &orgID, SessionId: &session}))
+		connect.NewRequest(billingv1.ConfirmCheckoutRequest_builder{OrgId: &orgID, SessionId: &session}.Build()))
 	if err != nil {
 		return false, err
 	}
@@ -880,9 +880,9 @@ func TestCheckoutAttributesAReferralAndNeverFailsOnIt(t *testing.T) {
 	srv.affiliates = affiliates.NewService(pg.PgW)
 	slug, referral := entitlement.SlugUsage, "ref-checkout"
 	open := func(ctx context.Context, orgID, slug string) error {
-		_, err := srv.CreateCheckoutSession(ctx, connect.NewRequest(&billingv1.CreateCheckoutSessionRequest{
+		_, err := srv.CreateCheckoutSession(ctx, connect.NewRequest(billingv1.CreateCheckoutSessionRequest_builder{
 			OrgId: &orgID, PlanSlug: &slug, AffiliateReferral: &referral,
-		}))
+		}.Build()))
 		return err
 	}
 

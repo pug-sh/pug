@@ -20,10 +20,10 @@ import (
 // cookieless hashes can never be merged into a real profile. This pin exists
 // so a future relaxation of that pattern cannot silently open the door.
 func TestIdentify_RejectsCookielessAnonymousID(t *testing.T) {
-	req := &sdkprofilesv1.IdentifyRequest{
+	req := sdkprofilesv1.IdentifyRequest_builder{
 		ExternalId:  proto.String("user@example.com"),
 		AnonymousId: proto.String(cookieless.IDPrefix + "3q28pTkXhWZbA4NUJ9wA"),
-	}
+	}.Build()
 	err := protovalidate.Validate(req)
 	if err == nil {
 		t.Fatal("cookieless- anonymous_id must fail validation")
@@ -32,10 +32,10 @@ func TestIdentify_RejectsCookielessAnonymousID(t *testing.T) {
 		t.Errorf("violation should name anonymous_id, got: %v", err)
 	}
 
-	ok := &sdkprofilesv1.IdentifyRequest{
+	ok := sdkprofilesv1.IdentifyRequest_builder{
 		ExternalId:  proto.String("user@example.com"),
 		AnonymousId: proto.String("anon-1234"),
-	}
+	}.Build()
 	if err := protovalidate.Validate(ok); err != nil {
 		t.Errorf("anon- id must remain valid: %v", err)
 	}
@@ -53,9 +53,9 @@ func TestIdentify_RejectsCookielessAnonymousID(t *testing.T) {
 // succeeds, and post-identify events are keyed by external_id, so BatchCreate
 // drops every later event of that user on the reserved-prefix rule.
 func TestIdentify_RejectsCookielessExternalID(t *testing.T) {
-	req := &sdkprofilesv1.IdentifyRequest{
+	req := sdkprofilesv1.IdentifyRequest_builder{
 		ExternalId: proto.String(cookieless.IDPrefix + "3q28pTkXhWZbA4NUJ9wA"),
-	}
+	}.Build()
 	err := protovalidate.Validate(req)
 	if err == nil {
 		t.Fatal("cookieless- external_id must fail validation: the prefix is server-reserved")
@@ -67,7 +67,7 @@ func TestIdentify_RejectsCookielessExternalID(t *testing.T) {
 	// The guard must reject only the reserved prefix, not ordinary ids that
 	// happen to contain the substring elsewhere.
 	for _, id := range []string{"user@example.com", "my-cookieless-account", "anon-1234"} {
-		ok := &sdkprofilesv1.IdentifyRequest{ExternalId: proto.String(id)}
+		ok := sdkprofilesv1.IdentifyRequest_builder{ExternalId: proto.String(id)}.Build()
 		if err := protovalidate.Validate(ok); err != nil {
 			t.Errorf("external_id %q must remain valid: %v", id, err)
 		}
@@ -78,15 +78,15 @@ func TestIdentify_RejectsCookielessExternalID(t *testing.T) {
 // crawler-gptbot would fold GPTBot's requests into that person.
 func TestIdentify_RejectsCrawlerExternalID(t *testing.T) {
 	for _, msg := range []proto.Message{
-		&sdkprofilesv1.IdentifyRequest{ExternalId: proto.String(crawler.DistinctIDPrefix + "gptbot")},
-		&sdkprofilesv1.ProfileIdentifyMessage{ExternalId: proto.String(crawler.DistinctIDPrefix + "gptbot"), ProjectId: proto.String("p1")},
+		sdkprofilesv1.IdentifyRequest_builder{ExternalId: proto.String(crawler.DistinctIDPrefix + "gptbot")}.Build(),
+		sdkprofilesv1.ProfileIdentifyMessage_builder{ExternalId: proto.String(crawler.DistinctIDPrefix + "gptbot"), ProjectId: proto.String("p1")}.Build(),
 	} {
 		if err := protovalidate.Validate(msg); err == nil || !strings.Contains(err.Error(), "reserved 'crawler-' prefix") {
 			t.Errorf("%T with a crawler- external_id: err = %v, want the reserved-prefix violation", msg, err)
 		}
 	}
 	for _, id := range []string{"crawler", "my-crawler-account", "Crawler-gptbot"} {
-		if err := protovalidate.Validate(&sdkprofilesv1.IdentifyRequest{ExternalId: proto.String(id)}); err != nil {
+		if err := protovalidate.Validate(sdkprofilesv1.IdentifyRequest_builder{ExternalId: proto.String(id)}.Build()); err != nil {
 			t.Errorf("external_id %q must remain valid: %v", id, err)
 		}
 	}
@@ -96,7 +96,7 @@ func TestIdentify_RejectsCrawlerExternalID(t *testing.T) {
 // Without it the identify is accepted, then the worker's own min_len rejects it and
 // it dead-letters while the caller was told it succeeded.
 func TestIdentify_RejectsEmptyExternalID(t *testing.T) {
-	err := protovalidate.Validate(&sdkprofilesv1.IdentifyRequest{ExternalId: proto.String("")})
+	err := protovalidate.Validate(sdkprofilesv1.IdentifyRequest_builder{ExternalId: proto.String("")}.Build())
 	if err == nil {
 		t.Fatal("empty external_id must fail validation")
 	}
@@ -113,10 +113,10 @@ func TestIdentify_RejectsNULInIDs(t *testing.T) {
 		field string
 		msg   proto.Message
 	}{
-		{"request external_id", "external_id", &sdkprofilesv1.IdentifyRequest{ExternalId: proto.String("user\x001")}},
-		{"request anonymous_id", "anonymous_id", &sdkprofilesv1.IdentifyRequest{ExternalId: proto.String("user-1"), AnonymousId: proto.String("anon-\x001")}},
-		{"request device_id", "device_id", &sdkprofilesv1.IdentifyRequest{ExternalId: proto.String("user-1"), DeviceId: proto.String("dev\x001")}},
-		{"envelope external_id", "external_id", &sdkprofilesv1.ProfileIdentifyMessage{ExternalId: proto.String("user\x001"), ProjectId: proto.String("p1")}},
+		{"request external_id", "external_id", sdkprofilesv1.IdentifyRequest_builder{ExternalId: proto.String("user\x001")}.Build()},
+		{"request anonymous_id", "anonymous_id", sdkprofilesv1.IdentifyRequest_builder{ExternalId: proto.String("user-1"), AnonymousId: proto.String("anon-\x001")}.Build()},
+		{"request device_id", "device_id", sdkprofilesv1.IdentifyRequest_builder{ExternalId: proto.String("user-1"), DeviceId: proto.String("dev\x001")}.Build()},
+		{"envelope external_id", "external_id", sdkprofilesv1.ProfileIdentifyMessage_builder{ExternalId: proto.String("user\x001"), ProjectId: proto.String("p1")}.Build()},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			err := protovalidate.Validate(tc.msg)
@@ -132,7 +132,7 @@ func TestIdentify_RejectsNULInIDs(t *testing.T) {
 // item breaking an Identify rule leaves the request valid and is skipped alone.
 func TestBatchIdentifyRequest_Validation(t *testing.T) {
 	item := func(externalID, anonymousID string) *sdkprofilesv1.IdentifyRequest {
-		return &sdkprofilesv1.IdentifyRequest{ExternalId: proto.String(externalID), AnonymousId: proto.String(anonymousID)}
+		return sdkprofilesv1.IdentifyRequest_builder{ExternalId: proto.String(externalID), AnonymousId: proto.String(anonymousID)}.Build()
 	}
 	full := make([]*sdkprofilesv1.IdentifyRequest, 1000)
 	for i := range full {
@@ -151,7 +151,7 @@ func TestBatchIdentifyRequest_Validation(t *testing.T) {
 		{"bad anonymous id", []*sdkprofilesv1.IdentifyRequest{item("user-1", "nope")}, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			err := protovalidate.Validate(&sdkprofilesv1.BatchIdentifyRequest{Identifies: tc.items})
+			err := protovalidate.Validate(sdkprofilesv1.BatchIdentifyRequest_builder{Identifies: tc.items}.Build())
 			switch {
 			case tc.wantErr == "" && err != nil:
 				t.Errorf("want valid, got: %v", err)

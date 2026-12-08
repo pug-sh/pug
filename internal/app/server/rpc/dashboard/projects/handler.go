@@ -47,7 +47,7 @@ func (s *server) Get(
 		return nil, err
 	}
 
-	return connect.NewResponse(&projectsv1.GetResponse{Project: roToRPCMsg(*principal.Project)}), nil
+	return connect.NewResponse(projectsv1.GetResponse_builder{Project: roToRPCMsg(*principal.Project)}.Build()), nil
 }
 
 // BatchGet returns all projects for the given org.
@@ -72,7 +72,7 @@ func (s *server) BatchGet(
 		result = append(result, roToRPCMsg(p))
 	}
 
-	return connect.NewResponse(&projectsv1.BatchGetResponse{Projects: result}), nil
+	return connect.NewResponse(projectsv1.BatchGetResponse_builder{Projects: result}.Build()), nil
 }
 
 // Create creates a new project in the given org.
@@ -100,7 +100,7 @@ func (s *server) Create(
 		return nil, connect.NewError(connect.CodeInternal, errors.New("internal error"))
 	}
 
-	return connect.NewResponse(&projectsv1.CreateResponse{Project: wToRPCMsg(projectData)}), nil
+	return connect.NewResponse(projectsv1.CreateResponse_builder{Project: wToRPCMsg(projectData)}.Build()), nil
 }
 
 // ListApiKeys returns the API keys of the project specified by the x-project-id
@@ -130,7 +130,7 @@ func (s *server) ListApiKeys(
 		result = append(result, apiKeyToRPCMsg(k))
 	}
 
-	return connect.NewResponse(&projectsv1.ListApiKeysResponse{ApiKeys: result}), nil
+	return connect.NewResponse(projectsv1.ListApiKeysResponse_builder{ApiKeys: result}.Build()), nil
 }
 
 // CreateApiKey mints a key for the project specified by the x-project-id header.
@@ -164,10 +164,10 @@ func (s *server) CreateApiKey(
 		return nil, connect.NewError(connect.CodeInternal, errors.New("internal error"))
 	}
 
-	return connect.NewResponse(&projectsv1.CreateApiKeyResponse{
+	return connect.NewResponse(projectsv1.CreateApiKeyResponse_builder{
 		ApiKey: createdApiKeyToRPCMsg(created.Key),
 		Key:    proto.String(created.RawKey),
-	}), nil
+	}.Build()), nil
 }
 
 // DeleteApiKey revokes a key of the project specified by the x-project-id header.
@@ -246,21 +246,21 @@ func (s *server) UpdateMeta(
 	// coalesce(...) preserves the stored value. reporting_timezone is validated and
 	// normalized only when the client actually sent it; a present "" resets to UTC.
 	var tz *string
-	if req.Msg.ReportingTimezone != nil {
-		if err := tzx.Validate(*req.Msg.ReportingTimezone); err != nil {
+	if req.Msg.HasReportingTimezone() {
+		if err := tzx.Validate(req.Msg.GetReportingTimezone()); err != nil {
 			return nil, apperr.Invalid(apperr.ReasonInvalidTimezone,
-				fmt.Sprintf("invalid timezone %q", *req.Msg.ReportingTimezone))
+				fmt.Sprintf("invalid timezone %q", req.Msg.GetReportingTimezone()))
 		}
-		n := tzx.Normalize(*req.Msg.ReportingTimezone)
+		n := tzx.Normalize(req.Msg.GetReportingTimezone())
 		tz = &n
 	}
 
 	wParams := dbwrite.UpdateProjectMetaParams{
 		OrgID:             principal.Project.OrgID,
 		ID:                principal.Project.ID,
-		DisplayName:       postgres.NewNullableText(req.Msg.DisplayName),
+		DisplayName:       postgres.NewNullableText(proto.ValueOrNil(req.Msg.HasDisplayName(), req.Msg.GetDisplayName)),
 		ReportingTimezone: postgres.NewNullableText(tz),
-		DefaultTheme:      postgres.NewNullableText(req.Msg.DefaultTheme),
+		DefaultTheme:      postgres.NewNullableText(proto.ValueOrNil(req.Msg.HasDefaultTheme(), req.Msg.GetDefaultTheme)),
 	}
 	projectData, err := s.service.UpdateProjectMeta(ctx, wParams)
 	if err != nil {
@@ -275,7 +275,7 @@ func (s *server) UpdateMeta(
 		return nil, connect.NewError(connect.CodeInternal, errors.New("internal error"))
 	}
 
-	return connect.NewResponse(&projectsv1.UpdateMetaResponse{Project: wToRPCMsg(projectData)}), nil
+	return connect.NewResponse(projectsv1.UpdateMetaResponse_builder{Project: wToRPCMsg(projectData)}.Build()), nil
 }
 
 // UpdateFCMServiceJSON updates the FCM service JSON for the project specified by x-project-id header.

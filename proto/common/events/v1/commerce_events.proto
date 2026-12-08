@@ -1,8 +1,15 @@
-edition = "2023";
+edition = "2024";
 package common.events.v1;
 
 import "buf/validate/validate.proto";
 import "common/events/v1/options.proto";
+import option "google/protobuf/cpp_features.proto";
+
+// The Flutter SDK discovers these messages from unprefixed source declarations.
+option features.default_symbol_visibility = EXPORT_TOP_LEVEL;
+option features.enforce_naming_style = STYLE2026;
+option features.(pb.cpp).string_type = STRING;
+option features.(pb.cpp).enum_name_uses_string_view = false;
 
 option go_package = "github.com/pug-sh/pug/internal/gen/proto/common/events/v1;commoneventsv1";
 
@@ -15,7 +22,7 @@ option go_package = "github.com/pug-sh/pug/internal/gen/proto/common/events/v1;c
 //   - `amount` denotes a transaction total (e.g. on cart_viewed, checkout_started,
 //     purchase, order_refunded).
 //   - `currency` is an uppercase ISO 4217 code (e.g. "USD", "EUR"). When you
-//     populate `price` or `amount`, populate `currency` too — both are
+//     populate `price` or `amount`, populate `currency` too; both are
 //     individually validated when present.
 //   - Money fields use the major currency unit (dollars, euros, yen).
 //     These events are revenue signals for analytics; the order/checkout
@@ -33,7 +40,7 @@ message ProductViewedProperties {
   string currency = 7 [(buf.validate.field).string.pattern = "^[A-Z]{3}$"];
 }
 
-// A list/category/search-results impression — fired when the user views a
+// A list/category/search-results impression, fired when the user views a
 // collection of products rather than a single product detail page.
 message ProductListViewedProperties {
   option (common.events.v1.kind) = "product_list_viewed";

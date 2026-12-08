@@ -16,35 +16,35 @@ func TestHandleAlias_ValidationRejectsMissingFields(t *testing.T) {
 	}{
 		{
 			name: "empty alias_id",
-			msg: &workerprofilesv1.ProfileAliasMessage{
+			msg: workerprofilesv1.ProfileAliasMessage_builder{
 				ProfileId:  proto.String("p1"),
 				ExternalId: proto.String("e1"),
 				ProjectId:  proto.String("proj1"),
-			},
+			}.Build(),
 		},
 		{
 			name: "empty profile_id",
-			msg: &workerprofilesv1.ProfileAliasMessage{
+			msg: workerprofilesv1.ProfileAliasMessage_builder{
 				AliasId:    proto.String("a1"),
 				ExternalId: proto.String("e1"),
 				ProjectId:  proto.String("proj1"),
-			},
+			}.Build(),
 		},
 		{
 			name: "empty external_id",
-			msg: &workerprofilesv1.ProfileAliasMessage{
+			msg: workerprofilesv1.ProfileAliasMessage_builder{
 				AliasId:   proto.String("a1"),
 				ProfileId: proto.String("p1"),
 				ProjectId: proto.String("proj1"),
-			},
+			}.Build(),
 		},
 		{
 			name: "empty project_id",
-			msg: &workerprofilesv1.ProfileAliasMessage{
+			msg: workerprofilesv1.ProfileAliasMessage_builder{
 				AliasId:    proto.String("a1"),
 				ProfileId:  proto.String("p1"),
 				ExternalId: proto.String("e1"),
-			},
+			}.Build(),
 		},
 	}
 

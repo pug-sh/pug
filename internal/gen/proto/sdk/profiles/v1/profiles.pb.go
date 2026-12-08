@@ -12,7 +12,6 @@ import (
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	structpb "google.golang.org/protobuf/types/known/structpb"
 	reflect "reflect"
-	sync "sync"
 	unsafe "unsafe"
 )
 
@@ -24,28 +23,15 @@ const (
 )
 
 type IdentifyRequest struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Stable, unique user identifier: your database user ID, not an email, which
-	// can change.
-	// The 'cookieless-' and 'crawler-' prefixes are server-owned: ingest mints
-	// those ids and the reserved-prefix rules on an incoming event's distinct_id
-	// already refuse them from clients. external_id needs the same guard because
-	// post-identify events are keyed by external_id, so an id accepted here comes
-	// back as a distinct_id and BatchCreate drops every event of that user.
-	ExternalId *string `protobuf:"bytes,1,opt,name=external_id,json=externalId" json:"external_id,omitempty"`
-	// Profile properties, shallow-merged into existing properties. On key conflict,
-	// these values take precedence over previously stored values. A trait whose key,
-	// or any string in it, holds a NUL can't be stored and is dropped.
-	Traits *structpb.Struct `protobuf:"bytes,2,opt,name=traits" json:"traits,omitempty"`
-	// The SDK-generated anonymous ID. The SDK should send this on first identify
-	// to trigger merge-and-soft-delete of the anonymous profile. Must start with "anon-".
-	AnonymousId *string `protobuf:"bytes,3,opt,name=anonymous_id,json=anonymousId" json:"anonymous_id,omitempty"`
-	// The device to assign to this profile. The SDK should send this on first
-	// identify and on account switch (external_id changed), not on every call,
-	// to avoid unnecessary DB writes. Omit for web SDKs without push support.
-	DeviceId      *string `protobuf:"bytes,4,opt,name=device_id,json=deviceId" json:"device_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_ExternalId  *string                `protobuf:"bytes,1,opt,name=external_id,json=externalId"`
+	xxx_hidden_Traits      *structpb.Struct       `protobuf:"bytes,2,opt,name=traits"`
+	xxx_hidden_AnonymousId *string                `protobuf:"bytes,3,opt,name=anonymous_id,json=anonymousId"`
+	xxx_hidden_DeviceId    *string                `protobuf:"bytes,4,opt,name=device_id,json=deviceId"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *IdentifyRequest) Reset() {
@@ -73,41 +59,155 @@ func (x *IdentifyRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use IdentifyRequest.ProtoReflect.Descriptor instead.
-func (*IdentifyRequest) Descriptor() ([]byte, []int) {
-	return file_sdk_profiles_v1_profiles_proto_rawDescGZIP(), []int{0}
-}
-
 func (x *IdentifyRequest) GetExternalId() string {
-	if x != nil && x.ExternalId != nil {
-		return *x.ExternalId
+	if x != nil {
+		if x.xxx_hidden_ExternalId != nil {
+			return *x.xxx_hidden_ExternalId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *IdentifyRequest) GetTraits() *structpb.Struct {
 	if x != nil {
-		return x.Traits
+		return x.xxx_hidden_Traits
 	}
 	return nil
 }
 
 func (x *IdentifyRequest) GetAnonymousId() string {
-	if x != nil && x.AnonymousId != nil {
-		return *x.AnonymousId
+	if x != nil {
+		if x.xxx_hidden_AnonymousId != nil {
+			return *x.xxx_hidden_AnonymousId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *IdentifyRequest) GetDeviceId() string {
-	if x != nil && x.DeviceId != nil {
-		return *x.DeviceId
+	if x != nil {
+		if x.xxx_hidden_DeviceId != nil {
+			return *x.xxx_hidden_DeviceId
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *IdentifyRequest) SetExternalId(v string) {
+	x.xxx_hidden_ExternalId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
+}
+
+func (x *IdentifyRequest) SetTraits(v *structpb.Struct) {
+	x.xxx_hidden_Traits = v
+}
+
+func (x *IdentifyRequest) SetAnonymousId(v string) {
+	x.xxx_hidden_AnonymousId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+}
+
+func (x *IdentifyRequest) SetDeviceId(v string) {
+	x.xxx_hidden_DeviceId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 4)
+}
+
+func (x *IdentifyRequest) HasExternalId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *IdentifyRequest) HasTraits() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Traits != nil
+}
+
+func (x *IdentifyRequest) HasAnonymousId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *IdentifyRequest) HasDeviceId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *IdentifyRequest) ClearExternalId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_ExternalId = nil
+}
+
+func (x *IdentifyRequest) ClearTraits() {
+	x.xxx_hidden_Traits = nil
+}
+
+func (x *IdentifyRequest) ClearAnonymousId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_AnonymousId = nil
+}
+
+func (x *IdentifyRequest) ClearDeviceId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_DeviceId = nil
+}
+
+type IdentifyRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// Stable, unique user identifier: your database user ID, not an email, which
+	// can change.
+	// The 'cookieless-' and 'crawler-' prefixes are server-owned: ingest mints
+	// those ids and the reserved-prefix rules on an incoming event's distinct_id
+	// already refuse them from clients. external_id needs the same guard because
+	// post-identify events are keyed by external_id, so an id accepted here comes
+	// back as a distinct_id and BatchCreate drops every event of that user.
+	ExternalId *string
+	// Profile properties, shallow-merged into existing properties. On key conflict,
+	// these values take precedence over previously stored values. A trait whose key,
+	// or any string in it, holds a NUL can't be stored and is dropped.
+	Traits *structpb.Struct
+	// The SDK-generated anonymous ID. The SDK should send this on first identify
+	// to trigger merge-and-soft-delete of the anonymous profile. Must start with "anon-".
+	AnonymousId *string
+	// The device to assign to this profile. The SDK should send this on first
+	// identify and on account switch (external_id changed), not on every call,
+	// to avoid unnecessary DB writes. Omit for web SDKs without push support.
+	DeviceId *string
+}
+
+func (b0 IdentifyRequest_builder) Build() *IdentifyRequest {
+	m0 := &IdentifyRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.ExternalId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
+		x.xxx_hidden_ExternalId = b.ExternalId
+	}
+	x.xxx_hidden_Traits = b.Traits
+	if b.AnonymousId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
+		x.xxx_hidden_AnonymousId = b.AnonymousId
+	}
+	if b.DeviceId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 4)
+		x.xxx_hidden_DeviceId = b.DeviceId
+	}
+	return m0
+}
+
 type IdentifyResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state         protoimpl.MessageState `protogen:"opaque.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -137,18 +237,23 @@ func (x *IdentifyResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use IdentifyResponse.ProtoReflect.Descriptor instead.
-func (*IdentifyResponse) Descriptor() ([]byte, []int) {
-	return file_sdk_profiles_v1_profiles_proto_rawDescGZIP(), []int{1}
+type IdentifyResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+}
+
+func (b0 IdentifyResponse_builder) Build() *IdentifyResponse {
+	m0 := &IdentifyResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	return m0
 }
 
 type BatchIdentifyRequest struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// BatchIdentify validates each item on its own with IdentifyRequest's rules,
-	// so an invalid item is skipped and the rest are queued.
-	Identifies    []*IdentifyRequest `protobuf:"bytes,1,rep,name=identifies" json:"identifies,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                 protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Identifies *[]*IdentifyRequest    `protobuf:"bytes,1,rep,name=identifies"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
 }
 
 func (x *BatchIdentifyRequest) Reset() {
@@ -176,26 +281,43 @@ func (x *BatchIdentifyRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use BatchIdentifyRequest.ProtoReflect.Descriptor instead.
-func (*BatchIdentifyRequest) Descriptor() ([]byte, []int) {
-	return file_sdk_profiles_v1_profiles_proto_rawDescGZIP(), []int{2}
-}
-
 func (x *BatchIdentifyRequest) GetIdentifies() []*IdentifyRequest {
 	if x != nil {
-		return x.Identifies
+		if x.xxx_hidden_Identifies != nil {
+			return *x.xxx_hidden_Identifies
+		}
 	}
 	return nil
 }
 
+func (x *BatchIdentifyRequest) SetIdentifies(v []*IdentifyRequest) {
+	x.xxx_hidden_Identifies = &v
+}
+
+type BatchIdentifyRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// BatchIdentify validates each item on its own with IdentifyRequest's rules,
+	// so an invalid item is skipped and the rest are queued.
+	Identifies []*IdentifyRequest
+}
+
+func (b0 BatchIdentifyRequest_builder) Build() *BatchIdentifyRequest {
+	m0 := &BatchIdentifyRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Identifies = &b.Identifies
+	return m0
+}
+
 type BatchIdentifyResponse struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Identifies queued for the worker, not yet applied.
-	Accepted *uint32 `protobuf:"varint,1,opt,name=accepted" json:"accepted,omitempty"`
-	// The items skipped for breaking a validation rule, in request order.
-	InvalidIdentifies []*InvalidIdentify `protobuf:"bytes,2,rep,name=invalid_identifies,json=invalidIdentifies" json:"invalid_identifies,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	state                        protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Accepted          uint32                 `protobuf:"varint,1,opt,name=accepted"`
+	xxx_hidden_InvalidIdentifies *[]*InvalidIdentify    `protobuf:"bytes,2,rep,name=invalid_identifies,json=invalidIdentifies"`
+	XXX_raceDetectHookData       protoimpl.RaceDetectHookData
+	XXX_presence                 [1]uint32
+	unknownFields                protoimpl.UnknownFields
+	sizeCache                    protoimpl.SizeCache
 }
 
 func (x *BatchIdentifyResponse) Reset() {
@@ -223,35 +345,72 @@ func (x *BatchIdentifyResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use BatchIdentifyResponse.ProtoReflect.Descriptor instead.
-func (*BatchIdentifyResponse) Descriptor() ([]byte, []int) {
-	return file_sdk_profiles_v1_profiles_proto_rawDescGZIP(), []int{3}
-}
-
 func (x *BatchIdentifyResponse) GetAccepted() uint32 {
-	if x != nil && x.Accepted != nil {
-		return *x.Accepted
+	if x != nil {
+		return x.xxx_hidden_Accepted
 	}
 	return 0
 }
 
 func (x *BatchIdentifyResponse) GetInvalidIdentifies() []*InvalidIdentify {
 	if x != nil {
-		return x.InvalidIdentifies
+		if x.xxx_hidden_InvalidIdentifies != nil {
+			return *x.xxx_hidden_InvalidIdentifies
+		}
 	}
 	return nil
 }
 
+func (x *BatchIdentifyResponse) SetAccepted(v uint32) {
+	x.xxx_hidden_Accepted = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *BatchIdentifyResponse) SetInvalidIdentifies(v []*InvalidIdentify) {
+	x.xxx_hidden_InvalidIdentifies = &v
+}
+
+func (x *BatchIdentifyResponse) HasAccepted() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *BatchIdentifyResponse) ClearAccepted() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Accepted = 0
+}
+
+type BatchIdentifyResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// Identifies queued for the worker, not yet applied.
+	Accepted *uint32
+	// The items skipped for breaking a validation rule, in request order.
+	InvalidIdentifies []*InvalidIdentify
+}
+
+func (b0 BatchIdentifyResponse_builder) Build() *BatchIdentifyResponse {
+	m0 := &BatchIdentifyResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Accepted != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_Accepted = *b.Accepted
+	}
+	x.xxx_hidden_InvalidIdentifies = &b.InvalidIdentifies
+	return m0
+}
+
 type InvalidIdentify struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Position in BatchIdentifyRequest.identifies, counting from 0.
-	Index *uint32 `protobuf:"varint,1,opt,name=index" json:"index,omitempty"`
-	// The rules it broke, e.g. "external_id: external_id must not start with the
-	// reserved 'cookieless-' prefix". At most 10, then one more entry that counts
-	// the rest, e.g. "and 3 more".
-	Violations    []string `protobuf:"bytes,2,rep,name=violations" json:"violations,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Index       uint32                 `protobuf:"varint,1,opt,name=index"`
+	xxx_hidden_Violations  []string               `protobuf:"bytes,2,rep,name=violations"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *InvalidIdentify) Reset() {
@@ -279,39 +438,77 @@ func (x *InvalidIdentify) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use InvalidIdentify.ProtoReflect.Descriptor instead.
-func (*InvalidIdentify) Descriptor() ([]byte, []int) {
-	return file_sdk_profiles_v1_profiles_proto_rawDescGZIP(), []int{4}
-}
-
 func (x *InvalidIdentify) GetIndex() uint32 {
-	if x != nil && x.Index != nil {
-		return *x.Index
+	if x != nil {
+		return x.xxx_hidden_Index
 	}
 	return 0
 }
 
 func (x *InvalidIdentify) GetViolations() []string {
 	if x != nil {
-		return x.Violations
+		return x.xxx_hidden_Violations
 	}
 	return nil
+}
+
+func (x *InvalidIdentify) SetIndex(v uint32) {
+	x.xxx_hidden_Index = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *InvalidIdentify) SetViolations(v []string) {
+	x.xxx_hidden_Violations = v
+}
+
+func (x *InvalidIdentify) HasIndex() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *InvalidIdentify) ClearIndex() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Index = 0
+}
+
+type InvalidIdentify_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// Position in BatchIdentifyRequest.identifies, counting from 0.
+	Index *uint32
+	// The rules it broke, e.g. "external_id: external_id must not start with the
+	// reserved 'cookieless-' prefix". At most 10, then one more entry that counts
+	// the rest, e.g. "and 3 more".
+	Violations []string
+}
+
+func (b0 InvalidIdentify_builder) Build() *InvalidIdentify {
+	m0 := &InvalidIdentify{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Index != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_Index = *b.Index
+	}
+	x.xxx_hidden_Violations = b.Violations
+	return m0
 }
 
 // ProfileIdentifyMessage is the internal NATS envelope for the identify worker.
 // project_id is injected server-side from the authenticated principal.
 type ProfileIdentifyMessage struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Mirrors IdentifyRequest.external_id: the worker re-validates this envelope,
-	// so its rules hold at both stages rather than trusting that the value only
-	// ever arrives from an already-validated request.
-	ExternalId    *string          `protobuf:"bytes,1,opt,name=external_id,json=externalId" json:"external_id,omitempty"`
-	Traits        *structpb.Struct `protobuf:"bytes,2,opt,name=traits" json:"traits,omitempty"`
-	ProjectId     *string          `protobuf:"bytes,3,opt,name=project_id,json=projectId" json:"project_id,omitempty"`
-	AnonymousId   *string          `protobuf:"bytes,4,opt,name=anonymous_id,json=anonymousId" json:"anonymous_id,omitempty"`
-	DeviceId      *string          `protobuf:"bytes,5,opt,name=device_id,json=deviceId" json:"device_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_ExternalId  *string                `protobuf:"bytes,1,opt,name=external_id,json=externalId"`
+	xxx_hidden_Traits      *structpb.Struct       `protobuf:"bytes,2,opt,name=traits"`
+	xxx_hidden_ProjectId   *string                `protobuf:"bytes,3,opt,name=project_id,json=projectId"`
+	xxx_hidden_AnonymousId *string                `protobuf:"bytes,4,opt,name=anonymous_id,json=anonymousId"`
+	xxx_hidden_DeviceId    *string                `protobuf:"bytes,5,opt,name=device_id,json=deviceId"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *ProfileIdentifyMessage) Reset() {
@@ -339,51 +536,178 @@ func (x *ProfileIdentifyMessage) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ProfileIdentifyMessage.ProtoReflect.Descriptor instead.
-func (*ProfileIdentifyMessage) Descriptor() ([]byte, []int) {
-	return file_sdk_profiles_v1_profiles_proto_rawDescGZIP(), []int{5}
-}
-
 func (x *ProfileIdentifyMessage) GetExternalId() string {
-	if x != nil && x.ExternalId != nil {
-		return *x.ExternalId
+	if x != nil {
+		if x.xxx_hidden_ExternalId != nil {
+			return *x.xxx_hidden_ExternalId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ProfileIdentifyMessage) GetTraits() *structpb.Struct {
 	if x != nil {
-		return x.Traits
+		return x.xxx_hidden_Traits
 	}
 	return nil
 }
 
 func (x *ProfileIdentifyMessage) GetProjectId() string {
-	if x != nil && x.ProjectId != nil {
-		return *x.ProjectId
+	if x != nil {
+		if x.xxx_hidden_ProjectId != nil {
+			return *x.xxx_hidden_ProjectId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ProfileIdentifyMessage) GetAnonymousId() string {
-	if x != nil && x.AnonymousId != nil {
-		return *x.AnonymousId
+	if x != nil {
+		if x.xxx_hidden_AnonymousId != nil {
+			return *x.xxx_hidden_AnonymousId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *ProfileIdentifyMessage) GetDeviceId() string {
-	if x != nil && x.DeviceId != nil {
-		return *x.DeviceId
+	if x != nil {
+		if x.xxx_hidden_DeviceId != nil {
+			return *x.xxx_hidden_DeviceId
+		}
+		return ""
 	}
 	return ""
+}
+
+func (x *ProfileIdentifyMessage) SetExternalId(v string) {
+	x.xxx_hidden_ExternalId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 5)
+}
+
+func (x *ProfileIdentifyMessage) SetTraits(v *structpb.Struct) {
+	x.xxx_hidden_Traits = v
+}
+
+func (x *ProfileIdentifyMessage) SetProjectId(v string) {
+	x.xxx_hidden_ProjectId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 5)
+}
+
+func (x *ProfileIdentifyMessage) SetAnonymousId(v string) {
+	x.xxx_hidden_AnonymousId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 5)
+}
+
+func (x *ProfileIdentifyMessage) SetDeviceId(v string) {
+	x.xxx_hidden_DeviceId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 5)
+}
+
+func (x *ProfileIdentifyMessage) HasExternalId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *ProfileIdentifyMessage) HasTraits() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Traits != nil
+}
+
+func (x *ProfileIdentifyMessage) HasProjectId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *ProfileIdentifyMessage) HasAnonymousId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *ProfileIdentifyMessage) HasDeviceId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
+func (x *ProfileIdentifyMessage) ClearExternalId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_ExternalId = nil
+}
+
+func (x *ProfileIdentifyMessage) ClearTraits() {
+	x.xxx_hidden_Traits = nil
+}
+
+func (x *ProfileIdentifyMessage) ClearProjectId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_ProjectId = nil
+}
+
+func (x *ProfileIdentifyMessage) ClearAnonymousId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_AnonymousId = nil
+}
+
+func (x *ProfileIdentifyMessage) ClearDeviceId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_DeviceId = nil
+}
+
+type ProfileIdentifyMessage_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// Mirrors IdentifyRequest.external_id: the worker re-validates this envelope,
+	// so its rules hold at both stages rather than trusting that the value only
+	// ever arrives from an already-validated request.
+	ExternalId  *string
+	Traits      *structpb.Struct
+	ProjectId   *string
+	AnonymousId *string
+	DeviceId    *string
+}
+
+func (b0 ProfileIdentifyMessage_builder) Build() *ProfileIdentifyMessage {
+	m0 := &ProfileIdentifyMessage{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.ExternalId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 5)
+		x.xxx_hidden_ExternalId = b.ExternalId
+	}
+	x.xxx_hidden_Traits = b.Traits
+	if b.ProjectId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 5)
+		x.xxx_hidden_ProjectId = b.ProjectId
+	}
+	if b.AnonymousId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 5)
+		x.xxx_hidden_AnonymousId = b.AnonymousId
+	}
+	if b.DeviceId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 5)
+		x.xxx_hidden_DeviceId = b.DeviceId
+	}
+	return m0
 }
 
 var File_sdk_profiles_v1_profiles_proto protoreflect.FileDescriptor
 
 const file_sdk_profiles_v1_profiles_proto_rawDesc = "" +
 	"\n" +
-	"\x1esdk/profiles/v1/profiles.proto\x12\x0fsdk.profiles.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1cgoogle/protobuf/struct.proto\"\xf8\x05\n" +
+	"\x1esdk/profiles/v1/profiles.proto\x12\x0fsdk.profiles.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1cgoogle/protobuf/struct.proto\"\xfa\x05\n" +
 	"\x0fIdentifyRequest\x12\x98\x03\n" +
 	"\vexternal_id\x18\x01 \x01(\tB\xf6\x02\xbaH\xf2\x02\xba\x01\x81\x01\n" +
 	"\x1bexternal_id.reserved_prefix\x12Aexternal_id must not start with the reserved 'cookieless-' prefix\x1a\x1f!this.startsWith('cookieless-')\xba\x01\x83\x01\n" +
@@ -394,20 +718,20 @@ const file_sdk_profiles_v1_profiles_proto_rawDesc = "" +
 	"\fanonymous_id\x18\x03 \x01(\tBt\xbaHq\xba\x01^\n" +
 	"\x13anonymous_id.no_nul\x12-anonymous_id must not contain a NUL character\x1a\x18!this.contains('\\u0000')r\x0e\x18\xff\x012\t^$|^anon-R\vanonymousId\x12\x7f\n" +
 	"\tdevice_id\x18\x04 \x01(\tBb\xbaH_\xba\x01X\n" +
-	"\x10device_id.no_nul\x12*device_id must not contain a NUL character\x1a\x18!this.contains('\\u0000')r\x02\x18$R\bdeviceId\"\x12\n" +
-	"\x10IdentifyResponse\"h\n" +
+	"\x10device_id.no_nul\x12*device_id must not contain a NUL character\x1a\x18!this.contains('\\u0000')r\x02\x18$R\bdeviceIdX\x02\"\x14\n" +
+	"\x10IdentifyResponseX\x02\"j\n" +
 	"\x14BatchIdentifyRequest\x12P\n" +
 	"\n" +
 	"identifies\x18\x01 \x03(\v2 .sdk.profiles.v1.IdentifyRequestB\x0e\xbaH\v\x92\x01\b\x10\xe8\a\"\x03\xd8\x01\x03R\n" +
-	"identifies\"\x84\x01\n" +
+	"identifiesX\x02\"\x86\x01\n" +
 	"\x15BatchIdentifyResponse\x12\x1a\n" +
 	"\baccepted\x18\x01 \x01(\rR\baccepted\x12O\n" +
-	"\x12invalid_identifies\x18\x02 \x03(\v2 .sdk.profiles.v1.InvalidIdentifyR\x11invalidIdentifies\"G\n" +
+	"\x12invalid_identifies\x18\x02 \x03(\v2 .sdk.profiles.v1.InvalidIdentifyR\x11invalidIdentifiesX\x02\"I\n" +
 	"\x0fInvalidIdentify\x12\x14\n" +
 	"\x05index\x18\x01 \x01(\rR\x05index\x12\x1e\n" +
 	"\n" +
 	"violations\x18\x02 \x03(\tR\n" +
-	"violations\"\xcf\x04\n" +
+	"violationsX\x02\"\xd1\x04\n" +
 	"\x16ProfileIdentifyMessage\x12\x98\x03\n" +
 	"\vexternal_id\x18\x01 \x01(\tB\xf6\x02\xbaH\xf2\x02\xba\x01\x81\x01\n" +
 	"\x1bexternal_id.reserved_prefix\x12Aexternal_id must not start with the reserved 'cookieless-' prefix\x1a\x1f!this.startsWith('cookieless-')\xba\x01\x83\x01\n" +
@@ -419,22 +743,10 @@ const file_sdk_profiles_v1_profiles_proto_rawDesc = "" +
 	"project_id\x18\x03 \x01(\tB\n" +
 	"\xbaH\a\xc8\x01\x01r\x02\x10\x01R\tprojectId\x12!\n" +
 	"\fanonymous_id\x18\x04 \x01(\tR\vanonymousId\x12\x1b\n" +
-	"\tdevice_id\x18\x05 \x01(\tR\bdeviceId2\xc5\x01\n" +
+	"\tdevice_id\x18\x05 \x01(\tR\bdeviceIdX\x022\xc5\x01\n" +
 	"\x12ProfilesSDKService\x12O\n" +
 	"\bIdentify\x12 .sdk.profiles.v1.IdentifyRequest\x1a!.sdk.profiles.v1.IdentifyResponse\x12^\n" +
-	"\rBatchIdentify\x12%.sdk.profiles.v1.BatchIdentifyRequest\x1a&.sdk.profiles.v1.BatchIdentifyResponseBHZFgithub.com/pug-sh/pug/internal/gen/proto/sdk/profiles/v1;sdkprofilesv1b\beditionsp\xe8\a"
-
-var (
-	file_sdk_profiles_v1_profiles_proto_rawDescOnce sync.Once
-	file_sdk_profiles_v1_profiles_proto_rawDescData []byte
-)
-
-func file_sdk_profiles_v1_profiles_proto_rawDescGZIP() []byte {
-	file_sdk_profiles_v1_profiles_proto_rawDescOnce.Do(func() {
-		file_sdk_profiles_v1_profiles_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_sdk_profiles_v1_profiles_proto_rawDesc), len(file_sdk_profiles_v1_profiles_proto_rawDesc)))
-	})
-	return file_sdk_profiles_v1_profiles_proto_rawDescData
-}
+	"\rBatchIdentify\x12%.sdk.profiles.v1.BatchIdentifyRequest\x1a&.sdk.profiles.v1.BatchIdentifyResponseBRZFgithub.com/pug-sh/pug/internal/gen/proto/sdk/profiles/v1;sdkprofilesv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_sdk_profiles_v1_profiles_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
 var file_sdk_profiles_v1_profiles_proto_goTypes = []any{

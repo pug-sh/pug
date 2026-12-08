@@ -58,10 +58,10 @@ func (s *Server) Delete(
 		return nil, connect.NewError(connect.CodeInternal, errors.New("failed to delete profile"))
 	}
 
-	return connect.NewResponse(&profilesv1.DeleteResponse{
+	return connect.NewResponse(profilesv1.DeleteResponse_builder{
 		RequestId: proto.String(requestID),
 		Status:    complianceStatusToProto(status).Enum(),
-	}), nil
+	}.Build()), nil
 }
 
 // DeleteDataSubject enqueues erasure of the data subject identified by
@@ -86,10 +86,10 @@ func (s *Server) DeleteDataSubject(
 		return nil, connect.NewError(connect.CodeInternal, errors.New("failed to erase data subject"))
 	}
 
-	return connect.NewResponse(&profilesv1.DeleteDataSubjectResponse{
+	return connect.NewResponse(profilesv1.DeleteDataSubjectResponse_builder{
 		RequestId: proto.String(requestID),
 		Status:    complianceStatusToProto(status).Enum(),
-	}), nil
+	}.Build()), nil
 }
 
 // GetDeletionRequest returns the status of an erasure request (the DSAR audit
@@ -142,23 +142,23 @@ func complianceStatusToProto(s coreprofiles.ComplianceStatus) profilesv1.Complia
 }
 
 func toDeletionRequestResponse(dr dbread.ComplianceRequest) *profilesv1.GetDeletionRequestResponse {
-	resp := &profilesv1.GetDeletionRequestResponse{
+	resp := profilesv1.GetDeletionRequestResponse_builder{
 		RequestId:        proto.String(dr.ID),
 		Status:           complianceStatusToProto(coreprofiles.ComplianceStatus(dr.Status)).Enum(),
 		EventsIdentified: proto.Int64(dr.EventsAffected),
 		RequestedAt:      postgres.TimestamptzToTimestamp(dr.RequestedAt),
-	}
+	}.Build()
 	if dr.ExternalID.Valid {
-		resp.ExternalId = proto.String(dr.ExternalID.String)
+		resp.SetExternalId(dr.ExternalID.String)
 	}
 	if dr.ProfileID.Valid {
-		resp.ProfileId = proto.String(dr.ProfileID.String)
+		resp.SetProfileId(dr.ProfileID.String)
 	}
 	if dr.CompletedAt.Valid {
-		resp.CompletedAt = postgres.TimestamptzToTimestamp(dr.CompletedAt)
+		resp.SetCompletedAt(postgres.TimestamptzToTimestamp(dr.CompletedAt))
 	}
 	if dr.Error.Valid {
-		resp.Error = proto.String(dr.Error.String)
+		resp.SetError(dr.Error.String)
 	}
 	return resp
 }
@@ -177,9 +177,9 @@ func (s *Server) Get(
 		return nil, err
 	}
 
-	return connect.NewResponse(&profilesv1.GetResponse{
+	return connect.NewResponse(profilesv1.GetResponse_builder{
 		Profile: pbProfile,
-	}), nil
+	}.Build()), nil
 }
 
 func (s *Server) GetByExternalId(
@@ -196,9 +196,9 @@ func (s *Server) GetByExternalId(
 		return nil, err
 	}
 
-	return connect.NewResponse(&profilesv1.GetByExternalIdResponse{
+	return connect.NewResponse(profilesv1.GetByExternalIdResponse_builder{
 		Profile: pbProfile,
-	}), nil
+	}.Build()), nil
 }
 
 // profileListSort maps the requested sort onto the reader's. UNSPECIFIED is
@@ -352,11 +352,11 @@ func (s *Server) List(
 			}
 		}
 
-		listResp := &profilesv1.ListResponse{
+		listResp := profilesv1.ListResponse_builder{
 			Profiles: page.profiles,
-		}
+		}.Build()
 		if nextPageToken != "" {
-			listResp.NextPageToken = proto.String(nextPageToken)
+			listResp.SetNextPageToken(nextPageToken)
 		}
 		if err := stream.Send(listResp); err != nil {
 			slog.ErrorContext(ctx, "failed sending profile stream", slogx.Error(err),
@@ -467,7 +467,7 @@ func convertProfile(p coreprofiles.Profile) (*profilesv1.Profile, error) {
 		return nil, err
 	}
 
-	return &profilesv1.Profile{
+	return profilesv1.Profile_builder{
 		CreateTime: timestamppb.New(p.CreateTime),
 		ExternalId: proto.String(p.ExternalID),
 		Id:         proto.String(p.ID),
@@ -475,14 +475,14 @@ func convertProfile(p coreprofiles.Profile) (*profilesv1.Profile, error) {
 		ProjectId:  proto.String(p.ProjectID),
 		UpdateTime: timestamppb.New(p.UpdateTime),
 		Activity:   convertActivitySummary(p.Activity),
-	}, nil
+	}.Build(), nil
 }
 
 func convertActivitySummary(a *coreprofiles.ProfileActivitySummary) *profilesv1.ProfileActivitySummary {
 	if a == nil {
 		return nil
 	}
-	return &profilesv1.ProfileActivitySummary{
+	return profilesv1.ProfileActivitySummary_builder{
 		FirstSeen:      timestamppb.New(a.FirstSeen),
 		LastSeen:       timestamppb.New(a.LastSeen),
 		TotalEvents:    proto.Int64(a.TotalEvents),
@@ -497,5 +497,5 @@ func convertActivitySummary(a *coreprofiles.ProfileActivitySummary) *profilesv1.
 		Region:         proto.String(a.Region),
 		City:           proto.String(a.City),
 		Bot:            proto.Bool(a.Bot),
-	}
+	}.Build()
 }

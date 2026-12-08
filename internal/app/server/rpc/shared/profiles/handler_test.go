@@ -51,7 +51,7 @@ func TestNewServer_NonNilService(t *testing.T) {
 func TestDelete_Unauthenticated(t *testing.T) {
 	s := NewServer(coreprofiles.NewService(nil, nil, &natsdeps.NATSClient{}))
 	id := proto.String("p1")
-	_, err := s.Delete(context.Background(), connect.NewRequest(&profilesv1.DeleteRequest{Id: id}))
+	_, err := s.Delete(context.Background(), connect.NewRequest(profilesv1.DeleteRequest_builder{Id: id}.Build()))
 	if err == nil {
 		t.Fatal("expected error, got nil")
 	}
@@ -64,7 +64,7 @@ func TestDelete_Unauthenticated(t *testing.T) {
 func TestGet_Unauthenticated(t *testing.T) {
 	s := NewServer(coreprofiles.NewService(nil, nil, &natsdeps.NATSClient{}))
 	id := proto.String("p1")
-	_, err := s.Get(context.Background(), connect.NewRequest(&profilesv1.GetRequest{Id: id}))
+	_, err := s.Get(context.Background(), connect.NewRequest(profilesv1.GetRequest_builder{Id: id}.Build()))
 	if err == nil {
 		t.Fatal("expected error, got nil")
 	}
@@ -148,7 +148,7 @@ func TestDelete_SoftDeleteAndDeactivateDevices(t *testing.T) {
 
 	// Delete the profile via the handler.
 	delID := proto.String(profileID)
-	_, err = s.Delete(authCtx(projectID), connect.NewRequest(&profilesv1.DeleteRequest{Id: delID}))
+	_, err = s.Delete(authCtx(projectID), connect.NewRequest(profilesv1.DeleteRequest_builder{Id: delID}.Build()))
 	if err != nil {
 		t.Fatalf("Delete: %v", err)
 	}
@@ -213,7 +213,7 @@ func TestDelete_AlreadyDeleted(t *testing.T) {
 	s := NewServer(coreprofiles.NewService(pg.PgW, nil, natsClient))
 
 	// First delete soft-deletes the profile and records a pending erasure request.
-	first, err := s.Delete(authCtx(projectID), connect.NewRequest(&profilesv1.DeleteRequest{Id: proto.String(profileID)}))
+	first, err := s.Delete(authCtx(projectID), connect.NewRequest(profilesv1.DeleteRequest_builder{Id: proto.String(profileID)}.Build()))
 	if err != nil {
 		t.Fatalf("first Delete: %v", err)
 	}
@@ -224,7 +224,7 @@ func TestDelete_AlreadyDeleted(t *testing.T) {
 	// Re-deleting the same (now soft-deleted) profile is idempotent: it re-drives
 	// the still-pending request via reopenErasure rather than 404-ing on the hidden
 	// profile or creating a duplicate ledger row.
-	second, err := s.Delete(authCtx(projectID), connect.NewRequest(&profilesv1.DeleteRequest{Id: proto.String(profileID)}))
+	second, err := s.Delete(authCtx(projectID), connect.NewRequest(profilesv1.DeleteRequest_builder{Id: proto.String(profileID)}.Build()))
 	if err != nil {
 		t.Fatalf("second Delete should reopen the existing request, got error: %v", err)
 	}
@@ -253,13 +253,13 @@ func TestDelete_NonExistent(t *testing.T) {
 	projectID := seedProject(t, ctx, pg)
 
 	// A real ClickHouse (no alias / no activity for the id) so Delete exercises
-	// the full resolution ladder (Postgres miss → CH alias miss → external_id
-	// miss → activity-probe miss → NotFound) rather than the removed nil-ch
-	// shortcut.
+	// the full resolution ladder (Postgres miss, then CH alias miss, then
+	// external_id miss, then activity-probe miss, then NotFound) rather than
+	// the removed nil-ch shortcut.
 	s := NewServer(coreprofiles.NewService(pg.PgW, ch.Conn, natsClient))
 
 	delID := proto.String("nonexistent-id")
-	_, err = s.Delete(authCtx(projectID), connect.NewRequest(&profilesv1.DeleteRequest{Id: delID}))
+	_, err = s.Delete(authCtx(projectID), connect.NewRequest(profilesv1.DeleteRequest_builder{Id: delID}.Build()))
 	if err == nil {
 		t.Fatal("expected error for non-existent profile, got nil")
 	}
@@ -355,20 +355,20 @@ func TestList_MoreThanPageSizeStreamsSecondPage(t *testing.T) {
 
 func TestList_RejectsUnsupportedFilterSources(t *testing.T) {
 	s := NewServer(coreprofiles.NewService(nil, nil, &natsdeps.NATSClient{}))
-	err := s.List(authCtx("proj_1"), connect.NewRequest(&profilesv1.ListRequest{
+	err := s.List(authCtx("proj_1"), connect.NewRequest(profilesv1.ListRequest_builder{
 		FilterGroups: []*profilesv1.FilterGroup{
-			{
+			profilesv1.FilterGroup_builder{
 				Filters: []*commonv1.PropertyFilter{
-					{
+					commonv1.PropertyFilter_builder{
 						Property: proto.String("plan"),
 						Operator: commonv1.FilterOperator_FILTER_OPERATOR_EQUALS.Enum(),
 						Value:    proto.String("pro"),
 						Source:   commonv1.PropertySource_PROPERTY_SOURCE_CUSTOM.Enum(),
-					},
+					}.Build(),
 				},
-			},
+			}.Build(),
 		},
-	}), nil)
+	}.Build()), nil)
 	if err == nil {
 		t.Fatal("expected error, got nil")
 	}
@@ -407,29 +407,29 @@ func TestList_FiltersProfilesByProperties(t *testing.T) {
 	})
 
 	client := newProfilesTestClient(t, NewServer(coreprofiles.NewService(nil, ch.Conn, &natsdeps.NATSClient{})), projectID)
-	stream, err := client.List(ctx, connect.NewRequest(&profilesv1.ListRequest{
+	stream, err := client.List(ctx, connect.NewRequest(profilesv1.ListRequest_builder{
 		FilterGroups: []*profilesv1.FilterGroup{
-			{
+			profilesv1.FilterGroup_builder{
 				Filters: []*commonv1.PropertyFilter{
-					{
+					commonv1.PropertyFilter_builder{
 						Property: proto.String("plan"),
 						Operator: commonv1.FilterOperator_FILTER_OPERATOR_EQUALS.Enum(),
 						Value:    proto.String("pro"),
-					},
-					{
+					}.Build(),
+					commonv1.PropertyFilter_builder{
 						Property: proto.String("age"),
 						Operator: commonv1.FilterOperator_FILTER_OPERATOR_GTE.Enum(),
 						Value:    proto.String("30"),
-					},
-					{
+					}.Build(),
+					commonv1.PropertyFilter_builder{
 						Property: proto.String("subscribed"),
 						Operator: commonv1.FilterOperator_FILTER_OPERATOR_EQUALS.Enum(),
 						Value:    proto.String("true"),
-					},
+					}.Build(),
 				},
-			},
+			}.Build(),
 		},
-	}))
+	}.Build()))
 	if err != nil {
 		t.Fatalf("List: %v", err)
 	}
@@ -468,19 +468,19 @@ func TestList_FilteredPagination(t *testing.T) {
 	seedCHProfileRows(t, ctx, ch, projectID, profiles)
 
 	client := newProfilesTestClient(t, NewServer(coreprofiles.NewService(nil, ch.Conn, &natsdeps.NATSClient{})), projectID)
-	stream, err := client.List(ctx, connect.NewRequest(&profilesv1.ListRequest{
+	stream, err := client.List(ctx, connect.NewRequest(profilesv1.ListRequest_builder{
 		FilterGroups: []*profilesv1.FilterGroup{
-			{
+			profilesv1.FilterGroup_builder{
 				Filters: []*commonv1.PropertyFilter{
-					{
+					commonv1.PropertyFilter_builder{
 						Property: proto.String("segment"),
 						Operator: commonv1.FilterOperator_FILTER_OPERATOR_EQUALS.Enum(),
 						Value:    proto.String("pro"),
-					},
+					}.Build(),
 				},
-			},
+			}.Build(),
 		},
-	}))
+	}.Build()))
 	if err != nil {
 		t.Fatalf("List: %v", err)
 	}
@@ -578,7 +578,7 @@ func TestGet_ReturnsProfile(t *testing.T) {
 	})
 
 	client := newProfilesTestClient(t, NewServer(coreprofiles.NewService(nil, ch.Conn, &natsdeps.NATSClient{})), projectID)
-	resp, err := client.Get(ctx, connect.NewRequest(&profilesv1.GetRequest{Id: proto.String(profileID)}))
+	resp, err := client.Get(ctx, connect.NewRequest(profilesv1.GetRequest_builder{Id: proto.String(profileID)}.Build()))
 	if err != nil {
 		t.Fatalf("Get: %v", err)
 	}
@@ -616,9 +616,9 @@ func TestGetByExternalId_ReturnsProfile(t *testing.T) {
 	})
 
 	client := newProfilesTestClient(t, NewServer(coreprofiles.NewService(nil, ch.Conn, &natsdeps.NATSClient{})), projectID)
-	resp, err := client.GetByExternalId(ctx, connect.NewRequest(&profilesv1.GetByExternalIdRequest{
+	resp, err := client.GetByExternalId(ctx, connect.NewRequest(profilesv1.GetByExternalIdRequest_builder{
 		ExternalId: proto.String("bob@example.com"),
-	}))
+	}.Build()))
 	if err != nil {
 		t.Fatalf("GetByExternalId: %v", err)
 	}
@@ -638,7 +638,7 @@ func TestGetByExternalId_ReturnsProfile(t *testing.T) {
 
 // TestList_BoolPropertyExcludedFromNumericFilter pins the load-bearing
 // invariant on ProfilePropertyNumericExpr: a Bool-stored property must NOT
-// match a numeric comparison. CH would otherwise coerce true → 1 with a
+// match a numeric comparison. CH would otherwise coerce true to 1 with a
 // direct CAST(JSON AS Float64), producing surprising filter results. The
 // coalesce ladder explicitly omits .:Bool so this returns NULL (no match).
 func TestList_BoolPropertyExcludedFromNumericFilter(t *testing.T) {
@@ -660,15 +660,15 @@ func TestList_BoolPropertyExcludedFromNumericFilter(t *testing.T) {
 	client := newProfilesTestClient(t, NewServer(coreprofiles.NewService(nil, ch.Conn, &natsdeps.NATSClient{})), projectID)
 
 	// Numeric filter on Bool-stored property: zero matches.
-	verifiedStream, err := client.List(ctx, connect.NewRequest(&profilesv1.ListRequest{
-		FilterGroups: []*profilesv1.FilterGroup{{
-			Filters: []*commonv1.PropertyFilter{{
+	verifiedStream, err := client.List(ctx, connect.NewRequest(profilesv1.ListRequest_builder{
+		FilterGroups: []*profilesv1.FilterGroup{profilesv1.FilterGroup_builder{
+			Filters: []*commonv1.PropertyFilter{commonv1.PropertyFilter_builder{
 				Property: proto.String("verified"),
 				Operator: commonv1.FilterOperator_FILTER_OPERATOR_GTE.Enum(),
 				Value:    proto.String("0.5"),
-			}},
-		}},
-	}))
+			}.Build()},
+		}.Build()},
+	}.Build()))
 	if err != nil {
 		t.Fatalf("List: %v", err)
 	}
@@ -686,15 +686,15 @@ func TestList_BoolPropertyExcludedFromNumericFilter(t *testing.T) {
 	}
 
 	// Sanity check: same operator on the Int64 property matches.
-	scoreStream, err := client.List(ctx, connect.NewRequest(&profilesv1.ListRequest{
-		FilterGroups: []*profilesv1.FilterGroup{{
-			Filters: []*commonv1.PropertyFilter{{
+	scoreStream, err := client.List(ctx, connect.NewRequest(profilesv1.ListRequest_builder{
+		FilterGroups: []*profilesv1.FilterGroup{profilesv1.FilterGroup_builder{
+			Filters: []*commonv1.PropertyFilter{commonv1.PropertyFilter_builder{
 				Property: proto.String("score"),
 				Operator: commonv1.FilterOperator_FILTER_OPERATOR_GTE.Enum(),
 				Value:    proto.String("10"),
-			}},
-		}},
-	}))
+			}.Build()},
+		}.Build()},
+	}.Build()))
 	if err != nil {
 		t.Fatalf("List: %v", err)
 	}
@@ -732,21 +732,21 @@ func TestList_FilterGroupsORRouting(t *testing.T) {
 	seedCHProfileWithProperties(t, ctx, ch, projectID, "dave@example.com", map[string]any{"plan": "free", "region": "ap"})
 
 	client := newProfilesTestClient(t, NewServer(coreprofiles.NewService(nil, ch.Conn, &natsdeps.NATSClient{})), projectID)
-	stream, err := client.List(ctx, connect.NewRequest(&profilesv1.ListRequest{
+	stream, err := client.List(ctx, connect.NewRequest(profilesv1.ListRequest_builder{
 		FilterGroupsOperator: commonv1.LogicalOperator_LOGICAL_OPERATOR_OR.Enum(),
 		FilterGroups: []*profilesv1.FilterGroup{
-			{Filters: []*commonv1.PropertyFilter{{
+			profilesv1.FilterGroup_builder{Filters: []*commonv1.PropertyFilter{commonv1.PropertyFilter_builder{
 				Property: proto.String("plan"),
 				Operator: commonv1.FilterOperator_FILTER_OPERATOR_EQUALS.Enum(),
 				Value:    proto.String("pro"),
-			}}},
-			{Filters: []*commonv1.PropertyFilter{{
+			}.Build()}}.Build(),
+			profilesv1.FilterGroup_builder{Filters: []*commonv1.PropertyFilter{commonv1.PropertyFilter_builder{
 				Property: proto.String("region"),
 				Operator: commonv1.FilterOperator_FILTER_OPERATOR_EQUALS.Enum(),
 				Value:    proto.String("eu"),
-			}}},
+			}.Build()}}.Build(),
 		},
-	}))
+	}.Build()))
 	if err != nil {
 		t.Fatalf("List: %v", err)
 	}
@@ -904,7 +904,7 @@ func TestIncludeBots_ReachesTheReader(t *testing.T) {
 
 	listIDs := func(includeBots bool) map[string]bool {
 		t.Helper()
-		stream, err := client.List(ctx, connect.NewRequest(&profilesv1.ListRequest{IncludeBots: proto.Bool(includeBots)}))
+		stream, err := client.List(ctx, connect.NewRequest(profilesv1.ListRequest_builder{IncludeBots: proto.Bool(includeBots)}.Build()))
 		if err != nil {
 			t.Fatalf("List(include_bots=%v): %v", includeBots, err)
 		}
@@ -931,14 +931,14 @@ func TestIncludeBots_ReachesTheReader(t *testing.T) {
 	srv := NewServer(coreprofiles.NewService(nil, ch.Conn, &natsdeps.NATSClient{}))
 	srvCtx := authCtx(projectID)
 
-	_, err := srv.Get(srvCtx, connect.NewRequest(&profilesv1.GetRequest{Id: proto.String("anon-crawler")}))
+	_, err := srv.Get(srvCtx, connect.NewRequest(profilesv1.GetRequest_builder{Id: proto.String("anon-crawler")}.Build()))
 	var appErr *apperr.Error
 	if !errors.As(err, &appErr) || appErr.Code() != connect.CodeNotFound {
 		t.Errorf("Get(bot-only, include_bots=false) err = %v, want NotFound", err)
 	}
-	got, err := srv.Get(srvCtx, connect.NewRequest(&profilesv1.GetRequest{
+	got, err := srv.Get(srvCtx, connect.NewRequest(profilesv1.GetRequest_builder{
 		Id: proto.String("anon-crawler"), IncludeBots: proto.Bool(true),
-	}))
+	}.Build()))
 	if err != nil {
 		t.Fatalf("Get(bot-only, include_bots=true): %v", err)
 	}
@@ -948,9 +948,9 @@ func TestIncludeBots_ReachesTheReader(t *testing.T) {
 
 	byExt := func(includeBots bool) int64 {
 		t.Helper()
-		resp, err := srv.GetByExternalId(srvCtx, connect.NewRequest(&profilesv1.GetByExternalIdRequest{
+		resp, err := srv.GetByExternalId(srvCtx, connect.NewRequest(profilesv1.GetByExternalIdRequest_builder{
 			ExternalId: proto.String("mixed@example.com"), IncludeBots: proto.Bool(includeBots),
-		}))
+		}.Build()))
 		if err != nil {
 			t.Fatalf("GetByExternalId(include_bots=%v): %v", includeBots, err)
 		}

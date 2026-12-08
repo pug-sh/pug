@@ -17,21 +17,21 @@ import (
 // the "omitted is valid" cases fail loudly and we'd switch to a message-level CEL.
 
 func TestUpdateMetaRequest_OmittedDisplayNameIsValid(t *testing.T) {
-	req := &projectsv1.UpdateMetaRequest{ReportingTimezone: proto.String("Asia/Kolkata")}
+	req := projectsv1.UpdateMetaRequest_builder{ReportingTimezone: proto.String("Asia/Kolkata")}.Build()
 	if err := protovalidate.Validate(req); err != nil {
 		t.Fatalf("omitted display_name should be valid (partial update): %v", err)
 	}
 }
 
 func TestUpdateMetaRequest_EmptyDisplayNameRejected(t *testing.T) {
-	req := &projectsv1.UpdateMetaRequest{DisplayName: proto.String("")}
+	req := projectsv1.UpdateMetaRequest_builder{DisplayName: proto.String("")}.Build()
 	if err := protovalidate.Validate(req); err == nil {
 		t.Fatal("present empty display_name should fail min_len")
 	}
 }
 
 func TestUpdateMetaRequest_OmittedTimezoneIsValid(t *testing.T) {
-	req := &projectsv1.UpdateMetaRequest{DisplayName: proto.String("ok")}
+	req := projectsv1.UpdateMetaRequest_builder{DisplayName: proto.String("ok")}.Build()
 	if err := protovalidate.Validate(req); err != nil {
 		t.Fatalf("omitted timezone should be valid: %v", err)
 	}
@@ -54,11 +54,11 @@ func TestCreateApiKeyRequest_KindRequired(t *testing.T) {
 		req  *projectsv1.CreateApiKeyRequest
 		ok   bool
 	}{
-		{"public is valid", &projectsv1.CreateApiKeyRequest{Kind: projectsv1.ApiKeyKind_API_KEY_KIND_PUBLIC.Enum()}, true},
-		{"private is valid", &projectsv1.CreateApiKeyRequest{Kind: projectsv1.ApiKeyKind_API_KEY_KIND_PRIVATE.Enum()}, true},
+		{"public is valid", projectsv1.CreateApiKeyRequest_builder{Kind: projectsv1.ApiKeyKind_API_KEY_KIND_PUBLIC.Enum()}.Build(), true},
+		{"private is valid", projectsv1.CreateApiKeyRequest_builder{Kind: projectsv1.ApiKeyKind_API_KEY_KIND_PRIVATE.Enum()}.Build(), true},
 		{"omitted kind rejected", &projectsv1.CreateApiKeyRequest{}, false},
-		{"unspecified kind rejected", &projectsv1.CreateApiKeyRequest{Kind: projectsv1.ApiKeyKind_API_KEY_KIND_UNSPECIFIED.Enum()}, false},
-		{"undefined kind rejected", &projectsv1.CreateApiKeyRequest{Kind: projectsv1.ApiKeyKind(99).Enum()}, false},
+		{"unspecified kind rejected", projectsv1.CreateApiKeyRequest_builder{Kind: projectsv1.ApiKeyKind_API_KEY_KIND_UNSPECIFIED.Enum()}.Build(), false},
+		{"undefined kind rejected", projectsv1.CreateApiKeyRequest_builder{Kind: projectsv1.ApiKeyKind(99).Enum()}.Build(), false},
 	}
 
 	for _, tt := range tests {
@@ -75,16 +75,16 @@ func TestCreateApiKeyRequest_KindRequired(t *testing.T) {
 }
 
 func TestCreateApiKeyRequest_DisplayNameBounds(t *testing.T) {
-	req := &projectsv1.CreateApiKeyRequest{
+	req := projectsv1.CreateApiKeyRequest_builder{
 		Kind:        projectsv1.ApiKeyKind_API_KEY_KIND_PRIVATE.Enum(),
 		DisplayName: proto.String(strings.Repeat("a", 151)),
-	}
+	}.Build()
 	if err := protovalidate.Validate(req); err == nil {
 		t.Fatal("display_name over 150 chars should fail max_len")
 	}
 
 	// A label is optional: an unnamed key is fine.
-	req.DisplayName = nil
+	req.ClearDisplayName()
 	if err := protovalidate.Validate(req); err != nil {
 		t.Fatalf("omitted display_name should be valid: %v", err)
 	}
@@ -94,7 +94,7 @@ func TestDeleteApiKeyRequest_IDRequired(t *testing.T) {
 	if err := protovalidate.Validate(&projectsv1.DeleteApiKeyRequest{}); err == nil {
 		t.Fatal("omitted id should fail required")
 	}
-	if err := protovalidate.Validate(&projectsv1.DeleteApiKeyRequest{Id: proto.String("key1")}); err != nil {
+	if err := protovalidate.Validate(projectsv1.DeleteApiKeyRequest_builder{Id: proto.String("key1")}.Build()); err != nil {
 		t.Fatalf("present id should be valid: %v", err)
 	}
 }
@@ -148,7 +148,7 @@ func TestUpdateMetaRequest_DefaultTheme(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := protovalidate.Validate(&projectsv1.UpdateMetaRequest{DefaultTheme: proto.String(tt.value)})
+			err := protovalidate.Validate(projectsv1.UpdateMetaRequest_builder{DefaultTheme: proto.String(tt.value)}.Build())
 			if tt.ok && err != nil {
 				t.Fatalf("%q should be valid: %v", tt.value, err)
 			}

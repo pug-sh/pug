@@ -50,7 +50,7 @@ func signedIn(c dbread.Customer, sessionID string) context.Context {
 }
 
 func goodRequest(verifier string) *mcpgrantsv1.AuthorizationRequest {
-	return &mcpgrantsv1.AuthorizationRequest{
+	return mcpgrantsv1.AuthorizationRequest_builder{
 		ClientId:            proto.String(claudeID),
 		CodeChallenge:       proto.String(oauth2.S256ChallengeFromVerifier(verifier)),
 		CodeChallengeMethod: proto.String("S256"),
@@ -58,7 +58,7 @@ func goodRequest(verifier string) *mcpgrantsv1.AuthorizationRequest {
 		Resource:            proto.String(issuer + "/mcp"),
 		ResponseType:        proto.String("code"),
 		State:               proto.String("state-1"),
-	}
+	}.Build()
 }
 
 func wantAppErr(t *testing.T, err error, code connect.Code, reason apperr.Reason) {
@@ -81,7 +81,7 @@ func TestOAuthOff(t *testing.T) {
 	wantAppErr(t, err, connect.CodeFailedPrecondition, apperr.ReasonMCPOAuthDisabled)
 
 	resp, err := srv.ListGrants(ctx, connect.NewRequest(&mcpgrantsv1.ListGrantsRequest{}))
-	if err != nil || resp.Msg.OauthEnabled == nil || resp.Msg.GetOauthEnabled() || len(resp.Msg.GetGrants()) != 0 {
+	if err != nil || !resp.Msg.HasOauthEnabled() || resp.Msg.GetOauthEnabled() || len(resp.Msg.GetGrants()) != 0 {
 		t.Fatalf("ListGrants = %v, %v; want oauth_enabled false", resp, err)
 	}
 }
@@ -152,7 +152,7 @@ func newBackend(t *testing.T) backend {
 
 func (b backend) describe(req *mcpgrantsv1.AuthorizationRequest) (*mcpgrantsv1.DescribeAuthorizationResponse, error) {
 	resp, err := b.srv.DescribeAuthorization(signedIn(b.customer, b.session),
-		connect.NewRequest(&mcpgrantsv1.DescribeAuthorizationRequest{Request: req}))
+		connect.NewRequest(mcpgrantsv1.DescribeAuthorizationRequest_builder{Request: req}.Build()))
 	if err != nil {
 		return nil, err
 	}
@@ -161,7 +161,7 @@ func (b backend) describe(req *mcpgrantsv1.AuthorizationRequest) (*mcpgrantsv1.D
 
 func (b backend) approve(req *mcpgrantsv1.AuthorizationRequest) (*mcpgrantsv1.ApproveAuthorizationResponse, error) {
 	resp, err := b.srv.ApproveAuthorization(signedIn(b.customer, b.session),
-		connect.NewRequest(&mcpgrantsv1.ApproveAuthorizationRequest{Request: req}))
+		connect.NewRequest(mcpgrantsv1.ApproveAuthorizationRequest_builder{Request: req}.Build()))
 	if err != nil {
 		return nil, err
 	}
@@ -207,7 +207,7 @@ func TestEveryRedirectCarriesIss(t *testing.T) {
 	}
 
 	bad := goodRequest(verifier)
-	bad.ResponseType = proto.String("token")
+	bad.SetResponseType("token")
 	for name, call := range map[string]func() error{
 		"DescribeAuthorization": func() error { _, err := b.describe(bad); return err },
 		"ApproveAuthorization":  func() error { _, err := b.approve(bad); return err },
@@ -263,7 +263,7 @@ func TestListAndRevokeGrants(t *testing.T) {
 	}
 
 	revoke := func() error {
-		_, err := b.srv.RevokeGrant(ctx, connect.NewRequest(&mcpgrantsv1.RevokeGrantRequest{GrantId: proto.String(g.GetId())}))
+		_, err := b.srv.RevokeGrant(ctx, connect.NewRequest(mcpgrantsv1.RevokeGrantRequest_builder{GrantId: proto.String(g.GetId())}.Build()))
 		return err
 	}
 	if err := revoke(); err != nil {

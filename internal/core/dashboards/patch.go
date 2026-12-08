@@ -322,11 +322,12 @@ func payloadFromTile(msg *dashboardsv1.DashboardTile) TilePayload {
 		Visualization: msg.GetVisualization(),
 		Position:      msg.GetPosition(),
 	}
-	switch c := msg.GetContent().(type) {
-	case *dashboardsv1.DashboardTile_Insight:
-		p.Content = InsightTile{Spec: c.Insight.GetSpec()}
-	case *dashboardsv1.DashboardTile_Markdown:
-		p.Content = MarkdownTile{Body: c.Markdown.GetBody()}
+	switch msg.WhichContent() {
+	case dashboardsv1.DashboardTile_Insight_case:
+		p.Content = InsightTile{Spec: msg.GetInsight().GetSpec()}
+	case dashboardsv1.DashboardTile_Markdown_case:
+		p.Content = MarkdownTile{Body: msg.GetMarkdown().GetBody()}
+	case dashboardsv1.DashboardTile_Content_not_set_case:
 	}
 	return p
 }
@@ -530,7 +531,7 @@ func placeNewTiles(tiles []patchTile) {
 	var row []int
 	endRow := func() {
 		for _, i := range row {
-			tiles[i].payload.Position.H = proto.Int32(rowH)
+			tiles[i].payload.Position.SetH(rowH)
 		}
 		x, y, rowH, row = 0, y+rowH, 0, row[:0]
 	}
@@ -539,7 +540,7 @@ func placeNewTiles(tiles []patchTile) {
 		if x+w > gridUnits {
 			endRow()
 		}
-		tiles[i].payload.Position = &dashboardsv1.GridPosition{X: proto.Int32(x), Y: proto.Int32(y), W: proto.Int32(w), H: proto.Int32(h)}
+		tiles[i].payload.Position = dashboardsv1.GridPosition_builder{X: proto.Int32(x), Y: proto.Int32(y), W: proto.Int32(w), H: proto.Int32(h)}.Build()
 		row = append(row, i)
 		rowH = max(rowH, h)
 		x += w

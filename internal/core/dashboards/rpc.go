@@ -21,7 +21,7 @@ func RenderedDashboardToRPC(ctx context.Context, rd RenderedDashboard) *dashboar
 	for _, rt := range rd.Tiles {
 		tiles = append(tiles, renderedTileToRPC(ctx, rt))
 	}
-	return &dashboardsv1.RenderedDashboard{
+	return dashboardsv1.RenderedDashboard_builder{
 		Id:                 proto.String(rd.Dashboard.ID),
 		DisplayName:        proto.String(rd.Dashboard.DisplayName),
 		Description:        proto.String(rd.Dashboard.Description),
@@ -30,13 +30,13 @@ func RenderedDashboardToRPC(ctx context.Context, rd RenderedDashboard) *dashboar
 		CreateTime:         timestampToRPC(rd.Dashboard.CreateTime.Time),
 		UpdateTime:         timestampToRPC(rd.Dashboard.UpdateTime.Time),
 		Tiles:              tiles,
-	}
+	}.Build()
 }
 
 // renderedTileToRPC encodes one rendered tile. If the stored tile row can't be
 // decoded by TileToRPC (corrupt payload / cross-deploy schema drift), it records
 // the data-integrity error server-side and degrades to a structural tile carrying an
-// error_message outcome — a corrupt tile must not fail the whole QueryDashboard, the
+// error_message outcome: a corrupt tile must not fail the whole QueryDashboard, the
 // same per-tile contract renderInsightTile upholds at execution time.
 func renderedTileToRPC(ctx context.Context, rt RenderedTile) *dashboardsv1.RenderedTile {
 	tileMsg, err := TileToRPC(ctx, rt.Tile)
@@ -45,34 +45,34 @@ func renderedTileToRPC(ctx context.Context, rt RenderedTile) *dashboardsv1.Rende
 			slogx.Error(err), slog.String("tile_id", rt.Tile.ID))
 		telemetry.RecordError(ctx, err)
 		// Reuse the render-phase message when present (e.g. "invalid query
-		// parameters: …"); otherwise a generic, client-safe message. The internal
+		// parameters: ..."); otherwise a generic, client-safe message. The internal
 		// encode error is logged above, never surfaced to the client.
 		errMsg := rt.ErrorMessage
 		if errMsg == "" {
 			errMsg = "tile could not be rendered"
 		}
-		return &dashboardsv1.RenderedTile{
-			Tile:    StructuralTileToRPC(ctx, rt.Tile),
-			Outcome: &dashboardsv1.RenderedTile_ErrorMessage{ErrorMessage: errMsg},
-		}
+		return dashboardsv1.RenderedTile_builder{
+			Tile:         StructuralTileToRPC(ctx, rt.Tile),
+			ErrorMessage: proto.String(errMsg),
+		}.Build()
 	}
-	msg := &dashboardsv1.RenderedTile{Tile: tileMsg}
+	msg := dashboardsv1.RenderedTile_builder{Tile: tileMsg}.Build()
 	switch {
 	case rt.ErrorMessage != "":
-		msg.Outcome = &dashboardsv1.RenderedTile_ErrorMessage{ErrorMessage: rt.ErrorMessage}
+		msg.SetErrorMessage(rt.ErrorMessage)
 	case rt.Result != nil:
-		msg.Outcome = &dashboardsv1.RenderedTile_Result{Result: rt.Result}
+		msg.SetResult(proto.ValueOrDefault(rt.Result))
 	}
 	return msg
 }
 
 // StructuralTileToRPC builds a tile message with identity, timestamps, and (best
-// effort) position but no content oneof — for the degraded path where the content
+// effort) position but no content oneof, for the degraded path where the content
 // payload can't be decoded. The primary error is already recorded by the caller;
 // a secondary position decode failure is a distinct corruption and gets its own
 // log line so we don't lose the signal.
 func StructuralTileToRPC(ctx context.Context, tile dbread.DashboardTile) *dashboardsv1.DashboardTile {
-	msg := &dashboardsv1.DashboardTile{
+	msg := dashboardsv1.DashboardTile_builder{
 		Id:          proto.String(tile.ID),
 		DashboardId: proto.String(tile.DashboardID),
 		DisplayName: proto.String(tile.DisplayName),
@@ -80,7 +80,7 @@ func StructuralTileToRPC(ctx context.Context, tile dbread.DashboardTile) *dashbo
 		CreateTime:  timestampToRPC(tile.CreateTime.Time),
 		UpdateTime:  timestampToRPC(tile.UpdateTime.Time),
 		ViewMode:    TileViewModeToRPC(ctx, TileKind(tile.Kind), tile.ViewMode).Enum(),
-	}
+	}.Build()
 	if len(tile.Position) > 0 {
 		var pos dashboardsv1.GridPosition
 		if err := MapToMessage(tile.Position, &pos); err != nil {
@@ -89,14 +89,14 @@ func StructuralTileToRPC(ctx context.Context, tile dbread.DashboardTile) *dashbo
 			telemetry.RecordError(ctx, err)
 			return msg
 		}
-		msg.Position = &pos
+		msg.SetPosition(&pos)
 	}
 	return msg
 }
 
 // TileToRPC encodes a stored dashboard tile row for RPC responses.
 func TileToRPC(ctx context.Context, tile dbread.DashboardTile) (*dashboardsv1.DashboardTile, error) {
-	msg := &dashboardsv1.DashboardTile{
+	msg := dashboardsv1.DashboardTile_builder{
 		Id:          proto.String(tile.ID),
 		DashboardId: proto.String(tile.DashboardID),
 		DisplayName: proto.String(tile.DisplayName),
@@ -104,7 +104,7 @@ func TileToRPC(ctx context.Context, tile dbread.DashboardTile) (*dashboardsv1.Da
 		CreateTime:  timestampToRPC(tile.CreateTime.Time),
 		UpdateTime:  timestampToRPC(tile.UpdateTime.Time),
 		ViewMode:    TileViewModeToRPC(ctx, TileKind(tile.Kind), tile.ViewMode).Enum(),
-	}
+	}.Build()
 	if err := SetTileContent(msg, tile.ID, TileKind(tile.Kind), tile.InsightQuery, tile.MarkdownBody.String, tile.MarkdownBody.Valid); err != nil {
 		return nil, err
 	}
@@ -119,36 +119,36 @@ func TileToRPC(ctx context.Context, tile dbread.DashboardTile) (*dashboardsv1.Da
 // decoding failures (data corruption / schema drift). On the QueryDashboard
 // path, renderedTileToRPC catches the error and degrades to a per-tile
 // error_message; on Get / Update / Upsert / List, the error fails the whole
-// response — callers wrap it with the failing tile id.
+// response; callers wrap it with the failing tile id.
 func setTileCustomization(ctx context.Context, msg *dashboardsv1.DashboardTile, compare string, thresholds []byte, header, visualization, position map[string]any) error {
-	msg.Compare = ComparePeriodFromDB(ctx, compare).Enum()
+	msg.SetCompare(ComparePeriodFromDB(ctx, compare))
 
 	rules, err := UnmarshalThresholds(thresholds)
 	if err != nil {
 		return fmt.Errorf("unmarshal thresholds: %w", err)
 	}
-	msg.Thresholds = rules
+	msg.SetThresholds(rules)
 
 	if len(header) > 0 {
 		var h dashboardsv1.TileHeader
 		if err := MapStoredMessage(ctx, "dashboard_tiles.header", header, &h); err != nil {
 			return fmt.Errorf("decode header: %w", err)
 		}
-		msg.Header = &h
+		msg.SetHeader(&h)
 	}
 	if len(visualization) > 0 {
 		var v dashboardsv1.VisualizationOptions
 		if err := MapStoredMessage(ctx, "dashboard_tiles.visualization", visualization, &v); err != nil {
 			return fmt.Errorf("decode visualization: %w", err)
 		}
-		msg.Visualization = &v
+		msg.SetVisualization(&v)
 	}
 	if len(position) > 0 {
 		var pos dashboardsv1.GridPosition
 		if err := MapStoredMessage(ctx, "dashboard_tiles.position", position, &pos); err != nil {
 			return fmt.Errorf("decode position: %w", err)
 		}
-		msg.Position = &pos
+		msg.SetPosition(&pos)
 	}
 	return nil
 }
@@ -157,7 +157,7 @@ func setTileCustomization(ctx context.Context, msg *dashboardsv1.DashboardTile, 
 // verifying the dashboard_tiles_kind_payload CHECK invariants. The CHECK
 // constraint guarantees the appropriate payload column is non-NULL for each
 // kind, so the missing-payload branches only trip on data corruption or
-// manual DB tinkering — but failing loudly is safer than encoding garbage.
+// manual DB tinkering, but failing loudly is safer than encoding garbage.
 func SetTileContent(msg *dashboardsv1.DashboardTile, tileID string, kind TileKind, insightQuery map[string]any, markdownBody string, markdownValid bool) error {
 	switch kind {
 	case TileKindInsight:
@@ -168,17 +168,13 @@ func SetTileContent(msg *dashboardsv1.DashboardTile, tileID string, kind TileKin
 		if err != nil {
 			return err
 		}
-		msg.Content = &dashboardsv1.DashboardTile_Insight{
-			Insight: &dashboardsv1.InsightTileContent{Spec: spec},
-		}
+		msg.SetInsight(dashboardsv1.InsightTileContent_builder{Spec: spec}.Build())
 		return nil
 	case TileKindMarkdown:
 		if !markdownValid {
 			return fmt.Errorf("tile %s: markdown tile row missing body", tileID)
 		}
-		msg.Content = &dashboardsv1.DashboardTile_Markdown{
-			Markdown: &dashboardsv1.MarkdownTileContent{Body: proto.String(markdownBody)},
-		}
+		msg.SetMarkdown(dashboardsv1.MarkdownTileContent_builder{Body: proto.String(markdownBody)}.Build())
 		return nil
 	default:
 		return fmt.Errorf("tile %s: unknown tile kind %d", tileID, kind)

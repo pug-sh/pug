@@ -68,8 +68,8 @@ func (s *Server) Query(
 		return nil, connect.NewError(connect.CodeInternal, errors.New("internal error"))
 	}
 
-	return connect.NewResponse(&publicdashboardsv1.SharedDashboardsServiceQueryResponse{
+	return connect.NewResponse(publicdashboardsv1.SharedDashboardsServiceQueryResponse_builder{
 		Dashboard:         coredashboards.RenderedDashboardToRPC(ctx, rendered),
 		ReportingTimezone: proto.String(dashboard.ReportingTimezone),
-	}), nil
+	}.Build()), nil
 }

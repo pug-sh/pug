@@ -5,6 +5,7 @@ import (
 	"reflect"
 
 	"github.com/pug-sh/pug/internal/app/server/rpc/authzspec"
+	"github.com/pug-sh/pug/internal/gen/proto/dashboard/appverification/v1/appverificationv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/dashboard/audiences/v1/audiencesv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/dashboard/billing/v1/billingv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/dashboard/customers/v1/customersv1connect"
@@ -29,7 +30,7 @@ import (
 // servedServices lists every RPC service mounted by the server (see start() in
 // server.go), paired with its generated handler interface. servedProcedures
 // derives the procedures from these by reflection, so adding, renaming or removing
-// an RPC method is picked up automatically, with no hand-kept list to drift. This is
+// an RPC method is picked up automatically: no hand-kept list to drift. This is
 // the authoritative procedure-level source for the "no RPC ships without an authz
 // decision" contract, enforced at startup (AssertRegistryMatchesServedProcedures)
 // and in CI (TestPermissionRegistryCoversAllProcedures).
@@ -42,6 +43,7 @@ var servedServices = []struct {
 	{protocolv1connect.ProtocolServiceName, reflect.TypeFor[protocolv1connect.ProtocolServiceHandler]()},
 	{orgsv1connect.OrgsServiceName, reflect.TypeFor[orgsv1connect.OrgsServiceHandler]()},
 	{projectsv1connect.ProjectsServiceName, reflect.TypeFor[projectsv1connect.ProjectsServiceHandler]()},
+	{appverificationv1connect.AppVerificationServiceName, reflect.TypeFor[appverificationv1connect.AppVerificationServiceHandler]()},
 	{audiencesv1connect.AudiencesServiceName, reflect.TypeFor[audiencesv1connect.AudiencesServiceHandler]()},
 	{dashboardsv1connect.DashboardsServiceName, reflect.TypeFor[dashboardsv1connect.DashboardsServiceHandler]()},
 	{orgemailprovidersv1connect.OrgEmailProvidersServiceName, reflect.TypeFor[orgemailprovidersv1connect.OrgEmailProvidersServiceHandler]()},
@@ -74,7 +76,7 @@ func servedProcedures() map[string]bool {
 // AssertRegistryMatchesServedProcedures verifies at the PROCEDURE level that the
 // permission registry is exactly the set of served procedures, each carrying a
 // real decision. server.start calls it so a method added to an already-mounted
-// service, which the service-level assertServedServicesMatch cannot see, fails
+// service (which the service-level assertServedServicesMatch cannot see) fails
 // startup instead of relying on AuthzInterceptor's runtime fail-closed.
 func AssertRegistryMatchesServedProcedures() error {
 	return assertRegistryCoversProcedures(servedProcedures(), permissionRegistry)

@@ -1,7 +1,8 @@
 version: v2
 clean: true
 plugins:
-  # Go plugins (existing)
+  # Edition 2024 protos generate the Opaque Go API: the protos set no api_level, and
+  # protoc-gen-go ignores its API level flags on Edition 2024 files.
   - local: ["go", "tool", "protoc-gen-go"]
     out: internal/gen/proto
     opt: paths=source_relative
@@ -10,7 +11,7 @@ plugins:
     opt: paths=source_relative
 
   # MCP tool codegen (redpanda-data/protoc-gen-go-mcp via an in-repo editions
-  # wrapper — see cmd/protoc-gen-mcp). Generates a <pkg>mcp subpackage per proto
+  # wrapper; see cmd/protoc-gen-mcp). Generates a <pkg>mcp subpackage per proto
   # package. buf v2 has no per-plugin path filter, so every proto is fed to the
   # plugin; unused *v1mcp packages are simply never linked into a binary.
   # Swap this for the upstream protoc-gen-go-mcp once it advertises editions.

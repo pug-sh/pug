@@ -474,11 +474,11 @@ func applyPromotedVariantValue(row *PromotedAutoRow, col PromotedAutoColumn, v c
 }
 
 func boolFromPropertyValue(pv *commonv1.PropertyValue) (bool, bool) {
-	switch v := pv.GetValue().(type) {
-	case *commonv1.PropertyValue_BoolValue:
-		return v.BoolValue, true
-	case *commonv1.PropertyValue_StringValue:
-		b, err := parseBoolString(v.StringValue)
+	switch {
+	case pv.HasBoolValue():
+		return pv.GetBoolValue(), true
+	case pv.HasStringValue():
+		b, err := parseBoolString(pv.GetStringValue())
 		return b, err == nil
 	default:
 		return false, false
@@ -486,12 +486,12 @@ func boolFromPropertyValue(pv *commonv1.PropertyValue) (bool, bool) {
 }
 
 func intFromPropertyValue(pv *commonv1.PropertyValue) (int64, bool) {
-	switch v := pv.GetValue().(type) {
-	case *commonv1.PropertyValue_IntValue:
-		return v.IntValue, true
-	case *commonv1.PropertyValue_StringValue:
+	switch {
+	case pv.HasIntValue():
+		return pv.GetIntValue(), true
+	case pv.HasStringValue():
 		var n int64
-		_, err := fmt.Sscan(v.StringValue, &n)
+		_, err := fmt.Sscan(pv.GetStringValue(), &n)
 		return n, err == nil
 	default:
 		return 0, false

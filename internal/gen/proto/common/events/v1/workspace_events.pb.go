@@ -11,7 +11,6 @@ import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
-	sync "sync"
 	unsafe "unsafe"
 )
 
@@ -23,11 +22,13 @@ const (
 )
 
 type WorkspaceCreatedProperties struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	WorkspaceId   *string                `protobuf:"bytes,1,opt,name=workspace_id,json=workspaceId" json:"workspace_id,omitempty"`
-	WorkspaceName *string                `protobuf:"bytes,2,opt,name=workspace_name,json=workspaceName" json:"workspace_name,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                    protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_WorkspaceId   *string                `protobuf:"bytes,1,opt,name=workspace_id,json=workspaceId"`
+	xxx_hidden_WorkspaceName *string                `protobuf:"bytes,2,opt,name=workspace_name,json=workspaceName"`
+	XXX_raceDetectHookData   protoimpl.RaceDetectHookData
+	XXX_presence             [1]uint32
+	unknownFields            protoimpl.UnknownFields
+	sizeCache                protoimpl.SizeCache
 }
 
 func (x *WorkspaceCreatedProperties) Reset() {
@@ -55,31 +56,90 @@ func (x *WorkspaceCreatedProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use WorkspaceCreatedProperties.ProtoReflect.Descriptor instead.
-func (*WorkspaceCreatedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_workspace_events_proto_rawDescGZIP(), []int{0}
-}
-
 func (x *WorkspaceCreatedProperties) GetWorkspaceId() string {
-	if x != nil && x.WorkspaceId != nil {
-		return *x.WorkspaceId
+	if x != nil {
+		if x.xxx_hidden_WorkspaceId != nil {
+			return *x.xxx_hidden_WorkspaceId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *WorkspaceCreatedProperties) GetWorkspaceName() string {
-	if x != nil && x.WorkspaceName != nil {
-		return *x.WorkspaceName
+	if x != nil {
+		if x.xxx_hidden_WorkspaceName != nil {
+			return *x.xxx_hidden_WorkspaceName
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *WorkspaceCreatedProperties) SetWorkspaceId(v string) {
+	x.xxx_hidden_WorkspaceId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *WorkspaceCreatedProperties) SetWorkspaceName(v string) {
+	x.xxx_hidden_WorkspaceName = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *WorkspaceCreatedProperties) HasWorkspaceId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *WorkspaceCreatedProperties) HasWorkspaceName() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *WorkspaceCreatedProperties) ClearWorkspaceId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_WorkspaceId = nil
+}
+
+func (x *WorkspaceCreatedProperties) ClearWorkspaceName() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_WorkspaceName = nil
+}
+
+type WorkspaceCreatedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	WorkspaceId   *string
+	WorkspaceName *string
+}
+
+func (b0 WorkspaceCreatedProperties_builder) Build() *WorkspaceCreatedProperties {
+	m0 := &WorkspaceCreatedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.WorkspaceId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_WorkspaceId = b.WorkspaceId
+	}
+	if b.WorkspaceName != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_WorkspaceName = b.WorkspaceName
+	}
+	return m0
+}
+
 type WorkspaceJoinedProperties struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	WorkspaceId   *string                `protobuf:"bytes,1,opt,name=workspace_id,json=workspaceId" json:"workspace_id,omitempty"`
-	Role          *string                `protobuf:"bytes,2,opt,name=role" json:"role,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_WorkspaceId *string                `protobuf:"bytes,1,opt,name=workspace_id,json=workspaceId"`
+	xxx_hidden_Role        *string                `protobuf:"bytes,2,opt,name=role"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *WorkspaceJoinedProperties) Reset() {
@@ -107,31 +167,90 @@ func (x *WorkspaceJoinedProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use WorkspaceJoinedProperties.ProtoReflect.Descriptor instead.
-func (*WorkspaceJoinedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_workspace_events_proto_rawDescGZIP(), []int{1}
-}
-
 func (x *WorkspaceJoinedProperties) GetWorkspaceId() string {
-	if x != nil && x.WorkspaceId != nil {
-		return *x.WorkspaceId
+	if x != nil {
+		if x.xxx_hidden_WorkspaceId != nil {
+			return *x.xxx_hidden_WorkspaceId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *WorkspaceJoinedProperties) GetRole() string {
-	if x != nil && x.Role != nil {
-		return *x.Role
+	if x != nil {
+		if x.xxx_hidden_Role != nil {
+			return *x.xxx_hidden_Role
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *WorkspaceJoinedProperties) SetWorkspaceId(v string) {
+	x.xxx_hidden_WorkspaceId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *WorkspaceJoinedProperties) SetRole(v string) {
+	x.xxx_hidden_Role = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *WorkspaceJoinedProperties) HasWorkspaceId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *WorkspaceJoinedProperties) HasRole() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *WorkspaceJoinedProperties) ClearWorkspaceId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_WorkspaceId = nil
+}
+
+func (x *WorkspaceJoinedProperties) ClearRole() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Role = nil
+}
+
+type WorkspaceJoinedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	WorkspaceId *string
+	Role        *string
+}
+
+func (b0 WorkspaceJoinedProperties_builder) Build() *WorkspaceJoinedProperties {
+	m0 := &WorkspaceJoinedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.WorkspaceId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_WorkspaceId = b.WorkspaceId
+	}
+	if b.Role != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_Role = b.Role
+	}
+	return m0
+}
+
 type WorkspaceDeletedProperties struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	WorkspaceId   *string                `protobuf:"bytes,1,opt,name=workspace_id,json=workspaceId" json:"workspace_id,omitempty"`
-	Reason        *string                `protobuf:"bytes,2,opt,name=reason" json:"reason,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_WorkspaceId *string                `protobuf:"bytes,1,opt,name=workspace_id,json=workspaceId"`
+	xxx_hidden_Reason      *string                `protobuf:"bytes,2,opt,name=reason"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *WorkspaceDeletedProperties) Reset() {
@@ -159,33 +278,92 @@ func (x *WorkspaceDeletedProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use WorkspaceDeletedProperties.ProtoReflect.Descriptor instead.
-func (*WorkspaceDeletedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_workspace_events_proto_rawDescGZIP(), []int{2}
-}
-
 func (x *WorkspaceDeletedProperties) GetWorkspaceId() string {
-	if x != nil && x.WorkspaceId != nil {
-		return *x.WorkspaceId
+	if x != nil {
+		if x.xxx_hidden_WorkspaceId != nil {
+			return *x.xxx_hidden_WorkspaceId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *WorkspaceDeletedProperties) GetReason() string {
-	if x != nil && x.Reason != nil {
-		return *x.Reason
+	if x != nil {
+		if x.xxx_hidden_Reason != nil {
+			return *x.xxx_hidden_Reason
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *WorkspaceDeletedProperties) SetWorkspaceId(v string) {
+	x.xxx_hidden_WorkspaceId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *WorkspaceDeletedProperties) SetReason(v string) {
+	x.xxx_hidden_Reason = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *WorkspaceDeletedProperties) HasWorkspaceId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *WorkspaceDeletedProperties) HasReason() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *WorkspaceDeletedProperties) ClearWorkspaceId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_WorkspaceId = nil
+}
+
+func (x *WorkspaceDeletedProperties) ClearReason() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Reason = nil
+}
+
+type WorkspaceDeletedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	WorkspaceId *string
+	Reason      *string
+}
+
+func (b0 WorkspaceDeletedProperties_builder) Build() *WorkspaceDeletedProperties {
+	m0 := &WorkspaceDeletedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.WorkspaceId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_WorkspaceId = b.WorkspaceId
+	}
+	if b.Reason != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_Reason = b.Reason
+	}
+	return m0
+}
+
 type WorkspaceRoleChangedProperties struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	WorkspaceId   *string                `protobuf:"bytes,1,opt,name=workspace_id,json=workspaceId" json:"workspace_id,omitempty"`
-	MemberId      *string                `protobuf:"bytes,2,opt,name=member_id,json=memberId" json:"member_id,omitempty"`
-	PreviousRole  *string                `protobuf:"bytes,3,opt,name=previous_role,json=previousRole" json:"previous_role,omitempty"`
-	NewRole       *string                `protobuf:"bytes,4,opt,name=new_role,json=newRole" json:"new_role,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                   protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_WorkspaceId  *string                `protobuf:"bytes,1,opt,name=workspace_id,json=workspaceId"`
+	xxx_hidden_MemberId     *string                `protobuf:"bytes,2,opt,name=member_id,json=memberId"`
+	xxx_hidden_PreviousRole *string                `protobuf:"bytes,3,opt,name=previous_role,json=previousRole"`
+	xxx_hidden_NewRole      *string                `protobuf:"bytes,4,opt,name=new_role,json=newRole"`
+	XXX_raceDetectHookData  protoimpl.RaceDetectHookData
+	XXX_presence            [1]uint32
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
 }
 
 func (x *WorkspaceRoleChangedProperties) Reset() {
@@ -213,45 +391,154 @@ func (x *WorkspaceRoleChangedProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use WorkspaceRoleChangedProperties.ProtoReflect.Descriptor instead.
-func (*WorkspaceRoleChangedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_workspace_events_proto_rawDescGZIP(), []int{3}
-}
-
 func (x *WorkspaceRoleChangedProperties) GetWorkspaceId() string {
-	if x != nil && x.WorkspaceId != nil {
-		return *x.WorkspaceId
+	if x != nil {
+		if x.xxx_hidden_WorkspaceId != nil {
+			return *x.xxx_hidden_WorkspaceId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *WorkspaceRoleChangedProperties) GetMemberId() string {
-	if x != nil && x.MemberId != nil {
-		return *x.MemberId
+	if x != nil {
+		if x.xxx_hidden_MemberId != nil {
+			return *x.xxx_hidden_MemberId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *WorkspaceRoleChangedProperties) GetPreviousRole() string {
-	if x != nil && x.PreviousRole != nil {
-		return *x.PreviousRole
+	if x != nil {
+		if x.xxx_hidden_PreviousRole != nil {
+			return *x.xxx_hidden_PreviousRole
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *WorkspaceRoleChangedProperties) GetNewRole() string {
-	if x != nil && x.NewRole != nil {
-		return *x.NewRole
+	if x != nil {
+		if x.xxx_hidden_NewRole != nil {
+			return *x.xxx_hidden_NewRole
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *WorkspaceRoleChangedProperties) SetWorkspaceId(v string) {
+	x.xxx_hidden_WorkspaceId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
+}
+
+func (x *WorkspaceRoleChangedProperties) SetMemberId(v string) {
+	x.xxx_hidden_MemberId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
+}
+
+func (x *WorkspaceRoleChangedProperties) SetPreviousRole(v string) {
+	x.xxx_hidden_PreviousRole = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+}
+
+func (x *WorkspaceRoleChangedProperties) SetNewRole(v string) {
+	x.xxx_hidden_NewRole = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 4)
+}
+
+func (x *WorkspaceRoleChangedProperties) HasWorkspaceId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *WorkspaceRoleChangedProperties) HasMemberId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *WorkspaceRoleChangedProperties) HasPreviousRole() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *WorkspaceRoleChangedProperties) HasNewRole() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *WorkspaceRoleChangedProperties) ClearWorkspaceId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_WorkspaceId = nil
+}
+
+func (x *WorkspaceRoleChangedProperties) ClearMemberId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_MemberId = nil
+}
+
+func (x *WorkspaceRoleChangedProperties) ClearPreviousRole() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_PreviousRole = nil
+}
+
+func (x *WorkspaceRoleChangedProperties) ClearNewRole() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_NewRole = nil
+}
+
+type WorkspaceRoleChangedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	WorkspaceId  *string
+	MemberId     *string
+	PreviousRole *string
+	NewRole      *string
+}
+
+func (b0 WorkspaceRoleChangedProperties_builder) Build() *WorkspaceRoleChangedProperties {
+	m0 := &WorkspaceRoleChangedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.WorkspaceId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
+		x.xxx_hidden_WorkspaceId = b.WorkspaceId
+	}
+	if b.MemberId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
+		x.xxx_hidden_MemberId = b.MemberId
+	}
+	if b.PreviousRole != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
+		x.xxx_hidden_PreviousRole = b.PreviousRole
+	}
+	if b.NewRole != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 4)
+		x.xxx_hidden_NewRole = b.NewRole
+	}
+	return m0
+}
+
 type WorkspaceSettingsUpdatedProperties struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	WorkspaceId   *string                `protobuf:"bytes,1,opt,name=workspace_id,json=workspaceId" json:"workspace_id,omitempty"`
-	Setting       *string                `protobuf:"bytes,2,opt,name=setting" json:"setting,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_WorkspaceId *string                `protobuf:"bytes,1,opt,name=workspace_id,json=workspaceId"`
+	xxx_hidden_Setting     *string                `protobuf:"bytes,2,opt,name=setting"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *WorkspaceSettingsUpdatedProperties) Reset() {
@@ -279,23 +566,80 @@ func (x *WorkspaceSettingsUpdatedProperties) ProtoReflect() protoreflect.Message
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use WorkspaceSettingsUpdatedProperties.ProtoReflect.Descriptor instead.
-func (*WorkspaceSettingsUpdatedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_workspace_events_proto_rawDescGZIP(), []int{4}
-}
-
 func (x *WorkspaceSettingsUpdatedProperties) GetWorkspaceId() string {
-	if x != nil && x.WorkspaceId != nil {
-		return *x.WorkspaceId
+	if x != nil {
+		if x.xxx_hidden_WorkspaceId != nil {
+			return *x.xxx_hidden_WorkspaceId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *WorkspaceSettingsUpdatedProperties) GetSetting() string {
-	if x != nil && x.Setting != nil {
-		return *x.Setting
+	if x != nil {
+		if x.xxx_hidden_Setting != nil {
+			return *x.xxx_hidden_Setting
+		}
+		return ""
 	}
 	return ""
+}
+
+func (x *WorkspaceSettingsUpdatedProperties) SetWorkspaceId(v string) {
+	x.xxx_hidden_WorkspaceId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *WorkspaceSettingsUpdatedProperties) SetSetting(v string) {
+	x.xxx_hidden_Setting = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *WorkspaceSettingsUpdatedProperties) HasWorkspaceId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *WorkspaceSettingsUpdatedProperties) HasSetting() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *WorkspaceSettingsUpdatedProperties) ClearWorkspaceId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_WorkspaceId = nil
+}
+
+func (x *WorkspaceSettingsUpdatedProperties) ClearSetting() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Setting = nil
+}
+
+type WorkspaceSettingsUpdatedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	WorkspaceId *string
+	Setting     *string
+}
+
+func (b0 WorkspaceSettingsUpdatedProperties_builder) Build() *WorkspaceSettingsUpdatedProperties {
+	m0 := &WorkspaceSettingsUpdatedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.WorkspaceId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_WorkspaceId = b.WorkspaceId
+	}
+	if b.Setting != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_Setting = b.Setting
+	}
+	return m0
 }
 
 var File_common_events_v1_workspace_events_proto protoreflect.FileDescriptor
@@ -319,19 +663,7 @@ const file_common_events_v1_workspace_events_proto_rawDesc = "" +
 	"\bnew_role\x18\x04 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\anewRole:\x1a\x82\xb5\x18\x16workspace_role_changed\"\x91\x01\n" +
 	"\"WorkspaceSettingsUpdatedProperties\x12)\n" +
 	"\fworkspace_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\vworkspaceId\x12 \n" +
-	"\asetting\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\asetting:\x1e\x82\xb5\x18\x1aworkspace_settings_updatedBJZHgithub.com/pug-sh/pug/internal/gen/proto/common/events/v1;commoneventsv1b\beditionsp\xe8\a"
-
-var (
-	file_common_events_v1_workspace_events_proto_rawDescOnce sync.Once
-	file_common_events_v1_workspace_events_proto_rawDescData []byte
-)
-
-func file_common_events_v1_workspace_events_proto_rawDescGZIP() []byte {
-	file_common_events_v1_workspace_events_proto_rawDescOnce.Do(func() {
-		file_common_events_v1_workspace_events_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_common_events_v1_workspace_events_proto_rawDesc), len(file_common_events_v1_workspace_events_proto_rawDesc)))
-	})
-	return file_common_events_v1_workspace_events_proto_rawDescData
-}
+	"\asetting\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\asetting:\x1e\x82\xb5\x18\x1aworkspace_settings_updatedBTZHgithub.com/pug-sh/pug/internal/gen/proto/common/events/v1;commoneventsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_common_events_v1_workspace_events_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
 var file_common_events_v1_workspace_events_proto_goTypes = []any{

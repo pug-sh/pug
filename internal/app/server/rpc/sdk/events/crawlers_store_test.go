@@ -44,10 +44,10 @@ func TestARetriedCrawlerRequestStoresOneRow(t *testing.T) {
 
 	s := NewServer(js, stubProvider{}, nil, nil, &stubRanges{verdicts: map[string]crawlerips.Verdict{"20.171.207.5": crawlerips.Verified}})
 	req := visit(gptBotUA, "https://example.com/pricing?plan=pro", "20.171.207.5")
-	req.OccurTime = timestamppb.New(time.Now().UTC().Truncate(time.Millisecond))
-	req.AutoProperties["$status_code"] = &commonv1.PropertyValue{Value: &commonv1.PropertyValue_IntValue{IntValue: 404}}
+	req.SetOccurTime(timestamppb.New(time.Now().UTC().Truncate(time.Millisecond)))
+	req.GetAutoProperties()["$status_code"] = commonv1.PropertyValue_builder{IntValue: proto.Int64(404)}.Build()
 	for range 2 {
-		batch := &eventsv1.BatchCreateRequest{Events: []*eventsv1.Event{proto.CloneOf(req)}}
+		batch := eventsv1.BatchCreateRequest_builder{Events: []*eventsv1.Event{proto.CloneOf(req)}}.Build()
 		if _, err := s.BatchCreate(withKey(rpc.AuthTypePrivateKey), connect.NewRequest(batch)); err != nil {
 			t.Fatalf("BatchCreate: %v", err)
 		}

@@ -75,9 +75,9 @@ func TestCreateOrgHandlerHappyPath(t *testing.T) {
 		t.Fatalf("read customer: %v", err)
 	}
 
-	resp, err := srv.Create(ctxWithCustomer(ctx, customer), connect.NewRequest(&orgsv1.CreateRequest{
+	resp, err := srv.Create(ctxWithCustomer(ctx, customer), connect.NewRequest(orgsv1.CreateRequest_builder{
 		DisplayName: proto.String("acme"),
-	}))
+	}.Build()))
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -111,10 +111,10 @@ func TestCreateOrgHandlerStoresReportingTimezone(t *testing.T) {
 		{"unknown zone", proto.String("Not/A/Zone"), tzx.StoredUTC},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			resp, err := srv.Create(ctxWithCustomer(h.ctx, customer), connect.NewRequest(&orgsv1.CreateRequest{
+			resp, err := srv.Create(ctxWithCustomer(h.ctx, customer), connect.NewRequest(orgsv1.CreateRequest_builder{
 				DisplayName:       proto.String(tc.name),
 				ReportingTimezone: tc.zone,
-			}))
+			}.Build()))
 			if err != nil {
 				t.Fatalf("Create: %v", err)
 			}
@@ -157,7 +157,7 @@ func TestLeaveHandlerHappyPath(t *testing.T) {
 	leaveCtx := correlation.WithTenant(ctxWithCustomer(ctx, memberCustomer))
 	if _, err := srv.Leave(
 		leaveCtx,
-		connect.NewRequest(&orgsv1.LeaveRequest{OrgId: proto.String(org.ID)}),
+		connect.NewRequest(orgsv1.LeaveRequest_builder{OrgId: proto.String(org.ID)}.Build()),
 	); err != nil {
 		t.Fatalf("Leave: %v", err)
 	}
@@ -192,7 +192,7 @@ func TestLeaveHandlerLastAdminReturnsFailedPrecondition(t *testing.T) {
 	}
 	_, err = srv.Leave(
 		ctxWithCustomer(ctx, admin),
-		connect.NewRequest(&orgsv1.LeaveRequest{OrgId: proto.String(org.ID)}),
+		connect.NewRequest(orgsv1.LeaveRequest_builder{OrgId: proto.String(org.ID)}.Build()),
 	)
 	var ae *apperr.Error
 	if !errors.As(err, &ae) || ae.Code() != connect.CodeFailedPrecondition {
@@ -228,7 +228,7 @@ func TestUpdateMemberRoleHandlerPromote(t *testing.T) {
 
 	adminID := seedRawCustomer(t, ctx, write, "admin")
 	// Inline the member's customer row so we can assert display_name and email
-	// flow into the joined UpdateMemberRole response — the seedRawCustomer
+	// flow into the joined UpdateMemberRole response: the seedRawCustomer
 	// helper hardcodes display_name to "" which would mask the joined-field bug.
 	memberID := xid.New().String()
 	memberEmail := "promoted-" + memberID + "@example.com"
@@ -258,11 +258,11 @@ func TestUpdateMemberRoleHandlerPromote(t *testing.T) {
 	}
 	resp, err := srv.UpdateMemberRole(
 		ctxWithCustomer(ctx, admin),
-		connect.NewRequest(&orgsv1.UpdateMemberRoleRequest{
+		connect.NewRequest(orgsv1.UpdateMemberRoleRequest_builder{
 			OrgId:      proto.String(org.ID),
 			CustomerId: proto.String(memberID),
 			Role:       orgsv1.OrgRole_ORG_ROLE_ADMIN.Enum(),
-		}),
+		}.Build()),
 	)
 	if err != nil {
 		t.Fatalf("UpdateMemberRole: %v", err)
@@ -288,7 +288,7 @@ func TestUpdateMemberRoleHandlerPromote(t *testing.T) {
 }
 
 // TestUpdateMemberRoleHandlerLastAdminDemoteRejected: the sole admin cannot
-// demote themselves to a non-admin role — the handler surfaces ErrLastAdmin as
+// demote themselves to a non-admin role; the handler surfaces ErrLastAdmin as
 // FailedPrecondition(CANNOT_DEMOTE_LAST_ADMIN). With a second admin present the
 // same demotion is allowed (see TestUpdateMemberRoleHandlerDemoteCoAdmin).
 func TestUpdateMemberRoleHandlerLastAdminDemoteRejected(t *testing.T) {
@@ -311,11 +311,11 @@ func TestUpdateMemberRoleHandlerLastAdminDemoteRejected(t *testing.T) {
 	}
 	_, err = srv.UpdateMemberRole(
 		ctxWithCustomer(ctx, admin),
-		connect.NewRequest(&orgsv1.UpdateMemberRoleRequest{
+		connect.NewRequest(orgsv1.UpdateMemberRoleRequest_builder{
 			OrgId:      proto.String(org.ID),
 			CustomerId: proto.String(adminID),
 			Role:       orgsv1.OrgRole_ORG_ROLE_MEMBER.Enum(),
-		}),
+		}.Build()),
 	)
 	var ae *apperr.Error
 	if !errors.As(err, &ae) || ae.Code() != connect.CodeFailedPrecondition {
@@ -354,11 +354,11 @@ func TestUpdateMemberRoleHandlerDemoteCoAdmin(t *testing.T) {
 	}
 	resp, err := srv.UpdateMemberRole(
 		ctxWithCustomer(ctx, admin),
-		connect.NewRequest(&orgsv1.UpdateMemberRoleRequest{
+		connect.NewRequest(orgsv1.UpdateMemberRoleRequest_builder{
 			OrgId:      proto.String(org.ID),
 			CustomerId: proto.String(coadminID),
 			Role:       orgsv1.OrgRole_ORG_ROLE_MEMBER.Enum(),
-		}),
+		}.Build()),
 	)
 	if err != nil {
 		t.Fatalf("demote co-admin via handler: %v", err)
@@ -389,7 +389,7 @@ func TestLeaveHandlerNonMemberReturnsNotFound(t *testing.T) {
 	}
 	_, err = srv.Leave(
 		ctxWithCustomer(ctx, stranger),
-		connect.NewRequest(&orgsv1.LeaveRequest{OrgId: proto.String(org.ID)}),
+		connect.NewRequest(orgsv1.LeaveRequest_builder{OrgId: proto.String(org.ID)}.Build()),
 	)
 	var ae *apperr.Error
 	if !errors.As(err, &ae) || ae.Code() != connect.CodeNotFound {
@@ -420,11 +420,11 @@ func TestInviteMemberHandlerAcceptsRole(t *testing.T) {
 
 	resp, err := srv.InviteMember(
 		ctxWithCustomer(ctx, admin),
-		connect.NewRequest(&orgsv1.InviteMemberRequest{
+		connect.NewRequest(orgsv1.InviteMemberRequest_builder{
 			Email: proto.String("role-invitee@example.com"),
 			OrgId: proto.String(org.ID),
 			Role:  orgsv1.OrgRole_ORG_ROLE_ADMIN.Enum(),
-		}),
+		}.Build()),
 	)
 	if err != nil {
 		t.Fatalf("InviteMember: %v", err)
@@ -458,11 +458,11 @@ func TestInviteMemberHandlerAcceptsViewerRole(t *testing.T) {
 
 	resp, err := srv.InviteMember(
 		ctxWithCustomer(ctx, admin),
-		connect.NewRequest(&orgsv1.InviteMemberRequest{
+		connect.NewRequest(orgsv1.InviteMemberRequest_builder{
 			Email: proto.String("viewer-invitee@example.com"),
 			OrgId: proto.String(org.ID),
 			Role:  orgsv1.OrgRole_ORG_ROLE_VIEWER.Enum(),
-		}),
+		}.Build()),
 	)
 	if err != nil {
 		t.Fatalf("InviteMember: %v", err)
@@ -473,7 +473,7 @@ func TestInviteMemberHandlerAcceptsViewerRole(t *testing.T) {
 }
 
 // InviteMember with the role field omitted (UNSPECIFIED on the wire) must default
-// to ORG_ROLE_MEMBER via inviteRoleFromProto — not be rejected. This is the whole
+// to ORG_ROLE_MEMBER via inviteRoleFromProto, not be rejected. This is the whole
 // reason inviteRoleFromProto differs from roleFromProto.
 func TestInviteMemberHandlerDefaultsOmittedRoleToMember(t *testing.T) {
 	if testing.Short() {
@@ -495,11 +495,11 @@ func TestInviteMemberHandlerDefaultsOmittedRoleToMember(t *testing.T) {
 
 	resp, err := srv.InviteMember(
 		ctxWithCustomer(ctx, admin),
-		connect.NewRequest(&orgsv1.InviteMemberRequest{
+		connect.NewRequest(orgsv1.InviteMemberRequest_builder{
 			Email: proto.String("norole-invitee@example.com"),
 			OrgId: proto.String(org.ID),
-			// Role intentionally omitted → UNSPECIFIED → should default to MEMBER.
-		}),
+			// Role intentionally omitted (UNSPECIFIED) should default to MEMBER.
+		}.Build()),
 	)
 	if err != nil {
 		t.Fatalf("InviteMember: %v", err)
@@ -540,7 +540,7 @@ func TestGetHandlerReturnsRoleAndMapsNonMemberToNotFound(t *testing.T) {
 	}
 	resp, err := srv.Get(
 		ctxWithCustomer(ctx, memberCustomer),
-		connect.NewRequest(&orgsv1.GetRequest{OrgId: proto.String(org.ID)}),
+		connect.NewRequest(orgsv1.GetRequest_builder{OrgId: proto.String(org.ID)}.Build()),
 	)
 	if err != nil {
 		t.Fatalf("Get(member): %v", err)
@@ -555,7 +555,7 @@ func TestGetHandlerReturnsRoleAndMapsNonMemberToNotFound(t *testing.T) {
 	}
 	_, err = srv.Get(
 		ctxWithCustomer(ctx, stranger),
-		connect.NewRequest(&orgsv1.GetRequest{OrgId: proto.String(org.ID)}),
+		connect.NewRequest(orgsv1.GetRequest_builder{OrgId: proto.String(org.ID)}.Build()),
 	)
 	var ae *apperr.Error
 	if !errors.As(err, &ae) || ae.Code() != connect.CodeNotFound {
@@ -569,8 +569,8 @@ func TestGetHandlerReturnsRoleAndMapsNonMemberToNotFound(t *testing.T) {
 // TestGetHandlerReturnsMemberRoleForActualMember pins that Get returns the
 // CALLER's role, not the org owner's role. Without this, a regression that
 // joined to the wrong row (e.g. always returning the admin's role) would pass
-// TestGetHandlerReturnsRoleAndMapsNonMemberToNotFound — which only exercises
-// the admin path — but silently mis-report role for member callers.
+// TestGetHandlerReturnsRoleAndMapsNonMemberToNotFound (which only exercises
+// the admin path) but silently mis-report role for member callers.
 func TestGetHandlerReturnsMemberRoleForActualMember(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test")
@@ -597,7 +597,7 @@ func TestGetHandlerReturnsMemberRoleForActualMember(t *testing.T) {
 	}
 	resp, err := srv.Get(
 		ctxWithCustomer(ctx, member),
-		connect.NewRequest(&orgsv1.GetRequest{OrgId: proto.String(org.ID)}),
+		connect.NewRequest(orgsv1.GetRequest_builder{OrgId: proto.String(org.ID)}.Build()),
 	)
 	if err != nil {
 		t.Fatalf("Get(member): %v", err)
@@ -631,10 +631,10 @@ func TestUpdateDisplayNameHandlerReturnsAdminRole(t *testing.T) {
 
 	resp, err := srv.UpdateDisplayName(
 		ctxWithCustomer(ctx, admin),
-		connect.NewRequest(&orgsv1.UpdateDisplayNameRequest{
+		connect.NewRequest(orgsv1.UpdateDisplayNameRequest_builder{
 			OrgId:       proto.String(org.ID),
 			DisplayName: proto.String("new-name"),
-		}),
+		}.Build()),
 	)
 	if err != nil {
 		t.Fatalf("UpdateDisplayName: %v", err)
@@ -649,7 +649,7 @@ func TestUpdateDisplayNameHandlerReturnsAdminRole(t *testing.T) {
 
 // TestLeaveHandlerLastMemberReturnsFailedPrecondition mirrors the service
 // test TestLeaveNonAdminSoleMember at the handler layer to pin the
-// ErrLastMember → CodeFailedPrecondition mapping. The state (non-admin sole
+// ErrLastMember to CodeFailedPrecondition mapping. The state (non-admin sole
 // member) is unreachable through the public API, so we construct it by
 // seeding admin+member then directly deleting the admin via the unchecked
 // query (same approach as the service-level test).
@@ -684,7 +684,7 @@ func TestLeaveHandlerLastMemberReturnsFailedPrecondition(t *testing.T) {
 	}
 	_, err = srv.Leave(
 		ctxWithCustomer(ctx, loner),
-		connect.NewRequest(&orgsv1.LeaveRequest{OrgId: proto.String(org.ID)}),
+		connect.NewRequest(orgsv1.LeaveRequest_builder{OrgId: proto.String(org.ID)}.Build()),
 	)
 	var ae *apperr.Error
 	if !errors.As(err, &ae) || ae.Code() != connect.CodeFailedPrecondition {
@@ -750,7 +750,7 @@ func TestListHandlerRoleFieldPerOrg(t *testing.T) {
 // TestLeaveHandlerSoloAdminReturnsFailedPrecondition pins the precedence
 // rule from service.go:360-363: an admin who is also the only member of
 // their org is blocked with ErrLastAdmin (not ErrLastMember). The handler
-// maps both to CodeFailedPrecondition but with verb-specific messages —
+// maps both to CodeFailedPrecondition but with verb-specific messages;
 // this test confirms the "cannot leave as the last admin" message wins
 // when both guards would fire.
 func TestLeaveHandlerSoloAdminReturnsFailedPrecondition(t *testing.T) {
@@ -773,7 +773,7 @@ func TestLeaveHandlerSoloAdminReturnsFailedPrecondition(t *testing.T) {
 
 	_, err = srv.Leave(
 		ctxWithCustomer(ctx, admin),
-		connect.NewRequest(&orgsv1.LeaveRequest{OrgId: proto.String(org.ID)}),
+		connect.NewRequest(orgsv1.LeaveRequest_builder{OrgId: proto.String(org.ID)}.Build()),
 	)
 	var ae *apperr.Error
 	if !errors.As(err, &ae) || ae.Code() != connect.CodeFailedPrecondition {
@@ -782,7 +782,7 @@ func TestLeaveHandlerSoloAdminReturnsFailedPrecondition(t *testing.T) {
 	if ae.Reason() != apperr.ReasonCannotRemoveLastAdmin {
 		t.Errorf("reason = %q, want %q", ae.Reason(), apperr.ReasonCannotRemoveLastAdmin)
 	}
-	// Pin the verb-specific message — confirms ErrLastAdmin precedence won,
+	// Pin the verb-specific message: confirms ErrLastAdmin precedence won,
 	// not ErrLastMember. A regression that swapped the precedence would
 	// surface "cannot leave as the only member" here.
 	if got, want := ae.Message(), "cannot leave as the last admin"; got != want {
@@ -821,11 +821,11 @@ func TestUpdateMemberRoleHandlerRejectsUnspecifiedRole(t *testing.T) {
 
 	_, err = srv.UpdateMemberRole(
 		ctxWithCustomer(ctx, admin),
-		connect.NewRequest(&orgsv1.UpdateMemberRoleRequest{
+		connect.NewRequest(orgsv1.UpdateMemberRoleRequest_builder{
 			OrgId:      proto.String(org.ID),
 			CustomerId: proto.String(memberID),
 			Role:       orgsv1.OrgRole_ORG_ROLE_UNSPECIFIED.Enum(),
-		}),
+		}.Build()),
 	)
 	var ae *apperr.Error
 	if !errors.As(err, &ae) || ae.Code() != connect.CodeInvalidArgument {
@@ -853,17 +853,17 @@ func TestHandlersRejectUnauthenticated(t *testing.T) {
 		call func() error
 	}{
 		{"Create", func() error {
-			_, err := srv.Create(ctx, connect.NewRequest(&orgsv1.CreateRequest{DisplayName: proto.String("x")}))
+			_, err := srv.Create(ctx, connect.NewRequest(orgsv1.CreateRequest_builder{DisplayName: proto.String("x")}.Build()))
 			return err
 		}},
 		{"Leave", func() error {
-			_, err := srv.Leave(ctx, connect.NewRequest(&orgsv1.LeaveRequest{OrgId: proto.String("any")}))
+			_, err := srv.Leave(ctx, connect.NewRequest(orgsv1.LeaveRequest_builder{OrgId: proto.String("any")}.Build()))
 			return err
 		}},
 		{"RemoveMember", func() error {
-			_, err := srv.RemoveMember(ctx, connect.NewRequest(&orgsv1.RemoveMemberRequest{
+			_, err := srv.RemoveMember(ctx, connect.NewRequest(orgsv1.RemoveMemberRequest_builder{
 				OrgId: proto.String("any"), CustomerId: proto.String("any"),
-			}))
+			}.Build()))
 			return err
 		}},
 	}
@@ -910,10 +910,10 @@ func TestRemoveMemberHandlerHappyPath(t *testing.T) {
 
 	if _, err := srv.RemoveMember(
 		ctxWithCustomer(ctx, admin),
-		connect.NewRequest(&orgsv1.RemoveMemberRequest{
+		connect.NewRequest(orgsv1.RemoveMemberRequest_builder{
 			OrgId:      proto.String(org.ID),
 			CustomerId: proto.String(memberID),
-		}),
+		}.Build()),
 	); err != nil {
 		t.Fatalf("RemoveMember: %v", err)
 	}
@@ -942,10 +942,10 @@ func TestRemoveMemberHandlerSelfRemovalRejected(t *testing.T) {
 
 	_, err = srv.RemoveMember(
 		ctxWithCustomer(ctx, admin),
-		connect.NewRequest(&orgsv1.RemoveMemberRequest{
+		connect.NewRequest(orgsv1.RemoveMemberRequest_builder{
 			OrgId:      proto.String(org.ID),
 			CustomerId: proto.String(adminID),
-		}),
+		}.Build()),
 	)
 	var ae *apperr.Error
 	if !errors.As(err, &ae) || ae.Code() != connect.CodeInvalidArgument {
@@ -956,7 +956,7 @@ func TestRemoveMemberHandlerSelfRemovalRejected(t *testing.T) {
 	}
 }
 
-// TestRemoveMemberHandlerNotFound pins ErrMemberNotFound → CodeNotFound when
+// TestRemoveMemberHandlerNotFound pins ErrMemberNotFound to CodeNotFound when
 // the admin tries to remove a customer who is not a member of the org.
 //
 // Note on ErrLastAdmin coverage: a sole-admin attempting to remove themself
@@ -987,10 +987,10 @@ func TestRemoveMemberHandlerNotFound(t *testing.T) {
 
 	_, err = srv.RemoveMember(
 		ctxWithCustomer(ctx, admin),
-		connect.NewRequest(&orgsv1.RemoveMemberRequest{
+		connect.NewRequest(orgsv1.RemoveMemberRequest_builder{
 			OrgId:      proto.String(org.ID),
 			CustomerId: proto.String(strangerID),
-		}),
+		}.Build()),
 	)
 	var ae *apperr.Error
 	if !errors.As(err, &ae) || ae.Code() != connect.CodeNotFound {
@@ -1014,7 +1014,7 @@ func newHandlerFixture(t *testing.T) *handlerFixture {
 	t.Helper()
 	db := testutil.SetupPostgres(t)
 	write := dbwrite.New(db.PgW)
-	svc := coreorgs.NewService(db.PgRO, db.PgW, nil) // publisher nil — handler tests don't need NATS round-trip
+	svc := coreorgs.NewService(db.PgRO, db.PgW, nil) // publisher nil: handler tests don't need NATS round-trip
 	ctx := context.Background()
 
 	adminID := xid.New().String()
@@ -1073,10 +1073,10 @@ func TestResendInviteHandler_HappyPath(t *testing.T) {
 	srv := orgshandler.NewServer(f.svc)
 	resp, err := srv.ResendInvite(
 		principalCtx(context.Background(), f.adminCustomer),
-		connect.NewRequest(&orgsv1.ResendInviteRequest{
+		connect.NewRequest(orgsv1.ResendInviteRequest_builder{
 			InvitationId: proto.String(f.invitationID),
 			OrgId:        proto.String(f.org.ID),
-		}),
+		}.Build()),
 	)
 	if err != nil {
 		t.Fatalf("ResendInvite: %v", err)
@@ -1090,7 +1090,7 @@ func TestResendInviteHandler_HappyPath(t *testing.T) {
 }
 
 // TestResendInviteHandler_SendLimitReturnsFailedPrecondition pins
-// ErrInviteSendLimit → FailedPrecondition/INVITATION_SEND_LIMIT. The cap is the
+// ErrInviteSendLimit to FailedPrecondition/INVITATION_SEND_LIMIT. The cap is the
 // only bound on mail to an invitee address, so the reason code is a contract
 // the FE keys off to explain why the button stopped working.
 func TestResendInviteHandler_SendLimitReturnsFailedPrecondition(t *testing.T) {
@@ -1101,10 +1101,10 @@ func TestResendInviteHandler_SendLimitReturnsFailedPrecondition(t *testing.T) {
 	srv := orgshandler.NewServer(f.svc)
 	ctx := principalCtx(context.Background(), f.adminCustomer)
 	req := func() *connect.Request[orgsv1.ResendInviteRequest] {
-		return connect.NewRequest(&orgsv1.ResendInviteRequest{
+		return connect.NewRequest(orgsv1.ResendInviteRequest_builder{
 			InvitationId: proto.String(f.invitationID),
 			OrgId:        proto.String(f.org.ID),
-		})
+		}.Build())
 	}
 
 	// The fixture's invitation was already sent once, so the window allows
@@ -1135,18 +1135,18 @@ func TestRevokeInviteHandler_HappyPath(t *testing.T) {
 	f := newHandlerFixture(t)
 	srv := orgshandler.NewServer(f.svc)
 	ctx := principalCtx(context.Background(), f.adminCustomer)
-	req := connect.NewRequest(&orgsv1.RevokeInviteRequest{
+	req := connect.NewRequest(orgsv1.RevokeInviteRequest_builder{
 		InvitationId: proto.String(f.invitationID),
 		OrgId:        proto.String(f.org.ID),
-	})
+	}.Build())
 
 	if _, err := srv.RevokeInvite(ctx, req); err != nil {
 		t.Fatalf("RevokeInvite: %v", err)
 	}
 
-	list, err := srv.ListInvitations(ctx, connect.NewRequest(&orgsv1.ListInvitationsRequest{
+	list, err := srv.ListInvitations(ctx, connect.NewRequest(orgsv1.ListInvitationsRequest_builder{
 		OrgId: proto.String(f.org.ID),
-	}))
+	}.Build()))
 	if err != nil {
 		t.Fatalf("ListInvitations: %v", err)
 	}
@@ -1161,7 +1161,7 @@ func TestRevokeInviteHandler_HappyPath(t *testing.T) {
 	}
 }
 
-// TestResendInviteHandler_UnknownReturnsNotFound pins ErrInviteNotFound →
+// TestResendInviteHandler_UnknownReturnsNotFound pins ErrInviteNotFound to
 // CodeNotFound mapping for a bogus invitation_id.
 func TestResendInviteHandler_UnknownReturnsNotFound(t *testing.T) {
 	if testing.Short() {
@@ -1171,10 +1171,10 @@ func TestResendInviteHandler_UnknownReturnsNotFound(t *testing.T) {
 	srv := orgshandler.NewServer(f.svc)
 	_, err := srv.ResendInvite(
 		principalCtx(context.Background(), f.adminCustomer),
-		connect.NewRequest(&orgsv1.ResendInviteRequest{
+		connect.NewRequest(orgsv1.ResendInviteRequest_builder{
 			InvitationId: proto.String(xid.New().String()),
 			OrgId:        proto.String(f.org.ID),
-		}),
+		}.Build()),
 	)
 	var ae *apperr.Error
 	if !errors.As(err, &ae) || ae.Code() != connect.CodeNotFound {
@@ -1210,10 +1210,10 @@ func TestResendInviteHandler_CrossOrgReturnsNotFound(t *testing.T) {
 	// Admin claims to act on otherOrg, but the invitation_id belongs to f.org.
 	_, err = srv.ResendInvite(
 		principalCtx(ctx, f.adminCustomer),
-		connect.NewRequest(&orgsv1.ResendInviteRequest{
+		connect.NewRequest(orgsv1.ResendInviteRequest_builder{
 			InvitationId: proto.String(f.invitationID),
 			OrgId:        proto.String(otherOrg.ID),
-		}),
+		}.Build()),
 	)
 	var ae *apperr.Error
 	if !errors.As(err, &ae) || ae.Code() != connect.CodeNotFound {
@@ -1225,7 +1225,7 @@ func TestResendInviteHandler_CrossOrgReturnsNotFound(t *testing.T) {
 }
 
 // TestResendInviteHandler_AcceptedReturnsFailedPrecondition pins
-// ErrInviteNotPending → CodeFailedPrecondition mapping.
+// ErrInviteNotPending to CodeFailedPrecondition mapping.
 func TestResendInviteHandler_AcceptedReturnsFailedPrecondition(t *testing.T) {
 	if testing.Short() {
 		t.Skip("integration test")
@@ -1246,10 +1246,10 @@ func TestResendInviteHandler_AcceptedReturnsFailedPrecondition(t *testing.T) {
 	srv := orgshandler.NewServer(f.svc)
 	_, err := srv.ResendInvite(
 		principalCtx(ctx, f.adminCustomer),
-		connect.NewRequest(&orgsv1.ResendInviteRequest{
+		connect.NewRequest(orgsv1.ResendInviteRequest_builder{
 			InvitationId: proto.String(f.invitationID),
 			OrgId:        proto.String(f.org.ID),
-		}),
+		}.Build()),
 	)
 	var ae *apperr.Error
 	if !errors.As(err, &ae) || ae.Code() != connect.CodeFailedPrecondition {

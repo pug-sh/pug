@@ -76,19 +76,17 @@ func TestSetGetRoundTripRedactsSecret(t *testing.T) {
 		Customer: &dbread.Customer{ID: customer.ID, Email: customer.Email},
 	})
 
-	_, err = srv.Set(ctxWithPrincipal, connect.NewRequest(&orgemailprovidersv1.SetRequest{
+	_, err = srv.Set(ctxWithPrincipal, connect.NewRequest(orgemailprovidersv1.SetRequest_builder{
 		OrgId:       strPtr(org.ID),
 		FromAddress: strPtr("ops@acme.com"),
 		ReplyTo:     strPtr("support@acme.com"),
-		Config: &orgemailprovidersv1.SetRequest_Resend{
-			Resend: &orgemailprovidersv1.ResendConfig{ApiKey: strPtr("sk_test_abcdef1234567890")},
-		},
-	}))
+		Resend:      orgemailprovidersv1.ResendConfig_builder{ApiKey: strPtr("sk_test_abcdef1234567890")}.Build(),
+	}.Build()))
 	if err != nil {
 		t.Fatalf("Set: %v", err)
 	}
 
-	got, err := srv.Get(ctxWithPrincipal, connect.NewRequest(&orgemailprovidersv1.GetRequest{OrgId: strPtr(org.ID)}))
+	got, err := srv.Get(ctxWithPrincipal, connect.NewRequest(orgemailprovidersv1.GetRequest_builder{OrgId: strPtr(org.ID)}.Build()))
 	if err != nil {
 		t.Fatalf("Get: %v", err)
 	}
@@ -146,7 +144,7 @@ func TestGetWithoutCipherReturnsFailedPrecondition(t *testing.T) {
 		AuthType: rpc.AuthTypeJWT,
 		Customer: &dbread.Customer{ID: customer.ID, Email: customer.Email},
 	})
-	_, err = srv.Get(ctxWithPrincipal, connect.NewRequest(&orgemailprovidersv1.GetRequest{OrgId: strPtr(org.ID)}))
+	_, err = srv.Get(ctxWithPrincipal, connect.NewRequest(orgemailprovidersv1.GetRequest_builder{OrgId: strPtr(org.ID)}.Build()))
 	if err == nil {
 		t.Fatal("expected FailedPrecondition when cipher unset")
 	}
@@ -195,7 +193,7 @@ func TestGetReturnsNotFoundWhenNoProvider(t *testing.T) {
 		AuthType: rpc.AuthTypeJWT,
 		Customer: &dbread.Customer{ID: customer.ID, Email: customer.Email},
 	})
-	_, err = srv.Get(ctxWithPrincipal, connect.NewRequest(&orgemailprovidersv1.GetRequest{OrgId: strPtr(org.ID)}))
+	_, err = srv.Get(ctxWithPrincipal, connect.NewRequest(orgemailprovidersv1.GetRequest_builder{OrgId: strPtr(org.ID)}.Build()))
 	if err == nil {
 		t.Fatal("expected NotFound when no provider configured")
 	}
@@ -249,13 +247,11 @@ func TestSetInvalidatesCache(t *testing.T) {
 	})
 
 	// First Set + populate cache via repo.Get.
-	if _, err := srv.Set(ctxWithPrincipal, connect.NewRequest(&orgemailprovidersv1.SetRequest{
+	if _, err := srv.Set(ctxWithPrincipal, connect.NewRequest(orgemailprovidersv1.SetRequest_builder{
 		OrgId:       strPtr(org.ID),
 		FromAddress: strPtr("ops@acme.com"),
-		Config: &orgemailprovidersv1.SetRequest_Resend{
-			Resend: &orgemailprovidersv1.ResendConfig{ApiKey: strPtr("sk_test_aaaaaaaaaaaaaaaa")},
-		},
-	})); err != nil {
+		Resend:      orgemailprovidersv1.ResendConfig_builder{ApiKey: strPtr("sk_test_aaaaaaaaaaaaaaaa")}.Build(),
+	}.Build())); err != nil {
 		t.Fatalf("first Set: %v", err)
 	}
 	first, err := repo.Get(ctx, org.ID)
@@ -269,13 +265,11 @@ func TestSetInvalidatesCache(t *testing.T) {
 
 	// Second Set rotates the secret; cache entry from the first lookup must
 	// not survive the upsert.
-	if _, err := srv.Set(ctxWithPrincipal, connect.NewRequest(&orgemailprovidersv1.SetRequest{
+	if _, err := srv.Set(ctxWithPrincipal, connect.NewRequest(orgemailprovidersv1.SetRequest_builder{
 		OrgId:       strPtr(org.ID),
 		FromAddress: strPtr("ops@acme.com"),
-		Config: &orgemailprovidersv1.SetRequest_Resend{
-			Resend: &orgemailprovidersv1.ResendConfig{ApiKey: strPtr("sk_test_bbbbbbbbbbbbbbbb")},
-		},
-	})); err != nil {
+		Resend:      orgemailprovidersv1.ResendConfig_builder{ApiKey: strPtr("sk_test_bbbbbbbbbbbbbbbb")}.Build(),
+	}.Build())); err != nil {
 		t.Fatalf("second Set: %v", err)
 	}
 
@@ -328,23 +322,21 @@ func TestSetGetRoundTripSMTP(t *testing.T) {
 		AuthType: rpc.AuthTypeJWT,
 		Customer: &dbread.Customer{ID: customer.ID, Email: customer.Email},
 	})
-	if _, err := srv.Set(ctxWithPrincipal, connect.NewRequest(&orgemailprovidersv1.SetRequest{
+	if _, err := srv.Set(ctxWithPrincipal, connect.NewRequest(orgemailprovidersv1.SetRequest_builder{
 		OrgId:       strPtr(org.ID),
 		FromAddress: strPtr("ops@acme.com"),
-		Config: &orgemailprovidersv1.SetRequest_Smtp{
-			Smtp: &orgemailprovidersv1.SMTPConfig{
-				Host:     strPtr("smtp.example.com"),
-				Port:     uint32Ptr(587),
-				Username: strPtr("postmaster"),
-				Password: strPtr("super-secret-pw"),
-				UseTls:   boolPtr(true),
-			},
-		},
-	})); err != nil {
+		Smtp: orgemailprovidersv1.SMTPConfig_builder{
+			Host:     strPtr("smtp.example.com"),
+			Port:     uint32Ptr(587),
+			Username: strPtr("postmaster"),
+			Password: strPtr("super-secret-pw"),
+			UseTls:   boolPtr(true),
+		}.Build(),
+	}.Build())); err != nil {
 		t.Fatalf("Set: %v", err)
 	}
 
-	got, err := srv.Get(ctxWithPrincipal, connect.NewRequest(&orgemailprovidersv1.GetRequest{OrgId: strPtr(org.ID)}))
+	got, err := srv.Get(ctxWithPrincipal, connect.NewRequest(orgemailprovidersv1.GetRequest_builder{OrgId: strPtr(org.ID)}.Build()))
 	if err != nil {
 		t.Fatalf("Get: %v", err)
 	}
@@ -403,17 +395,15 @@ func TestRemoveInvalidates(t *testing.T) {
 		Customer: &dbread.Customer{ID: adminCust.ID, Email: adminCust.Email},
 	})
 
-	if _, err := srv.Set(adminCtx, connect.NewRequest(&orgemailprovidersv1.SetRequest{
+	if _, err := srv.Set(adminCtx, connect.NewRequest(orgemailprovidersv1.SetRequest_builder{
 		OrgId:       strPtr(org.ID),
 		FromAddress: strPtr("ops@acme.com"),
-		Config: &orgemailprovidersv1.SetRequest_Resend{
-			Resend: &orgemailprovidersv1.ResendConfig{ApiKey: strPtr("sk_test_abcdef1234567890")},
-		},
-	})); err != nil {
+		Resend:      orgemailprovidersv1.ResendConfig_builder{ApiKey: strPtr("sk_test_abcdef1234567890")}.Build(),
+	}.Build())); err != nil {
 		t.Fatalf("Set: %v", err)
 	}
 
-	if _, err := srv.Remove(adminCtx, connect.NewRequest(&orgemailprovidersv1.RemoveRequest{OrgId: strPtr(org.ID)})); err != nil {
+	if _, err := srv.Remove(adminCtx, connect.NewRequest(orgemailprovidersv1.RemoveRequest_builder{OrgId: strPtr(org.ID)}.Build())); err != nil {
 		t.Fatalf("Remove: %v", err)
 	}
 	entry, err := repo.Get(ctx, org.ID)
@@ -462,10 +452,10 @@ func TestSendTestWithoutMailerReturnsFailedPrecondition(t *testing.T) {
 		AuthType: rpc.AuthTypeJWT,
 		Customer: &dbread.Customer{ID: customer.ID, Email: customer.Email},
 	})
-	_, err = srv.SendTest(ctxWithPrincipal, connect.NewRequest(&orgemailprovidersv1.SendTestRequest{
+	_, err = srv.SendTest(ctxWithPrincipal, connect.NewRequest(orgemailprovidersv1.SendTestRequest_builder{
 		OrgId:     strPtr(org.ID),
 		Recipient: strPtr(customer.Email),
-	}))
+	}.Build()))
 	if err == nil {
 		t.Fatal("expected FailedPrecondition when mailer unset")
 	}
@@ -523,10 +513,10 @@ func TestSendTestRejectsForeignRecipient(t *testing.T) {
 		AuthType: rpc.AuthTypeJWT,
 		Customer: &dbread.Customer{ID: customer.ID, Email: customer.Email},
 	})
-	_, err = srv.SendTest(ctxWithPrincipal, connect.NewRequest(&orgemailprovidersv1.SendTestRequest{
+	_, err = srv.SendTest(ctxWithPrincipal, connect.NewRequest(orgemailprovidersv1.SendTestRequest_builder{
 		OrgId:     strPtr(org.ID),
 		Recipient: strPtr("someone-else@evil.example"),
-	}))
+	}.Build()))
 	if err == nil {
 		t.Fatal("expected PermissionDenied for non-admin recipient")
 	}
@@ -589,9 +579,9 @@ func TestSendTestSurfacesProviderError(t *testing.T) {
 		Customer: &dbread.Customer{ID: customer.ID, Email: customer.Email},
 	})
 
-	resp, err := srv.SendTest(ctxWithPrincipal, connect.NewRequest(&orgemailprovidersv1.SendTestRequest{
+	resp, err := srv.SendTest(ctxWithPrincipal, connect.NewRequest(orgemailprovidersv1.SendTestRequest_builder{
 		OrgId: strPtr(org.ID), Recipient: strPtr(customer.Email),
-	}))
+	}.Build()))
 	if err != nil {
 		t.Fatalf("SendTest: %v", err)
 	}
@@ -671,9 +661,9 @@ func TestSendTestHappyPath(t *testing.T) {
 		Customer: &dbread.Customer{ID: customer.ID, Email: customer.Email},
 	})
 
-	resp, err := srv.SendTest(ctxWithPrincipal, connect.NewRequest(&orgemailprovidersv1.SendTestRequest{
+	resp, err := srv.SendTest(ctxWithPrincipal, connect.NewRequest(orgemailprovidersv1.SendTestRequest_builder{
 		OrgId: strPtr(org.ID), Recipient: strPtr(customer.Email),
-	}))
+	}.Build()))
 	if err != nil {
 		t.Fatalf("SendTest: %v", err)
 	}
@@ -736,9 +726,9 @@ func TestSendTestUsesFreshIdempotencyKeyPerAttempt(t *testing.T) {
 		AuthType: rpc.AuthTypeJWT,
 		Customer: &dbread.Customer{ID: customer.ID, Email: customer.Email},
 	})
-	req := connect.NewRequest(&orgemailprovidersv1.SendTestRequest{
+	req := connect.NewRequest(orgemailprovidersv1.SendTestRequest_builder{
 		OrgId: strPtr(org.ID), Recipient: strPtr(customer.Email),
-	})
+	}.Build())
 
 	if _, err := srv.SendTest(ctxWithPrincipal, req); err != nil {
 		t.Fatalf("first SendTest: %v", err)
@@ -761,8 +751,8 @@ func TestSendTestUsesFreshIdempotencyKeyPerAttempt(t *testing.T) {
 }
 
 // TestSetReturnsInternalOnInvalidateFailure pins the load-bearing-Invalidate
-// contract. With the bracketed Invalidate→Upsert→Invalidate ordering, a
-// Redis failure on the FIRST invalidate aborts before the Upsert runs —
+// contract. With the bracketed Invalidate, Upsert, Invalidate ordering, a
+// Redis failure on the FIRST invalidate aborts before the Upsert runs:
 // the DB stays unchanged and the admin gets CodeInternal so they retry.
 // Without bracketing, a Redis hiccup after a successful Upsert would leave
 // stale ciphertext serving real email sends for the cache TTL window.
@@ -810,13 +800,11 @@ func TestSetReturnsInternalOnInvalidateFailure(t *testing.T) {
 		AuthType: rpc.AuthTypeJWT,
 		Customer: &dbread.Customer{ID: customer.ID, Email: customer.Email},
 	})
-	_, err = srv.Set(ctxWithPrincipal, connect.NewRequest(&orgemailprovidersv1.SetRequest{
+	_, err = srv.Set(ctxWithPrincipal, connect.NewRequest(orgemailprovidersv1.SetRequest_builder{
 		OrgId:       strPtr(org.ID),
 		FromAddress: strPtr("ops@acme.com"),
-		Config: &orgemailprovidersv1.SetRequest_Resend{
-			Resend: &orgemailprovidersv1.ResendConfig{ApiKey: strPtr("sk_test_abcdef1234567890")},
-		},
-	}))
+		Resend:      orgemailprovidersv1.ResendConfig_builder{ApiKey: strPtr("sk_test_abcdef1234567890")}.Build(),
+	}.Build()))
 	if err == nil {
 		t.Fatal("expected Set to fail when Invalidate cannot reach cache")
 	}
@@ -826,7 +814,7 @@ func TestSetReturnsInternalOnInvalidateFailure(t *testing.T) {
 
 	// Sanity: with bracketed invalidate ordering, the first Invalidate fails
 	// before the Upsert runs, so no row should exist. This pins the
-	// atomic-ish "no DB write without a successful invalidate" contract —
+	// atomic-ish "no DB write without a successful invalidate" contract:
 	// a regression that moved Upsert before Invalidate would leave a row
 	// behind here.
 	if _, err := read.GetOrgEmailProvider(ctx, org.ID); err == nil {

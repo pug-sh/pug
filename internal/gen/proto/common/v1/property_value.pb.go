@@ -13,7 +13,6 @@ import (
 	durationpb "google.golang.org/protobuf/types/known/durationpb"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
-	sync "sync"
 	unsafe "unsafe"
 )
 
@@ -35,18 +34,10 @@ const (
 // events worker older than the case, behind a newer server, sends the whole
 // batch to the DLQ. So SDKs must not send a case their deployment predates.
 type PropertyValue struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Types that are valid to be assigned to Value:
-	//
-	//	*PropertyValue_StringValue
-	//	*PropertyValue_IntValue
-	//	*PropertyValue_DoubleValue
-	//	*PropertyValue_BoolValue
-	//	*PropertyValue_TimestampValue
-	//	*PropertyValue_DurationValue
-	Value         isPropertyValue_Value `protobuf_oneof:"value"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state            protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Value isPropertyValue_Value  `protobuf_oneof:"value"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *PropertyValue) Reset() {
@@ -74,21 +65,9 @@ func (x *PropertyValue) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use PropertyValue.ProtoReflect.Descriptor instead.
-func (*PropertyValue) Descriptor() ([]byte, []int) {
-	return file_common_v1_property_value_proto_rawDescGZIP(), []int{0}
-}
-
-func (x *PropertyValue) GetValue() isPropertyValue_Value {
-	if x != nil {
-		return x.Value
-	}
-	return nil
-}
-
 func (x *PropertyValue) GetStringValue() string {
 	if x != nil {
-		if x, ok := x.Value.(*PropertyValue_StringValue); ok {
+		if x, ok := x.xxx_hidden_Value.(*propertyValue_StringValue); ok {
 			return x.StringValue
 		}
 	}
@@ -97,7 +76,7 @@ func (x *PropertyValue) GetStringValue() string {
 
 func (x *PropertyValue) GetIntValue() int64 {
 	if x != nil {
-		if x, ok := x.Value.(*PropertyValue_IntValue); ok {
+		if x, ok := x.xxx_hidden_Value.(*propertyValue_IntValue); ok {
 			return x.IntValue
 		}
 	}
@@ -106,7 +85,7 @@ func (x *PropertyValue) GetIntValue() int64 {
 
 func (x *PropertyValue) GetDoubleValue() float64 {
 	if x != nil {
-		if x, ok := x.Value.(*PropertyValue_DoubleValue); ok {
+		if x, ok := x.xxx_hidden_Value.(*propertyValue_DoubleValue); ok {
 			return x.DoubleValue
 		}
 	}
@@ -115,7 +94,7 @@ func (x *PropertyValue) GetDoubleValue() float64 {
 
 func (x *PropertyValue) GetBoolValue() bool {
 	if x != nil {
-		if x, ok := x.Value.(*PropertyValue_BoolValue); ok {
+		if x, ok := x.xxx_hidden_Value.(*propertyValue_BoolValue); ok {
 			return x.BoolValue
 		}
 	}
@@ -124,7 +103,7 @@ func (x *PropertyValue) GetBoolValue() bool {
 
 func (x *PropertyValue) GetTimestampValue() *timestamppb.Timestamp {
 	if x != nil {
-		if x, ok := x.Value.(*PropertyValue_TimestampValue); ok {
+		if x, ok := x.xxx_hidden_Value.(*propertyValue_TimestampValue); ok {
 			return x.TimestampValue
 		}
 	}
@@ -133,76 +112,299 @@ func (x *PropertyValue) GetTimestampValue() *timestamppb.Timestamp {
 
 func (x *PropertyValue) GetDurationValue() *durationpb.Duration {
 	if x != nil {
-		if x, ok := x.Value.(*PropertyValue_DurationValue); ok {
+		if x, ok := x.xxx_hidden_Value.(*propertyValue_DurationValue); ok {
 			return x.DurationValue
 		}
 	}
 	return nil
 }
 
-type isPropertyValue_Value interface {
-	isPropertyValue_Value()
+func (x *PropertyValue) SetStringValue(v string) {
+	x.xxx_hidden_Value = &propertyValue_StringValue{v}
 }
 
-type PropertyValue_StringValue struct {
+func (x *PropertyValue) SetIntValue(v int64) {
+	x.xxx_hidden_Value = &propertyValue_IntValue{v}
+}
+
+func (x *PropertyValue) SetDoubleValue(v float64) {
+	x.xxx_hidden_Value = &propertyValue_DoubleValue{v}
+}
+
+func (x *PropertyValue) SetBoolValue(v bool) {
+	x.xxx_hidden_Value = &propertyValue_BoolValue{v}
+}
+
+func (x *PropertyValue) SetTimestampValue(v *timestamppb.Timestamp) {
+	if v == nil {
+		x.xxx_hidden_Value = nil
+		return
+	}
+	x.xxx_hidden_Value = &propertyValue_TimestampValue{v}
+}
+
+func (x *PropertyValue) SetDurationValue(v *durationpb.Duration) {
+	if v == nil {
+		x.xxx_hidden_Value = nil
+		return
+	}
+	x.xxx_hidden_Value = &propertyValue_DurationValue{v}
+}
+
+func (x *PropertyValue) HasValue() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Value != nil
+}
+
+func (x *PropertyValue) HasStringValue() bool {
+	if x == nil {
+		return false
+	}
+	_, ok := x.xxx_hidden_Value.(*propertyValue_StringValue)
+	return ok
+}
+
+func (x *PropertyValue) HasIntValue() bool {
+	if x == nil {
+		return false
+	}
+	_, ok := x.xxx_hidden_Value.(*propertyValue_IntValue)
+	return ok
+}
+
+func (x *PropertyValue) HasDoubleValue() bool {
+	if x == nil {
+		return false
+	}
+	_, ok := x.xxx_hidden_Value.(*propertyValue_DoubleValue)
+	return ok
+}
+
+func (x *PropertyValue) HasBoolValue() bool {
+	if x == nil {
+		return false
+	}
+	_, ok := x.xxx_hidden_Value.(*propertyValue_BoolValue)
+	return ok
+}
+
+func (x *PropertyValue) HasTimestampValue() bool {
+	if x == nil {
+		return false
+	}
+	_, ok := x.xxx_hidden_Value.(*propertyValue_TimestampValue)
+	return ok
+}
+
+func (x *PropertyValue) HasDurationValue() bool {
+	if x == nil {
+		return false
+	}
+	_, ok := x.xxx_hidden_Value.(*propertyValue_DurationValue)
+	return ok
+}
+
+func (x *PropertyValue) ClearValue() {
+	x.xxx_hidden_Value = nil
+}
+
+func (x *PropertyValue) ClearStringValue() {
+	if _, ok := x.xxx_hidden_Value.(*propertyValue_StringValue); ok {
+		x.xxx_hidden_Value = nil
+	}
+}
+
+func (x *PropertyValue) ClearIntValue() {
+	if _, ok := x.xxx_hidden_Value.(*propertyValue_IntValue); ok {
+		x.xxx_hidden_Value = nil
+	}
+}
+
+func (x *PropertyValue) ClearDoubleValue() {
+	if _, ok := x.xxx_hidden_Value.(*propertyValue_DoubleValue); ok {
+		x.xxx_hidden_Value = nil
+	}
+}
+
+func (x *PropertyValue) ClearBoolValue() {
+	if _, ok := x.xxx_hidden_Value.(*propertyValue_BoolValue); ok {
+		x.xxx_hidden_Value = nil
+	}
+}
+
+func (x *PropertyValue) ClearTimestampValue() {
+	if _, ok := x.xxx_hidden_Value.(*propertyValue_TimestampValue); ok {
+		x.xxx_hidden_Value = nil
+	}
+}
+
+func (x *PropertyValue) ClearDurationValue() {
+	if _, ok := x.xxx_hidden_Value.(*propertyValue_DurationValue); ok {
+		x.xxx_hidden_Value = nil
+	}
+}
+
+const PropertyValue_Value_not_set_case case_PropertyValue_Value = 0
+const PropertyValue_StringValue_case case_PropertyValue_Value = 1
+const PropertyValue_IntValue_case case_PropertyValue_Value = 2
+const PropertyValue_DoubleValue_case case_PropertyValue_Value = 3
+const PropertyValue_BoolValue_case case_PropertyValue_Value = 4
+const PropertyValue_TimestampValue_case case_PropertyValue_Value = 5
+const PropertyValue_DurationValue_case case_PropertyValue_Value = 6
+
+func (x *PropertyValue) WhichValue() case_PropertyValue_Value {
+	if x == nil {
+		return PropertyValue_Value_not_set_case
+	}
+	switch x.xxx_hidden_Value.(type) {
+	case *propertyValue_StringValue:
+		return PropertyValue_StringValue_case
+	case *propertyValue_IntValue:
+		return PropertyValue_IntValue_case
+	case *propertyValue_DoubleValue:
+		return PropertyValue_DoubleValue_case
+	case *propertyValue_BoolValue:
+		return PropertyValue_BoolValue_case
+	case *propertyValue_TimestampValue:
+		return PropertyValue_TimestampValue_case
+	case *propertyValue_DurationValue:
+		return PropertyValue_DurationValue_case
+	default:
+		return PropertyValue_Value_not_set_case
+	}
+}
+
+type PropertyValue_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// Fields of oneof xxx_hidden_Value:
 	// Cap property string values at 1024 Unicode codepoints. Large blobs
 	// (logs, raw payloads, serialized JSON) should be hashed or referenced
 	// upstream rather than embedded as a property value. Note: max_len
-	// counts codepoints, not bytes — multi-byte UTF-8 (emoji, CJK) can
+	// counts codepoints, not bytes; multi-byte UTF-8 (emoji, CJK) can
 	// exceed 1 KiB on the wire at this limit. Switch to max_bytes if a
 	// hard byte cap is required. An event with a longer value is dropped
 	// as invalid_event, not truncated.
 	//
 	// Empty-string note: the filter expression cannot distinguish a
-	// custom_properties value of "" from an absent key — both project to ''
+	// custom_properties value of "" from an absent key; both project to ''
+	// in propertyExpr (filters.go), so EQUALS '' and IS_NOT_SET match
+	// identically. If the empty case is meaningful, encode it differently
+	// (e.g. a sentinel value) on the producer side.
+	StringValue *string
+	IntValue    *int64
+	DoubleValue *float64
+	BoolValue   *bool
+	// Stored as a DateTime64(3) Variant slot. Sub-millisecond precision is
+	// truncated by ClickHouse on insert to match the slot's precision; no
+	// Go-side truncation is performed in the worker.
+	TimestampValue *timestamppb.Timestamp
+	// Stored as seconds in the Float64 Variant slot, like double_value, so
+	// SUM, AVG and numeric filters work on it.
+	DurationValue *durationpb.Duration
+	// -- end of xxx_hidden_Value
+}
+
+func (b0 PropertyValue_builder) Build() *PropertyValue {
+	m0 := &PropertyValue{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.StringValue != nil {
+		x.xxx_hidden_Value = &propertyValue_StringValue{*b.StringValue}
+	}
+	if b.IntValue != nil {
+		x.xxx_hidden_Value = &propertyValue_IntValue{*b.IntValue}
+	}
+	if b.DoubleValue != nil {
+		x.xxx_hidden_Value = &propertyValue_DoubleValue{*b.DoubleValue}
+	}
+	if b.BoolValue != nil {
+		x.xxx_hidden_Value = &propertyValue_BoolValue{*b.BoolValue}
+	}
+	if b.TimestampValue != nil {
+		x.xxx_hidden_Value = &propertyValue_TimestampValue{b.TimestampValue}
+	}
+	if b.DurationValue != nil {
+		x.xxx_hidden_Value = &propertyValue_DurationValue{b.DurationValue}
+	}
+	return m0
+}
+
+type case_PropertyValue_Value protoreflect.FieldNumber
+
+func (x case_PropertyValue_Value) String() string {
+	md := file_common_v1_property_value_proto_msgTypes[0].Descriptor()
+	if x == 0 {
+		return "not set"
+	}
+	return protoimpl.X.MessageFieldStringOf(md, protoreflect.FieldNumber(x))
+}
+
+type isPropertyValue_Value interface {
+	isPropertyValue_Value()
+}
+
+type propertyValue_StringValue struct {
+	// Cap property string values at 1024 Unicode codepoints. Large blobs
+	// (logs, raw payloads, serialized JSON) should be hashed or referenced
+	// upstream rather than embedded as a property value. Note: max_len
+	// counts codepoints, not bytes; multi-byte UTF-8 (emoji, CJK) can
+	// exceed 1 KiB on the wire at this limit. Switch to max_bytes if a
+	// hard byte cap is required. An event with a longer value is dropped
+	// as invalid_event, not truncated.
+	//
+	// Empty-string note: the filter expression cannot distinguish a
+	// custom_properties value of "" from an absent key; both project to ''
 	// in propertyExpr (filters.go), so EQUALS '' and IS_NOT_SET match
 	// identically. If the empty case is meaningful, encode it differently
 	// (e.g. a sentinel value) on the producer side.
 	StringValue string `protobuf:"bytes,1,opt,name=string_value,json=stringValue,oneof"`
 }
 
-type PropertyValue_IntValue struct {
+type propertyValue_IntValue struct {
 	IntValue int64 `protobuf:"varint,2,opt,name=int_value,json=intValue,oneof"`
 }
 
-type PropertyValue_DoubleValue struct {
+type propertyValue_DoubleValue struct {
 	DoubleValue float64 `protobuf:"fixed64,3,opt,name=double_value,json=doubleValue,oneof"`
 }
 
-type PropertyValue_BoolValue struct {
+type propertyValue_BoolValue struct {
 	BoolValue bool `protobuf:"varint,4,opt,name=bool_value,json=boolValue,oneof"`
 }
 
-type PropertyValue_TimestampValue struct {
+type propertyValue_TimestampValue struct {
 	// Stored as a DateTime64(3) Variant slot. Sub-millisecond precision is
 	// truncated by ClickHouse on insert to match the slot's precision; no
 	// Go-side truncation is performed in the worker.
 	TimestampValue *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=timestamp_value,json=timestampValue,oneof"`
 }
 
-type PropertyValue_DurationValue struct {
+type propertyValue_DurationValue struct {
 	// Stored as seconds in the Float64 Variant slot, like double_value, so
 	// SUM, AVG and numeric filters work on it.
 	DurationValue *durationpb.Duration `protobuf:"bytes,6,opt,name=duration_value,json=durationValue,oneof"`
 }
 
-func (*PropertyValue_StringValue) isPropertyValue_Value() {}
+func (*propertyValue_StringValue) isPropertyValue_Value() {}
 
-func (*PropertyValue_IntValue) isPropertyValue_Value() {}
+func (*propertyValue_IntValue) isPropertyValue_Value() {}
 
-func (*PropertyValue_DoubleValue) isPropertyValue_Value() {}
+func (*propertyValue_DoubleValue) isPropertyValue_Value() {}
 
-func (*PropertyValue_BoolValue) isPropertyValue_Value() {}
+func (*propertyValue_BoolValue) isPropertyValue_Value() {}
 
-func (*PropertyValue_TimestampValue) isPropertyValue_Value() {}
+func (*propertyValue_TimestampValue) isPropertyValue_Value() {}
 
-func (*PropertyValue_DurationValue) isPropertyValue_Value() {}
+func (*propertyValue_DurationValue) isPropertyValue_Value() {}
 
 var File_common_v1_property_value_proto protoreflect.FileDescriptor
 
 const file_common_v1_property_value_proto_rawDesc = "" +
 	"\n" +
-	"\x1ecommon/v1/property_value.proto\x12\tcommon.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xc7\x02\n" +
+	"\x1ecommon/v1/property_value.proto\x12\tcommon.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xc9\x02\n" +
 	"\rPropertyValue\x12-\n" +
 	"\fstring_value\x18\x01 \x01(\tB\b\xbaH\x05r\x03\x18\x80\bH\x00R\vstringValue\x12\x1d\n" +
 	"\tint_value\x18\x02 \x01(\x03H\x00R\bintValue\x12,\n" +
@@ -211,19 +413,7 @@ const file_common_v1_property_value_proto_rawDesc = "" +
 	"bool_value\x18\x04 \x01(\bH\x00R\tboolValue\x12E\n" +
 	"\x0ftimestamp_value\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampH\x00R\x0etimestampValue\x12B\n" +
 	"\x0eduration_value\x18\x06 \x01(\v2\x19.google.protobuf.DurationH\x00R\rdurationValueB\x0e\n" +
-	"\x05value\x12\x05\xbaH\x02\b\x01B=Z;github.com/pug-sh/pug/internal/gen/proto/common/v1;commonv1b\beditionsp\xe8\a"
-
-var (
-	file_common_v1_property_value_proto_rawDescOnce sync.Once
-	file_common_v1_property_value_proto_rawDescData []byte
-)
-
-func file_common_v1_property_value_proto_rawDescGZIP() []byte {
-	file_common_v1_property_value_proto_rawDescOnce.Do(func() {
-		file_common_v1_property_value_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_common_v1_property_value_proto_rawDesc), len(file_common_v1_property_value_proto_rawDesc)))
-	})
-	return file_common_v1_property_value_proto_rawDescData
-}
+	"\x05value\x12\x05\xbaH\x02\b\x01X\x02BGZ;github.com/pug-sh/pug/internal/gen/proto/common/v1;commonv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_common_v1_property_value_proto_msgTypes = make([]protoimpl.MessageInfo, 1)
 var file_common_v1_property_value_proto_goTypes = []any{
@@ -247,12 +437,12 @@ func file_common_v1_property_value_proto_init() {
 		return
 	}
 	file_common_v1_property_value_proto_msgTypes[0].OneofWrappers = []any{
-		(*PropertyValue_StringValue)(nil),
-		(*PropertyValue_IntValue)(nil),
-		(*PropertyValue_DoubleValue)(nil),
-		(*PropertyValue_BoolValue)(nil),
-		(*PropertyValue_TimestampValue)(nil),
-		(*PropertyValue_DurationValue)(nil),
+		(*propertyValue_StringValue)(nil),
+		(*propertyValue_IntValue)(nil),
+		(*propertyValue_DoubleValue)(nil),
+		(*propertyValue_BoolValue)(nil),
+		(*propertyValue_TimestampValue)(nil),
+		(*propertyValue_DurationValue)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{

@@ -11,7 +11,6 @@ import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
-	sync "sync"
 	unsafe "unsafe"
 )
 
@@ -23,17 +22,13 @@ const (
 )
 
 type EmailJob struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Types that are valid to be assigned to Payload:
-	//
-	//	*EmailJob_OrgMemberInvite
-	//	*EmailJob_MagicLink
-	Payload isEmailJob_Payload `protobuf_oneof:"payload"`
-	// Identifies one send attempt (the email_action_tokens row id) and is the
-	// provider idempotency key: fresh per issuance, stable across NATS retries.
-	DispatchId    *string `protobuf:"bytes,6,opt,name=dispatch_id,json=dispatchId" json:"dispatch_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Payload     isEmailJob_Payload     `protobuf_oneof:"payload"`
+	xxx_hidden_DispatchId  *string                `protobuf:"bytes,6,opt,name=dispatch_id,json=dispatchId"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *EmailJob) Reset() {
@@ -61,21 +56,9 @@ func (x *EmailJob) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use EmailJob.ProtoReflect.Descriptor instead.
-func (*EmailJob) Descriptor() ([]byte, []int) {
-	return file_workers_email_v1_email_proto_rawDescGZIP(), []int{0}
-}
-
-func (x *EmailJob) GetPayload() isEmailJob_Payload {
-	if x != nil {
-		return x.Payload
-	}
-	return nil
-}
-
 func (x *EmailJob) GetOrgMemberInvite() *OrgMemberInvitePayload {
 	if x != nil {
-		if x, ok := x.Payload.(*EmailJob_OrgMemberInvite); ok {
+		if x, ok := x.xxx_hidden_Payload.(*emailJob_OrgMemberInvite); ok {
 			return x.OrgMemberInvite
 		}
 	}
@@ -84,7 +67,7 @@ func (x *EmailJob) GetOrgMemberInvite() *OrgMemberInvitePayload {
 
 func (x *EmailJob) GetMagicLink() *MagicLinkPayload {
 	if x != nil {
-		if x, ok := x.Payload.(*EmailJob_MagicLink); ok {
+		if x, ok := x.xxx_hidden_Payload.(*emailJob_MagicLink); ok {
 			return x.MagicLink
 		}
 	}
@@ -92,35 +75,169 @@ func (x *EmailJob) GetMagicLink() *MagicLinkPayload {
 }
 
 func (x *EmailJob) GetDispatchId() string {
-	if x != nil && x.DispatchId != nil {
-		return *x.DispatchId
+	if x != nil {
+		if x.xxx_hidden_DispatchId != nil {
+			return *x.xxx_hidden_DispatchId
+		}
+		return ""
 	}
 	return ""
+}
+
+func (x *EmailJob) SetOrgMemberInvite(v *OrgMemberInvitePayload) {
+	if v == nil {
+		x.xxx_hidden_Payload = nil
+		return
+	}
+	x.xxx_hidden_Payload = &emailJob_OrgMemberInvite{v}
+}
+
+func (x *EmailJob) SetMagicLink(v *MagicLinkPayload) {
+	if v == nil {
+		x.xxx_hidden_Payload = nil
+		return
+	}
+	x.xxx_hidden_Payload = &emailJob_MagicLink{v}
+}
+
+func (x *EmailJob) SetDispatchId(v string) {
+	x.xxx_hidden_DispatchId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *EmailJob) HasPayload() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Payload != nil
+}
+
+func (x *EmailJob) HasOrgMemberInvite() bool {
+	if x == nil {
+		return false
+	}
+	_, ok := x.xxx_hidden_Payload.(*emailJob_OrgMemberInvite)
+	return ok
+}
+
+func (x *EmailJob) HasMagicLink() bool {
+	if x == nil {
+		return false
+	}
+	_, ok := x.xxx_hidden_Payload.(*emailJob_MagicLink)
+	return ok
+}
+
+func (x *EmailJob) HasDispatchId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *EmailJob) ClearPayload() {
+	x.xxx_hidden_Payload = nil
+}
+
+func (x *EmailJob) ClearOrgMemberInvite() {
+	if _, ok := x.xxx_hidden_Payload.(*emailJob_OrgMemberInvite); ok {
+		x.xxx_hidden_Payload = nil
+	}
+}
+
+func (x *EmailJob) ClearMagicLink() {
+	if _, ok := x.xxx_hidden_Payload.(*emailJob_MagicLink); ok {
+		x.xxx_hidden_Payload = nil
+	}
+}
+
+func (x *EmailJob) ClearDispatchId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_DispatchId = nil
+}
+
+const EmailJob_Payload_not_set_case case_EmailJob_Payload = 0
+const EmailJob_OrgMemberInvite_case case_EmailJob_Payload = 3
+const EmailJob_MagicLink_case case_EmailJob_Payload = 5
+
+func (x *EmailJob) WhichPayload() case_EmailJob_Payload {
+	if x == nil {
+		return EmailJob_Payload_not_set_case
+	}
+	switch x.xxx_hidden_Payload.(type) {
+	case *emailJob_OrgMemberInvite:
+		return EmailJob_OrgMemberInvite_case
+	case *emailJob_MagicLink:
+		return EmailJob_MagicLink_case
+	default:
+		return EmailJob_Payload_not_set_case
+	}
+}
+
+type EmailJob_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// Fields of oneof xxx_hidden_Payload:
+	OrgMemberInvite *OrgMemberInvitePayload
+	MagicLink       *MagicLinkPayload
+	// -- end of xxx_hidden_Payload
+	// Identifies one send attempt (the email_action_tokens row id) and is the
+	// provider idempotency key: fresh per issuance, stable across NATS retries.
+	DispatchId *string
+}
+
+func (b0 EmailJob_builder) Build() *EmailJob {
+	m0 := &EmailJob{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.OrgMemberInvite != nil {
+		x.xxx_hidden_Payload = &emailJob_OrgMemberInvite{b.OrgMemberInvite}
+	}
+	if b.MagicLink != nil {
+		x.xxx_hidden_Payload = &emailJob_MagicLink{b.MagicLink}
+	}
+	if b.DispatchId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_DispatchId = b.DispatchId
+	}
+	return m0
+}
+
+type case_EmailJob_Payload protoreflect.FieldNumber
+
+func (x case_EmailJob_Payload) String() string {
+	md := file_workers_email_v1_email_proto_msgTypes[0].Descriptor()
+	if x == 0 {
+		return "not set"
+	}
+	return protoimpl.X.MessageFieldStringOf(md, protoreflect.FieldNumber(x))
 }
 
 type isEmailJob_Payload interface {
 	isEmailJob_Payload()
 }
 
-type EmailJob_OrgMemberInvite struct {
+type emailJob_OrgMemberInvite struct {
 	OrgMemberInvite *OrgMemberInvitePayload `protobuf:"bytes,3,opt,name=org_member_invite,json=orgMemberInvite,oneof"`
 }
 
-type EmailJob_MagicLink struct {
+type emailJob_MagicLink struct {
 	MagicLink *MagicLinkPayload `protobuf:"bytes,5,opt,name=magic_link,json=magicLink,oneof"`
 }
 
-func (*EmailJob_OrgMemberInvite) isEmailJob_Payload() {}
+func (*emailJob_OrgMemberInvite) isEmailJob_Payload() {}
 
-func (*EmailJob_MagicLink) isEmailJob_Payload() {}
+func (*emailJob_MagicLink) isEmailJob_Payload() {}
 
 type OrgMemberInvitePayload struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Email         *string                `protobuf:"bytes,1,opt,name=email" json:"email,omitempty"`
-	InvitationId  *string                `protobuf:"bytes,2,opt,name=invitation_id,json=invitationId" json:"invitation_id,omitempty"`
-	Token         *string                `protobuf:"bytes,3,opt,name=token" json:"token,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                   protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Email        *string                `protobuf:"bytes,1,opt,name=email"`
+	xxx_hidden_InvitationId *string                `protobuf:"bytes,2,opt,name=invitation_id,json=invitationId"`
+	xxx_hidden_Token        *string                `protobuf:"bytes,3,opt,name=token"`
+	XXX_raceDetectHookData  protoimpl.RaceDetectHookData
+	XXX_presence            [1]uint32
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
 }
 
 func (x *OrgMemberInvitePayload) Reset() {
@@ -148,38 +265,122 @@ func (x *OrgMemberInvitePayload) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use OrgMemberInvitePayload.ProtoReflect.Descriptor instead.
-func (*OrgMemberInvitePayload) Descriptor() ([]byte, []int) {
-	return file_workers_email_v1_email_proto_rawDescGZIP(), []int{1}
-}
-
 func (x *OrgMemberInvitePayload) GetEmail() string {
-	if x != nil && x.Email != nil {
-		return *x.Email
+	if x != nil {
+		if x.xxx_hidden_Email != nil {
+			return *x.xxx_hidden_Email
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *OrgMemberInvitePayload) GetInvitationId() string {
-	if x != nil && x.InvitationId != nil {
-		return *x.InvitationId
+	if x != nil {
+		if x.xxx_hidden_InvitationId != nil {
+			return *x.xxx_hidden_InvitationId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *OrgMemberInvitePayload) GetToken() string {
-	if x != nil && x.Token != nil {
-		return *x.Token
+	if x != nil {
+		if x.xxx_hidden_Token != nil {
+			return *x.xxx_hidden_Token
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *OrgMemberInvitePayload) SetEmail(v string) {
+	x.xxx_hidden_Email = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
+}
+
+func (x *OrgMemberInvitePayload) SetInvitationId(v string) {
+	x.xxx_hidden_InvitationId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+}
+
+func (x *OrgMemberInvitePayload) SetToken(v string) {
+	x.xxx_hidden_Token = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 3)
+}
+
+func (x *OrgMemberInvitePayload) HasEmail() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *OrgMemberInvitePayload) HasInvitationId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *OrgMemberInvitePayload) HasToken() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *OrgMemberInvitePayload) ClearEmail() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Email = nil
+}
+
+func (x *OrgMemberInvitePayload) ClearInvitationId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_InvitationId = nil
+}
+
+func (x *OrgMemberInvitePayload) ClearToken() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_Token = nil
+}
+
+type OrgMemberInvitePayload_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Email        *string
+	InvitationId *string
+	Token        *string
+}
+
+func (b0 OrgMemberInvitePayload_builder) Build() *OrgMemberInvitePayload {
+	m0 := &OrgMemberInvitePayload{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Email != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
+		x.xxx_hidden_Email = b.Email
+	}
+	if b.InvitationId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
+		x.xxx_hidden_InvitationId = b.InvitationId
+	}
+	if b.Token != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 3)
+		x.xxx_hidden_Token = b.Token
+	}
+	return m0
+}
+
 type MagicLinkPayload struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Email         *string                `protobuf:"bytes,1,opt,name=email" json:"email,omitempty"`
-	Token         *string                `protobuf:"bytes,2,opt,name=token" json:"token,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Email       *string                `protobuf:"bytes,1,opt,name=email"`
+	xxx_hidden_Token       *string                `protobuf:"bytes,2,opt,name=token"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *MagicLinkPayload) Reset() {
@@ -207,30 +408,87 @@ func (x *MagicLinkPayload) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use MagicLinkPayload.ProtoReflect.Descriptor instead.
-func (*MagicLinkPayload) Descriptor() ([]byte, []int) {
-	return file_workers_email_v1_email_proto_rawDescGZIP(), []int{2}
-}
-
 func (x *MagicLinkPayload) GetEmail() string {
-	if x != nil && x.Email != nil {
-		return *x.Email
+	if x != nil {
+		if x.xxx_hidden_Email != nil {
+			return *x.xxx_hidden_Email
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *MagicLinkPayload) GetToken() string {
-	if x != nil && x.Token != nil {
-		return *x.Token
+	if x != nil {
+		if x.xxx_hidden_Token != nil {
+			return *x.xxx_hidden_Token
+		}
+		return ""
 	}
 	return ""
+}
+
+func (x *MagicLinkPayload) SetEmail(v string) {
+	x.xxx_hidden_Email = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *MagicLinkPayload) SetToken(v string) {
+	x.xxx_hidden_Token = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *MagicLinkPayload) HasEmail() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *MagicLinkPayload) HasToken() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *MagicLinkPayload) ClearEmail() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Email = nil
+}
+
+func (x *MagicLinkPayload) ClearToken() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Token = nil
+}
+
+type MagicLinkPayload_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Email *string
+	Token *string
+}
+
+func (b0 MagicLinkPayload_builder) Build() *MagicLinkPayload {
+	m0 := &MagicLinkPayload{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Email != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_Email = b.Email
+	}
+	if b.Token != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_Token = b.Token
+	}
+	return m0
 }
 
 var File_workers_email_v1_email_proto protoreflect.FileDescriptor
 
 const file_workers_email_v1_email_proto_rawDesc = "" +
 	"\n" +
-	"\x1cworkers/email/v1/email.proto\x12\x10workers.email.v1\x1a\x1bbuf/validate/validate.proto\"\xb4\x02\n" +
+	"\x1cworkers/email/v1/email.proto\x12\x10workers.email.v1\x1a\x1bbuf/validate/validate.proto\"\xb6\x02\n" +
 	"\bEmailJob\x12V\n" +
 	"\x11org_member_invite\x18\x03 \x01(\v2(.workers.email.v1.OrgMemberInvitePayloadH\x00R\x0forgMemberInvite\x12C\n" +
 	"\n" +
@@ -238,28 +496,16 @@ const file_workers_email_v1_email_proto_rawDesc = "" +
 	"\vdispatch_id\x18\x06 \x01(\tB\n" +
 	"\xbaH\a\xc8\x01\x01r\x02\x10\x01R\n" +
 	"dispatchIdB\x10\n" +
-	"\apayload\x12\x05\xbaH\x02\b\x01J\x04\b\x01\x10\x02J\x04\b\x02\x10\x03J\x04\b\x04\x10\x05R\x15signup_verify_welcomeR\x0epassword_resetR\x13verification_resend\"\x85\x01\n" +
+	"\apayload\x12\x05\xbaH\x02\b\x01J\x04\b\x01\x10\x02J\x04\b\x02\x10\x03J\x04\b\x04\x10\x05R\x15signup_verify_welcomeR\x0epassword_resetR\x13verification_resendX\x02\"\x87\x01\n" +
 	"\x16OrgMemberInvitePayload\x12 \n" +
 	"\x05email\x18\x01 \x01(\tB\n" +
 	"\xbaH\a\xc8\x01\x01r\x02`\x01R\x05email\x12+\n" +
 	"\rinvitation_id\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\finvitationId\x12\x1c\n" +
-	"\x05token\x18\x03 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05token\"R\n" +
+	"\x05token\x18\x03 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05tokenX\x02\"T\n" +
 	"\x10MagicLinkPayload\x12 \n" +
 	"\x05email\x18\x01 \x01(\tB\n" +
 	"\xbaH\a\xc8\x01\x01r\x02`\x01R\x05email\x12\x1c\n" +
-	"\x05token\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05tokenBIZGgithub.com/pug-sh/pug/internal/gen/proto/workers/email/v1;emailworkerv1b\beditionsp\xe8\a"
-
-var (
-	file_workers_email_v1_email_proto_rawDescOnce sync.Once
-	file_workers_email_v1_email_proto_rawDescData []byte
-)
-
-func file_workers_email_v1_email_proto_rawDescGZIP() []byte {
-	file_workers_email_v1_email_proto_rawDescOnce.Do(func() {
-		file_workers_email_v1_email_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_workers_email_v1_email_proto_rawDesc), len(file_workers_email_v1_email_proto_rawDesc)))
-	})
-	return file_workers_email_v1_email_proto_rawDescData
-}
+	"\x05token\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05tokenX\x02BSZGgithub.com/pug-sh/pug/internal/gen/proto/workers/email/v1;emailworkerv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_workers_email_v1_email_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
 var file_workers_email_v1_email_proto_goTypes = []any{
@@ -283,8 +529,8 @@ func file_workers_email_v1_email_proto_init() {
 		return
 	}
 	file_workers_email_v1_email_proto_msgTypes[0].OneofWrappers = []any{
-		(*EmailJob_OrgMemberInvite)(nil),
-		(*EmailJob_MagicLink)(nil),
+		(*emailJob_OrgMemberInvite)(nil),
+		(*emailJob_MagicLink)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{

@@ -18,7 +18,7 @@ import (
 )
 
 // Authorization (org-role gating) is enforced centrally by rpc.AuthzInterceptor
-// from the permission registry, before any handler runs — these handlers assume
+// from the permission registry, before any handler runs; these handlers assume
 // the caller is already authorized for the (resource, action) recorded there.
 type server struct {
 	service *coreorgs.Service
@@ -50,11 +50,11 @@ func (s *server) List(
 
 	result := make([]*orgsv1.Org, 0, len(rows))
 	for _, r := range rows {
-		result = append(result, &orgsv1.Org{
+		result = append(result, orgsv1.Org_builder{
 			DisplayName: proto.String(r.DisplayName),
 			Id:          proto.String(r.ID),
 			Role:        toRPCRole(roleFromDBJoinRow(ctx, r.Role)).Enum(),
-		})
+		}.Build())
 	}
 
 	// A UI hint only; Create enforces the rule. A failed check must not fail the list.
@@ -62,7 +62,7 @@ func (s *server) List(
 	if err != nil {
 		canCreate = true
 	}
-	return connect.NewResponse(&orgsv1.ListResponse{Orgs: result, CanCreateOrg: proto.Bool(canCreate)}), nil
+	return connect.NewResponse(orgsv1.ListResponse_builder{Orgs: result, CanCreateOrg: proto.Bool(canCreate)}.Build()), nil
 }
 
 func (s *server) Get(
@@ -87,7 +87,7 @@ func (s *server) Get(
 		return nil, connect.NewError(connect.CodeInternal, errors.New("internal error"))
 	}
 
-	return connect.NewResponse(&orgsv1.GetResponse{Org: toRPCOrgWithRole(ctx, row)}), nil
+	return connect.NewResponse(orgsv1.GetResponse_builder{Org: toRPCOrgWithRole(ctx, row)}.Build()), nil
 }
 
 func (s *server) UpdateDisplayName(
@@ -108,7 +108,7 @@ func (s *server) UpdateDisplayName(
 		return nil, connect.NewError(connect.CodeInternal, errors.New("internal error"))
 	}
 
-	return connect.NewResponse(&orgsv1.UpdateDisplayNameResponse{Org: toRPCOrgFromWrite(org, coreorgs.RoleAdmin)}), nil
+	return connect.NewResponse(orgsv1.UpdateDisplayNameResponse_builder{Org: toRPCOrgFromWrite(org, coreorgs.RoleAdmin)}.Build()), nil
 }
 
 func (s *server) ListMembers(
@@ -128,17 +128,17 @@ func (s *server) ListMembers(
 
 	result := make([]*orgsv1.OrgMember, 0, len(members))
 	for _, m := range members {
-		result = append(result, &orgsv1.OrgMember{
+		result = append(result, orgsv1.OrgMember_builder{
 			CustomerId:      proto.String(m.CustomerID),
 			DisplayName:     proto.String(m.DisplayName),
 			Email:           proto.String(m.Email),
 			OrgId:           proto.String(m.OrgID),
 			Role:            toRPCRole(roleFromDBJoinRow(ctx, m.Role)).Enum(),
 			JoinedViaDomain: optionalString(m.JoinedViaDomain),
-		})
+		}.Build())
 	}
 
-	return connect.NewResponse(&orgsv1.ListMembersResponse{Members: result}), nil
+	return connect.NewResponse(orgsv1.ListMembersResponse_builder{Members: result}.Build()), nil
 }
 
 func (s *server) RemoveMember(
@@ -202,7 +202,7 @@ func (s *server) InviteMember(
 		return nil, connect.NewError(connect.CodeInternal, errors.New("internal error"))
 	}
 
-	return connect.NewResponse(&orgsv1.InviteMemberResponse{Invitation: toRPCInvitation(ctx, dispatch.Invitation)}), nil
+	return connect.NewResponse(orgsv1.InviteMemberResponse_builder{Invitation: toRPCInvitation(ctx, dispatch.Invitation)}.Build()), nil
 }
 
 func (s *server) ResendInvite(
@@ -227,7 +227,7 @@ func (s *server) ResendInvite(
 		return nil, connect.NewError(connect.CodeInternal, errors.New("internal error"))
 	}
 
-	return connect.NewResponse(&orgsv1.ResendInviteResponse{Invitation: toRPCInvitation(ctx, dispatch.Invitation)}), nil
+	return connect.NewResponse(orgsv1.ResendInviteResponse_builder{Invitation: toRPCInvitation(ctx, dispatch.Invitation)}.Build()), nil
 }
 
 func (s *server) RevokeInvite(
@@ -271,7 +271,7 @@ func (s *server) ListInvitations(
 		result = append(result, toRPCInvitationRO(ctx, inv))
 	}
 
-	return connect.NewResponse(&orgsv1.ListInvitationsResponse{Invitations: result}), nil
+	return connect.NewResponse(orgsv1.ListInvitationsResponse_builder{Invitations: result}.Build()), nil
 }
 
 func (s *server) Create(
@@ -305,9 +305,9 @@ func (s *server) Create(
 		return nil, connect.NewError(connect.CodeInternal, errors.New("internal error"))
 	}
 
-	return connect.NewResponse(&orgsv1.CreateResponse{
+	return connect.NewResponse(orgsv1.CreateResponse_builder{
 		Org: toRPCOrgFromWrite(org, coreorgs.RoleAdmin),
-	}), nil
+	}.Build()), nil
 }
 
 func (s *server) Leave(
@@ -373,7 +373,7 @@ func (s *server) UpdateMemberRole(
 	row, err := s.service.GetMember(ctx, req.Msg.GetOrgId(), req.Msg.GetCustomerId())
 	if err != nil {
 		// ErrMemberNotFound here would mean a concurrent removal between the
-		// update and the re-fetch — translate accordingly; everything else is
+		// update and the re-fetch. Translate accordingly; everything else is
 		// already logged at the service layer.
 		if errors.Is(err, coreorgs.ErrMemberNotFound) {
 			return nil, apperr.NotFound(apperr.ReasonOrgMemberNotFound, "member not found", apperr.Resource("org_member", req.Msg.GetCustomerId()))
@@ -381,14 +381,14 @@ func (s *server) UpdateMemberRole(
 		return nil, connect.NewError(connect.CodeInternal, errors.New("internal error"))
 	}
 
-	return connect.NewResponse(&orgsv1.UpdateMemberRoleResponse{
-		Member: &orgsv1.OrgMember{
+	return connect.NewResponse(orgsv1.UpdateMemberRoleResponse_builder{
+		Member: orgsv1.OrgMember_builder{
 			CustomerId:      proto.String(row.CustomerID),
 			DisplayName:     proto.String(row.DisplayName),
 			Email:           proto.String(row.Email),
 			OrgId:           proto.String(row.OrgID),
 			Role:            toRPCRole(roleFromDBJoinRow(ctx, row.Role)).Enum(),
 			JoinedViaDomain: optionalString(row.JoinedViaDomain),
-		},
-	}), nil
+		}.Build(),
+	}.Build()), nil
 }

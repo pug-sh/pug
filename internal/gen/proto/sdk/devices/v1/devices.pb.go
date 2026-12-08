@@ -12,7 +12,6 @@ import (
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	structpb "google.golang.org/protobuf/types/known/structpb"
 	reflect "reflect"
-	sync "sync"
 	unsafe "unsafe"
 )
 
@@ -24,17 +23,17 @@ const (
 )
 
 type SubscribeRequest struct {
-	state    protoimpl.MessageState `protogen:"open.v1"`
-	DeviceId *string                `protobuf:"bytes,1,opt,name=device_id,json=deviceId" json:"device_id,omitempty"`
-	Platform *string                `protobuf:"bytes,2,opt,name=platform" json:"platform,omitempty"`
-	// Optional — when provided, links the device to a profile.
-	ProfileExternalId *string `protobuf:"bytes,3,opt,name=profile_external_id,json=profileExternalId" json:"profile_external_id,omitempty"`
-	// Optional — alternative to profile_external_id for linking.
-	ProfileId     *string          `protobuf:"bytes,4,opt,name=profile_id,json=profileId" json:"profile_id,omitempty"`
-	Token         *string          `protobuf:"bytes,5,opt,name=token" json:"token,omitempty"`
-	Properties    *structpb.Struct `protobuf:"bytes,6,opt,name=properties" json:"properties,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                        protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_DeviceId          *string                `protobuf:"bytes,1,opt,name=device_id,json=deviceId"`
+	xxx_hidden_Platform          *string                `protobuf:"bytes,2,opt,name=platform"`
+	xxx_hidden_ProfileExternalId *string                `protobuf:"bytes,3,opt,name=profile_external_id,json=profileExternalId"`
+	xxx_hidden_ProfileId         *string                `protobuf:"bytes,4,opt,name=profile_id,json=profileId"`
+	xxx_hidden_Token             *string                `protobuf:"bytes,5,opt,name=token"`
+	xxx_hidden_Properties        *structpb.Struct       `protobuf:"bytes,6,opt,name=properties"`
+	XXX_raceDetectHookData       protoimpl.RaceDetectHookData
+	XXX_presence                 [1]uint32
+	unknownFields                protoimpl.UnknownFields
+	sizeCache                    protoimpl.SizeCache
 }
 
 func (x *SubscribeRequest) Reset() {
@@ -62,55 +61,206 @@ func (x *SubscribeRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SubscribeRequest.ProtoReflect.Descriptor instead.
-func (*SubscribeRequest) Descriptor() ([]byte, []int) {
-	return file_sdk_devices_v1_devices_proto_rawDescGZIP(), []int{0}
-}
-
 func (x *SubscribeRequest) GetDeviceId() string {
-	if x != nil && x.DeviceId != nil {
-		return *x.DeviceId
+	if x != nil {
+		if x.xxx_hidden_DeviceId != nil {
+			return *x.xxx_hidden_DeviceId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *SubscribeRequest) GetPlatform() string {
-	if x != nil && x.Platform != nil {
-		return *x.Platform
+	if x != nil {
+		if x.xxx_hidden_Platform != nil {
+			return *x.xxx_hidden_Platform
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *SubscribeRequest) GetProfileExternalId() string {
-	if x != nil && x.ProfileExternalId != nil {
-		return *x.ProfileExternalId
+	if x != nil {
+		if x.xxx_hidden_ProfileExternalId != nil {
+			return *x.xxx_hidden_ProfileExternalId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *SubscribeRequest) GetProfileId() string {
-	if x != nil && x.ProfileId != nil {
-		return *x.ProfileId
+	if x != nil {
+		if x.xxx_hidden_ProfileId != nil {
+			return *x.xxx_hidden_ProfileId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *SubscribeRequest) GetToken() string {
-	if x != nil && x.Token != nil {
-		return *x.Token
+	if x != nil {
+		if x.xxx_hidden_Token != nil {
+			return *x.xxx_hidden_Token
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *SubscribeRequest) GetProperties() *structpb.Struct {
 	if x != nil {
-		return x.Properties
+		return x.xxx_hidden_Properties
 	}
 	return nil
 }
 
+func (x *SubscribeRequest) SetDeviceId(v string) {
+	x.xxx_hidden_DeviceId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 6)
+}
+
+func (x *SubscribeRequest) SetPlatform(v string) {
+	x.xxx_hidden_Platform = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 6)
+}
+
+func (x *SubscribeRequest) SetProfileExternalId(v string) {
+	x.xxx_hidden_ProfileExternalId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 6)
+}
+
+func (x *SubscribeRequest) SetProfileId(v string) {
+	x.xxx_hidden_ProfileId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 6)
+}
+
+func (x *SubscribeRequest) SetToken(v string) {
+	x.xxx_hidden_Token = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 6)
+}
+
+func (x *SubscribeRequest) SetProperties(v *structpb.Struct) {
+	x.xxx_hidden_Properties = v
+}
+
+func (x *SubscribeRequest) HasDeviceId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *SubscribeRequest) HasPlatform() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *SubscribeRequest) HasProfileExternalId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *SubscribeRequest) HasProfileId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *SubscribeRequest) HasToken() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
+func (x *SubscribeRequest) HasProperties() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Properties != nil
+}
+
+func (x *SubscribeRequest) ClearDeviceId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_DeviceId = nil
+}
+
+func (x *SubscribeRequest) ClearPlatform() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Platform = nil
+}
+
+func (x *SubscribeRequest) ClearProfileExternalId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_ProfileExternalId = nil
+}
+
+func (x *SubscribeRequest) ClearProfileId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_ProfileId = nil
+}
+
+func (x *SubscribeRequest) ClearToken() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_Token = nil
+}
+
+func (x *SubscribeRequest) ClearProperties() {
+	x.xxx_hidden_Properties = nil
+}
+
+type SubscribeRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	DeviceId *string
+	Platform *string
+	// Optional. When provided, links the device to a profile.
+	ProfileExternalId *string
+	// Optional. Alternative to profile_external_id for linking.
+	ProfileId  *string
+	Token      *string
+	Properties *structpb.Struct
+}
+
+func (b0 SubscribeRequest_builder) Build() *SubscribeRequest {
+	m0 := &SubscribeRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.DeviceId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 6)
+		x.xxx_hidden_DeviceId = b.DeviceId
+	}
+	if b.Platform != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 6)
+		x.xxx_hidden_Platform = b.Platform
+	}
+	if b.ProfileExternalId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 6)
+		x.xxx_hidden_ProfileExternalId = b.ProfileExternalId
+	}
+	if b.ProfileId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 6)
+		x.xxx_hidden_ProfileId = b.ProfileId
+	}
+	if b.Token != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 6)
+		x.xxx_hidden_Token = b.Token
+	}
+	x.xxx_hidden_Properties = b.Properties
+	return m0
+}
+
 type SubscribeResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state         protoimpl.MessageState `protogen:"opaque.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -140,17 +290,26 @@ func (x *SubscribeResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SubscribeResponse.ProtoReflect.Descriptor instead.
-func (*SubscribeResponse) Descriptor() ([]byte, []int) {
-	return file_sdk_devices_v1_devices_proto_rawDescGZIP(), []int{1}
+type SubscribeResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+}
+
+func (b0 SubscribeResponse_builder) Build() *SubscribeResponse {
+	m0 := &SubscribeResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	return m0
 }
 
 type UpdateStatusRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            *string                `protobuf:"bytes,1,opt,name=id" json:"id,omitempty"`
-	Status        *string                `protobuf:"bytes,2,opt,name=status" json:"status,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Id          *string                `protobuf:"bytes,1,opt,name=id"`
+	xxx_hidden_Status      *string                `protobuf:"bytes,2,opt,name=status"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *UpdateStatusRequest) Reset() {
@@ -178,27 +337,84 @@ func (x *UpdateStatusRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use UpdateStatusRequest.ProtoReflect.Descriptor instead.
-func (*UpdateStatusRequest) Descriptor() ([]byte, []int) {
-	return file_sdk_devices_v1_devices_proto_rawDescGZIP(), []int{2}
-}
-
 func (x *UpdateStatusRequest) GetId() string {
-	if x != nil && x.Id != nil {
-		return *x.Id
+	if x != nil {
+		if x.xxx_hidden_Id != nil {
+			return *x.xxx_hidden_Id
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *UpdateStatusRequest) GetStatus() string {
-	if x != nil && x.Status != nil {
-		return *x.Status
+	if x != nil {
+		if x.xxx_hidden_Status != nil {
+			return *x.xxx_hidden_Status
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *UpdateStatusRequest) SetId(v string) {
+	x.xxx_hidden_Id = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *UpdateStatusRequest) SetStatus(v string) {
+	x.xxx_hidden_Status = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *UpdateStatusRequest) HasId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *UpdateStatusRequest) HasStatus() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *UpdateStatusRequest) ClearId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Id = nil
+}
+
+func (x *UpdateStatusRequest) ClearStatus() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Status = nil
+}
+
+type UpdateStatusRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Id     *string
+	Status *string
+}
+
+func (b0 UpdateStatusRequest_builder) Build() *UpdateStatusRequest {
+	m0 := &UpdateStatusRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Id != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_Id = b.Id
+	}
+	if b.Status != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_Status = b.Status
+	}
+	return m0
+}
+
 type UpdateStatusResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state         protoimpl.MessageState `protogen:"opaque.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -228,17 +444,26 @@ func (x *UpdateStatusResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use UpdateStatusResponse.ProtoReflect.Descriptor instead.
-func (*UpdateStatusResponse) Descriptor() ([]byte, []int) {
-	return file_sdk_devices_v1_devices_proto_rawDescGZIP(), []int{3}
+type UpdateStatusResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+}
+
+func (b0 UpdateStatusResponse_builder) Build() *UpdateStatusResponse {
+	m0 := &UpdateStatusResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	return m0
 }
 
 type UpdateTokenRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            *string                `protobuf:"bytes,1,opt,name=id" json:"id,omitempty"`
-	Token         *string                `protobuf:"bytes,2,opt,name=token" json:"token,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Id          *string                `protobuf:"bytes,1,opt,name=id"`
+	xxx_hidden_Token       *string                `protobuf:"bytes,2,opt,name=token"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *UpdateTokenRequest) Reset() {
@@ -266,27 +491,84 @@ func (x *UpdateTokenRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use UpdateTokenRequest.ProtoReflect.Descriptor instead.
-func (*UpdateTokenRequest) Descriptor() ([]byte, []int) {
-	return file_sdk_devices_v1_devices_proto_rawDescGZIP(), []int{4}
-}
-
 func (x *UpdateTokenRequest) GetId() string {
-	if x != nil && x.Id != nil {
-		return *x.Id
+	if x != nil {
+		if x.xxx_hidden_Id != nil {
+			return *x.xxx_hidden_Id
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *UpdateTokenRequest) GetToken() string {
-	if x != nil && x.Token != nil {
-		return *x.Token
+	if x != nil {
+		if x.xxx_hidden_Token != nil {
+			return *x.xxx_hidden_Token
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *UpdateTokenRequest) SetId(v string) {
+	x.xxx_hidden_Id = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *UpdateTokenRequest) SetToken(v string) {
+	x.xxx_hidden_Token = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *UpdateTokenRequest) HasId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *UpdateTokenRequest) HasToken() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *UpdateTokenRequest) ClearId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Id = nil
+}
+
+func (x *UpdateTokenRequest) ClearToken() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Token = nil
+}
+
+type UpdateTokenRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Id    *string
+	Token *string
+}
+
+func (b0 UpdateTokenRequest_builder) Build() *UpdateTokenRequest {
+	m0 := &UpdateTokenRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Id != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_Id = b.Id
+	}
+	if b.Token != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_Token = b.Token
+	}
+	return m0
+}
+
 type UpdateTokenResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state         protoimpl.MessageState `protogen:"opaque.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -316,23 +598,27 @@ func (x *UpdateTokenResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use UpdateTokenResponse.ProtoReflect.Descriptor instead.
-func (*UpdateTokenResponse) Descriptor() ([]byte, []int) {
-	return file_sdk_devices_v1_devices_proto_rawDescGZIP(), []int{5}
+type UpdateTokenResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+}
+
+func (b0 UpdateTokenResponse_builder) Build() *UpdateTokenResponse {
+	m0 := &UpdateTokenResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	return m0
 }
 
 type DeviceOperationMessage struct {
-	state     protoimpl.MessageState `protogen:"open.v1"`
-	DeviceId  *string                `protobuf:"bytes,1,opt,name=device_id,json=deviceId" json:"device_id,omitempty"`
-	ProjectId *string                `protobuf:"bytes,2,opt,name=project_id,json=projectId" json:"project_id,omitempty"`
-	// Types that are valid to be assigned to OperationPayload:
-	//
-	//	*DeviceOperationMessage_Subscribe
-	//	*DeviceOperationMessage_UpdateStatus
-	//	*DeviceOperationMessage_UpdateToken
-	OperationPayload isDeviceOperationMessage_OperationPayload `protobuf_oneof:"operation_payload"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	state                       protoimpl.MessageState                    `protogen:"opaque.v1"`
+	xxx_hidden_DeviceId         *string                                   `protobuf:"bytes,1,opt,name=device_id,json=deviceId"`
+	xxx_hidden_ProjectId        *string                                   `protobuf:"bytes,2,opt,name=project_id,json=projectId"`
+	xxx_hidden_OperationPayload isDeviceOperationMessage_OperationPayload `protobuf_oneof:"operation_payload"`
+	XXX_raceDetectHookData      protoimpl.RaceDetectHookData
+	XXX_presence                [1]uint32
+	unknownFields               protoimpl.UnknownFields
+	sizeCache                   protoimpl.SizeCache
 }
 
 func (x *DeviceOperationMessage) Reset() {
@@ -360,35 +646,29 @@ func (x *DeviceOperationMessage) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use DeviceOperationMessage.ProtoReflect.Descriptor instead.
-func (*DeviceOperationMessage) Descriptor() ([]byte, []int) {
-	return file_sdk_devices_v1_devices_proto_rawDescGZIP(), []int{6}
-}
-
 func (x *DeviceOperationMessage) GetDeviceId() string {
-	if x != nil && x.DeviceId != nil {
-		return *x.DeviceId
+	if x != nil {
+		if x.xxx_hidden_DeviceId != nil {
+			return *x.xxx_hidden_DeviceId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *DeviceOperationMessage) GetProjectId() string {
-	if x != nil && x.ProjectId != nil {
-		return *x.ProjectId
+	if x != nil {
+		if x.xxx_hidden_ProjectId != nil {
+			return *x.xxx_hidden_ProjectId
+		}
+		return ""
 	}
 	return ""
 }
 
-func (x *DeviceOperationMessage) GetOperationPayload() isDeviceOperationMessage_OperationPayload {
-	if x != nil {
-		return x.OperationPayload
-	}
-	return nil
-}
-
 func (x *DeviceOperationMessage) GetSubscribe() *SubscribePayload {
 	if x != nil {
-		if x, ok := x.OperationPayload.(*DeviceOperationMessage_Subscribe); ok {
+		if x, ok := x.xxx_hidden_OperationPayload.(*deviceOperationMessage_Subscribe); ok {
 			return x.Subscribe
 		}
 	}
@@ -397,7 +677,7 @@ func (x *DeviceOperationMessage) GetSubscribe() *SubscribePayload {
 
 func (x *DeviceOperationMessage) GetUpdateStatus() *UpdateStatusPayload {
 	if x != nil {
-		if x, ok := x.OperationPayload.(*DeviceOperationMessage_UpdateStatus); ok {
+		if x, ok := x.xxx_hidden_OperationPayload.(*deviceOperationMessage_UpdateStatus); ok {
 			return x.UpdateStatus
 		}
 	}
@@ -406,44 +686,224 @@ func (x *DeviceOperationMessage) GetUpdateStatus() *UpdateStatusPayload {
 
 func (x *DeviceOperationMessage) GetUpdateToken() *UpdateTokenPayload {
 	if x != nil {
-		if x, ok := x.OperationPayload.(*DeviceOperationMessage_UpdateToken); ok {
+		if x, ok := x.xxx_hidden_OperationPayload.(*deviceOperationMessage_UpdateToken); ok {
 			return x.UpdateToken
 		}
 	}
 	return nil
 }
 
+func (x *DeviceOperationMessage) SetDeviceId(v string) {
+	x.xxx_hidden_DeviceId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
+}
+
+func (x *DeviceOperationMessage) SetProjectId(v string) {
+	x.xxx_hidden_ProjectId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+}
+
+func (x *DeviceOperationMessage) SetSubscribe(v *SubscribePayload) {
+	if v == nil {
+		x.xxx_hidden_OperationPayload = nil
+		return
+	}
+	x.xxx_hidden_OperationPayload = &deviceOperationMessage_Subscribe{v}
+}
+
+func (x *DeviceOperationMessage) SetUpdateStatus(v *UpdateStatusPayload) {
+	if v == nil {
+		x.xxx_hidden_OperationPayload = nil
+		return
+	}
+	x.xxx_hidden_OperationPayload = &deviceOperationMessage_UpdateStatus{v}
+}
+
+func (x *DeviceOperationMessage) SetUpdateToken(v *UpdateTokenPayload) {
+	if v == nil {
+		x.xxx_hidden_OperationPayload = nil
+		return
+	}
+	x.xxx_hidden_OperationPayload = &deviceOperationMessage_UpdateToken{v}
+}
+
+func (x *DeviceOperationMessage) HasDeviceId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *DeviceOperationMessage) HasProjectId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *DeviceOperationMessage) HasOperationPayload() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_OperationPayload != nil
+}
+
+func (x *DeviceOperationMessage) HasSubscribe() bool {
+	if x == nil {
+		return false
+	}
+	_, ok := x.xxx_hidden_OperationPayload.(*deviceOperationMessage_Subscribe)
+	return ok
+}
+
+func (x *DeviceOperationMessage) HasUpdateStatus() bool {
+	if x == nil {
+		return false
+	}
+	_, ok := x.xxx_hidden_OperationPayload.(*deviceOperationMessage_UpdateStatus)
+	return ok
+}
+
+func (x *DeviceOperationMessage) HasUpdateToken() bool {
+	if x == nil {
+		return false
+	}
+	_, ok := x.xxx_hidden_OperationPayload.(*deviceOperationMessage_UpdateToken)
+	return ok
+}
+
+func (x *DeviceOperationMessage) ClearDeviceId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_DeviceId = nil
+}
+
+func (x *DeviceOperationMessage) ClearProjectId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_ProjectId = nil
+}
+
+func (x *DeviceOperationMessage) ClearOperationPayload() {
+	x.xxx_hidden_OperationPayload = nil
+}
+
+func (x *DeviceOperationMessage) ClearSubscribe() {
+	if _, ok := x.xxx_hidden_OperationPayload.(*deviceOperationMessage_Subscribe); ok {
+		x.xxx_hidden_OperationPayload = nil
+	}
+}
+
+func (x *DeviceOperationMessage) ClearUpdateStatus() {
+	if _, ok := x.xxx_hidden_OperationPayload.(*deviceOperationMessage_UpdateStatus); ok {
+		x.xxx_hidden_OperationPayload = nil
+	}
+}
+
+func (x *DeviceOperationMessage) ClearUpdateToken() {
+	if _, ok := x.xxx_hidden_OperationPayload.(*deviceOperationMessage_UpdateToken); ok {
+		x.xxx_hidden_OperationPayload = nil
+	}
+}
+
+const DeviceOperationMessage_OperationPayload_not_set_case case_DeviceOperationMessage_OperationPayload = 0
+const DeviceOperationMessage_Subscribe_case case_DeviceOperationMessage_OperationPayload = 10
+const DeviceOperationMessage_UpdateStatus_case case_DeviceOperationMessage_OperationPayload = 11
+const DeviceOperationMessage_UpdateToken_case case_DeviceOperationMessage_OperationPayload = 12
+
+func (x *DeviceOperationMessage) WhichOperationPayload() case_DeviceOperationMessage_OperationPayload {
+	if x == nil {
+		return DeviceOperationMessage_OperationPayload_not_set_case
+	}
+	switch x.xxx_hidden_OperationPayload.(type) {
+	case *deviceOperationMessage_Subscribe:
+		return DeviceOperationMessage_Subscribe_case
+	case *deviceOperationMessage_UpdateStatus:
+		return DeviceOperationMessage_UpdateStatus_case
+	case *deviceOperationMessage_UpdateToken:
+		return DeviceOperationMessage_UpdateToken_case
+	default:
+		return DeviceOperationMessage_OperationPayload_not_set_case
+	}
+}
+
+type DeviceOperationMessage_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	DeviceId  *string
+	ProjectId *string
+	// Fields of oneof xxx_hidden_OperationPayload:
+	Subscribe    *SubscribePayload
+	UpdateStatus *UpdateStatusPayload
+	UpdateToken  *UpdateTokenPayload
+	// -- end of xxx_hidden_OperationPayload
+}
+
+func (b0 DeviceOperationMessage_builder) Build() *DeviceOperationMessage {
+	m0 := &DeviceOperationMessage{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.DeviceId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
+		x.xxx_hidden_DeviceId = b.DeviceId
+	}
+	if b.ProjectId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
+		x.xxx_hidden_ProjectId = b.ProjectId
+	}
+	if b.Subscribe != nil {
+		x.xxx_hidden_OperationPayload = &deviceOperationMessage_Subscribe{b.Subscribe}
+	}
+	if b.UpdateStatus != nil {
+		x.xxx_hidden_OperationPayload = &deviceOperationMessage_UpdateStatus{b.UpdateStatus}
+	}
+	if b.UpdateToken != nil {
+		x.xxx_hidden_OperationPayload = &deviceOperationMessage_UpdateToken{b.UpdateToken}
+	}
+	return m0
+}
+
+type case_DeviceOperationMessage_OperationPayload protoreflect.FieldNumber
+
+func (x case_DeviceOperationMessage_OperationPayload) String() string {
+	md := file_sdk_devices_v1_devices_proto_msgTypes[6].Descriptor()
+	if x == 0 {
+		return "not set"
+	}
+	return protoimpl.X.MessageFieldStringOf(md, protoreflect.FieldNumber(x))
+}
+
 type isDeviceOperationMessage_OperationPayload interface {
 	isDeviceOperationMessage_OperationPayload()
 }
 
-type DeviceOperationMessage_Subscribe struct {
+type deviceOperationMessage_Subscribe struct {
 	Subscribe *SubscribePayload `protobuf:"bytes,10,opt,name=subscribe,oneof"`
 }
 
-type DeviceOperationMessage_UpdateStatus struct {
+type deviceOperationMessage_UpdateStatus struct {
 	UpdateStatus *UpdateStatusPayload `protobuf:"bytes,11,opt,name=update_status,json=updateStatus,oneof"`
 }
 
-type DeviceOperationMessage_UpdateToken struct {
+type deviceOperationMessage_UpdateToken struct {
 	UpdateToken *UpdateTokenPayload `protobuf:"bytes,12,opt,name=update_token,json=updateToken,oneof"`
 }
 
-func (*DeviceOperationMessage_Subscribe) isDeviceOperationMessage_OperationPayload() {}
+func (*deviceOperationMessage_Subscribe) isDeviceOperationMessage_OperationPayload() {}
 
-func (*DeviceOperationMessage_UpdateStatus) isDeviceOperationMessage_OperationPayload() {}
+func (*deviceOperationMessage_UpdateStatus) isDeviceOperationMessage_OperationPayload() {}
 
-func (*DeviceOperationMessage_UpdateToken) isDeviceOperationMessage_OperationPayload() {}
+func (*deviceOperationMessage_UpdateToken) isDeviceOperationMessage_OperationPayload() {}
 
 type SubscribePayload struct {
-	state             protoimpl.MessageState `protogen:"open.v1"`
-	Platform          *string                `protobuf:"bytes,1,opt,name=platform" json:"platform,omitempty"`
-	ProfileExternalId *string                `protobuf:"bytes,2,opt,name=profile_external_id,json=profileExternalId" json:"profile_external_id,omitempty"`
-	ProfileId         *string                `protobuf:"bytes,3,opt,name=profile_id,json=profileId" json:"profile_id,omitempty"`
-	Token             *string                `protobuf:"bytes,4,opt,name=token" json:"token,omitempty"`
-	Properties        *structpb.Struct       `protobuf:"bytes,5,opt,name=properties" json:"properties,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	state                        protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Platform          *string                `protobuf:"bytes,1,opt,name=platform"`
+	xxx_hidden_ProfileExternalId *string                `protobuf:"bytes,2,opt,name=profile_external_id,json=profileExternalId"`
+	xxx_hidden_ProfileId         *string                `protobuf:"bytes,3,opt,name=profile_id,json=profileId"`
+	xxx_hidden_Token             *string                `protobuf:"bytes,4,opt,name=token"`
+	xxx_hidden_Properties        *structpb.Struct       `protobuf:"bytes,5,opt,name=properties"`
+	XXX_raceDetectHookData       protoimpl.RaceDetectHookData
+	XXX_presence                 [1]uint32
+	unknownFields                protoimpl.UnknownFields
+	sizeCache                    protoimpl.SizeCache
 }
 
 func (x *SubscribePayload) Reset() {
@@ -471,51 +931,177 @@ func (x *SubscribePayload) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SubscribePayload.ProtoReflect.Descriptor instead.
-func (*SubscribePayload) Descriptor() ([]byte, []int) {
-	return file_sdk_devices_v1_devices_proto_rawDescGZIP(), []int{7}
-}
-
 func (x *SubscribePayload) GetPlatform() string {
-	if x != nil && x.Platform != nil {
-		return *x.Platform
+	if x != nil {
+		if x.xxx_hidden_Platform != nil {
+			return *x.xxx_hidden_Platform
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *SubscribePayload) GetProfileExternalId() string {
-	if x != nil && x.ProfileExternalId != nil {
-		return *x.ProfileExternalId
+	if x != nil {
+		if x.xxx_hidden_ProfileExternalId != nil {
+			return *x.xxx_hidden_ProfileExternalId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *SubscribePayload) GetProfileId() string {
-	if x != nil && x.ProfileId != nil {
-		return *x.ProfileId
+	if x != nil {
+		if x.xxx_hidden_ProfileId != nil {
+			return *x.xxx_hidden_ProfileId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *SubscribePayload) GetToken() string {
-	if x != nil && x.Token != nil {
-		return *x.Token
+	if x != nil {
+		if x.xxx_hidden_Token != nil {
+			return *x.xxx_hidden_Token
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *SubscribePayload) GetProperties() *structpb.Struct {
 	if x != nil {
-		return x.Properties
+		return x.xxx_hidden_Properties
 	}
 	return nil
 }
 
+func (x *SubscribePayload) SetPlatform(v string) {
+	x.xxx_hidden_Platform = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 5)
+}
+
+func (x *SubscribePayload) SetProfileExternalId(v string) {
+	x.xxx_hidden_ProfileExternalId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 5)
+}
+
+func (x *SubscribePayload) SetProfileId(v string) {
+	x.xxx_hidden_ProfileId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 5)
+}
+
+func (x *SubscribePayload) SetToken(v string) {
+	x.xxx_hidden_Token = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 5)
+}
+
+func (x *SubscribePayload) SetProperties(v *structpb.Struct) {
+	x.xxx_hidden_Properties = v
+}
+
+func (x *SubscribePayload) HasPlatform() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *SubscribePayload) HasProfileExternalId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *SubscribePayload) HasProfileId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *SubscribePayload) HasToken() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *SubscribePayload) HasProperties() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Properties != nil
+}
+
+func (x *SubscribePayload) ClearPlatform() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Platform = nil
+}
+
+func (x *SubscribePayload) ClearProfileExternalId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_ProfileExternalId = nil
+}
+
+func (x *SubscribePayload) ClearProfileId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_ProfileId = nil
+}
+
+func (x *SubscribePayload) ClearToken() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_Token = nil
+}
+
+func (x *SubscribePayload) ClearProperties() {
+	x.xxx_hidden_Properties = nil
+}
+
+type SubscribePayload_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Platform          *string
+	ProfileExternalId *string
+	ProfileId         *string
+	Token             *string
+	Properties        *structpb.Struct
+}
+
+func (b0 SubscribePayload_builder) Build() *SubscribePayload {
+	m0 := &SubscribePayload{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Platform != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 5)
+		x.xxx_hidden_Platform = b.Platform
+	}
+	if b.ProfileExternalId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 5)
+		x.xxx_hidden_ProfileExternalId = b.ProfileExternalId
+	}
+	if b.ProfileId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 5)
+		x.xxx_hidden_ProfileId = b.ProfileId
+	}
+	if b.Token != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 5)
+		x.xxx_hidden_Token = b.Token
+	}
+	x.xxx_hidden_Properties = b.Properties
+	return m0
+}
+
 type UpdateStatusPayload struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Status        *string                `protobuf:"bytes,1,opt,name=status" json:"status,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Status      *string                `protobuf:"bytes,1,opt,name=status"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *UpdateStatusPayload) Reset() {
@@ -543,23 +1129,57 @@ func (x *UpdateStatusPayload) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use UpdateStatusPayload.ProtoReflect.Descriptor instead.
-func (*UpdateStatusPayload) Descriptor() ([]byte, []int) {
-	return file_sdk_devices_v1_devices_proto_rawDescGZIP(), []int{8}
-}
-
 func (x *UpdateStatusPayload) GetStatus() string {
-	if x != nil && x.Status != nil {
-		return *x.Status
+	if x != nil {
+		if x.xxx_hidden_Status != nil {
+			return *x.xxx_hidden_Status
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *UpdateStatusPayload) SetStatus(v string) {
+	x.xxx_hidden_Status = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 1)
+}
+
+func (x *UpdateStatusPayload) HasStatus() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *UpdateStatusPayload) ClearStatus() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Status = nil
+}
+
+type UpdateStatusPayload_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Status *string
+}
+
+func (b0 UpdateStatusPayload_builder) Build() *UpdateStatusPayload {
+	m0 := &UpdateStatusPayload{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Status != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 1)
+		x.xxx_hidden_Status = b.Status
+	}
+	return m0
+}
+
 type UpdateTokenPayload struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Token         *string                `protobuf:"bytes,1,opt,name=token" json:"token,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Token       *string                `protobuf:"bytes,1,opt,name=token"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *UpdateTokenPayload) Reset() {
@@ -587,23 +1207,55 @@ func (x *UpdateTokenPayload) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use UpdateTokenPayload.ProtoReflect.Descriptor instead.
-func (*UpdateTokenPayload) Descriptor() ([]byte, []int) {
-	return file_sdk_devices_v1_devices_proto_rawDescGZIP(), []int{9}
-}
-
 func (x *UpdateTokenPayload) GetToken() string {
-	if x != nil && x.Token != nil {
-		return *x.Token
+	if x != nil {
+		if x.xxx_hidden_Token != nil {
+			return *x.xxx_hidden_Token
+		}
+		return ""
 	}
 	return ""
+}
+
+func (x *UpdateTokenPayload) SetToken(v string) {
+	x.xxx_hidden_Token = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 1)
+}
+
+func (x *UpdateTokenPayload) HasToken() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *UpdateTokenPayload) ClearToken() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Token = nil
+}
+
+type UpdateTokenPayload_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Token *string
+}
+
+func (b0 UpdateTokenPayload_builder) Build() *UpdateTokenPayload {
+	m0 := &UpdateTokenPayload{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Token != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 1)
+		x.xxx_hidden_Token = b.Token
+	}
+	return m0
 }
 
 var File_sdk_devices_v1_devices_proto protoreflect.FileDescriptor
 
 const file_sdk_devices_v1_devices_proto_rawDesc = "" +
 	"\n" +
-	"\x1csdk/devices/v1/devices.proto\x12\x0esdk.devices.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1cgoogle/protobuf/struct.proto\"\xc8\x03\n" +
+	"\x1csdk/devices/v1/devices.proto\x12\x0esdk.devices.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1cgoogle/protobuf/struct.proto\"\xca\x03\n" +
 	"\x10SubscribeRequest\x12'\n" +
 	"\tdevice_id\x18\x01 \x01(\tB\n" +
 	"\xbaH\a\xc8\x01\x01r\x02\x18$R\bdeviceId\x127\n" +
@@ -615,18 +1267,18 @@ const file_sdk_devices_v1_devices_proto_rawDesc = "" +
 	"\n" +
 	"properties\x18\x06 \x01(\v2\x17.google.protobuf.StructR\n" +
 	"properties:\x98\x01\xbaH\x94\x01\x1a\x91\x01\n" +
-	"\x19profile_id_or_external_id\x12;at most one of profile_id or profile_external_id may be set\x1a7this.profile_id == '' || this.profile_external_id == ''\"\x13\n" +
-	"\x11SubscribeResponse\"e\n" +
+	"\x19profile_id_or_external_id\x12;at most one of profile_id or profile_external_id may be set\x1a7this.profile_id == '' || this.profile_external_id == ''X\x02\"\x15\n" +
+	"\x11SubscribeResponseX\x02\"g\n" +
 	"\x13UpdateStatusRequest\x12\x1a\n" +
 	"\x02id\x18\x01 \x01(\tB\n" +
 	"\xbaH\a\xc8\x01\x01r\x02\x18$R\x02id\x122\n" +
-	"\x06status\x18\x02 \x01(\tB\x1a\xbaH\x17\xc8\x01\x01r\x12R\x06activeR\binactiveR\x06status\"\x16\n" +
-	"\x14UpdateStatusResponse\"N\n" +
+	"\x06status\x18\x02 \x01(\tB\x1a\xbaH\x17\xc8\x01\x01r\x12R\x06activeR\binactiveR\x06statusX\x02\"\x18\n" +
+	"\x14UpdateStatusResponseX\x02\"P\n" +
 	"\x12UpdateTokenRequest\x12\x1a\n" +
 	"\x02id\x18\x01 \x01(\tB\n" +
 	"\xbaH\a\xc8\x01\x01r\x02\x18$R\x02id\x12\x1c\n" +
-	"\x05token\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05token\"\x15\n" +
-	"\x13UpdateTokenResponse\"\xd4\x02\n" +
+	"\x05token\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05tokenX\x02\"\x17\n" +
+	"\x13UpdateTokenResponseX\x02\"\xd6\x02\n" +
 	"\x16DeviceOperationMessage\x12'\n" +
 	"\tdevice_id\x18\x01 \x01(\tB\n" +
 	"\xbaH\a\xc8\x01\x01r\x02\x18$R\bdeviceId\x12%\n" +
@@ -636,7 +1288,7 @@ const file_sdk_devices_v1_devices_proto_rawDesc = "" +
 	" \x01(\v2 .sdk.devices.v1.SubscribePayloadH\x00R\tsubscribe\x12J\n" +
 	"\rupdate_status\x18\v \x01(\v2#.sdk.devices.v1.UpdateStatusPayloadH\x00R\fupdateStatus\x12G\n" +
 	"\fupdate_token\x18\f \x01(\v2\".sdk.devices.v1.UpdateTokenPayloadH\x00R\vupdateTokenB\x13\n" +
-	"\x11operation_payload\"\xf1\x01\n" +
+	"\x11operation_payloadX\x02\"\xf3\x01\n" +
 	"\x10SubscribePayload\x127\n" +
 	"\bplatform\x18\x01 \x01(\tB\x1b\xbaH\x18\xc8\x01\x01r\x13R\aandroidR\x03iosR\x03webR\bplatform\x12.\n" +
 	"\x13profile_external_id\x18\x02 \x01(\tR\x11profileExternalId\x12\x1d\n" +
@@ -645,27 +1297,15 @@ const file_sdk_devices_v1_devices_proto_rawDesc = "" +
 	"\x05token\x18\x04 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05token\x127\n" +
 	"\n" +
 	"properties\x18\x05 \x01(\v2\x17.google.protobuf.StructR\n" +
-	"properties\"I\n" +
+	"propertiesX\x02\"K\n" +
 	"\x13UpdateStatusPayload\x122\n" +
-	"\x06status\x18\x01 \x01(\tB\x1a\xbaH\x17\xc8\x01\x01r\x12R\x06activeR\binactiveR\x06status\"2\n" +
+	"\x06status\x18\x01 \x01(\tB\x1a\xbaH\x17\xc8\x01\x01r\x12R\x06activeR\binactiveR\x06statusX\x02\"4\n" +
 	"\x12UpdateTokenPayload\x12\x1c\n" +
-	"\x05token\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05token2\x9b\x02\n" +
+	"\x05token\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05tokenX\x022\x9b\x02\n" +
 	"\x0eDevicesService\x12R\n" +
 	"\tSubscribe\x12 .sdk.devices.v1.SubscribeRequest\x1a!.sdk.devices.v1.SubscribeResponse\"\x00\x12[\n" +
 	"\fUpdateStatus\x12#.sdk.devices.v1.UpdateStatusRequest\x1a$.sdk.devices.v1.UpdateStatusResponse\"\x00\x12X\n" +
-	"\vUpdateToken\x12\".sdk.devices.v1.UpdateTokenRequest\x1a#.sdk.devices.v1.UpdateTokenResponse\"\x00BCZAgithub.com/pug-sh/pug/internal/gen/proto/sdk/devices/v1;devicesv1b\beditionsp\xe8\a"
-
-var (
-	file_sdk_devices_v1_devices_proto_rawDescOnce sync.Once
-	file_sdk_devices_v1_devices_proto_rawDescData []byte
-)
-
-func file_sdk_devices_v1_devices_proto_rawDescGZIP() []byte {
-	file_sdk_devices_v1_devices_proto_rawDescOnce.Do(func() {
-		file_sdk_devices_v1_devices_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_sdk_devices_v1_devices_proto_rawDesc), len(file_sdk_devices_v1_devices_proto_rawDesc)))
-	})
-	return file_sdk_devices_v1_devices_proto_rawDescData
-}
+	"\vUpdateToken\x12\".sdk.devices.v1.UpdateTokenRequest\x1a#.sdk.devices.v1.UpdateTokenResponse\"\x00BMZAgithub.com/pug-sh/pug/internal/gen/proto/sdk/devices/v1;devicesv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_sdk_devices_v1_devices_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
 var file_sdk_devices_v1_devices_proto_goTypes = []any{
@@ -706,9 +1346,9 @@ func file_sdk_devices_v1_devices_proto_init() {
 		return
 	}
 	file_sdk_devices_v1_devices_proto_msgTypes[6].OneofWrappers = []any{
-		(*DeviceOperationMessage_Subscribe)(nil),
-		(*DeviceOperationMessage_UpdateStatus)(nil),
-		(*DeviceOperationMessage_UpdateToken)(nil),
+		(*deviceOperationMessage_Subscribe)(nil),
+		(*deviceOperationMessage_UpdateStatus)(nil),
+		(*deviceOperationMessage_UpdateToken)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{

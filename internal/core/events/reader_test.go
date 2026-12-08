@@ -216,7 +216,7 @@ func TestGetActivityFeed(t *testing.T) {
 		evts, _, err := reader.GetActivityFeed(ctx, events.ActivityFeedParams{
 			ProjectID:    "proj-1",
 			DistinctID:   "user-1",
-			EventFilters: []*commonv1.EventFilter{{Kind: proto.String("page_view")}},
+			EventFilters: []*commonv1.EventFilter{commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build()},
 			PageSize:     100,
 		})
 		if err != nil {
@@ -444,10 +444,10 @@ func TestGetActivityFeed(t *testing.T) {
 			ProjectID:  "proj-1",
 			DistinctID: "user-1",
 			PageSize:   100,
-			TimeRange: &commonv1.TimeRange{
+			TimeRange: commonv1.TimeRange_builder{
 				From: timestamppb.New(now.Add(-90 * time.Second)),
 				To:   timestamppb.New(now.Add(time.Second)),
-			},
+			}.Build(),
 		})
 		if err != nil {
 			t.Fatalf("GetActivityFeed: %v", err)
@@ -469,11 +469,11 @@ func TestGetActivityFeed(t *testing.T) {
 			DistinctID: "user-1",
 			PageSize:   100,
 			PropertyFilters: []*commonv1.PropertyFilter{
-				{
+				commonv1.PropertyFilter_builder{
 					Property: proto.String("$country"),
 					Operator: commonv1.FilterOperator_FILTER_OPERATOR_EQUALS.Enum(),
 					Value:    proto.String("US"),
-				},
+				}.Build(),
 			},
 		})
 		if err != nil {
@@ -492,11 +492,11 @@ func TestGetActivityFeed(t *testing.T) {
 			DistinctID: "user-1",
 			PageSize:   100,
 			PropertyFilters: []*commonv1.PropertyFilter{
-				{
+				commonv1.PropertyFilter_builder{
 					Property: proto.String("plan"),
 					Operator: commonv1.FilterOperator_FILTER_OPERATOR_EQUALS.Enum(),
 					Value:    proto.String("pro"),
-				},
+				}.Build(),
 			},
 		})
 		if err != nil {
@@ -527,19 +527,19 @@ func TestGetActivityFeed(t *testing.T) {
 		evts, _, err := reader.GetActivityFeed(ctx, events.ActivityFeedParams{
 			ProjectID:    "proj-1",
 			DistinctID:   "user-1",
-			EventFilters: []*commonv1.EventFilter{{Kind: proto.String("page_view")}},
+			EventFilters: []*commonv1.EventFilter{commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build()},
 			SessionID:    sessionA,
 			PageSize:     100,
-			TimeRange: &commonv1.TimeRange{
+			TimeRange: commonv1.TimeRange_builder{
 				From: timestamppb.New(now.Add(-90 * time.Second)),
 				To:   timestamppb.New(now.Add(time.Second)),
-			},
+			}.Build(),
 			PropertyFilters: []*commonv1.PropertyFilter{
-				{
+				commonv1.PropertyFilter_builder{
 					Property: proto.String("$country"),
 					Operator: commonv1.FilterOperator_FILTER_OPERATOR_EQUALS.Enum(),
 					Value:    proto.String("US"),
-				},
+				}.Build(),
 			},
 		})
 		if err != nil {
@@ -559,8 +559,8 @@ func TestGetActivityFeed(t *testing.T) {
 			ProjectID:  "proj-1",
 			DistinctID: "user-1",
 			EventFilters: []*commonv1.EventFilter{
-				{Kind: proto.String("page_view")},
-				{Kind: proto.String("purchase")},
+				commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build(),
+				commonv1.EventFilter_builder{Kind: proto.String("purchase")}.Build(),
 			},
 			PageSize: 100,
 		})
@@ -583,13 +583,13 @@ func TestGetActivityFeed(t *testing.T) {
 			ProjectID:  "proj-1",
 			DistinctID: "user-1",
 			EventFilters: []*commonv1.EventFilter{
-				{
+				commonv1.EventFilter_builder{
 					Kind: proto.String("page_view"),
 					Filters: []*commonv1.PropertyFilter{
-						{Property: proto.String("$country"), Operator: commonv1.FilterOperator_FILTER_OPERATOR_EQUALS.Enum(), Value: proto.String("US")},
+						commonv1.PropertyFilter_builder{Property: proto.String("$country"), Operator: commonv1.FilterOperator_FILTER_OPERATOR_EQUALS.Enum(), Value: proto.String("US")}.Build(),
 					},
-				},
-				{Kind: proto.String("signup")},
+				}.Build(),
+				commonv1.EventFilter_builder{Kind: proto.String("signup")}.Build(),
 			},
 			PageSize: 100,
 		})
@@ -1230,7 +1230,7 @@ func TestGetEventExplorer(t *testing.T) {
 	t.Run("filters by kind", func(t *testing.T) {
 		evts, _, err := reader.GetEventExplorer(ctx, events.EventExplorerParams{
 			ProjectID:    "proj-1",
-			EventFilters: []*commonv1.EventFilter{{Kind: proto.String("page_view")}},
+			EventFilters: []*commonv1.EventFilter{commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build()},
 			PageSize:     100,
 		})
 		if err != nil {
@@ -1261,10 +1261,10 @@ func TestGetEventExplorer(t *testing.T) {
 		evts, _, err := reader.GetEventExplorer(ctx, events.EventExplorerParams{
 			ProjectID: "proj-1",
 			PageSize:  100,
-			TimeRange: &commonv1.TimeRange{
+			TimeRange: commonv1.TimeRange_builder{
 				From: timestamppb.New(now.Add(-90 * time.Second)),
 				To:   timestamppb.New(now.Add(time.Second)),
-			},
+			}.Build(),
 		})
 		if err != nil {
 			t.Fatalf("GetEventExplorer: %v", err)
@@ -1280,11 +1280,11 @@ func TestGetEventExplorer(t *testing.T) {
 			ProjectID: "proj-1",
 			PageSize:  100,
 			PropertyFilters: []*commonv1.PropertyFilter{
-				{
+				commonv1.PropertyFilter_builder{
 					Property: proto.String("$country"),
 					Operator: commonv1.FilterOperator_FILTER_OPERATOR_EQUALS.Enum(),
 					Value:    proto.String("DE"),
-				},
+				}.Build(),
 			},
 		})
 		if err != nil {
@@ -1350,19 +1350,19 @@ func TestGetEventExplorer(t *testing.T) {
 	t.Run("combined filters", func(t *testing.T) {
 		evts, _, err := reader.GetEventExplorer(ctx, events.EventExplorerParams{
 			ProjectID:    "proj-1",
-			EventFilters: []*commonv1.EventFilter{{Kind: proto.String("page_view")}},
+			EventFilters: []*commonv1.EventFilter{commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build()},
 			SessionID:    sessionA,
 			PageSize:     100,
-			TimeRange: &commonv1.TimeRange{
+			TimeRange: commonv1.TimeRange_builder{
 				From: timestamppb.New(now.Add(-90 * time.Second)),
 				To:   timestamppb.New(now.Add(time.Second)),
-			},
+			}.Build(),
 			PropertyFilters: []*commonv1.PropertyFilter{
-				{
+				commonv1.PropertyFilter_builder{
 					Property: proto.String("$country"),
 					Operator: commonv1.FilterOperator_FILTER_OPERATOR_EQUALS.Enum(),
 					Value:    proto.String("US"),
-				},
+				}.Build(),
 			},
 		})
 		if err != nil {
@@ -1378,8 +1378,8 @@ func TestGetEventExplorer(t *testing.T) {
 		evts, _, err := reader.GetEventExplorer(ctx, events.EventExplorerParams{
 			ProjectID: "proj-1",
 			EventFilters: []*commonv1.EventFilter{
-				{Kind: proto.String("page_view")},
-				{Kind: proto.String("purchase")},
+				commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build(),
+				commonv1.EventFilter_builder{Kind: proto.String("purchase")}.Build(),
 			},
 			PageSize: 100,
 		})
@@ -1401,13 +1401,13 @@ func TestGetEventExplorer(t *testing.T) {
 		evts, _, err := reader.GetEventExplorer(ctx, events.EventExplorerParams{
 			ProjectID: "proj-1",
 			EventFilters: []*commonv1.EventFilter{
-				{
+				commonv1.EventFilter_builder{
 					Kind: proto.String("page_view"),
 					Filters: []*commonv1.PropertyFilter{
-						{Property: proto.String("$country"), Operator: commonv1.FilterOperator_FILTER_OPERATOR_EQUALS.Enum(), Value: proto.String("US")},
+						commonv1.PropertyFilter_builder{Property: proto.String("$country"), Operator: commonv1.FilterOperator_FILTER_OPERATOR_EQUALS.Enum(), Value: proto.String("US")}.Build(),
 					},
-				},
-				{Kind: proto.String("signup")},
+				}.Build(),
+				commonv1.EventFilter_builder{Kind: proto.String("signup")}.Build(),
 			},
 			PageSize: 100,
 		})
@@ -2013,10 +2013,10 @@ func TestGetActivityHeatmap(t *testing.T) {
 
 	reader := events.NewReader(ch.Conn)
 
-	fullRange := &commonv1.TimeRange{
+	fullRange := commonv1.TimeRange_builder{
 		From: timestamppb.New(now.AddDate(0, 0, -7)),
 		To:   timestamppb.New(now.AddDate(0, 0, 1)),
-	}
+	}.Build()
 
 	t.Run("aggregates per-day counts", func(t *testing.T) {
 		days, err := reader.GetActivityHeatmap(ctx, events.ActivityHeatmapParams{
@@ -2046,10 +2046,10 @@ func TestGetActivityHeatmap(t *testing.T) {
 		days, err := reader.GetActivityHeatmap(ctx, events.ActivityHeatmapParams{
 			ProjectID:  "proj-1",
 			DistinctID: "user-1",
-			TimeRange: &commonv1.TimeRange{
+			TimeRange: commonv1.TimeRange_builder{
 				From: timestamppb.New(now.AddDate(0, 0, -2)),
 				To:   timestamppb.New(now),
-			},
+			}.Build(),
 		})
 		if err != nil {
 			t.Fatalf("GetActivityHeatmap: %v", err)
@@ -2068,10 +2068,10 @@ func TestGetActivityHeatmap(t *testing.T) {
 		days, err := reader.GetActivityHeatmap(ctx, events.ActivityHeatmapParams{
 			ProjectID:  "proj-1",
 			DistinctID: "user-1",
-			TimeRange: &commonv1.TimeRange{
+			TimeRange: commonv1.TimeRange_builder{
 				From: timestamppb.New(now),
 				To:   timestamppb.New(now.AddDate(0, 0, 1)),
-			},
+			}.Build(),
 		})
 		if err != nil {
 			t.Fatalf("GetActivityHeatmap: %v", err)
@@ -2135,10 +2135,10 @@ func TestGetActivityHeatmap(t *testing.T) {
 		days, err := reader.GetActivityHeatmap(ctx, events.ActivityHeatmapParams{
 			ProjectID:  "proj-1",
 			DistinctID: "user-1",
-			TimeRange: &commonv1.TimeRange{
+			TimeRange: commonv1.TimeRange_builder{
 				From: timestamppb.New(now),
 				To:   timestamppb.New(now.AddDate(0, 0, 1)),
-			},
+			}.Build(),
 		})
 		if err != nil {
 			t.Fatalf("GetActivityHeatmap: %v", err)
@@ -2478,11 +2478,11 @@ func TestGetActivityHeatmap_PartialTimeRangeReturnError(t *testing.T) {
 	}{
 		{
 			name: "zero From",
-			tr:   &commonv1.TimeRange{To: timestamppb.New(now)},
+			tr:   commonv1.TimeRange_builder{To: timestamppb.New(now)}.Build(),
 		},
 		{
 			name: "zero To",
-			tr:   &commonv1.TimeRange{From: timestamppb.New(now)},
+			tr:   commonv1.TimeRange_builder{From: timestamppb.New(now)}.Build(),
 		},
 	}
 
@@ -2579,10 +2579,10 @@ func TestBotExclusion(t *testing.T) {
 		crawler, map[string]string{}, now.Add(-time.Hour))
 
 	reader := events.NewReader(ch.Conn)
-	timeRange := &commonv1.TimeRange{
+	timeRange := commonv1.TimeRange_builder{
 		From: timestamppb.New(now.AddDate(0, 0, -1)),
 		To:   timestamppb.New(now.Add(time.Hour)),
-	}
+	}.Build()
 
 	t.Run("event explorer", func(t *testing.T) {
 		for _, tc := range []struct {

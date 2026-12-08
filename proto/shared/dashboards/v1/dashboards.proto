@@ -1,4 +1,4 @@
-edition = "2023";
+edition = "2024";
 
 package shared.dashboards.v1;
 
@@ -6,6 +6,12 @@ import "buf/validate/validate.proto";
 import "common/v1/time.proto";
 import "google/protobuf/timestamp.proto";
 import "shared/insights/v1/insights.proto";
+import option "google/protobuf/cpp_features.proto";
+
+option features.default_symbol_visibility = STRICT;
+option features.enforce_naming_style = STYLE2026;
+option features.(pb.cpp).string_type = STRING;
+option features.(pb.cpp).enum_name_uses_string_view = false;
 
 option go_package = "github.com/pug-sh/pug/internal/gen/proto/shared/dashboards/v1;shareddashboardsv1";
 
@@ -44,13 +50,13 @@ service DashboardsService {
   rpc Upsert(UpsertRequest) returns (UpsertResponse);
 }
 
-message ListRequest {}
+export message ListRequest {}
 
-message ListResponse {
+export message ListResponse {
   repeated DashboardSummary dashboards = 1;
 }
 
-message DashboardSummary {
+export message DashboardSummary {
   string id = 1;
   string display_name = 2;
   string description = 3;
@@ -60,17 +66,17 @@ message DashboardSummary {
   google.protobuf.Timestamp update_time = 6;
 }
 
-message GetRequest {
+export message GetRequest {
   string id = 1 [(buf.validate.field).required = true];
 }
 
-message GetResponse {
+export message GetResponse {
   Dashboard dashboard = 1;
 }
 
 // Dashboard never carries the share token: whoever holds it can read the
 // dashboard.
-message Dashboard {
+export message Dashboard {
   string id = 1;
   string display_name = 2;
   string description = 3;
@@ -85,7 +91,7 @@ message Dashboard {
 
 // Tile is an insight tile (spec) or a markdown tile (markdown). In an upsert, a
 // tile with an id changes only the fields that are set.
-message Tile {
+export message Tile {
   string id = 1;
   string display_name = 2 [(buf.validate.field).string.max_len = 150];
   string description = 3 [(buf.validate.field).string.max_len = 2000];
@@ -115,7 +121,7 @@ message Tile {
 
 // Chart is how a trends or top K tile is drawn. The other insight types each
 // have one view, which the server picks.
-enum Chart {
+export enum Chart {
   CHART_UNSPECIFIED = 0;
   CHART_LINE = 1;
   CHART_AREA = 2;
@@ -128,7 +134,7 @@ enum Chart {
 
 // Position places a tile on the app's 12-column grid. y and h count rows of
 // about 18px, and the app floats tiles up to close gaps.
-message Position {
+export message Position {
   option (buf.validate.message).cel = {
     id: "position.complete"
     message: "position needs x, y, w and h"
@@ -158,7 +164,7 @@ message Position {
   }];
 }
 
-message UpsertRequest {
+export message UpsertRequest {
   option (buf.validate.message).cel = {
     id: "upsert_request.create_needs_name"
     message: "creating a dashboard needs display_name"
@@ -209,7 +215,7 @@ message UpsertRequest {
   }];
 }
 
-message UpsertResponse {
+export message UpsertResponse {
   string id = 1;
   google.protobuf.Timestamp update_time = 2;
   // Absent when the server has no dashboard address.

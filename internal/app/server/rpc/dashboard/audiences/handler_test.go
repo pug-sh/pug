@@ -64,10 +64,10 @@ func TestAudienceRequestsRequireIDsAndRevision(t *testing.T) {
 		}
 	}
 
-	err := protovalidate.Validate(&audiencesv1.UpdateRequest{
+	err := protovalidate.Validate(audiencesv1.UpdateRequest_builder{
 		Id:   proto.String("0123456789abcdefghij"),
 		Name: proto.String("Trial users"),
-	})
+	}.Build())
 	var validationErr *protovalidate.ValidationError
 	if !errors.As(err, &validationErr) {
 		t.Fatalf("Update validation error = %v", err)
@@ -116,20 +116,20 @@ func TestSavedAudienceLifecycle(t *testing.T) {
 	client := audiencesv1connect.NewAudiencesServiceClient(server.Client(), server.URL)
 
 	planIs := func(plan string) *audiencesv1.AudienceRuleSet {
-		return &audiencesv1.AudienceRuleSet{Groups: []*audiencesv1.AudienceRuleGroup{{
-			Rules: []*audiencesv1.AudienceRule{{Condition: &audiencesv1.AudienceRule_ProfileTrait{
-				ProfileTrait: &commonv1.PropertyFilter{
+		return audiencesv1.AudienceRuleSet_builder{Groups: []*audiencesv1.AudienceRuleGroup{
+			audiencesv1.AudienceRuleGroup_builder{Rules: []*audiencesv1.AudienceRule{
+				audiencesv1.AudienceRule_builder{ProfileTrait: commonv1.PropertyFilter_builder{
 					Property: proto.String("plan"),
 					Operator: commonv1.FilterOperator_FILTER_OPERATOR_EQUALS.Enum(),
 					Value:    proto.String(plan),
-				},
-			}}},
-		}}}
+				}.Build()}.Build(),
+			}}.Build(),
+		}}.Build()
 	}
 	freeRules := planIs("free")
-	created, err := client.Create(ctx, connect.NewRequest(&audiencesv1.CreateRequest{
+	created, err := client.Create(ctx, connect.NewRequest(audiencesv1.CreateRequest_builder{
 		Name: proto.String("  Free users  "), RuleSet: freeRules,
-	}))
+	}.Build()))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,7 +137,7 @@ func TestSavedAudienceLifecycle(t *testing.T) {
 	if id == "" || created.Msg.GetAudience().GetRevision() != 1 {
 		t.Fatalf("create = %v, want an ID and revision 1", created.Msg)
 	}
-	get := connect.NewRequest(&audiencesv1.GetRequest{Id: proto.String(id)})
+	get := connect.NewRequest(audiencesv1.GetRequest_builder{Id: proto.String(id)}.Build())
 	loaded, err := client.Get(ctx, get)
 	if err != nil {
 		t.Fatal(err)
@@ -146,9 +146,9 @@ func TestSavedAudienceLifecycle(t *testing.T) {
 		t.Fatalf("get = %v, want the trimmed name and free-plan rule", audience)
 	}
 
-	update := &audiencesv1.UpdateRequest{
+	update := audiencesv1.UpdateRequest_builder{
 		Id: proto.String(id), Revision: proto.Int32(1), Name: proto.String("Pro users"), RuleSet: planIs("pro"),
-	}
+	}.Build()
 	updated, err := client.Update(ctx, connect.NewRequest(update))
 	if err != nil {
 		t.Fatal(err)
@@ -167,18 +167,18 @@ func TestSavedAudienceLifecycle(t *testing.T) {
 		t.Fatalf("list = %v, want the updated audience", listed.Msg)
 	}
 
-	saved, err := client.Preview(ctx, connect.NewRequest(&audiencesv1.PreviewRequest{
-		Source: &audiencesv1.PreviewRequest_AudienceId{AudienceId: id},
-	}))
+	saved, err := client.Preview(ctx, connect.NewRequest(audiencesv1.PreviewRequest_builder{
+		AudienceId: proto.String(id),
+	}.Build()))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if saved.Msg.GetCount() != 1 || !slices.Equal(saved.Msg.GetProfileIds(), []string{profileID}) || saved.Msg.GetEvaluationTime() == nil {
 		t.Fatalf("saved preview = %v, want the matching pro profile and evaluation time", saved.Msg)
 	}
-	draft, err := client.Preview(ctx, connect.NewRequest(&audiencesv1.PreviewRequest{
-		Source: &audiencesv1.PreviewRequest_RuleSet{RuleSet: freeRules},
-	}))
+	draft, err := client.Preview(ctx, connect.NewRequest(audiencesv1.PreviewRequest_builder{
+		RuleSet: freeRules,
+	}.Build()))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -186,7 +186,7 @@ func TestSavedAudienceLifecycle(t *testing.T) {
 		t.Fatalf("draft preview = %v, want no matching profiles", draft.Msg)
 	}
 
-	if _, err := client.Delete(ctx, connect.NewRequest(&audiencesv1.DeleteRequest{Id: proto.String(id)})); err != nil {
+	if _, err := client.Delete(ctx, connect.NewRequest(audiencesv1.DeleteRequest_builder{Id: proto.String(id)}.Build())); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := client.Get(ctx, connect.NewRequest(get.Msg)); connect.CodeOf(err) != connect.CodeNotFound {

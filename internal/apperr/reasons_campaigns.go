@@ -1,7 +1,9 @@
 package apperr
 
+import commonerrorsv1 "github.com/pug-sh/pug/internal/gen/proto/common/errors/v1"
+
 // Campaigns domain reasons.
 var (
-	ReasonInvalidNotificationData = codes.add("INVALID_NOTIFICATION_DATA")
-	ReasonCampaignNotFound        = codes.add("CAMPAIGN_NOT_FOUND")
+	ReasonInvalidNotificationData = reasonFromCatalog(commonerrorsv1.ErrorReason_ERROR_REASON_INVALID_NOTIFICATION_DATA)
+	ReasonCampaignNotFound        = reasonFromCatalog(commonerrorsv1.ErrorReason_ERROR_REASON_CAMPAIGN_NOT_FOUND)
 )

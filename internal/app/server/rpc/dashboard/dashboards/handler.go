@@ -15,6 +15,7 @@ import (
 	dashboardsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/dashboards/v1"
 	"github.com/pug-sh/pug/internal/gen/proto/dashboard/dashboards/v1/dashboardsv1connect"
 	"github.com/pug-sh/pug/internal/slogx"
+	"google.golang.org/protobuf/proto"
 )
 
 type Server struct {
@@ -65,9 +66,9 @@ func (s *Server) Create(
 		return nil, serviceErrToConnect(err)
 	}
 
-	return connect.NewResponse(&dashboardsv1.DashboardsServiceCreateResponse{
+	return connect.NewResponse(dashboardsv1.DashboardsServiceCreateResponse_builder{
 		Dashboard: wDashboardToRPC(ctx, dashboard),
-	}), nil
+	}.Build()), nil
 }
 
 func (s *Server) List(
@@ -98,7 +99,7 @@ func (s *Server) List(
 		result = append(result, msg)
 	}
 
-	return connect.NewResponse(&dashboardsv1.DashboardsServiceListResponse{Dashboards: result}), nil
+	return connect.NewResponse(dashboardsv1.DashboardsServiceListResponse_builder{Dashboards: result}.Build()), nil
 }
 
 func (s *Server) Get(
@@ -128,7 +129,7 @@ func (s *Server) Get(
 		return nil, connect.NewError(connect.CodeInternal, errors.New("internal error"))
 	}
 
-	return connect.NewResponse(&dashboardsv1.DashboardsServiceGetResponse{Dashboard: msg}), nil
+	return connect.NewResponse(dashboardsv1.DashboardsServiceGetResponse_builder{Dashboard: msg}.Build()), nil
 }
 
 func (s *Server) Update(
@@ -148,7 +149,7 @@ func (s *Server) Update(
 		Description:        req.Msg.GetDescription(),
 		DefaultTimeRange:   req.Msg.GetDefaultTimeRange(),
 		DefaultGranularity: req.Msg.GetDefaultGranularity(),
-		IsPublic:           req.Msg.IsPublic,
+		IsPublic:           proto.ValueOrNil(req.Msg.HasIsPublic(), req.Msg.GetIsPublic),
 	})
 	if err != nil {
 		if errors.Is(err, coredashboards.ErrDashboardNotFound) {
@@ -164,7 +165,7 @@ func (s *Server) Update(
 		return nil, connect.NewError(connect.CodeInternal, errors.New("internal error"))
 	}
 
-	return connect.NewResponse(&dashboardsv1.DashboardsServiceUpdateResponse{Dashboard: msg}), nil
+	return connect.NewResponse(dashboardsv1.DashboardsServiceUpdateResponse_builder{Dashboard: msg}.Build()), nil
 }
 
 func (s *Server) Delete(
@@ -251,7 +252,7 @@ func (s *Server) Upsert(
 		return nil, connect.NewError(connect.CodeInternal, errors.New("internal error"))
 	}
 
-	return connect.NewResponse(&dashboardsv1.DashboardsServiceUpsertResponse{Dashboard: msg}), nil
+	return connect.NewResponse(dashboardsv1.DashboardsServiceUpsertResponse_builder{Dashboard: msg}.Build()), nil
 }
 
 func (s *Server) QueryDashboard(
@@ -290,7 +291,7 @@ func (s *Server) QueryDashboard(
 
 	// RenderedDashboardToRPC degrades any undecodable tile to a per-tile error
 	// outcome (recorded at source) rather than failing the whole response.
-	return connect.NewResponse(&dashboardsv1.DashboardsServiceQueryDashboardResponse{
+	return connect.NewResponse(dashboardsv1.DashboardsServiceQueryDashboardResponse_builder{
 		Dashboard: coredashboards.RenderedDashboardToRPC(ctx, rendered),
-	}), nil
+	}.Build()), nil
 }

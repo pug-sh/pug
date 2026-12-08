@@ -12,7 +12,6 @@ import (
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
-	sync "sync"
 	unsafe "unsafe"
 )
 
@@ -76,11 +75,6 @@ func (x EventType) Number() protoreflect.EnumNumber {
 	return protoreflect.EnumNumber(x)
 }
 
-// Deprecated: Use EventType.Descriptor instead.
-func (EventType) EnumDescriptor() ([]byte, []int) {
-	return file_shared_delivery_v1_delivery_proto_rawDescGZIP(), []int{0}
-}
-
 type Platform int32
 
 const (
@@ -125,16 +119,11 @@ func (x Platform) Number() protoreflect.EnumNumber {
 	return protoreflect.EnumNumber(x)
 }
 
-// Deprecated: Use Platform.Descriptor instead.
-func (Platform) EnumDescriptor() ([]byte, []int) {
-	return file_shared_delivery_v1_delivery_proto_rawDescGZIP(), []int{1}
-}
-
 type BatchDeliveryEvents struct {
-	state         protoimpl.MessageState  `protogen:"open.v1"`
-	Events        []*DeliveryEventMessage `protobuf:"bytes,1,rep,name=events" json:"events,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state             protoimpl.MessageState   `protogen:"opaque.v1"`
+	xxx_hidden_Events *[]*DeliveryEventMessage `protobuf:"bytes,1,rep,name=events"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *BatchDeliveryEvents) Reset() {
@@ -162,28 +151,45 @@ func (x *BatchDeliveryEvents) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use BatchDeliveryEvents.ProtoReflect.Descriptor instead.
-func (*BatchDeliveryEvents) Descriptor() ([]byte, []int) {
-	return file_shared_delivery_v1_delivery_proto_rawDescGZIP(), []int{0}
-}
-
 func (x *BatchDeliveryEvents) GetEvents() []*DeliveryEventMessage {
 	if x != nil {
-		return x.Events
+		if x.xxx_hidden_Events != nil {
+			return *x.xxx_hidden_Events
+		}
 	}
 	return nil
 }
 
+func (x *BatchDeliveryEvents) SetEvents(v []*DeliveryEventMessage) {
+	x.xxx_hidden_Events = &v
+}
+
+type BatchDeliveryEvents_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Events []*DeliveryEventMessage
+}
+
+func (b0 BatchDeliveryEvents_builder) Build() *BatchDeliveryEvents {
+	m0 := &BatchDeliveryEvents{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Events = &b.Events
+	return m0
+}
+
 type BatchMulticastMessage struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Body          *string                `protobuf:"bytes,1,opt,name=body" json:"body,omitempty"`
-	CampaignId    *string                `protobuf:"bytes,2,opt,name=campaign_id,json=campaignId" json:"campaign_id,omitempty"`
-	Image         *string                `protobuf:"bytes,3,opt,name=image" json:"image,omitempty"`
-	ProjectId     *string                `protobuf:"bytes,4,opt,name=project_id,json=projectId" json:"project_id,omitempty"`
-	DeviceTokens  []*DeviceToken         `protobuf:"bytes,5,rep,name=device_tokens,json=deviceTokens" json:"device_tokens,omitempty"`
-	Title         *string                `protobuf:"bytes,6,opt,name=title" json:"title,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                   protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Body         *string                `protobuf:"bytes,1,opt,name=body"`
+	xxx_hidden_CampaignId   *string                `protobuf:"bytes,2,opt,name=campaign_id,json=campaignId"`
+	xxx_hidden_Image        *string                `protobuf:"bytes,3,opt,name=image"`
+	xxx_hidden_ProjectId    *string                `protobuf:"bytes,4,opt,name=project_id,json=projectId"`
+	xxx_hidden_DeviceTokens *[]*DeviceToken        `protobuf:"bytes,5,rep,name=device_tokens,json=deviceTokens"`
+	xxx_hidden_Title        *string                `protobuf:"bytes,6,opt,name=title"`
+	XXX_raceDetectHookData  protoimpl.RaceDetectHookData
+	XXX_presence            [1]uint32
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
 }
 
 func (x *BatchMulticastMessage) Reset() {
@@ -211,55 +217,195 @@ func (x *BatchMulticastMessage) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use BatchMulticastMessage.ProtoReflect.Descriptor instead.
-func (*BatchMulticastMessage) Descriptor() ([]byte, []int) {
-	return file_shared_delivery_v1_delivery_proto_rawDescGZIP(), []int{1}
-}
-
 func (x *BatchMulticastMessage) GetBody() string {
-	if x != nil && x.Body != nil {
-		return *x.Body
+	if x != nil {
+		if x.xxx_hidden_Body != nil {
+			return *x.xxx_hidden_Body
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *BatchMulticastMessage) GetCampaignId() string {
-	if x != nil && x.CampaignId != nil {
-		return *x.CampaignId
+	if x != nil {
+		if x.xxx_hidden_CampaignId != nil {
+			return *x.xxx_hidden_CampaignId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *BatchMulticastMessage) GetImage() string {
-	if x != nil && x.Image != nil {
-		return *x.Image
+	if x != nil {
+		if x.xxx_hidden_Image != nil {
+			return *x.xxx_hidden_Image
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *BatchMulticastMessage) GetProjectId() string {
-	if x != nil && x.ProjectId != nil {
-		return *x.ProjectId
+	if x != nil {
+		if x.xxx_hidden_ProjectId != nil {
+			return *x.xxx_hidden_ProjectId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *BatchMulticastMessage) GetDeviceTokens() []*DeviceToken {
 	if x != nil {
-		return x.DeviceTokens
+		if x.xxx_hidden_DeviceTokens != nil {
+			return *x.xxx_hidden_DeviceTokens
+		}
 	}
 	return nil
 }
 
 func (x *BatchMulticastMessage) GetTitle() string {
-	if x != nil && x.Title != nil {
-		return *x.Title
+	if x != nil {
+		if x.xxx_hidden_Title != nil {
+			return *x.xxx_hidden_Title
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *BatchMulticastMessage) SetBody(v string) {
+	x.xxx_hidden_Body = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 6)
+}
+
+func (x *BatchMulticastMessage) SetCampaignId(v string) {
+	x.xxx_hidden_CampaignId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 6)
+}
+
+func (x *BatchMulticastMessage) SetImage(v string) {
+	x.xxx_hidden_Image = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 6)
+}
+
+func (x *BatchMulticastMessage) SetProjectId(v string) {
+	x.xxx_hidden_ProjectId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 6)
+}
+
+func (x *BatchMulticastMessage) SetDeviceTokens(v []*DeviceToken) {
+	x.xxx_hidden_DeviceTokens = &v
+}
+
+func (x *BatchMulticastMessage) SetTitle(v string) {
+	x.xxx_hidden_Title = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 6)
+}
+
+func (x *BatchMulticastMessage) HasBody() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *BatchMulticastMessage) HasCampaignId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *BatchMulticastMessage) HasImage() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *BatchMulticastMessage) HasProjectId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *BatchMulticastMessage) HasTitle() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 5)
+}
+
+func (x *BatchMulticastMessage) ClearBody() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Body = nil
+}
+
+func (x *BatchMulticastMessage) ClearCampaignId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_CampaignId = nil
+}
+
+func (x *BatchMulticastMessage) ClearImage() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_Image = nil
+}
+
+func (x *BatchMulticastMessage) ClearProjectId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_ProjectId = nil
+}
+
+func (x *BatchMulticastMessage) ClearTitle() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 5)
+	x.xxx_hidden_Title = nil
+}
+
+type BatchMulticastMessage_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Body         *string
+	CampaignId   *string
+	Image        *string
+	ProjectId    *string
+	DeviceTokens []*DeviceToken
+	Title        *string
+}
+
+func (b0 BatchMulticastMessage_builder) Build() *BatchMulticastMessage {
+	m0 := &BatchMulticastMessage{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Body != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 6)
+		x.xxx_hidden_Body = b.Body
+	}
+	if b.CampaignId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 6)
+		x.xxx_hidden_CampaignId = b.CampaignId
+	}
+	if b.Image != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 6)
+		x.xxx_hidden_Image = b.Image
+	}
+	if b.ProjectId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 6)
+		x.xxx_hidden_ProjectId = b.ProjectId
+	}
+	x.xxx_hidden_DeviceTokens = &b.DeviceTokens
+	if b.Title != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 6)
+		x.xxx_hidden_Title = b.Title
+	}
+	return m0
+}
+
 type BatchUnicastMessage struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state         protoimpl.MessageState `protogen:"opaque.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -289,19 +435,28 @@ func (x *BatchUnicastMessage) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use BatchUnicastMessage.ProtoReflect.Descriptor instead.
-func (*BatchUnicastMessage) Descriptor() ([]byte, []int) {
-	return file_shared_delivery_v1_delivery_proto_rawDescGZIP(), []int{2}
+type BatchUnicastMessage_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+}
+
+func (b0 BatchUnicastMessage_builder) Build() *BatchUnicastMessage {
+	m0 := &BatchUnicastMessage{}
+	b, x := &b0, m0
+	_, _ = b, x
+	return m0
 }
 
 type DeliveryEvent struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	EventCount    *uint64                `protobuf:"varint,1,opt,name=event_count,json=eventCount" json:"event_count,omitempty"`
-	EventType     *EventType             `protobuf:"varint,2,opt,name=event_type,json=eventType,enum=shared.delivery.v1.EventType" json:"event_type,omitempty"`
-	Platform      *Platform              `protobuf:"varint,3,opt,name=platform,enum=shared.delivery.v1.Platform" json:"platform,omitempty"`
-	Timestamp     *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=timestamp" json:"timestamp,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_EventCount  uint64                 `protobuf:"varint,1,opt,name=event_count,json=eventCount"`
+	xxx_hidden_EventType   EventType              `protobuf:"varint,2,opt,name=event_type,json=eventType,enum=shared.delivery.v1.EventType"`
+	xxx_hidden_Platform    Platform               `protobuf:"varint,3,opt,name=platform,enum=shared.delivery.v1.Platform"`
+	xxx_hidden_Timestamp   *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=timestamp"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *DeliveryEvent) Reset() {
@@ -329,51 +484,147 @@ func (x *DeliveryEvent) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use DeliveryEvent.ProtoReflect.Descriptor instead.
-func (*DeliveryEvent) Descriptor() ([]byte, []int) {
-	return file_shared_delivery_v1_delivery_proto_rawDescGZIP(), []int{3}
-}
-
 func (x *DeliveryEvent) GetEventCount() uint64 {
-	if x != nil && x.EventCount != nil {
-		return *x.EventCount
+	if x != nil {
+		return x.xxx_hidden_EventCount
 	}
 	return 0
 }
 
 func (x *DeliveryEvent) GetEventType() EventType {
-	if x != nil && x.EventType != nil {
-		return *x.EventType
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 1) {
+			return x.xxx_hidden_EventType
+		}
 	}
 	return EventType_EVENT_TYPE_UNSPECIFIED
 }
 
 func (x *DeliveryEvent) GetPlatform() Platform {
-	if x != nil && x.Platform != nil {
-		return *x.Platform
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 2) {
+			return x.xxx_hidden_Platform
+		}
 	}
 	return Platform_PLATFORM_UNSPECIFIED
 }
 
 func (x *DeliveryEvent) GetTimestamp() *timestamppb.Timestamp {
 	if x != nil {
-		return x.Timestamp
+		return x.xxx_hidden_Timestamp
 	}
 	return nil
 }
 
+func (x *DeliveryEvent) SetEventCount(v uint64) {
+	x.xxx_hidden_EventCount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
+}
+
+func (x *DeliveryEvent) SetEventType(v EventType) {
+	x.xxx_hidden_EventType = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
+}
+
+func (x *DeliveryEvent) SetPlatform(v Platform) {
+	x.xxx_hidden_Platform = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+}
+
+func (x *DeliveryEvent) SetTimestamp(v *timestamppb.Timestamp) {
+	x.xxx_hidden_Timestamp = v
+}
+
+func (x *DeliveryEvent) HasEventCount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *DeliveryEvent) HasEventType() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *DeliveryEvent) HasPlatform() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *DeliveryEvent) HasTimestamp() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Timestamp != nil
+}
+
+func (x *DeliveryEvent) ClearEventCount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_EventCount = 0
+}
+
+func (x *DeliveryEvent) ClearEventType() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_EventType = EventType_EVENT_TYPE_UNSPECIFIED
+}
+
+func (x *DeliveryEvent) ClearPlatform() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_Platform = Platform_PLATFORM_UNSPECIFIED
+}
+
+func (x *DeliveryEvent) ClearTimestamp() {
+	x.xxx_hidden_Timestamp = nil
+}
+
+type DeliveryEvent_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	EventCount *uint64
+	EventType  *EventType
+	Platform   *Platform
+	Timestamp  *timestamppb.Timestamp
+}
+
+func (b0 DeliveryEvent_builder) Build() *DeliveryEvent {
+	m0 := &DeliveryEvent{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.EventCount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
+		x.xxx_hidden_EventCount = *b.EventCount
+	}
+	if b.EventType != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
+		x.xxx_hidden_EventType = *b.EventType
+	}
+	if b.Platform != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
+		x.xxx_hidden_Platform = *b.Platform
+	}
+	x.xxx_hidden_Timestamp = b.Timestamp
+	return m0
+}
+
 type DeliveryEventMessage struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	CampaignId     *string                `protobuf:"bytes,1,opt,name=campaign_id,json=campaignId" json:"campaign_id,omitempty"`
-	EventTimestamp *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=event_timestamp,json=eventTimestamp" json:"event_timestamp,omitempty"`
-	EventType      *EventType             `protobuf:"varint,3,opt,name=event_type,json=eventType,enum=shared.delivery.v1.EventType" json:"event_type,omitempty"`
-	Metadata       map[string]string      `protobuf:"bytes,4,rep,name=metadata" json:"metadata,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	MessageId      *string                `protobuf:"bytes,5,opt,name=message_id,json=messageId" json:"message_id,omitempty"`
-	Platform       *Platform              `protobuf:"varint,6,opt,name=platform,enum=shared.delivery.v1.Platform" json:"platform,omitempty"`
-	ProjectId      *string                `protobuf:"bytes,7,opt,name=project_id,json=projectId" json:"project_id,omitempty"`
-	DeviceId       *string                `protobuf:"bytes,8,opt,name=device_id,json=deviceId" json:"device_id,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	state                     protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_CampaignId     *string                `protobuf:"bytes,1,opt,name=campaign_id,json=campaignId"`
+	xxx_hidden_EventTimestamp *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=event_timestamp,json=eventTimestamp"`
+	xxx_hidden_EventType      EventType              `protobuf:"varint,3,opt,name=event_type,json=eventType,enum=shared.delivery.v1.EventType"`
+	xxx_hidden_Metadata       map[string]string      `protobuf:"bytes,4,rep,name=metadata" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	xxx_hidden_MessageId      *string                `protobuf:"bytes,5,opt,name=message_id,json=messageId"`
+	xxx_hidden_Platform       Platform               `protobuf:"varint,6,opt,name=platform,enum=shared.delivery.v1.Platform"`
+	xxx_hidden_ProjectId      *string                `protobuf:"bytes,7,opt,name=project_id,json=projectId"`
+	xxx_hidden_DeviceId       *string                `protobuf:"bytes,8,opt,name=device_id,json=deviceId"`
+	XXX_raceDetectHookData    protoimpl.RaceDetectHookData
+	XXX_presence              [1]uint32
+	unknownFields             protoimpl.UnknownFields
+	sizeCache                 protoimpl.SizeCache
 }
 
 func (x *DeliveryEventMessage) Reset() {
@@ -401,78 +652,258 @@ func (x *DeliveryEventMessage) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use DeliveryEventMessage.ProtoReflect.Descriptor instead.
-func (*DeliveryEventMessage) Descriptor() ([]byte, []int) {
-	return file_shared_delivery_v1_delivery_proto_rawDescGZIP(), []int{4}
-}
-
 func (x *DeliveryEventMessage) GetCampaignId() string {
-	if x != nil && x.CampaignId != nil {
-		return *x.CampaignId
+	if x != nil {
+		if x.xxx_hidden_CampaignId != nil {
+			return *x.xxx_hidden_CampaignId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *DeliveryEventMessage) GetEventTimestamp() *timestamppb.Timestamp {
 	if x != nil {
-		return x.EventTimestamp
+		return x.xxx_hidden_EventTimestamp
 	}
 	return nil
 }
 
 func (x *DeliveryEventMessage) GetEventType() EventType {
-	if x != nil && x.EventType != nil {
-		return *x.EventType
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 2) {
+			return x.xxx_hidden_EventType
+		}
 	}
 	return EventType_EVENT_TYPE_UNSPECIFIED
 }
 
 func (x *DeliveryEventMessage) GetMetadata() map[string]string {
 	if x != nil {
-		return x.Metadata
+		return x.xxx_hidden_Metadata
 	}
 	return nil
 }
 
 func (x *DeliveryEventMessage) GetMessageId() string {
-	if x != nil && x.MessageId != nil {
-		return *x.MessageId
+	if x != nil {
+		if x.xxx_hidden_MessageId != nil {
+			return *x.xxx_hidden_MessageId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *DeliveryEventMessage) GetPlatform() Platform {
-	if x != nil && x.Platform != nil {
-		return *x.Platform
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 5) {
+			return x.xxx_hidden_Platform
+		}
 	}
 	return Platform_PLATFORM_UNSPECIFIED
 }
 
 func (x *DeliveryEventMessage) GetProjectId() string {
-	if x != nil && x.ProjectId != nil {
-		return *x.ProjectId
+	if x != nil {
+		if x.xxx_hidden_ProjectId != nil {
+			return *x.xxx_hidden_ProjectId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *DeliveryEventMessage) GetDeviceId() string {
-	if x != nil && x.DeviceId != nil {
-		return *x.DeviceId
+	if x != nil {
+		if x.xxx_hidden_DeviceId != nil {
+			return *x.xxx_hidden_DeviceId
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *DeliveryEventMessage) SetCampaignId(v string) {
+	x.xxx_hidden_CampaignId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 8)
+}
+
+func (x *DeliveryEventMessage) SetEventTimestamp(v *timestamppb.Timestamp) {
+	x.xxx_hidden_EventTimestamp = v
+}
+
+func (x *DeliveryEventMessage) SetEventType(v EventType) {
+	x.xxx_hidden_EventType = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 8)
+}
+
+func (x *DeliveryEventMessage) SetMetadata(v map[string]string) {
+	x.xxx_hidden_Metadata = v
+}
+
+func (x *DeliveryEventMessage) SetMessageId(v string) {
+	x.xxx_hidden_MessageId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 8)
+}
+
+func (x *DeliveryEventMessage) SetPlatform(v Platform) {
+	x.xxx_hidden_Platform = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 8)
+}
+
+func (x *DeliveryEventMessage) SetProjectId(v string) {
+	x.xxx_hidden_ProjectId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 8)
+}
+
+func (x *DeliveryEventMessage) SetDeviceId(v string) {
+	x.xxx_hidden_DeviceId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 7, 8)
+}
+
+func (x *DeliveryEventMessage) HasCampaignId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *DeliveryEventMessage) HasEventTimestamp() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_EventTimestamp != nil
+}
+
+func (x *DeliveryEventMessage) HasEventType() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *DeliveryEventMessage) HasMessageId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
+func (x *DeliveryEventMessage) HasPlatform() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 5)
+}
+
+func (x *DeliveryEventMessage) HasProjectId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 6)
+}
+
+func (x *DeliveryEventMessage) HasDeviceId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 7)
+}
+
+func (x *DeliveryEventMessage) ClearCampaignId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_CampaignId = nil
+}
+
+func (x *DeliveryEventMessage) ClearEventTimestamp() {
+	x.xxx_hidden_EventTimestamp = nil
+}
+
+func (x *DeliveryEventMessage) ClearEventType() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_EventType = EventType_EVENT_TYPE_UNSPECIFIED
+}
+
+func (x *DeliveryEventMessage) ClearMessageId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_MessageId = nil
+}
+
+func (x *DeliveryEventMessage) ClearPlatform() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 5)
+	x.xxx_hidden_Platform = Platform_PLATFORM_UNSPECIFIED
+}
+
+func (x *DeliveryEventMessage) ClearProjectId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 6)
+	x.xxx_hidden_ProjectId = nil
+}
+
+func (x *DeliveryEventMessage) ClearDeviceId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 7)
+	x.xxx_hidden_DeviceId = nil
+}
+
+type DeliveryEventMessage_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	CampaignId     *string
+	EventTimestamp *timestamppb.Timestamp
+	EventType      *EventType
+	Metadata       map[string]string
+	MessageId      *string
+	Platform       *Platform
+	ProjectId      *string
+	DeviceId       *string
+}
+
+func (b0 DeliveryEventMessage_builder) Build() *DeliveryEventMessage {
+	m0 := &DeliveryEventMessage{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.CampaignId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 8)
+		x.xxx_hidden_CampaignId = b.CampaignId
+	}
+	x.xxx_hidden_EventTimestamp = b.EventTimestamp
+	if b.EventType != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 8)
+		x.xxx_hidden_EventType = *b.EventType
+	}
+	x.xxx_hidden_Metadata = b.Metadata
+	if b.MessageId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 8)
+		x.xxx_hidden_MessageId = b.MessageId
+	}
+	if b.Platform != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 8)
+		x.xxx_hidden_Platform = *b.Platform
+	}
+	if b.ProjectId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 8)
+		x.xxx_hidden_ProjectId = b.ProjectId
+	}
+	if b.DeviceId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 7, 8)
+		x.xxx_hidden_DeviceId = b.DeviceId
+	}
+	return m0
+}
+
 type RecordEventRequest struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	CampaignId     *string                `protobuf:"bytes,1,opt,name=campaign_id,json=campaignId" json:"campaign_id,omitempty"`
-	EventTimestamp *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=event_timestamp,json=eventTimestamp" json:"event_timestamp,omitempty"`
-	EventType      *EventType             `protobuf:"varint,3,opt,name=event_type,json=eventType,enum=shared.delivery.v1.EventType" json:"event_type,omitempty"`
-	Metadata       map[string]string      `protobuf:"bytes,4,rep,name=metadata" json:"metadata,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	MessageId      *string                `protobuf:"bytes,5,opt,name=message_id,json=messageId" json:"message_id,omitempty"`
-	Platform       *Platform              `protobuf:"varint,6,opt,name=platform,enum=shared.delivery.v1.Platform" json:"platform,omitempty"`
-	DeviceId       *string                `protobuf:"bytes,7,opt,name=device_id,json=deviceId" json:"device_id,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	state                     protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_CampaignId     *string                `protobuf:"bytes,1,opt,name=campaign_id,json=campaignId"`
+	xxx_hidden_EventTimestamp *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=event_timestamp,json=eventTimestamp"`
+	xxx_hidden_EventType      EventType              `protobuf:"varint,3,opt,name=event_type,json=eventType,enum=shared.delivery.v1.EventType"`
+	xxx_hidden_Metadata       map[string]string      `protobuf:"bytes,4,rep,name=metadata" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	xxx_hidden_MessageId      *string                `protobuf:"bytes,5,opt,name=message_id,json=messageId"`
+	xxx_hidden_Platform       Platform               `protobuf:"varint,6,opt,name=platform,enum=shared.delivery.v1.Platform"`
+	xxx_hidden_DeviceId       *string                `protobuf:"bytes,7,opt,name=device_id,json=deviceId"`
+	XXX_raceDetectHookData    protoimpl.RaceDetectHookData
+	XXX_presence              [1]uint32
+	unknownFields             protoimpl.UnknownFields
+	sizeCache                 protoimpl.SizeCache
 }
 
 func (x *RecordEventRequest) Reset() {
@@ -500,68 +931,223 @@ func (x *RecordEventRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use RecordEventRequest.ProtoReflect.Descriptor instead.
-func (*RecordEventRequest) Descriptor() ([]byte, []int) {
-	return file_shared_delivery_v1_delivery_proto_rawDescGZIP(), []int{5}
-}
-
 func (x *RecordEventRequest) GetCampaignId() string {
-	if x != nil && x.CampaignId != nil {
-		return *x.CampaignId
+	if x != nil {
+		if x.xxx_hidden_CampaignId != nil {
+			return *x.xxx_hidden_CampaignId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *RecordEventRequest) GetEventTimestamp() *timestamppb.Timestamp {
 	if x != nil {
-		return x.EventTimestamp
+		return x.xxx_hidden_EventTimestamp
 	}
 	return nil
 }
 
 func (x *RecordEventRequest) GetEventType() EventType {
-	if x != nil && x.EventType != nil {
-		return *x.EventType
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 2) {
+			return x.xxx_hidden_EventType
+		}
 	}
 	return EventType_EVENT_TYPE_UNSPECIFIED
 }
 
 func (x *RecordEventRequest) GetMetadata() map[string]string {
 	if x != nil {
-		return x.Metadata
+		return x.xxx_hidden_Metadata
 	}
 	return nil
 }
 
 func (x *RecordEventRequest) GetMessageId() string {
-	if x != nil && x.MessageId != nil {
-		return *x.MessageId
+	if x != nil {
+		if x.xxx_hidden_MessageId != nil {
+			return *x.xxx_hidden_MessageId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *RecordEventRequest) GetPlatform() Platform {
-	if x != nil && x.Platform != nil {
-		return *x.Platform
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 5) {
+			return x.xxx_hidden_Platform
+		}
 	}
 	return Platform_PLATFORM_UNSPECIFIED
 }
 
 func (x *RecordEventRequest) GetDeviceId() string {
-	if x != nil && x.DeviceId != nil {
-		return *x.DeviceId
+	if x != nil {
+		if x.xxx_hidden_DeviceId != nil {
+			return *x.xxx_hidden_DeviceId
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *RecordEventRequest) SetCampaignId(v string) {
+	x.xxx_hidden_CampaignId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 7)
+}
+
+func (x *RecordEventRequest) SetEventTimestamp(v *timestamppb.Timestamp) {
+	x.xxx_hidden_EventTimestamp = v
+}
+
+func (x *RecordEventRequest) SetEventType(v EventType) {
+	x.xxx_hidden_EventType = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 7)
+}
+
+func (x *RecordEventRequest) SetMetadata(v map[string]string) {
+	x.xxx_hidden_Metadata = v
+}
+
+func (x *RecordEventRequest) SetMessageId(v string) {
+	x.xxx_hidden_MessageId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 7)
+}
+
+func (x *RecordEventRequest) SetPlatform(v Platform) {
+	x.xxx_hidden_Platform = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 7)
+}
+
+func (x *RecordEventRequest) SetDeviceId(v string) {
+	x.xxx_hidden_DeviceId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 7)
+}
+
+func (x *RecordEventRequest) HasCampaignId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *RecordEventRequest) HasEventTimestamp() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_EventTimestamp != nil
+}
+
+func (x *RecordEventRequest) HasEventType() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *RecordEventRequest) HasMessageId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
+func (x *RecordEventRequest) HasPlatform() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 5)
+}
+
+func (x *RecordEventRequest) HasDeviceId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 6)
+}
+
+func (x *RecordEventRequest) ClearCampaignId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_CampaignId = nil
+}
+
+func (x *RecordEventRequest) ClearEventTimestamp() {
+	x.xxx_hidden_EventTimestamp = nil
+}
+
+func (x *RecordEventRequest) ClearEventType() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_EventType = EventType_EVENT_TYPE_UNSPECIFIED
+}
+
+func (x *RecordEventRequest) ClearMessageId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_MessageId = nil
+}
+
+func (x *RecordEventRequest) ClearPlatform() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 5)
+	x.xxx_hidden_Platform = Platform_PLATFORM_UNSPECIFIED
+}
+
+func (x *RecordEventRequest) ClearDeviceId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 6)
+	x.xxx_hidden_DeviceId = nil
+}
+
+type RecordEventRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	CampaignId     *string
+	EventTimestamp *timestamppb.Timestamp
+	EventType      *EventType
+	Metadata       map[string]string
+	MessageId      *string
+	Platform       *Platform
+	DeviceId       *string
+}
+
+func (b0 RecordEventRequest_builder) Build() *RecordEventRequest {
+	m0 := &RecordEventRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.CampaignId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 7)
+		x.xxx_hidden_CampaignId = b.CampaignId
+	}
+	x.xxx_hidden_EventTimestamp = b.EventTimestamp
+	if b.EventType != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 7)
+		x.xxx_hidden_EventType = *b.EventType
+	}
+	x.xxx_hidden_Metadata = b.Metadata
+	if b.MessageId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 7)
+		x.xxx_hidden_MessageId = b.MessageId
+	}
+	if b.Platform != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 7)
+		x.xxx_hidden_Platform = *b.Platform
+	}
+	if b.DeviceId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 7)
+		x.xxx_hidden_DeviceId = b.DeviceId
+	}
+	return m0
+}
+
 type RecordEventResponse struct {
-	state             protoimpl.MessageState `protogen:"open.v1"`
-	Message           *string                `protobuf:"bytes,1,opt,name=message" json:"message,omitempty"`
-	RetryAfterSeconds *int32                 `protobuf:"varint,2,opt,name=retry_after_seconds,json=retryAfterSeconds" json:"retry_after_seconds,omitempty"`
-	ShouldRetry       *bool                  `protobuf:"varint,3,opt,name=should_retry,json=shouldRetry" json:"should_retry,omitempty"`
-	Success           *bool                  `protobuf:"varint,4,opt,name=success" json:"success,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	state                        protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Message           *string                `protobuf:"bytes,1,opt,name=message"`
+	xxx_hidden_RetryAfterSeconds int32                  `protobuf:"varint,2,opt,name=retry_after_seconds,json=retryAfterSeconds"`
+	xxx_hidden_ShouldRetry       bool                   `protobuf:"varint,3,opt,name=should_retry,json=shouldRetry"`
+	xxx_hidden_Success           bool                   `protobuf:"varint,4,opt,name=success"`
+	XXX_raceDetectHookData       protoimpl.RaceDetectHookData
+	XXX_presence                 [1]uint32
+	unknownFields                protoimpl.UnknownFields
+	sizeCache                    protoimpl.SizeCache
 }
 
 func (x *RecordEventResponse) Reset() {
@@ -589,45 +1175,145 @@ func (x *RecordEventResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use RecordEventResponse.ProtoReflect.Descriptor instead.
-func (*RecordEventResponse) Descriptor() ([]byte, []int) {
-	return file_shared_delivery_v1_delivery_proto_rawDescGZIP(), []int{6}
-}
-
 func (x *RecordEventResponse) GetMessage() string {
-	if x != nil && x.Message != nil {
-		return *x.Message
+	if x != nil {
+		if x.xxx_hidden_Message != nil {
+			return *x.xxx_hidden_Message
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *RecordEventResponse) GetRetryAfterSeconds() int32 {
-	if x != nil && x.RetryAfterSeconds != nil {
-		return *x.RetryAfterSeconds
+	if x != nil {
+		return x.xxx_hidden_RetryAfterSeconds
 	}
 	return 0
 }
 
 func (x *RecordEventResponse) GetShouldRetry() bool {
-	if x != nil && x.ShouldRetry != nil {
-		return *x.ShouldRetry
+	if x != nil {
+		return x.xxx_hidden_ShouldRetry
 	}
 	return false
 }
 
 func (x *RecordEventResponse) GetSuccess() bool {
-	if x != nil && x.Success != nil {
-		return *x.Success
+	if x != nil {
+		return x.xxx_hidden_Success
 	}
 	return false
 }
 
+func (x *RecordEventResponse) SetMessage(v string) {
+	x.xxx_hidden_Message = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
+}
+
+func (x *RecordEventResponse) SetRetryAfterSeconds(v int32) {
+	x.xxx_hidden_RetryAfterSeconds = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
+}
+
+func (x *RecordEventResponse) SetShouldRetry(v bool) {
+	x.xxx_hidden_ShouldRetry = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+}
+
+func (x *RecordEventResponse) SetSuccess(v bool) {
+	x.xxx_hidden_Success = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 4)
+}
+
+func (x *RecordEventResponse) HasMessage() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *RecordEventResponse) HasRetryAfterSeconds() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *RecordEventResponse) HasShouldRetry() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *RecordEventResponse) HasSuccess() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *RecordEventResponse) ClearMessage() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Message = nil
+}
+
+func (x *RecordEventResponse) ClearRetryAfterSeconds() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_RetryAfterSeconds = 0
+}
+
+func (x *RecordEventResponse) ClearShouldRetry() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_ShouldRetry = false
+}
+
+func (x *RecordEventResponse) ClearSuccess() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_Success = false
+}
+
+type RecordEventResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Message           *string
+	RetryAfterSeconds *int32
+	ShouldRetry       *bool
+	Success           *bool
+}
+
+func (b0 RecordEventResponse_builder) Build() *RecordEventResponse {
+	m0 := &RecordEventResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Message != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
+		x.xxx_hidden_Message = b.Message
+	}
+	if b.RetryAfterSeconds != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
+		x.xxx_hidden_RetryAfterSeconds = *b.RetryAfterSeconds
+	}
+	if b.ShouldRetry != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
+		x.xxx_hidden_ShouldRetry = *b.ShouldRetry
+	}
+	if b.Success != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 4)
+		x.xxx_hidden_Success = *b.Success
+	}
+	return m0
+}
+
 type DeviceToken struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	DeviceId      *string                `protobuf:"bytes,1,opt,name=device_id,json=deviceId" json:"device_id,omitempty"`
-	Token         *string                `protobuf:"bytes,2,opt,name=token" json:"token,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_DeviceId    *string                `protobuf:"bytes,1,opt,name=device_id,json=deviceId"`
+	xxx_hidden_Token       *string                `protobuf:"bytes,2,opt,name=token"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *DeviceToken) Reset() {
@@ -655,32 +1341,89 @@ func (x *DeviceToken) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use DeviceToken.ProtoReflect.Descriptor instead.
-func (*DeviceToken) Descriptor() ([]byte, []int) {
-	return file_shared_delivery_v1_delivery_proto_rawDescGZIP(), []int{7}
-}
-
 func (x *DeviceToken) GetDeviceId() string {
-	if x != nil && x.DeviceId != nil {
-		return *x.DeviceId
+	if x != nil {
+		if x.xxx_hidden_DeviceId != nil {
+			return *x.xxx_hidden_DeviceId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *DeviceToken) GetToken() string {
-	if x != nil && x.Token != nil {
-		return *x.Token
+	if x != nil {
+		if x.xxx_hidden_Token != nil {
+			return *x.xxx_hidden_Token
+		}
+		return ""
 	}
 	return ""
+}
+
+func (x *DeviceToken) SetDeviceId(v string) {
+	x.xxx_hidden_DeviceId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *DeviceToken) SetToken(v string) {
+	x.xxx_hidden_Token = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *DeviceToken) HasDeviceId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *DeviceToken) HasToken() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *DeviceToken) ClearDeviceId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_DeviceId = nil
+}
+
+func (x *DeviceToken) ClearToken() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Token = nil
+}
+
+type DeviceToken_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	DeviceId *string
+	Token    *string
+}
+
+func (b0 DeviceToken_builder) Build() *DeviceToken {
+	m0 := &DeviceToken{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.DeviceId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_DeviceId = b.DeviceId
+	}
+	if b.Token != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_Token = b.Token
+	}
+	return m0
 }
 
 var File_shared_delivery_v1_delivery_proto protoreflect.FileDescriptor
 
 const file_shared_delivery_v1_delivery_proto_rawDesc = "" +
 	"\n" +
-	"!shared/delivery/v1/delivery.proto\x12\x12shared.delivery.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"W\n" +
+	"!shared/delivery/v1/delivery.proto\x12\x12shared.delivery.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"Y\n" +
 	"\x13BatchDeliveryEvents\x12@\n" +
-	"\x06events\x18\x01 \x03(\v2(.shared.delivery.v1.DeliveryEventMessageR\x06events\"\xdd\x01\n" +
+	"\x06events\x18\x01 \x03(\v2(.shared.delivery.v1.DeliveryEventMessageR\x06eventsX\x02\"\xdf\x01\n" +
 	"\x15BatchMulticastMessage\x12\x12\n" +
 	"\x04body\x18\x01 \x01(\tR\x04body\x12\x1f\n" +
 	"\vcampaign_id\x18\x02 \x01(\tR\n" +
@@ -689,15 +1432,15 @@ const file_shared_delivery_v1_delivery_proto_rawDesc = "" +
 	"\n" +
 	"project_id\x18\x04 \x01(\tR\tprojectId\x12D\n" +
 	"\rdevice_tokens\x18\x05 \x03(\v2\x1f.shared.delivery.v1.DeviceTokenR\fdeviceTokens\x12\x14\n" +
-	"\x05title\x18\x06 \x01(\tR\x05title\"\x15\n" +
-	"\x13BatchUnicastMessage\"\xe2\x01\n" +
+	"\x05title\x18\x06 \x01(\tR\x05titleX\x02\"\x17\n" +
+	"\x13BatchUnicastMessageX\x02\"\xe4\x01\n" +
 	"\rDeliveryEvent\x12\x1f\n" +
 	"\vevent_count\x18\x01 \x01(\x04R\n" +
 	"eventCount\x12<\n" +
 	"\n" +
 	"event_type\x18\x02 \x01(\x0e2\x1d.shared.delivery.v1.EventTypeR\teventType\x128\n" +
 	"\bplatform\x18\x03 \x01(\x0e2\x1c.shared.delivery.v1.PlatformR\bplatform\x128\n" +
-	"\ttimestamp\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\ttimestamp\"\xe0\x03\n" +
+	"\ttimestamp\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\ttimestampX\x02\"\xe2\x03\n" +
 	"\x14DeliveryEventMessage\x12\x1f\n" +
 	"\vcampaign_id\x18\x01 \x01(\tR\n" +
 	"campaignId\x12C\n" +
@@ -713,7 +1456,7 @@ const file_shared_delivery_v1_delivery_proto_rawDesc = "" +
 	"\tdevice_id\x18\b \x01(\tR\bdeviceId\x1a;\n" +
 	"\rMetadataEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xd5\x03\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01X\x02\"\xd7\x03\n" +
 	"\x12RecordEventRequest\x12'\n" +
 	"\vcampaign_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\n" +
 	"campaignId\x12C\n" +
@@ -727,40 +1470,28 @@ const file_shared_delivery_v1_delivery_proto_rawDesc = "" +
 	"\tdevice_id\x18\a \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\bdeviceId\x1a;\n" +
 	"\rMetadataEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x9c\x01\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01X\x02\"\x9e\x01\n" +
 	"\x13RecordEventResponse\x12\x18\n" +
 	"\amessage\x18\x01 \x01(\tR\amessage\x12.\n" +
 	"\x13retry_after_seconds\x18\x02 \x01(\x05R\x11retryAfterSeconds\x12!\n" +
 	"\fshould_retry\x18\x03 \x01(\bR\vshouldRetry\x12\x18\n" +
-	"\asuccess\x18\x04 \x01(\bR\asuccess\"@\n" +
+	"\asuccess\x18\x04 \x01(\bR\asuccessX\x02\"B\n" +
 	"\vDeviceToken\x12\x1b\n" +
 	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\x12\x14\n" +
-	"\x05token\x18\x02 \x01(\tR\x05token*\x9e\x01\n" +
+	"\x05token\x18\x02 \x01(\tR\x05tokenX\x02*\xa0\x01\n" +
 	"\tEventType\x12\x1a\n" +
 	"\x16EVENT_TYPE_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12EVENT_TYPE_CLICKED\x10\x01\x12\x18\n" +
 	"\x14EVENT_TYPE_DISMISSED\x10\x02\x12\x15\n" +
 	"\x11EVENT_TYPE_FAILED\x10\x03\x12\x17\n" +
 	"\x13EVENT_TYPE_RECEIVED\x10\x04\x12\x13\n" +
-	"\x0fEVENT_TYPE_SENT\x10\x05*L\n" +
+	"\x0fEVENT_TYPE_SENT\x10\x050\x02*N\n" +
 	"\bPlatform\x12\x18\n" +
 	"\x14PLATFORM_UNSPECIFIED\x10\x00\x12\x14\n" +
 	"\x10PLATFORM_ANDROID\x10\x01\x12\x10\n" +
-	"\fPLATFORM_IOS\x10\x022q\n" +
+	"\fPLATFORM_IOS\x10\x020\x022q\n" +
 	"\x0fDeliveryService\x12^\n" +
-	"\vRecordEvent\x12&.shared.delivery.v1.RecordEventRequest\x1a'.shared.delivery.v1.RecordEventResponseBHZFgithub.com/pug-sh/pug/internal/gen/proto/shared/delivery/v1;deliveryv1b\beditionsp\xe8\a"
-
-var (
-	file_shared_delivery_v1_delivery_proto_rawDescOnce sync.Once
-	file_shared_delivery_v1_delivery_proto_rawDescData []byte
-)
-
-func file_shared_delivery_v1_delivery_proto_rawDescGZIP() []byte {
-	file_shared_delivery_v1_delivery_proto_rawDescOnce.Do(func() {
-		file_shared_delivery_v1_delivery_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_shared_delivery_v1_delivery_proto_rawDesc), len(file_shared_delivery_v1_delivery_proto_rawDesc)))
-	})
-	return file_shared_delivery_v1_delivery_proto_rawDescData
-}
+	"\vRecordEvent\x12&.shared.delivery.v1.RecordEventRequest\x1a'.shared.delivery.v1.RecordEventResponseBRZFgithub.com/pug-sh/pug/internal/gen/proto/shared/delivery/v1;deliveryv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_shared_delivery_v1_delivery_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
 var file_shared_delivery_v1_delivery_proto_msgTypes = make([]protoimpl.MessageInfo, 10)

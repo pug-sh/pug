@@ -1,7 +1,7 @@
 // Package autoprop provides server-controlled typed enrichment for
 // auto-property values. Maps each known auto-property key to its expected
-// typed PropertyValue / Variant slot — bot scores → Int64, lat/long →
-// Float64, verified-bot/mobile/bot → Bool — so downstream Variant columns get
+// typed PropertyValue / Variant slot (bot scores to Int64, lat/long to
+// Float64, verified-bot/mobile/bot to Bool) so downstream Variant columns get
 // correctly-typed slots and the dashboard's filter UI surfaces the right
 // type per property.
 //
@@ -76,27 +76,34 @@ func init() {
 // PropertyValue returns the typed PropertyValue for a known auto-property
 // key, or a StringValue fallback. When a known typed key's value fails the
 // expected parse, records events.property_dropped_total{reason="parse_failed"}
-// against the supplied ctx.
+// against the supplied ctx. It sets the value with a setter rather than a
+// builder because ingestion calls it for every auto-property of every event,
+// and a builder costs one more allocation.
 func PropertyValue(ctx context.Context, projectID, key, value string) *commonv1.PropertyValue {
+	pv := &commonv1.PropertyValue{}
 	switch key {
 	case PropVerifiedBot, PropMobile, PropBot:
 		if b, err := strconv.ParseBool(value); err == nil {
-			return &commonv1.PropertyValue{Value: &commonv1.PropertyValue_BoolValue{BoolValue: b}}
+			pv.SetBoolValue(b)
+			return pv
 		}
 		recordParseFailed(ctx, projectID, key, value)
 	case PropBotScore, PropScreenWidth, PropScreenHeight:
 		if n, err := strconv.ParseInt(value, 10, 64); err == nil {
-			return &commonv1.PropertyValue{Value: &commonv1.PropertyValue_IntValue{IntValue: n}}
+			pv.SetIntValue(n)
+			return pv
 		}
 		recordParseFailed(ctx, projectID, key, value)
 	case PropLatitude, PropLongitude:
 		if f, err := strconv.ParseFloat(value, 64); err == nil {
-			return &commonv1.PropertyValue{Value: &commonv1.PropertyValue_DoubleValue{DoubleValue: f}}
+			pv.SetDoubleValue(f)
+			return pv
 		}
 		recordParseFailed(ctx, projectID, key, value)
 	}
 
-	return &commonv1.PropertyValue{Value: &commonv1.PropertyValue_StringValue{StringValue: value}}
+	pv.SetStringValue(value)
+	return pv
 }
 
 // String renders a PropertyValue as the string the promotion layer stores
@@ -104,39 +111,39 @@ func PropertyValue(ctx context.Context, projectID, key, value string) *commonv1.
 // from (attribution.Derive). Reports false when the value is absent or holds
 // no slot. It is the inverse direction of PropertyValue and lives beside it
 // for the same reason: two copies would drift silently, and these two callers
-// must not disagree — the SDK handler derives $channel/$pathname from this
+// must not disagree: the SDK handler derives $channel/$pathname from this
 // string while the storage layer files that same value into a promoted
 // column, so a divergence would mean a row whose derived columns describe a
 // value the row does not contain.
 func String(pv *commonv1.PropertyValue) (string, bool) {
-	switch v := pv.GetValue().(type) {
-	case *commonv1.PropertyValue_StringValue:
-		return v.StringValue, true
-	case *commonv1.PropertyValue_IntValue:
-		return strconv.FormatInt(v.IntValue, 10), true
-	case *commonv1.PropertyValue_DoubleValue:
-		return strconv.FormatFloat(v.DoubleValue, 'g', -1, 64), true
-	case *commonv1.PropertyValue_BoolValue:
-		return strconv.FormatBool(v.BoolValue), true
+	switch {
+	case pv.HasStringValue():
+		return pv.GetStringValue(), true
+	case pv.HasIntValue():
+		return strconv.FormatInt(pv.GetIntValue(), 10), true
+	case pv.HasDoubleValue():
+		return strconv.FormatFloat(pv.GetDoubleValue(), 'g', -1, 64), true
+	case pv.HasBoolValue():
+		return strconv.FormatBool(pv.GetBoolValue()), true
 	default:
 		return "", false
 	}
 }
 
 // Variant returns the chcol.Variant slot for a known auto-property key.
-// Delegates to PropertyValue so the key→type mapping has a single source of
+// Delegates to PropertyValue so the key-to-type mapping has a single source of
 // truth, then maps the resulting oneof case to a Variant slot.
 func Variant(ctx context.Context, projectID, key, value string) chcol.Variant {
 	pv := PropertyValue(ctx, projectID, key, value)
-	switch v := pv.GetValue().(type) {
-	case *commonv1.PropertyValue_IntValue:
-		return chcol.NewVariantWithType(v.IntValue, "Int64")
-	case *commonv1.PropertyValue_DoubleValue:
-		return chcol.NewVariantWithType(v.DoubleValue, "Float64")
-	case *commonv1.PropertyValue_BoolValue:
-		return chcol.NewVariantWithType(v.BoolValue, "Bool")
-	case *commonv1.PropertyValue_StringValue:
-		return chcol.NewVariantWithType(v.StringValue, "String")
+	switch {
+	case pv.HasIntValue():
+		return chcol.NewVariantWithType(pv.GetIntValue(), "Int64")
+	case pv.HasDoubleValue():
+		return chcol.NewVariantWithType(pv.GetDoubleValue(), "Float64")
+	case pv.HasBoolValue():
+		return chcol.NewVariantWithType(pv.GetBoolValue(), "Bool")
+	case pv.HasStringValue():
+		return chcol.NewVariantWithType(pv.GetStringValue(), "String")
 	}
 	return chcol.NewVariantWithType(value, "String")
 }

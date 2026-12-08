@@ -11,7 +11,6 @@ import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
-	sync "sync"
 	unsafe "unsafe"
 )
 
@@ -23,10 +22,12 @@ const (
 )
 
 type SearchProperties struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Query         *string                `protobuf:"bytes,1,opt,name=query" json:"query,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Query       *string                `protobuf:"bytes,1,opt,name=query"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *SearchProperties) Reset() {
@@ -54,25 +55,59 @@ func (x *SearchProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SearchProperties.ProtoReflect.Descriptor instead.
-func (*SearchProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_discovery_events_proto_rawDescGZIP(), []int{0}
-}
-
 func (x *SearchProperties) GetQuery() string {
-	if x != nil && x.Query != nil {
-		return *x.Query
+	if x != nil {
+		if x.xxx_hidden_Query != nil {
+			return *x.xxx_hidden_Query
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *SearchProperties) SetQuery(v string) {
+	x.xxx_hidden_Query = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 1)
+}
+
+func (x *SearchProperties) HasQuery() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *SearchProperties) ClearQuery() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Query = nil
+}
+
+type SearchProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Query *string
+}
+
+func (b0 SearchProperties_builder) Build() *SearchProperties {
+	m0 := &SearchProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Query != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 1)
+		x.xxx_hidden_Query = b.Query
+	}
+	return m0
+}
+
 type SearchResultClickedProperties struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Query         *string                `protobuf:"bytes,1,opt,name=query" json:"query,omitempty"`
-	ResultId      *string                `protobuf:"bytes,2,opt,name=result_id,json=resultId" json:"result_id,omitempty"`
-	Index         *int32                 `protobuf:"varint,3,opt,name=index" json:"index,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Query       *string                `protobuf:"bytes,1,opt,name=query"`
+	xxx_hidden_ResultId    *string                `protobuf:"bytes,2,opt,name=result_id,json=resultId"`
+	xxx_hidden_Index       int32                  `protobuf:"varint,3,opt,name=index"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *SearchResultClickedProperties) Reset() {
@@ -100,40 +135,121 @@ func (x *SearchResultClickedProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SearchResultClickedProperties.ProtoReflect.Descriptor instead.
-func (*SearchResultClickedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_discovery_events_proto_rawDescGZIP(), []int{1}
-}
-
 func (x *SearchResultClickedProperties) GetQuery() string {
-	if x != nil && x.Query != nil {
-		return *x.Query
+	if x != nil {
+		if x.xxx_hidden_Query != nil {
+			return *x.xxx_hidden_Query
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *SearchResultClickedProperties) GetResultId() string {
-	if x != nil && x.ResultId != nil {
-		return *x.ResultId
+	if x != nil {
+		if x.xxx_hidden_ResultId != nil {
+			return *x.xxx_hidden_ResultId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *SearchResultClickedProperties) GetIndex() int32 {
-	if x != nil && x.Index != nil {
-		return *x.Index
+	if x != nil {
+		return x.xxx_hidden_Index
 	}
 	return 0
 }
 
+func (x *SearchResultClickedProperties) SetQuery(v string) {
+	x.xxx_hidden_Query = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
+}
+
+func (x *SearchResultClickedProperties) SetResultId(v string) {
+	x.xxx_hidden_ResultId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+}
+
+func (x *SearchResultClickedProperties) SetIndex(v int32) {
+	x.xxx_hidden_Index = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 3)
+}
+
+func (x *SearchResultClickedProperties) HasQuery() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *SearchResultClickedProperties) HasResultId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *SearchResultClickedProperties) HasIndex() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *SearchResultClickedProperties) ClearQuery() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Query = nil
+}
+
+func (x *SearchResultClickedProperties) ClearResultId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_ResultId = nil
+}
+
+func (x *SearchResultClickedProperties) ClearIndex() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_Index = 0
+}
+
+type SearchResultClickedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Query    *string
+	ResultId *string
+	Index    *int32
+}
+
+func (b0 SearchResultClickedProperties_builder) Build() *SearchResultClickedProperties {
+	m0 := &SearchResultClickedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Query != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
+		x.xxx_hidden_Query = b.Query
+	}
+	if b.ResultId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
+		x.xxx_hidden_ResultId = b.ResultId
+	}
+	if b.Index != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 3)
+		x.xxx_hidden_Index = *b.Index
+	}
+	return m0
+}
+
 type RecommendationViewedProperties struct {
-	state            protoimpl.MessageState `protogen:"open.v1"`
-	RecommendationId *string                `protobuf:"bytes,1,opt,name=recommendation_id,json=recommendationId" json:"recommendation_id,omitempty"`
-	ItemId           *string                `protobuf:"bytes,2,opt,name=item_id,json=itemId" json:"item_id,omitempty"`
-	Source           *string                `protobuf:"bytes,3,opt,name=source" json:"source,omitempty"`
-	Index            *int32                 `protobuf:"varint,4,opt,name=index" json:"index,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	state                       protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_RecommendationId *string                `protobuf:"bytes,1,opt,name=recommendation_id,json=recommendationId"`
+	xxx_hidden_ItemId           *string                `protobuf:"bytes,2,opt,name=item_id,json=itemId"`
+	xxx_hidden_Source           *string                `protobuf:"bytes,3,opt,name=source"`
+	xxx_hidden_Index            int32                  `protobuf:"varint,4,opt,name=index"`
+	XXX_raceDetectHookData      protoimpl.RaceDetectHookData
+	XXX_presence                [1]uint32
+	unknownFields               protoimpl.UnknownFields
+	sizeCache                   protoimpl.SizeCache
 }
 
 func (x *RecommendationViewedProperties) Reset() {
@@ -161,47 +277,153 @@ func (x *RecommendationViewedProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use RecommendationViewedProperties.ProtoReflect.Descriptor instead.
-func (*RecommendationViewedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_discovery_events_proto_rawDescGZIP(), []int{2}
-}
-
 func (x *RecommendationViewedProperties) GetRecommendationId() string {
-	if x != nil && x.RecommendationId != nil {
-		return *x.RecommendationId
+	if x != nil {
+		if x.xxx_hidden_RecommendationId != nil {
+			return *x.xxx_hidden_RecommendationId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *RecommendationViewedProperties) GetItemId() string {
-	if x != nil && x.ItemId != nil {
-		return *x.ItemId
+	if x != nil {
+		if x.xxx_hidden_ItemId != nil {
+			return *x.xxx_hidden_ItemId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *RecommendationViewedProperties) GetSource() string {
-	if x != nil && x.Source != nil {
-		return *x.Source
+	if x != nil {
+		if x.xxx_hidden_Source != nil {
+			return *x.xxx_hidden_Source
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *RecommendationViewedProperties) GetIndex() int32 {
-	if x != nil && x.Index != nil {
-		return *x.Index
+	if x != nil {
+		return x.xxx_hidden_Index
 	}
 	return 0
 }
 
+func (x *RecommendationViewedProperties) SetRecommendationId(v string) {
+	x.xxx_hidden_RecommendationId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
+}
+
+func (x *RecommendationViewedProperties) SetItemId(v string) {
+	x.xxx_hidden_ItemId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
+}
+
+func (x *RecommendationViewedProperties) SetSource(v string) {
+	x.xxx_hidden_Source = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+}
+
+func (x *RecommendationViewedProperties) SetIndex(v int32) {
+	x.xxx_hidden_Index = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 4)
+}
+
+func (x *RecommendationViewedProperties) HasRecommendationId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *RecommendationViewedProperties) HasItemId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *RecommendationViewedProperties) HasSource() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *RecommendationViewedProperties) HasIndex() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *RecommendationViewedProperties) ClearRecommendationId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_RecommendationId = nil
+}
+
+func (x *RecommendationViewedProperties) ClearItemId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_ItemId = nil
+}
+
+func (x *RecommendationViewedProperties) ClearSource() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_Source = nil
+}
+
+func (x *RecommendationViewedProperties) ClearIndex() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_Index = 0
+}
+
+type RecommendationViewedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	RecommendationId *string
+	ItemId           *string
+	Source           *string
+	Index            *int32
+}
+
+func (b0 RecommendationViewedProperties_builder) Build() *RecommendationViewedProperties {
+	m0 := &RecommendationViewedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.RecommendationId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
+		x.xxx_hidden_RecommendationId = b.RecommendationId
+	}
+	if b.ItemId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
+		x.xxx_hidden_ItemId = b.ItemId
+	}
+	if b.Source != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
+		x.xxx_hidden_Source = b.Source
+	}
+	if b.Index != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 4)
+		x.xxx_hidden_Index = *b.Index
+	}
+	return m0
+}
+
 type RecommendationClickedProperties struct {
-	state            protoimpl.MessageState `protogen:"open.v1"`
-	RecommendationId *string                `protobuf:"bytes,1,opt,name=recommendation_id,json=recommendationId" json:"recommendation_id,omitempty"`
-	ItemId           *string                `protobuf:"bytes,2,opt,name=item_id,json=itemId" json:"item_id,omitempty"`
-	Source           *string                `protobuf:"bytes,3,opt,name=source" json:"source,omitempty"`
-	Index            *int32                 `protobuf:"varint,4,opt,name=index" json:"index,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	state                       protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_RecommendationId *string                `protobuf:"bytes,1,opt,name=recommendation_id,json=recommendationId"`
+	xxx_hidden_ItemId           *string                `protobuf:"bytes,2,opt,name=item_id,json=itemId"`
+	xxx_hidden_Source           *string                `protobuf:"bytes,3,opt,name=source"`
+	xxx_hidden_Index            int32                  `protobuf:"varint,4,opt,name=index"`
+	XXX_raceDetectHookData      protoimpl.RaceDetectHookData
+	XXX_presence                [1]uint32
+	unknownFields               protoimpl.UnknownFields
+	sizeCache                   protoimpl.SizeCache
 }
 
 func (x *RecommendationClickedProperties) Reset() {
@@ -229,45 +451,151 @@ func (x *RecommendationClickedProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use RecommendationClickedProperties.ProtoReflect.Descriptor instead.
-func (*RecommendationClickedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_discovery_events_proto_rawDescGZIP(), []int{3}
-}
-
 func (x *RecommendationClickedProperties) GetRecommendationId() string {
-	if x != nil && x.RecommendationId != nil {
-		return *x.RecommendationId
+	if x != nil {
+		if x.xxx_hidden_RecommendationId != nil {
+			return *x.xxx_hidden_RecommendationId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *RecommendationClickedProperties) GetItemId() string {
-	if x != nil && x.ItemId != nil {
-		return *x.ItemId
+	if x != nil {
+		if x.xxx_hidden_ItemId != nil {
+			return *x.xxx_hidden_ItemId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *RecommendationClickedProperties) GetSource() string {
-	if x != nil && x.Source != nil {
-		return *x.Source
+	if x != nil {
+		if x.xxx_hidden_Source != nil {
+			return *x.xxx_hidden_Source
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *RecommendationClickedProperties) GetIndex() int32 {
-	if x != nil && x.Index != nil {
-		return *x.Index
+	if x != nil {
+		return x.xxx_hidden_Index
 	}
 	return 0
 }
 
+func (x *RecommendationClickedProperties) SetRecommendationId(v string) {
+	x.xxx_hidden_RecommendationId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
+}
+
+func (x *RecommendationClickedProperties) SetItemId(v string) {
+	x.xxx_hidden_ItemId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
+}
+
+func (x *RecommendationClickedProperties) SetSource(v string) {
+	x.xxx_hidden_Source = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+}
+
+func (x *RecommendationClickedProperties) SetIndex(v int32) {
+	x.xxx_hidden_Index = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 4)
+}
+
+func (x *RecommendationClickedProperties) HasRecommendationId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *RecommendationClickedProperties) HasItemId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *RecommendationClickedProperties) HasSource() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *RecommendationClickedProperties) HasIndex() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *RecommendationClickedProperties) ClearRecommendationId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_RecommendationId = nil
+}
+
+func (x *RecommendationClickedProperties) ClearItemId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_ItemId = nil
+}
+
+func (x *RecommendationClickedProperties) ClearSource() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_Source = nil
+}
+
+func (x *RecommendationClickedProperties) ClearIndex() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_Index = 0
+}
+
+type RecommendationClickedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	RecommendationId *string
+	ItemId           *string
+	Source           *string
+	Index            *int32
+}
+
+func (b0 RecommendationClickedProperties_builder) Build() *RecommendationClickedProperties {
+	m0 := &RecommendationClickedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.RecommendationId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
+		x.xxx_hidden_RecommendationId = b.RecommendationId
+	}
+	if b.ItemId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
+		x.xxx_hidden_ItemId = b.ItemId
+	}
+	if b.Source != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
+		x.xxx_hidden_Source = b.Source
+	}
+	if b.Index != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 4)
+		x.xxx_hidden_Index = *b.Index
+	}
+	return m0
+}
+
 type FilterAppliedProperties struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Key           *string                `protobuf:"bytes,1,opt,name=key" json:"key,omitempty"`
-	Value         *string                `protobuf:"bytes,2,opt,name=value" json:"value,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Key         *string                `protobuf:"bytes,1,opt,name=key"`
+	xxx_hidden_Value       *string                `protobuf:"bytes,2,opt,name=value"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *FilterAppliedProperties) Reset() {
@@ -295,31 +623,90 @@ func (x *FilterAppliedProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use FilterAppliedProperties.ProtoReflect.Descriptor instead.
-func (*FilterAppliedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_discovery_events_proto_rawDescGZIP(), []int{4}
-}
-
 func (x *FilterAppliedProperties) GetKey() string {
-	if x != nil && x.Key != nil {
-		return *x.Key
+	if x != nil {
+		if x.xxx_hidden_Key != nil {
+			return *x.xxx_hidden_Key
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *FilterAppliedProperties) GetValue() string {
-	if x != nil && x.Value != nil {
-		return *x.Value
+	if x != nil {
+		if x.xxx_hidden_Value != nil {
+			return *x.xxx_hidden_Value
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *FilterAppliedProperties) SetKey(v string) {
+	x.xxx_hidden_Key = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *FilterAppliedProperties) SetValue(v string) {
+	x.xxx_hidden_Value = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *FilterAppliedProperties) HasKey() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *FilterAppliedProperties) HasValue() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *FilterAppliedProperties) ClearKey() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Key = nil
+}
+
+func (x *FilterAppliedProperties) ClearValue() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Value = nil
+}
+
+type FilterAppliedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Key   *string
+	Value *string
+}
+
+func (b0 FilterAppliedProperties_builder) Build() *FilterAppliedProperties {
+	m0 := &FilterAppliedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Key != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_Key = b.Key
+	}
+	if b.Value != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_Value = b.Value
+	}
+	return m0
+}
+
 type SortChangedProperties struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Key           *string                `protobuf:"bytes,1,opt,name=key" json:"key,omitempty"`
-	Direction     *string                `protobuf:"bytes,2,opt,name=direction" json:"direction,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Key         *string                `protobuf:"bytes,1,opt,name=key"`
+	xxx_hidden_Direction   *string                `protobuf:"bytes,2,opt,name=direction"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *SortChangedProperties) Reset() {
@@ -347,23 +734,80 @@ func (x *SortChangedProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SortChangedProperties.ProtoReflect.Descriptor instead.
-func (*SortChangedProperties) Descriptor() ([]byte, []int) {
-	return file_common_events_v1_discovery_events_proto_rawDescGZIP(), []int{5}
-}
-
 func (x *SortChangedProperties) GetKey() string {
-	if x != nil && x.Key != nil {
-		return *x.Key
+	if x != nil {
+		if x.xxx_hidden_Key != nil {
+			return *x.xxx_hidden_Key
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *SortChangedProperties) GetDirection() string {
-	if x != nil && x.Direction != nil {
-		return *x.Direction
+	if x != nil {
+		if x.xxx_hidden_Direction != nil {
+			return *x.xxx_hidden_Direction
+		}
+		return ""
 	}
 	return ""
+}
+
+func (x *SortChangedProperties) SetKey(v string) {
+	x.xxx_hidden_Key = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *SortChangedProperties) SetDirection(v string) {
+	x.xxx_hidden_Direction = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *SortChangedProperties) HasKey() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *SortChangedProperties) HasDirection() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *SortChangedProperties) ClearKey() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Key = nil
+}
+
+func (x *SortChangedProperties) ClearDirection() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Direction = nil
+}
+
+type SortChangedProperties_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Key       *string
+	Direction *string
+}
+
+func (b0 SortChangedProperties_builder) Build() *SortChangedProperties {
+	m0 := &SortChangedProperties{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Key != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_Key = b.Key
+	}
+	if b.Direction != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_Direction = b.Direction
+	}
+	return m0
 }
 
 var File_common_events_v1_discovery_events_proto protoreflect.FileDescriptor
@@ -393,19 +837,7 @@ const file_common_events_v1_discovery_events_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x12\x82\xb5\x18\x0efilter_applied\"a\n" +
 	"\x15SortChangedProperties\x12\x18\n" +
 	"\x03key\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x03key\x12\x1c\n" +
-	"\tdirection\x18\x02 \x01(\tR\tdirection:\x10\x82\xb5\x18\fsort_changedBJZHgithub.com/pug-sh/pug/internal/gen/proto/common/events/v1;commoneventsv1b\beditionsp\xe8\a"
-
-var (
-	file_common_events_v1_discovery_events_proto_rawDescOnce sync.Once
-	file_common_events_v1_discovery_events_proto_rawDescData []byte
-)
-
-func file_common_events_v1_discovery_events_proto_rawDescGZIP() []byte {
-	file_common_events_v1_discovery_events_proto_rawDescOnce.Do(func() {
-		file_common_events_v1_discovery_events_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_common_events_v1_discovery_events_proto_rawDesc), len(file_common_events_v1_discovery_events_proto_rawDesc)))
-	})
-	return file_common_events_v1_discovery_events_proto_rawDescData
-}
+	"\tdirection\x18\x02 \x01(\tR\tdirection:\x10\x82\xb5\x18\fsort_changedBTZHgithub.com/pug-sh/pug/internal/gen/proto/common/events/v1;commoneventsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_common_events_v1_discovery_events_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
 var file_common_events_v1_discovery_events_proto_goTypes = []any{

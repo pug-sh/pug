@@ -61,26 +61,26 @@ func TestEveryRPCRefusesACancelledContext(t *testing.T) {
 	sessionID := checkoutSessionID
 	calls := map[string]func() error{
 		"GetBillingStatus": func() error {
-			_, err := srv.GetBillingStatus(ctx, connect.NewRequest(&billingv1.GetBillingStatusRequest{OrgId: &orgID}))
+			_, err := srv.GetBillingStatus(ctx, connect.NewRequest(billingv1.GetBillingStatusRequest_builder{OrgId: &orgID}.Build()))
 			return err
 		},
 		"CreateCheckoutSession": func() error {
 			_, err := srv.CreateCheckoutSession(ctx, connect.NewRequest(
-				&billingv1.CreateCheckoutSessionRequest{OrgId: &orgID, PlanSlug: &slug}))
+				billingv1.CreateCheckoutSessionRequest_builder{OrgId: &orgID, PlanSlug: &slug}.Build()))
 			return err
 		},
 		"ConfirmCheckout": func() error {
 			_, err := srv.ConfirmCheckout(ctx, connect.NewRequest(
-				&billingv1.ConfirmCheckoutRequest{OrgId: &orgID, SessionId: &sessionID}))
+				billingv1.ConfirmCheckoutRequest_builder{OrgId: &orgID, SessionId: &sessionID}.Build()))
 			return err
 		},
 		"CreatePortalSession": func() error {
 			_, err := srv.CreatePortalSession(ctx, connect.NewRequest(
-				&billingv1.CreatePortalSessionRequest{OrgId: &orgID}))
+				billingv1.CreatePortalSessionRequest_builder{OrgId: &orgID}.Build()))
 			return err
 		},
 		"ListPlans": func() error {
-			_, err := srv.ListPlans(ctx, connect.NewRequest(&billingv1.ListPlansRequest{OrgId: &orgID}))
+			_, err := srv.ListPlans(ctx, connect.NewRequest(billingv1.ListPlansRequest_builder{OrgId: &orgID}.Build()))
 			return err
 		},
 	}
@@ -107,7 +107,7 @@ func TestListPlansReportsAnUnknownOrg(t *testing.T) {
 	srv := newPayingServer(t, pg, true)
 
 	unknown := xid.New().String()
-	_, err := srv.ListPlans(t.Context(), connect.NewRequest(&billingv1.ListPlansRequest{OrgId: &unknown}))
+	_, err := srv.ListPlans(t.Context(), connect.NewRequest(billingv1.ListPlansRequest_builder{OrgId: &unknown}.Build()))
 	ae := appErr(t, err)
 	if ae.Code() != connect.CodeNotFound || ae.Reason() != apperr.ReasonOrgNotFound {
 		t.Errorf("err = %s/%s, want NotFound/%s", ae.Code(), ae.Reason(), apperr.ReasonOrgNotFound)
@@ -130,7 +130,7 @@ func TestSessionPathsReportAnUnknownOrg(t *testing.T) {
 	}
 
 	_, err := srv.CreatePortalSession(t.Context(), connect.NewRequest(
-		&billingv1.CreatePortalSessionRequest{OrgId: &unknown}))
+		billingv1.CreatePortalSessionRequest_builder{OrgId: &unknown}.Build()))
 	if err == nil {
 		t.Fatal("CreatePortalSession opened a portal for an org that does not exist")
 	}

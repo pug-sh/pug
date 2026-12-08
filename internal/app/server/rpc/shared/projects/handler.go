@@ -57,7 +57,7 @@ func (s *Server) List(
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&sharedprojectsv1.ListResponse{Projects: projects}), nil
+	return connect.NewResponse(sharedprojectsv1.ListResponse_builder{Projects: projects}.Build()), nil
 }
 
 func (s *Server) grantProjects(ctx context.Context, grantID string) ([]*sharedprojectsv1.Project, error) {
@@ -97,10 +97,10 @@ func (s *Server) keyProject(ctx context.Context, project *dbread.Project) ([]*sh
 }
 
 func projectToRPC(id, displayName, orgID, orgDisplayName string) *sharedprojectsv1.Project {
-	return &sharedprojectsv1.Project{
+	return sharedprojectsv1.Project_builder{
 		Id:             proto.String(id),
 		DisplayName:    proto.String(displayName),
 		OrgId:          proto.String(orgID),
 		OrgDisplayName: proto.String(orgDisplayName),
-	}
+	}.Build()
 }

@@ -12,7 +12,6 @@ import (
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
-	sync "sync"
 	unsafe "unsafe"
 )
 
@@ -67,20 +66,17 @@ func (x OrgEmailProviderKind) Number() protoreflect.EnumNumber {
 	return protoreflect.EnumNumber(x)
 }
 
-// Deprecated: Use OrgEmailProviderKind.Descriptor instead.
-func (OrgEmailProviderKind) EnumDescriptor() ([]byte, []int) {
-	return file_dashboard_orgemailproviders_v1_orgemailproviders_proto_rawDescGZIP(), []int{0}
-}
-
 type SMTPConfig struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Host          *string                `protobuf:"bytes,1,opt,name=host" json:"host,omitempty"`
-	Port          *uint32                `protobuf:"varint,2,opt,name=port" json:"port,omitempty"`
-	Username      *string                `protobuf:"bytes,3,opt,name=username" json:"username,omitempty"`
-	Password      *string                `protobuf:"bytes,4,opt,name=password" json:"password,omitempty"`
-	UseTls        *bool                  `protobuf:"varint,5,opt,name=use_tls,json=useTls" json:"use_tls,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Host        *string                `protobuf:"bytes,1,opt,name=host"`
+	xxx_hidden_Port        uint32                 `protobuf:"varint,2,opt,name=port"`
+	xxx_hidden_Username    *string                `protobuf:"bytes,3,opt,name=username"`
+	xxx_hidden_Password    *string                `protobuf:"bytes,4,opt,name=password"`
+	xxx_hidden_UseTls      bool                   `protobuf:"varint,5,opt,name=use_tls,json=useTls"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *SMTPConfig) Reset() {
@@ -108,51 +104,179 @@ func (x *SMTPConfig) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SMTPConfig.ProtoReflect.Descriptor instead.
-func (*SMTPConfig) Descriptor() ([]byte, []int) {
-	return file_dashboard_orgemailproviders_v1_orgemailproviders_proto_rawDescGZIP(), []int{0}
-}
-
 func (x *SMTPConfig) GetHost() string {
-	if x != nil && x.Host != nil {
-		return *x.Host
+	if x != nil {
+		if x.xxx_hidden_Host != nil {
+			return *x.xxx_hidden_Host
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *SMTPConfig) GetPort() uint32 {
-	if x != nil && x.Port != nil {
-		return *x.Port
+	if x != nil {
+		return x.xxx_hidden_Port
 	}
 	return 0
 }
 
 func (x *SMTPConfig) GetUsername() string {
-	if x != nil && x.Username != nil {
-		return *x.Username
+	if x != nil {
+		if x.xxx_hidden_Username != nil {
+			return *x.xxx_hidden_Username
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *SMTPConfig) GetPassword() string {
-	if x != nil && x.Password != nil {
-		return *x.Password
+	if x != nil {
+		if x.xxx_hidden_Password != nil {
+			return *x.xxx_hidden_Password
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *SMTPConfig) GetUseTls() bool {
-	if x != nil && x.UseTls != nil {
-		return *x.UseTls
+	if x != nil {
+		return x.xxx_hidden_UseTls
 	}
 	return false
 }
 
+func (x *SMTPConfig) SetHost(v string) {
+	x.xxx_hidden_Host = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 5)
+}
+
+func (x *SMTPConfig) SetPort(v uint32) {
+	x.xxx_hidden_Port = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 5)
+}
+
+func (x *SMTPConfig) SetUsername(v string) {
+	x.xxx_hidden_Username = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 5)
+}
+
+func (x *SMTPConfig) SetPassword(v string) {
+	x.xxx_hidden_Password = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 5)
+}
+
+func (x *SMTPConfig) SetUseTls(v bool) {
+	x.xxx_hidden_UseTls = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 5)
+}
+
+func (x *SMTPConfig) HasHost() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *SMTPConfig) HasPort() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *SMTPConfig) HasUsername() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *SMTPConfig) HasPassword() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *SMTPConfig) HasUseTls() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
+func (x *SMTPConfig) ClearHost() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Host = nil
+}
+
+func (x *SMTPConfig) ClearPort() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Port = 0
+}
+
+func (x *SMTPConfig) ClearUsername() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_Username = nil
+}
+
+func (x *SMTPConfig) ClearPassword() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_Password = nil
+}
+
+func (x *SMTPConfig) ClearUseTls() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_UseTls = false
+}
+
+type SMTPConfig_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Host     *string
+	Port     *uint32
+	Username *string
+	Password *string
+	UseTls   *bool
+}
+
+func (b0 SMTPConfig_builder) Build() *SMTPConfig {
+	m0 := &SMTPConfig{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Host != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 5)
+		x.xxx_hidden_Host = b.Host
+	}
+	if b.Port != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 5)
+		x.xxx_hidden_Port = *b.Port
+	}
+	if b.Username != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 5)
+		x.xxx_hidden_Username = b.Username
+	}
+	if b.Password != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 5)
+		x.xxx_hidden_Password = b.Password
+	}
+	if b.UseTls != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 5)
+		x.xxx_hidden_UseTls = *b.UseTls
+	}
+	return m0
+}
+
 type ResendConfig struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ApiKey        *string                `protobuf:"bytes,1,opt,name=api_key,json=apiKey" json:"api_key,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_ApiKey      *string                `protobuf:"bytes,1,opt,name=api_key,json=apiKey"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *ResendConfig) Reset() {
@@ -180,23 +304,57 @@ func (x *ResendConfig) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ResendConfig.ProtoReflect.Descriptor instead.
-func (*ResendConfig) Descriptor() ([]byte, []int) {
-	return file_dashboard_orgemailproviders_v1_orgemailproviders_proto_rawDescGZIP(), []int{1}
-}
-
 func (x *ResendConfig) GetApiKey() string {
-	if x != nil && x.ApiKey != nil {
-		return *x.ApiKey
+	if x != nil {
+		if x.xxx_hidden_ApiKey != nil {
+			return *x.xxx_hidden_ApiKey
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *ResendConfig) SetApiKey(v string) {
+	x.xxx_hidden_ApiKey = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 1)
+}
+
+func (x *ResendConfig) HasApiKey() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *ResendConfig) ClearApiKey() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_ApiKey = nil
+}
+
+type ResendConfig_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	ApiKey *string
+}
+
+func (b0 ResendConfig_builder) Build() *ResendConfig {
+	m0 := &ResendConfig{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.ApiKey != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 1)
+		x.xxx_hidden_ApiKey = b.ApiKey
+	}
+	return m0
+}
+
 type GetRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	OrgId         *string                `protobuf:"bytes,1,opt,name=org_id,json=orgId" json:"org_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_OrgId       *string                `protobuf:"bytes,1,opt,name=org_id,json=orgId"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *GetRequest) Reset() {
@@ -224,27 +382,61 @@ func (x *GetRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use GetRequest.ProtoReflect.Descriptor instead.
-func (*GetRequest) Descriptor() ([]byte, []int) {
-	return file_dashboard_orgemailproviders_v1_orgemailproviders_proto_rawDescGZIP(), []int{2}
-}
-
 func (x *GetRequest) GetOrgId() string {
-	if x != nil && x.OrgId != nil {
-		return *x.OrgId
+	if x != nil {
+		if x.xxx_hidden_OrgId != nil {
+			return *x.xxx_hidden_OrgId
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *GetRequest) SetOrgId(v string) {
+	x.xxx_hidden_OrgId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 1)
+}
+
+func (x *GetRequest) HasOrgId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *GetRequest) ClearOrgId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_OrgId = nil
+}
+
+type GetRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	OrgId *string
+}
+
+func (b0 GetRequest_builder) Build() *GetRequest {
+	m0 := &GetRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.OrgId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 1)
+		x.xxx_hidden_OrgId = b.OrgId
+	}
+	return m0
+}
+
 type GetResponse struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	Kind           *OrgEmailProviderKind  `protobuf:"varint,1,opt,name=kind,enum=dashboard.orgemailproviders.v1.OrgEmailProviderKind" json:"kind,omitempty"`
-	FromAddress    *string                `protobuf:"bytes,2,opt,name=from_address,json=fromAddress" json:"from_address,omitempty"`
-	ReplyTo        *string                `protobuf:"bytes,3,opt,name=reply_to,json=replyTo" json:"reply_to,omitempty"`
-	RedactedSecret *string                `protobuf:"bytes,4,opt,name=redacted_secret,json=redactedSecret" json:"redacted_secret,omitempty"`
-	UpdateTime     *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=update_time,json=updateTime" json:"update_time,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	state                     protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Kind           OrgEmailProviderKind   `protobuf:"varint,1,opt,name=kind,enum=dashboard.orgemailproviders.v1.OrgEmailProviderKind"`
+	xxx_hidden_FromAddress    *string                `protobuf:"bytes,2,opt,name=from_address,json=fromAddress"`
+	xxx_hidden_ReplyTo        *string                `protobuf:"bytes,3,opt,name=reply_to,json=replyTo"`
+	xxx_hidden_RedactedSecret *string                `protobuf:"bytes,4,opt,name=redacted_secret,json=redactedSecret"`
+	xxx_hidden_UpdateTime     *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=update_time,json=updateTime"`
+	XXX_raceDetectHookData    protoimpl.RaceDetectHookData
+	XXX_presence              [1]uint32
+	unknownFields             protoimpl.UnknownFields
+	sizeCache                 protoimpl.SizeCache
 }
 
 func (x *GetResponse) Reset() {
@@ -272,60 +464,179 @@ func (x *GetResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use GetResponse.ProtoReflect.Descriptor instead.
-func (*GetResponse) Descriptor() ([]byte, []int) {
-	return file_dashboard_orgemailproviders_v1_orgemailproviders_proto_rawDescGZIP(), []int{3}
-}
-
 func (x *GetResponse) GetKind() OrgEmailProviderKind {
-	if x != nil && x.Kind != nil {
-		return *x.Kind
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 0) {
+			return x.xxx_hidden_Kind
+		}
 	}
 	return OrgEmailProviderKind_ORG_EMAIL_PROVIDER_KIND_UNSPECIFIED
 }
 
 func (x *GetResponse) GetFromAddress() string {
-	if x != nil && x.FromAddress != nil {
-		return *x.FromAddress
+	if x != nil {
+		if x.xxx_hidden_FromAddress != nil {
+			return *x.xxx_hidden_FromAddress
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *GetResponse) GetReplyTo() string {
-	if x != nil && x.ReplyTo != nil {
-		return *x.ReplyTo
+	if x != nil {
+		if x.xxx_hidden_ReplyTo != nil {
+			return *x.xxx_hidden_ReplyTo
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *GetResponse) GetRedactedSecret() string {
-	if x != nil && x.RedactedSecret != nil {
-		return *x.RedactedSecret
+	if x != nil {
+		if x.xxx_hidden_RedactedSecret != nil {
+			return *x.xxx_hidden_RedactedSecret
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *GetResponse) GetUpdateTime() *timestamppb.Timestamp {
 	if x != nil {
-		return x.UpdateTime
+		return x.xxx_hidden_UpdateTime
 	}
 	return nil
 }
 
+func (x *GetResponse) SetKind(v OrgEmailProviderKind) {
+	x.xxx_hidden_Kind = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 5)
+}
+
+func (x *GetResponse) SetFromAddress(v string) {
+	x.xxx_hidden_FromAddress = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 5)
+}
+
+func (x *GetResponse) SetReplyTo(v string) {
+	x.xxx_hidden_ReplyTo = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 5)
+}
+
+func (x *GetResponse) SetRedactedSecret(v string) {
+	x.xxx_hidden_RedactedSecret = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 5)
+}
+
+func (x *GetResponse) SetUpdateTime(v *timestamppb.Timestamp) {
+	x.xxx_hidden_UpdateTime = v
+}
+
+func (x *GetResponse) HasKind() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *GetResponse) HasFromAddress() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *GetResponse) HasReplyTo() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *GetResponse) HasRedactedSecret() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *GetResponse) HasUpdateTime() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_UpdateTime != nil
+}
+
+func (x *GetResponse) ClearKind() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Kind = OrgEmailProviderKind_ORG_EMAIL_PROVIDER_KIND_UNSPECIFIED
+}
+
+func (x *GetResponse) ClearFromAddress() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_FromAddress = nil
+}
+
+func (x *GetResponse) ClearReplyTo() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_ReplyTo = nil
+}
+
+func (x *GetResponse) ClearRedactedSecret() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_RedactedSecret = nil
+}
+
+func (x *GetResponse) ClearUpdateTime() {
+	x.xxx_hidden_UpdateTime = nil
+}
+
+type GetResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Kind           *OrgEmailProviderKind
+	FromAddress    *string
+	ReplyTo        *string
+	RedactedSecret *string
+	UpdateTime     *timestamppb.Timestamp
+}
+
+func (b0 GetResponse_builder) Build() *GetResponse {
+	m0 := &GetResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Kind != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 5)
+		x.xxx_hidden_Kind = *b.Kind
+	}
+	if b.FromAddress != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 5)
+		x.xxx_hidden_FromAddress = b.FromAddress
+	}
+	if b.ReplyTo != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 5)
+		x.xxx_hidden_ReplyTo = b.ReplyTo
+	}
+	if b.RedactedSecret != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 5)
+		x.xxx_hidden_RedactedSecret = b.RedactedSecret
+	}
+	x.xxx_hidden_UpdateTime = b.UpdateTime
+	return m0
+}
+
 type SetRequest struct {
-	state       protoimpl.MessageState `protogen:"open.v1"`
-	OrgId       *string                `protobuf:"bytes,1,opt,name=org_id,json=orgId" json:"org_id,omitempty"`
-	FromAddress *string                `protobuf:"bytes,2,opt,name=from_address,json=fromAddress" json:"from_address,omitempty"`
-	// reply_to is optional. An empty string (the proto default) → no reply-to
-	// header is added; any non-empty value must be a valid email.
-	ReplyTo *string `protobuf:"bytes,3,opt,name=reply_to,json=replyTo" json:"reply_to,omitempty"`
-	// Types that are valid to be assigned to Config:
-	//
-	//	*SetRequest_Smtp
-	//	*SetRequest_Resend
-	Config        isSetRequest_Config `protobuf_oneof:"config"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_OrgId       *string                `protobuf:"bytes,1,opt,name=org_id,json=orgId"`
+	xxx_hidden_FromAddress *string                `protobuf:"bytes,2,opt,name=from_address,json=fromAddress"`
+	xxx_hidden_ReplyTo     *string                `protobuf:"bytes,3,opt,name=reply_to,json=replyTo"`
+	xxx_hidden_Config      isSetRequest_Config    `protobuf_oneof:"config"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *SetRequest) Reset() {
@@ -353,42 +664,39 @@ func (x *SetRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SetRequest.ProtoReflect.Descriptor instead.
-func (*SetRequest) Descriptor() ([]byte, []int) {
-	return file_dashboard_orgemailproviders_v1_orgemailproviders_proto_rawDescGZIP(), []int{4}
-}
-
 func (x *SetRequest) GetOrgId() string {
-	if x != nil && x.OrgId != nil {
-		return *x.OrgId
+	if x != nil {
+		if x.xxx_hidden_OrgId != nil {
+			return *x.xxx_hidden_OrgId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *SetRequest) GetFromAddress() string {
-	if x != nil && x.FromAddress != nil {
-		return *x.FromAddress
+	if x != nil {
+		if x.xxx_hidden_FromAddress != nil {
+			return *x.xxx_hidden_FromAddress
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *SetRequest) GetReplyTo() string {
-	if x != nil && x.ReplyTo != nil {
-		return *x.ReplyTo
+	if x != nil {
+		if x.xxx_hidden_ReplyTo != nil {
+			return *x.xxx_hidden_ReplyTo
+		}
+		return ""
 	}
 	return ""
 }
 
-func (x *SetRequest) GetConfig() isSetRequest_Config {
-	if x != nil {
-		return x.Config
-	}
-	return nil
-}
-
 func (x *SetRequest) GetSmtp() *SMTPConfig {
 	if x != nil {
-		if x, ok := x.Config.(*SetRequest_Smtp); ok {
+		if x, ok := x.xxx_hidden_Config.(*setRequest_Smtp); ok {
 			return x.Smtp
 		}
 	}
@@ -397,34 +705,207 @@ func (x *SetRequest) GetSmtp() *SMTPConfig {
 
 func (x *SetRequest) GetResend() *ResendConfig {
 	if x != nil {
-		if x, ok := x.Config.(*SetRequest_Resend); ok {
+		if x, ok := x.xxx_hidden_Config.(*setRequest_Resend); ok {
 			return x.Resend
 		}
 	}
 	return nil
 }
 
+func (x *SetRequest) SetOrgId(v string) {
+	x.xxx_hidden_OrgId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
+}
+
+func (x *SetRequest) SetFromAddress(v string) {
+	x.xxx_hidden_FromAddress = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
+}
+
+func (x *SetRequest) SetReplyTo(v string) {
+	x.xxx_hidden_ReplyTo = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+}
+
+func (x *SetRequest) SetSmtp(v *SMTPConfig) {
+	if v == nil {
+		x.xxx_hidden_Config = nil
+		return
+	}
+	x.xxx_hidden_Config = &setRequest_Smtp{v}
+}
+
+func (x *SetRequest) SetResend(v *ResendConfig) {
+	if v == nil {
+		x.xxx_hidden_Config = nil
+		return
+	}
+	x.xxx_hidden_Config = &setRequest_Resend{v}
+}
+
+func (x *SetRequest) HasOrgId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *SetRequest) HasFromAddress() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *SetRequest) HasReplyTo() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *SetRequest) HasConfig() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Config != nil
+}
+
+func (x *SetRequest) HasSmtp() bool {
+	if x == nil {
+		return false
+	}
+	_, ok := x.xxx_hidden_Config.(*setRequest_Smtp)
+	return ok
+}
+
+func (x *SetRequest) HasResend() bool {
+	if x == nil {
+		return false
+	}
+	_, ok := x.xxx_hidden_Config.(*setRequest_Resend)
+	return ok
+}
+
+func (x *SetRequest) ClearOrgId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_OrgId = nil
+}
+
+func (x *SetRequest) ClearFromAddress() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_FromAddress = nil
+}
+
+func (x *SetRequest) ClearReplyTo() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_ReplyTo = nil
+}
+
+func (x *SetRequest) ClearConfig() {
+	x.xxx_hidden_Config = nil
+}
+
+func (x *SetRequest) ClearSmtp() {
+	if _, ok := x.xxx_hidden_Config.(*setRequest_Smtp); ok {
+		x.xxx_hidden_Config = nil
+	}
+}
+
+func (x *SetRequest) ClearResend() {
+	if _, ok := x.xxx_hidden_Config.(*setRequest_Resend); ok {
+		x.xxx_hidden_Config = nil
+	}
+}
+
+const SetRequest_Config_not_set_case case_SetRequest_Config = 0
+const SetRequest_Smtp_case case_SetRequest_Config = 10
+const SetRequest_Resend_case case_SetRequest_Config = 11
+
+func (x *SetRequest) WhichConfig() case_SetRequest_Config {
+	if x == nil {
+		return SetRequest_Config_not_set_case
+	}
+	switch x.xxx_hidden_Config.(type) {
+	case *setRequest_Smtp:
+		return SetRequest_Smtp_case
+	case *setRequest_Resend:
+		return SetRequest_Resend_case
+	default:
+		return SetRequest_Config_not_set_case
+	}
+}
+
+type SetRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	OrgId       *string
+	FromAddress *string
+	// reply_to is optional. An empty string (the proto default) means no reply-to
+	// header is added; any non-empty value must be a valid email.
+	ReplyTo *string
+	// Fields of oneof xxx_hidden_Config:
+	Smtp   *SMTPConfig
+	Resend *ResendConfig
+	// -- end of xxx_hidden_Config
+}
+
+func (b0 SetRequest_builder) Build() *SetRequest {
+	m0 := &SetRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.OrgId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
+		x.xxx_hidden_OrgId = b.OrgId
+	}
+	if b.FromAddress != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
+		x.xxx_hidden_FromAddress = b.FromAddress
+	}
+	if b.ReplyTo != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
+		x.xxx_hidden_ReplyTo = b.ReplyTo
+	}
+	if b.Smtp != nil {
+		x.xxx_hidden_Config = &setRequest_Smtp{b.Smtp}
+	}
+	if b.Resend != nil {
+		x.xxx_hidden_Config = &setRequest_Resend{b.Resend}
+	}
+	return m0
+}
+
+type case_SetRequest_Config protoreflect.FieldNumber
+
+func (x case_SetRequest_Config) String() string {
+	md := file_dashboard_orgemailproviders_v1_orgemailproviders_proto_msgTypes[4].Descriptor()
+	if x == 0 {
+		return "not set"
+	}
+	return protoimpl.X.MessageFieldStringOf(md, protoreflect.FieldNumber(x))
+}
+
 type isSetRequest_Config interface {
 	isSetRequest_Config()
 }
 
-type SetRequest_Smtp struct {
+type setRequest_Smtp struct {
 	Smtp *SMTPConfig `protobuf:"bytes,10,opt,name=smtp,oneof"`
 }
 
-type SetRequest_Resend struct {
+type setRequest_Resend struct {
 	Resend *ResendConfig `protobuf:"bytes,11,opt,name=resend,oneof"`
 }
 
-func (*SetRequest_Smtp) isSetRequest_Config() {}
+func (*setRequest_Smtp) isSetRequest_Config() {}
 
-func (*SetRequest_Resend) isSetRequest_Config() {}
+func (*setRequest_Resend) isSetRequest_Config() {}
 
 type SetResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	UpdateTime    *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=update_time,json=updateTime" json:"update_time,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                 protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_UpdateTime *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=update_time,json=updateTime"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
 }
 
 func (x *SetResponse) Reset() {
@@ -452,23 +933,49 @@ func (x *SetResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SetResponse.ProtoReflect.Descriptor instead.
-func (*SetResponse) Descriptor() ([]byte, []int) {
-	return file_dashboard_orgemailproviders_v1_orgemailproviders_proto_rawDescGZIP(), []int{5}
-}
-
 func (x *SetResponse) GetUpdateTime() *timestamppb.Timestamp {
 	if x != nil {
-		return x.UpdateTime
+		return x.xxx_hidden_UpdateTime
 	}
 	return nil
 }
 
+func (x *SetResponse) SetUpdateTime(v *timestamppb.Timestamp) {
+	x.xxx_hidden_UpdateTime = v
+}
+
+func (x *SetResponse) HasUpdateTime() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_UpdateTime != nil
+}
+
+func (x *SetResponse) ClearUpdateTime() {
+	x.xxx_hidden_UpdateTime = nil
+}
+
+type SetResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	UpdateTime *timestamppb.Timestamp
+}
+
+func (b0 SetResponse_builder) Build() *SetResponse {
+	m0 := &SetResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_UpdateTime = b.UpdateTime
+	return m0
+}
+
 type RemoveRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	OrgId         *string                `protobuf:"bytes,1,opt,name=org_id,json=orgId" json:"org_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_OrgId       *string                `protobuf:"bytes,1,opt,name=org_id,json=orgId"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *RemoveRequest) Reset() {
@@ -496,20 +1003,52 @@ func (x *RemoveRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use RemoveRequest.ProtoReflect.Descriptor instead.
-func (*RemoveRequest) Descriptor() ([]byte, []int) {
-	return file_dashboard_orgemailproviders_v1_orgemailproviders_proto_rawDescGZIP(), []int{6}
-}
-
 func (x *RemoveRequest) GetOrgId() string {
-	if x != nil && x.OrgId != nil {
-		return *x.OrgId
+	if x != nil {
+		if x.xxx_hidden_OrgId != nil {
+			return *x.xxx_hidden_OrgId
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *RemoveRequest) SetOrgId(v string) {
+	x.xxx_hidden_OrgId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 1)
+}
+
+func (x *RemoveRequest) HasOrgId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *RemoveRequest) ClearOrgId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_OrgId = nil
+}
+
+type RemoveRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	OrgId *string
+}
+
+func (b0 RemoveRequest_builder) Build() *RemoveRequest {
+	m0 := &RemoveRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.OrgId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 1)
+		x.xxx_hidden_OrgId = b.OrgId
+	}
+	return m0
+}
+
 type RemoveResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state         protoimpl.MessageState `protogen:"opaque.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -539,17 +1078,26 @@ func (x *RemoveResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use RemoveResponse.ProtoReflect.Descriptor instead.
-func (*RemoveResponse) Descriptor() ([]byte, []int) {
-	return file_dashboard_orgemailproviders_v1_orgemailproviders_proto_rawDescGZIP(), []int{7}
+type RemoveResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+}
+
+func (b0 RemoveResponse_builder) Build() *RemoveResponse {
+	m0 := &RemoveResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	return m0
 }
 
 type SendTestRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	OrgId         *string                `protobuf:"bytes,1,opt,name=org_id,json=orgId" json:"org_id,omitempty"`
-	Recipient     *string                `protobuf:"bytes,2,opt,name=recipient" json:"recipient,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_OrgId       *string                `protobuf:"bytes,1,opt,name=org_id,json=orgId"`
+	xxx_hidden_Recipient   *string                `protobuf:"bytes,2,opt,name=recipient"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *SendTestRequest) Reset() {
@@ -577,31 +1125,90 @@ func (x *SendTestRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SendTestRequest.ProtoReflect.Descriptor instead.
-func (*SendTestRequest) Descriptor() ([]byte, []int) {
-	return file_dashboard_orgemailproviders_v1_orgemailproviders_proto_rawDescGZIP(), []int{8}
-}
-
 func (x *SendTestRequest) GetOrgId() string {
-	if x != nil && x.OrgId != nil {
-		return *x.OrgId
+	if x != nil {
+		if x.xxx_hidden_OrgId != nil {
+			return *x.xxx_hidden_OrgId
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *SendTestRequest) GetRecipient() string {
-	if x != nil && x.Recipient != nil {
-		return *x.Recipient
+	if x != nil {
+		if x.xxx_hidden_Recipient != nil {
+			return *x.xxx_hidden_Recipient
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *SendTestRequest) SetOrgId(v string) {
+	x.xxx_hidden_OrgId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *SendTestRequest) SetRecipient(v string) {
+	x.xxx_hidden_Recipient = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *SendTestRequest) HasOrgId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *SendTestRequest) HasRecipient() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *SendTestRequest) ClearOrgId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_OrgId = nil
+}
+
+func (x *SendTestRequest) ClearRecipient() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Recipient = nil
+}
+
+type SendTestRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	OrgId     *string
+	Recipient *string
+}
+
+func (b0 SendTestRequest_builder) Build() *SendTestRequest {
+	m0 := &SendTestRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.OrgId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_OrgId = b.OrgId
+	}
+	if b.Recipient != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_Recipient = b.Recipient
+	}
+	return m0
+}
+
 type SendTestResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Success       *bool                  `protobuf:"varint,1,opt,name=success" json:"success,omitempty"`
-	ErrorMessage  *string                `protobuf:"bytes,2,opt,name=error_message,json=errorMessage" json:"error_message,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                   protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Success      bool                   `protobuf:"varint,1,opt,name=success"`
+	xxx_hidden_ErrorMessage *string                `protobuf:"bytes,2,opt,name=error_message,json=errorMessage"`
+	XXX_raceDetectHookData  protoimpl.RaceDetectHookData
+	XXX_presence            [1]uint32
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
 }
 
 func (x *SendTestResponse) Reset() {
@@ -629,49 +1236,103 @@ func (x *SendTestResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SendTestResponse.ProtoReflect.Descriptor instead.
-func (*SendTestResponse) Descriptor() ([]byte, []int) {
-	return file_dashboard_orgemailproviders_v1_orgemailproviders_proto_rawDescGZIP(), []int{9}
-}
-
 func (x *SendTestResponse) GetSuccess() bool {
-	if x != nil && x.Success != nil {
-		return *x.Success
+	if x != nil {
+		return x.xxx_hidden_Success
 	}
 	return false
 }
 
 func (x *SendTestResponse) GetErrorMessage() string {
-	if x != nil && x.ErrorMessage != nil {
-		return *x.ErrorMessage
+	if x != nil {
+		if x.xxx_hidden_ErrorMessage != nil {
+			return *x.xxx_hidden_ErrorMessage
+		}
+		return ""
 	}
 	return ""
+}
+
+func (x *SendTestResponse) SetSuccess(v bool) {
+	x.xxx_hidden_Success = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *SendTestResponse) SetErrorMessage(v string) {
+	x.xxx_hidden_ErrorMessage = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *SendTestResponse) HasSuccess() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *SendTestResponse) HasErrorMessage() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *SendTestResponse) ClearSuccess() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Success = false
+}
+
+func (x *SendTestResponse) ClearErrorMessage() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_ErrorMessage = nil
+}
+
+type SendTestResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Success      *bool
+	ErrorMessage *string
+}
+
+func (b0 SendTestResponse_builder) Build() *SendTestResponse {
+	m0 := &SendTestResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Success != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		x.xxx_hidden_Success = *b.Success
+	}
+	if b.ErrorMessage != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_ErrorMessage = b.ErrorMessage
+	}
+	return m0
 }
 
 var File_dashboard_orgemailproviders_v1_orgemailproviders_proto protoreflect.FileDescriptor
 
 const file_dashboard_orgemailproviders_v1_orgemailproviders_proto_rawDesc = "" +
 	"\n" +
-	"6dashboard/orgemailproviders/v1/orgemailproviders.proto\x12\x1edashboard.orgemailproviders.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xad\x01\n" +
+	"6dashboard/orgemailproviders/v1/orgemailproviders.proto\x12\x1edashboard.orgemailproviders.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xaf\x01\n" +
 	"\n" +
 	"SMTPConfig\x12\x1b\n" +
 	"\x04host\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\x04host\x12\x1f\n" +
 	"\x04port\x18\x02 \x01(\rB\v\xbaH\b*\x06\x18\xff\xff\x03 \x00R\x04port\x12#\n" +
 	"\busername\x18\x03 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\busername\x12#\n" +
 	"\bpassword\x18\x04 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\bpassword\x12\x17\n" +
-	"\ause_tls\x18\x05 \x01(\bR\x06useTls\"0\n" +
+	"\ause_tls\x18\x05 \x01(\bR\x06useTlsX\x02\"2\n" +
 	"\fResendConfig\x12 \n" +
-	"\aapi_key\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\x06apiKey\",\n" +
+	"\aapi_key\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\x06apiKeyX\x02\".\n" +
 	"\n" +
 	"GetRequest\x12\x1e\n" +
-	"\x06org_id\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\x05orgId\"\xfb\x01\n" +
+	"\x06org_id\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\x05orgIdX\x02\"\xfd\x01\n" +
 	"\vGetResponse\x12H\n" +
 	"\x04kind\x18\x01 \x01(\x0e24.dashboard.orgemailproviders.v1.OrgEmailProviderKindR\x04kind\x12!\n" +
 	"\ffrom_address\x18\x02 \x01(\tR\vfromAddress\x12\x19\n" +
 	"\breply_to\x18\x03 \x01(\tR\areplyTo\x12'\n" +
 	"\x0fredacted_secret\x18\x04 \x01(\tR\x0eredactedSecret\x12;\n" +
 	"\vupdate_time\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"updateTime\"\xff\x02\n" +
+	"updateTimeX\x02\"\x81\x03\n" +
 	"\n" +
 	"SetRequest\x12\x1e\n" +
 	"\x06org_id\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\x05orgId\x12*\n" +
@@ -681,40 +1342,28 @@ const file_dashboard_orgemailproviders_v1_orgemailproviders_proto_rawDesc = "" +
 	"\x04smtp\x18\n" +
 	" \x01(\v2*.dashboard.orgemailproviders.v1.SMTPConfigH\x00R\x04smtp\x12F\n" +
 	"\x06resend\x18\v \x01(\v2,.dashboard.orgemailproviders.v1.ResendConfigH\x00R\x06resendB\x0f\n" +
-	"\x06config\x12\x05\xbaH\x02\b\x01\"J\n" +
+	"\x06config\x12\x05\xbaH\x02\b\x01X\x02\"L\n" +
 	"\vSetResponse\x12;\n" +
 	"\vupdate_time\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"updateTime\"/\n" +
+	"updateTimeX\x02\"1\n" +
 	"\rRemoveRequest\x12\x1e\n" +
-	"\x06org_id\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\x05orgId\"\x10\n" +
-	"\x0eRemoveResponse\"X\n" +
+	"\x06org_id\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\x05orgIdX\x02\"\x12\n" +
+	"\x0eRemoveResponseX\x02\"Z\n" +
 	"\x0fSendTestRequest\x12\x1e\n" +
 	"\x06org_id\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\x05orgId\x12%\n" +
-	"\trecipient\x18\x02 \x01(\tB\a\xbaH\x04r\x02`\x01R\trecipient\"Q\n" +
+	"\trecipient\x18\x02 \x01(\tB\a\xbaH\x04r\x02`\x01R\trecipientX\x02\"S\n" +
 	"\x10SendTestResponse\x12\x18\n" +
 	"\asuccess\x18\x01 \x01(\bR\asuccess\x12#\n" +
-	"\rerror_message\x18\x02 \x01(\tR\ferrorMessage*\x85\x01\n" +
+	"\rerror_message\x18\x02 \x01(\tR\ferrorMessageX\x02*\x87\x01\n" +
 	"\x14OrgEmailProviderKind\x12'\n" +
 	"#ORG_EMAIL_PROVIDER_KIND_UNSPECIFIED\x10\x00\x12 \n" +
 	"\x1cORG_EMAIL_PROVIDER_KIND_SMTP\x10\x01\x12\"\n" +
-	"\x1eORG_EMAIL_PROVIDER_KIND_RESEND\x10\x022\xb2\x03\n" +
+	"\x1eORG_EMAIL_PROVIDER_KIND_RESEND\x10\x020\x022\xb2\x03\n" +
 	"\x18OrgEmailProvidersService\x12^\n" +
 	"\x03Get\x12*.dashboard.orgemailproviders.v1.GetRequest\x1a+.dashboard.orgemailproviders.v1.GetResponse\x12^\n" +
 	"\x03Set\x12*.dashboard.orgemailproviders.v1.SetRequest\x1a+.dashboard.orgemailproviders.v1.SetResponse\x12g\n" +
 	"\x06Remove\x12-.dashboard.orgemailproviders.v1.RemoveRequest\x1a..dashboard.orgemailproviders.v1.RemoveResponse\x12m\n" +
-	"\bSendTest\x12/.dashboard.orgemailproviders.v1.SendTestRequest\x1a0.dashboard.orgemailproviders.v1.SendTestResponseB]Z[github.com/pug-sh/pug/internal/gen/proto/dashboard/orgemailproviders/v1;orgemailprovidersv1b\beditionsp\xe8\a"
-
-var (
-	file_dashboard_orgemailproviders_v1_orgemailproviders_proto_rawDescOnce sync.Once
-	file_dashboard_orgemailproviders_v1_orgemailproviders_proto_rawDescData []byte
-)
-
-func file_dashboard_orgemailproviders_v1_orgemailproviders_proto_rawDescGZIP() []byte {
-	file_dashboard_orgemailproviders_v1_orgemailproviders_proto_rawDescOnce.Do(func() {
-		file_dashboard_orgemailproviders_v1_orgemailproviders_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_dashboard_orgemailproviders_v1_orgemailproviders_proto_rawDesc), len(file_dashboard_orgemailproviders_v1_orgemailproviders_proto_rawDesc)))
-	})
-	return file_dashboard_orgemailproviders_v1_orgemailproviders_proto_rawDescData
-}
+	"\bSendTest\x12/.dashboard.orgemailproviders.v1.SendTestRequest\x1a0.dashboard.orgemailproviders.v1.SendTestResponseBgZ[github.com/pug-sh/pug/internal/gen/proto/dashboard/orgemailproviders/v1;orgemailprovidersv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_dashboard_orgemailproviders_v1_orgemailproviders_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
 var file_dashboard_orgemailproviders_v1_orgemailproviders_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
@@ -759,8 +1408,8 @@ func file_dashboard_orgemailproviders_v1_orgemailproviders_proto_init() {
 		return
 	}
 	file_dashboard_orgemailproviders_v1_orgemailproviders_proto_msgTypes[4].OneofWrappers = []any{
-		(*SetRequest_Smtp)(nil),
-		(*SetRequest_Resend)(nil),
+		(*setRequest_Smtp)(nil),
+		(*setRequest_Resend)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{

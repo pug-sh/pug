@@ -411,8 +411,8 @@ func (b *oauthBackend) approve(ctx context.Context, args *auth.AuthorizationArgs
 		return nil, fmt.Errorf("the client opened %s, not the consent page", page)
 	}
 	q := u.Query()
-	req := connect.NewRequest(&mcpgrantsv1.ApproveAuthorizationRequest{
-		Request: &mcpgrantsv1.AuthorizationRequest{
+	req := connect.NewRequest(mcpgrantsv1.ApproveAuthorizationRequest_builder{
+		Request: mcpgrantsv1.AuthorizationRequest_builder{
 			ClientId:            proto.String(q.Get("client_id")),
 			CodeChallenge:       proto.String(q.Get("code_challenge")),
 			CodeChallengeMethod: proto.String(q.Get("code_challenge_method")),
@@ -420,8 +420,8 @@ func (b *oauthBackend) approve(ctx context.Context, args *auth.AuthorizationArgs
 			Resource:            proto.String(q.Get("resource")),
 			ResponseType:        proto.String(q.Get("response_type")),
 			State:               proto.String(q.Get("state")),
-		},
-	})
+		}.Build(),
+	}.Build())
 	req.Header().Set("Authorization", "Bearer "+b.jwt)
 	resp, err := mcpgrantsv1connect.NewMCPGrantsServiceClient(http.DefaultClient, b.url).ApproveAuthorization(ctx, req)
 	if err != nil {

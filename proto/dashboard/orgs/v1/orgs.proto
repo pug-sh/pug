@@ -1,18 +1,24 @@
-edition = "2023";
+edition = "2024";
 package dashboard.orgs.v1;
 
 import "buf/validate/validate.proto";
+import option "google/protobuf/cpp_features.proto";
+
+option features.default_symbol_visibility = STRICT;
+option features.enforce_naming_style = STYLE2026;
+option features.(pb.cpp).string_type = STRING;
+option features.(pb.cpp).enum_name_uses_string_view = false;
 
 option go_package = "github.com/pug-sh/pug/internal/gen/proto/dashboard/orgs/v1;orgsv1";
 
-enum OrgRole {
+export enum OrgRole {
   ORG_ROLE_UNSPECIFIED = 0;
   ORG_ROLE_ADMIN = 1;
   ORG_ROLE_MEMBER = 2;
   ORG_ROLE_VIEWER = 3;
 }
 
-enum InvitationStatus {
+export enum InvitationStatus {
   INVITATION_STATUS_UNSPECIFIED = 0;
   INVITATION_STATUS_PENDING = 1;
   INVITATION_STATUS_ACCEPTED = 2;
@@ -57,26 +63,26 @@ service OrgsService {
   rpc DeleteSSOConnection(DeleteSSOConnectionRequest) returns (DeleteSSOConnectionResponse) {}
 }
 
-enum DomainStatus {
+export enum DomainStatus {
   DOMAIN_STATUS_UNSPECIFIED = 0;
   DOMAIN_STATUS_PENDING = 1;
   DOMAIN_STATUS_VERIFIED = 2;
 }
 
-enum DomainVerificationMethod {
+export enum DomainVerificationMethod {
   DOMAIN_VERIFICATION_METHOD_UNSPECIFIED = 0;
   DOMAIN_VERIFICATION_METHOD_DNS = 1;
   // Marked verified by the server's operator with `pug domains verify`.
   DOMAIN_VERIFICATION_METHOD_OPERATOR = 2;
 }
 
-message Org {
+export message Org {
   string display_name = 1;
   string id = 2;
   OrgRole role = 3;
 }
 
-message OrgMember {
+export message OrgMember {
   string customer_id = 1;
   string display_name = 2;
   string email = 3;
@@ -86,7 +92,7 @@ message OrgMember {
   string joined_via_domain = 6;
 }
 
-message OrgInvitation {
+export message OrgInvitation {
   string email = 1;
   string expires_at = 2;
   string id = 3;
@@ -95,23 +101,23 @@ message OrgInvitation {
   OrgRole role = 6;
 }
 
-message ListRequest {}
+export message ListRequest {}
 
-message ListResponse {
+export message ListResponse {
   repeated Org orgs = 1;
   // False when the caller's email domain restricts org creation.
   bool can_create_org = 2;
 }
 
-message GetRequest {
+export message GetRequest {
   string org_id = 1 [(buf.validate.field).required = true];
 }
 
-message GetResponse {
+export message GetResponse {
   Org org = 1;
 }
 
-message UpdateDisplayNameRequest {
+export message UpdateDisplayNameRequest {
   string display_name = 1 [
     (buf.validate.field).required = true,
     (buf.validate.field).string.min_len = 1,
@@ -120,26 +126,26 @@ message UpdateDisplayNameRequest {
   string org_id = 2 [(buf.validate.field).required = true];
 }
 
-message UpdateDisplayNameResponse {
+export message UpdateDisplayNameResponse {
   Org org = 1;
 }
 
-message ListMembersRequest {
+export message ListMembersRequest {
   string org_id = 1 [(buf.validate.field).required = true];
 }
 
-message ListMembersResponse {
+export message ListMembersResponse {
   repeated OrgMember members = 1;
 }
 
-message RemoveMemberRequest {
+export message RemoveMemberRequest {
   string customer_id = 1 [(buf.validate.field).required = true];
   string org_id = 2 [(buf.validate.field).required = true];
 }
 
-message RemoveMemberResponse {}
+export message RemoveMemberResponse {}
 
-message InviteMemberRequest {
+export message InviteMemberRequest {
   string email = 1 [
     (buf.validate.field).required = true,
     (buf.validate.field).string.email = true
@@ -149,35 +155,35 @@ message InviteMemberRequest {
   OrgRole role = 3 [(buf.validate.field).enum.defined_only = true];
 }
 
-message InviteMemberResponse {
+export message InviteMemberResponse {
   OrgInvitation invitation = 1;
 }
 
-message ResendInviteRequest {
+export message ResendInviteRequest {
   string invitation_id = 1 [(buf.validate.field).required = true];
   string org_id = 2 [(buf.validate.field).required = true];
 }
 
-message ResendInviteResponse {
+export message ResendInviteResponse {
   OrgInvitation invitation = 1;
 }
 
-message RevokeInviteRequest {
+export message RevokeInviteRequest {
   string invitation_id = 1 [(buf.validate.field).required = true];
   string org_id = 2 [(buf.validate.field).required = true];
 }
 
-message RevokeInviteResponse {}
+export message RevokeInviteResponse {}
 
-message ListInvitationsRequest {
+export message ListInvitationsRequest {
   string org_id = 1 [(buf.validate.field).required = true];
 }
 
-message ListInvitationsResponse {
+export message ListInvitationsResponse {
   repeated OrgInvitation invitations = 1;
 }
 
-message CreateRequest {
+export message CreateRequest {
   string display_name = 1 [
     (buf.validate.field).required = true,
     (buf.validate.field).string.min_len = 1,
@@ -191,17 +197,17 @@ message CreateRequest {
   }];
 }
 
-message CreateResponse {
+export message CreateResponse {
   Org org = 1;
 }
 
-message LeaveRequest {
+export message LeaveRequest {
   string org_id = 1 [(buf.validate.field).required = true];
 }
 
-message LeaveResponse {}
+export message LeaveResponse {}
 
-message UpdateMemberRoleRequest {
+export message UpdateMemberRoleRequest {
   string org_id = 1 [(buf.validate.field).required = true];
   string customer_id = 2 [(buf.validate.field).required = true];
   OrgRole role = 3 [(buf.validate.field) = {
@@ -210,11 +216,11 @@ message UpdateMemberRoleRequest {
   }];
 }
 
-message UpdateMemberRoleResponse {
+export message UpdateMemberRoleResponse {
   OrgMember member = 1;
 }
 
-message OrgDomain {
+export message OrgDomain {
   string id = 1;
   string domain = 2;
   DomainStatus status = 3;
@@ -244,22 +250,22 @@ message OrgDomain {
   bool sso_connection_elsewhere = 13;
 }
 
-message DomainSettings {
+export message DomainSettings {
   // The role auto-join grants; UNSPECIFIED means auto-join is off.
   OrgRole auto_join_role = 1;
   bool members_can_create_orgs = 2;
 }
 
-message ListDomainsRequest {
+export message ListDomainsRequest {
   string org_id = 1 [(buf.validate.field).required = true];
 }
 
-message ListDomainsResponse {
+export message ListDomainsResponse {
   DomainSettings settings = 1;
   repeated OrgDomain domains = 2;
 }
 
-message SetDomainSettingsRequest {
+export message SetDomainSettingsRequest {
   string org_id = 1 [(buf.validate.field).required = true];
   // UNSPECIFIED turns auto-join off. Otherwise member or viewer: never admin, nor any OrgRole value added later.
   OrgRole auto_join_role = 2 [(buf.validate.field).enum = {
@@ -269,11 +275,11 @@ message SetDomainSettingsRequest {
   bool members_can_create_orgs = 3 [(buf.validate.field).required = true];
 }
 
-message SetDomainSettingsResponse {
+export message SetDomainSettingsResponse {
   DomainSettings settings = 1;
 }
 
-message AddDomainRequest {
+export message AddDomainRequest {
   string org_id = 1 [(buf.validate.field).required = true];
   string domain = 2 [
     (buf.validate.field).required = true,
@@ -281,38 +287,38 @@ message AddDomainRequest {
   ];
 }
 
-message AddDomainResponse {
+export message AddDomainResponse {
   OrgDomain domain = 1;
 }
 
-message VerifyDomainRequest {
+export message VerifyDomainRequest {
   string org_id = 1 [(buf.validate.field).required = true];
   string domain_id = 2 [(buf.validate.field).required = true];
 }
 
-message VerifyDomainResponse {
+export message VerifyDomainResponse {
   OrgDomain domain = 1;
 }
 
-message RemoveDomainRequest {
+export message RemoveDomainRequest {
   string org_id = 1 [(buf.validate.field).required = true];
   string domain_id = 2 [(buf.validate.field).required = true];
 }
 
-message RemoveDomainResponse {}
+export message RemoveDomainResponse {}
 
-message UpdateDomainRequest {
+export message UpdateDomainRequest {
   string org_id = 1 [(buf.validate.field).required = true];
   string domain_id = 2 [(buf.validate.field).required = true];
   // Required so an omitted field can't silently turn Require SSO off.
   bool require_sso = 3 [(buf.validate.field).required = true];
 }
 
-message UpdateDomainResponse {
+export message UpdateDomainResponse {
   OrgDomain domain = 1;
 }
 
-message SSOConnection {
+export message SSOConnection {
   string id = 1;
   // The sign-in button's label.
   string label = 2;
@@ -321,20 +327,20 @@ message SSOConnection {
   repeated SSOConnectionDomain domains = 5;
 }
 
-message SSOConnectionDomain {
+export message SSOConnectionDomain {
   string id = 1;
   string domain = 2;
 }
 
-message ListSSOConnectionsRequest {
+export message ListSSOConnectionsRequest {
   string org_id = 1 [(buf.validate.field).required = true];
 }
 
-message ListSSOConnectionsResponse {
+export message ListSSOConnectionsResponse {
   repeated SSOConnection connections = 1;
 }
 
-message SetSSOConnectionRequest {
+export message SetSSOConnectionRequest {
   option (buf.validate.message).cel = {
     id: "set_sso_connection.secret_required"
     message: "client_secret is required for a new connection"
@@ -374,13 +380,13 @@ message SetSSOConnectionRequest {
   }];
 }
 
-message SetSSOConnectionResponse {
+export message SetSSOConnectionResponse {
   SSOConnection connection = 1;
 }
 
-message DeleteSSOConnectionRequest {
+export message DeleteSSOConnectionRequest {
   string org_id = 1 [(buf.validate.field).required = true];
   string connection_id = 2 [(buf.validate.field).required = true];
 }
 
-message DeleteSSOConnectionResponse {}
+export message DeleteSSOConnectionResponse {}

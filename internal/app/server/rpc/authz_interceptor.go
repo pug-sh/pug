@@ -71,14 +71,10 @@ func isDemoAccount(ctx context.Context) bool {
 	return err == nil && coreauth.IsDemoAccount(p.Customer.Email)
 }
 
-// authorizeRoleGated enforces one domainRoleGated entry. On the API-key path (no
-// customer principal) it is a deliberate no-op for project-scoped RPCs (API-key
-// access stays coarse project scope, exactly as before Casbin), but an org-control-
-// plane RPC (OrgFromMessage) reached without a customer fails CLOSED (those services
-// are JWT-only, so this is a wiring backstop, not a live path). On a customer
-// principal (a JWT or an MCP token) it resolves the org per the entry's orgSource and checks (resource, action): a
-// non-member is denied ORG_NOT_A_MEMBER, an under-privileged member
-// ORG_ROLE_FORBIDDEN (both PermissionDenied).
+// authorizeRoleGated enforces one role-gated entry. JWT-only entries require a
+// customer principal authenticated with a dashboard JWT. For other project
+// entries, a project key already establishes the caller's scope. Customer
+// principals are checked for org membership and the specified permission.
 func authorizeRoleGated(
 	ctx context.Context,
 	authorizer *authz.Authorizer,
@@ -90,13 +86,11 @@ func authorizeRoleGated(
 	if err != nil {
 		return apperr.Unauthenticated(apperr.ReasonUnauthenticated, "unauthenticated")
 	}
-	// API-key (SDK / private-key) path: no customer, no role. The coarse "skip the
-	// role gate" bypass is legitimate ONLY for a project-scoped RPC (OrgFromProject)
-	// that resolved a project from the key: that IS the pre-Casbin coarse project
-	// scope. An org-control-plane RPC (OrgFromMessage) is JWT-only and must never
-	// reach here without a customer; if the wiring ever regresses to expose one over
-	// an API key, fail closed rather than silently bypass the role gate. (A valid
-	// SDK/private key always resolves a project, so the Project check is a backstop.)
+	if spec.IsJWTOnly() && (principal.AuthType != AuthTypeJWT || principal.Customer == nil) {
+		return apperr.Unauthenticated(apperr.ReasonUnauthenticated, "unauthenticated")
+	}
+	// Project API keys establish scope when a project already resolved. Every
+	// org-control RPC requires a customer for its role check.
 	if principal.Customer == nil {
 		if spec.OrgSource() == authzspec.OrgFromProject && principal.Project != nil {
 			return nil
