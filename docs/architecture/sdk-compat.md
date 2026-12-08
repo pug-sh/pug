@@ -196,8 +196,9 @@ GOFLAGS=-trimpath=false go test ./internal/sdkcompat -run TestDevStack -dev-stac
 ```
 
 It prints `PUG_CHECK_UPSTREAM`, `PUG_CHECK_PUBLIC_KEY` and `PUG_CHECK_PRIVATE_KEY`; export all
-three. An SDK's `make check` builds `sdkcheck` from `PUG_DIR` (`../pug` by default) and runs the
-proxy, the script and verify against `PUG_CHECK_UPSTREAM`. By hand, from pug:
+three. An SDK's `make sdk-check` builds `sdkcheck` from `PUG_DIR` (`../pug` by default) and runs
+the proxy, the script and verify against `PUG_CHECK_UPSTREAM`. It isn't `check`, which an SDK
+may already have, as sdk-go does for its lint and tests. By hand, from pug:
 
 ```sh
 go build -o bin/sdkcheck ./cmd/sdkcheck
