@@ -1,0 +1,451 @@
+{
+  "format": 1,
+  "sdk": "sdk-fixture",
+  "version": "0.0.0",
+  "proto_commit": "fixture",
+  "captured_at": "2026-12-08T08:57:02.700983+05:30",
+  "server": {
+    "url": "http://127.0.0.1:64135"
+  },
+  "run_id": "sdkcheck-46898bc16aad43d1",
+  "exchanges": [
+    {
+      "request": {
+        "method": "OPTIONS",
+        "path": "/sdk.events.v1.EventsService/BatchCreate",
+        "header": {
+          "Accept-Encoding": [
+            "gzip"
+          ],
+          "Access-Control-Request-Headers": [
+            "connect-protocol-version,content-type,x-api-key"
+          ],
+          "Access-Control-Request-Method": [
+            "POST"
+          ],
+          "Origin": [
+            "http://localhost:8080"
+          ],
+          "User-Agent": [
+            "Go-http-client/1.1"
+          ]
+        }
+      },
+      "response": {
+        "status": 204,
+        "header": {
+          "Access-Control-Allow-Headers": [
+            "connect-protocol-version,content-type,x-api-key"
+          ],
+          "Access-Control-Allow-Methods": [
+            "POST"
+          ],
+          "Access-Control-Allow-Origin": [
+            "*"
+          ],
+          "Access-Control-Max-Age": [
+            "7200"
+          ],
+          "Vary": [
+            "Origin, Access-Control-Request-Method, Access-Control-Request-Headers"
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/sdk.events.v1.EventsService/BatchCreate",
+        "header": {
+          "Accept-Encoding": [
+            "gzip"
+          ],
+          "Connect-Protocol-Version": [
+            "1"
+          ],
+          "Content-Encoding": [
+            "gzip"
+          ],
+          "Content-Type": [
+            "application/proto"
+          ],
+          "User-Agent": [
+            "connect-go/1.21.1 (go1.27.4)"
+          ],
+          "X-Api-Key": [
+            "{{public_key}}"
+          ]
+        },
+        "body": "H4sIAAAAAAAA/+yVTWocRxTH09FXTykikw5ZqJOFCL1SeFBVXZ/aJGfIBYb6eDUZNJoepnuIlhIY730MH8BgvDA23hiDwdgbbXwDo4V9AePBI+GFQRrklfXbNf1/xfvxilfkeUYqlF5HyRVQaWoQPgiwPnFQXggfLNYRQ7lD1qdjNyk2yNp01pR/kZ/aeBj+w3A4mM0nxe9kd/kNQhlrfGDKuSjqyP7c++ovmLc4A7b/8zIxaLvZaDLk2/nd92/PNvsPn37496CSLEi0aAEjsyC8NWB88GAiF8HoEHxwC5VIDbfJW9A21SCSCGB1oKCNSp4xnryg1+q97JM1PxoWvf7pyYL+FWwujx9NulVUXmakEqbmnEoJXCYEoRMDqzkDmTgNKIOz1JQF2Zi5btQUvd0fFrz6+9uNJjZzP8ZVfJ5lpJLUGWYSB4dUg9ABwaYgIVAZtUOhkrQlIeseO1f8uJfdtMfOMjHwTTNexeIsI5VXXiv0FoJnDARTHAwKCkp6aWu0zotYlqTXjoYTjIP5tNjZ387PHz862+w/uf/m4KatimVi0I2OsO3c0XQVtdcZqRiva4spgk1OgdDGgo3JA9VWhjoYdImVv5EtHLtpi7EgPM+z/smLB+c3PqtflolBnC/u92QVqf9JZTULzuoILtlP47I1WCUoyESNEtZHFutrNb//60U0NM3hCMfYtl80909G3vVIFRJ1nosIXEkLggoFzvIIKI0OiTvjFCvv5STvmmYwbibD4k5OTvPjW2655fvlWtuo/INcPs94PMXQFT2yNcM0bzFeYdH2L6o/16ywZz8OADJOyT5ECgAA"
+      },
+      "response": {
+        "status": 200,
+        "header": {
+          "Content-Encoding": [
+            "gzip"
+          ],
+          "Content-Type": [
+            "application/proto"
+          ],
+          "Vary": [
+            "Origin"
+          ]
+        },
+        "body": "H4sIAAAAAAAA/wBuAJH/CAcQARoRCg1pbnZhbGlkX2V2ZW50EAEiVQgHElFldmVudC5jdXN0b21fcHJvcGVydGllc1sidG9vX2xvbmciXS5zdHJpbmdfdmFsdWU6IG11c3QgYmUgYXQgbW9zdCAxMDI0IGNoYXJhY3RlcnMDAPXHrtVuAAAA"
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/sdk.events.v1.EventsService/BatchCreate",
+        "header": {
+          "Accept-Encoding": [
+            "gzip"
+          ],
+          "Content-Type": [
+            "application/json"
+          ],
+          "User-Agent": [
+            "Go-http-client/1.1"
+          ],
+          "X-Api-Key": [
+            "{{private_key}}"
+          ]
+        },
+        "body": "eyJldmVudHMiOlt7ImV2ZW50SWQiOiI0OTlmNTQ0OC03ZjUwLTRjOTAtYmUyZC01ZGZhNDdlMDE4MzYiLCJraW5kIjoiY3Jhd2xlcl9yZXF1ZXN0Iiwib2NjdXJUaW1lIjoiMjAyNi0xMi0wOFQwMzoyNzowMi4xODczMTlaIiwiYXV0b1Byb3BlcnRpZXMiOnsiJHVybCI6eyJzdHJpbmdWYWx1ZSI6Imh0dHBzOi8vZXhhbXBsZS5jb20vc2RrY2hlY2stNDY4OThiYzE2YWFkNDNkMSJ9fSwiY2xpZW50Ijp7ImlwIjoiMTkyLjAuMi4xMCIsInVzZXJBZ2VudCI6Ik1vemlsbGEvNS4wIEFwcGxlV2ViS2l0LzUzNy4zNiAoS0hUTUwsIGxpa2UgR2Vja287IGNvbXBhdGlibGU7IEdQVEJvdC8xLjI7ICtodHRwczovL29wZW5haS5jb20vZ3B0Ym90KSJ9fV19"
+      },
+      "response": {
+        "status": 200,
+        "header": {
+          "Content-Encoding": [
+            "gzip"
+          ],
+          "Content-Type": [
+            "application/json"
+          ],
+          "Vary": [
+            "Origin"
+          ]
+        },
+        "body": "H4sIAAAAAAAA/wAaAOX/eyJhY2NlcHRlZCI6MSwiZHJvcHBlZCI6MH0DAPRWtM4aAAAA"
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/sdk.profiles.v1.ProfilesSDKService/BatchIdentify",
+        "header": {
+          "Accept-Encoding": [
+            "gzip"
+          ],
+          "Connect-Protocol-Version": [
+            "1"
+          ],
+          "Content-Type": [
+            "application/proto"
+          ],
+          "User-Agent": [
+            "connect-go/1.21.1 (go1.27.4)"
+          ],
+          "X-Api-Key": [
+            "{{public_key}}"
+          ]
+        },
+        "body": "CtsBCiNzZGtjaGVjay00Njg5OGJjMTZhYWQ0M2QxLXByb2ZpbGUtMRKRAQodCgdhZGRyZXNzEhIqEAoOCgRjaXR5EgYaBFB1bmUKFAoEdGFncxIMMgoKAxoBYQoDGgFiCisKDHNka2NoZWNrX3J1bhIbGhlzZGtjaGVjay00Njg5OGJjMTZhYWQ0M2QxCg0KBHBsYW4SBRoDcHJvChIKBXNlYXRzEgkRAAAAAAAACEAKCgoEYmV0YRICIAEaIGFub24tc2RrY2hlY2stNDY4OThiYzE2YWFkNDNkMS0xCmQKI3Nka2NoZWNrLTQ2ODk4YmMxNmFhZDQzZDEtcHJvZmlsZS0yEj0KKwoMc2RrY2hlY2tfcnVuEhsaGXNka2NoZWNrLTQ2ODk4YmMxNmFhZDQzZDEKDgoEcGxhbhIGGgR0ZWFtClAKH3Nka2NoZWNrLTQ2ODk4YmMxNmFhZDQzZDEtZXJhc2USLQorCgxzZGtjaGVja19ydW4SGxoZc2RrY2hlY2stNDY4OThiYzE2YWFkNDNkMQ=="
+      },
+      "response": {
+        "status": 200,
+        "header": {
+          "Content-Encoding": [
+            "gzip"
+          ],
+          "Content-Type": [
+            "application/proto"
+          ],
+          "Vary": [
+            "Origin"
+          ]
+        },
+        "body": "H4sIAAAAAAAA/wACAP3/CAMDAE3JCRACAAAA"
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/shared.profiles.v1.ProfilesService/GetByExternalId",
+        "header": {
+          "Accept-Encoding": [
+            "gzip"
+          ],
+          "Connect-Protocol-Version": [
+            "1"
+          ],
+          "Content-Type": [
+            "application/proto"
+          ],
+          "User-Agent": [
+            "connect-go/1.21.1 (go1.27.4)"
+          ],
+          "X-Api-Key": [
+            "{{private_key}}"
+          ]
+        },
+        "body": "CiNzZGtjaGVjay00Njg5OGJjMTZhYWQ0M2QxLXByb2ZpbGUtMRAB"
+      },
+      "response": {
+        "status": 200,
+        "header": {
+          "Content-Encoding": [
+            "gzip"
+          ],
+          "Content-Type": [
+            "application/proto"
+          ],
+          "Vary": [
+            "Origin"
+          ]
+        },
+        "body": "H4sIAAAAAAAA/+L6z8jFzdH26e4NNoEDi28lCSkXp2QnZ6QmZ+uamFlYWiQlG5olJqaYGKcY6hYU5adl5qTqGkqJpCQn5WUaZicZF1sYlqWXFZbm5qQrTWTkEuJiLU5NLCkW4hRkAAMOBy4RLpaSxPRiIR4jLi5mKcZEEJHEJcvFnpiSUpRaXCwkpCXAxcfFkpxZUinEJsUSUJqXysXFxZKUWpIoxKTAyMXLxVKQk5gnxCrFXFCUz6XNxQNzY3xRaZ6QtJQkTjdrobo00diwIDfDwAjZx4ABALTHR7wCAQAA"
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/shared.profiles.v1.ProfilesService/Get",
+        "header": {
+          "Accept-Encoding": [
+            "gzip"
+          ],
+          "Connect-Protocol-Version": [
+            "1"
+          ],
+          "Content-Type": [
+            "application/proto"
+          ],
+          "User-Agent": [
+            "connect-go/1.21.1 (go1.27.4)"
+          ],
+          "X-Api-Key": [
+            "{{private_key}}"
+          ]
+        },
+        "body": "ChRkY2JuaTFrYjNzODF2Z3ZxdW1sZxAB"
+      },
+      "response": {
+        "status": 200,
+        "header": {
+          "Content-Encoding": [
+            "gzip"
+          ],
+          "Content-Type": [
+            "application/proto"
+          ],
+          "Vary": [
+            "Origin"
+          ]
+        },
+        "body": "H4sIAAAAAAAA/+L6z8jFzdH26e4NNoEDi28lCSkXp2QnZ6QmZ+uamFlYWiQlG5olJqaYGKcY6hYU5adl5qTqGkqJpCQn5WUaZicZF1sYlqWXFZbm5qQrTWTk0ubigemPLyrNE5KWksRpHpcQF2txamJJsRCnIAMYcDhwiXCxlCSmFwvxGHFxMUsxJoKIJC5ZLvbElJSi1OJiISEtAS4+LpbkzJJKITYploDSvFQuLi6WpNSSRCEmBUYuXi6WgpzEPCFWKeaConwtVJcmGhsW5GYYGCH7GDAAEb1fkAIBAAA="
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/shared.activity.v1.ActivityService/GetEventExplorer",
+        "header": {
+          "Accept-Encoding": [
+            "gzip"
+          ],
+          "Connect-Protocol-Version": [
+            "1"
+          ],
+          "Content-Type": [
+            "application/proto"
+          ],
+          "User-Agent": [
+            "connect-go/1.21.1 (go1.27.4)"
+          ],
+          "X-Api-Key": [
+            "{{private_key}}"
+          ]
+        },
+        "body": "Ii0KDHNka2NoZWNrX3J1bhABGhlzZGtjaGVjay00Njg5OGJjMTZhYWQ0M2QxKAIoAUAB"
+      },
+      "response": {
+        "status": 200,
+        "header": {
+          "Content-Encoding": [
+            "gzip"
+          ],
+          "Content-Type": [
+            "application/proto"
+          ],
+          "Vary": [
+            "Origin"
+          ]
+        },
+        "body": "H4sIAAAAAAAA/3TNv0o7MRwA8F9/iEhUkNusS5FOSiBpk7vETSiVK01KreW4LpJ8k+pdWw/6h+v1ARx8Kd18BRdfwidw0s3xM33Qew01OTGCimkLG08izCLwWE6BYyDcRcazcMplcLxyM3j0MLu3RTGvN36IWSiksEBDYxxrO4o3K7/E9Pzw4Pnr82P/5O3l9faiySlwL73E3lGJmZUCCwsWC9diICIAC6b170oihPasX5vgf6OGLtHR77rcPAVn9dM/28D5qkfivMhUfl3pjGxVRspBd1iqXVHpXVGqjG31Tps4K7PJKA7jfFymdw/bwU1a9ZPuXHVgrTsun4wInywU7Seq1MmwnSZjohcpHYx68nsA8wRSpTABAAA="
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/shared.activity.v1.ActivityService/GetEventExplorer",
+        "header": {
+          "Accept-Encoding": [
+            "gzip"
+          ],
+          "Connect-Protocol-Version": [
+            "1"
+          ],
+          "Content-Type": [
+            "application/proto"
+          ],
+          "User-Agent": [
+            "connect-go/1.21.1 (go1.27.4)"
+          ],
+          "X-Api-Key": [
+            "{{private_key}}"
+          ]
+        },
+        "body": "Ii0KDHNka2NoZWNrX3J1bhABGhlzZGtjaGVjay00Njg5OGJjMTZhYWQ0M2QxKAIoATJkZXlKMElqb2lNakF5TmkweE1pMHdPRlF3TXpveU56b3dNaTR4TnpOYUlpd2laU0k2SWpVd1lUZ3hPR1l5TFdGbE1EY3RORGRqWlMwNVptTTFMV013TldRM1lXVTBObVkxT1NKOUAB"
+      },
+      "response": {
+        "status": 200,
+        "header": {
+          "Content-Encoding": [
+            "gzip"
+          ],
+          "Content-Type": [
+            "application/proto"
+          ],
+          "Vary": [
+            "Origin"
+          ]
+        },
+        "body": "H4sIAAAAAAAA/3TOPUv7QBzA8f6XvxodbHCxLiKdlINccknvXKSolZReijZYmkXufnfBSx8ifSBNXoCDb0rfhODim3ByFATd/I7f6WO9/rOa2PU8plOFWCoCRFqUIaZSiZwW88EDqkWK7fpCjeFew/hOreZiafJZ4/BnIRJQRiXgQAhFPIXRaqHnCB9tbz5+vL/93315er45bvoYfM00Q1phhohkFFEJElHlEqAtAAnCrZ2eW3vWhp6Ih4VW9la99t3nmXVi7fwa5quZfdDY/xNgK112nTDLDc/aZWScNTdO0e9cF7zKy6jKC27IOqoiEZrCJIMwCLPLklfcT4bJuBdPpqN4tIwugPQHjp9cJaYXt71+fJtxl5Nk2JnyQZd9DQDcQ/jOPgEAAA=="
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/shared.profiles.v1.ProfilesService/List",
+        "header": {
+          "Accept-Encoding": [
+            "identity"
+          ],
+          "Connect-Accept-Encoding": [
+            "gzip"
+          ],
+          "Connect-Protocol-Version": [
+            "1"
+          ],
+          "Content-Type": [
+            "application/connect+proto"
+          ],
+          "User-Agent": [
+            "connect-go/1.21.1 (go1.27.4)"
+          ],
+          "X-Api-Key": [
+            "{{private_key}}"
+          ]
+        },
+        "body": "AAAAADMSLwotCgxzZGtjaGVja19ydW4QARoZc2RrY2hlY2stNDY4OThiYzE2YWFkNDNkMSgDIAE="
+      },
+      "response": {
+        "status": 200,
+        "header": {
+          "Connect-Accept-Encoding": [
+            "gzip"
+          ],
+          "Connect-Content-Encoding": [
+            "gzip"
+          ],
+          "Content-Type": [
+            "application/connect+proto"
+          ],
+          "Vary": [
+            "Origin"
+          ]
+        },
+        "body": "AQAAASMfiwgAAAAAAAD/4prGyMXN0fbp7g02gYYV05OF5ItTspMzUpOzdU3MLCwtkpINzRITU0yMUwx1U4sSi1OlRFKSk/IyDbOTjIstDMvSywpLc3PTlXS5tLl4YFrji0rzhKSlJHEapYVqSKKxYUFuhoERskO4/iMcdmDxrSQhZZym6RYU5adl5qTqGmJzXE660kRGLhEulpLE9GIhHiMuLmYpxkQQkcQly8WemJJSlFpcLCSkJcDFx8WSnFlSKcQmxRJQmpfKxcXFkpRakijEpMDIxcvFUpCTmCfEKsVcUJRPkm+5hLhYi1MTS4qFOAUZwIDDgUAIgHzMtQopaubPJSoEjLBGj4GSLchvYPezSbGUpCbmUjW65s9NAgwAolwFjEgCAAADAAAAGx+LCAAAAAAAAP8AAgD9/3t9AwBDv6ajAgAAAA=="
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/shared.activity.v1.ActivityService/GetFilterSchema",
+        "header": {
+          "Accept-Encoding": [
+            "gzip"
+          ],
+          "Connect-Protocol-Version": [
+            "1"
+          ],
+          "Content-Type": [
+            "application/proto"
+          ],
+          "User-Agent": [
+            "connect-go/1.21.1 (go1.27.4)"
+          ],
+          "X-Api-Key": [
+            "{{private_key}}"
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "header": {
+          "Content-Encoding": [
+            "gzip"
+          ],
+          "Content-Type": [
+            "application/proto"
+          ],
+          "Vary": [
+            "Origin"
+          ]
+        },
+        "body": "H4sIAAAAAAAA/3yQwW4TMRCGGwEhnbRkG4SQkEAR+E3gyoVWSJwixzvNWrE9y3hMBSdOHLhx4Hngyhv00pfgCZB3G2dZJG77//+3M/MbVrAwrK8c8prxfcIo1eTJfPbl9831tPr56/s7eA5nsd6ZBs1uXSfWYikMma8/3uQphYnCNmzHxDM4LcSGyI3zp3BSchv+OiLHCh6W2BDtLDqM8X9n1JQ2DsfEC1gWQqzHKNq3I2j5GI5VQ1GC9nnAdPb52831dDXpglZL809wBnO1IVkz6kihOlpNlg9gpjZMVxG5049gsddvkaMdYKbRIaDrsDncU8bKx0NIKQj3+hTuqxo/WINFOjLa9fIY7iiK3WcFoCgO92Sn1Vu8sHKLL3IZp+WS2BeD8RKZByfvjVfktQ1lLeN2Pzl3j4YRw7n91I8GuKsS94WWcKKS+Jfat9puD79kj4JgkHJfEv8aa5v80DmnxLd981sl8RfIvjpaTf4MAP2FxkC8AgAA"
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/shared.profiles.v1.ProfilesService/DeleteDataSubject",
+        "header": {
+          "Accept-Encoding": [
+            "gzip"
+          ],
+          "Connect-Protocol-Version": [
+            "1"
+          ],
+          "Content-Type": [
+            "application/proto"
+          ],
+          "User-Agent": [
+            "connect-go/1.21.1 (go1.27.4)"
+          ],
+          "X-Api-Key": [
+            "{{private_key}}"
+          ]
+        },
+        "body": "Ch9zZGtjaGVjay00Njg5OGJjMTZhYWQ0M2QxLWVyYXNl"
+      },
+      "response": {
+        "status": 200,
+        "header": {
+          "Content-Encoding": [
+            "gzip"
+          ],
+          "Content-Type": [
+            "application/proto"
+          ],
+          "Vary": [
+            "Origin"
+          ]
+        },
+        "body": "H4sIAAAAAAAA/wAYAOf/ChRkY2JuaTFrYjNzODF2Z2FnYTQ3MBABAwCDlg3EGAAAAA=="
+      }
+    }
+  ]
+}
