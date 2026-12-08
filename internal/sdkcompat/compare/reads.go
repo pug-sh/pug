@@ -125,7 +125,8 @@ func (c *checker) maps(fd protoreflect.FieldDescriptor, hm, gm protoreflect.Map,
 
 // items finds each run item of a list hosted answered among the candidate's items in the same
 // place: the first not yet taken that holds every value the run wrote in the item, where it
-// was. An item that doesn't carry the run ID is another run's, which hosted's project keeps.
+// was, a Struct's string as value compares it. An item that doesn't carry the run ID is another
+// run's, which hosted's project keeps.
 func (c *checker) items(hl, gl protoreflect.List, path string) {
 	taken := make([]bool, gl.Len())
 	strs := make([]map[string]string, gl.Len())
@@ -143,7 +144,7 @@ func (c *checker) items(hl, gl protoreflect.List, path string) {
 			if strs[j] == nil {
 				strs[j] = leaves(gl.Get(j).Message())
 			}
-			if holds(strs[j], want) {
+			if holds(strs[j], want, c.run.Shift) {
 				found = j
 				break
 			}
@@ -281,14 +282,14 @@ func (c *checker) carries(m protoreflect.Message) bool {
 
 // key is what names a run item: every string the run wrote in it, by path. An item whose only
 // strings with the run ID are the server's is named by those instead.
-func (c *checker) key(m protoreflect.Message) map[string]string {
-	key, run := map[string]string{}, map[string]string{}
+func (c *checker) key(m protoreflect.Message) map[string]leaf {
+	key, run := map[string]leaf{}, map[string]leaf{}
 	walk(m, "", func(l leaf) {
 		if c.written(l) {
-			key[l.path] = l.value
+			key[l.path] = l
 		}
 		if c.hasRunID(l.value) {
-			run[l.path] = l.value
+			run[l.path] = l
 		}
 	})
 	if len(key) == 0 {
@@ -303,9 +304,13 @@ func leaves(m protoreflect.Message) map[string]string {
 	return out
 }
 
-func holds(have, want map[string]string) bool {
-	for p, v := range want {
-		if got, ok := have[p]; !ok || got != v {
+// holds reports whether an item's strings hold every string of want where want has it: equal,
+// or inside a Struct the same by sameString, so that a timestamp the replay moved still names
+// the item it is in.
+func holds(have map[string]string, want map[string]leaf, shift time.Duration) bool {
+	for p, l := range want {
+		got, ok := have[p]
+		if same := got == l.value || l.inStruct && sameString(l.value, got, shift); !ok || !same {
 			return false
 		}
 	}
@@ -313,12 +318,12 @@ func holds(have, want map[string]string) bool {
 }
 
 // describe lists a run item's key, sorted by path, at most eight entries.
-func describe(key map[string]string) string {
+func describe(key map[string]leaf) string {
 	const most = 8
 	paths := slices.Sorted(maps.Keys(key))
 	var parts []string
 	for _, p := range paths[:min(len(paths), most)] {
-		parts = append(parts, fmt.Sprintf("%s=%q", p, key[p]))
+		parts = append(parts, fmt.Sprintf("%s=%q", p, key[p].value))
 	}
 	if len(paths) > most {
 		parts = append(parts, fmt.Sprintf("and %d more", len(paths)-most))

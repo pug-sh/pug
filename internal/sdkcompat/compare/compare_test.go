@@ -277,6 +277,13 @@ func TestReads(t *testing.T) {
 			fails: `hosted answered events[0].custom_properties["at"] "2026-12-07T10:00:00.123Z"; the candidate answered "2026-12-09T11:00:01.123Z"`},
 		{name: "a timestamp the run sent as a string, unmoved", path: explorer,
 			hosted: events(event(`,"label":"2026-12-07T10:00:00Z"`)), got: events(event(`,"label":"2026-12-07T10:00:00Z"`))},
+		// The run sent this instant twice: as a string, which makes it one the run wrote and so
+		// part of what names the item, and as a Timestamp property, which the replay moved.
+		{name: "a timestamp the shift moved names this run's item", path: explorer,
+			hosted: events(event(`,"at":"2026-12-07T10:00:00Z"`)), got: events(event(`,"at":"2026-12-09T11:00:00Z"`))},
+		{name: "a timestamp moved by more names no item", path: explorer,
+			hosted: events(event(`,"at":"2026-12-07T10:00:00Z"`)), got: events(event(`,"at":"2026-12-09T11:00:01Z"`)),
+			fails: `hosted answered events[0] with custom_properties["at"]="2026-12-07T10:00:00Z", custom_properties["sdkcheck_run"]="run7f3a"`},
 		{name: "a nested value changed", path: explorer,
 			hosted: events(event(`,"plan":{"tier":"pro","seats":[1,2]}`)), got: events(event(`,"plan":{"tier":"pro","seats":[1]}`)),
 			fails: `hosted answered events[0].custom_properties["plan"]["seats"] [1,2]; the candidate answered [1]`},
