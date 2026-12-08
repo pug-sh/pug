@@ -307,13 +307,19 @@ func TestFinishScrubsOnlyOnceTheProxyIsGone(t *testing.T) {
 
 	t.Run("a stop step cut short", func(t *testing.T) {
 		runnerTemp, dir := setup(t)
-		// Still draining a request: it ignores SIGTERM, then writes a capture holding a key.
-		done := startProxy(t, runnerTemp, dir, `trap "" TERM; : >"$2/ready"; sleep 0.5; echo `+privateKey+` >"$1/capture.json"`)
+		// Still draining a request: it ignores SIGTERM, and writes a capture holding a key once
+		// the test lets it, after the scrub step has finished, however long that took. Only a
+		// scrub step that killed it keeps it from writing.
+		done := startProxy(t, runnerTemp, dir, `trap "" TERM; : >"$2/ready"; `+
+			`until [ -e "$2/go" ]; do sleep 0.05; done; echo `+privateKey+` >"$1/capture.json"`)
 		if out, err := runStep(t, scrub, "RUNNER_TEMP="+runnerTemp); err != nil {
 			t.Fatalf("the scrub step: %v: %s", err, out)
 		}
 		if !scrubbed(runnerTemp) {
 			t.Fatal("the scrub step didn't scrub")
+		}
+		if err := os.WriteFile(filepath.Join(runnerTemp, "go"), nil, 0o600); err != nil {
+			t.Fatal(err)
 		}
 		waitFor(t, done, "the proxy is still running")
 		if _, err := os.Stat(filepath.Join(dir, "capture.json")); !errors.Is(err, fs.ErrNotExist) {
