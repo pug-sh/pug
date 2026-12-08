@@ -1,9 +1,15 @@
-edition = "2023";
+edition = "2024";
 
 package public.protocol.v1;
 
 import "buf/validate/validate.proto";
 import "google/protobuf/descriptor.proto";
+import option "google/protobuf/cpp_features.proto";
+
+option features.default_symbol_visibility = STRICT;
+option features.enforce_naming_style = STYLE2026;
+option features.(pb.cpp).string_type = STRING;
+option features.(pb.cpp).enum_name_uses_string_view = false;
 
 option go_package = "github.com/pug-sh/pug/internal/gen/proto/public/protocol/v1;protocolv1";
 
@@ -20,7 +26,7 @@ service ProtocolService {
 
 // Sizes are the only rules: Hello must never refuse a future SDK for the shape
 // of what it sends, or that SDK could never start.
-message HelloRequest {
+export message HelloRequest {
   // The SDK, named as its repository: "sdk-go", "sdk-browser".
   string sdk = 1 [(buf.validate.field).string.max_len = 64];
   // Its release: "0.2.0".
@@ -35,14 +41,14 @@ message HelloRequest {
   }];
 }
 
-message HelloResponse {
+export message HelloResponse {
   repeated Package packages = 1;
   // The pug release this server was built from: "0.0.72". Absent when built
   // from source.
   string server_version = 2;
 }
 
-message Package {
+export message Package {
   // "sdk.events.v1".
   string name = 1;
   uint32 minor = 2;
@@ -52,7 +58,7 @@ message Package {
   string sunset = 4;
 }
 
-enum Status {
+export enum Status {
   STATUS_UNSPECIFIED = 0;
   STATUS_SERVED = 1;
   STATUS_DEPRECATED = 2;
@@ -62,7 +68,7 @@ enum Status {
 
 // TableEntry is one package of the version table, which table.proto carries
 // as file options. cmd/protocol writes it from protocol.json.
-message TableEntry {
+export message TableEntry {
   string name = 1;
   uint32 minor = 2;
   // SERVED, DEPRECATED or REMOVED. Disabled depends on a server's

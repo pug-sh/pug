@@ -56,33 +56,34 @@ func Answer(table []*protocolv1.TableEntry, mounted map[string]bool, serverVersi
 		}
 	}
 
-	res := &protocolv1.HelloResponse{}
+	var packages []*protocolv1.Package
 	for _, e := range table {
-		p := &protocolv1.Package{Name: proto.String(e.GetName()), Minor: proto.Uint32(e.GetMinor())}
+		p := protocolv1.Package_builder{Name: proto.String(e.GetName()), Minor: proto.Uint32(e.GetMinor())}.Build()
 		switch e.GetStatus() {
 		case protocolv1.Status_STATUS_SERVED, protocolv1.Status_STATUS_DEPRECATED:
 			switch {
 			case served[e.GetName()]:
-				p.Status = e.GetStatus().Enum()
+				p.SetStatus(e.GetStatus())
 				if e.GetSunset() != "" {
-					p.Sunset = proto.String(e.GetSunset())
+					p.SetSunset(e.GetSunset())
 				}
 			case e.GetConfigurable() != "":
-				p.Status = protocolv1.Status_STATUS_DISABLED.Enum()
+				p.SetStatus(protocolv1.Status_STATUS_DISABLED)
 			default:
 				return nil, fmt.Errorf("%s is versioned but not mounted, and nothing configures it off: mount it, or in protocol.json list it as unserved if no release has served it, or mark it removed if one has (docs/architecture/protocol.md)", e.GetName())
 			}
 		case protocolv1.Status_STATUS_REMOVED:
-			p.Status = protocolv1.Status_STATUS_REMOVED.Enum()
+			p.SetStatus(protocolv1.Status_STATUS_REMOVED)
 		case protocolv1.Status_STATUS_DISABLED, protocolv1.Status_STATUS_UNSPECIFIED:
 			// Only a server says disabled, by its configuration, so make rpc
 			// never writes it: a table that holds it was edited by hand.
 			return nil, fmt.Errorf("the version table gives %s status %s; make rpc writes only served, deprecated and removed", e.GetName(), e.GetStatus())
 		}
-		res.Packages = append(res.Packages, p)
+		packages = append(packages, p)
 	}
+	res := protocolv1.HelloResponse_builder{Packages: packages}.Build()
 	if serverVersion != "" {
-		res.ServerVersion = proto.String(serverVersion)
+		res.SetServerVersion(serverVersion)
 	}
 	return res, nil
 }

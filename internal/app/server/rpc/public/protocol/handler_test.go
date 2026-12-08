@@ -67,7 +67,7 @@ func TestHelloWarnsOncePerHour(t *testing.T) {
 	t.Cleanup(func() { slog.SetDefault(prev) })
 
 	s := NewServer(answer)
-	req := &protocolv1.HelloRequest{Sdk: proto.String("sdk-browser"), SdkVersion: proto.String("0.2.0"), Requires: map[string]uint32{"sdk.events.v1": 5}}
+	req := protocolv1.HelloRequest_builder{Sdk: proto.String("sdk-browser"), SdkVersion: proto.String("0.2.0"), Requires: map[string]uint32{"sdk.events.v1": 5}}.Build()
 	for range 2 {
 		res, err := s.Hello(t.Context(), connect.NewRequest(req))
 		if err != nil {

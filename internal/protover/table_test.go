@@ -10,7 +10,7 @@ func TestRenderTableGolden(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := RenderTable(golden, "2023", "github.com/pug-sh/pug/internal/gen/proto/public/protocol/v1;protocolv1")
+	got := RenderTable(golden, "2024", "github.com/pug-sh/pug/internal/gen/proto/public/protocol/v1;protocolv1")
 	if string(got) != string(want) {
 		t.Errorf("RenderTable:\n%s\nwant:\n%s", got, want)
 	}

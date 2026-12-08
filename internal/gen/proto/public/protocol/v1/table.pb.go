@@ -29,14 +29,14 @@ var File_public_protocol_v1_table_proto protoreflect.FileDescriptor
 
 const file_public_protocol_v1_table_proto_rawDesc = "" +
 	"\n" +
-	"\x1epublic/protocol/v1/table.proto\x12\x12public.protocol.v1\x1a!public/protocol/v1/protocol.protoB\x86\x02\x8a\xb2\x19\x13\n" +
+	"\x1epublic/protocol/v1/table.proto\x12\x12public.protocol.v1\x1a!public/protocol/v1/protocol.protoB\x90\x02\x8a\xb2\x19\x13\n" +
 	"\rsdk.events.v1\x10\x01\x18\x01\x8a\xb2\x19\x15\n" +
 	"\x0fsdk.profiles.v1\x10\x01\x18\x01\x8a\xb2\x19\x18\n" +
 	"\x12shared.activity.v1\x10\x01\x18\x01\x8a\xb2\x19\x1a\n" +
 	"\x14shared.dashboards.v1\x10\x01\x18\x01\x8a\xb2\x19\x18\n" +
 	"\x12shared.insights.v1\x10\x01\x18\x01\x8a\xb2\x19\x18\n" +
 	"\x12shared.profiles.v1\x10\x01\x18\x01\x8a\xb2\x19\x18\n" +
-	"\x12shared.projects.v1\x10\x01\x18\x01ZFgithub.com/pug-sh/pug/internal/gen/proto/public/protocol/v1;protocolv1b\beditionsp\xe8\a"
+	"\x12shared.projects.v1\x10\x01\x18\x01ZFgithub.com/pug-sh/pug/internal/gen/proto/public/protocol/v1;protocolv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_public_protocol_v1_table_proto_goTypes = []any{}
 var file_public_protocol_v1_table_proto_depIdxs = []int32{

@@ -12,7 +12,6 @@ import (
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	descriptorpb "google.golang.org/protobuf/types/descriptorpb"
 	reflect "reflect"
-	sync "sync"
 	unsafe "unsafe"
 )
 
@@ -73,24 +72,17 @@ func (x Status) Number() protoreflect.EnumNumber {
 	return protoreflect.EnumNumber(x)
 }
 
-// Deprecated: Use Status.Descriptor instead.
-func (Status) EnumDescriptor() ([]byte, []int) {
-	return file_public_protocol_v1_protocol_proto_rawDescGZIP(), []int{0}
-}
-
 // Sizes are the only rules: Hello must never refuse a future SDK for the shape
 // of what it sends, or that SDK could never start.
 type HelloRequest struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// The SDK, named as its repository: "sdk-go", "sdk-browser".
-	Sdk *string `protobuf:"bytes,1,opt,name=sdk" json:"sdk,omitempty"`
-	// Its release: "0.2.0".
-	SdkVersion *string `protobuf:"bytes,2,opt,name=sdk_version,json=sdkVersion" json:"sdk_version,omitempty"`
-	// The packages the SDK's enabled operations call, each with the minor it
-	// was built against. An opt-in feature that is switched off is absent.
-	Requires      map[string]uint32 `protobuf:"bytes,3,rep,name=requires" json:"requires,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Sdk         *string                `protobuf:"bytes,1,opt,name=sdk"`
+	xxx_hidden_SdkVersion  *string                `protobuf:"bytes,2,opt,name=sdk_version,json=sdkVersion"`
+	xxx_hidden_Requires    map[string]uint32      `protobuf:"bytes,3,rep,name=requires" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *HelloRequest) Reset() {
@@ -118,40 +110,107 @@ func (x *HelloRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use HelloRequest.ProtoReflect.Descriptor instead.
-func (*HelloRequest) Descriptor() ([]byte, []int) {
-	return file_public_protocol_v1_protocol_proto_rawDescGZIP(), []int{0}
-}
-
 func (x *HelloRequest) GetSdk() string {
-	if x != nil && x.Sdk != nil {
-		return *x.Sdk
+	if x != nil {
+		if x.xxx_hidden_Sdk != nil {
+			return *x.xxx_hidden_Sdk
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *HelloRequest) GetSdkVersion() string {
-	if x != nil && x.SdkVersion != nil {
-		return *x.SdkVersion
+	if x != nil {
+		if x.xxx_hidden_SdkVersion != nil {
+			return *x.xxx_hidden_SdkVersion
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *HelloRequest) GetRequires() map[string]uint32 {
 	if x != nil {
-		return x.Requires
+		return x.xxx_hidden_Requires
 	}
 	return nil
 }
 
+func (x *HelloRequest) SetSdk(v string) {
+	x.xxx_hidden_Sdk = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
+}
+
+func (x *HelloRequest) SetSdkVersion(v string) {
+	x.xxx_hidden_SdkVersion = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+}
+
+func (x *HelloRequest) SetRequires(v map[string]uint32) {
+	x.xxx_hidden_Requires = v
+}
+
+func (x *HelloRequest) HasSdk() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *HelloRequest) HasSdkVersion() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *HelloRequest) ClearSdk() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Sdk = nil
+}
+
+func (x *HelloRequest) ClearSdkVersion() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_SdkVersion = nil
+}
+
+type HelloRequest_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// The SDK, named as its repository: "sdk-go", "sdk-browser".
+	Sdk *string
+	// Its release: "0.2.0".
+	SdkVersion *string
+	// The packages the SDK's enabled operations call, each with the minor it
+	// was built against. An opt-in feature that is switched off is absent.
+	Requires map[string]uint32
+}
+
+func (b0 HelloRequest_builder) Build() *HelloRequest {
+	m0 := &HelloRequest{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Sdk != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
+		x.xxx_hidden_Sdk = b.Sdk
+	}
+	if b.SdkVersion != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
+		x.xxx_hidden_SdkVersion = b.SdkVersion
+	}
+	x.xxx_hidden_Requires = b.Requires
+	return m0
+}
+
 type HelloResponse struct {
-	state    protoimpl.MessageState `protogen:"open.v1"`
-	Packages []*Package             `protobuf:"bytes,1,rep,name=packages" json:"packages,omitempty"`
-	// The pug release this server was built from: "0.0.72". Absent when built
-	// from source.
-	ServerVersion *string `protobuf:"bytes,2,opt,name=server_version,json=serverVersion" json:"server_version,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                    protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Packages      *[]*Package            `protobuf:"bytes,1,rep,name=packages"`
+	xxx_hidden_ServerVersion *string                `protobuf:"bytes,2,opt,name=server_version,json=serverVersion"`
+	XXX_raceDetectHookData   protoimpl.RaceDetectHookData
+	XXX_presence             [1]uint32
+	unknownFields            protoimpl.UnknownFields
+	sizeCache                protoimpl.SizeCache
 }
 
 func (x *HelloResponse) Reset() {
@@ -179,36 +238,77 @@ func (x *HelloResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use HelloResponse.ProtoReflect.Descriptor instead.
-func (*HelloResponse) Descriptor() ([]byte, []int) {
-	return file_public_protocol_v1_protocol_proto_rawDescGZIP(), []int{1}
-}
-
 func (x *HelloResponse) GetPackages() []*Package {
 	if x != nil {
-		return x.Packages
+		if x.xxx_hidden_Packages != nil {
+			return *x.xxx_hidden_Packages
+		}
 	}
 	return nil
 }
 
 func (x *HelloResponse) GetServerVersion() string {
-	if x != nil && x.ServerVersion != nil {
-		return *x.ServerVersion
+	if x != nil {
+		if x.xxx_hidden_ServerVersion != nil {
+			return *x.xxx_hidden_ServerVersion
+		}
+		return ""
 	}
 	return ""
 }
 
+func (x *HelloResponse) SetPackages(v []*Package) {
+	x.xxx_hidden_Packages = &v
+}
+
+func (x *HelloResponse) SetServerVersion(v string) {
+	x.xxx_hidden_ServerVersion = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+}
+
+func (x *HelloResponse) HasServerVersion() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *HelloResponse) ClearServerVersion() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_ServerVersion = nil
+}
+
+type HelloResponse_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Packages []*Package
+	// The pug release this server was built from: "0.0.72". Absent when built
+	// from source.
+	ServerVersion *string
+}
+
+func (b0 HelloResponse_builder) Build() *HelloResponse {
+	m0 := &HelloResponse{}
+	b, x := &b0, m0
+	_, _ = b, x
+	x.xxx_hidden_Packages = &b.Packages
+	if b.ServerVersion != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_ServerVersion = b.ServerVersion
+	}
+	return m0
+}
+
 type Package struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// "sdk.events.v1".
-	Name   *string `protobuf:"bytes,1,opt,name=name" json:"name,omitempty"`
-	Minor  *uint32 `protobuf:"varint,2,opt,name=minor" json:"minor,omitempty"`
-	Status *Status `protobuf:"varint,3,opt,name=status,enum=public.protocol.v1.Status" json:"status,omitempty"`
-	// Only on a deprecated package whose removal date is decided: the first
-	// day a pug release may stop serving it, as YYYY-MM-DD.
-	Sunset        *string `protobuf:"bytes,4,opt,name=sunset" json:"sunset,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Name        *string                `protobuf:"bytes,1,opt,name=name"`
+	xxx_hidden_Minor       uint32                 `protobuf:"varint,2,opt,name=minor"`
+	xxx_hidden_Status      Status                 `protobuf:"varint,3,opt,name=status,enum=public.protocol.v1.Status"`
+	xxx_hidden_Sunset      *string                `protobuf:"bytes,4,opt,name=sunset"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *Package) Reset() {
@@ -236,54 +336,158 @@ func (x *Package) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use Package.ProtoReflect.Descriptor instead.
-func (*Package) Descriptor() ([]byte, []int) {
-	return file_public_protocol_v1_protocol_proto_rawDescGZIP(), []int{2}
-}
-
 func (x *Package) GetName() string {
-	if x != nil && x.Name != nil {
-		return *x.Name
+	if x != nil {
+		if x.xxx_hidden_Name != nil {
+			return *x.xxx_hidden_Name
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *Package) GetMinor() uint32 {
-	if x != nil && x.Minor != nil {
-		return *x.Minor
+	if x != nil {
+		return x.xxx_hidden_Minor
 	}
 	return 0
 }
 
 func (x *Package) GetStatus() Status {
-	if x != nil && x.Status != nil {
-		return *x.Status
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 2) {
+			return x.xxx_hidden_Status
+		}
 	}
 	return Status_STATUS_UNSPECIFIED
 }
 
 func (x *Package) GetSunset() string {
-	if x != nil && x.Sunset != nil {
-		return *x.Sunset
+	if x != nil {
+		if x.xxx_hidden_Sunset != nil {
+			return *x.xxx_hidden_Sunset
+		}
+		return ""
 	}
 	return ""
+}
+
+func (x *Package) SetName(v string) {
+	x.xxx_hidden_Name = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
+}
+
+func (x *Package) SetMinor(v uint32) {
+	x.xxx_hidden_Minor = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
+}
+
+func (x *Package) SetStatus(v Status) {
+	x.xxx_hidden_Status = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+}
+
+func (x *Package) SetSunset(v string) {
+	x.xxx_hidden_Sunset = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 4)
+}
+
+func (x *Package) HasName() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *Package) HasMinor() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *Package) HasStatus() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *Package) HasSunset() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *Package) ClearName() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Name = nil
+}
+
+func (x *Package) ClearMinor() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Minor = 0
+}
+
+func (x *Package) ClearStatus() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_Status = Status_STATUS_UNSPECIFIED
+}
+
+func (x *Package) ClearSunset() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_Sunset = nil
+}
+
+type Package_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	// "sdk.events.v1".
+	Name   *string
+	Minor  *uint32
+	Status *Status
+	// Only on a deprecated package whose removal date is decided: the first
+	// day a pug release may stop serving it, as YYYY-MM-DD.
+	Sunset *string
+}
+
+func (b0 Package_builder) Build() *Package {
+	m0 := &Package{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Name != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
+		x.xxx_hidden_Name = b.Name
+	}
+	if b.Minor != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
+		x.xxx_hidden_Minor = *b.Minor
+	}
+	if b.Status != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
+		x.xxx_hidden_Status = *b.Status
+	}
+	if b.Sunset != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 4)
+		x.xxx_hidden_Sunset = b.Sunset
+	}
+	return m0
 }
 
 // TableEntry is one package of the version table, which table.proto carries
 // as file options. cmd/protocol writes it from protocol.json.
 type TableEntry struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	Name  *string                `protobuf:"bytes,1,opt,name=name" json:"name,omitempty"`
-	Minor *uint32                `protobuf:"varint,2,opt,name=minor" json:"minor,omitempty"`
-	// SERVED, DEPRECATED or REMOVED. Disabled depends on a server's
-	// configuration, so the table never says it.
-	Status *Status `protobuf:"varint,3,opt,name=status,enum=public.protocol.v1.Status" json:"status,omitempty"`
-	Sunset *string `protobuf:"bytes,4,opt,name=sunset" json:"sunset,omitempty"`
-	// What a server needs to serve the package, when it serves it only if
-	// configured: "S3-compatible storage".
-	Configurable  *string `protobuf:"bytes,5,opt,name=configurable" json:"configurable,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                   protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Name         *string                `protobuf:"bytes,1,opt,name=name"`
+	xxx_hidden_Minor        uint32                 `protobuf:"varint,2,opt,name=minor"`
+	xxx_hidden_Status       Status                 `protobuf:"varint,3,opt,name=status,enum=public.protocol.v1.Status"`
+	xxx_hidden_Sunset       *string                `protobuf:"bytes,4,opt,name=sunset"`
+	xxx_hidden_Configurable *string                `protobuf:"bytes,5,opt,name=configurable"`
+	XXX_raceDetectHookData  protoimpl.RaceDetectHookData
+	XXX_presence            [1]uint32
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
 }
 
 func (x *TableEntry) Reset() {
@@ -311,44 +515,176 @@ func (x *TableEntry) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use TableEntry.ProtoReflect.Descriptor instead.
-func (*TableEntry) Descriptor() ([]byte, []int) {
-	return file_public_protocol_v1_protocol_proto_rawDescGZIP(), []int{3}
-}
-
 func (x *TableEntry) GetName() string {
-	if x != nil && x.Name != nil {
-		return *x.Name
+	if x != nil {
+		if x.xxx_hidden_Name != nil {
+			return *x.xxx_hidden_Name
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *TableEntry) GetMinor() uint32 {
-	if x != nil && x.Minor != nil {
-		return *x.Minor
+	if x != nil {
+		return x.xxx_hidden_Minor
 	}
 	return 0
 }
 
 func (x *TableEntry) GetStatus() Status {
-	if x != nil && x.Status != nil {
-		return *x.Status
+	if x != nil {
+		if protoimpl.X.Present(&(x.XXX_presence[0]), 2) {
+			return x.xxx_hidden_Status
+		}
 	}
 	return Status_STATUS_UNSPECIFIED
 }
 
 func (x *TableEntry) GetSunset() string {
-	if x != nil && x.Sunset != nil {
-		return *x.Sunset
+	if x != nil {
+		if x.xxx_hidden_Sunset != nil {
+			return *x.xxx_hidden_Sunset
+		}
+		return ""
 	}
 	return ""
 }
 
 func (x *TableEntry) GetConfigurable() string {
-	if x != nil && x.Configurable != nil {
-		return *x.Configurable
+	if x != nil {
+		if x.xxx_hidden_Configurable != nil {
+			return *x.xxx_hidden_Configurable
+		}
+		return ""
 	}
 	return ""
+}
+
+func (x *TableEntry) SetName(v string) {
+	x.xxx_hidden_Name = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 5)
+}
+
+func (x *TableEntry) SetMinor(v uint32) {
+	x.xxx_hidden_Minor = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 5)
+}
+
+func (x *TableEntry) SetStatus(v Status) {
+	x.xxx_hidden_Status = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 5)
+}
+
+func (x *TableEntry) SetSunset(v string) {
+	x.xxx_hidden_Sunset = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 5)
+}
+
+func (x *TableEntry) SetConfigurable(v string) {
+	x.xxx_hidden_Configurable = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 5)
+}
+
+func (x *TableEntry) HasName() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *TableEntry) HasMinor() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *TableEntry) HasStatus() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *TableEntry) HasSunset() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *TableEntry) HasConfigurable() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
+func (x *TableEntry) ClearName() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Name = nil
+}
+
+func (x *TableEntry) ClearMinor() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Minor = 0
+}
+
+func (x *TableEntry) ClearStatus() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_Status = Status_STATUS_UNSPECIFIED
+}
+
+func (x *TableEntry) ClearSunset() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_Sunset = nil
+}
+
+func (x *TableEntry) ClearConfigurable() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_Configurable = nil
+}
+
+type TableEntry_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Name  *string
+	Minor *uint32
+	// SERVED, DEPRECATED or REMOVED. Disabled depends on a server's
+	// configuration, so the table never says it.
+	Status *Status
+	Sunset *string
+	// What a server needs to serve the package, when it serves it only if
+	// configured: "S3-compatible storage".
+	Configurable *string
+}
+
+func (b0 TableEntry_builder) Build() *TableEntry {
+	m0 := &TableEntry{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Name != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 5)
+		x.xxx_hidden_Name = b.Name
+	}
+	if b.Minor != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 5)
+		x.xxx_hidden_Minor = *b.Minor
+	}
+	if b.Status != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 5)
+		x.xxx_hidden_Status = *b.Status
+	}
+	if b.Sunset != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 5)
+		x.xxx_hidden_Sunset = b.Sunset
+	}
+	if b.Configurable != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 5)
+		x.xxx_hidden_Configurable = b.Configurable
+	}
+	return m0
 }
 
 var file_public_protocol_v1_protocol_proto_extTypes = []protoimpl.ExtensionInfo{
@@ -374,7 +710,7 @@ var File_public_protocol_v1_protocol_proto protoreflect.FileDescriptor
 
 const file_public_protocol_v1_protocol_proto_rawDesc = "" +
 	"\n" +
-	"!public/protocol/v1/protocol.proto\x12\x12public.protocol.v1\x1a\x1bbuf/validate/validate.proto\x1a google/protobuf/descriptor.proto\"\xed\x01\n" +
+	"!public/protocol/v1/protocol.proto\x12\x12public.protocol.v1\x1a\x1bbuf/validate/validate.proto\x1a google/protobuf/descriptor.proto\"\xef\x01\n" +
 	"\fHelloRequest\x12\x19\n" +
 	"\x03sdk\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x18@R\x03sdk\x12(\n" +
 	"\vsdk_version\x18\x02 \x01(\tB\a\xbaH\x04r\x02\x18@R\n" +
@@ -382,43 +718,31 @@ const file_public_protocol_v1_protocol_proto_rawDesc = "" +
 	"\brequires\x18\x03 \x03(\v2..public.protocol.v1.HelloRequest.RequiresEntryB\x0f\xbaH\f\x9a\x01\t\x10@\"\x05r\x03\x18\x80\x01R\brequires\x1a;\n" +
 	"\rRequiresEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\rR\x05value:\x028\x01\"o\n" +
+	"\x05value\x18\x02 \x01(\rR\x05value:\x028\x01X\x02\"q\n" +
 	"\rHelloResponse\x127\n" +
 	"\bpackages\x18\x01 \x03(\v2\x1b.public.protocol.v1.PackageR\bpackages\x12%\n" +
-	"\x0eserver_version\x18\x02 \x01(\tR\rserverVersion\"\x7f\n" +
+	"\x0eserver_version\x18\x02 \x01(\tR\rserverVersionX\x02\"\x81\x01\n" +
 	"\aPackage\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
 	"\x05minor\x18\x02 \x01(\rR\x05minor\x122\n" +
 	"\x06status\x18\x03 \x01(\x0e2\x1a.public.protocol.v1.StatusR\x06status\x12\x16\n" +
-	"\x06sunset\x18\x04 \x01(\tR\x06sunset\"\xa6\x01\n" +
+	"\x06sunset\x18\x04 \x01(\tR\x06sunsetX\x02\"\xa8\x01\n" +
 	"\n" +
 	"TableEntry\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
 	"\x05minor\x18\x02 \x01(\rR\x05minor\x122\n" +
 	"\x06status\x18\x03 \x01(\x0e2\x1a.public.protocol.v1.StatusR\x06status\x12\x16\n" +
 	"\x06sunset\x18\x04 \x01(\tR\x06sunset\x12\"\n" +
-	"\fconfigurable\x18\x05 \x01(\tR\fconfigurable*s\n" +
+	"\fconfigurable\x18\x05 \x01(\tR\fconfigurableX\x02*u\n" +
 	"\x06Status\x12\x16\n" +
 	"\x12STATUS_UNSPECIFIED\x10\x00\x12\x11\n" +
 	"\rSTATUS_SERVED\x10\x01\x12\x15\n" +
 	"\x11STATUS_DEPRECATED\x10\x02\x12\x13\n" +
 	"\x0fSTATUS_DISABLED\x10\x03\x12\x12\n" +
-	"\x0eSTATUS_REMOVED\x10\x042d\n" +
+	"\x0eSTATUS_REMOVED\x10\x040\x022d\n" +
 	"\x0fProtocolService\x12Q\n" +
 	"\x05Hello\x12 .public.protocol.v1.HelloRequest\x1a!.public.protocol.v1.HelloResponse\"\x03\x90\x02\x01:Z\n" +
-	"\bpackages\x12\x1c.google.protobuf.FileOptions\x18\xa1\x96\x03 \x03(\v2\x1e.public.protocol.v1.TableEntryR\bpackagesBHZFgithub.com/pug-sh/pug/internal/gen/proto/public/protocol/v1;protocolv1b\beditionsp\xe8\a"
-
-var (
-	file_public_protocol_v1_protocol_proto_rawDescOnce sync.Once
-	file_public_protocol_v1_protocol_proto_rawDescData []byte
-)
-
-func file_public_protocol_v1_protocol_proto_rawDescGZIP() []byte {
-	file_public_protocol_v1_protocol_proto_rawDescOnce.Do(func() {
-		file_public_protocol_v1_protocol_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_public_protocol_v1_protocol_proto_rawDesc), len(file_public_protocol_v1_protocol_proto_rawDesc)))
-	})
-	return file_public_protocol_v1_protocol_proto_rawDescData
-}
+	"\bpackages\x12\x1c.google.protobuf.FileOptions\x18\xa1\x96\x03 \x03(\v2\x1e.public.protocol.v1.TableEntryR\bpackagesBRZFgithub.com/pug-sh/pug/internal/gen/proto/public/protocol/v1;protocolv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_public_protocol_v1_protocol_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
 var file_public_protocol_v1_protocol_proto_msgTypes = make([]protoimpl.MessageInfo, 5)

@@ -23,8 +23,8 @@ func TestHelloRequestSizes(t *testing.T) {
 	}
 	valid := []*protocolv1.HelloRequest{
 		{},
-		{Sdk: proto.String(strings.Repeat("s", 64)), SdkVersion: proto.String(strings.Repeat("v", 64))},
-		{Requires: requires(64, 128)},
+		protocolv1.HelloRequest_builder{Sdk: proto.String(strings.Repeat("s", 64)), SdkVersion: proto.String(strings.Repeat("v", 64))}.Build(),
+		protocolv1.HelloRequest_builder{Requires: requires(64, 128)}.Build(),
 	}
 	for i, req := range valid {
 		if err := protovalidate.Validate(req); err != nil {
@@ -32,10 +32,10 @@ func TestHelloRequestSizes(t *testing.T) {
 		}
 	}
 	invalid := map[string]*protocolv1.HelloRequest{
-		"sdk over 64":         {Sdk: proto.String(strings.Repeat("s", 65))},
-		"sdk_version over 64": {SdkVersion: proto.String(strings.Repeat("v", 65))},
-		"65 requires":         {Requires: requires(65, 8)},
-		"key over 128":        {Requires: requires(1, 129)},
+		"sdk over 64":         protocolv1.HelloRequest_builder{Sdk: proto.String(strings.Repeat("s", 65))}.Build(),
+		"sdk_version over 64": protocolv1.HelloRequest_builder{SdkVersion: proto.String(strings.Repeat("v", 65))}.Build(),
+		"65 requires":         protocolv1.HelloRequest_builder{Requires: requires(65, 8)}.Build(),
+		"key over 128":        protocolv1.HelloRequest_builder{Requires: requires(1, 129)}.Build(),
 	}
 	for name, req := range invalid {
 		if err := protovalidate.Validate(req); err == nil {
