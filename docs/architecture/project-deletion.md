@@ -190,7 +190,7 @@ It refuses an empty project id. No code path issues a delete without
 row. That is the same guard as the last Postgres step. So no ledger row can
 erase a live project's data, including one the operator command wrote.
 
-It uses the heavyweight `ALTER TABLE … DELETE`, as GDPR erasure does. A
+It uses the heavyweight `ALTER TABLE ... DELETE`, as GDPR erasure does. A
 lightweight `DELETE FROM` only hides rows until a later merge, so it cannot
 prove they are gone.
 

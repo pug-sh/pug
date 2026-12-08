@@ -72,7 +72,7 @@ ClickHouse event history, and session replay recordings after 30 days
 
 The last two hold merged states. Each data part keeps its own partial row per
 key, and a delete checks rows one at a time. So these two are cut by key:
-`(project_id, <id>) IN (select … group by project_id, <id> having maxMerge(<state>) < cut)`,
+`(project_id, <id>) IN (select ... group by project_id, <id> having maxMerge(<state>) < cut)`,
 with `<id>` the person or the event name. The id leaves out `bot`, since it
 splits one person over several rows. A person on both sides of the cut stays
 whole, all-time counts included. Checked on ClickHouse 26.5, where a row-level
@@ -84,8 +84,8 @@ Profiles, aliases, devices, usage rows, dashboards and ledgers stay.
 
 ### The cut
 
-The cut is the first day of the month that holds `now − length`. It is never
-later than the first day of the previous month. `now − length` uses `AddDate`:
+The cut is the first day of the month that holds `now - length`. It is never
+later than the first day of the previous month. `now - length` uses `AddDate`:
 a `time.Duration` overflows past 106,751 days, and a huge length typed to mean
 forever would then cut last month. `AddDate` wraps too, near the largest length,
 so the length is checked first: one reaching back before 1970 cuts nothing.
