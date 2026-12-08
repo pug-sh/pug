@@ -37,10 +37,13 @@ runs:
         cat "$RUNNER_TEMP/sdkcheck-proxy.log"
         if kill -0 "$pid" 2>/dev/null; then
           # Killed, so it can't write the capture after the scrub step has checked the directory.
+          # Its PID stays for the scrub step, which makes sure it is gone before it looks.
           kill -KILL "$pid" 2>/dev/null || true
           echo "::error::The capture proxy was still running 60s after it was stopped, and was killed."
           exit 1
         fi
+        # Seen gone, so the scrub step has nothing to kill, and can't kill what comes to reuse the PID.
+        rm "$RUNNER_TEMP/sdkcheck.pid"
         if [ ! -s "$RUNNER_TEMP/sdk-check/capture.json" ]; then
           echo "::error::The capture proxy wrote no capture."
           exit 1
@@ -88,12 +91,27 @@ runs:
     # The directory is kept whatever came before, a verify step that never ran included, and the
     # proxy redacts the keys only in a request's header and query. The scrub deletes what may hold
     # one, and the upload runs only when it says the directory is safe to keep, so a run whose
-    # scrub couldn't run keeps nothing.
+    # scrub couldn't run keeps nothing. A stop step cut short, as a cancelled run's is, leaves the
+    # proxy running, and it writes the capture when it ends: it is killed before the scrub looks,
+    # so nothing the scrub didn't see is kept.
     - name: Scrub the capture
       id: scrub
       if: always()
       shell: bash
-      run: >-
+      run: |
+        # The stop step forgets the PID once it has seen the proxy go.
+        if [ -f "$RUNNER_TEMP/sdkcheck.pid" ]; then
+          pid=$(cat "$RUNNER_TEMP/sdkcheck.pid")
+          kill -KILL "$pid" 2>/dev/null || true
+          for _ in $(seq 20); do
+            kill -0 "$pid" 2>/dev/null || break
+            sleep 0.1
+          done
+          if kill -0 "$pid" 2>/dev/null; then
+            echo "::error::The capture proxy was still there 2s after it was killed, so nothing is kept."
+            exit 1
+          fi
+        fi
         "$RUNNER_TEMP/sdkcheck" scrub --dir "$RUNNER_TEMP/sdk-check"
 
     - name: Keep the capture

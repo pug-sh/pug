@@ -1,14 +1,18 @@
 package main
 
 import (
+	"errors"
+	"io/fs"
 	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"gopkg.in/yaml.v3"
 )
@@ -205,5 +209,161 @@ func TestFinishNamesACaptureOnlyForAPassingRun(t *testing.T) {
 		if got := strings.TrimSpace(string(b)); got != "name="+tt.want {
 			t.Errorf("mode %s, verify %s, job %s: %q, want name=%s", tt.mode, tt.verified, tt.job, got, tt.want)
 		}
+	}
+}
+
+// runStep runs a step's script as the runner does: bash with -e and pipefail, given env and PATH.
+func runStep(t *testing.T, step actionStep, env ...string) ([]byte, error) {
+	t.Helper()
+	bash, err := exec.LookPath("bash")
+	if err != nil {
+		t.Skip("no bash")
+	}
+	cmd := exec.Command(bash, "--noprofile", "--norc", "-eo", "pipefail", "-c", step.Run)
+	cmd.Env = append([]string{"PATH=" + os.Getenv("PATH")}, env...)
+	return cmd.CombinedOutput()
+}
+
+// startProxy starts script under sh in the capture proxy's place, with dir as $1, and writes its
+// PID where sdk-check-start does. It is reaped once it ends, as the runner's init reaps the real
+// one, and the channel closes then.
+func startProxy(t *testing.T, runnerTemp, dir, script string) <-chan struct{} {
+	t.Helper()
+	cmd := exec.Command("sh", "-c", script, "sh", dir)
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	go func() {
+		_ = cmd.Wait()
+		close(done)
+	}()
+	t.Cleanup(func() {
+		_ = cmd.Process.Kill()
+		<-done
+	})
+	writePID(t, runnerTemp, cmd.Process.Pid)
+	return done
+}
+
+func writePID(t *testing.T, runnerTemp string, pid int) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(runnerTemp, "sdkcheck.pid"), []byte(strconv.Itoa(pid)+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func waitFor(t *testing.T, done <-chan struct{}, what string) {
+	t.Helper()
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatalf("%s after 10s", what)
+	}
+}
+
+// A stop step cut short, as a cancelled run's is, leaves the proxy running, and it writes the
+// capture when it ends: after the scrub had looked, the upload would keep a capture nobody
+// scanned. So the scrub step kills a proxy still running before it scrubs.
+func TestFinishScrubsOnlyOnceTheProxyIsGone(t *testing.T) {
+	steps := loadAction(t, actionFiles[1])
+	i := slices.IndexFunc(steps, func(s actionStep) bool { return s.ID == "scrub" })
+	if i < 0 {
+		t.Fatal("no step with id scrub")
+	}
+	scrub := steps[i]
+	setup := func(t *testing.T) (runnerTemp, dir string) {
+		runnerTemp = t.TempDir()
+		dir = filepath.Join(runnerTemp, "sdk-check")
+		if err := os.Mkdir(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		// In sdkcheck's place: says that the scrub ran.
+		fake := "#!/bin/sh\necho \"$@\" >\"$RUNNER_TEMP/scrubbed\"\n"
+		if err := os.WriteFile(filepath.Join(runnerTemp, "sdkcheck"), []byte(fake), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		return runnerTemp, dir
+	}
+	scrubbed := func(runnerTemp string) bool {
+		_, err := os.Stat(filepath.Join(runnerTemp, "scrubbed"))
+		return err == nil
+	}
+
+	t.Run("a stop step cut short", func(t *testing.T) {
+		runnerTemp, dir := setup(t)
+		// Still draining a request: it ignores SIGTERM, then writes a capture holding a key.
+		done := startProxy(t, runnerTemp, dir, `trap "" TERM; sleep 0.5; echo `+privateKey+` >"$1/capture.json"`)
+		if out, err := runStep(t, scrub, "RUNNER_TEMP="+runnerTemp); err != nil {
+			t.Fatalf("the scrub step: %v: %s", err, out)
+		}
+		if !scrubbed(runnerTemp) {
+			t.Fatal("the scrub step didn't scrub")
+		}
+		waitFor(t, done, "the proxy is still running")
+		if _, err := os.Stat(filepath.Join(dir, "capture.json")); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("the proxy wrote capture.json after the scrub had looked (%v)", err)
+		}
+	})
+
+	t.Run("a proxy the stop step saw go", func(t *testing.T) {
+		runnerTemp, _ := setup(t) // the stop step forgot its PID
+		if out, err := runStep(t, scrub, "RUNNER_TEMP="+runnerTemp); err != nil {
+			t.Fatalf("the scrub step: %v: %s", err, out)
+		}
+		if !scrubbed(runnerTemp) {
+			t.Error("the scrub step didn't scrub")
+		}
+	})
+
+	t.Run("a proxy that won't go", func(t *testing.T) {
+		runnerTemp, _ := setup(t)
+		// Never reaped, it stays in the process table once killed, as under an init that doesn't
+		// reap: nothing proves it can't write any more.
+		cmd := exec.Command("sleep", "60")
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			_ = cmd.Process.Kill()
+			_ = cmd.Wait()
+		})
+		writePID(t, runnerTemp, cmd.Process.Pid)
+		out, err := runStep(t, scrub, "RUNNER_TEMP="+runnerTemp)
+		if err == nil {
+			t.Fatalf("the scrub step passed with the proxy still there: %s", out)
+		}
+		if scrubbed(runnerTemp) {
+			t.Error("the scrub step scrubbed with the proxy still there")
+		}
+		if !strings.Contains(string(out), "::error::") {
+			t.Errorf("the scrub step failed without an error annotation: %s", out)
+		}
+	})
+}
+
+// The stop step forgets the proxy's PID once it has seen the proxy go, so the scrub step never
+// kills whatever comes to reuse it.
+func TestFinishForgetsAProxyThatStopped(t *testing.T) {
+	steps := loadAction(t, actionFiles[1])
+	i := slices.IndexFunc(steps, func(s actionStep) bool { return s.Name == "Stop the capture proxy" })
+	if i < 0 {
+		t.Fatal("no step named Stop the capture proxy")
+	}
+	runnerTemp := t.TempDir()
+	dir := filepath.Join(runnerTemp, "sdk-check")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(runnerTemp, "sdkcheck-proxy.log"), []byte("proxy log\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	done := startProxy(t, runnerTemp, dir, `trap 'echo "{}" >"$1/capture.json"; exit 0' TERM; while :; do sleep 0.1; done`)
+	if out, err := runStep(t, steps[i], "RUNNER_TEMP="+runnerTemp); err != nil {
+		t.Fatalf("the stop step: %v: %s", err, out)
+	}
+	waitFor(t, done, "the proxy is still running")
+	if _, err := os.Stat(filepath.Join(runnerTemp, "sdkcheck.pid")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the stop step kept the PID of a proxy it saw go (%v)", err)
 	}
 }

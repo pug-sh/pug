@@ -178,8 +178,10 @@ query with `{{public_key}}` and `{{private_key}}`. Nothing else is redacted. A k
 such as a path, a body or an answer, fails verify, and `sdkcheck scrub` then deletes
 `capture.json` and `readable.json`, the two files an exchange can put it in. The finish action
 runs the scrub whatever happened before it and keeps the directory only when the scrub
-succeeded, so a run whose scrub couldn't run keeps nothing. A file the scrub can't read, or a
-`capture.json` it can't load, counts as holding a key.
+succeeded, so a run whose scrub couldn't run keeps nothing. A proxy the stop step didn't see
+exit, as when a cancellation cut that step short, is killed before the scrub looks, since it
+writes the capture when it ends. A file the scrub can't read, or a `capture.json` it can't load,
+counts as holding a key.
 
 **Size.** The directory stays under 1 MiB. Bodies are never trimmed, since the replay sends the
 SDK's exact bytes; the script keeps uploads small instead.
