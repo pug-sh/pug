@@ -4,16 +4,20 @@ import (
 	"context"
 	"encoding/json"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/ClickHouse/clickhouse-go/v2"
 	"github.com/ClickHouse/clickhouse-go/v2/lib/chcol"
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/types/dynamicpb"
+	"google.golang.org/protobuf/types/known/structpb"
 
 	chq "github.com/pug-sh/pug/internal/core/clickhouse"
 	eventsv1 "github.com/pug-sh/pug/internal/gen/proto/sdk/events/v1"
+	"github.com/pug-sh/pug/internal/sdkcompat/expect"
 	"github.com/pug-sh/pug/internal/sdkcompat/readback"
 	"github.com/pug-sh/pug/internal/testutil"
 )
@@ -290,4 +294,395 @@ func TestReadStores(t *testing.T) {
 	if p["plan"] != "pro" || p["seats"] != json.Number("3") || p["big"] != json.Number("9007199254740993") || p["score"] != json.Number("99.5") {
 		t.Errorf("profile = %#v, want its properties with numbers exact", p)
 	}
+}
+
+// traits decodes an identify's traits as its request carried them.
+func traits(t *testing.T, doc string) *structpb.Struct {
+	t.Helper()
+	s := &structpb.Struct{}
+	if err := protojson.Unmarshal([]byte(doc), s); err != nil {
+		t.Fatalf("decode the traits: %v", err)
+	}
+	return s
+}
+
+// properties decodes a profile's properties as ReadProfiles does, numbers as json.Number.
+func properties(t *testing.T, doc string) map[string]any {
+	t.Helper()
+	dec := json.NewDecoder(strings.NewReader(doc))
+	dec.UseNumber()
+	var m map[string]any
+	if err := dec.Decode(&m); err != nil {
+		t.Fatalf("decode the properties: %v", err)
+	}
+	return m
+}
+
+func TestCompareProfile(t *testing.T) {
+	sent := expect.Identify{Exchange: 2, ExternalID: "run-profile-1", Traits: traits(t, `{
+		"plan":"pro","code":"12","seats":3,"big":9007199254740993,"score":99.5,"trial":false,
+		"since":"2026-12-08T10:00:00.123+05:30","gone":null,"address":{"city":"Lyon"},"tags":[1,"a",true]}`)}
+	// As ReadProfiles reads them: the int above 2^53 at its nearest double, which is all a trait
+	// carries; the instant in UTC; the null dropped; a property no identify set beside them.
+	const asStored = `{"plan":"pro","code":"12","seats":3,"big":9007199254740992,"score":99.5,"trial":false,
+		"since":"2026-12-08T04:30:00.123000000Z","address":{"city":"Lyon","zip":"69001"},"tags":[1,"a",true],"extra":"kept"}`
+	cases := []struct {
+		name   string
+		change func(map[string]any)
+		want   []string
+	}{
+		{"traits a subset of the properties", func(map[string]any) {}, nil},
+		{"a null trait stored as null", func(m map[string]any) { m["gone"] = nil }, nil},
+		{"a trait gone", func(m map[string]any) { delete(m, "plan") },
+			[]string{`properties["plan"]: want "pro"; stored none`}},
+		{"a number changed", func(m map[string]any) { m["seats"] = json.Number("4") },
+			[]string{`properties["seats"]: want 3; stored 4`}},
+		{"a number stored as a string", func(m map[string]any) { m["seats"] = "3" },
+			[]string{`properties["seats"]: want 3; stored "3"`}},
+		{"a string stored as a number", func(m map[string]any) { m["code"] = json.Number("12") },
+			[]string{`properties["code"]: want "12"; stored 12`}},
+		{"another instant", func(m map[string]any) { m["since"] = "2026-12-08T10:00:00.123000000Z" },
+			[]string{`properties["since"]: want "2026-12-08T10:00:00.123+05:30"; stored "2026-12-08T10:00:00.123000000Z"`}},
+		{"an instant not in RFC 3339", func(m map[string]any) { m["since"] = "2026-12-08 04:30:00.123000000" },
+			[]string{`properties["since"]: want "2026-12-08T10:00:00.123+05:30"; stored "2026-12-08 04:30:00.123000000"`}},
+		{"a struct's field changed", func(m map[string]any) { m["address"] = map[string]any{"city": "Paris"} },
+			[]string{`properties["address"]: want {"city":"Lyon"}; stored {"city":"Paris"}`}},
+		{"a list reordered", func(m map[string]any) { m["tags"] = []any{"a", json.Number("1"), true} },
+			[]string{`properties["tags"]: want [1,"a",true]; stored ["a",1,true]`}},
+		{"two traits gone", func(m map[string]any) { delete(m, "trial"); delete(m, "code") },
+			[]string{`properties["code"]: want "12"; stored none`, `properties["trial"]: want false; stored none`}},
+		{"a value no trait can hold where a null was set", func(m map[string]any) { m["gone"] = json.Number("1e400") },
+			[]string{`properties["gone"]: want null; stored 1e400`}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			props := properties(t, asStored)
+			tc.change(props)
+			want(t, readback.CompareProfile(sent, props), tc.want)
+		})
+	}
+}
+
+// accepted is the index-th event of exchange ex's batch, which the answer accepted.
+func accepted(t *testing.T, ex, index int, id, distinct, extra string) expect.Event {
+	t.Helper()
+	return expect.Event{Exchange: ex, Index: index, Msg: sent(t,
+		`"eventId":"`+id+`","kind":"$pageview","distinctId":"`+distinct+`","sessionId":"`+sessionID+`",`+sentAt+extra)}
+}
+
+// newer orders the rows putProfile writes; the profiles table keeps a profile's newest.
+var newer atomic.Int64
+
+// putProfile stores a profile as the upsert worker does, its properties marshaled from the
+// identify's traits, in a row newer than any written before it.
+func putProfile(t *testing.T, conn driver.Conn, project, externalID string, traits *structpb.Struct) {
+	t.Helper()
+	props, err := json.Marshal(traits.AsMap())
+	if err != nil {
+		t.Fatal(err)
+	}
+	batch, err := conn.PrepareBatch(context.Background(),
+		`insert into profiles (id, project_id, external_id, properties, is_deleted, create_time, update_time, insert_time)`)
+	if err != nil {
+		t.Fatalf("prepare the profile insert: %v", err)
+	}
+	now := time.Now().UTC()
+	version := now.Add(time.Duration(newer.Add(1)) * time.Millisecond)
+	if err := batch.Append(project+"-"+externalID, project, externalID, string(props), uint8(0), now, now, version); err != nil {
+		t.Fatalf("append profile %s: %v", externalID, err)
+	}
+	if err := batch.Send(); err != nil {
+		t.Fatalf("insert profile %s: %v", externalID, err)
+	}
+}
+
+// eraseRows deletes rows as the erasure worker does, with a mutation it waits for.
+func eraseRows(t *testing.T, conn driver.Conn, table, project, column, value string) {
+	t.Helper()
+	if err := conn.Exec(context.Background(),
+		"alter table "+table+" delete where project_id = ? and "+column+" = ? settings mutations_sync = 1", project, value); err != nil {
+		t.Fatalf("erase %s from %s: %v", value, table, err)
+	}
+}
+
+// hookedStore runs before ahead of each query, numbered from 1: a test's way to hold a read past
+// the read-back's limit, or to change the stores between two reads.
+type hookedStore struct {
+	driver.Conn
+	queries atomic.Int32
+	before  func(ctx context.Context, n int32) error
+}
+
+func (s *hookedStore) Query(ctx context.Context, query string, args ...any) (driver.Rows, error) {
+	if err := s.before(ctx, s.queries.Add(1)); err != nil {
+		return nil, err
+	}
+	return s.Conn.Query(ctx, query, args...)
+}
+
+// held answers no query until its context ends.
+func held(ctx context.Context) error {
+	<-ctx.Done()
+	return ctx.Err()
+}
+
+// The profiles table infers a type for each trait, a DateTime from an RFC 3339 string among them,
+// and ReadProfiles still reads every kind of trait back as the identify sent it.
+func TestReadProfilesShowsTraits(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	ch := testutil.SetupClickHouse(t)
+	const project = "p_traits"
+	sent := expect.Identify{ExternalID: "run-profile-1", Traits: traits(t, `{
+		"plan":"pro","code":"12","day":"2026-12-08","since":"2026-12-08T10:00:00+05:30","at":"2026-12-08T10:00:00.123Z",
+		"seats":3,"big":9007199254740993,"tiny":1e-7,"huge":1e21,"score":99.5,"trial":false,"gone":null,
+		"address":{"city":"Lyon","geo":{"lat":45.76}},"tags":[1,"a",true],"none":[]}`)}
+	putProfile(t, ch.Conn, project, sent.ExternalID, sent.Traits)
+	profiles, err := readback.ReadProfiles(t.Context(), readback.Stores{CH: ch.Conn, ProjectID: project}, []string{sent.ExternalID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, ok := profiles[sent.ExternalID]
+	if !ok {
+		t.Fatalf("profile %s not read: %v", sent.ExternalID, profiles)
+	}
+	want(t, readback.CompareProfile(sent, p), nil)
+}
+
+// Settled waits for what the exchanges up to a point wrote: each event they accepted, each
+// profile with the traits they set, and each profile they erased gone, with the events it had
+// before the erasure. An event whose distinct ID an erasure took only as an alias, or one sent
+// after the erasure, is waited for neither way.
+func TestSettled(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	ch := testutil.SetupClickHouse(t)
+	const project = "p_settled"
+	stores := readback.Stores{CH: ch.Conn, ProjectID: project}
+	const (
+		e1 = "11111111-1111-4111-8111-111111111111" // run-user-1's, at exchange 0
+		e2 = "22222222-2222-4222-8222-222222222222" // run-erase's, at exchange 0, before its erasure
+		e3 = "33333333-3333-4333-8333-333333333333" // run-user-2's, at exchange 3: run-erase's alias
+		e4 = "44444444-4444-4444-8444-444444444444" // run-erase's, at exchange 5, after its erasure
+	)
+	o := expect.Outcome{
+		Accepted: []expect.Event{
+			accepted(t, 0, 0, e1, "run-user-1", ""), accepted(t, 0, 1, e2, "run-erase", ""),
+			accepted(t, 3, 0, e3, "run-user-2", ""), accepted(t, 5, 0, e4, "run-erase", ""),
+		},
+		Identified: []expect.Identify{
+			{Exchange: 1, ExternalID: "run-profile-1", Traits: traits(t, `{"plan":"free"}`)},
+			{Exchange: 2, ExternalID: "run-erase", AnonymousID: "run-user-2", Traits: traits(t, `{"plan":"pro"}`)},
+			{Exchange: 6, ExternalID: "run-profile-1", Traits: traits(t, `{"plan":"pro","seats":3}`)},
+		},
+		// run-user-2's own erasure comes after run-erase's took it as an alias.
+		Erased: []expect.Erasure{{Exchange: 4, ExternalID: "run-erase"}, {Exchange: 7, ExternalID: "run-user-2"}},
+	}
+	settled := func(upTo int) bool {
+		t.Helper()
+		ok, err := readback.Settled(t.Context(), stores, o, upTo)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ok
+	}
+	store := func(id, distinct string) {
+		insertEvent(t, ch.Conn, project, id, distinct, sessionID, nil, nil, chq.PromotedAutoRow{})
+	}
+
+	store(e1, "run-user-1")
+	if settled(0) {
+		t.Error("settled with exchange 0's event 1 not stored")
+	}
+	store(e2, "run-erase")
+	if !settled(0) {
+		t.Error("exchange 0's events stored, yet not settled")
+	}
+	if settled(1) {
+		t.Error("settled with run-profile-1 not stored")
+	}
+	putProfile(t, ch.Conn, project, "run-profile-1", traits(t, `{"plan":"trial"}`))
+	if settled(1) {
+		t.Error("settled with run-profile-1's plan not the one exchange 1 set")
+	}
+	putProfile(t, ch.Conn, project, "run-profile-1", traits(t, `{"plan":"free"}`))
+	putProfile(t, ch.Conn, project, "run-erase", traits(t, `{"plan":"pro"}`))
+	if !settled(2) {
+		t.Error("both profiles stored as identified, yet not settled")
+	}
+	if settled(3) {
+		t.Error("settled with exchange 3's event not stored")
+	}
+	store(e3, "run-user-2")
+	if !settled(3) {
+		t.Error("everything up to exchange 3 stored, yet not settled")
+	}
+
+	// The erasure at exchange 4 takes run-erase's profile and its event from before it.
+	eraseRows(t, ch.Conn, "profiles", project, "external_id", "run-erase")
+	if settled(4) {
+		t.Error("settled with run-erase's event from exchange 0 still stored")
+	}
+	eraseRows(t, ch.Conn, "events", project, "distinct_id", "run-erase")
+	if !settled(4) {
+		t.Error("run-erase erased with its event, yet not settled")
+	}
+	putProfile(t, ch.Conn, project, "run-erase", traits(t, `{"plan":"pro"}`))
+	if settled(4) {
+		t.Error("settled with run-erase's profile stored again")
+	}
+	eraseRows(t, ch.Conn, "profiles", project, "external_id", "run-erase")
+
+	// run-user-2 went only as run-erase's alias, which the erasure finds in a table another worker
+	// writes, and exchange 5's event came after the erasure: each may be stored or not.
+	eraseRows(t, ch.Conn, "events", project, "distinct_id", "run-user-2")
+	if !settled(5) {
+		t.Error("waited for an alias's event, or one sent after its distinct ID's erasure, to be stored")
+	}
+	store(e3, "run-user-2")
+	store(e4, "run-erase")
+	if !settled(5) {
+		t.Error("waited for an alias's event, or one sent after its distinct ID's erasure, to go")
+	}
+
+	if settled(6) {
+		t.Error("settled with run-profile-1 not showing what exchange 6 set")
+	}
+	putProfile(t, ch.Conn, project, "run-profile-1", traits(t, `{"plan":"pro","seats":3}`))
+	if !settled(6) {
+		t.Error("everything stored as the capture left it, yet not settled")
+	}
+	// run-erase's erasure may have taken run-user-2's events as an alias's, or not: the erasure
+	// of run-user-2 itself waits for them neither way.
+	if !settled(7) {
+		t.Error("waited for the events of an ID an earlier erasure took as an alias to go")
+	}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := readback.Settled(ctx, stores, o, 6); err == nil {
+		t.Error("Settled read nothing, and reported no error")
+	}
+}
+
+// Check reports what the whole capture wrote that the stores never showed within its limit.
+func TestCheck(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	ch := testutil.SetupClickHouse(t)
+	const project = "p_check"
+	stores := readback.Stores{CH: ch.Conn, ProjectID: project}
+	const (
+		clean   = "11111111-1111-4111-8111-111111111111" // stored as sent
+		changed = "22222222-2222-4222-8222-222222222222" // stored without its property
+		missing = "33333333-3333-4333-8333-333333333333" // never stored
+		kept    = "44444444-4444-4444-8444-444444444444" // run-erase's, before its erasure: still stored
+		// A crawler's request that named run-erase: the server stores it under a crawler- ID, which
+		// the erasure can't find.
+		crawled = "55555555-5555-4555-8555-555555555555"
+	)
+	o := expect.Outcome{
+		Accepted: []expect.Event{
+			accepted(t, 0, 0, clean, "run-user-1", ""),
+			accepted(t, 0, 1, changed, "run-user-1", `,"customProperties":{"plan":{"stringValue":"pro"}}`),
+			accepted(t, 0, 2, missing, "run-user-1", ""),
+			accepted(t, 0, 3, kept, "run-erase", ""),
+			{Exchange: 0, Index: 4, Msg: sent(t, `"eventId":"`+crawled+`","kind":"crawler_request","distinctId":"run-erase",`+sentAt)},
+		},
+		Identified: []expect.Identify{
+			{Exchange: 1, ExternalID: "run-profile-1", Traits: traits(t, `{"plan":"pro"}`)},
+			{Exchange: 1, ExternalID: "run-profile-2"},
+			{Exchange: 2, ExternalID: "run-profile-3", Traits: traits(t, `{"plan":"free"}`)},
+			{Exchange: 3, ExternalID: "run-profile-3", Traits: traits(t, `{"seats":3}`)},
+			{Exchange: 3, ExternalID: "run-erase", Traits: traits(t, `{"plan":"pro"}`)},
+		},
+		Erased: []expect.Erasure{{Exchange: 4, ExternalID: "run-erase"}},
+	}
+	for _, e := range []struct{ id, distinct string }{{clean, "run-user-1"}, {changed, "run-user-1"}, {kept, "run-erase"}, {crawled, "crawler-gptbot"}} {
+		insertEvent(t, ch.Conn, project, e.id, e.distinct, sessionID, nil, nil, chq.PromotedAutoRow{})
+	}
+	putProfile(t, ch.Conn, project, "run-profile-1", traits(t, `{"plan":"free"}`))
+	putProfile(t, ch.Conn, project, "run-profile-3", traits(t, `{"plan":"free","seats":3}`))
+	putProfile(t, ch.Conn, project, "run-erase", traits(t, `{"plan":"pro"}`))
+
+	t.Run("what never showed", func(t *testing.T) {
+		want(t, readback.Check(t.Context(), stores, o, shift, time.Second), []string{
+			`exchange 0, event 1 (` + changed + `): custom_properties["plan"]: want String "pro"; stored none`,
+			`exchange 0, event 2 (` + missing + `): not stored after 1s`,
+			`exchange 0, event 3 (` + kept + `): still stored after 1s, though exchange 4 erased "run-erase"`,
+			`profile "run-profile-1" (identified by exchange 1): properties["plan"]: want "pro"; stored "free"`,
+			`profile "run-profile-2" (identified by exchange 1): not stored after 1s`,
+			`profile "run-erase", which exchange 4 erased: still stored after 1s`,
+		})
+	})
+	t.Run("everything as sent", func(t *testing.T) {
+		start := time.Now()
+		clean := expect.Outcome{Accepted: o.Accepted[:1], Identified: o.Identified[2:4]}
+		want(t, readback.Check(t.Context(), stores, clean, shift, 5*time.Second), nil)
+		if waited := time.Since(start); waited > 4*time.Second {
+			t.Errorf("Check took %s over what had settled", waited)
+		}
+	})
+	t.Run("stopped", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+		want(t, readback.Check(ctx, stores, o, shift, time.Second),
+			[]string{"the read-back stopped before the stores settled: context canceled"})
+		// With nothing left to read, what the reads found stands.
+		want(t, readback.Check(ctx, stores, expect.Outcome{}, shift, time.Second), nil)
+	})
+	t.Run("a read the limit cut short", func(t *testing.T) {
+		// The first read finds the event missing. The limit cuts the second short, which is no
+		// failure of the stores.
+		slow := &hookedStore{Conn: ch.Conn, before: func(ctx context.Context, n int32) error {
+			if n > 1 {
+				return held(ctx)
+			}
+			return nil
+		}}
+		want(t, readback.Check(t.Context(), readback.Stores{CH: slow, ProjectID: project}, expect.Outcome{Accepted: o.Accepted[2:3]}, shift, time.Second),
+			[]string{`exchange 0, event 2 (` + missing + `): not stored after 1s`})
+	})
+	t.Run("no read finished", func(t *testing.T) {
+		stuck := &hookedStore{Conn: ch.Conn, before: func(ctx context.Context, _ int32) error { return held(ctx) }}
+		// Nothing was read, so nothing is reported missing or still there, but the check fails.
+		want(t, readback.Check(t.Context(), readback.Stores{CH: stuck, ProjectID: project}, o, shift, 600*time.Millisecond),
+			[]string{"reading the stores: read events: context deadline exceeded"})
+	})
+	t.Run("an erasure landing between reads", func(t *testing.T) {
+		const project = "p_check_erasure"
+		insertEvent(t, ch.Conn, project, kept, "run-erase", sessionID, nil, nil, chq.PromotedAutoRow{})
+		putProfile(t, ch.Conn, project, "run-erase", traits(t, `{"plan":"pro"}`))
+		// The first read, queries 1 and 2, finds the event and the profile; the erasure lands
+		// before the second.
+		erasing := &hookedStore{Conn: ch.Conn, before: func(_ context.Context, n int32) error {
+			if n == 3 {
+				eraseRows(t, ch.Conn, "events", project, "distinct_id", "run-erase")
+				eraseRows(t, ch.Conn, "profiles", project, "external_id", "run-erase")
+			}
+			return nil
+		}}
+		erasure := expect.Outcome{Accepted: o.Accepted[3:4], Identified: o.Identified[4:], Erased: o.Erased}
+		want(t, readback.Check(t.Context(), readback.Stores{CH: erasing, ProjectID: project}, erasure, shift, 5*time.Second), nil)
+		if n := erasing.queries.Load(); n != 4 {
+			t.Errorf("read the stores in %d queries, want 4: the erasure didn't land between two reads", n)
+		}
+	})
+	t.Run("a store that can't be read", func(t *testing.T) {
+		opts, err := clickhouse.ParseDSN(ch.URL)
+		if err != nil {
+			t.Fatal(err)
+		}
+		conn, err := clickhouse.Open(opts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = conn.Close()
+		// Nothing was read, so nothing is reported missing or still there: the error is.
+		want(t, readback.Check(t.Context(), readback.Stores{CH: conn, ProjectID: project}, o, shift, 600*time.Millisecond),
+			[]string{"reading the stores: "})
+	})
 }
