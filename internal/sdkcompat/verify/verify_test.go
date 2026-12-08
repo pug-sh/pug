@@ -476,17 +476,27 @@ func TestVerifyErasedProfile(t *testing.T) {
 }
 
 func TestVerifyMainRunMustNotErase(t *testing.T) {
-	exchanges := []capture.Exchange{
-		sent(""),
-		post(deleteDataSubject, `{"externalId":"run-erase"}`, `{"requestId":"r1","status":"COMPLIANCE_REQUEST_STATUS_PENDING"}`),
-	}
+	erased := post(deleteDataSubject, `{"externalId":"run-erase"}`, `{"requestId":"r1","status":"COMPLIANCE_REQUEST_STATUS_PENDING"}`)
+	// What the proxy of a main run answers in upstream's place.
+	refused := erased
+	refused.Response = capture.Response{Status: http.StatusForbidden, Header: http.Header{"Content-Type": {"application/json"}},
+		Body: []byte(`{"code":"permission_denied","message":"sdkcheck: only release and backfill runs erase"}`)}
 	api := func() *fakeAPI {
 		return &fakeAPI{events: []*activityv1.ActivityEvent{stored(id1, "page_view", "run-u1", occur, nil)}}
 	}
-	rep, _ := check{exchanges: exchanges, api: api(), mode: "main"}.run(t)
-	wantProblem(t, rep, "a main run erased", `"run-erase"`)
-	rep, _ = check{exchanges: exchanges, api: api(), mode: "backfill"}.run(t)
-	wantPassed(t, rep)
+	t.Run("refused by the proxy", func(t *testing.T) {
+		rep, _ := check{exchanges: []capture.Exchange{sent(""), refused}, api: api(), mode: "main"}.run(t)
+		wantProblem(t, rep, "a main run asked to erase", "exchange 1;")
+	})
+	// A proxy started for a release run lets it through, and the check still catches it.
+	t.Run("let through", func(t *testing.T) {
+		rep, _ := check{exchanges: []capture.Exchange{sent(""), erased}, api: api(), mode: "main"}.run(t)
+		wantProblem(t, rep, "a main run asked to erase", "exchange 1;")
+	})
+	t.Run("backfill", func(t *testing.T) {
+		rep, _ := check{exchanges: []capture.Exchange{sent(""), erased}, api: api(), mode: "backfill"}.run(t)
+		wantPassed(t, rep)
+	})
 }
 
 func TestVerifyFindsKeyInBody(t *testing.T) {
@@ -576,6 +586,35 @@ func TestRunRejectsBadOptions(t *testing.T) {
 			api := &fakeAPI{events: []*activityv1.ActivityEvent{stored(id1, "page_view", "run-u1", occur, nil)}}
 			if _, _, err := (check{exchanges: []capture.Exchange{sent("")}, api: api, opts: edit}).runErr(t); err == nil {
 				t.Error("Run accepted it")
+			}
+		})
+	}
+}
+
+// The CLI renders whatever report Run returns with the capture's exchanges, so a report that
+// stopped before checking anything still replaces the keys a path can hold, and so does the
+// error, which may quote what it refused.
+func TestRunKeysAReportThatStoppedEarly(t *testing.T) {
+	ex := post("/v1/"+keys.Public+"/"+keys.Private, `{}`, `{}`)
+	for name, edit := range map[string]func(*verify.Options){
+		"an unknown mode":      func(o *verify.Options) { o.Mode = "nightly" },
+		"a mode that is a key": func(o *verify.Options) { o.Mode = keys.Private },
+		"no read URL":          func(o *verify.Options) { o.ReadURL = "" },
+		"no capture to load":   func(o *verify.Options) { o.Dir = filepath.Join(o.Dir, "missing") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			rep, _, err := check{exchanges: []capture.Exchange{ex}, opts: edit}.runErr(t)
+			if err == nil {
+				t.Fatal("Run accepted it")
+			}
+			md := rep.Markdown(&capture.Capture{Exchanges: []capture.Exchange{ex}})
+			for what, s := range map[string]string{"the error": err.Error(), "the Markdown": md} {
+				if strings.Contains(s, keys.Public) || strings.Contains(s, keys.Private) {
+					t.Errorf("%s shows a key: %s", what, s)
+				}
+			}
+			if want := "/v1/" + capture.PublicKeyPlaceholder + "/" + capture.PrivateKeyPlaceholder; !strings.Contains(md, want) {
+				t.Errorf("the Markdown doesn't show the path as %s:\n%s", want, md)
 			}
 		})
 	}

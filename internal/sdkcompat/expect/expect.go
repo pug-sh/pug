@@ -150,8 +150,9 @@ func (rd *reader) problem(format string, args ...any) {
 }
 
 // batch accounts for every event of a BatchCreate. invalid_events names each event that broke a
-// rule; any other drop, such as salt_unavailable, is only counted, so a drop the answer doesn't
-// list is taken to be a refused event's when there is one to take.
+// rule, and the server lists those before anything else can drop an event, so a refused event
+// must be listed. Any other drop, such as salt_unavailable, is only counted, and is a problem of
+// its own: hosted dropped an event for a reason the script didn't ask for.
 func (rd *reader) batch(req, resp protoreflect.Message) {
 	events := messages(req, "events")
 	invalid := map[int][]string{}
@@ -159,14 +160,10 @@ func (rd *reader) batch(req, resp protoreflect.Message) {
 		invalid[number(e, "index")] = stringList(e, "violations")
 	}
 	marked := map[int]bool{}
-	waiting := 0 // marked events the answer doesn't list
 	for k, e := range events {
 		if refusedMarker(e) {
 			marked[k] = true
 			rd.out.Refused = append(rd.out.Refused, Event{rd.exchange, k, dynamic(e)})
-			if invalid[k] == nil {
-				waiting++
-			}
 		}
 	}
 	for _, k := range slices.Sorted(maps.Keys(invalid)) {
@@ -175,18 +172,25 @@ func (rd *reader) batch(req, resp protoreflect.Message) {
 		}
 	}
 	accepted, dropped := number(resp, "accepted"), number(resp, "dropped")
-	switch unlisted := dropped - len(invalid); {
-	case unlisted < 0 || accepted+dropped != len(events):
+	unlisted := dropped - len(invalid)
+	if unlisted < 0 || accepted+dropped != len(events) {
 		rd.problem("the answer counts %d accepted and %d dropped of %d events", accepted, dropped, len(events))
-	case unlisted < waiting:
-		if ks := unlistedMarked(marked, invalid); len(ks) == 1 {
-			rd.problem("the refused event was accepted (event %d)", ks[0])
-		} else {
-			rd.problem("%d of the refused events were accepted (events %s)", waiting-unlisted, join(ks))
+	} else {
+		if ks := unlistedMarked(marked, invalid); len(ks) > 0 {
+			// Unlisted, it was accepted, unless a drop the answer doesn't list took it.
+			fate := [2]string{"was accepted", "were accepted"}
+			if unlisted > 0 {
+				fate = [2]string{"wasn't listed invalid", "weren't listed invalid"}
+			}
+			if len(ks) == 1 {
+				rd.problem("the refused event %s (event %d)", fate[0], ks[0])
+			} else {
+				rd.problem("%d of the refused events %s (events %s)", len(ks), fate[1], join(ks))
+			}
 		}
-	case unlisted > waiting:
-		n := unlisted - waiting
-		rd.problem("%d %s dropped without being listed invalid (dropped_by_reason: %s)", n, plural(n, "event"), reasons(resp))
+		if unlisted > 0 {
+			rd.problem("%d %s dropped without being listed invalid (dropped_by_reason: %s)", unlisted, plural(unlisted, "event"), reasons(resp))
+		}
 	}
 	for k, e := range events {
 		if !marked[k] && invalid[k] == nil {

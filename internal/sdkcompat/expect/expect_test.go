@@ -126,6 +126,7 @@ func TestRefusedAccounting(t *testing.T) {
 	where := "exchange 0 (POST " + batchCreate + "): "
 	for _, tc := range []struct {
 		name, answer string
+		marked       []int // the batch's refused events; event 2 when nil
 		accepted     []int
 		problems     []string
 	}{
@@ -136,9 +137,32 @@ func TestRefusedAccounting(t *testing.T) {
 			accepted: []int{0, 1},
 		},
 		{
-			name:     "refused by a drop the answer doesn't list",
-			answer:   `{"accepted":2,"dropped":1,"droppedByReason":{"day_out_of_range":1}}`,
+			// The server lists an event that breaks a rule before anything else can drop it, so
+			// this drop wasn't the refusal, and the refused event went unchecked.
+			name:     "a drop the answer doesn't list beside the refused event",
+			answer:   `{"accepted":2,"dropped":1,"droppedByReason":{"salt_unavailable":1}}`,
 			accepted: []int{0, 1},
+			problems: []string{
+				where + "the refused event wasn't listed invalid (event 2)",
+				where + "1 event dropped without being listed invalid (dropped_by_reason: salt_unavailable=1)",
+			},
+		},
+		{
+			name:     "several refused events accepted",
+			answer:   `{"accepted":3}`,
+			marked:   []int{0, 2},
+			accepted: []int{1},
+			problems: []string{where + "2 of the refused events were accepted (events 0, 2)"},
+		},
+		{
+			name:     "several refused events beside a drop the answer doesn't list",
+			answer:   `{"accepted":2,"dropped":1,"droppedByReason":{"salt_unavailable":1}}`,
+			marked:   []int{0, 2},
+			accepted: []int{1},
+			problems: []string{
+				where + "2 of the refused events weren't listed invalid (events 0, 2)",
+				where + "1 event dropped without being listed invalid (dropped_by_reason: salt_unavailable=1)",
+			},
 		},
 		{
 			name: "an unmarked event invalid",
@@ -170,12 +194,16 @@ func TestRefusedAccounting(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			o := outcome(t, post(batchCreate, batch(3, 2), answer(tc.answer)))
+			marked := tc.marked
+			if marked == nil {
+				marked = []int{2}
+			}
+			o := outcome(t, post(batchCreate, batch(3, marked...), answer(tc.answer)))
 			if got := indexes(t, o.Accepted, 0); !slices.Equal(got, tc.accepted) {
 				t.Errorf("accepted events %v, want %v", got, tc.accepted)
 			}
-			if got := indexes(t, o.Refused, 0); !slices.Equal(got, []int{2}) {
-				t.Errorf("refused events %v, want [2]", got)
+			if got := indexes(t, o.Refused, 0); !slices.Equal(got, marked) {
+				t.Errorf("refused events %v, want %v", got, marked)
 			}
 			wantProblems(t, o.Problems, tc.problems)
 		})

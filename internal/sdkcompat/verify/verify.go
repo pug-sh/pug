@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -72,32 +73,51 @@ func (r *Report) note(format string, args ...any) {
 	r.Notes = append(r.Notes, fmt.Sprintf(format, args...))
 }
 
+// Erases reports whether a run in mode may erase: only release and backfill runs do, since each
+// erasure runs mutations on hosted's ClickHouse. A mode other than main, release or backfill is
+// an error.
+func Erases(mode string) (bool, error) {
+	switch mode {
+	case modeMain:
+		return false, nil
+	case modeRelease, modeBackfill:
+		return true, nil
+	}
+	return false, fmt.Errorf("mode %q: want main, release or backfill", mode)
+}
+
 // Run checks the capture in opt.Dir. An error means the check couldn't be finished, such as a
-// capture its descriptors can't decode; the report then holds what was found before it. Either
-// way the directory is checked for keys and size last, since it is kept either way.
+// capture its descriptors can't decode; the report then holds what was found before it. Once the
+// capture has loaded, the directory is checked for keys and size last, whatever the check found,
+// since it is kept either way. Every report Run returns replaces opt.Keys in what it shows, and so
+// does every error, since a caller renders the report with the capture's exchanges even when Run
+// stopped before checking anything, and a path can hold a key.
 func Run(ctx context.Context, opt Options) (Report, error) {
-	switch opt.Mode {
-	case modeMain, modeRelease, modeBackfill:
-	default:
-		return Report{}, fmt.Errorf("mode %q: want main, release or backfill", opt.Mode)
-	}
-	if opt.Dir == "" || opt.Descriptors == "" || opt.ReadURL == "" || opt.Keys.Private == "" {
-		return Report{}, errors.New("a check needs the capture directory, the descriptors, the read URL and the private key")
-	}
-	c, err := capture.Load(opt.Dir)
-	if err != nil {
-		return Report{}, err
-	}
 	rep := Report{keys: opt.Keys}
-	err = rep.check(ctx, opt, c)
-	rep.checkDir(opt.Dir)
+	err := rep.run(ctx, opt)
 	rep.redact()
 	if err != nil {
 		if msg := rep.redactor().Replace(err.Error()); msg != err.Error() {
-			err = errors.New(msg) // a path can hold a key, and an error may quote it
+			err = errors.New(msg) // an error may quote a path, or what it refused
 		}
 	}
 	return rep, err
+}
+
+func (r *Report) run(ctx context.Context, opt Options) error {
+	if _, err := Erases(opt.Mode); err != nil {
+		return err
+	}
+	if opt.Dir == "" || opt.Descriptors == "" || opt.ReadURL == "" || opt.Keys.Private == "" {
+		return errors.New("a check needs the capture directory, the descriptors, the read URL and the private key")
+	}
+	c, err := capture.Load(opt.Dir)
+	if err != nil {
+		return err
+	}
+	err = r.check(ctx, opt, c)
+	r.checkDir(opt.Dir)
+	return err
 }
 
 func (r *Report) check(ctx context.Context, opt Options, c *capture.Capture) error {
@@ -120,11 +140,24 @@ func (r *Report) check(ctx context.Context, opt Options, c *capture.Capture) err
 	if len(out.Accepted) == 0 {
 		r.problem("the capture holds no accepted event, so the check shows nothing reads back")
 	}
-	if opt.Mode == modeMain && len(out.Erased) > 0 {
-		r.problem("a main run erased %s; erase only in release and backfill runs, since each erasure runs mutations on hosted's ClickHouse",
-			quoted(out.Erased))
+	// Asked, not erased: a main run's proxy answers an erasure itself, so only the request shows.
+	// A proxy started for another mode let it through, and this is then what catches it.
+	if asked := erasures(c); opt.Mode == modeMain && len(asked) > 0 {
+		r.problem("a main run asked to erase, at %s %s; erase only in release and backfill runs, since each erasure runs mutations on hosted's ClickHouse",
+			plural(len(asked), "exchange", "exchanges"), strings.Join(asked, ", "))
 	}
 	return newHosted(opt).readBack(ctx, out, r)
+}
+
+// erasures lists the exchanges whose request is an erasure, answered or not.
+func erasures(c *capture.Capture) []string {
+	var asked []string
+	for i, ex := range c.Exchanges {
+		if capture.IsErasure(ex.Request.Path) {
+			asked = append(asked, strconv.Itoa(i))
+		}
+	}
+	return asked
 }
 
 // keepDescriptors saves beside the capture the files of the SDK's descriptor set that its
@@ -232,19 +265,6 @@ func section(b *strings.Builder, title string, items []string) {
 	for _, it := range items {
 		fmt.Fprintf(b, "- %s\n", strings.ReplaceAll(it, "\n", " "))
 	}
-}
-
-// quoted lists ss quoted, each once, in order.
-func quoted(ss []string) string {
-	seen := map[string]bool{}
-	var out []string
-	for _, s := range ss {
-		if !seen[s] {
-			seen[s] = true
-			out = append(out, fmt.Sprintf("%q", s))
-		}
-	}
-	return strings.Join(out, ", ")
 }
 
 func plural(n int, one, many string) string {

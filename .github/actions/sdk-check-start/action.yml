@@ -14,6 +14,13 @@ inputs:
   proto-commit:
     description: The BSR commit of pug's protos the SDK is generated from, its PROTO_COMMIT.
     required: true
+  mode:
+    description: >-
+      main for a push to main or a same-repository pull request, release before a publish, or
+      backfill for a release captured later; give sdk-check-finish the same. Only release and
+      backfill runs may erase: in a main run the proxy answers an erasure itself instead of
+      forwarding it. Exported to the check script as PUG_CHECK_MODE.
+    required: true
   upstream:
     description: The server the proxy forwards to, and the read-back reads from.
     default: https://api.pugs.dev
@@ -55,6 +62,7 @@ runs:
         SDK: ${{ inputs.sdk }}
         VERSION: ${{ inputs.version }}
         PROTO_COMMIT: ${{ inputs.proto-commit }}
+        MODE: ${{ inputs.mode }}
         UPSTREAM: ${{ inputs.upstream }}
         LISTEN: ${{ inputs.listen }}
       run: |
@@ -66,7 +74,8 @@ runs:
         dir="$RUNNER_TEMP/sdk-check"
         log="$RUNNER_TEMP/sdkcheck-proxy.log"
         nohup "$RUNNER_TEMP/sdkcheck" proxy --dir "$dir" --sdk "$SDK" --version "$VERSION" \
-          --proto-commit "$PROTO_COMMIT" --run-id "$run_id" --upstream "$UPSTREAM" --listen "$LISTEN" \
+          --proto-commit "$PROTO_COMMIT" --run-id "$run_id" --mode "$MODE" \
+          --upstream "$UPSTREAM" --listen "$LISTEN" \
           >"$log" 2>&1 &
         pid=$!
         echo "$pid" >"$RUNNER_TEMP/sdkcheck.pid"
@@ -89,6 +98,8 @@ runs:
 
         echo "PUG_CHECK_BASE_URL=http://$LISTEN" >>"$GITHUB_ENV"
         echo "PUG_CHECK_RUN_ID=$run_id" >>"$GITHUB_ENV"
+        # The proxy validated it, so the script erases in exactly the runs the proxy lets erase.
+        echo "PUG_CHECK_MODE=$MODE" >>"$GITHUB_ENV"
         {
           echo "base-url=http://$LISTEN"
           echo "run-id=$run_id"

@@ -14,12 +14,15 @@ import (
 	"io/fs"
 	"maps"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/pug-sh/pug/internal/gen/proto/shared/profiles/v1/profilesv1connect"
 )
 
 const (
@@ -98,6 +101,15 @@ type Keys struct{ Public, Private string }
 // KeyShape matches anything shaped like a pug API key, for a scan that doesn't know which keys
 // a capture was made with.
 var KeyShape = regexp.MustCompile(`(pub|prv)_[0-9a-f]{20}`)
+
+// IsErasure reports whether a request to path erases a data subject: the profiles service's
+// Delete or DeleteDataSubject, matched whole, since other services have a Delete of their own.
+// Each erasure runs mutations on the server's ClickHouse, so only release and backfill runs
+// erase.
+func IsErasure(path string) bool {
+	return path == profilesv1connect.ProfilesServiceDeleteProcedure ||
+		path == profilesv1connect.ProfilesServiceDeleteDataSubjectProcedure
+}
 
 // Load reads dir/capture.json.
 func Load(dir string) (*Capture, error) {
@@ -191,20 +203,50 @@ func KeyPatterns(k Keys) []*regexp.Regexp {
 
 // CheckDir checks a capture directory before it is kept. Everything in it must stay under
 // MaxDirBytes, and nothing may match keyPatterns: no file's bytes, and no exchange's path,
-// query, header value or body, a body read after undoing its encoding and inside each
-// compressed stream frame. A body that can't be read that way fails the check too, and so do a
-// capture.json that can't be loaded and a file that can't be read, a link out of dir among them,
-// since git would keep the link rather than what it points at. Without capture.json there is no
-// exchange to scan, but every other file still is. The error names where a key is, never the
-// key.
+// query, header value or body, a query read decoded too and a body after undoing its encoding
+// and inside each compressed stream frame. A query or body that can't be read that way fails
+// the check too, and so do a capture.json that can't be loaded and a file that can't be read, a
+// link out of dir among them, since git would keep the link rather than what it points at.
+// Without capture.json there is no exchange to scan, but every other file still is. The error
+// names where a key is, never the key, even where a problem repeats what it found, such as a
+// path or an encoding it can't undo.
 func CheckDir(dir string, keyPatterns []*regexp.Regexp) error {
+	problems := checkDir(dir, keyPatterns)
+	for i, p := range problems {
+		problems[i] = redact(p, keyPatterns)
+	}
+	return errors.Join(problems...)
+}
+
+// redactedKey replaces a key in a CheckDir problem.
+const redactedKey = "[API key]"
+
+// redact replaces every match of patterns in err's text, keeping only that it is ErrKey, since
+// what it wraps still holds the key. The keys pug issues, a prefix and hex digits, read the same
+// quoted, so one inside a value the text quotes is replaced too.
+func redact(err error, patterns []*regexp.Regexp) error {
+	msg := err.Error()
+	for _, p := range patterns {
+		msg = p.ReplaceAllLiteralString(msg, redactedKey)
+	}
+	switch {
+	case msg == err.Error():
+		return err
+	case errors.Is(err, ErrKey):
+		return keyProblem{errors.New(msg)}
+	default:
+		return errors.New(msg)
+	}
+}
+
+func checkDir(dir string, keyPatterns []*regexp.Regexp) []error {
 	c, loadErr := Load(dir)
 	root, err := os.OpenRoot(dir)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		return fmt.Errorf("check capture: %w", err)
+		return []error{fmt.Errorf("check capture: %w", err)}
 	case err != nil:
-		return keyProblem{fmt.Errorf("check capture: %w", err)}
+		return []error{keyProblem{fmt.Errorf("check capture: %w", err)}}
 	}
 	defer root.Close()
 	type file struct {
@@ -228,7 +270,7 @@ func CheckDir(dir string, keyPatterns []*regexp.Regexp) error {
 	})
 	if err != nil {
 		// A file that can't be read can't be scanned.
-		return keyProblem{fmt.Errorf("check capture %s: %w", dir, err)}
+		return []error{keyProblem{fmt.Errorf("check capture %s: %w", dir, err)}}
 	}
 
 	var problems []error
@@ -258,7 +300,7 @@ func CheckDir(dir string, keyPatterns []*regexp.Regexp) error {
 			problems = append(problems, keyProblem{fmt.Errorf("%s holds an API key", f.name)})
 		}
 	}
-	return errors.Join(problems...)
+	return problems
 }
 
 // Scrub readies dir to be kept whatever a check found, such as a workflow artifact, which on a
@@ -338,9 +380,7 @@ func scanExchanges(c *Capture, patterns []*regexp.Regexp) []error {
 		if matchAny(patterns, []byte(e.Request.Path)) {
 			problems = append(problems, fmt.Errorf("%s request path holds an API key", at))
 		}
-		if matchAny(patterns, []byte(e.Request.Query)) {
-			problems = append(problems, fmt.Errorf("%s request query holds an API key", at))
-		}
+		problems = append(problems, scanQuery(at, e.Request.Query, patterns)...)
 		problems = append(problems, scanHeader(at+" request", e.Request.Header, patterns)...)
 		problems = append(problems, scanHeader(at+" response", e.Response.Header, patterns)...)
 		if err := scanBody(e.Request.Header, e.Request.Body, patterns); err != nil {
@@ -351,6 +391,24 @@ func scanExchanges(c *Capture, patterns []*regexp.Regexp) []error {
 		}
 	}
 	return problems
+}
+
+// scanQuery scans a query as it was sent, and decoded, as the server reads it before it looks
+// for a key: a key whose _ a client escaped still signs in, and Redact, which replaces only the
+// key as written, leaves it. A query that can't be decoded can't be scanned as the server reads
+// it.
+func scanQuery(at, query string, patterns []*regexp.Regexp) []error {
+	if matchAny(patterns, []byte(query)) {
+		return []error{fmt.Errorf("%s request query holds an API key", at)}
+	}
+	decoded, err := url.QueryUnescape(query)
+	switch {
+	case err != nil:
+		return []error{fmt.Errorf("%s request query can't be decoded to be scanned for an API key", at)}
+	case matchAny(patterns, []byte(decoded)):
+		return []error{fmt.Errorf("%s request query holds a percent-encoded API key, which the proxy can't redact", at)}
+	}
+	return nil
 }
 
 func scanHeader(at string, h http.Header, patterns []*regexp.Regexp) []error {

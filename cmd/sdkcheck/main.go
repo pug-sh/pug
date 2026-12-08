@@ -30,7 +30,9 @@ import (
 
 const usage = `usage:
   sdkcheck runid
-  sdkcheck proxy --dir D --sdk S --version V --proto-commit C --run-id R [--upstream URL] [--listen ADDR]
+  sdkcheck proxy --dir D --sdk S --version V --proto-commit C --run-id R --mode main|release|backfill
+                 [--upstream URL] [--listen ADDR]
+                  (in a main run, answers an erasure itself instead of forwarding it)
   sdkcheck verify --dir D --descriptors F --mode main|release|backfill [--read-url URL] [--timeout 3m]
                   (the read-back goes to the server the capture was made against, unless --read-url)
   sdkcheck readable --dir D
@@ -145,9 +147,15 @@ func runProxy(ctx context.Context, log *slog.Logger, args []string, getenv func(
 	version := fs.String("version", "", "the SDK version under check; a leading v is dropped")
 	protoCommit := fs.String("proto-commit", "", "the BSR commit of pug's protos the SDK is generated from")
 	runID := fs.String("run-id", "", "the run ID the check script tags its data with, from sdkcheck runid")
+	mode := fs.String("mode", "", "main, release or backfill; in a main run the proxy answers an erasure itself instead of forwarding it")
 	upstream := fs.String("upstream", "https://api.pugs.dev", "the server to forward to")
 	listen := fs.String("listen", "127.0.0.1:8787", "the address to listen on")
-	if !parse(ctx, log, fs, args, "dir", "sdk", "version", "proto-commit", "run-id") {
+	if !parse(ctx, log, fs, args, "dir", "sdk", "version", "proto-commit", "run-id", "mode") {
+		return exitUsage
+	}
+	erase, err := verify.Erases(*mode)
+	if err != nil {
+		log.ErrorContext(ctx, "sdkcheck proxy", slogx.Error(err))
 		return exitUsage
 	}
 	k, ok := keys(ctx, log, getenv)
@@ -166,6 +174,7 @@ func runProxy(ctx context.Context, log *slog.Logger, args []string, getenv func(
 		ProtoCommit: *protoCommit,
 		RunID:       *runID,
 		Keys:        k,
+		Erase:       erase,
 	})
 	if err != nil {
 		log.ErrorContext(ctx, "sdkcheck proxy: start", slogx.Error(err))

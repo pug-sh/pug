@@ -3,6 +3,8 @@ package proxy_test
 import (
 	"bytes"
 	"compress/gzip"
+	"encoding/json"
+	"errors"
 	"io"
 	"maps"
 	"net/http"
@@ -48,8 +50,15 @@ func (s *seen) only(t *testing.T) (*http.Request, []byte) {
 	return s.reqs[0], s.body[0]
 }
 
-// start runs answer as the upstream and a proxy in front of it.
+// start runs answer as the upstream and a proxy in front of it, for a main run, which erases
+// nothing.
 func start(t *testing.T, answer http.HandlerFunc) (*proxy.Proxy, *httptest.Server, *seen, string) {
+	t.Helper()
+	return startRun(t, false, answer)
+}
+
+// startRun is start for a run that erases, as a release or backfill run does, or doesn't.
+func startRun(t *testing.T, erase bool, answer http.HandlerFunc) (*proxy.Proxy, *httptest.Server, *seen, string) {
 	t.Helper()
 	s := &seen{}
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -67,7 +76,8 @@ func start(t *testing.T, answer http.HandlerFunc) (*proxy.Proxy, *httptest.Serve
 	}
 	p, err := proxy.New(proxy.Config{
 		Upstream: u, SDK: "sdk-go", Version: "0.1.0", ProtoCommit: "432c927e", RunID: "sdkcheck-0123456789abcdef",
-		Keys: capture.Keys{Public: publicKey, Private: privateKey},
+		Keys:  capture.Keys{Public: publicKey, Private: privateKey},
+		Erase: erase,
 	})
 	if err != nil {
 		t.Fatalf("New: %v", err)
@@ -189,6 +199,36 @@ func TestProxyRedactsKeys(t *testing.T) {
 	req := p.Capture(time.Now()).Exchanges[0].Request
 	if req.Header.Get("X-Api-Key") != "{{public_key}}" || req.Query != "api_key={{private_key}}" {
 		t.Errorf("capture holds key %q and query %q, want placeholders", req.Header.Get("X-Api-Key"), req.Query)
+	}
+}
+
+// A query is recorded as it was sent, and the server decodes it before it reads the key, so a
+// client that escapes the key's _ still signs in. The proxy can't redact that key, and the
+// directory check before a capture is kept must find it.
+func TestProxyKeepsAnEncodedKeyOutOfAKeptCapture(t *testing.T) {
+	p, front, s, _ := start(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/proto")
+	})
+	encoded := strings.Replace(privateKey, "_", "%5F", 1)
+	send(t, front, http.MethodPost, "/sdk.events.v1.EventsService/BatchCreate?api_key="+encoded,
+		http.Header{"Content-Type": {"application/proto"}}, nil)
+
+	if up, _ := s.only(t); up.URL.Query().Get("api_key") != privateKey {
+		t.Fatalf("upstream read api_key %q, want the key", up.URL.Query().Get("api_key"))
+	}
+	dir := t.TempDir()
+	if err := p.Capture(time.Now()).Write(dir); err != nil {
+		t.Fatal(err)
+	}
+	found, deleted, err := capture.Scrub(dir, capture.KeyPatterns(capture.Keys{Public: publicKey, Private: privateKey}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !errors.Is(found, capture.ErrKey) || !strings.Contains(found.Error(), "exchange 0 request query") {
+		t.Errorf("Scrub found %v, want the key in exchange 0's query", found)
+	}
+	if !slices.Equal(deleted, []string{"capture.json"}) {
+		t.Errorf("Scrub deleted %q, want capture.json", deleted)
 	}
 }
 
@@ -381,6 +421,84 @@ func TestProxyRecordsAnUnreachableUpstream(t *testing.T) {
 	c := p.Capture(time.Now())
 	if len(c.Exchanges) != 1 || c.Exchanges[0].Response.Status != http.StatusBadGateway || c.Exchanges[0].Response.Code != "unavailable" {
 		t.Fatalf("capture = %+v, want one exchange answered 502 unavailable", c.Exchanges)
+	}
+}
+
+func upstreamCount(s *seen) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.reqs)
+}
+
+// Each erasure runs mutations on hosted's ClickHouse, and a main run reruns on every push, so in
+// a main run the proxy answers the two erasure procedures itself, with the Connect error the SDK
+// then sees, and records that answer as the exchange.
+func TestProxyRefusesErasureInAMainRun(t *testing.T) {
+	for _, path := range []string{
+		"/shared.profiles.v1.ProfilesService/Delete",
+		"/shared.profiles.v1.ProfilesService/DeleteDataSubject",
+	} {
+		t.Run(path, func(t *testing.T) {
+			p, front, s, _ := start(t, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
+			body := []byte(`{"externalId":"sdkcheck-0123456789abcdef-erase"}`)
+			resp, got := send(t, front, http.MethodPost, path,
+				http.Header{"Content-Type": {"application/json"}, "X-Api-Key": {privateKey}}, body)
+			if resp.StatusCode != http.StatusForbidden || resp.Header.Get("Content-Type") != "application/json" {
+				t.Errorf("client got %d %s, want 403 application/json", resp.StatusCode, resp.Header.Get("Content-Type"))
+			}
+			var e struct{ Code, Message string }
+			if err := json.Unmarshal(got, &e); err != nil || e.Code != "permission_denied" || !strings.Contains(e.Message, "release and backfill") {
+				t.Errorf("client got %s, want a Connect permission_denied that names release and backfill runs", got)
+			}
+			if n := upstreamCount(s); n != 0 {
+				t.Errorf("upstream saw %d requests, want none", n)
+			}
+			c := p.Capture(time.Now())
+			if len(c.Exchanges) != 1 {
+				t.Fatalf("captured %d exchanges, want 1", len(c.Exchanges))
+			}
+			ex := c.Exchanges[0]
+			if ex.Request.Path != path || !bytes.Equal(ex.Request.Body, body) {
+				t.Errorf("captured request %s %q, want %s %q", ex.Request.Path, ex.Request.Body, path, body)
+			}
+			if ex.Response.Status != http.StatusForbidden || ex.Response.Code != "permission_denied" || !bytes.Equal(ex.Response.Body, got) {
+				t.Errorf("captured answer %d %s %q, want the 403 permission_denied the client got", ex.Response.Status, ex.Response.Code, ex.Response.Body)
+			}
+		})
+	}
+}
+
+func TestProxyForwardsErasureInAReleaseRun(t *testing.T) {
+	const path = "/shared.profiles.v1.ProfilesService/DeleteDataSubject"
+	_, front, s, _ := startRun(t, true, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"requestId":"r1"}`)
+	})
+	resp, _ := send(t, front, http.MethodPost, path, http.Header{"Content-Type": {"application/json"}}, []byte(`{"externalId":"x"}`))
+	if resp.StatusCode != http.StatusOK {
+		t.Errorf("client got %d, want upstream's 200", resp.StatusCode)
+	}
+	if r, _ := s.only(t); r.URL.Path != path {
+		t.Errorf("upstream saw %s, want %s", r.URL.Path, path)
+	}
+}
+
+// Only those two procedures, matched whole: another service's Delete goes upstream in a main run.
+func TestProxyForwardsOtherDeletesInAMainRun(t *testing.T) {
+	for _, path := range []string{
+		"/dashboard.projects.v1.ProjectsService/Delete",
+		"/shared.profiles.v1.ProfilesService/GetDeletionRequest",
+	} {
+		t.Run(path, func(t *testing.T) {
+			_, front, s, _ := start(t, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
+			resp, _ := send(t, front, http.MethodPost, path, http.Header{"Content-Type": {"application/json"}}, []byte(`{}`))
+			if resp.StatusCode != http.StatusOK {
+				t.Errorf("client got %d, want upstream's 200", resp.StatusCode)
+			}
+			if r, _ := s.only(t); r.URL.Path != path {
+				t.Errorf("upstream saw %s, want %s", r.URL.Path, path)
+			}
+		})
 	}
 }
 

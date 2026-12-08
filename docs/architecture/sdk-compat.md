@@ -23,7 +23,8 @@ An SDK repository's workflow runs three steps:
    `127.0.0.1:8787`, pointed at hosted. It exports `PUG_CHECK_BASE_URL` (the proxy) and
    `PUG_CHECK_RUN_ID` to the job.
 2. **The SDK's check script**, against `PUG_CHECK_BASE_URL`. The proxy forwards each request to
-   hosted and records it with its answer.
+   hosted, except a main run's erasures, which it answers itself, and records each request with
+   its answer.
 3. **`pug-sh/pug/.github/actions/sdk-check-finish`.** It stops the proxy, which writes
    `capture.json`, builds the SDK's protos from the BSR at its `PROTO_COMMIT`, verifies the
    capture, scrubs the directory of any key, and keeps it as a workflow artifact.
@@ -39,13 +40,14 @@ is `sdk-check-<sdk>-<run ID>-<run attempt>`.
 | start | `sdk` | the SDK's repository name, such as `sdk-go` |
 | start | `version` | the version under check, with or without its leading v |
 | start | `proto-commit` | the BSR commit of pug's protos the SDK is generated from, its `PROTO_COMMIT` |
+| start | `mode` | `main` for a push to main or a same-repository pull request, `release` before a publish, `backfill` for a release captured later |
 | start | `upstream` | where the proxy forwards to; `https://api.pugs.dev` |
 | start | `listen` | where the proxy listens; `127.0.0.1:8787` |
-| finish | `sdk`, `version`, `proto-commit` | as for start |
-| finish | `mode` | `main` for a push to main or a same-repository pull request, `release` before a publish, `backfill` for a release captured later |
+| finish | `sdk`, `version`, `proto-commit`, `mode` | as for start |
 
 start's outputs are `base-url`, `run-id` and `dir`, the capture directory
-(`$RUNNER_TEMP/sdk-check`).
+(`$RUNNER_TEMP/sdk-check`). It exports `PUG_CHECK_BASE_URL`, `PUG_CHECK_RUN_ID` and
+`PUG_CHECK_MODE` to the steps after it.
 
 ```yaml
 jobs:
@@ -61,12 +63,11 @@ jobs:
           sdk: sdk-go
           version: v0.0.3
           proto-commit: 8b5d0680b10c4693b4d9d15d3dbfc663
+          mode: main
       - uses: actions/setup-go@<commit> # vN
         with:
           go-version-file: go.mod
       - run: go -C check run .
-        env:
-          PUG_CHECK_MODE: main
       - if: ${{ !cancelled() }}
         uses: pug-sh/pug/.github/actions/sdk-check-finish@<commit> # vX.Y.Z
         with:
@@ -83,7 +84,11 @@ jobs:
 - **Run the finish action on `!cancelled()`.** A failed script then still gets its report and a
   scrubbed capture. The naming step reads `job.status`, which covers the steps before the
   action, so such a run's artifact is never named `sdk-capture-*`.
-- **`PUG_CHECK_MODE` and `mode` agree.** Only release and backfill runs may erase.
+- **Give both actions the same `mode`, and leave `PUG_CHECK_MODE` to start.** Only release and
+  backfill runs may erase. In a main run the proxy answers the profiles service's `Delete` and
+  `DeleteDataSubject` itself, with `permission_denied` (HTTP 403), and forwards nothing. The
+  check then fails, since its exchange failed and a main run asked to erase. A mode that differs
+  between the actions fails the check the same way.
 - **Pin both actions to a commit** with the release tag in a comment, as with any action.
 
 ## The check script
@@ -97,7 +102,7 @@ would. It reads:
 | `PUG_CHECK_PUBLIC_KEY` | the CI project's public key |
 | `PUG_CHECK_PRIVATE_KEY` | its private key |
 | `PUG_CHECK_RUN_ID` | the run ID |
-| `PUG_CHECK_MODE` | `main`, `release` or `backfill` |
+| `PUG_CHECK_MODE` | `main`, `release` or `backfill`, start's `mode` |
 
 What it must do:
 
@@ -118,7 +123,7 @@ What it must do:
 - **Server SDKs read.** Call every read method at least once, filtered to the run where the
   method allows. Paginate only a run-filtered read, with a page size smaller than what the run
   wrote. Erase `<run>-erase` only when `PUG_CHECK_MODE` is `release` or `backfill`: each erasure
-  runs mutations on hosted's ClickHouse.
+  runs mutations on hosted's ClickHouse, and the proxy of a main run refuses one.
 - **Finish.** Flush, shut down, and exit non-zero if the SDK logged any error or warning other
   than the refused event's.
 
@@ -132,7 +137,7 @@ What it must do:
    `--timeout` (3m): every accepted event with its kind, distinct ID and each property the script
    set, every identify's traits on its profile, and every erased profile gone. Every read passes
    `include_bots: true`, since hosted tags some of the checks' traffic as bots.
-3. A main run erased nothing.
+3. A main run asked to erase nothing, whether or not its proxy let the request through.
 4. The directory holds no key and is under 1 MiB.
 
 The read-back goes to the server the capture was made against, its `server.url`, unless
@@ -164,12 +169,19 @@ A capture is a directory of three files:
 
 CORS preflights are exchanges too.
 
+**Streams.** The proxy reads each answer whole before handing it on, so the SDK gets a
+server-streaming answer all at once, after the stream has ended. A check script's streams end,
+so this changes when their messages arrive, not what they are.
+
 **Keys.** The proxy replaces the CI project's two keys in each request's header values and
-query with `{{public_key}}` and `{{private_key}}`. Nothing else is redacted. A key anywhere else,
-such as a path, a body or an answer, fails verify, and `sdkcheck scrub` then deletes
-`capture.json` and `readable.json`, the two files an exchange can put it in. The finish action
-runs the scrub whatever happened before it and keeps the directory only when the scrub
-succeeded, so a run whose scrub couldn't run keeps nothing. A file the scrub can't read, or a
+query with `{{public_key}}` and `{{private_key}}`, as written. A key the query carries
+percent-encoded, as `prv%5F...`, which the server decodes before it reads it, stays, and so does
+a key anywhere else, such as a path, a body or an answer. Either fails verify, and
+`sdkcheck scrub` then deletes `capture.json` and `readable.json`, the two files an exchange can
+put it in. The finish action runs the scrub whatever happened before it and keeps the directory
+only when the scrub succeeded, so a run whose scrub couldn't run keeps nothing. A proxy the stop
+step didn't see exit, as when a cancellation cut that step short, is killed before the scrub
+looks, since it writes the capture when it ends. A file the scrub can't read, or a
 `capture.json` it can't load, counts as holding a key.
 
 **Size.** The directory stays under 1 MiB. Bodies are never trimmed, since the replay sends the
@@ -191,7 +203,8 @@ proxy, the script and verify against `PUG_CHECK_UPSTREAM`. By hand, from pug:
 go build -o bin/sdkcheck ./cmd/sdkcheck
 run=$(bin/sdkcheck runid)
 bin/sdkcheck proxy --dir /tmp/sdk-check --sdk sdk-go --version 0.0.3 \
-  --proto-commit 8b5d0680b10c4693b4d9d15d3dbfc663 --run-id "$run" --upstream "$PUG_CHECK_UPSTREAM" &
+  --proto-commit 8b5d0680b10c4693b4d9d15d3dbfc663 --run-id "$run" --mode main \
+  --upstream "$PUG_CHECK_UPSTREAM" &
 # run the SDK's script with PUG_CHECK_BASE_URL=http://127.0.0.1:8787, PUG_CHECK_RUN_ID="$run"
 # and PUG_CHECK_MODE=main, then stop the proxy, which writes the capture as it exits:
 kill %1 && wait
@@ -216,12 +229,18 @@ code. The finish action prints the proxy's log in its first step, and the artifa
 - **`event N refused: ...`** or **`identify N refused: ...`.** A batch's answer listed an item
   invalid that the script didn't mark refused.
 - **`the refused event was accepted`.** Hosted took what it should have refused.
-- **`the answer counts ...`** or **`dropped without being listed invalid`.** An answer's counts
-  don't add up to what was sent.
+- **`the refused event wasn't listed invalid`.** Hosted also dropped an event it didn't list, so
+  the refusal went unchecked. Hosted lists an event that breaks a rule before anything else can
+  drop it, so the drop is never taken for the refusal.
+- **`dropped without being listed invalid`.** Hosted dropped an event for a reason of its own,
+  such as `salt_unavailable`; the problem names each reason.
+- **`the answer counts ...`.** An answer's counts don't add up to what was sent.
 - **`not readable after 3m0s`.** Accepted, but never readable through the read API: ingestion is
   behind, or the data went somewhere the read-back doesn't look.
 - **`properties["k"]: sent X, read back Y`.** A value changed between the SDK and the read API.
-- **`a main run erased ...`.** Erasure belongs in release and backfill runs.
+- **`a main run asked to erase, at exchange N`.** Erasure belongs in release and backfill runs.
+  When the proxy answered it, the exchange also failed with `permission_denied` (HTTP 403); when
+  start was given another mode, it went through to hosted.
 - **`Cloudflare challenged the runner ...`.** Hosted's Cloudflare blocked the runner; no SDK is
   at fault.
 - **`capture.json: exchange N request body holds an API key`.** The SDK sent a key outside the
