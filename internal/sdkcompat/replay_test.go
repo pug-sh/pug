@@ -1,0 +1,363 @@
+package sdkcompat
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"google.golang.org/protobuf/reflect/protoreflect"
+
+	"github.com/pug-sh/pug/internal/sdkcompat/capture"
+	"github.com/pug-sh/pug/internal/sdkcompat/compare"
+	"github.com/pug-sh/pug/internal/sdkcompat/expect"
+	"github.com/pug-sh/pug/internal/sdkcompat/minted"
+	"github.com/pug-sh/pug/internal/sdkcompat/patch"
+	"github.com/pug-sh/pug/internal/sdkcompat/protoset"
+	"github.com/pug-sh/pug/internal/sdkcompat/readback"
+)
+
+// Variables, so a test of a replay whose stores never settle needn't wait them out.
+var (
+	// settleLimit is how long the replay waits, before a read, for the stores to show what the
+	// exchanges before it wrote. A read that goes ahead unsettled says what it missed.
+	settleLimit = 30 * time.Second
+	// readBackLimit is how long the read-back after the last exchange waits for the stores.
+	readBackLimit = time.Minute
+)
+
+// refreshedViews are the refreshable views a read answers from, which refresh every five
+// minutes on their own: the property keys GetFilterSchema lists. The profile view rebuilds from
+// every profile, the run's included. The event view takes only five-minute buckets that closed 5
+// to 15 minutes before, so it adds a replayed event's keys only when the event occurred that long
+// before the capture stopped.
+var refreshedViews = []string{"property_keys_event_buckets_mv", "property_keys_profile_current_mv"}
+
+// replay is one replay of a capture against a stack.
+type replay struct {
+	c        *capture.Capture
+	reg      *protoset.Registry
+	out      expect.Outcome
+	values   []minted.Value // what hosted minted that a later request sends back
+	baseURL  string
+	keys     capture.Keys
+	stores   readback.Stores
+	client   *http.Client
+	run      compare.Run
+	swap     map[string]string // a value hosted minted -> the one the stack minted in its place
+	problems []string
+}
+
+// replayCapture replays the capture in dir against st, in a project of its own, and returns each
+// way the stack answered or stored worse than hosted did, naming the SDK release and where, with
+// a link to the SDK's row on the compatibility page. An error means the replay itself broke. A
+// capture that asserts nothing is refused before st is used.
+func replayCapture(t *testing.T, st *stack, dir string) ([]string, error) {
+	t.Helper()
+	c, err := capture.Load(dir)
+	if err != nil {
+		return nil, err
+	}
+	reg, err := protoset.Load(dir)
+	if err != nil {
+		return nil, err
+	}
+	// The outcome's own problems are hosted's, which verify reported when the capture was made.
+	// Only a capture that passed is imported, and a rule added since is no fault of the candidate.
+	out, err := expect.FromCapture(c, reg)
+	if err != nil {
+		return nil, err
+	}
+	r := &replay{c: c, reg: reg, out: out, swap: map[string]string{}}
+	if len(out.Accepted) == 0 {
+		r.problem("the capture asserts nothing: hosted accepted none of its events")
+		return r.problems, nil
+	}
+	if r.values, err = minted.Find(c, reg); err != nil {
+		return nil, err
+	}
+	p := st.newProject(t)
+	r.baseURL = st.BaseURL
+	r.keys = capture.Keys{Public: p.PublicKey, Private: p.PrivateKey}
+	r.stores = readback.Stores{CH: st.CH.Conn, ProjectID: p.ID}
+	r.run = compare.Run{
+		ID:           c.RunID,
+		Sent:         map[string]bool{},
+		PropertyKeys: propertyKeys(out),
+		Shift:        patch.ShiftFor(c.CapturedAt, time.Now()),
+	}
+	r.client = newClient()
+	defer r.client.CloseIdleConnections()
+
+	ctx := t.Context()
+	for i, ex := range c.Exchanges {
+		where := fmt.Sprintf("exchange %d (%s %s)", i, ex.Request.Method, ex.Request.Path)
+		if err := r.exchange(ctx, i, where); err != nil {
+			return nil, fmt.Errorf("%s %s, %s: %w", c.SDK, c.Version, where, err)
+		}
+	}
+	for _, problem := range readback.Check(ctx, r.stores, out, r.run.Shift, readBackLimit) {
+		r.problem(problem)
+	}
+	return r.problems, nil
+}
+
+// exchange sends exchange i as the SDK sent it, patched, holds the stack's answer to hosted's,
+// and keeps from it each value a later request sends back.
+func (r *replay) exchange(ctx context.Context, i int, where string) error {
+	req, m, err := r.prepare(i)
+	if err != nil {
+		return err
+	}
+	if strings.HasPrefix(req.Path, "/shared.") {
+		if err := r.settle(ctx, i-1); err != nil {
+			return err
+		}
+	}
+	got, err := r.send(ctx, req)
+	if err != nil {
+		return err
+	}
+	for _, problem := range compare.Exchange(m, r.reg, r.c.Exchanges[i], got, r.run) {
+		r.problem(where + ": " + problem)
+	}
+	r.resolve(i, m, got, where)
+	return nil
+}
+
+// prepare fills exchange i's request with the replay's keys and patches it, and adds the strings
+// it now carries to those the run sent. A path the capture's protos don't describe goes as
+// captured, with no method: its answer is held to hosted's code alone.
+func (r *replay) prepare(i int) (capture.Request, protoreflect.MethodDescriptor, error) {
+	req := capture.Fill(r.c.Exchanges[i].Request, r.keys)
+	m, err := r.reg.Method(req.Path)
+	if err != nil {
+		return req, nil, nil
+	}
+	if req, err = patch.Request(req, m, patch.Patches{Shift: r.run.Shift, Strings: r.swap}); err != nil {
+		return req, nil, err
+	}
+	msgs, err := r.reg.Request(m, req)
+	if err != nil {
+		return req, nil, err
+	}
+	for _, msg := range msgs {
+		addStrings(r.run.Sent, msg)
+	}
+	return req, m, nil
+}
+
+// settle waits, up to settleLimit, for the stores to show what the exchanges up to upTo wrote,
+// then refreshes the views a read answers from.
+func (r *replay) settle(ctx context.Context, upTo int) error {
+	deadline := time.Now().Add(settleLimit)
+	for {
+		ok, err := readback.Settled(ctx, r.stores, r.out, upTo)
+		if err != nil {
+			return fmt.Errorf("wait for the stores: %w", err)
+		}
+		if ok || time.Now().After(deadline) {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			return context.Cause(ctx)
+		case <-time.After(500 * time.Millisecond):
+		}
+	}
+	for _, view := range refreshedViews {
+		for _, query := range []string{"system refresh view ", "system wait view "} {
+			if err := r.stores.CH.Exec(ctx, query+view); err != nil {
+				return fmt.Errorf("refresh %s: %w", view, err)
+			}
+		}
+	}
+	return nil
+}
+
+// newClient returns what a replay sends with. It follows no redirect, which the SDK may not
+// either, and with compression off it adds no Accept-Encoding of its own and keeps an answer's
+// body as the stack encoded it, as the proxy kept hosted's.
+func newClient() *http.Client {
+	return &http.Client{
+		Transport:     &http.Transport{DisableCompression: true},
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+}
+
+// send sends req to the stack and returns its answer.
+func (r *replay) send(ctx context.Context, req capture.Request) (capture.Response, error) {
+	url := r.baseURL + req.Path
+	if req.Query != "" {
+		url += "?" + req.Query
+	}
+	hr, err := http.NewRequestWithContext(ctx, req.Method, url, bytes.NewReader(req.Body))
+	if err != nil {
+		return capture.Response{}, err
+	}
+	header := req.Header.Clone()
+	if header == nil {
+		header = http.Header{}
+	}
+	if _, ok := header["User-Agent"]; !ok {
+		header["User-Agent"] = []string{""} // or Go sends its own
+	}
+	hr.Header = header
+	resp, err := r.client.Do(hr)
+	if err != nil {
+		return capture.Response{}, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return capture.Response{}, err
+	}
+	return capture.Response{
+		Status: resp.StatusCode,
+		Code:   capture.Code(resp.StatusCode, resp.Header, body),
+		Header: resp.Header,
+		Body:   body,
+	}, nil
+}
+
+// resolve finds, in the stack's answer to exchange i, each value hosted minted in its answer that
+// a later request sends back. One it can't find is a problem: the later request then sends
+// hosted's value, which this stack never minted.
+func (r *replay) resolve(i int, m protoreflect.MethodDescriptor, got capture.Response, where string) {
+	if m == nil {
+		return // minted.Find skips an exchange the capture's protos don't describe
+	}
+	// An answer that doesn't decode resolves nothing, and compare.Exchange has said why.
+	answer, _ := r.reg.Response(m, got)
+	for _, v := range r.values {
+		if v.Exchange != i {
+			continue
+		}
+		if s, ok := minted.Resolve(v, answer); ok {
+			r.swap[v.Captured] = s
+			continue
+		}
+		r.problem(fmt.Sprintf("%s: hosted answered %q, which a later request sends back; the candidate answered none in its place",
+			where, v.Captured))
+	}
+}
+
+// problem records p, which says where it is, as the release check reports it.
+func (r *replay) problem(p string) {
+	r.problems = append(r.problems, fmt.Sprintf("%s %s, %s\n  https://compat.pugs.dev/#%s", r.c.SDK, r.c.Version, p, r.c.SDK))
+}
+
+// propertyKeys is every key the capture's accepted events set as a property and its identifies
+// set as a trait. A read answers each as a Struct entry, which compare holds to hosted's.
+func propertyKeys(o expect.Outcome) map[string]bool {
+	keys := map[string]bool{}
+	for _, e := range o.Accepted {
+		for _, name := range []protoreflect.Name{"auto_properties", "custom_properties"} {
+			fd := e.Msg.Descriptor().Fields().ByName(name)
+			if fd == nil {
+				continue
+			}
+			e.Msg.Get(fd).Map().Range(func(k protoreflect.MapKey, _ protoreflect.Value) bool {
+				keys[k.String()] = true
+				return true
+			})
+		}
+	}
+	for _, id := range o.Identified {
+		for k := range id.Traits.GetFields() {
+			keys[k] = true
+		}
+	}
+	return keys
+}
+
+// addStrings adds to sent every string, and every string map key, that m holds.
+func addStrings(sent map[string]bool, m protoreflect.Message) {
+	m.Range(func(fd protoreflect.FieldDescriptor, v protoreflect.Value) bool {
+		switch {
+		case fd.IsMap():
+			v.Map().Range(func(k protoreflect.MapKey, mv protoreflect.Value) bool {
+				if fd.MapKey().Kind() == protoreflect.StringKind {
+					sent[k.String()] = true
+				}
+				addString(sent, fd.MapValue(), mv)
+				return true
+			})
+		case fd.IsList():
+			for i := range v.List().Len() {
+				addString(sent, fd, v.List().Get(i))
+			}
+		default:
+			addString(sent, fd, v)
+		}
+		return true
+	})
+}
+
+// addString adds v, a value of a field fd describes, to sent: a string itself, and a message's
+// strings.
+func addString(sent map[string]bool, fd protoreflect.FieldDescriptor, v protoreflect.Value) {
+	switch {
+	case fd.Message() != nil:
+		addStrings(sent, v.Message())
+	case fd.Kind() == protoreflect.StringKind:
+		sent[v.String()] = true
+	}
+}
+
+// The replay sends a request as the SDK sent it, adding no header of its own, and returns the
+// stack's answer as it came: a redirect not followed, the body as encoded.
+func TestReplaySendsAsCaptured(t *testing.T) {
+	type arrival struct {
+		method, path, query string
+		header              http.Header
+		body                []byte
+	}
+	arrived := make(chan arrival, 16) // a client that follows redirects gives up after 10
+	answer := gzipBytes(t, []byte("moved"))
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		select {
+		case arrived <- arrival{r.Method, r.URL.Path, r.URL.RawQuery, r.Header.Clone(), body}:
+		default:
+		}
+		w.Header().Set("Content-Encoding", "gzip")
+		w.Header().Set("Location", "/elsewhere")
+		w.WriteHeader(http.StatusFound)
+		_, _ = w.Write(answer)
+	}))
+	defer srv.Close()
+	r := &replay{baseURL: srv.URL, client: newClient()}
+	defer r.client.CloseIdleConnections()
+
+	sent := capture.Request{Method: http.MethodPost, Path: "/sdk.events.v1.EventsService/BatchCreate", Query: "a=1",
+		Header: http.Header{"Content-Type": {"application/proto"}, "X-Api-Key": {"pub_key"}}, Body: []byte("sent")}
+	got, err := r.send(t.Context(), sent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len(arrived); n != 1 {
+		t.Fatalf("%d requests arrived, want 1: a redirect isn't followed", n)
+	}
+	a := <-arrived
+	if a.method != sent.Method || a.path != sent.Path || a.query != sent.Query || !bytes.Equal(a.body, sent.Body) {
+		t.Errorf("arrived as %s %s?%s %q, want %s %s?%s %q", a.method, a.path, a.query, a.body,
+			sent.Method, sent.Path, sent.Query, sent.Body)
+	}
+	for name, want := range map[string]string{
+		"Content-Type": "application/proto", "X-Api-Key": "pub_key", "Accept-Encoding": "", "User-Agent": "",
+	} {
+		if v := a.header.Get(name); v != want {
+			t.Errorf("arrived with %s %q, want %q", name, v, want)
+		}
+	}
+	if got.Status != http.StatusFound || got.Header.Get("Location") != "/elsewhere" ||
+		got.Header.Get("Content-Encoding") != "gzip" || !bytes.Equal(got.Body, answer) {
+		t.Errorf("answered %d %v %q, want 302 to /elsewhere with the gzip body as sent", got.Status, got.Header, got.Body)
+	}
+}
