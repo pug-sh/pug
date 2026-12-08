@@ -501,6 +501,7 @@ func echoing(t *testing.T) *url.URL {
 func TestProxyKeepsKeysOutOfAnUpstreamFailureLog(t *testing.T) {
 	const devKey = "prv_minted-by-a-dev-stack" // a run's key, though not shaped like one pug issues
 	const other = "prv_fedcba9876543210fedc"   // another project's, which only its shape gives away
+	const method = "pub_00112233445566778899"  // a key as the method: Go's server takes any token
 	encoded := strings.Replace(publicKey, "_", "%5F", 1)
 	for _, tc := range []struct {
 		name     string
@@ -519,17 +520,17 @@ func TestProxyKeepsKeysOutOfAnUpstreamFailureLog(t *testing.T) {
 			front := httptest.NewServer(p)
 			defer front.Close()
 
-			resp, _ := send(t, front, http.MethodPost, "/v1/"+devKey+"/"+other+"?api_key="+encoded, nil, []byte("x"))
+			resp, _ := send(t, front, method, "/v1/"+devKey+"/"+other+"?api_key="+encoded, nil, []byte("x"))
 			if resp.StatusCode != http.StatusBadGateway {
 				t.Fatalf("client got %d, want 502", resp.StatusCode)
 			}
 			got := log.String()
-			for _, key := range []string{publicKey, encoded, devKey, other} {
+			for _, key := range []string{publicKey, encoded, devKey, other, method} {
 				if strings.Contains(got, key) {
 					t.Errorf("the log holds the key %s:\n%s", key, got)
 				}
 			}
-			for _, part := range []string{"upstream request failed", "exchange=0", "/v1/[API key]/[API key]", tc.failure} {
+			for _, part := range []string{"upstream request failed", "exchange=0", `method="[API key]"`, "/v1/[API key]/[API key]", tc.failure} {
 				if !strings.Contains(got, part) {
 					t.Errorf("the log doesn't say %q:\n%s", part, got)
 				}
