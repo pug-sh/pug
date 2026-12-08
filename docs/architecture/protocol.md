@@ -64,6 +64,11 @@ Each package in the answer has one of four statuses:
 - `STATUS_REMOVED`: no longer served, so the SDK is behind. It holds, and says
   to upgrade the SDK.
 
+Any other status, `STATUS_UNSPECIFIED` included, holds too, with a message to
+upgrade the SDK: holding loses nothing, and running on a status the SDK can't
+read might. So a status added later holds every SDK release with Hello
+(section 5).
+
 A package missing from the list means the server is behind: a removed package
 keeps its entry forever, so a server that doesn't list a package is older than
 it. A server older than Hello answers Hello itself with `unimplemented` (HTTP
@@ -246,6 +251,14 @@ otelconnect's `rpc.service` attribute.
 configured for it. Left unmounted, Hello reports it as disabled, and both
 startup checks accept it (section 6). Hello says only what the server can serve;
 per-project switches stay in the package's own API.
+
+**Adding a status.** The four statuses are all that the SDK releases know.
+Every SDK release with Hello holds a package whose status it doesn't know, so a
+status added later holds that package in every one of them, until each SDK
+ships a release that knows it. The release check is meant to stop such a server
+before it ships: its replay half (`docs/architecture/sdk-compat.md`, built
+next) passes a captured Hello only when each package the SDK requires is served
+or deprecated at the minor it needs or higher.
 
 **Removing.** Removing a major is a decision, never a side effect of deleting
 files. Its protos stay, frozen, because buf's FILE breaking rules forbid
