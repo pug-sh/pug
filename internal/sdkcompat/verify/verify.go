@@ -137,6 +137,7 @@ func (r *Report) check(ctx context.Context, opt Options, c *capture.Capture) err
 		return err
 	}
 	r.Problems = append(r.Problems, out.Problems...)
+	r.Notes = append(r.Notes, out.Notes...)
 	if len(out.Accepted) == 0 {
 		r.problem("the capture holds no accepted event, so the check shows nothing reads back")
 	}

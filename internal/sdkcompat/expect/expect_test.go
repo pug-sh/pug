@@ -14,6 +14,7 @@ import (
 	"github.com/pug-sh/pug/internal/sdkcompat/capture"
 	"github.com/pug-sh/pug/internal/sdkcompat/expect"
 	"github.com/pug-sh/pug/internal/sdkcompat/protoset"
+	"google.golang.org/protobuf/types/descriptorpb"
 )
 
 const (
@@ -26,13 +27,40 @@ const (
 	deleteDataSubject = "/shared.profiles.v1.ProfilesService/DeleteDataSubject"
 )
 
-func registry(t *testing.T) *protoset.Registry {
-	t.Helper()
-	r, err := protoset.NewRegistry(protoset.FromFiles(
+// descriptors describe what the tests' SDK sends.
+func descriptors() *descriptorpb.FileDescriptorSet {
+	return protoset.FromFiles(
 		eventsv1.File_sdk_events_v1_events_proto,
 		sdkprofilesv1.File_sdk_profiles_v1_profiles_proto,
 		profilesv1.File_shared_profiles_v1_profiles_proto,
-	))
+	)
+}
+
+func registry(t *testing.T) *protoset.Registry {
+	t.Helper()
+	r, err := protoset.NewRegistry(descriptors())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+// predating is registry, but with BatchCreateResponse as an SDK vendored it before the answer
+// gained invalid_events (sdk-browser before 0.1.8): read with it, an answer can't name a refused
+// event, though the server lists it.
+func predating(t *testing.T) *protoset.Registry {
+	t.Helper()
+	set := descriptors()
+	for _, f := range set.GetFile() {
+		for _, m := range f.GetMessageType() {
+			if f.GetPackage() == "sdk.events.v1" && m.GetName() == "BatchCreateResponse" {
+				m.Field = slices.DeleteFunc(m.Field, func(fd *descriptorpb.FieldDescriptorProto) bool {
+					return fd.GetName() == "invalid_events"
+				})
+			}
+		}
+	}
+	r, err := protoset.NewRegistry(set)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,11 +152,17 @@ func wantProblems(t *testing.T, got, want []string) {
 
 func TestRefusedAccounting(t *testing.T) {
 	where := "exchange 0 (POST " + batchCreate + "): "
+	// What the server answers a batch whose event 2 broke a rule. An SDK whose protos predate
+	// invalid_events reads it without the listing.
+	const listedAnswer = `{"accepted":2,"dropped":1,"droppedByReason":{"invalid_event":1},` +
+		`"invalidEvents":[{"index":2,"violations":["event.kind: does not match regex pattern"]}]}`
 	for _, tc := range []struct {
 		name, answer string
 		marked       []int // the batch's refused events; event 2 when nil
+		predates     bool  // the capture's protos predate invalid_events
 		accepted     []int
 		problems     []string
+		notes        []string
 	}{
 		{
 			name: "refused as invalid",
@@ -192,13 +226,62 @@ func TestRefusedAccounting(t *testing.T) {
 			accepted: []int{0, 1},
 			problems: []string{where + "the answer counts 1 accepted and 1 dropped of 3 events"},
 		},
+		{
+			// Only the count says an event was refused: the marked one is taken to be it, and the
+			// read-back of the accepted events shows whether another was dropped in its place.
+			name:     "refused, by protos that predate invalid_events",
+			answer:   listedAnswer,
+			predates: true,
+			accepted: []int{0, 1},
+			notes: []string{where + "the capture's protos predate invalid_events, so only the count shows " +
+				"the refused event (event 2) was dropped, and reading back the other events confirms it"},
+		},
+		{
+			name:     "several refused, by protos that predate invalid_events",
+			answer:   `{"accepted":1,"dropped":2,"droppedByReason":{"invalid_event":2}}`,
+			marked:   []int{0, 2},
+			predates: true,
+			accepted: []int{1},
+			notes: []string{where + "the capture's protos predate invalid_events, so only the count shows " +
+				"the 2 refused events (events 0, 2) were dropped, and reading back the other events confirms it"},
+		},
+		{
+			name:     "a drop for another reason, by protos that predate invalid_events",
+			answer:   `{"accepted":2,"dropped":1,"droppedByReason":{"salt_unavailable":1}}`,
+			predates: true,
+			accepted: []int{0, 1},
+			problems: []string{
+				where + "the refused event wasn't listed invalid (event 2)",
+				where + "1 event dropped without being listed invalid (dropped_by_reason: salt_unavailable=1)",
+			},
+		},
+		{
+			name: "more invalid than marked, by protos that predate invalid_events",
+			answer: `{"accepted":1,"dropped":2,"droppedByReason":{"invalid_event":2},"invalidEvents":[` +
+				`{"index":0,"violations":["event.kind: too long"]},{"index":2,"violations":["event.kind: too long"]}]}`,
+			predates: true,
+			accepted: []int{0, 1},
+			problems: []string{
+				where + "the refused event wasn't listed invalid (event 2)",
+				where + "2 events dropped without being listed invalid (dropped_by_reason: invalid_event=2)",
+			},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			marked := tc.marked
 			if marked == nil {
 				marked = []int{2}
 			}
-			o := outcome(t, post(batchCreate, batch(3, marked...), answer(tc.answer)))
+			reg := registry(t)
+			if tc.predates {
+				reg = predating(t)
+			}
+			o, err := expect.FromCapture(&capture.Capture{Exchanges: []capture.Exchange{
+				post(batchCreate, batch(3, marked...), answer(tc.answer)),
+			}}, reg)
+			if err != nil {
+				t.Fatal(err)
+			}
 			if got := indexes(t, o.Accepted, 0); !slices.Equal(got, tc.accepted) {
 				t.Errorf("accepted events %v, want %v", got, tc.accepted)
 			}
@@ -206,6 +289,9 @@ func TestRefusedAccounting(t *testing.T) {
 				t.Errorf("refused events %v, want %v", got, marked)
 			}
 			wantProblems(t, o.Problems, tc.problems)
+			if !slices.Equal(o.Notes, tc.notes) {
+				t.Errorf("notes:\n got %q\nwant %q", o.Notes, tc.notes)
+			}
 		})
 	}
 }

@@ -29,6 +29,9 @@ const (
 
 	profile protoreflect.FullName = "shared.profiles.v1.Profile"
 
+	// invalidReason is the drop reason of an event that broke a rule.
+	invalidReason = "invalid_event"
+
 	// MarkerKey is the custom property that marks the event a check sends to be refused, with
 	// the value MarkerRefused.
 	MarkerKey     = "sdkcheck_expect"
@@ -63,6 +66,7 @@ type Outcome struct {
 	// Problems break the rule that every request succeeds, except that the batch holding the
 	// refused event refuses exactly that event.
 	Problems []string
+	Notes    []string // what the answers couldn't show, and why
 }
 
 // ErasedIDs is every distinct ID whose events an erasure removes: each erased external ID, and
@@ -155,10 +159,19 @@ func (rd *reader) problem(format string, args ...any) {
 	rd.out.Problems = append(rd.out.Problems, rd.where+": "+fmt.Sprintf(format, args...))
 }
 
+func (rd *reader) note(format string, args ...any) {
+	rd.out.Notes = append(rd.out.Notes, rd.where+": "+fmt.Sprintf(format, args...))
+}
+
 // batch accounts for every event of a BatchCreate. invalid_events names each event that broke a
 // rule, and the server lists those before anything else can drop an event, so a refused event
 // must be listed. Any other drop, such as salt_unavailable, is only counted, and is a problem of
 // its own: hosted dropped an event for a reason the script didn't ask for.
+//
+// An SDK whose protos predate invalid_events can't read the listing, so its answer only counts
+// the refusals. Those drops are taken to be the refused events' when they are exactly as many,
+// every one for invalid_event; any other event dropped in place of one is then an accepted event
+// that doesn't read back.
 func (rd *reader) batch(req, resp protoreflect.Message) {
 	events := messages(req, "events")
 	invalid := map[int][]string{}
@@ -181,8 +194,17 @@ func (rd *reader) batch(req, resp protoreflect.Message) {
 	unlisted := dropped - len(invalid)
 	if unlisted < 0 || accepted+dropped != len(events) {
 		rd.problem("the answer counts %d accepted and %d dropped of %d events", accepted, dropped, len(events))
+	} else if ks := unlistedMarked(marked, invalid); !listsInvalid(resp) && len(ks) > 0 &&
+		unlisted == len(ks) && dropsFor(resp, invalidReason) == unlisted {
+		if len(ks) == 1 {
+			rd.note("the capture's protos predate invalid_events, so only the count shows the refused event (event %d) was dropped, "+
+				"and reading back the other events confirms it", ks[0])
+		} else {
+			rd.note("the capture's protos predate invalid_events, so only the count shows the %d refused events (events %s) were dropped, "+
+				"and reading back the other events confirms it", len(ks), join(ks))
+		}
 	} else {
-		if ks := unlistedMarked(marked, invalid); len(ks) > 0 {
+		if len(ks) > 0 {
 			// Unlisted, it was accepted, unless a drop the answer doesn't list took it.
 			fate := [2]string{"was accepted", "were accepted"}
 			if unlisted > 0 {
@@ -282,6 +304,25 @@ func unlistedMarked(marked map[int]bool, invalid map[int][]string) []int {
 		}
 	}
 	return out
+}
+
+// listsInvalid reports whether resp's descriptor has invalid_events, where the answer names
+// each event that broke a rule. SDKs vendored BatchCreateResponse without it until it was added.
+func listsInvalid(resp protoreflect.Message) bool {
+	return resp.Descriptor().Fields().ByName("invalid_events") != nil
+}
+
+// dropsFor is the count dropped_by_reason gives reason.
+func dropsFor(resp protoreflect.Message, reason string) int {
+	fd := resp.Descriptor().Fields().ByName("dropped_by_reason")
+	if fd == nil || !fd.IsMap() {
+		return 0
+	}
+	n := resp.Get(fd).Map().Get(protoreflect.ValueOfString(reason).MapKey())
+	if !n.IsValid() {
+		return 0
+	}
+	return int(n.Uint())
 }
 
 // reasons renders dropped_by_reason as sorted reason=count pairs.
