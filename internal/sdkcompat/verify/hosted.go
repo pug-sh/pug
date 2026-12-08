@@ -156,8 +156,8 @@ func eventChecks(out expect.Outcome, r *Report) []*eventCheck {
 
 func profileChecks(out expect.Outcome) []*profileCheck {
 	erased := map[string]bool{}
-	for _, id := range out.Erased {
-		erased[id] = true
+	for _, e := range out.Erased {
+		erased[e.ExternalID] = true
 	}
 	var checks []*profileCheck
 	byID := map[string]*profileCheck{}
@@ -184,11 +184,11 @@ func profileChecks(out expect.Outcome) []*profileCheck {
 		p.where = fmt.Sprintf("profile %q (identified by %s %s)", p.externalID,
 			plural(len(ex), "exchange", "exchanges"), strings.Join(ex, ", "))
 	}
-	for _, id := range out.Erased {
-		if erased[id] {
-			delete(erased, id) // once each
-			checks = append(checks, &profileCheck{externalID: id, erased: true,
-				where: fmt.Sprintf("profile %q, which the capture erased", id)})
+	for _, e := range out.Erased {
+		if erased[e.ExternalID] {
+			delete(erased, e.ExternalID) // once each
+			checks = append(checks, &profileCheck{externalID: e.ExternalID, erased: true,
+				where: fmt.Sprintf("profile %q, which the capture erased", e.ExternalID)})
 		}
 	}
 	return checks
@@ -377,7 +377,7 @@ func compareValue(pv protoreflect.Message, got *structpb.Value) (mismatch, skip 
 	case "timestamp_value":
 		t := timeOf(v.Message())
 		s, ok := got.GetKind().(*structpb.Value_StringValue)
-		sent, same = t.Format(time.RFC3339Nano), ok && sameInstant(t, s.StringValue)
+		sent, same = t.Format(time.RFC3339Nano), ok && expect.SameInstant(t, s.StringValue)
 	case "duration_value":
 		f := float64(integer(v.Message(), "seconds")) + float64(integer(v.Message(), "nanos"))/1e9 // as pug stores it
 		sent, same = number(f)+"s", isNumber(got, f)
@@ -395,56 +395,11 @@ func compareTraits(p *profileCheck, got *structpb.Struct) []string {
 	var out []string
 	stored := got.GetFields()
 	for _, k := range slices.Sorted(maps.Keys(p.traits)) {
-		if !sameValue(p.traits[k], stored[k]) {
+		if !expect.SameTrait(p.traits[k], stored[k]) {
 			out = append(out, fmt.Sprintf("%s: properties[%q]: sent %s, read back %s", p.where, k, show(p.traits[k]), show(stored[k])))
 		}
 	}
 	return out
-}
-
-// sameValue reports whether got shows a trait as sent: a number as the same number, a string as
-// the same string or the same RFC 3339 instant, and a struct as one holding the same fields. A
-// null trait may also be gone.
-func sameValue(sent, got *structpb.Value) bool {
-	switch s := sent.GetKind().(type) {
-	case *structpb.Value_NullValue:
-		_, null := got.GetKind().(*structpb.Value_NullValue)
-		return got == nil || null
-	case *structpb.Value_NumberValue:
-		return isNumber(got, s.NumberValue)
-	case *structpb.Value_StringValue:
-		g, ok := got.GetKind().(*structpb.Value_StringValue)
-		if !ok {
-			return false
-		}
-		t, err := time.Parse(time.RFC3339Nano, s.StringValue)
-		return g.StringValue == s.StringValue || err == nil && sameInstant(t, g.StringValue)
-	case *structpb.Value_BoolValue:
-		return isBool(got, s.BoolValue)
-	case *structpb.Value_StructValue:
-		g, ok := got.GetKind().(*structpb.Value_StructValue)
-		if !ok {
-			return false
-		}
-		for k, v := range s.StructValue.GetFields() {
-			if !sameValue(v, g.StructValue.GetFields()[k]) {
-				return false
-			}
-		}
-		return true
-	case *structpb.Value_ListValue:
-		g, ok := got.GetKind().(*structpb.Value_ListValue)
-		if !ok || len(g.ListValue.GetValues()) != len(s.ListValue.GetValues()) {
-			return false
-		}
-		for i, v := range s.ListValue.GetValues() {
-			if !sameValue(v, g.ListValue.GetValues()[i]) {
-				return false
-			}
-		}
-		return true
-	}
-	return false
 }
 
 func isString(v *structpb.Value, s string) bool {
@@ -460,22 +415,6 @@ func isNumber(v *structpb.Value, f float64) bool {
 func isBool(v *structpb.Value, b bool) bool {
 	g, ok := v.GetKind().(*structpb.Value_BoolValue)
 	return ok && g.BoolValue == b
-}
-
-// sameInstant reports whether s is an RFC 3339 time in the same millisecond as t.
-func sameInstant(t time.Time, s string) bool {
-	g, err := time.Parse(time.RFC3339Nano, s)
-	return err == nil && millis(t) == millis(g)
-}
-
-// millis is t in Unix milliseconds, truncated toward zero, as the ClickHouse driver stores a
-// DateTime64(3).
-func millis(t time.Time) int64 {
-	ms := t.UnixMilli() // rounds down
-	if t.Unix() < 0 && t.Nanosecond()%1e6 != 0 {
-		ms++
-	}
-	return ms
 }
 
 // show renders a read API value for a problem; none when there is no value.

@@ -48,12 +48,18 @@ type Identify struct {
 	Traits                  *structpb.Struct // nil when the identify set none
 }
 
+// Erasure is the profile a Delete or DeleteDataSubject at exchange Exchange erased.
+type Erasure struct {
+	Exchange   int
+	ExternalID string
+}
+
 // Outcome is what a capture should have left on the server.
 type Outcome struct {
 	Accepted   []Event    // every event whose batch answer accepted it
 	Refused    []Event    // events marked sdkcheck_expect=refused
 	Identified []Identify // in the order they were sent
-	Erased     []string   // external IDs of profiles a Delete or DeleteDataSubject erased
+	Erased     []Erasure  // in the order they were sent
 	// Problems break the rule that every request succeeds, except that the batch holding the
 	// refused event refuses exactly that event.
 	Problems []string
@@ -63,8 +69,8 @@ type Outcome struct {
 // each anonymous ID an identify merged into one, since erasure follows the profile's aliases.
 func (o Outcome) ErasedIDs() map[string]bool {
 	erased := make(map[string]bool, len(o.Erased))
-	for _, id := range o.Erased {
-		erased[id] = true
+	for _, e := range o.Erased {
+		erased[e.ExternalID] = true
 	}
 	ids := maps.Clone(erased)
 	for _, id := range o.Identified {
@@ -245,12 +251,12 @@ func (rd *reader) deleteProfile(req, _ protoreflect.Message) {
 	case externalID == "":
 		rd.problem("Delete names profile %q, which has no external ID, so its erasure can't be checked", id)
 	default:
-		rd.out.Erased = append(rd.out.Erased, externalID)
+		rd.out.Erased = append(rd.out.Erased, Erasure{rd.exchange, externalID})
 	}
 }
 
 func (rd *reader) deleteDataSubject(req, _ protoreflect.Message) {
-	rd.out.Erased = append(rd.out.Erased, text(req, "external_id"))
+	rd.out.Erased = append(rd.out.Erased, Erasure{rd.exchange, text(req, "external_id")})
 }
 
 // refusedMarker reports whether an event carries the marker for the event sent to be refused.

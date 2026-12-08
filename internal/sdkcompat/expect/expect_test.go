@@ -271,8 +271,10 @@ func TestErasedByID(t *testing.T) {
 		post(deleteProfile, `{"id":"anon-3"}`, ok),
 		post(identify, `{"externalId":"run-kept","anonymousId":"anon-2"}`, answer(`{}`)),
 	)
-	if want := []string{"run-erase", "run-listed", "run-gone"}; !slices.Equal(o.Erased, want) {
-		t.Errorf("erased %q, want %q", o.Erased, want)
+	// Each erasure keeps its exchange, so a replay knows which reads come after it.
+	want := []expect.Erasure{{Exchange: 4, ExternalID: "run-erase"}, {Exchange: 5, ExternalID: "run-listed"}, {Exchange: 6, ExternalID: "run-gone"}}
+	if !slices.Equal(o.Erased, want) {
+		t.Errorf("erased %+v, want %+v", o.Erased, want)
 	}
 	wantProblems(t, o.Problems, []string{
 		"exchange 1 (POST " + deleteProfile + "): Delete names profile \"p-listed\", which no earlier answer carried, so its erasure can't be checked",
