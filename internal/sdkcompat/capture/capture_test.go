@@ -256,6 +256,21 @@ func TestCheckDirFindsKeys(t *testing.T) {
 			},
 			want: []string{"exchange 1", "response header Content-Encoding", "response body", "unsupported content encoding"},
 		},
+		{
+			// The server decodes a query before it reads the key, so this one still signs in.
+			name: "percent-encoded query",
+			edit: func(t *testing.T, c *capture.Capture) {
+				c.Exchanges[0].Request.Query = "api_key=" + strings.Replace(publicKey, "_", "%5F", 1)
+			},
+			want: []string{"exchange 0", "request query", "percent-encoded"},
+		},
+		{
+			name: "query that can't be decoded",
+			edit: func(t *testing.T, c *capture.Capture) {
+				c.Exchanges[0].Request.Query = "api_key=%zz"
+			},
+			want: []string{"exchange 0", "request query", "can't be decoded"},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

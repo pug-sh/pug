@@ -174,14 +174,15 @@ server-streaming answer all at once, after the stream has ended. A check script'
 so this changes when their messages arrive, not what they are.
 
 **Keys.** The proxy replaces the CI project's two keys in each request's header values and
-query with `{{public_key}}` and `{{private_key}}`. Nothing else is redacted. A key anywhere else,
-such as a path, a body or an answer, fails verify, and `sdkcheck scrub` then deletes
-`capture.json` and `readable.json`, the two files an exchange can put it in. The finish action
-runs the scrub whatever happened before it and keeps the directory only when the scrub
-succeeded, so a run whose scrub couldn't run keeps nothing. A proxy the stop step didn't see
-exit, as when a cancellation cut that step short, is killed before the scrub looks, since it
-writes the capture when it ends. A file the scrub can't read, or a `capture.json` it can't load,
-counts as holding a key.
+query with `{{public_key}}` and `{{private_key}}`, as written. A key the query carries
+percent-encoded, as `prv%5F...`, which the server decodes before it reads it, stays, and so does
+a key anywhere else, such as a path, a body or an answer. Either fails verify, and
+`sdkcheck scrub` then deletes `capture.json` and `readable.json`, the two files an exchange can
+put it in. The finish action runs the scrub whatever happened before it and keeps the directory
+only when the scrub succeeded, so a run whose scrub couldn't run keeps nothing. A proxy the stop
+step didn't see exit, as when a cancellation cut that step short, is killed before the scrub
+looks, since it writes the capture when it ends. A file the scrub can't read, or a
+`capture.json` it can't load, counts as holding a key.
 
 **Size.** The directory stays under 1 MiB. Bodies are never trimmed, since the replay sends the
 SDK's exact bytes; the script keeps uploads small instead.

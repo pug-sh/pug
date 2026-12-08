@@ -14,6 +14,7 @@ import (
 	"io/fs"
 	"maps"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -202,12 +203,13 @@ func KeyPatterns(k Keys) []*regexp.Regexp {
 
 // CheckDir checks a capture directory before it is kept. Everything in it must stay under
 // MaxDirBytes, and nothing may match keyPatterns: no file's bytes, and no exchange's path,
-// query, header value or body, a body read after undoing its encoding and inside each
-// compressed stream frame. A body that can't be read that way fails the check too, and so do a
-// capture.json that can't be loaded and a file that can't be read, a link out of dir among them,
-// since git would keep the link rather than what it points at. Without capture.json there is no
-// exchange to scan, but every other file still is. The error names where a key is, never the
-// key, even where a problem repeats what it found, such as a path or an encoding it can't undo.
+// query, header value or body, a query read decoded too and a body after undoing its encoding
+// and inside each compressed stream frame. A query or body that can't be read that way fails
+// the check too, and so do a capture.json that can't be loaded and a file that can't be read, a
+// link out of dir among them, since git would keep the link rather than what it points at.
+// Without capture.json there is no exchange to scan, but every other file still is. The error
+// names where a key is, never the key, even where a problem repeats what it found, such as a
+// path or an encoding it can't undo.
 func CheckDir(dir string, keyPatterns []*regexp.Regexp) error {
 	problems := checkDir(dir, keyPatterns)
 	for i, p := range problems {
@@ -378,9 +380,7 @@ func scanExchanges(c *Capture, patterns []*regexp.Regexp) []error {
 		if matchAny(patterns, []byte(e.Request.Path)) {
 			problems = append(problems, fmt.Errorf("%s request path holds an API key", at))
 		}
-		if matchAny(patterns, []byte(e.Request.Query)) {
-			problems = append(problems, fmt.Errorf("%s request query holds an API key", at))
-		}
+		problems = append(problems, scanQuery(at, e.Request.Query, patterns)...)
 		problems = append(problems, scanHeader(at+" request", e.Request.Header, patterns)...)
 		problems = append(problems, scanHeader(at+" response", e.Response.Header, patterns)...)
 		if err := scanBody(e.Request.Header, e.Request.Body, patterns); err != nil {
@@ -391,6 +391,24 @@ func scanExchanges(c *Capture, patterns []*regexp.Regexp) []error {
 		}
 	}
 	return problems
+}
+
+// scanQuery scans a query as it was sent, and decoded, as the server reads it before it looks
+// for a key: a key whose _ a client escaped still signs in, and Redact, which replaces only the
+// key as written, leaves it. A query that can't be decoded can't be scanned as the server reads
+// it.
+func scanQuery(at, query string, patterns []*regexp.Regexp) []error {
+	if matchAny(patterns, []byte(query)) {
+		return []error{fmt.Errorf("%s request query holds an API key", at)}
+	}
+	decoded, err := url.QueryUnescape(query)
+	switch {
+	case err != nil:
+		return []error{fmt.Errorf("%s request query can't be decoded to be scanned for an API key", at)}
+	case matchAny(patterns, []byte(decoded)):
+		return []error{fmt.Errorf("%s request query holds a percent-encoded API key, which the proxy can't redact", at)}
+	}
+	return nil
 }
 
 func scanHeader(at string, h http.Header, patterns []*regexp.Regexp) []error {

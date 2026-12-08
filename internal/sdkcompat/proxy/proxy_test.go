@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"encoding/json"
+	"errors"
 	"io"
 	"maps"
 	"net/http"
@@ -198,6 +199,36 @@ func TestProxyRedactsKeys(t *testing.T) {
 	req := p.Capture(time.Now()).Exchanges[0].Request
 	if req.Header.Get("X-Api-Key") != "{{public_key}}" || req.Query != "api_key={{private_key}}" {
 		t.Errorf("capture holds key %q and query %q, want placeholders", req.Header.Get("X-Api-Key"), req.Query)
+	}
+}
+
+// A query is recorded as it was sent, and the server decodes it before it reads the key, so a
+// client that escapes the key's _ still signs in. The proxy can't redact that key, and the
+// directory check before a capture is kept must find it.
+func TestProxyKeepsAnEncodedKeyOutOfAKeptCapture(t *testing.T) {
+	p, front, s, _ := start(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/proto")
+	})
+	encoded := strings.Replace(privateKey, "_", "%5F", 1)
+	send(t, front, http.MethodPost, "/sdk.events.v1.EventsService/BatchCreate?api_key="+encoded,
+		http.Header{"Content-Type": {"application/proto"}}, nil)
+
+	if up, _ := s.only(t); up.URL.Query().Get("api_key") != privateKey {
+		t.Fatalf("upstream read api_key %q, want the key", up.URL.Query().Get("api_key"))
+	}
+	dir := t.TempDir()
+	if err := p.Capture(time.Now()).Write(dir); err != nil {
+		t.Fatal(err)
+	}
+	found, deleted, err := capture.Scrub(dir, capture.KeyPatterns(capture.Keys{Public: publicKey, Private: privateKey}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !errors.Is(found, capture.ErrKey) || !strings.Contains(found.Error(), "exchange 0 request query") {
+		t.Errorf("Scrub found %v, want the key in exchange 0's query", found)
+	}
+	if !slices.Equal(deleted, []string{"capture.json"}) {
+		t.Errorf("Scrub deleted %q, want capture.json", deleted)
 	}
 }
 
