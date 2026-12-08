@@ -224,12 +224,14 @@ func runStep(t *testing.T, step actionStep, env ...string) ([]byte, error) {
 	return cmd.CombinedOutput()
 }
 
-// startProxy starts script under sh in the capture proxy's place, with dir as $1, and writes its
-// PID where sdk-check-start does. It is reaped once it ends, as the runner's init reaps the real
-// one, and the channel closes then.
+// startProxy starts script under sh in the capture proxy's place, with dir as $1 and runnerTemp
+// as $2, and writes its PID where sdk-check-start does. The script writes $2/ready once its traps
+// are in place, and startProxy returns only then: a signal sent sooner would meet the shell's
+// default handling instead. It is reaped once it ends, as the runner's init reaps the real one,
+// and the channel closes then.
 func startProxy(t *testing.T, runnerTemp, dir, script string) <-chan struct{} {
 	t.Helper()
-	cmd := exec.Command("sh", "-c", script, "sh", dir)
+	cmd := exec.Command("sh", "-c", script, "sh", dir, runnerTemp)
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -242,6 +244,19 @@ func startProxy(t *testing.T, runnerTemp, dir, script string) <-chan struct{} {
 		_ = cmd.Process.Kill()
 		<-done
 	})
+	for start := time.Now(); ; time.Sleep(10 * time.Millisecond) {
+		if _, err := os.Stat(filepath.Join(runnerTemp, "ready")); err == nil {
+			break
+		}
+		select {
+		case <-done:
+			t.Fatal("the proxy ended before it was ready")
+		default:
+		}
+		if time.Since(start) > 10*time.Second {
+			t.Fatal("the proxy wasn't ready after 10s")
+		}
+	}
 	writePID(t, runnerTemp, cmd.Process.Pid)
 	return done
 }
@@ -292,13 +307,19 @@ func TestFinishScrubsOnlyOnceTheProxyIsGone(t *testing.T) {
 
 	t.Run("a stop step cut short", func(t *testing.T) {
 		runnerTemp, dir := setup(t)
-		// Still draining a request: it ignores SIGTERM, then writes a capture holding a key.
-		done := startProxy(t, runnerTemp, dir, `trap "" TERM; sleep 0.5; echo `+privateKey+` >"$1/capture.json"`)
+		// Still draining a request: it ignores SIGTERM, and writes a capture holding a key once
+		// the test lets it, after the scrub step has finished, however long that took. Only a
+		// scrub step that killed it keeps it from writing.
+		done := startProxy(t, runnerTemp, dir, `trap "" TERM; : >"$2/ready"; `+
+			`until [ -e "$2/go" ]; do sleep 0.05; done; echo `+privateKey+` >"$1/capture.json"`)
 		if out, err := runStep(t, scrub, "RUNNER_TEMP="+runnerTemp); err != nil {
 			t.Fatalf("the scrub step: %v: %s", err, out)
 		}
 		if !scrubbed(runnerTemp) {
 			t.Fatal("the scrub step didn't scrub")
+		}
+		if err := os.WriteFile(filepath.Join(runnerTemp, "go"), nil, 0o600); err != nil {
+			t.Fatal(err)
 		}
 		waitFor(t, done, "the proxy is still running")
 		if _, err := os.Stat(filepath.Join(dir, "capture.json")); !errors.Is(err, fs.ErrNotExist) {
@@ -358,7 +379,7 @@ func TestFinishForgetsAProxyThatStopped(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(runnerTemp, "sdkcheck-proxy.log"), []byte("proxy log\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	done := startProxy(t, runnerTemp, dir, `trap 'echo "{}" >"$1/capture.json"; exit 0' TERM; while :; do sleep 0.1; done`)
+	done := startProxy(t, runnerTemp, dir, `trap 'echo "{}" >"$1/capture.json"; exit 0' TERM; : >"$2/ready"; while :; do sleep 0.1; done`)
 	if out, err := runStep(t, steps[i], "RUNNER_TEMP="+runnerTemp); err != nil {
 		t.Fatalf("the stop step: %v: %s", err, out)
 	}
