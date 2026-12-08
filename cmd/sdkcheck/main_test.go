@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"io"
@@ -424,6 +425,7 @@ func TestScrub(t *testing.T) {
 	tests := []struct {
 		name      string
 		body      string            // the capture's one request body; no directory at all when empty
+		method    string            // the request's method, POST when empty
 		query     string            // the request's query, as the proxy recorded it
 		encoding  string            // the answer's Content-Encoding
 		extra     map[string]string // files beside capture.json
@@ -473,6 +475,15 @@ func TestScrub(t *testing.T) {
 			wantGone: []string{"capture.json"},
 		},
 		{
+			// Go's server takes any token as a method, and the proxy records it as sent.
+			name:     "a key as the method",
+			body:     `{}`,
+			method:   privateKey,
+			wantLog:  []string{"capture.json: exchange 0 request method holds an API key", "deleted=capture.json"},
+			notLog:   []string{privateKey},
+			wantGone: []string{"capture.json"},
+		},
+		{
 			name:      "after verify deleted a key",
 			body:      `{"note":"` + publicKey + `"}`,
 			extra:     map[string]string{"descriptors.binpb.gz": "protos"},
@@ -493,7 +504,7 @@ func TestScrub(t *testing.T) {
 				}
 				c := &capture.Capture{Format: capture.Format, SDK: "sdk-go", Version: "1.2.3", RunID: runID,
 					Exchanges: []capture.Exchange{{
-						Request: capture.Request{Method: http.MethodPost, Path: "/sdk.events.v1.EventsService/BatchCreate",
+						Request: capture.Request{Method: cmp.Or(tt.method, http.MethodPost), Path: "/sdk.events.v1.EventsService/BatchCreate",
 							Query:  tt.query,
 							Header: http.Header{"Content-Type": {"application/json"}, "X-Api-Key": {capture.PublicKeyPlaceholder}},
 							Body:   []byte(tt.body)},
