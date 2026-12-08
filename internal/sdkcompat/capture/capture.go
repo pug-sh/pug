@@ -219,18 +219,30 @@ func CheckDir(dir string, keyPatterns []*regexp.Regexp) error {
 		problems = append(problems, sizeProblem(dir, total, c))
 	}
 	found := scanExchanges(c, keyPatterns)
-	problems = append(problems, found...)
+	for _, p := range found {
+		problems = append(problems, keyProblem{p})
+	}
 	for _, f := range files {
 		// A key in an exchange is already named more precisely than "capture.json".
 		if f.name == captureFile && len(found) > 0 {
 			continue
 		}
 		if matchAny(keyPatterns, f.data) {
-			problems = append(problems, fmt.Errorf("%s holds an API key", f.name))
+			problems = append(problems, keyProblem{fmt.Errorf("%s holds an API key", f.name)})
 		}
 	}
 	return errors.Join(problems...)
 }
+
+// ErrKey marks each CheckDir problem that leaves a key in the directory, or may: a key found, or
+// a body that can't be scanned for one. errors.Is finds it in CheckDir's error, whose text it
+// never is.
+var ErrKey = errors.New("the capture may hold an API key")
+
+// keyProblem is a problem that is ErrKey and keeps its own message.
+type keyProblem struct{ error }
+
+func (keyProblem) Is(target error) bool { return target == ErrKey }
 
 func sizeProblem(dir string, total int, c *Capture) error {
 	type sized struct{ i, n int }

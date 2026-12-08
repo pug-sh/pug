@@ -2,6 +2,7 @@ package capture_test
 
 import (
 	"bytes"
+	"errors"
 	"io/fs"
 	"net/http"
 	"os"
@@ -271,6 +272,10 @@ func TestCheckDirFindsKeys(t *testing.T) {
 			if strings.Contains(err.Error(), publicKey) || strings.Contains(err.Error(), privateKey) {
 				t.Errorf("CheckDir's error repeats the key: %v", err)
 			}
+			// A body that can't be scanned may hide a key, so it counts as one.
+			if !errors.Is(err, capture.ErrKey) {
+				t.Errorf("CheckDir's error isn't ErrKey: %v", err)
+			}
 		})
 	}
 }
@@ -340,6 +345,9 @@ func TestCheckDirSize(t *testing.T) {
 		if !strings.Contains(err.Error(), w) {
 			t.Errorf("size error doesn't name %q: %v", w, err)
 		}
+	}
+	if errors.Is(err, capture.ErrKey) {
+		t.Errorf("a size error is ErrKey: %v", err)
 	}
 	if strings.Contains(err.Error(), "exchange 0") {
 		t.Errorf("size error names the smallest exchange: %v", err)
