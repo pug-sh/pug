@@ -49,7 +49,33 @@ Pick the MV flavor based on whether aggregates are mergeable and whether the sou
 | Refreshable rebuild (`REFRESH EVERY ... TO target`) | Whole-table rebuild from a current-state source (e.g. `profiles`) where late-binding `FINAL` matters     | Replaces the entire target on every refresh. Bounded staleness equal to the refresh interval.                                            |
 | Refreshable APPEND (`REFRESH EVERY ... APPEND TO`)  | Need `FROM events FINAL` for dedup and prefer incremental scan to full rebuild                           | Requires a closed-bucket watermark (below). Rollup engine should dedup on bucket key, e.g. `ReplacingMergeTree(last_seen)`.              |
 
-Default to incremental when both conditions hold; refreshable MVs trade refresh-interval staleness and watermark complexity for `FINAL`, only worth it when you actually need it. Concrete examples in `schema/clickhouse/migrations/004_create_filter_schema_mvs.sql`: `event_names_mv` is incremental, `property_keys_event_buckets_mv` is refreshable APPEND (015 restates its query), `property_keys_profile_current_mv` is refreshable rebuild.
+Default to incremental when both conditions hold; refreshable MVs trade refresh-interval staleness and watermark complexity for `FINAL`, only worth it when you actually need it. Concrete examples in `schema/clickhouse/migrations/004_create_filter_schema_mvs.sql`: `event_names_mv` is incremental, `property_keys_event_buckets_mv` is refreshable APPEND (015 restates its query), `property_keys_profile_current_mv` is refreshable rebuild. Migration 016 moved event property keys to the incremental `property_keys_event_monthly_mv`, because the APPEND view's window never read an event that landed more than 10 to 15 minutes after its `occur_time`. Nothing reads its table since.
+
+**Property keys backfill (016).** The incremental view counts only events inserted after 016 runs, so a key seen only in older events is missing from the picker until this runs once, by hand, after migrating. A second run doubles every count. Its cutoff is goose's whole-second timestamp for 016, so an event inserted within that second can be missed or counted twice.
+
+```sql
+INSERT INTO property_keys_event_monthly
+SELECT project_id, map_type, kind, month, key, value_type, event_count, first_seen, last_seen
+FROM (
+    SELECT project_id, 'auto' AS map_type, kind, toYYYYMM(occur_time, 'UTC') AS month,
+        tupleElement(kv, 1) AS key, variantType(tupleElement(kv, 2)) AS value_type,
+        count() AS event_count, min(occur_time) AS first_seen, max(occur_time) AS last_seen
+    FROM events FINAL
+    ARRAY JOIN arrayZip(mapKeys(auto_properties), mapValues(auto_properties)) AS kv
+    WHERE notEmpty(auto_properties)
+      AND insert_time < (SELECT toDateTime64(max(tstamp), 3) FROM goose_db_version WHERE version_id = 16 AND is_applied)
+    GROUP BY project_id, map_type, kind, month, key, value_type
+    UNION ALL
+    SELECT project_id, 'custom' AS map_type, kind, toYYYYMM(occur_time, 'UTC') AS month,
+        tupleElement(kv, 1) AS key, variantType(tupleElement(kv, 2)) AS value_type,
+        count() AS event_count, min(occur_time) AS first_seen, max(occur_time) AS last_seen
+    FROM events FINAL
+    ARRAY JOIN arrayZip(mapKeys(custom_properties), mapValues(custom_properties)) AS kv
+    WHERE notEmpty(custom_properties)
+      AND insert_time < (SELECT toDateTime64(max(tstamp), 3) FROM goose_db_version WHERE version_id = 16 AND is_applied)
+    GROUP BY project_id, map_type, kind, month, key, value_type
+);
+```
 
 **Dashboard dimensional rollup (incremental, EAV).** `dashboard_event_rollup_daily` (migration 006, extended by 009) is an `AggregatingMergeTree` keyed by `(project_id, kind, dim_name, day, dim_value, cookieless, bot)` (migration 011 appended the `cookieless` key column, 012 the `bot` one) storing `SimpleAggregateFunction(sum, UInt64)` event counts and `AggregateFunction(uniq, String)` distinct-user state. Its incremental MV `ARRAY JOIN`s every event into one row per materialized auto-property dimension (twenty since 009) plus a synthetic `$__total__` row (21 rows/event), so a single table answers both breakdown and total trends/segmentation. **Dimension values must read promoted auto-property columns** (`country`, `browser`, `pathname`, `channel`, and so on), not `auto_properties['$...']` map keys, because ingest strips promoted keys into dedicated columns at write time. The **latest** MV definition (012's `MODIFY QUERY`) is the one pinned against the Go list and `PropertyExpr` / `AutoPropertyProjectionFor` (`TestMaterializedDimsMatchMigration`, `TestMigration012PromotedDimExprsMatch`); migrations 006, 009 and 011 are frozen at their historical content (`TestMigration006Frozen`, `TestMigration009Frozen`, `TestMigration011Frozen`). Reads re-aggregate the partial states with `sum(cnt)` / `uniqMerge(uniq_state)` (no `FINAL`): trends `GROUP BY` the derived time bucket (`granularityFunc(toDateTime(day))`), `kind`, and the top-N-bucketed breakdown value; segmentation is a single scalar aggregate over the window with no `GROUP BY`. The routing predicate and rollup query builders live in `internal/core/insights/rollup.go`.
 
@@ -76,7 +102,7 @@ WHERE occur_time >= toDateTime64(toStartOfFiveMinutes(now() - INTERVAL 15 MINUTE
 
 Bound the raw column. On ClickHouse 26.5, `FINAL` turns off partition and min-max pruning, so the sort key is the only index a refresh gets. The events sort key holds `toStartOfMinute(occur_time)`. A filter on `toStartOfFiveMinutes(occur_time)` can't use it and reads every granule. Raw bounds let the key skip most granules, but the refresh still touches every part. The bounds are `DateTime64`. Under `FINAL` that changes nothing. Without it, a `DateTime` upper bound can skip a part (see the `time.Time` bind note under ClickHouse Query Builder Conventions).
 
-The trailing 5-minute lag ensures the most recent bucket is closed before it's read; the 15-minute window covers retries and slightly-late events. Late-arriving rows still bucket by their original `occur_time`, and the rollup's `ReplacingMergeTree(last_seen)` collapses retried bucket rows on background merge.
+The trailing 5-minute lag ensures the most recent bucket is closed before it's read; the 15-minute window covers retries and slightly-late events. Late-arriving rows still bucket by their original `occur_time`, and the rollup's `ReplacingMergeTree(last_seen)` collapses retried bucket rows on background merge. An event that lands later than the window is never read, which is why 016 moved property keys to an incremental MV.
 
 **Use a Go worker, not an MV, when** the work has external side effects (NATS publish, API calls, Postgres writes; e.g. the campaign scheduler at `internal/app/workers/scheduler/scheduler.go`), needs multi-step orchestration, or reads from non-CH sources.
 

@@ -1608,8 +1608,8 @@ func TestBuildPropertyKeysQuery(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !strings.Contains(sql, "argMin(value_type, last_seen) AS value_type") {
-			t.Errorf("expected argMin(value_type, last_seen) AS value_type in SQL, got: %s", sql)
+		if !strings.Contains(sql, "argMin(value_type, first_seen) AS value_type") {
+			t.Errorf("expected argMin(value_type, first_seen) AS value_type in SQL, got: %s", sql)
 		}
 		if !strings.Contains(sql, "sum(event_count) AS count") {
 			t.Errorf("expected sum(event_count) AS count in SQL, got: %s", sql)

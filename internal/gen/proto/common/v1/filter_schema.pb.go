@@ -410,10 +410,10 @@ type PropertyKeyMeta_builder struct {
 	Name       *string
 	Count      *uint64
 	LastSeenAt *timestamppb.Timestamp
-	// The value_type observed at the earliest last_seen for this key
-	// (first-touch). Deterministic across calls. When values for the same key
-	// span multiple types (rare drift), this stays pinned to the first-observed
-	// type, matching the funnel/retention breakdown attribution rule.
+	// For an event property, the value_type it was first seen with
+	// (first-touch), matching the funnel/retention breakdown attribution rule,
+	// so it stays put when values for the same key drift across types. For a
+	// profile property, the type last written longest ago.
 	ValueType *PropertyValueType
 }
 
