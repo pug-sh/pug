@@ -90,3 +90,34 @@ func TestLoad(t *testing.T) {
 		t.Error("Load(Not/A/Zone) = nil error, want error")
 	}
 }
+
+func TestOffsetsAligned(t *testing.T) {
+	day := func(y int, m time.Month, d int) time.Time { return time.Date(y, m, d, 0, 0, 0, 0, time.UTC) }
+	cases := []struct {
+		zone     string
+		from, to time.Time
+		want     bool
+	}{
+		{"UTC", day(2026, 1, 1), day(2026, 12, 31), true},
+		{"Asia/Kolkata", day(2026, 1, 1), day(2026, 12, 31), true},
+		{"Europe/Helsinki", day(2026, 1, 1), day(2026, 12, 31), true},
+		{"America/New_York", day(2026, 3, 1), day(2026, 11, 30), true},
+		// +10:30 in winter, +11 in summer: both on a 30-minute grid.
+		{"Australia/Lord_Howe", day(2026, 3, 1), day(2026, 10, 31), true},
+		{"Asia/Kathmandu", day(2026, 1, 1), day(2026, 1, 2), false},
+		{"Pacific/Chatham", day(2026, 1, 1), day(2026, 1, 2), false},
+		// Kathmandu was +5:30 until 1986, then +5:45: aligned only while the window
+		// stays before the change.
+		{"Asia/Kathmandu", day(1984, 1, 1), day(1985, 12, 31), true},
+		{"Asia/Kathmandu", day(1985, 6, 1), day(1986, 6, 1), false},
+	}
+	for _, c := range cases {
+		loc, err := time.LoadLocation(c.zone)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := OffsetsAligned(loc, 30*time.Minute, c.from, c.to); got != c.want {
+			t.Errorf("OffsetsAligned(%s, %s..%s) = %v, want %v", c.zone, c.from.Format(time.DateOnly), c.to.Format(time.DateOnly), got, c.want)
+		}
+	}
+}
