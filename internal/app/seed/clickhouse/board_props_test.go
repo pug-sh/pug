@@ -55,9 +55,9 @@ func TestWebEventsCarryPageType(t *testing.T) {
 
 func TestPurchaseCarriesBoardProperties(t *testing.T) {
 	methods := map[string]map[string]bool{
-		"web":     {"Card": true, "PayPal": true, "Apple Pay": true, "Google Pay": true},
-		"ios":     {"Apple Pay": true, "Card": true, "PayPal": true},
-		"android": {"Google Pay": true, "Card": true, "PayPal": true},
+		"web":     {"card": true, "paypal": true, "apple_pay": true, "google_pay": true},
+		"ios":     {"apple_pay": true, "card": true, "paypal": true},
+		"android": {"google_pay": true, "card": true, "paypal": true},
 	}
 	f := newSessionFactory()
 	end := time.Now()

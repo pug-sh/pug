@@ -20,7 +20,8 @@ func TestWhereRefusesATableWithNoCut(t *testing.T) {
 }
 
 // A whole-second bound skips a part holding only the cut's last second, and on a
-// server behind UTC the hours after the cut sit on the rollup day before it.
+// server behind UTC the hours after the cut sit on the rollup day before it. A
+// month kept as a Date would wrap 1960 to 2139, past every cut.
 func TestWhereCutsUpToTheCut(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test")
@@ -33,13 +34,15 @@ func TestWhereCutsUpToTheCut(t *testing.T) {
 	}{
 		{"events", at.Add(-500 * time.Millisecond), at},
 		{"dashboard_event_rollup_daily", at.AddDate(0, 0, -10), at.Add(3 * time.Hour)},
+		{"property_keys_event_monthly", at.Add(-500 * time.Millisecond), at},
+		{"property_keys_event_monthly", day(1960, 5, 5), at},
 	} {
 		t.Run(c.table, func(t *testing.T) {
 			ch := testutil.SetupClickHouse(t)
 			ctx := t.Context()
 			p := xid.New().String()
-			testutil.InsertEvent(ctx, t, ch.Conn, uuid.NewString(), p, "gone", "gone", uuid.NewString(), nil, nil, c.gone)
-			testutil.InsertEvent(ctx, t, ch.Conn, uuid.NewString(), p, "kept", "kept", uuid.NewString(), nil, nil, c.kept)
+			testutil.InsertEvent(ctx, t, ch.Conn, uuid.NewString(), p, "gone", "gone", uuid.NewString(), nil, map[string]string{"plan": "pro"}, c.gone)
+			testutil.InsertEvent(ctx, t, ch.Conn, uuid.NewString(), p, "kept", "kept", uuid.NewString(), nil, map[string]string{"plan": "pro"}, c.kept)
 
 			i := slices.IndexFunc(tables, func(tb table) bool { return tb.name == c.table })
 			where, err := tables[i].where([]string{p}, at)

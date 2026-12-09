@@ -80,7 +80,7 @@ dropped as a duplicate of one that didn't.
 
 The index worker (`pug worker recordings`, image `worker-recordings`, durable consumer
 `recordings-index-writer`) inserts each record into ClickHouse as an async insert that waits for
-the flush, so it never acks a row that isn't stored. Migration 015 holds two tables, both
+the flush, so it never acks a row that isn't stored. Migration 018 holds two tables, both
 partitioned by session day:
 
 - **`recording_chunks`**: one row per chunk, a `ReplacingMergeTree(version)` ordered by

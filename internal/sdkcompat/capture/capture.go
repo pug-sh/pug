@@ -399,6 +399,10 @@ func scanExchanges(c *Capture, patterns []*regexp.Regexp) []error {
 	var problems []error
 	for i, e := range c.Exchanges {
 		at := fmt.Sprintf("%s: exchange %d", captureFile, i)
+		// Go's server takes any token as a method, and the proxy records it as sent.
+		if matchAny(patterns, []byte(e.Request.Method)) {
+			problems = append(problems, fmt.Errorf("%s request method holds an API key", at))
+		}
 		if matchAny(patterns, []byte(e.Request.Path)) {
 			problems = append(problems, fmt.Errorf("%s request path holds an API key", at))
 		}

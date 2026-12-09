@@ -237,6 +237,14 @@ func TestCheckDirFindsKeys(t *testing.T) {
 			want: []string{"capture.json", "exchange 1", "Authorization"},
 		},
 		{
+			// Go's server takes any token as a method, and the proxy records it as sent.
+			name: "method",
+			edit: func(t *testing.T, c *capture.Capture) {
+				c.Exchanges[1].Request.Method = privateKey
+			},
+			want: []string{"capture.json", "exchange 1", "request method"},
+		},
+		{
 			name:  "readable.json",
 			extra: map[string][]byte{"readable.json": []byte(`{"key": "` + publicKey + `"}`)},
 			want:  []string{"readable.json"},

@@ -125,6 +125,7 @@ message ChatMessageFailedProperties {
   string conversation_type = 3;
   string reason = 4 [(buf.validate.field).required = true];
   string thread_id = 5;
+  string message_type = 6;
 }
 
 message ChatMessageReadProperties {
@@ -133,6 +134,7 @@ message ChatMessageReadProperties {
   string message_id = 2;
   string conversation_type = 3;
   string thread_id = 4;
+  string message_type = 5;
 }
 
 message ChatMessageDeletedProperties {
@@ -142,14 +144,18 @@ message ChatMessageDeletedProperties {
   string conversation_type = 3;
   string reason = 4;
   string thread_id = 5;
+  string message_type = 6;
 }
 
+// `character_count` is the message's length after the edit.
 message ChatMessageEditedProperties {
   option (common.events.v1.kind) = "chat_message_edited";
   string conversation_id = 1 [(buf.validate.field).required = true];
   string message_id = 2;
   string conversation_type = 3;
   string thread_id = 4;
+  string message_type = 5;
+  int32 character_count = 6 [(buf.validate.field).int32.gte = 0];
 }
 
 message ChatMessagePinnedProperties {
@@ -158,6 +164,7 @@ message ChatMessagePinnedProperties {
   string message_id = 2;
   string conversation_type = 3;
   string thread_id = 4;
+  string message_type = 5;
 }
 
 message ChatMessageUnpinnedProperties {
@@ -166,6 +173,7 @@ message ChatMessageUnpinnedProperties {
   string message_id = 2;
   string conversation_type = 3;
   string thread_id = 4;
+  string message_type = 5;
 }
 
 message ChatTypingStartedProperties {

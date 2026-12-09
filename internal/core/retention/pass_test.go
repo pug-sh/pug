@@ -42,9 +42,6 @@ func TestPassCutsPastTheLengthAfterTheWait(t *testing.T) {
 	f.event(t, p, "both", "both", uuid.NewString(), old)
 	f.event(t, p, "both", "both", uuid.NewString(), recent)
 	f.event(t, q, "kept", "kept", uuid.NewString(), old)
-	f.bucket(t, p, old)
-	f.bucket(t, p, recent)
-	f.bucket(t, q, old)
 	kept := f.counts(t, q)
 
 	// The switch off still moves the state on, so turning it on starts no wait.
@@ -93,8 +90,8 @@ func TestPassCutsPastTheLengthAfterTheWait(t *testing.T) {
 	if got := f.count(t, "SELECT count() FROM dashboard_event_rollup_daily WHERE project_id = ? AND day = '2026-08-05'", p); got == 0 {
 		t.Error("the rollup lost the day after the cut")
 	}
-	if got := f.count(t, "SELECT count() FROM property_keys_event_buckets WHERE project_id = ?", p); got != 1 {
-		t.Errorf("buckets left = %d, want the 1 after the cut", got)
+	if got := f.count(t, "SELECT count() FROM property_keys_event_monthly WHERE project_id = ?", p); got != 1 {
+		t.Errorf("monthly key rows left = %d, want the 1 after the cut", got)
 	}
 	for _, m := range merged {
 		if got := f.keyCounts(t, m.query, p); !maps.Equal(got, want[m.table]) {
@@ -422,15 +419,7 @@ func (f *fixture) state(t *testing.T, orgID string) row {
 func (f *fixture) event(t *testing.T, projectID, distinctID, kind, sessionID string, at time.Time) {
 	t.Helper()
 	testutil.InsertEvent(t.Context(), t, f.ch.Conn, uuid.NewString(), projectID, distinctID, kind, sessionID,
-		map[string]string{"$pathname": "/"}, nil, at)
-}
-
-// bucket stands in for the refreshable view, which only reads recent events.
-func (f *fixture) bucket(t *testing.T, projectID string, at time.Time) {
-	t.Helper()
-	f.exec(t, `INSERT INTO property_keys_event_buckets
-		(project_id, map_type, kind, bucket_time, key, value_type, event_count, last_seen)
-		VALUES (?, 'auto', 'page_view', ?, '$pathname', 'String', 1, ?)`, projectID, at, at)
+		map[string]string{"$pathname": "/"}, map[string]string{"plan": "pro"}, at)
 }
 
 func (f *fixture) exec(t *testing.T, query string, args ...any) {
@@ -476,7 +465,7 @@ func (f *fixture) keyCounts(t *testing.T, query string, args ...any) map[string]
 func (f *fixture) counts(t *testing.T, projectID string) map[string]uint64 {
 	t.Helper()
 	out := map[string]uint64{}
-	for _, table := range []string{"events", "dashboard_event_rollup_daily", "property_keys_event_buckets",
+	for _, table := range []string{"events", "dashboard_event_rollup_daily", "property_keys_event_monthly",
 		"distinct_id_activity_states", "event_names"} {
 		out[table] = f.count(t, "SELECT count() FROM "+table+" WHERE project_id = ?", projectID)
 	}
