@@ -19,7 +19,8 @@ returning *;
 
 -- name: GetRefreshTokenByHashForUpdate :one
 -- Locks the row FOR UPDATE so concurrent refreshes of the same token serialize:
--- the first to commit consumes it, and the rest re-read consumed_at set and fall
+-- the first to commit consumes it, the next rotates its replacement under
+-- refreshReuseGrace, and the rest find that replacement used and fall
 -- into the reuse-detection path. Unlike the email-action lookup, this does NOT
 -- filter on consumed_at/revoked_at — the caller MUST see an already-consumed or
 -- revoked row to detect token replay and decide invalidity in Go. It skips MCP
@@ -27,6 +28,19 @@ returning *;
 select *
 from refresh_tokens
 where token_hash = @token_hash
+  and mcp_grant_id is null
+for update;
+
+-- name: GetUnusedRefreshTokenReplacementForUpdate :one
+-- The token a rotation minted in place of a used one, if nothing has used it since.
+-- A rotation consumes one and creates the other in the same transaction, so the
+-- replacement's create_time is the used token's consumed_at.
+select *
+from refresh_tokens
+where family_id = @family_id
+  and create_time = @consumed_at
+  and consumed_at is null
+  and revoked_at is null
   and mcp_grant_id is null
 for update;
 
