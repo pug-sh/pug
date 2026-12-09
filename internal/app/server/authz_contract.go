@@ -15,7 +15,7 @@ import (
 //
 // One unmounted service is not a bug: one whose package configurable names,
 // such as "sdk.recordings.v1". The version table marks such a package as served
-// only when the deployment configures it, and Hello reports it as disabled when
+// only when the deployment configures it, and CheckCompatibility reports it as disabled when
 // the server leaves it unmounted.
 //
 // This is the SERVICE-level half of the "no RPC ships without an authz decision"

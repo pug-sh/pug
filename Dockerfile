@@ -6,8 +6,8 @@
 #   pug-worker-events:    --build-arg CMD=workers/events    --target worker
 #   pug-migrate-postgres: --build-arg CMD=migrate/postgres  --target migrate
 #
-# --build-arg VERSION=0.0.72 stamps the pug release into the binary, which Hello
-# reports as server_version; with VERSION unset, Hello reports none.
+# --build-arg VERSION=0.0.72 stamps the pug release into the binary, which CheckCompatibility
+# reports as server_version; with VERSION unset, CheckCompatibility reports none.
 #
 # app target     = distroless + binary only (server reads nothing from schema/).
 # worker target  = distroless + binary + schema/nats (each worker role built here reads

@@ -1,4 +1,4 @@
-// Package protocol serves public.protocol.v1's Hello: the minor and status of
+// Package protocol serves public.protocol.v1's CheckCompatibility: the minor and status of
 // each SDK-facing package this server serves, so an SDK can tell before its
 // first call whether the server is behind it (docs/architecture/protocol.md).
 package protocol
@@ -24,7 +24,7 @@ import (
 // deploy, and an SDK asks at every start.
 const cacheControl = "public, max-age=300"
 
-// severity ranks Hello's outcomes, mildest first.
+// severity ranks CheckCompatibility's outcomes, mildest first.
 var severity = []string{"ok", "disabled", "sdk_behind", "server_behind"}
 
 // knownSDKs are the SDKs pug publishes, the only values the counter's sdk
@@ -34,44 +34,44 @@ var knownSDKs = map[string]bool{
 	"sdk-crawlers": true, "sdk-android": true, "sdk-ios": true, "sdk-flutter": true, "sdk-react-native": true,
 }
 
-var helloCounter metric.Int64Counter
+var checkCounter metric.Int64Counter
 
 func init() {
 	meter := otel.Meter("github.com/pug-sh/pug/internal/app/server/rpc/public/protocol")
 	// Panic on failure: without the counter, every Add is a no-op and the
 	// count of SDKs a server is behind goes dark.
 	c, err := meter.Int64Counter(
-		"protocol.hello_total",
-		metric.WithDescription("Hello calls by SDK and outcome: ok, disabled, sdk_behind or server_behind."),
+		"protocol.check_compatibility_total",
+		metric.WithDescription("CheckCompatibility calls by SDK and outcome: ok, disabled, sdk_behind or server_behind."),
 	)
 	if err != nil {
-		panic("protocol: failed to register protocol.hello_total counter: " + err.Error())
+		panic("protocol: failed to register protocol.check_compatibility_total counter: " + err.Error())
 	}
-	helloCounter = c
+	checkCounter = c
 }
 
 type server struct {
-	answer  *protocolv1.HelloResponse
+	answer  *protocolv1.CheckCompatibilityResponse
 	limiter *logLimiter
 	protocolv1connect.UnimplementedProtocolServiceHandler
 }
 
-// NewServer answers every Hello with answer, which Answer built once at
+// NewServer answers every CheckCompatibility with answer, which Answer built once at
 // startup; it is shared by every call and never changed.
-func NewServer(answer *protocolv1.HelloResponse) *server {
+func NewServer(answer *protocolv1.CheckCompatibilityResponse) *server {
 	if answer == nil {
 		panic("protocol: answer is nil")
 	}
 	return &server{answer: answer, limiter: newLogLimiter(time.Hour, 256, time.Now)}
 }
 
-// Hello gives every caller the same answer. It also counts how the caller's
+// CheckCompatibility gives every caller the same answer. It also counts how the caller's
 // requires compare with it, and warns, once an hour per SDK release and
 // package, about each package the caller needs at a minor this server lacks.
-func (s *server) Hello(ctx context.Context, req *connect.Request[protocolv1.HelloRequest]) (*connect.Response[protocolv1.HelloResponse], error) {
+func (s *server) CheckCompatibility(ctx context.Context, req *connect.Request[protocolv1.CheckCompatibilityRequest]) (*connect.Response[protocolv1.CheckCompatibilityResponse], error) {
 	sdk, version := req.Msg.GetSdk(), req.Msg.GetSdkVersion()
-	outcome, behind := judge(s.answer, req.Msg.GetRequires())
-	helloCounter.Add(ctx, 1, metric.WithAttributes(attribute.String("sdk", sdkLabel(sdk)), attribute.String("outcome", outcome)))
+	outcome, behind := judge(s.answer, req.Msg.GetRequiredMinors())
+	checkCounter.Add(ctx, 1, metric.WithAttributes(attribute.String("sdk", sdkLabel(sdk)), attribute.String("outcome", outcome)))
 	for _, b := range behind {
 		if !s.limiter.allow(sdk + "\x00" + version + "\x00" + b.pkg) {
 			continue
@@ -102,7 +102,7 @@ type shortfall struct {
 // outcome is the worst it finds: server_behind (a package missing, or below
 // the minor needed), then sdk_behind (a package removed), then disabled, then
 // ok. behind lists the server_behind packages, sorted by name.
-func judge(answer *protocolv1.HelloResponse, requires map[string]uint32) (outcome string, behind []shortfall) {
+func judge(answer *protocolv1.CheckCompatibilityResponse, requires map[string]uint32) (outcome string, behind []shortfall) {
 	packages := map[string]*protocolv1.Package{}
 	for _, p := range answer.GetPackages() {
 		packages[p.GetName()] = p
@@ -118,14 +118,14 @@ func judge(answer *protocolv1.HelloResponse, requires map[string]uint32) (outcom
 			continue
 		}
 		switch p.GetStatus() {
-		case protocolv1.Status_STATUS_SERVED, protocolv1.Status_STATUS_DEPRECATED:
+		case protocolv1.PackageStatus_PACKAGE_STATUS_SERVED, protocolv1.PackageStatus_PACKAGE_STATUS_DEPRECATED:
 			if p.GetMinor() < need {
 				raise("server_behind")
 				behind = append(behind, shortfall{pkg: pkg, need: need, serve: p.GetMinor()})
 			}
-		case protocolv1.Status_STATUS_REMOVED:
+		case protocolv1.PackageStatus_PACKAGE_STATUS_REMOVED:
 			raise("sdk_behind")
-		case protocolv1.Status_STATUS_DISABLED:
+		case protocolv1.PackageStatus_PACKAGE_STATUS_DISABLED:
 			raise("disabled")
 		}
 	}

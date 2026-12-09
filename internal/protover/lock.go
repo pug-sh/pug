@@ -188,7 +188,7 @@ func Update(base, current Lock, found map[string]Contract) (Lock, error) {
 		if _, ok := found[name]; !ok {
 			return Lock{}, fmt.Errorf("unserved lists %s, which no proto package under sdk/ or shared/ declares with a service", name)
 		}
-		// Hello leaves an unserved package out, which tells an SDK the server is
+		// CheckCompatibility leaves an unserved package out, which tells an SDK the server is
 		// behind, so a package SDKs may have called never goes back to unserved.
 		if b, ok := base.Packages[name]; ok {
 			fix := "removing a major is a decision, so mark it removed rather than unserved"

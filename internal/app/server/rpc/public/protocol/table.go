@@ -22,19 +22,19 @@ func Table() []*protocolv1.TableEntry {
 func ConfigurablePackages(table []*protocolv1.TableEntry) map[string]bool {
 	out := map[string]bool{}
 	for _, e := range table {
-		if e.GetConfigurable() != "" && e.GetStatus() != protocolv1.Status_STATUS_REMOVED {
+		if e.GetConfigurationRequirement() != "" && e.GetStatus() != protocolv1.PackageStatus_PACKAGE_STATUS_REMOVED {
 			out[e.GetName()] = true
 		}
 	}
 	return out
 }
 
-// Answer builds the response Hello gives every caller, from the table and the
+// Answer builds the response CheckCompatibility gives every caller, from the table and the
 // full names of the services this server mounted. It refuses a table that
 // disagrees with what is mounted: a package served with no version, a package
 // served that the table removed, or a versioned package missing with no
 // configuration to explain it.
-func Answer(table []*protocolv1.TableEntry, mounted map[string]bool, serverVersion string) (*protocolv1.HelloResponse, error) {
+func Answer(table []*protocolv1.TableEntry, mounted map[string]bool, serverVersion string) (*protocolv1.CheckCompatibilityResponse, error) {
 	served := map[string]bool{}
 	for service := range mounted {
 		pkg := service[:max(strings.LastIndexByte(service, '.'), 0)]
@@ -51,7 +51,7 @@ func Answer(table []*protocolv1.TableEntry, mounted map[string]bool, serverVersi
 		switch {
 		case !ok:
 			return nil, fmt.Errorf("%s is mounted but the version table has no entry for it", pkg)
-		case e.GetStatus() == protocolv1.Status_STATUS_REMOVED:
+		case e.GetStatus() == protocolv1.PackageStatus_PACKAGE_STATUS_REMOVED:
 			return nil, fmt.Errorf("%s is mounted but the version table marks it removed", pkg)
 		}
 	}
@@ -60,28 +60,28 @@ func Answer(table []*protocolv1.TableEntry, mounted map[string]bool, serverVersi
 	for _, e := range table {
 		p := protocolv1.Package_builder{Name: proto.String(e.GetName()), Minor: proto.Uint32(e.GetMinor())}.Build()
 		switch e.GetStatus() {
-		case protocolv1.Status_STATUS_SERVED, protocolv1.Status_STATUS_DEPRECATED:
+		case protocolv1.PackageStatus_PACKAGE_STATUS_SERVED, protocolv1.PackageStatus_PACKAGE_STATUS_DEPRECATED:
 			switch {
 			case served[e.GetName()]:
 				p.SetStatus(e.GetStatus())
-				if e.GetSunset() != "" {
-					p.SetSunset(e.GetSunset())
+				if e.GetSunsetDate() != "" {
+					p.SetSunsetDate(e.GetSunsetDate())
 				}
-			case e.GetConfigurable() != "":
-				p.SetStatus(protocolv1.Status_STATUS_DISABLED)
+			case e.GetConfigurationRequirement() != "":
+				p.SetStatus(protocolv1.PackageStatus_PACKAGE_STATUS_DISABLED)
 			default:
 				return nil, fmt.Errorf("%s is versioned but not mounted, and nothing configures it off: mount it, or in protocol.json list it as unserved if no release has served it, or mark it removed if one has (docs/architecture/protocol.md)", e.GetName())
 			}
-		case protocolv1.Status_STATUS_REMOVED:
-			p.SetStatus(protocolv1.Status_STATUS_REMOVED)
-		case protocolv1.Status_STATUS_DISABLED, protocolv1.Status_STATUS_UNSPECIFIED:
+		case protocolv1.PackageStatus_PACKAGE_STATUS_REMOVED:
+			p.SetStatus(protocolv1.PackageStatus_PACKAGE_STATUS_REMOVED)
+		case protocolv1.PackageStatus_PACKAGE_STATUS_DISABLED, protocolv1.PackageStatus_PACKAGE_STATUS_UNSPECIFIED:
 			// Only a server says disabled, by its configuration, so make rpc
 			// never writes it: a table that holds it was edited by hand.
 			return nil, fmt.Errorf("the version table gives %s status %s; make rpc writes only served, deprecated and removed", e.GetName(), e.GetStatus())
 		}
 		packages = append(packages, p)
 	}
-	res := protocolv1.HelloResponse_builder{Packages: packages}.Build()
+	res := protocolv1.CheckCompatibilityResponse_builder{Packages: packages}.Build()
 	if serverVersion != "" {
 		res.SetServerVersion(serverVersion)
 	}

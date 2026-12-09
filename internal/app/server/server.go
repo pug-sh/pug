@@ -263,7 +263,7 @@ func start(ctx context.Context, d *deps) error {
 	handle(sdkProfilesPath, pogrpc.WithSDKCORS(sdkMW.Wrap(sdkProfilesHandler)))
 	handle(eventsPath, pogrpc.WithSDKCORS(sdkMW.Wrap(eventsHandler)))
 
-	// Hello answers from the version table and from what this server mounts, so it
+	// CheckCompatibility answers from the version table and from what this server mounts, so it
 	// is mounted last. Same CORS as the SDK paths, and no key, so an SDK learns the
 	// protocol even when its key has been revoked.
 	table := protocolrpc.Table()

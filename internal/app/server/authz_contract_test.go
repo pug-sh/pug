@@ -47,7 +47,7 @@ func TestAssertServedServicesMatch(t *testing.T) {
 		t.Error("expected error for an authz decision with no mounted service")
 	}
 
-	// A configurable package's services may go unmounted, since Hello then
+	// A configurable package's services may go unmounted, since CheckCompatibility then
 	// reports the package disabled; another package's may not.
 	withoutEvents := maps.Clone(full)
 	delete(withoutEvents, "sdk.events.v1.EventsService")

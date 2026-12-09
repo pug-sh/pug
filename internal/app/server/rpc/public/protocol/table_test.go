@@ -13,13 +13,13 @@ import (
 // fixture is the version table the handler tests share, with the services a
 // server mounted for it: one package served, one configurable and off, one
 // deprecated with a sunset, one removed. answer is Answer's response for them.
-func fixture(t *testing.T) (table []*protocolv1.TableEntry, mounted map[string]bool, answer *protocolv1.HelloResponse) {
+func fixture(t *testing.T) (table []*protocolv1.TableEntry, mounted map[string]bool, answer *protocolv1.CheckCompatibilityResponse) {
 	t.Helper()
-	served, deprecated, removed := protocolv1.Status_STATUS_SERVED.Enum(), protocolv1.Status_STATUS_DEPRECATED.Enum(), protocolv1.Status_STATUS_REMOVED.Enum()
+	served, deprecated, removed := protocolv1.PackageStatus_PACKAGE_STATUS_SERVED.Enum(), protocolv1.PackageStatus_PACKAGE_STATUS_DEPRECATED.Enum(), protocolv1.PackageStatus_PACKAGE_STATUS_REMOVED.Enum()
 	table = []*protocolv1.TableEntry{
 		protocolv1.TableEntry_builder{Name: proto.String("sdk.events.v1"), Minor: proto.Uint32(4), Status: served}.Build(),
-		protocolv1.TableEntry_builder{Name: proto.String("sdk.recordings.v1"), Minor: proto.Uint32(1), Status: served, Configurable: proto.String("S3-compatible storage")}.Build(),
-		protocolv1.TableEntry_builder{Name: proto.String("shared.insights.v1"), Minor: proto.Uint32(2), Status: deprecated, Sunset: proto.String("2027-06-01")}.Build(),
+		protocolv1.TableEntry_builder{Name: proto.String("sdk.recordings.v1"), Minor: proto.Uint32(1), Status: served, ConfigurationRequirement: proto.String("S3-compatible storage")}.Build(),
+		protocolv1.TableEntry_builder{Name: proto.String("shared.insights.v1"), Minor: proto.Uint32(2), Status: deprecated, SunsetDate: proto.String("2027-06-01")}.Build(),
 		protocolv1.TableEntry_builder{Name: proto.String("shared.old.v1"), Minor: proto.Uint32(7), Status: removed}.Build(),
 	}
 	mounted = map[string]bool{
@@ -47,24 +47,24 @@ func TestTableReadsGeneratedOptions(t *testing.T) {
 	if i < 0 {
 		t.Fatal("Table() has no sdk.events.v1")
 	}
-	if e := table[i]; e.GetMinor() < 1 || e.GetStatus() != protocolv1.Status_STATUS_SERVED {
+	if e := table[i]; e.GetMinor() < 1 || e.GetStatus() != protocolv1.PackageStatus_PACKAGE_STATUS_SERVED {
 		t.Errorf("sdk.events.v1: minor %d, %s; want minor 1 or more, STATUS_SERVED", e.GetMinor(), e.GetStatus())
 	}
 }
 
 func TestAnswer(t *testing.T) {
 	table, mounted, _ := fixture(t)
-	pkg := func(name string, minor uint32, status protocolv1.Status) *protocolv1.Package {
+	pkg := func(name string, minor uint32, status protocolv1.PackageStatus) *protocolv1.Package {
 		return protocolv1.Package_builder{Name: proto.String(name), Minor: proto.Uint32(minor), Status: status.Enum()}.Build()
 	}
-	insights := pkg("shared.insights.v1", 2, protocolv1.Status_STATUS_DEPRECATED)
-	insights.SetSunset("2027-06-01")
-	want := protocolv1.HelloResponse_builder{
+	insights := pkg("shared.insights.v1", 2, protocolv1.PackageStatus_PACKAGE_STATUS_DEPRECATED)
+	insights.SetSunsetDate("2027-06-01")
+	want := protocolv1.CheckCompatibilityResponse_builder{
 		Packages: []*protocolv1.Package{
-			pkg("sdk.events.v1", 4, protocolv1.Status_STATUS_SERVED),
-			pkg("sdk.recordings.v1", 1, protocolv1.Status_STATUS_DISABLED),
+			pkg("sdk.events.v1", 4, protocolv1.PackageStatus_PACKAGE_STATUS_SERVED),
+			pkg("sdk.recordings.v1", 1, protocolv1.PackageStatus_PACKAGE_STATUS_DISABLED),
 			insights,
-			pkg("shared.old.v1", 7, protocolv1.Status_STATUS_REMOVED),
+			pkg("shared.old.v1", 7, protocolv1.PackageStatus_PACKAGE_STATUS_REMOVED),
 		},
 		ServerVersion: proto.String("0.0.72"),
 	}.Build()
@@ -89,7 +89,7 @@ func TestAnswer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s := got.GetPackages()[1].GetStatus(); s != protocolv1.Status_STATUS_SERVED {
+	if s := got.GetPackages()[1].GetStatus(); s != protocolv1.PackageStatus_PACKAGE_STATUS_SERVED {
 		t.Errorf("recordings mounted: status %s, want STATUS_SERVED", s)
 	}
 }
@@ -137,7 +137,7 @@ func TestAnswerUnmountedNamesEveryFix(t *testing.T) {
 // Only a server says disabled, by its configuration; make rpc never writes it,
 // so a table that holds it was edited by hand.
 func TestAnswerRefusesTableStatus(t *testing.T) {
-	for _, status := range []protocolv1.Status{protocolv1.Status_STATUS_DISABLED, protocolv1.Status_STATUS_UNSPECIFIED} {
+	for _, status := range []protocolv1.PackageStatus{protocolv1.PackageStatus_PACKAGE_STATUS_DISABLED, protocolv1.PackageStatus_PACKAGE_STATUS_UNSPECIFIED} {
 		table, mounted, _ := fixture(t)
 		table = append(table, protocolv1.TableEntry_builder{Name: proto.String("sdk.x.v1"), Minor: proto.Uint32(1), Status: status.Enum()}.Build())
 		if _, err := Answer(table, mounted, ""); err == nil || !strings.Contains(err.Error(), "sdk.x.v1") {

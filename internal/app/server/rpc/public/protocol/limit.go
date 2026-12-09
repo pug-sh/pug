@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// logLimiter lets a key through once per period, so an SDK that calls Hello at
+// logLimiter lets a key through once per period, so an SDK that calls CheckCompatibility at
 // every start logs its shortfall once an hour, not once a call. It holds at
 // most size keys, so callers can't grow it without bound: when full it drops
 // the expired keys, and refuses new ones while none has expired.

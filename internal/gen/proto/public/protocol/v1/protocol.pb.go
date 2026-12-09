@@ -22,83 +22,83 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-type Status int32
+type PackageStatus int32
 
 const (
-	Status_STATUS_UNSPECIFIED Status = 0
-	Status_STATUS_SERVED      Status = 1
-	Status_STATUS_DEPRECATED  Status = 2
-	Status_STATUS_DISABLED    Status = 3
-	Status_STATUS_REMOVED     Status = 4
+	PackageStatus_PACKAGE_STATUS_UNSPECIFIED PackageStatus = 0
+	PackageStatus_PACKAGE_STATUS_SERVED      PackageStatus = 1
+	PackageStatus_PACKAGE_STATUS_DEPRECATED  PackageStatus = 2
+	PackageStatus_PACKAGE_STATUS_DISABLED    PackageStatus = 3
+	PackageStatus_PACKAGE_STATUS_REMOVED     PackageStatus = 4
 )
 
-// Enum value maps for Status.
+// Enum value maps for PackageStatus.
 var (
-	Status_name = map[int32]string{
-		0: "STATUS_UNSPECIFIED",
-		1: "STATUS_SERVED",
-		2: "STATUS_DEPRECATED",
-		3: "STATUS_DISABLED",
-		4: "STATUS_REMOVED",
+	PackageStatus_name = map[int32]string{
+		0: "PACKAGE_STATUS_UNSPECIFIED",
+		1: "PACKAGE_STATUS_SERVED",
+		2: "PACKAGE_STATUS_DEPRECATED",
+		3: "PACKAGE_STATUS_DISABLED",
+		4: "PACKAGE_STATUS_REMOVED",
 	}
-	Status_value = map[string]int32{
-		"STATUS_UNSPECIFIED": 0,
-		"STATUS_SERVED":      1,
-		"STATUS_DEPRECATED":  2,
-		"STATUS_DISABLED":    3,
-		"STATUS_REMOVED":     4,
+	PackageStatus_value = map[string]int32{
+		"PACKAGE_STATUS_UNSPECIFIED": 0,
+		"PACKAGE_STATUS_SERVED":      1,
+		"PACKAGE_STATUS_DEPRECATED":  2,
+		"PACKAGE_STATUS_DISABLED":    3,
+		"PACKAGE_STATUS_REMOVED":     4,
 	}
 )
 
-func (x Status) Enum() *Status {
-	p := new(Status)
+func (x PackageStatus) Enum() *PackageStatus {
+	p := new(PackageStatus)
 	*p = x
 	return p
 }
 
-func (x Status) String() string {
+func (x PackageStatus) String() string {
 	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
 }
 
-func (Status) Descriptor() protoreflect.EnumDescriptor {
+func (PackageStatus) Descriptor() protoreflect.EnumDescriptor {
 	return file_public_protocol_v1_protocol_proto_enumTypes[0].Descriptor()
 }
 
-func (Status) Type() protoreflect.EnumType {
+func (PackageStatus) Type() protoreflect.EnumType {
 	return &file_public_protocol_v1_protocol_proto_enumTypes[0]
 }
 
-func (x Status) Number() protoreflect.EnumNumber {
+func (x PackageStatus) Number() protoreflect.EnumNumber {
 	return protoreflect.EnumNumber(x)
 }
 
-// Sizes are the only rules: Hello must never refuse a future SDK for the shape
-// of what it sends, or that SDK could never start.
-type HelloRequest struct {
-	state                  protoimpl.MessageState `protogen:"opaque.v1"`
-	xxx_hidden_Sdk         *string                `protobuf:"bytes,1,opt,name=sdk"`
-	xxx_hidden_SdkVersion  *string                `protobuf:"bytes,2,opt,name=sdk_version,json=sdkVersion"`
-	xxx_hidden_Requires    map[string]uint32      `protobuf:"bytes,3,rep,name=requires" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"`
-	XXX_raceDetectHookData protoimpl.RaceDetectHookData
-	XXX_presence           [1]uint32
-	unknownFields          protoimpl.UnknownFields
-	sizeCache              protoimpl.SizeCache
+// Sizes are the only rules: CheckCompatibility must never refuse a future SDK
+// for the shape of what it sends, or that SDK could never start.
+type CheckCompatibilityRequest struct {
+	state                     protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Sdk            *string                `protobuf:"bytes,1,opt,name=sdk"`
+	xxx_hidden_SdkVersion     *string                `protobuf:"bytes,2,opt,name=sdk_version,json=sdkVersion"`
+	xxx_hidden_RequiredMinors map[string]uint32      `protobuf:"bytes,3,rep,name=required_minors,json=requiredMinors" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"`
+	XXX_raceDetectHookData    protoimpl.RaceDetectHookData
+	XXX_presence              [1]uint32
+	unknownFields             protoimpl.UnknownFields
+	sizeCache                 protoimpl.SizeCache
 }
 
-func (x *HelloRequest) Reset() {
-	*x = HelloRequest{}
+func (x *CheckCompatibilityRequest) Reset() {
+	*x = CheckCompatibilityRequest{}
 	mi := &file_public_protocol_v1_protocol_proto_msgTypes[0]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *HelloRequest) String() string {
+func (x *CheckCompatibilityRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*HelloRequest) ProtoMessage() {}
+func (*CheckCompatibilityRequest) ProtoMessage() {}
 
-func (x *HelloRequest) ProtoReflect() protoreflect.Message {
+func (x *CheckCompatibilityRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_public_protocol_v1_protocol_proto_msgTypes[0]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -110,7 +110,7 @@ func (x *HelloRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-func (x *HelloRequest) GetSdk() string {
+func (x *CheckCompatibilityRequest) GetSdk() string {
 	if x != nil {
 		if x.xxx_hidden_Sdk != nil {
 			return *x.xxx_hidden_Sdk
@@ -120,7 +120,7 @@ func (x *HelloRequest) GetSdk() string {
 	return ""
 }
 
-func (x *HelloRequest) GetSdkVersion() string {
+func (x *CheckCompatibilityRequest) GetSdkVersion() string {
 	if x != nil {
 		if x.xxx_hidden_SdkVersion != nil {
 			return *x.xxx_hidden_SdkVersion
@@ -130,52 +130,52 @@ func (x *HelloRequest) GetSdkVersion() string {
 	return ""
 }
 
-func (x *HelloRequest) GetRequires() map[string]uint32 {
+func (x *CheckCompatibilityRequest) GetRequiredMinors() map[string]uint32 {
 	if x != nil {
-		return x.xxx_hidden_Requires
+		return x.xxx_hidden_RequiredMinors
 	}
 	return nil
 }
 
-func (x *HelloRequest) SetSdk(v string) {
+func (x *CheckCompatibilityRequest) SetSdk(v string) {
 	x.xxx_hidden_Sdk = &v
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
 }
 
-func (x *HelloRequest) SetSdkVersion(v string) {
+func (x *CheckCompatibilityRequest) SetSdkVersion(v string) {
 	x.xxx_hidden_SdkVersion = &v
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
 }
 
-func (x *HelloRequest) SetRequires(v map[string]uint32) {
-	x.xxx_hidden_Requires = v
+func (x *CheckCompatibilityRequest) SetRequiredMinors(v map[string]uint32) {
+	x.xxx_hidden_RequiredMinors = v
 }
 
-func (x *HelloRequest) HasSdk() bool {
+func (x *CheckCompatibilityRequest) HasSdk() bool {
 	if x == nil {
 		return false
 	}
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
 }
 
-func (x *HelloRequest) HasSdkVersion() bool {
+func (x *CheckCompatibilityRequest) HasSdkVersion() bool {
 	if x == nil {
 		return false
 	}
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
 }
 
-func (x *HelloRequest) ClearSdk() {
+func (x *CheckCompatibilityRequest) ClearSdk() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_Sdk = nil
 }
 
-func (x *HelloRequest) ClearSdkVersion() {
+func (x *CheckCompatibilityRequest) ClearSdkVersion() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
 	x.xxx_hidden_SdkVersion = nil
 }
 
-type HelloRequest_builder struct {
+type CheckCompatibilityRequest_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
 	// The SDK, named as its repository: "sdk-go", "sdk-browser".
@@ -184,11 +184,11 @@ type HelloRequest_builder struct {
 	SdkVersion *string
 	// The packages the SDK's enabled operations call, each with the minor it
 	// was built against. An opt-in feature that is switched off is absent.
-	Requires map[string]uint32
+	RequiredMinors map[string]uint32
 }
 
-func (b0 HelloRequest_builder) Build() *HelloRequest {
-	m0 := &HelloRequest{}
+func (b0 CheckCompatibilityRequest_builder) Build() *CheckCompatibilityRequest {
+	m0 := &CheckCompatibilityRequest{}
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.Sdk != nil {
@@ -199,11 +199,11 @@ func (b0 HelloRequest_builder) Build() *HelloRequest {
 		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
 		x.xxx_hidden_SdkVersion = b.SdkVersion
 	}
-	x.xxx_hidden_Requires = b.Requires
+	x.xxx_hidden_RequiredMinors = b.RequiredMinors
 	return m0
 }
 
-type HelloResponse struct {
+type CheckCompatibilityResponse struct {
 	state                    protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_Packages      *[]*Package            `protobuf:"bytes,1,rep,name=packages"`
 	xxx_hidden_ServerVersion *string                `protobuf:"bytes,2,opt,name=server_version,json=serverVersion"`
@@ -213,20 +213,20 @@ type HelloResponse struct {
 	sizeCache                protoimpl.SizeCache
 }
 
-func (x *HelloResponse) Reset() {
-	*x = HelloResponse{}
+func (x *CheckCompatibilityResponse) Reset() {
+	*x = CheckCompatibilityResponse{}
 	mi := &file_public_protocol_v1_protocol_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *HelloResponse) String() string {
+func (x *CheckCompatibilityResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*HelloResponse) ProtoMessage() {}
+func (*CheckCompatibilityResponse) ProtoMessage() {}
 
-func (x *HelloResponse) ProtoReflect() protoreflect.Message {
+func (x *CheckCompatibilityResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_public_protocol_v1_protocol_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -238,7 +238,7 @@ func (x *HelloResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-func (x *HelloResponse) GetPackages() []*Package {
+func (x *CheckCompatibilityResponse) GetPackages() []*Package {
 	if x != nil {
 		if x.xxx_hidden_Packages != nil {
 			return *x.xxx_hidden_Packages
@@ -247,7 +247,7 @@ func (x *HelloResponse) GetPackages() []*Package {
 	return nil
 }
 
-func (x *HelloResponse) GetServerVersion() string {
+func (x *CheckCompatibilityResponse) GetServerVersion() string {
 	if x != nil {
 		if x.xxx_hidden_ServerVersion != nil {
 			return *x.xxx_hidden_ServerVersion
@@ -257,28 +257,28 @@ func (x *HelloResponse) GetServerVersion() string {
 	return ""
 }
 
-func (x *HelloResponse) SetPackages(v []*Package) {
+func (x *CheckCompatibilityResponse) SetPackages(v []*Package) {
 	x.xxx_hidden_Packages = &v
 }
 
-func (x *HelloResponse) SetServerVersion(v string) {
+func (x *CheckCompatibilityResponse) SetServerVersion(v string) {
 	x.xxx_hidden_ServerVersion = &v
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
 }
 
-func (x *HelloResponse) HasServerVersion() bool {
+func (x *CheckCompatibilityResponse) HasServerVersion() bool {
 	if x == nil {
 		return false
 	}
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
 }
 
-func (x *HelloResponse) ClearServerVersion() {
+func (x *CheckCompatibilityResponse) ClearServerVersion() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
 	x.xxx_hidden_ServerVersion = nil
 }
 
-type HelloResponse_builder struct {
+type CheckCompatibilityResponse_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
 	Packages []*Package
@@ -287,8 +287,8 @@ type HelloResponse_builder struct {
 	ServerVersion *string
 }
 
-func (b0 HelloResponse_builder) Build() *HelloResponse {
-	m0 := &HelloResponse{}
+func (b0 CheckCompatibilityResponse_builder) Build() *CheckCompatibilityResponse {
+	m0 := &CheckCompatibilityResponse{}
 	b, x := &b0, m0
 	_, _ = b, x
 	x.xxx_hidden_Packages = &b.Packages
@@ -303,8 +303,8 @@ type Package struct {
 	state                  protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_Name        *string                `protobuf:"bytes,1,opt,name=name"`
 	xxx_hidden_Minor       uint32                 `protobuf:"varint,2,opt,name=minor"`
-	xxx_hidden_Status      Status                 `protobuf:"varint,3,opt,name=status,enum=public.protocol.v1.Status"`
-	xxx_hidden_Sunset      *string                `protobuf:"bytes,4,opt,name=sunset"`
+	xxx_hidden_Status      PackageStatus          `protobuf:"varint,3,opt,name=status,enum=public.protocol.v1.PackageStatus"`
+	xxx_hidden_SunsetDate  *string                `protobuf:"bytes,4,opt,name=sunset_date,json=sunsetDate"`
 	XXX_raceDetectHookData protoimpl.RaceDetectHookData
 	XXX_presence           [1]uint32
 	unknownFields          protoimpl.UnknownFields
@@ -353,19 +353,19 @@ func (x *Package) GetMinor() uint32 {
 	return 0
 }
 
-func (x *Package) GetStatus() Status {
+func (x *Package) GetStatus() PackageStatus {
 	if x != nil {
 		if protoimpl.X.Present(&(x.XXX_presence[0]), 2) {
 			return x.xxx_hidden_Status
 		}
 	}
-	return Status_STATUS_UNSPECIFIED
+	return PackageStatus_PACKAGE_STATUS_UNSPECIFIED
 }
 
-func (x *Package) GetSunset() string {
+func (x *Package) GetSunsetDate() string {
 	if x != nil {
-		if x.xxx_hidden_Sunset != nil {
-			return *x.xxx_hidden_Sunset
+		if x.xxx_hidden_SunsetDate != nil {
+			return *x.xxx_hidden_SunsetDate
 		}
 		return ""
 	}
@@ -382,13 +382,13 @@ func (x *Package) SetMinor(v uint32) {
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
 }
 
-func (x *Package) SetStatus(v Status) {
+func (x *Package) SetStatus(v PackageStatus) {
 	x.xxx_hidden_Status = v
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
 }
 
-func (x *Package) SetSunset(v string) {
-	x.xxx_hidden_Sunset = &v
+func (x *Package) SetSunsetDate(v string) {
+	x.xxx_hidden_SunsetDate = &v
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 4)
 }
 
@@ -413,7 +413,7 @@ func (x *Package) HasStatus() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
 }
 
-func (x *Package) HasSunset() bool {
+func (x *Package) HasSunsetDate() bool {
 	if x == nil {
 		return false
 	}
@@ -432,12 +432,12 @@ func (x *Package) ClearMinor() {
 
 func (x *Package) ClearStatus() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
-	x.xxx_hidden_Status = Status_STATUS_UNSPECIFIED
+	x.xxx_hidden_Status = PackageStatus_PACKAGE_STATUS_UNSPECIFIED
 }
 
-func (x *Package) ClearSunset() {
+func (x *Package) ClearSunsetDate() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
-	x.xxx_hidden_Sunset = nil
+	x.xxx_hidden_SunsetDate = nil
 }
 
 type Package_builder struct {
@@ -446,10 +446,10 @@ type Package_builder struct {
 	// "sdk.events.v1".
 	Name   *string
 	Minor  *uint32
-	Status *Status
+	Status *PackageStatus
 	// Only on a deprecated package whose removal date is decided: the first
 	// day a pug release may stop serving it, as YYYY-MM-DD.
-	Sunset *string
+	SunsetDate *string
 }
 
 func (b0 Package_builder) Build() *Package {
@@ -468,9 +468,9 @@ func (b0 Package_builder) Build() *Package {
 		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
 		x.xxx_hidden_Status = *b.Status
 	}
-	if b.Sunset != nil {
+	if b.SunsetDate != nil {
 		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 4)
-		x.xxx_hidden_Sunset = b.Sunset
+		x.xxx_hidden_SunsetDate = b.SunsetDate
 	}
 	return m0
 }
@@ -478,16 +478,16 @@ func (b0 Package_builder) Build() *Package {
 // TableEntry is one package of the version table, which table.proto carries
 // as file options. cmd/protocol writes it from protocol.json.
 type TableEntry struct {
-	state                   protoimpl.MessageState `protogen:"opaque.v1"`
-	xxx_hidden_Name         *string                `protobuf:"bytes,1,opt,name=name"`
-	xxx_hidden_Minor        uint32                 `protobuf:"varint,2,opt,name=minor"`
-	xxx_hidden_Status       Status                 `protobuf:"varint,3,opt,name=status,enum=public.protocol.v1.Status"`
-	xxx_hidden_Sunset       *string                `protobuf:"bytes,4,opt,name=sunset"`
-	xxx_hidden_Configurable *string                `protobuf:"bytes,5,opt,name=configurable"`
-	XXX_raceDetectHookData  protoimpl.RaceDetectHookData
-	XXX_presence            [1]uint32
-	unknownFields           protoimpl.UnknownFields
-	sizeCache               protoimpl.SizeCache
+	state                               protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Name                     *string                `protobuf:"bytes,1,opt,name=name"`
+	xxx_hidden_Minor                    uint32                 `protobuf:"varint,2,opt,name=minor"`
+	xxx_hidden_Status                   PackageStatus          `protobuf:"varint,3,opt,name=status,enum=public.protocol.v1.PackageStatus"`
+	xxx_hidden_SunsetDate               *string                `protobuf:"bytes,4,opt,name=sunset_date,json=sunsetDate"`
+	xxx_hidden_ConfigurationRequirement *string                `protobuf:"bytes,5,opt,name=configuration_requirement,json=configurationRequirement"`
+	XXX_raceDetectHookData              protoimpl.RaceDetectHookData
+	XXX_presence                        [1]uint32
+	unknownFields                       protoimpl.UnknownFields
+	sizeCache                           protoimpl.SizeCache
 }
 
 func (x *TableEntry) Reset() {
@@ -532,29 +532,29 @@ func (x *TableEntry) GetMinor() uint32 {
 	return 0
 }
 
-func (x *TableEntry) GetStatus() Status {
+func (x *TableEntry) GetStatus() PackageStatus {
 	if x != nil {
 		if protoimpl.X.Present(&(x.XXX_presence[0]), 2) {
 			return x.xxx_hidden_Status
 		}
 	}
-	return Status_STATUS_UNSPECIFIED
+	return PackageStatus_PACKAGE_STATUS_UNSPECIFIED
 }
 
-func (x *TableEntry) GetSunset() string {
+func (x *TableEntry) GetSunsetDate() string {
 	if x != nil {
-		if x.xxx_hidden_Sunset != nil {
-			return *x.xxx_hidden_Sunset
+		if x.xxx_hidden_SunsetDate != nil {
+			return *x.xxx_hidden_SunsetDate
 		}
 		return ""
 	}
 	return ""
 }
 
-func (x *TableEntry) GetConfigurable() string {
+func (x *TableEntry) GetConfigurationRequirement() string {
 	if x != nil {
-		if x.xxx_hidden_Configurable != nil {
-			return *x.xxx_hidden_Configurable
+		if x.xxx_hidden_ConfigurationRequirement != nil {
+			return *x.xxx_hidden_ConfigurationRequirement
 		}
 		return ""
 	}
@@ -571,18 +571,18 @@ func (x *TableEntry) SetMinor(v uint32) {
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 5)
 }
 
-func (x *TableEntry) SetStatus(v Status) {
+func (x *TableEntry) SetStatus(v PackageStatus) {
 	x.xxx_hidden_Status = v
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 5)
 }
 
-func (x *TableEntry) SetSunset(v string) {
-	x.xxx_hidden_Sunset = &v
+func (x *TableEntry) SetSunsetDate(v string) {
+	x.xxx_hidden_SunsetDate = &v
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 5)
 }
 
-func (x *TableEntry) SetConfigurable(v string) {
-	x.xxx_hidden_Configurable = &v
+func (x *TableEntry) SetConfigurationRequirement(v string) {
+	x.xxx_hidden_ConfigurationRequirement = &v
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 5)
 }
 
@@ -607,14 +607,14 @@ func (x *TableEntry) HasStatus() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
 }
 
-func (x *TableEntry) HasSunset() bool {
+func (x *TableEntry) HasSunsetDate() bool {
 	if x == nil {
 		return false
 	}
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
 }
 
-func (x *TableEntry) HasConfigurable() bool {
+func (x *TableEntry) HasConfigurationRequirement() bool {
 	if x == nil {
 		return false
 	}
@@ -633,17 +633,17 @@ func (x *TableEntry) ClearMinor() {
 
 func (x *TableEntry) ClearStatus() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
-	x.xxx_hidden_Status = Status_STATUS_UNSPECIFIED
+	x.xxx_hidden_Status = PackageStatus_PACKAGE_STATUS_UNSPECIFIED
 }
 
-func (x *TableEntry) ClearSunset() {
+func (x *TableEntry) ClearSunsetDate() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
-	x.xxx_hidden_Sunset = nil
+	x.xxx_hidden_SunsetDate = nil
 }
 
-func (x *TableEntry) ClearConfigurable() {
+func (x *TableEntry) ClearConfigurationRequirement() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
-	x.xxx_hidden_Configurable = nil
+	x.xxx_hidden_ConfigurationRequirement = nil
 }
 
 type TableEntry_builder struct {
@@ -653,11 +653,11 @@ type TableEntry_builder struct {
 	Minor *uint32
 	// SERVED, DEPRECATED or REMOVED. Disabled depends on a server's
 	// configuration, so the table never says it.
-	Status *Status
-	Sunset *string
+	Status     *PackageStatus
+	SunsetDate *string
 	// What a server needs to serve the package, when it serves it only if
 	// configured: "S3-compatible storage".
-	Configurable *string
+	ConfigurationRequirement *string
 }
 
 func (b0 TableEntry_builder) Build() *TableEntry {
@@ -676,13 +676,13 @@ func (b0 TableEntry_builder) Build() *TableEntry {
 		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 5)
 		x.xxx_hidden_Status = *b.Status
 	}
-	if b.Sunset != nil {
+	if b.SunsetDate != nil {
 		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 5)
-		x.xxx_hidden_Sunset = b.Sunset
+		x.xxx_hidden_SunsetDate = b.SunsetDate
 	}
-	if b.Configurable != nil {
+	if b.ConfigurationRequirement != nil {
 		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 5)
-		x.xxx_hidden_Configurable = b.Configurable
+		x.xxx_hidden_ConfigurationRequirement = b.ConfigurationRequirement
 	}
 	return m0
 }
@@ -710,60 +710,62 @@ var File_public_protocol_v1_protocol_proto protoreflect.FileDescriptor
 
 const file_public_protocol_v1_protocol_proto_rawDesc = "" +
 	"\n" +
-	"!public/protocol/v1/protocol.proto\x12\x12public.protocol.v1\x1a\x1bbuf/validate/validate.proto\x1a google/protobuf/descriptor.proto\"\xef\x01\n" +
-	"\fHelloRequest\x12\x19\n" +
+	"!public/protocol/v1/protocol.proto\x12\x12public.protocol.v1\x1a\x1bbuf/validate/validate.proto\x1a google/protobuf/descriptor.proto\"\xa2\x02\n" +
+	"\x19CheckCompatibilityRequest\x12\x19\n" +
 	"\x03sdk\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x18@R\x03sdk\x12(\n" +
 	"\vsdk_version\x18\x02 \x01(\tB\a\xbaH\x04r\x02\x18@R\n" +
-	"sdkVersion\x12[\n" +
-	"\brequires\x18\x03 \x03(\v2..public.protocol.v1.HelloRequest.RequiresEntryB\x0f\xbaH\f\x9a\x01\t\x10@\"\x05r\x03\x18\x80\x01R\brequires\x1a;\n" +
-	"\rRequiresEntry\x12\x10\n" +
+	"sdkVersion\x12{\n" +
+	"\x0frequired_minors\x18\x03 \x03(\v2A.public.protocol.v1.CheckCompatibilityRequest.RequiredMinorsEntryB\x0f\xbaH\f\x9a\x01\t\x10@\"\x05r\x03\x18\x80\x01R\x0erequiredMinors\x1aA\n" +
+	"\x13RequiredMinorsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\rR\x05value:\x028\x01X\x02\"q\n" +
-	"\rHelloResponse\x127\n" +
+	"\x05value\x18\x02 \x01(\rR\x05value:\x028\x01X\x02\"~\n" +
+	"\x1aCheckCompatibilityResponse\x127\n" +
 	"\bpackages\x18\x01 \x03(\v2\x1b.public.protocol.v1.PackageR\bpackages\x12%\n" +
-	"\x0eserver_version\x18\x02 \x01(\tR\rserverVersionX\x02\"\x81\x01\n" +
+	"\x0eserver_version\x18\x02 \x01(\tR\rserverVersionX\x02\"\x91\x01\n" +
 	"\aPackage\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
-	"\x05minor\x18\x02 \x01(\rR\x05minor\x122\n" +
-	"\x06status\x18\x03 \x01(\x0e2\x1a.public.protocol.v1.StatusR\x06status\x12\x16\n" +
-	"\x06sunset\x18\x04 \x01(\tR\x06sunsetX\x02\"\xa8\x01\n" +
+	"\x05minor\x18\x02 \x01(\rR\x05minor\x129\n" +
+	"\x06status\x18\x03 \x01(\x0e2!.public.protocol.v1.PackageStatusR\x06status\x12\x1f\n" +
+	"\vsunset_date\x18\x04 \x01(\tR\n" +
+	"sunsetDateX\x02\"\xd1\x01\n" +
 	"\n" +
 	"TableEntry\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
-	"\x05minor\x18\x02 \x01(\rR\x05minor\x122\n" +
-	"\x06status\x18\x03 \x01(\x0e2\x1a.public.protocol.v1.StatusR\x06status\x12\x16\n" +
-	"\x06sunset\x18\x04 \x01(\tR\x06sunset\x12\"\n" +
-	"\fconfigurable\x18\x05 \x01(\tR\fconfigurableX\x02*u\n" +
-	"\x06Status\x12\x16\n" +
-	"\x12STATUS_UNSPECIFIED\x10\x00\x12\x11\n" +
-	"\rSTATUS_SERVED\x10\x01\x12\x15\n" +
-	"\x11STATUS_DEPRECATED\x10\x02\x12\x13\n" +
-	"\x0fSTATUS_DISABLED\x10\x03\x12\x12\n" +
-	"\x0eSTATUS_REMOVED\x10\x040\x022d\n" +
-	"\x0fProtocolService\x12Q\n" +
-	"\x05Hello\x12 .public.protocol.v1.HelloRequest\x1a!.public.protocol.v1.HelloResponse\"\x03\x90\x02\x01:Z\n" +
+	"\x05minor\x18\x02 \x01(\rR\x05minor\x129\n" +
+	"\x06status\x18\x03 \x01(\x0e2!.public.protocol.v1.PackageStatusR\x06status\x12\x1f\n" +
+	"\vsunset_date\x18\x04 \x01(\tR\n" +
+	"sunsetDate\x12;\n" +
+	"\x19configuration_requirement\x18\x05 \x01(\tR\x18configurationRequirementX\x02*\xa4\x01\n" +
+	"\rPackageStatus\x12\x1e\n" +
+	"\x1aPACKAGE_STATUS_UNSPECIFIED\x10\x00\x12\x19\n" +
+	"\x15PACKAGE_STATUS_SERVED\x10\x01\x12\x1d\n" +
+	"\x19PACKAGE_STATUS_DEPRECATED\x10\x02\x12\x1b\n" +
+	"\x17PACKAGE_STATUS_DISABLED\x10\x03\x12\x1a\n" +
+	"\x16PACKAGE_STATUS_REMOVED\x10\x040\x022\x8b\x01\n" +
+	"\x0fProtocolService\x12x\n" +
+	"\x12CheckCompatibility\x12-.public.protocol.v1.CheckCompatibilityRequest\x1a..public.protocol.v1.CheckCompatibilityResponse\"\x03\x90\x02\x01:Z\n" +
 	"\bpackages\x12\x1c.google.protobuf.FileOptions\x18\xa1\x96\x03 \x03(\v2\x1e.public.protocol.v1.TableEntryR\bpackagesBRZFgithub.com/pug-sh/pug/internal/gen/proto/public/protocol/v1;protocolv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_public_protocol_v1_protocol_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
 var file_public_protocol_v1_protocol_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
 var file_public_protocol_v1_protocol_proto_goTypes = []any{
-	(Status)(0),                      // 0: public.protocol.v1.Status
-	(*HelloRequest)(nil),             // 1: public.protocol.v1.HelloRequest
-	(*HelloResponse)(nil),            // 2: public.protocol.v1.HelloResponse
-	(*Package)(nil),                  // 3: public.protocol.v1.Package
-	(*TableEntry)(nil),               // 4: public.protocol.v1.TableEntry
-	nil,                              // 5: public.protocol.v1.HelloRequest.RequiresEntry
-	(*descriptorpb.FileOptions)(nil), // 6: google.protobuf.FileOptions
+	(PackageStatus)(0),                 // 0: public.protocol.v1.PackageStatus
+	(*CheckCompatibilityRequest)(nil),  // 1: public.protocol.v1.CheckCompatibilityRequest
+	(*CheckCompatibilityResponse)(nil), // 2: public.protocol.v1.CheckCompatibilityResponse
+	(*Package)(nil),                    // 3: public.protocol.v1.Package
+	(*TableEntry)(nil),                 // 4: public.protocol.v1.TableEntry
+	nil,                                // 5: public.protocol.v1.CheckCompatibilityRequest.RequiredMinorsEntry
+	(*descriptorpb.FileOptions)(nil),   // 6: google.protobuf.FileOptions
 }
 var file_public_protocol_v1_protocol_proto_depIdxs = []int32{
-	5, // 0: public.protocol.v1.HelloRequest.requires:type_name -> public.protocol.v1.HelloRequest.RequiresEntry
-	3, // 1: public.protocol.v1.HelloResponse.packages:type_name -> public.protocol.v1.Package
-	0, // 2: public.protocol.v1.Package.status:type_name -> public.protocol.v1.Status
-	0, // 3: public.protocol.v1.TableEntry.status:type_name -> public.protocol.v1.Status
+	5, // 0: public.protocol.v1.CheckCompatibilityRequest.required_minors:type_name -> public.protocol.v1.CheckCompatibilityRequest.RequiredMinorsEntry
+	3, // 1: public.protocol.v1.CheckCompatibilityResponse.packages:type_name -> public.protocol.v1.Package
+	0, // 2: public.protocol.v1.Package.status:type_name -> public.protocol.v1.PackageStatus
+	0, // 3: public.protocol.v1.TableEntry.status:type_name -> public.protocol.v1.PackageStatus
 	6, // 4: public.protocol.v1.packages:extendee -> google.protobuf.FileOptions
 	4, // 5: public.protocol.v1.packages:type_name -> public.protocol.v1.TableEntry
-	1, // 6: public.protocol.v1.ProtocolService.Hello:input_type -> public.protocol.v1.HelloRequest
-	2, // 7: public.protocol.v1.ProtocolService.Hello:output_type -> public.protocol.v1.HelloResponse
+	1, // 6: public.protocol.v1.ProtocolService.CheckCompatibility:input_type -> public.protocol.v1.CheckCompatibilityRequest
+	2, // 7: public.protocol.v1.ProtocolService.CheckCompatibility:output_type -> public.protocol.v1.CheckCompatibilityResponse
 	7, // [7:8] is the sub-list for method output_type
 	6, // [6:7] is the sub-list for method input_type
 	5, // [5:6] is the sub-list for extension type_name

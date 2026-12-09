@@ -33,16 +33,17 @@ const (
 // reflection-formatted method names, remove the leading slash and convert the remaining slash to a
 // period.
 const (
-	// ProtocolServiceHelloProcedure is the fully-qualified name of the ProtocolService's Hello RPC.
-	ProtocolServiceHelloProcedure = "/public.protocol.v1.ProtocolService/Hello"
+	// ProtocolServiceCheckCompatibilityProcedure is the fully-qualified name of the ProtocolService's
+	// CheckCompatibility RPC.
+	ProtocolServiceCheckCompatibilityProcedure = "/public.protocol.v1.ProtocolService/CheckCompatibility"
 )
 
 // ProtocolServiceClient is a client for the public.protocol.v1.ProtocolService service.
 type ProtocolServiceClient interface {
-	// Hello says which SDK-facing packages this server's release has, at which
-	// minor, and whether this server serves each one. The answer is the same
-	// for every caller.
-	Hello(context.Context, *connect.Request[v1.HelloRequest]) (*connect.Response[v1.HelloResponse], error)
+	// CheckCompatibility says which SDK-facing packages this server's release
+	// has, at which minor, and whether this server serves each one. The answer
+	// is the same for every caller.
+	CheckCompatibility(context.Context, *connect.Request[v1.CheckCompatibilityRequest]) (*connect.Response[v1.CheckCompatibilityResponse], error)
 }
 
 // NewProtocolServiceClient constructs a client for the public.protocol.v1.ProtocolService service.
@@ -56,10 +57,10 @@ func NewProtocolServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 	baseURL = strings.TrimRight(baseURL, "/")
 	protocolServiceMethods := v1.File_public_protocol_v1_protocol_proto.Services().ByName("ProtocolService").Methods()
 	return &protocolServiceClient{
-		hello: connect.NewClient[v1.HelloRequest, v1.HelloResponse](
+		checkCompatibility: connect.NewClient[v1.CheckCompatibilityRequest, v1.CheckCompatibilityResponse](
 			httpClient,
-			baseURL+ProtocolServiceHelloProcedure,
-			connect.WithSchema(protocolServiceMethods.ByName("Hello")),
+			baseURL+ProtocolServiceCheckCompatibilityProcedure,
+			connect.WithSchema(protocolServiceMethods.ByName("CheckCompatibility")),
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
@@ -68,20 +69,20 @@ func NewProtocolServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 
 // protocolServiceClient implements ProtocolServiceClient.
 type protocolServiceClient struct {
-	hello *connect.Client[v1.HelloRequest, v1.HelloResponse]
+	checkCompatibility *connect.Client[v1.CheckCompatibilityRequest, v1.CheckCompatibilityResponse]
 }
 
-// Hello calls public.protocol.v1.ProtocolService.Hello.
-func (c *protocolServiceClient) Hello(ctx context.Context, req *connect.Request[v1.HelloRequest]) (*connect.Response[v1.HelloResponse], error) {
-	return c.hello.CallUnary(ctx, req)
+// CheckCompatibility calls public.protocol.v1.ProtocolService.CheckCompatibility.
+func (c *protocolServiceClient) CheckCompatibility(ctx context.Context, req *connect.Request[v1.CheckCompatibilityRequest]) (*connect.Response[v1.CheckCompatibilityResponse], error) {
+	return c.checkCompatibility.CallUnary(ctx, req)
 }
 
 // ProtocolServiceHandler is an implementation of the public.protocol.v1.ProtocolService service.
 type ProtocolServiceHandler interface {
-	// Hello says which SDK-facing packages this server's release has, at which
-	// minor, and whether this server serves each one. The answer is the same
-	// for every caller.
-	Hello(context.Context, *connect.Request[v1.HelloRequest]) (*connect.Response[v1.HelloResponse], error)
+	// CheckCompatibility says which SDK-facing packages this server's release
+	// has, at which minor, and whether this server serves each one. The answer
+	// is the same for every caller.
+	CheckCompatibility(context.Context, *connect.Request[v1.CheckCompatibilityRequest]) (*connect.Response[v1.CheckCompatibilityResponse], error)
 }
 
 // NewProtocolServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -91,17 +92,17 @@ type ProtocolServiceHandler interface {
 // and JSON codecs. They also support gzip compression.
 func NewProtocolServiceHandler(svc ProtocolServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
 	protocolServiceMethods := v1.File_public_protocol_v1_protocol_proto.Services().ByName("ProtocolService").Methods()
-	protocolServiceHelloHandler := connect.NewUnaryHandler(
-		ProtocolServiceHelloProcedure,
-		svc.Hello,
-		connect.WithSchema(protocolServiceMethods.ByName("Hello")),
+	protocolServiceCheckCompatibilityHandler := connect.NewUnaryHandler(
+		ProtocolServiceCheckCompatibilityProcedure,
+		svc.CheckCompatibility,
+		connect.WithSchema(protocolServiceMethods.ByName("CheckCompatibility")),
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
 	return "/public.protocol.v1.ProtocolService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case ProtocolServiceHelloProcedure:
-			protocolServiceHelloHandler.ServeHTTP(w, r)
+		case ProtocolServiceCheckCompatibilityProcedure:
+			protocolServiceCheckCompatibilityHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -111,6 +112,6 @@ func NewProtocolServiceHandler(svc ProtocolServiceHandler, opts ...connect.Handl
 // UnimplementedProtocolServiceHandler returns CodeUnimplemented from all methods.
 type UnimplementedProtocolServiceHandler struct{}
 
-func (UnimplementedProtocolServiceHandler) Hello(context.Context, *connect.Request[v1.HelloRequest]) (*connect.Response[v1.HelloResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("public.protocol.v1.ProtocolService.Hello is not implemented"))
+func (UnimplementedProtocolServiceHandler) CheckCompatibility(context.Context, *connect.Request[v1.CheckCompatibilityRequest]) (*connect.Response[v1.CheckCompatibilityResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("public.protocol.v1.ProtocolService.CheckCompatibility is not implemented"))
 }

@@ -1,6 +1,6 @@
 // Package protover keeps the minor of each SDK-facing proto package: it digests
 // what a package sends and accepts, compares the digests with protocol.json at
-// main, and writes protocol.json and the version table that Hello serves
+// main, and writes protocol.json and the version table that CheckCompatibility serves
 // (docs/architecture/protocol.md).
 package protover
 

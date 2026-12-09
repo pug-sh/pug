@@ -59,7 +59,7 @@ func TestSDKLabel(t *testing.T) {
 	}
 }
 
-func TestHelloWarnsOncePerHour(t *testing.T) {
+func TestCheckCompatibilityWarnsOncePerHour(t *testing.T) {
 	_, _, answer := fixture(t)
 	var buf bytes.Buffer
 	prev := slog.Default()
@@ -67,9 +67,9 @@ func TestHelloWarnsOncePerHour(t *testing.T) {
 	t.Cleanup(func() { slog.SetDefault(prev) })
 
 	s := NewServer(answer)
-	req := protocolv1.HelloRequest_builder{Sdk: proto.String("sdk-browser"), SdkVersion: proto.String("0.2.0"), Requires: map[string]uint32{"sdk.events.v1": 5}}.Build()
+	req := protocolv1.CheckCompatibilityRequest_builder{Sdk: proto.String("sdk-browser"), SdkVersion: proto.String("0.2.0"), RequiredMinors: map[string]uint32{"sdk.events.v1": 5}}.Build()
 	for range 2 {
-		res, err := s.Hello(t.Context(), connect.NewRequest(req))
+		res, err := s.CheckCompatibility(t.Context(), connect.NewRequest(req))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -83,10 +83,10 @@ func TestHelloWarnsOncePerHour(t *testing.T) {
 	}
 }
 
-// Hello is what an SDK calls first, from a browser on any site, and from SDK
+// CheckCompatibility is what an SDK calls first, from a browser on any site, and from SDK
 // releases this server has never seen: a GET with a CORS origin, and a body
 // with fields and packages this server doesn't know, both get the answer.
-func TestHelloOverHTTP(t *testing.T) {
+func TestCheckCompatibilityOverHTTP(t *testing.T) {
 	_, _, answer := fixture(t)
 	path, handler := protocolv1connect.NewProtocolServiceHandler(NewServer(answer), connect.WithInterceptors(validate.NewInterceptor()))
 	mux := http.NewServeMux()
@@ -95,7 +95,7 @@ func TestHelloOverHTTP(t *testing.T) {
 	t.Cleanup(srv.Close)
 
 	msg := url.QueryEscape(`{"sdk":"sdk-browser","sdkVersion":"0.2.0","requires":{"sdk.events.v1":4}}`)
-	get, err := http.NewRequestWithContext(t.Context(), http.MethodGet, srv.URL+"/public.protocol.v1.ProtocolService/Hello?connect=v1&encoding=json&message="+msg, nil)
+	get, err := http.NewRequestWithContext(t.Context(), http.MethodGet, srv.URL+"/public.protocol.v1.ProtocolService/CheckCompatibility?connect=v1&encoding=json&message="+msg, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +118,7 @@ func TestHelloOverHTTP(t *testing.T) {
 	if got := res.Header.Get("Cache-Control"); got != "public, max-age=300" {
 		t.Errorf("GET: Cache-Control = %q, want public, max-age=300", got)
 	}
-	got := &protocolv1.HelloResponse{}
+	got := &protocolv1.CheckCompatibilityResponse{}
 	if err := protojson.Unmarshal(body, got); err != nil {
 		t.Fatalf("GET: %v: %s", err, body)
 	}
@@ -126,7 +126,7 @@ func TestHelloOverHTTP(t *testing.T) {
 		t.Errorf("GET: %v, want %v", got, answer)
 	}
 
-	post, err := http.NewRequestWithContext(t.Context(), http.MethodPost, srv.URL+"/public.protocol.v1.ProtocolService/Hello",
+	post, err := http.NewRequestWithContext(t.Context(), http.MethodPost, srv.URL+"/public.protocol.v1.ProtocolService/CheckCompatibility",
 		strings.NewReader(`{"sdk":"sdk-go","futureField":true,"requires":{"sdk.future.v9":3}}`))
 	if err != nil {
 		t.Fatal(err)
@@ -144,7 +144,7 @@ func TestHelloOverHTTP(t *testing.T) {
 
 	for name, opts := range map[string][]connect.ClientOption{"POST": nil, "GET": {connect.WithHTTPGet()}} {
 		client := protocolv1connect.NewProtocolServiceClient(srv.Client(), srv.URL, opts...)
-		res, err := client.Hello(t.Context(), connect.NewRequest(&protocolv1.HelloRequest{}))
+		res, err := client.CheckCompatibility(t.Context(), connect.NewRequest(&protocolv1.CheckCompatibilityRequest{}))
 		if err != nil {
 			t.Fatalf("client %s: %v", name, err)
 		}
