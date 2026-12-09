@@ -613,10 +613,14 @@ func TestSettled(t *testing.T) {
 	if !settled(6) {
 		t.Error("everything stored as the capture left it, yet not settled")
 	}
-	// run-erase's erasure may have taken run-user-2's events as an alias's, or not: the erasure
-	// of run-user-2 itself waits for them neither way.
+	// run-erase's erasure may have taken run-user-2's events as an alias's, or not, but the
+	// erasure of run-user-2 itself names it, so it takes them whatever the alias did.
+	if settled(7) {
+		t.Error("settled with run-user-2's event from exchange 3 still stored after its own erasure")
+	}
+	eraseRows(t, ch.Conn, "events", project, "distinct_id", "run-user-2")
 	if !settled(7) {
-		t.Error("waited for the events of an ID an earlier erasure took as an alias to go")
+		t.Error("run-user-2 erased with its event, yet not settled")
 	}
 
 	ctx, cancel := context.WithCancel(t.Context())

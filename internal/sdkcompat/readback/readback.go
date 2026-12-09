@@ -135,16 +135,12 @@ func (w *wants) settled() bool {
 func wantsFor(o expect.Outcome, upTo int) *wants {
 	cut := through(o, upTo)
 	skipped := cut.ErasedIDs()
-	// The exchange of each erased external ID's first erasure, unless an erasure before it already
-	// took the ID as an alias, which may have taken its events or not.
+	// The exchange of each erased external ID's first erasure. An erasure before it may have taken
+	// the ID as an alias, and its events with it or not, but one that names the ID takes them
+	// whatever the alias did.
 	removed := map[string]int{}
-	seen := map[string]bool{}
 	for _, e := range cut.Erased {
-		if seen[e.ExternalID] {
-			continue
-		}
-		seen[e.ExternalID] = true
-		if !through(o, e.Exchange-1).ErasedIDs()[e.ExternalID] {
+		if _, ok := removed[e.ExternalID]; !ok {
 			removed[e.ExternalID] = e.Exchange
 		}
 	}
