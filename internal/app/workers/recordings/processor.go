@@ -14,17 +14,24 @@ import (
 
 	corerecordings "github.com/pug-sh/pug/internal/core/recordings"
 	natsworker "github.com/pug-sh/pug/internal/deps/nats"
+	"github.com/pug-sh/pug/internal/deps/postgres"
 	"github.com/pug-sh/pug/internal/deps/telemetry"
 	workerrecordingsv1 "github.com/pug-sh/pug/internal/gen/proto/workers/recordings/v1"
+	"github.com/pug-sh/pug/internal/gen/repo/dbread"
 	"github.com/pug-sh/pug/internal/slogx"
 )
 
 type Processor struct {
-	ch driver.Conn
+	ch       driver.Conn
+	store    corerecordings.Store
+	erasures *dbread.Queries
 }
 
-func NewProcessor(ch driver.Conn) *Processor {
-	return &Processor{ch: ch}
+// NewProcessor indexes chunks into ch, checking each against the erasure requests
+// erasures reads. store is session replay's file storage, nil when none is
+// configured.
+func NewProcessor(ch driver.Conn, store corerecordings.Store, erasures *dbread.Queries) *Processor {
+	return &Processor{ch: ch, store: store, erasures: erasures}
 }
 
 // ProcessMessage inserts one index record. A record that can't be read or misses
@@ -43,6 +50,40 @@ func (p *Processor) ProcessMessage(ctx context.Context, data []byte) error {
 		telemetry.RecordError(ctx, err)
 		return err
 	}
+	return p.eraseIfCovered(ctx, row)
+}
+
+// eraseIfCovered erases the chunk's whole session when an erasure of its person
+// covers it: one still pending or processing, or one that completed at or after the
+// chunk arrived. Its session goes whole because recording_sessions folds every
+// chunk's person into one row. The check runs after the insert: an erasure that
+// starts later finds the row itself, and one that ran before the insert landed
+// shows here. A failed check or erase is retried, and the insert repeats
+// harmlessly.
+func (p *Processor) eraseIfCovered(ctx context.Context, row corerecordings.ChunkRow) error {
+	covered, err := p.erasures.EraseRequestCoversChunk(ctx, dbread.EraseRequestCoversChunkParams{
+		ProjectID:  row.ProjectID,
+		DistinctID: row.DistinctID,
+		ReceivedAt: postgres.NewTimestamptz(row.ReceivedAt),
+	})
+	if err != nil {
+		slog.ErrorContext(ctx, "failed to check a recording chunk against erasures", slogx.Error(err), slog.String("project_id", row.ProjectID))
+		telemetry.RecordError(ctx, err)
+		return err
+	}
+	if !covered {
+		return nil
+	}
+	if p.store == nil {
+		slog.WarnContext(ctx, "an erased person's recording objects stay until retention: no file storage is configured",
+			slog.String("project_id", row.ProjectID))
+	}
+	if err := corerecordings.EraseSession(ctx, p.ch, p.store, row.ProjectID, row.SessionID, row.SessionDay); err != nil {
+		slog.ErrorContext(ctx, "failed to erase a covered recording session", slogx.Error(err), slog.String("project_id", row.ProjectID))
+		telemetry.RecordError(ctx, err)
+		return err
+	}
+	slog.InfoContext(ctx, "erased a recording session an erasure covers", slog.String("project_id", row.ProjectID))
 	return nil
 }
 

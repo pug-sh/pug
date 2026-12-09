@@ -35,3 +35,19 @@ where project_id = @project_id
   )
 order by requested_at desc
 limit 1;
+
+-- name: EraseRequestCoversChunk :one
+-- Whether an erasure covers a session replay chunk the index worker has just
+-- indexed: one naming its distinct id that is still running, or that completed at
+-- or after the chunk arrived. A failed request covers nothing: its re-drive runs
+-- the recordings step again, which finds the row. Nor does a pending request whose
+-- identifiers aren't frozen yet (distinct_ids null): its recordings step runs after
+-- the freeze, and finds the row already there.
+select exists (
+  select 1 from compliance_requests
+  where project_id = @project_id
+    and kind = 'erase'
+    and @distinct_id::text = any(distinct_ids)
+    and (status in ('pending', 'processing')
+      or (status = 'completed' and completed_at >= @received_at::timestamptz))
+) as covers;

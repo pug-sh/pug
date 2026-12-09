@@ -13,8 +13,10 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	natsworker "github.com/pug-sh/pug/internal/deps/nats"
+	"github.com/pug-sh/pug/internal/deps/s3store"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	workerrecordingsv1 "github.com/pug-sh/pug/internal/gen/proto/workers/recordings/v1"
+	"github.com/pug-sh/pug/internal/gen/repo/dbread"
 	"github.com/pug-sh/pug/internal/testutil"
 )
 
@@ -58,7 +60,7 @@ func TestProcessMessageInsertsOneRow(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	if err := NewProcessor(ch.Conn).ProcessMessage(ctx, data); err != nil {
+	if err := NewProcessor(ch.Conn, nil, dbread.New(testutil.SetupPostgres(t).PgW)).ProcessMessage(ctx, data); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
@@ -99,7 +101,7 @@ func TestProcessMessageInsertsOneRow(t *testing.T) {
 type fakeChConn struct{ driver.Conn }
 
 func TestProcessMessageGarbageIsPermanent(t *testing.T) {
-	err := NewProcessor(&fakeChConn{}).ProcessMessage(context.Background(), []byte{0xff, 0xff})
+	err := NewProcessor(&fakeChConn{}, nil, nil).ProcessMessage(context.Background(), []byte{0xff, 0xff})
 	if err == nil {
 		t.Fatalf("expected an error, got nil")
 	}
@@ -141,7 +143,7 @@ func TestProcessMessageMissingAFieldIsPermanent(t *testing.T) {
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
-			err = NewProcessor(downConn{}).ProcessMessage(context.Background(), data)
+			err = NewProcessor(downConn{}, nil, nil).ProcessMessage(context.Background(), data)
 			if !natsworker.IsPermanentError(err) {
 				t.Fatalf("error %v, want a permanent one", err)
 			}
@@ -155,8 +157,20 @@ func TestProcessMessageFailedInsertIsRetried(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	err = NewProcessor(downConn{}).ProcessMessage(context.Background(), data)
+	err = NewProcessor(downConn{}, nil, nil).ProcessMessage(context.Background(), data)
 	if err == nil || natsworker.IsPermanentError(err) {
 		t.Fatalf("error %v, want a retryable one", err)
+	}
+}
+
+// The worker hands the processor its store, and no store at all when none is
+// configured, never a nil pointer inside the interface.
+func TestNewProcessorPassesTheStore(t *testing.T) {
+	if p := newProcessor(context.Background(), nil, nil, nil); p.store != nil {
+		t.Fatalf("store = %#v, want nil without storage", p.store)
+	}
+	store := &s3store.Store{}
+	if p := newProcessor(context.Background(), nil, nil, store); p.store != store {
+		t.Fatalf("store = %#v, want the configured one", p.store)
 	}
 }

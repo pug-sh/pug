@@ -165,13 +165,23 @@ events' counts.
 
 ## Retention, purge and erasure
 
-- **Retention**: 30 days (`recordingsKept`) on every deployment, whatever `PUG_RETENTION_ENABLED` says. `pug cron
+- **Retention**: 30 days (`recordings.Kept`) on every deployment, whatever `PUG_RETENTION_ENABLED` says. `pug cron
   retention` drops the index partitions, then deletes the objects; see
   [`data-retention.md`](data-retention.md#recordings).
 - **Purge**: a deleted project's objects go last, on every stored day; see
   [`project-deletion.md`](project-deletion.md).
 - **Erasure**: the subject's sessions go whole, objects first, then rows; see
-  [`profiles.md`](profiles.md).
+  [`profiles.md`](profiles.md). It finds them through their rows and, for chunks stored but not
+  yet indexed, through the subject's events. An SDK that records must therefore send, as a
+  recording's `session_id`, the session id its events carry.
+- **A chunk indexed during or after an erasure**: the index worker checks every chunk it has just
+  indexed against the erasure requests. One naming the chunk's distinct id that is pending or
+  processing, or that completed at or after the chunk arrived, covers it, and the worker erases
+  the chunk's whole session (`recordings.EraseSession`), since `recording_sessions` folds every
+  chunk's person into one row. The check follows the insert, so an erasure that starts after it
+  finds the row, and one that ran whole before the insert landed shows in the check. A failed
+  request covers nothing, since its re-drive runs the recordings step again; nor does a pending
+  one with no frozen ids yet, since its recordings step comes after the freeze.
 - **Without file storage** retention drops the index only and warns at startup. Purge and
   erasure keep the recordings instead, since the rows are all that lead to the objects: a purge
   waits, naming the missing storage, and an erasure of a subject with recordings erases
@@ -180,12 +190,13 @@ events' counts.
 ## Running it
 
 - **File storage.** Set every `PUG_RECORDINGS_S3_*` variable on the server, `pug cron retention`,
-  `pug cron purge` and the compliance worker: `ENDPOINT`, `BUCKET`, `ACCESS_KEY_ID` and
+  `pug cron purge`, the compliance worker and the index worker: `ENDPOINT`, `BUCKET`, `ACCESS_KEY_ID` and
   `SECRET_ACCESS_KEY`, plus `REGION` (default `auto`) and `PATH_STYLE` (default false). Setting
   some but not all fails startup. Setting none turns replay off, and `GetRecordingStatus` answers
   `NO_STORAGE`.
-- **The index worker** is a deployment of its own, `worker-recordings`. It needs ClickHouse and
-  NATS, not file storage.
+- **The index worker** is a deployment of its own, `worker-recordings`. It needs ClickHouse, NATS
+  and Postgres (`DATABASE_URL`, for erasure requests), and file storage, to erase a session an
+  erasure covers. Without storage it erases the rows and leaves the objects to retention.
 - **Schedule `pug cron retention`.** Nothing else deletes recordings: there is no ClickHouse TTL
   and no bucket lifecycle rule. A server with file storage checks once a day that no recording is
   older than 32 days (`overdueAfter`), and logs a warning and counts `recordings.retention_overdue_total` when one
