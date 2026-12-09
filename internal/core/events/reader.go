@@ -808,7 +808,9 @@ func (r *Reader) queryHeatmap(
 	ctx context.Context, projectID string, ids []string, from, to time.Time, includeBots bool,
 ) ([]HeatmapDay, error) {
 	q := chq.NewQuery().
-		Select("toString(toDate(occur_time)) AS day", "count() AS cnt").
+		// A UTC date, as HeatmapDay.Date says: a zone-less toDate would follow the
+		// server's zone.
+		Select("toString(toDate(occur_time, 'UTC')) AS day", "count() AS cnt").
 		From("events").
 		Where(
 			chq.Eq("project_id", projectID),

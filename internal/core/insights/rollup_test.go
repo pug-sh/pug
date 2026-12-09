@@ -494,7 +494,7 @@ func TestBuildSegmentationFromRollup(t *testing.T) {
 
 func TestTrendsExecution_RoutesToRollup(t *testing.T) {
 	req := rollupDayReq(rollupTrendsSpec(insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL, "page_view", "$country"))
-	q, _, err := trendsQueryForExecution(req, "proj_123", time.Now())
+	q, _, err := trendsQueryForExecution(req, "proj_123", time.Now(), useDailyRollup)
 	if err != nil {
 		t.Fatalf("trendsQueryForExecution: %v", err)
 	}
@@ -510,7 +510,7 @@ func TestTrendsExecution_FallsBackToRaw_NonAlignedWindow(t *testing.T) {
 	// counting the partial boundary days. The raw builder filters exact instants.
 	req := rollupDayReq(rollupTrendsSpec(insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL, "page_view", "$country"))
 	req.SetTimeRange(rollupTimeRange("2024-01-01T06:00:00Z", "2024-01-08T12:00:00Z"))
-	q, _, err := trendsQueryForExecution(req, "proj_123", time.Now())
+	q, _, err := trendsQueryForExecution(req, "proj_123", time.Now(), useDailyRollup)
 	if err != nil {
 		t.Fatalf("trendsQueryForExecution: %v", err)
 	}
@@ -529,7 +529,7 @@ func TestTrendsExecution_FallsBackToRaw_NamedTimezone(t *testing.T) {
 	for _, tz := range []string{"Asia/Kolkata", tzx.StoredUTC} {
 		req := rollupDayReq(rollupTrendsSpec(insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL, "page_view", "$country"))
 		req.SetTimezone(tz)
-		q, usedRollup, err := trendsQueryForExecution(req, "proj_123", time.Now())
+		q, usedRollup, err := trendsQueryForExecution(req, "proj_123", time.Now(), useDailyRollup)
 		if err != nil {
 			t.Fatalf("%s: trendsQueryForExecution: %v", tz, err)
 		}
@@ -553,7 +553,7 @@ func TestSegmentationExecution_FallsBackToRaw_NamedTimezone(t *testing.T) {
 	for _, tz := range []string{"Asia/Kolkata", tzx.StoredUTC} {
 		req := rollupDayReq(rollupSegSpec(insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL, "page_view"))
 		req.SetTimezone(tz)
-		q, usedRollup, err := segmentationQueryForExecution(req, "proj_123", time.Now())
+		q, usedRollup, err := segmentationQueryForExecution(req, "proj_123", time.Now(), useDailyRollup)
 		if err != nil {
 			t.Fatalf("%s: segmentationQueryForExecution: %v", tz, err)
 		}
@@ -629,7 +629,7 @@ func TestTrendsExecution_FallsBackToRaw(t *testing.T) {
 	// HOUR granularity is rollup-ineligible: must hit raw events.
 	req := rollupDayReq(rollupTrendsSpec(insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL, "page_view", "$country"))
 	req.SetGranularity(insightsv1.Granularity_GRANULARITY_HOUR)
-	q, _, err := trendsQueryForExecution(req, "proj_123", time.Now())
+	q, _, err := trendsQueryForExecution(req, "proj_123", time.Now(), useDailyRollup)
 	if err != nil {
 		t.Fatalf("trendsQueryForExecution: %v", err)
 	}
@@ -653,7 +653,7 @@ func TestSegmentationExecution_RoutesToRollup(t *testing.T) {
 		TimeRange:   rollupTimeRange("2024-01-01T00:00:00Z", "2024-01-08T00:00:00Z"),
 		Granularity: insightsv1.Granularity_GRANULARITY_DAY.Enum(),
 	}.Build()
-	q, _, err := segmentationQueryForExecution(req, "proj_123", time.Now())
+	q, _, err := segmentationQueryForExecution(req, "proj_123", time.Now(), useDailyRollup)
 	if err != nil {
 		t.Fatalf("segmentationQueryForExecution: %v", err)
 	}
@@ -1199,7 +1199,7 @@ func TestTopKQueryForExecution_Dispatch(t *testing.T) {
 	}
 
 	t.Run("aligned_eligible_uses_rollup", func(t *testing.T) {
-		q, usedRollup, err := topKQueryForExecution(eligible(), "proj_123", now)
+		q, usedRollup, err := topKQueryForExecution(eligible(), "proj_123", now, useDailyRollup)
 		if err != nil {
 			t.Fatalf("topKQueryForExecution: %v", err)
 		}
@@ -1217,7 +1217,7 @@ func TestTopKQueryForExecution_Dispatch(t *testing.T) {
 		// byte-identical, so output parity alone can't catch a silent raw fallback.
 		req := eligible()
 		req.GetSpec().GetTopK().SetOmitOthers(true)
-		q, usedRollup, err := topKQueryForExecution(req, "proj_123", now)
+		q, usedRollup, err := topKQueryForExecution(req, "proj_123", now, useDailyRollup)
 		if err != nil {
 			t.Fatalf("topKQueryForExecution: %v", err)
 		}
@@ -1232,7 +1232,7 @@ func TestTopKQueryForExecution_Dispatch(t *testing.T) {
 	t.Run("misaligned_window_falls_back_raw", func(t *testing.T) {
 		req := eligible()
 		req.SetTimeRange(rollupTimeRange("2024-01-01T12:00:00Z", "2024-01-08T00:00:00Z"))
-		q, usedRollup, err := topKQueryForExecution(req, "proj_123", now)
+		q, usedRollup, err := topKQueryForExecution(req, "proj_123", now, useDailyRollup)
 		if err != nil {
 			t.Fatalf("topKQueryForExecution: %v", err)
 		}
@@ -1243,7 +1243,7 @@ func TestTopKQueryForExecution_Dispatch(t *testing.T) {
 
 	t.Run("user_dimension_falls_back_raw", func(t *testing.T) {
 		req := rollupDayReq(rollupTopKSpec(insightsv1.TopKQuery_DIMENSION_USER, "", "", insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL))
-		q, usedRollup, err := topKQueryForExecution(req, "proj_123", now)
+		q, usedRollup, err := topKQueryForExecution(req, "proj_123", now, useDailyRollup)
 		if err != nil {
 			t.Fatalf("topKQueryForExecution: %v", err)
 		}

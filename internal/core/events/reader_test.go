@@ -1957,6 +1957,38 @@ func TestGetEventExplorer_SortedOrders(t *testing.T) {
 	})
 }
 
+// TestGetActivityHeatmapDaysAreUTCOnNonUTCServer reads the heatmap on a server in
+// Asia/Kolkata, where a zone-less toDate would put an event at 20:00 UTC on the
+// next day. The heatmap's days are UTC dates (HeatmapDay.Date).
+func TestGetActivityHeatmapDaysAreUTCOnNonUTCServer(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	ch := testutil.SetupClickHouseIST(t)
+	ctx := t.Context()
+
+	day := time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, -2)
+	evening := day.Add(20 * time.Hour) // 01:30 the next day in IST
+	testutil.InsertEvent(ctx, t, ch.Conn, uuid.NewString(), "proj-1", "user-1", "page_view", uuid.NewString(),
+		map[string]string{}, map[string]string{}, evening)
+
+	days, err := events.NewReader(ch.Conn).GetActivityHeatmap(ctx, events.ActivityHeatmapParams{
+		ProjectID:  "proj-1",
+		DistinctID: "user-1",
+		TimeRange: commonv1.TimeRange_builder{
+			From: timestamppb.New(day.AddDate(0, 0, -1)),
+			To:   timestamppb.New(day.AddDate(0, 0, 3)),
+		}.Build(),
+	})
+	if err != nil {
+		t.Fatalf("GetActivityHeatmap: %v", err)
+	}
+	want := day.Format(time.DateOnly)
+	if len(days) != 1 || days[0].Date != want || days[0].Count != 1 {
+		t.Errorf("days = %+v, want one day %s with 1 event", days, want)
+	}
+}
+
 func TestGetActivityHeatmap(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test")

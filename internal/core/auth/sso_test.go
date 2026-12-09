@@ -275,8 +275,8 @@ func TestRefreshSucceedsWhenAutoJoinFails(t *testing.T) {
 	if err != nil || rotated.RefreshToken == "" {
 		t.Fatalf("RefreshSession = %+v, %v; want the refresh to succeed", rotated, err)
 	}
-	if _, err := svc.RefreshSession(f.ctx, session.RefreshToken); !errors.Is(err, coreauth.ErrInvalidToken) {
-		t.Fatalf("replayed token err = %v, want the rotation committed", err)
+	if _, err := svc.RefreshSession(f.ctx, rotated.RefreshToken); err != nil {
+		t.Fatalf("rotated token err = %v, want the rotation committed", err)
 	}
 }
 
@@ -484,6 +484,24 @@ func TestRefusedRefreshSurvivesAFailedRevoke(t *testing.T) {
 	}
 	_, err := svc.RefreshSession(f.ctx, session.RefreshToken)
 	wantSSORequired(t, err, "acme.com", false)
+}
+
+func TestRequireSSORefusesAReplayWithinTheGrace(t *testing.T) {
+	f := newSSOFixture(t)
+	orgID := f.org("acme.com", coreorgs.DomainSettings{MembersCanCreateOrgs: true})
+	svc := mustNewTestAuthService(t, f.db, &stubPublisher{})
+	session := seedSignedInCustomer(t, svc, dbwrite.New(f.db.PgW), xid.New().String(), "bob@acme.com")
+	rotated, err := svc.RefreshSession(f.ctx, session.RefreshToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.requireSSO(orgID, "acme.com", true)
+
+	_, err = svc.RefreshSession(f.ctx, session.RefreshToken)
+	wantSSORequired(t, err, "acme.com", false)
+	if _, err := svc.RefreshSession(f.ctx, rotated.RefreshToken); !errors.Is(err, coreauth.ErrInvalidToken) {
+		t.Fatalf("replacement err = %v, want ErrInvalidToken (family revoked)", err)
+	}
 }
 
 func TestRequireSSOAtOIDCSignIn(t *testing.T) {

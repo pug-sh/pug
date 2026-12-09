@@ -42,6 +42,7 @@ type deps struct {
 	billing         corebilling.Config
 	dashboardURL    string
 	crawlerRanges   bool
+	rollup30m       bool
 }
 
 // close shuts down all deps. OTel must shut down last: it owns the slog backend,
@@ -215,6 +216,7 @@ func newDeps(ctx context.Context) (*deps, error) {
 		billing:         billingCfg,
 		dashboardURL:    serverCfg.DashboardBaseURL,
 		crawlerRanges:   serverCfg.CrawlerRangesEnabled,
+		rollup30m:       serverCfg.Rollup30mEnabled,
 	}, nil
 }
 

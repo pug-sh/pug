@@ -5,6 +5,7 @@ import (
 	"errors"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/golang-jwt/jwt/v5"
 	"golang.org/x/crypto/bcrypt"
@@ -44,6 +45,17 @@ func TestRefreshSession(t *testing.T) {
 	db := testutil.SetupPostgres(t)
 	write := dbwrite.New(db.PgW)
 
+	// create_time moves too, so a replacement still matches its used token's consumed_at.
+	backdateFamily := func(t *testing.T, token string, by time.Duration) {
+		t.Helper()
+		if _, err := db.PgW.Exec(ctx, `update refresh_tokens
+			set consumed_at = consumed_at - make_interval(secs => $2), create_time = create_time - make_interval(secs => $2)
+			where family_id = (select family_id from refresh_tokens where token_hash = $1)`,
+			hashToken(token), by.Seconds()); err != nil {
+			t.Fatalf("backdate family: %v", err)
+		}
+	}
+
 	t.Run("rotates and invalidates the old token", func(t *testing.T) {
 		svc := mustNewTestAuthService(t, db, &stubPublisher{})
 		session := seedSignedInCustomer(t, svc, write, "rt-rotate", "rt-rotate@example.com")
@@ -65,35 +77,120 @@ func TestRefreshSession(t *testing.T) {
 		}
 	})
 
-	t.Run("reuse of a consumed token revokes the whole family", func(t *testing.T) {
+	t.Run("reuse of a consumed token revokes the whole family once its replacement was used", func(t *testing.T) {
 		svc := mustNewTestAuthService(t, db, &stubPublisher{})
 		session := seedSignedInCustomer(t, svc, write, "rt-reuse", "rt-reuse@example.com")
 
-		// Rotate once: session.RefreshToken is now consumed, `next` is live.
+		// Rotate twice: session.RefreshToken and its replacement are now consumed, `latest` is live.
 		next, err := svc.RefreshSession(ctx, session.RefreshToken)
 		if err != nil {
 			t.Fatalf("first refresh: %v", err)
 		}
+		latest, err := svc.RefreshSession(ctx, next.RefreshToken)
+		if err != nil {
+			t.Fatalf("second refresh: %v", err)
+		}
 
-		// Replay the consumed token → reuse detected → ErrInvalidToken.
+		// Replay the first token → reuse detected → ErrInvalidToken.
 		if _, err := svc.RefreshSession(ctx, session.RefreshToken); !errors.Is(err, auth.ErrInvalidToken) {
 			t.Fatalf("reused token err = %v, want ErrInvalidToken", err)
 		}
 
-		// And the family is dead: the previously-live `next` token is now revoked too.
+		// And the family is dead: the previously-live `latest` token is now revoked too.
+		if _, err := svc.RefreshSession(ctx, latest.RefreshToken); !errors.Is(err, auth.ErrInvalidToken) {
+			t.Fatalf("post-reuse live token err = %v, want ErrInvalidToken (family revoked)", err)
+		}
+	})
+
+	t.Run("reuse within the grace rotates the unused replacement", func(t *testing.T) {
+		svc := mustNewTestAuthService(t, db, &stubPublisher{})
+		session := seedSignedInCustomer(t, svc, write, "rt-grace", "rt-grace@example.com")
+		// A day old, like a token whose access token just expired.
+		if _, err := db.PgW.Exec(ctx, "update refresh_tokens set create_time = create_time - interval '1 day' where token_hash = $1",
+			hashToken(session.RefreshToken)); err != nil {
+			t.Fatalf("age token: %v", err)
+		}
+
+		// A rotation whose answer never reached the client, which presents its token again.
+		lost, err := svc.RefreshSession(ctx, session.RefreshToken)
+		if err != nil {
+			t.Fatalf("first refresh: %v", err)
+		}
+		// Retried near the end of the grace.
+		backdateFamily(t, session.RefreshToken, 55*time.Second)
+		again, err := svc.RefreshSession(ctx, session.RefreshToken)
+		if err != nil {
+			t.Fatalf("refresh within the grace: %v", err)
+		}
+		if again.RefreshToken == lost.RefreshToken || again.RefreshToken == session.RefreshToken {
+			t.Fatal("expected a new refresh token")
+		}
+
+		// The lost replacement was rotated, not left live beside the new token.
+		var live []string
+		if err := db.PgW.QueryRow(ctx, `select array_agg(token_hash) from refresh_tokens
+			where family_id = (select family_id from refresh_tokens where token_hash = $1)
+			and consumed_at is null and revoked_at is null`, hashToken(session.RefreshToken)).Scan(&live); err != nil {
+			t.Fatalf("read live tokens: %v", err)
+		}
+		if len(live) != 1 || live[0] != hashToken(again.RefreshToken) {
+			t.Fatalf("live tokens = %v, want only the new one", live)
+		}
+
+		if _, err := svc.RefreshSession(ctx, again.RefreshToken); err != nil {
+			t.Fatalf("new token should refresh: %v", err)
+		}
+	})
+
+	t.Run("reuse after the grace revokes the whole family", func(t *testing.T) {
+		svc := mustNewTestAuthService(t, db, &stubPublisher{})
+		session := seedSignedInCustomer(t, svc, write, "rt-late", "rt-late@example.com")
+
+		next, err := svc.RefreshSession(ctx, session.RefreshToken)
+		if err != nil {
+			t.Fatalf("first refresh: %v", err)
+		}
+		backdateFamily(t, session.RefreshToken, 2*time.Minute)
+
+		if _, err := svc.RefreshSession(ctx, session.RefreshToken); !errors.Is(err, auth.ErrInvalidToken) {
+			t.Fatalf("reused token err = %v, want ErrInvalidToken", err)
+		}
 		if _, err := svc.RefreshSession(ctx, next.RefreshToken); !errors.Is(err, auth.ErrInvalidToken) {
 			t.Fatalf("post-reuse live token err = %v, want ErrInvalidToken (family revoked)", err)
 		}
 	})
 
+	t.Run("a revoked token gets no grace", func(t *testing.T) {
+		svc := mustNewTestAuthService(t, db, &stubPublisher{})
+		session := seedSignedInCustomer(t, svc, write, "rt-revoked", "rt-revoked@example.com")
+
+		next, err := svc.RefreshSession(ctx, session.RefreshToken)
+		if err != nil {
+			t.Fatalf("first refresh: %v", err)
+		}
+		// What a sign-out racing the rotation leaves: the used token revoked, its replacement missed.
+		if _, err := db.PgW.Exec(ctx, "update refresh_tokens set revoked_at = now() where token_hash = $1",
+			hashToken(session.RefreshToken)); err != nil {
+			t.Fatalf("revoke used token: %v", err)
+		}
+
+		if _, err := svc.RefreshSession(ctx, session.RefreshToken); !errors.Is(err, auth.ErrInvalidToken) {
+			t.Fatalf("revoked token err = %v, want ErrInvalidToken", err)
+		}
+		if _, err := svc.RefreshSession(ctx, next.RefreshToken); !errors.Is(err, auth.ErrInvalidToken) {
+			t.Fatalf("replacement err = %v, want ErrInvalidToken (family revoked)", err)
+		}
+	})
+
 	t.Run("concurrent rotation of the same token trips reuse-detection and kills the family", func(t *testing.T) {
-		// This pins WHY the frontend must single-flight refreshes. N callers present
-		// the SAME refresh token at once. FOR UPDATE serializes them: the first
-		// consumes+rotates; every later txn re-reads the row with consumed_at now set,
-		// so it takes the reuse-detection branch (NOT the defensive ConsumeRefreshToken
-		// lost-race branch, which is unreachable while the row lock is held) and revokes
-		// the whole family. Net: exactly one immediate success, but the family — including
-		// the winner's freshly minted successor — is dead afterward.
+		// This pins WHY the frontend must single-flight refreshes, across tabs too. N
+		// callers present the SAME refresh token at once. FOR UPDATE serializes them: the
+		// first consumes+rotates; the second finds it consumed within the grace with an
+		// unused replacement, and rotates that; every later txn finds the replacement used,
+		// takes the reuse-detection branch (NOT the defensive ConsumeRefreshToken lost-race
+		// branch, which is unreachable while the row lock is held) and revokes the whole
+		// family. Net: two immediate successes, but the family, including both freshly
+		// minted successors, is dead afterward.
 		svc := mustNewTestAuthService(t, db, &stubPublisher{})
 		session := seedSignedInCustomer(t, svc, write, "rt-concurrent", "rt-concurrent@example.com")
 
@@ -111,25 +208,25 @@ func TestRefreshSession(t *testing.T) {
 		close(start) // release together to maximize overlap
 		wg.Wait()
 
-		successes := 0
-		var winner auth.Session
+		var winners []auth.Session
 		for i, err := range errs {
 			switch {
 			case err == nil:
-				successes++
-				winner = sessions[i]
+				winners = append(winners, sessions[i])
 			case errors.Is(err, auth.ErrInvalidToken):
-				// expected: losers see the consumed row → reuse-detection
+				// expected: losers see the consumed row and its used replacement → reuse-detection
 			default:
 				t.Errorf("unexpected error from concurrent refresh: %v", err)
 			}
 		}
-		if successes != 1 {
-			t.Fatalf("want exactly 1 successful rotation under contention, got %d", successes)
+		if len(winners) != 2 {
+			t.Fatalf("want exactly 2 successful rotations under contention, got %d", len(winners))
 		}
-		// The racers revoked the family, so the winner's token must now be rejected too.
-		if _, err := svc.RefreshSession(ctx, winner.RefreshToken); !errors.Is(err, auth.ErrInvalidToken) {
-			t.Fatalf("winner token after concurrent reuse err = %v, want ErrInvalidToken (family revoked)", err)
+		// The racers revoked the family, so the winners' tokens must now be rejected too.
+		for _, winner := range winners {
+			if _, err := svc.RefreshSession(ctx, winner.RefreshToken); !errors.Is(err, auth.ErrInvalidToken) {
+				t.Fatalf("winner token after concurrent reuse err = %v, want ErrInvalidToken (family revoked)", err)
+			}
 		}
 	})
 

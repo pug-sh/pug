@@ -3,9 +3,10 @@
 // stored) and the insights/dashboards query paths (where it aligns time-bucket
 // boundaries and preset windows to the project's calendar).
 //
-// "" and "UTC" select SQL that names no zone, the only form the trends/segmentation
-// rollup serves. It follows the ClickHouse server's zone, which need not be UTC, so
-// writes store UTC as StoredUTC; a project still holding "" keeps the server's zone.
+// "" and "UTC" are UTC: the insights SQL names 'UTC' for them, as it names any
+// other zone, so their buckets never follow the ClickHouse server's zone. Writes
+// store UTC as StoredUTC. IsUTC still tells "" and "UTC" apart from StoredUTC,
+// because with the 30-minute rollup off only those two read the daily rollup.
 package tzx
 
 import (
@@ -30,8 +31,8 @@ const maxNameLen = 64
 // StoredUTC is how a write stores UTC: a named zone, so reads bucket it in SQL that names it.
 const StoredUTC = "Etc/UTC"
 
-// IsUTC reports whether name selects SQL that names no zone: empty or the literal
-// "UTC", never StoredUTC.
+// IsUTC reports whether name is empty or the literal "UTC", never StoredUTC: the
+// zones the daily rollup serves while the 30-minute rollup is off.
 func IsUTC(name string) bool {
 	return name == "" || name == "UTC"
 }
@@ -89,4 +90,34 @@ func Load(name string) (*time.Location, error) {
 		return nil, fmt.Errorf("invalid timezone %q: %w", name, err)
 	}
 	return loc, nil
+}
+
+// OffsetsAligned reports whether every UTC offset loc takes over [from, to) is a
+// whole multiple of step, and every change of offset in the window falls on a
+// step-sized UTC grid. When both hold, and step divides an hour, every local hour
+// and midnight in the window falls on that grid too, so buckets of that grid can
+// be regrouped into the zone's hours, days, weeks and months. A change off the
+// grid, such as America/St_Johns' at 00:01 local until 2011, would split a bucket
+// between two local days.
+func OffsetsAligned(loc *time.Location, step time.Duration, from, to time.Time) bool {
+	for t := from.In(loc); t.Before(to); {
+		if _, offset := t.Zone(); time.Duration(offset)*time.Second%step != 0 {
+			return false
+		}
+		_, end := t.ZoneBounds()
+		if end.IsZero() {
+			return true
+		}
+		// Go 1.27.4, among other releases, ends a zone past its last listed
+		// transition on 31 December of a leap year, at or before t itself. Walking
+		// on from there would never finish.
+		if !end.After(t) {
+			return false
+		}
+		if end.Before(to) && !end.Equal(end.Truncate(step)) {
+			return false
+		}
+		t = end
+	}
+	return true
 }

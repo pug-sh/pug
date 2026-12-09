@@ -1,0 +1,39 @@
+package insights
+
+import (
+	"fmt"
+	"strings"
+	"time"
+
+	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
+)
+
+// Rollup30mServes reports whether ExecuteQuery, with the 30-minute rollup on,
+// serves req from it. It runs the router ExecuteQuery runs, so a test fixture the
+// router sends to raw events cannot pass as a rollup case.
+func Rollup30mServes(req *insightsv1.QueryRequest, now time.Time) bool {
+	sql, used, err := route(normalizeInclusiveEnd(req), now, use30mRollup)
+	return err == nil && used && strings.Contains(sql, "FROM "+rollup30mTable)
+}
+
+// route runs req through its insight type's router, as ExecuteQuery does, and
+// returns the SQL it built and whether a rollup serves it.
+func route(req *insightsv1.QueryRequest, now time.Time, choice rollupChoice) (string, bool, error) {
+	switch req.GetSpec().GetInsightType() {
+	case insightsv1.InsightType_INSIGHT_TYPE_TRENDS:
+		q, used, err := trendsQueryForExecution(req, "proj_123", now, choice)
+		return q.SQL(), used, err
+	case insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION:
+		q, used, err := segmentationQueryForExecution(req, "proj_123", now, choice)
+		return q.SQL(), used, err
+	case insightsv1.InsightType_INSIGHT_TYPE_TOP_K:
+		q, used, err := topKQueryForExecution(req, "proj_123", now, choice)
+		return q.SQL(), used, err
+	case insightsv1.InsightType_INSIGHT_TYPE_MAP:
+		q, used, err := topKQueryForExecution(topKRequestForMap(req), "proj_123", now, choice)
+		return q.SQL(), used, err
+	case insightsv1.InsightType_INSIGHT_TYPE_UNSPECIFIED, insightsv1.InsightType_INSIGHT_TYPE_FUNNEL,
+		insightsv1.InsightType_INSIGHT_TYPE_RETENTION, insightsv1.InsightType_INSIGHT_TYPE_USER_FLOW:
+	}
+	return "", false, fmt.Errorf("no router for %s", req.GetSpec().GetInsightType())
+}

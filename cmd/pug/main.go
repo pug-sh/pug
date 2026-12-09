@@ -518,6 +518,7 @@ func init() {
 		Short: "ClickHouse related commands",
 	}
 	clickhouseCmd.AddCommand(clickhouseMigrateCmd)
+	clickhouseCmd.AddCommand(newRebuildRollupCmd())
 
 	rootCmd.AddCommand(postgresCmd)
 	rootCmd.AddCommand(natsCmd)

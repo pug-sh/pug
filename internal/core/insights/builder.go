@@ -707,6 +707,7 @@ func buildSessionRowsCTE(req *insightsv1.QueryRequest, projectID string) (*chq.Q
 
 	from := req.GetTimeRange().GetFrom().AsTime()
 	to := req.GetTimeRange().GetTo().AsTime()
+	started := chq.And(chq.Gte("start_time", from), chq.Lt("start_time", to))
 	q := chq.NewQuery().
 		Select(
 			"session_id",
@@ -723,7 +724,7 @@ func buildSessionRowsCTE(req *insightsv1.QueryRequest, projectID string) (*chq.Q
 			scopeCond,
 		).
 		GroupBy("session_id").
-		HavingExpr("start_time >= ? AND start_time < ?", from, to)
+		HavingExpr(started.SQL(), started.Args()...)
 	botSessionHaving(q, excludeBots(spec))
 
 	for j, bd := range spec.GetBreakdowns() {
