@@ -34,7 +34,7 @@ export message CheckCompatibilityRequest {
   string sdk_version = 2 [(buf.validate.field).string.max_len = 64];
   // The packages the SDK's enabled operations call, each with the minor it
   // was built against. An opt-in feature that is switched off is absent.
-  map<string, uint32> required_minors = 3 [(buf.validate.field).map = {
+  map<string, int32> required_minors = 3 [(buf.validate.field).map = {
     max_pairs: 64
     keys: {
       string: {max_len: 128}
@@ -52,7 +52,7 @@ export message CheckCompatibilityResponse {
 export message Package {
   // "sdk.events.v1".
   string name = 1;
-  uint32 minor = 2;
+  int32 minor = 2;
   PackageStatus status = 3;
   // Only on a deprecated package whose removal date is decided: the first
   // day a pug release may stop serving it, as YYYY-MM-DD.
@@ -71,7 +71,7 @@ export enum PackageStatus {
 // as file options. cmd/protocol writes it from protocol.json.
 export message TableEntry {
   string name = 1;
-  uint32 minor = 2;
+  int32 minor = 2;
   // SERVED, DEPRECATED or REMOVED. Disabled depends on a server's
   // configuration, so the table never says it.
   PackageStatus status = 3;

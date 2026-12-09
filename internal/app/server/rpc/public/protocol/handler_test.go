@@ -24,17 +24,17 @@ import (
 func TestJudge(t *testing.T) {
 	_, _, answer := fixture(t)
 	cases := []struct {
-		requires map[string]uint32
+		requires map[string]int32
 		outcome  string
 		behind   []shortfall
 	}{
 		{nil, "ok", nil},
-		{map[string]uint32{"sdk.events.v1": 4, "shared.insights.v1": 2}, "ok", nil},
-		{map[string]uint32{"sdk.events.v1": 5}, "server_behind", []shortfall{{pkg: "sdk.events.v1", need: 5, serve: 4}}},
-		{map[string]uint32{"sdk.future.v1": 1}, "server_behind", []shortfall{{pkg: "sdk.future.v1", need: 1, missing: true}}},
-		{map[string]uint32{"shared.old.v1": 7}, "sdk_behind", nil},
-		{map[string]uint32{"sdk.recordings.v1": 1}, "disabled", nil},
-		{map[string]uint32{"shared.old.v1": 7, "sdk.events.v1": 9}, "server_behind", []shortfall{{pkg: "sdk.events.v1", need: 9, serve: 4}}},
+		{map[string]int32{"sdk.events.v1": 4, "shared.insights.v1": 2}, "ok", nil},
+		{map[string]int32{"sdk.events.v1": 5}, "server_behind", []shortfall{{pkg: "sdk.events.v1", need: 5, serve: 4}}},
+		{map[string]int32{"sdk.future.v1": 1}, "server_behind", []shortfall{{pkg: "sdk.future.v1", need: 1, missing: true}}},
+		{map[string]int32{"shared.old.v1": 7}, "sdk_behind", nil},
+		{map[string]int32{"sdk.recordings.v1": 1}, "disabled", nil},
+		{map[string]int32{"shared.old.v1": 7, "sdk.events.v1": 9}, "server_behind", []shortfall{{pkg: "sdk.events.v1", need: 9, serve: 4}}},
 	}
 	for _, c := range cases {
 		outcome, behind := judge(answer, c.requires)
@@ -67,7 +67,7 @@ func TestCheckCompatibilityWarnsOncePerHour(t *testing.T) {
 	t.Cleanup(func() { slog.SetDefault(prev) })
 
 	s := NewServer(answer)
-	req := protocolv1.CheckCompatibilityRequest_builder{Sdk: proto.String("sdk-browser"), SdkVersion: proto.String("0.2.0"), RequiredMinors: map[string]uint32{"sdk.events.v1": 5}}.Build()
+	req := protocolv1.CheckCompatibilityRequest_builder{Sdk: proto.String("sdk-browser"), SdkVersion: proto.String("0.2.0"), RequiredMinors: map[string]int32{"sdk.events.v1": 5}}.Build()
 	for range 2 {
 		res, err := s.CheckCompatibility(t.Context(), connect.NewRequest(req))
 		if err != nil {

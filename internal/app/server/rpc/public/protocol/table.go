@@ -58,7 +58,7 @@ func Answer(table []*protocolv1.TableEntry, mounted map[string]bool, serverVersi
 
 	var packages []*protocolv1.Package
 	for _, e := range table {
-		p := protocolv1.Package_builder{Name: proto.String(e.GetName()), Minor: proto.Uint32(e.GetMinor())}.Build()
+		p := protocolv1.Package_builder{Name: proto.String(e.GetName()), Minor: proto.Int32(e.GetMinor())}.Build()
 		switch e.GetStatus() {
 		case protocolv1.PackageStatus_PACKAGE_STATUS_SERVED, protocolv1.PackageStatus_PACKAGE_STATUS_DEPRECATED:
 			switch {

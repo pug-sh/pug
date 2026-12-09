@@ -14,8 +14,8 @@ import (
 // CheckCompatibility's request rules bound sizes and nothing else: a future SDK may send any
 // shape within them, and CheckCompatibility must still answer it.
 func TestCheckCompatibilityRequestSizes(t *testing.T) {
-	requires := func(n, keyLen int) map[string]uint32 {
-		m := make(map[string]uint32, n)
+	requires := func(n, keyLen int) map[string]int32 {
+		m := make(map[string]int32, n)
 		for i := range n {
 			m[fmt.Sprintf("%0*d", keyLen, i)] = 1
 		}

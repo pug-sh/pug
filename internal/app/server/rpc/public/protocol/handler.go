@@ -76,11 +76,11 @@ func (s *server) CheckCompatibility(ctx context.Context, req *connect.Request[pr
 		if !s.limiter.allow(sdk + "\x00" + version + "\x00" + b.pkg) {
 			continue
 		}
-		attrs := []any{slog.String("sdk", sdk), slog.String("sdk_version", version), slog.String("package", b.pkg), slog.Uint64("need_minor", uint64(b.need))}
+		attrs := []any{slog.String("sdk", sdk), slog.String("sdk_version", version), slog.String("package", b.pkg), slog.Int64("need_minor", int64(b.need))}
 		serves := "doesn't serve it"
 		if !b.missing {
 			serves = fmt.Sprintf("serves minor %d", b.serve)
-			attrs = append(attrs, slog.Uint64("serve_minor", uint64(b.serve)))
+			attrs = append(attrs, slog.Int64("serve_minor", int64(b.serve)))
 		}
 		slog.WarnContext(ctx, fmt.Sprintf("%s %s needs %s minor %d; this server %s. Those clients won't call it until the server is upgraded. https://compat.pugs.dev/#%s",
 			sdk, version, b.pkg, b.need, serves, sdk), attrs...)
@@ -94,7 +94,7 @@ func (s *server) CheckCompatibility(ctx context.Context, req *connect.Request[pr
 // serve is the minor it serves, unless missing says it serves none.
 type shortfall struct {
 	pkg         string
-	need, serve uint32
+	need, serve int32
 	missing     bool
 }
 
@@ -102,7 +102,7 @@ type shortfall struct {
 // outcome is the worst it finds: server_behind (a package missing, or below
 // the minor needed), then sdk_behind (a package removed), then disabled, then
 // ok. behind lists the server_behind packages, sorted by name.
-func judge(answer *protocolv1.CheckCompatibilityResponse, requires map[string]uint32) (outcome string, behind []shortfall) {
+func judge(answer *protocolv1.CheckCompatibilityResponse, requires map[string]int32) (outcome string, behind []shortfall) {
 	packages := map[string]*protocolv1.Package{}
 	for _, p := range answer.GetPackages() {
 		packages[p.GetName()] = p

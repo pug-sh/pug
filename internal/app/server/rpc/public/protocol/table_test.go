@@ -17,10 +17,10 @@ func fixture(t *testing.T) (table []*protocolv1.TableEntry, mounted map[string]b
 	t.Helper()
 	served, deprecated, removed := protocolv1.PackageStatus_PACKAGE_STATUS_SERVED.Enum(), protocolv1.PackageStatus_PACKAGE_STATUS_DEPRECATED.Enum(), protocolv1.PackageStatus_PACKAGE_STATUS_REMOVED.Enum()
 	table = []*protocolv1.TableEntry{
-		protocolv1.TableEntry_builder{Name: proto.String("sdk.events.v1"), Minor: proto.Uint32(4), Status: served}.Build(),
-		protocolv1.TableEntry_builder{Name: proto.String("sdk.recordings.v1"), Minor: proto.Uint32(1), Status: served, ConfigurationRequirement: proto.String("S3-compatible storage")}.Build(),
-		protocolv1.TableEntry_builder{Name: proto.String("shared.insights.v1"), Minor: proto.Uint32(2), Status: deprecated, SunsetDate: proto.String("2027-06-01")}.Build(),
-		protocolv1.TableEntry_builder{Name: proto.String("shared.old.v1"), Minor: proto.Uint32(7), Status: removed}.Build(),
+		protocolv1.TableEntry_builder{Name: proto.String("sdk.events.v1"), Minor: proto.Int32(4), Status: served}.Build(),
+		protocolv1.TableEntry_builder{Name: proto.String("sdk.recordings.v1"), Minor: proto.Int32(1), Status: served, ConfigurationRequirement: proto.String("S3-compatible storage")}.Build(),
+		protocolv1.TableEntry_builder{Name: proto.String("shared.insights.v1"), Minor: proto.Int32(2), Status: deprecated, SunsetDate: proto.String("2027-06-01")}.Build(),
+		protocolv1.TableEntry_builder{Name: proto.String("shared.old.v1"), Minor: proto.Int32(7), Status: removed}.Build(),
 	}
 	mounted = map[string]bool{
 		"sdk.events.v1.EventsService":        true,
@@ -54,8 +54,8 @@ func TestTableReadsGeneratedOptions(t *testing.T) {
 
 func TestAnswer(t *testing.T) {
 	table, mounted, _ := fixture(t)
-	pkg := func(name string, minor uint32, status protocolv1.PackageStatus) *protocolv1.Package {
-		return protocolv1.Package_builder{Name: proto.String(name), Minor: proto.Uint32(minor), Status: status.Enum()}.Build()
+	pkg := func(name string, minor int32, status protocolv1.PackageStatus) *protocolv1.Package {
+		return protocolv1.Package_builder{Name: proto.String(name), Minor: proto.Int32(minor), Status: status.Enum()}.Build()
 	}
 	insights := pkg("shared.insights.v1", 2, protocolv1.PackageStatus_PACKAGE_STATUS_DEPRECATED)
 	insights.SetSunsetDate("2027-06-01")
@@ -139,7 +139,7 @@ func TestAnswerUnmountedNamesEveryFix(t *testing.T) {
 func TestAnswerRefusesTableStatus(t *testing.T) {
 	for _, status := range []protocolv1.PackageStatus{protocolv1.PackageStatus_PACKAGE_STATUS_DISABLED, protocolv1.PackageStatus_PACKAGE_STATUS_UNSPECIFIED} {
 		table, mounted, _ := fixture(t)
-		table = append(table, protocolv1.TableEntry_builder{Name: proto.String("sdk.x.v1"), Minor: proto.Uint32(1), Status: status.Enum()}.Build())
+		table = append(table, protocolv1.TableEntry_builder{Name: proto.String("sdk.x.v1"), Minor: proto.Int32(1), Status: status.Enum()}.Build())
 		if _, err := Answer(table, mounted, ""); err == nil || !strings.Contains(err.Error(), "sdk.x.v1") {
 			t.Errorf("%s: Answer = %v, want an error naming sdk.x.v1", status, err)
 		}

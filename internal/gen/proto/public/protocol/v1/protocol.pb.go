@@ -78,7 +78,7 @@ type CheckCompatibilityRequest struct {
 	state                     protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_Sdk            *string                `protobuf:"bytes,1,opt,name=sdk"`
 	xxx_hidden_SdkVersion     *string                `protobuf:"bytes,2,opt,name=sdk_version,json=sdkVersion"`
-	xxx_hidden_RequiredMinors map[string]uint32      `protobuf:"bytes,3,rep,name=required_minors,json=requiredMinors" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"`
+	xxx_hidden_RequiredMinors map[string]int32       `protobuf:"bytes,3,rep,name=required_minors,json=requiredMinors" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"`
 	XXX_raceDetectHookData    protoimpl.RaceDetectHookData
 	XXX_presence              [1]uint32
 	unknownFields             protoimpl.UnknownFields
@@ -130,7 +130,7 @@ func (x *CheckCompatibilityRequest) GetSdkVersion() string {
 	return ""
 }
 
-func (x *CheckCompatibilityRequest) GetRequiredMinors() map[string]uint32 {
+func (x *CheckCompatibilityRequest) GetRequiredMinors() map[string]int32 {
 	if x != nil {
 		return x.xxx_hidden_RequiredMinors
 	}
@@ -147,7 +147,7 @@ func (x *CheckCompatibilityRequest) SetSdkVersion(v string) {
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
 }
 
-func (x *CheckCompatibilityRequest) SetRequiredMinors(v map[string]uint32) {
+func (x *CheckCompatibilityRequest) SetRequiredMinors(v map[string]int32) {
 	x.xxx_hidden_RequiredMinors = v
 }
 
@@ -184,7 +184,7 @@ type CheckCompatibilityRequest_builder struct {
 	SdkVersion *string
 	// The packages the SDK's enabled operations call, each with the minor it
 	// was built against. An opt-in feature that is switched off is absent.
-	RequiredMinors map[string]uint32
+	RequiredMinors map[string]int32
 }
 
 func (b0 CheckCompatibilityRequest_builder) Build() *CheckCompatibilityRequest {
@@ -302,7 +302,7 @@ func (b0 CheckCompatibilityResponse_builder) Build() *CheckCompatibilityResponse
 type Package struct {
 	state                  protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_Name        *string                `protobuf:"bytes,1,opt,name=name"`
-	xxx_hidden_Minor       uint32                 `protobuf:"varint,2,opt,name=minor"`
+	xxx_hidden_Minor       int32                  `protobuf:"varint,2,opt,name=minor"`
 	xxx_hidden_Status      PackageStatus          `protobuf:"varint,3,opt,name=status,enum=public.protocol.v1.PackageStatus"`
 	xxx_hidden_SunsetDate  *string                `protobuf:"bytes,4,opt,name=sunset_date,json=sunsetDate"`
 	XXX_raceDetectHookData protoimpl.RaceDetectHookData
@@ -346,7 +346,7 @@ func (x *Package) GetName() string {
 	return ""
 }
 
-func (x *Package) GetMinor() uint32 {
+func (x *Package) GetMinor() int32 {
 	if x != nil {
 		return x.xxx_hidden_Minor
 	}
@@ -377,7 +377,7 @@ func (x *Package) SetName(v string) {
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
 }
 
-func (x *Package) SetMinor(v uint32) {
+func (x *Package) SetMinor(v int32) {
 	x.xxx_hidden_Minor = v
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
 }
@@ -445,7 +445,7 @@ type Package_builder struct {
 
 	// "sdk.events.v1".
 	Name   *string
-	Minor  *uint32
+	Minor  *int32
 	Status *PackageStatus
 	// Only on a deprecated package whose removal date is decided: the first
 	// day a pug release may stop serving it, as YYYY-MM-DD.
@@ -480,7 +480,7 @@ func (b0 Package_builder) Build() *Package {
 type TableEntry struct {
 	state                               protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_Name                     *string                `protobuf:"bytes,1,opt,name=name"`
-	xxx_hidden_Minor                    uint32                 `protobuf:"varint,2,opt,name=minor"`
+	xxx_hidden_Minor                    int32                  `protobuf:"varint,2,opt,name=minor"`
 	xxx_hidden_Status                   PackageStatus          `protobuf:"varint,3,opt,name=status,enum=public.protocol.v1.PackageStatus"`
 	xxx_hidden_SunsetDate               *string                `protobuf:"bytes,4,opt,name=sunset_date,json=sunsetDate"`
 	xxx_hidden_ConfigurationRequirement *string                `protobuf:"bytes,5,opt,name=configuration_requirement,json=configurationRequirement"`
@@ -525,7 +525,7 @@ func (x *TableEntry) GetName() string {
 	return ""
 }
 
-func (x *TableEntry) GetMinor() uint32 {
+func (x *TableEntry) GetMinor() int32 {
 	if x != nil {
 		return x.xxx_hidden_Minor
 	}
@@ -566,7 +566,7 @@ func (x *TableEntry) SetName(v string) {
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 5)
 }
 
-func (x *TableEntry) SetMinor(v uint32) {
+func (x *TableEntry) SetMinor(v int32) {
 	x.xxx_hidden_Minor = v
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 5)
 }
@@ -650,7 +650,7 @@ type TableEntry_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
 	Name  *string
-	Minor *uint32
+	Minor *int32
 	// SERVED, DEPRECATED or REMOVED. Disabled depends on a server's
 	// configuration, so the table never says it.
 	Status     *PackageStatus
@@ -718,20 +718,20 @@ const file_public_protocol_v1_protocol_proto_rawDesc = "" +
 	"\x0frequired_minors\x18\x03 \x03(\v2A.public.protocol.v1.CheckCompatibilityRequest.RequiredMinorsEntryB\x0f\xbaH\f\x9a\x01\t\x10@\"\x05r\x03\x18\x80\x01R\x0erequiredMinors\x1aA\n" +
 	"\x13RequiredMinorsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\rR\x05value:\x028\x01X\x02\"~\n" +
+	"\x05value\x18\x02 \x01(\x05R\x05value:\x028\x01X\x02\"~\n" +
 	"\x1aCheckCompatibilityResponse\x127\n" +
 	"\bpackages\x18\x01 \x03(\v2\x1b.public.protocol.v1.PackageR\bpackages\x12%\n" +
 	"\x0eserver_version\x18\x02 \x01(\tR\rserverVersionX\x02\"\x91\x01\n" +
 	"\aPackage\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
-	"\x05minor\x18\x02 \x01(\rR\x05minor\x129\n" +
+	"\x05minor\x18\x02 \x01(\x05R\x05minor\x129\n" +
 	"\x06status\x18\x03 \x01(\x0e2!.public.protocol.v1.PackageStatusR\x06status\x12\x1f\n" +
 	"\vsunset_date\x18\x04 \x01(\tR\n" +
 	"sunsetDateX\x02\"\xd1\x01\n" +
 	"\n" +
 	"TableEntry\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
-	"\x05minor\x18\x02 \x01(\rR\x05minor\x129\n" +
+	"\x05minor\x18\x02 \x01(\x05R\x05minor\x129\n" +
 	"\x06status\x18\x03 \x01(\x0e2!.public.protocol.v1.PackageStatusR\x06status\x12\x1f\n" +
 	"\vsunset_date\x18\x04 \x01(\tR\n" +
 	"sunsetDate\x12;\n" +
