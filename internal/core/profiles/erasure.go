@@ -918,9 +918,14 @@ func (s *Service) hardDeletePostgres(ctx context.Context, projectID, profileID s
 	return nil
 }
 
-// erasedTables are the ClickHouse tables with a distinct_id column that an erasure
-// deletes the subject's rows from, by id or through their recorded sessions.
-var erasedTables = []string{"events", "distinct_id_activity_states", "recording_chunks", "recording_sessions"}
+// erasedByDistinctID are ClickHouse tables an erasure deletes the subject's rows
+// from by distinct_id; erasedBySession, the ones it deletes whole sessions from,
+// every session the subject recorded in. Together they and eraseExempt name every
+// table with a distinct_id column, and the deletes run from these lists.
+var (
+	erasedByDistinctID = []string{"events", "distinct_id_activity_states"}
+	erasedBySession    = []string{"recording_chunks", "recording_sessions"}
+)
 
 // eraseExempt are the other tables with a distinct_id column, each with why an
 // erasure leaves it alone. None today.
@@ -991,7 +996,7 @@ func (s *Service) eraseRecordings(ctx context.Context, projectID string, distinc
 		}
 		ids = append(ids, ss.id)
 	}
-	for _, table := range []string{"recording_chunks", "recording_sessions"} {
+	for _, table := range erasedBySession {
 		if err := s.eraseByBatch(ctx, "erase "+table, projectID, ids, func(in string) string {
 			return "ALTER TABLE " + table + " DELETE WHERE project_id = ? AND toString(session_id) IN " + in
 		}); err != nil {
@@ -1013,15 +1018,12 @@ func (s *Service) eraseRecordings(ctx context.Context, projectID string, distinc
 // here. Each IN-list mutation is batched (S1) so a huge fan-out can't blow
 // max_query_size, and every CH failure is recorded at this detect site (I1).
 func (s *Service) eraseClickHouse(ctx context.Context, projectID, profileID string, distinctIDs []string) error {
-	if err := s.eraseByBatch(ctx, "erase events", projectID, distinctIDs, func(in string) string {
-		return "ALTER TABLE events DELETE WHERE project_id = ? AND distinct_id IN " + in
-	}); err != nil {
-		return err
-	}
-	if err := s.eraseByBatch(ctx, "erase activity states", projectID, distinctIDs, func(in string) string {
-		return "ALTER TABLE distinct_id_activity_states DELETE WHERE project_id = ? AND distinct_id IN " + in
-	}); err != nil {
-		return err
+	for _, table := range erasedByDistinctID {
+		if err := s.eraseByBatch(ctx, "erase "+table, projectID, distinctIDs, func(in string) string {
+			return "ALTER TABLE " + table + " DELETE WHERE project_id = ? AND distinct_id IN " + in
+		}); err != nil {
+			return err
+		}
 	}
 
 	if profileID != "" {

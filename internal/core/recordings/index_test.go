@@ -45,31 +45,40 @@ func chunk(session, stream string, seq uint32) recordings.ChunkRow {
 	return chunkAt(session, stream, seq, time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC))
 }
 
+// The counted row wins though the uncounted retry was received later, in either
+// order the two arrive in.
 func TestCountedRowWinsWhateverArrivalOrder(t *testing.T) {
 	if testing.Short() {
 		t.Skip("needs ClickHouse")
 	}
-	ch := testutil.SetupClickHouse(t)
-	ctx := context.Background()
-
 	counted, retry := chunk("s1", "t1", 3), chunk("s1", "t1", 3)
 	counted.Counted, retry.Counted = 1, 0
-	retry.ReceivedAt = counted.ReceivedAt.Add(5 * time.Minute) // later, and uncounted
-	if err := recordings.InsertChunks(ctx, ch.Conn, []recordings.ChunkRow{counted}); err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if err := recordings.InsertChunks(ctx, ch.Conn, []recordings.ChunkRow{retry}); err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-
-	var got uint8
-	if err := ch.Conn.QueryRow(ctx,
-		`SELECT counted FROM recording_chunks FINAL WHERE session_id = ? AND stream_id = ? AND seq = 3`,
-		uid("s1"), uid("t1")).Scan(&got); err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if got, want := got, uint8(1); !reflect.DeepEqual(got, want) {
-		t.Fatalf("got %v, want %v", got, want)
+	retry.ReceivedAt = counted.ReceivedAt.Add(5 * time.Minute)
+	for _, tc := range []struct {
+		name  string
+		order []recordings.ChunkRow
+	}{
+		{"counted first", []recordings.ChunkRow{counted, retry}},
+		{"retry first", []recordings.ChunkRow{retry, counted}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ch := testutil.SetupClickHouse(t)
+			ctx := context.Background()
+			for _, row := range tc.order {
+				if err := recordings.InsertChunks(ctx, ch.Conn, []recordings.ChunkRow{row}); err != nil {
+					t.Fatalf("unexpected error: %v", err)
+				}
+			}
+			var got uint8
+			if err := ch.Conn.QueryRow(ctx,
+				`SELECT counted FROM recording_chunks FINAL WHERE session_id = ? AND stream_id = ? AND seq = 3`,
+				uid("s1"), uid("t1")).Scan(&got); err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if got != 1 {
+				t.Fatalf("counted = %d, want 1", got)
+			}
+		})
 	}
 }
 

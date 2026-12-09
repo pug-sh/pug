@@ -411,35 +411,34 @@ func TestOutOfOrderSeqsAreAccepted(t *testing.T) {
 	}
 }
 
+// One fixture, its entitlement switched between the two halves: a second fixture
+// would set NATS up twice in one test.
 func TestAnswersDoNotDependOnBillingSwitch(t *testing.T) {
 	if testing.Short() {
 		t.Skip("needs containers")
 	}
-	off := newFixture(t) // billing off
-	on := newFixture(t)
+	f := newFixture(t) // billing off
+	off, err := f.srv.GetSettings(asProject(project()), connect.NewRequest(&sdkrecordingsv1.GetSettingsRequest{}))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if _, err := f.srv.Upload(asProject(project()), f.upload("s1", "t1", 0, 12*time.Second)); err != nil {
+		t.Fatalf("billing off: %v", err)
+	}
+
 	limit := int64(1000)
-	on.ents.set(entitlement.Entitlement{BillingEnabled: true, RecordingsLimit: &limit,
-		PeriodStart: on.start.AddDate(0, 0, -1), PeriodEnd: on.start.AddDate(0, 1, 0)})
-
-	a, err := off.srv.GetSettings(asProject(project()), connect.NewRequest(&sdkrecordingsv1.GetSettingsRequest{}))
+	f.ents.set(entitlement.Entitlement{BillingEnabled: true, RecordingsLimit: &limit,
+		PeriodStart: f.start.AddDate(0, 0, -1), PeriodEnd: f.start.AddDate(0, 1, 0)})
+	f.clock.advance(2 * time.Minute) // past the cached entitlement
+	on, err := f.srv.GetSettings(asProject(project()), connect.NewRequest(&sdkrecordingsv1.GetSettingsRequest{}))
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	b, err := on.srv.GetSettings(asProject(project()), connect.NewRequest(&sdkrecordingsv1.GetSettingsRequest{}))
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+	if !proto.Equal(off.Msg, on.Msg) {
+		t.Fatalf("billing off %v, billing on %v; want the same answer", off.Msg, on.Msg)
 	}
-	if !proto.Equal(a.Msg, b.Msg) {
-		t.Fatalf("billing off %v, billing on %v"+": want true: proto.Equal(a.Msg, b.Msg)", a.Msg, b.Msg)
-	}
-
-	_, errOff := off.srv.Upload(asProject(project()), off.upload("s1", "t1", 0, 12*time.Second))
-	_, errOn := on.srv.Upload(asProject(project()), on.upload("s1", "t1", 0, 12*time.Second))
-	if err := errOff; err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if err := errOn; err != nil {
-		t.Fatalf("unexpected error: %v", err)
+	if _, err := f.srv.Upload(asProject(project()), f.upload("s2", "t1", 0, 12*time.Second)); err != nil {
+		t.Fatalf("billing on: %v", err)
 	}
 }
 

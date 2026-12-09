@@ -24,7 +24,7 @@ func TestEraseCoversEveryDistinctIDTable(t *testing.T) {
 		  AND tb.engine NOT IN ('View', 'MaterializedView')`).Scan(&got); err != nil {
 		t.Fatalf("list distinct_id tables: %v", err)
 	}
-	want := append(slices.Clone(erasedTables), slices.Collect(maps.Keys(eraseExempt))...)
+	want := slices.Concat(erasedByDistinctID, erasedBySession, slices.Collect(maps.Keys(eraseExempt)))
 	slices.Sort(want)
 	if !slices.Equal(got, want) {
 		t.Errorf("erased and exempt tables = %v, want every table with a distinct_id column: %v", want, got)
