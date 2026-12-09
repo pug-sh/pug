@@ -338,8 +338,9 @@ const (
 	ErrorReason_ERROR_REASON_APP_CLAIM_INVALID_STATE ErrorReason = 111
 	// Recordings.
 	// Recording isn't available for the session, because the project's switch is
-	// off, the org may not record, or a cap or limit is reached, and the reason
-	// doesn't say which. Connect code is FAILED_PRECONDITION.
+	// off, the org may not record, a cap or limit is reached, or the client's IP
+	// started too many sessions this hour, and the reason doesn't say which.
+	// Connect code is FAILED_PRECONDITION.
 	ErrorReason_ERROR_REASON_RECORDING_UNAVAILABLE ErrorReason = 112
 	// The upload came from a known crawler's user agent. Connect code is
 	// PERMISSION_DENIED.

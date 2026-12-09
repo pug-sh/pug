@@ -69,8 +69,9 @@ type CountInput struct {
 }
 
 const (
-	// sessionKeyTTL outlives any session (24 hours at most) and the window an
-	// upload's session start is accepted in (48 hours).
+	// sessionKeyTTL is the window an upload's session start is accepted in (48
+	// hours). That outlives a session only by the SDKs' rule that one ends within
+	// 24 hours: the server doesn't enforce it.
 	sessionKeyTTL = 48 * time.Hour
 	// perIPHourlyNewSessions is a flood brake for whoever holds a public key, set well
 	// above what one office or carrier NAT shares so real visitors behind one address

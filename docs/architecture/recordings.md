@@ -2,8 +2,8 @@
 
 > **Status: THE BACKEND IS BUILT; SDK UPLOADS ARE NOT SERVED YET.** Written 2026-12-08.
 > `sdk.recordings.v1` (`GetSettings` and `Upload`) is built and tested but not mounted:
-> serving it waits for `protocol.json`, which lets a registered service stay unmounted on a
-> server without file storage. Until then no SDK can record. Everything else below runs once
+> serving it waits for `protocol.json` (pug#259), which lets a registered service stay
+> unmounted on a server without file storage. Until then no SDK can record. Everything else below runs once
 > file storage is configured.
 
 Session replay lets a project watch a visitor's session back. The SDK records the page,
@@ -25,7 +25,8 @@ A session records only when all three switches are on:
 - **The developer's, in the SDK.** Replay is an SDK option, and the server never sees it.
 - **The project admin's.** `RecordingSettings` on `dashboard.projects.v1` (`Get`, and the
   admin-only `UpdateMeta`): on or off, the share of sessions to record (default 0.1), the minimum
-  length (10 s), the cap per usage period (5000), the triggers (off) and mask all text (off). A
+  length (10 s), the cap per usage period (5000), the triggers (off) and mask all text (off), as
+  migration 034's column defaults. A
   present message replaces all six columns (migration 034), and an absent one leaves them.
 
 The SDK applies the share, picking sessions at random. Triggers record a session the share
@@ -41,10 +42,10 @@ store either way.
   rule, and a Connect GET so a browser can send JSON. It answers `enabled` with the project's
   settings, or `enabled=false` and nothing else: switched off, an org not enabled and a reached
   cap or limit all read alike.
-- **`Upload`** stores one chunk, at most 1 MiB compressed. A stream is one page load in one tab
+- **`Upload`** stores one chunk, at most 1 MiB compressed (`UploadRequest.data`'s `max_len`). A stream is one page load in one tab
   and a session is all of a visitor's streams; `seq` orders a stream's chunks. Session and stream
   ids are UUIDs, and the session must have started within the last 48 hours by the server's
-  clock (and less than 24 hours ahead of it). Device times are stored as sent. The handler
+  clock (and less than 24 hours ahead of it), by `session_started_at`'s CEL rule. Device times are stored as sent. The handler
   checks, in order:
   1. **Eligibility**: the project's switch and the org's entitlement, which `Eligibility` caches
      for a minute per org. The project row comes from the API-key cache, which `UpdateMeta`
@@ -52,13 +53,17 @@ store either way.
      reason `RECORDING_UNAVAILABLE`, with one message whatever the cause.
   2. **Crawlers**, on the web only. A crawler user agent is refused with `PERMISSION_DENIED`,
      reason `RECORDING_REFUSED`. A public-key upload from a datacenter network is stored,
-     flagged `bot`, and counted toward caps, limits and usage. An app upload skips both, since an
-     app's HTTP client names no browser.
-  3. **Counting** (below). A reached cap or limit, or the per-IP brake, refuses with
-     `RECORDING_UNAVAILABLE`, as eligibility does.
-  4. **The day's byte budget**: `RESOURCE_EXHAUSTED`, reason `RECORDING_BUDGET_EXHAUSTED`.
+     flagged `bot`, and counted toward caps, limits and usage. An `X-Pug-ASN` that isn't an ASN
+     is read as no header, and counts on `recordings.cdn_header_parse_failed_total`. An app
+     upload skips both, since an app's HTTP client names no browser.
+  3. **The day's byte budget**: `RESOURCE_EXHAUSTED`, reason `RECORDING_BUDGET_EXHAUSTED`. It
+     comes before counting, so an upload it refuses spends no cap slot.
+  4. **Counting** (below). A reached cap or limit, or the per-IP brake, refuses with
+     `RECORDING_UNAVAILABLE`, as eligibility does, and gives the day's bytes back.
   5. **Store, then index**: the object goes to file storage, then its index record to NATS. An
-     outage of Redis, storage or NATS answers `UNAVAILABLE`, so the SDK retries.
+     outage of Redis, storage or NATS answers `UNAVAILABLE`, so the SDK retries. A chunk that
+     fails here gives back its bytes and, if it counted its session, the count, so the retry
+     counts it again.
 
 The four reasons are 112 to 115 in `proto/common/errors/v1/errors.proto`.
 
@@ -79,7 +84,7 @@ reads. The message id carries the counted flag, so a retry that now counts its s
 dropped as a duplicate of one that didn't.
 
 The index worker (`pug worker recordings`, image `worker-recordings`, durable consumer
-`recordings-index-writer`) inserts each record into ClickHouse as an async insert that waits for
+`recordings-index-writer-durable`) inserts each record into ClickHouse as an async insert that waits for
 the flush, so it never acks a row that isn't stored. Migration 018 holds two tables, both
 partitioned by session day:
 
@@ -101,12 +106,12 @@ usage. `Limits` (`internal/core/recordings/limits.go`) keeps the state in Redis:
 
 | Key | Holds | Expires |
 |---|---|---|
-| `rec:first:<project>:<session>` | the session's first recorded moment; the first writer wins, since every tab writes | 48 h |
-| `rec:counted:<project>:<session>` | the counting chunk's `<stream_id>:<seq>`, so a retry of that chunk counts again instead of being stored uncounted | 48 h |
+| `rec:first:<project>:<session>` | the session's first recorded moment; the first writer wins, since every tab writes | 48 h (`sessionKeyTTL`, the start window) |
+| `rec:counted:<project>:<session>` | the counting chunk's `<stream_id>:<seq>`, so a retry of that chunk counts again instead of being stored uncounted | 48 h (`sessionKeyTTL`) |
 | `rec:count:p:<project>:<period start>` | the project's counted sessions this usage period, against its cap | a day after the period |
 | `rec:count:o:<org>:<period start>` | the org's counted sessions this period, against its limit | a day after the period |
-| `rec:ip:<project>:<ip hash>:<hour>` | new sessions from one address this hour, against the per-IP brake (500) | 1 h |
-| `rec:bytes:<project>:<day>` | bytes uploaded today, against the byte budget | 48 h |
+| `rec:ip:<project>:<ip hash>:<hour>` | new sessions from one address this hour, against the per-IP brake (`perIPHourlyNewSessions`, 500) | 1 h |
+| `rec:bytes:<project>:<day>` | bytes uploaded today, against the byte budget | 48 h (`sessionKeyTTL`) |
 
 - **The usage period** is the org's, from its entitlement: the window `GetUsage` counts.
 - **Redis can lose state without counting a session twice.** A lost counted mark is restored
@@ -118,7 +123,7 @@ usage. `Limits` (`internal/core/recordings/limits.go`) keeps the state in Redis:
   office or carrier NAT shares. The address is never stored: the key holds an HMAC of it under
   the cookieless day salt. Behind no proxy there is no client IP header, and the brake is skipped.
 - **The byte budget** is four times a day's share of the cap at 2 MiB a recording
-  (`DailyByteBudget`). It bounds the uncounted chunks a key holder can store, which the cap
+  (`dailyBytesPerRecording`, in `DailyByteBudget`). It bounds the uncounted chunks a key holder can store, which the cap
   doesn't. Bytes over budget are taken back out, so a refused upload doesn't count against a
   smaller one later.
 
@@ -133,10 +138,10 @@ usage. `Limits` (`internal/core/recordings/limits.go`) keeps the state in Redis:
 - **`ListRecordings`**: counted sessions, newest first by first recorded moment, with filters and
   a keyset page token.
 - **`GetSessionRecording`**: a session's streams.
-- **`GetRecordingChunks`**: a stream's chunks as stored, at most 4 MiB per response. It needs file
+- **`GetRecordingChunks`**: a stream's chunks as stored, at most 4 MiB per response (`maxChunksBytes`). It needs file
   storage, and answers `FAILED_PRECONDITION`, reason `RECORDING_STORAGE_NOT_CONFIGURED`, without
   it.
-- **`GetRecordingEstimate`**: how many of the last 30 days' sessions replay could have recorded
+- **`GetRecordingEstimate`**: how many of the last 30 days' (`estimateWindow`) sessions replay could have recorded
   (`recent_sessions`): web sessions with tracking consent, not a bot's, and at least the minimum
   length by their events.
 
@@ -153,13 +158,17 @@ events' counts.
 
 ## Retention, purge and erasure
 
-- **Retention**: 30 days on every deployment, whatever `PUG_RETENTION_ENABLED` says. `pug cron
+- **Retention**: 30 days (`recordingsKept`) on every deployment, whatever `PUG_RETENTION_ENABLED` says. `pug cron
   retention` drops the index partitions, then deletes the objects; see
   [`data-retention.md`](data-retention.md#recordings).
 - **Purge**: a deleted project's objects go last, on every stored day; see
   [`project-deletion.md`](project-deletion.md).
 - **Erasure**: the subject's sessions go whole, objects first, then rows; see
   [`profiles.md`](profiles.md).
+- **Without file storage** retention drops the index only and warns at startup. Purge and
+  erasure keep the recordings instead, since the rows are all that lead to the objects: a purge
+  waits, naming the missing storage, and an erasure of a subject with recordings erases
+  everything else and fails, so the worker retries it.
 
 ## Running it
 
@@ -172,7 +181,7 @@ events' counts.
   NATS, not file storage.
 - **Schedule `pug cron retention`.** Nothing else deletes recordings: there is no ClickHouse TTL
   and no bucket lifecycle rule. A server with file storage checks once a day that no recording is
-  older than 32 days, and logs a warning and counts `recordings.retention_overdue_total` when one
+  older than 32 days (`overdueAfter`), and logs a warning and counts `recordings.retention_overdue_total` when one
   is.
 - **Locally**, `make infra` runs versitygw as the `s3` service on port 9100 with the bucket
   `pug-recordings`, and `.env.example` holds its values. `pug dev` runs the index worker.

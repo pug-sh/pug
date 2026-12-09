@@ -79,7 +79,10 @@ nothing else is left, each pass lists the stored days and deletes the project's
 prefix on every one of them. The deletion finishes only after a pass deletes
 nothing, so an object stored in the meantime goes too. An upload that lands
 after that brings index rows with it, which reopen the deletion like any rows
-that come back. A server without file storage deletes the index only.
+that come back. A purge job without file storage leaves the recording tables
+alone and waits, with an error naming the missing storage, since once their
+rows went nothing would say where the objects are; the first pass that has the
+storage queues their delete at the next round.
 
 ### Redis
 

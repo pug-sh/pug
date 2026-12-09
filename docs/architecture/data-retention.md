@@ -145,7 +145,8 @@ wait, or dry-run.
 
 Each run also expires session replay recordings, whatever
 `PUG_RETENTION_ENABLED` says and whatever an org's length: a recording is kept
-30 days on every deployment. The switch guards event history, which a customer
+30 days on every deployment, even in an org whose `retention_days_override` is
+shorter, since nothing reads an org's length for recordings. The switch guards event history, which a customer
 may count on keeping. A recording is more sensitive, replay promises 30 days,
 and nothing else bounds what file storage holds. The run drops the partitions
 of `recording_chunks` and `recording_sessions` for session days before the UTC

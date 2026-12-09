@@ -2456,7 +2456,8 @@ type ProfileSession_builder struct {
 	// Only ever true on a read that set include_bots, since a session with any tagged
 	// event is otherwise excluded.
 	Bot *bool
-	// True when the session has a session replay recording to watch.
+	// True when the session has a session replay recording to watch. False also
+	// when the recordings lookup failed: the rest of the answer is still served.
 	HasRecording *bool
 }
 

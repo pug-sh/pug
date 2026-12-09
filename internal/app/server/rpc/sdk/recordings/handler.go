@@ -1,5 +1,6 @@
-// Package recordings serves sdk.recordings.v1, session replay for the SDKs. It is
-// mounted only on a server with file storage configured.
+// Package recordings implements sdk.recordings.v1, session replay for the SDKs.
+// It is built and tested but not served yet: the server mounts it once the SDKs
+// record.
 package recordings
 
 import (
@@ -9,6 +10,9 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/metric"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
@@ -28,6 +32,15 @@ import (
 // unavailableMsg is every per-project or per-org refusal's message, so whoever holds
 // a public key learns nothing about which one it was.
 const unavailableMsg = "recording is not available for this session"
+
+var cdnHeaderParseFailedCounter metric.Int64Counter
+
+func init() {
+	cdnHeaderParseFailedCounter, _ = otel.Meter("github.com/pug-sh/pug/internal/app/server/rpc/sdk/recordings").Int64Counter(
+		"recordings.cdn_header_parse_failed_total",
+		metric.WithDescription("CDN-injected header could not be parsed on a recording upload. The upload is read as if the header were absent."),
+	)
+}
 
 type indexPublisher interface {
 	Publish(ctx context.Context, rec *workerrecordingsv1.ChunkIndexed) error
@@ -124,7 +137,17 @@ func (s *Server) Upload(
 	}
 	bot := false
 	if web && principal.AuthType == rpc.AuthTypePublicKey {
-		if asn, ok, err := botdetect.ASNFromHeader(req.Header()); err == nil && ok {
+		asn, ok, err := botdetect.ASNFromHeader(req.Header())
+		switch {
+		case err != nil:
+			// Read as no header, as the events handler does.
+			slog.WarnContext(ctx, "failed to parse ASN from CDN header", slogx.Error(err),
+				slog.String("project_id", p.ID), slog.String("asn", req.Header().Get(botdetect.HeaderASN)))
+			cdnHeaderParseFailedCounter.Add(ctx, 1, metric.WithAttributes(
+				attribute.String("project_id", p.ID),
+				attribute.String("header", botdetect.HeaderASN),
+			))
+		case ok:
 			_, bot = botdetect.MatchASN(asn)
 		}
 	}

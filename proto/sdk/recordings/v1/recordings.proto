@@ -13,9 +13,10 @@ option features.(pb.cpp).enum_name_uses_string_view = false;
 
 option go_package = "github.com/pug-sh/pug/internal/gen/proto/sdk/recordings/v1;sdkrecordingsv1";
 
-// Session replay for the SDKs. A server serves it only when file storage is
-// configured, and a project records only once an admin turns recording on (and,
-// on Pug Cloud, an operator enables the org).
+// Session replay for the SDKs. Built but not served yet: the server mounts it once
+// the SDKs record, and then only with file storage configured. A project records
+// only once an admin turns recording on (and, on Pug Cloud, an operator enables
+// the org).
 service RecordingsService {
   // GetSettings is the one read on the SDK boundary, an approved exception to its
   // write-only rule. It returns what an SDK needs to decide whether to record, and

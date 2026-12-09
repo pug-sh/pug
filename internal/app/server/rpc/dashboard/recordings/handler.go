@@ -229,7 +229,12 @@ func (s *Server) GetRecordingChunks(
 		}
 		data, err := s.store.Get(ctx, corerecordings.ChunkKey(m.SessionDay, projectID, sessionID, streamID, m.Seq))
 		if errors.Is(err, s3store.ErrNotFound) {
-			continue // deleted since it was indexed
+			// Deleted since it was indexed: an erasure, purge or retention between the
+			// two. Worth a look if it recurs, since the index then outlives its objects.
+			slog.WarnContext(ctx, "an indexed recording chunk has no object; skipped",
+				slog.String("project_id", projectID), slog.String("session_id", sessionID),
+				slog.String("stream_id", streamID), slog.Uint64("seq", uint64(m.Seq)))
+			continue
 		}
 		if err != nil {
 			return nil, internal(ctx, "fetch recording chunk", err, projectID)
