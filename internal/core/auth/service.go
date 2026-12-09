@@ -89,6 +89,10 @@ const (
 	// issues a fresh one, so a user active at least once per window stays signed
 	// in indefinitely; one fully idle for the whole window must sign in again.
 	refreshTokenTTL = 90 * 24 * time.Hour
+	// refreshReuseGrace forgives a used refresh token presented again this soon
+	// after its rotation, while its replacement is unused: the rotation's answer
+	// never reached the client. Longer gives a stolen copy more room.
+	refreshReuseGrace = time.Minute
 
 	refreshAutoJoinTimeout = 5 * time.Second
 )
@@ -676,7 +680,9 @@ func (s *Service) createRefreshToken(ctx context.Context, w *dbwrite.Queries, cu
 // replayed (a leaked/stolen token, or a buggy client double-refreshing), so the
 // whole rotation family is revoked and the request rejected. Neither the
 // attacker nor the legitimate client can refresh again; both must sign in
-// afresh. Returns ErrInvalidToken for unknown/expired/revoked/reused tokens.
+// afresh. The exception is a token back within refreshReuseGrace whose
+// replacement is unused: that replacement is rotated instead. Returns
+// ErrInvalidToken for unknown/expired/revoked/reused tokens.
 func (s *Service) RefreshSession(ctx context.Context, refreshToken string) (Session, error) {
 	tx, err := s.pgW.Begin(ctx)
 	if err != nil {
@@ -707,20 +713,30 @@ func (s *Service) RefreshSession(ctx context.Context, refreshToken string) (Sess
 	}
 
 	if row.ConsumedAt.Valid {
-		// Reuse detected: kill the whole family and commit the revocation.
-		if _, err := w.RevokeRefreshTokenFamily(ctx, row.FamilyID); err != nil {
-			slog.ErrorContext(ctx, "failed to revoke reused refresh token family", slogx.Error(err), slog.String("customer_id", row.CustomerID))
-			telemetry.RecordError(ctx, err)
+		replacement, found, err := unusedReplacement(ctx, w, row)
+		if err != nil {
 			return Session{}, err
 		}
-		if err := tx.Commit(ctx); err != nil {
-			slog.ErrorContext(ctx, "failed to commit refresh token family revocation", slogx.Error(err))
-			telemetry.RecordError(ctx, err)
-			return Session{}, err
+		if !found {
+			// Reuse detected: kill the whole family and commit the revocation.
+			if _, err := w.RevokeRefreshTokenFamily(ctx, row.FamilyID); err != nil {
+				slog.ErrorContext(ctx, "failed to revoke reused refresh token family", slogx.Error(err), slog.String("customer_id", row.CustomerID))
+				telemetry.RecordError(ctx, err)
+				return Session{}, err
+			}
+			if err := tx.Commit(ctx); err != nil {
+				slog.ErrorContext(ctx, "failed to commit refresh token family revocation", slogx.Error(err))
+				telemetry.RecordError(ctx, err)
+				return Session{}, err
+			}
+			slog.WarnContext(ctx, "refresh token reuse detected; revoked family",
+				slog.String("customer_id", row.CustomerID), slog.String("family_id", row.FamilyID))
+			return Session{}, ErrInvalidToken
 		}
-		slog.WarnContext(ctx, "refresh token reuse detected; revoked family",
+		// Rotating the replacement, not minting beside it, keeps one live token in the family.
+		slog.InfoContext(ctx, "refresh token reused within grace; rotating its replacement",
 			slog.String("customer_id", row.CustomerID), slog.String("family_id", row.FamilyID))
-		return Session{}, ErrInvalidToken
+		row = replacement
 	}
 
 	// Already revoked (sign-out or a prior family kill) or expired.
@@ -795,6 +811,30 @@ func checkRefreshInTx(ctx context.Context, r *dbread.Queries, customerID, proven
 		return nil
 	}
 	return coreorgs.CheckSignInInTx(ctx, r, email, provenDomain)
+}
+
+// unusedReplacement locks the token that replaced a used one, when the used one is
+// back within refreshReuseGrace and nothing has used its replacement since. found
+// is false for any other reuse.
+func unusedReplacement(ctx context.Context, w *dbwrite.Queries, used dbwrite.RefreshToken) (dbwrite.RefreshToken, bool, error) {
+	// A family revoke that raced the used token's rotation can have missed the
+	// replacement, so a revoked token gets no grace.
+	if used.RevokedAt.Valid || time.Since(used.ConsumedAt.Time) >= refreshReuseGrace {
+		return dbwrite.RefreshToken{}, false, nil
+	}
+	replacement, err := w.GetUnusedRefreshTokenReplacementForUpdate(ctx, dbwrite.GetUnusedRefreshTokenReplacementForUpdateParams{
+		FamilyID:   used.FamilyID,
+		ConsumedAt: used.ConsumedAt,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return dbwrite.RefreshToken{}, false, nil
+	}
+	if err != nil {
+		slog.ErrorContext(ctx, "failed to look up refresh token replacement", slogx.Error(err))
+		telemetry.RecordError(ctx, err)
+		return dbwrite.RefreshToken{}, false, err
+	}
+	return replacement, true, nil
 }
 
 // autoJoinOnRefresh only logs: a failed refresh leaves the frontend with every request failing.

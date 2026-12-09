@@ -201,13 +201,53 @@ for update
 `
 
 // Locks the row FOR UPDATE so concurrent refreshes of the same token serialize:
-// the first to commit consumes it, and the rest re-read consumed_at set and fall
+// the first to commit consumes it, the next rotates its replacement under
+// refreshReuseGrace, and the rest find that replacement used and fall
 // into the reuse-detection path. Unlike the email-action lookup, this does NOT
 // filter on consumed_at/revoked_at — the caller MUST see an already-consumed or
 // revoked row to detect token replay and decide invalidity in Go. It skips MCP
 // rows, so an MCP refresh token never becomes a dashboard session.
 func (q *Queries) GetRefreshTokenByHashForUpdate(ctx context.Context, tokenHash string) (RefreshToken, error) {
 	row := q.db.QueryRow(ctx, getRefreshTokenByHashForUpdate, tokenHash)
+	var i RefreshToken
+	err := row.Scan(
+		&i.ID,
+		&i.CustomerID,
+		&i.FamilyID,
+		&i.TokenHash,
+		&i.ExpiresAt,
+		&i.ConsumedAt,
+		&i.RevokedAt,
+		&i.CreateTime,
+		&i.ProvenDomain,
+		&i.AccessExpiresAt,
+		&i.AccessTokenHash,
+		&i.McpGrantID,
+	)
+	return i, err
+}
+
+const getUnusedRefreshTokenReplacementForUpdate = `-- name: GetUnusedRefreshTokenReplacementForUpdate :one
+select id, customer_id, family_id, token_hash, expires_at, consumed_at, revoked_at, create_time, proven_domain, access_expires_at, access_token_hash, mcp_grant_id
+from refresh_tokens
+where family_id = $1
+  and create_time = $2
+  and consumed_at is null
+  and revoked_at is null
+  and mcp_grant_id is null
+for update
+`
+
+type GetUnusedRefreshTokenReplacementForUpdateParams struct {
+	FamilyID   string
+	ConsumedAt pgtype.Timestamptz
+}
+
+// The token a rotation minted in place of a used one, if nothing has used it since.
+// A rotation consumes one and creates the other in the same transaction, so the
+// replacement's create_time is the used token's consumed_at.
+func (q *Queries) GetUnusedRefreshTokenReplacementForUpdate(ctx context.Context, arg GetUnusedRefreshTokenReplacementForUpdateParams) (RefreshToken, error) {
+	row := q.db.QueryRow(ctx, getUnusedRefreshTokenReplacementForUpdate, arg.FamilyID, arg.ConsumedAt)
 	var i RefreshToken
 	err := row.Scan(
 		&i.ID,
