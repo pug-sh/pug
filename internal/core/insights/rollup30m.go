@@ -261,9 +261,11 @@ func eventRollupFor(req *insightsv1.QueryRequest, now time.Time, choice rollupCh
 // segmentation request. Beyond the spec checks every rollup makes:
 //   - the granularity is an hour or coarser;
 //   - the window is on the 30-minute grid (rollup30mWindowAligned);
-//   - every offset the zone takes over the window is a multiple of 30 minutes, so
-//     each of its local hours and midnights is a bucket boundary. Asia/Kathmandu
-//     (+5:45) and Pacific/Chatham (+12:45) go raw.
+//   - every offset the zone takes over the window is a multiple of 30 minutes, and
+//     every change of offset falls on a bucket boundary, so each of its local
+//     hours and midnights is one. Asia/Kathmandu (+5:45) and Pacific/Chatham
+//     (+12:45) go raw, and so does America/St_Johns before 2011, which changed
+//     offset at 00:01 local.
 func canUseEventRollup30m(req *insightsv1.QueryRequest, now time.Time) bool {
 	// Minute buckets are finer than the table's.
 	//exhaustive:ignore

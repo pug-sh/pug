@@ -88,6 +88,9 @@ func TestRollup30mRouting(t *testing.T) {
 		{"etc utc", rollup30mReq(trends, "Etc/UTC", "2026-12-01T00:00:00Z", "2026-12-09T00:00:00Z", day), rollup30mTable},
 		// Kathmandu's +5:45 puts its midnights off the grid, even with an on-grid window.
 		{"kathmandu", rollup30mReq(trends, "Asia/Kathmandu", "2026-12-01T18:00:00Z", "2026-12-09T12:00:00Z", day), ""},
+		// St. John's went from -2:30 to -3:30 at 00:01 local on 2010-11-07, 02:31 UTC:
+		// both offsets are on the grid, the change is not.
+		{"st johns 2010", rollup30mReq(trends, "America/St_Johns", "2010-11-06T02:30:00Z", "2010-11-08T03:30:00Z", day), ""},
 		{"from off the grid", rollup30mReq(trends, "Asia/Kolkata", "2026-12-01T18:45:00Z", "2026-12-09T12:00:00Z", day), ""},
 		{"past to off the grid", rollup30mReq(trends, "Asia/Kolkata", "2026-12-01T18:30:00Z", "2026-12-05T10:15:00Z", day), ""},
 		{"past to on the grid", rollup30mReq(trends, "Asia/Kolkata", "2026-12-01T18:30:00Z", "2026-12-05T10:30:00Z", day), rollup30mTable},
@@ -140,29 +143,7 @@ func TestRollup30mRouting(t *testing.T) {
 // routedSQL runs the request through its insight type's router.
 func routedSQL(t *testing.T, req *insightsv1.QueryRequest, now time.Time, choice rollupChoice) (string, bool) {
 	t.Helper()
-	var (
-		sql  string
-		used bool
-		err  error
-	)
-	switch req.GetSpec().GetInsightType() {
-	case insightsv1.InsightType_INSIGHT_TYPE_TRENDS:
-		var q TrendsQuery
-		q, used, err = trendsQueryForExecution(req, "proj_123", now, choice)
-		sql = q.SQL()
-	case insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION:
-		var q ScalarQuery
-		q, used, err = segmentationQueryForExecution(req, "proj_123", now, choice)
-		sql = q.SQL()
-	case insightsv1.InsightType_INSIGHT_TYPE_TOP_K:
-		var q TopKQuery
-		q, used, err = topKQueryForExecution(req, "proj_123", now, choice)
-		sql = q.SQL()
-	case insightsv1.InsightType_INSIGHT_TYPE_UNSPECIFIED, insightsv1.InsightType_INSIGHT_TYPE_FUNNEL,
-		insightsv1.InsightType_INSIGHT_TYPE_RETENTION, insightsv1.InsightType_INSIGHT_TYPE_USER_FLOW,
-		insightsv1.InsightType_INSIGHT_TYPE_MAP:
-		t.Fatalf("no router for %s", req.GetSpec().GetInsightType())
-	}
+	sql, used, err := route(req, now, choice)
 	if err != nil {
 		t.Fatalf("route: %v", err)
 	}

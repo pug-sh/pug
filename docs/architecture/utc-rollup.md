@@ -257,13 +257,17 @@ All in `internal/core/insights`:
   call with `occur_time`. Day, week, month and hour buckets are then computed in
   the project's zone from UTC instants, byte-identical to the raw path.
   `""` and `"UTC"` bucket in a named `'UTC'` on both paths (decision 1).
-- **Hour granularity.** The 30-minute route admits `GRANULARITY_HOUR` when the
-  zone's offset is a multiple of 30 minutes over the whole window
-  (`tzx.OffsetsAligned`, which walks the zone's transitions). Minute
+- **Hour granularity.** The 30-minute route admits `GRANULARITY_HOUR` when,
+  over the whole window, the zone's offset is a multiple of 30 minutes and every
+  change of offset falls on the 30-minute UTC grid (`tzx.OffsetsAligned`, which
+  walks the zone's transitions). Day, week and month need the same. Minute
   granularity stays raw.
 - **DST.** A DST shift of an hour, or Lord Howe's 30 minutes, keeps boundaries
   on the grid through a transition. A day bucketed in the zone is 23 or 25
-  hours from the same rows, as on the raw path.
+  hours from the same rows, as on the raw path. A change off the grid would
+  split a bucket between two local days: St. John's changed at 00:01 local
+  until 2011 (02:31 UTC in November 2010), so a window holding such a change
+  goes raw.
 - **Top K** reads the new table with the same window alignment, in any zone.
 
 ## 6. Deletion
@@ -301,8 +305,9 @@ All in `internal/core/insights`:
   serves it.
 - **Routing.** The setting on and off; the app's windows (a live `to` behind
   `now`, an inclusive end, local midnights, Last 24 hours floored to a local
-  hour); and the fallbacks: an unfloored `from`, Asia/Kathmandu, a 45-minute
-  `from`, a past mid-bucket `to`, and minute granularity go to raw.
+  hour); and the fallbacks: an unfloored `from`, Asia/Kathmandu, St. John's
+  across its 2010 change, a 45-minute `from`, a past mid-bucket `to`, and minute
+  granularity go to raw.
 - **`""` is UTC.** A `""` project's buckets equal an `Etc/UTC` project's on the
   non-UTC server, and the profile heatmap's days are UTC dates there.
 - **Backfill.** Rows inserted on both sides of a cutover, including a late event
