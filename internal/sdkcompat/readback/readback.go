@@ -267,7 +267,7 @@ func (w *wants) problems(shift time.Duration, after string) (problems []string, 
 		case e.row == nil:
 			problems = append(problems, where+": not stored after "+after)
 		default:
-			for _, p := range CompareEvent(e.ev.Msg, *e.row, shift) {
+			for _, p := range CompareEvent(e.ev, *e.row, shift) {
 				problems = append(problems, where+": "+p)
 			}
 		}

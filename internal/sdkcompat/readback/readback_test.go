@@ -116,7 +116,7 @@ func TestCompareEventTypes(t *testing.T) {
 			r := row()
 			r.Custom = asSent()
 			tc.change(r.Custom)
-			want(t, readback.CompareEvent(event, r, shift), tc.want)
+			want(t, readback.CompareEvent(expect.Event{Msg: event}, r, shift), tc.want)
 		})
 	}
 }
@@ -156,7 +156,7 @@ func TestCompareEventIdentity(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			r := row()
 			tc.change(&r)
-			want(t, readback.CompareEvent(sent(t, tc.event), r, shift), tc.want)
+			want(t, readback.CompareEvent(expect.Event{Msg: sent(t, tc.event)}, r, shift), tc.want)
 		})
 	}
 }
@@ -189,7 +189,8 @@ func TestCompareEventAuto(t *testing.T) {
 		want   []string
 	}{
 		{"keys the server owns", person(auto), func(map[string]any) {}, nil},
-		{"a promoted key rewritten", person(auto), func(m map[string]any) { m["$platform"] = "Web" }, nil},
+		{"a promoted key changed", person(auto), func(m map[string]any) { m["$platform"] = "Web" },
+			[]string{`auto_properties["$platform"]: want String "web"; stored String "Web"`}},
 		{"a promoted key gone", person(auto), func(m map[string]any) { delete(m, "$platform") },
 			[]string{`auto_properties["$platform"]: want String "web"; stored none`}},
 		{"another key changed", person(auto), func(m map[string]any) { m["$screenWidth"] = int64(1024) },
@@ -211,7 +212,52 @@ func TestCompareEventAuto(t *testing.T) {
 			}
 			r.Auto = asStored()
 			tc.change(r.Auto)
-			want(t, readback.CompareEvent(sent(t, tc.event), r, shift), tc.want)
+			want(t, readback.CompareEvent(expect.Event{Msg: sent(t, tc.event)}, r, shift), tc.want)
+		})
+	}
+}
+
+// A promoted value is stored as sent, as its column's string, except where ingest rewrites it:
+// $locale normalized, a device code named, and an empty value stored as none. A private-key
+// event keeps the location it was sent with, since geo enrichment reads the client's address.
+func TestCompareEventPromotedValues(t *testing.T) {
+	props := func(kv ...string) string {
+		parts := make([]string, 0, len(kv)/2)
+		for i := 0; i < len(kv); i += 2 {
+			parts = append(parts, `"`+kv[i]+`":`+kv[i+1])
+		}
+		return `,"autoProperties":{` + strings.Join(parts, ",") + `}`
+	}
+	cases := []struct {
+		name    string
+		private bool
+		sent    string
+		stored  map[string]any
+		want    []string
+	}{
+		{"a Bool sent for a string column", false, props("$platform", `{"boolValue":false}`), map[string]any{"$platform": "false"}, nil},
+		{"a Bool false for a string column, gone", false, props("$platform", `{"boolValue":false}`), map[string]any{},
+			[]string{`auto_properties["$platform"]: want String "false"; stored none`}},
+		{"an Int sent for a string column", false, props("$os", `{"intValue":"7"}`), map[string]any{"$os": "7"}, nil},
+		{"a whitespace $locale", false, props("$locale", `{"stringValue":"   "}`), map[string]any{}, nil},
+		{"a $locale normalized", false, props("$locale", `{"stringValue":"en_us"}`), map[string]any{"$locale": "en-US"}, nil},
+		{"a $locale gone", false, props("$locale", `{"stringValue":"en_us"}`), map[string]any{},
+			[]string{`auto_properties["$locale"]: want String "en-US"; stored none`}},
+		{"a device code named", false, props("$device", `{"stringValue":"iPhone15,2"}`, "$os", `{"stringValue":"iOS"}`),
+			map[string]any{"$device": "iPhone 14 Pro", "$os": "iOS"}, nil},
+		{"a public-key location overwritten", false, props("$country", `{"stringValue":"FR"}`), map[string]any{"$country": "US"}, nil},
+		{"a private-key location kept", true, props("$country", `{"stringValue":"FR"}`, "$ip", `{"stringValue":"203.0.113.9"}`),
+			map[string]any{"$country": "FR"}, nil},
+		{"a private-key location changed", true, props("$country", `{"stringValue":"FR"}`), map[string]any{"$country": "US"},
+			[]string{`auto_properties["$country"]: want String "FR"; stored String "US"`}},
+		{"a private-key location gone", true, props("$timezone", `{"stringValue":"Europe/Paris"}`), map[string]any{},
+			[]string{`auto_properties["$timezone"]: want String "Europe/Paris"; stored none`}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			r := row()
+			r.Auto = tc.stored
+			want(t, readback.CompareEvent(expect.Event{Msg: sent(t, person(tc.sent)), Private: tc.private}, r, shift), tc.want)
 		})
 	}
 }

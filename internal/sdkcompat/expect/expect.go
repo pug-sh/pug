@@ -42,6 +42,7 @@ const (
 type Event struct {
 	Exchange, Index int
 	Msg             *dynamicpb.Message
+	Private         bool // sent with the private key, which skips geo enrichment
 }
 
 // Identify is one identify an answer accepted.
@@ -101,6 +102,7 @@ func FromCapture(c *capture.Capture, r *protoset.Registry) (Outcome, error) {
 	rd := reader{profiles: map[string]string{}}
 	for i, ex := range c.Exchanges {
 		rd.exchange = i
+		rd.private = usesPrivateKey(ex.Request)
 		rd.where = fmt.Sprintf("exchange %d (%s %s)", i, ex.Request.Method, ex.Request.Path)
 		if code := capture.Code(ex.Response.Status, ex.Response.Header, ex.Response.Body); code != "" {
 			rd.problem("%s", failure(ex.Response, code))
@@ -168,6 +170,22 @@ func (rd *reader) confirm() {
 	}
 }
 
+// usesPrivateKey reports whether a request went with the private key, which the capture keeps
+// in its header or query as a placeholder.
+func usesPrivateKey(r capture.Request) bool {
+	if strings.Contains(r.Query, capture.PrivateKeyPlaceholder) {
+		return true
+	}
+	for _, vs := range r.Header {
+		for _, v := range vs {
+			if strings.Contains(v, capture.PrivateKeyPlaceholder) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // failure says why an answer failed.
 func failure(resp capture.Response, code string) string {
 	if capture.Challenged(resp.Status, resp.Header) {
@@ -183,6 +201,7 @@ type reader struct {
 	where      string            // the exchange, as problems name it
 	profiles   map[string]string // profile ID to external ID, from every answer so far
 	inferences []inference       // drops taken to be the refused events' on their count alone
+	private    bool              // the exchange went with the private key
 }
 
 func (rd *reader) problem(format string, args ...any) {
@@ -211,7 +230,7 @@ func (rd *reader) batch(req, resp protoreflect.Message) {
 	for k, e := range events {
 		if refusedMarker(e) {
 			marked[k] = true
-			rd.out.Refused = append(rd.out.Refused, Event{rd.exchange, k, dynamic(e)})
+			rd.out.Refused = append(rd.out.Refused, Event{Exchange: rd.exchange, Index: k, Msg: dynamic(e), Private: rd.private})
 		}
 	}
 	for _, k := range slices.Sorted(maps.Keys(invalid)) {
@@ -254,7 +273,7 @@ func (rd *reader) batch(req, resp protoreflect.Message) {
 	}
 	for k, e := range events {
 		if !marked[k] && invalid[k] == nil {
-			rd.out.Accepted = append(rd.out.Accepted, Event{rd.exchange, k, dynamic(e)})
+			rd.out.Accepted = append(rd.out.Accepted, Event{Exchange: rd.exchange, Index: k, Msg: dynamic(e), Private: rd.private})
 		}
 	}
 }

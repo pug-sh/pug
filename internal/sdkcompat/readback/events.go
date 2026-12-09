@@ -11,7 +11,6 @@ import (
 
 	"github.com/ClickHouse/clickhouse-go/v2/lib/chcol"
 	"google.golang.org/protobuf/reflect/protoreflect"
-	"google.golang.org/protobuf/types/dynamicpb"
 
 	"github.com/pug-sh/pug/internal/attribution"
 	"github.com/pug-sh/pug/internal/autoprop"
@@ -19,6 +18,8 @@ import (
 	chq "github.com/pug-sh/pug/internal/core/clickhouse"
 	"github.com/pug-sh/pug/internal/crawler"
 	"github.com/pug-sh/pug/internal/geo"
+	"github.com/pug-sh/pug/internal/sdkcompat/expect"
+	"github.com/pug-sh/pug/internal/useragent"
 )
 
 // EventRow is one stored event, as ReadEvents reads it.
@@ -95,9 +96,16 @@ var serverOwned = map[string]bool{
 	attribution.PropReferrerDomain: true, attribution.PropChannel: true,
 }
 
-// promoted are the auto-properties stored in a column of their own. Ingest may rewrite one (a
-// device code becomes its name), so a sent value needs only to be there, unless ingest stores it
-// as no value (storesNothing).
+// clientLocation are the geo properties a private-key event keeps as sent: geo enrichment reads
+// the client's address, which on a private-key request is the customer's backend, so it skips
+// those events. Only $ip goes from every event.
+var clientLocation = map[string]bool{
+	geo.PropContinent: true, geo.PropCountry: true, geo.PropRegion: true, geo.PropCity: true,
+	geo.PropPostalCode: true, geo.PropMetroCode: true, geo.PropLatitude: true, geo.PropLongitude: true,
+	geo.PropTimezone: true,
+}
+
+// promoted are the auto-properties stored in a column of their own (comparePromoted).
 var promoted = func() map[string]bool {
 	m := map[string]bool{autoprop.PropMobile: true}
 	for _, k := range chq.PromotedStringAutoProperties() {
@@ -109,9 +117,11 @@ var promoted = func() map[string]bool {
 // CompareEvent holds a stored event to the one the SDK sent, as captured, and returns each
 // difference. Every time the replay sent moved by shift and lands at ClickHouse's millisecond,
 // and every property sits in the Variant slot the events worker gives its kind. What the server
-// owns is left out: its auto-properties, every auto-property of a crawler's request, and the
-// identity of a cookieless event or a crawler's request, which the server derives.
-func CompareEvent(sent *dynamicpb.Message, row EventRow, shift time.Duration) []string {
+// owns is left out: its auto-properties, but the location a private-key event keeps
+// (clientLocation), every auto-property of a crawler's request, and the identity of a cookieless
+// event or a crawler's request, which the server derives.
+func CompareEvent(ev expect.Event, row EventRow, shift time.Duration) []string {
+	sent := ev.Msg
 	var problems []string
 	add := func(format string, args ...any) { problems = append(problems, fmt.Sprintf(format, args...)) }
 
@@ -166,7 +176,7 @@ func CompareEvent(sent *dynamicpb.Message, row EventRow, shift time.Duration) []
 	}
 	auto := props(sent, "auto_properties")
 	for _, k := range slices.Sorted(maps.Keys(auto)) {
-		if serverOwned[k] || strings.HasPrefix(k, autoprop.PropCrawlerPrefix) {
+		if serverOwned[k] && !(ev.Private && clientLocation[k]) || strings.HasPrefix(k, autoprop.PropCrawlerPrefix) {
 			continue
 		}
 		path := "auto_properties" + bracket(k)
@@ -176,11 +186,13 @@ func CompareEvent(sent *dynamicpb.Message, row EventRow, shift time.Duration) []
 			continue
 		}
 		got, has := row.Auto[k]
-		switch {
-		case promoted[k]:
-			if !has && !storesNothing(k, w.v) {
-				add("%s: want %s; stored none", path, w)
+		if s, ok := columnString(auto[k]); ok && promoted[k] {
+			if p := comparePromoted(k, s, got, has); p != "" {
+				add("%s: %s", path, p)
 			}
+			continue
+		}
+		switch {
 		case !has:
 			add("%s: want %s; stored none", path, w)
 		case slotOf(got) != w.slot || !same(w.v, got):
@@ -190,18 +202,59 @@ func CompareEvent(sent *dynamicpb.Message, row EventRow, shift time.Duration) []
 	return problems
 }
 
-// storesNothing reports whether ingest stores v, sent for the promoted key k, as no value: an
-// empty string, or false. $mobile's Bool column is shown only when true, and ingest reads its
-// strings "false" and "0" as false too (parseBoolString in internal/core/clickhouse), the form
-// the browser SDK and the server's own user-agent parse both send.
-func storesNothing(k string, v any) bool {
-	switch v {
-	case "", false:
-		return true
-	case "false", "0":
-		return k == autoprop.PropMobile
+// columnString is a sent value as a promoted column stores it, the string autoprop.String makes
+// of it. A timestamp or a duration has none: the events worker keeps it in auto_properties.
+func columnString(pv protoreflect.Message) (string, bool) {
+	od := pv.Descriptor().Oneofs().ByName("value")
+	if od == nil {
+		return "", false
 	}
-	return false
+	fd := pv.WhichOneof(od)
+	if fd == nil {
+		return "", false
+	}
+	v := pv.Get(fd)
+	switch fd.Name() {
+	case "string_value":
+		return v.String(), true
+	case "int_value":
+		return strconv.FormatInt(v.Int(), 10), true
+	case "double_value":
+		return strconv.FormatFloat(v.Float(), 'g', -1, 64), true
+	case "bool_value":
+		return strconv.FormatBool(v.Bool()), true
+	}
+	return "", false
+}
+
+// comparePromoted holds a promoted property, sent as the column string s, to what the read
+// merged back, and says how it differs. Ingest stores it as sent but for three rewrites: $locale
+// normalized, an Apple or Android device code named (so any $device stored will do), and an
+// empty value stored as none, which attribution may derive a value for. $mobile's Bool column
+// is shown only when true, and ingest reads its strings "false" and "0" as false too
+// (parseBoolString in internal/core/clickhouse), the form the browser SDK and the server's own
+// user-agent parse both send.
+func comparePromoted(k, s string, got any, has bool) string {
+	switch k {
+	case autoprop.PropMobile:
+		if s == "" || s == "false" || s == "0" {
+			return ""
+		}
+		s = "true"
+	case attribution.PropLocale:
+		s = attribution.NormalizeLocale(s)
+	}
+	switch {
+	case s == "":
+		return ""
+	case !has:
+		return fmt.Sprintf("want String %s; stored none", strconv.Quote(s))
+	case k == useragent.PropDevice && got != "":
+		return ""
+	case got != s:
+		return fmt.Sprintf("want String %s; stored %s %s", strconv.Quote(s), slotOf(got), format(got))
+	}
+	return ""
 }
 
 // value is a property as the events worker stores it: a Variant slot and the value in it.
