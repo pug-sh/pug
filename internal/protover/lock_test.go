@@ -114,6 +114,20 @@ func TestUpdate(t *testing.T) {
 			x(Contract{Digest: d1, Deprecated: true}),
 		},
 		{
+			// An import's change reaches a removed package's digest. Its version
+			// stays the one it was last served at.
+			"removed keeps its minor when the protos change", p(Entry{Minor: 4, Status: StatusRemoved, Digest: d1}),
+			p(Entry{Status: StatusRemoved}),
+			p(Entry{Minor: 4, Status: StatusRemoved, Digest: d1}),
+			x(Contract{Digest: d2}),
+		},
+		{
+			"removed in the PR that changes its protos", p(s(4, d1)),
+			p(Entry{Status: StatusRemoved}),
+			p(Entry{Minor: 4, Status: StatusRemoved, Digest: d1}),
+			x(Contract{Digest: d2}),
+		},
+		{
 			"removed and gone from proto", p(s(4, d1)),
 			p(Entry{Minor: 4, Status: StatusRemoved, Digest: d1}),
 			p(Entry{Minor: 4, Status: StatusRemoved, Digest: d1}),
@@ -147,6 +161,10 @@ func TestUpdateRefuses(t *testing.T) {
 	}{
 		{"gone from proto", p(s(4, d1)), Lock{}, map[string]Contract{}, "mark it removed"},
 		{"versioned on main, now unserved", p(s(4, d1)), Lock{Unserved: []string{"sdk.x.v1"}}, x(Contract{Digest: d1}), "mark it removed"},
+		{
+			"removed on main, now unserved", p(Entry{Minor: 4, Status: StatusRemoved, Digest: d1}),
+			Lock{Unserved: []string{"sdk.x.v1"}}, x(Contract{Digest: d1}), "leaves only as removed",
+		},
 		{"unserved names no package", Lock{}, Lock{Unserved: []string{"sdk.nope.v1"}}, map[string]Contract{}, "sdk.nope.v1"},
 		{"sunset without deprecation", Lock{}, p(Entry{Sunset: "2027-06-01"}), x(Contract{Digest: d1}), "sunset"},
 		{

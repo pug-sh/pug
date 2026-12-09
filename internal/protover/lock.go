@@ -188,8 +188,14 @@ func Update(base, current Lock, found map[string]Contract) (Lock, error) {
 		if _, ok := found[name]; !ok {
 			return Lock{}, fmt.Errorf("unserved lists %s, which no proto package under sdk/ or shared/ declares with a service", name)
 		}
-		if b, ok := base.Packages[name]; ok && b.Status != StatusRemoved {
-			return Lock{}, fmt.Errorf("%s has a version on main, so SDKs may call it: removing a major is a decision, so mark it removed rather than unserved (docs/architecture/protocol.md)", name)
+		// Hello leaves an unserved package out, which tells an SDK the server is
+		// behind, so a package SDKs may have called never goes back to unserved.
+		if b, ok := base.Packages[name]; ok {
+			fix := "removing a major is a decision, so mark it removed rather than unserved"
+			if b.Status == StatusRemoved {
+				fix = "keep its removed entry rather than listing it unserved"
+			}
+			return Lock{}, fmt.Errorf("%s has a version on main, so SDKs may have called it, and it leaves only as removed: %s (docs/architecture/protocol.md)", name, fix)
 		}
 		unserved[name] = true
 	}
@@ -215,6 +221,10 @@ func Update(base, current Lock, found map[string]Contract) (Lock, error) {
 		switch b, ok := base.Packages[name]; {
 		case !ok:
 			e.Minor = 1
+		case cur.Status == StatusRemoved:
+			// A removed package keeps the last minor and digest it was served at,
+			// however its protos or their imports change afterwards.
+			e.Minor, e.Digest = b.Minor, b.Digest
 		case b.Digest == contract.Digest:
 			e.Minor = b.Minor
 		default:
