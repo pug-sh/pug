@@ -10,6 +10,7 @@ import (
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 
 	"github.com/pug-sh/pug/internal/core/recordings"
+	"github.com/pug-sh/pug/internal/deps/s3store"
 )
 
 // recordingTables are session replay's ClickHouse tables, partitioned by the day a
@@ -66,7 +67,11 @@ func DeleteRecordingsBefore(ctx context.Context, ch driver.Conn, store recording
 		if !day.Before(cutoff) {
 			continue
 		}
-		n, err := store.DeletePrefix(ctx, recordings.DayPrefix(day))
+		prefix, err := s3store.DayPrefix(day)
+		if err != nil {
+			return failed(ctx, "name the recordings of "+day.Format(time.DateOnly), err)
+		}
+		n, err := store.DeletePrefix(ctx, prefix)
 		if err != nil {
 			return failed(ctx, "delete the recordings of "+day.Format(time.DateOnly), err)
 		}

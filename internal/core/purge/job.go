@@ -12,6 +12,7 @@ import (
 	"github.com/pug-sh/pug/internal/core/recordings"
 	coreusage "github.com/pug-sh/pug/internal/core/usage"
 	"github.com/pug-sh/pug/internal/deps/postgres"
+	"github.com/pug-sh/pug/internal/deps/s3store"
 	"github.com/pug-sh/pug/internal/deps/telemetry"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
 	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
@@ -249,7 +250,11 @@ func deleteProjectObjects(ctx context.Context, store recordings.Store, projectID
 		return 0, fmt.Errorf("list the stored recording days: %w", err)
 	}
 	for _, day := range days {
-		n, err := store.DeletePrefix(ctx, recordings.ProjectDayPrefix(day, projectID))
+		prefix, err := s3store.ProjectDayPrefix(day, projectID)
+		if err != nil {
+			return deleted, err
+		}
+		n, err := store.DeletePrefix(ctx, prefix)
 		deleted += n
 		if err != nil {
 			return deleted, fmt.Errorf("delete the recordings of %s: %w", day.Format(time.DateOnly), err)

@@ -15,6 +15,7 @@ import (
 	"github.com/pug-sh/pug/internal/core/recordings"
 	natsdeps "github.com/pug-sh/pug/internal/deps/nats"
 	"github.com/pug-sh/pug/internal/deps/postgres"
+	"github.com/pug-sh/pug/internal/deps/s3store"
 	"github.com/pug-sh/pug/internal/deps/telemetry"
 	workercompliancev1 "github.com/pug-sh/pug/internal/gen/proto/workers/compliance/v1"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
@@ -966,7 +967,11 @@ func (s *Service) eraseRecordings(ctx context.Context, projectID string, distinc
 	ids := make([]string, 0, len(sessions))
 	for _, ss := range sessions {
 		if s.recordings != nil {
-			if _, err := s.recordings.DeletePrefix(ctx, recordings.SessionPrefix(ss.day, projectID, ss.id)); err != nil {
+			prefix, err := s3store.SessionPrefix(ss.day, projectID, ss.id)
+			if err != nil {
+				return s.recordEraseError(ctx, "name recording objects", projectID, err)
+			}
+			if _, err := s.recordings.DeletePrefix(ctx, prefix); err != nil {
 				return s.recordEraseError(ctx, "delete recording objects", projectID, err)
 			}
 		}

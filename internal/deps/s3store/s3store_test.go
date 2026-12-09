@@ -80,7 +80,11 @@ func TestStoreRoundTripListAndDeletePrefix(t *testing.T) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
 
-	n, err := s.DeletePrefix(ctx, "recordings/2026-12-01/")
+	dec1, err := s3store.DayPrefix(time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	n, err := s.DeletePrefix(ctx, dec1)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -89,7 +93,7 @@ func TestStoreRoundTripListAndDeletePrefix(t *testing.T) {
 	}
 
 	_, err = s.Get(ctx, "recordings/2026-12-01/p1/s1/t1/0.gz")
-	if err := err; !errors.Is(err, s3store.ErrNotFound) {
+	if !errors.Is(err, s3store.ErrNotFound) {
 		t.Fatalf("error = %v, want %v", err, s3store.ErrNotFound)
 	}
 	_, err = s.Get(ctx, "recordings/2026-12-02/p1/s2/t1/0.gz")

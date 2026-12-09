@@ -2,6 +2,7 @@ package recordings_test
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -21,15 +22,16 @@ func TestChunkKeyTakesTheDayInUTC(t *testing.T) {
 	}
 }
 
-func TestPrefixesNestUnderTheDay(t *testing.T) {
-	day := time.Date(2026, 12, 7, 15, 0, 0, 0, time.UTC)
-	if got, want := recordings.DayPrefix(day), "recordings/2026-12-07/"; !reflect.DeepEqual(got, want) {
-		t.Fatalf("got %v, want %v", got, want)
+// Erasure deletes a session through s3store.SessionPrefix, so a key outside that
+// folder would outlive the session's erasure.
+func TestChunkKeyLiesInItsSessionFolder(t *testing.T) {
+	start := time.Date(2026, 12, 8, 1, 0, 0, 0, time.FixedZone("IST", 5*3600+1800))
+	session, stream := "0193b1a2-0000-7000-8000-00000000000a", "0193b1a2-0000-7000-8000-00000000000b"
+	folder, err := s3store.SessionPrefix(start, "proj1", session)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
 	}
-	if got, want := recordings.ProjectDayPrefix(day, "proj1"), "recordings/2026-12-07/proj1/"; !reflect.DeepEqual(got, want) {
-		t.Fatalf("got %v, want %v", got, want)
-	}
-	if got, want := recordings.SessionPrefix(day, "proj1", "s1"), "recordings/2026-12-07/proj1/s1/"; !reflect.DeepEqual(got, want) {
-		t.Fatalf("got %v, want %v", got, want)
+	if key := recordings.ChunkKey(start, "proj1", session, stream, 0); !strings.HasPrefix(key, folder.String()) {
+		t.Fatalf("key %q is outside %q", key, folder.String())
 	}
 }

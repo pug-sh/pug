@@ -148,11 +148,12 @@ func (s *Store) ListDays(ctx context.Context) ([]time.Time, error) {
 	return days, nil
 }
 
-// DeletePrefix deletes every object whose key starts with prefix and returns how
-// many it deleted. An empty prefix is refused, so a bug can't empty the bucket.
-func (s *Store) DeletePrefix(ctx context.Context, prefix string) (int, error) {
-	if !strings.HasPrefix(prefix, rootPrefix) {
-		return 0, fmt.Errorf("s3store: refusing to delete outside %s: %q", rootPrefix, prefix)
+// DeletePrefix deletes every object under p and returns how many it deleted. The
+// zero Prefix is refused, so a bug can't empty the bucket.
+func (s *Store) DeletePrefix(ctx context.Context, p Prefix) (int, error) {
+	prefix := p.path
+	if prefix == "" {
+		return 0, errors.New("s3store: refusing to delete under the zero prefix")
 	}
 	deleted := 0
 	pages := s3.NewListObjectsV2Paginator(s.client, &s3.ListObjectsV2Input{
