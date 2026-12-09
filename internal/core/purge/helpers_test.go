@@ -29,6 +29,11 @@ func seedClickHouse(t *testing.T, ch *testutil.TestClickHouse, projectID string,
 			[]any{profileID, projectID, "user-1", `{"plan": "pro"}`, uint8(0), at, at}},
 		{`INSERT INTO profile_aliases (alias_id, profile_id, external_id, project_id) VALUES (?, ?, ?, ?)`,
 			[]any{"user-1", profileID, "user-1", projectID}},
+		// Its MV is created by `pug clickhouse rebuild-rollup`, not by a migration.
+		{`INSERT INTO dashboard_event_rollup_30m
+		  (project_id, bucket, kind, dim_name, dim_value, cookieless, bot, cnt, uniq_state)
+		  SELECT ?, ?, 'page_view', '$__total__', '', 0, 0, 1, uniqState('user-1')`,
+			[]any{projectID, at.Truncate(30 * time.Minute)}},
 		{`INSERT INTO property_keys_profile_current
 		  (project_id, map_type, kind, key, value_type, event_count, last_seen)
 		  VALUES (?, 'profile', '', 'plan', 'String', 1, ?)`,
