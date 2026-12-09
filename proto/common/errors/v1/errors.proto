@@ -354,4 +354,8 @@ export enum ErrorReason {
   // The server has no file storage for recordings, so it has no chunks to read.
   // Connect code is FAILED_PRECONDITION.
   ERROR_REASON_RECORDING_STORAGE_NOT_CONFIGURED = 115;
+  // The project has no counted recording of that session: it was never recorded,
+  // or it is still shorter than the project's minimum length. Connect code is
+  // NOT_FOUND.
+  ERROR_REASON_RECORDING_NOT_FOUND = 116;
 }

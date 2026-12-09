@@ -35,7 +35,8 @@ export message GetRecordingSettingsResponse {
   bool enabled = 1;
   // Share of sessions to record, from 0 to 1.
   double share = 2;
-  // Sessions shorter than this, across all their pages, are not kept.
+  // Sessions shorter than this, across all their pages, are kept until retention
+  // but never listed, readable or metered.
   int32 min_duration_ms = 3;
   common.v1.RecordingTriggers triggers = 4;
   bool mask_all_text = 5;

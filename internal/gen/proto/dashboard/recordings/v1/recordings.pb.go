@@ -1625,13 +1625,10 @@ func (b0 RecordingStream_builder) Build() *RecordingStream {
 }
 
 type GetRecordingResponse struct {
-	state                  protoimpl.MessageState `protogen:"opaque.v1"`
-	xxx_hidden_Streams     *[]*RecordingStream    `protobuf:"bytes,1,rep,name=streams"`
-	xxx_hidden_Counted     bool                   `protobuf:"varint,2,opt,name=counted"`
-	XXX_raceDetectHookData protoimpl.RaceDetectHookData
-	XXX_presence           [1]uint32
-	unknownFields          protoimpl.UnknownFields
-	sizeCache              protoimpl.SizeCache
+	state              protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Streams *[]*RecordingStream    `protobuf:"bytes,1,rep,name=streams"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *GetRecordingResponse) Reset() {
@@ -1668,42 +1665,15 @@ func (x *GetRecordingResponse) GetStreams() []*RecordingStream {
 	return nil
 }
 
-func (x *GetRecordingResponse) GetCounted() bool {
-	if x != nil {
-		return x.xxx_hidden_Counted
-	}
-	return false
-}
-
 func (x *GetRecordingResponse) SetStreams(v []*RecordingStream) {
 	x.xxx_hidden_Streams = &v
-}
-
-func (x *GetRecordingResponse) SetCounted(v bool) {
-	x.xxx_hidden_Counted = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
-}
-
-func (x *GetRecordingResponse) HasCounted() bool {
-	if x == nil {
-		return false
-	}
-	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
-}
-
-func (x *GetRecordingResponse) ClearCounted() {
-	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
-	x.xxx_hidden_Counted = false
 }
 
 type GetRecordingResponse_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
-	// Oldest first. Empty when the session wasn't recorded.
+	// Oldest first.
 	Streams []*RecordingStream
-	// Whether the session counts as a recording. An uncounted session is shorter
-	// than the project's minimum and isn't listed.
-	Counted *bool
 }
 
 func (b0 GetRecordingResponse_builder) Build() *GetRecordingResponse {
@@ -1711,10 +1681,6 @@ func (b0 GetRecordingResponse_builder) Build() *GetRecordingResponse {
 	b, x := &b0, m0
 	_, _ = b, x
 	x.xxx_hidden_Streams = &b.Streams
-	if b.Counted != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
-		x.xxx_hidden_Counted = *b.Counted
-	}
 	return m0
 }
 
@@ -2336,10 +2302,9 @@ const file_dashboard_recordings_v1_recordings_proto_rawDesc = "" +
 	"chunkCount\x12\x17\n" +
 	"\amax_seq\x18\x06 \x01(\x05R\x06maxSeq\x12\x1d\n" +
 	"\n" +
-	"size_bytes\x18\a \x01(\x03R\tsizeBytesX\x02\"v\n" +
+	"size_bytes\x18\a \x01(\x03R\tsizeBytesX\x02\"k\n" +
 	"\x14GetRecordingResponse\x12B\n" +
-	"\astreams\x18\x01 \x03(\v2(.dashboard.recordings.v1.RecordingStreamR\astreams\x12\x18\n" +
-	"\acounted\x18\x02 \x01(\bR\acountedX\x02\"\xc6\x01\n" +
+	"\astreams\x18\x01 \x03(\v2(.dashboard.recordings.v1.RecordingStreamR\astreamsJ\x04\b\x02\x10\x03R\acountedX\x02\"\xc6\x01\n" +
 	"\x1aListRecordingChunksRequest\x12*\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tB\v\xbaH\b\xc8\x01\x01r\x03\xb0\x01\x01R\tsessionId\x12(\n" +

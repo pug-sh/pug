@@ -167,6 +167,13 @@ func summaryToRPC(s corerecordings.SessionSummary) *recordingsv1.RecordingSummar
 	}.Build()
 }
 
+// errRecordingNotFound answers a read of a session with no counted chunk. Below the
+// project's minimum length a session isn't a recording: it isn't listed, and it
+// isn't readable either, until a later chunk takes it past the minimum.
+func errRecordingNotFound() error {
+	return apperr.NotFound(apperr.ReasonRecordingNotFound, "recording not found")
+}
+
 func (s *Server) GetRecording(
 	ctx context.Context,
 	req *connect.Request[recordingsv1.GetRecordingRequest],
@@ -182,6 +189,9 @@ func (s *Server) GetRecording(
 	if err != nil {
 		return nil, internal(ctx, "read session recording", err, principal.Project.ID)
 	}
+	if !counted {
+		return nil, errRecordingNotFound()
+	}
 	out := make([]*recordingsv1.RecordingStream, 0, len(streams))
 	for _, st := range streams {
 		out = append(out, recordingsv1.RecordingStream_builder{
@@ -194,10 +204,7 @@ func (s *Server) GetRecording(
 			SizeBytes:  new(st.Bytes),
 		}.Build())
 	}
-	return connect.NewResponse(recordingsv1.GetRecordingResponse_builder{
-		Streams: out,
-		Counted: new(counted),
-	}.Build()), nil
+	return connect.NewResponse(recordingsv1.GetRecordingResponse_builder{Streams: out}.Build()), nil
 }
 
 func (s *Server) ListRecordingChunks(
@@ -220,6 +227,13 @@ func (s *Server) ListRecordingChunks(
 		if from, err = corerecordings.DecodeChunkCursor(token, sessionID, streamID); err != nil {
 			return nil, apperr.Invalid(apperr.ReasonInvalidPageToken, "invalid page token")
 		}
+	}
+	counted, err := corerecordings.CountedSessions(ctx, s.ch, projectID, []string{sessionID})
+	if err != nil {
+		return nil, internal(ctx, "read whether the session counted", err, projectID)
+	}
+	if !counted[sessionID] {
+		return nil, errRecordingNotFound()
 	}
 	pageSize := int(req.Msg.GetPageSize())
 	if pageSize == 0 {

@@ -128,11 +128,10 @@ export message RecordingStream {
 }
 
 export message GetRecordingResponse {
-  // Oldest first. Empty when the session wasn't recorded.
+  // Oldest first.
   repeated RecordingStream streams = 1;
-  // Whether the session counts as a recording. An uncounted session is shorter
-  // than the project's minimum and isn't listed.
-  bool counted = 2;
+  reserved 2;
+  reserved counted;
 }
 
 export message ListRecordingChunksRequest {

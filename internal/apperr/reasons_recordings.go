@@ -9,4 +9,5 @@ var (
 	ReasonRecordingRefused              = reasonFromCatalog(commonerrorsv1.ErrorReason_ERROR_REASON_RECORDING_REFUSED)
 	ReasonRecordingBudgetExhausted      = reasonFromCatalog(commonerrorsv1.ErrorReason_ERROR_REASON_RECORDING_BUDGET_EXHAUSTED)
 	ReasonRecordingStorageNotConfigured = reasonFromCatalog(commonerrorsv1.ErrorReason_ERROR_REASON_RECORDING_STORAGE_NOT_CONFIGURED)
+	ReasonRecordingNotFound             = reasonFromCatalog(commonerrorsv1.ErrorReason_ERROR_REASON_RECORDING_NOT_FOUND)
 )

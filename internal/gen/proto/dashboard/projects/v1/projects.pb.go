@@ -1051,7 +1051,8 @@ type RecordingSettings_builder struct {
 	Enabled *bool
 	// Share of sessions to record, from 0 to 1.
 	Share *float64
-	// Sessions shorter than this, across all their pages, are not kept.
+	// Sessions shorter than this, across all their pages, are kept until retention
+	// but never listed, readable or metered.
 	MinDuration *durationpb.Duration
 	// Sessions to record per usage period.
 	MonthlyCap  *int64

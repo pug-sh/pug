@@ -110,7 +110,8 @@ export message RecordingSettings {
     gte: 0
     lte: 1
   }];
-  // Sessions shorter than this, across all their pages, are not kept.
+  // Sessions shorter than this, across all their pages, are kept until retention
+  // but never listed, readable or metered.
   google.protobuf.Duration min_duration = 3 [(buf.validate.field).duration = {
     gte: {seconds: 0}
     lte: {seconds: 600}

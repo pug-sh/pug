@@ -254,9 +254,6 @@ func TestGetRecordingStreamsOldestFirst(t *testing.T) {
 	if got, want := streams[1].GetStreamId(), uid("s1/t2"); !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
-	if !resp.Msg.GetCounted() {
-		t.Fatalf("want true: resp.Msg.GetCounted()")
-	}
 }
 
 func TestListRecordingChunksPagesAt4MiB(t *testing.T) {
@@ -518,4 +515,61 @@ func (f *fixture) chunkPages(t *testing.T, session, stream string, pageSize int3
 	}
 	t.Fatalf("no last page after 20: %v", pages)
 	return nil
+}
+
+// A session is readable only once one of its chunks counted: below the project's
+// minimum, or never recorded, both reads answer NOT_FOUND. A session in progress
+// opens once a later chunk takes it past the minimum, earlier chunks included.
+func TestRecordingReadsWaitForTheMinimum(t *testing.T) {
+	if testing.Short() {
+		t.Skip("needs containers")
+	}
+	f := newFixture(t, entitlement.Entitlement{}, true)
+	ctx := context.Background()
+	start := f.today.Add(-2 * time.Hour)
+	getRecording := func(session string) (*connect.Response[recordingsv1.GetRecordingResponse], error) {
+		return f.srv.GetRecording(asMember(), connect.NewRequest(recordingsv1.GetRecordingRequest_builder{
+			SessionId: proto.String(uid(session))}.Build()))
+	}
+	listChunks := func(session string) (*connect.Response[recordingsv1.ListRecordingChunksResponse], error) {
+		return f.srv.ListRecordingChunks(asMember(), connect.NewRequest(recordingsv1.ListRecordingChunksRequest_builder{
+			SessionId: proto.String(uid(session)), StreamId: proto.String(uid(session + "/t1"))}.Build()))
+	}
+	notFound := func(stage string) {
+		t.Helper()
+		for _, session := range []string{"s1", "never-recorded"} {
+			if _, err := getRecording(session); codeOf(err) != connect.CodeNotFound {
+				t.Fatalf("%s: GetRecording(%s) = %v, want NOT_FOUND", stage, session, err)
+			}
+			if _, err := listChunks(session); codeOf(err) != connect.CodeNotFound {
+				t.Fatalf("%s: ListRecordingChunks(%s) = %v, want NOT_FOUND", stage, session, err)
+			}
+		}
+	}
+
+	put := func(seq uint32) {
+		t.Helper()
+		if err := f.s3.Store.Put(ctx, corerecordings.ChunkKey(start, "proj1", uid("s1"), uid("s1/t1"), seq), []byte{byte(seq)}); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+	}
+	f.seed(t, "s1", start, func(r *corerecordings.ChunkRow) { r.Counted = 0 })
+	put(0)
+	notFound("below the minimum")
+
+	f.seed(t, "s1", start, func(r *corerecordings.ChunkRow) { r.Seq = 1 })
+	put(1)
+	got, err := getRecording("s1")
+	if err != nil {
+		t.Fatalf("GetRecording past the minimum: %v", err)
+	}
+	if streams := got.Msg.GetStreams(); len(streams) != 1 || streams[0].GetChunkCount() != 2 {
+		t.Fatalf("streams = %v, want one stream of both chunks", streams)
+	}
+	if got, want := f.chunkPages(t, "s1", "s1/t1", 0), [][]int32{{0, 1}}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("pages %v, want %v", got, want)
+	}
+	if _, err := getRecording("never-recorded"); codeOf(err) != connect.CodeNotFound {
+		t.Fatalf("GetRecording(never-recorded) = %v, want NOT_FOUND", err)
+	}
 }

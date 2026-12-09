@@ -229,7 +229,8 @@ type GetRecordingSettingsResponse_builder struct {
 	Enabled *bool
 	// Share of sessions to record, from 0 to 1.
 	Share *float64
-	// Sessions shorter than this, across all their pages, are not kept.
+	// Sessions shorter than this, across all their pages, are kept until retention
+	// but never listed, readable or metered.
 	MinDurationMs *int32
 	Triggers      *v1.RecordingTriggers
 	MaskAllText   *bool

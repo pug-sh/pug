@@ -102,8 +102,9 @@ partitioned by session day:
 
 A session counts once, the first time its span reaches the project's minimum length. The span is
 the chunk's last event less the session's first recorded moment, so the minimum is measured
-across every page and tab. Only a counted session is listed in the dashboard and metered in
-usage. `Limits` (`internal/core/recordings/limits.go`) keeps the state in Redis:
+across every page and tab. Only a counted session is listed, readable and metered in usage. A
+shorter one's chunks are stored and indexed anyway, so it opens the moment a later chunk takes it
+past the minimum, earlier chunks included; if none does, they go at retention. `Limits` (`internal/core/recordings/limits.go`) keeps the state in Redis:
 
 | Key | Holds | Expires |
 |---|---|---|
@@ -144,6 +145,9 @@ usage. `Limits` (`internal/core/recordings/limits.go`) keeps the state in Redis:
   page token is bound to its session and stream, so another stream's is refused. It needs file
   storage, and answers `FAILED_PRECONDITION`, reason `RECORDING_STORAGE_NOT_CONFIGURED`, without
   it.
+
+Both reads of one session answer `NOT_FOUND`, reason `RECORDING_NOT_FOUND`, until the session has a
+counted chunk: one never recorded, and one still below the minimum length, read alike.
 - **`EstimateRecordings`**: how many of the last 30 days' (`estimateWindow`) sessions replay could
   have recorded (`recent_session_count`): web sessions with tracking consent, not a bot's, and at least the minimum
   length by their events.
