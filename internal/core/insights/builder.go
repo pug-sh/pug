@@ -1472,15 +1472,10 @@ func buildPropertyKeysQuery(projectID, mapType, eventKind string) (string, []any
 	return chq.NewQuery().
 		Select(
 			"key",
-			// A property key can have rows for multiple value_types when the
-			// underlying values drift across types over time (rare in practice).
-			// argMin(value_type, first_seen) deterministically returns the
-			// value_type seen first: first-touch semantics, matching the
-			// funnel/retention breakdown rule. Stable across calls so dashboards
-			// don't flicker on every refresh when a key has mixed types. Profile
-			// rows carry last_seen as first_seen, so a profile key gets the type
-			// last written longest ago.
-			"argMin(value_type, first_seen) AS value_type",
+			// First-touch, like funnel/retention breakdowns, with value_type breaking a
+			// tie so a key whose values drift across types never flips between calls.
+			// Profile rows carry last_seen as first_seen.
+			"argMin(value_type, tuple(first_seen, value_type)) AS value_type",
 			"sum(event_count) AS count",
 			"max(last_seen) AS last_seen_max",
 		).

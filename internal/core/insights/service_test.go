@@ -725,11 +725,13 @@ func TestEventPropertyKeysOnInsert(t *testing.T) {
 			t.Fatalf("insert events: %v", err)
 		}
 	}
-	insert(row(30*time.Minute, "map('$lib', 'web')", "map('late', 'x')"), row(60*24*time.Hour, "map()", "map('old', 'x')"))
-	// One insert, so the Int64 row's last_seen comes after the String row's.
-	insert(row(50*time.Minute, "map()", "map('amount', toInt64(5))"), row(10*time.Minute, "map()", "map('amount', toInt64(6))"))
+	insert(row(30*time.Minute, "map('$lib', 'web')", "map()"), row(30*time.Minute, "map()", "map('late', 'x')"),
+		row(60*24*time.Hour, "map()", "map('old', 'x')"))
+	insert(row(10*time.Minute, "map()", "map('amount', toInt64(6))"))
 	insert(row(30*time.Minute, "map()", "map('amount', 'five')"))
-	insert(row(5*time.Minute, "map()", "map('amount', toInt64(7))"))
+	// The earliest Int64 arrives last and shares a block with a later one, so it
+	// sets the type only if both the view and the merge keep the min.
+	insert(row(50*time.Minute, "map()", "map('amount', toInt64(5))"), row(5*time.Minute, "map()", "map('amount', toInt64(7))"))
 	// Reads aggregate unmerged rows themselves, so only a merge tests the table's own functions.
 	if err := ch.Conn.Exec(ctx, "OPTIMIZE TABLE property_keys_event_monthly FINAL"); err != nil {
 		t.Fatalf("optimize: %v", err)

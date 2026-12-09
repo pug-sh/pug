@@ -23,9 +23,9 @@ type table struct {
 	name string
 	// before dates a row against the cut, for a table cut row by row.
 	before string
-	// A table of merged states is cut by key instead, since each part keeps its own
-	// partial row per key and a delete reads rows one at a time. A key goes once
-	// the max of its state over all its rows is before the cut.
+	// A table of merged states with no date in its key is cut by key instead, since
+	// each part keeps its own partial row per key and a delete reads rows one at a
+	// time. A key goes once the max of its state over all its rows is before the cut.
 	key, state string
 }
 
