@@ -3167,7 +3167,7 @@ func TestAnalyticsCacheSettings(t *testing.T) {
 	}{
 		{
 			name:      "BuildTrendsQuery",
-			structure: "toStartOfDay(occur_time) AS t",
+			structure: "toDateTime(toStartOfDay(toTimeZone(occur_time, 'UTC')), 'UTC') AS t",
 			run: func(t *testing.T) (string, []any) {
 				t.Helper()
 				q, err := insights.BuildTrendsQuery(insightsv1.QueryRequest_builder{
