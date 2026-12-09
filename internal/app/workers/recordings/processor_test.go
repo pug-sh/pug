@@ -2,6 +2,7 @@ package recordings
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"testing"
 	"time"
@@ -107,18 +108,50 @@ func TestProcessMessageGarbageIsPermanent(t *testing.T) {
 	}
 }
 
-func TestProcessMessageWithoutSessionStartIsPermanent(t *testing.T) {
-	rec := indexedChunk()
-	rec.ClearSessionStartedAt()
-	data, err := proto.Marshal(rec)
+// downConn fails every insert as a ClickHouse outage would: a retryable error.
+type downConn struct{ driver.Conn }
+
+func (downConn) PrepareBatch(context.Context, string, ...driver.PrepareBatchOption) (driver.Batch, error) {
+	return nil, errors.New("clickhouse is down")
+}
+
+// A record missing what its row needs is permanent: an empty org hides the chunk
+// from the org limit's rebuild, and a missing time would store 1970.
+func TestProcessMessageMissingAFieldIsPermanent(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		clear func(*workerrecordingsv1.ChunkIndexed)
+	}{
+		{"session_started_at", (*workerrecordingsv1.ChunkIndexed).ClearSessionStartedAt},
+		{"org_id", (*workerrecordingsv1.ChunkIndexed).ClearOrgId},
+		{"stream_started_at", (*workerrecordingsv1.ChunkIndexed).ClearStreamStartedAt},
+		{"first_event_at", (*workerrecordingsv1.ChunkIndexed).ClearFirstEventAt},
+		{"last_event_at", (*workerrecordingsv1.ChunkIndexed).ClearLastEventAt},
+		{"received_at", (*workerrecordingsv1.ChunkIndexed).ClearReceivedAt},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := indexedChunk()
+			tc.clear(rec)
+			data, err := proto.Marshal(rec)
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			err = NewProcessor(downConn{}).ProcessMessage(context.Background(), data)
+			if !natsworker.IsPermanentError(err) {
+				t.Fatalf("error %v, want a permanent one", err)
+			}
+		})
+	}
+}
+
+// An insert that fails is retried: the record itself is fine.
+func TestProcessMessageFailedInsertIsRetried(t *testing.T) {
+	data, err := proto.Marshal(indexedChunk())
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	err = NewProcessor(&fakeChConn{}).ProcessMessage(context.Background(), data)
-	if err == nil {
-		t.Fatalf("expected an error, got nil")
-	}
-	if !natsworker.IsPermanentError(err) {
-		t.Fatalf("want true: natsworker.IsPermanentError(err)")
+	err = NewProcessor(downConn{}).ProcessMessage(context.Background(), data)
+	if err == nil || natsworker.IsPermanentError(err) {
+		t.Fatalf("error %v, want a retryable one", err)
 	}
 }

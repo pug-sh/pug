@@ -52,8 +52,13 @@ func chunkRow(rec *workerrecordingsv1.ChunkIndexed) (corerecordings.ChunkRow, er
 		return corerecordings.ChunkRow{}, errors.New("recording index record has no project_id")
 	case rec.GetSessionId() == "" || rec.GetStreamId() == "":
 		return corerecordings.ChunkRow{}, errors.New("recording index record has no session_id or stream_id")
-	case rec.GetSessionStartedAt() == nil:
-		return corerecordings.ChunkRow{}, errors.New("recording index record has no session_started_at")
+	case rec.GetOrgId() == "":
+		// The org limit's rebuild counts a chunk by its org.
+		return corerecordings.ChunkRow{}, errors.New("recording index record has no org_id")
+	case rec.GetSessionStartedAt() == nil || rec.GetStreamStartedAt() == nil ||
+		rec.GetFirstEventAt() == nil || rec.GetLastEventAt() == nil || rec.GetReceivedAt() == nil:
+		// A missing time would read as 1970.
+		return corerecordings.ChunkRow{}, errors.New("recording index record is missing a time")
 	}
 	start := rec.GetSessionStartedAt().AsTime().UTC()
 	var counted, bot uint8
