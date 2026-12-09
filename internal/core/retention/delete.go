@@ -36,7 +36,6 @@ var tables = []table{
 	// day is the server's local date, so a UTC date would cut hours past the cut
 	// on a server behind UTC.
 	{name: "dashboard_event_rollup_daily", before: "day < toDate(?, timezone())"},
-	{name: "property_keys_event_buckets", before: "bucket_time < ?"},
 	{name: "property_keys_event_monthly", before: "month < toYYYYMM(?, 'UTC')"},
 	// The key leaves out bot, since it splits one person over several rows.
 	{name: "distinct_id_activity_states", key: "distinct_id", state: "last_seen_state"},
