@@ -66,7 +66,8 @@ func Run(ctx context.Context) error {
 	}()
 
 	svc := corepurge.NewService(pgW, ch)
-	// The server's storage settings. Unset, a deletion erases recordings' index only.
+	// The server's storage settings. Unset, a deletion of a project with session
+	// recordings waits until they are set.
 	var storeCfg s3store.Config
 	if err := envconfig.Process(ctx, &storeCfg); err != nil {
 		return setupFailed(ctx, "recordings storage config", err)

@@ -405,3 +405,86 @@ func TestGetRecordingEstimateCountsConsentedWebSessionsOfTheMinimum(t *testing.T
 		t.Fatalf("got %v, want %v", got, want)
 	}
 }
+
+// Another project holding the very same session and stream ids shows through no
+// read: every query is scoped by the caller's project.
+func TestReadsKeepToTheCallersProject(t *testing.T) {
+	if testing.Short() {
+		t.Skip("needs containers")
+	}
+	f := newFixture(t, entitlement.Entitlement{}, true)
+	ctx := context.Background()
+	start := f.today.Add(-2 * time.Hour)
+	f.seed(t, "s1", start, nil)
+	for seq := range uint32(2) {
+		f.seed(t, "s1", start, func(r *corerecordings.ChunkRow) {
+			r.ProjectID, r.OrgID, r.Seq = "proj2", "org2", seq
+			r.DistinctID, r.PageURL = "user-other", "https://other.example/"
+		})
+	}
+	for project, data := range map[string]string{"proj1": "mine", "proj2": "theirs"} {
+		if err := f.s3.Store.Put(ctx, corerecordings.ChunkKey(start, project, uid("s1"), uid("s1/t1"), 0), []byte(data)); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+	}
+
+	all := f.list(t, nil)
+	if len(all) != 1 || all[0].GetDistinctId() != "user-s1" {
+		t.Fatalf("list = %v, want proj1's session alone", all)
+	}
+	if theirs := f.list(t, recordingsv1.RecordingFilter_builder{DistinctId: proto.String("user-other")}.Build()); len(theirs) != 0 {
+		t.Fatalf("list by proj2's distinct id = %v, want nothing", ids(theirs))
+	}
+
+	got, err := f.srv.GetSessionRecording(asMember(), connect.NewRequest(recordingsv1.GetSessionRecordingRequest_builder{
+		SessionId: proto.String(uid("s1"))}.Build()))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	streams := got.Msg.GetStreams()
+	if len(streams) != 1 || streams[0].GetChunkCount() != 1 || streams[0].GetPageUrl() != "https://shop.example/home" {
+		t.Fatalf("streams = %v, want proj1's one chunk", streams)
+	}
+
+	chunks, err := f.srv.GetRecordingChunks(asMember(), connect.NewRequest(recordingsv1.GetRecordingChunksRequest_builder{
+		SessionId: proto.String(uid("s1")), StreamId: proto.String(uid("s1/t1")), FromSeq: proto.Uint32(0), ToSeq: proto.Uint32(5),
+	}.Build()))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if c := chunks.Msg.GetChunks(); len(c) != 1 || string(c[0].GetData()) != "mine" {
+		t.Fatalf("chunks = %v, want proj1's one chunk", c)
+	}
+}
+
+// A chunk whose object went after it was indexed (an erasure or retention between
+// the two) is skipped, and the rest still come.
+func TestGetRecordingChunksSkipsAMissingObject(t *testing.T) {
+	if testing.Short() {
+		t.Skip("needs containers")
+	}
+	f := newFixture(t, entitlement.Entitlement{}, true)
+	start := f.today.Add(-2 * time.Hour)
+	for seq := range uint32(3) {
+		f.seed(t, "s1", start, func(r *corerecordings.ChunkRow) { r.Seq = seq })
+		if seq == 1 {
+			continue
+		}
+		if err := f.s3.Store.Put(context.Background(), corerecordings.ChunkKey(start, "proj1", uid("s1"), uid("s1/t1"), seq), []byte{byte(seq)}); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+	}
+	resp, err := f.srv.GetRecordingChunks(asMember(), connect.NewRequest(recordingsv1.GetRecordingChunksRequest_builder{
+		SessionId: proto.String(uid("s1")), StreamId: proto.String(uid("s1/t1")), FromSeq: proto.Uint32(0), ToSeq: proto.Uint32(2),
+	}.Build()))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	var seqs []uint32
+	for _, c := range resp.Msg.GetChunks() {
+		seqs = append(seqs, c.GetSeq())
+	}
+	if !reflect.DeepEqual(seqs, []uint32{0, 2}) || !resp.Msg.GetDone() {
+		t.Fatalf("seqs %v, done %v; want [0 2], done", seqs, resp.Msg.GetDone())
+	}
+}

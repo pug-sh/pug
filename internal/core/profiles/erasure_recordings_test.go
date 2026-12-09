@@ -231,3 +231,63 @@ func TestErasureWithoutFileStorageRefusesToComplete(t *testing.T) {
 		t.Errorf("Get err = %v, want ErrNotFound", err)
 	}
 }
+
+// Another project holding the same distinct id and the very same session and stream
+// ids keeps its recording: an erasure is scoped to its project.
+func TestErasureLeavesAnotherProjectsSameIDs(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	ctx := context.Background()
+	pg := testutil.SetupPostgres(t)
+	ch := testutil.SetupClickHouse(t)
+	store := testutil.SetupS3(t).Store
+	natsClient := newNATS(t)
+	projectID, otherProject := seedProject(t, ctx, pg), seedProject(t, ctx, pg)
+	now := time.Now().UTC().Truncate(time.Second)
+
+	const subject = "rec-twin@example.com"
+	testutil.InsertEvent(ctx, t, ch.Conn, uuid.NewString(), projectID, subject, "page_view", uuid.NewString(),
+		map[string]string{}, map[string]string{}, now)
+	at := now.Add(-time.Hour)
+	session, key := seedRecordedSession(t, ch, store, projectID, subject, at)
+
+	// The twin: the other project's copy of the same session, stream and person.
+	var stream string
+	if err := ch.Conn.QueryRow(ctx, `SELECT toString(stream_id) FROM recording_chunks WHERE project_id = ? AND session_id = toUUID(?)`,
+		projectID, session).Scan(&stream); err != nil {
+		t.Fatalf("read stream: %v", err)
+	}
+	if err := recordings.InsertChunks(ctx, ch.Conn, []recordings.ChunkRow{{
+		ProjectID: otherProject, OrgID: "org-1", SessionDay: time.Date(at.Year(), at.Month(), at.Day(), 0, 0, 0, 0, time.UTC),
+		SessionID: session, StreamID: stream, DistinctID: subject,
+		SessionStartedAt: at, StreamStartedAt: at, FirstEventAt: at, LastEventAt: at.Add(time.Minute),
+		Platform: "web", Trigger: "share", Counted: 1, ReceivedAt: at,
+	}}); err != nil {
+		t.Fatalf("insert twin: %v", err)
+	}
+	twinKey := recordings.ChunkKey(at, otherProject, session, stream, 0)
+	if err := store.Put(ctx, twinKey, []byte("twin")); err != nil {
+		t.Fatalf("put twin: %v", err)
+	}
+
+	svc := profiles.NewService(pg.PgW, ch.Conn, natsClient).WithRecordings(store)
+	requestID, _, err := svc.RequestErasureByExternalID(ctx, projectID, subject, "")
+	if err != nil {
+		t.Fatalf("RequestErasureByExternalID: %v", err)
+	}
+	if err := svc.ExecuteErasure(ctx, projectID, requestID); err != nil {
+		t.Fatalf("ExecuteErasure: %v", err)
+	}
+	if _, err := store.Get(ctx, key); !errors.Is(err, s3store.ErrNotFound) {
+		t.Errorf("the subject's chunk: Get err = %v, want ErrNotFound", err)
+	}
+	if _, err := store.Get(ctx, twinKey); err != nil {
+		t.Errorf("the other project's chunk: %v, want kept", err)
+	}
+	for _, table := range []string{"recording_chunks", "recording_sessions"} {
+		if n := recordingRows(t, ch, table, otherProject, session); n == 0 {
+			t.Errorf("%s lost the other project's session", table)
+		}
+	}
+}

@@ -83,7 +83,8 @@ func Run(ctx context.Context) error {
 		return setupFailed(ctx, "entitlement service", err)
 	}
 	svc := coreretention.NewService(pgW, ch, ents, cfg)
-	// The server's storage settings. Unset, the pass expires recordings' index only.
+	// The server's storage settings. Unset, the pass expires recordings' index only,
+	// and warns.
 	var storeCfg s3store.Config
 	if err := envconfig.Process(ctx, &storeCfg); err != nil {
 		return setupFailed(ctx, "recordings storage config", err)

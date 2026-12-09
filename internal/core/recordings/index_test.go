@@ -166,3 +166,29 @@ func TestSessionCrossingMidnightIsOneRow(t *testing.T) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
 }
+
+// has_recording keeps to its project: a session counted under the same id in
+// another project is not this one's.
+func TestCountedSessionsKeepToTheProject(t *testing.T) {
+	if testing.Short() {
+		t.Skip("needs ClickHouse")
+	}
+	ch := testutil.SetupClickHouse(t)
+	ctx := context.Background()
+	mine, theirs := chunk("s1", "t1", 0), chunk("s2", "t1", 0)
+	mine.Counted = 1
+	theirs.ProjectID, theirs.Counted = "proj2", 1
+	// proj2 also counts s1, so only the project scope keeps s1 out of proj2's answer.
+	theirsToo := chunk("s1", "t1", 0)
+	theirsToo.ProjectID, theirsToo.Counted = "proj2", 1
+	if err := recordings.InsertChunks(ctx, ch.Conn, []recordings.ChunkRow{mine, theirs, theirsToo}); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	got, err := recordings.CountedSessions(ctx, ch.Conn, "proj1", []string{uid("s1"), uid("s2")})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if want := map[string]bool{uid("s1"): true}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("proj1's counted sessions = %v, want %v", got, want)
+	}
+}

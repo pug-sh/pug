@@ -498,6 +498,43 @@ func TestUploadOverTheByteBudgetCountsNothing(t *testing.T) {
 	if p, o := f.used(t); p != 0 || o != 0 {
 		t.Fatalf("used = %d, %d, want 0, 0", p, o)
 	}
+	f.storedNothing(t, "s1")
+}
+
+// storedNothing checks a refused upload of session's first chunk left no object
+// and published no index record.
+func (f *fixture) storedNothing(t *testing.T, session string) {
+	t.Helper()
+	key := corerecordings.ChunkKey(f.start, "test-project", uid(session), uid("t1"), 0)
+	if _, err := f.store.Get(context.Background(), key); !errors.Is(err, s3store.ErrNotFound) {
+		t.Errorf("refused upload's object: Get err = %v, want ErrNotFound", err)
+	}
+	for _, rec := range f.published(t) {
+		if rec.GetSessionId() == uid(session) {
+			t.Errorf("refused upload published an index record")
+		}
+	}
+}
+
+// A session past the project's cap is refused whole: nothing stored or indexed.
+func TestUploadPastTheCapStoresNothing(t *testing.T) {
+	if testing.Short() {
+		t.Skip("needs containers")
+	}
+	f := newFixture(t)
+	capped := project()
+	capped.RecordingMonthlyCap = 1
+	if _, err := f.srv.Upload(asProject(capped), f.upload("s1", "t1", 0, 12*time.Second)); err != nil {
+		t.Fatalf("first session: %v", err)
+	}
+	_, err := f.srv.Upload(asProject(capped), f.upload("s2", "t1", 0, 12*time.Second))
+	if got := codeOf(err); got != connect.CodeFailedPrecondition {
+		t.Fatalf("code = %v, want %v", got, connect.CodeFailedPrecondition)
+	}
+	f.storedNothing(t, "s2")
+	if n := f.bytesToday(t); n != int64(len("gzip bytes")) {
+		t.Fatalf("bytes today = %d, want only the first session's %d", n, len("gzip bytes"))
+	}
 }
 
 // A chunk counted and then not stored or not indexed gives back its count and

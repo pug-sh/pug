@@ -1,6 +1,7 @@
 package recordings
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -54,12 +55,49 @@ func TestUploadRequestRules(t *testing.T) {
 			r.SetPlatform(commonv1.RecordingPlatform_RECORDING_PLATFORM_UNSPECIFIED)
 		},
 		"reserved cookieless id": func(r *sdkrecordingsv1.UploadRequest) { r.SetDistinctId("cookieless-abc") },
+		"reserved crawler id":    func(r *sdkrecordingsv1.UploadRequest) { r.SetDistinctId("crawler-abc") },
+		"seq past 100000":        func(r *sdkrecordingsv1.UploadRequest) { r.SetSeq(100001) },
+		"distinct id over 512 bytes": func(r *sdkrecordingsv1.UploadRequest) {
+			r.SetDistinctId(strings.Repeat("a", 513))
+		},
+		"page url over 2048 bytes": func(r *sdkrecordingsv1.UploadRequest) {
+			r.SetPageUrl("https://shop.example/" + strings.Repeat("a", 2048))
+		},
+		"session more than 24h ahead": func(r *sdkrecordingsv1.UploadRequest) {
+			r.SetSessionStartedAt(timestamppb.New(time.Now().Add(25 * time.Hour)))
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := proto.Clone(validUpload()).(*sdkrecordingsv1.UploadRequest)
 			mutate(r)
 			if v.Validate(r) == nil {
 				t.Fatalf("expected an error, got nil")
+			}
+		})
+	}
+}
+
+// Each limit's own value passes, so a rule tightened by one shows here.
+func TestUploadRequestLimitsAreInclusive(t *testing.T) {
+	v, err := protovalidate.New()
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	for name, mutate := range map[string]func(*sdkrecordingsv1.UploadRequest){
+		"seq 100000":               func(r *sdkrecordingsv1.UploadRequest) { r.SetSeq(100000) },
+		"distinct id of 512 bytes": func(r *sdkrecordingsv1.UploadRequest) { r.SetDistinctId(strings.Repeat("a", 512)) },
+		"page url of 2048 bytes":   func(r *sdkrecordingsv1.UploadRequest) { r.SetPageUrl(strings.Repeat("a", 2048)) },
+		"chunk of 1 MiB":           func(r *sdkrecordingsv1.UploadRequest) { r.SetData(make([]byte, 1048576)) },
+		"session 23h ahead": func(r *sdkrecordingsv1.UploadRequest) {
+			r.SetSessionStartedAt(timestamppb.New(time.Now().Add(23 * time.Hour)))
+		},
+		"crawler in the middle": func(r *sdkrecordingsv1.UploadRequest) { r.SetDistinctId("user-crawler-1") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := proto.Clone(validUpload()).(*sdkrecordingsv1.UploadRequest)
+			mutate(r)
+			if err := v.Validate(r); err != nil {
+				t.Fatalf("unexpected error: %v", err)
 			}
 		})
 	}

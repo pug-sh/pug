@@ -376,3 +376,32 @@ func TestReturnedBytesFreeTheBudget(t *testing.T) {
 		t.Fatalf("after the return: within %v, err %v", within, err)
 	}
 }
+
+// The brake refuses a new session from an IP past its hourly count, and only from
+// that IP: another address, or none (behind no proxy), still counts.
+func TestPerIPBrakeRefusesOnlyThatAddress(t *testing.T) {
+	if testing.Short() {
+		t.Skip("needs Redis and ClickHouse")
+	}
+	f := newLimits(t)
+	recordings.SetPerIP(f.limits, 2)
+	from := func(session, ip string) recordings.CountInput {
+		in := countInput(session, "t1", 0, 15*time.Second)
+		in.ClientIP = ip
+		return in
+	}
+	for _, s := range []string{"s1", "s2"} {
+		if got := mustCount(t, f.limits, from(s, "203.0.113.7")); got != recordings.Counted {
+			t.Fatalf("%s: got %v, want Counted", s, got)
+		}
+	}
+	if got := mustCount(t, f.limits, from("s3", "203.0.113.7")); got != recordings.Refused {
+		t.Fatalf("third session from the address: got %v, want Refused", got)
+	}
+	if got := mustCount(t, f.limits, from("s3", "198.51.100.9")); got != recordings.Counted {
+		t.Fatalf("from another address: got %v, want Counted", got)
+	}
+	if got := mustCount(t, f.limits, from("s4", "")); got != recordings.Counted {
+		t.Fatalf("with no address: got %v, want Counted", got)
+	}
+}

@@ -5,11 +5,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/rs/xid"
 
 	"github.com/pug-sh/pug/internal/app/cron"
 	coreprojects "github.com/pug-sh/pug/internal/core/projects"
 	corepurge "github.com/pug-sh/pug/internal/core/purge"
+	"github.com/pug-sh/pug/internal/core/recordings"
+	"github.com/pug-sh/pug/internal/deps/s3store"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
 	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
 	"github.com/pug-sh/pug/internal/testutil"
@@ -175,4 +178,31 @@ func status(t *testing.T, pg *testutil.TestPostgres, projectID string) string {
 		t.Fatalf("read status: %v", err)
 	}
 	return s
+}
+
+// Run hands the server's file storage to the pass: the deleted project's objects go.
+func TestRunDeletesRecordingObjectsFromTheConfiguredStore(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	pg := testutil.SetupPostgres(t)
+	ch := testutil.SetupClickHouse(t)
+	s3 := testutil.SetupS3(t)
+	t.Setenv("DATABASE_URL", pg.PgW.Config().ConnString())
+	t.Setenv("CLICKHOUSE_URL", ch.URL)
+	for k, v := range s3.Env() {
+		t.Setenv(k, v)
+	}
+	projectID := seedDeletion(t, pg, time.Now().Add(-48*time.Hour))
+	key := recordings.ChunkKey(time.Now().Add(-72*time.Hour), projectID, uuid.NewString(), uuid.NewString(), 0)
+	if err := s3.Store.Put(t.Context(), key, []byte("chunk")); err != nil {
+		t.Fatalf("put: %v", err)
+	}
+
+	if err := Run(t.Context()); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if _, err := s3.Store.Get(t.Context(), key); !errors.Is(err, s3store.ErrNotFound) {
+		t.Fatalf("Get err = %v, want ErrNotFound", err)
+	}
 }

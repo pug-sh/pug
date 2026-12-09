@@ -68,7 +68,8 @@ func Run(ctx context.Context) error {
 	}
 	defer natsClient.Close()
 
-	// The server's storage settings. Unset, an erasure deletes recordings' index only.
+	// The server's storage settings. Unset, an erasure of a subject with session
+	// recordings fails until they are set.
 	var storeCfg s3store.Config
 	if err := envconfig.Process(ctx, &storeCfg); err != nil {
 		return err
@@ -85,18 +86,24 @@ func Run(ctx context.Context) error {
 // StartWorker runs the compliance consumers. store is session replay's file
 // storage, nil when none is configured.
 func StartWorker(ctx context.Context, pgW *pgxpool.Pool, ch driver.Conn, natsClient *natsworker.NATSClient, store *s3store.Store) error {
-	svc := coreprofiles.NewService(pgW, ch, natsClient)
-	if store != nil {
-		svc = svc.WithRecordings(store)
-	} else {
-		slog.WarnContext(ctx, "recording file storage is not configured: an erasure of a subject with session recordings fails until it is")
-	}
+	svc := newService(ctx, pgW, ch, natsClient, store)
 
 	// One process, one consumer per compliance job. Export (section 4.2) stays out of the
 	// worker per 4.2 decision 2, since it needs no async job.
 	g, ctx := errgroup.WithContext(ctx)
 	g.Go(func() error { return runEraseConsumer(ctx, svc, natsClient) })
 	return g.Wait()
+}
+
+// newService is the erasure service the worker runs, deleting recording objects
+// from store when there is one.
+func newService(ctx context.Context, pgW *pgxpool.Pool, ch driver.Conn, natsClient *natsworker.NATSClient, store *s3store.Store) *coreprofiles.Service {
+	svc := coreprofiles.NewService(pgW, ch, natsClient)
+	if store == nil {
+		slog.WarnContext(ctx, "recording file storage is not configured: an erasure of a subject with session recordings fails until it is")
+		return svc
+	}
+	return svc.WithRecordings(store)
 }
 
 func runEraseConsumer(ctx context.Context, svc *coreprofiles.Service, natsClient *natsworker.NATSClient) error {

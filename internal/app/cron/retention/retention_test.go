@@ -1,6 +1,7 @@
 package retention
 
 import (
+	"errors"
 	"testing"
 	"time"
 
@@ -10,6 +11,8 @@ import (
 	"github.com/pug-sh/pug/internal/app/cron"
 	"github.com/pug-sh/pug/internal/core/billing"
 	"github.com/pug-sh/pug/internal/core/billing/entitlement"
+	"github.com/pug-sh/pug/internal/core/recordings"
+	"github.com/pug-sh/pug/internal/deps/s3store"
 	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
 	"github.com/pug-sh/pug/internal/testutil"
 )
@@ -127,4 +130,39 @@ func deletes(t *testing.T, ch *testutil.TestClickHouse, projectID string) uint64
 		t.Fatalf("count deletes: %v", err)
 	}
 	return n
+}
+
+// Run hands the server's file storage to the pass: objects past 30 days go, with
+// the switch off too, since recordings expire on every deployment.
+func TestRunExpiresRecordingObjectsFromTheConfiguredStore(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	pg := testutil.SetupPostgres(t)
+	ch := testutil.SetupClickHouse(t)
+	s3 := testutil.SetupS3(t)
+	t.Setenv("DATABASE_URL", pg.PgW.Config().ConnString())
+	t.Setenv("CLICKHOUSE_URL", ch.URL)
+	t.Setenv("PUG_RETENTION_ENABLED", "false")
+	for k, v := range s3.Env() {
+		t.Setenv(k, v)
+	}
+	project := xid.New().String()
+	old := recordings.ChunkKey(time.Now().AddDate(0, 0, -40), project, uuid.NewString(), uuid.NewString(), 0)
+	recent := recordings.ChunkKey(time.Now().AddDate(0, 0, -2), project, uuid.NewString(), uuid.NewString(), 0)
+	for _, key := range []string{old, recent} {
+		if err := s3.Store.Put(t.Context(), key, []byte("chunk")); err != nil {
+			t.Fatalf("put: %v", err)
+		}
+	}
+
+	if err := Run(t.Context()); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if _, err := s3.Store.Get(t.Context(), old); !errors.Is(err, s3store.ErrNotFound) {
+		t.Errorf("40-day-old object: Get err = %v, want ErrNotFound", err)
+	}
+	if _, err := s3.Store.Get(t.Context(), recent); err != nil {
+		t.Errorf("2-day-old object: %v, want kept", err)
+	}
 }
