@@ -9,10 +9,11 @@ import (
 )
 
 // rollup30mUsable reports whether insights may read the 30-minute rollup: the
-// setting is on and `pug clickhouse rebuild-rollup` has built it. Migration 018
-// creates only the table, so on a database that never ran the rebuild, rollup
-// reads would chart nothing. The server then warns and routes as with the
-// setting off, until a restart after the rebuild.
+// setting is on and a build has finished. Migration 019 builds it, so it is
+// missing only before `pug migrate` has run 019, or while a build runs or after
+// one was cut off; rollup reads would then chart partial numbers or nothing. The
+// server warns and routes as with the setting off, until a restart after a build
+// finishes.
 func rollup30mUsable(ctx context.Context, enabled bool, built func(context.Context) (bool, error)) bool {
 	if !enabled {
 		return false
@@ -24,7 +25,7 @@ func rollup30mUsable(ctx context.Context, enabled bool, built func(context.Conte
 		return false
 	}
 	if !ok {
-		slog.WarnContext(ctx, "PUG_ROLLUP_30M_ENABLED is on but the 30-minute rollup is not built; serving insights without it until a restart after pug clickhouse rebuild-rollup")
+		slog.WarnContext(ctx, "PUG_ROLLUP_30M_ENABLED is on but the 30-minute rollup is not built; serving insights without it until a restart after pug migrate builds it")
 	}
 	return ok
 }

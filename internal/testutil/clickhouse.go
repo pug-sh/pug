@@ -24,6 +24,7 @@ import (
 
 	chq "github.com/pug-sh/pug/internal/core/clickhouse"
 	chdep "github.com/pug-sh/pug/internal/deps/clickhouse"
+	"github.com/pug-sh/pug/schema/clickhouse/migrations"
 )
 
 const testClickHouseImage = "clickhouse/clickhouse-server@sha256:a4202d2f7a0c0ac98aca2bda670f5b7278722463c0bdd4c2de5241e8e1e898ed" // 26.5.1.882-alpine
@@ -321,7 +322,8 @@ func migrateClickHouse(ctx context.Context, connStr string) error {
 	}
 	dir := filepath.Join(filepath.Dir(thisFile), "..", "..", "schema", "clickhouse", "migrations")
 
-	provider, err := goose.NewProvider(goose.DialectClickHouse, db, os.DirFS(dir))
+	provider, err := goose.NewProvider(goose.DialectClickHouse, db, os.DirFS(dir),
+		goose.WithGoMigrations(migrations.Go()...), goose.WithDisableGlobalRegistry(true))
 	if err != nil {
 		return err
 	}

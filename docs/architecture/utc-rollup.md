@@ -174,7 +174,9 @@ GROUP BY project_id, bucket, kind, dim_name, dim_value, cookieless, bot;
   exist.
 - The `WHERE insert_time >= <cutover>` is how the backfill avoids both a gap
   and a double count (section 4). Leaving it in afterwards costs nothing. A
-  later `MODIFY QUERY` can drop it once the daily table is gone.
+  later `MODIFY QUERY` can drop it once the daily table is gone. A build over
+  an empty `events` table, as on a new install, has nothing to backfill and
+  creates the MV without it.
 - `lint/clickhouse.go`'s table list names the new table.
 
 ## 4. Backfill
@@ -190,27 +192,51 @@ flushing old events) is neither lost nor counted twice. It also holds for an
 insert that was in flight while the MV was created, because the split is on a
 value written into the row, not on when the MV started seeing blocks.
 
-The cutover can't be a literal written into a migration file ahead of the
-deploy, so the steps run as an operator command,
-`pug clickhouse rebuild-rollup` (`insights.RebuildRollup30m`):
+Migration 019 runs the build, so `pug migrate` builds the rollup on every
+install, self-hosted ones included (decision 4). It is a Go migration
+(`schema/clickhouse/migrations/019_event_rollup_30m_build.go`), because the
+cutover comes from ClickHouse's clock when it runs, which a SQL file can't name
+ahead of time. The steps are `rollup30m.Build`
+(`internal/core/insights/rollup30m`), which `pug clickhouse rebuild-rollup`
+also runs on demand:
 
-1. It drops the MV and truncates the table, so a failed run is redone by running
-   it again. It refuses a table that already holds rows unless given
-   `--truncate`, because a server with the setting on would serve partial
-   numbers while it runs.
-2. It picks `cutover` 5 minutes ahead, in whole seconds, creates the MV with that
-   literal, then waits until `now() > cutover + 2 minutes`. The cutover needs no
-   bucket alignment: a bucket it splits gets one part from the backfill and one
-   from the MV, which the AggregatingMergeTree merges like any two inserts.
-3. For each UTC month of `occur_time`, oldest first, it inserts the month's rows
+1. Unless given `--truncate`, it refuses a table that holds rows or has either
+   MV (`ErrInUse`), because a server reading the table would serve partial
+   numbers while it runs. It then drops both MVs and truncates the table, so a
+   failed build is redone by running it again.
+2. If `events` is empty, there is nothing to backfill. It creates the MV with no
+   cutover, checks that `events` is still empty, and goes to step 5. If rows
+   arrived in between, it drops the MV and goes on to step 3. An insert that
+   started before the MV existed and lands after that check is missed; on a new
+   install nothing ingests while `pug migrate` runs.
+3. It reads ClickHouse's clock (`now64(3)`, the clock that stamps
+   `insert_time`) and takes a cutover 30 seconds after it, rounded up to a whole
+   second. It creates the MV with that literal under a temporary name,
+   `dashboard_event_rollup_30m_mv_building`, then polls ClickHouse's clock until
+   it reads 2 minutes past the cutover, so inserts stamped before the cutover
+   have landed before the backfill reads them. A skewed clock on the host
+   running the build moves neither. The cutover needs no bucket alignment: a
+   bucket it splits gets one part from the backfill and one from the MV, which
+   the AggregatingMergeTree merges like any two inserts.
+4. For each UTC month of `occur_time`, oldest first, it inserts the month's rows
    with `insert_time < cutover`, through the same SELECT as the MV. One INSERT
    per month keeps each statement small. Each runs with `max_memory_usage`,
-   4 GiB unless `--max-memory-usage` says otherwise.
-4. The query side reads the new table only once an operator turns
-   `PUG_ROLLUP_30M_ENABLED` on, after the command has finished. A server that
-   starts with it on and finds no MV warns and reads as with it off (section 5).
+   4 GiB unless `--max-memory-usage` says otherwise. The month bounds compare as
+   `DateTime64`: ClickHouse prunes parts by a whole-second `toDateTime` bound on
+   `occur_time` as if it were a second earlier, which would drop a part whose
+   rows all sit in a month's last second.
+5. It renames the MV to `dashboard_event_rollup_30m_mv`. Only that name marks a
+   finished build: the server's startup check (`Rollup30mBuilt`) and migration
+   019 (`rollup30m.Built`) look for it alone, so a build cut off part way is
+   never taken for a finished one.
 
-Run it when the server is least busy.
+Migration 019 skips a rollup that is already built, such as one built before
+the deploy, and otherwise builds as `--truncate` does, clearing what an
+unfinished build left. Its down drops both MVs and empties the table.
+
+On a database with events, a build takes the cutover's 30 seconds and the 2
+minutes after it, then a read of every event. Run it when the server is least
+busy, and ahead of the deploy where migrations run under a deadline (section 8).
 
 ## 5. Query side
 
@@ -223,13 +249,12 @@ All in `internal/core/insights`:
     any project, when the window starts at UTC midnight.
   - **On:** the 30-minute table serves every trends, segmentation and top K
     read a rollup can serve, and the daily table serves none of them.
-  - **On, but never rebuilt:** migration 018 creates only the table, so where
-    `pug clickhouse rebuild-rollup` never ran, the table is empty and would
-    chart nothing. A server checks at start that the rebuild's MV exists
-    (`Rollup30mBuilt`). Without it, the server logs a warning and routes as with
-    the setting off, until a restart after the rebuild. The MV exists from the
-    rebuild's start, so a server started while a rebuild runs still reads a
-    partial table.
+  - **On, but not built:** before migration 019 has run, while a build runs,
+    or after one was cut off, the table is empty or partial. A server checks at
+    start that the finished MV exists (`Rollup30mBuilt`). Without it, the server
+    logs a warning and routes as with the setting off, until a restart after the
+    build. The check runs only at start, so a server already running reads
+    whatever a rebuild with `--truncate` leaves (section 8).
   - Either way, the filter picker's counts of promoted dimensions
     (`BuildPromotedAutoPropertyKeysQuery`) read the daily table.
 - **Alignment at the bucket grain.** `rollup30mWindowAligned` requires `from` on
@@ -310,12 +335,21 @@ All in `internal/core/insights`:
   granularity go to raw.
 - **`""` is UTC.** A `""` project's buckets equal an `Etc/UTC` project's on the
   non-UTC server, and the profile heatmap's days are UTC dates there.
-- **Backfill.** Rows inserted on both sides of a cutover, including a late event
-  whose `occur_time` is before the cutover but whose `insert_time` is after it,
-  are counted exactly once, and a rerun without `--truncate` is refused.
-- **Startup check.** `Rollup30mBuilt` is false on a migrated database and true
-  once the rebuild has run. A server with the setting on and no MV warns and
-  routes as with the setting off.
+- **Build.** On the non-UTC server, rows inserted on both sides of a cutover,
+  including a late event whose `occur_time` is before the cutover but whose
+  `insert_time` is after it, are counted exactly once, and a rerun without
+  `--truncate` is refused. With no stand-in for the wait, the cutover and the
+  wait follow ClickHouse's clock. An empty `events` table gets an MV with no
+  cutover and no wait. A build cut off part way leaves the rollup unbuilt, and
+  the next build starts it over. An event in a month's last millisecond, in a
+  part of its own, is backfilled.
+- **Migration 019.** It keeps a rollup that is already built and starts over an
+  unfinished one, and its down empties the table. The harness migrates every
+  test database through it, over an empty `events` table, so every event a test
+  inserts reaches the rollup.
+- **Startup check.** `Rollup30mBuilt` is true on a migrated database and false
+  while a build runs. A server with the setting on and no MV warns and routes as
+  with the setting off.
 - **Pins.** The 30-minute MV's dimension list equals the daily MV's. The purge,
   retention and lint lists name the new table.
 
@@ -323,28 +357,44 @@ All in `internal/core/insights`:
 
 | Step | Change | Effect |
 |---|---|---|
-| 1 | Deploy. Migration 018 creates `dashboard_event_rollup_30m`, with no MV. | Nothing reads the table. |
-| 2 | `pug clickhouse rebuild-rollup`: MV with cutover, then the monthly backfill. | Read load for a few minutes. |
-| 3 | Check per-project `$__total__` from the new table against `events` by UTC day, within the over-count. | Nothing. |
-| 4 | Set `PUG_ROLLUP_30M_ENABLED`. | Trends, segmentation and top K tiles with no filters and at most one materialized breakdown read the rollup, flat as their data grows. |
-| 5 | After a release with the setting on, and the two changes below: drop the daily MV and table; the setting becomes the default, then goes. | Nothing. |
+| 1 | Deploy. Migration 018 creates `dashboard_event_rollup_30m`, and 019 builds it: MV with cutover, then the monthly backfill. | Read load for a few minutes. `pug migrate` lasts as long as the build. |
+| 2 | Check per-project `$__total__` from the new table against `events` by UTC day, within the over-count. | Nothing. |
+| 3 | Set `PUG_ROLLUP_30M_ENABLED`. | Trends, segmentation and top K tiles with no filters and at most one materialized breakdown read the rollup, flat as their data grows. |
+| 4 | After a release with the setting on, and the two changes below: drop the daily MV and table; the setting becomes the default, then goes. | Nothing. |
 
-Step 5 needs two changes first:
+Step 4 needs two changes first:
 - The filter picker's counts of promoted dimensions
   (`BuildPromotedAutoPropertyKeysQuery`) read the daily table whatever the
   setting, so they move to the 30-minute table.
-- A server that finds no MV at start routes as with the setting off, which
-  reads the daily table. Without that table, the fallback becomes raw events,
-  or a new database gets its MV without the operator command.
+- A server that finds no finished MV at start routes as with the setting off,
+  which reads the daily table. Without that table, that fallback becomes raw
+  events.
 
-Before step 1, an operator whose ClickHouse server isn't in UTC and who has
-projects with a `""` timezone sets those projects' timezone to the zone they
-chart in today: from this release `""` buckets in UTC, and their charts would
-otherwise shift at the day edges.
+Before step 1:
+- An operator whose ClickHouse server isn't in UTC and who has projects with a
+  `""` timezone sets those projects' timezone to the zone they chart in today:
+  from this release `""` buckets in UTC, and their charts would otherwise shift
+  at the day edges.
+- Where `pug migrate` runs under a deadline, such as a deploy's pre-sync job,
+  run `pug clickhouse migrate` from the new release once beforehand, with no
+  deadline. The deploy's own run then finds 019 applied and does nothing. The
+  release before keeps running meanwhile: it reads neither the table nor the
+  MV, and its inserts feed the MV like any others.
 
-A self-hosted server keeps its current rollup behavior until its operator runs
-the backfill and turns the setting on. Turning the setting on without the
-backfill changes nothing but a warning at start.
+A rebuild on demand, `pug clickhouse rebuild-rollup --truncate`, starts by
+dropping the MV and emptying the table, and a server checks for the MV only at
+start. So:
+1. turn `PUG_ROLLUP_30M_ENABLED` off on every server, or they serve partial
+   numbers until the rebuild ends;
+2. run the rebuild while nothing else builds the rollup: no second rebuild, and
+   no `pug migrate` that has yet to apply 019;
+3. turn the setting back on.
+
+A self-hosted server builds the rollup at its next `pug migrate` and keeps its
+current routing until its operator turns the setting on. Turning the setting on
+before 019 has run changes nothing but a warning at start. From this release the
+MV runs on every install, setting on or off: each insert into `events` also
+writes the 30-minute table, which takes disk beside the daily one.
 
 ## Decisions
 
@@ -371,3 +421,18 @@ backfill changes nothing but a warning at start.
    `""` project.
 3. **Raw-path growth is separate.** Filtered tiles, funnels, retention and user
    flow on a busy project get their own design.
+4. **The build is a migration.** An upgrade step outside `pug migrate` is one a
+   self-hosted install misses, and its servers would then warn and stay on the
+   daily rollup for good.
+   - The cutover comes from ClickHouse's clock at run time, so 019 is a Go
+     migration. The Go migrations are passed to goose explicitly
+     (`migrations.Go()` into `goose.WithGoMigrations`), never registered
+     globally: goose's global API, which runs the Postgres migrations, takes in
+     every globally registered Go migration, and the two stores' version
+     numbers overlap.
+   - The MV is built under a temporary name and renamed last, so an interrupted
+     build is redone, never skipped.
+   - On a database with history, the build makes `pug migrate` take minutes. A
+     deployment whose migrations run under a deadline builds ahead of the
+     deploy (section 8).
+   - `pug clickhouse rebuild-rollup` stays, for a rebuild on demand.

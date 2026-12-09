@@ -25,7 +25,7 @@ func TestRollup30mUsable(t *testing.T) {
 	}{
 		{name: "off", built: true},
 		{name: "built", enabled: true, built: true, want: true},
-		{name: "not built", enabled: true, log: "pug clickhouse rebuild-rollup"},
+		{name: "not built", enabled: true, log: "pug migrate builds it"},
 		{name: "check failed", enabled: true, err: errors.New("clickhouse down"), log: "clickhouse down"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

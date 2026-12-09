@@ -1,16 +1,18 @@
 package main
 
 import (
+	"database/sql"
 	"fmt"
 	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
 
+	_ "github.com/ClickHouse/clickhouse-go/v2"
 	"github.com/sethvargo/go-envconfig"
 	"github.com/spf13/cobra"
 
-	coreinsights "github.com/pug-sh/pug/internal/core/insights"
+	"github.com/pug-sh/pug/internal/core/insights/rollup30m"
 	chdep "github.com/pug-sh/pug/internal/deps/clickhouse"
 	"github.com/pug-sh/pug/internal/dotenv"
 )
@@ -18,14 +20,18 @@ import (
 func newRebuildRollupCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "rebuild-rollup",
-		Short: "Fill the 30-minute event rollup from scratch",
-		Long: "Creates the 30-minute rollup's materialized view with a cutover 5 minutes\n" +
-			"ahead, waits until 2 minutes past it, then inserts every event stamped before\n" +
-			"it, one UTC month at a time (docs/architecture/utc-rollup.md). Each event is\n" +
-			"counted once, on whichever side of the cutover it was inserted.\n\n" +
-			"PUG_ROLLUP_30M_ENABLED must be off on every server while it runs, and is turned on\n" +
-			"once it has finished. It refuses a table that already holds rows unless given\n" +
-			"--truncate, since it empties the table first; a failed run is redone that way.",
+		Short: "Rebuild the 30-minute event rollup from scratch",
+		Long: "Builds the 30-minute rollup as migration 019 does (docs/architecture/utc-rollup.md):\n" +
+			"creates its materialized view with a cutover 30 seconds ahead by ClickHouse's clock,\n" +
+			"waits until that clock is 2 minutes past it, inserts every event stamped before it,\n" +
+			"one UTC month at a time, and names the view as its last step. Each event is counted\n" +
+			"once, on whichever side of the cutover it was inserted. Over an empty events table\n" +
+			"there is nothing to backfill, so it neither sets a cutover nor waits.\n\n" +
+			"Migration 019 builds the rollup on upgrade; run this to rebuild it. It refuses a\n" +
+			"rollup that holds rows or has a view unless given --truncate, since it empties the\n" +
+			"table first: turn PUG_ROLLUP_30M_ENABLED off on every server, and make sure no other\n" +
+			"build or `pug migrate` is running, before passing it. An interrupted build is\n" +
+			"redone the same way.",
 		Args:         cobra.NoArgs,
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -39,22 +45,19 @@ func newRebuildRollupCmd() *cobra.Command {
 			if err := envconfig.Process(ctx, &cfg); err != nil {
 				return fmt.Errorf("clickhouse config: %w", err)
 			}
-			conn, err := chdep.NewWriterPool(ctx, &cfg)
+			// A database/sql handle, as goose gives migration 019, which runs the same build.
+			db, err := sql.Open("clickhouse", cfg.URL)
 			if err != nil {
 				return fmt.Errorf("clickhouse: %w", err)
 			}
-			defer func() { _ = conn.Close() }()
+			defer func() { _ = db.Close() }()
 
 			truncate, _ := cmd.Flags().GetBool("truncate")
 			maxMemory, _ := cmd.Flags().GetUint64("max-memory-usage")
-			return coreinsights.RebuildRollup30m(ctx, conn, coreinsights.RebuildOptions{
-				Truncate:       truncate,
-				MaxMemoryUsage: maxMemory,
-				Log:            cmd.OutOrStdout(),
-			})
+			return rollup30m.Build(ctx, db, rollup30m.Options{Truncate: truncate, MaxMemoryUsage: maxMemory})
 		},
 	}
-	cmd.Flags().Bool("truncate", false, "empty a table that already holds rows (turn PUG_ROLLUP_30M_ENABLED off first)")
-	cmd.Flags().Uint64("max-memory-usage", coreinsights.DefaultRollup30mMaxMemory, "max_memory_usage for each month's INSERT, in bytes")
+	cmd.Flags().Bool("truncate", false, "replace a rollup that holds rows or has a view (turn PUG_ROLLUP_30M_ENABLED off first)")
+	cmd.Flags().Uint64("max-memory-usage", rollup30m.DefaultMaxMemory, "max_memory_usage for each month's INSERT, in bytes")
 	return cmd
 }

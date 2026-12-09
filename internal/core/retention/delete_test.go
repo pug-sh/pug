@@ -149,8 +149,7 @@ func TestWhereCutsMergedStatesByKey(t *testing.T) {
 
 // The 30-minute rollup's bucket is a UTC instant, so its cut is the UTC month
 // start even on a server in Asia/Kolkata, where a server-local date would cut
-// 5h30 early. Its rows come from an MV the rebuild command creates, so the
-// test writes them directly.
+// 5h30 early. The test writes its rows directly, a bucket either side of the cut.
 func TestWhereCutsRollup30mAtTheUTCInstant(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test")

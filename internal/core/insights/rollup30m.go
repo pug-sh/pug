@@ -2,234 +2,32 @@ package insights
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"io"
-	"strings"
 	"time"
 
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	chq "github.com/pug-sh/pug/internal/core/clickhouse"
+	"github.com/pug-sh/pug/internal/core/insights/rollup30m"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 	"github.com/pug-sh/pug/internal/tzx"
 )
 
-// rollup30mTable is the 30-minute UTC rollup (migration 018), and rollup30mMV the
-// materialized view RebuildRollup30m creates over events to fill it.
-const (
-	rollup30mTable = "dashboard_event_rollup_30m"
-	rollup30mMV    = "dashboard_event_rollup_30m_mv"
-)
+// rollup30mTable is the 30-minute UTC rollup (migration 018), which migration
+// 019 builds (package rollup30m).
+const rollup30mTable = rollup30m.Table
 
-const (
-	// Rollup30mLead is the time between a rebuild's start and its cutover. An
-	// insert whose insert_time was assigned before the MV existed has an
-	// insert_time before the cutover, so the backfill, not the MV, counts it. The
-	// cutover needs no bucket alignment: a bucket it splits gets one part from each
-	// side, which the AggregatingMergeTree merges like any two inserts.
-	Rollup30mLead = 5 * time.Minute
-	// Rollup30mSettle is how long past the cutover the backfill waits, so rows
-	// stamped before the cutover but still in flight (an async insert's buffer)
-	// are in events when it reads them.
-	Rollup30mSettle = 2 * time.Minute
-	// DefaultRollup30mMaxMemory caps each month's backfill INSERT.
-	DefaultRollup30mMaxMemory uint64 = 4 << 30
-)
-
-// ErrRollup30mNotEmpty refuses a rebuild over a table that already holds rows:
-// the rebuild truncates it, and a server with PUG_ROLLUP_30M_ENABLED on would
-// serve partial numbers until it finishes.
-var ErrRollup30mNotEmpty = errors.New("the 30-minute rollup already holds rows")
-
-// rollup30mColumns is the table's column list, in rollup30mSelect's order.
-const rollup30mColumns = "project_id, bucket, kind, dim_name, dim_value, cookieless, bot, cnt, uniq_state"
-
-const rollup30mGroupBy = "GROUP BY project_id, bucket, kind, dim_name, dim_value, cookieless, bot"
-
-// rollup30mSelect is the SELECT both the MV and the backfill run over events,
-// without its WHERE and GROUP BY. The dimensions are the daily MV's (migration
-// 012), built from materializedDims and the promoted columns' expressions;
-// TestRollup30mDimsMatchDailyMV pins the two lists together.
-func rollup30mSelect() string {
-	var b strings.Builder
-	b.WriteString(`SELECT
-    project_id,
-    toDateTime(toStartOfInterval(occur_time, INTERVAL 30 MINUTE, 'UTC'), 'UTC') AS bucket,
-    kind,
-    dim.1 AS dim_name,
-    dim.2 AS dim_value,
-    toUInt8(startsWith(distinct_id, 'cookieless-')) AS cookieless,
-    toUInt8(bot) AS bot,
-    count() AS cnt,
-    uniqState(distinct_id) AS uniq_state
-FROM events
-ARRAY JOIN [
-    ('` + totalDimName + `', '')`)
-	for _, dim := range materializedDims {
-		fmt.Fprintf(&b, ",\n    ('%s', %s)", dim, chq.AutoPropertyProjectionFor(dim, "").StringSQL)
-	}
-	b.WriteString("\n] AS dim")
-	return b.String()
-}
-
-// rollup30mCutover is Rollup30mLead after now, rounded up to a whole second, the
-// precision of the literal it is written into.
-func rollup30mCutover(now time.Time) time.Time {
-	c := now.UTC().Add(Rollup30mLead)
-	if t := c.Truncate(time.Second); !t.Equal(c) {
-		return t.Add(time.Second)
-	}
-	return c
-}
-
-// RebuildOptions configures RebuildRollup30m.
-type RebuildOptions struct {
-	// Truncate allows a rebuild over a table that already holds rows.
-	Truncate bool
-	// MaxMemoryUsage caps each month's INSERT; 0 means DefaultRollup30mMaxMemory.
-	MaxMemoryUsage uint64
-	// Log receives one line per step; nil discards them.
-	Log io.Writer
-	// Now and Wait default to the clock and a sleep; tests replace them.
-	Now  func() time.Time
-	Wait func(ctx context.Context, until time.Time) error
-}
-
-// RebuildRollup30m fills the 30-minute rollup from scratch. It drops the MV and
-// empties the table, creates the MV for rows whose insert_time is at or after a
-// cutover, waits until the cutover has passed, then inserts every row stamped
-// before it, one UTC month of occur_time at a time. Each event is then counted
-// exactly once, on whichever side of the cutover ClickHouse stamped it, whatever
-// its occur_time.
-//
-// A failure part way leaves the MV live and the table partial: run it again with
-// Truncate. PUG_ROLLUP_30M_ENABLED must stay off on every server until it has
-// finished.
-func RebuildRollup30m(ctx context.Context, conn driver.Conn, opts RebuildOptions) error {
-	now := time.Now
-	if opts.Now != nil {
-		now = opts.Now
-	}
-	wait := sleepUntil
-	if opts.Wait != nil {
-		wait = opts.Wait
-	}
-	maxMemory := opts.MaxMemoryUsage
-	if maxMemory == 0 {
-		maxMemory = DefaultRollup30mMaxMemory
-	}
-	logf := func(format string, args ...any) {
-		if opts.Log != nil {
-			_, _ = fmt.Fprintf(opts.Log, format+"\n", args...)
-		}
-	}
-
-	var rows uint64
-	if err := conn.QueryRow(ctx, "SELECT count() FROM "+rollup30mTable).Scan(&rows); err != nil {
-		return fmt.Errorf("count %s: %w", rollup30mTable, err)
-	}
-	if rows > 0 && !opts.Truncate {
-		return fmt.Errorf("%w (%d rows): turn PUG_ROLLUP_30M_ENABLED off everywhere, then rebuild with truncate", ErrRollup30mNotEmpty, rows)
-	}
-
-	if err := conn.Exec(ctx, "DROP VIEW IF EXISTS "+rollup30mMV+" SYNC"); err != nil {
-		return fmt.Errorf("drop %s: %w", rollup30mMV, err)
-	}
-	if err := conn.Exec(ctx, "TRUNCATE TABLE "+rollup30mTable+" SYNC"); err != nil {
-		return fmt.Errorf("truncate %s: %w", rollup30mTable, err)
-	}
-
-	cutover := rollup30mCutover(now())
-	cutoverSQL := utcDateTime64(cutover)
-	if err := conn.Exec(ctx, "CREATE MATERIALIZED VIEW "+rollup30mMV+" TO "+rollup30mTable+" AS\n"+
-		rollup30mSelect()+"\nWHERE insert_time >= "+cutoverSQL+"\n"+rollup30mGroupBy); err != nil {
-		return fmt.Errorf("create %s: %w", rollup30mMV, err)
-	}
-	logf("created %s for rows inserted from %s; backfilling earlier rows after %s",
-		rollup30mMV, cutover.Format(time.RFC3339), cutover.Add(Rollup30mSettle).Format(time.RFC3339))
-
-	if err := wait(ctx, cutover.Add(Rollup30mSettle)); err != nil {
-		return fmt.Errorf("wait for the cutover: %w", err)
-	}
-
-	months, err := rollup30mMonths(ctx, conn, cutoverSQL)
-	if err != nil {
-		return err
-	}
-	for _, from := range months {
-		to := from.AddDate(0, 1, 0)
-		start := time.Now()
-		if err := conn.Exec(ctx, "INSERT INTO "+rollup30mTable+" ("+rollup30mColumns+")\n"+
-			rollup30mSelect()+"\nWHERE insert_time < "+cutoverSQL+
-			" AND occur_time >= "+utcDateTime64(from)+" AND occur_time < "+utcDateTime64(to)+"\n"+
-			rollup30mGroupBy+fmt.Sprintf("\nSETTINGS max_memory_usage = %d", maxMemory)); err != nil {
-			return fmt.Errorf("backfill %s: %w", from.Format("2006-01"), err)
-		}
-		logf("backfilled %s in %s", from.Format("2006-01"), time.Since(start).Round(time.Millisecond))
-	}
-	logf("done: %d months", len(months))
-	return nil
-}
-
-// Rollup30mBuilt reports whether the 30-minute rollup's MV exists in conn's
-// database. Migration 018 creates only the table and RebuildRollup30m the MV that
-// fills it, so a database that never ran the rebuild holds an empty table. The MV
-// exists from the rebuild's start, so this can't tell a finished rebuild from one
-// still running.
+// Rollup30mBuilt reports whether the 30-minute rollup is built in conn's
+// database: whether a build, migration 019's or `pug clickhouse rebuild-rollup`'s,
+// has finished. One still running or cut off part way doesn't count.
 func Rollup30mBuilt(ctx context.Context, conn driver.Conn) (bool, error) {
 	var n uint64
-	if err := conn.QueryRow(ctx,
-		"SELECT count() FROM system.tables WHERE database = currentDatabase() AND name = ?", rollup30mMV).Scan(&n); err != nil {
-		return false, fmt.Errorf("look up %s: %w", rollup30mMV, err)
+	if err := conn.QueryRow(ctx, rollup30m.BuiltQuery).Scan(&n); err != nil {
+		return false, fmt.Errorf("look up %s: %w", rollup30m.View, err)
 	}
 	return n > 0, nil
-}
-
-// rollup30mMonths lists the UTC months of occur_time among rows stamped before
-// the cutover, oldest first.
-func rollup30mMonths(ctx context.Context, conn driver.Conn, cutoverSQL string) ([]time.Time, error) {
-	rows, err := conn.Query(ctx, "SELECT DISTINCT toYYYYMM(occur_time, 'UTC') AS m FROM events WHERE insert_time < "+
-		cutoverSQL+" ORDER BY m")
-	if err != nil {
-		return nil, fmt.Errorf("list months: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-	var months []time.Time
-	for rows.Next() {
-		var m uint32
-		if err := rows.Scan(&m); err != nil {
-			return nil, fmt.Errorf("scan month: %w", err)
-		}
-		months = append(months, time.Date(int(m/100), time.Month(m%100), 1, 0, 0, 0, 0, time.UTC))
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("list months: %w", err)
-	}
-	return months, nil
-}
-
-// utcDateTime64 renders t as a ClickHouse UTC instant literal.
-func utcDateTime64(t time.Time) string {
-	return "toDateTime64('" + t.UTC().Format("2006-01-02 15:04:05") + "', 3, 'UTC')"
-}
-
-func sleepUntil(ctx context.Context, until time.Time) error {
-	d := time.Until(until)
-	if d <= 0 {
-		return nil
-	}
-	timer := time.NewTimer(d)
-	defer timer.Stop()
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-timer.C:
-		return nil
-	}
 }
 
 // rollup30mGrain is the 30-minute table's bucket width.

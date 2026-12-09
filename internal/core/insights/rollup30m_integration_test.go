@@ -18,20 +18,6 @@ import (
 	"github.com/pug-sh/pug/internal/testutil"
 )
 
-// startRollup30m creates the 30-minute MV with a cutover in the past, so every
-// event the test inserts afterwards reaches the table through it, as live
-// traffic does after a rebuild.
-func startRollup30m(ctx context.Context, t *testing.T, ch *testutil.TestClickHouse) {
-	t.Helper()
-	past := time.Now().Add(-2 * time.Hour)
-	if err := insights.RebuildRollup30m(ctx, ch.Conn, insights.RebuildOptions{
-		Now:  func() time.Time { return past },
-		Wait: func(context.Context, time.Time) error { return nil },
-	}); err != nil {
-		t.Fatalf("RebuildRollup30m: %v", err)
-	}
-}
-
 // parityZone is one reporting timezone and the local days its window covers.
 type parityZone struct {
 	name     string
@@ -119,9 +105,10 @@ func TestIntegration_Rollup30mMatchesRaw(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
 	}
+	// Migration 019 built the 30-minute rollup over the harness's empty events
+	// table, so every event seeded below reaches it.
 	ch := testutil.SetupClickHouseIST(t)
 	ctx := context.Background()
-	startRollup30m(ctx, t, ch)
 	executor := insights.NewExecutor(ch.Conn, insights.WithRollup30m(true))
 	now := time.Now()
 

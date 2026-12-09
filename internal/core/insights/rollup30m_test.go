@@ -7,6 +7,7 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	"github.com/pug-sh/pug/internal/core/insights/rollup30m"
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 )
 
@@ -14,7 +15,7 @@ import (
 // daily MV's (migration 012's MODIFY QUERY), tuple for tuple. While both rollups
 // exist, a dimension can't then be added to one and not the other.
 func TestRollup30mDimsMatchDailyMV(t *testing.T) {
-	got := extractArrayJoinBlocks(rollup30mSelect())
+	got := extractArrayJoinBlocks(rollup30m.Select)
 	if len(got) != 1 {
 		t.Fatalf("30-minute select has %d ARRAY JOIN blocks, want 1", len(got))
 	}
@@ -31,7 +32,7 @@ func TestRollup30mDimsMatchDailyMV(t *testing.T) {
 // TestRollup30mSelectBucketsInUTC pins the bucket to a 30-minute UTC grid that
 // names its zone, so the server's zone never moves it.
 func TestRollup30mSelectBucketsInUTC(t *testing.T) {
-	sel := rollup30mSelect()
+	sel := rollup30m.Select
 	for _, want := range []string{
 		"toDateTime(toStartOfInterval(occur_time, INTERVAL 30 MINUTE, 'UTC'), 'UTC') AS bucket",
 		"toUInt8(startsWith(distinct_id, 'cookieless-')) AS cookieless",
@@ -41,13 +42,6 @@ func TestRollup30mSelectBucketsInUTC(t *testing.T) {
 		if !strings.Contains(sel, want) {
 			t.Errorf("30-minute select lacks %q:\n%s", want, sel)
 		}
-	}
-}
-
-func TestRollup30mCutover(t *testing.T) {
-	now := time.Date(2026, 12, 9, 23, 14, 59, 400_000_000, time.UTC)
-	if got, want := rollup30mCutover(now), time.Date(2026, 12, 9, 23, 20, 0, 0, time.UTC); !got.Equal(want) {
-		t.Errorf("rollup30mCutover(%s) = %s, want %s", now, got, want)
 	}
 }
 
