@@ -338,8 +338,8 @@ All in `internal/core/insights`:
   its 30-minute DST shift, `Etc/UTC` and `""`. Each covers day, week, month and
   hour trends, segmentation and top K, with and without a materialized
   breakdown, both cookieless and bot states, a live window whose `to` trails
-  `now`, and an inclusive end. Each case first checks the 30-minute table
-  serves it.
+  `now`, and an inclusive end whose last millisecond holds an event, counted
+  exactly on both paths. Each case first checks the 30-minute table serves it.
 - **Routing.** The setting on and off; the app's windows (a live `to` behind
   `now`, an inclusive end, local midnights, Last 24 hours floored to a local
   hour); and the fallbacks: an unfloored `from`, Asia/Kathmandu, St. John's

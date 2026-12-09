@@ -256,13 +256,14 @@ func TestIntegration_Rollup30mMatchesRaw(t *testing.T) {
 		// The request ends on the window's last millisecond, as a picker's
 		// inclusive end does.
 		end := z.to.Add(-time.Millisecond)
-		// The last event in the window sits in its last bucket, a minute before
-		// the end rather than a millisecond. The raw builders bind to as a
-		// whole-second toDateTime, and ClickHouse prunes parts by that bound as if
-		// it were a second earlier, so the raw reference would drop a part whose
-		// rows all sit in the window's last second.
+		// The window's last millisecond holds an event, and so does the minute
+		// before it. They go in one insert, so in one part. ClickHouse prunes
+		// parts by a whole-second bound on to as if it were a second earlier, so
+		// a part whose rows all sat in the last second would make the raw
+		// reference test how to is bound rather than where the inclusive end
+		// falls.
 		var events []testutil.Event
-		for i, at := range []time.Time{z.from, z.from.Add(36 * time.Hour), z.to.Add(-time.Minute), z.to} {
+		for i, at := range []time.Time{z.from, z.from.Add(36 * time.Hour), z.to.Add(-time.Minute), end, z.to} {
 			events = append(events, testutil.Event{
 				EventID: uuid.NewString(), ProjectID: z.project(), DistinctID: "u" + strconv.Itoa(i), Kind: "page_view",
 				SessionID: uuid.NewString(), OccurTime: at,
@@ -270,7 +271,7 @@ func TestIntegration_Rollup30mMatchesRaw(t *testing.T) {
 		}
 		testutil.InsertEvents(ctx, t, ch.Conn, events...)
 		// Every event but the one at z.to, the first instant past the window.
-		const inWindow = 3
+		const inWindow = 4
 		req := parityReq(z, parityTrendsSpec(total, "", false, false), insightsv1.Granularity_GRANULARITY_DAY, end)
 		resp, err := insights.ExecuteQuery(ctx, executor, z.project(), req, now)
 		if err != nil {
@@ -324,8 +325,9 @@ func TestIntegration_Rollup30mMatchesRaw(t *testing.T) {
 			t.Errorf("a window ending 23:59:59.999 went raw; want it read from the 30-minute rollup")
 		}
 		lastDay := "page_view|map[]|" + time.Date(z.to.Year(), z.to.Month(), z.to.Day()-1, 0, 0, 0, 0, z.loc).UTC().Format(time.RFC3339)
-		if got[lastDay] != 1 || want[lastDay] != 1 {
-			t.Errorf("last day: rollup %v, raw %v", got[lastDay], want[lastDay])
+		// The minute before the end and its last millisecond.
+		if got[lastDay] != 2 || want[lastDay] != 2 {
+			t.Errorf("last day: rollup %v, raw %v, want 2 each", got[lastDay], want[lastDay])
 		}
 	})
 
