@@ -730,6 +730,21 @@ func TestCheck(t *testing.T) {
 			t.Errorf("read the stores in %d queries, want 4: the erasure didn't land between two reads", n)
 		}
 	})
+	t.Run("an erased event inserted late", func(t *testing.T) {
+		const project = "p_check_late"
+		// The first read, queries 1 and 2, finds neither event: the erased one looks gone. The
+		// worker inserts both before the second, so the erasure missed the erased one.
+		late := &hookedStore{Conn: ch.Conn, before: func(_ context.Context, n int32) error {
+			if n == 3 {
+				insertEvent(t, ch.Conn, project, clean, "run-user-1", sessionID, nil, nil, chq.PromotedAutoRow{})
+				insertEvent(t, ch.Conn, project, kept, "run-erase", sessionID, nil, nil, chq.PromotedAutoRow{})
+			}
+			return nil
+		}}
+		erasure := expect.Outcome{Accepted: []expect.Event{o.Accepted[0], o.Accepted[3]}, Erased: o.Erased}
+		want(t, readback.Check(t.Context(), readback.Stores{CH: late, ProjectID: project}, erasure, shift, 2*time.Second),
+			[]string{`exchange 0, event 3 (` + kept + `): still stored after 2s, though exchange 4 erased "run-erase"`})
+	})
 	t.Run("a store that can't be read", func(t *testing.T) {
 		opts, err := clickhouse.ParseDSN(ch.URL)
 		if err != nil {

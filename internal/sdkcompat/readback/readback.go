@@ -212,13 +212,15 @@ func through(o expect.Outcome, upTo int) expect.Outcome {
 	}
 }
 
-// read reads what has not settled, and records what it found. Events and profiles are read
-// apart, and a read that fails records nothing, so what it would have read stays as it was.
+// read reads what has not settled, and records what it found. What an erasure should have taken
+// is read every time, settled or not: the worker may insert an accepted event after its erasure
+// ran, so only the last read can say it is gone. Events and profiles are read apart, and a read
+// that fails records nothing, so what it would have read stays as it was.
 func (w *wants) read(ctx context.Context, s Stores) error {
 	var events []*eventWant
 	var ids []string
 	for _, e := range w.events {
-		if !e.settled() {
+		if !e.settled() || e.erasedBy >= 0 {
 			events, ids = append(events, e), append(ids, e.id)
 		}
 	}
@@ -235,7 +237,7 @@ func (w *wants) read(ctx context.Context, s Stores) error {
 	var profiles []*profileWant
 	var externalIDs []string
 	for _, p := range w.profiles {
-		if !p.settled() {
+		if !p.settled() || p.erased {
 			profiles, externalIDs = append(profiles, p), append(externalIDs, p.identify.ExternalID)
 		}
 	}
