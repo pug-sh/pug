@@ -32,11 +32,9 @@ var (
 )
 
 // refreshedViews are the refreshable views a read answers from, which refresh every five
-// minutes on their own: the property keys GetFilterSchema lists. The profile view rebuilds from
-// every profile, the run's included. The event view takes only five-minute buckets that closed 5
-// to 15 minutes before, so it adds a replayed event's keys only when the event occurred that long
-// before the capture stopped.
-var refreshedViews = []string{"property_keys_event_buckets_mv", "property_keys_profile_current_mv"}
+// minutes on their own: the profile property keys GetFilterSchema lists, rebuilt from every
+// profile, the run's included. Event property keys need no refresh, since they fill on insert.
+var refreshedViews = []string{"property_keys_profile_current_mv"}
 
 // replay is one replay of a capture against a stack.
 type replay struct {

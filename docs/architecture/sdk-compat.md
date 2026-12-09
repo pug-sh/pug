@@ -278,11 +278,9 @@ release gates.
      answer should have carried it.
 4. **Before each read**, a path under `/shared.`, the replay waits up to 30s for ClickHouse to
    show what the exchanges before it wrote. A read that goes ahead unsettled says what it missed.
-   It then refreshes the two views `GetFilterSchema` reads, which otherwise refresh every five
-   minutes. `property_keys_profile_current_mv` rebuilds from every profile, the run's included.
-   `property_keys_event_buckets_mv` takes only five-minute buckets that closed 5 to 15 minutes
-   before, so it adds a replayed event's keys only when the event occurred that long before the
-   capture stopped.
+   It then refreshes `property_keys_profile_current_mv`, the view `GetFilterSchema` lists profile
+   keys from, which otherwise refreshes every five minutes and rebuilds from every profile, the
+   run's included. Event keys need no refresh, since they fill on insert.
 5. **Each answer is held to hosted's** by what the SDK does with it. A change that makes the SDK
    do worse fails: a code it treats worse, an item hosted accepted that the stack refuses, a value
    hosted answered that the stack answers otherwise or not at all. A change toward success passes,
@@ -291,7 +289,7 @@ release gates.
    property or trait under a key the run sent. What the server makes up, such as an ID or a time,
    isn't compared. Nor are the items of a project-wide read, such as the filter schema's keys,
    which carry no run ID: hosted's list holds keys earlier runs sent, which a fresh project can't
-   have, and a run's own event keys join it only once their bucket closes.
+   have.
 6. **The stores are read back** after the last exchange, for up to 1m, from ClickHouse rather
    than the read API, so a value reads as stored: every event hosted accepted, each property in
    the type and with the value the SDK sent, an int64 above 2^53 included; each profile with its

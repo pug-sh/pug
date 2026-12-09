@@ -22,7 +22,7 @@ var tables = []Table{
 	{Name: "distinct_id_activity_states"},
 	{Name: "dashboard_event_rollup_daily"},
 	{Name: "event_names"},
-	{Name: "property_keys_event_buckets"},
+	{Name: "property_keys_event_monthly"},
 	{Name: "property_keys_profile_current", Rebuilt: true},
 }
 

@@ -20,10 +20,15 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// `method` is how the person signed up. Common values: "email", "google",
+// "github", "apple", "sso" (an organization's SAML or OIDC identity provider).
 type SignupProperties struct {
-	state         protoimpl.MessageState `protogen:"opaque.v1"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Method      *string                `protobuf:"bytes,1,opt,name=method"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *SignupProperties) Reset() {
@@ -51,22 +56,59 @@ func (x *SignupProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
+func (x *SignupProperties) GetMethod() string {
+	if x != nil {
+		if x.xxx_hidden_Method != nil {
+			return *x.xxx_hidden_Method
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *SignupProperties) SetMethod(v string) {
+	x.xxx_hidden_Method = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 1)
+}
+
+func (x *SignupProperties) HasMethod() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *SignupProperties) ClearMethod() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Method = nil
+}
+
 type SignupProperties_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
+	Method *string
 }
 
 func (b0 SignupProperties_builder) Build() *SignupProperties {
 	m0 := &SignupProperties{}
 	b, x := &b0, m0
 	_, _ = b, x
+	if b.Method != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 1)
+		x.xxx_hidden_Method = b.Method
+	}
 	return m0
 }
 
+// `method` is how the person signed in. Common values: "email", "google",
+// "github", "apple", "sso" (an organization's SAML or OIDC identity provider).
 type SigninProperties struct {
-	state         protoimpl.MessageState `protogen:"opaque.v1"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Method      *string                `protobuf:"bytes,1,opt,name=method"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *SigninProperties) Reset() {
@@ -94,15 +136,47 @@ func (x *SigninProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
+func (x *SigninProperties) GetMethod() string {
+	if x != nil {
+		if x.xxx_hidden_Method != nil {
+			return *x.xxx_hidden_Method
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *SigninProperties) SetMethod(v string) {
+	x.xxx_hidden_Method = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 1)
+}
+
+func (x *SigninProperties) HasMethod() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *SigninProperties) ClearMethod() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Method = nil
+}
+
 type SigninProperties_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
+	Method *string
 }
 
 func (b0 SigninProperties_builder) Build() *SigninProperties {
 	m0 := &SigninProperties{}
 	b, x := &b0, m0
 	_, _ = b, x
+	if b.Method != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 1)
+		x.xxx_hidden_Method = b.Method
+	}
 	return m0
 }
 
@@ -440,10 +514,12 @@ var File_common_events_v1_auth_events_proto protoreflect.FileDescriptor
 
 const file_common_events_v1_auth_events_proto_rawDesc = "" +
 	"\n" +
-	"\"common/events/v1/auth_events.proto\x12\x10common.events.v1\x1a\x1ecommon/events/v1/options.proto\"\x1e\n" +
-	"\x10SignupProperties:\n" +
-	"\x82\xb5\x18\x06signup\"\x1e\n" +
-	"\x10SigninProperties:\n" +
+	"\"common/events/v1/auth_events.proto\x12\x10common.events.v1\x1a\x1ecommon/events/v1/options.proto\"6\n" +
+	"\x10SignupProperties\x12\x16\n" +
+	"\x06method\x18\x01 \x01(\tR\x06method:\n" +
+	"\x82\xb5\x18\x06signup\"6\n" +
+	"\x10SigninProperties\x12\x16\n" +
+	"\x06method\x18\x01 \x01(\tR\x06method:\n" +
 	"\x82\xb5\x18\x06signin\" \n" +
 	"\x11SignoutProperties:\v\x82\xb5\x18\asignout\"-\n" +
 	"\x17EmailVerifiedProperties:\x12\x82\xb5\x18\x0eemail_verified\"@\n" +

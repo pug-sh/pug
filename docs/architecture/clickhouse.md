@@ -49,7 +49,34 @@ Pick the MV flavor based on whether aggregates are mergeable and whether the sou
 | Refreshable rebuild (`REFRESH EVERY ... TO target`) | Whole-table rebuild from a current-state source (e.g. `profiles`) where late-binding `FINAL` matters     | Replaces the entire target on every refresh. Bounded staleness equal to the refresh interval.                                            |
 | Refreshable APPEND (`REFRESH EVERY ... APPEND TO`)  | Need `FROM events FINAL` for dedup and prefer incremental scan to full rebuild                           | Requires a closed-bucket watermark (below). Rollup engine should dedup on bucket key, e.g. `ReplacingMergeTree(last_seen)`.              |
 
-Default to incremental when both conditions hold; refreshable MVs trade refresh-interval staleness and watermark complexity for `FINAL`, only worth it when you actually need it. Concrete examples in `schema/clickhouse/migrations/004_create_filter_schema_mvs.sql`: `event_names_mv` is incremental, `property_keys_event_buckets_mv` is refreshable APPEND, `property_keys_profile_current_mv` is refreshable rebuild.
+Default to incremental when both conditions hold; refreshable MVs trade refresh-interval staleness and watermark complexity for `FINAL`, only worth it when you actually need it. Concrete examples in `schema/clickhouse/migrations/004_create_filter_schema_mvs.sql`: `event_names_mv` is incremental, `property_keys_profile_current_mv` is refreshable rebuild. No view is refreshable APPEND today. 004's `property_keys_event_buckets_mv` was, until migration 016 moved event property keys to the incremental `property_keys_event_monthly_mv`, because the APPEND view's window never read an event that landed more than 10 to 15 minutes after its `occur_time`. Migration 017 dropped the old view and its table.
+
+**Property keys backfill (016).** The incremental view counts only events inserted after 016 runs, so a key seen only in older events is missing from the picker until this runs once, by hand, after migrating. A second run counts the older events twice, and so does a re-run after a failure that wrote some rows. Its cutoff is goose's whole-second timestamp for 016, so an event inserted within that second can be missed or counted twice. Its `SETTINGS` line lifts ClickHouse's cap of 100 partitions per insert block, since history can span more than 100 UTC months.
+
+```sql
+INSERT INTO property_keys_event_monthly
+SELECT project_id, map_type, kind, month, key, value_type, event_count, first_seen, last_seen
+FROM (
+    SELECT project_id, 'auto' AS map_type, kind, toYYYYMM(occur_time, 'UTC') AS month,
+        tupleElement(kv, 1) AS key, variantType(tupleElement(kv, 2)) AS value_type,
+        count() AS event_count, min(occur_time) AS first_seen, max(occur_time) AS last_seen
+    FROM events FINAL
+    ARRAY JOIN arrayZip(mapKeys(auto_properties), mapValues(auto_properties)) AS kv
+    WHERE notEmpty(auto_properties)
+      AND insert_time < (SELECT toDateTime64(max(tstamp), 3) FROM goose_db_version WHERE version_id = 16 AND is_applied)
+    GROUP BY project_id, map_type, kind, month, key, value_type
+    UNION ALL
+    SELECT project_id, 'custom' AS map_type, kind, toYYYYMM(occur_time, 'UTC') AS month,
+        tupleElement(kv, 1) AS key, variantType(tupleElement(kv, 2)) AS value_type,
+        count() AS event_count, min(occur_time) AS first_seen, max(occur_time) AS last_seen
+    FROM events FINAL
+    ARRAY JOIN arrayZip(mapKeys(custom_properties), mapValues(custom_properties)) AS kv
+    WHERE notEmpty(custom_properties)
+      AND insert_time < (SELECT toDateTime64(max(tstamp), 3) FROM goose_db_version WHERE version_id = 16 AND is_applied)
+    GROUP BY project_id, map_type, kind, month, key, value_type
+)
+SETTINGS max_partitions_per_insert_block = 0;
+```
 
 **Dashboard dimensional rollup (incremental, EAV).** `dashboard_event_rollup_daily` (migration 006, extended by 009) is an `AggregatingMergeTree` keyed by `(project_id, kind, dim_name, day, dim_value, cookieless, bot)` (migration 011 appended the `cookieless` key column, 012 the `bot` one) storing `SimpleAggregateFunction(sum, UInt64)` event counts and `AggregateFunction(uniq, String)` distinct-user state. Its incremental MV `ARRAY JOIN`s every event into one row per materialized auto-property dimension (twenty since 009) plus a synthetic `$__total__` row (21 rows/event), so a single table answers both breakdown and total trends/segmentation. **Dimension values must read promoted auto-property columns** (`country`, `browser`, `pathname`, `channel`, and so on), not `auto_properties['$...']` map keys, because ingest strips promoted keys into dedicated columns at write time. The **latest** MV definition (012's `MODIFY QUERY`) is the one pinned against the Go list and `PropertyExpr` / `AutoPropertyProjectionFor` (`TestMaterializedDimsMatchMigration`, `TestMigration012PromotedDimExprsMatch`); migrations 006, 009 and 011 are frozen at their historical content (`TestMigration006Frozen`, `TestMigration009Frozen`, `TestMigration011Frozen`). Reads re-aggregate the partial states with `sum(cnt)` / `uniqMerge(uniq_state)` (no `FINAL`): trends `GROUP BY` the derived time bucket (`granularityFunc(toDateTime(day))`), `kind`, and the top-N-bucketed breakdown value; segmentation is a single scalar aggregate over the window with no `GROUP BY`. The routing predicate and rollup query builders live in `internal/core/insights/rollup.go`.
 
@@ -70,12 +97,13 @@ When the new dims derive from new columns (008), the derivation mutation lives i
 **Closed-bucket watermark pattern (refreshable APPEND).** To keep refreshes idempotent and avoid double-counting, scope the source filter to closed buckets keyed off **event time**, not insert time:
 
 ```sql
-WHERE toStartOfFiveMinutes(occur_time) BETWEEN
-        toStartOfFiveMinutes(now() - INTERVAL 15 MINUTE)
-    AND toStartOfFiveMinutes(now() - INTERVAL 5 MINUTE)
+WHERE occur_time >= toDateTime64(toStartOfFiveMinutes(now() - INTERVAL 15 MINUTE), 3)
+  AND occur_time <  toDateTime64(toStartOfFiveMinutes(now() - INTERVAL 5 MINUTE) + INTERVAL 5 MINUTE, 3)
 ```
 
-The trailing 5-minute lag ensures the most recent bucket is closed before it's read; the 10-minute window covers retries and slightly-late events. Late-arriving rows still bucket by their original `occur_time`, and the rollup's `ReplacingMergeTree(last_seen)` collapses retried bucket rows on background merge.
+Bound the raw column. On ClickHouse 26.5, `FINAL` turns off partition and min-max pruning, so the sort key is the only index a refresh gets. The events sort key holds `toStartOfMinute(occur_time)`. A filter on `toStartOfFiveMinutes(occur_time)` can't use it and reads every granule. Raw bounds let the key skip most granules, but the refresh still touches every part. The bounds are `DateTime64`. Under `FINAL` that changes nothing. Without it, a `DateTime` upper bound can skip a part (see the `time.Time` bind note under ClickHouse Query Builder Conventions).
+
+The trailing 5-minute lag ensures the most recent bucket is closed before it's read; the 15-minute window covers retries and slightly-late events. Late-arriving rows still bucket by their original `occur_time`, and the rollup's `ReplacingMergeTree(last_seen)` collapses retried bucket rows on background merge. An event that lands later than the window is never read.
 
 **Use a Go worker, not an MV, when** the work has external side effects (NATS publish, API calls, Postgres writes; e.g. the campaign scheduler at `internal/app/workers/scheduler/scheduler.go`), needs multi-step orchestration, or reads from non-CH sources.
 
@@ -92,4 +120,4 @@ New MVs go in `schema/clickhouse/migrations/` as goose migrations; pair the roll
 - Use `RawCond(...)` only for expression-level fragments that are awkward to model otherwise (for example `occur_time >= now() - INTERVAL 30 DAY` or `IN ?` tuple bindings). Keep full query structure (`SELECT/FROM/WHERE/GROUP/ORDER/LIMIT`) in the builder.
 - For property-values query helpers, query builder methods now return build errors; callers must propagate those errors instead of relying on raw-SQL fallbacks.
 - **Top-k crash on mixed fixed-length sort keys (CH 26.5+).** A wide-table `ORDER BY <DateTime64> DESC, <UUID> DESC LIMIT n` crashes with `TYPE_MISMATCH` in `__topKFilter` (the events pagination shape: `occur_time` + `event_id`), but only when lazy materialization defers wide `Map(Variant)`/`JSON` columns past the `LIMIT`. Call `Query.DisableTopKDynamicFiltering()` on such queries (see `GetEventExplorer`, `GetActivityFeed`). A sort key containing a variable-length column (`String`) is auto-exempt by ClickHouse; profiles pagination (an epoch-millis `Int64` + `id String`) needs no opt-out (verified on 26.5.1 with `create_time` + `id String`; the `String` is what exempts it). Remove the opt-out once upstream fixes the mis-typing.
-- **A `time.Time` bound to `?` is formatted to whole seconds.** clickhouse-go's client-side bind formats every positional time argument at second precision (`format(tz, Seconds, v)`), so a comparison against a `DateTime64(3)` column loses the milliseconds. That is harmless for a range boundary on a whole second, but wrong for a keyset seek. Seeking from the start of the boundary row's second skips every row after it in the same second. Order and seek on `toUnixTimestamp64Milli(col)` against an `int64` instead, as `GetProfileSessions` and profiles `List` do, or bind the `int64` and convert the bound value, as `applyCommonEventFilters` (`GetEventExplorer`, `GetActivityFeed`) does with `occur_time < fromUnixTimestamp64Milli(toInt64(?))`. Converting the value leaves the column bare, so the table key still prunes the seek. `TestEventPaging_WithinOneSecond` pages events from one second, one at a time, in both directions.
+- **A `time.Time` bound to `?` is formatted to whole seconds.** clickhouse-go's client-side bind formats every positional time argument at second precision (`format(tz, Seconds, v)`), so a comparison against a `DateTime64(3)` column loses the milliseconds. The bound is also a `DateTime`. Compared strictly (`<` or `>`) with one, ClickHouse 26.5's min-max index skips a part whose rows all fall in the boundary second, until that part merges. Range reads accept that, since it costs at most the boundary second. Retention's events cut binds `toDateTime64(?, 3)` instead. The lost milliseconds still break a keyset seek. Seeking from the start of the boundary row's second skips every row after it in the same second. Order and seek on `toUnixTimestamp64Milli(col)` against an `int64` instead, as `GetProfileSessions` and profiles `List` do, or bind the `int64` and convert the bound value, as `applyCommonEventFilters` (`GetEventExplorer`, `GetActivityFeed`) does with `occur_time < fromUnixTimestamp64Milli(toInt64(?))`. Converting the value leaves the column bare, so the table key still prunes the seek. `TestEventPaging_WithinOneSecond` pages events from one second, one at a time, in both directions.

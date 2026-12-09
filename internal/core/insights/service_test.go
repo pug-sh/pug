@@ -2,6 +2,10 @@ package insights_test
 
 import (
 	"context"
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -518,26 +522,6 @@ func seedServiceEvents(t *testing.T, ctx context.Context, ch *testutil.TestClick
 	if err := batch.Send(); err != nil {
 		t.Fatalf("send event batch: %v", err)
 	}
-
-	bucketTime := now
-	for _, e := range events {
-		for key, v := range e.auto {
-			if err := ch.Conn.Exec(ctx,
-				`INSERT INTO property_keys_event_buckets (project_id, map_type, kind, bucket_time, key, value_type, event_count, last_seen) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-				projectID, "auto", e.kind, bucketTime, key, v.Type(), uint64(1), now,
-			); err != nil {
-				t.Fatalf("insert auto property key bucket: %v", err)
-			}
-		}
-		for key, v := range e.custom {
-			if err := ch.Conn.Exec(ctx,
-				`INSERT INTO property_keys_event_buckets (project_id, map_type, kind, bucket_time, key, value_type, event_count, last_seen) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-				projectID, "custom", e.kind, bucketTime, key, v.Type(), uint64(1), now,
-			); err != nil {
-				t.Fatalf("insert custom property key bucket: %v", err)
-			}
-		}
-	}
 }
 
 // TestProfilePropertyKeysMV_TypeInference covers the refreshable MV
@@ -659,6 +643,72 @@ func TestProfilePropertyKeysMV_EmptyPropertiesYieldNoRows(t *testing.T) {
 	}
 	if count != 0 {
 		t.Errorf("got %d MV rows for empty-properties profile, want 0", count)
+	}
+}
+
+// A key is listed once its event lands, however late, with the type it was first seen with.
+func TestEventPropertyKeysOnInsert(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+
+	ctx := context.Background()
+	ch := testutil.SetupClickHouse(t)
+	projectID := xid.New().String()
+
+	row := func(ago time.Duration, auto, custom string) string {
+		return fmt.Sprintf("(generateUUIDv4(), '%s', 'u1', 'page_view', generateUUIDv4(), now64(3) - toIntervalSecond(%d), %s, %s)",
+			projectID, int(ago.Seconds()), auto, custom)
+	}
+	insert := func(rows ...string) {
+		t.Helper()
+		if err := ch.Conn.Exec(ctx,
+			"INSERT INTO events (event_id, project_id, distinct_id, kind, session_id, occur_time, auto_properties, custom_properties) VALUES "+strings.Join(rows, ", "),
+		); err != nil {
+			t.Fatalf("insert events: %v", err)
+		}
+	}
+	insert(row(30*time.Minute, "map('$lib', 'web')", "map()"), row(30*time.Minute, "map()", "map('late', 'x')"),
+		row(60*24*time.Hour, "map()", "map('old', 'x')"))
+	insert(row(10*time.Minute, "map()", "map('amount', toInt64(6))"))
+	insert(row(30*time.Minute, "map()", "map('amount', 'five')"))
+	// The earliest Int64 arrives last and shares a block with a later one, so it
+	// sets the type only if both the view and the merge keep the min.
+	insert(row(50*time.Minute, "map()", "map('amount', toInt64(5))"), row(5*time.Minute, "map()", "map('amount', toInt64(7))"))
+	// Reads aggregate unmerged rows themselves, so only a merge tests the table's own functions.
+	if err := ch.Conn.Exec(ctx, "OPTIMIZE TABLE property_keys_event_monthly FINAL"); err != nil {
+		t.Fatalf("optimize: %v", err)
+	}
+
+	listed := func(build func(projectID, eventKind string) (string, []any, error)) map[string]insights.AggregateKeyMeta {
+		t.Helper()
+		query, args, err := build(projectID, "")
+		if err != nil {
+			t.Fatalf("build: %v", err)
+		}
+		keys, err := insights.NewExecutor(ch.Conn).QueryAggregateKeys(ctx, projectID, query, args)
+		if err != nil {
+			t.Fatalf("QueryAggregateKeys: %v", err)
+		}
+		out := map[string]insights.AggregateKeyMeta{}
+		for _, k := range keys {
+			out[k.Key+"/"+k.ValueType] = k
+		}
+		return out
+	}
+	custom := listed(insights.BuildCustomPropertyKeysQuery)
+	if got, want := slices.Sorted(maps.Keys(custom)), []string{"amount/Int64", "late/String", "old/String"}; !slices.Equal(got, want) {
+		t.Errorf("custom keys = %v, want %v", got, want)
+	}
+	if got, want := slices.Sorted(maps.Keys(listed(insights.BuildAutoPropertyKeysQuery))), []string{"$lib/String"}; !slices.Equal(got, want) {
+		t.Errorf("auto keys = %v, want %v", got, want)
+	}
+	amount := custom["amount/Int64"]
+	if amount.Count != 4 {
+		t.Errorf("amount count = %d, want 4", amount.Count)
+	}
+	if ago := time.Since(amount.LastSeen); ago < 4*time.Minute || ago > 6*time.Minute {
+		t.Errorf("amount last seen %v ago, want about 5m", ago)
 	}
 }
 
