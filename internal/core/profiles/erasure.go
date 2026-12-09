@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -924,7 +926,7 @@ func (s *Service) hardDeletePostgres(ctx context.Context, projectID, profileID s
 // table with a distinct_id column, and the deletes run from these lists.
 var (
 	erasedByDistinctID = []string{"events", "distinct_id_activity_states"}
-	erasedBySession    = []string{"recording_chunks", "recording_sessions"}
+	erasedBySession    = recordings.SessionTables
 )
 
 // eraseExempt are the other tables with a distinct_id column, each with why an
@@ -947,19 +949,66 @@ var ErrNoRecordingStore = errors.New("profiles: the subject has session recordin
 
 // eraseRecordings deletes the subject's session replay recordings: every session
 // any of distinctIDs recorded in, whole, since any of its chunks can show them.
-// Objects go before rows, so a retry after a failed row delete still finds the
-// sessions through their rows. Without file storage it deletes nothing and
-// returns ErrNoRecordingStore.
+// It finds them through their index rows and, for chunks stored but not yet
+// indexed, through the subject's events: a recording's session_id is the one its
+// events carry. Objects go before rows, so a retry after a failed row delete
+// still finds the sessions through their rows. Without file storage it deletes
+// nothing, and returns ErrNoRecordingStore when an index row shows objects.
 func (s *Service) eraseRecordings(ctx context.Context, projectID string, distinctIDs []string) error {
-	type session struct {
-		day time.Time
-		id  string
+	indexed, err := s.indexedSessions(ctx, projectID, distinctIDs)
+	if err != nil {
+		return s.recordEraseError(ctx, "read recorded sessions", projectID, err)
 	}
-	var sessions []session
+	if s.recordings == nil {
+		// A session seen only in events may never have recorded, and without
+		// storage nothing was stored since; only an index row proves objects.
+		if len(indexed) == 0 {
+			return nil
+		}
+		return s.recordEraseError(ctx, "erase recordings", projectID, ErrNoRecordingStore)
+	}
+	unindexed, err := s.eventSessions(ctx, projectID, distinctIDs)
+	if err != nil {
+		return s.recordEraseError(ctx, "read event sessions", projectID, err)
+	}
+
+	for id, day := range indexed {
+		if err := s.deleteRecordingObjects(ctx, projectID, id, day); err != nil {
+			return err
+		}
+	}
+	for id, days := range unindexed {
+		if _, ok := indexed[id]; ok {
+			continue
+		}
+		for _, day := range days {
+			if err := s.deleteRecordingObjects(ctx, projectID, id, day); err != nil {
+				return err
+			}
+		}
+	}
+	if len(indexed) == 0 {
+		return nil
+	}
+	ids := slices.Collect(maps.Keys(indexed))
+	for _, table := range erasedBySession {
+		if err := s.eraseByBatch(ctx, "erase "+table, projectID, ids, func(in string) string {
+			return "ALTER TABLE " + table + " DELETE WHERE project_id = ? AND toString(session_id) IN " + in
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// indexedSessions maps each session any of distinctIDs has an index row in to its
+// start day, which its objects are under.
+func (s *Service) indexedSessions(ctx context.Context, projectID string, distinctIDs []string) (map[string]time.Time, error) {
+	out := map[string]time.Time{}
 	err := forEachBatch(distinctIDs, func(batch []string) error {
 		in, args := chInClause(batch)
 		rows, err := s.ch.Query(ctx, `
-			SELECT DISTINCT session_day, toString(session_id)
+			SELECT DISTINCT toString(session_id), session_day
 			FROM recording_chunks FINAL
 			WHERE project_id = ? AND distinct_id IN `+in, append([]any{projectID}, args...)...)
 		if err != nil {
@@ -967,41 +1016,64 @@ func (s *Service) eraseRecordings(ctx context.Context, projectID string, distinc
 		}
 		defer func() { _ = rows.Close() }()
 		for rows.Next() {
-			var ss session
-			if err := rows.Scan(&ss.day, &ss.id); err != nil {
+			var (
+				id  string
+				day time.Time
+			)
+			if err := rows.Scan(&id, &day); err != nil {
 				return err
 			}
-			sessions = append(sessions, ss)
+			out[id] = day
 		}
 		return rows.Err()
 	})
-	if err != nil {
-		return s.recordEraseError(ctx, "read recorded sessions", projectID, err)
-	}
-	if len(sessions) == 0 {
-		return nil
-	}
-	if s.recordings == nil {
-		return s.recordEraseError(ctx, "erase recordings", projectID, ErrNoRecordingStore)
-	}
+	return out, err
+}
 
-	ids := make([]string, 0, len(sessions))
-	for _, ss := range sessions {
-		prefix, err := s3store.SessionPrefix(ss.day, projectID, ss.id)
+// eventSessions maps each session any of distinctIDs has events in, recently
+// enough that its recording could still be kept, to the UTC days its objects may
+// be under. The times are read as epoch milliseconds, so the ClickHouse server's
+// zone can't move a day.
+func (s *Service) eventSessions(ctx context.Context, projectID string, distinctIDs []string) (map[string][]time.Time, error) {
+	// A day of slack past the retention cutoff: a session starts before its events.
+	since := time.Now().Add(-recordings.Kept - 24*time.Hour).UnixMilli()
+	out := map[string][]time.Time{}
+	err := forEachBatch(distinctIDs, func(batch []string) error {
+		in, args := chInClause(batch)
+		rows, err := s.ch.Query(ctx, `
+			SELECT toString(session_id), toUnixTimestamp64Milli(min(occur_time)), toUnixTimestamp64Milli(max(occur_time))
+			FROM events
+			WHERE project_id = ? AND toUnixTimestamp64Milli(occur_time) >= ?
+				AND session_id != toUUID('00000000-0000-0000-0000-000000000000')
+				AND distinct_id IN `+in+`
+			GROUP BY session_id`, append([]any{projectID, since}, args...)...)
 		if err != nil {
-			return s.recordEraseError(ctx, "name recording objects", projectID, err)
-		}
-		if _, err := s.recordings.DeletePrefix(ctx, prefix); err != nil {
-			return s.recordEraseError(ctx, "delete recording objects", projectID, err)
-		}
-		ids = append(ids, ss.id)
-	}
-	for _, table := range erasedBySession {
-		if err := s.eraseByBatch(ctx, "erase "+table, projectID, ids, func(in string) string {
-			return "ALTER TABLE " + table + " DELETE WHERE project_id = ? AND toString(session_id) IN " + in
-		}); err != nil {
 			return err
 		}
+		defer func() { _ = rows.Close() }()
+		for rows.Next() {
+			var (
+				id          string
+				first, last int64
+			)
+			if err := rows.Scan(&id, &first, &last); err != nil {
+				return err
+			}
+			out[id] = recordings.SessionSearchDays(time.UnixMilli(first), time.UnixMilli(last))
+		}
+		return rows.Err()
+	})
+	return out, err
+}
+
+// deleteRecordingObjects deletes a session's objects under one start day.
+func (s *Service) deleteRecordingObjects(ctx context.Context, projectID, sessionID string, day time.Time) error {
+	prefix, err := s3store.SessionPrefix(day, projectID, sessionID)
+	if err != nil {
+		return s.recordEraseError(ctx, "name recording objects", projectID, err)
+	}
+	if _, err := s.recordings.DeletePrefix(ctx, prefix); err != nil {
+		return s.recordEraseError(ctx, "delete recording objects", projectID, err)
 	}
 	return nil
 }

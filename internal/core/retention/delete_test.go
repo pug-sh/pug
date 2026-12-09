@@ -10,6 +10,7 @@ import (
 	"github.com/rs/xid"
 
 	chq "github.com/pug-sh/pug/internal/core/clickhouse"
+	"github.com/pug-sh/pug/internal/core/recordings"
 	"github.com/pug-sh/pug/internal/testutil"
 )
 
@@ -75,7 +76,7 @@ func TestTablesCoverEveryEventTable(t *testing.T) {
 	for _, tb := range tables {
 		got = append(got, tb.name)
 	}
-	got = append(got, recordingTables...)
+	got = append(got, recordings.SessionTables...)
 	slices.Sort(got)
 	var want []string
 	if err := ch.Conn.QueryRow(t.Context(), `

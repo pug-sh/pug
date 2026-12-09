@@ -291,3 +291,77 @@ func TestErasureLeavesAnotherProjectsSameIDs(t *testing.T) {
 		}
 	}
 }
+
+// A chunk stored but not yet indexed (its index record still queued, or dead
+// lettered) has no row to lead to it, so the erasure finds its session through
+// the subject's events instead. The session started on an earlier UTC day than
+// its first event, as Upload allows, and its object goes all the same; another
+// person's unindexed session stays.
+func TestErasureDeletesUnindexedRecordingObjects(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	ctx := context.Background()
+	pg := testutil.SetupPostgres(t)
+	ch := testutil.SetupClickHouse(t)
+	store := testutil.SetupS3(t).Store
+	natsClient := newNATS(t)
+	projectID := seedProject(t, ctx, pg)
+	firstEvent := time.Now().UTC().Truncate(24 * time.Hour).Add(-24*time.Hour + 30*time.Minute)
+	sessionStart := firstEvent.Add(-time.Hour) // the UTC day before the first event
+
+	const subject, otherID = "rec-unindexed@example.com", "someone-else"
+	keys := map[string]string{}
+	for _, id := range []string{subject, otherID} {
+		session, stream := uuid.NewString(), uuid.NewString()
+		for _, at := range []time.Time{firstEvent, firstEvent.Add(20 * time.Minute)} {
+			testutil.InsertEvent(ctx, t, ch.Conn, uuid.NewString(), projectID, id, "page_view", session,
+				map[string]string{}, map[string]string{}, at)
+		}
+		keys[id] = recordings.ChunkKey(sessionStart, projectID, session, stream, 0)
+		if err := store.Put(ctx, keys[id], []byte("chunk")); err != nil {
+			t.Fatalf("put chunk: %v", err)
+		}
+	}
+
+	svc := profiles.NewService(pg.PgW, ch.Conn, natsClient).WithRecordings(store)
+	requestID, _, err := svc.RequestErasureByExternalID(ctx, projectID, subject, "")
+	if err != nil {
+		t.Fatalf("RequestErasureByExternalID: %v", err)
+	}
+	if err := svc.ExecuteErasure(ctx, projectID, requestID); err != nil {
+		t.Fatalf("ExecuteErasure: %v", err)
+	}
+	if _, err := store.Get(ctx, keys[subject]); !errors.Is(err, s3store.ErrNotFound) {
+		t.Errorf("the subject's unindexed chunk: Get err = %v, want ErrNotFound", err)
+	}
+	if _, err := store.Get(ctx, keys[otherID]); err != nil {
+		t.Errorf("another person's unindexed chunk: %v, want kept", err)
+	}
+}
+
+// A subject whose sessions show only in their events may never have recorded, so
+// a deployment without file storage still completes their erasure.
+func TestErasureWithoutFileStorageCompletesForEventSessions(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	ctx := context.Background()
+	pg := testutil.SetupPostgres(t)
+	ch := testutil.SetupClickHouse(t)
+	natsClient := newNATS(t)
+	projectID := seedProject(t, ctx, pg)
+
+	const subject = "rec-events-only@example.com"
+	testutil.InsertEvent(ctx, t, ch.Conn, uuid.NewString(), projectID, subject, "page_view", uuid.NewString(),
+		map[string]string{}, map[string]string{}, time.Now().UTC())
+
+	bare := profiles.NewService(pg.PgW, ch.Conn, natsClient)
+	requestID, _, err := bare.RequestErasureByExternalID(ctx, projectID, subject, "")
+	if err != nil {
+		t.Fatalf("RequestErasureByExternalID: %v", err)
+	}
+	if err := bare.ExecuteErasure(ctx, projectID, requestID); err != nil {
+		t.Fatalf("ExecuteErasure without file storage: %v", err)
+	}
+}

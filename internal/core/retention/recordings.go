@@ -13,17 +13,10 @@ import (
 	"github.com/pug-sh/pug/internal/deps/s3store"
 )
 
-// recordingTables are session replay's ClickHouse tables, partitioned by the day a
-// session started (toYYYYMMDD(session_day)).
-var recordingTables = []string{"recording_chunks", "recording_sessions"}
-
-// recordingsKept is how long recordings are kept, on every deployment.
-const recordingsKept = 30 * 24 * time.Hour
-
 // recordingsCutoff is the first session day kept at now: the UTC date of now less
 // 30 days.
 func recordingsCutoff(now time.Time) time.Time {
-	at := now.Add(-recordingsKept).UTC()
+	at := now.Add(-recordings.Kept).UTC()
 	return time.Date(at.Year(), at.Month(), at.Day(), 0, 0, 0, 0, time.UTC)
 }
 
@@ -38,7 +31,7 @@ var partitionID = regexp.MustCompile(`^[0-9]{8}$`)
 // skips the objects.
 func DeleteRecordingsBefore(ctx context.Context, ch driver.Conn, store recordings.Store, cutoff time.Time) error {
 	before := cutoff.UTC().Format("20060102")
-	for _, table := range recordingTables {
+	for _, table := range recordings.SessionTables {
 		var ids []string
 		if err := ch.QueryRow(ctx, `
 			SELECT arraySort(groupUniqArray(partition_id)) FROM system.parts
