@@ -746,7 +746,10 @@ func TestVerifyTraitValues(t *testing.T) {
 					post(batchIdentify, `{"identifies":[{"externalId":"run-u1","traits":`+tc.traits+`}]}`, `{"accepted":1}`)},
 				api: &fakeAPI{events: []*activityv1.ActivityEvent{stored(id1, "page_view", "run-u1", occur, nil)},
 					profiles: map[string]*profilesv1.Profile{"run-u1": profile("run-u1", tc.stored)}},
-				timeout: 100 * time.Millisecond,
+				// A profile that reads otherwise waits the whole limit out; one that reads as sent ends
+				// the read-back at once. The limit covers the first read too, which a loaded runner
+				// under -race has taken over 100ms to answer.
+				timeout: time.Second,
 			}.run(t)
 			if tc.ok {
 				wantPassed(t, rep)
