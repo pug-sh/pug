@@ -175,7 +175,7 @@ func (s *Server) UploadRecordingChunk(
 		OrgID:       p.OrgID,
 		SessionID:   msg.GetSessionId(),
 		StreamID:    msg.GetStreamId(),
-		Seq:         uint32(msg.GetSeq()), // validated 0..100000
+		Seq:         uint32(msg.GetSequenceNumber()), // validated 0..100000
 		Span:        msg.GetLastEventTime().AsTime().Sub(first),
 		MinDuration: d.Settings.MinDuration,
 		ProjectCap:  d.Settings.ProjectCap,
@@ -199,7 +199,7 @@ func (s *Server) UploadRecordingChunk(
 		counted = &count
 	}
 
-	key := corerecordings.ChunkKey(msg.GetSessionStartTime().AsTime(), p.ID, msg.GetSessionId(), msg.GetStreamId(), uint32(msg.GetSeq()))
+	key := corerecordings.ChunkKey(msg.GetSessionStartTime().AsTime(), p.ID, msg.GetSessionId(), msg.GetStreamId(), uint32(msg.GetSequenceNumber()))
 	if err := s.store.Put(ctx, key, data); err != nil {
 		s.giveBack(ctx, p.ID, reserved, counted)
 		return nil, fault(ctx, "failed to store a recording chunk", err, p.ID, connect.CodeUnavailable)
@@ -209,7 +209,7 @@ func (s *Server) UploadRecordingChunk(
 		OrgId:            proto.String(p.OrgID),
 		SessionId:        proto.String(msg.GetSessionId()),
 		StreamId:         proto.String(msg.GetStreamId()),
-		Seq:              proto.Int32(msg.GetSeq()),
+		SequenceNumber:   proto.Int32(msg.GetSequenceNumber()),
 		DistinctId:       proto.String(msg.GetDistinctId()),
 		SessionStartTime: msg.GetSessionStartTime(),
 		StreamStartTime:  msg.GetStreamStartTime(),

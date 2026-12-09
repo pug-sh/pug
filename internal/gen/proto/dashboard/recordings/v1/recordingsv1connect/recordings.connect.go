@@ -59,7 +59,7 @@ type RecordingsServiceClient interface {
 	ListRecordings(context.Context, *connect.Request[v1.ListRecordingsRequest]) (*connect.Response[v1.ListRecordingsResponse], error)
 	// One session's recording: its streams, the page loads in every tab.
 	GetRecording(context.Context, *connect.Request[v1.GetRecordingRequest]) (*connect.Response[v1.GetRecordingResponse], error)
-	// A stream's chunks, as stored, in seq order, at most 4 MiB per page.
+	// A stream's chunks, as stored, in sequence number order, at most 4 MiB per page.
 	ListRecordingChunks(context.Context, *connect.Request[v1.ListRecordingChunksRequest]) (*connect.Response[v1.ListRecordingChunksResponse], error)
 	// How many of the last 30 days' sessions could have been recorded.
 	EstimateRecordings(context.Context, *connect.Request[v1.EstimateRecordingsRequest]) (*connect.Response[v1.EstimateRecordingsResponse], error)
@@ -153,7 +153,7 @@ type RecordingsServiceHandler interface {
 	ListRecordings(context.Context, *connect.Request[v1.ListRecordingsRequest]) (*connect.Response[v1.ListRecordingsResponse], error)
 	// One session's recording: its streams, the page loads in every tab.
 	GetRecording(context.Context, *connect.Request[v1.GetRecordingRequest]) (*connect.Response[v1.GetRecordingResponse], error)
-	// A stream's chunks, as stored, in seq order, at most 4 MiB per page.
+	// A stream's chunks, as stored, in sequence number order, at most 4 MiB per page.
 	ListRecordingChunks(context.Context, *connect.Request[v1.ListRecordingChunksRequest]) (*connect.Response[v1.ListRecordingChunksResponse], error)
 	// How many of the last 30 days' sessions could have been recorded.
 	EstimateRecordings(context.Context, *connect.Request[v1.EstimateRecordingsRequest]) (*connect.Response[v1.EstimateRecordingsResponse], error)

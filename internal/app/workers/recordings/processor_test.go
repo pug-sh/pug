@@ -30,7 +30,7 @@ func indexedChunk() *workerrecordingsv1.ChunkIndexed {
 		OrgId:            proto.String("org1"),
 		SessionId:        proto.String(sessionID),
 		StreamId:         proto.String(uuid.NewSHA1(uuid.NameSpaceOID, []byte("t1")).String()),
-		Seq:              proto.Int32(0),
+		SequenceNumber:   proto.Int32(0),
 		DistinctId:       proto.String("user-1"),
 		SessionStartTime: timestamppb.New(start.In(time.FixedZone("IST", 5*3600+1800))),
 		StreamStartTime:  timestamppb.New(start),
@@ -129,7 +129,7 @@ func TestProcessMessageMissingAFieldIsPermanent(t *testing.T) {
 		{"last_event_time", (*workerrecordingsv1.ChunkIndexed).ClearLastEventTime},
 		{"receive_time", (*workerrecordingsv1.ChunkIndexed).ClearReceiveTime},
 		// The wire's int32s can be negative where the table's UInt32s can't.
-		{"negative seq", func(r *workerrecordingsv1.ChunkIndexed) { r.SetSeq(-1) }},
+		{"negative sequence number", func(r *workerrecordingsv1.ChunkIndexed) { r.SetSequenceNumber(-1) }},
 		{"negative rage_click_count", func(r *workerrecordingsv1.ChunkIndexed) { r.SetRageClickCount(-1) }},
 		{"negative dead_click_count", func(r *workerrecordingsv1.ChunkIndexed) { r.SetDeadClickCount(-1) }},
 		{"negative size_bytes", func(r *workerrecordingsv1.ChunkIndexed) { r.SetSizeBytes(-1) }},

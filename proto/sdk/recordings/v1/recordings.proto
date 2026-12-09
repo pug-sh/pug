@@ -61,7 +61,7 @@ export message UploadRecordingChunkRequest {
     (buf.validate.field).string.uuid = true
   ];
   // The chunk's number within its stream, from 0.
-  int32 seq = 3 [(buf.validate.field).int32 = {
+  int32 sequence_number = 3 [(buf.validate.field).int32 = {
     gte: 0
     lte: 100000
   }];

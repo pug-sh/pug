@@ -266,7 +266,7 @@ type UploadRecordingChunkRequest struct {
 	state                       protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_SessionId        *string                `protobuf:"bytes,1,opt,name=session_id,json=sessionId"`
 	xxx_hidden_StreamId         *string                `protobuf:"bytes,2,opt,name=stream_id,json=streamId"`
-	xxx_hidden_Seq              int32                  `protobuf:"varint,3,opt,name=seq"`
+	xxx_hidden_SequenceNumber   int32                  `protobuf:"varint,3,opt,name=sequence_number,json=sequenceNumber"`
 	xxx_hidden_DistinctId       *string                `protobuf:"bytes,4,opt,name=distinct_id,json=distinctId"`
 	xxx_hidden_SessionStartTime *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=session_start_time,json=sessionStartTime"`
 	xxx_hidden_StreamStartTime  *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=stream_start_time,json=streamStartTime"`
@@ -330,9 +330,9 @@ func (x *UploadRecordingChunkRequest) GetStreamId() string {
 	return ""
 }
 
-func (x *UploadRecordingChunkRequest) GetSeq() int32 {
+func (x *UploadRecordingChunkRequest) GetSequenceNumber() int32 {
 	if x != nil {
-		return x.xxx_hidden_Seq
+		return x.xxx_hidden_SequenceNumber
 	}
 	return 0
 }
@@ -444,8 +444,8 @@ func (x *UploadRecordingChunkRequest) SetStreamId(v string) {
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 15)
 }
 
-func (x *UploadRecordingChunkRequest) SetSeq(v int32) {
-	x.xxx_hidden_Seq = v
+func (x *UploadRecordingChunkRequest) SetSequenceNumber(v int32) {
+	x.xxx_hidden_SequenceNumber = v
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 15)
 }
 
@@ -522,7 +522,7 @@ func (x *UploadRecordingChunkRequest) HasStreamId() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
 }
 
-func (x *UploadRecordingChunkRequest) HasSeq() bool {
+func (x *UploadRecordingChunkRequest) HasSequenceNumber() bool {
 	if x == nil {
 		return false
 	}
@@ -623,9 +623,9 @@ func (x *UploadRecordingChunkRequest) ClearStreamId() {
 	x.xxx_hidden_StreamId = nil
 }
 
-func (x *UploadRecordingChunkRequest) ClearSeq() {
+func (x *UploadRecordingChunkRequest) ClearSequenceNumber() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
-	x.xxx_hidden_Seq = 0
+	x.xxx_hidden_SequenceNumber = 0
 }
 
 func (x *UploadRecordingChunkRequest) ClearDistinctId() {
@@ -691,8 +691,8 @@ type UploadRecordingChunkRequest_builder struct {
 	// One page load in one tab.
 	StreamId *string
 	// The chunk's number within its stream, from 0.
-	Seq        *int32
-	DistinctId *string
+	SequenceNumber *int32
+	DistinctId     *string
 	// When the session started, as every tab of it reports. Its UTC day files the
 	// session in storage, so a session that crosses midnight stays whole.
 	SessionStartTime *timestamppb.Timestamp
@@ -723,9 +723,9 @@ func (b0 UploadRecordingChunkRequest_builder) Build() *UploadRecordingChunkReque
 		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 15)
 		x.xxx_hidden_StreamId = b.StreamId
 	}
-	if b.Seq != nil {
+	if b.SequenceNumber != nil {
 		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 15)
-		x.xxx_hidden_Seq = *b.Seq
+		x.xxx_hidden_SequenceNumber = *b.SequenceNumber
 	}
 	if b.DistinctId != nil {
 		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 15)
@@ -820,12 +820,12 @@ const file_sdk_recordings_v1_recordings_proto_rawDesc = "" +
 	"\x05share\x18\x02 \x01(\x01R\x05share\x12&\n" +
 	"\x0fmin_duration_ms\x18\x03 \x01(\x05R\rminDurationMs\x128\n" +
 	"\btriggers\x18\x04 \x01(\v2\x1c.common.v1.RecordingTriggersR\btriggers\x12\"\n" +
-	"\rmask_all_text\x18\x05 \x01(\bR\vmaskAllTextX\x02\"\xe4\v\n" +
+	"\rmask_all_text\x18\x05 \x01(\bR\vmaskAllTextX\x02\"\xfb\v\n" +
 	"\x1bUploadRecordingChunkRequest\x12*\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tB\v\xbaH\b\xc8\x01\x01r\x03\xb0\x01\x01R\tsessionId\x12(\n" +
-	"\tstream_id\x18\x02 \x01(\tB\v\xbaH\b\xc8\x01\x01r\x03\xb0\x01\x01R\bstreamId\x12\x1d\n" +
-	"\x03seq\x18\x03 \x01(\x05B\v\xbaH\b\x1a\x06\x18\xa0\x8d\x06(\x00R\x03seq\x12\xe8\x02\n" +
+	"\tstream_id\x18\x02 \x01(\tB\v\xbaH\b\xc8\x01\x01r\x03\xb0\x01\x01R\bstreamId\x124\n" +
+	"\x0fsequence_number\x18\x03 \x01(\x05B\v\xbaH\b\x1a\x06\x18\xa0\x8d\x06(\x00R\x0esequenceNumber\x12\xe8\x02\n" +
 	"\vdistinct_id\x18\x04 \x01(\tB\xc6\x02\xbaH\xc2\x02\xba\x01\x98\x01\n" +
 	"2upload_recording_chunk.distinct_id_reserved_prefix\x12Adistinct_id must not start with the reserved 'cookieless-' prefix\x1a\x1f!this.startsWith('cookieless-')\xba\x01\x9a\x01\n" +
 	":upload_recording_chunk.distinct_id_reserved_crawler_prefix\x12>distinct_id must not start with the reserved 'crawler-' prefix\x1a\x1c!this.startsWith('crawler-')\xc8\x01\x01r\x03(\x80\x04R\n" +

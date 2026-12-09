@@ -59,7 +59,7 @@ func chunkRow(rec *workerrecordingsv1.ChunkIndexed) (corerecordings.ChunkRow, er
 		rec.GetFirstEventTime() == nil || rec.GetLastEventTime() == nil || rec.GetReceiveTime() == nil:
 		// A missing time would read as 1970.
 		return corerecordings.ChunkRow{}, errors.New("recording index record is missing a time")
-	case rec.GetSeq() < 0 || rec.GetRageClickCount() < 0 || rec.GetDeadClickCount() < 0 || rec.GetSizeBytes() < 0:
+	case rec.GetSequenceNumber() < 0 || rec.GetRageClickCount() < 0 || rec.GetDeadClickCount() < 0 || rec.GetSizeBytes() < 0:
 		// The table's columns are unsigned.
 		return corerecordings.ChunkRow{}, errors.New("recording index record has a negative seq, count or size")
 	}
@@ -78,7 +78,7 @@ func chunkRow(rec *workerrecordingsv1.ChunkIndexed) (corerecordings.ChunkRow, er
 		SessionDay:       time.Date(start.Year(), start.Month(), start.Day(), 0, 0, 0, 0, time.UTC),
 		SessionID:        rec.GetSessionId(),
 		StreamID:         rec.GetStreamId(),
-		Seq:              uint32(rec.GetSeq()),
+		Seq:              uint32(rec.GetSequenceNumber()),
 		DistinctID:       rec.GetDistinctId(),
 		SessionStartedAt: start,
 		StreamStartedAt:  rec.GetStreamStartTime().AsTime(),

@@ -13,12 +13,14 @@ import (
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/durationpb"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/pug-sh/pug/internal/app/server/rpc"
 	"github.com/pug-sh/pug/internal/apperr"
 	"github.com/pug-sh/pug/internal/cookieless"
 	"github.com/pug-sh/pug/internal/core/billing/entitlement"
 	corerecordings "github.com/pug-sh/pug/internal/core/recordings"
+	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	recordingsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/recordings/v1"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
 	"github.com/pug-sh/pug/internal/testutil"
@@ -173,6 +175,11 @@ func TestListRecordingsFilters(t *testing.T) {
 	if got, want := ids(f.list(t, recordingsv1.RecordingFilter_builder{DistinctId: proto.String("user-long")}.Build())), []string{uid("long")}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
+	// The window is half-open: a session starting at its end is left out.
+	window := commonv1.TimeRange_builder{From: timestamppb.New(at.Add(2 * time.Hour)), To: timestamppb.New(at.Add(3 * time.Hour))}.Build()
+	if got, want := ids(f.list(t, recordingsv1.RecordingFilter_builder{TimeRange: window}.Build())), []string{uid("long")}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("time range: got %v, want %v", got, want)
+	}
 }
 
 func TestListRecordingsPagesNewestFirst(t *testing.T) {
@@ -245,7 +252,7 @@ func TestGetRecordingStreamsOldestFirst(t *testing.T) {
 	if got, want := streams[0].GetChunkCount(), int32(2); !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
-	if got, want := streams[0].GetMaxSeq(), int32(1); !reflect.DeepEqual(got, want) {
+	if got, want := streams[0].GetMaxSequenceNumber(), int32(1); !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
 	if got, want := streams[0].GetPageUrl(), "https://shop.example/home"; !reflect.DeepEqual(got, want) {
@@ -506,7 +513,7 @@ func (f *fixture) chunkPages(t *testing.T, session, stream string, pageSize int3
 		}
 		var seqs []int32
 		for _, c := range resp.Msg.GetChunks() {
-			seqs = append(seqs, c.GetSeq())
+			seqs = append(seqs, c.GetSequenceNumber())
 		}
 		pages = append(pages, seqs)
 		if token = resp.Msg.GetNextPageToken(); token == "" {

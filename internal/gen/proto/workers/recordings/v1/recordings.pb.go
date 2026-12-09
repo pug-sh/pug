@@ -31,7 +31,7 @@ type ChunkIndexed struct {
 	xxx_hidden_OrgId            *string                `protobuf:"bytes,2,opt,name=org_id,json=orgId"`
 	xxx_hidden_SessionId        *string                `protobuf:"bytes,3,opt,name=session_id,json=sessionId"`
 	xxx_hidden_StreamId         *string                `protobuf:"bytes,4,opt,name=stream_id,json=streamId"`
-	xxx_hidden_Seq              int32                  `protobuf:"varint,5,opt,name=seq"`
+	xxx_hidden_SequenceNumber   int32                  `protobuf:"varint,5,opt,name=sequence_number,json=sequenceNumber"`
 	xxx_hidden_DistinctId       *string                `protobuf:"bytes,6,opt,name=distinct_id,json=distinctId"`
 	xxx_hidden_SessionStartTime *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=session_start_time,json=sessionStartTime"`
 	xxx_hidden_StreamStartTime  *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=stream_start_time,json=streamStartTime"`
@@ -118,9 +118,9 @@ func (x *ChunkIndexed) GetStreamId() string {
 	return ""
 }
 
-func (x *ChunkIndexed) GetSeq() int32 {
+func (x *ChunkIndexed) GetSequenceNumber() int32 {
 	if x != nil {
-		return x.xxx_hidden_Seq
+		return x.xxx_hidden_SequenceNumber
 	}
 	return 0
 }
@@ -263,8 +263,8 @@ func (x *ChunkIndexed) SetStreamId(v string) {
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 20)
 }
 
-func (x *ChunkIndexed) SetSeq(v int32) {
-	x.xxx_hidden_Seq = v
+func (x *ChunkIndexed) SetSequenceNumber(v int32) {
+	x.xxx_hidden_SequenceNumber = v
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 20)
 }
 
@@ -366,7 +366,7 @@ func (x *ChunkIndexed) HasStreamId() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
 }
 
-func (x *ChunkIndexed) HasSeq() bool {
+func (x *ChunkIndexed) HasSequenceNumber() bool {
 	if x == nil {
 		return false
 	}
@@ -498,9 +498,9 @@ func (x *ChunkIndexed) ClearStreamId() {
 	x.xxx_hidden_StreamId = nil
 }
 
-func (x *ChunkIndexed) ClearSeq() {
+func (x *ChunkIndexed) ClearSequenceNumber() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
-	x.xxx_hidden_Seq = 0
+	x.xxx_hidden_SequenceNumber = 0
 }
 
 func (x *ChunkIndexed) ClearDistinctId() {
@@ -580,7 +580,7 @@ type ChunkIndexed_builder struct {
 	OrgId            *string
 	SessionId        *string
 	StreamId         *string
-	Seq              *int32
+	SequenceNumber   *int32
 	DistinctId       *string
 	SessionStartTime *timestamppb.Timestamp
 	StreamStartTime  *timestamppb.Timestamp
@@ -621,9 +621,9 @@ func (b0 ChunkIndexed_builder) Build() *ChunkIndexed {
 		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 20)
 		x.xxx_hidden_StreamId = b.StreamId
 	}
-	if b.Seq != nil {
+	if b.SequenceNumber != nil {
 		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 20)
-		x.xxx_hidden_Seq = *b.Seq
+		x.xxx_hidden_SequenceNumber = *b.SequenceNumber
 	}
 	if b.DistinctId != nil {
 		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 20)
@@ -677,15 +677,15 @@ var File_workers_recordings_v1_recordings_proto protoreflect.FileDescriptor
 
 const file_workers_recordings_v1_recordings_proto_rawDesc = "" +
 	"\n" +
-	"&workers/recordings/v1/recordings.proto\x12\x15workers.recordings.v1\x1a\x19common/v1/recording.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xdc\x06\n" +
+	"&workers/recordings/v1/recordings.proto\x12\x15workers.recordings.v1\x1a\x19common/v1/recording.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xf3\x06\n" +
 	"\fChunkIndexed\x12\x1d\n" +
 	"\n" +
 	"project_id\x18\x01 \x01(\tR\tprojectId\x12\x15\n" +
 	"\x06org_id\x18\x02 \x01(\tR\x05orgId\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x03 \x01(\tR\tsessionId\x12\x1b\n" +
-	"\tstream_id\x18\x04 \x01(\tR\bstreamId\x12\x10\n" +
-	"\x03seq\x18\x05 \x01(\x05R\x03seq\x12\x1f\n" +
+	"\tstream_id\x18\x04 \x01(\tR\bstreamId\x12'\n" +
+	"\x0fsequence_number\x18\x05 \x01(\x05R\x0esequenceNumber\x12\x1f\n" +
 	"\vdistinct_id\x18\x06 \x01(\tR\n" +
 	"distinctId\x12H\n" +
 	"\x12session_start_time\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\x10sessionStartTime\x12F\n" +

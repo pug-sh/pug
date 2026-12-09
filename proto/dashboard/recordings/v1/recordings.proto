@@ -3,6 +3,7 @@ package dashboard.recordings.v1;
 
 import "buf/validate/validate.proto";
 import "common/v1/recording.proto";
+import "common/v1/time.proto";
 import "google/protobuf/duration.proto";
 import "google/protobuf/timestamp.proto";
 import option "google/protobuf/cpp_features.proto";
@@ -25,7 +26,7 @@ service RecordingsService {
   rpc ListRecordings(ListRecordingsRequest) returns (ListRecordingsResponse) {}
   // One session's recording: its streams, the page loads in every tab.
   rpc GetRecording(GetRecordingRequest) returns (GetRecordingResponse) {}
-  // A stream's chunks, as stored, in seq order, at most 4 MiB per page.
+  // A stream's chunks, as stored, in sequence number order, at most 4 MiB per page.
   rpc ListRecordingChunks(ListRecordingChunksRequest) returns (ListRecordingChunksResponse) {}
   // How many of the last 30 days' sessions could have been recorded.
   rpc EstimateRecordings(EstimateRecordingsRequest) returns (EstimateRecordingsResponse) {}
@@ -67,10 +68,10 @@ export message RecordingFilter {
   // Only sessions with a page whose URL contains this text.
   string page_contains = 4 [(buf.validate.field).string.max_len = 512];
   string distinct_id = 5 [(buf.validate.field).string.max_bytes = 512];
-  // Only sessions that started at or after this time.
-  google.protobuf.Timestamp start_time = 6;
-  // Only sessions that started before this time.
-  google.protobuf.Timestamp end_time = 7;
+  // Only sessions whose first recorded moment is in [from, to).
+  common.v1.TimeRange time_range = 6;
+  reserved 7;
+  reserved start_time, end_time;
   // Include sessions from datacenter networks, which are left out by default.
   bool include_bots = 8;
 }
@@ -122,7 +123,7 @@ export message RecordingStream {
   google.protobuf.Timestamp end_time = 3;
   string page_url = 4;
   int32 chunk_count = 5;
-  int32 max_seq = 6;
+  int32 max_sequence_number = 6;
   // The stream's chunks' size, compressed.
   int64 size_bytes = 7;
 }
@@ -154,7 +155,7 @@ export message ListRecordingChunksRequest {
 }
 
 export message RecordingChunk {
-  int32 seq = 1;
+  int32 sequence_number = 1;
   // The chunk as uploaded: a gzip-compressed JSON array of the recorder's events.
   bytes data = 2;
   google.protobuf.Timestamp first_event_time = 3;
@@ -162,7 +163,7 @@ export message RecordingChunk {
 }
 
 export message ListRecordingChunksResponse {
-  // In seq order. A seq with no stored chunk is skipped.
+  // In sequence number order. A number with no stored chunk is skipped.
   repeated RecordingChunk chunks = 1;
   // Empty when the stream has no more chunks.
   string next_page_token = 2;

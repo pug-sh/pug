@@ -20,7 +20,7 @@ export message ChunkIndexed {
   string org_id = 2;
   string session_id = 3;
   string stream_id = 4;
-  int32 seq = 5;
+  int32 sequence_number = 5;
   string distinct_id = 6;
   google.protobuf.Timestamp session_start_time = 7;
   google.protobuf.Timestamp stream_start_time = 8;

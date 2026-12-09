@@ -128,11 +128,8 @@ func (s *Server) ListRecordings(
 		DistinctID:   rf.GetDistinctId(),
 		IncludeBots:  rf.GetIncludeBots(),
 	}
-	if start := rf.GetStartTime(); start != nil {
-		f.From = start.AsTime()
-	}
-	if end := rf.GetEndTime(); end != nil {
-		f.To = end.AsTime()
+	if rf.HasTimeRange() {
+		f.From, f.To = rf.GetTimeRange().GetFrom().AsTime(), rf.GetTimeRange().GetTo().AsTime()
 	}
 	sessions, next, err := corerecordings.ListRecordings(ctx, s.ch, principal.Project.ID, f, pageSize, after)
 	if err != nil {
@@ -195,13 +192,13 @@ func (s *Server) GetRecording(
 	out := make([]*recordingsv1.RecordingStream, 0, len(streams))
 	for _, st := range streams {
 		out = append(out, recordingsv1.RecordingStream_builder{
-			StreamId:   new(st.StreamID),
-			StartTime:  timestamppb.New(st.StartedAt),
-			EndTime:    timestamppb.New(st.EndedAt),
-			PageUrl:    new(st.PageURL),
-			ChunkCount: new(int32(st.ChunkCount)),
-			MaxSeq:     new(int32(st.MaxSeq)),
-			SizeBytes:  new(st.Bytes),
+			StreamId:          new(st.StreamID),
+			StartTime:         timestamppb.New(st.StartedAt),
+			EndTime:           timestamppb.New(st.EndedAt),
+			PageUrl:           new(st.PageURL),
+			ChunkCount:        new(int32(st.ChunkCount)),
+			MaxSequenceNumber: new(int32(st.MaxSeq)),
+			SizeBytes:         new(st.Bytes),
 		}.Build())
 	}
 	return connect.NewResponse(recordingsv1.GetRecordingResponse_builder{Streams: out}.Build()), nil
@@ -270,7 +267,7 @@ func (s *Server) ListRecordingChunks(
 			return nil, internal(ctx, "fetch recording chunk", err, projectID)
 		}
 		chunks = append(chunks, recordingsv1.RecordingChunk_builder{
-			Seq:            new(int32(m.Seq)),
+			SequenceNumber: new(int32(m.Seq)),
 			Data:           data,
 			FirstEventTime: timestamppb.New(m.FirstEventAt),
 			LastEventTime:  timestamppb.New(m.LastEventAt),

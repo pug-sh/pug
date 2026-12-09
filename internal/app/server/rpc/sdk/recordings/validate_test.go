@@ -18,7 +18,7 @@ func validUpload() *sdkrecordingsv1.UploadRecordingChunkRequest {
 	return sdkrecordingsv1.UploadRecordingChunkRequest_builder{
 		SessionId:        proto.String("0193b1a2-7c3d-7e4f-8a5b-6c7d8e9f0a1b"),
 		StreamId:         proto.String("0193b1a2-7c3d-7e4f-8a5b-6c7d8e9f0a1c"),
-		Seq:              proto.Int32(0),
+		SequenceNumber:   proto.Int32(0),
 		DistinctId:       proto.String("user-1"),
 		SessionStartTime: timestamppb.New(now.Add(-time.Hour)),
 		StreamStartTime:  timestamppb.New(now.Add(-time.Hour)),
@@ -54,13 +54,13 @@ func TestUploadRecordingChunkRequestRules(t *testing.T) {
 		"platform unspecified": func(r *sdkrecordingsv1.UploadRecordingChunkRequest) {
 			r.SetPlatform(commonv1.RecordingPlatform_RECORDING_PLATFORM_UNSPECIFIED)
 		},
-		"reserved cookieless id": func(r *sdkrecordingsv1.UploadRecordingChunkRequest) { r.SetDistinctId("cookieless-abc") },
-		"reserved crawler id":    func(r *sdkrecordingsv1.UploadRecordingChunkRequest) { r.SetDistinctId("crawler-abc") },
-		"seq past 100000":        func(r *sdkrecordingsv1.UploadRecordingChunkRequest) { r.SetSeq(100001) },
-		"negative seq":           func(r *sdkrecordingsv1.UploadRecordingChunkRequest) { r.SetSeq(-1) },
-		"negative rage clicks":   func(r *sdkrecordingsv1.UploadRecordingChunkRequest) { r.SetRageClickCount(-1) },
-		"negative dead clicks":   func(r *sdkrecordingsv1.UploadRecordingChunkRequest) { r.SetDeadClickCount(-1) },
-		"rage clicks past 10000": func(r *sdkrecordingsv1.UploadRecordingChunkRequest) { r.SetRageClickCount(10001) },
+		"reserved cookieless id":      func(r *sdkrecordingsv1.UploadRecordingChunkRequest) { r.SetDistinctId("cookieless-abc") },
+		"reserved crawler id":         func(r *sdkrecordingsv1.UploadRecordingChunkRequest) { r.SetDistinctId("crawler-abc") },
+		"sequence number past 100000": func(r *sdkrecordingsv1.UploadRecordingChunkRequest) { r.SetSequenceNumber(100001) },
+		"negative sequence number":    func(r *sdkrecordingsv1.UploadRecordingChunkRequest) { r.SetSequenceNumber(-1) },
+		"negative rage clicks":        func(r *sdkrecordingsv1.UploadRecordingChunkRequest) { r.SetRageClickCount(-1) },
+		"negative dead clicks":        func(r *sdkrecordingsv1.UploadRecordingChunkRequest) { r.SetDeadClickCount(-1) },
+		"rage clicks past 10000":      func(r *sdkrecordingsv1.UploadRecordingChunkRequest) { r.SetRageClickCount(10001) },
 		"distinct id over 512 bytes": func(r *sdkrecordingsv1.UploadRecordingChunkRequest) {
 			r.SetDistinctId(strings.Repeat("a", 513))
 		},
@@ -88,7 +88,7 @@ func TestUploadRecordingChunkRequestLimitsAreInclusive(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	for name, mutate := range map[string]func(*sdkrecordingsv1.UploadRecordingChunkRequest){
-		"seq 100000":               func(r *sdkrecordingsv1.UploadRecordingChunkRequest) { r.SetSeq(100000) },
+		"sequence number 100000":   func(r *sdkrecordingsv1.UploadRecordingChunkRequest) { r.SetSequenceNumber(100000) },
 		"distinct id of 512 bytes": func(r *sdkrecordingsv1.UploadRecordingChunkRequest) { r.SetDistinctId(strings.Repeat("a", 512)) },
 		"page url of 2048 bytes":   func(r *sdkrecordingsv1.UploadRecordingChunkRequest) { r.SetPageUrl(strings.Repeat("a", 2048)) },
 		"chunk of 1 MiB":           func(r *sdkrecordingsv1.UploadRecordingChunkRequest) { r.SetData(make([]byte, 1048576)) },

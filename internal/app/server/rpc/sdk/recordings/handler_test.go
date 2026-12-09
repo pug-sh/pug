@@ -142,7 +142,7 @@ func (f *fixture) upload(session, stream string, seq uint32, span time.Duration)
 	req := connect.NewRequest(sdkrecordingsv1.UploadRecordingChunkRequest_builder{
 		SessionId:        proto.String(uid(session)),
 		StreamId:         proto.String(uid(stream)),
-		Seq:              proto.Int32(int32(seq)),
+		SequenceNumber:   proto.Int32(int32(seq)),
 		DistinctId:       proto.String("user-1"),
 		SessionStartTime: timestamppb.New(f.start),
 		StreamStartTime:  timestamppb.New(f.start),

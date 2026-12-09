@@ -23,7 +23,7 @@ func indexed(session, stream string, seq uint32, counted bool) *workerrecordings
 		OrgId:            proto.String("org1"),
 		SessionId:        proto.String(uid(session)),
 		StreamId:         proto.String(uid(stream)),
-		Seq:              proto.Int32(int32(seq)),
+		SequenceNumber:   proto.Int32(int32(seq)),
 		DistinctId:       proto.String("user-1"),
 		SessionStartTime: timestamppb.New(start),
 		StreamStartTime:  timestamppb.New(start),

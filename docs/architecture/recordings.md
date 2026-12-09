@@ -45,7 +45,7 @@ store either way.
   wire, where the dashboard API carries a `google.protobuf.Duration`.
 - **`UploadRecordingChunk`** stores one chunk, at most 1 MiB compressed (the request's `data`
   `max_len`). A stream is one page load in one tab and a session is all of a visitor's streams;
-  `seq` orders a stream's chunks. Session and stream ids are UUIDs, and the session must have
+  `sequence_number` (the `seq` column) orders a stream's chunks. Session and stream ids are UUIDs, and the session must have
   started within the last 48 hours by the server's clock (and less than 24 hours ahead of it), by
   `session_start_time`'s CEL rule. Device times are stored as sent. The handler checks, in order:
   1. **Eligibility**: the project's switch and the org's entitlement, which `Eligibility` caches
@@ -140,7 +140,7 @@ past the minimum, earlier chunks included; if none does, they go at retention. `
 - **`ListRecordings`**: counted sessions, newest first by first recorded moment, with filters and
   a keyset page token.
 - **`GetRecording`**: a session's streams.
-- **`ListRecordingChunks`**: a stream's chunks as stored, in seq order, paged by `page_size` (at
+- **`ListRecordingChunks`**: a stream's chunks as stored, in sequence number order, paged by `page_size` (at
   most and by default 1000, `maxChunkPageSize`) and at most 4 MiB a page (`maxChunksBytes`). The
   page token is bound to its session and stream, so another stream's is refused. It needs file
   storage, and answers `FAILED_PRECONDITION`, reason `RECORDING_STORAGE_NOT_CONFIGURED`, without
