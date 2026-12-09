@@ -125,7 +125,7 @@ func legacyDir(t *testing.T, root string) string {
 }
 
 // The runner reads the version history goose's global API wrote, as a database
-// it migrated through 017 holds, and applies only what is newer: 018 and 019,
+// it migrated through 017 holds, and applies only what is newer, 018 through 020,
 // once each, leaving every earlier row as it was. Misreading that history would
 // rerun old migrations on every such database at its next deploy. The migrate
 // job runs on every deploy, so a second run applies nothing.
@@ -176,7 +176,7 @@ func TestIntegration_UpgradesADatabaseTheGlobalAPIMigrated(t *testing.T) {
 		t.Fatalf("Up: %v", err)
 	}
 	after := versions(ctx, t, db)
-	checkVersions(t, after, 19)
+	checkVersions(t, after, 20)
 	if n := len(before); len(after) < n || !slices.Equal(after[:n], before) {
 		t.Errorf("the rows through %d changed:\nbefore %v\n after %v", legacyVersion, before, after)
 	}
