@@ -108,6 +108,9 @@ func replayCapture(t *testing.T, st *stack, dir string) ([]string, error) {
 			return nil, fmt.Errorf("%s %s, %s: %w", c.SDK, c.Version, where, err)
 		}
 	}
+	if out, err = r.expected(); err != nil {
+		return nil, err
+	}
 	for _, problem := range readback.Check(ctx, r.stores, out, r.run.Shift, readBackLimit) {
 		r.problem(problem)
 	}
@@ -167,12 +170,37 @@ func (r *replay) prepare(i int) (capture.Request, protoreflect.MethodDescriptor,
 	return req, m, nil
 }
 
+// expected is the capture's outcome as the replay sent it: each value hosted minted that a
+// request sent back is the candidate's in its place, so the stores are held to what the stack
+// was sent. A Timestamp stays as captured, since the read-back moves it itself.
+func (r *replay) expected() (expect.Outcome, error) {
+	if len(r.swap) == 0 {
+		return r.out, nil
+	}
+	c := *r.c
+	c.Exchanges = slices.Clone(r.c.Exchanges)
+	for i, ex := range c.Exchanges {
+		m, err := r.reg.Method(ex.Request.Path)
+		if err != nil {
+			continue
+		}
+		if c.Exchanges[i].Request, err = patch.Request(ex.Request, m, patch.Patches{Strings: r.swap}); err != nil {
+			return expect.Outcome{}, fmt.Errorf("exchange %d: %w", i, err)
+		}
+	}
+	return expect.FromCapture(&c, r.reg)
+}
+
 // settle waits, up to settleLimit, for the stores to show what the exchanges up to upTo wrote,
 // then refreshes the views a read answers from.
 func (r *replay) settle(ctx context.Context, upTo int) error {
+	out, err := r.expected()
+	if err != nil {
+		return err
+	}
 	deadline := time.Now().Add(settleLimit)
 	for {
-		ok, err := readback.Settled(ctx, r.stores, r.out, upTo)
+		ok, err := readback.Settled(ctx, r.stores, out, upTo)
 		if err != nil {
 			return fmt.Errorf("wait for the stores: %w", err)
 		}
@@ -451,5 +479,43 @@ func TestAddInstants(t *testing.T) {
 	}
 	if !maps.Equal(got, want) {
 		t.Errorf("addInstants = %v, want %v", got, want)
+	}
+}
+
+// The read-back holds the stores to the events as the replay sent them: a value hosted minted
+// that a request sent back is the candidate's, while a Timestamp stays as captured, since the
+// read-back moves it itself.
+func TestExpectedSwaps(t *testing.T) {
+	reg, err := protoset.NewRegistry(protoset.FromFiles(eventsv1.File_sdk_events_v1_events_proto))
+	if err != nil {
+		t.Fatal(err)
+	}
+	json := http.Header{"Content-Type": {"application/json"}}
+	body := `{"events":[{"eventId":"00000000-0000-4000-8000-000000000001","kind":"page_view","distinctId":"run-u1",` +
+		`"occurTime":"2026-12-08T10:00:00Z","customProperties":{"viewed":{"stringValue":"hosted-p1"}}}]}`
+	c := &capture.Capture{Exchanges: []capture.Exchange{{
+		Request:  capture.Request{Method: http.MethodPost, Path: "/sdk.events.v1.EventsService/BatchCreate", Header: json, Body: []byte(body)},
+		Response: capture.Response{Status: http.StatusOK, Header: json, Body: []byte(`{"accepted":1}`)},
+	}}}
+	out, err := expect.FromCapture(c, reg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := &replay{c: c, reg: reg, out: out, swap: map[string]string{"hosted-p1": "candidate-p1"}}
+	got, err := r.expected()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Accepted) != 1 {
+		t.Fatalf("expected %d accepted events, want 1", len(got.Accepted))
+	}
+	sent := protojson.Format(got.Accepted[0].Msg)
+	for _, want := range []string{`"candidate-p1"`, `"2026-12-08T10:00:00Z"`} {
+		if !strings.Contains(sent, want) {
+			t.Errorf("expected event %s, want it holding %s", sent, want)
+		}
+	}
+	if !bytes.Equal(c.Exchanges[0].Request.Body, []byte(body)) {
+		t.Errorf("the capture's request changed to %s", c.Exchanges[0].Request.Body)
 	}
 }
