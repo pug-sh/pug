@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ClickHouse/clickhouse-go/v2"
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 	"github.com/google/uuid"
 
@@ -351,6 +352,125 @@ func TestIntegration_InterruptedBuildStartsOver(t *testing.T) {
 	if err := rollup30m.Build(ctx, db, rollup30m.Options{}); !errors.Is(err, rollup30m.ErrInUse) {
 		t.Fatalf("build without Truncate over an unfinished one: err = %v, want ErrInUse", err)
 	}
+
+	if err := rollup30m.Build(ctx, db, rollup30m.Options{
+		Truncate: true,
+		Wait:     func(context.Context, time.Time) error { return nil },
+	}); err != nil {
+		t.Fatalf("build with Truncate: %v", err)
+	}
+	mustBuilt(ctx, t, db, true)
+	checkTotals(ctx, t, ch.Conn, project, map[time.Time]uint64{at(t, "2026-12-01T08:00:00Z"): 1}, 1)
+}
+
+// A build rests on how ClickHouse runs an insert: it stamps insert_time and picks
+// the views the insert writes to in the same moment, when the insert starts or,
+// for an async insert, when ClickHouse flushes its buffer. So an insert begun
+// before a view existed is stamped before it and never writes to it, and an async
+// insert flushed after the view existed is stamped after it and does. This pins
+// both on the ClickHouse the tests run.
+func TestIntegration_InsertsStampRowsWhenTheyPickTheirViews(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	ch := testutil.SetupClickHouse(t)
+	ctx := context.Background()
+	for _, tc := range []struct {
+		name     string
+		settings clickhouse.Settings
+		// flushed is whether the insert picks its views at a flush that comes
+		// after the view exists.
+		flushed bool
+	}{
+		{name: "insert"},
+		{name: "async insert", settings: clickhouse.Settings{"async_insert": 1, "wait_for_async_insert": 1}, flushed: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, q := range []string{
+				"DROP VIEW IF EXISTS stamp_mv SYNC",
+				"DROP TABLE IF EXISTS stamp_src SYNC",
+				"DROP TABLE IF EXISTS stamp_dst SYNC",
+				"CREATE TABLE stamp_src (x UInt8, insert_time DateTime64(3) DEFAULT now64(3)) ENGINE = MergeTree ORDER BY x",
+				"CREATE TABLE stamp_dst (x UInt8) ENGINE = MergeTree ORDER BY x",
+			} {
+				if err := ch.Conn.Exec(ctx, q); err != nil {
+					t.Fatalf("%s: %v", q, err)
+				}
+			}
+			insertCtx := ctx
+			if tc.settings != nil {
+				insertCtx = clickhouse.Context(ctx, clickhouse.WithSettings(tc.settings))
+			}
+			batch, err := ch.Conn.PrepareBatch(insertCtx, "INSERT INTO stamp_src (x)")
+			if err != nil {
+				t.Fatalf("prepare: %v", err)
+			}
+			// The pauses keep the insert's start, the view's creation and the
+			// insert's send apart at insert_time's milliseconds.
+			time.Sleep(20 * time.Millisecond)
+			if err := ch.Conn.Exec(ctx, "CREATE MATERIALIZED VIEW stamp_mv TO stamp_dst AS SELECT x FROM stamp_src"); err != nil {
+				t.Fatalf("create view: %v", err)
+			}
+			var created time.Time
+			if err := ch.Conn.QueryRow(ctx, "SELECT now64(3)").Scan(&created); err != nil {
+				t.Fatalf("read the clock: %v", err)
+			}
+			time.Sleep(20 * time.Millisecond)
+			if err := batch.Append(uint8(1)); err != nil {
+				t.Fatalf("append: %v", err)
+			}
+			if err := batch.Send(); err != nil {
+				t.Fatalf("send: %v", err)
+			}
+
+			var stamped time.Time
+			if err := ch.Conn.QueryRow(ctx, "SELECT insert_time FROM stamp_src").Scan(&stamped); err != nil {
+				t.Fatalf("read the row: %v", err)
+			}
+			var viewed uint64
+			if err := ch.Conn.QueryRow(ctx, "SELECT count() FROM stamp_dst").Scan(&viewed); err != nil {
+				t.Fatalf("read the view's table: %v", err)
+			}
+			switch {
+			case tc.flushed && (!stamped.After(created) || viewed != 1):
+				t.Errorf("stamped %s with the view there by %s, %d rows through the view; want a stamp after the view and 1 row",
+					stamped.UTC().Format(time.RFC3339Nano), created.UTC().Format(time.RFC3339Nano), viewed)
+			case !tc.flushed && (!stamped.Before(created) || viewed != 0):
+				t.Errorf("stamped %s with the view there by %s, %d rows through the view; want a stamp before the view and no row",
+					stamped.UTC().Format(time.RFC3339Nano), created.UTC().Format(time.RFC3339Nano), viewed)
+			}
+		})
+	}
+}
+
+// A view that came to exist only after its cutover misses the rows stamped
+// between the two: their inserts began before the view did, and the backfill
+// stops at the cutover. So a build tries a new cutover, and gives up when every
+// view comes too late, as with a lead in the past, leaving the rollup unbuilt
+// for the next build to start over.
+func TestIntegration_BuildRefusesAViewCreatedAfterItsCutover(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	ch := testutil.SetupClickHouse(t)
+	ctx := context.Background()
+	db := open(t, ch)
+	const project = "proj_late_view"
+
+	if err := rollup30m.Drop(ctx, db); err != nil {
+		t.Fatalf("Drop: %v", err)
+	}
+	insert(ctx, t, ch.Conn, project, "u1", at(t, "2026-12-01T08:10:00Z"), nil)
+	if err := rollup30m.Build(ctx, db, rollup30m.Options{
+		Lead: -time.Minute,
+		Wait: func(context.Context, time.Time) error {
+			t.Error("a build went on with a view created after its cutover")
+			return nil
+		},
+	}); !errors.Is(err, rollup30m.ErrCutoverPassed) {
+		t.Fatalf("Build = %v, want ErrCutoverPassed", err)
+	}
+	mustBuilt(ctx, t, db, false)
 
 	if err := rollup30m.Build(ctx, db, rollup30m.Options{
 		Truncate: true,

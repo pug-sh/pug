@@ -189,8 +189,13 @@ insert). Each row then goes to exactly one side:
 
 This holds whatever their `occur_time`, so a late event (an offline device
 flushing old events) is neither lost nor counted twice. It also holds for an
-insert that was in flight while the MV was created, because the split is on a
-value written into the row, not on when the MV started seeing blocks.
+insert that was in flight while the MV was created. ClickHouse stamps an
+insert's rows and picks the views it writes to in the same moment: when the
+insert starts, or for an async insert when ClickHouse flushes its buffer. So
+with the MV in place before the cutover, an insert that began without it is
+stamped before the cutover, and one stamped at or after the cutover began after
+the MV existed. `TestIntegration_InsertsStampRowsWhenTheyPickTheirViews` pins
+that on the tests' ClickHouse.
 
 Migration 019 runs the build, so `pug migrate` builds the rollup on every
 install, self-hosted ones included (decision 4). It is a Go migration
@@ -212,9 +217,13 @@ also runs on demand:
 3. It reads ClickHouse's clock (`now64(3)`, the clock that stamps
    `insert_time`) and takes a cutover 30 seconds after it, rounded up to a whole
    second. It creates the MV with that literal under a temporary name,
-   `dashboard_event_rollup_30m_mv_building`, then polls ClickHouse's clock until
-   it reads 2 minutes past the cutover, so inserts stamped before the cutover
-   have landed before the backfill reads them. A skewed clock on the host
+   `dashboard_event_rollup_30m_mv_building`, and reads the clock again. Past the
+   cutover, the MV came too late: an insert that began in between is stamped
+   after the cutover but never writes to the MV. It then drops the MV and takes
+   a new cutover, and fails with `ErrCutoverPassed` after three tries. With the
+   MV in place ahead of its cutover, it polls ClickHouse's clock until it reads
+   2 minutes past the cutover, so inserts stamped before the cutover have landed
+   before the backfill reads them. A skewed clock on the host
    running the build moves neither. The cutover needs no bucket alignment: a
    bucket it splits gets one part from the backfill and one from the MV, which
    the AggregatingMergeTree merges like any two inserts.
@@ -342,7 +351,9 @@ All in `internal/core/insights`:
   wait follow ClickHouse's clock. An empty `events` table gets an MV with no
   cutover and no wait. A build cut off part way leaves the rollup unbuilt, and
   the next build starts it over. An event in a month's last millisecond, in a
-  part of its own, is backfilled.
+  part of its own, is backfilled. An insert stamps its rows when it picks its
+  views: at its start, or at an async insert's flush. A build whose MV appears
+  only after its cutover tries a new one, and gives up after three.
 - **Migration 019.** It keeps a rollup that is already built and starts over an
   unfinished one, and its down empties the table. The harness migrates every
   test database through it, over an empty `events` table, so every event a test

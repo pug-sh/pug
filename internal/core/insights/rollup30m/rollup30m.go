@@ -36,11 +36,15 @@ const BuiltQuery = "SELECT count() FROM system.tables WHERE database = currentDa
 
 const (
 	// defaultLead is the time from a build reading ClickHouse's clock to its
-	// cutover. It only has to cover creating the view: every insert that began
-	// before the view existed then carries an insert_time before the cutover, so
-	// the backfill counts it, not the view. ClickHouse stamps insert_time, so its
-	// clock places the cutover and ends the wait, and no other clock's offset
-	// counts against the lead.
+	// cutover. It only has to cover creating the view. An insert stamps its rows
+	// and picks the views it writes to in the same moment: when it starts, or for
+	// an async insert when ClickHouse flushes its buffer. So once the view exists
+	// before the cutover, an insert that began without it carries an insert_time
+	// before the cutover, and the backfill counts it; one stamped at or after the
+	// cutover began after the view existed, and the view counts it. A build checks
+	// that, and starts over when the view came too late. ClickHouse stamps
+	// insert_time, so its clock places the cutover and ends the wait, and no other
+	// clock's offset counts against the lead.
 	defaultLead = 30 * time.Second
 	// defaultSettle is how far past the cutover, by ClickHouse's clock, a build
 	// waits before it backfills, so an insert stamped before the cutover but still
@@ -54,6 +58,10 @@ const (
 // ErrInUse refuses a build without Truncate over a rollup that holds rows or has
 // a view: a finished build that servers may be reading, or a build still running.
 var ErrInUse = errors.New("the 30-minute rollup is built or being built")
+
+// ErrCutoverPassed fails a build whose view came to exist after its cutover on
+// every attempt: ClickHouse took longer than the lead to create it.
+var ErrCutoverPassed = errors.New("the 30-minute rollup's view was created after its cutover")
 
 // columns is Table's column list, in Select's order.
 const columns = "project_id, bucket, kind, dim_name, dim_value, cookieless, bot, cnt, uniq_state"
@@ -197,12 +205,8 @@ func buildWithCutover(ctx context.Context, db *sql.DB, opts Options) error {
 		wait = func(ctx context.Context, until time.Time) error { return waitForClickHouse(ctx, db, until) }
 	}
 
-	now, err := clickHouseNow(ctx, db)
+	cutover, err := createViewBeforeCutover(ctx, db, lead)
 	if err != nil {
-		return err
-	}
-	cutover := ceilSecond(now.Add(lead))
-	if err := createView(ctx, db, "WHERE insert_time >= "+utcDateTime64(cutover)); err != nil {
 		return err
 	}
 	slog.InfoContext(ctx, "created the 30-minute rollup's view; the backfill starts once ClickHouse's clock passes the cutover by the settle",
@@ -225,6 +229,47 @@ func buildWithCutover(ctx context.Context, db *sql.DB, opts Options) error {
 			slog.String("month", from.Format("2006-01")), slog.Duration("took", time.Since(start).Round(time.Millisecond)))
 	}
 	return finish(ctx, db)
+}
+
+// viewAttempts is how many cutovers a build tries before it gives up on creating
+// its view ahead of one.
+const viewAttempts = 3
+
+// createViewBeforeCutover creates the view with a cutover the lead past
+// ClickHouse's clock, and returns the cutover once the view exists ahead of it.
+// It reads the clock again after creating the view. If that clock has passed the
+// cutover, an insert that began between the two carries an insert_time at or
+// after the cutover but never writes to the view, so neither the view nor the
+// backfill would count it: the build drops the view and tries a new cutover.
+func createViewBeforeCutover(ctx context.Context, db *sql.DB, lead time.Duration) (time.Time, error) {
+	for attempt := 1; ; attempt++ {
+		now, err := clickHouseNow(ctx, db)
+		if err != nil {
+			return time.Time{}, err
+		}
+		cutover := ceilSecond(now.Add(lead))
+		if err := createView(ctx, db, "WHERE insert_time >= "+utcDateTime64(cutover)); err != nil {
+			return time.Time{}, err
+		}
+		created, err := clickHouseNow(ctx, db)
+		if err != nil {
+			return time.Time{}, err
+		}
+		if created.Before(cutover) {
+			return cutover, nil
+		}
+		if attempt == viewAttempts {
+			return time.Time{}, fmt.Errorf("%w %d times running: ClickHouse took longer than the %s lead to create %s",
+				ErrCutoverPassed, viewAttempts, lead, buildingView)
+		}
+		slog.WarnContext(ctx, "ClickHouse's clock passed the cutover before the 30-minute rollup's view existed; trying a new cutover",
+			slog.Time("cutover", cutover), slog.Time("clock", created))
+		// The view may hold rows stamped from the cutover on, which the next
+		// cutover's backfill counts: Drop empties the table with it.
+		if err := Drop(ctx, db); err != nil {
+			return time.Time{}, err
+		}
+	}
 }
 
 // Built reports whether a build has finished: whether View exists.
