@@ -245,7 +245,7 @@ func TestStreamingAnswerIsOneList(t *testing.T) {
 	)
 	want := []minted.Value{
 		{Exchange: 0, Captured: "x", Path: []minted.Step{{Field: 1, Index: 1}, {Field: 3, Index: -1}}},
-		{Exchange: 0, Captured: "t2", Path: []minted.Step{{Field: 2, Index: 1}}},
+		{Exchange: 0, Captured: "t2", Path: []minted.Step{{Field: 2, Index: 1}}, PageToken: true},
 	}
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Fatalf("Find (-want +got):\n%s", diff)
@@ -267,5 +267,27 @@ func TestStreamingAnswerIsOneList(t *testing.T) {
 	split := answer(t, r, stream(list, `{}`, `{"nextPageToken":"u1"}`, `{"profiles":[{"id":"y"}],"nextPageToken":"u2"}`))
 	if s, ok := minted.Resolve(got[1], split); s != "u2" || !ok {
 		t.Errorf("Resolve(page token) = %q, %v, want u2, true", s, ok)
+	}
+}
+
+// Hosted's project holds every run's profiles, so its List can need more pages than a fresh
+// server's. A page token the fresh server doesn't answer is its last page: the later request
+// asks for the first page again, which holds what hosted's later page did.
+func TestResolveExhaustedPages(t *testing.T) {
+	r := registry(t)
+	values := find(t, r,
+		stream(list, `{}`, `{"profiles":[{"id":"p1"}],"nextPageToken":"t1"}`),
+		stream(list, `{"pageToken":"t1"}`, `{"profiles":[{"id":"p2","externalId":"run7f3a-profile-1"}]}`),
+	)
+	if len(values) != 1 || values[0].Captured != "t1" {
+		t.Fatalf("Find = %+v, want the page token", values)
+	}
+	got, ok := minted.Resolve(values[0], answer(t, r, stream(list, `{}`, `{"profiles":[{"id":"q2","externalId":"run7f3a-profile-1"}]}`)))
+	if !ok || got != "" {
+		t.Errorf("Resolve = %q, %v; want the first page asked for again, \"\", true", got, ok)
+	}
+	got, ok = minted.Resolve(values[0], answer(t, r, stream(list, `{}`, `{"profiles":[{"id":"q2"}],"nextPageToken":"u1"}`)))
+	if !ok || got != "u1" {
+		t.Errorf("Resolve = %q, %v; want the fresh server's token, \"u1\", true", got, ok)
 	}
 }

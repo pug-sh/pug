@@ -36,6 +36,9 @@ type Value struct {
 	Exchange int    // the exchange whose answer carried it first
 	Path     []Step // where in that answer
 	Captured string // what the captured server minted
+	// PageToken marks a list's continuation token. A new server holding fewer items may answer
+	// none, being on its last page: the later request then asks for the first page again.
+	PageToken bool
 }
 
 // Find returns, in the order they were minted, the strings a success answer carried as a value
@@ -104,6 +107,9 @@ type found struct {
 func (f *finder) value(s string) Value {
 	at := f.minted[s]
 	v := Value{Exchange: at.exchange, Captured: s, Path: make([]Step, len(at.trail))}
+	if n := len(at.trail); n > 0 {
+		v.PageToken = strings.HasSuffix(string(at.trail[n-1].fd.Name()), "page_token")
+	}
 	for i, n := range at.trail {
 		v.Path[i] = n.step
 		if n.items == nil || n.fd.Message() == nil {
@@ -140,8 +146,16 @@ func (f *finder) anchor(item protoreflect.Message, exchange int) map[string]stri
 // Resolve finds v in a new server's answer to the same request. It follows v's path: a list step
 // takes the first item that carries every anchor entry, or without an anchor the item at its
 // index, and a streaming answer's frames count as one message whose fields hold every frame's
-// values. It reports false when the answer holds no string there.
+// values. It reports false when the answer holds no string there, but for a page token, which
+// resolves to "", the first page.
 func Resolve(v Value, answer []*dynamicpb.Message) (string, bool) {
+	if s, ok := resolve(v, answer); ok || !v.PageToken {
+		return s, ok
+	}
+	return "", true
+}
+
+func resolve(v Value, answer []*dynamicpb.Message) (string, bool) {
 	msgs := messages(answer)
 	var fd protoreflect.FieldDescriptor
 	var cur protoreflect.Value
