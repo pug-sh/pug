@@ -210,13 +210,14 @@ also runs on demand:
    numbers while it runs. It then drops both MVs and truncates the table, so a
    failed build is redone by running it again.
 2. If `events` is empty, there is nothing to backfill. It creates the MV with no
-   cutover. The MV misses only an insert that began before it existed, and
-   `system.processes` lists such an insert as an INSERT until it has committed,
-   an async one until its flush has. So if no INSERT runs in the database and
+   cutover. The MV misses only an insert that picked its views before it
+   existed, and `system.processes` lists such an insert until it has committed:
+   as an INSERT, or for an async insert as its flush. The flush runs on its own
+   once the insert is queued, in the server's default database, and its query
+   names the table it writes; an insert still queued picks the MV when its
+   flush begins. So if no INSERT or flush runs in the database or names it, and
    `events` is still empty, it goes to step 5. Otherwise it drops the MV and
-   goes on to step 3, whose backfill counts that insert's rows. The one insert
-   it can't see is an async one sent with `wait_for_async_insert` off, which
-   stops running once queued; ClickHouse's default keeps the setting on.
+   goes on to step 3, whose backfill counts that insert's rows.
 3. It reads ClickHouse's clock (`now64(3)`, the clock that stamps
    `insert_time`) and takes a cutover 30 seconds after it, rounded up to a whole
    second. It creates the MV with that literal under a temporary name,
@@ -352,12 +353,13 @@ All in `internal/core/insights`:
   `insert_time` is after it, are counted exactly once, and a rerun without
   `--truncate` is refused. With no stand-in for the wait, the cutover and the
   wait follow ClickHouse's clock. An empty `events` table gets an MV with no
-  cutover and no wait, unless an insert is under way, which a cutover's
-  backfill then counts. A build cut off part way leaves the rollup unbuilt, and
-  the next build starts it over. An event in a month's last millisecond, in a
-  part of its own, is backfilled. An insert stamps its rows when it picks its
-  views: at its start, or at an async insert's flush. A build whose MV appears
-  only after its cutover tries a new one, and gives up after three.
+  cutover and no wait, unless an insert or an async insert's flush is under way,
+  which a cutover's backfill then counts. A build cut off part way leaves the
+  rollup unbuilt, and the next build starts it over. An event in a month's last
+  millisecond, in a part of its own, is backfilled. An insert stamps its rows
+  when it picks its views: at its start, or at an async insert's flush. A build
+  whose MV appears only after its cutover tries a new one, and gives up after
+  three.
 - **Migration 019.** It keeps a rollup that is already built and starts over an
   unfinished one, and its down empties the table. The harness migrates every
   test database through it, over an empty `events` table, so every event a test

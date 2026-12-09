@@ -148,13 +148,13 @@ func Build(ctx context.Context, db *sql.DB, opts Options) error {
 	}
 	if empty {
 		// Nothing to backfill, so the view can take every row from its creation.
-		// It misses only the rows of inserts that began before it existed (see
-		// defaultLead). Such an insert runs as an INSERT query until it has
-		// committed, and an async one until its flush has, so once none runs
-		// here, every row the view missed is in events, and an events table still
-		// empty holds none. Otherwise a cutover's backfill counts them. The one
-		// insert this can't see is an async one sent with wait_for_async_insert
-		// off, which stops running once queued: ClickHouse's default keeps it on.
+		// It misses only the rows of inserts that picked their views before it
+		// existed (see defaultLead). Each runs as a query until it has committed:
+		// an INSERT, or the flush of an async one, which runs on its own once the
+		// insert is queued. A queued insert whose flush has not begun picks the
+		// view when it does. So once none runs here, every row the view missed
+		// is in events, and an events table still empty holds none. Otherwise a
+		// cutover's backfill counts them.
 		if err := createView(ctx, db, ""); err != nil {
 			return err
 		}
@@ -335,12 +335,16 @@ func eventsEmpty(ctx context.Context, db *sql.DB) (bool, error) {
 	return n == 0, nil
 }
 
-// insertsRunning reports whether system.processes lists an INSERT query in this
-// database: one that has begun and not yet committed.
+// insertsRunning reports whether system.processes lists an insert into this
+// database that has begun and not yet committed: an INSERT query or an async
+// insert's flush, run in this database or naming it. A flush runs in the
+// server's default database, and its query names the table it writes. A query
+// that holds the name for another reason costs only a cutover.
 func insertsRunning(ctx context.Context, db *sql.DB) (bool, error) {
 	var n uint64
 	if err := db.QueryRowContext(ctx,
-		"SELECT count() FROM system.processes WHERE query_kind = 'Insert' AND current_database = currentDatabase()").Scan(&n); err != nil {
+		"SELECT count() FROM system.processes WHERE query_kind IN ('Insert', 'AsyncInsertFlush')"+
+			" AND (current_database = currentDatabase() OR position(query, currentDatabase()) > 0)").Scan(&n); err != nil {
 		return false, fmt.Errorf("look for running inserts: %w", err)
 	}
 	return n > 0, nil

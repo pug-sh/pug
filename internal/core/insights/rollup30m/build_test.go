@@ -30,6 +30,26 @@ func open(t *testing.T, ch *testutil.TestClickHouse) *sql.DB {
 	return db
 }
 
+// count runs a query that returns one count.
+func count(ctx context.Context, t *testing.T, db *sql.DB, query string) uint64 {
+	t.Helper()
+	var n uint64
+	if err := db.QueryRowContext(ctx, query).Scan(&n); err != nil {
+		t.Fatalf("%s: %v", query, err)
+	}
+	return n
+}
+
+// waitUntil polls cond until it holds, failing the test after ten seconds.
+func waitUntil(t *testing.T, what string, cond func() bool) {
+	t.Helper()
+	for deadline := time.Now().Add(10 * time.Second); !cond(); time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for %s", what)
+		}
+	}
+}
+
 // insertAt inserts one event with an explicit insert_time, which ingestion never
 // sets: it stands in for a row ClickHouse stamped on either side of a cutover.
 func insertAt(ctx context.Context, t *testing.T, conn driver.Conn, project, distinctID string, occur, inserted time.Time) {
@@ -371,6 +391,64 @@ func TestIntegration_BuildOnEmptyEventsCountsAnInsertUnderWay(t *testing.T) {
 	}
 	// A build that finished without waiting left the insert to land after it.
 	send()
+	mustBuilt(ctx, t, db, true)
+	checkTotals(ctx, t, ch.Conn, project, map[time.Time]uint64{at(t, "2026-12-09T10:00:00Z"): 1}, 1)
+}
+
+// An async insert sent with wait_for_async_insert off stops running once queued,
+// and its flush then runs as a query of its own, in the server's default
+// database. A flush that picked its views before the build's view existed, and
+// commits after the build looked for rows, must send the build to a cutover as
+// well.
+func TestIntegration_BuildOnEmptyEventsCountsAnAsyncFlushUnderWay(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	ch := testutil.SetupClickHouse(t)
+	ctx := context.Background()
+	db := open(t, ch)
+	const project = "proj_flush_under_way"
+
+	if err := rollup30m.Drop(ctx, db); err != nil {
+		t.Fatalf("Drop: %v", err)
+	}
+	// A column whose default sleeps holds the flush between picking its views and
+	// committing.
+	if err := ch.Conn.Exec(ctx, "ALTER TABLE events ADD COLUMN slow UInt8 DEFAULT sleepEachRow(2)"); err != nil {
+		t.Fatalf("add a slow column: %v", err)
+	}
+	async := clickhouse.Context(ctx, clickhouse.WithSettings(clickhouse.Settings{
+		"async_insert": 1, "wait_for_async_insert": 0,
+		"async_insert_use_adaptive_busy_timeout": 0, "async_insert_busy_timeout_ms": 50,
+	}))
+	batch, err := ch.Conn.PrepareBatch(async, "INSERT INTO events (event_id, project_id, distinct_id, kind, session_id, occur_time)")
+	if err != nil {
+		t.Fatalf("prepare: %v", err)
+	}
+	if err := batch.Append(uuid.New(), project, "u1", "page_view", uuid.New(), at(t, "2026-12-09T10:05:00Z")); err != nil {
+		t.Fatalf("append: %v", err)
+	}
+	if err := batch.Send(); err != nil {
+		t.Fatalf("send: %v", err)
+	}
+	waitUntil(t, "the flush to begin", func() bool {
+		return count(ctx, t, db, "SELECT count() FROM system.processes WHERE query_kind = 'AsyncInsertFlush'"+
+			" AND position(query, currentDatabase()) > 0") > 0
+	})
+	committed := func() bool {
+		return count(ctx, t, db, "SELECT count() FROM events WHERE project_id = '"+project+"'") == 1
+	}
+	if err := rollup30m.Build(ctx, db, rollup30m.Options{
+		// The settle: the flush commits before the backfill reads events.
+		Wait: func(context.Context, time.Time) error {
+			waitUntil(t, "the flush to commit", committed)
+			return nil
+		},
+	}); err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+	// A build that finished without waiting left the flush to commit after it.
+	waitUntil(t, "the flush to commit", committed)
 	mustBuilt(ctx, t, db, true)
 	checkTotals(ctx, t, ch.Conn, project, map[time.Time]uint64{at(t, "2026-12-09T10:00:00Z"): 1}, 1)
 }
