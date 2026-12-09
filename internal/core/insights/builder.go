@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	chq "github.com/pug-sh/pug/internal/core/clickhouse"
 	"github.com/pug-sh/pug/internal/core/profiles"
@@ -662,20 +663,22 @@ func buildSessionSegmentation(req *insightsv1.QueryRequest, projectID string) (*
 		From("sessions"), nil
 }
 
+// The web and mobile SDKs cap a session at 24 hours by default.
+const sessionWindowMargin = 24 * time.Hour
+
 // buildSessionRowsCTE builds the per-session aggregation CTE shared by the raw
 // session trends and segmentation builders. Each row is one session: its start
 // (min occur_time), end (max occur_time), scoped event_count, and, when a
 // breakdown is requested, the entry (argMin) or exit (argMax) attribute keyed on
 // occur_time.
 //
-// Full-session window semantics: a session is measured over its ENTIRE set of
-// (scoped) events and bucketed by its start instant, NOT clipped to the query
+// Full-session window semantics: a session is measured over its (scoped)
+// events and bucketed by its start instant, NOT clipped to the query
 // window. The window is therefore applied as a HAVING on the computed start_time
-// (`start_time >= from AND start_time < to`), not as a WHERE on occur_time.
-// Clipping events to the window in WHERE instead would truncate a session
-// straddling the boundary, changing its duration, entry/exit page, and bounce
-// classification. The cost is that the scan is not partition-pruned by
-// occur_time; correctness outranks the wider scan. See
+// (`start_time >= from AND start_time < to`), and the WHERE reads occur_time only
+// within sessionWindowMargin of the window. Clipping events to the window itself
+// would truncate a session straddling the boundary, changing its duration,
+// entry/exit page, and bounce classification. See
 // docs/architecture/insights.md (Session insights).
 //
 // `scope` (kind + optional filters) and any top-level filter_groups stay as
@@ -702,6 +705,8 @@ func buildSessionRowsCTE(req *insightsv1.QueryRequest, projectID string) (*chq.Q
 		attrFn = "argMax"
 	}
 
+	from := req.GetTimeRange().GetFrom().AsTime()
+	to := req.GetTimeRange().GetTo().AsTime()
 	q := chq.NewQuery().
 		Select(
 			"session_id",
@@ -712,13 +717,13 @@ func buildSessionRowsCTE(req *insightsv1.QueryRequest, projectID string) (*chq.Q
 		From("events").
 		Where(
 			chq.Eq("project_id", projectID),
+			chq.Gte("occur_time", from.Add(-sessionWindowMargin)),
+			chq.Lt("occur_time", to.Add(sessionWindowMargin)),
 			topLevelFilterCond,
 			scopeCond,
 		).
 		GroupBy("session_id").
-		HavingExpr("start_time >= ? AND start_time < ?",
-			req.GetTimeRange().GetFrom().AsTime(),
-			req.GetTimeRange().GetTo().AsTime())
+		HavingExpr("start_time >= ? AND start_time < ?", from, to)
 	botSessionHaving(q, excludeBots(spec))
 
 	for j, bd := range spec.GetBreakdowns() {
@@ -1467,19 +1472,10 @@ func buildPropertyKeysQuery(projectID, mapType, eventKind string) (string, []any
 	return chq.NewQuery().
 		Select(
 			"key",
-			// A property key can have rows for multiple value_types when the
-			// underlying values drift across types over time (rare in practice).
-			// argMin(value_type, last_seen) deterministically returns the
-			// value_type observed at the earliest last_seen timestamp in the
-			// group: first-touch semantics, matching the funnel/retention
-			// breakdown rule. Stable across calls so dashboards don't flicker
-			// on every refresh when a key has mixed types.
-			//
-			// The max(last_seen) projection is aliased to last_seen_max (not
-			// last_seen) because ClickHouse resolves a bare `last_seen` inside
-			// the same SELECT to the aggregate alias rather than the column,
-			// which would re-enter argMin and trip "aggregate inside aggregate".
-			"argMin(value_type, last_seen) AS value_type",
+			// First-touch, like funnel/retention breakdowns, with value_type breaking a
+			// tie so a key whose values drift across types never flips between calls.
+			// Profile rows carry last_seen as first_seen.
+			"argMin(value_type, tuple(first_seen, value_type)) AS value_type",
 			"sum(event_count) AS count",
 			"max(last_seen) AS last_seen_max",
 		).

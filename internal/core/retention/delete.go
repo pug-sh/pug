@@ -23,9 +23,9 @@ type table struct {
 	name string
 	// before dates a row against the cut, for a table cut row by row.
 	before string
-	// A table of merged states is cut by key instead, since each part keeps its own
-	// partial row per key and a delete reads rows one at a time. A key goes once
-	// the max of its state over all its rows is before the cut.
+	// A table of merged states with no date in its key is cut by key instead, since
+	// each part keeps its own partial row per key and a delete reads rows one at a
+	// time. A key goes once the max of its state over all its rows is before the cut.
 	key, state string
 }
 
@@ -37,6 +37,7 @@ var tables = []table{
 	// on a server behind UTC.
 	{name: "dashboard_event_rollup_daily", before: "day < toDate(?, timezone())"},
 	{name: "property_keys_event_buckets", before: "bucket_time < ?"},
+	{name: "property_keys_event_monthly", before: "month < toYYYYMM(?, 'UTC')"},
 	// The key leaves out bot, since it splits one person over several rows.
 	{name: "distinct_id_activity_states", key: "distinct_id", state: "last_seen_state"},
 	{name: "event_names", key: "kind", state: "last_seen"},

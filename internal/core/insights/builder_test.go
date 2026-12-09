@@ -1598,18 +1598,14 @@ func TestBuildPropertyKeysQuery(t *testing.T) {
 	})
 
 	t.Run("selects_value_type_aggregate", func(t *testing.T) {
-		// Pin the value_type aggregation. Dropping it produces a column-count
-		// mismatch in QueryAggregateKeys (which dispatches on column presence);
-		// silently replacing it with a non-aggregate would break the GROUP BY.
-		// argMin gives first-touch semantics so dashboards see a stable type
-		// across calls. The max(last_seen) projection is aliased to
-		// last_seen_max to avoid ClickHouse aliasing the column inside argMin.
+		// QueryAggregateKeys scans value_type only when present, so dropping it
+		// would silently lose every key's type.
 		sql, _, err := insights.BuildCustomPropertyKeysQuery("proj_1", "")
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !strings.Contains(sql, "argMin(value_type, last_seen) AS value_type") {
-			t.Errorf("expected argMin(value_type, last_seen) AS value_type in SQL, got: %s", sql)
+		if !strings.Contains(sql, "argMin(value_type, tuple(first_seen, value_type)) AS value_type") {
+			t.Errorf("expected argMin(value_type, tuple(first_seen, value_type)) AS value_type in SQL, got: %s", sql)
 		}
 		if !strings.Contains(sql, "sum(event_count) AS count") {
 			t.Errorf("expected sum(event_count) AS count in SQL, got: %s", sql)

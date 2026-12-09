@@ -17,7 +17,7 @@ func seedClickHouse(t *testing.T, ch *testutil.TestClickHouse, projectID string,
 	ctx := t.Context()
 
 	testutil.InsertEvent(ctx, t, ch.Conn, uuid.NewString(), projectID, "user-1", "page_view",
-		uuid.NewString(), map[string]string{"$pathname": "/"}, nil, at)
+		uuid.NewString(), map[string]string{"$pathname": "/"}, map[string]string{"plan": "pro"}, at)
 
 	profileID := xid.New().String()
 	inserts := []struct {
