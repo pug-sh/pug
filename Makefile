@@ -87,7 +87,10 @@ protocol:
 	go run ./cmd/protocol -image "$$tmp/image.binpb" -base "$(protocol_base)"
 
 .PHONY: rpc
-rpc: lint-proto protocol
+# protocol rewrites table.proto, so the lint and the generator run after it, in
+# the recipe rather than as prerequisites, which make -j would run alongside it.
+rpc: protocol
+	@$(MAKE) --no-print-directory lint-proto
 	go tool buf generate
 
 .PHONY: gen-ts
