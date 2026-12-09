@@ -236,8 +236,11 @@ All in `internal/core/insights`:
     setting on, `ExecuteQuery` moves a `to` one millisecond before a boundary
     onto it (`normalizeInclusiveEnd`) before routing, so raw and rollup read the
     same window, the last millisecond included.
-  - Last 24 hours starts at `now - 24h`, off the grid, and stays raw unless the
-    client starts it at a local hour.
+  - The app floors `from` to the bucket boundary in the reporting zone
+    (`alignRangeStart`) before it sends a query, so its windows start on the
+    grid: Last 24 hours at HOUR granularity starts at the top of a local hour.
+    A query whose `from` is off the grid, such as an API caller's unfloored
+    `now - 24h`, goes raw.
   - A browser in a 45-minute zone sends an unaligned `from` and gets raw.
 - **Bucket with the shared expression.** The rollup's bucket is
   `bucketExpr(granularity, "bucket", tz)`, the same function the raw builders
@@ -287,9 +290,9 @@ All in `internal/core/insights`:
   `now`, and an inclusive end. Each case first checks the 30-minute table
   serves it.
 - **Routing.** The setting on and off; the app's windows (a live `to` behind
-  `now`, an inclusive end, local midnights, Last 24 hours); and the fallbacks:
-  Asia/Kathmandu, a 45-minute `from`, a past mid-bucket `to`, and minute
-  granularity go to raw.
+  `now`, an inclusive end, local midnights, Last 24 hours floored to a local
+  hour); and the fallbacks: an unfloored `from`, Asia/Kathmandu, a 45-minute
+  `from`, a past mid-bucket `to`, and minute granularity go to raw.
 - **`""` is UTC.** A `""` project's buckets equal an `Etc/UTC` project's on the
   non-UTC server, and the profile heatmap's days are UTC dates there.
 - **Backfill.** Rows inserted on both sides of a cutover, including a late event

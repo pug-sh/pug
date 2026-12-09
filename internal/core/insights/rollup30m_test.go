@@ -104,8 +104,13 @@ func TestRollup30mRouting(t *testing.T) {
 		// A closed preset ends at 23:59:59.999 local; ExecuteQuery moves it to midnight.
 		{"inclusive end", normalizeInclusiveEnd(rollup30mReq(trends, "Asia/Kolkata", "2026-12-01T18:30:00Z", "2026-12-08T18:29:59.999Z", day)), rollup30mTable},
 		{"helsinki midnight", rollup30mReq(trends, "Europe/Helsinki", "2026-12-01T22:00:00Z", "2026-12-09T11:59:59.700Z", day), rollup30mTable},
-		// Last 24 hours starts at now - 24h, off the grid, until the app aligns it.
-		{"last 24 hours", rollup30mReq(trends, "Asia/Kolkata", "2026-12-08T11:47:13.250Z", "2026-12-09T11:47:13.250Z", hour), ""},
+		// The app's Last 24 hours: HOUR granularity, from = now - 24h floored to the
+		// hour in the reporting zone, to = the browser's clock. now - 24h is
+		// 2026-12-08T12:00Z: 14:00 in Helsinki, and 17:30 in Kolkata, floored to 17:00.
+		{"last 24 hours helsinki", rollup30mReq(trends, "Europe/Helsinki", "2026-12-08T12:00:00Z", "2026-12-09T11:59:59.700Z", hour), rollup30mTable},
+		{"last 24 hours kolkata", rollup30mReq(trends, "Asia/Kolkata", "2026-12-08T11:30:00Z", "2026-12-09T11:59:59.700Z", hour), rollup30mTable},
+		// An API caller sending from = now - 24h unfloored is off the grid.
+		{"unaligned from", rollup30mReq(trends, "Asia/Kolkata", "2026-12-08T11:59:59.700Z", "2026-12-09T11:59:59.700Z", hour), ""},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
