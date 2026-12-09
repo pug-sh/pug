@@ -453,6 +453,44 @@ func TestIntegration_BuildOnEmptyEventsCountsAnAsyncFlushUnderWay(t *testing.T) 
 	checkTotals(ctx, t, ch.Conn, project, map[time.Time]uint64{at(t, "2026-12-09T10:00:00Z"): 1}, 1)
 }
 
+// Reading system.processes takes a grant that nothing else in a build needs. A
+// build that can't read it over an empty events table can't tell whether an
+// insert is under way, and builds with a cutover instead of failing.
+func TestIntegration_BuildOnEmptyEventsWithoutProcessesTakesACutover(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	ch := testutil.SetupClickHouse(t)
+	ctx := context.Background()
+	db := open(t, ch)
+	const project = "proj_no_processes"
+
+	if err := rollup30m.Drop(ctx, db); err != nil {
+		t.Fatalf("Drop: %v", err)
+	}
+	// Every read of system.processes fails, as it does for a user without the
+	// grant.
+	denied := clickhouse.Context(ctx, clickhouse.WithSettings(clickhouse.Settings{
+		"additional_table_filters": "{'system.processes': 'throwIf(1, \\'no grant\\') = 0'}",
+	}))
+	waited := false
+	if err := rollup30m.Build(denied, db, rollup30m.Options{
+		// Stamped before the cutover, the event is the backfill's to count.
+		Wait: func(context.Context, time.Time) error {
+			waited = true
+			insert(ctx, t, ch.Conn, project, "u1", at(t, "2026-12-09T10:05:00Z"), nil)
+			return nil
+		},
+	}); err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+	if !waited {
+		t.Error("the build finished without a cutover")
+	}
+	mustBuilt(ctx, t, db, true)
+	checkTotals(ctx, t, ch.Conn, project, map[time.Time]uint64{at(t, "2026-12-09T10:00:00Z"): 1}, 1)
+}
+
 // A build cut off part way leaves the rollup unbuilt, refuses a build that
 // would not truncate, and is started over by one that does.
 func TestIntegration_InterruptedBuildStartsOver(t *testing.T) {

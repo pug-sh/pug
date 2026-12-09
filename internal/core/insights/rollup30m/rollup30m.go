@@ -15,6 +15,8 @@ import (
 	"fmt"
 	"log/slog"
 	"time"
+
+	"github.com/pug-sh/pug/internal/slogx"
 )
 
 const (
@@ -121,13 +123,14 @@ type Options struct {
 }
 
 // Build fills the rollup from scratch. It drops any view and empties the table.
-// Over an events table with no rows and no insert running it creates a view that
-// takes every row, and has nothing to backfill. Otherwise the view takes the rows
-// whose insert_time is at or after a cutover that ClickHouse's clock sets; once
-// that clock has passed the cutover by the settle, Build inserts every row
-// stamped before it, one UTC month of occur_time at a time. Either way each event
-// is counted once, on whichever side of the cutover ClickHouse stamped it. Build
-// ends by renaming the view to View.
+// Over an events table with no rows and no insert running, as system.processes
+// shows, it creates a view that takes every row, and has nothing to backfill.
+// Otherwise the view takes the rows whose insert_time is at or after a cutover
+// that ClickHouse's clock sets; once that clock has passed the cutover by the
+// settle, Build inserts every row stamped before it, one UTC month of
+// occur_time at a time. Either way each event is counted once, on whichever
+// side of the cutover ClickHouse stamped it. Build ends by renaming the view to
+// View.
 //
 // A build that fails or is cut off leaves no View, so Built stays false, and the
 // next build, with Truncate, starts over. Two builds must not run at once: each
@@ -160,17 +163,24 @@ func Build(ctx context.Context, db *sql.DB, opts Options) error {
 		}
 		running, err := insertsRunning(ctx, db)
 		if err != nil {
-			return err
-		}
-		if !running {
-			if empty, err = eventsEmpty(ctx, db); err != nil {
+			if ctx.Err() != nil {
 				return err
 			}
-			if empty {
-				return finish(ctx, db)
+			// Reading system.processes takes a grant that nothing else here
+			// needs, and a cutover needs no such check.
+			slog.WarnContext(ctx, "can't tell whether events are being written; building the 30-minute rollup with a cutover",
+				slogx.Error(err))
+		} else {
+			if !running {
+				if empty, err = eventsEmpty(ctx, db); err != nil {
+					return err
+				}
+				if empty {
+					return finish(ctx, db)
+				}
 			}
+			slog.InfoContext(ctx, "events are being written; building the 30-minute rollup with a cutover")
 		}
-		slog.InfoContext(ctx, "events are being written; building the 30-minute rollup with a cutover")
 		if err := Drop(ctx, db); err != nil {
 			return err
 		}

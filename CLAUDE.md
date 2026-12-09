@@ -32,10 +32,11 @@ make clickstack
 # insert_time 30s ahead by ClickHouse's clock, waits until 2m past it, backfills
 # every earlier row one UTC month at a time, and renames the MV last, which marks
 # the build finished. A database with no events and no insert running gets the MV
-# with no cutover and no wait. Refuses a built or half-built rollup unless given
-# --truncate, which needs PUG_ROLLUP_30M_ENABLED off on every server until it has
-# finished, and no other build running. A server started with the setting on and
-# no finished MV warns and serves without it.
+# with no cutover and no wait, if its user can read system.processes. Refuses a
+# built or half-built rollup unless given --truncate, which needs
+# PUG_ROLLUP_30M_ENABLED off on every server until it has finished, and no other
+# build running. A server started with the setting on and no finished MV warns and
+# serves without it.
 ./bin/pug clickhouse rebuild-rollup [--truncate] [--max-memory-usage <bytes>]
 
 # Seed the demo project for local dev. Resets Postgres + ClickHouse (pass

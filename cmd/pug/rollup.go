@@ -27,7 +27,8 @@ func newRebuildRollupCmd() *cobra.Command {
 			"one UTC month at a time, and names the view as its last step. Each event is counted\n" +
 			"once, on whichever side of the cutover it was inserted. Over an empty events table,\n" +
 			"with no insert running, there is nothing to backfill, so it neither sets a cutover\n" +
-			"nor waits.\n\n" +
+			"nor waits. It looks for inserts in system.processes: a user that can't read it gets\n" +
+			"the cutover and the wait.\n\n" +
 			"Migration 019 builds the rollup on upgrade; run this to rebuild it. It refuses a\n" +
 			"rollup that holds rows or has a view unless given --truncate, since it empties the\n" +
 			"table first: turn PUG_ROLLUP_30M_ENABLED off on every server, and make sure no other\n" +
