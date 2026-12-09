@@ -49,7 +49,11 @@ func (s *server) Get(
 		return nil, err
 	}
 
-	return connect.NewResponse(projectsv1.GetResponse_builder{Project: roToRPCMsg(*principal.Project)}.Build()), nil
+	msg, err := projectMsg(ctx, roToRPCMsg, *principal.Project)
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(projectsv1.GetResponse_builder{Project: msg}.Build()), nil
 }
 
 // BatchGet returns all projects for the given org.
@@ -71,7 +75,11 @@ func (s *server) BatchGet(
 
 	result := make([]*projectsv1.Project, 0, len(projectsData))
 	for _, p := range projectsData {
-		result = append(result, roToRPCMsg(p))
+		msg, err := projectMsg(ctx, roToRPCMsg, p)
+		if err != nil {
+			return nil, err
+		}
+		result = append(result, msg)
 	}
 
 	return connect.NewResponse(projectsv1.BatchGetResponse_builder{Projects: result}.Build()), nil
@@ -102,7 +110,11 @@ func (s *server) Create(
 		return nil, connect.NewError(connect.CodeInternal, errors.New("internal error"))
 	}
 
-	return connect.NewResponse(projectsv1.CreateResponse_builder{Project: wToRPCMsg(projectData)}.Build()), nil
+	msg, err := projectMsg(ctx, wToRPCMsg, projectData)
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(projectsv1.CreateResponse_builder{Project: msg}.Build()), nil
 }
 
 // ListApiKeys returns the API keys of the project specified by the x-project-id
@@ -288,7 +300,11 @@ func (s *server) UpdateMeta(
 		return nil, connect.NewError(connect.CodeInternal, errors.New("internal error"))
 	}
 
-	return connect.NewResponse(projectsv1.UpdateMetaResponse_builder{Project: wToRPCMsg(projectData)}.Build()), nil
+	msg, err := projectMsg(ctx, wToRPCMsg, projectData)
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(projectsv1.UpdateMetaResponse_builder{Project: msg}.Build()), nil
 }
 
 // UpdateFCMServiceJSON updates the FCM service JSON for the project specified by x-project-id header.
@@ -320,4 +336,16 @@ func (s *server) UpdateFCMServiceJSON(
 	}
 
 	return connect.NewResponse(&projectsv1.UpdateFCMServiceJSONResponse{}), nil
+}
+
+// projectMsg converts a project with toMsg, and logs, records and answers Internal
+// for a row it can't convert.
+func projectMsg[P any](ctx context.Context, toMsg func(P) (*projectsv1.Project, error), p P) (*projectsv1.Project, error) {
+	msg, err := toMsg(p)
+	if err != nil {
+		slog.ErrorContext(ctx, "failed to read a project", slogx.Error(err))
+		telemetry.RecordError(ctx, err)
+		return nil, connect.NewError(connect.CodeInternal, errors.New("internal error"))
+	}
+	return msg, nil
 }

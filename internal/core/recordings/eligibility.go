@@ -3,12 +3,15 @@ package recordings
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"sync"
 	"time"
 
 	"github.com/pug-sh/pug/internal/core/billing/entitlement"
+	"github.com/pug-sh/pug/internal/deps/telemetry"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
+	"github.com/pug-sh/pug/internal/slogx"
 )
 
 // entitlementTTL is how long an org's entitlement is cached. `pug billing` writes
@@ -71,7 +74,11 @@ func (e *Eligibility) For(ctx context.Context, p dbread.Project) (Decision, erro
 	}
 	triggers, err := DecodeTriggers(p.RecordingTriggers)
 	if err != nil {
-		triggers = &commonv1.RecordingTriggers{} // only EncodeTriggers writes the column
+		// Only EncodeTriggers writes the column, so this is a fault. Sessions still
+		// record by share, without triggers, rather than not at all.
+		slog.ErrorContext(ctx, "failed to decode a project's recording triggers", slogx.Error(err), slog.String("project_id", p.ID))
+		telemetry.RecordError(ctx, err)
+		triggers = &commonv1.RecordingTriggers{}
 	}
 	orgAllowed := entitlement.RecordingsAllowed(ent)
 	d := Decision{

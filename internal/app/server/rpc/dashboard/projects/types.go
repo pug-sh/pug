@@ -1,12 +1,13 @@
 package projects
 
 import (
+	"fmt"
+
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	coreprojects "github.com/pug-sh/pug/internal/core/projects"
 	"github.com/pug-sh/pug/internal/core/recordings"
-	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	projectsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/projects/v1"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
 	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
@@ -16,24 +17,28 @@ import (
 // project's keys are their own resource, read via ListApiKeys. Nor does it carry
 // the FCM service-account key, whose field Project reserves: Get and BatchGet
 // serve this message to every org role, viewers included.
-func roToRPCMsg(p dbread.Project) *projectsv1.Project {
+func roToRPCMsg(p dbread.Project) (*projectsv1.Project, error) {
+	recording, err := recordingToRPCMsg(p)
+	if err != nil {
+		return nil, err
+	}
 	return projectsv1.Project_builder{
 		DefaultTheme:      proto.String(p.DefaultTheme),
 		DisplayName:       proto.String(p.DisplayName),
 		Id:                proto.String(p.ID),
 		OrgId:             proto.String(p.OrgID),
 		ReportingTimezone: proto.String(p.ReportingTimezone),
-		Recording:         recordingToRPCMsg(p),
-	}.Build()
+		Recording:         recording,
+	}.Build(), nil
 }
 
-// recordingToRPCMsg is the project's session replay settings. The triggers column
-// is only ever written by recordings.EncodeTriggers, so one that doesn't decode is
-// read as no triggers rather than failing the whole project.
-func recordingToRPCMsg(p dbread.Project) *projectsv1.RecordingSettings {
+// recordingToRPCMsg is the project's session replay settings. Only
+// recordings.EncodeTriggers writes the triggers column, so one that doesn't decode
+// is a fault: shown as no triggers, the next save would write that over it.
+func recordingToRPCMsg(p dbread.Project) (*projectsv1.RecordingSettings, error) {
 	triggers, err := recordings.DecodeTriggers(p.RecordingTriggers)
 	if err != nil {
-		triggers = &commonv1.RecordingTriggers{}
+		return nil, fmt.Errorf("project %s: %w", p.ID, err)
 	}
 	return projectsv1.RecordingSettings_builder{
 		Enabled:       proto.Bool(p.RecordingEnabled),
@@ -42,14 +47,14 @@ func recordingToRPCMsg(p dbread.Project) *projectsv1.RecordingSettings {
 		MonthlyCap:    proto.Int64(p.RecordingMonthlyCap),
 		MaskAllText:   proto.Bool(p.RecordingMaskAllText),
 		Triggers:      triggers,
-	}.Build()
+	}.Build(), nil
 }
 
 // wToRPCMsg converts a write model to RPC message. dbread.Project and
 // dbwrite.Project are the same projects row generated twice, so the conversion
 // costs nothing and there is one mapper to keep correct rather than two to keep
 // in sync. Were sqlc ever to make them differ, this stops compiling.
-func wToRPCMsg(p dbwrite.Project) *projectsv1.Project {
+func wToRPCMsg(p dbwrite.Project) (*projectsv1.Project, error) {
 	return roToRPCMsg(dbread.Project(p))
 }
 

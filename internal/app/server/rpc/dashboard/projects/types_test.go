@@ -56,7 +56,11 @@ func TestROToRPCMsg(t *testing.T) {
 		}.Build(),
 	}.Build()
 
-	if diff := cmp.Diff(want, roToRPCMsg(in), protocmp.Transform()); diff != "" {
+	got, err := roToRPCMsg(in)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if diff := cmp.Diff(want, got, protocmp.Transform()); diff != "" {
 		t.Errorf("roToRPCMsg mismatch (-want +got):\n%s", diff)
 	}
 }
@@ -71,9 +75,18 @@ func TestWToRPCMsgMatchesRead(t *testing.T) {
 		ReportingTimezone: "UTC",
 		DefaultTheme:      "https://themes.pug.sh/linen/theme.json",
 		FcmServiceJson:    postgres.NewText(`{"project_id":"123"}`),
+		RecordingTriggers: []byte(`{}`), // the column's default
 	}
 
-	if diff := cmp.Diff(roToRPCMsg(dbread.Project(w)), wToRPCMsg(w), protocmp.Transform()); diff != "" {
+	read, err := roToRPCMsg(dbread.Project(w))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	written, err := wToRPCMsg(w)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if diff := cmp.Diff(read, written, protocmp.Transform()); diff != "" {
 		t.Errorf("wToRPCMsg differs from roToRPCMsg (-read +write):\n%s", diff)
 	}
 }
@@ -201,5 +214,14 @@ func TestKindFromRPCEnum(t *testing.T) {
 				t.Errorf("kind = %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+// A triggers column that doesn't decode fails the read: shown as no triggers, the
+// next save would write that over it.
+func TestUndecodableTriggersFailTheRead(t *testing.T) {
+	p := dbread.Project{ID: "p1", RecordingTriggers: []byte(`["rage_clicks"]`)}
+	if _, err := roToRPCMsg(p); err == nil {
+		t.Fatal("read a project whose triggers don't decode; want an error")
 	}
 }
