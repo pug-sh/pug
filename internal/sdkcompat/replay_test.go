@@ -19,6 +19,7 @@ import (
 	"google.golang.org/protobuf/types/known/structpb"
 
 	eventsv1 "github.com/pug-sh/pug/internal/gen/proto/sdk/events/v1"
+	profilesv1 "github.com/pug-sh/pug/internal/gen/proto/shared/profiles/v1"
 
 	"github.com/pug-sh/pug/internal/sdkcompat/capture"
 	"github.com/pug-sh/pug/internal/sdkcompat/compare"
@@ -170,25 +171,61 @@ func (r *replay) prepare(i int) (capture.Request, protoreflect.MethodDescriptor,
 	return req, m, nil
 }
 
-// expected is the capture's outcome as the replay sent it: each value hosted minted that a
-// request sent back is the candidate's in its place, so the stores are held to what the stack
-// was sent. A Timestamp stays as captured, since the read-back moves it itself.
+// expected is the capture's outcome with each accepted event as the replay sent it: a value
+// hosted minted that the event sent back is the candidate's in its place, so the stores are held
+// to what the stack was sent. All else is hosted's: which events it accepted and which profiles
+// its erasures took, which a Delete names by an ID only hosted's answers carry. A Timestamp stays
+// as captured, since the read-back moves it itself.
 func (r *replay) expected() (expect.Outcome, error) {
 	if len(r.swap) == 0 {
 		return r.out, nil
 	}
-	c := *r.c
-	c.Exchanges = slices.Clone(r.c.Exchanges)
-	for i, ex := range c.Exchanges {
-		m, err := r.reg.Method(ex.Request.Path)
-		if err != nil {
+	out := r.out
+	out.Accepted = slices.Clone(r.out.Accepted)
+	sent := map[int][]*dynamicpb.Message{} // each exchange's events, as the replay sends them
+	for i, e := range out.Accepted {
+		events, ok := sent[e.Exchange]
+		if !ok {
+			var err error
+			if events, err = r.sentEvents(e.Exchange); err != nil {
+				return expect.Outcome{}, fmt.Errorf("exchange %d: %w", e.Exchange, err)
+			}
+			sent[e.Exchange] = events
+		}
+		if e.Index >= len(events) {
+			return expect.Outcome{}, fmt.Errorf("exchange %d: no event %d", e.Exchange, e.Index)
+		}
+		out.Accepted[i].Msg = events[e.Index]
+	}
+	return out, nil
+}
+
+// sentEvents is the events exchange i's request carries with the replay's swaps, as it sends them.
+func (r *replay) sentEvents(i int) ([]*dynamicpb.Message, error) {
+	req := r.c.Exchanges[i].Request
+	m, err := r.reg.Method(req.Path)
+	if err != nil {
+		return nil, err
+	}
+	if req, err = patch.Request(req, m, patch.Patches{Strings: r.swap}); err != nil {
+		return nil, err
+	}
+	msgs, err := r.reg.Request(m, req)
+	if err != nil {
+		return nil, err
+	}
+	var events []*dynamicpb.Message
+	for _, msg := range msgs {
+		fd := msg.Descriptor().Fields().ByName("events")
+		if fd == nil || !fd.IsList() {
 			continue
 		}
-		if c.Exchanges[i].Request, err = patch.Request(ex.Request, m, patch.Patches{Strings: r.swap}); err != nil {
-			return expect.Outcome{}, fmt.Errorf("exchange %d: %w", i, err)
+		list := msg.Get(fd).List()
+		for k := range list.Len() {
+			events = append(events, list.Get(k).Message().Interface().(*dynamicpb.Message))
 		}
 	}
-	return expect.FromCapture(&c, r.reg)
+	return events, nil
 }
 
 // settle waits, up to settleLimit, for the stores to show what the exchanges up to upTo wrote,
@@ -517,5 +554,47 @@ func TestExpectedSwaps(t *testing.T) {
 	}
 	if !bytes.Equal(c.Exchanges[0].Request.Body, []byte(body)) {
 		t.Errorf("the capture's request changed to %s", c.Exchanges[0].Request.Body)
+	}
+}
+
+// A Delete names its profile by an ID an earlier answer carried, which the replay sends as the
+// candidate's: the erasure the capture asserts stays, though the swapped request names an ID no
+// hosted answer did.
+func TestExpectedKeepsErasures(t *testing.T) {
+	reg, err := protoset.NewRegistry(protoset.FromFiles(eventsv1.File_sdk_events_v1_events_proto, profilesv1.File_shared_profiles_v1_profiles_proto))
+	if err != nil {
+		t.Fatal(err)
+	}
+	json := http.Header{"Content-Type": {"application/json"}}
+	post := func(path, req, resp string) capture.Exchange {
+		return capture.Exchange{
+			Request:  capture.Request{Method: http.MethodPost, Path: path, Header: json, Body: []byte(req)},
+			Response: capture.Response{Status: http.StatusOK, Header: json, Body: []byte(resp)},
+		}
+	}
+	c := &capture.Capture{Exchanges: []capture.Exchange{
+		post("/sdk.events.v1.EventsService/BatchCreate", `{"events":[{"eventId":"00000000-0000-4000-8000-000000000001",`+
+			`"kind":"page_view","distinctId":"run-u1","occurTime":"2026-12-08T10:00:00Z"}]}`, `{"accepted":1}`),
+		post("/shared.profiles.v1.ProfilesService/GetByExternalId", `{"externalId":"run-u1"}`,
+			`{"profile":{"id":"hosted-p1","externalId":"run-u1"}}`),
+		post("/shared.profiles.v1.ProfilesService/Delete", `{"id":"hosted-p1"}`, `{}`),
+	}}
+	out, err := expect.FromCapture(c, reg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(out.Erased) != 1 {
+		t.Fatalf("the capture erased %v, want run-u1", out.Erased)
+	}
+	r := &replay{c: c, reg: reg, out: out, swap: map[string]string{"hosted-p1": "candidate-p1"}}
+	got, err := r.expected()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Erased) != 1 || got.Erased[0].ExternalID != "run-u1" || got.Erased[0].Exchange != 2 {
+		t.Errorf("expected erasures %v, want run-u1's at exchange 2", got.Erased)
+	}
+	if len(got.Accepted) != 1 || got.Accepted[0].Exchange != 0 || got.Accepted[0].Index != 0 {
+		t.Errorf("expected accepted %v, want exchange 0's event 0", got.Accepted)
 	}
 }
