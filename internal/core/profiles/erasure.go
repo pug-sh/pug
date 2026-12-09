@@ -1043,7 +1043,7 @@ func (s *Service) eventSessions(ctx context.Context, projectID string, distinctI
 		rows, err := s.ch.Query(ctx, `
 			SELECT toString(session_id), toUnixTimestamp64Milli(min(occur_time)), toUnixTimestamp64Milli(max(occur_time))
 			FROM events
-			WHERE project_id = ? AND toUnixTimestamp64Milli(occur_time) >= ?
+			WHERE project_id = ? AND occur_time >= fromUnixTimestamp64Milli(?)
 				AND session_id != toUUID('00000000-0000-0000-0000-000000000000')
 				AND distinct_id IN `+in+`
 			GROUP BY session_id`, append([]any{projectID, since}, args...)...)
