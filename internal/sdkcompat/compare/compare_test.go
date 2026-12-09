@@ -214,10 +214,11 @@ func set(keys ...string) map[string]bool {
 func TestReads(t *testing.T) {
 	run := compare.Run{
 		ID:           "run7f3a",
-		Sent:         set("e1", "$pageview", "u1", "run7f3a-profile-1", "pro", "2026-12-07T10:00:00Z"),
-		PropertyKeys: set("sdkcheck_run", "plan", "seats", "at", "label"),
+		Sent:         set("e1", "$pageview", "u1", "run7f3a-profile-1", "pro", "2026-12-07T10:00:00Z", "candidate-p1"),
+		PropertyKeys: set("sdkcheck_run", "plan", "seats", "at", "label", "viewed"),
 		Shift:        49 * time.Hour,
 		Shifted:      instants(t, "2026-12-07T10:00:00.123Z", "2026-12-07T10:00:00Z"),
+		Swap:         map[string]string{"hosted-p1": "candidate-p1"},
 	}
 	other := `{"eventId":"o1","kind":"$pageview","customProperties":{"sdkcheck_run":"run0000"}}`
 	event := func(custom string) string {
@@ -281,6 +282,12 @@ func TestReads(t *testing.T) {
 			fails: `hosted answered events[0].custom_properties["at"] "2026-12-07T10:00:00.123Z"; the candidate answered "2026-12-09T11:00:01.123Z"`},
 		{name: "a timestamp the run sent as a string, unmoved", path: explorer,
 			hosted: events(event(`,"label":"2026-12-07T10:00:00Z"`)), got: events(event(`,"label":"2026-12-07T10:00:00Z"`))},
+		// The run sent back a profile ID hosted minted, which the replay sent as the candidate's.
+		{name: "a value the replay swapped, as swapped", path: explorer,
+			hosted: events(event(`,"viewed":"hosted-p1"`)), got: events(event(`,"viewed":"candidate-p1"`))},
+		{name: "a value the replay swapped, as hosted minted it", path: explorer,
+			hosted: events(event(`,"viewed":"hosted-p1"`)), got: events(event(`,"viewed":"hosted-p1"`)),
+			fails: `hosted answered events[0] with custom_properties["sdkcheck_run"]="run7f3a", custom_properties["viewed"]="hosted-p1"`},
 		// The run sent this instant as a string alone, which the replay sends again unmoved.
 		{name: "a string the run sent, moved as a timestamp would be", path: explorer,
 			hosted: events(event(`,"label":"2026-12-07T11:00:00Z"`)), got: events(event(`,"label":"2026-12-09T12:00:00Z"`)),

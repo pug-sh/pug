@@ -73,7 +73,7 @@ func (c *checker) pair(h, g protoreflect.Message, path string) {
 
 // str compares a string outside a Struct: one the run wrote must come back equal.
 func (c *checker) str(h, g string, has bool, path string) {
-	if !c.written(leaf{value: h}) || (has && g == h) {
+	if !c.written(leaf{value: h}) || (has && g == c.run.swapped(h)) {
 		return
 	}
 	if !has {
@@ -169,13 +169,14 @@ func (c *checker) scalars(fd protoreflect.FieldDescriptor, hl, gl protoreflect.L
 		left[gl.Get(i).String()]++
 	}
 	for i := range hl.Len() {
-		s := hl.Get(i).String()
+		h := hl.Get(i).String()
+		s := c.run.swapped(h)
 		switch {
-		case !c.written(leaf{value: s}):
+		case !c.written(leaf{value: h}):
 		case left[s] > 0:
 			left[s]--
 		default:
-			c.problemf("hosted answered %s[%d] %q; the candidate answered no such item", path, i, s)
+			c.problemf("hosted answered %s[%d] %q; the candidate answered no such item", path, i, h)
 		}
 	}
 }
@@ -209,7 +210,7 @@ func (c *checker) value(path string, h, g protoreflect.Message, ok bool) {
 		case "bool_value":
 			differ = hv.Bool() != gv.Bool()
 		case "string_value":
-			differ = !c.run.sameString(hv.String(), gv.String())
+			differ = !c.run.sameString(c.run.swapped(hv.String()), gv.String())
 		case "struct_value":
 			hs, gs := structFields(hv.Message()), structFields(gv.Message())
 			for _, k := range slices.Sorted(maps.Keys(hs)) {
@@ -266,7 +267,8 @@ func (c *checker) written(l leaf) bool {
 	if l.value == "" || (l.inStruct && !c.run.PropertyKeys[l.prop]) {
 		return false
 	}
-	return c.hasRunID(l.value) || c.run.Sent[l.value]
+	s := c.run.swapped(l.value)
+	return c.hasRunID(s) || c.run.Sent[s]
 }
 
 func (c *checker) hasRunID(s string) bool {
@@ -310,7 +312,7 @@ func leaves(m protoreflect.Message) map[string]string {
 func holds(have map[string]string, want map[string]leaf, run Run) bool {
 	for p, l := range want {
 		got, ok := have[p]
-		if same := got == l.value || l.inStruct && run.sameString(l.value, got); !ok || !same {
+		if v := run.swapped(l.value); !ok || got != v && !(l.inStruct && run.sameString(v, got)) {
 			return false
 		}
 	}
@@ -473,4 +475,13 @@ func join(path, name string) string {
 		return name
 	}
 	return path + "." + name
+}
+
+// swapped is s as the candidate's answer should carry it: a value hosted minted that the replay
+// sent back is the candidate's in its place, and any other string is itself.
+func (r Run) swapped(s string) string {
+	if c, ok := r.Swap[s]; ok {
+		return c
+	}
+	return s
 }

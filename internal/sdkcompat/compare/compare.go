@@ -72,6 +72,9 @@ type Run struct {
 	// Shifted holds, in Unix milliseconds, the instant of every Timestamp the replay moved, as
 	// the capture sent it. Only a string a read answers at one of them may come back moved.
 	Shifted map[int64]bool
+	// Swap maps each value hosted minted that the replay sent back to the candidate's in its
+	// place, so hosted's answer reads as the candidate's should.
+	Swap map[string]string
 }
 
 const (

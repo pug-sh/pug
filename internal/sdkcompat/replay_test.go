@@ -95,6 +95,7 @@ func replayCapture(t *testing.T, st *stack, dir string) ([]string, error) {
 		Sent:         map[string]bool{},
 		PropertyKeys: propertyKeys(out),
 		Shifted:      map[int64]bool{},
+		Swap:         r.swap,
 		Shift:        patch.ShiftFor(c.CapturedAt, time.Now()),
 	}
 	r.client = newClient()
