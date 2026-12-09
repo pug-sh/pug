@@ -1,0 +1,107 @@
+name: SDK check start
+description: >-
+  Starts pug's capture proxy in front of hosted pug, so the SDK check script that runs next is
+  recorded. Run sdk-check-finish after the script. The job's environment must hold
+  PUG_CHECK_PUBLIC_KEY and PUG_CHECK_PRIVATE_KEY. See docs/architecture/sdk-compat.md in pug.
+
+inputs:
+  sdk:
+    description: The SDK's repository name, such as sdk-go.
+    required: true
+  version:
+    description: The SDK version under check, with or without its leading v.
+    required: true
+  proto-commit:
+    description: The BSR commit of pug's protos the SDK is generated from, its PROTO_COMMIT.
+    required: true
+  mode:
+    description: >-
+      main for a push to main or a same-repository pull request, release before a publish, or
+      backfill for a release captured later; give sdk-check-finish the same. Only release and
+      backfill runs may erase: in a main run the proxy answers an erasure itself instead of
+      forwarding it. Exported to the check script as PUG_CHECK_MODE.
+    required: true
+  upstream:
+    description: The server the proxy forwards to, and the read-back reads from.
+    default: https://api.pugs.dev
+  listen:
+    description: The host and port the proxy listens on.
+    default: 127.0.0.1:8787
+
+outputs:
+  base-url:
+    description: The URL the check script sends to, also exported as PUG_CHECK_BASE_URL.
+    value: ${{ steps.proxy.outputs.base-url }}
+  run-id:
+    description: The run ID the check script tags its data with, also exported as PUG_CHECK_RUN_ID.
+    value: ${{ steps.proxy.outputs.run-id }}
+  dir:
+    description: The directory the capture is written to.
+    value: ${{ steps.proxy.outputs.dir }}
+
+runs:
+  using: composite
+  steps:
+    # This puts pug's Go first on PATH. A Go SDK that wants its own Go for the script sets it up
+    # after this action.
+    - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      with:
+        go-version-file: ${{ github.action_path }}/../../../go.mod
+        cache-dependency-path: ${{ github.action_path }}/../../../go.sum
+
+    - name: Build sdkcheck
+      shell: bash
+      env:
+        PUG_ROOT: ${{ github.action_path }}/../../..
+      run: go -C "$PUG_ROOT" build -o "$RUNNER_TEMP/sdkcheck" ./cmd/sdkcheck
+
+    - name: Start the capture proxy
+      id: proxy
+      shell: bash
+      env:
+        SDK: ${{ inputs.sdk }}
+        VERSION: ${{ inputs.version }}
+        PROTO_COMMIT: ${{ inputs.proto-commit }}
+        MODE: ${{ inputs.mode }}
+        UPSTREAM: ${{ inputs.upstream }}
+        LISTEN: ${{ inputs.listen }}
+      run: |
+        if [ -z "${PUG_CHECK_PUBLIC_KEY:-}" ] || [ -z "${PUG_CHECK_PRIVATE_KEY:-}" ]; then
+          echo "::error::Set PUG_CHECK_PUBLIC_KEY and PUG_CHECK_PRIVATE_KEY in the job's environment, from the organization secrets."
+          exit 1
+        fi
+        run_id=$("$RUNNER_TEMP/sdkcheck" runid)
+        dir="$RUNNER_TEMP/sdk-check"
+        log="$RUNNER_TEMP/sdkcheck-proxy.log"
+        nohup "$RUNNER_TEMP/sdkcheck" proxy --dir "$dir" --sdk "$SDK" --version "$VERSION" \
+          --proto-commit "$PROTO_COMMIT" --run-id "$run_id" --mode "$MODE" \
+          --upstream "$UPSTREAM" --listen "$LISTEN" \
+          >"$log" 2>&1 &
+        pid=$!
+        echo "$pid" >"$RUNNER_TEMP/sdkcheck.pid"
+
+        # Connecting without sending a request records nothing.
+        host=${LISTEN%:*} port=${LISTEN##*:}
+        for _ in $(seq 100); do
+          if (exec 3<>"/dev/tcp/$host/$port") 2>/dev/null; then
+            listening=yes
+            break
+          fi
+          kill -0 "$pid" 2>/dev/null || break
+          sleep 0.1
+        done
+        if [ -z "${listening:-}" ]; then
+          cat "$log"
+          echo "::error::The capture proxy isn't listening on $LISTEN."
+          exit 1
+        fi
+
+        echo "PUG_CHECK_BASE_URL=http://$LISTEN" >>"$GITHUB_ENV"
+        echo "PUG_CHECK_RUN_ID=$run_id" >>"$GITHUB_ENV"
+        # The proxy validated it, so the script erases in exactly the runs the proxy lets erase.
+        echo "PUG_CHECK_MODE=$MODE" >>"$GITHUB_ENV"
+        {
+          echo "base-url=http://$LISTEN"
+          echo "run-id=$run_id"
+          echo "dir=$dir"
+        } >>"$GITHUB_OUTPUT"

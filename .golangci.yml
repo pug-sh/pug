@@ -238,6 +238,12 @@ linters:
         text: G304
         linters:
           - gosec
+      # The SDK check reads capture directories an operator or CI names, and no
+      # server image ships it.
+      - path: ^internal/sdkcompat/
+        text: G304
+        linters:
+          - gosec
       # G101 fires on apiKeyGenCachePrefix, a Redis key prefix, not a secret.
       - path: ^internal/core/projects/repo\.go$
         text: G101

@@ -1,0 +1,261 @@
+# SDK compatibility
+
+> **Status: THE RECORDING SIDE IS BUILT.** Written 2026-12-08 with `cmd/sdkcheck`,
+> `internal/sdkcompat` and the two composite actions in `.github/actions/`. The replay of
+> committed captures against a pug build, the first captures and the release gates come next,
+> and this doc grows with them.
+
+## Why
+
+Each SDK release talks to pug in its own way: the requests it builds, the encodings it sends,
+the answers it relies on. To know before a server release that every supported SDK release
+still works with it, pug keeps a recording of what each release really sent, a capture, and
+replays it against the new server. This doc covers how a capture is made: the check each SDK
+repository runs against hosted (`https://api.pugs.dev`), the `sdkcheck` tool that records and
+verifies it, and the format pug keeps.
+
+## How a check runs
+
+An SDK repository's workflow runs three steps:
+
+1. **`pug-sh/pug/.github/actions/sdk-check-start`.** It builds `sdkcheck` with pug's Go, mints a
+   run ID (`sdkcheck runid`: `sdkcheck-` and 16 hex digits), and starts the capture proxy on
+   `127.0.0.1:8787`, pointed at hosted. It exports `PUG_CHECK_BASE_URL` (the proxy) and
+   `PUG_CHECK_RUN_ID` to the job.
+2. **The SDK's check script**, against `PUG_CHECK_BASE_URL`. The proxy forwards each request to
+   hosted, except a main run's erasures, which it answers itself, and records each request with
+   its answer.
+3. **`pug-sh/pug/.github/actions/sdk-check-finish`.** It stops the proxy, which writes
+   `capture.json`, builds the SDK's protos from the BSR at its `PROTO_COMMIT`, verifies the
+   capture, scrubs the directory of any key, and keeps it as a workflow artifact.
+
+The artifact of a release or backfill run that passed is named
+`sdk-capture-<sdk>-<version without v>`, the only name Leo imports into pug. Every other run's
+is `sdk-check-<sdk>-<run ID>-<run attempt>`.
+
+### The actions
+
+| Action | Input | |
+|---|---|---|
+| start | `sdk` | the SDK's repository name, such as `sdk-go` |
+| start | `version` | the version under check, with or without its leading v |
+| start | `proto-commit` | the BSR commit of pug's protos the SDK is generated from, its `PROTO_COMMIT` |
+| start | `mode` | `main` for a push to main or a same-repository pull request, `release` before a publish, `backfill` for a release captured later |
+| start | `upstream` | where the proxy forwards to; `https://api.pugs.dev` |
+| start | `listen` | where the proxy listens; `127.0.0.1:8787` |
+| finish | `sdk`, `version`, `proto-commit`, `mode` | as for start |
+
+start's outputs are `base-url`, `run-id` and `dir`, the capture directory
+(`$RUNNER_TEMP/sdk-check`). It exports `PUG_CHECK_BASE_URL`, `PUG_CHECK_RUN_ID` and
+`PUG_CHECK_MODE` to the steps after it.
+
+```yaml
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    env:
+      PUG_CHECK_PUBLIC_KEY: ${{ secrets.PUG_CHECK_PUBLIC_KEY }}
+      PUG_CHECK_PRIVATE_KEY: ${{ secrets.PUG_CHECK_PRIVATE_KEY }}
+    steps:
+      - uses: actions/checkout@<commit> # vN
+      - uses: pug-sh/pug/.github/actions/sdk-check-start@<commit> # vX.Y.Z
+        with:
+          sdk: sdk-go
+          version: v0.0.3
+          proto-commit: 8b5d0680b10c4693b4d9d15d3dbfc663
+          mode: main
+      - uses: actions/setup-go@<commit> # vN
+        with:
+          go-version-file: go.mod
+      - run: go -C check run .
+      - if: ${{ !cancelled() }}
+        uses: pug-sh/pug/.github/actions/sdk-check-finish@<commit> # vX.Y.Z
+        with:
+          sdk: sdk-go
+          version: v0.0.3
+          proto-commit: 8b5d0680b10c4693b4d9d15d3dbfc663
+          mode: main
+```
+
+- **The keys go in the job's environment.** The proxy, the verifier and the scrub read them
+  there; the script uses them to set up the SDK. They are the CI project's on hosted.
+- **The start action puts pug's Go first on `PATH`.** A Go SDK sets up its own Go after it, as
+  above.
+- **Run the finish action on `!cancelled()`.** A failed script then still gets its report and a
+  scrubbed capture. The naming step reads `job.status`, which covers the steps before the
+  action, so such a run's artifact is never named `sdk-capture-*`.
+- **Give both actions the same `mode`, and leave `PUG_CHECK_MODE` to start.** Only release and
+  backfill runs may erase. In a main run the proxy answers the profiles service's `Delete` and
+  `DeleteDataSubject` itself, with `permission_denied` (HTTP 403), and forwards nothing. The
+  check then fails, since its exchange failed and a main run asked to erase. A mode that differs
+  between the actions fails the check the same way.
+- **Pin both actions to a commit** with the release tag in a comment, as with any action.
+
+## The check script
+
+The script is the SDK's own code, in its language, driving its public API the way an app
+would. It reads:
+
+| Variable | |
+|---|---|
+| `PUG_CHECK_BASE_URL` | the capture proxy, which the SDK takes as its base URL |
+| `PUG_CHECK_PUBLIC_KEY` | the CI project's public key |
+| `PUG_CHECK_PRIVATE_KEY` | its private key |
+| `PUG_CHECK_RUN_ID` | the run ID |
+| `PUG_CHECK_MODE` | `main`, `release` or `backfill`, start's `mode` |
+
+What it must do:
+
+- **Set up** the SDK with the key an app of its kind uses: the public key for browser, mobile
+  and Flutter, the private key for server SDKs and crawlers.
+- **Tag the run.** Distinct IDs are `<run>-user-<n>`, external IDs `<run>-profile-<n>`, and the
+  profile made only to be erased `<run>-erase`. Every event carries the custom property
+  `sdkcheck_run` set to the run ID, where the SDK allows custom properties. An identify may carry
+  it as a trait too, which lets a server SDK's list read filter to the run.
+- **Send events** covering every `PropertyValue` case the SDK can send, the int
+  9007199254740993 (above 2^53) among them, and at least one typed event from `common.events`.
+- **Send one event the server refuses** and the SDK lets through, marked with the custom property
+  `sdkcheck_expect` set to `refused`: a string property over 1024 characters is one. The batch's
+  answer must list exactly that event invalid and accept the rest. Leave it out only where the
+  SDK's own validation stops every such event.
+- **Identify** with traits, and call every other write hosted serves at least once. Leave out
+  writes to a package hosted doesn't serve, such as `sdk.devices.v1`.
+- **Server SDKs read.** Call every read method at least once, filtered to the run where the
+  method allows. Paginate only a run-filtered read, with a page size smaller than what the run
+  wrote. Erase `<run>-erase` only when `PUG_CHECK_MODE` is `release` or `backfill`: each erasure
+  runs mutations on hosted's ClickHouse, and the proxy of a main run refuses one.
+- **Finish.** Flush, shut down, and exit non-zero if the SDK logged any error or warning other
+  than the refused event's.
+
+## What verify checks
+
+`sdkcheck verify` passes a capture when:
+
+1. Every exchange was answered with success, except the batch holding the refused event, whose
+   answer lists exactly that event invalid.
+2. The read-back finds the run's data through the read API with the private key, within
+   `--timeout` (3m): every accepted event with its kind, distinct ID and each property the script
+   set, every identify's traits on its profile, and every erased profile gone. Every read passes
+   `include_bots: true`, since hosted tags some of the checks' traffic as bots.
+3. A main run asked to erase nothing, whether or not its proxy let the request through.
+4. The directory holds no key and is under 1 MiB.
+
+The read-back goes to the server the capture was made against, its `server.url`, unless
+`--read-url` names another. The read API returns properties as a `google.protobuf.Struct`, so it
+can't show exact types or an int64 above 2^53; the replay checks those.
+
+## The capture
+
+A capture is a directory of three files:
+
+- **`capture.json`**, the recording.
+- **`descriptors.binpb.gz`**, the SDK's protos for the packages the capture calls, a gzipped
+  `FileDescriptorSet`, so a body decodes as that SDK release built it.
+- **`readable.json`**, `capture.json` with every body decoded through those descriptors, for a
+  person to read. It is derived: `sdkcheck readable --dir D` writes it again.
+
+`capture.json`, format 1:
+
+| Field | |
+|---|---|
+| `format` | `1`; a reader refuses any other |
+| `sdk`, `version` | the SDK's repository name, and its version without the leading v |
+| `proto_commit` | the BSR commit the SDK's protos come from |
+| `captured_at` | when the proxy stopped |
+| `server.url`, `server.version` | the server the capture was made against, and its version once SDKs say `Hello` |
+| `run_id` | the run ID |
+| `requires` | each package's minor the SDK said it needs, once SDKs say `Hello` |
+| `exchanges` | in order: `request` (`method`, `path`, `query`, `header`, `body`) and `response` (`status`, `code`, `header`, `body`); `code` is the Connect code, empty on success; a body is base64 of the bytes as sent, compressed if they were |
+
+CORS preflights are exchanges too.
+
+**Streams.** The proxy reads each answer whole before handing it on, so the SDK gets a
+server-streaming answer all at once, after the stream has ended. A check script's streams end,
+so this changes when their messages arrive, not what they are.
+
+**Keys.** The proxy replaces the CI project's two keys in each request's header values and
+query with `{{public_key}}` and `{{private_key}}`, as written. A key the query carries
+percent-encoded, as `prv%5F...`, which the server decodes before it reads it, stays, and so does
+a key anywhere else, such as a path, a body or an answer. Either fails verify, and
+`sdkcheck scrub` then deletes `capture.json` and `readable.json`, the two files an exchange can
+put it in. The finish action runs the scrub whatever happened before it and keeps the directory
+only when the scrub succeeded, so a run whose scrub couldn't run keeps nothing. A proxy the stop
+step didn't see exit, as when a cancellation cut that step short, is killed before the scrub
+looks, since it writes the capture when it ends. A file the scrub can't read, or a
+`capture.json` it can't load, counts as holding a key.
+
+**Size.** The directory stays under 1 MiB. Bodies are never trimmed, since the replay sends the
+SDK's exact bytes; the script keeps uploads small instead.
+
+## Running a check locally
+
+`TestDevStack` runs pug's real server and workers on the test containers until interrupted:
+
+```sh
+GOFLAGS=-trimpath=false go test ./internal/sdkcompat -run TestDevStack -dev-stack -timeout 0 -v
+```
+
+It prints `PUG_CHECK_UPSTREAM`, `PUG_CHECK_PUBLIC_KEY` and `PUG_CHECK_PRIVATE_KEY`; export all
+three. An SDK's `make check` builds `sdkcheck` from `PUG_DIR` (`../pug` by default) and runs the
+proxy, the script and verify against `PUG_CHECK_UPSTREAM`. By hand, from pug:
+
+```sh
+go build -o bin/sdkcheck ./cmd/sdkcheck
+run=$(bin/sdkcheck runid)
+bin/sdkcheck proxy --dir /tmp/sdk-check --sdk sdk-go --version 0.0.3 \
+  --proto-commit 8b5d0680b10c4693b4d9d15d3dbfc663 --run-id "$run" --mode main \
+  --upstream "$PUG_CHECK_UPSTREAM" &
+# run the SDK's script with PUG_CHECK_BASE_URL=http://127.0.0.1:8787, PUG_CHECK_RUN_ID="$run"
+# and PUG_CHECK_MODE=main, then stop the proxy, which writes the capture as it exits:
+kill %1 && wait
+go tool buf build buf.build/pugsh/pug:8b5d0680b10c4693b4d9d15d3dbfc663 --exclude-source-info \
+  -o /tmp/sdk-protos.binpb
+bin/sdkcheck verify --dir /tmp/sdk-check --descriptors /tmp/sdk-protos.binpb --mode main
+```
+
+verify prints its report and exits 1 on any problem. `TestToolRoundTrip` runs the same tool
+against the same stack with a Go client standing in for an SDK; `-update` rewrites
+`internal/sdkcompat/testdata/fixture`.
+
+## Reading a failure
+
+The report goes to stdout and the job summary: a title saying passed or failed, the run ID and
+server, the problems, the notes, then a table of every exchange with its HTTP status and Connect
+code. The finish action prints the proxy's log in its first step, where a request upstream
+failed appears by its exchange number, with any key in its method, path or error replaced, and
+the artifact holds `readable.json` with every body decoded. Each problem says where it is:
+
+- **`exchange N (POST /path) answered <code> (HTTP <status>)`.** Hosted refused a request; the
+  answer's body is in `readable.json`.
+- **`event N refused: ...`** or **`identify N refused: ...`.** A batch's answer listed an item
+  invalid that the script didn't mark refused.
+- **`the refused event was accepted`.** Hosted took what it should have refused.
+- **`the refused event wasn't listed invalid`.** Hosted also dropped an event it didn't list, so
+  the refusal went unchecked. Hosted lists an event that breaks a rule before anything else can
+  drop it, so the drop is never taken for the refusal.
+- **`dropped without being listed invalid`.** Hosted dropped an event for a reason of its own,
+  such as `salt_unavailable`; the problem names each reason.
+- **`the answer counts ...`.** An answer's counts don't add up to what was sent.
+- **`not readable after 3m0s`.** Accepted, but never readable through the read API: ingestion is
+  behind, or the data went somewhere the read-back doesn't look.
+- **`properties["k"]: sent X, read back Y`.** A value changed between the SDK and the read API.
+- **`a main run asked to erase, at exchange N`.** Erasure belongs in release and backfill runs.
+  When the proxy answered it, the exchange also failed with `permission_denied` (HTTP 403); when
+  start was given another mode, it went through to hosted.
+- **`Cloudflare challenged the runner ...`.** Hosted's Cloudflare blocked the runner; no SDK is
+  at fault.
+- **`capture.json: exchange N request body holds an API key`.** The SDK sent a key outside the
+  header and query the proxy redacts. `capture.json` and `readable.json` are deleted, and a note
+  says so.
+- **`the check couldn't finish: ...`.** verify stopped part way, such as on descriptors that
+  can't decode the capture.
+
+Notes say what a check left unchecked and why, such as an int64 above 2^53.
+
+## Retiring a major
+
+A capture leaves pug's tree in one way only: the PR that retires the major its SDK release calls.
+That PR adds the major's `unimplemented` stub for its paths and deletes every capture that calls
+them, each a directory under `testdata/sdk-captures/<sdk>/<version>/`, where Leo's import PRs put
+them. The PR is the record of the decision. A capture's expected answers are never edited, and a
+deprecated major's captures stay, and keep passing, until that PR.

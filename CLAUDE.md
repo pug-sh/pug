@@ -223,6 +223,26 @@ make clickstack
 # it would strand a deal that is still being charged. set refuses leaving custom,
 # or swapping the product, under one for the same reason.
 ./bin/pug billing clear <org-id> --actor <who>
+
+# SDK release checks (docs/architecture/sdk-compat.md). Not a deployed binary: each SDK
+# repository runs it through .github/actions/sdk-check-start and sdk-check-finish. proxy
+# records an SDK's check script against a server (hosted by default) until SIGTERM or
+# SIGINT, then writes the capture, and in a main run answers the two profile erasures
+# itself, since only release and backfill runs erase; verify checks it, reading back from the
+# server it was made against; scrub deletes capture.json and readable.json when they may
+# hold an API key and exits 0 only when the directory is safe to keep. proxy, verify and
+# scrub read the CI project's keys from PUG_CHECK_PUBLIC_KEY and PUG_CHECK_PRIVATE_KEY,
+# never from flags.
+go build -o bin/sdkcheck ./cmd/sdkcheck
+./bin/sdkcheck runid
+./bin/sdkcheck proxy --dir D --sdk S --version V --proto-commit C --run-id R --mode M [--upstream URL]
+./bin/sdkcheck verify --dir D --descriptors F --mode main|release|backfill [--read-url URL]
+./bin/sdkcheck scrub --dir D
+./bin/sdkcheck readable --dir D
+
+# A local pug for SDK check scripts: the real server and workers on the test containers,
+# until interrupted. It prints PUG_CHECK_UPSTREAM and the two keys to export.
+go test ./internal/sdkcompat -run TestDevStack -dev-stack -timeout 0 -v
 ```
 
 Environment variables are documented in `.env.example`. **Telemetry export is auto-detected** (decided once on first `SetupSDK` in server/workers): if any standard OTLP endpoint var is set (`OTEL_EXPORTER_OTLP_ENDPOINT`, or a per-signal `OTEL_EXPORTER_OTLP_{TRACES,METRICS,LOGS}_ENDPOINT`), pug exports via OTLP (`otelslog`; needs a collector, e.g. `make clickstack`); otherwise it falls back to application logs as text on stdout with noop trace/metric export (use for deploys without a collector). There is no `PUG_OTEL` switch, and a present-but-blank endpoint counts as unset. Set `OTEL_SERVICE_NAME` when exporting via OTLP.
@@ -419,6 +439,7 @@ Deep per-subsystem documentation lives in [`docs/architecture/`](docs/architectu
   - **`toolPolicy` (`rename.go`) is the single source of truth for the tool surface**: one row per generated tool, either `expose("curated_name", "Title")`, `exposeWrite("curated_name", "Title")` or `hide("why")`. Naming and exclusion are the same cell, so they cannot disagree. Every exposed tool is registered with its title, `readOnlyHint: true`, `destructiveHint: false` and `openWorldHint: false`, except an `exposeWrite` row, which gets `readOnlyHint: false` and `destructiveHint: true` so Claude asks before each call. Claude's connector directory requires the title and the right hint, and ChatGPT's requires all three hints explicit, so a tool that writes must use `exposeWrite`. Keyed off the generated `Tool` vars, so an upstream rename/removal breaks it at **compile** time; a tool with no row, a stale row, a duplicate curated name, and a hidden tool that reaches registration all fail **startup** (`registerRenamed`, which runs `checkComplete`; the `*renamer` never escapes, so the check can't be skipped). Hidden today: the GDPR erasure RPCs (irreversible, never LLM-callable) and the WIP insights `SegmentUsers` (still served as a Connect RPC). Profiles `List` (server-streaming) is never generated.
   - **An RPC's leading proto comment becomes its MCP tool description**, shipped verbatim to the model: proto comments on these five services are runtime behavior, not documentation. The server's `instructions` string is pinned against `toolPolicy` by a test, since prose has no compile-time link to the table.
   - **Panics must be contained** (`connect.WithRecover` + a backstop `recover` in `loopbackClient.Do`) and **tool calls are deadline-bounded** (`toolCallTimeout`): the go-sdk runs tool handlers on a jsonrpc2 goroutine with no panic recovery and with cancellation detached, so an uncontained panic would kill the process for every tenant and an abandoned call would leave its ClickHouse query running. `Stateless: true` is load-bearing: it is what binds each tool call's credential to its own request context.
+- **SDK compatibility**: the recording side of checking every supported SDK release against a server. Each SDK repository's CI runs its own check script through `cmd/sdkcheck`'s capture proxy against hosted, verifies the capture (every answer as expected, every accepted event and trait readable back through the read API) and keeps it as a workflow artifact, named `sdk-capture-<sdk>-<version>` only for a release or backfill run that passed, which is all Leo imports. The proxy redacts the CI project's keys only in request headers and query, so the finish action scrubs the directory whatever happened before it and uploads only when the scrub succeeded; a `capture.json` that can't be loaded counts as holding a key. Format, script contract and local runs against `TestDevStack`: see [`docs/architecture/sdk-compat.md`](docs/architecture/sdk-compat.md)
 
 ## Code Style
 

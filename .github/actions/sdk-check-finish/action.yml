@@ -1,0 +1,122 @@
+name: SDK check finish
+description: >-
+  Stops the capture proxy sdk-check-start started, verifies the capture against the server it
+  was made against, and keeps the capture directory as a workflow artifact whatever the result,
+  once a scrub says it holds no API key. The job's environment must hold PUG_CHECK_PUBLIC_KEY and
+  PUG_CHECK_PRIVATE_KEY. See docs/architecture/sdk-compat.md in pug.
+
+inputs:
+  sdk:
+    description: The SDK's repository name, such as sdk-go.
+    required: true
+  version:
+    description: The SDK version under check, with or without its leading v.
+    required: true
+  proto-commit:
+    description: The BSR commit of pug's protos the SDK is generated from, its PROTO_COMMIT.
+    required: true
+  mode:
+    description: >-
+      main for a push to main or a same-repository pull request, release before a publish, or
+      backfill for a release captured later. Only release and backfill runs may erase.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Stop the capture proxy
+      shell: bash
+      run: |
+        pid=$(cat "$RUNNER_TEMP/sdkcheck.pid")
+        kill -TERM "$pid" 2>/dev/null || true
+        # The proxy waits up to 20s for requests still in flight, then writes the capture.
+        for _ in $(seq 600); do
+          kill -0 "$pid" 2>/dev/null || break
+          sleep 0.1
+        done
+        cat "$RUNNER_TEMP/sdkcheck-proxy.log"
+        if kill -0 "$pid" 2>/dev/null; then
+          # Killed, so it can't write the capture after the scrub step has checked the directory.
+          # Its PID stays for the scrub step, which makes sure it is gone before it looks.
+          kill -KILL "$pid" 2>/dev/null || true
+          echo "::error::The capture proxy was still running 60s after it was stopped, and was killed."
+          exit 1
+        fi
+        # Seen gone, so the scrub step has nothing to kill, and can't kill what comes to reuse the PID.
+        rm "$RUNNER_TEMP/sdkcheck.pid"
+        if [ ! -s "$RUNNER_TEMP/sdk-check/capture.json" ]; then
+          echo "::error::The capture proxy wrote no capture."
+          exit 1
+        fi
+
+    - name: Build the SDK's protos
+      shell: bash
+      env:
+        PUG_ROOT: ${{ github.action_path }}/../../..
+        PROTO_COMMIT: ${{ inputs.proto-commit }}
+      run: >-
+        go -C "$PUG_ROOT" tool buf build "buf.build/pugsh/pug:$PROTO_COMMIT" --exclude-source-info
+        -o "$RUNNER_TEMP/sdk-protos.binpb"
+
+    - name: Verify the capture
+      id: verify
+      shell: bash
+      env:
+        MODE: ${{ inputs.mode }}
+      run: >-
+        "$RUNNER_TEMP/sdkcheck" verify --dir "$RUNNER_TEMP/sdk-check"
+        --descriptors "$RUNNER_TEMP/sdk-protos.binpb" --mode "$MODE"
+
+    # Leo imports only sdk-capture-* artifacts: a release or backfill run's that passed. Inside
+    # this action success() sees only its own steps, so job.status says whether the check script
+    # before it passed too: a workflow that runs this action after a failed script, to keep its
+    # report, gets no capture name.
+    - name: Name the artifact
+      id: artifact
+      if: always()
+      shell: bash
+      env:
+        SDK: ${{ inputs.sdk }}
+        VERSION: ${{ inputs.version }}
+        MODE: ${{ inputs.mode }}
+        VERIFIED: ${{ steps.verify.outcome }}
+        JOB_STATUS: ${{ job.status }}
+      run: |
+        if [ "$MODE" != main ] && [ "$VERIFIED" = success ] && [ "$JOB_STATUS" = success ]; then
+          echo "name=sdk-capture-$SDK-${VERSION#v}" >>"$GITHUB_OUTPUT"
+        else
+          echo "name=sdk-check-$SDK-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >>"$GITHUB_OUTPUT"
+        fi
+
+    # The directory is kept whatever came before, a verify step that never ran included, and the
+    # proxy redacts the keys only in a request's header and query. The scrub deletes what may hold
+    # one, and the upload runs only when it says the directory is safe to keep, so a run whose
+    # scrub couldn't run keeps nothing. A stop step cut short, as a cancelled run's is, leaves the
+    # proxy running, and it writes the capture when it ends: it is killed before the scrub looks,
+    # so nothing the scrub didn't see is kept.
+    - name: Scrub the capture
+      id: scrub
+      if: always()
+      shell: bash
+      run: |
+        # The stop step forgets the PID once it has seen the proxy go.
+        if [ -f "$RUNNER_TEMP/sdkcheck.pid" ]; then
+          pid=$(cat "$RUNNER_TEMP/sdkcheck.pid")
+          kill -KILL "$pid" 2>/dev/null || true
+          for _ in $(seq 20); do
+            kill -0 "$pid" 2>/dev/null || break
+            sleep 0.1
+          done
+          if kill -0 "$pid" 2>/dev/null; then
+            echo "::error::The capture proxy was still there 2s after it was killed, so nothing is kept."
+            exit 1
+          fi
+        fi
+        "$RUNNER_TEMP/sdkcheck" scrub --dir "$RUNNER_TEMP/sdk-check"
+
+    - name: Keep the capture
+      if: ${{ always() && steps.scrub.outcome == 'success' }}
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ steps.artifact.outputs.name }}
+        path: ${{ runner.temp }}/sdk-check
