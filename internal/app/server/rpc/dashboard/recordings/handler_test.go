@@ -42,7 +42,13 @@ type fakeEntitlements struct {
 func (f *fakeEntitlements) GetEntitlement(context.Context, string, time.Time) (entitlement.Entitlement, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.ent, nil
+	ent := f.ent
+	if ent.PeriodStart.IsZero() {
+		// The resolver always sets a period, whatever billing says.
+		ent.PeriodStart = time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, -1)
+		ent.PeriodEnd = ent.PeriodStart.AddDate(0, 1, 0)
+	}
+	return ent, nil
 }
 
 type fixture struct {

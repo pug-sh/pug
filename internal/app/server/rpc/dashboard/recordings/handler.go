@@ -77,7 +77,7 @@ func (s *Server) GetRecordingStatus(
 	if err != nil {
 		return nil, internal(ctx, "read recording usage", err, p.ID)
 	}
-	flagged, err := corerecordings.ReadFlaggedSessions(ctx, s.ch, p.ID, d.Period.Start, d.Period.End)
+	flagged, err := corerecordings.ReadFlaggedSessions(ctx, s.ch, p.ID, d.Period.Start(), d.Period.End())
 	if err != nil {
 		return nil, internal(ctx, "read flagged recordings", err, p.ID)
 	}

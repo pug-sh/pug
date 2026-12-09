@@ -80,6 +80,10 @@ func (e *Eligibility) For(ctx context.Context, p dbread.Project) (Decision, erro
 		telemetry.RecordError(ctx, err)
 		triggers = &commonv1.RecordingTriggers{}
 	}
+	period, err := NewPeriod(ent.PeriodStart, ent.PeriodEnd)
+	if err != nil {
+		return Decision{}, err
+	}
 	orgAllowed := entitlement.RecordingsAllowed(ent)
 	d := Decision{
 		Allowed:    p.RecordingEnabled && orgAllowed,
@@ -92,7 +96,7 @@ func (e *Eligibility) For(ctx context.Context, p dbread.Project) (Decision, erro
 			MaskAllText: p.RecordingMaskAllText,
 			Triggers:    triggers,
 		},
-		Period: Period{Start: ent.PeriodStart, End: ent.PeriodEnd},
+		Period: period,
 	}
 	if ent.BillingEnabled {
 		d.OrgLimit = ent.RecordingsLimit

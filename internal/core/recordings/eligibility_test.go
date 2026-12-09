@@ -31,7 +31,13 @@ func (f *fakeEntitlements) GetEntitlement(context.Context, string, time.Time) (e
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls++
-	return f.ent, nil
+	ent := f.ent
+	if ent.PeriodStart.IsZero() {
+		// The resolver always sets a period, whatever billing says.
+		ent.PeriodStart = time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+		ent.PeriodEnd = ent.PeriodStart.AddDate(0, 1, 0)
+	}
+	return ent, nil
 }
 
 type clock struct {
@@ -112,7 +118,7 @@ func TestEligibilityCarriesTheSettingsAndTheOrgLimit(t *testing.T) {
 	if got, want := *got.OrgLimit, int64(20_000); !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
-	if got, want := got.Period.Start, start; !reflect.DeepEqual(got, want) {
+	if got, want := got.Period.Start(), start; !got.Equal(want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
 }

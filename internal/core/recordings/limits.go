@@ -29,10 +29,24 @@ const (
 )
 
 // Period is the usage period caps and limits are counted over: the org's, from its
-// entitlement.
+// entitlement. Only NewPeriod builds one; the zero Period keys nothing.
 type Period struct {
-	Start, End time.Time
+	start, end time.Time
 }
+
+// errNoPeriod refuses the zero Period, which would key the counters at year 1.
+var errNoPeriod = errors.New("recordings: no usage period")
+
+// NewPeriod is [start, end), which must be a non-empty span of set times.
+func NewPeriod(start, end time.Time) (Period, error) {
+	if start.IsZero() || end.IsZero() || !end.After(start) {
+		return Period{}, fmt.Errorf("recordings: usage period [%s, %s) is not a span", start, end)
+	}
+	return Period{start: start, end: end}, nil
+}
+
+func (p Period) Start() time.Time { return p.start }
+func (p Period) End() time.Time   { return p.end }
 
 // CountInput is one uploaded chunk, as Count needs it.
 type CountInput struct {
@@ -88,10 +102,10 @@ func countedKey(projectID, sessionID string) string {
 	return "rec:counted:" + projectID + ":" + sessionID
 }
 func projectCounterKey(in CountInput) string {
-	return "rec:count:p:" + in.ProjectID + ":" + strconv.FormatInt(in.Period.Start.Unix(), 10)
+	return "rec:count:p:" + in.ProjectID + ":" + strconv.FormatInt(in.Period.start.Unix(), 10)
 }
 func orgCounterKey(in CountInput) string {
-	return "rec:count:o:" + in.OrgID + ":" + strconv.FormatInt(in.Period.Start.Unix(), 10)
+	return "rec:count:o:" + in.OrgID + ":" + strconv.FormatInt(in.Period.start.Unix(), 10)
 }
 
 // FirstMoment returns the session's first recorded moment: at, if no chunk of the
@@ -118,6 +132,9 @@ func (l *Limits) FirstMoment(ctx context.Context, projectID, sessionID string, a
 // and the per-IP brake allow. The counting chunk's stream and seq are kept, so a
 // retry of that same chunk is counted again rather than stored uncounted.
 func (l *Limits) Count(ctx context.Context, in CountInput) (CountResult, error) {
+	if in.Period.start.IsZero() {
+		return NotYet, errNoPeriod
+	}
 	if in.Span < in.MinDuration {
 		return NotYet, nil
 	}
@@ -173,7 +190,7 @@ func (l *Limits) Count(ctx context.Context, in CountInput) (CountResult, error) 
 	// The mark and the counters move together: a mark left without its counts
 	// would read as this chunk's own on a retry, which then never counts.
 	holder, err = countScript.Run(ctx, l.rdb, countKeys(in, ipKey), ours,
-		int64(sessionKeyTTL/time.Second), in.Period.End.Add(24*time.Hour).Unix(), int64(time.Hour/time.Second)).Text()
+		int64(sessionKeyTTL/time.Second), in.Period.end.Add(24*time.Hour).Unix(), int64(time.Hour/time.Second)).Text()
 	if err != nil {
 		return NotYet, fmt.Errorf("recordings: count session: %w", err)
 	}
@@ -266,17 +283,20 @@ func (l *Limits) Used(ctx context.Context, projectID, orgID string, period Perio
 // counters reads both period counters, rebuilding a missing one from the counted
 // chunks in ClickHouse.
 func (l *Limits) counters(ctx context.Context, in CountInput) (project, org int64, err error) {
+	if in.Period.start.IsZero() {
+		return 0, 0, errNoPeriod
+	}
 	keys := []string{projectCounterKey(in), orgCounterKey(in)}
 	vals, err := l.rdb.MGet(ctx, keys...).Result()
 	if err != nil {
 		return 0, 0, fmt.Errorf("recordings: read counters: %w", err)
 	}
 	if vals[0] == nil || vals[1] == nil {
-		p, o, err := ReadCountedSessions(ctx, l.ch, in.ProjectID, in.OrgID, in.Period.Start, in.Period.End)
+		p, o, err := ReadCountedSessions(ctx, l.ch, in.ProjectID, in.OrgID, in.Period.start, in.Period.end)
 		if err != nil {
 			return 0, 0, err
 		}
-		expireAt := in.Period.End.Add(24 * time.Hour)
+		expireAt := in.Period.end.Add(24 * time.Hour)
 		for i, n := range []int64{p, o} {
 			if vals[i] != nil {
 				continue

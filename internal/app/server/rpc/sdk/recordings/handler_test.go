@@ -59,7 +59,13 @@ func (f *fakeEntitlements) set(ent entitlement.Entitlement) {
 func (f *fakeEntitlements) GetEntitlement(context.Context, string, time.Time) (entitlement.Entitlement, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.ent, nil
+	ent := f.ent
+	if ent.PeriodStart.IsZero() {
+		// The resolver always sets a period, whatever billing says.
+		ent.PeriodStart = time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, -1)
+		ent.PeriodEnd = ent.PeriodStart.AddDate(0, 1, 0)
+	}
+	return ent, nil
 }
 
 type clock struct {
@@ -450,8 +456,11 @@ func (failingPublisher) Publish(context.Context, *workerrecordingsv1.ChunkIndexe
 func (f *fixture) used(t *testing.T) (project, org int64) {
 	t.Helper()
 	ent, _ := f.ents.GetEntitlement(context.Background(), "org1", time.Time{})
-	project, org, err := f.srv.limits.Used(context.Background(), "test-project", "org1",
-		corerecordings.Period{Start: ent.PeriodStart, End: ent.PeriodEnd})
+	period, err := corerecordings.NewPeriod(ent.PeriodStart, ent.PeriodEnd)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	project, org, err = f.srv.limits.Used(context.Background(), "test-project", "org1", period)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}

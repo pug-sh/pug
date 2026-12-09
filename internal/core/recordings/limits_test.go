@@ -30,9 +30,14 @@ func newLimits(t *testing.T) *limitsFixture {
 	}
 }
 
-var period = recordings.Period{
-	Start: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC),
-	End:   time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC),
+var period = mustPeriod(time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC))
+
+func mustPeriod(start, end time.Time) recordings.Period {
+	p, err := recordings.NewPeriod(start, end)
+	if err != nil {
+		panic(err)
+	}
+	return p
 }
 
 func countInput(session, stream string, seq uint32, span time.Duration) recordings.CountInput {
@@ -212,7 +217,7 @@ func TestCountAfterRedisFlushKeepsCountedSessionsAndRebuildsTheCounter(t *testin
 		t.Fatalf("got %v, want %v", got, want)
 	}
 
-	project, org, err := recordings.ReadCountedSessions(ctx, f.ch.Conn, "proj1", "org1", period.Start, period.End)
+	project, org, err := recordings.ReadCountedSessions(ctx, f.ch.Conn, "proj1", "org1", period.Start(), period.End())
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -272,7 +277,9 @@ func TestByteBudgetRefusesPastTheDailyBudget(t *testing.T) {
 	}
 }
 
-func orgCounterKey() string          { return "rec:count:o:org1:" + strconv.FormatInt(period.Start.Unix(), 10) }
+func orgCounterKey() string {
+	return "rec:count:o:org1:" + strconv.FormatInt(period.Start().Unix(), 10)
+}
 func countedMarkKey(s string) string { return "rec:counted:proj1:" + uid(s) }
 
 func mustUsed(t *testing.T, l *recordings.Limits) (project, org int64) {
