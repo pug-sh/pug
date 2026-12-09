@@ -192,6 +192,11 @@ func TestDigestCounts(t *testing.T) {
 		{"idempotency", []edit{{ev, "rpc Send(SendRequest) returns (SendResponse);", "rpc Send(SendRequest) returns (SendResponse) {\n    option idempotency_level = NO_SIDE_EFFECTS;\n  }"}}},
 		{"validation rule", []edit{{ev, "string.max_len = 64", "string.max_len = 65"}}},
 		{"custom option value", []edit{{ev, "(common.v1.weight) = 2", "(common.v1.weight) = 3"}}},
+		// The import alone renders nothing, so only the option can change the digest.
+		{"oneof option", []edit{
+			{"common/v1/value.proto", "package common.v1;\n", "package common.v1;\n\nimport \"buf/validate/validate.proto\";\n"},
+			{"common/v1/value.proto", "  oneof kind {\n", "  oneof kind {\n    option (buf.validate.oneof).required = true;\n"},
+		}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -233,7 +238,7 @@ func TestDigestFormat(t *testing.T) {
 }
 
 func TestDigestGolden(t *testing.T) {
-	const want = "sha256:9b74b301aeaaf90e82e263feea65eab4aa1802f51dce754de3ec533e4aa0e556"
+	const want = "sha256:923a113fe544df3303c8646a96d8b70c2b6a9e51780bb442bea8e79210bb7885"
 	if got := digestOf(t, fixture, "sdk.ev.v1"); got != want {
 		t.Errorf("the canonical form changed: got %s, want %s.\n"+
 			"Every package's minor rises with it at the next make rpc, so change the form only on purpose, then update want.", got, want)
@@ -283,8 +288,12 @@ func TestPackages(t *testing.T) {
 
 func TestCheckInternal(t *testing.T) {
 	files := compile(t, fixture)
-	if err := CheckInternal(files, "sdk.ev.v1", []string{"Batch"}); err != nil {
-		t.Errorf("Batch: %v", err)
+	got, err := CheckInternal(files, map[string][]string{"sdk.ev.v1": {"Batch"}})
+	if err != nil {
+		t.Fatalf("Batch: %v", err)
+	}
+	if want := map[protoreflect.FullName]bool{"sdk.ev.v1.Batch": true}; !maps.Equal(got, want) {
+		t.Errorf("CheckInternal = %v, want %v", got, want)
 	}
 	for _, name := range []string{
 		"Event",        // reached through SendRequest.events
@@ -292,8 +301,34 @@ func TestCheckInternal(t *testing.T) {
 		"Missing",      // no such message
 		"Kind",         // an enum
 	} {
-		if err := CheckInternal(files, "sdk.ev.v1", []string{name}); err == nil || !strings.Contains(err.Error(), name) {
+		if _, err := CheckInternal(files, map[string][]string{"sdk.ev.v1": {name}}); err == nil || !strings.Contains(err.Error(), name) {
 			t.Errorf("CheckInternal(%s) = %v, want an error naming it", name, err)
 		}
+	}
+}
+
+// Digest leaves a listed message out of every package's digest, so the check
+// covers every SDK-facing package's methods, and everything nested in a listed
+// message.
+func TestCheckInternalReach(t *testing.T) {
+	nested := edit{ev, "message Batch {\n  repeated Event events = 1;", "message Batch {\n  repeated Event events = 1;\n  message Inner { string s = 1; }\n  enum Mode { MODE_UNSPECIFIED = 0; }"}
+	cases := []struct {
+		name, method string
+		edits        []edit
+	}{
+		{"another package's method", "shared.other.v1.OtherService.Get", []edit{
+			{"shared/other/v1/other.proto", "service OtherService {", "import \"sdk/ev/v1/ev.proto\";\n\nservice OtherService {"},
+			{"shared/other/v1/other.proto", "message GetResponse {}", "message GetResponse {\n  sdk.ev.v1.Batch batch = 1;\n}"},
+		}},
+		{"a nested message", "sdk.ev.v1.EventsService.Send", []edit{nested, {ev, "message SendResponse {}", "message SendResponse {\n  Batch.Inner inner = 1;\n}"}}},
+		{"a nested enum", "sdk.ev.v1.EventsService.Send", []edit{nested, {ev, "message SendResponse {}", "message SendResponse {\n  Batch.Mode mode = 1;\n}"}}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			_, err := CheckInternal(compile(t, edited(t, c.edits...)), map[string][]string{"sdk.ev.v1": {"Batch"}})
+			if err == nil || !strings.Contains(err.Error(), "sdk.ev.v1.Batch") || !strings.Contains(err.Error(), c.method) {
+				t.Errorf("CheckInternal = %v, want an error naming sdk.ev.v1.Batch and %s", err, c.method)
+			}
+		})
 	}
 }

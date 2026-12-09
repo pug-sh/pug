@@ -22,7 +22,6 @@ import (
 
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protodesc"
-	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/types/descriptorpb"
 
 	"github.com/pug-sh/pug/internal/protover"
@@ -89,18 +88,19 @@ func run(ctx context.Context, dir, imagePath, base string, out io.Writer) error 
 		return err
 	}
 
-	internal := map[protoreflect.FullName]bool{}
+	listed := map[string][]string{}
 	for pkg, e := range current.Packages {
-		for _, name := range e.Internal {
-			internal[protoreflect.FullName(pkg+"."+name)] = true
+		if len(e.Internal) > 0 {
+			listed[pkg] = e.Internal
 		}
+	}
+	internal, err := protover.CheckInternal(files, listed)
+	if err != nil {
+		return err
 	}
 	packages := protover.Packages(files)
 	found := map[string]protover.Contract{}
 	for _, pkg := range slices.Sorted(maps.Keys(packages)) {
-		if err := protover.CheckInternal(files, pkg, current.Packages[string(pkg)].Internal); err != nil {
-			return err
-		}
 		digest, err := protover.Digest(files, pkg, internal)
 		if err != nil {
 			return fmt.Errorf("digesting %s: %w", pkg, err)

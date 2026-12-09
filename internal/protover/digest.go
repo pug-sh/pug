@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -93,40 +94,73 @@ func leftOut(path string) bool {
 	return strings.HasPrefix(path, "google/") || strings.HasPrefix(path, "buf/") || strings.HasPrefix(path, "public/protocol/")
 }
 
-// CheckInternal checks that each name is a top-level message of pkg that no
-// method of pkg takes or returns at any depth: a message only the server and its
-// workers exchange. Digests leave internal messages out, so one an SDK could
-// reach would hide a change to its contract.
-func CheckInternal(files *protoregistry.Files, pkg protoreflect.FullName, names []string) error {
-	listed := map[protoreflect.FullName]bool{}
-	for _, name := range names {
-		full := pkg.Append(protoreflect.Name(name))
-		d, err := files.FindDescriptorByName(full)
-		if err != nil {
-			return fmt.Errorf("internal message %s: package %s has no such message", name, pkg)
+// CheckInternal checks the internal messages protocol.json lists, by package,
+// and returns them fully qualified, as Digest takes them. Each must be a
+// top-level message of its package that no method of any SDK-facing package
+// takes or returns at any depth, nor anything nested in it: a message only the
+// server and its workers exchange. Digests leave an internal message and
+// everything in it out of every package, so one an SDK could reach would hide
+// a change to its contract. A package with no files left, such as a removed
+// one, has nothing to check.
+func CheckInternal(files *protoregistry.Files, listed map[string][]string) (map[protoreflect.FullName]bool, error) {
+	internal := map[protoreflect.FullName]bool{}
+	for _, pkgName := range slices.Sorted(maps.Keys(listed)) {
+		pkg := protoreflect.FullName(pkgName)
+		if files.NumFilesByPackage(pkg) == 0 {
+			continue
 		}
-		md, isMessage := d.(protoreflect.MessageDescriptor)
-		if _, topLevel := d.Parent().(protoreflect.FileDescriptor); !isMessage || !topLevel {
-			return fmt.Errorf("internal message %s: not a top-level message of package %s", name, pkg)
+		for _, name := range listed[pkgName] {
+			d, err := files.FindDescriptorByName(pkg.Append(protoreflect.Name(name)))
+			if err != nil {
+				return nil, fmt.Errorf("internal message %s: package %s has no such message", name, pkg)
+			}
+			md, isMessage := d.(protoreflect.MessageDescriptor)
+			if _, topLevel := d.Parent().(protoreflect.FileDescriptor); !isMessage || !topLevel {
+				return nil, fmt.Errorf("internal message %s: not a top-level message of package %s", name, pkg)
+			}
+			internal[md.FullName()] = true
 		}
-		listed[md.FullName()] = true
 	}
-	if len(listed) == 0 {
+	if len(internal) == 0 {
+		return internal, nil
+	}
+	// within names the listed message d is, or is nested in.
+	within := func(d protoreflect.Descriptor) (protoreflect.FullName, bool) {
+		for ; d != nil; d = d.Parent() {
+			if internal[d.FullName()] {
+				return d.FullName(), true
+			}
+		}
+		return "", false
+	}
+	reached := func(d protoreflect.Descriptor, method protoreflect.FullName) error {
+		if name, ok := within(d); ok {
+			if name == d.FullName() {
+				return fmt.Errorf("internal message %s is reached from method %s, so an SDK sends or receives it", name, method)
+			}
+			return fmt.Errorf("%s, in internal message %s, is reached from method %s, so an SDK sends or receives it", d.FullName(), name, method)
+		}
 		return nil
 	}
 	seen := map[protoreflect.FullName]bool{}
 	var reach func(md protoreflect.MessageDescriptor, method protoreflect.FullName) error
 	reach = func(md protoreflect.MessageDescriptor, method protoreflect.FullName) error {
-		if listed[md.FullName()] {
-			return fmt.Errorf("internal message %s is reached from method %s, so an SDK sends or receives it", md.FullName(), method)
+		if err := reached(md, method); err != nil {
+			return err
 		}
 		if seen[md.FullName()] {
 			return nil
 		}
 		seen[md.FullName()] = true
 		for i := range md.Fields().Len() {
+			fd := md.Fields().Get(i)
+			if ed := fd.Enum(); ed != nil {
+				if err := reached(ed, method); err != nil {
+					return err
+				}
+			}
 			// A map field's message is its entry, whose value field the walk then reaches.
-			if m := md.Fields().Get(i).Message(); m != nil {
+			if m := fd.Message(); m != nil {
 				if err := reach(m, method); err != nil {
 					return err
 				}
@@ -134,23 +168,28 @@ func CheckInternal(files *protoregistry.Files, pkg protoreflect.FullName, names 
 		}
 		return nil
 	}
-	var err error
-	files.RangeFilesByPackage(pkg, func(fd protoreflect.FileDescriptor) bool {
-		for i := range fd.Services().Len() {
-			methods := fd.Services().Get(i).Methods()
-			for j := range methods.Len() {
-				m := methods.Get(j)
-				if err = reach(m.Input(), m.FullName()); err != nil {
-					return false
-				}
-				if err = reach(m.Output(), m.FullName()); err != nil {
-					return false
+	for _, pkg := range slices.Sorted(maps.Keys(Packages(files))) {
+		var err error
+		files.RangeFilesByPackage(pkg, func(fd protoreflect.FileDescriptor) bool {
+			for i := range fd.Services().Len() {
+				methods := fd.Services().Get(i).Methods()
+				for j := range methods.Len() {
+					m := methods.Get(j)
+					if err = reach(m.Input(), m.FullName()); err != nil {
+						return false
+					}
+					if err = reach(m.Output(), m.FullName()); err != nil {
+						return false
+					}
 				}
 			}
+			return true
+		})
+		if err != nil {
+			return nil, err
 		}
-		return true
-	})
-	return err
+	}
+	return internal, nil
 }
 
 // errUnresolved marks option bytes that no file of the build declares.
@@ -202,6 +241,18 @@ func (r *renderer) messages(mds protoreflect.MessageDescriptors) error {
 		}
 		if err := r.fields(md.Fields()); err != nil {
 			return err
+		}
+		// A field line names its oneof. The oneof's own line carries its options,
+		// such as (buf.validate.oneof).required. A synthetic oneof is a field's
+		// presence, which its field line already renders.
+		for j := range md.Oneofs().Len() {
+			od := md.Oneofs().Get(j)
+			if od.IsSynthetic() {
+				continue
+			}
+			if err := r.add(od, "O "+string(od.FullName())); err != nil {
+				return err
+			}
 		}
 		if err := r.messages(md.Messages()); err != nil {
 			return err

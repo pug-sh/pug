@@ -30,6 +30,14 @@ extend google.protobuf.FieldOptions {
   optional FieldRules field = 1159;
 }
 
+extend google.protobuf.OneofOptions {
+  optional OneofRules oneof = 1159;
+}
+
+message OneofRules {
+  optional bool required = 1;
+}
+
 message FieldRules {
   oneof type {
     StringRules string = 14;
