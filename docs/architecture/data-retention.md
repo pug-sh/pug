@@ -65,7 +65,6 @@ Only ClickHouse event history.
 |---|---|
 | `events` | its `occur_time` is before the cut |
 | `dashboard_event_rollup_daily` | its `day` is before the cut |
-| `property_keys_event_buckets` | its `bucket_time` is before the cut |
 | `property_keys_event_monthly` | its UTC `month` is before the cut |
 | `distinct_id_activity_states` | the person's last event is before the cut |
 | `event_names` | the name was last seen before the cut |
@@ -184,8 +183,8 @@ unless `allow_nondeterministic_mutations` is on for pug's ClickHouse user.
 
 ## Costs
 
-1. `events`, `property_keys_event_buckets` and `property_keys_event_monthly` are
-   partitioned by month, so a cut rewrites only the month it removes.
+1. `events` and `property_keys_event_monthly` are partitioned by month, so a cut
+   rewrites only the month it removes.
 2. The other three tables are not, so each is rewritten once a month per length
    in use. On cloud that is at least two: free and paying.
 3. An erasure queued behind a retention delete waits for it, as with project
