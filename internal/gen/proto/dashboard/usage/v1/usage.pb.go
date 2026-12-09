@@ -135,16 +135,16 @@ func (b0 GetUsageRequest_builder) Build() *GetUsageRequest {
 // UsageDay is one metered (project, day) cell. Cells are per project so a client
 // can break the series down or sum it; days with no events have no row.
 type UsageDay struct {
-	state                    protoimpl.MessageState `protogen:"opaque.v1"`
-	xxx_hidden_Day           *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=day"`
-	xxx_hidden_ProjectId     *string                `protobuf:"bytes,2,opt,name=project_id,json=projectId"`
-	xxx_hidden_EventCount    int64                  `protobuf:"varint,3,opt,name=event_count,json=eventCount"`
-	xxx_hidden_WebRecordings int64                  `protobuf:"varint,4,opt,name=web_recordings,json=webRecordings"`
-	xxx_hidden_AppRecordings int64                  `protobuf:"varint,5,opt,name=app_recordings,json=appRecordings"`
-	XXX_raceDetectHookData   protoimpl.RaceDetectHookData
-	XXX_presence             [1]uint32
-	unknownFields            protoimpl.UnknownFields
-	sizeCache                protoimpl.SizeCache
+	state                        protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Day               *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=day"`
+	xxx_hidden_ProjectId         *string                `protobuf:"bytes,2,opt,name=project_id,json=projectId"`
+	xxx_hidden_EventCount        int64                  `protobuf:"varint,3,opt,name=event_count,json=eventCount"`
+	xxx_hidden_WebRecordingCount int32                  `protobuf:"varint,4,opt,name=web_recording_count,json=webRecordingCount"`
+	xxx_hidden_AppRecordingCount int32                  `protobuf:"varint,5,opt,name=app_recording_count,json=appRecordingCount"`
+	XXX_raceDetectHookData       protoimpl.RaceDetectHookData
+	XXX_presence                 [1]uint32
+	unknownFields                protoimpl.UnknownFields
+	sizeCache                    protoimpl.SizeCache
 }
 
 func (x *UsageDay) Reset() {
@@ -196,16 +196,16 @@ func (x *UsageDay) GetEventCount() int64 {
 	return 0
 }
 
-func (x *UsageDay) GetWebRecordings() int64 {
+func (x *UsageDay) GetWebRecordingCount() int32 {
 	if x != nil {
-		return x.xxx_hidden_WebRecordings
+		return x.xxx_hidden_WebRecordingCount
 	}
 	return 0
 }
 
-func (x *UsageDay) GetAppRecordings() int64 {
+func (x *UsageDay) GetAppRecordingCount() int32 {
 	if x != nil {
-		return x.xxx_hidden_AppRecordings
+		return x.xxx_hidden_AppRecordingCount
 	}
 	return 0
 }
@@ -224,13 +224,13 @@ func (x *UsageDay) SetEventCount(v int64) {
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 5)
 }
 
-func (x *UsageDay) SetWebRecordings(v int64) {
-	x.xxx_hidden_WebRecordings = v
+func (x *UsageDay) SetWebRecordingCount(v int32) {
+	x.xxx_hidden_WebRecordingCount = v
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 5)
 }
 
-func (x *UsageDay) SetAppRecordings(v int64) {
-	x.xxx_hidden_AppRecordings = v
+func (x *UsageDay) SetAppRecordingCount(v int32) {
+	x.xxx_hidden_AppRecordingCount = v
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 5)
 }
 
@@ -255,14 +255,14 @@ func (x *UsageDay) HasEventCount() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
 }
 
-func (x *UsageDay) HasWebRecordings() bool {
+func (x *UsageDay) HasWebRecordingCount() bool {
 	if x == nil {
 		return false
 	}
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
 }
 
-func (x *UsageDay) HasAppRecordings() bool {
+func (x *UsageDay) HasAppRecordingCount() bool {
 	if x == nil {
 		return false
 	}
@@ -283,14 +283,14 @@ func (x *UsageDay) ClearEventCount() {
 	x.xxx_hidden_EventCount = 0
 }
 
-func (x *UsageDay) ClearWebRecordings() {
+func (x *UsageDay) ClearWebRecordingCount() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
-	x.xxx_hidden_WebRecordings = 0
+	x.xxx_hidden_WebRecordingCount = 0
 }
 
-func (x *UsageDay) ClearAppRecordings() {
+func (x *UsageDay) ClearAppRecordingCount() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
-	x.xxx_hidden_AppRecordings = 0
+	x.xxx_hidden_AppRecordingCount = 0
 }
 
 type UsageDay_builder struct {
@@ -305,8 +305,8 @@ type UsageDay_builder struct {
 	ProjectId  *string
 	EventCount *int64
 	// Session replay recordings counted that day, by where they were made.
-	WebRecordings *int64
-	AppRecordings *int64
+	WebRecordingCount *int32
+	AppRecordingCount *int32
 }
 
 func (b0 UsageDay_builder) Build() *UsageDay {
@@ -322,31 +322,31 @@ func (b0 UsageDay_builder) Build() *UsageDay {
 		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 5)
 		x.xxx_hidden_EventCount = *b.EventCount
 	}
-	if b.WebRecordings != nil {
+	if b.WebRecordingCount != nil {
 		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 5)
-		x.xxx_hidden_WebRecordings = *b.WebRecordings
+		x.xxx_hidden_WebRecordingCount = *b.WebRecordingCount
 	}
-	if b.AppRecordings != nil {
+	if b.AppRecordingCount != nil {
 		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 5)
-		x.xxx_hidden_AppRecordings = *b.AppRecordings
+		x.xxx_hidden_AppRecordingCount = *b.AppRecordingCount
 	}
 	return m0
 }
 
 type GetUsageResponse struct {
-	state                        protoimpl.MessageState `protogen:"opaque.v1"`
-	xxx_hidden_UsedEvents        int64                  `protobuf:"varint,1,opt,name=used_events,json=usedEvents"`
-	xxx_hidden_PeriodStart       *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=period_start,json=periodStart"`
-	xxx_hidden_PeriodEnd         *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=period_end,json=periodEnd"`
-	xxx_hidden_UsageComputedAt   *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=usage_computed_at,json=usageComputedAt"`
-	xxx_hidden_Daily             *[]*UsageDay           `protobuf:"bytes,5,rep,name=daily"`
-	xxx_hidden_Counted           bool                   `protobuf:"varint,6,opt,name=counted"`
-	xxx_hidden_UsedWebRecordings int64                  `protobuf:"varint,7,opt,name=used_web_recordings,json=usedWebRecordings"`
-	xxx_hidden_UsedAppRecordings int64                  `protobuf:"varint,8,opt,name=used_app_recordings,json=usedAppRecordings"`
-	XXX_raceDetectHookData       protoimpl.RaceDetectHookData
-	XXX_presence                 [1]uint32
-	unknownFields                protoimpl.UnknownFields
-	sizeCache                    protoimpl.SizeCache
+	state                            protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_UsedEvents            int64                  `protobuf:"varint,1,opt,name=used_events,json=usedEvents"`
+	xxx_hidden_PeriodStart           *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=period_start,json=periodStart"`
+	xxx_hidden_PeriodEnd             *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=period_end,json=periodEnd"`
+	xxx_hidden_UsageComputedAt       *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=usage_computed_at,json=usageComputedAt"`
+	xxx_hidden_Daily                 *[]*UsageDay           `protobuf:"bytes,5,rep,name=daily"`
+	xxx_hidden_Counted               bool                   `protobuf:"varint,6,opt,name=counted"`
+	xxx_hidden_UsedWebRecordingCount int32                  `protobuf:"varint,7,opt,name=used_web_recording_count,json=usedWebRecordingCount"`
+	xxx_hidden_UsedAppRecordingCount int32                  `protobuf:"varint,8,opt,name=used_app_recording_count,json=usedAppRecordingCount"`
+	XXX_raceDetectHookData           protoimpl.RaceDetectHookData
+	XXX_presence                     [1]uint32
+	unknownFields                    protoimpl.UnknownFields
+	sizeCache                        protoimpl.SizeCache
 }
 
 func (x *GetUsageResponse) Reset() {
@@ -418,16 +418,16 @@ func (x *GetUsageResponse) GetCounted() bool {
 	return false
 }
 
-func (x *GetUsageResponse) GetUsedWebRecordings() int64 {
+func (x *GetUsageResponse) GetUsedWebRecordingCount() int32 {
 	if x != nil {
-		return x.xxx_hidden_UsedWebRecordings
+		return x.xxx_hidden_UsedWebRecordingCount
 	}
 	return 0
 }
 
-func (x *GetUsageResponse) GetUsedAppRecordings() int64 {
+func (x *GetUsageResponse) GetUsedAppRecordingCount() int32 {
 	if x != nil {
-		return x.xxx_hidden_UsedAppRecordings
+		return x.xxx_hidden_UsedAppRecordingCount
 	}
 	return 0
 }
@@ -458,13 +458,13 @@ func (x *GetUsageResponse) SetCounted(v bool) {
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 8)
 }
 
-func (x *GetUsageResponse) SetUsedWebRecordings(v int64) {
-	x.xxx_hidden_UsedWebRecordings = v
+func (x *GetUsageResponse) SetUsedWebRecordingCount(v int32) {
+	x.xxx_hidden_UsedWebRecordingCount = v
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 8)
 }
 
-func (x *GetUsageResponse) SetUsedAppRecordings(v int64) {
-	x.xxx_hidden_UsedAppRecordings = v
+func (x *GetUsageResponse) SetUsedAppRecordingCount(v int32) {
+	x.xxx_hidden_UsedAppRecordingCount = v
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 7, 8)
 }
 
@@ -503,14 +503,14 @@ func (x *GetUsageResponse) HasCounted() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 5)
 }
 
-func (x *GetUsageResponse) HasUsedWebRecordings() bool {
+func (x *GetUsageResponse) HasUsedWebRecordingCount() bool {
 	if x == nil {
 		return false
 	}
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 6)
 }
 
-func (x *GetUsageResponse) HasUsedAppRecordings() bool {
+func (x *GetUsageResponse) HasUsedAppRecordingCount() bool {
 	if x == nil {
 		return false
 	}
@@ -539,14 +539,14 @@ func (x *GetUsageResponse) ClearCounted() {
 	x.xxx_hidden_Counted = false
 }
 
-func (x *GetUsageResponse) ClearUsedWebRecordings() {
+func (x *GetUsageResponse) ClearUsedWebRecordingCount() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 6)
-	x.xxx_hidden_UsedWebRecordings = 0
+	x.xxx_hidden_UsedWebRecordingCount = 0
 }
 
-func (x *GetUsageResponse) ClearUsedAppRecordings() {
+func (x *GetUsageResponse) ClearUsedAppRecordingCount() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 7)
-	x.xxx_hidden_UsedAppRecordings = 0
+	x.xxx_hidden_UsedAppRecordingCount = 0
 }
 
 type GetUsageResponse_builder struct {
@@ -586,8 +586,8 @@ type GetUsageResponse_builder struct {
 	Counted *bool
 	// Session replay recordings counted across the org's projects this period, by
 	// where they were made. Meaningless unless `counted` is true, like used_events.
-	UsedWebRecordings *int64
-	UsedAppRecordings *int64
+	UsedWebRecordingCount *int32
+	UsedAppRecordingCount *int32
 }
 
 func (b0 GetUsageResponse_builder) Build() *GetUsageResponse {
@@ -606,13 +606,13 @@ func (b0 GetUsageResponse_builder) Build() *GetUsageResponse {
 		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 8)
 		x.xxx_hidden_Counted = *b.Counted
 	}
-	if b.UsedWebRecordings != nil {
+	if b.UsedWebRecordingCount != nil {
 		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 8)
-		x.xxx_hidden_UsedWebRecordings = *b.UsedWebRecordings
+		x.xxx_hidden_UsedWebRecordingCount = *b.UsedWebRecordingCount
 	}
-	if b.UsedAppRecordings != nil {
+	if b.UsedAppRecordingCount != nil {
 		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 7, 8)
-		x.xxx_hidden_UsedAppRecordings = *b.UsedAppRecordings
+		x.xxx_hidden_UsedAppRecordingCount = *b.UsedAppRecordingCount
 	}
 	return m0
 }
@@ -625,15 +625,15 @@ const file_dashboard_usage_v1_usage_proto_rawDesc = "" +
 	"\x0fGetUsageRequest\x12\x1e\n" +
 	"\x06org_id\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\x05orgId\x12*\n" +
 	"\x05range\x18\x02 \x01(\v2\x14.common.v1.TimeRangeR\x05range:\x8e\x01\xbaH\x8a\x01\x1a\x87\x01\n" +
-	"\x13get_usage.range_max\x12&range must not span more than 400 days\x1aH!has(this.range) || this.range.to - this.range.from <= duration('9600h')X\x02\"\xc8\x01\n" +
+	"\x13get_usage.range_max\x12&range must not span more than 400 days\x1aH!has(this.range) || this.range.to - this.range.from <= duration('9600h')X\x02\"\xda\x01\n" +
 	"\bUsageDay\x12,\n" +
 	"\x03day\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x03day\x12\x1d\n" +
 	"\n" +
 	"project_id\x18\x02 \x01(\tR\tprojectId\x12\x1f\n" +
 	"\vevent_count\x18\x03 \x01(\x03R\n" +
-	"eventCount\x12%\n" +
-	"\x0eweb_recordings\x18\x04 \x01(\x03R\rwebRecordings\x12%\n" +
-	"\x0eapp_recordings\x18\x05 \x01(\x03R\rappRecordingsX\x02\"\xa5\x03\n" +
+	"eventCount\x12.\n" +
+	"\x13web_recording_count\x18\x04 \x01(\x05R\x11webRecordingCount\x12.\n" +
+	"\x13app_recording_count\x18\x05 \x01(\x05R\x11appRecordingCountX\x02\"\xb7\x03\n" +
 	"\x10GetUsageResponse\x12\x1f\n" +
 	"\vused_events\x18\x01 \x01(\x03R\n" +
 	"usedEvents\x12=\n" +
@@ -642,9 +642,9 @@ const file_dashboard_usage_v1_usage_proto_rawDesc = "" +
 	"period_end\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\tperiodEnd\x12F\n" +
 	"\x11usage_computed_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x0fusageComputedAt\x122\n" +
 	"\x05daily\x18\x05 \x03(\v2\x1c.dashboard.usage.v1.UsageDayR\x05daily\x12\x18\n" +
-	"\acounted\x18\x06 \x01(\bR\acounted\x12.\n" +
-	"\x13used_web_recordings\x18\a \x01(\x03R\x11usedWebRecordings\x12.\n" +
-	"\x13used_app_recordings\x18\b \x01(\x03R\x11usedAppRecordingsX\x022g\n" +
+	"\acounted\x18\x06 \x01(\bR\acounted\x127\n" +
+	"\x18used_web_recording_count\x18\a \x01(\x05R\x15usedWebRecordingCount\x127\n" +
+	"\x18used_app_recording_count\x18\b \x01(\x05R\x15usedAppRecordingCountX\x022g\n" +
 	"\fUsageService\x12W\n" +
 	"\bGetUsage\x12#.dashboard.usage.v1.GetUsageRequest\x1a$.dashboard.usage.v1.GetUsageResponse\"\x00BOZCgithub.com/pug-sh/pug/internal/gen/proto/dashboard/usage/v1;usagev1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 

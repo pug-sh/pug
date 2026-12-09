@@ -2,8 +2,10 @@ package projects
 
 import (
 	"fmt"
+	"time"
 
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/durationpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	coreprojects "github.com/pug-sh/pug/internal/core/projects"
@@ -41,12 +43,12 @@ func recordingToRPCMsg(p dbread.Project) (*projectsv1.RecordingSettings, error) 
 		return nil, fmt.Errorf("project %s: %w", p.ID, err)
 	}
 	return projectsv1.RecordingSettings_builder{
-		Enabled:       proto.Bool(p.RecordingEnabled),
-		Share:         proto.Float64(p.RecordingShare),
-		MinDurationMs: proto.Int32(p.RecordingMinDurationMs),
-		MonthlyCap:    proto.Int64(p.RecordingMonthlyCap),
-		MaskAllText:   proto.Bool(p.RecordingMaskAllText),
-		Triggers:      triggers,
+		Enabled:     proto.Bool(p.RecordingEnabled),
+		Share:       proto.Float64(p.RecordingShare),
+		MinDuration: durationpb.New(time.Duration(p.RecordingMinDurationMs) * time.Millisecond),
+		MonthlyCap:  proto.Int64(p.RecordingMonthlyCap),
+		MaskAllText: proto.Bool(p.RecordingMaskAllText),
+		Triggers:    triggers,
 	}.Build(), nil
 }
 

@@ -55,12 +55,16 @@ func chunkRow(rec *workerrecordingsv1.ChunkIndexed) (corerecordings.ChunkRow, er
 	case rec.GetOrgId() == "":
 		// The org limit's rebuild counts a chunk by its org.
 		return corerecordings.ChunkRow{}, errors.New("recording index record has no org_id")
-	case rec.GetSessionStartedAt() == nil || rec.GetStreamStartedAt() == nil ||
-		rec.GetFirstEventAt() == nil || rec.GetLastEventAt() == nil || rec.GetReceivedAt() == nil:
+	case rec.GetSessionStartTime() == nil || rec.GetStreamStartTime() == nil ||
+		rec.GetFirstEventTime() == nil || rec.GetLastEventTime() == nil || rec.GetReceiveTime() == nil:
 		// A missing time would read as 1970.
 		return corerecordings.ChunkRow{}, errors.New("recording index record is missing a time")
+	case rec.GetSeq() < 0 || rec.GetRageClickCount() < 0 || rec.GetDeadClickCount() < 0 || rec.GetSizeBytes() < 0:
+		// The table's columns are unsigned.
+		return corerecordings.ChunkRow{}, errors.New("recording index record has a negative seq, count or size")
 	}
-	start := rec.GetSessionStartedAt().AsTime().UTC()
+	// The checks above make each unsigned conversion below exact.
+	start := rec.GetSessionStartTime().AsTime().UTC()
 	var counted, bot uint8
 	if rec.GetCounted() {
 		counted = 1
@@ -74,21 +78,21 @@ func chunkRow(rec *workerrecordingsv1.ChunkIndexed) (corerecordings.ChunkRow, er
 		SessionDay:       time.Date(start.Year(), start.Month(), start.Day(), 0, 0, 0, 0, time.UTC),
 		SessionID:        rec.GetSessionId(),
 		StreamID:         rec.GetStreamId(),
-		Seq:              rec.GetSeq(),
+		Seq:              uint32(rec.GetSeq()),
 		DistinctID:       rec.GetDistinctId(),
 		SessionStartedAt: start,
-		StreamStartedAt:  rec.GetStreamStartedAt().AsTime(),
-		FirstEventAt:     rec.GetFirstEventAt().AsTime(),
-		LastEventAt:      rec.GetLastEventAt().AsTime(),
+		StreamStartedAt:  rec.GetStreamStartTime().AsTime(),
+		FirstEventAt:     rec.GetFirstEventTime().AsTime(),
+		LastEventAt:      rec.GetLastEventTime().AsTime(),
 		PageURL:          rec.GetPageUrl(),
 		Platform:         corerecordings.PlatformName(rec.GetPlatform()),
 		Trigger:          corerecordings.TriggerName(rec.GetTrigger()),
-		RageClicks:       rec.GetRageClicks(),
-		DeadClicks:       rec.GetDeadClicks(),
-		Bytes:            uint32(min(max(rec.GetBytes(), 0), 1<<32-1)),
+		RageClicks:       uint32(rec.GetRageClickCount()),
+		DeadClicks:       uint32(rec.GetDeadClickCount()),
+		Bytes:            uint32(min(rec.GetSizeBytes(), 1<<32-1)),
 		Counted:          counted,
 		Bot:              bot,
 		SDKVersion:       rec.GetSdkVersion(),
-		ReceivedAt:       rec.GetReceivedAt().AsTime(),
+		ReceivedAt:       rec.GetReceiveTime().AsTime(),
 	}, nil
 }

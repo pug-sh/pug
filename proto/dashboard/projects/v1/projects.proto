@@ -3,6 +3,7 @@ package dashboard.projects.v1;
 
 import "buf/validate/validate.proto";
 import "common/v1/recording.proto";
+import "google/protobuf/duration.proto";
 import "google/protobuf/timestamp.proto";
 import option "google/protobuf/cpp_features.proto";
 
@@ -110,9 +111,9 @@ export message RecordingSettings {
     lte: 1
   }];
   // Sessions shorter than this, across all their pages, are not kept.
-  int32 min_duration_ms = 3 [(buf.validate.field).int32 = {
-    gte: 0
-    lte: 600000
+  google.protobuf.Duration min_duration = 3 [(buf.validate.field).duration = {
+    gte: {seconds: 0}
+    lte: {seconds: 600}
   }];
   // Sessions to record per usage period.
   int64 monthly_cap = 4 [(buf.validate.field).int64 = {

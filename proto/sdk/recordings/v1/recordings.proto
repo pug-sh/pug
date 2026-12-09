@@ -18,19 +18,19 @@ option go_package = "github.com/pug-sh/pug/internal/gen/proto/sdk/recordings/v1;
 // only once an admin turns recording on (and, on Pug Cloud, an operator enables
 // the org).
 service RecordingsService {
-  // GetSettings is the one read on the SDK boundary, an approved exception to its
+  // GetRecordingSettings is the one read on the SDK boundary, an approved exception to its
   // write-only rule. It returns what an SDK needs to decide whether to record, and
   // never why recording is off. It is a Connect GET, so a browser can send JSON.
-  rpc GetSettings(GetSettingsRequest) returns (GetSettingsResponse) {
+  rpc GetRecordingSettings(GetRecordingSettingsRequest) returns (GetRecordingSettingsResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
-  // Upload stores one chunk of a session's recording.
-  rpc Upload(UploadRequest) returns (UploadResponse);
+  // UploadRecordingChunk stores one chunk of a session's recording.
+  rpc UploadRecordingChunk(UploadRecordingChunkRequest) returns (UploadRecordingChunkResponse);
 }
 
-export message GetSettingsRequest {}
+export message GetRecordingSettingsRequest {}
 
-export message GetSettingsResponse {
+export message GetRecordingSettingsResponse {
   // False when recording is off, for any reason. Every other field is then empty.
   bool enabled = 1;
   // Share of sessions to record, from 0 to 1.
@@ -41,13 +41,13 @@ export message GetSettingsResponse {
   bool mask_all_text = 5;
 }
 
-// UploadRequest is one chunk of one stream: about 10 seconds of one page load's
+// UploadRecordingChunkRequest is one chunk of one stream: about 10 seconds of one page load's
 // recording, compressed. Times are the device's.
-export message UploadRequest {
+export message UploadRecordingChunkRequest {
   option (buf.validate.message).cel = {
-    id: "upload.event_order"
-    message: "last_event_at must not be before first_event_at"
-    expression: "this.last_event_at >= this.first_event_at"
+    id: "upload_recording_chunk.event_order"
+    message: "last_event_time must not be before first_event_time"
+    expression: "this.last_event_time >= this.first_event_time"
   };
 
   string session_id = 1 [
@@ -60,34 +60,37 @@ export message UploadRequest {
     (buf.validate.field).string.uuid = true
   ];
   // The chunk's number within its stream, from 0.
-  uint32 seq = 3 [(buf.validate.field).uint32.lte = 100000];
+  int32 seq = 3 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 100000
+  }];
   string distinct_id = 4 [
     (buf.validate.field).required = true,
     (buf.validate.field).string.max_bytes = 512,
     (buf.validate.field).cel = {
-      id: "upload.distinct_id_reserved_prefix"
+      id: "upload_recording_chunk.distinct_id_reserved_prefix"
       message: "distinct_id must not start with the reserved 'cookieless-' prefix"
       expression: "!this.startsWith('cookieless-')"
     },
     (buf.validate.field).cel = {
-      id: "upload.distinct_id_reserved_crawler_prefix"
+      id: "upload_recording_chunk.distinct_id_reserved_crawler_prefix"
       message: "distinct_id must not start with the reserved 'crawler-' prefix"
       expression: "!this.startsWith('crawler-')"
     }
   ];
   // When the session started, as every tab of it reports. Its UTC day files the
   // session in storage, so a session that crosses midnight stays whole.
-  google.protobuf.Timestamp session_started_at = 5 [
+  google.protobuf.Timestamp session_start_time = 5 [
     (buf.validate.field).required = true,
     (buf.validate.field).cel = {
-      id: "upload.session_started_at.window"
+      id: "upload_recording_chunk.session_start_time.window"
       message: "the session must have started within the last 48 hours"
       expression: "this > now - duration('48h') && this < now + duration('24h')"
     }
   ];
-  google.protobuf.Timestamp stream_started_at = 6 [(buf.validate.field).required = true];
-  google.protobuf.Timestamp first_event_at = 7 [(buf.validate.field).required = true];
-  google.protobuf.Timestamp last_event_at = 8 [(buf.validate.field).required = true];
+  google.protobuf.Timestamp stream_start_time = 6 [(buf.validate.field).required = true];
+  google.protobuf.Timestamp first_event_time = 7 [(buf.validate.field).required = true];
+  google.protobuf.Timestamp last_event_time = 8 [(buf.validate.field).required = true];
   // The page's URL, already scrubbed. Sent with a stream's first chunk only.
   string page_url = 9 [(buf.validate.field).string.max_bytes = 2048];
   common.v1.RecordingPlatform platform = 10 [(buf.validate.field).enum = {
@@ -100,8 +103,14 @@ export message UploadRequest {
     defined_only: true
     not_in: [0]
   }];
-  uint32 rage_clicks = 13 [(buf.validate.field).uint32.lte = 10000];
-  uint32 dead_clicks = 14 [(buf.validate.field).uint32.lte = 10000];
+  int32 rage_click_count = 13 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 10000
+  }];
+  int32 dead_click_count = 14 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 10000
+  }];
   // The chunk, gzip-compressed.
   bytes data = 15 [
     (buf.validate.field).required = true,
@@ -112,4 +121,4 @@ export message UploadRequest {
   ];
 }
 
-export message UploadResponse {}
+export message UploadRecordingChunkResponse {}

@@ -39,12 +39,12 @@ func TestGetUsageReturnsRecordingCounts(t *testing.T) {
 	if len(daily) != 2 {
 		t.Fatalf("daily = %+v, want two cells", daily)
 	}
-	if daily[0].GetWebRecordings() != 2 || daily[0].GetAppRecordings() != 1 || daily[1].GetWebRecordings() != 4 {
-		t.Errorf("daily recordings = %d/%d, %d/%d; want 2/1, 4/0", daily[0].GetWebRecordings(), daily[0].GetAppRecordings(),
-			daily[1].GetWebRecordings(), daily[1].GetAppRecordings())
+	if daily[0].GetWebRecordingCount() != 2 || daily[0].GetAppRecordingCount() != 1 || daily[1].GetWebRecordingCount() != 4 {
+		t.Errorf("daily recordings = %d/%d, %d/%d; want 2/1, 4/0", daily[0].GetWebRecordingCount(), daily[0].GetAppRecordingCount(),
+			daily[1].GetWebRecordingCount(), daily[1].GetAppRecordingCount())
 	}
-	if resp.Msg.GetUsedWebRecordings() != 6 || resp.Msg.GetUsedAppRecordings() != 1 {
-		t.Errorf("used = %d web, %d app; want 6, 1", resp.Msg.GetUsedWebRecordings(), resp.Msg.GetUsedAppRecordings())
+	if resp.Msg.GetUsedWebRecordingCount() != 6 || resp.Msg.GetUsedAppRecordingCount() != 1 {
+		t.Errorf("used = %d web, %d app; want 6, 1", resp.Msg.GetUsedWebRecordingCount(), resp.Msg.GetUsedAppRecordingCount())
 	}
 	if resp.Msg.GetUsedEvents() != 3 {
 		t.Errorf("used_events = %d, want 3", resp.Msg.GetUsedEvents())
@@ -65,8 +65,8 @@ func TestGetUsageOmitsRecordingCountsUntilMetered(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetUsage: %v", err)
 	}
-	if resp.Msg.HasUsedWebRecordings() || resp.Msg.HasUsedAppRecordings() {
+	if resp.Msg.HasUsedWebRecordingCount() || resp.Msg.HasUsedAppRecordingCount() {
 		t.Errorf("used recordings present = %v, %v; want both absent before the meter has run",
-			resp.Msg.HasUsedWebRecordings(), resp.Msg.HasUsedAppRecordings())
+			resp.Msg.HasUsedWebRecordingCount(), resp.Msg.HasUsedAppRecordingCount())
 	}
 }

@@ -52,8 +52,8 @@ export message UsageDay {
   string project_id = 2;
   int64 event_count = 3;
   // Session replay recordings counted that day, by where they were made.
-  int64 web_recordings = 4;
-  int64 app_recordings = 5;
+  int32 web_recording_count = 4;
+  int32 app_recording_count = 5;
 }
 
 export message GetUsageResponse {
@@ -91,6 +91,6 @@ export message GetUsageResponse {
   bool counted = 6;
   // Session replay recordings counted across the org's projects this period, by
   // where they were made. Meaningless unless `counted` is true, like used_events.
-  int64 used_web_recordings = 7;
-  int64 used_app_recordings = 8;
+  int32 used_web_recording_count = 7;
+  int32 used_app_recording_count = 8;
 }

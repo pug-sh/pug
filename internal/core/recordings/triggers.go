@@ -21,8 +21,8 @@ type triggersJSON struct {
 // triggers.
 func EncodeTriggers(t *commonv1.RecordingTriggers) []byte {
 	v := triggersJSON{
-		RageClicks: t.GetRageClicks(),
-		DeadClicks: t.GetDeadClicks(),
+		RageClicks: t.GetRageClicked(),
+		DeadClicks: t.GetDeadClicked(),
 		EventNames: append([]string{}, t.GetEventNames()...),
 	}
 	data, err := json.Marshal(v)
@@ -41,8 +41,8 @@ func DecodeTriggers(data []byte) (*commonv1.RecordingTriggers, error) {
 		return nil, fmt.Errorf("recordings: decode triggers: %w", err)
 	}
 	return commonv1.RecordingTriggers_builder{
-		RageClicks: proto.Bool(v.RageClicks),
-		DeadClicks: proto.Bool(v.DeadClicks),
-		EventNames: v.EventNames,
+		RageClicked: proto.Bool(v.RageClicks),
+		DeadClicked: proto.Bool(v.DeadClicks),
+		EventNames:  v.EventNames,
 	}.Build(), nil
 }

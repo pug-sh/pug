@@ -3,6 +3,7 @@ package dashboard.recordings.v1;
 
 import "buf/validate/validate.proto";
 import "common/v1/recording.proto";
+import "google/protobuf/duration.proto";
 import "google/protobuf/timestamp.proto";
 import option "google/protobuf/cpp_features.proto";
 
@@ -22,49 +23,54 @@ service RecordingsService {
   rpc GetRecordingStatus(GetRecordingStatusRequest) returns (GetRecordingStatusResponse) {}
   // The project's counted recordings, newest first.
   rpc ListRecordings(ListRecordingsRequest) returns (ListRecordingsResponse) {}
-  // One session's streams: its page loads, in every tab.
-  rpc GetSessionRecording(GetSessionRecordingRequest) returns (GetSessionRecordingResponse) {}
-  // A stream's chunks, as stored, at most 4 MiB per response.
-  rpc GetRecordingChunks(GetRecordingChunksRequest) returns (GetRecordingChunksResponse) {}
+  // One session's recording: its streams, the page loads in every tab.
+  rpc GetRecording(GetRecordingRequest) returns (GetRecordingResponse) {}
+  // A stream's chunks, as stored, in seq order, at most 4 MiB per page.
+  rpc ListRecordingChunks(ListRecordingChunksRequest) returns (ListRecordingChunksResponse) {}
   // How many of the last 30 days' sessions could have been recorded.
-  rpc GetRecordingEstimate(GetRecordingEstimateRequest) returns (GetRecordingEstimateResponse) {}
+  rpc EstimateRecordings(EstimateRecordingsRequest) returns (EstimateRecordingsResponse) {}
 }
 
 export message GetRecordingStatusRequest {}
 
 // Why replay isn't available.
-export enum Unavailable {
-  UNAVAILABLE_UNSPECIFIED = 0;
+export enum UnavailableReason {
+  UNAVAILABLE_REASON_UNSPECIFIED = 0;
   // The server has no file storage configured.
-  UNAVAILABLE_NO_STORAGE = 1;
+  UNAVAILABLE_REASON_NO_STORAGE = 1;
   // Billing is on and no operator has enabled replay for the org.
-  UNAVAILABLE_ORG_NOT_ENABLED = 2;
+  UNAVAILABLE_REASON_ORG_NOT_ENABLED = 2;
 }
 
 export message GetRecordingStatusResponse {
   bool available = 1;
   // Set when available is false.
-  Unavailable reason = 2;
+  UnavailableReason reason = 2;
   // Recordings the org may make this usage period, across its projects. 0 when
   // the org has no limit.
   int64 org_monthly_limit = 3;
-  int64 org_used = 4;
-  int64 project_used = 5;
-  // How many of project_used came from datacenter networks.
-  int64 project_used_flagged = 6;
+  // Recordings counted this usage period across the org's projects.
+  int32 org_recording_count = 4;
+  // Recordings counted this usage period in this project.
+  int32 project_recording_count = 5;
+  // How many of project_recording_count came from datacenter networks.
+  int32 project_flagged_recording_count = 6;
 }
 
 export message RecordingFilter {
   // Only sessions with a rage click.
-  bool rage_clicks = 1;
+  bool rage_clicked = 1;
   // Only sessions with a dead click.
-  bool dead_clicks = 2;
-  int64 min_duration_ms = 3 [(buf.validate.field).int64.gte = 0];
+  bool dead_clicked = 2;
+  // Only sessions at least this long.
+  google.protobuf.Duration min_duration = 3 [(buf.validate.field).duration.gte = {seconds: 0}];
   // Only sessions with a page whose URL contains this text.
   string page_contains = 4 [(buf.validate.field).string.max_len = 512];
   string distinct_id = 5 [(buf.validate.field).string.max_bytes = 512];
-  google.protobuf.Timestamp from = 6;
-  google.protobuf.Timestamp to = 7;
+  // Only sessions that started at or after this time.
+  google.protobuf.Timestamp start_time = 6;
+  // Only sessions that started before this time.
+  google.protobuf.Timestamp end_time = 7;
   // Include sessions from datacenter networks, which are left out by default.
   bool include_bots = 8;
 }
@@ -82,15 +88,15 @@ export message ListRecordingsRequest {
 export message RecordingSummary {
   string session_id = 1;
   string distinct_id = 2;
-  google.protobuf.Timestamp started_at = 3;
-  google.protobuf.Timestamp ended_at = 4;
-  int64 duration_ms = 5;
+  google.protobuf.Timestamp start_time = 3;
+  google.protobuf.Timestamp end_time = 4;
+  google.protobuf.Duration duration = 5;
   // Page loads, in every tab.
-  int32 streams = 6;
-  int32 pages = 7;
+  int32 stream_count = 6;
+  int32 page_count = 7;
   string first_page_url = 8;
-  int32 rage_clicks = 9;
-  int32 dead_clicks = 10;
+  int32 rage_click_count = 9;
+  int32 dead_click_count = 10;
   common.v1.RecordingPlatform platform = 11;
   common.v1.RecordingTrigger trigger = 12;
   // Recorded from a datacenter network.
@@ -102,7 +108,7 @@ export message ListRecordingsResponse {
   string next_page_token = 2;
 }
 
-export message GetSessionRecordingRequest {
+export message GetRecordingRequest {
   string session_id = 1 [
     (buf.validate.field).required = true,
     (buf.validate.field).string.uuid = true
@@ -112,15 +118,16 @@ export message GetSessionRecordingRequest {
 // One page load in one tab.
 export message RecordingStream {
   string stream_id = 1;
-  google.protobuf.Timestamp started_at = 2;
-  google.protobuf.Timestamp ended_at = 3;
+  google.protobuf.Timestamp start_time = 2;
+  google.protobuf.Timestamp end_time = 3;
   string page_url = 4;
-  uint32 chunk_count = 5;
-  uint32 max_seq = 6;
-  int64 bytes = 7;
+  int32 chunk_count = 5;
+  int32 max_seq = 6;
+  // The stream's chunks' size, compressed.
+  int64 size_bytes = 7;
 }
 
-export message GetSessionRecordingResponse {
+export message GetRecordingResponse {
   // Oldest first. Empty when the session wasn't recorded.
   repeated RecordingStream streams = 1;
   // Whether the session counts as a recording. An uncounted session is shorter
@@ -128,13 +135,7 @@ export message GetSessionRecordingResponse {
   bool counted = 2;
 }
 
-export message GetRecordingChunksRequest {
-  option (buf.validate.message).cel = {
-    id: "get_recording_chunks.seq_order"
-    message: "to_seq must not be before from_seq"
-    expression: "this.to_seq >= this.from_seq"
-  };
-
+export message ListRecordingChunksRequest {
   string session_id = 1 [
     (buf.validate.field).required = true,
     (buf.validate.field).string.uuid = true
@@ -143,30 +144,35 @@ export message GetRecordingChunksRequest {
     (buf.validate.field).required = true,
     (buf.validate.field).string.uuid = true
   ];
-  uint32 from_seq = 3;
-  uint32 to_seq = 4 [(buf.validate.field).uint32.lte = 100000];
+  // The most chunks to return. 0 returns as many as fit in 4 MiB.
+  int32 page_size = 3 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 1000
+  }];
+  // Opaque cursor from a previous response's next_page_token, for the same
+  // stream. Empty for the first page.
+  string page_token = 4 [(buf.validate.field).string.max_len = 512];
 }
 
 export message RecordingChunk {
-  uint32 seq = 1;
+  int32 seq = 1;
   // The chunk as uploaded: a gzip-compressed JSON array of the recorder's events.
   bytes data = 2;
-  google.protobuf.Timestamp first_event_at = 3;
-  google.protobuf.Timestamp last_event_at = 4;
+  google.protobuf.Timestamp first_event_time = 3;
+  google.protobuf.Timestamp last_event_time = 4;
 }
 
-export message GetRecordingChunksResponse {
+export message ListRecordingChunksResponse {
   // In seq order. A seq with no stored chunk is skipped.
   repeated RecordingChunk chunks = 1;
-  // Where the next call starts when done is false.
-  uint32 next_seq = 2;
-  bool done = 3;
+  // Empty when the stream has no more chunks.
+  string next_page_token = 2;
 }
 
-export message GetRecordingEstimateRequest {}
+export message EstimateRecordingsRequest {}
 
-export message GetRecordingEstimateResponse {
+export message EstimateRecordingsResponse {
   // Sessions in the last 30 days with tracking consent, not from a bot, on the
   // web, and at least the project's minimum length.
-  int64 recent_sessions = 1;
+  int32 recent_session_count = 1;
 }

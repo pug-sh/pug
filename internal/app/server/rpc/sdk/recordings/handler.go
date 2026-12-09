@@ -61,12 +61,12 @@ func NewServer(store corerecordings.Store, pub *corerecordings.IndexPublisher, e
 	return &Server{store: store, pub: pub, elig: elig, limits: limits, now: time.Now}
 }
 
-// GetSettings answers whether this project's sessions may record and, if so, with
+// GetRecordingSettings answers whether this project's sessions may record and, if so, with
 // what settings. Off reads the same whatever the reason.
-func (s *Server) GetSettings(
+func (s *Server) GetRecordingSettings(
 	ctx context.Context,
-	_ *connect.Request[sdkrecordingsv1.GetSettingsRequest],
-) (*connect.Response[sdkrecordingsv1.GetSettingsResponse], error) {
+	_ *connect.Request[sdkrecordingsv1.GetRecordingSettingsRequest],
+) (*connect.Response[sdkrecordingsv1.GetRecordingSettingsResponse], error) {
 	if err := ctx.Err(); err != nil {
 		return nil, rpc.ConnectCtxErr(err)
 	}
@@ -80,7 +80,7 @@ func (s *Server) GetSettings(
 	if err != nil {
 		return nil, fault(ctx, "failed to read recording eligibility", err, p.ID, connect.CodeInternal)
 	}
-	off := connect.NewResponse(sdkrecordingsv1.GetSettingsResponse_builder{Enabled: proto.Bool(false)}.Build())
+	off := connect.NewResponse(sdkrecordingsv1.GetRecordingSettingsResponse_builder{Enabled: proto.Bool(false)}.Build())
 	if !d.Allowed {
 		return off, nil
 	}
@@ -93,7 +93,7 @@ func (s *Server) GetSettings(
 	if reached {
 		return off, nil
 	}
-	return connect.NewResponse(sdkrecordingsv1.GetSettingsResponse_builder{
+	return connect.NewResponse(sdkrecordingsv1.GetRecordingSettingsResponse_builder{
 		Enabled:       proto.Bool(true),
 		Share:         proto.Float64(d.Settings.Share),
 		MinDurationMs: proto.Int32(int32(d.Settings.MinDuration / time.Millisecond)),
@@ -102,13 +102,13 @@ func (s *Server) GetSettings(
 	}.Build()), nil
 }
 
-// Upload stores one chunk of a session's recording, after checking, in order: that
+// UploadRecordingChunk stores one chunk of a session's recording, after checking, in order: that
 // the session may record, that it isn't a crawler's, the day's byte budget, and
 // whether it counts against the caps.
-func (s *Server) Upload(
+func (s *Server) UploadRecordingChunk(
 	ctx context.Context,
-	req *connect.Request[sdkrecordingsv1.UploadRequest],
-) (*connect.Response[sdkrecordingsv1.UploadResponse], error) {
+	req *connect.Request[sdkrecordingsv1.UploadRecordingChunkRequest],
+) (*connect.Response[sdkrecordingsv1.UploadRecordingChunkResponse], error) {
 	if err := ctx.Err(); err != nil {
 		return nil, rpc.ConnectCtxErr(err)
 	}
@@ -152,7 +152,7 @@ func (s *Server) Upload(
 		}
 	}
 
-	first, err := s.limits.FirstMoment(ctx, p.ID, msg.GetSessionId(), msg.GetFirstEventAt().AsTime())
+	first, err := s.limits.FirstMoment(ctx, p.ID, msg.GetSessionId(), msg.GetFirstEventTime().AsTime())
 	if err != nil {
 		return nil, fault(ctx, "failed to read the session's first moment", err, p.ID, connect.CodeUnavailable)
 	}
@@ -175,8 +175,8 @@ func (s *Server) Upload(
 		OrgID:       p.OrgID,
 		SessionID:   msg.GetSessionId(),
 		StreamID:    msg.GetStreamId(),
-		Seq:         msg.GetSeq(),
-		Span:        msg.GetLastEventAt().AsTime().Sub(first),
+		Seq:         uint32(msg.GetSeq()), // validated 0..100000
+		Span:        msg.GetLastEventTime().AsTime().Sub(first),
 		MinDuration: d.Settings.MinDuration,
 		ProjectCap:  d.Settings.ProjectCap,
 		OrgLimit:    d.OrgLimit,
@@ -199,7 +199,7 @@ func (s *Server) Upload(
 		counted = &count
 	}
 
-	key := corerecordings.ChunkKey(msg.GetSessionStartedAt().AsTime(), p.ID, msg.GetSessionId(), msg.GetStreamId(), msg.GetSeq())
+	key := corerecordings.ChunkKey(msg.GetSessionStartTime().AsTime(), p.ID, msg.GetSessionId(), msg.GetStreamId(), uint32(msg.GetSeq()))
 	if err := s.store.Put(ctx, key, data); err != nil {
 		s.giveBack(ctx, p.ID, reserved, counted)
 		return nil, fault(ctx, "failed to store a recording chunk", err, p.ID, connect.CodeUnavailable)
@@ -209,28 +209,28 @@ func (s *Server) Upload(
 		OrgId:            proto.String(p.OrgID),
 		SessionId:        proto.String(msg.GetSessionId()),
 		StreamId:         proto.String(msg.GetStreamId()),
-		Seq:              proto.Uint32(msg.GetSeq()),
+		Seq:              proto.Int32(msg.GetSeq()),
 		DistinctId:       proto.String(msg.GetDistinctId()),
-		SessionStartedAt: msg.GetSessionStartedAt(),
-		StreamStartedAt:  msg.GetStreamStartedAt(),
-		FirstEventAt:     msg.GetFirstEventAt(),
-		LastEventAt:      msg.GetLastEventAt(),
+		SessionStartTime: msg.GetSessionStartTime(),
+		StreamStartTime:  msg.GetStreamStartTime(),
+		FirstEventTime:   msg.GetFirstEventTime(),
+		LastEventTime:    msg.GetLastEventTime(),
 		PageUrl:          proto.String(msg.GetPageUrl()),
 		Platform:         msg.GetPlatform().Enum(),
 		SdkVersion:       proto.String(msg.GetSdkVersion()),
 		Trigger:          msg.GetTrigger().Enum(),
-		RageClicks:       proto.Uint32(msg.GetRageClicks()),
-		DeadClicks:       proto.Uint32(msg.GetDeadClicks()),
-		Bytes:            proto.Int64(int64(len(data))),
+		RageClickCount:   proto.Int32(msg.GetRageClickCount()),
+		DeadClickCount:   proto.Int32(msg.GetDeadClickCount()),
+		SizeBytes:        proto.Int64(int64(len(data))),
 		Counted:          proto.Bool(result == corerecordings.Counted),
 		Bot:              proto.Bool(bot),
-		ReceivedAt:       timestamppb.New(s.now()),
+		ReceiveTime:      timestamppb.New(s.now()),
 	}.Build()
 	if err := s.pub.Publish(ctx, rec); err != nil {
 		s.giveBack(ctx, p.ID, reserved, counted)
 		return nil, fault(ctx, "failed to publish a recording chunk's index record", err, p.ID, connect.CodeUnavailable)
 	}
-	return connect.NewResponse(&sdkrecordingsv1.UploadResponse{}), nil
+	return connect.NewResponse(&sdkrecordingsv1.UploadRecordingChunkResponse{}), nil
 }
 
 // giveBack returns what an upload that then failed reserved: its bytes and, when

@@ -11,6 +11,7 @@ import (
 	v1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	durationpb "google.golang.org/protobuf/types/known/durationpb"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
 	unsafe "unsafe"
@@ -866,17 +867,17 @@ func (b0 Project_builder) Build() *Project {
 // RecordingSettings is a project's session replay settings. Whether replay is
 // available to the project at all is GetRecordingStatus's answer, not this.
 type RecordingSettings struct {
-	state                    protoimpl.MessageState `protogen:"opaque.v1"`
-	xxx_hidden_Enabled       bool                   `protobuf:"varint,1,opt,name=enabled"`
-	xxx_hidden_Share         float64                `protobuf:"fixed64,2,opt,name=share"`
-	xxx_hidden_MinDurationMs int32                  `protobuf:"varint,3,opt,name=min_duration_ms,json=minDurationMs"`
-	xxx_hidden_MonthlyCap    int64                  `protobuf:"varint,4,opt,name=monthly_cap,json=monthlyCap"`
-	xxx_hidden_MaskAllText   bool                   `protobuf:"varint,5,opt,name=mask_all_text,json=maskAllText"`
-	xxx_hidden_Triggers      *v1.RecordingTriggers  `protobuf:"bytes,6,opt,name=triggers"`
-	XXX_raceDetectHookData   protoimpl.RaceDetectHookData
-	XXX_presence             [1]uint32
-	unknownFields            protoimpl.UnknownFields
-	sizeCache                protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Enabled     bool                   `protobuf:"varint,1,opt,name=enabled"`
+	xxx_hidden_Share       float64                `protobuf:"fixed64,2,opt,name=share"`
+	xxx_hidden_MinDuration *durationpb.Duration   `protobuf:"bytes,3,opt,name=min_duration,json=minDuration"`
+	xxx_hidden_MonthlyCap  int64                  `protobuf:"varint,4,opt,name=monthly_cap,json=monthlyCap"`
+	xxx_hidden_MaskAllText bool                   `protobuf:"varint,5,opt,name=mask_all_text,json=maskAllText"`
+	xxx_hidden_Triggers    *v1.RecordingTriggers  `protobuf:"bytes,6,opt,name=triggers"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *RecordingSettings) Reset() {
@@ -918,11 +919,11 @@ func (x *RecordingSettings) GetShare() float64 {
 	return 0
 }
 
-func (x *RecordingSettings) GetMinDurationMs() int32 {
+func (x *RecordingSettings) GetMinDuration() *durationpb.Duration {
 	if x != nil {
-		return x.xxx_hidden_MinDurationMs
+		return x.xxx_hidden_MinDuration
 	}
-	return 0
+	return nil
 }
 
 func (x *RecordingSettings) GetMonthlyCap() int64 {
@@ -956,9 +957,8 @@ func (x *RecordingSettings) SetShare(v float64) {
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 6)
 }
 
-func (x *RecordingSettings) SetMinDurationMs(v int32) {
-	x.xxx_hidden_MinDurationMs = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 6)
+func (x *RecordingSettings) SetMinDuration(v *durationpb.Duration) {
+	x.xxx_hidden_MinDuration = v
 }
 
 func (x *RecordingSettings) SetMonthlyCap(v int64) {
@@ -989,11 +989,11 @@ func (x *RecordingSettings) HasShare() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
 }
 
-func (x *RecordingSettings) HasMinDurationMs() bool {
+func (x *RecordingSettings) HasMinDuration() bool {
 	if x == nil {
 		return false
 	}
-	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+	return x.xxx_hidden_MinDuration != nil
 }
 
 func (x *RecordingSettings) HasMonthlyCap() bool {
@@ -1027,9 +1027,8 @@ func (x *RecordingSettings) ClearShare() {
 	x.xxx_hidden_Share = 0
 }
 
-func (x *RecordingSettings) ClearMinDurationMs() {
-	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
-	x.xxx_hidden_MinDurationMs = 0
+func (x *RecordingSettings) ClearMinDuration() {
+	x.xxx_hidden_MinDuration = nil
 }
 
 func (x *RecordingSettings) ClearMonthlyCap() {
@@ -1053,7 +1052,7 @@ type RecordingSettings_builder struct {
 	// Share of sessions to record, from 0 to 1.
 	Share *float64
 	// Sessions shorter than this, across all their pages, are not kept.
-	MinDurationMs *int32
+	MinDuration *durationpb.Duration
 	// Sessions to record per usage period.
 	MonthlyCap  *int64
 	MaskAllText *bool
@@ -1072,10 +1071,7 @@ func (b0 RecordingSettings_builder) Build() *RecordingSettings {
 		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 6)
 		x.xxx_hidden_Share = *b.Share
 	}
-	if b.MinDurationMs != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 6)
-		x.xxx_hidden_MinDurationMs = *b.MinDurationMs
-	}
+	x.xxx_hidden_MinDuration = b.MinDuration
 	if b.MonthlyCap != nil {
 		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 6)
 		x.xxx_hidden_MonthlyCap = *b.MonthlyCap
@@ -2143,7 +2139,7 @@ var File_dashboard_projects_v1_projects_proto protoreflect.FileDescriptor
 
 const file_dashboard_projects_v1_projects_proto_rawDesc = "" +
 	"\n" +
-	"$dashboard/projects/v1/projects.proto\x12\x15dashboard.projects.v1\x1a\x1bbuf/validate/validate.proto\x1a\x19common/v1/recording.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"2\n" +
+	"$dashboard/projects/v1/projects.proto\x12\x15dashboard.projects.v1\x1a\x1bbuf/validate/validate.proto\x1a\x19common/v1/recording.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"2\n" +
 	"\x0fBatchGetRequest\x12\x1d\n" +
 	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgIdX\x02\"P\n" +
 	"\x10BatchGetResponse\x12:\n" +
@@ -2166,11 +2162,12 @@ const file_dashboard_projects_v1_projects_proto_rawDesc = "" +
 	"\x06org_id\x18\x04 \x01(\tR\x05orgId\x12-\n" +
 	"\x12reporting_timezone\x18\a \x01(\tR\x11reportingTimezone\x12#\n" +
 	"\rdefault_theme\x18\b \x01(\tR\fdefaultTheme\x12F\n" +
-	"\trecording\x18\t \x01(\v2(.dashboard.projects.v1.RecordingSettingsR\trecordingJ\x04\b\x02\x10\x03J\x04\b\x05\x10\x06J\x04\b\x06\x10\aR\x10fcm_service_jsonR\x0fprivate_api_keyR\x0epublic_api_keyX\x02\"\xa0\x02\n" +
+	"\trecording\x18\t \x01(\v2(.dashboard.projects.v1.RecordingSettingsR\trecordingJ\x04\b\x02\x10\x03J\x04\b\x05\x10\x06J\x04\b\x06\x10\aR\x10fcm_service_jsonR\x0fprivate_api_keyR\x0epublic_api_keyX\x02\"\xb8\x02\n" +
 	"\x11RecordingSettings\x12\x18\n" +
 	"\aenabled\x18\x01 \x01(\bR\aenabled\x12-\n" +
-	"\x05share\x18\x02 \x01(\x01B\x17\xbaH\x14\x12\x12\x19\x00\x00\x00\x00\x00\x00\xf0?)\x00\x00\x00\x00\x00\x00\x00\x00R\x05share\x123\n" +
-	"\x0fmin_duration_ms\x18\x03 \x01(\x05B\v\xbaH\b\x1a\x06\x18\xc0\xcf$(\x00R\rminDurationMs\x12-\n" +
+	"\x05share\x18\x02 \x01(\x01B\x17\xbaH\x14\x12\x12\x19\x00\x00\x00\x00\x00\x00\xf0?)\x00\x00\x00\x00\x00\x00\x00\x00R\x05share\x12K\n" +
+	"\fmin_duration\x18\x03 \x01(\v2\x19.google.protobuf.DurationB\r\xbaH\n" +
+	"\xaa\x01\a\"\x03\b\xd8\x042\x00R\vminDuration\x12-\n" +
 	"\vmonthly_cap\x18\x04 \x01(\x03B\f\xbaH\t\"\a\x18\x80\xc2\xd7/(\x00R\n" +
 	"monthlyCap\x12\"\n" +
 	"\rmask_all_text\x18\x05 \x01(\bR\vmaskAllText\x128\n" +
@@ -2252,45 +2249,47 @@ var file_dashboard_projects_v1_projects_proto_goTypes = []any{
 	(*UpdateMetaResponse)(nil),           // 19: dashboard.projects.v1.UpdateMetaResponse
 	(*UpdateFCMServiceJSONRequest)(nil),  // 20: dashboard.projects.v1.UpdateFCMServiceJSONRequest
 	(*UpdateFCMServiceJSONResponse)(nil), // 21: dashboard.projects.v1.UpdateFCMServiceJSONResponse
-	(*v1.RecordingTriggers)(nil),         // 22: common.v1.RecordingTriggers
-	(*timestamppb.Timestamp)(nil),        // 23: google.protobuf.Timestamp
+	(*durationpb.Duration)(nil),          // 22: google.protobuf.Duration
+	(*v1.RecordingTriggers)(nil),         // 23: common.v1.RecordingTriggers
+	(*timestamppb.Timestamp)(nil),        // 24: google.protobuf.Timestamp
 }
 var file_dashboard_projects_v1_projects_proto_depIdxs = []int32{
 	9,  // 0: dashboard.projects.v1.BatchGetResponse.projects:type_name -> dashboard.projects.v1.Project
 	9,  // 1: dashboard.projects.v1.CreateResponse.project:type_name -> dashboard.projects.v1.Project
 	9,  // 2: dashboard.projects.v1.GetResponse.project:type_name -> dashboard.projects.v1.Project
 	10, // 3: dashboard.projects.v1.Project.recording:type_name -> dashboard.projects.v1.RecordingSettings
-	22, // 4: dashboard.projects.v1.RecordingSettings.triggers:type_name -> common.v1.RecordingTriggers
-	23, // 5: dashboard.projects.v1.ApiKey.create_time:type_name -> google.protobuf.Timestamp
-	0,  // 6: dashboard.projects.v1.ApiKey.kind:type_name -> dashboard.projects.v1.ApiKeyKind
-	11, // 7: dashboard.projects.v1.ListApiKeysResponse.api_keys:type_name -> dashboard.projects.v1.ApiKey
-	0,  // 8: dashboard.projects.v1.CreateApiKeyRequest.kind:type_name -> dashboard.projects.v1.ApiKeyKind
-	11, // 9: dashboard.projects.v1.CreateApiKeyResponse.api_key:type_name -> dashboard.projects.v1.ApiKey
-	10, // 10: dashboard.projects.v1.UpdateMetaRequest.recording:type_name -> dashboard.projects.v1.RecordingSettings
-	9,  // 11: dashboard.projects.v1.UpdateMetaResponse.project:type_name -> dashboard.projects.v1.Project
-	1,  // 12: dashboard.projects.v1.ProjectsService.BatchGet:input_type -> dashboard.projects.v1.BatchGetRequest
-	3,  // 13: dashboard.projects.v1.ProjectsService.Create:input_type -> dashboard.projects.v1.CreateRequest
-	5,  // 14: dashboard.projects.v1.ProjectsService.Delete:input_type -> dashboard.projects.v1.DeleteRequest
-	7,  // 15: dashboard.projects.v1.ProjectsService.Get:input_type -> dashboard.projects.v1.GetRequest
-	18, // 16: dashboard.projects.v1.ProjectsService.UpdateMeta:input_type -> dashboard.projects.v1.UpdateMetaRequest
-	20, // 17: dashboard.projects.v1.ProjectsService.UpdateFCMServiceJSON:input_type -> dashboard.projects.v1.UpdateFCMServiceJSONRequest
-	12, // 18: dashboard.projects.v1.ProjectsService.ListApiKeys:input_type -> dashboard.projects.v1.ListApiKeysRequest
-	14, // 19: dashboard.projects.v1.ProjectsService.CreateApiKey:input_type -> dashboard.projects.v1.CreateApiKeyRequest
-	16, // 20: dashboard.projects.v1.ProjectsService.DeleteApiKey:input_type -> dashboard.projects.v1.DeleteApiKeyRequest
-	2,  // 21: dashboard.projects.v1.ProjectsService.BatchGet:output_type -> dashboard.projects.v1.BatchGetResponse
-	4,  // 22: dashboard.projects.v1.ProjectsService.Create:output_type -> dashboard.projects.v1.CreateResponse
-	6,  // 23: dashboard.projects.v1.ProjectsService.Delete:output_type -> dashboard.projects.v1.DeleteResponse
-	8,  // 24: dashboard.projects.v1.ProjectsService.Get:output_type -> dashboard.projects.v1.GetResponse
-	19, // 25: dashboard.projects.v1.ProjectsService.UpdateMeta:output_type -> dashboard.projects.v1.UpdateMetaResponse
-	21, // 26: dashboard.projects.v1.ProjectsService.UpdateFCMServiceJSON:output_type -> dashboard.projects.v1.UpdateFCMServiceJSONResponse
-	13, // 27: dashboard.projects.v1.ProjectsService.ListApiKeys:output_type -> dashboard.projects.v1.ListApiKeysResponse
-	15, // 28: dashboard.projects.v1.ProjectsService.CreateApiKey:output_type -> dashboard.projects.v1.CreateApiKeyResponse
-	17, // 29: dashboard.projects.v1.ProjectsService.DeleteApiKey:output_type -> dashboard.projects.v1.DeleteApiKeyResponse
-	21, // [21:30] is the sub-list for method output_type
-	12, // [12:21] is the sub-list for method input_type
-	12, // [12:12] is the sub-list for extension type_name
-	12, // [12:12] is the sub-list for extension extendee
-	0,  // [0:12] is the sub-list for field type_name
+	22, // 4: dashboard.projects.v1.RecordingSettings.min_duration:type_name -> google.protobuf.Duration
+	23, // 5: dashboard.projects.v1.RecordingSettings.triggers:type_name -> common.v1.RecordingTriggers
+	24, // 6: dashboard.projects.v1.ApiKey.create_time:type_name -> google.protobuf.Timestamp
+	0,  // 7: dashboard.projects.v1.ApiKey.kind:type_name -> dashboard.projects.v1.ApiKeyKind
+	11, // 8: dashboard.projects.v1.ListApiKeysResponse.api_keys:type_name -> dashboard.projects.v1.ApiKey
+	0,  // 9: dashboard.projects.v1.CreateApiKeyRequest.kind:type_name -> dashboard.projects.v1.ApiKeyKind
+	11, // 10: dashboard.projects.v1.CreateApiKeyResponse.api_key:type_name -> dashboard.projects.v1.ApiKey
+	10, // 11: dashboard.projects.v1.UpdateMetaRequest.recording:type_name -> dashboard.projects.v1.RecordingSettings
+	9,  // 12: dashboard.projects.v1.UpdateMetaResponse.project:type_name -> dashboard.projects.v1.Project
+	1,  // 13: dashboard.projects.v1.ProjectsService.BatchGet:input_type -> dashboard.projects.v1.BatchGetRequest
+	3,  // 14: dashboard.projects.v1.ProjectsService.Create:input_type -> dashboard.projects.v1.CreateRequest
+	5,  // 15: dashboard.projects.v1.ProjectsService.Delete:input_type -> dashboard.projects.v1.DeleteRequest
+	7,  // 16: dashboard.projects.v1.ProjectsService.Get:input_type -> dashboard.projects.v1.GetRequest
+	18, // 17: dashboard.projects.v1.ProjectsService.UpdateMeta:input_type -> dashboard.projects.v1.UpdateMetaRequest
+	20, // 18: dashboard.projects.v1.ProjectsService.UpdateFCMServiceJSON:input_type -> dashboard.projects.v1.UpdateFCMServiceJSONRequest
+	12, // 19: dashboard.projects.v1.ProjectsService.ListApiKeys:input_type -> dashboard.projects.v1.ListApiKeysRequest
+	14, // 20: dashboard.projects.v1.ProjectsService.CreateApiKey:input_type -> dashboard.projects.v1.CreateApiKeyRequest
+	16, // 21: dashboard.projects.v1.ProjectsService.DeleteApiKey:input_type -> dashboard.projects.v1.DeleteApiKeyRequest
+	2,  // 22: dashboard.projects.v1.ProjectsService.BatchGet:output_type -> dashboard.projects.v1.BatchGetResponse
+	4,  // 23: dashboard.projects.v1.ProjectsService.Create:output_type -> dashboard.projects.v1.CreateResponse
+	6,  // 24: dashboard.projects.v1.ProjectsService.Delete:output_type -> dashboard.projects.v1.DeleteResponse
+	8,  // 25: dashboard.projects.v1.ProjectsService.Get:output_type -> dashboard.projects.v1.GetResponse
+	19, // 26: dashboard.projects.v1.ProjectsService.UpdateMeta:output_type -> dashboard.projects.v1.UpdateMetaResponse
+	21, // 27: dashboard.projects.v1.ProjectsService.UpdateFCMServiceJSON:output_type -> dashboard.projects.v1.UpdateFCMServiceJSONResponse
+	13, // 28: dashboard.projects.v1.ProjectsService.ListApiKeys:output_type -> dashboard.projects.v1.ListApiKeysResponse
+	15, // 29: dashboard.projects.v1.ProjectsService.CreateApiKey:output_type -> dashboard.projects.v1.CreateApiKeyResponse
+	17, // 30: dashboard.projects.v1.ProjectsService.DeleteApiKey:output_type -> dashboard.projects.v1.DeleteApiKeyResponse
+	22, // [22:31] is the sub-list for method output_type
+	13, // [13:22] is the sub-list for method input_type
+	13, // [13:13] is the sub-list for extension type_name
+	13, // [13:13] is the sub-list for extension extendee
+	0,  // [0:13] is the sub-list for field type_name
 }
 
 func init() { file_dashboard_projects_v1_projects_proto_init() }

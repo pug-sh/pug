@@ -137,17 +137,17 @@ func asProject(p *dbread.Project) context.Context {
 	return authn.SetInfo(context.Background(), &rpc.Principal{AuthType: rpc.AuthTypePublicKey, Project: p})
 }
 
-func (f *fixture) upload(session, stream string, seq uint32, span time.Duration) *connect.Request[sdkrecordingsv1.UploadRequest] {
+func (f *fixture) upload(session, stream string, seq uint32, span time.Duration) *connect.Request[sdkrecordingsv1.UploadRecordingChunkRequest] {
 	first := f.start.Add(time.Duration(seq) * 10 * time.Second)
-	req := connect.NewRequest(sdkrecordingsv1.UploadRequest_builder{
+	req := connect.NewRequest(sdkrecordingsv1.UploadRecordingChunkRequest_builder{
 		SessionId:        proto.String(uid(session)),
 		StreamId:         proto.String(uid(stream)),
-		Seq:              proto.Uint32(seq),
+		Seq:              proto.Int32(int32(seq)),
 		DistinctId:       proto.String("user-1"),
-		SessionStartedAt: timestamppb.New(f.start),
-		StreamStartedAt:  timestamppb.New(f.start),
-		FirstEventAt:     timestamppb.New(first),
-		LastEventAt:      timestamppb.New(f.start.Add(span)),
+		SessionStartTime: timestamppb.New(f.start),
+		StreamStartTime:  timestamppb.New(f.start),
+		FirstEventTime:   timestamppb.New(first),
+		LastEventTime:    timestamppb.New(f.start.Add(span)),
 		PageUrl:          proto.String("https://shop.example/"),
 		Platform:         commonv1.RecordingPlatform_RECORDING_PLATFORM_WEB.Enum(),
 		Trigger:          commonv1.RecordingTrigger_RECORDING_TRIGGER_SHARE.Enum(),
@@ -189,7 +189,7 @@ func TestUploadStoresObjectAndPublishesIndex(t *testing.T) {
 	}
 	f := newFixture(t)
 
-	_, err := f.srv.Upload(asProject(project()), f.upload("s1", "t1", 0, 12*time.Second))
+	_, err := f.srv.UploadRecordingChunk(asProject(project()), f.upload("s1", "t1", 0, 12*time.Second))
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -217,7 +217,7 @@ func TestUploadStoresObjectAndPublishesIndex(t *testing.T) {
 	if got, want := pub[0].GetOrgId(), "org1"; !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
-	if got, want := pub[0].GetBytes(), int64(len("gzip bytes")); !reflect.DeepEqual(got, want) {
+	if got, want := pub[0].GetSizeBytes(), int64(len("gzip bytes")); !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
 }
@@ -228,7 +228,7 @@ func TestUploadShorterThanTheMinimumIsStoredUncounted(t *testing.T) {
 	}
 	f := newFixture(t)
 
-	_, err := f.srv.Upload(asProject(project()), f.upload("s1", "t1", 0, 5*time.Second))
+	_, err := f.srv.UploadRecordingChunk(asProject(project()), f.upload("s1", "t1", 0, 5*time.Second))
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -248,7 +248,7 @@ func TestGetSettingsHidesWhy(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()
 
-	on, err := f.srv.GetSettings(asProject(project()), connect.NewRequest(&sdkrecordingsv1.GetSettingsRequest{}))
+	on, err := f.srv.GetRecordingSettings(asProject(project()), connect.NewRequest(&sdkrecordingsv1.GetRecordingSettingsRequest{}))
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -262,11 +262,11 @@ func TestGetSettingsHidesWhy(t *testing.T) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
 
-	off := sdkrecordingsv1.GetSettingsResponse_builder{Enabled: proto.Bool(false)}.Build()
+	off := sdkrecordingsv1.GetRecordingSettingsResponse_builder{Enabled: proto.Bool(false)}.Build()
 
 	switchedOff := project()
 	switchedOff.RecordingEnabled = false
-	got, err := f.srv.GetSettings(asProject(switchedOff), connect.NewRequest(&sdkrecordingsv1.GetSettingsRequest{}))
+	got, err := f.srv.GetRecordingSettings(asProject(switchedOff), connect.NewRequest(&sdkrecordingsv1.GetRecordingSettingsRequest{}))
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -276,7 +276,7 @@ func TestGetSettingsHidesWhy(t *testing.T) {
 
 	capped := project()
 	capped.RecordingMonthlyCap = 0
-	got, err = f.srv.GetSettings(asProject(capped), connect.NewRequest(&sdkrecordingsv1.GetSettingsRequest{}))
+	got, err = f.srv.GetRecordingSettings(asProject(capped), connect.NewRequest(&sdkrecordingsv1.GetRecordingSettingsRequest{}))
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -286,7 +286,7 @@ func TestGetSettingsHidesWhy(t *testing.T) {
 
 	f.ents.set(entitlement.Entitlement{BillingEnabled: true}) // billing on, org not enabled
 	f.clock.advance(time.Minute + time.Second)
-	got, err = f.srv.GetSettings(asProject(project()), connect.NewRequest(&sdkrecordingsv1.GetSettingsRequest{}))
+	got, err = f.srv.GetRecordingSettings(asProject(project()), connect.NewRequest(&sdkrecordingsv1.GetRecordingSettingsRequest{}))
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -304,7 +304,7 @@ func TestCrawlerRefusedOnWebOnly(t *testing.T) {
 
 	web := f.upload("s1", "t1", 0, 12*time.Second)
 	web.Header().Set("User-Agent", "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.0.0 Safari/537.36")
-	_, err := f.srv.Upload(asProject(project()), web)
+	_, err := f.srv.UploadRecordingChunk(asProject(project()), web)
 	if got, want := codeOf(err), connect.CodePermissionDenied; !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
@@ -312,7 +312,7 @@ func TestCrawlerRefusedOnWebOnly(t *testing.T) {
 	app := f.upload("s2", "t1", 0, 12*time.Second)
 	app.Msg.SetPlatform(commonv1.RecordingPlatform_RECORDING_PLATFORM_APP)
 	app.Header().Set("User-Agent", "Dart/3.5 (dart:io)")
-	_, err = f.srv.Upload(asProject(project()), app)
+	_, err = f.srv.UploadRecordingChunk(asProject(project()), app)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -326,7 +326,7 @@ func TestDatacenterASNAcceptedFlaggedAndCounted(t *testing.T) {
 
 	req := f.upload("s1", "t1", 0, 12*time.Second)
 	req.Header().Set("X-Pug-ASN", "8075") // Microsoft (Azure), where GitHub's runners are
-	_, err := f.srv.Upload(asProject(project()), req)
+	_, err := f.srv.UploadRecordingChunk(asProject(project()), req)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -349,14 +349,14 @@ func TestUploadAfterSwitchOffIsRefused(t *testing.T) {
 	}
 	f := newFixture(t)
 
-	_, err := f.srv.Upload(asProject(project()), f.upload("s1", "t1", 0, 12*time.Second))
+	_, err := f.srv.UploadRecordingChunk(asProject(project()), f.upload("s1", "t1", 0, 12*time.Second))
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
 	off := project()
 	off.RecordingEnabled = false
-	_, err = f.srv.Upload(asProject(off), f.upload("s1", "t1", 1, 22*time.Second))
+	_, err = f.srv.UploadRecordingChunk(asProject(off), f.upload("s1", "t1", 1, 22*time.Second))
 	if got, want := codeOf(err), connect.CodeFailedPrecondition; !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
@@ -377,14 +377,14 @@ func TestClearedEntitlementDisablesWithinCacheTTL(t *testing.T) {
 	f.ents.set(entitlement.Entitlement{BillingEnabled: true, RecordingsLimit: &limit,
 		PeriodStart: f.start.AddDate(0, 0, -1), PeriodEnd: f.start.AddDate(0, 1, 0)})
 
-	_, err := f.srv.Upload(asProject(project()), f.upload("s1", "t1", 0, 12*time.Second))
+	_, err := f.srv.UploadRecordingChunk(asProject(project()), f.upload("s1", "t1", 0, 12*time.Second))
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
 	f.ents.set(entitlement.Entitlement{BillingEnabled: true}) // `pug billing clear`
 	f.clock.advance(61 * time.Second)
-	_, err = f.srv.Upload(asProject(project()), f.upload("s1", "t1", 1, 22*time.Second))
+	_, err = f.srv.UploadRecordingChunk(asProject(project()), f.upload("s1", "t1", 1, 22*time.Second))
 	if got, want := codeOf(err), connect.CodeFailedPrecondition; !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
@@ -398,7 +398,7 @@ func TestOutOfOrderSeqsAreAccepted(t *testing.T) {
 	ctx := asProject(project())
 
 	for _, seq := range []uint32{2, 0, 1} {
-		_, err := f.srv.Upload(ctx, f.upload("s1", "t1", seq, 30*time.Second))
+		_, err := f.srv.UploadRecordingChunk(ctx, f.upload("s1", "t1", seq, 30*time.Second))
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -418,11 +418,11 @@ func TestAnswersDoNotDependOnBillingSwitch(t *testing.T) {
 		t.Skip("needs containers")
 	}
 	f := newFixture(t) // billing off
-	off, err := f.srv.GetSettings(asProject(project()), connect.NewRequest(&sdkrecordingsv1.GetSettingsRequest{}))
+	off, err := f.srv.GetRecordingSettings(asProject(project()), connect.NewRequest(&sdkrecordingsv1.GetRecordingSettingsRequest{}))
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if _, err := f.srv.Upload(asProject(project()), f.upload("s1", "t1", 0, 12*time.Second)); err != nil {
+	if _, err := f.srv.UploadRecordingChunk(asProject(project()), f.upload("s1", "t1", 0, 12*time.Second)); err != nil {
 		t.Fatalf("billing off: %v", err)
 	}
 
@@ -430,14 +430,14 @@ func TestAnswersDoNotDependOnBillingSwitch(t *testing.T) {
 	f.ents.set(entitlement.Entitlement{BillingEnabled: true, RecordingsLimit: &limit,
 		PeriodStart: f.start.AddDate(0, 0, -1), PeriodEnd: f.start.AddDate(0, 1, 0)})
 	f.clock.advance(2 * time.Minute) // past the cached entitlement
-	on, err := f.srv.GetSettings(asProject(project()), connect.NewRequest(&sdkrecordingsv1.GetSettingsRequest{}))
+	on, err := f.srv.GetRecordingSettings(asProject(project()), connect.NewRequest(&sdkrecordingsv1.GetRecordingSettingsRequest{}))
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if !proto.Equal(off.Msg, on.Msg) {
 		t.Fatalf("billing off %v, billing on %v; want the same answer", off.Msg, on.Msg)
 	}
-	if _, err := f.srv.Upload(asProject(project()), f.upload("s2", "t1", 0, 12*time.Second)); err != nil {
+	if _, err := f.srv.UploadRecordingChunk(asProject(project()), f.upload("s2", "t1", 0, 12*time.Second)); err != nil {
 		t.Fatalf("billing on: %v", err)
 	}
 }
@@ -491,7 +491,7 @@ func TestUploadOverTheByteBudgetCountsNothing(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	_, err := f.srv.Upload(asProject(project()), f.upload("s1", "t1", 0, 12*time.Second))
+	_, err := f.srv.UploadRecordingChunk(asProject(project()), f.upload("s1", "t1", 0, 12*time.Second))
 	if got := codeOf(err); got != connect.CodeResourceExhausted {
 		t.Fatalf("code = %v, want %v", got, connect.CodeResourceExhausted)
 	}
@@ -524,10 +524,10 @@ func TestUploadPastTheCapStoresNothing(t *testing.T) {
 	f := newFixture(t)
 	capped := project()
 	capped.RecordingMonthlyCap = 1
-	if _, err := f.srv.Upload(asProject(capped), f.upload("s1", "t1", 0, 12*time.Second)); err != nil {
+	if _, err := f.srv.UploadRecordingChunk(asProject(capped), f.upload("s1", "t1", 0, 12*time.Second)); err != nil {
 		t.Fatalf("first session: %v", err)
 	}
-	_, err := f.srv.Upload(asProject(capped), f.upload("s2", "t1", 0, 12*time.Second))
+	_, err := f.srv.UploadRecordingChunk(asProject(capped), f.upload("s2", "t1", 0, 12*time.Second))
 	if got := codeOf(err); got != connect.CodeFailedPrecondition {
 		t.Fatalf("code = %v, want %v", got, connect.CodeFailedPrecondition)
 	}
@@ -555,7 +555,7 @@ func TestFailedUploadGivesBackItsCountAndBytes(t *testing.T) {
 			healthy := *f.srv
 			tc.fail(f.srv)
 
-			_, err := f.srv.Upload(asProject(project()), f.upload("s1", "t1", 0, 12*time.Second))
+			_, err := f.srv.UploadRecordingChunk(asProject(project()), f.upload("s1", "t1", 0, 12*time.Second))
 			if got := codeOf(err); got != connect.CodeUnavailable {
 				t.Fatalf("code = %v, want %v", got, connect.CodeUnavailable)
 			}
@@ -566,7 +566,7 @@ func TestFailedUploadGivesBackItsCountAndBytes(t *testing.T) {
 				t.Fatalf("bytes today = %d after the failure, want 0", n)
 			}
 
-			if _, err := healthy.Upload(asProject(project()), f.upload("s1", "t1", 0, 12*time.Second)); err != nil {
+			if _, err := healthy.UploadRecordingChunk(asProject(project()), f.upload("s1", "t1", 0, 12*time.Second)); err != nil {
 				t.Fatalf("retry: %v", err)
 			}
 			pub := f.published(t)

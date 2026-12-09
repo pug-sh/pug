@@ -39,15 +39,15 @@ const (
 	// RecordingsServiceListRecordingsProcedure is the fully-qualified name of the RecordingsService's
 	// ListRecordings RPC.
 	RecordingsServiceListRecordingsProcedure = "/dashboard.recordings.v1.RecordingsService/ListRecordings"
-	// RecordingsServiceGetSessionRecordingProcedure is the fully-qualified name of the
-	// RecordingsService's GetSessionRecording RPC.
-	RecordingsServiceGetSessionRecordingProcedure = "/dashboard.recordings.v1.RecordingsService/GetSessionRecording"
-	// RecordingsServiceGetRecordingChunksProcedure is the fully-qualified name of the
-	// RecordingsService's GetRecordingChunks RPC.
-	RecordingsServiceGetRecordingChunksProcedure = "/dashboard.recordings.v1.RecordingsService/GetRecordingChunks"
-	// RecordingsServiceGetRecordingEstimateProcedure is the fully-qualified name of the
-	// RecordingsService's GetRecordingEstimate RPC.
-	RecordingsServiceGetRecordingEstimateProcedure = "/dashboard.recordings.v1.RecordingsService/GetRecordingEstimate"
+	// RecordingsServiceGetRecordingProcedure is the fully-qualified name of the RecordingsService's
+	// GetRecording RPC.
+	RecordingsServiceGetRecordingProcedure = "/dashboard.recordings.v1.RecordingsService/GetRecording"
+	// RecordingsServiceListRecordingChunksProcedure is the fully-qualified name of the
+	// RecordingsService's ListRecordingChunks RPC.
+	RecordingsServiceListRecordingChunksProcedure = "/dashboard.recordings.v1.RecordingsService/ListRecordingChunks"
+	// RecordingsServiceEstimateRecordingsProcedure is the fully-qualified name of the
+	// RecordingsService's EstimateRecordings RPC.
+	RecordingsServiceEstimateRecordingsProcedure = "/dashboard.recordings.v1.RecordingsService/EstimateRecordings"
 )
 
 // RecordingsServiceClient is a client for the dashboard.recordings.v1.RecordingsService service.
@@ -57,12 +57,12 @@ type RecordingsServiceClient interface {
 	GetRecordingStatus(context.Context, *connect.Request[v1.GetRecordingStatusRequest]) (*connect.Response[v1.GetRecordingStatusResponse], error)
 	// The project's counted recordings, newest first.
 	ListRecordings(context.Context, *connect.Request[v1.ListRecordingsRequest]) (*connect.Response[v1.ListRecordingsResponse], error)
-	// One session's streams: its page loads, in every tab.
-	GetSessionRecording(context.Context, *connect.Request[v1.GetSessionRecordingRequest]) (*connect.Response[v1.GetSessionRecordingResponse], error)
-	// A stream's chunks, as stored, at most 4 MiB per response.
-	GetRecordingChunks(context.Context, *connect.Request[v1.GetRecordingChunksRequest]) (*connect.Response[v1.GetRecordingChunksResponse], error)
+	// One session's recording: its streams, the page loads in every tab.
+	GetRecording(context.Context, *connect.Request[v1.GetRecordingRequest]) (*connect.Response[v1.GetRecordingResponse], error)
+	// A stream's chunks, as stored, in seq order, at most 4 MiB per page.
+	ListRecordingChunks(context.Context, *connect.Request[v1.ListRecordingChunksRequest]) (*connect.Response[v1.ListRecordingChunksResponse], error)
 	// How many of the last 30 days' sessions could have been recorded.
-	GetRecordingEstimate(context.Context, *connect.Request[v1.GetRecordingEstimateRequest]) (*connect.Response[v1.GetRecordingEstimateResponse], error)
+	EstimateRecordings(context.Context, *connect.Request[v1.EstimateRecordingsRequest]) (*connect.Response[v1.EstimateRecordingsResponse], error)
 }
 
 // NewRecordingsServiceClient constructs a client for the dashboard.recordings.v1.RecordingsService
@@ -88,22 +88,22 @@ func NewRecordingsServiceClient(httpClient connect.HTTPClient, baseURL string, o
 			connect.WithSchema(recordingsServiceMethods.ByName("ListRecordings")),
 			connect.WithClientOptions(opts...),
 		),
-		getSessionRecording: connect.NewClient[v1.GetSessionRecordingRequest, v1.GetSessionRecordingResponse](
+		getRecording: connect.NewClient[v1.GetRecordingRequest, v1.GetRecordingResponse](
 			httpClient,
-			baseURL+RecordingsServiceGetSessionRecordingProcedure,
-			connect.WithSchema(recordingsServiceMethods.ByName("GetSessionRecording")),
+			baseURL+RecordingsServiceGetRecordingProcedure,
+			connect.WithSchema(recordingsServiceMethods.ByName("GetRecording")),
 			connect.WithClientOptions(opts...),
 		),
-		getRecordingChunks: connect.NewClient[v1.GetRecordingChunksRequest, v1.GetRecordingChunksResponse](
+		listRecordingChunks: connect.NewClient[v1.ListRecordingChunksRequest, v1.ListRecordingChunksResponse](
 			httpClient,
-			baseURL+RecordingsServiceGetRecordingChunksProcedure,
-			connect.WithSchema(recordingsServiceMethods.ByName("GetRecordingChunks")),
+			baseURL+RecordingsServiceListRecordingChunksProcedure,
+			connect.WithSchema(recordingsServiceMethods.ByName("ListRecordingChunks")),
 			connect.WithClientOptions(opts...),
 		),
-		getRecordingEstimate: connect.NewClient[v1.GetRecordingEstimateRequest, v1.GetRecordingEstimateResponse](
+		estimateRecordings: connect.NewClient[v1.EstimateRecordingsRequest, v1.EstimateRecordingsResponse](
 			httpClient,
-			baseURL+RecordingsServiceGetRecordingEstimateProcedure,
-			connect.WithSchema(recordingsServiceMethods.ByName("GetRecordingEstimate")),
+			baseURL+RecordingsServiceEstimateRecordingsProcedure,
+			connect.WithSchema(recordingsServiceMethods.ByName("EstimateRecordings")),
 			connect.WithClientOptions(opts...),
 		),
 	}
@@ -111,11 +111,11 @@ func NewRecordingsServiceClient(httpClient connect.HTTPClient, baseURL string, o
 
 // recordingsServiceClient implements RecordingsServiceClient.
 type recordingsServiceClient struct {
-	getRecordingStatus   *connect.Client[v1.GetRecordingStatusRequest, v1.GetRecordingStatusResponse]
-	listRecordings       *connect.Client[v1.ListRecordingsRequest, v1.ListRecordingsResponse]
-	getSessionRecording  *connect.Client[v1.GetSessionRecordingRequest, v1.GetSessionRecordingResponse]
-	getRecordingChunks   *connect.Client[v1.GetRecordingChunksRequest, v1.GetRecordingChunksResponse]
-	getRecordingEstimate *connect.Client[v1.GetRecordingEstimateRequest, v1.GetRecordingEstimateResponse]
+	getRecordingStatus  *connect.Client[v1.GetRecordingStatusRequest, v1.GetRecordingStatusResponse]
+	listRecordings      *connect.Client[v1.ListRecordingsRequest, v1.ListRecordingsResponse]
+	getRecording        *connect.Client[v1.GetRecordingRequest, v1.GetRecordingResponse]
+	listRecordingChunks *connect.Client[v1.ListRecordingChunksRequest, v1.ListRecordingChunksResponse]
+	estimateRecordings  *connect.Client[v1.EstimateRecordingsRequest, v1.EstimateRecordingsResponse]
 }
 
 // GetRecordingStatus calls dashboard.recordings.v1.RecordingsService.GetRecordingStatus.
@@ -128,19 +128,19 @@ func (c *recordingsServiceClient) ListRecordings(ctx context.Context, req *conne
 	return c.listRecordings.CallUnary(ctx, req)
 }
 
-// GetSessionRecording calls dashboard.recordings.v1.RecordingsService.GetSessionRecording.
-func (c *recordingsServiceClient) GetSessionRecording(ctx context.Context, req *connect.Request[v1.GetSessionRecordingRequest]) (*connect.Response[v1.GetSessionRecordingResponse], error) {
-	return c.getSessionRecording.CallUnary(ctx, req)
+// GetRecording calls dashboard.recordings.v1.RecordingsService.GetRecording.
+func (c *recordingsServiceClient) GetRecording(ctx context.Context, req *connect.Request[v1.GetRecordingRequest]) (*connect.Response[v1.GetRecordingResponse], error) {
+	return c.getRecording.CallUnary(ctx, req)
 }
 
-// GetRecordingChunks calls dashboard.recordings.v1.RecordingsService.GetRecordingChunks.
-func (c *recordingsServiceClient) GetRecordingChunks(ctx context.Context, req *connect.Request[v1.GetRecordingChunksRequest]) (*connect.Response[v1.GetRecordingChunksResponse], error) {
-	return c.getRecordingChunks.CallUnary(ctx, req)
+// ListRecordingChunks calls dashboard.recordings.v1.RecordingsService.ListRecordingChunks.
+func (c *recordingsServiceClient) ListRecordingChunks(ctx context.Context, req *connect.Request[v1.ListRecordingChunksRequest]) (*connect.Response[v1.ListRecordingChunksResponse], error) {
+	return c.listRecordingChunks.CallUnary(ctx, req)
 }
 
-// GetRecordingEstimate calls dashboard.recordings.v1.RecordingsService.GetRecordingEstimate.
-func (c *recordingsServiceClient) GetRecordingEstimate(ctx context.Context, req *connect.Request[v1.GetRecordingEstimateRequest]) (*connect.Response[v1.GetRecordingEstimateResponse], error) {
-	return c.getRecordingEstimate.CallUnary(ctx, req)
+// EstimateRecordings calls dashboard.recordings.v1.RecordingsService.EstimateRecordings.
+func (c *recordingsServiceClient) EstimateRecordings(ctx context.Context, req *connect.Request[v1.EstimateRecordingsRequest]) (*connect.Response[v1.EstimateRecordingsResponse], error) {
+	return c.estimateRecordings.CallUnary(ctx, req)
 }
 
 // RecordingsServiceHandler is an implementation of the dashboard.recordings.v1.RecordingsService
@@ -151,12 +151,12 @@ type RecordingsServiceHandler interface {
 	GetRecordingStatus(context.Context, *connect.Request[v1.GetRecordingStatusRequest]) (*connect.Response[v1.GetRecordingStatusResponse], error)
 	// The project's counted recordings, newest first.
 	ListRecordings(context.Context, *connect.Request[v1.ListRecordingsRequest]) (*connect.Response[v1.ListRecordingsResponse], error)
-	// One session's streams: its page loads, in every tab.
-	GetSessionRecording(context.Context, *connect.Request[v1.GetSessionRecordingRequest]) (*connect.Response[v1.GetSessionRecordingResponse], error)
-	// A stream's chunks, as stored, at most 4 MiB per response.
-	GetRecordingChunks(context.Context, *connect.Request[v1.GetRecordingChunksRequest]) (*connect.Response[v1.GetRecordingChunksResponse], error)
+	// One session's recording: its streams, the page loads in every tab.
+	GetRecording(context.Context, *connect.Request[v1.GetRecordingRequest]) (*connect.Response[v1.GetRecordingResponse], error)
+	// A stream's chunks, as stored, in seq order, at most 4 MiB per page.
+	ListRecordingChunks(context.Context, *connect.Request[v1.ListRecordingChunksRequest]) (*connect.Response[v1.ListRecordingChunksResponse], error)
 	// How many of the last 30 days' sessions could have been recorded.
-	GetRecordingEstimate(context.Context, *connect.Request[v1.GetRecordingEstimateRequest]) (*connect.Response[v1.GetRecordingEstimateResponse], error)
+	EstimateRecordings(context.Context, *connect.Request[v1.EstimateRecordingsRequest]) (*connect.Response[v1.EstimateRecordingsResponse], error)
 }
 
 // NewRecordingsServiceHandler builds an HTTP handler from the service implementation. It returns
@@ -178,22 +178,22 @@ func NewRecordingsServiceHandler(svc RecordingsServiceHandler, opts ...connect.H
 		connect.WithSchema(recordingsServiceMethods.ByName("ListRecordings")),
 		connect.WithHandlerOptions(opts...),
 	)
-	recordingsServiceGetSessionRecordingHandler := connect.NewUnaryHandler(
-		RecordingsServiceGetSessionRecordingProcedure,
-		svc.GetSessionRecording,
-		connect.WithSchema(recordingsServiceMethods.ByName("GetSessionRecording")),
+	recordingsServiceGetRecordingHandler := connect.NewUnaryHandler(
+		RecordingsServiceGetRecordingProcedure,
+		svc.GetRecording,
+		connect.WithSchema(recordingsServiceMethods.ByName("GetRecording")),
 		connect.WithHandlerOptions(opts...),
 	)
-	recordingsServiceGetRecordingChunksHandler := connect.NewUnaryHandler(
-		RecordingsServiceGetRecordingChunksProcedure,
-		svc.GetRecordingChunks,
-		connect.WithSchema(recordingsServiceMethods.ByName("GetRecordingChunks")),
+	recordingsServiceListRecordingChunksHandler := connect.NewUnaryHandler(
+		RecordingsServiceListRecordingChunksProcedure,
+		svc.ListRecordingChunks,
+		connect.WithSchema(recordingsServiceMethods.ByName("ListRecordingChunks")),
 		connect.WithHandlerOptions(opts...),
 	)
-	recordingsServiceGetRecordingEstimateHandler := connect.NewUnaryHandler(
-		RecordingsServiceGetRecordingEstimateProcedure,
-		svc.GetRecordingEstimate,
-		connect.WithSchema(recordingsServiceMethods.ByName("GetRecordingEstimate")),
+	recordingsServiceEstimateRecordingsHandler := connect.NewUnaryHandler(
+		RecordingsServiceEstimateRecordingsProcedure,
+		svc.EstimateRecordings,
+		connect.WithSchema(recordingsServiceMethods.ByName("EstimateRecordings")),
 		connect.WithHandlerOptions(opts...),
 	)
 	return "/dashboard.recordings.v1.RecordingsService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -202,12 +202,12 @@ func NewRecordingsServiceHandler(svc RecordingsServiceHandler, opts ...connect.H
 			recordingsServiceGetRecordingStatusHandler.ServeHTTP(w, r)
 		case RecordingsServiceListRecordingsProcedure:
 			recordingsServiceListRecordingsHandler.ServeHTTP(w, r)
-		case RecordingsServiceGetSessionRecordingProcedure:
-			recordingsServiceGetSessionRecordingHandler.ServeHTTP(w, r)
-		case RecordingsServiceGetRecordingChunksProcedure:
-			recordingsServiceGetRecordingChunksHandler.ServeHTTP(w, r)
-		case RecordingsServiceGetRecordingEstimateProcedure:
-			recordingsServiceGetRecordingEstimateHandler.ServeHTTP(w, r)
+		case RecordingsServiceGetRecordingProcedure:
+			recordingsServiceGetRecordingHandler.ServeHTTP(w, r)
+		case RecordingsServiceListRecordingChunksProcedure:
+			recordingsServiceListRecordingChunksHandler.ServeHTTP(w, r)
+		case RecordingsServiceEstimateRecordingsProcedure:
+			recordingsServiceEstimateRecordingsHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -225,14 +225,14 @@ func (UnimplementedRecordingsServiceHandler) ListRecordings(context.Context, *co
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("dashboard.recordings.v1.RecordingsService.ListRecordings is not implemented"))
 }
 
-func (UnimplementedRecordingsServiceHandler) GetSessionRecording(context.Context, *connect.Request[v1.GetSessionRecordingRequest]) (*connect.Response[v1.GetSessionRecordingResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("dashboard.recordings.v1.RecordingsService.GetSessionRecording is not implemented"))
+func (UnimplementedRecordingsServiceHandler) GetRecording(context.Context, *connect.Request[v1.GetRecordingRequest]) (*connect.Response[v1.GetRecordingResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("dashboard.recordings.v1.RecordingsService.GetRecording is not implemented"))
 }
 
-func (UnimplementedRecordingsServiceHandler) GetRecordingChunks(context.Context, *connect.Request[v1.GetRecordingChunksRequest]) (*connect.Response[v1.GetRecordingChunksResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("dashboard.recordings.v1.RecordingsService.GetRecordingChunks is not implemented"))
+func (UnimplementedRecordingsServiceHandler) ListRecordingChunks(context.Context, *connect.Request[v1.ListRecordingChunksRequest]) (*connect.Response[v1.ListRecordingChunksResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("dashboard.recordings.v1.RecordingsService.ListRecordingChunks is not implemented"))
 }
 
-func (UnimplementedRecordingsServiceHandler) GetRecordingEstimate(context.Context, *connect.Request[v1.GetRecordingEstimateRequest]) (*connect.Response[v1.GetRecordingEstimateResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("dashboard.recordings.v1.RecordingsService.GetRecordingEstimate is not implemented"))
+func (UnimplementedRecordingsServiceHandler) EstimateRecordings(context.Context, *connect.Request[v1.EstimateRecordingsRequest]) (*connect.Response[v1.EstimateRecordingsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("dashboard.recordings.v1.RecordingsService.EstimateRecordings is not implemented"))
 }

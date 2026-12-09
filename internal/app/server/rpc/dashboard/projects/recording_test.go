@@ -5,9 +5,11 @@ import (
 	"math"
 	"reflect"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/durationpb"
 
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	projectsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/projects/v1"
@@ -33,14 +35,14 @@ func newRecordingProject(t *testing.T) (*server, context.Context, *projectsv1.Pr
 
 func on() *projectsv1.RecordingSettings {
 	return projectsv1.RecordingSettings_builder{
-		Enabled:       proto.Bool(true),
-		Share:         proto.Float64(0.5),
-		MinDurationMs: proto.Int32(5000),
-		MonthlyCap:    proto.Int64(1000),
-		MaskAllText:   proto.Bool(true),
+		Enabled:     proto.Bool(true),
+		Share:       proto.Float64(0.5),
+		MinDuration: durationpb.New(5 * time.Second),
+		MonthlyCap:  proto.Int64(1000),
+		MaskAllText: proto.Bool(true),
 		Triggers: commonv1.RecordingTriggers_builder{
-			RageClicks: proto.Bool(true),
-			EventNames: []string{"checkout_started"},
+			RageClicked: proto.Bool(true),
+			EventNames:  []string{"checkout_started"},
 		}.Build(),
 	}.Build()
 }
@@ -58,7 +60,7 @@ func TestNewProjectHasRecordingDefaults(t *testing.T) {
 	if got, want := float64(rec.GetShare()), float64(0.1); math.Abs(got-want) > 1e-9 {
 		t.Fatalf("got %v, want %v within 1e-9", got, want)
 	}
-	if got, want := rec.GetMinDurationMs(), int32(10000); !reflect.DeepEqual(got, want) {
+	if got, want := rec.GetMinDuration().AsDuration(), 10*time.Second; !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
 	if got, want := rec.GetMonthlyCap(), int64(5000); !reflect.DeepEqual(got, want) {
@@ -67,8 +69,8 @@ func TestNewProjectHasRecordingDefaults(t *testing.T) {
 	if rec.GetMaskAllText() {
 		t.Fatalf("want false: rec.GetMaskAllText()")
 	}
-	if rec.GetTriggers().GetRageClicks() {
-		t.Fatalf("want false: rec.GetTriggers().GetRageClicks()")
+	if rec.GetTriggers().GetRageClicked() {
+		t.Fatalf("want false: rec.GetTriggers().GetRageClicked()")
 	}
 	if got := rec.GetTriggers().GetEventNames(); len(got) != 0 {
 		t.Fatalf("event names = %v, want none", got)
@@ -94,11 +96,11 @@ func TestUpdateMetaRecordingReplacesWhole(t *testing.T) {
 	}
 
 	off := projectsv1.RecordingSettings_builder{
-		Enabled:       proto.Bool(false),
-		Share:         proto.Float64(0),
-		MinDurationMs: proto.Int32(0),
-		MonthlyCap:    proto.Int64(0),
-		MaskAllText:   proto.Bool(false),
+		Enabled:     proto.Bool(false),
+		Share:       proto.Float64(0),
+		MinDuration: durationpb.New(0),
+		MonthlyCap:  proto.Int64(0),
+		MaskAllText: proto.Bool(false),
 	}.Build()
 	resp, err := srv.UpdateMeta(ctx, connect.NewRequest(projectsv1.UpdateMetaRequest_builder{Recording: off}.Build()))
 	if err != nil {
@@ -113,7 +115,7 @@ func TestUpdateMetaRecordingReplacesWhole(t *testing.T) {
 	if got := rec.GetShare(); got != 0 {
 		t.Fatalf("share = %v, want 0", got)
 	}
-	if got := rec.GetMinDurationMs(); got != 0 {
+	if got := rec.GetMinDuration().AsDuration(); got != 0 {
 		t.Fatalf("min duration = %v, want 0", got)
 	}
 	if got := rec.GetMonthlyCap(); got != 0 {
@@ -123,8 +125,8 @@ func TestUpdateMetaRecordingReplacesWhole(t *testing.T) {
 		t.Fatalf("want false: rec.GetMaskAllText()")
 	}
 	// the whole message replaced the triggers too
-	if rec.GetTriggers().GetRageClicks() {
-		t.Fatalf("want false: rec.GetTriggers().GetRageClicks()")
+	if rec.GetTriggers().GetRageClicked() {
+		t.Fatalf("want false: rec.GetTriggers().GetRageClicked()")
 	}
 	if got := rec.GetTriggers().GetEventNames(); len(got) != 0 {
 		t.Fatalf("event names = %v, want none", got)
@@ -156,8 +158,8 @@ func TestUpdateMetaWithoutRecordingKeepsIt(t *testing.T) {
 	if got, want := rec.GetMonthlyCap(), int64(1000); !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
-	if !(rec.GetTriggers().GetRageClicks()) {
-		t.Fatalf("want true: rec.GetTriggers().GetRageClicks()")
+	if !(rec.GetTriggers().GetRageClicked()) {
+		t.Fatalf("want true: rec.GetTriggers().GetRageClicked()")
 	}
 	if got, want := rec.GetTriggers().GetEventNames(), []string{"checkout_started"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)

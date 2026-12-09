@@ -11,6 +11,7 @@ import (
 
 	"github.com/pug-sh/pug/internal/app/server/rpc"
 	"github.com/pug-sh/pug/internal/apperr"
+	corerecordings "github.com/pug-sh/pug/internal/core/recordings"
 	coreusage "github.com/pug-sh/pug/internal/core/usage"
 	usagev1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/usage/v1"
 )
@@ -78,8 +79,8 @@ func (s *Server) GetUsage(
 	if usage.Counted {
 		resp.SetCounted(true)
 		resp.SetUsedEvents(usage.EventCount)
-		resp.SetUsedWebRecordings(usage.WebRecordings)
-		resp.SetUsedAppRecordings(usage.AppRecordings)
+		resp.SetUsedWebRecordingCount(corerecordings.WireCount(usage.WebRecordings))
+		resp.SetUsedAppRecordingCount(corerecordings.WireCount(usage.AppRecordings))
 	}
 	return connect.NewResponse(resp), nil
 }
@@ -88,11 +89,11 @@ func dailyToRPCMsgs(daily []coreusage.DailyUsage) []*usagev1.UsageDay {
 	out := make([]*usagev1.UsageDay, 0, len(daily))
 	for _, d := range daily {
 		out = append(out, usagev1.UsageDay_builder{
-			Day:           timestamppb.New(d.Day),
-			EventCount:    proto.Int64(d.EventCount),
-			ProjectId:     proto.String(d.ProjectID),
-			WebRecordings: proto.Int64(d.WebRecordings),
-			AppRecordings: proto.Int64(d.AppRecordings),
+			Day:               timestamppb.New(d.Day),
+			EventCount:        proto.Int64(d.EventCount),
+			ProjectId:         proto.String(d.ProjectID),
+			WebRecordingCount: proto.Int32(corerecordings.WireCount(d.WebRecordings)),
+			AppRecordingCount: proto.Int32(corerecordings.WireCount(d.AppRecordings)),
 		}.Build())
 	}
 	return out

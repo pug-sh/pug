@@ -282,7 +282,8 @@ func (s *server) UpdateMeta(
 	if rec := req.Msg.GetRecording(); rec != nil {
 		wParams.RecordingEnabled = pgtype.Bool{Bool: rec.GetEnabled(), Valid: true}
 		wParams.RecordingShare = pgtype.Float8{Float64: rec.GetShare(), Valid: true}
-		wParams.RecordingMinDurationMs = pgtype.Int4{Int32: rec.GetMinDurationMs(), Valid: true}
+		// Validated 0 to 600 s; the column holds whole milliseconds.
+		wParams.RecordingMinDurationMs = pgtype.Int4{Int32: int32(rec.GetMinDuration().AsDuration().Milliseconds()), Valid: true}
 		wParams.RecordingMonthlyCap = pgtype.Int8{Int64: rec.GetMonthlyCap(), Valid: true}
 		wParams.RecordingMaskAllText = pgtype.Bool{Bool: rec.GetMaskAllText(), Valid: true}
 		wParams.RecordingTriggers = recordings.EncodeTriggers(rec.GetTriggers())

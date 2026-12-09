@@ -11,6 +11,7 @@ import (
 	v1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	durationpb "google.golang.org/protobuf/types/known/durationpb"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
 	unsafe "unsafe"
@@ -24,49 +25,49 @@ const (
 )
 
 // Why replay isn't available.
-type Unavailable int32
+type UnavailableReason int32
 
 const (
-	Unavailable_UNAVAILABLE_UNSPECIFIED Unavailable = 0
+	UnavailableReason_UNAVAILABLE_REASON_UNSPECIFIED UnavailableReason = 0
 	// The server has no file storage configured.
-	Unavailable_UNAVAILABLE_NO_STORAGE Unavailable = 1
+	UnavailableReason_UNAVAILABLE_REASON_NO_STORAGE UnavailableReason = 1
 	// Billing is on and no operator has enabled replay for the org.
-	Unavailable_UNAVAILABLE_ORG_NOT_ENABLED Unavailable = 2
+	UnavailableReason_UNAVAILABLE_REASON_ORG_NOT_ENABLED UnavailableReason = 2
 )
 
-// Enum value maps for Unavailable.
+// Enum value maps for UnavailableReason.
 var (
-	Unavailable_name = map[int32]string{
-		0: "UNAVAILABLE_UNSPECIFIED",
-		1: "UNAVAILABLE_NO_STORAGE",
-		2: "UNAVAILABLE_ORG_NOT_ENABLED",
+	UnavailableReason_name = map[int32]string{
+		0: "UNAVAILABLE_REASON_UNSPECIFIED",
+		1: "UNAVAILABLE_REASON_NO_STORAGE",
+		2: "UNAVAILABLE_REASON_ORG_NOT_ENABLED",
 	}
-	Unavailable_value = map[string]int32{
-		"UNAVAILABLE_UNSPECIFIED":     0,
-		"UNAVAILABLE_NO_STORAGE":      1,
-		"UNAVAILABLE_ORG_NOT_ENABLED": 2,
+	UnavailableReason_value = map[string]int32{
+		"UNAVAILABLE_REASON_UNSPECIFIED":     0,
+		"UNAVAILABLE_REASON_NO_STORAGE":      1,
+		"UNAVAILABLE_REASON_ORG_NOT_ENABLED": 2,
 	}
 )
 
-func (x Unavailable) Enum() *Unavailable {
-	p := new(Unavailable)
+func (x UnavailableReason) Enum() *UnavailableReason {
+	p := new(UnavailableReason)
 	*p = x
 	return p
 }
 
-func (x Unavailable) String() string {
+func (x UnavailableReason) String() string {
 	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
 }
 
-func (Unavailable) Descriptor() protoreflect.EnumDescriptor {
+func (UnavailableReason) Descriptor() protoreflect.EnumDescriptor {
 	return file_dashboard_recordings_v1_recordings_proto_enumTypes[0].Descriptor()
 }
 
-func (Unavailable) Type() protoreflect.EnumType {
+func (UnavailableReason) Type() protoreflect.EnumType {
 	return &file_dashboard_recordings_v1_recordings_proto_enumTypes[0]
 }
 
-func (x Unavailable) Number() protoreflect.EnumNumber {
+func (x UnavailableReason) Number() protoreflect.EnumNumber {
 	return protoreflect.EnumNumber(x)
 }
 
@@ -114,17 +115,17 @@ func (b0 GetRecordingStatusRequest_builder) Build() *GetRecordingStatusRequest {
 }
 
 type GetRecordingStatusResponse struct {
-	state                         protoimpl.MessageState `protogen:"opaque.v1"`
-	xxx_hidden_Available          bool                   `protobuf:"varint,1,opt,name=available"`
-	xxx_hidden_Reason             Unavailable            `protobuf:"varint,2,opt,name=reason,enum=dashboard.recordings.v1.Unavailable"`
-	xxx_hidden_OrgMonthlyLimit    int64                  `protobuf:"varint,3,opt,name=org_monthly_limit,json=orgMonthlyLimit"`
-	xxx_hidden_OrgUsed            int64                  `protobuf:"varint,4,opt,name=org_used,json=orgUsed"`
-	xxx_hidden_ProjectUsed        int64                  `protobuf:"varint,5,opt,name=project_used,json=projectUsed"`
-	xxx_hidden_ProjectUsedFlagged int64                  `protobuf:"varint,6,opt,name=project_used_flagged,json=projectUsedFlagged"`
-	XXX_raceDetectHookData        protoimpl.RaceDetectHookData
-	XXX_presence                  [1]uint32
-	unknownFields                 protoimpl.UnknownFields
-	sizeCache                     protoimpl.SizeCache
+	state                                   protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Available                    bool                   `protobuf:"varint,1,opt,name=available"`
+	xxx_hidden_Reason                       UnavailableReason      `protobuf:"varint,2,opt,name=reason,enum=dashboard.recordings.v1.UnavailableReason"`
+	xxx_hidden_OrgMonthlyLimit              int64                  `protobuf:"varint,3,opt,name=org_monthly_limit,json=orgMonthlyLimit"`
+	xxx_hidden_OrgRecordingCount            int32                  `protobuf:"varint,4,opt,name=org_recording_count,json=orgRecordingCount"`
+	xxx_hidden_ProjectRecordingCount        int32                  `protobuf:"varint,5,opt,name=project_recording_count,json=projectRecordingCount"`
+	xxx_hidden_ProjectFlaggedRecordingCount int32                  `protobuf:"varint,6,opt,name=project_flagged_recording_count,json=projectFlaggedRecordingCount"`
+	XXX_raceDetectHookData                  protoimpl.RaceDetectHookData
+	XXX_presence                            [1]uint32
+	unknownFields                           protoimpl.UnknownFields
+	sizeCache                               protoimpl.SizeCache
 }
 
 func (x *GetRecordingStatusResponse) Reset() {
@@ -159,13 +160,13 @@ func (x *GetRecordingStatusResponse) GetAvailable() bool {
 	return false
 }
 
-func (x *GetRecordingStatusResponse) GetReason() Unavailable {
+func (x *GetRecordingStatusResponse) GetReason() UnavailableReason {
 	if x != nil {
 		if protoimpl.X.Present(&(x.XXX_presence[0]), 1) {
 			return x.xxx_hidden_Reason
 		}
 	}
-	return Unavailable_UNAVAILABLE_UNSPECIFIED
+	return UnavailableReason_UNAVAILABLE_REASON_UNSPECIFIED
 }
 
 func (x *GetRecordingStatusResponse) GetOrgMonthlyLimit() int64 {
@@ -175,23 +176,23 @@ func (x *GetRecordingStatusResponse) GetOrgMonthlyLimit() int64 {
 	return 0
 }
 
-func (x *GetRecordingStatusResponse) GetOrgUsed() int64 {
+func (x *GetRecordingStatusResponse) GetOrgRecordingCount() int32 {
 	if x != nil {
-		return x.xxx_hidden_OrgUsed
+		return x.xxx_hidden_OrgRecordingCount
 	}
 	return 0
 }
 
-func (x *GetRecordingStatusResponse) GetProjectUsed() int64 {
+func (x *GetRecordingStatusResponse) GetProjectRecordingCount() int32 {
 	if x != nil {
-		return x.xxx_hidden_ProjectUsed
+		return x.xxx_hidden_ProjectRecordingCount
 	}
 	return 0
 }
 
-func (x *GetRecordingStatusResponse) GetProjectUsedFlagged() int64 {
+func (x *GetRecordingStatusResponse) GetProjectFlaggedRecordingCount() int32 {
 	if x != nil {
-		return x.xxx_hidden_ProjectUsedFlagged
+		return x.xxx_hidden_ProjectFlaggedRecordingCount
 	}
 	return 0
 }
@@ -201,7 +202,7 @@ func (x *GetRecordingStatusResponse) SetAvailable(v bool) {
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 6)
 }
 
-func (x *GetRecordingStatusResponse) SetReason(v Unavailable) {
+func (x *GetRecordingStatusResponse) SetReason(v UnavailableReason) {
 	x.xxx_hidden_Reason = v
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 6)
 }
@@ -211,18 +212,18 @@ func (x *GetRecordingStatusResponse) SetOrgMonthlyLimit(v int64) {
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 6)
 }
 
-func (x *GetRecordingStatusResponse) SetOrgUsed(v int64) {
-	x.xxx_hidden_OrgUsed = v
+func (x *GetRecordingStatusResponse) SetOrgRecordingCount(v int32) {
+	x.xxx_hidden_OrgRecordingCount = v
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 6)
 }
 
-func (x *GetRecordingStatusResponse) SetProjectUsed(v int64) {
-	x.xxx_hidden_ProjectUsed = v
+func (x *GetRecordingStatusResponse) SetProjectRecordingCount(v int32) {
+	x.xxx_hidden_ProjectRecordingCount = v
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 6)
 }
 
-func (x *GetRecordingStatusResponse) SetProjectUsedFlagged(v int64) {
-	x.xxx_hidden_ProjectUsedFlagged = v
+func (x *GetRecordingStatusResponse) SetProjectFlaggedRecordingCount(v int32) {
+	x.xxx_hidden_ProjectFlaggedRecordingCount = v
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 6)
 }
 
@@ -247,21 +248,21 @@ func (x *GetRecordingStatusResponse) HasOrgMonthlyLimit() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
 }
 
-func (x *GetRecordingStatusResponse) HasOrgUsed() bool {
+func (x *GetRecordingStatusResponse) HasOrgRecordingCount() bool {
 	if x == nil {
 		return false
 	}
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
 }
 
-func (x *GetRecordingStatusResponse) HasProjectUsed() bool {
+func (x *GetRecordingStatusResponse) HasProjectRecordingCount() bool {
 	if x == nil {
 		return false
 	}
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
 }
 
-func (x *GetRecordingStatusResponse) HasProjectUsedFlagged() bool {
+func (x *GetRecordingStatusResponse) HasProjectFlaggedRecordingCount() bool {
 	if x == nil {
 		return false
 	}
@@ -275,7 +276,7 @@ func (x *GetRecordingStatusResponse) ClearAvailable() {
 
 func (x *GetRecordingStatusResponse) ClearReason() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
-	x.xxx_hidden_Reason = Unavailable_UNAVAILABLE_UNSPECIFIED
+	x.xxx_hidden_Reason = UnavailableReason_UNAVAILABLE_REASON_UNSPECIFIED
 }
 
 func (x *GetRecordingStatusResponse) ClearOrgMonthlyLimit() {
@@ -283,19 +284,19 @@ func (x *GetRecordingStatusResponse) ClearOrgMonthlyLimit() {
 	x.xxx_hidden_OrgMonthlyLimit = 0
 }
 
-func (x *GetRecordingStatusResponse) ClearOrgUsed() {
+func (x *GetRecordingStatusResponse) ClearOrgRecordingCount() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
-	x.xxx_hidden_OrgUsed = 0
+	x.xxx_hidden_OrgRecordingCount = 0
 }
 
-func (x *GetRecordingStatusResponse) ClearProjectUsed() {
+func (x *GetRecordingStatusResponse) ClearProjectRecordingCount() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
-	x.xxx_hidden_ProjectUsed = 0
+	x.xxx_hidden_ProjectRecordingCount = 0
 }
 
-func (x *GetRecordingStatusResponse) ClearProjectUsedFlagged() {
+func (x *GetRecordingStatusResponse) ClearProjectFlaggedRecordingCount() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 5)
-	x.xxx_hidden_ProjectUsedFlagged = 0
+	x.xxx_hidden_ProjectFlaggedRecordingCount = 0
 }
 
 type GetRecordingStatusResponse_builder struct {
@@ -303,14 +304,16 @@ type GetRecordingStatusResponse_builder struct {
 
 	Available *bool
 	// Set when available is false.
-	Reason *Unavailable
+	Reason *UnavailableReason
 	// Recordings the org may make this usage period, across its projects. 0 when
 	// the org has no limit.
 	OrgMonthlyLimit *int64
-	OrgUsed         *int64
-	ProjectUsed     *int64
-	// How many of project_used came from datacenter networks.
-	ProjectUsedFlagged *int64
+	// Recordings counted this usage period across the org's projects.
+	OrgRecordingCount *int32
+	// Recordings counted this usage period in this project.
+	ProjectRecordingCount *int32
+	// How many of project_recording_count came from datacenter networks.
+	ProjectFlaggedRecordingCount *int32
 }
 
 func (b0 GetRecordingStatusResponse_builder) Build() *GetRecordingStatusResponse {
@@ -329,35 +332,35 @@ func (b0 GetRecordingStatusResponse_builder) Build() *GetRecordingStatusResponse
 		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 6)
 		x.xxx_hidden_OrgMonthlyLimit = *b.OrgMonthlyLimit
 	}
-	if b.OrgUsed != nil {
+	if b.OrgRecordingCount != nil {
 		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 6)
-		x.xxx_hidden_OrgUsed = *b.OrgUsed
+		x.xxx_hidden_OrgRecordingCount = *b.OrgRecordingCount
 	}
-	if b.ProjectUsed != nil {
+	if b.ProjectRecordingCount != nil {
 		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 6)
-		x.xxx_hidden_ProjectUsed = *b.ProjectUsed
+		x.xxx_hidden_ProjectRecordingCount = *b.ProjectRecordingCount
 	}
-	if b.ProjectUsedFlagged != nil {
+	if b.ProjectFlaggedRecordingCount != nil {
 		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 6)
-		x.xxx_hidden_ProjectUsedFlagged = *b.ProjectUsedFlagged
+		x.xxx_hidden_ProjectFlaggedRecordingCount = *b.ProjectFlaggedRecordingCount
 	}
 	return m0
 }
 
 type RecordingFilter struct {
-	state                    protoimpl.MessageState `protogen:"opaque.v1"`
-	xxx_hidden_RageClicks    bool                   `protobuf:"varint,1,opt,name=rage_clicks,json=rageClicks"`
-	xxx_hidden_DeadClicks    bool                   `protobuf:"varint,2,opt,name=dead_clicks,json=deadClicks"`
-	xxx_hidden_MinDurationMs int64                  `protobuf:"varint,3,opt,name=min_duration_ms,json=minDurationMs"`
-	xxx_hidden_PageContains  *string                `protobuf:"bytes,4,opt,name=page_contains,json=pageContains"`
-	xxx_hidden_DistinctId    *string                `protobuf:"bytes,5,opt,name=distinct_id,json=distinctId"`
-	xxx_hidden_From          *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=from"`
-	xxx_hidden_To            *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=to"`
-	xxx_hidden_IncludeBots   bool                   `protobuf:"varint,8,opt,name=include_bots,json=includeBots"`
-	XXX_raceDetectHookData   protoimpl.RaceDetectHookData
-	XXX_presence             [1]uint32
-	unknownFields            protoimpl.UnknownFields
-	sizeCache                protoimpl.SizeCache
+	state                   protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_RageClicked  bool                   `protobuf:"varint,1,opt,name=rage_clicked,json=rageClicked"`
+	xxx_hidden_DeadClicked  bool                   `protobuf:"varint,2,opt,name=dead_clicked,json=deadClicked"`
+	xxx_hidden_MinDuration  *durationpb.Duration   `protobuf:"bytes,3,opt,name=min_duration,json=minDuration"`
+	xxx_hidden_PageContains *string                `protobuf:"bytes,4,opt,name=page_contains,json=pageContains"`
+	xxx_hidden_DistinctId   *string                `protobuf:"bytes,5,opt,name=distinct_id,json=distinctId"`
+	xxx_hidden_StartTime    *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=start_time,json=startTime"`
+	xxx_hidden_EndTime      *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=end_time,json=endTime"`
+	xxx_hidden_IncludeBots  bool                   `protobuf:"varint,8,opt,name=include_bots,json=includeBots"`
+	XXX_raceDetectHookData  protoimpl.RaceDetectHookData
+	XXX_presence            [1]uint32
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
 }
 
 func (x *RecordingFilter) Reset() {
@@ -385,25 +388,25 @@ func (x *RecordingFilter) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-func (x *RecordingFilter) GetRageClicks() bool {
+func (x *RecordingFilter) GetRageClicked() bool {
 	if x != nil {
-		return x.xxx_hidden_RageClicks
+		return x.xxx_hidden_RageClicked
 	}
 	return false
 }
 
-func (x *RecordingFilter) GetDeadClicks() bool {
+func (x *RecordingFilter) GetDeadClicked() bool {
 	if x != nil {
-		return x.xxx_hidden_DeadClicks
+		return x.xxx_hidden_DeadClicked
 	}
 	return false
 }
 
-func (x *RecordingFilter) GetMinDurationMs() int64 {
+func (x *RecordingFilter) GetMinDuration() *durationpb.Duration {
 	if x != nil {
-		return x.xxx_hidden_MinDurationMs
+		return x.xxx_hidden_MinDuration
 	}
-	return 0
+	return nil
 }
 
 func (x *RecordingFilter) GetPageContains() string {
@@ -426,16 +429,16 @@ func (x *RecordingFilter) GetDistinctId() string {
 	return ""
 }
 
-func (x *RecordingFilter) GetFrom() *timestamppb.Timestamp {
+func (x *RecordingFilter) GetStartTime() *timestamppb.Timestamp {
 	if x != nil {
-		return x.xxx_hidden_From
+		return x.xxx_hidden_StartTime
 	}
 	return nil
 }
 
-func (x *RecordingFilter) GetTo() *timestamppb.Timestamp {
+func (x *RecordingFilter) GetEndTime() *timestamppb.Timestamp {
 	if x != nil {
-		return x.xxx_hidden_To
+		return x.xxx_hidden_EndTime
 	}
 	return nil
 }
@@ -447,19 +450,18 @@ func (x *RecordingFilter) GetIncludeBots() bool {
 	return false
 }
 
-func (x *RecordingFilter) SetRageClicks(v bool) {
-	x.xxx_hidden_RageClicks = v
+func (x *RecordingFilter) SetRageClicked(v bool) {
+	x.xxx_hidden_RageClicked = v
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 8)
 }
 
-func (x *RecordingFilter) SetDeadClicks(v bool) {
-	x.xxx_hidden_DeadClicks = v
+func (x *RecordingFilter) SetDeadClicked(v bool) {
+	x.xxx_hidden_DeadClicked = v
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 8)
 }
 
-func (x *RecordingFilter) SetMinDurationMs(v int64) {
-	x.xxx_hidden_MinDurationMs = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 8)
+func (x *RecordingFilter) SetMinDuration(v *durationpb.Duration) {
+	x.xxx_hidden_MinDuration = v
 }
 
 func (x *RecordingFilter) SetPageContains(v string) {
@@ -472,12 +474,12 @@ func (x *RecordingFilter) SetDistinctId(v string) {
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 8)
 }
 
-func (x *RecordingFilter) SetFrom(v *timestamppb.Timestamp) {
-	x.xxx_hidden_From = v
+func (x *RecordingFilter) SetStartTime(v *timestamppb.Timestamp) {
+	x.xxx_hidden_StartTime = v
 }
 
-func (x *RecordingFilter) SetTo(v *timestamppb.Timestamp) {
-	x.xxx_hidden_To = v
+func (x *RecordingFilter) SetEndTime(v *timestamppb.Timestamp) {
+	x.xxx_hidden_EndTime = v
 }
 
 func (x *RecordingFilter) SetIncludeBots(v bool) {
@@ -485,25 +487,25 @@ func (x *RecordingFilter) SetIncludeBots(v bool) {
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 7, 8)
 }
 
-func (x *RecordingFilter) HasRageClicks() bool {
+func (x *RecordingFilter) HasRageClicked() bool {
 	if x == nil {
 		return false
 	}
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
 }
 
-func (x *RecordingFilter) HasDeadClicks() bool {
+func (x *RecordingFilter) HasDeadClicked() bool {
 	if x == nil {
 		return false
 	}
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
 }
 
-func (x *RecordingFilter) HasMinDurationMs() bool {
+func (x *RecordingFilter) HasMinDuration() bool {
 	if x == nil {
 		return false
 	}
-	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+	return x.xxx_hidden_MinDuration != nil
 }
 
 func (x *RecordingFilter) HasPageContains() bool {
@@ -520,18 +522,18 @@ func (x *RecordingFilter) HasDistinctId() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
 }
 
-func (x *RecordingFilter) HasFrom() bool {
+func (x *RecordingFilter) HasStartTime() bool {
 	if x == nil {
 		return false
 	}
-	return x.xxx_hidden_From != nil
+	return x.xxx_hidden_StartTime != nil
 }
 
-func (x *RecordingFilter) HasTo() bool {
+func (x *RecordingFilter) HasEndTime() bool {
 	if x == nil {
 		return false
 	}
-	return x.xxx_hidden_To != nil
+	return x.xxx_hidden_EndTime != nil
 }
 
 func (x *RecordingFilter) HasIncludeBots() bool {
@@ -541,19 +543,18 @@ func (x *RecordingFilter) HasIncludeBots() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 7)
 }
 
-func (x *RecordingFilter) ClearRageClicks() {
+func (x *RecordingFilter) ClearRageClicked() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
-	x.xxx_hidden_RageClicks = false
+	x.xxx_hidden_RageClicked = false
 }
 
-func (x *RecordingFilter) ClearDeadClicks() {
+func (x *RecordingFilter) ClearDeadClicked() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
-	x.xxx_hidden_DeadClicks = false
+	x.xxx_hidden_DeadClicked = false
 }
 
-func (x *RecordingFilter) ClearMinDurationMs() {
-	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
-	x.xxx_hidden_MinDurationMs = 0
+func (x *RecordingFilter) ClearMinDuration() {
+	x.xxx_hidden_MinDuration = nil
 }
 
 func (x *RecordingFilter) ClearPageContains() {
@@ -566,12 +567,12 @@ func (x *RecordingFilter) ClearDistinctId() {
 	x.xxx_hidden_DistinctId = nil
 }
 
-func (x *RecordingFilter) ClearFrom() {
-	x.xxx_hidden_From = nil
+func (x *RecordingFilter) ClearStartTime() {
+	x.xxx_hidden_StartTime = nil
 }
 
-func (x *RecordingFilter) ClearTo() {
-	x.xxx_hidden_To = nil
+func (x *RecordingFilter) ClearEndTime() {
+	x.xxx_hidden_EndTime = nil
 }
 
 func (x *RecordingFilter) ClearIncludeBots() {
@@ -583,15 +584,18 @@ type RecordingFilter_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
 	// Only sessions with a rage click.
-	RageClicks *bool
+	RageClicked *bool
 	// Only sessions with a dead click.
-	DeadClicks    *bool
-	MinDurationMs *int64
+	DeadClicked *bool
+	// Only sessions at least this long.
+	MinDuration *durationpb.Duration
 	// Only sessions with a page whose URL contains this text.
 	PageContains *string
 	DistinctId   *string
-	From         *timestamppb.Timestamp
-	To           *timestamppb.Timestamp
+	// Only sessions that started at or after this time.
+	StartTime *timestamppb.Timestamp
+	// Only sessions that started before this time.
+	EndTime *timestamppb.Timestamp
 	// Include sessions from datacenter networks, which are left out by default.
 	IncludeBots *bool
 }
@@ -600,18 +604,15 @@ func (b0 RecordingFilter_builder) Build() *RecordingFilter {
 	m0 := &RecordingFilter{}
 	b, x := &b0, m0
 	_, _ = b, x
-	if b.RageClicks != nil {
+	if b.RageClicked != nil {
 		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 8)
-		x.xxx_hidden_RageClicks = *b.RageClicks
+		x.xxx_hidden_RageClicked = *b.RageClicked
 	}
-	if b.DeadClicks != nil {
+	if b.DeadClicked != nil {
 		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 8)
-		x.xxx_hidden_DeadClicks = *b.DeadClicks
+		x.xxx_hidden_DeadClicked = *b.DeadClicked
 	}
-	if b.MinDurationMs != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 8)
-		x.xxx_hidden_MinDurationMs = *b.MinDurationMs
-	}
+	x.xxx_hidden_MinDuration = b.MinDuration
 	if b.PageContains != nil {
 		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 8)
 		x.xxx_hidden_PageContains = b.PageContains
@@ -620,8 +621,8 @@ func (b0 RecordingFilter_builder) Build() *RecordingFilter {
 		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 8)
 		x.xxx_hidden_DistinctId = b.DistinctId
 	}
-	x.xxx_hidden_From = b.From
-	x.xxx_hidden_To = b.To
+	x.xxx_hidden_StartTime = b.StartTime
+	x.xxx_hidden_EndTime = b.EndTime
 	if b.IncludeBots != nil {
 		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 7, 8)
 		x.xxx_hidden_IncludeBots = *b.IncludeBots
@@ -764,24 +765,24 @@ func (b0 ListRecordingsRequest_builder) Build() *ListRecordingsRequest {
 }
 
 type RecordingSummary struct {
-	state                   protoimpl.MessageState `protogen:"opaque.v1"`
-	xxx_hidden_SessionId    *string                `protobuf:"bytes,1,opt,name=session_id,json=sessionId"`
-	xxx_hidden_DistinctId   *string                `protobuf:"bytes,2,opt,name=distinct_id,json=distinctId"`
-	xxx_hidden_StartedAt    *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=started_at,json=startedAt"`
-	xxx_hidden_EndedAt      *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=ended_at,json=endedAt"`
-	xxx_hidden_DurationMs   int64                  `protobuf:"varint,5,opt,name=duration_ms,json=durationMs"`
-	xxx_hidden_Streams      int32                  `protobuf:"varint,6,opt,name=streams"`
-	xxx_hidden_Pages        int32                  `protobuf:"varint,7,opt,name=pages"`
-	xxx_hidden_FirstPageUrl *string                `protobuf:"bytes,8,opt,name=first_page_url,json=firstPageUrl"`
-	xxx_hidden_RageClicks   int32                  `protobuf:"varint,9,opt,name=rage_clicks,json=rageClicks"`
-	xxx_hidden_DeadClicks   int32                  `protobuf:"varint,10,opt,name=dead_clicks,json=deadClicks"`
-	xxx_hidden_Platform     v1.RecordingPlatform   `protobuf:"varint,11,opt,name=platform,enum=common.v1.RecordingPlatform"`
-	xxx_hidden_Trigger      v1.RecordingTrigger    `protobuf:"varint,12,opt,name=trigger,enum=common.v1.RecordingTrigger"`
-	xxx_hidden_Bot          bool                   `protobuf:"varint,13,opt,name=bot"`
-	XXX_raceDetectHookData  protoimpl.RaceDetectHookData
-	XXX_presence            [1]uint32
-	unknownFields           protoimpl.UnknownFields
-	sizeCache               protoimpl.SizeCache
+	state                     protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_SessionId      *string                `protobuf:"bytes,1,opt,name=session_id,json=sessionId"`
+	xxx_hidden_DistinctId     *string                `protobuf:"bytes,2,opt,name=distinct_id,json=distinctId"`
+	xxx_hidden_StartTime      *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=start_time,json=startTime"`
+	xxx_hidden_EndTime        *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=end_time,json=endTime"`
+	xxx_hidden_Duration       *durationpb.Duration   `protobuf:"bytes,5,opt,name=duration"`
+	xxx_hidden_StreamCount    int32                  `protobuf:"varint,6,opt,name=stream_count,json=streamCount"`
+	xxx_hidden_PageCount      int32                  `protobuf:"varint,7,opt,name=page_count,json=pageCount"`
+	xxx_hidden_FirstPageUrl   *string                `protobuf:"bytes,8,opt,name=first_page_url,json=firstPageUrl"`
+	xxx_hidden_RageClickCount int32                  `protobuf:"varint,9,opt,name=rage_click_count,json=rageClickCount"`
+	xxx_hidden_DeadClickCount int32                  `protobuf:"varint,10,opt,name=dead_click_count,json=deadClickCount"`
+	xxx_hidden_Platform       v1.RecordingPlatform   `protobuf:"varint,11,opt,name=platform,enum=common.v1.RecordingPlatform"`
+	xxx_hidden_Trigger        v1.RecordingTrigger    `protobuf:"varint,12,opt,name=trigger,enum=common.v1.RecordingTrigger"`
+	xxx_hidden_Bot            bool                   `protobuf:"varint,13,opt,name=bot"`
+	XXX_raceDetectHookData    protoimpl.RaceDetectHookData
+	XXX_presence              [1]uint32
+	unknownFields             protoimpl.UnknownFields
+	sizeCache                 protoimpl.SizeCache
 }
 
 func (x *RecordingSummary) Reset() {
@@ -829,37 +830,37 @@ func (x *RecordingSummary) GetDistinctId() string {
 	return ""
 }
 
-func (x *RecordingSummary) GetStartedAt() *timestamppb.Timestamp {
+func (x *RecordingSummary) GetStartTime() *timestamppb.Timestamp {
 	if x != nil {
-		return x.xxx_hidden_StartedAt
+		return x.xxx_hidden_StartTime
 	}
 	return nil
 }
 
-func (x *RecordingSummary) GetEndedAt() *timestamppb.Timestamp {
+func (x *RecordingSummary) GetEndTime() *timestamppb.Timestamp {
 	if x != nil {
-		return x.xxx_hidden_EndedAt
+		return x.xxx_hidden_EndTime
 	}
 	return nil
 }
 
-func (x *RecordingSummary) GetDurationMs() int64 {
+func (x *RecordingSummary) GetDuration() *durationpb.Duration {
 	if x != nil {
-		return x.xxx_hidden_DurationMs
+		return x.xxx_hidden_Duration
+	}
+	return nil
+}
+
+func (x *RecordingSummary) GetStreamCount() int32 {
+	if x != nil {
+		return x.xxx_hidden_StreamCount
 	}
 	return 0
 }
 
-func (x *RecordingSummary) GetStreams() int32 {
+func (x *RecordingSummary) GetPageCount() int32 {
 	if x != nil {
-		return x.xxx_hidden_Streams
-	}
-	return 0
-}
-
-func (x *RecordingSummary) GetPages() int32 {
-	if x != nil {
-		return x.xxx_hidden_Pages
+		return x.xxx_hidden_PageCount
 	}
 	return 0
 }
@@ -874,16 +875,16 @@ func (x *RecordingSummary) GetFirstPageUrl() string {
 	return ""
 }
 
-func (x *RecordingSummary) GetRageClicks() int32 {
+func (x *RecordingSummary) GetRageClickCount() int32 {
 	if x != nil {
-		return x.xxx_hidden_RageClicks
+		return x.xxx_hidden_RageClickCount
 	}
 	return 0
 }
 
-func (x *RecordingSummary) GetDeadClicks() int32 {
+func (x *RecordingSummary) GetDeadClickCount() int32 {
 	if x != nil {
-		return x.xxx_hidden_DeadClicks
+		return x.xxx_hidden_DeadClickCount
 	}
 	return 0
 }
@@ -923,26 +924,25 @@ func (x *RecordingSummary) SetDistinctId(v string) {
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 13)
 }
 
-func (x *RecordingSummary) SetStartedAt(v *timestamppb.Timestamp) {
-	x.xxx_hidden_StartedAt = v
+func (x *RecordingSummary) SetStartTime(v *timestamppb.Timestamp) {
+	x.xxx_hidden_StartTime = v
 }
 
-func (x *RecordingSummary) SetEndedAt(v *timestamppb.Timestamp) {
-	x.xxx_hidden_EndedAt = v
+func (x *RecordingSummary) SetEndTime(v *timestamppb.Timestamp) {
+	x.xxx_hidden_EndTime = v
 }
 
-func (x *RecordingSummary) SetDurationMs(v int64) {
-	x.xxx_hidden_DurationMs = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 13)
+func (x *RecordingSummary) SetDuration(v *durationpb.Duration) {
+	x.xxx_hidden_Duration = v
 }
 
-func (x *RecordingSummary) SetStreams(v int32) {
-	x.xxx_hidden_Streams = v
+func (x *RecordingSummary) SetStreamCount(v int32) {
+	x.xxx_hidden_StreamCount = v
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 13)
 }
 
-func (x *RecordingSummary) SetPages(v int32) {
-	x.xxx_hidden_Pages = v
+func (x *RecordingSummary) SetPageCount(v int32) {
+	x.xxx_hidden_PageCount = v
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 13)
 }
 
@@ -951,13 +951,13 @@ func (x *RecordingSummary) SetFirstPageUrl(v string) {
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 7, 13)
 }
 
-func (x *RecordingSummary) SetRageClicks(v int32) {
-	x.xxx_hidden_RageClicks = v
+func (x *RecordingSummary) SetRageClickCount(v int32) {
+	x.xxx_hidden_RageClickCount = v
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 8, 13)
 }
 
-func (x *RecordingSummary) SetDeadClicks(v int32) {
-	x.xxx_hidden_DeadClicks = v
+func (x *RecordingSummary) SetDeadClickCount(v int32) {
+	x.xxx_hidden_DeadClickCount = v
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 9, 13)
 }
 
@@ -990,35 +990,35 @@ func (x *RecordingSummary) HasDistinctId() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
 }
 
-func (x *RecordingSummary) HasStartedAt() bool {
+func (x *RecordingSummary) HasStartTime() bool {
 	if x == nil {
 		return false
 	}
-	return x.xxx_hidden_StartedAt != nil
+	return x.xxx_hidden_StartTime != nil
 }
 
-func (x *RecordingSummary) HasEndedAt() bool {
+func (x *RecordingSummary) HasEndTime() bool {
 	if x == nil {
 		return false
 	}
-	return x.xxx_hidden_EndedAt != nil
+	return x.xxx_hidden_EndTime != nil
 }
 
-func (x *RecordingSummary) HasDurationMs() bool {
+func (x *RecordingSummary) HasDuration() bool {
 	if x == nil {
 		return false
 	}
-	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+	return x.xxx_hidden_Duration != nil
 }
 
-func (x *RecordingSummary) HasStreams() bool {
+func (x *RecordingSummary) HasStreamCount() bool {
 	if x == nil {
 		return false
 	}
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 5)
 }
 
-func (x *RecordingSummary) HasPages() bool {
+func (x *RecordingSummary) HasPageCount() bool {
 	if x == nil {
 		return false
 	}
@@ -1032,14 +1032,14 @@ func (x *RecordingSummary) HasFirstPageUrl() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 7)
 }
 
-func (x *RecordingSummary) HasRageClicks() bool {
+func (x *RecordingSummary) HasRageClickCount() bool {
 	if x == nil {
 		return false
 	}
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 8)
 }
 
-func (x *RecordingSummary) HasDeadClicks() bool {
+func (x *RecordingSummary) HasDeadClickCount() bool {
 	if x == nil {
 		return false
 	}
@@ -1077,27 +1077,26 @@ func (x *RecordingSummary) ClearDistinctId() {
 	x.xxx_hidden_DistinctId = nil
 }
 
-func (x *RecordingSummary) ClearStartedAt() {
-	x.xxx_hidden_StartedAt = nil
+func (x *RecordingSummary) ClearStartTime() {
+	x.xxx_hidden_StartTime = nil
 }
 
-func (x *RecordingSummary) ClearEndedAt() {
-	x.xxx_hidden_EndedAt = nil
+func (x *RecordingSummary) ClearEndTime() {
+	x.xxx_hidden_EndTime = nil
 }
 
-func (x *RecordingSummary) ClearDurationMs() {
-	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
-	x.xxx_hidden_DurationMs = 0
+func (x *RecordingSummary) ClearDuration() {
+	x.xxx_hidden_Duration = nil
 }
 
-func (x *RecordingSummary) ClearStreams() {
+func (x *RecordingSummary) ClearStreamCount() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 5)
-	x.xxx_hidden_Streams = 0
+	x.xxx_hidden_StreamCount = 0
 }
 
-func (x *RecordingSummary) ClearPages() {
+func (x *RecordingSummary) ClearPageCount() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 6)
-	x.xxx_hidden_Pages = 0
+	x.xxx_hidden_PageCount = 0
 }
 
 func (x *RecordingSummary) ClearFirstPageUrl() {
@@ -1105,14 +1104,14 @@ func (x *RecordingSummary) ClearFirstPageUrl() {
 	x.xxx_hidden_FirstPageUrl = nil
 }
 
-func (x *RecordingSummary) ClearRageClicks() {
+func (x *RecordingSummary) ClearRageClickCount() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 8)
-	x.xxx_hidden_RageClicks = 0
+	x.xxx_hidden_RageClickCount = 0
 }
 
-func (x *RecordingSummary) ClearDeadClicks() {
+func (x *RecordingSummary) ClearDeadClickCount() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 9)
-	x.xxx_hidden_DeadClicks = 0
+	x.xxx_hidden_DeadClickCount = 0
 }
 
 func (x *RecordingSummary) ClearPlatform() {
@@ -1135,17 +1134,17 @@ type RecordingSummary_builder struct {
 
 	SessionId  *string
 	DistinctId *string
-	StartedAt  *timestamppb.Timestamp
-	EndedAt    *timestamppb.Timestamp
-	DurationMs *int64
+	StartTime  *timestamppb.Timestamp
+	EndTime    *timestamppb.Timestamp
+	Duration   *durationpb.Duration
 	// Page loads, in every tab.
-	Streams      *int32
-	Pages        *int32
-	FirstPageUrl *string
-	RageClicks   *int32
-	DeadClicks   *int32
-	Platform     *v1.RecordingPlatform
-	Trigger      *v1.RecordingTrigger
+	StreamCount    *int32
+	PageCount      *int32
+	FirstPageUrl   *string
+	RageClickCount *int32
+	DeadClickCount *int32
+	Platform       *v1.RecordingPlatform
+	Trigger        *v1.RecordingTrigger
 	// Recorded from a datacenter network.
 	Bot *bool
 }
@@ -1162,31 +1161,28 @@ func (b0 RecordingSummary_builder) Build() *RecordingSummary {
 		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 13)
 		x.xxx_hidden_DistinctId = b.DistinctId
 	}
-	x.xxx_hidden_StartedAt = b.StartedAt
-	x.xxx_hidden_EndedAt = b.EndedAt
-	if b.DurationMs != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 13)
-		x.xxx_hidden_DurationMs = *b.DurationMs
-	}
-	if b.Streams != nil {
+	x.xxx_hidden_StartTime = b.StartTime
+	x.xxx_hidden_EndTime = b.EndTime
+	x.xxx_hidden_Duration = b.Duration
+	if b.StreamCount != nil {
 		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 13)
-		x.xxx_hidden_Streams = *b.Streams
+		x.xxx_hidden_StreamCount = *b.StreamCount
 	}
-	if b.Pages != nil {
+	if b.PageCount != nil {
 		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 13)
-		x.xxx_hidden_Pages = *b.Pages
+		x.xxx_hidden_PageCount = *b.PageCount
 	}
 	if b.FirstPageUrl != nil {
 		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 7, 13)
 		x.xxx_hidden_FirstPageUrl = b.FirstPageUrl
 	}
-	if b.RageClicks != nil {
+	if b.RageClickCount != nil {
 		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 8, 13)
-		x.xxx_hidden_RageClicks = *b.RageClicks
+		x.xxx_hidden_RageClickCount = *b.RageClickCount
 	}
-	if b.DeadClicks != nil {
+	if b.DeadClickCount != nil {
 		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 9, 13)
-		x.xxx_hidden_DeadClicks = *b.DeadClicks
+		x.xxx_hidden_DeadClickCount = *b.DeadClickCount
 	}
 	if b.Platform != nil {
 		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 10, 13)
@@ -1297,7 +1293,7 @@ func (b0 ListRecordingsResponse_builder) Build() *ListRecordingsResponse {
 	return m0
 }
 
-type GetSessionRecordingRequest struct {
+type GetRecordingRequest struct {
 	state                  protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_SessionId   *string                `protobuf:"bytes,1,opt,name=session_id,json=sessionId"`
 	XXX_raceDetectHookData protoimpl.RaceDetectHookData
@@ -1306,20 +1302,20 @@ type GetSessionRecordingRequest struct {
 	sizeCache              protoimpl.SizeCache
 }
 
-func (x *GetSessionRecordingRequest) Reset() {
-	*x = GetSessionRecordingRequest{}
+func (x *GetRecordingRequest) Reset() {
+	*x = GetRecordingRequest{}
 	mi := &file_dashboard_recordings_v1_recordings_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *GetSessionRecordingRequest) String() string {
+func (x *GetRecordingRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*GetSessionRecordingRequest) ProtoMessage() {}
+func (*GetRecordingRequest) ProtoMessage() {}
 
-func (x *GetSessionRecordingRequest) ProtoReflect() protoreflect.Message {
+func (x *GetRecordingRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_dashboard_recordings_v1_recordings_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1331,7 +1327,7 @@ func (x *GetSessionRecordingRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-func (x *GetSessionRecordingRequest) GetSessionId() string {
+func (x *GetRecordingRequest) GetSessionId() string {
 	if x != nil {
 		if x.xxx_hidden_SessionId != nil {
 			return *x.xxx_hidden_SessionId
@@ -1341,31 +1337,31 @@ func (x *GetSessionRecordingRequest) GetSessionId() string {
 	return ""
 }
 
-func (x *GetSessionRecordingRequest) SetSessionId(v string) {
+func (x *GetRecordingRequest) SetSessionId(v string) {
 	x.xxx_hidden_SessionId = &v
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 1)
 }
 
-func (x *GetSessionRecordingRequest) HasSessionId() bool {
+func (x *GetRecordingRequest) HasSessionId() bool {
 	if x == nil {
 		return false
 	}
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
 }
 
-func (x *GetSessionRecordingRequest) ClearSessionId() {
+func (x *GetRecordingRequest) ClearSessionId() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_SessionId = nil
 }
 
-type GetSessionRecordingRequest_builder struct {
+type GetRecordingRequest_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
 	SessionId *string
 }
 
-func (b0 GetSessionRecordingRequest_builder) Build() *GetSessionRecordingRequest {
-	m0 := &GetSessionRecordingRequest{}
+func (b0 GetRecordingRequest_builder) Build() *GetRecordingRequest {
+	m0 := &GetRecordingRequest{}
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.SessionId != nil {
@@ -1379,12 +1375,12 @@ func (b0 GetSessionRecordingRequest_builder) Build() *GetSessionRecordingRequest
 type RecordingStream struct {
 	state                  protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_StreamId    *string                `protobuf:"bytes,1,opt,name=stream_id,json=streamId"`
-	xxx_hidden_StartedAt   *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=started_at,json=startedAt"`
-	xxx_hidden_EndedAt     *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=ended_at,json=endedAt"`
+	xxx_hidden_StartTime   *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=start_time,json=startTime"`
+	xxx_hidden_EndTime     *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=end_time,json=endTime"`
 	xxx_hidden_PageUrl     *string                `protobuf:"bytes,4,opt,name=page_url,json=pageUrl"`
-	xxx_hidden_ChunkCount  uint32                 `protobuf:"varint,5,opt,name=chunk_count,json=chunkCount"`
-	xxx_hidden_MaxSeq      uint32                 `protobuf:"varint,6,opt,name=max_seq,json=maxSeq"`
-	xxx_hidden_Bytes       int64                  `protobuf:"varint,7,opt,name=bytes"`
+	xxx_hidden_ChunkCount  int32                  `protobuf:"varint,5,opt,name=chunk_count,json=chunkCount"`
+	xxx_hidden_MaxSeq      int32                  `protobuf:"varint,6,opt,name=max_seq,json=maxSeq"`
+	xxx_hidden_SizeBytes   int64                  `protobuf:"varint,7,opt,name=size_bytes,json=sizeBytes"`
 	XXX_raceDetectHookData protoimpl.RaceDetectHookData
 	XXX_presence           [1]uint32
 	unknownFields          protoimpl.UnknownFields
@@ -1426,16 +1422,16 @@ func (x *RecordingStream) GetStreamId() string {
 	return ""
 }
 
-func (x *RecordingStream) GetStartedAt() *timestamppb.Timestamp {
+func (x *RecordingStream) GetStartTime() *timestamppb.Timestamp {
 	if x != nil {
-		return x.xxx_hidden_StartedAt
+		return x.xxx_hidden_StartTime
 	}
 	return nil
 }
 
-func (x *RecordingStream) GetEndedAt() *timestamppb.Timestamp {
+func (x *RecordingStream) GetEndTime() *timestamppb.Timestamp {
 	if x != nil {
-		return x.xxx_hidden_EndedAt
+		return x.xxx_hidden_EndTime
 	}
 	return nil
 }
@@ -1450,23 +1446,23 @@ func (x *RecordingStream) GetPageUrl() string {
 	return ""
 }
 
-func (x *RecordingStream) GetChunkCount() uint32 {
+func (x *RecordingStream) GetChunkCount() int32 {
 	if x != nil {
 		return x.xxx_hidden_ChunkCount
 	}
 	return 0
 }
 
-func (x *RecordingStream) GetMaxSeq() uint32 {
+func (x *RecordingStream) GetMaxSeq() int32 {
 	if x != nil {
 		return x.xxx_hidden_MaxSeq
 	}
 	return 0
 }
 
-func (x *RecordingStream) GetBytes() int64 {
+func (x *RecordingStream) GetSizeBytes() int64 {
 	if x != nil {
-		return x.xxx_hidden_Bytes
+		return x.xxx_hidden_SizeBytes
 	}
 	return 0
 }
@@ -1476,12 +1472,12 @@ func (x *RecordingStream) SetStreamId(v string) {
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 7)
 }
 
-func (x *RecordingStream) SetStartedAt(v *timestamppb.Timestamp) {
-	x.xxx_hidden_StartedAt = v
+func (x *RecordingStream) SetStartTime(v *timestamppb.Timestamp) {
+	x.xxx_hidden_StartTime = v
 }
 
-func (x *RecordingStream) SetEndedAt(v *timestamppb.Timestamp) {
-	x.xxx_hidden_EndedAt = v
+func (x *RecordingStream) SetEndTime(v *timestamppb.Timestamp) {
+	x.xxx_hidden_EndTime = v
 }
 
 func (x *RecordingStream) SetPageUrl(v string) {
@@ -1489,18 +1485,18 @@ func (x *RecordingStream) SetPageUrl(v string) {
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 7)
 }
 
-func (x *RecordingStream) SetChunkCount(v uint32) {
+func (x *RecordingStream) SetChunkCount(v int32) {
 	x.xxx_hidden_ChunkCount = v
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 7)
 }
 
-func (x *RecordingStream) SetMaxSeq(v uint32) {
+func (x *RecordingStream) SetMaxSeq(v int32) {
 	x.xxx_hidden_MaxSeq = v
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 7)
 }
 
-func (x *RecordingStream) SetBytes(v int64) {
-	x.xxx_hidden_Bytes = v
+func (x *RecordingStream) SetSizeBytes(v int64) {
+	x.xxx_hidden_SizeBytes = v
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 7)
 }
 
@@ -1511,18 +1507,18 @@ func (x *RecordingStream) HasStreamId() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
 }
 
-func (x *RecordingStream) HasStartedAt() bool {
+func (x *RecordingStream) HasStartTime() bool {
 	if x == nil {
 		return false
 	}
-	return x.xxx_hidden_StartedAt != nil
+	return x.xxx_hidden_StartTime != nil
 }
 
-func (x *RecordingStream) HasEndedAt() bool {
+func (x *RecordingStream) HasEndTime() bool {
 	if x == nil {
 		return false
 	}
-	return x.xxx_hidden_EndedAt != nil
+	return x.xxx_hidden_EndTime != nil
 }
 
 func (x *RecordingStream) HasPageUrl() bool {
@@ -1546,7 +1542,7 @@ func (x *RecordingStream) HasMaxSeq() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 5)
 }
 
-func (x *RecordingStream) HasBytes() bool {
+func (x *RecordingStream) HasSizeBytes() bool {
 	if x == nil {
 		return false
 	}
@@ -1558,12 +1554,12 @@ func (x *RecordingStream) ClearStreamId() {
 	x.xxx_hidden_StreamId = nil
 }
 
-func (x *RecordingStream) ClearStartedAt() {
-	x.xxx_hidden_StartedAt = nil
+func (x *RecordingStream) ClearStartTime() {
+	x.xxx_hidden_StartTime = nil
 }
 
-func (x *RecordingStream) ClearEndedAt() {
-	x.xxx_hidden_EndedAt = nil
+func (x *RecordingStream) ClearEndTime() {
+	x.xxx_hidden_EndTime = nil
 }
 
 func (x *RecordingStream) ClearPageUrl() {
@@ -1581,21 +1577,22 @@ func (x *RecordingStream) ClearMaxSeq() {
 	x.xxx_hidden_MaxSeq = 0
 }
 
-func (x *RecordingStream) ClearBytes() {
+func (x *RecordingStream) ClearSizeBytes() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 6)
-	x.xxx_hidden_Bytes = 0
+	x.xxx_hidden_SizeBytes = 0
 }
 
 type RecordingStream_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
 	StreamId   *string
-	StartedAt  *timestamppb.Timestamp
-	EndedAt    *timestamppb.Timestamp
+	StartTime  *timestamppb.Timestamp
+	EndTime    *timestamppb.Timestamp
 	PageUrl    *string
-	ChunkCount *uint32
-	MaxSeq     *uint32
-	Bytes      *int64
+	ChunkCount *int32
+	MaxSeq     *int32
+	// The stream's chunks' size, compressed.
+	SizeBytes *int64
 }
 
 func (b0 RecordingStream_builder) Build() *RecordingStream {
@@ -1606,8 +1603,8 @@ func (b0 RecordingStream_builder) Build() *RecordingStream {
 		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 7)
 		x.xxx_hidden_StreamId = b.StreamId
 	}
-	x.xxx_hidden_StartedAt = b.StartedAt
-	x.xxx_hidden_EndedAt = b.EndedAt
+	x.xxx_hidden_StartTime = b.StartTime
+	x.xxx_hidden_EndTime = b.EndTime
 	if b.PageUrl != nil {
 		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 7)
 		x.xxx_hidden_PageUrl = b.PageUrl
@@ -1620,14 +1617,14 @@ func (b0 RecordingStream_builder) Build() *RecordingStream {
 		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 7)
 		x.xxx_hidden_MaxSeq = *b.MaxSeq
 	}
-	if b.Bytes != nil {
+	if b.SizeBytes != nil {
 		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 7)
-		x.xxx_hidden_Bytes = *b.Bytes
+		x.xxx_hidden_SizeBytes = *b.SizeBytes
 	}
 	return m0
 }
 
-type GetSessionRecordingResponse struct {
+type GetRecordingResponse struct {
 	state                  protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_Streams     *[]*RecordingStream    `protobuf:"bytes,1,rep,name=streams"`
 	xxx_hidden_Counted     bool                   `protobuf:"varint,2,opt,name=counted"`
@@ -1637,20 +1634,20 @@ type GetSessionRecordingResponse struct {
 	sizeCache              protoimpl.SizeCache
 }
 
-func (x *GetSessionRecordingResponse) Reset() {
-	*x = GetSessionRecordingResponse{}
+func (x *GetRecordingResponse) Reset() {
+	*x = GetRecordingResponse{}
 	mi := &file_dashboard_recordings_v1_recordings_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *GetSessionRecordingResponse) String() string {
+func (x *GetRecordingResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*GetSessionRecordingResponse) ProtoMessage() {}
+func (*GetRecordingResponse) ProtoMessage() {}
 
-func (x *GetSessionRecordingResponse) ProtoReflect() protoreflect.Message {
+func (x *GetRecordingResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_dashboard_recordings_v1_recordings_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1662,7 +1659,7 @@ func (x *GetSessionRecordingResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-func (x *GetSessionRecordingResponse) GetStreams() []*RecordingStream {
+func (x *GetRecordingResponse) GetStreams() []*RecordingStream {
 	if x != nil {
 		if x.xxx_hidden_Streams != nil {
 			return *x.xxx_hidden_Streams
@@ -1671,35 +1668,35 @@ func (x *GetSessionRecordingResponse) GetStreams() []*RecordingStream {
 	return nil
 }
 
-func (x *GetSessionRecordingResponse) GetCounted() bool {
+func (x *GetRecordingResponse) GetCounted() bool {
 	if x != nil {
 		return x.xxx_hidden_Counted
 	}
 	return false
 }
 
-func (x *GetSessionRecordingResponse) SetStreams(v []*RecordingStream) {
+func (x *GetRecordingResponse) SetStreams(v []*RecordingStream) {
 	x.xxx_hidden_Streams = &v
 }
 
-func (x *GetSessionRecordingResponse) SetCounted(v bool) {
+func (x *GetRecordingResponse) SetCounted(v bool) {
 	x.xxx_hidden_Counted = v
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
 }
 
-func (x *GetSessionRecordingResponse) HasCounted() bool {
+func (x *GetRecordingResponse) HasCounted() bool {
 	if x == nil {
 		return false
 	}
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
 }
 
-func (x *GetSessionRecordingResponse) ClearCounted() {
+func (x *GetRecordingResponse) ClearCounted() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
 	x.xxx_hidden_Counted = false
 }
 
-type GetSessionRecordingResponse_builder struct {
+type GetRecordingResponse_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
 	// Oldest first. Empty when the session wasn't recorded.
@@ -1709,8 +1706,8 @@ type GetSessionRecordingResponse_builder struct {
 	Counted *bool
 }
 
-func (b0 GetSessionRecordingResponse_builder) Build() *GetSessionRecordingResponse {
-	m0 := &GetSessionRecordingResponse{}
+func (b0 GetRecordingResponse_builder) Build() *GetRecordingResponse {
+	m0 := &GetRecordingResponse{}
 	b, x := &b0, m0
 	_, _ = b, x
 	x.xxx_hidden_Streams = &b.Streams
@@ -1721,32 +1718,32 @@ func (b0 GetSessionRecordingResponse_builder) Build() *GetSessionRecordingRespon
 	return m0
 }
 
-type GetRecordingChunksRequest struct {
+type ListRecordingChunksRequest struct {
 	state                  protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_SessionId   *string                `protobuf:"bytes,1,opt,name=session_id,json=sessionId"`
 	xxx_hidden_StreamId    *string                `protobuf:"bytes,2,opt,name=stream_id,json=streamId"`
-	xxx_hidden_FromSeq     uint32                 `protobuf:"varint,3,opt,name=from_seq,json=fromSeq"`
-	xxx_hidden_ToSeq       uint32                 `protobuf:"varint,4,opt,name=to_seq,json=toSeq"`
+	xxx_hidden_PageSize    int32                  `protobuf:"varint,3,opt,name=page_size,json=pageSize"`
+	xxx_hidden_PageToken   *string                `protobuf:"bytes,4,opt,name=page_token,json=pageToken"`
 	XXX_raceDetectHookData protoimpl.RaceDetectHookData
 	XXX_presence           [1]uint32
 	unknownFields          protoimpl.UnknownFields
 	sizeCache              protoimpl.SizeCache
 }
 
-func (x *GetRecordingChunksRequest) Reset() {
-	*x = GetRecordingChunksRequest{}
+func (x *ListRecordingChunksRequest) Reset() {
+	*x = ListRecordingChunksRequest{}
 	mi := &file_dashboard_recordings_v1_recordings_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *GetRecordingChunksRequest) String() string {
+func (x *ListRecordingChunksRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*GetRecordingChunksRequest) ProtoMessage() {}
+func (*ListRecordingChunksRequest) ProtoMessage() {}
 
-func (x *GetRecordingChunksRequest) ProtoReflect() protoreflect.Message {
+func (x *ListRecordingChunksRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_dashboard_recordings_v1_recordings_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1758,7 +1755,7 @@ func (x *GetRecordingChunksRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-func (x *GetRecordingChunksRequest) GetSessionId() string {
+func (x *ListRecordingChunksRequest) GetSessionId() string {
 	if x != nil {
 		if x.xxx_hidden_SessionId != nil {
 			return *x.xxx_hidden_SessionId
@@ -1768,7 +1765,7 @@ func (x *GetRecordingChunksRequest) GetSessionId() string {
 	return ""
 }
 
-func (x *GetRecordingChunksRequest) GetStreamId() string {
+func (x *ListRecordingChunksRequest) GetStreamId() string {
 	if x != nil {
 		if x.xxx_hidden_StreamId != nil {
 			return *x.xxx_hidden_StreamId
@@ -1778,99 +1775,105 @@ func (x *GetRecordingChunksRequest) GetStreamId() string {
 	return ""
 }
 
-func (x *GetRecordingChunksRequest) GetFromSeq() uint32 {
+func (x *ListRecordingChunksRequest) GetPageSize() int32 {
 	if x != nil {
-		return x.xxx_hidden_FromSeq
+		return x.xxx_hidden_PageSize
 	}
 	return 0
 }
 
-func (x *GetRecordingChunksRequest) GetToSeq() uint32 {
+func (x *ListRecordingChunksRequest) GetPageToken() string {
 	if x != nil {
-		return x.xxx_hidden_ToSeq
+		if x.xxx_hidden_PageToken != nil {
+			return *x.xxx_hidden_PageToken
+		}
+		return ""
 	}
-	return 0
+	return ""
 }
 
-func (x *GetRecordingChunksRequest) SetSessionId(v string) {
+func (x *ListRecordingChunksRequest) SetSessionId(v string) {
 	x.xxx_hidden_SessionId = &v
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
 }
 
-func (x *GetRecordingChunksRequest) SetStreamId(v string) {
+func (x *ListRecordingChunksRequest) SetStreamId(v string) {
 	x.xxx_hidden_StreamId = &v
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
 }
 
-func (x *GetRecordingChunksRequest) SetFromSeq(v uint32) {
-	x.xxx_hidden_FromSeq = v
+func (x *ListRecordingChunksRequest) SetPageSize(v int32) {
+	x.xxx_hidden_PageSize = v
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
 }
 
-func (x *GetRecordingChunksRequest) SetToSeq(v uint32) {
-	x.xxx_hidden_ToSeq = v
+func (x *ListRecordingChunksRequest) SetPageToken(v string) {
+	x.xxx_hidden_PageToken = &v
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 4)
 }
 
-func (x *GetRecordingChunksRequest) HasSessionId() bool {
+func (x *ListRecordingChunksRequest) HasSessionId() bool {
 	if x == nil {
 		return false
 	}
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
 }
 
-func (x *GetRecordingChunksRequest) HasStreamId() bool {
+func (x *ListRecordingChunksRequest) HasStreamId() bool {
 	if x == nil {
 		return false
 	}
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
 }
 
-func (x *GetRecordingChunksRequest) HasFromSeq() bool {
+func (x *ListRecordingChunksRequest) HasPageSize() bool {
 	if x == nil {
 		return false
 	}
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
 }
 
-func (x *GetRecordingChunksRequest) HasToSeq() bool {
+func (x *ListRecordingChunksRequest) HasPageToken() bool {
 	if x == nil {
 		return false
 	}
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
 }
 
-func (x *GetRecordingChunksRequest) ClearSessionId() {
+func (x *ListRecordingChunksRequest) ClearSessionId() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_SessionId = nil
 }
 
-func (x *GetRecordingChunksRequest) ClearStreamId() {
+func (x *ListRecordingChunksRequest) ClearStreamId() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
 	x.xxx_hidden_StreamId = nil
 }
 
-func (x *GetRecordingChunksRequest) ClearFromSeq() {
+func (x *ListRecordingChunksRequest) ClearPageSize() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
-	x.xxx_hidden_FromSeq = 0
+	x.xxx_hidden_PageSize = 0
 }
 
-func (x *GetRecordingChunksRequest) ClearToSeq() {
+func (x *ListRecordingChunksRequest) ClearPageToken() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
-	x.xxx_hidden_ToSeq = 0
+	x.xxx_hidden_PageToken = nil
 }
 
-type GetRecordingChunksRequest_builder struct {
+type ListRecordingChunksRequest_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
 	SessionId *string
 	StreamId  *string
-	FromSeq   *uint32
-	ToSeq     *uint32
+	// The most chunks to return. 0 returns as many as fit in 4 MiB.
+	PageSize *int32
+	// Opaque cursor from a previous response's next_page_token, for the same
+	// stream. Empty for the first page.
+	PageToken *string
 }
 
-func (b0 GetRecordingChunksRequest_builder) Build() *GetRecordingChunksRequest {
-	m0 := &GetRecordingChunksRequest{}
+func (b0 ListRecordingChunksRequest_builder) Build() *ListRecordingChunksRequest {
+	m0 := &ListRecordingChunksRequest{}
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.SessionId != nil {
@@ -1881,27 +1884,27 @@ func (b0 GetRecordingChunksRequest_builder) Build() *GetRecordingChunksRequest {
 		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
 		x.xxx_hidden_StreamId = b.StreamId
 	}
-	if b.FromSeq != nil {
+	if b.PageSize != nil {
 		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
-		x.xxx_hidden_FromSeq = *b.FromSeq
+		x.xxx_hidden_PageSize = *b.PageSize
 	}
-	if b.ToSeq != nil {
+	if b.PageToken != nil {
 		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 4)
-		x.xxx_hidden_ToSeq = *b.ToSeq
+		x.xxx_hidden_PageToken = b.PageToken
 	}
 	return m0
 }
 
 type RecordingChunk struct {
-	state                   protoimpl.MessageState `protogen:"opaque.v1"`
-	xxx_hidden_Seq          uint32                 `protobuf:"varint,1,opt,name=seq"`
-	xxx_hidden_Data         []byte                 `protobuf:"bytes,2,opt,name=data"`
-	xxx_hidden_FirstEventAt *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=first_event_at,json=firstEventAt"`
-	xxx_hidden_LastEventAt  *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=last_event_at,json=lastEventAt"`
-	XXX_raceDetectHookData  protoimpl.RaceDetectHookData
-	XXX_presence            [1]uint32
-	unknownFields           protoimpl.UnknownFields
-	sizeCache               protoimpl.SizeCache
+	state                     protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Seq            int32                  `protobuf:"varint,1,opt,name=seq"`
+	xxx_hidden_Data           []byte                 `protobuf:"bytes,2,opt,name=data"`
+	xxx_hidden_FirstEventTime *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=first_event_time,json=firstEventTime"`
+	xxx_hidden_LastEventTime  *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=last_event_time,json=lastEventTime"`
+	XXX_raceDetectHookData    protoimpl.RaceDetectHookData
+	XXX_presence              [1]uint32
+	unknownFields             protoimpl.UnknownFields
+	sizeCache                 protoimpl.SizeCache
 }
 
 func (x *RecordingChunk) Reset() {
@@ -1929,7 +1932,7 @@ func (x *RecordingChunk) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-func (x *RecordingChunk) GetSeq() uint32 {
+func (x *RecordingChunk) GetSeq() int32 {
 	if x != nil {
 		return x.xxx_hidden_Seq
 	}
@@ -1943,21 +1946,21 @@ func (x *RecordingChunk) GetData() []byte {
 	return nil
 }
 
-func (x *RecordingChunk) GetFirstEventAt() *timestamppb.Timestamp {
+func (x *RecordingChunk) GetFirstEventTime() *timestamppb.Timestamp {
 	if x != nil {
-		return x.xxx_hidden_FirstEventAt
+		return x.xxx_hidden_FirstEventTime
 	}
 	return nil
 }
 
-func (x *RecordingChunk) GetLastEventAt() *timestamppb.Timestamp {
+func (x *RecordingChunk) GetLastEventTime() *timestamppb.Timestamp {
 	if x != nil {
-		return x.xxx_hidden_LastEventAt
+		return x.xxx_hidden_LastEventTime
 	}
 	return nil
 }
 
-func (x *RecordingChunk) SetSeq(v uint32) {
+func (x *RecordingChunk) SetSeq(v int32) {
 	x.xxx_hidden_Seq = v
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
 }
@@ -1970,12 +1973,12 @@ func (x *RecordingChunk) SetData(v []byte) {
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
 }
 
-func (x *RecordingChunk) SetFirstEventAt(v *timestamppb.Timestamp) {
-	x.xxx_hidden_FirstEventAt = v
+func (x *RecordingChunk) SetFirstEventTime(v *timestamppb.Timestamp) {
+	x.xxx_hidden_FirstEventTime = v
 }
 
-func (x *RecordingChunk) SetLastEventAt(v *timestamppb.Timestamp) {
-	x.xxx_hidden_LastEventAt = v
+func (x *RecordingChunk) SetLastEventTime(v *timestamppb.Timestamp) {
+	x.xxx_hidden_LastEventTime = v
 }
 
 func (x *RecordingChunk) HasSeq() bool {
@@ -1992,18 +1995,18 @@ func (x *RecordingChunk) HasData() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
 }
 
-func (x *RecordingChunk) HasFirstEventAt() bool {
+func (x *RecordingChunk) HasFirstEventTime() bool {
 	if x == nil {
 		return false
 	}
-	return x.xxx_hidden_FirstEventAt != nil
+	return x.xxx_hidden_FirstEventTime != nil
 }
 
-func (x *RecordingChunk) HasLastEventAt() bool {
+func (x *RecordingChunk) HasLastEventTime() bool {
 	if x == nil {
 		return false
 	}
-	return x.xxx_hidden_LastEventAt != nil
+	return x.xxx_hidden_LastEventTime != nil
 }
 
 func (x *RecordingChunk) ClearSeq() {
@@ -2016,22 +2019,22 @@ func (x *RecordingChunk) ClearData() {
 	x.xxx_hidden_Data = nil
 }
 
-func (x *RecordingChunk) ClearFirstEventAt() {
-	x.xxx_hidden_FirstEventAt = nil
+func (x *RecordingChunk) ClearFirstEventTime() {
+	x.xxx_hidden_FirstEventTime = nil
 }
 
-func (x *RecordingChunk) ClearLastEventAt() {
-	x.xxx_hidden_LastEventAt = nil
+func (x *RecordingChunk) ClearLastEventTime() {
+	x.xxx_hidden_LastEventTime = nil
 }
 
 type RecordingChunk_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
-	Seq *uint32
+	Seq *int32
 	// The chunk as uploaded: a gzip-compressed JSON array of the recorder's events.
-	Data         []byte
-	FirstEventAt *timestamppb.Timestamp
-	LastEventAt  *timestamppb.Timestamp
+	Data           []byte
+	FirstEventTime *timestamppb.Timestamp
+	LastEventTime  *timestamppb.Timestamp
 }
 
 func (b0 RecordingChunk_builder) Build() *RecordingChunk {
@@ -2046,36 +2049,35 @@ func (b0 RecordingChunk_builder) Build() *RecordingChunk {
 		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
 		x.xxx_hidden_Data = b.Data
 	}
-	x.xxx_hidden_FirstEventAt = b.FirstEventAt
-	x.xxx_hidden_LastEventAt = b.LastEventAt
+	x.xxx_hidden_FirstEventTime = b.FirstEventTime
+	x.xxx_hidden_LastEventTime = b.LastEventTime
 	return m0
 }
 
-type GetRecordingChunksResponse struct {
-	state                  protoimpl.MessageState `protogen:"opaque.v1"`
-	xxx_hidden_Chunks      *[]*RecordingChunk     `protobuf:"bytes,1,rep,name=chunks"`
-	xxx_hidden_NextSeq     uint32                 `protobuf:"varint,2,opt,name=next_seq,json=nextSeq"`
-	xxx_hidden_Done        bool                   `protobuf:"varint,3,opt,name=done"`
-	XXX_raceDetectHookData protoimpl.RaceDetectHookData
-	XXX_presence           [1]uint32
-	unknownFields          protoimpl.UnknownFields
-	sizeCache              protoimpl.SizeCache
+type ListRecordingChunksResponse struct {
+	state                    protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Chunks        *[]*RecordingChunk     `protobuf:"bytes,1,rep,name=chunks"`
+	xxx_hidden_NextPageToken *string                `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken"`
+	XXX_raceDetectHookData   protoimpl.RaceDetectHookData
+	XXX_presence             [1]uint32
+	unknownFields            protoimpl.UnknownFields
+	sizeCache                protoimpl.SizeCache
 }
 
-func (x *GetRecordingChunksResponse) Reset() {
-	*x = GetRecordingChunksResponse{}
+func (x *ListRecordingChunksResponse) Reset() {
+	*x = ListRecordingChunksResponse{}
 	mi := &file_dashboard_recordings_v1_recordings_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *GetRecordingChunksResponse) String() string {
+func (x *ListRecordingChunksResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*GetRecordingChunksResponse) ProtoMessage() {}
+func (*ListRecordingChunksResponse) ProtoMessage() {}
 
-func (x *GetRecordingChunksResponse) ProtoReflect() protoreflect.Message {
+func (x *ListRecordingChunksResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_dashboard_recordings_v1_recordings_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -2087,7 +2089,7 @@ func (x *GetRecordingChunksResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-func (x *GetRecordingChunksResponse) GetChunks() []*RecordingChunk {
+func (x *ListRecordingChunksResponse) GetChunks() []*RecordingChunk {
 	if x != nil {
 		if x.xxx_hidden_Chunks != nil {
 			return *x.xxx_hidden_Chunks
@@ -2096,104 +2098,78 @@ func (x *GetRecordingChunksResponse) GetChunks() []*RecordingChunk {
 	return nil
 }
 
-func (x *GetRecordingChunksResponse) GetNextSeq() uint32 {
+func (x *ListRecordingChunksResponse) GetNextPageToken() string {
 	if x != nil {
-		return x.xxx_hidden_NextSeq
+		if x.xxx_hidden_NextPageToken != nil {
+			return *x.xxx_hidden_NextPageToken
+		}
+		return ""
 	}
-	return 0
+	return ""
 }
 
-func (x *GetRecordingChunksResponse) GetDone() bool {
-	if x != nil {
-		return x.xxx_hidden_Done
-	}
-	return false
-}
-
-func (x *GetRecordingChunksResponse) SetChunks(v []*RecordingChunk) {
+func (x *ListRecordingChunksResponse) SetChunks(v []*RecordingChunk) {
 	x.xxx_hidden_Chunks = &v
 }
 
-func (x *GetRecordingChunksResponse) SetNextSeq(v uint32) {
-	x.xxx_hidden_NextSeq = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+func (x *ListRecordingChunksResponse) SetNextPageToken(v string) {
+	x.xxx_hidden_NextPageToken = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
 }
 
-func (x *GetRecordingChunksResponse) SetDone(v bool) {
-	x.xxx_hidden_Done = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 3)
-}
-
-func (x *GetRecordingChunksResponse) HasNextSeq() bool {
+func (x *ListRecordingChunksResponse) HasNextPageToken() bool {
 	if x == nil {
 		return false
 	}
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
 }
 
-func (x *GetRecordingChunksResponse) HasDone() bool {
-	if x == nil {
-		return false
-	}
-	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
-}
-
-func (x *GetRecordingChunksResponse) ClearNextSeq() {
+func (x *ListRecordingChunksResponse) ClearNextPageToken() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
-	x.xxx_hidden_NextSeq = 0
+	x.xxx_hidden_NextPageToken = nil
 }
 
-func (x *GetRecordingChunksResponse) ClearDone() {
-	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
-	x.xxx_hidden_Done = false
-}
-
-type GetRecordingChunksResponse_builder struct {
+type ListRecordingChunksResponse_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
 	// In seq order. A seq with no stored chunk is skipped.
 	Chunks []*RecordingChunk
-	// Where the next call starts when done is false.
-	NextSeq *uint32
-	Done    *bool
+	// Empty when the stream has no more chunks.
+	NextPageToken *string
 }
 
-func (b0 GetRecordingChunksResponse_builder) Build() *GetRecordingChunksResponse {
-	m0 := &GetRecordingChunksResponse{}
+func (b0 ListRecordingChunksResponse_builder) Build() *ListRecordingChunksResponse {
+	m0 := &ListRecordingChunksResponse{}
 	b, x := &b0, m0
 	_, _ = b, x
 	x.xxx_hidden_Chunks = &b.Chunks
-	if b.NextSeq != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
-		x.xxx_hidden_NextSeq = *b.NextSeq
-	}
-	if b.Done != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 3)
-		x.xxx_hidden_Done = *b.Done
+	if b.NextPageToken != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_NextPageToken = b.NextPageToken
 	}
 	return m0
 }
 
-type GetRecordingEstimateRequest struct {
+type EstimateRecordingsRequest struct {
 	state         protoimpl.MessageState `protogen:"opaque.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *GetRecordingEstimateRequest) Reset() {
-	*x = GetRecordingEstimateRequest{}
+func (x *EstimateRecordingsRequest) Reset() {
+	*x = EstimateRecordingsRequest{}
 	mi := &file_dashboard_recordings_v1_recordings_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *GetRecordingEstimateRequest) String() string {
+func (x *EstimateRecordingsRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*GetRecordingEstimateRequest) ProtoMessage() {}
+func (*EstimateRecordingsRequest) ProtoMessage() {}
 
-func (x *GetRecordingEstimateRequest) ProtoReflect() protoreflect.Message {
+func (x *EstimateRecordingsRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_dashboard_recordings_v1_recordings_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -2205,41 +2181,41 @@ func (x *GetRecordingEstimateRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-type GetRecordingEstimateRequest_builder struct {
+type EstimateRecordingsRequest_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
 }
 
-func (b0 GetRecordingEstimateRequest_builder) Build() *GetRecordingEstimateRequest {
-	m0 := &GetRecordingEstimateRequest{}
+func (b0 EstimateRecordingsRequest_builder) Build() *EstimateRecordingsRequest {
+	m0 := &EstimateRecordingsRequest{}
 	b, x := &b0, m0
 	_, _ = b, x
 	return m0
 }
 
-type GetRecordingEstimateResponse struct {
-	state                     protoimpl.MessageState `protogen:"opaque.v1"`
-	xxx_hidden_RecentSessions int64                  `protobuf:"varint,1,opt,name=recent_sessions,json=recentSessions"`
-	XXX_raceDetectHookData    protoimpl.RaceDetectHookData
-	XXX_presence              [1]uint32
-	unknownFields             protoimpl.UnknownFields
-	sizeCache                 protoimpl.SizeCache
+type EstimateRecordingsResponse struct {
+	state                         protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_RecentSessionCount int32                  `protobuf:"varint,1,opt,name=recent_session_count,json=recentSessionCount"`
+	XXX_raceDetectHookData        protoimpl.RaceDetectHookData
+	XXX_presence                  [1]uint32
+	unknownFields                 protoimpl.UnknownFields
+	sizeCache                     protoimpl.SizeCache
 }
 
-func (x *GetRecordingEstimateResponse) Reset() {
-	*x = GetRecordingEstimateResponse{}
+func (x *EstimateRecordingsResponse) Reset() {
+	*x = EstimateRecordingsResponse{}
 	mi := &file_dashboard_recordings_v1_recordings_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *GetRecordingEstimateResponse) String() string {
+func (x *EstimateRecordingsResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*GetRecordingEstimateResponse) ProtoMessage() {}
+func (*EstimateRecordingsResponse) ProtoMessage() {}
 
-func (x *GetRecordingEstimateResponse) ProtoReflect() protoreflect.Message {
+func (x *EstimateRecordingsResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_dashboard_recordings_v1_recordings_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -2251,45 +2227,45 @@ func (x *GetRecordingEstimateResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-func (x *GetRecordingEstimateResponse) GetRecentSessions() int64 {
+func (x *EstimateRecordingsResponse) GetRecentSessionCount() int32 {
 	if x != nil {
-		return x.xxx_hidden_RecentSessions
+		return x.xxx_hidden_RecentSessionCount
 	}
 	return 0
 }
 
-func (x *GetRecordingEstimateResponse) SetRecentSessions(v int64) {
-	x.xxx_hidden_RecentSessions = v
+func (x *EstimateRecordingsResponse) SetRecentSessionCount(v int32) {
+	x.xxx_hidden_RecentSessionCount = v
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 1)
 }
 
-func (x *GetRecordingEstimateResponse) HasRecentSessions() bool {
+func (x *EstimateRecordingsResponse) HasRecentSessionCount() bool {
 	if x == nil {
 		return false
 	}
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
 }
 
-func (x *GetRecordingEstimateResponse) ClearRecentSessions() {
+func (x *EstimateRecordingsResponse) ClearRecentSessionCount() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
-	x.xxx_hidden_RecentSessions = 0
+	x.xxx_hidden_RecentSessionCount = 0
 }
 
-type GetRecordingEstimateResponse_builder struct {
+type EstimateRecordingsResponse_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
 	// Sessions in the last 30 days with tracking consent, not from a bot, on the
 	// web, and at least the project's minimum length.
-	RecentSessions *int64
+	RecentSessionCount *int32
 }
 
-func (b0 GetRecordingEstimateResponse_builder) Build() *GetRecordingEstimateResponse {
-	m0 := &GetRecordingEstimateResponse{}
+func (b0 EstimateRecordingsResponse_builder) Build() *EstimateRecordingsResponse {
+	m0 := &EstimateRecordingsResponse{}
 	b, x := &b0, m0
 	_, _ = b, x
-	if b.RecentSessions != nil {
+	if b.RecentSessionCount != nil {
 		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 1)
-		x.xxx_hidden_RecentSessions = *b.RecentSessions
+		x.xxx_hidden_RecentSessionCount = *b.RecentSessionCount
 	}
 	return m0
 }
@@ -2298,50 +2274,47 @@ var File_dashboard_recordings_v1_recordings_proto protoreflect.FileDescriptor
 
 const file_dashboard_recordings_v1_recordings_proto_rawDesc = "" +
 	"\n" +
-	"(dashboard/recordings/v1/recordings.proto\x12\x17dashboard.recordings.v1\x1a\x1bbuf/validate/validate.proto\x1a\x19common/v1/recording.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x1d\n" +
-	"\x19GetRecordingStatusRequestX\x02\"\x96\x02\n" +
+	"(dashboard/recordings/v1/recordings.proto\x12\x17dashboard.recordings.v1\x1a\x1bbuf/validate/validate.proto\x1a\x19common/v1/recording.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x1d\n" +
+	"\x19GetRecordingStatusRequestX\x02\"\xdb\x02\n" +
 	"\x1aGetRecordingStatusResponse\x12\x1c\n" +
-	"\tavailable\x18\x01 \x01(\bR\tavailable\x12<\n" +
-	"\x06reason\x18\x02 \x01(\x0e2$.dashboard.recordings.v1.UnavailableR\x06reason\x12*\n" +
-	"\x11org_monthly_limit\x18\x03 \x01(\x03R\x0forgMonthlyLimit\x12\x19\n" +
-	"\borg_used\x18\x04 \x01(\x03R\aorgUsed\x12!\n" +
-	"\fproject_used\x18\x05 \x01(\x03R\vprojectUsed\x120\n" +
-	"\x14project_used_flagged\x18\x06 \x01(\x03R\x12projectUsedFlaggedX\x02\"\xdf\x02\n" +
-	"\x0fRecordingFilter\x12\x1f\n" +
-	"\vrage_clicks\x18\x01 \x01(\bR\n" +
-	"rageClicks\x12\x1f\n" +
-	"\vdead_clicks\x18\x02 \x01(\bR\n" +
-	"deadClicks\x12/\n" +
-	"\x0fmin_duration_ms\x18\x03 \x01(\x03B\a\xbaH\x04\"\x02(\x00R\rminDurationMs\x12-\n" +
+	"\tavailable\x18\x01 \x01(\bR\tavailable\x12B\n" +
+	"\x06reason\x18\x02 \x01(\x0e2*.dashboard.recordings.v1.UnavailableReasonR\x06reason\x12*\n" +
+	"\x11org_monthly_limit\x18\x03 \x01(\x03R\x0forgMonthlyLimit\x12.\n" +
+	"\x13org_recording_count\x18\x04 \x01(\x05R\x11orgRecordingCount\x126\n" +
+	"\x17project_recording_count\x18\x05 \x01(\x05R\x15projectRecordingCount\x12E\n" +
+	"\x1fproject_flagged_recording_count\x18\x06 \x01(\x05R\x1cprojectFlaggedRecordingCountX\x02\"\x90\x03\n" +
+	"\x0fRecordingFilter\x12!\n" +
+	"\frage_clicked\x18\x01 \x01(\bR\vrageClicked\x12!\n" +
+	"\fdead_clicked\x18\x02 \x01(\bR\vdeadClicked\x12F\n" +
+	"\fmin_duration\x18\x03 \x01(\v2\x19.google.protobuf.DurationB\b\xbaH\x05\xaa\x01\x022\x00R\vminDuration\x12-\n" +
 	"\rpage_contains\x18\x04 \x01(\tB\b\xbaH\x05r\x03\x18\x80\x04R\fpageContains\x12)\n" +
 	"\vdistinct_id\x18\x05 \x01(\tB\b\xbaH\x05r\x03(\x80\x04R\n" +
-	"distinctId\x12.\n" +
-	"\x04from\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\x04from\x12*\n" +
-	"\x02to\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\x02to\x12!\n" +
+	"distinctId\x129\n" +
+	"\n" +
+	"start_time\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\tstartTime\x125\n" +
+	"\bend_time\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\aendTime\x12!\n" +
 	"\finclude_bots\x18\b \x01(\bR\vincludeBotsX\x02\"\xac\x01\n" +
 	"\x15ListRecordingsRequest\x12@\n" +
 	"\x06filter\x18\x01 \x01(\v2(.dashboard.recordings.v1.RecordingFilterR\x06filter\x12&\n" +
 	"\tpage_size\x18\x02 \x01(\x05B\t\xbaH\x06\x1a\x04\x18d(\x00R\bpageSize\x12'\n" +
 	"\n" +
-	"page_token\x18\x03 \x01(\tB\b\xbaH\x05r\x03\x18\x80\x04R\tpageTokenX\x02\"\x82\x04\n" +
+	"page_token\x18\x03 \x01(\tB\b\xbaH\x05r\x03\x18\x80\x04R\tpageTokenX\x02\"\xbc\x04\n" +
 	"\x10RecordingSummary\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x1f\n" +
 	"\vdistinct_id\x18\x02 \x01(\tR\n" +
 	"distinctId\x129\n" +
 	"\n" +
-	"started_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\tstartedAt\x125\n" +
-	"\bended_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\aendedAt\x12\x1f\n" +
-	"\vduration_ms\x18\x05 \x01(\x03R\n" +
-	"durationMs\x12\x18\n" +
-	"\astreams\x18\x06 \x01(\x05R\astreams\x12\x14\n" +
-	"\x05pages\x18\a \x01(\x05R\x05pages\x12$\n" +
-	"\x0efirst_page_url\x18\b \x01(\tR\ffirstPageUrl\x12\x1f\n" +
-	"\vrage_clicks\x18\t \x01(\x05R\n" +
-	"rageClicks\x12\x1f\n" +
-	"\vdead_clicks\x18\n" +
-	" \x01(\x05R\n" +
-	"deadClicks\x128\n" +
+	"start_time\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\tstartTime\x125\n" +
+	"\bend_time\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\aendTime\x125\n" +
+	"\bduration\x18\x05 \x01(\v2\x19.google.protobuf.DurationR\bduration\x12!\n" +
+	"\fstream_count\x18\x06 \x01(\x05R\vstreamCount\x12\x1d\n" +
+	"\n" +
+	"page_count\x18\a \x01(\x05R\tpageCount\x12$\n" +
+	"\x0efirst_page_url\x18\b \x01(\tR\ffirstPageUrl\x12(\n" +
+	"\x10rage_click_count\x18\t \x01(\x05R\x0erageClickCount\x12(\n" +
+	"\x10dead_click_count\x18\n" +
+	" \x01(\x05R\x0edeadClickCount\x128\n" +
 	"\bplatform\x18\v \x01(\x0e2\x1c.common.v1.RecordingPlatformR\bplatform\x125\n" +
 	"\atrigger\x18\f \x01(\x0e2\x1b.common.v1.RecordingTriggerR\atrigger\x12\x10\n" +
 	"\x03bot\x18\r \x01(\bR\x03botX\x02\"\x8d\x01\n" +
@@ -2349,106 +2322,110 @@ const file_dashboard_recordings_v1_recordings_proto_rawDesc = "" +
 	"\n" +
 	"recordings\x18\x01 \x03(\v2).dashboard.recordings.v1.RecordingSummaryR\n" +
 	"recordings\x12&\n" +
-	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageTokenX\x02\"J\n" +
-	"\x1aGetSessionRecordingRequest\x12*\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageTokenX\x02\"C\n" +
+	"\x13GetRecordingRequest\x12*\n" +
 	"\n" +
-	"session_id\x18\x01 \x01(\tB\v\xbaH\b\xc8\x01\x01r\x03\xb0\x01\x01R\tsessionIdX\x02\"\x8d\x02\n" +
+	"session_id\x18\x01 \x01(\tB\v\xbaH\b\xc8\x01\x01r\x03\xb0\x01\x01R\tsessionIdX\x02\"\x96\x02\n" +
 	"\x0fRecordingStream\x12\x1b\n" +
 	"\tstream_id\x18\x01 \x01(\tR\bstreamId\x129\n" +
 	"\n" +
-	"started_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\tstartedAt\x125\n" +
-	"\bended_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\aendedAt\x12\x19\n" +
+	"start_time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\tstartTime\x125\n" +
+	"\bend_time\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\aendTime\x12\x19\n" +
 	"\bpage_url\x18\x04 \x01(\tR\apageUrl\x12\x1f\n" +
-	"\vchunk_count\x18\x05 \x01(\rR\n" +
+	"\vchunk_count\x18\x05 \x01(\x05R\n" +
 	"chunkCount\x12\x17\n" +
-	"\amax_seq\x18\x06 \x01(\rR\x06maxSeq\x12\x14\n" +
-	"\x05bytes\x18\a \x01(\x03R\x05bytesX\x02\"}\n" +
-	"\x1bGetSessionRecordingResponse\x12B\n" +
+	"\amax_seq\x18\x06 \x01(\x05R\x06maxSeq\x12\x1d\n" +
+	"\n" +
+	"size_bytes\x18\a \x01(\x03R\tsizeBytesX\x02\"v\n" +
+	"\x14GetRecordingResponse\x12B\n" +
 	"\astreams\x18\x01 \x03(\v2(.dashboard.recordings.v1.RecordingStreamR\astreams\x12\x18\n" +
-	"\acounted\x18\x02 \x01(\bR\acountedX\x02\"\x99\x02\n" +
-	"\x19GetRecordingChunksRequest\x12*\n" +
+	"\acounted\x18\x02 \x01(\bR\acountedX\x02\"\xc6\x01\n" +
+	"\x1aListRecordingChunksRequest\x12*\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tB\v\xbaH\b\xc8\x01\x01r\x03\xb0\x01\x01R\tsessionId\x12(\n" +
-	"\tstream_id\x18\x02 \x01(\tB\v\xbaH\b\xc8\x01\x01r\x03\xb0\x01\x01R\bstreamId\x12\x19\n" +
-	"\bfrom_seq\x18\x03 \x01(\rR\afromSeq\x12 \n" +
-	"\x06to_seq\x18\x04 \x01(\rB\t\xbaH\x06*\x04\x18\xa0\x8d\x06R\x05toSeq:g\xbaHd\x1ab\n" +
-	"\x1eget_recording_chunks.seq_order\x12\"to_seq must not be before from_seq\x1a\x1cthis.to_seq >= this.from_seqX\x02\"\xba\x01\n" +
+	"\tstream_id\x18\x02 \x01(\tB\v\xbaH\b\xc8\x01\x01r\x03\xb0\x01\x01R\bstreamId\x12'\n" +
+	"\tpage_size\x18\x03 \x01(\x05B\n" +
+	"\xbaH\a\x1a\x05\x18\xe8\a(\x00R\bpageSize\x12'\n" +
+	"\n" +
+	"page_token\x18\x04 \x01(\tB\b\xbaH\x05r\x03\x18\x80\x04R\tpageTokenX\x02\"\xc2\x01\n" +
 	"\x0eRecordingChunk\x12\x10\n" +
-	"\x03seq\x18\x01 \x01(\rR\x03seq\x12\x12\n" +
-	"\x04data\x18\x02 \x01(\fR\x04data\x12@\n" +
-	"\x0efirst_event_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\ffirstEventAt\x12>\n" +
-	"\rlast_event_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\vlastEventAtX\x02\"\x8e\x01\n" +
-	"\x1aGetRecordingChunksResponse\x12?\n" +
-	"\x06chunks\x18\x01 \x03(\v2'.dashboard.recordings.v1.RecordingChunkR\x06chunks\x12\x19\n" +
-	"\bnext_seq\x18\x02 \x01(\rR\anextSeq\x12\x12\n" +
-	"\x04done\x18\x03 \x01(\bR\x04doneX\x02\"\x1f\n" +
-	"\x1bGetRecordingEstimateRequestX\x02\"I\n" +
-	"\x1cGetRecordingEstimateResponse\x12'\n" +
-	"\x0frecent_sessions\x18\x01 \x01(\x03R\x0erecentSessionsX\x02*i\n" +
-	"\vUnavailable\x12\x1b\n" +
-	"\x17UNAVAILABLE_UNSPECIFIED\x10\x00\x12\x1a\n" +
-	"\x16UNAVAILABLE_NO_STORAGE\x10\x01\x12\x1f\n" +
-	"\x1bUNAVAILABLE_ORG_NOT_ENABLED\x10\x020\x022\x97\x05\n" +
+	"\x03seq\x18\x01 \x01(\x05R\x03seq\x12\x12\n" +
+	"\x04data\x18\x02 \x01(\fR\x04data\x12D\n" +
+	"\x10first_event_time\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\x0efirstEventTime\x12B\n" +
+	"\x0flast_event_time\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\rlastEventTimeX\x02\"\x88\x01\n" +
+	"\x1bListRecordingChunksResponse\x12?\n" +
+	"\x06chunks\x18\x01 \x03(\v2'.dashboard.recordings.v1.RecordingChunkR\x06chunks\x12&\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageTokenX\x02\"\x1d\n" +
+	"\x19EstimateRecordingsRequestX\x02\"P\n" +
+	"\x1aEstimateRecordingsResponse\x120\n" +
+	"\x14recent_session_count\x18\x01 \x01(\x05R\x12recentSessionCountX\x02*\x84\x01\n" +
+	"\x11UnavailableReason\x12\"\n" +
+	"\x1eUNAVAILABLE_REASON_UNSPECIFIED\x10\x00\x12!\n" +
+	"\x1dUNAVAILABLE_REASON_NO_STORAGE\x10\x01\x12&\n" +
+	"\"UNAVAILABLE_REASON_ORG_NOT_ENABLED\x10\x020\x022\xfe\x04\n" +
 	"\x11RecordingsService\x12\x7f\n" +
 	"\x12GetRecordingStatus\x122.dashboard.recordings.v1.GetRecordingStatusRequest\x1a3.dashboard.recordings.v1.GetRecordingStatusResponse\"\x00\x12s\n" +
-	"\x0eListRecordings\x12..dashboard.recordings.v1.ListRecordingsRequest\x1a/.dashboard.recordings.v1.ListRecordingsResponse\"\x00\x12\x82\x01\n" +
-	"\x13GetSessionRecording\x123.dashboard.recordings.v1.GetSessionRecordingRequest\x1a4.dashboard.recordings.v1.GetSessionRecordingResponse\"\x00\x12\x7f\n" +
-	"\x12GetRecordingChunks\x122.dashboard.recordings.v1.GetRecordingChunksRequest\x1a3.dashboard.recordings.v1.GetRecordingChunksResponse\"\x00\x12\x85\x01\n" +
-	"\x14GetRecordingEstimate\x124.dashboard.recordings.v1.GetRecordingEstimateRequest\x1a5.dashboard.recordings.v1.GetRecordingEstimateResponse\"\x00BYZMgithub.com/pug-sh/pug/internal/gen/proto/dashboard/recordings/v1;recordingsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
+	"\x0eListRecordings\x12..dashboard.recordings.v1.ListRecordingsRequest\x1a/.dashboard.recordings.v1.ListRecordingsResponse\"\x00\x12m\n" +
+	"\fGetRecording\x12,.dashboard.recordings.v1.GetRecordingRequest\x1a-.dashboard.recordings.v1.GetRecordingResponse\"\x00\x12\x82\x01\n" +
+	"\x13ListRecordingChunks\x123.dashboard.recordings.v1.ListRecordingChunksRequest\x1a4.dashboard.recordings.v1.ListRecordingChunksResponse\"\x00\x12\x7f\n" +
+	"\x12EstimateRecordings\x122.dashboard.recordings.v1.EstimateRecordingsRequest\x1a3.dashboard.recordings.v1.EstimateRecordingsResponse\"\x00BYZMgithub.com/pug-sh/pug/internal/gen/proto/dashboard/recordings/v1;recordingsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_dashboard_recordings_v1_recordings_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
 var file_dashboard_recordings_v1_recordings_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
 var file_dashboard_recordings_v1_recordings_proto_goTypes = []any{
-	(Unavailable)(0),                     // 0: dashboard.recordings.v1.Unavailable
-	(*GetRecordingStatusRequest)(nil),    // 1: dashboard.recordings.v1.GetRecordingStatusRequest
-	(*GetRecordingStatusResponse)(nil),   // 2: dashboard.recordings.v1.GetRecordingStatusResponse
-	(*RecordingFilter)(nil),              // 3: dashboard.recordings.v1.RecordingFilter
-	(*ListRecordingsRequest)(nil),        // 4: dashboard.recordings.v1.ListRecordingsRequest
-	(*RecordingSummary)(nil),             // 5: dashboard.recordings.v1.RecordingSummary
-	(*ListRecordingsResponse)(nil),       // 6: dashboard.recordings.v1.ListRecordingsResponse
-	(*GetSessionRecordingRequest)(nil),   // 7: dashboard.recordings.v1.GetSessionRecordingRequest
-	(*RecordingStream)(nil),              // 8: dashboard.recordings.v1.RecordingStream
-	(*GetSessionRecordingResponse)(nil),  // 9: dashboard.recordings.v1.GetSessionRecordingResponse
-	(*GetRecordingChunksRequest)(nil),    // 10: dashboard.recordings.v1.GetRecordingChunksRequest
-	(*RecordingChunk)(nil),               // 11: dashboard.recordings.v1.RecordingChunk
-	(*GetRecordingChunksResponse)(nil),   // 12: dashboard.recordings.v1.GetRecordingChunksResponse
-	(*GetRecordingEstimateRequest)(nil),  // 13: dashboard.recordings.v1.GetRecordingEstimateRequest
-	(*GetRecordingEstimateResponse)(nil), // 14: dashboard.recordings.v1.GetRecordingEstimateResponse
-	(*timestamppb.Timestamp)(nil),        // 15: google.protobuf.Timestamp
-	(v1.RecordingPlatform)(0),            // 16: common.v1.RecordingPlatform
-	(v1.RecordingTrigger)(0),             // 17: common.v1.RecordingTrigger
+	(UnavailableReason)(0),              // 0: dashboard.recordings.v1.UnavailableReason
+	(*GetRecordingStatusRequest)(nil),   // 1: dashboard.recordings.v1.GetRecordingStatusRequest
+	(*GetRecordingStatusResponse)(nil),  // 2: dashboard.recordings.v1.GetRecordingStatusResponse
+	(*RecordingFilter)(nil),             // 3: dashboard.recordings.v1.RecordingFilter
+	(*ListRecordingsRequest)(nil),       // 4: dashboard.recordings.v1.ListRecordingsRequest
+	(*RecordingSummary)(nil),            // 5: dashboard.recordings.v1.RecordingSummary
+	(*ListRecordingsResponse)(nil),      // 6: dashboard.recordings.v1.ListRecordingsResponse
+	(*GetRecordingRequest)(nil),         // 7: dashboard.recordings.v1.GetRecordingRequest
+	(*RecordingStream)(nil),             // 8: dashboard.recordings.v1.RecordingStream
+	(*GetRecordingResponse)(nil),        // 9: dashboard.recordings.v1.GetRecordingResponse
+	(*ListRecordingChunksRequest)(nil),  // 10: dashboard.recordings.v1.ListRecordingChunksRequest
+	(*RecordingChunk)(nil),              // 11: dashboard.recordings.v1.RecordingChunk
+	(*ListRecordingChunksResponse)(nil), // 12: dashboard.recordings.v1.ListRecordingChunksResponse
+	(*EstimateRecordingsRequest)(nil),   // 13: dashboard.recordings.v1.EstimateRecordingsRequest
+	(*EstimateRecordingsResponse)(nil),  // 14: dashboard.recordings.v1.EstimateRecordingsResponse
+	(*durationpb.Duration)(nil),         // 15: google.protobuf.Duration
+	(*timestamppb.Timestamp)(nil),       // 16: google.protobuf.Timestamp
+	(v1.RecordingPlatform)(0),           // 17: common.v1.RecordingPlatform
+	(v1.RecordingTrigger)(0),            // 18: common.v1.RecordingTrigger
 }
 var file_dashboard_recordings_v1_recordings_proto_depIdxs = []int32{
-	0,  // 0: dashboard.recordings.v1.GetRecordingStatusResponse.reason:type_name -> dashboard.recordings.v1.Unavailable
-	15, // 1: dashboard.recordings.v1.RecordingFilter.from:type_name -> google.protobuf.Timestamp
-	15, // 2: dashboard.recordings.v1.RecordingFilter.to:type_name -> google.protobuf.Timestamp
-	3,  // 3: dashboard.recordings.v1.ListRecordingsRequest.filter:type_name -> dashboard.recordings.v1.RecordingFilter
-	15, // 4: dashboard.recordings.v1.RecordingSummary.started_at:type_name -> google.protobuf.Timestamp
-	15, // 5: dashboard.recordings.v1.RecordingSummary.ended_at:type_name -> google.protobuf.Timestamp
-	16, // 6: dashboard.recordings.v1.RecordingSummary.platform:type_name -> common.v1.RecordingPlatform
-	17, // 7: dashboard.recordings.v1.RecordingSummary.trigger:type_name -> common.v1.RecordingTrigger
-	5,  // 8: dashboard.recordings.v1.ListRecordingsResponse.recordings:type_name -> dashboard.recordings.v1.RecordingSummary
-	15, // 9: dashboard.recordings.v1.RecordingStream.started_at:type_name -> google.protobuf.Timestamp
-	15, // 10: dashboard.recordings.v1.RecordingStream.ended_at:type_name -> google.protobuf.Timestamp
-	8,  // 11: dashboard.recordings.v1.GetSessionRecordingResponse.streams:type_name -> dashboard.recordings.v1.RecordingStream
-	15, // 12: dashboard.recordings.v1.RecordingChunk.first_event_at:type_name -> google.protobuf.Timestamp
-	15, // 13: dashboard.recordings.v1.RecordingChunk.last_event_at:type_name -> google.protobuf.Timestamp
-	11, // 14: dashboard.recordings.v1.GetRecordingChunksResponse.chunks:type_name -> dashboard.recordings.v1.RecordingChunk
-	1,  // 15: dashboard.recordings.v1.RecordingsService.GetRecordingStatus:input_type -> dashboard.recordings.v1.GetRecordingStatusRequest
-	4,  // 16: dashboard.recordings.v1.RecordingsService.ListRecordings:input_type -> dashboard.recordings.v1.ListRecordingsRequest
-	7,  // 17: dashboard.recordings.v1.RecordingsService.GetSessionRecording:input_type -> dashboard.recordings.v1.GetSessionRecordingRequest
-	10, // 18: dashboard.recordings.v1.RecordingsService.GetRecordingChunks:input_type -> dashboard.recordings.v1.GetRecordingChunksRequest
-	13, // 19: dashboard.recordings.v1.RecordingsService.GetRecordingEstimate:input_type -> dashboard.recordings.v1.GetRecordingEstimateRequest
-	2,  // 20: dashboard.recordings.v1.RecordingsService.GetRecordingStatus:output_type -> dashboard.recordings.v1.GetRecordingStatusResponse
-	6,  // 21: dashboard.recordings.v1.RecordingsService.ListRecordings:output_type -> dashboard.recordings.v1.ListRecordingsResponse
-	9,  // 22: dashboard.recordings.v1.RecordingsService.GetSessionRecording:output_type -> dashboard.recordings.v1.GetSessionRecordingResponse
-	12, // 23: dashboard.recordings.v1.RecordingsService.GetRecordingChunks:output_type -> dashboard.recordings.v1.GetRecordingChunksResponse
-	14, // 24: dashboard.recordings.v1.RecordingsService.GetRecordingEstimate:output_type -> dashboard.recordings.v1.GetRecordingEstimateResponse
-	20, // [20:25] is the sub-list for method output_type
-	15, // [15:20] is the sub-list for method input_type
-	15, // [15:15] is the sub-list for extension type_name
-	15, // [15:15] is the sub-list for extension extendee
-	0,  // [0:15] is the sub-list for field type_name
+	0,  // 0: dashboard.recordings.v1.GetRecordingStatusResponse.reason:type_name -> dashboard.recordings.v1.UnavailableReason
+	15, // 1: dashboard.recordings.v1.RecordingFilter.min_duration:type_name -> google.protobuf.Duration
+	16, // 2: dashboard.recordings.v1.RecordingFilter.start_time:type_name -> google.protobuf.Timestamp
+	16, // 3: dashboard.recordings.v1.RecordingFilter.end_time:type_name -> google.protobuf.Timestamp
+	3,  // 4: dashboard.recordings.v1.ListRecordingsRequest.filter:type_name -> dashboard.recordings.v1.RecordingFilter
+	16, // 5: dashboard.recordings.v1.RecordingSummary.start_time:type_name -> google.protobuf.Timestamp
+	16, // 6: dashboard.recordings.v1.RecordingSummary.end_time:type_name -> google.protobuf.Timestamp
+	15, // 7: dashboard.recordings.v1.RecordingSummary.duration:type_name -> google.protobuf.Duration
+	17, // 8: dashboard.recordings.v1.RecordingSummary.platform:type_name -> common.v1.RecordingPlatform
+	18, // 9: dashboard.recordings.v1.RecordingSummary.trigger:type_name -> common.v1.RecordingTrigger
+	5,  // 10: dashboard.recordings.v1.ListRecordingsResponse.recordings:type_name -> dashboard.recordings.v1.RecordingSummary
+	16, // 11: dashboard.recordings.v1.RecordingStream.start_time:type_name -> google.protobuf.Timestamp
+	16, // 12: dashboard.recordings.v1.RecordingStream.end_time:type_name -> google.protobuf.Timestamp
+	8,  // 13: dashboard.recordings.v1.GetRecordingResponse.streams:type_name -> dashboard.recordings.v1.RecordingStream
+	16, // 14: dashboard.recordings.v1.RecordingChunk.first_event_time:type_name -> google.protobuf.Timestamp
+	16, // 15: dashboard.recordings.v1.RecordingChunk.last_event_time:type_name -> google.protobuf.Timestamp
+	11, // 16: dashboard.recordings.v1.ListRecordingChunksResponse.chunks:type_name -> dashboard.recordings.v1.RecordingChunk
+	1,  // 17: dashboard.recordings.v1.RecordingsService.GetRecordingStatus:input_type -> dashboard.recordings.v1.GetRecordingStatusRequest
+	4,  // 18: dashboard.recordings.v1.RecordingsService.ListRecordings:input_type -> dashboard.recordings.v1.ListRecordingsRequest
+	7,  // 19: dashboard.recordings.v1.RecordingsService.GetRecording:input_type -> dashboard.recordings.v1.GetRecordingRequest
+	10, // 20: dashboard.recordings.v1.RecordingsService.ListRecordingChunks:input_type -> dashboard.recordings.v1.ListRecordingChunksRequest
+	13, // 21: dashboard.recordings.v1.RecordingsService.EstimateRecordings:input_type -> dashboard.recordings.v1.EstimateRecordingsRequest
+	2,  // 22: dashboard.recordings.v1.RecordingsService.GetRecordingStatus:output_type -> dashboard.recordings.v1.GetRecordingStatusResponse
+	6,  // 23: dashboard.recordings.v1.RecordingsService.ListRecordings:output_type -> dashboard.recordings.v1.ListRecordingsResponse
+	9,  // 24: dashboard.recordings.v1.RecordingsService.GetRecording:output_type -> dashboard.recordings.v1.GetRecordingResponse
+	12, // 25: dashboard.recordings.v1.RecordingsService.ListRecordingChunks:output_type -> dashboard.recordings.v1.ListRecordingChunksResponse
+	14, // 26: dashboard.recordings.v1.RecordingsService.EstimateRecordings:output_type -> dashboard.recordings.v1.EstimateRecordingsResponse
+	22, // [22:27] is the sub-list for method output_type
+	17, // [17:22] is the sub-list for method input_type
+	17, // [17:17] is the sub-list for extension type_name
+	17, // [17:17] is the sub-list for extension extendee
+	0,  // [0:17] is the sub-list for field type_name
 }
 
 func init() { file_dashboard_recordings_v1_recordings_proto_init() }

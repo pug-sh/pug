@@ -347,16 +347,16 @@ func (s *server) GetProfileSessions(
 	}.Build()
 	for i, sess := range sessions {
 		resp.GetSessions()[i] = activityv1.ProfileSession_builder{
-			SessionId:    proto.String(sess.SessionID),
-			StartedAt:    timestamppb.New(sess.StartedAt),
-			EndedAt:      timestamppb.New(sess.EndedAt),
-			EventCount:   proto.Int64(sess.EventCount),
-			Browser:      proto.String(sess.Browser),
-			Os:           proto.String(sess.OS),
-			Device:       proto.String(sess.Device),
-			Platform:     proto.String(sess.Platform),
-			Bot:          proto.Bool(sess.Bot),
-			HasRecording: proto.Bool(sess.HasRecording),
+			SessionId:  proto.String(sess.SessionID),
+			StartedAt:  timestamppb.New(sess.StartedAt),
+			EndedAt:    timestamppb.New(sess.EndedAt),
+			EventCount: proto.Int64(sess.EventCount),
+			Browser:    proto.String(sess.Browser),
+			Os:         proto.String(sess.OS),
+			Device:     proto.String(sess.Device),
+			Platform:   proto.String(sess.Platform),
+			Bot:        proto.Bool(sess.Bot),
+			Recorded:   proto.Bool(sess.HasRecording),
 		}.Build()
 	}
 	if nextCursor != nil {

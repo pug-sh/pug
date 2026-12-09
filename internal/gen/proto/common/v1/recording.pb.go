@@ -125,8 +125,8 @@ func (x RecordingTrigger) Number() protoreflect.EnumNumber {
 // What records a session the share didn't pick.
 type RecordingTriggers struct {
 	state                  protoimpl.MessageState `protogen:"opaque.v1"`
-	xxx_hidden_RageClicks  bool                   `protobuf:"varint,1,opt,name=rage_clicks,json=rageClicks"`
-	xxx_hidden_DeadClicks  bool                   `protobuf:"varint,2,opt,name=dead_clicks,json=deadClicks"`
+	xxx_hidden_RageClicked bool                   `protobuf:"varint,1,opt,name=rage_clicked,json=rageClicked"`
+	xxx_hidden_DeadClicked bool                   `protobuf:"varint,2,opt,name=dead_clicked,json=deadClicked"`
 	xxx_hidden_EventNames  []string               `protobuf:"bytes,3,rep,name=event_names,json=eventNames"`
 	XXX_raceDetectHookData protoimpl.RaceDetectHookData
 	XXX_presence           [1]uint32
@@ -159,16 +159,16 @@ func (x *RecordingTriggers) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-func (x *RecordingTriggers) GetRageClicks() bool {
+func (x *RecordingTriggers) GetRageClicked() bool {
 	if x != nil {
-		return x.xxx_hidden_RageClicks
+		return x.xxx_hidden_RageClicked
 	}
 	return false
 }
 
-func (x *RecordingTriggers) GetDeadClicks() bool {
+func (x *RecordingTriggers) GetDeadClicked() bool {
 	if x != nil {
-		return x.xxx_hidden_DeadClicks
+		return x.xxx_hidden_DeadClicked
 	}
 	return false
 }
@@ -180,13 +180,13 @@ func (x *RecordingTriggers) GetEventNames() []string {
 	return nil
 }
 
-func (x *RecordingTriggers) SetRageClicks(v bool) {
-	x.xxx_hidden_RageClicks = v
+func (x *RecordingTriggers) SetRageClicked(v bool) {
+	x.xxx_hidden_RageClicked = v
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
 }
 
-func (x *RecordingTriggers) SetDeadClicks(v bool) {
-	x.xxx_hidden_DeadClicks = v
+func (x *RecordingTriggers) SetDeadClicked(v bool) {
+	x.xxx_hidden_DeadClicked = v
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
 }
 
@@ -194,35 +194,37 @@ func (x *RecordingTriggers) SetEventNames(v []string) {
 	x.xxx_hidden_EventNames = v
 }
 
-func (x *RecordingTriggers) HasRageClicks() bool {
+func (x *RecordingTriggers) HasRageClicked() bool {
 	if x == nil {
 		return false
 	}
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
 }
 
-func (x *RecordingTriggers) HasDeadClicks() bool {
+func (x *RecordingTriggers) HasDeadClicked() bool {
 	if x == nil {
 		return false
 	}
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
 }
 
-func (x *RecordingTriggers) ClearRageClicks() {
+func (x *RecordingTriggers) ClearRageClicked() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
-	x.xxx_hidden_RageClicks = false
+	x.xxx_hidden_RageClicked = false
 }
 
-func (x *RecordingTriggers) ClearDeadClicks() {
+func (x *RecordingTriggers) ClearDeadClicked() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
-	x.xxx_hidden_DeadClicks = false
+	x.xxx_hidden_DeadClicked = false
 }
 
 type RecordingTriggers_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
-	RageClicks *bool
-	DeadClicks *bool
+	// Record a session once a rage click happens in it.
+	RageClicked *bool
+	// Record a session once a dead click happens in it.
+	DeadClicked *bool
 	// Event kinds, with the same character set as an event's kind.
 	EventNames []string
 }
@@ -231,13 +233,13 @@ func (b0 RecordingTriggers_builder) Build() *RecordingTriggers {
 	m0 := &RecordingTriggers{}
 	b, x := &b0, m0
 	_, _ = b, x
-	if b.RageClicks != nil {
+	if b.RageClicked != nil {
 		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
-		x.xxx_hidden_RageClicks = *b.RageClicks
+		x.xxx_hidden_RageClicked = *b.RageClicked
 	}
-	if b.DeadClicks != nil {
+	if b.DeadClicked != nil {
 		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
-		x.xxx_hidden_DeadClicks = *b.DeadClicks
+		x.xxx_hidden_DeadClicked = *b.DeadClicked
 	}
 	x.xxx_hidden_EventNames = b.EventNames
 	return m0
@@ -247,12 +249,10 @@ var File_common_v1_recording_proto protoreflect.FileDescriptor
 
 const file_common_v1_recording_proto_rawDesc = "" +
 	"\n" +
-	"\x19common/v1/recording.proto\x12\tcommon.v1\x1a\x1bbuf/validate/validate.proto\"\x9e\x01\n" +
-	"\x11RecordingTriggers\x12\x1f\n" +
-	"\vrage_clicks\x18\x01 \x01(\bR\n" +
-	"rageClicks\x12\x1f\n" +
-	"\vdead_clicks\x18\x02 \x01(\bR\n" +
-	"deadClicks\x12E\n" +
+	"\x19common/v1/recording.proto\x12\tcommon.v1\x1a\x1bbuf/validate/validate.proto\"\xa2\x01\n" +
+	"\x11RecordingTriggers\x12!\n" +
+	"\frage_clicked\x18\x01 \x01(\bR\vrageClicked\x12!\n" +
+	"\fdead_clicked\x18\x02 \x01(\bR\vdeadClicked\x12E\n" +
 	"\vevent_names\x18\x03 \x03(\tB$\xbaH!\x92\x01\x1e\x10\x14\"\x1ar\x18\x10\x01\x18\xc8\x012\x11^[a-zA-Z0-9_.-]+$R\n" +
 	"eventNamesX\x02*q\n" +
 	"\x11RecordingPlatform\x12\"\n" +

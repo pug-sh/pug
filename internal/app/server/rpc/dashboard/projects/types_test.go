@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/testing/protocmp"
+	"google.golang.org/protobuf/types/known/durationpb"
 
 	coreprojects "github.com/pug-sh/pug/internal/core/projects"
 	"github.com/pug-sh/pug/internal/deps/postgres"
@@ -43,15 +44,15 @@ func TestROToRPCMsg(t *testing.T) {
 		ReportingTimezone: proto.String("Asia/Kolkata"),
 		DefaultTheme:      proto.String("pug#dark"),
 		Recording: projectsv1.RecordingSettings_builder{
-			Enabled:       proto.Bool(true),
-			Share:         proto.Float64(0.25),
-			MinDurationMs: proto.Int32(7000),
-			MonthlyCap:    proto.Int64(300),
-			MaskAllText:   proto.Bool(true),
+			Enabled:     proto.Bool(true),
+			Share:       proto.Float64(0.25),
+			MinDuration: durationpb.New(7 * time.Second),
+			MonthlyCap:  proto.Int64(300),
+			MaskAllText: proto.Bool(true),
 			Triggers: commonv1.RecordingTriggers_builder{
-				RageClicks: proto.Bool(true),
-				DeadClicks: proto.Bool(false),
-				EventNames: []string{"signup"},
+				RageClicked: proto.Bool(true),
+				DeadClicked: proto.Bool(false),
+				EventNames:  []string{"signup"},
 			}.Build(),
 		}.Build(),
 	}.Build()

@@ -14,8 +14,8 @@ import (
 // The shape is a contract: pug-0's release check writes it through UpdateProjectMeta.
 func TestEncodeTriggersShape(t *testing.T) {
 	got := recordings.EncodeTriggers(commonv1.RecordingTriggers_builder{
-		RageClicks: proto.Bool(true),
-		EventNames: []string{"checkout_started"},
+		RageClicked: proto.Bool(true),
+		EventNames:  []string{"checkout_started"},
 	}.Build())
 	jsonEq(t, `{"rage_clicks":true,"dead_clicks":false,"event_names":["checkout_started"]}`, string(got))
 
@@ -27,11 +27,11 @@ func TestDecodeTriggersReadsTheColumnDefault(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if got.GetRageClicks() {
-		t.Fatalf("want false: got.GetRageClicks()")
+	if got.GetRageClicked() {
+		t.Fatalf("want false: got.GetRageClicked()")
 	}
-	if got.GetDeadClicks() {
-		t.Fatalf("want false: got.GetDeadClicks()")
+	if got.GetDeadClicked() {
+		t.Fatalf("want false: got.GetDeadClicked()")
 	}
 	if names := got.GetEventNames(); len(names) != 0 {
 		t.Fatalf("event names = %v, want none", names)
@@ -41,8 +41,8 @@ func TestDecodeTriggersReadsTheColumnDefault(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if !got.GetDeadClicks() {
-		t.Fatalf("want true: got.GetDeadClicks()")
+	if !got.GetDeadClicked() {
+		t.Fatalf("want true: got.GetDeadClicked()")
 	}
 	if got, want := got.GetEventNames(), []string{"signup"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)

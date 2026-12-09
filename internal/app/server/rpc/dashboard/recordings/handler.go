@@ -10,6 +10,7 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
+	"google.golang.org/protobuf/types/known/durationpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/pug-sh/pug/internal/app/server/rpc"
@@ -24,9 +25,12 @@ import (
 
 const (
 	defaultPageSize = 50
-	// maxChunksBytes bounds one GetRecordingChunks response.
+	// maxChunksBytes bounds one ListRecordingChunks page.
 	maxChunksBytes = 4 << 20
-	estimateWindow = 30 * 24 * time.Hour
+	// maxChunkPageSize is ListRecordingChunks' page size when none is asked for,
+	// and its validated maximum.
+	maxChunkPageSize = 1000
+	estimateWindow   = 30 * 24 * time.Hour
 )
 
 var _ recordingsv1connect.RecordingsServiceHandler = (*Server)(nil)
@@ -60,7 +64,7 @@ func (s *Server) GetRecordingStatus(
 	if s.store == nil {
 		return connect.NewResponse(recordingsv1.GetRecordingStatusResponse_builder{
 			Available: new(false),
-			Reason:    recordingsv1.Unavailable_UNAVAILABLE_NO_STORAGE.Enum(),
+			Reason:    recordingsv1.UnavailableReason_UNAVAILABLE_REASON_NO_STORAGE.Enum(),
 		}.Build()), nil
 	}
 	d, err := s.elig.For(ctx, *p)
@@ -70,7 +74,7 @@ func (s *Server) GetRecordingStatus(
 	if !d.OrgAllowed {
 		return connect.NewResponse(recordingsv1.GetRecordingStatusResponse_builder{
 			Available: new(false),
-			Reason:    recordingsv1.Unavailable_UNAVAILABLE_ORG_NOT_ENABLED.Enum(),
+			Reason:    recordingsv1.UnavailableReason_UNAVAILABLE_REASON_ORG_NOT_ENABLED.Enum(),
 		}.Build()), nil
 	}
 	projectUsed, orgUsed, err := s.limits.Used(ctx, p.ID, p.OrgID, d.Period)
@@ -86,11 +90,11 @@ func (s *Server) GetRecordingStatus(
 		orgLimit = *d.OrgLimit
 	}
 	return connect.NewResponse(recordingsv1.GetRecordingStatusResponse_builder{
-		Available:          new(true),
-		OrgMonthlyLimit:    new(orgLimit),
-		OrgUsed:            new(orgUsed),
-		ProjectUsed:        new(projectUsed),
-		ProjectUsedFlagged: new(flagged),
+		Available:                    new(true),
+		OrgMonthlyLimit:              new(orgLimit),
+		OrgRecordingCount:            new(corerecordings.WireCount(orgUsed)),
+		ProjectRecordingCount:        new(corerecordings.WireCount(projectUsed)),
+		ProjectFlaggedRecordingCount: new(corerecordings.WireCount(flagged)),
 	}.Build()), nil
 }
 
@@ -117,18 +121,18 @@ func (s *Server) ListRecordings(
 	}
 	rf := req.Msg.GetFilter()
 	f := corerecordings.Filter{
-		RageClicks:   rf.GetRageClicks(),
-		DeadClicks:   rf.GetDeadClicks(),
-		MinDuration:  time.Duration(rf.GetMinDurationMs()) * time.Millisecond,
+		RageClicks:   rf.GetRageClicked(),
+		DeadClicks:   rf.GetDeadClicked(),
+		MinDuration:  rf.GetMinDuration().AsDuration(),
 		PageContains: rf.GetPageContains(),
 		DistinctID:   rf.GetDistinctId(),
 		IncludeBots:  rf.GetIncludeBots(),
 	}
-	if from := rf.GetFrom(); from != nil {
-		f.From = from.AsTime()
+	if start := rf.GetStartTime(); start != nil {
+		f.From = start.AsTime()
 	}
-	if to := rf.GetTo(); to != nil {
-		f.To = to.AsTime()
+	if end := rf.GetEndTime(); end != nil {
+		f.To = end.AsTime()
 	}
 	sessions, next, err := corerecordings.ListRecordings(ctx, s.ch, principal.Project.ID, f, pageSize, after)
 	if err != nil {
@@ -147,26 +151,26 @@ func (s *Server) ListRecordings(
 
 func summaryToRPC(s corerecordings.SessionSummary) *recordingsv1.RecordingSummary {
 	return recordingsv1.RecordingSummary_builder{
-		SessionId:    new(s.SessionID),
-		DistinctId:   new(s.DistinctID),
-		StartedAt:    timestamppb.New(s.FirstAt),
-		EndedAt:      timestamppb.New(s.LastAt),
-		DurationMs:   new(s.LastAt.Sub(s.FirstAt).Milliseconds()),
-		Streams:      new(s.Streams),
-		Pages:        new(s.Pages),
-		FirstPageUrl: new(s.FirstPage),
-		RageClicks:   new(s.RageClicks),
-		DeadClicks:   new(s.DeadClicks),
-		Platform:     corerecordings.PlatformFromName(s.Platform).Enum(),
-		Trigger:      corerecordings.TriggerFromName(s.Trigger).Enum(),
-		Bot:          new(s.Bot),
+		SessionId:      new(s.SessionID),
+		DistinctId:     new(s.DistinctID),
+		StartTime:      timestamppb.New(s.FirstAt),
+		EndTime:        timestamppb.New(s.LastAt),
+		Duration:       durationpb.New(s.LastAt.Sub(s.FirstAt)),
+		StreamCount:    new(s.Streams),
+		PageCount:      new(s.Pages),
+		FirstPageUrl:   new(s.FirstPage),
+		RageClickCount: new(s.RageClicks),
+		DeadClickCount: new(s.DeadClicks),
+		Platform:       corerecordings.PlatformFromName(s.Platform).Enum(),
+		Trigger:        corerecordings.TriggerFromName(s.Trigger).Enum(),
+		Bot:            new(s.Bot),
 	}.Build()
 }
 
-func (s *Server) GetSessionRecording(
+func (s *Server) GetRecording(
 	ctx context.Context,
-	req *connect.Request[recordingsv1.GetSessionRecordingRequest],
-) (*connect.Response[recordingsv1.GetSessionRecordingResponse], error) {
+	req *connect.Request[recordingsv1.GetRecordingRequest],
+) (*connect.Response[recordingsv1.GetRecordingResponse], error) {
 	if err := ctx.Err(); err != nil {
 		return nil, rpc.ConnectCtxErr(err)
 	}
@@ -182,24 +186,24 @@ func (s *Server) GetSessionRecording(
 	for _, st := range streams {
 		out = append(out, recordingsv1.RecordingStream_builder{
 			StreamId:   new(st.StreamID),
-			StartedAt:  timestamppb.New(st.StartedAt),
-			EndedAt:    timestamppb.New(st.EndedAt),
+			StartTime:  timestamppb.New(st.StartedAt),
+			EndTime:    timestamppb.New(st.EndedAt),
 			PageUrl:    new(st.PageURL),
-			ChunkCount: new(st.ChunkCount),
-			MaxSeq:     new(st.MaxSeq),
-			Bytes:      new(st.Bytes),
+			ChunkCount: new(int32(st.ChunkCount)),
+			MaxSeq:     new(int32(st.MaxSeq)),
+			SizeBytes:  new(st.Bytes),
 		}.Build())
 	}
-	return connect.NewResponse(recordingsv1.GetSessionRecordingResponse_builder{
+	return connect.NewResponse(recordingsv1.GetRecordingResponse_builder{
 		Streams: out,
 		Counted: new(counted),
 	}.Build()), nil
 }
 
-func (s *Server) GetRecordingChunks(
+func (s *Server) ListRecordingChunks(
 	ctx context.Context,
-	req *connect.Request[recordingsv1.GetRecordingChunksRequest],
-) (*connect.Response[recordingsv1.GetRecordingChunksResponse], error) {
+	req *connect.Request[recordingsv1.ListRecordingChunksRequest],
+) (*connect.Response[recordingsv1.ListRecordingChunksResponse], error) {
 	if err := ctx.Err(); err != nil {
 		return nil, rpc.ConnectCtxErr(err)
 	}
@@ -211,22 +215,34 @@ func (s *Server) GetRecordingChunks(
 		return nil, apperr.FailedPrecondition(apperr.ReasonRecordingStorageNotConfigured, "recording storage is not configured")
 	}
 	projectID, sessionID, streamID := principal.Project.ID, req.Msg.GetSessionId(), req.Msg.GetStreamId()
-	metas, err := corerecordings.ReadChunkMeta(ctx, s.ch, projectID, sessionID, streamID, req.Msg.GetFromSeq(), req.Msg.GetToSeq())
+	var from int32
+	if token := req.Msg.GetPageToken(); token != "" {
+		if from, err = corerecordings.DecodeChunkCursor(token, sessionID, streamID); err != nil {
+			return nil, apperr.Invalid(apperr.ReasonInvalidPageToken, "invalid page token")
+		}
+	}
+	pageSize := int(req.Msg.GetPageSize())
+	if pageSize == 0 {
+		pageSize = maxChunkPageSize
+	}
+	// One row past the page says whether there is a next one.
+	metas, err := corerecordings.ReadChunkMeta(ctx, s.ch, projectID, sessionID, streamID, uint32(from), pageSize+1)
 	if err != nil {
 		return nil, internal(ctx, "read recording chunks", err, projectID)
 	}
 
-	resp := recordingsv1.GetRecordingChunksResponse_builder{Done: new(true)}.Build()
+	resp := &recordingsv1.ListRecordingChunksResponse{}
 	var chunks []*recordingsv1.RecordingChunk
 	var total int64
-	for _, m := range metas {
-		// Stop before the chunk that would pass the cap, unless it is the first:
-		// one chunk always fits, since an upload is at most 1 MiB.
-		if len(chunks) > 0 && total+int64(m.Bytes) > maxChunksBytes {
-			resp.SetDone(false)
-			resp.SetNextSeq(m.Seq)
+	for i, m := range metas {
+		// Stop at the page size, or before the chunk that would pass the byte cap
+		// unless it is the first: one chunk always fits, since an upload is at most
+		// 1 MiB.
+		if i == pageSize || (i > 0 && total+int64(m.Bytes) > maxChunksBytes) {
+			resp.SetNextPageToken(corerecordings.ChunkCursor{SessionID: sessionID, StreamID: streamID, Seq: int32(m.Seq)}.Encode())
 			break
 		}
+		total += int64(m.Bytes)
 		data, err := s.store.Get(ctx, corerecordings.ChunkKey(m.SessionDay, projectID, sessionID, streamID, m.Seq))
 		if errors.Is(err, s3store.ErrNotFound) {
 			// Deleted since it was indexed: an erasure, purge or retention between the
@@ -239,22 +255,21 @@ func (s *Server) GetRecordingChunks(
 		if err != nil {
 			return nil, internal(ctx, "fetch recording chunk", err, projectID)
 		}
-		total += int64(len(data))
 		chunks = append(chunks, recordingsv1.RecordingChunk_builder{
-			Seq:          new(m.Seq),
-			Data:         data,
-			FirstEventAt: timestamppb.New(m.FirstEventAt),
-			LastEventAt:  timestamppb.New(m.LastEventAt),
+			Seq:            new(int32(m.Seq)),
+			Data:           data,
+			FirstEventTime: timestamppb.New(m.FirstEventAt),
+			LastEventTime:  timestamppb.New(m.LastEventAt),
 		}.Build())
 	}
 	resp.SetChunks(chunks)
 	return connect.NewResponse(resp), nil
 }
 
-func (s *Server) GetRecordingEstimate(
+func (s *Server) EstimateRecordings(
 	ctx context.Context,
-	_ *connect.Request[recordingsv1.GetRecordingEstimateRequest],
-) (*connect.Response[recordingsv1.GetRecordingEstimateResponse], error) {
+	_ *connect.Request[recordingsv1.EstimateRecordingsRequest],
+) (*connect.Response[recordingsv1.EstimateRecordingsResponse], error) {
 	if err := ctx.Err(); err != nil {
 		return nil, rpc.ConnectCtxErr(err)
 	}
@@ -268,7 +283,7 @@ func (s *Server) GetRecordingEstimate(
 	if err != nil {
 		return nil, internal(ctx, "estimate recordings", err, p.ID)
 	}
-	return connect.NewResponse(recordingsv1.GetRecordingEstimateResponse_builder{RecentSessions: new(n)}.Build()), nil
+	return connect.NewResponse(recordingsv1.EstimateRecordingsResponse_builder{RecentSessionCount: new(corerecordings.WireCount(n))}.Build()), nil
 }
 
 // internal logs err and answers Internal with msg alone, so no query or bucket

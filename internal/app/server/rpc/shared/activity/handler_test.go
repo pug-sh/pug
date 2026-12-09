@@ -617,7 +617,7 @@ func TestGetProfileSessionsCarriesTheRecordingMark(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetProfileSessions: %v", err)
 	}
-	if got := resp.Msg.GetSessions(); len(got) != 1 || !got[0].GetHasRecording() {
-		t.Fatalf("sessions: got %v, want one with has_recording", got)
+	if got := resp.Msg.GetSessions(); len(got) != 1 || !got[0].GetRecorded() {
+		t.Fatalf("sessions: got %v, want one recorded", got)
 	}
 }

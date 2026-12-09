@@ -33,22 +33,22 @@ const (
 // reflection-formatted method names, remove the leading slash and convert the remaining slash to a
 // period.
 const (
-	// RecordingsServiceGetSettingsProcedure is the fully-qualified name of the RecordingsService's
-	// GetSettings RPC.
-	RecordingsServiceGetSettingsProcedure = "/sdk.recordings.v1.RecordingsService/GetSettings"
-	// RecordingsServiceUploadProcedure is the fully-qualified name of the RecordingsService's Upload
-	// RPC.
-	RecordingsServiceUploadProcedure = "/sdk.recordings.v1.RecordingsService/Upload"
+	// RecordingsServiceGetRecordingSettingsProcedure is the fully-qualified name of the
+	// RecordingsService's GetRecordingSettings RPC.
+	RecordingsServiceGetRecordingSettingsProcedure = "/sdk.recordings.v1.RecordingsService/GetRecordingSettings"
+	// RecordingsServiceUploadRecordingChunkProcedure is the fully-qualified name of the
+	// RecordingsService's UploadRecordingChunk RPC.
+	RecordingsServiceUploadRecordingChunkProcedure = "/sdk.recordings.v1.RecordingsService/UploadRecordingChunk"
 )
 
 // RecordingsServiceClient is a client for the sdk.recordings.v1.RecordingsService service.
 type RecordingsServiceClient interface {
-	// GetSettings is the one read on the SDK boundary, an approved exception to its
+	// GetRecordingSettings is the one read on the SDK boundary, an approved exception to its
 	// write-only rule. It returns what an SDK needs to decide whether to record, and
 	// never why recording is off. It is a Connect GET, so a browser can send JSON.
-	GetSettings(context.Context, *connect.Request[v1.GetSettingsRequest]) (*connect.Response[v1.GetSettingsResponse], error)
-	// Upload stores one chunk of a session's recording.
-	Upload(context.Context, *connect.Request[v1.UploadRequest]) (*connect.Response[v1.UploadResponse], error)
+	GetRecordingSettings(context.Context, *connect.Request[v1.GetRecordingSettingsRequest]) (*connect.Response[v1.GetRecordingSettingsResponse], error)
+	// UploadRecordingChunk stores one chunk of a session's recording.
+	UploadRecordingChunk(context.Context, *connect.Request[v1.UploadRecordingChunkRequest]) (*connect.Response[v1.UploadRecordingChunkResponse], error)
 }
 
 // NewRecordingsServiceClient constructs a client for the sdk.recordings.v1.RecordingsService
@@ -62,17 +62,17 @@ func NewRecordingsServiceClient(httpClient connect.HTTPClient, baseURL string, o
 	baseURL = strings.TrimRight(baseURL, "/")
 	recordingsServiceMethods := v1.File_sdk_recordings_v1_recordings_proto.Services().ByName("RecordingsService").Methods()
 	return &recordingsServiceClient{
-		getSettings: connect.NewClient[v1.GetSettingsRequest, v1.GetSettingsResponse](
+		getRecordingSettings: connect.NewClient[v1.GetRecordingSettingsRequest, v1.GetRecordingSettingsResponse](
 			httpClient,
-			baseURL+RecordingsServiceGetSettingsProcedure,
-			connect.WithSchema(recordingsServiceMethods.ByName("GetSettings")),
+			baseURL+RecordingsServiceGetRecordingSettingsProcedure,
+			connect.WithSchema(recordingsServiceMethods.ByName("GetRecordingSettings")),
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
-		upload: connect.NewClient[v1.UploadRequest, v1.UploadResponse](
+		uploadRecordingChunk: connect.NewClient[v1.UploadRecordingChunkRequest, v1.UploadRecordingChunkResponse](
 			httpClient,
-			baseURL+RecordingsServiceUploadProcedure,
-			connect.WithSchema(recordingsServiceMethods.ByName("Upload")),
+			baseURL+RecordingsServiceUploadRecordingChunkProcedure,
+			connect.WithSchema(recordingsServiceMethods.ByName("UploadRecordingChunk")),
 			connect.WithClientOptions(opts...),
 		),
 	}
@@ -80,28 +80,28 @@ func NewRecordingsServiceClient(httpClient connect.HTTPClient, baseURL string, o
 
 // recordingsServiceClient implements RecordingsServiceClient.
 type recordingsServiceClient struct {
-	getSettings *connect.Client[v1.GetSettingsRequest, v1.GetSettingsResponse]
-	upload      *connect.Client[v1.UploadRequest, v1.UploadResponse]
+	getRecordingSettings *connect.Client[v1.GetRecordingSettingsRequest, v1.GetRecordingSettingsResponse]
+	uploadRecordingChunk *connect.Client[v1.UploadRecordingChunkRequest, v1.UploadRecordingChunkResponse]
 }
 
-// GetSettings calls sdk.recordings.v1.RecordingsService.GetSettings.
-func (c *recordingsServiceClient) GetSettings(ctx context.Context, req *connect.Request[v1.GetSettingsRequest]) (*connect.Response[v1.GetSettingsResponse], error) {
-	return c.getSettings.CallUnary(ctx, req)
+// GetRecordingSettings calls sdk.recordings.v1.RecordingsService.GetRecordingSettings.
+func (c *recordingsServiceClient) GetRecordingSettings(ctx context.Context, req *connect.Request[v1.GetRecordingSettingsRequest]) (*connect.Response[v1.GetRecordingSettingsResponse], error) {
+	return c.getRecordingSettings.CallUnary(ctx, req)
 }
 
-// Upload calls sdk.recordings.v1.RecordingsService.Upload.
-func (c *recordingsServiceClient) Upload(ctx context.Context, req *connect.Request[v1.UploadRequest]) (*connect.Response[v1.UploadResponse], error) {
-	return c.upload.CallUnary(ctx, req)
+// UploadRecordingChunk calls sdk.recordings.v1.RecordingsService.UploadRecordingChunk.
+func (c *recordingsServiceClient) UploadRecordingChunk(ctx context.Context, req *connect.Request[v1.UploadRecordingChunkRequest]) (*connect.Response[v1.UploadRecordingChunkResponse], error) {
+	return c.uploadRecordingChunk.CallUnary(ctx, req)
 }
 
 // RecordingsServiceHandler is an implementation of the sdk.recordings.v1.RecordingsService service.
 type RecordingsServiceHandler interface {
-	// GetSettings is the one read on the SDK boundary, an approved exception to its
+	// GetRecordingSettings is the one read on the SDK boundary, an approved exception to its
 	// write-only rule. It returns what an SDK needs to decide whether to record, and
 	// never why recording is off. It is a Connect GET, so a browser can send JSON.
-	GetSettings(context.Context, *connect.Request[v1.GetSettingsRequest]) (*connect.Response[v1.GetSettingsResponse], error)
-	// Upload stores one chunk of a session's recording.
-	Upload(context.Context, *connect.Request[v1.UploadRequest]) (*connect.Response[v1.UploadResponse], error)
+	GetRecordingSettings(context.Context, *connect.Request[v1.GetRecordingSettingsRequest]) (*connect.Response[v1.GetRecordingSettingsResponse], error)
+	// UploadRecordingChunk stores one chunk of a session's recording.
+	UploadRecordingChunk(context.Context, *connect.Request[v1.UploadRecordingChunkRequest]) (*connect.Response[v1.UploadRecordingChunkResponse], error)
 }
 
 // NewRecordingsServiceHandler builds an HTTP handler from the service implementation. It returns
@@ -111,25 +111,25 @@ type RecordingsServiceHandler interface {
 // and JSON codecs. They also support gzip compression.
 func NewRecordingsServiceHandler(svc RecordingsServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
 	recordingsServiceMethods := v1.File_sdk_recordings_v1_recordings_proto.Services().ByName("RecordingsService").Methods()
-	recordingsServiceGetSettingsHandler := connect.NewUnaryHandler(
-		RecordingsServiceGetSettingsProcedure,
-		svc.GetSettings,
-		connect.WithSchema(recordingsServiceMethods.ByName("GetSettings")),
+	recordingsServiceGetRecordingSettingsHandler := connect.NewUnaryHandler(
+		RecordingsServiceGetRecordingSettingsProcedure,
+		svc.GetRecordingSettings,
+		connect.WithSchema(recordingsServiceMethods.ByName("GetRecordingSettings")),
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
-	recordingsServiceUploadHandler := connect.NewUnaryHandler(
-		RecordingsServiceUploadProcedure,
-		svc.Upload,
-		connect.WithSchema(recordingsServiceMethods.ByName("Upload")),
+	recordingsServiceUploadRecordingChunkHandler := connect.NewUnaryHandler(
+		RecordingsServiceUploadRecordingChunkProcedure,
+		svc.UploadRecordingChunk,
+		connect.WithSchema(recordingsServiceMethods.ByName("UploadRecordingChunk")),
 		connect.WithHandlerOptions(opts...),
 	)
 	return "/sdk.recordings.v1.RecordingsService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case RecordingsServiceGetSettingsProcedure:
-			recordingsServiceGetSettingsHandler.ServeHTTP(w, r)
-		case RecordingsServiceUploadProcedure:
-			recordingsServiceUploadHandler.ServeHTTP(w, r)
+		case RecordingsServiceGetRecordingSettingsProcedure:
+			recordingsServiceGetRecordingSettingsHandler.ServeHTTP(w, r)
+		case RecordingsServiceUploadRecordingChunkProcedure:
+			recordingsServiceUploadRecordingChunkHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -139,10 +139,10 @@ func NewRecordingsServiceHandler(svc RecordingsServiceHandler, opts ...connect.H
 // UnimplementedRecordingsServiceHandler returns CodeUnimplemented from all methods.
 type UnimplementedRecordingsServiceHandler struct{}
 
-func (UnimplementedRecordingsServiceHandler) GetSettings(context.Context, *connect.Request[v1.GetSettingsRequest]) (*connect.Response[v1.GetSettingsResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("sdk.recordings.v1.RecordingsService.GetSettings is not implemented"))
+func (UnimplementedRecordingsServiceHandler) GetRecordingSettings(context.Context, *connect.Request[v1.GetRecordingSettingsRequest]) (*connect.Response[v1.GetRecordingSettingsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("sdk.recordings.v1.RecordingsService.GetRecordingSettings is not implemented"))
 }
 
-func (UnimplementedRecordingsServiceHandler) Upload(context.Context, *connect.Request[v1.UploadRequest]) (*connect.Response[v1.UploadResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("sdk.recordings.v1.RecordingsService.Upload is not implemented"))
+func (UnimplementedRecordingsServiceHandler) UploadRecordingChunk(context.Context, *connect.Request[v1.UploadRecordingChunkRequest]) (*connect.Response[v1.UploadRecordingChunkResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("sdk.recordings.v1.RecordingsService.UploadRecordingChunk is not implemented"))
 }

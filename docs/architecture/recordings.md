@@ -1,7 +1,7 @@
 # Session replay
 
 > **Status: THE BACKEND IS BUILT; SDK UPLOADS ARE NOT SERVED YET.** Written 2026-12-08.
-> `sdk.recordings.v1` (`GetSettings` and `Upload`) is built and tested but not mounted:
+> `sdk.recordings.v1` (`GetRecordingSettings` and `UploadRecordingChunk`) is built and tested but not mounted:
 > serving it waits for `protocol.json` (pug#259), which lets a registered service stay
 > unmounted on a server without file storage. Until then no SDK can record. Everything else below runs once
 > file storage is configured.
@@ -26,8 +26,8 @@ A session records only when all three switches are on:
 - **The project admin's.** `RecordingSettings` on `dashboard.projects.v1` (`Get`, and the
   admin-only `UpdateMeta`): on or off, the share of sessions to record (default 0.1), the minimum
   length (10 s), the cap per usage period (5000), the triggers (off) and mask all text (off), as
-  migration 034's column defaults. A
-  present message replaces all six columns (migration 034), and an absent one leaves them.
+  migration 034's column defaults. A present message replaces all six columns, and an absent one
+  leaves them.
 
 The SDK applies the share, picking sessions at random. Triggers record a session the share
 didn't pick: a rage click, a dead click, or one of up to 20 event kinds the admin names. The
@@ -38,15 +38,16 @@ store either way.
 
 `sdk.recordings.v1` takes a public or a private key.
 
-- **`GetSettings`** is the one read on the SDK boundary, an approved exception to its write-only
+- **`GetRecordingSettings`** is the one read on the SDK boundary, an approved exception to its write-only
   rule, and a Connect GET so a browser can send JSON. It answers `enabled` with the project's
   settings, or `enabled=false` and nothing else: switched off, an org not enabled and a reached
-  cap or limit all read alike.
-- **`Upload`** stores one chunk, at most 1 MiB compressed (`UploadRequest.data`'s `max_len`). A stream is one page load in one tab
-  and a session is all of a visitor's streams; `seq` orders a stream's chunks. Session and stream
-  ids are UUIDs, and the session must have started within the last 48 hours by the server's
-  clock (and less than 24 hours ahead of it), by `session_started_at`'s CEL rule. Device times are stored as sent. The handler
-  checks, in order:
+  cap or limit all read alike. Its minimum length is `min_duration_ms`, milliseconds on the SDK
+  wire, where the dashboard API carries a `google.protobuf.Duration`.
+- **`UploadRecordingChunk`** stores one chunk, at most 1 MiB compressed (the request's `data`
+  `max_len`). A stream is one page load in one tab and a session is all of a visitor's streams;
+  `seq` orders a stream's chunks. Session and stream ids are UUIDs, and the session must have
+  started within the last 48 hours by the server's clock (and less than 24 hours ahead of it), by
+  `session_start_time`'s CEL rule. Device times are stored as sent. The handler checks, in order:
   1. **Eligibility**: the project's switch and the org's entitlement, which `Eligibility` caches
      for a minute per org. The project row comes from the API-key cache, which `UpdateMeta`
      invalidates, so a switch-off reaches the next upload. A refusal is `FAILED_PRECONDITION`,
@@ -70,14 +71,14 @@ The four reasons are 112 to 115 in `proto/common/errors/v1/errors.proto`.
 ## Storage
 
 One object per chunk, at `recordings/<yyyy-mm-dd>/<project_id>/<session_id>/<stream_id>/<seq>.gz`.
-The day is the session's start in UTC, from `UploadRequest.session_started_at`, so every chunk of
+The day is the session's start in UTC, from `UploadRecordingChunkRequest.session_start_time`, so every chunk of
 a session shares it across midnight, and retention and purge delete by day prefix. A retried
 chunk overwrites its own object. `internal/deps/s3store` is the client: aws-sdk-go-v2's S3,
 against R2 on Pug Cloud and versitygw in dev and tests.
 
 ## Index
 
-`Upload` publishes a `workers.recordings.v1.ChunkIndexed` record on `recordings.index`, in the
+`UploadRecordingChunk` publishes a `workers.recordings.v1.ChunkIndexed` record on `recordings.index`, in the
 `recordings` stream. The stream's `max_age` is 720h, which purge's watch window assumes, and its
 dead letters go to `dlq-recordings`. It is kept out of `events.>`, all of which `events-writer`
 reads. The message id carries the counted flag, so a retry that now counts its session isn't
@@ -132,20 +133,22 @@ usage. `Limits` (`internal/core/recordings/limits.go`) keeps the state in Redis:
 `dashboard.recordings.v1` is always mounted and project-scoped, and reads as event data
 (`authz.ResourceActivity` read, so viewers can watch):
 
-- **`GetRecordingStatus`**: whether replay is available, and if not why (`NO_STORAGE` or
-  `ORG_NOT_ENABLED`). Otherwise how many sessions the project and its org counted this period,
+- **`GetRecordingStatus`**: whether replay is available, and if not why (`UNAVAILABLE_REASON_NO_STORAGE` or
+  `UNAVAILABLE_REASON_ORG_NOT_ENABLED`). Otherwise how many sessions the project and its org counted this period,
   the org's limit, and how many of the project's came from datacenter networks.
 - **`ListRecordings`**: counted sessions, newest first by first recorded moment, with filters and
   a keyset page token.
-- **`GetSessionRecording`**: a session's streams.
-- **`GetRecordingChunks`**: a stream's chunks as stored, at most 4 MiB per response (`maxChunksBytes`). It needs file
+- **`GetRecording`**: a session's streams.
+- **`ListRecordingChunks`**: a stream's chunks as stored, in seq order, paged by `page_size` (at
+  most and by default 1000, `maxChunkPageSize`) and at most 4 MiB a page (`maxChunksBytes`). The
+  page token is bound to its session and stream, so another stream's is refused. It needs file
   storage, and answers `FAILED_PRECONDITION`, reason `RECORDING_STORAGE_NOT_CONFIGURED`, without
   it.
-- **`GetRecordingEstimate`**: how many of the last 30 days' (`estimateWindow`) sessions replay could have recorded
-  (`recent_sessions`): web sessions with tracking consent, not a bot's, and at least the minimum
+- **`EstimateRecordings`**: how many of the last 30 days' (`estimateWindow`) sessions replay could
+  have recorded (`recent_session_count`): web sessions with tracking consent, not a bot's, and at least the minimum
   length by their events.
 
-`shared.activity`'s `GetProfileSessions` sets `has_recording` on a session with a counted
+`shared.activity`'s `GetProfileSessions` sets `recorded` on a session with a counted
 recording.
 
 ## Usage

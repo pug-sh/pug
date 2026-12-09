@@ -12,7 +12,7 @@ option features.(pb.cpp).enum_name_uses_string_view = false;
 
 option go_package = "github.com/pug-sh/pug/internal/gen/proto/workers/recordings/v1;workerrecordingsv1";
 
-// ChunkIndexed is published to recordings.index by sdk.recordings.v1's Upload
+// ChunkIndexed is published to recordings.index by sdk.recordings.v1's UploadRecordingChunk
 // once a chunk's object is stored. The recordings index worker inserts it into
 // recording_chunks.
 export message ChunkIndexed {
@@ -20,23 +20,23 @@ export message ChunkIndexed {
   string org_id = 2;
   string session_id = 3;
   string stream_id = 4;
-  uint32 seq = 5;
+  int32 seq = 5;
   string distinct_id = 6;
-  google.protobuf.Timestamp session_started_at = 7;
-  google.protobuf.Timestamp stream_started_at = 8;
-  google.protobuf.Timestamp first_event_at = 9;
-  google.protobuf.Timestamp last_event_at = 10;
+  google.protobuf.Timestamp session_start_time = 7;
+  google.protobuf.Timestamp stream_start_time = 8;
+  google.protobuf.Timestamp first_event_time = 9;
+  google.protobuf.Timestamp last_event_time = 10;
   string page_url = 11;
   common.v1.RecordingPlatform platform = 12;
   string sdk_version = 13;
   common.v1.RecordingTrigger trigger = 14;
-  uint32 rage_clicks = 15;
-  uint32 dead_clicks = 16;
-  // The stored chunk's size in bytes, compressed.
-  int64 bytes = 17;
+  int32 rage_click_count = 15;
+  int32 dead_click_count = 16;
+  // The stored chunk's size, compressed.
+  int64 size_bytes = 17;
   // This chunk made its session count toward caps and usage.
   bool counted = 18;
   // Uploaded from a datacenter network.
   bool bot = 19;
-  google.protobuf.Timestamp received_at = 20;
+  google.protobuf.Timestamp receive_time = 20;
 }

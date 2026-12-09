@@ -112,8 +112,8 @@ func TestEligibilityCarriesTheSettingsAndTheOrgLimit(t *testing.T) {
 	if got, want := got.Settings.ProjectCap, int64(5000); !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
-	if !got.Settings.Triggers.GetRageClicks() {
-		t.Fatalf("want true: got.Settings.Triggers.GetRageClicks()")
+	if !got.Settings.Triggers.GetRageClicked() {
+		t.Fatalf("want true: got.Settings.Triggers.GetRageClicked()")
 	}
 	if got, want := *got.OrgLimit, int64(20_000); !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)

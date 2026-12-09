@@ -167,7 +167,7 @@ func TestSessionCrossingMidnightIsOneRow(t *testing.T) {
 	}
 }
 
-// has_recording keeps to its project: a session counted under the same id in
+// recorded keeps to its project: a session counted under the same id in
 // another project is not this one's.
 func TestCountedSessionsKeepToTheProject(t *testing.T) {
 	if testing.Short() {

@@ -34,8 +34,10 @@ export enum RecordingTrigger {
 
 // What records a session the share didn't pick.
 export message RecordingTriggers {
-  bool rage_clicks = 1;
-  bool dead_clicks = 2;
+  // Record a session once a rage click happens in it.
+  bool rage_clicked = 1;
+  // Record a session once a dead click happens in it.
+  bool dead_clicked = 2;
   // Event kinds, with the same character set as an event's kind.
   repeated string event_names = 3 [
     (buf.validate.field).repeated.max_items = 20,

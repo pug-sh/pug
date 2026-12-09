@@ -45,7 +45,7 @@ func indexMsgID(rec *workerrecordingsv1.ChunkIndexed) string {
 		h.Write([]byte{0})
 	}
 	var seq [4]byte
-	binary.BigEndian.PutUint32(seq[:], rec.GetSeq())
+	binary.BigEndian.PutUint32(seq[:], uint32(rec.GetSeq()))
 	h.Write(seq[:])
 	if rec.GetCounted() {
 		h.Write([]byte{1})

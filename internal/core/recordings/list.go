@@ -188,12 +188,13 @@ type ChunkMeta struct {
 }
 
 // ReadChunkMeta reads a stream's chunks with seq in [from, to], in seq order.
-func ReadChunkMeta(ctx context.Context, ch driver.Conn, projectID, sessionID, streamID string, from, to uint32) ([]ChunkMeta, error) {
+func ReadChunkMeta(ctx context.Context, ch driver.Conn, projectID, sessionID, streamID string, from uint32, limit int) ([]ChunkMeta, error) {
 	rows, err := ch.Query(ctx, `
 		SELECT seq, first_event_at, last_event_at, bytes, session_day
 		FROM recording_chunks FINAL
-		WHERE project_id = ? AND session_id = toUUID(?) AND stream_id = toUUID(?) AND seq >= ? AND seq <= ?
-		ORDER BY seq`, projectID, sessionID, streamID, from, to)
+		WHERE project_id = ? AND session_id = toUUID(?) AND stream_id = toUUID(?) AND seq >= ?
+		ORDER BY seq
+		LIMIT ?`, projectID, sessionID, streamID, from, limit)
 	if err != nil {
 		return nil, fmt.Errorf("recordings: read chunks of stream %s: %w", streamID, err)
 	}

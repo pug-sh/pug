@@ -30,20 +30,20 @@ func indexedChunk() *workerrecordingsv1.ChunkIndexed {
 		OrgId:            proto.String("org1"),
 		SessionId:        proto.String(sessionID),
 		StreamId:         proto.String(uuid.NewSHA1(uuid.NameSpaceOID, []byte("t1")).String()),
-		Seq:              proto.Uint32(0),
+		Seq:              proto.Int32(0),
 		DistinctId:       proto.String("user-1"),
-		SessionStartedAt: timestamppb.New(start.In(time.FixedZone("IST", 5*3600+1800))),
-		StreamStartedAt:  timestamppb.New(start),
-		FirstEventAt:     timestamppb.New(start),
-		LastEventAt:      timestamppb.New(start.Add(10 * time.Second)),
+		SessionStartTime: timestamppb.New(start.In(time.FixedZone("IST", 5*3600+1800))),
+		StreamStartTime:  timestamppb.New(start),
+		FirstEventTime:   timestamppb.New(start),
+		LastEventTime:    timestamppb.New(start.Add(10 * time.Second)),
 		PageUrl:          proto.String("https://shop.example/"),
 		Platform:         commonv1.RecordingPlatform_RECORDING_PLATFORM_WEB.Enum(),
 		Trigger:          commonv1.RecordingTrigger_RECORDING_TRIGGER_RAGE_CLICK.Enum(),
-		RageClicks:       proto.Uint32(4),
-		Bytes:            proto.Int64(2048),
+		RageClickCount:   proto.Int32(4),
+		SizeBytes:        proto.Int64(2048),
 		Counted:          proto.Bool(true),
 		Bot:              proto.Bool(true),
-		ReceivedAt:       timestamppb.New(start.Add(time.Minute)),
+		ReceiveTime:      timestamppb.New(start.Add(time.Minute)),
 	}.Build()
 }
 
@@ -122,12 +122,17 @@ func TestProcessMessageMissingAFieldIsPermanent(t *testing.T) {
 		name  string
 		clear func(*workerrecordingsv1.ChunkIndexed)
 	}{
-		{"session_started_at", (*workerrecordingsv1.ChunkIndexed).ClearSessionStartedAt},
+		{"session_start_time", (*workerrecordingsv1.ChunkIndexed).ClearSessionStartTime},
 		{"org_id", (*workerrecordingsv1.ChunkIndexed).ClearOrgId},
-		{"stream_started_at", (*workerrecordingsv1.ChunkIndexed).ClearStreamStartedAt},
-		{"first_event_at", (*workerrecordingsv1.ChunkIndexed).ClearFirstEventAt},
-		{"last_event_at", (*workerrecordingsv1.ChunkIndexed).ClearLastEventAt},
-		{"received_at", (*workerrecordingsv1.ChunkIndexed).ClearReceivedAt},
+		{"stream_start_time", (*workerrecordingsv1.ChunkIndexed).ClearStreamStartTime},
+		{"first_event_time", (*workerrecordingsv1.ChunkIndexed).ClearFirstEventTime},
+		{"last_event_time", (*workerrecordingsv1.ChunkIndexed).ClearLastEventTime},
+		{"receive_time", (*workerrecordingsv1.ChunkIndexed).ClearReceiveTime},
+		// The wire's int32s can be negative where the table's UInt32s can't.
+		{"negative seq", func(r *workerrecordingsv1.ChunkIndexed) { r.SetSeq(-1) }},
+		{"negative rage_click_count", func(r *workerrecordingsv1.ChunkIndexed) { r.SetRageClickCount(-1) }},
+		{"negative dead_click_count", func(r *workerrecordingsv1.ChunkIndexed) { r.SetDeadClickCount(-1) }},
+		{"negative size_bytes", func(r *workerrecordingsv1.ChunkIndexed) { r.SetSizeBytes(-1) }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			rec := indexedChunk()

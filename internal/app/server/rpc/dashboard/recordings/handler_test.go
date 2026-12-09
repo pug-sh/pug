@@ -12,6 +12,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/durationpb"
 
 	"github.com/pug-sh/pug/internal/app/server/rpc"
 	"github.com/pug-sh/pug/internal/apperr"
@@ -160,10 +161,10 @@ func TestListRecordingsFilters(t *testing.T) {
 	f.seed(t, "long", at.Add(2*time.Hour), func(r *corerecordings.ChunkRow) { r.LastEventAt = r.FirstEventAt.Add(10 * time.Minute) })
 	f.seed(t, "checkout", at.Add(3*time.Hour), func(r *corerecordings.ChunkRow) { r.PageURL = "https://shop.example/Checkout?step=2" })
 
-	if got, want := ids(f.list(t, recordingsv1.RecordingFilter_builder{RageClicks: proto.Bool(true)}.Build())), []string{uid("rage")}; !reflect.DeepEqual(got, want) {
+	if got, want := ids(f.list(t, recordingsv1.RecordingFilter_builder{RageClicked: proto.Bool(true)}.Build())), []string{uid("rage")}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
-	if got, want := ids(f.list(t, recordingsv1.RecordingFilter_builder{MinDurationMs: proto.Int64(5 * 60 * 1000)}.Build())), []string{uid("long")}; !reflect.DeepEqual(got, want) {
+	if got, want := ids(f.list(t, recordingsv1.RecordingFilter_builder{MinDuration: durationpb.New(5 * time.Minute)}.Build())), []string{uid("long")}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
 	if got, want := ids(f.list(t, recordingsv1.RecordingFilter_builder{PageContains: proto.String("checkout")}.Build())), []string{uid("checkout")}; !reflect.DeepEqual(got, want) {
@@ -216,7 +217,7 @@ func TestListRecordingsRefusesABadPageToken(t *testing.T) {
 	}
 }
 
-func TestGetSessionRecordingStreamsOldestFirst(t *testing.T) {
+func TestGetRecordingStreamsOldestFirst(t *testing.T) {
 	if testing.Short() {
 		t.Skip("needs containers")
 	}
@@ -230,7 +231,7 @@ func TestGetSessionRecordingStreamsOldestFirst(t *testing.T) {
 	})
 	f.seed(t, "s1", start, func(r *corerecordings.ChunkRow) { r.Seq = 1; r.PageURL = "" })
 
-	resp, err := f.srv.GetSessionRecording(asMember(), connect.NewRequest(recordingsv1.GetSessionRecordingRequest_builder{SessionId: proto.String(uid("s1"))}.Build()))
+	resp, err := f.srv.GetRecording(asMember(), connect.NewRequest(recordingsv1.GetRecordingRequest_builder{SessionId: proto.String(uid("s1"))}.Build()))
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -241,10 +242,10 @@ func TestGetSessionRecordingStreamsOldestFirst(t *testing.T) {
 	if got, want := streams[0].GetStreamId(), uid("s1/t1"); !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
-	if got, want := streams[0].GetChunkCount(), uint32(2); !reflect.DeepEqual(got, want) {
+	if got, want := streams[0].GetChunkCount(), int32(2); !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
-	if got, want := streams[0].GetMaxSeq(), uint32(1); !reflect.DeepEqual(got, want) {
+	if got, want := streams[0].GetMaxSeq(), int32(1); !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
 	if got, want := streams[0].GetPageUrl(), "https://shop.example/home"; !reflect.DeepEqual(got, want) {
@@ -258,7 +259,7 @@ func TestGetSessionRecordingStreamsOldestFirst(t *testing.T) {
 	}
 }
 
-func TestGetRecordingChunksCapsAt4MiB(t *testing.T) {
+func TestListRecordingChunksPagesAt4MiB(t *testing.T) {
 	if testing.Short() {
 		t.Skip("needs containers")
 	}
@@ -272,33 +273,47 @@ func TestGetRecordingChunksCapsAt4MiB(t *testing.T) {
 		}
 	}
 
-	req := recordingsv1.GetRecordingChunksRequest_builder{
-		SessionId: proto.String(uid("s1")), StreamId: proto.String(uid("s1/t1")), FromSeq: proto.Uint32(0), ToSeq: proto.Uint32(2),
-	}.Build()
-	resp, err := f.srv.GetRecordingChunks(asMember(), connect.NewRequest(req))
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+	if got, want := f.chunkPages(t, "s1", "s1/t1", 0), [][]int32{{0, 1}, {2}}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("pages %v, want %v", got, want)
 	}
-	if got := len(resp.Msg.GetChunks()); got != 2 {
-		t.Fatalf("len(resp.Msg.GetChunks()) = %d, want %d", got, 2)
+}
+
+func TestListRecordingChunksPagesByPageSize(t *testing.T) {
+	if testing.Short() {
+		t.Skip("needs containers")
 	}
-	if got, want := resp.Msg.GetNextSeq(), uint32(2); !reflect.DeepEqual(got, want) {
-		t.Fatalf("got %v, want %v", got, want)
-	}
-	if resp.Msg.GetDone() {
-		t.Fatalf("want false: resp.Msg.GetDone()")
+	f := newFixture(t, entitlement.Entitlement{}, true)
+	start := f.today.Add(-2 * time.Hour)
+	for seq := range uint32(5) {
+		f.seed(t, "s1", start, func(r *corerecordings.ChunkRow) { r.Seq = seq })
+		if err := f.s3.Store.Put(context.Background(), corerecordings.ChunkKey(start, "proj1", uid("s1"), uid("s1/t1"), seq), []byte("chunk")); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
 	}
 
-	req.SetFromSeq(2)
-	resp, err = f.srv.GetRecordingChunks(asMember(), connect.NewRequest(req))
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+	if got, want := f.chunkPages(t, "s1", "s1/t1", 2), [][]int32{{0, 1}, {2, 3}, {4}}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("pages %v, want %v", got, want)
 	}
-	if got := len(resp.Msg.GetChunks()); got != 1 {
-		t.Fatalf("len(resp.Msg.GetChunks()) = %d, want %d", got, 1)
+	// A page that ends exactly on the last chunk says there is no next one.
+	if got, want := f.chunkPages(t, "s1", "s1/t1", 5), [][]int32{{0, 1, 2, 3, 4}}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("pages %v, want %v", got, want)
 	}
-	if !resp.Msg.GetDone() {
-		t.Fatalf("want true: resp.Msg.GetDone()")
+}
+
+// A token pages only the stream it came from.
+func TestListRecordingChunksRefusesAnotherStreamsToken(t *testing.T) {
+	if testing.Short() {
+		t.Skip("needs containers")
+	}
+	f := newFixture(t, entitlement.Entitlement{}, true)
+	token := corerecordings.ChunkCursor{SessionID: uid("s1"), StreamID: uid("s1/t1"), Seq: 1}.Encode()
+	for name, tok := range map[string]string{"another stream's": token, "garbage": "not-a-token"} {
+		_, err := f.srv.ListRecordingChunks(asMember(), connect.NewRequest(recordingsv1.ListRecordingChunksRequest_builder{
+			SessionId: proto.String(uid("s1")), StreamId: proto.String(uid("s1/t2")), PageToken: proto.String(tok),
+		}.Build()))
+		if got, want := codeOf(err), connect.CodeInvalidArgument; got != want {
+			t.Errorf("%s token: code %v, want %v", name, got, want)
+		}
 	}
 }
 
@@ -308,7 +323,7 @@ func TestStorageReadsWithoutStorage(t *testing.T) {
 	}
 	f := newFixture(t, entitlement.Entitlement{}, false)
 
-	_, err := f.srv.GetRecordingChunks(asMember(), connect.NewRequest(recordingsv1.GetRecordingChunksRequest_builder{
+	_, err := f.srv.ListRecordingChunks(asMember(), connect.NewRequest(recordingsv1.ListRecordingChunksRequest_builder{
 		SessionId: proto.String(uid("s1")), StreamId: proto.String(uid("t1")),
 	}.Build()))
 	if got, want := codeOf(err), connect.CodeFailedPrecondition; !reflect.DeepEqual(got, want) {
@@ -322,7 +337,7 @@ func TestStorageReadsWithoutStorage(t *testing.T) {
 	if status.Msg.GetAvailable() {
 		t.Fatalf("want false: status.Msg.GetAvailable()")
 	}
-	if got, want := status.Msg.GetReason(), recordingsv1.Unavailable_UNAVAILABLE_NO_STORAGE; !reflect.DeepEqual(got, want) {
+	if got, want := status.Msg.GetReason(), recordingsv1.UnavailableReason_UNAVAILABLE_REASON_NO_STORAGE; !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
 }
@@ -339,7 +354,7 @@ func TestStatusReportsOrgNotEnabledAndUsage(t *testing.T) {
 	if status.Msg.GetAvailable() {
 		t.Fatalf("want false: status.Msg.GetAvailable()")
 	}
-	if got, want := status.Msg.GetReason(), recordingsv1.Unavailable_UNAVAILABLE_ORG_NOT_ENABLED; !reflect.DeepEqual(got, want) {
+	if got, want := status.Msg.GetReason(), recordingsv1.UnavailableReason_UNAVAILABLE_REASON_ORG_NOT_ENABLED; !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
 
@@ -358,18 +373,18 @@ func TestStatusReportsOrgNotEnabledAndUsage(t *testing.T) {
 	if got, want := status.Msg.GetOrgMonthlyLimit(), int64(20_000); !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
-	if got, want := status.Msg.GetProjectUsed(), int64(2); !reflect.DeepEqual(got, want) {
+	if got, want := status.Msg.GetProjectRecordingCount(), int32(2); !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
-	if got, want := status.Msg.GetOrgUsed(), int64(2); !reflect.DeepEqual(got, want) {
+	if got, want := status.Msg.GetOrgRecordingCount(), int32(2); !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
-	if got, want := status.Msg.GetProjectUsedFlagged(), int64(1); !reflect.DeepEqual(got, want) {
+	if got, want := status.Msg.GetProjectFlaggedRecordingCount(), int32(1); !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
 }
 
-func TestGetRecordingEstimateCountsConsentedWebSessionsOfTheMinimum(t *testing.T) {
+func TestEstimateRecordingsCountsConsentedWebSessionsOfTheMinimum(t *testing.T) {
 	if testing.Short() {
 		t.Skip("needs containers")
 	}
@@ -397,11 +412,11 @@ func TestGetRecordingEstimateCountsConsentedWebSessionsOfTheMinimum(t *testing.T
 		testutil.Event{EventID: uid("e10"), ProjectID: "proj1", DistinctID: "u4", Kind: "tap", SessionID: uid("app"), Auto: map[string]string{"$platform": "ios"}, OccurTime: at.Add(time.Minute)},
 	)
 
-	resp, err := f.srv.GetRecordingEstimate(asMember(), connect.NewRequest(&recordingsv1.GetRecordingEstimateRequest{}))
+	resp, err := f.srv.EstimateRecordings(asMember(), connect.NewRequest(&recordingsv1.EstimateRecordingsRequest{}))
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if got, want := resp.Msg.GetRecentSessions(), int64(1); !reflect.DeepEqual(got, want) {
+	if got, want := resp.Msg.GetRecentSessionCount(), int32(1); !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
 }
@@ -436,7 +451,7 @@ func TestReadsKeepToTheCallersProject(t *testing.T) {
 		t.Fatalf("list by proj2's distinct id = %v, want nothing", ids(theirs))
 	}
 
-	got, err := f.srv.GetSessionRecording(asMember(), connect.NewRequest(recordingsv1.GetSessionRecordingRequest_builder{
+	got, err := f.srv.GetRecording(asMember(), connect.NewRequest(recordingsv1.GetRecordingRequest_builder{
 		SessionId: proto.String(uid("s1"))}.Build()))
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -446,8 +461,8 @@ func TestReadsKeepToTheCallersProject(t *testing.T) {
 		t.Fatalf("streams = %v, want proj1's one chunk", streams)
 	}
 
-	chunks, err := f.srv.GetRecordingChunks(asMember(), connect.NewRequest(recordingsv1.GetRecordingChunksRequest_builder{
-		SessionId: proto.String(uid("s1")), StreamId: proto.String(uid("s1/t1")), FromSeq: proto.Uint32(0), ToSeq: proto.Uint32(5),
+	chunks, err := f.srv.ListRecordingChunks(asMember(), connect.NewRequest(recordingsv1.ListRecordingChunksRequest_builder{
+		SessionId: proto.String(uid("s1")), StreamId: proto.String(uid("s1/t1")),
 	}.Build()))
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -459,7 +474,7 @@ func TestReadsKeepToTheCallersProject(t *testing.T) {
 
 // A chunk whose object went after it was indexed (an erasure or retention between
 // the two) is skipped, and the rest still come.
-func TestGetRecordingChunksSkipsAMissingObject(t *testing.T) {
+func TestListRecordingChunksSkipsAMissingObject(t *testing.T) {
 	if testing.Short() {
 		t.Skip("needs containers")
 	}
@@ -474,17 +489,33 @@ func TestGetRecordingChunksSkipsAMissingObject(t *testing.T) {
 			t.Fatalf("unexpected error: %v", err)
 		}
 	}
-	resp, err := f.srv.GetRecordingChunks(asMember(), connect.NewRequest(recordingsv1.GetRecordingChunksRequest_builder{
-		SessionId: proto.String(uid("s1")), StreamId: proto.String(uid("s1/t1")), FromSeq: proto.Uint32(0), ToSeq: proto.Uint32(2),
-	}.Build()))
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+	if got, want := f.chunkPages(t, "s1", "s1/t1", 0), [][]int32{{0, 2}}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("pages %v, want %v", got, want)
 	}
-	var seqs []uint32
-	for _, c := range resp.Msg.GetChunks() {
-		seqs = append(seqs, c.GetSeq())
+}
+
+// chunkPages follows next_page_token through a stream and returns each page's seqs.
+func (f *fixture) chunkPages(t *testing.T, session, stream string, pageSize int32) [][]int32 {
+	t.Helper()
+	var pages [][]int32
+	token := ""
+	for range 20 {
+		resp, err := f.srv.ListRecordingChunks(asMember(), connect.NewRequest(recordingsv1.ListRecordingChunksRequest_builder{
+			SessionId: proto.String(uid(session)), StreamId: proto.String(uid(stream)),
+			PageSize: proto.Int32(pageSize), PageToken: proto.String(token),
+		}.Build()))
+		if err != nil {
+			t.Fatalf("ListRecordingChunks: %v", err)
+		}
+		var seqs []int32
+		for _, c := range resp.Msg.GetChunks() {
+			seqs = append(seqs, c.GetSeq())
+		}
+		pages = append(pages, seqs)
+		if token = resp.Msg.GetNextPageToken(); token == "" {
+			return pages
+		}
 	}
-	if !reflect.DeepEqual(seqs, []uint32{0, 2}) || !resp.Msg.GetDone() {
-		t.Fatalf("seqs %v, done %v; want [0 2], done", seqs, resp.Msg.GetDone())
-	}
+	t.Fatalf("no last page after 20: %v", pages)
+	return nil
 }

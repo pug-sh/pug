@@ -340,8 +340,9 @@ it a large org's wide request materializes the product. Rows come oldest-first, 
 a truncated series loses its newest days rather than an arbitrary slice.
 
 Beside the events it returns the recordings (section 2.1): the period's
-`used_web_recordings` and `used_app_recordings`, set with `used_events` when
-`counted` is true, and each `UsageDay`'s `web_recordings` and `app_recordings`.
+`used_web_recording_count` and `used_app_recording_count`, set with `used_events`
+when `counted` is true, and each `UsageDay`'s `web_recording_count` and
+`app_recording_count`.
 
 **Two fields, three states**, which is what keeps a client from ever reading a
 count the server has no basis for. Invariant 2 is enforced by the wire shape
