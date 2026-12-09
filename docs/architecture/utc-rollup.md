@@ -346,7 +346,10 @@ All in `internal/core/insights`:
 - **Migration 019.** It keeps a rollup that is already built and starts over an
   unfinished one, and its down empties the table. The harness migrates every
   test database through it, over an empty `events` table, so every event a test
-  inserts reaches the rollup.
+  inserts reaches the rollup. The ClickHouse runner, which now takes the Go
+  migrations through a goose provider, upgrades a database that goose's global
+  API migrated through 017: it applies 018 and 019 once each, leaves the earlier
+  version rows alone, and applies nothing on a second run.
 - **Startup check.** `Rollup30mBuilt` is true on a migrated database and false
   while a build runs. A server with the setting on and no MV warns and routes as
   with the setting off.
