@@ -263,14 +263,18 @@ func TestReadStores(t *testing.T) {
 	const elsewhere = "9c8b7a6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d"
 	insertEvent(t, ch.Conn, other, elsewhere, "u1", sessionID, nil, nil, chq.PromotedAutoRow{})
 
-	// An SDK may send an event ID in capitals; ClickHouse answers a UUID in lowercase.
+	// An SDK may send an event ID in capitals, and separate batches may spell one ID both ways;
+	// ClickHouse answers a UUID in lowercase.
 	asked := strings.ToUpper(eventID)
-	events, err := readback.ReadEvents(ctx, stores, []string{asked, cookielessID, elsewhere, "1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e"})
+	events, err := readback.ReadEvents(ctx, stores, []string{asked, eventID, cookielessID, elsewhere, "1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(events) != 2 {
-		t.Fatalf("read %d events, want 2: %v", len(events), events)
+	if len(events) != 3 {
+		t.Fatalf("read %d events, want 3: %v", len(events), events)
+	}
+	if events[eventID].EventID != eventID {
+		t.Errorf("the lowercase spelling read %+v, want the event", events[eventID])
 	}
 	e := events[asked]
 	if e.Kind != "$pageview" || e.DistinctID != "u1" || e.SessionID != sessionID || !e.OccurTime.Equal(stored) || e.Cookieless {

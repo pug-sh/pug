@@ -36,16 +36,19 @@ const eventColumns = `event_id, kind, distinct_id, session_id, occur_time, custo
 	chq.EventsInsertPromotedColumns
 
 // ReadEvents reads the project's stored events with the given IDs, keyed by each ID as given:
-// ClickHouse answers a UUID in lowercase, whatever case the SDK sent it in. An event not stored
-// is missing from the map.
+// ClickHouse answers a UUID in lowercase, whatever case the SDK sent it in, so an event asked for
+// in two spellings is under both. An event not stored is missing from the map.
 func ReadEvents(ctx context.Context, s Stores, ids []string) (map[string]EventRow, error) {
 	out := make(map[string]EventRow, len(ids))
 	if len(ids) == 0 {
 		return out, nil
 	}
-	asked := make(map[string]string, len(ids))
+	asked := make(map[string][]string, len(ids))
 	for _, id := range ids {
-		asked[strings.ToLower(id)] = id
+		lower := strings.ToLower(id)
+		if !slices.Contains(asked[lower], id) {
+			asked[lower] = append(asked[lower], id)
+		}
 	}
 	rows, err := s.CH.Query(ctx, `select `+eventColumns+` from events final where project_id = ? and event_id in ?`, s.ProjectID, ids)
 	if err != nil {
@@ -66,11 +69,13 @@ func ReadEvents(ctx context.Context, s Stores, ids []string) (map[string]EventRo
 			values[k] = v.Any()
 		}
 		e.Auto = promoted.MergeIntoAutoProperties(values)
-		key, ok := asked[e.EventID]
-		if !ok {
-			key = e.EventID
+		keys := asked[e.EventID]
+		if len(keys) == 0 {
+			keys = []string{e.EventID}
 		}
-		out[key] = e
+		for _, k := range keys {
+			out[k] = e
+		}
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("read events: %w", err)
