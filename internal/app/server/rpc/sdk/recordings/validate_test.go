@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"buf.build/go/protovalidate"
-	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
@@ -32,8 +31,12 @@ func validUpload() *sdkrecordingsv1.UploadRequest {
 
 func TestUploadRequestRules(t *testing.T) {
 	v, err := protovalidate.New()
-	require.NoError(t, err)
-	require.NoError(t, v.Validate(validUpload()))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if err := v.Validate(validUpload()); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
 
 	for name, mutate := range map[string]func(*sdkrecordingsv1.UploadRequest){
 		"session id not uuid": func(r *sdkrecordingsv1.UploadRequest) { r.SetSessionId("../x") },
@@ -55,7 +58,9 @@ func TestUploadRequestRules(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			r := proto.Clone(validUpload()).(*sdkrecordingsv1.UploadRequest)
 			mutate(r)
-			require.Error(t, v.Validate(r))
+			if v.Validate(r) == nil {
+				t.Fatalf("expected an error, got nil")
+			}
 		})
 	}
 }

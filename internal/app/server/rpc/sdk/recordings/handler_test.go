@@ -3,6 +3,8 @@ package recordings
 import (
 	"context"
 	"errors"
+	"math"
+	"reflect"
 	"sync"
 	"testing"
 	"time"
@@ -12,7 +14,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
-	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
@@ -88,10 +89,14 @@ func newFixture(t *testing.T) *fixture {
 	s3 := testutil.SetupS3(t)
 	tn := testutil.SetupNATS(t)
 	nc, err := nats.Connect(tn.URL)
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
 	t.Cleanup(nc.Close)
 	js, err := jetstream.New(nc)
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
 
 	start := time.Now().Add(-time.Hour).Truncate(time.Millisecond)
 	c := &clock{t: time.Now()}
@@ -148,15 +153,23 @@ func (f *fixture) published(t *testing.T) []*workerrecordingsv1.ChunkIndexed {
 	t.Helper()
 	ctx := context.Background()
 	s, err := f.js.Stream(ctx, "recordings")
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
 	c, err := s.OrderedConsumer(ctx, jetstream.OrderedConsumerConfig{})
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
 	batch, err := c.FetchNoWait(100)
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
 	var out []*workerrecordingsv1.ChunkIndexed
 	for msg := range batch.Messages() {
 		var rec workerrecordingsv1.ChunkIndexed
-		require.NoError(t, proto.Unmarshal(msg.Data(), &rec))
+		if err := proto.Unmarshal(msg.Data(), &rec); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
 		out = append(out, &rec)
 	}
 	return out
@@ -169,18 +182,36 @@ func TestUploadStoresObjectAndPublishesIndex(t *testing.T) {
 	f := newFixture(t)
 
 	_, err := f.srv.Upload(asProject(project()), f.upload("s1", "t1", 0, 12*time.Second))
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
 
 	got, err := f.store.Get(context.Background(), corerecordings.ChunkKey(f.start, "test-project", uid("s1"), uid("t1"), 0))
-	require.NoError(t, err)
-	require.Equal(t, []byte("gzip bytes"), got) // stored byte for byte
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	// stored byte for byte
+	if got, want := got, []byte("gzip bytes"); !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
 
 	pub := f.published(t)
-	require.Len(t, pub, 1)
-	require.True(t, pub[0].GetCounted()) // 12 s reaches the 10 s minimum
-	require.False(t, pub[0].GetBot())
-	require.Equal(t, "org1", pub[0].GetOrgId())
-	require.Equal(t, int64(len("gzip bytes")), pub[0].GetBytes())
+	if got := len(pub); got != 1 {
+		t.Fatalf("len(pub) = %d, want %d", got, 1)
+	}
+	// 12 s reaches the 10 s minimum
+	if !(pub[0].GetCounted()) {
+		t.Fatalf("want true: pub[0].GetCounted()")
+	}
+	if pub[0].GetBot() {
+		t.Fatalf("want false: pub[0].GetBot()")
+	}
+	if got, want := pub[0].GetOrgId(), "org1"; !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	if got, want := pub[0].GetBytes(), int64(len("gzip bytes")); !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
 }
 
 func TestUploadShorterThanTheMinimumIsStoredUncounted(t *testing.T) {
@@ -190,10 +221,16 @@ func TestUploadShorterThanTheMinimumIsStoredUncounted(t *testing.T) {
 	f := newFixture(t)
 
 	_, err := f.srv.Upload(asProject(project()), f.upload("s1", "t1", 0, 5*time.Second))
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
 	pub := f.published(t)
-	require.Len(t, pub, 1)
-	require.False(t, pub[0].GetCounted())
+	if got := len(pub); got != 1 {
+		t.Fatalf("len(pub) = %d, want %d", got, 1)
+	}
+	if pub[0].GetCounted() {
+		t.Fatalf("want false: pub[0].GetCounted()")
+	}
 }
 
 func TestGetSettingsHidesWhy(t *testing.T) {
@@ -204,30 +241,50 @@ func TestGetSettingsHidesWhy(t *testing.T) {
 	ctx := context.Background()
 
 	on, err := f.srv.GetSettings(asProject(project()), connect.NewRequest(&sdkrecordingsv1.GetSettingsRequest{}))
-	require.NoError(t, err)
-	require.True(t, on.Msg.GetEnabled())
-	require.InDelta(t, 1.0, on.Msg.GetShare(), 1e-9)
-	require.Equal(t, int32(10000), on.Msg.GetMinDurationMs())
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !on.Msg.GetEnabled() {
+		t.Fatalf("want true: on.Msg.GetEnabled()")
+	}
+	if got, want := float64(on.Msg.GetShare()), float64(1.0); math.Abs(got-want) > 1e-9 {
+		t.Fatalf("got %v, want %v within 1e-9", got, want)
+	}
+	if got, want := on.Msg.GetMinDurationMs(), int32(10000); !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
 
 	off := sdkrecordingsv1.GetSettingsResponse_builder{Enabled: proto.Bool(false)}.Build()
 
 	switchedOff := project()
 	switchedOff.RecordingEnabled = false
 	got, err := f.srv.GetSettings(asProject(switchedOff), connect.NewRequest(&sdkrecordingsv1.GetSettingsRequest{}))
-	require.NoError(t, err)
-	require.True(t, proto.Equal(off, got.Msg), "switched off: %v", got.Msg)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !proto.Equal(off, got.Msg) {
+		t.Fatalf("switched off: %v"+": want true: proto.Equal(off, got.Msg)", got.Msg)
+	}
 
 	capped := project()
 	capped.RecordingMonthlyCap = 0
 	got, err = f.srv.GetSettings(asProject(capped), connect.NewRequest(&sdkrecordingsv1.GetSettingsRequest{}))
-	require.NoError(t, err)
-	require.True(t, proto.Equal(off, got.Msg), "cap reached: %v", got.Msg)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !proto.Equal(off, got.Msg) {
+		t.Fatalf("cap reached: %v"+": want true: proto.Equal(off, got.Msg)", got.Msg)
+	}
 
 	f.ents.set(entitlement.Entitlement{BillingEnabled: true}) // billing on, org not enabled
 	f.clock.advance(time.Minute + time.Second)
 	got, err = f.srv.GetSettings(asProject(project()), connect.NewRequest(&sdkrecordingsv1.GetSettingsRequest{}))
-	require.NoError(t, err)
-	require.True(t, proto.Equal(off, got.Msg), "org not enabled: %v", got.Msg)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !proto.Equal(off, got.Msg) {
+		t.Fatalf("org not enabled: %v"+": want true: proto.Equal(off, got.Msg)", got.Msg)
+	}
 	_ = ctx
 }
 
@@ -240,13 +297,17 @@ func TestCrawlerRefusedOnWebOnly(t *testing.T) {
 	web := f.upload("s1", "t1", 0, 12*time.Second)
 	web.Header().Set("User-Agent", "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.0.0 Safari/537.36")
 	_, err := f.srv.Upload(asProject(project()), web)
-	require.Equal(t, connect.CodePermissionDenied, codeOf(err))
+	if got, want := codeOf(err), connect.CodePermissionDenied; !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
 
 	app := f.upload("s2", "t1", 0, 12*time.Second)
 	app.Msg.SetPlatform(commonv1.RecordingPlatform_RECORDING_PLATFORM_APP)
 	app.Header().Set("User-Agent", "Dart/3.5 (dart:io)")
 	_, err = f.srv.Upload(asProject(project()), app)
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
 }
 
 func TestDatacenterASNAcceptedFlaggedAndCounted(t *testing.T) {
@@ -258,12 +319,20 @@ func TestDatacenterASNAcceptedFlaggedAndCounted(t *testing.T) {
 	req := f.upload("s1", "t1", 0, 12*time.Second)
 	req.Header().Set("X-Pug-ASN", "8075") // Microsoft (Azure), where GitHub's runners are
 	_, err := f.srv.Upload(asProject(project()), req)
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
 
 	pub := f.published(t)
-	require.Len(t, pub, 1)
-	require.True(t, pub[0].GetBot())
-	require.True(t, pub[0].GetCounted())
+	if got := len(pub); got != 1 {
+		t.Fatalf("len(pub) = %d, want %d", got, 1)
+	}
+	if !(pub[0].GetBot()) {
+		t.Fatalf("want true: pub[0].GetBot()")
+	}
+	if !(pub[0].GetCounted()) {
+		t.Fatalf("want true: pub[0].GetCounted()")
+	}
 }
 
 func TestUploadAfterSwitchOffIsRefused(t *testing.T) {
@@ -273,15 +342,22 @@ func TestUploadAfterSwitchOffIsRefused(t *testing.T) {
 	f := newFixture(t)
 
 	_, err := f.srv.Upload(asProject(project()), f.upload("s1", "t1", 0, 12*time.Second))
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
 
 	off := project()
 	off.RecordingEnabled = false
 	_, err = f.srv.Upload(asProject(off), f.upload("s1", "t1", 1, 22*time.Second))
-	require.Equal(t, connect.CodeFailedPrecondition, codeOf(err))
+	if got, want := codeOf(err), connect.CodeFailedPrecondition; !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
 
 	_, err = f.store.Get(context.Background(), corerecordings.ChunkKey(f.start, "test-project", uid("s1"), uid("t1"), 0))
-	require.NoError(t, err) // the chunk stored before stays
+	// the chunk stored before stays
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
 }
 
 func TestClearedEntitlementDisablesWithinCacheTTL(t *testing.T) {
@@ -294,12 +370,16 @@ func TestClearedEntitlementDisablesWithinCacheTTL(t *testing.T) {
 		PeriodStart: f.start.AddDate(0, 0, -1), PeriodEnd: f.start.AddDate(0, 1, 0)})
 
 	_, err := f.srv.Upload(asProject(project()), f.upload("s1", "t1", 0, 12*time.Second))
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
 
 	f.ents.set(entitlement.Entitlement{BillingEnabled: true}) // `pug billing clear`
 	f.clock.advance(61 * time.Second)
 	_, err = f.srv.Upload(asProject(project()), f.upload("s1", "t1", 1, 22*time.Second))
-	require.Equal(t, connect.CodeFailedPrecondition, codeOf(err))
+	if got, want := codeOf(err), connect.CodeFailedPrecondition; !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
 }
 
 func TestOutOfOrderSeqsAreAccepted(t *testing.T) {
@@ -311,11 +391,15 @@ func TestOutOfOrderSeqsAreAccepted(t *testing.T) {
 
 	for _, seq := range []uint32{2, 0, 1} {
 		_, err := f.srv.Upload(ctx, f.upload("s1", "t1", seq, 30*time.Second))
-		require.NoError(t, err)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
 	}
 	for _, seq := range []uint32{0, 1, 2} {
 		_, err := f.store.Get(context.Background(), corerecordings.ChunkKey(f.start, "test-project", uid("s1"), uid("t1"), seq))
-		require.NoError(t, err)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
 	}
 }
 
@@ -330,13 +414,23 @@ func TestAnswersDoNotDependOnBillingSwitch(t *testing.T) {
 		PeriodStart: on.start.AddDate(0, 0, -1), PeriodEnd: on.start.AddDate(0, 1, 0)})
 
 	a, err := off.srv.GetSettings(asProject(project()), connect.NewRequest(&sdkrecordingsv1.GetSettingsRequest{}))
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
 	b, err := on.srv.GetSettings(asProject(project()), connect.NewRequest(&sdkrecordingsv1.GetSettingsRequest{}))
-	require.NoError(t, err)
-	require.True(t, proto.Equal(a.Msg, b.Msg), "billing off %v, billing on %v", a.Msg, b.Msg)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !proto.Equal(a.Msg, b.Msg) {
+		t.Fatalf("billing off %v, billing on %v"+": want true: proto.Equal(a.Msg, b.Msg)", a.Msg, b.Msg)
+	}
 
 	_, errOff := off.srv.Upload(asProject(project()), off.upload("s1", "t1", 0, 12*time.Second))
 	_, errOn := on.srv.Upload(asProject(project()), on.upload("s1", "t1", 0, 12*time.Second))
-	require.NoError(t, errOff)
-	require.NoError(t, errOn)
+	if err := errOff; err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if err := errOn; err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
 }

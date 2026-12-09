@@ -2,11 +2,11 @@ package recordings_test
 
 import (
 	"context"
+	"reflect"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/stretchr/testify/require"
 
 	"github.com/pug-sh/pug/internal/core/recordings"
 	"github.com/pug-sh/pug/internal/testutil"
@@ -55,14 +55,22 @@ func TestCountedRowWinsWhateverArrivalOrder(t *testing.T) {
 	counted, retry := chunk("s1", "t1", 3), chunk("s1", "t1", 3)
 	counted.Counted, retry.Counted = 1, 0
 	retry.ReceivedAt = counted.ReceivedAt.Add(5 * time.Minute) // later, and uncounted
-	require.NoError(t, recordings.InsertChunks(ctx, ch.Conn, []recordings.ChunkRow{counted}))
-	require.NoError(t, recordings.InsertChunks(ctx, ch.Conn, []recordings.ChunkRow{retry}))
+	if err := recordings.InsertChunks(ctx, ch.Conn, []recordings.ChunkRow{counted}); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if err := recordings.InsertChunks(ctx, ch.Conn, []recordings.ChunkRow{retry}); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
 
 	var got uint8
-	require.NoError(t, ch.Conn.QueryRow(ctx,
+	if err := ch.Conn.QueryRow(ctx,
 		`SELECT counted FROM recording_chunks FINAL WHERE session_id = ? AND stream_id = ? AND seq = 3`,
-		uid("s1"), uid("t1")).Scan(&got))
-	require.Equal(t, uint8(1), got)
+		uid("s1"), uid("t1")).Scan(&got); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if got, want := got, uint8(1); !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
 }
 
 func TestReinsertedChunkDoesNotDoubleSessionSums(t *testing.T) {
@@ -74,15 +82,30 @@ func TestReinsertedChunkDoesNotDoubleSessionSums(t *testing.T) {
 
 	c := chunk("s1", "t1", 0)
 	c.RageClicks, c.DeadClicks, c.Counted = 2, 1, 1
-	require.NoError(t, recordings.InsertChunks(ctx, ch.Conn, []recordings.ChunkRow{c}))
-	require.NoError(t, recordings.InsertChunks(ctx, ch.Conn, []recordings.ChunkRow{c})) // re-sent past the NATS window
+	if err := recordings.InsertChunks(ctx, ch.Conn, []recordings.ChunkRow{c}); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	// re-sent past the NATS window
+	if err := recordings.InsertChunks(ctx, ch.Conn, []recordings.ChunkRow{c}); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
 
 	sum, ok, err := recordings.ReadSessionSummary(ctx, ch.Conn, "proj1", uid("s1"))
-	require.NoError(t, err)
-	require.True(t, ok)
-	require.Equal(t, int32(2), sum.RageClicks)
-	require.Equal(t, int32(1), sum.DeadClicks)
-	require.True(t, sum.Counted)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !ok {
+		t.Fatalf("want true: ok")
+	}
+	if got, want := sum.RageClicks, int32(2); !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	if got, want := sum.DeadClicks, int32(1); !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	if !sum.Counted {
+		t.Fatalf("want true: sum.Counted")
+	}
 }
 
 func TestSessionCrossingMidnightIsOneRow(t *testing.T) {
@@ -99,19 +122,38 @@ func TestSessionCrossingMidnightIsOneRow(t *testing.T) {
 	second.FirstEventAt = start.Add(5 * time.Minute)
 	second.LastEventAt = start.Add(6 * time.Minute)
 	first.RageClicks, second.RageClicks = 1, 2
-	require.NoError(t, recordings.InsertChunks(ctx, ch.Conn, []recordings.ChunkRow{first, second}))
+	if err := recordings.InsertChunks(ctx, ch.Conn, []recordings.ChunkRow{first, second}); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
 
 	var keys uint64
-	require.NoError(t, ch.Conn.QueryRow(ctx,
+	if err := ch.Conn.QueryRow(ctx,
 		`SELECT count() FROM (SELECT 1 FROM recording_sessions WHERE session_id = ? GROUP BY project_id, session_day, session_id)`,
-		uid("s1")).Scan(&keys))
-	require.Equal(t, uint64(1), keys)
+		uid("s1")).Scan(&keys); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if got, want := keys, uint64(1); !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
 
 	sum, ok, err := recordings.ReadSessionSummary(ctx, ch.Conn, "proj1", uid("s1"))
-	require.NoError(t, err)
-	require.True(t, ok)
-	require.Equal(t, int32(2), sum.Streams)
-	require.Equal(t, int32(3), sum.RageClicks)
-	require.Equal(t, 6*time.Minute, sum.LastAt.Sub(sum.FirstAt)) // 23:58 to 00:04
-	require.Equal(t, "https://shop.example/", sum.FirstPage)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !ok {
+		t.Fatalf("want true: ok")
+	}
+	if got, want := sum.Streams, int32(2); !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	if got, want := sum.RageClicks, int32(3); !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	// 23:58 to 00:04
+	if got, want := sum.LastAt.Sub(sum.FirstAt), 6*time.Minute; !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	if got, want := sum.FirstPage, "https://shop.example/"; !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
 }

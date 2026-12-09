@@ -2,12 +2,12 @@ package recordings_test
 
 import (
 	"context"
+	"reflect"
 	"testing"
 	"time"
 
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
-	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
@@ -38,19 +38,27 @@ func jetStream(t *testing.T) jetstream.JetStream {
 	t.Helper()
 	tn := testutil.SetupNATS(t)
 	nc, err := nats.Connect(tn.URL)
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
 	t.Cleanup(nc.Close)
 	js, err := jetstream.New(nc)
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
 	return js
 }
 
 func streamMsgs(t *testing.T, js jetstream.JetStream, name string) uint64 {
 	t.Helper()
 	s, err := js.Stream(context.Background(), name)
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
 	info, err := s.Info(context.Background())
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
 	return info.State.Msgs
 }
 
@@ -61,10 +69,17 @@ func TestIndexRecordsLandOnlyInRecordingsStream(t *testing.T) {
 	js := jetStream(t)
 	pub := recordings.NewIndexPublisher(js)
 
-	require.NoError(t, pub.Publish(context.Background(), indexed("s1", "t1", 0, false)))
+	if err := pub.Publish(context.Background(), indexed("s1", "t1", 0, false)); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
 
-	require.Equal(t, uint64(1), streamMsgs(t, js, "recordings"))
-	require.Equal(t, uint64(0), streamMsgs(t, js, "events")) // the events writer reads all of events.>
+	if got, want := streamMsgs(t, js, "recordings"), uint64(1); !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	// the events writer reads all of events.>
+	if got, want := streamMsgs(t, js, "events"), uint64(0); !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
 }
 
 func TestCountedRetryIsNotDroppedAsDuplicate(t *testing.T) {
@@ -75,8 +90,18 @@ func TestCountedRetryIsNotDroppedAsDuplicate(t *testing.T) {
 	pub := recordings.NewIndexPublisher(js)
 	ctx := context.Background()
 
-	require.NoError(t, pub.Publish(ctx, indexed("s1", "t1", 4, false)))
-	require.NoError(t, pub.Publish(ctx, indexed("s1", "t1", 4, true))) // the same chunk, now counting its session
-	require.NoError(t, pub.Publish(ctx, indexed("s1", "t1", 4, true))) // an exact resend
-	require.Equal(t, uint64(2), streamMsgs(t, js, "recordings"))
+	if err := pub.Publish(ctx, indexed("s1", "t1", 4, false)); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	// the same chunk, now counting its session
+	if err := pub.Publish(ctx, indexed("s1", "t1", 4, true)); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	// an exact resend
+	if err := pub.Publish(ctx, indexed("s1", "t1", 4, true)); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if got, want := streamMsgs(t, js, "recordings"), uint64(2); !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
 }

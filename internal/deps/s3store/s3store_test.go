@@ -2,11 +2,12 @@ package s3store_test
 
 import (
 	"context"
+	"errors"
+	"reflect"
 	"testing"
 	"time"
 
 	"github.com/sethvargo/go-envconfig"
-	"github.com/stretchr/testify/require"
 
 	"github.com/pug-sh/pug/internal/deps/s3store"
 	"github.com/pug-sh/pug/internal/testutil"
@@ -19,17 +20,28 @@ func TestSetupS3GivesFreshBucketAndServerEnv(t *testing.T) {
 		t.Skip("needs a container")
 	}
 	a, b := testutil.SetupS3(t), testutil.SetupS3(t)
-	require.NotEqual(t, a.Config.Bucket, b.Config.Bucket)
+	if got, unwanted := b.Config.Bucket, a.Config.Bucket; reflect.DeepEqual(got, unwanted) {
+		t.Fatalf("got %v, want anything else", got)
+	}
 
 	env := a.Env()
-	require.Equal(t, a.Config.Bucket, env["PUG_RECORDINGS_S3_BUCKET"])
-	require.Equal(t, "true", env["PUG_RECORDINGS_S3_PATH_STYLE"])
+	if got, want := env["PUG_RECORDINGS_S3_BUCKET"], a.Config.Bucket; !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	if got, want := env["PUG_RECORDINGS_S3_PATH_STYLE"], "true"; !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
 	for k, v := range env {
 		t.Setenv(k, v)
 	}
 	var cfg s3store.Config
-	require.NoError(t, envconfig.Process(context.Background(), &cfg))
-	require.Equal(t, a.Config, cfg) // the server would read exactly this
+	if err := envconfig.Process(context.Background(), &cfg); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	// the server would read exactly this
+	if got, want := cfg, a.Config; !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
 }
 
 func TestStoreRoundTripListAndDeletePrefix(t *testing.T) {
@@ -39,36 +51,65 @@ func TestStoreRoundTripListAndDeletePrefix(t *testing.T) {
 	s := testutil.SetupS3(t).Store
 	ctx := context.Background()
 
-	require.NoError(t, s.Put(ctx, "recordings/2026-12-01/p1/s1/t1/0.gz", []byte("a")))
-	require.NoError(t, s.Put(ctx, "recordings/2026-12-01/p1/s1/t1/1.gz", []byte("b")))
-	require.NoError(t, s.Put(ctx, "recordings/2026-12-02/p1/s2/t1/0.gz", []byte("c")))
+	if err := s.Put(ctx, "recordings/2026-12-01/p1/s1/t1/0.gz", []byte("a")); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if err := s.Put(ctx, "recordings/2026-12-01/p1/s1/t1/1.gz", []byte("b")); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if err := s.Put(ctx, "recordings/2026-12-02/p1/s2/t1/0.gz", []byte("c")); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
 
 	got, err := s.Get(ctx, "recordings/2026-12-01/p1/s1/t1/0.gz")
-	require.NoError(t, err)
-	require.Equal(t, []byte("a"), got)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if got, want := got, []byte("a"); !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
 
 	days, err := s.ListDays(ctx)
-	require.NoError(t, err)
-	require.Equal(t, []time.Time{
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if got, want := days, []time.Time{
 		time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC),
 		time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC),
-	}, days)
+	}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
 
 	n, err := s.DeletePrefix(ctx, "recordings/2026-12-01/")
-	require.NoError(t, err)
-	require.Equal(t, 2, n)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if got, want := n, 2; !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
 
 	_, err = s.Get(ctx, "recordings/2026-12-01/p1/s1/t1/0.gz")
-	require.ErrorIs(t, err, s3store.ErrNotFound)
+	if err := err; !errors.Is(err, s3store.ErrNotFound) {
+		t.Fatalf("error = %v, want %v", err, s3store.ErrNotFound)
+	}
 	_, err = s.Get(ctx, "recordings/2026-12-02/p1/s2/t1/0.gz")
-	require.NoError(t, err) // the other day is untouched
+	// the other day is untouched
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
 }
 
 func TestNewRefusesPartialConfig(t *testing.T) {
 	_, err := s3store.New(context.Background(), s3store.Config{Endpoint: "http://localhost:1"})
-	require.Error(t, err)
+	if err == nil {
+		t.Fatalf("expected an error, got nil")
+	}
 
 	s, err := s3store.New(context.Background(), s3store.Config{})
-	require.NoError(t, err)
-	require.Nil(t, s)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if s != nil {
+		t.Fatalf("store = %v, want nil", s)
+	}
 }

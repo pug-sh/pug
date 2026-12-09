@@ -2,11 +2,10 @@ package recordings_test
 
 import (
 	"context"
+	"reflect"
 	"sync"
 	"testing"
 	"time"
-
-	"github.com/stretchr/testify/require"
 
 	"github.com/pug-sh/pug/internal/cookieless"
 	"github.com/pug-sh/pug/internal/core/recordings"
@@ -53,7 +52,9 @@ func countInput(session, stream string, seq uint32, span time.Duration) recordin
 func mustCount(t *testing.T, l *recordings.Limits, in recordings.CountInput) recordings.CountResult {
 	t.Helper()
 	got, err := l.Count(context.Background(), in)
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
 	return got
 }
 
@@ -62,8 +63,12 @@ func TestShortSpanIsNotCountedYet(t *testing.T) {
 		t.Skip("needs Redis and ClickHouse")
 	}
 	f := newLimits(t)
-	require.Equal(t, recordings.NotYet, mustCount(t, f.limits, countInput("s1", "t1", 0, 9*time.Second)))
-	require.Equal(t, recordings.Counted, mustCount(t, f.limits, countInput("s1", "t1", 1, 10*time.Second)))
+	if got, want := mustCount(t, f.limits, countInput("s1", "t1", 0, 9*time.Second)), recordings.NotYet; !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	if got, want := mustCount(t, f.limits, countInput("s1", "t1", 1, 10*time.Second)), recordings.Counted; !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
 }
 
 func TestRetryOfCountingChunkCountsAgain(t *testing.T) {
@@ -72,17 +77,30 @@ func TestRetryOfCountingChunkCountsAgain(t *testing.T) {
 	}
 	f := newLimits(t)
 	in := countInput("s1", "t1", 7, 15*time.Second)
-	require.Equal(t, recordings.Counted, mustCount(t, f.limits, in))
-	require.Equal(t, recordings.Counted, mustCount(t, f.limits, in)) // the same stream and seq, re-sent
+	if got, want := mustCount(t, f.limits, in), recordings.Counted; !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	// the same stream and seq, re-sent
+	if got, want := mustCount(t, f.limits, in), recordings.Counted; !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
 
 	in.Seq = 8
-	require.Equal(t, recordings.NotYet, mustCount(t, f.limits, in)) // a later chunk of a counted session
+	// a later chunk of a counted session
+	if got, want := mustCount(t, f.limits, in), recordings.NotYet; !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
 
 	reached, err := f.limits.Reached(context.Background(), recordings.CountInput{
 		ProjectID: "proj1", OrgID: "org1", ProjectCap: 1, Period: period,
 	})
-	require.NoError(t, err)
-	require.True(t, reached) // one session counted, not two
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	// one session counted, not two
+	if !reached {
+		t.Fatalf("want true: reached")
+	}
 }
 
 func TestConcurrentCrossingIncrementsOnce(t *testing.T) {
@@ -106,13 +124,20 @@ func TestConcurrentCrossingIncrementsOnce(t *testing.T) {
 		})
 	}
 	wg.Wait()
-	require.Equal(t, 1, counted)
+	if got, want := counted, 1; !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
 
 	reached, err := f.limits.Reached(context.Background(), recordings.CountInput{
 		ProjectID: "proj1", OrgID: "org1", ProjectCap: 2, Period: period,
 	})
-	require.NoError(t, err)
-	require.False(t, reached) // one increment, so a cap of 2 still has room
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	// one increment, so a cap of 2 still has room
+	if reached {
+		t.Fatalf("want false: reached")
+	}
 }
 
 func TestCapAndOrgLimitRefuseNewSessionsOnly(t *testing.T) {
@@ -123,21 +148,30 @@ func TestCapAndOrgLimitRefuseNewSessionsOnly(t *testing.T) {
 
 	capped := countInput("s1", "t1", 0, 12*time.Second)
 	capped.ProjectCap = 1
-	require.Equal(t, recordings.Counted, mustCount(t, f.limits, capped))
+	if got, want := mustCount(t, f.limits, capped), recordings.Counted; !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
 
 	second := capped
 	second.SessionID = uid("s2")
-	require.Equal(t, recordings.Refused, mustCount(t, f.limits, second))
+	if got, want := mustCount(t, f.limits, second), recordings.Refused; !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
 
 	later := capped
 	later.Seq = 1
-	require.Equal(t, recordings.NotYet, mustCount(t, f.limits, later)) // s1 keeps recording, uncounted
+	// s1 keeps recording, uncounted
+	if got, want := mustCount(t, f.limits, later), recordings.NotYet; !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
 
 	orgLimit := int64(1)
 	other := countInput("s3", "t1", 0, 12*time.Second)
 	other.ProjectID = "proj2" // another project of the same org
 	other.OrgLimit = &orgLimit
-	require.Equal(t, recordings.Refused, mustCount(t, f.limits, other))
+	if got, want := mustCount(t, f.limits, other), recordings.Refused; !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
 }
 
 func TestCountAfterRedisFlushKeepsCountedSessionsAndRebuildsTheCounter(t *testing.T) {
@@ -149,26 +183,44 @@ func TestCountAfterRedisFlushKeepsCountedSessionsAndRebuildsTheCounter(t *testin
 
 	in := countInput("s1", "t1", 0, 12*time.Second)
 	in.ProjectCap = 1
-	require.Equal(t, recordings.Counted, mustCount(t, f.limits, in))
+	if got, want := mustCount(t, f.limits, in), recordings.Counted; !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
 	// What the index worker would have written for that chunk.
 	row := chunk("s1", "t1", 0)
 	row.Counted = 1
 	row.SessionDay = time.Date(2026, 12, 7, 0, 0, 0, 0, time.UTC)
-	require.NoError(t, recordings.InsertChunks(ctx, f.ch.Conn, []recordings.ChunkRow{row}))
+	if err := recordings.InsertChunks(ctx, f.ch.Conn, []recordings.ChunkRow{row}); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
 
-	require.NoError(t, f.rd.Client.FlushDB(ctx).Err())
+	if err := f.rd.Client.FlushDB(ctx).Err(); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
 
 	in.Seq = 1
-	require.Equal(t, recordings.NotYet, mustCount(t, f.limits, in)) // still counted, not counted again
+	// still counted, not counted again
+	if got, want := mustCount(t, f.limits, in), recordings.NotYet; !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
 
 	fresh := countInput("s2", "t1", 0, 12*time.Second)
 	fresh.ProjectCap = 1
-	require.Equal(t, recordings.Refused, mustCount(t, f.limits, fresh)) // the counter came back as 1
+	// the counter came back as 1
+	if got, want := mustCount(t, f.limits, fresh), recordings.Refused; !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
 
 	project, org, err := recordings.ReadCountedSessions(ctx, f.ch.Conn, "proj1", "org1", period.Start, period.End)
-	require.NoError(t, err)
-	require.Equal(t, int64(1), project)
-	require.Equal(t, int64(1), org)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if got, want := project, int64(1); !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	if got, want := org, int64(1); !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
 }
 
 func TestFirstMomentKeepsTheFirstSet(t *testing.T) {
@@ -180,12 +232,20 @@ func TestFirstMomentKeepsTheFirstSet(t *testing.T) {
 	first := time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC)
 
 	got, err := f.limits.FirstMoment(ctx, "proj1", uid("s1"), first)
-	require.NoError(t, err)
-	require.True(t, got.Equal(first))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !got.Equal(first) {
+		t.Fatalf("want true: got.Equal(first)")
+	}
 
 	got, err = f.limits.FirstMoment(ctx, "proj1", uid("s1"), first.Add(5*time.Minute)) // another tab's later chunk
-	require.NoError(t, err)
-	require.True(t, got.Equal(first))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !got.Equal(first) {
+		t.Fatalf("want true: got.Equal(first)")
+	}
 }
 
 func TestByteBudgetRefusesPastTheDailyBudget(t *testing.T) {
@@ -196,9 +256,17 @@ func TestByteBudgetRefusesPastTheDailyBudget(t *testing.T) {
 	ctx := context.Background()
 
 	ok, err := f.limits.AddBytes(ctx, "proj1", 600, 1000)
-	require.NoError(t, err)
-	require.True(t, ok)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !ok {
+		t.Fatalf("want true: ok")
+	}
 	ok, err = f.limits.AddBytes(ctx, "proj1", 600, 1000)
-	require.NoError(t, err)
-	require.False(t, ok)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if ok {
+		t.Fatalf("want false: ok")
+	}
 }

@@ -3,6 +3,7 @@ package recordings
 import (
 	"context"
 	"errors"
+	"reflect"
 	"sync"
 	"testing"
 	"time"
@@ -10,7 +11,6 @@ import (
 	"connectrpc.com/authn"
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
-	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
 
 	"github.com/pug-sh/pug/internal/app/server/rpc"
@@ -103,7 +103,9 @@ func (f *fixture) seed(t *testing.T, session string, start time.Time, mutate fun
 	if mutate != nil {
 		mutate(&row)
 	}
-	require.NoError(t, corerecordings.InsertChunks(context.Background(), f.ch.Conn, []corerecordings.ChunkRow{row}))
+	if err := corerecordings.InsertChunks(context.Background(), f.ch.Conn, []corerecordings.ChunkRow{row}); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
 }
 
 func ids(rs []*recordingsv1.RecordingSummary) []string {
@@ -117,7 +119,9 @@ func ids(rs []*recordingsv1.RecordingSummary) []string {
 func (f *fixture) list(t *testing.T, filter *recordingsv1.RecordingFilter) []*recordingsv1.RecordingSummary {
 	t.Helper()
 	resp, err := f.srv.ListRecordings(asMember(), connect.NewRequest(recordingsv1.ListRecordingsRequest_builder{Filter: filter}.Build()))
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
 	return resp.Msg.GetRecordings()
 }
 
@@ -132,9 +136,12 @@ func TestListRecordingsNewestFirstCountedOnlyNoBotsByDefault(t *testing.T) {
 	f.seed(t, "s3", at.Add(12*time.Hour), func(r *corerecordings.ChunkRow) { r.Counted = 0 })
 	f.seed(t, "s4", at.Add(13*time.Hour), func(r *corerecordings.ChunkRow) { r.Bot = 1 })
 
-	require.Equal(t, []string{uid("s2"), uid("s1")}, ids(f.list(t, &recordingsv1.RecordingFilter{})))
-	require.Equal(t, []string{uid("s4"), uid("s2"), uid("s1")},
-		ids(f.list(t, recordingsv1.RecordingFilter_builder{IncludeBots: proto.Bool(true)}.Build())))
+	if got, want := ids(f.list(t, &recordingsv1.RecordingFilter{})), []string{uid("s2"), uid("s1")}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	if got, want := ids(f.list(t, recordingsv1.RecordingFilter_builder{IncludeBots: proto.Bool(true)}.Build())), []string{uid("s4"), uid("s2"), uid("s1")}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
 }
 
 func TestListRecordingsFilters(t *testing.T) {
@@ -147,10 +154,18 @@ func TestListRecordingsFilters(t *testing.T) {
 	f.seed(t, "long", at.Add(2*time.Hour), func(r *corerecordings.ChunkRow) { r.LastEventAt = r.FirstEventAt.Add(10 * time.Minute) })
 	f.seed(t, "checkout", at.Add(3*time.Hour), func(r *corerecordings.ChunkRow) { r.PageURL = "https://shop.example/Checkout?step=2" })
 
-	require.Equal(t, []string{uid("rage")}, ids(f.list(t, recordingsv1.RecordingFilter_builder{RageClicks: proto.Bool(true)}.Build())))
-	require.Equal(t, []string{uid("long")}, ids(f.list(t, recordingsv1.RecordingFilter_builder{MinDurationMs: proto.Int64(5 * 60 * 1000)}.Build())))
-	require.Equal(t, []string{uid("checkout")}, ids(f.list(t, recordingsv1.RecordingFilter_builder{PageContains: proto.String("checkout")}.Build())))
-	require.Equal(t, []string{uid("long")}, ids(f.list(t, recordingsv1.RecordingFilter_builder{DistinctId: proto.String("user-long")}.Build())))
+	if got, want := ids(f.list(t, recordingsv1.RecordingFilter_builder{RageClicks: proto.Bool(true)}.Build())), []string{uid("rage")}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	if got, want := ids(f.list(t, recordingsv1.RecordingFilter_builder{MinDurationMs: proto.Int64(5 * 60 * 1000)}.Build())), []string{uid("long")}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	if got, want := ids(f.list(t, recordingsv1.RecordingFilter_builder{PageContains: proto.String("checkout")}.Build())), []string{uid("checkout")}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	if got, want := ids(f.list(t, recordingsv1.RecordingFilter_builder{DistinctId: proto.String("user-long")}.Build())), []string{uid("long")}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
 }
 
 func TestListRecordingsPagesNewestFirst(t *testing.T) {
@@ -168,14 +183,18 @@ func TestListRecordingsPagesNewestFirst(t *testing.T) {
 		resp, err := f.srv.ListRecordings(asMember(), connect.NewRequest(recordingsv1.ListRecordingsRequest_builder{
 			PageSize: proto.Int32(2), PageToken: proto.String(token),
 		}.Build()))
-		require.NoError(t, err)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
 		got = append(got, ids(resp.Msg.GetRecordings())...)
 		token = resp.Msg.GetNextPageToken()
 		if token == "" {
 			break
 		}
 	}
-	require.Equal(t, []string{uid("c"), uid("b"), uid("a")}, got)
+	if got, want := got, []string{uid("c"), uid("b"), uid("a")}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
 }
 
 func TestListRecordingsRefusesABadPageToken(t *testing.T) {
@@ -185,7 +204,9 @@ func TestListRecordingsRefusesABadPageToken(t *testing.T) {
 	f := newFixture(t, entitlement.Entitlement{}, true)
 	for _, token := range []string{"not base64!", "e30", corerecordings.Cursor{SessionID: "not-a-uuid"}.Encode()} {
 		_, err := f.srv.ListRecordings(asMember(), connect.NewRequest(recordingsv1.ListRecordingsRequest_builder{PageToken: proto.String(token)}.Build()))
-		require.Equal(t, connect.CodeInvalidArgument, codeOf(err), token)
+		if got, want := codeOf(err), connect.CodeInvalidArgument; !reflect.DeepEqual(got, want) {
+			t.Fatalf(token+": got %v, want %v", got, want)
+		}
 	}
 }
 
@@ -204,15 +225,31 @@ func TestGetSessionRecordingStreamsOldestFirst(t *testing.T) {
 	f.seed(t, "s1", start, func(r *corerecordings.ChunkRow) { r.Seq = 1; r.PageURL = "" })
 
 	resp, err := f.srv.GetSessionRecording(asMember(), connect.NewRequest(recordingsv1.GetSessionRecordingRequest_builder{SessionId: proto.String(uid("s1"))}.Build()))
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
 	streams := resp.Msg.GetStreams()
-	require.Len(t, streams, 2)
-	require.Equal(t, uid("s1/t1"), streams[0].GetStreamId())
-	require.Equal(t, uint32(2), streams[0].GetChunkCount())
-	require.Equal(t, uint32(1), streams[0].GetMaxSeq())
-	require.Equal(t, "https://shop.example/home", streams[0].GetPageUrl())
-	require.Equal(t, uid("s1/t2"), streams[1].GetStreamId())
-	require.True(t, resp.Msg.GetCounted())
+	if got := len(streams); got != 2 {
+		t.Fatalf("len(streams) = %d, want %d", got, 2)
+	}
+	if got, want := streams[0].GetStreamId(), uid("s1/t1"); !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	if got, want := streams[0].GetChunkCount(), uint32(2); !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	if got, want := streams[0].GetMaxSeq(), uint32(1); !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	if got, want := streams[0].GetPageUrl(), "https://shop.example/home"; !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	if got, want := streams[1].GetStreamId(), uid("s1/t2"); !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	if !resp.Msg.GetCounted() {
+		t.Fatalf("want true: resp.Msg.GetCounted()")
+	}
 }
 
 func TestGetRecordingChunksCapsAt4MiB(t *testing.T) {
@@ -224,23 +261,39 @@ func TestGetRecordingChunksCapsAt4MiB(t *testing.T) {
 	big := make([]byte, 3<<19) // 1.5 MiB
 	for seq := range uint32(3) {
 		f.seed(t, "s1", start, func(r *corerecordings.ChunkRow) { r.Seq, r.Bytes = seq, uint32(len(big)) })
-		require.NoError(t, f.s3.Store.Put(context.Background(), corerecordings.ChunkKey(start, "proj1", uid("s1"), uid("s1/t1"), seq), big))
+		if err := f.s3.Store.Put(context.Background(), corerecordings.ChunkKey(start, "proj1", uid("s1"), uid("s1/t1"), seq), big); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
 	}
 
 	req := recordingsv1.GetRecordingChunksRequest_builder{
 		SessionId: proto.String(uid("s1")), StreamId: proto.String(uid("s1/t1")), FromSeq: proto.Uint32(0), ToSeq: proto.Uint32(2),
 	}.Build()
 	resp, err := f.srv.GetRecordingChunks(asMember(), connect.NewRequest(req))
-	require.NoError(t, err)
-	require.Len(t, resp.Msg.GetChunks(), 2)
-	require.Equal(t, uint32(2), resp.Msg.GetNextSeq())
-	require.False(t, resp.Msg.GetDone())
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if got := len(resp.Msg.GetChunks()); got != 2 {
+		t.Fatalf("len(resp.Msg.GetChunks()) = %d, want %d", got, 2)
+	}
+	if got, want := resp.Msg.GetNextSeq(), uint32(2); !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	if resp.Msg.GetDone() {
+		t.Fatalf("want false: resp.Msg.GetDone()")
+	}
 
 	req.SetFromSeq(2)
 	resp, err = f.srv.GetRecordingChunks(asMember(), connect.NewRequest(req))
-	require.NoError(t, err)
-	require.Len(t, resp.Msg.GetChunks(), 1)
-	require.True(t, resp.Msg.GetDone())
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if got := len(resp.Msg.GetChunks()); got != 1 {
+		t.Fatalf("len(resp.Msg.GetChunks()) = %d, want %d", got, 1)
+	}
+	if !resp.Msg.GetDone() {
+		t.Fatalf("want true: resp.Msg.GetDone()")
+	}
 }
 
 func TestStorageReadsWithoutStorage(t *testing.T) {
@@ -252,12 +305,20 @@ func TestStorageReadsWithoutStorage(t *testing.T) {
 	_, err := f.srv.GetRecordingChunks(asMember(), connect.NewRequest(recordingsv1.GetRecordingChunksRequest_builder{
 		SessionId: proto.String(uid("s1")), StreamId: proto.String(uid("t1")),
 	}.Build()))
-	require.Equal(t, connect.CodeFailedPrecondition, codeOf(err))
+	if got, want := codeOf(err), connect.CodeFailedPrecondition; !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
 
 	status, err := f.srv.GetRecordingStatus(asMember(), connect.NewRequest(&recordingsv1.GetRecordingStatusRequest{}))
-	require.NoError(t, err)
-	require.False(t, status.Msg.GetAvailable())
-	require.Equal(t, recordingsv1.Unavailable_UNAVAILABLE_NO_STORAGE, status.Msg.GetReason())
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if status.Msg.GetAvailable() {
+		t.Fatalf("want false: status.Msg.GetAvailable()")
+	}
+	if got, want := status.Msg.GetReason(), recordingsv1.Unavailable_UNAVAILABLE_NO_STORAGE; !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
 }
 
 func TestStatusReportsOrgNotEnabledAndUsage(t *testing.T) {
@@ -266,9 +327,15 @@ func TestStatusReportsOrgNotEnabledAndUsage(t *testing.T) {
 	}
 	off := newFixture(t, entitlement.Entitlement{BillingEnabled: true}, true)
 	status, err := off.srv.GetRecordingStatus(asMember(), connect.NewRequest(&recordingsv1.GetRecordingStatusRequest{}))
-	require.NoError(t, err)
-	require.False(t, status.Msg.GetAvailable())
-	require.Equal(t, recordingsv1.Unavailable_UNAVAILABLE_ORG_NOT_ENABLED, status.Msg.GetReason())
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if status.Msg.GetAvailable() {
+		t.Fatalf("want false: status.Msg.GetAvailable()")
+	}
+	if got, want := status.Msg.GetReason(), recordingsv1.Unavailable_UNAVAILABLE_ORG_NOT_ENABLED; !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
 
 	limit := int64(20_000)
 	on := newFixture(t, entitlement.Entitlement{BillingEnabled: true, RecordingsLimit: &limit}, true)
@@ -276,12 +343,24 @@ func TestStatusReportsOrgNotEnabledAndUsage(t *testing.T) {
 	on.seed(t, "s1", at, nil)
 	on.seed(t, "s2", at.Add(time.Hour), func(r *corerecordings.ChunkRow) { r.Bot = 1 })
 	status, err = on.srv.GetRecordingStatus(asMember(), connect.NewRequest(&recordingsv1.GetRecordingStatusRequest{}))
-	require.NoError(t, err)
-	require.True(t, status.Msg.GetAvailable())
-	require.Equal(t, int64(20_000), status.Msg.GetOrgMonthlyLimit())
-	require.Equal(t, int64(2), status.Msg.GetProjectUsed())
-	require.Equal(t, int64(2), status.Msg.GetOrgUsed())
-	require.Equal(t, int64(1), status.Msg.GetProjectUsedFlagged())
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !status.Msg.GetAvailable() {
+		t.Fatalf("want true: status.Msg.GetAvailable()")
+	}
+	if got, want := status.Msg.GetOrgMonthlyLimit(), int64(20_000); !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	if got, want := status.Msg.GetProjectUsed(), int64(2); !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	if got, want := status.Msg.GetOrgUsed(), int64(2); !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	if got, want := status.Msg.GetProjectUsedFlagged(), int64(1); !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
 }
 
 func TestGetRecordingEstimateCountsConsentedWebSessionsOfTheMinimum(t *testing.T) {
@@ -313,6 +392,10 @@ func TestGetRecordingEstimateCountsConsentedWebSessionsOfTheMinimum(t *testing.T
 	)
 
 	resp, err := f.srv.GetRecordingEstimate(asMember(), connect.NewRequest(&recordingsv1.GetRecordingEstimateRequest{}))
-	require.NoError(t, err)
-	require.Equal(t, int64(1), resp.Msg.GetRecentSessions())
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if got, want := resp.Msg.GetRecentSessions(), int64(1); !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
 }

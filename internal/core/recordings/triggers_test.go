@@ -1,9 +1,10 @@
 package recordings_test
 
 import (
+	"encoding/json"
+	"reflect"
 	"testing"
 
-	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
 
 	"github.com/pug-sh/pug/internal/core/recordings"
@@ -16,23 +17,54 @@ func TestEncodeTriggersShape(t *testing.T) {
 		RageClicks: proto.Bool(true),
 		EventNames: []string{"checkout_started"},
 	}.Build())
-	require.JSONEq(t, `{"rage_clicks":true,"dead_clicks":false,"event_names":["checkout_started"]}`, string(got))
+	jsonEq(t, `{"rage_clicks":true,"dead_clicks":false,"event_names":["checkout_started"]}`, string(got))
 
-	require.JSONEq(t, `{"rage_clicks":false,"dead_clicks":false,"event_names":[]}`, string(recordings.EncodeTriggers(nil)))
+	jsonEq(t, `{"rage_clicks":false,"dead_clicks":false,"event_names":[]}`, string(recordings.EncodeTriggers(nil)))
 }
 
 func TestDecodeTriggersReadsTheColumnDefault(t *testing.T) {
 	got, err := recordings.DecodeTriggers([]byte(`{}`))
-	require.NoError(t, err)
-	require.False(t, got.GetRageClicks())
-	require.False(t, got.GetDeadClicks())
-	require.Empty(t, got.GetEventNames())
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if got.GetRageClicks() {
+		t.Fatalf("want false: got.GetRageClicks()")
+	}
+	if got.GetDeadClicks() {
+		t.Fatalf("want false: got.GetDeadClicks()")
+	}
+	if names := got.GetEventNames(); len(names) != 0 {
+		t.Fatalf("event names = %v, want none", names)
+	}
 
 	got, err = recordings.DecodeTriggers([]byte(`{"rage_clicks":false,"dead_clicks":true,"event_names":["signup"]}`))
-	require.NoError(t, err)
-	require.True(t, got.GetDeadClicks())
-	require.Equal(t, []string{"signup"}, got.GetEventNames())
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !got.GetDeadClicks() {
+		t.Fatalf("want true: got.GetDeadClicks()")
+	}
+	if got, want := got.GetEventNames(), []string{"signup"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
 
 	_, err = recordings.DecodeTriggers([]byte(`not json`))
-	require.Error(t, err)
+	if err == nil {
+		t.Fatalf("expected an error, got nil")
+	}
+}
+
+// jsonEq fails t unless want and got hold the same JSON value.
+func jsonEq(t *testing.T, want, got string) {
+	t.Helper()
+	var w, g any
+	if err := json.Unmarshal([]byte(want), &w); err != nil {
+		t.Fatalf("want is not JSON: %v", err)
+	}
+	if err := json.Unmarshal([]byte(got), &g); err != nil {
+		t.Fatalf("got is not JSON: %v: %s", err, got)
+	}
+	if !reflect.DeepEqual(w, g) {
+		t.Fatalf("got %s, want %s", got, want)
+	}
 }

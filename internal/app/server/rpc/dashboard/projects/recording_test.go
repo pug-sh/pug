@@ -2,10 +2,11 @@ package projects
 
 import (
 	"context"
+	"math"
+	"reflect"
 	"testing"
 
 	"connectrpc.com/connect"
-	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
 
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
@@ -23,7 +24,9 @@ func newRecordingProject(t *testing.T) (*server, context.Context, *projectsv1.Pr
 		OrgId:       proto.String(orgID),
 		DisplayName: proto.String("replay project"),
 	}.Build()))
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
 	p := created.Msg.GetProject()
 	return srv, ctxWithCustomerProject(ctx, customer, dbread.Project{ID: p.GetId(), OrgID: orgID}), p
 }
@@ -49,13 +52,27 @@ func TestNewProjectHasRecordingDefaults(t *testing.T) {
 	_, _, created := newRecordingProject(t)
 
 	rec := created.GetRecording() // Create returns the stored row, so these are the column defaults
-	require.False(t, rec.GetEnabled())
-	require.InDelta(t, 0.1, rec.GetShare(), 1e-9)
-	require.Equal(t, int32(10000), rec.GetMinDurationMs())
-	require.Equal(t, int64(5000), rec.GetMonthlyCap())
-	require.False(t, rec.GetMaskAllText())
-	require.False(t, rec.GetTriggers().GetRageClicks())
-	require.Empty(t, rec.GetTriggers().GetEventNames())
+	if rec.GetEnabled() {
+		t.Fatalf("want false: rec.GetEnabled()")
+	}
+	if got, want := float64(rec.GetShare()), float64(0.1); math.Abs(got-want) > 1e-9 {
+		t.Fatalf("got %v, want %v within 1e-9", got, want)
+	}
+	if got, want := rec.GetMinDurationMs(), int32(10000); !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	if got, want := rec.GetMonthlyCap(), int64(5000); !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	if rec.GetMaskAllText() {
+		t.Fatalf("want false: rec.GetMaskAllText()")
+	}
+	if rec.GetTriggers().GetRageClicks() {
+		t.Fatalf("want false: rec.GetTriggers().GetRageClicks()")
+	}
+	if got := rec.GetTriggers().GetEventNames(); len(got) != 0 {
+		t.Fatalf("event names = %v, want none", got)
+	}
 }
 
 func TestUpdateMetaRecordingReplacesWhole(t *testing.T) {
@@ -65,9 +82,16 @@ func TestUpdateMetaRecordingReplacesWhole(t *testing.T) {
 	srv, ctx, _ := newRecordingProject(t)
 
 	first, err := srv.UpdateMeta(ctx, connect.NewRequest(projectsv1.UpdateMetaRequest_builder{Recording: on()}.Build()))
-	require.NoError(t, err)
-	require.True(t, first.Msg.GetProject().GetRecording().GetEnabled()) // so the "off" below can't pass vacuously
-	require.Equal(t, int64(1000), first.Msg.GetProject().GetRecording().GetMonthlyCap())
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	// so the "off" below can't pass vacuously
+	if !(first.Msg.GetProject().GetRecording().GetEnabled()) {
+		t.Fatalf("want true: first.Msg.GetProject().GetRecording().GetEnabled()")
+	}
+	if got, want := first.Msg.GetProject().GetRecording().GetMonthlyCap(), int64(1000); !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
 
 	off := projectsv1.RecordingSettings_builder{
 		Enabled:       proto.Bool(false),
@@ -77,16 +101,34 @@ func TestUpdateMetaRecordingReplacesWhole(t *testing.T) {
 		MaskAllText:   proto.Bool(false),
 	}.Build()
 	resp, err := srv.UpdateMeta(ctx, connect.NewRequest(projectsv1.UpdateMetaRequest_builder{Recording: off}.Build()))
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
 
 	rec := resp.Msg.GetProject().GetRecording()
-	require.False(t, rec.GetEnabled())
-	require.Zero(t, rec.GetShare()) // an explicit 0 is stored, not read as "unchanged"
-	require.Zero(t, rec.GetMinDurationMs())
-	require.Zero(t, rec.GetMonthlyCap())
-	require.False(t, rec.GetMaskAllText())
-	require.False(t, rec.GetTriggers().GetRageClicks()) // the whole message replaced the triggers too
-	require.Empty(t, rec.GetTriggers().GetEventNames())
+	if rec.GetEnabled() {
+		t.Fatalf("want false: rec.GetEnabled()")
+	}
+	// an explicit 0 is stored, not read as "unchanged"
+	if got := rec.GetShare(); got != 0 {
+		t.Fatalf("share = %v, want 0", got)
+	}
+	if got := rec.GetMinDurationMs(); got != 0 {
+		t.Fatalf("min duration = %v, want 0", got)
+	}
+	if got := rec.GetMonthlyCap(); got != 0 {
+		t.Fatalf("monthly cap = %v, want 0", got)
+	}
+	if rec.GetMaskAllText() {
+		t.Fatalf("want false: rec.GetMaskAllText()")
+	}
+	// the whole message replaced the triggers too
+	if rec.GetTriggers().GetRageClicks() {
+		t.Fatalf("want false: rec.GetTriggers().GetRageClicks()")
+	}
+	if got := rec.GetTriggers().GetEventNames(); len(got) != 0 {
+		t.Fatalf("event names = %v, want none", got)
+	}
 }
 
 func TestUpdateMetaWithoutRecordingKeepsIt(t *testing.T) {
@@ -96,14 +138,28 @@ func TestUpdateMetaWithoutRecordingKeepsIt(t *testing.T) {
 	srv, ctx, _ := newRecordingProject(t)
 
 	_, err := srv.UpdateMeta(ctx, connect.NewRequest(projectsv1.UpdateMetaRequest_builder{Recording: on()}.Build()))
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
 	resp, err := srv.UpdateMeta(ctx, connect.NewRequest(projectsv1.UpdateMetaRequest_builder{DisplayName: proto.String("renamed")}.Build()))
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
 
 	rec := resp.Msg.GetProject().GetRecording()
-	require.True(t, rec.GetEnabled())
-	require.InDelta(t, 0.5, rec.GetShare(), 1e-9)
-	require.Equal(t, int64(1000), rec.GetMonthlyCap())
-	require.True(t, rec.GetTriggers().GetRageClicks())
-	require.Equal(t, []string{"checkout_started"}, rec.GetTriggers().GetEventNames())
+	if !rec.GetEnabled() {
+		t.Fatalf("want true: rec.GetEnabled()")
+	}
+	if got, want := float64(rec.GetShare()), float64(0.5); math.Abs(got-want) > 1e-9 {
+		t.Fatalf("got %v, want %v within 1e-9", got, want)
+	}
+	if got, want := rec.GetMonthlyCap(), int64(1000); !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	if !(rec.GetTriggers().GetRageClicks()) {
+		t.Fatalf("want true: rec.GetTriggers().GetRageClicks()")
+	}
+	if got, want := rec.GetTriggers().GetEventNames(), []string{"checkout_started"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
 }

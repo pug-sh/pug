@@ -2,11 +2,11 @@ package recordings_test
 
 import (
 	"context"
+	"math"
+	"reflect"
 	"sync"
 	"testing"
 	"time"
-
-	"github.com/stretchr/testify/require"
 
 	"github.com/pug-sh/pug/internal/core/billing/entitlement"
 	"github.com/pug-sh/pug/internal/core/recordings"
@@ -75,8 +75,12 @@ func TestEligibilityAllowsOnlyAnEnabledProjectInAnOrgThatMayRecord(t *testing.T)
 			ents := &fakeEntitlements{ent: tc.ent}
 			c := &clock{t: time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)}
 			got, err := recordings.NewEligibility(ents, c.Now).For(context.Background(), tc.project)
-			require.NoError(t, err)
-			require.Equal(t, tc.allowed, got.Allowed)
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if got, want := got.Allowed, tc.allowed; !reflect.DeepEqual(got, want) {
+				t.Fatalf("got %v, want %v", got, want)
+			}
 		})
 	}
 }
@@ -90,13 +94,27 @@ func TestEligibilityCarriesTheSettingsAndTheOrgLimit(t *testing.T) {
 	c := &clock{t: start.Add(48 * time.Hour)}
 
 	got, err := recordings.NewEligibility(ents, c.Now).For(context.Background(), recordingProject(true))
-	require.NoError(t, err)
-	require.InDelta(t, 0.25, got.Settings.Share, 1e-9)
-	require.Equal(t, 10*time.Second, got.Settings.MinDuration)
-	require.Equal(t, int64(5000), got.Settings.ProjectCap)
-	require.True(t, got.Settings.Triggers.GetRageClicks())
-	require.Equal(t, int64(20_000), *got.OrgLimit)
-	require.Equal(t, start, got.Period.Start)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if got, want := float64(got.Settings.Share), float64(0.25); math.Abs(got-want) > 1e-9 {
+		t.Fatalf("got %v, want %v within 1e-9", got, want)
+	}
+	if got, want := got.Settings.MinDuration, 10*time.Second; !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	if got, want := got.Settings.ProjectCap, int64(5000); !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	if !got.Settings.Triggers.GetRageClicks() {
+		t.Fatalf("want true: got.Settings.Triggers.GetRageClicks()")
+	}
+	if got, want := *got.OrgLimit, int64(20_000); !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	if got, want := got.Period.Start, start; !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
 }
 
 func TestEligibilityCachesTheEntitlementForAMinute(t *testing.T) {
@@ -107,18 +125,33 @@ func TestEligibilityCachesTheEntitlementForAMinute(t *testing.T) {
 	ctx := context.Background()
 
 	got, err := e.For(ctx, recordingProject(true))
-	require.NoError(t, err)
-	require.True(t, got.Allowed)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !got.Allowed {
+		t.Fatalf("want true: got.Allowed")
+	}
 
 	ents.set(entitlement.Entitlement{BillingEnabled: true}) // an operator ran `pug billing clear`
 	c.advance(59 * time.Second)
 	got, err = e.For(ctx, recordingProject(true))
-	require.NoError(t, err)
-	require.True(t, got.Allowed) // still cached
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	// still cached
+	if !got.Allowed {
+		t.Fatalf("want true: got.Allowed")
+	}
 
 	c.advance(2 * time.Second)
 	got, err = e.For(ctx, recordingProject(true))
-	require.NoError(t, err)
-	require.False(t, got.Allowed)
-	require.Equal(t, 2, ents.calls)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if got.Allowed {
+		t.Fatalf("want false: got.Allowed")
+	}
+	if got, want := ents.calls, 2; !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
 }

@@ -2,12 +2,12 @@ package recordings
 
 import (
 	"context"
+	"reflect"
 	"testing"
 	"time"
 
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 	"github.com/google/uuid"
-	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
@@ -53,9 +53,13 @@ func TestProcessMessageInsertsOneRow(t *testing.T) {
 	ch := testutil.SetupClickHouse(t)
 	ctx := context.Background()
 	data, err := proto.Marshal(indexedChunk())
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
 
-	require.NoError(t, NewProcessor(ch.Conn).ProcessMessage(ctx, data))
+	if err := NewProcessor(ch.Conn).ProcessMessage(ctx, data); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
 
 	var (
 		day               time.Time
@@ -63,32 +67,58 @@ func TestProcessMessageInsertsOneRow(t *testing.T) {
 		rage, bytes       uint32
 		counted, bot      uint8
 	)
-	require.NoError(t, ch.Conn.QueryRow(ctx,
+	if err := ch.Conn.QueryRow(ctx,
 		`SELECT session_day, platform, trigger, rage_clicks, bytes, counted, bot FROM recording_chunks FINAL WHERE session_id = ?`,
-		sessionID).Scan(&day, &platform, &trigger, &rage, &bytes, &counted, &bot))
-	require.Equal(t, "2026-12-07", day.Format(time.DateOnly))
-	require.Equal(t, "web", platform)
-	require.Equal(t, "rage_click", trigger)
-	require.Equal(t, uint32(4), rage)
-	require.Equal(t, uint32(2048), bytes)
-	require.Equal(t, uint8(1), counted)
-	require.Equal(t, uint8(1), bot)
+		sessionID).Scan(&day, &platform, &trigger, &rage, &bytes, &counted, &bot); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if got, want := day.Format(time.DateOnly), "2026-12-07"; !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	if got, want := platform, "web"; !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	if got, want := trigger, "rage_click"; !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	if got, want := rage, uint32(4); !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	if got, want := bytes, uint32(2048); !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	if got, want := counted, uint8(1); !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	if got, want := bot, uint8(1); !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
 }
 
 type fakeChConn struct{ driver.Conn }
 
 func TestProcessMessageGarbageIsPermanent(t *testing.T) {
 	err := NewProcessor(&fakeChConn{}).ProcessMessage(context.Background(), []byte{0xff, 0xff})
-	require.Error(t, err)
-	require.True(t, natsworker.IsPermanentError(err))
+	if err == nil {
+		t.Fatalf("expected an error, got nil")
+	}
+	if !natsworker.IsPermanentError(err) {
+		t.Fatalf("want true: natsworker.IsPermanentError(err)")
+	}
 }
 
 func TestProcessMessageWithoutSessionStartIsPermanent(t *testing.T) {
 	rec := indexedChunk()
 	rec.ClearSessionStartedAt()
 	data, err := proto.Marshal(rec)
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
 	err = NewProcessor(&fakeChConn{}).ProcessMessage(context.Background(), data)
-	require.Error(t, err)
-	require.True(t, natsworker.IsPermanentError(err))
+	if err == nil {
+		t.Fatalf("expected an error, got nil")
+	}
+	if !natsworker.IsPermanentError(err) {
+		t.Fatalf("want true: natsworker.IsPermanentError(err)")
+	}
 }
