@@ -65,11 +65,11 @@ Only ClickHouse event history.
 |---|---|
 | `events` | its `occur_time` is before the cut |
 | `dashboard_event_rollup_daily` | its `day` is before the cut |
-| `property_keys_event_buckets` | its `bucket_time` is before the cut |
+| `property_keys_event_monthly` | its UTC `month` is before the cut |
 | `distinct_id_activity_states` | the person's last event is before the cut |
 | `event_names` | the name was last seen before the cut |
 
-The last two hold merged states. Each data part keeps its own partial row per
+The last two hold merged states with no date in their key. Each data part keeps its own partial row per
 key, and a delete checks rows one at a time. So these two are cut by key:
 `(project_id, <id>) IN (select … group by project_id, <id> having maxMerge(<state>) < cut)`,
 with `<id>` the person or the event name. The id leaves out `bot`, since it
@@ -183,7 +183,7 @@ unless `allow_nondeterministic_mutations` is on for pug's ClickHouse user.
 
 ## Costs
 
-1. `events` and `property_keys_event_buckets` are partitioned by month, so a cut
+1. `events` and `property_keys_event_monthly` are partitioned by month, so a cut
    rewrites only the month it removes.
 2. The other three tables are not, so each is rewritten once a month per length
    in use. On cloud that is at least two: free and paying.

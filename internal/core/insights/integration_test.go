@@ -1654,6 +1654,35 @@ func TestIntegration(t *testing.T) {
 		}
 	})
 
+	t.Run("session_window_margin", func(t *testing.T) {
+		// The scan stops 24h past each edge of the window.
+		const projectID = "proj_session_margin"
+		from := time.Date(2024, 1, 2, 0, 0, 0, 0, time.UTC)
+		to := time.Date(2024, 1, 3, 0, 0, 0, 0, time.UTC)
+		for _, session := range [][]time.Time{
+			{from.Add(-24 * time.Hour), from.Add(time.Hour)}, // on the bound: read whole, so excluded
+			{from.Add(-25 * time.Hour), from.Add(time.Hour)}, // counts from its second event
+			{to.Add(-time.Hour), to.Add(23 * time.Hour)},     // read whole: 24h
+			{to.Add(-time.Hour), to.Add(24 * time.Hour)},     // on the bound: last event missed, 0s
+		} {
+			sessionID := uuid.New().String()
+			for _, at := range session {
+				if err := insertSessionEvent(ctx, ch.Conn, projectID, uuid.New().String(),
+					"page_view", "erin", sessionID, at, "/p", "US"); err != nil {
+					t.Fatalf("seed session event: %v", err)
+				}
+			}
+		}
+		if got := sessionSegTotal(t, ctx, executor, projectID,
+			sessionSegReq(insightsv1.SessionMetric_SESSION_METRIC_SESSIONS, from, to)); got != 3 {
+			t.Errorf("SESSIONS = %v, want 3", got)
+		}
+		if got := sessionSegTotal(t, ctx, executor, projectID,
+			sessionSegReq(insightsv1.SessionMetric_SESSION_METRIC_AVG_DURATION, from, to)); got != 28800 {
+			t.Errorf("AVG_DURATION = %v, want 28800 (0s, 24h and 0s)", got)
+		}
+	})
+
 	t.Run("session_empty_window", func(t *testing.T) {
 		// No sessions start in [Jan5,Jan6): scalar metrics must return 0, not NULL/NaN
 		// (the if(count()=0,0,...) guards in sessionMetricAggExpr).

@@ -14,12 +14,18 @@ option go_package = "github.com/pug-sh/pug/internal/gen/proto/common/events/v1;c
 
 // Auth events.
 
+// `method` is how the person signed up. Common values: "email", "google",
+// "github", "apple", "sso" (an organization's SAML or OIDC identity provider).
 message SignupProperties {
   option (common.events.v1.kind) = "signup";
+  string method = 1;
 }
 
+// `method` is how the person signed in. Common values: "email", "google",
+// "github", "apple", "sso" (an organization's SAML or OIDC identity provider).
 message SigninProperties {
   option (common.events.v1.kind) = "signin";
+  string method = 1;
 }
 
 message SignoutProperties {

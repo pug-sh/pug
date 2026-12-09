@@ -17,7 +17,7 @@ func seedClickHouse(t *testing.T, ch *testutil.TestClickHouse, projectID string,
 	ctx := t.Context()
 
 	testutil.InsertEvent(ctx, t, ch.Conn, uuid.NewString(), projectID, "user-1", "page_view",
-		uuid.NewString(), map[string]string{"$pathname": "/"}, nil, at)
+		uuid.NewString(), map[string]string{"$pathname": "/"}, map[string]string{"plan": "pro"}, at)
 
 	profileID := xid.New().String()
 	inserts := []struct {
@@ -29,10 +29,6 @@ func seedClickHouse(t *testing.T, ch *testutil.TestClickHouse, projectID string,
 			[]any{profileID, projectID, "user-1", `{"plan": "pro"}`, uint8(0), at, at}},
 		{`INSERT INTO profile_aliases (alias_id, profile_id, external_id, project_id) VALUES (?, ?, ?, ?)`,
 			[]any{"user-1", profileID, "user-1", projectID}},
-		{`INSERT INTO property_keys_event_buckets
-		  (project_id, map_type, kind, bucket_time, key, value_type, event_count, last_seen)
-		  VALUES (?, 'auto', 'page_view', ?, '$pathname', 'String', 1, ?)`,
-			[]any{projectID, at, at}},
 		{`INSERT INTO property_keys_profile_current
 		  (project_id, map_type, kind, key, value_type, event_count, last_seen)
 		  VALUES (?, 'profile', '', 'plan', 'String', 1, ?)`,

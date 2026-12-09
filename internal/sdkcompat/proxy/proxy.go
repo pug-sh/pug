@@ -131,12 +131,14 @@ func (p *Proxy) recordAnswer(resp *http.Response) error {
 }
 
 // upstreamFailed answers 502, as ReverseProxy does by default, and records that answer: it is
-// what the SDK saw. The log names the request with its keys replaced, in the error too, since
-// Go's transport may quote the request as sent.
+// what the SDK saw. The log names the request with its keys replaced, in the method too, since
+// Go's server takes any token as one, and in the error, since Go's transport may quote the
+// request as sent.
 func (p *Proxy) upstreamFailed(w http.ResponseWriter, r *http.Request, err error) {
 	i, _ := r.Context().Value(exchangeKey{}).(int)
 	slog.WarnContext(r.Context(), "sdkcheck proxy: upstream request failed", slog.Int("exchange", i),
-		slog.String("method", r.Method), slog.String("path", capture.RedactKeys(r.URL.Path, p.logKeys)),
+		slog.String("method", capture.RedactKeys(r.Method, p.logKeys)),
+		slog.String("path", capture.RedactKeys(r.URL.Path, p.logKeys)),
 		slogx.Error(errors.New(capture.RedactKeys(err.Error(), p.logKeys))))
 	p.answered(i, http.StatusBadGateway, http.Header{}, nil)
 	w.WriteHeader(http.StatusBadGateway)

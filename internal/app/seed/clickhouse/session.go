@@ -97,10 +97,10 @@ func buildSession(u *userProfile, prof deviceProfile, jd journeyDef, sessionStar
 		customProps := st.apply(stp)
 
 		// A real storefront fires a page_view on every page load; the semantic
-		// event (product_viewed, cart_viewed, …) follows on the same page. Emit
-		// that page_view for web navigations that landed on a new page so
-		// page_view stays the dominant event kind instead of scroll. The
-		// explicit {page_view} steps already are page_views, so skip those.
+		// event (product_viewed, cart_viewed and so on) follows on the same
+		// page. Emit that page_view for web navigations that landed on a new
+		// page so page_view stays the dominant event kind instead of scroll.
+		// The explicit {page_view} steps already are page_views, so skip those.
 		if prof.platform == "web" && stp.kind != "page_view" && st.page != prevPage {
 			emit("page_view", map[string]any{})
 			occur = occur.Add(time.Duration(1+rand.Int64N(4)) * time.Second)
@@ -545,8 +545,8 @@ func (st *sessionState) apply(stp step) map[string]any {
 		return map[string]any{"error_message": msgs[rand.IntN(len(msgs))]}
 
 	default:
-		// app_close, app_backgrounded, app_foregrounded, signup,
-		// signin, signout, share, ... carry no custom properties of their own.
+		// app_close, app_backgrounded, app_foregrounded, signup, signin,
+		// signout, share and so on get no properties of their own here.
 		return map[string]any{}
 	}
 }
@@ -692,12 +692,12 @@ func paymentMethod(platform string) string {
 		weight int
 	}
 	options := map[string][]option{
-		"web":     {{"Card", 55}, {"PayPal", 20}, {"Apple Pay", 15}, {"Google Pay", 10}},
-		"ios":     {{"Apple Pay", 60}, {"Card", 32}, {"PayPal", 8}},
-		"android": {{"Google Pay", 55}, {"Card", 38}, {"PayPal", 7}},
+		"web":     {{"card", 55}, {"paypal", 20}, {"apple_pay", 15}, {"google_pay", 10}},
+		"ios":     {{"apple_pay", 60}, {"card", 32}, {"paypal", 8}},
+		"android": {{"google_pay", 55}, {"card", 38}, {"paypal", 7}},
 	}[platform]
 	if len(options) == 0 {
-		return "Card"
+		return "card"
 	}
 	weights := make([]int, len(options))
 	for i, o := range options {
@@ -792,8 +792,8 @@ func (st *sessionState) videoID() string {
 	return "vid-" + st.currentProduct().id
 }
 
-// plan picks a Pug Club tier once per session so trial → subscription →
-// invoice events agree on plan and amount.
+// plan picks a Pug Club tier once per session so its trial, subscription
+// and invoice events agree on plan and amount.
 func (st *sessionState) plan() clubPlan {
 	if st.planIdx == 0 {
 		weights := make([]int, len(clubPlans))

@@ -20,10 +20,19 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// Common `content_type` values: "article", "product", "image", "video",
+// "link". Common `method` values: "copy_link", "email", "sms", "whatsapp",
+// "facebook", "x", "linkedin". `item_id` is the shared item's own
+// identifier, such as a product or post id.
 type ShareProperties struct {
-	state         protoimpl.MessageState `protogen:"opaque.v1"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_ContentType *string                `protobuf:"bytes,1,opt,name=content_type,json=contentType"`
+	xxx_hidden_Method      *string                `protobuf:"bytes,2,opt,name=method"`
+	xxx_hidden_ItemId      *string                `protobuf:"bytes,3,opt,name=item_id,json=itemId"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *ShareProperties) Reset() {
@@ -51,15 +60,111 @@ func (x *ShareProperties) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
+func (x *ShareProperties) GetContentType() string {
+	if x != nil {
+		if x.xxx_hidden_ContentType != nil {
+			return *x.xxx_hidden_ContentType
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *ShareProperties) GetMethod() string {
+	if x != nil {
+		if x.xxx_hidden_Method != nil {
+			return *x.xxx_hidden_Method
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *ShareProperties) GetItemId() string {
+	if x != nil {
+		if x.xxx_hidden_ItemId != nil {
+			return *x.xxx_hidden_ItemId
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *ShareProperties) SetContentType(v string) {
+	x.xxx_hidden_ContentType = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
+}
+
+func (x *ShareProperties) SetMethod(v string) {
+	x.xxx_hidden_Method = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+}
+
+func (x *ShareProperties) SetItemId(v string) {
+	x.xxx_hidden_ItemId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 3)
+}
+
+func (x *ShareProperties) HasContentType() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *ShareProperties) HasMethod() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *ShareProperties) HasItemId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *ShareProperties) ClearContentType() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_ContentType = nil
+}
+
+func (x *ShareProperties) ClearMethod() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Method = nil
+}
+
+func (x *ShareProperties) ClearItemId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_ItemId = nil
+}
+
 type ShareProperties_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
+	ContentType *string
+	Method      *string
+	ItemId      *string
 }
 
 func (b0 ShareProperties_builder) Build() *ShareProperties {
 	m0 := &ShareProperties{}
 	b, x := &b0, m0
 	_, _ = b, x
+	if b.ContentType != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
+		x.xxx_hidden_ContentType = b.ContentType
+	}
+	if b.Method != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
+		x.xxx_hidden_Method = b.Method
+	}
+	if b.ItemId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 3)
+		x.xxx_hidden_ItemId = b.ItemId
+	}
 	return m0
 }
 
@@ -67,8 +172,11 @@ var File_common_events_v1_social_events_proto protoreflect.FileDescriptor
 
 const file_common_events_v1_social_events_proto_rawDesc = "" +
 	"\n" +
-	"$common/events/v1/social_events.proto\x12\x10common.events.v1\x1a\x1ecommon/events/v1/options.proto\"\x1c\n" +
-	"\x0fShareProperties:\t\x82\xb5\x18\x05shareBTZHgithub.com/pug-sh/pug/internal/gen/proto/common/events/v1;commoneventsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
+	"$common/events/v1/social_events.proto\x12\x10common.events.v1\x1a\x1ecommon/events/v1/options.proto\"p\n" +
+	"\x0fShareProperties\x12!\n" +
+	"\fcontent_type\x18\x01 \x01(\tR\vcontentType\x12\x16\n" +
+	"\x06method\x18\x02 \x01(\tR\x06method\x12\x17\n" +
+	"\aitem_id\x18\x03 \x01(\tR\x06itemId:\t\x82\xb5\x18\x05shareBTZHgithub.com/pug-sh/pug/internal/gen/proto/common/events/v1;commoneventsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_common_events_v1_social_events_proto_msgTypes = make([]protoimpl.MessageInfo, 1)
 var file_common_events_v1_social_events_proto_goTypes = []any{
