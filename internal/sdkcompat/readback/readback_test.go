@@ -252,6 +252,13 @@ func TestCompareEventPromotedValues(t *testing.T) {
 			[]string{`auto_properties["$country"]: want String "FR"; stored String "US"`}},
 		{"a private-key location gone", true, props("$timezone", `{"stringValue":"Europe/Paris"}`), map[string]any{},
 			[]string{`auto_properties["$timezone"]: want String "Europe/Paris"; stored none`}},
+		// Ingest promotes $mobile only from a bool or a string it reads as one; any other value
+		// stays in auto_properties as sent.
+		{"a $mobile string 1, promoted", false, props("$mobile", `{"stringValue":"1"}`), map[string]any{"$mobile": "true"}, nil},
+		{"a $mobile string ingest reads as no bool, kept", false, props("$mobile", `{"stringValue":"yes"}`), map[string]any{"$mobile": "yes"}, nil},
+		{"a $mobile string ingest reads as no bool, made a bool", false, props("$mobile", `{"stringValue":"yes"}`), map[string]any{"$mobile": "true"},
+			[]string{`auto_properties["$mobile"]: want String "yes"; stored String "true"`}},
+		{"a $mobile Int, kept", false, props("$mobile", `{"intValue":"1"}`), map[string]any{"$mobile": int64(1)}, nil},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

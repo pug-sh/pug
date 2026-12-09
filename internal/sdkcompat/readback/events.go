@@ -195,7 +195,7 @@ func CompareEvent(ev expect.Event, row EventRow, shift time.Duration) []string {
 			continue
 		}
 		got, has := row.Auto[k]
-		if s, ok := columnString(auto[k]); ok && promoted[k] {
+		if s, ok := columnString(auto[k]); ok && promoted[k] && (k != autoprop.PropMobile || mobileBool(auto[k], s)) {
 			if p := comparePromoted(k, s, got, has); p != "" {
 				add("%s: %s", path, p)
 			}
@@ -234,6 +234,19 @@ func columnString(pv protoreflect.Message) (string, bool) {
 		return strconv.FormatBool(v.Bool()), true
 	}
 	return "", false
+}
+
+// mobileBool reports whether ingest promotes $mobile, sent as pv whose column string is s, to
+// its Bool column: from a bool, or a string parseBoolString in internal/core/clickhouse reads
+// as one. Any other value stays in auto_properties as sent.
+func mobileBool(pv protoreflect.Message, s string) bool {
+	switch pv.WhichOneof(pv.Descriptor().Oneofs().ByName("value")).Name() {
+	case "bool_value":
+		return true
+	case "string_value":
+		return s == "true" || s == "1" || s == "false" || s == "0" || s == ""
+	}
+	return false
 }
 
 // comparePromoted holds a promoted property, sent as the column string s, to what the read
