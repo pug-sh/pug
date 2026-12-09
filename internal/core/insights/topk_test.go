@@ -367,7 +367,7 @@ func TestBuildTopKQuery_UserDimension(t *testing.T) {
 		"i.project_id = e.project_id AND i.distinct_id = e.distinct_id",
 		"if(i.profile_id = '', e.distinct_id, i.profile_id) AS user_key",
 		"e.project_id = ?",
-		"e.occur_time >= ?",
+		"e.occur_time >= fromUnixTimestamp64Milli(toInt64(?), 'UTC')",
 		"AS sum_num", // per-user partial
 		"row_number() OVER (ORDER BY ifNull(sum_num, 0) DESC, user_key ASC) AS rn",
 		"if(rn <= ?, user_key, '$others') AS dim_value",

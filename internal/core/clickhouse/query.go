@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Condition is an opaque SQL fragment with its positional args.
@@ -40,22 +41,44 @@ func Neq(col string, val any) Condition {
 
 // Gte returns a condition: col >= ?
 func Gte(col string, val any) Condition {
-	return Condition{sql: col + " >= ?", args: []any{val}}
+	return compare(col, " >= ", val, true)
 }
 
 // Gt returns a condition: col > ?
 func Gt(col string, val any) Condition {
-	return Condition{sql: col + " > ?", args: []any{val}}
+	return compare(col, " > ", val, false)
 }
 
 // Lte returns a condition: col <= ?
 func Lte(col string, val any) Condition {
-	return Condition{sql: col + " <= ?", args: []any{val}}
+	return compare(col, " <= ", val, false)
 }
 
 // Lt returns a condition: col < ?
 func Lt(col string, val any) Condition {
-	return Condition{sql: col + " < ?", args: []any{val}}
+	return compare(col, " < ", val, true)
+}
+
+// milliTime is a time bound as epoch milliseconds, a DateTime64(3).
+const milliTime = "fromUnixTimestamp64Milli(toInt64(?), 'UTC')"
+
+// compare returns col op ?, binding a time.Time as epoch milliseconds. The
+// driver formats a time.Time as a whole-second DateTime, which moves each end
+// of a window to the second it falls in, and on a DateTime64 column lets
+// ClickHouse prune a part whose rows all sit in the last second before a < or
+// <= bound. Columns hold milliseconds, so a finer time is rounded to the
+// millisecond that keeps the comparison's meaning: up for >= and <, down for >
+// and <=.
+func compare(col, op string, val any, roundUp bool) Condition {
+	t, ok := val.(time.Time)
+	if !ok {
+		return Condition{sql: col + op + "?", args: []any{val}}
+	}
+	ms := t.UnixMilli()
+	if roundUp && t.After(time.UnixMilli(ms)) {
+		ms++
+	}
+	return Condition{sql: col + op + milliTime, args: []any{ms}}
 }
 
 // In returns a condition: col IN (?, ...). No vals matches nothing: a zero
@@ -260,7 +283,7 @@ func (q *Query) Limit(n int64) *Query {
 // Apply only to the outermost query. The Pug builder rejects SETTINGS on any
 // non-outermost query (CTE sub-query, UNION branch, or any future nesting form);
 // calling WithQueryCache on such a query causes the outer Build() to panic.
-// Repeated calls overwrite the previous TTL — the SETTINGS clause always contains
+// Repeated calls overwrite the previous TTL; the SETTINGS clause always contains
 // exactly one (use_query_cache, query_cache_ttl) pair.
 //
 // Panics if ttlSeconds is not positive.
@@ -287,7 +310,7 @@ func (q *Query) DisableTopKDynamicFiltering() *Query {
 // Use on queries whose GROUP BY or ORDER BY cardinality is data-dependent and
 // unbounded (e.g. grouping by an arbitrary property or by user), so a
 // high-cardinality dimension degrades to a slower spilling query instead of
-// failing at the memory limit. Apply only to the outermost query — same
+// failing at the memory limit. Apply only to the outermost query, same
 // SETTINGS placement rule as WithQueryCache.
 //
 // Panics if thresholdBytes is not positive (0 would silently disable spilling,
@@ -302,7 +325,7 @@ func (q *Query) WithSpillThreshold(thresholdBytes int) *Query {
 }
 
 // With adds a named CTE. The sub-query's args are emitted before the main query's args.
-// Panics if sub is nil — pass a non-nil *Query or guard with a nil check before calling.
+// Panics if sub is nil; pass a non-nil *Query or guard with a nil check before calling.
 //
 // The sub-query is held by reference; do not mutate it after passing it here. In
 // particular, calling sub.WithQueryCache(...) after With() will cause this query's
@@ -324,7 +347,7 @@ func (q *Query) Build() (string, []any, error) {
 	// CTEs
 	for i, c := range q.ctes {
 		if len(c.sub.settings) > 0 {
-			panic(fmt.Sprintf("clickhouse: cte %q: SETTINGS is only allowed on the outermost query — call WithQueryCache on the outer query, not the CTE sub-query", c.name))
+			panic(fmt.Sprintf("clickhouse: cte %q: SETTINGS is only allowed on the outermost query; call WithQueryCache on the outer query, not the CTE sub-query", c.name))
 		}
 		subSQL, subArgs, err := c.sub.Build()
 		if err != nil {
@@ -422,7 +445,7 @@ type UnionQuery struct {
 }
 
 // UnionAll creates a new UnionQuery from the given queries.
-// Panics if any query is nil — pass non-nil *Query values or guard with a nil check before calling.
+// Panics if any query is nil; pass non-nil *Query values or guard with a nil check before calling.
 //
 // Each query is held by reference; do not mutate one after passing it here. In particular,
 // calling q.WithQueryCache(...) on an inner query after UnionAll() will cause Build() to panic,
@@ -446,7 +469,7 @@ func (u *UnionQuery) OrderBy(exprs ...string) *UnionQuery {
 //
 // Apply only to the outermost UnionQuery. The Pug builder rejects SETTINGS on any
 // non-outermost query; calling WithQueryCache on a Query passed to UnionAll(...) causes
-// the outer Build() to panic. Repeated calls overwrite the previous TTL — the SETTINGS
+// the outer Build() to panic. Repeated calls overwrite the previous TTL; the SETTINGS
 // clause always contains exactly one (use_query_cache, query_cache_ttl) pair.
 //
 // Panics if ttlSeconds is not positive.
@@ -469,7 +492,7 @@ func (u *UnionQuery) Build() (string, []any, error) {
 	var args []any
 	for i, q := range u.queries {
 		if len(q.settings) > 0 {
-			panic(fmt.Sprintf("clickhouse: query %d: SETTINGS is only allowed on the outermost UnionQuery — call WithQueryCache on the UnionQuery, not the inner Query", i))
+			panic(fmt.Sprintf("clickhouse: query %d: SETTINGS is only allowed on the outermost UnionQuery; call WithQueryCache on the UnionQuery, not the inner Query", i))
 		}
 		sql, qArgs, err := q.Build()
 		if err != nil {
