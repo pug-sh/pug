@@ -437,3 +437,22 @@ func TestUnreadableCapture(t *testing.T) {
 		t.Errorf("a request that doesn't decode: err = %v", err)
 	}
 }
+
+// Only reading back the other events of a batch shows the count's refused event was the one
+// dropped. An erasure of their distinct ID keeps them from reading back, so nothing confirms it.
+func TestCountInferenceNeedsReadBack(t *testing.T) {
+	const counted = `{"accepted":2,"dropped":1,"droppedByReason":{"invalid_event":1}}`
+	o, err := expect.FromCapture(&capture.Capture{Exchanges: []capture.Exchange{
+		post(batchCreate, batch(3, 2), answer(counted)),
+		post(deleteDataSubject, `{"externalId":"run-u1"}`, answer(`{}`)),
+	}}, predating(t, "invalid_events"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantProblems(t, o.Problems, []string{"exchange 0 (POST " + batchCreate + "): the capture's protos predate invalid_events, " +
+		"so only the count shows the refused event (event 2) was dropped, and the erasure of run-u1 keeps the other events " +
+		"from reading back to confirm it"})
+	if len(o.Notes) != 0 {
+		t.Errorf("notes = %q, want none", o.Notes)
+	}
+}

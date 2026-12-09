@@ -136,7 +136,36 @@ func FromCapture(c *capture.Capture, r *protoset.Registry) (Outcome, error) {
 			profilesIn(a, func(id, externalID string) { rd.profiles[id] = externalID })
 		}
 	}
+	rd.confirm()
 	return rd.out, nil
+}
+
+// inference is a batch whose drops are taken to be its refused events' on their count alone.
+type inference struct {
+	where    string
+	exchange int
+	claim    string
+}
+
+// confirm settles each inference: only reading back the batch's other events shows the refused
+// events were the ones dropped, so one whose distinct ID an erasure takes, which no read-back
+// checks, leaves the count unconfirmed.
+func (rd *reader) confirm() {
+	erased := rd.out.ErasedIDs()
+	for _, inf := range rd.inferences {
+		id := ""
+		for _, e := range rd.out.Accepted {
+			if d := text(e.Msg, "distinct_id"); e.Exchange == inf.exchange && erased[d] {
+				id = d
+				break
+			}
+		}
+		if id != "" {
+			rd.out.Problems = append(rd.out.Problems, fmt.Sprintf("%s: %s, and the erasure of %s keeps the other events from reading back to confirm it", inf.where, inf.claim, id))
+			continue
+		}
+		rd.out.Notes = append(rd.out.Notes, fmt.Sprintf("%s: %s, and reading back the other events confirms it", inf.where, inf.claim))
+	}
 }
 
 // failure says why an answer failed.
@@ -149,18 +178,15 @@ func failure(resp capture.Response, code string) string {
 
 // reader holds what FromCapture has learned so far.
 type reader struct {
-	out      Outcome
-	exchange int
-	where    string            // the exchange, as problems name it
-	profiles map[string]string // profile ID to external ID, from every answer so far
+	out        Outcome
+	exchange   int
+	where      string            // the exchange, as problems name it
+	profiles   map[string]string // profile ID to external ID, from every answer so far
+	inferences []inference       // drops taken to be the refused events' on their count alone
 }
 
 func (rd *reader) problem(format string, args ...any) {
 	rd.out.Problems = append(rd.out.Problems, rd.where+": "+fmt.Sprintf(format, args...))
-}
-
-func (rd *reader) note(format string, args ...any) {
-	rd.out.Notes = append(rd.out.Notes, rd.where+": "+fmt.Sprintf(format, args...))
 }
 
 // batch accounts for every event of a BatchCreate. invalid_events names each event that broke a
@@ -171,9 +197,10 @@ func (rd *reader) note(format string, args ...any) {
 // An SDK whose protos predate invalid_events can't read the listing, so its answer only counts
 // the refusals. Those drops are taken to be the refused events' when they are exactly as many,
 // every one for invalid_event; any other event dropped in place of one is then an accepted event
-// that doesn't read back. Older protos predate the drop counts too, and read the answer as its
-// accepted count alone: every event it doesn't count was dropped, for no reason they can read, so
-// the drops are taken to be the refused events' when they are exactly as many.
+// that doesn't read back, so an erasure that keeps the batch's events from reading back leaves
+// the count unconfirmed (confirm). Older protos predate the drop counts too, and read the answer
+// as its accepted count alone: every event it doesn't count was dropped, for no reason they can
+// read, so the drops are taken to be the refused events' when they are exactly as many.
 func (rd *reader) batch(req, resp protoreflect.Message) {
 	events := messages(req, "events")
 	invalid := map[int][]string{}
@@ -201,13 +228,13 @@ func (rd *reader) batch(req, resp protoreflect.Message) {
 		rd.problem("the answer counts %d accepted and %d dropped of %d events", accepted, dropped, len(events))
 	} else if ks := unlistedMarked(marked, invalid); !listsInvalid(resp) && len(ks) > 0 &&
 		unlisted == len(ks) && (!countsDrops(resp) || dropsFor(resp, invalidReason) == unlisted) {
+		inf := inference{where: rd.where, exchange: rd.exchange}
 		if len(ks) == 1 {
-			rd.note("the capture's protos predate invalid_events, so only the count shows the refused event (event %d) was dropped, "+
-				"and reading back the other events confirms it", ks[0])
+			inf.claim = fmt.Sprintf("the capture's protos predate invalid_events, so only the count shows the refused event (event %d) was dropped", ks[0])
 		} else {
-			rd.note("the capture's protos predate invalid_events, so only the count shows the %d refused events (events %s) were dropped, "+
-				"and reading back the other events confirms it", len(ks), join(ks))
+			inf.claim = fmt.Sprintf("the capture's protos predate invalid_events, so only the count shows the %d refused events (events %s) were dropped", len(ks), join(ks))
 		}
+		rd.inferences = append(rd.inferences, inf)
 	} else {
 		if len(ks) > 0 {
 			// Unlisted, it was accepted, unless a drop the answer doesn't list took it.
