@@ -203,6 +203,17 @@ func TestBatchIdentify(t *testing.T) {
 	}
 }
 
+// props adds to m, or a new set for nil, the properties of field under keys.
+func props(m map[compare.Prop]bool, field string, keys ...string) map[compare.Prop]bool {
+	if m == nil {
+		m = map[compare.Prop]bool{}
+	}
+	for _, k := range keys {
+		m[compare.Prop{Field: field, Key: k}] = true
+	}
+	return m
+}
+
 func set(keys ...string) map[string]bool {
 	m := map[string]bool{}
 	for _, k := range keys {
@@ -213,12 +224,15 @@ func set(keys ...string) map[string]bool {
 
 func TestReads(t *testing.T) {
 	run := compare.Run{
-		ID:           "run7f3a",
-		Sent:         set("e1", "$pageview", "u1", "run7f3a-profile-1", "pro", "2026-12-07T10:00:00Z", "candidate-p1"),
-		PropertyKeys: set("sdkcheck_run", "plan", "seats", "at", "label", "viewed"),
-		Shift:        49 * time.Hour,
-		Shifted:      instants(t, "2026-12-07T10:00:00.123Z", "2026-12-07T10:00:00Z"),
-		Swap:         map[string]string{"hosted-p1": "candidate-p1"},
+		ID:   "run7f3a",
+		Sent: set("e1", "$pageview", "u1", "run7f3a-profile-1", "pro", "2026-12-07T10:00:00Z", "candidate-p1"),
+		PropertyKeys: props(props(nil, "custom_properties", "sdkcheck_run", "plan", "seats", "at", "label", "viewed"),
+			compare.Traits, "plan", "viewed", "$city"),
+		Shift: 49 * time.Hour,
+		Shifted: map[compare.Prop]map[int64]bool{
+			{Field: "custom_properties", Key: "at"}: instants(t, "2026-12-07T10:00:00.123Z", "2026-12-07T10:00:00Z"),
+		},
+		Swap: map[string]string{"hosted-p1": "candidate-p1"},
 	}
 	other := `{"eventId":"o1","kind":"$pageview","customProperties":{"sdkcheck_run":"run0000"}}`
 	event := func(custom string) string {
@@ -288,6 +302,26 @@ func TestReads(t *testing.T) {
 		{name: "a value the replay swapped, as hosted minted it", path: explorer,
 			hosted: events(event(`,"viewed":"hosted-p1"`)), got: events(event(`,"viewed":"hosted-p1"`)),
 			fails: `hosted answered events[0] with custom_properties["sdkcheck_run"]="run7f3a", custom_properties["viewed"]="hosted-p1"`},
+		// The run sent a Timestamp at this instant, but under another property.
+		{name: "a string at an instant moved under another property, moved", path: explorer,
+			hosted: events(event(`,"label":"2026-12-07T10:00:00.123Z"`)), got: events(event(`,"label":"2026-12-09T11:00:00.123Z"`)),
+			fails: `hosted answered events[0].custom_properties["label"] "2026-12-07T10:00:00.123Z"; the candidate answered "2026-12-09T11:00:00.123Z"`},
+		{name: "a string the run sent at an instant moved under another property names no item moved", path: explorer,
+			hosted: events(event(`,"label":"2026-12-07T10:00:00Z"`)), got: events(event(`,"label":"2026-12-09T11:00:00Z"`)),
+			fails: `hosted answered events[0] with custom_properties["label"]="2026-12-07T10:00:00Z"`},
+		// The run sent $city as a trait, never as an event's: the event's is the server's.
+		{name: "an event's server property under a key the run sent as a trait", path: explorer,
+			hosted: events(`{"eventId":"e1","autoProperties":{"$city":"Lyon"},"customProperties":{"sdkcheck_run":"run7f3a"}}`),
+			got:    events(`{"eventId":"e1","autoProperties":{"$city":"Paris"},"customProperties":{"sdkcheck_run":"run7f3a"}}`)},
+		{name: "a trait under a key an event's server property shares, changed", path: getProfile,
+			hosted: profile(`,"properties":{"$city":"Lyon"}`), got: profile(`,"properties":{"$city":"Paris"}`),
+			fails: `hosted answered profile.properties["$city"] "Lyon"; the candidate answered "Paris"`},
+		// An identify sends traits as a Struct, which the replay sends as captured.
+		{name: "a trait holding a value the replay swapped elsewhere, as sent", path: getProfile,
+			hosted: profile(`,"properties":{"viewed":"hosted-p1"}`), got: profile(`,"properties":{"viewed":"hosted-p1"}`)},
+		{name: "a trait holding a value the replay swapped elsewhere, swapped", path: getProfile,
+			hosted: profile(`,"properties":{"viewed":"hosted-p1"}`), got: profile(`,"properties":{"viewed":"candidate-p1"}`),
+			fails: `hosted answered profile.properties["viewed"] "hosted-p1"; the candidate answered "candidate-p1"`},
 		// The run sent this instant as a string alone, which the replay sends again unmoved.
 		{name: "a string the run sent, moved as a timestamp would be", path: explorer,
 			hosted: events(event(`,"label":"2026-12-07T11:00:00Z"`)), got: events(event(`,"label":"2026-12-09T12:00:00Z"`)),

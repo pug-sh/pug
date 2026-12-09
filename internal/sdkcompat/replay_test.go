@@ -95,7 +95,7 @@ func replayCapture(t *testing.T, st *stack, dir string) ([]string, error) {
 		ID:           c.RunID,
 		Sent:         map[string]bool{},
 		PropertyKeys: propertyKeys(out),
-		Shifted:      map[int64]bool{},
+		Shifted:      map[compare.Prop]map[int64]bool{},
 		Swap:         r.swap,
 		Shift:        patch.ShiftFor(c.CapturedAt, time.Now()),
 	}
@@ -332,11 +332,13 @@ func (r *replay) problem(p string) {
 	r.problems = append(r.problems, fmt.Sprintf("%s %s, %s\n  https://compat.pugs.dev/#%s", r.c.SDK, r.c.Version, p, r.c.SDK))
 }
 
-// propertyKeys is every key the capture's accepted events set as a property and its identifies
-// set as a trait, but an auto-property the server sets whatever was sent (readback.ServerOwned).
-// A read answers each as a Struct entry, which compare holds to hosted's.
-func propertyKeys(o expect.Outcome) map[string]bool {
-	keys := map[string]bool{}
+// propertyKeys is every property the capture's accepted events set and its identifies set as a
+// trait, in the field a read answers it in. An auto-property the server sets on a public-key
+// event whatever was sent (readback.ServerOwned) is left out for every event: the read can't tell
+// one event from another by key, and the read-back checks a private-key event's own in the
+// stores. compare holds each to hosted's answer.
+func propertyKeys(o expect.Outcome) map[compare.Prop]bool {
+	keys := map[compare.Prop]bool{}
 	for _, e := range o.Accepted {
 		for _, name := range []protoreflect.Name{"auto_properties", "custom_properties"} {
 			fd := e.Msg.Descriptor().Fields().ByName(name)
@@ -344,8 +346,8 @@ func propertyKeys(o expect.Outcome) map[string]bool {
 				continue
 			}
 			e.Msg.Get(fd).Map().Range(func(k protoreflect.MapKey, _ protoreflect.Value) bool {
-				if name == "custom_properties" || !readback.ServerOwned(k.String(), e.Private) {
-					keys[k.String()] = true
+				if name == "custom_properties" || !readback.ServerOwned(k.String(), false) {
+					keys[compare.Prop{Field: string(name), Key: k.String()}] = true
 				}
 				return true
 			})
@@ -353,7 +355,7 @@ func propertyKeys(o expect.Outcome) map[string]bool {
 	}
 	for _, id := range o.Identified {
 		for k := range id.Traits.GetFields() {
-			keys[k] = true
+			keys[compare.Prop{Field: compare.Traits, Key: k}] = true
 		}
 	}
 	return keys
@@ -445,8 +447,8 @@ func TestReplaySendsAsCaptured(t *testing.T) {
 	}
 }
 
-// A read holds only the properties the server keeps as sent: not the geo it sets from the
-// client address on a public-key event, though the SDK sent it, nor the crawler properties.
+// A read holds only the properties the server keeps as sent, each where it was sent: not the geo
+// it sets from the client address on a public-key event, though the SDK sent it.
 func TestPropertyKeys(t *testing.T) {
 	event := func(private bool, auto string) expect.Event {
 		t.Helper()
@@ -462,59 +464,105 @@ func TestPropertyKeys(t *testing.T) {
 		Accepted:   []expect.Event{event(false, auto), event(true, `"$timezone":{"stringValue":"Europe/Paris"},"$ip":{"stringValue":"10.0.0.1"}`)},
 		Identified: []expect.Identify{{Traits: &structpb.Struct{Fields: map[string]*structpb.Value{"$city": structpb.NewStringValue("Paris")}}}},
 	})
-	// $country is a custom property too, and $city a trait: both are kept as sent.
-	want := map[string]bool{"$country": true, "$city": true, "$browser": true, "$timezone": true, "plan": true}
+	// $country is a custom property too, and $city a trait: both are held, where they were sent.
+	// A private-key event's own geo is left to the read-back, since a read can't tell its events
+	// from public-key ones by key.
+	want := map[compare.Prop]bool{
+		{Field: "auto_properties", Key: "$browser"}: true, {Field: "custom_properties", Key: "$country"}: true,
+		{Field: "custom_properties", Key: "plan"}: true, {Field: compare.Traits, Key: "$city"}: true,
+	}
 	if !maps.Equal(got, want) {
-		t.Errorf("propertyKeys = %v, want %v", slices.Sorted(maps.Keys(got)), slices.Sorted(maps.Keys(want)))
+		t.Errorf("propertyKeys = %v, want %v", got, want)
 	}
 }
 
-// addInstants adds to shifted the instant, in Unix milliseconds, of every Timestamp m holds.
-func addInstants(shifted map[int64]bool, m protoreflect.Message) {
-	if m.Descriptor().FullName() == "google.protobuf.Timestamp" {
-		fields := m.Descriptor().Fields()
-		secs, nanos := m.Get(fields.ByNumber(1)).Int(), m.Get(fields.ByNumber(2)).Int()
-		shifted[time.Unix(secs, nanos).UnixMilli()] = true
-		return
-	}
+// addInstants adds to shifted, for each event property m holds, the instant, in Unix milliseconds,
+// of every Timestamp under it. A Timestamp outside a property, such as occur_time, is in no Struct
+// a read answers.
+func addInstants(shifted map[compare.Prop]map[int64]bool, m protoreflect.Message) {
 	m.Range(func(fd protoreflect.FieldDescriptor, v protoreflect.Value) bool {
 		switch {
-		case fd.IsMap() && fd.MapValue().Message() != nil:
-			v.Map().Range(func(_ protoreflect.MapKey, mv protoreflect.Value) bool {
-				addInstants(shifted, mv.Message())
+		case fd.IsMap() && fd.MapValue().Message() != nil && (fd.Name() == "auto_properties" || fd.Name() == "custom_properties"):
+			v.Map().Range(func(k protoreflect.MapKey, mv protoreflect.Value) bool {
+				p := compare.Prop{Field: string(fd.Name()), Key: k.String()}
+				eachTimestamp(mv.Message(), func(ms int64) {
+					if shifted[p] == nil {
+						shifted[p] = map[int64]bool{}
+					}
+					shifted[p][ms] = true
+				})
 				return true
 			})
-		case fd.IsList() && fd.Message() != nil:
-			for i := range v.List().Len() {
-				addInstants(shifted, v.List().Get(i).Message())
-			}
-		case !fd.IsMap() && !fd.IsList() && fd.Message() != nil:
-			addInstants(shifted, v.Message())
+		default:
+			eachMessage(fd, v, func(sub protoreflect.Message) { addInstants(shifted, sub) })
 		}
 		return true
 	})
 }
 
-// Every Timestamp a request holds is one the replay moves: a field's, and a property's in a map
-// or in a list of events.
+// eachTimestamp calls f with the instant, in Unix milliseconds, of every Timestamp m holds.
+func eachTimestamp(m protoreflect.Message, f func(int64)) {
+	if m.Descriptor().FullName() == "google.protobuf.Timestamp" {
+		fields := m.Descriptor().Fields()
+		f(time.Unix(m.Get(fields.ByNumber(1)).Int(), m.Get(fields.ByNumber(2)).Int()).UnixMilli())
+		return
+	}
+	m.Range(func(fd protoreflect.FieldDescriptor, v protoreflect.Value) bool {
+		eachMessage(fd, v, func(sub protoreflect.Message) { eachTimestamp(sub, f) })
+		return true
+	})
+}
+
+// eachMessage calls f with each message v, a value of field fd, holds directly: itself, a list's
+// items or a map's values.
+func eachMessage(fd protoreflect.FieldDescriptor, v protoreflect.Value, f func(protoreflect.Message)) {
+	switch {
+	case fd.IsMap():
+		if fd.MapValue().Message() != nil {
+			v.Map().Range(func(_ protoreflect.MapKey, mv protoreflect.Value) bool {
+				f(mv.Message())
+				return true
+			})
+		}
+	case fd.IsList():
+		if fd.Message() != nil {
+			for i := range v.List().Len() {
+				f(v.List().Get(i).Message())
+			}
+		}
+	case fd.Message() != nil:
+		f(v.Message())
+	}
+}
+
+// The replay moves every Timestamp a request holds; a read answers those under an event property
+// as strings, each property its own.
 func TestAddInstants(t *testing.T) {
 	m := dynamicpb.NewMessage((&eventsv1.BatchCreateRequest{}).ProtoReflect().Descriptor())
 	if err := protojson.Unmarshal([]byte(`{"events":[`+
-		`{"occurTime":"2026-12-07T10:00:00.123456Z","customProperties":{"at":{"timestampValue":"2026-12-01T00:00:00Z"},"label":{"stringValue":"2026-12-02T00:00:00Z"}}},`+
-		`{"occurTime":"2026-12-07T11:00:00Z"}]}`), m); err != nil {
+		`{"occurTime":"2026-12-07T10:00:00.123456Z","customProperties":{"at":{"timestampValue":"2026-12-01T00:00:00.123456Z"},"label":{"stringValue":"2026-12-02T00:00:00Z"}},`+
+		`"autoProperties":{"$seen":{"timestampValue":"2026-12-03T00:00:00Z"}}},`+
+		`{"occurTime":"2026-12-07T11:00:00Z","customProperties":{"at":{"timestampValue":"2026-12-05T00:00:00Z"}}}]}`), m); err != nil {
 		t.Fatal(err)
 	}
-	got := map[int64]bool{}
+	got := map[compare.Prop]map[int64]bool{}
 	addInstants(got, m)
-	want := map[int64]bool{}
-	for _, v := range []string{"2026-12-07T10:00:00.123Z", "2026-12-01T00:00:00Z", "2026-12-07T11:00:00Z"} {
-		at, err := time.Parse(time.RFC3339Nano, v)
-		if err != nil {
-			t.Fatal(err)
+	ms := func(vs ...string) map[int64]bool {
+		out := map[int64]bool{}
+		for _, v := range vs {
+			at, err := time.Parse(time.RFC3339Nano, v)
+			if err != nil {
+				t.Fatal(err)
+			}
+			out[at.UnixMilli()] = true
 		}
-		want[at.UnixMilli()] = true
+		return out
 	}
-	if !maps.Equal(got, want) {
+	want := map[compare.Prop]map[int64]bool{
+		{Field: "custom_properties", Key: "at"}:  ms("2026-12-01T00:00:00.123Z", "2026-12-05T00:00:00Z"),
+		{Field: "auto_properties", Key: "$seen"}: ms("2026-12-03T00:00:00Z"),
+	}
+	if !maps.EqualFunc(got, want, maps.Equal) {
 		t.Errorf("addInstants = %v, want %v", got, want)
 	}
 }

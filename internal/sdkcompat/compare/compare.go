@@ -67,15 +67,26 @@ type Run struct {
 	// as it sent them: a value a server minted is the candidate's, so the captured one in
 	// hosted's answer never passes for something the run wrote.
 	Sent         map[string]bool
-	PropertyKeys map[string]bool // the keys sent in event properties and identify traits
-	Shift        time.Duration   // how far the replay moved every Timestamp it sent
-	// Shifted holds, in Unix milliseconds, the instant of every Timestamp the replay moved, as
-	// the capture sent it. Only a string a read answers at one of them may come back moved.
-	Shifted map[int64]bool
+	PropertyKeys map[Prop]bool // the properties events and identifies sent that a read holds as sent
+	Shift        time.Duration // how far the replay moved every Timestamp it sent
+	// Shifted holds, for each property sent as a Timestamp, the instants, in Unix milliseconds,
+	// of the Timestamps the replay moved under it, as the capture sent them. Only a string a read
+	// answers under that property at one of them may come back moved.
+	Shifted map[Prop]map[int64]bool
 	// Swap maps each value hosted minted that the replay sent back to the candidate's in its
-	// place, so hosted's answer reads as the candidate's should.
+	// place, so hosted's answer reads as the candidate's should. It holds outside a Struct and in
+	// an event's properties, which the replay patched, never in a profile's traits, which an
+	// identify sends as a Struct and the replay as captured.
 	Swap map[string]string
 }
+
+// Prop names a property as a read answers it: the Struct field it sits in and its key. An
+// event's properties sit in auto_properties and custom_properties, as the event sent them, and
+// a profile's traits in properties.
+type Prop struct{ Field, Key string }
+
+// Traits is the Struct field a read answers a profile's traits in.
+const Traits = "properties"
 
 const (
 	batchCreate   = "/sdk.events.v1.EventsService/BatchCreate"

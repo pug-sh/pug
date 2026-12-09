@@ -181,21 +181,31 @@ func (c *checker) scalars(fd protoreflect.FieldDescriptor, hl, gl protoreflect.L
 	}
 }
 
-// structs compares a Struct's entries under the keys the run sent; the other entries are the
-// server's. g is nil when the candidate's answer lacks the Struct.
+// structs compares a Struct's entries under the properties the run sent in that field; the
+// other entries are the server's. g is nil when the candidate's answer lacks the Struct.
 func (c *checker) structs(h, g protoreflect.Message, path string) {
 	hf, gf := structFields(h), structFields(g)
+	field := fieldOf(path)
 	for _, k := range slices.Sorted(maps.Keys(hf)) {
-		if c.run.PropertyKeys[k] {
+		if p := (Prop{field, k}); c.run.PropertyKeys[p] {
 			gv, ok := gf[k]
-			c.value(path+bracket(k), hf[k], gv, ok)
+			c.value(path+bracket(k), p, hf[k], gv, ok)
 		}
 	}
 }
 
+// fieldOf is the field a path ends in: the Struct field of a path to a Struct.
+func fieldOf(path string) string {
+	f := path[strings.LastIndexByte(path, '.')+1:]
+	if i := strings.IndexByte(f, '['); i >= 0 {
+		f = f[:i]
+	}
+	return f
+}
+
 // value compares a google.protobuf.Value: it must come back with its kind and value, and a
 // timestamp moved by the replay's shift.
-func (c *checker) value(path string, h, g protoreflect.Message, ok bool) {
+func (c *checker) value(path string, p Prop, h, g protoreflect.Message, ok bool) {
 	if !ok {
 		c.problemf("hosted answered %s %s; the candidate answered none", path, jsonOf(h))
 		return
@@ -210,19 +220,19 @@ func (c *checker) value(path string, h, g protoreflect.Message, ok bool) {
 		case "bool_value":
 			differ = hv.Bool() != gv.Bool()
 		case "string_value":
-			differ = !c.run.sameString(c.run.swapped(hv.String()), gv.String())
+			differ = !c.run.sameString(p, c.run.swappedIn(p, hv.String()), gv.String())
 		case "struct_value":
 			hs, gs := structFields(hv.Message()), structFields(gv.Message())
 			for _, k := range slices.Sorted(maps.Keys(hs)) {
 				gk, ok := gs[k]
-				c.value(path+bracket(k), hs[k], gk, ok)
+				c.value(path+bracket(k), p, hs[k], gk, ok)
 			}
 			return
 		case "list_value":
 			hl, gl := listValues(hv.Message()), listValues(gv.Message())
 			if differ = len(hl) != len(gl); !differ {
 				for i := range hl {
-					c.value(path+"["+strconv.Itoa(i)+"]", hl[i], gl[i], true)
+					c.value(path+"["+strconv.Itoa(i)+"]", p, hl[i], gl[i], true)
 				}
 				return
 			}
@@ -235,14 +245,14 @@ func (c *checker) value(path string, h, g protoreflect.Message, ok bool) {
 
 // sameString reports whether a Struct's string came back as hosted answered it or, for a
 // timestamp the replay moved, moved by its shift, to the millisecond: the read API answers a
-// Timestamp property as an RFC 3339 string. A string the run sent as one is sent again unmoved,
-// and must come back equal, unless the run also sent a Timestamp at that instant.
-func (r Run) sameString(h, g string) bool {
+// Timestamp property as an RFC 3339 string. A string sent under property p is sent again
+// unmoved, and must come back equal, unless the run also sent a Timestamp at that instant under p.
+func (r Run) sameString(p Prop, h, g string) bool {
 	if h == g {
 		return true
 	}
 	ht, err := time.Parse(time.RFC3339Nano, h)
-	if err != nil || !r.Shifted[ht.UnixMilli()] {
+	if err != nil || !r.Shifted[p][ht.UnixMilli()] {
 		return false
 	}
 	gt, err := time.Parse(time.RFC3339Nano, g)
@@ -257,7 +267,7 @@ func (r Run) sameString(h, g string) bool {
 type leaf struct {
 	path, value string
 	inStruct    bool
-	prop        string // the Struct key a string inside a Struct sits under, at the top
+	prop        Prop // the property a string inside a Struct sits under: its field and top key
 }
 
 // written reports whether a string is one the run wrote: one with the run ID in it, or one a
@@ -267,7 +277,7 @@ func (c *checker) written(l leaf) bool {
 	if l.value == "" || (l.inStruct && !c.run.PropertyKeys[l.prop]) {
 		return false
 	}
-	s := c.run.swapped(l.value)
+	s := c.run.swappedIn(l.prop, l.value)
 	return c.hasRunID(s) || c.run.Sent[s]
 }
 
@@ -312,8 +322,8 @@ func leaves(m protoreflect.Message) map[string]string {
 func holds(have map[string]string, want map[string]leaf, run Run) bool {
 	for p, l := range want {
 		got, ok := have[p]
-		v := run.swapped(l.value)
-		if !ok || got != v && (!l.inStruct || !run.sameString(v, got)) {
+		v := run.swappedIn(l.prop, l.value)
+		if !ok || got != v && (!l.inStruct || !run.sameString(l.prop, v, got)) {
 			return false
 		}
 	}
@@ -337,7 +347,7 @@ func describe(key map[string]leaf) string {
 // walk calls f with each non-empty string in m, fields in number order and keys sorted.
 func walk(m protoreflect.Message, path string, f func(leaf)) {
 	if m.Descriptor().FullName() == structName {
-		walkStruct(m, path, "", false, f)
+		walkStruct(m, path, Prop{Field: fieldOf(path)}, false, f)
 		return
 	}
 	fields := m.Descriptor().Fields()
@@ -376,18 +386,18 @@ func walkField(fd protoreflect.FieldDescriptor, v protoreflect.Value, path strin
 
 // walkStruct walks a Struct's entries; at the top, each entry's key is the prop its strings
 // sit under.
-func walkStruct(s protoreflect.Message, path, prop string, nested bool, f func(leaf)) {
+func walkStruct(s protoreflect.Message, path string, prop Prop, nested bool, f func(leaf)) {
 	fields := structFields(s)
 	for _, k := range slices.Sorted(maps.Keys(fields)) {
 		p := prop
 		if !nested {
-			p = k
+			p.Key = k
 		}
 		walkValue(fields[k], path+bracket(k), p, f)
 	}
 }
 
-func walkValue(v protoreflect.Message, path, prop string, f func(leaf)) {
+func walkValue(v protoreflect.Message, path string, prop Prop, f func(leaf)) {
 	kind, val := kindOf(v)
 	switch kind {
 	case "string_value":
@@ -485,4 +495,13 @@ func (r Run) swapped(s string) string {
 		return c
 	}
 	return s
+}
+
+// swappedIn is swapped for a string under property p, the zero Prop outside a Struct: a profile's
+// trait went as captured, so it is itself.
+func (r Run) swappedIn(p Prop, s string) string {
+	if p.Field == Traits {
+		return s
+	}
+	return r.swapped(s)
 }
