@@ -171,7 +171,9 @@ func (rd *reader) note(format string, args ...any) {
 // An SDK whose protos predate invalid_events can't read the listing, so its answer only counts
 // the refusals. Those drops are taken to be the refused events' when they are exactly as many,
 // every one for invalid_event; any other event dropped in place of one is then an accepted event
-// that doesn't read back.
+// that doesn't read back. Older protos predate the drop counts too, and read the answer as its
+// accepted count alone: every event it doesn't count was dropped, for no reason they can read, so
+// the drops are taken to be the refused events' when they are exactly as many.
 func (rd *reader) batch(req, resp protoreflect.Message) {
 	events := messages(req, "events")
 	invalid := map[int][]string{}
@@ -191,11 +193,14 @@ func (rd *reader) batch(req, resp protoreflect.Message) {
 		}
 	}
 	accepted, dropped := number(resp, "accepted"), number(resp, "dropped")
+	if !countsDrops(resp) {
+		dropped = max(len(events)-accepted, 0)
+	}
 	unlisted := dropped - len(invalid)
 	if unlisted < 0 || accepted+dropped != len(events) {
 		rd.problem("the answer counts %d accepted and %d dropped of %d events", accepted, dropped, len(events))
 	} else if ks := unlistedMarked(marked, invalid); !listsInvalid(resp) && len(ks) > 0 &&
-		unlisted == len(ks) && dropsFor(resp, invalidReason) == unlisted {
+		unlisted == len(ks) && (!countsDrops(resp) || dropsFor(resp, invalidReason) == unlisted) {
 		if len(ks) == 1 {
 			rd.note("the capture's protos predate invalid_events, so only the count shows the refused event (event %d) was dropped, "+
 				"and reading back the other events confirms it", ks[0])
@@ -312,6 +317,12 @@ func listsInvalid(resp protoreflect.Message) bool {
 	return resp.Descriptor().Fields().ByName("invalid_events") != nil
 }
 
+// countsDrops reports whether resp's descriptor has dropped, with dropped_by_reason, added beside
+// it. SDKs vendored BatchCreateResponse with accepted alone until then (sdk-flutter before 0.0.6).
+func countsDrops(resp protoreflect.Message) bool {
+	return resp.Descriptor().Fields().ByName("dropped") != nil
+}
+
 // dropsFor is the count dropped_by_reason gives reason.
 func dropsFor(resp protoreflect.Message, reason string) int {
 	fd := resp.Descriptor().Fields().ByName("dropped_by_reason")
@@ -328,7 +339,10 @@ func dropsFor(resp protoreflect.Message, reason string) int {
 // reasons renders dropped_by_reason as sorted reason=count pairs.
 func reasons(resp protoreflect.Message) string {
 	fd := resp.Descriptor().Fields().ByName("dropped_by_reason")
-	if fd == nil || !fd.IsMap() {
+	if fd == nil {
+		return "the capture's protos predate it"
+	}
+	if !fd.IsMap() {
 		return "none"
 	}
 	var out []string
