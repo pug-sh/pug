@@ -120,19 +120,19 @@ func TestProtoPreservesUntouchedBytes(t *testing.T) {
 
 func TestProtoShiftsEveryTimestamp(t *testing.T) {
 	const occur, at = int64(1_796_687_999), int64(1_796_637_600) // 2026-12-07T23:59:59Z, 10:00:00Z
-	build := func(occurSec, atSec int64) []byte {
+	build := func(occurSec, atSec, halfSec int64) []byte {
 		var b []byte
 		b = msg(b, 6, timestamp(occurSec, 123000000))
 		b = msg(b, 3, entry("at", msg(nil, 5, timestamp(atSec, 5))))
-		b = msg(b, 3, entry("took", msg(nil, 6, timestamp(7, 9)))) // a Duration: untouched
-		b = msg(b, 3, entry("half", msg(nil, 5, timestamp(0, 500))))
+		b = msg(b, 3, entry("took", msg(nil, 6, timestamp(7, 9))))         // a Duration: untouched
+		b = msg(b, 3, entry("half", msg(nil, 5, timestamp(halfSec, 500)))) // seconds 0: field 1 omitted
 		return b
 	}
-	got, err := patch.Proto(build(occur, at), eventMD, shift49h)
+	got, err := patch.Proto(build(occur, at, 0), eventMD, shift49h)
 	if err != nil {
 		t.Fatalf("Proto: %v", err)
 	}
-	if want := build(occur+shift49hInSec, at+shift49hInSec); !bytes.Equal(got, want) {
+	if want := build(occur+shift49hInSec, at+shift49hInSec, shift49hInSec); !bytes.Equal(got, want) {
 		t.Errorf("Proto:\n got %x\nwant %x", got, want)
 	}
 }

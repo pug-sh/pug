@@ -78,7 +78,7 @@ func walk(b []byte, md protoreflect.MessageDescriptor, p Patches) ([]byte, bool,
 }
 
 // shiftTimestamp adds the shift's whole seconds to a Timestamp's seconds, field 1. A Timestamp
-// without field 1 stays as it is.
+// without field 1 has zero seconds, which protobuf omits, so it gains a field 1 of the shift.
 func shiftTimestamp(b []byte, shift time.Duration) ([]byte, bool, error) {
 	secs := int64(shift / time.Second)
 	if secs == 0 {
@@ -101,7 +101,10 @@ func shiftTimestamp(b []byte, shift time.Duration) ([]byte, bool, error) {
 		out = protowire.AppendVarint(out, uint64(int64(v)+secs))
 		changed = true
 	}
-	return out, changed, nil
+	if !changed {
+		out = append(protowire.AppendVarint(protowire.AppendTag(nil, 1, protowire.VarintType), uint64(secs)), out...)
+	}
+	return out, true, nil
 }
 
 // consumeField splits the first field off b: its number and wire type, the length of its tag,
