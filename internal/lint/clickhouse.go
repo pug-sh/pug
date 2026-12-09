@@ -21,6 +21,7 @@ var tenantTables = map[string]bool{
 	"event_names":                   true,
 	"distinct_id_activity_states":   true,
 	"dashboard_event_rollup_daily":  true,
+	"dashboard_event_rollup_30m":    true,
 	"property_keys":                 true,
 	"property_keys_event_monthly":   true,
 	"property_keys_profile_current": true,
@@ -62,7 +63,7 @@ type queryScopes struct {
 	conds   map[types.Object]bool // locals holding a project_id condition
 	scoped  map[any]bool
 	cteName map[any]map[string]bool // CTE names a query mounts
-	mounted map[any]any             // sub-query -> the query that mounts it
+	mounted map[any]any             // from a sub-query to the query that mounts it
 	froms   []fromSite
 }
 

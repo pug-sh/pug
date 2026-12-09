@@ -98,7 +98,7 @@ func TestCookielessExclusion_RollupBuilders(t *testing.T) {
 		spec := rollupTrendsSpec(uu, "page_view", "")
 		spec.SetIncludeCookieless(true)
 		req := rollupDayReq(spec)
-		q, usedRollup, err := trendsQueryForExecution(req, "proj_123", time.Now())
+		q, usedRollup, err := trendsQueryForExecution(req, "proj_123", time.Now(), useDailyRollup)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -112,7 +112,7 @@ func TestCookielessExclusion_RollupBuilders(t *testing.T) {
 
 	t.Run("exclusion_keeps_fast_path", func(t *testing.T) {
 		req := rollupDayReq(rollupTrendsSpec(uu, "page_view", ""))
-		_, usedRollup, err := trendsQueryForExecution(req, "proj_123", time.Now())
+		_, usedRollup, err := trendsQueryForExecution(req, "proj_123", time.Now(), useDailyRollup)
 		if err != nil {
 			t.Fatal(err)
 		}

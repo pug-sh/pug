@@ -49,11 +49,15 @@ func ExecuteQuery(
 		return nil, &InvalidQueryError{Message: err.Error(), err: err}
 	}
 
+	if executor.rollup == use30mRollup {
+		req = normalizeInclusiveEnd(req)
+	}
+
 	resp := &insightsv1.QueryResponse{}
 
 	switch req.GetSpec().GetInsightType() {
 	case insightsv1.InsightType_INSIGHT_TYPE_TRENDS:
-		q, usedRollup, err := trendsQueryForExecution(req, projectID, now)
+		q, usedRollup, err := trendsQueryForExecution(req, projectID, now, executor.rollup)
 		if err != nil {
 			return nil, buildQueryError(ctx, projectID, "trends", usedRollup, err)
 		}
@@ -78,7 +82,7 @@ func ExecuteQuery(
 		resp.SetTrends(insightsv1.TrendsResult_builder{Series: series}.Build())
 
 	case insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION:
-		q, usedRollup, err := segmentationQueryForExecution(req, projectID, now)
+		q, usedRollup, err := segmentationQueryForExecution(req, projectID, now, executor.rollup)
 		if err != nil {
 			return nil, buildQueryError(ctx, projectID, "segmentation", usedRollup, err)
 		}
@@ -202,7 +206,7 @@ func ExecuteQuery(
 		if isMap {
 			topKReq, insight = topKRequestForMap(req), "map"
 		}
-		q, usedRollup, err := topKQueryForExecution(topKReq, projectID, now)
+		q, usedRollup, err := topKQueryForExecution(topKReq, projectID, now, executor.rollup)
 		if err != nil {
 			return nil, buildQueryError(ctx, projectID, insight, usedRollup, err)
 		}

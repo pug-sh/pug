@@ -98,14 +98,30 @@ func recordQueryError(ctx context.Context, msg, projectID, sql string, argCount 
 // Executor runs pre-built ClickHouse queries and scans the results.
 type Executor struct {
 	ch driver.Conn
+	// rollup says which event rollup ExecuteQuery may serve from.
+	rollup rollupChoice
+}
+
+// ExecutorOption configures an Executor.
+type ExecutorOption func(*Executor)
+
+// WithRollup30m serves every rollup-eligible query from the 30-minute table, and
+// none from the daily one, when on. The server turns it on when
+// PUG_ROLLUP_30M_ENABLED is on and Rollup30mBuilt finds the rebuild's MV.
+func WithRollup30m(on bool) ExecutorOption {
+	return func(e *Executor) { e.rollup = rollupChoice(on) }
 }
 
 // NewExecutor creates an Executor backed by the given ClickHouse connection.
-func NewExecutor(ch driver.Conn) *Executor {
+func NewExecutor(ch driver.Conn, opts ...ExecutorOption) *Executor {
 	if ch == nil {
 		panic("insights: ch is nil")
 	}
-	return &Executor{ch: ch}
+	e := &Executor{ch: ch}
+	for _, opt := range opts {
+		opt(e)
+	}
+	return e
 }
 
 // QueryTrends executes a trends query and returns rows of (time, event_kind, [breakdown_0..N], value).

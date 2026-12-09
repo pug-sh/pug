@@ -66,6 +66,7 @@ Every table leads its sort key with `project_id`.
 | `profile_aliases` | identity links | delete |
 | `distinct_id_activity_states` | per-person activity, anonymous people included | delete |
 | `dashboard_event_rollup_daily` | daily rollup | delete |
+| `dashboard_event_rollup_30m` | 30-minute UTC rollup | delete |
 | `event_names` | event names seen | delete |
 | `property_keys_event_monthly` | property keys seen, per month | delete |
 | `property_keys_profile_current` | profile property keys | none. It rebuilds itself from `profiles` every 5 minutes. The job only checks it is empty. |
@@ -179,7 +180,7 @@ It refuses an empty project id. No code path issues a delete without
 row. That is the same guard as the last Postgres step. So no ledger row can
 erase a live project's data, including one the operator command wrote.
 
-It uses the heavyweight `ALTER TABLE … DELETE`, as GDPR erasure does. A
+It uses the heavyweight `ALTER TABLE ... DELETE`, as GDPR erasure does. A
 lightweight `DELETE FROM` only hides rows until a later merge, so it cannot
 prove they are gone.
 
@@ -287,7 +288,7 @@ total keeps them.
 Without rule 2, the meter would delete the project's days as soon as ClickHouse
 stopped returning them. That reconcile exists for GDPR erasure.
 
-The usage page already labels an id it cannot name "Unknown project (id…)".
+The usage page already labels an id it cannot name "Unknown project (id...)".
 "Deleted project" would read better, as a copy change.
 
 ## Retention
@@ -350,7 +351,7 @@ server's Redis, and a checkout's `.env` would point it at a local one.
 
 There is no delete button yet.
 
-1. **Where.** Settings → General, at the bottom. Admins only, through `<Can>`.
+1. **Where.** Settings, General, at the bottom. Admins only, through `<Can>`.
    Demo sessions never see Settings.
 2. **Confirm.** The admin types the project's name. The button stays disabled
    until it matches. This is a new pattern in the app, for its only action that
@@ -542,8 +543,8 @@ That way the job's first real deletes are of data no customer can see.
 
 | Where | Change |
 |---|---|
-| `../app`, Settings → General | the delete section in "Frontend" |
-| `../app`, usage page | "Deleted project" instead of "Unknown project (id…)" |
+| `../app`, Settings, General | the delete section in "Frontend" |
+| `../app`, usage page | "Deleted project" instead of "Unknown project (id...)" |
 
 Tests:
 

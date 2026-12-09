@@ -22,12 +22,17 @@ func checkMigrationNumbering(root string) ([]string, error) {
 		seen := map[int]string{}
 		var nums []int
 		for _, e := range entries {
-			if e.IsDir() || !strings.HasSuffix(e.Name(), ".sql") {
+			// goose runs a numbered .go file as a Go migration, in sequence with the
+			// SQL ones; an unnumbered one, such as migrations.go, is not one.
+			goFile := strings.HasSuffix(e.Name(), ".go") && !strings.HasSuffix(e.Name(), "_test.go")
+			if e.IsDir() || !strings.HasSuffix(e.Name(), ".sql") && !goFile {
 				continue
 			}
 			m := migrationPrefix.FindStringSubmatch(e.Name())
 			if m == nil {
-				out = append(out, fmt.Sprintf("%s/%s: migration name must start with a number", dir, e.Name()))
+				if !goFile {
+					out = append(out, fmt.Sprintf("%s/%s: migration name must start with a number", dir, e.Name()))
+				}
 				continue
 			}
 			n, _ := strconv.Atoi(m[1])

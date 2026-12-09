@@ -36,6 +36,9 @@ var tables = []table{
 	// day is the server's local date, so a UTC date would cut hours past the cut
 	// on a server behind UTC.
 	{name: "dashboard_event_rollup_daily", before: "day < toDate(?, timezone())"},
+	// bucket is a UTC instant, and the cut, the first of a UTC month, is a bucket
+	// boundary, so no bucket straddles it.
+	{name: "dashboard_event_rollup_30m", before: "bucket < toDateTime(?, 'UTC')"},
 	{name: "property_keys_event_monthly", before: "month < toYYYYMM(?, 'UTC')"},
 	// The key leaves out bot, since it splits one person over several rows.
 	{name: "distinct_id_activity_states", key: "distinct_id", state: "last_seen_state"},

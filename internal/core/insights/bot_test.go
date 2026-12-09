@@ -295,19 +295,19 @@ func TestBotExclusion_KeepsFastPath(t *testing.T) {
 	for _, include := range []bool{false, true} {
 		trendsSpec := rollupTrendsSpec(uu, "page_view", "")
 		trendsSpec.SetIncludeBots(include)
-		if _, usedRollup, err := trendsQueryForExecution(rollupDayReq(trendsSpec), "p1", now); err != nil || !usedRollup {
+		if _, usedRollup, err := trendsQueryForExecution(rollupDayReq(trendsSpec), "p1", now, useDailyRollup); err != nil || !usedRollup {
 			t.Errorf("include=%v trends: usedRollup=%v err=%v", include, usedRollup, err)
 		}
 
 		segSpec := rollupSegSpec(uu, "page_view")
 		segSpec.SetIncludeBots(include)
-		if _, usedRollup, err := segmentationQueryForExecution(rollupDayReq(segSpec), "p1", now); err != nil || !usedRollup {
+		if _, usedRollup, err := segmentationQueryForExecution(rollupDayReq(segSpec), "p1", now, useDailyRollup); err != nil || !usedRollup {
 			t.Errorf("include=%v segmentation: usedRollup=%v err=%v", include, usedRollup, err)
 		}
 
 		topKSpec := rollupTopKSpec(insightsv1.TopKQuery_DIMENSION_PROPERTY, "$pathname", "", uu)
 		topKSpec.SetIncludeBots(include)
-		if _, usedRollup, err := topKQueryForExecution(rollupDayReq(topKSpec), "p1", now); err != nil || !usedRollup {
+		if _, usedRollup, err := topKQueryForExecution(rollupDayReq(topKSpec), "p1", now, useDailyRollup); err != nil || !usedRollup {
 			t.Errorf("include=%v top k: usedRollup=%v err=%v", include, usedRollup, err)
 		}
 	}

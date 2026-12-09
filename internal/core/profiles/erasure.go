@@ -908,8 +908,8 @@ func (s *Service) hardDeletePostgres(ctx context.Context, projectID, profileID s
 }
 
 // eraseClickHouse hard-deletes every ClickHouse store that holds the subject's
-// data. dashboard_event_rollup_daily is intentionally NOT touched, it has no
-// per-person key (decision "a"). That is pseudonymisation, not anonymisation:
+// data. dashboard_event_rollup_daily and dashboard_event_rollup_30m are
+// intentionally NOT touched, they have no per-person key (decision "a"). That is pseudonymisation, not anonymisation:
 // uniq_state is an AggregateFunction(uniq, String) over distinct_id, so it keeps
 // a stable per-person token and a candidate id can be tested for membership by
 // merging it in and comparing cardinality. Reaching that needs direct ClickHouse

@@ -65,13 +65,14 @@ Only ClickHouse event history.
 |---|---|
 | `events` | its `occur_time` is before the cut |
 | `dashboard_event_rollup_daily` | its `day` is before the cut |
+| `dashboard_event_rollup_30m` | its UTC `bucket` is before the cut |
 | `property_keys_event_monthly` | its UTC `month` is before the cut |
 | `distinct_id_activity_states` | the person's last event is before the cut |
 | `event_names` | the name was last seen before the cut |
 
 The last two hold merged states with no date in their key. Each data part keeps its own partial row per
 key, and a delete checks rows one at a time. So these two are cut by key:
-`(project_id, <id>) IN (select … group by project_id, <id> having maxMerge(<state>) < cut)`,
+`(project_id, <id>) IN (select ... group by project_id, <id> having maxMerge(<state>) < cut)`,
 with `<id>` the person or the event name. The id leaves out `bot`, since it
 splits one person over several rows. A person on both sides of the cut stays
 whole, all-time counts included. Checked on ClickHouse 26.5, where a row-level
@@ -83,8 +84,8 @@ Profiles, aliases, devices, usage rows, dashboards and ledgers stay.
 
 ### The cut
 
-The cut is the first day of the month that holds `now − length`. It is never
-later than the first day of the previous month. `now − length` uses `AddDate`:
+The cut is the first day of the month that holds `now - length`. It is never
+later than the first day of the previous month. `now - length` uses `AddDate`:
 a `time.Duration` overflows past 106,751 days, and a huge length typed to mean
 forever would then cut last month. `AddDate` wraps too, near the largest length,
 so the length is checked first: one reaching back before 1970 cuts nothing.

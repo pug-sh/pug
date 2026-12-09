@@ -24,6 +24,7 @@ import (
 
 	chq "github.com/pug-sh/pug/internal/core/clickhouse"
 	chdep "github.com/pug-sh/pug/internal/deps/clickhouse"
+	"github.com/pug-sh/pug/schema/clickhouse/migrations"
 )
 
 const testClickHouseImage = "clickhouse/clickhouse-server@sha256:a4202d2f7a0c0ac98aca2bda670f5b7278722463c0bdd4c2de5241e8e1e898ed" // 26.5.1.882-alpine
@@ -55,18 +56,46 @@ type sharedClickHouse struct {
 	schema   []string
 }
 
-var chContainer = &lazyContainer[sharedClickHouse]{kind: "clickhouse", start: startClickHouse}
+var chContainer = &lazyContainer[sharedClickHouse]{kind: "clickhouse", start: func() (*sharedClickHouse, error) {
+	return startClickHouse("clickhouse", "")
+}}
+
+// NonUTCServerTimeZone is the timezone of the second test server, one whose zone
+// isn't UTC. A half-hour offset puts its local midnight off any whole-hour grid.
+const NonUTCServerTimeZone = "Asia/Kolkata"
+
+// chContainerIST is a second server, in NonUTCServerTimeZone. A column declared with
+// no zone is read in the server's zone, and no setting changes that: session_timezone
+// moves now(), literals and timezone(), but a DateTime64(3) column keeps the server's
+// zone. So only a server in another zone shows what a zone-less expression over
+// occur_time does on a server that isn't in UTC.
+var chContainerIST = &lazyContainer[sharedClickHouse]{kind: "clickhouse-ist", start: func() (*sharedClickHouse, error) {
+	return startClickHouse("clickhouse-ist", NonUTCServerTimeZone)
+}}
 
 // SetupClickHouse starts (or reuses) the run's ClickHouse container, then
 // creates a migrated database private to this test. Cleanup is registered via
 // t.Cleanup; Main releases the container.
 func SetupClickHouse(t *testing.T) *TestClickHouse {
 	t.Helper()
-	// Scoped to the test — see the note in SetupPostgres for why the shared
+	return setupClickHouse(t, chContainer)
+}
+
+// SetupClickHouseIST is SetupClickHouse on a server running in NonUTCServerTimeZone,
+// for tests of what a zone-less date expression does on a server not in UTC. It starts a
+// second container, so use it only where the server's zone is what is tested.
+func SetupClickHouseIST(t *testing.T) *TestClickHouse {
+	t.Helper()
+	return setupClickHouse(t, chContainerIST)
+}
+
+func setupClickHouse(t *testing.T, container *lazyContainer[sharedClickHouse]) *TestClickHouse {
+	t.Helper()
+	// Scoped to the test: see the note in SetupPostgres for why the shared
 	// container and the cleanup below use context.Background instead.
 	ctx := t.Context()
 
-	sc := chContainer.get(t)
+	sc := container.get(t)
 
 	name := "test_" + xid.New().String()
 	if _, err := sc.admin.ExecContext(ctx, fmt.Sprintf("create database %s", quoteCH(name))); err != nil {
@@ -113,12 +142,14 @@ func SetupClickHouse(t *testing.T) *TestClickHouse {
 	return &TestClickHouse{Conn: conn, URL: dsn}
 }
 
-func startClickHouse() (_ *sharedClickHouse, err error) {
+// startClickHouse starts the run's container named for kind. A non-empty serverTZ sets
+// the server's timezone.
+func startClickHouse(kind, serverTZ string) (_ *sharedClickHouse, err error) {
 	// Background, not the triggering test's t.Context: this container is shared by
 	// the whole run and outlives whichever test started it.
 	ctx := context.Background()
 
-	shared := runScopedName("clickhouse")
+	shared := runScopedName(kind)
 	opts := []testcontainers.ContainerCustomizer{
 		// Empty, or the image boots a throwaway server just to create the
 		// database, which costs seconds per container.
@@ -130,6 +161,13 @@ func startClickHouse() (_ *sharedClickHouse, err error) {
 			ContainerFilePath: "/etc/clickhouse-server/users.d/pug-test.xml",
 			FileMode:          0o644,
 		}),
+	}
+	if serverTZ != "" {
+		opts = append(opts, testcontainers.WithFiles(testcontainers.ContainerFile{
+			Reader:            strings.NewReader("<clickhouse><timezone>" + serverTZ + "</timezone></clickhouse>"),
+			ContainerFilePath: "/etc/clickhouse-server/config.d/pug-test-timezone.xml",
+			FileMode:          0o644,
+		}))
 	}
 	if shared != "" {
 		opts = append(opts, testcontainers.WithReuseByName(shared))
@@ -284,7 +322,8 @@ func migrateClickHouse(ctx context.Context, connStr string) error {
 	}
 	dir := filepath.Join(filepath.Dir(thisFile), "..", "..", "schema", "clickhouse", "migrations")
 
-	provider, err := goose.NewProvider(goose.DialectClickHouse, db, os.DirFS(dir))
+	provider, err := goose.NewProvider(goose.DialectClickHouse, db, os.DirFS(dir),
+		goose.WithGoMigrations(migrations.Go()...), goose.WithDisableGlobalRegistry(true))
 	if err != nil {
 		return err
 	}

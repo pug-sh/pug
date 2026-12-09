@@ -16,4 +16,8 @@ type config struct {
 	// Off for a server with no internet access: crawler requests then read
 	// unchecked instead of being checked against their operators' IP ranges.
 	CrawlerRangesEnabled bool `env:"PUG_CRAWLER_RANGES_ENABLED,default=true"`
+	// Serves rollup-eligible insights from the 30-minute rollup instead of the
+	// daily one, once migration 019 has built it; until then the server warns and
+	// keeps to the daily one.
+	Rollup30mEnabled bool `env:"PUG_ROLLUP_30M_ENABLED,default=false"`
 }
