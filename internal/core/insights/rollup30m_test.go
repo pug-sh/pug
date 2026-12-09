@@ -1,12 +1,15 @@
 package insights
 
 import (
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"google.golang.org/protobuf/proto"
 
+	chq "github.com/pug-sh/pug/internal/core/clickhouse"
 	"github.com/pug-sh/pug/internal/core/insights/rollup30m"
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 )
@@ -157,20 +160,30 @@ func TestRollup30mBucketsInTheProjectsZone(t *testing.T) {
 	if want := "toDateTime(toStartOfDay(toTimeZone(bucket, 'Asia/Kolkata')), 'Asia/Kolkata') AS t"; !strings.Contains(q.SQL(), want) {
 		t.Errorf("SQL lacks %q:\n%s", want, q.SQL())
 	}
-	if !strings.Contains(q.SQL(), "bucket >= ?") || !strings.Contains(q.SQL(), "bucket < ?") {
-		t.Errorf("SQL lacks the bucket instant range:\n%s", q.SQL())
-	}
+	// The bucket range is an instant range from the request's from to its to
+	// rounded up to the grid. Building it with chq as the query does keeps the
+	// test to the instants, whatever form chq binds a time in.
 	from, to := time.Date(2026, 12, 1, 18, 30, 0, 0, time.UTC), time.Date(2026, 12, 9, 12, 30, 0, 0, time.UTC)
-	var sawFrom, sawTo bool
-	for _, a := range q.args {
-		if v, ok := a.(time.Time); ok {
-			sawFrom = sawFrom || v.Equal(from)
-			sawTo = sawTo || v.Equal(to)
+	for _, c := range []chq.Condition{chq.Gte("bucket", from), chq.Lt("bucket", to)} {
+		if !strings.Contains(q.SQL(), c.SQL()) {
+			t.Errorf("SQL lacks %q:\n%s", c.SQL(), q.SQL())
+		}
+		for _, want := range c.Args() {
+			if !slices.ContainsFunc(q.args, func(a any) bool { return sameArg(a, want) }) {
+				t.Errorf("args %v lack %v, bound by %q", q.args, want, c.SQL())
+			}
 		}
 	}
-	if !sawFrom || !sawTo {
-		t.Errorf("args %v lack from %s and the rounded-up to %s", q.args, from, to)
+}
+
+// sameArg reports whether two bound args are equal, comparing instants as
+// instants.
+func sameArg(a, b any) bool {
+	if at, ok := a.(time.Time); ok {
+		bt, ok := b.(time.Time)
+		return ok && at.Equal(bt)
 	}
+	return reflect.DeepEqual(a, b)
 }
 
 // TestNormalizeInclusiveEnd moves a to one millisecond before a 30-minute boundary
