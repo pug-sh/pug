@@ -312,7 +312,8 @@ func leaves(m protoreflect.Message) map[string]string {
 func holds(have map[string]string, want map[string]leaf, run Run) bool {
 	for p, l := range want {
 		got, ok := have[p]
-		if v := run.swapped(l.value); !ok || got != v && !(l.inStruct && run.sameString(v, got)) {
+		v := run.swapped(l.value)
+		if !ok || got != v && (!l.inStruct || !run.sameString(v, got)) {
 			return false
 		}
 	}

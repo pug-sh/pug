@@ -99,7 +99,10 @@ var serverOwned = map[string]bool{
 // ServerOwned reports whether the server sets auto-property k whatever the SDK sent, on an
 // event sent with the private key or not, so neither the stores nor a read keep the value sent.
 func ServerOwned(k string, private bool) bool {
-	return serverOwned[k] && !(private && clientLocation[k]) || strings.HasPrefix(k, autoprop.PropCrawlerPrefix)
+	if strings.HasPrefix(k, autoprop.PropCrawlerPrefix) {
+		return true
+	}
+	return serverOwned[k] && (!private || !clientLocation[k])
 }
 
 // clientLocation are the geo properties a private-key event keeps as sent: geo enrichment reads
