@@ -207,7 +207,8 @@ deploy, so the steps run as an operator command,
    per month keeps each statement small. Each runs with `max_memory_usage`,
    4 GiB unless `--max-memory-usage` says otherwise.
 4. The query side reads the new table only once an operator turns
-   `PUG_ROLLUP_30M_ENABLED` on, after the command has finished.
+   `PUG_ROLLUP_30M_ENABLED` on, after the command has finished. A server that
+   starts with it on and finds no MV warns and reads as with it off (section 5).
 
 Run it when the server is least busy.
 
@@ -220,8 +221,17 @@ All in `internal/core/insights`:
   - **Off**, the default: routing is exactly as before this change. The daily
     table serves trends and segmentation for `""` and `"UTC"`, and top K for
     any project, when the window starts at UTC midnight.
-  - **On:** the 30-minute table serves every rollup read, and the daily table
-    serves none.
+  - **On:** the 30-minute table serves every trends, segmentation and top K
+    read a rollup can serve, and the daily table serves none of them.
+  - **On, but never rebuilt:** migration 018 creates only the table, so where
+    `pug clickhouse rebuild-rollup` never ran, the table is empty and would
+    chart nothing. A server checks at start that the rebuild's MV exists
+    (`Rollup30mBuilt`). Without it, the server logs a warning and routes as with
+    the setting off, until a restart after the rebuild. The MV exists from the
+    rebuild's start, so a server started while a rebuild runs still reads a
+    partial table.
+  - Either way, the filter picker's counts of promoted dimensions
+    (`BuildPromotedAutoPropertyKeysQuery`) read the daily table.
 - **Alignment at the bucket grain.** `rollup30mWindowAligned` requires `from` on
   a 30-minute UTC boundary, and `to` on one too, or live. A local midnight is on
   that grid in every zone whose offset is a multiple of 30 minutes.
@@ -298,6 +308,9 @@ All in `internal/core/insights`:
 - **Backfill.** Rows inserted on both sides of a cutover, including a late event
   whose `occur_time` is before the cutover but whose `insert_time` is after it,
   are counted exactly once, and a rerun without `--truncate` is refused.
+- **Startup check.** `Rollup30mBuilt` is false on a migrated database and true
+  once the rebuild has run. A server with the setting on and no MV warns and
+  routes as with the setting off.
 - **Pins.** The 30-minute MV's dimension list equals the daily MV's. The purge,
   retention and lint lists name the new table.
 
@@ -309,7 +322,15 @@ All in `internal/core/insights`:
 | 2 | `pug clickhouse rebuild-rollup`: MV with cutover, then the monthly backfill. | Read load for a few minutes. |
 | 3 | Check per-project `$__total__` from the new table against `events` by UTC day, within the over-count. | Nothing. |
 | 4 | Set `PUG_ROLLUP_30M_ENABLED`. | Trends, segmentation and top K tiles with no filters and at most one materialized breakdown read the rollup, flat as their data grows. |
-| 5 | After a release with the setting on: drop the daily MV and table; the setting becomes the default, then goes. | Nothing. |
+| 5 | After a release with the setting on, and the two changes below: drop the daily MV and table; the setting becomes the default, then goes. | Nothing. |
+
+Step 5 needs two changes first:
+- The filter picker's counts of promoted dimensions
+  (`BuildPromotedAutoPropertyKeysQuery`) read the daily table whatever the
+  setting, so they move to the 30-minute table.
+- A server that finds no MV at start routes as with the setting off, which
+  reads the daily table. Without that table, the fallback becomes raw events,
+  or a new database gets its MV without the operator command.
 
 Before step 1, an operator whose ClickHouse server isn't in UTC and who has
 projects with a `""` timezone sets those projects' timezone to the zone they
@@ -317,7 +338,8 @@ chart in today: from this release `""` buckets in UTC, and their charts would
 otherwise shift at the day edges.
 
 A self-hosted server keeps its current rollup behavior until its operator runs
-the backfill and turns the setting on.
+the backfill and turns the setting on. Turning the setting on without the
+backfill changes nothing but a warning at start.
 
 ## Decisions
 
@@ -333,7 +355,7 @@ the backfill and turns the setting on.
    - `tzx`'s package doc says `""` and `"UTC"` are UTC.
 2. **The setting is the gate, not the server's zone.** With the setting off,
    routing is unchanged, wrong edges on a non-UTC server included; with it on,
-   the daily table serves nothing. So:
+   the daily table serves no trends, segmentation or top K read. So:
    - there is no server-zone check at startup;
    - `tzx.IsUTC` keeps its meaning, which the setting-off route uses. Accepting
      `Etc/UTC` there would send UTC projects to the daily table's server-zone

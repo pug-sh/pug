@@ -152,3 +152,25 @@ func TestIntegration_RebuildRollup30mCountsEachEventOnce(t *testing.T) {
 	}
 	check("rerun with Truncate")
 }
+
+// Migration 018 creates only the table, so the rollup counts as built only once
+// the rebuild has created its MV. A server checks this at start.
+func TestIntegration_Rollup30mBuiltOnlyAfterRebuild(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	ch := testutil.SetupClickHouse(t)
+	ctx := context.Background()
+
+	if built, err := insights.Rollup30mBuilt(ctx, ch.Conn); err != nil || built {
+		t.Fatalf("before the rebuild: Rollup30mBuilt = %t, %v; want false, nil", built, err)
+	}
+	if err := insights.RebuildRollup30m(ctx, ch.Conn, insights.RebuildOptions{
+		Wait: func(context.Context, time.Time) error { return nil },
+	}); err != nil {
+		t.Fatalf("RebuildRollup30m: %v", err)
+	}
+	if built, err := insights.Rollup30mBuilt(ctx, ch.Conn); err != nil || !built {
+		t.Fatalf("after the rebuild: Rollup30mBuilt = %t, %v; want true, nil", built, err)
+	}
+}

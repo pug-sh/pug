@@ -175,6 +175,20 @@ func RebuildRollup30m(ctx context.Context, conn driver.Conn, opts RebuildOptions
 	return nil
 }
 
+// Rollup30mBuilt reports whether the 30-minute rollup's MV exists in conn's
+// database. Migration 018 creates only the table and RebuildRollup30m the MV that
+// fills it, so a database that never ran the rebuild holds an empty table. The MV
+// exists from the rebuild's start, so this can't tell a finished rebuild from one
+// still running.
+func Rollup30mBuilt(ctx context.Context, conn driver.Conn) (bool, error) {
+	var n uint64
+	if err := conn.QueryRow(ctx,
+		"SELECT count() FROM system.tables WHERE database = currentDatabase() AND name = ?", rollup30mMV).Scan(&n); err != nil {
+		return false, fmt.Errorf("look up %s: %w", rollup30mMV, err)
+	}
+	return n > 0, nil
+}
+
 // rollup30mMonths lists the UTC months of occur_time among rows stamped before
 // the cutover, oldest first.
 func rollup30mMonths(ctx context.Context, conn driver.Conn, cutoverSQL string) ([]time.Time, error) {
