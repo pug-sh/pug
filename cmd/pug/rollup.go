@@ -25,8 +25,9 @@ func newRebuildRollupCmd() *cobra.Command {
 			"creates its materialized view with a cutover 30 seconds ahead by ClickHouse's clock,\n" +
 			"waits until that clock is 2 minutes past it, inserts every event stamped before it,\n" +
 			"one UTC month at a time, and names the view as its last step. Each event is counted\n" +
-			"once, on whichever side of the cutover it was inserted. Over an empty events table\n" +
-			"there is nothing to backfill, so it neither sets a cutover nor waits.\n\n" +
+			"once, on whichever side of the cutover it was inserted. Over an empty events table,\n" +
+			"with no insert running, there is nothing to backfill, so it neither sets a cutover\n" +
+			"nor waits.\n\n" +
 			"Migration 019 builds the rollup on upgrade; run this to rebuild it. It refuses a\n" +
 			"rollup that holds rows or has a view unless given --truncate, since it empties the\n" +
 			"table first: turn PUG_ROLLUP_30M_ENABLED off on every server, and make sure no other\n" +

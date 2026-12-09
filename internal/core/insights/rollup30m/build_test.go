@@ -324,6 +324,57 @@ func TestIntegration_BuildOnEmptyEvents(t *testing.T) {
 	checkTotals(ctx, t, ch.Conn, "proj_empty", map[time.Time]uint64{at(t, "2026-12-09T10:00:00Z"): 1}, 1)
 }
 
+// Over an empty events table an insert begun before the view existed never
+// writes to it, and there is no backfill to count it. A build that finds an
+// insert still running there builds with a cutover instead, whose backfill counts
+// the insert's rows: ClickHouse stamped them when the insert began, before the
+// cutover.
+func TestIntegration_BuildOnEmptyEventsCountsAnInsertUnderWay(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	ch := testutil.SetupClickHouse(t)
+	ctx := context.Background()
+	db := open(t, ch)
+	const project = "proj_under_way"
+
+	if err := rollup30m.Drop(ctx, db); err != nil {
+		t.Fatalf("Drop: %v", err)
+	}
+	// The insert begins before the build and is sent while the build waits.
+	batch, err := ch.Conn.PrepareBatch(ctx, "INSERT INTO events (event_id, project_id, distinct_id, kind, session_id, occur_time)")
+	if err != nil {
+		t.Fatalf("prepare: %v", err)
+	}
+	t.Cleanup(func() { _ = batch.Abort() })
+	if err := batch.Append(uuid.New(), project, "u1", "page_view", uuid.New(), at(t, "2026-12-09T10:05:00Z")); err != nil {
+		t.Fatalf("append: %v", err)
+	}
+	sent := false
+	send := func() {
+		t.Helper()
+		if sent {
+			return
+		}
+		sent = true
+		if err := batch.Send(); err != nil {
+			t.Fatalf("send: %v", err)
+		}
+	}
+	if err := rollup30m.Build(ctx, db, rollup30m.Options{
+		Wait: func(context.Context, time.Time) error {
+			send()
+			return nil
+		},
+	}); err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+	// A build that finished without waiting left the insert to land after it.
+	send()
+	mustBuilt(ctx, t, db, true)
+	checkTotals(ctx, t, ch.Conn, project, map[time.Time]uint64{at(t, "2026-12-09T10:00:00Z"): 1}, 1)
+}
+
 // A build cut off part way leaves the rollup unbuilt, refuses a build that
 // would not truncate, and is started over by one that does.
 func TestIntegration_InterruptedBuildStartsOver(t *testing.T) {

@@ -175,8 +175,8 @@ GROUP BY project_id, bucket, kind, dim_name, dim_value, cookieless, bot;
 - The `WHERE insert_time >= <cutover>` is how the backfill avoids both a gap
   and a double count (section 4). Leaving it in afterwards costs nothing. A
   later `MODIFY QUERY` can drop it once the daily table is gone. A build over
-  an empty `events` table, as on a new install, has nothing to backfill and
-  creates the MV without it.
+  an empty `events` table with no insert running, as on a new install, has
+  nothing to backfill and creates the MV without it.
 - `lint/clickhouse.go`'s table list names the new table.
 
 ## 4. Backfill
@@ -210,10 +210,13 @@ also runs on demand:
    numbers while it runs. It then drops both MVs and truncates the table, so a
    failed build is redone by running it again.
 2. If `events` is empty, there is nothing to backfill. It creates the MV with no
-   cutover, checks that `events` is still empty, and goes to step 5. If rows
-   arrived in between, it drops the MV and goes on to step 3. An insert that
-   started before the MV existed and lands after that check is missed; on a new
-   install nothing ingests while `pug migrate` runs.
+   cutover. The MV misses only an insert that began before it existed, and
+   `system.processes` lists such an insert as an INSERT until it has committed,
+   an async one until its flush has. So if no INSERT runs in the database and
+   `events` is still empty, it goes to step 5. Otherwise it drops the MV and
+   goes on to step 3, whose backfill counts that insert's rows. The one insert
+   it can't see is an async one sent with `wait_for_async_insert` off, which
+   stops running once queued; ClickHouse's default keeps the setting on.
 3. It reads ClickHouse's clock (`now64(3)`, the clock that stamps
    `insert_time`) and takes a cutover 30 seconds after it, rounded up to a whole
    second. It creates the MV with that literal under a temporary name,
@@ -349,7 +352,8 @@ All in `internal/core/insights`:
   `insert_time` is after it, are counted exactly once, and a rerun without
   `--truncate` is refused. With no stand-in for the wait, the cutover and the
   wait follow ClickHouse's clock. An empty `events` table gets an MV with no
-  cutover and no wait. A build cut off part way leaves the rollup unbuilt, and
+  cutover and no wait, unless an insert is under way, which a cutover's
+  backfill then counts. A build cut off part way leaves the rollup unbuilt, and
   the next build starts it over. An event in a month's last millisecond, in a
   part of its own, is backfilled. An insert stamps its rows when it picks its
   views: at its start, or at an async insert's flush. A build whose MV appears

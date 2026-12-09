@@ -121,13 +121,13 @@ type Options struct {
 }
 
 // Build fills the rollup from scratch. It drops any view and empties the table.
-// Over an events table with no rows it creates a view that takes every row, and
-// has nothing to backfill. Otherwise the view takes the rows whose insert_time is
-// at or after a cutover that ClickHouse's clock sets; once that clock has passed
-// the cutover by the settle, Build inserts every row stamped before it, one UTC
-// month of occur_time at a time. Either way each event is counted once, on
-// whichever side of the cutover ClickHouse stamped it. Build ends by renaming the
-// view to View.
+// Over an events table with no rows and no insert running it creates a view that
+// takes every row, and has nothing to backfill. Otherwise the view takes the rows
+// whose insert_time is at or after a cutover that ClickHouse's clock sets; once
+// that clock has passed the cutover by the settle, Build inserts every row
+// stamped before it, one UTC month of occur_time at a time. Either way each event
+// is counted once, on whichever side of the cutover ClickHouse stamped it. Build
+// ends by renaming the view to View.
 //
 // A build that fails or is cut off leaves no View, so Built stays false, and the
 // next build, with Truncate, starts over. Two builds must not run at once: each
@@ -147,21 +147,30 @@ func Build(ctx context.Context, db *sql.DB, opts Options) error {
 		return err
 	}
 	if empty {
-		// Nothing to backfill, so the view can take every row from its creation,
-		// unless an insert landed meanwhile and holds rows the view never saw.
-		// Rows from an insert still running at the second look would be missed:
-		// only a deployment whose very first events arrive in that instant can
-		// see that, and a rebuild with Truncate recounts them.
+		// Nothing to backfill, so the view can take every row from its creation.
+		// It misses only the rows of inserts that began before it existed (see
+		// defaultLead). Such an insert runs as an INSERT query until it has
+		// committed, and an async one until its flush has, so once none runs
+		// here, every row the view missed is in events, and an events table still
+		// empty holds none. Otherwise a cutover's backfill counts them. The one
+		// insert this can't see is an async one sent with wait_for_async_insert
+		// off, which stops running once queued: ClickHouse's default keeps it on.
 		if err := createView(ctx, db, ""); err != nil {
 			return err
 		}
-		if empty, err = eventsEmpty(ctx, db); err != nil {
+		running, err := insertsRunning(ctx, db)
+		if err != nil {
 			return err
 		}
-		if empty {
-			return finish(ctx, db)
+		if !running {
+			if empty, err = eventsEmpty(ctx, db); err != nil {
+				return err
+			}
+			if empty {
+				return finish(ctx, db)
+			}
 		}
-		slog.InfoContext(ctx, "events arrived while the 30-minute rollup's view was created; building it with a cutover")
+		slog.InfoContext(ctx, "events are being written; building the 30-minute rollup with a cutover")
 		if err := Drop(ctx, db); err != nil {
 			return err
 		}
@@ -324,6 +333,17 @@ func eventsEmpty(ctx context.Context, db *sql.DB) (bool, error) {
 		return false, fmt.Errorf("look for events: %w", err)
 	}
 	return n == 0, nil
+}
+
+// insertsRunning reports whether system.processes lists an INSERT query in this
+// database: one that has begun and not yet committed.
+func insertsRunning(ctx context.Context, db *sql.DB) (bool, error) {
+	var n uint64
+	if err := db.QueryRowContext(ctx,
+		"SELECT count() FROM system.processes WHERE query_kind = 'Insert' AND current_database = currentDatabase()").Scan(&n); err != nil {
+		return false, fmt.Errorf("look for running inserts: %w", err)
+	}
+	return n > 0, nil
 }
 
 // backfillQuery inserts the rows of one UTC month of occur_time stamped before
