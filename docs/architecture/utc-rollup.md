@@ -1,0 +1,343 @@
+# A 30-minute UTC rollup for every reporting timezone
+
+## Why
+
+The Overview's trends and segmentation tiles use the daily rollup
+(`dashboard_event_rollup_daily`) only for a project whose reporting timezone is
+`""` or `"UTC"` (`utcBucketing`). Every other project scans raw `events` for
+every tile, so a busy project's Overview slows down as its data grows. Top K
+uses the daily rollup for any project, but only when `from` is at UTC midnight.
+
+The daily rollup also reads wrong at the day edges on a ClickHouse server whose
+timezone isn't UTC: the rollup's `day` is a date in the server's zone, and the
+query side reads it as a UTC date (section 1).
+
+The aim:
+- one rollup that serves every timezone with a whole-hour or half-hour offset;
+- buckets that are UTC instants by construction, whatever the server's zone;
+- the raw path kept as the exact fallback.
+
+A project stored as UTC holds `Etc/UTC` (`tzx.StoredUTC`), which `utcBucketing`
+refuses, so today the trends and segmentation rollup serves only projects with a
+legacy `""` timezone.
+
+## Goals
+
+- Trends, segmentation and top K tiles with no filters and at most one
+  materialized breakdown read a rollup in every zone whose offset is a multiple
+  of 30 minutes. This covers day, week and month granularity, and hour too.
+- Rollup buckets are UTC instants. No rollup expression depends on the
+  ClickHouse server's zone.
+- A rollup-served tile returns what the raw path returns, apart from the
+  documented duplicate over-count.
+
+## Non-goals
+
+- Filtered tiles, funnels, retention, user flow, and breakdowns on
+  non-materialized properties. They stay on raw `events`, and they keep slowing
+  as a busy project grows. That is follow-up work.
+- Exact parity under duplicate delivery. The over-count caveat of migration 006
+  carries over unchanged.
+- No proto change. No field or RPC is added or renamed.
+
+## 1. The server-zone bug in the daily rollup
+
+`events.occur_time` is `DateTime64(3)` with no zone, so every zone-less date
+expression over it runs in the server's zone:
+
+- The daily MV (migrations 006, 009, 011 and 012) computes
+  `toDate(occur_time) AS day`, a date in the server's zone.
+- `events` partitions by `toYYYYMM(occur_time)`, months in the server's zone.
+- The query side reads `day` as a UTC date:
+  - `rollupWindowAligned` requires `from` at UTC midnight;
+  - `rollupDayBounds` formats `from` and `to - 1ns` as UTC dates.
+  - So on a server at UTC+5:30, a window `[D 00:00Z, E 00:00Z)` reads local
+    days D to E-1, which is `[D-1 18:30Z, E-1 18:30Z)`. It adds 5h30 of events
+    before `from` and drops the last 5h30 before `to`.
+  - This hits top K for any project whose window starts at UTC midnight, and
+    trends and segmentation for `""` projects.
+  - The test ClickHouse runs in UTC, where the two dates coincide, so no test
+    could see it.
+
+What is not affected:
+- Raw builders for a named zone. `bucketExpr` wraps the column in
+  `toTimeZone(column, tz)`, so an `Etc/UTC` project's charts are UTC and a
+  Helsinki project's are Helsinki.
+- Only a `""` project's raw charts bucket in the server's zone. Go already
+  disagrees with that: `tzx.Load("")` returns `time.UTC`, so a `""` project's
+  preset windows start at UTC midnight while its SQL buckets at the server's
+  midnight. Decision 1 (below) ends the split.
+- Retention already knows: it cuts the daily table with `day < toDate(?,
+  timezone())`.
+
+### Fix: name 'UTC' in every expression, leave the column alone
+
+Two options:
+
+- **(a) Name `'UTC'` explicitly** in every bucketing expression the new rollup
+  uses: `toStartOfInterval(occur_time, INTERVAL 30 MINUTE, 'UTC')`, cast to
+  `DateTime('UTC')`. Its partition key is then a UTC month by construction.
+  **Chosen.**
+- **(b) `ALTER TABLE events MODIFY COLUMN occur_time DateTime64(3, 'UTC')`.**
+  Not chosen:
+  - `occur_time` is in the partition key (`toYYYYMM(occur_time)`) and the
+    sorting key (`toStartOfMinute(occur_time)`). ClickHouse refuses to ALTER a
+    key column unless the conversion is metadata-only. Even if it took this one
+    without rewriting data, existing parts were partitioned by server-zone month
+    while the expression would now mean UTC month. That leaves parts whose
+    partition id no longer matches their rows, and pruning that is wrong at
+    month edges.
+  - It also changes the output of every zone-less query: a `""` project's charts
+    and any time the server formats.
+
+With (a), the daily table is retired rather than repaired (section 8).
+
+## 2. Grain
+
+The grain decides which zones' local midnights, and which hour boundaries, fall
+on bucket boundaries.
+
+Measured on a busy project's two days of data, with the MV's 21 dimensions and
+the key (project, bucket, kind, dim_name, dim_value, cookieless, bot):
+- a 30-minute rollup holds about 7.5x to 9x the rows of a daily one, and an
+  hourly one about 5x;
+- the raw source, array-joined, is about 100x the 30-minute rollup;
+- a query reads one `dim_name`'s slice, since `dim_name` leads the sorting key
+  after kind. `$__total__` holds one row per bucket per kind, so a 30-day trend
+  with no breakdown reads a few thousand rows. The densest dimensions (`$device`,
+  `$city`) hold tens of thousands of rows a day and remain far smaller than raw.
+
+Which zones each grain serves:
+
+| Grain | Serves | Misses |
+|---|---|---|
+| 1 hour | whole-hour offsets | half-hour zones such as Asia/Kolkata and Asia/Yangon |
+| 30 min | whole-hour and half-hour offsets, including Lord Howe's 30-minute DST | 45-minute zones |
+| 15 min | everything, including 45-minute offsets (Asia/Kathmandu, Pacific/Chatham) | none |
+
+**Decision: 30 minutes.** 15 minutes would be close to 2x the rows for the dense
+dimensions, for the few 45-minute zones. A 45-minute zone falls back to raw:
+correct, just slower.
+
+## 3. Schema
+
+Migration 018 creates the table:
+
+```sql
+CREATE TABLE IF NOT EXISTS dashboard_event_rollup_30m (
+    project_id  String,
+    bucket      DateTime('UTC'),
+    kind        LowCardinality(String),
+    dim_name    LowCardinality(String),
+    dim_value   String,
+    cookieless  UInt8,
+    bot         UInt8,
+    cnt         SimpleAggregateFunction(sum, UInt64),
+    uniq_state  AggregateFunction(uniq, String)
+) ENGINE = AggregatingMergeTree
+PARTITION BY toYYYYMM(bucket)
+ORDER BY (project_id, kind, dim_name, bucket, dim_value, cookieless, bot);
+```
+
+- `bucket` carries its zone, so `toYYYYMM(bucket)` is a UTC month and any
+  zone-less read of it still means UTC.
+- The sorting key is the daily table's with `bucket` for `day`. A query reads
+  one project, kind and dim_name, over a bucket range.
+- Monthly UTC partitions match retention's cut, the first of a UTC month
+  (`retention.cut`). They also let a backfill or a repair replace one month at a
+  time.
+
+The MV mirrors the live daily MV, which is migration 012's final query with the
+21 dimensions of 009 and the `cookieless` and `bot` keys of 011 and 012:
+
+```sql
+CREATE MATERIALIZED VIEW IF NOT EXISTS dashboard_event_rollup_30m_mv
+TO dashboard_event_rollup_30m AS
+SELECT
+    project_id,
+    toDateTime(toStartOfInterval(occur_time, INTERVAL 30 MINUTE, 'UTC'), 'UTC') AS bucket,
+    kind,
+    dim.1 AS dim_name,
+    dim.2 AS dim_value,
+    toUInt8(startsWith(distinct_id, 'cookieless-')) AS cookieless,
+    toUInt8(bot) AS bot,
+    count() AS cnt,
+    uniqState(distinct_id) AS uniq_state
+FROM events
+ARRAY JOIN [ /* the 21 (name, value) pairs of migration 012, verbatim */ ] AS dim
+WHERE insert_time >= toDateTime64('<cutover>', 3, 'UTC')
+GROUP BY project_id, bucket, kind, dim_name, dim_value, cookieless, bot;
+```
+
+- `TestRollup30mDimsMatchDailyMV` pins the MV's dimension list to the daily MV's.
+  A dimension then can't be added to one rollup and not the other while both
+  exist.
+- The `WHERE insert_time >= <cutover>` is how the backfill avoids both a gap
+  and a double count (section 4). Leaving it in afterwards costs nothing. A
+  later `MODIFY QUERY` can drop it once the daily table is gone.
+- `lint/clickhouse.go`'s table list names the new table.
+
+## 4. Backfill
+
+The MV sees only inserts made after it exists, so history is loaded once. The
+split is on `events.insert_time` (DEFAULT `now64(3)`, set once per row at
+insert). Each row then goes to exactly one side:
+- the MV takes rows with `insert_time >= cutover`;
+- the backfill takes rows with `insert_time < cutover`.
+
+This holds whatever their `occur_time`, so a late event (an offline device
+flushing old events) is neither lost nor counted twice. It also holds for an
+insert that was in flight while the MV was created, because the split is on a
+value written into the row, not on when the MV started seeing blocks.
+
+The cutover can't be a literal written into a migration file ahead of the
+deploy, so the steps run as an operator command,
+`pug clickhouse rebuild-rollup` (`insights.RebuildRollup30m`):
+
+1. It drops the MV and truncates the table, so a failed run is redone by running
+   it again. It refuses a table that already holds rows unless given
+   `--truncate`, because a server with the setting on would serve partial
+   numbers while it runs.
+2. It picks `cutover` 5 minutes ahead, in whole seconds, creates the MV with that
+   literal, then waits until `now() > cutover + 2 minutes`. The cutover needs no
+   bucket alignment: a bucket it splits gets one part from the backfill and one
+   from the MV, which the AggregatingMergeTree merges like any two inserts.
+3. For each UTC month of `occur_time`, oldest first, it inserts the month's rows
+   with `insert_time < cutover`, through the same SELECT as the MV. One INSERT
+   per month keeps each statement small. Each runs with `max_memory_usage`,
+   4 GiB unless `--max-memory-usage` says otherwise.
+4. The query side reads the new table only once an operator turns
+   `PUG_ROLLUP_30M_ENABLED` on, after the command has finished.
+
+Run it when the server is least busy.
+
+## 5. Query side
+
+All in `internal/core/insights`:
+
+- **The setting is the gate.** `PUG_ROLLUP_30M_ENABLED` decides which rollup
+  serves:
+  - **Off**, the default: routing is exactly as before this change. The daily
+    table serves trends and segmentation for `""` and `"UTC"`, and top K for
+    any project, when the window starts at UTC midnight.
+  - **On:** the 30-minute table serves every rollup read, and the daily table
+    serves none.
+- **Alignment at the bucket grain.** `rollup30mWindowAligned` requires `from` on
+  a 30-minute UTC boundary, and `to` on one too, or live. A local midnight is on
+  that grid in every zone whose offset is a multiple of 30 minutes.
+  - The window is a `bucket >= from AND bucket < to` instant range, with a live
+    `to` rounded up to the next boundary.
+  - A live `to` is the browser's clock, which the server's `now` has passed by
+    the request's flight time. A `to` at or after `now` minus 2 minutes
+    (`rollup30mLiveSlack`) counts as live. The rollup then also counts what lies
+    between `to` and the next boundary: the flight time's events, and any dated
+    ahead of the clock by device clock skew. Raw stops at `to`.
+  - A closed preset (Yesterday, Last week) ends at 23:59:59.999 local. With the
+    setting on, `ExecuteQuery` moves a `to` one millisecond before a boundary
+    onto it (`normalizeInclusiveEnd`) before routing, so raw and rollup read the
+    same window, the last millisecond included.
+  - Last 24 hours starts at `now - 24h`, off the grid, and stays raw unless the
+    client starts it at a local hour.
+  - A browser in a 45-minute zone sends an unaligned `from` and gets raw.
+- **Bucket with the shared expression.** The rollup's bucket is
+  `bucketExpr(granularity, "bucket", tz)`, the same function the raw builders
+  call with `occur_time`. Day, week, month and hour buckets are then computed in
+  the project's zone from UTC instants, byte-identical to the raw path.
+  `""` and `"UTC"` bucket in a named `'UTC'` on both paths (decision 1).
+- **Hour granularity.** The 30-minute route admits `GRANULARITY_HOUR` when the
+  zone's offset is a multiple of 30 minutes over the whole window
+  (`tzx.OffsetsAligned`, which walks the zone's transitions). Minute
+  granularity stays raw.
+- **DST.** A DST shift of an hour, or Lord Howe's 30 minutes, keeps boundaries
+  on the grid through a transition. A day bucketed in the zone is 23 or 25
+  hours from the same rows, as on the raw path.
+- **Top K** reads the new table with the same window alignment, in any zone.
+
+## 6. Deletion
+
+- **Purge.** Purge deletes by `project_id` from an explicit list
+  (`purge.tables` in `internal/core/purge/stage.go`), which names the new table.
+- **Retention.** `{name: "dashboard_event_rollup_30m", before: "bucket <
+  toDateTime(?, 'UTC')"}`. The cut is the first of a UTC month, which is a
+  bucket boundary, so no bucket straddles it, and the comparison is between UTC
+  instants whatever the server's zone. The daily entry stays until that table is
+  dropped.
+- **Erasure.** Nothing. As with the daily table, the key has no person:
+  `uniq_state` holds hashed distinct ids inside an aggregate state, and there is
+  no row to delete for one person. `profiles/erasure.go`'s note names the new
+  table.
+
+## 7. Tests
+
+- **A non-UTC server.** `testutil.SetupClickHouseIST` starts a second test
+  ClickHouse in Asia/Kolkata, set through its server config (`<timezone>`). The
+  tests that depend on the server's zone run on it.
+  - `session_timezone` can't stand in: on the harness image it moves `now()`,
+    literals and `timezone()`, but a zone-less `DateTime64` column such as
+    `occur_time` is still read in the server's zone.
+  - The default container stays in UTC, so the daily-path tests keep reaching
+    the daily table, and need nothing until the daily table is dropped.
+- **Parity, raw against rollup**, through `ExecuteQuery` with the setting on,
+  on the non-UTC server. Events sit within a minute either side of each local
+  midnight and hour boundary, for Asia/Kolkata (+5:30), Europe/Helsinki (+2),
+  America/New_York across 2026-03-08 and 2026-11-01, Australia/Lord_Howe across
+  its 30-minute DST shift, `Etc/UTC` and `""`. Each covers day, week, month and
+  hour trends, segmentation and top K, with and without a materialized
+  breakdown, both cookieless and bot states, a live window whose `to` trails
+  `now`, and an inclusive end. Each case first checks the 30-minute table
+  serves it.
+- **Routing.** The setting on and off; the app's windows (a live `to` behind
+  `now`, an inclusive end, local midnights, Last 24 hours); and the fallbacks:
+  Asia/Kathmandu, a 45-minute `from`, a past mid-bucket `to`, and minute
+  granularity go to raw.
+- **`""` is UTC.** A `""` project's buckets equal an `Etc/UTC` project's on the
+  non-UTC server, and the profile heatmap's days are UTC dates there.
+- **Backfill.** Rows inserted on both sides of a cutover, including a late event
+  whose `occur_time` is before the cutover but whose `insert_time` is after it,
+  are counted exactly once, and a rerun without `--truncate` is refused.
+- **Pins.** The 30-minute MV's dimension list equals the daily MV's. The purge,
+  retention and lint lists name the new table.
+
+## 8. Rollout
+
+| Step | Change | Effect |
+|---|---|---|
+| 1 | Deploy. Migration 018 creates `dashboard_event_rollup_30m`, with no MV. | Nothing reads the table. |
+| 2 | `pug clickhouse rebuild-rollup`: MV with cutover, then the monthly backfill. | Read load for a few minutes. |
+| 3 | Check per-project `$__total__` from the new table against `events` by UTC day, within the over-count. | Nothing. |
+| 4 | Set `PUG_ROLLUP_30M_ENABLED`. | Trends, segmentation and top K tiles with no filters and at most one materialized breakdown read the rollup, flat as their data grows. |
+| 5 | After a release with the setting on: drop the daily MV and table; the setting becomes the default, then goes. | Nothing. |
+
+Before step 1, an operator whose ClickHouse server isn't in UTC and who has
+projects with a `""` timezone sets those projects' timezone to the zone they
+chart in today: from this release `""` buckets in UTC, and their charts would
+otherwise shift at the day edges.
+
+A self-hosted server keeps its current rollup behavior until its operator runs
+the backfill and turns the setting on.
+
+## Decisions
+
+1. **An empty reporting timezone means UTC.**
+   - `bucketExpr` names `'UTC'` for `""` and `"UTC"` instead of emitting
+     zone-less SQL that follows the server's zone. Every reporting timezone then
+     renders SQL that names its zone.
+   - `tzx.Load("")` already returns `time.UTC`, so the Go side of window
+     alignment needs no change. The change ends a split in which a `""`
+     project's windows were UTC while its buckets were the server's zone.
+   - `events.Reader.queryHeatmap` grouped a profile's activity by
+     `toDate(occur_time)`, zone-less: the same class of bug. It names `'UTC'`.
+   - `tzx`'s package doc says `""` and `"UTC"` are UTC.
+2. **The setting is the gate, not the server's zone.** With the setting off,
+   routing is unchanged, wrong edges on a non-UTC server included; with it on,
+   the daily table serves nothing. So:
+   - there is no server-zone check at startup;
+   - `tzx.IsUTC` keeps its meaning, which the setting-off route uses. Accepting
+     `Etc/UTC` there would send UTC projects to the daily table's server-zone
+     days while the setting is off.
+
+   With the setting off, a `""` project buckets raw in UTC while the daily table
+   buckets in the server's zone. That matters only on a non-UTC server with a
+   `""` project.
+3. **Raw-path growth is separate.** Filtered tiles, funnels, retention and user
+   flow on a busy project get their own design.
