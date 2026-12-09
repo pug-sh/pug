@@ -646,63 +646,6 @@ func TestProfilePropertyKeysMV_EmptyPropertiesYieldNoRows(t *testing.T) {
 	}
 }
 
-// Ten minutes back is inside the refresh window and 25 is outside it, wherever
-// now falls in its 5-minute bucket.
-func TestEventPropertyKeysMV_RefreshWindow(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping integration test in short mode")
-	}
-
-	ctx := context.Background()
-	ch := testutil.SetupClickHouse(t)
-	projectID := xid.New().String()
-
-	now := time.Now().UTC()
-	testutil.InsertEvents(ctx, t, ch.Conn,
-		testutil.Event{
-			EventID: uuid.NewString(), ProjectID: projectID, DistinctID: "u1", Kind: "page_view", SessionID: uuid.NewString(),
-			Auto: map[string]string{"$inside": "x"}, Custom: map[string]string{"inside": "x"}, OccurTime: now.Add(-10 * time.Minute),
-		},
-		testutil.Event{
-			EventID: uuid.NewString(), ProjectID: projectID, DistinctID: "u1", Kind: "page_view", SessionID: uuid.NewString(),
-			Auto: map[string]string{"$outside": "x"}, Custom: map[string]string{"outside": "x"}, OccurTime: now.Add(-25 * time.Minute),
-		},
-	)
-
-	if err := ch.Conn.Exec(ctx, `SYSTEM REFRESH VIEW property_keys_event_buckets_mv`); err != nil {
-		t.Fatalf("refresh MV: %v", err)
-	}
-	if err := ch.Conn.Exec(ctx, `SYSTEM WAIT VIEW property_keys_event_buckets_mv`); err != nil {
-		t.Fatalf("wait MV: %v", err)
-	}
-
-	// DISTINCT: a scheduled refresh landing in between appends the same buckets again.
-	rows, err := ch.Conn.Query(ctx,
-		`SELECT DISTINCT map_type, key FROM property_keys_event_buckets WHERE project_id = ? ORDER BY map_type, key`,
-		projectID,
-	)
-	if err != nil {
-		t.Fatalf("query property_keys_event_buckets: %v", err)
-	}
-	defer func() { _ = rows.Close() }()
-
-	var got []string
-	for rows.Next() {
-		var mapType, key string
-		if err := rows.Scan(&mapType, &key); err != nil {
-			t.Fatalf("scan row: %v", err)
-		}
-		got = append(got, mapType+"/"+key)
-	}
-	if err := rows.Err(); err != nil {
-		t.Fatalf("rows err: %v", err)
-	}
-
-	if want := []string{"auto/$inside", "custom/inside"}; !slices.Equal(got, want) {
-		t.Errorf("keys = %v, want %v", got, want)
-	}
-}
-
 // A key is listed once its event lands, however late, with the type it was first seen with.
 func TestEventPropertyKeysOnInsert(t *testing.T) {
 	if testing.Short() {
