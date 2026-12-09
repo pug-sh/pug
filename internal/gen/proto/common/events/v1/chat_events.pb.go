@@ -2551,6 +2551,7 @@ func (b0 ChatMessageDeletedProperties_builder) Build() *ChatMessageDeletedProper
 	return m0
 }
 
+// `character_count` is the message's length after the edit.
 type ChatMessageEditedProperties struct {
 	state                       protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_ConversationId   *string                `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId"`

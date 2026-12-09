@@ -545,8 +545,8 @@ func (st *sessionState) apply(stp step) map[string]any {
 		return map[string]any{"error_message": msgs[rand.IntN(len(msgs))]}
 
 	default:
-		// app_close, app_backgrounded, app_foregrounded, signup,
-		// signin, signout, share, ... carry no custom properties of their own.
+		// app_close, app_backgrounded, app_foregrounded, signup, signin,
+		// signout, share and so on get no properties of their own here.
 		return map[string]any{}
 	}
 }

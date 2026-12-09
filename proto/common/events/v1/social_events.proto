@@ -14,12 +14,10 @@ option go_package = "github.com/pug-sh/pug/internal/gen/proto/common/events/v1;c
 
 // Social events.
 
-// What was shared, how, and which item. Common values for the freeform
-// fields (not enforced, document only):
-//   content_type: "article", "product", "image", "video", "link"
-//   method:       "copy_link", "email", "sms", "whatsapp", "facebook", "x",
-//                 "linkedin"
-// `item_id` is the shared item's own identifier, such as a product or post id.
+// Common `content_type` values: "article", "product", "image", "video",
+// "link". Common `method` values: "copy_link", "email", "sms", "whatsapp",
+// "facebook", "x", "linkedin". `item_id` is the shared item's own
+// identifier, such as a product or post id.
 message ShareProperties {
   option (common.events.v1.kind) = "share";
   string content_type = 1;

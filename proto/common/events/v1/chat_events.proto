@@ -147,6 +147,7 @@ message ChatMessageDeletedProperties {
   string message_type = 6;
 }
 
+// `character_count` is the message's length after the edit.
 message ChatMessageEditedProperties {
   option (common.events.v1.kind) = "chat_message_edited";
   string conversation_id = 1 [(buf.validate.field).required = true];

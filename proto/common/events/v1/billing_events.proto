@@ -91,7 +91,8 @@ message InvoicePaidProperties {
   string subscription_id = 2;
   double amount = 3 [(buf.validate.field).double.gt = 0];
   string currency = 4 [(buf.validate.field).string.pattern = "^[A-Z]{3}$"];
-  string plan_name = 5;
+  string plan_id = 5;
+  string plan_name = 6;
 }
 
 message InvoiceFailedProperties {
@@ -101,7 +102,8 @@ message InvoiceFailedProperties {
   double amount = 3 [(buf.validate.field).double.gt = 0];
   string currency = 4 [(buf.validate.field).string.pattern = "^[A-Z]{3}$"];
   string reason = 5;
-  string plan_name = 6;
+  string plan_id = 6;
+  string plan_name = 7;
 }
 
 message PaymentSucceededProperties {
@@ -111,7 +113,8 @@ message PaymentSucceededProperties {
   string subscription_id = 3;
   double amount = 4 [(buf.validate.field).double.gt = 0];
   string currency = 5 [(buf.validate.field).string.pattern = "^[A-Z]{3}$"];
-  string plan_name = 6;
+  string plan_id = 6;
+  string plan_name = 7;
 }
 
 message PaymentFailedProperties {
@@ -122,7 +125,8 @@ message PaymentFailedProperties {
   double amount = 4 [(buf.validate.field).double.gt = 0];
   string currency = 5 [(buf.validate.field).string.pattern = "^[A-Z]{3}$"];
   string reason = 6;
-  string plan_name = 7;
+  string plan_id = 7;
+  string plan_name = 8;
 }
 
 message PaymentMethodAddedProperties {
@@ -144,14 +148,16 @@ message TrialStartedProperties {
   string plan_name = 3;
 }
 
+// `amount` is the price of the plan the trial converted to. The first charge
+// arrives as its own invoice_paid or payment_succeeded, so don't sum the two.
 message TrialConvertedProperties {
   option (common.events.v1.kind) = "trial_converted";
   string trial_id = 1;
   string subscription_id = 2;
   string plan_id = 3;
-  string plan_name = 4;
-  double amount = 5 [(buf.validate.field).double.gt = 0];
-  string currency = 6 [(buf.validate.field).string.pattern = "^[A-Z]{3}$"];
+  double amount = 4 [(buf.validate.field).double.gt = 0];
+  string currency = 5 [(buf.validate.field).string.pattern = "^[A-Z]{3}$"];
+  string plan_name = 6;
 }
 
 message RefundFailedProperties {

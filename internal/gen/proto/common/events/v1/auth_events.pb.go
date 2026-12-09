@@ -21,7 +21,7 @@ const (
 )
 
 // `method` is how the person signed up. Common values: "email", "google",
-// "github", "apple", "sso", "saml", "oidc".
+// "github", "apple", "sso" (an organization's SAML or OIDC identity provider).
 type SignupProperties struct {
 	state                  protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_Method      *string                `protobuf:"bytes,1,opt,name=method"`
@@ -101,7 +101,7 @@ func (b0 SignupProperties_builder) Build() *SignupProperties {
 }
 
 // `method` is how the person signed in. Common values: "email", "google",
-// "github", "apple", "sso", "saml", "oidc".
+// "github", "apple", "sso" (an organization's SAML or OIDC identity provider).
 type SigninProperties struct {
 	state                  protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_Method      *string                `protobuf:"bytes,1,opt,name=method"`

@@ -20,14 +20,10 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// What was shared, how, and which item. Common values for the freeform
-// fields (not enforced, document only):
-//
-//	content_type: "article", "product", "image", "video", "link"
-//	method:       "copy_link", "email", "sms", "whatsapp", "facebook", "x",
-//	              "linkedin"
-//
-// `item_id` is the shared item's own identifier, such as a product or post id.
+// Common `content_type` values: "article", "product", "image", "video",
+// "link". Common `method` values: "copy_link", "email", "sms", "whatsapp",
+// "facebook", "x", "linkedin". `item_id` is the shared item's own
+// identifier, such as a product or post id.
 type ShareProperties struct {
 	state                  protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_ContentType *string                `protobuf:"bytes,1,opt,name=content_type,json=contentType"`
