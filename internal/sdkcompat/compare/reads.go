@@ -144,7 +144,7 @@ func (c *checker) items(hl, gl protoreflect.List, path string) {
 			if strs[j] == nil {
 				strs[j] = leaves(gl.Get(j).Message())
 			}
-			if holds(strs[j], want, c.run.Shift) {
+			if holds(strs[j], want, c.run) {
 				found = j
 				break
 			}
@@ -209,7 +209,7 @@ func (c *checker) value(path string, h, g protoreflect.Message, ok bool) {
 		case "bool_value":
 			differ = hv.Bool() != gv.Bool()
 		case "string_value":
-			differ = !sameString(hv.String(), gv.String(), c.run.Shift)
+			differ = !c.run.sameString(hv.String(), gv.String())
 		case "struct_value":
 			hs, gs := structFields(hv.Message()), structFields(gv.Message())
 			for _, k := range slices.Sorted(maps.Keys(hs)) {
@@ -233,22 +233,22 @@ func (c *checker) value(path string, h, g protoreflect.Message, ok bool) {
 }
 
 // sameString reports whether a Struct's string came back as hosted answered it or, for a
-// timestamp, moved by the replay's shift, to the millisecond: the read API answers a Timestamp
-// property as an RFC 3339 string, and the replay moved every Timestamp it sent. A string the
-// run sent as one is sent again unmoved, and comes back equal.
-func sameString(h, g string, shift time.Duration) bool {
+// timestamp the replay moved, moved by its shift, to the millisecond: the read API answers a
+// Timestamp property as an RFC 3339 string. A string the run sent as one is sent again unmoved,
+// and must come back equal, unless the run also sent a Timestamp at that instant.
+func (r Run) sameString(h, g string) bool {
 	if h == g {
 		return true
 	}
 	ht, err := time.Parse(time.RFC3339Nano, h)
-	if err != nil {
+	if err != nil || !r.Shifted[ht.UnixMilli()] {
 		return false
 	}
 	gt, err := time.Parse(time.RFC3339Nano, g)
 	if err != nil {
 		return false
 	}
-	return gt.Truncate(time.Millisecond).Equal(ht.Add(shift).Truncate(time.Millisecond))
+	return gt.Truncate(time.Millisecond).Equal(ht.Add(r.Shift).Truncate(time.Millisecond))
 }
 
 // leaf is a string in a message, with its path from the message: field names joined by dots,
@@ -307,10 +307,10 @@ func leaves(m protoreflect.Message) map[string]string {
 // holds reports whether an item's strings hold every string of want where want has it: equal,
 // or inside a Struct the same by sameString, so that a timestamp the replay moved still names
 // the item it is in.
-func holds(have map[string]string, want map[string]leaf, shift time.Duration) bool {
+func holds(have map[string]string, want map[string]leaf, run Run) bool {
 	for p, l := range want {
 		got, ok := have[p]
-		if same := got == l.value || l.inStruct && sameString(l.value, got, shift); !ok || !same {
+		if same := got == l.value || l.inStruct && run.sameString(l.value, got); !ok || !same {
 			return false
 		}
 	}

@@ -69,6 +69,9 @@ type Run struct {
 	Sent         map[string]bool
 	PropertyKeys map[string]bool // the keys sent in event properties and identify traits
 	Shift        time.Duration   // how far the replay moved every Timestamp it sent
+	// Shifted holds, in Unix milliseconds, the instant of every Timestamp the replay moved, as
+	// the capture sent it. Only a string a read answers at one of them may come back moved.
+	Shifted map[int64]bool
 }
 
 const (

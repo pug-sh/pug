@@ -217,6 +217,7 @@ func TestReads(t *testing.T) {
 		Sent:         set("e1", "$pageview", "u1", "run7f3a-profile-1", "pro", "2026-12-07T10:00:00Z"),
 		PropertyKeys: set("sdkcheck_run", "plan", "seats", "at", "label"),
 		Shift:        49 * time.Hour,
+		Shifted:      instants(t, "2026-12-07T10:00:00.123Z", "2026-12-07T10:00:00Z"),
 	}
 	other := `{"eventId":"o1","kind":"$pageview","customProperties":{"sdkcheck_run":"run0000"}}`
 	event := func(custom string) string {
@@ -280,6 +281,10 @@ func TestReads(t *testing.T) {
 			fails: `hosted answered events[0].custom_properties["at"] "2026-12-07T10:00:00.123Z"; the candidate answered "2026-12-09T11:00:01.123Z"`},
 		{name: "a timestamp the run sent as a string, unmoved", path: explorer,
 			hosted: events(event(`,"label":"2026-12-07T10:00:00Z"`)), got: events(event(`,"label":"2026-12-07T10:00:00Z"`))},
+		// The run sent this instant as a string alone, which the replay sends again unmoved.
+		{name: "a string the run sent, moved as a timestamp would be", path: explorer,
+			hosted: events(event(`,"label":"2026-12-07T11:00:00Z"`)), got: events(event(`,"label":"2026-12-09T12:00:00Z"`)),
+			fails: `hosted answered events[0].custom_properties["label"] "2026-12-07T11:00:00Z"; the candidate answered "2026-12-09T12:00:00Z"`},
 		// The run sent this instant twice: as a string, which makes it one the run wrote and so
 		// part of what names the item, and as a Timestamp property, which the replay moved.
 		{name: "a timestamp the shift moved names this run's item", path: explorer,
@@ -387,4 +392,18 @@ func TestBrotliAnswer(t *testing.T) {
 func TestHelloHasNoRuleYet(t *testing.T) {
 	want(t, check(t, registry(t), hello, answer(200, `{}`), answer(200, `{}`), compare.Run{}),
 		[]string{"no comparison rule for Hello"})
+}
+
+// instants is the set of Timestamps a replay moved, as compare.Run.Shifted keeps them.
+func instants(t *testing.T, values ...string) map[int64]bool {
+	t.Helper()
+	out := map[int64]bool{}
+	for _, v := range values {
+		at, err := time.Parse(time.RFC3339Nano, v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out[at.UnixMilli()] = true
+	}
+	return out
 }

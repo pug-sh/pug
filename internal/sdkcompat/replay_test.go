@@ -94,6 +94,7 @@ func replayCapture(t *testing.T, st *stack, dir string) ([]string, error) {
 		ID:           c.RunID,
 		Sent:         map[string]bool{},
 		PropertyKeys: propertyKeys(out),
+		Shifted:      map[int64]bool{},
 		Shift:        patch.ShiftFor(c.CapturedAt, time.Now()),
 	}
 	r.client = newClient()
@@ -136,13 +137,21 @@ func (r *replay) exchange(ctx context.Context, i int, where string) error {
 }
 
 // prepare fills exchange i's request with the replay's keys and patches it, and adds the strings
-// it now carries to those the run sent. A path the capture's protos don't describe goes as
+// it now carries to those the run sent, and the instant of each Timestamp it moved to those the
+// run shifted. A path the capture's protos don't describe goes as
 // captured, with no method: its answer is held to hosted's code alone.
 func (r *replay) prepare(i int) (capture.Request, protoreflect.MethodDescriptor, error) {
 	req := capture.Fill(r.c.Exchanges[i].Request, r.keys)
 	m, err := r.reg.Method(req.Path)
 	if err != nil {
 		return req, nil, nil
+	}
+	captured, err := r.reg.Request(m, req)
+	if err != nil {
+		return req, nil, err
+	}
+	for _, msg := range captured {
+		addInstants(r.run.Shifted, msg)
 	}
 	if req, err = patch.Request(req, m, patch.Patches{Shift: r.run.Shift, Strings: r.swap}); err != nil {
 		return req, nil, err
@@ -391,5 +400,55 @@ func TestPropertyKeys(t *testing.T) {
 	want := map[string]bool{"$country": true, "$city": true, "$browser": true, "$timezone": true, "plan": true}
 	if !maps.Equal(got, want) {
 		t.Errorf("propertyKeys = %v, want %v", slices.Sorted(maps.Keys(got)), slices.Sorted(maps.Keys(want)))
+	}
+}
+
+// addInstants adds to shifted the instant, in Unix milliseconds, of every Timestamp m holds.
+func addInstants(shifted map[int64]bool, m protoreflect.Message) {
+	if m.Descriptor().FullName() == "google.protobuf.Timestamp" {
+		fields := m.Descriptor().Fields()
+		secs, nanos := m.Get(fields.ByNumber(1)).Int(), m.Get(fields.ByNumber(2)).Int()
+		shifted[time.Unix(secs, nanos).UnixMilli()] = true
+		return
+	}
+	m.Range(func(fd protoreflect.FieldDescriptor, v protoreflect.Value) bool {
+		switch {
+		case fd.IsMap() && fd.MapValue().Message() != nil:
+			v.Map().Range(func(_ protoreflect.MapKey, mv protoreflect.Value) bool {
+				addInstants(shifted, mv.Message())
+				return true
+			})
+		case fd.IsList() && fd.Message() != nil:
+			for i := range v.List().Len() {
+				addInstants(shifted, v.List().Get(i).Message())
+			}
+		case !fd.IsMap() && !fd.IsList() && fd.Message() != nil:
+			addInstants(shifted, v.Message())
+		}
+		return true
+	})
+}
+
+// Every Timestamp a request holds is one the replay moves: a field's, and a property's in a map
+// or in a list of events.
+func TestAddInstants(t *testing.T) {
+	m := dynamicpb.NewMessage((&eventsv1.BatchCreateRequest{}).ProtoReflect().Descriptor())
+	if err := protojson.Unmarshal([]byte(`{"events":[`+
+		`{"occurTime":"2026-12-07T10:00:00.123456Z","customProperties":{"at":{"timestampValue":"2026-12-01T00:00:00Z"},"label":{"stringValue":"2026-12-02T00:00:00Z"}}},`+
+		`{"occurTime":"2026-12-07T11:00:00Z"}]}`), m); err != nil {
+		t.Fatal(err)
+	}
+	got := map[int64]bool{}
+	addInstants(got, m)
+	want := map[int64]bool{}
+	for _, v := range []string{"2026-12-07T10:00:00.123Z", "2026-12-01T00:00:00Z", "2026-12-07T11:00:00Z"} {
+		at, err := time.Parse(time.RFC3339Nano, v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want[at.UnixMilli()] = true
+	}
+	if !maps.Equal(got, want) {
+		t.Errorf("addInstants = %v, want %v", got, want)
 	}
 }
