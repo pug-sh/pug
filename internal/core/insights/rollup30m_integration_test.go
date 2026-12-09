@@ -259,15 +259,32 @@ func TestIntegration_Rollup30mMatchesRaw(t *testing.T) {
 	}
 
 	// A closed preset ends at 23:59:59.999 local. ExecuteQuery moves it to midnight
-	// on both paths, so the event in its last millisecond counts on both.
+	// on both paths, so the window's last bucket counts on both. The case
+	// seeds its own project: the parity cases above ran this window's queries for
+	// theirs, and a query repeated within analyticsCacheTTL is answered from
+	// ClickHouse's query cache, which an insert doesn't invalidate.
 	t.Run("inclusive end", func(t *testing.T) {
 		z := zones[0]
-		last := z.to.Add(-time.Millisecond)
-		testutil.InsertEvents(ctx, t, ch.Conn, testutil.Event{
-			EventID: uuid.NewString(), ProjectID: z.project(), DistinctID: "u-last", Kind: "page_view",
-			SessionID: uuid.NewString(), OccurTime: last,
-		})
-		req := parityReq(z, parityTrendsSpec(total, "", false, false), insightsv1.Granularity_GRANULARITY_DAY, last)
+		z.name = "inclusive"
+		// The request ends on the window's last millisecond, as a picker's
+		// inclusive end does.
+		end := z.to.Add(-time.Millisecond)
+		// The last event in the window sits in its last bucket, a minute before
+		// the end rather than a millisecond. The raw builders bind to as a
+		// whole-second toDateTime, and ClickHouse prunes parts by that bound as if
+		// it were a second earlier, so the raw reference would drop a part whose
+		// rows all sit in the window's last second.
+		var events []testutil.Event
+		for i, at := range []time.Time{z.from, z.from.Add(36 * time.Hour), z.to.Add(-time.Minute), z.to} {
+			events = append(events, testutil.Event{
+				EventID: uuid.NewString(), ProjectID: z.project(), DistinctID: "u" + strconv.Itoa(i), Kind: "page_view",
+				SessionID: uuid.NewString(), OccurTime: at,
+			})
+		}
+		testutil.InsertEvents(ctx, t, ch.Conn, events...)
+		// Every event but the one at z.to, the first instant past the window.
+		const inWindow = 3
+		req := parityReq(z, parityTrendsSpec(total, "", false, false), insightsv1.Granularity_GRANULARITY_DAY, end)
 		resp, err := insights.ExecuteQuery(ctx, executor, z.project(), req, now)
 		if err != nil {
 			t.Fatalf("ExecuteQuery: %v", err)
@@ -287,6 +304,15 @@ func TestIntegration_Rollup30mMatchesRaw(t *testing.T) {
 			t.Fatalf("GroupSeries: %v", err)
 		}
 		got, want := flattenTrendsAt(resp.GetTrends().GetSeries()), flattenTrendsAt(rawSeries)
+		sum := func(points map[string]float64) (n float64) {
+			for _, v := range points {
+				n += v
+			}
+			return n
+		}
+		if sum(got) != inWindow || sum(want) != inWindow {
+			t.Errorf("rollup counts %v and raw %v, want %d each", sum(got), sum(want), inWindow)
+		}
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("rollup and raw differ:\nrollup %v\n   raw %v", got, want)
 		}
@@ -303,7 +329,7 @@ func TestIntegration_Rollup30mMatchesRaw(t *testing.T) {
 			}.Build()},
 		}.Build()
 		mresp, err := insights.ExecuteQuery(ctx, executor, z.project(),
-			parityReq(z, marker, insightsv1.Granularity_GRANULARITY_DAY, last), now)
+			parityReq(z, marker, insightsv1.Granularity_GRANULARITY_DAY, end), now)
 		if err != nil {
 			t.Fatalf("ExecuteQuery (marker): %v", err)
 		}
@@ -311,7 +337,7 @@ func TestIntegration_Rollup30mMatchesRaw(t *testing.T) {
 			t.Errorf("a window ending 23:59:59.999 went raw; want it read from the 30-minute rollup")
 		}
 		lastDay := "page_view|map[]|" + time.Date(z.to.Year(), z.to.Month(), z.to.Day()-1, 0, 0, 0, 0, z.loc).UTC().Format(time.RFC3339)
-		if got[lastDay] != want[lastDay] || want[lastDay] == 0 {
+		if got[lastDay] != 1 || want[lastDay] != 1 {
 			t.Errorf("last day: rollup %v, raw %v", got[lastDay], want[lastDay])
 		}
 	})
