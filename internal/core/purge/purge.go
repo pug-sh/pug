@@ -33,7 +33,8 @@ func NewService(pgW *pgxpool.Pool, ch *chdb.Conn) *Service {
 }
 
 // WithRecordings returns the service deleting a project's recording objects from
-// store too. Without it, a deletion erases only their index.
+// store too. Without it, a deletion keeps a project's recordings and waits, with
+// ErrNoRecordingStore as its error.
 func (s *Service) WithRecordings(store recordings.Store) *Service {
 	c := *s
 	c.recordings = store

@@ -156,7 +156,7 @@ func (s *Service) eraseClickHouse(ctx context.Context, d dbread.ProjectDeletion,
 	if d.RoundStartedAt.Valid {
 		e.since = d.RoundStartedAt.Time
 	}
-	leftover := false
+	leftover, held := false, false
 	for _, t := range state {
 		if t.FailReason != "" {
 			s.finding(ctx, d.ProjectID, fmt.Errorf("purge: delete on %s is failing: %s", t.Name, t.FailReason))
@@ -164,9 +164,16 @@ func (s *Service) eraseClickHouse(ctx context.Context, d dbread.ProjectDeletion,
 		if t.HasRows || t.Deleting {
 			e.waiting = append(e.waiting, t.Name)
 		}
+		if t.HasRows && s.held(t) {
+			held = true
+			continue
+		}
 		if t.HasRows && !t.Deleting && !t.Rebuilt {
 			leftover = true
 		}
+	}
+	if held {
+		s.finding(ctx, d.ProjectID, ErrNoRecordingStore)
 	}
 	if !leftover || (d.Rounds > 0 && now.Sub(d.RoundStartedAt.Time) < roundEvery) {
 		return e, nil

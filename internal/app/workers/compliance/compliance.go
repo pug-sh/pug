@@ -88,6 +88,8 @@ func StartWorker(ctx context.Context, pgW *pgxpool.Pool, ch driver.Conn, natsCli
 	svc := coreprofiles.NewService(pgW, ch, natsClient)
 	if store != nil {
 		svc = svc.WithRecordings(store)
+	} else {
+		slog.WarnContext(ctx, "recording file storage is not configured: an erasure of a subject with session recordings fails until it is")
 	}
 
 	// One process, one consumer per compliance job. Export (§4.2) stays out of the

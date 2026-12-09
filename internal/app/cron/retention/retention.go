@@ -94,6 +94,8 @@ func Run(ctx context.Context) error {
 	}
 	if store != nil {
 		svc = svc.WithRecordings(store)
+	} else {
+		slog.WarnContext(ctx, "recording file storage is not configured: expired recordings lose their index and keep their objects")
 	}
 	err = cron.WithLock(ctx, pgW, cron.JobRetention, func(ctx context.Context) error {
 		return svc.Pass(ctx, time.Now().UTC())

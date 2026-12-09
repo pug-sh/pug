@@ -606,11 +606,17 @@ func (s *Service) ExecuteErasure(ctx context.Context, projectID, requestID strin
 		}
 	}
 
-	if err := s.eraseRecordings(ctx, projectID, distinctIDs); err != nil {
-		return err
+	// Without file storage the subject's recordings stay, and the erasure fails
+	// after erasing everything else, so its retry finds less to do.
+	recErr := s.eraseRecordings(ctx, projectID, distinctIDs)
+	if recErr != nil && !errors.Is(recErr, ErrNoRecordingStore) {
+		return recErr
 	}
 	if err := s.eraseClickHouse(ctx, projectID, profileID, distinctIDs); err != nil {
 		return err
+	}
+	if recErr != nil {
+		return recErr
 	}
 
 	// Guard the proof-of-fulfilment write. If it matched 0 rows the row was
@@ -921,17 +927,24 @@ var erasedTables = []string{"events", "distinct_id_activity_states", "recording_
 var eraseExempt = map[string]string{}
 
 // WithRecordings returns the service deleting the subject's recording objects
-// from store too. Without it, an erasure deletes only their index.
+// from store too. Without it, an erasure of a subject who has recordings fails
+// with ErrNoRecordingStore.
 func (s *Service) WithRecordings(store recordings.Store) *Service {
 	c := *s
 	c.recordings = store
 	return &c
 }
 
+// ErrNoRecordingStore fails an erasure whose subject has session recordings when
+// no file storage is configured to delete their objects. Their rows stay, since
+// once they went nothing would lead to the objects.
+var ErrNoRecordingStore = errors.New("profiles: the subject has session recordings and no file storage is configured to delete them")
+
 // eraseRecordings deletes the subject's session replay recordings: every session
 // any of distinctIDs recorded in, whole, since any of its chunks can show them.
 // Objects go before rows, so a retry after a failed row delete still finds the
-// sessions through their rows. Without file storage it deletes the rows alone.
+// sessions through their rows. Without file storage it deletes nothing and
+// returns ErrNoRecordingStore.
 func (s *Service) eraseRecordings(ctx context.Context, projectID string, distinctIDs []string) error {
 	type session struct {
 		day time.Time
@@ -963,17 +976,18 @@ func (s *Service) eraseRecordings(ctx context.Context, projectID string, distinc
 	if len(sessions) == 0 {
 		return nil
 	}
+	if s.recordings == nil {
+		return s.recordEraseError(ctx, "erase recordings", projectID, ErrNoRecordingStore)
+	}
 
 	ids := make([]string, 0, len(sessions))
 	for _, ss := range sessions {
-		if s.recordings != nil {
-			prefix, err := s3store.SessionPrefix(ss.day, projectID, ss.id)
-			if err != nil {
-				return s.recordEraseError(ctx, "name recording objects", projectID, err)
-			}
-			if _, err := s.recordings.DeletePrefix(ctx, prefix); err != nil {
-				return s.recordEraseError(ctx, "delete recording objects", projectID, err)
-			}
+		prefix, err := s3store.SessionPrefix(ss.day, projectID, ss.id)
+		if err != nil {
+			return s.recordEraseError(ctx, "name recording objects", projectID, err)
+		}
+		if _, err := s.recordings.DeletePrefix(ctx, prefix); err != nil {
+			return s.recordEraseError(ctx, "delete recording objects", projectID, err)
 		}
 		ids = append(ids, ss.id)
 	}

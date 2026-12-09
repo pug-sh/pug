@@ -77,6 +77,8 @@ func Run(ctx context.Context) error {
 	}
 	if store != nil {
 		svc = svc.WithRecordings(store)
+	} else {
+		slog.WarnContext(ctx, "recording file storage is not configured: a deletion of a project with session recordings waits until it is")
 	}
 	err = cron.WithLock(ctx, pgW, cron.JobPurge, func(ctx context.Context) error {
 		return svc.Pass(ctx, time.Now().UTC())

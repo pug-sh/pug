@@ -184,3 +184,50 @@ func TestErasureRetryAfterObjectDeletionStillCompletes(t *testing.T) {
 		t.Errorf("status = %q, want completed", dr.Status)
 	}
 }
+
+// Without file storage an erasure can't delete the subject's recording objects,
+// and once their rows went nothing would lead to them. So it fails, keeping the
+// rows, and the retry with a store completes.
+func TestErasureWithoutFileStorageRefusesToComplete(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	ctx := context.Background()
+	pg := testutil.SetupPostgres(t)
+	ch := testutil.SetupClickHouse(t)
+	store := testutil.SetupS3(t).Store
+	natsClient := newNATS(t)
+	projectID := seedProject(t, ctx, pg)
+	now := time.Now().UTC().Truncate(time.Second)
+
+	const subject = "rec-nostore@example.com"
+	testutil.InsertEvent(ctx, t, ch.Conn, uuid.NewString(), projectID, subject, "page_view", uuid.NewString(),
+		map[string]string{}, map[string]string{}, now)
+	session, key := seedRecordedSession(t, ch, store, projectID, subject, now.Add(-time.Hour))
+
+	bare := profiles.NewService(pg.PgW, ch.Conn, natsClient)
+	requestID, _, err := bare.RequestErasureByExternalID(ctx, projectID, subject, "")
+	if err != nil {
+		t.Fatalf("RequestErasureByExternalID: %v", err)
+	}
+	if err := bare.ExecuteErasure(ctx, projectID, requestID); err == nil {
+		t.Fatal("ExecuteErasure completed without file storage; want an error")
+	}
+	if n := recordingRows(t, ch, "recording_chunks", projectID, session); n == 0 {
+		t.Fatal("the recording rows went without file storage; nothing now leads to the objects")
+	}
+	dr, err := bare.GetDeletionRequest(ctx, projectID, requestID)
+	if err != nil {
+		t.Fatalf("GetDeletionRequest: %v", err)
+	}
+	if profiles.ComplianceStatus(dr.Status) == profiles.ComplianceStatusCompleted {
+		t.Fatal("status completed without file storage")
+	}
+
+	if err := bare.WithRecordings(store).ExecuteErasure(ctx, projectID, requestID); err != nil {
+		t.Fatalf("retried ExecuteErasure with a store: %v", err)
+	}
+	if _, err := store.Get(ctx, key); !errors.Is(err, s3store.ErrNotFound) {
+		t.Errorf("Get err = %v, want ErrNotFound", err)
+	}
+}
