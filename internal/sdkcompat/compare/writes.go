@@ -15,12 +15,15 @@ const invalidReason = "invalid_event"
 // writes compares two answers to a batch write, BatchCreate's events or BatchIdentify's
 // identifies. An item hosted accepted must stay accepted; one it refused may be accepted now,
 // or else keeps its reason. Only an invalid item is named by its index, so the other reasons
-// are compared as counts, which may only fall.
+// are compared as counts, which may only fall. The invalid count may rise only by the items newly
+// named invalid, each already a problem of its own.
 func writes(hosted, got protoreflect.Message, noun, invalidField string) []string {
 	var problems []string
 	hostedInvalid, gotInvalid := invalid(hosted, invalidField), invalid(got, invalidField)
+	var newlyInvalid uint64
 	for _, i := range slices.Sorted(maps.Keys(gotInvalid)) {
 		if _, ok := hostedInvalid[i]; !ok {
+			newlyInvalid++
 			p := fmt.Sprintf("hosted answered %s %d as valid; the candidate answered it invalid", noun, i)
 			if v := gotInvalid[i]; len(v) > 0 {
 				p += ": " + strings.Join(v, "; ")
@@ -30,7 +33,11 @@ func writes(hosted, got protoreflect.Message, noun, invalidField string) []strin
 	}
 	hostedDropped, gotDropped := counts(hosted, "dropped_by_reason"), counts(got, "dropped_by_reason")
 	for _, reason := range slices.Sorted(maps.Keys(gotDropped)) {
-		if reason != invalidReason && gotDropped[reason] > hostedDropped[reason] {
+		allowed := hostedDropped[reason]
+		if reason == invalidReason {
+			allowed += newlyInvalid
+		}
+		if gotDropped[reason] > allowed {
 			problems = append(problems, fmt.Sprintf("hosted answered %d dropped as %s; the candidate answered %d",
 				hostedDropped[reason], reason, gotDropped[reason]))
 		}
