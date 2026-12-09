@@ -28,6 +28,10 @@ option go_package = "github.com/pug-sh/pug/internal/gen/proto/common/events/v1;c
 //     These events are revenue signals for analytics; the order/checkout
 //     system is the source of truth. See options.proto for the package-wide
 //     money precision contract.
+//
+// Common values for freeform `payment_method` on purchase (not enforced,
+// document only): "card", "apple_pay", "google_pay", "paypal", "upi",
+// "sepa_debit", "ach", "ideal".
 
 message ProductViewedProperties {
   option (common.events.v1.kind) = "product_viewed";
@@ -60,6 +64,7 @@ message AddToCartProperties {
   string category = 6;
   string brand = 7;
   string sku = 8;
+  string product_name = 9;
 }
 
 message RemoveFromCartProperties {
@@ -72,6 +77,7 @@ message RemoveFromCartProperties {
   string category = 6;
   string brand = 7;
   string sku = 8;
+  string product_name = 9;
 }
 
 message CartViewedProperties {
@@ -88,12 +94,20 @@ message WishlistAddedProperties {
   string wishlist_id = 2;
   double price = 3 [(buf.validate.field).double.gt = 0];
   string currency = 4 [(buf.validate.field).string.pattern = "^[A-Z]{3}$"];
+  string product_name = 5;
+  string brand = 6;
+  string category = 7;
 }
 
 message WishlistRemovedProperties {
   option (common.events.v1.kind) = "wishlist_removed";
   string product_id = 1 [(buf.validate.field).required = true];
   string wishlist_id = 2;
+  string product_name = 3;
+  string brand = 4;
+  string category = 5;
+  double price = 6 [(buf.validate.field).double.gt = 0];
+  string currency = 7 [(buf.validate.field).string.pattern = "^[A-Z]{3}$"];
 }
 
 message CouponAppliedProperties {
@@ -111,6 +125,8 @@ message CouponRemovedProperties {
   string coupon_code = 2;
   string cart_id = 3;
   string reason = 4;
+  double discount_amount = 5 [(buf.validate.field).double.gt = 0];
+  string currency = 6 [(buf.validate.field).string.pattern = "^[A-Z]{3}$"];
 }
 
 message CheckoutStartedProperties {
@@ -142,6 +158,8 @@ message PurchaseProperties {
   string category = 6;
   string brand = 7;
   string sku = 8;
+  string product_name = 9;
+  string payment_method = 10;
 }
 
 message OrderRefundedProperties {

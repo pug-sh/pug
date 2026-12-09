@@ -27,6 +27,7 @@ type SubscriptionStartedProperties struct {
 	xxx_hidden_PlanId         *string                `protobuf:"bytes,2,opt,name=plan_id,json=planId"`
 	xxx_hidden_Amount         float64                `protobuf:"fixed64,3,opt,name=amount"`
 	xxx_hidden_Currency       *string                `protobuf:"bytes,4,opt,name=currency"`
+	xxx_hidden_PlanName       *string                `protobuf:"bytes,5,opt,name=plan_name,json=planName"`
 	XXX_raceDetectHookData    protoimpl.RaceDetectHookData
 	XXX_presence              [1]uint32
 	unknownFields             protoimpl.UnknownFields
@@ -95,24 +96,39 @@ func (x *SubscriptionStartedProperties) GetCurrency() string {
 	return ""
 }
 
+func (x *SubscriptionStartedProperties) GetPlanName() string {
+	if x != nil {
+		if x.xxx_hidden_PlanName != nil {
+			return *x.xxx_hidden_PlanName
+		}
+		return ""
+	}
+	return ""
+}
+
 func (x *SubscriptionStartedProperties) SetSubscriptionId(v string) {
 	x.xxx_hidden_SubscriptionId = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 5)
 }
 
 func (x *SubscriptionStartedProperties) SetPlanId(v string) {
 	x.xxx_hidden_PlanId = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 5)
 }
 
 func (x *SubscriptionStartedProperties) SetAmount(v float64) {
 	x.xxx_hidden_Amount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 5)
 }
 
 func (x *SubscriptionStartedProperties) SetCurrency(v string) {
 	x.xxx_hidden_Currency = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 4)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 5)
+}
+
+func (x *SubscriptionStartedProperties) SetPlanName(v string) {
+	x.xxx_hidden_PlanName = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 5)
 }
 
 func (x *SubscriptionStartedProperties) HasSubscriptionId() bool {
@@ -143,6 +159,13 @@ func (x *SubscriptionStartedProperties) HasCurrency() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
 }
 
+func (x *SubscriptionStartedProperties) HasPlanName() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
 func (x *SubscriptionStartedProperties) ClearSubscriptionId() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_SubscriptionId = nil
@@ -163,6 +186,11 @@ func (x *SubscriptionStartedProperties) ClearCurrency() {
 	x.xxx_hidden_Currency = nil
 }
 
+func (x *SubscriptionStartedProperties) ClearPlanName() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_PlanName = nil
+}
+
 type SubscriptionStartedProperties_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
@@ -170,6 +198,7 @@ type SubscriptionStartedProperties_builder struct {
 	PlanId         *string
 	Amount         *float64
 	Currency       *string
+	PlanName       *string
 }
 
 func (b0 SubscriptionStartedProperties_builder) Build() *SubscriptionStartedProperties {
@@ -177,33 +206,39 @@ func (b0 SubscriptionStartedProperties_builder) Build() *SubscriptionStartedProp
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.SubscriptionId != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 5)
 		x.xxx_hidden_SubscriptionId = b.SubscriptionId
 	}
 	if b.PlanId != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 5)
 		x.xxx_hidden_PlanId = b.PlanId
 	}
 	if b.Amount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 5)
 		x.xxx_hidden_Amount = *b.Amount
 	}
 	if b.Currency != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 4)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 5)
 		x.xxx_hidden_Currency = b.Currency
+	}
+	if b.PlanName != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 5)
+		x.xxx_hidden_PlanName = b.PlanName
 	}
 	return m0
 }
 
 type SubscriptionChangedProperties struct {
-	state                     protoimpl.MessageState `protogen:"opaque.v1"`
-	xxx_hidden_SubscriptionId *string                `protobuf:"bytes,1,opt,name=subscription_id,json=subscriptionId"`
-	xxx_hidden_PreviousPlanId *string                `protobuf:"bytes,2,opt,name=previous_plan_id,json=previousPlanId"`
-	xxx_hidden_NewPlanId      *string                `protobuf:"bytes,3,opt,name=new_plan_id,json=newPlanId"`
-	XXX_raceDetectHookData    protoimpl.RaceDetectHookData
-	XXX_presence              [1]uint32
-	unknownFields             protoimpl.UnknownFields
-	sizeCache                 protoimpl.SizeCache
+	state                       protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_SubscriptionId   *string                `protobuf:"bytes,1,opt,name=subscription_id,json=subscriptionId"`
+	xxx_hidden_PreviousPlanId   *string                `protobuf:"bytes,2,opt,name=previous_plan_id,json=previousPlanId"`
+	xxx_hidden_NewPlanId        *string                `protobuf:"bytes,3,opt,name=new_plan_id,json=newPlanId"`
+	xxx_hidden_PreviousPlanName *string                `protobuf:"bytes,4,opt,name=previous_plan_name,json=previousPlanName"`
+	xxx_hidden_NewPlanName      *string                `protobuf:"bytes,5,opt,name=new_plan_name,json=newPlanName"`
+	XXX_raceDetectHookData      protoimpl.RaceDetectHookData
+	XXX_presence                [1]uint32
+	unknownFields               protoimpl.UnknownFields
+	sizeCache                   protoimpl.SizeCache
 }
 
 func (x *SubscriptionChangedProperties) Reset() {
@@ -261,19 +296,49 @@ func (x *SubscriptionChangedProperties) GetNewPlanId() string {
 	return ""
 }
 
+func (x *SubscriptionChangedProperties) GetPreviousPlanName() string {
+	if x != nil {
+		if x.xxx_hidden_PreviousPlanName != nil {
+			return *x.xxx_hidden_PreviousPlanName
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *SubscriptionChangedProperties) GetNewPlanName() string {
+	if x != nil {
+		if x.xxx_hidden_NewPlanName != nil {
+			return *x.xxx_hidden_NewPlanName
+		}
+		return ""
+	}
+	return ""
+}
+
 func (x *SubscriptionChangedProperties) SetSubscriptionId(v string) {
 	x.xxx_hidden_SubscriptionId = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 5)
 }
 
 func (x *SubscriptionChangedProperties) SetPreviousPlanId(v string) {
 	x.xxx_hidden_PreviousPlanId = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 5)
 }
 
 func (x *SubscriptionChangedProperties) SetNewPlanId(v string) {
 	x.xxx_hidden_NewPlanId = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 3)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 5)
+}
+
+func (x *SubscriptionChangedProperties) SetPreviousPlanName(v string) {
+	x.xxx_hidden_PreviousPlanName = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 5)
+}
+
+func (x *SubscriptionChangedProperties) SetNewPlanName(v string) {
+	x.xxx_hidden_NewPlanName = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 5)
 }
 
 func (x *SubscriptionChangedProperties) HasSubscriptionId() bool {
@@ -297,6 +362,20 @@ func (x *SubscriptionChangedProperties) HasNewPlanId() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
 }
 
+func (x *SubscriptionChangedProperties) HasPreviousPlanName() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *SubscriptionChangedProperties) HasNewPlanName() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
 func (x *SubscriptionChangedProperties) ClearSubscriptionId() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_SubscriptionId = nil
@@ -312,12 +391,24 @@ func (x *SubscriptionChangedProperties) ClearNewPlanId() {
 	x.xxx_hidden_NewPlanId = nil
 }
 
+func (x *SubscriptionChangedProperties) ClearPreviousPlanName() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_PreviousPlanName = nil
+}
+
+func (x *SubscriptionChangedProperties) ClearNewPlanName() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_NewPlanName = nil
+}
+
 type SubscriptionChangedProperties_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
-	SubscriptionId *string
-	PreviousPlanId *string
-	NewPlanId      *string
+	SubscriptionId   *string
+	PreviousPlanId   *string
+	NewPlanId        *string
+	PreviousPlanName *string
+	NewPlanName      *string
 }
 
 func (b0 SubscriptionChangedProperties_builder) Build() *SubscriptionChangedProperties {
@@ -325,16 +416,24 @@ func (b0 SubscriptionChangedProperties_builder) Build() *SubscriptionChangedProp
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.SubscriptionId != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 5)
 		x.xxx_hidden_SubscriptionId = b.SubscriptionId
 	}
 	if b.PreviousPlanId != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 5)
 		x.xxx_hidden_PreviousPlanId = b.PreviousPlanId
 	}
 	if b.NewPlanId != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 3)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 5)
 		x.xxx_hidden_NewPlanId = b.NewPlanId
+	}
+	if b.PreviousPlanName != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 5)
+		x.xxx_hidden_PreviousPlanName = b.PreviousPlanName
+	}
+	if b.NewPlanName != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 5)
+		x.xxx_hidden_NewPlanName = b.NewPlanName
 	}
 	return m0
 }
@@ -344,6 +443,7 @@ type SubscriptionCanceledProperties struct {
 	xxx_hidden_SubscriptionId *string                `protobuf:"bytes,1,opt,name=subscription_id,json=subscriptionId"`
 	xxx_hidden_PlanId         *string                `protobuf:"bytes,2,opt,name=plan_id,json=planId"`
 	xxx_hidden_Reason         *string                `protobuf:"bytes,3,opt,name=reason"`
+	xxx_hidden_PlanName       *string                `protobuf:"bytes,4,opt,name=plan_name,json=planName"`
 	XXX_raceDetectHookData    protoimpl.RaceDetectHookData
 	XXX_presence              [1]uint32
 	unknownFields             protoimpl.UnknownFields
@@ -405,19 +505,34 @@ func (x *SubscriptionCanceledProperties) GetReason() string {
 	return ""
 }
 
+func (x *SubscriptionCanceledProperties) GetPlanName() string {
+	if x != nil {
+		if x.xxx_hidden_PlanName != nil {
+			return *x.xxx_hidden_PlanName
+		}
+		return ""
+	}
+	return ""
+}
+
 func (x *SubscriptionCanceledProperties) SetSubscriptionId(v string) {
 	x.xxx_hidden_SubscriptionId = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
 }
 
 func (x *SubscriptionCanceledProperties) SetPlanId(v string) {
 	x.xxx_hidden_PlanId = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
 }
 
 func (x *SubscriptionCanceledProperties) SetReason(v string) {
 	x.xxx_hidden_Reason = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 3)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+}
+
+func (x *SubscriptionCanceledProperties) SetPlanName(v string) {
+	x.xxx_hidden_PlanName = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 4)
 }
 
 func (x *SubscriptionCanceledProperties) HasSubscriptionId() bool {
@@ -441,6 +556,13 @@ func (x *SubscriptionCanceledProperties) HasReason() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
 }
 
+func (x *SubscriptionCanceledProperties) HasPlanName() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
 func (x *SubscriptionCanceledProperties) ClearSubscriptionId() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_SubscriptionId = nil
@@ -456,12 +578,18 @@ func (x *SubscriptionCanceledProperties) ClearReason() {
 	x.xxx_hidden_Reason = nil
 }
 
+func (x *SubscriptionCanceledProperties) ClearPlanName() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_PlanName = nil
+}
+
 type SubscriptionCanceledProperties_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
 	SubscriptionId *string
 	PlanId         *string
 	Reason         *string
+	PlanName       *string
 }
 
 func (b0 SubscriptionCanceledProperties_builder) Build() *SubscriptionCanceledProperties {
@@ -469,16 +597,20 @@ func (b0 SubscriptionCanceledProperties_builder) Build() *SubscriptionCanceledPr
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.SubscriptionId != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
 		x.xxx_hidden_SubscriptionId = b.SubscriptionId
 	}
 	if b.PlanId != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
 		x.xxx_hidden_PlanId = b.PlanId
 	}
 	if b.Reason != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 3)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
 		x.xxx_hidden_Reason = b.Reason
+	}
+	if b.PlanName != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 4)
+		x.xxx_hidden_PlanName = b.PlanName
 	}
 	return m0
 }
@@ -489,6 +621,7 @@ type SubscriptionRenewedProperties struct {
 	xxx_hidden_PlanId         *string                `protobuf:"bytes,2,opt,name=plan_id,json=planId"`
 	xxx_hidden_Amount         float64                `protobuf:"fixed64,3,opt,name=amount"`
 	xxx_hidden_Currency       *string                `protobuf:"bytes,4,opt,name=currency"`
+	xxx_hidden_PlanName       *string                `protobuf:"bytes,5,opt,name=plan_name,json=planName"`
 	XXX_raceDetectHookData    protoimpl.RaceDetectHookData
 	XXX_presence              [1]uint32
 	unknownFields             protoimpl.UnknownFields
@@ -557,24 +690,39 @@ func (x *SubscriptionRenewedProperties) GetCurrency() string {
 	return ""
 }
 
+func (x *SubscriptionRenewedProperties) GetPlanName() string {
+	if x != nil {
+		if x.xxx_hidden_PlanName != nil {
+			return *x.xxx_hidden_PlanName
+		}
+		return ""
+	}
+	return ""
+}
+
 func (x *SubscriptionRenewedProperties) SetSubscriptionId(v string) {
 	x.xxx_hidden_SubscriptionId = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 5)
 }
 
 func (x *SubscriptionRenewedProperties) SetPlanId(v string) {
 	x.xxx_hidden_PlanId = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 5)
 }
 
 func (x *SubscriptionRenewedProperties) SetAmount(v float64) {
 	x.xxx_hidden_Amount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 5)
 }
 
 func (x *SubscriptionRenewedProperties) SetCurrency(v string) {
 	x.xxx_hidden_Currency = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 4)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 5)
+}
+
+func (x *SubscriptionRenewedProperties) SetPlanName(v string) {
+	x.xxx_hidden_PlanName = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 5)
 }
 
 func (x *SubscriptionRenewedProperties) HasSubscriptionId() bool {
@@ -605,6 +753,13 @@ func (x *SubscriptionRenewedProperties) HasCurrency() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
 }
 
+func (x *SubscriptionRenewedProperties) HasPlanName() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
 func (x *SubscriptionRenewedProperties) ClearSubscriptionId() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_SubscriptionId = nil
@@ -625,6 +780,11 @@ func (x *SubscriptionRenewedProperties) ClearCurrency() {
 	x.xxx_hidden_Currency = nil
 }
 
+func (x *SubscriptionRenewedProperties) ClearPlanName() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_PlanName = nil
+}
+
 type SubscriptionRenewedProperties_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
@@ -632,6 +792,7 @@ type SubscriptionRenewedProperties_builder struct {
 	PlanId         *string
 	Amount         *float64
 	Currency       *string
+	PlanName       *string
 }
 
 func (b0 SubscriptionRenewedProperties_builder) Build() *SubscriptionRenewedProperties {
@@ -639,20 +800,24 @@ func (b0 SubscriptionRenewedProperties_builder) Build() *SubscriptionRenewedProp
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.SubscriptionId != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 5)
 		x.xxx_hidden_SubscriptionId = b.SubscriptionId
 	}
 	if b.PlanId != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 5)
 		x.xxx_hidden_PlanId = b.PlanId
 	}
 	if b.Amount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 5)
 		x.xxx_hidden_Amount = *b.Amount
 	}
 	if b.Currency != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 4)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 5)
 		x.xxx_hidden_Currency = b.Currency
+	}
+	if b.PlanName != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 5)
+		x.xxx_hidden_PlanName = b.PlanName
 	}
 	return m0
 }
@@ -662,6 +827,7 @@ type SubscriptionPausedProperties struct {
 	xxx_hidden_SubscriptionId *string                `protobuf:"bytes,1,opt,name=subscription_id,json=subscriptionId"`
 	xxx_hidden_PlanId         *string                `protobuf:"bytes,2,opt,name=plan_id,json=planId"`
 	xxx_hidden_Reason         *string                `protobuf:"bytes,3,opt,name=reason"`
+	xxx_hidden_PlanName       *string                `protobuf:"bytes,4,opt,name=plan_name,json=planName"`
 	XXX_raceDetectHookData    protoimpl.RaceDetectHookData
 	XXX_presence              [1]uint32
 	unknownFields             protoimpl.UnknownFields
@@ -723,19 +889,34 @@ func (x *SubscriptionPausedProperties) GetReason() string {
 	return ""
 }
 
+func (x *SubscriptionPausedProperties) GetPlanName() string {
+	if x != nil {
+		if x.xxx_hidden_PlanName != nil {
+			return *x.xxx_hidden_PlanName
+		}
+		return ""
+	}
+	return ""
+}
+
 func (x *SubscriptionPausedProperties) SetSubscriptionId(v string) {
 	x.xxx_hidden_SubscriptionId = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
 }
 
 func (x *SubscriptionPausedProperties) SetPlanId(v string) {
 	x.xxx_hidden_PlanId = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
 }
 
 func (x *SubscriptionPausedProperties) SetReason(v string) {
 	x.xxx_hidden_Reason = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 3)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+}
+
+func (x *SubscriptionPausedProperties) SetPlanName(v string) {
+	x.xxx_hidden_PlanName = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 4)
 }
 
 func (x *SubscriptionPausedProperties) HasSubscriptionId() bool {
@@ -759,6 +940,13 @@ func (x *SubscriptionPausedProperties) HasReason() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
 }
 
+func (x *SubscriptionPausedProperties) HasPlanName() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
 func (x *SubscriptionPausedProperties) ClearSubscriptionId() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_SubscriptionId = nil
@@ -774,12 +962,18 @@ func (x *SubscriptionPausedProperties) ClearReason() {
 	x.xxx_hidden_Reason = nil
 }
 
+func (x *SubscriptionPausedProperties) ClearPlanName() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_PlanName = nil
+}
+
 type SubscriptionPausedProperties_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
 	SubscriptionId *string
 	PlanId         *string
 	Reason         *string
+	PlanName       *string
 }
 
 func (b0 SubscriptionPausedProperties_builder) Build() *SubscriptionPausedProperties {
@@ -787,16 +981,20 @@ func (b0 SubscriptionPausedProperties_builder) Build() *SubscriptionPausedProper
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.SubscriptionId != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
 		x.xxx_hidden_SubscriptionId = b.SubscriptionId
 	}
 	if b.PlanId != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
 		x.xxx_hidden_PlanId = b.PlanId
 	}
 	if b.Reason != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 3)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
 		x.xxx_hidden_Reason = b.Reason
+	}
+	if b.PlanName != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 4)
+		x.xxx_hidden_PlanName = b.PlanName
 	}
 	return m0
 }
@@ -806,6 +1004,7 @@ type SubscriptionResumedProperties struct {
 	xxx_hidden_SubscriptionId *string                `protobuf:"bytes,1,opt,name=subscription_id,json=subscriptionId"`
 	xxx_hidden_PlanId         *string                `protobuf:"bytes,2,opt,name=plan_id,json=planId"`
 	xxx_hidden_Reason         *string                `protobuf:"bytes,3,opt,name=reason"`
+	xxx_hidden_PlanName       *string                `protobuf:"bytes,4,opt,name=plan_name,json=planName"`
 	XXX_raceDetectHookData    protoimpl.RaceDetectHookData
 	XXX_presence              [1]uint32
 	unknownFields             protoimpl.UnknownFields
@@ -867,19 +1066,34 @@ func (x *SubscriptionResumedProperties) GetReason() string {
 	return ""
 }
 
+func (x *SubscriptionResumedProperties) GetPlanName() string {
+	if x != nil {
+		if x.xxx_hidden_PlanName != nil {
+			return *x.xxx_hidden_PlanName
+		}
+		return ""
+	}
+	return ""
+}
+
 func (x *SubscriptionResumedProperties) SetSubscriptionId(v string) {
 	x.xxx_hidden_SubscriptionId = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
 }
 
 func (x *SubscriptionResumedProperties) SetPlanId(v string) {
 	x.xxx_hidden_PlanId = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
 }
 
 func (x *SubscriptionResumedProperties) SetReason(v string) {
 	x.xxx_hidden_Reason = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 3)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+}
+
+func (x *SubscriptionResumedProperties) SetPlanName(v string) {
+	x.xxx_hidden_PlanName = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 4)
 }
 
 func (x *SubscriptionResumedProperties) HasSubscriptionId() bool {
@@ -903,6 +1117,13 @@ func (x *SubscriptionResumedProperties) HasReason() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
 }
 
+func (x *SubscriptionResumedProperties) HasPlanName() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
 func (x *SubscriptionResumedProperties) ClearSubscriptionId() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_SubscriptionId = nil
@@ -918,12 +1139,18 @@ func (x *SubscriptionResumedProperties) ClearReason() {
 	x.xxx_hidden_Reason = nil
 }
 
+func (x *SubscriptionResumedProperties) ClearPlanName() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_PlanName = nil
+}
+
 type SubscriptionResumedProperties_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
 	SubscriptionId *string
 	PlanId         *string
 	Reason         *string
+	PlanName       *string
 }
 
 func (b0 SubscriptionResumedProperties_builder) Build() *SubscriptionResumedProperties {
@@ -931,16 +1158,20 @@ func (b0 SubscriptionResumedProperties_builder) Build() *SubscriptionResumedProp
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.SubscriptionId != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
 		x.xxx_hidden_SubscriptionId = b.SubscriptionId
 	}
 	if b.PlanId != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
 		x.xxx_hidden_PlanId = b.PlanId
 	}
 	if b.Reason != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 3)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
 		x.xxx_hidden_Reason = b.Reason
+	}
+	if b.PlanName != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 4)
+		x.xxx_hidden_PlanName = b.PlanName
 	}
 	return m0
 }
@@ -952,6 +1183,7 @@ type SubscriptionTrialWillEndProperties struct {
 	xxx_hidden_SubscriptionId *string                `protobuf:"bytes,1,opt,name=subscription_id,json=subscriptionId"`
 	xxx_hidden_PlanId         *string                `protobuf:"bytes,2,opt,name=plan_id,json=planId"`
 	xxx_hidden_TrialId        *string                `protobuf:"bytes,3,opt,name=trial_id,json=trialId"`
+	xxx_hidden_PlanName       *string                `protobuf:"bytes,4,opt,name=plan_name,json=planName"`
 	XXX_raceDetectHookData    protoimpl.RaceDetectHookData
 	XXX_presence              [1]uint32
 	unknownFields             protoimpl.UnknownFields
@@ -1013,19 +1245,34 @@ func (x *SubscriptionTrialWillEndProperties) GetTrialId() string {
 	return ""
 }
 
+func (x *SubscriptionTrialWillEndProperties) GetPlanName() string {
+	if x != nil {
+		if x.xxx_hidden_PlanName != nil {
+			return *x.xxx_hidden_PlanName
+		}
+		return ""
+	}
+	return ""
+}
+
 func (x *SubscriptionTrialWillEndProperties) SetSubscriptionId(v string) {
 	x.xxx_hidden_SubscriptionId = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
 }
 
 func (x *SubscriptionTrialWillEndProperties) SetPlanId(v string) {
 	x.xxx_hidden_PlanId = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
 }
 
 func (x *SubscriptionTrialWillEndProperties) SetTrialId(v string) {
 	x.xxx_hidden_TrialId = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 3)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+}
+
+func (x *SubscriptionTrialWillEndProperties) SetPlanName(v string) {
+	x.xxx_hidden_PlanName = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 4)
 }
 
 func (x *SubscriptionTrialWillEndProperties) HasSubscriptionId() bool {
@@ -1049,6 +1296,13 @@ func (x *SubscriptionTrialWillEndProperties) HasTrialId() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
 }
 
+func (x *SubscriptionTrialWillEndProperties) HasPlanName() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
 func (x *SubscriptionTrialWillEndProperties) ClearSubscriptionId() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_SubscriptionId = nil
@@ -1064,12 +1318,18 @@ func (x *SubscriptionTrialWillEndProperties) ClearTrialId() {
 	x.xxx_hidden_TrialId = nil
 }
 
+func (x *SubscriptionTrialWillEndProperties) ClearPlanName() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_PlanName = nil
+}
+
 type SubscriptionTrialWillEndProperties_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
 	SubscriptionId *string
 	PlanId         *string
 	TrialId        *string
+	PlanName       *string
 }
 
 func (b0 SubscriptionTrialWillEndProperties_builder) Build() *SubscriptionTrialWillEndProperties {
@@ -1077,16 +1337,20 @@ func (b0 SubscriptionTrialWillEndProperties_builder) Build() *SubscriptionTrialW
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.SubscriptionId != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
 		x.xxx_hidden_SubscriptionId = b.SubscriptionId
 	}
 	if b.PlanId != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
 		x.xxx_hidden_PlanId = b.PlanId
 	}
 	if b.TrialId != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 3)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
 		x.xxx_hidden_TrialId = b.TrialId
+	}
+	if b.PlanName != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 4)
+		x.xxx_hidden_PlanName = b.PlanName
 	}
 	return m0
 }
@@ -2145,6 +2409,7 @@ type TrialStartedProperties struct {
 	state                  protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_TrialId     *string                `protobuf:"bytes,1,opt,name=trial_id,json=trialId"`
 	xxx_hidden_PlanId      *string                `protobuf:"bytes,2,opt,name=plan_id,json=planId"`
+	xxx_hidden_PlanName    *string                `protobuf:"bytes,3,opt,name=plan_name,json=planName"`
 	XXX_raceDetectHookData protoimpl.RaceDetectHookData
 	XXX_presence           [1]uint32
 	unknownFields          protoimpl.UnknownFields
@@ -2196,14 +2461,29 @@ func (x *TrialStartedProperties) GetPlanId() string {
 	return ""
 }
 
+func (x *TrialStartedProperties) GetPlanName() string {
+	if x != nil {
+		if x.xxx_hidden_PlanName != nil {
+			return *x.xxx_hidden_PlanName
+		}
+		return ""
+	}
+	return ""
+}
+
 func (x *TrialStartedProperties) SetTrialId(v string) {
 	x.xxx_hidden_TrialId = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
 }
 
 func (x *TrialStartedProperties) SetPlanId(v string) {
 	x.xxx_hidden_PlanId = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+}
+
+func (x *TrialStartedProperties) SetPlanName(v string) {
+	x.xxx_hidden_PlanName = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 3)
 }
 
 func (x *TrialStartedProperties) HasTrialId() bool {
@@ -2220,6 +2500,13 @@ func (x *TrialStartedProperties) HasPlanId() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
 }
 
+func (x *TrialStartedProperties) HasPlanName() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
 func (x *TrialStartedProperties) ClearTrialId() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_TrialId = nil
@@ -2230,11 +2517,17 @@ func (x *TrialStartedProperties) ClearPlanId() {
 	x.xxx_hidden_PlanId = nil
 }
 
+func (x *TrialStartedProperties) ClearPlanName() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_PlanName = nil
+}
+
 type TrialStartedProperties_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
-	TrialId *string
-	PlanId  *string
+	TrialId  *string
+	PlanId   *string
+	PlanName *string
 }
 
 func (b0 TrialStartedProperties_builder) Build() *TrialStartedProperties {
@@ -2242,12 +2535,16 @@ func (b0 TrialStartedProperties_builder) Build() *TrialStartedProperties {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.TrialId != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
 		x.xxx_hidden_TrialId = b.TrialId
 	}
 	if b.PlanId != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
 		x.xxx_hidden_PlanId = b.PlanId
+	}
+	if b.PlanName != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 3)
+		x.xxx_hidden_PlanName = b.PlanName
 	}
 	return m0
 }
@@ -2257,6 +2554,9 @@ type TrialConvertedProperties struct {
 	xxx_hidden_TrialId        *string                `protobuf:"bytes,1,opt,name=trial_id,json=trialId"`
 	xxx_hidden_SubscriptionId *string                `protobuf:"bytes,2,opt,name=subscription_id,json=subscriptionId"`
 	xxx_hidden_PlanId         *string                `protobuf:"bytes,3,opt,name=plan_id,json=planId"`
+	xxx_hidden_PlanName       *string                `protobuf:"bytes,4,opt,name=plan_name,json=planName"`
+	xxx_hidden_Amount         float64                `protobuf:"fixed64,5,opt,name=amount"`
+	xxx_hidden_Currency       *string                `protobuf:"bytes,6,opt,name=currency"`
 	XXX_raceDetectHookData    protoimpl.RaceDetectHookData
 	XXX_presence              [1]uint32
 	unknownFields             protoimpl.UnknownFields
@@ -2318,19 +2618,61 @@ func (x *TrialConvertedProperties) GetPlanId() string {
 	return ""
 }
 
+func (x *TrialConvertedProperties) GetPlanName() string {
+	if x != nil {
+		if x.xxx_hidden_PlanName != nil {
+			return *x.xxx_hidden_PlanName
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *TrialConvertedProperties) GetAmount() float64 {
+	if x != nil {
+		return x.xxx_hidden_Amount
+	}
+	return 0
+}
+
+func (x *TrialConvertedProperties) GetCurrency() string {
+	if x != nil {
+		if x.xxx_hidden_Currency != nil {
+			return *x.xxx_hidden_Currency
+		}
+		return ""
+	}
+	return ""
+}
+
 func (x *TrialConvertedProperties) SetTrialId(v string) {
 	x.xxx_hidden_TrialId = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 6)
 }
 
 func (x *TrialConvertedProperties) SetSubscriptionId(v string) {
 	x.xxx_hidden_SubscriptionId = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 6)
 }
 
 func (x *TrialConvertedProperties) SetPlanId(v string) {
 	x.xxx_hidden_PlanId = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 3)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 6)
+}
+
+func (x *TrialConvertedProperties) SetPlanName(v string) {
+	x.xxx_hidden_PlanName = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 6)
+}
+
+func (x *TrialConvertedProperties) SetAmount(v float64) {
+	x.xxx_hidden_Amount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 6)
+}
+
+func (x *TrialConvertedProperties) SetCurrency(v string) {
+	x.xxx_hidden_Currency = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 6)
 }
 
 func (x *TrialConvertedProperties) HasTrialId() bool {
@@ -2354,6 +2696,27 @@ func (x *TrialConvertedProperties) HasPlanId() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
 }
 
+func (x *TrialConvertedProperties) HasPlanName() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *TrialConvertedProperties) HasAmount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
+func (x *TrialConvertedProperties) HasCurrency() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 5)
+}
+
 func (x *TrialConvertedProperties) ClearTrialId() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_TrialId = nil
@@ -2369,12 +2732,30 @@ func (x *TrialConvertedProperties) ClearPlanId() {
 	x.xxx_hidden_PlanId = nil
 }
 
+func (x *TrialConvertedProperties) ClearPlanName() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_PlanName = nil
+}
+
+func (x *TrialConvertedProperties) ClearAmount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_Amount = 0
+}
+
+func (x *TrialConvertedProperties) ClearCurrency() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 5)
+	x.xxx_hidden_Currency = nil
+}
+
 type TrialConvertedProperties_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
 	TrialId        *string
 	SubscriptionId *string
 	PlanId         *string
+	PlanName       *string
+	Amount         *float64
+	Currency       *string
 }
 
 func (b0 TrialConvertedProperties_builder) Build() *TrialConvertedProperties {
@@ -2382,16 +2763,28 @@ func (b0 TrialConvertedProperties_builder) Build() *TrialConvertedProperties {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.TrialId != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 6)
 		x.xxx_hidden_TrialId = b.TrialId
 	}
 	if b.SubscriptionId != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 6)
 		x.xxx_hidden_SubscriptionId = b.SubscriptionId
 	}
 	if b.PlanId != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 3)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 6)
 		x.xxx_hidden_PlanId = b.PlanId
+	}
+	if b.PlanName != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 6)
+		x.xxx_hidden_PlanName = b.PlanName
+	}
+	if b.Amount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 6)
+		x.xxx_hidden_Amount = *b.Amount
+	}
+	if b.Currency != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 6)
+		x.xxx_hidden_Currency = b.Currency
 	}
 	return m0
 }
@@ -2607,39 +3000,47 @@ var File_common_events_v1_billing_events_proto protoreflect.FileDescriptor
 
 const file_common_events_v1_billing_events_proto_rawDesc = "" +
 	"\n" +
-	"%common/events/v1/billing_events.proto\x12\x10common.events.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1ecommon/events/v1/options.proto\"\xda\x01\n" +
+	"%common/events/v1/billing_events.proto\x12\x10common.events.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1ecommon/events/v1/options.proto\"\xf7\x01\n" +
 	"\x1dSubscriptionStartedProperties\x12/\n" +
 	"\x0fsubscription_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x0esubscriptionId\x12\x17\n" +
 	"\aplan_id\x18\x02 \x01(\tR\x06planId\x12&\n" +
 	"\x06amount\x18\x03 \x01(\x01B\x0e\xbaH\v\x12\t!\x00\x00\x00\x00\x00\x00\x00\x00R\x06amount\x12-\n" +
 	"\bcurrency\x18\x04 \x01(\tB\x11\xbaH\x0er\f2\n" +
-	"^[A-Z]{3}$R\bcurrency:\x18\x82\xb5\x18\x14subscription_started\"\xb4\x01\n" +
+	"^[A-Z]{3}$R\bcurrency\x12\x1b\n" +
+	"\tplan_name\x18\x05 \x01(\tR\bplanName:\x18\x82\xb5\x18\x14subscription_started\"\x86\x02\n" +
 	"\x1dSubscriptionChangedProperties\x12/\n" +
 	"\x0fsubscription_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x0esubscriptionId\x12(\n" +
 	"\x10previous_plan_id\x18\x02 \x01(\tR\x0epreviousPlanId\x12\x1e\n" +
-	"\vnew_plan_id\x18\x03 \x01(\tR\tnewPlanId:\x18\x82\xb5\x18\x14subscription_changed\"\x9d\x01\n" +
+	"\vnew_plan_id\x18\x03 \x01(\tR\tnewPlanId\x12,\n" +
+	"\x12previous_plan_name\x18\x04 \x01(\tR\x10previousPlanName\x12\"\n" +
+	"\rnew_plan_name\x18\x05 \x01(\tR\vnewPlanName:\x18\x82\xb5\x18\x14subscription_changed\"\xba\x01\n" +
 	"\x1eSubscriptionCanceledProperties\x12/\n" +
 	"\x0fsubscription_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x0esubscriptionId\x12\x17\n" +
 	"\aplan_id\x18\x02 \x01(\tR\x06planId\x12\x16\n" +
-	"\x06reason\x18\x03 \x01(\tR\x06reason:\x19\x82\xb5\x18\x15subscription_canceled\"\xda\x01\n" +
+	"\x06reason\x18\x03 \x01(\tR\x06reason\x12\x1b\n" +
+	"\tplan_name\x18\x04 \x01(\tR\bplanName:\x19\x82\xb5\x18\x15subscription_canceled\"\xf7\x01\n" +
 	"\x1dSubscriptionRenewedProperties\x12/\n" +
 	"\x0fsubscription_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x0esubscriptionId\x12\x17\n" +
 	"\aplan_id\x18\x02 \x01(\tR\x06planId\x12&\n" +
 	"\x06amount\x18\x03 \x01(\x01B\x0e\xbaH\v\x12\t!\x00\x00\x00\x00\x00\x00\x00\x00R\x06amount\x12-\n" +
 	"\bcurrency\x18\x04 \x01(\tB\x11\xbaH\x0er\f2\n" +
-	"^[A-Z]{3}$R\bcurrency:\x18\x82\xb5\x18\x14subscription_renewed\"\x99\x01\n" +
+	"^[A-Z]{3}$R\bcurrency\x12\x1b\n" +
+	"\tplan_name\x18\x05 \x01(\tR\bplanName:\x18\x82\xb5\x18\x14subscription_renewed\"\xb6\x01\n" +
 	"\x1cSubscriptionPausedProperties\x12/\n" +
 	"\x0fsubscription_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x0esubscriptionId\x12\x17\n" +
 	"\aplan_id\x18\x02 \x01(\tR\x06planId\x12\x16\n" +
-	"\x06reason\x18\x03 \x01(\tR\x06reason:\x17\x82\xb5\x18\x13subscription_paused\"\x9b\x01\n" +
+	"\x06reason\x18\x03 \x01(\tR\x06reason\x12\x1b\n" +
+	"\tplan_name\x18\x04 \x01(\tR\bplanName:\x17\x82\xb5\x18\x13subscription_paused\"\xb8\x01\n" +
 	"\x1dSubscriptionResumedProperties\x12/\n" +
 	"\x0fsubscription_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x0esubscriptionId\x12\x17\n" +
 	"\aplan_id\x18\x02 \x01(\tR\x06planId\x12\x16\n" +
-	"\x06reason\x18\x03 \x01(\tR\x06reason:\x18\x82\xb5\x18\x14subscription_resumed\"\xaa\x01\n" +
+	"\x06reason\x18\x03 \x01(\tR\x06reason\x12\x1b\n" +
+	"\tplan_name\x18\x04 \x01(\tR\bplanName:\x18\x82\xb5\x18\x14subscription_resumed\"\xc7\x01\n" +
 	"\"SubscriptionTrialWillEndProperties\x12/\n" +
 	"\x0fsubscription_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x0esubscriptionId\x12\x17\n" +
 	"\aplan_id\x18\x02 \x01(\tR\x06planId\x12\x19\n" +
-	"\btrial_id\x18\x03 \x01(\tR\atrialId:\x1f\x82\xb5\x18\x1bsubscription_trial_will_end\"\xd0\x01\n" +
+	"\btrial_id\x18\x03 \x01(\tR\atrialId\x12\x1b\n" +
+	"\tplan_name\x18\x04 \x01(\tR\bplanName:\x1f\x82\xb5\x18\x1bsubscription_trial_will_end\"\xd0\x01\n" +
 	"\x15InvoicePaidProperties\x12%\n" +
 	"\n" +
 	"invoice_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\tinvoiceId\x12'\n" +
@@ -2679,14 +3080,19 @@ const file_common_events_v1_billing_events_proto_rawDesc = "" +
 	"\x13payment_method_type\x18\x02 \x01(\tR\x11paymentMethodType:\x18\x82\xb5\x18\x14payment_method_added\"\x98\x01\n" +
 	"\x1ePaymentMethodRemovedProperties\x12*\n" +
 	"\x11payment_method_id\x18\x01 \x01(\tR\x0fpaymentMethodId\x12.\n" +
-	"\x13payment_method_type\x18\x02 \x01(\tR\x11paymentMethodType:\x1a\x82\xb5\x18\x16payment_method_removed\"_\n" +
+	"\x13payment_method_type\x18\x02 \x01(\tR\x11paymentMethodType:\x1a\x82\xb5\x18\x16payment_method_removed\"|\n" +
 	"\x16TrialStartedProperties\x12\x19\n" +
 	"\btrial_id\x18\x01 \x01(\tR\atrialId\x12\x17\n" +
-	"\aplan_id\x18\x02 \x01(\tR\x06planId:\x11\x82\xb5\x18\rtrial_started\"\x8c\x01\n" +
+	"\aplan_id\x18\x02 \x01(\tR\x06planId\x12\x1b\n" +
+	"\tplan_name\x18\x03 \x01(\tR\bplanName:\x11\x82\xb5\x18\rtrial_started\"\x80\x02\n" +
 	"\x18TrialConvertedProperties\x12\x19\n" +
 	"\btrial_id\x18\x01 \x01(\tR\atrialId\x12'\n" +
 	"\x0fsubscription_id\x18\x02 \x01(\tR\x0esubscriptionId\x12\x17\n" +
-	"\aplan_id\x18\x03 \x01(\tR\x06planId:\x13\x82\xb5\x18\x0ftrial_converted\"\xda\x01\n" +
+	"\aplan_id\x18\x03 \x01(\tR\x06planId\x12\x1b\n" +
+	"\tplan_name\x18\x04 \x01(\tR\bplanName\x12&\n" +
+	"\x06amount\x18\x05 \x01(\x01B\x0e\xbaH\v\x12\t!\x00\x00\x00\x00\x00\x00\x00\x00R\x06amount\x12-\n" +
+	"\bcurrency\x18\x06 \x01(\tB\x11\xbaH\x0er\f2\n" +
+	"^[A-Z]{3}$R\bcurrency:\x13\x82\xb5\x18\x0ftrial_converted\"\xda\x01\n" +
 	"\x16RefundFailedProperties\x12!\n" +
 	"\border_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\aorderId\x12\x1b\n" +
 	"\trefund_id\x18\x02 \x01(\tR\brefundId\x12&\n" +
