@@ -15,6 +15,8 @@ import (
 	"github.com/pug-sh/pug/internal/testutil"
 )
 
+func TestMain(m *testing.M) { testutil.Main(m) }
+
 // The service the worker runs deletes the subject's recording objects from the
 // store it was given.
 func TestWorkerServiceErasesRecordingObjects(t *testing.T) {
