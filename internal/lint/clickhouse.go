@@ -23,6 +23,7 @@ var tenantTables = map[string]bool{
 	"dashboard_event_rollup_daily":  true,
 	"property_keys":                 true,
 	"property_keys_event_buckets":   true,
+	"property_keys_event_monthly":   true,
 	"property_keys_profile_current": true,
 }
 

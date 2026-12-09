@@ -96,6 +96,9 @@ func TestPassCutsPastTheLengthAfterTheWait(t *testing.T) {
 	if got := f.count(t, "SELECT count() FROM property_keys_event_buckets WHERE project_id = ?", p); got != 1 {
 		t.Errorf("buckets left = %d, want the 1 after the cut", got)
 	}
+	if got := f.count(t, "SELECT count() FROM property_keys_event_monthly WHERE project_id = ?", p); got != 1 {
+		t.Errorf("monthly key rows left = %d, want the 1 after the cut", got)
+	}
 	for _, m := range merged {
 		if got := f.keyCounts(t, m.query, p); !maps.Equal(got, want[m.table]) {
 			t.Errorf("%s = %v, want %v: the straddling key whole, the gone one deleted", m.table, got, want[m.table])
@@ -422,7 +425,7 @@ func (f *fixture) state(t *testing.T, orgID string) row {
 func (f *fixture) event(t *testing.T, projectID, distinctID, kind, sessionID string, at time.Time) {
 	t.Helper()
 	testutil.InsertEvent(t.Context(), t, f.ch.Conn, uuid.NewString(), projectID, distinctID, kind, sessionID,
-		map[string]string{"$pathname": "/"}, nil, at)
+		map[string]string{"$pathname": "/"}, map[string]string{"plan": "pro"}, at)
 }
 
 // bucket stands in for the refreshable view, which only reads recent events.
@@ -477,7 +480,7 @@ func (f *fixture) counts(t *testing.T, projectID string) map[string]uint64 {
 	t.Helper()
 	out := map[string]uint64{}
 	for _, table := range []string{"events", "dashboard_event_rollup_daily", "property_keys_event_buckets",
-		"distinct_id_activity_states", "event_names"} {
+		"property_keys_event_monthly", "distinct_id_activity_states", "event_names"} {
 		out[table] = f.count(t, "SELECT count() FROM "+table+" WHERE project_id = ?", projectID)
 	}
 	return out
