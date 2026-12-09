@@ -85,16 +85,22 @@ func TestCheckCompatibilityWarnsOncePerHour(t *testing.T) {
 
 // CheckCompatibility is what an SDK calls first, from a browser on any site, and from SDK
 // releases this server has never seen: a GET with a CORS origin, and a body
-// with fields and packages this server doesn't know, both get the answer.
+// with fields and packages this server doesn't know, both get the answer. Each
+// names a package this server can't meet, so the log shows the JSON name
+// required_minors arrives under actually reached the handler.
 func TestCheckCompatibilityOverHTTP(t *testing.T) {
 	_, _, answer := fixture(t)
+	var buf bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
 	path, handler := protocolv1connect.NewProtocolServiceHandler(NewServer(answer), connect.WithInterceptors(validate.NewInterceptor()))
 	mux := http.NewServeMux()
 	mux.Handle(path, pogrpc.WithSDKCORS(handler))
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 
-	msg := url.QueryEscape(`{"sdk":"sdk-browser","sdkVersion":"0.2.0","requires":{"sdk.events.v1":4}}`)
+	msg := url.QueryEscape(`{"sdk":"sdk-browser","sdkVersion":"0.2.0","requiredMinors":{"sdk.events.v1":5}}`)
 	get, err := http.NewRequestWithContext(t.Context(), http.MethodGet, srv.URL+"/public.protocol.v1.ProtocolService/CheckCompatibility?connect=v1&encoding=json&message="+msg, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -127,7 +133,7 @@ func TestCheckCompatibilityOverHTTP(t *testing.T) {
 	}
 
 	post, err := http.NewRequestWithContext(t.Context(), http.MethodPost, srv.URL+"/public.protocol.v1.ProtocolService/CheckCompatibility",
-		strings.NewReader(`{"sdk":"sdk-go","futureField":true,"requires":{"sdk.future.v9":3}}`))
+		strings.NewReader(`{"sdk":"sdk-go","futureField":true,"requiredMinors":{"sdk.future.v9":3}}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,6 +146,14 @@ func TestCheckCompatibilityOverHTTP(t *testing.T) {
 	res.Body.Close()
 	if res.StatusCode != http.StatusOK {
 		t.Errorf("POST with an unknown field: status %d: %s", res.StatusCode, body)
+	}
+	for _, want := range []string{
+		"sdk-browser 0.2.0 needs sdk.events.v1 minor 5; this server serves minor 4.",
+		"sdk-go  needs sdk.future.v9 minor 3; this server doesn't serve it.",
+	} {
+		if !strings.Contains(buf.String(), want) {
+			t.Errorf("log:\n%s\nwant a line containing %q", buf.String(), want)
+		}
 	}
 
 	for name, opts := range map[string][]connect.ClientOption{"POST": nil, "GET": {connect.WithHTTPGet()}} {

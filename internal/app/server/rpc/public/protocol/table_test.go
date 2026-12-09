@@ -48,7 +48,7 @@ func TestTableReadsGeneratedOptions(t *testing.T) {
 		t.Fatal("Table() has no sdk.events.v1")
 	}
 	if e := table[i]; e.GetMinor() < 1 || e.GetStatus() != protocolv1.PackageStatus_PACKAGE_STATUS_SERVED {
-		t.Errorf("sdk.events.v1: minor %d, %s; want minor 1 or more, STATUS_SERVED", e.GetMinor(), e.GetStatus())
+		t.Errorf("sdk.events.v1: minor %d, %s; want minor 1 or more, PACKAGE_STATUS_SERVED", e.GetMinor(), e.GetStatus())
 	}
 }
 
@@ -90,7 +90,7 @@ func TestAnswer(t *testing.T) {
 		t.Fatal(err)
 	}
 	if s := got.GetPackages()[1].GetStatus(); s != protocolv1.PackageStatus_PACKAGE_STATUS_SERVED {
-		t.Errorf("recordings mounted: status %s, want STATUS_SERVED", s)
+		t.Errorf("recordings mounted: status %s, want PACKAGE_STATUS_SERVED", s)
 	}
 }
 
