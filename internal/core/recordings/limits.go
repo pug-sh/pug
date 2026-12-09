@@ -170,36 +170,78 @@ func (l *Limits) Count(ctx context.Context, in CountInput) (CountResult, error) 
 		}
 	}
 
-	won, err := l.rdb.SetNX(ctx, key, ours, sessionKeyTTL).Result()
+	// The mark and the counters move together: a mark left without its counts
+	// would read as this chunk's own on a retry, which then never counts.
+	holder, err = countScript.Run(ctx, l.rdb, countKeys(in, ipKey), ours,
+		int64(sessionKeyTTL/time.Second), in.Period.End.Add(24*time.Hour).Unix(), int64(time.Hour/time.Second)).Text()
 	if err != nil {
-		return NotYet, fmt.Errorf("recordings: set counted mark: %w", err)
+		return NotYet, fmt.Errorf("recordings: count session: %w", err)
 	}
-	if !won {
-		// Another tab's chunk counted it in the meantime, or this one's retry did.
-		holder, err := l.rdb.Get(ctx, key).Result()
-		if err != nil {
-			return NotYet, fmt.Errorf("recordings: read counted mark: %w", err)
-		}
-		if holder == ours {
-			return Counted, nil
-		}
-		return NotYet, nil
+	if holder == ours {
+		return Counted, nil
 	}
+	// Another tab's chunk counted it in the meantime.
+	return NotYet, nil
+}
 
-	expireAt := in.Period.End.Add(24 * time.Hour)
-	pipe := l.rdb.TxPipeline()
-	for _, k := range []string{projectCounterKey(in), orgCounterKey(in)} {
-		pipe.Incr(ctx, k)
-		pipe.ExpireAt(ctx, k, expireAt)
-	}
+// countKeys are the keys countScript and releaseScript take: the session's mark,
+// the two period counters and, when the brake applies, the per-IP counter.
+func countKeys(in CountInput, ipKey string) []string {
+	keys := []string{countedKey(in.ProjectID, in.SessionID), projectCounterKey(in), orgCounterKey(in)}
 	if ipKey != "" {
-		pipe.Incr(ctx, ipKey)
-		pipe.Expire(ctx, ipKey, time.Hour)
+		keys = append(keys, ipKey)
 	}
-	if _, err := pipe.Exec(ctx); err != nil {
-		return Counted, fmt.Errorf("recordings: count session: %w", err)
+	return keys
+}
+
+// countScript takes the session's counted mark and increments its counters as one
+// step: if the mark is already held it returns the holder and changes nothing,
+// and if an increment fails it undoes the others and sets no mark.
+// ARGV: the chunk's stream:seq, the mark's TTL, the counters' expiry (unix
+// seconds) and the per-IP counter's TTL.
+var countScript = redis.NewScript(`
+local held = redis.call('GET', KEYS[1])
+if held then return held end
+local done = {}
+for i = 2, #KEYS do
+  local r = redis.pcall('INCR', KEYS[i])
+  if type(r) == 'table' and r.err then
+    for _, k in ipairs(done) do redis.call('DECR', k) end
+    return r
+  end
+  done[#done + 1] = KEYS[i]
+end
+redis.call('EXPIREAT', KEYS[2], ARGV[3])
+redis.call('EXPIREAT', KEYS[3], ARGV[3])
+if #KEYS == 4 then redis.call('EXPIRE', KEYS[4], ARGV[4]) end
+redis.call('SET', KEYS[1], ARGV[1], 'EX', ARGV[2])
+return ARGV[1]
+`)
+
+// releaseScript gives a count back: only when the chunk holds the session's mark,
+// it drops the mark and decrements each counter still there.
+var releaseScript = redis.NewScript(`
+if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
+redis.call('DEL', KEYS[1])
+for i = 2, #KEYS do
+  if redis.call('EXISTS', KEYS[i]) == 1 then redis.call('DECR', KEYS[i]) end
+end
+return 1
+`)
+
+// Release gives back the count Count gave this chunk, for a chunk counted and then
+// not stored: the session then holds no cap slot it never used, and the chunk's
+// retry counts it again. A chunk that doesn't hold the mark changes nothing.
+func (l *Limits) Release(ctx context.Context, in CountInput) error {
+	ipKey, err := l.ipKey(ctx, in)
+	if err != nil {
+		return err
 	}
-	return Counted, nil
+	ours := in.StreamID + ":" + strconv.FormatUint(uint64(in.Seq), 10)
+	if err := releaseScript.Run(ctx, l.rdb, countKeys(in, ipKey), ours).Err(); err != nil {
+		return fmt.Errorf("recordings: release count: %w", err)
+	}
+	return nil
 }
 
 // Reached is whether the project's cap or the org's limit is used up this period.
@@ -281,24 +323,44 @@ func (l *Limits) ipKey(ctx context.Context, in CountInput) (string, error) {
 	return "rec:ip:" + in.ProjectID + ":" + hash + ":" + now.UTC().Format("2006010215"), nil
 }
 
+// ByteReservation is bytes AddBytes took from a day's budget, which ReturnBytes
+// gives back. The zero value holds nothing.
+type ByteReservation struct {
+	key string
+	n   int64
+}
+
 // AddBytes adds n to the project's bytes for today and reports whether that stays
 // within budget. Bytes over budget are taken back out, so the upload refused for
-// them doesn't count against a smaller one later.
-func (l *Limits) AddBytes(ctx context.Context, projectID string, n, budget int64) (bool, error) {
+// them doesn't count against a smaller one later. Within budget, the reservation
+// gives the bytes back if the upload then fails.
+func (l *Limits) AddBytes(ctx context.Context, projectID string, n, budget int64) (ByteReservation, bool, error) {
 	key := "rec:bytes:" + projectID + ":" + l.now().UTC().Format("20060102")
 	pipe := l.rdb.TxPipeline()
 	total := pipe.IncrBy(ctx, key, n)
 	pipe.Expire(ctx, key, sessionKeyTTL)
 	if _, err := pipe.Exec(ctx); err != nil {
-		return false, fmt.Errorf("recordings: add bytes: %w", err)
+		return ByteReservation{}, false, fmt.Errorf("recordings: add bytes: %w", err)
 	}
 	if total.Val() <= budget {
-		return true, nil
+		return ByteReservation{key: key, n: n}, true, nil
 	}
 	if err := l.rdb.DecrBy(ctx, key, n).Err(); err != nil {
-		return false, fmt.Errorf("recordings: take bytes back: %w", err)
+		return ByteReservation{}, false, fmt.Errorf("recordings: take bytes back: %w", err)
 	}
-	return false, nil
+	return ByteReservation{}, false, nil
+}
+
+// ReturnBytes gives back what AddBytes reserved, for an upload that then failed,
+// so an outage and the SDK's retries don't use up the day's budget.
+func (l *Limits) ReturnBytes(ctx context.Context, r ByteReservation) error {
+	if r.key == "" {
+		return nil
+	}
+	if err := l.rdb.DecrBy(ctx, r.key, r.n).Err(); err != nil {
+		return fmt.Errorf("recordings: return bytes: %w", err)
+	}
+	return nil
 }
 
 // dailyBytesPerRecording is what the byte budget allows per recording: about the

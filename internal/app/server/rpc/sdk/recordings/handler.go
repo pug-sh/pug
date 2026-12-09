@@ -90,8 +90,8 @@ func (s *Server) GetSettings(
 }
 
 // Upload stores one chunk of a session's recording, after checking, in order: that
-// the session may record, that it isn't a crawler's, whether it counts against the
-// caps, and the day's byte budget.
+// the session may record, that it isn't a crawler's, the day's byte budget, and
+// whether it counts against the caps.
 func (s *Server) Upload(
 	ctx context.Context,
 	req *connect.Request[sdkrecordingsv1.UploadRequest],
@@ -133,9 +133,21 @@ func (s *Server) Upload(
 	if err != nil {
 		return nil, fault(ctx, "failed to read the session's first moment", err, p.ID, connect.CodeUnavailable)
 	}
+	// The byte budget goes before the count: an upload it refuses is never stored,
+	// so it mustn't spend a cap slot.
+	data := msg.GetData()
+	reserved, within, err := s.limits.AddBytes(ctx, p.ID, int64(len(data)), corerecordings.DailyByteBudget(d.Settings.ProjectCap))
+	if err != nil {
+		return nil, fault(ctx, "failed to check the recording byte budget", err, p.ID, connect.CodeUnavailable)
+	}
+	if !within {
+		return nil, apperr.Err(connect.CodeResourceExhausted, apperr.ReasonRecordingBudgetExhausted,
+			"the project's recording uploads for today are used up")
+	}
+
 	// Behind no proxy there is no client IP header, and the per-IP brake is skipped.
 	clientIP, _ := geo.ClientIPWithSource(req.Header())
-	result, err := s.limits.Count(ctx, corerecordings.CountInput{
+	count := corerecordings.CountInput{
 		ProjectID:   p.ID,
 		OrgID:       p.OrgID,
 		SessionID:   msg.GetSessionId(),
@@ -147,26 +159,26 @@ func (s *Server) Upload(
 		OrgLimit:    d.OrgLimit,
 		Period:      d.Period,
 		ClientIP:    clientIP,
-	})
+	}
+	result, err := s.limits.Count(ctx, count)
 	if err != nil {
+		s.giveBack(ctx, p.ID, reserved, nil)
 		return nil, fault(ctx, "failed to count the recorded session", err, p.ID, connect.CodeUnavailable)
 	}
 	if result == corerecordings.Refused {
+		s.giveBack(ctx, p.ID, reserved, nil)
 		return nil, apperr.FailedPrecondition(apperr.ReasonRecordingUnavailable, unavailableMsg)
 	}
-
-	data := msg.GetData()
-	within, err := s.limits.AddBytes(ctx, p.ID, int64(len(data)), corerecordings.DailyByteBudget(d.Settings.ProjectCap))
-	if err != nil {
-		return nil, fault(ctx, "failed to check the recording byte budget", err, p.ID, connect.CodeUnavailable)
-	}
-	if !within {
-		return nil, apperr.Err(connect.CodeResourceExhausted, apperr.ReasonRecordingBudgetExhausted,
-			"the project's recording uploads for today are used up")
+	// From here a failure leaves the chunk unstored or unindexed, and the SDK
+	// retries it: it gives back its bytes and, if it counted, its count.
+	var counted *corerecordings.CountInput
+	if result == corerecordings.Counted {
+		counted = &count
 	}
 
 	key := corerecordings.ChunkKey(msg.GetSessionStartedAt().AsTime(), p.ID, msg.GetSessionId(), msg.GetStreamId(), msg.GetSeq())
 	if err := s.store.Put(ctx, key, data); err != nil {
+		s.giveBack(ctx, p.ID, reserved, counted)
 		return nil, fault(ctx, "failed to store a recording chunk", err, p.ID, connect.CodeUnavailable)
 	}
 	rec := workerrecordingsv1.ChunkIndexed_builder{
@@ -192,9 +204,26 @@ func (s *Server) Upload(
 		ReceivedAt:       timestamppb.New(s.now()),
 	}.Build()
 	if err := s.pub.Publish(ctx, rec); err != nil {
+		s.giveBack(ctx, p.ID, reserved, counted)
 		return nil, fault(ctx, "failed to publish a recording chunk's index record", err, p.ID, connect.CodeUnavailable)
 	}
 	return connect.NewResponse(&sdkrecordingsv1.UploadResponse{}), nil
+}
+
+// giveBack returns what an upload that then failed reserved: its bytes and, when
+// it counted its session, the count. It runs even when the request's context has
+// ended, and a failure only logs: the upload has already failed.
+func (s *Server) giveBack(ctx context.Context, projectID string, bytes corerecordings.ByteReservation, counted *corerecordings.CountInput) {
+	ctx = context.WithoutCancel(ctx)
+	if err := s.limits.ReturnBytes(ctx, bytes); err != nil {
+		slog.WarnContext(ctx, "failed to return a failed upload's bytes", slogx.Error(err), slog.String("project_id", projectID))
+	}
+	if counted == nil {
+		return
+	}
+	if err := s.limits.Release(ctx, *counted); err != nil {
+		slog.WarnContext(ctx, "failed to release a failed upload's count", slogx.Error(err), slog.String("project_id", projectID))
+	}
 }
 
 // fault logs and records an error this handler detected, and answers with code: an

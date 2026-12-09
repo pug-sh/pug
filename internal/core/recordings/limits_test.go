@@ -3,6 +3,7 @@ package recordings_test
 import (
 	"context"
 	"reflect"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -255,18 +256,116 @@ func TestByteBudgetRefusesPastTheDailyBudget(t *testing.T) {
 	f := newLimits(t)
 	ctx := context.Background()
 
-	ok, err := f.limits.AddBytes(ctx, "proj1", 600, 1000)
+	_, ok, err := f.limits.AddBytes(ctx, "proj1", 600, 1000)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if !ok {
 		t.Fatalf("want true: ok")
 	}
-	ok, err = f.limits.AddBytes(ctx, "proj1", 600, 1000)
+	_, ok, err = f.limits.AddBytes(ctx, "proj1", 600, 1000)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if ok {
 		t.Fatalf("want false: ok")
+	}
+}
+
+func orgCounterKey() string          { return "rec:count:o:org1:" + strconv.FormatInt(period.Start.Unix(), 10) }
+func countedMarkKey(s string) string { return "rec:counted:proj1:" + uid(s) }
+
+func mustUsed(t *testing.T, l *recordings.Limits) (project, org int64) {
+	t.Helper()
+	project, org, err := l.Used(context.Background(), "proj1", "org1", period)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	return project, org
+}
+
+// A count that fails part way must leave no counted mark: its retry would read the
+// mark as its own and answer Counted without ever incrementing the counters.
+func TestFailedCountLeavesNoMark(t *testing.T) {
+	if testing.Short() {
+		t.Skip("needs Redis and ClickHouse")
+	}
+	f := newLimits(t)
+	ctx := context.Background()
+	in := countInput("s1", "t1", 0, 15*time.Second)
+
+	// The org counter holds a list, so incrementing it fails.
+	if err := f.rd.Client.RPush(ctx, orgCounterKey(), "x").Err(); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if _, err := f.limits.Count(ctx, in); err == nil {
+		t.Fatal("counted past a counter that can't be incremented")
+	}
+	if n := f.rd.Client.Exists(ctx, countedMarkKey("s1")).Val(); n != 0 {
+		t.Fatal("the counted mark stayed behind the failed count")
+	}
+
+	if err := f.rd.Client.Del(ctx, orgCounterKey()).Err(); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if got := mustCount(t, f.limits, in); got != recordings.Counted {
+		t.Fatalf("retry: got %v, want Counted", got)
+	}
+	if project, org := mustUsed(t, f.limits); project != 1 || org != 1 {
+		t.Fatalf("used = %d, %d, want 1, 1", project, org)
+	}
+}
+
+// A chunk counted but then never stored gives its count back, so the session
+// neither holds a cap slot nor goes unmetered, and its retry counts again.
+func TestReleaseGivesTheCountBack(t *testing.T) {
+	if testing.Short() {
+		t.Skip("needs Redis and ClickHouse")
+	}
+	f := newLimits(t)
+	ctx := context.Background()
+	in := countInput("s1", "t1", 0, 15*time.Second)
+
+	if got := mustCount(t, f.limits, in); got != recordings.Counted {
+		t.Fatalf("got %v, want Counted", got)
+	}
+	if err := f.limits.Release(ctx, in); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if project, org := mustUsed(t, f.limits); project != 0 || org != 0 {
+		t.Fatalf("used = %d, %d after the release, want 0, 0", project, org)
+	}
+	if n := f.rd.Client.Exists(ctx, countedMarkKey("s1")).Val(); n != 0 {
+		t.Fatal("the counted mark stayed after the release")
+	}
+
+	if got := mustCount(t, f.limits, in); got != recordings.Counted {
+		t.Fatalf("retry: got %v, want Counted", got)
+	}
+	// A chunk that doesn't hold the mark has nothing to give back.
+	if err := f.limits.Release(ctx, countInput("s1", "t2", 3, 20*time.Second)); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if project, org := mustUsed(t, f.limits); project != 1 || org != 1 {
+		t.Fatalf("used = %d, %d, want 1, 1", project, org)
+	}
+}
+
+func TestReturnedBytesFreeTheBudget(t *testing.T) {
+	if testing.Short() {
+		t.Skip("needs Redis and ClickHouse")
+	}
+	f := newLimits(t)
+	ctx := context.Background()
+
+	r, within, err := f.limits.AddBytes(ctx, "proj1", 8, 10)
+	if err != nil || !within {
+		t.Fatalf("first add: within %v, err %v", within, err)
+	}
+	if err := f.limits.ReturnBytes(ctx, r); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if _, within, err := f.limits.AddBytes(ctx, "proj1", 8, 10); err != nil || !within {
+		t.Fatalf("after the return: within %v, err %v", within, err)
 	}
 }

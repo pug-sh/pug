@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
+	"github.com/redis/go-redis/v9"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
@@ -75,6 +76,7 @@ func (c *clock) advance(d time.Duration) {
 
 type fixture struct {
 	srv   *Server
+	rd    *testutil.TestRedis
 	store *s3store.Store
 	js    jetstream.JetStream
 	ents  *fakeEntitlements
@@ -110,7 +112,7 @@ func newFixture(t *testing.T) *fixture {
 		corerecordings.NewLimits(rd.Client, ch.Conn, cookieless.New(rd.Client), c.Now),
 	)
 	srv.now = c.Now
-	return &fixture{srv: srv, store: s3.Store, js: js, ents: ents, clock: c, start: start}
+	return &fixture{srv: srv, rd: rd, store: s3.Store, js: js, ents: ents, clock: c, start: start}
 }
 
 func project() *dbread.Project {
@@ -432,5 +434,103 @@ func TestAnswersDoNotDependOnBillingSwitch(t *testing.T) {
 	}
 	if err := errOn; err != nil {
 		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+type failingStore struct{ corerecordings.Store }
+
+func (failingStore) Put(context.Context, string, []byte) error { return errors.New("storage is down") }
+
+type failingPublisher struct{}
+
+func (failingPublisher) Publish(context.Context, *workerrecordingsv1.ChunkIndexed) error {
+	return errors.New("NATS is down")
+}
+
+func (f *fixture) used(t *testing.T) (project, org int64) {
+	t.Helper()
+	ent, _ := f.ents.GetEntitlement(context.Background(), "org1", time.Time{})
+	project, org, err := f.srv.limits.Used(context.Background(), "test-project", "org1",
+		corerecordings.Period{Start: ent.PeriodStart, End: ent.PeriodEnd})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	return project, org
+}
+
+func (f *fixture) bytesKey() string {
+	return "rec:bytes:test-project:" + f.clock.Now().UTC().Format("20060102")
+}
+
+func (f *fixture) bytesToday(t *testing.T) int64 {
+	t.Helper()
+	n, err := f.rd.Client.Get(context.Background(), f.bytesKey()).Int64()
+	if err != nil && !errors.Is(err, redis.Nil) {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	return n
+}
+
+// An upload the byte budget refuses must not count its session: it is never
+// stored, so a count would spend a cap slot on nothing.
+func TestUploadOverTheByteBudgetCountsNothing(t *testing.T) {
+	if testing.Short() {
+		t.Skip("needs containers")
+	}
+	f := newFixture(t)
+	budget := corerecordings.DailyByteBudget(project().RecordingMonthlyCap)
+	if err := f.rd.Client.Set(context.Background(), f.bytesKey(), budget, 0).Err(); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	_, err := f.srv.Upload(asProject(project()), f.upload("s1", "t1", 0, 12*time.Second))
+	if got := codeOf(err); got != connect.CodeResourceExhausted {
+		t.Fatalf("code = %v, want %v", got, connect.CodeResourceExhausted)
+	}
+	if p, o := f.used(t); p != 0 || o != 0 {
+		t.Fatalf("used = %d, %d, want 0, 0", p, o)
+	}
+}
+
+// A chunk counted and then not stored or not indexed gives back its count and
+// its bytes: the SDK retries it, and the retry must count it again.
+func TestFailedUploadGivesBackItsCountAndBytes(t *testing.T) {
+	if testing.Short() {
+		t.Skip("needs containers")
+	}
+	for _, tc := range []struct {
+		name string
+		fail func(*Server)
+	}{
+		{"store", func(s *Server) { s.store = failingStore{s.store} }},
+		{"publish", func(s *Server) { s.pub = failingPublisher{} }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFixture(t)
+			healthy := *f.srv
+			tc.fail(f.srv)
+
+			_, err := f.srv.Upload(asProject(project()), f.upload("s1", "t1", 0, 12*time.Second))
+			if got := codeOf(err); got != connect.CodeUnavailable {
+				t.Fatalf("code = %v, want %v", got, connect.CodeUnavailable)
+			}
+			if p, o := f.used(t); p != 0 || o != 0 {
+				t.Fatalf("used = %d, %d after the failure, want 0, 0", p, o)
+			}
+			if n := f.bytesToday(t); n != 0 {
+				t.Fatalf("bytes today = %d after the failure, want 0", n)
+			}
+
+			if _, err := healthy.Upload(asProject(project()), f.upload("s1", "t1", 0, 12*time.Second)); err != nil {
+				t.Fatalf("retry: %v", err)
+			}
+			pub := f.published(t)
+			if len(pub) != 1 || !pub[0].GetCounted() {
+				t.Fatalf("retry published %d records, want one counted", len(pub))
+			}
+			if p, o := f.used(t); p != 1 || o != 1 {
+				t.Fatalf("used = %d, %d after the retry, want 1, 1", p, o)
+			}
+		})
 	}
 }
