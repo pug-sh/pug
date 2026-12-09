@@ -91,6 +91,7 @@ message InvoicePaidProperties {
   string subscription_id = 2;
   double amount = 3 [(buf.validate.field).double.gt = 0];
   string currency = 4 [(buf.validate.field).string.pattern = "^[A-Z]{3}$"];
+  string plan_name = 5;
 }
 
 message InvoiceFailedProperties {
@@ -100,6 +101,7 @@ message InvoiceFailedProperties {
   double amount = 3 [(buf.validate.field).double.gt = 0];
   string currency = 4 [(buf.validate.field).string.pattern = "^[A-Z]{3}$"];
   string reason = 5;
+  string plan_name = 6;
 }
 
 message PaymentSucceededProperties {
@@ -109,6 +111,7 @@ message PaymentSucceededProperties {
   string subscription_id = 3;
   double amount = 4 [(buf.validate.field).double.gt = 0];
   string currency = 5 [(buf.validate.field).string.pattern = "^[A-Z]{3}$"];
+  string plan_name = 6;
 }
 
 message PaymentFailedProperties {
@@ -119,6 +122,7 @@ message PaymentFailedProperties {
   double amount = 4 [(buf.validate.field).double.gt = 0];
   string currency = 5 [(buf.validate.field).string.pattern = "^[A-Z]{3}$"];
   string reason = 6;
+  string plan_name = 7;
 }
 
 message PaymentMethodAddedProperties {
