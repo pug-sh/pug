@@ -5,13 +5,20 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/reflect/protoreflect"
+	"google.golang.org/protobuf/types/dynamicpb"
+	"google.golang.org/protobuf/types/known/structpb"
+
+	eventsv1 "github.com/pug-sh/pug/internal/gen/proto/sdk/events/v1"
 
 	"github.com/pug-sh/pug/internal/sdkcompat/capture"
 	"github.com/pug-sh/pug/internal/sdkcompat/compare"
@@ -251,7 +258,8 @@ func (r *replay) problem(p string) {
 }
 
 // propertyKeys is every key the capture's accepted events set as a property and its identifies
-// set as a trait. A read answers each as a Struct entry, which compare holds to hosted's.
+// set as a trait, but an auto-property the server sets whatever was sent (readback.ServerOwned).
+// A read answers each as a Struct entry, which compare holds to hosted's.
 func propertyKeys(o expect.Outcome) map[string]bool {
 	keys := map[string]bool{}
 	for _, e := range o.Accepted {
@@ -261,7 +269,9 @@ func propertyKeys(o expect.Outcome) map[string]bool {
 				continue
 			}
 			e.Msg.Get(fd).Map().Range(func(k protoreflect.MapKey, _ protoreflect.Value) bool {
-				keys[k.String()] = true
+				if name == "custom_properties" || !readback.ServerOwned(k.String(), e.Private) {
+					keys[k.String()] = true
+				}
 				return true
 			})
 		}
@@ -357,5 +367,29 @@ func TestReplaySendsAsCaptured(t *testing.T) {
 	if got.Status != http.StatusFound || got.Header.Get("Location") != "/elsewhere" ||
 		got.Header.Get("Content-Encoding") != "gzip" || !bytes.Equal(got.Body, answer) {
 		t.Errorf("answered %d %v %q, want 302 to /elsewhere with the gzip body as sent", got.Status, got.Header, got.Body)
+	}
+}
+
+// A read holds only the properties the server keeps as sent: not the geo it sets from the
+// client address on a public-key event, though the SDK sent it, nor the crawler properties.
+func TestPropertyKeys(t *testing.T) {
+	event := func(private bool, auto string) expect.Event {
+		t.Helper()
+		m := dynamicpb.NewMessage((&eventsv1.Event{}).ProtoReflect().Descriptor())
+		if err := protojson.Unmarshal([]byte(`{"autoProperties":{`+auto+`},"customProperties":{"$country":{"stringValue":"FR"},"plan":{"stringValue":"pro"}}}`), m); err != nil {
+			t.Fatal(err)
+		}
+		return expect.Event{Msg: m, Private: private}
+	}
+	const auto = `"$country":{"stringValue":"FR"},"$city":{"stringValue":"Lyon"},"$region":{"stringValue":"ARA"},` +
+		`"$ip":{"stringValue":"10.0.0.1"},"$browser":{"stringValue":"Firefox"}`
+	got := propertyKeys(expect.Outcome{
+		Accepted:   []expect.Event{event(false, auto), event(true, `"$timezone":{"stringValue":"Europe/Paris"},"$ip":{"stringValue":"10.0.0.1"}`)},
+		Identified: []expect.Identify{{Traits: &structpb.Struct{Fields: map[string]*structpb.Value{"$city": structpb.NewStringValue("Paris")}}}},
+	})
+	// $country is a custom property too, and $city a trait: both are kept as sent.
+	want := map[string]bool{"$country": true, "$city": true, "$browser": true, "$timezone": true, "plan": true}
+	if !maps.Equal(got, want) {
+		t.Errorf("propertyKeys = %v, want %v", slices.Sorted(maps.Keys(got)), slices.Sorted(maps.Keys(want)))
 	}
 }

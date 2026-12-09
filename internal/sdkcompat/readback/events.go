@@ -96,6 +96,12 @@ var serverOwned = map[string]bool{
 	attribution.PropReferrerDomain: true, attribution.PropChannel: true,
 }
 
+// ServerOwned reports whether the server sets auto-property k whatever the SDK sent, on an
+// event sent with the private key or not, so neither the stores nor a read keep the value sent.
+func ServerOwned(k string, private bool) bool {
+	return serverOwned[k] && !(private && clientLocation[k]) || strings.HasPrefix(k, autoprop.PropCrawlerPrefix)
+}
+
 // clientLocation are the geo properties a private-key event keeps as sent: geo enrichment reads
 // the client's address, which on a private-key request is the customer's backend, so it skips
 // those events. Only $ip goes from every event.
@@ -176,7 +182,7 @@ func CompareEvent(ev expect.Event, row EventRow, shift time.Duration) []string {
 	}
 	auto := props(sent, "auto_properties")
 	for _, k := range slices.Sorted(maps.Keys(auto)) {
-		if serverOwned[k] && !(ev.Private && clientLocation[k]) || strings.HasPrefix(k, autoprop.PropCrawlerPrefix) {
+		if ServerOwned(k, ev.Private) {
 			continue
 		}
 		path := "auto_properties" + bracket(k)
