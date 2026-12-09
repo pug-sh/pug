@@ -12,7 +12,7 @@ import (
 const ipHashDomain = "recordings-ip"
 
 // HashIP keys session replay's per-IP flood brake: base64url-unpadded(HMAC-SHA256(
-// salt_day, "recordings-ip" ‖ 0x00 ‖ project ‖ 0x00 ‖ ip)[:16]). Like a cookieless
+// salt_day, "recordings-ip" || 0x00 || project || 0x00 || ip)[:16]). Like a cookieless
 // id it stops being linkable to the IP once the day's salt expires, and the IP is
 // a hash input only, never stored or returned.
 func (r *Resolver) HashIP(ctx context.Context, day Day, projectID, ip string) (string, error) {

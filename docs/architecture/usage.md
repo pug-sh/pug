@@ -23,7 +23,7 @@ Three properties everything below preserves.
    schedules `pug cron usage` has no numbers: `GetUsage` reports an absent
    `usage_computed_at`, which the client renders as "unknown", never as zero.
    With billing on, the billing meter (`cmd/cron/billing-meter`,
-   [`payments.md`](payments.md) §4.2) sums the day cells this pass writes and
+   [`payments.md`](payments.md) section 4.2) sums the day cells this pass writes and
    states them to the payments provider, so a usage pass that is unscheduled or
    stalled would bill every subscriber the fee alone. While anybody is
    subscribed, the billing meter therefore states nothing and exits non-zero once
@@ -93,7 +93,7 @@ Migration 036 adds `web_recording_count` and `app_recording_count` to both: the
 recordings counted beside the events (section 2.1).
 
 `period_end` is stored but never read back: `GetUsage` recomputes both bounds from
-the clock and the org's anchor (§3.1), because the period it answers for is always
+the clock and the org's anchor (section 3.1), because the period it answers for is always
 the current one. It is kept because the row is a record of what was summed, and
 that matters more now than when it was written: with anniversary periods a row's
 window is not inferable from a reader's clock alone, since it depends on an
@@ -131,7 +131,7 @@ normalizes such a date into the following month instead, which is the specific
 bug `period_test.go` exists to catch.
 
 Rollovers are therefore spread across the month rather than landing on the 1st
-for everybody, so the "metered, but not this period yet" state (§5) is an
+for everybody, so the "metered, but not this period yet" state (section 5) is an
 everyday occurrence for some org rather than a monthly spike for all of them.
 Quotas do not exist yet; this subsystem borrows only the window, so that an
 eventual "X of Y" would compare two numbers measured over the same one.
@@ -292,7 +292,7 @@ forever, and a task meant to run once a day runs on every single pass.
 
 `cron_state` is deliberately **control state, not run history**. It is written only
 on success and read only to gate work. "Did the job run, and did it work?" is not
-its question; see §7.
+its question; see section 7.
 
 Day cells are upserted in pipelined batches of 1000: the meter writes one row per
 project per day, so a serial loop would be thousands of round-trips per pass. The
@@ -335,7 +335,7 @@ the per-project daily series. The `range` field bounds the **series only**; the
 headline total always covers the current period. A range is capped at 400 days by
 a protovalidate CEL rule, and retention prunes past ~13 months anyway. The series
 itself is capped at `coreusage.MaxDailyRows` (10,000): the 400-day cap bounds the
-days, nothing bounds projects-per-org, and a row is (day × project), so without
+days, nothing bounds projects-per-org, and a row is (day x project), so without
 it a large org's wide request materializes the product. Rows come oldest-first, so
 a truncated series loses its newest days rather than an arbitrary slice.
 
@@ -467,7 +467,7 @@ Three layers that do work, in order of usefulness:
   also carries minute and kind): an `event_id` counts once per `(project, day)`
   however many kinds it arrived under, and once again in each other day it
   appears in.
-- **An all-empty window is never reconciled** (§4), so a window whose events
+- **An all-empty window is never reconciled** (section 4), so a window whose events
   really were all erased keeps its stale day cells, and the period stays
   over-counted until a later window comes back with cells. That is the cost of
   not letting one suspicious ClickHouse read wipe stored days, which the next
@@ -521,7 +521,7 @@ Three layers that do work, in order of usefulness:
   starts sending orders of magnitude more than it used to, so the first signal is
   the ClickHouse bill. This is the natural home for one (the pass already visits
   every project on a schedule and holds the day's counts in memory), and it needs
-  no quota to be useful: "any project over N events/day, or M× its trailing
+  no quota to be useful: "any project over N events/day, or M times its trailing
   median" catches the same traffic without importing an entitlement. Deliberately
   absent rather than forgotten. Note that an alert would be the first thing
   here to *act* on a count, so it must stay on the read side of invariant 1:

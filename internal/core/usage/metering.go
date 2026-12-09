@@ -43,7 +43,7 @@ func (s *Service) MeterProject(ctx context.Context, projectID string, from, to t
 }
 
 // meter counts with uniqExact over raw events, no FINAL; see
-// docs/architecture/usage.md §2. An empty projectID meters every project.
+// docs/architecture/usage.md section 2. An empty projectID meters every project.
 func (s *Service) meter(ctx context.Context, projectID string, from, to time.Time) ([]DailyUsage, error) {
 	if s.ch == nil {
 		return nil, ErrNoMeteringConn
