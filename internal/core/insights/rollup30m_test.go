@@ -76,41 +76,52 @@ func TestRollup30mRouting(t *testing.T) {
 		name  string
 		req   *insightsv1.QueryRequest
 		table string // "" means raw events
+		edges bool   // the table's window reads its partial buckets from events
 	}{
 		// IST midnight is 18:30 UTC, on the grid.
-		{"kolkata day", rollup30mReq(trends, "Asia/Kolkata", "2026-12-01T18:30:00Z", "2026-12-09T12:00:00Z", day), rollup30mTable},
-		{"kolkata hour", rollup30mReq(trends, "Asia/Kolkata", "2026-12-08T18:30:00Z", "2026-12-09T12:00:00Z", hour), rollup30mTable},
-		{"minute stays raw", rollup30mReq(trends, "Asia/Kolkata", "2026-12-09T09:30:00Z", "2026-12-09T12:00:00Z", min), ""},
-		{"empty zone", rollup30mReq(trends, "", "2026-12-01T00:00:00Z", "2026-12-09T00:00:00Z", day), rollup30mTable},
-		{"etc utc", rollup30mReq(trends, "Etc/UTC", "2026-12-01T00:00:00Z", "2026-12-09T00:00:00Z", day), rollup30mTable},
+		{"kolkata day", rollup30mReq(trends, "Asia/Kolkata", "2026-12-01T18:30:00Z", "2026-12-09T12:00:00Z", day), rollup30mTable, false},
+		{"kolkata hour", rollup30mReq(trends, "Asia/Kolkata", "2026-12-08T18:30:00Z", "2026-12-09T12:00:00Z", hour), rollup30mTable, false},
+		{"minute stays raw", rollup30mReq(trends, "Asia/Kolkata", "2026-12-09T09:30:00Z", "2026-12-09T12:00:00Z", min), "", false},
+		{"empty zone", rollup30mReq(trends, "", "2026-12-01T00:00:00Z", "2026-12-09T00:00:00Z", day), rollup30mTable, false},
+		{"etc utc", rollup30mReq(trends, "Etc/UTC", "2026-12-01T00:00:00Z", "2026-12-09T00:00:00Z", day), rollup30mTable, false},
 		// Kathmandu's +5:45 puts its midnights off the grid, even with an on-grid window.
-		{"kathmandu", rollup30mReq(trends, "Asia/Kathmandu", "2026-12-01T18:00:00Z", "2026-12-09T12:00:00Z", day), ""},
+		{"kathmandu", rollup30mReq(trends, "Asia/Kathmandu", "2026-12-01T18:00:00Z", "2026-12-09T12:00:00Z", day), "", false},
 		// St. John's went from -2:30 to -3:30 at 00:01 local on 2010-11-07, 02:31 UTC:
 		// both offsets are on the grid, the change is not.
-		{"st johns 2010", rollup30mReq(trends, "America/St_Johns", "2010-11-06T02:30:00Z", "2010-11-08T03:30:00Z", day), ""},
-		{"from off the grid", rollup30mReq(trends, "Asia/Kolkata", "2026-12-01T18:45:00Z", "2026-12-09T12:00:00Z", day), ""},
-		{"past to off the grid", rollup30mReq(trends, "Asia/Kolkata", "2026-12-01T18:30:00Z", "2026-12-05T10:15:00Z", day), ""},
-		{"past to on the grid", rollup30mReq(trends, "Asia/Kolkata", "2026-12-01T18:30:00Z", "2026-12-05T10:30:00Z", day), rollup30mTable},
-		{"live to off the grid", rollup30mReq(trends, "Asia/Kolkata", "2026-12-01T18:30:00Z", "2026-12-09T12:10:00Z", day), rollup30mTable},
-		{"segmentation", rollup30mReq(segmentation, "Asia/Kolkata", "2026-12-01T18:30:00Z", "2026-12-09T12:00:00Z", day), rollup30mTable},
-		{"top k", rollup30mReq(topK, "Asia/Kolkata", "2026-12-01T18:30:00Z", "2026-12-09T12:00:00Z", day), rollup30mTable},
+		{"st johns 2010", rollup30mReq(trends, "America/St_Johns", "2010-11-06T02:30:00Z", "2010-11-08T03:30:00Z", day), "", false},
+		// Off the grid, the partial buckets at either end come from events.
+		{"from off the grid", rollup30mReq(trends, "Asia/Kolkata", "2026-12-01T18:45:00Z", "2026-12-09T12:00:00Z", day), rollup30mTable, true},
+		{"past to off the grid", rollup30mReq(trends, "Asia/Kolkata", "2026-12-01T18:30:00Z", "2026-12-05T10:15:00Z", day), rollup30mTable, true},
+		{"both ends off the grid", rollup30mReq(trends, "Asia/Kolkata", "2026-12-01T18:45:00Z", "2026-12-05T10:15:00Z", hour), rollup30mTable, true},
+		// The app's previous-period comparison: a live window shifted back by its
+		// own length ends on the grid and starts anywhere.
+		{"previous period", rollup30mReq(segmentation, "Asia/Kolkata", "2026-12-08T11:30:00.300Z", "2026-12-08T18:30:00Z", day), rollup30mTable, true},
+		// No whole bucket, so nothing for the table to serve.
+		{"no whole bucket", rollup30mReq(trends, "Asia/Kolkata", "2026-12-05T10:05:00Z", "2026-12-05T10:55:00Z", hour), "", false},
+		{"no whole bucket, live", rollup30mReq(trends, "Asia/Kolkata", "2026-12-09T11:40:00Z", "2026-12-09T11:59:59.700Z", hour), "", false},
+		{"one whole bucket", rollup30mReq(trends, "Asia/Kolkata", "2026-12-05T09:55:00Z", "2026-12-05T10:35:00Z", hour), rollup30mTable, true},
+		{"past to on the grid", rollup30mReq(trends, "Asia/Kolkata", "2026-12-01T18:30:00Z", "2026-12-05T10:30:00Z", day), rollup30mTable, false},
+		{"live to off the grid", rollup30mReq(trends, "Asia/Kolkata", "2026-12-01T18:30:00Z", "2026-12-09T12:10:00Z", day), rollup30mTable, false},
+		{"segmentation", rollup30mReq(segmentation, "Asia/Kolkata", "2026-12-01T18:30:00Z", "2026-12-09T12:00:00Z", day), rollup30mTable, false},
+		{"top k", rollup30mReq(topK, "Asia/Kolkata", "2026-12-01T18:30:00Z", "2026-12-09T12:00:00Z", day), rollup30mTable, false},
 		// Top K has no buckets, so the zone doesn't matter, only the window.
-		{"top k kathmandu", rollup30mReq(topK, "Asia/Kathmandu", "2026-12-01T18:00:00Z", "2026-12-09T12:00:00Z", day), rollup30mTable},
-		{"top k off the grid", rollup30mReq(topK, "Asia/Kathmandu", "2026-12-01T18:15:00Z", "2026-12-09T12:00:00Z", day), ""},
+		{"top k kathmandu", rollup30mReq(topK, "Asia/Kathmandu", "2026-12-01T18:00:00Z", "2026-12-09T12:00:00Z", day), rollup30mTable, false},
+		{"top k off the grid", rollup30mReq(topK, "Asia/Kathmandu", "2026-12-01T18:15:00Z", "2026-12-09T12:00:00Z", day), rollup30mTable, true},
+		{"kathmandu off the grid", rollup30mReq(trends, "Asia/Kathmandu", "2026-12-01T18:15:00Z", "2026-12-09T12:00:00Z", day), "", false},
 		// The app's windows. A live to is the browser's clock, which the server's now
 		// has passed by the request's flight time.
-		{"live to behind now", rollup30mReq(trends, "Asia/Kolkata", "2026-12-01T18:30:00Z", "2026-12-09T11:59:59.700Z", day), rollup30mTable},
-		{"to past the live slack", rollup30mReq(trends, "Asia/Kolkata", "2026-12-01T18:30:00Z", "2026-12-09T11:55:00Z", day), ""},
+		{"live to behind now", rollup30mReq(trends, "Asia/Kolkata", "2026-12-01T18:30:00Z", "2026-12-09T11:59:59.700Z", day), rollup30mTable, false},
+		{"to past the live slack", rollup30mReq(trends, "Asia/Kolkata", "2026-12-01T18:30:00Z", "2026-12-09T11:55:00Z", day), rollup30mTable, true},
 		// A closed preset ends at 23:59:59.999 local; ExecuteQuery moves it to midnight.
-		{"inclusive end", normalizeInclusiveEnd(rollup30mReq(trends, "Asia/Kolkata", "2026-12-01T18:30:00Z", "2026-12-08T18:29:59.999Z", day)), rollup30mTable},
-		{"helsinki midnight", rollup30mReq(trends, "Europe/Helsinki", "2026-12-01T22:00:00Z", "2026-12-09T11:59:59.700Z", day), rollup30mTable},
+		{"inclusive end", normalizeInclusiveEnd(rollup30mReq(trends, "Asia/Kolkata", "2026-12-01T18:30:00Z", "2026-12-08T18:29:59.999Z", day)), rollup30mTable, false},
+		{"helsinki midnight", rollup30mReq(trends, "Europe/Helsinki", "2026-12-01T22:00:00Z", "2026-12-09T11:59:59.700Z", day), rollup30mTable, false},
 		// The app's Last 24 hours: HOUR granularity, from = now - 24h floored to the
 		// hour in the reporting zone, to = the browser's clock. now - 24h is
 		// 2026-12-08T12:00Z: 14:00 in Helsinki, and 17:30 in Kolkata, floored to 17:00.
-		{"last 24 hours helsinki", rollup30mReq(trends, "Europe/Helsinki", "2026-12-08T12:00:00Z", "2026-12-09T11:59:59.700Z", hour), rollup30mTable},
-		{"last 24 hours kolkata", rollup30mReq(trends, "Asia/Kolkata", "2026-12-08T11:30:00Z", "2026-12-09T11:59:59.700Z", hour), rollup30mTable},
+		{"last 24 hours helsinki", rollup30mReq(trends, "Europe/Helsinki", "2026-12-08T12:00:00Z", "2026-12-09T11:59:59.700Z", hour), rollup30mTable, false},
+		{"last 24 hours kolkata", rollup30mReq(trends, "Asia/Kolkata", "2026-12-08T11:30:00Z", "2026-12-09T11:59:59.700Z", hour), rollup30mTable, false},
 		// An API caller sending from = now - 24h unfloored is off the grid.
-		{"unaligned from", rollup30mReq(trends, "Asia/Kolkata", "2026-12-08T11:59:59.700Z", "2026-12-09T11:59:59.700Z", hour), ""},
+		{"unaligned from", rollup30mReq(trends, "Asia/Kolkata", "2026-12-08T11:59:59.700Z", "2026-12-09T11:59:59.700Z", hour), rollup30mTable, true},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -123,6 +134,9 @@ func TestRollup30mRouting(t *testing.T) {
 			}
 			if !strings.Contains(sql, "FROM "+c.table) || strings.Contains(sql, rollupTable) {
 				t.Errorf("want only %s; SQL:\n%s", c.table, sql)
+			}
+			if got := strings.Contains(sql, "FROM events"); got != c.edges {
+				t.Errorf("reads events = %v, want %v; SQL:\n%s", got, c.edges, sql)
 			}
 		})
 	}

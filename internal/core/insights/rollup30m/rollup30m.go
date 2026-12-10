@@ -65,13 +65,68 @@ var ErrInUse = errors.New("the 30-minute rollup is built or being built")
 // every attempt: ClickHouse took longer than the lead to create it.
 var ErrCutoverPassed = errors.New("the 30-minute rollup's view was created after its cutover")
 
-// columns is Table's column list, in Select's order.
-const columns = "project_id, bucket, kind, dim_name, dim_value, cookieless, bot, cnt, uniq_state"
+// Columns is Table's column list, in Select's order.
+const Columns = "project_id, bucket, kind, dim_name, dim_value, cookieless, bot, cnt, uniq_state"
+
+// selectColumns are Select's expressions, with dim_name and dim_value read
+// from name and value.
+func selectColumns(name, value string) string {
+	return `project_id,
+    toDateTime(toStartOfInterval(occur_time, INTERVAL 30 MINUTE, 'UTC'), 'UTC') AS bucket,
+    kind,
+    ` + name + ` AS dim_name,
+    ` + value + ` AS dim_value,
+    toUInt8(startsWith(distinct_id, 'cookieless-')) AS cookieless,
+    toUInt8(bot) AS bot,
+    count() AS cnt,
+    uniqState(distinct_id) AS uniq_state`
+}
+
+// dims are Select's dimensions, each with the value it takes from events, in
+// Select's order; TestDimColumnsMatchSelect pins them to it.
+var dims = []struct{ name, value string }{
+	{"$__total__", "''"},
+	{"$country", "coalesce(country, '')"},
+	{"$region", "coalesce(region, '')"},
+	{"$city", "coalesce(city, '')"},
+	{"$os", "coalesce(os, '')"},
+	{"$browser", "coalesce(browser, '')"},
+	{"$device", "coalesce(device, '')"},
+	{"$platform", "coalesce(platform, '')"},
+	{"$utmSource", "coalesce(utm_source, '')"},
+	{"$utmMedium", "coalesce(utm_medium, '')"},
+	{"$utmCampaign", "coalesce(utm_campaign, '')"},
+	{"$pathname", "coalesce(pathname, '')"},
+	{"$hostname", "coalesce(hostname, '')"},
+	{"$referrerDomain", "coalesce(referrer_domain, '')"},
+	{"$channel", "coalesce(channel, '')"},
+	{"$locale", "coalesce(locale, '')"},
+	{"$screenSize", "coalesce(screen_size, '')"},
+	{"$utmTerm", "coalesce(utm_term, '')"},
+	{"$utmContent", "coalesce(utm_content, '')"},
+	{"$browserVersion", "coalesce(browser_version, '')"},
+	{"$osVersion", "coalesce(os_version, '')"},
+}
+
+// DimColumns returns Select's expressions for one dimension, over events with
+// no ARRAY JOIN, and false for a name the rollup doesn't hold. Insights reads a
+// window's partial buckets through them, so those rows equal the view's.
+// (ClickHouse 26.5's analyzer loses an ARRAY JOIN's columns when a query tests
+// them with IN over a CTE, which a breakdown's top N does.)
+func DimColumns(name string) (string, bool) {
+	for _, d := range dims {
+		if d.name == name {
+			return selectColumns("'"+d.name+"'", d.value), true
+		}
+	}
+	return "", false
+}
 
 // Select is what the view and the backfill both run over events, before their
 // WHERE and GROUP BY: one row per event and dimension, bucketed on a 30-minute
 // UTC grid. The dimensions are the daily rollup's; insights'
-// TestRollup30mDimsMatchDailyMV pins them to migration 012's, tuple for tuple.
+// TestRollup30mDimsMatchDailyMV pins them to migration 012's, tuple for tuple,
+// and TestDimColumnsMatchSelect pins dims to them.
 const Select = `SELECT
     project_id,
     toDateTime(toStartOfInterval(occur_time, INTERVAL 30 MINUTE, 'UTC'), 'UTC') AS bucket,
@@ -107,7 +162,10 @@ ARRAY JOIN [
     ('$osVersion', coalesce(os_version, ''))
 ] AS dim`
 
-const groupBy = "GROUP BY project_id, bucket, kind, dim_name, dim_value, cookieless, bot"
+// Keys are the columns Select groups by: every column but the aggregates.
+const Keys = "project_id, bucket, kind, dim_name, dim_value, cookieless, bot"
+
+const groupBy = "GROUP BY " + Keys
 
 // Options configures Build. The zero value builds with the defaults.
 type Options struct {
@@ -366,7 +424,7 @@ func insertsRunning(ctx context.Context, db *sql.DB) (bool, error) {
 // ClickHouse prunes parts by a whole-second toDateTime bound on occur_time as if
 // it were a second earlier: a part whose rows all sit in a month's last second
 // would fall out of both months.
-const backfillQuery = "INSERT INTO " + Table + " (" + columns + ")\n" + Select +
+const backfillQuery = "INSERT INTO " + Table + " (" + Columns + ")\n" + Select +
 	"\nWHERE insert_time < toDateTime64(?, 3, 'UTC')" +
 	" AND occur_time >= toDateTime64(?, 3, 'UTC') AND occur_time < toDateTime64(?, 3, 'UTC')\n" +
 	groupBy + "\nSETTINGS max_memory_usage = ?"

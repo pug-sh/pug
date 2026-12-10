@@ -373,6 +373,178 @@ func TestIntegration_Rollup30mMatchesRaw(t *testing.T) {
 	})
 }
 
+// TestIntegration_Rollup30mEdgesMatchRaw checks windows off the 30-minute grid,
+// whose partial buckets come from events: the app's previous-period comparison
+// (from anywhere, to on the grid), a past to off the grid, and both. Events sit
+// on each side of each edge, of the window's ends and of the buckets next to
+// them, so an edge counted twice, dropped or bucketed in the wrong hour changes
+// a number.
+func TestIntegration_Rollup30mEdgesMatchRaw(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	ch := testutil.SetupClickHouseIST(t)
+	ctx := context.Background()
+	executor := insights.NewExecutor(ch.Conn, insights.WithRollup30m(true))
+	now := time.Now()
+	const tz = "Asia/Kolkata"
+
+	at := func(s string) time.Time {
+		v, err := time.Parse(time.RFC3339Nano, s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	windows := []struct {
+		name     string
+		from, to time.Time
+		gran     insightsv1.Granularity
+	}{
+		// Last 24 hours compared with the 24 hours before: a live to shifted back.
+		{"previous period", at("2026-11-27T11:13:27.300Z"), at("2026-11-28T11:00:00Z"), insightsv1.Granularity_GRANULARITY_HOUR},
+		{"past to off the grid", at("2026-11-26T18:30:00Z"), at("2026-11-29T09:47:12.500Z"), insightsv1.Granularity_GRANULARITY_DAY},
+		{"both ends off the grid", at("2026-11-26T20:05:00Z"), at("2026-11-28T04:44:59.999Z"), insightsv1.Granularity_GRANULARITY_HOUR},
+	}
+
+	users := []string{"u0", "u1", "cookieless-c0", "u2", "u3", "u4"}
+	countries := []string{"US", "DE", "IN", "FR"}
+	for wi, w := range windows {
+		project := "proj_30m_edges_" + strconv.Itoa(wi)
+		var events []testutil.Event
+		i := 0
+		add := func(ts time.Time) {
+			auto := map[string]string{"$country": countries[i%len(countries)]}
+			if i%5 == 4 {
+				auto["$bot"] = "true"
+			}
+			events = append(events, testutil.Event{
+				EventID: uuid.NewString(), ProjectID: project, DistinctID: users[i%len(users)],
+				Kind: []string{"page_view", "click"}[i%2], SessionID: uuid.NewString(), Auto: auto, OccurTime: ts,
+			})
+			i++
+		}
+		const grain = 30 * time.Minute
+		head := w.from.Truncate(grain).Add(grain)
+		tail := w.to.Truncate(grain)
+		for _, edge := range []time.Time{w.from, head, tail, w.to} {
+			for _, d := range []time.Duration{-time.Minute, -time.Millisecond, 0, time.Millisecond, time.Minute} {
+				add(edge.Add(d))
+			}
+		}
+		for ts := head; ts.Before(tail); ts = ts.Add(97 * time.Minute) {
+			add(ts.Add(11 * time.Minute))
+		}
+		testutil.InsertEvents(ctx, t, ch.Conn, events...)
+
+		req := func(spec *insightsv1.InsightQuerySpec) *insightsv1.QueryRequest {
+			return insightsv1.QueryRequest_builder{
+				Spec:        spec,
+				TimeRange:   commonv1.TimeRange_builder{From: timestamppb.New(w.from), To: timestamppb.New(w.to)}.Build(),
+				Granularity: w.gran.Enum(),
+				Timezone:    proto.String(tz),
+			}.Build()
+		}
+		total := insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL
+		unique := insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS
+		perUser := insightsv1.AggregationType_AGGREGATION_TYPE_PER_USER_AVG
+		t.Run(w.name, func(t *testing.T) {
+			for _, c := range []struct {
+				name string
+				spec *insightsv1.InsightQuerySpec
+			}{
+				{"total", parityTrendsSpec(total, "", false, false)},
+				{"unique", parityTrendsSpec(unique, "", false, false)},
+				{"per user", parityTrendsSpec(perUser, "", false, false)},
+				{"unique by country", parityTrendsSpec(unique, "$country", false, false)},
+				{"total with cookieless and bots", parityTrendsSpec(total, "$country", true, true)},
+			} {
+				t.Run("trends "+c.name, func(t *testing.T) {
+					r := req(c.spec)
+					assertRollupServed(t, r, now)
+					resp, err := insights.ExecuteQuery(ctx, executor, project, r, now)
+					if err != nil {
+						t.Fatalf("ExecuteQuery: %v", err)
+					}
+					rawQ, err := insights.BuildTrendsQuery(r, project)
+					if err != nil {
+						t.Fatalf("BuildTrendsQuery: %v", err)
+					}
+					rawRows, err := executor.QueryTrends(ctx, project, rawQ)
+					if err != nil {
+						t.Fatalf("QueryTrends: %v", err)
+					}
+					rawSeries, err := insights.GroupSeries(ctx, rawRows, rawQ.Properties(), rawQ.BreakdownLimit())
+					if err != nil {
+						t.Fatalf("GroupSeries: %v", err)
+					}
+					got, want := flattenTrendsAt(resp.GetTrends().GetSeries()), flattenTrendsAt(rawSeries)
+					if len(want) == 0 || !reflect.DeepEqual(got, want) {
+						t.Errorf("rollup and raw differ:\nrollup %v\n   raw %v", got, want)
+					}
+				})
+			}
+
+			for _, agg := range []insightsv1.AggregationType{total, unique} {
+				t.Run("segmentation "+agg.String(), func(t *testing.T) {
+					spec := parityTrendsSpec(agg, "", false, false)
+					spec.SetInsightType(insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION)
+					r := req(spec)
+					assertRollupServed(t, r, now)
+					resp, err := insights.ExecuteQuery(ctx, executor, project, r, now)
+					if err != nil {
+						t.Fatalf("ExecuteQuery: %v", err)
+					}
+					rawQ, err := insights.BuildSegmentationQuery(r, project)
+					if err != nil {
+						t.Fatalf("BuildSegmentationQuery: %v", err)
+					}
+					want, err := executor.QueryScalar(ctx, project, rawQ)
+					if err != nil {
+						t.Fatalf("QueryScalar: %v", err)
+					}
+					if got := resp.GetSegmentation().GetTotal(); got != want || want == 0 {
+						t.Errorf("rollup %v, raw %v", got, want)
+					}
+				})
+			}
+
+			for _, dim := range []insightsv1.TopKQuery_Dimension{insightsv1.TopKQuery_DIMENSION_PROPERTY, insightsv1.TopKQuery_DIMENSION_EVENT_KIND} {
+				t.Run("top k "+dim.String(), func(t *testing.T) {
+					tk := insightsv1.TopKQuery_builder{Dimension: dim.Enum(), Metric: unique.Enum(), Limit: proto.Int32(2)}.Build()
+					if dim == insightsv1.TopKQuery_DIMENSION_PROPERTY {
+						tk.SetProperty("$country")
+					}
+					r := req(insightsv1.InsightQuerySpec_builder{
+						InsightType: insightsv1.InsightType_INSIGHT_TYPE_TOP_K.Enum(),
+						TopK:        tk,
+					}.Build())
+					assertRollupServed(t, r, now)
+					resp, err := insights.ExecuteQuery(ctx, executor, project, r, now)
+					if err != nil {
+						t.Fatalf("ExecuteQuery: %v", err)
+					}
+					rawQ, err := insights.BuildTopKQuery(r, project)
+					if err != nil {
+						t.Fatalf("BuildTopKQuery: %v", err)
+					}
+					want, err := executor.QueryTopK(ctx, project, rawQ)
+					if err != nil {
+						t.Fatalf("QueryTopK: %v", err)
+					}
+					var got []insights.TopKRow
+					for _, row := range resp.GetTopK().GetRows() {
+						got = append(got, insights.TopKRow{DimensionValue: row.GetDimensionValue(), IsOthers: row.GetIsOthers(), Value: row.GetValue()})
+					}
+					if len(want) == 0 || !reflect.DeepEqual(got, want) {
+						t.Errorf("rollup %+v, raw %+v", got, want)
+					}
+				})
+			}
+		})
+	}
+}
+
 // assertRollupServed fails unless the 30-minute rollup serves req.
 func assertRollupServed(t *testing.T, req *insightsv1.QueryRequest, now time.Time) {
 	t.Helper()
