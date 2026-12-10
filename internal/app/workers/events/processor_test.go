@@ -3,6 +3,8 @@ package events
 import (
 	"context"
 	"errors"
+	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
@@ -10,125 +12,181 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	natsworker "github.com/pug-sh/pug/internal/deps/nats"
-	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	eventsv1 "github.com/pug-sh/pug/internal/gen/proto/sdk/events/v1"
 )
 
-// fakeChConn embeds a nil driver.Conn; only PrepareBatch is overridden. Any
-// other method will panic via nil-interface dispatch, which is what we want
-// for a failing-path test (the processor only calls PrepareBatch).
+// fakeChConn embeds a nil driver.Conn; only PrepareBatch is overridden. It records the
+// event ids of every batch sent.
 type fakeChConn struct {
 	driver.Conn
-	batch driver.Batch
-	err   error
+	prepareErr error
+	appendErr  map[string]error
+	sendErr    error
+	prepared   int
+	sent       [][]string
 }
 
-func (f *fakeChConn) PrepareBatch(ctx context.Context, query string, opts ...driver.PrepareBatchOption) (driver.Batch, error) {
-	return f.batch, f.err
+func (f *fakeChConn) PrepareBatch(context.Context, string, ...driver.PrepareBatchOption) (driver.Batch, error) {
+	if f.prepareErr != nil {
+		return nil, f.prepareErr
+	}
+	f.prepared++
+	return &fakeBatch{conn: f}, nil
 }
 
-// fakeBatch lets the test control the Append return error.
 type fakeBatch struct {
 	driver.Batch
-	appendErr error
+	conn *fakeChConn
+	ids  []string
+	done bool
 }
 
-func (b *fakeBatch) Append(...any) error { return b.appendErr }
-func (b *fakeBatch) Send() error         { return nil }
-func (b *fakeBatch) Abort() error        { return nil }
-func (b *fakeBatch) IsSent() bool        { return false }
-
-func TestProcessMessage_UnmarshalFailure(t *testing.T) {
-	p := NewProcessor(nil)
-	err := p.ProcessMessage(context.Background(), []byte("not-proto"))
-	if err == nil {
-		t.Fatal("expected error for invalid proto data, got nil")
+func (b *fakeBatch) Append(v ...any) error {
+	id := v[0].(string)
+	if err := b.conn.appendErr[id]; err != nil {
+		return err
 	}
-	if !natsworker.IsPermanentError(err) {
-		t.Errorf("expected PermanentError, got %T: %v", err, err)
-	}
+	b.ids = append(b.ids, id)
+	return nil
 }
 
-func TestProcessMessage_MissingProjectID(t *testing.T) {
-	batch := eventsv1.EventBatch_builder{
-		Events: []*eventsv1.Event{
-			eventsv1.Event_builder{
-				EventId:    proto.String("550e8400-e29b-41d4-a716-446655440000"),
-				DistinctId: proto.String("user-1"),
-				Kind:       proto.String("page_view"),
-				OccurTime:  timestamppb.Now(),
-				SessionId:  proto.String("550e8400-e29b-41d4-a716-446655440001"),
-			}.Build(),
-		},
-		// ProjectId intentionally omitted
-	}.Build()
-	data, err := proto.Marshal(batch)
+func (b *fakeBatch) Send() error {
+	b.done = true
+	if b.conn.sendErr != nil {
+		return b.conn.sendErr
+	}
+	b.conn.sent = append(b.conn.sent, b.ids)
+	return nil
+}
+
+func (b *fakeBatch) Abort() error { b.done = true; return nil }
+func (b *fakeBatch) IsSent() bool { return b.done }
+
+func eventID(n int) string { return fmt.Sprintf("550e8400-e29b-41d4-a716-%012d", n) }
+
+// message is one marshalled EventBatch holding an event per id.
+func message(t *testing.T, projectID string, ids ...string) []byte {
+	t.Helper()
+	b := eventsv1.EventBatch_builder{}
+	if projectID != "" {
+		b.ProjectId = proto.String(projectID)
+	}
+	for _, id := range ids {
+		b.Events = append(b.Events, eventsv1.Event_builder{
+			EventId:    proto.String(id),
+			DistinctId: proto.String("user-1"),
+			Kind:       proto.String("page_view"),
+			OccurTime:  timestamppb.Now(),
+			SessionId:  proto.String("550e8400-e29b-41d4-a716-446655440001"),
+		}.Build())
+	}
+	data, err := proto.Marshal(b.Build())
 	if err != nil {
 		t.Fatalf("proto.Marshal: %v", err)
 	}
+	return data
+}
 
-	p := NewProcessor(nil)
-	err = p.ProcessMessage(context.Background(), data)
-	if err == nil {
-		t.Fatal("expected validation error for missing project_id, got nil")
+func TestProcessBatch_OneInsertForEveryMessage(t *testing.T) {
+	conn := &fakeChConn{}
+	errs := NewProcessor(conn).ProcessBatch(context.Background(), [][]byte{
+		message(t, "proj-a", eventID(1)),
+		message(t, "proj-b", eventID(2), eventID(3)),
+		message(t, "proj-a", eventID(4)),
+	})
+
+	for i, err := range errs {
+		if err != nil {
+			t.Errorf("errs[%d] = %v, want nil", i, err)
+		}
 	}
-	if !natsworker.IsPermanentError(err) {
-		t.Errorf("expected PermanentError, got %T: %v", err, err)
+	want := [][]string{{eventID(1), eventID(2), eventID(3), eventID(4)}}
+	if conn.prepared != 1 || !slices.EqualFunc(conn.sent, want, slices.Equal) {
+		t.Fatalf("prepared %d, sent %v; want one insert of %v", conn.prepared, conn.sent, want)
 	}
 }
 
-// TestProcessMessage_AppendErrorIsPermanent pins the contract that
-// chBatch.Append failures (Variant slot mismatch, encode error, schema drift)
-// surface as PermanentError so the NATS worker DLQs on first delivery instead
-// of retrying the poison batch up to MaxDeliver times.
-func TestProcessMessage_AppendErrorIsPermanent(t *testing.T) {
-	batch := eventsv1.EventBatch_builder{
-		ProjectId: proto.String("proj-123"),
-		Events: []*eventsv1.Event{
-			eventsv1.Event_builder{
-				EventId:    proto.String("550e8400-e29b-41d4-a716-446655440000"),
-				DistinctId: proto.String("user-1"),
-				Kind:       proto.String("page_view"),
-				OccurTime:  timestamppb.Now(),
-				SessionId:  proto.String("550e8400-e29b-41d4-a716-446655440001"),
-				CustomProperties: map[string]*commonv1.PropertyValue{
-					"k": commonv1.PropertyValue_builder{StringValue: proto.String("v")}.Build(),
-				},
-			}.Build(),
-		},
-	}.Build()
-	data, err := proto.Marshal(batch)
-	if err != nil {
-		t.Fatalf("proto.Marshal: %v", err)
-	}
+// A message that can never be stored gets a PermanentError; the rest still insert.
+func TestProcessBatch_BadMessagesArePermanentAlone(t *testing.T) {
+	conn := &fakeChConn{}
+	errs := NewProcessor(conn).ProcessBatch(context.Background(), [][]byte{
+		[]byte("not-proto"),
+		message(t, "", eventID(1)), // no project_id
+		message(t, "proj-a", eventID(2)),
+	})
 
+	for i := range 2 {
+		if !natsworker.IsPermanentError(errs[i]) {
+			t.Errorf("errs[%d] = %v, want a PermanentError", i, errs[i])
+		}
+	}
+	if errs[2] != nil {
+		t.Errorf("errs[2] = %v, want nil", errs[2])
+	}
+	if want := [][]string{{eventID(2)}}; !slices.EqualFunc(conn.sent, want, slices.Equal) {
+		t.Fatalf("sent %v, want %v", conn.sent, want)
+	}
+}
+
+// An Append failure voids the ClickHouse batch, so the batch is rebuilt without each
+// message whose row failed, and each of those goes to the DLQ on its first delivery.
+func TestProcessBatch_AppendErrorRebuildsWithoutTheMessage(t *testing.T) {
 	wantErr := errors.New("variant slot mismatch")
-	conn := &fakeChConn{batch: &fakeBatch{appendErr: wantErr}}
-	p := NewProcessor(conn)
+	conn := &fakeChConn{appendErr: map[string]error{eventID(3): wantErr, eventID(5): wantErr}}
+	errs := NewProcessor(conn).ProcessBatch(context.Background(), [][]byte{
+		message(t, "proj-a", eventID(1)),
+		message(t, "proj-a", eventID(2), eventID(3)),
+		message(t, "proj-b", eventID(4)),
+		message(t, "proj-b", eventID(5)),
+	})
 
-	err = p.ProcessMessage(context.Background(), data)
-	if err == nil {
-		t.Fatal("expected error from Append, got nil")
+	for _, i := range []int{1, 3} {
+		if !natsworker.IsPermanentError(errs[i]) || !errors.Is(errs[i], wantErr) {
+			t.Errorf("errs[%d] = %v, want a PermanentError wrapping %v", i, errs[i], wantErr)
+		}
 	}
-	if !natsworker.IsPermanentError(err) {
-		t.Errorf("expected PermanentError, got %T: %v", err, err)
+	if errs[0] != nil || errs[2] != nil {
+		t.Errorf("errs = %v, want nil for the other messages", errs)
 	}
-	if !errors.Is(err, wantErr) {
-		t.Errorf("expected wrapped error to contain %v, got %v", wantErr, err)
+	if want := [][]string{{eventID(1), eventID(4)}}; conn.prepared != 3 || !slices.EqualFunc(conn.sent, want, slices.Equal) {
+		t.Fatalf("prepared %d, sent %v; want a rebuilt insert of %v", conn.prepared, conn.sent, want)
 	}
 }
 
-func TestProcessMessage_EmptyBatch(t *testing.T) {
-	batch := eventsv1.EventBatch_builder{
-		ProjectId: proto.String("proj-123"),
-	}.Build()
-	data, err := proto.Marshal(batch)
-	if err != nil {
-		t.Fatalf("proto.Marshal: %v", err)
-	}
+// A failed insert is retried for every message it held, and never dead-letters one on
+// its first delivery.
+func TestProcessBatch_InsertErrorIsRetryableForEveryMessage(t *testing.T) {
+	for name, conn := range map[string]*fakeChConn{
+		"prepare": {prepareErr: errors.New("connection refused")},
+		"send":    {sendErr: errors.New("connection reset")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			errs := NewProcessor(conn).ProcessBatch(context.Background(), [][]byte{
+				[]byte("not-proto"),
+				message(t, "proj-a", eventID(1)),
+				message(t, "proj-b", eventID(2)),
+			})
 
-	p := NewProcessor(nil)
-	if err := p.ProcessMessage(context.Background(), data); err != nil {
-		t.Fatalf("expected nil for empty batch, got: %v", err)
+			if !natsworker.IsPermanentError(errs[0]) {
+				t.Errorf("errs[0] = %v, want a PermanentError", errs[0])
+			}
+			for i := 1; i < 3; i++ {
+				if errs[i] == nil || natsworker.IsPermanentError(errs[i]) {
+					t.Errorf("errs[%d] = %v, want a retryable error", i, errs[i])
+				}
+			}
+		})
+	}
+}
+
+func TestProcessBatch_EmptyMessageNeedsNoInsert(t *testing.T) {
+	conn := &fakeChConn{}
+	errs := NewProcessor(conn).ProcessBatch(context.Background(), [][]byte{message(t, "proj-a")})
+
+	if errs[0] != nil {
+		t.Fatalf("errs[0] = %v, want nil", errs[0])
+	}
+	if conn.prepared != 0 {
+		t.Fatalf("prepared %d batches, want none", conn.prepared)
 	}
 }

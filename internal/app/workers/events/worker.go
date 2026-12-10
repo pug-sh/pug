@@ -55,8 +55,12 @@ func StartWorker(ctx context.Context, ch driver.Conn, natsClient *natsworker.NAT
 
 	processor := NewProcessor(ch)
 
-	messageProcessor := func(ctx context.Context, msg jetstream.Msg) error {
-		return processor.ProcessMessage(ctx, msg.Data())
+	batchProcessor := func(ctx context.Context, msgs []jetstream.Msg) []error {
+		data := make([][]byte, len(msgs))
+		for i, msg := range msgs {
+			data[i] = msg.Data()
+		}
+		return processor.ProcessBatch(ctx, data)
 	}
 
 	config := natsworker.WorkerConfig{
@@ -64,13 +68,18 @@ func StartWorker(ctx context.Context, ch driver.Conn, natsClient *natsworker.NAT
 		ConsumerName:      consumerConfig.DurableName,
 		DurableName:       consumerConfig.DurableName,
 		Concurrency:       10,
-		ProcessingTimeout: 25 * time.Second,
+		ProcessingTimeout: 20 * time.Second,
 		MaxDeliver:        consumerConfig.MaxDeliver,
 		AckWait:           30 * time.Second,
-		DLQSubject:        natsworker.DLQEventsSubject,
+		// Every insert writes a part to events and to each table its views feed, so a
+		// replica inserts at most once per BatchWait while events trickle in.
+		BatchSize:  250,
+		BatchBytes: 4 << 20,
+		BatchWait:  3 * time.Second,
+		DLQSubject: natsworker.DLQEventsSubject,
 	}
 
-	worker, err := natsworker.NewWorker(config, messageProcessor, natsClient)
+	worker, err := natsworker.NewBatchWorker(config, batchProcessor, natsClient)
 	if err != nil {
 		return err
 	}

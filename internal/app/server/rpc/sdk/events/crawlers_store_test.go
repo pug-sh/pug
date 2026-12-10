@@ -61,16 +61,17 @@ func TestARetriedCrawlerRequestStoresOneRow(t *testing.T) {
 	if err != nil {
 		t.Fatalf("fetch: %v", err)
 	}
-	processor := eventsworker.NewProcessor(ch.Conn)
-	published := 0
+	var data [][]byte
 	for msg := range msgs.Messages() {
-		if err := processor.ProcessMessage(ctx, msg.Data()); err != nil {
+		data = append(data, msg.Data())
+	}
+	for _, err := range eventsworker.NewProcessor(ch.Conn).ProcessBatch(ctx, data) {
+		if err != nil {
 			t.Fatalf("process: %v", err)
 		}
-		published++
 	}
-	if published != 1 {
-		t.Errorf("NATS kept %d batches, want the resent one dropped", published)
+	if len(data) != 1 {
+		t.Errorf("NATS kept %d batches, want the resent one dropped", len(data))
 	}
 
 	var (
