@@ -61,3 +61,17 @@ func TestDimColumnsMatchSelect(t *testing.T) {
 		t.Error("DimColumns found a name outside the list")
 	}
 }
+
+// TestColumnsInSelectOrder pins Columns to selectColumns' names, in order:
+// insights unions the table's Columns with DimColumns' rows, and UNION ALL
+// matches columns by position.
+func TestColumnsInSelectOrder(t *testing.T) {
+	var names []string
+	for col := range strings.SplitSeq(selectColumns("n", "v"), ",\n") {
+		f := strings.Fields(col)
+		names = append(names, f[len(f)-1])
+	}
+	if got := strings.Join(names, ", "); got != Columns {
+		t.Errorf("selectColumns names %q, Columns is %q", got, Columns)
+	}
+}

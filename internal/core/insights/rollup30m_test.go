@@ -71,6 +71,10 @@ func TestRollup30mRouting(t *testing.T) {
 	segmentation := rollupTrendsSpec(insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL, "page_view", "")
 	segmentation.SetInsightType(insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION)
 	topK := rollupTopKSpec(insightsv1.TopKQuery_DIMENSION_PROPERTY, "$browser", "", insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL)
+	countries := insightsv1.InsightQuerySpec_builder{
+		InsightType: insightsv1.InsightType_INSIGHT_TYPE_MAP.Enum(),
+		Map:         insightsv1.MapQuery_builder{Metric: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum()}.Build(),
+	}.Build()
 
 	cases := []struct {
 		name  string
@@ -107,6 +111,7 @@ func TestRollup30mRouting(t *testing.T) {
 		// Top K has no buckets, so the zone doesn't matter, only the window.
 		{"top k kathmandu", rollup30mReq(topK, "Asia/Kathmandu", "2026-12-01T18:00:00Z", "2026-12-09T12:00:00Z", day), rollup30mTable, false},
 		{"top k off the grid", rollup30mReq(topK, "Asia/Kathmandu", "2026-12-01T18:15:00Z", "2026-12-09T12:00:00Z", day), rollup30mTable, true},
+		{"map off the grid", rollup30mReq(countries, "Asia/Kathmandu", "2026-12-01T18:15:00Z", "2026-12-09T12:00:00Z", day), rollup30mTable, true},
 		{"kathmandu off the grid", rollup30mReq(trends, "Asia/Kathmandu", "2026-12-01T18:15:00Z", "2026-12-09T12:00:00Z", day), "", false},
 		// The app's windows. A live to is the browser's clock, which the server's now
 		// has passed by the request's flight time.
@@ -138,6 +143,11 @@ func TestRollup30mRouting(t *testing.T) {
 			if got := strings.Contains(sql, "FROM events"); got != c.edges {
 				t.Errorf("reads events = %v, want %v; SQL:\n%s", got, c.edges, sql)
 			}
+			// Each read of the table's body comes with its edges, so no read
+			// bypasses them.
+			if tables, events := strings.Count(sql, "FROM "+c.table), strings.Count(sql, "FROM events"); c.edges && tables != events {
+				t.Errorf("%d reads of %s, %d of events; SQL:\n%s", tables, c.table, events, sql)
+			}
 		})
 	}
 
@@ -148,6 +158,73 @@ func TestRollup30mRouting(t *testing.T) {
 	}
 	if _, used := routedSQL(t, rollup30mReq(trends, "Asia/Kolkata", "2026-12-01T18:30:00Z", "2026-12-09T12:00:00Z", day), now, useDailyRollup); used {
 		t.Error("flag off, Asia/Kolkata: served from a rollup, want raw")
+	}
+}
+
+// TestSplitRollup30m pins where a window is cut: the body runs from the first
+// boundary at or after from to the last at or before a past to, or to the
+// boundary at or after a live one, and the rest are edges.
+func TestSplitRollup30m(t *testing.T) {
+	now := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
+	type span struct{ from, to string }
+	cases := []struct {
+		name     string
+		from, to string
+		body     span // empty when nothing is served
+		edges    []span
+	}{
+		{"on the grid", "2026-12-05T10:00:00Z", "2026-12-05T12:00:00Z", span{"2026-12-05T10:00:00Z", "2026-12-05T12:00:00Z"}, nil},
+		{"from off the grid", "2026-12-05T10:05:00Z", "2026-12-05T12:00:00Z", span{"2026-12-05T10:30:00Z", "2026-12-05T12:00:00Z"},
+			[]span{{"2026-12-05T10:05:00Z", "2026-12-05T10:30:00Z"}}},
+		{"past to off the grid", "2026-12-05T10:00:00Z", "2026-12-05T11:59:59.999Z", span{"2026-12-05T10:00:00Z", "2026-12-05T11:30:00Z"},
+			[]span{{"2026-12-05T11:30:00Z", "2026-12-05T11:59:59.999Z"}}},
+		{"both ends off the grid", "2026-12-05T10:00:00.001Z", "2026-12-05T12:10:00Z", span{"2026-12-05T10:30:00Z", "2026-12-05T12:00:00Z"},
+			[]span{{"2026-12-05T10:00:00.001Z", "2026-12-05T10:30:00Z"}, {"2026-12-05T12:00:00Z", "2026-12-05T12:10:00Z"}}},
+		{"one whole bucket", "2026-12-05T09:55:00Z", "2026-12-05T10:35:00Z", span{"2026-12-05T10:00:00Z", "2026-12-05T10:30:00Z"},
+			[]span{{"2026-12-05T09:55:00Z", "2026-12-05T10:00:00Z"}, {"2026-12-05T10:30:00Z", "2026-12-05T10:35:00Z"}}},
+		{"no whole bucket", "2026-12-05T10:05:00Z", "2026-12-05T10:55:00Z", span{}, nil},
+		{"live to, from off the grid", "2026-12-08T11:59:59.700Z", "2026-12-09T11:59:59.700Z", span{"2026-12-08T12:00:00Z", "2026-12-09T12:00:00Z"},
+			[]span{{"2026-12-08T11:59:59.700Z", "2026-12-08T12:00:00Z"}}},
+		{"live, inside one bucket", "2026-12-09T11:40:00Z", "2026-12-09T11:59:59.700Z", span{}, nil},
+		{"to at the live slack", "2026-12-09T10:00:00Z", "2026-12-09T11:58:00Z", span{"2026-12-09T10:00:00Z", "2026-12-09T12:00:00Z"}, nil},
+		{"to just past the live slack", "2026-12-09T10:00:00Z", "2026-12-09T11:57:59.999Z", span{"2026-12-09T10:00:00Z", "2026-12-09T11:30:00Z"},
+			[]span{{"2026-12-09T11:30:00Z", "2026-12-09T11:57:59.999Z"}}},
+	}
+	at := func(s string) time.Time {
+		v, err := time.Parse(time.RFC3339Nano, s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got, ok := splitRollup30m(rollupTimeRange(c.from, c.to), now)
+			if ok != (c.body != span{}) {
+				t.Fatalf("served = %v, want %v", ok, c.body != span{})
+			}
+			if !ok {
+				return
+			}
+			var want rollup30mSplit
+			want.bodyFrom, want.bodyTo = at(c.body.from), at(c.body.to)
+			for _, e := range c.edges {
+				want.edges = append(want.edges, timeSpan{at(e.from), at(e.to)})
+			}
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("split = %+v, want %+v", got, want)
+			}
+		})
+	}
+}
+
+// TestDimColumnsCoversEveryDimension keeps the edges readable for every
+// dimension the rollup builders ask for.
+func TestDimColumnsCoversEveryDimension(t *testing.T) {
+	for _, name := range append([]string{totalDimName}, materializedDims...) {
+		if _, ok := rollup30m.DimColumns(name); !ok {
+			t.Errorf("rollup30m.DimColumns(%q) has no columns", name)
+		}
 	}
 }
 

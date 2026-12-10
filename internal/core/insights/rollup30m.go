@@ -114,8 +114,8 @@ type timeSpan struct{ from, to time.Time }
 
 // splitRollup30m cuts tr at the 30-minute grid, and reports false when no whole
 // bucket lies inside it, leaving nothing for the table to serve. A to at or
-// after now less rollup30mLiveSlack is live: the body runs to the boundary
-// after it and there is no edge there. The table then also counts what lies
+// after now less rollup30mLiveSlack is live: it counts as the boundary at or
+// after it, so there is no edge there. The table then also counts what lies
 // between to and that boundary: events of the request's flight time, and any
 // dated ahead of the clock (device clock skew puts some there). Raw stops at to.
 func splitRollup30m(tr *commonv1.TimeRange, now time.Time) (rollup30mSplit, bool) {

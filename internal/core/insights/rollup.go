@@ -800,8 +800,9 @@ func buildTopKFromRollupSource(src rollupSource, req *insightsv1.QueryRequest, p
 }
 
 // topKQueryForExecution mirrors trendsQueryForExecution for top K: the
-// rollup-backed query when structurally eligible (canUseTopKRollup) and
-// window-aligned, else the raw-events BuildTopKQuery.
+// rollup-backed query when structurally eligible (canUseTopKRollup) and its
+// window suits the table (splitRollup30m, or rollupWindowAligned for the daily
+// one), else the raw-events BuildTopKQuery.
 func topKQueryForExecution(req *insightsv1.QueryRequest, projectID string, now time.Time, choice rollupChoice) (TopKQuery, bool, error) {
 	if !canUseTopKRollup(req.GetSpec()) {
 		q, err := BuildTopKQuery(req, projectID)
