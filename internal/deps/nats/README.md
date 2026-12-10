@@ -78,7 +78,8 @@ func main() {
 - `StreamName`: Name of the NATS stream to consume from
 - `ConsumerName`: Name of the consumer
 - `DurableName`: Name of the durable consumer (optional, for durability)
-- `Concurrency`: Number of goroutines to process messages (default: 1)
-- `ProcessingTimeout`: Timeout for individual message processing (default: 30s)
+- `Concurrency`: Number of goroutines to process messages (default: 1). For `NewBatchWorker`, the most processor calls a fetch runs at once
+- `ProcessingTimeout`: Timeout for individual message processing (default: 30s). For `NewBatchWorker`, the timeout of one processor call; `BatchWait` plus it must stay under `AckWait`
 - `MaxDeliver`: Maximum number of delivery attempts for a message (default: 3)
 - `AckWait`: Time to wait for an acknowledgment before redelivering (default: 30s)
+- `BatchSize`, `BatchBytes`, `BatchWait`: `NewBatchWorker` only. A fetch ends at whichever comes first, and its messages go to one `BatchProcessor` call, except a message on its last delivery, which is processed alone, so the attempt that exhausts its retries is its own. `BatchBytes` is raised to the server's max payload plus 64 KiB, or a message bigger than it would stall the consumer.
