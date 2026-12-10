@@ -10,6 +10,7 @@ import (
 
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 )
 
 // fakeMsg implements jetstream.Msg for disposition tests. Only the methods
@@ -51,11 +52,15 @@ type fakeJetStream struct {
 	publishErr    error
 	published     []*nats.Msg
 	publishCtxErr error // set if PublishMsg was ever called with a dead context
+	onPublish     func()
 }
 
 func (f *fakeJetStream) PublishMsg(ctx context.Context, msg *nats.Msg, _ ...jetstream.PublishOpt) (*jetstream.PubAck, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.onPublish != nil {
+		f.onPublish()
+	}
 	// Context-aware so tests can observe whether the DLQ publish ran on a LIVE
 	// context. A publish attempted on an already-cancelled context records nothing
 	// in published and fails — exactly the failure that occurs if dlqContext stops
@@ -466,6 +471,7 @@ func newTestBatchWorker(proc BatchProcessor, js jetstream.JetStream) *natsWorker
 	w.config.BatchSize = 10
 	w.config.BatchBytes = 1 << 20
 	w.config.BatchWait = time.Second
+	w.maxPayload = func() int64 { return 1 << 20 }
 	return w
 }
 
@@ -485,13 +491,8 @@ func TestNewBatchWorkerValidatesBatchConfig(t *testing.T) {
 	}
 	proc := func(_ context.Context, msgs []jetstream.Msg) []error { return make([]error, len(msgs)) }
 
-	w, err := NewBatchWorker(valid, proc, &NATSClient{})
-	if err != nil {
+	if _, err := NewBatchWorker(valid, proc, &NATSClient{}); err != nil {
 		t.Fatalf("NewBatchWorker: %v", err)
-	}
-	// A byte limit under one message would stall the consumer on it.
-	if got := w.(*natsWorker).config.BatchBytes; got != fetchFraming {
-		t.Errorf("BatchBytes = %d, want it raised to %d", got, fetchFraming)
 	}
 
 	for name, mutate := range map[string]func(*WorkerConfig){
@@ -537,6 +538,55 @@ func TestHandleBatchSettlesEachMessageByItsError(t *testing.T) {
 	}
 	if len(retry.nakDelays) != 1 || retry.nakDelays[0] != 5*time.Second {
 		t.Errorf("retry: nakDelays = %v, want [5s]", retry.nakDelays)
+	}
+}
+
+// A dead-letter's publish can take seconds, so the messages that only need an ack or a
+// nak are settled before it.
+func TestHandleBatchSettlesDeadLettersLast(t *testing.T) {
+	poison := &fakeMsg{subject: "s.sub", meta: delivered(1)}
+	ok := &fakeMsg{subject: "s.sub", meta: delivered(1)}
+	retry := &fakeMsg{subject: "s.sub", meta: delivered(1)}
+	settledFirst := false
+	js := &fakeJetStream{}
+	js.onPublish = func() { settledFirst = ok.ackCalls == 1 && retry.nakCalls == 1 }
+	w := newTestBatchWorker(func(context.Context, []jetstream.Msg) []error {
+		return []error{NewPermanentError(errors.New("bad")), nil, errors.New("down")}
+	}, js)
+
+	w.handleBatch(context.Background(), []jetstream.Msg{poison, ok, retry})
+
+	if len(js.published) != 1 || !settledFirst {
+		t.Errorf("dlq=%d, acked and naked before it: %t; want one dead-letter, after both", len(js.published), settledFirst)
+	}
+}
+
+// A span keeps 128 links by default, so each message's span links to the batch's too.
+func TestHandleBatchLinksEveryMessageToTheBatchSpan(t *testing.T) {
+	exporter, _ := setupOTel(t)
+	msgs := make([]jetstream.Msg, 130)
+	for i := range msgs {
+		msgs[i] = &fakeMsg{subject: "s.sub", meta: delivered(1)}
+	}
+	w := newTestBatchWorker(func(_ context.Context, msgs []jetstream.Msg) []error {
+		return make([]error, len(msgs))
+	}, nil)
+
+	w.handleBatch(context.Background(), msgs)
+
+	spans := exporter.GetSpans()
+	i := slices.IndexFunc(spans, func(s tracetest.SpanStub) bool { return s.Name == "process s" })
+	if i < 0 {
+		t.Fatal("no batch span")
+	}
+	linked := 0
+	for _, s := range spans {
+		if s.Name == "process s.sub" && len(s.Links) == 1 && s.Links[0].SpanContext.Equal(spans[i].SpanContext) {
+			linked++
+		}
+	}
+	if linked != len(msgs) {
+		t.Errorf("%d of %d message spans link to the batch span", linked, len(msgs))
 	}
 }
 
@@ -631,9 +681,13 @@ type fakeConsumer struct {
 	mu      sync.Mutex
 	fetches []fakeFetch
 	sizes   []int
+	onFetch func()
 }
 
 func (c *fakeConsumer) Fetch(n int, _ ...jetstream.FetchOpt) (jetstream.MessageBatch, error) {
+	if c.onFetch != nil {
+		c.onFetch()
+	}
 	c.mu.Lock()
 	c.sizes = append(c.sizes, n)
 	var f fakeFetch
@@ -699,12 +753,16 @@ func TestRunBatchLoop(t *testing.T) {
 		{msgs: []jetstream.Msg{m3}, err: errors.New("leadership change")},
 	}}
 
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan struct{})
 	go func() {
 		w.runBatchLoop(ctx)
 		close(done)
 	}()
+	t.Cleanup(func() {
+		cancel()
+		<-done
+	})
 	deadline := time.Now().Add(5 * time.Second)
 	for {
 		mu.Lock()
@@ -735,21 +793,26 @@ func TestRunBatchLoop(t *testing.T) {
 }
 
 // A fetch in hand when shutdown cancels the loop is processed on a live context, so its
-// last delivery is stored, not dead-lettered.
+// last delivery is stored, not dead-lettered; a loop that starts after shutdown pulls
+// nothing.
 func TestRunBatchLoopFinishesTheFetchInHandOnShutdown(t *testing.T) {
 	m := &fakeMsg{subject: "s.sub", meta: delivered(3)}
 	js := &fakeJetStream{}
 	w := newTestBatchWorker(func(ctx context.Context, msgs []jetstream.Msg) []error {
 		return slices.Repeat([]error{ctx.Err()}, len(msgs))
 	}, js)
-	w.consumer = &fakeConsumer{fetches: []fakeFetch{{msgs: []jetstream.Msg{m}, err: context.Canceled}}}
 	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
+	c := &fakeConsumer{fetches: []fakeFetch{{msgs: []jetstream.Msg{m}, err: context.Canceled}}, onFetch: cancel}
+	w.consumer = c
 
+	w.runBatchLoop(ctx)
 	w.runBatchLoop(ctx)
 
 	if m.ackCalls != 1 || m.termCalls != 0 || len(js.published) != 0 {
 		t.Errorf("ack=%d term=%d dlq=%d, want acked", m.ackCalls, m.termCalls, len(js.published))
+	}
+	if len(c.sizes) != 1 {
+		t.Errorf("fetches = %d, want 1", len(c.sizes))
 	}
 }
 

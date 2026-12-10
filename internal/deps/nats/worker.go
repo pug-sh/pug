@@ -157,10 +157,11 @@ type natsWorker struct {
 	// connected reports whether the underlying NATS connection is live; it backs
 	// the readiness check. Injected (rather than holding the *NATSClient) so Ready
 	// is unit-testable without a real connection.
-	connected func() bool
-	wg        sync.WaitGroup
-	healthy   atomic.Bool
-	started   atomic.Bool
+	connected  func() bool
+	maxPayload func() int64
+	wg         sync.WaitGroup
+	healthy    atomic.Bool
+	started    atomic.Bool
 }
 
 func NewWorker(config WorkerConfig, processor MessageProcessor, client *NATSClient) (Worker, error) {
@@ -202,15 +203,13 @@ func NewBatchWorker(config WorkerConfig, processor BatchProcessor, client *NATSC
 		return nil, fmt.Errorf("nats: BatchWait %s plus ProcessingTimeout %s must stay under AckWait %s",
 			config.BatchWait, config.ProcessingTimeout, config.AckWait)
 	}
-	// The server never delivers a message bigger than the fetch's byte limit, so the
-	// consumer would stall on one.
-	config.BatchBytes = max(config.BatchBytes, int(client.MaxPayload())+fetchFraming)
 	return &natsWorker{
 		config:         config,
 		batchProcessor: processor,
 		shutdownGrace:  batchShutdownGrace,
 		js:             client.GetJetStream(),
 		connected:      client.IsConnected,
+		maxPayload:     client.MaxPayload,
 	}, nil
 }
 
@@ -306,7 +305,7 @@ func (w *natsWorker) Start(ctx context.Context) error {
 	select {
 	case <-done:
 		return nil
-	case <-time.After(5 * time.Second):
+	case <-time.After(5*time.Second + w.shutdownGrace):
 		return errors.New("timeout waiting for workers to finish")
 	}
 }
@@ -530,8 +529,9 @@ func (w *natsWorker) settle(ctx context.Context, d *delivery, err error) {
 }
 
 // batchShutdownGrace lets a fetch's processing run on after shutdown, as an insert
-// canceled at once can land anyway and be redelivered, and ends it inside Start's 5s
-// wait: a message on its last delivery left unsettled is never delivered again.
+// canceled at once can land anyway and be redelivered. Start waits it out on top of its
+// 5s, so a dead-letter after it still gets the 5s its publish may take: a message on its
+// last delivery left unsettled is never delivered again.
 const batchShutdownGrace = 3 * time.Second
 
 func (w *natsWorker) runBatchLoop(ctx context.Context) {
@@ -543,7 +543,8 @@ func (w *natsWorker) runBatchLoop(ctx context.Context) {
 	defer stop()
 
 	consecutiveErrors := 0
-	for {
+	// Fetch sends its pull before it watches the context, so a canceled one still pulls.
+	for ctx.Err() == nil {
 		msgs, err := w.fetch(ctx)
 		if len(msgs) > 0 {
 			w.handleBatch(batchCtx, msgs)
@@ -581,8 +582,11 @@ func (w *natsWorker) runBatchLoop(ctx context.Context) {
 func (w *natsWorker) fetch(ctx context.Context) ([]jetstream.Msg, error) {
 	fetchCtx, cancel := context.WithTimeout(ctx, w.config.BatchWait)
 	defer cancel()
+	// The server never delivers a message bigger than the fetch's byte limit, so the
+	// consumer would stall on one. Read per fetch, as a reconnect can raise max_payload.
+	maxBytes := max(w.config.BatchBytes, int(w.maxPayload())+fetchFraming)
 	batch, err := w.consumer.Fetch(w.config.BatchSize,
-		jetstream.FetchContext(fetchCtx), jetstream.FetchMaxBytes(w.config.BatchBytes))
+		jetstream.FetchContext(fetchCtx), jetstream.FetchMaxBytes(maxBytes))
 	if err != nil {
 		return nil, err
 	}
@@ -628,7 +632,7 @@ func (w *natsWorker) handleBatch(ctx context.Context, msgs []jetstream.Msg) {
 
 // processGroup runs the batch processor over group and settles each message. A group of
 // one runs under its message's span, as handleMessage does; a larger one under a span of
-// its own that links to each message's.
+// its own, linked both ways with each message's.
 func (w *natsWorker) processGroup(ctx context.Context, group []*delivery) {
 	procCtx := trace.ContextWithSpan(ctx, group[0].span)
 	if len(group) > 1 {
@@ -639,6 +643,10 @@ func (w *natsWorker) processGroup(ctx context.Context, group []*delivery) {
 		var span trace.Span
 		procCtx, span = startBatchSpan(ctx, w.config.StreamName, w.config.ConsumerName, links)
 		defer span.End()
+		// A span keeps 128 links by default, fewer than a fetch can hold.
+		for _, d := range group {
+			d.span.AddLink(trace.Link{SpanContext: span.SpanContext()})
+		}
 	}
 	procCtx, cancel := context.WithTimeout(procCtx, w.config.ProcessingTimeout)
 	defer cancel()
@@ -657,13 +665,20 @@ func (w *natsWorker) processGroup(ctx context.Context, group []*delivery) {
 		telemetry.RecordError(procCtx, err)
 		errs = slices.Repeat([]error{err}, len(group))
 	}
-	for i, d := range group {
-		// The processor recorded the error on the batch span; mark the message's too.
-		if errs[i] != nil && len(group) > 1 {
-			d.span.SetStatus(codes.Error, errs[i].Error())
+	// Dead-letters go last: each publish can take seconds, which would eat into the ack
+	// wait of a stored message settled after it.
+	for _, permanent := range []bool{false, true} {
+		for i, d := range group {
+			if IsPermanentError(errs[i]) != permanent {
+				continue
+			}
+			// The processor recorded the error on the batch span; mark the message's too.
+			if errs[i] != nil && len(group) > 1 {
+				d.span.SetStatus(codes.Error, errs[i].Error())
+			}
+			w.settle(trace.ContextWithSpan(ctx, d.span), d, errs[i])
+			d.span.End()
 		}
-		w.settle(trace.ContextWithSpan(ctx, d.span), d, errs[i])
-		d.span.End()
 	}
 }
 
