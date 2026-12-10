@@ -3,6 +3,8 @@ package nats
 import (
 	"context"
 	"errors"
+	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -45,12 +47,15 @@ func (m *fakeMsg) Term() error { m.termCalls++; return nil }
 // calls PublishMsg, so the embedded nil interface covers everything else.
 type fakeJetStream struct {
 	jetstream.JetStream
+	mu            sync.Mutex // separate processor calls settle concurrently
 	publishErr    error
 	published     []*nats.Msg
 	publishCtxErr error // set if PublishMsg was ever called with a dead context
 }
 
 func (f *fakeJetStream) PublishMsg(ctx context.Context, msg *nats.Msg, _ ...jetstream.PublishOpt) (*jetstream.PubAck, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	// Context-aware so tests can observe whether the DLQ publish ran on a LIVE
 	// context. A publish attempted on an already-cancelled context records nothing
 	// in published and fails — exactly the failure that occurs if dlqContext stops
@@ -450,5 +455,299 @@ func TestPublishToDLQEnrichesHeaders(t *testing.T) {
 	}
 	if string(pub.Data) != "payload" {
 		t.Errorf("DLQ data = %q, want %q (payload must be carried verbatim)", pub.Data, "payload")
+	}
+}
+
+func newTestBatchWorker(proc BatchProcessor, js jetstream.JetStream) *natsWorker {
+	w := newTestWorker(nil, js)
+	w.batchProcessor = proc
+	w.config.Concurrency = 4
+	w.config.BatchSize = 10
+	w.config.BatchBytes = 1 << 20
+	w.config.BatchWait = time.Second
+	return w
+}
+
+func delivered(n uint64) *jetstream.MsgMetadata { return &jetstream.MsgMetadata{NumDelivered: n} }
+
+func TestNewBatchWorkerValidatesBatchConfig(t *testing.T) {
+	valid := WorkerConfig{
+		StreamName:        "s",
+		ConsumerName:      "c",
+		DurableName:       "d",
+		DLQSubject:        "dlq.s",
+		ProcessingTimeout: 20 * time.Second,
+		AckWait:           30 * time.Second,
+		BatchSize:         10,
+		BatchBytes:        1,
+		BatchWait:         time.Second,
+	}
+	proc := func(_ context.Context, msgs []jetstream.Msg) []error { return make([]error, len(msgs)) }
+
+	w, err := NewBatchWorker(valid, proc, &NATSClient{})
+	if err != nil {
+		t.Fatalf("NewBatchWorker: %v", err)
+	}
+	// A byte limit under one message would stall the consumer on it.
+	if got := w.(*natsWorker).config.BatchBytes; got != fetchFraming {
+		t.Errorf("BatchBytes = %d, want it raised to %d", got, fetchFraming)
+	}
+
+	for name, mutate := range map[string]func(*WorkerConfig){
+		"no batch size":               func(c *WorkerConfig) { c.BatchSize = 0 },
+		"no batch bytes":              func(c *WorkerConfig) { c.BatchBytes = 0 },
+		"no batch wait":               func(c *WorkerConfig) { c.BatchWait = 0 },
+		"fetch and process past ack":  func(c *WorkerConfig) { c.BatchWait = 10 * time.Second },
+		"default timeouts past ack":   func(c *WorkerConfig) { c.ProcessingTimeout, c.AckWait = 0, 0 },
+		"missing required base field": func(c *WorkerConfig) { c.DLQSubject = "" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := valid
+			mutate(&c)
+			if _, err := NewBatchWorker(c, proc, &NATSClient{}); err == nil {
+				t.Fatal("NewBatchWorker accepted the config, want an error")
+			}
+		})
+	}
+}
+
+// One processor call covers the batch, and each result settles its own message.
+func TestHandleBatchSettlesEachMessageByItsError(t *testing.T) {
+	ok := &fakeMsg{subject: "s.sub", meta: delivered(1)}
+	poison := &fakeMsg{subject: "s.sub", meta: delivered(1)}
+	retry := &fakeMsg{subject: "s.sub", meta: delivered(2)}
+	js := &fakeJetStream{}
+	calls := 0
+	w := newTestBatchWorker(func(_ context.Context, msgs []jetstream.Msg) []error {
+		calls++
+		return []error{nil, NewPermanentError(errors.New("bad")), errors.New("down")}
+	}, js)
+
+	w.handleBatch(context.Background(), []jetstream.Msg{ok, poison, retry})
+
+	if calls != 1 {
+		t.Fatalf("processor calls = %d, want 1", calls)
+	}
+	if ok.ackCalls != 1 || ok.nakCalls+ok.termCalls != 0 {
+		t.Errorf("ok: ack=%d nak=%d term=%d, want one ack", ok.ackCalls, ok.nakCalls, ok.termCalls)
+	}
+	if poison.termCalls != 1 || len(js.published) != 1 {
+		t.Errorf("poison: term=%d dlq=%d, want terminated and dead-lettered", poison.termCalls, len(js.published))
+	}
+	if len(retry.nakDelays) != 1 || retry.nakDelays[0] != 5*time.Second {
+		t.Errorf("retry: nakDelays = %v, want [5s]", retry.nakDelays)
+	}
+}
+
+// Each message on its last delivery gets a processor call of its own.
+func TestHandleBatchProcessesLastDeliveriesAlone(t *testing.T) {
+	fresh := &fakeMsg{subject: "s.sub", meta: delivered(1)}
+	retried := &fakeMsg{subject: "s.sub", meta: delivered(2)}
+	last := &fakeMsg{subject: "s.sub", meta: delivered(3)}
+	unknown := &fakeMsg{subject: "s.sub", metaErr: errors.New("no metadata")}
+	var mu sync.Mutex
+	var groups [][]jetstream.Msg
+	w := newTestBatchWorker(func(_ context.Context, msgs []jetstream.Msg) []error {
+		mu.Lock()
+		defer mu.Unlock()
+		groups = append(groups, msgs)
+		return make([]error, len(msgs))
+	}, nil)
+
+	w.handleBatch(context.Background(), []jetstream.Msg{fresh, last, retried, unknown})
+
+	want := [][]jetstream.Msg{{fresh, retried}, {last}, {unknown}}
+	slices.SortFunc(groups, func(a, b []jetstream.Msg) int { return len(b) - len(a) })
+	if len(groups) != 3 || !slices.Equal(groups[0], want[0]) ||
+		!slices.ContainsFunc(groups[1:], func(g []jetstream.Msg) bool { return slices.Equal(g, want[1]) }) ||
+		!slices.ContainsFunc(groups[1:], func(g []jetstream.Msg) bool { return slices.Equal(g, want[2]) }) {
+		t.Fatalf("processor groups = %v, want %v in any order", groups, want)
+	}
+	for _, m := range []*fakeMsg{fresh, retried, last, unknown} {
+		if m.ackCalls != 1 {
+			t.Errorf("ackCalls = %d, want 1", m.ackCalls)
+		}
+	}
+}
+
+// Messages on their last delivery run alone, so only the one whose data fails is
+// dead-lettered.
+func TestHandleBatchDeadLettersOnlyTheMessageThatFailsAlone(t *testing.T) {
+	innocent := &fakeMsg{subject: "s.sub", meta: delivered(3)}
+	poison := &fakeMsg{subject: "s.sub", meta: delivered(3)}
+	js := &fakeJetStream{}
+	w := newTestBatchWorker(func(_ context.Context, msgs []jetstream.Msg) []error {
+		errs := make([]error, len(msgs))
+		if slices.Contains(msgs, jetstream.Msg(poison)) {
+			for i := range errs {
+				errs[i] = errors.New("insert rejected")
+			}
+		}
+		return errs
+	}, js)
+
+	w.handleBatch(context.Background(), []jetstream.Msg{innocent, poison})
+
+	if innocent.ackCalls != 1 || innocent.termCalls != 0 {
+		t.Errorf("innocent: ack=%d term=%d, want acked", innocent.ackCalls, innocent.termCalls)
+	}
+	if poison.termCalls != 1 || len(js.published) != 1 {
+		t.Errorf("poison: term=%d dlq=%d, want dead-lettered", poison.termCalls, len(js.published))
+	}
+}
+
+// A processor that answers for the wrong number of messages acks none of them.
+func TestHandleBatchRetriesWhenProcessorMiscounts(t *testing.T) {
+	a := &fakeMsg{subject: "s.sub", meta: delivered(1)}
+	b := &fakeMsg{subject: "s.sub", meta: delivered(1)}
+	w := newTestBatchWorker(func(context.Context, []jetstream.Msg) []error { return []error{nil} }, nil)
+
+	w.handleBatch(context.Background(), []jetstream.Msg{a, b})
+
+	for _, m := range []*fakeMsg{a, b} {
+		if m.ackCalls != 0 || m.nakCalls != 1 {
+			t.Errorf("ack=%d nak=%d, want naked", m.ackCalls, m.nakCalls)
+		}
+	}
+}
+
+type fakeFetch struct {
+	msgs []jetstream.Msg
+	err  error
+}
+
+type fakeMessageBatch struct {
+	msgs chan jetstream.Msg
+	err  error
+}
+
+func (b *fakeMessageBatch) Messages() <-chan jetstream.Msg { return b.msgs }
+func (b *fakeMessageBatch) Error() error                   { return b.err }
+
+// fakeConsumer answers each Fetch with the next of fetches, then with nothing.
+type fakeConsumer struct {
+	jetstream.Consumer
+	mu      sync.Mutex
+	fetches []fakeFetch
+	sizes   []int
+}
+
+func (c *fakeConsumer) Fetch(n int, _ ...jetstream.FetchOpt) (jetstream.MessageBatch, error) {
+	c.mu.Lock()
+	c.sizes = append(c.sizes, n)
+	var f fakeFetch
+	if len(c.fetches) > 0 {
+		f, c.fetches = c.fetches[0], c.fetches[1:]
+	}
+	c.mu.Unlock()
+	if f.msgs == nil && f.err == nil {
+		time.Sleep(5 * time.Millisecond)
+	}
+	ch := make(chan jetstream.Msg, len(f.msgs))
+	for _, m := range f.msgs {
+		ch <- m
+	}
+	close(ch)
+	return &fakeMessageBatch{msgs: ch, err: f.err}, nil
+}
+
+// The pull ending just before the fetch's own deadline is the window closing, not a
+// fault; any other error comes back with the messages that arrived before it.
+func TestFetch(t *testing.T) {
+	m := &fakeMsg{subject: "s.sub"}
+	blip := errors.New("leadership change")
+	for name, tc := range map[string]struct {
+		fetch   fakeFetch
+		wantErr error
+	}{
+		"window closed": {fakeFetch{msgs: []jetstream.Msg{m}, err: context.DeadlineExceeded}, nil},
+		"failed":        {fakeFetch{msgs: []jetstream.Msg{m}, err: blip}, blip},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newTestBatchWorker(nil, nil)
+			c := &fakeConsumer{fetches: []fakeFetch{tc.fetch}}
+			w.consumer = c
+
+			msgs, err := w.fetch(context.Background())
+			if !errors.Is(err, tc.wantErr) || len(msgs) != 1 {
+				t.Fatalf("fetch = %d msgs, %v; want 1 msg, %v", len(msgs), err, tc.wantErr)
+			}
+			if !slices.Equal(c.sizes, []int{w.config.BatchSize}) {
+				t.Fatalf("fetch sizes = %v, want [%d]", c.sizes, w.config.BatchSize)
+			}
+		})
+	}
+}
+
+// The loop hands each fetch to handleBatch, rides out a failed fetch, and stops once
+// its context is canceled.
+func TestRunBatchLoop(t *testing.T) {
+	m1 := &fakeMsg{subject: "s.sub", meta: delivered(1)}
+	m2 := &fakeMsg{subject: "s.sub", meta: delivered(1)}
+	m3 := &fakeMsg{subject: "s.sub", meta: delivered(1)}
+	var mu sync.Mutex
+	var calls [][]jetstream.Msg
+	w := newTestBatchWorker(func(_ context.Context, msgs []jetstream.Msg) []error {
+		mu.Lock()
+		defer mu.Unlock()
+		calls = append(calls, msgs)
+		return make([]error, len(msgs))
+	}, nil)
+	w.consumer = &fakeConsumer{fetches: []fakeFetch{
+		{msgs: []jetstream.Msg{m1, m2}},
+		{msgs: []jetstream.Msg{m3}, err: errors.New("leadership change")},
+	}}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		w.runBatchLoop(ctx)
+		close(done)
+	}()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		mu.Lock()
+		n := len(calls)
+		mu.Unlock()
+		if n == 2 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("processor calls = %d after 5s, want 2", n)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	cancel()
+	<-done
+
+	if !slices.Equal(calls[0], []jetstream.Msg{m1, m2}) || !slices.Equal(calls[1], []jetstream.Msg{m3}) {
+		t.Fatalf("calls = %v, want [[m1 m2] [m3]]", calls)
+	}
+	for _, m := range []*fakeMsg{m1, m2, m3} {
+		if m.ackCalls != 1 {
+			t.Errorf("ackCalls = %d, want 1", m.ackCalls)
+		}
+	}
+	if ok, _ := w.HealthCheck(); !ok {
+		t.Error("one failed fetch marked the worker unhealthy")
+	}
+}
+
+// A fetch in hand when shutdown cancels the loop is processed on a live context, so its
+// last delivery is stored, not dead-lettered.
+func TestRunBatchLoopFinishesTheFetchInHandOnShutdown(t *testing.T) {
+	m := &fakeMsg{subject: "s.sub", meta: delivered(3)}
+	js := &fakeJetStream{}
+	w := newTestBatchWorker(func(ctx context.Context, msgs []jetstream.Msg) []error {
+		return slices.Repeat([]error{ctx.Err()}, len(msgs))
+	}, js)
+	w.consumer = &fakeConsumer{fetches: []fakeFetch{{msgs: []jetstream.Msg{m}, err: context.Canceled}}}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	w.runBatchLoop(ctx)
+
+	if m.ackCalls != 1 || m.termCalls != 0 || len(js.published) != 0 {
+		t.Errorf("ack=%d term=%d dlq=%d, want acked", m.ackCalls, m.termCalls, len(js.published))
 	}
 }
