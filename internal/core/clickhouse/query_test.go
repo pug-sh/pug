@@ -376,6 +376,37 @@ func TestCTE(t *testing.T) {
 		}
 	})
 
+	t.Run("UNION ALL CTE", func(t *testing.T) {
+		a := chq.NewQuery().Select("x").From("t1").Where(chq.Eq("p", "a"))
+		b := chq.NewQuery().Select("x").From("t2").Where(chq.Eq("p", "b"))
+		sql, args, err := chq.NewQuery().
+			Select("sum(x)").
+			From("both").
+			Where(chq.Eq("p", "main")).
+			WithUnion("both", chq.UnionAll(a, b)).
+			Build()
+		if err != nil {
+			t.Fatalf("Build() error: %v", err)
+		}
+		want := "WITH both AS (\nSELECT x\nFROM t1\nWHERE p = ?\nUNION ALL\nSELECT x\nFROM t2\nWHERE p = ?\n)\nSELECT sum(x)\nFROM both\nWHERE p = ?"
+		if sql != want {
+			t.Errorf("SQL:\n%s\nwant:\n%s", sql, want)
+		}
+		if diff := cmp.Diff([]any{"a", "b", "main"}, args); diff != "" {
+			t.Errorf("args order mismatch (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("UNION ALL CTE refuses SETTINGS", func(t *testing.T) {
+		defer func() {
+			if recover() == nil {
+				t.Fatal("want a panic for SETTINGS on a CTE")
+			}
+		}()
+		u := chq.UnionAll(chq.NewQuery().Select("1").From("t")).WithQueryCache(60)
+		_, _, _ = chq.NewQuery().Select("1").From("u").WithUnion("u", u).Build()
+	})
+
 	t.Run("CTE sub-query error propagates", func(t *testing.T) {
 		badCTE := chq.NewQuery().From("events") // missing SELECT
 		if _, _, err := chq.NewQuery().

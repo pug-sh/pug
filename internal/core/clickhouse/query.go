@@ -160,10 +160,26 @@ func join(op string, conds []Condition) Condition {
 	}
 }
 
-// cte holds a named CTE sub-query.
+// cte holds a named CTE: a sub-query, or a UNION ALL of them.
 type cte struct {
-	name string
-	sub  *Query
+	name  string
+	sub   *Query
+	union *UnionQuery
+}
+
+// build renders the CTE's body, refusing SETTINGS, which only the outermost
+// query may carry.
+func (c cte) build() (string, []any, error) {
+	if c.union != nil {
+		if len(c.union.settings) > 0 {
+			panic(fmt.Sprintf("clickhouse: cte %q: SETTINGS is only allowed on the outermost query", c.name))
+		}
+		return c.union.Build()
+	}
+	if len(c.sub.settings) > 0 {
+		panic(fmt.Sprintf("clickhouse: cte %q: SETTINGS is only allowed on the outermost query; call WithQueryCache on the outer query, not the CTE sub-query", c.name))
+	}
+	return c.sub.Build()
 }
 
 // settingKV holds one key/value pair emitted in a SETTINGS clause.
@@ -338,6 +354,17 @@ func (q *Query) With(name string, sub *Query) *Query {
 	return q
 }
 
+// WithUnion adds a named CTE whose body is a UNION ALL, under With's rules: its
+// args come before the main query's, and it must not carry SETTINGS.
+// Panics if u is nil.
+func (q *Query) WithUnion(name string, u *UnionQuery) *Query {
+	if u == nil {
+		panic("clickhouse: WithUnion called with nil union for CTE " + name)
+	}
+	q.ctes = append(q.ctes, cte{name: name, union: u})
+	return q
+}
+
 // Build assembles the SQL string and positional args.
 // CTE args are emitted before main query args, matching ClickHouse document order.
 func (q *Query) Build() (string, []any, error) {
@@ -346,10 +373,7 @@ func (q *Query) Build() (string, []any, error) {
 
 	// CTEs
 	for i, c := range q.ctes {
-		if len(c.sub.settings) > 0 {
-			panic(fmt.Sprintf("clickhouse: cte %q: SETTINGS is only allowed on the outermost query; call WithQueryCache on the outer query, not the CTE sub-query", c.name))
-		}
-		subSQL, subArgs, err := c.sub.Build()
+		subSQL, subArgs, err := c.build()
 		if err != nil {
 			return "", nil, fmt.Errorf("cte %q: %w", c.name, err)
 		}
