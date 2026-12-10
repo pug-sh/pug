@@ -583,10 +583,11 @@ func (w *natsWorker) fetch(ctx context.Context) ([]jetstream.Msg, error) {
 	fetchCtx, cancel := context.WithTimeout(ctx, w.config.BatchWait)
 	defer cancel()
 	// The server never delivers a message bigger than the fetch's byte limit, so the
-	// consumer would stall on one. Read per fetch, as a reconnect can raise max_payload.
-	maxBytes := max(w.config.BatchBytes, int(w.maxPayload())+fetchFraming)
+	// consumer would stall on one. Raised per fetch, as a reconnect can raise max_payload,
+	// and never lowered, as messages stored under a higher one stay in the stream.
+	w.config.BatchBytes = max(w.config.BatchBytes, int(w.maxPayload())+fetchFraming)
 	batch, err := w.consumer.Fetch(w.config.BatchSize,
-		jetstream.FetchContext(fetchCtx), jetstream.FetchMaxBytes(maxBytes))
+		jetstream.FetchContext(fetchCtx), jetstream.FetchMaxBytes(w.config.BatchBytes))
 	if err != nil {
 		return nil, err
 	}

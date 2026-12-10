@@ -734,6 +734,22 @@ func TestFetch(t *testing.T) {
 	}
 }
 
+// The byte limit follows max_payload up across reconnects and never back down, as
+// messages stored under a higher one stay in the stream.
+func TestFetchByteLimitOnlyRises(t *testing.T) {
+	w := newTestBatchWorker(nil, nil)
+	w.consumer = &fakeConsumer{}
+	for _, payload := range []int64{8 << 20, 1 << 20} {
+		w.maxPayload = func() int64 { return payload }
+		if _, err := w.fetch(context.Background()); err != nil {
+			t.Fatalf("fetch: %v", err)
+		}
+	}
+	if want := 8<<20 + fetchFraming; w.config.BatchBytes != want {
+		t.Errorf("BatchBytes = %d, want %d", w.config.BatchBytes, want)
+	}
+}
+
 // The loop hands each fetch to handleBatch, rides out a failed fetch, and stops once
 // its context is canceled.
 func TestRunBatchLoop(t *testing.T) {
