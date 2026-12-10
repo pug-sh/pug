@@ -151,6 +151,7 @@ type natsWorker struct {
 	config         WorkerConfig
 	processor      MessageProcessor
 	batchProcessor BatchProcessor
+	shutdownGrace  time.Duration
 	consumer       jetstream.Consumer
 	js             jetstream.JetStream
 	// connected reports whether the underlying NATS connection is live; it backs
@@ -207,6 +208,7 @@ func NewBatchWorker(config WorkerConfig, processor BatchProcessor, client *NATSC
 	return &natsWorker{
 		config:         config,
 		batchProcessor: processor,
+		shutdownGrace:  batchShutdownGrace,
 		js:             client.GetJetStream(),
 		connected:      client.IsConnected,
 	}, nil
@@ -527,16 +529,24 @@ func (w *natsWorker) settle(ctx context.Context, d *delivery, err error) {
 	}
 }
 
+// batchShutdownGrace lets a fetch's processing run on after shutdown, as an insert
+// canceled at once can land anyway and be redelivered, and ends it inside Start's 5s
+// wait: a message on its last delivery left unsettled is never delivered again.
+const batchShutdownGrace = 3 * time.Second
+
 func (w *natsWorker) runBatchLoop(ctx context.Context) {
 	w.healthy.Store(true)
+
+	batchCtx, cancelBatches := context.WithCancel(context.WithoutCancel(ctx))
+	defer cancelBatches()
+	stop := context.AfterFunc(ctx, func() { time.AfterFunc(w.shutdownGrace, cancelBatches) })
+	defer stop()
 
 	consecutiveErrors := 0
 	for {
 		msgs, err := w.fetch(ctx)
 		if len(msgs) > 0 {
-			// Finish a fetch even once shutdown cancels ctx: a canceled insert can still land
-			// and be redelivered, and a message on its last delivery would be dead-lettered.
-			w.handleBatch(context.WithoutCancel(ctx), msgs)
+			w.handleBatch(batchCtx, msgs)
 		}
 		if ctx.Err() != nil {
 			return

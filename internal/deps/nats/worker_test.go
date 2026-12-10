@@ -461,6 +461,7 @@ func TestPublishToDLQEnrichesHeaders(t *testing.T) {
 func newTestBatchWorker(proc BatchProcessor, js jetstream.JetStream) *natsWorker {
 	w := newTestWorker(nil, js)
 	w.batchProcessor = proc
+	w.shutdownGrace = batchShutdownGrace
 	w.config.Concurrency = 4
 	w.config.BatchSize = 10
 	w.config.BatchBytes = 1 << 20
@@ -749,5 +750,43 @@ func TestRunBatchLoopFinishesTheFetchInHandOnShutdown(t *testing.T) {
 
 	if m.ackCalls != 1 || m.termCalls != 0 || len(js.published) != 0 {
 		t.Errorf("ack=%d term=%d dlq=%d, want acked", m.ackCalls, m.termCalls, len(js.published))
+	}
+}
+
+// Processing still running when the shutdown grace ends is canceled, so its last
+// delivery is dead-lettered before Start stops waiting.
+func TestRunBatchLoopCancelsProcessingAfterTheShutdownGrace(t *testing.T) {
+	m := &fakeMsg{subject: "s.sub", meta: delivered(3)}
+	js := &fakeJetStream{}
+	started := make(chan struct{})
+	w := newTestBatchWorker(func(ctx context.Context, msgs []jetstream.Msg) []error {
+		close(started)
+		<-ctx.Done()
+		return slices.Repeat([]error{ctx.Err()}, len(msgs))
+	}, js)
+	w.shutdownGrace = 50 * time.Millisecond
+	w.config.ProcessingTimeout = time.Minute
+	w.consumer = &fakeConsumer{fetches: []fakeFetch{{msgs: []jetstream.Msg{m}}}}
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() {
+		w.runBatchLoop(ctx)
+		close(done)
+	}()
+
+	<-started
+	start := time.Now()
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("processing still running 5s after shutdown")
+	}
+
+	if elapsed := time.Since(start); elapsed < w.shutdownGrace {
+		t.Errorf("processing canceled %s after shutdown, inside the %s grace", elapsed, w.shutdownGrace)
+	}
+	if m.termCalls != 1 || len(js.published) != 1 {
+		t.Errorf("term=%d dlq=%d, want dead-lettered", m.termCalls, len(js.published))
 	}
 }
