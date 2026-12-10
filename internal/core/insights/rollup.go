@@ -8,6 +8,7 @@ import (
 	"time"
 
 	chq "github.com/pug-sh/pug/internal/core/clickhouse"
+	"github.com/pug-sh/pug/internal/core/insights/rollup30m"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 )
@@ -200,6 +201,38 @@ type rollupSource struct {
 	table  string
 	window func(req *insightsv1.QueryRequest) chq.Condition
 	bucket func(req *insightsv1.QueryRequest) (string, error)
+	// edges are the window's partial buckets, which the table can't serve. A
+	// builder reads rows (below) rather than the table.
+	edges []timeSpan
+}
+
+// rows returns where a builder reads one dimension's rows of req's window: the
+// table and its window, or, when the window has edges, a CTE to declare as
+// name that unions the table's window with the edges read from events, and
+// needs no window of its own. An edge row comes from rollup30m.DimColumns, the
+// expressions the view runs, so it has the table's columns and values.
+func (s rollupSource) rows(req *insightsv1.QueryRequest, projectID, dimName, name string) (string, chq.Condition, *chq.UnionQuery, error) {
+	if len(s.edges) == 0 {
+		return s.table, s.window(req), nil, nil
+	}
+	cols, ok := rollup30m.DimColumns(dimName)
+	if !ok {
+		return "", chq.Condition{}, nil, fmt.Errorf("rollup edges: %s is not a rollup dimension", dimName)
+	}
+	spans := make([]chq.Condition, len(s.edges))
+	for i, e := range s.edges {
+		spans[i] = chq.And(chq.Gte("occur_time", e.from), chq.Lt("occur_time", e.to))
+	}
+	body := chq.NewQuery().
+		Select(rollup30m.Columns).
+		From(s.table).
+		Where(chq.Eq("project_id", projectID), chq.Eq("dim_name", dimName), s.window(req))
+	edges := chq.NewQuery().
+		Select(cols).
+		From("events").
+		Where(chq.Eq("project_id", projectID), chq.Or(spans...)).
+		GroupBy(rollup30m.Keys)
+	return name, chq.Condition{}, chq.UnionAll(body, edges), nil
 }
 
 // dailyRollup reads dashboard_event_rollup_daily, whose day is the server's local
@@ -222,19 +255,23 @@ var dailyRollup = rollupSource{
 	},
 }
 
-// rollup30mSource reads dashboard_event_rollup_30m, whose bucket is a UTC instant.
-// It buckets through bucketExpr, the raw path's own expression, in the request's
-// zone. Its window is [from, to) with to rounded up to the next bucket, which
-// rollup30mWindowAligned allows only for a to at or after now.
-var rollup30mSource = rollupSource{
-	table: rollup30mTable,
-	window: func(req *insightsv1.QueryRequest) chq.Condition {
-		from := req.GetTimeRange().GetFrom().AsTime().UTC()
-		return chq.And(chq.Gte("bucket", from), chq.Lt("bucket", ceil30m(req.GetTimeRange().GetTo().AsTime())))
-	},
-	bucket: func(req *insightsv1.QueryRequest) (string, error) {
-		return bucketExpr(req.GetGranularity(), "bucket", req.GetTimezone())
-	},
+// rollup30mSource reads dashboard_event_rollup_30m, whose bucket is a UTC
+// instant, over split's whole buckets, and its partial buckets from events. It
+// buckets through bucketExpr, the raw path's own expression, in the request's
+// zone. An edge row carries the bucket its events fall in, which lies in the
+// same local hour, day, week and month as they do in every zone the route
+// admits.
+func rollup30mSource(split rollup30mSplit) rollupSource {
+	return rollupSource{
+		table: rollup30mTable,
+		window: func(*insightsv1.QueryRequest) chq.Condition {
+			return chq.And(chq.Gte("bucket", split.bodyFrom), chq.Lt("bucket", split.bodyTo))
+		},
+		bucket: func(req *insightsv1.QueryRequest) (string, error) {
+			return bucketExpr(req.GetGranularity(), "bucket", req.GetTimezone())
+		},
+		edges: split.edges,
+	}
 }
 
 // ceil30m rounds t up to a 30-minute UTC boundary.
@@ -276,11 +313,22 @@ func buildTrendsFromRollupSource(src rollupSource, req *insightsv1.QueryRequest,
 	spec := req.GetSpec()
 	bds := spec.GetBreakdowns()
 	events := spec.GetEvents()
-	window := src.window(req)
 
 	dimName := totalDimName
 	if len(bds) == 1 {
 		dimName = bds[0].GetProperty()
+	}
+
+	// Each branch reads its rows from its own CTE when the window has edges, so
+	// its args stay contiguous, as with its breakdown CTEs (below).
+	froms := make([]string, len(events))
+	windows := make([]chq.Condition, len(events))
+	srcCTEs := make([]*chq.UnionQuery, len(events))
+	for i := range events {
+		froms[i], windows[i], srcCTEs[i], err = src.rows(req, projectID, dimName, "rollup_src_"+strconv.Itoa(i))
+		if err != nil {
+			return TrendsQuery{}, fmt.Errorf("trends rollup: %w", err)
+		}
 	}
 
 	// Resolve every event's value expression up front: the breakdown ranking CTE
@@ -331,12 +379,12 @@ func buildTrendsFromRollupSource(src rollupSource, req *insightsv1.QueryRequest,
 			topGrainNames[i] = "top_grain_" + strconv.Itoa(i)
 			topGrains[i] = chq.NewQuery().
 				Select("dim_value", bucketSQL+" AS t", aggExprs[i]+" AS v").
-				From(src.table).
+				From(froms[i]).
 				Where(
 					chq.Eq("project_id", projectID),
 					chq.Eq("dim_name", dimName),
 					chq.Eq("kind", ev.GetEvent().GetKind()),
-					window,
+					windows[i],
 					// Rank over the same population THIS event's metric counts.
 					chq.When(excludeCookielessForAgg(spec, ev.GetAggregation()), chq.Eq("cookieless", uint8(0))),
 					botExclusionCond(excludeBots(spec), ""),
@@ -369,12 +417,12 @@ func buildTrendsFromRollupSource(src rollupSource, req *insightsv1.QueryRequest,
 
 		q := chq.NewQuery().
 			Select(selectExprs...).
-			From(src.table).
+			From(froms[i]).
 			Where(
 				chq.Eq("project_id", projectID),
 				chq.Eq("dim_name", dimName),
 				chq.Eq("kind", ev.GetEvent().GetKind()),
-				window,
+				windows[i],
 				// Exclusion = cookieless-0 rows only; inclusion = no predicate
 				// (states merge across both key values). Both stay fast-path.
 				chq.When(excludeCookielessForAgg(spec, ev.GetAggregation()), chq.Eq("cookieless", uint8(0))),
@@ -387,6 +435,10 @@ func buildTrendsFromRollupSource(src rollupSource, req *insightsv1.QueryRequest,
 		}
 		q.GroupBy(groupBy...)
 
+		if srcCTEs[i] != nil {
+			// First: top_grain reads it too.
+			q.WithUnion(froms[i], srcCTEs[i])
+		}
 		if topVals[i] != nil {
 			// Declaration order matters: top_vals selects FROM top_grain.
 			q.With(topGrainNames[i], topGrains[i])
@@ -506,13 +558,21 @@ func buildSegmentationFromRollupSource(src rollupSource, req *insightsv1.QueryRe
 		kindConds[i] = chq.Eq("kind", ev.GetEvent().GetKind())
 	}
 
-	sql, args, err := chq.NewQuery().
+	from, window, srcCTE, err := src.rows(req, projectID, totalDimName, "rollup_src")
+	if err != nil {
+		return ScalarQuery{}, fmt.Errorf("segmentation rollup: %w", err)
+	}
+	q := chq.NewQuery()
+	if srcCTE != nil {
+		q.WithUnion(from, srcCTE)
+	}
+	sql, args, err := q.
 		Select(aggExpr+" AS value").
-		From(src.table).
+		From(from).
 		Where(
 			chq.Eq("project_id", projectID),
 			chq.Eq("dim_name", totalDimName),
-			src.window(req),
+			window,
 			chq.When(excludeCookielessForAgg(req.GetSpec(), aggregationType(req)), chq.Eq("cookieless", uint8(0))),
 			botExclusionCond(excludeBots(req.GetSpec()), ""),
 			chq.Or(kindConds...),
@@ -649,13 +709,24 @@ func buildTopKFromRollupSource(src rollupSource, req *insightsv1.QueryRequest, p
 	}
 
 	scopeKind := tk.GetScope().GetKind()
+	from, window, srcCTE, err := src.rows(req, projectID, dimName, "rollup_src")
+	if err != nil {
+		return TopKQuery{}, fmt.Errorf("top k rollup: %w", err)
+	}
+	// withSrc declares the rows' CTE on a query that reads them.
+	withSrc := func(q *chq.Query) *chq.Query {
+		if srcCTE != nil {
+			q.WithUnion(from, srcCTE)
+		}
+		return q
+	}
 	// The top_vals CTE and the outer re-aggregation scan the same rollup slice,
 	// so they share one condition set. (No USER-dimension arm needed here:
 	// canUseTopKRollup rejects it, so the rollup never ranks people.)
 	conds := []chq.Condition{
 		chq.Eq("project_id", projectID),
 		chq.Eq("dim_name", dimName),
-		src.window(req),
+		window,
 		chq.When(scopeKind != "", chq.Eq("kind", scopeKind)),
 		// topKMetric, not tk.GetMetric(): the raw path (topk.go) normalises
 		// UNSPECIFIED to TOTAL before asking, and both sides must feed the same
@@ -670,13 +741,13 @@ func buildTopKFromRollupSource(src rollupSource, req *insightsv1.QueryRequest, p
 	// LIMIT over the rollup slice, no top_vals re-aggregation of the tail.
 	// is_others stays projected (always 0) so the executor scan is unchanged.
 	if tk.GetOmitOthers() {
-		sql, args, err := chq.NewQuery().
+		sql, args, err := withSrc(chq.NewQuery()).
 			Select(
 				dimExpr+" AS dim_bucket",
 				"0 AS is_others",
 				aggExpr+" AS value",
 			).
-			From(src.table).
+			From(from).
 			Where(conds...).
 			GroupBy("dim_bucket").
 			OrderBy("value DESC", "dim_bucket ASC").
@@ -696,7 +767,7 @@ func buildTopKFromRollupSource(src rollupSource, req *insightsv1.QueryRequest, p
 
 	topVals := chq.NewQuery().
 		Select(dimExpr+" AS top_dim").
-		From(src.table).
+		From(from).
 		Where(conds...).
 		GroupBy("top_dim").
 		// Tie-break matches the raw builders: value DESC, dimension ASC.
@@ -704,14 +775,14 @@ func buildTopKFromRollupSource(src rollupSource, req *insightsv1.QueryRequest, p
 		Limit(int64(limit))
 
 	inTopVals := fmt.Sprintf("%s IN (SELECT top_dim FROM top_vals)", dimExpr)
-	sql, args, err := chq.NewQuery().
+	sql, args, err := withSrc(chq.NewQuery()).
 		With("top_vals", topVals).
 		Select(
 			fmt.Sprintf("if(%s, %s, '%s') AS dim_bucket", inTopVals, dimExpr, topKOthersValue),
 			fmt.Sprintf("if(%s, 0, 1) AS is_others", inTopVals),
 			aggExpr+" AS value",
 		).
-		From(src.table).
+		From(from).
 		Where(conds...).
 		GroupBy("dim_bucket", "is_others").
 		OrderBy("is_others ASC", "value DESC", "dim_bucket ASC").
@@ -729,16 +800,19 @@ func buildTopKFromRollupSource(src rollupSource, req *insightsv1.QueryRequest, p
 }
 
 // topKQueryForExecution mirrors trendsQueryForExecution for top K: the
-// rollup-backed query when structurally eligible (canUseTopKRollup) and
-// window-aligned, else the raw-events BuildTopKQuery.
+// rollup-backed query when structurally eligible (canUseTopKRollup) and its
+// window suits the table (splitRollup30m, or rollupWindowAligned for the daily
+// one), else the raw-events BuildTopKQuery.
 func topKQueryForExecution(req *insightsv1.QueryRequest, projectID string, now time.Time, choice rollupChoice) (TopKQuery, bool, error) {
 	if !canUseTopKRollup(req.GetSpec()) {
 		q, err := BuildTopKQuery(req, projectID)
 		return q, false, err
 	}
-	if choice == use30mRollup && rollup30mWindowAligned(req.GetTimeRange(), now) {
-		q, err := buildTopKFromRollupSource(rollup30mSource, req, projectID)
-		return q, true, err
+	if choice == use30mRollup {
+		if split, ok := splitRollup30m(req.GetTimeRange(), now); ok {
+			q, err := buildTopKFromRollupSource(rollup30mSource(split), req, projectID)
+			return q, true, err
+		}
 	}
 	if choice == useDailyRollup && rollupWindowAligned(req.GetTimeRange(), now) {
 		q, err := buildTopKFromRollup(req, projectID)

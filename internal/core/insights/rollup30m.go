@@ -48,7 +48,11 @@ const (
 // and false when it goes to raw events.
 func eventRollupFor(req *insightsv1.QueryRequest, now time.Time, choice rollupChoice) (rollupSource, bool) {
 	if choice == use30mRollup {
-		return rollup30mSource, canUseEventRollup30m(req, now)
+		split, ok := splitRollup30m(req.GetTimeRange(), now)
+		if !ok || !canUseEventRollup30m(req, now) {
+			return rollupSource{}, false
+		}
+		return rollup30mSource(split), true
 	}
 	ok := utcBucketing(req.GetTimezone()) && canUseEventRollup(req.GetSpec(), req.GetGranularity()) &&
 		rollupWindowAligned(req.GetTimeRange(), now)
@@ -58,7 +62,8 @@ func eventRollupFor(req *insightsv1.QueryRequest, now time.Time, choice rollupCh
 // canUseEventRollup30m reports whether the 30-minute table serves a trends or
 // segmentation request. Beyond the spec checks every rollup makes:
 //   - the granularity is an hour or coarser;
-//   - the window is on the 30-minute grid (rollup30mWindowAligned);
+//   - the window holds a whole bucket (splitRollup30m); its partial buckets
+//     are read from events;
 //   - every offset the zone takes over the window is a multiple of 30 minutes, and
 //     every change of offset falls on a bucket boundary, so each of its local
 //     hours and midnights is one. Asia/Kathmandu (+5:45) and Pacific/Chatham
@@ -75,7 +80,10 @@ func canUseEventRollup30m(req *insightsv1.QueryRequest, now time.Time) bool {
 	default:
 		return false
 	}
-	if !eventRollupSpec(req.GetSpec()) || !rollup30mWindowAligned(req.GetTimeRange(), now) {
+	if !eventRollupSpec(req.GetSpec()) {
+		return false
+	}
+	if _, ok := splitRollup30m(req.GetTimeRange(), now); !ok {
 		return false
 	}
 	loc, err := tzx.Load(req.GetTimezone())
@@ -91,21 +99,42 @@ func canUseEventRollup30m(req *insightsv1.QueryRequest, now time.Time) bool {
 // the request's flight time.
 const rollup30mLiveSlack = 2 * time.Minute
 
-// rollup30mWindowAligned is rollupWindowAligned on the 30-minute grid: from on a
-// boundary, and to on one or live, at or after now less rollup30mLiveSlack. A live
-// to is rounded up to the next boundary, so the rollup also counts what lies
+// rollup30mSplit is a window cut at the 30-minute grid: the whole buckets
+// [bodyFrom, bodyTo), which the table serves, and the partial buckets at its
+// ends, which are read from events.
+type rollup30mSplit struct {
+	bodyFrom, bodyTo time.Time
+	// edges are the partial buckets: [from, bodyFrom) when from is off the grid,
+	// and [bodyTo, to) when a past to is.
+	edges []timeSpan
+}
+
+// timeSpan is the instants [from, to).
+type timeSpan struct{ from, to time.Time }
+
+// splitRollup30m cuts tr at the 30-minute grid, and reports false when no whole
+// bucket lies inside it, leaving nothing for the table to serve. A to at or
+// after now less rollup30mLiveSlack is live: it counts as the boundary at or
+// after it, so there is no edge there. The table then also counts what lies
 // between to and that boundary: events of the request's flight time, and any
 // dated ahead of the clock (device clock skew puts some there). Raw stops at to.
-func rollup30mWindowAligned(tr *commonv1.TimeRange, now time.Time) bool {
+func splitRollup30m(tr *commonv1.TimeRange, now time.Time) (rollup30mSplit, bool) {
 	from := tr.GetFrom().AsTime().UTC()
 	to := tr.GetTo().AsTime().UTC()
-	if !from.Equal(from.Truncate(rollup30mGrain)) {
-		return false
+	s := rollup30mSplit{bodyFrom: ceil30m(from), bodyTo: to.Truncate(rollup30mGrain)}
+	if !s.bodyTo.Equal(to) && !to.Before(now.Add(-rollup30mLiveSlack)) {
+		s.bodyTo = ceil30m(to)
 	}
-	if to.Equal(to.Truncate(rollup30mGrain)) {
-		return true
+	if !s.bodyFrom.Before(s.bodyTo) {
+		return rollup30mSplit{}, false
 	}
-	return !to.Before(now.Add(-rollup30mLiveSlack))
+	if from.Before(s.bodyFrom) {
+		s.edges = append(s.edges, timeSpan{from, s.bodyFrom})
+	}
+	if s.bodyTo.Before(to) {
+		s.edges = append(s.edges, timeSpan{s.bodyTo, to})
+	}
+	return s, true
 }
 
 // normalizeInclusiveEnd returns req with a to one millisecond before a 30-minute

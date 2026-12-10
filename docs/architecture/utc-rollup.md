@@ -271,9 +271,11 @@ All in `internal/core/insights`:
     whatever a rebuild with `--truncate` leaves (section 8).
   - Either way, the filter picker's counts of promoted dimensions
     (`BuildPromotedAutoPropertyKeysQuery`) read the daily table.
-- **Alignment at the bucket grain.** `rollup30mWindowAligned` requires `from` on
-  a 30-minute UTC boundary, and `to` on one too, or live. A local midnight is on
-  that grid in every zone whose offset is a multiple of 30 minutes.
+- **Alignment at the bucket grain.** A window with `from` on a 30-minute UTC
+  boundary, and `to` on one too, or live, reads the table alone:
+  `splitRollup30m` finds no edges. A local midnight is on that grid in every
+  zone whose offset is a multiple of 30 minutes. Any other window reads its
+  edges from raw events (below).
   - The window is a `bucket >= from AND bucket < to` instant range, with a live
     `to` rounded up to the next boundary.
   - A live `to` is the browser's clock, which the server's `now` has passed by
@@ -289,8 +291,40 @@ All in `internal/core/insights`:
     (`alignRangeStart`) before it sends a query, so its windows start on the
     grid: Last 24 hours at HOUR granularity starts at the top of a local hour.
     A query whose `from` is off the grid, such as an API caller's unfloored
-    `now - 24h`, goes raw.
-  - A browser in a 45-minute zone sends an unaligned `from` and gets raw.
+    `now - 24h`, reads its first partial bucket from raw events.
+  - A browser in a 45-minute zone sends an unaligned `from`. Its top K reads the
+    edges from raw; its trends and segmentation go raw, as the zone's hours are
+    off the grid.
+- **Edges off the grid.** The app's previous-period comparison shifts a live
+  window back by its own length, so it ends on the grid and starts at an
+  arbitrary millisecond; a calendar slice ("Today" at 09:17 against yesterday
+  00:00 to 09:17) ends in the past off the grid. Such a window is split
+  (`rollup30mSplit`):
+  - **Body:** the whole buckets from the first boundary at or after `from` to
+    the last at or before `to`, or the boundary after a live `to`, read from the
+    table.
+  - **Edges:** `[from, first boundary)` and, for a past `to`, `[last boundary,
+    to)`, each shorter than a bucket, read from `events` for the project and
+    the edge's instants through `rollup30m.DimColumns`: the MV's expressions
+    for the request's one dimension, built from the same list as the MV's
+    `ARRAY JOIN` (`TestDimColumnsMatchSelect`). An edge row then has the
+    table's columns and values by construction. It reads no `ARRAY JOIN`:
+    ClickHouse 26.5's analyzer loses an `ARRAY JOIN`'s columns when a query
+    tests them with `IN` over a CTE, which a breakdown's top N does.
+  - The builders read a CTE that unions the two where they would read the
+    table: `rollup_src` in segmentation and top K, and in trends
+    `rollup_src_<i>` on each event's `UNION ALL` branch, which keeps the
+    branch's args together. Counts add, and an edge's `uniqState(distinct_id)`
+    merges with the table's, so the edges add no error of their own: totals,
+    unique users and top N equal raw's, apart from what a live `to` adds (above)
+    and the duplicate over-count (Goals).
+  - An edge row carries the 30-minute bucket its events fall in, so the local
+    hour, day, week and month bucketing it gets equals raw's for every zone the
+    route admits.
+  - A window with no whole bucket goes raw: there is nothing for the table to
+    serve. A live `to` counts as the boundary at or after it, so a live window
+    reads the table once a boundary lies inside it. A window already on the
+    grid builds the SQL it built before.
 - **Bucket with the shared expression.** The rollup's bucket is
   `bucketExpr(granularity, "bucket", tz)`, the same function the raw builders
   call with `occur_time`. Day, week, month and hour buckets are then computed in
@@ -307,7 +341,8 @@ All in `internal/core/insights`:
   split a bucket between two local days: St. John's changed at 00:01 local
   until 2011 (02:31 UTC in November 2010), so a window holding such a change
   goes raw.
-- **Top K** reads the new table with the same window alignment, in any zone.
+- **Top K** reads the new table through the same split, edges included, in any
+  zone: it has no time buckets.
 
 ## 6. Deletion
 
@@ -344,9 +379,19 @@ All in `internal/core/insights`:
   exactly on both paths. Each case first checks the 30-minute table serves it.
 - **Routing.** The setting on and off; the app's windows (a live `to` behind
   `now`, an inclusive end, local midnights, Last 24 hours floored to a local
-  hour); and the fallbacks: an unfloored `from`, Asia/Kathmandu, St. John's
-  across its 2010 change, a 45-minute `from`, a past mid-bucket `to`, and minute
-  granularity go to raw.
+  hour); windows off the grid at either end, where every read of the table
+  comes with a read of its edges from raw events; and the fallbacks:
+  Asia/Kathmandu trends, St. John's across its 2010 change, a window with no
+  whole bucket, and minute granularity go to raw. `splitRollup30m`'s cuts are
+  pinned on each side of the live slack.
+- **Edges.** Parity cases whose window starts off the grid (the app's
+  previous-period comparison), ends in the past off the grid, or both, with
+  events of both kinds seeded inside each edge and just outside the window:
+  hour and day trends of one event and of two, unique users, a `$country`
+  breakdown, segmentation, and top K by events and by users, with and without
+  `$others`, each first checked to be served by the 30-minute route. In one
+  more, an edge alone decides the top value of a top K and of a breakdown's
+  top N.
 - **`""` is UTC.** A `""` project's buckets equal an `Etc/UTC` project's on the
   non-UTC server, and the profile heatmap's days are UTC dates there.
 - **Build.** On the non-UTC server, rows inserted on both sides of a cutover,
@@ -372,7 +417,8 @@ All in `internal/core/insights`:
   while a build runs. A server with the setting on and no MV warns and routes as
   with the setting off.
 - **Pins.** The 30-minute MV's dimension list equals the daily MV's. The purge,
-  retention and lint lists name the new table.
+  retention and lint lists name the new table. `rollup30m.Columns` is in the
+  MV's column order, and `DimColumns` covers every dimension a builder reads.
 
 ## 8. Rollout
 
@@ -457,3 +503,9 @@ writes the 30-minute table, which takes disk beside the daily one.
      deployment whose migrations run under a deadline builds ahead of the
      deploy (section 8).
    - `pug clickhouse rebuild-rollup` stays, for a rebuild on demand.
+5. **Edges come from raw events, not from snapping the window.** The app could
+   round its previous-period window onto the grid, but then the two periods
+   differ in length by up to a bucket, which early in a day is most of the
+   window. Reading the partial buckets from raw keeps every window as sent, and
+   serves API callers' unaligned windows too, at the cost of scanning under a
+   bucket of raw events at each edge.
