@@ -120,8 +120,8 @@ So, with today's imports:
 - a new value type in `common/v1/property_value.proto` raises `sdk.events.v1`,
   which imports it, and nothing else;
 - a new filter in `common/v1/filters.proto` raises `shared.activity.v1`,
-  `shared.insights.v1` and `shared.profiles.v1`, which import it, and not
-  `sdk.events.v1`;
+  `shared.insights.v1` and `shared.profiles.v1`, which import it, and
+  `shared.dashboards.v1`, which imports insights, but not `sdk.events.v1`;
 - `shared.dashboards.v1` imports `shared/insights/v1/insights.proto`, because a
   dashboard's tiles hold insight queries, so every raise of `shared.insights.v1`
   raises `shared.dashboards.v1` too. That is by design;
