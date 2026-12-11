@@ -2,7 +2,7 @@ name: Release
 
 # Releases are deliberate, not every push. Pushing a SemVer tag (vX.Y.Z) builds the
 # seventeen per-role images and pushes them to GHCR (GitHub Container Registry). Plain branch
-# pushes never trigger this — they only run CI (ci.yaml).
+# pushes never trigger this; they only run CI (ci.yaml).
 on:
   push:
     tags:
@@ -64,11 +64,16 @@ jobs:
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ${{ env.IMAGE_PREFIX }}-${{ matrix.name }}
-          # vX.Y.Z -> :X.Y.Z and :X.Y ; :latest is added automatically for
+          # vX.Y.Z is tagged :X.Y.Z and :X.Y; :latest is added automatically for
           # non-prerelease semver tags (flavor latest=auto).
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
+
+      - name: Release version
+        id: version
+        # The tag without its v, as CheckCompatibility's server_version: v0.0.72 gives 0.0.72.
+        run: echo "release=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
 
       - name: Build and push
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -77,6 +82,7 @@ jobs:
           target: ${{ matrix.target }}
           build-args: |
             CMD=${{ matrix.cmd }}
+            VERSION=${{ steps.version.outputs.release }}
           platforms: linux/amd64,linux/arm64
           push: true
           tags: ${{ steps.meta.outputs.tags }}

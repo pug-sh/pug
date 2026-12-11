@@ -162,9 +162,9 @@ A capture is a directory of three files:
 | `sdk`, `version` | the SDK's repository name, and its version without the leading v |
 | `proto_commit` | the BSR commit the SDK's protos come from |
 | `captured_at` | when the proxy stopped |
-| `server.url`, `server.version` | the server the capture was made against, and its version once SDKs say `Hello` |
+| `server.url`, `server.version` | the server the capture was made against, and its version once SDKs call `CheckCompatibility` |
 | `run_id` | the run ID |
-| `requires` | each package's minor the SDK said it needs, once SDKs say `Hello` |
+| `requires` | each package's minor the SDK said it needs, once SDKs call `CheckCompatibility` |
 | `exchanges` | in order: `request` (`method`, `path`, `query`, `header`, `body`) and `response` (`status`, `code`, `header`, `body`); `code` is the Connect code, empty on success; a body is base64 of the bytes as sent, compressed if they were |
 
 CORS preflights are exchanges too.

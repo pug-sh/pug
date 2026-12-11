@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -26,6 +27,7 @@ import (
 	"github.com/pug-sh/pug/internal/app/server/rpc/dashboard/usage"
 	"github.com/pug-sh/pug/internal/app/server/rpc/public/auth"
 	publicdashboardsrpc "github.com/pug-sh/pug/internal/app/server/rpc/public/dashboards"
+	protocolrpc "github.com/pug-sh/pug/internal/app/server/rpc/public/protocol"
 	eventsrpc "github.com/pug-sh/pug/internal/app/server/rpc/sdk/events"
 	sdkprofilesrpc "github.com/pug-sh/pug/internal/app/server/rpc/sdk/profiles"
 	activityrpc "github.com/pug-sh/pug/internal/app/server/rpc/shared/activity"
@@ -61,6 +63,7 @@ import (
 	"github.com/pug-sh/pug/internal/gen/proto/dashboard/usage/v1/usagev1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/public/auth/v1/authv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/public/dashboards/v1/publicdashboardsv1connect"
+	"github.com/pug-sh/pug/internal/gen/proto/public/protocol/v1/protocolv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/sdk/events/v1/eventsv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/sdk/profiles/v1/sdkprofilesv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/activity/v1/activityv1connect"
@@ -73,6 +76,7 @@ import (
 	"github.com/pug-sh/pug/internal/geo"
 	"github.com/pug-sh/pug/internal/slogx"
 	"github.com/pug-sh/pug/internal/useragent"
+	"github.com/pug-sh/pug/internal/version"
 )
 
 func Run(ctx context.Context) error {
@@ -262,7 +266,18 @@ func start(ctx context.Context, d *deps) error {
 	handle(sdkProfilesPath, pogrpc.WithSDKCORS(sdkMW.Wrap(sdkProfilesHandler)))
 	handle(eventsPath, pogrpc.WithSDKCORS(sdkMW.Wrap(eventsHandler)))
 
-	if err := assertServedServicesMatch(mounted); err != nil {
+	// CheckCompatibility answers from the version table and from what this server mounts, so it
+	// is mounted last. Same CORS as the SDK paths, and no key, so an SDK learns the
+	// protocol even when its key has been revoked.
+	table := protocolrpc.Table()
+	answer, err := protocolrpc.Answer(table, mounted, version.Release)
+	if err != nil {
+		return err
+	}
+	protocolPath, protocolHandler := protocolv1connect.NewProtocolServiceHandler(protocolrpc.NewServer(answer), handlerOpts)
+	handle(protocolPath, pogrpc.WithSDKCORS(protocolHandler))
+
+	if err := assertServedServicesMatch(mounted, protocolrpc.ConfigurablePackages(table)); err != nil {
 		return err
 	}
 	// The procedure-level half: catches a method added to an already-mounted service,
@@ -271,8 +286,9 @@ func start(ctx context.Context, d *deps) error {
 		return err
 	}
 
-	// Advertises exactly the authorized services, from the same source as the check above.
-	reflector := grpcreflect.NewStaticReflector(pogrpc.ServedServiceNames()...)
+	// Advertises exactly the mounted services, which the checks above tie to the
+	// authz registry: a configurable package left unmounted is not advertised.
+	reflector := grpcreflect.NewStaticReflector(slices.DeleteFunc(pogrpc.ServedServiceNames(), func(n string) bool { return !mounted[n] })...)
 	mux.Handle(grpcreflect.NewHandlerV1(reflector))
 	mux.Handle(grpcreflect.NewHandlerV1Alpha(reflector))
 

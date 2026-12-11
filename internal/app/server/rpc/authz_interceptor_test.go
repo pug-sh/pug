@@ -665,6 +665,7 @@ func TestSelfWriteRPCs(t *testing.T) {
 		"/public.auth.v1.AuthService/DiscoverSignIn":                     false,
 		"/public.auth.v1.AuthService/DemoSignIn":                         false,
 		"/public.dashboards.v1.SharedDashboardsService/Query":            false,
+		"/public.protocol.v1.ProtocolService/CheckCompatibility":         false,
 		"/dashboard.orgs.v1.OrgsService/List":                            false,
 		"/dashboard.orgs.v1.OrgsService/Create":                          true,
 		"/dashboard.orgs.v1.OrgsService/Leave":                           true,

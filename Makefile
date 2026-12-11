@@ -75,8 +75,22 @@ lint-conventions:
 vuln:
 	go tool govulncheck ./...
 
+# cmd/protocol counts each SDK-facing package's minor from protocol.json at
+# this base: the merge base with origin/main, or PROTOCOL_BASE when set (CI
+# sets HEAD^1 on a push to main). See docs/architecture/protocol.md.
+protocol_base = $(if $(PROTOCOL_BASE),$(PROTOCOL_BASE),$(shell git merge-base HEAD origin/main 2>/dev/null))
+
+.PHONY: protocol
+protocol:
+	@tmp=$$(mktemp -d) && trap 'rm -rf "$$tmp"' EXIT && \
+	go tool buf build --exclude-source-info --as-file-descriptor-set -o "$$tmp/image.binpb" && \
+	go run ./cmd/protocol -image "$$tmp/image.binpb" -base "$(protocol_base)"
+
 .PHONY: rpc
-rpc: lint-proto
+# protocol rewrites table.proto, so the lint and the generator run after it, in
+# the recipe rather than as prerequisites, which make -j would run alongside it.
+rpc: protocol
+	@$(MAKE) --no-print-directory lint-proto
 	go tool buf generate
 
 .PHONY: gen-ts

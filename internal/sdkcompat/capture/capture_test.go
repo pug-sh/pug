@@ -50,7 +50,7 @@ func sample() *capture.Capture {
 			{
 				Request: capture.Request{
 					Method: http.MethodGet,
-					Path:   "/public.protocol.v1.ProtocolService/Hello",
+					Path:   "/public.protocol.v1.ProtocolService/CheckCompatibility",
 					Query:  "connect=v1&encoding=json&message=%7B%7D",
 					Header: http.Header{"Accept-Encoding": {"gzip, br"}},
 				},

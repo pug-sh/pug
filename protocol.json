@@ -1,0 +1,9 @@
+{"format": 1, "unserved": ["sdk.devices.v1", "shared.campaigns.v1", "shared.delivery.v1"], "packages": {
+"sdk.events.v1": {"minor": 1, "status": "served", "internal": ["EventBatch"], "digest": "sha256:382e483eaa99e1a4b8e4bf620f0f96f618ca3082a8667c26ba5d2159e5031250"},
+"sdk.profiles.v1": {"minor": 1, "status": "served", "internal": ["ProfileIdentifyMessage"], "digest": "sha256:50662e800276364ae4f7c4b1b911b5f6d37dad607afc35e8da85108fa89117ca"},
+"shared.activity.v1": {"minor": 1, "status": "served", "digest": "sha256:df366a3ec4332390cd7e341c2679ffd4c92c6a13dae7f68b38a659fb16130ef7"},
+"shared.dashboards.v1": {"minor": 1, "status": "served", "digest": "sha256:4d5a62a4bef59c373124b4d554b7af62f61ee6bd467f7c000c69efe0dd10b74a"},
+"shared.insights.v1": {"minor": 1, "status": "served", "digest": "sha256:a722a24fe84964c9793eee81fca802846710f8bca6ce57cd42aeab1c1edde6a6"},
+"shared.profiles.v1": {"minor": 1, "status": "served", "digest": "sha256:e624e4e79840b63cc8c817704a5c83e7f1319563d622bce8b386524134a2eade"},
+"shared.projects.v1": {"minor": 1, "status": "served", "digest": "sha256:c0c8b2e45763242b83b36ccc710f4759f3a39b619fae3801925f8767f616d48e"}
+}}
