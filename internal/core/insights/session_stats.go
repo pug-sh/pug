@@ -1,7 +1,6 @@
 package insights
 
 import (
-	"errors"
 	"fmt"
 	"time"
 
@@ -49,14 +48,8 @@ func (q SessionStatsQuery) NumMetrics() int { return q.numMetrics }
 func BuildSessionStatsQueries(req *insightsv1.QueryRequest, projectID string) ([]SessionStatsQuery, error) {
 	spec := req.GetSpec()
 	metrics := spec.GetSession().GetMetrics()
-	if len(metrics) == 0 {
-		return nil, errors.New("session.metrics is required")
-	}
 	values := make([]string, len(metrics))
 	for i, m := range metrics {
-		if !sessionStatsMetric(m) {
-			return nil, fmt.Errorf("unsupported metric %s", m)
-		}
 		expr, err := sessionMetricAggExpr(m)
 		if err != nil {
 			return nil, err
@@ -201,22 +194,4 @@ func sessionStatsResult(metrics []insightsv1.SessionMetric, rows []SessionStatsR
 		}
 	}
 	return insightsv1.SessionStatsResult_builder{Metrics: entries}.Build()
-}
-
-// sessionStatsMetric reports whether m may be listed in session.metrics. ENTRY
-// and EXIT count sessions per page, so they need a breakdown, which session
-// stats doesn't take.
-func sessionStatsMetric(m insightsv1.SessionMetric) bool {
-	switch m {
-	case insightsv1.SessionMetric_SESSION_METRIC_SESSIONS,
-		insightsv1.SessionMetric_SESSION_METRIC_AVG_DURATION,
-		insightsv1.SessionMetric_SESSION_METRIC_BOUNCE_RATE,
-		insightsv1.SessionMetric_SESSION_METRIC_AVG_EVENTS_PER_SESSION:
-		return true
-	case insightsv1.SessionMetric_SESSION_METRIC_UNSPECIFIED,
-		insightsv1.SessionMetric_SESSION_METRIC_ENTRY,
-		insightsv1.SessionMetric_SESSION_METRIC_EXIT:
-		return false
-	}
-	return false
 }

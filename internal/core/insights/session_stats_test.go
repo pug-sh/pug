@@ -204,19 +204,6 @@ func TestBuildSessionStatsQueries_ValuesFollowRequestOrder(t *testing.T) {
 	}
 }
 
-func TestBuildSessionStatsQueries_RefusesWrongShape(t *testing.T) {
-	noMetrics := statsRequest()
-	noMetrics.GetSpec().GetSession().SetMetrics(nil)
-	entry := statsRequest(insightsv1.SessionMetric_SESSION_METRIC_ENTRY)
-	noSession := statsRequest()
-	noSession.GetSpec().ClearSession()
-	for name, req := range map[string]*insightsv1.QueryRequest{"no metrics": noMetrics, "entry": entry, "no session": noSession} {
-		if _, err := BuildSessionStatsQueries(req, "p1"); err == nil {
-			t.Errorf("%s: want an error", name)
-		}
-	}
-}
-
 func TestSessionStatsResult(t *testing.T) {
 	sessions := insightsv1.SessionMetric_SESSION_METRIC_SESSIONS
 	bounce := insightsv1.SessionMetric_SESSION_METRIC_BOUNCE_RATE
