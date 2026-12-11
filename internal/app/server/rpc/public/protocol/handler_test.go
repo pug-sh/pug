@@ -2,6 +2,8 @@ package protocol
 
 import (
 	"bytes"
+	"context"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -9,6 +11,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -165,5 +168,115 @@ func TestCheckCompatibilityOverHTTP(t *testing.T) {
 		if n := len(res.Msg.GetPackages()); n != 4 {
 			t.Errorf("client %s: %d packages, want 4", name, n)
 		}
+	}
+}
+
+// captureHandler keeps the messages logged through it.
+type captureHandler struct {
+	mu       sync.Mutex
+	messages []string
+}
+
+func (h *captureHandler) Enabled(_ context.Context, _ slog.Level) bool { return true }
+func (h *captureHandler) Handle(_ context.Context, r slog.Record) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.messages = append(h.messages, r.Message)
+	return nil
+}
+func (h *captureHandler) WithAttrs(_ []slog.Attr) slog.Handler { return h }
+func (h *captureHandler) WithGroup(_ string) slog.Handler      { return h }
+
+func (h *captureHandler) logged() []string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return slices.Clone(h.messages)
+}
+
+// captureLog sends the default logger to a captureHandler until the test ends.
+func captureLog(t *testing.T) *captureHandler {
+	t.Helper()
+	h := &captureHandler{}
+	prev := slog.Default()
+	slog.SetDefault(slog.New(h))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	return h
+}
+
+// check calls CheckCompatibility the way an SDK does.
+func check(t *testing.T, s *server, sdk, version string, required map[string]int32) {
+	t.Helper()
+	req := protocolv1.CheckCompatibilityRequest_builder{Sdk: proto.String(sdk), SdkVersion: proto.String(version), RequiredMinors: required}.Build()
+	if _, err := s.CheckCompatibility(t.Context(), connect.NewRequest(req)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// madeUp names n packages no server has, distinct for each seed.
+func madeUp(seed, n int) map[string]int32 {
+	m := make(map[string]int32, n)
+	for i := range n {
+		m[fmt.Sprintf("sdk.madeup%d.v%d", seed, i+1)] = 1
+	}
+	return m
+}
+
+// CheckCompatibility takes no key, so anyone can call it with made-up SDKs and
+// packages, as many as validation allows. They must not keep a published SDK's
+// warning out of the log: here four calls of 64 made-up packages each, three
+// from a made-up SDK and the last claiming to be sdk-browser itself.
+func TestCheckCompatibilityWarnsDespiteMadeUpNames(t *testing.T) {
+	_, _, answer := fixture(t)
+	log := captureLog(t)
+	s := NewServer(answer)
+	for i := range 3 {
+		check(t, s, "sdk-madeup", "1.0.0", madeUp(i, 64))
+	}
+	check(t, s, "sdk-browser", "9.9.9", madeUp(3, 64))
+
+	check(t, s, "sdk-browser", "0.3.0", map[string]int32{"sdk.events.v1": 5})
+	const want = "sdk-browser 0.3.0 needs sdk.events.v1 minor 5; this server serves minor 4."
+	if !slices.ContainsFunc(log.logged(), func(m string) bool { return strings.HasPrefix(m, want) }) {
+		t.Errorf("no warning starting %q among the %d logged after the made-up calls", want, len(log.logged()))
+	}
+}
+
+// A warning ends with a link for the operator to follow: the compatibility
+// page's section for an SDK pug publishes, and the page itself for any other
+// name, so what a caller sends never becomes part of the link.
+func TestCheckCompatibilityWarningLink(t *testing.T) {
+	_, _, answer := fixture(t)
+	log := captureLog(t)
+	s := NewServer(answer)
+	check(t, s, "sdk-browser", "0.3.0", map[string]int32{"sdk.events.v1": 5})
+	check(t, s, "x https://example.com/upgrade", "1.0.0", map[string]int32{"sdk.events.v1": 5})
+
+	got := log.logged()
+	want := []string{"https://compat.pugs.dev/#sdk-browser", "https://compat.pugs.dev/"}
+	if len(got) != len(want) {
+		t.Fatalf("logged %d warnings, want %d:\n%s", len(got), len(want), strings.Join(got, "\n"))
+	}
+	for i, link := range want {
+		if !strings.HasSuffix(got[i], "until the server is upgraded. "+link) {
+			t.Errorf("warning %d = %q, want it to end with the link %s", i, got[i], link)
+		}
+	}
+}
+
+// Each limiter key pairs an SDK pug publishes, or "other", with a package this
+// server serves, or with "" for every package it doesn't, so made-up names
+// can't grow it: 1000 made-up SDKs, each needing a made-up package and
+// sdk.events.v1 above the fixture's minor 4, fill exactly two keys.
+func TestCheckCompatibilityLimiterStaysBounded(t *testing.T) {
+	_, _, answer := fixture(t)
+	captureLog(t)
+	s := NewServer(answer)
+	for i := range 1000 {
+		required := madeUp(i, 1)
+		required["sdk.events.v1"] = int32(5 + i)
+		check(t, s, fmt.Sprintf("sdk-madeup%d", i), fmt.Sprintf("0.0.%d", i), required)
+	}
+	if n := len(s.limiter.last); n != 2 {
+		t.Errorf("the limiter holds %d keys after 1000 made-up SDKs, want 2", n)
 	}
 }

@@ -27,8 +27,11 @@ const cacheControl = "public, max-age=300"
 // severity ranks CheckCompatibility's outcomes, mildest first.
 var severity = []string{"ok", "disabled", "sdk_behind", "server_behind"}
 
+// otherSDK labels a caller that names no SDK pug publishes.
+const otherSDK = "other"
+
 // knownSDKs are the SDKs pug publishes, the only values the counter's sdk
-// attribute takes.
+// attribute takes besides otherSDK.
 var knownSDKs = map[string]bool{
 	"sdk-go": true, "sdk-node": true, "sdk-ruby": true, "sdk-rust": true, "sdk-browser": true,
 	"sdk-crawlers": true, "sdk-android": true, "sdk-ios": true, "sdk-flutter": true, "sdk-react-native": true,
@@ -62,18 +65,29 @@ func NewServer(answer *protocolv1.CheckCompatibilityResponse) *server {
 	if answer == nil {
 		panic("protocol: answer is nil")
 	}
-	return &server{answer: answer, limiter: newLogLimiter(time.Hour, 256, time.Now)}
+	return &server{answer: answer, limiter: newLogLimiter(time.Hour, time.Now)}
 }
 
-// CheckCompatibility gives every caller the same answer. It also counts how the caller's
-// requires compare with it, and warns, once an hour per SDK release and
-// package, about each package the caller needs at a minor this server lacks.
+// CheckCompatibility gives every caller the same answer. It also counts how
+// the caller's required_minors compare with it, and warns about each package
+// the caller needs at a minor this server lacks: at most once an hour per SDK
+// and package this server serves, and once an hour per SDK for the packages it
+// doesn't serve at all.
 func (s *server) CheckCompatibility(ctx context.Context, req *connect.Request[protocolv1.CheckCompatibilityRequest]) (*connect.Response[protocolv1.CheckCompatibilityResponse], error) {
 	sdk, version := req.Msg.GetSdk(), req.Msg.GetSdkVersion()
+	label := sdkLabel(sdk)
 	outcome, behind := judge(s.answer, req.Msg.GetRequiredMinors())
-	checkCounter.Add(ctx, 1, metric.WithAttributes(attribute.String("sdk", sdkLabel(sdk)), attribute.String("outcome", outcome)))
+	checkCounter.Add(ctx, 1, metric.WithAttributes(attribute.String("sdk", label), attribute.String("outcome", outcome)))
 	for _, b := range behind {
-		if !s.limiter.allow(sdk + "\x00" + version + "\x00" + b.pkg) {
+		// The caller needs no key, so the limiter's key holds only what it can't
+		// make up: the SDK's label and a package of the answer. Packages missing
+		// from the answer share one key per SDK. Keyed on what callers send, it
+		// would let made-up names grow it, or crowd out a real SDK's warning.
+		pkg := b.pkg
+		if b.missing {
+			pkg = ""
+		}
+		if !s.limiter.allow(label + "\x00" + pkg) {
 			continue
 		}
 		attrs := []any{slog.String("sdk", sdk), slog.String("sdk_version", version), slog.String("package", b.pkg), slog.Int64("need_minor", int64(b.need))}
@@ -82,8 +96,8 @@ func (s *server) CheckCompatibility(ctx context.Context, req *connect.Request[pr
 			serves = fmt.Sprintf("serves minor %d", b.serve)
 			attrs = append(attrs, slog.Int64("serve_minor", int64(b.serve)))
 		}
-		slog.WarnContext(ctx, fmt.Sprintf("%s %s needs %s minor %d; this server %s. Those clients won't call it until the server is upgraded. https://compat.pugs.dev/#%s",
-			sdk, version, b.pkg, b.need, serves, sdk), attrs...)
+		slog.WarnContext(ctx, fmt.Sprintf("%s %s needs %s minor %d; this server %s. Those clients won't call it until the server is upgraded. %s",
+			sdk, version, b.pkg, b.need, serves, compatLink(label)), attrs...)
 	}
 	res := connect.NewResponse(s.answer)
 	res.Header().Set("Cache-Control", cacheControl)
@@ -132,11 +146,21 @@ func judge(answer *protocolv1.CheckCompatibilityResponse, requires map[string]in
 	return severity[worst], behind
 }
 
-// sdkLabel is sdk when pug publishes it, else "other", so a caller can't mint
-// metric series with made-up names.
+// sdkLabel is sdk when pug publishes it, else otherSDK, so a caller can't mint
+// metric series or limiter keys with made-up names.
 func sdkLabel(sdk string) string {
 	if knownSDKs[sdk] {
 		return sdk
 	}
-	return "other"
+	return otherSDK
+}
+
+// compatLink is the compatibility page's section for an SDK pug publishes,
+// and the page itself for otherSDK, so a warning's link never carries what a
+// caller sent.
+func compatLink(label string) string {
+	if label == otherSDK {
+		return "https://compat.pugs.dev/"
+	}
+	return "https://compat.pugs.dev/#" + label
 }

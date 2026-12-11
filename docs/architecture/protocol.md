@@ -318,8 +318,7 @@ procedures.
 ## 7. Operating
 
 **The warning.** When a caller's `required_minors` names a package this server lacks,
-or a higher minor than it serves, CheckCompatibility logs a warning, at most once an hour per
-SDK, release and package:
+or a higher minor than it serves, CheckCompatibility logs a warning:
 
 ```
 sdk-browser 0.2.0 needs sdk.events.v1 minor 5; this server serves minor 4. Those clients won't call it until the server is upgraded. https://compat.pugs.dev/#sdk-browser
@@ -327,11 +326,18 @@ sdk-browser 0.2.0 needs sdk.events.v1 minor 5; this server serves minor 4. Those
 
 For a package the server lacks, it says "this server doesn't serve it" instead.
 Its attributes are `sdk`, `sdk_version`, `package`, `need_minor` and, when the
-server serves the package, `serve_minor`. The rate limiter keeps at most 256
-keys, so a caller that varies the names can't flood the log. It is a warning,
-not an error, under pug's telemetry rules: the cause is the caller's version,
-not a fault in the server. The fix is to upgrade the server; the link names the
-releases that SDK works with.
+server serves the package, `serve_minor`. It is a warning, not an error, under
+pug's telemetry rules: the cause is the caller's version, not a fault in the
+server. The fix is to upgrade the server; the link names the releases that SDK
+works with, and for a name that isn't one of pug's SDKs it is the page itself.
+
+CheckCompatibility takes no key, so a caller can claim any SDK, release and
+package, and the warning is limited by what a caller can't make up: at most
+once an hour per SDK and package this server serves, and once an hour per SDK
+for the packages it doesn't serve at all. A name that isn't one of the ten SDKs
+pug publishes counts as `other`, as on the counter. Made-up names can neither
+flood the log nor crowd a published SDK's warning out of it; the release a
+warning names is the first to ask within that hour.
 
 **The counter.** `protocol.check_compatibility_total` counts CheckCompatibility calls by `sdk`, one of the
 ten SDKs pug publishes or else `other`, so a caller can't mint series, and by
