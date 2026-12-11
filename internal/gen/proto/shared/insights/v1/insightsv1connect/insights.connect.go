@@ -55,9 +55,12 @@ type InsightsServiceClient interface {
 	// others): trends, segmentation, funnel, retention, user flow (Sankey), top-K,
 	// map (a metric per country, returned as top_k rows keyed by ISO alpha-2) and
 	// session stats.
-	// Map, user flow, top-K and session each carry their own sub-message
-	// (spec.map / spec.user_flow / spec.top_k / spec.session) and take no events or
-	// breakdowns; a map's country dimension is implicit, so spec.map may be empty.
+	// Map, user flow and top-K each carry their own sub-message (spec.map /
+	// spec.user_flow / spec.top_k) and take no events or breakdowns; a map's
+	// country dimension is implicit, so spec.map may be empty. Session insights
+	// (trends or segmentation with spec.session.metric, or session stats) take no
+	// events either, and only trends takes breakdowns: SESSION_METRIC_ENTRY and
+	// SESSION_METRIC_EXIT need exactly one, and the other metrics take any number.
 	// The request also carries the time range and granularity, and it is the
 	// right tool for any project-wide or over-time question; per-granularity range
 	// caps apply. Traffic tagged as a bot at ingest is excluded unless
@@ -180,9 +183,12 @@ type InsightsServiceHandler interface {
 	// others): trends, segmentation, funnel, retention, user flow (Sankey), top-K,
 	// map (a metric per country, returned as top_k rows keyed by ISO alpha-2) and
 	// session stats.
-	// Map, user flow, top-K and session each carry their own sub-message
-	// (spec.map / spec.user_flow / spec.top_k / spec.session) and take no events or
-	// breakdowns; a map's country dimension is implicit, so spec.map may be empty.
+	// Map, user flow and top-K each carry their own sub-message (spec.map /
+	// spec.user_flow / spec.top_k) and take no events or breakdowns; a map's
+	// country dimension is implicit, so spec.map may be empty. Session insights
+	// (trends or segmentation with spec.session.metric, or session stats) take no
+	// events either, and only trends takes breakdowns: SESSION_METRIC_ENTRY and
+	// SESSION_METRIC_EXIT need exactly one, and the other metrics take any number.
 	// The request also carries the time range and granularity, and it is the
 	// right tool for any project-wide or over-time question; per-granularity range
 	// caps apply. Traffic tagged as a bot at ingest is excluded unless
