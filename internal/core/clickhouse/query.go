@@ -320,6 +320,14 @@ func (q *Query) DisableTopKDynamicFiltering() *Query {
 	return q
 }
 
+// DisableReadInOrderBuffering stops a filtered read in key order from reading
+// ahead. ClickHouse 26.5 buffers about 16 MiB of every part before it merges
+// them, so a LIMIT 100 page can read millions of rows.
+func (q *Query) DisableReadInOrderBuffering() *Query {
+	q.settings = upsertSetting(q.settings, intSetting("read_in_order_use_buffering", 0))
+	return q
+}
+
 // WithSpillThreshold makes aggregation and sorting spill to disk once their
 // in-memory state exceeds thresholdBytes (max_bytes_before_external_group_by /
 // max_bytes_before_external_sort, both 0 = disabled by default in ClickHouse).

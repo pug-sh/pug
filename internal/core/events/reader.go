@@ -585,7 +585,7 @@ func explorerQuery(params EventExplorerParams) (*chq.Query, error) {
 	if !params.Order.pages() {
 		limit += sortedOrderSlack
 	}
-	return q.OrderBy(orderBy...).Limit(limit).DisableTopKDynamicFiltering(), nil
+	return q.OrderBy(orderBy...).Limit(limit).DisableTopKDynamicFiltering().DisableReadInOrderBuffering(), nil
 }
 
 // GetEventExplorer returns a filtered list of events across all users in a project, in

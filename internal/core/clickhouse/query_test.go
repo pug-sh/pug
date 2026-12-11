@@ -529,6 +529,22 @@ func TestSettingsHelpers(t *testing.T) {
 		}
 	})
 
+	t.Run("DisableReadInOrderBuffering appends setting after LIMIT", func(t *testing.T) {
+		sql, _ := build(t,
+			chq.NewQuery().
+				Select("1").
+				From("events").
+				OrderBy("occur_time DESC").
+				Limit(100).
+				DisableTopKDynamicFiltering().
+				DisableReadInOrderBuffering(),
+		)
+		want := "SELECT 1\nFROM events\nORDER BY occur_time DESC\nLIMIT ?\nSETTINGS use_top_k_dynamic_filtering = 0, read_in_order_use_buffering = 0"
+		if sql != want {
+			t.Errorf("sql:\ngot  %q\nwant %q", sql, want)
+		}
+	})
+
 	t.Run("repeated WithQueryCache calls dedup by key: last TTL wins", func(t *testing.T) {
 		sql, _ := build(t,
 			chq.NewQuery().
