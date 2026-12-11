@@ -1,0 +1,87 @@
+edition = "2024";
+
+package public.protocol.v1;
+
+import "buf/validate/validate.proto";
+import "google/protobuf/descriptor.proto";
+import option "google/protobuf/cpp_features.proto";
+
+option features.default_symbol_visibility = STRICT;
+option features.enforce_naming_style = STYLE2026;
+option features.(pb.cpp).string_type = STRING;
+option features.(pb.cpp).enum_name_uses_string_view = false;
+
+option go_package = "github.com/pug-sh/pug/internal/gen/proto/public/protocol/v1;protocolv1";
+
+// ProtocolService tells an SDK which SDK-facing packages this server serves
+// (docs/architecture/protocol.md). It never gets a v2: CheckCompatibility only
+// gains fields.
+service ProtocolService {
+  // CheckCompatibility says which SDK-facing packages this server's release
+  // has, at which minor, and whether this server serves each one. The answer
+  // is the same for every caller.
+  rpc CheckCompatibility(CheckCompatibilityRequest) returns (CheckCompatibilityResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+}
+
+// Sizes are the only rules: CheckCompatibility must never refuse a future SDK
+// for the shape of what it sends, or that SDK could never start.
+export message CheckCompatibilityRequest {
+  // The SDK, named as its repository: "sdk-go", "sdk-browser".
+  string sdk = 1 [(buf.validate.field).string.max_len = 64];
+  // Its release: "0.2.0".
+  string sdk_version = 2 [(buf.validate.field).string.max_len = 64];
+  // The packages the SDK's enabled operations call, each with the minor it
+  // was built against. An opt-in feature that is switched off is absent.
+  map<string, int32> required_minors = 3 [(buf.validate.field).map = {
+    max_pairs: 64
+    keys: {
+      string: {max_len: 128}
+    }
+  }];
+}
+
+export message CheckCompatibilityResponse {
+  repeated Package packages = 1;
+  // The pug release this server was built from: "0.0.72". Absent when built
+  // from source.
+  string server_version = 2;
+}
+
+export message Package {
+  // "sdk.events.v1".
+  string name = 1;
+  int32 minor = 2;
+  PackageStatus status = 3;
+  // Only on a deprecated package whose removal date is decided: the first
+  // day a pug release may stop serving it, as YYYY-MM-DD.
+  string sunset_date = 4;
+}
+
+export enum PackageStatus {
+  PACKAGE_STATUS_UNSPECIFIED = 0;
+  PACKAGE_STATUS_SERVED = 1;
+  PACKAGE_STATUS_DEPRECATED = 2;
+  PACKAGE_STATUS_DISABLED = 3;
+  PACKAGE_STATUS_REMOVED = 4;
+}
+
+// TableEntry is one package of the version table, which table.proto carries
+// as file options. cmd/protocol writes it from protocol.json.
+export message TableEntry {
+  string name = 1;
+  int32 minor = 2;
+  // SERVED, DEPRECATED or REMOVED. Disabled depends on a server's
+  // configuration, so the table never says it.
+  PackageStatus status = 3;
+  string sunset_date = 4;
+  // What a server needs to serve the package, when it serves it only if
+  // configured: "S3-compatible storage".
+  string configuration_requirement = 5;
+}
+
+extend google.protobuf.FileOptions {
+  // The version table: one option per package, in table.proto.
+  repeated TableEntry packages = 52001;
+}

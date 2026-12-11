@@ -1,0 +1,5 @@
+{"format": 1, "unserved": ["sdk.devices.v1"], "packages": {
+"sdk.events.v1": {"minor": 3, "status": "served", "internal": ["EventBatch"], "digest": "sha256:aa"},
+"sdk.recordings.v1": {"minor": 1, "status": "served", "configurable": "S3-compatible storage", "digest": "sha256:bb"},
+"shared.insights.v1": {"minor": 2, "status": "deprecated", "sunset": "2027-06-01", "digest": "sha256:cc"}
+}}

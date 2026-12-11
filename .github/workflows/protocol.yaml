@@ -1,0 +1,57 @@
+name: Protocol minors
+
+# Each SDK-facing package's minor counts from main (docs/architecture/protocol.md).
+# A stacked PR's base becomes main when the PR below it lands, without a push, so
+# the rest of CI doesn't rerun. This workflow recounts the minors against the new
+# base, or the PR could merge one raise short.
+on:
+  pull_request:
+    types: [edited]
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  GOMODCACHE: /home/runner/go/pkg/mod
+  GOCACHE: /home/runner/.cache/go-build
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  minors:
+    # An edit to the title or the description changes no base, so no minor.
+    if: github.event.changes.base != null
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # make protocol counts the minors from main, so it needs main's history.
+          fetch-depth: 0
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            /home/runner/go/pkg/mod
+            /home/runner/.cache/go-build
+          key: go-tools-${{ hashFiles('go.mod', 'go.sum') }}
+          restore-keys: go-tools-
+
+      - name: Check protocol minors
+        run: |
+          make protocol
+          paths=(proto/public/protocol/v1 protocol.json)
+          if [ -n "$(git status --porcelain -- "${paths[@]}")" ]; then
+            git status --porcelain -- "${paths[@]}"
+            git diff -- "${paths[@]}"
+            echo "::error::Generated protos or protocol minors are stale. Run: git fetch origin main && make rpc (merge main first if the PR conflicts)"
+            exit 1
+          fi
