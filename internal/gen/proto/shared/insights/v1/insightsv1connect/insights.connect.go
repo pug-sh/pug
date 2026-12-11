@@ -52,8 +52,9 @@ type InsightsServiceClient interface {
 	// Query runs a product-analytics insight over the project's events and returns
 	// the computed result. A single call covers every insight type, chosen by the
 	// InsightQuerySpec (its insight_type, events, breakdowns and filters, among
-	// others): trends, segmentation, funnel, retention, user flow (Sankey), top-K
-	// and map (a metric per country, returned as top_k rows keyed by ISO alpha-2).
+	// others): trends, segmentation, funnel, retention, user flow (Sankey), top-K,
+	// map (a metric per country, returned as top_k rows keyed by ISO alpha-2) and
+	// session stats.
 	// Map, user flow, top-K and session each carry their own sub-message
 	// (spec.map / spec.user_flow / spec.top_k / spec.session) and take no events or
 	// breakdowns; a map's country dimension is implicit, so spec.map may be empty.
@@ -66,6 +67,21 @@ type InsightsServiceClient interface {
 	// $crawler_company is absent for most search engines and SEO tools, and
 	// $crawler_verified is verified, failed (an IP outside the operator's published
 	// ranges) or unchecked (no ranges or no usable IP to check).
+	// Session stats (INSIGHT_TYPE_SESSION_STATS) returns several session metrics
+	// from one call, such as a site's traffic strip. Set spec.session.metrics to any
+	// of SESSION_METRIC_SESSIONS, SESSION_METRIC_AVG_DURATION,
+	// SESSION_METRIC_BOUNCE_RATE and SESSION_METRIC_AVG_EVENTS_PER_SESSION, each at
+	// most once, with spec.session.scope as for a single metric, and leave
+	// spec.session.metric, events and breakdowns unset. The answer is session_stats:
+	// one entry per metric, in the order asked. An entry's total is the metric over
+	// all of time_range, and its points give the metric per granularity bucket of
+	// session start, leaving out buckets with no session (choose a coarse
+	// granularity when only the totals matter). To compare with an earlier period,
+	// such as yesterday for today, also set comparison_time_range: it must end at or
+	// before time_range starts, be at most 4 days longer than it, and start within
+	// 370 days of it, and each entry then carries comparison_total, the metric over
+	// that period. A session counts in the period it started in, so one that started
+	// between the two periods counts in neither.
 	// Discover valid event kinds and property keys with the get_insights_filter_schema tool first.
 	Query(context.Context, *connect.Request[v1.QueryRequest]) (*connect.Response[v1.QueryResponse], error)
 	// SegmentUsers returns a paginated page of the distinct ids of the users who
@@ -161,8 +177,9 @@ type InsightsServiceHandler interface {
 	// Query runs a product-analytics insight over the project's events and returns
 	// the computed result. A single call covers every insight type, chosen by the
 	// InsightQuerySpec (its insight_type, events, breakdowns and filters, among
-	// others): trends, segmentation, funnel, retention, user flow (Sankey), top-K
-	// and map (a metric per country, returned as top_k rows keyed by ISO alpha-2).
+	// others): trends, segmentation, funnel, retention, user flow (Sankey), top-K,
+	// map (a metric per country, returned as top_k rows keyed by ISO alpha-2) and
+	// session stats.
 	// Map, user flow, top-K and session each carry their own sub-message
 	// (spec.map / spec.user_flow / spec.top_k / spec.session) and take no events or
 	// breakdowns; a map's country dimension is implicit, so spec.map may be empty.
@@ -175,6 +192,21 @@ type InsightsServiceHandler interface {
 	// $crawler_company is absent for most search engines and SEO tools, and
 	// $crawler_verified is verified, failed (an IP outside the operator's published
 	// ranges) or unchecked (no ranges or no usable IP to check).
+	// Session stats (INSIGHT_TYPE_SESSION_STATS) returns several session metrics
+	// from one call, such as a site's traffic strip. Set spec.session.metrics to any
+	// of SESSION_METRIC_SESSIONS, SESSION_METRIC_AVG_DURATION,
+	// SESSION_METRIC_BOUNCE_RATE and SESSION_METRIC_AVG_EVENTS_PER_SESSION, each at
+	// most once, with spec.session.scope as for a single metric, and leave
+	// spec.session.metric, events and breakdowns unset. The answer is session_stats:
+	// one entry per metric, in the order asked. An entry's total is the metric over
+	// all of time_range, and its points give the metric per granularity bucket of
+	// session start, leaving out buckets with no session (choose a coarse
+	// granularity when only the totals matter). To compare with an earlier period,
+	// such as yesterday for today, also set comparison_time_range: it must end at or
+	// before time_range starts, be at most 4 days longer than it, and start within
+	// 370 days of it, and each entry then carries comparison_total, the metric over
+	// that period. A session counts in the period it started in, so one that started
+	// between the two periods counts in neither.
 	// Discover valid event kinds and property keys with the get_insights_filter_schema tool first.
 	Query(context.Context, *connect.Request[v1.QueryRequest]) (*connect.Response[v1.QueryResponse], error)
 	// SegmentUsers returns a paginated page of the distinct ids of the users who

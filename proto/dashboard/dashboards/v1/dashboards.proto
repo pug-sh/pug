@@ -101,7 +101,17 @@ enum ComparePeriod {
 }
 
 message InsightTileContent {
-  shared.insights.v1.InsightQuerySpec spec = 1 [(buf.validate.field).required = true];
+  // A tile draws one metric, and the renderer has no session_stats path. A stored
+  // session stats spec would also break on an older server, which reads spec JSON
+  // without the enum value and leaves insight_type unset.
+  shared.insights.v1.InsightQuerySpec spec = 1 [
+    (buf.validate.field).required = true,
+    (buf.validate.field).cel = {
+      id: "insight_tile.no_session_stats"
+      message: "a dashboard tile can't show session stats; use one session metric with trends or segmentation"
+      expression: "this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_SESSION_STATS"
+    }
+  ];
 }
 
 message MarkdownTileContent {

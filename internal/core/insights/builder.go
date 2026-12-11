@@ -691,11 +691,9 @@ func buildSessionRowsCTE(req *insightsv1.QueryRequest, projectID string) (*chq.Q
 		return nil, errors.New("session is required")
 	}
 
-	topLevelFilterCond, err := buildTopLevelFilterCondition(spec.GetFilterGroups(), spec.GetFilterGroupsOperator(), projectID, "")
-	if err != nil {
-		return nil, err
-	}
-	scopeCond, err := buildSessionScopeCondition(session, projectID, "")
+	from := req.GetTimeRange().GetFrom().AsTime()
+	to := req.GetTimeRange().GetTo().AsTime()
+	q, err := sessionRowsQuery(spec, projectID, from, to, sessionStartedIn(from, to))
 	if err != nil {
 		return nil, err
 	}
@@ -704,10 +702,26 @@ func buildSessionRowsCTE(req *insightsv1.QueryRequest, projectID string) (*chq.Q
 	if session.GetMetric() == insightsv1.SessionMetric_SESSION_METRIC_EXIT {
 		attrFn = "argMax"
 	}
+	for j, bd := range spec.GetBreakdowns() {
+		q.Select(fmt.Sprintf("%s(%s, occur_time) AS breakdown_%d", attrFn, chq.PropertyExpr(bd.GetProperty()), j))
+	}
+	return q, nil
+}
 
-	from := req.GetTimeRange().GetFrom().AsTime()
-	to := req.GetTimeRange().GetTo().AsTime()
-	started := chq.And(chq.Gte("start_time", from), chq.Lt("start_time", to))
+// sessionRowsQuery reads the events in [readFrom, readTo) widened by
+// sessionWindowMargin each side, groups them into one row per session (start,
+// end, event count) and keeps the sessions whose start satisfies started.
+// Filters, scope and the bot rule apply as buildSessionRowsCTE describes.
+func sessionRowsQuery(spec *insightsv1.InsightQuerySpec, projectID string, readFrom, readTo time.Time, started chq.Condition) (*chq.Query, error) {
+	topLevelFilterCond, err := buildTopLevelFilterCondition(spec.GetFilterGroups(), spec.GetFilterGroupsOperator(), projectID, "")
+	if err != nil {
+		return nil, err
+	}
+	scopeCond, err := buildSessionScopeCondition(spec.GetSession(), projectID, "")
+	if err != nil {
+		return nil, err
+	}
+
 	q := chq.NewQuery().
 		Select(
 			"session_id",
@@ -718,19 +732,20 @@ func buildSessionRowsCTE(req *insightsv1.QueryRequest, projectID string) (*chq.Q
 		From("events").
 		Where(
 			chq.Eq("project_id", projectID),
-			chq.Gte("occur_time", from.Add(-sessionWindowMargin)),
-			chq.Lt("occur_time", to.Add(sessionWindowMargin)),
+			chq.Gte("occur_time", readFrom.Add(-sessionWindowMargin)),
+			chq.Lt("occur_time", readTo.Add(sessionWindowMargin)),
 			topLevelFilterCond,
 			scopeCond,
 		).
 		GroupBy("session_id").
 		HavingExpr(started.SQL(), started.Args()...)
 	botSessionHaving(q, excludeBots(spec))
-
-	for j, bd := range spec.GetBreakdowns() {
-		q.Select(fmt.Sprintf("%s(%s, occur_time) AS breakdown_%d", attrFn, chq.PropertyExpr(bd.GetProperty()), j))
-	}
 	return q, nil
+}
+
+// sessionStartedIn holds for a session that started in [from, to).
+func sessionStartedIn(from, to time.Time) chq.Condition {
+	return chq.And(chq.Gte("start_time", from), chq.Lt("start_time", to))
 }
 
 func buildSessionScopeCondition(session *insightsv1.SessionQuery, projectID, alias string) (chq.Condition, error) {
