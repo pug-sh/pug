@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 
 	"google.golang.org/protobuf/proto"
@@ -46,10 +47,11 @@ func (q TopKQuery) Dimension() insightsv1.TopKQuery_Dimension { return q.dimensi
 // instead; this builder stays a pure raw-events builder like BuildTrendsQuery.
 // Each shape documents its own structure and $others handling.
 //
-// The top_vals sort key is numeric (Float64 aggExpr) with a String dim_value
-// tie-break, never DateTime64/UUID; that sidesteps the mixed-type
-// __topKFilter dynamic-filtering issue, so DisableTopKDynamicFiltering is not
-// needed. TestBuildTopKQuery_PropertyPromoted pins the numeric inner ORDER BY.
+// Every sort here is on a Float64 metric with a String tie-break, never
+// DateTime64/UUID. The omit-$others fast paths are the ones with ORDER BY ...
+// LIMIT, and that key sidesteps the mixed-type __topKFilter dynamic-filtering
+// issue, so DisableTopKDynamicFiltering is not needed.
+// TestBuildTopKQuery_PropertyPromoted pins the numeric ranking order.
 func BuildTopKQuery(req *insightsv1.QueryRequest, projectID string) (TopKQuery, error) {
 	tk := req.GetSpec().GetTopK()
 	if tk == nil {
@@ -89,11 +91,10 @@ func BuildTopKQuery(req *insightsv1.QueryRequest, projectID string) (TopKQuery, 
 	}, nil
 }
 
-// topKBaseConditions returns the WHERE conditions shared by the top_vals CTE
-// and the outer aggregation: project/time window, optional event scope, and
-// top-level filter groups (including profile-source filters, which compile to
-// a distinct_id IN (ids union external_ids union aliases) subquery valid in
-// any events WHERE).
+// topKBaseConditions returns the WHERE conditions of the events scan:
+// project/time window, optional event scope, and top-level filter groups
+// (including profile-source filters, which compile to a distinct_id IN (ids
+// union external_ids union aliases) subquery valid in any events WHERE).
 func topKBaseConditions(req *insightsv1.QueryRequest, projectID, alias string) ([]chq.Condition, error) {
 	spec := req.GetSpec()
 	tk := spec.GetTopK()
@@ -132,20 +133,24 @@ func topKBaseConditions(req *insightsv1.QueryRequest, projectID, alias string) (
 	return conds, nil
 }
 
-// buildTopKEvents builds the PROPERTY / EVENT_KIND shape: a single GROUP BY
-// over events, ranked in the top_vals CTE, re-aggregated with the dimension
-// collapsed to $others outside the top K.
+// buildTopKEvents builds the PROPERTY / EVENT_KIND shape as a single pass over
+// events, the technique buildTopKUsers uses:
 //
-// This shape is deliberately two-pass (top_vals CTE scans events, then the outer
-// query scans them again), the opposite choice from buildTopKUsers' single-pass
-// row_number ranking. The asymmetry is intentional: there is no join or
-// latest_profiles aggregation to repeat here, so the second scan is just a scan,
-// and re-scanning yields an exact UNIQUE_USERS for $others "for free" (a true
-// uniq over the bucket's events) without threading uniqState/uniqMerge partials
-// through a ranked CTE. buildTopKUsers cannot afford a second pass because its
-// scan drags a join + profile aggregation, so it pays the partial-state plumbing
-// instead. If the raw event scan ever dominates here, revisit with the
-// single-pass technique (and add uniqState partials for exact UNIQUE_USERS).
+//	per_value: events grouped by the dimension value, emitting re-mergeable
+//	           partial aggregates (topKMetricPartsFor)
+//	ranked:    row_number() over per_value by the per-value metric value,
+//	           ties broken on the value itself, ascending
+//	outer:     rank-split into top-K rows vs the $others bucket, re-merging
+//	           the partials
+//
+// Events are read once. Ranking in a CTE and then aggregating events again
+// to split off $others would read the window twice, since ClickHouse inlines
+// a CTE where it is used; the ranking here sorts one row per distinct value
+// instead. The partials make every metric's $others exact, UNIQUE_USERS and
+// PER_USER_AVG included: they carry a uniqState per value, and merging the
+// bucket's states counts a user active under two of its values once.
+// TestBuildTopKQuery_EventsScanOnce pins the single scan;
+// TestIntegrationTopKMetrics pins each metric's rows and $others.
 //
 // Empty-string dimension values participate as a real row (consistent with
 // breakdown behavior; for "top referrers" the empty/direct bucket is usually
@@ -168,23 +173,20 @@ func buildTopKEvents(req *insightsv1.QueryRequest, projectID string, limit int) 
 		return nil, fmt.Errorf("unsupported dimension %s", tk.GetDimension())
 	}
 
-	aggExpr, err := aggregationExpr(topKMetric(tk), tk.GetMetricProperty())
-	if err != nil {
-		return nil, err
-	}
-
-	// The top_vals CTE and the outer re-aggregation scan the same window-pruned
-	// events filter, so they share one condition set.
 	conds, err := topKBaseConditions(req, projectID, "")
 	if err != nil {
 		return nil, err
 	}
 
 	// Omit-$others fast path: a single aggregation with LIMIT is the natural
-	// "top K, no overflow", so the two-pass top_vals CTE is skipped entirely;
-	// there is no tail to re-aggregate. is_others stays projected (always 0) so
-	// the executor scan and the TopKRow contract are unchanged.
+	// "top K, no overflow"; there is no tail to merge, so no partials are kept.
+	// is_others stays projected (always 0) so the executor scan and the TopKRow
+	// contract are unchanged.
 	if tk.GetOmitOthers() {
+		aggExpr, err := aggregationExpr(topKMetric(tk), tk.GetMetricProperty())
+		if err != nil {
+			return nil, err
+		}
 		return chq.NewQuery().
 			Select(
 				dimExpr+" AS dim_value",
@@ -198,26 +200,41 @@ func buildTopKEvents(req *insightsv1.QueryRequest, projectID string, limit int) 
 			Limit(int64(limit)), nil
 	}
 
-	topVals := chq.NewQuery().
-		Select(dimExpr+" AS dim_value").
-		From("events").
-		Where(conds...).
-		GroupBy("dim_value").
-		// Tie-break on dim_value ASC so the top-N is deterministic and matches
-		// the breakdown bucketing convention (total DESC, value ASC).
-		OrderBy(aggExpr+" DESC", "dim_value ASC").
-		Limit(int64(limit))
+	metric, err := topKMetricPartsFor(tk, "")
+	if err != nil {
+		return nil, err
+	}
+	perValueCols := make([]string, len(metric.partials)+1)
+	perValueCols[0] = dimExpr + " AS dim_key"
+	rankedCols := make([]string, len(metric.partials)+1)
+	rankedCols[0] = "dim_key"
+	for i, p := range metric.partials {
+		perValueCols[i+1] = p.expr + " AS " + p.col
+		rankedCols[i+1] = p.col
+	}
 
-	inTopVals := fmt.Sprintf("%s IN (SELECT dim_value FROM top_vals)", dimExpr)
-	return chq.NewQuery().
-		With("top_vals", topVals).
-		Select(
-			fmt.Sprintf("if(%s, %s, '%s') AS dim_value", inTopVals, dimExpr, topKOthersValue),
-			fmt.Sprintf("if(%s, 0, 1) AS is_others", inTopVals),
-			aggExpr+" AS value",
-		).
+	perValue := chq.NewQuery().
+		Select(perValueCols...).
 		From("events").
 		Where(conds...).
+		GroupBy("dim_key")
+
+	// Ties break on the value ascending, so the top-N is deterministic and
+	// matches the breakdown bucketing convention (total DESC, value ASC).
+	ranked := chq.NewQuery().
+		Select(append(
+			rankedCols,
+			"row_number() OVER (ORDER BY "+metric.rankExpr+" DESC, dim_key ASC) AS rn",
+		)...).
+		From("per_value")
+
+	return chq.NewQuery().
+		With("per_value", perValue).
+		With("ranked", ranked).
+		SelectExpr(fmt.Sprintf("if(rn <= ?, dim_key, '%s') AS dim_value", topKOthersValue), int64(limit)).
+		SelectExpr("if(rn <= ?, 0, 1) AS is_others", int64(limit)).
+		Select(metric.mergeExpr+" AS value").
+		From("ranked").
 		GroupBy("dim_value", "is_others").
 		OrderBy("is_others ASC", "value DESC", "dim_value ASC"), nil
 }
@@ -228,14 +245,14 @@ func buildTopKEvents(req *insightsv1.QueryRequest, projectID string, limit int) 
 //	          canonical user key, emitting re-mergeable partial aggregates
 //	ranked:   row_number() over per_user by the per-user metric value
 //	outer:    rank-split into top-K rows vs the $others bucket, re-merging the
-//	          partials (exact for every supported metric; see topKUserMetric)
+//	          partials (exact for every supported metric; see topKMetricParts)
 //
-// Unlike the two-pass top_vals shape, nothing here is referenced twice:
-// ClickHouse inlines a CTE per reference, so a top_vals CTE over the joined
-// scan would re-execute the events scan, the latest_profiles aggregation, and
-// the join hash-table build. The ranking sort costs O(users log users) over
-// already-aggregated rows (far cheaper than a second scan+join) and spills
-// past insightsSpillThresholdBytes. TestBuildTopKQuery_UserDimension pins the
+// Nothing here is referenced twice: ClickHouse inlines a CTE per reference,
+// so a CTE referenced again over the joined scan would re-execute the events
+// scan, the latest_profiles aggregation, and the join hash-table build. The
+// ranking sort costs O(users log users) over already-aggregated rows (far
+// cheaper than a second scan+join) and spills past
+// insightsSpillThresholdBytes. TestBuildTopKQuery_UserDimension pins the
 // single-reference shape (one events scan, one profiles read, one join) so a
 // regression to a twice-referenced CTE is caught.
 //
@@ -246,7 +263,14 @@ func buildTopKEvents(req *insightsv1.QueryRequest, projectID string, limit int) 
 func buildTopKUsers(req *insightsv1.QueryRequest, projectID string, limit int) (*chq.Query, error) {
 	tk := req.GetSpec().GetTopK()
 
-	metric, err := topKUserMetricExprs(tk)
+	// UNIQUE_USERS and PER_USER_AVG are rejected by proto CEL at the RPC
+	// boundary (each USER group is a single user, so they are degenerate); the
+	// error here is defensive for direct callers.
+	if m := topKMetric(tk); m == insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS ||
+		m == insightsv1.AggregationType_AGGREGATION_TYPE_PER_USER_AVG {
+		return nil, fmt.Errorf("unsupported metric %s for USER dimension", m)
+	}
+	metric, err := topKMetricPartsFor(tk, "e")
 	if err != nil {
 		return nil, err
 	}
@@ -318,70 +342,97 @@ func topKMetric(tk *insightsv1.TopKQuery) insightsv1.AggregationType {
 	return insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL
 }
 
-// topKPartial is one re-mergeable per-user aggregate: its expression and the
+// topKPartial is one re-mergeable per-group aggregate: its expression and the
 // column alias it is projected as. Pairing expr+col in a single struct makes the
-// per_user-projection and ranked-carry-through slices share one source, so a
+// grouping projection and ranked-carry-through slices share one source, so a
 // *length* mismatch between them can no longer arise. It does not (and cannot,
 // for string-built SQL) guarantee that a metric's rankExpr/mergeExpr reference
 // only the cols declared here; that coupling stays prose- and test-enforced.
 type topKPartial struct {
-	expr string // aggregate projection in per_user, e.g. "sum(...)"
+	expr string // aggregate projection in the grouping CTE, e.g. "sum(...)"
 	col  string // the alias it is projected AS, carried through the ranked CTE
 }
 
-// topKUserMetric holds the SQL pieces of a USER-dimension metric in
-// re-mergeable form, so the single-pass query can rank users by their final
-// value and still compute the $others bucket exactly from per-user partials:
+// topKMetricParts holds a top K metric in re-mergeable form, so a single pass
+// can rank groups (dimension values or users) by their final value and still
+// compute the $others bucket exactly from the groups' partials:
 //
-//   - partials: the per-user aggregate projections (expr + carried column);
-//     each becomes "expr AS col" in per_user and "col" in the ranked CTE
-//   - rankExpr: the per-user metric value (over partials) used for ranking;
+//   - partials: the per-group aggregate projections (expr + carried column);
+//     each becomes "expr AS col" in the grouping CTE and "col" in the ranked CTE
+//   - rankExpr: the per-group metric value (over partials) used for ranking;
 //     identical in semantics to aggregationExpr's per-group value, including
 //     the collapse of all-NULL groups to 0
-//   - mergeExpr: the metric over a *group* of users (over the same partials).
-//     For a top row the group is one user and mergeExpr reduces to rankExpr;
-//     for $others it is the exact metric over the bucket's raw events: sums
-//     add, AVG re-divides summed numerator/denominator, MIN/MAX re-minimize
-//     (NULL partials skipped by min/max, matching raw NULL-skipping)
-type topKUserMetric struct {
+//   - mergeExpr: the metric over a *set* of groups (over the same partials).
+//     For a top row the set is one group and mergeExpr reduces to rankExpr;
+//     for $others it is the exact metric over the bucket's raw events: counts
+//     and sums add, AVG re-divides summed numerator/denominator, MIN/MAX
+//     re-minimize (NULL partials skipped by min/max, matching raw
+//     NULL-skipping), and uniqMerge unions the groups' uniq states, so a user
+//     in two groups counts once
+type topKMetricParts struct {
 	partials  []topKPartial
 	rankExpr  string
 	mergeExpr string
 }
 
-// topKUserMetricExprs builds the topKUserMetric for the request's metric.
-//
-// UNIQUE_USERS and PER_USER_AVG are rejected by proto CEL at the RPC boundary
-// (each USER group is a single user, so they are degenerate); the error here is
-// defensive for direct callers.
-func topKUserMetricExprs(tk *insightsv1.TopKQuery) (topKUserMetric, error) {
+// topKMetricPartsFor builds the topKMetricParts for the request's metric,
+// reading the events columns under alias ("" for none). Ranking reads a uniq
+// state with finalizeAggregation, a plain function of the row; only the outer
+// aggregation merges states.
+func topKMetricPartsFor(tk *insightsv1.TopKQuery, alias string) (topKMetricParts, error) {
+	prefix := ""
+	if alias != "" {
+		prefix = alias + "."
+	}
 	metric := topKMetric(tk)
-	if metric == insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL {
-		return topKUserMetric{
+
+	// SUM, AVG, MIN and MAX aggregate metric_property read as a number.
+	var num string
+	if slices.Contains([]insightsv1.AggregationType{
+		insightsv1.AggregationType_AGGREGATION_TYPE_SUM,
+		insightsv1.AggregationType_AGGREGATION_TYPE_AVG,
+		insightsv1.AggregationType_AGGREGATION_TYPE_MIN,
+		insightsv1.AggregationType_AGGREGATION_TYPE_MAX,
+	}, metric) {
+		if tk.GetMetricProperty() == "" {
+			return topKMetricParts{}, fmt.Errorf("metric_property is required for %s", metric)
+		}
+		num = "toFloat64OrNull(" + chq.PropertyExprAliased(tk.GetMetricProperty(), alias) + ")"
+	}
+
+	switch metric {
+	case insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL:
+		return topKMetricParts{
 			partials:  []topKPartial{{expr: "count(*)", col: "cnt"}},
 			rankExpr:  "toFloat64(cnt)",
 			mergeExpr: "toFloat64(sum(cnt))",
 		}, nil
-	}
-
-	if tk.GetMetricProperty() == "" {
-		return topKUserMetric{}, fmt.Errorf("metric_property is required for %s", metric)
-	}
-	num := "toFloat64OrNull(" + chq.PropertyExprAliased(tk.GetMetricProperty(), "e") + ")"
-
-	// A metric with no per-user shape is rejected, not defaulted.
-	//exhaustive:ignore
-	switch metric {
+	case insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS:
+		return topKMetricParts{
+			partials:  []topKPartial{{expr: "uniqState(" + prefix + "distinct_id)", col: "users_state"}},
+			rankExpr:  "toFloat64(finalizeAggregation(users_state))",
+			mergeExpr: "toFloat64(uniqMerge(users_state))",
+		}, nil
+	case insightsv1.AggregationType_AGGREGATION_TYPE_PER_USER_AVG:
+		return topKMetricParts{
+			partials: []topKPartial{
+				{expr: "count(*)", col: "cnt"},
+				{expr: "uniqState(" + prefix + "distinct_id)", col: "users_state"},
+			},
+			rankExpr:  "if(finalizeAggregation(users_state) = 0, 0, toFloat64(cnt) / toFloat64(finalizeAggregation(users_state)))",
+			mergeExpr: "if(uniqMerge(users_state) = 0, 0, toFloat64(sum(cnt)) / toFloat64(uniqMerge(users_state)))",
+		}, nil
 	case insightsv1.AggregationType_AGGREGATION_TYPE_SUM:
-		return topKUserMetric{
+		return topKMetricParts{
 			partials:  []topKPartial{{expr: "sum(" + num + ")", col: "sum_num"}},
 			rankExpr:  "ifNull(sum_num, 0)",
 			mergeExpr: "ifNull(sum(sum_num), 0)",
 		}, nil
 	case insightsv1.AggregationType_AGGREGATION_TYPE_AVG:
-		// avg is not re-mergeable from per-user avgs (users contribute different
-		// event counts), so carry numerator + non-NULL denominator separately.
-		return topKUserMetric{
+		// avg is not re-mergeable from per-group avgs (groups contribute
+		// different event counts), so carry numerator + non-NULL denominator
+		// separately.
+		return topKMetricParts{
 			partials: []topKPartial{
 				{expr: "sum(" + num + ")", col: "sum_num"},
 				{expr: "count(" + num + ")", col: "cnt_num"},
@@ -390,19 +441,19 @@ func topKUserMetricExprs(tk *insightsv1.TopKQuery) (topKUserMetric, error) {
 			mergeExpr: "if(sum(cnt_num) = 0, 0, sum(sum_num) / sum(cnt_num))",
 		}, nil
 	case insightsv1.AggregationType_AGGREGATION_TYPE_MIN:
-		return topKUserMetric{
+		return topKMetricParts{
 			partials:  []topKPartial{{expr: "min(" + num + ")", col: "min_num"}},
 			rankExpr:  "ifNull(min_num, 0)",
 			mergeExpr: "ifNull(min(min_num), 0)",
 		}, nil
 	case insightsv1.AggregationType_AGGREGATION_TYPE_MAX:
-		return topKUserMetric{
+		return topKMetricParts{
 			partials:  []topKPartial{{expr: "max(" + num + ")", col: "max_num"}},
 			rankExpr:  "ifNull(max_num, 0)",
 			mergeExpr: "ifNull(max(max_num), 0)",
 		}, nil
 	default:
-		return topKUserMetric{}, fmt.Errorf("unsupported metric %s for USER dimension", metric)
+		return topKMetricParts{}, fmt.Errorf("unsupported metric %s", metric)
 	}
 }
 

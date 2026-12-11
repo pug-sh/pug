@@ -14,44 +14,34 @@ import (
 // profilePropertyNamePattern mirrors the regex on common.v1.PropertyFilter.property
 // and common.v1.GetPropertyValuesRequest.property_key. Kept in lockstep with the
 // proto definitions so direct callers bypassing the RPC interceptor get the same
-// validation as RPC callers — the SAFETY contract on profilePropertyPath relies
+// validation as RPC callers. The SAFETY contract on profilePropertyPath relies
 // on this exact pattern (no backticks, no whitespace, no empty segments).
 var profilePropertyNamePattern = regexp.MustCompile(`^\$?[a-zA-Z0-9_-]+(\.[a-zA-Z0-9_-]+)*$`)
 
-// PropertyExpr returns the ClickHouse string expression to resolve an event property.
-// Auto-property keys ($prefix) delegate to AutoPropertyProjectionFor; other keys
-// read auto_properties first and fall back to custom_properties only when
-// auto's String representation is genuinely empty (i.e. the auto Variant is an
-// empty String slot, OR auto is fully absent). Non-empty stringifications of
-// typed auto slots (e.g. Int64 0 → '0', Bool false → 'false') BLOCK the
-// fallthrough — custom is not consulted in that case. Both maps' values are
-// coerced to string for unified operator handling (custom_properties stores
-// Variant — CAST(v AS Nullable(String)) collapses any active variant type to
-// its string representation; auto_properties uses the same Variant shape and
-// cast. Numeric operators downstream re-parse via toFloat64OrNull).
+// PropertyExpr returns the ClickHouse string expression that reads an event
+// property. A key starting with $ is an auto property: AutoPropertyProjectionFor
+// reads its promoted column or the auto_properties map. Any other key reads
+// custom_properties alone:
 //
-// CAST to Nullable(String) is used (not toString) because toString(NULL Variant)
-// produces the display string "ᴺᵁᴸᴸ" rather than NULL or ""; the Nullable cast
-// correctly preserves NULL for absent keys so IS_SET / IS_NOT_SET work correctly
-// via the existing prop != "" / prop = "" checks.
+//	ifNull(CAST(custom_properties['name'] AS Nullable(String)), '')
 //
-// Empty-value behavior is unified. Using a code block here so gofmt does not
-// rewrite the paired single quotes in the prose into curly quotes:
+// Reading one map is exact because every stored event keeps its $ keys in
+// auto_properties (or their promoted columns) and every other key in
+// custom_properties. The Event
+// message's two key rules, event.auto_properties_dollar_prefix and
+// event.custom_properties_no_dollar_prefix, are checked by BatchCreate on each
+// event and again by the events worker on the whole enriched batch, so a key
+// the server adds to the wrong map fails the batch instead of reaching
+// ClickHouse. The demo and seed writers insert without that check; a test in
+// internal/app/seed/clickhouse runs the events they generate through the same
+// rules.
 //
-//	IS_SET (prop != '') returns false in all of these:
-//	  - Property absent from both maps.
-//	  - Auto value is an empty String variant (nullIf collapses '' to NULL,
-//	    falls through to custom). Non-string auto variants project to a
-//	    non-empty string ('0', 'false', etc.) and BLOCK the fallthrough —
-//	    custom is not consulted in that case.
-//	  - Custom Variant String value is '' (CAST surfaces '' through the
-//	    coalesce). NB: empty-string custom values are indistinguishable from
-//	    absent-key here.
-//
-//	The trailing `, ''` sentinel in the coalesce is load-bearing: it converts
-//	the fully-absent case into '' so all downstream string operators
-//	(=, LIKE, IN, IS_SET) see a non-NULL projection. Removing it would break
-//	IS_SET semantics.
+// The CAST to Nullable(String) gives any Variant type its string form (numeric
+// operators re-parse it with toFloat64OrNull) and keeps an absent key NULL,
+// where toString would render a display placeholder. ifNull then reads an
+// absent key as the empty string, so the string operators, IS_SET and
+// IS_NOT_SET included, never see NULL. An absent key and an empty string value
+// read the same.
 //
 // SAFETY: The name is interpolated directly into SQL (not parameterized) because ClickHouse
 // map key access requires it. Callers MUST ensure name is validated before calling this function.
@@ -72,45 +62,30 @@ func propertyExpr(name, alias string) string {
 	if strings.HasPrefix(name, "$") {
 		return AutoPropertyProjectionFor(name, alias).StringSQL
 	}
-	prefix := ""
-	if alias != "" {
-		prefix = alias + "."
-	}
-	return fmt.Sprintf("coalesce(nullIf(CAST(%sauto_properties['%s'] AS Nullable(String)), ''), CAST(%scustom_properties['%s'] AS Nullable(String)), '')", prefix, name, prefix, name)
+	return fmt.Sprintf("ifNull(CAST(%scustom_properties['%s'] AS Nullable(String)), '')", tablePrefix(alias), name)
 }
 
 // propertyNumericExpr returns a Nullable(Float64) expression for numeric event
-// property operators. Auto-property keys delegate to AutoPropertyProjectionFor;
-// custom keys use Int64/Float64 Variant slots with string re-parsing fallback.
+// property operators. Auto-property keys delegate to AutoPropertyProjectionFor.
+// Any other key reads custom_properties alone, for the reason PropertyExpr
+// gives: the Float64 or Int64 Variant slot when the value is a number, else
+// its string form re-parsed.
 func propertyNumericExpr(name, alias string) string {
 	if proj := AutoPropertyProjectionFor(name, alias); proj.NumericSQL != "" {
 		return proj.NumericSQL
 	}
-
-	prefix := ""
-	if alias != "" {
-		prefix = alias + "."
-	}
-
-	autoString := fmt.Sprintf("CAST(%sauto_properties['%s'] AS Nullable(String))", prefix, name)
-	customString := fmt.Sprintf("CAST(%scustom_properties['%s'] AS Nullable(String))", prefix, name)
-	autoNumeric := fmt.Sprintf(
-		"coalesce(CAST(variantElement(%sauto_properties['%s'], 'Float64') AS Nullable(Float64)), CAST(variantElement(%sauto_properties['%s'], 'Int64') AS Nullable(Float64)), toFloat64OrNull(%s))",
-		prefix, name, prefix, name, autoString,
+	prefix := tablePrefix(alias)
+	return fmt.Sprintf(
+		"coalesce(CAST(variantElement(%scustom_properties['%s'], 'Float64') AS Nullable(Float64)), CAST(variantElement(%scustom_properties['%s'], 'Int64') AS Nullable(Float64)), toFloat64OrNull(CAST(%scustom_properties['%s'] AS Nullable(String))))",
+		prefix, name, prefix, name, prefix, name,
 	)
-	customNumeric := fmt.Sprintf(
-		"coalesce(CAST(variantElement(%scustom_properties['%s'], 'Float64') AS Nullable(Float64)), CAST(variantElement(%scustom_properties['%s'], 'Int64') AS Nullable(Float64)), toFloat64OrNull(%s))",
-		prefix, name, prefix, name, customString,
-	)
-
-	return fmt.Sprintf("if(nullIf(%s, '') IS NOT NULL, %s, %s)", autoString, autoNumeric, customNumeric)
 }
 
 // ValidateProfilePropertyName rejects names that would produce malformed or
 // unsafe SQL when interpolated into profilePropertyPath. Mirrors the regex on
 // common.v1.PropertyFilter.property byte-for-byte so direct callers (workers,
 // scripts) bypassing the proto interceptor get the same defense the RPC layer
-// provides — the SAFETY contract on profilePropertyPath depends on this
+// provides. The SAFETY contract on profilePropertyPath depends on this
 // equivalence holding.
 func ValidateProfilePropertyName(name string) error {
 	if name == "" {
@@ -123,7 +98,7 @@ func ValidateProfilePropertyName(name string) error {
 }
 
 // profilePropertyPath splits `name` on `.` and joins with backtick-quoted
-// segments under `properties.` (e.g. "address.city" → properties.`address`.`city`).
+// segments under `properties.` (e.g. "address.city" becomes properties.`address`.`city`).
 //
 // Backticks are required because the proto pattern permits characters ($, -)
 // that CH's bare-identifier parser rejects or misinterprets ('-' as subtraction).
@@ -155,13 +130,13 @@ func ProfilePropertyExpr(name string) string {
 
 // ProfilePropertyNumericExpr returns the Nullable(Float64) projection of a
 // profile property for numeric operators. JSON typed subcolumns (.:Float64,
-// .:Int64, .:String) are strict — they return the value only if the path is
+// .:Int64, .:String) are strict: they return the value only if the path is
 // stored as exactly that type, NULL otherwise.
 //
 // The coalesce ladder mirrors propertyNumericExpr's leniency for events:
 // Float64 storage wins, then Int64 cast up to Float64, then a final re-parse of
 // String-stored numerics (for clients that stringify numbers like
-// {"ltv": "1234"}). The strict typed projections intentionally exclude Bool —
+// {"ltv": "1234"}). The strict typed projections intentionally exclude Bool:
 // a property stored as true/false is not meaningfully comparable to a numeric
 // threshold, and CH's direct CAST(JSON AS Float64) would coerce Bool to 1/0
 // with surprising filter results.
@@ -303,7 +278,7 @@ func isNumericOperator(op commonv1.FilterOperator) bool {
 // string (coalesced) condition builders based on the operator class. Callers
 // pre-compute both projections; adding a new FilterOperator only requires
 // updating isNumericOperator and this switch (or operatorCondition for string
-// operators) — not every per-source caller.
+// operators), not every per-source caller.
 func routeOperator(f *commonv1.PropertyFilter, stringExpr, numericExpr string) (Condition, error) {
 	switch f.GetOperator() {
 	case commonv1.FilterOperator_FILTER_OPERATOR_LTE,
@@ -333,7 +308,7 @@ func routeOperator(f *commonv1.PropertyFilter, stringExpr, numericExpr string) (
 // The alias only prefixes the outer distinct_id reference; subquery columns reference
 // profiles/profile_aliases tables directly and are unaffected by the alias.
 //
-// The IN set is the full identity set of every matching profile — id,
+// The IN set is the full identity set of every matching profile: id,
 // external_id, and alias ids. It restates profiles.IdentityUnionCTE's id
 // sources rather than referencing it: a Condition is a self-contained fragment
 // with no CTE to register against, and the property predicate filters profiles

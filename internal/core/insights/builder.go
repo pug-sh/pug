@@ -1534,13 +1534,13 @@ func aggregationType(req *insightsv1.QueryRequest) insightsv1.AggregationType {
 // property with any numeric aggregation (SUM/AVG/MIN/MAX) produces valid SQL that silently
 // returns 0 rather than erroring. For SUM the generated expression is:
 //
-//	ifNull(sum(toFloat64OrNull(ifNull(nullIf(auto_properties[EMPTY], EMPTY), custom_properties[EMPTY]))), 0)
+//	ifNull(sum(toFloat64OrNull(ifNull(CAST(custom_properties[EMPTY] AS Nullable(String)), EMPTY))), 0)
 //
-// where EMPTY is the SQL empty-string literal (two single-quotes). For an empty property name:
-// auto_properties[EMPTY] returns empty string, nullIf maps empty to NULL, ifNull falls back to
-// custom_properties[EMPTY] (also empty), toFloat64OrNull(empty) returns NULL, so the sum is NULL
-// and the outer ifNull makes it 0. AVG/MIN/MAX use the same ifNull(agg(...), 0) wrapper. Pre-validate
-// or accept the silent-zero behavior.
+// where EMPTY is the SQL empty-string literal (two single-quotes). For an empty property name,
+// custom_properties[EMPTY] is absent, so the CAST is NULL and ifNull turns it into the empty
+// string; toFloat64OrNull of that is NULL, so the sum is NULL and the outer ifNull makes it 0.
+// AVG/MIN/MAX use the same ifNull(agg(...), 0) wrapper. Pre-validate or accept the silent-zero
+// behavior.
 //
 // The ifNull(..., 0) wrapper is also load-bearing for non-numeric data: if all property values
 // fail toFloat64OrNull (e.g. strings), every aggregate, sum included, returns NULL, and the

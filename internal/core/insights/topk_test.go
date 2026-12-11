@@ -25,8 +25,8 @@ func topKRequest(tk *insightsv1.TopKQuery) *insightsv1.QueryRequest {
 }
 
 // TestBuildTopKQuery_PropertyPromoted verifies the PROPERTY-dimension shape for
-// a promoted auto property: top_vals CTE, $others collapse keyed on is_others,
-// query cache, and the default limit of 10.
+// a promoted auto property: a per-value aggregation ranked by row_number, the
+// $others collapse keyed on is_others, query cache, and the default limit of 10.
 func TestBuildTopKQuery_PropertyPromoted(t *testing.T) {
 	req := topKRequest(insightsv1.TopKQuery_builder{
 		Dimension: insightsv1.TopKQuery_DIMENSION_PROPERTY.Enum(),
@@ -40,18 +40,17 @@ func TestBuildTopKQuery_PropertyPromoted(t *testing.T) {
 	sql, args := q.SQL(), q.Args()
 
 	for _, want := range []string{
-		"top_vals AS (",
-		"'$others'",
+		"per_value AS (",
+		"ranked AS (",
+		"row_number() OVER (ORDER BY toFloat64(cnt) DESC, dim_key ASC) AS rn",
+		"if(rn <= ?, dim_key, '$others') AS dim_value",
 		"AS is_others",
 		"GROUP BY dim_value, is_others",
-		// Inner top_vals sort key is (Float64, String): pins the numeric ORDER BY
-		// the DisableTopKDynamicFiltering-not-needed rationale in topk.go relies on.
-		"ORDER BY toFloat64(count(*)) DESC, dim_value ASC",
 		"ORDER BY is_others ASC, value DESC, dim_value ASC",
 		"SETTINGS use_query_cache = 1, query_cache_ttl = 60, max_bytes_before_external_group_by = 1073741824, max_bytes_before_external_sort = 1073741824",
 		// $browser is a promoted column, not a map access.
 		"browser",
-		"toFloat64(count(*))", // metric defaults to TOTAL
+		"count(*) AS cnt", // metric defaults to TOTAL
 	} {
 		if !strings.Contains(sql, want) {
 			t.Errorf("expected %q in SQL, got: %s", want, sql)
@@ -62,21 +61,21 @@ func TestBuildTopKQuery_PropertyPromoted(t *testing.T) {
 	}
 
 	// Cache tenant isolation: project_id must be a positional arg (once per scan).
-	projCount := 0
-	limitSeen := false
+	projCount, limitCount := 0, 0
 	for _, a := range args {
 		if a == "proj_123" {
 			projCount++
 		}
 		if a == int64(10) {
-			limitSeen = true
+			limitCount++
 		}
 	}
-	if projCount != 2 {
-		t.Errorf("expected project_id twice in args (CTE + outer scan), got %d: %v", projCount, args)
+	if projCount != 1 {
+		t.Errorf("expected project_id once in args (one events scan), got %d: %v", projCount, args)
 	}
-	if !limitSeen {
-		t.Errorf("expected default limit 10 in args, got: %v", args)
+	// The limit rides as the rank-split arg, twice: dim_value and is_others.
+	if limitCount != 2 {
+		t.Errorf("expected default limit 10 twice in args, got %d: %v", limitCount, args)
 	}
 	if q.Limit() != 10 {
 		t.Errorf("expected Limit() 10, got %d", q.Limit())
@@ -126,11 +125,15 @@ func TestBuildTopKQuery_EventKind(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	sql := q.SQL()
-	if !strings.Contains(sql, "if(kind IN (SELECT dim_value FROM top_vals), kind, '$others')") {
-		t.Errorf("expected kind-based $others collapse, got: %s", sql)
-	}
-	if !strings.Contains(sql, "toFloat64(uniq(distinct_id))") {
-		t.Errorf("expected uniq(distinct_id) metric, got: %s", sql)
+	for _, want := range []string{
+		"kind AS dim_key",
+		"if(rn <= ?, dim_key, '$others') AS dim_value",
+		"uniqState(distinct_id) AS users_state",
+		"toFloat64(uniqMerge(users_state)) AS value",
+	} {
+		if !strings.Contains(sql, want) {
+			t.Errorf("expected %q in SQL, got: %s", want, sql)
+		}
 	}
 }
 
@@ -266,16 +269,16 @@ func TestBuildTopKQuery_OmitOthers(t *testing.T) {
 		if unset.SQL() != explicitFalse.SQL() {
 			t.Errorf("explicit false must be byte-identical to unset:\nunset: %s\nfalse: %s", unset.SQL(), explicitFalse.SQL())
 		}
-		if !strings.Contains(unset.SQL(), "top_vals AS (") || !strings.Contains(unset.SQL(), "'$others'") {
-			t.Errorf("default path must keep the $others two-pass, got: %s", unset.SQL())
+		if !strings.Contains(unset.SQL(), "ranked AS (") || !strings.Contains(unset.SQL(), "'$others'") {
+			t.Errorf("default path must keep the $others bucket, got: %s", unset.SQL())
 		}
 	})
 }
 
-// TestBuildTopKQuery_ScopeAndFiltersInBothScans verifies the event scope and
-// top-level filter groups (including a profile-source filter) land in both the
-// top_vals CTE and the outer aggregation scan.
-func TestBuildTopKQuery_ScopeAndFiltersInBothScans(t *testing.T) {
+// TestBuildTopKQuery_ScopeAndFiltersInTheScan verifies the event scope and
+// top-level filter groups (including a profile-source filter) land in the one
+// events scan, ahead of the rank-split limit args.
+func TestBuildTopKQuery_ScopeAndFiltersInTheScan(t *testing.T) {
 	req := topKRequest(insightsv1.TopKQuery_builder{
 		Dimension: insightsv1.TopKQuery_DIMENSION_PROPERTY.Enum(),
 		Property:  proto.String("$referrer"),
@@ -310,33 +313,56 @@ func TestBuildTopKQuery_ScopeAndFiltersInBothScans(t *testing.T) {
 		t.Errorf("expected profile-source filter subquery, got: %s", sql)
 	}
 
-	// Args layout is [CTE scan args..., limit, outer scan args...]; the two
-	// scans share the same WHERE, so the halves around the LIMIT arg must be
-	// identical, proving scope + filters apply to both top_vals and the outer
-	// aggregation.
-	limitIdx := -1
-	for i, a := range args {
-		if a == int64(10) {
-			limitIdx = i
-			break
-		}
+	if got := strings.Count(sql, "FROM events"); got != 1 {
+		t.Errorf("expected exactly 1 events scan, got %d: %s", got, sql)
 	}
-	if limitIdx < 0 {
-		t.Fatalf("expected limit arg in args, got: %v", args)
+	// Args layout is [scan args..., limit, limit]: the scan's WHERE carries
+	// scope and filters, and the limit splits the ranked rows twice.
+	if len(args) < 2 || args[len(args)-2] != int64(10) || args[len(args)-1] != int64(10) {
+		t.Fatalf("expected the limit as the last two args, got: %v", args)
 	}
-	cteArgs, outerArgs := args[:limitIdx], args[limitIdx+1:]
-	if len(cteArgs) != len(outerArgs) {
-		t.Fatalf("expected identical CTE and outer scan args, got %v vs %v", cteArgs, outerArgs)
-	}
-	for i := range cteArgs {
-		if cteArgs[i] != outerArgs[i] {
-			t.Errorf("arg %d differs between CTE (%v) and outer scan (%v)", i, cteArgs[i], outerArgs[i])
-		}
-	}
+	scanArgs := args[:len(args)-2]
 	for _, v := range []any{"page_view", "US", "pro"} {
-		found := slices.Contains(cteArgs, v)
-		if !found {
-			t.Errorf("expected arg %v in scan args, got: %v", v, cteArgs)
+		if !slices.Contains(scanArgs, v) {
+			t.Errorf("expected arg %v in scan args, got: %v", v, scanArgs)
+		}
+	}
+}
+
+// TestBuildTopKQuery_EventsScanOnce pins the PROPERTY and EVENT_KIND shapes to
+// one events scan for every metric: the per-value aggregation keeps what each
+// metric needs to merge the $others bucket, so nothing reads events twice.
+func TestBuildTopKQuery_EventsScanOnce(t *testing.T) {
+	for _, dim := range []insightsv1.TopKQuery_Dimension{
+		insightsv1.TopKQuery_DIMENSION_PROPERTY,
+		insightsv1.TopKQuery_DIMENSION_EVENT_KIND,
+	} {
+		for _, metric := range []insightsv1.AggregationType{
+			insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL,
+			insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS,
+			insightsv1.AggregationType_AGGREGATION_TYPE_PER_USER_AVG,
+			insightsv1.AggregationType_AGGREGATION_TYPE_SUM,
+			insightsv1.AggregationType_AGGREGATION_TYPE_AVG,
+			insightsv1.AggregationType_AGGREGATION_TYPE_MIN,
+			insightsv1.AggregationType_AGGREGATION_TYPE_MAX,
+		} {
+			t.Run(dim.String()+"/"+metric.String(), func(t *testing.T) {
+				q, err := insights.BuildTopKQuery(topKRequest(insightsv1.TopKQuery_builder{
+					Dimension:      dim.Enum(),
+					Property:       proto.String("plan"),
+					Metric:         metric.Enum(),
+					MetricProperty: proto.String("amount"),
+				}.Build()), "proj_123")
+				if err != nil {
+					t.Fatalf("unexpected error: %v", err)
+				}
+				if got := strings.Count(q.SQL(), "FROM events"); got != 1 {
+					t.Errorf("expected exactly 1 events scan, got %d: %s", got, q.SQL())
+				}
+				if !strings.Contains(q.SQL(), "'$others'") {
+					t.Errorf("expected the $others bucket, got: %s", q.SQL())
+				}
+			})
 		}
 	}
 }

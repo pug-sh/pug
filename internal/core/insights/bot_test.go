@@ -183,8 +183,9 @@ func TestBotExclusion_EveryInsightType(t *testing.T) {
 			users, err := BuildTopKQuery(rollupDayReq(userSpec), "p1")
 			must(t, err)
 			return []botScan{
-				// top_vals CTE + outer re-aggregation share one condition set.
-				{"raw", raw.SQL(), botNeedle, 2},
+				// The raw shape scans events once; the rollup's top_vals CTE and
+				// outer re-aggregation share one condition set.
+				{"raw", raw.SQL(), botNeedle, 1},
 				{"rollup", rollup.SQL(), botNeedle, 2},
 				{"users", users.SQL(), botNeedleAliased, 1},
 			}
