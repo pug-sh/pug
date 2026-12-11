@@ -180,31 +180,40 @@ func TestFinishNamesACaptureOnlyForAPassingRun(t *testing.T) {
 		"VERIFIED":      "${{ steps.verify.outcome }}",
 		"JOB_STATUS":    "${{ job.status }}",
 		"CHECK_OUTCOME": "${{ inputs.check-outcome }}",
+		"HOSTED_BEHIND": "${{ steps.verify.outputs.hosted-behind }}",
 	}
 	if !maps.Equal(step.Env, wantEnv) {
 		t.Errorf("the naming step's env is %q, want %q", step.Env, wantEnv)
 	}
 
-	check := "sdk-check-sdk-go-123-2"
+	check, capture := "sdk-check-sdk-go-123-2", "sdk-capture-sdk-go-1.2.3"
 	for _, tt := range []struct {
-		mode, verified, job, script string // script: the check script's outcome, empty when not passed
-		want                        string
+		mode, verified, job string
+		script              string // the check script's outcome, empty when the workflow doesn't pass it
+		behind              string // verify's hosted-behind output
+		want                string
 	}{
-		{"release", "success", "success", "", "sdk-capture-sdk-go-1.2.3"},
-		{"backfill", "success", "success", "", "sdk-capture-sdk-go-1.2.3"},
-		{"main", "success", "success", "", check},
-		{"release", "failure", "failure", "", check},
-		{"release", "skipped", "success", "", check},
-		{"release", "success", "failure", "", check}, // the script failed before the action ran
-		{"backfill", "success", "cancelled", "", check},
-		{"release", "success", "success", "success", "sdk-capture-sdk-go-1.2.3"},
-		{"release", "success", "success", "failure", check}, // run with continue-on-error
-		{"backfill", "success", "success", "cancelled", check},
+		{"release", "success", "success", "", "", capture},
+		{"backfill", "success", "success", "", "", capture},
+		{"main", "success", "success", "", "", check},
+		{"release", "failure", "failure", "", "", check},
+		{"release", "skipped", "success", "", "", check},
+		{"release", "success", "failure", "", "", check}, // the script failed before the action ran
+		{"backfill", "success", "cancelled", "", "", check},
+		{"release", "success", "success", "success", "", capture},
+		{"release", "success", "success", "failure", "", check}, // run with continue-on-error
+		{"backfill", "success", "success", "cancelled", "", check},
+		// A run told to warn passes while hosted is behind, but the SDK held what the capture
+		// should exercise, so Leo mustn't import it.
+		{"release", "success", "success", "success", "true", check},
+		{"backfill", "success", "success", "", "true", check},
+		{"release", "success", "success", "success", "false", capture},
 	} {
 		out := filepath.Join(t.TempDir(), "output")
 		cmd := exec.Command(bash, "--noprofile", "--norc", "-eo", "pipefail", "-c", step.Run)
 		cmd.Env = []string{"SDK=sdk-go", "VERSION=v1.2.3", "MODE=" + tt.mode, "VERIFIED=" + tt.verified,
-			"JOB_STATUS=" + tt.job, "CHECK_OUTCOME=" + tt.script, "GITHUB_RUN_ID=123", "GITHUB_RUN_ATTEMPT=2", "GITHUB_OUTPUT=" + out}
+			"JOB_STATUS=" + tt.job, "CHECK_OUTCOME=" + tt.script, "HOSTED_BEHIND=" + tt.behind,
+			"GITHUB_RUN_ID=123", "GITHUB_RUN_ATTEMPT=2", "GITHUB_OUTPUT=" + out}
 		if b, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("the naming step: %v: %s", err, b)
 		}
@@ -213,7 +222,8 @@ func TestFinishNamesACaptureOnlyForAPassingRun(t *testing.T) {
 			t.Fatal(err)
 		}
 		if got := strings.TrimSpace(string(b)); got != "name="+tt.want {
-			t.Errorf("mode %s, verify %s, job %s, script %q: %q, want name=%s", tt.mode, tt.verified, tt.job, tt.script, got, tt.want)
+			t.Errorf("mode %s, verify %s, job %s, script %q, hosted behind %q: %q, want name=%s",
+				tt.mode, tt.verified, tt.job, tt.script, tt.behind, got, tt.want)
 		}
 	}
 }

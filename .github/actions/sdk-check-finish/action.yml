@@ -83,7 +83,9 @@ runs:
     # this action success() sees only its own steps, so job.status says whether the check script
     # before it passed too: a workflow that runs this action after a failed script, to keep its
     # report, gets no capture name. A script run with continue-on-error leaves job.status at
-    # success, so its outcome, when the workflow passes it, must be success as well.
+    # success, so its outcome, when the workflow passes it, must be success as well. A run whose
+    # hosted was behind gets none either, even one told to warn: the SDK held what the capture
+    # should exercise.
     - name: Name the artifact
       id: artifact
       if: always()
@@ -95,9 +97,10 @@ runs:
         VERIFIED: ${{ steps.verify.outcome }}
         JOB_STATUS: ${{ job.status }}
         CHECK_OUTCOME: ${{ inputs.check-outcome }}
+        HOSTED_BEHIND: ${{ steps.verify.outputs.hosted-behind }}
       run: |
         if [ "$MODE" != main ] && [ "$VERIFIED" = success ] && [ "$JOB_STATUS" = success ] &&
-          { [ -z "$CHECK_OUTCOME" ] || [ "$CHECK_OUTCOME" = success ]; }; then
+          { [ -z "$CHECK_OUTCOME" ] || [ "$CHECK_OUTCOME" = success ]; } && [ "$HOSTED_BEHIND" != true ]; then
           echo "name=sdk-capture-$SDK-${VERSION#v}" >>"$GITHUB_OUTPUT"
         else
           echo "name=sdk-check-$SDK-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >>"$GITHUB_OUTPUT"

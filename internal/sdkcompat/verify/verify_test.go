@@ -971,14 +971,30 @@ func TestVerifyRequiresEdges(t *testing.T) {
 		}
 	})
 
+	// Every answer is judged, not only the last: the SDK held until hosted answered with a
+	// success, so a mid-run deploy warns in a main run and fails a release run.
 	t.Run("hosted deployed between two asks", func(t *testing.T) {
-		rep, dir := check{mode: "main", exchanges: []capture.Exchange{
-			refusedWith(asked(`{"sdk.events.v1":1}`, ""), http.StatusNotFound, "unimplemented"),
-			asked(`{"sdk.events.v1":1}`, servedBoth),
-		}}.run(t)
+		deployed := func() check {
+			return askedFirst(refusedWith(asked(`{"sdk.events.v1":1}`, ""), http.StatusNotFound, "unimplemented"),
+				asked(`{"sdk.events.v1":1}`, servedBoth))
+		}
+		const want = "CheckCompatibility needed, api.pugs.dev doesn't serve it"
+		c := deployed()
+		c.mode = "main"
+		rep, dir := c.run(t)
+		wantPassed(t, rep)
 		if got := loadCapture(t, dir).Server.Version; got != "0.0.81" || rep.ServerVersion != "0.0.81" {
 			t.Errorf("server version %q in capture.json and %q in the report, want the answer's, 0.0.81", got, rep.ServerVersion)
 		}
+		if !rep.HostedBehind || !slices.Equal(rep.Warnings, []string{want}) {
+			t.Errorf("main run: hosted behind %v, warnings %q; want true and %q", rep.HostedBehind, rep.Warnings, want)
+		}
+		if n := reads(c.api); n != 0 {
+			t.Errorf("main run: %d reads back, want none", n)
+		}
+
+		rep, _ = deployed().run(t) // a release run
+		wantProblem(t, rep, want)
 	})
 
 	t.Run("a package listed twice", func(t *testing.T) {

@@ -30,8 +30,8 @@ An SDK repository's workflow runs three steps:
    capture, scrubs the directory of any key, and keeps it as a workflow artifact. Given the check
    script's outcome, it then fails the job for a failed script, unless hosted was behind.
 
-The artifact of a release or backfill run that passed is named
-`sdk-capture-<sdk>-<version without v>`, the only name Leo imports into pug. Every other run's
+The artifact of a release or backfill run that passed, against a hosted that wasn't behind, is
+named `sdk-capture-<sdk>-<version without v>`, the only name Leo imports into pug. Every other run's
 is `sdk-check-<sdk>-<run ID>-<run attempt>`.
 
 ### The actions
@@ -94,9 +94,11 @@ jobs:
   `check-outcome` runs the finish action on `!cancelled()`, and the naming step reads
   `job.status` instead.
 - **Say how a hosted that's behind counts.** A main run warns by default, so a check isn't red for
-  days while hosted waits to be repinned, and a release run fails, since that release would hold
-  for every hosted customer. An SDK whose main commits must pass before they can be tagged, as
-  sdk-go's and sdk-ios's must, passes `hosted-behind: fail`.
+  days until hosted is upgraded to a release that serves the minor, and a release run fails, since
+  that release would hold for every hosted customer. An SDK whose main commits must pass before
+  they can be tagged, as sdk-go's and sdk-ios's must, passes `hosted-behind: fail`. A run told to
+  warn still passes, but its artifact is never named `sdk-capture-*`: the SDK held what the
+  capture should exercise.
 - **Give both actions the same `mode`, and leave `PUG_CHECK_MODE` to start.** Only release and
   backfill runs may erase. In a main run the proxy answers the profiles service's `Delete` and
   `DeleteDataSubject` itself, with `permission_denied` (HTTP 403), and forwards nothing. The
@@ -259,7 +261,7 @@ the artifact holds `readable.json` with every body decoded. Each problem says wh
 - **`sdk.events.v1 minor 4 needed, api.pugs.dev (0.0.69) serves 3`.** Hosted is behind: it
   serves an earlier minor than the SDK needs, or doesn't serve the package, has it turned off, or
   doesn't serve `CheckCompatibility` at all, so the SDK held what needs it. As a warning, the run
-  passes and the job shows it as an annotation; it clears once hosted is repinned to a release
+  passes and the job shows it as an annotation; it clears once hosted is upgraded to a release
   that serves the minor.
 - **`api.pugs.dev (0.0.69) no longer serves sdk.events.v1, which ...`** or **`marks
   sdk.events.v1 with status N`.** The SDK is too old for hosted, or hosted answered a status the
