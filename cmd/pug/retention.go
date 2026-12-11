@@ -45,7 +45,7 @@ func newRetentionCmd() *cobra.Command {
 			return cli.Expire(ctx, cmd.OutOrStdout(), args[0], actor)
 		},
 	}
-	expire.Flags().String("actor", "", "who is expiring it, recorded on its retention state (e.g. \"praveen/TICKET-1\")")
+	expire.Flags().String("actor", "", "who is expiring it, recorded on its retention state (e.g. \"ops/TICKET-1\")")
 	mustMarkRequired(expire, "actor")
 	cmd.AddCommand(expire)
 	return cmd

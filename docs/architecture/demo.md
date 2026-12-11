@@ -46,8 +46,8 @@ Steps:
 8. **Switchover**, by hand at a quiet hour. Check that the demo org has no other
    live project, or the oldest one left becomes the demo. Delete the demo project
    (`pug projects delete <demo project id> --actor <you>`). Right away, roll
-   the demo worker out with `PUG_DEMO_SEED_COUNT=4500000`, which keeps the
-   backfill near the live worker's daily rate; the old worker writes
+   the demo worker out with a `PUG_DEMO_SEED_COUNT` that keeps the backfill
+   near the live worker's daily rate; the old worker writes
    to the deleted project until it stops. The new worker creates a new project
    and backfills it. The demo is down until the project exists, then its boards
    fill in over roughly 10 to 20 minutes. If the backfill is interrupted, delete

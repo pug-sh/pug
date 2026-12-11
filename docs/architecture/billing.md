@@ -729,7 +729,7 @@ A negotiated deal (§4.1) is one `set`, once its product exists in the provider:
 ```shell
 pug billing set o_2f9k --plan custom --provider-product prod_2f9k \
                        --events 5000000 --retention-days 2555 --name "Acme Enterprise" \
-                       --until 2027-01-01 --note "INV-123" --actor "praveen/INV-123"
+                       --until 2027-01-01 --note "INV-123" --actor "ops/INV-123"
 ```
 
 There is no `--price`: what the deal is charged lives on its product (§4.1), and

@@ -228,7 +228,7 @@ make clickstack
 # the same transaction.
 ./bin/pug billing set o_2f9k --plan custom --provider-product prod_2f9k \
                              --events 5000000 --retention-days 2555 --name "Acme Enterprise" \
-                             --until 2027-01-01 --note 'INV-123' --actor "praveen/INV-123"
+                             --until 2027-01-01 --note 'INV-123' --actor "ops/INV-123"
 
 # clear deletes the row, returning the org to the free allowance. Refused while a
 # live CUSTOM subscription maps its renewals through that row's product: deleting

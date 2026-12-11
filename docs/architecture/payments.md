@@ -437,7 +437,7 @@ lets the dashboard do the rest:
 ```shell
 pug billing set o_2f9k --plan custom --events 5000000 \
                        --provider-product prod_2f9k... \
-                       --name "Acme Enterprise" --actor "praveen/INV-123"
+                       --name "Acme Enterprise" --actor "ops/INV-123"
 ```
 
 `billing_entitlements` gains one nullable `provider_product_id`, operator-written
