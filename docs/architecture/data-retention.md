@@ -13,10 +13,10 @@ a time.
 Today nothing deletes: the job ships switched off and only logs. Every org
 resolves a length, which `GetBillingStatus` and `pug billing show` report.
 
-Free orgs keep 1 year and paying orgs 5 years. Production runs with billing on,
-so these lengths apply there once phase 3 switches deletes on. Events that a
-wrong device clock dated years back go at an org's first cut, since
-`occur_time` has no lower bound. The dry run shows them first.
+With billing on, free orgs keep 1 year and paying orgs 5 years, and these
+lengths apply once phase 3 switches deletes on. Events that a wrong device clock
+dated years back go at an org's first cut, since `occur_time` has no lower
+bound. The dry run shows them first.
 
 ## The length
 
@@ -218,8 +218,9 @@ rollups, and deleting profiles.
 4. **`PUG_RETENTION_DAYS` unset keeps everything.** Recommended. An upgrade
    never starts deleting on its own.
 5. **Profiles stay.** Recommended. They are identity, not history.
-6. **No customer notice yet.** Recommended for now: production deletes nothing
-   until phase 3, and the pricing page already states the 1-year free length.
+6. **No customer notice yet.** Recommended for now: nothing is deleted until
+   phase 3 switches deletes on, and the pricing page already states the 1-year
+   free length.
 7. **The switch, off by default.** Recommended.
 8. **Billing sets the default with billing on: 1 year free, 5 years paying.**
    Recommended. The alternative is `PUG_RETENTION_DAYS` everywhere: simpler, but
