@@ -248,14 +248,10 @@ func Update(base, current Lock, found map[string]Contract) (Lock, error) {
 		if !ok || cur.Status != StatusRemoved {
 			return Lock{}, fmt.Errorf("%s is versioned on main but gone from proto/. SDKs may still call it, and removing a major is a decision: mark it removed in protocol.json (docs/architecture/protocol.md)", name)
 		}
-		// A removed package keeps the last minor and digest it was served at.
+		// A removed package keeps the last minor and digest it was served at,
+		// whatever this checkout's entry says.
 		b := base.Packages[name]
-		if cur.Minor == 0 {
-			cur.Minor = b.Minor
-		}
-		if cur.Digest == "" {
-			cur.Digest = b.Digest
-		}
+		cur.Minor, cur.Digest = b.Minor, b.Digest
 		out.Packages[name] = cur
 	}
 	for _, name := range slices.Sorted(maps.Keys(out.Packages)) {
