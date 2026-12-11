@@ -35,6 +35,9 @@ var permissionRegistry = map[string]authzspec.Spec{
 	// --- public.dashboards.v1.SharedDashboardsService ---
 	"/public.dashboards.v1.SharedDashboardsService/Query": authzspec.Public("authorized by share_id"),
 
+	// --- public.protocol.v1.ProtocolService ---
+	"/public.protocol.v1.ProtocolService/CheckCompatibility": authzspec.Public("the same answer for every caller"),
+
 	// --- dashboard.orgs.v1.OrgsService ---
 	"/dashboard.orgs.v1.OrgsService/List":                authzspec.SelfRead("returns only the caller's orgs"),
 	"/dashboard.orgs.v1.OrgsService/Create":              authzspec.SelfWrite("any authenticated customer may create an org, unless their email's domain restricts it (enforced in core)"),
