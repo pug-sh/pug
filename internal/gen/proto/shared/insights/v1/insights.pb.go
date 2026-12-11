@@ -4085,14 +4085,15 @@ type SessionMetricStats_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
 	Metric *SessionMetric
-	// The metric over the sessions that started in time_range: the same number a
-	// SEGMENTATION query for this metric alone returns. 0 when none started.
+	// The metric over the sessions that started in time_range: for sessions shorter
+	// than 24 hours, the same number a SEGMENTATION query for this metric alone
+	// returns. 0 when none started.
 	Total *float64
 	// The same over comparison_time_range. Absent when no comparison_time_range was sent.
 	ComparisonTotal *float64
-	// The metric per granularity bucket of session start, over time_range: the same
-	// points a TRENDS query for this metric alone returns. Buckets with no session
-	// are absent, as in TrendsResult.
+	// The metric per granularity bucket of session start, over time_range: for
+	// sessions shorter than 24 hours, the same points a TRENDS query for this metric
+	// alone returns. Buckets with no session are absent, as in TrendsResult.
 	Points []*DataPoint
 }
 

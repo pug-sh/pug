@@ -1104,7 +1104,10 @@ type Tile_builder struct {
 	Id          *string
 	DisplayName *string
 	Description *string
-	// The dashboard page can't draw segmentation or session metrics yet.
+	// The dashboard page can't draw segmentation or session metrics yet. Session
+	// stats is refused for its type as well as for its session, so admitting session
+	// metrics here later can't admit it: a tile draws one metric, and an older server
+	// reads a stored session stats spec with its insight_type unset.
 	Spec *v11.InsightQuerySpec
 	// An image would load as the dashboard opens, so its URL could carry data out.
 	Markdown *string
@@ -1762,13 +1765,13 @@ const file_shared_dashboards_v1_dashboards_proto_rawDesc = "" +
 	"\vupdate_time\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"updateTime\x12\x10\n" +
 	"\x03url\x18\b \x01(\tR\x03url\x120\n" +
-	"\x05tiles\x18\t \x03(\v2\x1a.shared.dashboards.v1.TileR\x05tilesX\x02\"\xe2\x04\n" +
+	"\x05tiles\x18\t \x03(\v2\x1a.shared.dashboards.v1.TileR\x05tilesX\x02\"\xb4\x05\n" +
 	"\x04Tile\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12+\n" +
 	"\fdisplay_name\x18\x02 \x01(\tB\b\xbaH\x05r\x03\x18\x96\x01R\vdisplayName\x12*\n" +
-	"\vdescription\x18\x03 \x01(\tB\b\xbaH\x05r\x03\x18\xd0\x0fR\vdescription\x12\xfb\x01\n" +
-	"\x04spec\x18\x04 \x01(\v2$.shared.insights.v1.InsightQuerySpecB\xc0\x01\xbaH\xbc\x01\xba\x01\xb8\x01\n" +
-	"\x12tile.spec_drawable\x12>dashboards can't show segmentation insights or session metrics\x1abthis.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_SEGMENTATION&& !has(this.session)R\x04spec\x12x\n" +
+	"\vdescription\x18\x03 \x01(\tB\b\xbaH\x05r\x03\x18\xd0\x0fR\vdescription\x12\xcd\x02\n" +
+	"\x04spec\x18\x04 \x01(\v2$.shared.insights.v1.InsightQuerySpecB\x92\x02\xbaH\x8e\x02\xba\x01\x8a\x02\n" +
+	"\x12tile.spec_drawable\x12>dashboards can't show segmentation insights or session metrics\x1a\xb3\x01this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_SEGMENTATION&& this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_SESSION_STATS&& !has(this.session)R\x04spec\x12x\n" +
 	"\bmarkdown\x18\x05 \x01(\tB\\\xbaHY\xba\x01N\n" +
 	"\x17tile.markdown_no_images\x12\x1dmarkdown can't contain images\x1a\x14!this.contains('![')r\x06\x10\x01\x18\xa0\x8d\x06R\bmarkdown\x12;\n" +
 	"\x05chart\x18\x06 \x01(\x0e2\x1b.shared.dashboards.v1.ChartB\b\xbaH\x05\x82\x01\x02\x10\x01R\x05chart\x12:\n" +

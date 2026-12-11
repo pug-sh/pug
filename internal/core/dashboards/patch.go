@@ -448,7 +448,7 @@ func defaultSize(p TilePayload) (w, h int32) {
 	case insightsv1.InsightType_INSIGHT_TYPE_TRENDS,
 		insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION,
 		insightsv1.InsightType_INSIGHT_TYPE_TOP_K,
-		// Never stored: insight_tile.no_session_stats refuses it.
+		// Never reaches a patch: the shared Upsert's tile.spec_drawable refuses it.
 		insightsv1.InsightType_INSIGHT_TYPE_SESSION_STATS:
 	}
 	switch p.ViewMode {

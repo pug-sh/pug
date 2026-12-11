@@ -231,10 +231,10 @@ func TestSessionStatsResult(t *testing.T) {
 	}
 	t.Run("totals_points_and_comparison_in_request_order", func(t *testing.T) {
 		rows := []SessionStatsRow{
-			{Period: 1, Total: true, Values: []float64{50, 3}},
-			{Period: 1, Time: h0, Values: []float64{50, 2}},
-			{Period: 1, Time: h1, Values: []float64{0, 1}},
-			{Period: 2, Total: true, Values: []float64{25, 4}},
+			{Period: sessionStatsWindowPeriod, Total: true, Values: []float64{50, 3}},
+			{Period: sessionStatsWindowPeriod, Time: h0, Values: []float64{50, 2}},
+			{Period: sessionStatsWindowPeriod, Time: h1, Values: []float64{0, 1}},
+			{Period: sessionStatsComparisonPeriod, Total: true, Values: []float64{25, 4}},
 		}
 		got := flatten(sessionStatsResult(metrics, rows, true))
 		want := []entry{
@@ -255,7 +255,7 @@ func TestSessionStatsResult(t *testing.T) {
 	})
 
 	t.Run("no_comparison_leaves_comparison_total_absent", func(t *testing.T) {
-		rows := []SessionStatsRow{{Period: 1, Total: true, Values: []float64{10, 1}}}
+		rows := []SessionStatsRow{{Period: sessionStatsWindowPeriod, Total: true, Values: []float64{10, 1}}}
 		for _, e := range flatten(sessionStatsResult(metrics, rows, false)) {
 			if e.hasComparison {
 				t.Errorf("%v: comparison_total = %v, want absent", e.metric, e.comparison)
@@ -264,7 +264,7 @@ func TestSessionStatsResult(t *testing.T) {
 	})
 
 	t.Run("comparison_points_are_never_returned", func(t *testing.T) {
-		rows := []SessionStatsRow{{Period: 2, Time: h0, Values: []float64{1, 1}}}
+		rows := []SessionStatsRow{{Period: sessionStatsComparisonPeriod, Time: h0, Values: []float64{1, 1}}}
 		for _, e := range flatten(sessionStatsResult(metrics, rows, true)) {
 			if len(e.points) != 0 {
 				t.Errorf("%v: points %v, want none from the comparison period", e.metric, e.points)

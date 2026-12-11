@@ -17,11 +17,18 @@ import (
 // overlap or touch, and one read costs less than two.
 const sessionStatsOneScanMaxGap = 2 * sessionWindowMargin
 
+// The period a session stats row belongs to. The queries write it as a number
+// and sessionStatsResult reads it back, so both take it from here.
+const (
+	sessionStatsWindowPeriod     uint8 = 1 // time_range
+	sessionStatsComparisonPeriod uint8 = 2 // comparison_time_range
+)
+
 // SessionStatsQuery is one ClickHouse query of a SESSION_STATS request. Its rows
 // are (period, t, is_total, value_0 .. value_N-1), a value per requested metric
-// in request order. period 1 is time_range and 2 comparison_time_range; is_total
-// marks a period's totals row, and every other row is a point of the window at
-// bucket t.
+// in request order. period is sessionStatsWindowPeriod or
+// sessionStatsComparisonPeriod; is_total marks a period's totals row, and every
+// other row is a point of the window at bucket t.
 type SessionStatsQuery struct {
 	sql        string
 	args       []any
@@ -64,41 +71,36 @@ func BuildSessionStatsQueries(req *insightsv1.QueryRequest, projectID string) ([
 	from := req.GetTimeRange().GetFrom().AsTime()
 	to := req.GetTimeRange().GetTo().AsTime()
 	window := sessionStartedIn(from, to)
-	if !req.HasComparisonTimeRange() {
-		q, err := sessionStatsWithPoints(spec, projectID, from, to, window, window, bucket, values)
-		if err != nil {
-			return nil, err
+	readFrom, keep := from, window
+	var priorTotals []SessionStatsQuery
+	if req.HasComparisonTimeRange() {
+		cfrom := req.GetComparisonTimeRange().GetFrom().AsTime()
+		cto := req.GetComparisonTimeRange().GetTo().AsTime()
+		prior := sessionStartedIn(cfrom, cto)
+		if from.Sub(cto) <= sessionStatsOneScanMaxGap {
+			// One scan: read from the comparison's start and keep both periods' sessions.
+			readFrom, keep = cfrom, chq.Or(window, prior)
+		} else {
+			totals, err := sessionStatsPriorTotals(spec, projectID, cfrom, cto, prior, values)
+			if err != nil {
+				return nil, err
+			}
+			priorTotals = append(priorTotals, totals)
 		}
-		return []SessionStatsQuery{q}, nil
 	}
-
-	cfrom := req.GetComparisonTimeRange().GetFrom().AsTime()
-	cto := req.GetComparisonTimeRange().GetTo().AsTime()
-	prior := sessionStartedIn(cfrom, cto)
-	if from.Sub(cto) <= sessionStatsOneScanMaxGap {
-		q, err := sessionStatsWithPoints(spec, projectID, cfrom, to, chq.Or(window, prior), window, bucket, values)
-		if err != nil {
-			return nil, err
-		}
-		return []SessionStatsQuery{q}, nil
-	}
-
-	current, err := sessionStatsWithPoints(spec, projectID, from, to, window, window, bucket, values)
+	q, err := sessionStatsWithPoints(spec, projectID, readFrom, to, keep, window, bucket, values)
 	if err != nil {
 		return nil, err
 	}
-	totals, err := sessionStatsPriorTotals(spec, projectID, cfrom, cto, prior, values)
-	if err != nil {
-		return nil, err
-	}
-	return []SessionStatsQuery{current, totals}, nil
+	return append([]SessionStatsQuery{q}, priorTotals...), nil
 }
 
 // sessionStatsWithPoints reads the events of [readFrom, readTo) and its margins,
-// keeps the sessions whose start satisfies keep, and labels each 1 when it started in window and 2 otherwise.
-// It returns every period's totals and the window's points. A totals row's t is
-// the type's default, which a real bucket could equal, so grouping(t), not t,
-// tells the two apart.
+// keeps the sessions whose start satisfies keep, and labels each
+// sessionStatsWindowPeriod when it started in window and
+// sessionStatsComparisonPeriod otherwise. It returns every period's totals and
+// the window's points. A totals row's t is the type's default, which a real
+// bucket could equal, so grouping(t), not t, tells the two apart.
 func sessionStatsWithPoints(
 	spec *insightsv1.InsightQuerySpec,
 	projectID string,
@@ -111,14 +113,15 @@ func sessionStatsWithPoints(
 	if err != nil {
 		return SessionStatsQuery{}, err
 	}
+	period := fmt.Sprintf("multiIf(%s, %d, %d) AS period", window.SQL(), sessionStatsWindowPeriod, sessionStatsComparisonPeriod)
 	q := chq.NewQuery().
 		With("sessions", sessions).
-		SelectExpr("multiIf("+window.SQL()+", 1, 2) AS period", window.Args()...).
+		SelectExpr(period, window.Args()...).
 		Select(bucket+" AS t", "toUInt8(grouping(t)) AS is_total").
 		Select(values...).
 		From("sessions").
 		GroupBy("GROUPING SETS ((period), (period, t))").
-		Having("grouping(t) = 1 OR period = 1").
+		Having(fmt.Sprintf("grouping(t) = 1 OR period = %d", sessionStatsWindowPeriod)).
 		OrderBy("period", "grouping(t) DESC", "t").
 		WithQueryCache(analyticsCacheTTL).
 		WithStandardGrouping()
@@ -141,7 +144,7 @@ func sessionStatsPriorTotals(
 	}
 	q := chq.NewQuery().
 		With("sessions", sessions).
-		Select("toUInt8(2) AS period", "toDateTime(0) AS t", "toUInt8(1) AS is_total").
+		Select(fmt.Sprintf("toUInt8(%d) AS period", sessionStatsComparisonPeriod), "toDateTime(0) AS t", "toUInt8(1) AS is_total").
 		Select(values...).
 		From("sessions").
 		WithQueryCache(analyticsCacheTTL)
@@ -157,8 +160,9 @@ func buildSessionStatsQuery(q *chq.Query, numMetrics int) (SessionStatsQuery, er
 }
 
 // SessionStatsRow is one row of a SessionStatsQuery: a period's totals, or a
-// point of the window at bucket Time. Values holds one value per metric, in
-// request order.
+// point of the window at bucket Time. Period is sessionStatsWindowPeriod or
+// sessionStatsComparisonPeriod. Values holds one value per metric, in request
+// order.
 type SessionStatsRow struct {
 	Period uint8
 	Time   time.Time
@@ -167,10 +171,10 @@ type SessionStatsRow struct {
 }
 
 // sessionStatsResult assembles the rows of every query of a request into one
-// entry per metric, in request order. A period with no sessions has no rows, so
-// its totals read 0, as a single-metric query answers for no sessions.
-// comparison_total is set only when the request has a comparison, and only the
-// window has points.
+// entry per metric, in request order. A period with no sessions may have no
+// rows, so every total starts at 0, as a single-metric query answers for no
+// sessions. comparison_total is set only when the request has a comparison, and
+// only the window has points.
 func sessionStatsResult(metrics []insightsv1.SessionMetric, rows []SessionStatsRow, withComparison bool) *insightsv1.SessionStatsResult {
 	entries := make([]*insightsv1.SessionMetricStats, len(metrics))
 	for i, m := range metrics {
@@ -183,12 +187,12 @@ func sessionStatsResult(metrics []insightsv1.SessionMetric, rows []SessionStatsR
 		for i, e := range entries {
 			v := row.Values[i]
 			switch {
-			case row.Period == 1 && row.Total:
+			case row.Period == sessionStatsWindowPeriod && row.Total:
 				e.SetTotal(v)
-			case row.Period == 1:
+			case row.Period == sessionStatsWindowPeriod:
 				point := insightsv1.DataPoint_builder{Time: timestamppb.New(row.Time), Value: proto.Float64(v)}.Build()
 				e.SetPoints(append(e.GetPoints(), point))
-			case row.Total && withComparison:
+			case row.Period == sessionStatsComparisonPeriod && row.Total && withComparison:
 				e.SetComparisonTotal(v)
 			}
 		}

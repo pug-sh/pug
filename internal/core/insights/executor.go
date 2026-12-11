@@ -124,7 +124,6 @@ func NewExecutor(ch driver.Conn, opts ...ExecutorOption) *Executor {
 	return e
 }
 
-// QueryTrends executes a trends query and returns rows of (time, event_kind, [breakdown_0..N], value).
 // QuerySessionStats runs one query of a session stats request.
 func (e *Executor) QuerySessionStats(ctx context.Context, projectID string, q SessionStatsQuery) ([]SessionStatsRow, error) {
 	sql := q.SQL()
@@ -165,6 +164,7 @@ func (e *Executor) QuerySessionStats(ctx context.Context, projectID string, q Se
 	return result, nil
 }
 
+// QueryTrends executes a trends query and returns rows of (time, event_kind, [breakdown_0..N], value).
 func (e *Executor) QueryTrends(ctx context.Context, projectID string, q TrendsQuery) ([]TrendRow, error) {
 	sql := q.SQL()
 	args := q.Args()
