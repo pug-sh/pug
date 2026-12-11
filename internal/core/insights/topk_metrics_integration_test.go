@@ -52,8 +52,13 @@ func tkmText(v string) chcol.Variant   { return chcol.NewVariantWithType(v, "Str
 //
 // The custom_map_only cases pin that a key without '$' is read from
 // custom_properties alone, in the dimension, the metric and both kinds of
-// filter: rows of kind tkm_stray also carry such keys in auto_properties,
-// which ingestion never stores, and every read ignores them.
+// filter: rows of kind tkm_stray also carry such keys in auto_properties, as
+// an event stored before ingestion checked the key rules can, and none of
+// these reads sees them.
+//
+// Each case runs again with omit_others, which ranks with one aggregation
+// ordered and cut by LIMIT rather than the rank split: it must return the same
+// top rows, without the bucket.
 func TestIntegrationTopKMetrics(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
@@ -326,6 +331,12 @@ func TestIntegrationTopKMetrics(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			assertTopKRows(t, run(t, tt.tk, tt.tg, tt.filters), tt.want)
+			t.Run("omit_others", func(t *testing.T) {
+				tk := proto.CloneOf(tt.tk)
+				tk.SetOmitOthers(true)
+				want := slices.DeleteFunc(slices.Clone(tt.want), func(r insights.TopKRow) bool { return r.IsOthers })
+				assertTopKRows(t, run(t, tk, tt.tg, tt.filters), want)
+			})
 		})
 	}
 }

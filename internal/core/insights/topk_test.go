@@ -42,7 +42,7 @@ func TestBuildTopKQuery_PropertyPromoted(t *testing.T) {
 	for _, want := range []string{
 		"per_value AS (",
 		"ranked AS (",
-		"row_number() OVER (ORDER BY toFloat64(cnt) DESC, dim_key ASC) AS rn",
+		"row_number() OVER (ORDER BY toFloat64(cnt) DESC, dim_key ASC ROWS BETWEEN CURRENT ROW AND CURRENT ROW) AS rn",
 		"if(rn <= ?, dim_key, '$others') AS dim_value",
 		"AS is_others",
 		"GROUP BY dim_value, is_others",
@@ -367,6 +367,67 @@ func TestBuildTopKQuery_EventsScanOnce(t *testing.T) {
 	}
 }
 
+// TestBuildTopKQuery_RankingWindowFrame pins the ranking window's frame to the
+// current row on every shape that ranks with a window: PROPERTY and EVENT_KIND
+// keeping $others, and USER with or without it, for each metric the dimension
+// takes. The frame changes no rank, since row_number ignores it, but under the
+// default frame ClickHouse holds every ranked group in memory (see
+// withRankedGroups).
+func TestBuildTopKQuery_RankingWindowFrame(t *testing.T) {
+	const frame = " ASC ROWS BETWEEN CURRENT ROW AND CURRENT ROW) AS rn"
+	every := []insightsv1.AggregationType{
+		insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL,
+		insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS,
+		insightsv1.AggregationType_AGGREGATION_TYPE_PER_USER_AVG,
+		insightsv1.AggregationType_AGGREGATION_TYPE_SUM,
+		insightsv1.AggregationType_AGGREGATION_TYPE_AVG,
+		insightsv1.AggregationType_AGGREGATION_TYPE_MIN,
+		insightsv1.AggregationType_AGGREGATION_TYPE_MAX,
+	}
+	// A USER group is one user, so the user-counting metrics are rejected.
+	perUser := []insightsv1.AggregationType{
+		insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL,
+		insightsv1.AggregationType_AGGREGATION_TYPE_SUM,
+		insightsv1.AggregationType_AGGREGATION_TYPE_AVG,
+		insightsv1.AggregationType_AGGREGATION_TYPE_MIN,
+		insightsv1.AggregationType_AGGREGATION_TYPE_MAX,
+	}
+	shapes := []struct {
+		name    string
+		dim     insightsv1.TopKQuery_Dimension
+		omit    bool
+		metrics []insightsv1.AggregationType
+	}{
+		{"property", insightsv1.TopKQuery_DIMENSION_PROPERTY, false, every},
+		{"event_kind", insightsv1.TopKQuery_DIMENSION_EVENT_KIND, false, every},
+		{"user", insightsv1.TopKQuery_DIMENSION_USER, false, perUser},
+		{"user_omit_others", insightsv1.TopKQuery_DIMENSION_USER, true, perUser},
+	}
+	for _, s := range shapes {
+		for _, metric := range s.metrics {
+			t.Run(s.name+"/"+metric.String(), func(t *testing.T) {
+				q, err := insights.BuildTopKQuery(topKRequest(insightsv1.TopKQuery_builder{
+					Dimension:      s.dim.Enum(),
+					Property:       proto.String("plan"),
+					Metric:         metric.Enum(),
+					MetricProperty: proto.String("amount"),
+					OmitOthers:     proto.Bool(s.omit),
+				}.Build()), "proj_123")
+				if err != nil {
+					t.Fatalf("unexpected error: %v", err)
+				}
+				sql := q.SQL()
+				if got := strings.Count(sql, "row_number() OVER ("); got != 1 {
+					t.Fatalf("expected one ranking window, got %d: %s", got, sql)
+				}
+				if !strings.Contains(sql, frame) {
+					t.Errorf("expected the ranking window to end %q, got: %s", frame, sql)
+				}
+			})
+		}
+	}
+}
+
 // TestBuildTopKQuery_UserDimension verifies the single-pass USER shape:
 // LEFT ANY JOIN onto identity_union, e.-aliased conditions, per-user partials
 // with row_number ranking, and, critically, that events and each identity
@@ -395,7 +456,7 @@ func TestBuildTopKQuery_UserDimension(t *testing.T) {
 		"e.project_id = ?",
 		"e.occur_time >= fromUnixTimestamp64Milli(toInt64(?), 'UTC')",
 		"AS sum_num", // per-user partial
-		"row_number() OVER (ORDER BY ifNull(sum_num, 0) DESC, user_key ASC) AS rn",
+		"row_number() OVER (ORDER BY ifNull(sum_num, 0) DESC, user_key ASC ROWS BETWEEN CURRENT ROW AND CURRENT ROW) AS rn",
 		"if(rn <= ?, user_key, '$others') AS dim_value",
 		"ifNull(sum(sum_num), 0) AS value", // re-merge over partials
 		"SETTINGS use_query_cache = 1",
@@ -461,7 +522,7 @@ func TestBuildTopKQuery_UserAvgPartials(t *testing.T) {
 	for _, want := range []string{
 		"AS sum_num",
 		"AS cnt_num",
-		"row_number() OVER (ORDER BY if(cnt_num = 0, 0, sum_num / cnt_num) DESC, user_key ASC) AS rn",
+		"row_number() OVER (ORDER BY if(cnt_num = 0, 0, sum_num / cnt_num) DESC, user_key ASC ROWS BETWEEN CURRENT ROW AND CURRENT ROW) AS rn",
 		"if(sum(cnt_num) = 0, 0, sum(sum_num) / sum(cnt_num)) AS value",
 	} {
 		if !strings.Contains(q.SQL(), want) {
@@ -510,7 +571,7 @@ func TestBuildTopKQuery_UserMinPartials(t *testing.T) {
 	}
 	for _, want := range []string{
 		"AS min_num",
-		"row_number() OVER (ORDER BY ifNull(min_num, 0) DESC, user_key ASC) AS rn",
+		"row_number() OVER (ORDER BY ifNull(min_num, 0) DESC, user_key ASC ROWS BETWEEN CURRENT ROW AND CURRENT ROW) AS rn",
 		"ifNull(min(min_num), 0) AS value",
 	} {
 		if !strings.Contains(q.SQL(), want) {
@@ -534,7 +595,7 @@ func TestBuildTopKQuery_UserMaxPartials(t *testing.T) {
 	}
 	for _, want := range []string{
 		"AS max_num",
-		"row_number() OVER (ORDER BY ifNull(max_num, 0) DESC, user_key ASC) AS rn",
+		"row_number() OVER (ORDER BY ifNull(max_num, 0) DESC, user_key ASC ROWS BETWEEN CURRENT ROW AND CURRENT ROW) AS rn",
 		"ifNull(max(max_num), 0) AS value",
 	} {
 		if !strings.Contains(q.SQL(), want) {

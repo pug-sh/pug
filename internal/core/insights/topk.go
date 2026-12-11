@@ -48,10 +48,12 @@ func (q TopKQuery) Dimension() insightsv1.TopKQuery_Dimension { return q.dimensi
 // Each shape documents its own structure and $others handling.
 //
 // Every sort here is on a Float64 metric with a String tie-break, never
-// DateTime64/UUID. The omit-$others fast paths are the ones with ORDER BY ...
-// LIMIT, and that key sidesteps the mixed-type __topKFilter dynamic-filtering
-// issue, so DisableTopKDynamicFiltering is not needed.
-// TestBuildTopKQuery_PropertyPromoted pins the numeric ranking order.
+// DateTime64/UUID. The one ORDER BY ... LIMIT is the PROPERTY/EVENT_KIND
+// omit-$others fast path (the USER one keeps rn <= limit and has no LIMIT),
+// and its key sidesteps the mixed-type __topKFilter dynamic-filtering issue,
+// so DisableTopKDynamicFiltering is not needed. TestBuildTopKQuery_OmitOthers
+// pins that sort, and TestBuildTopKQuery_PropertyPromoted the ranking
+// window's.
 func BuildTopKQuery(req *insightsv1.QueryRequest, projectID string) (TopKQuery, error) {
 	tk := req.GetSpec().GetTopK()
 	if tk == nil {
@@ -134,7 +136,8 @@ func topKBaseConditions(req *insightsv1.QueryRequest, projectID, alias string) (
 }
 
 // buildTopKEvents builds the PROPERTY / EVENT_KIND shape as a single pass over
-// events, the technique buildTopKUsers uses:
+// events, the technique buildTopKUsers uses, with the same helpers
+// (withRankedGroups for the CTEs, selectRankSplit for the outer query):
 //
 //	per_value: events grouped by the dimension value, emitting re-mergeable
 //	           partial aggregates (topKMetricPartsFor)
@@ -204,39 +207,9 @@ func buildTopKEvents(req *insightsv1.QueryRequest, projectID string, limit int) 
 	if err != nil {
 		return nil, err
 	}
-	perValueCols := make([]string, len(metric.partials)+1)
-	perValueCols[0] = dimExpr + " AS dim_key"
-	rankedCols := make([]string, len(metric.partials)+1)
-	rankedCols[0] = "dim_key"
-	for i, p := range metric.partials {
-		perValueCols[i+1] = p.expr + " AS " + p.col
-		rankedCols[i+1] = p.col
-	}
-
-	perValue := chq.NewQuery().
-		Select(perValueCols...).
-		From("events").
-		Where(conds...).
-		GroupBy("dim_key")
-
-	// Ties break on the value ascending, so the top-N is deterministic and
-	// matches the breakdown bucketing convention (total DESC, value ASC).
-	ranked := chq.NewQuery().
-		Select(append(
-			rankedCols,
-			"row_number() OVER (ORDER BY "+metric.rankExpr+" DESC, dim_key ASC) AS rn",
-		)...).
-		From("per_value")
-
-	return chq.NewQuery().
-		With("per_value", perValue).
-		With("ranked", ranked).
-		SelectExpr(fmt.Sprintf("if(rn <= ?, dim_key, '%s') AS dim_value", topKOthersValue), int64(limit)).
-		SelectExpr("if(rn <= ?, 0, 1) AS is_others", int64(limit)).
-		Select(metric.mergeExpr+" AS value").
-		From("ranked").
-		GroupBy("dim_value", "is_others").
-		OrderBy("is_others ASC", "value DESC", "dim_value ASC"), nil
+	scan := chq.NewQuery().From("events").Where(conds...)
+	q := withRankedGroups(chq.NewQuery(), "per_value", scan, dimExpr, "dim_key", metric)
+	return selectRankSplit(q, "dim_key", metric, limit), nil
 }
 
 // buildTopKUsers builds the USER shape as a single pass over events:
@@ -250,11 +223,11 @@ func buildTopKEvents(req *insightsv1.QueryRequest, projectID string, limit int) 
 // Nothing here is referenced twice: ClickHouse inlines a CTE per reference,
 // so a CTE referenced again over the joined scan would re-execute the events
 // scan, the latest_profiles aggregation, and the join hash-table build. The
-// ranking sort costs O(users log users) over already-aggregated rows (far
-// cheaper than a second scan+join) and spills past
-// insightsSpillThresholdBytes. TestBuildTopKQuery_UserDimension pins the
-// single-reference shape (one events scan, one profiles read, one join) so a
-// regression to a twice-referenced CTE is caught.
+// ranking sort costs O(users log users) over already-aggregated rows, far
+// cheaper than a second scan and join, and can spill (see withRankedGroups).
+// TestBuildTopKQuery_UserDimension pins the single-reference shape (one events
+// scan, one profiles read, one join) so a regression to a twice-referenced CTE
+// is caught.
 //
 // The identity_union CTE (profiles.IdentityUnionCTE, the shared definition of
 // a person's distinct_id set) maps every distinct_id of a profile to the
@@ -280,31 +253,9 @@ func buildTopKUsers(req *insightsv1.QueryRequest, projectID string, limit int) (
 		return nil, err
 	}
 
-	perUserCols := make([]string, len(metric.partials)+1)
-	perUserCols[0] = profiles.IdentityUserKeyExpr() + " AS user_key"
-	rankedCols := make([]string, len(metric.partials)+1)
-	rankedCols[0] = "user_key"
-	for i, p := range metric.partials {
-		perUserCols[i+1] = p.expr + " AS " + p.col
-		rankedCols[i+1] = p.col
-	}
-
-	perUser := chq.NewQuery().
-		Select(perUserCols...).
-		From(profiles.IdentityJoinedEvents()).
-		Where(conds...).
-		GroupBy("user_key")
-
-	ranked := chq.NewQuery().
-		Select(append(
-			rankedCols,
-			"row_number() OVER (ORDER BY "+metric.rankExpr+" DESC, user_key ASC) AS rn",
-		)...).
-		From("per_user")
-
-	base := profiles.WithIdentityUnion(chq.NewQuery(), projectID).
-		With("per_user", perUser).
-		With("ranked", ranked)
+	scan := chq.NewQuery().From(profiles.IdentityJoinedEvents()).Where(conds...)
+	base := withRankedGroups(profiles.WithIdentityUnion(chq.NewQuery(), projectID),
+		"per_user", scan, profiles.IdentityUserKeyExpr(), "user_key", metric)
 
 	// Omit-$others fast path: prune to the top `limit` ranked rows instead of
 	// bucketing the tail. rn is a window-function alias from the ranked CTE, so
@@ -325,13 +276,54 @@ func buildTopKUsers(req *insightsv1.QueryRequest, projectID string, limit int) (
 			OrderBy("value DESC", "dim_value ASC"), nil
 	}
 
-	return base.
-		SelectExpr(fmt.Sprintf("if(rn <= ?, user_key, '%s') AS dim_value", topKOthersValue), int64(limit)).
+	return selectRankSplit(base, "user_key", metric, limit), nil
+}
+
+// withRankedGroups adds to q the two CTEs a single-pass top K ranks with. The
+// first, named cte, groups the rows of scan by keyExpr, projected as keyCol,
+// into one row per key holding the metric's partials. The second, ranked,
+// numbers those rows rn by the metric descending. Ties break on the key
+// ascending, so the top K is deterministic and matches the breakdown bucketing
+// convention (total DESC, value ASC).
+//
+// scan is the caller's FROM and WHERE, with no SELECT or GROUP BY of its own;
+// this adds them. The caller builds it so that its project_id filter sits
+// beside the table it reads, where the chqtenant lint checks it.
+//
+// The window's frame is the current row alone, which changes no rn, since
+// row_number ignores its frame. The default frame starts at the partition's
+// first row, and with no PARTITION BY ClickHouse then keeps every group in
+// memory until it has numbered the last one, which no spill setting reaches.
+// With this frame it releases each block once numbered, which leaves the
+// GROUP BY and the sort feeding the window, both of which can spill, as the
+// steps holding every group.
+// TestBuildTopKQuery_RankingWindowFrame pins the frame on every shape.
+func withRankedGroups(q *chq.Query, cte string, scan *chq.Query, keyExpr, keyCol string, metric topKMetricParts) *chq.Query {
+	groupCols := []string{keyExpr + " AS " + keyCol}
+	rankedCols := []string{keyCol}
+	for _, p := range metric.partials {
+		groupCols = append(groupCols, p.expr+" AS "+p.col)
+		rankedCols = append(rankedCols, p.col)
+	}
+	rankedCols = append(rankedCols, "row_number() OVER (ORDER BY "+metric.rankExpr+" DESC, "+keyCol+
+		" ASC ROWS BETWEEN CURRENT ROW AND CURRENT ROW) AS rn")
+	return q.
+		With(cte, scan.Select(groupCols...).GroupBy(keyCol)).
+		With("ranked", chq.NewQuery().Select(rankedCols...).From(cte))
+}
+
+// selectRankSplit completes q, which withRankedGroups prepared, as the
+// rank-split over ranked: one row for each of the top limit keys, then an
+// $others row merging the partials of the keys ranked past limit, when there
+// are any. Rows come metric-descending with the bucket last.
+func selectRankSplit(q *chq.Query, keyCol string, metric topKMetricParts, limit int) *chq.Query {
+	return q.
+		SelectExpr(fmt.Sprintf("if(rn <= ?, %s, '%s') AS dim_value", keyCol, topKOthersValue), int64(limit)).
 		SelectExpr("if(rn <= ?, 0, 1) AS is_others", int64(limit)).
 		Select(metric.mergeExpr+" AS value").
 		From("ranked").
 		GroupBy("dim_value", "is_others").
-		OrderBy("is_others ASC", "value DESC", "dim_value ASC"), nil
+		OrderBy("is_others ASC", "value DESC", "dim_value ASC")
 }
 
 // topKMetric resolves the request metric, defaulting UNSPECIFIED to TOTAL.

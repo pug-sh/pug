@@ -25,16 +25,18 @@ var profilePropertyNamePattern = regexp.MustCompile(`^\$?[a-zA-Z0-9_-]+(\.[a-zA-
 //
 //	ifNull(CAST(custom_properties['name'] AS Nullable(String)), '')
 //
-// Reading one map is exact because every stored event keeps its $ keys in
+// Reading one map is exact for every event ingested under the Event message's
+// two key rules, event.auto_properties_dollar_prefix and
+// event.custom_properties_no_dollar_prefix, which keep $ keys in
 // auto_properties (or their promoted columns) and every other key in
-// custom_properties. The Event
-// message's two key rules, event.auto_properties_dollar_prefix and
-// event.custom_properties_no_dollar_prefix, are checked by BatchCreate on each
-// event and again by the events worker on the whole enriched batch, so a key
-// the server adds to the wrong map fails the batch instead of reaching
-// ClickHouse. The demo and seed writers insert without that check; a test in
-// internal/app/seed/clickhouse runs the events they generate through the same
-// rules.
+// custom_properties. BatchCreate checks them on each event and the events
+// worker again on the whole enriched batch, so a key the server adds to the
+// wrong map fails the batch instead of reaching ClickHouse. An event stored
+// before ingestion checked the first rule can hold keys without $ in
+// auto_properties, since enrichment once wrote its geo and user-agent keys
+// unprefixed, and this reads none of them. The demo and seed writers insert
+// without the check; a test in internal/app/seed/clickhouse runs the events
+// they generate through the same rules.
 //
 // The CAST to Nullable(String) gives any Variant type its string form (numeric
 // operators re-parse it with toFloat64OrNull) and keeps an absent key NULL,
