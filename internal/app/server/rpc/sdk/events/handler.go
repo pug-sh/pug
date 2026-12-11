@@ -41,8 +41,6 @@ import (
 const (
 	cfHeaderBotScore    = "CF-Bot-Score"
 	cfHeaderVerifiedBot = "CF-Verified-Bot"
-	// Set by a custom Transform Rule, which can't write cf- or x-cf- headers.
-	cfHeaderASN = "X-Pug-ASN"
 )
 
 var (
@@ -899,21 +897,20 @@ func (s *Server) enrichBot(ctx context.Context, projectID string, authType rpc.A
 // Cloudflare Transform Rule sets to ip.src.asnum; without the rule it is
 // whatever the client sent.
 func datacenterReason(ctx context.Context, projectID string, h http.Header, batchSize int) (string, bool) {
-	raw := h.Get(cfHeaderASN)
-	if raw == "" {
-		return "", false
-	}
-	asn, err := strconv.ParseUint(raw, 10, 32)
+	asn, ok, err := botdetect.ASNFromHeader(h)
 	if err != nil {
 		slog.WarnContext(ctx, "failed to parse ASN from CDN header",
 			slogx.Error(err),
 			slog.String("project_id", projectID),
-			slog.String("asn", raw),
+			slog.String("asn", h.Get(botdetect.HeaderASN)),
 			slog.Int("batch_size", batchSize))
 		cdnHeaderParseFailedCounter.Add(ctx, 1, metric.WithAttributes(
 			attribute.String("project_id", projectID),
-			attribute.String("header", cfHeaderASN),
+			attribute.String("header", botdetect.HeaderASN),
 		))
+		return "", false
+	}
+	if !ok {
 		return "", false
 	}
 	return botdetect.MatchASN(asn)

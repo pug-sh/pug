@@ -300,7 +300,8 @@ func TestHandler_UpdateMeta_ClearsTimezoneToUTC(t *testing.T) {
 
 	// Get must also surface the stored zone (read-model mapper).
 	if got, err := srv.Get(
-		ctxWithProject(ctx, dbread.Project{ID: projectID, OrgID: orgID, ReportingTimezone: "Asia/Kolkata"}),
+		// RecordingTriggers as the column default stores it, as on every real row.
+		ctxWithProject(ctx, dbread.Project{ID: projectID, OrgID: orgID, ReportingTimezone: "Asia/Kolkata", RecordingTriggers: []byte(`{}`)}),
 		connect.NewRequest(&projectsv1.GetRequest{}),
 	); err != nil {
 		t.Fatalf("Get: %v", err)

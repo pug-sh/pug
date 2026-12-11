@@ -1,8 +1,8 @@
 name: Release
 
 # Releases are deliberate, not every push. Pushing a SemVer tag (vX.Y.Z) builds the
-# seventeen per-role images and pushes them to GHCR (GitHub Container Registry). Plain branch
-# pushes never trigger this — they only run CI (ci.yaml).
+# per-role images listed below and pushes them to GHCR (GitHub Container Registry). Plain
+# branch pushes never trigger this; they only run CI (ci.yaml).
 on:
   push:
     tags:
@@ -30,6 +30,7 @@ jobs:
         include:
           - { name: server,                  cmd: server,                   target: app }
           - { name: worker-events,           cmd: workers/events,           target: worker }
+          - { name: worker-recordings,       cmd: workers/recordings,       target: worker }
           - { name: worker-email,            cmd: workers/email,            target: worker }
           - { name: worker-profile-identify, cmd: workers/profile/identify, target: worker }
           - { name: worker-profile-alias,    cmd: workers/profile/alias,    target: worker }

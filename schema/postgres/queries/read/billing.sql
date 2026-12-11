@@ -11,6 +11,7 @@ select
   e.note,
   e.plan_slug,
   e.provider_product_id,
+  e.recordings_monthly_limit,
   e.retention_days_override
 from orgs o
 left join billing_entitlements e on e.org_id = o.id
@@ -49,7 +50,7 @@ where e.plan_slug = 'custom'
 order by e.org_id;
 
 -- name: GetLatestBillingSubscription :one
--- Any row, newest first -- not only a live one. A customer whose subscription
+-- Any row, newest first, not only a live one. A customer whose subscription
 -- lapsed still has invoices to fetch and a card to re-add. Provider-scoped, or a
 -- cutover hands provider A's customer id to provider B.
 select * from billing_subscriptions
@@ -76,7 +77,7 @@ order by received_at;
 
 -- name: ListBillingSubscriptionsByOrg :many
 -- The operator's view: every stored row, newest first. Neither provider-scoped nor
--- live-only -- a lapsed row is most of what `show` exists to explain.
+-- live-only: a lapsed row is most of what `show` exists to explain.
 select * from billing_subscriptions
 where org_id = @org_id
 order by create_time desc;

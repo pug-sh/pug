@@ -8,9 +8,11 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/testing/protocmp"
+	"google.golang.org/protobuf/types/known/durationpb"
 
 	coreprojects "github.com/pug-sh/pug/internal/core/projects"
 	"github.com/pug-sh/pug/internal/deps/postgres"
+	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	projectsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/projects/v1"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
 	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
@@ -27,6 +29,13 @@ func TestROToRPCMsg(t *testing.T) {
 		ReportingTimezone: "Asia/Kolkata",
 		DefaultTheme:      "pug#dark",
 		FcmServiceJson:    postgres.NewText(`{"type":"service_account","private_key":"-----BEGIN PRIVATE KEY-----"}`),
+
+		RecordingEnabled:       true,
+		RecordingShare:         0.25,
+		RecordingMinDurationMs: 7000,
+		RecordingMonthlyCap:    300,
+		RecordingMaskAllText:   true,
+		RecordingTriggers:      []byte(`{"rage_clicks":true,"dead_clicks":false,"event_names":["signup"]}`),
 	}
 	want := projectsv1.Project_builder{
 		DisplayName:       proto.String("My Project"),
@@ -34,9 +43,25 @@ func TestROToRPCMsg(t *testing.T) {
 		OrgId:             proto.String("org_abc"),
 		ReportingTimezone: proto.String("Asia/Kolkata"),
 		DefaultTheme:      proto.String("pug#dark"),
+		Recording: projectsv1.RecordingSettings_builder{
+			Enabled:     proto.Bool(true),
+			Share:       proto.Float64(0.25),
+			MinDuration: durationpb.New(7 * time.Second),
+			MonthlyCap:  proto.Int64(300),
+			MaskAllText: proto.Bool(true),
+			Triggers: commonv1.RecordingTriggers_builder{
+				RageClicked: proto.Bool(true),
+				DeadClicked: proto.Bool(false),
+				EventNames:  []string{"signup"},
+			}.Build(),
+		}.Build(),
 	}.Build()
 
-	if diff := cmp.Diff(want, roToRPCMsg(in), protocmp.Transform()); diff != "" {
+	got, err := roToRPCMsg(in)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if diff := cmp.Diff(want, got, protocmp.Transform()); diff != "" {
 		t.Errorf("roToRPCMsg mismatch (-want +got):\n%s", diff)
 	}
 }
@@ -51,9 +76,18 @@ func TestWToRPCMsgMatchesRead(t *testing.T) {
 		ReportingTimezone: "UTC",
 		DefaultTheme:      "https://themes.pug.sh/linen/theme.json",
 		FcmServiceJson:    postgres.NewText(`{"project_id":"123"}`),
+		RecordingTriggers: []byte(`{}`), // the column's default
 	}
 
-	if diff := cmp.Diff(roToRPCMsg(dbread.Project(w)), wToRPCMsg(w), protocmp.Transform()); diff != "" {
+	read, err := roToRPCMsg(dbread.Project(w))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	written, err := wToRPCMsg(w)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if diff := cmp.Diff(read, written, protocmp.Transform()); diff != "" {
 		t.Errorf("wToRPCMsg differs from roToRPCMsg (-read +write):\n%s", diff)
 	}
 }
@@ -181,5 +215,14 @@ func TestKindFromRPCEnum(t *testing.T) {
 				t.Errorf("kind = %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+// A triggers column that doesn't decode fails the read: shown as no triggers, the
+// next save would write that over it.
+func TestUndecodableTriggersFailTheRead(t *testing.T) {
+	p := dbread.Project{ID: "p1", RecordingTriggers: []byte(`["rage_clicks"]`)}
+	if _, err := roToRPCMsg(p); err == nil {
+		t.Fatal("read a project whose triggers don't decode; want an error")
 	}
 }

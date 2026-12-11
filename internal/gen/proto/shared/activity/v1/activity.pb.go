@@ -2151,6 +2151,7 @@ type ProfileSession struct {
 	xxx_hidden_Device      *string                `protobuf:"bytes,7,opt,name=device"`
 	xxx_hidden_Platform    *string                `protobuf:"bytes,8,opt,name=platform"`
 	xxx_hidden_Bot         bool                   `protobuf:"varint,9,opt,name=bot"`
+	xxx_hidden_Recorded    bool                   `protobuf:"varint,10,opt,name=recorded"`
 	XXX_raceDetectHookData protoimpl.RaceDetectHookData
 	XXX_presence           [1]uint32
 	unknownFields          protoimpl.UnknownFields
@@ -2260,9 +2261,16 @@ func (x *ProfileSession) GetBot() bool {
 	return false
 }
 
+func (x *ProfileSession) GetRecorded() bool {
+	if x != nil {
+		return x.xxx_hidden_Recorded
+	}
+	return false
+}
+
 func (x *ProfileSession) SetSessionId(v string) {
 	x.xxx_hidden_SessionId = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 9)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 10)
 }
 
 func (x *ProfileSession) SetStartedAt(v *timestamppb.Timestamp) {
@@ -2275,32 +2283,37 @@ func (x *ProfileSession) SetEndedAt(v *timestamppb.Timestamp) {
 
 func (x *ProfileSession) SetEventCount(v int64) {
 	x.xxx_hidden_EventCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 9)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 10)
 }
 
 func (x *ProfileSession) SetBrowser(v string) {
 	x.xxx_hidden_Browser = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 9)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 10)
 }
 
 func (x *ProfileSession) SetOs(v string) {
 	x.xxx_hidden_Os = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 9)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 10)
 }
 
 func (x *ProfileSession) SetDevice(v string) {
 	x.xxx_hidden_Device = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 9)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 10)
 }
 
 func (x *ProfileSession) SetPlatform(v string) {
 	x.xxx_hidden_Platform = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 7, 9)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 7, 10)
 }
 
 func (x *ProfileSession) SetBot(v bool) {
 	x.xxx_hidden_Bot = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 8, 9)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 8, 10)
+}
+
+func (x *ProfileSession) SetRecorded(v bool) {
+	x.xxx_hidden_Recorded = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 9, 10)
 }
 
 func (x *ProfileSession) HasSessionId() bool {
@@ -2366,6 +2379,13 @@ func (x *ProfileSession) HasBot() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 8)
 }
 
+func (x *ProfileSession) HasRecorded() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 9)
+}
+
 func (x *ProfileSession) ClearSessionId() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_SessionId = nil
@@ -2409,6 +2429,11 @@ func (x *ProfileSession) ClearBot() {
 	x.xxx_hidden_Bot = false
 }
 
+func (x *ProfileSession) ClearRecorded() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 9)
+	x.xxx_hidden_Recorded = false
+}
+
 type ProfileSession_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
@@ -2431,6 +2456,9 @@ type ProfileSession_builder struct {
 	// Only ever true on a read that set include_bots, since a session with any tagged
 	// event is otherwise excluded.
 	Bot *bool
+	// True when the session has a session replay recording to watch. False also
+	// when the recordings lookup failed: the rest of the answer is still served.
+	Recorded *bool
 }
 
 func (b0 ProfileSession_builder) Build() *ProfileSession {
@@ -2438,34 +2466,38 @@ func (b0 ProfileSession_builder) Build() *ProfileSession {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.SessionId != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 9)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 10)
 		x.xxx_hidden_SessionId = b.SessionId
 	}
 	x.xxx_hidden_StartedAt = b.StartedAt
 	x.xxx_hidden_EndedAt = b.EndedAt
 	if b.EventCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 9)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 10)
 		x.xxx_hidden_EventCount = *b.EventCount
 	}
 	if b.Browser != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 9)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 10)
 		x.xxx_hidden_Browser = b.Browser
 	}
 	if b.Os != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 9)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 10)
 		x.xxx_hidden_Os = b.Os
 	}
 	if b.Device != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 9)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 10)
 		x.xxx_hidden_Device = b.Device
 	}
 	if b.Platform != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 7, 9)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 7, 10)
 		x.xxx_hidden_Platform = b.Platform
 	}
 	if b.Bot != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 8, 9)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 8, 10)
 		x.xxx_hidden_Bot = *b.Bot
+	}
+	if b.Recorded != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 9, 10)
+		x.xxx_hidden_Recorded = *b.Recorded
 	}
 	return m0
 }
@@ -3257,7 +3289,7 @@ const file_shared_activity_v1_activity_proto_rawDesc = "" +
 	"\x04sort\x18\x04 \x01(\x0e2&.shared.activity.v1.ProfileSessionSortB\b\xbaH\x05\x82\x01\x02\x10\x01R\x04sort\x12!\n" +
 	"\finclude_bots\x18\x05 \x01(\bR\vincludeBots\x123\n" +
 	"\n" +
-	"time_range\x18\x06 \x01(\v2\x14.common.v1.TimeRangeR\ttimeRangeX\x02\"\xb4\x02\n" +
+	"time_range\x18\x06 \x01(\v2\x14.common.v1.TimeRangeR\ttimeRangeX\x02\"\xd0\x02\n" +
 	"\x0eProfileSession\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x129\n" +
@@ -3270,7 +3302,9 @@ const file_shared_activity_v1_activity_proto_rawDesc = "" +
 	"\x02os\x18\x06 \x01(\tR\x02os\x12\x16\n" +
 	"\x06device\x18\a \x01(\tR\x06device\x12\x1a\n" +
 	"\bplatform\x18\b \x01(\tR\bplatform\x12\x10\n" +
-	"\x03bot\x18\t \x01(\bR\x03botX\x02\"\x86\x01\n" +
+	"\x03bot\x18\t \x01(\bR\x03bot\x12\x1a\n" +
+	"\brecorded\x18\n" +
+	" \x01(\bR\brecordedX\x02\"\x86\x01\n" +
 	"\x1aGetProfileSessionsResponse\x12>\n" +
 	"\bsessions\x18\x01 \x03(\v2\".shared.activity.v1.ProfileSessionR\bsessions\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageTokenX\x02\"f\n" +

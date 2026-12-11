@@ -26,6 +26,11 @@ sql:
           - column: "billing_webhook_deliveries.payload"
             go_type:
               type: "[]byte"
+          # Raw JSON, read and written through recordings.EncodeTriggers and
+          # DecodeTriggers.
+          - column: "projects.recording_triggers"
+            go_type:
+              type: "[]byte"
   - engine: 'postgresql'
     queries: 'schema/postgres/queries/write/*.sql'
     schema: 'schema/postgres/migrations'
@@ -50,5 +55,10 @@ sql:
           # Raw bytes: jsonb sorts keys, so a re-serialized payload never
           # re-verifies its signature.
           - column: "billing_webhook_deliveries.payload"
+            go_type:
+              type: "[]byte"
+          # Raw JSON, read and written through recordings.EncodeTriggers and
+          # DecodeTriggers.
+          - column: "projects.recording_triggers"
             go_type:
               type: "[]byte"

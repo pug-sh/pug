@@ -3,25 +3,32 @@
 -- deleted or gone writes nothing, and its stored days stay as they were.
 -- Gated on a changed count so a finished day inside the rescan window is not
 -- rewritten every tick.
-insert into usage_daily (day, event_count, org_id, project_id)
-select @day, @event_count, p.org_id, @project_id
+insert into usage_daily (day, event_count, org_id, project_id, web_recording_count, app_recording_count)
+select @day, @event_count, p.org_id, @project_id, @web_recording_count, @app_recording_count
 from projects p where p.id = @project_id and p.deletion_time is null
 on conflict (project_id, day) do update
 set event_count = excluded.event_count,
+    web_recording_count = excluded.web_recording_count,
+    app_recording_count = excluded.app_recording_count,
     org_id = excluded.org_id,
     update_time = now()
-where usage_daily.event_count is distinct from excluded.event_count;
+where (usage_daily.event_count, usage_daily.web_recording_count, usage_daily.app_recording_count)
+  is distinct from (excluded.event_count, excluded.web_recording_count, excluded.app_recording_count);
 
 -- name: RefreshUsagePeriod :one
 -- Summed on the write pool because the daily rows were written there moments
 -- earlier. Deliberately NOT gated on a changed count, unlike UpsertUsageDaily:
 -- usage_computed_at has to advance every tick, idle org or not.
-insert into usage_periods (event_count, org_id, period_end, period_start, usage_computed_at)
-select coalesce(sum(d.event_count), 0)::bigint, @org_id, @period_end, @period_start, now()
+insert into usage_periods (event_count, org_id, period_end, period_start, usage_computed_at,
+                           web_recording_count, app_recording_count)
+select coalesce(sum(d.event_count), 0)::bigint, @org_id, @period_end, @period_start, now(),
+       coalesce(sum(d.web_recording_count), 0)::bigint, coalesce(sum(d.app_recording_count), 0)::bigint
 from usage_daily d
 where d.org_id = @org_id and d.day >= @from_day and d.day < @to_day
 on conflict (org_id, period_start) do update
 set event_count = excluded.event_count,
+    web_recording_count = excluded.web_recording_count,
+    app_recording_count = excluded.app_recording_count,
     period_end = excluded.period_end,
     usage_computed_at = now()
 returning event_count;
@@ -33,7 +40,7 @@ returning event_count;
 --
 -- Uncorrelated on purpose. A `not exists` referencing d re-runs the unnest join
 -- per candidate row, and unnest estimates 100 rows whatever the array holds, so
--- the planner picks a join filter and the cost becomes days x projects^2 -- tens
+-- the planner picks a join filter and the cost becomes days x projects^2: tens
 -- of seconds and gigabytes of temp spill once a full recompute widens the window
 -- to a month. The arrays never contain NULL, so `not in` is exact here, and an
 -- empty one still means "delete the whole window" exactly as before.
@@ -55,9 +62,13 @@ delete from usage_daily where day < @older_than;
 -- name: FreezeUsageDaily :exec
 -- The purge job's last count of a project being deleted, which UpsertUsageDaily
 -- skips. The org comes from the deletion row.
-insert into usage_daily (day, event_count, org_id, project_id)
-select unnest(@days::date[]), unnest(@event_counts::bigint[]), @org_id::text, @project_id::text
+insert into usage_daily (day, event_count, org_id, project_id, web_recording_count, app_recording_count)
+select unnest(@days::date[]), unnest(@event_counts::bigint[]), @org_id::text, @project_id::text,
+       unnest(@web_recording_counts::bigint[]), unnest(@app_recording_counts::bigint[])
 on conflict (project_id, day) do update
 set event_count = excluded.event_count,
+    web_recording_count = excluded.web_recording_count,
+    app_recording_count = excluded.app_recording_count,
     update_time = now()
-where usage_daily.event_count is distinct from excluded.event_count;
+where (usage_daily.event_count, usage_daily.web_recording_count, usage_daily.app_recording_count)
+  is distinct from (excluded.event_count, excluded.web_recording_count, excluded.app_recording_count);

@@ -69,7 +69,7 @@ services:
     ports:
       - "${DRAGONFLY_PORT:-6380}:6379"
     # DEV ONLY: persists the keyspace across `make infra-down`, matching the other
-    # services here. Do NOT copy into a production manifest — .env.example requires
+    # services here. Do NOT copy into a production manifest: .env.example requires
     # the salt store to be ephemeral there, because TTL expiry cannot edit a
     # snapshot already on disk and the daily cookieless salt's deletion is the whole
     # privacy guarantee. A graceful shutdown writes .dfs dumps from which a seeded
@@ -84,11 +84,32 @@ services:
       timeout: 5s
       retries: 5
 
+  # S3-compatible file storage for session replay recordings (R2 in production).
+  # versitygw serves a directory over the S3 API, since MinIO's community images
+  # are no longer published. A bucket is a directory under the gateway's root, so
+  # making the directory first creates the bucket the server is pointed at. No
+  # healthcheck: the gateway answers every unsigned request 403, which the image's
+  # busybox wget reads as a failure.
+  s3:
+    image: versity/versitygw@sha256:6c597c8e9f7aa4ea25ebc1c414349949d1b385a08eac84705e1ec2a876bb8158 # v1.12.0
+    restart: always
+    entrypoint: ["/bin/sh", "-c", "mkdir -p /data/pug-recordings && exec /usr/local/bin/versitygw --port :7070 posix /data"]
+    environment:
+      ROOT_ACCESS_KEY: ${S3_ACCESS_KEY:-pugdev}
+      ROOT_SECRET_KEY: ${S3_SECRET_KEY:-pugdevsecret}
+    volumes:
+      - s3-data:/data
+    ports:
+      - "${S3_PORT:-9100}:7070"
+    networks:
+      - pug-net
+
 volumes:
   postgres-data:
   nats-jetstream-data:
   clickhouse-data:
   dragonfly-data:
+  s3-data:
 
 networks:
   pug-net:

@@ -48,7 +48,8 @@ func TestStartQueuesOneDeletePerTable(t *testing.T) {
 	pg := testutil.SetupPostgres(t)
 	ch := testutil.SetupClickHouse(t)
 	ctx := t.Context()
-	svc := purge.NewService(pg.PgW, ch.Conn)
+	// With file storage, or Start leaves the recording tables.
+	svc := purge.NewService(pg.PgW, ch.Conn).WithRecordings(testutil.SetupS3(t).Store)
 	stopProfileKeys(t, ch)
 
 	// No projects rows, so none of them is live.

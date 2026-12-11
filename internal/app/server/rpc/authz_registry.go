@@ -108,6 +108,13 @@ var permissionRegistry = map[string]authzspec.Spec{
 	"/dashboard.billing.v1.BillingService/CreatePortalSession":   authzspec.OrgGated(authz.ResourceBilling, authz.ActionCreate, "admin-only; the portal reaches invoices"),
 	"/dashboard.billing.v1.BillingService/ConfirmCheckout":       authzspec.OrgGated(authz.ResourceBilling, authz.ActionCreate, "admin-only; the other half of starting, and it writes the subscription row"),
 
+	// --- dashboard.recordings.v1.RecordingsService: session replay reads, as event data ---
+	"/dashboard.recordings.v1.RecordingsService/GetRecordingStatus":  authzspec.ProjGated(authz.ResourceActivity, authz.ActionRead),
+	"/dashboard.recordings.v1.RecordingsService/ListRecordings":      authzspec.ProjGated(authz.ResourceActivity, authz.ActionRead),
+	"/dashboard.recordings.v1.RecordingsService/GetRecording":        authzspec.ProjGated(authz.ResourceActivity, authz.ActionRead),
+	"/dashboard.recordings.v1.RecordingsService/ListRecordingChunks": authzspec.ProjGated(authz.ResourceActivity, authz.ActionRead),
+	"/dashboard.recordings.v1.RecordingsService/EstimateRecordings":  authzspec.ProjGated(authz.ResourceActivity, authz.ActionRead),
+
 	// --- dashboard.customers.v1.CustomersService ---
 	"/dashboard.customers.v1.CustomersService/GetMe":       authzspec.SelfRead(),
 	"/dashboard.customers.v1.CustomersService/SetPassword": authzspec.SelfWrite(),

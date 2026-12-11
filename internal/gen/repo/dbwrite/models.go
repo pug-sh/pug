@@ -104,6 +104,7 @@ type BillingEntitlement struct {
 	UpdateTime             pgtype.Timestamptz
 	ProviderProductID      pgtype.Text
 	BasePlanSlug           pgtype.Text
+	RecordingsMonthlyLimit pgtype.Int8
 }
 
 type BillingEntitlementHistory struct {
@@ -121,6 +122,7 @@ type BillingEntitlementHistory struct {
 	TrialEndsAt            pgtype.Timestamptz
 	ProviderProductID      pgtype.Text
 	BasePlanSlug           pgtype.Text
+	RecordingsMonthlyLimit pgtype.Int8
 }
 
 type BillingMeterPeriod struct {
@@ -380,15 +382,21 @@ type ProfileDevice struct {
 }
 
 type Project struct {
-	CreateTime        pgtype.Timestamptz
-	DisplayName       string
-	FcmServiceJson    pgtype.Text
-	ID                string
-	OrgID             string
-	ReportingTimezone string
-	UpdateTime        pgtype.Timestamptz
-	DeletionTime      pgtype.Timestamptz
-	DefaultTheme      string
+	CreateTime             pgtype.Timestamptz
+	DisplayName            string
+	FcmServiceJson         pgtype.Text
+	ID                     string
+	OrgID                  string
+	ReportingTimezone      string
+	UpdateTime             pgtype.Timestamptz
+	DeletionTime           pgtype.Timestamptz
+	DefaultTheme           string
+	RecordingEnabled       bool
+	RecordingShare         float64
+	RecordingMinDurationMs int32
+	RecordingMonthlyCap    int64
+	RecordingMaskAllText   bool
+	RecordingTriggers      []byte
 }
 
 type ProjectDeletion struct {
@@ -430,17 +438,21 @@ type RetentionState struct {
 }
 
 type UsageDaily struct {
-	Day        pgtype.Date
-	EventCount int64
-	OrgID      string
-	ProjectID  string
-	UpdateTime pgtype.Timestamptz
+	Day               pgtype.Date
+	EventCount        int64
+	OrgID             string
+	ProjectID         string
+	UpdateTime        pgtype.Timestamptz
+	WebRecordingCount int64
+	AppRecordingCount int64
 }
 
 type UsagePeriod struct {
-	EventCount      int64
-	OrgID           string
-	PeriodEnd       pgtype.Timestamptz
-	PeriodStart     pgtype.Timestamptz
-	UsageComputedAt pgtype.Timestamptz
+	EventCount        int64
+	OrgID             string
+	PeriodEnd         pgtype.Timestamptz
+	PeriodStart       pgtype.Timestamptz
+	UsageComputedAt   pgtype.Timestamptz
+	WebRecordingCount int64
+	AppRecordingCount int64
 }

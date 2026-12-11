@@ -93,6 +93,7 @@ build:
 	go build -o bin/pug-worker-demo ./cmd/workers/demo
 	go build -o bin/pug-worker-email ./cmd/workers/email
 	go build -o bin/pug-worker-events ./cmd/workers/events
+	go build -o bin/pug-worker-recordings ./cmd/workers/recordings
 	go build -o bin/pug-worker-profile-identify ./cmd/workers/profile/identify
 	go build -o bin/pug-worker-profile-alias ./cmd/workers/profile/alias
 	go build -o bin/pug-worker-profile-upsert ./cmd/workers/profile/upsert

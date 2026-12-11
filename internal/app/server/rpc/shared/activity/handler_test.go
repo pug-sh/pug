@@ -13,6 +13,7 @@ import (
 	"github.com/pug-sh/pug/internal/app/server/rpc"
 	"github.com/pug-sh/pug/internal/apperr"
 	"github.com/pug-sh/pug/internal/core/events"
+	"github.com/pug-sh/pug/internal/core/recordings"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	activityv1 "github.com/pug-sh/pug/internal/gen/proto/shared/activity/v1"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
@@ -586,5 +587,37 @@ func TestGetProfileSessions_PageTokenRoundTrip(t *testing.T) {
 		if !got[id] {
 			t.Errorf("session %s never returned", id)
 		}
+	}
+}
+
+func TestGetProfileSessionsCarriesTheRecordingMark(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	ctx := context.Background()
+	pg := testutil.SetupPostgres(t)
+	ch := testutil.SetupClickHouse(t)
+	const projectID, distinctID = "proj-activity-recorded", "user-1"
+	now := time.Now().UTC().Truncate(time.Second)
+	sessionID := uuid.NewString()
+	testutil.InsertEvent(ctx, t, ch.Conn, uuid.NewString(), projectID, distinctID, "page_view",
+		sessionID, map[string]string{}, map[string]string{}, now)
+	day := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
+	if err := recordings.InsertChunks(ctx, ch.Conn, []recordings.ChunkRow{{
+		ProjectID: projectID, OrgID: "org-1", SessionDay: day, SessionID: sessionID, StreamID: uuid.NewString(),
+		DistinctID: distinctID, SessionStartedAt: now, StreamStartedAt: now, FirstEventAt: now, LastEventAt: now.Add(time.Minute),
+		Platform: "web", Trigger: "share", Counted: 1, ReceivedAt: now,
+	}}); err != nil {
+		t.Fatalf("insert recording chunk: %v", err)
+	}
+
+	srv := NewServer(ch.Conn, nil, dbread.New(pg.PgRO))
+	reqCtx := authn.SetInfo(ctx, &rpc.Principal{AuthType: rpc.AuthTypePrivateKey, Project: &dbread.Project{ID: projectID}})
+	resp, err := srv.GetProfileSessions(reqCtx, connect.NewRequest(activityv1.GetProfileSessionsRequest_builder{DistinctId: proto.String(distinctID)}.Build()))
+	if err != nil {
+		t.Fatalf("GetProfileSessions: %v", err)
+	}
+	if got := resp.Msg.GetSessions(); len(got) != 1 || !got[0].GetRecorded() {
+		t.Fatalf("sessions: got %v, want one recorded", got)
 	}
 }

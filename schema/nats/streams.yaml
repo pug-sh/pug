@@ -33,6 +33,19 @@ streams:
     max_age: 720h  # 30 days
     storage: "file"
 
+  # Stream for session replay index records (sdk.recordings.v1 Upload -> ClickHouse).
+  # Only each uploaded chunk's small index record travels here; the chunk itself is
+  # in file storage. Kept out of events.> because events-writer reads all of it.
+  - name: "recordings"
+    subjects: ["recordings.>"]
+    description: "Session replay chunk index records"
+    retention_policy: "limits"
+    max_consumers: -1
+    max_msgs: -1
+    max_bytes: -1
+    max_age: 720h  # 30 days, which purge's watch window assumes
+    storage: "file"
+
   - name: "misc"
     subjects: ["misc.>"]
     description: "Low-throughput miscellaneous jobs"
@@ -54,6 +67,17 @@ streams:
     storage: "file"
     # Reject new dead-letters when full rather than silently dropping the oldest
     # evidence; the failed publish surfaces as nats.dlq_messages_total{outcome=dropped}.
+    discard: "new"
+
+  - name: "dlq-recordings"
+    subjects: ["dlq.recordings.>"]
+    description: "Dead letter queue for session replay index records"
+    retention_policy: "limits"
+    max_consumers: -1
+    max_msgs: -1
+    max_bytes: 1000000000  # ~1GB
+    max_age: 720h  # 30 days
+    storage: "file"
     discard: "new"
 
   - name: "dlq-profiles"

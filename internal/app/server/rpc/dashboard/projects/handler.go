@@ -7,11 +7,13 @@ import (
 	"log/slog"
 
 	"connectrpc.com/connect"
+	"github.com/jackc/pgx/v5/pgtype"
 	"google.golang.org/protobuf/proto"
 
 	"github.com/pug-sh/pug/internal/app/server/rpc"
 	"github.com/pug-sh/pug/internal/apperr"
 	"github.com/pug-sh/pug/internal/core/projects"
+	"github.com/pug-sh/pug/internal/core/recordings"
 	"github.com/pug-sh/pug/internal/deps/postgres"
 	"github.com/pug-sh/pug/internal/deps/telemetry"
 	projectsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/projects/v1"
@@ -47,7 +49,11 @@ func (s *server) Get(
 		return nil, err
 	}
 
-	return connect.NewResponse(projectsv1.GetResponse_builder{Project: roToRPCMsg(*principal.Project)}.Build()), nil
+	msg, err := projectMsg(ctx, roToRPCMsg, *principal.Project)
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(projectsv1.GetResponse_builder{Project: msg}.Build()), nil
 }
 
 // BatchGet returns all projects for the given org.
@@ -69,7 +75,11 @@ func (s *server) BatchGet(
 
 	result := make([]*projectsv1.Project, 0, len(projectsData))
 	for _, p := range projectsData {
-		result = append(result, roToRPCMsg(p))
+		msg, err := projectMsg(ctx, roToRPCMsg, p)
+		if err != nil {
+			return nil, err
+		}
+		result = append(result, msg)
 	}
 
 	return connect.NewResponse(projectsv1.BatchGetResponse_builder{Projects: result}.Build()), nil
@@ -100,7 +110,11 @@ func (s *server) Create(
 		return nil, connect.NewError(connect.CodeInternal, errors.New("internal error"))
 	}
 
-	return connect.NewResponse(projectsv1.CreateResponse_builder{Project: wToRPCMsg(projectData)}.Build()), nil
+	msg, err := projectMsg(ctx, wToRPCMsg, projectData)
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(projectsv1.CreateResponse_builder{Project: msg}.Build()), nil
 }
 
 // ListApiKeys returns the API keys of the project specified by the x-project-id
@@ -225,7 +239,8 @@ func (s *server) Delete(
 }
 
 // UpdateMeta partially updates the editable metadata (display name, reporting
-// timezone and default theme) of the project specified by the x-project-id header.
+// timezone, default theme and recording settings) of the project specified by the
+// x-project-id header.
 // An omitted field is left unchanged; a present reporting_timezone of "" resets it
 // to UTC, and a present default_theme of "" clears it.
 func (s *server) UpdateMeta(
@@ -262,6 +277,17 @@ func (s *server) UpdateMeta(
 		ReportingTimezone: postgres.NewNullableText(tz),
 		DefaultTheme:      postgres.NewNullableText(proto.ValueOrNil(req.Msg.HasDefaultTheme(), req.Msg.GetDefaultTheme)),
 	}
+	// The recording settings replace each other whole: a present message writes all
+	// six columns, its falses and zeros included, and an absent one writes none.
+	if rec := req.Msg.GetRecording(); rec != nil {
+		wParams.RecordingEnabled = pgtype.Bool{Bool: rec.GetEnabled(), Valid: true}
+		wParams.RecordingShare = pgtype.Float8{Float64: rec.GetShare(), Valid: true}
+		// Validated 0 to 600 s; the column holds whole milliseconds.
+		wParams.RecordingMinDurationMs = pgtype.Int4{Int32: int32(rec.GetMinDuration().AsDuration().Milliseconds()), Valid: true}
+		wParams.RecordingMonthlyCap = pgtype.Int8{Int64: rec.GetMonthlyCap(), Valid: true}
+		wParams.RecordingMaskAllText = pgtype.Bool{Bool: rec.GetMaskAllText(), Valid: true}
+		wParams.RecordingTriggers = recordings.EncodeTriggers(rec.GetTriggers())
+	}
 	projectData, err := s.service.UpdateProjectMeta(ctx, wParams)
 	if err != nil {
 		if errors.Is(err, projects.ErrProjectNotFound) {
@@ -275,7 +301,11 @@ func (s *server) UpdateMeta(
 		return nil, connect.NewError(connect.CodeInternal, errors.New("internal error"))
 	}
 
-	return connect.NewResponse(projectsv1.UpdateMetaResponse_builder{Project: wToRPCMsg(projectData)}.Build()), nil
+	msg, err := projectMsg(ctx, wToRPCMsg, projectData)
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(projectsv1.UpdateMetaResponse_builder{Project: msg}.Build()), nil
 }
 
 // UpdateFCMServiceJSON updates the FCM service JSON for the project specified by x-project-id header.
@@ -307,4 +337,16 @@ func (s *server) UpdateFCMServiceJSON(
 	}
 
 	return connect.NewResponse(&projectsv1.UpdateFCMServiceJSONResponse{}), nil
+}
+
+// projectMsg converts a project with toMsg, and logs, records and answers Internal
+// for a row it can't convert.
+func projectMsg[P any](ctx context.Context, toMsg func(P) (*projectsv1.Project, error), p P) (*projectsv1.Project, error) {
+	msg, err := toMsg(p)
+	if err != nil {
+		slog.ErrorContext(ctx, "failed to read a project", slogx.Error(err))
+		telemetry.RecordError(ctx, err)
+		return nil, connect.NewError(connect.CodeInternal, errors.New("internal error"))
+	}
+	return msg, nil
 }

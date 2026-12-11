@@ -1,7 +1,7 @@
 // Package entitlement answers what an org is entitled to: the usage-plan catalog,
 // the stored row, the live subscription the subscription package writes, and the
 // resolution of the three against the clock, where a live subscription outranks the
-// row. It counts nothing — consumption is internal/core/usage's job — and prices
+// row. It counts nothing (consumption is internal/core/usage's job), and prices
 // nothing: every rate lives on the provider's product.
 //
 // An allowance drives a banner and never a rejected event, so a wrong row costs a
@@ -30,7 +30,7 @@ const (
 // assert it covers them: a status added here and missed there ships as UNSPECIFIED.
 func AllStatuses() []Status { return []Status{StatusActive, StatusFree} }
 
-// Record is the stored entitlement row. Absent for almost every org — the normal
+// Record is the stored entitlement row. Absent for almost every org: the normal
 // state, not a defect.
 type Record struct {
 	Present bool
@@ -50,8 +50,9 @@ type Record struct {
 
 	// 0 means no override: both columns are checked > 0, so zero cannot be a
 	// stored value and neither needs a pointer to stay distinguishable.
-	IncludedEventsOverride int64
-	RetentionDaysOverride  int64
+	IncludedEventsOverride  int64
+	RetentionDaysOverride   int64
+	RecordingsLimitOverride int64
 }
 
 // Entitlement is the resolved answer: the plan as this org holds it, with any
@@ -62,14 +63,19 @@ type Entitlement struct {
 	Status      Status
 
 	// IncludedEvents is the free allowance: events below it are never billed, and past
-	// it an org with no subscription sees a banner. nil means NONE — billing switched
+	// it an org with no subscription sees a banner. nil means NONE: billing switched
 	// off, or a subscription resolving to a plan the catalog no longer knows. Never
 	// render it as zero.
 	IncludedEvents *int64
 	// How long this org's event history is kept (docs/architecture/data-retention.md).
-	// nil means NO BOUND — no override, and billing off with no PUG_RETENTION_DAYS or
+	// nil means NO BOUND: no override, and billing off with no PUG_RETENTION_DAYS or
 	// an unknown plan. Never render it as zero.
 	RetentionDays *int64
+	// RecordingsLimit is how many session replay recordings the org may make per
+	// usage period, across its projects: the operator's override, whatever the
+	// switch says. nil is no limit set, which with billing on means the org can't
+	// record at all (RecordingsAllowed).
+	RecordingsLimit *int64
 	// TierUpTo is the tier layout this org's usage is split by. nil when nothing
 	// splits it: billing off, free (nothing bills it), or an unknown plan. Empty is a
 	// plan of one unbounded tier.
@@ -95,7 +101,7 @@ type Entitlement struct {
 	SubPeriodEnd       time.Time
 	ProviderCustomerID string
 	ProviderSubID      string
-	// When the provider's grace window for the failed card ends — the banner's
+	// When the provider's grace window for the failed card ends: the banner's
 	// "update your card by". Set only beside past_due, and can be past until the
 	// window's end lands; zero with no window open.
 	SubGracePeriodEndsAt time.Time
@@ -109,8 +115,8 @@ func Resolve(orgCreateTime time.Time, rec Record, sub *Subscription, now time.Ti
 	if !rec.Present {
 		rec = Record{}
 	}
-	// Only a live subscription supplies anything. A cancelled row is kept — "when
-	// did this lapse" is a question support asks — but it is not consulted here.
+	// Only a live subscription supplies anything. A cancelled row is kept ("when
+	// did this lapse" is a question support asks), but it is not consulted here.
 	if sub != nil && !sub.Status.Live() {
 		sub = nil
 	}
@@ -127,6 +133,7 @@ func Resolve(orgCreateTime time.Time, rec Record, sub *Subscription, now time.Ti
 	if !cfg.Enabled {
 		ent.Slug, ent.DisplayName, ent.Status = SlugFree, FreeDisplayName, StatusFree
 		ent.RetentionDays = retentionDays(rec, nil, cfg)
+		ent.RecordingsLimit = recordingsLimit(rec)
 		return ent
 	}
 	if sub != nil {
@@ -149,7 +156,24 @@ func Resolve(orgCreateTime time.Time, rec Record, sub *Subscription, now time.Ti
 		applyOverrides(&ent, rec, sub, now)
 	}
 	ent.RetentionDays = retentionDays(rec, ent.RetentionDays, cfg)
+	ent.RecordingsLimit = recordingsLimit(rec)
 	return ent
+}
+
+// recordingsLimit is the org's override, ungated by deal, contract or switch.
+func recordingsLimit(rec Record) *int64 {
+	if rec.RecordingsLimitOverride > 0 {
+		return i64(rec.RecordingsLimitOverride)
+	}
+	return nil
+}
+
+// RecordingsAllowed is whether an org may record sessions at all. Where billing is
+// off (self-hosted) every org may; where it's on, only an org an operator gave a
+// recordings limit. The switch decides only this: it never changes what an org
+// that may record is told.
+func RecordingsAllowed(ent Entitlement) bool {
+	return !ent.BillingEnabled || ent.RecordingsLimit != nil
 }
 
 // retentionDays is the first set of: the org's override, ungated by deal, contract
@@ -167,7 +191,7 @@ func retentionDays(rec Record, planDays *int64, cfg billing.Config) *int64 {
 }
 
 // resolvePlan fills in the plan: a live subscription's, or the current plan's
-// allowance on free. The row never supplies a plan on its own — without a
+// allowance on free. The row never supplies a plan on its own: without a
 // subscription nothing bills, so a comp is an override on free, not a grant.
 // False is a plan the catalog does not know, which has nothing to patch.
 func resolvePlan(ent *Entitlement, rec Record, sub *Subscription) bool {
@@ -215,8 +239,8 @@ func contractLapsed(rec Record, now time.Time) bool {
 	return !rec.ContractEndsAt.IsZero() && !now.Before(rec.ContractEndsAt)
 }
 
-// ContractEndExclusive converts the last day a deal is meant to run — what an
-// operator types — into the instant to store. The comparison above is half-open,
+// ContractEndExclusive converts the last day a deal is meant to run (what an
+// operator types) into the instant to store. The comparison above is half-open,
 // so storing that day's midnight would lapse the terms at the start of it. The
 // date is read in lastDay's own location, so a picker in any zone means the day
 // it displayed. The boundary itself is UTC midnight, like every window in this
