@@ -112,19 +112,20 @@ type shortfall struct {
 	missing     bool
 }
 
-// judge compares an SDK's requires with the answer, package by package. The
-// outcome is the worst it finds: server_behind (a package missing, or below
-// the minor needed), then sdk_behind (a package removed), then disabled, then
-// ok. behind lists the server_behind packages, sorted by name.
-func judge(answer *protocolv1.CheckCompatibilityResponse, requires map[string]int32) (outcome string, behind []shortfall) {
+// judge compares an SDK's required minors with the answer, package by
+// package. The outcome is the worst it finds: server_behind (a package
+// missing, or below the minor needed), then sdk_behind (a package removed),
+// then disabled, then ok. behind lists the server_behind packages, sorted by
+// name.
+func judge(answer *protocolv1.CheckCompatibilityResponse, required map[string]int32) (outcome string, behind []shortfall) {
 	packages := map[string]*protocolv1.Package{}
 	for _, p := range answer.GetPackages() {
 		packages[p.GetName()] = p
 	}
 	worst := 0
 	raise := func(outcome string) { worst = max(worst, slices.Index(severity, outcome)) }
-	for _, pkg := range slices.Sorted(maps.Keys(requires)) {
-		need := requires[pkg]
+	for _, pkg := range slices.Sorted(maps.Keys(required)) {
+		need := required[pkg]
 		p, ok := packages[pkg]
 		if !ok {
 			raise("server_behind")

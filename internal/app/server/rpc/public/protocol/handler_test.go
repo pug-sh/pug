@@ -27,7 +27,7 @@ import (
 func TestJudge(t *testing.T) {
 	_, _, answer := fixture(t)
 	cases := []struct {
-		requires map[string]int32
+		required map[string]int32
 		outcome  string
 		behind   []shortfall
 	}{
@@ -40,9 +40,9 @@ func TestJudge(t *testing.T) {
 		{map[string]int32{"shared.old.v1": 7, "sdk.events.v1": 9}, "server_behind", []shortfall{{pkg: "sdk.events.v1", need: 9, serve: 4}}},
 	}
 	for _, c := range cases {
-		outcome, behind := judge(answer, c.requires)
+		outcome, behind := judge(answer, c.required)
 		if outcome != c.outcome || !slices.Equal(behind, c.behind) {
-			t.Errorf("judge(%v) = %s, %+v; want %s, %+v", c.requires, outcome, behind, c.outcome, c.behind)
+			t.Errorf("judge(%v) = %s, %+v; want %s, %+v", c.required, outcome, behind, c.outcome, c.behind)
 		}
 	}
 }
