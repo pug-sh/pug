@@ -156,7 +156,9 @@ func TestFinishKeepsOnlyAScrubbedCapture(t *testing.T) {
 // Leo imports an artifact by its name alone: sdk-capture-* says a release or backfill run passed.
 // The check script runs before the action, and inside it success() sees only the action's own
 // steps, so the name reads job.status too: a workflow that runs the action after a failed
-// script, to keep its report, must not get a capture name for it.
+// script, to keep its report, must not get a capture name for it. A script run with
+// continue-on-error leaves job.status at success, so its outcome, when the workflow passes it,
+// must be success too; a workflow that doesn't pass it is named as before.
 func TestFinishNamesACaptureOnlyForAPassingRun(t *testing.T) {
 	bash, err := exec.LookPath("bash")
 	if err != nil {
@@ -172,11 +174,12 @@ func TestFinishNamesACaptureOnlyForAPassingRun(t *testing.T) {
 		t.Errorf("the naming step runs if %q, want always()", step.If)
 	}
 	wantEnv := map[string]string{
-		"SDK":        "${{ inputs.sdk }}",
-		"VERSION":    "${{ inputs.version }}",
-		"MODE":       "${{ inputs.mode }}",
-		"VERIFIED":   "${{ steps.verify.outcome }}",
-		"JOB_STATUS": "${{ job.status }}",
+		"SDK":           "${{ inputs.sdk }}",
+		"VERSION":       "${{ inputs.version }}",
+		"MODE":          "${{ inputs.mode }}",
+		"VERIFIED":      "${{ steps.verify.outcome }}",
+		"JOB_STATUS":    "${{ job.status }}",
+		"CHECK_OUTCOME": "${{ inputs.check-outcome }}",
 	}
 	if !maps.Equal(step.Env, wantEnv) {
 		t.Errorf("the naming step's env is %q, want %q", step.Env, wantEnv)
@@ -184,21 +187,24 @@ func TestFinishNamesACaptureOnlyForAPassingRun(t *testing.T) {
 
 	check := "sdk-check-sdk-go-123-2"
 	for _, tt := range []struct {
-		mode, verified, job string
-		want                string
+		mode, verified, job, script string // script: the check script's outcome, empty when not passed
+		want                        string
 	}{
-		{"release", "success", "success", "sdk-capture-sdk-go-1.2.3"},
-		{"backfill", "success", "success", "sdk-capture-sdk-go-1.2.3"},
-		{"main", "success", "success", check},
-		{"release", "failure", "failure", check},
-		{"release", "skipped", "success", check},
-		{"release", "success", "failure", check}, // the script failed before the action ran
-		{"backfill", "success", "cancelled", check},
+		{"release", "success", "success", "", "sdk-capture-sdk-go-1.2.3"},
+		{"backfill", "success", "success", "", "sdk-capture-sdk-go-1.2.3"},
+		{"main", "success", "success", "", check},
+		{"release", "failure", "failure", "", check},
+		{"release", "skipped", "success", "", check},
+		{"release", "success", "failure", "", check}, // the script failed before the action ran
+		{"backfill", "success", "cancelled", "", check},
+		{"release", "success", "success", "success", "sdk-capture-sdk-go-1.2.3"},
+		{"release", "success", "success", "failure", check}, // run with continue-on-error
+		{"backfill", "success", "success", "cancelled", check},
 	} {
 		out := filepath.Join(t.TempDir(), "output")
 		cmd := exec.Command(bash, "--noprofile", "--norc", "-eo", "pipefail", "-c", step.Run)
 		cmd.Env = []string{"SDK=sdk-go", "VERSION=v1.2.3", "MODE=" + tt.mode, "VERIFIED=" + tt.verified,
-			"JOB_STATUS=" + tt.job, "GITHUB_RUN_ID=123", "GITHUB_RUN_ATTEMPT=2", "GITHUB_OUTPUT=" + out}
+			"JOB_STATUS=" + tt.job, "CHECK_OUTCOME=" + tt.script, "GITHUB_RUN_ID=123", "GITHUB_RUN_ATTEMPT=2", "GITHUB_OUTPUT=" + out}
 		if b, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("the naming step: %v: %s", err, b)
 		}
@@ -207,7 +213,75 @@ func TestFinishNamesACaptureOnlyForAPassingRun(t *testing.T) {
 			t.Fatal(err)
 		}
 		if got := strings.TrimSpace(string(b)); got != "name="+tt.want {
-			t.Errorf("mode %s, verify %s, job %s: %q, want name=%s", tt.mode, tt.verified, tt.job, got, tt.want)
+			t.Errorf("mode %s, verify %s, job %s, script %q: %q, want name=%s", tt.mode, tt.verified, tt.job, tt.script, got, tt.want)
+		}
+	}
+}
+
+// The finish action takes how a hosted that's behind counts, and the check script's outcome, both
+// optional: a workflow that passes neither runs as it did.
+func TestFinishTakesHostedBehindAndTheCheckOutcome(t *testing.T) {
+	inputs := loadInputs(t, actionFiles[1])
+	for _, name := range []string{"hosted-behind", "check-outcome"} {
+		if in, ok := inputs[name]; !ok || in.Required || in.Default != "" {
+			t.Errorf("input %s is %+v (declared: %v), want it optional with no default", name, in, ok)
+		}
+	}
+	steps := loadAction(t, actionFiles[1])
+	i := slices.IndexFunc(steps, func(s actionStep) bool { return s.ID == "verify" })
+	if i < 0 {
+		t.Fatal("no step with id verify")
+	}
+	if got := steps[i].Env["HOSTED_BEHIND"]; got != "${{ inputs.hosted-behind }}" {
+		t.Errorf("the verify step's HOSTED_BEHIND is %q, want the hosted-behind input", got)
+	}
+	if !strings.Contains(steps[i].Run, `--hosted-behind "$HOSTED_BEHIND"`) {
+		t.Errorf("the verify step doesn't pass --hosted-behind:\n%s", steps[i].Run)
+	}
+}
+
+// A workflow runs its check script with continue-on-error, so the action keeps the report and
+// the capture whatever the script did, and passes the script's outcome. The action's last step
+// then fails the job for a failed script, unless hosted was behind: the SDK held what the script
+// needed, and verify has already said so.
+func TestFinishFailsForTheCheckScript(t *testing.T) {
+	steps := loadAction(t, actionFiles[1])
+	last := steps[len(steps)-1]
+	if last.If != "always()" {
+		t.Errorf("the last step runs if %q, want always()", last.If)
+	}
+	wantEnv := map[string]string{
+		"CHECK_OUTCOME": "${{ inputs.check-outcome }}",
+		"HOSTED_BEHIND": "${{ steps.verify.outputs.hosted-behind }}",
+	}
+	if !maps.Equal(last.Env, wantEnv) {
+		t.Errorf("the last step's env is %q, want %q", last.Env, wantEnv)
+	}
+	for _, tt := range []struct {
+		script, behind string
+		fails          bool
+		says           string
+	}{
+		{"", "", false, ""}, // a workflow that doesn't pass the outcome: the job ends as it did
+		{"", "true", false, ""},
+		{"", "false", false, ""},
+		{"success", "", false, ""},
+		{"success", "true", false, ""},
+		{"failure", "true", false, "::notice::"},
+		{"failure", "", true, "::error::"},
+		{"failure", "false", true, "::error::"},
+		{"cancelled", "", true, "::error::"},
+		{"skipped", "false", true, "::error::"},
+	} {
+		out, err := runStep(t, last, "CHECK_OUTCOME="+tt.script, "HOSTED_BEHIND="+tt.behind)
+		if failed := err != nil; failed != tt.fails {
+			t.Errorf("script %q, hosted behind %q: failed %v (%v), want %v\n%s", tt.script, tt.behind, failed, err, tt.fails, out)
+		}
+		if tt.says != "" && !strings.Contains(string(out), tt.says) {
+			t.Errorf("script %q, hosted behind %q: no %s in\n%s", tt.script, tt.behind, tt.says, out)
+		}
+		if tt.says == "" && len(out) > 0 {
+			t.Errorf("script %q, hosted behind %q: printed %q, want nothing", tt.script, tt.behind, out)
 		}
 	}
 }
