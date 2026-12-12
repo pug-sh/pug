@@ -197,3 +197,31 @@ func TestBatchCreate_CountsAcceptedEventsBySDK(t *testing.T) {
 		t.Errorf("counts = %v, want %v", got, want)
 	}
 }
+
+// The crawlers SDK sends $lib and $sdkVersion like every SDK. asCrawlerEvent
+// rebuilds a crawler_request's auto-properties from the crawler it names and
+// carries these two over, as strings, while other client keys still go.
+func TestCrawlerRequestKeepsSDKProperties(t *testing.T) {
+	withSDK := visit(gptBotUA, "https://example.com/", "")
+	withSDK.GetAutoProperties()[autoprop.PropLib] = propValue("sdk-crawlers")
+	withSDK.GetAutoProperties()[autoprop.PropSDKVersion] = commonv1.PropertyValue_builder{IntValue: proto.Int64(2)}.Build()
+	withSDK.GetAutoProperties()["$browser"] = propValue("Chrome")
+	without := visit(gptBotUA, "https://example.com/", "")
+
+	_, got := sendCrawlerRequests(t, &stubRanges{}, rpc.AuthTypePrivateKey, withSDK, without)
+	if len(got) != 2 {
+		t.Fatalf("published %d events, want 2", len(got))
+	}
+	props := typedProps(got[0])
+	if props[autoprop.PropLib] != "sdk-crawlers" || props[autoprop.PropSDKVersion] != "2" {
+		t.Errorf("$lib = %q, $sdkVersion = %q; want the strings sdk-crawlers and 2", props[autoprop.PropLib], props[autoprop.PropSDKVersion])
+	}
+	if v, ok := props["$browser"]; ok {
+		t.Errorf("$browser = %q, want it dropped like every other client key", v)
+	}
+	for _, key := range []string{autoprop.PropLib, autoprop.PropSDKVersion} {
+		if v, ok := typedProps(got[1])[key]; ok {
+			t.Errorf("crawler_request sent without SDK properties: %s = %q, want it absent", key, v)
+		}
+	}
+}

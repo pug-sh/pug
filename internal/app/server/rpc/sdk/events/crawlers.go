@@ -98,6 +98,12 @@ func asCrawlerEvent(projectID string, agent crawler.Agent, verdict crawlerips.Ve
 	if status := autoPropInt64(e.GetAutoProperties(), autoprop.PropStatusCode); status >= 100 && status <= 599 {
 		props[autoprop.PropStatusCode] = intValue(status)
 	}
+	// The SDK that reported the request, as normalizeSDK left it.
+	for _, key := range sdkKeys {
+		if pv, ok := e.GetAutoProperties()[key]; ok {
+			props[key] = pv
+		}
+	}
 	e.SetAutoProperties(props)
 	e.SetDistinctId(agent.DistinctID())
 	e.SetSessionId(crawler.SessionID(projectID, agent.Name, e.GetOccurTime().AsTime()))
