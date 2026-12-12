@@ -410,6 +410,9 @@ export message ProfileSession {
   // Only ever true on a read that set include_bots, since a session with any tagged
   // event is otherwise excluded.
   bool bot = 9;
+  // True when the session has a session replay recording to watch. False also
+  // when the recordings lookup failed: the rest of the answer is still served.
+  bool recorded = 10;
 }
 
 export message GetProfileSessionsResponse {

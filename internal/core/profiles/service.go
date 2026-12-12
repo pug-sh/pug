@@ -11,6 +11,7 @@ import (
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 	"github.com/jackc/pgx/v5/pgxpool"
 	chq "github.com/pug-sh/pug/internal/core/clickhouse"
+	"github.com/pug-sh/pug/internal/core/recordings"
 	natsdeps "github.com/pug-sh/pug/internal/deps/nats"
 	"github.com/pug-sh/pug/internal/deps/telemetry"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
@@ -122,6 +123,8 @@ type Service struct {
 	write    *dbwrite.Queries
 	read     *dbread.Queries
 	producer *natsdeps.NATSClient
+	// recordings is session replay's file storage; nil when none is configured.
+	recordings recordings.Store
 }
 
 func NewService(pgW *pgxpool.Pool, ch driver.Conn, producer *natsdeps.NATSClient) *Service {

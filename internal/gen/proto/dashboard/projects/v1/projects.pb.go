@@ -8,8 +8,10 @@ package projectsv1
 
 import (
 	_ "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
+	v1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	durationpb "google.golang.org/protobuf/types/known/durationpb"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
 	unsafe "unsafe"
@@ -626,6 +628,7 @@ type Project struct {
 	xxx_hidden_OrgId             *string                `protobuf:"bytes,4,opt,name=org_id,json=orgId"`
 	xxx_hidden_ReportingTimezone *string                `protobuf:"bytes,7,opt,name=reporting_timezone,json=reportingTimezone"`
 	xxx_hidden_DefaultTheme      *string                `protobuf:"bytes,8,opt,name=default_theme,json=defaultTheme"`
+	xxx_hidden_Recording         *RecordingSettings     `protobuf:"bytes,9,opt,name=recording"`
 	XXX_raceDetectHookData       protoimpl.RaceDetectHookData
 	XXX_presence                 [1]uint32
 	unknownFields                protoimpl.UnknownFields
@@ -707,29 +710,40 @@ func (x *Project) GetDefaultTheme() string {
 	return ""
 }
 
+func (x *Project) GetRecording() *RecordingSettings {
+	if x != nil {
+		return x.xxx_hidden_Recording
+	}
+	return nil
+}
+
 func (x *Project) SetDisplayName(v string) {
 	x.xxx_hidden_DisplayName = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 5)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 6)
 }
 
 func (x *Project) SetId(v string) {
 	x.xxx_hidden_Id = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 5)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 6)
 }
 
 func (x *Project) SetOrgId(v string) {
 	x.xxx_hidden_OrgId = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 5)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 6)
 }
 
 func (x *Project) SetReportingTimezone(v string) {
 	x.xxx_hidden_ReportingTimezone = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 5)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 6)
 }
 
 func (x *Project) SetDefaultTheme(v string) {
 	x.xxx_hidden_DefaultTheme = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 5)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 6)
+}
+
+func (x *Project) SetRecording(v *RecordingSettings) {
+	x.xxx_hidden_Recording = v
 }
 
 func (x *Project) HasDisplayName() bool {
@@ -767,6 +781,13 @@ func (x *Project) HasDefaultTheme() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
 }
 
+func (x *Project) HasRecording() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Recording != nil
+}
+
 func (x *Project) ClearDisplayName() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_DisplayName = nil
@@ -792,6 +813,10 @@ func (x *Project) ClearDefaultTheme() {
 	x.xxx_hidden_DefaultTheme = nil
 }
 
+func (x *Project) ClearRecording() {
+	x.xxx_hidden_Recording = nil
+}
+
 type Project_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
@@ -807,6 +832,8 @@ type Project_builder struct {
 	// ("pug-colourblind") or an https URL of a theme file, either optionally ending
 	// in #light or #dark to pin the mode. Empty = no default.
 	DefaultTheme *string
+	// The project's session replay settings.
+	Recording *RecordingSettings
 }
 
 func (b0 Project_builder) Build() *Project {
@@ -814,25 +841,247 @@ func (b0 Project_builder) Build() *Project {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.DisplayName != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 5)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 6)
 		x.xxx_hidden_DisplayName = b.DisplayName
 	}
 	if b.Id != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 5)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 6)
 		x.xxx_hidden_Id = b.Id
 	}
 	if b.OrgId != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 5)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 6)
 		x.xxx_hidden_OrgId = b.OrgId
 	}
 	if b.ReportingTimezone != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 5)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 6)
 		x.xxx_hidden_ReportingTimezone = b.ReportingTimezone
 	}
 	if b.DefaultTheme != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 5)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 6)
 		x.xxx_hidden_DefaultTheme = b.DefaultTheme
 	}
+	x.xxx_hidden_Recording = b.Recording
+	return m0
+}
+
+// RecordingSettings is a project's session replay settings. Whether replay is
+// available to the project at all is GetRecordingStatus's answer, not this.
+type RecordingSettings struct {
+	state                  protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Enabled     bool                   `protobuf:"varint,1,opt,name=enabled"`
+	xxx_hidden_Share       float64                `protobuf:"fixed64,2,opt,name=share"`
+	xxx_hidden_MinDuration *durationpb.Duration   `protobuf:"bytes,3,opt,name=min_duration,json=minDuration"`
+	xxx_hidden_MonthlyCap  int64                  `protobuf:"varint,4,opt,name=monthly_cap,json=monthlyCap"`
+	xxx_hidden_MaskAllText bool                   `protobuf:"varint,5,opt,name=mask_all_text,json=maskAllText"`
+	xxx_hidden_Triggers    *v1.RecordingTriggers  `protobuf:"bytes,6,opt,name=triggers"`
+	XXX_raceDetectHookData protoimpl.RaceDetectHookData
+	XXX_presence           [1]uint32
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
+}
+
+func (x *RecordingSettings) Reset() {
+	*x = RecordingSettings{}
+	mi := &file_dashboard_projects_v1_projects_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RecordingSettings) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RecordingSettings) ProtoMessage() {}
+
+func (x *RecordingSettings) ProtoReflect() protoreflect.Message {
+	mi := &file_dashboard_projects_v1_projects_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *RecordingSettings) GetEnabled() bool {
+	if x != nil {
+		return x.xxx_hidden_Enabled
+	}
+	return false
+}
+
+func (x *RecordingSettings) GetShare() float64 {
+	if x != nil {
+		return x.xxx_hidden_Share
+	}
+	return 0
+}
+
+func (x *RecordingSettings) GetMinDuration() *durationpb.Duration {
+	if x != nil {
+		return x.xxx_hidden_MinDuration
+	}
+	return nil
+}
+
+func (x *RecordingSettings) GetMonthlyCap() int64 {
+	if x != nil {
+		return x.xxx_hidden_MonthlyCap
+	}
+	return 0
+}
+
+func (x *RecordingSettings) GetMaskAllText() bool {
+	if x != nil {
+		return x.xxx_hidden_MaskAllText
+	}
+	return false
+}
+
+func (x *RecordingSettings) GetTriggers() *v1.RecordingTriggers {
+	if x != nil {
+		return x.xxx_hidden_Triggers
+	}
+	return nil
+}
+
+func (x *RecordingSettings) SetEnabled(v bool) {
+	x.xxx_hidden_Enabled = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 6)
+}
+
+func (x *RecordingSettings) SetShare(v float64) {
+	x.xxx_hidden_Share = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 6)
+}
+
+func (x *RecordingSettings) SetMinDuration(v *durationpb.Duration) {
+	x.xxx_hidden_MinDuration = v
+}
+
+func (x *RecordingSettings) SetMonthlyCap(v int64) {
+	x.xxx_hidden_MonthlyCap = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 6)
+}
+
+func (x *RecordingSettings) SetMaskAllText(v bool) {
+	x.xxx_hidden_MaskAllText = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 6)
+}
+
+func (x *RecordingSettings) SetTriggers(v *v1.RecordingTriggers) {
+	x.xxx_hidden_Triggers = v
+}
+
+func (x *RecordingSettings) HasEnabled() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *RecordingSettings) HasShare() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *RecordingSettings) HasMinDuration() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_MinDuration != nil
+}
+
+func (x *RecordingSettings) HasMonthlyCap() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *RecordingSettings) HasMaskAllText() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
+func (x *RecordingSettings) HasTriggers() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Triggers != nil
+}
+
+func (x *RecordingSettings) ClearEnabled() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Enabled = false
+}
+
+func (x *RecordingSettings) ClearShare() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Share = 0
+}
+
+func (x *RecordingSettings) ClearMinDuration() {
+	x.xxx_hidden_MinDuration = nil
+}
+
+func (x *RecordingSettings) ClearMonthlyCap() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_MonthlyCap = 0
+}
+
+func (x *RecordingSettings) ClearMaskAllText() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_MaskAllText = false
+}
+
+func (x *RecordingSettings) ClearTriggers() {
+	x.xxx_hidden_Triggers = nil
+}
+
+type RecordingSettings_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Enabled *bool
+	// Share of sessions to record, from 0 to 1.
+	Share *float64
+	// Sessions shorter than this, across all their pages, are kept until retention
+	// but never listed, readable or metered.
+	MinDuration *durationpb.Duration
+	// Sessions to record per usage period.
+	MonthlyCap  *int64
+	MaskAllText *bool
+	Triggers    *v1.RecordingTriggers
+}
+
+func (b0 RecordingSettings_builder) Build() *RecordingSettings {
+	m0 := &RecordingSettings{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Enabled != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 6)
+		x.xxx_hidden_Enabled = *b.Enabled
+	}
+	if b.Share != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 6)
+		x.xxx_hidden_Share = *b.Share
+	}
+	x.xxx_hidden_MinDuration = b.MinDuration
+	if b.MonthlyCap != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 6)
+		x.xxx_hidden_MonthlyCap = *b.MonthlyCap
+	}
+	if b.MaskAllText != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 6)
+		x.xxx_hidden_MaskAllText = *b.MaskAllText
+	}
+	x.xxx_hidden_Triggers = b.Triggers
 	return m0
 }
 
@@ -855,7 +1104,7 @@ type ApiKey struct {
 
 func (x *ApiKey) Reset() {
 	*x = ApiKey{}
-	mi := &file_dashboard_projects_v1_projects_proto_msgTypes[9]
+	mi := &file_dashboard_projects_v1_projects_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -867,7 +1116,7 @@ func (x *ApiKey) String() string {
 func (*ApiKey) ProtoMessage() {}
 
 func (x *ApiKey) ProtoReflect() protoreflect.Message {
-	mi := &file_dashboard_projects_v1_projects_proto_msgTypes[9]
+	mi := &file_dashboard_projects_v1_projects_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1084,7 +1333,7 @@ type ListApiKeysRequest struct {
 
 func (x *ListApiKeysRequest) Reset() {
 	*x = ListApiKeysRequest{}
-	mi := &file_dashboard_projects_v1_projects_proto_msgTypes[10]
+	mi := &file_dashboard_projects_v1_projects_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1096,7 +1345,7 @@ func (x *ListApiKeysRequest) String() string {
 func (*ListApiKeysRequest) ProtoMessage() {}
 
 func (x *ListApiKeysRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_dashboard_projects_v1_projects_proto_msgTypes[10]
+	mi := &file_dashboard_projects_v1_projects_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1128,7 +1377,7 @@ type ListApiKeysResponse struct {
 
 func (x *ListApiKeysResponse) Reset() {
 	*x = ListApiKeysResponse{}
-	mi := &file_dashboard_projects_v1_projects_proto_msgTypes[11]
+	mi := &file_dashboard_projects_v1_projects_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1140,7 +1389,7 @@ func (x *ListApiKeysResponse) String() string {
 func (*ListApiKeysResponse) ProtoMessage() {}
 
 func (x *ListApiKeysResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_dashboard_projects_v1_projects_proto_msgTypes[11]
+	mi := &file_dashboard_projects_v1_projects_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1190,7 +1439,7 @@ type CreateApiKeyRequest struct {
 
 func (x *CreateApiKeyRequest) Reset() {
 	*x = CreateApiKeyRequest{}
-	mi := &file_dashboard_projects_v1_projects_proto_msgTypes[12]
+	mi := &file_dashboard_projects_v1_projects_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1202,7 +1451,7 @@ func (x *CreateApiKeyRequest) String() string {
 func (*CreateApiKeyRequest) ProtoMessage() {}
 
 func (x *CreateApiKeyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_dashboard_projects_v1_projects_proto_msgTypes[12]
+	mi := &file_dashboard_projects_v1_projects_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1301,7 +1550,7 @@ type CreateApiKeyResponse struct {
 
 func (x *CreateApiKeyResponse) Reset() {
 	*x = CreateApiKeyResponse{}
-	mi := &file_dashboard_projects_v1_projects_proto_msgTypes[13]
+	mi := &file_dashboard_projects_v1_projects_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1313,7 +1562,7 @@ func (x *CreateApiKeyResponse) String() string {
 func (*CreateApiKeyResponse) ProtoMessage() {}
 
 func (x *CreateApiKeyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_dashboard_projects_v1_projects_proto_msgTypes[13]
+	mi := &file_dashboard_projects_v1_projects_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1405,7 +1654,7 @@ type DeleteApiKeyRequest struct {
 
 func (x *DeleteApiKeyRequest) Reset() {
 	*x = DeleteApiKeyRequest{}
-	mi := &file_dashboard_projects_v1_projects_proto_msgTypes[14]
+	mi := &file_dashboard_projects_v1_projects_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1417,7 +1666,7 @@ func (x *DeleteApiKeyRequest) String() string {
 func (*DeleteApiKeyRequest) ProtoMessage() {}
 
 func (x *DeleteApiKeyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_dashboard_projects_v1_projects_proto_msgTypes[14]
+	mi := &file_dashboard_projects_v1_projects_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1480,7 +1729,7 @@ type DeleteApiKeyResponse struct {
 
 func (x *DeleteApiKeyResponse) Reset() {
 	*x = DeleteApiKeyResponse{}
-	mi := &file_dashboard_projects_v1_projects_proto_msgTypes[15]
+	mi := &file_dashboard_projects_v1_projects_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1492,7 +1741,7 @@ func (x *DeleteApiKeyResponse) String() string {
 func (*DeleteApiKeyResponse) ProtoMessage() {}
 
 func (x *DeleteApiKeyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_dashboard_projects_v1_projects_proto_msgTypes[15]
+	mi := &file_dashboard_projects_v1_projects_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1523,6 +1772,7 @@ type UpdateMetaRequest struct {
 	xxx_hidden_DisplayName       *string                `protobuf:"bytes,1,opt,name=display_name,json=displayName"`
 	xxx_hidden_ReportingTimezone *string                `protobuf:"bytes,2,opt,name=reporting_timezone,json=reportingTimezone"`
 	xxx_hidden_DefaultTheme      *string                `protobuf:"bytes,3,opt,name=default_theme,json=defaultTheme"`
+	xxx_hidden_Recording         *RecordingSettings     `protobuf:"bytes,4,opt,name=recording"`
 	XXX_raceDetectHookData       protoimpl.RaceDetectHookData
 	XXX_presence                 [1]uint32
 	unknownFields                protoimpl.UnknownFields
@@ -1531,7 +1781,7 @@ type UpdateMetaRequest struct {
 
 func (x *UpdateMetaRequest) Reset() {
 	*x = UpdateMetaRequest{}
-	mi := &file_dashboard_projects_v1_projects_proto_msgTypes[16]
+	mi := &file_dashboard_projects_v1_projects_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1543,7 +1793,7 @@ func (x *UpdateMetaRequest) String() string {
 func (*UpdateMetaRequest) ProtoMessage() {}
 
 func (x *UpdateMetaRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_dashboard_projects_v1_projects_proto_msgTypes[16]
+	mi := &file_dashboard_projects_v1_projects_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1584,19 +1834,30 @@ func (x *UpdateMetaRequest) GetDefaultTheme() string {
 	return ""
 }
 
+func (x *UpdateMetaRequest) GetRecording() *RecordingSettings {
+	if x != nil {
+		return x.xxx_hidden_Recording
+	}
+	return nil
+}
+
 func (x *UpdateMetaRequest) SetDisplayName(v string) {
 	x.xxx_hidden_DisplayName = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
 }
 
 func (x *UpdateMetaRequest) SetReportingTimezone(v string) {
 	x.xxx_hidden_ReportingTimezone = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
 }
 
 func (x *UpdateMetaRequest) SetDefaultTheme(v string) {
 	x.xxx_hidden_DefaultTheme = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 3)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+}
+
+func (x *UpdateMetaRequest) SetRecording(v *RecordingSettings) {
+	x.xxx_hidden_Recording = v
 }
 
 func (x *UpdateMetaRequest) HasDisplayName() bool {
@@ -1620,6 +1881,13 @@ func (x *UpdateMetaRequest) HasDefaultTheme() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
 }
 
+func (x *UpdateMetaRequest) HasRecording() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Recording != nil
+}
+
 func (x *UpdateMetaRequest) ClearDisplayName() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_DisplayName = nil
@@ -1633,6 +1901,10 @@ func (x *UpdateMetaRequest) ClearReportingTimezone() {
 func (x *UpdateMetaRequest) ClearDefaultTheme() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
 	x.xxx_hidden_DefaultTheme = nil
+}
+
+func (x *UpdateMetaRequest) ClearRecording() {
+	x.xxx_hidden_Recording = nil
 }
 
 type UpdateMetaRequest_builder struct {
@@ -1650,6 +1922,9 @@ type UpdateMetaRequest_builder struct {
 	// browsers fetch a URL stored here and the server never does, so a URL must be
 	// https with a lowercase DNS host: no userinfo, no IP address, no localhost.
 	DefaultTheme *string
+	// Optional: omit to leave the settings unchanged. When present it replaces every
+	// recording setting at once, so a false or a 0 in it is written.
+	Recording *RecordingSettings
 }
 
 func (b0 UpdateMetaRequest_builder) Build() *UpdateMetaRequest {
@@ -1657,17 +1932,18 @@ func (b0 UpdateMetaRequest_builder) Build() *UpdateMetaRequest {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.DisplayName != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
 		x.xxx_hidden_DisplayName = b.DisplayName
 	}
 	if b.ReportingTimezone != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
 		x.xxx_hidden_ReportingTimezone = b.ReportingTimezone
 	}
 	if b.DefaultTheme != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 3)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
 		x.xxx_hidden_DefaultTheme = b.DefaultTheme
 	}
+	x.xxx_hidden_Recording = b.Recording
 	return m0
 }
 
@@ -1680,7 +1956,7 @@ type UpdateMetaResponse struct {
 
 func (x *UpdateMetaResponse) Reset() {
 	*x = UpdateMetaResponse{}
-	mi := &file_dashboard_projects_v1_projects_proto_msgTypes[17]
+	mi := &file_dashboard_projects_v1_projects_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1692,7 +1968,7 @@ func (x *UpdateMetaResponse) String() string {
 func (*UpdateMetaResponse) ProtoMessage() {}
 
 func (x *UpdateMetaResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_dashboard_projects_v1_projects_proto_msgTypes[17]
+	mi := &file_dashboard_projects_v1_projects_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1750,7 +2026,7 @@ type UpdateFCMServiceJSONRequest struct {
 
 func (x *UpdateFCMServiceJSONRequest) Reset() {
 	*x = UpdateFCMServiceJSONRequest{}
-	mi := &file_dashboard_projects_v1_projects_proto_msgTypes[18]
+	mi := &file_dashboard_projects_v1_projects_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1762,7 +2038,7 @@ func (x *UpdateFCMServiceJSONRequest) String() string {
 func (*UpdateFCMServiceJSONRequest) ProtoMessage() {}
 
 func (x *UpdateFCMServiceJSONRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_dashboard_projects_v1_projects_proto_msgTypes[18]
+	mi := &file_dashboard_projects_v1_projects_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1825,7 +2101,7 @@ type UpdateFCMServiceJSONResponse struct {
 
 func (x *UpdateFCMServiceJSONResponse) Reset() {
 	*x = UpdateFCMServiceJSONResponse{}
-	mi := &file_dashboard_projects_v1_projects_proto_msgTypes[19]
+	mi := &file_dashboard_projects_v1_projects_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1837,7 +2113,7 @@ func (x *UpdateFCMServiceJSONResponse) String() string {
 func (*UpdateFCMServiceJSONResponse) ProtoMessage() {}
 
 func (x *UpdateFCMServiceJSONResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_dashboard_projects_v1_projects_proto_msgTypes[19]
+	mi := &file_dashboard_projects_v1_projects_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1864,7 +2140,7 @@ var File_dashboard_projects_v1_projects_proto protoreflect.FileDescriptor
 
 const file_dashboard_projects_v1_projects_proto_rawDesc = "" +
 	"\n" +
-	"$dashboard/projects/v1/projects.proto\x12\x15dashboard.projects.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"2\n" +
+	"$dashboard/projects/v1/projects.proto\x12\x15dashboard.projects.v1\x1a\x1bbuf/validate/validate.proto\x1a\x19common/v1/recording.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"2\n" +
 	"\x0fBatchGetRequest\x12\x1d\n" +
 	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgIdX\x02\"P\n" +
 	"\x10BatchGetResponse\x12:\n" +
@@ -1880,13 +2156,23 @@ const file_dashboard_projects_v1_projects_proto_rawDesc = "" +
 	"\n" +
 	"GetRequestX\x02\"I\n" +
 	"\vGetResponse\x128\n" +
-	"\aproject\x18\x01 \x01(\v2\x1e.dashboard.projects.v1.ProjectR\aprojectX\x02\"\xee\x01\n" +
+	"\aproject\x18\x01 \x01(\v2\x1e.dashboard.projects.v1.ProjectR\aprojectX\x02\"\xb6\x02\n" +
 	"\aProject\x12!\n" +
 	"\fdisplay_name\x18\x01 \x01(\tR\vdisplayName\x12\x0e\n" +
 	"\x02id\x18\x03 \x01(\tR\x02id\x12\x15\n" +
 	"\x06org_id\x18\x04 \x01(\tR\x05orgId\x12-\n" +
 	"\x12reporting_timezone\x18\a \x01(\tR\x11reportingTimezone\x12#\n" +
-	"\rdefault_theme\x18\b \x01(\tR\fdefaultThemeJ\x04\b\x02\x10\x03J\x04\b\x05\x10\x06J\x04\b\x06\x10\aR\x10fcm_service_jsonR\x0fprivate_api_keyR\x0epublic_api_keyX\x02\"\xdb\x01\n" +
+	"\rdefault_theme\x18\b \x01(\tR\fdefaultTheme\x12F\n" +
+	"\trecording\x18\t \x01(\v2(.dashboard.projects.v1.RecordingSettingsR\trecordingJ\x04\b\x02\x10\x03J\x04\b\x05\x10\x06J\x04\b\x06\x10\aR\x10fcm_service_jsonR\x0fprivate_api_keyR\x0epublic_api_keyX\x02\"\xb8\x02\n" +
+	"\x11RecordingSettings\x12\x18\n" +
+	"\aenabled\x18\x01 \x01(\bR\aenabled\x12-\n" +
+	"\x05share\x18\x02 \x01(\x01B\x17\xbaH\x14\x12\x12\x19\x00\x00\x00\x00\x00\x00\xf0?)\x00\x00\x00\x00\x00\x00\x00\x00R\x05share\x12K\n" +
+	"\fmin_duration\x18\x03 \x01(\v2\x19.google.protobuf.DurationB\r\xbaH\n" +
+	"\xaa\x01\a\"\x03\b\xd8\x042\x00R\vminDuration\x12-\n" +
+	"\vmonthly_cap\x18\x04 \x01(\x03B\f\xbaH\t\"\a\x18\x80\xc2\xd7/(\x00R\n" +
+	"monthlyCap\x12\"\n" +
+	"\rmask_all_text\x18\x05 \x01(\bR\vmaskAllText\x128\n" +
+	"\btriggers\x18\x06 \x01(\v2\x1c.common.v1.RecordingTriggersR\btriggersX\x02\"\xdb\x01\n" +
 	"\x06ApiKey\x12;\n" +
 	"\vcreate_time\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"createTime\x12!\n" +
@@ -1907,7 +2193,7 @@ const file_dashboard_projects_v1_projects_proto_rawDesc = "" +
 	"\x03key\x18\x02 \x01(\tR\x03keyX\x02\"/\n" +
 	"\x13DeleteApiKeyRequest\x12\x16\n" +
 	"\x02id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x02idX\x02\"\x18\n" +
-	"\x14DeleteApiKeyResponseX\x02\"\xab\a\n" +
+	"\x14DeleteApiKeyResponseX\x02\"\xf3\a\n" +
 	"\x11UpdateMetaRequest\x12-\n" +
 	"\fdisplay_name\x18\x01 \x01(\tB\n" +
 	"\xbaH\ar\x05\x10\x01\x18\x96\x01R\vdisplayName\x12J\n" +
@@ -1915,7 +2201,8 @@ const file_dashboard_projects_v1_projects_proto_rawDesc = "" +
 	"\rdefault_theme\x18\x03 \x01(\tB\xf2\x05\xbaH\xee\x05\xba\x01\x82\x03\n" +
 	"\x12default_theme.form\x12smust be empty, a built-in theme id, or an https URL with a lowercase DNS host, optionally ending in #light or #dark\x1a\xf6\x01this == '' || this.matches('^[a-z0-9-]{1,64}(#(light|dark))?$')|| this.matches('^https://[a-z0-9-]{1,63}([.][a-z0-9-]{1,63})*[.]?(:([0-9]{1,4}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5]))?(/[!-\"$-~]*)?(#(light|dark))?$')\xba\x01u\n" +
 	"\x17default_theme.installed\x12:can't be an installed theme: it exists in one browser only\x1a\x1e!this.startsWith('installed-')\xba\x01\xe7\x01\n" +
-	"\x12default_theme.host\x12,the host can't be localhost or an IP address\x1a\xa2\x01!this.matches('^https://([a-z0-9.-]*[.])?localhost[.]?(:[0-9]+)?([/#]|$)') && !this.matches('^https://([a-z0-9-]*[.])*([0-9]+|0x[0-9a-f]*)[.]?(:[0-9]+)?([/#]|$)')r\x03\x18\x80\x10R\fdefaultThemeX\x02\"P\n" +
+	"\x12default_theme.host\x12,the host can't be localhost or an IP address\x1a\xa2\x01!this.matches('^https://([a-z0-9.-]*[.])?localhost[.]?(:[0-9]+)?([/#]|$)') && !this.matches('^https://([a-z0-9-]*[.])*([0-9]+|0x[0-9a-f]*)[.]?(:[0-9]+)?([/#]|$)')r\x03\x18\x80\x10R\fdefaultTheme\x12F\n" +
+	"\trecording\x18\x04 \x01(\v2(.dashboard.projects.v1.RecordingSettingsR\trecordingX\x02\"P\n" +
 	"\x12UpdateMetaResponse\x128\n" +
 	"\aproject\x18\x01 \x01(\v2\x1e.dashboard.projects.v1.ProjectR\aprojectX\x02\"I\n" +
 	"\x1bUpdateFCMServiceJSONRequest\x12(\n" +
@@ -1939,7 +2226,7 @@ const file_dashboard_projects_v1_projects_proto_rawDesc = "" +
 	"\fDeleteApiKey\x12*.dashboard.projects.v1.DeleteApiKeyRequest\x1a+.dashboard.projects.v1.DeleteApiKeyResponse\"\x00BUZIgithub.com/pug-sh/pug/internal/gen/proto/dashboard/projects/v1;projectsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_dashboard_projects_v1_projects_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_dashboard_projects_v1_projects_proto_msgTypes = make([]protoimpl.MessageInfo, 20)
+var file_dashboard_projects_v1_projects_proto_msgTypes = make([]protoimpl.MessageInfo, 21)
 var file_dashboard_projects_v1_projects_proto_goTypes = []any{
 	(ApiKeyKind)(0),                      // 0: dashboard.projects.v1.ApiKeyKind
 	(*BatchGetRequest)(nil),              // 1: dashboard.projects.v1.BatchGetRequest
@@ -1951,52 +2238,59 @@ var file_dashboard_projects_v1_projects_proto_goTypes = []any{
 	(*GetRequest)(nil),                   // 7: dashboard.projects.v1.GetRequest
 	(*GetResponse)(nil),                  // 8: dashboard.projects.v1.GetResponse
 	(*Project)(nil),                      // 9: dashboard.projects.v1.Project
-	(*ApiKey)(nil),                       // 10: dashboard.projects.v1.ApiKey
-	(*ListApiKeysRequest)(nil),           // 11: dashboard.projects.v1.ListApiKeysRequest
-	(*ListApiKeysResponse)(nil),          // 12: dashboard.projects.v1.ListApiKeysResponse
-	(*CreateApiKeyRequest)(nil),          // 13: dashboard.projects.v1.CreateApiKeyRequest
-	(*CreateApiKeyResponse)(nil),         // 14: dashboard.projects.v1.CreateApiKeyResponse
-	(*DeleteApiKeyRequest)(nil),          // 15: dashboard.projects.v1.DeleteApiKeyRequest
-	(*DeleteApiKeyResponse)(nil),         // 16: dashboard.projects.v1.DeleteApiKeyResponse
-	(*UpdateMetaRequest)(nil),            // 17: dashboard.projects.v1.UpdateMetaRequest
-	(*UpdateMetaResponse)(nil),           // 18: dashboard.projects.v1.UpdateMetaResponse
-	(*UpdateFCMServiceJSONRequest)(nil),  // 19: dashboard.projects.v1.UpdateFCMServiceJSONRequest
-	(*UpdateFCMServiceJSONResponse)(nil), // 20: dashboard.projects.v1.UpdateFCMServiceJSONResponse
-	(*timestamppb.Timestamp)(nil),        // 21: google.protobuf.Timestamp
+	(*RecordingSettings)(nil),            // 10: dashboard.projects.v1.RecordingSettings
+	(*ApiKey)(nil),                       // 11: dashboard.projects.v1.ApiKey
+	(*ListApiKeysRequest)(nil),           // 12: dashboard.projects.v1.ListApiKeysRequest
+	(*ListApiKeysResponse)(nil),          // 13: dashboard.projects.v1.ListApiKeysResponse
+	(*CreateApiKeyRequest)(nil),          // 14: dashboard.projects.v1.CreateApiKeyRequest
+	(*CreateApiKeyResponse)(nil),         // 15: dashboard.projects.v1.CreateApiKeyResponse
+	(*DeleteApiKeyRequest)(nil),          // 16: dashboard.projects.v1.DeleteApiKeyRequest
+	(*DeleteApiKeyResponse)(nil),         // 17: dashboard.projects.v1.DeleteApiKeyResponse
+	(*UpdateMetaRequest)(nil),            // 18: dashboard.projects.v1.UpdateMetaRequest
+	(*UpdateMetaResponse)(nil),           // 19: dashboard.projects.v1.UpdateMetaResponse
+	(*UpdateFCMServiceJSONRequest)(nil),  // 20: dashboard.projects.v1.UpdateFCMServiceJSONRequest
+	(*UpdateFCMServiceJSONResponse)(nil), // 21: dashboard.projects.v1.UpdateFCMServiceJSONResponse
+	(*durationpb.Duration)(nil),          // 22: google.protobuf.Duration
+	(*v1.RecordingTriggers)(nil),         // 23: common.v1.RecordingTriggers
+	(*timestamppb.Timestamp)(nil),        // 24: google.protobuf.Timestamp
 }
 var file_dashboard_projects_v1_projects_proto_depIdxs = []int32{
 	9,  // 0: dashboard.projects.v1.BatchGetResponse.projects:type_name -> dashboard.projects.v1.Project
 	9,  // 1: dashboard.projects.v1.CreateResponse.project:type_name -> dashboard.projects.v1.Project
 	9,  // 2: dashboard.projects.v1.GetResponse.project:type_name -> dashboard.projects.v1.Project
-	21, // 3: dashboard.projects.v1.ApiKey.create_time:type_name -> google.protobuf.Timestamp
-	0,  // 4: dashboard.projects.v1.ApiKey.kind:type_name -> dashboard.projects.v1.ApiKeyKind
-	10, // 5: dashboard.projects.v1.ListApiKeysResponse.api_keys:type_name -> dashboard.projects.v1.ApiKey
-	0,  // 6: dashboard.projects.v1.CreateApiKeyRequest.kind:type_name -> dashboard.projects.v1.ApiKeyKind
-	10, // 7: dashboard.projects.v1.CreateApiKeyResponse.api_key:type_name -> dashboard.projects.v1.ApiKey
-	9,  // 8: dashboard.projects.v1.UpdateMetaResponse.project:type_name -> dashboard.projects.v1.Project
-	1,  // 9: dashboard.projects.v1.ProjectsService.BatchGet:input_type -> dashboard.projects.v1.BatchGetRequest
-	3,  // 10: dashboard.projects.v1.ProjectsService.Create:input_type -> dashboard.projects.v1.CreateRequest
-	5,  // 11: dashboard.projects.v1.ProjectsService.Delete:input_type -> dashboard.projects.v1.DeleteRequest
-	7,  // 12: dashboard.projects.v1.ProjectsService.Get:input_type -> dashboard.projects.v1.GetRequest
-	17, // 13: dashboard.projects.v1.ProjectsService.UpdateMeta:input_type -> dashboard.projects.v1.UpdateMetaRequest
-	19, // 14: dashboard.projects.v1.ProjectsService.UpdateFCMServiceJSON:input_type -> dashboard.projects.v1.UpdateFCMServiceJSONRequest
-	11, // 15: dashboard.projects.v1.ProjectsService.ListApiKeys:input_type -> dashboard.projects.v1.ListApiKeysRequest
-	13, // 16: dashboard.projects.v1.ProjectsService.CreateApiKey:input_type -> dashboard.projects.v1.CreateApiKeyRequest
-	15, // 17: dashboard.projects.v1.ProjectsService.DeleteApiKey:input_type -> dashboard.projects.v1.DeleteApiKeyRequest
-	2,  // 18: dashboard.projects.v1.ProjectsService.BatchGet:output_type -> dashboard.projects.v1.BatchGetResponse
-	4,  // 19: dashboard.projects.v1.ProjectsService.Create:output_type -> dashboard.projects.v1.CreateResponse
-	6,  // 20: dashboard.projects.v1.ProjectsService.Delete:output_type -> dashboard.projects.v1.DeleteResponse
-	8,  // 21: dashboard.projects.v1.ProjectsService.Get:output_type -> dashboard.projects.v1.GetResponse
-	18, // 22: dashboard.projects.v1.ProjectsService.UpdateMeta:output_type -> dashboard.projects.v1.UpdateMetaResponse
-	20, // 23: dashboard.projects.v1.ProjectsService.UpdateFCMServiceJSON:output_type -> dashboard.projects.v1.UpdateFCMServiceJSONResponse
-	12, // 24: dashboard.projects.v1.ProjectsService.ListApiKeys:output_type -> dashboard.projects.v1.ListApiKeysResponse
-	14, // 25: dashboard.projects.v1.ProjectsService.CreateApiKey:output_type -> dashboard.projects.v1.CreateApiKeyResponse
-	16, // 26: dashboard.projects.v1.ProjectsService.DeleteApiKey:output_type -> dashboard.projects.v1.DeleteApiKeyResponse
-	18, // [18:27] is the sub-list for method output_type
-	9,  // [9:18] is the sub-list for method input_type
-	9,  // [9:9] is the sub-list for extension type_name
-	9,  // [9:9] is the sub-list for extension extendee
-	0,  // [0:9] is the sub-list for field type_name
+	10, // 3: dashboard.projects.v1.Project.recording:type_name -> dashboard.projects.v1.RecordingSettings
+	22, // 4: dashboard.projects.v1.RecordingSettings.min_duration:type_name -> google.protobuf.Duration
+	23, // 5: dashboard.projects.v1.RecordingSettings.triggers:type_name -> common.v1.RecordingTriggers
+	24, // 6: dashboard.projects.v1.ApiKey.create_time:type_name -> google.protobuf.Timestamp
+	0,  // 7: dashboard.projects.v1.ApiKey.kind:type_name -> dashboard.projects.v1.ApiKeyKind
+	11, // 8: dashboard.projects.v1.ListApiKeysResponse.api_keys:type_name -> dashboard.projects.v1.ApiKey
+	0,  // 9: dashboard.projects.v1.CreateApiKeyRequest.kind:type_name -> dashboard.projects.v1.ApiKeyKind
+	11, // 10: dashboard.projects.v1.CreateApiKeyResponse.api_key:type_name -> dashboard.projects.v1.ApiKey
+	10, // 11: dashboard.projects.v1.UpdateMetaRequest.recording:type_name -> dashboard.projects.v1.RecordingSettings
+	9,  // 12: dashboard.projects.v1.UpdateMetaResponse.project:type_name -> dashboard.projects.v1.Project
+	1,  // 13: dashboard.projects.v1.ProjectsService.BatchGet:input_type -> dashboard.projects.v1.BatchGetRequest
+	3,  // 14: dashboard.projects.v1.ProjectsService.Create:input_type -> dashboard.projects.v1.CreateRequest
+	5,  // 15: dashboard.projects.v1.ProjectsService.Delete:input_type -> dashboard.projects.v1.DeleteRequest
+	7,  // 16: dashboard.projects.v1.ProjectsService.Get:input_type -> dashboard.projects.v1.GetRequest
+	18, // 17: dashboard.projects.v1.ProjectsService.UpdateMeta:input_type -> dashboard.projects.v1.UpdateMetaRequest
+	20, // 18: dashboard.projects.v1.ProjectsService.UpdateFCMServiceJSON:input_type -> dashboard.projects.v1.UpdateFCMServiceJSONRequest
+	12, // 19: dashboard.projects.v1.ProjectsService.ListApiKeys:input_type -> dashboard.projects.v1.ListApiKeysRequest
+	14, // 20: dashboard.projects.v1.ProjectsService.CreateApiKey:input_type -> dashboard.projects.v1.CreateApiKeyRequest
+	16, // 21: dashboard.projects.v1.ProjectsService.DeleteApiKey:input_type -> dashboard.projects.v1.DeleteApiKeyRequest
+	2,  // 22: dashboard.projects.v1.ProjectsService.BatchGet:output_type -> dashboard.projects.v1.BatchGetResponse
+	4,  // 23: dashboard.projects.v1.ProjectsService.Create:output_type -> dashboard.projects.v1.CreateResponse
+	6,  // 24: dashboard.projects.v1.ProjectsService.Delete:output_type -> dashboard.projects.v1.DeleteResponse
+	8,  // 25: dashboard.projects.v1.ProjectsService.Get:output_type -> dashboard.projects.v1.GetResponse
+	19, // 26: dashboard.projects.v1.ProjectsService.UpdateMeta:output_type -> dashboard.projects.v1.UpdateMetaResponse
+	21, // 27: dashboard.projects.v1.ProjectsService.UpdateFCMServiceJSON:output_type -> dashboard.projects.v1.UpdateFCMServiceJSONResponse
+	13, // 28: dashboard.projects.v1.ProjectsService.ListApiKeys:output_type -> dashboard.projects.v1.ListApiKeysResponse
+	15, // 29: dashboard.projects.v1.ProjectsService.CreateApiKey:output_type -> dashboard.projects.v1.CreateApiKeyResponse
+	17, // 30: dashboard.projects.v1.ProjectsService.DeleteApiKey:output_type -> dashboard.projects.v1.DeleteApiKeyResponse
+	22, // [22:31] is the sub-list for method output_type
+	13, // [13:22] is the sub-list for method input_type
+	13, // [13:13] is the sub-list for extension type_name
+	13, // [13:13] is the sub-list for extension extendee
+	0,  // [0:13] is the sub-list for field type_name
 }
 
 func init() { file_dashboard_projects_v1_projects_proto_init() }
@@ -2010,7 +2304,7 @@ func file_dashboard_projects_v1_projects_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_dashboard_projects_v1_projects_proto_rawDesc), len(file_dashboard_projects_v1_projects_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   20,
+			NumMessages:   21,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

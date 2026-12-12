@@ -11,6 +11,36 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const eraseRequestCoversChunk = `-- name: EraseRequestCoversChunk :one
+select exists (
+  select 1 from compliance_requests
+  where project_id = $1
+    and kind = 'erase'
+    and $2::text = any(distinct_ids)
+    and (status in ('pending', 'processing')
+      or (status = 'completed' and completed_at >= $3::timestamptz))
+) as covers
+`
+
+type EraseRequestCoversChunkParams struct {
+	ProjectID  string
+	DistinctID string
+	ReceivedAt pgtype.Timestamptz
+}
+
+// Whether an erasure covers a session replay chunk the index worker has just
+// indexed: one naming its distinct id that is still running, or that completed at
+// or after the chunk arrived. A failed request covers nothing: its re-drive runs
+// the recordings step again, which finds the row. Nor does a pending request whose
+// identifiers aren't frozen yet (distinct_ids null): its recordings step runs after
+// the freeze, and finds the row already there.
+func (q *Queries) EraseRequestCoversChunk(ctx context.Context, arg EraseRequestCoversChunkParams) (bool, error) {
+	row := q.db.QueryRow(ctx, eraseRequestCoversChunk, arg.ProjectID, arg.DistinctID, arg.ReceivedAt)
+	var covers bool
+	err := row.Scan(&covers)
+	return covers, err
+}
+
 const getEraseRequestByID = `-- name: GetEraseRequestByID :one
 select id, project_id, kind, profile_id, external_id, status, distinct_ids, session_ids, events_affected, requested_by, requested_at, completed_at, update_time, error from compliance_requests
 where id = $1 and project_id = $2 and kind = 'erase'

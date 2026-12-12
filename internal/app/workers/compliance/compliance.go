@@ -15,6 +15,7 @@ import (
 	"github.com/pug-sh/pug/internal/deps/clickhouse"
 	natsworker "github.com/pug-sh/pug/internal/deps/nats"
 	"github.com/pug-sh/pug/internal/deps/postgres"
+	"github.com/pug-sh/pug/internal/deps/s3store"
 	"github.com/pug-sh/pug/internal/deps/telemetry"
 	workercompliancev1 "github.com/pug-sh/pug/internal/gen/proto/workers/compliance/v1"
 	"github.com/pug-sh/pug/internal/slogx"
@@ -25,8 +26,8 @@ import (
 
 // The compliance worker hosts the slow, low-volume GDPR/DPDP jobs that share a
 // long-timeout consumer profile, distinct from the millisecond hot-path workers.
-// Erasure (§4.1) is its one tenant; retention runs as `pug cron retention`.
-// Data-subject export (§4.2) deliberately does NOT join here — it needs no async
+// Erasure (section 4.1) is its one tenant; retention runs as `pug cron retention`.
+// Data-subject export (section 4.2) deliberately does NOT join here: it needs no async
 // job and stays out of the worker. The heavy ClickHouse mutations run here,
 // never inline in an RPC.
 
@@ -67,18 +68,42 @@ func Run(ctx context.Context) error {
 	}
 	defer natsClient.Close()
 
+	// The server's storage settings. Unset, an erasure of a subject with session
+	// recordings fails until they are set.
+	var storeCfg s3store.Config
+	if err := envconfig.Process(ctx, &storeCfg); err != nil {
+		return err
+	}
+	store, err := s3store.New(ctx, storeCfg)
+	if err != nil {
+		return err
+	}
+
 	slog.InfoContext(ctx, "Starting compliance worker...")
-	return StartWorker(ctx, pgW, chDB.Conn, natsClient)
+	return StartWorker(ctx, pgW, chDB.Conn, natsClient, store)
 }
 
-func StartWorker(ctx context.Context, pgW *pgxpool.Pool, ch driver.Conn, natsClient *natsworker.NATSClient) error {
-	svc := coreprofiles.NewService(pgW, ch, natsClient)
+// StartWorker runs the compliance consumers. store is session replay's file
+// storage, nil when none is configured.
+func StartWorker(ctx context.Context, pgW *pgxpool.Pool, ch driver.Conn, natsClient *natsworker.NATSClient, store *s3store.Store) error {
+	svc := newService(ctx, pgW, ch, natsClient, store)
 
-	// One process, one consumer per compliance job. Export (§4.2) stays out of the
-	// worker per 4.2 decision 2 — it needs no async job.
+	// One process, one consumer per compliance job. Export (section 4.2) stays out of the
+	// worker per 4.2 decision 2, since it needs no async job.
 	g, ctx := errgroup.WithContext(ctx)
 	g.Go(func() error { return runEraseConsumer(ctx, svc, natsClient) })
 	return g.Wait()
+}
+
+// newService is the erasure service the worker runs, deleting recording objects
+// from store when there is one.
+func newService(ctx context.Context, pgW *pgxpool.Pool, ch driver.Conn, natsClient *natsworker.NATSClient, store *s3store.Store) *coreprofiles.Service {
+	svc := coreprofiles.NewService(pgW, ch, natsClient)
+	if store == nil {
+		slog.WarnContext(ctx, "recording file storage is not configured: an erasure of a subject with session recordings fails until it is")
+		return svc
+	}
+	return svc.WithRecordings(store)
 }
 
 func runEraseConsumer(ctx context.Context, svc *coreprofiles.Service, natsClient *natsworker.NATSClient) error {
@@ -153,7 +178,7 @@ func handleErase(ctx context.Context, svc erasureExecutor, data []byte, lastDeli
 
 	if err := svc.ExecuteErasure(ctx, msg.GetProjectId(), msg.GetRequestId()); err != nil {
 		// A missing request row is unrecoverable and there is no row to mark
-		// failed — route straight to the DLQ instead of retrying forever.
+		// failed, so route straight to the DLQ instead of retrying forever.
 		if errors.Is(err, coreprofiles.ErrDeletionRequestNotFound) {
 			return permanentEraseError(err, msg)
 		}
@@ -166,7 +191,7 @@ func handleErase(ctx context.Context, svc erasureExecutor, data []byte, lastDeli
 		// Transient PG/CH failure: return for Nak/retry. Frozen identifiers keep
 		// the retry correct even after the aliases are deleted. On the final delivery
 		// the framework dead-letters this message and never retries it, so record
-		// the failure on the ledger row now — otherwise the DSAR audit trail is
+		// the failure on the ledger row now; otherwise the DSAR audit trail is
 		// stuck at 'processing' forever.
 		if lastDelivery {
 			markEraseFailed(ctx, svc, msg, err)
@@ -194,6 +219,6 @@ func markEraseFailed(ctx context.Context, svc erasureExecutor, msg *workercompli
 		slog.ErrorContext(ctx, "could not mark erasure failed before dead-lettering",
 			slog.String("request_id", msg.GetRequestId()),
 			slog.String("project_id", msg.GetProjectId()),
-			slogx.Error(err)) // puglint:exempt — MarkErasureFailed recorded this write failure
+			slogx.Error(err)) // puglint:exempt (MarkErasureFailed recorded this write failure)
 	}
 }

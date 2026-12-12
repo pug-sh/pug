@@ -70,6 +70,20 @@ Every table leads its sort key with `project_id`.
 | `event_names` | event names seen | delete |
 | `property_keys_event_monthly` | property keys seen, per month | delete |
 | `property_keys_profile_current` | profile property keys | none. It rebuilds itself from `profiles` every 5 minutes. The job only checks it is empty. |
+| `recording_chunks` | the index of session replay's stored chunks | delete |
+| `recording_sessions` | session replay's per-session summaries | delete |
+
+### File storage
+
+Session replay stores its chunks under `recordings/<day>/<project_id>/`. Once
+nothing else is left, each pass lists the stored days and deletes the project's
+prefix on every one of them. The deletion finishes only after a pass deletes
+nothing, so an object stored in the meantime goes too. An upload that lands
+after that brings index rows with it, which reopen the deletion like any rows
+that come back. A purge job without file storage leaves the recording tables
+alone and waits, with an error naming the missing storage, since once their
+rows went nothing would say where the objects are; the first pass that has the
+storage queues their delete at the next round.
 
 ### Redis
 
