@@ -233,6 +233,14 @@ func TestIntegrationTopKMetrics(t *testing.T) {
 			want: []insights.TopKRow{top("team", 1.5), top("pro", 4.0/3.0), others(5.0 / 4.0)},
 		},
 		{
+			// team's 1.5 beats pro's 4/3, though pro has more events. $others
+			// holds 9 events from {u1 u2 u3 u4 u6}; ranking by events would keep
+			// pro and give 8/5.
+			name: "per_user_avg_ranks_by_the_ratio",
+			tk:   byPlan(perUserAvg, 1),
+			want: []insights.TopKRow{top("team", 1.5), others(9.0 / 5.0)},
+		},
+		{
 			name: "sum",
 			tk:   byPlan(sum, 2),
 			want: []insights.TopKRow{top("pro", 100), top("team", 20), others(7 + 3 + 0)},

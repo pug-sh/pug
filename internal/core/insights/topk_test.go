@@ -47,7 +47,7 @@ func TestBuildTopKQuery_PropertyPromoted(t *testing.T) {
 		"AS is_others",
 		"GROUP BY dim_value, is_others",
 		"ORDER BY is_others ASC, value DESC, dim_value ASC",
-		"SETTINGS use_query_cache = 1, query_cache_ttl = 60, max_bytes_before_external_group_by = 1073741824, max_bytes_before_external_sort = 1073741824",
+		"SETTINGS use_query_cache = 1, query_cache_ttl = 60, max_bytes_before_external_group_by = 1073741824, max_bytes_before_external_sort = 1073741824, max_bytes_ratio_before_external_sort = 0",
 		// $browser is a promoted column, not a map access.
 		"browser",
 		"count(*) AS cnt", // metric defaults to TOTAL
@@ -98,6 +98,9 @@ func TestBuildTopKQuery_CustomProperty(t *testing.T) {
 	if !strings.Contains(q.SQL(), "custom_properties['plan']") {
 		t.Errorf("expected custom_properties map access, got: %s", q.SQL())
 	}
+	if strings.Contains(q.SQL(), "auto_properties['plan']") {
+		t.Errorf("a key without $ must not read auto_properties, got: %s", q.SQL())
+	}
 	limitSeen := false
 	for _, a := range q.Args() {
 		if a == int64(5) {
@@ -138,10 +141,10 @@ func TestBuildTopKQuery_EventKind(t *testing.T) {
 }
 
 // TestBuildTopKQuery_OmitOthers verifies the omit-$others fast path for the raw
-// builders: the synthetic bucket is gone (no '$others' literal, no two-pass
-// top_vals), the ranking is pruned by LIMIT (events/kind) or rn<=limit (user),
-// is_others stays projected as a constant 0, and the default keep-$others path
-// is byte-identical whether the flag is unset or explicitly false.
+// builders: the synthetic bucket is gone (no '$others' literal), the ranking is
+// pruned by LIMIT (events/kind) or rn<=limit (user), is_others stays projected
+// as a constant 0, and the default keep-$others path is byte-identical whether
+// the flag is unset or explicitly false.
 func TestBuildTopKQuery_OmitOthers(t *testing.T) {
 	t.Run("property_events_single_pass", func(t *testing.T) {
 		req := topKRequest(insightsv1.TopKQuery_builder{
@@ -165,12 +168,11 @@ func TestBuildTopKQuery_OmitOthers(t *testing.T) {
 				t.Errorf("expected %q in SQL, got: %s", want, sql)
 			}
 		}
-		for _, bad := range []string{"'$others'", "top_vals", "is_others ASC"} {
+		for _, bad := range []string{"'$others'", "is_others ASC"} {
 			if strings.Contains(sql, bad) {
 				t.Errorf("omit-others SQL must not contain %q, got: %s", bad, sql)
 			}
 		}
-		// The events fast path is a single scan (no top_vals CTE re-scan).
 		if got := strings.Count(sql, "FROM events"); got != 1 {
 			t.Errorf("expected exactly 1 events scan, got %d: %s", got, sql)
 		}
@@ -195,7 +197,7 @@ func TestBuildTopKQuery_OmitOthers(t *testing.T) {
 			t.Fatalf("unexpected error: %v", err)
 		}
 		sql := q.SQL()
-		if strings.Contains(sql, "'$others'") || strings.Contains(sql, "top_vals") {
+		if strings.Contains(sql, "'$others'") {
 			t.Errorf("omit-others event-kind SQL must not bucket $others, got: %s", sql)
 		}
 		if !strings.Contains(sql, "kind AS dim_value") {
@@ -356,8 +358,11 @@ func TestBuildTopKQuery_EventsScanOnce(t *testing.T) {
 				if err != nil {
 					t.Fatalf("unexpected error: %v", err)
 				}
-				if got := strings.Count(q.SQL(), "FROM events"); got != 1 {
-					t.Errorf("expected exactly 1 events scan, got %d: %s", got, q.SQL())
+				// ClickHouse inlines a CTE at each reference, so each is read once.
+				for _, from := range []string{"FROM events", "FROM per_value", "FROM ranked"} {
+					if got := strings.Count(q.SQL(), from); got != 1 {
+						t.Errorf("expected %q once, got %d: %s", from, got, q.SQL())
+					}
 				}
 				if !strings.Contains(q.SQL(), "'$others'") {
 					t.Errorf("expected the $others bucket, got: %s", q.SQL())

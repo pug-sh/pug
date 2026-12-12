@@ -2198,9 +2198,7 @@ func TestIntegration(t *testing.T) {
 		t.Run("unique_users_others_no_overlap_inflation", func(t *testing.T) {
 			// tk_click browsers by UNIQUE_USERS: chrome {u1,u2,u3}, safari {u4,u5},
 			// opera {dup}, brave {dup}. K=2: chrome 3, safari 2. The $others bucket
-			// re-aggregates raw events, so dup (active in BOTH non-top browsers)
-			// counts once (uniq of the union), not twice (sum of per-dim uniqs).
-			// This pins the SQL re-aggregation design for the bucket.
+			// merges opera's and brave's uniq states, so dup counts once, not twice.
 			rows := runTopK(t, insightsv1.TopKQuery_builder{
 				Dimension: insightsv1.TopKQuery_DIMENSION_PROPERTY.Enum(),
 				Property:  proto.String("$browser"),

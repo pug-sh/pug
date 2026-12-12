@@ -18,32 +18,9 @@ import (
 // on this exact pattern (no backticks, no whitespace, no empty segments).
 var profilePropertyNamePattern = regexp.MustCompile(`^\$?[a-zA-Z0-9_-]+(\.[a-zA-Z0-9_-]+)*$`)
 
-// PropertyExpr returns the ClickHouse string expression that reads an event
-// property. A key starting with $ is an auto property: AutoPropertyProjectionFor
-// reads its promoted column or the auto_properties map. Any other key reads
-// custom_properties alone:
-//
-//	ifNull(CAST(custom_properties['name'] AS Nullable(String)), '')
-//
-// Reading one map is exact for every event ingested under the Event message's
-// two key rules, event.auto_properties_dollar_prefix and
-// event.custom_properties_no_dollar_prefix, which keep $ keys in
-// auto_properties (or their promoted columns) and every other key in
-// custom_properties. BatchCreate checks them on each event and the events
-// worker again on the whole enriched batch, so a key the server adds to the
-// wrong map fails the batch instead of reaching ClickHouse. An event stored
-// before ingestion checked the first rule can hold keys without $ in
-// auto_properties, since enrichment once wrote its geo and user-agent keys
-// unprefixed, and this reads none of them. The demo and seed writers insert
-// without the check; a test in internal/app/seed/clickhouse runs the events
-// they generate through the same rules.
-//
-// The CAST to Nullable(String) gives any Variant type its string form (numeric
-// operators re-parse it with toFloat64OrNull) and keeps an absent key NULL,
-// where toString would render a display placeholder. ifNull then reads an
-// absent key as the empty string, so the string operators, IS_SET and
-// IS_NOT_SET included, never see NULL. An absent key and an empty string value
-// read the same.
+// PropertyExpr returns the string expression for an event property: a $ key via
+// AutoPropertyProjectionFor, any other key from custom_properties alone (see
+// insights.md, Insights Filter Model). An absent key reads as ''.
 //
 // SAFETY: The name is interpolated directly into SQL (not parameterized) because ClickHouse
 // map key access requires it. Callers MUST ensure name is validated before calling this function.
@@ -64,14 +41,13 @@ func propertyExpr(name, alias string) string {
 	if strings.HasPrefix(name, "$") {
 		return AutoPropertyProjectionFor(name, alias).StringSQL
 	}
+	// toString would turn an absent key into a display placeholder, not NULL.
 	return fmt.Sprintf("ifNull(CAST(%scustom_properties['%s'] AS Nullable(String)), '')", tablePrefix(alias), name)
 }
 
-// propertyNumericExpr returns a Nullable(Float64) expression for numeric event
-// property operators. Auto-property keys delegate to AutoPropertyProjectionFor.
-// Any other key reads custom_properties alone, for the reason PropertyExpr
-// gives: the Float64 or Int64 Variant slot when the value is a number, else
-// its string form re-parsed.
+// propertyNumericExpr returns a Nullable(Float64) expression for numeric
+// operators. A $ key with no numeric form, a promoted bool, falls through to
+// custom_properties, which never holds a $ key, so it reads NULL.
 func propertyNumericExpr(name, alias string) string {
 	if proj := AutoPropertyProjectionFor(name, alias); proj.NumericSQL != "" {
 		return proj.NumericSQL
