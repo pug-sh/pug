@@ -25,6 +25,7 @@ var (
 	attrMessagingDeliveries  = attribute.Key("messaging.message.delivery_number")
 	attrMessagingSeq         = attribute.Key("messaging.message.sequence")
 	attrMessagingConsumerSeq = attribute.Key("messaging.consumer.sequence")
+	attrBatchMessageCount    = attribute.Key("messaging.batch.message_count")
 )
 
 // headerCarrier adapts nats.Header to propagation.TextMapCarrier so that the
@@ -118,6 +119,22 @@ func startConsumerSpan(ctx context.Context, subject, stream, consumer string, nu
 			attrMessagingDeliveries.Int64(int64(numDelivered)),
 			attrMessagingSeq.Int64(int64(streamSeq)),
 			attrMessagingConsumerSeq.Int64(int64(consumerSeq)),
+			attrMessagingOp.String("process"),
+		),
+	)
+}
+
+// startBatchSpan starts the span one processor call over several messages runs under,
+// linked to each message's own consumer span.
+func startBatchSpan(ctx context.Context, stream, consumer string, links []trace.Link) (context.Context, trace.Span) {
+	return otel.Tracer(tracerName).Start(ctx, "process "+stream,
+		trace.WithSpanKind(trace.SpanKindConsumer),
+		trace.WithLinks(links...),
+		trace.WithAttributes(
+			attrMessagingSystem.String("nats"),
+			attrMessagingStream.String(stream),
+			attrMessagingConsumer.String(consumer),
+			attrBatchMessageCount.Int(len(links)),
 			attrMessagingOp.String("process"),
 		),
 	)

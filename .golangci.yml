@@ -238,6 +238,12 @@ linters:
         text: G304
         linters:
           - gosec
+      # And again: make rpc runs cmd/protocol on buf's image and protocol.json,
+      # and it runs git on the base commit make names; no image ships it.
+      - path: ^cmd/protocol/
+        text: G304|G204|G703
+        linters:
+          - gosec
       # The SDK check reads capture directories an operator or CI names, and no
       # server image ships it.
       - path: ^internal/sdkcompat/

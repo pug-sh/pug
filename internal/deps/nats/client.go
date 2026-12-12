@@ -134,6 +134,15 @@ func (nc *NATSClient) IsClosed() bool {
 	return nc.conn == nil || nc.closed.Load()
 }
 
+// MaxPayload is the connected server's max_payload, the largest message it accepts, or 0
+// with no connection.
+func (nc *NATSClient) MaxPayload() int64 {
+	if nc.conn == nil {
+		return 0
+	}
+	return nc.conn.MaxPayload()
+}
+
 // ClusterName returns the connected server's cluster name, or "" when the server
 // is standalone. Callers use it to tell a real JetStream cluster from a single
 // server that would accept a replicated stream and then lose it on restart.

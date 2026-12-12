@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -26,6 +27,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
+	protocolv1 "github.com/pug-sh/pug/internal/gen/proto/public/protocol/v1"
 	eventsv1 "github.com/pug-sh/pug/internal/gen/proto/sdk/events/v1"
 	activityv1 "github.com/pug-sh/pug/internal/gen/proto/shared/activity/v1"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/activity/v1/activityv1connect"
@@ -320,10 +322,11 @@ func TestVerifyPassesAndWritesTheSummary(t *testing.T) {
 	if err := os.WriteFile(summary, []byte("an earlier step's summary\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	output := filepath.Join(t.TempDir(), "output")
 
 	var out, errOut bytes.Buffer
 	code := run(t.Context(), []string{"verify", "--dir", dir, "--descriptors", descriptors, "--mode", "main",
-		"--timeout", "5s"}, env("GITHUB_STEP_SUMMARY", summary), &out, &errOut)
+		"--timeout", "5s"}, env("GITHUB_STEP_SUMMARY", summary, "GITHUB_OUTPUT", output), &out, &errOut)
 	if code != 0 {
 		t.Fatalf("exit %d\nstdout: %s\nstderr: %s", code, out.String(), errOut.String())
 	}
@@ -336,6 +339,9 @@ func TestVerifyPassesAndWritesTheSummary(t *testing.T) {
 	}
 	if want := "an earlier step's summary\n" + out.String(); string(b) != want {
 		t.Errorf("summary:\n%s\nwant:\n%s", b, want)
+	}
+	if b, err := os.ReadFile(output); err != nil || string(b) != "hosted-behind=false\n" {
+		t.Errorf("GITHUB_OUTPUT holds %q (%v), want hosted-behind=false", b, err)
 	}
 }
 
@@ -612,5 +618,122 @@ func waitListening(t *testing.T, addr string, done <-chan int) {
 			t.Fatalf("nothing listens on %s after 10s", addr)
 		}
 		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+// behindDir writes a capture, made against api.pugs.dev, of one CheckCompatibility that required
+// sdk.events.v1 at minor 4 and was answered with minor 3 by a server of version, and the
+// descriptors it needs.
+func behindDir(t *testing.T, version string) (dir, descriptors string) {
+	t.Helper()
+	req, err := proto.Marshal(protocolv1.CheckCompatibilityRequest_builder{Sdk: proto.String("sdk-go"), SdkVersion: proto.String("1.2.3"),
+		RequiredMinors: map[string]int32{"sdk.events.v1": 4}}.Build())
+	if err != nil {
+		t.Fatal(err)
+	}
+	answer, err := proto.Marshal(protocolv1.CheckCompatibilityResponse_builder{
+		Packages: []*protocolv1.Package{protocolv1.Package_builder{Name: proto.String("sdk.events.v1"), Minor: proto.Int32(3),
+			Status: protocolv1.PackageStatus_PACKAGE_STATUS_SERVED.Enum()}.Build()},
+		ServerVersion: proto.String(version),
+	}.Build())
+	if err != nil {
+		t.Fatal(err)
+	}
+	protoHeader := http.Header{"Content-Type": {"application/proto"}}
+	c := &capture.Capture{
+		Format: capture.Format, SDK: "sdk-go", Version: "1.2.3", ProtoCommit: "abc123", RunID: runID,
+		Server: capture.Server{URL: "https://api.pugs.dev"},
+		Exchanges: []capture.Exchange{{
+			Request:  capture.Request{Method: http.MethodPost, Path: "/public.protocol.v1.ProtocolService/CheckCompatibility", Header: protoHeader, Body: req},
+			Response: capture.Response{Status: http.StatusOK, Header: protoHeader, Body: answer},
+		}},
+	}
+	dir = t.TempDir()
+	if err := c.Write(dir); err != nil {
+		t.Fatal(err)
+	}
+	set, err := proto.Marshal(protoset.FromFiles(protocolv1.File_public_protocol_v1_protocol_proto))
+	if err != nil {
+		t.Fatal(err)
+	}
+	descriptors = filepath.Join(t.TempDir(), "sdk-protos.binpb")
+	if err := os.WriteFile(descriptors, set, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return dir, descriptors
+}
+
+// A main run whose hosted is behind passes with a warning the job shows, and tells the steps
+// after it, so the finish action can excuse the check script that failed for it.
+func TestVerifyWarnsWhenHostedIsBehind(t *testing.T) {
+	dir, descriptors := behindDir(t, "0.0.69")
+	output := filepath.Join(t.TempDir(), "output")
+	var out, errOut bytes.Buffer
+	code := run(t.Context(), []string{"verify", "--dir", dir, "--descriptors", descriptors, "--mode", "main",
+		"--read-url", "http://127.0.0.1:1"}, env("GITHUB_OUTPUT", output), &out, &errOut)
+	if code != 0 {
+		t.Fatalf("exit %d\nstdout: %s\nstderr: %s", code, out.String(), errOut.String())
+	}
+	if want := "\n::warning::sdk.events.v1 minor 4 needed, api.pugs.dev (0.0.69) serves 3\n"; !strings.Contains(out.String(), want) {
+		t.Errorf("stdout %q doesn't hold %q", out.String(), want)
+	}
+	if b, err := os.ReadFile(output); err != nil || string(b) != "hosted-behind=true\n" {
+		t.Errorf("GITHUB_OUTPUT holds %q (%v), want hosted-behind=true", b, err)
+	}
+}
+
+// --hosted-behind overrides the mode, and empty, as the finish action passes it when its input
+// is unset, leaves it to the mode.
+func TestVerifyHostedBehindSetting(t *testing.T) {
+	for _, tt := range []struct {
+		mode, setting string
+		want          int
+	}{
+		{"main", "", 0},
+		{"main", "fail", 1},
+		{"release", "", 1},
+		{"release", "warn", 0},
+		{"main", "maybe", 2},
+	} {
+		dir, descriptors := behindDir(t, "0.0.69")
+		var out, errOut bytes.Buffer
+		code := run(t.Context(), []string{"verify", "--dir", dir, "--descriptors", descriptors, "--mode", tt.mode,
+			"--read-url", "http://127.0.0.1:1", "--hosted-behind", tt.setting}, env(), &out, &errOut)
+		if code != tt.want {
+			t.Errorf("mode %s, --hosted-behind %q: exit %d, want %d\nstdout: %s\nstderr: %s", tt.mode, tt.setting, code, tt.want, out.String(), errOut.String())
+		}
+		if warned := strings.Contains(out.String(), "::warning::"); warned != (tt.want == 0) {
+			t.Errorf("mode %s, --hosted-behind %q: warned %v, want %v\n%s", tt.mode, tt.setting, warned, tt.want == 0, out.String())
+		}
+	}
+}
+
+// A warning is one workflow command, whatever hosted's version holds, and under Actions the report
+// runs none: it prints with commands stopped, and only the run's own token, which hosted can't
+// know, starts them again.
+func TestVerifyWarningIsOneCommand(t *testing.T) {
+	// A version that ends its line, guesses a token to start commands again, then runs one.
+	const guess = "::0123456789abcdef0123456789abcdef::"
+	dir, descriptors := behindDir(t, "0.0.69%\r\n"+guess+"\n::warning::injected\nfake")
+	var out, errOut bytes.Buffer
+	if code := run(t.Context(), []string{"verify", "--dir", dir, "--descriptors", descriptors, "--mode", "main",
+		"--read-url", "http://127.0.0.1:1"}, env("GITHUB_ACTIONS", "true"), &out, &errOut); code != 0 {
+		t.Fatalf("exit %d\nstdout: %s\nstderr: %s", code, out.String(), errOut.String())
+	}
+	lines := strings.Split(strings.TrimSuffix(out.String(), "\n"), "\n")
+	token, ok := strings.CutPrefix(lines[0], "::stop-commands::")
+	if !ok || !regexp.MustCompile(`^[0-9a-f]{32}$`).MatchString(token) {
+		t.Fatalf("stdout starts %q, want ::stop-commands:: and 32 hex digits\n%s", lines[0], out.String())
+	}
+	end := slices.Index(lines, "::"+token+"::")
+	if end < 0 {
+		t.Fatalf("stdout never starts commands again with its token\n%s", out.String())
+	}
+	if !slices.Contains(lines[1:end], guess) || !slices.Contains(lines[1:end], "::warning::injected") {
+		t.Errorf("the report, with commands stopped, doesn't hold hosted's version on lines of its own\n%s", out.String())
+	}
+	want := "::warning::sdk.events.v1 minor 4 needed, api.pugs.dev (0.0.69%25%0D%0A" + guess + "%0A::warning::injected%0Afake) serves 3"
+	if got := lines[end+1:]; !slices.Equal(got, []string{want}) {
+		t.Errorf("after the report, stdout holds %q, want only %q", got, want)
 	}
 }

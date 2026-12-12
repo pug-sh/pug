@@ -376,6 +376,37 @@ func TestCTE(t *testing.T) {
 		}
 	})
 
+	t.Run("UNION ALL CTE", func(t *testing.T) {
+		a := chq.NewQuery().Select("x").From("t1").Where(chq.Eq("p", "a"))
+		b := chq.NewQuery().Select("x").From("t2").Where(chq.Eq("p", "b"))
+		sql, args, err := chq.NewQuery().
+			Select("sum(x)").
+			From("both").
+			Where(chq.Eq("p", "main")).
+			WithUnion("both", chq.UnionAll(a, b)).
+			Build()
+		if err != nil {
+			t.Fatalf("Build() error: %v", err)
+		}
+		want := "WITH both AS (\nSELECT x\nFROM t1\nWHERE p = ?\nUNION ALL\nSELECT x\nFROM t2\nWHERE p = ?\n)\nSELECT sum(x)\nFROM both\nWHERE p = ?"
+		if sql != want {
+			t.Errorf("SQL:\n%s\nwant:\n%s", sql, want)
+		}
+		if diff := cmp.Diff([]any{"a", "b", "main"}, args); diff != "" {
+			t.Errorf("args order mismatch (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("UNION ALL CTE refuses SETTINGS", func(t *testing.T) {
+		defer func() {
+			if recover() == nil {
+				t.Fatal("want a panic for SETTINGS on a CTE")
+			}
+		}()
+		u := chq.UnionAll(chq.NewQuery().Select("1").From("t")).WithQueryCache(60)
+		_, _, _ = chq.NewQuery().Select("1").From("u").WithUnion("u", u).Build()
+	})
+
 	t.Run("CTE sub-query error propagates", func(t *testing.T) {
 		badCTE := chq.NewQuery().From("events") // missing SELECT
 		if _, _, err := chq.NewQuery().
@@ -495,6 +526,49 @@ func TestSettingsHelpers(t *testing.T) {
 		}
 		if diff := cmp.Diff([]any{int64(100)}, args); diff != "" {
 			t.Errorf("args: %s", diff)
+		}
+	})
+
+	t.Run("DisableReadInOrderBuffering appends setting after LIMIT", func(t *testing.T) {
+		sql, _ := build(t,
+			chq.NewQuery().
+				Select("1").
+				From("events").
+				OrderBy("occur_time DESC").
+				Limit(100).
+				DisableTopKDynamicFiltering().
+				DisableReadInOrderBuffering(),
+		)
+		want := "SELECT 1\nFROM events\nORDER BY occur_time DESC\nLIMIT ?\nSETTINGS use_top_k_dynamic_filtering = 0, read_in_order_use_buffering = 0"
+		if sql != want {
+			t.Errorf("sql:\ngot  %q\nwant %q", sql, want)
+		}
+	})
+
+	t.Run("WithStandardGrouping pins GROUPING to the SQL standard", func(t *testing.T) {
+		sql, _ := build(t,
+			chq.NewQuery().
+				Select("a", "grouping(a)").
+				From("events").
+				GroupBy("GROUPING SETS ((a), ())").
+				WithStandardGrouping(),
+		)
+		want := "SELECT a,\ngrouping(a)\nFROM events\nGROUP BY GROUPING SETS ((a), ())\nSETTINGS force_grouping_standard_compatibility = 1"
+		if sql != want {
+			t.Errorf("sql:\ngot  %q\nwant %q", sql, want)
+		}
+	})
+
+	t.Run("WithSpillThreshold spills group by and sort at the threshold", func(t *testing.T) {
+		sql, _ := build(t,
+			chq.NewQuery().
+				Select("1").
+				From("events").
+				WithSpillThreshold(1024),
+		)
+		want := "SELECT 1\nFROM events\nSETTINGS max_bytes_before_external_group_by = 1024, max_bytes_before_external_sort = 1024, max_bytes_ratio_before_external_sort = 0"
+		if sql != want {
+			t.Errorf("sql:\ngot  %q\nwant %q", sql, want)
 		}
 	})
 

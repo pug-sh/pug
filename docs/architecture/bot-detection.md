@@ -3,9 +3,9 @@
 > **Status: TAGGING AND TOGGLE BUILT.** Written 2026-08-29; migration 012,
 > `internal/botdetect`, `enrichBot` and the `include_bots` toggle
 > (`internal/core/insights/bot.go`) were built the same day. The FE toggle
-> shipped 2026-08-30, the SDK check as the opt-in `excludeAutomatedBrowsers`,
-> and the Cloudflare Transform Rule that turns signal 2 on is live since
-> 2026-10-22. Signal 4 was added 2026-10-29. One thing changed in
+> shipped 2026-08-30, and the SDK check shipped as the opt-in
+> `excludeAutomatedBrowsers`. A Cloudflare Transform Rule turns signal 2 on
+> (rollout step 3). Signal 4 was added 2026-10-29. One thing changed in
 > implementation and is marked **Amended** below: the signals are scoped to
 > browser traffic.
 
@@ -114,7 +114,7 @@ So `enrichBot` also tags a web event whose `$screenWidth` x `$screenHeight` is
 exactly 800x600, with `bot_reason` = `screen:800x600`. It runs per event, since
 the screen travels on each event, and only when signals 1 and 2 found nothing.
 
-Checked on prod before shipping: about two thirds of 800x600 sessions were
+Checked on real traffic before shipping: most 800x600 sessions were
 already tagged by signals 1 and 2, and none of the rest looked human (mostly one
 page, en-US, often a Mac, an iPhone or a 2015 browser). Other headless defaults
 stay off: Playwright's 1280x720 is also what a 1080p laptop at 150% scaling
@@ -136,7 +136,7 @@ bot that runs the web SDK cannot avoid `$platform = web`: the SDK re-asserts it.
 Two promoted columns on `events` (migration 012), written by `enrichBot` right
 after `enrichUserAgent` in the chain: `bot Bool DEFAULT false` and
 `bot_reason LowCardinality(String) DEFAULT ''`, the crawler's name
-(`HeadlessChrome`, `Googlebot`, …), `asn:24940` or `screen:800x600`; when
+(`HeadlessChrome`, `Googlebot`, ...), `asn:24940` or `screen:800x600`; when
 several fire, the user agent wins, then the network. Both are server-only
 auto-properties (`$bot`, `$bot_reason`): a client-sent value is stripped before
 enrichment, like `$referrerDomain`. `$bot_reason` is a promoted string column,
@@ -170,7 +170,7 @@ a row-level `WHERE bot = 0` would return half a session, with a false bounce and
 truncated entry/exit values. `SegmentUsers` carries no spec and excludes
 unconditionally, like cookieless. Pinned per builder by `TestBotExclusion_EveryInsightType`
 and `TestBotExclusion_EverySessionMetric` and end to end by
-`TestIntegrationBotTagging` (counts, toggle, rollup↔raw parity, a straddling
+`TestIntegrationBotTagging` (counts, toggle, rollup-vs-raw parity, a straddling
 session dropped whole).
 
 `shared.activity.v1` carries the same toggle as a per-request field on five
@@ -205,7 +205,7 @@ table is keyed per `distinct_id`, not per session, so an id with both kinds of
 traffic splits into two rows that merge back when bots are included. A bot-only
 distinct_id therefore stops listing as a person by default, and an identified
 profile's summary stops counting its tagged events. Erasure stays deliberately
-bot-blind: `hasErasableActivity` and the `ALTER … DELETE` name no `bot`, so a
+bot-blind: `hasErasableActivity` and the `ALTER ... DELETE` name no `bot`, so a
 tagged id is still discoverable and erasable. Pinned by
 `TestProfilesBotExclusion` and `TestErasure_ByID_BotTaggedIsErasable`.
 
@@ -226,23 +226,25 @@ not a smaller global one.
 
 ## Rollout order (the app is live)
 
-1. ✅ Migration 012: `bot` and `bot_reason` on `events`, `bot` key column on
+Every step below is done.
+
+1. Migration 012: `bot` and `bot_reason` on `events`, `bot` key column on
    both rollups. Lands via PreSync before anything writes them; bump the
    migrate image digest in the same gitops commit as the server and worker
    images, or the new INSERT fails `NO_SUCH_COLUMN` and every batch goes to
    the DLQ while SDKs still see 200 (see web-analytics.md's deploy runbook).
-2. ✅ Server: the dependency, `datacenterASNs`, `enrichBot`, the two
+2. Server: the dependency, `datacenterASNs`, `enrichBot`, the two
    auto-properties, the counter. Tagging starts; queries unchanged until step 4.
-3. ✅ Cloudflare: the Transform Rule. Signal 2 goes live by itself.
-4. ✅ API: `include_bots` and its predicate on the raw and rollup paths, in
+3. Cloudflare: the Transform Rule. Signal 2 goes live by itself.
+4. API: `include_bots` and its predicate on the raw and rollup paths, in
    insights and then on the four `shared.activity` event reads plus
    `shared.profiles` (migration 013). This is the one
    step where dashboards change (the default applies at this deploy with no
    FE change), worth a release note. `proto/shared` is private-key or JWT, so
    external API consumers and the MCP tools change with it.
-5. ✅ FE: the toggle control, so a project owner can see the tagged traffic.
-6. ✅ SDK: the webdriver check, on the SDK's own release cadence.
-7. ✅ Server: signal 4, the headless screen (2026-10-29).
+5. FE: the toggle control, so a project owner can see the tagged traffic.
+6. SDK: the webdriver check, on the SDK's own release cadence.
+7. Server: signal 4, the headless screen (2026-10-29).
 
 ## Later, separately: hostname allowlist
 

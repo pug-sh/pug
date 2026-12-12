@@ -38,6 +38,9 @@ const (
 	PropMobile       = "$mobile"
 	PropPlatform     = "$platform"
 	PropDeviceModel  = "$deviceModel"
+	// Sent by every pug SDK; see docs/architecture/ingestion.md.
+	PropLib        = "$lib"
+	PropSDKVersion = "$sdkVersion"
 	// Server-only: enrichBot strips client-sent values before tagging.
 	PropBot       = "$bot"
 	PropBotReason = "$bot_reason"

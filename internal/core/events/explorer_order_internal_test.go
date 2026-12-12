@@ -13,8 +13,9 @@ import (
 	"github.com/pug-sh/pug/internal/testutil"
 )
 
-// explainPlan returns ClickHouse's plan for the explorer query params build.
-func explainPlan(ctx context.Context, t *testing.T, conn driver.Conn, params EventExplorerParams) string {
+// explain returns ClickHouse's EXPLAIN of the given kind for the explorer query
+// params build.
+func explain(ctx context.Context, t *testing.T, conn driver.Conn, kind string, params EventExplorerParams) string {
 	t.Helper()
 	q, err := explorerQuery(params)
 	if err != nil {
@@ -24,7 +25,7 @@ func explainPlan(ctx context.Context, t *testing.T, conn driver.Conn, params Eve
 	if err != nil {
 		t.Fatalf("build: %v", err)
 	}
-	rows, err := conn.Query(ctx, "EXPLAIN PLAN actions = 1 "+sql, args...)
+	rows, err := conn.Query(ctx, "EXPLAIN "+kind+" "+sql, args...)
 	if err != nil {
 		t.Fatalf("explain: %v", err)
 	}
@@ -63,10 +64,34 @@ func TestExplorerTimeOrderReadsInKeyOrder(t *testing.T) {
 		{false, "ReadType: InReverseOrder"},
 		{true, "ReadType: InOrder"},
 	} {
-		plan := explainPlan(ctx, t, ch.Conn, EventExplorerParams{ProjectID: "p", Order: ExplorerOrder{Ascending: tc.ascending}})
+		plan := explain(ctx, t, ch.Conn, "PLAN actions = 1", EventExplorerParams{ProjectID: "p", Order: ExplorerOrder{Ascending: tc.ascending}})
 		if !strings.Contains(plan, tc.want) {
 			t.Errorf("ascending %v: plan lacks %q:\n%s", tc.ascending, tc.want, plan)
 		}
+	}
+}
+
+// When it merges parts read in key order, ClickHouse buffers about 16 MiB of
+// every part if the query filters, so a page can read millions of rows. The
+// events sit in two partitions, which never merge into one part, so the plan
+// always merges two streams.
+func TestExplorerTimeOrderDoesNotReadAhead(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	ch := testutil.SetupClickHouse(t)
+	ctx := context.Background()
+	now := time.Now()
+	for _, at := range []time.Time{now, now.AddDate(0, -2, 0)} {
+		testutil.InsertEvent(ctx, t, ch.Conn, uuid.NewString(), "p", "u", "page_view", uuid.NewString(), nil, nil, at)
+	}
+
+	pipeline := explain(ctx, t, ch.Conn, "PIPELINE", EventExplorerParams{ProjectID: "p"})
+	if !strings.Contains(pipeline, "MergingSortedTransform") {
+		t.Fatalf("pipeline merges no parts:\n%s", pipeline)
+	}
+	if strings.Contains(pipeline, "BufferChunks") {
+		t.Errorf("pipeline buffers every part before merging:\n%s", pipeline)
 	}
 }
 
@@ -88,7 +113,7 @@ func TestExplorerSortedOrdersReadMapsLazily(t *testing.T) {
 		{Sort: ExplorerSortProperty, Property: "$pathname", Ascending: true},
 		{Sort: ExplorerSortProperty, Property: "$mobile"},
 	} {
-		plan := explainPlan(ctx, t, ch.Conn, EventExplorerParams{ProjectID: "p", PageSize: 200, Order: order})
+		plan := explain(ctx, t, ch.Conn, "PLAN actions = 1", EventExplorerParams{ProjectID: "p", PageSize: 200, Order: order})
 		lazy := lazilyReadColumns(plan)
 		for _, col := range []string{"auto_properties", "custom_properties"} {
 			if !slices.Contains(lazy, col) {

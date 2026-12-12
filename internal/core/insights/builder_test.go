@@ -2001,7 +2001,7 @@ func TestNotBetweenEventFilterParenthesization(t *testing.T) {
 	// to the full (< OR >) expression, not just its first branch.
 	// Without parens the SQL reads: kind = ? AND amount < ? OR amount > ?
 	// which is: (kind = ? AND amount < ?) OR (amount > ?), leaking other event kinds.
-	if !strings.Contains(q.SQL(), "(if(nullIf(CAST(auto_properties['amount'] AS Nullable(String)), '') IS NOT NULL,") {
+	if !strings.Contains(q.SQL(), "(coalesce(CAST(variantElement(custom_properties['amount'], 'Float64') AS Nullable(Float64)),") {
 		t.Errorf("expected NOT BETWEEN clause to be parenthesized in SQL, got: %s", q.SQL())
 	}
 }

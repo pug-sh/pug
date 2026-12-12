@@ -62,6 +62,10 @@ func executorQueries(e *Executor) map[string]func(context.Context) error {
 			return err
 		},
 		"QueryRetention": func(ctx context.Context) error { _, err := e.QueryRetention(ctx, "p", RetentionQuery{}); return err },
+		"QuerySessionStats": func(ctx context.Context) error {
+			_, err := e.QuerySessionStats(ctx, "p", SessionStatsQuery{})
+			return err
+		},
 	}
 }
 

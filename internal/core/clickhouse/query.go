@@ -160,10 +160,26 @@ func join(op string, conds []Condition) Condition {
 	}
 }
 
-// cte holds a named CTE sub-query.
+// cte holds a named CTE: a sub-query, or a UNION ALL of them.
 type cte struct {
-	name string
-	sub  *Query
+	name  string
+	sub   *Query
+	union *UnionQuery
+}
+
+// build renders the CTE's body, refusing SETTINGS, which only the outermost
+// query may carry.
+func (c cte) build() (string, []any, error) {
+	if c.union != nil {
+		if len(c.union.settings) > 0 {
+			panic(fmt.Sprintf("clickhouse: cte %q: SETTINGS is only allowed on the outermost query", c.name))
+		}
+		return c.union.Build()
+	}
+	if len(c.sub.settings) > 0 {
+		panic(fmt.Sprintf("clickhouse: cte %q: SETTINGS is only allowed on the outermost query; call WithQueryCache on the outer query, not the CTE sub-query", c.name))
+	}
+	return c.sub.Build()
 }
 
 // settingKV holds one key/value pair emitted in a SETTINGS clause.
@@ -304,6 +320,23 @@ func (q *Query) DisableTopKDynamicFiltering() *Query {
 	return q
 }
 
+// DisableReadInOrderBuffering stops a filtered read in key order from reading
+// ahead. ClickHouse 26.5 buffers about 16 MiB of every part before it merges
+// them, so a LIMIT 100 page can read millions of rows.
+func (q *Query) DisableReadInOrderBuffering() *Query {
+	q.settings = upsertSetting(q.settings, intSetting("read_in_order_use_buffering", 0))
+	return q
+}
+
+// WithStandardGrouping pins force_grouping_standard_compatibility = 1, under
+// which GROUPING(col) is 1 on a GROUPING SETS row that aggregates col away, as
+// the SQL standard has it. That is ClickHouse's default; pinning it keeps a
+// server profile that changes it from swapping a query's totals and its groups.
+func (q *Query) WithStandardGrouping() *Query {
+	q.settings = upsertSetting(q.settings, intSetting("force_grouping_standard_compatibility", 1))
+	return q
+}
+
 // WithSpillThreshold makes aggregation and sorting spill to disk once their
 // in-memory state exceeds thresholdBytes (max_bytes_before_external_group_by /
 // max_bytes_before_external_sort, both 0 = disabled by default in ClickHouse).
@@ -321,6 +354,9 @@ func (q *Query) WithSpillThreshold(thresholdBytes int) *Query {
 	}
 	q.settings = upsertSetting(q.settings, intSetting("max_bytes_before_external_group_by", thresholdBytes))
 	q.settings = upsertSetting(q.settings, intSetting("max_bytes_before_external_sort", thresholdBytes))
+	// At its default 0.5, a sort ignores its byte threshold until the query has
+	// used half the memory available to it.
+	q.settings = upsertSetting(q.settings, intSetting("max_bytes_ratio_before_external_sort", 0))
 	return q
 }
 
@@ -338,6 +374,17 @@ func (q *Query) With(name string, sub *Query) *Query {
 	return q
 }
 
+// WithUnion adds a named CTE whose body is a UNION ALL, under With's rules: its
+// args come before the main query's, and it must not carry SETTINGS.
+// Panics if u is nil.
+func (q *Query) WithUnion(name string, u *UnionQuery) *Query {
+	if u == nil {
+		panic("clickhouse: WithUnion called with nil union for CTE " + name)
+	}
+	q.ctes = append(q.ctes, cte{name: name, union: u})
+	return q
+}
+
 // Build assembles the SQL string and positional args.
 // CTE args are emitted before main query args, matching ClickHouse document order.
 func (q *Query) Build() (string, []any, error) {
@@ -346,10 +393,7 @@ func (q *Query) Build() (string, []any, error) {
 
 	// CTEs
 	for i, c := range q.ctes {
-		if len(c.sub.settings) > 0 {
-			panic(fmt.Sprintf("clickhouse: cte %q: SETTINGS is only allowed on the outermost query; call WithQueryCache on the outer query, not the CTE sub-query", c.name))
-		}
-		subSQL, subArgs, err := c.sub.Build()
+		subSQL, subArgs, err := c.build()
 		if err != nil {
 			return "", nil, fmt.Errorf("cte %q: %w", c.name, err)
 		}

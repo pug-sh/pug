@@ -2,9 +2,12 @@
 #
 # One parameterized image per pug role. `CMD` selects which ./cmd/<CMD> main to
 # compile; the runtime target selects the filesystem shape:
-#   --build-arg CMD=server                 --target app      -> pug-server
-#   --build-arg CMD=workers/events         --target worker   -> pug-worker-events
-#   --build-arg CMD=migrate/postgres       --target migrate  -> pug-migrate-postgres
+#   pug-server:           --build-arg CMD=server            --target app
+#   pug-worker-events:    --build-arg CMD=workers/events    --target worker
+#   pug-migrate-postgres: --build-arg CMD=migrate/postgres  --target migrate
+#
+# --build-arg VERSION=0.0.72 stamps the pug release into the binary, which CheckCompatibility
+# reports as server_version; with VERSION unset, CheckCompatibility reports none.
 #
 # app target     = distroless + binary only (server reads nothing from schema/).
 # worker target  = distroless + binary + schema/nats (each worker role built here reads
@@ -18,7 +21,7 @@
 ARG CMD=server
 
 # ---- build ----
-FROM --platform=$BUILDPLATFORM golang:1.27.4-trixie@sha256:430985542100b871e108ccc00e8dcc5eef08ca14ee5825e98ebf563d8ffec4ee AS build
+FROM --platform=$BUILDPLATFORM golang:1.27.5-trixie@sha256:523e75d7317f946a01ec5c2be132f9b54a7440a23c82cc1c05410652921e8001 AS build
 WORKDIR /src
 
 # Module download as its own cached layer (only re-runs when go.mod/go.sum change).
@@ -28,12 +31,13 @@ RUN --mount=type=cache,target=/go/pkg/mod go mod download
 COPY . .
 
 ARG CMD
+ARG VERSION
 ARG TARGETOS
 ARG TARGETARCH
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
-    go build -trimpath -ldflags="-s -w" -o /out/app ./cmd/${CMD}
+    go build -trimpath -ldflags="-s -w -X github.com/pug-sh/pug/internal/version.Release=${VERSION}" -o /out/app ./cmd/${CMD}
 
 # ---- app runtime: server only, binary only (reads nothing from schema/) ----
 FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5 AS app
@@ -46,7 +50,7 @@ ENTRYPOINT ["/app/app"]
 
 # ---- worker runtime: binary + nats config (schema/nats) ----
 # Workers are NATS consumers (no HTTP port). Each reads schema/nats/consumers.yaml at
-# startup (GetConsumerConfigByName), resolved relative to cwd — so WORKDIR must stay /app.
+# startup (GetConsumerConfigByName), resolved relative to cwd, so WORKDIR must stay /app.
 # The whole schema/nats dir is copied for simplicity; streams.yaml rides along but is read
 # only by the migrate/nats role, not by workers.
 FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5 AS worker

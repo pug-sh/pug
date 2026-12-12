@@ -17,6 +17,33 @@ func TestPropertyExpr(t *testing.T) {
 	}
 }
 
+// TestPropertyExprCopiedColumns pins the keys that read a column migration 020
+// copies them into, and near misses of their names, which read their maps as
+// any other key does (see copiedPropertyColumns).
+func TestPropertyExprCopiedColumns(t *testing.T) {
+	tests := []struct{ name, alias, want string }{
+		{"screenName", "", "screen_name"},
+		{"screenName", "e", "e.screen_name"},
+		{"$appVersion", "", "app_version"},
+		{"$appVersion", "e", "e.app_version"},
+	}
+	for _, tt := range tests {
+		if got := clickhouse.PropertyExprAliased(tt.name, tt.alias); got != tt.want {
+			t.Errorf("PropertyExprAliased(%q, %q) = %q, want %q", tt.name, tt.alias, got, tt.want)
+		}
+	}
+	if got := clickhouse.PropertyExpr("screenName"); got != "screen_name" {
+		t.Errorf("PropertyExpr(screenName) = %q, want screen_name", got)
+	}
+	for _, name := range []string{"screen_name", "appVersion", "$screenName"} {
+		for _, alias := range []string{"", "e"} {
+			if got, want := clickhouse.PropertyExprAliased(name, alias), clickhouse.MapPropertyExpr(name, alias); got != want {
+				t.Errorf("PropertyExprAliased(%q, %q) = %q, want the map read %q", name, alias, got, want)
+			}
+		}
+	}
+}
+
 // TestProfilePropertyExpr covers the characters that force backtick quoting:
 // the $ auto-property prefix, dashes (CH would parse subtraction), and dots
 // (split into nested subcolumn segments).
@@ -147,7 +174,7 @@ func TestPropertyCondition_Contains(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	want := "coalesce(nullIf(CAST(auto_properties['name'] AS Nullable(String)), ''), CAST(custom_properties['name'] AS Nullable(String)), '') LIKE ?"
+	want := "ifNull(CAST(custom_properties['name'] AS Nullable(String)), '') LIKE ?"
 	if cond.SQL() != want {
 		t.Errorf("unexpected SQL: %s", cond.SQL())
 	}
@@ -165,7 +192,7 @@ func TestPropertyCondition_IsSet(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	want := "coalesce(nullIf(CAST(auto_properties['email'] AS Nullable(String)), ''), CAST(custom_properties['email'] AS Nullable(String)), '') != ''"
+	want := "ifNull(CAST(custom_properties['email'] AS Nullable(String)), '') != ''"
 	if cond.SQL() != want {
 		t.Errorf("unexpected SQL: %s", cond.SQL())
 	}
@@ -184,7 +211,7 @@ func TestPropertyCondition_GTE_Numeric(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	want := "if(nullIf(CAST(auto_properties['score'] AS Nullable(String)), '') IS NOT NULL, coalesce(CAST(variantElement(auto_properties['score'], 'Float64') AS Nullable(Float64)), CAST(variantElement(auto_properties['score'], 'Int64') AS Nullable(Float64)), toFloat64OrNull(CAST(auto_properties['score'] AS Nullable(String)))), coalesce(CAST(variantElement(custom_properties['score'], 'Float64') AS Nullable(Float64)), CAST(variantElement(custom_properties['score'], 'Int64') AS Nullable(Float64)), toFloat64OrNull(CAST(custom_properties['score'] AS Nullable(String))))) >= ?"
+	want := "coalesce(CAST(variantElement(custom_properties['score'], 'Float64') AS Nullable(Float64)), CAST(variantElement(custom_properties['score'], 'Int64') AS Nullable(Float64)), toFloat64OrNull(CAST(custom_properties['score'] AS Nullable(String)))) >= ?"
 	if cond.SQL() != want {
 		t.Errorf("unexpected SQL: %s", cond.SQL())
 	}
@@ -233,7 +260,7 @@ func TestPropertyCondition_NotEquals(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	want := "coalesce(nullIf(CAST(auto_properties['status'] AS Nullable(String)), ''), CAST(custom_properties['status'] AS Nullable(String)), '') != ?"
+	want := "ifNull(CAST(custom_properties['status'] AS Nullable(String)), '') != ?"
 	if cond.SQL() != want {
 		t.Errorf("unexpected SQL: %s", cond.SQL())
 	}
@@ -252,7 +279,7 @@ func TestPropertyCondition_NotContains(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	want := "coalesce(nullIf(CAST(auto_properties['url'] AS Nullable(String)), ''), CAST(custom_properties['url'] AS Nullable(String)), '') NOT LIKE ?"
+	want := "ifNull(CAST(custom_properties['url'] AS Nullable(String)), '') NOT LIKE ?"
 	if cond.SQL() != want {
 		t.Errorf("unexpected SQL: %s", cond.SQL())
 	}
@@ -270,7 +297,7 @@ func TestPropertyCondition_IsNotSet(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	want := "coalesce(nullIf(CAST(auto_properties['email'] AS Nullable(String)), ''), CAST(custom_properties['email'] AS Nullable(String)), '') = ''"
+	want := "ifNull(CAST(custom_properties['email'] AS Nullable(String)), '') = ''"
 	if cond.SQL() != want {
 		t.Errorf("unexpected SQL: %s", cond.SQL())
 	}
@@ -289,7 +316,7 @@ func TestPropertyCondition_LTE(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	want := "if(nullIf(CAST(auto_properties['age'] AS Nullable(String)), '') IS NOT NULL, coalesce(CAST(variantElement(auto_properties['age'], 'Float64') AS Nullable(Float64)), CAST(variantElement(auto_properties['age'], 'Int64') AS Nullable(Float64)), toFloat64OrNull(CAST(auto_properties['age'] AS Nullable(String)))), coalesce(CAST(variantElement(custom_properties['age'], 'Float64') AS Nullable(Float64)), CAST(variantElement(custom_properties['age'], 'Int64') AS Nullable(Float64)), toFloat64OrNull(CAST(custom_properties['age'] AS Nullable(String))))) <= ?"
+	want := "coalesce(CAST(variantElement(custom_properties['age'], 'Float64') AS Nullable(Float64)), CAST(variantElement(custom_properties['age'], 'Int64') AS Nullable(Float64)), toFloat64OrNull(CAST(custom_properties['age'] AS Nullable(String)))) <= ?"
 	if cond.SQL() != want {
 		t.Errorf("unexpected SQL: %s", cond.SQL())
 	}
@@ -308,7 +335,7 @@ func TestPropertyCondition_LT(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	want := "if(nullIf(CAST(auto_properties['score'] AS Nullable(String)), '') IS NOT NULL, coalesce(CAST(variantElement(auto_properties['score'], 'Float64') AS Nullable(Float64)), CAST(variantElement(auto_properties['score'], 'Int64') AS Nullable(Float64)), toFloat64OrNull(CAST(auto_properties['score'] AS Nullable(String)))), coalesce(CAST(variantElement(custom_properties['score'], 'Float64') AS Nullable(Float64)), CAST(variantElement(custom_properties['score'], 'Int64') AS Nullable(Float64)), toFloat64OrNull(CAST(custom_properties['score'] AS Nullable(String))))) < ?"
+	want := "coalesce(CAST(variantElement(custom_properties['score'], 'Float64') AS Nullable(Float64)), CAST(variantElement(custom_properties['score'], 'Int64') AS Nullable(Float64)), toFloat64OrNull(CAST(custom_properties['score'] AS Nullable(String)))) < ?"
 	if cond.SQL() != want {
 		t.Errorf("unexpected SQL: %s", cond.SQL())
 	}
@@ -324,7 +351,7 @@ func TestPropertyCondition_GT(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	want := "if(nullIf(CAST(auto_properties['revenue'] AS Nullable(String)), '') IS NOT NULL, coalesce(CAST(variantElement(auto_properties['revenue'], 'Float64') AS Nullable(Float64)), CAST(variantElement(auto_properties['revenue'], 'Int64') AS Nullable(Float64)), toFloat64OrNull(CAST(auto_properties['revenue'] AS Nullable(String)))), coalesce(CAST(variantElement(custom_properties['revenue'], 'Float64') AS Nullable(Float64)), CAST(variantElement(custom_properties['revenue'], 'Int64') AS Nullable(Float64)), toFloat64OrNull(CAST(custom_properties['revenue'] AS Nullable(String))))) > ?"
+	want := "coalesce(CAST(variantElement(custom_properties['revenue'], 'Float64') AS Nullable(Float64)), CAST(variantElement(custom_properties['revenue'], 'Int64') AS Nullable(Float64)), toFloat64OrNull(CAST(custom_properties['revenue'] AS Nullable(String)))) > ?"
 	if cond.SQL() != want {
 		t.Errorf("unexpected SQL: %s", cond.SQL())
 	}
@@ -756,7 +783,7 @@ func TestPropertyConditionAliased_NotBetween(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	want := "(if(nullIf(CAST(e.auto_properties['amount'] AS Nullable(String)), '') IS NOT NULL, coalesce(CAST(variantElement(e.auto_properties['amount'], 'Float64') AS Nullable(Float64)), CAST(variantElement(e.auto_properties['amount'], 'Int64') AS Nullable(Float64)), toFloat64OrNull(CAST(e.auto_properties['amount'] AS Nullable(String)))), coalesce(CAST(variantElement(e.custom_properties['amount'], 'Float64') AS Nullable(Float64)), CAST(variantElement(e.custom_properties['amount'], 'Int64') AS Nullable(Float64)), toFloat64OrNull(CAST(e.custom_properties['amount'] AS Nullable(String))))) < ? OR if(nullIf(CAST(e.auto_properties['amount'] AS Nullable(String)), '') IS NOT NULL, coalesce(CAST(variantElement(e.auto_properties['amount'], 'Float64') AS Nullable(Float64)), CAST(variantElement(e.auto_properties['amount'], 'Int64') AS Nullable(Float64)), toFloat64OrNull(CAST(e.auto_properties['amount'] AS Nullable(String)))), coalesce(CAST(variantElement(e.custom_properties['amount'], 'Float64') AS Nullable(Float64)), CAST(variantElement(e.custom_properties['amount'], 'Int64') AS Nullable(Float64)), toFloat64OrNull(CAST(e.custom_properties['amount'] AS Nullable(String))))) > ?)"
+	want := "(coalesce(CAST(variantElement(e.custom_properties['amount'], 'Float64') AS Nullable(Float64)), CAST(variantElement(e.custom_properties['amount'], 'Int64') AS Nullable(Float64)), toFloat64OrNull(CAST(e.custom_properties['amount'] AS Nullable(String)))) < ? OR coalesce(CAST(variantElement(e.custom_properties['amount'], 'Float64') AS Nullable(Float64)), CAST(variantElement(e.custom_properties['amount'], 'Int64') AS Nullable(Float64)), toFloat64OrNull(CAST(e.custom_properties['amount'] AS Nullable(String)))) > ?)"
 	if cond.SQL() != want {
 		t.Errorf("unexpected SQL:\n got: %s\nwant: %s", cond.SQL(), want)
 	}
@@ -778,7 +805,7 @@ func TestPropertyCondition_Between(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	want := "(if(nullIf(CAST(auto_properties['amount'] AS Nullable(String)), '') IS NOT NULL, coalesce(CAST(variantElement(auto_properties['amount'], 'Float64') AS Nullable(Float64)), CAST(variantElement(auto_properties['amount'], 'Int64') AS Nullable(Float64)), toFloat64OrNull(CAST(auto_properties['amount'] AS Nullable(String)))), coalesce(CAST(variantElement(custom_properties['amount'], 'Float64') AS Nullable(Float64)), CAST(variantElement(custom_properties['amount'], 'Int64') AS Nullable(Float64)), toFloat64OrNull(CAST(custom_properties['amount'] AS Nullable(String))))) >= ? AND if(nullIf(CAST(auto_properties['amount'] AS Nullable(String)), '') IS NOT NULL, coalesce(CAST(variantElement(auto_properties['amount'], 'Float64') AS Nullable(Float64)), CAST(variantElement(auto_properties['amount'], 'Int64') AS Nullable(Float64)), toFloat64OrNull(CAST(auto_properties['amount'] AS Nullable(String)))), coalesce(CAST(variantElement(custom_properties['amount'], 'Float64') AS Nullable(Float64)), CAST(variantElement(custom_properties['amount'], 'Int64') AS Nullable(Float64)), toFloat64OrNull(CAST(custom_properties['amount'] AS Nullable(String))))) <= ?)"
+	want := "(coalesce(CAST(variantElement(custom_properties['amount'], 'Float64') AS Nullable(Float64)), CAST(variantElement(custom_properties['amount'], 'Int64') AS Nullable(Float64)), toFloat64OrNull(CAST(custom_properties['amount'] AS Nullable(String)))) >= ? AND coalesce(CAST(variantElement(custom_properties['amount'], 'Float64') AS Nullable(Float64)), CAST(variantElement(custom_properties['amount'], 'Int64') AS Nullable(Float64)), toFloat64OrNull(CAST(custom_properties['amount'] AS Nullable(String)))) <= ?)"
 	if cond.SQL() != want {
 		t.Errorf("unexpected SQL:\n got: %s\nwant: %s", cond.SQL(), want)
 	}
@@ -800,7 +827,7 @@ func TestPropertyCondition_NotBetween(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	want := "(if(nullIf(CAST(auto_properties['amount'] AS Nullable(String)), '') IS NOT NULL, coalesce(CAST(variantElement(auto_properties['amount'], 'Float64') AS Nullable(Float64)), CAST(variantElement(auto_properties['amount'], 'Int64') AS Nullable(Float64)), toFloat64OrNull(CAST(auto_properties['amount'] AS Nullable(String)))), coalesce(CAST(variantElement(custom_properties['amount'], 'Float64') AS Nullable(Float64)), CAST(variantElement(custom_properties['amount'], 'Int64') AS Nullable(Float64)), toFloat64OrNull(CAST(custom_properties['amount'] AS Nullable(String))))) < ? OR if(nullIf(CAST(auto_properties['amount'] AS Nullable(String)), '') IS NOT NULL, coalesce(CAST(variantElement(auto_properties['amount'], 'Float64') AS Nullable(Float64)), CAST(variantElement(auto_properties['amount'], 'Int64') AS Nullable(Float64)), toFloat64OrNull(CAST(auto_properties['amount'] AS Nullable(String)))), coalesce(CAST(variantElement(custom_properties['amount'], 'Float64') AS Nullable(Float64)), CAST(variantElement(custom_properties['amount'], 'Int64') AS Nullable(Float64)), toFloat64OrNull(CAST(custom_properties['amount'] AS Nullable(String))))) > ?)"
+	want := "(coalesce(CAST(variantElement(custom_properties['amount'], 'Float64') AS Nullable(Float64)), CAST(variantElement(custom_properties['amount'], 'Int64') AS Nullable(Float64)), toFloat64OrNull(CAST(custom_properties['amount'] AS Nullable(String)))) < ? OR coalesce(CAST(variantElement(custom_properties['amount'], 'Float64') AS Nullable(Float64)), CAST(variantElement(custom_properties['amount'], 'Int64') AS Nullable(Float64)), toFloat64OrNull(CAST(custom_properties['amount'] AS Nullable(String)))) > ?)"
 	if cond.SQL() != want {
 		t.Errorf("unexpected SQL:\n got: %s\nwant: %s", cond.SQL(), want)
 	}

@@ -124,6 +124,46 @@ func NewExecutor(ch driver.Conn, opts ...ExecutorOption) *Executor {
 	return e
 }
 
+// QuerySessionStats runs one query of a session stats request.
+func (e *Executor) QuerySessionStats(ctx context.Context, projectID string, q SessionStatsQuery) ([]SessionStatsRow, error) {
+	sql := q.SQL()
+	args := q.Args()
+	rows, err := e.ch.Query(ctx, sql, args...)
+	if err != nil {
+		recordQueryError(ctx, "clickhouse: query session stats failed", projectID, sql, len(args), err)
+		return nil, fmt.Errorf("QuerySessionStats: %w", err)
+	}
+	defer func() {
+		if err := rows.Close(); err != nil {
+			recordQueryError(ctx, "error closing clickhouse rows", projectID, sql, len(args), err)
+		}
+	}()
+
+	var result []SessionStatsRow
+	for rows.Next() {
+		var total uint8
+		row := SessionStatsRow{Values: make([]float64, q.NumMetrics())}
+		dest := make([]any, 0, 3+q.NumMetrics())
+		dest = append(dest, &row.Period, &row.Time, &total)
+		for i := range row.Values {
+			dest = append(dest, &row.Values[i])
+		}
+		if err := rows.Scan(dest...); err != nil {
+			slog.ErrorContext(ctx, "clickhouse: query session stats scan failed", slogx.Error(err),
+				slog.String("project_id", projectID))
+			telemetry.RecordError(ctx, err)
+			return nil, fmt.Errorf("QuerySessionStats: scan: %w", err)
+		}
+		row.Total = total == 1
+		result = append(result, row)
+	}
+	if err := rows.Err(); err != nil {
+		recordQueryError(ctx, "clickhouse: query session stats iteration failed", projectID, sql, len(args), err)
+		return nil, fmt.Errorf("QuerySessionStats: %w", err)
+	}
+	return result, nil
+}
+
 // QueryTrends executes a trends query and returns rows of (time, event_kind, [breakdown_0..N], value).
 func (e *Executor) QueryTrends(ctx context.Context, projectID string, q TrendsQuery) ([]TrendRow, error) {
 	sql := q.SQL()

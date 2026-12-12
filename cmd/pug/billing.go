@@ -207,7 +207,7 @@ func billingRunE(fn func(context.Context, *appbilling.CLI, *cobra.Command, strin
 }
 
 func requireActor(cmd *cobra.Command) {
-	cmd.Flags().String("actor", "", "who is making this change, recorded in the history (e.g. \"praveen/INV-123\")")
+	cmd.Flags().String("actor", "", "who is making this change, recorded in the history (e.g. \"ops/INV-123\")")
 	mustMarkRequired(cmd, "actor")
 }
 

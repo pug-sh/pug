@@ -1247,6 +1247,8 @@ func (x *InsightTileContent) ClearSpec() {
 type InsightTileContent_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
+	// No tile view draws session stats, and a server without the enum value can't
+	// decode a stored one, which fails the whole dashboard's Get.
 	Spec *v11.InsightQuerySpec
 }
 
@@ -4453,9 +4455,10 @@ const file_dashboard_dashboards_v1_dashboards_proto_rawDesc = "" +
 	"thresholds\x12;\n" +
 	"\x06header\x18\r \x01(\v2#.dashboard.dashboards.v1.TileHeaderR\x06header\x12S\n" +
 	"\rvisualization\x18\x0e \x01(\v2-.dashboard.dashboards.v1.VisualizationOptionsR\rvisualizationB\x10\n" +
-	"\acontent\x12\x05\xbaH\x02\b\x01\"V\n" +
-	"\x12InsightTileContent\x12@\n" +
-	"\x04spec\x18\x01 \x01(\v2$.shared.insights.v1.InsightQuerySpecB\x06\xbaH\x03\xc8\x01\x01R\x04spec\"6\n" +
+	"\acontent\x12\x05\xbaH\x02\b\x01\"\xab\x02\n" +
+	"\x12InsightTileContent\x12\x94\x02\n" +
+	"\x04spec\x18\x01 \x01(\v2$.shared.insights.v1.InsightQuerySpecB\xd9\x01\xbaH\xd5\x01\xba\x01\xce\x01\n" +
+	"\x1dinsight_tile.no_session_stats\x12]a dashboard tile can't show session stats; use one session metric with trends or segmentation\x1aNthis.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_SESSION_STATS\xc8\x01\x01R\x04spec\"6\n" +
 	"\x13MarkdownTileContent\x12\x1f\n" +
 	"\x04body\x18\x01 \x01(\tB\v\xbaH\br\x06\x10\x01\x18\xa0\x8d\x06R\x04body\"\x99\x03\n" +
 	"\rThresholdRule\x12Z\n" +
