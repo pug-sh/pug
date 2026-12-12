@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -19,6 +20,7 @@ import (
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/descriptorpb"
 	"google.golang.org/protobuf/types/known/structpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
@@ -209,16 +211,7 @@ func (c check) runErr(t *testing.T) (verify.Report, string, error) {
 			t.Fatal(err)
 		}
 	}
-	set, err := proto.Marshal(protoset.FromFiles(eventsv1.File_sdk_events_v1_events_proto,
-		sdkprofilesv1.File_sdk_profiles_v1_profiles_proto, profilesv1.File_shared_profiles_v1_profiles_proto,
-		activityv1.File_shared_activity_v1_activity_proto))
-	if err != nil {
-		t.Fatal(err)
-	}
-	descriptors := filepath.Join(t.TempDir(), "sdk-protos.binpb")
-	if err := os.WriteFile(descriptors, set, 0o600); err != nil {
-		t.Fatal(err)
-	}
+	descriptors := writeDescriptors(t, descriptorSet())
 	api := c.api
 	if api == nil {
 		api = &fakeAPI{}
@@ -236,6 +229,27 @@ func (c check) runErr(t *testing.T) (verify.Report, string, error) {
 	}
 	rep, err := verify.Run(ctx, opt)
 	return rep, dir, err
+}
+
+// descriptorSet describes what the tests' SDK calls.
+func descriptorSet() *descriptorpb.FileDescriptorSet {
+	return protoset.FromFiles(eventsv1.File_sdk_events_v1_events_proto,
+		sdkprofilesv1.File_sdk_profiles_v1_profiles_proto, profilesv1.File_shared_profiles_v1_profiles_proto,
+		activityv1.File_shared_activity_v1_activity_proto)
+}
+
+// writeDescriptors writes set where Options.Descriptors can name it.
+func writeDescriptors(t *testing.T, set *descriptorpb.FileDescriptorSet) string {
+	t.Helper()
+	b, err := proto.Marshal(set)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "sdk-protos.binpb")
+	if err := os.WriteFile(path, b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
 }
 
 func wantPassed(t *testing.T, rep verify.Report) {
@@ -311,6 +325,32 @@ func TestVerifyPasses(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
+}
+
+// An SDK whose protos predate invalid_events reads the answer to its refused event as a count
+// alone. The check takes the count, says so, and still reads back every other event.
+func TestVerifyRefusalBeforeTheListing(t *testing.T) {
+	const refusedID = "6e7f8a9b-0c1d-4e2f-9a3b-4c5d6e7f8a9b"
+	set := descriptorSet()
+	for _, f := range set.GetFile() {
+		for _, m := range f.GetMessageType() {
+			if f.GetPackage() == "sdk.events.v1" && m.GetName() == "BatchCreateResponse" {
+				m.Field = slices.DeleteFunc(m.Field, func(fd *descriptorpb.FieldDescriptorProto) bool {
+					return fd.GetName() == "invalid_events"
+				})
+			}
+		}
+	}
+	c := passing()
+	c.exchanges = append(c.exchanges, post(batchCreate, `{"events":[{"eventId":"`+refusedID+`","kind":"page_view",`+
+		`"distinctId":"run-u1","occurTime":"2026-12-08T10:00:02Z","customProperties":{`+
+		`"sdkcheck_run":{"stringValue":"`+runID+`"},"sdkcheck_expect":{"stringValue":"refused"}}}]}`,
+		`{"dropped":1,"droppedByReason":{"invalid_event":1},`+
+			`"invalidEvents":[{"index":0,"violations":["event.kind: does not match regex pattern"]}]}`))
+	c.opts = func(o *verify.Options) { o.Descriptors = writeDescriptors(t, set) }
+	rep, _ := c.run(t)
+	wantPassed(t, rep)
+	wantNote(t, rep, "predate invalid_events", "the refused event (event 0) was dropped")
 }
 
 func TestVerifyIncludeBots(t *testing.T) {
@@ -706,7 +746,10 @@ func TestVerifyTraitValues(t *testing.T) {
 					post(batchIdentify, `{"identifies":[{"externalId":"run-u1","traits":`+tc.traits+`}]}`, `{"accepted":1}`)},
 				api: &fakeAPI{events: []*activityv1.ActivityEvent{stored(id1, "page_view", "run-u1", occur, nil)},
 					profiles: map[string]*profilesv1.Profile{"run-u1": profile("run-u1", tc.stored)}},
-				timeout: 100 * time.Millisecond,
+				// A profile that reads otherwise waits the whole limit out; one that reads as sent ends
+				// the read-back at once. The limit covers the first read too, which a loaded runner
+				// under -race has taken over 100ms to answer.
+				timeout: time.Second,
 			}.run(t)
 			if tc.ok {
 				wantPassed(t, rep)

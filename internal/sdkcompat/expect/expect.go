@@ -29,6 +29,9 @@ const (
 
 	profile protoreflect.FullName = "shared.profiles.v1.Profile"
 
+	// invalidReason is the drop reason of an event that broke a rule.
+	invalidReason = "invalid_event"
+
 	// MarkerKey is the custom property that marks the event a check sends to be refused, with
 	// the value MarkerRefused.
 	MarkerKey     = "sdkcheck_expect"
@@ -39,6 +42,7 @@ const (
 type Event struct {
 	Exchange, Index int
 	Msg             *dynamicpb.Message
+	Private         bool // sent with the private key, which skips geo enrichment
 }
 
 // Identify is one identify an answer accepted.
@@ -48,23 +52,30 @@ type Identify struct {
 	Traits                  *structpb.Struct // nil when the identify set none
 }
 
+// Erasure is the profile a Delete or DeleteDataSubject at exchange Exchange erased.
+type Erasure struct {
+	Exchange   int
+	ExternalID string
+}
+
 // Outcome is what a capture should have left on the server.
 type Outcome struct {
 	Accepted   []Event    // every event whose batch answer accepted it
 	Refused    []Event    // events marked sdkcheck_expect=refused
 	Identified []Identify // in the order they were sent
-	Erased     []string   // external IDs of profiles a Delete or DeleteDataSubject erased
+	Erased     []Erasure  // in the order they were sent
 	// Problems break the rule that every request succeeds, except that the batch holding the
 	// refused event refuses exactly that event.
 	Problems []string
+	Notes    []string // what the answers couldn't show, and why
 }
 
 // ErasedIDs is every distinct ID whose events an erasure removes: each erased external ID, and
 // each anonymous ID an identify merged into one, since erasure follows the profile's aliases.
 func (o Outcome) ErasedIDs() map[string]bool {
 	erased := make(map[string]bool, len(o.Erased))
-	for _, id := range o.Erased {
-		erased[id] = true
+	for _, e := range o.Erased {
+		erased[e.ExternalID] = true
 	}
 	ids := maps.Clone(erased)
 	for _, id := range o.Identified {
@@ -91,6 +102,7 @@ func FromCapture(c *capture.Capture, r *protoset.Registry) (Outcome, error) {
 	rd := reader{profiles: map[string]string{}}
 	for i, ex := range c.Exchanges {
 		rd.exchange = i
+		rd.private = usesPrivateKey(ex.Request)
 		rd.where = fmt.Sprintf("exchange %d (%s %s)", i, ex.Request.Method, ex.Request.Path)
 		if code := capture.Code(ex.Response.Status, ex.Response.Header, ex.Response.Body); code != "" {
 			rd.problem("%s", failure(ex.Response, code))
@@ -126,7 +138,52 @@ func FromCapture(c *capture.Capture, r *protoset.Registry) (Outcome, error) {
 			profilesIn(a, func(id, externalID string) { rd.profiles[id] = externalID })
 		}
 	}
+	rd.confirm()
 	return rd.out, nil
+}
+
+// inference is a batch whose drops are taken to be its refused events' on their count alone.
+type inference struct {
+	where    string
+	exchange int
+	claim    string
+}
+
+// confirm settles each inference: only reading back the batch's other events shows the refused
+// events were the ones dropped, so one whose distinct ID an erasure takes, which no read-back
+// checks, leaves the count unconfirmed.
+func (rd *reader) confirm() {
+	erased := rd.out.ErasedIDs()
+	for _, inf := range rd.inferences {
+		id := ""
+		for _, e := range rd.out.Accepted {
+			if d := text(e.Msg, "distinct_id"); e.Exchange == inf.exchange && erased[d] {
+				id = d
+				break
+			}
+		}
+		if id != "" {
+			rd.out.Problems = append(rd.out.Problems, fmt.Sprintf("%s: %s, and the erasure of %s keeps the other events from reading back to confirm it", inf.where, inf.claim, id))
+			continue
+		}
+		rd.out.Notes = append(rd.out.Notes, fmt.Sprintf("%s: %s, and reading back the other events confirms it", inf.where, inf.claim))
+	}
+}
+
+// usesPrivateKey reports whether a request went with the private key, which the capture keeps
+// in its header or query as a placeholder.
+func usesPrivateKey(r capture.Request) bool {
+	if strings.Contains(r.Query, capture.PrivateKeyPlaceholder) {
+		return true
+	}
+	for _, vs := range r.Header {
+		for _, v := range vs {
+			if strings.Contains(v, capture.PrivateKeyPlaceholder) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // failure says why an answer failed.
@@ -139,10 +196,12 @@ func failure(resp capture.Response, code string) string {
 
 // reader holds what FromCapture has learned so far.
 type reader struct {
-	out      Outcome
-	exchange int
-	where    string            // the exchange, as problems name it
-	profiles map[string]string // profile ID to external ID, from every answer so far
+	out        Outcome
+	exchange   int
+	where      string            // the exchange, as problems name it
+	profiles   map[string]string // profile ID to external ID, from every answer so far
+	inferences []inference       // drops taken to be the refused events' on their count alone
+	private    bool              // the exchange went with the private key
 }
 
 func (rd *reader) problem(format string, args ...any) {
@@ -153,6 +212,14 @@ func (rd *reader) problem(format string, args ...any) {
 // rule, and the server lists those before anything else can drop an event, so a refused event
 // must be listed. Any other drop, such as salt_unavailable, is only counted, and is a problem of
 // its own: hosted dropped an event for a reason the script didn't ask for.
+//
+// An SDK whose protos predate invalid_events can't read the listing, so its answer only counts
+// the refusals. Those drops are taken to be the refused events' when they are exactly as many,
+// every one for invalid_event; any other event dropped in place of one is then an accepted event
+// that doesn't read back, so an erasure that keeps the batch's events from reading back leaves
+// the count unconfirmed (confirm). Older protos predate the drop counts too, and read the answer
+// as its accepted count alone: every event it doesn't count was dropped, for no reason they can
+// read, so the drops are taken to be the refused events' when they are exactly as many.
 func (rd *reader) batch(req, resp protoreflect.Message) {
 	events := messages(req, "events")
 	invalid := map[int][]string{}
@@ -163,7 +230,7 @@ func (rd *reader) batch(req, resp protoreflect.Message) {
 	for k, e := range events {
 		if refusedMarker(e) {
 			marked[k] = true
-			rd.out.Refused = append(rd.out.Refused, Event{rd.exchange, k, dynamic(e)})
+			rd.out.Refused = append(rd.out.Refused, Event{Exchange: rd.exchange, Index: k, Msg: dynamic(e), Private: rd.private})
 		}
 	}
 	for _, k := range slices.Sorted(maps.Keys(invalid)) {
@@ -172,11 +239,23 @@ func (rd *reader) batch(req, resp protoreflect.Message) {
 		}
 	}
 	accepted, dropped := number(resp, "accepted"), number(resp, "dropped")
+	if !countsDrops(resp) {
+		dropped = max(len(events)-accepted, 0)
+	}
 	unlisted := dropped - len(invalid)
 	if unlisted < 0 || accepted+dropped != len(events) {
 		rd.problem("the answer counts %d accepted and %d dropped of %d events", accepted, dropped, len(events))
+	} else if ks := unlistedMarked(marked, invalid); !listsInvalid(resp) && len(ks) > 0 &&
+		unlisted == len(ks) && (!countsDrops(resp) || dropsFor(resp, invalidReason) == unlisted) {
+		inf := inference{where: rd.where, exchange: rd.exchange}
+		if len(ks) == 1 {
+			inf.claim = fmt.Sprintf("the capture's protos predate invalid_events, so only the count shows the refused event (event %d) was dropped", ks[0])
+		} else {
+			inf.claim = fmt.Sprintf("the capture's protos predate invalid_events, so only the count shows the %d refused events (events %s) were dropped", len(ks), join(ks))
+		}
+		rd.inferences = append(rd.inferences, inf)
 	} else {
-		if ks := unlistedMarked(marked, invalid); len(ks) > 0 {
+		if len(ks) > 0 {
 			// Unlisted, it was accepted, unless a drop the answer doesn't list took it.
 			fate := [2]string{"was accepted", "were accepted"}
 			if unlisted > 0 {
@@ -194,7 +273,7 @@ func (rd *reader) batch(req, resp protoreflect.Message) {
 	}
 	for k, e := range events {
 		if !marked[k] && invalid[k] == nil {
-			rd.out.Accepted = append(rd.out.Accepted, Event{rd.exchange, k, dynamic(e)})
+			rd.out.Accepted = append(rd.out.Accepted, Event{Exchange: rd.exchange, Index: k, Msg: dynamic(e), Private: rd.private})
 		}
 	}
 }
@@ -245,12 +324,12 @@ func (rd *reader) deleteProfile(req, _ protoreflect.Message) {
 	case externalID == "":
 		rd.problem("Delete names profile %q, which has no external ID, so its erasure can't be checked", id)
 	default:
-		rd.out.Erased = append(rd.out.Erased, externalID)
+		rd.out.Erased = append(rd.out.Erased, Erasure{rd.exchange, externalID})
 	}
 }
 
 func (rd *reader) deleteDataSubject(req, _ protoreflect.Message) {
-	rd.out.Erased = append(rd.out.Erased, text(req, "external_id"))
+	rd.out.Erased = append(rd.out.Erased, Erasure{rd.exchange, text(req, "external_id")})
 }
 
 // refusedMarker reports whether an event carries the marker for the event sent to be refused.
@@ -278,10 +357,38 @@ func unlistedMarked(marked map[int]bool, invalid map[int][]string) []int {
 	return out
 }
 
+// listsInvalid reports whether resp's descriptor has invalid_events, where the answer names
+// each event that broke a rule. SDKs vendored BatchCreateResponse without it until it was added.
+func listsInvalid(resp protoreflect.Message) bool {
+	return resp.Descriptor().Fields().ByName("invalid_events") != nil
+}
+
+// countsDrops reports whether resp's descriptor has dropped, with dropped_by_reason, added beside
+// it. SDKs vendored BatchCreateResponse with accepted alone until then (sdk-flutter before 0.0.6).
+func countsDrops(resp protoreflect.Message) bool {
+	return resp.Descriptor().Fields().ByName("dropped") != nil
+}
+
+// dropsFor is the count dropped_by_reason gives reason.
+func dropsFor(resp protoreflect.Message, reason string) int {
+	fd := resp.Descriptor().Fields().ByName("dropped_by_reason")
+	if fd == nil || !fd.IsMap() {
+		return 0
+	}
+	n := resp.Get(fd).Map().Get(protoreflect.ValueOfString(reason).MapKey())
+	if !n.IsValid() {
+		return 0
+	}
+	return int(n.Uint())
+}
+
 // reasons renders dropped_by_reason as sorted reason=count pairs.
 func reasons(resp protoreflect.Message) string {
 	fd := resp.Descriptor().Fields().ByName("dropped_by_reason")
-	if fd == nil || !fd.IsMap() {
+	if fd == nil {
+		return "the capture's protos predate it"
+	}
+	if !fd.IsMap() {
 		return "none"
 	}
 	var out []string

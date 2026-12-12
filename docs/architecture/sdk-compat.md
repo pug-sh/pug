@@ -1,9 +1,9 @@
 # SDK compatibility
 
-> **Status: THE RECORDING SIDE IS BUILT.** Written 2026-12-08 with `cmd/sdkcheck`,
-> `internal/sdkcompat` and the two composite actions in `.github/actions/`. The replay of
-> committed captures against a pug build, the first captures and the release gates come next,
-> and this doc grows with them.
+> **Status: THE RECORDING SIDE AND THE REPLAY ARE BUILT.** Written 2026-12-08 with
+> `cmd/sdkcheck`, `internal/sdkcompat` and the two composite actions in `.github/actions/`, then
+> the replay of a capture against a pug build. The first captures and the release gates come
+> next, and this doc grows with them.
 
 ## Why
 
@@ -12,7 +12,7 @@ the answers it relies on. To know before a server release that every supported S
 still works with it, pug keeps a recording of what each release really sent, a capture, and
 replays it against the new server. This doc covers how a capture is made: the check each SDK
 repository runs against hosted (`https://api.pugs.dev`), the `sdkcheck` tool that records and
-verifies it, and the format pug keeps.
+verifies it, and the format pug keeps; then how pug replays one.
 
 ## How a check runs
 
@@ -196,8 +196,9 @@ GOFLAGS=-trimpath=false go test ./internal/sdkcompat -run TestDevStack -dev-stac
 ```
 
 It prints `PUG_CHECK_UPSTREAM`, `PUG_CHECK_PUBLIC_KEY` and `PUG_CHECK_PRIVATE_KEY`; export all
-three. An SDK's `make check` builds `sdkcheck` from `PUG_DIR` (`../pug` by default) and runs the
-proxy, the script and verify against `PUG_CHECK_UPSTREAM`. By hand, from pug:
+three. An SDK's `make sdk-check` builds `sdkcheck` from `PUG_DIR` (`../pug` by default) and runs
+the proxy, the script and verify against `PUG_CHECK_UPSTREAM`. It isn't `check`, which an SDK
+may already have, as sdk-go does for its lint and tests. By hand, from pug:
 
 ```sh
 go build -o bin/sdkcheck ./cmd/sdkcheck
@@ -251,6 +252,59 @@ the artifact holds `readable.json` with every body decoded. Each problem says wh
   can't decode the capture.
 
 Notes say what a check left unchecked and why, such as an int64 above 2^53.
+
+## Replaying a capture
+
+`replayCapture`, in `internal/sdkcompat/replay_test.go`, replays one capture against the pug of
+the commit under test: its real server and workers on the test containers, as `TestDevStack`
+runs them. `TestReplayFixture` replays `testdata/fixture`; the SDKs' captures join it with the
+release gates.
+
+1. **What hosted promised.** The replay reads from hosted's answers which events it accepted,
+   which identifies it took and which profiles it erased. A capture in which hosted accepted no
+   event would pass having checked nothing, so it is refused before the stack is used.
+2. **A project of its own.** Each replay makes a fresh project and puts its keys where the
+   capture has `{{public_key}}` and `{{private_key}}`.
+3. **Each exchange in order, as the SDK sent it.** The method, path, query, headers and body
+   bytes go as captured, compressed if they were. The replay adds no header of its own, neither
+   Go's `User-Agent` nor an `Accept-Encoding`, so a request with no `User-Agent` reaches the stack
+   without one, as the proxy sent it to hosted. It follows no redirect. Two things change, and a
+   body that changes is encoded again as it was:
+   - every `google.protobuf.Timestamp` the SDK sent moves forward by the whole seconds since
+     `captured_at`, so it lands as long before now as it did before the capture stopped, and a
+     cookieless event still falls in the today-or-yesterday window ingest keeps;
+   - a value hosted minted that a later request sends back, such as a profile ID, becomes the one
+     the stack minted in its place. One the stack didn't mint is a problem at the exchange whose
+     answer should have carried it.
+4. **Before each read**, a path under `/shared.`, the replay waits up to 30s for ClickHouse to
+   show what the exchanges before it wrote. A read that goes ahead unsettled says what it missed.
+   It then refreshes `property_keys_profile_current_mv`, the view `GetFilterSchema` lists profile
+   keys from, which otherwise refreshes every five minutes and rebuilds from every profile, the
+   run's included. Event keys need no refresh, since they fill on insert.
+5. **Each answer is held to hosted's** by what the SDK does with it. A change that makes the SDK
+   do worse fails: a code it treats worse, an item hosted accepted that the stack refuses, a value
+   hosted answered that the stack answers otherwise or not at all. A change toward success passes,
+   since an old SDK always meant its requests to succeed. A read is held only to what the run
+   wrote: an item counts when it carries the run ID, and in it a string the run sent and a
+   property or trait under a key the run sent. What the server makes up, such as an ID or a time,
+   isn't compared. Nor are the items of a project-wide read, such as the filter schema's keys,
+   which carry no run ID: hosted's list holds keys earlier runs sent, which a fresh project can't
+   have.
+6. **The stores are read back** after the last exchange, for up to 1m, from ClickHouse rather
+   than the read API, so a value reads as stored: every event hosted accepted, each property in
+   the type and with the value the SDK sent, an int64 above 2^53 included; each profile with its
+   traits; and each erased profile gone, with the events it had before.
+
+A problem names the SDK release and where it is, with the SDK's row on the compatibility page:
+
+```text
+sdk-go 0.0.3, exchange 1 (POST /sdk.events.v1.EventsService/BatchCreate): hosted answered 8 accepted; the candidate answered 7
+  https://compat.pugs.dev/#sdk-go
+```
+
+A read-back problem names the item too, as `exchange 1, event 0 (<event ID>): not stored after
+1m`. Problems hosted had of its own were verify's to report when the capture was made, so the
+replay leaves them out: a capture that failed is never imported.
 
 ## Retiring a major
 
