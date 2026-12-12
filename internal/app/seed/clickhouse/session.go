@@ -149,7 +149,7 @@ func buildSessionProps(u *userProfile, prof deviceProfile, sessionStart time.Tim
 	props["$screenHeight"] = screen[1]
 
 	if prof.platform != "web" {
-		props["$app_version"] = appVersionAt(sessionStart)
+		props["$appVersion"] = appVersionAt(sessionStart)
 	}
 
 	if prof.platform == "web" {
@@ -193,8 +193,8 @@ func buildSessionProps(u *userProfile, prof deviceProfile, sessionStart time.Tim
 	props["$city"] = u.geo.city
 	props["$postalCode"] = u.geo.postalCode
 	props["$timezone"] = u.geo.timezone
-	// Jitter coordinates ~±2km so live-map dots scatter around the city
-	// instead of stacking on one point.
+	// Jitter coordinates by up to about 2 km either way, so live-map dots
+	// scatter around the city instead of stacking on one point.
 	props["$latitude"] = round5(u.geo.latitude + (rand.Float64()-0.5)*0.04)
 	props["$longitude"] = round5(u.geo.longitude + (rand.Float64()-0.5)*0.04)
 
@@ -231,23 +231,23 @@ func (st *sessionState) apply(stp step) map[string]any {
 	case "screen_view":
 		name := stp.arg
 		class := strings.ReplaceAll(name, " ", "") + screenClasses[st.prof.platform]
-		return map[string]any{"screen_name": name, "screen_class": class}
+		return map[string]any{"screenName": name, "screenClass": class}
 
 	case "product_list_viewed":
 		cat := categories[rand.IntN(len(categories))]
 		st.page = "/collections/" + cat
 		st.pageTitle = strings.ToUpper(cat[:1]) + cat[1:]
 		return map[string]any{
-			"list_id":    "collection-" + cat,
-			"list_name":  st.pageTitle,
-			"category":   cat,
-			"item_count": len(byCategory[cat]),
+			"listId":    "collection-" + cat,
+			"listName":  st.pageTitle,
+			"category":  cat,
+			"itemCount": len(byCategory[cat]),
 		}
 
 	case "product_viewed":
 		p := st.viewProduct(stp.arg)
 		return map[string]any{
-			"product_id": p.id, "product_name": p.name, "category": p.category,
+			"productId": p.id, "productName": p.name, "category": p.category,
 			"brand": p.brand, "sku": p.sku, "price": p.price, "currency": "USD",
 		}
 
@@ -267,8 +267,8 @@ func (st *sessionState) apply(stp step) map[string]any {
 		}
 		st.cart = append(st.cart, cartLine{p: *p, qty: qty})
 		return map[string]any{
-			"product_id": p.id, "price": p.price, "currency": "USD",
-			"cart_id": st.ensureCartID(), "quantity": qty,
+			"productId": p.id, "price": p.price, "currency": "USD",
+			"cartId": st.ensureCartID(), "quantity": qty,
 			"category": p.category, "brand": p.brand, "sku": p.sku,
 		}
 
@@ -279,8 +279,8 @@ func (st *sessionState) apply(stp step) map[string]any {
 		line := st.cart[len(st.cart)-1]
 		st.cart = st.cart[:len(st.cart)-1]
 		return map[string]any{
-			"product_id": line.p.id, "price": line.p.price, "currency": "USD",
-			"cart_id": st.ensureCartID(), "quantity": line.qty,
+			"productId": line.p.id, "price": line.p.price, "currency": "USD",
+			"cartId": st.ensureCartID(), "quantity": line.qty,
 			"category": line.p.category, "brand": line.p.brand, "sku": line.p.sku,
 		}
 
@@ -290,14 +290,14 @@ func (st *sessionState) apply(stp step) map[string]any {
 			st.page, st.pageTitle = p[0], p[1]
 		}
 		return map[string]any{
-			"cart_id": st.ensureCartID(), "item_count": st.cartCount(),
+			"cartId": st.ensureCartID(), "itemCount": st.cartCount(),
 			"amount": st.cartTotal(), "currency": "USD",
 		}
 
 	case "wishlist_added":
 		p := st.currentProduct()
 		return map[string]any{
-			"product_id": p.id, "wishlist_id": "wl-" + st.user.id,
+			"productId": p.id, "wishlistId": "wl-" + st.user.id,
 			"price": p.price, "currency": "USD",
 		}
 
@@ -305,8 +305,8 @@ func (st *sessionState) apply(stp step) map[string]any {
 		c := coupons[rand.IntN(len(coupons))]
 		st.discount = c.discount
 		return map[string]any{
-			"coupon_id": c.id, "coupon_code": c.code, "cart_id": st.ensureCartID(),
-			"discount_amount": c.discount, "currency": "USD",
+			"couponId": c.id, "couponCode": c.code, "cartId": st.ensureCartID(),
+			"discountAmount": c.discount, "currency": "USD",
 		}
 
 	case "checkout_started":
@@ -317,8 +317,8 @@ func (st *sessionState) apply(stp step) map[string]any {
 		}
 		return map[string]any{
 			"amount": st.cartTotal(), "currency": "USD",
-			"cart_id": st.ensureCartID(), "checkout_id": st.checkoutID,
-			"item_count": st.cartCount(),
+			"cartId": st.ensureCartID(), "checkoutId": st.checkoutID,
+			"itemCount": st.cartCount(),
 		}
 
 	case "checkout_step_completed":
@@ -326,7 +326,7 @@ func (st *sessionState) apply(stp step) map[string]any {
 		if st.checkoutID == "" {
 			st.checkoutID = "chk-" + shortID()
 		}
-		return map[string]any{"checkout_id": st.checkoutID, "step": stp.arg, "step_index": idx}
+		return map[string]any{"checkoutId": st.checkoutID, "step": stp.arg, "stepIndex": idx}
 
 	case "purchase":
 		st.ensureCart()
@@ -345,10 +345,10 @@ func (st *sessionState) apply(stp step) map[string]any {
 			membership = "Member"
 		}
 		return map[string]any{
-			"product_id": first.id, "product_name": first.name, "amount": amount, "currency": "USD",
-			"order_id": orderID, "quantity": st.cartCount(),
+			"productId": first.id, "productName": first.name, "amount": amount, "currency": "USD",
+			"orderId": orderID, "quantity": st.cartCount(),
 			"category": first.category, "brand": first.brand, "sku": first.sku,
-			"payment_method": paymentMethod(st.prof.platform), "membership": membership,
+			"paymentMethod": paymentMethod(st.prof.platform), "membership": membership,
 		}
 
 	case "order_refunded":
@@ -359,14 +359,14 @@ func (st *sessionState) apply(stp step) map[string]any {
 		if st.mem != nil {
 			if o, ok := st.mem.takeOrderBefore(st.start); ok {
 				return map[string]any{
-					"order_id": o.id, "amount": o.amount, "currency": "USD",
+					"orderId": o.id, "amount": o.amount, "currency": "USD",
 					"reason": reasons[rand.IntN(len(reasons))],
 				}
 			}
 		}
 		p := catalog[weightedIndex(catalogWeights)]
 		return map[string]any{
-			"order_id": "ord-" + shortID(), "amount": p.price, "currency": "USD",
+			"orderId": "ord-" + shortID(), "amount": p.price, "currency": "USD",
 			"reason": reasons[rand.IntN(len(reasons))],
 		}
 
@@ -382,19 +382,19 @@ func (st *sessionState) apply(stp step) map[string]any {
 			st.query = searchQueries[rand.IntN(len(searchQueries))]
 		}
 		p := st.pickProduct()
-		return map[string]any{"query": st.query, "result_id": p.id, "index": rand.IntN(8)}
+		return map[string]any{"query": st.query, "resultId": p.id, "index": rand.IntN(8)}
 
 	case "recommendation_viewed":
 		p := catalog[weightedIndex(catalogWeights)]
 		return map[string]any{
-			"recommendation_id": "rec-homepage", "item_id": p.id,
+			"recommendationId": "rec-homepage", "itemId": p.id,
 			"source": "homepage", "index": rand.IntN(6),
 		}
 
 	case "recommendation_clicked":
 		p := st.pickProduct()
 		return map[string]any{
-			"recommendation_id": "rec-homepage", "item_id": p.id,
+			"recommendationId": "rec-homepage", "itemId": p.id,
 			"source": "homepage", "index": rand.IntN(6),
 		}
 
@@ -408,23 +408,23 @@ func (st *sessionState) apply(stp step) map[string]any {
 		return map[string]any{"key": "price", "direction": dirs[rand.IntN(len(dirs))]}
 
 	case "form_start":
-		return map[string]any{"form_id": stp.arg + "-form", "form_name": stp.arg}
+		return map[string]any{"formId": stp.arg + "-form", "formName": stp.arg}
 
 	case "form_submit":
-		return map[string]any{"form_id": stp.arg + "-form", "form_name": stp.arg, "action": "/api/" + stp.arg}
+		return map[string]any{"formId": stp.arg + "-form", "formName": stp.arg, "action": "/api/" + stp.arg}
 
 	case "video_started", "video_completed":
-		return map[string]any{"video_id": st.videoID()}
+		return map[string]any{"videoId": st.videoID()}
 
 	case "video_play", "video_pause":
-		return map[string]any{"video_id": st.videoID(), "position": float64(rand.IntN(90))}
+		return map[string]any{"videoId": st.videoID(), "position": float64(rand.IntN(90))}
 
 	case "notification_received", "notification_clicked", "notification_dismissed":
 		campaign := stp.arg
 		if campaign == "" {
 			campaign = pushCampaigns[rand.IntN(len(pushCampaigns))]
 		}
-		return map[string]any{"campaign_id": "camp-" + campaign, "notification_type": "push"}
+		return map[string]any{"campaignId": "camp-" + campaign, "notificationType": "push"}
 
 	case "nps_submitted":
 		// Skew toward promoters with a detractor tail.
@@ -445,9 +445,9 @@ func (st *sessionState) apply(stp step) map[string]any {
 			"GPS tag works great, my human found me at the cat's house in minutes.",
 		}
 		return map[string]any{
-			"feedback_id": "fb-" + shortID(),
-			"category":    "product",
-			"comment":     reviews[rand.IntN(len(reviews))],
+			"feedbackId": "fb-" + shortID(),
+			"category":   "product",
+			"comment":    reviews[rand.IntN(len(reviews))],
 		}
 
 	case "help_article_viewed":
@@ -460,7 +460,7 @@ func (st *sessionState) apply(stp step) map[string]any {
 		if st.prof.platform == "web" {
 			st.page, st.pageTitle = "/help/"+a.id, a.title
 		}
-		return map[string]any{"article_id": a.id, "article_title": a.title, "category": a.category}
+		return map[string]any{"articleId": a.id, "articleTitle": a.title, "category": a.category}
 
 	case "trial_started":
 		p := st.plan()
@@ -468,7 +468,7 @@ func (st *sessionState) apply(stp step) map[string]any {
 		if st.mem != nil {
 			st.mem.rememberTrial(trialID, st.start, st.planIdx)
 		}
-		return map[string]any{"trial_id": trialID, "plan_id": p.id, "plan_name": p.name}
+		return map[string]any{"trialId": trialID, "planId": p.id, "planName": p.name}
 
 	case "trial_converted":
 		trialID := "trial-" + shortID()
@@ -478,15 +478,15 @@ func (st *sessionState) apply(stp step) map[string]any {
 			}
 		}
 		p := st.plan()
-		return map[string]any{"trial_id": trialID, "subscription_id": "sub-" + st.user.id, "plan_id": p.id, "plan_name": p.name}
+		return map[string]any{"trialId": trialID, "subscriptionId": "sub-" + st.user.id, "planId": p.id, "planName": p.name}
 
 	case "subscription_started":
 		p := st.plan()
-		return map[string]any{"subscription_id": "sub-" + st.user.id, "plan_id": p.id, "plan_name": p.name, "amount": p.amount, "currency": "USD"}
+		return map[string]any{"subscriptionId": "sub-" + st.user.id, "planId": p.id, "planName": p.name, "amount": p.amount, "currency": "USD"}
 
 	case "invoice_paid":
 		p := st.plan()
-		return map[string]any{"invoice_id": "inv-" + shortID(), "subscription_id": "sub-" + st.user.id, "plan_id": p.id, "plan_name": p.name, "amount": p.amount, "currency": "USD"}
+		return map[string]any{"invoiceId": "inv-" + shortID(), "subscriptionId": "sub-" + st.user.id, "planId": p.id, "planName": p.name, "amount": p.amount, "currency": "USD"}
 
 	case "click":
 		return map[string]any{
@@ -501,9 +501,9 @@ func (st *sessionState) apply(stp step) map[string]any {
 		// Paws are not a precision instrument.
 		elements := []string{"#checkout-submit", "#treat-dispenser-demo", "#add-to-cart"}
 		return map[string]any{
-			"click_count": 3 + rand.IntN(5),
-			"element":     elements[rand.IntN(len(elements))],
-			"x":           rand.IntN(1920), "y": rand.IntN(1080),
+			"clickCount": 3 + rand.IntN(5),
+			"element":    elements[rand.IntN(len(elements))],
+			"x":          rand.IntN(1920), "y": rand.IntN(1080),
 		}
 
 	case "dead_click":
@@ -516,7 +516,7 @@ func (st *sessionState) apply(stp step) map[string]any {
 
 	case "scroll":
 		percent := scrollDepth(st.prof.platform, st.page)
-		return map[string]any{"percent": percent, "scroll_y": percent * 50}
+		return map[string]any{"percent": percent, "scrollY": percent * 50}
 
 	case "error_occurred":
 		codes := []struct{ code, severity string }{
@@ -528,11 +528,11 @@ func (st *sessionState) apply(stp step) map[string]any {
 			{"zoomies_interrupt", "warning"},
 		}
 		c := codes[rand.IntN(len(codes))]
-		return map[string]any{"error_code": c.code, "severity": c.severity, "unhandled": c.severity == "error"}
+		return map[string]any{"errorCode": c.code, "severity": c.severity, "unhandled": c.severity == "error"}
 
 	case "app_install":
 		src := map[string]string{"ios": "app_store", "android": "play_store"}[st.prof.platform]
-		return map[string]any{"app_version": latestAppVersionAt(st.start), "install_source": src}
+		return map[string]any{"appVersion": latestAppVersionAt(st.start), "installSource": src}
 
 	case "app_open":
 		return map[string]any{"cold_start_ms": coldStartMs(st.prof.platform, st.start)}
@@ -543,7 +543,7 @@ func (st *sessionState) apply(stp step) map[string]any {
 			"SIGSEGV in ImageDecoder",
 			"OutOfTreatsError: allocation failed",
 		}
-		return map[string]any{"error_message": msgs[rand.IntN(len(msgs))]}
+		return map[string]any{"errorMessage": msgs[rand.IntN(len(msgs))]}
 
 	default:
 		// app_close, app_backgrounded, app_foregrounded, signup, signin,
