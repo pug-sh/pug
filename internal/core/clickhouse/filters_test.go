@@ -17,6 +17,33 @@ func TestPropertyExpr(t *testing.T) {
 	}
 }
 
+// TestPropertyExprCopiedColumns pins the keys that read a column migration 020
+// copies them into, and near misses of their names, which read their maps as
+// any other key does (see copiedPropertyColumns).
+func TestPropertyExprCopiedColumns(t *testing.T) {
+	tests := []struct{ name, alias, want string }{
+		{"screenName", "", "screen_name"},
+		{"screenName", "e", "e.screen_name"},
+		{"$appVersion", "", "app_version"},
+		{"$appVersion", "e", "e.app_version"},
+	}
+	for _, tt := range tests {
+		if got := clickhouse.PropertyExprAliased(tt.name, tt.alias); got != tt.want {
+			t.Errorf("PropertyExprAliased(%q, %q) = %q, want %q", tt.name, tt.alias, got, tt.want)
+		}
+	}
+	if got := clickhouse.PropertyExpr("screenName"); got != "screen_name" {
+		t.Errorf("PropertyExpr(screenName) = %q, want screen_name", got)
+	}
+	for _, name := range []string{"screen_name", "appVersion", "$screenName"} {
+		for _, alias := range []string{"", "e"} {
+			if got, want := clickhouse.PropertyExprAliased(name, alias), clickhouse.MapPropertyExpr(name, alias); got != want {
+				t.Errorf("PropertyExprAliased(%q, %q) = %q, want the map read %q", name, alias, got, want)
+			}
+		}
+	}
+}
+
 // TestProfilePropertyExpr covers the characters that force backtick quoting:
 // the $ auto-property prefix, dashes (CH would parse subtraction), and dots
 // (split into nested subcolumn segments).
