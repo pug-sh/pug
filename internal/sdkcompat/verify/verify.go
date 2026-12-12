@@ -71,7 +71,7 @@ type Report struct {
 	Warnings []string // what passes but needs saying in the job, such as hosted being behind; each is a note too
 
 	// HostedBehind says hosted's CheckCompatibility answer made the SDK hold a package it requires
-	// until hosted serves it, so the check stopped there.
+	// until hosted serves it, so nothing was read back.
 	HostedBehind bool
 	// ServerVersion is the server_version of hosted's CheckCompatibility answer, if it gave one.
 	ServerVersion string
@@ -167,17 +167,16 @@ func (r *Report) check(ctx context.Context, opt Options, c *capture.Capture) err
 	if err != nil {
 		return err
 	}
-	if held {
-		// What the SDK held never reached hosted, so the check stops here, before the read-back,
-		// as an SDK paused on hosted's answer does.
-		r.checkErasures(opt.Mode, c)
-		return nil
-	}
 	out, err := expect.FromCapture(c, reg)
 	if err != nil {
 		return err
 	}
 	r.Problems = append(r.Problems, out.Problems...)
+	if held {
+		// What the SDK held may never have reached hosted, so nothing is read back.
+		r.checkErasures(opt.Mode, c)
+		return nil
+	}
 	if len(out.Accepted) == 0 {
 		r.problem("the capture holds no accepted event, so the check shows nothing reads back")
 	}
@@ -423,6 +422,7 @@ func (r *Report) redact() {
 	for i := range r.Warnings {
 		r.Warnings[i] = rep.Replace(r.Warnings[i])
 	}
+	r.ServerVersion = rep.Replace(r.ServerVersion)
 }
 
 // redactor replaces each of the report's keys with its placeholder. A report shown in a job

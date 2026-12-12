@@ -879,8 +879,8 @@ func TestVerifyWithoutCheckCompatibility(t *testing.T) {
 }
 
 // When hosted's answer makes the SDK hold a package it requires, the SDK sent nothing that needs
-// it, so the check stops after CheckCompatibility: a main run warns and passes, and any other
-// fails with the same message.
+// it, so nothing is read back: a main run warns and passes, and any other fails with the same
+// message.
 func TestVerifyHostedBehind(t *testing.T) {
 	const requires = `{"sdk.events.v1":4}`
 	for _, tt := range []struct {
@@ -1038,13 +1038,61 @@ func TestVerifyRequiresEdges(t *testing.T) {
 	})
 }
 
-// A warning shows in the job summary and as a workflow command, so a key in one is replaced too.
+// A warning shows in the job summary and as a workflow command, so a key in one is replaced too,
+// as it is in the server version.
 func TestVerifyRedactsWarnings(t *testing.T) {
 	rep, _ := check{mode: "main", exchanges: []capture.Exchange{asked(`{"sdk.events.v1":4}`,
 		answered("0.0.69+"+keys.Public, pkg("sdk.events.v1", 3, jsonServed)))}}.run(t)
 	want := "sdk.events.v1 minor 4 needed, api.pugs.dev (0.0.69+" + capture.PublicKeyPlaceholder + ") serves 3"
 	if !slices.Equal(rep.Warnings, []string{want}) {
 		t.Errorf("warnings %q, want %q", rep.Warnings, want)
+	}
+	if want := "0.0.69+" + capture.PublicKeyPlaceholder; rep.ServerVersion != want {
+		t.Errorf("server version %q, want %q", rep.ServerVersion, want)
+	}
+}
+
+// An SDK holds only what needs a package hosted is behind on, so what it sent for the others is
+// checked as in any run, though nothing is read back.
+func TestVerifyHeldRunChecksWhatWasSent(t *testing.T) {
+	behind := asked(`{"sdk.events.v1":1,"sdk.profiles.v1":2}`,
+		answered("0.0.69", pkg("sdk.events.v1", 1, jsonServed), pkg("sdk.profiles.v1", 1, jsonServed)))
+	erased := post(deleteDataSubject, `{"externalId":"run-erase"}`, `{"requestId":"r1","status":"COMPLIANCE_REQUEST_STATUS_PENDING"}`)
+	for _, tt := range []struct {
+		name string
+		sent capture.Exchange
+		want []string
+	}{
+		{"a refused batch", refusedWith(sent(""), http.StatusInternalServerError, "internal"), []string{"exchange 1", "internal"}},
+		{"an erasure in a main run", erased, []string{"a main run asked to erase", "exchange 1;"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			c := check{mode: "main", exchanges: []capture.Exchange{behind, tt.sent}, api: &fakeAPI{}}
+			rep, _ := c.run(t)
+			wantProblem(t, rep, tt.want...)
+			if !rep.HostedBehind || len(rep.Warnings) != 1 {
+				t.Errorf("hosted behind %v, warnings %q; want true and one", rep.HostedBehind, rep.Warnings)
+			}
+			if n := reads(c.api); n != 0 {
+				t.Errorf("%d reads back, want none", n)
+			}
+		})
+	}
+}
+
+// The SDK holds while it retries a refused CheckCompatibility, so the refusal loses nothing, and
+// a run whose SDK went on to an answer it runs on passes.
+func TestVerifyRetriedCheckCompatibility(t *testing.T) {
+	const requires = `{"sdk.events.v1":1,"sdk.profiles.v1":1}`
+	c := askedFirst(refusedWith(asked(requires, ""), http.StatusServiceUnavailable, "unavailable"),
+		asked(requires, answered("0.0.81", pkg("sdk.events.v1", 1, jsonServed), pkg("sdk.profiles.v1", 1, jsonServed))))
+	rep, _ := c.run(t)
+	wantPassed(t, rep)
+	if rep.HostedBehind || rep.ServerVersion != "0.0.81" {
+		t.Errorf("hosted behind %v, server version %q; want false and 0.0.81", rep.HostedBehind, rep.ServerVersion)
+	}
+	if reads(c.api) == 0 {
+		t.Error("nothing was read back")
 	}
 }
 

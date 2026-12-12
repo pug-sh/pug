@@ -30,9 +30,9 @@ An SDK repository's workflow runs three steps:
    capture, scrubs the directory of any key, and keeps it as a workflow artifact. Given the check
    script's outcome, it then fails the job for a failed script, unless hosted was behind.
 
-The artifact of a release or backfill run that passed, against a hosted that wasn't behind, is
-named `sdk-capture-<sdk>-<version without v>`, the only name Leo imports into pug. Every other run's
-is `sdk-check-<sdk>-<run ID>-<run attempt>`.
+The artifact of a release or backfill run that passed, whose check script's outcome was passed as
+`success` and whose hosted wasn't behind, is named `sdk-capture-<sdk>-<version without v>`, the
+only name Leo imports into pug. Every other run's is `sdk-check-<sdk>-<run ID>-<run attempt>`.
 
 ### The actions
 
@@ -46,7 +46,7 @@ is `sdk-check-<sdk>-<run ID>-<run attempt>`.
 | start | `listen` | where the proxy listens; `127.0.0.1:8787` |
 | finish | `sdk`, `version`, `proto-commit`, `mode` | as for start |
 | finish | `hosted-behind` | `warn` or `fail` when hosted is behind; empty warns in a main run and fails in any other |
-| finish | `check-outcome` | the check script's `outcome`, for a script run with `continue-on-error`; empty leaves the job's result to the workflow |
+| finish | `check-outcome` | the check script's `outcome`, for a script run with `continue-on-error`; empty leaves the job's result to the workflow and names no capture |
 
 start's outputs are `base-url`, `run-id` and `dir`, the capture directory
 (`$RUNNER_TEMP/sdk-check`). It exports `PUG_CHECK_BASE_URL`, `PUG_CHECK_RUN_ID` and
@@ -90,9 +90,9 @@ jobs:
 - **Run the script with `continue-on-error`, and pass its outcome as `check-outcome`.** A failed
   script then still gets its report and a scrubbed capture, and the finish action's last step
   fails the job for it, unless hosted was behind: the SDK held what the script needed, and verify
-  has said so. Such a run's artifact is never named `sdk-capture-*`. A workflow that doesn't pass
-  `check-outcome` runs the finish action on `!cancelled()`, and the naming step reads
-  `job.status` instead.
+  has said so. Such a run's artifact is never named `sdk-capture-*`, and neither is the artifact
+  of a workflow that doesn't pass `check-outcome`: under `continue-on-error` the job's status
+  can't say the script failed.
 - **Say how a hosted that's behind counts.** A main run warns by default, so a check isn't red for
   days until hosted is upgraded to a release that serves the minor, and a release run fails, since
   that release would hold for every hosted customer. An SDK whose main commits must pass before
@@ -148,13 +148,13 @@ What it must do:
 
 1. The SDK could run, if it asked `CheckCompatibility`: every answer it acted on serves each
    package it required, at that minor or a later one, as served or deprecated. Otherwise the SDK
-   held what needs the package, so the check stops there. When hosted is behind, listing the
+   held what needs the package, so nothing is read back. When hosted is behind, listing the
    package at an earlier minor, not at all or turned off, or not serving `CheckCompatibility`,
    `hosted-behind` decides: a warning that passes, or a failure. A package hosted no longer
    serves, a status the SDK doesn't know, or no answer but refusals the SDK retries fails in
    every mode.
-2. Every exchange was answered with success, except the batch holding the refused event, whose
-   answer lists exactly that event invalid.
+2. Every exchange but `CheckCompatibility`, which the SDK retries, was answered with success,
+   except the batch holding the refused event, whose answer lists exactly that event invalid.
 3. The read-back finds the run's data through the read API with the private key, within
    `--timeout` (3m): every accepted event with its kind, distinct ID and each property the script
    set, every identify's traits on its profile, and every erased profile gone. Every read passes

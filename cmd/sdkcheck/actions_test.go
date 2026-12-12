@@ -154,11 +154,9 @@ func TestFinishKeepsOnlyAScrubbedCapture(t *testing.T) {
 }
 
 // Leo imports an artifact by its name alone: sdk-capture-* says a release or backfill run passed.
-// The check script runs before the action, and inside it success() sees only the action's own
-// steps, so the name reads job.status too: a workflow that runs the action after a failed
-// script, to keep its report, must not get a capture name for it. A script run with
-// continue-on-error leaves job.status at success, so its outcome, when the workflow passes it,
-// must be success too; a workflow that doesn't pass it is named as before.
+// Inside the action success() sees only the action's own steps, so the name reads job.status for
+// the steps before it, and the check script's outcome: a script run with continue-on-error leaves
+// job.status at success, so a workflow that doesn't pass the outcome gets no capture name.
 func TestFinishNamesACaptureOnlyForAPassingRun(t *testing.T) {
 	bash, err := exec.LookPath("bash")
 	if err != nil {
@@ -193,16 +191,19 @@ func TestFinishNamesACaptureOnlyForAPassingRun(t *testing.T) {
 		behind              string // verify's hosted-behind output
 		want                string
 	}{
-		{"release", "success", "success", "", "", capture},
-		{"backfill", "success", "success", "", "", capture},
-		{"main", "success", "success", "", "", check},
-		{"release", "failure", "failure", "", "", check},
-		{"release", "skipped", "success", "", "", check},
-		{"release", "success", "failure", "", "", check}, // the script failed before the action ran
-		{"backfill", "success", "cancelled", "", "", check},
 		{"release", "success", "success", "success", "", capture},
+		{"backfill", "success", "success", "success", "", capture},
+		{"main", "success", "success", "success", "", check},
+		{"release", "failure", "failure", "success", "", check},
+		{"release", "skipped", "success", "success", "", check},
+		{"release", "success", "failure", "success", "", check}, // a step before the action failed
+		{"backfill", "success", "cancelled", "success", "", check},
 		{"release", "success", "success", "failure", "", check}, // run with continue-on-error
 		{"backfill", "success", "success", "cancelled", "", check},
+		// Under continue-on-error a failed script leaves job.status at success, so a workflow
+		// that doesn't pass the outcome can't show its script passed.
+		{"release", "success", "success", "", "", check},
+		{"release", "success", "failure", "", "", check},
 		// A run told to warn passes while hosted is behind, but the SDK held what the capture
 		// should exercise, so Leo mustn't import it.
 		{"release", "success", "success", "success", "true", check},
@@ -229,7 +230,7 @@ func TestFinishNamesACaptureOnlyForAPassingRun(t *testing.T) {
 }
 
 // The finish action takes how a hosted that's behind counts, and the check script's outcome, both
-// optional: a workflow that passes neither runs as it did.
+// optional.
 func TestFinishTakesHostedBehindAndTheCheckOutcome(t *testing.T) {
 	inputs := loadInputs(t, actionFiles[1])
 	for _, name := range []string{"hosted-behind", "check-outcome"} {
