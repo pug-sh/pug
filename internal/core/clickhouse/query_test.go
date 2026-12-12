@@ -559,6 +559,19 @@ func TestSettingsHelpers(t *testing.T) {
 		}
 	})
 
+	t.Run("WithSpillThreshold spills group by and sort at the threshold", func(t *testing.T) {
+		sql, _ := build(t,
+			chq.NewQuery().
+				Select("1").
+				From("events").
+				WithSpillThreshold(1024),
+		)
+		want := "SELECT 1\nFROM events\nSETTINGS max_bytes_before_external_group_by = 1024, max_bytes_before_external_sort = 1024, max_bytes_ratio_before_external_sort = 0"
+		if sql != want {
+			t.Errorf("sql:\ngot  %q\nwant %q", sql, want)
+		}
+	})
+
 	t.Run("repeated WithQueryCache calls dedup by key: last TTL wins", func(t *testing.T) {
 		sql, _ := build(t,
 			chq.NewQuery().

@@ -47,13 +47,9 @@ func (q TopKQuery) Dimension() insightsv1.TopKQuery_Dimension { return q.dimensi
 // instead; this builder stays a pure raw-events builder like BuildTrendsQuery.
 // Each shape documents its own structure and $others handling.
 //
-// Every sort here is on a Float64 metric with a String tie-break, never
-// DateTime64/UUID. The one ORDER BY ... LIMIT is the PROPERTY/EVENT_KIND
-// omit-$others fast path (the USER one keeps rn <= limit and has no LIMIT),
-// and its key sidesteps the mixed-type __topKFilter dynamic-filtering issue,
-// so DisableTopKDynamicFiltering is not needed. TestBuildTopKQuery_OmitOthers
-// pins that sort, and TestBuildTopKQuery_PropertyPromoted the ranking
-// window's.
+// The one ORDER BY ... LIMIT, the PROPERTY/EVENT_KIND omit-$others path, sorts
+// on (Float64, String), never DateTime64/UUID, so it needs no
+// DisableTopKDynamicFiltering.
 func BuildTopKQuery(req *insightsv1.QueryRequest, projectID string) (TopKQuery, error) {
 	tk := req.GetSpec().GetTopK()
 	if tk == nil {
@@ -135,29 +131,10 @@ func topKBaseConditions(req *insightsv1.QueryRequest, projectID, alias string) (
 	return conds, nil
 }
 
-// buildTopKEvents builds the PROPERTY / EVENT_KIND shape as a single pass over
-// events, the technique buildTopKUsers uses, with the same helpers
-// (withRankedGroups for the CTEs, selectRankSplit for the outer query):
-//
-//	per_value: events grouped by the dimension value, emitting re-mergeable
-//	           partial aggregates (topKMetricPartsFor)
-//	ranked:    row_number() over per_value by the per-value metric value,
-//	           ties broken on the value itself, ascending
-//	outer:     rank-split into top-K rows vs the $others bucket, re-merging
-//	           the partials
-//
-// Events are read once. Ranking in a CTE and then aggregating events again
-// to split off $others would read the window twice, since ClickHouse inlines
-// a CTE where it is used; the ranking here sorts one row per distinct value
-// instead. The partials make every metric's $others exact, UNIQUE_USERS and
-// PER_USER_AVG included: they carry a uniqState per value, and merging the
-// bucket's states counts a user active under two of its values once.
-// TestBuildTopKQuery_EventsScanOnce pins the single scan;
-// TestIntegrationTopKMetrics pins each metric's rows and $others.
-//
-// Empty-string dimension values participate as a real row (consistent with
-// breakdown behavior; for "top referrers" the empty/direct bucket is usually
-// the largest and hiding it would mislead).
+// buildTopKEvents builds the PROPERTY / EVENT_KIND shape in one events scan:
+// withRankedGroups ranks the values and selectRankSplit merges their partials
+// into the top rows and $others. An empty value is a real row, as in
+// breakdowns: for top referrers, direct traffic is often the largest.
 func buildTopKEvents(req *insightsv1.QueryRequest, projectID string, limit int) (*chq.Query, error) {
 	tk := req.GetSpec().GetTopK()
 
@@ -279,25 +256,10 @@ func buildTopKUsers(req *insightsv1.QueryRequest, projectID string, limit int) (
 	return selectRankSplit(base, "user_key", metric, limit), nil
 }
 
-// withRankedGroups adds to q the two CTEs a single-pass top K ranks with. The
-// first, named cte, groups the rows of scan by keyExpr, projected as keyCol,
-// into one row per key holding the metric's partials. The second, ranked,
-// numbers those rows rn by the metric descending. Ties break on the key
-// ascending, so the top K is deterministic and matches the breakdown bucketing
-// convention (total DESC, value ASC).
-//
-// scan is the caller's FROM and WHERE, with no SELECT or GROUP BY of its own;
-// this adds them. The caller builds it so that its project_id filter sits
-// beside the table it reads, where the chqtenant lint checks it.
-//
-// The window's frame is the current row alone, which changes no rn, since
-// row_number ignores its frame. The default frame starts at the partition's
-// first row, and with no PARTITION BY ClickHouse then keeps every group in
-// memory until it has numbered the last one, which no spill setting reaches.
-// With this frame it releases each block once numbered, which leaves the
-// GROUP BY and the sort feeding the window, both of which can spill, as the
-// steps holding every group.
-// TestBuildTopKQuery_RankingWindowFrame pins the frame on every shape.
+// withRankedGroups adds cte, one row of metric partials per key, and ranked,
+// which numbers those rows rn by metric DESC, key ASC. The caller builds scan
+// so chqtenant sees its project_id filter. The current-row frame changes no rn
+// but lets ClickHouse free each block once numbered (insights.md, Spill guard).
 func withRankedGroups(q *chq.Query, cte string, scan *chq.Query, keyExpr, keyCol string, metric topKMetricParts) *chq.Query {
 	groupCols := []string{keyExpr + " AS " + keyCol}
 	rankedCols := []string{keyCol}

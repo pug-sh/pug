@@ -354,6 +354,9 @@ func (q *Query) WithSpillThreshold(thresholdBytes int) *Query {
 	}
 	q.settings = upsertSetting(q.settings, intSetting("max_bytes_before_external_group_by", thresholdBytes))
 	q.settings = upsertSetting(q.settings, intSetting("max_bytes_before_external_sort", thresholdBytes))
+	// At its default 0.5, a sort ignores its byte threshold until the query has
+	// used half the memory available to it.
+	q.settings = upsertSetting(q.settings, intSetting("max_bytes_ratio_before_external_sort", 0))
 	return q
 }
 
