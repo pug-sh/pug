@@ -1,7 +1,7 @@
 # Web Analytics
 
-> **Status: SHIPPED.** The code landed in v0.0.4 (2026-07-19) and migrations 008 to 010 have been
-> applied to production; the deploy runbook below is history, not a plan. Migration 014 later
+> **Status: SHIPPED.** The code landed in v0.0.4 (2026-07-19) and migrations 008 to 010 have
+> shipped; the deploy runbook below is history, not a plan. Migration 014 later
 > dropped the session rollup that 010 extended. The taxonomy has changed once since, in v0.0.18
 > (2026-08-27, issue #81); what that did to the channel data already stored is in the divergence
 > section. The review amendments are recorded inline (timezone gate, panel
@@ -243,7 +243,7 @@ no webmail concept at all, blanks no auth intermediary, and has no AI channel:
 | `utm_source=perplexity` | Organic Search | AI Assistants |
 | `utm_source=chatgpt.com`, `claude`, ... (rest of `aiSources` and `aiDomains`) | Unassigned | AI Assistants |
 
-008's mutation is one-shot over pre-008 rows and **has already run in production**, so that
+008's mutation is one-shot over pre-008 rows and **has already shipped**, so that
 rewrite is history rather than a choice: pre-008 rows carry the inflated Organic Search bucket, and
 the 009/010 backfills copied it into the rollups, where it is not repairable in place. So does
 everything Go ingested between v0.0.4 (2026-07-19) and v0.0.18 (2026-08-27): the classifier of
