@@ -18,7 +18,7 @@ Every pug SDK sets two auto-properties on every event, so an event says which SD
 
 **Keys and values**
 
-- `$lib`, a `string_value`: the SDK's name, exactly as it sends `CheckCompatibilityRequest.sdk`, its repository's name. It is one of `sdk-android`, `sdk-browser`, `sdk-crawlers`, `sdk-flutter`, `sdk-go`, `sdk-ios`, `sdk-node`, `sdk-react-native`, `sdk-ruby` and `sdk-rust`.
+- `$lib`, a `string_value`: the SDK's name, exactly as it sends `CheckCompatibilityRequest.sdk`, its repository's name. It is one of `sdk-android`, `sdk-browser`, `sdk-crawlers`, `sdk-flutter`, `sdk-go`, `sdk-ios`, `sdk-node`, `sdk-react-native`, `sdk-ruby` and `sdk-rust`. Releases of the Go, Node and Ruby SDKs from before this contract send `pug-go`, `pug-node` and `pug-ruby` instead; their next releases send the names above.
 - `$sdkVersion`, a `string_value`: the release of the package the app installed, as published to its registry, with no leading `v` (`0.2.0`, `1.4.0-beta.1`). It is the value the SDK sends as `CheckCompatibilityRequest.sdk_version`, and one constant in the SDK feeds both.
 - An SDK built on another pug SDK sends its own name and version, those of the package the app installed and upgrades, never the inner SDK's.
 
@@ -43,7 +43,8 @@ Every pug SDK sets two auto-properties on every event, so an event says which SD
 **What pug does with them**
 
 - Neither key drops or refuses an event: no rule checks them beyond the ones every property value has, and nothing in pug decides anything from them.
-- A name pug doesn't publish, and a version that isn't semver, are stored as sent. A value sent in an int, double or bool slot is stored as its string form (`normalizeSDK`, right after validation), so each key keeps one type in the filter picker; one in a timestamp or duration slot is stored as sent. An event without either key stores none: pug never infers them.
+- The three old names are stored as the names their SDKs publish now: `pug-go` as `sdk-go`, `pug-node` as `sdk-node` and `pug-ruby` as `sdk-ruby` (`sdkname.Lib`, on an exact match), so `$lib = sdk-node` finds Node traffic from old releases too. Events stored before the rename shipped keep the old name, since nothing rewrites stored events, so a breakdown spanning it shows an old release under both names; `$sdkVersion` tells releases apart.
+- Any other name pug doesn't publish, and a version that isn't semver, are stored as sent. A value sent in an int, double or bool slot is stored as its string form (`normalizeSDK`, right after validation), so each key keeps one type in the filter picker; one in a timestamp or duration slot is stored as sent. An event without either key stores none: pug never infers them.
 - Both stay in the `auto_properties` map; neither is a promoted column.
 - A `crawler_request` keeps both. `asCrawlerEvent` rebuilds its auto-properties from the crawler it names and carries these two over, so the SDK that reported the request stays apart from the crawler.
-- `events.sdk_lib_total{project_id, lib}` splits what `events.accepted_total` counts by `$lib`: a published SDK's name, `other` for any other value, `none` for an event without one.
+- `events.sdk_lib_total{project_id, lib, legacy}` splits what `events.accepted_total` counts by `$lib`: a published SDK's name, `other` for any other value, `none` for an event without one. `legacy` is true for an event whose `$lib` arrived under an old name, so the counter shows when old releases stop sending them.

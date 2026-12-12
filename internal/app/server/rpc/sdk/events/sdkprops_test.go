@@ -44,14 +44,14 @@ func metricReader(t *testing.T) *sdkmetric.ManualReader {
 	return testMeterReader
 }
 
-// sdkLibCounts reads events.sdk_lib_total for projectID, by lib.
-func sdkLibCounts(t *testing.T, reader *sdkmetric.ManualReader, projectID string) map[string]int64 {
+// sdkLibCounts reads events.sdk_lib_total for projectID, by series.
+func sdkLibCounts(t *testing.T, reader *sdkmetric.ManualReader, projectID string) map[sdkLibSeries]int64 {
 	t.Helper()
 	var rm metricdata.ResourceMetrics
 	if err := reader.Collect(context.Background(), &rm); err != nil {
 		t.Fatal(err)
 	}
-	got := map[string]int64{}
+	got := map[sdkLibSeries]int64{}
 	for _, sm := range rm.ScopeMetrics {
 		for _, m := range sm.Metrics {
 			if m.Name != "events.sdk_lib_total" {
@@ -66,7 +66,8 @@ func sdkLibCounts(t *testing.T, reader *sdkmetric.ManualReader, projectID string
 					continue
 				}
 				lib, _ := dp.Attributes.Value("lib")
-				got[lib.AsString()] += dp.Value
+				legacy, _ := dp.Attributes.Value("legacy")
+				got[sdkLibSeries{lib.AsString(), legacy.AsBool()}] += dp.Value
 			}
 		}
 	}
@@ -159,9 +160,38 @@ func TestBatchCreate_SDKPropertiesKeptAsSent(t *testing.T) {
 	}
 }
 
+// Before the contract, the Go, Node and Ruby SDKs sent pug-go and the like as
+// $lib. Ingestion stores the published name on an exact match only, and
+// keeps the event and its $sdkVersion as sent.
+func TestBatchCreate_LegacyLibIsRenamed(t *testing.T) {
+	sent := []string{"pug-go", "pug-node", "pug-ruby", "PUG-GO", "pug-go "}
+	want := []string{"sdk-go", "sdk-node", "sdk-ruby", "PUG-GO", "pug-go "}
+	var events []*eventsv1.Event
+	for _, lib := range sent {
+		e := testConsentedEvent("u1")
+		e.SetAutoProperties(propMap(map[string]string{autoprop.PropLib: lib, autoprop.PropSDKVersion: "0.1.0"}))
+		events = append(events, e)
+	}
+
+	resp, got := sendBatch(t, ctxWithProject(context.Background()), events...)
+	if int(resp.GetAccepted()) != len(sent) || len(got) != len(sent) {
+		t.Fatalf("accepted %d, published %d; want all %d", resp.GetAccepted(), len(got), len(sent))
+	}
+	for i, e := range got {
+		p := e.GetAutoProperties()
+		if lib := p[autoprop.PropLib]; !lib.HasStringValue() || lib.GetStringValue() != want[i] {
+			t.Errorf("$lib %q became %v, want the string %q", sent[i], lib, want[i])
+		}
+		if v := p[autoprop.PropSDKVersion].GetStringValue(); v != "0.1.0" {
+			t.Errorf("$lib %q: $sdkVersion = %q, want 0.1.0 as sent", sent[i], v)
+		}
+	}
+}
+
 // events.sdk_lib_total counts published events by the SDK their $lib names: a
-// published SDK as itself, any other value as other, none when absent. A batch
-// that fails to publish counts nothing, since its client sends it again.
+// published SDK as itself, any other value as other, none when absent, and
+// legacy when ingestion renamed an old name. A batch that fails to publish
+// counts nothing, since its client sends it again.
 func TestBatchCreate_CountsAcceptedEventsBySDK(t *testing.T) {
 	reader := metricReader(t)
 	projectID := "sdk-lib-" + uuid.NewString()
@@ -176,7 +206,7 @@ func TestBatchCreate_CountsAcceptedEventsBySDK(t *testing.T) {
 			return e
 		}
 		return connect.NewRequest(eventsv1.BatchCreateRequest_builder{Events: []*eventsv1.Event{
-			withLib("sdk-node"), withLib("sdk-node"), withLib("my-sdk"), testConsentedEvent("u2"),
+			withLib("sdk-node"), withLib("sdk-node"), withLib("pug-node"), withLib("my-sdk"), testConsentedEvent("u2"),
 		}}.Build())
 	}
 
@@ -192,7 +222,7 @@ func TestBatchCreate_CountsAcceptedEventsBySDK(t *testing.T) {
 	if _, err := s.BatchCreate(ctx, batch()); err != nil {
 		t.Fatalf("BatchCreate: %v", err)
 	}
-	want := map[string]int64{"sdk-node": 2, "other": 1, "none": 1}
+	want := map[sdkLibSeries]int64{{"sdk-node", false}: 2, {"sdk-node", true}: 1, {"other", false}: 1, {"none", false}: 1}
 	if got := sdkLibCounts(t, reader, projectID); !maps.Equal(got, want) {
 		t.Errorf("counts = %v, want %v", got, want)
 	}

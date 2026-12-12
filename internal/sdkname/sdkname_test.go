@@ -1,6 +1,7 @@
 package sdkname
 
 import (
+	"maps"
 	"os"
 	"regexp"
 	"slices"
@@ -37,6 +38,39 @@ func TestKnown(t *testing.T) {
 	for _, name := range []string{"", "sdk", "other", "pug-go", "SDK-GO", "sdk-go2", " sdk-go"} {
 		if Known(name) {
 			t.Errorf("Known(%q) = true, want false", name)
+		}
+	}
+}
+
+// Before the contract, three released server SDKs sent their own names as
+// $lib. Each maps to the name its SDK publishes now, and no old name is a
+// published one, which Lib would otherwise rename.
+func TestLegacyNames(t *testing.T) {
+	want := map[string]string{"pug-go": "sdk-go", "pug-node": "sdk-node", "pug-ruby": "sdk-ruby"}
+	if !maps.Equal(legacy, want) {
+		t.Errorf("legacy = %q, want %q", legacy, want)
+	}
+	for old, name := range legacy {
+		if !Known(name) {
+			t.Errorf("legacy name %s maps to %s, which is not a published name", old, name)
+		}
+		if Known(old) {
+			t.Errorf("legacy name %s is a published name", old)
+		}
+	}
+}
+
+// Lib renames an old name on an exact match only, and passes every other value
+// through, published or not.
+func TestLib(t *testing.T) {
+	for old, name := range legacy {
+		if got := Lib(old); got != name {
+			t.Errorf("Lib(%q) = %q, want %q", old, got, name)
+		}
+	}
+	for _, sent := range append(Names(), "", "other", "my-sdk", "PUG-GO", "pug-go ", "pug-browser", "sdk-go2") {
+		if got := Lib(sent); got != sent {
+			t.Errorf("Lib(%q) = %q, want it unchanged", sent, got)
 		}
 	}
 }
