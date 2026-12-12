@@ -105,6 +105,8 @@ func TestCrawlerRequestIsStored(t *testing.T) {
 	req := visit(gptBotUA, "https://Example.com/pricing/caf%C3%A9?utm_source=x&token=secret#plans", "20.171.207.5")
 	req.GetAutoProperties()["$status_code"] = commonv1.PropertyValue_builder{IntValue: proto.Int64(404)}.Build()
 	req.GetAutoProperties()["$browser"] = propValue("Chrome")
+	req.GetAutoProperties()["$lib"] = propValue("sdk-crawlers")
+	req.GetAutoProperties()["$sdkVersion"] = propValue("0.1.4")
 	req.SetCustomProperties(propMap(map[string]string{"plan": "pro"}))
 	// BatchCreate rebuilds req in place, so compare against a copy.
 	sent := proto.CloneOf(req)
@@ -136,6 +138,8 @@ func TestCrawlerRequestIsStored(t *testing.T) {
 		"$crawler_category": "training",
 		"$crawler_verified": "verified",
 		"$status_code":      "int:404",
+		"$lib":              "sdk-crawlers",
+		"$sdkVersion":       "0.1.4",
 	}
 	if gotProps := typedProps(e); len(gotProps) != len(want) {
 		t.Errorf("auto properties = %v, want exactly %v", gotProps, want)

@@ -753,10 +753,7 @@ type Event_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
 	EventId *string
-	// Keys start with '$'. Every pug SDK sets $lib, its name as it sends
-	// CheckCompatibilityRequest.sdk, and $sdkVersion, its release as it sends
-	// CheckCompatibilityRequest.sdk_version, as strings on every event; see
-	// docs/architecture/ingestion.md.
+	// Every pug SDK sets $lib and $sdkVersion here; see docs/architecture/ingestion.md.
 	AutoProperties   map[string]*v1.PropertyValue
 	CustomProperties map[string]*v1.PropertyValue
 	// Empty only when cookieless or a crawler_request

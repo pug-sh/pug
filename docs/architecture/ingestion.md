@@ -31,13 +31,13 @@ Every pug SDK sets two auto-properties on every event, so an event says which SD
 **Protection from app overrides**
 
 - The SDK writes both keys after merging everything the app can supply: registered or super properties, per-call properties, and any hook that can edit an event before it is queued. The app's value never wins, and the app can't remove either key.
-- Custom property keys can't start with `$`. How an SDK treats a `$` key in custom properties is its own business; the contract only requires its own values to win.
+- Custom property keys can't start with `$`. pug drops an event that has one (`event.custom_properties_no_dollar_prefix`), so an SDK must never send one.
 
 **The tests each SDK adds**
 
 1. An event from each path that builds events carries `$lib` equal to the SDK's name and `$sdkVersion` equal to its version constant, both as string values. The paths are track, well-known, autocapture, and the crawler report in `sdk-crawlers`.
 2. An app that sets `$lib` and `$sdkVersion` through every API that accepts properties or edits events still sends the SDK's values.
-3. The version constant equals the package manifest's version: package.json, the gemspec, Cargo.toml, the Gradle version, the podspec or Package.swift version, pubspec.yaml. A package with no version manifest (Go) has its release workflow check the tag against the constant instead.
+3. The version constant equals the package manifest's version: package.json, the gemspec, Cargo.toml, the Gradle version, pubspec.yaml. A package whose manifest has no version (Go, Swift) has its release workflow check the tag against the constant instead.
 4. An SDK that calls CheckCompatibility takes the request's `sdk` and `sdk_version` from the same constants as its events.
 
 **What pug does with them**

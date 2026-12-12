@@ -138,10 +138,7 @@ export message Event {
     (buf.validate.field).required = true,
     (buf.validate.field).string.uuid = true
   ];
-  // Keys start with '$'. Every pug SDK sets $lib, its name as it sends
-  // CheckCompatibilityRequest.sdk, and $sdkVersion, its release as it sends
-  // CheckCompatibilityRequest.sdk_version, as strings on every event; see
-  // docs/architecture/ingestion.md.
+  // Every pug SDK sets $lib and $sdkVersion here; see docs/architecture/ingestion.md.
   map<string, common.v1.PropertyValue> auto_properties   = 2;
   map<string, common.v1.PropertyValue> custom_properties = 3;
   // Empty only when cookieless or a crawler_request

@@ -9,8 +9,6 @@ import (
 	"testing"
 )
 
-// The SDKs pug publishes, by repository name. Adding one changes this list,
-// the table in docs/architecture/ingestion.md and that SDK's own $lib.
 func TestNames(t *testing.T) {
 	want := []string{
 		"sdk-android", "sdk-browser", "sdk-crawlers", "sdk-flutter", "sdk-go",
@@ -42,9 +40,7 @@ func TestKnown(t *testing.T) {
 	}
 }
 
-// Before the contract, three released server SDKs sent their own names as
-// $lib. Each maps to the name its SDK publishes now, and no old name is a
-// published one, which Lib would otherwise rename.
+// An old name that is also a published one would make Lib rename a current SDK.
 func TestLegacyNames(t *testing.T) {
 	want := map[string]string{"pug-go": "sdk-go", "pug-node": "sdk-node", "pug-ruby": "sdk-ruby"}
 	if !maps.Equal(legacy, want) {
@@ -60,8 +56,6 @@ func TestLegacyNames(t *testing.T) {
 	}
 }
 
-// Lib renames an old name on an exact match only, and passes every other value
-// through, published or not.
 func TestLib(t *testing.T) {
 	for old, name := range legacy {
 		if got := Lib(old); got != name {
@@ -75,11 +69,9 @@ func TestLib(t *testing.T) {
 	}
 }
 
-// docNamePattern matches a backticked SDK name, such as `sdk-go`.
 var docNamePattern = regexp.MustCompile("`(sdk-[a-z0-9-]+)`")
 
-// SDK owners read which $lib to send in docs/architecture/ingestion.md, so its
-// section on the properties every SDK sends names exactly the published SDKs.
+// SDK owners copy their $lib from this section of the doc.
 func TestDocsListTheNames(t *testing.T) {
 	doc, err := os.ReadFile("../../docs/architecture/ingestion.md")
 	if err != nil {

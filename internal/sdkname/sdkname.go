@@ -1,6 +1,4 @@
-// Package sdkname names the SDKs pug publishes: the values an SDK sends as
-// CheckCompatibilityRequest.sdk and as the $lib auto-property, and the names
-// some sent as $lib before. docs/architecture/ingestion.md lists the same names.
+// Package sdkname holds the names pug's SDKs send as $lib and CheckCompatibilityRequest.sdk.
 package sdkname
 
 import "slices"
@@ -14,17 +12,15 @@ var names = []string{
 // Names returns the published SDKs' names, sorted.
 func Names() []string { return slices.Clone(names) }
 
-// legacy maps each name a released server SDK sent as $lib before the
-// contract to the name it publishes now.
+// legacy maps the $lib old Go, Node and Ruby releases sent to the current name.
 var legacy = map[string]string{
 	"pug-go":   "sdk-go",
 	"pug-node": "sdk-node",
 	"pug-ruby": "sdk-ruby",
 }
 
-// Lib returns the name an SDK publishes for the $lib it sent: the current name
-// for one from before the contract, such as sdk-go for pug-go, on an exact
-// match, and sent unchanged otherwise.
+// Lib returns the current name for an old $lib such as pug-go, matched exactly,
+// and any other value unchanged.
 func Lib(sent string) string {
 	if name, ok := legacy[sent]; ok {
 		return name
@@ -32,7 +28,6 @@ func Lib(sent string) string {
 	return sent
 }
 
-// Known reports whether name is a published SDK's name, spelled exactly so.
 func Known(name string) bool {
 	_, found := slices.BinarySearch(names, name)
 	return found

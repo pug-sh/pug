@@ -26,10 +26,8 @@ import (
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
 )
 
-// The package's counters are created at init against the global meter, and
-// OTel's global instruments delegate to the provider installed later, so one
-// ManualReader-backed provider, installed before the first measurement, reads
-// them. It is process-wide and cumulative: tests read their own project's series.
+// Counters bind to the first global MeterProvider (OTel delegates once), so
+// tests share one reader and read only their own project's series.
 var (
 	testMeterOnce   sync.Once
 	testMeterReader *sdkmetric.ManualReader
@@ -44,7 +42,6 @@ func metricReader(t *testing.T) *sdkmetric.ManualReader {
 	return testMeterReader
 }
 
-// sdkLibCounts reads events.sdk_lib_total for projectID, by series.
 func sdkLibCounts(t *testing.T, reader *sdkmetric.ManualReader, projectID string) map[sdkLibSeries]int64 {
 	t.Helper()
 	var rm metricdata.ResourceMetrics
@@ -74,14 +71,12 @@ func sdkLibCounts(t *testing.T, reader *sdkmetric.ManualReader, projectID string
 	return got
 }
 
-// failingJetStream refuses every publish.
 type failingJetStream struct{ jetstream.JetStream }
 
 func (failingJetStream) Publish(context.Context, string, []byte, ...jetstream.PublishOpt) (*jetstream.PubAck, error) {
 	return nil, errors.New("jetstream unavailable")
 }
 
-// published decodes the batch js captured.
 func published(t *testing.T, js *stubJetStream) []*eventsv1.Event {
 	t.Helper()
 	var batch eventsv1.EventBatch
@@ -102,9 +97,6 @@ func sendBatch(t *testing.T, ctx context.Context, events ...*eventsv1.Event) (*e
 	return resp.Msg, published(t, js)
 }
 
-// $lib and $sdkVersion are strings in pug's contract. One sent in another slot
-// that has a string form is published as that string, so each key keeps one
-// type in the filter picker, and the event is kept.
 func TestBatchCreate_SDKPropertiesBecomeStrings(t *testing.T) {
 	numbers, flag := testConsentedEvent("u1"), testConsentedEvent("u2")
 	numbers.SetAutoProperties(map[string]*commonv1.PropertyValue{
@@ -132,9 +124,6 @@ func TestBatchCreate_SDKPropertiesBecomeStrings(t *testing.T) {
 	}
 }
 
-// Nothing in pug decides anything from $lib or $sdkVersion, and a public key can
-// send any value, so an unknown name, a version that isn't semver, a slot with no
-// string form, and absence all pass through as sent.
 func TestBatchCreate_SDKPropertiesKeptAsSent(t *testing.T) {
 	custom, bare, stamped := testConsentedEvent("u1"), testConsentedEvent("u2"), testConsentedEvent("u3")
 	custom.SetAutoProperties(propMap(map[string]string{autoprop.PropLib: "my-sdk", autoprop.PropSDKVersion: "v1.2"}))
@@ -160,9 +149,6 @@ func TestBatchCreate_SDKPropertiesKeptAsSent(t *testing.T) {
 	}
 }
 
-// Before the contract, the Go, Node and Ruby SDKs sent pug-go and the like as
-// $lib. Ingestion stores the published name on an exact match only, and
-// keeps the event and its $sdkVersion as sent.
 func TestBatchCreate_LegacyLibIsRenamed(t *testing.T) {
 	sent := []string{"pug-go", "pug-node", "pug-ruby", "PUG-GO", "pug-go "}
 	want := []string{"sdk-go", "sdk-node", "sdk-ruby", "PUG-GO", "pug-go "}
@@ -188,15 +174,11 @@ func TestBatchCreate_LegacyLibIsRenamed(t *testing.T) {
 	}
 }
 
-// events.sdk_lib_total counts published events by the SDK their $lib names: a
-// published SDK as itself, any other value as other, none when absent, and
-// legacy when ingestion renamed an old name. A batch that fails to publish
-// counts nothing, since its client sends it again.
 func TestBatchCreate_CountsAcceptedEventsBySDK(t *testing.T) {
 	reader := metricReader(t)
 	projectID := "sdk-lib-" + uuid.NewString()
 	ctx := authn.SetInfo(context.Background(), &rpc.Principal{
-		AuthType: rpc.AuthTypePublicKey,
+		AuthType: rpc.AuthTypePrivateKey,
 		Project:  &dbread.Project{ID: projectID},
 	})
 	batch := func() *connect.Request[eventsv1.BatchCreateRequest] {
@@ -205,32 +187,31 @@ func TestBatchCreate_CountsAcceptedEventsBySDK(t *testing.T) {
 			e.SetAutoProperties(propMap(map[string]string{autoprop.PropLib: lib}))
 			return e
 		}
+		crawled := visit(gptBotUA, "https://example.com/", "")
+		crawled.GetAutoProperties()[autoprop.PropLib] = propValue("sdk-crawlers")
 		return connect.NewRequest(eventsv1.BatchCreateRequest_builder{Events: []*eventsv1.Event{
-			withLib("sdk-node"), withLib("sdk-node"), withLib("pug-node"), withLib("my-sdk"), testConsentedEvent("u2"),
+			withLib("sdk-node"), withLib("sdk-node"), withLib("pug-node"), withLib("my-sdk"), testConsentedEvent("u2"), crawled,
 		}}.Build())
 	}
 
-	failing := &Server{publisher: coreevents.NewPublisher(failingJetStream{}), geoProvider: stubProvider{}}
-	if _, err := failing.BatchCreate(ctx, batch()); err == nil {
-		t.Fatal("BatchCreate succeeded with a failing publish")
+	failing := &Server{publisher: coreevents.NewPublisher(failingJetStream{}), geoProvider: stubProvider{}, ranges: &stubRanges{}}
+	if _, err := failing.BatchCreate(ctx, batch()); connect.CodeOf(err) != connect.CodeInternal {
+		t.Fatalf("BatchCreate with a failing publish: err = %v, want CodeInternal", err)
 	}
 	if got := sdkLibCounts(t, reader, projectID); len(got) != 0 {
 		t.Errorf("after a failed publish, counts = %v, want none", got)
 	}
 
-	s := &Server{publisher: coreevents.NewPublisher(&stubJetStream{}), geoProvider: stubProvider{}}
+	s := &Server{publisher: coreevents.NewPublisher(&stubJetStream{}), geoProvider: stubProvider{}, ranges: &stubRanges{}}
 	if _, err := s.BatchCreate(ctx, batch()); err != nil {
 		t.Fatalf("BatchCreate: %v", err)
 	}
-	want := map[sdkLibSeries]int64{{"sdk-node", false}: 2, {"sdk-node", true}: 1, {"other", false}: 1, {"none", false}: 1}
+	want := map[sdkLibSeries]int64{{"sdk-node", false}: 2, {"sdk-node", true}: 1, {"other", false}: 1, {"none", false}: 1, {"sdk-crawlers", false}: 1}
 	if got := sdkLibCounts(t, reader, projectID); !maps.Equal(got, want) {
 		t.Errorf("counts = %v, want %v", got, want)
 	}
 }
 
-// The crawlers SDK sends $lib and $sdkVersion like every SDK. asCrawlerEvent
-// rebuilds a crawler_request's auto-properties from the crawler it names and
-// carries these two over, as strings, while other client keys still go.
 func TestCrawlerRequestKeepsSDKProperties(t *testing.T) {
 	withSDK := visit(gptBotUA, "https://example.com/", "")
 	withSDK.GetAutoProperties()[autoprop.PropLib] = propValue("sdk-crawlers")

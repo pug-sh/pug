@@ -23,16 +23,10 @@ func init() {
 	)
 }
 
-// sdkKeys are the auto-properties every pug SDK sets on every event.
 var sdkKeys = [...]string{autoprop.PropLib, autoprop.PropSDKVersion}
 
-// normalizeSDK keeps $lib and $sdkVersion strings: a value sent in another slot
-// that has a string form becomes that string, so each key keeps one type in the
-// filter picker. A value with no string form stays as sent. A $lib that names
-// an SDK by its old name, such as pug-go, becomes the current one (sdkname.Lib),
-// and the events renamed so are returned for the counter. Nothing here drops an
-// event: both keys describe the sender, and nothing in pug decides anything
-// from them.
+// normalizeSDK stores int, double and bool values as strings so each key keeps
+// one type in the filter picker, and returns the events whose old $lib it renamed.
 func normalizeSDK(events []*eventsv1.Event) (renamed map[*eventsv1.Event]bool) {
 	for _, e := range events {
 		props := e.GetAutoProperties()
@@ -60,15 +54,12 @@ func normalizeSDK(events []*eventsv1.Event) (renamed map[*eventsv1.Event]bool) {
 	return renamed
 }
 
-// sdkLibSeries is one series of events.sdk_lib_total within a project.
 type sdkLibSeries struct {
 	lib    string
 	legacy bool
 }
 
-// countSDKLibs adds published events to events.sdk_lib_total by the SDK their
-// $lib names, and whether normalizeSDK renamed it. It runs after the publish,
-// since a batch that fails to publish is sent again.
+// countSDKLibs runs only after a successful publish, since a failed batch is sent again.
 func countSDKLibs(ctx context.Context, projectID string, events []*eventsv1.Event, renamed map[*eventsv1.Event]bool) {
 	counts := make(map[sdkLibSeries]int64, 2)
 	for _, e := range events {
@@ -83,9 +74,7 @@ func countSDKLibs(ctx context.Context, projectID string, events []*eventsv1.Even
 	}
 }
 
-// sdkLibLabel bounds the counter's lib attribute, since a public key can send
-// any $lib: a published SDK's name, other for any other value, none for an
-// event without one.
+// sdkLibLabel bounds the lib attribute, since a public key can send any $lib.
 func sdkLibLabel(props map[string]*commonv1.PropertyValue) string {
 	pv, ok := props[autoprop.PropLib]
 	switch {
