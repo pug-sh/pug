@@ -72,11 +72,11 @@ func TestPurchaseCarriesBoardProperties(t *testing.T) {
 			checked++
 			c := e.customProperties
 			platform := e.autoProperties["$platform"].(string)
-			if name, _ := c["product_name"].(string); name == "" {
-				t.Fatalf("purchase without product_name: %v", c)
+			if name, _ := c["productName"].(string); name == "" {
+				t.Fatalf("purchase without productName: %v", c)
 			}
-			if m, _ := c["payment_method"].(string); !methods[platform][m] {
-				t.Fatalf("%s purchase has payment_method %q", platform, m)
+			if m, _ := c["paymentMethod"].(string); !methods[platform][m] {
+				t.Fatalf("%s purchase has paymentMethod %q", platform, m)
 			}
 			idx, ok := HumanUserIndex(e.distinctID)
 			if !ok {
@@ -139,8 +139,8 @@ func TestAppAndClubEventProperties(t *testing.T) {
 				}
 			case "invoice_paid":
 				invoices++
-				if name, _ := e.customProperties["plan_name"].(string); name == "" {
-					t.Fatalf("invoice_paid without plan_name: %v", e.customProperties)
+				if name, _ := e.customProperties["planName"].(string); name == "" {
+					t.Fatalf("invoice_paid without planName: %v", e.customProperties)
 				}
 			}
 		}
