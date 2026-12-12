@@ -1,12 +1,13 @@
 package clickhouse
 
 // copiedPropertyColumns maps an event property key to the events column that
-// ClickHouse copies its value into on every insert, so a read of the key skips
-// the property maps. Each column is MATERIALIZED with exactly the map read of
-// its key (mapPropertyExpr), so reading it never changes a value, and parts
-// written before the column existed compute it on read. The key stays in its
-// map, where the explorer, the filter schema and property key discovery read
-// it as before.
+// ClickHouse copies its value into on every insert, so a string read of the
+// key (propertyExpr) skips the property maps. Each column is MATERIALIZED with
+// exactly the map read of its key (mapPropertyExpr), so it holds the text that
+// read gives, and parts written before the column existed compute it on read.
+// Numeric operators read the map's typed slots instead (propertyNumericExpr).
+// The key stays in its map, where the explorer, the filter schema and property
+// key discovery read it as before.
 //
 // These are not promoted columns (promotedAutoColumns): ingest splits those out
 // of the map and names them in its INSERT, and ClickHouse refuses an INSERT

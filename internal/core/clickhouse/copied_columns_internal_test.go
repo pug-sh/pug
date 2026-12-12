@@ -17,7 +17,7 @@ var materializedColumnPattern = regexp.MustCompile(`ADD COLUMN IF NOT EXISTS (\w
 // TestCopiedPropertyColumnsMatchMigration020 pins copiedPropertyColumns to
 // migration 020 both ways: every key's column is one the migration adds,
 // every column it adds has a key, and each column's expression is exactly the
-// map read of its key, so reading the column never changes a value.
+// map read of its key, so the column holds the text that read gives.
 func TestCopiedPropertyColumnsMatchMigration020(t *testing.T) {
 	sql, err := os.ReadFile(migration020Path)
 	if err != nil {

@@ -22,7 +22,7 @@ var profilePropertyNamePattern = regexp.MustCompile(`^\$?[a-zA-Z0-9_-]+(\.[a-zA-
 // AutoPropertyProjectionFor, any other key from custom_properties alone (see
 // insights.md, Insights Filter Model). An absent key reads as the empty string.
 // A key in copiedPropertyColumns, screenName or $appVersion, reads the column
-// ClickHouse copies it into instead, which holds the same value.
+// ClickHouse copies it into instead, which holds the same text.
 //
 // SAFETY: The name is interpolated directly into SQL (not parameterized) because ClickHouse
 // map key access requires it. Callers MUST ensure name is validated before calling this function.
@@ -40,7 +40,7 @@ func PropertyExprAliased(name, alias string) string {
 }
 
 // propertyExpr reads a key with a copied column (copiedPropertyColumns) from
-// that column, whose value is the map read's, and any other key from where
+// that column, whose text is the map read's, and any other key from where
 // ingest stores it (mapPropertyExpr).
 func propertyExpr(name, alias string) string {
 	if col, ok := copiedPropertyColumns[name]; ok {
@@ -62,19 +62,13 @@ func mapPropertyExpr(name, alias string) string {
 
 // propertyNumericExpr returns a Nullable(Float64) expression for numeric
 // operators. A $ key with no numeric form, a promoted bool, falls through to
-// custom_properties, which never holds a $ key, so it reads NULL. A key in
-// copiedPropertyColumns parses its copied column's text.
+// custom_properties, which never holds a $ key, so it reads NULL.
+//
+// A key in copiedPropertyColumns reads its map here too: its column holds
+// text, and ClickHouse's default float parser can read a number's text back
+// as another Float64 (1.7091 as 1.7090999999999998), while the map's typed
+// slot holds the number itself (TestIntegrationCopiedKeysNumericFilters).
 func propertyNumericExpr(name, alias string) string {
-	if col, ok := copiedPropertyColumns[name]; ok {
-		// The column's text parsed as a number reads the same as the map's
-		// typed slots on every row: CAST writes a number's shortest exact form.
-		return "toFloat64OrNull(" + tablePrefix(alias) + col + ")"
-	}
-	return mapPropertyNumericExpr(name, alias)
-}
-
-// mapPropertyNumericExpr is propertyNumericExpr without the copied columns.
-func mapPropertyNumericExpr(name, alias string) string {
 	if proj := AutoPropertyProjectionFor(name, alias); proj.NumericSQL != "" {
 		return proj.NumericSQL
 	}
