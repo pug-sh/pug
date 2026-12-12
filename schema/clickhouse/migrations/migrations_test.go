@@ -5,11 +5,16 @@ import (
 	"database/sql"
 	"errors"
 	"os"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/ClickHouse/clickhouse-go/v2/lib/chcol"
+	"github.com/google/uuid"
 	"github.com/pressly/goose/v3"
 
+	chq "github.com/pug-sh/pug/internal/core/clickhouse"
 	"github.com/pug-sh/pug/internal/core/insights/rollup30m"
 	"github.com/pug-sh/pug/internal/testutil"
 	"github.com/pug-sh/pug/schema/clickhouse/migrations"
@@ -126,4 +131,184 @@ func TestIntegration_Migration019(t *testing.T) {
 			t.Errorf("%d views after 019, want 1", n)
 		}
 	})
+}
+
+// TestIntegration_Migration020 runs migration 020 through goose over events
+// written before it. Once its MATERIALIZE, which runs in the background, has
+// finished, every existing row must read its copied values, stored in every
+// part rather than computed on read, and Down then Up must leave the same.
+// Each insert lands in a month of its own, so no merge can combine the parts:
+// only the migration's MATERIALIZE can write the columns into them.
+func TestIntegration_Migration020(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	ch := testutil.SetupClickHouse(t)
+	ctx := context.Background()
+	db, err := sql.Open("clickhouse", ch.URL)
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	provider, err := goose.NewProvider(goose.DialectClickHouse, db, os.DirFS("."),
+		goose.WithGoMigrations(migrations.Go()...), goose.WithDisableGlobalRegistry(true))
+	if err != nil {
+		t.Fatalf("NewProvider: %v", err)
+	}
+
+	type column struct{ typ, kind, comment string }
+	columns := func(t *testing.T) map[string]column {
+		t.Helper()
+		rows, err := db.QueryContext(ctx, `SELECT name, type, default_kind, comment FROM system.columns
+			WHERE database = currentDatabase() AND table = 'events' AND name IN ('screen_name', 'app_version')`)
+		if err != nil {
+			t.Fatalf("read columns: %v", err)
+		}
+		defer func() { _ = rows.Close() }()
+		out := map[string]column{}
+		for rows.Next() {
+			var name string
+			var c column
+			if err := rows.Scan(&name, &c.typ, &c.kind, &c.comment); err != nil {
+				t.Fatalf("scan column: %v", err)
+			}
+			out[name] = c
+		}
+		if err := rows.Err(); err != nil {
+			t.Fatalf("read columns: %v", err)
+		}
+		return out
+	}
+	down := func(t *testing.T) {
+		t.Helper()
+		if _, err := provider.DownTo(ctx, 19); err != nil {
+			t.Fatalf("DownTo(19): %v", err)
+		}
+		if got := columns(t); len(got) != 0 {
+			t.Fatalf("columns after DownTo(19) = %v, want none", got)
+		}
+	}
+	up := func(t *testing.T) {
+		t.Helper()
+		res, err := provider.UpByOne(ctx)
+		if err != nil {
+			t.Fatalf("UpByOne: %v", err)
+		}
+		if v := res.Source.Version; v != 20 {
+			t.Fatalf("UpByOne applied %d, want 20", v)
+		}
+	}
+	// settle waits until no mutation on events is left running, so the
+	// MATERIALIZE that 020 queues has written its parts, and fails at once on a
+	// mutation ClickHouse reports as failed.
+	settle := func(t *testing.T) {
+		t.Helper()
+		deadline := time.Now().Add(time.Minute)
+		for {
+			var running uint64
+			var failure string
+			if err := db.QueryRowContext(ctx, `SELECT count(), anyIf(latest_fail_reason, latest_fail_reason != '')
+				FROM system.mutations WHERE database = currentDatabase() AND table = 'events' AND NOT is_done`,
+			).Scan(&running, &failure); err != nil {
+				t.Fatalf("read mutations: %v", err)
+			}
+			switch {
+			case running == 0:
+				return
+			case failure != "":
+				t.Fatalf("a mutation on events failed: %s", failure)
+			case time.Now().After(deadline):
+				t.Fatalf("%d mutations on events still running after a minute", running)
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+	}
+	text := func(v string) chcol.Variant { return chcol.NewVariantWithType(v, "String") }
+	insert := func(t *testing.T, at time.Time) {
+		t.Helper()
+		batch, err := ch.Conn.PrepareBatch(ctx, chq.EventsInsertStmt)
+		if err != nil {
+			t.Fatalf("prepare batch: %v", err)
+		}
+		rows := []struct{ auto, custom map[string]chcol.Variant }{
+			{map[string]chcol.Variant{"$appVersion": text("2.1.0")}, map[string]chcol.Variant{"screenName": text("Home")}},
+			{
+				map[string]chcol.Variant{"$appVersion": chcol.NewVariantWithType(1.5, "Float64")},
+				map[string]chcol.Variant{"screenName": chcol.NewVariantWithType(int64(42), "Int64")},
+			},
+			{nil, nil},
+		}
+		for i, r := range rows {
+			if err := batch.Append(chq.PrepareEventInsertArgs(
+				uuid.NewString(), "proj_020", "u1", "screen_view", r.auto, r.custom,
+				at.Add(time.Duration(i)*time.Hour), uuid.NewString(),
+			)...); err != nil {
+				t.Fatalf("append: %v", err)
+			}
+		}
+		if err := batch.Send(); err != nil {
+			t.Fatalf("send: %v", err)
+		}
+	}
+	check := func(t *testing.T) {
+		t.Helper()
+		got := columns(t)
+		for name, want := range map[string]struct{ typ, key string }{
+			"screen_name": {"String", "screenName"},
+			"app_version": {"LowCardinality(String)", "$appVersion"},
+		} {
+			c, ok := got[name]
+			switch {
+			case !ok:
+				t.Errorf("events has no %s column", name)
+			case c.typ != want.typ || c.kind != "MATERIALIZED":
+				t.Errorf("%s is %s %s, want %s MATERIALIZED", name, c.typ, c.kind, want.typ)
+			case !strings.Contains(c.comment, want.key):
+				t.Errorf("%s comment %q does not name %s", name, c.comment, want.key)
+			}
+		}
+		var parts, withScreen, withApp uint64
+		if err := db.QueryRowContext(ctx, `SELECT
+			(SELECT count() FROM system.parts WHERE database = currentDatabase() AND table = 'events' AND active),
+			(SELECT count() FROM system.parts_columns WHERE database = currentDatabase() AND table = 'events' AND active AND column = 'screen_name'),
+			(SELECT count() FROM system.parts_columns WHERE database = currentDatabase() AND table = 'events' AND active AND column = 'app_version')`,
+		).Scan(&parts, &withScreen, &withApp); err != nil {
+			t.Fatalf("read parts: %v", err)
+		}
+		if parts < 2 || withScreen != parts || withApp != parts {
+			t.Errorf("of %d active parts, %d store screen_name and %d app_version, want all of at least 2", parts, withScreen, withApp)
+		}
+		rows, err := db.QueryContext(ctx, "SELECT screen_name, app_version FROM events ORDER BY occur_time")
+		if err != nil {
+			t.Fatalf("read values: %v", err)
+		}
+		defer func() { _ = rows.Close() }()
+		var values []string
+		for rows.Next() {
+			var screen, app string
+			if err := rows.Scan(&screen, &app); err != nil {
+				t.Fatalf("scan values: %v", err)
+			}
+			values = append(values, screen+"|"+app)
+		}
+		if err := rows.Err(); err != nil {
+			t.Fatalf("read values: %v", err)
+		}
+		want := []string{"Home|2.1.0", "42|1.5", "|", "Home|2.1.0", "42|1.5", "|"}
+		if !slices.Equal(values, want) {
+			t.Errorf("screen_name|app_version by occur_time = %q, want %q", values, want)
+		}
+	}
+
+	down(t)
+	insert(t, time.Date(2026, 1, 15, 0, 0, 0, 0, time.UTC))
+	insert(t, time.Date(2026, 2, 15, 0, 0, 0, 0, time.UTC))
+	up(t)
+	settle(t)
+	check(t)
+
+	down(t)
+	up(t)
+	settle(t)
+	check(t)
 }
