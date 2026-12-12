@@ -138,6 +138,7 @@ export message Event {
     (buf.validate.field).required = true,
     (buf.validate.field).string.uuid = true
   ];
+  // Every pug SDK sets $lib and $sdkVersion here; see docs/architecture/ingestion.md.
   map<string, common.v1.PropertyValue> auto_properties   = 2;
   map<string, common.v1.PropertyValue> custom_properties = 3;
   // Empty only when cookieless or a crawler_request
