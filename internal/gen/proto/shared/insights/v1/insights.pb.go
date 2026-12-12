@@ -781,14 +781,12 @@ type InsightQuerySpec_builder struct {
 	// Uses an array-based single-scan query that captures per-step timestamps,
 	// then computes timing in Go. When false (default), uses windowFunnel() for faster counts only.
 	IncludeStepTiming *bool
-	// Session-level metric. When present, events must be empty and the existing
-	// insight_type decides the response shape: TRENDS returns a time series,
-	// SEGMENTATION returns a scalar. ENTRY and EXIT additionally require TRENDS
-	// with exactly one breakdown (they bucket sessions by an entry/exit attribute);
-	// SESSIONS, AVG_DURATION, and BOUNCE_RATE work with either insight_type and
-	// any breakdown count. Each session is measured over its full set of (scoped)
-	// events and attributed to its start instant: the time window selects sessions
-	// by start time, it does not clip a session's events.
+	// Session-level metrics. When present, events must be empty and insight_type
+	// decides the response shape: TRENDS returns a time series, SEGMENTATION a
+	// scalar, SESSION_STATS one entry per metric. Only TRENDS takes breakdowns, and
+	// ENTRY and EXIT need exactly one. Each session is measured over its full set of
+	// (scoped) events and attributed to its start instant: the time window selects
+	// sessions by start time, it does not clip a session's events.
 	Session *SessionQuery
 	// User-flow graph query. Only valid when insight_type == USER_FLOW.
 	UserFlow *UserFlowQuery

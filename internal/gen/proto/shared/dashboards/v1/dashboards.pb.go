@@ -1105,9 +1105,8 @@ type Tile_builder struct {
 	DisplayName *string
 	Description *string
 	// The dashboard page can't draw segmentation or session metrics yet. Session
-	// stats is refused for its type as well as for its session, so admitting session
-	// metrics here later can't admit it: a tile draws one metric, and an older server
-	// reads a stored session stats spec with its insight_type unset.
+	// stats is refused by type too, so admitting session metrics later still refuses
+	// it: no tile view draws it, and an older server can't decode a stored one.
 	Spec *v11.InsightQuerySpec
 	// An image would load as the dashboard opens, so its URL could carry data out.
 	Markdown *string

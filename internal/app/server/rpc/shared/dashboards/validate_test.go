@@ -130,11 +130,7 @@ func TestUpsertRequestRules(t *testing.T) {
 	}
 }
 
-// tile.spec_drawable refuses session stats for its type, not only for carrying
-// session, so admitting session metrics on a tile later can't admit it: a tile
-// draws one metric, and an older server reads a stored session stats spec with
-// its insight_type unset. The spec leaves session out, so only the type can trip
-// the rule.
+// The spec leaves session out, so only the type can trip tile.spec_drawable.
 func TestTileSpecDrawableRefusesSessionStatsByType(t *testing.T) {
 	tile := shareddashboardsv1.Tile_builder{
 		DisplayName: proto.String("Stats"),

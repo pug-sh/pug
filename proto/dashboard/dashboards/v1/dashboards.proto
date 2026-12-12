@@ -101,9 +101,8 @@ enum ComparePeriod {
 }
 
 message InsightTileContent {
-  // A tile draws one metric, and the renderer has no session_stats path. A stored
-  // session stats spec would also break on an older server, which reads spec JSON
-  // without the enum value and leaves insight_type unset.
+  // No tile view draws session stats, and a server without the enum value can't
+  // decode a stored one, which fails the whole dashboard's Get.
   shared.insights.v1.InsightQuerySpec spec = 1 [
     (buf.validate.field).required = true,
     (buf.validate.field).cel = {

@@ -1247,9 +1247,8 @@ func (x *InsightTileContent) ClearSpec() {
 type InsightTileContent_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
-	// A tile draws one metric, and the renderer has no session_stats path. A stored
-	// session stats spec would also break on an older server, which reads spec JSON
-	// without the enum value and leaves insight_type unset.
+	// No tile view draws session stats, and a server without the enum value can't
+	// decode a stored one, which fails the whole dashboard's Get.
 	Spec *v11.InsightQuerySpec
 }
 
