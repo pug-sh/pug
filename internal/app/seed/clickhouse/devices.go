@@ -53,6 +53,10 @@ var deviceProfiles = []deviceProfile{
 
 var sdkVersions = map[string]string{"web": "0.3.2", "ios": "0.2.1", "android": "0.2.0"}
 
+// sdkLibs is the SDK each platform's sessions run, which they name in $lib
+// beside its $sdkVersion.
+var sdkLibs = map[string]string{"web": "sdk-browser", "ios": "sdk-ios", "android": "sdk-android"}
+
 // App versions live in episodes.go (appReleases): they follow a release
 // schedule with adoption curves rather than a static list.
 
