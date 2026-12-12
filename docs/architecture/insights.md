@@ -154,17 +154,18 @@ A person accumulates events under up to three distinct_ids: `cookieless-...` pre
 
 Always use the type-specific builders; they provide compile-time safety between builder and executor:
 
-| Insight type         | Builder                  | Query type          |
-| -------------------- | ------------------------ | ------------------- |
-| Trends               | `BuildTrendsQuery`       | `TrendsQuery`       |
-| Segmentation         | `BuildSegmentationQuery` | `ScalarQuery`       |
-| Funnel (counts)      | `BuildFunnelCountsQuery` | `FunnelQuery`       |
-| Funnel (with timing) | `BuildFunnelTimingQuery` | `FunnelTimingQuery` |
-| Retention            | `BuildRetentionQuery`    | `RetentionQuery`    |
-| User flow            | `BuildUserFlowQuery`     | `UserFlowQuery`     |
-| Top K                | `BuildTopKQuery`         | `TopKQuery`         |
+| Insight type         | Builder                    | Query type            |
+| -------------------- | -------------------------- | --------------------- |
+| Trends               | `BuildTrendsQuery`         | `TrendsQuery`         |
+| Segmentation         | `BuildSegmentationQuery`   | `ScalarQuery`         |
+| Funnel (counts)      | `BuildFunnelCountsQuery`   | `FunnelQuery`         |
+| Funnel (with timing) | `BuildFunnelTimingQuery`   | `FunnelTimingQuery`   |
+| Retention            | `BuildRetentionQuery`      | `RetentionQuery`      |
+| User flow            | `BuildUserFlowQuery`       | `UserFlowQuery`       |
+| Top K                | `BuildTopKQuery`           | `TopKQuery`           |
+| Session stats        | `BuildSessionStatsQueries` | `[]SessionStatsQuery` |
 
-All query types expose `.SQL()` and `.Args()`. All types except `ScalarQuery`, `UserFlowQuery`, and `TopKQuery` also expose `.Properties()` and `.NumBreakdowns()`. `FunnelTimingQuery` also exposes `.Kinds()` and `.WindowSec()`. `UserFlowQuery` also exposes `.MaxNodes()` and `.MaxLinks()`. `TopKQuery` also exposes `.Limit()` and `.Dimension()`.
+All query types expose `.SQL()` and `.Args()`. All types except `ScalarQuery`, `UserFlowQuery`, `TopKQuery` and `SessionStatsQuery` also expose `.Properties()` and `.NumBreakdowns()`. `FunnelTimingQuery` also exposes `.Kinds()` and `.WindowSec()`. `UserFlowQuery` also exposes `.MaxNodes()` and `.MaxLinks()`. `TopKQuery` also exposes `.Limit()` and `.Dimension()`. `SessionStatsQuery` also exposes `.NumMetrics()`.
 
 All cached insight builders emit `SETTINGS use_query_cache = 1, query_cache_ttl = 60` via `WithQueryCache(analyticsCacheTTL)` on the outermost query. Cache isolation between projects relies on `project_id` being a positional parameter on every cached builder; a builder that interpolates `project_id` into raw SQL would silently break tenant isolation. Property keys/values (including profile property keys/values), segment-users, event-names, and top-K profile-enrichment builders intentionally omit the cache. See `analyticsCacheTTL` in `internal/core/insights/builder.go` for staleness mechanics with ReplacingMergeTree.
 
@@ -207,13 +208,13 @@ No-breakdown trends and segmentation read the synthetic `$__total__` dimension r
 
 ## Session Insights
 
-A session insight is expressed by setting `InsightQuerySpec.session` (a `SessionQuery`) instead of `events`; the two are mutually exclusive (CEL `session_no_events`). The existing `insight_type` still chooses the response shape: TRENDS gives a time series, SEGMENTATION a scalar. `SessionMetric` selects what is measured:
+A session insight is expressed by setting `InsightQuerySpec.session` (a `SessionQuery`) instead of `events`; the two are mutually exclusive (CEL `session_no_events`). The existing `insight_type` still chooses the response shape: TRENDS gives a time series, SEGMENTATION a scalar, and SESSION_STATS several metrics at once ([Session stats](#session-stats)). `SessionMetric` selects what is measured, one in `SessionQuery.metric` for TRENDS and SEGMENTATION, up to four in `metrics` for SESSION_STATS:
 
 - `SESSIONS`: count of distinct sessions started in the window.
 - `AVG_DURATION`: mean of (last event - first event) per session, in seconds.
 - `BOUNCE_RATE`: percent of sessions with exactly one (scoped) event.
 - `AVG_EVENTS_PER_SESSION`: mean count of (scoped) events per session; with a `page_view` scope this is **pages per session**. A first-class metric rather than an FE division of two tiles because pageviews are occur-day-windowed while sessions are keyed on session start and never clipped; dividing tiles disagrees visibly on boundary days. Computed as `avg(event_count)` over the per-session CTE.
-- `ENTRY` / `EXIT`: count of sessions bucketed by their **first** / **last** matching event's breakdown value (entry/exit page). These require TRENDS with **exactly one** breakdown (CEL `session_page_metrics_require_trends_breakdown`); the other metrics accept either insight type and any breakdown count.
+- `ENTRY` / `EXIT`: count of sessions bucketed by their **first** / **last** matching event's breakdown value (entry/exit page). These require TRENDS with **exactly one** breakdown (CEL `session_page_metrics_require_trends_breakdown`); the other metrics accept TRENDS with any breakdown count, or SEGMENTATION or SESSION_STATS, which take none (CEL `segmentation_no_breakdowns`, `session_stats_no_breakdowns`).
 
 The optional `SessionQuery.scope` (a reused `common.v1.EventFilter`) restricts which events participate: an empty scope measures all events in the session; a `kind` and/or `filters` scope measures only matching events. A `kind` also labels the trends series; with no scope the synthetic label `$session` is used.
 
@@ -222,3 +223,15 @@ The optional `SessionQuery.scope` (a reused `common.v1.EventFilter`) restricts w
 **Always raw.** Session queries read `events` directly; there is no session fast path. Migration 014 dropped the old session rollup, `dashboard_session_rollup`.
 
 **First-touch acquisition panels are session-grain.** Only a session's landing event carries the external referrer; later pageviews self-refer (blanked to `''`) and usually carry no UTM, so event-grain `$channel` degrades toward `Direct` mid-session. Referrers/Channels panels should therefore query `SESSIONS` with an entry breakdown (`$referrerDomain` / `$channel`), which attributes first touch from each session's first event, and web stat-row session metrics should scope `kind=page_view` (which also keeps entry states from being claimed by URL-less events). The event-grain `$channel` dimension still exists in the event rollup for discoverability and kind-scoped exploration, with this caveat attached.
+
+### Session stats
+
+`INSIGHT_TYPE_SESSION_STATS` answers a row of session stat tiles in one request. `SessionQuery.metrics` lists up to four of SESSIONS, AVG_DURATION, BOUNCE_RATE and AVG_EVENTS_PER_SESSION, each at most once, and `metric` stays unset. ENTRY and EXIT count sessions per page, so they need a breakdown, which this type doesn't take (CEL `session_stats_no_breakdowns`); a breakdown stays a TRENDS query, and one metric on its own a TRENDS or SEGMENTATION one. `SessionStatsResult` holds one entry per metric, in request order: its total over the window and its points at the request's granularity. A period with no sessions totals 0, as the single-metric query answers. Each value is the single-metric query's own: the same per-session CTE, `sessionMetricAggExpr` and `bucketExpr`. So a total equals SEGMENTATION over its period, and the points equal TRENDS over the window.
+
+`QueryRequest.comparison_time_range` adds an earlier period, and each entry then carries its total as `comparison_total`. Only this type takes one (CEL `comparison_requires_session_stats`). It ends at or before the window starts (`comparison_before_window`), is at most 4 days longer than the window (`comparison_length`), and starts within 370 days of it (`comparison_within_a_year`). It may leave a gap, as a calendar comparison does: today until 09:17 against yesterday until 09:17. A session that started in the gap is in neither period. With the 30-minute rollup on, `normalizeInclusiveEnd` moves its end onto the grid as it does the window's.
+
+**One scan or two.** Each period reads its events with the 24-hour margin either side (`sessionWindowMargin`). While the comparison ends at most 48 hours before the window starts, the two reads overlap or touch, and one query reads both. Its sessions CTE keeps a session that started in either period, and labels it 1 for the window or 2 for the comparison (`multiIf` over `sessionStatsWindowPeriod` and `sessionStatsComparisonPeriod`). `GROUP BY GROUPING SETS ((period), (period, t))` returns each period's totals and the window's points. `grouping(t)`, not `t`, tells a totals row from a point, since a totals row's `t` is the type's default, which a real bucket could equal. The query pins `force_grouping_standard_compatibility = 1`, under which `grouping(t)` is 1 on a totals row; a server profile that changed it would swap totals and points. Past 48 hours the window and the comparison each get a query reading their own margins, run side by side, so the read never spans the gap. Rolling ranges and today against yesterday take one scan. A calendar week, month or year so far against the previous one to the same point usually takes two, and one once the gap has shrunk to 48 hours, as it has from a week's sixth day. `BuildSessionStatsQueries` in `session_stats.go`.
+
+The two-scan form matches the single-metric queries exactly. The one-scan form reads both periods' margins for every session, where the separate queries read each period's own. A session shorter than 24 hours is read whole either way. One spanning 24 hours or more can gain events the separate query would have cut off: a window session can reach back past `from - 24h`, and a comparison one forward past its end plus 24 hours, which moves its start, end or event count. `TestIntegrationSessionStats` checks every total and point against SEGMENTATION and TRENDS, and pins what each form does with such a session.
+
+A dashboard tile can't hold this type. No tile view draws it, and a server without the type can't decode the stored spec: `MapToSpecMessage` refuses the unknown enum name, which fails that dashboard's Get. The app's dashboards API refuses it with CEL `insight_tile.no_session_stats`, and the shared one, which MCP's `upsert_dashboard` calls, with `tile.spec_drawable`, which names the type itself, so admitting session metrics there later can't admit session stats.

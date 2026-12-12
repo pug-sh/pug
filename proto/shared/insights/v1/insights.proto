@@ -22,11 +22,15 @@ service InsightsService {
   // Query runs a product-analytics insight over the project's events and returns
   // the computed result. A single call covers every insight type, chosen by the
   // InsightQuerySpec (its insight_type, events, breakdowns and filters, among
-  // others): trends, segmentation, funnel, retention, user flow (Sankey), top-K
-  // and map (a metric per country, returned as top_k rows keyed by ISO alpha-2).
-  // Map, user flow, top-K and session each carry their own sub-message
-  // (spec.map / spec.user_flow / spec.top_k / spec.session) and take no events or
-  // breakdowns; a map's country dimension is implicit, so spec.map may be empty.
+  // others): trends, segmentation, funnel, retention, user flow (Sankey), top-K,
+  // map (a metric per country, returned as top_k rows keyed by ISO alpha-2) and
+  // session stats.
+  // Map, user flow and top-K each carry their own sub-message (spec.map /
+  // spec.user_flow / spec.top_k) and take no events or breakdowns; a map's
+  // country dimension is implicit, so spec.map may be empty. Session insights
+  // (trends or segmentation with spec.session.metric, or session stats) take no
+  // events either, and only trends takes breakdowns: SESSION_METRIC_ENTRY and
+  // SESSION_METRIC_EXIT need exactly one, and the other metrics take any number.
   // The request also carries the time range and granularity, and it is the
   // right tool for any project-wide or over-time question; per-granularity range
   // caps apply. Traffic tagged as a bot at ingest is excluded unless
@@ -36,6 +40,21 @@ service InsightsService {
   // $crawler_company is absent for most search engines and SEO tools, and
   // $crawler_verified is verified, failed (an IP outside the operator's published
   // ranges) or unchecked (no ranges or no usable IP to check).
+  // Session stats (INSIGHT_TYPE_SESSION_STATS) returns several session metrics
+  // from one call, such as a site's traffic strip. Set spec.session.metrics to any
+  // of SESSION_METRIC_SESSIONS, SESSION_METRIC_AVG_DURATION,
+  // SESSION_METRIC_BOUNCE_RATE and SESSION_METRIC_AVG_EVENTS_PER_SESSION, each at
+  // most once, with spec.session.scope as for a single metric, and leave
+  // spec.session.metric, events and breakdowns unset. The answer is session_stats:
+  // one entry per metric, in the order asked. An entry's total is the metric over
+  // all of time_range, and its points give the metric per granularity bucket of
+  // session start, leaving out buckets with no session (choose a coarse
+  // granularity when only the totals matter). To compare with an earlier period,
+  // such as yesterday for today, also set comparison_time_range: it must end at or
+  // before time_range starts, be at most 4 days longer than it, and start within
+  // 370 days of it, and each entry then carries comparison_total, the metric over
+  // that period. A session counts in the period it started in, so one that started
+  // between the two periods counts in neither.
   // Discover valid event kinds and property keys with the get_insights_filter_schema tool first.
   rpc Query(QueryRequest) returns (QueryResponse);
   // SegmentUsers returns a paginated page of the distinct ids of the users who
@@ -83,19 +102,58 @@ message InsightQuerySpec {
       "this.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_FUNNEL"
       "|| !this.include_step_timing"
   };
+  // The id predates session stats, which it now admits too; tests name it.
   option (buf.validate.message).cel = {
     id: "insight_query_spec.session_only_trends_segmentation"
-    message: "session is only valid for trends and segmentation insight types"
+    message: "session is only valid for trends, segmentation and session stats insight types"
     expression:
       "!has(this.session) || this.insight_type in ["
       "  shared.insights.v1.InsightType.INSIGHT_TYPE_TRENDS,"
-      "  shared.insights.v1.InsightType.INSIGHT_TYPE_SEGMENTATION"
+      "  shared.insights.v1.InsightType.INSIGHT_TYPE_SEGMENTATION,"
+      "  shared.insights.v1.InsightType.INSIGHT_TYPE_SESSION_STATS"
       "]"
   };
   option (buf.validate.message).cel = {
     id: "insight_query_spec.session_no_events"
     message: "session insights cannot also specify events"
     expression: "!has(this.session) || this.events.size() == 0"
+  };
+  // SessionQuery.metric is required here rather than on the field, which can't
+  // see the insight type: session stats leaves it unset.
+  option (buf.validate.message).cel = {
+    id: "insight_query_spec.session_metric_required"
+    message: "trends and segmentation session insights require session.metric"
+    expression:
+      "!has(this.session) || has(this.session.metric)"
+      "|| this.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_SESSION_STATS"
+  };
+  option (buf.validate.message).cel = {
+    id: "insight_query_spec.session_stats_metrics_required"
+    message: "session stats insight type requires session.metrics"
+    expression:
+      "this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_SESSION_STATS"
+      "|| (has(this.session) && this.session.metrics.size() > 0)"
+  };
+  option (buf.validate.message).cel = {
+    id: "insight_query_spec.session_stats_no_metric"
+    message: "session stats insights list their metrics in session.metrics; leave session.metric unset"
+    expression:
+      "this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_SESSION_STATS"
+      "|| !has(this.session) || !has(this.session.metric)"
+  };
+  option (buf.validate.message).cel = {
+    id: "insight_query_spec.session_metrics_only_for_session_stats"
+    message: "session.metrics is only valid for session stats insight type; trends and segmentation take session.metric"
+    expression:
+      "!has(this.session) || this.session.metrics.size() == 0"
+      "|| this.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_SESSION_STATS"
+  };
+  option (buf.validate.message).cel = {
+    id: "insight_query_spec.session_stats_no_breakdowns"
+    message: "breakdowns are not supported for session stats insight type; break down one session metric with trends"
+    expression:
+      "this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_SESSION_STATS"
+      "|| this.breakdowns.size() == 0"
   };
   option (buf.validate.message).cel = {
     id: "insight_query_spec.session_page_metrics_require_trends_breakdown"
@@ -212,14 +270,12 @@ message InsightQuerySpec {
   // then computes timing in Go. When false (default), uses windowFunnel() for faster counts only.
   bool include_step_timing = 8;
 
-  // Session-level metric. When present, events must be empty and the existing
-  // insight_type decides the response shape: TRENDS returns a time series,
-  // SEGMENTATION returns a scalar. ENTRY and EXIT additionally require TRENDS
-  // with exactly one breakdown (they bucket sessions by an entry/exit attribute);
-  // SESSIONS, AVG_DURATION, and BOUNCE_RATE work with either insight_type and
-  // any breakdown count. Each session is measured over its full set of (scoped)
-  // events and attributed to its start instant: the time window selects sessions
-  // by start time, it does not clip a session's events.
+  // Session-level metrics. When present, events must be empty and insight_type
+  // decides the response shape: TRENDS returns a time series, SEGMENTATION a
+  // scalar, SESSION_STATS one entry per metric. Only TRENDS takes breakdowns, and
+  // ENTRY and EXIT need exactly one. Each session is measured over its full set of
+  // (scoped) events and attributed to its start instant: the time window selects
+  // sessions by start time, it does not clip a session's events.
   SessionQuery session = 9;
 
   // User-flow graph query. Only valid when insight_type == USER_FLOW.
@@ -526,6 +582,31 @@ message QueryRequest {
       "this.granularity != shared.insights.v1.Granularity.GRANULARITY_MONTH"
       "|| this.time_range.to - this.time_range.from <= duration('87660h')"
   };
+  option (buf.validate.message).cel = {
+    id: "query_request.comparison_requires_session_stats"
+    message: "comparison_time_range is only supported for session stats insight type"
+    expression:
+      "!has(this.comparison_time_range)"
+      "|| this.spec.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_SESSION_STATS"
+  };
+  option (buf.validate.message).cel = {
+    id: "query_request.comparison_before_window"
+    message: "comparison_time_range must end at or before time_range starts"
+    expression: "!has(this.comparison_time_range) || this.comparison_time_range.to <= this.time_range.from"
+  };
+  option (buf.validate.message).cel = {
+    id: "query_request.comparison_length"
+    message: "comparison_time_range may be at most 4 days longer than time_range"
+    expression:
+      "!has(this.comparison_time_range)"
+      "|| this.comparison_time_range.to - this.comparison_time_range.from"
+      "   <= (this.time_range.to - this.time_range.from) + duration('96h')"
+  };
+  option (buf.validate.message).cel = {
+    id: "query_request.comparison_within_a_year"
+    message: "comparison_time_range must start within 370 days of time_range"
+    expression: "!has(this.comparison_time_range) || this.comparison_time_range.from >= this.time_range.from - duration('8880h')"
+  };
 
   InsightQuerySpec spec = 1 [(buf.validate.field).required = true];
   common.v1.TimeRange time_range = 2 [(buf.validate.field).required = true];
@@ -550,6 +631,16 @@ message QueryRequest {
     pattern: "^[A-Za-z0-9_+/-]*$"
   }];
 
+  // The period to compare against, such as yesterday for today. Only valid with
+  // SESSION_STATS; its totals come back as comparison_total on each entry of
+  // session_stats, with no points. It must end at or before time_range starts.
+  // It may leave a gap, as a calendar comparison does: today until 09:17 compares
+  // with yesterday 00:00 to 09:17, and a session starting in between counts in
+  // neither period. It is not subject to the granularity range caps, which bound
+  // time_range only, but may be at most 4 days longer than time_range (a longer
+  // calendar month, a daylight-saving hour) and must start within 370 days of it.
+  common.v1.TimeRange comparison_time_range = 13;
+
   reserved 4, 5, 6, 7, 8, 9, 10, 11;
   reserved insight_type, events, breakdowns, breakdown_limit, filter_groups, filter_groups_operator, conversion_window, include_step_timing;
 }
@@ -562,6 +653,8 @@ message QueryResponse {
     RetentionResult retention = 5;
     UserFlowResult user_flow = 6;
     TopKResult top_k = 7;
+    // SESSION_STATS.
+    SessionStatsResult session_stats = 8;
   }
   reserved 1; // was: repeated Series series
 }
@@ -595,6 +688,9 @@ enum InsightType {
   INSIGHT_TYPE_USER_FLOW = 5;
   INSIGHT_TYPE_TOP_K = 6;
   INSIGHT_TYPE_MAP = 7;
+  // Several session metrics at once, over time_range and optionally an earlier
+  // period. Set spec.session.metrics; the answer is session_stats.
+  INSIGHT_TYPE_SESSION_STATS = 8;
 }
 
 // Granularity values are listed from finest to coarsest by source-order convention.
@@ -644,15 +740,31 @@ enum SessionMetric {
 }
 
 message SessionQuery {
-  SessionMetric metric = 1 [(buf.validate.field) = {
-    required: true
-    enum: {defined_only: true, not_in: [0]}
+  // The session metric to compute. Required for TRENDS and SEGMENTATION, and left
+  // unset for SESSION_STATS, which lists its metrics in metrics.
+  SessionMetric metric = 1 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
   }];
 
   // Optional event scope used to decide which events participate in a session
   // metric. Empty scope means all events in the session; a kind/filters scope
   // measures only matching events inside each session.
   common.v1.EventFilter scope = 2;
+
+  // SESSION_STATS only: the metrics to compute, in the order the answer lists them.
+  // Allowed: SESSIONS, AVG_DURATION, BOUNCE_RATE and AVG_EVENTS_PER_SESSION, each at
+  // most once. ENTRY and EXIT need a breakdown and can't be listed.
+  repeated SessionMetric metrics = 3 [(buf.validate.field).repeated = {
+    max_items: 4
+    unique: true
+    items: {
+      enum: {
+        defined_only: true
+        in: [1, 2, 3, 6]
+      }
+    }
+  }];
 }
 
 // UserFlowQuery configures a user-flow (Sankey) graph insight.
@@ -888,6 +1000,26 @@ message TrendSeries {
 // SegmentationResult is a single aggregate value.
 message SegmentationResult {
   double total = 1;
+}
+
+// SessionStatsResult has one entry per requested session metric, in the order
+// requested.
+message SessionStatsResult {
+  repeated SessionMetricStats metrics = 1;
+}
+
+message SessionMetricStats {
+  SessionMetric metric = 1;
+  // The metric over the sessions that started in time_range: for sessions shorter
+  // than 24 hours, the same number a SEGMENTATION query for this metric alone
+  // returns. 0 when none started.
+  double total = 2;
+  // The same over comparison_time_range. Absent when no comparison_time_range was sent.
+  double comparison_total = 3;
+  // The metric per granularity bucket of session start, over time_range: for
+  // sessions shorter than 24 hours, the same points a TRENDS query for this metric
+  // alone returns. Buckets with no session are absent, as in TrendsResult.
+  repeated DataPoint points = 4;
 }
 
 // FunnelResult contains one FunnelSeries per breakdown combination.

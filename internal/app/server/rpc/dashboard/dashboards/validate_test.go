@@ -1,6 +1,7 @@
 package dashboards
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -424,5 +425,66 @@ func TestVisualizationOptions_RejectsUndefinedYAxisFormat(t *testing.T) {
 	}.Build())
 	if err := protovalidate.Validate(tile); err == nil {
 		t.Fatal("expected validation error for undefined y_axis_format")
+	}
+}
+
+// ----- Session stats can't be stored in a tile ----------------------------
+
+func violatesRule(err error, ruleID string) bool {
+	var ve *protovalidate.ValidationError
+	if !errors.As(err, &ve) {
+		return false
+	}
+	for _, v := range ve.Violations {
+		if v.Proto.GetRuleId() == ruleID {
+			return true
+		}
+	}
+	return false
+}
+
+func sessionStatsSpec() *insightsv1.InsightQuerySpec {
+	return insightsv1.InsightQuerySpec_builder{
+		InsightType: insightsv1.InsightType_INSIGHT_TYPE_SESSION_STATS.Enum(),
+		Session: insightsv1.SessionQuery_builder{
+			Metrics: []insightsv1.SessionMetric{insightsv1.SessionMetric_SESSION_METRIC_SESSIONS},
+		}.Build(),
+	}.Build()
+}
+
+func TestInsightTileContent_RejectsSessionStats(t *testing.T) {
+	err := protovalidate.Validate(dashboardsv1.InsightTileContent_builder{Spec: sessionStatsSpec()}.Build())
+	if !violatesRule(err, "insight_tile.no_session_stats") {
+		t.Fatalf("expected insight_tile.no_session_stats, got %v", err)
+	}
+}
+
+func TestInsightTileContent_RejectsSessionMetricsOnTrends(t *testing.T) {
+	spec := insightsv1.InsightQuerySpec_builder{
+		InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(),
+		Session: insightsv1.SessionQuery_builder{
+			Metric:  insightsv1.SessionMetric_SESSION_METRIC_SESSIONS.Enum(),
+			Metrics: []insightsv1.SessionMetric{insightsv1.SessionMetric_SESSION_METRIC_BOUNCE_RATE},
+		}.Build(),
+	}.Build()
+	err := protovalidate.Validate(dashboardsv1.InsightTileContent_builder{Spec: spec}.Build())
+	if !violatesRule(err, "insight_query_spec.session_metrics_only_for_session_stats") {
+		t.Fatalf("expected insight_query_spec.session_metrics_only_for_session_stats, got %v", err)
+	}
+}
+
+// An upsert carrying a session stats tile is refused by request validation, so
+// it never reaches the handler or the tile's Encode.
+func TestUpsertRequest_RejectsSessionStatsTile(t *testing.T) {
+	req := dashboardsv1.DashboardsServiceUpsertRequest_builder{
+		Id:          proto.String("dash_123"),
+		DisplayName: proto.String("Board"),
+		Tiles: []*dashboardsv1.DashboardTileInput{dashboardsv1.DashboardTileInput_builder{
+			DisplayName: proto.String("Stats"),
+			Insight:     dashboardsv1.InsightTileContent_builder{Spec: sessionStatsSpec()}.Build(),
+		}.Build()},
+	}.Build()
+	if err := protovalidate.Validate(req); !violatesRule(err, "insight_tile.no_session_stats") {
+		t.Fatalf("expected insight_tile.no_session_stats, got %v", err)
 	}
 }
