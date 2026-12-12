@@ -1,7 +1,7 @@
 # Web Analytics
 
-> **Status: SHIPPED.** The code landed in v0.0.4 (2026-07-19) and migrations 008 to 010 have been
-> applied to production; the deploy runbook below is history, not a plan. Migration 014 later
+> **Status: SHIPPED.** The code landed in v0.0.4 (2026-07-19) and migrations 008 to 010 have
+> shipped; the deploy runbook below is history, not a plan. Migration 014 later
 > dropped the session rollup that 010 extended. The taxonomy has changed once since, in v0.0.18
 > (2026-08-27, issue #81); what that did to the channel data already stored is in the divergence
 > section. The review amendments are recorded inline (timezone gate, panel
@@ -179,8 +179,8 @@ profile API still exposes no channel field.
 
 **Which google host is Search** (issue #81). The ccTLD matcher is structural, so it needs a second
 gate on the subdomain or the whole google product estate books as Organic Search:
-`accounts.google.com` (the OAuth bounce; ~11% of google-referred events on a production project;
-now blanked outright, see **Auth intermediaries** below), `mail.google.com`,
+`accounts.google.com` (the OAuth bounce, a noticeable share of google-referred events on a site
+with Google sign-in; now blanked outright, see **Auth intermediaries** below), `mail.google.com`,
 `search.google.com` (Search Console). `googleSearchSubdomains` is the gate, and it is an
 **allow-list**: apex, `www`, `m`, `images`, `news`, `maps`, `scholar`, `books`, `video`, `cse`
 (GA4's own enumerated google hosts collapsed over the ccTLDs), plus `lens`, which links out to what it
@@ -211,7 +211,7 @@ untagged newsletter clicks land in Email beside the UTM-tagged ones.
 
 **Auth intermediaries blank to Direct.** `authIntermediaryHosts` (`attribution.go`) lists hosts that
 serve nothing but a sign-in redirect: `accounts.google.com`, `login.microsoftonline.com`,
-`appleid.apple.com`, `login.yahoo.com`, ... A referrer from one is a visitor who bounced out to
+`appleid.apple.com`, `login.yahoo.com` and others. A referrer from one is a visitor who bounced out to
 authenticate and came straight back, the same non-acquisition as a self-referral, so `referrerDomain`
 blanks it before classification and the event books Direct (resolved, not Unassigned; the blank is
 deliberate). Membership test: the host must serve no page anyone could link from. `github.com`,
@@ -243,7 +243,7 @@ no webmail concept at all, blanks no auth intermediary, and has no AI channel:
 | `utm_source=perplexity` | Organic Search | AI Assistants |
 | `utm_source=chatgpt.com`, `claude`, ... (rest of `aiSources` and `aiDomains`) | Unassigned | AI Assistants |
 
-008's mutation is one-shot over pre-008 rows and **has already run in production**, so that
+008's mutation is one-shot over pre-008 rows and **has already shipped**, so that
 rewrite is history rather than a choice: pre-008 rows carry the inflated Organic Search bucket, and
 the 009/010 backfills copied it into the rollups, where it is not repairable in place. So does
 everything Go ingested between v0.0.4 (2026-07-19) and v0.0.18 (2026-08-27): the classifier of
@@ -251,12 +251,10 @@ that era had no subdomain gate and no webmail set either. **The boundary in the 
 v0.0.18 deploy, not 008's mutation**: every channel value written before it follows the left-hand
 column, every one after it the right. `authIntermediaryHosts` adds a second boundary of the same
 kind at the release carrying it (before it those hosts follow the pre-list column (Referral, or
-Organic Search/Video/Social for the three suffix-matched ones), after it Direct) under the same
-decision. Repairing the history means a NEW migration re-deriving
-`channel` over the events table plus a rollup rebuild from it. **Decided 2026-08-27: not worth
-doing**: pug is in open beta, so the inflated bucket stays in the history and the split is simply
-a known one. The mutation, DELETE and backfill repair runbook below still re-derives gap rows the old
-way.
+Organic Search/Video/Social for the three suffix-matched ones), after it Direct). Neither boundary
+is repaired: the inflated bucket stays in the history, and the split is a known one. Repairing it
+would take a NEW migration re-deriving `channel` over the events table plus a rollup rebuild from
+it. The repair runbook below (mutation, `DELETE`, backfill) still re-derives gap rows the old way.
 
 008's own header still says the `multiIf` "must be kept in sync" and that a taxonomy edit means
 updating it. That instruction is **stale as of #81** and cannot be edited out of a shipped
@@ -291,7 +289,7 @@ tenant needs channel attribution for non-web events.
 
 ## Migrations, backfill, and live-deploy safety
 
-The app is live (since 2026-07-13), so all three migrations are written for a hot system. Three
+The app was already live, so all three migrations are written for a hot system. Three
 backfills are required (history would otherwise render as `''` in every new panel), and each uses
 a different pattern because each has a different merge hazard:
 
@@ -315,7 +313,7 @@ a different pattern because each has a different merge hazard:
    benefit.
 2. **009: event rollup.** `ALTER TABLE dashboard_event_rollup_daily_mv MODIFY QUERY` with the
    21-tuple ARRAY JOIN, **never DROP then CREATE**, which would lose *all* dims (including
-   `$__total__`) for events inserted in the gap; ClickHouse 26.5 (dev/test/prod) supports
+   `$__total__`) for events inserted in the gap; ClickHouse 26.5 (pinned in dev and CI) supports
    MODIFY QUERY on TO-table MVs (exercised in CI: the parity suites run the real migrations).
    Carries **no derivation mutation of its own**: 008's already ran in the same PreSync job, so
    009's backfill reads an already-derived `events` and a second copy would be a no-op full-table

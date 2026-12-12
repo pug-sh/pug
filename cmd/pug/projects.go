@@ -47,7 +47,7 @@ func newProjectsCmd() *cobra.Command {
 			return cli.Delete(ctx, cmd.OutOrStdout(), args[0], actor)
 		},
 	}
-	del.Flags().String("actor", "", "who is deleting it, recorded on the deletion it creates (e.g. \"praveen/TICKET-1\")")
+	del.Flags().String("actor", "", "who is deleting it, recorded on the deletion it creates (e.g. \"ops/TICKET-1\")")
 	mustMarkRequired(del, "actor")
 	cmd.AddCommand(del)
 	return cmd

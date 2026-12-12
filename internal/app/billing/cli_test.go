@@ -14,7 +14,7 @@ import (
 
 func TestMain(m *testing.M) { testutil.Main(m) }
 
-const actor = "praveen/INV-1"
+const actor = "ops/INV-1"
 
 // newBilling wires the process environment New reads, since the CLI opens its own
 // pools, and hands back a command object beside a fresh org to run it against.

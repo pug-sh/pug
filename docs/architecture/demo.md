@@ -38,16 +38,16 @@ Steps:
    demo project is replaced.
 5. **App repo.** Lay split funnels out three to a row. It is the only FE change the
    boards need.
-6. **Local preview.** You run `pug seed`. I screenshot all five boards in light and
-   dark, and we iterate on the board code until they look right.
+6. **Local preview.** Run `pug seed`, screenshot all five boards in light and
+   dark, and iterate on the board code until they look right.
 7. **Release** as usual: tag, then roll the new digests out, except the demo
    worker's, which waits for step 8. Rolled out on the old project, it would add
    the new boards beside the old ones, on old data.
 8. **Switchover**, by hand at a quiet hour. Check that the demo org has no other
    live project, or the oldest one left becomes the demo. Delete the demo project
-   (`pug projects delete d91cn26ml7kc7391f7eg --actor <you>`). Right away, roll
-   the demo worker out with `PUG_DEMO_SEED_COUNT=4500000`, which keeps the
-   backfill near the live rate of about 27k events a day; the old worker writes
+   (`pug projects delete <demo project id> --actor <you>`). Right away, roll
+   the demo worker out with a `PUG_DEMO_SEED_COUNT` that keeps the backfill
+   near the live worker's daily rate; the old worker writes
    to the deleted project until it stops. The new worker creates a new project
    and backfills it. The demo is down until the project exists, then its boards
    fill in over roughly 10 to 20 minutes. If the backfill is interrupted, delete
@@ -779,9 +779,9 @@ Side effects:
 2. Open demo tabs fail until they reload.
 3. The demo org's usage counts both projects for the current period, because
    deletion keeps usage. The demo org is not billed.
-4. The old project is the largest tenant, about 5M events. Purging it rewrites
-   every ClickHouse part that holds its rows, so expect some minutes of merge
-   load. Release at a quiet hour.
+4. The old project holds months of events. Purging it rewrites every ClickHouse
+   part that holds its rows, so expect some minutes of merge load. Release at a
+   quiet hour.
 5. Boards an operator added to the old demo project by hand go with it.
 
 ## Tests
