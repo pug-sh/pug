@@ -18,6 +18,7 @@ import (
 
 	protocolv1 "github.com/pug-sh/pug/internal/gen/proto/public/protocol/v1"
 	"github.com/pug-sh/pug/internal/gen/proto/public/protocol/v1/protocolv1connect"
+	"github.com/pug-sh/pug/internal/sdkname"
 )
 
 // cacheControl lets browsers and CDNs reuse an answer: it changes only with a
@@ -27,15 +28,8 @@ const cacheControl = "public, max-age=300"
 // severity ranks CheckCompatibility's outcomes, mildest first.
 var severity = []string{"ok", "disabled", "sdk_behind", "server_behind"}
 
-// otherSDK labels a caller that names no SDK pug publishes.
+// otherSDK labels a caller that names no SDK pug publishes (sdkname.Known).
 const otherSDK = "other"
-
-// knownSDKs are the SDKs pug publishes, the only values the counter's sdk
-// attribute takes besides otherSDK.
-var knownSDKs = map[string]bool{
-	"sdk-go": true, "sdk-node": true, "sdk-ruby": true, "sdk-rust": true, "sdk-browser": true,
-	"sdk-crawlers": true, "sdk-android": true, "sdk-ios": true, "sdk-flutter": true, "sdk-react-native": true,
-}
 
 var checkCounter metric.Int64Counter
 
@@ -150,7 +144,7 @@ func judge(answer *protocolv1.CheckCompatibilityResponse, required map[string]in
 // sdkLabel is sdk when pug publishes it, else otherSDK, so a caller can't mint
 // metric series or limiter keys with made-up names.
 func sdkLabel(sdk string) string {
-	if knownSDKs[sdk] {
+	if sdkname.Known(sdk) {
 		return sdk
 	}
 	return otherSDK
