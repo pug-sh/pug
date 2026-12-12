@@ -74,9 +74,13 @@ func Answer(table []*protocolv1.TableEntry, mounted map[string]bool, serverVersi
 			}
 		case protocolv1.PackageStatus_PACKAGE_STATUS_REMOVED:
 			p.SetStatus(protocolv1.PackageStatus_PACKAGE_STATUS_REMOVED)
-		case protocolv1.PackageStatus_PACKAGE_STATUS_DISABLED, protocolv1.PackageStatus_PACKAGE_STATUS_UNSPECIFIED:
-			// Only a server says disabled, by its configuration, so make rpc
-			// never writes it: a table that holds it was edited by hand.
+		case protocolv1.PackageStatus_PACKAGE_STATUS_DISABLED:
+			fallthrough
+		default:
+			// make rpc writes only served, deprecated and removed. Disabled is a
+			// server's to say, by its configuration, so a table holding it,
+			// unspecified, or a status this binary has no name for was edited by
+			// hand.
 			return nil, fmt.Errorf("the version table gives %s status %s; make rpc writes only served, deprecated and removed", e.GetName(), e.GetStatus())
 		}
 		packages = append(packages, p)
