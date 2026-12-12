@@ -20,7 +20,7 @@ var profilePropertyNamePattern = regexp.MustCompile(`^\$?[a-zA-Z0-9_-]+(\.[a-zA-
 
 // PropertyExpr returns the string expression for an event property: a $ key via
 // AutoPropertyProjectionFor, any other key from custom_properties alone (see
-// insights.md, Insights Filter Model). An absent key reads as ''.
+// insights.md, Insights Filter Model). An absent key reads as the empty string.
 //
 // SAFETY: The name is interpolated directly into SQL (not parameterized) because ClickHouse
 // map key access requires it. Callers MUST ensure name is validated before calling this function.
