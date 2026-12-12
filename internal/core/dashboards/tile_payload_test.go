@@ -372,3 +372,24 @@ func TestTilePayload_HashContractCoversEveryInputField(t *testing.T) {
 		}
 	}
 }
+
+// session.metrics is in the hash domain like every spec field. No tile can hold
+// it while the spec rules stand; this pins the domain for the day one may.
+func TestTilePayload_HashCoversSessionMetrics(t *testing.T) {
+	withSession := func(metrics ...insightsv1.SessionMetric) TilePayload {
+		p := fullPayload()
+		p.Content = InsightTile{Spec: insightsv1.InsightQuerySpec_builder{
+			InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(),
+			Session: insightsv1.SessionQuery_builder{
+				Metric:  insightsv1.SessionMetric_SESSION_METRIC_SESSIONS.Enum(),
+				Metrics: metrics,
+			}.Build(),
+		}.Build()}
+		return p
+	}
+	without := mustEncode(t, withSession()).PayloadHash
+	with := mustEncode(t, withSession(insightsv1.SessionMetric_SESSION_METRIC_BOUNCE_RATE)).PayloadHash
+	if bytes.Equal(without, with) {
+		t.Fatalf("payload hash ignores session.metrics: %x", with)
+	}
+}

@@ -299,3 +299,32 @@ func TestNormalizeInclusiveEnd(t *testing.T) {
 		}
 	}
 }
+
+// The comparison period is normalized like time_range, so a session stats
+// comparison_total keeps matching a SEGMENTATION over the same range.
+func TestNormalizeInclusiveEnd_ComparisonRange(t *testing.T) {
+	spec := insightsv1.InsightQuerySpec_builder{
+		InsightType: insightsv1.InsightType_INSIGHT_TYPE_SESSION_STATS.Enum(),
+		Session: insightsv1.SessionQuery_builder{
+			Metrics: []insightsv1.SessionMetric{insightsv1.SessionMetric_SESSION_METRIC_SESSIONS},
+		}.Build(),
+	}.Build()
+	for _, c := range []struct{ to, cto, wantTo, wantCto string }{
+		{"2026-12-09T00:00:00Z", "2026-12-07T23:59:59.999Z", "2026-12-09T00:00:00Z", "2026-12-08T00:00:00Z"},
+		{"2026-12-08T23:59:59.999Z", "2026-12-07T23:59:59.999Z", "2026-12-09T00:00:00Z", "2026-12-08T00:00:00Z"},
+		{"2026-12-08T23:59:59.999Z", "2026-12-07T10:15:00Z", "2026-12-09T00:00:00Z", "2026-12-07T10:15:00Z"},
+	} {
+		req := rollup30mReq(spec, "UTC", "2026-12-08T00:00:00Z", c.to, insightsv1.Granularity_GRANULARITY_HOUR)
+		req.SetComparisonTimeRange(rollupTimeRange("2026-12-07T00:00:00Z", c.cto))
+		got := normalizeInclusiveEnd(req)
+		if g := got.GetTimeRange().GetTo().AsTime().Format(time.RFC3339Nano); g != c.wantTo {
+			t.Errorf("to %s: got %s, want %s", c.to, g, c.wantTo)
+		}
+		if g := got.GetComparisonTimeRange().GetTo().AsTime().Format(time.RFC3339Nano); g != c.wantCto {
+			t.Errorf("comparison to %s: got %s, want %s", c.cto, g, c.wantCto)
+		}
+		if g := req.GetComparisonTimeRange().GetTo().AsTime().Format(time.RFC3339Nano); g != c.cto {
+			t.Errorf("normalizeInclusiveEnd changed its argument's comparison to to %s", g)
+		}
+	}
+}
