@@ -95,12 +95,15 @@ export message Tile {
   string id = 1;
   string display_name = 2 [(buf.validate.field).string.max_len = 150];
   string description = 3 [(buf.validate.field).string.max_len = 2000];
-  // The dashboard page can't draw segmentation or session metrics yet.
+  // The dashboard page can't draw segmentation or session metrics yet. Session
+  // stats is refused by type too, so admitting session metrics later still refuses
+  // it: no tile view draws it, and an older server can't decode a stored one.
   shared.insights.v1.InsightQuerySpec spec = 4 [(buf.validate.field).cel = {
     id: "tile.spec_drawable"
     message: "dashboards can't show segmentation insights or session metrics"
     expression:
       "this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_SEGMENTATION"
+      "&& this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_SESSION_STATS"
       "&& !has(this.session)"
   }];
   // An image would load as the dashboard opens, so its URL could carry data out.

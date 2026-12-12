@@ -545,6 +545,20 @@ func TestSettingsHelpers(t *testing.T) {
 		}
 	})
 
+	t.Run("WithStandardGrouping pins GROUPING to the SQL standard", func(t *testing.T) {
+		sql, _ := build(t,
+			chq.NewQuery().
+				Select("a", "grouping(a)").
+				From("events").
+				GroupBy("GROUPING SETS ((a), ())").
+				WithStandardGrouping(),
+		)
+		want := "SELECT a,\ngrouping(a)\nFROM events\nGROUP BY GROUPING SETS ((a), ())\nSETTINGS force_grouping_standard_compatibility = 1"
+		if sql != want {
+			t.Errorf("sql:\ngot  %q\nwant %q", sql, want)
+		}
+	})
+
 	t.Run("repeated WithQueryCache calls dedup by key: last TTL wins", func(t *testing.T) {
 		sql, _ := build(t,
 			chq.NewQuery().

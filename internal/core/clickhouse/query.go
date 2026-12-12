@@ -328,6 +328,15 @@ func (q *Query) DisableReadInOrderBuffering() *Query {
 	return q
 }
 
+// WithStandardGrouping pins force_grouping_standard_compatibility = 1, under
+// which GROUPING(col) is 1 on a GROUPING SETS row that aggregates col away, as
+// the SQL standard has it. That is ClickHouse's default; pinning it keeps a
+// server profile that changes it from swapping a query's totals and its groups.
+func (q *Query) WithStandardGrouping() *Query {
+	q.settings = upsertSetting(q.settings, intSetting("force_grouping_standard_compatibility", 1))
+	return q
+}
+
 // WithSpillThreshold makes aggregation and sorting spill to disk once their
 // in-memory state exceeds thresholdBytes (max_bytes_before_external_group_by /
 // max_bytes_before_external_sort, both 0 = disabled by default in ClickHouse).
