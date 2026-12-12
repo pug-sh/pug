@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"time"
 
 	"golang.org/x/sync/errgroup"
@@ -222,6 +223,27 @@ func ExecuteQuery(
 			result = keepISOCountries(result)
 		}
 		resp.SetTopK(proto.ValueOrDefault(result))
+
+	case insightsv1.InsightType_INSIGHT_TYPE_SESSION_STATS:
+		queries, err := BuildSessionStatsQueries(req, projectID)
+		if err != nil {
+			return nil, buildQueryError(ctx, projectID, "session stats", false, err)
+		}
+		// One query, or the window's and the comparison's side by side.
+		results := make([][]SessionStatsRow, len(queries))
+		eg, egCtx := errgroup.WithContext(ctx)
+		for i, q := range queries {
+			eg.Go(func() error {
+				rows, err := executor.QuerySessionStats(egCtx, projectID, q)
+				results[i] = rows
+				return err
+			})
+		}
+		if err := eg.Wait(); err != nil {
+			return nil, queryFailed(err)
+		}
+		metrics := req.GetSpec().GetSession().GetMetrics()
+		resp.SetSessionStats(sessionStatsResult(metrics, slices.Concat(results...), req.HasComparisonTimeRange()))
 
 	default:
 		err := fmt.Errorf("unsupported insight type %s", req.GetSpec().GetInsightType().String())

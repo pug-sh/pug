@@ -1,6 +1,7 @@
 package insights
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -95,6 +96,20 @@ func TestBotExclusion_EveryInsightType(t *testing.T) {
 
 	cases := map[insightsv1.InsightType]func(t *testing.T, include bool) []botScan{
 		insightsv1.InsightType_INSIGHT_TYPE_UNSPECIFIED: nil,
+		// Both forms: one scan over both periods, and one per period past the gap.
+		insightsv1.InsightType_INSIGHT_TYPE_SESSION_STATS: func(t *testing.T, include bool) []botScan {
+			var scans []botScan
+			for _, gap := range []time.Duration{0, 30 * 24 * time.Hour} {
+				req := withPrior(statsRequest(), gap)
+				req.GetSpec().SetIncludeBots(include)
+				qs, err := BuildSessionStatsQueries(req, "p1")
+				must(t, err)
+				for i, q := range qs {
+					scans = append(scans, botScan{fmt.Sprintf("gap %s query %d", gap, i), q.SQL(), botSessionNeedle, 1})
+				}
+			}
+			return scans
+		},
 
 		insightsv1.InsightType_INSIGHT_TYPE_TRENDS: func(t *testing.T, include bool) []botScan {
 			req := rollupDayReq(botScanTrendsSpec(uu, include))
@@ -183,8 +198,9 @@ func TestBotExclusion_EveryInsightType(t *testing.T) {
 			users, err := BuildTopKQuery(rollupDayReq(userSpec), "p1")
 			must(t, err)
 			return []botScan{
-				// top_vals CTE + outer re-aggregation share one condition set.
-				{"raw", raw.SQL(), botNeedle, 2},
+				// The raw shape scans events once; the rollup's top_vals CTE and
+				// outer re-aggregation share one condition set.
+				{"raw", raw.SQL(), botNeedle, 1},
 				{"rollup", rollup.SQL(), botNeedle, 2},
 				{"users", users.SQL(), botNeedleAliased, 1},
 			}

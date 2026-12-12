@@ -147,10 +147,12 @@ func (stubRoleLookup) GetMemberRole(context.Context, string, string) (coreorgs.R
 type stubInsights struct {
 	insightsv1connect.UnimplementedInsightsServiceHandler
 	queryCalls int
+	lastQuery  *insightsv1.QueryRequest
 }
 
-func (s *stubInsights) Query(context.Context, *connect.Request[insightsv1.QueryRequest]) (*connect.Response[insightsv1.QueryResponse], error) {
+func (s *stubInsights) Query(_ context.Context, req *connect.Request[insightsv1.QueryRequest]) (*connect.Response[insightsv1.QueryResponse], error) {
 	s.queryCalls++
+	s.lastQuery = req.Msg
 	return connect.NewResponse(&insightsv1.QueryResponse{}), nil
 }
 
@@ -680,6 +682,68 @@ func TestE2E_QueryInsightsValidationRejected(t *testing.T) {
 	}
 	if text := toolText(res); !strings.Contains(text, "spec") {
 		t.Errorf("validation error text %q does not mention the offending field", text)
+	}
+	if deps.insights.queryCalls != 0 {
+		t.Errorf("handler was invoked %d times; validation must reject before the handler", deps.insights.queryCalls)
+	}
+}
+
+// sessionStatsArgs is a valid query_insights call for session stats, with a
+// comparison period.
+func sessionStatsArgs() map[string]any {
+	return map[string]any{
+		"spec": map[string]any{
+			"insight_type": "INSIGHT_TYPE_SESSION_STATS",
+			"session": map[string]any{
+				"metrics": []any{"SESSION_METRIC_BOUNCE_RATE", "SESSION_METRIC_SESSIONS"},
+				"scope":   map[string]any{"kind": "page_view"},
+			},
+		},
+		"time_range":            map[string]any{"from": "2026-01-02T00:00:00Z", "to": "2026-01-03T00:00:00Z"},
+		"comparison_time_range": map[string]any{"from": "2026-01-01T00:00:00Z", "to": "2026-01-02T00:00:00Z"},
+		"granularity":           "GRANULARITY_HOUR",
+	}
+}
+
+func TestE2E_QueryInsightsSessionStatsReachesHandler(t *testing.T) {
+	deps := newTestServer(t)
+	session, ctx := connectMCP(t, deps.server.URL+"/mcp", pogrpc.HeaderAPIKey, testPrivateKey)
+
+	res, err := session.CallTool(ctx, &gomcp.CallToolParams{Name: "query_insights", Arguments: sessionStatsArgs()})
+	if err != nil {
+		t.Fatalf("CallTool: %v", err)
+	}
+	if res.IsError {
+		t.Fatalf("expected success, got: %s", toolText(res))
+	}
+	got := deps.insights.lastQuery
+	want := []insightsv1.SessionMetric{insightsv1.SessionMetric_SESSION_METRIC_BOUNCE_RATE, insightsv1.SessionMetric_SESSION_METRIC_SESSIONS}
+	if got == nil || !slices.Equal(got.GetSpec().GetSession().GetMetrics(), want) {
+		t.Fatalf("handler saw metrics %v, want %v in that order", got.GetSpec().GetSession().GetMetrics(), want)
+	}
+	if !got.HasComparisonTimeRange() {
+		t.Error("handler saw no comparison_time_range")
+	}
+}
+
+// A refused call is one of the two things an agent reads about a request, so the
+// session stats rules' messages have to reach the tool error.
+func TestE2E_QueryInsightsSessionStatsRefusalReachesAgent(t *testing.T) {
+	deps := newTestServer(t)
+	session, ctx := connectMCP(t, deps.server.URL+"/mcp", pogrpc.HeaderAPIKey, testPrivateKey)
+
+	args := sessionStatsArgs()
+	args["spec"].(map[string]any)["breakdowns"] = []any{map[string]any{"property": "$pathname"}}
+	res, err := session.CallTool(ctx, &gomcp.CallToolParams{Name: "query_insights", Arguments: args})
+	if err != nil {
+		t.Fatalf("CallTool returned a protocol error, want a tool error result: %v", err)
+	}
+	if !res.IsError {
+		t.Fatalf("expected a validation tool error, got success: %s", toolText(res))
+	}
+	want := "breakdowns are not supported for session stats insight type; break down one session metric with trends"
+	if text := toolText(res); !strings.Contains(text, want) {
+		t.Errorf("tool error %q does not carry the rule's message %q", text, want)
 	}
 	if deps.insights.queryCalls != 0 {
 		t.Errorf("handler was invoked %d times; validation must reject before the handler", deps.insights.queryCalls)
