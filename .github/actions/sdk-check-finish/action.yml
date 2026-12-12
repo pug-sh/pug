@@ -20,6 +20,18 @@ inputs:
       main for a push to main or a same-repository pull request, release before a publish, or
       backfill for a release captured later. Only release and backfill runs may erase.
     required: true
+  hosted-behind:
+    description: >-
+      warn or fail when hosted is behind: its CheckCompatibility answer made the SDK hold a package
+      it requires, so nothing is read back. Empty warns in a main run and fails in any other.
+    required: false
+  check-outcome:
+    description: >-
+      The check script's outcome, from a workflow that runs it with continue-on-error so the report
+      and the capture are kept whatever it did. A failed script then fails the job in this action's
+      last step, unless hosted was behind. Empty leaves the job's result to the workflow, and the
+      artifact is never named sdk-capture-*.
+    required: false
 
 runs:
   using: composite
@@ -63,14 +75,16 @@ runs:
       shell: bash
       env:
         MODE: ${{ inputs.mode }}
+        HOSTED_BEHIND: ${{ inputs.hosted-behind }}
       run: >-
         "$RUNNER_TEMP/sdkcheck" verify --dir "$RUNNER_TEMP/sdk-check"
-        --descriptors "$RUNNER_TEMP/sdk-protos.binpb" --mode "$MODE"
+        --descriptors "$RUNNER_TEMP/sdk-protos.binpb" --mode "$MODE" --hosted-behind "$HOSTED_BEHIND"
 
     # Leo imports only sdk-capture-* artifacts: a release or backfill run's that passed. Inside
-    # this action success() sees only its own steps, so job.status says whether the check script
-    # before it passed too: a workflow that runs this action after a failed script, to keep its
-    # report, gets no capture name.
+    # this action success() sees only its own steps, so job.status covers the steps before it,
+    # but a script run with continue-on-error leaves it at success: only the script's outcome
+    # says it passed. A run whose hosted was behind gets no capture name either, even one told
+    # to warn: the SDK held what the capture should exercise.
     - name: Name the artifact
       id: artifact
       if: always()
@@ -81,8 +95,11 @@ runs:
         MODE: ${{ inputs.mode }}
         VERIFIED: ${{ steps.verify.outcome }}
         JOB_STATUS: ${{ job.status }}
+        CHECK_OUTCOME: ${{ inputs.check-outcome }}
+        HOSTED_BEHIND: ${{ steps.verify.outputs.hosted-behind }}
       run: |
-        if [ "$MODE" != main ] && [ "$VERIFIED" = success ] && [ "$JOB_STATUS" = success ]; then
+        if [ "$MODE" != main ] && [ "$VERIFIED" = success ] && [ "$JOB_STATUS" = success ] &&
+          [ "$CHECK_OUTCOME" = success ] && [ "$HOSTED_BEHIND" != true ]; then
           echo "name=sdk-capture-$SDK-${VERSION#v}" >>"$GITHUB_OUTPUT"
         else
           echo "name=sdk-check-$SDK-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >>"$GITHUB_OUTPUT"
@@ -120,3 +137,23 @@ runs:
       with:
         name: ${{ steps.artifact.outputs.name }}
         path: ${{ runner.temp }}/sdk-check
+
+    # Last, so the report and the capture are kept whatever it decides: a check script run with
+    # continue-on-error fails the job here, unless hosted was behind, when the SDK held what the
+    # script needed and verify has said so.
+    - name: Fail for the check script
+      if: always()
+      shell: bash
+      env:
+        CHECK_OUTCOME: ${{ inputs.check-outcome }}
+        HOSTED_BEHIND: ${{ steps.verify.outputs.hosted-behind }}
+      run: |
+        if [ -z "$CHECK_OUTCOME" ] || [ "$CHECK_OUTCOME" = success ]; then
+          exit 0
+        fi
+        if [ "$HOSTED_BEHIND" = true ]; then
+          echo "::notice::The check script's $CHECK_OUTCOME is excused: hosted is behind, so the SDK held what it needed."
+          exit 0
+        fi
+        echo "::error::The check script ended in $CHECK_OUTCOME."
+        exit 1

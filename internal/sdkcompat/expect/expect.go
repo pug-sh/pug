@@ -17,6 +17,7 @@ import (
 	"google.golang.org/protobuf/types/known/structpb"
 
 	"github.com/pug-sh/pug/internal/sdkcompat/capture"
+	"github.com/pug-sh/pug/internal/sdkcompat/checkcompat"
 	"github.com/pug-sh/pug/internal/sdkcompat/protoset"
 )
 
@@ -90,6 +91,11 @@ var writes = map[string]func(*reader, protoreflect.Message, protoreflect.Message
 func FromCapture(c *capture.Capture, r *protoset.Registry) (Outcome, error) {
 	rd := reader{profiles: map[string]string{}}
 	for i, ex := range c.Exchanges {
+		if ex.Request.Path == checkcompat.Path {
+			// verify judges these as the SDK does: it holds while it retries a refusal, so a
+			// refusal loses nothing.
+			continue
+		}
 		rd.exchange = i
 		rd.where = fmt.Sprintf("exchange %d (%s %s)", i, ex.Request.Method, ex.Request.Path)
 		if code := capture.Code(ex.Response.Status, ex.Response.Header, ex.Response.Body); code != "" {
