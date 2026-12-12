@@ -38,6 +38,11 @@ const (
 	PropMobile       = "$mobile"
 	PropPlatform     = "$platform"
 	PropDeviceModel  = "$deviceModel"
+	// Every pug SDK sets both on every event: its name (internal/sdkname) and
+	// its release (docs/architecture/ingestion.md). Ingestion keeps them strings
+	// and never drops an event over them.
+	PropLib        = "$lib"
+	PropSDKVersion = "$sdkVersion"
 	// Server-only: enrichBot strips client-sent values before tagging.
 	PropBot       = "$bot"
 	PropBotReason = "$bot_reason"
