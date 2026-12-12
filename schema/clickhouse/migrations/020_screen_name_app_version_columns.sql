@@ -17,9 +17,17 @@
 -- Parts written before this migration compute both columns on read until the
 -- MATERIALIZE below writes them, so every value is right from the ALTER on, and
 -- the MATERIALIZE only makes the old parts fast. It reads the two maps and
--- writes only these two columns, hardlinking the rest of each part, and
--- mutations_sync = 2 holds the migration until it has finished, so a failure
--- fails the migration. Both statements are safe to run again.
+-- writes only these two columns, hardlinking the rest of a wide part; a compact
+-- part is rewritten whole.
+--
+-- The MATERIALIZE runs in the background (mutations_sync = 0): pug migrate's
+-- client gives up on a statement after its read timeout, 300 s by default,
+-- while a pass over a large table goes on, so waiting would fail the migration
+-- and leave each retry to queue another pass. Its progress and any failure show
+-- in system.mutations (latest_fail_reason). Until it finishes or is killed
+-- (KILL MUTATION), later mutations on events wait behind it, erasure's ALTER
+-- DELETE included, and Down cannot drop the two columns. Running this file
+-- again adds nothing but queues another full pass.
 --
 -- A DateTime64 value under either key becomes text in the server's time zone
 -- when the row is written, as the map read renders it at query time. pug sets
@@ -33,7 +41,7 @@ ALTER TABLE events
         COMMENT 'Copy of the auto key $appVersion.';
 
 ALTER TABLE events MATERIALIZE COLUMN screen_name, MATERIALIZE COLUMN app_version
-SETTINGS mutations_sync = 2;
+SETTINGS mutations_sync = 0;
 
 -- +goose Down
 

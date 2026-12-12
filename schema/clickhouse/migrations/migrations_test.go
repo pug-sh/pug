@@ -134,10 +134,11 @@ func TestIntegration_Migration019(t *testing.T) {
 }
 
 // TestIntegration_Migration020 runs migration 020 through goose over events
-// written before it. Every existing row must read its copied values, stored in
-// every part rather than computed on read, and Down then Up must leave the
-// same. Each insert lands in a month of its own, so no merge can combine the
-// parts: only the migration's MATERIALIZE can write the columns into them.
+// written before it. Once its MATERIALIZE, which runs in the background, has
+// finished, every existing row must read its copied values, stored in every
+// part rather than computed on read, and Down then Up must leave the same.
+// Each insert lands in a month of its own, so no merge can combine the parts:
+// only the migration's MATERIALIZE can write the columns into them.
 func TestIntegration_Migration020(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
@@ -195,6 +196,31 @@ func TestIntegration_Migration020(t *testing.T) {
 		}
 		if v := res.Source.Version; v != 20 {
 			t.Fatalf("UpByOne applied %d, want 20", v)
+		}
+	}
+	// settle waits until no mutation on events is left running, so the
+	// MATERIALIZE that 020 queues has written its parts, and fails at once on a
+	// mutation ClickHouse reports as failed.
+	settle := func(t *testing.T) {
+		t.Helper()
+		deadline := time.Now().Add(time.Minute)
+		for {
+			var running uint64
+			var failure string
+			if err := db.QueryRowContext(ctx, `SELECT count(), anyIf(latest_fail_reason, latest_fail_reason != '')
+				FROM system.mutations WHERE database = currentDatabase() AND table = 'events' AND NOT is_done`,
+			).Scan(&running, &failure); err != nil {
+				t.Fatalf("read mutations: %v", err)
+			}
+			switch {
+			case running == 0:
+				return
+			case failure != "":
+				t.Fatalf("a mutation on events failed: %s", failure)
+			case time.Now().After(deadline):
+				t.Fatalf("%d mutations on events still running after a minute", running)
+			}
+			time.Sleep(20 * time.Millisecond)
 		}
 	}
 	text := func(v string) chcol.Variant { return chcol.NewVariantWithType(v, "String") }
@@ -278,9 +304,11 @@ func TestIntegration_Migration020(t *testing.T) {
 	insert(t, time.Date(2026, 1, 15, 0, 0, 0, 0, time.UTC))
 	insert(t, time.Date(2026, 2, 15, 0, 0, 0, 0, time.UTC))
 	up(t)
+	settle(t)
 	check(t)
 
 	down(t)
 	up(t)
+	settle(t)
 	check(t)
 }
