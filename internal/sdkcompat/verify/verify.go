@@ -202,7 +202,8 @@ func (r *Report) checkErasures(mode string, c *capture.Capture) {
 func (r *Report) checkCompatibility(dir string, c *capture.Capture, reg *protoset.Registry) (held bool, err error) {
 	var asks []int
 	for i, ex := range c.Exchanges {
-		if ex.Request.Path == checkcompat.Path {
+		// A browser's CORS preflight asks nothing; the POST or GET it clears does.
+		if ex.Request.Path == checkcompat.Path && ex.Request.Method != http.MethodOptions {
 			asks = append(asks, i)
 		}
 	}

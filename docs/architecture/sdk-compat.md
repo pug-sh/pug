@@ -243,7 +243,9 @@ against the same stack with a Go client standing in for an SDK; `-update` rewrit
 
 The report goes to stdout and the job summary: a title saying passed or failed, the run ID and
 server, the problems, the notes, then a table of every exchange with its HTTP status and Connect
-code. The finish action prints the proxy's log in its first step, where a request upstream
+code. Under Actions, stdout stops workflow commands for the report, behind a token new each run,
+so nothing hosted answered, such as its version, can run as one; the warnings print after it.
+The finish action prints the proxy's log in its first step, where a request upstream
 failed appears by its exchange number, with any key in its method, path or error replaced, and
 the artifact holds `readable.json` with every body decoded. Each problem says where it is:
 

@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -707,15 +708,32 @@ func TestVerifyHostedBehindSetting(t *testing.T) {
 	}
 }
 
-// A warning is one workflow command, whatever hosted's version holds.
+// A warning is one workflow command, whatever hosted's version holds, and under Actions the report
+// runs none: it prints with commands stopped, and only the run's own token, which hosted can't
+// know, starts them again.
 func TestVerifyWarningIsOneCommand(t *testing.T) {
-	dir, descriptors := behindDir(t, "0.0.69%\r\nfake")
+	// A version that ends its line, guesses a token to start commands again, then runs one.
+	const guess = "::0123456789abcdef0123456789abcdef::"
+	dir, descriptors := behindDir(t, "0.0.69%\r\n"+guess+"\n::warning::injected\nfake")
 	var out, errOut bytes.Buffer
 	if code := run(t.Context(), []string{"verify", "--dir", dir, "--descriptors", descriptors, "--mode", "main",
-		"--read-url", "http://127.0.0.1:1"}, env(), &out, &errOut); code != 0 {
+		"--read-url", "http://127.0.0.1:1"}, env("GITHUB_ACTIONS", "true"), &out, &errOut); code != 0 {
 		t.Fatalf("exit %d\nstdout: %s\nstderr: %s", code, out.String(), errOut.String())
 	}
-	if want := "\n::warning::sdk.events.v1 minor 4 needed, api.pugs.dev (0.0.69%25%0D%0Afake) serves 3\n"; !strings.Contains(out.String(), want) {
-		t.Errorf("stdout %q doesn't hold %q", out.String(), want)
+	lines := strings.Split(strings.TrimSuffix(out.String(), "\n"), "\n")
+	token, ok := strings.CutPrefix(lines[0], "::stop-commands::")
+	if !ok || !regexp.MustCompile(`^[0-9a-f]{32}$`).MatchString(token) {
+		t.Fatalf("stdout starts %q, want ::stop-commands:: and 32 hex digits\n%s", lines[0], out.String())
+	}
+	end := slices.Index(lines, "::"+token+"::")
+	if end < 0 {
+		t.Fatalf("stdout never starts commands again with its token\n%s", out.String())
+	}
+	if !slices.Contains(lines[1:end], guess) || !slices.Contains(lines[1:end], "::warning::injected") {
+		t.Errorf("the report, with commands stopped, doesn't hold hosted's version on lines of its own\n%s", out.String())
+	}
+	want := "::warning::sdk.events.v1 minor 4 needed, api.pugs.dev (0.0.69%25%0D%0A" + guess + "%0A::warning::injected%0Afake) serves 3"
+	if got := lines[end+1:]; !slices.Equal(got, []string{want}) {
+		t.Errorf("after the report, stdout holds %q, want only %q", got, want)
 	}
 }

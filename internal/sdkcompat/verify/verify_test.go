@@ -10,6 +10,7 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -821,6 +822,37 @@ func TestVerifyFillsRequiresAndServerVersion(t *testing.T) {
 	}
 	if reads(c.api) == 0 {
 		t.Error("nothing was read back")
+	}
+}
+
+// A browser's CORS preflight to CheckCompatibility asks nothing: what the SDK required comes from
+// the call it cleared, a POST or a Connect GET, which carries its message in the query.
+func TestVerifySkipsCheckCompatibilityPreflights(t *testing.T) {
+	requires := `{"sdk.events.v1":1,"sdk.profiles.v1":1}`
+	answer := answered("0.0.81", pkg("sdk.events.v1", 1, jsonServed), pkg("sdk.profiles.v1", 1, jsonServed))
+	preflight := capture.Exchange{
+		Request:  capture.Request{Method: http.MethodOptions, Path: checkCompat, Header: http.Header{"Origin": {"http://localhost:8080"}}},
+		Response: capture.Response{Status: http.StatusNoContent, Header: http.Header{"Access-Control-Allow-Origin": {"*"}}},
+	}
+	get := asked(requires, answer)
+	get.Request.Method, get.Request.Body = http.MethodGet, nil
+	get.Request.Query = "connect=v1&encoding=json&message=" + url.QueryEscape(string(asked(requires, answer).Request.Body))
+	get.Request.Header.Del("Content-Type")
+	for _, tc := range []struct {
+		name string
+		ask  capture.Exchange
+	}{
+		{"POST", asked(requires, answer)},
+		{"GET", get},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rep, dir := askedFirst(preflight, tc.ask).run(t)
+			wantPassed(t, rep)
+			got := loadCapture(t, dir)
+			if want := map[string]uint32{"sdk.events.v1": 1, "sdk.profiles.v1": 1}; !maps.Equal(got.Requires, want) || got.Server.Version != "0.0.81" {
+				t.Errorf("capture.json holds requires %v and server version %q, want %v and 0.0.81", got.Requires, got.Server.Version, want)
+			}
+		})
 	}
 }
 

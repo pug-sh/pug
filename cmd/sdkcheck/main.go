@@ -6,6 +6,8 @@ package main
 import (
 	"cmp"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"flag"
 	"fmt"
@@ -258,7 +260,15 @@ func runVerify(ctx context.Context, log *slog.Logger, args []string, getenv func
 		rep.Problems = append(rep.Problems, "the check couldn't finish: "+err.Error())
 	}
 	md := rep.Markdown(c)
-	fmt.Fprint(stdout, md)
+	// The report holds text from hosted, such as its version, so under Actions it prints with
+	// workflow commands stopped. The token that starts them again is new each run, so the report
+	// can't hold it.
+	if getenv("GITHUB_ACTIONS") == "true" {
+		token := stopToken()
+		fmt.Fprintf(stdout, "::stop-commands::%s\n%s::%s::\n", token, md, token)
+	} else {
+		fmt.Fprint(stdout, md)
+	}
 	for _, w := range rep.Warnings {
 		fmt.Fprintf(stdout, "::warning::%s\n", workflowData(w))
 	}
@@ -279,6 +289,14 @@ func runVerify(ctx context.Context, log *slog.Logger, args []string, getenv func
 		return exitFailed
 	}
 	return exitOK
+}
+
+// stopToken is a new token for ::stop-commands::, 16 random bytes in hex. rand.Read never returns
+// an error; it crashes the program instead.
+func stopToken() string {
+	b := make([]byte, 16)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
 }
 
 // workflowData escapes s as a workflow command's data, which a line break would end.
