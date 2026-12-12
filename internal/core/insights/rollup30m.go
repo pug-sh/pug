@@ -142,14 +142,34 @@ func splitRollup30m(tr *commonv1.TimeRange, now time.Time) (rollup30mSplit, bool
 // preset (yesterday, last week) at 23:59:59.999 local, an inclusive end; as an
 // exclusive one it drops the day's last millisecond and leaves the window off the
 // grid. ExecuteQuery applies it with the 30-minute rollup on, before routing, so
-// the raw and rollup paths read the same window.
+// the raw and rollup paths read the same window. A comparison's to moves the
+// same way, so a session stats comparison_total matches a query over that range.
 func normalizeInclusiveEnd(req *insightsv1.QueryRequest) *insightsv1.QueryRequest {
-	to := req.GetTimeRange().GetTo().AsTime().UTC()
-	end := to.Add(time.Millisecond)
-	if to.Equal(to.Truncate(rollup30mGrain)) || !end.Equal(end.Truncate(rollup30mGrain)) {
+	to, moveTo := gridEnd(req.GetTimeRange())
+	cto, moveCto := gridEnd(req.GetComparisonTimeRange())
+	if !moveTo && !moveCto {
 		return req
 	}
 	out := proto.CloneOf(req)
-	out.GetTimeRange().SetTo(timestamppb.New(end))
+	if moveTo {
+		out.GetTimeRange().SetTo(timestamppb.New(to))
+	}
+	if moveCto {
+		out.GetComparisonTimeRange().SetTo(timestamppb.New(cto))
+	}
 	return out
+}
+
+// gridEnd returns the 30-minute UTC boundary one millisecond after tr's to, and
+// whether there is one.
+func gridEnd(tr *commonv1.TimeRange) (time.Time, bool) {
+	if tr == nil {
+		return time.Time{}, false
+	}
+	to := tr.GetTo().AsTime().UTC()
+	end := to.Add(time.Millisecond)
+	if to.Equal(to.Truncate(rollup30mGrain)) || !end.Equal(end.Truncate(rollup30mGrain)) {
+		return time.Time{}, false
+	}
+	return end, true
 }

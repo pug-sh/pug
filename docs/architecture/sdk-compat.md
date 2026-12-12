@@ -27,11 +27,12 @@ An SDK repository's workflow runs three steps:
    its answer.
 3. **`pug-sh/pug/.github/actions/sdk-check-finish`.** It stops the proxy, which writes
    `capture.json`, builds the SDK's protos from the BSR at its `PROTO_COMMIT`, verifies the
-   capture, scrubs the directory of any key, and keeps it as a workflow artifact.
+   capture, scrubs the directory of any key, and keeps it as a workflow artifact. Given the check
+   script's outcome, it then fails the job for a failed script, unless hosted was behind.
 
-The artifact of a release or backfill run that passed is named
-`sdk-capture-<sdk>-<version without v>`, the only name Leo imports into pug. Every other run's
-is `sdk-check-<sdk>-<run ID>-<run attempt>`.
+The artifact of a release or backfill run that passed, whose check script's outcome was passed as
+`success` and whose hosted wasn't behind, is named `sdk-capture-<sdk>-<version without v>`, the
+only name Leo imports into pug. Every other run's is `sdk-check-<sdk>-<run ID>-<run attempt>`.
 
 ### The actions
 
@@ -44,6 +45,8 @@ is `sdk-check-<sdk>-<run ID>-<run attempt>`.
 | start | `upstream` | where the proxy forwards to; `https://api.pugs.dev` |
 | start | `listen` | where the proxy listens; `127.0.0.1:8787` |
 | finish | `sdk`, `version`, `proto-commit`, `mode` | as for start |
+| finish | `hosted-behind` | `warn` or `fail` when hosted is behind; empty warns in a main run and fails in any other |
+| finish | `check-outcome` | the check script's `outcome`, for a script run with `continue-on-error`; empty leaves the job's result to the workflow and names no capture |
 
 start's outputs are `base-url`, `run-id` and `dir`, the capture directory
 (`$RUNNER_TEMP/sdk-check`). It exports `PUG_CHECK_BASE_URL`, `PUG_CHECK_RUN_ID` and
@@ -67,7 +70,9 @@ jobs:
       - uses: actions/setup-go@<commit> # vN
         with:
           go-version-file: go.mod
-      - run: go -C check run .
+      - id: check
+        continue-on-error: true
+        run: go -C check run .
       - if: ${{ !cancelled() }}
         uses: pug-sh/pug/.github/actions/sdk-check-finish@<commit> # vX.Y.Z
         with:
@@ -75,15 +80,25 @@ jobs:
           version: v0.0.3
           proto-commit: 8b5d0680b10c4693b4d9d15d3dbfc663
           mode: main
+          check-outcome: ${{ steps.check.outcome }}
 ```
 
 - **The keys go in the job's environment.** The proxy, the verifier and the scrub read them
   there; the script uses them to set up the SDK. They are the CI project's on hosted.
 - **The start action puts pug's Go first on `PATH`.** A Go SDK sets up its own Go after it, as
   above.
-- **Run the finish action on `!cancelled()`.** A failed script then still gets its report and a
-  scrubbed capture. The naming step reads `job.status`, which covers the steps before the
-  action, so such a run's artifact is never named `sdk-capture-*`.
+- **Run the script with `continue-on-error`, and pass its outcome as `check-outcome`.** A failed
+  script then still gets its report and a scrubbed capture, and the finish action's last step
+  fails the job for it, unless hosted was behind: the SDK held what the script needed, and verify
+  has said so. Such a run's artifact is never named `sdk-capture-*`, and neither is the artifact
+  of a workflow that doesn't pass `check-outcome`: under `continue-on-error` the job's status
+  can't say the script failed.
+- **Say how a hosted that's behind counts.** A main run warns by default, so a check isn't red for
+  days until hosted is upgraded to a release that serves the minor, and a release run fails, since
+  that release would hold for every hosted customer. An SDK whose main commits must pass before
+  they can be tagged, as sdk-go's and sdk-ios's must, passes `hosted-behind: fail`. A run told to
+  warn still passes, but its artifact is never named `sdk-capture-*`: the SDK held what the
+  capture should exercise.
 - **Give both actions the same `mode`, and leave `PUG_CHECK_MODE` to start.** Only release and
   backfill runs may erase. In a main run the proxy answers the profiles service's `Delete` and
   `DeleteDataSubject` itself, with `permission_denied` (HTTP 403), and forwards nothing. The
@@ -131,14 +146,21 @@ What it must do:
 
 `sdkcheck verify` passes a capture when:
 
-1. Every exchange was answered with success, except the batch holding the refused event, whose
-   answer lists exactly that event invalid.
-2. The read-back finds the run's data through the read API with the private key, within
+1. The SDK could run, if it asked `CheckCompatibility`: every answer it acted on serves each
+   package it required, at that minor or a later one, as served or deprecated. Otherwise the SDK
+   held what needs the package, so nothing is read back. When hosted is behind, listing the
+   package at an earlier minor, not at all or turned off, or not serving `CheckCompatibility`,
+   `hosted-behind` decides: a warning that passes, or a failure. A package hosted no longer
+   serves, a status the SDK doesn't know, or no answer but refusals the SDK retries fails in
+   every mode.
+2. Every exchange but `CheckCompatibility`, which the SDK retries, was answered with success,
+   except the batch holding the refused event, whose answer lists exactly that event invalid.
+3. The read-back finds the run's data through the read API with the private key, within
    `--timeout` (3m): every accepted event with its kind, distinct ID and each property the script
    set, every identify's traits on its profile, and every erased profile gone. Every read passes
    `include_bots: true`, since hosted tags some of the checks' traffic as bots.
-3. A main run asked to erase nothing, whether or not its proxy let the request through.
-4. The directory holds no key and is under 1 MiB.
+4. A main run asked to erase nothing, whether or not its proxy let the request through.
+5. The directory holds no key and is under 1 MiB.
 
 The read-back goes to the server the capture was made against, its `server.url`, unless
 `--read-url` names another. The read API returns properties as a `google.protobuf.Struct`, so it
@@ -162,9 +184,9 @@ A capture is a directory of three files:
 | `sdk`, `version` | the SDK's repository name, and its version without the leading v |
 | `proto_commit` | the BSR commit the SDK's protos come from |
 | `captured_at` | when the proxy stopped |
-| `server.url`, `server.version` | the server the capture was made against, and its version once SDKs call `CheckCompatibility` |
+| `server.url`, `server.version` | the server the capture was made against, and the version its `CheckCompatibility` answered; verify fills the version |
 | `run_id` | the run ID |
-| `requires` | each package's minor the SDK said it needs, once SDKs call `CheckCompatibility` |
+| `requires` | each package's minor the SDK said it needs in its first `CheckCompatibility`; verify fills it, leaving out a negative minor with a note |
 | `exchanges` | in order: `request` (`method`, `path`, `query`, `header`, `body`) and `response` (`status`, `code`, `header`, `body`); `code` is the Connect code, empty on success; a body is base64 of the bytes as sent, compressed if they were |
 
 CORS preflights are exchanges too.
@@ -221,7 +243,9 @@ against the same stack with a Go client standing in for an SDK; `-update` rewrit
 
 The report goes to stdout and the job summary: a title saying passed or failed, the run ID and
 server, the problems, the notes, then a table of every exchange with its HTTP status and Connect
-code. The finish action prints the proxy's log in its first step, where a request upstream
+code. Under Actions, stdout stops workflow commands for the report, behind a token new each run,
+so nothing hosted answered, such as its version, can run as one; the warnings print after it.
+The finish action prints the proxy's log in its first step, where a request upstream
 failed appears by its exchange number, with any key in its method, path or error replaced, and
 the artifact holds `readable.json` with every body decoded. Each problem says where it is:
 
@@ -236,6 +260,16 @@ the artifact holds `readable.json` with every body decoded. Each problem says wh
 - **`dropped without being listed invalid`.** Hosted dropped an event for a reason of its own,
   such as `salt_unavailable`; the problem names each reason.
 - **`the answer counts ...`.** An answer's counts don't add up to what was sent.
+- **`sdk.events.v1 minor 4 needed, api.pugs.dev (0.0.69) serves 3`.** Hosted is behind: it
+  serves an earlier minor than the SDK needs, or doesn't serve the package, has it turned off, or
+  doesn't serve `CheckCompatibility` at all, so the SDK held what needs it. As a warning, the run
+  passes and the job shows it as an annotation; it clears once hosted is upgraded to a release
+  that serves the minor.
+- **`api.pugs.dev (0.0.69) no longer serves sdk.events.v1, which ...`** or **`marks
+  sdk.events.v1 with status N`.** The SDK is too old for hosted, or hosted answered a status the
+  SDK doesn't know; either fails in every mode.
+- **`hosted never answered CheckCompatibility with a success`.** Every answer was a refusal the
+  SDK retries, so it held everything.
 - **`not readable after 3m0s`.** Accepted, but never readable through the read API: ingestion is
   behind, or the data went somewhere the read-back doesn't look.
 - **`properties["k"]: sent X, read back Y`.** A value changed between the SDK and the read API.

@@ -1475,3 +1475,300 @@ func TestSessionQueryValidation(t *testing.T) {
 		})
 	}
 }
+
+// sessionStatsReq is a valid SESSION_STATS request: the four stat strip metrics
+// over validQueryRequest's day, scoped to page_view.
+func sessionStatsReq() *insightsv1.QueryRequest {
+	req := validQueryRequest()
+	req.GetSpec().SetInsightType(insightsv1.InsightType_INSIGHT_TYPE_SESSION_STATS)
+	req.GetSpec().SetEvents(nil)
+	req.GetSpec().SetSession(insightsv1.SessionQuery_builder{
+		Metrics: []insightsv1.SessionMetric{
+			insightsv1.SessionMetric_SESSION_METRIC_SESSIONS,
+			insightsv1.SessionMetric_SESSION_METRIC_AVG_EVENTS_PER_SESSION,
+			insightsv1.SessionMetric_SESSION_METRIC_BOUNCE_RATE,
+			insightsv1.SessionMetric_SESSION_METRIC_AVG_DURATION,
+		},
+		Scope: commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build(),
+	}.Build())
+	return req
+}
+
+func statsRange(from, to time.Time) *commonv1.TimeRange {
+	return commonv1.TimeRange_builder{From: timestamppb.New(from), To: timestamppb.New(to)}.Build()
+}
+
+func countryIsUS() *insightsv1.FilterGroup {
+	return insightsv1.FilterGroup_builder{
+		Operator: commonv1.LogicalOperator_LOGICAL_OPERATOR_AND.Enum(),
+		Filters: []*commonv1.PropertyFilter{commonv1.PropertyFilter_builder{
+			Property: proto.String("$country"),
+			Source:   commonv1.PropertySource_PROPERTY_SOURCE_AUTO.Enum(),
+			Operator: commonv1.FilterOperator_FILTER_OPERATOR_EQUALS.Enum(),
+			Value:    proto.String("US"),
+		}.Build()},
+	}.Build()
+}
+
+func TestSessionStatsValidation(t *testing.T) {
+	day := 24 * time.Hour
+	a := validQueryAnchor
+	metrics := func(ms ...insightsv1.SessionMetric) func(*insightsv1.QueryRequest) {
+		return func(req *insightsv1.QueryRequest) { req.GetSpec().GetSession().SetMetrics(ms) }
+	}
+	window := func(from, to, cfrom, cto time.Time, g insightsv1.Granularity) func(*insightsv1.QueryRequest) {
+		return func(req *insightsv1.QueryRequest) {
+			req.SetTimeRange(statsRange(from, to))
+			req.SetComparisonTimeRange(statsRange(cfrom, cto))
+			req.SetGranularity(g)
+		}
+	}
+	sessionTrends := func(req *insightsv1.QueryRequest) {
+		req.GetSpec().SetInsightType(insightsv1.InsightType_INSIGHT_TYPE_TRENDS)
+		req.GetSpec().GetSession().SetMetric(insightsv1.SessionMetric_SESSION_METRIC_SESSIONS)
+		req.GetSpec().GetSession().SetMetrics(nil)
+	}
+	dayG := insightsv1.Granularity_GRANULARITY_DAY
+
+	cases := []struct {
+		name     string
+		mutate   func(*insightsv1.QueryRequest)
+		wantRule string
+	}{
+		{"valid_four_metrics_scoped", func(*insightsv1.QueryRequest) {}, ""},
+		{"valid_one_metric", metrics(insightsv1.SessionMetric_SESSION_METRIC_SESSIONS), ""},
+		{"valid_with_filter_groups", func(req *insightsv1.QueryRequest) {
+			req.GetSpec().SetFilterGroups([]*insightsv1.FilterGroup{countryIsUS()})
+			req.GetSpec().SetFilterGroupsOperator(commonv1.LogicalOperator_LOGICAL_OPERATOR_AND)
+		}, ""},
+		{"valid_rolling_prior", window(a, a.Add(7*day), a.Add(-7*day), a, dayG), ""},
+		// A calendar month beside a longer prior month: February against January.
+		{"valid_calendar_month_prior", window(
+			time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC), time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC),
+			time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC), dayG), ""},
+		// Today so far against yesterday up to the same time, leaving a gap between.
+		{"valid_today_against_yesterday_so_far", window(
+			a.Add(day), a.Add(day+9*time.Hour+17*time.Minute),
+			a, a.Add(9*time.Hour+17*time.Minute), insightsv1.Granularity_GRANULARITY_HOUR), ""},
+		{"valid_prior_96h_longer", window(a, a.Add(day), a.Add(-day-96*time.Hour), a, dayG), ""},
+		{"valid_prior_370_days_back", window(a, a.Add(day), a.Add(-370*day), a.Add(-369*day), dayG), ""},
+
+		{"no_session", func(req *insightsv1.QueryRequest) { req.GetSpec().ClearSession() }, "session_stats_metrics_required"},
+		{"session_without_metrics", metrics(), "session_stats_metrics_required"},
+		{"metric_set_too", func(req *insightsv1.QueryRequest) {
+			req.GetSpec().GetSession().SetMetric(insightsv1.SessionMetric_SESSION_METRIC_SESSIONS)
+		}, "session_stats_no_metric"},
+		{"duplicate_metric", metrics(
+			insightsv1.SessionMetric_SESSION_METRIC_SESSIONS, insightsv1.SessionMetric_SESSION_METRIC_SESSIONS,
+		), "repeated.unique"},
+		{"entry_listed", metrics(insightsv1.SessionMetric_SESSION_METRIC_SESSIONS, insightsv1.SessionMetric_SESSION_METRIC_ENTRY), "enum.in"},
+		{"exit_listed", metrics(insightsv1.SessionMetric_SESSION_METRIC_EXIT), "enum.in"},
+		{"unspecified_listed", metrics(insightsv1.SessionMetric_SESSION_METRIC_UNSPECIFIED), "enum.in"},
+		{"five_metrics", metrics(
+			insightsv1.SessionMetric_SESSION_METRIC_SESSIONS, insightsv1.SessionMetric_SESSION_METRIC_AVG_DURATION,
+			insightsv1.SessionMetric_SESSION_METRIC_BOUNCE_RATE, insightsv1.SessionMetric_SESSION_METRIC_AVG_EVENTS_PER_SESSION,
+			insightsv1.SessionMetric_SESSION_METRIC_SESSIONS,
+		), "repeated.max_items"},
+		{"breakdown", func(req *insightsv1.QueryRequest) {
+			req.GetSpec().SetBreakdowns([]*insightsv1.Breakdown{insightsv1.Breakdown_builder{Property: proto.String("$pathname")}.Build()})
+		}, "session_stats_no_breakdowns"},
+		{"events", func(req *insightsv1.QueryRequest) {
+			req.GetSpec().SetEvents([]*insightsv1.EventQuery{insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build()}.Build()})
+		}, "session_no_events"},
+		{"metrics_on_trends", func(req *insightsv1.QueryRequest) {
+			sessionTrends(req)
+			req.GetSpec().GetSession().SetMetrics([]insightsv1.SessionMetric{insightsv1.SessionMetric_SESSION_METRIC_SESSIONS})
+		}, "session_metrics_only_for_session_stats"},
+		{"metrics_on_segmentation", func(req *insightsv1.QueryRequest) {
+			sessionTrends(req)
+			req.GetSpec().SetInsightType(insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION)
+			req.GetSpec().GetSession().SetMetrics([]insightsv1.SessionMetric{insightsv1.SessionMetric_SESSION_METRIC_SESSIONS})
+		}, "session_metrics_only_for_session_stats"},
+		{"comparison_on_trends", func(req *insightsv1.QueryRequest) {
+			sessionTrends(req)
+			req.SetComparisonTimeRange(statsRange(a.Add(-day), a))
+		}, "comparison_requires_session_stats"},
+		{"comparison_overlapping", window(a, a.Add(day), a.Add(-12*time.Hour), a.Add(12*time.Hour), dayG), "comparison_before_window"},
+		{"comparison_97h_longer", window(a, a.Add(day), a.Add(-day-97*time.Hour), a, dayG), "comparison_length"},
+		{"comparison_371_days_back", window(a, a.Add(day), a.Add(-371*day), a.Add(-370*day), dayG), "comparison_within_a_year"},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			req := sessionStatsReq()
+			c.mutate(req)
+			err := protovalidate.Validate(req)
+			if c.wantRule == "" {
+				if err != nil {
+					t.Fatalf("expected valid, got %v", err)
+				}
+				return
+			}
+			if !hasRule(err, c.wantRule) {
+				t.Fatalf("expected rule %q, got %v", c.wantRule, err)
+			}
+		})
+	}
+}
+
+// TestSessionValidation_AppRequestShapes builds every session request the
+// dashboard app sends today (pug-sh/app at 5923f44, src/pages/routegen/overview/)
+// and checks each still validates. Every spec carries include_cookieless
+// (trafficQuery, traffic-queries.ts:137-138; visitsQuery, crawler-queries.ts:129-132)
+// and filter_groups_operator AND, with one AND group only while filters are active
+// (filterGroupFields, traffic-filters.ts:113-116).
+func TestSessionValidation_AppRequestShapes(t *testing.T) {
+	type shape struct {
+		name string
+		req  *insightsv1.QueryRequest
+	}
+	build := func(insightType insightsv1.InsightType, session *insightsv1.SessionQuery, groups []*insightsv1.FilterGroup, breakdown string) *insightsv1.QueryRequest {
+		req := validQueryRequest()
+		spec := insightsv1.InsightQuerySpec_builder{
+			InsightType:          insightType.Enum(),
+			Session:              session,
+			FilterGroups:         groups,
+			FilterGroupsOperator: commonv1.LogicalOperator_LOGICAL_OPERATOR_AND.Enum(),
+			IncludeCookieless:    proto.Bool(true),
+		}.Build()
+		if breakdown != "" {
+			spec.SetBreakdowns([]*insightsv1.Breakdown{insightsv1.Breakdown_builder{Property: proto.String(breakdown)}.Build()})
+			spec.SetBreakdownLimit(50) // DEFAULT_BREAKDOWN_LIMIT, traffic-queries.ts:156; PAGE_LIMIT, crawler-queries.ts:38
+		}
+		req.SetSpec(spec)
+		return req
+	}
+	session := func(metric insightsv1.SessionMetric, navEvent string) *insightsv1.SessionQuery {
+		return insightsv1.SessionQuery_builder{
+			Metric: metric.Enum(),
+			Scope:  commonv1.EventFilter_builder{Kind: proto.String(navEvent)}.Build(),
+		}.Build()
+	}
+	// fromAi, crawler-queries.ts:119-127, with values from ai-referrers.ts.
+	fromAi := insightsv1.FilterGroup_builder{
+		Operator: commonv1.LogicalOperator_LOGICAL_OPERATOR_OR.Enum(),
+		Filters: []*commonv1.PropertyFilter{
+			commonv1.PropertyFilter_builder{
+				Property: proto.String("$channel"), Source: commonv1.PropertySource_PROPERTY_SOURCE_AUTO.Enum(),
+				Operator: commonv1.FilterOperator_FILTER_OPERATOR_EQUALS.Enum(), Value: proto.String("AI Assistants"),
+			}.Build(),
+			commonv1.PropertyFilter_builder{
+				Property: proto.String("$referrerDomain"), Source: commonv1.PropertySource_PROPERTY_SOURCE_AUTO.Enum(),
+				Operator: commonv1.FilterOperator_FILTER_OPERATOR_IN.Enum(), Values: []string{"chatgpt.com", "perplexity.ai", "gemini.google.com"},
+			}.Build(),
+			commonv1.PropertyFilter_builder{
+				Property: proto.String("$utmSource"), Source: commonv1.PropertySource_PROPERTY_SOURCE_AUTO.Enum(),
+				Operator: commonv1.FilterOperator_FILTER_OPERATOR_IN.Enum(), Values: []string{"chatgpt", "ChatGPT", "chatgpt.com"},
+			}.Build(),
+		},
+	}.Build()
+
+	var shapes []shape
+	types := []insightsv1.InsightType{insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION, insightsv1.InsightType_INSIGHT_TYPE_TRENDS}
+	filterSets := map[string][]*insightsv1.FilterGroup{"unfiltered": nil, "filtered": {countryIsUS()}}
+	// Stat tiles (SEGMENTATION) and the chart (TRENDS): buildTrafficStatQuery,
+	// traffic-queries.ts:142-152; the session measure, traffic-queries.ts:126-133;
+	// the four session stats, traffic-queries.ts:77-104.
+	for _, typ := range types {
+		for _, metric := range []insightsv1.SessionMetric{
+			insightsv1.SessionMetric_SESSION_METRIC_SESSIONS,
+			insightsv1.SessionMetric_SESSION_METRIC_AVG_EVENTS_PER_SESSION,
+			insightsv1.SessionMetric_SESSION_METRIC_BOUNCE_RATE,
+			insightsv1.SessionMetric_SESSION_METRIC_AVG_DURATION,
+		} {
+			for fname, groups := range filterSets {
+				shapes = append(shapes, shape{
+					fmt.Sprintf("traffic_stat_%s_%s_%s", typ, metric, fname),
+					build(typ, session(metric, "page_view"), groups, ""),
+				})
+			}
+		}
+	}
+	// Entry and exit tabs: buildSessionBreakdownQuery, traffic-queries.ts:194-206,
+	// by $pathname on web and screenName on mobile (traffic-panels.ts:14-31).
+	for _, metric := range []insightsv1.SessionMetric{insightsv1.SessionMetric_SESSION_METRIC_ENTRY, insightsv1.SessionMetric_SESSION_METRIC_EXIT} {
+		for nav, property := range map[string]string{"page_view": "$pathname", "screen_view": "screenName"} {
+			for fname, groups := range filterSets {
+				shapes = append(shapes, shape{
+					fmt.Sprintf("traffic_%s_by_%s_%s", metric, property, fname),
+					build(insightsv1.InsightType_INSIGHT_TYPE_TRENDS, session(metric, nav), groups, property),
+				})
+			}
+		}
+	}
+	// Visits from AI: buildAiVisitsQuery, crawler-queries.ts:134-138.
+	for _, typ := range types {
+		shapes = append(shapes, shape{
+			fmt.Sprintf("ai_visits_%s", typ),
+			build(typ, session(insightsv1.SessionMetric_SESSION_METRIC_SESSIONS, "page_view"), []*insightsv1.FilterGroup{fromAi}, ""),
+		})
+	}
+	// Visits from AI by where they started: buildAiVisitsBreakdownQuery, crawler-queries.ts:141-147.
+	for _, property := range []string{"$referrerDomain", "$pathname"} {
+		shapes = append(shapes, shape{
+			"ai_visits_entry_by_" + property,
+			build(insightsv1.InsightType_INSIGHT_TYPE_TRENDS, session(insightsv1.SessionMetric_SESSION_METRIC_ENTRY, "page_view"), []*insightsv1.FilterGroup{fromAi}, property),
+		})
+	}
+
+	for _, s := range shapes {
+		t.Run(s.name, func(t *testing.T) {
+			if err := protovalidate.Validate(s.req); err != nil {
+				t.Fatalf("the app sends this request today; validation refused it: %v", err)
+			}
+		})
+	}
+}
+
+// TestSessionValidation_StillRefused pins that moving session.metric's required
+// into a spec rule, and admitting session stats, refuses everything it refused before.
+func TestSessionValidation_StillRefused(t *testing.T) {
+	sessionReq := func(typ insightsv1.InsightType, metric *insightsv1.SessionMetric) *insightsv1.QueryRequest {
+		req := validQueryRequest()
+		req.GetSpec().SetInsightType(typ)
+		req.GetSpec().SetEvents(nil)
+		req.GetSpec().SetSession(insightsv1.SessionQuery_builder{Metric: metric}.Build())
+		return req
+	}
+	sessions := insightsv1.SessionMetric_SESSION_METRIC_SESSIONS.Enum()
+	trends := insightsv1.InsightType_INSIGHT_TYPE_TRENDS
+	segmentation := insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION
+
+	cases := []struct {
+		name     string
+		req      *insightsv1.QueryRequest
+		wantRule string
+	}{
+		{"trends_without_metric", sessionReq(trends, nil), "session_metric_required"},
+		{"segmentation_without_metric", sessionReq(segmentation, nil), "session_metric_required"},
+		{"metric_set_to_unspecified", sessionReq(trends, insightsv1.SessionMetric_SESSION_METRIC_UNSPECIFIED.Enum()), "enum.not_in"},
+		{"metric_undefined", sessionReq(trends, insightsv1.SessionMetric(99).Enum()), "enum.defined_only"},
+		{"entry_without_breakdown", sessionReq(trends, insightsv1.SessionMetric_SESSION_METRIC_ENTRY.Enum()), "session_page_metrics_require_trends_breakdown"},
+		{"session_with_events", func() *insightsv1.QueryRequest {
+			req := sessionReq(trends, sessions)
+			req.GetSpec().SetEvents([]*insightsv1.EventQuery{insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build()}.Build()})
+			return req
+		}(), "session_no_events"},
+	}
+	for _, typ := range []insightsv1.InsightType{
+		insightsv1.InsightType_INSIGHT_TYPE_FUNNEL,
+		insightsv1.InsightType_INSIGHT_TYPE_RETENTION,
+		insightsv1.InsightType_INSIGHT_TYPE_USER_FLOW,
+		insightsv1.InsightType_INSIGHT_TYPE_TOP_K,
+		insightsv1.InsightType_INSIGHT_TYPE_MAP,
+	} {
+		cases = append(cases, struct {
+			name     string
+			req      *insightsv1.QueryRequest
+			wantRule string
+		}{"session_on_" + typ.String(), sessionReq(typ, sessions), "session_only_trends_segmentation"})
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if err := protovalidate.Validate(c.req); !hasRule(err, c.wantRule) {
+				t.Fatalf("expected rule %q, got %v", c.wantRule, err)
+			}
+		})
+	}
+}

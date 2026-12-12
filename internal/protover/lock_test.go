@@ -134,6 +134,14 @@ func TestUpdate(t *testing.T) {
 			map[string]Contract{},
 		},
 		{
+			// Nobody edits a minor or a digest by hand, and if someone does, the
+			// version main last served the package at still wins.
+			"removed and gone from proto, edited by hand", p(s(4, d1)),
+			p(Entry{Minor: 9, Status: StatusRemoved, Digest: d9}),
+			p(Entry{Minor: 4, Status: StatusRemoved, Digest: d1}),
+			map[string]Contract{},
+		},
+		{
 			"unserved kept", Lock{}, Lock{Unserved: []string{"sdk.y.v1"}},
 			Lock{Unserved: []string{"sdk.y.v1"}, Packages: map[string]Entry{"sdk.x.v1": s(1, d1)}},
 			map[string]Contract{"sdk.x.v1": {Digest: d1}, "sdk.y.v1": {Digest: d9}},

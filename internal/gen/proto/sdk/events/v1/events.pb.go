@@ -752,7 +752,8 @@ func (x *Event) ClearClient() {
 type Event_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
-	EventId          *string
+	EventId *string
+	// Every pug SDK sets $lib and $sdkVersion here; see docs/architecture/ingestion.md.
 	AutoProperties   map[string]*v1.PropertyValue
 	CustomProperties map[string]*v1.PropertyValue
 	// Empty only when cookieless or a crawler_request

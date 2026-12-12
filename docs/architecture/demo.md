@@ -218,7 +218,7 @@ line teaches a different platform fact:
 | Revenue by country | Map: sum of `amount` on `purchase` | Map |
 | Orders by platform | Trends: count of `purchase` by `$platform` | Pie |
 | Visitors per day | Trends: unique users of `page_view` | Area |
-| Best sellers | Top K: `product_name` by sum of `amount`, top 8 with Others | Ranked list |
+| Best sellers | Top K: `productName` by sum of `amount`, top 8 with Others | Ranked list |
 | Average order by platform | Trends: average of `amount` on `purchase` by `$platform` | Lines, full width |
 
 ### 2. Marketing & channels
@@ -248,7 +248,7 @@ line teaches a different platform fact:
 | Visitors by channel | Trends: unique users of `page_view` by `$channel`, limit 4 and Others | Lines (hero) |
 | Which channels convert | Funnel: `page_view`, `add_to_cart`, `purchase` within 1 day, by `$channel`, filtered with IN to Email, Paid Search and Paid Social | Funnel, three side by side |
 | Where paid visitors come from | Map: unique users of `page_view` where `$channel` IN the paid channels | Map |
-| Newsletter signups | Trends: count of `form_submit` where `form_name` is pupdates | Area |
+| Newsletter signups | Trends: count of `form_submit` where `formName` is pupdates | Area |
 | Signups from paid channels | Trends: count of `signup` where `$channel` IN the paid channels | KPI, compare |
 | Revenue by campaign | Top K: `$utmCampaign` by sum of `amount`, where `$utmCampaign` is set | Ranked list |
 | Crawler visits, by bot | Trends: count of `page_view` by `$bot_reason`, include bots on, `$bot` is true, limit 4 and Others | Stacked bars, full width |
@@ -287,8 +287,8 @@ days, daily. The Sankey leads at full width, and the explainer sits in row 2.
 | Searches per day | Trends: count of `search` | Column bars |
 | What dogs search for | Top K: `query` on `search` | Ranked list |
 | How far shoppers scroll | Top K: `page_type` by average of `percent` on web `scroll` | Ranked list |
-| How they pay | Trends: count of `purchase` by `payment_method` (a new property) | Pie |
-| Average basket | Trends: average of `item_count` on `checkout_started` | KPI, compare |
+| How they pay | Trends: count of `purchase` by `paymentMethod` (a new property) | Pie |
+| Average basket | Trends: average of `itemCount` on `checkout_started` | KPI, compare |
 
 ### 4. Customers & loyalty
 
@@ -323,7 +323,7 @@ days, daily. The Sankey leads at full width, and the explainer sits in row 2.
 | Orders: members vs everyone else | Trends: count of `purchase` by `membership` (a new property) | Grouped bars, full width |
 | From Club page to paid plan | Funnel: `page_view` where `page_type` is Club, `trial_started`, `subscription_started`, `invoice_paid` within 14 days, step timing | Funnel |
 | New Club members | Trends: count of `subscription_started` | Column bars |
-| Club revenue by plan | Trends: sum of `amount` on `invoice_paid` by `plan_name` (a new property there) | Lines, full width |
+| Club revenue by plan | Trends: sum of `amount` on `invoice_paid` by `planName` (a new property there) | Lines, full width |
 | Top customers | Top K: user by count of `purchase` | Ranked list with profile |
 | Customer satisfaction | Trends: average of `score` on `nps_submitted` | KPI, threshold (a 180-day board has no prior window to compare) |
 | What senior dogs buy | Top K: `category` by sum of `amount`, profile `age_years` between 8 and 16 | Ranked list |
@@ -350,14 +350,14 @@ days, daily. The Sankey leads at full width, and the explainer sits in row 2.
 
 | Tile | Query | View |
 |---|---|---|
-| App version adoption | Trends: unique users of `app_open` by `$app_version`, limit 4 and Others | Stacked bars (hero) |
+| App version adoption | Trends: unique users of `app_open` by `$appVersion`, limit 4 and Others | Stacked bars (hero) |
 | Crashes per day | Trends: count of `app_crashed` | Column bars |
 | App cold start | Trends: average of `cold_start_ms` on `app_open` (a new property) | KPI, compare, duration |
 | iOS vs Android | Trends: unique users of `app_open` by `$os` | Pie |
 | Push to purchase | Funnel: `notification_received`, `notification_clicked`, `app_open`, `purchase` within 1 hour, step timing | Funnel |
 | Push opens | Trends: count of `notification_clicked` | Area |
 | Where the app is used | Map: unique users of `app_open` | Map |
-| Top errors | Top K: `error_code` on `error_occurred`, every platform | Ranked list |
+| Top errors | Top K: `errorCode` on `error_occurred`, every platform | Ranked list |
 
 ### Sankey
 
@@ -461,10 +461,10 @@ Six months of history, then live. A visitor should be able to read these:
 | `cold_start_ms` on `app_open`, slower on the crashing release (done, slower after every release until that release exists) | App cold start | must |
 | Errors on iOS and Android too (done) | Top errors | must |
 | Push blasts with a 4 to 10% click rate. Clicks lead to purchases within an hour. | Push to purchase | must |
-| Club trials convert about 40%. Done for live traffic: a session 3 to 14 days after a trial converts it once, at 45%, on the trial's plan, and a subscriber never trials again. The count-driven backfill converts about 25% until the time-driven backfill lands. Some Club page views don't start a trial (done). Members renew each month (`invoice_paid`, with `plan_name`; `plan_name` done). | From Club page to paid plan, Club revenue by plan | must |
-| `payment_method` on `purchase` (done) | How they pay | must |
+| Club trials convert about 40%. Done for live traffic: a session 3 to 14 days after a trial converts it once, at 45%, on the trial's plan, and a subscriber never trials again. The count-driven backfill converts about 25% until the time-driven backfill lands. Some Club page views don't start a trial (done). Members renew each month (`invoice_paid`, with `planName`; `planName` done). | From Club page to paid plan, Club revenue by plan | must |
+| `paymentMethod` on `purchase` (done) | How they pay | must |
 | Scroll depth by page type: guides read deepest, carts barely scroll (done) | How far shoppers scroll | must |
-| `product_name` on `purchase` (done) | Best sellers | must |
+| `productName` on `purchase` (done) | Best sellers | must |
 | NPS scores skew high (mostly 8 to 10, done) and drift up | Customer satisfaction | must |
 | Paid campaigns target only the US, UK, Canada and Australia | Where paid visitors come from | must |
 | App users lean to India, Brazil and Indonesia, mostly on Android. Today every map has the same shape. | Where the app is used | must |
@@ -479,6 +479,24 @@ Two smaller fixes ride along:
    the same tables as project purge, or rollups and activity states survive.
 2. The old seed comment says the FE renders neither Sankey nor map tiles. It
    renders both now. (Done: the comment is gone.)
+
+### Property keys
+
+The demo spells each property key the way an SDK sends it, so pug's built-in
+panels and a visitor's own queries find the same keys on the demo as on a real
+project:
+
+- A well-known event's typed fields go under their proto JSON names, as every
+  SDK keys them: `screenName` and `screenClass` on `screen_view`, `orderId` and
+  `paymentMethod` on `purchase`.
+- Auto properties take the SDKs' lowerCamel names, such as `$appVersion` and
+  `$screenWidth`. The only snake_case auto keys are the ones the server adds
+  itself, such as `$bot_reason` and `$crawler_company`.
+- A key that no typed field defines is the instrumented app's own choice, so
+  the demo keeps its spelling: `page_type`, `membership` and `cold_start_ms`.
+
+`TestGeneratedKeysUseSDKSpellings` checks the first two rules on a sample of
+everything the seed and the demo worker write.
 
 ## Crawlers
 

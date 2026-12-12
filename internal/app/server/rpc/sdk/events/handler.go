@@ -248,6 +248,7 @@ func (s *Server) BatchCreate(
 
 	projectID := principal.Project.ID
 	events, invalid := dropInvalid(ctx, projectID, principal.AuthType, events)
+	renamed := normalizeSDK(events)
 	events, crawlerRequests := splitCrawlerRequests(events)
 
 	// A page unload aborts the request and its cookieless events have no other
@@ -282,6 +283,7 @@ func (s *Server) BatchCreate(
 		return nil, connect.NewError(connect.CodeInternal, errors.New("failed to accept events"))
 	}
 	acceptedCounter.Add(ctx, int64(len(events)), metric.WithAttributes(attribute.String("auth", string(principal.AuthType))))
+	countSDKLibs(ctx, projectID, events, renamed)
 	countCrawlerEvents(ctx, crawlerEvents)
 
 	return batchResponse(len(events), drops, invalid), nil

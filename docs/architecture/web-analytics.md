@@ -6,7 +6,7 @@
 > (2026-08-27, issue #81); what that did to the channel data already stored is in the divergence
 > section. The review amendments are recorded inline (timezone gate, panel
 > scopes, locale normalization, picker widening, UTM column completion in the 008 mutation,
-> mutation and Derive parity test) and the resolved open-questions log is at the bottom. Defines which
+> mutation/Derive parity test) and the resolved open-questions log is at the bottom. Defines which
 > event properties get promoted to dedicated ClickHouse columns and which become rollup dimensions
 > so pug can serve a privacy-first web-analytics dashboard. Companion to
 > [`insights.md`](insights.md), [`clickhouse.md`](clickhouse.md), [`ingestion.md`](ingestion.md).
@@ -35,13 +35,16 @@ row's Sessions/Bounce/Duration/Pages-per-session and Entry/Exit/Referrers/Channe
 any background or custom event would silently un-bounce) and computes entry states over pageviews
 only, so a URL-less first event can't claim a session's first-touch attribution.
 
-Every panel maps onto the existing insights machinery (no new query engine, no new insight type):
+Every panel maps onto the insights machinery, with no new query engine. The session stat tiles
+alone have a type of their own, added later: one SESSION_STATS query answers all four, with the
+previous period's totals (see [Session stats](insights.md#session-stats)). The selected stat's
+chart keeps its single-metric TRENDS query:
 
 | Panel | Query | Serving path |
 |---|---|---|
 | Users / Pageviews (+timeseries) | trends `kind=page_view`, UNIQUE_USERS / TOTAL | event rollup `$__total__` |
-| Sessions / Bounce / Duration | session SESSIONS / BOUNCE_RATE / AVG_DURATION | raw `events` |
-| Pages/session | session **AVG_EVENTS_PER_SESSION** (new), scope `kind=page_view` | raw `events` |
+| Sessions / Pages/session / Bounce / Duration tiles | SESSION_STATS over SESSIONS, **AVG_EVENTS_PER_SESSION** (new), BOUNCE_RATE and AVG_DURATION, scope `kind=page_view`, with the previous period | raw `events`, in one scan or two |
+| The selected session stat's chart | session TRENDS of that metric, same scope | raw `events` |
 | Pages, Countries, Regions, Cities, Languages, Browsers, OS, Devices, Versions, Screens, UTM x5 | top K over the dimension | event rollup |
 | Entry / Exit pages | session ENTRY / EXIT, breakdown `$pathname` | raw `events` |
 | Referrers / Channels | session SESSIONS, breakdown `$referrerDomain` / `$channel` | raw `events` (first-touch; see [Channel semantics](#channel-semantics-session-grain-not-event-grain)) |
@@ -94,7 +97,7 @@ $screenSize  $utmTerm  $utmContent  $browserVersion  $osVersion
 `$browserVersion`/`$osVersion` are already promoted columns; they only join the dim list. Caveat,
 accepted: an unfiltered versions panel shows bare majors ("126") mixed across browsers; the
 sharper view (filter `$browser = Chrome`, then break down) goes raw anyway. MV insert amplification
-goes from 11 to 21 rows/event (EAV is linear per dim; post-merge storage is the sum of per-dim daily cardinality,
+goes from 11 to 21 rows/event (EAV is linear per dim; post-merge storage = sum of per-dim daily cardinality,
 dominated by `$pathname`, bounded by site page count).
 
 ### Session-rollup dimensions (migration 010): 11 to 16
@@ -112,7 +115,7 @@ first-touch acquisition panels run on raw `events`, where these are ordinary pro
 
 - `$url`, `$referrer` as **event-rollup** dims: high cardinality, superseded by
   `$pathname`/`$referrerDomain`. Both stay promoted for fast raw-path drill-downs.
-- `$pageTitle` as a rollup dim: high-cardinality free text (at most 1024 chars); the Pages panel keys on
+- `$pageTitle` as a rollup dim: high-cardinality free text (up to 1024 chars); the Pages panel keys on
   pathname. Promotion alone makes occasional title breakdowns fast on the raw path.
 - Numeric `$screenWidth`/`$screenHeight` columns: the map + numeric filter projection already
   works; `$screenSize` is the display dimension.
@@ -302,7 +305,7 @@ a different pattern because each has a different merge hazard:
    rule; see the taxonomy section). The mutation is **not** merely an approximation where it can be exact:
    `TestIntegrationWebAnalytics/mutation_008_matches_attribution_derive` runs the
    migration file's own statement over a pre-008-style corpus (twice, pinning the idempotency guards) and
-   asserts byte-equality with `attribution.Derive`, including `path('')` as `'/'`,
+   asserts byte-equality with `attribution.Derive`, including `path('')` giving `'/'`,
    `lower(domain())`, `+`-as-space query decoding, and the locale re-caser. Every assignment is
    guarded `if(col != '', col, <derived>)`, making the mutation **idempotent** and safe to re-run.
    The map residue is deliberately left in place: `PropertyExpr` reads columns for promoted keys,
@@ -317,7 +320,7 @@ a different pattern because each has a different merge hazard:
    rewrite (see the deploy runbook). Followed by a **delta backfill INSERT restricted
    to the new `dim_name`s**: new EAV key rows are disjoint from every existing row, so there is
    no merge hazard and existing dims must NOT be re-inserted (a full-list backfill would double
-   `cnt` for the old dims). The sub-second MODIFY-then-INSERT overlap can double-count new-dim `cnt`
+   `cnt` for the old dims). The sub-second overlap of MODIFY and INSERT can double-count new-dim `cnt`
    only (`uniq_state` is idempotent): same accepted class as the documented redelivery
    over-count, noted in-file like migration 006 does; a cutoff cannot fully close it (an insert in
    flight during MODIFY is ambiguous either way).
@@ -329,8 +332,8 @@ a different pattern because each has a different merge hazard:
    untouched and bounce/duration cannot double. This is the one backfill that is silently
    catastrophic if done naively (re-inserting `countState()` doubles every session's event count);
    an integration test pinned the merge-identity behavior until migration 014 dropped the rollup.
-   The argMin/argMax states themselves are idempotent under duplicate merge, so the MODIFY-then-INSERT
-   overlap is harmless here.
+   The argMin/argMax states themselves are idempotent under duplicate merge, so the overlap of MODIFY
+   and INSERT is harmless here.
 
 **What needs no backfill:** the existing 10 event dims and 11 session dims (untouched), the
 `property_keys` discovery tables, and profiles/aliases. Erasure needs no changes: the event rollup
@@ -362,7 +365,7 @@ finds no rows, and renders flat zero: a breakdown that works today on the raw pa
 strictly worse than the window it tries to avoid.
 
 **Accepted cost, and its repair.** 009/010's MVs go live during PreSync; the rollout then takes
-about 30 to 90s (`maxSurge: 100%`, `maxUnavailable: 0`, `terminationGracePeriodSeconds: 30`), and old pods
+~30 to 90s (`maxSurge: 100%`, `maxUnavailable: 0`, `terminationGracePeriodSeconds: 30`), and old pods
 keep ingesting throughout with no `enrichAttribution`. Those events land `''` in the new columns
 *and* the live MV writes them `dim_value=''` rollup rows. Re-deriving `events` afterwards does not
 fix the rollup (an MV fires only on INSERT), so the blank rows are permanent unless rebuilt.
@@ -414,7 +417,7 @@ scope. See [`insights.md`](insights.md) (Property discovery).
 
 - **Contract pins, repointed at the latest MV definition:** `TestMaterializedDimsMatchMigration`
   and `TestMigration012PromotedDimExprsMatch` parse **012's** Up section, the migration that
-  currently defines the MV. 011 and 012 restate the MODIFY QUERY block only (the full 21-tuple, matching
+  currently defines the MV. 011 and 012 restate the MODIFY QUERY block only (full 21-tuple:
   `materializedDims`+`$__total__`) and carry **no backfill**, which the tests assert by
   requiring exactly one `ARRAY JOIN` block; 009's two-block shape (MODIFY QUERY plus a delta
   backfill of `eventRollupDims009` exactly) is pinned by `TestMigration009Frozen`, and 011 by
@@ -422,7 +425,7 @@ scope. See [`insights.md`](insights.md) (Property discovery).
   `TestMigration006Frozen` pins the shipped migration to its historical content (guards against
   editing it). The `auto_properties['$` ban applies to the event-rollup blocks only; 008's
   mutation legitimately reads the map (historical rows were never split).
-- **Mutation and Derive parity:** `TestIntegrationWebAnalytics/mutation_008_matches_attribution_derive`
+- **Mutation/Derive parity:** `TestIntegrationWebAnalytics/mutation_008_matches_attribution_derive`
   inserts a pre-008-style corpus (map-resident keys, empty new columns), executes the migration
   file's OWN mutation statement twice (idempotency), and asserts exact equality with `attribution.Derive` on
   every derived column: the mutation's output becomes permanent rollup history via the 009/010

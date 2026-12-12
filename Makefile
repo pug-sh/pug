@@ -133,7 +133,7 @@ test:
 
 .PHONY: cover
 cover:
-	go test $(TEST_PKGS) -race -count=1 -covermode=atomic -coverpkg=./... -coverprofile=coverage.out
+	go test $(TEST_PKGS) -race -count=1 -shuffle=on -covermode=atomic -coverpkg=./... -coverprofile=coverage.out
 
 .PHONY: psql
 psql:

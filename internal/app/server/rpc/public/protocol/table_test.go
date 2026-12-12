@@ -134,10 +134,15 @@ func TestAnswerUnmountedNamesEveryFix(t *testing.T) {
 	}
 }
 
-// Only a server says disabled, by its configuration; make rpc never writes it,
-// so a table that holds it was edited by hand.
+// make rpc writes only served, deprecated and removed. Disabled is a server's
+// to say, by its configuration, and a table holding it, unspecified, or a
+// status this binary has no name for was edited by hand.
 func TestAnswerRefusesTableStatus(t *testing.T) {
-	for _, status := range []protocolv1.PackageStatus{protocolv1.PackageStatus_PACKAGE_STATUS_DISABLED, protocolv1.PackageStatus_PACKAGE_STATUS_UNSPECIFIED} {
+	for _, status := range []protocolv1.PackageStatus{
+		protocolv1.PackageStatus_PACKAGE_STATUS_DISABLED,
+		protocolv1.PackageStatus_PACKAGE_STATUS_UNSPECIFIED,
+		protocolv1.PackageStatus(9),
+	} {
 		table, mounted, _ := fixture(t)
 		table = append(table, protocolv1.TableEntry_builder{Name: proto.String("sdk.x.v1"), Minor: proto.Int32(1), Status: status.Enum()}.Build())
 		if _, err := Answer(table, mounted, ""); err == nil || !strings.Contains(err.Error(), "sdk.x.v1") {

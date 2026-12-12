@@ -600,6 +600,7 @@ func (f *sessionFactory) botSession(anchor, end time.Time) []event {
 		"$latitude":  round5(geo.latitude),
 		"$longitude": round5(geo.longitude),
 	}
+	props["$lib"], props["$sdkVersion"] = sdkLibs["web"], sdkVersions["web"]
 	if bp.browser != "" {
 		props["$browser"] = bp.browser
 	}

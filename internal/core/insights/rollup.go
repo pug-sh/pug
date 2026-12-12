@@ -665,10 +665,9 @@ func canUseTopKRollup(spec *insightsv1.InsightQuerySpec) bool {
 }
 
 // buildTopKFromRollup builds the top-K query against the dimensional rollup,
-// preserving the raw shape's contract exactly: top_vals CTE with the same
-// DESC/value-ASC tie-break, $others re-aggregation, is_others flag, and row
-// ordering. Two passes over the rollup are fine: it is pre-aggregated and
-// tiny relative to events. Caller must have checked canUseTopKRollup.
+// keeping the raw shape's tie-break, $others, is_others and row order. It ranks
+// in a top_vals CTE and aggregates again, which is cheap over the
+// pre-aggregated rollup. Caller must have checked canUseTopKRollup.
 //
 // WithSpillThreshold is deliberately omitted here (unlike the raw
 // BuildTopKQuery): the rollup's GROUP BY cardinality is bounded by the
