@@ -17,6 +17,53 @@ func TestPropertyExpr(t *testing.T) {
 	}
 }
 
+// TestPropertyExprCopiedColumns pins the keys that read a column migration 020
+// copies them into, and the near misses that keep reading their maps: custom
+// keys spelled screen_name or appVersion, and the auto key $screenName.
+func TestPropertyExprCopiedColumns(t *testing.T) {
+	tests := []struct{ name, alias, want string }{
+		{"screenName", "", "screen_name"},
+		{"screenName", "e", "e.screen_name"},
+		{"$appVersion", "", "app_version"},
+		{"$appVersion", "e", "e.app_version"},
+		{"screen_name", "", "ifNull(CAST(custom_properties['screen_name'] AS Nullable(String)), '')"},
+		{"appVersion", "", "ifNull(CAST(custom_properties['appVersion'] AS Nullable(String)), '')"},
+		{"$screenName", "", "coalesce(nullIf(CAST(auto_properties['$screenName'] AS Nullable(String)), ''), '')"},
+		{"$screenName", "e", "coalesce(nullIf(CAST(e.auto_properties['$screenName'] AS Nullable(String)), ''), '')"},
+	}
+	for _, tt := range tests {
+		if got := clickhouse.PropertyExprAliased(tt.name, tt.alias); got != tt.want {
+			t.Errorf("PropertyExprAliased(%q, %q) = %q, want %q", tt.name, tt.alias, got, tt.want)
+		}
+	}
+	if got := clickhouse.PropertyExpr("screenName"); got != "screen_name" {
+		t.Errorf("PropertyExpr(screenName) = %q, want screen_name", got)
+	}
+}
+
+// TestPropertyCondition_GTE_CopiedColumn pins a numeric operator on a copied
+// key to the column's text parsed as a number, which reads the same as the
+// map's typed slots on every row (TestIntegrationCopiedColumnsReadAsTheirMaps).
+func TestPropertyCondition_GTE_CopiedColumn(t *testing.T) {
+	for key, want := range map[string]string{
+		"screenName":  "toFloat64OrNull(screen_name) >= ?",
+		"$appVersion": "toFloat64OrNull(app_version) >= ?",
+	} {
+		f := commonv1.PropertyFilter_builder{
+			Property: proto.String(key),
+			Operator: commonv1.FilterOperator_FILTER_OPERATOR_GTE.Enum(),
+			Value:    proto.String("2"),
+		}.Build()
+		cond, err := clickhouse.PropertyCondition(f, "proj1")
+		if err != nil {
+			t.Fatalf("PropertyCondition(%s): %v", key, err)
+		}
+		if cond.SQL() != want {
+			t.Errorf("PropertyCondition(%s >= 2) = %s, want %s", key, cond.SQL(), want)
+		}
+	}
+}
+
 // TestProfilePropertyExpr covers the characters that force backtick quoting:
 // the $ auto-property prefix, dashes (CH would parse subtraction), and dots
 // (split into nested subcolumn segments).

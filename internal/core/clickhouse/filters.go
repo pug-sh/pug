@@ -60,7 +60,20 @@ func PropertyExprAliased(name, alias string) string {
 	return propertyExpr(name, alias)
 }
 
+// propertyExpr reads a key with a copied column (copiedPropertyColumns) from
+// that column, whose value is the map read's, and any other key from where
+// ingest stores it (mapPropertyExpr).
 func propertyExpr(name, alias string) string {
+	if col, ok := copiedPropertyColumns[name]; ok {
+		return tablePrefix(alias) + col
+	}
+	return mapPropertyExpr(name, alias)
+}
+
+// mapPropertyExpr is propertyExpr without the copied columns: a $ key from its
+// promoted column or the auto_properties map, any other key from
+// custom_properties. Each copied column is MATERIALIZED with exactly this read.
+func mapPropertyExpr(name, alias string) string {
 	if strings.HasPrefix(name, "$") {
 		return AutoPropertyProjectionFor(name, alias).StringSQL
 	}
@@ -73,6 +86,16 @@ func propertyExpr(name, alias string) string {
 // gives: the Float64 or Int64 Variant slot when the value is a number, else
 // its string form re-parsed.
 func propertyNumericExpr(name, alias string) string {
+	if col, ok := copiedPropertyColumns[name]; ok {
+		// The column's text parsed as a number reads the same as the map's
+		// typed slots on every row: CAST writes a number's shortest exact form.
+		return "toFloat64OrNull(" + tablePrefix(alias) + col + ")"
+	}
+	return mapPropertyNumericExpr(name, alias)
+}
+
+// mapPropertyNumericExpr is propertyNumericExpr without the copied columns.
+func mapPropertyNumericExpr(name, alias string) string {
 	if proj := AutoPropertyProjectionFor(name, alias); proj.NumericSQL != "" {
 		return proj.NumericSQL
 	}
