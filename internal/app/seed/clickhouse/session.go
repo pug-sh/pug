@@ -128,6 +128,7 @@ func buildSessionProps(u *userProfile, prof deviceProfile, sessionStart time.Tim
 		"$platform":   prof.platform,
 		"$os":         prof.os,
 		"$locale":     u.geo.locale,
+		"$lib":        sdkLibs[prof.platform],
 		"$sdkVersion": sdkVersions[prof.platform],
 		"$bot_score":  70 + rand.IntN(30), // humans score high
 	}

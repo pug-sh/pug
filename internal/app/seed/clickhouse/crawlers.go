@@ -197,6 +197,8 @@ func crawlerRequestProps(agent crawler.Agent, verdict crawlerips.Verdict, rawURL
 		autoprop.PropBotReason:       agent.Name,
 		autoprop.PropCrawlerCategory: string(agent.Category),
 		autoprop.PropCrawlerVerified: string(verdict),
+		autoprop.PropLib:             "sdk-crawlers",
+		autoprop.PropSDKVersion:      "0.1.4",
 	}
 	if derived.Pathname != "" {
 		props[attribution.PropPathname] = derived.Pathname

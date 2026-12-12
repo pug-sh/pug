@@ -22,6 +22,7 @@ import (
 	pogrpc "github.com/pug-sh/pug/internal/app/server/rpc"
 	protocolv1 "github.com/pug-sh/pug/internal/gen/proto/public/protocol/v1"
 	"github.com/pug-sh/pug/internal/gen/proto/public/protocol/v1/protocolv1connect"
+	"github.com/pug-sh/pug/internal/sdkname"
 )
 
 func TestJudge(t *testing.T) {
@@ -50,7 +51,7 @@ func TestJudge(t *testing.T) {
 // The counter's sdk attribute takes only the SDKs pug publishes, so a caller
 // can't mint metric series with made-up names.
 func TestSDKLabel(t *testing.T) {
-	for _, sdk := range []string{"sdk-go", "sdk-node", "sdk-ruby", "sdk-rust", "sdk-browser", "sdk-crawlers", "sdk-android", "sdk-ios", "sdk-flutter", "sdk-react-native"} {
+	for _, sdk := range sdkname.Names() {
 		if got := sdkLabel(sdk); got != sdk {
 			t.Errorf("sdkLabel(%q) = %q, want itself", sdk, got)
 		}
