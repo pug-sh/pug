@@ -14,6 +14,7 @@ import (
 	profilesv1mcp "github.com/pug-sh/pug/internal/gen/proto/shared/profiles/v1/profilesv1mcp"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/projects/v1/sharedprojectsv1mcp"
 	mcpruntime "github.com/redpanda-data/protoc-gen-go-mcp/pkg/runtime"
+	"google.golang.org/protobuf/reflect/protoreflect"
 )
 
 // toolDisposition is what happens to one generated tool: it is either exposed
@@ -110,17 +111,19 @@ type toolServer interface {
 }
 
 // renamer registers each generated tool on the go-sdk server under its curated
-// name, title and annotations, rejecting anything the policy does not sanction.
+// name, title and annotations, with the arguments protovalidate requires marked
+// required, rejecting anything the policy does not sanction.
 // It implements mcpruntime.MCPServer so the generated ForwardToConnect*
 // functions register through it transparently.
 //
 // It is not safe for concurrent use and is not meant to outlive one registration
 // pass; registerRenamed owns its whole lifetime, so neither is reachable.
 type renamer struct {
-	inner   toolServer
-	seen    map[string]bool   // generated name -> registered
-	claimed map[string]string // curated name -> the generated name that claimed it
-	errs    []error
+	inner    toolServer
+	requests map[string]protoreflect.MessageDescriptor // generated name -> request message
+	seen     map[string]bool                           // generated name -> registered
+	claimed  map[string]string                         // curated name -> the generated name that claimed it
+	errs     []error
 }
 
 // registerRenamed runs register against a rename-wrapping MCPServer and returns
@@ -130,9 +133,10 @@ type renamer struct {
 // registering) and boot a green server with a hole in its tool surface.
 func registerRenamed(inner toolServer, register func(mcpruntime.MCPServer)) error {
 	r := &renamer{
-		inner:   inner,
-		seen:    make(map[string]bool),
-		claimed: make(map[string]string),
+		inner:    inner,
+		requests: requestMessages(),
+		seen:     make(map[string]bool),
+		claimed:  make(map[string]string),
 	}
 	register(r)
 
@@ -159,6 +163,17 @@ func (r *renamer) AddTool(tool mcpruntime.Tool, handler mcpruntime.ToolHandler) 
 			"mcp: curated name %q is claimed by both %q and %q", d.curated, prev, tool.Name))
 		return
 	}
+	request, ok := r.requests[tool.Name]
+	if !ok {
+		r.errs = append(r.errs, fmt.Errorf("mcp: generated tool %q names no RPC method", tool.Name))
+		return
+	}
+	input, err := requireValidated(tool.RawInputSchema, request)
+	if err != nil {
+		r.errs = append(r.errs, fmt.Errorf("mcp: input schema of %q: %w", tool.Name, err))
+		return
+	}
+	tool.RawInputSchema = input
 
 	r.claimed[d.curated] = tool.Name
 	r.seen[tool.Name] = true

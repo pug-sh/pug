@@ -109,9 +109,11 @@ func newHandler(loopback http.Handler) (http.Handler, error) {
 
 // projectArg is the argument every tool but list_projects takes. The loopback sends
 // it on as x-project-id, where auth checks the credential reads that project.
+// Required though a key names its own project: a token call without it fails.
 var projectArg = mcpruntime.ExtraProperty{
 	Name:        "project_id",
 	Description: "The id of the project, from list_projects.",
+	Required:    true,
 	ContextKey:  projectIDKey{},
 }
 
