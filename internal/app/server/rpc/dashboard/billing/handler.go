@@ -53,8 +53,8 @@ func (s *Server) GetBillingStatus(
 
 	orgID := req.Msg.GetOrgId()
 	// The stored row, for purchasable and the deal's product, whose id never reaches
-	// the wire. Read first: a deal's product can change only once its subscription is
-	// no longer live, so the live subscription read next is still on this product.
+	// the wire. Read first, so a cancellation and a product swap between the two
+	// reads cannot price the cancelled subscription's period at the new product.
 	rec, err := s.entitlements.StoredRecord(ctx, orgID)
 	if err != nil {
 		if errors.Is(err, entitlement.ErrOrgNotFound) {
