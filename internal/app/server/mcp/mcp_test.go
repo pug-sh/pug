@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
 	"connectrpc.com/authn"
 	"connectrpc.com/connect"
 	"connectrpc.com/otelconnect"
@@ -401,7 +402,7 @@ func TestE2E_GetProfileHappyPath(t *testing.T) {
 }
 
 // Every tool reads one project, so each takes project_id, except list_projects,
-// which names them. Optional, because a key already names its project.
+// which names them. Required, so a model never leaves it out of a token call.
 func TestE2E_ProjectScopedToolsTakeProjectID(t *testing.T) {
 	deps := newTestServer(t)
 	session, ctx := connectMCP(t, deps.server.URL+"/mcp", pogrpc.HeaderAPIKey, testPrivateKey)
@@ -423,11 +424,98 @@ func TestE2E_ProjectScopedToolsTakeProjectID(t *testing.T) {
 		if takes != (tl.Name != "list_projects") {
 			t.Errorf("tool %q takes project_id = %v, want %v", tl.Name, takes, !takes)
 		}
-		for _, name := range schema.Required {
-			if name == "project_id" {
-				t.Errorf("tool %q requires project_id, which a key may leave out", tl.Name)
+		if requires := slices.Contains(schema.Required, "project_id"); requires != takes {
+			t.Errorf("tool %q requires project_id = %v, want %v", tl.Name, requires, takes)
+		}
+	}
+}
+
+// A model reads every argument its schema leaves out of required as optional, so
+// each tool must list what protovalidate requires, and nothing else.
+func TestE2E_InputSchemasRequireValidatedFields(t *testing.T) {
+	deps := newTestServer(t)
+	session, ctx := connectMCP(t, deps.server.URL+"/mcp", pogrpc.HeaderAPIKey, testPrivateKey)
+
+	res, err := session.ListTools(ctx, nil)
+	if err != nil {
+		t.Fatalf("ListTools: %v", err)
+	}
+	generated := make(map[string]string)
+	for name, d := range toolPolicy {
+		generated[d.curated] = name
+	}
+	requests := requestMessages()
+
+	type object struct {
+		Properties map[string]json.RawMessage `json:"properties"`
+		Items      json.RawMessage            `json:"items"`
+		Required   []string                   `json:"required"`
+	}
+	read := func(raw []byte) object {
+		t.Helper()
+		var o object
+		if err := json.Unmarshal(raw, &o); err != nil {
+			t.Fatalf("unreadable schema %s: %v", raw, err)
+		}
+		return o
+	}
+	inputs := make(map[string]object)
+	for _, tl := range res.Tools {
+		raw, err := json.Marshal(tl.InputSchema)
+		if err != nil {
+			t.Fatalf("tool %q: %v", tl.Name, err)
+		}
+		request, ok := requests[generated[tl.Name]]
+		if !ok {
+			t.Fatalf("tool %q: no request message", tl.Name)
+		}
+
+		var want []string
+		for i := range request.Fields().Len() {
+			fd := request.Fields().Get(i)
+			if o := fd.ContainingOneof(); o != nil && !o.IsSynthetic() {
+				continue
+			}
+			if rules, _ := proto.GetExtension(fd.Options(), validate.E_Field).(*validate.FieldRules); rules.GetRequired() {
+				want = append(want, string(fd.Name()))
 			}
 		}
+		if tl.Name != "list_projects" {
+			want = append(want, "project_id")
+		}
+		got := read(raw).Required
+		slices.Sort(got)
+		slices.Sort(want)
+		if !slices.Equal(got, want) {
+			t.Errorf("tool %q requires %v, want %v", tl.Name, got, want)
+		}
+		inputs[tl.Name] = read(raw)
+	}
+
+	input := func(tool string) object {
+		t.Helper()
+		o, ok := inputs[tool]
+		if !ok {
+			t.Fatalf("no tool %q", tool)
+		}
+		return o
+	}
+	// The loop finds each request message as required.go does, so pin one by hand.
+	profile := input("get_profile").Required
+	slices.Sort(profile)
+	if !slices.Equal(profile, []string{"id", "project_id"}) {
+		t.Errorf("get_profile requires %v, want [id project_id]", profile)
+	}
+	query := input("query_insights").Properties
+	if spec := read(query["spec"]).Required; !slices.Contains(spec, "insight_type") {
+		t.Errorf("query_insights spec requires %v, want insight_type among them", spec)
+	}
+	if window := read(query["time_range"]).Required; !slices.Equal(window, []string{"from", "to"}) {
+		t.Errorf("query_insights time_range requires %v, want [from to]", window)
+	}
+	tile := read(read(input("upsert_dashboard").Properties["tiles"]).Items)
+	if spec := read(tile.Properties["spec"]).Required; !slices.Contains(spec, "insight_type") {
+		t.Errorf("upsert_dashboard tiles[].spec requires %v, want insight_type among them", spec)
 	}
 }
 
@@ -931,6 +1019,30 @@ func TestRenamerRejectsCuratedNameCollision(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "claimed by both") {
 		t.Errorf("error = %q, want it to report the collision", err.Error())
+	}
+}
+
+// A tool whose request message can't be found would ship with nothing marked
+// required, so it fails startup instead, as when the generator renames tools.
+func TestRenamerRejectsToolWithoutRequestMessage(t *testing.T) {
+	rec := &recordingServer{}
+	err := registerRenamed(rec, func(srv mcpruntime.MCPServer) {
+		r, ok := srv.(*renamer)
+		if !ok {
+			t.Fatalf("registerRenamed passed a %T, want *renamer", srv)
+		}
+		delete(r.requests, insightsv1mcp.InsightsService_QueryTool.Name)
+		srv.AddTool(insightsv1mcp.InsightsService_QueryTool, nil)
+	})
+
+	if err == nil {
+		t.Fatal("registerRenamed = nil, want an error for a tool with no request message")
+	}
+	if !strings.Contains(err.Error(), "names no RPC method") {
+		t.Errorf("error = %q, want it to name the missing method", err.Error())
+	}
+	if len(rec.names) != 0 {
+		t.Errorf("tool %v was forwarded to the inner server without its required arguments", rec.names)
 	}
 }
 
