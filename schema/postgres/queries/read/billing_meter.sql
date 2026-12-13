@@ -46,8 +46,8 @@ order by case when provider_sub_id = @provider_sub_id then window_end else summe
 limit 1;
 
 -- name: ListLiveCustomDealProducts :many
--- Reconcile's check that every live deal's product bills every tier of the plan
--- the deal is pinned to.
+-- Every live deal's product and the plan it is pinned to: reconcile checks the
+-- product bills every tier, and the meter pass reads its price.
 select s.org_id, e.provider_product_id::text as provider_product_id,
   e.base_plan_slug::text as base_plan_slug
 from billing_subscriptions s
@@ -57,3 +57,8 @@ where s.provider = @provider
   and s.plan_slug = 'custom'
   and e.provider_product_id is not null
 order by s.org_id;
+
+-- name: GetBillingProductPrice :one
+select fixed_fee_cents, tier_rates::text[] as tier_rates
+from billing_product_prices
+where provider_product_id = @provider_product_id;

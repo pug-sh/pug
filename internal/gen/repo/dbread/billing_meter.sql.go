@@ -58,6 +58,24 @@ func (q *Queries) GetBillingMeterPeriod(ctx context.Context, arg GetBillingMeter
 	return i, err
 }
 
+const getBillingProductPrice = `-- name: GetBillingProductPrice :one
+select fixed_fee_cents, tier_rates::text[] as tier_rates
+from billing_product_prices
+where provider_product_id = $1
+`
+
+type GetBillingProductPriceRow struct {
+	FixedFeeCents int64
+	TierRates     []string
+}
+
+func (q *Queries) GetBillingProductPrice(ctx context.Context, providerProductID string) (GetBillingProductPriceRow, error) {
+	row := q.db.QueryRow(ctx, getBillingProductPrice, providerProductID)
+	var i GetBillingProductPriceRow
+	err := row.Scan(&i.FixedFeeCents, &i.TierRates)
+	return i, err
+}
+
 const getPreviousBillingMeterPeriod = `-- name: GetPreviousBillingMeterPeriod :one
 select acked, allowance, carry_events, create_time, org_id, own_events, period_start, plan_slug, provider_customer_id, provider_sub_id, stated_at, summed_through, update_time, window_end, window_start from billing_meter_periods
 where org_id = $1 and period_start <> $2
@@ -182,8 +200,8 @@ type ListLiveCustomDealProductsRow struct {
 	BasePlanSlug      string
 }
 
-// Reconcile's check that every live deal's product bills every tier of the plan
-// the deal is pinned to.
+// Every live deal's product and the plan it is pinned to: reconcile checks the
+// product bills every tier, and the meter pass reads its price.
 func (q *Queries) ListLiveCustomDealProducts(ctx context.Context, provider string) ([]ListLiveCustomDealProductsRow, error) {
 	rows, err := q.db.Query(ctx, listLiveCustomDealProducts, provider)
 	if err != nil {

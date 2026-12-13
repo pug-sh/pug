@@ -23,6 +23,7 @@ var tableOwners = map[string]string{
 	"billing_webhook_deliveries":  "internal/core/billing/subscription",
 	"billing_checkout_sessions":   "internal/core/billing/subscription",
 	"billing_meter_periods":       "internal/core/billing/meter",
+	"billing_product_prices":      "internal/core/billing/meter",
 	"retention_state":             "internal/core/retention",
 }
 

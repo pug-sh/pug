@@ -141,6 +141,14 @@ type BillingMeterPeriod struct {
 	WindowStart        pgtype.Date
 }
 
+type BillingProductPrice struct {
+	CreateTime        pgtype.Timestamptz
+	FixedFeeCents     int64
+	ProviderProductID string
+	TierRates         []pgtype.Numeric
+	UpdateTime        pgtype.Timestamptz
+}
+
 type BillingSubscription struct {
 	CreateTime         pgtype.Timestamptz
 	Currency           string

@@ -77,7 +77,7 @@ Four properties everything below preserves.
 | Billing tenant | **Org** | Orgs already own projects, members and the admin boundary, and `usage_periods` already sums per org. One entitlement per org, allowance spanning all its projects. |
 | Plan catalog | **Go, not rows** | A plan is (slug, name, free allowance, tier boundaries, retention), static product config with revenue consequences: its tiers must match the meters on its provider product, so it belongs in review and deploy, not in a table an operator edits at 2am. It also means no seed step and no catalog row a signup could depend on. Provider product ids map to slugs in per-deployment config ([`payments.md`](payments.md) section 16). |
 | Repricing a plan | **Never in place: mint a new slug** (section 4.2) | A Go catalog has no plan versions, so editing a sold plan's numbers re-splits every existing subscription on it, retroactively, on deploy. A commercial change disguised as a one-line edit is the most dangerous thing this design could allow. |
-| Money amounts | **None in pug** ([`payments.md`](payments.md) section 4) | Every rate (the plan's and a deal's) lives on the provider's product, the only thing that can charge it. A copy in pug would be a second authority that goes stale the first time a product is repriced. An operator may still write an agreed amount into `note`, which is prose no query reads as a number. |
+| Money amounts | **None written by a person** ([`payments.md`](payments.md) section 4) | Every rate (the plan's and a deal's) lives on the provider's product, the only thing that can charge it, and no person types one into pug. The meter pass keeps a read-back copy of each product's price only to price a subscriber's bill so far ([`payments.md`](payments.md) section 4.2). It matches what a subscriber pays only while nobody edits a product someone holds: the provider never reprices an existing subscription. An operator may still write an agreed amount into `note`, which is prose no query reads as a number. |
 | Entitlement changes | **Append-only history** (section 5.1) | Invariant 4. |
 | Negotiated deals | **A provider product, a pinned base plan and overrides on the org's own row** (section 4.1) | A deal's price is its product, which is made against one plan's tiers. What pug keeps is that plan, pinned so a reprice cannot move it, and the deal's allowance, retention, name and term, as nullable columns on the org's own row. |
 | Entitlement state | **Derived, never stored** | A `status` column is a second source of truth that can disagree with the rows beside it, and keeping it honest costs a worker. |
@@ -128,7 +128,8 @@ change in place (section 4.2).
   its allowance. `NewService` fails on a malformed catalog rather than a request
   panicking on one.
 - **The marketing site's pricing page is a second copy of the tiers**, and of the
-  rates, which live only in the provider. Nothing enforces that they agree.
+  rates, which live in the provider; pug reads them back only to price a
+  subscriber's bill. Nothing enforces that the page agrees.
 - **An absent allowance is not a plan.** It is what billing switched off, or a
   subscription or a deal's pin naming a slug the catalog lost, means on the wire
   (section 7); every catalog plan has a finite one.
@@ -175,11 +176,12 @@ The allowance is optional; a deal that charges from the first event sets
 the override would fall back to the base plan's allowance, the opposite of what it
 reads as.
 
-**The deal's money is deliberately absent from pug.** pug stores what is free and
+**No person writes a deal's money into pug.** pug stores what is free and
 how the rest splits; the provider, the only system that can charge, holds the
-rates ([`payments.md`](payments.md) section 4). An agreed amount goes in `note` if an
-operator wants it written down, which is honest about being a record rather than
-a source of truth.
+rates ([`payments.md`](payments.md) section 4). The meter pass only reads a live
+deal's back, to price its bill so far (payments.md section 4.2). An agreed amount
+goes in `note` if an operator wants it written down, which is honest about being
+a record rather than a source of truth.
 
 **A comp is an override on `free`, not a grant of a plan:**
 `pug billing set --plan free --events 5000000 --until 2027-01-01` gives a larger
@@ -206,7 +208,10 @@ catalog has to buy it back with a rule:
 > holds it.** Repricing mints a new slug (`usage-2027-01`) with its own provider
 > product, and marks the old one `Retired: true`. New rates alone are a new product
 > under a new slug too. Nothing is deleted from the catalog while anything can
-> still hold it.
+> still hold it. Nor is the price of a product anyone holds, a deal's included,
+> edited at the provider: the provider keeps charging each existing subscription
+> the price it was created with, while the bill so far would show the edited one
+> ([`payments.md`](payments.md) section 4.2).
 
 Retention most of all: moving a boundary changes what a customer pays for events
 they have not sent yet, while cutting its retention is a promise to delete what
@@ -628,8 +633,9 @@ slice; payments added four more RPCs, see payments.md section 12.
 
 The plan fields are the **resolved** ones, with overrides already applied (section 4.1), so
 a client never reconstructs a deal from a base plan plus patches. `note` and the
-history never cross the wire; both are operator data. No price crosses it either:
-every rate lives on the provider's product.
+history never cross the wire; both are operator data. No plan price crosses it
+either: every rate lives on the provider's product. A subscriber's bill so far does,
+priced at the copy the meter pass reads back ([`payments.md`](payments.md) section 4.2).
 
 - **No consumption number.** The client makes two calls:
   `UsageService.GetUsage` for X, `GetBillingStatus` for Y. Folding usage into
@@ -664,7 +670,9 @@ every rate lives on the provider's product.
   last tier rather than a 0 a client would read as a bound), with
   `tier_usage_as_of`. A running figure, not an invoice. Absent until the period's
   first statement, and for a period split by a plan the catalog no longer knows
-  ([`payments.md`](payments.md) section 4.2).
+  ([`payments.md`](payments.md) section 4.2). The bill so far came later: each tier's
+  `amount_cents`, the `fixed_fee_cents` and the `current_period_amount_cents`, absent
+  wherever pug cannot price it.
 - **No `ListPlans`** in this slice: a price list whose buy button does not exist
   yet is a dialog that can only disappoint. It arrived with checkout; see
   payments.md section 12.

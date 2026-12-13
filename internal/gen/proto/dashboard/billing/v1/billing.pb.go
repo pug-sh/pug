@@ -378,13 +378,15 @@ func (b0 Plan_builder) Build() *Plan {
 }
 
 // TierUsage is one tier of the current billing period as last stated to the
-// provider: a running count, never a price. The provider bills each tier the most
-// it was told by the period's end, so a later statement can still raise it.
+// provider: a running count, and what it costs where pug has read the rates. The
+// provider bills each tier the most it was told by the period's end, so a later
+// statement can still raise it.
 type TierUsage struct {
 	state                  protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_UpToEvents  *wrapperspb.Int64Value `protobuf:"bytes,1,opt,name=up_to_events,json=upToEvents"`
 	xxx_hidden_Events      int64                  `protobuf:"varint,2,opt,name=events"`
 	xxx_hidden_FromEvents  int64                  `protobuf:"varint,3,opt,name=from_events,json=fromEvents"`
+	xxx_hidden_AmountCents *wrapperspb.Int64Value `protobuf:"bytes,4,opt,name=amount_cents,json=amountCents"`
 	XXX_raceDetectHookData protoimpl.RaceDetectHookData
 	XXX_presence           [1]uint32
 	unknownFields          protoimpl.UnknownFields
@@ -437,18 +439,29 @@ func (x *TierUsage) GetFromEvents() int64 {
 	return 0
 }
 
+func (x *TierUsage) GetAmountCents() *wrapperspb.Int64Value {
+	if x != nil {
+		return x.xxx_hidden_AmountCents
+	}
+	return nil
+}
+
 func (x *TierUsage) SetUpToEvents(v *wrapperspb.Int64Value) {
 	x.xxx_hidden_UpToEvents = v
 }
 
 func (x *TierUsage) SetEvents(v int64) {
 	x.xxx_hidden_Events = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 3)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
 }
 
 func (x *TierUsage) SetFromEvents(v int64) {
 	x.xxx_hidden_FromEvents = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 3)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+}
+
+func (x *TierUsage) SetAmountCents(v *wrapperspb.Int64Value) {
+	x.xxx_hidden_AmountCents = v
 }
 
 func (x *TierUsage) HasUpToEvents() bool {
@@ -472,6 +485,13 @@ func (x *TierUsage) HasFromEvents() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
 }
 
+func (x *TierUsage) HasAmountCents() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_AmountCents != nil
+}
+
 func (x *TierUsage) ClearUpToEvents() {
 	x.xxx_hidden_UpToEvents = nil
 }
@@ -484,6 +504,10 @@ func (x *TierUsage) ClearEvents() {
 func (x *TierUsage) ClearFromEvents() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
 	x.xxx_hidden_FromEvents = 0
+}
+
+func (x *TierUsage) ClearAmountCents() {
+	x.xxx_hidden_AmountCents = nil
 }
 
 type TierUsage_builder struct {
@@ -499,6 +523,10 @@ type TierUsage_builder struct {
 	// allowance can differ from included_events, which is today's. A tier whose
 	// from_events reaches its up_to_events holds nothing: the allowance covers it.
 	FromEvents *int64
+	// This tier's events at the rate on the subscription's product, in US cents
+	// before tax, rounded to the cent. ABSENT exactly when current_period_amount_cents
+	// is.
+	AmountCents *wrapperspb.Int64Value
 }
 
 func (b0 TierUsage_builder) Build() *TierUsage {
@@ -507,38 +535,41 @@ func (b0 TierUsage_builder) Build() *TierUsage {
 	_, _ = b, x
 	x.xxx_hidden_UpToEvents = b.UpToEvents
 	if b.Events != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 3)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
 		x.xxx_hidden_Events = *b.Events
 	}
 	if b.FromEvents != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 3)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
 		x.xxx_hidden_FromEvents = *b.FromEvents
 	}
+	x.xxx_hidden_AmountCents = b.AmountCents
 	return m0
 }
 
 type GetBillingStatusResponse struct {
-	state                         protoimpl.MessageState `protogen:"opaque.v1"`
-	xxx_hidden_BillingEnabled     bool                   `protobuf:"varint,1,opt,name=billing_enabled,json=billingEnabled"`
-	xxx_hidden_Plan               *Plan                  `protobuf:"bytes,2,opt,name=plan"`
-	xxx_hidden_Status             BillingStatus          `protobuf:"varint,3,opt,name=status,enum=dashboard.billing.v1.BillingStatus"`
-	xxx_hidden_IncludedEvents     *wrapperspb.Int64Value `protobuf:"bytes,4,opt,name=included_events,json=includedEvents"`
-	xxx_hidden_ContractEndsAt     *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=contract_ends_at,json=contractEndsAt"`
-	xxx_hidden_PeriodStart        *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=period_start,json=periodStart"`
-	xxx_hidden_PeriodEnd          *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=period_end,json=periodEnd"`
-	xxx_hidden_SubscriptionStatus SubscriptionStatus     `protobuf:"varint,9,opt,name=subscription_status,json=subscriptionStatus,enum=dashboard.billing.v1.SubscriptionStatus"`
-	xxx_hidden_CurrentPeriodEnd   *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=current_period_end,json=currentPeriodEnd"`
-	xxx_hidden_CurrentPeriodStart *timestamppb.Timestamp `protobuf:"bytes,17,opt,name=current_period_start,json=currentPeriodStart"`
-	xxx_hidden_GracePeriodEndsAt  *timestamppb.Timestamp `protobuf:"bytes,16,opt,name=grace_period_ends_at,json=gracePeriodEndsAt"`
-	xxx_hidden_Purchasable        bool                   `protobuf:"varint,11,opt,name=purchasable"`
-	xxx_hidden_RetentionDays      *wrapperspb.Int64Value `protobuf:"bytes,13,opt,name=retention_days,json=retentionDays"`
-	xxx_hidden_Manageable         bool                   `protobuf:"varint,12,opt,name=manageable"`
-	xxx_hidden_TierUsage          *[]*TierUsage          `protobuf:"bytes,14,rep,name=tier_usage,json=tierUsage"`
-	xxx_hidden_TierUsageAsOf      *timestamppb.Timestamp `protobuf:"bytes,15,opt,name=tier_usage_as_of,json=tierUsageAsOf"`
-	XXX_raceDetectHookData        protoimpl.RaceDetectHookData
-	XXX_presence                  [1]uint32
-	unknownFields                 protoimpl.UnknownFields
-	sizeCache                     protoimpl.SizeCache
+	state                               protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_BillingEnabled           bool                   `protobuf:"varint,1,opt,name=billing_enabled,json=billingEnabled"`
+	xxx_hidden_Plan                     *Plan                  `protobuf:"bytes,2,opt,name=plan"`
+	xxx_hidden_Status                   BillingStatus          `protobuf:"varint,3,opt,name=status,enum=dashboard.billing.v1.BillingStatus"`
+	xxx_hidden_IncludedEvents           *wrapperspb.Int64Value `protobuf:"bytes,4,opt,name=included_events,json=includedEvents"`
+	xxx_hidden_ContractEndsAt           *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=contract_ends_at,json=contractEndsAt"`
+	xxx_hidden_PeriodStart              *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=period_start,json=periodStart"`
+	xxx_hidden_PeriodEnd                *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=period_end,json=periodEnd"`
+	xxx_hidden_SubscriptionStatus       SubscriptionStatus     `protobuf:"varint,9,opt,name=subscription_status,json=subscriptionStatus,enum=dashboard.billing.v1.SubscriptionStatus"`
+	xxx_hidden_CurrentPeriodEnd         *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=current_period_end,json=currentPeriodEnd"`
+	xxx_hidden_CurrentPeriodStart       *timestamppb.Timestamp `protobuf:"bytes,17,opt,name=current_period_start,json=currentPeriodStart"`
+	xxx_hidden_GracePeriodEndsAt        *timestamppb.Timestamp `protobuf:"bytes,16,opt,name=grace_period_ends_at,json=gracePeriodEndsAt"`
+	xxx_hidden_Purchasable              bool                   `protobuf:"varint,11,opt,name=purchasable"`
+	xxx_hidden_RetentionDays            *wrapperspb.Int64Value `protobuf:"bytes,13,opt,name=retention_days,json=retentionDays"`
+	xxx_hidden_Manageable               bool                   `protobuf:"varint,12,opt,name=manageable"`
+	xxx_hidden_TierUsage                *[]*TierUsage          `protobuf:"bytes,14,rep,name=tier_usage,json=tierUsage"`
+	xxx_hidden_TierUsageAsOf            *timestamppb.Timestamp `protobuf:"bytes,15,opt,name=tier_usage_as_of,json=tierUsageAsOf"`
+	xxx_hidden_FixedFeeCents            *wrapperspb.Int64Value `protobuf:"bytes,18,opt,name=fixed_fee_cents,json=fixedFeeCents"`
+	xxx_hidden_CurrentPeriodAmountCents *wrapperspb.Int64Value `protobuf:"bytes,19,opt,name=current_period_amount_cents,json=currentPeriodAmountCents"`
+	XXX_raceDetectHookData              protoimpl.RaceDetectHookData
+	XXX_presence                        [1]uint32
+	unknownFields                       protoimpl.UnknownFields
+	sizeCache                           protoimpl.SizeCache
 }
 
 func (x *GetBillingStatusResponse) Reset() {
@@ -684,9 +715,23 @@ func (x *GetBillingStatusResponse) GetTierUsageAsOf() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *GetBillingStatusResponse) GetFixedFeeCents() *wrapperspb.Int64Value {
+	if x != nil {
+		return x.xxx_hidden_FixedFeeCents
+	}
+	return nil
+}
+
+func (x *GetBillingStatusResponse) GetCurrentPeriodAmountCents() *wrapperspb.Int64Value {
+	if x != nil {
+		return x.xxx_hidden_CurrentPeriodAmountCents
+	}
+	return nil
+}
+
 func (x *GetBillingStatusResponse) SetBillingEnabled(v bool) {
 	x.xxx_hidden_BillingEnabled = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 16)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 18)
 }
 
 func (x *GetBillingStatusResponse) SetPlan(v *Plan) {
@@ -695,7 +740,7 @@ func (x *GetBillingStatusResponse) SetPlan(v *Plan) {
 
 func (x *GetBillingStatusResponse) SetStatus(v BillingStatus) {
 	x.xxx_hidden_Status = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 16)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 18)
 }
 
 func (x *GetBillingStatusResponse) SetIncludedEvents(v *wrapperspb.Int64Value) {
@@ -716,7 +761,7 @@ func (x *GetBillingStatusResponse) SetPeriodEnd(v *timestamppb.Timestamp) {
 
 func (x *GetBillingStatusResponse) SetSubscriptionStatus(v SubscriptionStatus) {
 	x.xxx_hidden_SubscriptionStatus = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 7, 16)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 7, 18)
 }
 
 func (x *GetBillingStatusResponse) SetCurrentPeriodEnd(v *timestamppb.Timestamp) {
@@ -733,7 +778,7 @@ func (x *GetBillingStatusResponse) SetGracePeriodEndsAt(v *timestamppb.Timestamp
 
 func (x *GetBillingStatusResponse) SetPurchasable(v bool) {
 	x.xxx_hidden_Purchasable = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 11, 16)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 11, 18)
 }
 
 func (x *GetBillingStatusResponse) SetRetentionDays(v *wrapperspb.Int64Value) {
@@ -742,7 +787,7 @@ func (x *GetBillingStatusResponse) SetRetentionDays(v *wrapperspb.Int64Value) {
 
 func (x *GetBillingStatusResponse) SetManageable(v bool) {
 	x.xxx_hidden_Manageable = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 13, 16)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 13, 18)
 }
 
 func (x *GetBillingStatusResponse) SetTierUsage(v []*TierUsage) {
@@ -751,6 +796,14 @@ func (x *GetBillingStatusResponse) SetTierUsage(v []*TierUsage) {
 
 func (x *GetBillingStatusResponse) SetTierUsageAsOf(v *timestamppb.Timestamp) {
 	x.xxx_hidden_TierUsageAsOf = v
+}
+
+func (x *GetBillingStatusResponse) SetFixedFeeCents(v *wrapperspb.Int64Value) {
+	x.xxx_hidden_FixedFeeCents = v
+}
+
+func (x *GetBillingStatusResponse) SetCurrentPeriodAmountCents(v *wrapperspb.Int64Value) {
+	x.xxx_hidden_CurrentPeriodAmountCents = v
 }
 
 func (x *GetBillingStatusResponse) HasBillingEnabled() bool {
@@ -858,6 +911,20 @@ func (x *GetBillingStatusResponse) HasTierUsageAsOf() bool {
 	return x.xxx_hidden_TierUsageAsOf != nil
 }
 
+func (x *GetBillingStatusResponse) HasFixedFeeCents() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_FixedFeeCents != nil
+}
+
+func (x *GetBillingStatusResponse) HasCurrentPeriodAmountCents() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_CurrentPeriodAmountCents != nil
+}
+
 func (x *GetBillingStatusResponse) ClearBillingEnabled() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_BillingEnabled = false
@@ -923,6 +990,14 @@ func (x *GetBillingStatusResponse) ClearTierUsageAsOf() {
 	x.xxx_hidden_TierUsageAsOf = nil
 }
 
+func (x *GetBillingStatusResponse) ClearFixedFeeCents() {
+	x.xxx_hidden_FixedFeeCents = nil
+}
+
+func (x *GetBillingStatusResponse) ClearCurrentPeriodAmountCents() {
+	x.xxx_hidden_CurrentPeriodAmountCents = nil
+}
+
 type GetBillingStatusResponse_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
@@ -977,6 +1052,17 @@ type GetBillingStatusResponse_builder struct {
 	TierUsage []*TierUsage
 	// When tier_usage was stated. Absent whenever tier_usage is empty.
 	TierUsageAsOf *timestamppb.Timestamp
+	// The fixed fee on the subscription's product, for the period, in US cents before
+	// tax. ABSENT exactly when current_period_amount_cents is.
+	FixedFeeCents *wrapperspb.Int64Value
+	// What the current billing period has cost so far, in US cents before tax:
+	// fixed_fee_cents plus every tier's amount_cents, as of tier_usage_as_of. A
+	// running figure, not an invoice: a later statement can raise it, and the
+	// provider rounds each tier by its own rule. ABSENT whenever tier_usage is, when
+	// pug has not read the rates of the subscription's product or knows they are not
+	// what it charges, and for a period split by another plan than the org's current
+	// one (a deal's base plan). Never render its absence as 0.
+	CurrentPeriodAmountCents *wrapperspb.Int64Value
 }
 
 func (b0 GetBillingStatusResponse_builder) Build() *GetBillingStatusResponse {
@@ -984,12 +1070,12 @@ func (b0 GetBillingStatusResponse_builder) Build() *GetBillingStatusResponse {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.BillingEnabled != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 16)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 18)
 		x.xxx_hidden_BillingEnabled = *b.BillingEnabled
 	}
 	x.xxx_hidden_Plan = b.Plan
 	if b.Status != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 16)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 18)
 		x.xxx_hidden_Status = *b.Status
 	}
 	x.xxx_hidden_IncludedEvents = b.IncludedEvents
@@ -997,23 +1083,25 @@ func (b0 GetBillingStatusResponse_builder) Build() *GetBillingStatusResponse {
 	x.xxx_hidden_PeriodStart = b.PeriodStart
 	x.xxx_hidden_PeriodEnd = b.PeriodEnd
 	if b.SubscriptionStatus != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 7, 16)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 7, 18)
 		x.xxx_hidden_SubscriptionStatus = *b.SubscriptionStatus
 	}
 	x.xxx_hidden_CurrentPeriodEnd = b.CurrentPeriodEnd
 	x.xxx_hidden_CurrentPeriodStart = b.CurrentPeriodStart
 	x.xxx_hidden_GracePeriodEndsAt = b.GracePeriodEndsAt
 	if b.Purchasable != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 11, 16)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 11, 18)
 		x.xxx_hidden_Purchasable = *b.Purchasable
 	}
 	x.xxx_hidden_RetentionDays = b.RetentionDays
 	if b.Manageable != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 13, 16)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 13, 18)
 		x.xxx_hidden_Manageable = *b.Manageable
 	}
 	x.xxx_hidden_TierUsage = &b.TierUsage
 	x.xxx_hidden_TierUsageAsOf = b.TierUsageAsOf
+	x.xxx_hidden_FixedFeeCents = b.FixedFeeCents
+	x.xxx_hidden_CurrentPeriodAmountCents = b.CurrentPeriodAmountCents
 	return m0
 }
 
@@ -2011,13 +2099,14 @@ const file_dashboard_billing_v1_billing_proto_rawDesc = "" +
 	"\x06org_id\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\x05orgIdX\x02\"b\n" +
 	"\x04Plan\x12\x12\n" +
 	"\x04slug\x18\x01 \x01(\tR\x04slug\x12!\n" +
-	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayNameJ\x04\b\x03\x10\x04J\x04\b\x04\x10\x05R\vprice_centsR\bcurrencyX\x02\"\x85\x01\n" +
+	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayNameJ\x04\b\x03\x10\x04J\x04\b\x04\x10\x05R\vprice_centsR\bcurrencyX\x02\"\xc5\x01\n" +
 	"\tTierUsage\x12=\n" +
 	"\fup_to_events\x18\x01 \x01(\v2\x1b.google.protobuf.Int64ValueR\n" +
 	"upToEvents\x12\x16\n" +
 	"\x06events\x18\x02 \x01(\x03R\x06events\x12\x1f\n" +
 	"\vfrom_events\x18\x03 \x01(\x03R\n" +
-	"fromEventsX\x02\"\x98\b\n" +
+	"fromEvents\x12>\n" +
+	"\famount_cents\x18\x04 \x01(\v2\x1b.google.protobuf.Int64ValueR\vamountCentsX\x02\"\xb9\t\n" +
 	"\x18GetBillingStatusResponse\x12'\n" +
 	"\x0fbilling_enabled\x18\x01 \x01(\bR\x0ebillingEnabled\x12.\n" +
 	"\x04plan\x18\x02 \x01(\v2\x1a.dashboard.billing.v1.PlanR\x04plan\x12;\n" +
@@ -2039,7 +2128,9 @@ const file_dashboard_billing_v1_billing_proto_rawDesc = "" +
 	"manageable\x12>\n" +
 	"\n" +
 	"tier_usage\x18\x0e \x03(\v2\x1f.dashboard.billing.v1.TierUsageR\ttierUsage\x12C\n" +
-	"\x10tier_usage_as_of\x18\x0f \x01(\v2\x1a.google.protobuf.TimestampR\rtierUsageAsOfJ\x04\b\x05\x10\x06R\rtrial_ends_atX\x02\"\xe3\x01\n" +
+	"\x10tier_usage_as_of\x18\x0f \x01(\v2\x1a.google.protobuf.TimestampR\rtierUsageAsOf\x12C\n" +
+	"\x0ffixed_fee_cents\x18\x12 \x01(\v2\x1b.google.protobuf.Int64ValueR\rfixedFeeCents\x12Z\n" +
+	"\x1bcurrent_period_amount_cents\x18\x13 \x01(\v2\x1b.google.protobuf.Int64ValueR\x18currentPeriodAmountCentsJ\x04\b\x05\x10\x06R\rtrial_ends_atX\x02\"\xe3\x01\n" +
 	"\x1cCreateCheckoutSessionRequest\x12\x1e\n" +
 	"\x06org_id\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\x05orgId\x12$\n" +
 	"\tplan_slug\x18\x02 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\bplanSlug\x12C\n" +
@@ -2119,38 +2210,41 @@ var file_dashboard_billing_v1_billing_proto_goTypes = []any{
 }
 var file_dashboard_billing_v1_billing_proto_depIdxs = []int32{
 	16, // 0: dashboard.billing.v1.TierUsage.up_to_events:type_name -> google.protobuf.Int64Value
-	4,  // 1: dashboard.billing.v1.GetBillingStatusResponse.plan:type_name -> dashboard.billing.v1.Plan
-	0,  // 2: dashboard.billing.v1.GetBillingStatusResponse.status:type_name -> dashboard.billing.v1.BillingStatus
-	16, // 3: dashboard.billing.v1.GetBillingStatusResponse.included_events:type_name -> google.protobuf.Int64Value
-	17, // 4: dashboard.billing.v1.GetBillingStatusResponse.contract_ends_at:type_name -> google.protobuf.Timestamp
-	17, // 5: dashboard.billing.v1.GetBillingStatusResponse.period_start:type_name -> google.protobuf.Timestamp
-	17, // 6: dashboard.billing.v1.GetBillingStatusResponse.period_end:type_name -> google.protobuf.Timestamp
-	1,  // 7: dashboard.billing.v1.GetBillingStatusResponse.subscription_status:type_name -> dashboard.billing.v1.SubscriptionStatus
-	17, // 8: dashboard.billing.v1.GetBillingStatusResponse.current_period_end:type_name -> google.protobuf.Timestamp
-	17, // 9: dashboard.billing.v1.GetBillingStatusResponse.current_period_start:type_name -> google.protobuf.Timestamp
-	17, // 10: dashboard.billing.v1.GetBillingStatusResponse.grace_period_ends_at:type_name -> google.protobuf.Timestamp
-	16, // 11: dashboard.billing.v1.GetBillingStatusResponse.retention_days:type_name -> google.protobuf.Int64Value
-	5,  // 12: dashboard.billing.v1.GetBillingStatusResponse.tier_usage:type_name -> dashboard.billing.v1.TierUsage
-	17, // 13: dashboard.billing.v1.GetBillingStatusResponse.tier_usage_as_of:type_name -> google.protobuf.Timestamp
-	2,  // 14: dashboard.billing.v1.CreateCheckoutSessionRequest.theme:type_name -> dashboard.billing.v1.CheckoutTheme
-	16, // 15: dashboard.billing.v1.PlanOption.included_events:type_name -> google.protobuf.Int64Value
-	16, // 16: dashboard.billing.v1.PlanOption.retention_days:type_name -> google.protobuf.Int64Value
-	14, // 17: dashboard.billing.v1.ListPlansResponse.plans:type_name -> dashboard.billing.v1.PlanOption
-	3,  // 18: dashboard.billing.v1.BillingService.GetBillingStatus:input_type -> dashboard.billing.v1.GetBillingStatusRequest
-	7,  // 19: dashboard.billing.v1.BillingService.CreateCheckoutSession:input_type -> dashboard.billing.v1.CreateCheckoutSessionRequest
-	9,  // 20: dashboard.billing.v1.BillingService.ConfirmCheckout:input_type -> dashboard.billing.v1.ConfirmCheckoutRequest
-	11, // 21: dashboard.billing.v1.BillingService.CreatePortalSession:input_type -> dashboard.billing.v1.CreatePortalSessionRequest
-	13, // 22: dashboard.billing.v1.BillingService.ListPlans:input_type -> dashboard.billing.v1.ListPlansRequest
-	6,  // 23: dashboard.billing.v1.BillingService.GetBillingStatus:output_type -> dashboard.billing.v1.GetBillingStatusResponse
-	8,  // 24: dashboard.billing.v1.BillingService.CreateCheckoutSession:output_type -> dashboard.billing.v1.CreateCheckoutSessionResponse
-	10, // 25: dashboard.billing.v1.BillingService.ConfirmCheckout:output_type -> dashboard.billing.v1.ConfirmCheckoutResponse
-	12, // 26: dashboard.billing.v1.BillingService.CreatePortalSession:output_type -> dashboard.billing.v1.CreatePortalSessionResponse
-	15, // 27: dashboard.billing.v1.BillingService.ListPlans:output_type -> dashboard.billing.v1.ListPlansResponse
-	23, // [23:28] is the sub-list for method output_type
-	18, // [18:23] is the sub-list for method input_type
-	18, // [18:18] is the sub-list for extension type_name
-	18, // [18:18] is the sub-list for extension extendee
-	0,  // [0:18] is the sub-list for field type_name
+	16, // 1: dashboard.billing.v1.TierUsage.amount_cents:type_name -> google.protobuf.Int64Value
+	4,  // 2: dashboard.billing.v1.GetBillingStatusResponse.plan:type_name -> dashboard.billing.v1.Plan
+	0,  // 3: dashboard.billing.v1.GetBillingStatusResponse.status:type_name -> dashboard.billing.v1.BillingStatus
+	16, // 4: dashboard.billing.v1.GetBillingStatusResponse.included_events:type_name -> google.protobuf.Int64Value
+	17, // 5: dashboard.billing.v1.GetBillingStatusResponse.contract_ends_at:type_name -> google.protobuf.Timestamp
+	17, // 6: dashboard.billing.v1.GetBillingStatusResponse.period_start:type_name -> google.protobuf.Timestamp
+	17, // 7: dashboard.billing.v1.GetBillingStatusResponse.period_end:type_name -> google.protobuf.Timestamp
+	1,  // 8: dashboard.billing.v1.GetBillingStatusResponse.subscription_status:type_name -> dashboard.billing.v1.SubscriptionStatus
+	17, // 9: dashboard.billing.v1.GetBillingStatusResponse.current_period_end:type_name -> google.protobuf.Timestamp
+	17, // 10: dashboard.billing.v1.GetBillingStatusResponse.current_period_start:type_name -> google.protobuf.Timestamp
+	17, // 11: dashboard.billing.v1.GetBillingStatusResponse.grace_period_ends_at:type_name -> google.protobuf.Timestamp
+	16, // 12: dashboard.billing.v1.GetBillingStatusResponse.retention_days:type_name -> google.protobuf.Int64Value
+	5,  // 13: dashboard.billing.v1.GetBillingStatusResponse.tier_usage:type_name -> dashboard.billing.v1.TierUsage
+	17, // 14: dashboard.billing.v1.GetBillingStatusResponse.tier_usage_as_of:type_name -> google.protobuf.Timestamp
+	16, // 15: dashboard.billing.v1.GetBillingStatusResponse.fixed_fee_cents:type_name -> google.protobuf.Int64Value
+	16, // 16: dashboard.billing.v1.GetBillingStatusResponse.current_period_amount_cents:type_name -> google.protobuf.Int64Value
+	2,  // 17: dashboard.billing.v1.CreateCheckoutSessionRequest.theme:type_name -> dashboard.billing.v1.CheckoutTheme
+	16, // 18: dashboard.billing.v1.PlanOption.included_events:type_name -> google.protobuf.Int64Value
+	16, // 19: dashboard.billing.v1.PlanOption.retention_days:type_name -> google.protobuf.Int64Value
+	14, // 20: dashboard.billing.v1.ListPlansResponse.plans:type_name -> dashboard.billing.v1.PlanOption
+	3,  // 21: dashboard.billing.v1.BillingService.GetBillingStatus:input_type -> dashboard.billing.v1.GetBillingStatusRequest
+	7,  // 22: dashboard.billing.v1.BillingService.CreateCheckoutSession:input_type -> dashboard.billing.v1.CreateCheckoutSessionRequest
+	9,  // 23: dashboard.billing.v1.BillingService.ConfirmCheckout:input_type -> dashboard.billing.v1.ConfirmCheckoutRequest
+	11, // 24: dashboard.billing.v1.BillingService.CreatePortalSession:input_type -> dashboard.billing.v1.CreatePortalSessionRequest
+	13, // 25: dashboard.billing.v1.BillingService.ListPlans:input_type -> dashboard.billing.v1.ListPlansRequest
+	6,  // 26: dashboard.billing.v1.BillingService.GetBillingStatus:output_type -> dashboard.billing.v1.GetBillingStatusResponse
+	8,  // 27: dashboard.billing.v1.BillingService.CreateCheckoutSession:output_type -> dashboard.billing.v1.CreateCheckoutSessionResponse
+	10, // 28: dashboard.billing.v1.BillingService.ConfirmCheckout:output_type -> dashboard.billing.v1.ConfirmCheckoutResponse
+	12, // 29: dashboard.billing.v1.BillingService.CreatePortalSession:output_type -> dashboard.billing.v1.CreatePortalSessionResponse
+	15, // 30: dashboard.billing.v1.BillingService.ListPlans:output_type -> dashboard.billing.v1.ListPlansResponse
+	26, // [26:31] is the sub-list for method output_type
+	21, // [21:26] is the sub-list for method input_type
+	21, // [21:21] is the sub-list for extension type_name
+	21, // [21:21] is the sub-list for extension extendee
+	0,  // [0:21] is the sub-list for field type_name
 }
 
 func init() { file_dashboard_billing_v1_billing_proto_init() }
