@@ -52,16 +52,17 @@ func (s *Server) GetBillingStatus(
 	}
 
 	orgID := req.Msg.GetOrgId()
-	ent, err := s.entitlements.GetEntitlement(ctx, orgID, time.Now())
+	// The stored row, for purchasable and the deal's product, whose id never reaches
+	// the wire. Read first: a deal's product can change only once its subscription is
+	// no longer live, so the live subscription read next is still on this product.
+	rec, err := s.entitlements.StoredRecord(ctx, orgID)
 	if err != nil {
 		if errors.Is(err, entitlement.ErrOrgNotFound) {
 			return nil, apperr.NotFound(apperr.ReasonOrgNotFound, "org not found", apperr.Resource("org", orgID))
 		}
 		return nil, internalErr()
 	}
-	// The stored row, for purchasable and the deal's product, whose id never reaches
-	// the wire.
-	rec, err := s.entitlements.StoredRecord(ctx, orgID)
+	ent, err := s.entitlements.GetEntitlement(ctx, orgID, time.Now())
 	if err != nil {
 		if errors.Is(err, entitlement.ErrOrgNotFound) {
 			return nil, apperr.NotFound(apperr.ReasonOrgNotFound, "org not found", apperr.Resource("org", orgID))
