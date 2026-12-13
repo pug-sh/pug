@@ -65,7 +65,7 @@ func TestIngestUsageWrapsAFailure(t *testing.T) {
 }
 
 // A 2xx is not proof the event is held: Dodo answers ingested_count 0 for an event
-// it refused — one stamped by a clock running fast, say — and for a repeat it
+// it refused (one stamped by a clock running fast, say) and for a repeat it
 // ignored, which it holds already. Only reading the event back tells them apart.
 func TestIngestUsageConfirmsAnEventItDidNotIngest(t *testing.T) {
 	statement := corebilling.UsageStatement{CustomerID: "cus_1", EventID: "pug_abc", At: time.Now(), TierEvents: []int64{1}}
@@ -156,7 +156,7 @@ func TestVerifyMetering(t *testing.T) {
 			mux := http.NewServeMux()
 			mux.Handle("/meters", meterPages(t, meterList, nil))
 			mux.Handle("/products/prod_1", jsonHandler(t, http.StatusOK, tc.product, nil))
-			err := apiClient(t, mux).VerifyMetering(context.Background(), tc.tiers, []string{"prod_1"})
+			_, err := apiClient(t, mux).VerifyMetering(context.Background(), tc.tiers, []string{"prod_1"})
 			switch {
 			case tc.wantErr == "" && err != nil:
 				t.Fatalf("VerifyMetering: %v", err)
@@ -169,6 +169,54 @@ func TestVerifyMetering(t *testing.T) {
 	}
 }
 
+func TestVerifyMeteringReadsEachProductsPrice(t *testing.T) {
+	meters := `[{"meter_id":"mtr_2","free_threshold":0,"price_per_unit":"0.0009"},{"meter_id":"mtr_1","free_threshold":0,"price_per_unit":"0.0011"}]`
+	priced := func(extra string) string {
+		return `{"product_id":"prod_1","price":{"type":"usage_based_price","currency":"USD","fixed_price":900,` +
+			extra + `"meters":` + meters + `}}`
+	}
+	cases := []struct {
+		name, product, wantUnpriced string
+		wantUnparseable             bool
+	}{
+		{"a list price", priced(""), "", false},
+		{"a discount", priced(`"discount_bps":1250,`), "discount", false},
+		{"a discount in whole percent", priced(`"discount":10,`), "discount", false},
+		{"purchasing power parity", priced(`"purchasing_power_parity":true,`), "purchasing power parity", false},
+		{"a tax-inclusive price", priced(`"tax_inclusive":true,`), "includes tax", false},
+		{"another currency", strings.Replace(priced(""), `"USD"`, `"EUR"`, 1), "EUR", false},
+		{"a tier billed in credits", usageProductJSON(900, `[{"meter_id":"mtr_1","free_threshold":0,"price_per_unit":"0.0011","credit_entitlement_id":"cde_1"},{"meter_id":"mtr_2","free_threshold":0,"price_per_unit":"0.0009"}]`), "tier 1's meter draws on credits", false},
+		{"a tier with no rate", usageProductJSON(900, `[{"meter_id":"mtr_1","free_threshold":0,"price_per_unit":"0.0011"},{"meter_id":"mtr_2","free_threshold":0}]`), "tier 2", true},
+		{"a rate in another notation", usageProductJSON(900, `[{"meter_id":"mtr_1","free_threshold":0,"price_per_unit":"1.1e-3"},{"meter_id":"mtr_2","free_threshold":0,"price_per_unit":"0.0009"}]`), "tier 1", true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			mux := http.NewServeMux()
+			mux.Handle("/meters", meterPages(t, meterList, nil))
+			mux.Handle("/products/prod_1", jsonHandler(t, http.StatusOK, tc.product, nil))
+			prices, err := apiClient(t, mux).VerifyMetering(context.Background(), 2, []string{"prod_1"})
+			if err != nil {
+				t.Fatalf("VerifyMetering: %v", err)
+			}
+			if len(prices) != 1 || prices[0].ProductID != "prod_1" {
+				t.Fatalf("prices = %+v, want prod_1's", prices)
+			}
+			got := prices[0]
+			if tc.wantUnpriced != "" {
+				if !strings.Contains(got.Unpriced, tc.wantUnpriced) || got.Unparseable != tc.wantUnparseable ||
+					got.TierRates != nil || got.FixedFeeCents != 0 {
+					t.Fatalf("price = %+v, want it unpriced for %q, unparseable %v", got, tc.wantUnpriced, tc.wantUnparseable)
+				}
+				return
+			}
+			// Rates follow the tiers, not the order the product lists its meters in.
+			if got.Unpriced != "" || got.FixedFeeCents != 900 || !slices.Equal(got.TierRates, []string{"0.0011", "0.0009"}) {
+				t.Fatalf("price = %+v, want a 900 cent fee and tier rates [0.0011 0.0009]", got)
+			}
+		})
+	}
+}
+
 // Two max meters on one tier's key would each bill the tier: refused before any
 // product is read.
 func TestVerifyMeteringRefusesTwoMetersOnOneKey(t *testing.T) {
@@ -176,7 +224,7 @@ func TestVerifyMeteringRefusesTwoMetersOnOneKey(t *testing.T) {
 	mux.Handle("/meters", meterPages(t, `{"items":[
  {"id":"mtr_1","event_name":"pug.usage","aggregation":{"type":"max","key":"t1"}},
  {"id":"mtr_1b","event_name":"pug.usage","aggregation":{"type":"max","key":"t1"}}]}`, nil))
-	err := apiClient(t, mux).VerifyMetering(context.Background(), 1, []string{"prod_1"})
+	_, err := apiClient(t, mux).VerifyMetering(context.Background(), 1, []string{"prod_1"})
 	if !errors.Is(err, corebilling.ErrMeteringMisconfigured) || !strings.Contains(err.Error(), "both take the max") {
 		t.Fatalf("err = %v, want two meters on one key refused", err)
 	}
@@ -190,11 +238,11 @@ func TestVerifyMeteringTellsAFailedReadFromAFinding(t *testing.T) {
 	mux.Handle("/products/prod_down", jsonHandler(t, http.StatusInternalServerError, `{"message":"down"}`, nil))
 	mux.Handle("/products/prod_gone", jsonHandler(t, http.StatusNotFound, `{"message":"not found"}`, nil))
 	c := apiClient(t, mux)
-	if err := c.VerifyMetering(context.Background(), 2, []string{"prod_down"}); err == nil ||
+	if _, err := c.VerifyMetering(context.Background(), 2, []string{"prod_down"}); err == nil ||
 		errors.Is(err, corebilling.ErrMeteringMisconfigured) {
 		t.Errorf("a product read that failed: err = %v, want a plain error", err)
 	}
-	if err := c.VerifyMetering(context.Background(), 2, []string{"prod_gone"}); !errors.Is(err, corebilling.ErrMeteringMisconfigured) {
+	if _, err := c.VerifyMetering(context.Background(), 2, []string{"prod_gone"}); !errors.Is(err, corebilling.ErrMeteringMisconfigured) {
 		t.Errorf("a product that does not exist: err = %v, want a finding", err)
 	}
 }
@@ -208,7 +256,7 @@ func TestVerifyMeteringReadsEveryPageOfMeters(t *testing.T) {
 	mux.Handle("/meters", meterPages(t, meterList, &pages))
 	mux.Handle("/products/prod_1", jsonHandler(t, http.StatusOK, usageProductJSON(100,
 		`[{"meter_id":"mtr_1","free_threshold":0},{"meter_id":"mtr_2","free_threshold":0}]`), nil))
-	if err := apiClient(t, mux).VerifyMetering(context.Background(), 2, []string{"prod_1"}); err != nil {
+	if _, err := apiClient(t, mux).VerifyMetering(context.Background(), 2, []string{"prod_1"}); err != nil {
 		t.Fatalf("VerifyMetering: %v", err)
 	}
 	if want := []string{"0", "1"}; !slices.Equal(pages, want) {

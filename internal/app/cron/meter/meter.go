@@ -1,5 +1,6 @@
 // Package meter runs one billing meter pass and exits: every live subscription's
-// per-tier usage is stated to the provider's meters. Deployed as an hourly CronJob
+// per-tier usage is stated to the provider's meters, and the price of each product
+// they can be on is stored for the dashboard. Deployed as an hourly CronJob
 // (cmd/cron/billing-meter); the cadence is the CronJob's schedule, not a constant.
 package meter
 
@@ -28,7 +29,7 @@ import (
 
 // passTimeout bounds one pass end to end, like the reconcile's: the advisory lock is
 // held throughout, so a hang would turn every later tick into a green no-op. It also
-// bounds every statement's timestamp — the tick's start — which the provider
+// bounds every statement's timestamp (the tick's start), which the provider
 // rejects once it is an hour old.
 const passTimeout = 30 * time.Minute
 
@@ -74,7 +75,7 @@ type config struct {
 // Run is one pass. A deployment that cannot meter is healthy exactly when nobody is
 // paying: billing off exits 0, warning about any live subscription left behind, and
 // billing on without a provider that meters exits 0 with no live subscription and
-// fails with one. A product that would bill a tier wrongly is a setup failure.
+// fails with one. A catalog product that would bill a tier wrongly is a setup failure.
 func Run(ctx context.Context) error {
 	closeOtel, err := telemetry.SetupSDK(ctx)
 	if err != nil {
@@ -148,8 +149,8 @@ func Run(ctx context.Context) error {
 		return setupFailed(ctx, "payments provider", err)
 	}
 	if !pay.Configured() || pay.Usage == nil {
-		// Billing on with no provider is a supported mode — allowances with no buy
-		// button — while nobody pays. A subscriber whose usage nothing states pays the
+		// Billing on with no provider is a supported mode (allowances with no buy
+		// button) while nobody pays. A subscriber whose usage nothing states pays the
 		// fee alone.
 		if live == 0 {
 			outcome = outcomeIdle
@@ -164,13 +165,14 @@ func Run(ctx context.Context) error {
 	if err != nil {
 		return setupFailed(ctx, "entitlement service", err)
 	}
-	if err := verifyCatalog(ctx, pay); err != nil {
+	prices, err := verifyCatalog(ctx, pay)
+	if err != nil {
 		return setupFailed(ctx, "metering configuration", err)
 	}
 
 	svc := coremeter.NewService(pgRO, pgW, entitlements, pay.Usage, pay.Provider.Name())
 	slog.InfoContext(ctx, "Running a billing meter pass")
-	outcome, err = meterUnderLock(ctx, pgW, svc, time.Now())
+	outcome, err = meterUnderLock(ctx, pgW, svc, prices, time.Now())
 	if err != nil {
 		slog.ErrorContext(ctx, "billing meter pass failed", slogx.Error(err))
 		telemetry.RecordErrorOnSpan(span, err)
@@ -182,28 +184,35 @@ func Run(ctx context.Context) error {
 // verifyCatalog checks every catalog product before anything is stated: a product
 // missing a meter bills that tier at zero, one with a free threshold applies the
 // allowance twice, and one with any other meter attached bills what pug never
-// states — all silently. A deal's product is reconcile's to check.
-func verifyCatalog(ctx context.Context, pay *corebilling.Payments) error {
+// states, all silently. A deal's product is reconcile's to check. It returns the
+// prices it read, for the pass to record.
+func verifyCatalog(ctx context.Context, pay *corebilling.Payments) ([]corebilling.ProductPrice, error) {
+	var prices []corebilling.ProductPrice
 	for slug, productID := range pay.ProductBySlug {
 		plan, ok := entitlement.PlanBySlug(slug)
 		if !ok {
 			continue
 		}
-		if err := pay.Usage.VerifyMetering(ctx, plan.Tiers(), []string{productID}); err != nil {
-			return err
+		read, err := pay.Usage.VerifyMetering(ctx, plan.Tiers(), []string{productID})
+		if err != nil {
+			return nil, err
 		}
+		prices = append(prices, read...)
 	}
-	return nil
+	return prices, nil
 }
 
 // meterUnderLock runs the pass holding the job's lock and names its outcome.
 // Another pod holding the lock is doing this work: exit 0, but say so, or
 // "skipped" and "metered" are the same silent success.
-func meterUnderLock(ctx context.Context, pgW *pgxpool.Pool, svc *coremeter.Service, now time.Time) (string, error) {
+func meterUnderLock(ctx context.Context, pgW *pgxpool.Pool, svc *coremeter.Service, catalog []corebilling.ProductPrice,
+	now time.Time,
+) (string, error) {
 	var report coremeter.Report
 	err := cron.WithLock(ctx, pgW, cron.JobBillingMeter, func(ctx context.Context) error {
 		var err error
 		report, err = pass(ctx, svc, now)
+		svc.RecordPrices(ctx, catalog)
 		return err
 	})
 	switch {

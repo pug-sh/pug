@@ -94,6 +94,9 @@ select * from billing_entitlements where org_id = @org_id for update;
 -- name: WriteAheadBillingMeterPeriod :exec
 insert into billing_meter_periods (org_id) values (@org_id);
 
+-- name: DeleteBillingProductPrice :exec
+delete from billing_product_prices where provider_product_id = @provider_product_id;
+
 -- name: UpsertRetentionState :exec
 insert into retention_state (org_id) values (@org_id);
 
