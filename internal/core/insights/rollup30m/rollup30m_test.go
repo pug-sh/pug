@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	chq "github.com/pug-sh/pug/internal/core/clickhouse"
 )
 
 func TestCeilSecond(t *testing.T) {
@@ -62,23 +64,76 @@ func TestDimColumnsMatchSelect(t *testing.T) {
 	}
 }
 
-// TestColumnsInSelectOrder pins Columns and the table's column list to
-// selectColumns' names, in order: insights unions the table's Columns with
-// DimColumns' rows, and UNION ALL matches columns by position.
+// TestColumnsInSelectOrder pins each rollup's column constant and table column
+// list to the names its view selects, in order, and the numeric rollup's edge
+// reads to them too: insights unions a table's columns with rows read from
+// events at a window's edges, and UNION ALL matches columns by position.
 func TestColumnsInSelectOrder(t *testing.T) {
+	events, values, _ := NumericEdgeColumns("dur")
+	for _, tc := range []struct {
+		r       *Rollup
+		columns string
+		selects []string
+	}{
+		{Events, Columns, []string{selectList(t, Events.selectSQL), selectColumns("n", "v")}},
+		{Numeric, NumericColumns, []string{selectList(t, Numeric.selectSQL), events, values}},
+	} {
+		for _, sel := range tc.selects {
+			if got := columnNames(sel); got != tc.columns {
+				t.Errorf("%s: a select names %q, the columns are %q:\n%s", tc.r.Table(), got, tc.columns, sel)
+			}
+		}
+		var table []string
+		for _, c := range tc.r.TableColumns() {
+			table = append(table, c.Name)
+		}
+		if got := strings.Join(table, ", "); got != tc.columns {
+			t.Errorf("%s: TableColumns names %q, the columns are %q", tc.r.Table(), got, tc.columns)
+		}
+	}
+}
+
+// selectList returns the expressions a view's SELECT lists before FROM events.
+func selectList(t *testing.T, query string) string {
+	t.Helper()
+	list, ok := strings.CutPrefix(query, "SELECT\n    ")
+	if !ok {
+		t.Fatalf("not a SELECT:\n%s", query)
+	}
+	list, _, ok = strings.Cut(list, "\nFROM events\n")
+	if !ok {
+		t.Fatalf("not a SELECT over events:\n%s", query)
+	}
+	return list
+}
+
+// columnNames returns the names a select list gives its columns, in order and
+// comma-separated.
+func columnNames(list string) string {
 	var names []string
-	for col := range strings.SplitSeq(selectColumns("n", "v"), ",\n") {
+	for col := range strings.SplitSeq(list, ",\n") {
 		f := strings.Fields(col)
 		names = append(names, f[len(f)-1])
 	}
-	if got := strings.Join(names, ", "); got != Columns {
-		t.Errorf("selectColumns names %q, Columns is %q", got, Columns)
+	return strings.Join(names, ", ")
+}
+
+// TestNumericSelectReadsValuesThroughChq pins the numeric rollup's reads of a
+// value to the raw aggregations': the view reads each map value, and an edge
+// read the property, through chq's text and number functions
+// (numeric-rollup.md, section 1).
+func TestNumericSelectReadsValuesThroughChq(t *testing.T) {
+	if want := chq.NumberExpr(chq.VariantTextExpr("v")); !strings.Contains(Numeric.selectSQL, want) {
+		t.Errorf("the view doesn't read values as %s:\n%s", want, Numeric.selectSQL)
 	}
-	var table []string
-	for _, c := range Events.TableColumns() {
-		table = append(table, c.Name)
+	_, values, hasValue := NumericEdgeColumns("dur")
+	n := chq.NumberExpr(chq.PropertyExpr("dur"))
+	if want := "isNotNull(" + n + ")"; hasValue != want {
+		t.Errorf("hasValue = %s, want %s", hasValue, want)
 	}
-	if got := strings.Join(table, ", "); got != Columns {
-		t.Errorf("Events.TableColumns names %q, Columns is %q", got, Columns)
+	for _, want := range []string{"sum(assumeNotNull(" + n + ")) AS value_sum", "min(assumeNotNull(" + n + ")) AS value_min", "max(assumeNotNull(" + n + ")) AS value_max"} {
+		if !strings.Contains(values, want) {
+			t.Errorf("the edge's values don't hold %s:\n%s", want, values)
+		}
 	}
 }

@@ -1,8 +1,9 @@
 // Package rollup30m builds the 30-minute UTC rollups: for each, the materialized
 // view that fills its table from events, and the backfill of every event stamped
-// before the view existed. A Rollup describes one; Events is the event rollup,
+// before the view existed. A Rollup describes one. Events is the event rollup,
 // which migration 018 creates and migration 019 builds on upgrade, and
-// `pug clickhouse rebuild-rollup` rebuilds it on demand.
+// `pug clickhouse rebuild-rollup` rebuilds it on demand. Numeric is the numeric
+// property rollup, which migrations 022 and 023 create and build.
 //
 // It runs on a *sql.DB, the handle goose gives a Go migration, and imports no
 // package that imports the test harness, so the harness can run the migrations
@@ -65,11 +66,14 @@ var ErrCutoverPassed = errors.New("view was created after its cutover")
 // Columns is Table's column list, in Select's order.
 const Columns = "project_id, bucket, kind, dim_name, dim_value, cookieless, bot, cnt, uniq_state"
 
+// bucketSQL is an event's 30-minute UTC bucket, which both rollups key on.
+const bucketSQL = "toDateTime(toStartOfInterval(occur_time, INTERVAL 30 MINUTE, 'UTC'), 'UTC')"
+
 // selectColumns are Select's expressions, with dim_name and dim_value read
 // from name and value.
 func selectColumns(name, value string) string {
 	return `project_id,
-    toDateTime(toStartOfInterval(occur_time, INTERVAL 30 MINUTE, 'UTC'), 'UTC') AS bucket,
+    ` + bucketSQL + ` AS bucket,
     kind,
     ` + name + ` AS dim_name,
     ` + value + ` AS dim_value,

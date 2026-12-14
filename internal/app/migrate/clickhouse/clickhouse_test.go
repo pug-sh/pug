@@ -3,6 +3,7 @@ package clickhouse_test
 import (
 	"context"
 	"database/sql"
+	"math"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -55,8 +56,8 @@ func versions(ctx context.Context, t *testing.T, db *sql.DB) []versionRow {
 	return out
 }
 
-// checkVersions fails unless rows hold versions 0 to last, once each, all applied.
-func checkVersions(t *testing.T, rows []versionRow, last int64) {
+// checkVersions fails unless rows hold each of want once, applied, in order.
+func checkVersions(t *testing.T, rows []versionRow, want []int64) {
 	t.Helper()
 	got := make([]int64, 0, len(rows))
 	for _, r := range rows {
@@ -65,13 +66,37 @@ func checkVersions(t *testing.T, rows []versionRow, last int64) {
 			t.Errorf("version %d has is_applied %d, want 1", r.version, r.applied)
 		}
 	}
-	want := make([]int64, 0, last+1)
-	for v := range last + 1 {
-		want = append(want, v)
-	}
 	if !slices.Equal(got, want) {
 		t.Errorf("goose_db_version holds versions %v, want %v once each", got, want)
 	}
+}
+
+// fileVersions returns goose's version 0 and the version of every numbered
+// migration in the repository's ClickHouse migrations directory up to last, in
+// order. The numbers need not run on: one another branch holds is skipped.
+func fileVersions(t *testing.T, root string, last int64) []int64 {
+	t.Helper()
+	entries, err := os.ReadDir(filepath.Join(root, "schema", "clickhouse", "migrations"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	numbered := regexp.MustCompile(`^(\d+)_.*\.(sql|go)$`)
+	out := []int64{0}
+	for _, e := range entries {
+		m := numbered.FindStringSubmatch(e.Name())
+		if m == nil {
+			continue
+		}
+		n, err := strconv.ParseInt(m[1], 10, 64)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n <= last {
+			out = append(out, n)
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 // repoRoot is the module root: the runner finds schema/clickhouse/migrations
@@ -125,8 +150,8 @@ func legacyDir(t *testing.T, root string) string {
 }
 
 // The runner reads the version history goose's global API wrote, as a database
-// it migrated through 017 holds, and applies only what is newer: 018 through
-// 020, once each, leaving every earlier row as it was. Misreading that history would
+// it migrated through 017 holds, and applies only what is newer, each migration
+// once, leaving every earlier row as it was. Misreading that history would
 // rerun old migrations on every such database at its next deploy. The migrate
 // job runs on every deploy, so a second run applies nothing.
 func TestIntegration_UpgradesADatabaseTheGlobalAPIMigrated(t *testing.T) {
@@ -168,7 +193,7 @@ func TestIntegration_UpgradesADatabaseTheGlobalAPIMigrated(t *testing.T) {
 		t.Fatalf("migrate with the global API: %v", err)
 	}
 	before := versions(ctx, t, db)
-	checkVersions(t, before, legacyVersion)
+	checkVersions(t, before, fileVersions(t, root, legacyVersion))
 
 	t.Setenv("CLICKHOUSE_URL", dsn)
 	t.Chdir(root)
@@ -176,16 +201,18 @@ func TestIntegration_UpgradesADatabaseTheGlobalAPIMigrated(t *testing.T) {
 		t.Fatalf("Up: %v", err)
 	}
 	after := versions(ctx, t, db)
-	checkVersions(t, after, 20)
+	checkVersions(t, after, fileVersions(t, root, math.MaxInt64))
 	if n := len(before); len(after) < n || !slices.Equal(after[:n], before) {
 		t.Errorf("the rows through %d changed:\nbefore %v\n after %v", legacyVersion, before, after)
 	}
-	built, err := rollup30m.Events.Built(ctx, db)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !built {
-		t.Error("019 didn't build the 30-minute rollup")
+	for _, r := range []*rollup30m.Rollup{rollup30m.Events, rollup30m.Numeric} {
+		built, err := r.Built(ctx, db)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !built {
+			t.Errorf("the migrations didn't build %s", r.Table())
+		}
 	}
 
 	if err := migrateclickhouse.Up(ctx, 0); err != nil {
