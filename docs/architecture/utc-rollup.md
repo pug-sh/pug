@@ -205,10 +205,12 @@ ahead of time. The steps are `rollup30m.Events.Build`
 (`internal/core/insights/rollup30m`), which `pug clickhouse rebuild-rollup`
 also runs on demand:
 
-1. Unless given `--truncate`, it refuses a table that holds rows or has either
-   MV (`ErrInUse`), because a server reading the table would serve partial
-   numbers while it runs. It then drops both MVs and truncates the table, so a
-   failed build is redone by running it again.
+1. It takes the rollup's lock, `dashboard_event_rollup_30m_build_lock`, and
+   refuses while another build or rebuild holds it ([numeric-rollup.md](numeric-rollup.md),
+   section 3). Unless given `--truncate`, it refuses a table that holds rows or
+   has either MV (`ErrInUse`), because a server reading the table would serve
+   partial numbers while it runs. It then drops both MVs and truncates the
+   table, so a failed build is redone by running it again.
 2. If `events` is empty, there is nothing to backfill. It creates the MV with no
    cutover. The MV misses only an insert that picked its views before it
    existed, and `system.processes` lists such an insert until it has committed:
@@ -246,7 +248,8 @@ also runs on demand:
 
 Migration 019 skips a rollup that is already built, such as one built before
 the deploy, and otherwise builds as `--truncate` does, clearing what an
-unfinished build left. Its down drops both MVs and empties the table.
+unfinished build left, unless a run killed outright left the lock, which it
+refuses until the lock is dropped. Its down drops both MVs and empties the table.
 
 On a database with events, a build takes the cutover's 30 seconds and the 2
 minutes after it, then a read of every event. Run it when the server is least
@@ -458,8 +461,8 @@ dropping the MV and emptying the table, and a server checks for the MV only at
 start. So:
 1. turn `PUG_ROLLUP_30M_ENABLED` off on every server, or they serve partial
    numbers until the rebuild ends;
-2. run the rebuild while nothing else builds the rollup: no second rebuild, and
-   no `pug migrate` that has yet to apply 019;
+2. run the rebuild, which the rollup's lock refuses while another build or
+   rebuild runs, `pug migrate`'s included;
 3. turn the setting back on.
 
 A self-hosted server builds the rollup at its next `pug migrate` and keeps its

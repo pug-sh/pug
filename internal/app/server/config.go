@@ -16,8 +16,11 @@ type config struct {
 	// Off for a server with no internet access: crawler requests then read
 	// unchecked instead of being checked against their operators' IP ranges.
 	CrawlerRangesEnabled bool `env:"PUG_CRAWLER_RANGES_ENABLED,default=true"`
-	// Serves rollup-eligible insights from the 30-minute rollup instead of the
-	// daily one, once migration 019 has built it; until then the server warns and
-	// keeps to the daily one.
+	// Serves rollup-eligible insights from the two 30-minute rollups: counts and
+	// visitors from the event rollup instead of the daily one, once migration 019
+	// has built it, and SUM, AVG, MIN and MAX of a custom property from the
+	// numeric rollup instead of raw events, once migration 022 has. Until a
+	// rollup is built the server warns and reads what that rollup would serve as
+	// with the setting off.
 	Rollup30mEnabled bool `env:"PUG_ROLLUP_30M_ENABLED,default=false"`
 }

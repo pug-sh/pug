@@ -38,8 +38,9 @@ with AVG).
 - No list of properties to keep. Every custom property whose value reads as a
   number is rolled up, history included, so a new tile on any property is fast
   from its first load.
-- Rebuilding either 30-minute rollup, this one or the event rollup, leaves
-  `PUG_ROLLUP_30M_ENABLED` on and every reader on a complete table (section 6).
+- Rebuilding this rollup, and the event rollup once the second pull request
+  lands (section 9), leaves `PUG_ROLLUP_30M_ENABLED` on and every reader on a
+  complete table (section 6).
 
 ## Non-goals
 
@@ -95,9 +96,15 @@ the value cast to text, then parsed. That is `aggregationExpr` and
 K. Numeric filters read the typed slots first (`propertyNumericExpr`), but the
 aggregations don't. For a `Float64` the two can differ in the last bit where the
 server parses text with `precise_float_parsing = 0`: 26.5's default (see the
-comment on `propertyNumericExpr`), while 26.8 defaults it to 1. The rollup reads
-each value the aggregations' way, so it agrees with them value for value on any
-version and setting.
+comment on `propertyNumericExpr`), while 26.7 and later default it to 1. The
+rollup reads each value the aggregations' way, so under one setting it agrees
+with them value for value. Its view parses a value when the event is inserted,
+though, and raw reads parse at query time. After an upgrade that changes the
+setting, as one to 26.7 or later does, rows rolled up before it keep the old
+reading while raw and the edge reads use the new one: MIN and MAX can then
+differ from raw in the last bit, and SUM and AVG by the rounding that adds up.
+`pug clickhouse rebuild-rollup --rollup numeric` after such an upgrade reads
+every value again under the new setting.
 
 Two functions in `internal/core/clickhouse` build that read, and both paths call
 them, so the paths can't drift:
@@ -218,8 +225,8 @@ SELECT, and the column and key lists, so both tables share one build and its
 tests. Migration 019's rule carries over: a finished build is kept,
 and an unfinished one is started over.
 
-- **Migrations.** Two, as for 018 and 019: one creates the table, and the next,
-  in Go, builds it. They take the next free numbers when this lands.
+- **Migrations.** Two, as for 018 and 019: 021 creates the table, and 022, in
+  Go, builds it.
 - **Rebuilds.** `pug clickhouse rebuild-rollup` gains `--rollup numeric`;
   without it the command rebuilds the event rollup, as today. This rollup,
   once built, is rebuilt by swapping a copy in (section 6), and so is the event
@@ -323,10 +330,13 @@ numeric properties than the two or three here give the view more rows to group.
 - it has no filter groups, no event filters and no breakdown, and a top K scope
   names at most a kind;
 - for trends and segmentation, the event rollup's window and zone checks pass
-  (`canUseEventRollup30m`: hour or coarser, a whole bucket in the window, the
+  (`rollup30mWindowServes`: hour or coarser, a whole bucket in the window, the
   zone's offsets on the grid); for top K, the window holds a whole bucket.
 
-The event rollup's routing runs first and is unchanged. A request that neither
+Trends and segmentation try the event rollup first, whose routing is
+unchanged, and then this table; top K tries this table first. The two take
+disjoint metrics, SUM, AVG, MIN and MAX here and TOTAL, UNIQUE_USERS and
+PER_USER_AVG there, so the order decides no route. A request that neither
 table can serve reads raw events.
 
 **Reads.** Every read takes the rows with `property IN ('$__events__', p)`,
@@ -343,9 +353,11 @@ and computes:
 These equal raw's `ifNull(sum(...), 0)`, `ifNull(avg(...), 0)`, `ifNull(min(...),
 0)` and `ifNull(max(...), 0)` over the same events. Top K keeps
 `topKMetricParts`' rank and merge expressions and changes only the partials:
-`sum_num`, `cnt_num`, `min_num` and `max_num` become the reads above. A kind with
-no value then has NULL `min_num` and `max_num`, which the `$others` merge skips,
-as on raw.
+`sum_num`, `cnt_num`, `min_num` and `max_num` become `sumIf(value_sum, property
+= p)`, `sumIf(cnt, property = p)`, `minIfOrNull(value_min, property = p)` and
+`maxIfOrNull(value_max, property = p)`, the reads above without their `ifNull`.
+A kind with no value then has NULL `min_num` and `max_num`, which the `$others`
+merge skips, as on raw.
 
 Multi-event trends read one branch per event, each with its own property, as the
 event rollup's builder does, and `fillMultiEventTrendZeros` fills the cells one
@@ -383,8 +395,8 @@ total duration; a sum of millisecond durations would need about 285,000 years.
 and the server found its view built at start, checked by `RollupBuilt` as the
 event rollup's is, by its view's final name. With the setting
 on and the view missing, the server warns and serves these tiles from raw until a
-restart after a build. A rebuild never turns the setting off, so count tiles
-never change routing because of this table.
+restart after a build. A rebuild of this table never turns the setting off, so
+count tiles never change routing because of it.
 
 **Rebuilds swap a copy in.** A rebuild builds a second table beside the live one
 and swaps the two, so servers keep reading a complete table under the same name
@@ -397,15 +409,17 @@ throughout. With `<t>` the table:
    migration or `--truncate` starts it over. Refuse when the disk holding `<t>`
    has less free space than twice `<t>`'s size on disk (`system.disks`,
    `system.parts`): the copy takes about as much, and its merges need room on
-   top. Each refusal names `--truncate` as the way left.
+   top. These three refusals name `--truncate` as the way left.
    Refuse when `<t>`'s columns differ from the code's (section 2), compared by
    name and type in any order. A change of columns is a migration's job: it
    alters `<t>` to the code's columns, then swaps. An added column is an
    `ADD COLUMN`, a dropped one a `DROP COLUMN`, and a retype a `MODIFY COLUMN`
    on the live rollup, a mutation that rewrites the whole table.
 2. Drop what an earlier rebuild left: `<t>_next_mv`, then `<t>_next`.
-3. Create `<t>_next` with the code's columns, and its view `<t>_next_mv TO
-   <t>_next` with a cutover on `insert_time`, as section 3's build does.
+3. Create `<t>_next` as `<t>` (`CREATE TABLE <t>_next AS <t>`), which copies
+   its columns, the code's since step 1, and its engine, ORDER BY and
+   PARTITION BY, and its view `<t>_next_mv TO <t>_next` with a cutover on
+   `insert_time`, as section 3's build does.
 4. Wait until ClickHouse's clock is 2 minutes past the cutover, then backfill
    `<t>_next` from the events stamped before it, a UTC month at a time.
 5. `ALTER TABLE <t>_mv MODIFY QUERY` with the code's SELECT, so the live view
@@ -419,7 +433,7 @@ throughout. With `<t>` the table:
    waits for every read of the table to finish.
 
 It rests on how ClickHouse binds a view to its target, the same on every build
-tested (26.3.77.6, a 26.5 build and 26.8.65.19):
+tested (26.3.77.6, the test harness's 26.5.1.882, and 26.8.65.19):
 
 - **By name.** A view writes into whichever table holds its target's name, and
   its metadata stores the name, so a restart at any step changes nothing. After
@@ -574,8 +588,8 @@ MAX, where raw reads 0.
   Asia/Kathmandu trends, a window with no whole bucket, the setting off, and the
   view missing.
 - **Build.** The shared build tests run for both tables.
-- **Swap.** Through `rebuild-rollup`'s code, for both rollups, in a test
-  database:
+- **Swap.** Through `rebuild-rollup`'s code, in a test database, for this
+  rollup, and for the event rollup with the second pull request:
   - a rebuild whose code changes a column is refused until `<t>` has the code's
     columns; after an `ADD COLUMN` it fills the new column for every month;
   - what a view does when its query gains a column its target lacks, pinned so
@@ -589,8 +603,8 @@ MAX, where raw reads 0.
   - an Ordinary database (`allow_deprecated_database_ordinary`) is refused, and
     so are a first build still unfinished and a disk without room for a copy,
     each naming `--truncate`;
-  - for the event rollup, the swapped table's `uniqMerge(uniq_state)` and
-    `sum(cnt)` per key equal a fresh build's;
+  - for the event rollup, with the second pull request, the swapped table's
+    `uniqMerge(uniq_state)` and `sum(cnt)` per key equal a fresh build's;
   - `--truncate` still rebuilds either rollup in place;
   - a held lock refuses both a rebuild and a build, and every stop releases it,
     a cancellation included;
@@ -638,8 +652,9 @@ format doesn't change its cost.
 The view runs on every install, setting on or off, so each insert into `events`
 also writes this table (section 4).
 
-The event rollup's swap changes only `rebuild-rollup`: no deploy runs it, and
-nothing about the event rollup changes until an operator does.
+The second pull request's swap of the event rollup changes only
+`rebuild-rollup`: no deploy runs it, and nothing about the event rollup changes
+until an operator does.
 
 **Delivery.** Two stacked pull requests. The first, against main, holds the
 shared swap code and everything in this document about the numeric rollup:
@@ -670,8 +685,9 @@ a pointer here and its rebuild text, which no longer turns the setting off.
 4. Event rows, so that buckets and kinds without the property match raw.
 5. No new setting: the table rides `PUG_ROLLUP_30M_ENABLED`, with its own startup
    check. A rebuild swaps a copy in and never turns the setting off (section 6).
-6. The event rollup's rebuild moves to the same swap; `--truncate` stays as the
-   in-place fallback for both rollups (section 6).
+6. The event rollup's rebuild moves to the same swap, in the second pull
+   request; `--truncate` stays as the in-place fallback for both rollups
+   (section 6).
 7. No cap on property names (section 4).
 8. No `cookieless` key; routing checks the rule instead.
 

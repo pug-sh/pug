@@ -390,7 +390,7 @@ func TestIntegration_NumericRollupMatchesRaw(t *testing.T) {
 
 	// from and a past to off the grid: the partial buckets at both ends come
 	// from events. Events sit on each side of each edge and of the buckets next
-	// to it, and only the events inside the edges hold edge_only (Review Focus 2).
+	// to it, and only the events inside the edges hold edge_only.
 	from, to := kolkata.from.Add(10*time.Minute), kolkata.to.Add(-50*time.Minute)
 	t.Run("from and to off the grid", func(t *testing.T) {
 		const project = "proj_numeric_edges"
@@ -441,8 +441,8 @@ func TestIntegration_NumericRollupMatchesRaw(t *testing.T) {
 		}
 	})
 
-	// Two kinds tie at the limit (Review Focus 4): both paths keep the one whose
-	// name sorts first, and put the other in $others.
+	// Two kinds tie at the limit: both paths keep the one whose name sorts
+	// first, and put the other in $others.
 	t.Run("top k ties at the limit", func(t *testing.T) {
 		const project = "proj_numeric_ties"
 		at := kolkata.from.Add(36 * time.Hour)
@@ -466,8 +466,8 @@ func TestIntegration_NumericRollupMatchesRaw(t *testing.T) {
 		}
 	})
 
-	// A project with no events (Review Focus 3): segmentation answers 0, and
-	// trends and top K no rows, on and off the grid.
+	// A project with no events: segmentation answers 0, and trends and top K
+	// no rows, on and off the grid.
 	t.Run("empty project", func(t *testing.T) {
 		const project = "proj_numeric_empty"
 		for _, w := range []struct {
