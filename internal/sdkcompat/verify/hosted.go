@@ -92,7 +92,7 @@ func (h *hosted) readBack(ctx context.Context, out expect.Outcome, r *Report) er
 	for !settled(events, profiles) {
 		err := h.round(readCtx, events, profiles)
 		if errors.Is(err, errChallenged) {
-			r.problem("Cloudflare challenged the runner reading back from %s (HTTP 403, cf-mitigated: challenge)", h.url)
+			h.challenged(r)
 			return nil
 		}
 		if err != nil && readCtx.Err() == nil {
@@ -130,6 +130,148 @@ func (h *hosted) readBack(ctx context.Context, out expect.Outcome, r *Report) er
 	return nil
 }
 
+func (h *hosted) challenged(r *Report) {
+	r.problem("Cloudflare challenged the runner reading back from %s (HTTP 403, cf-mitigated: challenge)", h.url)
+}
+
+// erasureWait is an erasure the run asked for, as its last read found it.
+type erasureWait struct {
+	expect.Erasure
+	status string // the last status read, such as PENDING; empty until a read succeeds
+	err    error  // the last read's error, when the last read failed
+}
+
+func (w *erasureWait) where() string {
+	return fmt.Sprintf("erasure request %q (exchange %d)", w.RequestID, w.Exchange)
+}
+
+// waitErasures waits until each erasure the run asked for completes, or the timeout passes, so
+// the read-back after it finds what the erasures leave. An erasure that failed, that hosted
+// doesn't know or refuses to read, or that is still open at the timeout is a problem. A read
+// that fails otherwise is tried again until the timeout. An erasure whose answer
+// carried no request id has been reported already, and isn't waited for. A challenge is reported
+// and returned as errChallenged, since the read-back would meet it too; otherwise only a
+// canceled ctx is an error.
+func (h *hosted) waitErasures(ctx context.Context, erasures []expect.Erasure, timeout time.Duration, r *Report) error {
+	var open []*erasureWait
+	for _, e := range erasures {
+		if e.RequestID != "" {
+			open = append(open, &erasureWait{Erasure: e})
+		}
+	}
+	if len(open) == 0 {
+		return nil
+	}
+	waitCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	interval, perRead := pollInterval(timeout), readTimeout(timeout)
+	for {
+		var still []*erasureWait
+		for _, w := range open {
+			over, err := h.readErasure(waitCtx, perRead, w, r)
+			if err != nil {
+				h.challenged(r)
+				return err
+			}
+			if !over {
+				still = append(still, w)
+			}
+		}
+		open = still
+		if len(open) == 0 || !sleep(waitCtx, interval) {
+			break
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	after := duration(timeout)
+	for _, w := range open {
+		switch {
+		case w.err != nil && w.status != "":
+			// The status is old news: the erasure may have completed since.
+			r.problem("%s: unread after %s: %v (it last read %s)", w.where(), after, w.err, w.status)
+		case w.err != nil:
+			r.problem("%s: unread after %s: %v", w.where(), after, w.err)
+		case w.status != "":
+			r.problem("%s: still %s after %s", w.where(), w.status, after)
+		default:
+			// The wait ran out before a read of it ended.
+			r.problem("%s: unread after %s", w.where(), after)
+		}
+	}
+	return nil
+}
+
+// pollInterval is how long a wait of timeout leaves between reads of an erasure: a twentieth of
+// it, from 10ms up to 15 s. Hosted completes erasures on a pass every few minutes, so reading more
+// often than every 15 s would only add calls through Cloudflare.
+func pollInterval(timeout time.Duration) time.Duration {
+	return min(max(timeout/20, 10*time.Millisecond), 15*time.Second)
+}
+
+// readTimeout bounds each read of a wait of timeout: a quarter of it, from 100ms up to 30 s. A read
+// that stalls then fails on its own, and the wait goes on to read the other erasures.
+func readTimeout(timeout time.Duration) time.Duration {
+	return min(max(timeout/4, 100*time.Millisecond), 30*time.Second)
+}
+
+// refused reports whether err is an answer that asking again can't change: about the key, what
+// it may read, or the request itself.
+func refused(err error) bool {
+	code := connect.CodeOf(err)
+	return code == connect.CodeUnauthenticated || code == connect.CodePermissionDenied ||
+		code == connect.CodeInvalidArgument
+}
+
+// readErasure reads w's request once, within timeout, and reports whether waiting for it is over:
+// it completed, failed, hosted doesn't know it, or refused the read, the last three each a problem.
+// ctx is the wait's. Its only error is errChallenged.
+func (h *hosted) readErasure(ctx context.Context, timeout time.Duration, w *erasureWait, r *Report) (bool, error) {
+	readCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	req := profilesv1.GetDeletionRequestRequest_builder{RequestId: proto.String(w.RequestID)}.Build()
+	resp, err := h.profiles.GetDeletionRequest(readCtx, connect.NewRequest(req))
+	switch {
+	case errors.Is(err, errChallenged):
+		return true, errChallenged
+	case connect.CodeOf(err) == connect.CodeNotFound:
+		r.problem("%s: not found", w.where())
+		return true, nil
+	case refused(err):
+		// Reported now, since waiting would only end in the same answer at the timeout.
+		r.problem("%s: %v", w.where(), err)
+		return true, nil
+	case err != nil:
+		// A read that ran out of its own time failed; one cut off by the end of the wait didn't.
+		if ctx.Err() == nil {
+			w.err = err
+		}
+		return false, nil
+	}
+	w.err = nil
+	switch status := resp.Msg.GetStatus(); status {
+	case profilesv1.ComplianceRequestStatus_COMPLIANCE_REQUEST_STATUS_COMPLETED:
+		return true, nil
+	case profilesv1.ComplianceRequestStatus_COMPLIANCE_REQUEST_STATUS_FAILED:
+		if msg := resp.Msg.GetError(); msg != "" {
+			r.problem("%s: FAILED (%s)", w.where(), msg)
+		} else {
+			r.problem("%s: FAILED", w.where())
+		}
+		return true, nil
+	case profilesv1.ComplianceRequestStatus_COMPLIANCE_REQUEST_STATUS_PENDING,
+		profilesv1.ComplianceRequestStatus_COMPLIANCE_REQUEST_STATUS_PROCESSING:
+		w.status = strings.TrimPrefix(status.String(), "COMPLIANCE_REQUEST_STATUS_")
+		return false, nil
+	default:
+		// UNSPECIFIED, or a status newer than this build. Neither ends the wait, and if it
+		// never ends, the timeout's problem names the status.
+		w.status = strings.TrimPrefix(status.String(), "COMPLIANCE_REQUEST_STATUS_")
+		return false, nil
+	}
+}
+
 func eventChecks(out expect.Outcome, r *Report) []*eventCheck {
 	erased := out.ErasedIDs()
 	var checks []*eventCheck
@@ -156,8 +298,8 @@ func eventChecks(out expect.Outcome, r *Report) []*eventCheck {
 
 func profileChecks(out expect.Outcome) []*profileCheck {
 	erased := map[string]bool{}
-	for _, id := range out.Erased {
-		erased[id] = true
+	for _, e := range out.Erased {
+		erased[e.ExternalID] = true
 	}
 	var checks []*profileCheck
 	byID := map[string]*profileCheck{}
@@ -184,8 +326,8 @@ func profileChecks(out expect.Outcome) []*profileCheck {
 		p.where = fmt.Sprintf("profile %q (identified by %s %s)", p.externalID,
 			plural(len(ex), "exchange", "exchanges"), strings.Join(ex, ", "))
 	}
-	for _, id := range out.Erased {
-		if erased[id] {
+	for _, e := range out.Erased {
+		if id := e.ExternalID; erased[id] {
 			delete(erased, id) // once each
 			checks = append(checks, &profileCheck{externalID: id, erased: true,
 				where: fmt.Sprintf("profile %q, which the capture erased", id)})

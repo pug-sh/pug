@@ -31,6 +31,8 @@ import (
 	eventsv1 "github.com/pug-sh/pug/internal/gen/proto/sdk/events/v1"
 	activityv1 "github.com/pug-sh/pug/internal/gen/proto/shared/activity/v1"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/activity/v1/activityv1connect"
+	profilesv1 "github.com/pug-sh/pug/internal/gen/proto/shared/profiles/v1"
+	"github.com/pug-sh/pug/internal/gen/proto/shared/profiles/v1/profilesv1connect"
 	"github.com/pug-sh/pug/internal/sdkcompat/capture"
 	"github.com/pug-sh/pug/internal/sdkcompat/protoset"
 )
@@ -310,6 +312,66 @@ func readAPI(t *testing.T, fake *fakeActivity) string {
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	return srv.URL
+}
+
+// stuckErasures is hosted's profiles API while its erasures never finish: each one reads as still
+// processing, and every profile as not found.
+type stuckErasures struct {
+	profilesv1connect.UnimplementedProfilesServiceHandler
+}
+
+func (stuckErasures) GetDeletionRequest(_ context.Context, req *connect.Request[profilesv1.GetDeletionRequestRequest]) (*connect.Response[profilesv1.GetDeletionRequestResponse], error) {
+	return connect.NewResponse(profilesv1.GetDeletionRequestResponse_builder{RequestId: proto.String(req.Msg.GetRequestId()),
+		Status: profilesv1.ComplianceRequestStatus_COMPLIANCE_REQUEST_STATUS_PROCESSING.Enum()}.Build()), nil
+}
+
+func (stuckErasures) GetByExternalId(context.Context, *connect.Request[profilesv1.GetByExternalIdRequest]) (*connect.Response[profilesv1.GetByExternalIdResponse], error) {
+	return nil, connect.NewError(connect.CodeNotFound, errors.New("profile not found"))
+}
+
+// --erasure-timeout bounds how long verify waits for the run's erasures to finish.
+func TestVerifyErasureTimeout(t *testing.T) {
+	fake := &fakeActivity{}
+	mux := http.NewServeMux()
+	mux.Handle(activityv1connect.NewActivityServiceHandler(fake))
+	mux.Handle(profilesv1connect.NewProfilesServiceHandler(stuckErasures{}))
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	dir, _, stored := verifyDir(t, srv.URL)
+	fake.events = []*activityv1.ActivityEvent{stored}
+	c, err := capture.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Exchanges = append(c.Exchanges, capture.Exchange{
+		Request: capture.Request{Method: http.MethodPost, Path: "/shared.profiles.v1.ProfilesService/DeleteDataSubject",
+			Header: http.Header{"Content-Type": {"application/json"}, "X-Api-Key": {capture.PrivateKeyPlaceholder}},
+			Body:   []byte(`{"externalId":"` + runID + `-gone"}`)},
+		Response: capture.Response{Status: http.StatusOK, Header: http.Header{"Content-Type": {"application/json"}},
+			Body: []byte(`{"requestId":"r1","status":"COMPLIANCE_REQUEST_STATUS_PENDING"}`)},
+	})
+	if err := c.Write(dir); err != nil {
+		t.Fatal(err)
+	}
+	set, err := proto.Marshal(protoset.FromFiles(eventsv1.File_sdk_events_v1_events_proto,
+		profilesv1.File_shared_profiles_v1_profiles_proto, activityv1.File_shared_activity_v1_activity_proto))
+	if err != nil {
+		t.Fatal(err)
+	}
+	descriptors := filepath.Join(t.TempDir(), "sdk-protos.binpb")
+	if err := os.WriteFile(descriptors, set, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	// Bounded, so a flag that doesn't reach the wait fails the test rather than hang it.
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	var out, errOut bytes.Buffer
+	code := run(ctx, []string{"verify", "--dir", dir, "--descriptors", descriptors, "--mode", "release",
+		"--timeout", "5s", "--erasure-timeout", "300ms"}, env(), &out, &errOut)
+	if code != exitFailed || !strings.Contains(out.String(), `erasure request "r1" (exchange 1): still PROCESSING after 300ms`) {
+		t.Errorf("exit %d, want 1 with the erasure still processing after 300ms\nstdout: %s\nstderr: %s", code, out.String(), errOut.String())
+	}
 }
 
 // TestVerifyPassesAndWritesTheSummary reads back, by default, from the server the capture was
