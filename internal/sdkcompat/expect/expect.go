@@ -54,18 +54,25 @@ type Outcome struct {
 	Accepted   []Event    // every event whose batch answer accepted it
 	Refused    []Event    // events marked sdkcheck_expect=refused
 	Identified []Identify // in the order they were sent
-	Erased     []string   // external IDs of profiles a Delete or DeleteDataSubject erased
+	Erased     []Erasure  // each Delete or DeleteDataSubject an answer accepted, in the order sent
 	// Problems break the rule that every request succeeds, except that the batch holding the
 	// refused event refuses exactly that event.
 	Problems []string
+}
+
+// Erasure is a profile a Delete or DeleteDataSubject erased.
+type Erasure struct {
+	Exchange   int
+	ExternalID string // the profile's, which reads as not found once the erasure finishes
+	RequestID  string // the answer's, which GetDeletionRequest reads; empty when it had none
 }
 
 // ErasedIDs is every distinct ID whose events an erasure removes: each erased external ID, and
 // each anonymous ID an identify merged into one, since erasure follows the profile's aliases.
 func (o Outcome) ErasedIDs() map[string]bool {
 	erased := make(map[string]bool, len(o.Erased))
-	for _, id := range o.Erased {
-		erased[id] = true
+	for _, e := range o.Erased {
+		erased[e.ExternalID] = true
 	}
 	ids := maps.Clone(erased)
 	for _, id := range o.Identified {
@@ -243,7 +250,7 @@ func (rd *reader) identifyOf(m protoreflect.Message) Identify {
 	return id
 }
 
-func (rd *reader) deleteProfile(req, _ protoreflect.Message) {
+func (rd *reader) deleteProfile(req, resp protoreflect.Message) {
 	id := text(req, "id")
 	switch externalID, ok := rd.profiles[id]; {
 	case !ok:
@@ -251,12 +258,23 @@ func (rd *reader) deleteProfile(req, _ protoreflect.Message) {
 	case externalID == "":
 		rd.problem("Delete names profile %q, which has no external ID, so its erasure can't be checked", id)
 	default:
-		rd.out.Erased = append(rd.out.Erased, externalID)
+		rd.erased(externalID, resp)
 	}
 }
 
-func (rd *reader) deleteDataSubject(req, _ protoreflect.Message) {
-	rd.out.Erased = append(rd.out.Erased, text(req, "external_id"))
+func (rd *reader) deleteDataSubject(req, resp protoreflect.Message) {
+	rd.erased(text(req, "external_id"), resp)
+}
+
+// erased records an erasure its answer accepted. The answer's request id is how verify learns
+// when the erasure finished. Without one the erasure still counts, so the profile's events
+// aren't expected back.
+func (rd *reader) erased(externalID string, resp protoreflect.Message) {
+	requestID := text(resp, "request_id")
+	if requestID == "" {
+		rd.problem("the erasure's answer carries no request id, so its completion can't be checked")
+	}
+	rd.out.Erased = append(rd.out.Erased, Erasure{Exchange: rd.exchange, ExternalID: externalID, RequestID: requestID})
 }
 
 // refusedMarker reports whether an event carries the marker for the event sent to be refused.

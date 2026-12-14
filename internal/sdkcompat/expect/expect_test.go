@@ -256,23 +256,32 @@ func TestIdentified(t *testing.T) {
 	}
 }
 
+// accepted is an erasure's answer, carrying the request id the server gave it.
+func accepted(requestID string) capture.Response {
+	return answer(`{"requestId":"` + requestID + `","status":"COMPLIANCE_REQUEST_STATUS_PENDING"}`)
+}
+
 func TestErasedByID(t *testing.T) {
-	ok := answer(`{"requestId":"r1","status":"COMPLIANCE_REQUEST_STATUS_PENDING"}`)
 	o := outcome(t,
 		post(identify, `{"externalId":"run-erase","anonymousId":"anon-9"}`, answer(`{}`)),
-		post(deleteProfile, `{"id":"p-listed"}`, ok), // before any answer carried p-listed
+		post(deleteProfile, `{"id":"p-listed"}`, accepted("r1")), // before any answer carried p-listed
 		post(getByExternalID, `{"externalId":"run-erase"}`, answer(`{"profile":{"id":"p-erase","externalId":"run-erase"}}`)),
 		post(listProfiles, `{}`, frames(`{"profiles":[{"id":"p-listed","externalId":"run-listed"},{"id":"anon-3"}]}`)),
-		post(deleteProfile, `{"id":"p-erase"}`, ok),
-		post(deleteProfile, `{"id":"p-listed"}`, ok),
-		post(deleteDataSubject, `{"externalId":"run-gone"}`, ok),
-		post(deleteProfile, `{"id":"p-unknown"}`, ok),
+		post(deleteProfile, `{"id":"p-erase"}`, accepted("r4")),
+		post(deleteProfile, `{"id":"p-listed"}`, accepted("r5")),
+		post(deleteDataSubject, `{"externalId":"run-gone"}`, accepted("r6")),
+		post(deleteProfile, `{"id":"p-unknown"}`, accepted("r7")),
 		post(deleteDataSubject, `{"externalId":"run-kept"}`, refused(http.StatusServiceUnavailable, "unavailable")),
-		post(deleteProfile, `{"id":"anon-3"}`, ok),
+		post(deleteProfile, `{"id":"anon-3"}`, accepted("r9")),
 		post(identify, `{"externalId":"run-kept","anonymousId":"anon-2"}`, answer(`{}`)),
 	)
-	if want := []string{"run-erase", "run-listed", "run-gone"}; !slices.Equal(o.Erased, want) {
-		t.Errorf("erased %q, want %q", o.Erased, want)
+	want := []expect.Erasure{
+		{Exchange: 4, ExternalID: "run-erase", RequestID: "r4"},
+		{Exchange: 5, ExternalID: "run-listed", RequestID: "r5"},
+		{Exchange: 6, ExternalID: "run-gone", RequestID: "r6"},
+	}
+	if !slices.Equal(o.Erased, want) {
+		t.Errorf("erased %+v, want %+v", o.Erased, want)
 	}
 	wantProblems(t, o.Problems, []string{
 		"exchange 1 (POST " + deleteProfile + "): Delete names profile \"p-listed\", which no earlier answer carried, so its erasure can't be checked",
@@ -283,6 +292,31 @@ func TestErasedByID(t *testing.T) {
 	// Erasure follows an identify's merge, so the anonymous ID's events go with the profile; a
 	// profile nobody erased keeps its anonymous ID's.
 	if got, want := slices.Sorted(maps.Keys(o.ErasedIDs())), []string{"anon-9", "run-erase", "run-gone", "run-listed"}; !slices.Equal(got, want) {
+		t.Errorf("erased IDs %q, want %q", got, want)
+	}
+}
+
+// An answer without a request id leaves verify nothing to ask when the erasure finished. The
+// erasure still counts, so the profile's events aren't expected back.
+func TestErasureWithoutRequestID(t *testing.T) {
+	pending := answer(`{"status":"COMPLIANCE_REQUEST_STATUS_PENDING"}`)
+	o := outcome(t,
+		post(deleteDataSubject, `{"externalId":"run-x"}`, pending),
+		post(getByExternalID, `{"externalId":"run-y"}`, answer(`{"profile":{"id":"p-y","externalId":"run-y"}}`)),
+		post(deleteProfile, `{"id":"p-y"}`, pending),
+	)
+	want := []expect.Erasure{
+		{Exchange: 0, ExternalID: "run-x"},
+		{Exchange: 2, ExternalID: "run-y"},
+	}
+	if !slices.Equal(o.Erased, want) {
+		t.Errorf("erased %+v, want %+v", o.Erased, want)
+	}
+	wantProblems(t, o.Problems, []string{
+		"exchange 0 (POST " + deleteDataSubject + "): the erasure's answer carries no request id, so its completion can't be checked",
+		"exchange 2 (POST " + deleteProfile + "): the erasure's answer carries no request id, so its completion can't be checked",
+	})
+	if got, want := slices.Sorted(maps.Keys(o.ErasedIDs())), []string{"run-x", "run-y"}; !slices.Equal(got, want) {
 		t.Errorf("erased IDs %q, want %q", got, want)
 	}
 }

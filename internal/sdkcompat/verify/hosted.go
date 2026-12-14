@@ -156,8 +156,8 @@ func eventChecks(out expect.Outcome, r *Report) []*eventCheck {
 
 func profileChecks(out expect.Outcome) []*profileCheck {
 	erased := map[string]bool{}
-	for _, id := range out.Erased {
-		erased[id] = true
+	for _, e := range out.Erased {
+		erased[e.ExternalID] = true
 	}
 	var checks []*profileCheck
 	byID := map[string]*profileCheck{}
@@ -184,8 +184,8 @@ func profileChecks(out expect.Outcome) []*profileCheck {
 		p.where = fmt.Sprintf("profile %q (identified by %s %s)", p.externalID,
 			plural(len(ex), "exchange", "exchanges"), strings.Join(ex, ", "))
 	}
-	for _, id := range out.Erased {
-		if erased[id] {
+	for _, e := range out.Erased {
+		if id := e.ExternalID; erased[id] {
 			delete(erased, id) // once each
 			checks = append(checks, &profileCheck{externalID: id, erased: true,
 				where: fmt.Sprintf("profile %q, which the capture erased", id)})
