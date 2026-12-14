@@ -80,8 +80,10 @@ select count(*) from compliance_requests where notice_id = @notice_id::char(20);
 
 -- name: ListErasureNoticeRequests :many
 -- The first row_limit requests a notice tells of, with their projects' names, in the order they
--- completed.
-select r.id, p.display_name as project_name, r.requested_at, r.completed_at
+-- completed, and on each row how many it tells of in all, counted before the limit. One read gives
+-- both, so a project purged between two reads can't leave a total its list contradicts.
+select r.id, p.display_name as project_name, r.requested_at, r.completed_at,
+  count(*) over () as total
 from compliance_requests r
 join projects p on p.id = r.project_id
 where r.notice_id = @notice_id::char(20)

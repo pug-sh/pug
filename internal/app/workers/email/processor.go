@@ -127,8 +127,9 @@ type erasureNotice struct {
 }
 
 // loadErasureNotice loads notice id's org, its first erasureNoticeRows requests, and how many
-// more. A notice whose requests all went with their projects lists none, and sends nothing. A
-// notice or org that is gone is a permanent error, as an invitation that is gone is.
+// more, the last two from one read. A notice whose requests all went with their projects lists
+// none, and sends nothing. A notice or org that is gone is a permanent error, as an invitation
+// that is gone is.
 func (p *Processor) loadErasureNotice(ctx context.Context, id string) (erasureNotice, error) {
 	fail := func(msg string, err error) (erasureNotice, error) {
 		slog.ErrorContext(ctx, msg, slogx.Error(err), slog.String("notice_id", id))
@@ -142,18 +143,6 @@ func (p *Processor) loadErasureNotice(ctx context.Context, id string) (erasureNo
 	if err != nil {
 		return fail("failed to load an erasure notice", err)
 	}
-	count, err := p.read.CountErasureNoticeRequests(ctx, id)
-	if err != nil {
-		return fail("failed to count an erasure notice's requests", err)
-	}
-	if count == 0 {
-		slog.InfoContext(ctx, "erasure notice's requests went with their projects; nothing sent", slog.String("notice_id", id))
-		return erasureNotice{}, nil
-	}
-	org, err := p.read.GetOrgByID(ctx, notice.OrgID)
-	if err != nil {
-		return fail("failed to load an erasure notice's org", err)
-	}
 	rows, err := p.read.ListErasureNoticeRequests(ctx, dbread.ListErasureNoticeRequestsParams{
 		NoticeID: id,
 		RowLimit: erasureNoticeRows,
@@ -161,7 +150,15 @@ func (p *Processor) loadErasureNotice(ctx context.Context, id string) (erasureNo
 	if err != nil {
 		return fail("failed to list an erasure notice's requests", err)
 	}
-	out := erasureNotice{orgID: notice.OrgID, orgName: org.DisplayName, more: int(count) - len(rows)}
+	if len(rows) == 0 {
+		slog.InfoContext(ctx, "erasure notice's requests went with their projects; nothing sent", slog.String("notice_id", id))
+		return erasureNotice{}, nil
+	}
+	org, err := p.read.GetOrgByID(ctx, notice.OrgID)
+	if err != nil {
+		return fail("failed to load an erasure notice's org", err)
+	}
+	out := erasureNotice{orgID: notice.OrgID, orgName: org.DisplayName, more: int(rows[0].Total) - len(rows)}
 	for _, r := range rows {
 		out.rows = append(out.rows, coreemail.ErasureNoticeRow{
 			RequestID:   r.ID,

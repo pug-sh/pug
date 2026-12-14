@@ -154,7 +154,8 @@ func (q *Queries) ListBatchedEraseRequests(ctx context.Context) ([]ListBatchedEr
 }
 
 const listErasureNoticeRequests = `-- name: ListErasureNoticeRequests :many
-select r.id, p.display_name as project_name, r.requested_at, r.completed_at
+select r.id, p.display_name as project_name, r.requested_at, r.completed_at,
+  count(*) over () as total
 from compliance_requests r
 join projects p on p.id = r.project_id
 where r.notice_id = $1::char(20)
@@ -172,10 +173,12 @@ type ListErasureNoticeRequestsRow struct {
 	ProjectName string
 	RequestedAt pgtype.Timestamptz
 	CompletedAt pgtype.Timestamptz
+	Total       int64
 }
 
 // The first row_limit requests a notice tells of, with their projects' names, in the order they
-// completed.
+// completed, and on each row how many it tells of in all, counted before the limit. One read gives
+// both, so a project purged between two reads can't leave a total its list contradicts.
 func (q *Queries) ListErasureNoticeRequests(ctx context.Context, arg ListErasureNoticeRequestsParams) ([]ListErasureNoticeRequestsRow, error) {
 	rows, err := q.db.Query(ctx, listErasureNoticeRequests, arg.NoticeID, arg.RowLimit)
 	if err != nil {
@@ -190,6 +193,7 @@ func (q *Queries) ListErasureNoticeRequests(ctx context.Context, arg ListErasure
 			&i.ProjectName,
 			&i.RequestedAt,
 			&i.CompletedAt,
+			&i.Total,
 		); err != nil {
 			return nil, err
 		}

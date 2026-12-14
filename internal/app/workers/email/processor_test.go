@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -418,6 +419,78 @@ func TestProcessorErasureNoticeListsItsRequests(t *testing.T) {
 		}
 		if strings.Contains(body, "person-") {
 			t.Errorf("%s names an erased person", name)
+		}
+	}
+}
+
+// A project purged while the mail loads takes its requests with it. The mail's count must come
+// from the read that lists them, or it says "And 1 more" under a list that holds them all.
+func TestProcessorErasureNoticeCountsWhatItLists(t *testing.T) {
+	s := newErasureNoticeSetup(t)
+	gone := xid.New().String()
+	s.exec(t, "insert into projects (id, org_id, display_name) values ($1, $2, 'Gone')", gone, s.orgID)
+	for n, project := range []string{s.projectID, gone} {
+		s.exec(t, `insert into compliance_requests
+			(id, project_id, kind, external_id, status, requested_at, completed_at, notice_id)
+			values ($1, $2, 'erase', $3, 'completed', now(), now(), $4)`,
+			xid.New().String(), project, fmt.Sprintf("person-%d@example.com", n), s.noticeID)
+	}
+	job := s.job(t)
+
+	// The purge holds projects from before the mail reads its requests' projects until it has
+	// deleted one, so the mail's reads before that see both requests and the ones after see one.
+	var wg sync.WaitGroup
+	defer wg.Wait()
+	purge, err := s.db.PgW.Begin(t.Context())
+	if err != nil {
+		t.Fatalf("begin: %v", err)
+	}
+	defer func() { _ = purge.Rollback(t.Context()) }()
+	if _, err := purge.Exec(t.Context(), "lock table projects in access exclusive mode"); err != nil {
+		t.Fatalf("lock projects: %v", err)
+	}
+	var processErr error
+	returned := make(chan struct{})
+	wg.Go(func() {
+		defer close(returned)
+		processErr = s.processor.ProcessMessage(t.Context(), job)
+	})
+	for waiting := 0; waiting == 0; time.Sleep(10 * time.Millisecond) {
+		select {
+		case <-returned:
+			t.Fatalf("the mail loaded before it waited on projects: %v", processErr)
+		default:
+		}
+		if err := s.db.PgW.QueryRow(t.Context(), `select count(*) from pg_stat_activity
+			where datname = current_database() and wait_event_type = 'Lock'`).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := purge.Exec(t.Context(), "delete from projects where id = $1", gone); err != nil {
+		t.Fatalf("purge the project: %v", err)
+	}
+	if err := purge.Commit(t.Context()); err != nil {
+		t.Fatalf("commit: %v", err)
+	}
+	select {
+	case <-returned:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the mail never loaded after the purge committed")
+	}
+
+	if processErr != nil {
+		t.Fatalf("ProcessMessage: %v", processErr)
+	}
+	if len(s.provider.msgs) != 1 {
+		t.Fatalf("sent %d messages, want 1", len(s.provider.msgs))
+	}
+	msg := s.provider.msgs[0]
+	if want := "Erasure finished in Erasure Org"; msg.Subject != want {
+		t.Errorf("subject %q, want %q", msg.Subject, want)
+	}
+	for name, body := range map[string]string{"text": msg.TextBody, "html": msg.HTMLBody} {
+		if strings.Contains(body, " more.") {
+			t.Errorf("%s counts more than it lists: %s", name, body)
 		}
 	}
 }
