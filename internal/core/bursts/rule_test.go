@@ -61,6 +61,10 @@ func TestSetupKey(t *testing.T) {
 	if (Setup{}).Key() == (Setup{TimeZone: " "}).Key() {
 		t.Error(`the empty setup and Setup{TimeZone: " "} share a key`)
 	}
+	// A client can send its own $browser, NUL included.
+	if (Setup{Browser: "Fire\x00fox", BrowserVersion: "140.0.2"}).Key() == (Setup{Browser: "Fire", BrowserVersion: "fox\x00140.0.2"}).Key() {
+		t.Error("setups that differ in which field a NUL ends share a key")
+	}
 	a := Setup{Hostname: "example.com", Browser: "Firefox", BrowserVersion: "140.0.2", OS: "Windows", ScreenSize: "1366x768", TimeZone: "Europe/Berlin"}
 	b := a
 	if a.Key() != b.Key() {

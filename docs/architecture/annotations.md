@@ -351,6 +351,7 @@ work, which may add both. Whoever merges second renumbers.
 ## Left to the builder
 
 - Exact proto field names within these lines (checked against AIP-140), and the setup digest,
-  built as the lowercase hex SHA-256 of the seven setup fields, each followed by a NUL byte.
+  built as the lowercase hex SHA-256 of the seven setup fields, each written as its length in
+  decimal, a colon and its bytes, so a NUL a client sends can't make two setups share a digest.
 - How the setup-baseline scan performs on a large project, measured on the test runner: see Cost.
 - The marker and popover design in the app, within its design system.
