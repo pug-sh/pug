@@ -155,16 +155,27 @@ What it must do:
    every mode.
 2. Every exchange but `CheckCompatibility`, which the SDK retries, was answered with success,
    except the batch holding the refused event, whose answer lists exactly that event invalid.
-3. The read-back finds the run's data through the read API with the private key, within
+3. In a release or backfill run, every erasure the run asked for completes within
+   `--erasure-timeout` (20m), as `GetDeletionRequest` reads it with the private key, before the
+   read-back starts. Hosted completes an erasure some time after answering the request for it,
+   and until then the profile's events still read back. The wait reads each request at most
+   every 15 s, and tries a failed read again until the timeout, unless hosted refused it as
+   `unauthenticated`, `permission_denied` or `invalid_argument`, which asking again can't change.
+   Each read has a quarter of the timeout, up to 30 s, so a read that stalls fails on its own and
+   the wait goes on to the other requests.
+4. The read-back finds the run's data through the read API with the private key, within
    `--timeout` (3m): every accepted event with its kind, distinct ID and each property the script
    set, every identify's traits on its profile, and every erased profile gone. Every read passes
    `include_bots: true`, since hosted tags some of the checks' traffic as bots.
-4. A main run asked to erase nothing, whether or not its proxy let the request through.
-5. The directory holds no key and is under 1 MiB.
+5. A main run asked to erase nothing, whether or not its proxy let the request through.
+6. The directory holds no key and is under 1 MiB.
 
 The read-back goes to the server the capture was made against, its `server.url`, unless
 `--read-url` names another. The read API returns properties as a `google.protobuf.Struct`, so it
 can't show exact types or an int64 above 2^53; the replay checks those.
+
+A release or backfill job waits for its erasures and then for the read-back, so the job's
+`timeout-minutes` must cover both timeouts on top of its other steps.
 
 ## The capture
 
@@ -273,6 +284,23 @@ the artifact holds `readable.json` with every body decoded. Each problem says wh
 - **`not readable after 3m0s`.** Accepted, but never readable through the read API: ingestion is
   behind, or the data went somewhere the read-back doesn't look.
 - **`properties["k"]: sent X, read back Y`.** A value changed between the SDK and the read API.
+- **`erasure request "R" (exchange N): still PENDING after 20m`**, or `still PROCESSING`. Hosted
+  hadn't completed the erasure the exchange asked for, so it is behind on erasures.
+- **`erasure request "R" (exchange N): FAILED (reason)`.** Hosted gave up on the erasure, for the
+  reason given.
+- **`erasure request "R" (exchange N): not found`.** The server read from doesn't know the
+  request the answer named, such as when `--read-url` names another server.
+- **`erasure request "R" (exchange N): unauthenticated: ...`**, or `permission_denied` or
+  `invalid_argument`. Hosted refused to read the request, typically for the private key. It is
+  reported at once, since the answer won't change.
+- **`erasure request "R" (exchange N): unread after 20m: ...`.** The last read of the request
+  failed, for the error given, and none succeeded after it before the timeout. When an earlier
+  read had found the request open, the problem ends with what it found, such as
+  `(it last read PENDING)`: the erasure may have completed while the reads failed, so look at the
+  error before the backlog. With no error after the timeout, the wait ran out while the request's
+  first read was still waiting for an answer.
+- **`the erasure's answer carries no request id`.** The answer can't say when the erasure
+  completed, so the check doesn't wait for it.
 - **`a main run asked to erase, at exchange N`.** Erasure belongs in release and backfill runs.
   When the proxy answered it, the exchange also failed with `permission_denied` (HTTP 403); when
   start was given another mode, it went through to hosted.

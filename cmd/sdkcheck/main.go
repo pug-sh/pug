@@ -36,7 +36,9 @@ const usage = `usage:
                  [--upstream URL] [--listen ADDR]
                   (in a main run, answers an erasure itself instead of forwarding it)
   sdkcheck verify --dir D --descriptors F --mode main|release|backfill [--read-url URL] [--timeout 3m]
-                  (the read-back goes to the server the capture was made against, unless --read-url)
+                  [--erasure-timeout 20m]
+                  (the read-back goes to the server the capture was made against, unless --read-url;
+                  a release or backfill run first waits for each erasure it asked for to complete)
   sdkcheck readable --dir D
   sdkcheck scrub --dir D
                   (deletes capture.json and readable.json when they may hold a key, and exits 0
@@ -228,6 +230,7 @@ func runVerify(ctx context.Context, log *slog.Logger, args []string, getenv func
 	mode := fs.String("mode", "", "main, release or backfill; only release and backfill runs may erase")
 	readURL := fs.String("read-url", "", "the API the read-back goes through; the server the capture was made against when empty")
 	timeout := fs.Duration("timeout", 3*time.Minute, "how long the read-back waits for the run's data")
+	erasureTimeout := fs.Duration("erasure-timeout", 20*time.Minute, "how long a release or backfill run waits, before the read-back, for each erasure it asked for to complete")
 	hostedBehind := fs.String("hosted-behind", "", "warn or fail when hosted is behind, its CheckCompatibility answer making the SDK hold a package it requires; when empty, a main run warns and any other fails")
 	if !parse(ctx, log, fs, args, "dir", "descriptors", "mode") {
 		return exitUsage
@@ -248,13 +251,14 @@ func runVerify(ctx context.Context, log *slog.Logger, args []string, getenv func
 		return exitFailed
 	}
 	rep, err := verify.Run(ctx, verify.Options{
-		Dir:          *dir,
-		Descriptors:  *descriptors,
-		ReadURL:      cmp.Or(*readURL, c.Server.URL),
-		Mode:         *mode,
-		Keys:         k,
-		Timeout:      *timeout,
-		HostedBehind: *hostedBehind,
+		Dir:            *dir,
+		Descriptors:    *descriptors,
+		ReadURL:        cmp.Or(*readURL, c.Server.URL),
+		Mode:           *mode,
+		Keys:           k,
+		Timeout:        *timeout,
+		ErasureTimeout: *erasureTimeout,
+		HostedBehind:   *hostedBehind,
 	})
 	if err != nil {
 		rep.Problems = append(rep.Problems, "the check couldn't finish: "+err.Error())
