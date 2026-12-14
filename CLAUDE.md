@@ -114,7 +114,8 @@ make clickstack
 # ClickHouse deletes in batches, completes the requests whose rows are gone, and
 # publishes a mail to each org's admins listing them. Nothing else schedules it:
 # without it a request stays pending, and a server that starts while one has waited
-# an hour logs an error.
+# an hour logs an error. A request takes two runs at least, since a pass checks what
+# is done before it queues: locally, run it until the request is COMPLETED.
 ./bin/pug cron erasure
 
 # One retention pass, then exits (docs/architecture/data-retention.md). Deployed as

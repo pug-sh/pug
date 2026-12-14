@@ -641,9 +641,13 @@ last successful run.
 ## Local development
 
 `pug dev` no longer starts the compliance worker. It lists `pug cron erasure`
-as not scheduled, like purge and retention, so a local erasure finishes after a
-manual `pug cron erasure`. Running scheduled jobs inside `pug dev` would be a
-change for all of them, not this one.
+as not scheduled, like purge and retention, so a local erasure needs `pug cron
+erasure` run by hand, and more than once. The first run freezes the request and
+queues its deletes. A pass checks what is done before it queues anything, so
+only a later run, once ClickHouse has applied the deletes, completes the
+request and publishes its mail. Run it until `GetDeletionRequest` reports the
+request `COMPLETED`. Running scheduled jobs inside `pug dev` would be a change
+for all of them, not this one.
 
 ## Left to the builder
 
