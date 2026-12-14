@@ -62,6 +62,7 @@ func (r reader) candidates(ctx context.Context, from, to time.Time) ([]candidate
 	query, args, err := chq.NewQuery().
 		Select("project_id", "hostname", "browser", "browser_version", "os", "os_version", "screen_size",
 			timeZoneExpr+" AS time_zone", "uniqExact(distinct_id) AS visitors").
+		// puglint:exempt (one scan over every project; each row keeps its project_id)
 		From("events").
 		Where(webViews(from, to)...).
 		GroupBy("project_id", "hostname", "browser", "browser_version", "os", "os_version", "screen_size", "time_zone").
