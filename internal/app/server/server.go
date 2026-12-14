@@ -117,10 +117,13 @@ func start(ctx context.Context, d *deps) error {
 	}
 	warnStalledDeletions(ctx, queriesRo.HasStalledProjectDeletions)
 	orgsSvc := coreorgs.NewServiceWithRoleCache(d.pgRo, d.pgW, d.nats, d.redis.Unwrap()).WithSSOConnections(sso.cipher, sso.checkIssuer)
-	use30m := rollup30mUsable(ctx, d.rollup30m, func(ctx context.Context) (bool, error) {
+	use30m := rollupUsable(ctx, d.rollup30m, "the 30-minute event rollup", func(ctx context.Context) (bool, error) {
 		return coreinsights.RollupBuilt(ctx, d.ch, rollup30m.Events)
 	})
-	insightsExecutor := coreinsights.NewExecutor(d.ch, coreinsights.WithRollup30m(use30m))
+	numeric := rollupUsable(ctx, d.rollup30m, "the 30-minute numeric rollup", func(ctx context.Context) (bool, error) {
+		return coreinsights.RollupBuilt(ctx, d.ch, rollup30m.Numeric)
+	})
+	insightsExecutor := coreinsights.NewExecutor(d.ch, coreinsights.WithRollup30m(use30m), coreinsights.WithNumericRollup30m(numeric))
 	insightsSvc := coreinsights.NewService(insightsExecutor, d.redis.Unwrap())
 
 	handlerOpts := pogrpc.HandlerOptions(d.otelInterceptor, d.authz, orgsSvc)
