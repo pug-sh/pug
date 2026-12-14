@@ -29,6 +29,9 @@ type fixture struct {
 // newFixture seeds an org with two projects and one customer, Ada.
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
+	if testing.Short() {
+		t.Skip("requires Postgres")
+	}
 	pg := testutil.SetupPostgres(t).PgW
 	f := &fixture{
 		pg:      pg,
