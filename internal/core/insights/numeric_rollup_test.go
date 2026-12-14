@@ -155,6 +155,7 @@ func TestNumericRollupRouting(t *testing.T) {
 		{"segmentation", rollup30mReq(numericSpec(segmentation, numericMetric{"play", avg, "dur"}), "Asia/Kolkata", from, to, day), numericRollupTable, false},
 		{"from off the grid", rollup30mReq(numericSpec(trends, play), "Asia/Kolkata", "2026-12-01T18:45:00Z", to, day), numericRollupTable, true},
 		{"$ property", rollup30mReq(numericSpec(trends, numericMetric{"play", sum, "$duration"}), "Asia/Kolkata", from, to, day), "", false},
+		{"segmentation $ property", rollup30mReq(numericSpec(segmentation, numericMetric{"play", avg, "$duration"}), "Asia/Kolkata", from, to, day), "", false},
 		{"filter group", rollup30mReq(filtered, "Asia/Kolkata", from, to, day), "", false},
 		{"event filter", rollup30mReq(eventFiltered, "Asia/Kolkata", from, to, day), "", false},
 		{"breakdown", rollup30mReq(brokenDown, "Asia/Kolkata", from, to, day), "", false},
