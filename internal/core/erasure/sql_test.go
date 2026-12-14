@@ -180,6 +180,10 @@ func TestReadsAreNoLongerThanDeletes(t *testing.T) {
 	}{
 		{"countQuery", countQuery, "events"},
 		{"aliasQuery", aliasQuery, "profile_aliases"},
+		{"checkQuery on events", checkOn(named(t, "events")), "events"},
+		{"checkQuery on distinct_id_activity_states", checkOn(named(t, "distinct_id_activity_states")), "distinct_id_activity_states"},
+		{"checkQuery on profile_aliases", checkOn(named(t, "profile_aliases")), "profile_aliases"},
+		{"checkQuery on profiles", checkOn(named(t, "profiles")), "profiles"},
 	} {
 		if r, d := emptyQueryLen(tt.read), emptyLen(named(t, tt.table), 0); r > d {
 			t.Errorf("the empty %s is %d bytes, longer than the empty delete on %s, %d", tt.name, r, tt.table, d)
@@ -193,4 +197,9 @@ func TestAliasQueryIsNoLongerThanCountQuery(t *testing.T) {
 	if a, c := emptyQueryLen(aliasQuery), emptyQueryLen(countQuery); a > c {
 		t.Errorf("the empty alias read is %d bytes, longer than the empty count's %d", a, c)
 	}
+}
+
+// checkOn is checkQuery on t.
+func checkOn(t table) func([]pair) (string, []any) {
+	return func(pairs []pair) (string, []any) { return checkQuery(t, pairs) }
 }

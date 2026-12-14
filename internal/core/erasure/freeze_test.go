@@ -39,8 +39,24 @@ func newFixture(t *testing.T) *fixture {
 
 func (f *fixture) project(t *testing.T) string {
 	t.Helper()
+	return f.projectIn(t, f.orgID)
+}
+
+// projectIn creates a project in orgID, and returns its id.
+func (f *fixture) projectIn(t *testing.T, orgID string) string {
+	t.Helper()
 	id := xid.New().String()
-	f.exec(t, "insert into projects (id, org_id, display_name) values ($1, $2, $3)", id, f.orgID, "Project "+id)
+	f.exec(t, "insert into projects (id, org_id, display_name) values ($1, $2, $3)", id, orgID, "Project "+id)
+	return id
+}
+
+// org creates an org, and returns its id.
+func (f *fixture) org(t *testing.T) string {
+	t.Helper()
+	id := xid.New().String()
+	if _, err := dbwrite.New(f.pg.PgW).CreateOrg(t.Context(), dbwrite.CreateOrgParams{ID: id, DisplayName: "Org " + id}); err != nil {
+		t.Fatalf("CreateOrg: %v", err)
+	}
 	return id
 }
 
@@ -97,9 +113,15 @@ func (f *fixture) eventsIn(t *testing.T, projectID, distinctID string, n int) {
 // request creates a pending erase request, as the request RPCs do.
 func (f *fixture) request(t *testing.T, profileID, externalID pgtype.Text) string {
 	t.Helper()
+	return f.requestIn(t, f.projectID, profileID, externalID)
+}
+
+// requestIn creates a pending erase request in projectID.
+func (f *fixture) requestIn(t *testing.T, projectID string, profileID, externalID pgtype.Text) string {
+	t.Helper()
 	id := xid.New().String()
 	if _, err := dbwrite.New(f.pg.PgW).CreateComplianceRequest(t.Context(), dbwrite.CreateComplianceRequestParams{
-		ID: id, ProjectID: f.projectID, Kind: "erase", ProfileID: profileID, ExternalID: externalID,
+		ID: id, ProjectID: projectID, Kind: "erase", ProfileID: profileID, ExternalID: externalID,
 	}); err != nil {
 		t.Fatalf("CreateComplianceRequest: %v", err)
 	}

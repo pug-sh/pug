@@ -83,3 +83,19 @@ func (m mutations) found(batchID string, n int, table string) bool {
 	}
 	return false
 }
+
+// done reports whether a mutation on table holds statement n of batchID, and every one that does
+// is done.
+func (m mutations) done(batchID string, n int, table string) bool {
+	mk := marker(batchID, n)
+	found := false
+	for _, mu := range m {
+		if mu.table == table && strings.Contains(mu.command, mk) {
+			if !mu.done {
+				return false
+			}
+			found = true
+		}
+	}
+	return found
+}

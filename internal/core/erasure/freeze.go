@@ -6,8 +6,6 @@ import (
 	"log/slog"
 	"slices"
 
-	"github.com/jackc/pgx/v5"
-
 	"github.com/pug-sh/pug/internal/deps/postgres"
 	"github.com/pug-sh/pug/internal/deps/telemetry"
 	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
@@ -222,60 +220,44 @@ func (s *Service) freezeRequest(ctx context.Context, r *pendingRequest) error {
 		return s.fail(ctx, r, r.failure)
 	}
 	log := []any{slog.String("request_id", r.id), slog.String("project_id", r.projectID)}
-	tx, err := s.pgW.Begin(ctx)
-	if err != nil {
-		slog.ErrorContext(ctx, "failed to begin an erase request's freeze", append(log, slogx.Error(err))...)
-		telemetry.RecordError(ctx, err)
-		return err
-	}
-	defer func() {
-		if err := tx.Rollback(ctx); err != nil && !errors.Is(err, pgx.ErrTxClosed) {
-			slog.ErrorContext(ctx, "failed to roll back an erase request's freeze", append(log, slogx.Error(err))...)
+	return s.inTx(ctx, "an erase request's freeze", log, func(q *dbwrite.Queries) error {
+		n, err := q.FreezeEraseRequest(ctx, dbwrite.FreezeEraseRequestParams{
+			ID:             r.id,
+			ProjectID:      r.projectID,
+			DistinctIds:    r.ids,
+			EventsAffected: r.events,
+		})
+		if err != nil {
+			slog.ErrorContext(ctx, "failed to freeze an erase request", append(log, slogx.Error(err))...)
 			telemetry.RecordError(ctx, err)
+			return err
 		}
-	}()
-	qtx := s.write.WithTx(tx)
-	n, err := qtx.FreezeEraseRequest(ctx, dbwrite.FreezeEraseRequestParams{
-		ID:             r.id,
-		ProjectID:      r.projectID,
-		DistinctIds:    r.ids,
-		EventsAffected: r.events,
-	})
-	if err != nil {
-		slog.ErrorContext(ctx, "failed to freeze an erase request", append(log, slogx.Error(err))...)
-		telemetry.RecordError(ctx, err)
-		return err
-	}
-	if n == 0 {
-		slog.InfoContext(ctx, "erase request left pending before its freeze; skipped", log...)
+		if n == 0 {
+			slog.InfoContext(ctx, "erase request left pending before its freeze; skipped", log...)
+			return nil
+		}
+		if r.profileID != "" {
+			// Devices first: the profile_id foreign key is on delete set null, so deleting the profile
+			// first would leave its devices, push tokens included, with no profile to find them by.
+			if _, err := q.DeleteDevicesByProfileID(ctx, dbwrite.DeleteDevicesByProfileIDParams{
+				ProfileID: postgres.NewText(r.profileID),
+				ProjectID: r.projectID,
+			}); err != nil {
+				slog.ErrorContext(ctx, "failed to delete an erased profile's devices", append(log, slogx.Error(err))...)
+				telemetry.RecordError(ctx, err)
+				return err
+			}
+			if _, err := q.HardDeleteProfileByIDAndProjectID(ctx, dbwrite.HardDeleteProfileByIDAndProjectIDParams{
+				ID:        r.profileID,
+				ProjectID: r.projectID,
+			}); err != nil {
+				slog.ErrorContext(ctx, "failed to delete an erased profile", append(log, slogx.Error(err))...)
+				telemetry.RecordError(ctx, err)
+				return err
+			}
+		}
 		return nil
-	}
-	if r.profileID != "" {
-		// Devices first: the profile_id foreign key is on delete set null, so deleting the profile
-		// first would leave its devices, push tokens included, with no profile to find them by.
-		if _, err := qtx.DeleteDevicesByProfileID(ctx, dbwrite.DeleteDevicesByProfileIDParams{
-			ProfileID: postgres.NewText(r.profileID),
-			ProjectID: r.projectID,
-		}); err != nil {
-			slog.ErrorContext(ctx, "failed to delete an erased profile's devices", append(log, slogx.Error(err))...)
-			telemetry.RecordError(ctx, err)
-			return err
-		}
-		if _, err := qtx.HardDeleteProfileByIDAndProjectID(ctx, dbwrite.HardDeleteProfileByIDAndProjectIDParams{
-			ID:        r.profileID,
-			ProjectID: r.projectID,
-		}); err != nil {
-			slog.ErrorContext(ctx, "failed to delete an erased profile", append(log, slogx.Error(err))...)
-			telemetry.RecordError(ctx, err)
-			return err
-		}
-	}
-	if err := tx.Commit(ctx); err != nil {
-		slog.ErrorContext(ctx, "failed to commit an erase request's freeze", append(log, slogx.Error(err))...)
-		telemetry.RecordError(ctx, err)
-		return err
-	}
-	return nil
+	})
 }
 
 // fail marks r failed for cause, which no later pass can change, if it is still pending: during

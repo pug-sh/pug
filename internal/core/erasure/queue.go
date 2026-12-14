@@ -7,8 +7,6 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-
 	"github.com/pug-sh/pug/internal/deps/postgres"
 	"github.com/pug-sh/pug/internal/deps/telemetry"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
@@ -75,93 +73,85 @@ func (s *Service) form(ctx context.Context) error {
 // returns the requests it failed.
 func (s *Service) recordBatch(ctx context.Context, batchID string, p plan, byID map[string]frozen) ([]frozen, error) {
 	log := []any{slog.String("batch_id", batchID)}
-	fail := func(msg string, err error) ([]frozen, error) {
+	fail := func(msg string, err error) error {
 		slog.ErrorContext(ctx, msg, append(log, slogx.Error(err))...)
 		telemetry.RecordError(ctx, err)
-		return nil, err
-	}
-	tx, err := s.pgW.Begin(ctx)
-	if err != nil {
-		return fail("failed to begin an erasure batch", err)
-	}
-	defer func() {
-		if err := tx.Rollback(ctx); err != nil && !errors.Is(err, pgx.ErrTxClosed) {
-			slog.ErrorContext(ctx, "failed to roll back an erasure batch", append(log, slogx.Error(err))...)
-			telemetry.RecordError(ctx, err)
-		}
-	}()
-	qtx := s.write.WithTx(tx)
-	if len(p.placed) > 0 {
-		if err := qtx.CreateErasureBatch(ctx, batchID); err != nil {
-			return fail("failed to create an erasure batch", err)
-		}
-	}
-	var placed []placement
-	for _, pl := range p.placed {
-		r := byID[pl.id]
-		done := []string{}
-		if pl.noProfile {
-			done = []string{aliasesTable.name}
-		}
-		n, err := qtx.PlaceEraseRequest(ctx, dbwrite.PlaceEraseRequestParams{
-			ID:             r.id,
-			ProjectID:      r.projectID,
-			BatchID:        batchID,
-			FirstStatement: int32(pl.first),
-			StatementCount: int32(pl.count),
-			DoneTables:     done,
-		})
-		if err != nil {
-			return fail("failed to place an erase request in a batch", err)
-		}
-		if n == 0 {
-			continue
-		}
-		placed = append(placed, pl)
-		if r.profileID == "" {
-			continue
-		}
-		// Devices first, as in the freeze.
-		if _, err := qtx.DeleteDevicesByProfileID(ctx, dbwrite.DeleteDevicesByProfileIDParams{
-			ProfileID: postgres.NewText(r.profileID),
-			ProjectID: r.projectID,
-		}); err != nil {
-			return fail("failed to delete an erased profile's devices", err)
-		}
-		if _, err := qtx.HardDeleteProfileByIDAndProjectID(ctx, dbwrite.HardDeleteProfileByIDAndProjectIDParams{
-			ID:        r.profileID,
-			ProjectID: r.projectID,
-		}); err != nil {
-			return fail("failed to delete an erased profile", err)
-		}
-	}
-	for _, k := range statementsOf(placed, byID) {
-		if err := qtx.CreateErasureStatement(ctx, dbwrite.CreateErasureStatementParams{
-			BatchID:   batchID,
-			TableName: k.table,
-			Statement: int32(k.n),
-		}); err != nil {
-			return fail("failed to create an erasure statement", err)
-		}
+		return err
 	}
 	var failed []frozen
-	for _, id := range p.tooLong {
-		r := byID[id]
-		n, err := qtx.FailEraseRequest(ctx, dbwrite.FailEraseRequestParams{
-			ID:        r.id,
-			ProjectID: r.projectID,
-			Status:    "processing",
-			Error:     postgres.NewOptionalText(errTooLong.Error()),
-		})
-		if err != nil {
-			return fail("failed to mark an erase request failed", err)
+	err := s.inTx(ctx, "an erasure batch", log, func(q *dbwrite.Queries) error {
+		if len(p.placed) > 0 {
+			if err := q.CreateErasureBatch(ctx, batchID); err != nil {
+				return fail("failed to create an erasure batch", err)
+			}
 		}
-		if n > 0 {
-			failed = append(failed, r)
+		var placed []placement
+		for _, pl := range p.placed {
+			r := byID[pl.id]
+			done := []string{}
+			if pl.noProfile {
+				done = []string{aliasesTable.name}
+			}
+			n, err := q.PlaceEraseRequest(ctx, dbwrite.PlaceEraseRequestParams{
+				ID:             r.id,
+				ProjectID:      r.projectID,
+				BatchID:        batchID,
+				FirstStatement: int32(pl.first),
+				StatementCount: int32(pl.count),
+				DoneTables:     done,
+			})
+			if err != nil {
+				return fail("failed to place an erase request in a batch", err)
+			}
+			if n == 0 {
+				continue
+			}
+			placed = append(placed, pl)
+			if r.profileID == "" {
+				continue
+			}
+			// Devices first, as in the freeze.
+			if _, err := q.DeleteDevicesByProfileID(ctx, dbwrite.DeleteDevicesByProfileIDParams{
+				ProfileID: postgres.NewText(r.profileID),
+				ProjectID: r.projectID,
+			}); err != nil {
+				return fail("failed to delete an erased profile's devices", err)
+			}
+			if _, err := q.HardDeleteProfileByIDAndProjectID(ctx, dbwrite.HardDeleteProfileByIDAndProjectIDParams{
+				ID:        r.profileID,
+				ProjectID: r.projectID,
+			}); err != nil {
+				return fail("failed to delete an erased profile", err)
+			}
 		}
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return fail("failed to commit an erasure batch", err)
+		for _, k := range statementsOf(placed, byID) {
+			if err := q.CreateErasureStatement(ctx, dbwrite.CreateErasureStatementParams{
+				BatchID:   batchID,
+				TableName: k.table,
+				Statement: int32(k.n),
+			}); err != nil {
+				return fail("failed to create an erasure statement", err)
+			}
+		}
+		for _, id := range p.tooLong {
+			r := byID[id]
+			n, err := q.FailEraseRequest(ctx, dbwrite.FailEraseRequestParams{
+				ID:        r.id,
+				ProjectID: r.projectID,
+				Status:    "processing",
+				Error:     postgres.NewOptionalText(errTooLong.Error()),
+			})
+			if err != nil {
+				return fail("failed to mark an erase request failed", err)
+			}
+			if n > 0 {
+				failed = append(failed, r)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
 	return failed, nil
 }

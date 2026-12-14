@@ -11,12 +11,55 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const completeEraseRequest = `-- name: CompleteEraseRequest :execrows
+update compliance_requests
+set status = 'completed', completed_at = now(), notice_id = $1::char(20)
+where id = $2 and project_id = $3 and kind = 'erase' and status = 'processing'
+  and batch_id = $4::char(20)
+`
+
+type CompleteEraseRequestParams struct {
+	NoticeID  string
+	ID        string
+	ProjectID string
+	BatchID   string
+}
+
+// Completes a processing erase request in a batch, with the notice that mails its org's admins.
+// One another writer moved on, such as the compliance worker during the cutover, is left as it is.
+func (q *Queries) CompleteEraseRequest(ctx context.Context, arg CompleteEraseRequestParams) (int64, error) {
+	result, err := q.db.Exec(ctx, completeEraseRequest,
+		arg.NoticeID,
+		arg.ID,
+		arg.ProjectID,
+		arg.BatchID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const createErasureBatch = `-- name: CreateErasureBatch :exec
 insert into erasure_batches (id) values ($1)
 `
 
 func (q *Queries) CreateErasureBatch(ctx context.Context, id string) error {
 	_, err := q.db.Exec(ctx, createErasureBatch, id)
+	return err
+}
+
+const createErasureNotice = `-- name: CreateErasureNotice :exec
+insert into erasure_notices (id, org_id) values ($1, $2)
+`
+
+type CreateErasureNoticeParams struct {
+	ID    string
+	OrgID string
+}
+
+func (q *Queries) CreateErasureNotice(ctx context.Context, arg CreateErasureNoticeParams) error {
+	_, err := q.db.Exec(ctx, createErasureNotice, arg.ID, arg.OrgID)
 	return err
 }
 
@@ -97,6 +140,46 @@ func (q *Queries) FreezeEraseRequest(ctx context.Context, arg FreezeEraseRequest
 	return result.RowsAffected(), nil
 }
 
+const markErasureBatchChecked = `-- name: MarkErasureBatchChecked :exec
+update erasure_batches set checked_at = $1 where id = $2
+`
+
+type MarkErasureBatchCheckedParams struct {
+	CheckedAt pgtype.Timestamptz
+	ID        string
+}
+
+// Records when a batch's scheduled row check ran.
+func (q *Queries) MarkErasureBatchChecked(ctx context.Context, arg MarkErasureBatchCheckedParams) error {
+	_, err := q.db.Exec(ctx, markErasureBatchChecked, arg.CheckedAt, arg.ID)
+	return err
+}
+
+const markErasureStatementDone = `-- name: MarkErasureStatementDone :exec
+update erasure_statements
+set done_at = $1
+where batch_id = $2::char(20) and table_name = $3 and statement = $4::integer
+  and done_at is null
+`
+
+type MarkErasureStatementDoneParams struct {
+	DoneAt    pgtype.Timestamptz
+	BatchID   string
+	TableName string
+	Statement int32
+}
+
+// Records that a pass saw a statement's mutation done.
+func (q *Queries) MarkErasureStatementDone(ctx context.Context, arg MarkErasureStatementDoneParams) error {
+	_, err := q.db.Exec(ctx, markErasureStatementDone,
+		arg.DoneAt,
+		arg.BatchID,
+		arg.TableName,
+		arg.Statement,
+	)
+	return err
+}
+
 const markErasureStatementQueued = `-- name: MarkErasureStatementQueued :exec
 update erasure_statements
 set queued_at = $1
@@ -156,4 +239,52 @@ func (q *Queries) PlaceEraseRequest(ctx context.Context, arg PlaceEraseRequestPa
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const requeueEraseRequest = `-- name: RequeueEraseRequest :execrows
+update compliance_requests
+set batch_id = null, first_statement = null, statement_count = null, done_tables = '{}'
+where id = $1 and project_id = $2 and kind = 'erase' and status = 'processing'
+  and batch_id = $3::char(20)
+`
+
+type RequeueEraseRequestParams struct {
+	ID        string
+	ProjectID string
+	BatchID   string
+}
+
+// Takes a processing erase request out of its batch, so that the next batch takes it, on every
+// table.
+func (q *Queries) RequeueEraseRequest(ctx context.Context, arg RequeueEraseRequestParams) (int64, error) {
+	result, err := q.db.Exec(ctx, requeueEraseRequest, arg.ID, arg.ProjectID, arg.BatchID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const setEraseRequestDoneTables = `-- name: SetEraseRequestDoneTables :exec
+update compliance_requests
+set done_tables = $1::text[]
+where id = $2 and project_id = $3 and kind = 'erase' and status = 'processing'
+  and batch_id = $4::char(20)
+`
+
+type SetEraseRequestDoneTablesParams struct {
+	DoneTables []string
+	ID         string
+	ProjectID  string
+	BatchID    string
+}
+
+// Records the tables a processing erase request in a batch is done on.
+func (q *Queries) SetEraseRequestDoneTables(ctx context.Context, arg SetEraseRequestDoneTablesParams) error {
+	_, err := q.db.Exec(ctx, setEraseRequestDoneTables,
+		arg.DoneTables,
+		arg.ID,
+		arg.ProjectID,
+		arg.BatchID,
+	)
+	return err
 }

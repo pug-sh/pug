@@ -41,3 +41,40 @@ update erasure_statements
 set queued_at = @queued_at
 where batch_id = @batch_id and table_name = @table_name and statement = @statement
   and queued_at is null;
+
+-- name: MarkErasureStatementDone :exec
+-- Records that a pass saw a statement's mutation done.
+update erasure_statements
+set done_at = @done_at
+where batch_id = @batch_id::char(20) and table_name = @table_name and statement = @statement::integer
+  and done_at is null;
+
+-- name: SetEraseRequestDoneTables :exec
+-- Records the tables a processing erase request in a batch is done on.
+update compliance_requests
+set done_tables = @done_tables::text[]
+where id = @id and project_id = @project_id and kind = 'erase' and status = 'processing'
+  and batch_id = @batch_id::char(20);
+
+-- name: MarkErasureBatchChecked :exec
+-- Records when a batch's scheduled row check ran.
+update erasure_batches set checked_at = @checked_at where id = @id;
+
+-- name: RequeueEraseRequest :execrows
+-- Takes a processing erase request out of its batch, so that the next batch takes it, on every
+-- table.
+update compliance_requests
+set batch_id = null, first_statement = null, statement_count = null, done_tables = '{}'
+where id = @id and project_id = @project_id and kind = 'erase' and status = 'processing'
+  and batch_id = @batch_id::char(20);
+
+-- name: CreateErasureNotice :exec
+insert into erasure_notices (id, org_id) values (@id, @org_id);
+
+-- name: CompleteEraseRequest :execrows
+-- Completes a processing erase request in a batch, with the notice that mails its org's admins.
+-- One another writer moved on, such as the compliance worker during the cutover, is left as it is.
+update compliance_requests
+set status = 'completed', completed_at = now(), notice_id = @notice_id::char(20)
+where id = @id and project_id = @project_id and kind = 'erase' and status = 'processing'
+  and batch_id = @batch_id::char(20);

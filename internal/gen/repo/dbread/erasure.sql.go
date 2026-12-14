@@ -11,6 +11,101 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const listBatchErasureStatements = `-- name: ListBatchErasureStatements :many
+select batch_id, table_name, statement, queued_at, done_at
+from erasure_statements
+where batch_id = any ($1::char(20)[])
+order by batch_id, table_name, statement
+`
+
+// The statements of batches, by batch, table and number.
+func (q *Queries) ListBatchErasureStatements(ctx context.Context, batchIds []string) ([]ErasureStatement, error) {
+	rows, err := q.db.Query(ctx, listBatchErasureStatements, batchIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ErasureStatement
+	for rows.Next() {
+		var i ErasureStatement
+		if err := rows.Scan(
+			&i.BatchID,
+			&i.TableName,
+			&i.Statement,
+			&i.QueuedAt,
+			&i.DoneAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listBatchedEraseRequests = `-- name: ListBatchedEraseRequests :many
+select r.id, r.project_id, r.profile_id, r.distinct_ids,
+  b.id as batch_id,
+  coalesce(r.first_statement, 0)::integer as first_statement,
+  coalesce(r.statement_count, 0)::integer as statement_count,
+  r.done_tables, b.create_time, b.checked_at, p.org_id
+from compliance_requests r
+join erasure_batches b on b.id = r.batch_id
+join projects p on p.id = r.project_id
+where r.kind = 'erase' and r.status = 'processing'
+order by b.id, r.id
+`
+
+type ListBatchedEraseRequestsRow struct {
+	ID             string
+	ProjectID      string
+	ProfileID      pgtype.Text
+	DistinctIds    []string
+	BatchID        string
+	FirstStatement int32
+	StatementCount int32
+	DoneTables     []string
+	CreateTime     pgtype.Timestamptz
+	CheckedAt      pgtype.Timestamptz
+	OrgID          string
+}
+
+// Processing erase requests in a batch, with the batch's create_time and checked_at and the
+// project's org: the requests a pass checks. By batch, then id.
+func (q *Queries) ListBatchedEraseRequests(ctx context.Context) ([]ListBatchedEraseRequestsRow, error) {
+	rows, err := q.db.Query(ctx, listBatchedEraseRequests)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListBatchedEraseRequestsRow
+	for rows.Next() {
+		var i ListBatchedEraseRequestsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ProjectID,
+			&i.ProfileID,
+			&i.DistinctIds,
+			&i.BatchID,
+			&i.FirstStatement,
+			&i.StatementCount,
+			&i.DoneTables,
+			&i.CreateTime,
+			&i.CheckedAt,
+			&i.OrgID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listErasureStatementRequests = `-- name: ListErasureStatementRequests :many
 select id, project_id, profile_id, distinct_ids, first_statement, statement_count
 from compliance_requests

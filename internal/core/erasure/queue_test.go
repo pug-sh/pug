@@ -96,12 +96,13 @@ type statement struct {
 	table  string
 	n      int
 	queued bool
+	done   bool
 }
 
 // statements lists a batch's statement rows.
 func (f *fixture) statements(t *testing.T, batchID string) []statement {
 	t.Helper()
-	rows, err := f.pg.PgW.Query(t.Context(), `select table_name, statement, queued_at is not null
+	rows, err := f.pg.PgW.Query(t.Context(), `select table_name, statement, queued_at is not null, done_at is not null
 		from erasure_statements where batch_id = $1 order by statement, table_name`, batchID)
 	if err != nil {
 		t.Fatalf("list statements: %v", err)
@@ -111,7 +112,7 @@ func (f *fixture) statements(t *testing.T, batchID string) []statement {
 	for rows.Next() {
 		var s statement
 		var n int32
-		if err := rows.Scan(&s.table, &n, &s.queued); err != nil {
+		if err := rows.Scan(&s.table, &n, &s.queued, &s.done); err != nil {
 			t.Fatalf("scan statement: %v", err)
 		}
 		s.n = int(n)

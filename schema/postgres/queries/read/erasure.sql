@@ -44,3 +44,24 @@ where kind = 'erase' and status = 'processing'
   and first_statement <= @statement::integer
   and @statement::integer < first_statement + statement_count
 order by id;
+
+-- name: ListBatchedEraseRequests :many
+-- Processing erase requests in a batch, with the batch's create_time and checked_at and the
+-- project's org: the requests a pass checks. By batch, then id.
+select r.id, r.project_id, r.profile_id, r.distinct_ids,
+  b.id as batch_id,
+  coalesce(r.first_statement, 0)::integer as first_statement,
+  coalesce(r.statement_count, 0)::integer as statement_count,
+  r.done_tables, b.create_time, b.checked_at, p.org_id
+from compliance_requests r
+join erasure_batches b on b.id = r.batch_id
+join projects p on p.id = r.project_id
+where r.kind = 'erase' and r.status = 'processing'
+order by b.id, r.id;
+
+-- name: ListBatchErasureStatements :many
+-- The statements of batches, by batch, table and number.
+select batch_id, table_name, statement, queued_at, done_at
+from erasure_statements
+where batch_id = any (@batch_ids::char(20)[])
+order by batch_id, table_name, statement;

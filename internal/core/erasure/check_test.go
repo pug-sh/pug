@@ -1,0 +1,515 @@
+package erasure
+
+import (
+	"context"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
+)
+
+// passAt runs a pass as if at now.
+func (f *fixture) passAt(t *testing.T, now time.Time) {
+	t.Helper()
+	if err := f.svc.Pass(t.Context(), now); err != nil {
+		t.Fatalf("Pass at %s: %v", now.Format(time.RFC3339), err)
+	}
+}
+
+// created reads when a batch was created, which its row checks are scheduled from.
+func (f *fixture) created(t *testing.T, batchID string) time.Time {
+	t.Helper()
+	var at time.Time
+	if err := f.pg.PgW.QueryRow(t.Context(), "select create_time from erasure_batches where id = $1", batchID).Scan(&at); err != nil {
+		t.Fatalf("read batch %s: %v", batchID, err)
+	}
+	return at
+}
+
+// checkedAt reads when a batch's last scheduled row check ran, zero before the first.
+func (f *fixture) checkedAt(t *testing.T, batchID string) time.Time {
+	t.Helper()
+	var at pgtype.Timestamptz
+	if err := f.pg.PgW.QueryRow(t.Context(), "select checked_at from erasure_batches where id = $1", batchID).Scan(&at); err != nil {
+		t.Fatalf("read batch %s: %v", batchID, err)
+	}
+	return at.Time
+}
+
+// stopMerges holds every mutation on table unfinished, until startMerges or the test's end.
+func (f *fixture) stopMerges(t *testing.T, table string) {
+	t.Helper()
+	if err := f.ch.Conn.Exec(t.Context(), "SYSTEM STOP MERGES "+table); err != nil {
+		t.Fatalf("stop merges on %s: %v", table, err)
+	}
+	t.Cleanup(func() { _ = f.ch.Conn.Exec(context.Background(), "SYSTEM START MERGES "+table) })
+}
+
+func (f *fixture) startMerges(t *testing.T, table string) {
+	t.Helper()
+	if err := f.ch.Conn.Exec(t.Context(), "SYSTEM START MERGES "+table); err != nil {
+		t.Fatalf("start merges on %s: %v", table, err)
+	}
+}
+
+// unfinished counts the mutations on table that ClickHouse hasn't finished.
+func (f *fixture) unfinished(t *testing.T, table string) int {
+	t.Helper()
+	var n uint64
+	if err := f.ch.Conn.QueryRow(t.Context(), `SELECT count() FROM system.mutations
+		WHERE database = currentDatabase() AND table = ? AND is_done = 0`, table).Scan(&n); err != nil {
+		t.Fatalf("count unfinished mutations: %v", err)
+	}
+	return int(n)
+}
+
+// waitForDeletesOn waits until ClickHouse has finished every mutation on tables.
+func (f *fixture) waitForDeletesOn(t *testing.T, tables ...string) {
+	t.Helper()
+	deadline := time.Now().Add(30 * time.Second)
+	for {
+		open := 0
+		for _, tb := range tables {
+			open += f.unfinished(t, tb)
+		}
+		if open == 0 {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%d deletes on %v still unfinished after 30s", open, tables)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+// kill kills a batch's mutations on table, as an operator might, and waits until they are gone.
+func (f *fixture) kill(t *testing.T, table, batchID string) {
+	t.Helper()
+	mk := "erasure:" + batchID + ":"
+	if err := f.ch.Conn.Exec(t.Context(),
+		"KILL MUTATION WHERE database = currentDatabase() AND table = ? AND position(command, ?) > 0", table, mk); err != nil {
+		t.Fatalf("kill the %s mutation: %v", table, err)
+	}
+	deadline := time.Now().Add(30 * time.Second)
+	for f.commands(t, table, mk) > 0 {
+		if time.Now().After(deadline) {
+			t.Fatalf("the killed %s mutation is still there after 30s", table)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+// outcome is what the pass left on a request.
+type outcome struct {
+	status     string
+	completed  bool // completed_at is set
+	batchID    string
+	doneTables []string
+	noticeID   string
+}
+
+func (f *fixture) outcome(t *testing.T, id string) outcome {
+	t.Helper()
+	var o outcome
+	var completedAt pgtype.Timestamptz
+	var batchID, noticeID pgtype.Text
+	if err := f.pg.PgW.QueryRow(t.Context(),
+		"select status, completed_at, batch_id, done_tables, notice_id from compliance_requests where id = $1", id,
+	).Scan(&o.status, &completedAt, &batchID, &o.doneTables, &noticeID); err != nil {
+		t.Fatalf("read request %s: %v", id, err)
+	}
+	o.completed, o.batchID, o.noticeID = completedAt.Valid, batchID.String, noticeID.String
+	return o
+}
+
+// notices reads each notice's org, by notice id.
+func (f *fixture) notices(t *testing.T) map[string]string {
+	t.Helper()
+	rows, err := f.pg.PgW.Query(t.Context(), "select id, org_id from erasure_notices")
+	if err != nil {
+		t.Fatalf("list notices: %v", err)
+	}
+	defer rows.Close()
+	out := map[string]string{}
+	for rows.Next() {
+		var id, org string
+		if err := rows.Scan(&id, &org); err != nil {
+			t.Fatalf("scan notice: %v", err)
+		}
+		out[id] = org
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("list notices: %v", err)
+	}
+	return out
+}
+
+// person creates a profile with the external id user-1, in Postgres and in ClickHouse, with the
+// alias anon-1, and gives each of the two n events, which give them activity too. With events,
+// each of the four tables holds a row of theirs. It returns the profile's id.
+func (f *fixture) person(t *testing.T, n int) string {
+	t.Helper()
+	pid := f.profile(t, "user-1")
+	f.chProfile(t, f.projectID, pid)
+	f.alias(t, pid, "anon-1")
+	if n > 0 {
+		f.events(t, "user-1", n)
+		f.events(t, "anon-1", n)
+	}
+	return pid
+}
+
+// wantNoRows checks that no table holds a row of the person with profile pid.
+func (f *fixture) wantNoRows(t *testing.T, pid string) {
+	t.Helper()
+	for _, tb := range tables {
+		values := []string{"user-1", "anon-1", pid}
+		if tb.byProfile {
+			values = []string{pid}
+		}
+		for _, v := range values {
+			if n := f.chRows(t, tb, f.projectID, v); n != 0 {
+				t.Errorf("%s holds %d rows of %s", tb.name, n, v)
+			}
+		}
+	}
+}
+
+// wantCompleted checks that the request is completed, with completed_at set.
+func (f *fixture) wantCompleted(t *testing.T, id string) outcome {
+	t.Helper()
+	o := f.outcome(t, id)
+	if o.status != "completed" || !o.completed {
+		t.Errorf("request is %s (completed_at set: %t), want completed", o.status, o.completed)
+	}
+	return o
+}
+
+func TestCheckCompletesOnceDeletesFinish(t *testing.T) {
+	f := newFixture(t)
+	pid := f.person(t, 2)
+	id := f.request(t, text(pid), text("user-1"))
+	f.passAt(t, time.Now())
+	b := f.outcome(t, id).batchID
+
+	f.waitForDeletes(t)
+	f.passAt(t, f.created(t, b).Add(time.Second))
+
+	o := f.wantCompleted(t, id)
+	f.wantNoRows(t, pid)
+	for _, s := range f.statements(t, b) {
+		if !s.done {
+			t.Errorf("%s statement %d has no done_at", s.table, s.n)
+		}
+	}
+	notices := f.notices(t)
+	if len(notices) != 1 || notices[o.noticeID] != f.orgID {
+		t.Errorf("notices %v, request's notice %q; want one, for org %s, the request's", notices, o.noticeID, f.orgID)
+	}
+}
+
+// A request whose rows are gone completes at a row check, though a delete of its waits on parts
+// that hold other rows.
+func TestCheckCompletesFromRowsWhileADeleteWaits(t *testing.T) {
+	f := newFixture(t)
+	pid := f.person(t, 0)
+	f.events(t, "someone-else", 1) // a part the events delete has to rewrite, so it waits
+	id := f.request(t, text(pid), text("user-1"))
+	f.stopMerges(t, "events")
+	f.passAt(t, time.Now())
+	b := f.outcome(t, id).batchID
+	f.waitForDeletesOn(t, "distinct_id_activity_states", "profile_aliases", "profiles")
+
+	f.passAt(t, f.created(t, b).Add(5*time.Minute))
+
+	f.wantCompleted(t, id)
+	f.wantNoRows(t, pid)
+	if n := f.unfinished(t, "events"); n != 1 {
+		t.Errorf("%d unfinished mutations on events, want the request's one", n)
+	}
+	for _, s := range f.statements(t, b) {
+		if want := s.table != "events"; s.done != want {
+			t.Errorf("%s statement %d: done_at set is %t, want %t", s.table, s.n, s.done, want)
+		}
+	}
+}
+
+// Rows written after a request's cut, such as an SDK flushing its queue late, can't hold it open,
+// and its deletes don't take them.
+func TestLateRowsDoNotHoldARequest(t *testing.T) {
+	f := newFixture(t)
+	pid := f.person(t, 0)
+	f.events(t, "someone-else", 1)
+	id := f.request(t, text(pid), text("user-1"))
+	f.stopMerges(t, "events")
+	f.passAt(t, time.Now())
+	b := f.outcome(t, id).batchID
+	f.events(t, "user-1", 1)
+	f.waitForDeletesOn(t, "distinct_id_activity_states", "profile_aliases", "profiles")
+
+	f.passAt(t, f.created(t, b).Add(5*time.Minute))
+
+	f.wantCompleted(t, id)
+	if n := f.chRows(t, eventsTable, f.projectID, "user-1"); n != 1 {
+		t.Errorf("%d events of user-1 left, want the late one", n)
+	}
+}
+
+// A delete that vanished before a pass saw it finish, here killed, leaves rows the request still
+// needs deleted, so the request goes into the batch the same pass queues, on every table.
+func TestVanishedDeleteWithRowsLeftGoesBackToTheQueue(t *testing.T) {
+	f := newFixture(t)
+	pid := f.person(t, 2)
+	id := f.request(t, text(pid), text("user-1"))
+	f.stopMerges(t, "events")
+	f.passAt(t, time.Now())
+	first := f.outcome(t, id).batchID
+	f.kill(t, "events", first)
+	f.waitForDeletesOn(t, "distinct_id_activity_states", "profile_aliases", "profiles")
+
+	// Before the first scheduled check: a vanished delete's rows are checked at once.
+	f.passAt(t, f.created(t, first).Add(time.Minute))
+
+	o := f.outcome(t, id)
+	if o.status != "processing" || o.batchID == "" || o.batchID == first || len(o.doneTables) != 0 {
+		t.Fatalf("request is %s in batch %q, done on %v; want processing in a new batch, done on none",
+			o.status, o.batchID, o.doneTables)
+	}
+	f.wantAllQueued(t, o.batchID, allTables...)
+
+	f.startMerges(t, "events")
+	f.waitForDeletes(t)
+	f.passAt(t, f.created(t, o.batchID).Add(time.Second))
+
+	f.wantCompleted(t, id)
+	f.wantNoRows(t, pid)
+}
+
+// A delete that vanished with none of the request's rows left before its cut needs nothing more.
+func TestVanishedDeleteWithNoRowsLeftIsDone(t *testing.T) {
+	f := newFixture(t)
+	pid := f.person(t, 0)
+	f.events(t, "someone-else", 1)
+	id := f.request(t, text(pid), text("user-1"))
+	f.stopMerges(t, "events")
+	f.passAt(t, time.Now())
+	b := f.outcome(t, id).batchID
+	f.kill(t, "events", b)
+	f.waitForDeletesOn(t, "distinct_id_activity_states", "profile_aliases", "profiles")
+
+	f.passAt(t, f.created(t, b).Add(time.Minute))
+
+	if o := f.wantCompleted(t, id); o.batchID != b {
+		t.Errorf("request completed in batch %q, want %s", o.batchID, b)
+	}
+}
+
+// A request whose delete vanished with its rows left stays in its batch while another of its
+// deletes is unfinished, so its identifiers are never in two unfinished deletes at once.
+func TestRequeueWaitsForTheRequestsOtherDeletes(t *testing.T) {
+	f := newFixture(t)
+	pid := f.person(t, 1)
+	id := f.request(t, text(pid), text("user-1"))
+	f.stopMerges(t, "events")
+	f.stopMerges(t, "profiles")
+	f.passAt(t, time.Now())
+	b := f.outcome(t, id).batchID
+	created := f.created(t, b)
+	f.kill(t, "events", b)
+	f.waitForDeletesOn(t, "distinct_id_activity_states", "profile_aliases")
+
+	f.passAt(t, created.Add(time.Minute))
+	if o := f.outcome(t, id); o.batchID != b {
+		t.Fatalf("request moved to batch %q while its profiles delete was unfinished, want it in %s", o.batchID, b)
+	}
+
+	f.startMerges(t, "profiles")
+	f.waitForDeletesOn(t, "profiles")
+	f.passAt(t, created.Add(2*time.Minute))
+	if o := f.outcome(t, id); o.batchID == b || o.batchID == "" {
+		t.Errorf("request is in batch %q, want a new one", o.batchID)
+	}
+}
+
+func TestRowCheckFollowsTheSchedule(t *testing.T) {
+	f := newFixture(t)
+	f.events(t, "user-1", 1)
+	id := f.request(t, pgtype.Text{}, text("user-1"))
+	f.stopMerges(t, "events")
+	f.passAt(t, time.Now())
+	b := f.outcome(t, id).batchID
+	created := f.created(t, b)
+
+	for _, step := range []struct {
+		after   time.Duration
+		checked time.Duration // when the last check ran, zero for none yet
+	}{
+		{4 * time.Minute, 0},
+		{5 * time.Minute, 5 * time.Minute},
+		{6 * time.Minute, 5 * time.Minute},
+		{10 * time.Minute, 10 * time.Minute},
+	} {
+		f.passAt(t, created.Add(step.after))
+		want := time.Time{}
+		if step.checked > 0 {
+			want = created.Add(step.checked)
+		}
+		if got := f.checkedAt(t, b); !got.Equal(want) {
+			t.Errorf("after the pass at %s, checked_at is %s, want %s", step.after, got, want)
+		}
+	}
+	if o := f.outcome(t, id); o.status != "processing" {
+		t.Errorf("request is %s, want processing: its events are still there", o.status)
+	}
+}
+
+func TestStalledBatchIsReported(t *testing.T) {
+	f := newFixture(t)
+	f.events(t, "user-1", 1)
+	id := f.request(t, pgtype.Text{}, text("user-1"))
+	f.stopMerges(t, "events")
+	f.passAt(t, time.Now())
+	b := f.outcome(t, id).batchID
+	created := f.created(t, b)
+	f.waitForDeletesOn(t, "distinct_id_activity_states", "profiles")
+	f.passAt(t, created.Add(23*time.Hour))
+
+	err := f.svc.Pass(t.Context(), created.Add(25*time.Hour))
+
+	if err == nil || !strings.Contains(err.Error(), b) || !strings.Contains(err.Error(), "events") {
+		t.Errorf("Pass = %v, want an error naming batch %s and events", err, b)
+	}
+}
+
+func TestCompletionWritesOneNoticePerOrg(t *testing.T) {
+	f := newFixture(t)
+	orgB := f.org(t)
+	ra1 := f.request(t, pgtype.Text{}, text("user-1"))
+	ra2 := f.requestIn(t, f.project(t), pgtype.Text{}, text("user-2"))
+	rb := f.requestIn(t, f.projectIn(t, orgB), pgtype.Text{}, text("user-3"))
+	f.passAt(t, time.Now())
+	b := f.outcome(t, ra1).batchID
+	f.waitForDeletes(t)
+
+	f.passAt(t, f.created(t, b).Add(time.Second))
+
+	notices := f.notices(t)
+	if len(notices) != 2 {
+		t.Errorf("%d notices, want one per org: %v", len(notices), notices)
+	}
+	for id, org := range map[string]string{ra1: f.orgID, ra2: f.orgID, rb: orgB} {
+		if o := f.wantCompleted(t, id); notices[o.noticeID] != org {
+			t.Errorf("request %s has notice %q, of org %q; want one of its org, %s", id, o.noticeID, notices[o.noticeID], org)
+		}
+	}
+}
+
+// A table a row check found a request done on stays done at later passes, which don't check it
+// again.
+func TestDoneTablesCarryOverPasses(t *testing.T) {
+	f := newFixture(t)
+	pid := f.person(t, 0)
+	f.events(t, "someone-else", 1)
+	id := f.request(t, text(pid), text("user-1"))
+	f.stopMerges(t, "events")
+	f.stopMerges(t, "profiles")
+	f.passAt(t, time.Now())
+	b := f.outcome(t, id).batchID
+	created := f.created(t, b)
+	f.waitForDeletesOn(t, "distinct_id_activity_states", "profile_aliases")
+
+	f.passAt(t, created.Add(5*time.Minute))
+	if o := f.outcome(t, id); o.status != "processing" || !slices.Contains(o.doneTables, "events") || slices.Contains(o.doneTables, "profiles") {
+		t.Fatalf("after the check, request is %s, done on %v; want processing, done on events, not on profiles", o.status, o.doneTables)
+	}
+
+	// Not a check point, and the events delete is still unfinished.
+	f.startMerges(t, "profiles")
+	f.waitForDeletesOn(t, "profiles")
+	f.passAt(t, created.Add(6*time.Minute))
+
+	f.wantCompleted(t, id)
+}
+
+// A row check waits until each of a request's statements on a table is queued: until then the
+// request has no cut there, and its rows are still to be deleted.
+func TestRowCheckWaitsForEveryStatementQueued(t *testing.T) {
+	f := newFixture(t)
+	pid := f.person(t, 1)
+	id := f.request(t, text(pid), text("user-1"))
+	f.stopMerges(t, "events")
+	f.passAt(t, time.Now())
+	b := f.outcome(t, id).batchID
+	created := f.created(t, b)
+	// As if the pass that formed the batch had failed before it recorded its events statement
+	// queued.
+	if _, err := f.pg.PgW.Exec(t.Context(),
+		"update erasure_statements set queued_at = null where batch_id = $1 and table_name = 'events'", b,
+	); err != nil {
+		t.Fatalf("unqueue the events statement: %v", err)
+	}
+	f.waitForDeletesOn(t, "distinct_id_activity_states", "profile_aliases", "profiles")
+
+	f.passAt(t, created.Add(5*time.Minute))
+	if o := f.outcome(t, id); o.status != "processing" || slices.Contains(o.doneTables, "events") {
+		t.Fatalf("request is %s, done on %v; want processing, not done on events, whose statement was not queued",
+			o.status, o.doneTables)
+	}
+	// The pass queued it again, after its check.
+	for _, s := range f.statements(t, b) {
+		if !s.queued {
+			t.Errorf("%s statement %d is not queued", s.table, s.n)
+		}
+	}
+
+	f.startMerges(t, "events")
+	f.waitForDeletes(t)
+	f.passAt(t, created.Add(6*time.Minute))
+	f.wantCompleted(t, id)
+	f.wantNoRows(t, pid)
+}
+
+// A request a pass takes out of a batch over a day old leaves that batch: its batch is the new one,
+// so the pass reports no stall.
+func TestRequeueLeavesNoStalledBatch(t *testing.T) {
+	f := newFixture(t)
+	pid := f.person(t, 1)
+	id := f.request(t, text(pid), text("user-1"))
+	f.stopMerges(t, "events")
+	f.passAt(t, time.Now())
+	b := f.outcome(t, id).batchID
+	f.kill(t, "events", b)
+	f.waitForDeletesOn(t, "distinct_id_activity_states", "profile_aliases", "profiles")
+
+	f.passAt(t, f.created(t, b).Add(25*time.Hour))
+
+	if o := f.outcome(t, id); o.batchID == "" || o.batchID == b {
+		t.Errorf("request is in batch %q, want a new one", o.batchID)
+	}
+}
+
+// distinct_id_activity_states has no insert_time, so there any row of the request holds it, until
+// its delete finishes.
+func TestActivityRowsHoldARequest(t *testing.T) {
+	f := newFixture(t)
+	pid := f.person(t, 1)
+	id := f.request(t, text(pid), text("user-1"))
+	f.stopMerges(t, "distinct_id_activity_states")
+	f.passAt(t, time.Now())
+	b := f.outcome(t, id).batchID
+	created := f.created(t, b)
+	f.waitForDeletesOn(t, "events", "profile_aliases", "profiles")
+
+	f.passAt(t, created.Add(5*time.Minute))
+	if o := f.outcome(t, id); o.status != "processing" || slices.Contains(o.doneTables, "distinct_id_activity_states") {
+		t.Fatalf("request is %s, done on %v; want processing, not done on distinct_id_activity_states", o.status, o.doneTables)
+	}
+
+	f.startMerges(t, "distinct_id_activity_states")
+	f.waitForDeletes(t)
+	f.passAt(t, created.Add(6*time.Minute))
+	f.wantCompleted(t, id)
+	f.wantNoRows(t, pid)
+}
