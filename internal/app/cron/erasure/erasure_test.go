@@ -1,12 +1,17 @@
 package erasure
 
 import (
+	"context"
 	"testing"
 	"time"
 
 	"github.com/rs/xid"
+	"go.opentelemetry.io/otel"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
 	"github.com/pug-sh/pug/internal/app/cron"
+	"github.com/pug-sh/pug/internal/deps/telemetry"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
 	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
 	"github.com/pug-sh/pug/internal/testutil"
@@ -133,6 +138,69 @@ func TestRunFailsWithoutItsDependencies(t *testing.T) {
 			}
 			if got := status(t, pg, id); got != "pending" {
 				t.Errorf("status %q, want pending: the pass ran without %s", got, env)
+			}
+		})
+	}
+}
+
+// The pass's span carries each failure once. A pool and a step record their own errors on it, so
+// Run records only what nothing under it did, such as a NATS that won't connect.
+func TestRunRecordsEachFailureOnce(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	// The first SetupSDK installs a noop provider; later ones keep whatever is installed.
+	if _, err := telemetry.SetupSDK(t.Context()); err != nil {
+		t.Fatalf("SetupSDK: %v", err)
+	}
+
+	for name, fail := range map[string]func(t *testing.T, pg *testutil.TestPostgres){
+		"clickhouse": func(t *testing.T, _ *testutil.TestPostgres) {
+			t.Setenv("CLICKHOUSE_URL", "clickhouse://127.0.0.1:1/default")
+		},
+		"nats": func(t *testing.T, _ *testutil.TestPostgres) {
+			t.Setenv("NATS_URL", "nats://127.0.0.1:1")
+		},
+		"a step": func(t *testing.T, pg *testutil.TestPostgres) {
+			if _, err := pg.PgW.Exec(t.Context(), "drop table erasure_notices cascade"); err != nil {
+				t.Fatalf("drop erasure_notices: %v", err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			pg := setupStack(t)
+			fail(t, pg)
+			spans := tracetest.NewInMemoryExporter()
+			tp := sdktrace.NewTracerProvider(sdktrace.WithSyncer(spans))
+			old := otel.GetTracerProvider()
+			otel.SetTracerProvider(tp)
+			t.Cleanup(func() {
+				otel.SetTracerProvider(old)
+				_ = tp.Shutdown(context.Background())
+			})
+
+			if err := Run(t.Context()); err == nil {
+				t.Fatal("Run = nil, want a failure")
+			}
+
+			var recorded []string
+			for _, span := range spans.GetSpans() {
+				if span.Name != "erasure.pass" {
+					continue
+				}
+				for _, e := range span.Events {
+					if e.Name != "exception" {
+						continue
+					}
+					for _, a := range e.Attributes {
+						if a.Key == "exception.message" {
+							recorded = append(recorded, a.Value.AsString())
+						}
+					}
+				}
+			}
+			if len(recorded) != 1 {
+				t.Errorf("erasure.pass records %d exceptions, want the failure once: %q", len(recorded), recorded)
 			}
 		})
 	}

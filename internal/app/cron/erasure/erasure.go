@@ -47,7 +47,7 @@ func Run(ctx context.Context) error {
 	}
 	pgW, err := postgres.NewWriterPool(ctx, &pgCfg)
 	if err != nil {
-		return setupFailed(ctx, "postgres writer pool", err)
+		return poolFailed(ctx, "postgres writer pool", err)
 	}
 	defer pgW.Close()
 
@@ -57,7 +57,7 @@ func Run(ctx context.Context) error {
 	}
 	ch, err := chdb.NewWriterPool(ctx, &chCfg)
 	if err != nil {
-		return setupFailed(ctx, "clickhouse writer pool", err)
+		return poolFailed(ctx, "clickhouse writer pool", err)
 	}
 	defer func() {
 		if err := ch.Close(); err != nil {
@@ -81,9 +81,8 @@ func Run(ctx context.Context) error {
 			slog.InfoContext(ctx, "another pass holds the erasure lock; nothing to do")
 			return nil
 		}
-		// Each step recorded its own error; this marks the pass's root span.
-		slog.ErrorContext(ctx, "erasure pass failed", slogx.Error(err))
-		telemetry.RecordErrorOnSpan(span, err)
+		// Each step recorded its own error, on this span: the pass starts no other.
+		slog.ErrorContext(ctx, "erasure pass failed", slogx.Error(err)) // puglint:exempt (each step recorded its error on this span)
 		return err
 	}
 	return nil
@@ -95,5 +94,13 @@ func setupFailed(ctx context.Context, step string, err error) error {
 	err = fmt.Errorf("erasure setup: %s: %w", step, err)
 	slog.ErrorContext(ctx, "erasure setup failed", slogx.Error(err), slog.String("step", step))
 	telemetry.RecordError(ctx, err)
+	return err
+}
+
+// poolFailed is setupFailed for a Postgres or ClickHouse pool, which recorded its
+// failure on the span itself.
+func poolFailed(ctx context.Context, step string, err error) error {
+	err = fmt.Errorf("erasure setup: %s: %w", step, err)
+	slog.ErrorContext(ctx, "erasure setup failed", slogx.Error(err), slog.String("step", step)) // puglint:exempt (the pool recorded it at source)
 	return err
 }
