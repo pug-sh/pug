@@ -185,12 +185,10 @@ lightweight `DELETE FROM` only hides rows until a later merge, so it cannot
 prove they are gone.
 
 ClickHouse applies a table's deletes in the order they were queued. So a GDPR
-erasure queued during a project delete cannot finish before it. The compliance
-worker waits 5 minutes per delivery and queues its delete again on each of 5
-deliveries. Then it marks the request failed. At today's sizes a project delete
-takes minutes, so a later delivery gets through. An erasure that starts more
-than about 25 minutes before a delete ends runs out of deliveries and fails. See
-decision 6.
+erasure queued during a project delete cannot finish before it. The erasure pass
+queues its deletes without waiting on them and checks on them on later passes,
+so a long project delete only delays an erasure and never fails it
+([erasure.md](erasure.md)). That closed decision 6.
 
 A table that still has rows after its delete finished gets another round.
 Something wrote to it after the delete was queued. Each later round starts at
@@ -296,8 +294,9 @@ The usage page already labels an id it cannot name "Unknown project (id...)".
 Retention has its own design, [data-retention.md](data-retention.md). It runs as
 its own daily job, not inside this pass.
 
-GDPR erasure could move onto the ClickHouse stage. It still blocks on
-`mutations_sync = 1`, which is what decision 6 is about.
+GDPR erasure got a pass of its own, [erasure.md](erasure.md), rather than a
+place in this pass's ClickHouse stage. It no longer blocks on
+`mutations_sync = 1`, which closed decision 6.
 
 ## Schema
 
@@ -579,7 +578,7 @@ since phase 2c. The `PROJECT_NOT_FOUND` follow-up in "Frontend" can come later.
 5. **The last project can be deleted.** Recommended. The app then shows "No
    projects yet". Org settings are unreachable without a project, but that gap
    exists today.
-6. **Erasure can wait behind a long delete.** Recommended for now: accept it.
-   Today's deletes take minutes, inside the compliance worker's roughly 25
-   minutes of retries. Move erasure onto the ClickHouse stage before a delete
-   can take longer. Then it no longer blocks on `mutations_sync = 1`.
+6. **Erasure can wait behind a long delete.** Closed. Erasure's own pass
+   ([erasure.md](erasure.md)) queues its deletes and checks on them later, so
+   it no longer blocks on `mutations_sync = 1`. A long delete only delays an
+   erasure, and never fails it.
