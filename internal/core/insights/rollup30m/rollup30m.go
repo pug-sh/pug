@@ -272,15 +272,26 @@ type Options struct {
 // the rollup's view name.
 //
 // A build that fails or is cut off leaves no finished view, so Built stays
-// false, and the next build, with Truncate, starts over. Two builds must not
-// run at once: each would empty the table under the other.
-func (r *Rollup) Build(ctx context.Context, db *sql.DB, opts Options) error {
+// false, and the next build, with Truncate, starts over. A build first takes
+// the rollup's lock, and refuses with ErrBuildRunning while another build or
+// rebuild holds it: each would empty or fill a table under the other.
+func (r *Rollup) Build(ctx context.Context, db *sql.DB, opts Options) (err error) {
+	release, err := r.lock(ctx, db)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, release()) }()
+	return r.build(ctx, db, opts)
+}
+
+// build is Build once the lock is held.
+func (r *Rollup) build(ctx context.Context, db *sql.DB, opts Options) error {
 	if !opts.Truncate {
 		if err := r.refuseInUse(ctx, db); err != nil {
 			return err
 		}
 	}
-	if err := r.Drop(ctx, db); err != nil {
+	if err := r.clear(ctx, db); err != nil {
 		return err
 	}
 	dst := into{table: r.table, view: r.buildingView()}
@@ -321,11 +332,11 @@ func (r *Rollup) Build(ctx context.Context, db *sql.DB, opts Options) error {
 			}
 			slog.InfoContext(ctx, "events are being written; building "+r.label+" with a cutover")
 		}
-		if err := r.Drop(ctx, db); err != nil {
+		if err := r.clear(ctx, db); err != nil {
 			return err
 		}
 	}
-	if err := r.fill(ctx, db, dst, opts); err != nil {
+	if err := r.fill(ctx, db, dst, opts.settings(db)); err != nil {
 		return err
 	}
 	return r.finish(ctx, db)
@@ -348,37 +359,60 @@ func (r *Rollup) refuseInUse(ctx context.Context, db *sql.DB) error {
 	return nil
 }
 
+// settings are a build's Options with their defaults filled in.
+type settings struct {
+	lead, settle time.Duration
+	maxMemory    uint64
+	wait         func(ctx context.Context, until time.Time) error
+}
+
+// settings returns o's settings, waiting on db's clock unless o.Wait is set.
+func (o Options) settings(db *sql.DB) settings {
+	s := settings{lead: o.Lead, settle: o.Settle, maxMemory: o.MaxMemoryUsage, wait: o.Wait}
+	if s.lead == 0 {
+		s.lead = defaultLead
+	}
+	if s.settle == 0 {
+		s.settle = defaultSettle
+	}
+	if s.maxMemory == 0 {
+		s.maxMemory = DefaultMaxMemory
+	}
+	if s.wait == nil {
+		s.wait = func(ctx context.Context, until time.Time) error { return waitForClickHouse(ctx, db, until) }
+	}
+	return s
+}
+
 // fill fills dst from events on a cutover: dst's view takes the rows stamped at
 // or after it, and the backfill the rows stamped before it, one UTC month of
 // occur_time at a time.
-func (r *Rollup) fill(ctx context.Context, db *sql.DB, dst into, opts Options) error {
-	lead, settle := opts.Lead, opts.Settle
-	if lead == 0 {
-		lead = defaultLead
-	}
-	if settle == 0 {
-		settle = defaultSettle
-	}
-	maxMemory := opts.MaxMemoryUsage
-	if maxMemory == 0 {
-		maxMemory = DefaultMaxMemory
-	}
-	wait := opts.Wait
-	if wait == nil {
-		wait = func(ctx context.Context, until time.Time) error { return waitForClickHouse(ctx, db, until) }
-	}
-
-	cutover, err := r.createViewBeforeCutover(ctx, db, dst, lead)
+func (r *Rollup) fill(ctx context.Context, db *sql.DB, dst into, s settings) error {
+	cutover, err := r.startView(ctx, db, dst, s)
 	if err != nil {
 		return err
 	}
-	slog.InfoContext(ctx, "created the view of "+r.label+"; the backfill starts once ClickHouse's clock passes the cutover by the settle",
-		slog.String("view", dst.view), slog.Time("cutover", cutover), slog.Duration("settle", settle))
+	return r.backfill(ctx, db, dst, cutover, s)
+}
 
-	if err := wait(ctx, cutover.Add(settle)); err != nil {
+// startView creates dst's view on a cutover, and returns the cutover.
+func (r *Rollup) startView(ctx context.Context, db *sql.DB, dst into, s settings) (time.Time, error) {
+	cutover, err := r.createViewBeforeCutover(ctx, db, dst, s.lead)
+	if err != nil {
+		return time.Time{}, err
+	}
+	slog.InfoContext(ctx, "created the view of "+r.label+"; the backfill starts once ClickHouse's clock passes the cutover by the settle",
+		slog.String("view", dst.view), slog.Time("cutover", cutover), slog.Duration("settle", s.settle))
+	return cutover, nil
+}
+
+// backfill waits until ClickHouse's clock is the settle past cutover, then
+// inserts into dst every event stamped before it, one UTC month of occur_time
+// at a time.
+func (r *Rollup) backfill(ctx context.Context, db *sql.DB, dst into, cutover time.Time, s settings) error {
+	if err := s.wait(ctx, cutover.Add(s.settle)); err != nil {
 		return fmt.Errorf("wait for the cutover: %w", err)
 	}
-
 	months, err := backfillMonths(ctx, db, cutover)
 	if err != nil {
 		return err
@@ -386,7 +420,7 @@ func (r *Rollup) fill(ctx context.Context, db *sql.DB, dst into, opts Options) e
 	query := r.backfillQuery(dst)
 	for _, from := range months {
 		start := time.Now()
-		if _, err := db.ExecContext(ctx, query, cutover, from, from.AddDate(0, 1, 0), maxMemory); err != nil {
+		if _, err := db.ExecContext(ctx, query, cutover, from, from.AddDate(0, 1, 0), s.maxMemory); err != nil {
 			return fmt.Errorf("backfill %s: %w", from.Format("2006-01"), err)
 		}
 		slog.InfoContext(ctx, "backfilled a month of "+r.label,
@@ -458,14 +492,32 @@ func (r *Rollup) Built(ctx context.Context, db *sql.DB) (bool, error) {
 	return n > 0, nil
 }
 
-// Drop removes the rollup's views and empties its table, leaving the rollup as
-// its table's migration created it. Build starts with it, and the down step of
-// the migration that builds the rollup is it.
+// Drop removes the rollup's views, a rebuild's copy and the rollup's lock, and
+// empties its table, leaving the rollup as its table's migration created it.
+// The down step of the migration that builds the rollup is it, so no view is
+// left writing after it.
 func (r *Rollup) Drop(ctx context.Context, db *sql.DB) error {
+	if err := r.clear(ctx, db); err != nil {
+		return err
+	}
+	if _, err := db.ExecContext(ctx, "DROP TABLE IF EXISTS "+r.lockTable()); err != nil {
+		return fmt.Errorf("drop %s: %w", r.lockTable(), err)
+	}
+	return nil
+}
+
+// clear drops the rollup's views and a rebuild's copy, every view before the
+// table it writes into, and empties the table. A build starts with it, under
+// its lock. The views that write into the table drop with SYNC, so an insert
+// still running through one can't write after the TRUNCATE.
+func (r *Rollup) clear(ctx context.Context, db *sql.DB) error {
 	for _, v := range []string{r.View(), r.buildingView()} {
 		if _, err := db.ExecContext(ctx, "DROP VIEW IF EXISTS "+v+" SYNC"); err != nil {
 			return fmt.Errorf("drop %s: %w", v, err)
 		}
+	}
+	if err := dropCopy(ctx, db, r.next()); err != nil {
+		return err
 	}
 	if _, err := db.ExecContext(ctx, "TRUNCATE TABLE "+r.table+" SYNC"); err != nil {
 		return fmt.Errorf("truncate %s: %w", r.table, err)

@@ -2,6 +2,7 @@ package rollup30m_test
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -41,24 +42,38 @@ type typed struct {
 // insertTyped inserts events in one batch, as ingestion writes them.
 func insertTyped(ctx context.Context, t *testing.T, conn driver.Conn, project string, events ...typed) {
 	t.Helper()
+	if err := insertTypedErr(ctx, conn, project, events...); err != nil {
+		t.Fatalf("insert: %v", err)
+	}
+}
+
+// insertTypedErr is insertTyped for a goroutine other than the test's, which
+// must not end the test.
+func insertTypedErr(ctx context.Context, conn driver.Conn, project string, events ...typed) error {
 	batch, err := conn.PrepareBatch(ctx, chq.EventsInsertStmt)
 	if err != nil {
-		t.Fatalf("prepare: %v", err)
+		return fmt.Errorf("prepare: %w", err)
 	}
+	defer func() { _ = batch.Abort() }()
 	for _, e := range events {
+		occur, err := time.Parse(time.RFC3339, e.at)
+		if err != nil {
+			return err
+		}
 		var auto map[string]chcol.Variant
 		if e.bot {
 			auto = props("$bot", boolean(true))
 		}
 		if err := batch.Append(chq.PrepareEventInsertArgs(
-			uuid.NewString(), project, "u1", e.kind, auto, e.custom, at(t, e.at), uuid.NewString(),
+			uuid.NewString(), project, "u1", e.kind, auto, e.custom, occur, uuid.NewString(),
 		)...); err != nil {
-			t.Fatalf("append: %v", err)
+			return fmt.Errorf("append: %w", err)
 		}
 	}
 	if err := batch.Send(); err != nil {
-		t.Fatalf("send: %v", err)
+		return fmt.Errorf("send: %w", err)
 	}
+	return nil
 }
 
 // numericRow is one key of the numeric rollup, with its four aggregates.
