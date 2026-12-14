@@ -30,8 +30,7 @@ func TestMain(m *testing.M) { testutil.Main(m) }
 // codeOf is the code an error reaches the client with: an apperr.Error's own,
 // which the error interceptor turns into a Connect error, or a Connect error's.
 func codeOf(err error) connect.Code {
-	var appErr *apperr.Error
-	if errors.As(err, &appErr) {
+	if appErr, ok := errors.AsType[*apperr.Error](err); ok {
 		return appErr.Code()
 	}
 	return connect.CodeOf(err)
