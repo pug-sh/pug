@@ -201,7 +201,7 @@ Migration 019 runs the build, so `pug migrate` builds the rollup on every
 install, self-hosted ones included (decision 4). It is a Go migration
 (`schema/clickhouse/migrations/019_event_rollup_30m_build.go`), because the
 cutover comes from ClickHouse's clock when it runs, which a SQL file can't name
-ahead of time. The steps are `rollup30m.Build`
+ahead of time. The steps are `rollup30m.Events.Build`
 (`internal/core/insights/rollup30m`), which `pug clickhouse rebuild-rollup`
 also runs on demand:
 
@@ -240,8 +240,8 @@ also runs on demand:
    `occur_time` as if it were a second earlier, which would drop a part whose
    rows all sit in a month's last second.
 5. It renames the MV to `dashboard_event_rollup_30m_mv`. Only that name marks a
-   finished build: the server's startup check (`Rollup30mBuilt`) and migration
-   019 (`rollup30m.Built`) look for it alone, so a build cut off part way is
+   finished build: the server's startup check (`RollupBuilt`) and migration
+   019 (`rollup30m.Events.Built`) look for it alone, so a build cut off part way is
    never taken for a finished one.
 
 Migration 019 skips a rollup that is already built, such as one built before
@@ -269,7 +269,7 @@ All in `internal/core/insights`:
     read a rollup can serve, and the daily table serves none of them.
   - **On, but not built:** before migration 019 has run, while a build runs,
     or after one was cut off, the table is empty or partial. A server checks at
-    start that the finished MV exists (`Rollup30mBuilt`). Without it, the server
+    start that the finished MV exists (`RollupBuilt`). Without it, the server
     logs a warning and routes as with the setting off, until a restart after the
     build. The check runs only at start, so a server already running reads
     whatever a rebuild with `--truncate` leaves (section 8).
@@ -417,7 +417,7 @@ All in `internal/core/insights`:
   migrations through a goose provider, upgrades a database that goose's global
   API migrated through 017: it applies 018 and 019 once each, leaves the earlier
   version rows alone, and applies nothing on a second run.
-- **Startup check.** `Rollup30mBuilt` is true on a migrated database and false
+- **Startup check.** `RollupBuilt` is true on a migrated database and false
   while a build runs. A server with the setting on and no MV warns and routes as
   with the setting off.
 - **Pins.** The 30-minute MV's dimension list equals the daily MV's. The purge,

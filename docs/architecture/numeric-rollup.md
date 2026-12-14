@@ -213,9 +213,9 @@ It is built the way the event rollup is (utc-rollup.md, section 4):
 3. It backfills every event stamped before the cutover, one UTC month at a time.
 4. It renames the view last, which marks the build finished.
 
-`rollup30m.Build` and its helpers take the table, the view's two names, the
-SELECT, and the column and key lists as parameters, so both tables share one
-build and its tests. Migration 019's rule carries over: a finished build is kept,
+A `rollup30m.Rollup` value per table holds the table, the view's two names, the
+SELECT, and the column and key lists, so both tables share one build and its
+tests. Migration 019's rule carries over: a finished build is kept,
 and an unfinished one is started over.
 
 - **Migrations.** Two, as for 018 and 019: one creates the table, and the next,
@@ -364,8 +364,8 @@ total duration; a sum of millisecond durations would need about 285,000 years.
 ## 6. Switch, startup and rebuilds
 
 **Switch.** No new setting. The table serves when `PUG_ROLLUP_30M_ENABLED` is on
-and the server found its view built at start, checked the way `Rollup30mBuilt`
-checks the event rollup's, by its view's final name. With the setting
+and the server found its view built at start, checked by `RollupBuilt` as the
+event rollup's is, by its view's final name. With the setting
 on and the view missing, the server warns and serves these tiles from raw until a
 restart after a build. A rebuild never turns the setting off, so count tiles
 never change routing because of this table.
