@@ -24,7 +24,7 @@ func upEventRollup30mBuild(ctx context.Context, db *sql.DB) error {
 		slog.InfoContext(ctx, "the 30-minute rollup is already built")
 		return nil
 	}
-	return rollup30m.Events.Build(ctx, db, rollup30m.Options{Truncate: true})
+	return rollup30m.Events.Build(ctx, db, rollup30m.Options{})
 }
 
 func downEventRollup30mBuild(ctx context.Context, db *sql.DB) error {

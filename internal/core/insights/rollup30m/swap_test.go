@@ -20,23 +20,12 @@ import (
 )
 
 // swapRollups are the rollups a rebuild swaps a copy in for.
-var swapRollups = []*rollup30m.Rollup{rollup30m.Numeric}
-
-// TestRebuildRefusesTruncate pins that Rebuild, which swaps a copy in so readers
-// keep a complete table, refuses Truncate, an in-place rebuild that empties the
-// table under them, before it touches the database.
-func TestRebuildRefusesTruncate(t *testing.T) {
-	for _, r := range []*rollup30m.Rollup{rollup30m.Events, rollup30m.Numeric} {
-		err := r.Rebuild(t.Context(), nil, rollup30m.Options{Truncate: true})
-		if err == nil || !strings.Contains(err.Error(), "Build") {
-			t.Errorf("%s: Rebuild with Truncate = %v, want a refusal that names Build", r.Table(), err)
-		}
-	}
-}
+var swapRollups = []*rollup30m.Rollup{rollup30m.Events, rollup30m.Numeric}
 
 // perKeyReads are each rollup's keys and the aggregates that read its rows per
 // key, adding up unmerged parts the way insights does.
 var perKeyReads = map[*rollup30m.Rollup]struct{ keys, aggs string }{
+	rollup30m.Events:  {rollup30m.Keys, "sum(cnt), uniqMerge(uniq_state)"},
 	rollup30m.Numeric: {rollup30m.NumericKeys, "sum(cnt), sum(value_sum), min(value_min), max(value_max)"},
 }
 
@@ -434,8 +423,7 @@ func TestIntegration_RebuildRefuses(t *testing.T) {
 				seedMonths(ctx, t, ch.Conn)
 				cutOff := errors.New("cut off")
 				if err := r.Build(ctx, db, rollup30m.Options{
-					Truncate: true,
-					Wait:     func(context.Context, time.Time) error { return cutOff },
+					Wait: func(context.Context, time.Time) error { return cutOff },
 				}); !errors.Is(err, cutOff) {
 					t.Fatalf("Build = %v, want the wait's error", err)
 				}
@@ -464,6 +452,7 @@ func TestIntegration_RebuildRefuses(t *testing.T) {
 				db := open(t, ch)
 				seedMonths(ctx, t, ch.Conn)
 				column := map[*rollup30m.Rollup]rollup30m.Column{
+					rollup30m.Events:  {Name: "cnt", Type: "SimpleAggregateFunction(sum, UInt64)"},
 					rollup30m.Numeric: {Name: "value_sum", Type: "SimpleAggregateFunction(sum, Float64)"},
 				}[r]
 				if _, err := db.ExecContext(ctx, "ALTER TABLE "+r.Table()+" DROP COLUMN "+column.Name); err != nil {
@@ -540,7 +529,7 @@ func TestIntegration_HeldLockRefusesBuilds(t *testing.T) {
 
 			for name, run := range map[string]func() error{
 				"Rebuild": func() error { return r.Rebuild(ctx, db, noWait) },
-				"Build":   func() error { return r.Build(ctx, db, rollup30m.Options{Truncate: true, Wait: noWait.Wait}) },
+				"Build":   func() error { return r.Build(ctx, db, rollup30m.Options{Wait: noWait.Wait}) },
 			} {
 				err := run()
 				if !errors.Is(err, rollup30m.ErrBuildRunning) {
@@ -561,7 +550,7 @@ func TestIntegration_HeldLockRefusesBuilds(t *testing.T) {
 			if err := r.Rebuild(ctx, db, noWait); err != nil {
 				t.Fatalf("Rebuild once the lock is gone: %v", err)
 			}
-			if err := r.Build(ctx, db, rollup30m.Options{Truncate: true, Wait: noWait.Wait}); err != nil {
+			if err := r.Build(ctx, db, rollup30m.Options{Wait: noWait.Wait}); err != nil {
 				t.Fatalf("Build once the lock is gone: %v", err)
 			}
 			matchesFreshBuild(ctx, t, db, r)

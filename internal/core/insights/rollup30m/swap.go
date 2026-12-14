@@ -190,13 +190,8 @@ func isCode(err error, code int32) bool {
 // finished build, the disk has room for a copy, and the table's columns are the
 // code's. A rebuild that stops part way leaves readers a complete table; a rerun
 // never resumes it, but starts over. It takes the rollup's lock as Build does,
-// and checks it before each step. It refuses opts.Truncate before it reads
-// anything: a rebuild in place empties the table under its readers, and is
-// Build's.
+// and checks it before each step. A rebuild in place is Build's.
 func (r *Rollup) Rebuild(ctx context.Context, db *sql.DB, opts Options) (err error) {
-	if opts.Truncate {
-		return fmt.Errorf("%s: a rebuild swaps a copy in and takes no truncate; Build with Truncate rebuilds in place", r.label)
-	}
 	l, err := r.lock(ctx, db)
 	if err != nil {
 		return err

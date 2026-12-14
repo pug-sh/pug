@@ -51,7 +51,7 @@ func TestIntegration_EmptiedLockIsTakenOver(t *testing.T) {
 			}
 
 			emptyLock()
-			if err := r.Build(ctx, db, rollup30m.Options{Truncate: true, Wait: noWait.Wait}); err != nil {
+			if err := r.Build(ctx, db, rollup30m.Options{Wait: noWait.Wait}); err != nil {
 				t.Fatalf("Build over an emptied lock: %v", err)
 			}
 			matchesFreshBuild(ctx, t, db, r)
@@ -93,7 +93,7 @@ func TestIntegration_ARunThatLosesItsLockStops(t *testing.T) {
 			}
 
 			t.Run("build", func(t *testing.T) {
-				err := r.Build(ctx, db, rollup30m.Options{Truncate: true, Wait: func(context.Context, time.Time) error {
+				err := r.Build(ctx, db, rollup30m.Options{Wait: func(context.Context, time.Time) error {
 					return takeLock(ctx, db, r, "other")
 				}})
 				if !errors.Is(err, rollup30m.ErrLockLost) {
@@ -107,7 +107,7 @@ func TestIntegration_ARunThatLosesItsLockStops(t *testing.T) {
 			})
 
 			t.Run("rebuild", func(t *testing.T) {
-				if err := r.Build(ctx, db, rollup30m.Options{Truncate: true, Wait: noWait.Wait}); err != nil {
+				if err := r.Build(ctx, db, rollup30m.Options{Wait: noWait.Wait}); err != nil {
 					t.Fatalf("Build: %v", err)
 				}
 				before := perKey(ctx, t, db, r, r.Table())
@@ -153,7 +153,7 @@ func TestIntegration_CanceledRunDropsItsLock(t *testing.T) {
 			t.Run("build", func(t *testing.T) {
 				ctx, cancel := context.WithCancel(bg)
 				defer cancel()
-				err := r.Build(ctx, db, rollup30m.Options{Truncate: true, Wait: func(ctx context.Context, _ time.Time) error {
+				err := r.Build(ctx, db, rollup30m.Options{Wait: func(ctx context.Context, _ time.Time) error {
 					cancel()
 					return ctx.Err()
 				}})
@@ -164,7 +164,7 @@ func TestIntegration_CanceledRunDropsItsLock(t *testing.T) {
 			})
 
 			t.Run("rebuild", func(t *testing.T) {
-				if err := r.Build(bg, db, rollup30m.Options{Truncate: true, Wait: noWait.Wait}); err != nil {
+				if err := r.Build(bg, db, rollup30m.Options{Wait: noWait.Wait}); err != nil {
 					t.Fatalf("Build: %v", err)
 				}
 				ctx, cancel := context.WithCancel(bg)

@@ -22,7 +22,7 @@ func upNumericRollup30mBuild(ctx context.Context, db *sql.DB) error {
 		slog.InfoContext(ctx, "the 30-minute numeric rollup is already built")
 		return nil
 	}
-	return rollup30m.Numeric.Build(ctx, db, rollup30m.Options{Truncate: true})
+	return rollup30m.Numeric.Build(ctx, db, rollup30m.Options{})
 }
 
 func downNumericRollup30mBuild(ctx context.Context, db *sql.DB) error {

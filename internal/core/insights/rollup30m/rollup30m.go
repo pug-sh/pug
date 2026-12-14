@@ -47,11 +47,6 @@ const (
 	DefaultMaxMemory uint64 = 4 << 30
 )
 
-// ErrInUse refuses a build without Truncate over a rollup that holds rows or has
-// a view: a finished build that servers may be reading, or an unfinished one. A
-// build still running holds the lock, which refuses first (ErrBuildRunning).
-var ErrInUse = errors.New("built or being built")
-
 // ErrCutoverPassed fails a build whose view came to exist after its cutover on
 // every attempt: ClickHouse took longer than the lead to create it.
 var ErrCutoverPassed = errors.New("view was created after its cutover")
@@ -241,11 +236,9 @@ func (r *Rollup) viewQuery(where string) string {
 // into names where a build writes: a table, and the view that fills it.
 type into struct{ table, view string }
 
-// Options configures Build. The zero value builds with the defaults.
+// Options configures Build and Rebuild. The zero value builds with the
+// defaults.
 type Options struct {
-	// Truncate lets a build replace a rollup that holds rows or has a view.
-	// Rebuild refuses it.
-	Truncate bool
 	// MaxMemoryUsage caps each month's INSERT; 0 means DefaultMaxMemory.
 	MaxMemoryUsage uint64
 	// Lead and Settle default to 30 seconds and 2 minutes; tests shorten them.
@@ -265,29 +258,27 @@ type Options struct {
 // side of the cutover ClickHouse stamped it. Build ends by renaming the view to
 // the rollup's view name.
 //
-// A build that fails or is cut off leaves no finished view, so Built stays
-// false, and the next build, with Truncate, starts over. A build first takes
-// the rollup's lock, and refuses with ErrBuildRunning while another build or
-// rebuild holds it: each would empty or fill a table under the other. It takes
-// over a lock a restart of ClickHouse emptied, and stops with ErrLockLost
-// before its next change once its own no longer names it (runLock).
+// Build replaces whatever the rollup holds, a finished build included. Its
+// callers are the migrations, which first find the rollup unbuilt, and a
+// rebuild in place, which no server may read meanwhile. A build that fails or
+// is cut off leaves no finished view, so Built stays false, and the next build
+// starts over. A build first takes the rollup's lock, and refuses with
+// ErrBuildRunning while another build or rebuild holds it: each would empty or
+// fill a table under the other. It takes over a lock a restart of ClickHouse
+// emptied, and stops with ErrLockLost before its next change once its own no
+// longer names it (runLock).
 func (r *Rollup) Build(ctx context.Context, db *sql.DB, opts Options) (err error) {
 	l, err := r.lock(ctx, db)
 	if err != nil {
 		return err
 	}
 	defer func() { err = errors.Join(err, l.release(ctx)) }()
-	return r.build(ctx, db, opts.Truncate, opts.settings(db, l))
+	return r.build(ctx, db, opts.settings(db, l))
 }
 
 // build is Build once the lock is held. It checks the lock before each change
 // it makes, as the backfill does before each month.
-func (r *Rollup) build(ctx context.Context, db *sql.DB, truncate bool, s settings) error {
-	if !truncate {
-		if err := r.refuseInUse(ctx, db); err != nil {
-			return err
-		}
-	}
+func (r *Rollup) build(ctx context.Context, db *sql.DB, s settings) error {
 	if err := s.held(ctx); err != nil {
 		return err
 	}
@@ -354,23 +345,6 @@ func (r *Rollup) finishHeld(ctx context.Context, db *sql.DB, s settings) error {
 		return err
 	}
 	return r.finish(ctx, db)
-}
-
-// refuseInUse returns ErrInUse while the rollup holds rows or has a view.
-func (r *Rollup) refuseInUse(ctx context.Context, db *sql.DB) error {
-	var rows, views uint64
-	if err := db.QueryRowContext(ctx, "SELECT count() FROM "+r.table).Scan(&rows); err != nil {
-		return fmt.Errorf("count %s: %w", r.table, err)
-	}
-	if err := db.QueryRowContext(ctx, "SELECT count() FROM system.tables WHERE database = currentDatabase() AND name IN ('"+
-		r.View()+"', '"+r.buildingView()+"')").Scan(&views); err != nil {
-		return fmt.Errorf("look up %s: %w", r.View(), err)
-	}
-	if rows > 0 || views > 0 {
-		return fmt.Errorf("%s is %w (%d rows): turn PUG_ROLLUP_30M_ENABLED off on every server, then rebuild with truncate",
-			r.label, ErrInUse, rows)
-	}
-	return nil
 }
 
 // settings are a build's Options with their defaults filled in, and the check
