@@ -318,13 +318,14 @@ func TestProcessorOrgInviteLoadsInvitationContext(t *testing.T) {
 	}
 }
 
-// erasureNoticeSetup is an email processor over a database holding an org with a project and an
-// erasure notice, and the provider it sends through.
+// erasureNoticeSetup is an email processor over a database holding an org with an admin, a
+// project and an erasure notice, and the provider it sends through.
 type erasureNoticeSetup struct {
 	db        *testutil.TestPostgres
 	provider  *fakeProvider
 	processor *Processor
 	orgID     string
+	adminID   string // its address is admin@example.com
 	projectID string
 	noticeID  string
 }
@@ -338,6 +339,7 @@ func newErasureNoticeSetup(t *testing.T) *erasureNoticeSetup {
 		db:        testutil.SetupPostgres(t),
 		provider:  &fakeProvider{},
 		orgID:     xid.New().String(),
+		adminID:   xid.New().String(),
 		projectID: xid.New().String(),
 		noticeID:  xid.New().String(),
 	}
@@ -352,6 +354,9 @@ func newErasureNoticeSetup(t *testing.T) *erasureNoticeSetup {
 	if _, err := dbwrite.New(s.db.PgW).CreateOrg(t.Context(), dbwrite.CreateOrgParams{ID: s.orgID, DisplayName: "Erasure Org"}); err != nil {
 		t.Fatalf("CreateOrg: %v", err)
 	}
+	s.exec(t, `insert into customers (id, email, display_name, password_hash, picture_uri)
+		values ($1, 'admin@example.com', 'Admin', '', '')`, s.adminID)
+	s.exec(t, "insert into org_members (org_id, customer_id, role) values ($1, $2, 'ORG_ROLE_ADMIN')", s.orgID, s.adminID)
 	s.exec(t, "insert into projects (id, org_id, display_name) values ($1, $2, 'Web shop')", s.projectID, s.orgID)
 	s.exec(t, "insert into erasure_notices (id, org_id) values ($1, $2)", s.noticeID, s.orgID)
 	return s
@@ -364,14 +369,14 @@ func (s *erasureNoticeSetup) exec(t *testing.T, sql string, args ...any) {
 	}
 }
 
-// job is an erasure_notice job for the setup's notice, to admin@example.com.
+// job is an erasure_notice job for the setup's notice, to its admin.
 func (s *erasureNoticeSetup) job(t *testing.T) []byte {
 	t.Helper()
 	data, err := proto.Marshal(emailworkerv1.EmailJob_builder{
-		DispatchId: proto.String(s.noticeID + ":admin-1"),
+		DispatchId: proto.String(s.noticeID + ":" + s.adminID),
 		ErasureNotice: emailworkerv1.ErasureNoticePayload_builder{
-			Email:    proto.String("admin@example.com"),
-			NoticeId: proto.String(s.noticeID),
+			CustomerId: proto.String(s.adminID),
+			NoticeId:   proto.String(s.noticeID),
 		}.Build(),
 	}.Build())
 	if err != nil {
@@ -401,7 +406,7 @@ func TestProcessorErasureNoticeListsItsRequests(t *testing.T) {
 		t.Fatalf("sent %d messages, want 1", len(s.provider.msgs))
 	}
 	msg := s.provider.msgs[0]
-	if msg.To != "admin@example.com" || msg.IdempotencyKey != s.noticeID+":admin-1" {
+	if msg.To != "admin@example.com" || msg.IdempotencyKey != s.noticeID+":"+s.adminID {
 		t.Errorf("sent to %q keyed %q, want admin@example.com keyed by the dispatch id", msg.To, msg.IdempotencyKey)
 	}
 	if want := "102 erasures finished in Erasure Org"; msg.Subject != want {
@@ -492,6 +497,32 @@ func TestProcessorErasureNoticeCountsWhatItLists(t *testing.T) {
 		if strings.Contains(body, " more.") {
 			t.Errorf("%s counts more than it lists: %s", name, body)
 		}
+	}
+}
+
+// The notice mails its org's admins as they are when it sends: one removed or demoted since the
+// pass published the job gets nothing.
+func TestProcessorErasureNoticeSkipsACustomerNoLongerAdmin(t *testing.T) {
+	for name, change := range map[string]string{
+		"removed": "delete from org_members where org_id = $1 and customer_id = $2",
+		"demoted": "update org_members set role = 'ORG_ROLE_MEMBER' where org_id = $1 and customer_id = $2",
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newErasureNoticeSetup(t)
+			s.exec(t, `insert into compliance_requests
+				(id, project_id, kind, external_id, status, requested_at, completed_at, notice_id)
+				values ($1, $2, 'erase', 'person@example.com', 'completed', now(), now(), $3)`,
+				xid.New().String(), s.projectID, s.noticeID)
+			s.exec(t, change, s.orgID, s.adminID)
+
+			if err := s.processor.ProcessMessage(t.Context(), s.job(t)); err != nil {
+				t.Fatalf("ProcessMessage: %v", err)
+			}
+
+			if len(s.provider.msgs) != 0 {
+				t.Errorf("sent %d messages, want none", len(s.provider.msgs))
+			}
+		})
 	}
 }
 

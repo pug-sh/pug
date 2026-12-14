@@ -427,10 +427,12 @@ member who asked may not be an admin.
    mail lists up to 100 requests, then says how many more finished.
 3. **Through the email worker.** The pass publishes one `EmailJob` per admin to
    `misc.email.jobs`, carrying a new `erasure_notice` payload: the admin's
-   address and the notice id. The email worker loads the notice's requests from
-   Postgres and renders an `erasure_notice` template, as it loads an
-   invitation. It sends through the org's own provider when the org set one, as
-   invites do.
+   customer id and the notice id. The email worker loads the notice's requests
+   from Postgres and renders an `erasure_notice` template, as it loads an
+   invitation. It reads the admin's address only while they are still an admin
+   of the notice's org, so one removed or demoted since the job was published
+   gets nothing. It sends through the org's own provider when the org set one,
+   as invites do.
 4. **Once.** The dispatch id is `<notice id>:<customer id>`, which is the
    provider's idempotency key. After publishing, the pass sets the notice's
    `sent_at`. A pass that dies between the two publishes again next time with
@@ -441,7 +443,7 @@ member who asked may not be an admin.
    `GetDeletionRequest` shows it to the caller.
 
 Admins are read when the mail is published, so an admin added after the request
-still gets it.
+still gets it, and checked again when it is sent.
 
 ## Statuses and the API
 

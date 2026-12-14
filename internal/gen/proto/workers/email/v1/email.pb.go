@@ -529,10 +529,11 @@ func (b0 MagicLinkPayload_builder) Build() *MagicLinkPayload {
 }
 
 // ErasureNoticePayload mails one admin that an org's erasure requests finished. The worker
-// loads the notice's requests from Postgres, so the job names no request, project or person.
+// loads the notice's requests and the admin's address from Postgres, so the job names no
+// request, project or person, and mails the admin only while they are still one.
 type ErasureNoticePayload struct {
 	state                  protoimpl.MessageState `protogen:"opaque.v1"`
-	xxx_hidden_Email       *string                `protobuf:"bytes,1,opt,name=email"`
+	xxx_hidden_CustomerId  *string                `protobuf:"bytes,1,opt,name=customer_id,json=customerId"`
 	xxx_hidden_NoticeId    *string                `protobuf:"bytes,2,opt,name=notice_id,json=noticeId"`
 	XXX_raceDetectHookData protoimpl.RaceDetectHookData
 	XXX_presence           [1]uint32
@@ -565,10 +566,10 @@ func (x *ErasureNoticePayload) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-func (x *ErasureNoticePayload) GetEmail() string {
+func (x *ErasureNoticePayload) GetCustomerId() string {
 	if x != nil {
-		if x.xxx_hidden_Email != nil {
-			return *x.xxx_hidden_Email
+		if x.xxx_hidden_CustomerId != nil {
+			return *x.xxx_hidden_CustomerId
 		}
 		return ""
 	}
@@ -585,8 +586,8 @@ func (x *ErasureNoticePayload) GetNoticeId() string {
 	return ""
 }
 
-func (x *ErasureNoticePayload) SetEmail(v string) {
-	x.xxx_hidden_Email = &v
+func (x *ErasureNoticePayload) SetCustomerId(v string) {
+	x.xxx_hidden_CustomerId = &v
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
 }
 
@@ -595,7 +596,7 @@ func (x *ErasureNoticePayload) SetNoticeId(v string) {
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
 }
 
-func (x *ErasureNoticePayload) HasEmail() bool {
+func (x *ErasureNoticePayload) HasCustomerId() bool {
 	if x == nil {
 		return false
 	}
@@ -609,9 +610,9 @@ func (x *ErasureNoticePayload) HasNoticeId() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
 }
 
-func (x *ErasureNoticePayload) ClearEmail() {
+func (x *ErasureNoticePayload) ClearCustomerId() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
-	x.xxx_hidden_Email = nil
+	x.xxx_hidden_CustomerId = nil
 }
 
 func (x *ErasureNoticePayload) ClearNoticeId() {
@@ -622,17 +623,17 @@ func (x *ErasureNoticePayload) ClearNoticeId() {
 type ErasureNoticePayload_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
-	Email    *string
-	NoticeId *string
+	CustomerId *string
+	NoticeId   *string
 }
 
 func (b0 ErasureNoticePayload_builder) Build() *ErasureNoticePayload {
 	m0 := &ErasureNoticePayload{}
 	b, x := &b0, m0
 	_, _ = b, x
-	if b.Email != nil {
+	if b.CustomerId != nil {
 		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
-		x.xxx_hidden_Email = b.Email
+		x.xxx_hidden_CustomerId = b.CustomerId
 	}
 	if b.NoticeId != nil {
 		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
@@ -663,10 +664,10 @@ const file_workers_email_v1_email_proto_rawDesc = "" +
 	"\x10MagicLinkPayload\x12 \n" +
 	"\x05email\x18\x01 \x01(\tB\n" +
 	"\xbaH\a\xc8\x01\x01r\x02`\x01R\x05email\x12\x1c\n" +
-	"\x05token\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05tokenX\x02\"_\n" +
-	"\x14ErasureNoticePayload\x12 \n" +
-	"\x05email\x18\x01 \x01(\tB\n" +
-	"\xbaH\a\xc8\x01\x01r\x02`\x01R\x05email\x12#\n" +
+	"\x05token\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05tokenX\x02\"f\n" +
+	"\x14ErasureNoticePayload\x12'\n" +
+	"\vcustomer_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\n" +
+	"customerId\x12#\n" +
 	"\tnotice_id\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\bnoticeIdX\x02BSZGgithub.com/pug-sh/pug/internal/gen/proto/workers/email/v1;emailworkerv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_workers_email_v1_email_proto_msgTypes = make([]protoimpl.MessageInfo, 4)

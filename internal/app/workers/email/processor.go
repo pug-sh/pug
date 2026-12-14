@@ -88,10 +88,17 @@ func (p *Processor) ProcessMessage(ctx context.Context, data []byte) error {
 		if len(notice.rows) == 0 {
 			return nil
 		}
+		to, lookupErr := p.adminAddress(ctx, notice.orgID, job.GetErasureNotice().GetCustomerId())
+		if lookupErr != nil {
+			return lookupErr
+		}
+		if to == "" {
+			return nil
+		}
 		err = p.mailer.SendErasureNotice(
 			ctx,
 			notice.orgID,
-			job.GetErasureNotice().GetEmail(),
+			to,
 			notice.orgName,
 			notice.rows,
 			notice.more,
@@ -168,6 +175,25 @@ func (p *Processor) loadErasureNotice(ctx context.Context, id string) (erasureNo
 		})
 	}
 	return out, nil
+}
+
+// adminAddress is customerID's address while they are an admin of orgID, or "" once they are not:
+// an erasure notice mails the org's admins as they are when it sends, so one removed or demoted
+// since the pass published the job gets nothing.
+func (p *Processor) adminAddress(ctx context.Context, orgID, customerID string) (string, error) {
+	addr, err := p.read.GetOrgAdminEmail(ctx, dbread.GetOrgAdminEmailParams{OrgID: orgID, CustomerID: customerID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		slog.InfoContext(ctx, "erasure notice's customer is no longer an admin of its org; nothing sent",
+			slog.String("org_id", orgID), slog.String("customer_id", customerID))
+		return "", nil
+	}
+	if err != nil {
+		slog.ErrorContext(ctx, "failed to load the address of an erasure notice's admin", slogx.Error(err),
+			slog.String("org_id", orgID), slog.String("customer_id", customerID))
+		telemetry.RecordError(ctx, err)
+		return "", err
+	}
+	return addr, nil
 }
 
 // idempotencyKeyForJob keys the send on the dispatch id: fresh per issuance, so

@@ -37,8 +37,8 @@ func (p *publisher) Publish(_ context.Context, subject string, data []byte) erro
 	return nil
 }
 
-// dispatched maps the dispatch id of each job published from the from'th on to its address,
-// checking that each tells of notice.
+// dispatched maps the dispatch id of each job published from the from'th on to the customer it
+// mails, checking that each tells of notice.
 func (p *publisher) dispatched(t *testing.T, from int, notice string) map[string]string {
 	t.Helper()
 	out := map[string]string{}
@@ -46,13 +46,12 @@ func (p *publisher) dispatched(t *testing.T, from int, notice string) map[string
 		if got := job.GetErasureNotice().GetNoticeId(); got != notice {
 			t.Errorf("job %s tells of notice %q, want %s", job.GetDispatchId(), got, notice)
 		}
-		out[job.GetDispatchId()] = job.GetErasureNotice().GetEmail()
+		out[job.GetDispatchId()] = job.GetErasureNotice().GetCustomerId()
 	}
 	return out
 }
 
-// member adds a customer to the fixture's org with role, and returns the customer's id. Its
-// address is its id at example.com.
+// member adds a customer to the fixture's org with role, and returns the customer's id.
 func (f *fixture) member(t *testing.T, role string) string {
 	t.Helper()
 	id := xid.New().String()
@@ -96,7 +95,7 @@ func TestMailPublishesOneJobPerAdmin(t *testing.T) {
 		t.Fatalf("mail: %v", err)
 	}
 
-	want := map[string]string{id + ":" + a1: a1 + "@example.com", id + ":" + a2: a2 + "@example.com"}
+	want := map[string]string{id + ":" + a1: a1, id + ":" + a2: a2}
 	if got := f.pub.dispatched(t, 0, id); len(f.pub.jobs) != 2 || !maps.Equal(got, want) {
 		t.Errorf("published %d jobs, %v; want one per admin, %v", len(f.pub.jobs), got, want)
 	}
@@ -148,7 +147,7 @@ func TestMailRetriesAFailedPublish(t *testing.T) {
 		t.Fatalf("second mail: %v", err)
 	}
 
-	want := map[string]string{id + ":" + a1: a1 + "@example.com", id + ":" + a2: a2 + "@example.com"}
+	want := map[string]string{id + ":" + a1: a1, id + ":" + a2: a2}
 	if got := f.pub.dispatched(t, before, id); len(f.pub.jobs)-before != 2 || !maps.Equal(got, want) {
 		t.Errorf("the second mail published %d jobs, %v; want both, %v", len(f.pub.jobs)-before, got, want)
 	}
@@ -170,7 +169,7 @@ func TestPassMailsWhatItCompletes(t *testing.T) {
 	f.passAt(t, f.created(t, b).Add(time.Second))
 
 	notice := f.wantCompleted(t, id).noticeID
-	want := map[string]string{notice + ":" + admin: admin + "@example.com"}
+	want := map[string]string{notice + ":" + admin: admin}
 	if got := f.pub.dispatched(t, 0, notice); !maps.Equal(got, want) {
 		t.Errorf("published %v, want %v", got, want)
 	}

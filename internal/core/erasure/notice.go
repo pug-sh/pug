@@ -51,12 +51,12 @@ func (s *Service) mailNotice(ctx context.Context, n dbread.ListUnsentErasureNoti
 		if err != nil {
 			return fail("failed to list the admins an erasure notice mails", err)
 		}
-		for _, a := range admins {
+		for _, customerID := range admins {
 			data, err := proto.Marshal(emailworkerv1.EmailJob_builder{
-				DispatchId: proto.String(n.ID + ":" + a.CustomerID),
+				DispatchId: proto.String(n.ID + ":" + customerID),
 				ErasureNotice: emailworkerv1.ErasureNoticePayload_builder{
-					Email:    proto.String(a.Email),
-					NoticeId: proto.String(n.ID),
+					CustomerId: proto.String(customerID),
+					NoticeId:   proto.String(n.ID),
 				}.Build(),
 			}.Build())
 			if err != nil {

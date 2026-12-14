@@ -235,8 +235,8 @@ func TestEmailPublishFailureCountersByKind(t *testing.T) {
 		svc.PublishEmailJobForTest(ctx, emailworkerv1.EmailJob_builder{
 			DispatchId: proto.String("notice-1:admin-1"),
 			ErasureNotice: emailworkerv1.ErasureNoticePayload_builder{
-				Email:    proto.String("admin@example.com"),
-				NoticeId: proto.String("notice-1"),
+				CustomerId: proto.String("admin-1"),
+				NoticeId:   proto.String("notice-1"),
 			}.Build(),
 		}.Build())
 		assertAuthEmailFailureCounter(t, reader, "erasure_notice")

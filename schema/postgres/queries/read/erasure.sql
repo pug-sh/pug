@@ -91,12 +91,20 @@ order by r.completed_at, r.id
 limit @row_limit;
 
 -- name: ListOrgAdmins :many
--- An org's admins, with their addresses: who an erasure notice mails.
-select om.customer_id, c.email
+-- An org's admins: who an erasure notice mails.
+select om.customer_id
 from org_members om
-join customers c on c.id = om.customer_id
 where om.org_id = @org_id::char(20) and om.role = 'ORG_ROLE_ADMIN'
 order by om.create_time, om.customer_id;
+
+-- name: GetOrgAdminEmail :one
+-- A customer's address while they are an admin of the org: an erasure notice's mail goes to the
+-- org's admins as they are when it sends, not when the pass published it.
+select c.email
+from org_members om
+join customers c on c.id = om.customer_id
+where om.org_id = @org_id::char(20) and om.customer_id = @customer_id::char(20)
+  and om.role = 'ORG_ROLE_ADMIN';
 
 -- name: HasStalledEraseRequests :one
 -- An erase request still pending an hour after it was made: the pass freezes a

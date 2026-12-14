@@ -50,11 +50,9 @@ export message MagicLinkPayload {
 }
 
 // ErasureNoticePayload mails one admin that an org's erasure requests finished. The worker
-// loads the notice's requests from Postgres, so the job names no request, project or person.
+// loads the notice's requests and the admin's address from Postgres, so the job names no
+// request, project or person, and mails the admin only while they are still one.
 export message ErasureNoticePayload {
-  string email = 1 [
-    (buf.validate.field).required = true,
-    (buf.validate.field).string.email = true
-  ];
+  string customer_id = 1 [(buf.validate.field).required = true];
   string notice_id = 2 [(buf.validate.field).required = true];
 }

@@ -40,6 +40,28 @@ func (q *Queries) GetErasureNotice(ctx context.Context, id string) (GetErasureNo
 	return i, err
 }
 
+const getOrgAdminEmail = `-- name: GetOrgAdminEmail :one
+select c.email
+from org_members om
+join customers c on c.id = om.customer_id
+where om.org_id = $1::char(20) and om.customer_id = $2::char(20)
+  and om.role = 'ORG_ROLE_ADMIN'
+`
+
+type GetOrgAdminEmailParams struct {
+	OrgID      string
+	CustomerID string
+}
+
+// A customer's address while they are an admin of the org: an erasure notice's mail goes to the
+// org's admins as they are when it sends, not when the pass published it.
+func (q *Queries) GetOrgAdminEmail(ctx context.Context, arg GetOrgAdminEmailParams) (string, error) {
+	row := q.db.QueryRow(ctx, getOrgAdminEmail, arg.OrgID, arg.CustomerID)
+	var email string
+	err := row.Scan(&email)
+	return email, err
+}
+
 const hasStalledEraseRequests = `-- name: HasStalledEraseRequests :one
 select exists (
   select 1 from compliance_requests
@@ -258,32 +280,26 @@ func (q *Queries) ListErasureStatementRequests(ctx context.Context, arg ListEras
 }
 
 const listOrgAdmins = `-- name: ListOrgAdmins :many
-select om.customer_id, c.email
+select om.customer_id
 from org_members om
-join customers c on c.id = om.customer_id
 where om.org_id = $1::char(20) and om.role = 'ORG_ROLE_ADMIN'
 order by om.create_time, om.customer_id
 `
 
-type ListOrgAdminsRow struct {
-	CustomerID string
-	Email      string
-}
-
-// An org's admins, with their addresses: who an erasure notice mails.
-func (q *Queries) ListOrgAdmins(ctx context.Context, orgID string) ([]ListOrgAdminsRow, error) {
+// An org's admins: who an erasure notice mails.
+func (q *Queries) ListOrgAdmins(ctx context.Context, orgID string) ([]string, error) {
 	rows, err := q.db.Query(ctx, listOrgAdmins, orgID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ListOrgAdminsRow
+	var items []string
 	for rows.Next() {
-		var i ListOrgAdminsRow
-		if err := rows.Scan(&i.CustomerID, &i.Email); err != nil {
+		var customer_id string
+		if err := rows.Scan(&customer_id); err != nil {
 			return nil, err
 		}
-		items = append(items, i)
+		items = append(items, customer_id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
