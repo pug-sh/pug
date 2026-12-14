@@ -215,12 +215,18 @@ Rules:
    `max_query_size`. When the batch forms, each request gets the number of the
    statement that holds its identifiers, the same number on all four tables. A
    request too big for one statement gets several consecutive numbers of its
-   own. Identifiers have no length limit at ingest, so a single identifier too
-   long for a statement fails its request. `profile_aliases` statement `n` holds
-   the profile ids of statement `n`'s requests, so it is never the larger one,
-   and an empty statement is not queued.
+   own, its identifiers divided evenly over them in their frozen order, so a
+   pass that rebuilds one of its statements needs only its first number and
+   count. Identifiers have no length limit at ingest, so a single identifier too
+   long for a statement fails its request. A statement's size counts its whole
+   text with every value bound, both lists included, on whichever table renders
+   it longest. `profile_aliases` statement `n` holds the profile ids of statement
+   `n`'s requests, a split request's in its first statement only, and an empty
+   statement is not queued.
 5. **At most 10 statements per batch.** Requests that don't fit wait for the
-   next pass. This bounds how many deletes one pass adds to a table.
+   next pass, oldest first, so a later request never takes the place of an
+   earlier one. This bounds how many deletes one pass adds to a table. A request
+   that alone needs more than 10 gets a batch of its own.
 6. **Each pass queues what it has.** It does not wait for the previous batch to
    finish. A delete queued while another is still waiting on a part is applied
    in the same rewrite, so waiting would cost more rewrites, not fewer.
