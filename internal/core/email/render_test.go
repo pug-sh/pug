@@ -180,6 +180,27 @@ func TestRenderErasureNoticeWithNoMore(t *testing.T) {
 	}
 }
 
+// The requests are a data table, so a screen reader must keep its rows and header cells. Only the
+// layout's own tables are presentation.
+func TestRenderErasureNoticeKeepsTheRequestTable(t *testing.T) {
+	html, _, err := newTestRenderer().ErasureNotice(context.Background(), "Acme", erasureRows(), 0)
+	if err != nil {
+		t.Fatalf("ErasureNotice: %v", err)
+	}
+	before, _, ok := strings.Cut(html, "<th ")
+	if !ok {
+		t.Fatalf("html has no header cell: %s", html)
+	}
+	open := strings.LastIndex(before, "<table")
+	if open < 0 {
+		t.Fatalf("html has no table before its header cells: %s", html)
+	}
+	tag, _, _ := strings.Cut(before[open:], ">")
+	if strings.Contains(tag, `role="presentation"`) {
+		t.Errorf("the request table is %s>, want a data table", tag)
+	}
+}
+
 // Org and project names are set by people, so templ must escape them.
 func TestRenderErasureNoticeEscapesNames(t *testing.T) {
 	r := newTestRenderer()

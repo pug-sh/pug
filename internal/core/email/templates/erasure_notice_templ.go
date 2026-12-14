@@ -112,7 +112,7 @@ func ErasureNotice(b Brand, orgName string, rows []ErasureNoticeRow, more int) t
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "<table role=\"presentation\" class=\"rows\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" width=\"100%\"><tr><th class=\"th\" align=\"left\">Request</th><th class=\"th\" align=\"left\">Project</th><th class=\"th\" align=\"left\">Requested (UTC)</th><th class=\"th\" align=\"left\">Completed (UTC)</th></tr>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "<table class=\"rows\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" width=\"100%\"><tr><th class=\"th\" align=\"left\">Request</th><th class=\"th\" align=\"left\">Project</th><th class=\"th\" align=\"left\">Requested (UTC)</th><th class=\"th\" align=\"left\">Completed (UTC)</th></tr>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
