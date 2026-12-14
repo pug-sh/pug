@@ -251,7 +251,7 @@ func TestIntegration_NumericRollupMatchesRaw(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
 	}
-	// Migration 023 built the numeric rollup over the harness's empty events
+	// Migration 022 built the numeric rollup over the harness's empty events
 	// table, so every event seeded below reaches it.
 	ch := testutil.SetupClickHouseIST(t)
 	ctx := context.Background()

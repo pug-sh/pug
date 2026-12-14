@@ -3,7 +3,7 @@
 // before the view existed. A Rollup describes one. Events is the event rollup,
 // which migration 018 creates and migration 019 builds on upgrade, and
 // `pug clickhouse rebuild-rollup` rebuilds it on demand. Numeric is the numeric
-// property rollup, which migrations 022 and 023 create and build.
+// property rollup, which migrations 021 and 022 create and build.
 //
 // It runs on a *sql.DB, the handle goose gives a Go migration, and imports no
 // package that imports the test harness, so the harness can run the migrations

@@ -12,8 +12,8 @@ import (
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 )
 
-// numericRollupTable is the 30-minute numeric property rollup (migration 022),
-// which migration 023 builds (package rollup30m).
+// numericRollupTable is the 30-minute numeric property rollup (migration 021),
+// which migration 022 builds (package rollup30m).
 const numericRollupTable = rollup30m.NumericTable
 
 // numericRollupFor returns the window split over which the numeric rollup

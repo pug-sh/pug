@@ -3,7 +3,7 @@ package rollup30m
 import chq "github.com/pug-sh/pug/internal/core/clickhouse"
 
 const (
-	// NumericTable is the numeric property rollup, which migration 022 creates
+	// NumericTable is the numeric property rollup, which migration 021 creates
 	// empty (docs/architecture/numeric-rollup.md).
 	NumericTable = "dashboard_numeric_rollup_30m"
 	// NumericColumns is NumericTable's column list, in the view's order.

@@ -5,7 +5,7 @@
 -- holds the count, sum, minimum and maximum of each property's values that read
 -- as numbers, and a row under the property $__events__ that counts every event,
 -- so SUM, AVG, MIN and MAX tiles can be read without scanning events. Its bucket
--- is the 30-minute event rollup's. Table only: migration 023, in Go, creates its
+-- is the 30-minute event rollup's. Table only: migration 022, in Go, creates its
 -- MV, because the MV's cutover on insert_time, which splits rows between the MV
 -- and the backfill of history, must be picked when the backfill runs. Nothing
 -- reads the table until PUG_ROLLUP_30M_ENABLED is on.

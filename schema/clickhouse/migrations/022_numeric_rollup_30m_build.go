@@ -8,7 +8,7 @@ import (
 	"github.com/pug-sh/pug/internal/core/insights/rollup30m"
 )
 
-// upNumericRollup30mBuild builds the numeric rollup that 022 created empty: its
+// upNumericRollup30mBuild builds the numeric rollup that 021 created empty: its
 // view, and the backfill of every event before it
 // (docs/architecture/numeric-rollup.md). As 019 does for the event rollup, it
 // keeps a rollup already built and starts over one a build left unfinished.

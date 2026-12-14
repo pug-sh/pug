@@ -30,10 +30,10 @@ func TestIntegration_Migration019(t *testing.T) {
 			" SELECT 'proj_marker', toDateTime('2026-12-01 00:00:00', 'UTC'), 'page_view', '$__total__', '', 0, 0, 1, uniqState('m')")
 }
 
-// TestIntegration_MigrationNumericBuild runs migration 023, which builds the
+// TestIntegration_MigrationNumericBuild runs migration 022, which builds the
 // numeric rollup, as testBuildMigration describes.
 func TestIntegration_MigrationNumericBuild(t *testing.T) {
-	testBuildMigration(t, rollup30m.Numeric, 23,
+	testBuildMigration(t, rollup30m.Numeric, 22,
 		"(project_id, bucket, kind, property, bot, cnt, value_sum, value_min, value_max)"+
 			" SELECT 'proj_marker', toDateTime('2026-12-01 00:00:00', 'UTC'), 'page_view', '"+rollup30m.EventRowProperty+"', 0, 1, 0, 0, 0")
 }

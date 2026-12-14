@@ -10,7 +10,7 @@ import (
 
 // rollupUsable reports whether insights may read name, one of the 30-minute
 // rollups: the setting is on and a build of it has finished. Its migration
-// (019 for the event rollup, 023 for the numeric one) builds it, so it is
+// (019 for the event rollup, 022 for the numeric one) builds it, so it is
 // missing only before `pug migrate` has run that migration, or while a build
 // runs or after one was cut off; its reads would then chart partial numbers or
 // nothing. The server warns and serves those insights as without it, until a

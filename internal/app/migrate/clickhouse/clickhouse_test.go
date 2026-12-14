@@ -3,7 +3,6 @@ package clickhouse_test
 import (
 	"context"
 	"database/sql"
-	"math"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -56,8 +55,8 @@ func versions(ctx context.Context, t *testing.T, db *sql.DB) []versionRow {
 	return out
 }
 
-// checkVersions fails unless rows hold each of want once, applied, in order.
-func checkVersions(t *testing.T, rows []versionRow, want []int64) {
+// checkVersions fails unless rows hold versions 0 to last, once each, all applied.
+func checkVersions(t *testing.T, rows []versionRow, last int64) {
 	t.Helper()
 	got := make([]int64, 0, len(rows))
 	for _, r := range rows {
@@ -66,37 +65,13 @@ func checkVersions(t *testing.T, rows []versionRow, want []int64) {
 			t.Errorf("version %d has is_applied %d, want 1", r.version, r.applied)
 		}
 	}
+	want := make([]int64, 0, last+1)
+	for v := range last + 1 {
+		want = append(want, v)
+	}
 	if !slices.Equal(got, want) {
 		t.Errorf("goose_db_version holds versions %v, want %v once each", got, want)
 	}
-}
-
-// fileVersions returns goose's version 0 and the version of every numbered
-// migration in the repository's ClickHouse migrations directory up to last, in
-// order. The numbers need not run on: one another branch holds is skipped.
-func fileVersions(t *testing.T, root string, last int64) []int64 {
-	t.Helper()
-	entries, err := os.ReadDir(filepath.Join(root, "schema", "clickhouse", "migrations"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	numbered := regexp.MustCompile(`^(\d+)_.*\.(sql|go)$`)
-	out := []int64{0}
-	for _, e := range entries {
-		m := numbered.FindStringSubmatch(e.Name())
-		if m == nil {
-			continue
-		}
-		n, err := strconv.ParseInt(m[1], 10, 64)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if n <= last {
-			out = append(out, n)
-		}
-	}
-	slices.Sort(out)
-	return out
 }
 
 // repoRoot is the module root: the runner finds schema/clickhouse/migrations
@@ -193,7 +168,7 @@ func TestIntegration_UpgradesADatabaseTheGlobalAPIMigrated(t *testing.T) {
 		t.Fatalf("migrate with the global API: %v", err)
 	}
 	before := versions(ctx, t, db)
-	checkVersions(t, before, fileVersions(t, root, legacyVersion))
+	checkVersions(t, before, legacyVersion)
 
 	t.Setenv("CLICKHOUSE_URL", dsn)
 	t.Chdir(root)
@@ -201,7 +176,7 @@ func TestIntegration_UpgradesADatabaseTheGlobalAPIMigrated(t *testing.T) {
 		t.Fatalf("Up: %v", err)
 	}
 	after := versions(ctx, t, db)
-	checkVersions(t, after, fileVersions(t, root, math.MaxInt64))
+	checkVersions(t, after, 22)
 	if n := len(before); len(after) < n || !slices.Equal(after[:n], before) {
 		t.Errorf("the rows through %d changed:\nbefore %v\n after %v", legacyVersion, before, after)
 	}

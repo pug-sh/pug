@@ -658,7 +658,7 @@ What this document left to the builder:
 - `rollup30m.Rollup` holds each table, `rollup30m.Events` and
   `rollup30m.Numeric`, with the build in `rollup30m.go` and the swap in
   `swap.go`. The reads are in `internal/core/insights/numeric_rollup.go`.
-- Migration 022 creates the table in SQL, and 023, in Go, builds it.
+- Migration 021 creates the table in SQL, and 022, in Go, builds it.
 - The edge reads take the view's expressions from
   `rollup30m.NumericEdgeColumns`: one select of events gives the event rows, and
   a second the property's.

@@ -15,7 +15,7 @@ import (
 
 // The server runs RollupBuilt at start, on its own connection, for each
 // 30-minute rollup. A database the harness migrated has both built, by
-// migrations 019 and 023; a build that is still running doesn't count until it
+// migrations 019 and 022; a build that is still running doesn't count until it
 // has finished.
 func TestIntegration_Rollup30mBuiltOnceABuildFinishes(t *testing.T) {
 	if testing.Short() {

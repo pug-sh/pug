@@ -253,7 +253,7 @@ minutes after it, then a read of every event. Run it when the server is least
 busy, and ahead of the deploy where migrations run under a deadline (section 8).
 
 The numeric property rollup, `dashboard_numeric_rollup_30m`, is built the same
-way by migration 023, and rebuilt by swapping a copy in: see
+way by migration 022, and rebuilt by swapping a copy in: see
 [numeric-rollup.md](numeric-rollup.md).
 
 ## 5. Query side

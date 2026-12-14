@@ -174,7 +174,7 @@ func at(t *testing.T, s string) time.Time {
 	return v
 }
 
-// The harness migrates every test database, and migrations 019 and 023 built
+// The harness migrates every test database, and migrations 019 and 022 built
 // the rollups there over an empty events table: views with no cutover, so every
 // event a test inserts reaches them.
 func TestIntegration_MigrationBuildsRollup(t *testing.T) {
