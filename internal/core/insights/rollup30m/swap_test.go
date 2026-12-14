@@ -452,9 +452,7 @@ func TestIntegration_HeldLockRefusesBuilds(t *testing.T) {
 			db := open(t, ch)
 			seedMonths(ctx, t, ch.Conn)
 			lock := r.Table() + "_build_lock"
-			if _, err := db.ExecContext(ctx, "CREATE TABLE "+lock+" ENGINE = Memory AS SELECT now() AS started"); err != nil {
-				t.Fatalf("take the lock: %v", err)
-			}
+			holdLock(ctx, t, db, r, "other")
 			rows := count(ctx, t, db, "SELECT count() FROM "+r.Table())
 
 			for name, run := range map[string]func() error{
@@ -511,9 +509,7 @@ func TestIntegration_DropRemovesEverything(t *testing.T) {
 			if err := r.Rebuild(ctx, db, noWait); !errors.Is(err, errStop) {
 				t.Fatalf("Rebuild = %v, want the stop", err)
 			}
-			if _, err := db.ExecContext(ctx, "CREATE TABLE "+r.Table()+"_build_lock ENGINE = Memory AS SELECT now() AS started"); err != nil {
-				t.Fatalf("take the lock: %v", err)
-			}
+			holdLock(ctx, t, db, r, "other")
 
 			if err := r.Drop(ctx, db); err != nil {
 				t.Fatalf("Drop: %v", err)

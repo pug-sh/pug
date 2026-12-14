@@ -2,7 +2,9 @@ package rollup30m
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -26,13 +28,18 @@ var (
 	ErrColumnsDiffer = errors.New("the rollup's columns differ from the code's")
 	// ErrBuildRunning refuses a build or rebuild while another holds the lock.
 	ErrBuildRunning = errors.New("another build of the rollup is running")
+	// ErrLockLost stops a build or rebuild whose lock no longer names it.
+	ErrLockLost = errors.New("the run lost the rollup's lock")
 )
 
 // truncateWay ends the refusals that a rebuild in place gets past.
 const truncateWay = "rebuild in place with --truncate, with PUG_ROLLUP_30M_ENABLED off on every server"
 
-// tableAlreadyExists is ClickHouse's TABLE_ALREADY_EXISTS.
-const tableAlreadyExists = 57
+// ClickHouse's error codes for a table that exists and one that doesn't.
+const (
+	tableAlreadyExists = 57
+	unknownTable       = 60
+)
 
 // unlockTimeout bounds dropping the lock once a run ends.
 const unlockTimeout = 30 * time.Second
@@ -53,34 +60,125 @@ func (r *Rollup) lockTable() string { return r.table + "_build_lock" }
 // next names a rebuild's copy and the copy's view.
 func (r *Rollup) next() into { return into{table: r.table + "_next", view: r.table + "_next_mv"} }
 
-// lock takes the rollup's lock by creating its lock table, which holds the time
-// the run started. The create fails while another run holds the lock. lock
-// returns the release, which drops the table even once ctx is done, so a run
-// that fails or is stopped leaves no lock; one killed outright does, and the
-// next run's refusal says to drop it by hand.
-func (r *Rollup) lock(ctx context.Context, db *sql.DB) (release func() error, err error) {
-	if _, err := db.ExecContext(ctx, "CREATE TABLE "+r.lockTable()+" ENGINE = Memory AS SELECT now() AS started"); err != nil {
-		var ex *clickhouse.Exception
-		if !errors.As(err, &ex) || ex.Code != tableAlreadyExists {
+// runLock is a run's hold on its rollup's lock, the lock table: a Memory table
+// holding the time the run started and the run's id. The create fails while
+// another run holds the lock. ClickHouse keeps no rows of a Memory table across
+// a restart, so a run that a restart cut off leaves its lock empty, and the next
+// run takes an empty lock over. A run checks before each step, and each month
+// of its backfill, that the lock still names it (held), so a run that outlived
+// the restart stops there instead of writing beside the one that took over.
+type runLock struct {
+	r   *Rollup
+	db  *sql.DB
+	run string
+}
+
+// lock takes the rollup's lock, or refuses with ErrBuildRunning while a run
+// holds it.
+func (r *Rollup) lock(ctx context.Context, db *sql.DB) (*runLock, error) {
+	id := make([]byte, 8)
+	_, _ = rand.Read(id)
+	l := &runLock{r: r, db: db, run: hex.EncodeToString(id)}
+	err := l.create(ctx)
+	if !isCode(err, tableAlreadyExists) {
+		if err != nil {
 			return nil, fmt.Errorf("lock %s: %w", r.label, err)
 		}
-		since := "at a time its lock doesn't hold"
-		var started time.Time
-		if err := db.QueryRowContext(ctx, "SELECT started FROM "+r.lockTable()).Scan(&started); err == nil {
-			since = "at " + started.UTC().Format(time.RFC3339)
-		}
-		return nil, fmt.Errorf("%s: %w, started %s: if none is running, DROP TABLE %s and rerun",
-			r.label, ErrBuildRunning, since, r.lockTable())
+		return l, nil
 	}
-	return func() error {
-		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), unlockTimeout)
-		defer cancel()
-		if _, err := db.ExecContext(ctx, "DROP TABLE IF EXISTS "+r.lockTable()); err != nil {
-			return fmt.Errorf("release the lock on %s, which refuses every later build: DROP TABLE %s once none runs: %w",
-				r.label, r.lockTable(), err)
+	var started time.Time
+	var run string
+	err = db.QueryRowContext(ctx, "SELECT started, run FROM "+r.lockTable()+" LIMIT 1").Scan(&started, &run)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		if err := l.takeOver(ctx); err != nil {
+			return nil, err
 		}
-		return nil
-	}, nil
+		return l, nil
+	case err != nil:
+		return nil, fmt.Errorf("read %s: %w", r.lockTable(), err)
+	}
+	return nil, fmt.Errorf("%s: %w, started at %s: if none is running, DROP TABLE %s and rerun",
+		r.label, ErrBuildRunning, started.UTC().Format(time.RFC3339), r.lockTable())
+}
+
+// create creates the lock table, holding this run.
+func (l *runLock) create(ctx context.Context) error {
+	_, err := l.db.ExecContext(ctx, "CREATE TABLE "+l.r.lockTable()+" ENGINE = Memory AS SELECT now() AS started, '"+l.run+"' AS run")
+	return err
+}
+
+// takeOver replaces a lock a restart emptied with this run's. IF EMPTY keeps a
+// lock that a run creating it has just filled, and a run that took it over first
+// holds it: either way this run refuses.
+func (l *runLock) takeOver(ctx context.Context) error {
+	refuse := func(err error) error {
+		return fmt.Errorf("%s: %w, which took over %s once a restart of ClickHouse emptied it: %v",
+			l.r.label, ErrBuildRunning, l.r.lockTable(), err)
+	}
+	if _, err := l.db.ExecContext(ctx, "DROP TABLE IF EXISTS IF EMPTY "+l.r.lockTable()); err != nil {
+		return refuse(err)
+	}
+	if err := l.create(ctx); err != nil {
+		if isCode(err, tableAlreadyExists) {
+			return refuse(err)
+		}
+		return fmt.Errorf("lock %s: %w", l.r.label, err)
+	}
+	slog.WarnContext(ctx, "took over the lock of "+l.r.label+", which a restart of ClickHouse emptied: the run that held it was cut off, and stops at its next step if it is still going",
+		slog.String("lock", l.r.lockTable()))
+	return nil
+}
+
+// held returns ErrLockLost unless the lock still names this run: ClickHouse
+// restarted, which empties it, and another run may have taken it over, or
+// someone dropped it.
+func (l *runLock) held(ctx context.Context) error {
+	var n uint64
+	err := l.db.QueryRowContext(ctx, "SELECT count() FROM "+l.r.lockTable()+" WHERE run = ?", l.run).Scan(&n)
+	if err != nil && !isCode(err, unknownTable) {
+		return fmt.Errorf("check the lock on %s: %w", l.r.label, err)
+	}
+	if n == 0 {
+		return fmt.Errorf("%s: %w: %s no longer names this run, as after a restart of ClickHouse or a drop of the lock: rerun once no other run is going",
+			l.r.label, ErrLockLost, l.r.lockTable())
+	}
+	return nil
+}
+
+// release drops the lock if it still names this run, even once ctx is done, so
+// a run that fails or is stopped leaves no lock. It tries until unlockTimeout,
+// so a run whose ClickHouse went away drops its lock once ClickHouse is back. A
+// lock that no longer names the run, emptied by a restart or taken over, stays:
+// the next run takes an empty one over.
+func (l *runLock) release(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), unlockTimeout)
+	defer cancel()
+	retry := time.NewTicker(time.Second)
+	defer retry.Stop()
+	for {
+		err := l.held(ctx)
+		if errors.Is(err, ErrLockLost) {
+			return nil
+		}
+		if err == nil {
+			if _, err = l.db.ExecContext(ctx, "DROP TABLE IF EXISTS "+l.r.lockTable()); err == nil {
+				return nil
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("release the lock on %s, which refuses every later build unless a restart of ClickHouse empties it: once none runs, DROP TABLE %s: %w",
+				l.r.label, l.r.lockTable(), err)
+		case <-retry.C:
+		}
+	}
+}
+
+// isCode reports whether err is ClickHouse's exception with code.
+func isCode(err error, code int32) bool {
+	var ex *clickhouse.Exception
+	return errors.As(err, &ex) && ex.Code == code
 }
 
 // Rebuild builds a copy of the rollup beside its table and swaps it in
@@ -89,15 +187,16 @@ func (r *Rollup) lock(ctx context.Context, db *sql.DB) (release func() error, er
 // changing nothing, unless the database can exchange tables, the rollup has a
 // finished build, the disk has room for a copy, and the table's columns are the
 // code's. A rebuild that stops part way leaves readers a complete table; a rerun
-// never resumes it, but starts over. opts.Truncate is ignored: a rebuild in
-// place is Build's.
+// never resumes it, but starts over. It takes the rollup's lock as Build does,
+// and checks it before each step. opts.Truncate is ignored: a rebuild in place
+// is Build's.
 func (r *Rollup) Rebuild(ctx context.Context, db *sql.DB, opts Options) (err error) {
-	release, err := r.lock(ctx, db)
+	l, err := r.lock(ctx, db)
 	if err != nil {
 		return err
 	}
-	defer func() { err = errors.Join(err, release()) }()
-	return r.swap(ctx, db, opts.settings(db))
+	defer func() { err = errors.Join(err, l.release(ctx)) }()
+	return r.swap(ctx, db, opts.settings(db, l))
 }
 
 // swap is Rebuild once the lock is held: its seven steps, in order.
@@ -138,6 +237,9 @@ func (r *Rollup) swap(ctx context.Context, db *sql.DB, s settings) error {
 		{"dropped the old table and its view", func() error { return dropCopy(ctx, db, next) }},
 	}
 	for i, step := range steps {
+		if err := s.held(ctx); err != nil {
+			return err
+		}
 		if err := step.run(); err != nil {
 			return err
 		}

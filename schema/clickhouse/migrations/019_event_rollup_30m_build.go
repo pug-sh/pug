@@ -12,7 +12,9 @@ import (
 // view, and the backfill of every event before it (docs/architecture/utc-rollup.md).
 // A rollup already built, by `pug clickhouse rebuild-rollup` or by an earlier
 // run, is kept. A build left unfinished, by this migration or by the command, has
-// no finished view, so it is started over.
+// no finished view, so it is started over, unless its run was killed outright and
+// left its lock, which the build refuses until it is dropped
+// (docs/architecture/numeric-rollup.md, section 3).
 func upEventRollup30mBuild(ctx context.Context, db *sql.DB) error {
 	built, err := rollup30m.Events.Built(ctx, db)
 	if err != nil {

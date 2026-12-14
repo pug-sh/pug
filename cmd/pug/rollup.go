@@ -44,8 +44,10 @@ func newRebuildRollupCmd() *cobra.Command {
 			"rebuilds it in place instead, as above. A rebuild stopped part way is started over\n" +
 			"by a rerun.\n\n" +
 			"Every build takes its rollup's lock, the table <rollup table>_build_lock, and\n" +
-			"refuses while another run holds it. A run killed outright leaves the lock, and the\n" +
-			"next run's refusal says how to drop it.",
+			"refuses while another run holds it. A run drops its lock when it ends, stopped by a\n" +
+			"signal included. A restart of ClickHouse empties the lock, and the next run takes\n" +
+			"an empty lock over. A run killed outright leaves its lock, and the next run's\n" +
+			"refusal says how to drop it.",
 		Args:         cobra.NoArgs,
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {

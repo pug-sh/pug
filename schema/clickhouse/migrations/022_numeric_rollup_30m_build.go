@@ -11,7 +11,8 @@ import (
 // upNumericRollup30mBuild builds the numeric rollup that 021 created empty: its
 // view, and the backfill of every event before it
 // (docs/architecture/numeric-rollup.md). As 019 does for the event rollup, it
-// keeps a rollup already built and starts over one a build left unfinished.
+// keeps a rollup already built and starts over one a build left unfinished, and
+// refuses while a run killed outright holds the lock.
 func upNumericRollup30mBuild(ctx context.Context, db *sql.DB) error {
 	built, err := rollup30m.Numeric.Built(ctx, db)
 	if err != nil {

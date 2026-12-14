@@ -230,13 +230,25 @@ and an unfinished one is started over.
   build over.
 - **One run at a time.** Every build and rebuild of a table, by a migration or
   by `rebuild-rollup`, first creates its lock, `<t>_build_lock`: a Memory table
-  holding the time the run started, created without `IF NOT EXISTS` so that a
-  second run's create fails and that run refuses. Two runs at once would
-  backfill one copy twice, and a swap would then serve it. A run drops its lock
-  when it ends, finished or stopped. One killed outright leaves it, and the
-  refusal says to drop the lock by hand once no run is going. The down
-  migration drops the lock too, with every view and any copy a stopped swap
-  left, so no view keeps writing after it.
+  holding the time the run started and a random id for the run, created without
+  `IF NOT EXISTS` so that a second run's create fails and that run refuses. Two
+  runs at once would backfill one copy twice, and a swap would then serve it.
+  How a run ends decides what happens to its lock:
+  - finished, failed or stopped by a signal: the run drops its lock, retrying
+    for 30 seconds while ClickHouse can't be reached;
+  - cut off by a restart of ClickHouse: a Memory table keeps no rows across a
+    restart, so the lock is left empty, and the next run takes an empty lock
+    over (`DROP TABLE ... IF EMPTY`, then its own create). A run that outlived
+    the restart, waiting out its cutover, stops at its next step, since a run
+    checks before each step and each month of its backfill that the lock still
+    names it, and stops with `ErrLockLost` if not;
+  - killed outright, its process gone: the lock stays with its row, and the
+    next run refuses, naming when the dead run started. Drop the lock by hand
+    once no run is going (section 8).
+
+  The down migrations drop the lock too, with every view and any copy a stopped
+  swap left, so no view keeps writing after them, and a run still going finds
+  its lock gone at its next step.
 
 ## 4. Size
 
@@ -457,8 +469,9 @@ query changed. A stop after step 6 leaves the old table and its view taking
 writes beside the live one until a rerun drops them; the rerun then builds once
 more for nothing. MODIFY QUERY runs before EXCHANGE so that the step likeliest to
 fail, on its new grant, fails before readers see any change. A stopped run drops
-its lock on the way out, so the rerun can take it; only a run killed outright
-leaves the lock behind (section 3).
+its lock on the way out, so the rerun can take it; a restart of ClickHouse
+leaves the lock empty, for the rerun to take over, and only a run killed
+outright leaves one that refuses the rerun (section 3).
 
 The first build's marker is unchanged: section 3's build renames its view last,
 and a swap never renames `<t>_mv`, so the startup check's answer holds
@@ -579,7 +592,10 @@ MAX, where raw reads 0.
   - for the event rollup, the swapped table's `uniqMerge(uniq_state)` and
     `sum(cnt)` per key equal a fresh build's;
   - `--truncate` still rebuilds either rollup in place;
-  - a held lock refuses both a rebuild and a build, and every stop releases it;
+  - a held lock refuses both a rebuild and a build, and every stop releases it,
+    a cancellation included;
+  - an emptied lock is taken over, and a build or rebuild whose lock is taken
+    stops before its next change, leaving the lock to the run that took it;
   - the down migration's drop leaves no view, copy or lock behind.
 - **Pins.**
   - The view's per-value expression is the aggregations': a test compares the
@@ -610,8 +626,9 @@ beforehand, with no deadline.
 
 A migrate or rebuild that fails naming `<t>_build_lock` found a lock a build
 died holding, most likely through the loss of its node: a stop by signal drops
-it. The refusal says when that build started. Once no build is running, drop
-the lock and run it again.
+it, and a restart of ClickHouse leaves it empty, which the next run takes over.
+The refusal says when that build started. Once no build is running, drop the
+lock and run it again.
 
 If bucketed Map storage has landed by then, the backfill reads whole maps from
 bucketed parts, which costs more than reading plain ones, so the build takes
