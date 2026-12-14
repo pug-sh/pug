@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	chgo "github.com/ClickHouse/clickhouse-go/v2"
 	"github.com/ClickHouse/clickhouse-go/v2/lib/chcol"
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/proto"
@@ -19,18 +20,21 @@ import (
 )
 
 // TestIntegrationCopiedKeysNumericFilters pins numeric filters on the copied
-// keys to the numbers their maps store. A copied column holds text, and
-// ClickHouse's default float parser can read a number's text back as another
-// Float64: 1.7091 as 1.7090999999999998, which fails >= 1.7091, and 5e-324,
-// the smallest subnormal, as 0, which fails > 0. 1e-323 is a control that
-// stays positive either way. Each event holds one number under every copied
+// keys to the numbers their maps store. A copied column holds text, and with
+// precise_float_parsing off ClickHouse can read a number's text back as
+// another Float64: 1.7091 as 1.7090999999999998, which fails >= 1.7091, and
+// 5e-324, the smallest subnormal, as 0, which fails > 0. 1e-323 is a control
+// that stays positive either way. Off is the default through 26.6, so 26.3,
+// 26.5 and 26.6 servers read text that way; from 26.7 it is on and a text read
+// is exact. The test turns it off on every query it runs, or a filter reading
+// the column would pass here. Each event holds one number under every copied
 // key, and its distinct id names that number.
 func TestIntegrationCopiedKeysNumericFilters(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
 	}
 	ch := testutil.SetupClickHouse(t)
-	ctx := context.Background()
+	ctx := chgo.Context(context.Background(), chgo.WithSettings(chgo.Settings{"precise_float_parsing": 0}))
 	const projectID = "proj_copied_numeric"
 
 	batch, err := ch.Conn.PrepareBatch(ctx, clickhouse.EventsInsertStmt)
