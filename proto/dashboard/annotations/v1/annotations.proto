@@ -50,8 +50,9 @@ export message Annotation {
   google.protobuf.Timestamp end_time = 3;
   string text = 4;
   Origin origin = 5;
-  // The author's display name. Empty on a burst note, and once the author's
-  // account is deleted.
+  // The author's display name, or the part of their email before the @ when
+  // they never set one. Empty on a burst note, and once the author's account
+  // is deleted.
   string author_display_name = 6;
   // What pug saw. Set only on a burst note.
   BurstDetails burst = 7;

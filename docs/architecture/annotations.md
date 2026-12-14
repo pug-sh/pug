@@ -146,7 +146,9 @@ A new package `dashboard.annotations.v1`: sign-in only, project from `x-project-
 - `id`, `start_time`, and `end_time` (unset on a point);
 - `text`;
 - `origin` (enum `Origin`: `ORIGIN_UNSPECIFIED`, `ORIGIN_PERSON`, `ORIGIN_BURST`);
-- the author's display name (output only; empty on a burst note or once the author is deleted);
+- the author's display name (output only). An author who never set one, as a magic-link sign-up
+  leaves it, goes by the part of their email before the @, as the dashboard's member list names
+  them. It is empty on a burst note and once the author is deleted;
 - `burst` (set on a burst note);
 - `create_time` and `update_time`.
 

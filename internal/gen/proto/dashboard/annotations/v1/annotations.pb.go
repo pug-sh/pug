@@ -339,8 +339,9 @@ type Annotation_builder struct {
 	EndTime *timestamppb.Timestamp
 	Text    *string
 	Origin  *Origin
-	// The author's display name. Empty on a burst note, and once the author's
-	// account is deleted.
+	// The author's display name, or the part of their email before the @ when
+	// they never set one. Empty on a burst note, and once the author's account
+	// is deleted.
 	AuthorDisplayName *string
 	// What pug saw. Set only on a burst note.
 	Burst      *BurstDetails

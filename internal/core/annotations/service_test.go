@@ -294,6 +294,37 @@ func TestAuthorDeleted(t *testing.T) {
 	}
 }
 
+// A magic-link sign-up leaves the display name empty, and nothing fills it in
+// later, so such an author goes by the part of their email before the @, the
+// name the dashboard's member list shows for them. Empty stays reserved for
+// burst notes and deleted authors.
+func TestAuthorWithoutDisplayName(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	t0 := time.Date(2026, 5, 12, 9, 0, 0, 0, time.UTC)
+	bo := xid.New().String()
+	if _, err := f.pg.Exec(ctx,
+		"insert into customers (id, display_name, email, password_hash, picture_uri) values ($1, '', 'bo@example.com', '', '')", bo); err != nil {
+		t.Fatalf("seed the author: %v", err)
+	}
+	created, err := f.svc.Create(ctx, f.project, bo, "Launch", t0)
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	listed, _, err := f.svc.List(ctx, f.project, t0.Add(-time.Hour), t0.Add(time.Hour), 0, "")
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if len(listed) != 1 {
+		t.Fatalf("List = %v, want one note", ids(listed))
+	}
+	for name, got := range map[string]string{"Create": created.GetAuthorDisplayName(), "List": listed[0].GetAuthorDisplayName()} {
+		if got != "bo" {
+			t.Errorf("%s: author display name = %q, want %q", name, got, "bo")
+		}
+	}
+}
+
 func TestNonLatinTextAtTheLimit(t *testing.T) {
 	f := newFixture(t)
 	ctx := t.Context()

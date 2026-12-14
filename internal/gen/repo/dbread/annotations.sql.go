@@ -13,7 +13,7 @@ import (
 
 const getAnnotation = `-- name: GetAnnotation :one
 select a.id, a.start_time, a.end_time, a.text, a.origin, a.burst, a.create_time, a.update_time,
-  coalesce(c.display_name, '')::text as author_display_name
+  coalesce(nullif(c.display_name, ''), split_part(c.email, '@', 1), '')::text as author_display_name
 from annotations a
 left join customers c on c.id = a.author_id
 where a.project_id = $1 and a.id = $2
@@ -98,7 +98,7 @@ func (q *Queries) GetLiveBurstAnnotation(ctx context.Context, arg GetLiveBurstAn
 
 const listAnnotations = `-- name: ListAnnotations :many
 select a.id, a.start_time, a.end_time, a.text, a.origin, a.burst, a.create_time, a.update_time,
-  coalesce(c.display_name, '')::text as author_display_name
+  coalesce(nullif(c.display_name, ''), split_part(c.email, '@', 1), '')::text as author_display_name
 from annotations a
 left join customers c on c.id = a.author_id
 where a.project_id = $1
