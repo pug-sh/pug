@@ -237,7 +237,11 @@ also runs on demand:
 4. For each UTC month of `occur_time`, oldest first, it inserts the month's rows
    with `insert_time < cutover`, through the same SELECT as the MV. One INSERT
    per month keeps each statement small. Each runs with `max_memory_usage`,
-   4 GiB unless `--max-memory-usage` says otherwise. The month bounds compare as
+   4 GiB unless `--max-memory-usage` says otherwise. A month that needs more
+   fails the build, and its error names the flag: `pug migrate` can't raise the
+   cap, so past such a failure run `pug clickhouse rebuild-rollup --truncate
+   --max-memory-usage <bytes>` (with `--rollup numeric` for migration 022's
+   rollup), and `pug migrate` then keeps the built rollup. The month bounds compare as
    `DateTime64`: ClickHouse prunes parts by a whole-second `toDateTime` bound on
    `occur_time` as if it were a second earlier, which would drop a part whose
    rows all sit in a month's last second.

@@ -395,6 +395,31 @@ func TestIntegration_BackfillKeepsAMonthsLastSecond(t *testing.T) {
 	})
 }
 
+// A month that needs more memory than the cap fails the build, and the error
+// names the flag that raises it: a pug migrate stopped at a build has no other
+// way past that month.
+func TestIntegration_BackfillOverTheMemoryCapNamesTheFlag(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	forEachRollup(t, func(t *testing.T, r *rollup30m.Rollup) {
+		ch := testutil.SetupClickHouse(t)
+		ctx := context.Background()
+		db := open(t, ch)
+		if err := r.Drop(ctx, db); err != nil {
+			t.Fatalf("Drop: %v", err)
+		}
+		insert(ctx, t, ch.Conn, "proj_memory", "u1", at(t, "2026-11-20T10:00:00Z"), nil)
+		err := r.Build(ctx, db, rollup30m.Options{
+			MaxMemoryUsage: 1,
+			Wait:           func(context.Context, time.Time) error { return nil },
+		})
+		if err == nil || !strings.Contains(err.Error(), "--max-memory-usage") {
+			t.Fatalf("Build under a 1-byte cap = %v, want an error naming --max-memory-usage", err)
+		}
+	})
+}
+
 // Over an empty events table there is nothing to backfill, so a build creates
 // a view with no cutover and never waits.
 func TestIntegration_BuildOnEmptyEvents(t *testing.T) {

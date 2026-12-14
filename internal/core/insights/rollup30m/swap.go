@@ -35,10 +35,12 @@ var (
 // truncateWay ends the refusals that a rebuild in place gets past.
 const truncateWay = "rebuild in place with --truncate, with PUG_ROLLUP_30M_ENABLED off on every server"
 
-// ClickHouse's error codes for a table that exists and one that doesn't.
+// ClickHouse's error codes for a table that exists, one that doesn't, and a
+// query past its max_memory_usage.
 const (
-	tableAlreadyExists = 57
-	unknownTable       = 60
+	tableAlreadyExists  = 57
+	unknownTable        = 60
+	memoryLimitExceeded = 241
 )
 
 // unlockTimeout bounds dropping the lock once a run ends.

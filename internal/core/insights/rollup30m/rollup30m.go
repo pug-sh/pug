@@ -444,6 +444,12 @@ func (r *Rollup) backfill(ctx context.Context, db *sql.DB, dst into, cutover tim
 		}
 		start := time.Now()
 		if _, err := db.ExecContext(ctx, query, cutover, from, from.AddDate(0, 1, 0), s.maxMemory); err != nil {
+			if isCode(err, memoryLimitExceeded) {
+				// pug migrate has no way to raise the cap, and its rerun stops at
+				// the same month.
+				return fmt.Errorf("backfill %s: %w: the month needs more than max_memory_usage %d; raise it with --max-memory-usage on pug clickhouse rebuild-rollup, which needs --truncate to redo a build pug migrate left unfinished",
+					from.Format("2006-01"), err, s.maxMemory)
+			}
 			return fmt.Errorf("backfill %s: %w", from.Format("2006-01"), err)
 		}
 		slog.InfoContext(ctx, "backfilled a month of "+r.label,
