@@ -110,15 +110,16 @@ func (s *Service) CreateBurstNote(ctx context.Context, projectID, setupKey, text
 	return id, nil
 }
 
-// ExtendBurstNote moves a burst note's end, and rewrites its text and details.
-// A deleted note stays deleted.
-func (s *Service) ExtendBurstNote(ctx context.Context, projectID, id, text string, end time.Time, d *annotationsv1.BurstDetails) error {
+// ExtendBurstNote moves a burst note to span, and rewrites its text and
+// details. A deleted note stays deleted.
+func (s *Service) ExtendBurstNote(ctx context.Context, projectID, id, text string, span Span, d *annotationsv1.BurstDetails) error {
 	burst, err := protojson.Marshal(d)
 	if err != nil {
 		return fmt.Errorf("encode burst details: %w", err)
 	}
 	extended, err := s.write.ExtendBurstAnnotation(ctx, dbwrite.ExtendBurstAnnotationParams{
-		EndTime:   postgres.NewTimestamptz(end),
+		StartTime: postgres.NewTimestamptz(span.Start),
+		EndTime:   postgres.NewTimestamptz(span.End),
 		Text:      text,
 		Burst:     burst,
 		ProjectID: projectID,

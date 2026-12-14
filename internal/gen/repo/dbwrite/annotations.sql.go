@@ -104,11 +104,12 @@ func (q *Queries) DismissBurstAnnotation(ctx context.Context, arg DismissBurstAn
 
 const extendBurstAnnotation = `-- name: ExtendBurstAnnotation :execrows
 update annotations
-set end_time = $1, text = $2, burst = $3
-where project_id = $4 and id = $5 and origin = 'ORIGIN_BURST'
+set start_time = $1, end_time = $2, text = $3, burst = $4
+where project_id = $5 and id = $6 and origin = 'ORIGIN_BURST'
 `
 
 type ExtendBurstAnnotationParams struct {
+	StartTime pgtype.Timestamptz
 	EndTime   pgtype.Timestamptz
 	Text      string
 	Burst     []byte
@@ -118,6 +119,7 @@ type ExtendBurstAnnotationParams struct {
 
 func (q *Queries) ExtendBurstAnnotation(ctx context.Context, arg ExtendBurstAnnotationParams) (int64, error) {
 	result, err := q.db.Exec(ctx, extendBurstAnnotation,
+		arg.StartTime,
 		arg.EndTime,
 		arg.Text,
 		arg.Burst,

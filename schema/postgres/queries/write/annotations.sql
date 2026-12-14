@@ -22,5 +22,5 @@ values (@id, @project_id, @start_time, @end_time, @new_since_time, @text, 'ORIGI
 
 -- name: ExtendBurstAnnotation :execrows
 update annotations
-set end_time = @end_time, text = @text, burst = @burst
+set start_time = @start_time, end_time = @end_time, text = @text, burst = @burst
 where project_id = @project_id and id = @id and origin = 'ORIGIN_BURST';

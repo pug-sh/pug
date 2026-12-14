@@ -210,7 +210,7 @@ func (s *Service) note(ctx context.Context, res *PassResult, f found, peak, medi
 	return nil
 }
 
-// extend moves f's live note on to its latest new visitor. It counts the
+// extend grows f's live note to take in its new visitors. It counts the
 // visitors new since the window that found the burst, as the pass that wrote
 // the note did: a visitor whose first event of any kind came before the
 // note's first page view is still one of them.
@@ -226,14 +226,24 @@ func (s *Service) extend(ctx context.Context, res *PassResult, f found, peak, me
 		slog.WarnContext(ctx, "burst note with no new visitors left skipped", slog.String("project_id", f.projectID))
 		return nil
 	}
+	// An event that arrives late can move a visitor's first event to either
+	// side of the span the last pass wrote, before its start included. The
+	// span only grows, so a recount never drops what the note covered.
+	span := f.live.Span
+	if since.first.Before(span.Start) {
+		span.Start = since.first
+	}
+	if since.last.After(span.End) {
+		span.End = since.last
+	}
 	d := details(f.setup, since, peak, median)
-	text := noteText(d, since.last.Sub(f.live.Span.Start))
+	text := noteText(d, span.End.Sub(span.Start))
 	if !s.cfg.Enabled {
 		res.Extended++
 		slog.InfoContext(ctx, "burst would be extended", burstAttrs(f, d)...)
 		return nil
 	}
-	if err := s.notes.ExtendBurstNote(ctx, f.projectID, f.live.ID, text, since.last, d); err != nil {
+	if err := s.notes.ExtendBurstNote(ctx, f.projectID, f.live.ID, text, span, d); err != nil {
 		// The note went after the pass found it: its project was deleted.
 		if errors.Is(err, coreannotations.ErrNotFound) {
 			res.Skipped++

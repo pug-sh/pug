@@ -63,13 +63,13 @@ func TestBurstNotes(t *testing.T) {
 	}
 
 	d2 := annotationsv1.BurstDetails_builder{NewVisitorCount: proto.Int64(360)}.Build()
-	end := t0.Add(5 * time.Minute)
-	if err := f.svc.ExtendBurstNote(ctx, f.project, id, "Likely automated, longer", end, d2); err != nil {
+	grown := Span{Start: t0.Add(-time.Minute), End: t0.Add(5 * time.Minute)}
+	if err := f.svc.ExtendBurstNote(ctx, f.project, id, "Likely automated, longer", grown, d2); err != nil {
 		t.Fatalf("ExtendBurstNote: %v", err)
 	}
 	live, err = f.svc.LiveBurstNote(ctx, f.project, "k1", t0.Add(time.Minute), t0.Add(-time.Hour))
-	if err != nil || live == nil || !live.Span.End.Equal(end) || !proto.Equal(live.Details, d2) {
-		t.Errorf("after ExtendBurstNote, LiveBurstNote = %+v, %v; want it to end at %v with the new details", live, err, end)
+	if err != nil || live == nil || !sameSpan(live.Span, grown) || !proto.Equal(live.Details, d2) {
+		t.Errorf("after ExtendBurstNote, LiveBurstNote = %+v, %v; want it over %v with the new details", live, err, grown)
 	}
 	notes, _, err := f.svc.List(ctx, f.project, t0.Add(-time.Hour), t0.Add(time.Hour), 0, "")
 	if err != nil {
@@ -78,7 +78,7 @@ func TestBurstNotes(t *testing.T) {
 	if len(notes) != 0 {
 		t.Errorf("List after extending a dismissed note = %v, want none", ids(notes))
 	}
-	if err := f.svc.ExtendBurstNote(ctx, f.project, xid.New().String(), "x", end, d2); !errors.Is(err, ErrNotFound) {
+	if err := f.svc.ExtendBurstNote(ctx, f.project, xid.New().String(), "x", grown, d2); !errors.Is(err, ErrNotFound) {
 		t.Errorf("ExtendBurstNote of an unknown id = %v, want ErrNotFound", err)
 	}
 

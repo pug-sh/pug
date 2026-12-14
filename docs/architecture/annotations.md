@@ -235,9 +235,12 @@ Each pass takes six steps:
 6. **Write.** When the rule holds, extend the live note, or insert a note with its baselines if
    there is none. To extend, recount the visitors the setup brought since the note's
    `new_since_time` who weren't seen before it, as the pass that wrote the note counted them, and
-   move `end_time` to the last new visitor's first event. The note's `start_time` can't stand in
-   for that cutoff: a visitor's first event of any kind, a custom event or a page view from
-   another setup, can come before their first page view from this one. Regular visitors of that
+   grow the span to take in their first events: `end_time` moves on to the last new visitor's, and
+   `start_time` moves back to the first one's when an event that arrived late puts it before the
+   note's start. The span never shrinks, so a recount never drops what the note covered. The
+   note's `start_time` can't stand in for the recount's cutoff: a visitor's first event of any
+   kind, a custom event or a page view from another setup, can come before their first page view
+   from this one. Regular visitors of that
    setup don't stretch the span. A deleted note is extended silently and stays deleted. A recount
    that finds nobody, as when the burst's visitors were erased after the pass read them, leaves
    the note as it was.
@@ -330,6 +333,8 @@ Integration tests on the shared containers:
   - after a burst ends, steady traffic on the same setup doesn't extend its note;
   - a setup with steady cookieless traffic isn't noted, though its ids are new every day;
   - a burst longer than 24 hours starts a second note;
+  - a view that arrives late, stamped before a note's start, grows the note's span, which never
+    shrinks;
   - with the switch off, nothing is written.
 
 ## Coordination

@@ -321,6 +321,42 @@ func TestEmptyRecountLeavesTheNote(t *testing.T) {
 	}
 }
 
+// A view that arrives late, stamped before the note's start, moves its
+// visitor's first event before the span the pass wrote. An extension grows the
+// span to take it in, and never drops what the span covered.
+func TestLateEarlierViewsGrowTheSpan(t *testing.T) {
+	f := newPassFixture(t)
+	ids := crowd("late", 60)
+	f.insert(t, spread(f.project, ids, setupA, passNow.Add(-10*time.Minute), 3*time.Minute)...)
+	f.pass(t, passNow)
+	noted := f.rows(t)
+	live, err := f.notes.LiveBurstNote(t.Context(), f.project, setupA.Key(), passNow.Add(-time.Hour), passNow.Add(-maxSpan))
+	if err != nil || live == nil || len(noted) != 1 {
+		t.Fatalf("after the first pass: rows %+v, live note %+v (%v), want one note", noted, live, err)
+	}
+
+	// Every visitor's late view lands before the note's start and after the
+	// window that found the burst began.
+	early := passNow.Add(-12 * time.Minute)
+	f.insert(t, spread(f.project, ids, setupA, early, time.Minute)...)
+
+	var res PassResult
+	fnd := found{projectID: f.project, setup: setupA, key: setupA.Key(), live: live}
+	if err := f.svc.extend(t.Context(), &res, fnd, 0, 0, passNow.Add(5*time.Minute)); err != nil {
+		t.Fatalf("extend: %v", err)
+	}
+	if res.Extended != 1 {
+		t.Errorf("result = %+v, want Extended 1", res)
+	}
+	got := f.rows(t)
+	if len(got) != 1 || !got[0].start.Equal(early) || !got[0].end.Equal(noted[0].end) {
+		t.Fatalf("rows = %+v, want one note from %v to %v", got, early, noted[0].end)
+	}
+	if want := noteText(got[0].details, got[0].end.Sub(got[0].start)); got[0].text != want {
+		t.Errorf("text = %q, want %q, its span's", got[0].text, want)
+	}
+}
+
 func TestEndedBurstIsNotExtended(t *testing.T) {
 	f := newPassFixture(t)
 	var events []testutil.Event
