@@ -39,3 +39,22 @@ func providerTestText(b Brand) string {
 		"This is a test message from %s. If you're reading it, your email provider "+
 		"is configured correctly and able to deliver mail.\n", b.ProductName)
 }
+
+// erasureNoticeText is the plaintext twin of the erasure notice: the same lines, one request per
+// line.
+func erasureNoticeText(b Brand, orgName string, rows []ErasureNoticeRow, more int) string {
+	var sb strings.Builder
+	sb.WriteString("Erasure finished\n\n")
+	fmt.Fprintf(&sb, "These data erasure requests in %s have finished. The person each one named has been erased from %s.\n\n",
+		orgName, b.ProductName)
+	sb.WriteString("Request, project, requested (UTC), completed (UTC):\n")
+	for _, r := range rows {
+		fmt.Fprintf(&sb, "%s, %s, %s, %s\n", r.RequestID, r.ProjectName, r.Requested(), r.Completed())
+	}
+	if more > 0 {
+		fmt.Fprintf(&sb, "And %d more.\n", more)
+	}
+	fmt.Fprintf(&sb, "\nYou get this because you're an admin of %s. Each request id is the one Delete or DeleteDataSubject returned.\n",
+		orgName)
+	return sb.String()
+}

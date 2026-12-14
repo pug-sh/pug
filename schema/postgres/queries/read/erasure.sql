@@ -65,3 +65,33 @@ select batch_id, table_name, statement, queued_at, done_at
 from erasure_statements
 where batch_id = any (@batch_ids::char(20)[])
 order by batch_id, table_name, statement;
+
+-- name: ListUnsentErasureNotices :many
+-- The notices whose mail jobs a pass has not published yet, oldest first.
+select id, org_id from erasure_notices where sent_at is null order by create_time, id;
+
+-- name: GetErasureNotice :one
+select id, org_id from erasure_notices where id = @id::char(20);
+
+-- name: CountErasureNoticeRequests :one
+-- How many requests a notice tells of. Requests go with their project, so a notice whose projects
+-- are all gone has none.
+select count(*) from compliance_requests where notice_id = @notice_id::char(20);
+
+-- name: ListErasureNoticeRequests :many
+-- The first row_limit requests a notice tells of, with their projects' names, in the order they
+-- completed.
+select r.id, p.display_name as project_name, r.requested_at, r.completed_at
+from compliance_requests r
+join projects p on p.id = r.project_id
+where r.notice_id = @notice_id::char(20)
+order by r.completed_at, r.id
+limit @row_limit;
+
+-- name: ListOrgAdmins :many
+-- An org's admins, with their addresses: who an erasure notice mails.
+select om.customer_id, c.email
+from org_members om
+join customers c on c.id = om.customer_id
+where om.org_id = @org_id::char(20) and om.role = 'ORG_ROLE_ADMIN'
+order by om.create_time, om.customer_id;

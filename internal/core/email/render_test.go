@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	coreemail "github.com/pug-sh/pug/internal/core/email"
 	"github.com/pug-sh/pug/internal/core/email/templates"
@@ -122,5 +123,77 @@ func TestPlaintextTwinsCarryExpiryFacts(t *testing.T) {
 	}
 	if !strings.Contains(invText, "expires in 7 days") {
 		t.Fatalf("invite plaintext missing expiry: %q", invText)
+	}
+}
+
+// erasureRows are two requests, the second's times given in another zone than UTC.
+func erasureRows() []coreemail.ErasureNoticeRow {
+	at := time.Date(2026, 12, 14, 9, 30, 0, 0, time.UTC)
+	ist := time.FixedZone("IST", 5*3600+1800)
+	return []coreemail.ErasureNoticeRow{
+		{RequestID: "d4v0n1r1request00001", ProjectName: "Web shop", RequestedAt: at, CompletedAt: at.Add(20 * time.Minute)},
+		{RequestID: "d4v0n1r1request00002", ProjectName: "iOS app", RequestedAt: at.Add(time.Hour).In(ist), CompletedAt: at.Add(80 * time.Minute).In(ist)},
+	}
+}
+
+func TestRenderErasureNotice(t *testing.T) {
+	r := newTestRenderer()
+	html, text, err := r.ErasureNotice(context.Background(), "Acme", erasureRows(), 3)
+	if err != nil {
+		t.Fatalf("ErasureNotice: %v", err)
+	}
+	for _, want := range []string{
+		"Acme", "d4v0n1r1request00001", "d4v0n1r1request00002", "Web shop", "iOS app", "And 3 more.",
+		// Both requests' times in UTC, to the minute.
+		"2026-12-14 09:30", "2026-12-14 09:50", "2026-12-14 10:30", "2026-12-14 10:50",
+		"These data erasure requests in Acme have finished. The person each one named has been erased from Pug.",
+		"You get this because you're an admin of Acme. Each request id is the one Delete or DeleteDataSubject returned.",
+	} {
+		if !strings.Contains(html, strings.ReplaceAll(want, "'", "&#39;")) {
+			t.Errorf("html is missing %q", want)
+		}
+		if !strings.Contains(text, want) {
+			t.Errorf("text is missing %q", want)
+		}
+	}
+	for _, want := range []string{"Erasure finished", "Requested (UTC)", "Completed (UTC)"} {
+		if !strings.Contains(html, want) {
+			t.Errorf("html is missing %q", want)
+		}
+	}
+	if strings.Contains(html, "oklch(") {
+		t.Errorf("oklch leaked into rendered html")
+	}
+}
+
+func TestRenderErasureNoticeWithNoMore(t *testing.T) {
+	r := newTestRenderer()
+	html, text, err := r.ErasureNotice(context.Background(), "Acme", erasureRows()[:1], 0)
+	if err != nil {
+		t.Fatalf("ErasureNotice: %v", err)
+	}
+	if !strings.Contains(text, "d4v0n1r1request00001") {
+		t.Fatalf("text is missing the request: %q", text)
+	}
+	if strings.Contains(html, "more.") || strings.Contains(text, "more.") {
+		t.Errorf("a notice with no more requests says there are more")
+	}
+}
+
+// Org and project names are set by people, so templ must escape them.
+func TestRenderErasureNoticeEscapesNames(t *testing.T) {
+	r := newTestRenderer()
+	const payload = `<script>alert(1)</script>`
+	rows := erasureRows()
+	rows[0].ProjectName = payload
+	html, _, err := r.ErasureNotice(context.Background(), payload, rows, 0)
+	if err != nil {
+		t.Fatalf("ErasureNotice: %v", err)
+	}
+	if strings.Contains(html, payload) {
+		t.Fatalf("raw script payload reached html output (XSS): %s", html)
+	}
+	if !strings.Contains(html, "&lt;script&gt;") {
+		t.Fatalf("expected escaped payload in html, got: %s", html)
 	}
 }

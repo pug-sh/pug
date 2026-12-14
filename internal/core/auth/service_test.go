@@ -230,6 +230,18 @@ func TestEmailPublishFailureCountersByKind(t *testing.T) {
 		assertAuthEmailFailureCounter(t, reader, "magic_link")
 	})
 
+	t.Run("erasure_notice", func(t *testing.T) {
+		// Auth never publishes this kind, but the counter names each payload the email job carries.
+		svc.PublishEmailJobForTest(ctx, emailworkerv1.EmailJob_builder{
+			DispatchId: proto.String("notice-1:admin-1"),
+			ErasureNotice: emailworkerv1.ErasureNoticePayload_builder{
+				Email:    proto.String("admin@example.com"),
+				NoticeId: proto.String("notice-1"),
+			}.Build(),
+		}.Build())
+		assertAuthEmailFailureCounter(t, reader, "erasure_notice")
+	})
+
 	t.Run("unknown", func(t *testing.T) {
 		// Direct PublishEmailJobForTest call with an EmailJob whose Payload
 		// oneof is unset hits the default branch of payloadKindFromJob, whose

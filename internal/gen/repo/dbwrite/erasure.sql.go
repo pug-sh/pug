@@ -155,6 +155,16 @@ func (q *Queries) MarkErasureBatchChecked(ctx context.Context, arg MarkErasureBa
 	return err
 }
 
+const markErasureNoticeSent = `-- name: MarkErasureNoticeSent :exec
+update erasure_notices set sent_at = now() where id = $1::char(20) and sent_at is null
+`
+
+// Records that a pass published a notice's mail jobs.
+func (q *Queries) MarkErasureNoticeSent(ctx context.Context, id string) error {
+	_, err := q.db.Exec(ctx, markErasureNoticeSent, id)
+	return err
+}
+
 const markErasureStatementDone = `-- name: MarkErasureStatementDone :exec
 update erasure_statements
 set done_at = $1

@@ -10,3 +10,8 @@ func invitePreview(b Brand, orgName, inviterName string) string {
 	}
 	return inviterName + " invited you to join " + orgName
 }
+
+// erasureNoticePreview builds the hidden preheader of the erasure notice.
+func erasureNoticePreview(orgName string) string {
+	return "These data erasure requests in " + orgName + " have finished."
+}

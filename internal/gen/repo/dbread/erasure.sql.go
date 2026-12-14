@@ -11,6 +11,35 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const countErasureNoticeRequests = `-- name: CountErasureNoticeRequests :one
+select count(*) from compliance_requests where notice_id = $1::char(20)
+`
+
+// How many requests a notice tells of. Requests go with their project, so a notice whose projects
+// are all gone has none.
+func (q *Queries) CountErasureNoticeRequests(ctx context.Context, noticeID string) (int64, error) {
+	row := q.db.QueryRow(ctx, countErasureNoticeRequests, noticeID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const getErasureNotice = `-- name: GetErasureNotice :one
+select id, org_id from erasure_notices where id = $1::char(20)
+`
+
+type GetErasureNoticeRow struct {
+	ID    string
+	OrgID string
+}
+
+func (q *Queries) GetErasureNotice(ctx context.Context, id string) (GetErasureNoticeRow, error) {
+	row := q.db.QueryRow(ctx, getErasureNotice, id)
+	var i GetErasureNoticeRow
+	err := row.Scan(&i.ID, &i.OrgID)
+	return i, err
+}
+
 const listBatchErasureStatements = `-- name: ListBatchErasureStatements :many
 select batch_id, table_name, statement, queued_at, done_at
 from erasure_statements
@@ -106,6 +135,54 @@ func (q *Queries) ListBatchedEraseRequests(ctx context.Context) ([]ListBatchedEr
 	return items, nil
 }
 
+const listErasureNoticeRequests = `-- name: ListErasureNoticeRequests :many
+select r.id, p.display_name as project_name, r.requested_at, r.completed_at
+from compliance_requests r
+join projects p on p.id = r.project_id
+where r.notice_id = $1::char(20)
+order by r.completed_at, r.id
+limit $2
+`
+
+type ListErasureNoticeRequestsParams struct {
+	NoticeID string
+	RowLimit int32
+}
+
+type ListErasureNoticeRequestsRow struct {
+	ID          string
+	ProjectName string
+	RequestedAt pgtype.Timestamptz
+	CompletedAt pgtype.Timestamptz
+}
+
+// The first row_limit requests a notice tells of, with their projects' names, in the order they
+// completed.
+func (q *Queries) ListErasureNoticeRequests(ctx context.Context, arg ListErasureNoticeRequestsParams) ([]ListErasureNoticeRequestsRow, error) {
+	rows, err := q.db.Query(ctx, listErasureNoticeRequests, arg.NoticeID, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListErasureNoticeRequestsRow
+	for rows.Next() {
+		var i ListErasureNoticeRequestsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ProjectName,
+			&i.RequestedAt,
+			&i.CompletedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listErasureStatementRequests = `-- name: ListErasureStatementRequests :many
 select id, project_id, profile_id, distinct_ids, first_statement, statement_count
 from compliance_requests
@@ -148,6 +225,40 @@ func (q *Queries) ListErasureStatementRequests(ctx context.Context, arg ListEras
 			&i.FirstStatement,
 			&i.StatementCount,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listOrgAdmins = `-- name: ListOrgAdmins :many
+select om.customer_id, c.email
+from org_members om
+join customers c on c.id = om.customer_id
+where om.org_id = $1::char(20) and om.role = 'ORG_ROLE_ADMIN'
+order by om.create_time, om.customer_id
+`
+
+type ListOrgAdminsRow struct {
+	CustomerID string
+	Email      string
+}
+
+// An org's admins, with their addresses: who an erasure notice mails.
+func (q *Queries) ListOrgAdmins(ctx context.Context, orgID string) ([]ListOrgAdminsRow, error) {
+	rows, err := q.db.Query(ctx, listOrgAdmins, orgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListOrgAdminsRow
+	for rows.Next() {
+		var i ListOrgAdminsRow
+		if err := rows.Scan(&i.CustomerID, &i.Email); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -282,6 +393,36 @@ func (q *Queries) ListUnqueuedErasureStatements(ctx context.Context) ([]ListUnqu
 	for rows.Next() {
 		var i ListUnqueuedErasureStatementsRow
 		if err := rows.Scan(&i.BatchID, &i.TableName, &i.Statement); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listUnsentErasureNotices = `-- name: ListUnsentErasureNotices :many
+select id, org_id from erasure_notices where sent_at is null order by create_time, id
+`
+
+type ListUnsentErasureNoticesRow struct {
+	ID    string
+	OrgID string
+}
+
+// The notices whose mail jobs a pass has not published yet, oldest first.
+func (q *Queries) ListUnsentErasureNotices(ctx context.Context) ([]ListUnsentErasureNoticesRow, error) {
+	rows, err := q.db.Query(ctx, listUnsentErasureNotices)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListUnsentErasureNoticesRow
+	for rows.Next() {
+		var i ListUnsentErasureNoticesRow
+		if err := rows.Scan(&i.ID, &i.OrgID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

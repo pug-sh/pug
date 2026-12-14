@@ -18,6 +18,7 @@ type fixture struct {
 	pg        *testutil.TestPostgres
 	ch        *testutil.TestClickHouse
 	svc       *Service
+	pub       *publisher // what the passes published
 	orgID     string
 	projectID string
 }
@@ -29,7 +30,8 @@ func newFixture(t *testing.T) *fixture {
 	}
 	pg := testutil.SetupPostgres(t)
 	ch := testutil.SetupClickHouse(t)
-	f := &fixture{pg: pg, ch: ch, svc: NewService(pg.PgW, ch.Conn, nil), orgID: xid.New().String()}
+	pub := &publisher{}
+	f := &fixture{pg: pg, ch: ch, svc: NewService(pg.PgW, ch.Conn, pub), pub: pub, orgID: xid.New().String()}
 	if _, err := dbwrite.New(pg.PgW).CreateOrg(t.Context(), dbwrite.CreateOrgParams{ID: f.orgID, DisplayName: "Org"}); err != nil {
 		t.Fatalf("CreateOrg: %v", err)
 	}

@@ -51,9 +51,6 @@ func NewService(pgW *pgxpool.Pool, ch driver.Conn, pub Publisher) *Service {
 	}
 }
 
-// Pass moves every open erase request on once, as if at now: it reads ClickHouse's mutations,
-// checks the requests in batches, freezes pending requests, and queues the deletes of frozen ones.
-// A failed read of the mutations skips the check and the queue.
 // inTx runs fn in one Postgres transaction, and commits it unless fn fails. It logs a failure to
 // begin, roll back or commit what, with log's attributes; fn logs its own failures.
 func (s *Service) inTx(ctx context.Context, what string, log []any, fn func(*dbwrite.Queries) error) error {
@@ -80,6 +77,10 @@ func (s *Service) inTx(ctx context.Context, what string, log []any, fn func(*dbw
 	return nil
 }
 
+// Pass moves every open erase request on once, as if at now: it reads ClickHouse's mutations,
+// checks the requests in batches, freezes pending requests, queues the deletes of frozen ones, and
+// mails the admins of the orgs whose requests completed. A failed read of the mutations skips the
+// check and the queue. The mail runs whatever the steps before it returned.
 func (s *Service) Pass(ctx context.Context, now time.Time) error {
 	m, err := s.readMutations(ctx)
 	errs := []error{err}
@@ -90,5 +91,6 @@ func (s *Service) Pass(ctx context.Context, now time.Time) error {
 	if err == nil {
 		errs = append(errs, s.queue(ctx, m))
 	}
+	errs = append(errs, s.mail(ctx))
 	return errors.Join(errs...)
 }

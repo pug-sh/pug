@@ -78,3 +78,7 @@ update compliance_requests
 set status = 'completed', completed_at = now(), notice_id = @notice_id::char(20)
 where id = @id and project_id = @project_id and kind = 'erase' and status = 'processing'
   and batch_id = @batch_id::char(20);
+
+-- name: MarkErasureNoticeSent :exec
+-- Records that a pass published a notice's mail jobs.
+update erasure_notices set sent_at = now() where id = @id::char(20) and sent_at is null;

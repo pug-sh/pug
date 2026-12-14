@@ -582,6 +582,8 @@ func payloadKindFromJob(ctx context.Context, job *emailworkerv1.EmailJob) string
 		return "org_member_invite"
 	case emailworkerv1.EmailJob_MagicLink_case:
 		return "magic_link"
+	case emailworkerv1.EmailJob_ErasureNotice_case:
+		return "erasure_notice"
 	case emailworkerv1.EmailJob_Payload_not_set_case:
 	}
 	// Unknown payload type means the EmailJob proto grew a new oneof case
