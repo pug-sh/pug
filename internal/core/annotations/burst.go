@@ -24,9 +24,12 @@ type Span struct{ Start, End time.Time }
 
 // BurstNote is a burst note as the burst pass reads it.
 type BurstNote struct {
-	ID      string
-	Span    Span
-	Details *annotationsv1.BurstDetails
+	ID   string
+	Span Span
+	// NewSince is the start of the window that found the burst: a visitor
+	// first seen before it is not one of the burst's new visitors.
+	NewSince time.Time
+	Details  *annotationsv1.BurstDetails
 }
 
 // LiveBurstNote returns the project's latest burst note for setupKey that ended
@@ -50,7 +53,12 @@ func (s *Service) LiveBurstNote(ctx context.Context, projectID, setupKey string,
 	if err != nil {
 		return nil, fmt.Errorf("annotation %s: %w", row.ID, err)
 	}
-	return &BurstNote{ID: row.ID, Span: Span{Start: row.StartTime.Time, End: row.EndTime.Time}, Details: d}, nil
+	return &BurstNote{
+		ID:       row.ID,
+		Span:     Span{Start: row.StartTime.Time, End: row.EndTime.Time},
+		NewSince: row.NewSinceTime.Time,
+		Details:  d,
+	}, nil
 }
 
 // BurstNoteSpans returns the spans of the project's undeleted burst notes for
@@ -73,22 +81,24 @@ func (s *Service) BurstNoteSpans(ctx context.Context, projectID string, setupKey
 }
 
 // CreateBurstNote writes a burst note for the setup whose key is setupKey, and
-// returns its id. It returns ErrUnknownProject when projectID has no project
-// row, as when a deleted project's events are still being read.
-func (s *Service) CreateBurstNote(ctx context.Context, projectID, setupKey, text string, span Span, d *annotationsv1.BurstDetails) (string, error) {
+// returns its id. newSince is the start of the window that found the burst,
+// no later than span.Start. It returns ErrUnknownProject when projectID has no
+// project row, as when a deleted project's events are still being read.
+func (s *Service) CreateBurstNote(ctx context.Context, projectID, setupKey, text string, span Span, newSince time.Time, d *annotationsv1.BurstDetails) (string, error) {
 	burst, err := protojson.Marshal(d)
 	if err != nil {
 		return "", fmt.Errorf("encode burst details: %w", err)
 	}
 	id := xid.New().String()
 	err = s.write.CreateBurstAnnotation(ctx, dbwrite.CreateBurstAnnotationParams{
-		ID:        id,
-		ProjectID: projectID,
-		StartTime: postgres.NewTimestamptz(span.Start),
-		EndTime:   postgres.NewTimestamptz(span.End),
-		Text:      text,
-		Burst:     burst,
-		SetupKey:  setupKey,
+		ID:           id,
+		ProjectID:    projectID,
+		StartTime:    postgres.NewTimestamptz(span.Start),
+		EndTime:      postgres.NewTimestamptz(span.End),
+		NewSinceTime: postgres.NewTimestamptz(newSince),
+		Text:         text,
+		Burst:        burst,
+		SetupKey:     setupKey,
 	})
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == pgerrcode.ForeignKeyViolation {

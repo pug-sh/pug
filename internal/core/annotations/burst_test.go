@@ -24,7 +24,8 @@ func TestBurstNotes(t *testing.T) {
 		SetupPeakVisitorCount: proto.Int64(2),
 		Browser:               proto.String("Firefox"),
 	}.Build()
-	id, err := f.svc.CreateBurstNote(ctx, f.project, "k1", "Likely automated", span, d1)
+	newSince := t0.Add(-10 * time.Minute)
+	id, err := f.svc.CreateBurstNote(ctx, f.project, "k1", "Likely automated", span, newSince, d1)
 	if err != nil {
 		t.Fatalf("CreateBurstNote: %v", err)
 	}
@@ -33,8 +34,8 @@ func TestBurstNotes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LiveBurstNote: %v", err)
 	}
-	if live == nil || live.ID != id || !sameSpan(live.Span, span) || !proto.Equal(live.Details, d1) {
-		t.Fatalf("LiveBurstNote = %+v, want note %s over %v with the details given", live, id, span)
+	if live == nil || live.ID != id || !sameSpan(live.Span, span) || !live.NewSince.Equal(newSince) || !proto.Equal(live.Details, d1) {
+		t.Fatalf("LiveBurstNote = %+v, want note %s over %v, new since %v, with the details given", live, id, span, newSince)
 	}
 
 	for _, c := range []struct {
@@ -89,11 +90,11 @@ func TestBurstNotes(t *testing.T) {
 		t.Errorf("BurstNoteSpans while k1 is dismissed = %v, want none", spans)
 	}
 	span2 := Span{Start: t0.Add(10 * time.Minute), End: t0.Add(12 * time.Minute)}
-	if _, err := f.svc.CreateBurstNote(ctx, f.project, "k2", "Likely automated", span2, d1); err != nil {
+	if _, err := f.svc.CreateBurstNote(ctx, f.project, "k2", "Likely automated", span2, span2.Start, d1); err != nil {
 		t.Fatalf("CreateBurstNote k2: %v", err)
 	}
 	outside := Span{Start: t0.Add(3 * time.Hour), End: t0.Add(4 * time.Hour)}
-	if _, err := f.svc.CreateBurstNote(ctx, f.project, "k2", "Likely automated", outside, d1); err != nil {
+	if _, err := f.svc.CreateBurstNote(ctx, f.project, "k2", "Likely automated", outside, outside.Start, d1); err != nil {
 		t.Fatalf("CreateBurstNote k2 outside the window: %v", err)
 	}
 	spans, err = f.svc.BurstNoteSpans(ctx, f.project, []string{"k1", "k2"}, t0.Add(-time.Hour), t0.Add(time.Hour))
@@ -104,7 +105,7 @@ func TestBurstNotes(t *testing.T) {
 		t.Errorf("BurstNoteSpans = %v, want only k2's span %v", spans, span2)
 	}
 
-	if _, err := f.svc.CreateBurstNote(ctx, xid.New().String(), "k1", "x", span, d1); !errors.Is(err, ErrUnknownProject) {
+	if _, err := f.svc.CreateBurstNote(ctx, xid.New().String(), "k1", "x", span, span.Start, d1); !errors.Is(err, ErrUnknownProject) {
 		t.Errorf("CreateBurstNote in a project with no row = %v, want ErrUnknownProject", err)
 	}
 }

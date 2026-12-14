@@ -197,7 +197,7 @@ func (s *Service) note(ctx context.Context, res *PassResult, f found, peak, medi
 		slog.InfoContext(ctx, "burst would be noted", burstAttrs(f, d)...)
 		return nil
 	}
-	if _, err := s.notes.CreateBurstNote(ctx, f.projectID, f.key, text, span, d); err != nil {
+	if _, err := s.notes.CreateBurstNote(ctx, f.projectID, f.key, text, span, f.nv.since, d); err != nil {
 		if errors.Is(err, coreannotations.ErrUnknownProject) {
 			res.Skipped++
 			slog.WarnContext(ctx, "burst in a project with no row skipped", slog.String("project_id", f.projectID))
@@ -210,12 +210,21 @@ func (s *Service) note(ctx context.Context, res *PassResult, f found, peak, medi
 	return nil
 }
 
-// extend moves f's live note on to its latest new visitor, counting every new
-// visitor since the note started.
+// extend moves f's live note on to its latest new visitor. It counts the
+// visitors new since the window that found the burst, as the pass that wrote
+// the note did: a visitor whose first event of any kind came before the
+// note's first page view is still one of them.
 func (s *Service) extend(ctx context.Context, res *PassResult, f found, peak, median int64, now time.Time) error {
-	since, err := s.read.newVisitors(ctx, f.projectID, f.setup, f.live.Span.Start, now)
+	since, err := s.read.newVisitors(ctx, f.projectID, f.setup, f.live.NewSince, now)
 	if err != nil {
 		return failed(ctx, "read the new visitors of project "+f.projectID, err)
+	}
+	// Nobody left to count, as when the burst's visitors were erased after the
+	// pass read them: the note stays as it was.
+	if since.count == 0 {
+		res.Skipped++
+		slog.WarnContext(ctx, "burst note with no new visitors left skipped", slog.String("project_id", f.projectID))
+		return nil
 	}
 	d := details(f.setup, since, peak, median)
 	text := noteText(d, since.last.Sub(f.live.Span.Start))

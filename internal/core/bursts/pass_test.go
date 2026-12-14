@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rs/xid"
 	"google.golang.org/protobuf/encoding/protojson"
@@ -263,6 +264,63 @@ func TestDismissedNoteStaysDismissed(t *testing.T) {
 	}
 }
 
+// An extension counts the visitors new since the window that noted the burst.
+// Each of these signed up before their first page view from the setup, so
+// their first event comes before the note's start.
+func TestExtensionKeepsVisitorsWhoseFirstEventCameEarlier(t *testing.T) {
+	f := newPassFixture(t)
+	ids := crowd("signup", 60)
+	events := spread(f.project, ids, setupA, passNow.Add(-10*time.Minute), 3*time.Minute)
+	for _, id := range ids {
+		events = append(events, testutil.Event{
+			EventID:    uuid.NewString(),
+			ProjectID:  f.project,
+			DistinctID: id,
+			Kind:       "sign_up",
+			SessionID:  uuid.NewString(),
+			OccurTime:  passNow.Add(-15 * time.Minute),
+		})
+	}
+	f.insert(t, events...)
+
+	if res := f.pass(t, passNow); res.Noted != 1 {
+		t.Fatalf("first pass = %+v, want Noted 1", res)
+	}
+	if res := f.pass(t, passNow.Add(5*time.Minute)); res.Extended != 1 {
+		t.Errorf("pass 5 minutes later = %+v, want Extended 1", res)
+	}
+	if got := f.rows(t); len(got) != 1 || got[0].details.GetNewVisitorCount() != 60 {
+		t.Errorf("rows = %+v, want one note counting 60 new visitors", got)
+	}
+}
+
+// An extension whose recount finds nobody, as when the burst's visitors were
+// erased after the pass read them, leaves the note as it was.
+func TestEmptyRecountLeavesTheNote(t *testing.T) {
+	f := newPassFixture(t)
+	f.insert(t, spread(f.project, crowd("fresh", 60), setupA, passNow.Add(-10*time.Minute), 3*time.Minute)...)
+	f.pass(t, passNow)
+	noted := f.rows(t)
+	live, err := f.notes.LiveBurstNote(t.Context(), f.project, setupA.Key(), passNow.Add(-time.Hour), passNow.Add(-maxSpan))
+	if err != nil || live == nil || len(noted) != 1 {
+		t.Fatalf("after the first pass: rows %+v, live note %+v (%v), want one note", noted, live, err)
+	}
+
+	// A cutoff after every view stands in for the erased cohort.
+	live.NewSince = passNow
+	var res PassResult
+	fnd := found{projectID: f.project, setup: setupA, key: setupA.Key(), live: live}
+	if err := f.svc.extend(t.Context(), &res, fnd, 0, 0, passNow.Add(5*time.Minute)); err != nil {
+		t.Fatalf("extend: %v", err)
+	}
+	if res.Skipped != 1 || res.Extended != 0 {
+		t.Errorf("result = %+v, want Skipped 1", res)
+	}
+	if got := f.rows(t); len(got) != 1 || !got[0].end.Equal(noted[0].end) || got[0].text != noted[0].text {
+		t.Errorf("rows = %+v, want the note as it was: %+v", got, noted[0])
+	}
+}
+
 func TestEndedBurstIsNotExtended(t *testing.T) {
 	f := newPassFixture(t)
 	var events []testutil.Event
@@ -303,7 +361,7 @@ func TestLongBurstStartsASecondNote(t *testing.T) {
 	f := newPassFixture(t)
 	long := coreannotations.Span{Start: passNow.Add(-24*time.Hour - 10*time.Minute), End: passNow.Add(-20 * time.Minute)}
 	d := annotationsv1.BurstDetails_builder{NewVisitorCount: proto.Int64(900)}.Build()
-	if _, err := f.notes.CreateBurstNote(t.Context(), f.project, setupA.Key(), "Likely automated: a day of it", long, d); err != nil {
+	if _, err := f.notes.CreateBurstNote(t.Context(), f.project, setupA.Key(), "Likely automated: a day of it", long, long.Start, d); err != nil {
 		t.Fatal(err)
 	}
 	f.insert(t, spread(f.project, crowd("fresh", 180), setupA, passNow.Add(-10*time.Minute), 3*time.Minute)...)

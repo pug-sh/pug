@@ -108,14 +108,15 @@ A Postgres migration (035, or the next free number) creates `annotations`:
 | `author_id` | `char(20)`, references `customers(id)` on delete set null | who wrote a person's note |
 | `burst` | `jsonb` | a burst note's details: protojson of `BurstDetails` |
 | `setup_key` | `text` | a burst note's setup digest, which later passes match on |
+| `new_since_time` | `timestamptz` | the start of the window that found a burst: a visitor first seen before it isn't one of the burst's new visitors |
 | `delete_time` | `timestamptz` | when someone dismissed a burst note (a soft delete, AIP-164) |
 | `create_time`, `update_time` | `timestamptz` not null | `update_time` through the `moddatetime` trigger |
 
 Check constraints:
 - `origin` is one of the two names.
-- A burst note has `burst`, `setup_key` and an `end_time`, and a person's note has no `burst`
-  or `setup_key`.
-- An `end_time` is no earlier than its `start_time`.
+- A burst note has `burst`, `setup_key`, `new_since_time` and an `end_time`, and a person's note
+  has no `burst`, `setup_key` or `new_since_time`.
+- An `end_time` is no earlier than its `start_time`, and a `new_since_time` no later than it.
 - Only a burst note has a `delete_time`, and only a person's note has an `author_id`.
 
 Indexes:
@@ -230,9 +231,14 @@ Each pass takes six steps:
    - **Concentration:** that excess is at least half of the project's jump, which is the project's
      visitors in the window minus its median. When the jump is zero or less, size alone decides.
 6. **Write.** When the rule holds, extend the live note, or insert a note with its baselines if
-   there is none. To extend, recount the setup's new visitors over the note's span plus the
-   window, and move `end_time` to the last new visitor's first event. Regular visitors of that
-   setup don't stretch the span. A deleted note is extended silently and stays deleted.
+   there is none. To extend, recount the visitors the setup brought since the note's
+   `new_since_time` who weren't seen before it, as the pass that wrote the note counted them, and
+   move `end_time` to the last new visitor's first event. The note's `start_time` can't stand in
+   for that cutoff: a visitor's first event of any kind, a custom event or a page view from
+   another setup, can come before their first page view from this one. Regular visitors of that
+   setup don't stretch the span. A deleted note is extended silently and stays deleted. A recount
+   that finds nobody, as when the burst's visitors were erased after the pass read them, leaves
+   the note as it was.
 
    When the rule fails, nothing is written. A burst ends with the first window that no longer
    clears the rule, and steady traffic on the same setup never extends its note. A note spans at

@@ -19,7 +19,7 @@ left join customers c on c.id = a.author_id
 where a.project_id = @project_id and a.id = @id;
 
 -- name: GetLiveBurstAnnotation :one
-select id, start_time, end_time, burst
+select id, start_time, end_time, new_since_time, burst
 from annotations
 where project_id = @project_id
   and origin = 'ORIGIN_BURST'

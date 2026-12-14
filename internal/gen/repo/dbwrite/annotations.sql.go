@@ -36,18 +36,19 @@ func (q *Queries) CreateAnnotation(ctx context.Context, arg CreateAnnotationPara
 }
 
 const createBurstAnnotation = `-- name: CreateBurstAnnotation :exec
-insert into annotations (id, project_id, start_time, end_time, text, origin, burst, setup_key)
-values ($1, $2, $3, $4, $5, 'ORIGIN_BURST', $6, $7::text)
+insert into annotations (id, project_id, start_time, end_time, new_since_time, text, origin, burst, setup_key)
+values ($1, $2, $3, $4, $5, $6, 'ORIGIN_BURST', $7, $8::text)
 `
 
 type CreateBurstAnnotationParams struct {
-	ID        string
-	ProjectID string
-	StartTime pgtype.Timestamptz
-	EndTime   pgtype.Timestamptz
-	Text      string
-	Burst     []byte
-	SetupKey  string
+	ID           string
+	ProjectID    string
+	StartTime    pgtype.Timestamptz
+	EndTime      pgtype.Timestamptz
+	NewSinceTime pgtype.Timestamptz
+	Text         string
+	Burst        []byte
+	SetupKey     string
 }
 
 func (q *Queries) CreateBurstAnnotation(ctx context.Context, arg CreateBurstAnnotationParams) error {
@@ -56,6 +57,7 @@ func (q *Queries) CreateBurstAnnotation(ctx context.Context, arg CreateBurstAnno
 		arg.ProjectID,
 		arg.StartTime,
 		arg.EndTime,
+		arg.NewSinceTime,
 		arg.Text,
 		arg.Burst,
 		arg.SetupKey,

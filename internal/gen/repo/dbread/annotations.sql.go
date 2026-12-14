@@ -54,7 +54,7 @@ func (q *Queries) GetAnnotation(ctx context.Context, arg GetAnnotationParams) (G
 }
 
 const getLiveBurstAnnotation = `-- name: GetLiveBurstAnnotation :one
-select id, start_time, end_time, burst
+select id, start_time, end_time, new_since_time, burst
 from annotations
 where project_id = $1
   and origin = 'ORIGIN_BURST'
@@ -73,10 +73,11 @@ type GetLiveBurstAnnotationParams struct {
 }
 
 type GetLiveBurstAnnotationRow struct {
-	ID        string
-	StartTime pgtype.Timestamptz
-	EndTime   pgtype.Timestamptz
-	Burst     []byte
+	ID           string
+	StartTime    pgtype.Timestamptz
+	EndTime      pgtype.Timestamptz
+	NewSinceTime pgtype.Timestamptz
+	Burst        []byte
 }
 
 func (q *Queries) GetLiveBurstAnnotation(ctx context.Context, arg GetLiveBurstAnnotationParams) (GetLiveBurstAnnotationRow, error) {
@@ -91,6 +92,7 @@ func (q *Queries) GetLiveBurstAnnotation(ctx context.Context, arg GetLiveBurstAn
 		&i.ID,
 		&i.StartTime,
 		&i.EndTime,
+		&i.NewSinceTime,
 		&i.Burst,
 	)
 	return i, err

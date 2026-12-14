@@ -182,7 +182,7 @@ func TestRoundTrip(t *testing.T) {
 	}
 
 	burst, err := coreannotations.NewService(h.pg).CreateBurstNote(ctx, h.project, "k", "Likely automated",
-		coreannotations.Span{Start: t0, End: t0.Add(time.Minute)}, annotationsv1.BurstDetails_builder{NewVisitorCount: proto.Int64(60)}.Build())
+		coreannotations.Span{Start: t0, End: t0.Add(time.Minute)}, t0, annotationsv1.BurstDetails_builder{NewVisitorCount: proto.Int64(60)}.Build())
 	if err != nil {
 		t.Fatalf("CreateBurstNote: %v", err)
 	}

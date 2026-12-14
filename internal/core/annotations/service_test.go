@@ -71,7 +71,7 @@ func (f *fixture) note(t *testing.T, project, text string, at time.Time) string 
 func (f *fixture) burst(t *testing.T, project, text string, span Span) string {
 	t.Helper()
 	d := annotationsv1.BurstDetails_builder{NewVisitorCount: proto.Int64(60)}.Build()
-	id, err := f.svc.CreateBurstNote(t.Context(), project, text, text, span, d)
+	id, err := f.svc.CreateBurstNote(t.Context(), project, text, text, span, span.Start, d)
 	if err != nil {
 		t.Fatalf("CreateBurstNote %q: %v", text, err)
 	}

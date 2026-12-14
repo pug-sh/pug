@@ -136,6 +136,7 @@ func (r reader) projectVisitors(ctx context.Context, projectIDs []string, from, 
 type newVisitors struct {
 	count, pageViews, referred int64
 	first, last                time.Time // the earliest and the latest new visitor's first event
+	since                      time.Time // the window's start: a visitor seen before it is not new
 }
 
 // newVisitors reads the visitors setup s brought to a project over [from, to)
@@ -174,6 +175,7 @@ func (r reader) newVisitors(ctx context.Context, projectID string, s Setup, from
 		return newVisitors{}, nil
 	}
 	nv.count, nv.pageViews, nv.referred = int64(count), int64(pageViews), int64(referred)
+	nv.since = from
 	return nv, nil
 }
 
