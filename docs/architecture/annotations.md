@@ -1,6 +1,6 @@
 # Chart annotations
 
-Status: design.
+Status: built.
 
 A note pinned to a moment on a project's charts, saying why the line moved. People write notes,
 and pug writes one by itself when it finds an automated burst: many fresh browsers with one
@@ -113,11 +113,13 @@ A Postgres migration (035, or the next free number) creates `annotations`:
 
 Check constraints:
 - `origin` is one of the two names.
-- A burst note has both `burst` and `setup_key`, and a person's note has neither.
-- Only a burst note has a `delete_time`.
+- A burst note has `burst`, `setup_key` and an `end_time`, and a person's note has no `burst`
+  or `setup_key`.
+- An `end_time` is no earlier than its `start_time`.
+- Only a burst note has a `delete_time`, and only a person's note has an `author_id`.
 
 Indexes:
-- `(project_id, start_time)`, to list a window.
+- `(project_id, start_time, id)`, to list a window and page through it.
 - `(project_id, setup_key, end_time)` where `origin = 'ORIGIN_BURST'`, for the pass's lookups.
 
 Queries go in `schema/postgres/queries/read/` and `write/`, by the sqlc conventions.
@@ -202,8 +204,9 @@ Each pass takes six steps:
    it.
 4. **Baselines.** Look in Postgres for a live note: a burst note in the project with the same
    `setup_key`, whose `end_time` is no earlier than 30 minutes before the window starts and whose
-   `start_time` is within the last 24 hours. It counts whether it's deleted or not. A live note stores the baselines it was judged against, so reuse
-   them. Otherwise read both baselines from the 336 UTC half hours before the window's half hour:
+   `start_time` is within the last 24 hours. It counts whether it's deleted or not. A live note
+   stores the baselines it was judged against, so reuse them. Otherwise read both baselines from
+   the 336 UTC half hours before the window's half hour:
    - **The setup's busiest 30-minute bucket of visitors.**
    - **The project's median 30-minute visitors,** counting a half hour with no visitors as zero,
      and taking the upper of the two middle values.
@@ -242,14 +245,17 @@ Cost:
 - **Step 1** reads half an hour of web page views across all projects, about one 48th of a day's.
 - **Steps 3 to 6** run only for candidates, which are rare:
   - Step 3 is a key lookup per id.
-  - Step 6's recount reads at most the note's 24 hours of the project's page views.
+  - Step 6's recount reads at most the note's 24 hours of the project's page views. For the
+    busiest setup of a project with a million page views a day, it took 0.3 seconds.
   - Step 4's scan is the expensive read: a week of the project's page views. It runs in a pass for
     each project with a candidate that reached `MinVisitors` new visitors and has no live note. A
     small project rarely has one. A large project's common setups can reach it in every window,
-    and then the scan runs every pass. On a project with a million page views a day that's about 7
-    million rows, around a second of ClickHouse time. That figure is an estimate: measure it on
-    the test runner. The pass logs each scan's duration, and the pass timeout bounds it. If many
-    large projects make the pass slow, the fix is to keep each project's baselines for a day.
+    and then the scan runs every pass. Measured on the test runner (ClickHouse 26.5, 16 cores)
+    over a synthetic week of a million page views a day, from 800,000 visitors on 400 setups, the
+    scan read 7 million rows (624 MiB) in about a second for 20 setups and 0.4 seconds for one,
+    with up to 740 MiB of memory. The pass logs each scan's duration, and the pass timeout bounds
+    it. If many large projects make the pass slow, the fix is to keep each project's baselines
+    for a day.
 
 Time: windows compare instants (`occur_time` against `now()`), so the server's time zone doesn't
 matter to them. Any bucketing names `'UTC'` explicitly, as in
@@ -323,6 +329,7 @@ work, which may add both. Whoever merges second renumbers.
 
 ## Left to the builder
 
-- Exact proto field names within these lines (checked against AIP-140), and the setup digest.
-- How the setup-baseline scan performs on a large project, measured on the test runner.
+- Exact proto field names within these lines (checked against AIP-140), and the setup digest,
+  built as the lowercase hex SHA-256 of the seven setup fields, each followed by a NUL byte.
+- How the setup-baseline scan performs on a large project, measured on the test runner: see Cost.
 - The marker and popover design in the app, within its design system.
