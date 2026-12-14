@@ -147,7 +147,8 @@ func (w *erasureWait) where() string {
 
 // waitErasures waits until each erasure the run asked for completes, or the timeout passes, so
 // the read-back after it finds what the erasures leave. An erasure that failed, that hosted
-// doesn't know, or that is still open at the timeout is a problem. An erasure whose answer
+// doesn't know or refuses to read, or that is still open at the timeout is a problem. A read
+// that fails otherwise is tried again until the timeout. An erasure whose answer
 // carried no request id has been reported already, and isn't waited for. A challenge is reported
 // and returned as errChallenged, since the read-back would meet it too; otherwise only a
 // canceled ctx is an error.
@@ -163,7 +164,7 @@ func (h *hosted) waitErasures(ctx context.Context, erasures []expect.Erasure, ti
 	}
 	waitCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	interval := min(max(timeout/20, 10*time.Millisecond), 2*time.Second)
+	interval := pollInterval(timeout)
 	for {
 		var still []*erasureWait
 		for _, w := range open {
@@ -195,9 +196,24 @@ func (h *hosted) waitErasures(ctx context.Context, erasures []expect.Erasure, ti
 	return nil
 }
 
+// pollInterval is how long a wait of timeout leaves between reads of an erasure: a twentieth of
+// it, from 10ms up to 15 s. Hosted completes erasures on a pass every few minutes, so reading more
+// often than every 15 s would only add calls through Cloudflare.
+func pollInterval(timeout time.Duration) time.Duration {
+	return min(max(timeout/20, 10*time.Millisecond), 15*time.Second)
+}
+
+// refused reports whether err is an answer that asking again can't change: about the key, what
+// it may read, or the request itself.
+func refused(err error) bool {
+	code := connect.CodeOf(err)
+	return code == connect.CodeUnauthenticated || code == connect.CodePermissionDenied ||
+		code == connect.CodeInvalidArgument
+}
+
 // readErasure reads w's request once, and reports whether waiting for it is over: it completed,
-// failed, or hosted doesn't know it, the last two each a problem. Its only error is
-// errChallenged.
+// failed, hosted doesn't know it, or refused the read, the last three each a problem. Its only
+// error is errChallenged.
 func (h *hosted) readErasure(ctx context.Context, w *erasureWait, r *Report) (bool, error) {
 	req := profilesv1.GetDeletionRequestRequest_builder{RequestId: proto.String(w.RequestID)}.Build()
 	resp, err := h.profiles.GetDeletionRequest(ctx, connect.NewRequest(req))
@@ -206,6 +222,10 @@ func (h *hosted) readErasure(ctx context.Context, w *erasureWait, r *Report) (bo
 		return true, errChallenged
 	case connect.CodeOf(err) == connect.CodeNotFound:
 		r.problem("%s: not found", w.where())
+		return true, nil
+	case refused(err):
+		// Reported now, since waiting would only end in the same answer at the timeout.
+		r.problem("%s: %v", w.where(), err)
 		return true, nil
 	case err != nil:
 		if ctx.Err() == nil {

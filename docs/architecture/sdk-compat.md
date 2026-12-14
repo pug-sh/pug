@@ -158,7 +158,9 @@ What it must do:
 3. In a release or backfill run, every erasure the run asked for completes within
    `--erasure-timeout` (20m), as `GetDeletionRequest` reads it with the private key, before the
    read-back starts. Hosted completes an erasure some time after answering the request for it,
-   and until then the profile's events still read back.
+   and until then the profile's events still read back. The wait reads each request at most
+   every 15 s, and tries a failed read again until the timeout, unless hosted refused it as
+   `unauthenticated`, `permission_denied` or `invalid_argument`, which asking again can't change.
 4. The read-back finds the run's data through the read API with the private key, within
    `--timeout` (3m): every accepted event with its kind, distinct ID and each property the script
    set, every identify's traits on its profile, and every erased profile gone. Every read passes
@@ -286,6 +288,11 @@ the artifact holds `readable.json` with every body decoded. Each problem says wh
   reason given.
 - **`erasure request "R" (exchange N): not found`.** The server read from doesn't know the
   request the answer named, such as when `--read-url` names another server.
+- **`erasure request "R" (exchange N): unauthenticated: ...`**, or `permission_denied` or
+  `invalid_argument`. Hosted refused to read the request, typically for the private key. It is
+  reported at once, since the answer won't change.
+- **`erasure request "R" (exchange N): unread after 20m: ...`.** Every read of the request
+  failed, for the error given, until the timeout.
 - **`the erasure's answer carries no request id`.** The answer can't say when the erasure
   completed, so the check doesn't wait for it.
 - **`a main run asked to erase, at exchange N`.** Erasure belongs in release and backfill runs.

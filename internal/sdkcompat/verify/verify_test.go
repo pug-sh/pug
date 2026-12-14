@@ -103,7 +103,8 @@ type fakeAPI struct {
 	// reads COMPLETED, unless unknownRequests, which answers it not found.
 	deletions       map[string][]profilesv1.ComplianceRequestStatus
 	unknownRequests bool
-	unavailable     int // GetDeletionRequest reads that fail as unavailable before any is answered
+	unavailable     int          // GetDeletionRequest reads that fail as unavailable before any is answered
+	deletionCode    connect.Code // when set, every GetDeletionRequest read fails with it
 
 	explorerReads []*activityv1.GetEventExplorerRequest
 	profileReads  []*profilesv1.GetByExternalIdRequest
@@ -209,6 +210,9 @@ func (p profiles) GetDeletionRequest(_ context.Context, req *connect.Request[pro
 	if f.unavailable > 0 {
 		f.unavailable--
 		return nil, connect.NewError(connect.CodeUnavailable, errors.New("upstream connect error"))
+	}
+	if f.deletionCode != 0 {
+		return nil, connect.NewError(f.deletionCode, errors.New("refused"))
 	}
 	script, ok := f.deletions[id]
 	if !ok {
@@ -590,6 +594,21 @@ func TestVerifyErasureNotFound(t *testing.T) {
 	// Hosted doesn't forget a request, so asking again can't find it.
 	if n := count(readLog(api), "GetDeletionRequest r1"); n != 1 {
 		t.Errorf("read r1 %d times, want 1", n)
+	}
+}
+
+// An answer that asking again can't change is reported at once, not at the timeout: a bad key
+// would otherwise cost every run the whole wait.
+func TestVerifyErasureRefused(t *testing.T) {
+	for _, code := range []connect.Code{connect.CodeUnauthenticated, connect.CodePermissionDenied, connect.CodeInvalidArgument} {
+		t.Run(code.String(), func(t *testing.T) {
+			api := &fakeAPI{deletionCode: code}
+			rep, _ := check{exchanges: erasing(), api: api}.run(t)
+			wantProblem(t, rep, `erasure request "r1" (exchange 2): `+code.String()+": refused")
+			if n := count(readLog(api), "GetDeletionRequest r1"); n != 1 {
+				t.Errorf("read r1 %d times, want 1", n)
+			}
+		})
 	}
 }
 
