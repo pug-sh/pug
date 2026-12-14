@@ -1,0 +1,353 @@
+package bursts
+
+import (
+	"fmt"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/rs/xid"
+	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
+
+	coreannotations "github.com/pug-sh/pug/internal/core/annotations"
+	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
+	"github.com/pug-sh/pug/internal/testutil"
+)
+
+// passNow is the moment most passes in these tests run at.
+var passNow = time.Date(2026, 5, 12, 12, 0, 0, 0, time.UTC)
+
+type passFixture struct {
+	pg      *pgxpool.Pool
+	ch      *testutil.TestClickHouse
+	notes   *coreannotations.Service
+	svc     *Service
+	project string
+}
+
+// newPassFixture seeds an org and a project, and a switched-on Service.
+func newPassFixture(t *testing.T) *passFixture {
+	t.Helper()
+	if testing.Short() {
+		t.Skip("requires Postgres and ClickHouse")
+	}
+	pg := testutil.SetupPostgres(t).PgW
+	ch := testutil.SetupClickHouse(t)
+	org, project := xid.New().String(), xid.New().String()
+	if _, err := pg.Exec(t.Context(), "insert into orgs (id, display_name) values ($1, 'org')", org); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pg.Exec(t.Context(), "insert into projects (id, org_id, display_name) values ($1, $2, 'project')", project, org); err != nil {
+		t.Fatal(err)
+	}
+	notes := coreannotations.NewService(pg)
+	return &passFixture{pg: pg, ch: ch, notes: notes, svc: NewService(ch.Conn, notes, Config{Enabled: true}), project: project}
+}
+
+func (f *passFixture) insert(t *testing.T, events ...testutil.Event) {
+	t.Helper()
+	testutil.InsertEvents(t.Context(), t, f.ch.Conn, events...)
+}
+
+func (f *passFixture) pass(t *testing.T, at time.Time) PassResult {
+	t.Helper()
+	res, err := f.svc.Pass(t.Context(), at)
+	if err != nil {
+		t.Fatalf("Pass(%v): %v", at, err)
+	}
+	return res
+}
+
+type noteRow struct {
+	id, text, setupKey string
+	start, end         time.Time
+	deleted            bool
+	details            *annotationsv1.BurstDetails
+}
+
+// rows returns every annotations row of the project, deleted ones included.
+func (f *passFixture) rows(t *testing.T) []noteRow {
+	t.Helper()
+	rs, err := f.pg.Query(t.Context(),
+		"select id, text, coalesce(setup_key, ''), start_time, end_time, delete_time is not null, burst from annotations where project_id = $1 order by start_time, id",
+		f.project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rs.Close()
+	var out []noteRow
+	for rs.Next() {
+		var (
+			r     noteRow
+			end   *time.Time
+			burst []byte
+		)
+		if err := rs.Scan(&r.id, &r.text, &r.setupKey, &r.start, &end, &r.deleted, &burst); err != nil {
+			t.Fatal(err)
+		}
+		if end != nil {
+			r.end = *end
+		}
+		if burst != nil {
+			r.details = &annotationsv1.BurstDetails{}
+			if err := protojson.Unmarshal(burst, r.details); err != nil {
+				t.Fatal(err)
+			}
+		}
+		out = append(out, r)
+	}
+	if err := rs.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// baseStart is the first half hour of the baseline of a pass at passNow.
+var baseStart = passNow.Add(-window).Truncate(halfHour).Add(-baselineHalfHours * halfHour)
+
+func TestBurstNotedOnceAcrossPasses(t *testing.T) {
+	f := newPassFixture(t)
+	f.insert(t, spread(f.project, crowd("fresh", 180), setupA, passNow.Add(-10*time.Minute), 3*time.Minute)...)
+
+	if res := f.pass(t, passNow); res.Noted != 1 {
+		t.Fatalf("first pass = %+v, want Noted 1", res)
+	}
+	noted := f.rows(t)
+	want := "Likely automated: 180 new visitors in 3 minutes from one setup (Windows, Firefox 140, 1366x768), none with a referrer, about 1 page each, on example.com"
+	if len(noted) != 1 || noted[0].text != want {
+		t.Fatalf("rows after the first pass = %+v, want one with text %q", noted, want)
+	}
+	for _, at := range []time.Time{passNow.Add(5 * time.Minute), passNow.Add(10 * time.Minute)} {
+		if res := f.pass(t, at); res.Extended != 1 || res.Noted != 0 {
+			t.Errorf("pass at %v = %+v, want Extended 1", at, res)
+		}
+		got := f.rows(t)
+		if len(got) != 1 || got[0].id != noted[0].id || !got[0].start.Equal(noted[0].start) || !got[0].end.Equal(noted[0].end) || got[0].text != want {
+			t.Errorf("rows after the pass at %v = %+v, want the first note unchanged: %+v", at, got, noted[0])
+		}
+	}
+}
+
+func TestSpreadSpikeIsNotNoted(t *testing.T) {
+	f := newPassFixture(t)
+	from := passNow.Add(-window)
+	events := spread(f.project, crowd("a", 100), setupA, from, 20*time.Minute)
+	for i := range 11 {
+		s := setupA
+		s.ScreenSize = fmt.Sprintf("1280x%d", 700+i)
+		events = append(events, spread(f.project, crowd(fmt.Sprintf("s%d", i), 50), s, from, 20*time.Minute)...)
+	}
+	f.insert(t, events...)
+
+	if res := f.pass(t, passNow); res.Noted != 0 {
+		t.Errorf("pass = %+v, want Noted 0", res)
+	}
+	if got := f.rows(t); len(got) != 0 {
+		t.Errorf("rows = %+v, want none", got)
+	}
+}
+
+func TestBusySetupIsNotNoted(t *testing.T) {
+	f := newPassFixture(t)
+	busy := passNow.Add(-72 * time.Hour).Truncate(halfHour)
+	f.insert(t, append(
+		spread(f.project, crowd("busy", 120), setupA, busy, 20*time.Minute),
+		spread(f.project, crowd("fresh", 100), setupA, passNow.Add(-window), 20*time.Minute)...)...)
+
+	f.pass(t, passNow)
+	if got := f.rows(t); len(got) != 0 {
+		t.Errorf("rows = %+v, want none", got)
+	}
+}
+
+func TestBurstInSteadyTrafficIsNoted(t *testing.T) {
+	f := newPassFixture(t)
+	from := passNow.Add(-window)
+	var events []testutil.Event
+	for i, id := range crowd("steady", 100) {
+		s := setupB
+		s.BrowserVersion = fmt.Sprintf("126.0.%d", i/5)
+		offset := time.Duration(i) * 10 * time.Second
+		for h := range baselineHalfHours {
+			events = append(events, view(f.project, id, s, baseStart.Add(time.Duration(h)*halfHour+offset), ""))
+		}
+		events = append(events, view(f.project, id, s, from.Add(offset), ""))
+	}
+	events = append(events, spread(f.project, crowd("fresh", 200), setupA, from, 20*time.Minute)...)
+	f.insert(t, events...)
+
+	f.pass(t, passNow)
+	if got := f.rows(t); len(got) != 1 || got[0].setupKey != setupA.Key() {
+		t.Errorf("rows = %+v, want one note for setup A", got)
+	}
+}
+
+func TestRecurringBurstIsNotedAgain(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		dismiss bool
+		want    int
+	}{
+		{"noted again", false, 2},
+		{"a dismissed burst counts in the baseline", true, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newPassFixture(t)
+			yesterday := passNow.Add(-24 * time.Hour)
+			f.insert(t, spread(f.project, crowd("monday", 180), setupA, yesterday.Add(-10*time.Minute), 3*time.Minute)...)
+			if res := f.pass(t, yesterday); res.Noted != 1 {
+				t.Fatalf("pass a day earlier = %+v, want Noted 1", res)
+			}
+			if tc.dismiss {
+				if err := f.notes.Delete(t.Context(), f.project, f.rows(t)[0].id); err != nil {
+					t.Fatal(err)
+				}
+			}
+			f.insert(t, spread(f.project, crowd("tuesday", 180), setupA, passNow.Add(-10*time.Minute), 3*time.Minute)...)
+			f.pass(t, passNow)
+			if got := f.rows(t); len(got) != tc.want {
+				t.Errorf("rows = %+v, want %d", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestReturningVisitorsAreNotNew(t *testing.T) {
+	f := newPassFixture(t)
+	ids := crowd("back", 100)
+	f.insert(t, append(
+		spread(f.project, ids, setupA, passNow.Add(-72*time.Hour), 20*time.Minute),
+		spread(f.project, ids, setupA, passNow.Add(-window), 20*time.Minute)...)...)
+
+	f.pass(t, passNow)
+	if got := f.rows(t); len(got) != 0 {
+		t.Errorf("rows = %+v, want none", got)
+	}
+}
+
+func TestDismissedNoteStaysDismissed(t *testing.T) {
+	f := newPassFixture(t)
+	ctx := t.Context()
+	f.insert(t, spread(f.project, crowd("first", 180), setupA, passNow.Add(-10*time.Minute), 3*time.Minute)...)
+	f.pass(t, passNow)
+	noted := f.rows(t)
+	if len(noted) != 1 {
+		t.Fatalf("rows after the first pass = %+v, want one", noted)
+	}
+	if err := f.notes.Delete(ctx, f.project, noted[0].id); err != nil {
+		t.Fatal(err)
+	}
+	more := spread(f.project, crowd("more", 180), setupA, passNow.Add(time.Minute), 3*time.Minute)
+	f.insert(t, more...)
+
+	if res := f.pass(t, passNow.Add(5*time.Minute)); res.Extended != 1 || res.Noted != 0 {
+		t.Errorf("pass after the dismissal = %+v, want Extended 1", res)
+	}
+	got := f.rows(t)
+	if len(got) != 1 {
+		t.Fatalf("rows = %+v, want the one dismissed note", got)
+	}
+	r := got[0]
+	if !r.deleted || r.details.GetNewVisitorCount() != 360 || !r.end.Equal(more[len(more)-1].OccurTime) {
+		t.Errorf("note = deleted %v, new visitors %d, end %v; want deleted, 360, %v",
+			r.deleted, r.details.GetNewVisitorCount(), r.end, more[len(more)-1].OccurTime)
+	}
+	day := passNow.Truncate(24 * time.Hour)
+	listed, _, err := f.notes.List(ctx, f.project, day, day.Add(24*time.Hour), 0, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(listed) != 0 {
+		t.Errorf("List over the day = %d notes, want none", len(listed))
+	}
+}
+
+func TestEndedBurstIsNotExtended(t *testing.T) {
+	f := newPassFixture(t)
+	var events []testutil.Event
+	for h := baseStart; !h.After(passNow.Add(30 * time.Minute)); h = h.Add(halfHour) {
+		events = append(events, spread(f.project, crowd(fmt.Sprintf("h%d", h.Unix()), 60), setupA, h, halfHour)...)
+	}
+	events = append(events, spread(f.project, crowd("burst", 180), setupA, passNow.Add(-10*time.Minute), 3*time.Minute)...)
+	f.insert(t, events...)
+
+	if res := f.pass(t, passNow); res.Noted != 1 {
+		t.Fatalf("first pass = %+v, want Noted 1", res)
+	}
+	noted := f.rows(t)
+	if res := f.pass(t, passNow.Add(40*time.Minute)); res.Candidates != 1 || res.Extended != 0 {
+		t.Errorf("pass 40 minutes on = %+v, want Candidates 1 and Extended 0", res)
+	}
+	got := f.rows(t)
+	if len(got) != 1 || !got[0].end.Equal(noted[0].end) || got[0].text != noted[0].text {
+		t.Errorf("rows = %+v, want the note unchanged: %+v", got, noted)
+	}
+}
+
+func TestSteadyCookielessTrafficIsNotNoted(t *testing.T) {
+	f := newPassFixture(t)
+	var events []testutil.Event
+	for h := baseStart; h.Before(passNow); h = h.Add(halfHour) {
+		events = append(events, spread(f.project, crowd(fmt.Sprintf("cookieless-%d", h.Unix()), 60), setupA, h, 20*time.Minute)...)
+	}
+	f.insert(t, events...)
+
+	f.pass(t, passNow)
+	if got := f.rows(t); len(got) != 0 {
+		t.Errorf("rows = %+v, want none", got)
+	}
+}
+
+func TestLongBurstStartsASecondNote(t *testing.T) {
+	f := newPassFixture(t)
+	long := coreannotations.Span{Start: passNow.Add(-24*time.Hour - 10*time.Minute), End: passNow.Add(-20 * time.Minute)}
+	d := annotationsv1.BurstDetails_builder{NewVisitorCount: proto.Int64(900)}.Build()
+	if _, err := f.notes.CreateBurstNote(t.Context(), f.project, setupA.Key(), "Likely automated: a day of it", long, d); err != nil {
+		t.Fatal(err)
+	}
+	f.insert(t, spread(f.project, crowd("fresh", 180), setupA, passNow.Add(-10*time.Minute), 3*time.Minute)...)
+
+	if res := f.pass(t, passNow); res.Noted != 1 {
+		t.Errorf("pass = %+v, want Noted 1", res)
+	}
+	if got := f.rows(t); len(got) != 2 {
+		t.Errorf("rows = %+v, want 2", got)
+	}
+}
+
+func TestSwitchOffWritesNothing(t *testing.T) {
+	f := newPassFixture(t)
+	f.insert(t, spread(f.project, crowd("fresh", 180), setupA, passNow.Add(-10*time.Minute), 3*time.Minute)...)
+
+	res, err := NewService(f.ch.Conn, f.notes, Config{}).Pass(t.Context(), passNow)
+	if err != nil {
+		t.Fatalf("Pass: %v", err)
+	}
+	if want := (PassResult{Candidates: 1, Noted: 1}); res != want {
+		t.Errorf("pass = %+v, want %+v", res, want)
+	}
+	if got := f.rows(t); len(got) != 0 {
+		t.Errorf("rows = %+v, want none", got)
+	}
+}
+
+func TestUnknownProjectIsSkipped(t *testing.T) {
+	f := newPassFixture(t)
+	ghost := xid.New().String()
+	f.insert(t, append(
+		spread(ghost, crowd("ghost", 180), setupA, passNow.Add(-10*time.Minute), 3*time.Minute),
+		spread(f.project, crowd("fresh", 180), setupA, passNow.Add(-10*time.Minute), 3*time.Minute)...)...)
+
+	res := f.pass(t, passNow)
+	if res.Skipped != 1 || res.Noted != 1 {
+		t.Errorf("pass = %+v, want Skipped 1 and Noted 1", res)
+	}
+	var total int
+	if err := f.pg.QueryRow(t.Context(), "select count(*) from annotations").Scan(&total); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.rows(t); total != 1 || len(got) != 1 {
+		t.Errorf("%d annotations rows in all and %d in the project, want 1 and 1", total, len(got))
+	}
+}
