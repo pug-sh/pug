@@ -253,7 +253,8 @@ also runs on demand:
 Migration 019 skips a rollup that is already built, such as one built before
 the deploy, and otherwise builds as `--truncate` does, clearing what an
 unfinished build left, unless a run killed outright left the lock, which it
-refuses until the lock is dropped. Its down drops both MVs and empties the table.
+refuses until the lock is dropped. Its down takes the same lock, then drops both
+MVs and empties the table.
 
 On a database with events, a build takes the cutover's 30 seconds and the 2
 minutes after it, then a read of every event. Run it when the server is least
@@ -465,8 +466,9 @@ dropping the MV and emptying the table, and a server checks for the MV only at
 start. So:
 1. turn `PUG_ROLLUP_30M_ENABLED` off on every server, or they serve partial
    numbers until the rebuild ends;
-2. run the rebuild, which the rollup's lock refuses while another build or
-   rebuild runs, `pug migrate`'s included;
+2. run the rebuild, while no `pug migrate` runs; the rollup's lock refuses it
+   while another build or rebuild runs, a migration's included, and the down of
+   019 takes the lock too;
 3. turn the setting back on.
 
 A self-hosted server builds the rollup at its next `pug migrate` and keeps its

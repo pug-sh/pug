@@ -38,10 +38,11 @@ make clickstack
 # server until it has finished. --rollup numeric
 # (docs/architecture/numeric-rollup.md) swaps a rebuilt copy of the numeric
 # rollup in with the setting left on, which needs the ALTER VIEW MODIFY QUERY
-# grant; with --truncate it rebuilds it in place. Every build and rebuild takes
-# <table>_build_lock first and refuses while another holds it. A restart of
-# ClickHouse empties the lock, which the next run takes over; a run killed
-# outright leaves it, to be dropped by hand once no run is going. A server
+# grant; with --truncate it rebuilds it in place. Every build and rebuild, and
+# the down steps of migrations 019 and 022, take <table>_build_lock first and
+# refuse while another holds it; still, start none while `pug migrate` runs. A
+# restart of ClickHouse empties the lock, which the next run takes over; a run
+# killed outright leaves it, to be dropped by hand once no run is going. A server
 # started with the setting on and a rollup's MV unfinished warns and serves
 # without that rollup.
 ./bin/pug clickhouse rebuild-rollup [--rollup events|numeric] [--truncate] [--max-memory-usage <bytes>]

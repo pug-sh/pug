@@ -562,19 +562,15 @@ func (r *Rollup) built(ctx context.Context, db querier) (bool, error) {
 	return n > 0, nil
 }
 
-// Drop removes the rollup's views, a rebuild's copy and the rollup's lock, and
-// empties its table, leaving the rollup as its table's migration created it.
-// The down step of the migration that builds the rollup is it, so no view is
-// left writing after it. A run still going stops at its next step, which finds
-// its lock gone.
+// Drop removes the rollup's views and a rebuild's copy, and empties its table,
+// leaving the rollup as its table's migration created it. The down step of the
+// migration that builds the rollup is it, so no view is left writing after it.
+// It runs under the rollup's lock as a build does, so it refuses with
+// ErrBuildRunning while a build or rebuild holds the lock: a run going on
+// beside it could name its view after Drop had dropped it, over a table Drop
+// had emptied.
 func (r *Rollup) Drop(ctx context.Context, db *sql.DB) error {
-	if err := r.clear(ctx, db); err != nil {
-		return err
-	}
-	if _, err := db.ExecContext(ctx, "DROP TABLE IF EXISTS "+r.lockTable()); err != nil {
-		return fmt.Errorf("drop %s: %w", r.lockTable(), err)
-	}
-	return nil
+	return r.run(ctx, db, func(c *sql.Conn, _ *runLock) error { return r.clear(ctx, c) })
 }
 
 // clear drops the rollup's views and a rebuild's copy, every view before the

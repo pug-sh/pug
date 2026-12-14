@@ -253,9 +253,10 @@ and an unfinished one is started over.
     next run refuses, naming when the dead run started. Drop the lock by hand
     once no run is going (section 8).
 
-  The down migrations drop the lock too, with every view and any copy a stopped
-  swap left, so no view keeps writing after them, and a run still going finds
-  its lock gone at its next step.
+  The down migrations take the lock too, and refuse while a run holds it: a
+  build going on beside one could name its view after the down had dropped it,
+  over a table the down had emptied. They drop every view and any copy a
+  stopped swap left, so no view keeps writing after them.
 
 ## 4. Size
 
@@ -606,8 +607,8 @@ MAX, where raw reads 0.
   - for the event rollup, with the second pull request, the swapped table's
     `uniqMerge(uniq_state)` and `sum(cnt)` per key equal a fresh build's;
   - `--truncate` still rebuilds either rollup in place;
-  - a held lock refuses both a rebuild and a build, and every stop releases it,
-    a cancellation included;
+  - a held lock refuses a rebuild, a build and the down migration's drop, and
+    every stop releases it, a cancellation included;
   - an emptied lock is taken over, and a build or rebuild whose lock is taken
     stops before its next change, leaving the lock to the run that took it;
   - the down migration's drop leaves no view, copy or lock behind.

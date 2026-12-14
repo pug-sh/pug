@@ -561,8 +561,9 @@ func TestIntegration_ViewLeavesOutAColumnItsTargetLacks(t *testing.T) {
 }
 
 // TestIntegration_HeldLockRefusesBuilds holds a rollup's lock as another run
-// would. A rebuild and a build both refuse, naming the way out, and leave the
-// table as it was; once the lock is gone, both run.
+// would. A rebuild, a build and a drop, as a migration's down step runs it, all
+// refuse, naming the way out, and leave the table as it was; once the lock is
+// gone, the rebuild and the build run.
 func TestIntegration_HeldLockRefusesBuilds(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
@@ -580,6 +581,7 @@ func TestIntegration_HeldLockRefusesBuilds(t *testing.T) {
 			for name, run := range map[string]func() error{
 				"Rebuild": func() error { return r.Rebuild(ctx, db, noWait) },
 				"Build":   func() error { return r.Build(ctx, db, rollup30m.Options{Truncate: true, Wait: noWait.Wait}) },
+				"Drop":    func() error { return r.Drop(ctx, db) },
 			} {
 				err := run()
 				if !errors.Is(err, rollup30m.ErrBuildRunning) {
@@ -610,8 +612,9 @@ func TestIntegration_HeldLockRefusesBuilds(t *testing.T) {
 }
 
 // TestIntegration_DropRemovesEverything drops a rollup a stopped rebuild left
-// with its copy, the copy's view and a lock, as a migration's down step does.
-// Nothing of the rollup's build remains, its table is empty, and inserts go on.
+// with its copy and the copy's view, as a migration's down step does, over a
+// lock a restart of ClickHouse emptied, which it takes over. Nothing of the
+// rollup's build remains, its table is empty, and inserts go on.
 func TestIntegration_DropRemovesEverything(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
@@ -631,7 +634,9 @@ func TestIntegration_DropRemovesEverything(t *testing.T) {
 			if err := r.Rebuild(ctx, db, noWait); !errors.Is(err, errStop) {
 				t.Fatalf("Rebuild = %v, want the stop", err)
 			}
-			holdLock(ctx, t, db, r, "other")
+			if _, err := db.ExecContext(ctx, "CREATE TABLE "+r.Table()+"_build_lock (started DateTime, run String) ENGINE = Memory"); err != nil {
+				t.Fatalf("leave an emptied lock: %v", err)
+			}
 
 			if err := r.Drop(ctx, db); err != nil {
 				t.Fatalf("Drop: %v", err)
