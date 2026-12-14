@@ -38,9 +38,8 @@ with AVG).
 - No list of properties to keep. Every custom property whose value reads as a
   number is rolled up, history included, so a new tile on any property is fast
   from its first load.
-- Rebuilding this rollup, and the event rollup once the second pull request
-  lands (section 9), leaves `PUG_ROLLUP_30M_ENABLED` on and every reader on a
-  complete table (section 6).
+- Rebuilding either rollup leaves `PUG_ROLLUP_30M_ENABLED` on and every reader
+  on a complete table (section 6).
 
 ## Non-goals
 
@@ -228,9 +227,8 @@ and an unfinished one is started over.
 - **Migrations.** Two, as for 018 and 019: 021 creates the table, and 022, in
   Go, builds it.
 - **Rebuilds.** `pug clickhouse rebuild-rollup` gains `--rollup numeric`;
-  without it the command rebuilds the event rollup, as today. This rollup,
-  once built, is rebuilt by swapping a copy in (section 6), and so is the event
-  rollup once the second pull request lands (section 9). `--truncate` keeps
+  without it the command rebuilds the event rollup, as today. Either rollup,
+  once built, is rebuilt by swapping a copy in (section 6). `--truncate` keeps
   its meaning for both: an in-place rebuild that empties the table first and
   needs `PUG_ROLLUP_30M_ENABLED` off on every server until it has finished. It
   is the fallback where a swap can't run, and the way to start an unfinished
@@ -501,11 +499,10 @@ before readers see any change.
 takes as much disk as the table. For this table both are small next to `events`
 (section 4); for the event rollup, see below.
 
-**The event rollup** moves to the same swap in the second pull request
-(section 9): the same code and the same checks, and no server turns
-`PUG_ROLLUP_30M_ENABLED` off. Until then its rebuild needs that, with
-`--truncate`, which stays as the fallback. Three things differ in size, not in
-kind:
+**The event rollup** rebuilds the same way, through the same code and the same
+checks, and no server turns `PUG_ROLLUP_30M_ENABLED` off. Its rebuild used to
+need that, with `--truncate`, which stays as the fallback. Three things differ
+in size, not in kind:
 
 - Its table can approach `events` in size when buckets hold many dimension
   combinations. Step 1 measures the stored table rather than assuming a size,
@@ -588,8 +585,8 @@ MAX, where raw reads 0.
   Asia/Kathmandu trends, a window with no whole bucket, the setting off, and the
   view missing.
 - **Build.** The shared build tests run for both tables.
-- **Swap.** Through `rebuild-rollup`'s code, in a test database, for this
-  rollup, and for the event rollup with the second pull request:
+- **Swap.** Through `rebuild-rollup`'s code, in a test database, for both
+  rollups:
   - a rebuild whose code changes a column is refused until `<t>` has the code's
     columns; after an `ADD COLUMN` it fills the new column for every month;
   - what a view does when its query gains a column its target lacks, pinned so
@@ -603,8 +600,8 @@ MAX, where raw reads 0.
   - an Ordinary database (`allow_deprecated_database_ordinary`) is refused, and
     so are a first build still unfinished and a disk without room for a copy,
     each naming `--truncate`;
-  - for the event rollup, with the second pull request, the swapped table's
-    `uniqMerge(uniq_state)` and `sum(cnt)` per key equal a fresh build's;
+  - for the event rollup, the swapped table's `uniqMerge(uniq_state)` and
+    `sum(cnt)` per key equal a fresh build's;
   - `--truncate` still rebuilds either rollup in place;
   - a held lock refuses both a rebuild and a build, and every stop releases it,
     a cancellation included;
@@ -652,9 +649,8 @@ format doesn't change its cost.
 The view runs on every install, setting on or off, so each insert into `events`
 also writes this table (section 4).
 
-The second pull request's swap of the event rollup changes only
-`rebuild-rollup`: no deploy runs it, and nothing about the event rollup changes
-until an operator does.
+The event rollup's swap changes only `rebuild-rollup`: no deploy runs it, and
+nothing about the event rollup changes until an operator does.
 
 **Delivery.** Two stacked pull requests. The first, against main, holds the
 shared swap code and everything in this document about the numeric rollup:
@@ -685,9 +681,8 @@ a pointer here and its rebuild text, which no longer turns the setting off.
 4. Event rows, so that buckets and kinds without the property match raw.
 5. No new setting: the table rides `PUG_ROLLUP_30M_ENABLED`, with its own startup
    check. A rebuild swaps a copy in and never turns the setting off (section 6).
-6. The event rollup's rebuild moves to the same swap, in the second pull
-   request; `--truncate` stays as the in-place fallback for both rollups
-   (section 6).
+6. The event rollup's rebuild moves to the same swap; `--truncate` stays as the
+   in-place fallback for both rollups (section 6).
 7. No cap on property names (section 4).
 8. No `cookieless` key; routing checks the rule instead.
 

@@ -202,15 +202,17 @@ install, self-hosted ones included (decision 4). It is a Go migration
 (`schema/clickhouse/migrations/019_event_rollup_30m_build.go`), because the
 cutover comes from ClickHouse's clock when it runs, which a SQL file can't name
 ahead of time. The steps are `rollup30m.Events.Build`
-(`internal/core/insights/rollup30m`), which `pug clickhouse rebuild-rollup`
-also runs on demand:
+(`internal/core/insights/rollup30m`), which `pug clickhouse rebuild-rollup
+--truncate` also runs on demand. A plain rebuild runs steps 3 and 4 into a copy
+and swaps it in (section 8):
 
 1. It takes the rollup's lock, `dashboard_event_rollup_30m_build_lock`, and
    refuses while another build or rebuild holds it ([numeric-rollup.md](numeric-rollup.md),
-   section 3). Unless given `--truncate`, it refuses a table that holds rows or
-   has either MV (`ErrInUse`), because a server reading the table would serve
-   partial numbers while it runs. It then drops both MVs and truncates the
-   table, so a failed build is redone by running it again.
+   section 3). It then drops both MVs and any copy a stopped rebuild left, and
+   truncates the table, so a failed build is redone by running it again. A
+   server reading the table meanwhile would serve partial numbers, so it runs
+   only where none does: migration 019 runs it over a rollup with no finished
+   MV, and `--truncate` with the setting off on every server.
 2. If `events` is empty, there is nothing to backfill. It creates the MV with no
    cutover. The MV misses only an insert that picked its views before it
    existed, and `system.processes` lists such an insert until it has committed:
@@ -408,16 +410,16 @@ All in `internal/core/insights`:
   non-UTC server, and the profile heatmap's days are UTC dates there.
 - **Build.** On the non-UTC server, rows inserted on both sides of a cutover,
   including a late event whose `occur_time` is before the cutover but whose
-  `insert_time` is after it, are counted exactly once, and a rerun without
-  `--truncate` is refused. With no stand-in for the wait, the cutover and the
-  wait follow ClickHouse's clock. An empty `events` table gets an MV with no
-  cutover and no wait, unless an insert or an async insert's flush is under way,
-  which a cutover's backfill then counts, or `system.processes` can't be read. A
-  build cut off part way leaves the rollup unbuilt, and the next build starts it
-  over. An event in a month's last millisecond, in a part of its own, is
-  backfilled. An insert stamps its rows when it picks its views: at its start,
-  or at an async insert's flush. A build whose MV appears only after its cutover
-  tries a new one, and gives up after three.
+  `insert_time` is after it, are counted exactly once, a rebuild swaps a fresh
+  copy in, and a build rebuilds it in place. With no stand-in for the wait, the
+  cutover and the wait follow ClickHouse's clock. An empty `events` table gets
+  an MV with no cutover and no wait, unless an insert or an async insert's flush
+  is under way, which a cutover's backfill then counts, or `system.processes`
+  can't be read. A build cut off part way leaves the rollup unbuilt, and the
+  next build starts it over. An event in a month's last millisecond, in a part
+  of its own, is backfilled. An insert stamps its rows when it picks its views:
+  at its start, or at an async insert's flush. A build whose MV appears only
+  after its cutover tries a new one, and gives up after three.
 - **Migration 019.** It keeps a rollup that is already built and starts over an
   unfinished one, and its down empties the table. The harness migrates every
   test database through it, over an empty `events` table, so every event a test
@@ -460,9 +462,11 @@ Before step 1:
   release before keeps running meanwhile: it reads neither the table nor the
   MV, and its inserts feed the MV like any others.
 
-A rebuild on demand, `pug clickhouse rebuild-rollup --truncate`, starts by
-dropping the MV and emptying the table, and a server checks for the MV only at
-start. So:
+A rebuild on demand, `pug clickhouse rebuild-rollup`, swaps a fresh copy in
+with the setting on, through the numeric rollup's code and checks
+([numeric-rollup.md](numeric-rollup.md), section 6). `--truncate` rebuilds in
+place instead, for a database the swap refuses: it starts by dropping the MV and
+emptying the table, and a server checks for the MV only at start. So:
 1. turn `PUG_ROLLUP_30M_ENABLED` off on every server, or they serve partial
    numbers until the rebuild ends;
 2. run the rebuild, which the rollup's lock refuses while another build or
