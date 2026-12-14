@@ -914,9 +914,12 @@ func (s *Service) hardDeletePostgres(ctx context.Context, projectID, profileID s
 // a stable per-person token and a candidate id can be tested for membership by
 // merging it in and comparing cardinality. Reaching that needs direct ClickHouse
 // access, no API exposes raw state or arbitrary SQL, so it is defence-in-depth,
-// not an exposed surface. dashboard_numeric_rollup_30m is not touched either,
-// and holds no per-person token at all: a row is the count, sum, minimum and
-// maximum of one property's values over a kind's events in 30 minutes. The
+// not an exposed surface. dashboard_numeric_rollup_30m is not touched either:
+// its key holds no person and it keeps no distinct_id-derived state, but its
+// values are exact. value_min and value_max keep the extremes an erased
+// person's events set, and a bucket holding one event keeps that event's value
+// as its sum, minimum and maximum, under the property's name; a rebuild of the
+// rollup drops them (docs/architecture/numeric-rollup.md, section 7). The
 // per-distinct_id rollup is an insert-triggered MV, so deleting from events
 // does not propagate; it must be deleted explicitly here. Each IN-list mutation
 // is batched (S1) so a huge fan-out can't blow max_query_size, and every CH

@@ -500,7 +500,10 @@ redelivered copies, and erasure has removed people. So after a rebuild, past
 TOTAL and PER_USER_AVG tiles can drop slightly toward raw, and erased people
 leave `uniq_state`. That is within the duplicate caveat, and expected when
 comparing a tile before and after a rebuild. A rebuild of this table moves past
-SUM and AVG toward raw the same way.
+tiles toward raw the same way: SUM and AVG lose redelivered copies, and all four
+metrics lose an erased person's values, which the table keeps until then. A
+bucket whose only value was an erased person's reads that value as its MIN and
+MAX, where raw reads 0.
 
 ## 7. Deletion
 
@@ -510,8 +513,12 @@ SUM and AVG toward raw the same way.
   month, a bucket boundary.
 - **Erasure.** Nothing. The key holds no person and, unlike the event rollup's
   `uniq_state`, no per-person token: a row is the count, sum, minimum and maximum
-  of one property's values over a kind's events in 30 minutes.
-  `profiles/erasure.go`'s note names the table.
+  of one property's values over a kind's events in 30 minutes. The values are
+  exact, though, and erasure leaves them: `value_min` and `value_max` keep the
+  extremes an erased person's events set, and a bucket holding one event keeps
+  that event's value as its sum, minimum and maximum, under the property's name.
+  A rebuild drops them (section 6). `profiles/erasure.go`'s note names the
+  table.
 - `internal/lint`'s `tenantTables` names it, so every read must filter on
   `project_id`.
 - **During a rebuild.** Purge and retention delete from the live table, not from
