@@ -98,9 +98,20 @@ type fakeAPI struct {
 	profiles  map[string]*profilesv1.Profile
 	challenge bool
 	deny      bool // refuse every read as unauthenticated
+	// deletions scripts GetDeletionRequest: each request id's statuses, one a read, the last
+	// repeating. A FAILED answer gives the error "no identifiers". A request id the script lacks
+	// reads COMPLETED, unless unknownRequests, which answers it not found.
+	deletions       map[string][]profilesv1.ComplianceRequestStatus
+	unknownRequests bool
+	unavailable     int            // GetDeletionRequest reads that fail as unavailable before any is answered
+	deletionCode    connect.Code   // when set, every GetDeletionRequest read fails with it
+	breakAfter      int            // when set, every GetDeletionRequest read after this many fails as unavailable
+	stall           map[string]int // GetDeletionRequest reads of a request id that hang until the caller gives up, before it is answered
 
 	explorerReads []*activityv1.GetEventExplorerRequest
 	profileReads  []*profilesv1.GetByExternalIdRequest
+	deletionReads []string // each GetDeletionRequest's request id
+	log           []string // every read in order, as its procedure and what it named
 	keys          []string // each read's x-api-key
 }
 
@@ -134,6 +145,7 @@ func (a activity) GetEventExplorer(_ context.Context, req *connect.Request[activ
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.explorerReads = append(f.explorerReads, req.Msg)
+	f.log = append(f.log, "GetEventExplorer")
 	f.keys = append(f.keys, req.Header().Get("X-Api-Key"))
 	if f.deny {
 		return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("invalid API key"))
@@ -168,6 +180,7 @@ func (p profiles) GetByExternalId(_ context.Context, req *connect.Request[profil
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.profileReads = append(f.profileReads, req.Msg)
+	f.log = append(f.log, "GetByExternalId "+req.Msg.GetExternalId())
 	f.keys = append(f.keys, req.Header().Get("X-Api-Key"))
 	if f.deny {
 		return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("invalid API key"))
@@ -179,12 +192,64 @@ func (p profiles) GetByExternalId(_ context.Context, req *connect.Request[profil
 	return connect.NewResponse(profilesv1.GetByExternalIdResponse_builder{Profile: pr}.Build()), nil
 }
 
+func (p profiles) GetDeletionRequest(ctx context.Context, req *connect.Request[profilesv1.GetDeletionRequestRequest]) (*connect.Response[profilesv1.GetDeletionRequestResponse], error) {
+	f := p.f
+	f.mu.Lock()
+	id := req.Msg.GetRequestId()
+	n := 0 // reads of id before this one
+	for _, r := range f.deletionReads {
+		if r == id {
+			n++
+		}
+	}
+	f.deletionReads = append(f.deletionReads, id)
+	f.log = append(f.log, "GetDeletionRequest "+id)
+	f.keys = append(f.keys, req.Header().Get("X-Api-Key"))
+	if f.stall[id] > 0 {
+		f.stall[id]--
+		f.mu.Unlock()
+		select {
+		case <-ctx.Done():
+		case <-time.After(10 * time.Second):
+		}
+		return nil, connect.NewError(connect.CodeDeadlineExceeded, errors.New("stalled"))
+	}
+	defer f.mu.Unlock()
+	if f.breakAfter > 0 && len(f.deletionReads) > f.breakAfter {
+		return nil, connect.NewError(connect.CodeUnavailable, errors.New("upstream connect error"))
+	}
+	if f.deny {
+		return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("invalid API key"))
+	}
+	if f.unavailable > 0 {
+		f.unavailable--
+		return nil, connect.NewError(connect.CodeUnavailable, errors.New("upstream connect error"))
+	}
+	if f.deletionCode != 0 {
+		return nil, connect.NewError(f.deletionCode, errors.New("refused"))
+	}
+	script, ok := f.deletions[id]
+	if !ok {
+		if f.unknownRequests {
+			return nil, connect.NewError(connect.CodeNotFound, errors.New("deletion request not found"))
+		}
+		script = []profilesv1.ComplianceRequestStatus{profilesv1.ComplianceRequestStatus_COMPLIANCE_REQUEST_STATUS_COMPLETED}
+	}
+	status := script[min(n, len(script)-1)]
+	resp := profilesv1.GetDeletionRequestResponse_builder{RequestId: proto.String(id), Status: status.Enum()}
+	if status == profilesv1.ComplianceRequestStatus_COMPLIANCE_REQUEST_STATUS_FAILED {
+		resp.Error = proto.String("no identifiers")
+	}
+	return connect.NewResponse(resp.Build()), nil
+}
+
 // check is one verify run: a capture of exchanges read back from api.
 type check struct {
 	exchanges []capture.Exchange
 	api       *fakeAPI
 	mode      string          // release when empty
 	timeout   time.Duration   // 2s when zero
+	erasures  time.Duration   // how long it waits for the erasures; 2s when zero
 	ctx       context.Context // the test's when nil
 	opts      func(*verify.Options)
 	extra     map[string][]byte // files written beside capture.json
@@ -231,7 +296,8 @@ func (c check) runErr(t *testing.T) (verify.Report, string, error) {
 	srv := httptest.NewServer(api.handler())
 	t.Cleanup(srv.Close)
 	opt := verify.Options{Dir: dir, Descriptors: descriptors, ReadURL: srv.URL,
-		Mode: cmp.Or(c.mode, "release"), Keys: keys, Timeout: cmp.Or(c.timeout, 2*time.Second), HTTPClient: srv.Client()}
+		Mode: cmp.Or(c.mode, "release"), Keys: keys, Timeout: cmp.Or(c.timeout, 2*time.Second),
+		ErasureTimeout: cmp.Or(c.erasures, 2*time.Second), HTTPClient: srv.Client()}
 	if c.opts != nil {
 		c.opts(&opt)
 	}
@@ -459,12 +525,145 @@ func TestVerifyPollsUntilVisible(t *testing.T) {
 	})
 }
 
-func TestVerifyErasedProfile(t *testing.T) {
-	exchanges := []capture.Exchange{
+// erasing is a run that erases the profile it identified, and with it the event its anonymous ID
+// sent: exchange 2 asks, and its answer names request r1.
+func erasing() []capture.Exchange {
+	return []capture.Exchange{
 		post(batchCreate, `{"events":[{"eventId":"`+id1+`","kind":"page_view","distinctId":"anon-7","occurTime":"2026-12-08T10:00:00Z"}]}`, `{"accepted":1}`),
 		post(batchIdentify, `{"identifies":[{"externalId":"run-erase","anonymousId":"anon-7","traits":{"plan":"pro"}}]}`, `{"accepted":1}`),
 		post(deleteDataSubject, `{"externalId":"run-erase"}`, `{"requestId":"r1","status":"COMPLIANCE_REQUEST_STATUS_PENDING"}`),
 	}
+}
+
+const (
+	pending    = profilesv1.ComplianceRequestStatus_COMPLIANCE_REQUEST_STATUS_PENDING
+	processing = profilesv1.ComplianceRequestStatus_COMPLIANCE_REQUEST_STATUS_PROCESSING
+	completed  = profilesv1.ComplianceRequestStatus_COMPLIANCE_REQUEST_STATUS_COMPLETED
+	failed     = profilesv1.ComplianceRequestStatus_COMPLIANCE_REQUEST_STATUS_FAILED
+)
+
+// count is how many times s holds v.
+func count(s []string, v string) int {
+	n := 0
+	for _, x := range s {
+		if x == v {
+			n++
+		}
+	}
+	return n
+}
+
+// An erasure runs after its answer, and until it completes the profile's events still read back,
+// so verify reads nothing back until every erasure the run asked for has completed. A check
+// script erases twice, so the wait mustn't end at the first.
+func TestVerifyWaitsForErasure(t *testing.T) {
+	exchanges := append(erasing(),
+		post(deleteDataSubject, `{"externalId":"run-erase-2"}`, `{"requestId":"r2","status":"COMPLIANCE_REQUEST_STATUS_PENDING"}`))
+	api := &fakeAPI{deletions: map[string][]profilesv1.ComplianceRequestStatus{
+		"r1": {pending, processing, completed},
+		"r2": {pending, pending, pending, pending, completed},
+	}}
+	rep, _ := check{exchanges: exchanges, api: api}.run(t)
+	wantPassed(t, rep)
+	log := readLog(api)
+	if r1, r2 := count(log, "GetDeletionRequest r1"), count(log, "GetDeletionRequest r2"); r1 != 3 || r2 != 5 {
+		t.Errorf("read r1 %d times and r2 %d times, want 3 and 5, each until it completed", r1, r2)
+	}
+	last := -1 // the read that found the last erasure completed
+	for i, read := range log {
+		if strings.HasPrefix(read, "GetDeletionRequest ") {
+			last = i
+		}
+	}
+	for i, read := range log[:last+1] {
+		if !strings.HasPrefix(read, "GetDeletionRequest ") {
+			t.Errorf("read %d, %q, came before the erasures completed; reads: %q", i, read, log)
+		}
+	}
+	if !slices.Contains(log, "GetByExternalId run-erase") {
+		t.Errorf("never read the erased profile back; reads: %q", log)
+	}
+}
+
+func TestVerifyErasureFailed(t *testing.T) {
+	api := &fakeAPI{deletions: map[string][]profilesv1.ComplianceRequestStatus{"r1": {failed}}}
+	rep, _ := check{exchanges: erasing(), api: api}.run(t)
+	wantProblem(t, rep, `erasure request "r1" (exchange 2)`, "FAILED", "no identifiers")
+	// A failed erasure won't complete, so it isn't read again.
+	if n := count(readLog(api), "GetDeletionRequest r1"); n != 1 {
+		t.Errorf("read r1 %d times, want 1", n)
+	}
+}
+
+func TestVerifyErasureTimesOut(t *testing.T) {
+	api := &fakeAPI{deletions: map[string][]profilesv1.ComplianceRequestStatus{"r1": {pending, processing}}}
+	rep, _ := check{exchanges: erasing(), api: api, erasures: 300 * time.Millisecond}.run(t)
+	wantProblem(t, rep, `erasure request "r1" (exchange 2)`, "still PROCESSING after 300ms")
+}
+
+func TestVerifyErasureNotFound(t *testing.T) {
+	api := &fakeAPI{unknownRequests: true}
+	rep, _ := check{exchanges: erasing(), api: api}.run(t)
+	wantProblem(t, rep, `erasure request "r1" (exchange 2): not found`)
+	// Hosted doesn't forget a request, so asking again can't find it.
+	if n := count(readLog(api), "GetDeletionRequest r1"); n != 1 {
+		t.Errorf("read r1 %d times, want 1", n)
+	}
+}
+
+// An answer that asking again can't change is reported at once, not at the timeout: a bad key
+// would otherwise cost every run the whole wait.
+func TestVerifyErasureRefused(t *testing.T) {
+	for _, code := range []connect.Code{connect.CodeUnauthenticated, connect.CodePermissionDenied, connect.CodeInvalidArgument} {
+		t.Run(code.String(), func(t *testing.T) {
+			api := &fakeAPI{deletionCode: code}
+			rep, _ := check{exchanges: erasing(), api: api}.run(t)
+			wantProblem(t, rep, `erasure request "r1" (exchange 2): `+code.String()+": refused")
+			if n := count(readLog(api), "GetDeletionRequest r1"); n != 1 {
+				t.Errorf("read r1 %d times, want 1", n)
+			}
+		})
+	}
+}
+
+// A read that fails is tried again until the timeout, since hosted can be unavailable for a moment
+// during a wait of minutes.
+func TestVerifyErasureReadFails(t *testing.T) {
+	t.Run("for a while", func(t *testing.T) {
+		api := &fakeAPI{unavailable: 2}
+		rep, _ := check{exchanges: erasing(), api: api}.run(t)
+		wantPassed(t, rep)
+		if n := count(readLog(api), "GetDeletionRequest r1"); n != 3 {
+			t.Errorf("read r1 %d times, want 3", n)
+		}
+	})
+	t.Run("until the timeout", func(t *testing.T) {
+		rep, _ := check{exchanges: erasing(), api: &fakeAPI{unavailable: 1000}, erasures: 300 * time.Millisecond}.run(t)
+		wantProblem(t, rep, `erasure request "r1" (exchange 2): unread after 300ms`, "upstream connect error")
+	})
+	// A status read before the failures isn't the news: the erasure may have completed since.
+	t.Run("after a status", func(t *testing.T) {
+		api := &fakeAPI{deletions: map[string][]profilesv1.ComplianceRequestStatus{"r1": {pending}}, breakAfter: 1}
+		rep, _ := check{exchanges: erasing(), api: api, erasures: 300 * time.Millisecond}.run(t)
+		wantProblem(t, rep, `erasure request "r1" (exchange 2): unread after 300ms`, "upstream connect error", "(it last read PENDING)")
+	})
+}
+
+// A read that stalls ends at its own deadline, and the wait goes on to read the other erasures and
+// to read it again.
+func TestVerifyErasureReadStalls(t *testing.T) {
+	exchanges := append(erasing(),
+		post(deleteDataSubject, `{"externalId":"run-erase-2"}`, `{"requestId":"r2","status":"COMPLIANCE_REQUEST_STATUS_PENDING"}`))
+	api := &fakeAPI{stall: map[string]int{"r1": 1}}
+	rep, _ := check{exchanges: exchanges, api: api}.run(t)
+	wantPassed(t, rep)
+	if r1, r2 := count(readLog(api), "GetDeletionRequest r1"), count(readLog(api), "GetDeletionRequest r2"); r1 != 2 || r2 != 1 {
+		t.Errorf("read r1 %d times and r2 %d times, want 2 and 1", r1, r2)
+	}
+}
+
+func TestVerifyErasedProfile(t *testing.T) {
+	exchanges := erasing()
 	t.Run("not found", func(t *testing.T) {
 		rep, _ := check{exchanges: exchanges}.run(t)
 		wantPassed(t, rep)
@@ -493,10 +692,15 @@ func TestVerifyMainRunMustNotErase(t *testing.T) {
 		rep, _ := check{exchanges: []capture.Exchange{sent(""), refused}, api: api(), mode: "main"}.run(t)
 		wantProblem(t, rep, "a main run asked to erase", "exchange 1;")
 	})
-	// A proxy started for a release run lets it through, and the check still catches it.
+	// A proxy started for a release run lets it through, and the check still catches it. It doesn't
+	// wait for the erasure, which could take the whole erasure timeout of a run already failed.
 	t.Run("let through", func(t *testing.T) {
-		rep, _ := check{exchanges: []capture.Exchange{sent(""), erased}, api: api(), mode: "main"}.run(t)
+		a := api()
+		rep, _ := check{exchanges: []capture.Exchange{sent(""), erased}, api: a, mode: "main"}.run(t)
 		wantProblem(t, rep, "a main run asked to erase", "exchange 1;")
+		if n := count(readLog(a), "GetDeletionRequest r1"); n != 0 {
+			t.Errorf("read r1 %d times, want none", n)
+		}
 	})
 	t.Run("backfill", func(t *testing.T) {
 		rep, _ := check{exchanges: []capture.Exchange{sent(""), erased}, api: api(), mode: "backfill"}.run(t)
@@ -560,6 +764,23 @@ func TestVerifyNamesCloudflareChallenge(t *testing.T) {
 		rep, _ := check{exchanges: []capture.Exchange{sent("")}, api: &fakeAPI{challenge: true}, timeout: 10 * time.Second}.run(t)
 		wantProblem(t, rep, "Cloudflare challenged the runner")
 		// Waiting can't get past a challenge.
+		if took := time.Since(start); took > 5*time.Second {
+			t.Errorf("took %s to give up", took)
+		}
+	})
+	// The read-back would be challenged too, so the challenge is reported once.
+	t.Run("waiting for an erasure", func(t *testing.T) {
+		start := time.Now()
+		rep, _ := check{exchanges: erasing(), api: &fakeAPI{challenge: true}, timeout: 10 * time.Second, erasures: 10 * time.Second}.run(t)
+		var challenged []string
+		for _, p := range rep.Problems {
+			if strings.Contains(p, "Cloudflare challenged the runner") {
+				challenged = append(challenged, p)
+			}
+		}
+		if len(challenged) != 1 {
+			t.Errorf("%d problems name the challenge, want 1: %q", len(challenged), rep.Problems)
+		}
 		if took := time.Since(start); took > 5*time.Second {
 			t.Errorf("took %s to give up", took)
 		}
@@ -793,7 +1014,14 @@ func askedFirst(exchanges ...capture.Exchange) check {
 func reads(f *fakeAPI) int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return len(f.explorerReads) + len(f.profileReads)
+	return len(f.explorerReads) + len(f.profileReads) + len(f.deletionReads)
+}
+
+// readLog is every read the read API received, in order.
+func readLog(f *fakeAPI) []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.log)
 }
 
 func loadCapture(t *testing.T, dir string) *capture.Capture {
