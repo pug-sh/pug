@@ -16,6 +16,14 @@ func Rollup30mServes(req *insightsv1.QueryRequest, now time.Time) bool {
 	return err == nil && used && strings.Contains(sql, "FROM "+rollup30mTable)
 }
 
+// NumericRollup30mServes reports whether ExecuteQuery, with both 30-minute
+// rollups on, serves req from the numeric one, through the router ExecuteQuery
+// runs.
+func NumericRollup30mServes(req *insightsv1.QueryRequest, now time.Time) bool {
+	sql, used, err := route(normalizeInclusiveEnd(req), now, use30mRollup|useNumericRollup)
+	return err == nil && used && strings.Contains(sql, "FROM "+numericRollupTable)
+}
+
 // route runs req through its insight type's router, as ExecuteQuery does, and
 // returns the SQL it built and whether a rollup serves it.
 func route(req *insightsv1.QueryRequest, now time.Time, choice rollupChoice) (string, bool, error) {

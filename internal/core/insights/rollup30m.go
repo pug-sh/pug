@@ -33,21 +33,38 @@ func RollupBuilt(ctx context.Context, conn driver.Conn, r *rollup30m.Rollup) (bo
 // rollup30mGrain is the 30-minute table's bucket width.
 const rollup30mGrain = 30 * time.Minute
 
-// rollupChoice says which event rollup may serve a query: PUG_ROLLUP_30M_ENABLED.
-type rollupChoice bool
+// rollupChoice says which rollups may serve a query, one bit each, which the
+// server sets from PUG_ROLLUP_30M_ENABLED and the views it found built.
+type rollupChoice uint8
 
 const (
-	// useDailyRollup is today's routing: the daily table serves "" and "UTC"
-	// trends and segmentation, and top K in any zone, over UTC-midnight windows.
-	useDailyRollup rollupChoice = false
-	// use30mRollup lets only the 30-minute table serve, in any zone it can.
-	use30mRollup rollupChoice = true
+	// useDailyRollup, no bit set, is today's routing: the daily table serves ""
+	// and "UTC" trends and segmentation, and top K in any zone, over UTC-midnight
+	// windows.
+	useDailyRollup rollupChoice = 0
+	// use30mRollup lets only the 30-minute event rollup serve what an event
+	// rollup can, in any zone it can, and the daily table none of it.
+	use30mRollup rollupChoice = 1 << 0
+	// useNumericRollup lets the 30-minute numeric rollup serve SUM, AVG, MIN and
+	// MAX of a custom property, which no event rollup holds.
+	useNumericRollup rollupChoice = 1 << 1
 )
+
+// has reports whether c lets any of r serve.
+func (c rollupChoice) has(r rollupChoice) bool { return c&r != 0 }
+
+// with returns c with r's bits set when on, and cleared otherwise.
+func (c rollupChoice) with(r rollupChoice, on bool) rollupChoice {
+	if on {
+		return c | r
+	}
+	return c &^ r
+}
 
 // eventRollupFor returns the rollup serving a trends or segmentation request,
 // and false when it goes to raw events.
 func eventRollupFor(req *insightsv1.QueryRequest, now time.Time, choice rollupChoice) (rollupSource, bool) {
-	if choice == use30mRollup {
+	if choice.has(use30mRollup) {
 		split, ok := splitRollup30m(req.GetTimeRange(), now)
 		if !ok || !canUseEventRollup30m(req, now) {
 			return rollupSource{}, false
@@ -60,7 +77,14 @@ func eventRollupFor(req *insightsv1.QueryRequest, now time.Time, choice rollupCh
 }
 
 // canUseEventRollup30m reports whether the 30-minute table serves a trends or
-// segmentation request. Beyond the spec checks every rollup makes:
+// segmentation request: the spec checks every event rollup makes, and
+// rollup30mWindowServes.
+func canUseEventRollup30m(req *insightsv1.QueryRequest, now time.Time) bool {
+	return eventRollupSpec(req.GetSpec()) && rollup30mWindowServes(req, now)
+}
+
+// rollup30mWindowServes reports whether a 30-minute rollup serves a trends or
+// segmentation request's window, granularity and zone, whatever it measures:
 //   - the granularity is an hour or coarser;
 //   - the window holds a whole bucket (splitRollup30m); its partial buckets
 //     are read from events;
@@ -69,7 +93,7 @@ func eventRollupFor(req *insightsv1.QueryRequest, now time.Time, choice rollupCh
 //     hours and midnights is one. Asia/Kathmandu (+5:45) and Pacific/Chatham
 //     (+12:45) go raw, and so does America/St_Johns before 2011, which changed
 //     offset at 00:01 local.
-func canUseEventRollup30m(req *insightsv1.QueryRequest, now time.Time) bool {
+func rollup30mWindowServes(req *insightsv1.QueryRequest, now time.Time) bool {
 	// Minute buckets are finer than the table's.
 	//exhaustive:ignore
 	switch req.GetGranularity() {
@@ -78,9 +102,6 @@ func canUseEventRollup30m(req *insightsv1.QueryRequest, now time.Time) bool {
 		insightsv1.Granularity_GRANULARITY_WEEK,
 		insightsv1.Granularity_GRANULARITY_MONTH:
 	default:
-		return false
-	}
-	if !eventRollupSpec(req.GetSpec()) {
 		return false
 	}
 	if _, ok := splitRollup30m(req.GetTimeRange(), now); !ok {

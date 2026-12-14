@@ -219,10 +219,6 @@ func (s rollupSource) rows(req *insightsv1.QueryRequest, projectID, dimName, nam
 	if !ok {
 		return "", chq.Condition{}, nil, fmt.Errorf("rollup edges: %s is not a rollup dimension", dimName)
 	}
-	spans := make([]chq.Condition, len(s.edges))
-	for i, e := range s.edges {
-		spans[i] = chq.And(chq.Gte("occur_time", e.from), chq.Lt("occur_time", e.to))
-	}
 	body := chq.NewQuery().
 		Select(rollup30m.Columns).
 		From(s.table).
@@ -230,9 +226,18 @@ func (s rollupSource) rows(req *insightsv1.QueryRequest, projectID, dimName, nam
 	edges := chq.NewQuery().
 		Select(cols).
 		From("events").
-		Where(chq.Eq("project_id", projectID), chq.Or(spans...)).
+		Where(chq.Eq("project_id", projectID), edgeSpans(s.edges)).
 		GroupBy(rollup30m.Keys)
 	return name, chq.Condition{}, chq.UnionAll(body, edges), nil
+}
+
+// edgeSpans keeps the events of a window's partial buckets, edges.
+func edgeSpans(edges []timeSpan) chq.Condition {
+	spans := make([]chq.Condition, len(edges))
+	for i, e := range edges {
+		spans[i] = chq.And(chq.Gte("occur_time", e.from), chq.Lt("occur_time", e.to))
+	}
+	return chq.Or(spans...)
 }
 
 // dailyRollup reads dashboard_event_rollup_daily, whose day is the server's local
@@ -586,11 +591,12 @@ func buildSegmentationFromRollupSource(src rollupSource, req *insightsv1.QueryRe
 }
 
 // trendsQueryForExecution returns the rollup-backed trends query when the request
-// is rollup-eligible (structurally per canUseEventRollup and window-wise per
-// rollupWindowAligned), else the raw-events query. Keeps BuildTrendsQuery a pure raw
-// builder while routing transparently at execution time. The returned bool reports
-// whether the rollup builder was used, so the caller classifies a build failure
-// correctly without re-evaluating eligibility.
+// is rollup-eligible, else the raw-events query: an event rollup first
+// (eventRollupFor), then, with choice's bit for it, the numeric rollup
+// (numericRollupFor). Keeps BuildTrendsQuery a pure raw builder while routing
+// transparently at execution time. The returned bool reports whether a rollup
+// builder was used, so the caller classifies a build failure correctly without
+// re-evaluating eligibility.
 func trendsQueryForExecution(req *insightsv1.QueryRequest, projectID string, now time.Time, choice rollupChoice) (TrendsQuery, bool, error) {
 	if req.GetSpec().GetSession() != nil {
 		q, err := BuildSessionTrendsQuery(req, projectID)
@@ -599,6 +605,12 @@ func trendsQueryForExecution(req *insightsv1.QueryRequest, projectID string, now
 	if src, ok := eventRollupFor(req, now, choice); ok {
 		q, err := buildTrendsFromRollupSource(src, req, projectID)
 		return q, true, err
+	}
+	if choice.has(useNumericRollup) {
+		if split, ok := numericRollupFor(req, now); ok {
+			q, err := buildTrendsFromNumericRollup(split, req, projectID)
+			return q, true, err
+		}
 	}
 	q, err := BuildTrendsQuery(req, projectID)
 	return q, false, err
@@ -613,6 +625,12 @@ func segmentationQueryForExecution(req *insightsv1.QueryRequest, projectID strin
 	if src, ok := eventRollupFor(req, now, choice); ok {
 		q, err := buildSegmentationFromRollupSource(src, req, projectID)
 		return q, true, err
+	}
+	if choice.has(useNumericRollup) {
+		if split, ok := numericRollupFor(req, now); ok {
+			q, err := buildSegmentationFromNumericRollup(split, req, projectID)
+			return q, true, err
+		}
 	}
 	q, err := BuildSegmentationQuery(req, projectID)
 	return q, false, err
@@ -807,13 +825,13 @@ func topKQueryForExecution(req *insightsv1.QueryRequest, projectID string, now t
 		q, err := BuildTopKQuery(req, projectID)
 		return q, false, err
 	}
-	if choice == use30mRollup {
+	if choice.has(use30mRollup) {
 		if split, ok := splitRollup30m(req.GetTimeRange(), now); ok {
 			q, err := buildTopKFromRollupSource(rollup30mSource(split), req, projectID)
 			return q, true, err
 		}
 	}
-	if choice == useDailyRollup && rollupWindowAligned(req.GetTimeRange(), now) {
+	if !choice.has(use30mRollup) && rollupWindowAligned(req.GetTimeRange(), now) {
 		q, err := buildTopKFromRollup(req, projectID)
 		return q, true, err
 	}

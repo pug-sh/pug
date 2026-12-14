@@ -98,7 +98,7 @@ func recordQueryError(ctx context.Context, msg, projectID, sql string, argCount 
 // Executor runs pre-built ClickHouse queries and scans the results.
 type Executor struct {
 	ch driver.Conn
-	// rollup says which event rollup ExecuteQuery may serve from.
+	// rollup says which rollups ExecuteQuery may serve from.
 	rollup rollupChoice
 }
 
@@ -109,7 +109,14 @@ type ExecutorOption func(*Executor)
 // none from the daily one, when on. The server turns it on when
 // PUG_ROLLUP_30M_ENABLED is on and RollupBuilt finds the event rollup's view.
 func WithRollup30m(on bool) ExecutorOption {
-	return func(e *Executor) { e.rollup = rollupChoice(on) }
+	return func(e *Executor) { e.rollup = e.rollup.with(use30mRollup, on) }
+}
+
+// WithNumericRollup30m serves SUM, AVG, MIN and MAX of a custom property from
+// the 30-minute numeric rollup where it can, when on. The server turns it on when
+// PUG_ROLLUP_30M_ENABLED is on and RollupBuilt finds the numeric rollup's view.
+func WithNumericRollup30m(on bool) ExecutorOption {
+	return func(e *Executor) { e.rollup = e.rollup.with(useNumericRollup, on) }
 }
 
 // NewExecutor creates an Executor backed by the given ClickHouse connection.

@@ -1,11 +1,14 @@
 package insights
 
 import (
+	"strings"
 	"testing"
+	"time"
 
 	"google.golang.org/protobuf/proto"
 
 	chq "github.com/pug-sh/pug/internal/core/clickhouse"
+	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 )
 
@@ -66,5 +69,117 @@ func TestAggregationsReadNumbersThroughChq(t *testing.T) {
 				t.Errorf("top K partial = %s, want %s", parts.partials[0].expr, want)
 			}
 		})
+	}
+}
+
+// numericMetric is one event of a numeric spec: its kind, and agg of its
+// property prop.
+type numericMetric struct {
+	kind string
+	agg  insightsv1.AggregationType
+	prop string
+}
+
+// numericSpec returns a spec of insight's type over ms.
+func numericSpec(insight insightsv1.InsightType, ms ...numericMetric) *insightsv1.InsightQuerySpec {
+	spec := insightsv1.InsightQuerySpec_builder{InsightType: insight.Enum()}.Build()
+	for _, m := range ms {
+		spec.SetEvents(append(spec.GetEvents(), insightsv1.EventQuery_builder{
+			Event:               commonv1.EventFilter_builder{Kind: proto.String(m.kind)}.Build(),
+			Aggregation:         m.agg.Enum(),
+			AggregationProperty: proto.String(m.prop),
+		}.Build()))
+	}
+	return spec
+}
+
+// TestNumericRollupRouting pins which requests the numeric rollup serves once
+// both 30-minute rollups are on: SUM, AVG, MIN and MAX of a custom property over
+// kinds alone, in a window and zone the event rollup's checks admit. Every
+// other request reads what it read before.
+func TestNumericRollupRouting(t *testing.T) {
+	now := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
+	const (
+		trends       = insightsv1.InsightType_INSIGHT_TYPE_TRENDS
+		segmentation = insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION
+		sum          = insightsv1.AggregationType_AGGREGATION_TYPE_SUM
+		avg          = insightsv1.AggregationType_AGGREGATION_TYPE_AVG
+		maxOf        = insightsv1.AggregationType_AGGREGATION_TYPE_MAX
+		total        = insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL
+		day          = insightsv1.Granularity_GRANULARITY_DAY
+		hour         = insightsv1.Granularity_GRANULARITY_HOUR
+		minute       = insightsv1.Granularity_GRANULARITY_MINUTE
+	)
+	play := numericMetric{"play", sum, "dur"}
+	country := commonv1.PropertyFilter_builder{
+		Property: proto.String("$country"), Operator: commonv1.FilterOperator_FILTER_OPERATOR_EQUALS.Enum(), Value: proto.String("US"),
+	}.Build()
+	filtered := numericSpec(trends, play)
+	filtered.SetFilterGroups([]*insightsv1.FilterGroup{
+		insightsv1.FilterGroup_builder{Filters: []*commonv1.PropertyFilter{country}}.Build(),
+	})
+	eventFiltered := numericSpec(trends, play)
+	eventFiltered.GetEvents()[0].GetEvent().SetFilters([]*commonv1.PropertyFilter{country})
+	brokenDown := numericSpec(trends, play)
+	brokenDown.SetBreakdowns([]*insightsv1.Breakdown{insightsv1.Breakdown_builder{Property: proto.String("$country")}.Build()})
+
+	// IST midnight is 18:30 UTC, on the grid.
+	const from, to = "2026-12-01T18:30:00Z", "2026-12-09T12:00:00Z"
+	cases := []struct {
+		name  string
+		req   *insightsv1.QueryRequest
+		table string // "" means raw events
+		edges bool   // the table's window reads its partial buckets from events
+	}{
+		{"trends day", rollup30mReq(numericSpec(trends, play), "Asia/Kolkata", from, to, day), numericRollupTable, false},
+		{"trends hour", rollup30mReq(numericSpec(trends, play), "Asia/Kolkata", "2026-12-08T18:30:00Z", to, hour), numericRollupTable, false},
+		{"two events", rollup30mReq(numericSpec(trends, play, numericMetric{"view", maxOf, "load.time-ms"}), "Asia/Kolkata", from, to, day), numericRollupTable, false},
+		{"segmentation", rollup30mReq(numericSpec(segmentation, numericMetric{"play", avg, "dur"}), "Asia/Kolkata", from, to, day), numericRollupTable, false},
+		{"from off the grid", rollup30mReq(numericSpec(trends, play), "Asia/Kolkata", "2026-12-01T18:45:00Z", to, day), numericRollupTable, true},
+		{"$ property", rollup30mReq(numericSpec(trends, numericMetric{"play", sum, "$duration"}), "Asia/Kolkata", from, to, day), "", false},
+		{"filter group", rollup30mReq(filtered, "Asia/Kolkata", from, to, day), "", false},
+		{"event filter", rollup30mReq(eventFiltered, "Asia/Kolkata", from, to, day), "", false},
+		{"breakdown", rollup30mReq(brokenDown, "Asia/Kolkata", from, to, day), "", false},
+		{"minute", rollup30mReq(numericSpec(trends, play), "Asia/Kolkata", "2026-12-09T09:30:00Z", to, minute), "", false},
+		// Neither table holds both metrics.
+		{"sum with total", rollup30mReq(numericSpec(trends, play, numericMetric{"view", total, ""}), "Asia/Kolkata", from, to, day), "", false},
+		// Kathmandu's +5:45 puts its midnights off the grid.
+		{"kathmandu", rollup30mReq(numericSpec(trends, play), "Asia/Kathmandu", "2026-12-01T18:15:00Z", to, day), "", false},
+		{"no whole bucket", rollup30mReq(numericSpec(trends, play), "Asia/Kolkata", "2026-12-05T10:05:00Z", "2026-12-05T10:55:00Z", hour), "", false},
+		// The event rollup still serves its own metrics.
+		{"total", rollup30mReq(rollupTrendsSpec(total, "page_view", ""), "Asia/Kolkata", from, to, day), rollup30mTable, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			sql, used := routedSQL(t, c.req, now, use30mRollup|useNumericRollup)
+			if used != (c.table != "") {
+				t.Fatalf("usedRollup = %v, want %v; SQL:\n%s", used, c.table != "", sql)
+			}
+			for _, table := range []string{numericRollupTable, rollup30mTable, rollupTable} {
+				if table != c.table && strings.Contains(sql, table) {
+					t.Errorf("reads %s, want only %q; SQL:\n%s", table, c.table, sql)
+				}
+			}
+			if c.table == "" {
+				return
+			}
+			if !strings.Contains(sql, "FROM "+c.table) {
+				t.Errorf("want %s; SQL:\n%s", c.table, sql)
+			}
+			if got := strings.Contains(sql, "FROM events"); got != c.edges {
+				t.Errorf("reads events = %v, want %v; SQL:\n%s", got, c.edges, sql)
+			}
+			// Each read of the numeric table comes with its two edge reads, the
+			// event rows' and the property's, so no read bypasses them.
+			if tables, events := strings.Count(sql, "FROM "+c.table), strings.Count(sql, "FROM events"); c.edges && events != 2*tables {
+				t.Errorf("%d reads of %s, %d of events; SQL:\n%s", tables, c.table, events, sql)
+			}
+		})
+	}
+
+	// Off, the event rollup alone serves no SUM.
+	req := rollup30mReq(numericSpec(trends, play), "Asia/Kolkata", from, to, day)
+	if sql, used := routedSQL(t, req, now, use30mRollup); used || strings.Contains(sql, numericRollupTable) {
+		t.Errorf("numeric rollup off: usedRollup = %v, want raw; SQL:\n%s", used, sql)
 	}
 }

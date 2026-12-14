@@ -97,6 +97,34 @@ func flattenTrendsAt(series []*insightsv1.TrendSeries) map[string]float64 {
 	return out
 }
 
+// parityZones are the reporting zones the 30-minute rollups' parity tests run
+// in, each over nine local days: whole, half-hour and DST-shifting offsets, and
+// the two names of UTC.
+func parityZones(t *testing.T) []parityZone {
+	t.Helper()
+	zone := func(name, tz string, y int, m time.Month, d, days int) parityZone {
+		loc, err := time.LoadLocation(tz)
+		if tz == "" {
+			loc, err = time.UTC, nil
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		from := time.Date(y, m, d, 0, 0, 0, 0, loc)
+		return parityZone{name: name, tz: tz, loc: loc, from: from, to: from.AddDate(0, 0, days)}
+	}
+	return []parityZone{
+		zone("kolkata", "Asia/Kolkata", 2026, 11, 26, 9),
+		zone("helsinki", "Europe/Helsinki", 2026, 11, 26, 9),
+		zone("ny_spring", "America/New_York", 2026, 3, 4, 9),
+		zone("ny_fall", "America/New_York", 2026, 10, 28, 9),
+		// Lord Howe moves between +11 and +10:30 on 2026-04-05.
+		zone("lord_howe", "Australia/Lord_Howe", 2026, 4, 1, 9),
+		zone("etc_utc", "Etc/UTC", 2026, 11, 26, 9),
+		zone("empty", "", 2026, 11, 26, 9),
+	}
+}
+
 // TestIntegration_Rollup30mMatchesRaw runs every query shape the 30-minute
 // rollup serves against raw events, on a server whose zone isn't UTC, in zones
 // with whole, half-hour and DST-shifting offsets. Each case first checks that
@@ -111,28 +139,7 @@ func TestIntegration_Rollup30mMatchesRaw(t *testing.T) {
 	ctx := context.Background()
 	executor := insights.NewExecutor(ch.Conn, insights.WithRollup30m(true))
 	now := time.Now()
-
-	zone := func(name, tz string, y int, m time.Month, d, days int) parityZone {
-		loc, err := time.LoadLocation(tz)
-		if tz == "" {
-			loc, err = time.UTC, nil
-		}
-		if err != nil {
-			t.Fatal(err)
-		}
-		from := time.Date(y, m, d, 0, 0, 0, 0, loc)
-		return parityZone{name: name, tz: tz, loc: loc, from: from, to: from.AddDate(0, 0, days)}
-	}
-	zones := []parityZone{
-		zone("kolkata", "Asia/Kolkata", 2026, 11, 26, 9),
-		zone("helsinki", "Europe/Helsinki", 2026, 11, 26, 9),
-		zone("ny_spring", "America/New_York", 2026, 3, 4, 9),
-		zone("ny_fall", "America/New_York", 2026, 10, 28, 9),
-		// Lord Howe moves between +11 and +10:30 on 2026-04-05.
-		zone("lord_howe", "Australia/Lord_Howe", 2026, 4, 1, 9),
-		zone("etc_utc", "Etc/UTC", 2026, 11, 26, 9),
-		zone("empty", "", 2026, 11, 26, 9),
-	}
+	zones := parityZones(t)
 
 	total := insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL
 	unique := insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS
