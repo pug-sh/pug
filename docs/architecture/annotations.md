@@ -252,7 +252,8 @@ Each pass takes six steps:
 The note's text is built from its details, for example: "Likely automated: 180 new visitors in 3
 minutes from one setup (Windows, Firefox 140, 1366x768), none with a referrer, about 2 pages
 each, on example.com". The details also carry the baselines, so the app can add "usually at most
-2 from this setup in a half hour".
+2 from this setup in a half hour". The setup fields a note stores leave out any NUL: a client can
+send its own `$browser` or `$os`, and Postgres stores no NUL in text or jsonb.
 
 Cost:
 - **Step 1** reads half an hour of web page views across all projects, about one 48th of a day's.
@@ -335,6 +336,7 @@ Integration tests on the shared containers:
   - a burst longer than 24 hours starts a second note;
   - a view that arrives late, stamped before a note's start, grows the note's span, which never
     shrinks;
+  - a NUL a client sent in a setup field is left out of the note;
   - with the switch off, nothing is written.
 
 ## Coordination

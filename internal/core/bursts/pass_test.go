@@ -2,6 +2,7 @@ package bursts
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -354,6 +355,24 @@ func TestLateEarlierViewsGrowTheSpan(t *testing.T) {
 	}
 	if want := noteText(got[0].details, got[0].end.Sub(got[0].start)); got[0].text != want {
 		t.Errorf("text = %q, want %q, its span's", got[0].text, want)
+	}
+}
+
+// A setup's fields come from its visitors' events, where a client can send its
+// own $browser or $os, NUL included. Postgres stores no NUL in text or jsonb,
+// so the note leaves it out.
+func TestNULInASetupFieldIsLeftOut(t *testing.T) {
+	f := newPassFixture(t)
+	s := setupA
+	s.Browser, s.OS = "Fire\x00fox", "Win\x00dows"
+	f.insert(t, spread(f.project, crowd("nul", 60), s, passNow.Add(-10*time.Minute), 3*time.Minute)...)
+
+	if res := f.pass(t, passNow); res.Noted != 1 {
+		t.Fatalf("pass = %+v, want Noted 1", res)
+	}
+	got := f.rows(t)
+	if len(got) != 1 || got[0].details.GetBrowser() != "Firefox" || got[0].details.GetOs() != "Windows" || strings.ContainsRune(got[0].text, 0) {
+		t.Fatalf("rows = %+v, want one note naming Firefox on Windows, with no NUL in its text", got)
 	}
 }
 

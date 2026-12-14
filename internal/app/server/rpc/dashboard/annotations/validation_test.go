@@ -39,6 +39,7 @@ func TestRequestValidation(t *testing.T) {
 		{"list bad token", annotationsv1.ListRequest_builder{StartTime: ts, EndTime: later, PageToken: proto.String("x")}.Build(), false},
 		{"update", annotationsv1.UpdateRequest_builder{Id: proto.String(id), Text: proto.String("x"), StartTime: ts}.Build(), true},
 		{"update bad id", annotationsv1.UpdateRequest_builder{Id: proto.String("bad"), Text: proto.String("x"), StartTime: ts}.Build(), false},
+		{"update with NUL", annotationsv1.UpdateRequest_builder{Id: proto.String(id), Text: proto.String("a\x00b"), StartTime: ts}.Build(), false},
 		{"delete empty", &annotationsv1.DeleteRequest{}, false},
 	}
 	for _, tc := range cases {

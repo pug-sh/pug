@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"strings"
 	"time"
 
 	"google.golang.org/protobuf/proto"
@@ -274,8 +275,11 @@ func details(s Setup, nv newVisitors, peak, median int64) *annotationsv1.BurstDe
 	}.Build()
 }
 
-// reported leaves out a field the visitors didn't report.
+// reported leaves out a field the visitors didn't report, and drops any NUL
+// from one they did: a client can send its own $browser or $os, and Postgres
+// stores no NUL in text or jsonb.
 func reported(v string) *string {
+	v = strings.ReplaceAll(v, "\x00", "")
 	if v == "" {
 		return nil
 	}
