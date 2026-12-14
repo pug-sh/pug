@@ -50,9 +50,7 @@ func ExecuteQuery(
 		return nil, &InvalidQueryError{Message: err.Error(), err: err}
 	}
 
-	if executor.rollup.has(use30mRollup | useNumericRollup) {
-		req = normalizeInclusiveEnd(req)
-	}
+	req = executor.rollup.queryWindow(req)
 
 	resp := &insightsv1.QueryResponse{}
 

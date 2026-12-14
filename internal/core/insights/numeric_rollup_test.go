@@ -211,3 +211,62 @@ func TestNumericRollupRouting(t *testing.T) {
 		t.Errorf("numeric rollup off: usedRollup = %v, want raw; SQL:\n%s", used, sql)
 	}
 }
+
+// TestNumericRollupAloneRouting pins routing with only the numeric rollup on,
+// as on a server whose event rollup view isn't built. The numeric rollup serves
+// its metrics, and every other request reads what it read with the setting off,
+// over the window as sent: a closed UTC preset's to of 23:59:59.999 stays off
+// midnight, so the daily table, whose day is the server's, serves none of it.
+func TestNumericRollupAloneRouting(t *testing.T) {
+	now := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
+	const (
+		trends = insightsv1.InsightType_INSIGHT_TYPE_TRENDS
+		sum    = insightsv1.AggregationType_AGGREGATION_TYPE_SUM
+		total  = insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL
+		day    = insightsv1.Granularity_GRANULARITY_DAY
+		byKind = insightsv1.TopKQuery_DIMENSION_EVENT_KIND
+		from   = "2026-12-01T00:00:00Z"
+		to     = "2026-12-07T23:59:59.999Z"
+	)
+	cases := []struct {
+		name    string
+		req     *insightsv1.QueryRequest
+		numeric bool // served by the numeric rollup, else as with the setting off
+	}{
+		{"sum", rollup30mReq(numericSpec(trends, numericMetric{"play", sum, "dur"}), "UTC", from, to, day), true},
+		{"top k sum by kind", rollup30mReq(numericTopKSpec(byKind, "", sum, "dur", nil), "UTC", from, to, day), true},
+		{"total", rollup30mReq(rollupTrendsSpec(total, "page_view", ""), "UTC", from, to, day), false},
+		{"top k total by kind", rollup30mReq(numericTopKSpec(byKind, "", total, "", nil), "UTC", from, to, day), false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			sql, used := routedSQL(t, useNumericRollup.queryWindow(c.req), now, useNumericRollup)
+			if c.numeric {
+				if !used || !strings.Contains(sql, "FROM "+numericRollupTable) {
+					t.Errorf("usedRollup = %v, want the numeric rollup; SQL:\n%s", used, sql)
+				}
+				return
+			}
+			off, offUsed := routedSQL(t, useDailyRollup.queryWindow(c.req), now, useDailyRollup)
+			if sql != off || used != offUsed {
+				t.Errorf("routes unlike the setting off:\n got (rollup %v) %s\nwant (rollup %v) %s", used, sql, offUsed, off)
+			}
+		})
+	}
+}
+
+// TestRollupChoiceWith pins setting and clearing one rollup's bit, as the
+// server does for each rollup from its start check.
+func TestRollupChoiceWith(t *testing.T) {
+	c := useDailyRollup.with(use30mRollup, true).with(useNumericRollup, true)
+	if !c.has(use30mRollup) || !c.has(useNumericRollup) {
+		t.Fatalf("both on = %b, want both bits", c)
+	}
+	c = c.with(use30mRollup, false)
+	if c.has(use30mRollup) || !c.has(useNumericRollup) {
+		t.Errorf("event rollup cleared = %b, want the numeric bit alone", c)
+	}
+	if c.with(useNumericRollup, false) != useDailyRollup {
+		t.Errorf("both cleared = %b, want none", c.with(useNumericRollup, false))
+	}
+}

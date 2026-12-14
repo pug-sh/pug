@@ -288,9 +288,10 @@ All in `internal/core/insights`:
     between `to` and the next boundary: the flight time's events, and any dated
     ahead of the clock by device clock skew. Raw stops at `to`.
   - A closed preset (Yesterday, Last week) ends at 23:59:59.999 local. With the
-    setting on, `ExecuteQuery` moves a `to` one millisecond before a boundary
-    onto it (`normalizeInclusiveEnd`) before routing, so raw and rollup read the
-    same window, the last millisecond included.
+    setting on and this rollup's MV built, `ExecuteQuery` moves a `to` one
+    millisecond before a boundary onto it (`normalizeInclusiveEnd`) before
+    routing, so raw and rollup read the same window, the last millisecond
+    included.
   - The app floors `from` to the bucket boundary in the reporting zone
     (`alignRangeStart`) before it sends a query, so its windows start on the
     grid: Last 24 hours at HOUR granularity starts at the top of a local hour.

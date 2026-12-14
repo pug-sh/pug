@@ -345,8 +345,12 @@ rows. The edge read produces the two rows a query needs, the event row and the
 property's, from the view's expressions. ClickHouse 26.5's analyzer loses an
 ARRAY JOIN's columns when a query tests them with IN over a CTE (see
 `rollup30m.DimColumns`), so the edge read builds both rows without ARRAY JOIN.
-`normalizeInclusiveEnd` runs whenever either 30-minute table may serve, so the
-raw and rollup paths read the same window.
+`normalizeInclusiveEnd` runs only with the 30-minute event rollup on
+(`rollupChoice.queryWindow`), as before this rollup: an end it moved to midnight
+would let the daily table serve a count over a closed UTC preset, which reads raw
+events with the setting off. With the event rollup's MV unbuilt, this rollup
+reads a closed preset's last partial bucket from `events`, as at any end off the
+grid.
 
 **Duplicates.** The view adds a redelivered event's value again, as both event
 rollups count it again, while raw `events` drops the copy when parts merge. A

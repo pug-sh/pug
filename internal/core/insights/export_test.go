@@ -12,7 +12,7 @@ import (
 // serves req from it. It runs the router ExecuteQuery runs, so a test fixture the
 // router sends to raw events cannot pass as a rollup case.
 func Rollup30mServes(req *insightsv1.QueryRequest, now time.Time) bool {
-	sql, used, err := route(normalizeInclusiveEnd(req), now, use30mRollup)
+	sql, used, err := route(use30mRollup.queryWindow(req), now, use30mRollup)
 	return err == nil && used && strings.Contains(sql, "FROM "+rollup30mTable)
 }
 
@@ -20,7 +20,8 @@ func Rollup30mServes(req *insightsv1.QueryRequest, now time.Time) bool {
 // rollups on, serves req from the numeric one, through the router ExecuteQuery
 // runs.
 func NumericRollup30mServes(req *insightsv1.QueryRequest, now time.Time) bool {
-	sql, used, err := route(normalizeInclusiveEnd(req), now, use30mRollup|useNumericRollup)
+	choice := use30mRollup | useNumericRollup
+	sql, used, err := route(choice.queryWindow(req), now, choice)
 	return err == nil && used && strings.Contains(sql, "FROM "+numericRollupTable)
 }
 
