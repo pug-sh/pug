@@ -5,6 +5,7 @@ import (
 	"reflect"
 
 	"github.com/pug-sh/pug/internal/app/server/rpc/authzspec"
+	"github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1/annotationsv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/dashboard/appverification/v1/appverificationv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/dashboard/audiences/v1/audiencesv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/dashboard/billing/v1/billingv1connect"
@@ -44,6 +45,7 @@ var servedServices = []struct {
 	{orgsv1connect.OrgsServiceName, reflect.TypeFor[orgsv1connect.OrgsServiceHandler]()},
 	{projectsv1connect.ProjectsServiceName, reflect.TypeFor[projectsv1connect.ProjectsServiceHandler]()},
 	{appverificationv1connect.AppVerificationServiceName, reflect.TypeFor[appverificationv1connect.AppVerificationServiceHandler]()},
+	{annotationsv1connect.AnnotationsServiceName, reflect.TypeFor[annotationsv1connect.AnnotationsServiceHandler]()},
 	{audiencesv1connect.AudiencesServiceName, reflect.TypeFor[audiencesv1connect.AudiencesServiceHandler]()},
 	{dashboardsv1connect.DashboardsServiceName, reflect.TypeFor[dashboardsv1connect.DashboardsServiceHandler]()},
 	{orgemailprovidersv1connect.OrgEmailProvidersServiceName, reflect.TypeFor[orgemailprovidersv1connect.OrgEmailProvidersServiceHandler]()},
