@@ -110,7 +110,6 @@ build:
 	go build -o bin/pug-worker-profile-identify ./cmd/workers/profile/identify
 	go build -o bin/pug-worker-profile-alias ./cmd/workers/profile/alias
 	go build -o bin/pug-worker-profile-upsert ./cmd/workers/profile/upsert
-	go build -o bin/pug-worker-compliance ./cmd/workers/compliance
 	go build -o bin/pug-cron-usage ./cmd/cron/usage
 	go build -o bin/pug-cron-purge ./cmd/cron/purge
 	go build -o bin/pug-cron-erasure ./cmd/cron/erasure

@@ -68,8 +68,8 @@ func (s *Service) form(ctx context.Context) error {
 // request's place in it, its statement rows, and a failure for each request with an identifier
 // too long for a statement. A request that left processing since the pass listed it is neither
 // placed nor failed. It deletes each placed request's Postgres devices and profile in the same
-// transaction. That finds nothing for a request the freeze handled, but the compliance worker froze
-// some before the cutover without deleting them yet, and in a batch always means they are gone. It
+// transaction. That finds nothing for a request the freeze handled, but the old worker froze some
+// before the cutover without deleting them yet, and in a batch always means they are gone. It
 // returns the requests it failed.
 func (s *Service) recordBatch(ctx context.Context, batchID string, p plan, byID map[string]frozen) ([]frozen, error) {
 	log := []any{slog.String("batch_id", batchID)}

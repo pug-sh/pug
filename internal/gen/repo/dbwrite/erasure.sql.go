@@ -26,7 +26,7 @@ type CompleteEraseRequestParams struct {
 }
 
 // Completes a processing erase request in a batch, with the notice that mails its org's admins.
-// One another writer moved on, such as the compliance worker during the cutover, is left as it is.
+// One another writer moved on, such as the old worker during the cutover, is left as it is.
 func (q *Queries) CompleteEraseRequest(ctx context.Context, arg CompleteEraseRequestParams) (int64, error) {
 	result, err := q.db.Exec(ctx, completeEraseRequest,
 		arg.NoticeID,
@@ -93,8 +93,8 @@ type FailEraseRequestParams struct {
 }
 
 // Fails an erase request the pass can't erase, while it still has the status the pass read it in.
-// One that moved on since belongs to another writer, such as the compliance worker during the
-// cutover, which may have completed it.
+// One that moved on since belongs to another writer, such as the old worker during the cutover,
+// which may have completed it.
 func (q *Queries) FailEraseRequest(ctx context.Context, arg FailEraseRequestParams) (int64, error) {
 	result, err := q.db.Exec(ctx, failEraseRequest,
 		arg.Error,

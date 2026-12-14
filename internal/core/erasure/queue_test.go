@@ -17,8 +17,8 @@ import (
 // batchB1 is the id a test gives the batch it needs to know, as long as an xid.
 var batchB1 = "b1" + strings.Repeat("0", batchIDLen-2)
 
-// frozenRequest creates an erase request in projectID as the compliance worker left one it froze
-// before the cutover: processing, its identifiers frozen, in no batch.
+// frozenRequest creates an erase request in projectID as the old worker left one it froze before
+// the cutover: processing, its identifiers frozen, in no batch.
 func (f *fixture) frozenRequest(t *testing.T, projectID, profileID string, ids ...string) string {
 	t.Helper()
 	id := xid.New().String()
@@ -458,7 +458,7 @@ func TestQueueRefusesAFullTable(t *testing.T) {
 	}
 }
 
-// The freeze fails such a request before it gets here, but the compliance worker didn't.
+// The freeze fails such a request before it gets here, but the old worker didn't.
 func TestQueueFailsAnIdentifierTooLong(t *testing.T) {
 	f := newFixture(t)
 	long := f.frozenRequest(t, f.projectID, "", strings.Repeat("x", 140<<10))
@@ -602,8 +602,8 @@ func TestQueueSkipsAProfileStatementLeftWithNoProfile(t *testing.T) {
 	}
 }
 
-// A request another writer finishes after the pass lists it, as the compliance worker can during
-// the cutover, stays out of the batch, and the batch gets no statement for it.
+// A request another writer finishes after the pass lists it, as the old worker can during the
+// cutover, stays out of the batch, and the batch gets no statement for it.
 func TestFormLeavesARequestFinishedElsewhere(t *testing.T) {
 	f := newFixture(t)
 	id := f.frozenRequest(t, f.projectID, "", "user-1")
@@ -626,8 +626,8 @@ func TestFormLeavesARequestFinishedElsewhere(t *testing.T) {
 }
 
 // A request can leave processing between a pass listing its statement and reading the statement's
-// requests, as one the compliance worker finishes during the cutover can. The statement, left
-// with nothing to delete, is neither queued nor recorded queued.
+// requests, as one the old worker finishes during the cutover can. The statement, left with
+// nothing to delete, is neither queued nor recorded queued.
 func TestQueueStatementWithNoRequestLeft(t *testing.T) {
 	f := newFixture(t)
 	f.svc.newID = func() string { return batchB1 }

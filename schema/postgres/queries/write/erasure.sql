@@ -11,8 +11,8 @@ where id = @id and project_id = @project_id and kind = 'erase' and status = 'pen
 
 -- name: FailEraseRequest :execrows
 -- Fails an erase request the pass can't erase, while it still has the status the pass read it in.
--- One that moved on since belongs to another writer, such as the compliance worker during the
--- cutover, which may have completed it.
+-- One that moved on since belongs to another writer, such as the old worker during the cutover,
+-- which may have completed it.
 update compliance_requests
 set status = 'failed', error = @error
 where id = @id and project_id = @project_id and kind = 'erase' and status = @status;
@@ -73,7 +73,7 @@ insert into erasure_notices (id, org_id) values (@id, @org_id);
 
 -- name: CompleteEraseRequest :execrows
 -- Completes a processing erase request in a batch, with the notice that mails its org's admins.
--- One another writer moved on, such as the compliance worker during the cutover, is left as it is.
+-- One another writer moved on, such as the old worker during the cutover, is left as it is.
 update compliance_requests
 set status = 'completed', completed_at = now(), notice_id = @notice_id::char(20)
 where id = @id and project_id = @project_id and kind = 'erase' and status = 'processing'

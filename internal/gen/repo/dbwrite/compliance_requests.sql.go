@@ -60,81 +60,10 @@ func (q *Queries) CreateComplianceRequest(ctx context.Context, arg CreateComplia
 	return i, err
 }
 
-const freezeComplianceRequestIdentifiers = `-- name: FreezeComplianceRequestIdentifiers :execrows
-update compliance_requests
-set distinct_ids    = $1,
-    events_affected = $2,
-    status          = 'processing'
-where id = $3 and project_id = $4
-`
-
-type FreezeComplianceRequestIdentifiersParams struct {
-	DistinctIds    []string
-	EventsAffected int64
-	ID             string
-	ProjectID      string
-}
-
-// Erase-only: records the resolved distinct_ids (and event count) and advances
-// the request to 'processing'. Frozen once so worker retries reuse the same set.
-func (q *Queries) FreezeComplianceRequestIdentifiers(ctx context.Context, arg FreezeComplianceRequestIdentifiersParams) (int64, error) {
-	result, err := q.db.Exec(ctx, freezeComplianceRequestIdentifiers,
-		arg.DistinctIds,
-		arg.EventsAffected,
-		arg.ID,
-		arg.ProjectID,
-	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
-const markComplianceRequestCompleted = `-- name: MarkComplianceRequestCompleted :execrows
-update compliance_requests
-set status = 'completed', completed_at = now()
-where id = $1 and project_id = $2
-`
-
-type MarkComplianceRequestCompletedParams struct {
-	ID        string
-	ProjectID string
-}
-
-func (q *Queries) MarkComplianceRequestCompleted(ctx context.Context, arg MarkComplianceRequestCompletedParams) (int64, error) {
-	result, err := q.db.Exec(ctx, markComplianceRequestCompleted, arg.ID, arg.ProjectID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
-const markComplianceRequestFailed = `-- name: MarkComplianceRequestFailed :execrows
-update compliance_requests
-set status = 'failed', error = $1
-where id = $2 and project_id = $3
-`
-
-type MarkComplianceRequestFailedParams struct {
-	Error     pgtype.Text
-	ID        string
-	ProjectID string
-}
-
-// Records a permanent erasure failure on the audit row so the DSAR ledger
-// reflects reality instead of a request stuck at 'processing'. Set by the worker
-// just before a message is dead-lettered.
-func (q *Queries) MarkComplianceRequestFailed(ctx context.Context, arg MarkComplianceRequestFailedParams) (int64, error) {
-	result, err := q.db.Exec(ctx, markComplianceRequestFailed, arg.Error, arg.ID, arg.ProjectID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
 const reopenComplianceRequest = `-- name: ReopenComplianceRequest :execrows
 update compliance_requests
-set status = 'pending', error = null
+set status = 'pending', error = null, batch_id = null, first_statement = null,
+    statement_count = null, done_tables = '{}', notice_id = null
 where id = $1 and project_id = $2 and status <> 'completed'
 `
 
@@ -143,10 +72,11 @@ type ReopenComplianceRequestParams struct {
 	ProjectID string
 }
 
-// Revives a non-completed erase request so a retry re-drives the same row:
-// clears any prior error and resets status to 'pending'. Never touches a
-// 'completed' row. Frozen distinct_ids are left intact so the re-driven worker
-// pass reuses them.
+// Revives a non-completed erase request so a retry carries out the same row:
+// clears any prior error, takes it out of its batch and its notice, forgets the
+// tables it was done on, and resets status to 'pending', so the next erasure pass
+// queues every one of its deletes again. Never touches a 'completed' row. Frozen
+// distinct_ids are left intact so the pass reuses them.
 func (q *Queries) ReopenComplianceRequest(ctx context.Context, arg ReopenComplianceRequestParams) (int64, error) {
 	result, err := q.db.Exec(ctx, reopenComplianceRequest, arg.ID, arg.ProjectID)
 	if err != nil {

@@ -204,7 +204,7 @@ func start(ctx context.Context, d *deps) error {
 		insights.NewServer(insightsSvc, insightsExecutor), handlerOpts)
 	activityPath, activityHandler := activityv1connect.NewActivityServiceHandler(
 		activityrpc.NewServer(d.ch, insightsSvc, dbread.New(d.pgRo)), handlerOpts)
-	profilesSvc := coreprofiles.NewService(d.pgW, d.ch, d.nats)
+	profilesSvc := coreprofiles.NewService(d.pgW, d.ch)
 	sharedProfilesPath, sharedProfilesHandler := profilesv1connect.NewProfilesServiceHandler(
 		sharedprofilesrpc.NewServer(profilesSvc), handlerOpts)
 

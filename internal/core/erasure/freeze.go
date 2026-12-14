@@ -261,7 +261,7 @@ func (s *Service) freezeRequest(ctx context.Context, r *pendingRequest) error {
 }
 
 // fail marks r failed for cause, which no later pass can change, if it is still pending: during
-// the cutover the compliance worker may have finished it since the pass listed it.
+// the cutover the old worker may have finished it since the pass listed it.
 func (s *Service) fail(ctx context.Context, r *pendingRequest, cause error) error {
 	log := []any{slog.String("request_id", r.id), slog.String("project_id", r.projectID)}
 	n, err := s.write.FailEraseRequest(ctx, dbwrite.FailEraseRequestParams{
