@@ -45,6 +45,7 @@ import (
 	corecustomers "github.com/pug-sh/pug/internal/core/customers"
 	coredashboards "github.com/pug-sh/pug/internal/core/dashboards"
 	coreinsights "github.com/pug-sh/pug/internal/core/insights"
+	"github.com/pug-sh/pug/internal/core/insights/rollup30m"
 	coreorgs "github.com/pug-sh/pug/internal/core/orgs"
 	coreprofiles "github.com/pug-sh/pug/internal/core/profiles"
 	coreprojects "github.com/pug-sh/pug/internal/core/projects"
@@ -116,10 +117,10 @@ func start(ctx context.Context, d *deps) error {
 	}
 	warnStalledDeletions(ctx, queriesRo.HasStalledProjectDeletions)
 	orgsSvc := coreorgs.NewServiceWithRoleCache(d.pgRo, d.pgW, d.nats, d.redis.Unwrap()).WithSSOConnections(sso.cipher, sso.checkIssuer)
-	rollup30m := rollup30mUsable(ctx, d.rollup30m, func(ctx context.Context) (bool, error) {
-		return coreinsights.Rollup30mBuilt(ctx, d.ch)
+	use30m := rollup30mUsable(ctx, d.rollup30m, func(ctx context.Context) (bool, error) {
+		return coreinsights.RollupBuilt(ctx, d.ch, rollup30m.Events)
 	})
-	insightsExecutor := coreinsights.NewExecutor(d.ch, coreinsights.WithRollup30m(rollup30m))
+	insightsExecutor := coreinsights.NewExecutor(d.ch, coreinsights.WithRollup30m(use30m))
 	insightsSvc := coreinsights.NewService(insightsExecutor, d.redis.Unwrap())
 
 	handlerOpts := pogrpc.HandlerOptions(d.otelInterceptor, d.authz, orgsSvc)

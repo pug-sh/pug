@@ -1,11 +1,12 @@
-// Package rollup30m builds the 30-minute UTC event rollup: the materialized view
-// that fills dashboard_event_rollup_30m (migration 018) from events, and the
-// backfill of every event stamped before the view existed. Migration 019 builds
-// it on upgrade, and `pug clickhouse rebuild-rollup` rebuilds it on demand.
+// Package rollup30m builds the 30-minute UTC rollups: for each, the materialized
+// view that fills its table from events, and the backfill of every event stamped
+// before the view existed. A Rollup describes one; Events is the event rollup,
+// which migration 018 creates and migration 019 builds on upgrade, and
+// `pug clickhouse rebuild-rollup` rebuilds it on demand.
 //
-// It runs on a *sql.DB, the handle goose gives a Go migration, and imports no pug
-// package, so the test harness can run migration 019 without importing insights,
-// whose own tests import the harness.
+// It runs on a *sql.DB, the handle goose gives a Go migration, and imports no
+// package that imports the test harness, so the harness can run the migrations
+// without importing insights, whose own tests import the harness.
 package rollup30m
 
 import (
@@ -14,27 +15,23 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/pug-sh/pug/internal/slogx"
 )
 
 const (
-	// Table is the rollup, which migration 018 creates empty.
+	// Table is the event rollup, which migration 018 creates empty.
 	Table = "dashboard_event_rollup_30m"
 	// View is the materialized view that fills Table from events. A build creates
-	// it as buildingView and gives it this name as its last step, so View exists
-	// only once a build has finished. Built, migration 019 and the server's
+	// it under a building name and gives it this name as its last step, so View
+	// exists only once a build has finished. Built, migration 019 and the server's
 	// startup check all key on it, and none of them takes an interrupted build for
 	// a finished one.
-	View         = "dashboard_event_rollup_30m_mv"
-	buildingView = "dashboard_event_rollup_30m_mv_building"
+	View = Table + "_mv"
 )
-
-// BuiltQuery counts View in the connection's database: 1 once a build has
-// finished, 0 before one has and while one runs. Built runs it here, and the
-// server runs it on its own connection at start.
-const BuiltQuery = "SELECT count() FROM system.tables WHERE database = currentDatabase() AND name = '" + View + "'"
 
 const (
 	// defaultLead is the time from a build reading ClickHouse's clock to its
@@ -59,11 +56,11 @@ const (
 
 // ErrInUse refuses a build without Truncate over a rollup that holds rows or has
 // a view: a finished build that servers may be reading, or a build still running.
-var ErrInUse = errors.New("the 30-minute rollup is built or being built")
+var ErrInUse = errors.New("built or being built")
 
 // ErrCutoverPassed fails a build whose view came to exist after its cutover on
 // every attempt: ClickHouse took longer than the lead to create it.
-var ErrCutoverPassed = errors.New("the 30-minute rollup's view was created after its cutover")
+var ErrCutoverPassed = errors.New("view was created after its cutover")
 
 // Columns is Table's column list, in Select's order.
 const Columns = "project_id, bucket, kind, dim_name, dim_value, cookieless, bot, cnt, uniq_state"
@@ -165,7 +162,87 @@ ARRAY JOIN [
 // Keys are the columns Select groups by: every column but the aggregates.
 const Keys = "project_id, bucket, kind, dim_name, dim_value, cookieless, bot"
 
-const groupBy = "GROUP BY " + Keys
+// Column is one of a rollup table's columns, named and typed as system.columns
+// gives them.
+type Column struct{ Name, Type string }
+
+// Rollup is one 30-minute rollup: its table, the view that fills the table from
+// events, and the SELECT that the view and a backfill both run.
+type Rollup struct {
+	// label names the rollup in logs and errors.
+	label string
+	// table is the rollup's table; its view is table + "_mv".
+	table string
+	// columns are the table's columns, in selectSQL's order.
+	columns []Column
+	// selectSQL is what the view and a backfill run over events, before their
+	// WHERE and GROUP BY.
+	selectSQL string
+	// keys are the columns selectSQL groups by.
+	keys string
+}
+
+// Events is the 30-minute event rollup: a count and a uniq state per project,
+// bucket, kind, dimension and value.
+var Events = &Rollup{
+	label: "the 30-minute event rollup",
+	table: Table,
+	columns: []Column{
+		{Name: "project_id", Type: "String"},
+		{Name: "bucket", Type: "DateTime('UTC')"},
+		{Name: "kind", Type: "LowCardinality(String)"},
+		{Name: "dim_name", Type: "LowCardinality(String)"},
+		{Name: "dim_value", Type: "String"},
+		{Name: "cookieless", Type: "UInt8"},
+		{Name: "bot", Type: "UInt8"},
+		{Name: "cnt", Type: "SimpleAggregateFunction(sum, UInt64)"},
+		{Name: "uniq_state", Type: "AggregateFunction(uniq, String)"},
+	},
+	selectSQL: Select,
+	keys:      Keys,
+}
+
+// Table returns the rollup's table.
+func (r *Rollup) Table() string { return r.table }
+
+// View returns the view that fills the table, which exists only once a build
+// has finished.
+func (r *Rollup) View() string { return r.table + "_mv" }
+
+// TableColumns returns the table's columns, in the order the view selects them.
+func (r *Rollup) TableColumns() []Column { return slices.Clone(r.columns) }
+
+// BuiltQuery counts the rollup's view in the connection's database: 1 once a
+// build has finished, 0 before one has and while one runs. Built runs it, and
+// the server runs it on its own connection at start.
+func (r *Rollup) BuiltQuery() string {
+	return "SELECT count() FROM system.tables WHERE database = currentDatabase() AND name = '" + r.View() + "'"
+}
+
+// buildingView is the name a build creates the view under, until it finishes.
+func (r *Rollup) buildingView() string { return r.table + "_mv_building" }
+
+// columnList is the table's column names, comma-separated, in selectSQL's order.
+func (r *Rollup) columnList() string {
+	names := make([]string, len(r.columns))
+	for i, c := range r.columns {
+		names[i] = c.Name
+	}
+	return strings.Join(names, ", ")
+}
+
+// viewQuery is the view's query: selectSQL, then where when given, then the
+// GROUP BY.
+func (r *Rollup) viewQuery(where string) string {
+	q := r.selectSQL + "\n"
+	if where != "" {
+		q += where + "\n"
+	}
+	return q + "GROUP BY " + r.keys
+}
+
+// into names where a build writes: a table, and the view that fills it.
+type into struct{ table, view string }
 
 // Options configures Build. The zero value builds with the defaults.
 type Options struct {
@@ -188,20 +265,21 @@ type Options struct {
 // settle, Build inserts every row stamped before it, one UTC month of
 // occur_time at a time. Either way each event is counted once, on whichever
 // side of the cutover ClickHouse stamped it. Build ends by renaming the view to
-// View.
+// the rollup's view name.
 //
-// A build that fails or is cut off leaves no View, so Built stays false, and the
-// next build, with Truncate, starts over. Two builds must not run at once: each
-// would empty the table under the other.
-func Build(ctx context.Context, db *sql.DB, opts Options) error {
+// A build that fails or is cut off leaves no finished view, so Built stays
+// false, and the next build, with Truncate, starts over. Two builds must not
+// run at once: each would empty the table under the other.
+func (r *Rollup) Build(ctx context.Context, db *sql.DB, opts Options) error {
 	if !opts.Truncate {
-		if err := refuseInUse(ctx, db); err != nil {
+		if err := r.refuseInUse(ctx, db); err != nil {
 			return err
 		}
 	}
-	if err := Drop(ctx, db); err != nil {
+	if err := r.Drop(ctx, db); err != nil {
 		return err
 	}
+	dst := into{table: r.table, view: r.buildingView()}
 
 	empty, err := eventsEmpty(ctx, db)
 	if err != nil {
@@ -216,7 +294,7 @@ func Build(ctx context.Context, db *sql.DB, opts Options) error {
 		// view when it does. So once none runs here, every row the view missed
 		// is in events, and an events table still empty holds none. Otherwise a
 		// cutover's backfill counts them.
-		if err := createView(ctx, db, ""); err != nil {
+		if err := r.createView(ctx, db, dst, ""); err != nil {
 			return err
 		}
 		running, err := insertsRunning(ctx, db)
@@ -226,7 +304,7 @@ func Build(ctx context.Context, db *sql.DB, opts Options) error {
 			}
 			// Reading system.processes takes a grant that nothing else here
 			// needs, and a cutover needs no such check.
-			slog.WarnContext(ctx, "can't tell whether events are being written; building the 30-minute rollup with a cutover",
+			slog.WarnContext(ctx, "can't tell whether events are being written; building "+r.label+" with a cutover",
 				slogx.Error(err))
 		} else {
 			if !running {
@@ -234,38 +312,42 @@ func Build(ctx context.Context, db *sql.DB, opts Options) error {
 					return err
 				}
 				if empty {
-					return finish(ctx, db)
+					return r.finish(ctx, db)
 				}
 			}
-			slog.InfoContext(ctx, "events are being written; building the 30-minute rollup with a cutover")
+			slog.InfoContext(ctx, "events are being written; building "+r.label+" with a cutover")
 		}
-		if err := Drop(ctx, db); err != nil {
+		if err := r.Drop(ctx, db); err != nil {
 			return err
 		}
 	}
-	return buildWithCutover(ctx, db, opts)
+	if err := r.fill(ctx, db, dst, opts); err != nil {
+		return err
+	}
+	return r.finish(ctx, db)
 }
 
 // refuseInUse returns ErrInUse while the rollup holds rows or has a view.
-func refuseInUse(ctx context.Context, db *sql.DB) error {
+func (r *Rollup) refuseInUse(ctx context.Context, db *sql.DB) error {
 	var rows, views uint64
-	if err := db.QueryRowContext(ctx, "SELECT count() FROM "+Table).Scan(&rows); err != nil {
-		return fmt.Errorf("count %s: %w", Table, err)
+	if err := db.QueryRowContext(ctx, "SELECT count() FROM "+r.table).Scan(&rows); err != nil {
+		return fmt.Errorf("count %s: %w", r.table, err)
 	}
 	if err := db.QueryRowContext(ctx, "SELECT count() FROM system.tables WHERE database = currentDatabase() AND name IN ('"+
-		View+"', '"+buildingView+"')").Scan(&views); err != nil {
-		return fmt.Errorf("look up %s: %w", View, err)
+		r.View()+"', '"+r.buildingView()+"')").Scan(&views); err != nil {
+		return fmt.Errorf("look up %s: %w", r.View(), err)
 	}
 	if rows > 0 || views > 0 {
-		return fmt.Errorf("%w (%d rows): turn PUG_ROLLUP_30M_ENABLED off on every server and make sure no other build runs, then rebuild with truncate",
-			ErrInUse, rows)
+		return fmt.Errorf("%s is %w (%d rows): turn PUG_ROLLUP_30M_ENABLED off on every server and make sure no other build runs, then rebuild with truncate",
+			r.label, ErrInUse, rows)
 	}
 	return nil
 }
 
-// buildWithCutover splits events on a cutover: the view takes the rows stamped
-// at or after it, and the backfill the rows stamped before it.
-func buildWithCutover(ctx context.Context, db *sql.DB, opts Options) error {
+// fill fills dst from events on a cutover: dst's view takes the rows stamped at
+// or after it, and the backfill the rows stamped before it, one UTC month of
+// occur_time at a time.
+func (r *Rollup) fill(ctx context.Context, db *sql.DB, dst into, opts Options) error {
 	lead, settle := opts.Lead, opts.Settle
 	if lead == 0 {
 		lead = defaultLead
@@ -282,12 +364,12 @@ func buildWithCutover(ctx context.Context, db *sql.DB, opts Options) error {
 		wait = func(ctx context.Context, until time.Time) error { return waitForClickHouse(ctx, db, until) }
 	}
 
-	cutover, err := createViewBeforeCutover(ctx, db, lead)
+	cutover, err := r.createViewBeforeCutover(ctx, db, dst, lead)
 	if err != nil {
 		return err
 	}
-	slog.InfoContext(ctx, "created the 30-minute rollup's view; the backfill starts once ClickHouse's clock passes the cutover by the settle",
-		slog.Time("cutover", cutover), slog.Duration("settle", settle))
+	slog.InfoContext(ctx, "created the view of "+r.label+"; the backfill starts once ClickHouse's clock passes the cutover by the settle",
+		slog.String("view", dst.view), slog.Time("cutover", cutover), slog.Duration("settle", settle))
 
 	if err := wait(ctx, cutover.Add(settle)); err != nil {
 		return fmt.Errorf("wait for the cutover: %w", err)
@@ -297,35 +379,37 @@ func buildWithCutover(ctx context.Context, db *sql.DB, opts Options) error {
 	if err != nil {
 		return err
 	}
+	query := r.backfillQuery(dst)
 	for _, from := range months {
 		start := time.Now()
-		if _, err := db.ExecContext(ctx, backfillQuery, cutover, from, from.AddDate(0, 1, 0), maxMemory); err != nil {
+		if _, err := db.ExecContext(ctx, query, cutover, from, from.AddDate(0, 1, 0), maxMemory); err != nil {
 			return fmt.Errorf("backfill %s: %w", from.Format("2006-01"), err)
 		}
-		slog.InfoContext(ctx, "backfilled a month of the 30-minute rollup",
-			slog.String("month", from.Format("2006-01")), slog.Duration("took", time.Since(start).Round(time.Millisecond)))
+		slog.InfoContext(ctx, "backfilled a month of "+r.label,
+			slog.String("table", dst.table), slog.String("month", from.Format("2006-01")),
+			slog.Duration("took", time.Since(start).Round(time.Millisecond)))
 	}
-	return finish(ctx, db)
+	return nil
 }
 
 // viewAttempts is how many cutovers a build tries before it gives up on creating
 // its view ahead of one.
 const viewAttempts = 3
 
-// createViewBeforeCutover creates the view with a cutover the lead past
+// createViewBeforeCutover creates dst's view with a cutover the lead past
 // ClickHouse's clock, and returns the cutover once the view exists ahead of it.
 // It reads the clock again after creating the view. If that clock has passed the
 // cutover, an insert that began between the two carries an insert_time at or
 // after the cutover but never writes to the view, so neither the view nor the
 // backfill would count it: the build drops the view and tries a new cutover.
-func createViewBeforeCutover(ctx context.Context, db *sql.DB, lead time.Duration) (time.Time, error) {
+func (r *Rollup) createViewBeforeCutover(ctx context.Context, db *sql.DB, dst into, lead time.Duration) (time.Time, error) {
 	for attempt := 1; ; attempt++ {
 		now, err := clickHouseNow(ctx, db)
 		if err != nil {
 			return time.Time{}, err
 		}
 		cutover := ceilSecond(now.Add(lead))
-		if err := createView(ctx, db, "WHERE insert_time >= "+utcDateTime64(cutover)); err != nil {
+		if err := r.createView(ctx, db, dst, "WHERE insert_time >= "+utcDateTime64(cutover)); err != nil {
 			return time.Time{}, err
 		}
 		created, err := clickHouseNow(ctx, db)
@@ -336,61 +420,72 @@ func createViewBeforeCutover(ctx context.Context, db *sql.DB, lead time.Duration
 			return cutover, nil
 		}
 		if attempt == viewAttempts {
-			return time.Time{}, fmt.Errorf("%w %d times running: ClickHouse took longer than the %s lead to create %s",
-				ErrCutoverPassed, viewAttempts, lead, buildingView)
+			return time.Time{}, fmt.Errorf("%s's %w %d times running: ClickHouse took longer than the %s lead to create %s",
+				r.label, ErrCutoverPassed, viewAttempts, lead, dst.view)
 		}
-		slog.WarnContext(ctx, "ClickHouse's clock passed the cutover before the 30-minute rollup's view existed; trying a new cutover",
-			slog.Time("cutover", cutover), slog.Time("clock", created))
+		slog.WarnContext(ctx, "ClickHouse's clock passed the cutover before the view of "+r.label+" existed; trying a new cutover",
+			slog.String("view", dst.view), slog.Time("cutover", cutover), slog.Time("clock", created))
 		// The view may hold rows stamped from the cutover on, which the next
-		// cutover's backfill counts: Drop empties the table with it.
-		if err := Drop(ctx, db); err != nil {
+		// cutover's backfill counts: reset empties the table with it.
+		if err := reset(ctx, db, dst); err != nil {
 			return time.Time{}, err
 		}
 	}
 }
 
-// Built reports whether a build has finished: whether View exists.
-func Built(ctx context.Context, db *sql.DB) (bool, error) {
+// reset drops dst's view and empties its table, so a build into dst can start
+// over.
+func reset(ctx context.Context, db *sql.DB, dst into) error {
+	if _, err := db.ExecContext(ctx, "DROP VIEW IF EXISTS "+dst.view+" SYNC"); err != nil {
+		return fmt.Errorf("drop %s: %w", dst.view, err)
+	}
+	if _, err := db.ExecContext(ctx, "TRUNCATE TABLE "+dst.table+" SYNC"); err != nil {
+		return fmt.Errorf("truncate %s: %w", dst.table, err)
+	}
+	return nil
+}
+
+// Built reports whether a build has finished: whether the rollup's view exists.
+func (r *Rollup) Built(ctx context.Context, db *sql.DB) (bool, error) {
 	var n uint64
-	if err := db.QueryRowContext(ctx, BuiltQuery).Scan(&n); err != nil {
-		return false, fmt.Errorf("look up %s: %w", View, err)
+	if err := db.QueryRowContext(ctx, r.BuiltQuery()).Scan(&n); err != nil {
+		return false, fmt.Errorf("look up %s: %w", r.View(), err)
 	}
 	return n > 0, nil
 }
 
-// Drop removes both views and empties the table, leaving the rollup as migration
-// 018 created it. Build starts with it, and migration 019's down step is it.
-func Drop(ctx context.Context, db *sql.DB) error {
-	for _, v := range []string{View, buildingView} {
+// Drop removes the rollup's views and empties its table, leaving the rollup as
+// its table's migration created it. Build starts with it, and the down step of
+// the migration that builds the rollup is it.
+func (r *Rollup) Drop(ctx context.Context, db *sql.DB) error {
+	for _, v := range []string{r.View(), r.buildingView()} {
 		if _, err := db.ExecContext(ctx, "DROP VIEW IF EXISTS "+v+" SYNC"); err != nil {
 			return fmt.Errorf("drop %s: %w", v, err)
 		}
 	}
-	if _, err := db.ExecContext(ctx, "TRUNCATE TABLE "+Table+" SYNC"); err != nil {
-		return fmt.Errorf("truncate %s: %w", Table, err)
+	if _, err := db.ExecContext(ctx, "TRUNCATE TABLE "+r.table+" SYNC"); err != nil {
+		return fmt.Errorf("truncate %s: %w", r.table, err)
 	}
 	return nil
 }
 
-// createView creates the view under its building name, with where between its
-// SELECT and GROUP BY.
-func createView(ctx context.Context, db *sql.DB, where string) error {
-	query := "CREATE MATERIALIZED VIEW " + buildingView + " TO " + Table + " AS\n" + Select + "\n"
-	if where != "" {
-		query += where + "\n"
-	}
-	if _, err := db.ExecContext(ctx, query+groupBy); err != nil {
-		return fmt.Errorf("create %s: %w", buildingView, err)
+// createView creates dst's view over dst's table, with where between selectSQL
+// and the GROUP BY.
+func (r *Rollup) createView(ctx context.Context, db *sql.DB, dst into, where string) error {
+	query := "CREATE MATERIALIZED VIEW " + dst.view + " TO " + dst.table + " AS\n" + r.viewQuery(where)
+	if _, err := db.ExecContext(ctx, query); err != nil {
+		return fmt.Errorf("create %s: %w", dst.view, err)
 	}
 	return nil
 }
 
-// finish gives the view its own name, which marks the build finished.
-func finish(ctx context.Context, db *sql.DB) error {
-	if _, err := db.ExecContext(ctx, "RENAME TABLE "+buildingView+" TO "+View); err != nil {
-		return fmt.Errorf("rename %s to %s: %w", buildingView, View, err)
+// finish gives the building view the rollup's view name, which marks the build
+// finished.
+func (r *Rollup) finish(ctx context.Context, db *sql.DB) error {
+	if _, err := db.ExecContext(ctx, "RENAME TABLE "+r.buildingView()+" TO "+r.View()); err != nil {
+		return fmt.Errorf("rename %s to %s: %w", r.buildingView(), r.View(), err)
 	}
-	slog.InfoContext(ctx, "built the 30-minute rollup")
+	slog.InfoContext(ctx, "built "+r.label)
 	return nil
 }
 
@@ -418,16 +513,19 @@ func insertsRunning(ctx context.Context, db *sql.DB) (bool, error) {
 	return n > 0, nil
 }
 
-// backfillQuery inserts the rows of one UTC month of occur_time stamped before
-// the cutover; its arguments are the cutover, the month's first instant, the
-// next month's and max_memory_usage. The bounds compare as DateTime64, because
-// ClickHouse prunes parts by a whole-second toDateTime bound on occur_time as if
-// it were a second earlier: a part whose rows all sit in a month's last second
-// would fall out of both months.
-const backfillQuery = "INSERT INTO " + Table + " (" + Columns + ")\n" + Select +
-	"\nWHERE insert_time < toDateTime64(?, 3, 'UTC')" +
-	" AND occur_time >= toDateTime64(?, 3, 'UTC') AND occur_time < toDateTime64(?, 3, 'UTC')\n" +
-	groupBy + "\nSETTINGS max_memory_usage = ?"
+// backfillQuery inserts into dst the rows of one UTC month of occur_time stamped
+// before the cutover; its arguments are the cutover, the month's first instant,
+// the next month's and max_memory_usage. It names its columns, so a table that
+// holds them in another order fills alike. The bounds compare as DateTime64,
+// because ClickHouse prunes parts by a whole-second toDateTime bound on
+// occur_time as if it were a second earlier: a part whose rows all sit in a
+// month's last second would fall out of both months.
+func (r *Rollup) backfillQuery(dst into) string {
+	return "INSERT INTO " + dst.table + " (" + r.columnList() + ")\n" + r.selectSQL +
+		"\nWHERE insert_time < toDateTime64(?, 3, 'UTC')" +
+		" AND occur_time >= toDateTime64(?, 3, 'UTC') AND occur_time < toDateTime64(?, 3, 'UTC')\n" +
+		"GROUP BY " + r.keys + "\nSETTINGS max_memory_usage = ?"
+}
 
 // backfillMonths lists the UTC months of occur_time among rows stamped before
 // the cutover, oldest first.

@@ -19,13 +19,13 @@ import (
 // 019 builds (package rollup30m).
 const rollup30mTable = rollup30m.Table
 
-// Rollup30mBuilt reports whether the 30-minute rollup is built in conn's
-// database: whether a build, migration 019's or `pug clickhouse rebuild-rollup`'s,
-// has finished. One still running or cut off part way doesn't count.
-func Rollup30mBuilt(ctx context.Context, conn driver.Conn) (bool, error) {
+// RollupBuilt reports whether r is built in conn's database: whether a build,
+// its migration's or `pug clickhouse rebuild-rollup`'s, has finished. One still
+// running or cut off part way doesn't count.
+func RollupBuilt(ctx context.Context, conn driver.Conn, r *rollup30m.Rollup) (bool, error) {
 	var n uint64
-	if err := conn.QueryRow(ctx, rollup30m.BuiltQuery).Scan(&n); err != nil {
-		return false, fmt.Errorf("look up %s: %w", rollup30m.View, err)
+	if err := conn.QueryRow(ctx, r.BuiltQuery()).Scan(&n); err != nil {
+		return false, fmt.Errorf("look up %s: %w", r.View(), err)
 	}
 	return n > 0, nil
 }

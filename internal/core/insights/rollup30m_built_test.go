@@ -13,7 +13,7 @@ import (
 	"github.com/pug-sh/pug/internal/testutil"
 )
 
-// The server runs Rollup30mBuilt at start, on its own connection. A database the
+// The server runs RollupBuilt at start, on its own connection. A database the
 // harness migrated is built, by migration 019; a build that is still running
 // doesn't count until it has finished.
 func TestIntegration_Rollup30mBuiltOnceABuildFinishes(t *testing.T) {
@@ -24,8 +24,8 @@ func TestIntegration_Rollup30mBuiltOnceABuildFinishes(t *testing.T) {
 	ctx := context.Background()
 	built := func(label string, want bool) {
 		t.Helper()
-		if got, err := insights.Rollup30mBuilt(ctx, ch.Conn); err != nil || got != want {
-			t.Fatalf("%s: Rollup30mBuilt = %t, %v; want %t, nil", label, got, err, want)
+		if got, err := insights.RollupBuilt(ctx, ch.Conn, rollup30m.Events); err != nil || got != want {
+			t.Fatalf("%s: RollupBuilt = %t, %v; want %t, nil", label, got, err, want)
 		}
 	}
 	built("migrated", true)
@@ -39,7 +39,7 @@ func TestIntegration_Rollup30mBuiltOnceABuildFinishes(t *testing.T) {
 	testutil.InsertEvent(ctx, t, ch.Conn, uuid.NewString(), "proj_built", "u1", "page_view", uuid.NewString(),
 		nil, nil, time.Date(2026, 12, 1, 8, 0, 0, 0, time.UTC))
 	waited := false
-	if err := rollup30m.Build(ctx, db, rollup30m.Options{
+	if err := rollup30m.Events.Build(ctx, db, rollup30m.Options{
 		Truncate: true,
 		Wait: func(context.Context, time.Time) error {
 			waited = true

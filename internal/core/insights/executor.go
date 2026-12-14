@@ -107,7 +107,7 @@ type ExecutorOption func(*Executor)
 
 // WithRollup30m serves every rollup-eligible query from the 30-minute table, and
 // none from the daily one, when on. The server turns it on when
-// PUG_ROLLUP_30M_ENABLED is on and Rollup30mBuilt finds the rebuild's MV.
+// PUG_ROLLUP_30M_ENABLED is on and RollupBuilt finds the event rollup's view.
 func WithRollup30m(on bool) ExecutorOption {
 	return func(e *Executor) { e.rollup = rollupChoice(on) }
 }

@@ -62,9 +62,9 @@ func TestDimColumnsMatchSelect(t *testing.T) {
 	}
 }
 
-// TestColumnsInSelectOrder pins Columns to selectColumns' names, in order:
-// insights unions the table's Columns with DimColumns' rows, and UNION ALL
-// matches columns by position.
+// TestColumnsInSelectOrder pins Columns and the table's column list to
+// selectColumns' names, in order: insights unions the table's Columns with
+// DimColumns' rows, and UNION ALL matches columns by position.
 func TestColumnsInSelectOrder(t *testing.T) {
 	var names []string
 	for col := range strings.SplitSeq(selectColumns("n", "v"), ",\n") {
@@ -73,5 +73,12 @@ func TestColumnsInSelectOrder(t *testing.T) {
 	}
 	if got := strings.Join(names, ", "); got != Columns {
 		t.Errorf("selectColumns names %q, Columns is %q", got, Columns)
+	}
+	var table []string
+	for _, c := range Events.TableColumns() {
+		table = append(table, c.Name)
+	}
+	if got := strings.Join(table, ", "); got != Columns {
+		t.Errorf("Events.TableColumns names %q, Columns is %q", got, Columns)
 	}
 }

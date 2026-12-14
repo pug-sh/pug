@@ -56,7 +56,7 @@ func newRebuildRollupCmd() *cobra.Command {
 
 			truncate, _ := cmd.Flags().GetBool("truncate")
 			maxMemory, _ := cmd.Flags().GetUint64("max-memory-usage")
-			return rollup30m.Build(ctx, db, rollup30m.Options{Truncate: truncate, MaxMemoryUsage: maxMemory})
+			return rollup30m.Events.Build(ctx, db, rollup30m.Options{Truncate: truncate, MaxMemoryUsage: maxMemory})
 		},
 	}
 	cmd.Flags().Bool("truncate", false, "replace a rollup that holds rows or has a view (turn PUG_ROLLUP_30M_ENABLED off first)")

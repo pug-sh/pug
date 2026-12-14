@@ -44,7 +44,7 @@ func TestIntegration_Migration019(t *testing.T) {
 
 	built := func(want bool) {
 		t.Helper()
-		got, err := rollup30m.Built(ctx, db)
+		got, err := rollup30m.Events.Built(ctx, db)
 		if err != nil {
 			t.Fatalf("Built: %v", err)
 		}
@@ -91,7 +91,7 @@ func TestIntegration_Migration019(t *testing.T) {
 	t.Run("keeps a built rollup", func(t *testing.T) {
 		down()
 		// Built ahead of the upgrade, as `pug clickhouse rebuild-rollup` does.
-		if err := rollup30m.Build(ctx, db, rollup30m.Options{}); err != nil {
+		if err := rollup30m.Events.Build(ctx, db, rollup30m.Options{}); err != nil {
 			t.Fatalf("Build: %v", err)
 		}
 		if _, err := db.ExecContext(ctx, marker); err != nil {
@@ -110,7 +110,7 @@ func TestIntegration_Migration019(t *testing.T) {
 			t.Fatalf("insert event: %v", err)
 		}
 		cutOff := errors.New("cut off")
-		if err := rollup30m.Build(ctx, db, rollup30m.Options{
+		if err := rollup30m.Events.Build(ctx, db, rollup30m.Options{
 			Wait: func(context.Context, time.Time) error { return cutOff },
 		}); !errors.Is(err, cutOff) {
 			t.Fatalf("Build = %v, want the wait's error", err)

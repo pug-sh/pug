@@ -14,7 +14,7 @@ import (
 // run, is kept. A build left unfinished, by this migration or by the command, has
 // no finished view, so it is started over.
 func upEventRollup30mBuild(ctx context.Context, db *sql.DB) error {
-	built, err := rollup30m.Built(ctx, db)
+	built, err := rollup30m.Events.Built(ctx, db)
 	if err != nil {
 		return err
 	}
@@ -22,9 +22,9 @@ func upEventRollup30mBuild(ctx context.Context, db *sql.DB) error {
 		slog.InfoContext(ctx, "the 30-minute rollup is already built")
 		return nil
 	}
-	return rollup30m.Build(ctx, db, rollup30m.Options{Truncate: true})
+	return rollup30m.Events.Build(ctx, db, rollup30m.Options{Truncate: true})
 }
 
 func downEventRollup30mBuild(ctx context.Context, db *sql.DB) error {
-	return rollup30m.Drop(ctx, db)
+	return rollup30m.Events.Drop(ctx, db)
 }
