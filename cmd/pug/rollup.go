@@ -20,8 +20,8 @@ import (
 func newRebuildRollupCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "rebuild-rollup",
-		Short: "Rebuild the 30-minute event rollup from scratch",
-		Long: "Builds the 30-minute rollup as migration 019 does (docs/architecture/utc-rollup.md):\n" +
+		Short: "Rebuild a 30-minute rollup from scratch",
+		Long: "Builds the 30-minute event rollup as migration 019 does (docs/architecture/utc-rollup.md):\n" +
 			"creates its materialized view with a cutover 30 seconds ahead by ClickHouse's clock,\n" +
 			"waits until that clock is 2 minutes past it, inserts every event stamped before it,\n" +
 			"one UTC month at a time, and names the view as its last step. Each event is counted\n" +
@@ -33,10 +33,30 @@ func newRebuildRollupCmd() *cobra.Command {
 			"rollup that holds rows or has a view unless given --truncate, since it empties the\n" +
 			"table first: turn PUG_ROLLUP_30M_ENABLED off on every server, and make sure no other\n" +
 			"build or `pug migrate` is running, before passing it. An interrupted build is\n" +
-			"redone the same way.",
+			"redone the same way.\n\n" +
+			"--rollup numeric rebuilds the numeric property rollup instead, which migration 023\n" +
+			"builds (docs/architecture/numeric-rollup.md), by swapping a copy in: it builds a copy\n" +
+			"beside the table on a cutover as above, gives the live view the code's query, and\n" +
+			"exchanges the copy in, so servers read a complete table throughout and\n" +
+			"PUG_ROLLUP_30M_ENABLED stays on. It refuses, changing nothing, a database whose\n" +
+			"engine can't exchange tables, a rollup with no finished build, a disk with less free\n" +
+			"space than twice the table, and a table whose columns aren't the code's; --truncate\n" +
+			"rebuilds it in place instead, as above. A rebuild stopped part way is started over\n" +
+			"by a rerun.\n\n" +
+			"Every build takes its rollup's lock, the table <rollup table>_build_lock, and\n" +
+			"refuses while another run holds it. A run killed outright leaves the lock, and the\n" +
+			"next run's refusal says how to drop it.",
 		Args:         cobra.NoArgs,
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			name, _ := cmd.Flags().GetString("rollup")
+			truncate, _ := cmd.Flags().GetBool("truncate")
+			maxMemory, _ := cmd.Flags().GetUint64("max-memory-usage")
+			r, swap, err := rebuildTarget(name, truncate)
+			if err != nil {
+				return err
+			}
+
 			ctx, done := signal.NotifyContext(cmd.Context(), syscall.SIGINT, syscall.SIGTERM)
 			defer done()
 
@@ -47,19 +67,34 @@ func newRebuildRollupCmd() *cobra.Command {
 			if err := envconfig.Process(ctx, &cfg); err != nil {
 				return fmt.Errorf("clickhouse config: %w", err)
 			}
-			// A database/sql handle, as goose gives migration 019, which runs the same build.
+			// A database/sql handle, as goose gives the migrations that run the same build.
 			db, err := sql.Open("clickhouse", cfg.URL)
 			if err != nil {
 				return fmt.Errorf("clickhouse: %w", err)
 			}
 			defer func() { _ = db.Close() }()
 
-			truncate, _ := cmd.Flags().GetBool("truncate")
-			maxMemory, _ := cmd.Flags().GetUint64("max-memory-usage")
-			return rollup30m.Events.Build(ctx, db, rollup30m.Options{Truncate: truncate, MaxMemoryUsage: maxMemory})
+			if swap {
+				return r.Rebuild(ctx, db, rollup30m.Options{MaxMemoryUsage: maxMemory})
+			}
+			return r.Build(ctx, db, rollup30m.Options{Truncate: truncate, MaxMemoryUsage: maxMemory})
 		},
 	}
+	cmd.Flags().String("rollup", "events", "which rollup to rebuild: events or numeric")
 	cmd.Flags().Bool("truncate", false, "replace a rollup that holds rows or has a view (turn PUG_ROLLUP_30M_ENABLED off first)")
 	cmd.Flags().Uint64("max-memory-usage", rollup30m.DefaultMaxMemory, "max_memory_usage for each month's INSERT, in bytes")
 	return cmd
+}
+
+// rebuildTarget returns the rollup --rollup names, and whether to rebuild it by
+// swapping a copy in, as the numeric rollup is unless truncate asks for a
+// rebuild in place.
+func rebuildTarget(name string, truncate bool) (r *rollup30m.Rollup, swap bool, err error) {
+	switch name {
+	case "events":
+		return rollup30m.Events, false, nil
+	case "numeric":
+		return rollup30m.Numeric, !truncate, nil
+	}
+	return nil, false, fmt.Errorf("--rollup %q: want events or numeric", name)
 }
