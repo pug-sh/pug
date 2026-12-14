@@ -43,3 +43,16 @@ func TestRebuildTarget(t *testing.T) {
 		}
 	}
 }
+
+// TestRebuildRollupDefault pins what rebuild-rollup without --rollup rebuilds:
+// the event rollup, as it did before the flag existed.
+func TestRebuildRollupDefault(t *testing.T) {
+	f := newRebuildRollupCmd().Flags().Lookup("rollup")
+	if f == nil {
+		t.Fatal("rebuild-rollup has no --rollup flag")
+	}
+	r, _, err := rebuildTarget(f.DefValue, false)
+	if err != nil || r != rollup30m.Events {
+		t.Errorf("--rollup defaults to %q (err %v), want one naming the event rollup", f.DefValue, err)
+	}
+}
