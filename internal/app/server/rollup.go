@@ -4,9 +4,22 @@ import (
 	"context"
 	"log/slog"
 
+	"github.com/pug-sh/pug/internal/core/insights/rollup30m"
 	"github.com/pug-sh/pug/internal/deps/telemetry"
 	"github.com/pug-sh/pug/internal/slogx"
 )
+
+// usableRollups reports whether insights may read the event rollup and the
+// numeric rollup, each by rollupUsable over its own start check, which built
+// runs.
+func usableRollups(ctx context.Context, enabled bool, built func(context.Context, *rollup30m.Rollup) (bool, error)) (events, numeric bool) {
+	check := func(r *rollup30m.Rollup) func(context.Context) (bool, error) {
+		return func(ctx context.Context) (bool, error) { return built(ctx, r) }
+	}
+	events = rollupUsable(ctx, enabled, "the 30-minute event rollup", check(rollup30m.Events))
+	numeric = rollupUsable(ctx, enabled, "the 30-minute numeric rollup", check(rollup30m.Numeric))
+	return events, numeric
+}
 
 // rollupUsable reports whether insights may read name, one of the 30-minute
 // rollups: the setting is on and a build of it has finished. Its migration

@@ -7,7 +7,40 @@ import (
 	"log/slog"
 	"strings"
 	"testing"
+
+	"github.com/pug-sh/pug/internal/core/insights/rollup30m"
 )
+
+// TestUsableRollups pins which start check feeds which rollup: each is on only
+// when its own view is built, and the warning names the one that isn't.
+func TestUsableRollups(t *testing.T) {
+	var logs bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+
+	for _, tc := range []struct {
+		built           *rollup30m.Rollup
+		events, numeric bool
+		unbuilt         string
+	}{
+		{rollup30m.Events, true, false, "the 30-minute numeric rollup"},
+		{rollup30m.Numeric, false, true, "the 30-minute event rollup"},
+	} {
+		t.Run(tc.built.Table(), func(t *testing.T) {
+			logs.Reset()
+			events, numeric := usableRollups(t.Context(), true, func(_ context.Context, r *rollup30m.Rollup) (bool, error) {
+				return r == tc.built, nil
+			})
+			if events != tc.events || numeric != tc.numeric {
+				t.Errorf("usableRollups = %t, %t, want %t, %t", events, numeric, tc.events, tc.numeric)
+			}
+			if out := logs.String(); strings.Count(out, "level=WARN") != 1 || !strings.Contains(out, `rollup="`+tc.unbuilt+`"`) {
+				t.Errorf("logs = %q, want one warning naming %s", out, tc.unbuilt)
+			}
+		})
+	}
+}
 
 func TestRollupUsable(t *testing.T) {
 	var logs bytes.Buffer
