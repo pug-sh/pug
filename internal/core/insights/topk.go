@@ -351,7 +351,7 @@ func topKMetricPartsFor(tk *insightsv1.TopKQuery, alias string) (topKMetricParts
 		if tk.GetMetricProperty() == "" {
 			return topKMetricParts{}, fmt.Errorf("metric_property is required for %s", metric)
 		}
-		num = "toFloat64OrNull(" + chq.PropertyExprAliased(tk.GetMetricProperty(), alias) + ")"
+		num = chq.NumberExpr(chq.PropertyExprAliased(tk.GetMetricProperty(), alias))
 	}
 
 	switch metric {

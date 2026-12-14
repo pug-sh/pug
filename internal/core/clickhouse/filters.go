@@ -39,6 +39,30 @@ func PropertyExprAliased(name, alias string) string {
 	return propertyExpr(name, alias)
 }
 
+// VariantTextExpr returns the text of a Variant value, such as a map value of
+// custom_properties: the value cast to text, with an absent or NULL value read
+// as the empty string. toString would turn an absent value into a display
+// placeholder instead. PropertyExpr reads a custom key through it, and the
+// numeric rollup's view reads each map value through it (numeric-rollup.md,
+// section 1).
+//
+// SAFETY: value is interpolated into SQL as is, so the same contract as
+// PropertyExpr applies to any name it embeds.
+func VariantTextExpr(value string) string {
+	return "ifNull(CAST(" + value + " AS Nullable(String)), '')"
+}
+
+// NumberExpr returns the number in a text: the text parsed as a Float64, or
+// NULL when it doesn't read as one. The raw SUM, AVG, MIN and MAX read a
+// property's number through it, and the numeric rollup's view reads each value
+// through it, so both paths parse a value alike (numeric-rollup.md, section 1).
+//
+// SAFETY: text is interpolated into SQL as is, so the same contract as
+// PropertyExpr applies to any name it embeds.
+func NumberExpr(text string) string {
+	return "toFloat64OrNull(" + text + ")"
+}
+
 // propertyExpr reads a key with a copied column (copiedPropertyColumns) from
 // that column, whose text is the map read's, and any other key from where
 // ingest stores it (mapPropertyExpr).
@@ -56,8 +80,7 @@ func mapPropertyExpr(name, alias string) string {
 	if strings.HasPrefix(name, "$") {
 		return AutoPropertyProjectionFor(name, alias).StringSQL
 	}
-	// toString would turn an absent key into a display placeholder, not NULL.
-	return fmt.Sprintf("ifNull(CAST(%scustom_properties['%s'] AS Nullable(String)), '')", tablePrefix(alias), name)
+	return VariantTextExpr(tablePrefix(alias) + "custom_properties['" + name + "']")
 }
 
 // propertyNumericExpr returns a Nullable(Float64) expression for numeric
