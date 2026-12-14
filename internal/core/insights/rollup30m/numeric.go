@@ -24,6 +24,7 @@ const (
 // through chq.VariantTextExpr and chq.NumberExpr.
 var Numeric = &Rollup{
 	label: "the 30-minute numeric rollup",
+	flag:  "numeric",
 	table: NumericTable,
 	columns: []Column{
 		{Name: "project_id", Type: "String"},

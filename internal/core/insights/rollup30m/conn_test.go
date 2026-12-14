@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/ClickHouse/clickhouse-go/v2"
 
@@ -177,4 +178,32 @@ func TestIntegration_ARunStopsWhereItsConnectionBreaks(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestIntegration_ARunThatKeepsItsLockSaysItFinished fails every drop of a
+// finished build's lock. The build's error says it finished: its view serves,
+// and only the lock stays, refusing later runs until dropped by hand.
+func TestIntegration_ARunThatKeepsItsLockSaysItFinished(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	forEachRollup(t, func(t *testing.T, r *rollup30m.Rollup) {
+		ch := testutil.SetupClickHouse(t)
+		ctx := context.Background()
+		db := open(t, ch)
+		rollup30m.SetUnlockTimeout(t, time.Second)
+		lock := r.Table() + "_build_lock"
+		faulty := openFaulty(t, ch, func(query string) (bool, error) {
+			if strings.Contains(query, "DROP TABLE IF EXISTS "+lock) {
+				return false, errors.New("injected")
+			}
+			return true, nil
+		})
+
+		err := r.Build(ctx, faulty, rollup30m.Options{Truncate: true, Wait: noWait.Wait})
+		if err == nil || !strings.Contains(err.Error(), "the build finished") || !strings.Contains(err.Error(), "DROP TABLE "+lock) {
+			t.Fatalf("Build = %v, want an error saying the build finished and naming DROP TABLE %s", err, lock)
+		}
+		mustBuilt(ctx, t, db, r, true)
+	})
 }

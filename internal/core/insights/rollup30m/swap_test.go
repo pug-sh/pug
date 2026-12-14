@@ -356,7 +356,9 @@ func TestIntegration_RebuildStoppedShowsReadersItsStep(t *testing.T) {
 }
 
 // TestIntegration_RebuildStartsOverFromALeftoverCopy rebuilds over a copy that
-// lost its view, as a stop between the two drops of step 7 leaves it.
+// lost its view, as a stop between the two drops of step 7 leaves it. Step 2
+// frees the copy's disk at once, since step 1 counted its room as free: a table
+// dropped without SYNC keeps its data for 8 minutes, pending removal.
 func TestIntegration_RebuildStartsOverFromALeftoverCopy(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
@@ -374,9 +376,20 @@ func TestIntegration_RebuildStartsOverFromALeftoverCopy(t *testing.T) {
 				t.Fatalf("fill the copy: %v", err)
 			}
 			writeStaleRow(ctx, t, db, r)
+			var pending uint64
+			rollup30m.SetAfterStep(t, func(n int) error {
+				if n == 2 {
+					pending = count(ctx, t, db, "SELECT count() FROM system.dropped_tables WHERE database = currentDatabase() AND table = '"+
+						r.Table()+"_next'")
+				}
+				return nil
+			})
 
 			if err := r.Rebuild(ctx, db, noWait); err != nil {
 				t.Fatalf("Rebuild: %v", err)
+			}
+			if pending != 0 {
+				t.Errorf("step 2 left the copy's data on disk, pending removal")
 			}
 			matchesFreshBuild(ctx, t, db, r)
 			noLeftovers(ctx, t, db, r)
@@ -450,12 +463,19 @@ func TestIntegration_RebuildRefuses(t *testing.T) {
 				ch := testutil.SetupClickHouse(t)
 				ctx := context.Background()
 				db := open(t, ch)
-				rollup30m.SetSpace(t, 100, 60)
+				rollup30m.SetSpace(t, 100, 60, 0)
 				err := r.Rebuild(ctx, db, noWait)
 				if !errors.Is(err, rollup30m.ErrNoRoom) {
 					t.Fatalf("Rebuild = %v, want ErrNoRoom", err)
 				}
 				truncate(t, err)
+
+				// A copy an earlier rebuild left frees its room in step 2, before
+				// step 3 makes the new one.
+				rollup30m.SetSpace(t, 100, 60, 20)
+				if err := r.Rebuild(ctx, db, noWait); err != nil {
+					t.Fatalf("Rebuild with room once a leftover copy goes = %v", err)
+				}
 			})
 
 			t.Run("columns that differ", func(t *testing.T) {

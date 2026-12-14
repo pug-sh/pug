@@ -169,6 +169,8 @@ type Column struct{ Name, Type string }
 type Rollup struct {
 	// label names the rollup in logs and errors.
 	label string
+	// flag is its --rollup value on pug clickhouse rebuild-rollup.
+	flag string
 	// table is the rollup's table; its view is table + "_mv".
 	table string
 	// columns are the table's columns, in selectSQL's order.
@@ -184,6 +186,7 @@ type Rollup struct {
 // bucket, kind, dimension and value.
 var Events = &Rollup{
 	label: "the 30-minute event rollup",
+	flag:  "events",
 	table: Table,
 	columns: []Column{
 		{Name: "project_id", Type: "String"},
@@ -267,14 +270,16 @@ type Options struct {
 // the rollup's view name.
 //
 // A build that fails or is cut off leaves no finished view, so Built stays
-// false, and the next build, with Truncate, starts over. A build first takes
+// false, and the next build, with Truncate, starts over. A build that fails
+// only to drop its lock once finished says so: its view serves, and only the
+// lock stays, refusing later runs until dropped by hand. A build first takes
 // the rollup's lock, and refuses with ErrBuildRunning while another build or
 // rebuild holds it: each would empty or fill a table under the other. It takes
 // over a lock a restart of ClickHouse emptied, and stops with ErrLockLost
 // before its next change once its own no longer names it (runLock). It stops
 // too where its connection breaks (querier).
 func (r *Rollup) Build(ctx context.Context, db *sql.DB, opts Options) error {
-	return r.run(ctx, db, func(c *sql.Conn, l *runLock) error {
+	return r.run(ctx, db, "build", func(c *sql.Conn, l *runLock) error {
 		return r.build(ctx, c, opts.Truncate, opts.settings(c, l))
 	})
 }
@@ -295,14 +300,14 @@ type querier interface {
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }
 
-// run runs f under the rollup's lock, on one connection of db (querier): it
-// takes the lock, runs f and drops the lock. The release goes through db's
-// pool instead, after the connection is back in it: a connection that broke
-// can't drop the lock, which would refuse every later run until someone
-// dropped it by hand. It runs even when taking the lock failed, as one whose
-// reply was lost does once the lock exists, and drops only a lock that names
-// this run.
-func (r *Rollup) run(ctx context.Context, db *sql.DB, f func(c *sql.Conn, l *runLock) error) (err error) {
+// run runs f, the run named what, under the rollup's lock, on one connection
+// of db (querier): it takes the lock, runs f and drops the lock. The release
+// goes through db's pool instead, after the connection is back in it: a
+// connection that broke can't drop the lock, which would refuse every later run
+// until someone dropped it by hand. It runs even when taking the lock failed,
+// as one whose reply was lost does once the lock exists, and drops only a lock
+// that names this run. A release that fails after f finished says f finished.
+func (r *Rollup) run(ctx context.Context, db *sql.DB, what string, f func(c *sql.Conn, l *runLock) error) (err error) {
 	c, err := db.Conn(ctx)
 	if err != nil {
 		return fmt.Errorf("connect for %s: %w", r.label, err)
@@ -310,7 +315,11 @@ func (r *Rollup) run(ctx context.Context, db *sql.DB, f func(c *sql.Conn, l *run
 	l := r.newLock(c, db)
 	defer func() {
 		_ = c.Close()
-		err = errors.Join(err, l.release(ctx))
+		rerr := l.release(ctx)
+		if rerr != nil && err == nil {
+			rerr = fmt.Errorf("%s: the %s finished, but its lock stayed: %w", r.label, what, rerr)
+		}
+		err = errors.Join(err, rerr)
 	}()
 	if err := l.take(ctx); err != nil {
 		return err
@@ -485,8 +494,8 @@ func (r *Rollup) backfill(ctx context.Context, db querier, dst into, cutover tim
 			if isCode(err, memoryLimitExceeded) {
 				// pug migrate has no way to raise the cap, and its rerun stops at
 				// the same month.
-				return fmt.Errorf("backfill %s: %w: the month needs more than max_memory_usage %d; raise it with --max-memory-usage on pug clickhouse rebuild-rollup, which needs --truncate to redo a build pug migrate left unfinished",
-					from.Format("2006-01"), err, s.maxMemory)
+				return fmt.Errorf("backfill %s: %w: the month needs more than max_memory_usage %d; raise it with pug clickhouse rebuild-rollup --rollup %s --max-memory-usage <bytes>, adding --truncate to redo a build pug migrate left unfinished",
+					from.Format("2006-01"), err, s.maxMemory, r.flag)
 			}
 			return fmt.Errorf("backfill %s: %w", from.Format("2006-01"), err)
 		}
@@ -570,7 +579,7 @@ func (r *Rollup) built(ctx context.Context, db querier) (bool, error) {
 // beside it could name its view after Drop had dropped it, over a table Drop
 // had emptied.
 func (r *Rollup) Drop(ctx context.Context, db *sql.DB) error {
-	return r.run(ctx, db, func(c *sql.Conn, _ *runLock) error { return r.clear(ctx, c) })
+	return r.run(ctx, db, "drop", func(c *sql.Conn, _ *runLock) error { return r.clear(ctx, c) })
 }
 
 // clear drops the rollup's views and a rebuild's copy, every view before the
@@ -583,7 +592,7 @@ func (r *Rollup) clear(ctx context.Context, db querier) error {
 			return fmt.Errorf("drop %s: %w", v, err)
 		}
 	}
-	if err := dropCopy(ctx, db, r.next()); err != nil {
+	if err := dropCopy(ctx, db, r.next(), true); err != nil {
 		return err
 	}
 	if _, err := db.ExecContext(ctx, "TRUNCATE TABLE "+r.table+" SYNC"); err != nil {

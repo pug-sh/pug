@@ -43,11 +43,10 @@ const (
 	memoryLimitExceeded = 241
 )
 
-// unlockTimeout bounds dropping the lock once a run ends.
-const unlockTimeout = 30 * time.Second
-
 // Tests stand in for these through export_test.go.
 var (
+	// unlockTimeout bounds dropping the lock once a run ends.
+	unlockTimeout = 30 * time.Second
 	// afterStep runs after each of a rebuild's steps, with the step's number,
 	// and an error from it stops the rebuild there.
 	afterStep = func(int) error { return nil }
@@ -205,7 +204,7 @@ func (r *Rollup) Rebuild(ctx context.Context, db *sql.DB, opts Options) error {
 	if opts.Truncate {
 		return fmt.Errorf("%s: a rebuild swaps a copy in and takes no truncate; Build with Truncate rebuilds in place", r.label)
 	}
-	return r.run(ctx, db, func(c *sql.Conn, l *runLock) error {
+	return r.run(ctx, db, "rebuild", func(c *sql.Conn, l *runLock) error {
 		return r.swap(ctx, c, opts.settings(c, l))
 	})
 }
@@ -219,7 +218,9 @@ func (r *Rollup) swap(ctx context.Context, db querier, s settings) error {
 		run  func() error
 	}{
 		{"checked the rollup can be swapped", func() error { return r.refuseSwap(ctx, db) }},
-		{"dropped an earlier rebuild's copy", func() error { return dropCopy(ctx, db, next) }},
+		// No reader holds a copy an earlier run left, so it drops with SYNC,
+		// freeing the room step 1 counted on.
+		{"dropped an earlier rebuild's copy", func() error { return dropCopy(ctx, db, next, true) }},
 		{"created the copy and its view", func() (err error) {
 			if _, err := db.ExecContext(ctx, "CREATE TABLE "+next.table+" AS "+r.table); err != nil {
 				return fmt.Errorf("create %s: %w", next.table, err)
@@ -245,7 +246,8 @@ func (r *Rollup) swap(ctx context.Context, db querier, s settings) error {
 			}
 			return nil
 		}},
-		{"dropped the old table and its view", func() error { return dropCopy(ctx, db, next) }},
+		// Reads that began before the swap may still hold the old table.
+		{"dropped the old table and its view", func() error { return dropCopy(ctx, db, next, false) }},
 	}
 	for i, step := range steps {
 		if err := s.held(ctx); err != nil {
@@ -263,13 +265,20 @@ func (r *Rollup) swap(ctx context.Context, db querier, s settings) error {
 }
 
 // dropCopy drops a rebuild's copy, its view first, so no view is left writing
-// into a missing table, which would fail every insert into events. Neither drop
-// uses SYNC, which would wait for every read of the table to finish.
-func dropCopy(ctx context.Context, db querier, next into) error {
+// into a missing table, which would fail every insert into events. The table
+// drops with SYNC if sync is set, freeing its disk at once; SYNC waits for
+// every read of the table to finish, so only a copy no reader holds takes it.
+// Without it, ClickHouse keeps a dropped table's data for 8 minutes
+// (database_atomic_delay_before_drop_table_sec).
+func dropCopy(ctx context.Context, db querier, next into, sync bool) error {
 	if _, err := db.ExecContext(ctx, "DROP VIEW IF EXISTS "+next.view); err != nil {
 		return fmt.Errorf("drop %s: %w", next.view, err)
 	}
-	if _, err := db.ExecContext(ctx, "DROP TABLE IF EXISTS "+next.table); err != nil {
+	query := "DROP TABLE IF EXISTS " + next.table
+	if sync {
+		query += " SYNC"
+	}
+	if _, err := db.ExecContext(ctx, query); err != nil {
 		return fmt.Errorf("drop %s: %w", next.table, err)
 	}
 	return nil
@@ -296,9 +305,14 @@ func (r *Rollup) refuseSwap(ctx context.Context, db querier) error {
 	if err != nil {
 		return err
 	}
-	if free < 2*size {
-		return fmt.Errorf("%s: %w: %d bytes free, and a copy of its %d bytes needs %d with its merges: %s",
-			r.label, ErrNoRoom, free, size, 2*size, truncateWay)
+	// Step 2 drops a copy an earlier rebuild left, freeing its room.
+	_, left, err := readSpace(ctx, db, r.next().table)
+	if err != nil {
+		return err
+	}
+	if free+left < 2*size {
+		return fmt.Errorf("%s: %w: %d bytes free, %d more once an earlier rebuild's copy is dropped, and a copy of its %d bytes needs %d with its merges: %s",
+			r.label, ErrNoRoom, free, left, size, 2*size, truncateWay)
 	}
 	return r.refuseColumns(ctx, db)
 }
