@@ -23,16 +23,8 @@ import (
 	"github.com/pug-sh/pug/internal/slogx"
 )
 
-const (
-	// Table is the event rollup, which migration 018 creates empty.
-	Table = "dashboard_event_rollup_30m"
-	// View is the materialized view that fills Table from events. A build creates
-	// it under a building name and gives it this name as its last step, so View
-	// exists only once a build has finished. Built, migration 019 and the server's
-	// startup check all key on it, and none of them takes an interrupted build for
-	// a finished one.
-	View = Table + "_mv"
-)
+// Table is the event rollup, which migration 018 creates empty.
+const Table = "dashboard_event_rollup_30m"
 
 const (
 	// defaultLead is the time from a build reading ClickHouse's clock to its
@@ -56,7 +48,8 @@ const (
 )
 
 // ErrInUse refuses a build without Truncate over a rollup that holds rows or has
-// a view: a finished build that servers may be reading, or a build still running.
+// a view: a finished build that servers may be reading, or an unfinished one. A
+// build still running holds the lock, which refuses first (ErrBuildRunning).
 var ErrInUse = errors.New("built or being built")
 
 // ErrCutoverPassed fails a build whose view came to exist after its cutover on
@@ -373,7 +366,7 @@ func (r *Rollup) refuseInUse(ctx context.Context, db *sql.DB) error {
 		return fmt.Errorf("look up %s: %w", r.View(), err)
 	}
 	if rows > 0 || views > 0 {
-		return fmt.Errorf("%s is %w (%d rows): turn PUG_ROLLUP_30M_ENABLED off on every server and make sure no other build runs, then rebuild with truncate",
+		return fmt.Errorf("%s is %w (%d rows): turn PUG_ROLLUP_30M_ENABLED off on every server, then rebuild with truncate",
 			r.label, ErrInUse, rows)
 	}
 	return nil

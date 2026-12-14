@@ -31,9 +31,8 @@ func newRebuildRollupCmd() *cobra.Command {
 			"the cutover and the wait.\n\n" +
 			"Migration 019 builds the rollup on upgrade; run this to rebuild it. It refuses a\n" +
 			"rollup that holds rows or has a view unless given --truncate, since it empties the\n" +
-			"table first: turn PUG_ROLLUP_30M_ENABLED off on every server, and make sure no other\n" +
-			"build or `pug migrate` is running, before passing it. An interrupted build is\n" +
-			"redone the same way.\n\n" +
+			"table first: turn PUG_ROLLUP_30M_ENABLED off on every server before passing it.\n" +
+			"An interrupted build is redone the same way.\n\n" +
 			"--rollup numeric rebuilds the numeric property rollup instead, which migration 022\n" +
 			"builds (docs/architecture/numeric-rollup.md), by swapping a copy in: it builds a copy\n" +
 			"beside the table on a cutover as above, gives the live view the code's query, and\n" +
