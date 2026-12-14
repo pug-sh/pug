@@ -67,6 +67,7 @@ Every table leads its sort key with `project_id`.
 | `distinct_id_activity_states` | per-person activity, anonymous people included | delete |
 | `dashboard_event_rollup_daily` | daily rollup | delete |
 | `dashboard_event_rollup_30m` | 30-minute UTC rollup | delete |
+| `dashboard_numeric_rollup_30m` | 30-minute UTC rollup of numeric properties | delete |
 | `event_names` | event names seen | delete |
 | `property_keys_event_monthly` | property keys seen, per month | delete |
 | `property_keys_profile_current` | profile property keys | none. It rebuilds itself from `profiles` every 5 minutes. The job only checks it is empty. |

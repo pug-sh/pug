@@ -66,6 +66,7 @@ Only ClickHouse event history.
 | `events` | its `occur_time` is before the cut |
 | `dashboard_event_rollup_daily` | its `day` is before the cut |
 | `dashboard_event_rollup_30m` | its UTC `bucket` is before the cut |
+| `dashboard_numeric_rollup_30m` | its UTC `bucket` is before the cut |
 | `property_keys_event_monthly` | its UTC `month` is before the cut |
 | `distinct_id_activity_states` | the person's last event is before the cut |
 | `event_names` | the name was last seen before the cut |
