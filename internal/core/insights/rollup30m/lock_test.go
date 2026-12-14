@@ -56,6 +56,7 @@ func TestIntegration_EmptiedLockIsTakenOver(t *testing.T) {
 			}
 			matchesFreshBuild(ctx, t, db, r)
 			emptyLock()
+			writeStaleRow(ctx, t, db, r)
 			if err := r.Rebuild(ctx, db, noWait); err != nil {
 				t.Fatalf("Rebuild over an emptied lock: %v", err)
 			}

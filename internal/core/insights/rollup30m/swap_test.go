@@ -78,6 +78,19 @@ func noLeftovers(ctx context.Context, t *testing.T, db *sql.DB, r *rollup30m.Rol
 	})
 }
 
+// writeStaleRow writes a row into r's live table that no build of events makes,
+// as a table built by an older query holds. A rebuild swaps in a copy built from
+// events, which holds no such row, so a test that finds the row gone knows the
+// rebuild ran: the live view alone would have kept the table matching a fresh
+// build without one.
+func writeStaleRow(ctx context.Context, t *testing.T, db *sql.DB, r *rollup30m.Rollup) {
+	t.Helper()
+	if _, err := db.ExecContext(ctx, "INSERT INTO "+r.Table()+
+		" (project_id, bucket, kind) VALUES ('proj_stale', toDateTime('2026-10-01 00:00:00', 'UTC'), 'stale')"); err != nil {
+		t.Fatalf("write a stale row: %v", err)
+	}
+}
+
 // seedMonths writes typed events over three UTC months, with bots and two
 // kinds. Their values are integers, which add exactly in any order.
 func seedMonths(ctx context.Context, t *testing.T, conn driver.Conn) {
@@ -109,6 +122,7 @@ func TestIntegration_RebuildMatchesAFreshBuild(t *testing.T) {
 			ctx := context.Background()
 			db := open(t, ch)
 			seedMonths(ctx, t, ch.Conn)
+			writeStaleRow(ctx, t, db, r)
 
 			if err := r.Rebuild(ctx, db, noWait); err != nil {
 				t.Fatalf("Rebuild: %v", err)
@@ -168,6 +182,7 @@ func TestIntegration_RebuildKeepsInsertsFlowing(t *testing.T) {
 			ctx := context.Background()
 			db := open(t, ch)
 			seedMonths(ctx, t, ch.Conn)
+			writeStaleRow(ctx, t, db, r)
 
 			async := clickhouse.Context(ctx, clickhouse.WithSettings(clickhouse.Settings{
 				"async_insert": 1, "wait_for_async_insert": 1,
@@ -243,6 +258,7 @@ func TestIntegration_RebuildStoppedAtEachStepStartsOver(t *testing.T) {
 				ctx := context.Background()
 				db := open(t, ch)
 				seedMonths(ctx, t, ch.Conn)
+				writeStaleRow(ctx, t, db, r)
 
 				rollup30m.SetAfterStep(t, func(n int) error {
 					if n == step {
@@ -273,6 +289,62 @@ func TestIntegration_RebuildStoppedAtEachStepStartsOver(t *testing.T) {
 	}
 }
 
+// TestIntegration_RebuildStoppedShowsReadersItsStep stops a rebuild after each
+// step and reads the live table, against numeric-rollup.md's table of what
+// readers see after a stop (section 6). The live view first runs a query that
+// keeps nothing, as an older one might, so the live table holds only a stale
+// row, and a new event shows which view wrote where. Stopped before step 5,
+// readers see the table untouched and the old query keeps the new event out;
+// after step 5, the table untouched, which the live view now writes with the
+// code's query; from step 6 on, the copy, matching a fresh build that holds the
+// new event.
+func TestIntegration_RebuildStoppedShowsReadersItsStep(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	for _, r := range swapRollups {
+		for step := 1; step <= 7; step++ {
+			t.Run(fmt.Sprintf("%s/after step %d", r.Table(), step), func(t *testing.T) {
+				ch := testutil.SetupClickHouse(t)
+				ctx := context.Background()
+				db := open(t, ch)
+				if _, err := db.ExecContext(ctx, "ALTER TABLE "+r.View()+" MODIFY QUERY "+r.ViewQuery("WHERE 0")); err != nil {
+					t.Fatalf("alter the view: %v", err)
+				}
+				seedMonths(ctx, t, ch.Conn)
+				writeStaleRow(ctx, t, db, r)
+				before := perKey(ctx, t, db, r, r.Table())
+
+				rollup30m.SetAfterStep(t, func(n int) error {
+					if n == step {
+						return errStop
+					}
+					return nil
+				})
+				if err := r.Rebuild(ctx, db, noWait); !errors.Is(err, errStop) {
+					t.Fatalf("Rebuild = %v, want the stop", err)
+				}
+				if got := perKey(ctx, t, db, r, r.Table()); step < 6 && got != before {
+					t.Errorf("readers see a changed table:\n got %s\nwant %s", got, before)
+				}
+				if err := insertTypedErr(ctx, ch.Conn, "proj_late",
+					typed{kind: "play", at: "2026-12-09T10:05:00Z", custom: props("dur", i64(5))}); err != nil {
+					t.Fatalf("insert after the stop: %v", err)
+				}
+				late := count(ctx, t, db, "SELECT count() FROM "+r.Table()+" WHERE project_id = 'proj_late'")
+				switch {
+				case step < 5 && late != 0:
+					t.Errorf("the live view's old query wrote %d rows of the new event, want none", late)
+				case step == 5 && late == 0:
+					t.Error("the live view didn't write the new event with the code's query")
+				case step >= 6:
+					matchesFreshBuild(ctx, t, db, r)
+				}
+			})
+		}
+	}
+}
+
 // TestIntegration_RebuildStartsOverFromALeftoverCopy rebuilds over a copy that
 // lost its view, as a stop between the two drops of step 7 leaves it.
 func TestIntegration_RebuildStartsOverFromALeftoverCopy(t *testing.T) {
@@ -291,6 +363,7 @@ func TestIntegration_RebuildStartsOverFromALeftoverCopy(t *testing.T) {
 			if _, err := db.ExecContext(ctx, "INSERT INTO "+r.Table()+"_next SELECT * FROM "+r.Table()); err != nil {
 				t.Fatalf("fill the copy: %v", err)
 			}
+			writeStaleRow(ctx, t, db, r)
 
 			if err := r.Rebuild(ctx, db, noWait); err != nil {
 				t.Fatalf("Rebuild: %v", err)
