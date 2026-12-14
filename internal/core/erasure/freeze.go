@@ -53,7 +53,7 @@ func (s *Service) freeze(ctx context.Context) error {
 
 // pending lists up to freezeLimit pending requests, oldest first, each with its identifiers: the
 // frozen ones, or else its external id, its profile id and the profile's aliases, with their
-// events counted.
+// events counted. A request no batch can hold gets its failure here, before anything is deleted.
 func (s *Service) pending(ctx context.Context) ([]*pendingRequest, error) {
 	rows, err := s.read.ListPendingEraseRequests(ctx, int32(s.freezeLimit))
 	if err != nil {
@@ -76,8 +76,13 @@ func (s *Service) pending(ctx context.Context) ([]*pendingRequest, error) {
 		return nil, err
 	}
 	for _, r := range reqs {
-		if r.failure == nil && len(r.ids) == 0 {
+		switch {
+		case r.failure != nil:
+		case len(r.ids) == 0:
 			r.failure = errNoIdentifiers
+		case !placeable(frozen{id: r.id, projectID: r.projectID, profileID: r.profileID, ids: r.ids}, s.lim):
+			// A count is shorter than a delete, so it holds identifiers no batch can.
+			r.failure = errTooLong
 		}
 	}
 	return reqs, nil

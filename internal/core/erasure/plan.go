@@ -40,16 +40,17 @@ type placement struct {
 type plan struct {
 	placed     []placement // in the order of the requests
 	statements int         // the numbers the batch uses, 0 to statements-1
-	tooLong    []string    // requests with an identifier too long for any statement
+	tooLong    []string    // requests no batch can hold
 }
 
 // planBatch numbers the statements of a batch for reqs, taken in order, oldest first. Requests
 // share a statement while it stays within lim.tuples tuples and lim.bytes of text on every table.
 // A request too big for a statement of its own gets consecutive statements of its own, and the
 // next request starts a new one. The batch ends before the first request that would take it past
-// lim.statements, unless no request is placed yet: that one gets every statement it needs. A
-// request with an identifier too long for a statement on its own is not placed, and goes in
-// tooLong.
+// lim.statements, unless no request is placed yet: that one gets every statement it needs. It
+// also ends before a request it can no longer hold that a batch can hold from statement 0, whose
+// marker is shorter, so the next batch starts with it. A request no batch can hold is not placed,
+// and goes in tooLong.
 func planBatch(reqs []frozen, lim limits) plan {
 	var p plan
 	var cur *filling // the statement requests can still join; nil when there is none
@@ -73,6 +74,9 @@ func planBatch(reqs []frozen, lim limits) plan {
 		}
 		count, ok := split(r, n, lim)
 		if !ok {
+			if len(p.placed) > 0 && placeable(r, lim) {
+				break
+			}
 			p.tooLong = append(p.tooLong, r.id)
 			continue
 		}
@@ -84,6 +88,17 @@ func planBatch(reqs []frozen, lim limits) plan {
 		p.statements = n + count
 	}
 	return p
+}
+
+// placeable reports whether a batch can hold r from its statement 0, in one statement or in
+// statements of its own. The freeze fails a request that isn't before deleting anything, and the
+// planner fails only a request that isn't: a batch that can't hold one further on ends before it.
+func placeable(r frozen, lim limits) bool {
+	if newFilling(0).fits(r, lim) {
+		return true
+	}
+	_, ok := split(r, 0, lim)
+	return ok
 }
 
 // statementPairs is what request r puts in statement n on t, when its identifiers take the count

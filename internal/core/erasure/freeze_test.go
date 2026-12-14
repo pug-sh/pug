@@ -270,6 +270,56 @@ func TestFreezeFailsAnIdentifierTooLong(t *testing.T) {
 	}
 }
 
+// A count is shorter than a delete, so it can hold an identifier no delete statement can. That
+// identifier fails its request at the freeze, before its profile goes: no batch could ever queue
+// its deletes.
+func TestFreezeFailsAnIdentifierOnlyACountCanHold(t *testing.T) {
+	f := newFixture(t)
+	long := f.profile(t, "user-1")
+	f.alias(t, long, strings.Repeat("g", gapLength(t, f.projectID, f.svc.lim)))
+	tooLong := f.request(t, text(long), text("user-1"))
+
+	f.freeze(t)
+
+	if r := f.row(t, tooLong); r.status != "failed" || r.error != "an identifier is too long for one delete statement" {
+		t.Errorf("status %q, error %q; want failed, an identifier is too long for one delete statement", r.status, r.error)
+	}
+	if n := f.count(t, "profiles", "id", long); n != 1 {
+		t.Errorf("%d profile rows for the failed request, want its 1 kept", n)
+	}
+}
+
+// gapLength is the length of an identifier in projectID that a count of its events can hold but a
+// delete statement on some table can't, found by rendering both.
+func gapLength(t *testing.T, projectID string, lim limits) int {
+	t.Helper()
+	deletesFit := func(l int) bool {
+		ps := []pair{{projectID, strings.Repeat("g", l)}}
+		for _, tb := range tables {
+			if tb.byProfile {
+				continue // profile_aliases holds the profile id only
+			}
+			q, args := deleteStatement(tb, strings.Repeat("x", batchIDLen), 0, ps)
+			if renderedLen(q, args) > lim.bytes {
+				return false
+			}
+		}
+		return true
+	}
+	lo, hi := 1, lim.bytes // every delete holds lo; some delete can't hold hi
+	for hi-lo > 1 {
+		if mid := (lo + hi) / 2; deletesFit(mid) {
+			lo = mid
+		} else {
+			hi = mid
+		}
+	}
+	if q, args := countQuery([]pair{{projectID, strings.Repeat("g", hi)}}); renderedLen(q, args) > lim.bytes {
+		t.Fatalf("a count can't hold an identifier of %d bytes either; there is no gap to test", hi)
+	}
+	return hi
+}
+
 // A request can name a derived person, whose profile id is one of its identifiers, of any length.
 func TestFreezeFailsAProfileIDTooLong(t *testing.T) {
 	f := newFixture(t)

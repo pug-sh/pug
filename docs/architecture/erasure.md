@@ -149,6 +149,11 @@ the worker. The row is the job.
      `pending`, so `processing` always means its Postgres rows are gone.
    - A request frozen before, such as a reopened one, keeps its identifiers. The
      same transaction runs its Postgres deletes again, which is harmless.
+   - A request no batch could hold fails instead, before anything is deleted:
+     one of its identifiers is too long for a delete statement. The freeze
+     measures it as the batch would, from the batch's first statement. The
+     event count can't decide it, since its query is shorter than the longest
+     delete.
 3. **Queues a batch.** It takes every `processing` request with no batch and
    queues their ClickHouse deletes together (see "Batches"). It skips this step
    while one of the four tables has a failing delete or too many unfinished
@@ -374,7 +379,7 @@ machine and are only indicative; the rows and bytes don't depend on load.
 | One of a request's statements is gone from `system.mutations` before a pass saw it finish, and the request has rows at or before its cut on that table | The pass cannot tell a killed delete from a finished one that ClickHouse pruned (`finished_mutations_to_keep`, 100 by default) with an uncovered row left. Either way the rows still need deleting. Once none of the request's statements on any table is still unfinished in `system.mutations`, the request goes back to no batch and joins the next batch on all four tables, and the pass logs it. Waiting for them keeps a second delete of its identifiers from being queued while one is still there. |
 | Same, and the request has no rows at or before its cut there | The request is done on that table. |
 | A request resolves no identifiers | Fails it, as the worker did, with the error `erasure request resolved no identifiers`. |
-| A request has an identifier too long for a statement | Fails it. |
+| A request has an identifier too long for a statement | Fails it at the freeze, before its Postgres rows are deleted. A request the old worker froze is failed by the batch that would start with it. A batch that can't hold a request after its first statement, whose marker is shorter, ends before it, so the next batch starts with it. |
 | A request is still `processing` a day after its batch was queued | Records an error naming the batch and the tables it waits on, every pass. |
 | A Postgres or ClickHouse step fails | Records it and leaves the request where it was. The pass exits non-zero, and the next one retries. |
 

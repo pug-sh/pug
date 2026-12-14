@@ -92,6 +92,47 @@ func TestPlanBatch(t *testing.T) {
 // A request split over statements of its own puts each identifier in exactly one of them, and its
 // profile in the first only. The split depends on nothing but the request and its numbers, so a
 // pass that rebuilds one of its statements gets what the batch was planned with.
+// Statement 10's marker is a digit longer than statement 9's. A request that fits a statement at
+// the start of a batch but not as statement 10 waits for the next batch: failing it would leave
+// its ClickHouse rows after the freeze deleted its Postgres rows.
+func TestPlanLeavesARequestTheNextBatchCanHold(t *testing.T) {
+	lim, idLen := digitEdge(t)
+	var reqs []frozen
+	for i := range lim.statements + 1 {
+		reqs = append(reqs, frozen{
+			id:        fmt.Sprintf("r%d", i),
+			projectID: "p",
+			ids:       []string{fmt.Sprintf("%03d", i) + strings.Repeat("x", idLen-3)},
+		})
+	}
+
+	p := planBatch(reqs, lim)
+
+	if len(p.tooLong) != 0 {
+		t.Errorf("tooLong = %v, want none: the last request fits the next batch", p.tooLong)
+	}
+	if len(p.placed) != lim.statements || p.statements != lim.statements {
+		t.Errorf("placed %d requests in %d statements, want %d in %d", len(p.placed), p.statements, lim.statements, lim.statements)
+	}
+}
+
+// digitEdge finds limits with 10 statements a batch, and the length of an identifier a statement
+// holds as statement 0 but not as statement 10. Two such identifiers can't share a statement.
+func digitEdge(t *testing.T) (limits, int) {
+	t.Helper()
+	for bytes := 600; bytes < 610; bytes++ {
+		lim := limits{tuples: 1000, bytes: bytes, statements: 10}
+		for l := 4; l < bytes; l++ {
+			r := frozen{projectID: "p", ids: []string{strings.Repeat("x", l)}}
+			if newFilling(0).fits(r, lim) && !newFilling(10).fits(r, lim) {
+				return lim, l
+			}
+		}
+	}
+	t.Fatal("no identifier length fits statement 0 but not statement 10")
+	return limits{}, 0
+}
+
 func TestStatementPairsOfASplitRequest(t *testing.T) {
 	r := request("r1", 5)
 	events, aliases := named(t, "events"), named(t, "profile_aliases")
