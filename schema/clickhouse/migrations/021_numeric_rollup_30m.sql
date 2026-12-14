@@ -25,5 +25,13 @@ ORDER BY (project_id, kind, property, bucket, bot);
 
 -- +goose Down
 
+-- Every view before the tables, so none is left writing into a missing table,
+-- which would fail every insert into events: a failed build leaves its
+-- building view, and a stopped rebuild its copy and the copy's view. The lock
+-- goes too, which a run can leave behind (numeric-rollup.md, section 3).
 DROP VIEW IF EXISTS dashboard_numeric_rollup_30m_mv;
+DROP VIEW IF EXISTS dashboard_numeric_rollup_30m_mv_building;
+DROP VIEW IF EXISTS dashboard_numeric_rollup_30m_next_mv;
+DROP TABLE IF EXISTS dashboard_numeric_rollup_30m_next;
+DROP TABLE IF EXISTS dashboard_numeric_rollup_30m_build_lock;
 DROP TABLE IF EXISTS dashboard_numeric_rollup_30m;

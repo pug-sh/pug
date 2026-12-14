@@ -40,8 +40,9 @@ func TestIntegration_MigrationNumericBuild(t *testing.T) {
 
 // testBuildMigration runs version, the migration that builds r, through goose,
 // as `pug migrate` does, over a database the harness migrated. It keeps a rollup
-// that is already built, and starts over one a build left unfinished. marker is
-// the column list and SELECT of an INSERT of one row into r's table.
+// that is already built, and starts over one a build left unfinished, and the
+// migration before it, which creates r's table, drops what a failed build left.
+// marker is the column list and SELECT of an INSERT of one row into r's table.
 func testBuildMigration(t *testing.T, r *rollup30m.Rollup, version int64, marker string) {
 	t.Helper()
 	if testing.Short() {
@@ -100,6 +101,20 @@ func testBuildMigration(t *testing.T, r *rollup30m.Rollup, version int64, marker
 		built(true)
 	}
 	insertMarker := "INSERT INTO " + r.Table() + " " + marker
+	// cutOffBuild writes an event, so a build has history to backfill, and cuts a
+	// build off in its wait, which leaves its view behind for the next build.
+	cutOffBuild := func(t *testing.T) {
+		t.Helper()
+		if _, err := db.ExecContext(ctx, insertEvent); err != nil {
+			t.Fatalf("insert event: %v", err)
+		}
+		cutOff := errors.New("cut off")
+		if err := r.Build(ctx, db, rollup30m.Options{
+			Wait: func(context.Context, time.Time) error { return cutOff },
+		}); !errors.Is(err, cutOff) {
+			t.Fatalf("Build = %v, want the wait's error", err)
+		}
+	}
 	markers := "SELECT count() FROM " + r.Table() + " WHERE project_id = 'proj_marker'"
 
 	built(true)
@@ -121,16 +136,7 @@ func testBuildMigration(t *testing.T, r *rollup30m.Rollup, version int64, marker
 
 	t.Run("starts over an unfinished build", func(t *testing.T) {
 		down()
-		if _, err := db.ExecContext(ctx,
-			"INSERT INTO events (event_id, project_id, distinct_id, kind, session_id, occur_time) VALUES (generateUUIDv4(), 'proj_cut', 'u1', 'page_view', generateUUIDv4(), now64(3))"); err != nil {
-			t.Fatalf("insert event: %v", err)
-		}
-		cutOff := errors.New("cut off")
-		if err := r.Build(ctx, db, rollup30m.Options{
-			Wait: func(context.Context, time.Time) error { return cutOff },
-		}); !errors.Is(err, cutOff) {
-			t.Fatalf("Build = %v, want the wait's error", err)
-		}
+		cutOffBuild(t)
 		// What a cut-off backfill leaves behind.
 		if _, err := db.ExecContext(ctx, insertMarker); err != nil {
 			t.Fatalf("insert marker: %v", err)
@@ -147,7 +153,29 @@ func testBuildMigration(t *testing.T, r *rollup30m.Rollup, version int64, marker
 			t.Errorf("%d views after %d, want 1", n, version)
 		}
 	})
+
+	// A failed build leaves its view, and goose records nothing, so a down from
+	// there runs the table's migration. Its down must drop that view, which
+	// would otherwise write into a missing table and fail every insert into
+	// events, and every other table and view of the rollup's builds.
+	t.Run("the table's down drops a failed build", func(t *testing.T) {
+		down()
+		cutOffBuild(t)
+		if _, err := provider.DownTo(ctx, version-2); err != nil {
+			t.Fatalf("DownTo(%d): %v", version-2, err)
+		}
+		if n := count("SELECT count() FROM system.tables WHERE database = currentDatabase() AND name LIKE '" + r.Table() + "%'"); n != 0 {
+			t.Errorf("%d of the rollup's tables and views remain after %d's down", n, version-1)
+		}
+		if _, err := db.ExecContext(ctx, insertEvent); err != nil {
+			t.Errorf("insert into events after %d's down: %v", version-1, err)
+		}
+	})
 }
+
+// insertEvent writes one event stamped now.
+const insertEvent = "INSERT INTO events (event_id, project_id, distinct_id, kind, session_id, occur_time)" +
+	" VALUES (generateUUIDv4(), 'proj_cut', 'u1', 'page_view', generateUUIDv4(), now64(3))"
 
 // TestIntegration_Migration020 runs migration 020 through goose over events
 // written before it. Once its MATERIALIZE, which runs in the background, has
