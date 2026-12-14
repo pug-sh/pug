@@ -1,0 +1,170 @@
+edition = "2024";
+package dashboard.annotations.v1;
+
+import "buf/validate/validate.proto";
+import "google/protobuf/timestamp.proto";
+import option "google/protobuf/cpp_features.proto";
+
+option features.default_symbol_visibility = STRICT;
+option features.enforce_naming_style = STYLE2026;
+option features.(pb.cpp).string_type = STRING;
+option features.(pb.cpp).enum_name_uses_string_view = false;
+
+option go_package = "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1;annotationsv1";
+
+// Annotations are notes pinned to a time on a project's charts: notes that
+// people write, and burst notes that pug writes when it finds an automated
+// burst in the project's web traffic. The project comes from the x-project-id
+// header.
+service AnnotationsService {
+  // Lists the notes that overlap [start_time, end_time), by start time and then
+  // id. Soft-deleted burst notes are left out. A page_size of 0 means 100.
+  rpc List(ListRequest) returns (ListResponse);
+  // Adds a note at a moment, written by the caller.
+  rpc Create(CreateRequest) returns (CreateResponse);
+  // Changes a note's text and time. The last write wins. A burst note can't be
+  // edited: it gets FAILED_PRECONDITION with ANNOTATION_NOT_EDITABLE.
+  rpc Update(UpdateRequest) returns (UpdateResponse);
+  // Deletes a note. A person's note is deleted. A burst note is soft-deleted,
+  // as in AIP-164: it gets a delete time, List leaves it out, and its row stays,
+  // so that later passes extend it instead of noting the burst again. There is
+  // no Undelete. A note already deleted is NOT_FOUND.
+  rpc Delete(DeleteRequest) returns (DeleteResponse);
+}
+
+// Who wrote a note.
+export enum Origin {
+  ORIGIN_UNSPECIFIED = 0;
+  // A member wrote it.
+  ORIGIN_PERSON = 1;
+  // Pug wrote it for an automated burst it found.
+  ORIGIN_BURST = 2;
+}
+
+// A note pinned to a moment, or to a span, on the project's charts.
+export message Annotation {
+  string id = 1;
+  // When the note starts. A person's note is a point at this time.
+  google.protobuf.Timestamp start_time = 2;
+  // When a burst note's burst ended. Unset on a point.
+  google.protobuf.Timestamp end_time = 3;
+  string text = 4;
+  Origin origin = 5;
+  // The author's display name. Empty on a burst note, and once the author's
+  // account is deleted.
+  string author_display_name = 6;
+  // What pug saw. Set only on a burst note.
+  BurstDetails burst = 7;
+  google.protobuf.Timestamp create_time = 8;
+  google.protobuf.Timestamp update_time = 9;
+}
+
+// What pug saw in a burst: who arrived, from which browser setup, and the
+// baselines the burst was judged against.
+export message BurstDetails {
+  // Visitors first seen in the burst.
+  int64 new_visitor_count = 1;
+  // Those visitors' page views in the burst.
+  int64 page_view_count = 2;
+  // How many of those visitors came with a referrer.
+  int64 referred_visitor_count = 3;
+  // The setup's busiest UTC half hour in the 7 days before the burst.
+  int64 setup_peak_visitor_count = 4;
+  // The project's median half hour over the same 7 days.
+  int64 project_median_visitor_count = 5;
+  // The page's hostname. This field and the ones after it are the setup the
+  // visitors shared; one is empty when their events carried no value.
+  string hostname = 6;
+  string browser = 7;
+  string browser_version = 8;
+  string os = 9;
+  string os_version = 10;
+  string screen_size = 11;
+  string time_zone = 12;
+}
+
+export message ListRequest {
+  option (buf.validate.message).cel = {
+    id: "end_time_after_start_time"
+    message: "end_time must be after start_time"
+    expression: "this.end_time > this.start_time"
+  };
+
+  // The window's start, inclusive.
+  google.protobuf.Timestamp start_time = 1 [(buf.validate.field).required = true];
+  // The window's end, exclusive.
+  google.protobuf.Timestamp end_time = 2 [(buf.validate.field).required = true];
+  // At most 500. 0 means 100.
+  int32 page_size = 3 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 500
+  }];
+  // The previous response's next_page_token:
+  // <start_time unix microseconds>_<id>.
+  string page_token = 4 [(buf.validate.field).string.pattern = "^$|^[0-9]{1,18}_[0-9a-v]{20}$"];
+}
+
+export message ListResponse {
+  repeated Annotation annotations = 1;
+  // Empty on the last page.
+  string next_page_token = 2;
+}
+
+export message CreateRequest {
+  // 1 to 500 characters, with no NUL.
+  string text = 1 [(buf.validate.field) = {
+    required: true
+    string: {
+      min_len: 1
+      max_len: 500
+      not_contains: "\x00"
+    }
+  }];
+  // The note's moment, after 2000-01-01.
+  google.protobuf.Timestamp start_time = 2 [(buf.validate.field) = {
+    required: true
+    timestamp: {
+      gt: {seconds: 946684800}
+    }
+  }];
+}
+
+export message CreateResponse {
+  Annotation annotation = 1;
+}
+
+export message UpdateRequest {
+  string id = 1 [(buf.validate.field) = {
+    required: true
+    string: {pattern: "^[0-9a-v]{20}$"}
+  }];
+  // The new text, under CreateRequest.text's rules.
+  string text = 2 [(buf.validate.field) = {
+    required: true
+    string: {
+      min_len: 1
+      max_len: 500
+      not_contains: "\x00"
+    }
+  }];
+  // The new moment, under CreateRequest.start_time's rules.
+  google.protobuf.Timestamp start_time = 3 [(buf.validate.field) = {
+    required: true
+    timestamp: {
+      gt: {seconds: 946684800}
+    }
+  }];
+}
+
+export message UpdateResponse {
+  Annotation annotation = 1;
+}
+
+export message DeleteRequest {
+  string id = 1 [(buf.validate.field) = {
+    required: true
+    string: {pattern: "^[0-9a-v]{20}$"}
+  }];
+}
+
+export message DeleteResponse {}
