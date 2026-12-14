@@ -1,0 +1,481 @@
+# Bucketed property maps on events
+
+## Why
+
+A tile that reads one event property, such as the sum of a numeric custom key or
+a top K by one, reads the whole `custom_properties` map of every event in its
+window. In the bench below, a sum of one custom key by day used 0.59
+CPU-seconds where `count()` over the same rows used 0.05, and nearly all of the
+difference is reading the map.
+
+Recent ClickHouse can store a `Map` column in buckets. Each key is hashed to a
+bucket, and each bucket is stored as its own set of streams, so a read of one
+key reads only that key's bucket. This speeds every raw read of one key:
+filtered tiles, top K by user, property filters, the value typeahead and
+breakdowns on keys that have no column of their own. A numeric-property rollup,
+designed separately, would serve unfiltered numeric tiles without reading
+`events` at all; buckets speed up the reads it can't serve.
+
+## Goals
+
+- A read of one key, in either map, reads one bucket.
+- Inserts cost what they cost today.
+- A ClickHouse below the floor (see Version floor) is refused with a clear
+  message, by `pug migrate` and at startup.
+- Existing months convert by an operator step, never inside `pug migrate`.
+
+## Non-goals
+
+- No change to a query, a proto or an API. Pug reads properties as it does now.
+- No new table.
+- A self-hosted install doesn't have to convert old months. Months still being
+  written convert by themselves (see Design).
+
+## Anti-goals
+
+- An erasure that slows past its time limit. A delete on a bucketed part takes
+  about 2.5x as long, so buckets land after async erasure (see Order of
+  landing).
+- A ClickHouse rolled back below the floor failing with an error that never
+  names the version.
+- Converting every month into a layout ClickHouse has since fixed.
+
+## What ClickHouse offers
+
+- Bucketed `Map` serialization is ClickHouse #99200. It shipped in 26.4, and in
+  the 26.3 line from 26.3.2.3; 26.3.1.896 refuses the setting as unknown. The
+  settings are MergeTree table settings. ClickHouse refuses
+  `map_serialization_version` as a column setting (checked on 26.3.77.6 and on
+  26.5; only `min_compress_block_size` and `max_compress_block_size` are allowed
+  per column), so both maps get buckets or neither does.
+- The first releases store a map's keys in bucket order. That broke
+  `ORDER BY`, `DISTINCT`, `GROUP BY`, `min`, `max` and equality on whole maps.
+  #109178 fixed it by storing each pair's bucket in one more stream, which a
+  read uses to restore the written order. It shipped in 26.8 and in patches of
+  26.3, 26.5, 26.6 and 26.7, never 26.4. A part written before the fix keeps
+  bucket order for good. #113047 then kept that stream in step when a read
+  skips rows.
+- Later fixes don't move the floor. #131182 fixed the same reordering in
+  Compact parts written with `write_marks_for_substreams_in_compact_parts = 0`.
+  It is in 26.11 and later only, but every accepted release defaults the
+  setting to 1 and pug never sets it, so a merge that writes a small bucketed
+  part as Compact keeps the order (the bench below checked both values). #132830
+  makes a read of a damaged part fail with an error, and #130291 cuts the reads
+  of a mutation's precheck on an `m['key']` predicate, which pug's deletes don't
+  use. Fixes were still landing in November 2026, so the newest patch of a line
+  is the safest.
+- With `map_buckets_strategy = 'linear'`, a part gets
+  `round(map_buckets_coefficient * average keys per row)` buckets per map,
+  clamped to 1 and `max_buckets_in_map` (32 by default).
+- `map_buckets_min_avg_size` (32 by default) gives one bucket to a map that
+  averages fewer keys than it. Pug's maps average about 6 to 12 keys, so it is
+  set to 1.
+- `map_serialization_version_for_zero_level_parts = 'basic'` writes the parts an
+  insert creates without buckets. Only a merge writes buckets.
+- A part records its own layout. Plain and bucketed parts coexist, and both stay
+  readable whatever the table setting says.
+- Not checked on ClickHouse Cloud, whose tables are SharedMergeTree, though the
+  docs site names it as an option.
+
+## Approaches
+
+1. **A table setting set by a migration, merges convert, an operator rewrites
+   old months (chosen).** Inserts stay as cheap as today, the migration is
+   metadata only, and the setting backs out with `RESET SETTING`.
+2. Buckets on insert too (`map_serialization_version_for_zero_level_parts =
+   'with_buckets'`). An earlier bench on a narrower table measured 1.7x the
+   insert CPU, and every part is merged again anyway. Rejected.
+3. A new bucketed table filled by a copy, then `EXCHANGE TABLES`. It needs twice
+   the disk, a window in which inserts must reach both tables, and far more
+   code. Rejected.
+4. Buckets for `custom_properties` only. ClickHouse refuses the setting per
+   column. A `map_buckets_min_avg_size` between the two maps' averages would
+   split them by each part's average, which moves with the mix of projects in a
+   part. Rejected.
+5. Rewrite old months inside the migration. A month takes minutes to tens of
+   minutes, `pug migrate` runs before every deploy, and the rewrite would hold
+   erasure deletes for as long as it runs. Rejected.
+6. A `pug clickhouse convert-maps` command in place of the runbook, with the
+   checks built in. Considered. Converting is a one-time job per install, so a
+   runbook was chosen.
+
+The `sqrt` strategy gave about half of `linear`'s gain on one-key reads in the
+earlier bench, so `linear` it is.
+
+## Design
+
+### The migration
+
+A Go migration, 021 (`schema/clickhouse/migrations/021_events_map_buckets.go`),
+registered in `migrations.Go()`:
+
+1. Read `SELECT version()`, take its first four dot-separated numbers and
+   ignore the rest (vendor builds append text), and compare them with the floor
+   of the server's release line (see Version floor). Below it, it fails, naming
+   the server's version, that line's floor and the fix: upgrade ClickHouse,
+   26.8 LTS recommended, then run pug again. A version it can't parse
+   logs a warning and lets the ALTER decide.
+2. `ALTER TABLE events MODIFY SETTING map_serialization_version =
+   'with_buckets', map_serialization_version_for_zero_level_parts = 'basic',
+   map_buckets_strategy = 'linear', map_buckets_coefficient = 1,
+   map_buckets_min_avg_size = 1`. Metadata only: it rewrites nothing and returns
+   at once.
+
+Down resets the five settings. Parts already written with buckets stay that way
+and stay readable; merges write plain parts again.
+
+From the migration on, every merge writes buckets. A month still taking inserts
+converts as its parts merge. A month whose parts no longer merge stays plain
+until the runbook rewrites it.
+
+021 was main's next free number when this was pushed. If another ClickHouse
+migration merges first, this one takes the next free number: its file name, its
+`Go()` entry, `TestIntegration_Migration021`'s versions, the newest version
+`TestIntegration_UpgradesADatabaseTheGlobalAPIMigrated` pins, and the version
+`TestOldServerRefused` stops at.
+
+### Startup check
+
+`internal/deps/clickhouse`'s `createConnection` reads `version()` after its
+`Ping`. Every process that opens ClickHouse goes through it: the server, every
+worker, the cron jobs, `pug seed` and the demo worker.
+
+- A failed ping or a failed `version()` is today's connection error. The process
+  exits and a restart tries again, so an unreachable ClickHouse recovers by
+  itself.
+- A version below its line's floor is an error of its own that names the
+  version, the floor and the fix, and the process exits. A write-only worker
+  exits too. A server without bucketed `Map` refuses to attach a table whose
+  metadata carries `map_serialization_version` ("Unknown setting ... Cannot
+  attach table"), even when every part is plain, as seen going from a 26.5
+  build down to 26.2. `events` is then missing, and every query and insert on
+  it fails with an error that never names the version. A server below the
+  floor that has bucketed `Map` attaches the table and serves it with keys
+  reordered (see Version floor), and only this check stops it.
+- A version string it can't parse logs a warning, and startup goes on.
+
+The goose runner (`internal/app/migrate/clickhouse`) and `pug clickhouse
+rebuild-rollup` open ClickHouse through `database/sql` and skip the check.
+The migration covers the first; the second never touches the maps' settings. A
+comment at each says so.
+
+### Version floor
+
+The floor is the fixed layout: on each release line, the first release with
+both #109178 and #113047.
+
+| Release line | Oldest release accepted |
+|---|---|
+| 26.3 (LTS) | 26.3.18.32 |
+| 26.4 | none, it never got the fix |
+| 26.5 | 26.5.7.64, its last |
+| 26.6 | 26.6.3.62 |
+| 26.7 | 26.7.4.58 |
+| 26.8 (LTS) and later | every release |
+
+Accepting each line's fixed release costs nothing, but the docs recommend 26.8
+LTS, or 26.3.18.32 or later for an install staying on the 26.3 LTS. 26.5 to 26.7
+get no more patches, while 26.8 and 26.3 are long-term lines, and bucketed `Map`
+was still being fixed in November 2026.
+
+A floor at the feature itself (26.3.2.3 on the 26.3 line, 26.4 and later
+otherwise, checked by the setting's presence in `system.merge_tree_settings`)
+was considered. It would need no server upgrade, but a month converted on a
+build without the fix keeps its keys in bucket order for good, so it was
+rejected.
+
+With the floor:
+
+- `docs/architecture/clickhouse.md`'s "Version requirement" paragraph states the
+  floor, and so does the docs site's self-hosting requirements page (a companion
+  change in the docs repository). The paragraph also says that a server before
+  26.11 keeps `write_marks_for_substreams_in_compact_parts` at its default.
+- The test image (`internal/testutil`) and the dev compose file move to a 26.8
+  build in a pull request of their own (#293), merged first. It checked the
+  backward-incompatible changes of 26.6, 26.7 and 26.8 against the defaults pug
+  relies on, such as `async_insert`, `precise_float_parsing` and
+  `use_top_k_dynamic_filtering`, ran the full test suite on 26.8, and moves
+  every branch's tests onto 26.8. 26.7 turns `precise_float_parsing` on, so
+  `propertyNumericExpr`'s integration test runs its queries with the setting
+  off, the default through 26.6, and the comments say a text read goes wrong
+  only there; the typed-slot read stays for such a server. The suite also found
+  that from 26.7 `EXPLAIN PLAN` prints a read's order as `Read type:`, where
+  one test looked for `ReadType:`.
+- Going back a release line was seen to fail for one pair. From a 26.5 build
+  to 26.2, after `RESET SETTING` and a remerge the table attached, but 26.2
+  marked every part the 26.5 build had written as broken on start, even in a
+  table of only `String` and `Map(String, String)`.
+- Going back below the floor, to a release that has bucketed `Map`, was seen to
+  serve reordered maps without an error. From 26.8.65.19 to 26.5.1.882, with
+  one month merged into a bucketed Wide part and another into a bucketed
+  Compact part, 26.5.1.882 started, `events` attached, nothing was detached,
+  and a `SELECT` and an `INSERT` worked, but both parts read their keys in
+  bucket order, not in the order 26.8 had returned. Nothing in the server stops
+  that rollback; pug's check does.
+
+## What changes for reads, merges and deletes
+
+Bench: ClickHouse 26.8.65.19 on a 16-CPU machine shared with other work, so the
+times are provisional; plain and bucketed runs alternate, so the ratios hold
+better than the times. Pug's full `events` schema after migration 020. 18M
+synthetic app events over three months, about 6M a month, across 5 event kinds
+with 7 to 12 custom keys and 6 auto keys each; 1% of them carry 35 more keys of
+every Variant type, and 0.5% an empty custom map. Each month was inserted in
+batches, then merged to one part, plain or bucketed. Medians of 5 rounds with
+the query cache and the query condition cache off.
+
+| Read of one key, over 8 days | Plain | Buckets |
+|---|---|---|
+| Sum of a custom key by day | 100 ms, 0.59 CPU-s | 35 ms, 0.16 CPU-s |
+| The same over 30 days | 220 ms, 2.54 CPU-s | 65 ms, 0.62 CPU-s |
+| Average of a custom key by day | 111 ms | 30 ms |
+| Top 100 users by the sum of a custom key | 121 ms | 52 ms |
+| Count by day, filtered on a custom key | 114 ms, 396 MiB | 24 ms, 14 MiB |
+| Values of one custom key (typeahead) | 122 ms, 341 MiB | 27 ms, 14 MiB |
+| Top 10 of one auto key | 63 ms | 52 ms |
+| `count()` over the same rows | 13 ms | 12 ms |
+
+A read of a whole map reads every bucket's streams: 102 for `custom_properties`
+in the bench against 10 plain, and 62 for `auto_properties`. Pug reads whole
+maps only to show events: the explorer and a person's activity feed.
+
+| Read of whole events | Plain | Buckets |
+|---|---|---|
+| Explorer, newest 100 | 19 ms | 31 ms |
+| Explorer by event name, 216 | 29 ms | 36 ms |
+| Events of one 5-minute window, 101 | 13 ms | 20 ms |
+| One session's 40 events, stored together | 22 ms | 37 ms |
+| Feed of a person with 300 events over three months, 20 | 49 ms | 82 ms |
+| The same feed, 101 | 85 ms | 172 ms |
+| Feed of a person with 100 events spread evenly over three months, 20 | 37 ms | 57 ms |
+| The same feed, 101 | 74 ms | 158 ms |
+
+The feed is the worst case: about +85 ms, 2x, for a page of 101. Its cost
+follows the number of granules the page's events fall in, at most one per event
+shown, so it grows with the page size and how spread out the person's events
+are, not with the project's volume.
+
+Nothing reads whole maps in the background. Migration 016 fills the property
+keys from each inserted block, which is in memory and never a stored part, and
+017 dropped the refreshable view that scanned `events`. Every view over `events`
+fires on insert, so none reads a stored part.
+
+Merges and deletes, with each one's peak memory:
+
+| Background work | Plain | Buckets |
+|---|---|---|
+| Merge of 6 inserted parts, 1.8M rows, as on a live table | 2.7 s, 109 MiB | 6.2 s, 304 MiB |
+| `ALTER TABLE events DELETE` of one person, 5.9M-row part | 9.7 s, 250 MiB | 24.9 s, 580 MiB |
+| Insert of 100,000 events | 0.5 s | 0.5 s (written plain) |
+| Disk, three months | 1.44 GiB | 1.44 GiB (custom -6%, auto +15%) |
+
+A month's `OPTIMIZE FINAL`, about 6M rows, by how many parts the month holds.
+Merges were held, so each month kept the parts it was inserted as:
+
+| A month of | Plain to plain | Plain to buckets | Buckets to buckets |
+|---|---|---|---|
+| 1 part | 8.1 s, 64 MiB | 19.5 s, 258 MiB | |
+| 20 parts | 9.2 s, 254 MiB | 20.4 s, 450 MiB | |
+| 60 parts | 9.0 s, 656 MiB | 19.7 s, 855 MiB | 26.0 s, 1.28 GiB |
+| 4 parts of the same 6M rows | 32.6 s, 103 MiB | | 59.8 s, 359 MiB |
+
+Peak memory grows with the number of parts merged at once, since a merge reads
+every part's streams side by side, and a bucketed part has about ten times as
+many. The runbook's case is the middle column: old months hold plain parts.
+
+Erasure, retention and project purge all delete with `ALTER TABLE events
+DELETE`, which rewrites every part that holds a matching row, so each takes
+about 2.5x as long on bucketed parts. Retention and purge already queue their
+deletes (`mutations_sync = 0`) and poll, so nothing times out, but their passes
+run longer, and a month's rewrite waits on them like on any other mutation.
+Erasure waits for its delete today, hence the order of landing.
+
+On 26.8 a bucketed map reads back in the order its keys were written. Every
+bucketed month equalled its plain copy as stored, keys unsorted, whether it was
+converted from plain parts, merged from bucketed ones or merged as on a live
+table, and `=` on whole maps held on every row of a 1% sample. A Compact part
+keeps the order too with `write_marks_for_substreams_in_compact_parts = 1`, the
+default; set to 0, every row of the bench's Compact part came back reordered.
+Parts written before the key-order fix keep bucket order, and a check that
+compares maps from them must sort keys first (`mapSort`). Every whole-map read
+in pug becomes a Go map, so nothing it serves depends on the order.
+
+## Order of landing
+
+Each step is an item on the pull request's checklist:
+
+1. Async erasure (a separate design) merged and deployed. Until then this pull
+   request stays a draft: today's erasure deletes synchronously under the
+   compliance worker's 5-minute timeout, and a delete on a bucketed part takes
+   about 2.5x as long.
+2. The test image and the dev compose file on 26.8, in their own pull
+   request (#293), merged first, with the full test suite passing there.
+3. Every ClickHouse the release will run against upgraded to an accepted build,
+   26.8 LTS recommended, before the release, and its version checked after.
+4. The docs site's self-hosting requirements page lists the floor and
+   recommends 26.8 LTS, in a companion pull request to the docs repository,
+   merged when the release ships.
+5. The release starts a new minor line, the next v0.N.0 after the last release,
+   never a patch on an existing line (see Release). `pug migrate` applies the
+   migration.
+6. Existing months converted by the runbook below, newest first, while no delete
+   is pending.
+
+## Release
+
+This change raises pug's minimum ClickHouse to the floor above. That breaks any
+install on an older server, so the release that carries it starts a new minor
+line: the next v0.N.0 after the last release, never a patch on an existing line.
+
+- `release.yaml` tags each release `:X.Y.Z` and `:X.Y`, and a release that isn't
+  a prerelease `:latest` too. A patch on an existing line, v0.N.x, would move
+  `:0.N`, and every install that follows it, onto a release that needs a newer
+  ClickHouse. As the first release of a new line, it leaves every existing
+  `:X.Y` where it is.
+- `:latest` moves with any release, so the release notes lead with the floor
+  and the order: upgrade ClickHouse first, 26.8 LTS recommended, then upgrade
+  pug as usual, `pug migrate` and then the new server and workers.
+- An install below the floor that upgrades pug anyway changes nothing: `pug
+  migrate` stops at the migration's check before it alters anything, and the new
+  server and workers exit at startup, each naming the version, its line's floor
+  and the fix. The previous release still runs against the same database.
+
+## Runbook: converting existing months
+
+Run on the ClickHouse host, in `tmux` or `screen`, one month at a time, newest
+first, since dashboards read recent windows most. Partition ids are
+`toYYYYMM(occur_time)` in the server's timezone. Skip the current month: its
+inserts always write plain parts, and its merges convert it. Once it ends,
+convert whatever plain parts it still holds.
+
+1. Check that nothing is pending on `events`. A delete and a month's rewrite on
+   the same part wait for each other. Async erasure only waits, but start a
+   month only when this is 0:
+
+   ```sql
+   SELECT count() FROM system.mutations
+   WHERE database = currentDatabase() AND table = 'events' AND NOT is_done;
+   ```
+
+2. List the months that still hold plain parts, with their size. The rewrite
+   writes the new part before it drops the old ones, so the disk needs free
+   space at least the month's size:
+
+   ```sql
+   SELECT partition, count() AS parts,
+          countIf(has(substreams, 'custom_properties.buckets_info')) AS bucketed,
+          formatReadableSize(sum(bytes_on_disk)) AS size
+   FROM system.parts_columns
+   WHERE database = currentDatabase() AND table = 'events' AND active
+     AND column = 'custom_properties'
+   GROUP BY partition ORDER BY partition DESC;
+
+   SELECT formatReadableSize(free_space) FROM system.disks;
+   ```
+
+3. Rewrite the month, with a `receive_timeout` longer than the rewrite. With
+   the default 300 seconds, a longer rewrite makes the client report "Timeout
+   exceeded while receiving data from server" while the server carries on and
+   finishes it (checked on 26.5 with a 3-second timeout):
+
+   ```sh
+   clickhouse-client --receive_timeout 86400 --database <db> \
+     --query "OPTIMIZE TABLE events PARTITION <YYYYMM> FINAL"
+   ```
+
+4. Rerun step 2, whatever the client printed: every part of the month shows as
+   bucketed.
+
+`FINAL` also folds duplicate deliveries that merges hadn't folded yet. The
+month's raw totals drop to the true count, while the rollups keep their
+over-count of redelivered events (the caveat of migration 006), so raw-served
+and rollup-served tiles differ by the month's redelivery rate.
+
+In the bench, rewriting a merged month of 5.9M rows into buckets took 19.5 s on
+one core, about 3.3 microseconds a row, with a peak of 258 MiB.
+
+To back out: `ALTER TABLE events RESET SETTING map_serialization_version,
+map_serialization_version_for_zero_level_parts, map_buckets_strategy,
+map_buckets_coefficient, map_buckets_min_avg_size`, or the migration's Down.
+Merges then write plain parts. A converted month stays bucketed, and readable,
+until an `OPTIMIZE TABLE events PARTITION <YYYYMM> FINAL` rewrites it plain.
+
+### Dry run, before the first month
+
+Optional. It rewrites a copy of one month and compares it with the original,
+without touching `events`. `ATTACH PARTITION ... FROM` copies by hard links, so
+only the rewritten part takes disk, about the month's size. Run the `OPTIMIZE`
+with the `receive_timeout` of step 3:
+
+```sql
+CREATE DATABASE map_buckets_check;
+CREATE TABLE map_buckets_check.plain AS events;
+ALTER TABLE map_buckets_check.plain RESET SETTING map_serialization_version,
+    map_serialization_version_for_zero_level_parts, map_buckets_strategy,
+    map_buckets_coefficient, map_buckets_min_avg_size;
+CREATE TABLE map_buckets_check.bucketed AS events;
+ALTER TABLE map_buckets_check.plain ATTACH PARTITION <YYYYMM> FROM events;
+ALTER TABLE map_buckets_check.bucketed
+    ATTACH PARTITION <YYYYMM> FROM map_buckets_check.plain;
+OPTIMIZE TABLE map_buckets_check.bucketed PARTITION <YYYYMM> FINAL;
+
+SELECT
+    (SELECT (count(), sum(sipHash64(toString(tuple(event_id, insert_time,
+         auto_properties, custom_properties)))))
+     FROM map_buckets_check.plain FINAL)
+  = (SELECT (count(), sum(sipHash64(toString(tuple(event_id, insert_time,
+         auto_properties, custom_properties)))))
+     FROM map_buckets_check.bucketed);
+
+DROP DATABASE map_buckets_check;
+```
+
+It returns 1 when every row matches, keys in the order written. Drop the
+database before the next backup runs, or the backup carries the copy.
+
+## Tests
+
+- The migration (`TestIntegration_Migration021`): Down to the migration before
+  it removes the settings and Up
+  adds them; parts written before it stay plain and readable; after `OPTIMIZE
+  FINAL` every part is bucketed and its rows equal the plain rows, keys in the
+  order written.
+- Reads over bucketed parts (`TestIntegrationBucketedMaps`). Inserts stay
+  plain and tests insert small batches, so no test would otherwise read a
+  bucketed part. One integration test inserts
+  maps holding all five Variant types, an empty map and a map of 40 keys,
+  forces `OPTIMIZE FINAL`, asserts the parts are bucketed, and checks against
+  the same data read before the merge: a one-key insight, an explorer page, the
+  activity feed, an erasure delete, and whole maps compared as in the migration
+  test. On 26.5.1.882, with the version check stubbed out, it fails at the
+  whole-maps read after the merge, and only there.
+- Both refusals against a real server below the floor (`TestOldServerRefused`):
+  it starts 26.5.1.882 and checks that opening a connection fails and that `pug
+  migrate` stops after 020 with `events` unchanged. It starts a server of its
+  own, so it runs only with `-old-server`, which CI never passes.
+- The version check (`TestCheckVersion`): on each line, the build just below
+  the floor
+  fails and the floor passes (26.3.18.31 and 26.3.18.32, 26.5.7.63 and
+  26.5.7.64, 26.6.3.61 and 26.6.3.62, 26.7.4.57 and 26.7.4.58); 26.4.5.143
+  fails; 26.8.1.2041, 26.10.1.1 and 27.1.1.1 pass, compared as numbers, not
+  text; 26.5.1.882, 26.3.1.896 and 25.12.3.1 fail. A vendor suffix parses; an
+  empty or garbled string is unparseable. The error names the line's floor.
+- The test harness replays `create_table_query`, so every test database carries
+  the settings. A test asserts it on one
+  (`TestReplayedEventsTableHasMapBuckets`).
+
+## Decided in the build
+
+- The version check is `CheckVersion` in `internal/deps/clickhouse/version.go`,
+  which `createConnection` and migration 021 both call. Its error reads, for
+  example, "ClickHouse 26.5.1.882 is too old for this release of pug: on the
+  26.5 line it needs 26.5.7.64 or later. Upgrade ClickHouse, 26.8 LTS
+  recommended, then run pug again". A server before 26.3 is told 26.3.18.32,
+  and a 26.4 server that no 26.4 release has the fixes.
+- The forced-merge test lives in `internal/core/clickhouse` and reads through
+  the events reader and the insights executor. Merges are held until its first
+  reads are done, so those reads are over the parts as inserted, and each
+  insight read sets its own `query_cache_tag`, since the insight asks for the
+  query cache.
+- `docs/architecture/clickhouse.md` states the floor under "Version
+  requirement", and its events table section points here.
