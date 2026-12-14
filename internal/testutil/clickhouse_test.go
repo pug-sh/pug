@@ -3,6 +3,7 @@ package testutil
 import (
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -36,6 +37,33 @@ func TestReplayedClickHouseMatchesTemplate(t *testing.T) {
 	} {
 		if got, want := read(query, db), read(query, sc.template); !slices.Equal(got, want) {
 			t.Errorf("replayed database differs from the template:\n got %q\nwant %q", got, want)
+		}
+	}
+}
+
+// TestReplayedEventsTableHasMapBuckets checks that a test database's events
+// table carries the settings migration 021 sets, so every test's merges write
+// its maps in buckets, as a migrated database's do.
+func TestReplayedEventsTableHasMapBuckets(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	ch := SetupClickHouse(t)
+	var q string
+	if err := ch.Conn.QueryRow(t.Context(),
+		"select create_table_query from system.tables where database = currentDatabase() and name = 'events'",
+	).Scan(&q); err != nil {
+		t.Fatalf("read events' create query: %v", err)
+	}
+	for _, setting := range []string{
+		"map_serialization_version = 'with_buckets'",
+		"map_serialization_version_for_zero_level_parts = 'basic'",
+		"map_buckets_strategy = 'linear'",
+		"map_buckets_coefficient = 1",
+		"map_buckets_min_avg_size = 1",
+	} {
+		if !strings.Contains(q, setting) {
+			t.Errorf("the replayed events table does not set %s:\n%s", setting, q)
 		}
 	}
 }

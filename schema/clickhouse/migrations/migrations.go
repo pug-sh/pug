@@ -16,5 +16,8 @@ func Go() []*goose.Migration {
 		goose.NewGoMigration(19,
 			&goose.GoFunc{RunDB: upEventRollup30mBuild, Mode: goose.TransactionDisabled},
 			&goose.GoFunc{RunDB: downEventRollup30mBuild, Mode: goose.TransactionDisabled}),
+		goose.NewGoMigration(21,
+			&goose.GoFunc{RunDB: upEventsMapBuckets, Mode: goose.TransactionDisabled},
+			&goose.GoFunc{RunDB: downEventsMapBuckets, Mode: goose.TransactionDisabled}),
 	}
 }
