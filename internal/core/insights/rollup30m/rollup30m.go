@@ -244,6 +244,7 @@ type into struct{ table, view string }
 // Options configures Build. The zero value builds with the defaults.
 type Options struct {
 	// Truncate lets a build replace a rollup that holds rows or has a view.
+	// Rebuild refuses it.
 	Truncate bool
 	// MaxMemoryUsage caps each month's INSERT; 0 means DefaultMaxMemory.
 	MaxMemoryUsage uint64

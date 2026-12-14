@@ -22,6 +22,18 @@ import (
 // swapRollups are the rollups a rebuild swaps a copy in for.
 var swapRollups = []*rollup30m.Rollup{rollup30m.Numeric}
 
+// TestRebuildRefusesTruncate pins that Rebuild, which swaps a copy in so readers
+// keep a complete table, refuses Truncate, an in-place rebuild that empties the
+// table under them, before it touches the database.
+func TestRebuildRefusesTruncate(t *testing.T) {
+	for _, r := range []*rollup30m.Rollup{rollup30m.Events, rollup30m.Numeric} {
+		err := r.Rebuild(t.Context(), nil, rollup30m.Options{Truncate: true})
+		if err == nil || !strings.Contains(err.Error(), "Build") {
+			t.Errorf("%s: Rebuild with Truncate = %v, want a refusal that names Build", r.Table(), err)
+		}
+	}
+}
+
 // perKeyReads are each rollup's keys and the aggregates that read its rows per
 // key, adding up unmerged parts the way insights does.
 var perKeyReads = map[*rollup30m.Rollup]struct{ keys, aggs string }{
