@@ -108,6 +108,9 @@ func setup(ctx context.Context) (*sql.DB, *goose.Provider, error) {
 		return nil, nil, err
 	}
 
+	// database/sql, as goose takes it, so this connection skips
+	// createConnection's version check: migration 021 runs the same check
+	// before it changes anything.
 	db, err := sql.Open("clickhouse", cfg.URL)
 	if err != nil {
 		return nil, nil, err

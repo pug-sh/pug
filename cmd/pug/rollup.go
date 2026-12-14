@@ -48,6 +48,8 @@ func newRebuildRollupCmd() *cobra.Command {
 				return fmt.Errorf("clickhouse config: %w", err)
 			}
 			// A database/sql handle, as goose gives migration 019, which runs the same build.
+			// It skips createConnection's version check: a rebuild never touches the
+			// maps' settings, which are what the check guards.
 			db, err := sql.Open("clickhouse", cfg.URL)
 			if err != nil {
 				return fmt.Errorf("clickhouse: %w", err)
