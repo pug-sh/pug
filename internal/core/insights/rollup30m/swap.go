@@ -115,7 +115,7 @@ func (l *runLock) create(ctx context.Context) error {
 // holds it: either way this run refuses.
 func (l *runLock) takeOver(ctx context.Context) error {
 	refuse := func(err error) error {
-		return fmt.Errorf("%s: %w, which took over %s once a restart of ClickHouse emptied it: %v",
+		return fmt.Errorf("%s: %w, which took over %s once a restart of ClickHouse emptied it: %w",
 			l.r.label, ErrBuildRunning, l.r.lockTable(), err)
 	}
 	if _, err := l.db.ExecContext(ctx, "DROP TABLE IF EXISTS IF EMPTY "+l.r.lockTable()); err != nil {

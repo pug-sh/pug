@@ -558,7 +558,7 @@ func (r *Rollup) clear(ctx context.Context, db *sql.DB) error {
 // createView creates dst's view over dst's table, with where between selectSQL
 // and the GROUP BY.
 func (r *Rollup) createView(ctx context.Context, db *sql.DB, dst into, where string) error {
-	query := "CREATE MATERIALIZED VIEW " + dst.view + " TO " + dst.table + " AS\n" + r.viewQuery(where)
+	query := "CREATE MATERIALIZED VIEW " + dst.view + " TO " + dst.table + " AS\n" + r.viewQuery(where) //nolint:gosec // G202: dst names one of the package's own tables and views, never input.
 	if _, err := db.ExecContext(ctx, query); err != nil {
 		return fmt.Errorf("create %s: %w", dst.view, err)
 	}
