@@ -161,6 +161,8 @@ What it must do:
    and until then the profile's events still read back. The wait reads each request at most
    every 15 s, and tries a failed read again until the timeout, unless hosted refused it as
    `unauthenticated`, `permission_denied` or `invalid_argument`, which asking again can't change.
+   Each read has a quarter of the timeout, up to 30 s, so a read that stalls fails on its own and
+   the wait goes on to the other requests.
 4. The read-back finds the run's data through the read API with the private key, within
    `--timeout` (3m): every accepted event with its kind, distinct ID and each property the script
    set, every identify's traits on its profile, and every erased profile gone. Every read passes
@@ -291,8 +293,12 @@ the artifact holds `readable.json` with every body decoded. Each problem says wh
 - **`erasure request "R" (exchange N): unauthenticated: ...`**, or `permission_denied` or
   `invalid_argument`. Hosted refused to read the request, typically for the private key. It is
   reported at once, since the answer won't change.
-- **`erasure request "R" (exchange N): unread after 20m: ...`.** Every read of the request
-  failed, for the error given, until the timeout.
+- **`erasure request "R" (exchange N): unread after 20m: ...`.** The last read of the request
+  failed, for the error given, and none succeeded after it before the timeout. When an earlier
+  read had found the request open, the problem ends with what it found, such as
+  `(it last read PENDING)`: the erasure may have completed while the reads failed, so look at the
+  error before the backlog. With no error after the timeout, the wait ran out while the request's
+  first read was still waiting for an answer.
 - **`the erasure's answer carries no request id`.** The answer can't say when the erasure
   completed, so the check doesn't wait for it.
 - **`a main run asked to erase, at exchange N`.** Erasure belongs in release and backfill runs.

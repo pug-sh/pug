@@ -103,8 +103,10 @@ type fakeAPI struct {
 	// reads COMPLETED, unless unknownRequests, which answers it not found.
 	deletions       map[string][]profilesv1.ComplianceRequestStatus
 	unknownRequests bool
-	unavailable     int          // GetDeletionRequest reads that fail as unavailable before any is answered
-	deletionCode    connect.Code // when set, every GetDeletionRequest read fails with it
+	unavailable     int            // GetDeletionRequest reads that fail as unavailable before any is answered
+	deletionCode    connect.Code   // when set, every GetDeletionRequest read fails with it
+	breakAfter      int            // when set, every GetDeletionRequest read after this many fails as unavailable
+	stall           map[string]int // GetDeletionRequest reads of a request id that hang until the caller gives up, before it is answered
 
 	explorerReads []*activityv1.GetEventExplorerRequest
 	profileReads  []*profilesv1.GetByExternalIdRequest
@@ -190,10 +192,9 @@ func (p profiles) GetByExternalId(_ context.Context, req *connect.Request[profil
 	return connect.NewResponse(profilesv1.GetByExternalIdResponse_builder{Profile: pr}.Build()), nil
 }
 
-func (p profiles) GetDeletionRequest(_ context.Context, req *connect.Request[profilesv1.GetDeletionRequestRequest]) (*connect.Response[profilesv1.GetDeletionRequestResponse], error) {
+func (p profiles) GetDeletionRequest(ctx context.Context, req *connect.Request[profilesv1.GetDeletionRequestRequest]) (*connect.Response[profilesv1.GetDeletionRequestResponse], error) {
 	f := p.f
 	f.mu.Lock()
-	defer f.mu.Unlock()
 	id := req.Msg.GetRequestId()
 	n := 0 // reads of id before this one
 	for _, r := range f.deletionReads {
@@ -204,6 +205,19 @@ func (p profiles) GetDeletionRequest(_ context.Context, req *connect.Request[pro
 	f.deletionReads = append(f.deletionReads, id)
 	f.log = append(f.log, "GetDeletionRequest "+id)
 	f.keys = append(f.keys, req.Header().Get("X-Api-Key"))
+	if f.stall[id] > 0 {
+		f.stall[id]--
+		f.mu.Unlock()
+		select {
+		case <-ctx.Done():
+		case <-time.After(10 * time.Second):
+		}
+		return nil, connect.NewError(connect.CodeDeadlineExceeded, errors.New("stalled"))
+	}
+	defer f.mu.Unlock()
+	if f.breakAfter > 0 && len(f.deletionReads) > f.breakAfter {
+		return nil, connect.NewError(connect.CodeUnavailable, errors.New("upstream connect error"))
+	}
 	if f.deny {
 		return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("invalid API key"))
 	}
@@ -627,6 +641,25 @@ func TestVerifyErasureReadFails(t *testing.T) {
 		rep, _ := check{exchanges: erasing(), api: &fakeAPI{unavailable: 1000}, erasures: 300 * time.Millisecond}.run(t)
 		wantProblem(t, rep, `erasure request "r1" (exchange 2): unread after 300ms`, "upstream connect error")
 	})
+	// A status read before the failures isn't the news: the erasure may have completed since.
+	t.Run("after a status", func(t *testing.T) {
+		api := &fakeAPI{deletions: map[string][]profilesv1.ComplianceRequestStatus{"r1": {pending}}, breakAfter: 1}
+		rep, _ := check{exchanges: erasing(), api: api, erasures: 300 * time.Millisecond}.run(t)
+		wantProblem(t, rep, `erasure request "r1" (exchange 2): unread after 300ms`, "upstream connect error", "(it last read PENDING)")
+	})
+}
+
+// A read that stalls ends at its own deadline, and the wait goes on to read the other erasures and
+// to read it again.
+func TestVerifyErasureReadStalls(t *testing.T) {
+	exchanges := append(erasing(),
+		post(deleteDataSubject, `{"externalId":"run-erase-2"}`, `{"requestId":"r2","status":"COMPLIANCE_REQUEST_STATUS_PENDING"}`))
+	api := &fakeAPI{stall: map[string]int{"r1": 1}}
+	rep, _ := check{exchanges: exchanges, api: api}.run(t)
+	wantPassed(t, rep)
+	if r1, r2 := count(readLog(api), "GetDeletionRequest r1"), count(readLog(api), "GetDeletionRequest r2"); r1 != 2 || r2 != 1 {
+		t.Errorf("read r1 %d times and r2 %d times, want 2 and 1", r1, r2)
+	}
 }
 
 func TestVerifyErasedProfile(t *testing.T) {

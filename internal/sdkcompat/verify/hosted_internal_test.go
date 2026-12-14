@@ -20,3 +20,18 @@ func TestPollInterval(t *testing.T) {
 		}
 	}
 }
+
+// Each read of a wait has its own deadline, so one that stalls ends on its own and the wait goes
+// on: a quarter of the wait, from 100ms up to 30 s.
+func TestReadTimeout(t *testing.T) {
+	for _, tc := range []struct{ timeout, want time.Duration }{
+		{20 * time.Minute, 30 * time.Second},
+		{time.Minute, 15 * time.Second},
+		{2 * time.Second, 500 * time.Millisecond},
+		{300 * time.Millisecond, 100 * time.Millisecond},
+	} {
+		if got := readTimeout(tc.timeout); got != tc.want {
+			t.Errorf("readTimeout(%s) = %s, want %s", tc.timeout, got, tc.want)
+		}
+	}
+}

@@ -138,7 +138,7 @@ func (h *hosted) challenged(r *Report) {
 type erasureWait struct {
 	expect.Erasure
 	status string // the last status read, such as PENDING; empty until a read succeeds
-	err    error  // the last read's error
+	err    error  // the last read's error, when the last read failed
 }
 
 func (w *erasureWait) where() string {
@@ -164,11 +164,11 @@ func (h *hosted) waitErasures(ctx context.Context, erasures []expect.Erasure, ti
 	}
 	waitCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	interval := pollInterval(timeout)
+	interval, perRead := pollInterval(timeout), readTimeout(timeout)
 	for {
 		var still []*erasureWait
 		for _, w := range open {
-			over, err := h.readErasure(waitCtx, w, r)
+			over, err := h.readErasure(waitCtx, perRead, w, r)
 			if err != nil {
 				h.challenged(r)
 				return err
@@ -187,10 +187,17 @@ func (h *hosted) waitErasures(ctx context.Context, erasures []expect.Erasure, ti
 	}
 	after := duration(timeout)
 	for _, w := range open {
-		if w.status != "" {
-			r.problem("%s: still %s after %s", w.where(), w.status, after)
-		} else {
+		switch {
+		case w.err != nil && w.status != "":
+			// The status is old news: the erasure may have completed since.
+			r.problem("%s: unread after %s: %v (it last read %s)", w.where(), after, w.err, w.status)
+		case w.err != nil:
 			r.problem("%s: unread after %s: %v", w.where(), after, w.err)
+		case w.status != "":
+			r.problem("%s: still %s after %s", w.where(), w.status, after)
+		default:
+			// The wait ran out before a read of it ended.
+			r.problem("%s: unread after %s", w.where(), after)
 		}
 	}
 	return nil
@@ -203,6 +210,12 @@ func pollInterval(timeout time.Duration) time.Duration {
 	return min(max(timeout/20, 10*time.Millisecond), 15*time.Second)
 }
 
+// readTimeout bounds each read of a wait of timeout: a quarter of it, from 100ms up to 30 s. A read
+// that stalls then fails on its own, and the wait goes on to read the other erasures.
+func readTimeout(timeout time.Duration) time.Duration {
+	return min(max(timeout/4, 100*time.Millisecond), 30*time.Second)
+}
+
 // refused reports whether err is an answer that asking again can't change: about the key, what
 // it may read, or the request itself.
 func refused(err error) bool {
@@ -211,12 +224,14 @@ func refused(err error) bool {
 		code == connect.CodeInvalidArgument
 }
 
-// readErasure reads w's request once, and reports whether waiting for it is over: it completed,
-// failed, hosted doesn't know it, or refused the read, the last three each a problem. Its only
-// error is errChallenged.
-func (h *hosted) readErasure(ctx context.Context, w *erasureWait, r *Report) (bool, error) {
+// readErasure reads w's request once, within timeout, and reports whether waiting for it is over:
+// it completed, failed, hosted doesn't know it, or refused the read, the last three each a problem.
+// ctx is the wait's. Its only error is errChallenged.
+func (h *hosted) readErasure(ctx context.Context, timeout time.Duration, w *erasureWait, r *Report) (bool, error) {
+	readCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
 	req := profilesv1.GetDeletionRequestRequest_builder{RequestId: proto.String(w.RequestID)}.Build()
-	resp, err := h.profiles.GetDeletionRequest(ctx, connect.NewRequest(req))
+	resp, err := h.profiles.GetDeletionRequest(readCtx, connect.NewRequest(req))
 	switch {
 	case errors.Is(err, errChallenged):
 		return true, errChallenged
@@ -228,11 +243,13 @@ func (h *hosted) readErasure(ctx context.Context, w *erasureWait, r *Report) (bo
 		r.problem("%s: %v", w.where(), err)
 		return true, nil
 	case err != nil:
+		// A read that ran out of its own time failed; one cut off by the end of the wait didn't.
 		if ctx.Err() == nil {
 			w.err = err
 		}
 		return false, nil
 	}
+	w.err = nil
 	switch status := resp.Msg.GetStatus(); status {
 	case profilesv1.ComplianceRequestStatus_COMPLIANCE_REQUEST_STATUS_COMPLETED:
 		return true, nil
