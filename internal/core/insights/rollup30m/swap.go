@@ -70,43 +70,47 @@ func (r *Rollup) next() into { return into{table: r.table + "_next", view: r.tab
 // of its backfill, that the lock still names it (held), so a run that outlived
 // the restart stops there instead of writing beside the one that took over.
 type runLock struct {
-	r   *Rollup
+	r *Rollup
+	// conn is the run's connection, which takes and checks the lock.
+	conn querier
+	// db is the pool, which drops the lock.
 	db  *sql.DB
 	run string
 }
 
-// lock takes the rollup's lock, or refuses with ErrBuildRunning while a run
-// holds it.
-func (r *Rollup) lock(ctx context.Context, db *sql.DB) (*runLock, error) {
+// newLock returns a run's hold on r's lock, under a new id, before it takes it.
+func (r *Rollup) newLock(conn querier, db *sql.DB) *runLock {
 	id := make([]byte, 8)
 	_, _ = rand.Read(id)
-	l := &runLock{r: r, db: db, run: hex.EncodeToString(id)}
+	return &runLock{r: r, conn: conn, db: db, run: hex.EncodeToString(id)}
+}
+
+// take takes the rollup's lock, or refuses with ErrBuildRunning while a run
+// holds it.
+func (l *runLock) take(ctx context.Context) error {
 	err := l.create(ctx)
 	if !isCode(err, tableAlreadyExists) {
 		if err != nil {
-			return nil, fmt.Errorf("lock %s: %w", r.label, err)
+			return fmt.Errorf("lock %s: %w", l.r.label, err)
 		}
-		return l, nil
+		return nil
 	}
 	var started time.Time
 	var run string
-	err = db.QueryRowContext(ctx, "SELECT started, run FROM "+r.lockTable()+" LIMIT 1").Scan(&started, &run)
+	err = l.conn.QueryRowContext(ctx, "SELECT started, run FROM "+l.r.lockTable()+" LIMIT 1").Scan(&started, &run)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
-		if err := l.takeOver(ctx); err != nil {
-			return nil, err
-		}
-		return l, nil
+		return l.takeOver(ctx)
 	case err != nil:
-		return nil, fmt.Errorf("read %s: %w", r.lockTable(), err)
+		return fmt.Errorf("read %s: %w", l.r.lockTable(), err)
 	}
-	return nil, fmt.Errorf("%s: %w, started at %s: if none is running, DROP TABLE %s and rerun",
-		r.label, ErrBuildRunning, started.UTC().Format(time.RFC3339), r.lockTable())
+	return fmt.Errorf("%s: %w, started at %s: if none is running, DROP TABLE %s and rerun",
+		l.r.label, ErrBuildRunning, started.UTC().Format(time.RFC3339), l.r.lockTable())
 }
 
 // create creates the lock table, holding this run.
 func (l *runLock) create(ctx context.Context) error {
-	_, err := l.db.ExecContext(ctx, "CREATE TABLE "+l.r.lockTable()+" ENGINE = Memory AS SELECT now() AS started, '"+l.run+"' AS run")
+	_, err := l.conn.ExecContext(ctx, "CREATE TABLE "+l.r.lockTable()+" ENGINE = Memory AS SELECT now() AS started, '"+l.run+"' AS run")
 	return err
 }
 
@@ -118,7 +122,7 @@ func (l *runLock) takeOver(ctx context.Context) error {
 		return fmt.Errorf("%s: %w, which took over %s once a restart of ClickHouse emptied it: %w",
 			l.r.label, ErrBuildRunning, l.r.lockTable(), err)
 	}
-	if _, err := l.db.ExecContext(ctx, "DROP TABLE IF EXISTS IF EMPTY "+l.r.lockTable()); err != nil {
+	if _, err := l.conn.ExecContext(ctx, "DROP TABLE IF EXISTS IF EMPTY "+l.r.lockTable()); err != nil {
 		return refuse(err)
 	}
 	if err := l.create(ctx); err != nil {
@@ -135,9 +139,12 @@ func (l *runLock) takeOver(ctx context.Context) error {
 // held returns ErrLockLost unless the lock still names this run: ClickHouse
 // restarted, which empties it, and another run may have taken it over, or
 // someone dropped it.
-func (l *runLock) held(ctx context.Context) error {
+func (l *runLock) held(ctx context.Context) error { return l.heldOn(ctx, l.conn) }
+
+// heldOn is held, read through db.
+func (l *runLock) heldOn(ctx context.Context, db querier) error {
 	var n uint64
-	err := l.db.QueryRowContext(ctx, "SELECT count() FROM "+l.r.lockTable()+" WHERE run = ?", l.run).Scan(&n)
+	err := db.QueryRowContext(ctx, "SELECT count() FROM "+l.r.lockTable()+" WHERE run = ?", l.run).Scan(&n)
 	if err != nil && !isCode(err, unknownTable) {
 		return fmt.Errorf("check the lock on %s: %w", l.r.label, err)
 	}
@@ -149,17 +156,18 @@ func (l *runLock) held(ctx context.Context) error {
 }
 
 // release drops the lock if it still names this run, even once ctx is done, so
-// a run that fails or is stopped leaves no lock. It tries until unlockTimeout,
-// so a run whose ClickHouse went away drops its lock once ClickHouse is back. A
-// lock that no longer names the run, emptied by a restart or taken over, stays:
-// the next run takes an empty one over.
+// a run that fails or is stopped leaves no lock. It goes through the pool, not
+// the run's connection, which may have broken (run). It tries until
+// unlockTimeout, so a run whose ClickHouse went away drops its lock once
+// ClickHouse is back. A lock that no longer names the run, emptied by a restart
+// or taken over, stays: the next run takes an empty one over.
 func (l *runLock) release(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), unlockTimeout)
 	defer cancel()
 	retry := time.NewTicker(time.Second)
 	defer retry.Stop()
 	for {
-		err := l.held(ctx)
+		err := l.heldOn(ctx, l.db)
 		if errors.Is(err, ErrLockLost) {
 			return nil
 		}
@@ -193,20 +201,17 @@ func isCode(err error, code int32) bool {
 // and checks it before each step. It refuses opts.Truncate before it reads
 // anything: a rebuild in place empties the table under its readers, and is
 // Build's.
-func (r *Rollup) Rebuild(ctx context.Context, db *sql.DB, opts Options) (err error) {
+func (r *Rollup) Rebuild(ctx context.Context, db *sql.DB, opts Options) error {
 	if opts.Truncate {
 		return fmt.Errorf("%s: a rebuild swaps a copy in and takes no truncate; Build with Truncate rebuilds in place", r.label)
 	}
-	l, err := r.lock(ctx, db)
-	if err != nil {
-		return err
-	}
-	defer func() { err = errors.Join(err, l.release(ctx)) }()
-	return r.swap(ctx, db, opts.settings(db, l))
+	return r.run(ctx, db, func(c *sql.Conn, l *runLock) error {
+		return r.swap(ctx, c, opts.settings(c, l))
+	})
 }
 
 // swap is Rebuild once the lock is held: its seven steps, in order.
-func (r *Rollup) swap(ctx context.Context, db *sql.DB, s settings) error {
+func (r *Rollup) swap(ctx context.Context, db querier, s settings) error {
 	next := r.next()
 	var cutover time.Time
 	steps := []struct {
@@ -260,7 +265,7 @@ func (r *Rollup) swap(ctx context.Context, db *sql.DB, s settings) error {
 // dropCopy drops a rebuild's copy, its view first, so no view is left writing
 // into a missing table, which would fail every insert into events. Neither drop
 // uses SYNC, which would wait for every read of the table to finish.
-func dropCopy(ctx context.Context, db *sql.DB, next into) error {
+func dropCopy(ctx context.Context, db querier, next into) error {
 	if _, err := db.ExecContext(ctx, "DROP VIEW IF EXISTS "+next.view); err != nil {
 		return fmt.Errorf("drop %s: %w", next.view, err)
 	}
@@ -272,7 +277,7 @@ func dropCopy(ctx context.Context, db *sql.DB, next into) error {
 
 // refuseSwap returns a rebuild's refusal, if any: no EXCHANGE TABLES, no
 // finished build, too little room, or columns that aren't the code's.
-func (r *Rollup) refuseSwap(ctx context.Context, db *sql.DB) error {
+func (r *Rollup) refuseSwap(ctx context.Context, db querier) error {
 	var engine string
 	if err := db.QueryRowContext(ctx, "SELECT engine FROM system.databases WHERE name = currentDatabase()").Scan(&engine); err != nil {
 		return fmt.Errorf("read the database's engine: %w", err)
@@ -280,7 +285,7 @@ func (r *Rollup) refuseSwap(ctx context.Context, db *sql.DB) error {
 	if engine != "Atomic" && engine != "Replicated" {
 		return fmt.Errorf("%s: %w (%s): %s", r.label, ErrNoExchange, engine, truncateWay)
 	}
-	built, err := r.Built(ctx, db)
+	built, err := r.built(ctx, db)
 	if err != nil {
 		return err
 	}
@@ -300,7 +305,7 @@ func (r *Rollup) refuseSwap(ctx context.Context, db *sql.DB) error {
 
 // refuseColumns returns ErrColumnsDiffer unless the table holds the code's
 // columns, by name and type in any order.
-func (r *Rollup) refuseColumns(ctx context.Context, db *sql.DB) error {
+func (r *Rollup) refuseColumns(ctx context.Context, db querier) error {
 	rows, err := db.QueryContext(ctx,
 		"SELECT name, type FROM system.columns WHERE database = currentDatabase() AND table = ?", r.table)
 	if err != nil {
@@ -342,7 +347,7 @@ func (r *Rollup) refuseColumns(ctx context.Context, db *sql.DB) error {
 
 // diskSpace reads the free space on the disks of table's storage policy, where
 // a copy made with CREATE TABLE AS lands, and the size of table's active parts.
-func diskSpace(ctx context.Context, db *sql.DB, table string) (free, size uint64, err error) {
+func diskSpace(ctx context.Context, db querier, table string) (free, size uint64, err error) {
 	if err := db.QueryRowContext(ctx,
 		"SELECT sum(bytes_on_disk) FROM system.parts WHERE database = currentDatabase() AND table = ? AND active",
 		table).Scan(&size); err != nil {

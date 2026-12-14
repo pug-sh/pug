@@ -2,7 +2,6 @@ package rollup30m
 
 import (
 	"context"
-	"database/sql"
 	"testing"
 )
 
@@ -20,7 +19,7 @@ func SetAfterStep(t testing.TB, f func(step int) error) {
 func SetSpace(t testing.TB, free, size uint64) {
 	t.Helper()
 	old := readSpace
-	readSpace = func(context.Context, *sql.DB, string) (uint64, uint64, error) { return free, size, nil }
+	readSpace = func(context.Context, querier, string) (uint64, uint64, error) { return free, size, nil }
 	t.Cleanup(func() { readSpace = old })
 }
 

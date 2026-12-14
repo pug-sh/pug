@@ -5,9 +5,10 @@
 // `pug clickhouse rebuild-rollup` rebuilds it on demand. Numeric is the numeric
 // property rollup, which migrations 021 and 022 create and build.
 //
-// It runs on a *sql.DB, the handle goose gives a Go migration, and imports no
-// package that imports the test harness, so the harness can run the migrations
-// without importing insights, whose own tests import the harness.
+// It runs on a *sql.DB, the handle goose gives a Go migration, each run on one
+// of its connections (querier), and imports no package that imports the test
+// harness, so the harness can run the migrations without importing insights,
+// whose own tests import the harness.
 package rollup30m
 
 import (
@@ -270,19 +271,56 @@ type Options struct {
 // the rollup's lock, and refuses with ErrBuildRunning while another build or
 // rebuild holds it: each would empty or fill a table under the other. It takes
 // over a lock a restart of ClickHouse emptied, and stops with ErrLockLost
-// before its next change once its own no longer names it (runLock).
-func (r *Rollup) Build(ctx context.Context, db *sql.DB, opts Options) (err error) {
-	l, err := r.lock(ctx, db)
+// before its next change once its own no longer names it (runLock). It stops
+// too where its connection breaks (querier).
+func (r *Rollup) Build(ctx context.Context, db *sql.DB, opts Options) error {
+	return r.run(ctx, db, func(c *sql.Conn, l *runLock) error {
+		return r.build(ctx, c, opts.Truncate, opts.settings(c, l))
+	})
+}
+
+// querier is what a run's statements go through: a *sql.Conn, one connection
+// held for the whole run. database/sql's DB retries a statement whose
+// connection answers driver.ErrBadConn on another connection, and clickhouse-go
+// answers that when the connection breaks after the statement went out too,
+// once the server may have run it: a month's INSERT would add its rows twice,
+// and an EXCHANGE TABLES swap the old table back in. A *sql.Conn retries
+// nothing, and closes once its connection breaks, so a run stops where that
+// happens. On the native protocol, a restart of ClickHouse, the one thing that
+// empties a run's lock, breaks the connection, so a run cut off by one sends
+// nothing after it, though another run may have taken its lock over.
+type querier interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+// run runs f under the rollup's lock, on one connection of db (querier): it
+// takes the lock, runs f and drops the lock. The release goes through db's
+// pool instead, after the connection is back in it: a connection that broke
+// can't drop the lock, which would refuse every later run until someone
+// dropped it by hand. It runs even when taking the lock failed, as one whose
+// reply was lost does once the lock exists, and drops only a lock that names
+// this run.
+func (r *Rollup) run(ctx context.Context, db *sql.DB, f func(c *sql.Conn, l *runLock) error) (err error) {
+	c, err := db.Conn(ctx)
 	if err != nil {
+		return fmt.Errorf("connect for %s: %w", r.label, err)
+	}
+	l := r.newLock(c, db)
+	defer func() {
+		_ = c.Close()
+		err = errors.Join(err, l.release(ctx))
+	}()
+	if err := l.take(ctx); err != nil {
 		return err
 	}
-	defer func() { err = errors.Join(err, l.release(ctx)) }()
-	return r.build(ctx, db, opts.Truncate, opts.settings(db, l))
+	return f(c, l)
 }
 
 // build is Build once the lock is held. It checks the lock before each change
 // it makes, as the backfill does before each month.
-func (r *Rollup) build(ctx context.Context, db *sql.DB, truncate bool, s settings) error {
+func (r *Rollup) build(ctx context.Context, db querier, truncate bool, s settings) error {
 	if !truncate {
 		if err := r.refuseInUse(ctx, db); err != nil {
 			return err
@@ -349,7 +387,7 @@ func (r *Rollup) build(ctx context.Context, db *sql.DB, truncate bool, s setting
 }
 
 // finishHeld finishes the build if the lock still names it.
-func (r *Rollup) finishHeld(ctx context.Context, db *sql.DB, s settings) error {
+func (r *Rollup) finishHeld(ctx context.Context, db querier, s settings) error {
 	if err := s.held(ctx); err != nil {
 		return err
 	}
@@ -357,7 +395,7 @@ func (r *Rollup) finishHeld(ctx context.Context, db *sql.DB, s settings) error {
 }
 
 // refuseInUse returns ErrInUse while the rollup holds rows or has a view.
-func (r *Rollup) refuseInUse(ctx context.Context, db *sql.DB) error {
+func (r *Rollup) refuseInUse(ctx context.Context, db querier) error {
 	var rows, views uint64
 	if err := db.QueryRowContext(ctx, "SELECT count() FROM "+r.table).Scan(&rows); err != nil {
 		return fmt.Errorf("count %s: %w", r.table, err)
@@ -384,7 +422,7 @@ type settings struct {
 
 // settings returns o's settings for a run holding l, waiting on db's clock
 // unless o.Wait is set.
-func (o Options) settings(db *sql.DB, l *runLock) settings {
+func (o Options) settings(db querier, l *runLock) settings {
 	s := settings{lead: o.Lead, settle: o.Settle, maxMemory: o.MaxMemoryUsage, wait: o.Wait, held: l.held}
 	if s.lead == 0 {
 		s.lead = defaultLead
@@ -404,7 +442,7 @@ func (o Options) settings(db *sql.DB, l *runLock) settings {
 // fill fills dst from events on a cutover: dst's view takes the rows stamped at
 // or after it, and the backfill the rows stamped before it, one UTC month of
 // occur_time at a time.
-func (r *Rollup) fill(ctx context.Context, db *sql.DB, dst into, s settings) error {
+func (r *Rollup) fill(ctx context.Context, db querier, dst into, s settings) error {
 	cutover, err := r.startView(ctx, db, dst, s)
 	if err != nil {
 		return err
@@ -413,7 +451,7 @@ func (r *Rollup) fill(ctx context.Context, db *sql.DB, dst into, s settings) err
 }
 
 // startView creates dst's view on a cutover, and returns the cutover.
-func (r *Rollup) startView(ctx context.Context, db *sql.DB, dst into, s settings) (time.Time, error) {
+func (r *Rollup) startView(ctx context.Context, db querier, dst into, s settings) (time.Time, error) {
 	if err := s.held(ctx); err != nil {
 		return time.Time{}, err
 	}
@@ -429,7 +467,7 @@ func (r *Rollup) startView(ctx context.Context, db *sql.DB, dst into, s settings
 // backfill waits until ClickHouse's clock is the settle past cutover, then
 // inserts into dst every event stamped before it, one UTC month of occur_time
 // at a time, each once the lock still names the run.
-func (r *Rollup) backfill(ctx context.Context, db *sql.DB, dst into, cutover time.Time, s settings) error {
+func (r *Rollup) backfill(ctx context.Context, db querier, dst into, cutover time.Time, s settings) error {
 	if err := s.wait(ctx, cutover.Add(s.settle)); err != nil {
 		return fmt.Errorf("wait for the cutover: %w", err)
 	}
@@ -469,7 +507,7 @@ const viewAttempts = 3
 // cutover, an insert that began between the two carries an insert_time at or
 // after the cutover but never writes to the view, so neither the view nor the
 // backfill would count it: the build drops the view and tries a new cutover.
-func (r *Rollup) createViewBeforeCutover(ctx context.Context, db *sql.DB, dst into, lead time.Duration) (time.Time, error) {
+func (r *Rollup) createViewBeforeCutover(ctx context.Context, db querier, dst into, lead time.Duration) (time.Time, error) {
 	for attempt := 1; ; attempt++ {
 		now, err := clickHouseNow(ctx, db)
 		if err != nil {
@@ -502,7 +540,7 @@ func (r *Rollup) createViewBeforeCutover(ctx context.Context, db *sql.DB, dst in
 
 // reset drops dst's view and empties its table, so a build into dst can start
 // over.
-func reset(ctx context.Context, db *sql.DB, dst into) error {
+func reset(ctx context.Context, db querier, dst into) error {
 	if _, err := db.ExecContext(ctx, "DROP VIEW IF EXISTS "+dst.view+" SYNC"); err != nil {
 		return fmt.Errorf("drop %s: %w", dst.view, err)
 	}
@@ -513,7 +551,10 @@ func reset(ctx context.Context, db *sql.DB, dst into) error {
 }
 
 // Built reports whether a build has finished: whether the rollup's view exists.
-func (r *Rollup) Built(ctx context.Context, db *sql.DB) (bool, error) {
+func (r *Rollup) Built(ctx context.Context, db *sql.DB) (bool, error) { return r.built(ctx, db) }
+
+// built is Built on a run's connection.
+func (r *Rollup) built(ctx context.Context, db querier) (bool, error) {
 	var n uint64
 	if err := db.QueryRowContext(ctx, r.BuiltQuery()).Scan(&n); err != nil {
 		return false, fmt.Errorf("look up %s: %w", r.View(), err)
@@ -540,7 +581,7 @@ func (r *Rollup) Drop(ctx context.Context, db *sql.DB) error {
 // table it writes into, and empties the table. A build starts with it, under
 // its lock. The views that write into the table drop with SYNC, so an insert
 // still running through one can't write after the TRUNCATE.
-func (r *Rollup) clear(ctx context.Context, db *sql.DB) error {
+func (r *Rollup) clear(ctx context.Context, db querier) error {
 	for _, v := range []string{r.View(), r.buildingView()} {
 		if _, err := db.ExecContext(ctx, "DROP VIEW IF EXISTS "+v+" SYNC"); err != nil {
 			return fmt.Errorf("drop %s: %w", v, err)
@@ -557,7 +598,7 @@ func (r *Rollup) clear(ctx context.Context, db *sql.DB) error {
 
 // createView creates dst's view over dst's table, with where between selectSQL
 // and the GROUP BY.
-func (r *Rollup) createView(ctx context.Context, db *sql.DB, dst into, where string) error {
+func (r *Rollup) createView(ctx context.Context, db querier, dst into, where string) error {
 	query := "CREATE MATERIALIZED VIEW " + dst.view + " TO " + dst.table + " AS\n" + r.viewQuery(where) //nolint:gosec // G202: dst names one of the package's own tables and views, never input.
 	if _, err := db.ExecContext(ctx, query); err != nil {
 		return fmt.Errorf("create %s: %w", dst.view, err)
@@ -567,7 +608,7 @@ func (r *Rollup) createView(ctx context.Context, db *sql.DB, dst into, where str
 
 // finish gives the building view the rollup's view name, which marks the build
 // finished.
-func (r *Rollup) finish(ctx context.Context, db *sql.DB) error {
+func (r *Rollup) finish(ctx context.Context, db querier) error {
 	if _, err := db.ExecContext(ctx, "RENAME TABLE "+r.buildingView()+" TO "+r.View()); err != nil {
 		return fmt.Errorf("rename %s to %s: %w", r.buildingView(), r.View(), err)
 	}
@@ -576,7 +617,7 @@ func (r *Rollup) finish(ctx context.Context, db *sql.DB) error {
 }
 
 // eventsEmpty reports whether events holds no row, reading at most one.
-func eventsEmpty(ctx context.Context, db *sql.DB) (bool, error) {
+func eventsEmpty(ctx context.Context, db querier) (bool, error) {
 	var n uint64
 	if err := db.QueryRowContext(ctx, "SELECT count() FROM (SELECT 1 FROM events LIMIT 1)").Scan(&n); err != nil {
 		return false, fmt.Errorf("look for events: %w", err)
@@ -589,7 +630,7 @@ func eventsEmpty(ctx context.Context, db *sql.DB) (bool, error) {
 // insert's flush, run in this database or naming it. A flush runs in the
 // server's default database, and its query names the table it writes. A query
 // that holds the name for another reason costs only a cutover.
-func insertsRunning(ctx context.Context, db *sql.DB) (bool, error) {
+func insertsRunning(ctx context.Context, db querier) (bool, error) {
 	var n uint64
 	if err := db.QueryRowContext(ctx,
 		"SELECT count() FROM system.processes WHERE query_kind IN ('Insert', 'AsyncInsertFlush')"+
@@ -615,7 +656,7 @@ func (r *Rollup) backfillQuery(dst into) string {
 
 // backfillMonths lists the UTC months of occur_time among rows stamped before
 // the cutover, oldest first.
-func backfillMonths(ctx context.Context, db *sql.DB, cutover time.Time) ([]time.Time, error) {
+func backfillMonths(ctx context.Context, db querier, cutover time.Time) ([]time.Time, error) {
 	rows, err := db.QueryContext(ctx,
 		"SELECT DISTINCT toYYYYMM(occur_time, 'UTC') AS m FROM events WHERE insert_time < toDateTime64(?, 3, 'UTC') ORDER BY m",
 		cutover)
@@ -638,7 +679,7 @@ func backfillMonths(ctx context.Context, db *sql.DB, cutover time.Time) ([]time.
 }
 
 // clickHouseNow reads ClickHouse's clock, the one that stamps insert_time.
-func clickHouseNow(ctx context.Context, db *sql.DB) (time.Time, error) {
+func clickHouseNow(ctx context.Context, db querier) (time.Time, error) {
 	var ms int64
 	if err := db.QueryRowContext(ctx, "SELECT toUnixTimestamp64Milli(now64(3))").Scan(&ms); err != nil {
 		return time.Time{}, fmt.Errorf("read ClickHouse's clock: %w", err)
@@ -649,7 +690,7 @@ func clickHouseNow(ctx context.Context, db *sql.DB) (time.Time, error) {
 // waitForClickHouse returns once ClickHouse's clock has reached until. It sleeps
 // for what that clock says is left and reads it again, so this host's clock
 // never decides when the wait ends.
-func waitForClickHouse(ctx context.Context, db *sql.DB, until time.Time) error {
+func waitForClickHouse(ctx context.Context, db querier, until time.Time) error {
 	for {
 		now, err := clickHouseNow(ctx, db)
 		if err != nil {
