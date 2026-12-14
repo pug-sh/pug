@@ -230,8 +230,12 @@ Rules:
    statement is not queued.
 5. **At most 10 statements per batch.** Requests that don't fit wait for the
    next pass, oldest first, so a later request never takes the place of an
-   earlier one. This bounds how many deletes one pass adds to a table. A request
-   that alone needs more than 10 gets a batch of its own.
+   earlier one. A request that alone needs more than 10 gets a batch of its
+   own. A pass also sends each table at most 10 deletes, oldest batch first,
+   counting one that failed to send, since ClickHouse may have taken it. So
+   statements an earlier pass couldn't queue never add to a new batch's: the
+   rest wait for the next pass, as do a big request's statements past its
+   first 10.
 6. **Each pass queues what it has.** It does not wait for the previous batch to
    finish. A delete queued while another is still waiting on a part is applied
    in the same rewrite, so waiting would cost more rewrites, not fewer.

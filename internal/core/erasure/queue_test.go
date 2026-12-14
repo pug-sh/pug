@@ -342,6 +342,43 @@ func TestQueueResumesWithoutQueueingTwice(t *testing.T) {
 	f.wantAllQueued(t, batchB1, identifierTables...)
 }
 
+// A pass sends a table no more deletes than a batch holds, however many statements earlier passes
+// left unqueued. The oldest batch's go first, and the rest wait for the next pass.
+func TestQueueSendsATableNoMoreDeletesThanABatch(t *testing.T) {
+	f := newFixture(t)
+	f.svc.lim.tuples = 1
+	f.svc.lim.statements = 2
+	batchB2 := "b2" + strings.Repeat("0", batchIDLen-2)
+	for _, b := range []string{batchB1, batchB2} {
+		f.svc.newID = func() string { return b }
+		f.frozenRequest(t, f.projectID, "", b+"-user-1")
+		f.frozenRequest(t, f.projectID, "", b+"-user-2")
+		f.form(t) // queues nothing, as a pass whose deletes all failed to queue
+	}
+
+	f.queue(t)
+
+	for _, st := range f.statements(t, batchB1) {
+		if !st.queued {
+			t.Errorf("%s statement %d of the older batch isn't queued", st.table, st.n)
+		}
+	}
+	for _, st := range f.statements(t, batchB2) {
+		if st.queued {
+			t.Errorf("%s statement %d of the newer batch is queued, want it left for the next pass", st.table, st.n)
+		}
+	}
+	for _, tb := range identifierTables {
+		if c := f.commands(t, tb, "'erasure:"); c != 2 {
+			t.Errorf("%s: %d deletes sent, want 2", tb, c)
+		}
+	}
+
+	f.queue(t)
+
+	f.wantAllQueued(t, batchB2, identifierTables...)
+}
+
 func TestQueueSkipsAStatementWhoseRequestsAreGone(t *testing.T) {
 	f := newFixture(t)
 	f.svc.lim.tuples = 1
@@ -627,7 +664,7 @@ func TestFormLeavesARequestFinishedElsewhere(t *testing.T) {
 
 // A request can leave processing between a pass listing its statement and reading the statement's
 // requests, as one the old worker finishes during the cutover can. The statement, left with
-// nothing to delete, is neither queued nor recorded queued.
+// nothing to delete, is neither queued nor recorded queued, and takes none of its table's deletes.
 func TestQueueStatementWithNoRequestLeft(t *testing.T) {
 	f := newFixture(t)
 	f.svc.newID = func() string { return batchB1 }
@@ -635,8 +672,12 @@ func TestQueueStatementWithNoRequestLeft(t *testing.T) {
 	f.form(t)
 	f.exec(t, "update compliance_requests set status = 'completed', completed_at = now() where id = $1", id)
 
-	if err := f.svc.queueStatement(t.Context(), f.mutations(t), batchB1, "events", 0); err != nil {
+	sent, err := f.svc.queueStatement(t.Context(), f.mutations(t), batchB1, "events", 0)
+	if err != nil {
 		t.Fatalf("queueStatement: %v", err)
+	}
+	if sent {
+		t.Error("queueStatement says it sent a delete, want none")
 	}
 
 	if c := f.commands(t, "events", marker(batchB1, 0)); c != 0 {

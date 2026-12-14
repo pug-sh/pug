@@ -189,7 +189,9 @@ func statementsOf(placed []placement, byID map[string]frozen) []statementKey {
 	return out
 }
 
-// resume queues every statement a batch planned that no pass has queued, oldest batch first.
+// resume queues the statements batches planned that no pass has queued, oldest batch first, up to
+// lim.statements deletes sent to each table: as many as a batch holds, however many statements
+// earlier passes left unqueued. The rest wait for the next pass.
 func (s *Service) resume(ctx context.Context, m mutations) error {
 	stmts, err := s.read.ListUnqueuedErasureStatements(ctx)
 	if err != nil {
@@ -197,9 +199,17 @@ func (s *Service) resume(ctx context.Context, m mutations) error {
 		telemetry.RecordError(ctx, err)
 		return err
 	}
+	sent := map[string]int{} // the deletes this pass sent each table
 	var errs []error
 	for _, st := range stmts {
-		if err := s.queueStatement(ctx, m, st.BatchID, st.TableName, int(st.Statement)); err != nil {
+		if sent[st.TableName] >= s.lim.statements {
+			continue
+		}
+		did, err := s.queueStatement(ctx, m, st.BatchID, st.TableName, int(st.Statement))
+		if did {
+			sent[st.TableName]++
+		}
+		if err != nil {
 			errs = append(errs, err)
 		}
 	}
@@ -210,8 +220,9 @@ func (s *Service) resume(ctx context.Context, m mutations) error {
 // queued already by a pass that ended before it recorded it, and records ClickHouse's time right
 // after as its queued_at, the cut its row checks use. The statement is rebuilt from the requests
 // that hold its number, whose frozen identifiers never change, so a request gone since, with its
-// project, only shortens it. One left with nothing to delete is not queued.
-func (s *Service) queueStatement(ctx context.Context, m mutations, batchID, tableName string, n int) error {
+// project, only shortens it. One left with nothing to delete is not queued. sent says it sent
+// ClickHouse a delete, even one that failed: ClickHouse may have taken it all the same.
+func (s *Service) queueStatement(ctx context.Context, m mutations, batchID, tableName string, n int) (sent bool, err error) {
 	log := []any{slog.String("batch_id", batchID), slog.String("table", tableName), slog.Int("statement", n)}
 	fail := func(msg string, err error) error {
 		slog.ErrorContext(ctx, msg, append(log, slogx.Error(err))...)
@@ -220,14 +231,14 @@ func (s *Service) queueStatement(ctx context.Context, m mutations, batchID, tabl
 	}
 	t, ok := tableNamed(tableName)
 	if !ok {
-		return fail("an erasure statement names a table erasure doesn't delete from", fmt.Errorf("unknown table %q", tableName))
+		return false, fail("an erasure statement names a table erasure doesn't delete from", fmt.Errorf("unknown table %q", tableName))
 	}
 	rows, err := s.read.ListErasureStatementRequests(ctx, dbread.ListErasureStatementRequestsParams{
 		BatchID:   batchID,
 		Statement: int32(n),
 	})
 	if err != nil {
-		return fail("failed to list an erasure statement's requests", err)
+		return false, fail("failed to list an erasure statement's requests", err)
 	}
 	var pairs []pair
 	for _, row := range rows {
@@ -235,17 +246,18 @@ func (s *Service) queueStatement(ctx context.Context, m mutations, batchID, tabl
 		pairs = append(pairs, statementPairs(t, r, int(row.FirstStatement.Int32), int(row.StatementCount.Int32), n)...)
 	}
 	if len(pairs) == 0 {
-		return nil
+		return false, nil
 	}
 	if !m.found(batchID, n, t.name) {
+		sent = true
 		q, args := deleteStatement(t, batchID, n, pairs)
 		if err := s.ch.Exec(ctx, q, args...); err != nil {
-			return fail("failed to queue an erasure delete", err)
+			return sent, fail("failed to queue an erasure delete", err)
 		}
 	}
 	var at time.Time
 	if err := s.ch.QueryRow(ctx, "SELECT now64(3)").Scan(&at); err != nil {
-		return fail("failed to read ClickHouse's time for a queued erasure delete", err)
+		return sent, fail("failed to read ClickHouse's time for a queued erasure delete", err)
 	}
 	if err := s.write.MarkErasureStatementQueued(ctx, dbwrite.MarkErasureStatementQueuedParams{
 		BatchID:   batchID,
@@ -253,9 +265,9 @@ func (s *Service) queueStatement(ctx context.Context, m mutations, batchID, tabl
 		Statement: int32(n),
 		QueuedAt:  postgres.NewTimestamptz(at),
 	}); err != nil {
-		return fail("failed to record a queued erasure delete", err)
+		return sent, fail("failed to record a queued erasure delete", err)
 	}
-	return nil
+	return sent, nil
 }
 
 // tableNamed is the table erasure deletes from that is called name.
