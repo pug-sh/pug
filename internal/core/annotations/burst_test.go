@@ -39,16 +39,17 @@ func TestBurstNotes(t *testing.T) {
 	}
 
 	for _, c := range []struct {
-		name                     string
-		project, key             string
-		endedAfter, startedAfter time.Time
+		name                      string
+		project, key              string
+		endedAfter, newSinceAfter time.Time
 	}{
 		{"ended before endedAfter", f.project, "k1", t0.Add(3 * time.Minute), t0.Add(-time.Hour)},
-		{"started before startedAfter", f.project, "k1", t0.Add(time.Minute), t0.Add(time.Second)},
+		// The note started after newSinceAfter, but its window began before it.
+		{"new since before newSinceAfter", f.project, "k1", t0.Add(time.Minute), newSince.Add(time.Second)},
 		{"another key", f.project, "k2", t0.Add(time.Minute), t0.Add(-time.Hour)},
 		{"another project", f.other, "k1", t0.Add(time.Minute), t0.Add(-time.Hour)},
 	} {
-		got, err := f.svc.LiveBurstNote(ctx, c.project, c.key, c.endedAfter, c.startedAfter)
+		got, err := f.svc.LiveBurstNote(ctx, c.project, c.key, c.endedAfter, c.newSinceAfter)
 		if err != nil || got != nil {
 			t.Errorf("%s: LiveBurstNote = %+v, %v; want none", c.name, got, err)
 		}

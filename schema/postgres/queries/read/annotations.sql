@@ -25,7 +25,7 @@ where project_id = @project_id
   and origin = 'ORIGIN_BURST'
   and setup_key = @setup_key::text
   and end_time >= @ended_after
-  and start_time >= @started_after
+  and new_since_time >= @new_since_after
 order by end_time desc
 limit 1;
 

@@ -31,8 +31,9 @@ const (
 	// liveGap is how long after its last new visitor a burst note can still
 	// be extended.
 	liveGap = 30 * time.Minute
-	// maxSpan is the longest a burst note grows; a burst still going after
-	// that starts a second note.
+	// maxSpan is the longest a burst note grows: a note whose window began
+	// longer ago isn't extended, and a burst still going after that starts a
+	// second note.
 	maxSpan = 24 * time.Hour
 	// baselineHalfHours is the 7 days of half hours a setup's usual peak and
 	// the project's median are read over.

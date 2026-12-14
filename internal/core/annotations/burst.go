@@ -33,15 +33,17 @@ type BurstNote struct {
 }
 
 // LiveBurstNote returns the project's latest burst note for setupKey that ended
-// no earlier than endedAfter and started no earlier than startedAfter, or nil
-// when there is none. A deleted note counts: extending it is what keeps a
+// no earlier than endedAfter and whose window began no earlier than
+// newSinceAfter, or nil when there is none. It reads the window's start, not
+// the note's: a late view can move a note's start back to its window's start,
+// which never moves. A deleted note counts: extending it is what keeps a
 // dismissed burst from being noted again.
-func (s *Service) LiveBurstNote(ctx context.Context, projectID, setupKey string, endedAfter, startedAfter time.Time) (*BurstNote, error) {
+func (s *Service) LiveBurstNote(ctx context.Context, projectID, setupKey string, endedAfter, newSinceAfter time.Time) (*BurstNote, error) {
 	row, err := s.read.GetLiveBurstAnnotation(ctx, dbread.GetLiveBurstAnnotationParams{
-		ProjectID:    projectID,
-		SetupKey:     setupKey,
-		EndedAfter:   postgres.NewTimestamptz(endedAfter),
-		StartedAfter: postgres.NewTimestamptz(startedAfter),
+		ProjectID:     projectID,
+		SetupKey:      setupKey,
+		EndedAfter:    postgres.NewTimestamptz(endedAfter),
+		NewSinceAfter: postgres.NewTimestamptz(newSinceAfter),
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil

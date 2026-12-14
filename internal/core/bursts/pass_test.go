@@ -429,6 +429,34 @@ func TestLongBurstStartsASecondNote(t *testing.T) {
 	}
 }
 
+// A note whose window began over maxSpan ago is no longer live, though it
+// started since: a late view could move its start back to that window's
+// start, and its span past maxSpan.
+func TestLateViewsDoNotStretchANotePastMaxSpan(t *testing.T) {
+	f := newPassFixture(t)
+	newSince := passNow.Add(-maxSpan - 15*time.Minute)
+	first := coreannotations.Span{Start: newSince.Add(20 * time.Minute), End: passNow.Add(-35 * time.Minute)}
+	d := annotationsv1.BurstDetails_builder{NewVisitorCount: proto.Int64(900)}.Build()
+	if _, err := f.notes.CreateBurstNote(t.Context(), f.project, setupA.Key(), "Likely automated: a day of it", first, newSince, d); err != nil {
+		t.Fatal(err)
+	}
+	// Views that arrived late, stamped between the note's window start and its
+	// start, and a fresh crowd in this pass's window.
+	f.insert(t, spread(f.project, crowd("late", 60), setupA, newSince.Add(5*time.Minute), time.Minute)...)
+	f.insert(t, spread(f.project, crowd("fresh", 180), setupA, passNow.Add(-10*time.Minute), 3*time.Minute)...)
+
+	res := f.pass(t, passNow)
+	got := f.rows(t)
+	for _, r := range got {
+		if span := r.end.Sub(r.start); span > maxSpan {
+			t.Errorf("note from %v to %v spans %v, over %v", r.start, r.end, span, maxSpan)
+		}
+	}
+	if res.Extended != 0 || len(got) == 0 || !got[0].start.Equal(first.Start) || !got[0].end.Equal(first.End) {
+		t.Errorf("pass = %+v, rows = %+v; want Extended 0 and the first note still from %v to %v", res, got, first.Start, first.End)
+	}
+}
+
 func TestSwitchOffWritesNothing(t *testing.T) {
 	f := newPassFixture(t)
 	f.insert(t, spread(f.project, crowd("fresh", 180), setupA, passNow.Add(-10*time.Minute), 3*time.Minute)...)

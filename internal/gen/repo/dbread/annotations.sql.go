@@ -60,16 +60,16 @@ where project_id = $1
   and origin = 'ORIGIN_BURST'
   and setup_key = $2::text
   and end_time >= $3
-  and start_time >= $4
+  and new_since_time >= $4
 order by end_time desc
 limit 1
 `
 
 type GetLiveBurstAnnotationParams struct {
-	ProjectID    string
-	SetupKey     string
-	EndedAfter   pgtype.Timestamptz
-	StartedAfter pgtype.Timestamptz
+	ProjectID     string
+	SetupKey      string
+	EndedAfter    pgtype.Timestamptz
+	NewSinceAfter pgtype.Timestamptz
 }
 
 type GetLiveBurstAnnotationRow struct {
@@ -85,7 +85,7 @@ func (q *Queries) GetLiveBurstAnnotation(ctx context.Context, arg GetLiveBurstAn
 		arg.ProjectID,
 		arg.SetupKey,
 		arg.EndedAfter,
-		arg.StartedAfter,
+		arg.NewSinceAfter,
 	)
 	var i GetLiveBurstAnnotationRow
 	err := row.Scan(

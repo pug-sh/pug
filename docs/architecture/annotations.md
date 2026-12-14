@@ -207,7 +207,7 @@ Each pass takes six steps:
    it.
 4. **Baselines.** Look in Postgres for a live note: a burst note in the project with the same
    `setup_key`, whose `end_time` is no earlier than 30 minutes before the window starts and whose
-   `start_time` is within the last 24 hours. It counts whether it's deleted or not. A live note
+   `new_since_time` is within the last 24 hours. It counts whether it's deleted or not. A live note
    stores the baselines it was judged against, so reuse them. Otherwise read both baselines from
    the 336 UTC half hours before the window's half hour:
    - **The setup's busiest 30-minute bucket of visitors.**
@@ -247,7 +247,9 @@ Each pass takes six steps:
 
    When the rule fails, nothing is written. A burst ends with the first window that no longer
    clears the rule, and steady traffic on the same setup never extends its note. A note spans at
-   most 24 hours, and a longer burst starts a new one, which bounds every recount.
+   most 24 hours, and a longer burst starts a new one, which bounds every recount. Step 4 reads
+   `new_since_time` for this, not `start_time`: an event that arrives late can move a note's
+   start back as far as its `new_since_time`, which never moves.
 
 The note's text is built from its details, for example: "Likely automated: 180 new visitors in 3
 minutes from one setup (Windows, Firefox 140, 1366x768), none with a referrer, about 2 pages
@@ -336,6 +338,8 @@ Integration tests on the shared containers:
   - a burst longer than 24 hours starts a second note;
   - a view that arrives late, stamped before a note's start, grows the note's span, which never
     shrinks;
+  - a note whose `new_since_time` is over 24 hours old isn't extended, though it started since,
+    so a late view never stretches a note past 24 hours;
   - a NUL a client sent in a setup field is left out of the note;
   - with the switch off, nothing is written.
 
