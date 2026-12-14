@@ -466,6 +466,81 @@ func TestIntegration_NumericRollupMatchesRaw(t *testing.T) {
 		}
 	})
 
+	// The edges alone hold rows that decide an answer, and no number: a seek
+	// only inside from's partial bucket, and plays without dur only inside
+	// to's. Raw lists seek at 0 and gives to's hour a 0, so the rollup has to
+	// read the edges' events, not only their values.
+	t.Run("edges without a number", func(t *testing.T) {
+		const project = "proj_numeric_bare_edges"
+		none := map[string]chcol.Variant{"label": tkmText("x")}
+		insertTypedEvents(ctx, t, ch, project,
+			typedEvent{kind: "play", at: kolkata.from.Add(36 * time.Hour), custom: map[string]chcol.Variant{"dur": tkmInt(5)}},
+			typedEvent{kind: "seek", at: from.Add(time.Minute), custom: none},
+			typedEvent{kind: "play", at: to.Add(-5 * time.Minute), custom: none},
+			typedEvent{kind: "play", at: to.Add(-time.Minute), custom: none})
+		toHour := "play|map[]|" + kolkata.to.Add(-time.Hour).UTC().Format(time.RFC3339)
+		for _, agg := range numericAggs {
+			t.Run(agg.String(), func(t *testing.T) {
+				trend := numericReq(numericQuerySpec(trends, false, metric{"play", agg, "dur"}), kolkata.tz, from, to, hour)
+				want := paths.compare(ctx, t, project, trend, 0)
+				if v, ok := want[toHour]; !ok || v != 0 || len(want) != 2 {
+					t.Errorf("raw gave %v, want 5 at the middle's hour and 0 at %s", want, toHour)
+				}
+				topK := numericReq(numericTopK(agg, "dur", "", 0, false, false), kolkata.tz, from, to, day)
+				if want := paths.compare(ctx, t, project, topK, 0); !listsAt(want, "seek", 0) {
+					t.Errorf("raw does not list seek at 0: %v", want)
+				}
+			})
+		}
+	})
+
+	// Kinds that share no hour on even days: a play's hour holds no view and a
+	// view's no play, which raw's single scan gives as a 0 and ExecuteQuery
+	// fills on the rollup path. On odd days the two share an hour.
+	t.Run("kinds apart", func(t *testing.T) {
+		const project = "proj_numeric_apart"
+		var events []typedEvent
+		for i, d := 0, kolkata.from; d.Before(kolkata.to); i, d = i+1, d.AddDate(0, 0, 1) {
+			viewAt := d.Add(9 * time.Hour)
+			if i%2 == 0 {
+				viewAt = d.Add(11 * time.Hour)
+			}
+			events = append(events,
+				typedEvent{kind: "play", at: d.Add(9 * time.Hour), custom: map[string]chcol.Variant{"dur": tkmInt(int64(2 + i))}},
+				typedEvent{kind: "view", at: viewAt, custom: map[string]chcol.Variant{"frac": tkmFloat(0.25*float64(i) + 0.1)}})
+		}
+		insertTypedEvents(ctx, t, ch, project, events...)
+		filled := "view|map[]|" + kolkata.from.Add(9*time.Hour).UTC().Format(time.RFC3339)
+		for _, agg := range numericAggs {
+			for _, g := range []insightsv1.Granularity{hour, day} {
+				t.Run(g.String()+" "+agg.String(), func(t *testing.T) {
+					spec := numericQuerySpec(trends, false, metric{"play", agg, "dur"}, metric{"view", agg, "frac"})
+					want := paths.compare(ctx, t, project, numericReq(spec, kolkata.tz, kolkata.from, kolkata.to, g), fracTolerance)
+					if v, ok := want[filled]; g == hour && (!ok || v != 0) {
+						t.Errorf("raw's view at the first play's hour = %v (present %t), want a 0", v, ok)
+					}
+				})
+			}
+		}
+	})
+
+	// Segmentation reads the first event's aggregation and property over every
+	// event's kind, on both paths, even where the events differ.
+	t.Run("segmentation of differing events", func(t *testing.T) {
+		const project = "proj_numeric_differing"
+		at := kolkata.from.Add(36 * time.Hour)
+		insertTypedEvents(ctx, t, ch, project,
+			typedEvent{kind: "play", at: at, custom: map[string]chcol.Variant{"dur": tkmInt(3), "frac": tkmFloat(0.5)}},
+			typedEvent{kind: "view", at: at, custom: map[string]chcol.Variant{"dur": tkmInt(7), "frac": tkmFloat(0.25)}},
+			typedEvent{kind: "view", at: at.Add(time.Hour), custom: map[string]chcol.Variant{"dur": tkmInt(11), "frac": tkmFloat(0.75)}},
+			typedEvent{kind: "tap", at: at, custom: map[string]chcol.Variant{"dur": tkmInt(100)}})
+		spec := numericQuerySpec(segmentation, false, metric{"play", sum, "dur"}, metric{"view", insightsv1.AggregationType_AGGREGATION_TYPE_AVG, "frac"})
+		// The sum of dur over plays and views, and not taps.
+		if want := paths.compare(ctx, t, project, numericReq(spec, kolkata.tz, kolkata.from, kolkata.to, day), 0); want["total"] != 3+7+11 {
+			t.Errorf("raw gave %v, want 21", want["total"])
+		}
+	})
+
 	// A project with no events: segmentation answers 0, and trends and top K
 	// no rows, on and off the grid.
 	t.Run("empty project", func(t *testing.T) {
