@@ -61,8 +61,8 @@ func TestExplorerTimeOrderReadsInKeyOrder(t *testing.T) {
 		ascending bool
 		want      string
 	}{
-		{false, "ReadType: InReverseOrder"},
-		{true, "ReadType: InOrder"},
+		{false, "Read type: InReverseOrder"},
+		{true, "Read type: InOrder"},
 	} {
 		plan := explain(ctx, t, ch.Conn, "PLAN actions = 1", EventExplorerParams{ProjectID: "p", Order: ExplorerOrder{Ascending: tc.ascending}})
 		if !strings.Contains(plan, tc.want) {
