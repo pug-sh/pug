@@ -2,6 +2,7 @@ package erasure
 
 import (
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -113,5 +114,83 @@ func TestRenderedLen(t *testing.T) {
 		if got := renderedLen(tt.query, tt.args); got != tt.want {
 			t.Errorf("renderedLen(%q, %q) = %d, want %d", tt.query, tt.args, got, tt.want)
 		}
+	}
+}
+
+func TestReadQueries(t *testing.T) {
+	pairs := []pair{{"p1", "a"}}
+	tests := []struct {
+		name string
+		sql  func([]pair) (string, []any)
+		want string
+	}{
+		{"aliasQuery", aliasQuery,
+			"SELECT DISTINCT project_id, profile_id, alias_id FROM profile_aliases FINAL WHERE " +
+				"project_id IN (?) AND profile_id IN (?) AND (project_id, profile_id) IN ((?, ?))"},
+		{"countQuery", countQuery,
+			"SELECT project_id, distinct_id, count() FROM events WHERE " +
+				"project_id IN (?) AND distinct_id IN (?) AND (project_id, distinct_id) IN ((?, ?)) " +
+				"GROUP BY project_id, distinct_id"},
+	}
+	for _, tt := range tests {
+		got, args := tt.sql(pairs)
+		if got != tt.want {
+			t.Errorf("%s =\n %q\nwant\n %q", tt.name, got, tt.want)
+		}
+		if want := []any{"p1", "a", "p1", "a"}; !slices.Equal(args, want) {
+			t.Errorf("%s args = %q, want %q", tt.name, args, want)
+		}
+	}
+}
+
+// A read is cut into queries that each keep within the limits, in order. A pair too long for a
+// query of its own is left out, and doesn't split the run around it.
+func TestChunks(t *testing.T) {
+	long := strings.Repeat("x", 600)
+	pairs := []pair{{"p1", "a"}, {"p1", "b"}, {"p2", "c"}, {"p1", long}, {"p2", "d"}, {"p2", "e"}}
+	lim := limits{tuples: 2, bytes: 1000}
+	empty := emptyQueryLen(countQuery)
+
+	runs, tooLong := chunks(pairs, empty, lim)
+
+	want := [][]pair{{{"p1", "a"}, {"p1", "b"}}, {{"p2", "c"}, {"p2", "d"}}, {{"p2", "e"}}}
+	if !slices.EqualFunc(runs, want, slices.Equal) {
+		t.Errorf("runs %q, want %q", runs, want)
+	}
+	if wantLong := []pair{{"p1", long}}; !slices.Equal(tooLong, wantLong) {
+		t.Errorf("too long %d pairs, want the one %d-byte identifier", len(tooLong), len(long))
+	}
+	for _, run := range runs {
+		if q, args := countQuery(run); renderedLen(q, args) > lim.bytes {
+			t.Errorf("the query for %q binds to %d bytes, past %d", run, renderedLen(q, args), lim.bytes)
+		}
+	}
+	if q, args := countQuery([]pair{{"p1", long}}); renderedLen(q, args) <= lim.bytes {
+		t.Errorf("the long identifier's own query binds to %d bytes, within %d", renderedLen(q, args), lim.bytes)
+	}
+}
+
+// The freeze fails a request it can't read as too long for a delete statement, which holds
+// because a delete statement on the table is never shorter than the read for the same pairs.
+func TestReadsAreNoLongerThanDeletes(t *testing.T) {
+	for _, tt := range []struct {
+		name  string
+		read  func([]pair) (string, []any)
+		table string
+	}{
+		{"countQuery", countQuery, "events"},
+		{"aliasQuery", aliasQuery, "profile_aliases"},
+	} {
+		if r, d := emptyQueryLen(tt.read), emptyLen(named(t, tt.table), 0); r > d {
+			t.Errorf("the empty %s is %d bytes, longer than the empty delete on %s, %d", tt.name, r, tt.table, d)
+		}
+	}
+}
+
+// A profile id too long for the alias read is one of its request's identifiers, and the count
+// fails the request for it, as long as the count is no shorter a query.
+func TestAliasQueryIsNoLongerThanCountQuery(t *testing.T) {
+	if a, c := emptyQueryLen(aliasQuery), emptyQueryLen(countQuery); a > c {
+		t.Errorf("the empty alias read is %d bytes, longer than the empty count's %d", a, c)
 	}
 }

@@ -15,11 +15,16 @@ type table struct {
 	insertTime bool
 }
 
+var (
+	eventsTable  = table{name: "events", key: "distinct_id", insertTime: true}
+	aliasesTable = table{name: "profile_aliases", key: "profile_id", byProfile: true, insertTime: true}
+)
+
 // tables are every table an erasure deletes from.
 var tables = []table{
-	{name: "events", key: "distinct_id", insertTime: true},
+	eventsTable,
 	{name: "distinct_id_activity_states", key: "distinct_id"},
-	{name: "profile_aliases", key: "profile_id", byProfile: true, insertTime: true},
+	aliasesTable,
 	{name: "profiles", key: "id", insertTime: true},
 }
 

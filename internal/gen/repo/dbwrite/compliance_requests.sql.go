@@ -14,7 +14,7 @@ import (
 const createComplianceRequest = `-- name: CreateComplianceRequest :one
 insert into compliance_requests (id, project_id, kind, profile_id, external_id, requested_by)
 values ($1, $2, $3, $4, $5, $6)
-returning id, project_id, kind, profile_id, external_id, status, distinct_ids, session_ids, events_affected, requested_by, requested_at, completed_at, update_time, error
+returning id, project_id, kind, profile_id, external_id, status, distinct_ids, session_ids, events_affected, requested_by, requested_at, completed_at, update_time, error, batch_id, first_statement, statement_count, done_tables, notice_id
 `
 
 type CreateComplianceRequestParams struct {
@@ -51,6 +51,11 @@ func (q *Queries) CreateComplianceRequest(ctx context.Context, arg CreateComplia
 		&i.CompletedAt,
 		&i.UpdateTime,
 		&i.Error,
+		&i.BatchID,
+		&i.FirstStatement,
+		&i.StatementCount,
+		&i.DoneTables,
+		&i.NoticeID,
 	)
 	return i, err
 }

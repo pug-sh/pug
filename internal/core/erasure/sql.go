@@ -69,6 +69,52 @@ func checkQuery(t table, pairs []pair) (string, []any) {
 		" GROUP BY project_id, " + t.key, args
 }
 
+// aliasQuery reads the aliases of pairs' profiles, as they stand once merged.
+func aliasQuery(pairs []pair) (string, []any) {
+	w, args := where(aliasesTable, pairs)
+	return "SELECT DISTINCT project_id, profile_id, alias_id FROM profile_aliases FINAL WHERE " + w, args
+}
+
+// countQuery counts each of pairs' events. Without FINAL, it counts a row not yet merged with its
+// duplicate twice, as the request's events_affected always has.
+func countQuery(pairs []pair) (string, []any) {
+	w, args := where(eventsTable, pairs)
+	return "SELECT project_id, distinct_id, count() FROM events WHERE " + w +
+		" GROUP BY project_id, distinct_id", args
+}
+
+// emptyQueryLen is the length of the query build makes for no pairs.
+func emptyQueryLen(build func([]pair) (string, []any)) int {
+	q, args := build(nil)
+	return renderedLen(q, args)
+}
+
+// chunks divides pairs, in order, into the runs a read queries them in, each within lim.tuples
+// tuples and lim.bytes of text, where empty is the length of the read's query with no pairs. A
+// pair too long for a query of its own is left out, in tooLong.
+func chunks(pairs []pair, empty int, lim limits) (runs [][]pair, tooLong []pair) {
+	var run []pair
+	var l lists // what run holds
+	for _, p := range pairs {
+		ps := []pair{p}
+		var alone lists
+		if n, _ := alone.with(ps); empty+n > lim.bytes {
+			tooLong = append(tooLong, p)
+			continue
+		}
+		if n, tuples := l.with(ps); empty+n > lim.bytes || tuples > lim.tuples {
+			runs = append(runs, run)
+			run, l = nil, lists{}
+		}
+		l.add(ps)
+		run = append(run, p)
+	}
+	if len(run) > 0 {
+		runs = append(runs, run)
+	}
+	return runs, tooLong
+}
+
 // renderedLen is the length of query once clickhouse-go binds args into it client-side, each ?
 // replaced by its literal, which is the text ClickHouse's max_query_size counts. query holds one
 // ? for each arg and no other. Every value this package binds is a string; anything else counts
