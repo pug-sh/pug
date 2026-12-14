@@ -4,6 +4,7 @@ import (
 	"context"
 	"math"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -85,6 +86,46 @@ func numericQuerySpec(insight insightsv1.InsightType, bots bool, ms ...metric) *
 	return spec
 }
 
+// numericTopK returns a top K by event kind of agg of property, over scope's
+// kind when scope isn't empty, keeping limit rows (0 for the default) and an
+// $others row unless omitOthers, counting bots when bots is set.
+func numericTopK(agg insightsv1.AggregationType, property, scope string, limit int32, omitOthers, bots bool) *insightsv1.InsightQuerySpec {
+	tk := insightsv1.TopKQuery_builder{
+		Dimension:      insightsv1.TopKQuery_DIMENSION_EVENT_KIND.Enum(),
+		Metric:         agg.Enum(),
+		MetricProperty: proto.String(property),
+		Limit:          proto.Int32(limit),
+		OmitOthers:     proto.Bool(omitOthers),
+	}.Build()
+	if scope != "" {
+		tk.SetScope(commonv1.EventFilter_builder{Kind: proto.String(scope)}.Build())
+	}
+	return insightsv1.InsightQuerySpec_builder{
+		InsightType: insightsv1.InsightType_INSIGHT_TYPE_TOP_K.Enum(),
+		TopK:        tk,
+		IncludeBots: proto.Bool(bots),
+	}.Build()
+}
+
+// topKName names a top K case by its metric and whether it omits $others.
+func topKName(agg insightsv1.AggregationType, omitOthers bool) string {
+	if omitOthers {
+		return "top k " + agg.String() + " omitting others"
+	}
+	return "top k " + agg.String()
+}
+
+// listsAt reports whether top K rows, as numericPaths.result keys them, list
+// kind at v.
+func listsAt(rows map[string]float64, kind string, v float64) bool {
+	for k, got := range rows {
+		if strings.HasSuffix(k, "|"+kind+"|false") && got == v {
+			return true
+		}
+	}
+	return false
+}
+
 // numericReq returns a request for spec over [from, to) in tz.
 func numericReq(spec *insightsv1.InsightQuerySpec, tz string, from, to time.Time, g insightsv1.Granularity) *insightsv1.QueryRequest {
 	return insightsv1.QueryRequest_builder{
@@ -112,15 +153,22 @@ func newNumericPaths(ch *testutil.TestClickHouse) numericPaths {
 }
 
 // result runs req on ex and returns its numbers: each trends point, keyed as
-// flattenTrendsAt keys it, or the segmentation total.
+// flattenTrendsAt keys it, the segmentation total, or each top K row, keyed by
+// its rank, its kind and whether it is the $others row.
 func (p numericPaths) result(ctx context.Context, t *testing.T, ex *insights.Executor, project string, req *insightsv1.QueryRequest) map[string]float64 {
 	t.Helper()
 	resp, err := insights.ExecuteQuery(ctx, ex, project, req, p.now)
 	if err != nil {
 		t.Fatalf("ExecuteQuery: %v", err)
 	}
-	if req.GetSpec().GetInsightType() == insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION {
+	if insight := req.GetSpec().GetInsightType(); insight == insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION {
 		return map[string]float64{"total": resp.GetSegmentation().GetTotal()}
+	} else if insight == insightsv1.InsightType_INSIGHT_TYPE_TOP_K {
+		out := map[string]float64{}
+		for i, r := range resp.GetTopK().GetRows() {
+			out[strconv.Itoa(i)+"|"+r.GetDimensionValue()+"|"+strconv.FormatBool(r.GetIsOthers())] = r.GetValue()
+		}
+		return out
 	}
 	return flattenTrendsAt(resp.GetTrends().GetSeries())
 }
@@ -258,6 +306,29 @@ func TestIntegration_NumericRollupMatchesRaw(t *testing.T) {
 					paths.compare(ctx, t, z.project(), parityReq(z, spec, day, z.to), 0)
 				})
 			}
+			for _, agg := range numericAggs {
+				for _, omit := range []bool{false, true} {
+					t.Run(topKName(agg, omit), func(t *testing.T) {
+						req := parityReq(z, numericTopK(agg, "dur", "", 2, omit, false), day, z.to)
+						if want := paths.compare(ctx, t, z.project(), req, 0); len(want) == 0 {
+							t.Fatal("raw returned nothing: the seed misses the window")
+						}
+					})
+					t.Run(topKName(agg, omit)+" in play", func(t *testing.T) {
+						paths.compare(ctx, t, z.project(), parityReq(z, numericTopK(agg, "dur", "play", 2, omit, false), day, z.to), 0)
+					})
+				}
+				t.Run(topKName(agg, false)+" with bots", func(t *testing.T) {
+					paths.compare(ctx, t, z.project(), parityReq(z, numericTopK(agg, "frac", "", 0, false, true), day, z.to), fracTolerance)
+				})
+			}
+			// tap holds no dur, so it ranks at 0 on both paths.
+			t.Run("top k lists tap", func(t *testing.T) {
+				want := paths.compare(ctx, t, z.project(), parityReq(z, numericTopK(sum, "dur", "", 0, false, false), day, z.to), 0)
+				if !listsAt(want, "tap", 0) {
+					t.Errorf("raw does not list tap at 0: %v", want)
+				}
+			})
 			// A bucket of plays without dur: a 0 on both paths, where the hour's
 			// events are, rather than no point.
 			t.Run("hour without dur", func(t *testing.T) {
@@ -350,6 +421,11 @@ func TestIntegration_NumericRollupMatchesRaw(t *testing.T) {
 				spec := numericQuerySpec(segmentation, false, metric{"play", agg, "dur"})
 				paths.compare(ctx, t, project, numericReq(spec, kolkata.tz, from, to, day), 0)
 			})
+			for _, omit := range []bool{false, true} {
+				t.Run(topKName(agg, omit), func(t *testing.T) {
+					paths.compare(ctx, t, project, numericReq(numericTopK(agg, "dur", "", 2, omit, false), kolkata.tz, from, to, day), 0)
+				})
+			}
 			t.Run("edge_only "+agg.String(), func(t *testing.T) {
 				seg := numericQuerySpec(segmentation, false, metric{"play", agg, "edge_only"})
 				if want := paths.compare(ctx, t, project, numericReq(seg, kolkata.tz, from, to, day), 0); want["total"] == 0 {
@@ -357,12 +433,41 @@ func TestIntegration_NumericRollupMatchesRaw(t *testing.T) {
 				}
 				trend := numericQuerySpec(trends, true, metric{"play", agg, "edge_only"})
 				paths.compare(ctx, t, project, numericReq(trend, kolkata.tz, from, to, hour), 0)
+				topK := numericTopK(agg, "edge_only", "", 0, false, true)
+				if want := paths.compare(ctx, t, project, numericReq(topK, kolkata.tz, from, to, day), 0); !listsAt(want, "view", 0) {
+					t.Errorf("raw does not list view, which holds no edge_only, at 0: %v", want)
+				}
 			})
 		}
 	})
 
-	// A project with no events (Review Focus 3): segmentation answers 0 and
-	// trends no rows, on and off the grid.
+	// Two kinds tie at the limit (Review Focus 4): both paths keep the one whose
+	// name sorts first, and put the other in $others.
+	t.Run("top k ties at the limit", func(t *testing.T) {
+		const project = "proj_numeric_ties"
+		at := kolkata.from.Add(36 * time.Hour)
+		var events []typedEvent
+		for _, k := range []struct {
+			kind string
+			dur  int64
+		}{{"top", 100}, {"tie_b", 50}, {"tie_a", 50}, {"low", 1}} {
+			events = append(events, typedEvent{kind: k.kind, at: at, custom: map[string]chcol.Variant{"dur": tkmInt(k.dur)}})
+		}
+		insertTypedEvents(ctx, t, ch, project, events...)
+		for _, agg := range numericAggs {
+			for _, omit := range []bool{false, true} {
+				t.Run(topKName(agg, omit), func(t *testing.T) {
+					req := numericReq(numericTopK(agg, "dur", "", 2, omit, false), kolkata.tz, kolkata.from, kolkata.to, day)
+					if want := paths.compare(ctx, t, project, req, 0); want["1|tie_a|false"] != 50 {
+						t.Errorf("raw's second row is not tie_a at 50, so the tie misses the limit: %v", want)
+					}
+				})
+			}
+		}
+	})
+
+	// A project with no events (Review Focus 3): segmentation answers 0, and
+	// trends and top K no rows, on and off the grid.
 	t.Run("empty project", func(t *testing.T) {
 		const project = "proj_numeric_empty"
 		for _, w := range []struct {
@@ -378,6 +483,10 @@ func TestIntegration_NumericRollupMatchesRaw(t *testing.T) {
 					trend := numericReq(numericQuerySpec(trends, false, metric{"play", agg, "dur"}), kolkata.tz, w.from, w.to, day)
 					if want := paths.compare(ctx, t, project, trend, 0); len(want) != 0 {
 						t.Errorf("raw gave %v, want no points", want)
+					}
+					topK := numericReq(numericTopK(agg, "dur", "", 2, false, false), kolkata.tz, w.from, w.to, day)
+					if want := paths.compare(ctx, t, project, topK, 0); len(want) != 0 {
+						t.Errorf("raw gave %v, want no rows", want)
 					}
 				})
 			}

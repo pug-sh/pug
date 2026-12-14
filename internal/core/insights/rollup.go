@@ -816,11 +816,18 @@ func buildTopKFromRollupSource(src rollupSource, req *insightsv1.QueryRequest, p
 	}, nil
 }
 
-// topKQueryForExecution mirrors trendsQueryForExecution for top K: the
-// rollup-backed query when structurally eligible (canUseTopKRollup) and its
-// window suits the table (splitRollup30m, or rollupWindowAligned for the daily
-// one), else the raw-events BuildTopKQuery.
+// topKQueryForExecution mirrors trendsQueryForExecution for top K: with
+// choice's bit for it, the numeric rollup's query for a numeric metric by kind
+// (numericRollupFor); else an event rollup's when structurally eligible
+// (canUseTopKRollup) and its window suits the table (splitRollup30m, or
+// rollupWindowAligned for the daily one); else the raw-events BuildTopKQuery.
 func topKQueryForExecution(req *insightsv1.QueryRequest, projectID string, now time.Time, choice rollupChoice) (TopKQuery, bool, error) {
+	if choice.has(useNumericRollup) {
+		if split, ok := numericRollupFor(req, now); ok {
+			q, err := buildTopKFromNumericRollup(split, req, projectID)
+			return q, true, err
+		}
+	}
 	if !canUseTopKRollup(req.GetSpec()) {
 		q, err := BuildTopKQuery(req, projectID)
 		return q, false, err

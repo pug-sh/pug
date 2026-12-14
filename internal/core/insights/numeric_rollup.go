@@ -17,16 +17,30 @@ import (
 const numericRollupTable = rollup30m.NumericTable
 
 // numericRollupFor returns the window split over which the numeric rollup
-// serves a trends or segmentation request, and false when it can't
-// (numeric-rollup.md, section 5): every metric is a SUM, AVG, MIN or MAX of a
-// custom property, counted over all traffic, of events named by kind alone,
-// with no breakdown, in a window and zone the 30-minute grid serves.
-// Segmentation's metric is the request's aggregation of the first event's
-// property, as raw events read it.
+// serves a trends, segmentation or top K request, and false when it can't
+// (numeric-rollup.md, section 5): with no filter group, every metric is a SUM,
+// AVG, MIN or MAX of a custom property, counted over all traffic.
+//   - Trends and segmentation read events named by kind alone, with no
+//     breakdown, in a window and zone the 30-minute grid serves.
+//     Segmentation's metric is the request's aggregation of the first event's
+//     property, as raw events read it.
+//   - Top K ranks event kinds, over a scope of a kind alone, in any window
+//     holding a whole bucket and in any zone: it has no time buckets.
 func numericRollupFor(req *insightsv1.QueryRequest, now time.Time) (rollup30mSplit, bool) {
 	spec := req.GetSpec()
+	if len(spec.GetFilterGroups()) != 0 {
+		return rollup30mSplit{}, false
+	}
+	if spec.GetInsightType() == insightsv1.InsightType_INSIGHT_TYPE_TOP_K {
+		tk := spec.GetTopK()
+		if tk.GetDimension() != insightsv1.TopKQuery_DIMENSION_EVENT_KIND || len(tk.GetScope().GetFilters()) != 0 ||
+			!numericRollupMetric(spec, topKMetric(tk), tk.GetMetricProperty()) {
+			return rollup30mSplit{}, false
+		}
+		return splitRollup30m(req.GetTimeRange(), now)
+	}
 	events := spec.GetEvents()
-	if len(spec.GetFilterGroups()) != 0 || len(spec.GetBreakdowns()) != 0 || len(events) == 0 {
+	if len(spec.GetBreakdowns()) != 0 || len(events) == 0 {
 		return rollup30mSplit{}, false
 	}
 	for _, ev := range events {
@@ -34,7 +48,7 @@ func numericRollupFor(req *insightsv1.QueryRequest, now time.Time) (rollup30mSpl
 			return rollup30mSplit{}, false
 		}
 	}
-	// Only trends and segmentation read the numeric rollup this way.
+	// Only trends and segmentation read events this way.
 	//exhaustive:ignore
 	switch spec.GetInsightType() {
 	case insightsv1.InsightType_INSIGHT_TYPE_TRENDS:
@@ -90,6 +104,35 @@ func numericRollupValue(agg insightsv1.AggregationType, property string) (string
 		insightsv1.AggregationType_AGGREGATION_TYPE_PER_USER_AVG:
 	}
 	return "", false
+}
+
+// numericTopKParts returns topKMetricPartsFor's metric read from the numeric
+// rollup: the same ranking and merge over the same partials, each read from
+// the event and property rows (numeric-rollup.md, section 5). A kind whose
+// events hold no value gets a sum and count of 0 and a NULL MIN and MAX, which
+// rank and merge as raw events' NULL sum and empty count do.
+func numericTopKParts(tk *insightsv1.TopKQuery) (topKMetricParts, error) {
+	parts, err := topKMetricPartsFor(tk, "")
+	if err != nil {
+		return topKMetricParts{}, err
+	}
+	p := "property = " + sqlStringLiteral(tk.GetMetricProperty())
+	reads := map[string]string{
+		"sum_num": "sumIf(value_sum, " + p + ")",
+		"cnt_num": "sumIf(cnt, " + p + ")",
+		"min_num": "minIfOrNull(value_min, " + p + ")",
+		"max_num": "maxIfOrNull(value_max, " + p + ")",
+	}
+	partials := make([]topKPartial, len(parts.partials))
+	for i, part := range parts.partials {
+		expr, ok := reads[part.col]
+		if !ok {
+			return topKMetricParts{}, fmt.Errorf("the numeric rollup holds no %s partial", part.col)
+		}
+		partials[i] = topKPartial{expr: expr, col: part.col}
+	}
+	parts.partials = partials
+	return parts, nil
 }
 
 // numericProperties keeps the event rows and property's rows.
@@ -209,4 +252,56 @@ func buildSegmentationFromNumericRollup(split rollup30mSplit, req *insightsv1.Qu
 		return ScalarQuery{}, fmt.Errorf("segmentation numeric rollup: %w", err)
 	}
 	return ScalarQuery{sql: sql, args: args}, nil
+}
+
+// buildTopKFromNumericRollup builds a top K of event kinds against the numeric
+// rollup, ranked and split as buildTopKEvents ranks and splits events, so a tie
+// at the limit breaks the same way, by kind ascending. The caller must have
+// checked numericRollupFor.
+func buildTopKFromNumericRollup(split rollup30mSplit, req *insightsv1.QueryRequest, projectID string) (TopKQuery, error) {
+	tk := req.GetSpec().GetTopK()
+	limit := int(tk.GetLimit())
+	if limit == 0 {
+		limit = defaultTopKLimit
+	}
+	property := tk.GetMetricProperty()
+	scopeKind := tk.GetScope().GetKind()
+	from, window, rows := numericRollupRows(split, projectID, property, "numeric_src")
+	conds := []chq.Condition{
+		chq.Eq("project_id", projectID),
+		numericProperties(property),
+		window,
+		chq.When(scopeKind != "", chq.Eq("kind", scopeKind)),
+		botExclusionCond(excludeBots(req.GetSpec()), ""),
+	}
+	q := chq.NewQuery()
+	if rows != nil {
+		q.WithUnion(from, rows)
+	}
+	if tk.GetOmitOthers() {
+		// One aggregation with LIMIT, as buildTopKEvents omits $others.
+		value, ok := numericRollupValue(topKMetric(tk), property)
+		if !ok {
+			return TopKQuery{}, fmt.Errorf("top k numeric rollup: unsupported metric %s", topKMetric(tk))
+		}
+		q = q.
+			Select("kind AS dim_value", "0 AS is_others", value+" AS value").
+			From(from).
+			Where(conds...).
+			GroupBy("dim_value").
+			OrderBy("value DESC", "dim_value ASC").
+			Limit(int64(limit))
+	} else {
+		parts, err := numericTopKParts(tk)
+		if err != nil {
+			return TopKQuery{}, fmt.Errorf("top k numeric rollup: %w", err)
+		}
+		scan := chq.NewQuery().From(from).Where(conds...)
+		q = selectRankSplit(withRankedGroups(q, "per_value", scan, "kind", "dim_key", parts), "dim_key", parts, limit)
+	}
+	sql, args, err := q.WithQueryCache(analyticsCacheTTL).Build()
+	if err != nil {
+		return TopKQuery{}, fmt.Errorf("top k numeric rollup: %w", err)
+	}
+	return TopKQuery{sql: sql, args: args, limit: limit, dimension: tk.GetDimension()}, nil
 }

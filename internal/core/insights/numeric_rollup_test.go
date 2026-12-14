@@ -93,6 +93,19 @@ func numericSpec(insight insightsv1.InsightType, ms ...numericMetric) *insightsv
 	return spec
 }
 
+// numericTopKSpec returns a top K of agg of metricProperty along dim, by
+// property when dim is DIMENSION_PROPERTY, over scope's events when scope isn't
+// nil.
+func numericTopKSpec(dim insightsv1.TopKQuery_Dimension, property string, agg insightsv1.AggregationType, metricProperty string, scope *commonv1.EventFilter) *insightsv1.InsightQuerySpec {
+	tk := insightsv1.TopKQuery_builder{
+		Dimension: dim.Enum(), Metric: agg.Enum(), MetricProperty: proto.String(metricProperty), Scope: scope,
+	}.Build()
+	if property != "" {
+		tk.SetProperty(property)
+	}
+	return insightsv1.InsightQuerySpec_builder{InsightType: insightsv1.InsightType_INSIGHT_TYPE_TOP_K.Enum(), TopK: tk}.Build()
+}
+
 // TestNumericRollupRouting pins which requests the numeric rollup serves once
 // both 30-minute rollups are on: SUM, AVG, MIN and MAX of a custom property over
 // kinds alone, in a window and zone the event rollup's checks admit. Every
@@ -122,6 +135,11 @@ func TestNumericRollupRouting(t *testing.T) {
 	eventFiltered.GetEvents()[0].GetEvent().SetFilters([]*commonv1.PropertyFilter{country})
 	brokenDown := numericSpec(trends, play)
 	brokenDown.SetBreakdowns([]*insightsv1.Breakdown{insightsv1.Breakdown_builder{Property: proto.String("$country")}.Build()})
+	byKind := insightsv1.TopKQuery_DIMENSION_EVENT_KIND
+	inPlay := commonv1.EventFilter_builder{Kind: proto.String("play")}.Build()
+	inFilteredPlay := commonv1.EventFilter_builder{Kind: proto.String("play"), Filters: []*commonv1.PropertyFilter{country}}.Build()
+	topKFiltered := numericTopKSpec(byKind, "", sum, "dur", nil)
+	topKFiltered.SetFilterGroups(filtered.GetFilterGroups())
 
 	// IST midnight is 18:30 UTC, on the grid.
 	const from, to = "2026-12-01T18:30:00Z", "2026-12-09T12:00:00Z"
@@ -146,6 +164,16 @@ func TestNumericRollupRouting(t *testing.T) {
 		// Kathmandu's +5:45 puts its midnights off the grid.
 		{"kathmandu", rollup30mReq(numericSpec(trends, play), "Asia/Kathmandu", "2026-12-01T18:15:00Z", to, day), "", false},
 		{"no whole bucket", rollup30mReq(numericSpec(trends, play), "Asia/Kolkata", "2026-12-05T10:05:00Z", "2026-12-05T10:55:00Z", hour), "", false},
+		{"top k by kind", rollup30mReq(numericTopKSpec(byKind, "", sum, "dur", nil), "Asia/Kolkata", from, to, day), numericRollupTable, false},
+		{"top k in a kind", rollup30mReq(numericTopKSpec(byKind, "", avg, "dur", inPlay), "Asia/Kolkata", from, to, day), numericRollupTable, false},
+		// Top K has no time buckets, so any zone serves: Kathmandu's midnight is
+		// off the grid, so its partial bucket comes from events.
+		{"top k in kathmandu", rollup30mReq(numericTopKSpec(byKind, "", maxOf, "dur", nil), "Asia/Kathmandu", "2026-12-01T18:15:00Z", to, day), numericRollupTable, true},
+		{"top k by user", rollup30mReq(numericTopKSpec(insightsv1.TopKQuery_DIMENSION_USER, "", sum, "dur", nil), "Asia/Kolkata", from, to, day), "", false},
+		{"top k by property", rollup30mReq(numericTopKSpec(insightsv1.TopKQuery_DIMENSION_PROPERTY, "$country", sum, "dur", nil), "Asia/Kolkata", from, to, day), "", false},
+		{"top k scope filter", rollup30mReq(numericTopKSpec(byKind, "", sum, "dur", inFilteredPlay), "Asia/Kolkata", from, to, day), "", false},
+		{"top k filter group", rollup30mReq(topKFiltered, "Asia/Kolkata", from, to, day), "", false},
+		{"top k $ metric", rollup30mReq(numericTopKSpec(byKind, "", sum, "$duration", nil), "Asia/Kolkata", from, to, day), "", false},
 		// The event rollup still serves its own metrics.
 		{"total", rollup30mReq(rollupTrendsSpec(total, "page_view", ""), "Asia/Kolkata", from, to, day), rollup30mTable, false},
 	}
