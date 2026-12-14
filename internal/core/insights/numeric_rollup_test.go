@@ -159,6 +159,8 @@ func TestNumericRollupRouting(t *testing.T) {
 		{"event filter", rollup30mReq(eventFiltered, "Asia/Kolkata", from, to, day), "", false},
 		{"breakdown", rollup30mReq(brokenDown, "Asia/Kolkata", from, to, day), "", false},
 		{"minute", rollup30mReq(numericSpec(trends, play), "Asia/Kolkata", "2026-12-09T09:30:00Z", to, minute), "", false},
+		// An event with no kind means every event, which the table keys by kind.
+		{"no kind", rollup30mReq(numericSpec(trends, numericMetric{"", sum, "dur"}), "Asia/Kolkata", from, to, day), "", false},
 		// Neither table holds both metrics.
 		{"sum with total", rollup30mReq(numericSpec(trends, play, numericMetric{"view", total, ""}), "Asia/Kolkata", from, to, day), "", false},
 		// Kathmandu's +5:45 puts its midnights off the grid.
@@ -174,8 +176,10 @@ func TestNumericRollupRouting(t *testing.T) {
 		{"top k scope filter", rollup30mReq(numericTopKSpec(byKind, "", sum, "dur", inFilteredPlay), "Asia/Kolkata", from, to, day), "", false},
 		{"top k filter group", rollup30mReq(topKFiltered, "Asia/Kolkata", from, to, day), "", false},
 		{"top k $ metric", rollup30mReq(numericTopKSpec(byKind, "", sum, "$duration", nil), "Asia/Kolkata", from, to, day), "", false},
-		// The event rollup still serves its own metrics.
+		// The event rollup still serves its own metrics, top K's too, which tries
+		// the numeric rollup first.
 		{"total", rollup30mReq(rollupTrendsSpec(total, "page_view", ""), "Asia/Kolkata", from, to, day), rollup30mTable, false},
+		{"top k total by kind", rollup30mReq(numericTopKSpec(byKind, "", total, "", nil), "Asia/Kolkata", from, to, day), rollup30mTable, false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
