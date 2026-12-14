@@ -108,6 +108,15 @@ make clickstack
 # it a deleted project stays hidden with its data in place.
 ./bin/pug cron purge
 
+# One pass carrying out data erasure requests, then exits (docs/architecture/erasure.md).
+# Deployed as a k8s CronJob every 5 minutes (image `cron-erasure`, cmd/cron/erasure),
+# under its own advisory lock and a 3m timeout. It freezes new requests, queues their
+# ClickHouse deletes in batches, completes the requests whose rows are gone, and
+# publishes a mail to each org's admins listing them. Nothing else schedules it:
+# without it a request stays pending, and a server that starts while one has waited
+# an hour logs an error.
+./bin/pug cron erasure
+
 # One retention pass, then exits (docs/architecture/data-retention.md). Deployed as
 # a daily k8s CronJob (image `cron-retention`, cmd/cron/retention), under its own
 # advisory lock and a 30m timeout, with the server's billing config so both resolve

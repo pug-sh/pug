@@ -95,3 +95,13 @@ from org_members om
 join customers c on c.id = om.customer_id
 where om.org_id = @org_id::char(20) and om.role = 'ORG_ROLE_ADMIN'
 order by om.create_time, om.customer_id;
+
+-- name: HasStalledEraseRequests :one
+-- An erase request still pending an hour after it was made: the pass freezes a
+-- pending request within one run, so it is not running, or keeps failing.
+select exists (
+  select 1 from compliance_requests
+  where kind = 'erase'
+    and status = 'pending'
+    and requested_at < now() - interval '1 hour'
+);

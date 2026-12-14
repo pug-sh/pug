@@ -12,6 +12,7 @@ import (
 	"time"
 
 	affiliatescron "github.com/pug-sh/pug/internal/app/cron/affiliates"
+	erasurecron "github.com/pug-sh/pug/internal/app/cron/erasure"
 	expiredtokenscron "github.com/pug-sh/pug/internal/app/cron/expiredtokens"
 	purgecron "github.com/pug-sh/pug/internal/app/cron/purge"
 	retentioncron "github.com/pug-sh/pug/internal/app/cron/retention"
@@ -223,6 +224,13 @@ var cronPurgeCmd = &cobra.Command{
 	Run:   run(purgecron.Run),
 }
 
+var cronErasureCmd = &cobra.Command{
+	Use:   "erasure",
+	Short: "Run a pass carrying out data erasure requests",
+	Args:  cobra.NoArgs,
+	Run:   run(erasurecron.Run),
+}
+
 var cronExpiredTokensCmd = &cobra.Command{
 	Use:   "expired-tokens",
 	Short: "Delete expired refresh and email-action tokens",
@@ -370,10 +378,12 @@ var devCmd = &cobra.Command{
 		fmt.Println()
 
 		// Listed but not started: all are CronJobs in deploys, so dev has to say so,
-		// or usage reads back as "never metered" and deleted projects keep their data.
+		// or usage reads back as "never metered", deleted projects keep their data
+		// and erasure requests stay pending.
 		fmt.Println(bold + "Jobs:" + reset)
 		fmt.Println("  "+yellow+"Usage metering:"+reset, "not scheduled; run", cyan+"pug cron usage"+reset, "for one pass")
 		fmt.Println("  "+yellow+"Project purge:"+reset, "not scheduled; run", cyan+"pug cron purge"+reset, "for one pass")
+		fmt.Println("  "+yellow+"Erasure:"+reset, "not scheduled; run", cyan+"pug cron erasure"+reset, "for one pass")
 		fmt.Println("  "+yellow+"Retention:"+reset, "not scheduled; run", cyan+"pug cron retention"+reset, "for one pass")
 		fmt.Println("  "+yellow+"Expired tokens:"+reset, "not scheduled; run", cyan+"pug cron expired-tokens"+reset, "for one pass")
 		fmt.Println()
@@ -467,6 +477,7 @@ func init() {
 
 	cronCmd.AddCommand(cronUsageCmd)
 	cronCmd.AddCommand(cronPurgeCmd)
+	cronCmd.AddCommand(cronErasureCmd)
 	cronCmd.AddCommand(cronRetentionCmd)
 	cronCmd.AddCommand(cronExpiredTokensCmd)
 	cronCmd.AddCommand(cronAffiliatesCmd)

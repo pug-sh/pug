@@ -115,6 +115,7 @@ func start(ctx context.Context, d *deps) error {
 		return fmt.Errorf("affiliates: %w", err)
 	}
 	warnStalledDeletions(ctx, queriesRo.HasStalledProjectDeletions)
+	warnStalledErasures(ctx, queriesRo.HasStalledEraseRequests)
 	orgsSvc := coreorgs.NewServiceWithRoleCache(d.pgRo, d.pgW, d.nats, d.redis.Unwrap()).WithSSOConnections(sso.cipher, sso.checkIssuer)
 	rollup30m := rollup30mUsable(ctx, d.rollup30m, func(ctx context.Context) (bool, error) {
 		return coreinsights.Rollup30mBuilt(ctx, d.ch)

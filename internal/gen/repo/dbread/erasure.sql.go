@@ -40,6 +40,24 @@ func (q *Queries) GetErasureNotice(ctx context.Context, id string) (GetErasureNo
 	return i, err
 }
 
+const hasStalledEraseRequests = `-- name: HasStalledEraseRequests :one
+select exists (
+  select 1 from compliance_requests
+  where kind = 'erase'
+    and status = 'pending'
+    and requested_at < now() - interval '1 hour'
+)
+`
+
+// An erase request still pending an hour after it was made: the pass freezes a
+// pending request within one run, so it is not running, or keeps failing.
+func (q *Queries) HasStalledEraseRequests(ctx context.Context) (bool, error) {
+	row := q.db.QueryRow(ctx, hasStalledEraseRequests)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const listBatchErasureStatements = `-- name: ListBatchErasureStatements :many
 select batch_id, table_name, statement, queued_at, done_at
 from erasure_statements
