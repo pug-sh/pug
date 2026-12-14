@@ -118,13 +118,14 @@ func TestToolRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	rep, err := verify.Run(ctx, verify.Options{
-		Dir:         dir,
-		Descriptors: descriptors,
-		ReadURL:     st.BaseURL,
-		Mode:        "release", // the fixture erases a profile
-		Keys:        keys,
-		Timeout:     time.Minute,
-		HTTPClient:  http.DefaultClient,
+		Dir:            dir,
+		Descriptors:    descriptors,
+		ReadURL:        st.BaseURL,
+		Mode:           "release", // the fixture erases a profile
+		Keys:           keys,
+		Timeout:        time.Minute,
+		ErasureTimeout: time.Minute,
+		HTTPClient:     http.DefaultClient,
 	})
 	if err != nil || !rep.Passed() {
 		t.Fatalf("verify: %v\n%s", err, rep.Markdown(c))
