@@ -487,6 +487,45 @@ func TestIntegration_RebuildRefuses(t *testing.T) {
 				}
 				matchesFreshBuild(ctx, t, db, r)
 			})
+
+			// Both rollups count events in cnt. Here it loses its aggregate type,
+			// which a copy made with CREATE TABLE AS would keep.
+			t.Run("a retyped column", func(t *testing.T) {
+				ch := testutil.SetupClickHouse(t)
+				ctx := context.Background()
+				db := open(t, ch)
+				for _, q := range []string{
+					"ALTER TABLE " + r.Table() + " DROP COLUMN cnt",
+					"ALTER TABLE " + r.Table() + " ADD COLUMN cnt UInt64",
+				} {
+					if _, err := db.ExecContext(ctx, q); err != nil {
+						t.Fatalf("%s: %v", q, err)
+					}
+				}
+				err := r.Rebuild(ctx, db, noWait)
+				if !errors.Is(err, rollup30m.ErrColumnsDiffer) {
+					t.Fatalf("Rebuild = %v, want ErrColumnsDiffer", err)
+				}
+				if !strings.Contains(err.Error(), "cnt from UInt64") {
+					t.Errorf("the refusal doesn't name cnt's type: %v", err)
+				}
+			})
+
+			t.Run("an extra column", func(t *testing.T) {
+				ch := testutil.SetupClickHouse(t)
+				ctx := context.Background()
+				db := open(t, ch)
+				if _, err := db.ExecContext(ctx, "ALTER TABLE "+r.Table()+" ADD COLUMN stray String"); err != nil {
+					t.Fatalf("add stray: %v", err)
+				}
+				err := r.Rebuild(ctx, db, noWait)
+				if !errors.Is(err, rollup30m.ErrColumnsDiffer) {
+					t.Fatalf("Rebuild = %v, want ErrColumnsDiffer", err)
+				}
+				if !strings.Contains(err.Error(), "stray String") {
+					t.Errorf("the refusal doesn't name the extra column: %v", err)
+				}
+			})
 		})
 	}
 }
