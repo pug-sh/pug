@@ -51,11 +51,17 @@ create index compliance_requests_open_erase
   on compliance_requests (requested_at, id)
   where kind = 'erase' and status in ('pending', 'processing');
 
+-- The pass reads a batch's requests, and the ones in no batch, by batch_id.
+create index compliance_requests_open_batch
+  on compliance_requests (batch_id)
+  where kind = 'erase' and status = 'processing';
+
 create index compliance_requests_notice
   on compliance_requests (notice_id) where notice_id is not null;
 
 -- +goose Down
 drop index if exists compliance_requests_notice;
+drop index if exists compliance_requests_open_batch;
 drop index if exists compliance_requests_open_erase;
 alter table compliance_requests
   drop column if exists notice_id,

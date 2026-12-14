@@ -11,6 +11,31 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const createErasureBatch = `-- name: CreateErasureBatch :exec
+insert into erasure_batches (id) values ($1)
+`
+
+func (q *Queries) CreateErasureBatch(ctx context.Context, id string) error {
+	_, err := q.db.Exec(ctx, createErasureBatch, id)
+	return err
+}
+
+const createErasureStatement = `-- name: CreateErasureStatement :exec
+insert into erasure_statements (batch_id, table_name, statement)
+values ($1, $2, $3)
+`
+
+type CreateErasureStatementParams struct {
+	BatchID   string
+	TableName string
+	Statement int32
+}
+
+func (q *Queries) CreateErasureStatement(ctx context.Context, arg CreateErasureStatementParams) error {
+	_, err := q.db.Exec(ctx, createErasureStatement, arg.BatchID, arg.TableName, arg.Statement)
+	return err
+}
+
 const failEraseRequest = `-- name: FailEraseRequest :execrows
 update compliance_requests
 set status = 'failed', error = $1
@@ -63,6 +88,67 @@ func (q *Queries) FreezeEraseRequest(ctx context.Context, arg FreezeEraseRequest
 	result, err := q.db.Exec(ctx, freezeEraseRequest,
 		arg.DistinctIds,
 		arg.EventsAffected,
+		arg.ID,
+		arg.ProjectID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const markErasureStatementQueued = `-- name: MarkErasureStatementQueued :exec
+update erasure_statements
+set queued_at = $1
+where batch_id = $2 and table_name = $3 and statement = $4
+  and queued_at is null
+`
+
+type MarkErasureStatementQueuedParams struct {
+	QueuedAt  pgtype.Timestamptz
+	BatchID   string
+	TableName string
+	Statement int32
+}
+
+// Records ClickHouse's time right after a statement was queued, the cut its row checks use.
+func (q *Queries) MarkErasureStatementQueued(ctx context.Context, arg MarkErasureStatementQueuedParams) error {
+	_, err := q.db.Exec(ctx, markErasureStatementQueued,
+		arg.QueuedAt,
+		arg.BatchID,
+		arg.TableName,
+		arg.Statement,
+	)
+	return err
+}
+
+const placeEraseRequest = `-- name: PlaceEraseRequest :execrows
+update compliance_requests
+set batch_id        = $1::char(20),
+    first_statement = $2::integer,
+    statement_count = $3::integer,
+    done_tables     = $4::text[]
+where id = $5 and project_id = $6 and kind = 'erase'
+  and status = 'processing' and batch_id is null
+`
+
+type PlaceEraseRequestParams struct {
+	BatchID        string
+	FirstStatement int32
+	StatementCount int32
+	DoneTables     []string
+	ID             string
+	ProjectID      string
+}
+
+// Puts a processing erase request in no batch into a batch: its statement numbers, and the tables
+// it has nothing to delete on, which it is done on from the start.
+func (q *Queries) PlaceEraseRequest(ctx context.Context, arg PlaceEraseRequestParams) (int64, error) {
+	result, err := q.db.Exec(ctx, placeEraseRequest,
+		arg.BatchID,
+		arg.FirstStatement,
+		arg.StatementCount,
+		arg.DoneTables,
 		arg.ID,
 		arg.ProjectID,
 	)

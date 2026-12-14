@@ -40,7 +40,7 @@ func newFixture(t *testing.T) *fixture {
 func (f *fixture) project(t *testing.T) string {
 	t.Helper()
 	id := xid.New().String()
-	f.exec(t, "insert into projects (id, org_id, display_name) values ($1, $2, 'Project')", id, f.orgID)
+	f.exec(t, "insert into projects (id, org_id, display_name) values ($1, $2, $3)", id, f.orgID, "Project "+id)
 	return id
 }
 
@@ -64,9 +64,15 @@ func (f *fixture) profile(t *testing.T, externalID string) string {
 // alias records aliasID as one of the profile's in ClickHouse.
 func (f *fixture) alias(t *testing.T, profileID, aliasID string) {
 	t.Helper()
+	f.aliasIn(t, f.projectID, profileID, aliasID)
+}
+
+// aliasIn records aliasID as one of the profile's in projectID.
+func (f *fixture) aliasIn(t *testing.T, projectID, profileID, aliasID string) {
+	t.Helper()
 	if err := f.ch.Conn.Exec(t.Context(),
 		"INSERT INTO profile_aliases (alias_id, profile_id, external_id, project_id) VALUES (?, ?, '', ?)",
-		aliasID, profileID, f.projectID); err != nil {
+		aliasID, profileID, projectID); err != nil {
 		t.Fatalf("insert alias: %v", err)
 	}
 }
@@ -74,9 +80,15 @@ func (f *fixture) alias(t *testing.T, profileID, aliasID string) {
 // events gives distinctID n events in ClickHouse.
 func (f *fixture) events(t *testing.T, distinctID string, n int) {
 	t.Helper()
+	f.eventsIn(t, f.projectID, distinctID, n)
+}
+
+// eventsIn gives distinctID n events in projectID.
+func (f *fixture) eventsIn(t *testing.T, projectID, distinctID string, n int) {
+	t.Helper()
 	evs := make([]testutil.Event, n)
 	for i := range evs {
-		evs[i] = testutil.Event{EventID: uuid.NewString(), ProjectID: f.projectID, DistinctID: distinctID,
+		evs[i] = testutil.Event{EventID: uuid.NewString(), ProjectID: projectID, DistinctID: distinctID,
 			Kind: "page_view", SessionID: uuid.NewString(), OccurTime: time.Now().Add(-time.Hour)}
 	}
 	testutil.InsertEvents(t.Context(), t, f.ch.Conn, evs...)

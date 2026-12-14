@@ -452,7 +452,11 @@ reported to operators, not on the request.
 
 Requests in flight at the cutover carry on. The first pass picks up every
 `pending` or `processing` row, whatever the old worker did with it. A row the
-old worker froze keeps its identifiers.
+old worker froze keeps its identifiers. Forming a batch deletes each request's
+Postgres devices and profile again, in the transaction that places it. That
+finds nothing for a request the pass froze, but catches a row the old worker
+froze and had not yet hard-deleted, so a request in a batch never has Postgres
+rows left.
 
 ## Schema
 
