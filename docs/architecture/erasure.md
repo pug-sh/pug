@@ -172,10 +172,15 @@ requests across projects:
 
 ```sql
 ALTER TABLE events DELETE
-WHERE (project_id, distinct_id) IN (('p1', 'a'), ('p1', 'b'), ('p2', 'c'))
+WHERE project_id IN ('p1', 'p2')
+  AND distinct_id IN ('a', 'b', 'c')
+  AND (project_id, distinct_id) IN (('p1', 'a'), ('p1', 'b'), ('p2', 'c'))
   AND 'erasure:<batch id>:0' != ''
 SETTINGS mutations_sync = 0
 ```
+
+The two lists are the tuples' own columns, so they match no row the tuples
+don't. They make finding the rows cheaper (see "What the row check costs").
 
 | Table | Tuple | Covers |
 |---|---|---|
@@ -309,7 +314,9 @@ check, so each project's id range is read once:
 ```sql
 SELECT project_id, distinct_id, min(insert_time)
 FROM events
-WHERE (project_id, distinct_id) IN (...)
+WHERE project_id IN (...)
+  AND distinct_id IN (...)
+  AND (project_id, distinct_id) IN (...)
 GROUP BY project_id, distinct_id
 ```
 
@@ -320,12 +327,19 @@ A request is done on `events` when none of its identifiers has a
 
 `events` is sorted by project, then time, so a check by person reads its
 project's whole history, less the blocks the `distinct_id` bloom filter rules
-out. That filter covers blocks of 4 granules at a 2.5% false-positive rate, so,
-estimated:
+out. That filter covers blocks of 4 granules at a 2.5% false-positive rate.
 
-- one request reads the blocks holding its person's rows, plus about 1 in 40 of
-  the rest;
-- a few dozen requests in one project read nearly all of it.
+Measured on ClickHouse 26.5, on a table with `events`' engine, partitioning,
+sort key and bloom filter. It held one project of 60 million rows from 600,000
+people over a year, merged to one part a month. One grouped check of that
+project read:
+
+| Requests in the project | Rows read | Share of the project |
+|---|---|---|
+| 1 | 5.5 million | 9% |
+| 10 | 33 million | 55% |
+| 100 | 60 million | all of it |
+| 1,000 | 60 million | all of it |
 
 The freeze's event count reads the same, once per request. Run every pass, the
 check would read it again every 5 minutes for as long as the deletes take, so
@@ -337,12 +351,13 @@ it is bounded:
    at one of the first checks, while big parts are still being rewritten.
 3. A request already done on a table is not checked there again.
 
-**Measurement pending**: the rows and bytes one check reads on a large project,
-with 1, 10, 100 and 1,000 requests in flight there, and whether the tuple
-`(project_id, distinct_id) IN (...)` alone lets the bloom filter apply. If it
-doesn't, the deletes and the checks both add `project_id IN (...) AND
-distinct_id IN (...)` beside the tuples, since a delete checks each part with
-the same index analysis before rewriting it.
+The tuple alone, `(project_id, distinct_id) IN (...)`, lets both the primary
+key and the bloom filter apply: `EXPLAIN` picked the same granules with or
+without the two lists beside it. But without them the same check read up to
+2.6 times the bytes, and took 4 to 6 times as long. So the deletes, the row
+checks and the freeze's count all carry `project_id IN (...) AND distinct_id
+IN (...)` beside the tuples, as in "Batches". The timings come from a shared
+machine and are only indicative; the rows and bytes don't depend on load.
 
 ### Failures
 
@@ -443,6 +458,7 @@ Postgres gets one migration. ClickHouse is unchanged.
 |---|---|
 | `id` | primary key, an xid |
 | `create_time` | when the pass formed it |
+| `checked_at` | when its last scheduled row check ran; null until then |
 
 `erasure_statements`, one row per statement per table, primary key
 `(batch_id, table_name, statement)`:
@@ -468,9 +484,13 @@ Postgres gets one migration. ClickHouse is unchanged.
 - `batch_id`, referencing `erasure_batches`, `on delete set null`;
 - `first_statement` and `statement_count`, the request's statement numbers in
   its batch: one, or several consecutive ones of its own;
+- `done_tables`, the tables it is done on, by either condition. A table it has
+  nothing to delete on, such as `profile_aliases` without a profile id, goes in
+  when its batch forms;
 - `notice_id`, referencing `erasure_notices`, `on delete set null`.
 
-Requeueing a request, or reopening one, clears all three batch columns.
+Requeueing a request, or reopening one, clears the three batch columns and
+`done_tables`.
 
 A partial index on open erase rows keeps the pass's scan cheap.
 
