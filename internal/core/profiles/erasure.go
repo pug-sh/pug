@@ -458,7 +458,7 @@ func (s *Service) requestErasure(ctx context.Context, projectID, externalID, pro
 // data subject and, if found, returns it instead of letting the caller create a
 // duplicate ledger row. A 'failed' request is revived to 'pending', out of its
 // batch, for the next erasure pass; a 'pending' or 'processing' one is already
-// on its way. The pass resolves identity from the request row's profile_id, or
+// on its way. One another retry revived after the read is returned as it now is. The pass resolves identity from the request row's profile_id, or
 // its frozen identifiers, so a revived request stays correct even though the
 // prelude has already soft-deleted the profile. Returns ok=false when no
 // reopenable request exists, so the caller proceeds to create a fresh one.
@@ -489,22 +489,48 @@ func (s *Service) reopenErasure(ctx context.Context, projectID, profileID, exter
 		return "", "", false, err
 	}
 	if status.canReopen() {
-		if _, err := s.write.ReopenComplianceRequest(ctx, dbwrite.ReopenComplianceRequestParams{
+		n, err := s.write.ReopenComplianceRequest(ctx, dbwrite.ReopenComplianceRequestParams{
 			ID:        existing.ID,
 			ProjectID: projectID,
-		}); err != nil {
+		})
+		if err != nil {
 			slog.ErrorContext(ctx, "failed reviving failed erasure request", slogx.Error(err),
 				slog.String("request_id", existing.ID), slog.String("project_id", projectID))
 			telemetry.RecordError(ctx, err)
 			return "", "", false, err
 		}
 		status = ComplianceStatusPending
+		if n == 0 {
+			// Another retry revived it since the read, and a pass may have moved it on.
+			if status, err = s.currentStatus(ctx, projectID, existing.ID); err != nil {
+				return "", "", false, err
+			}
+		}
 	}
 
 	slog.InfoContext(ctx, "data subject erasure already requested",
 		slog.String("project_id", projectID), slog.String("request_id", existing.ID),
 		slog.String("prior_status", existing.Status))
 	return existing.ID, status, true, nil
+}
+
+// currentStatus reads the status an erase request has now.
+func (s *Service) currentStatus(ctx context.Context, projectID, requestID string) (ComplianceStatus, error) {
+	row, err := s.read.GetEraseRequestByID(ctx, dbread.GetEraseRequestByIDParams{ID: requestID, ProjectID: projectID})
+	if err != nil {
+		slog.ErrorContext(ctx, "failed rereading an erasure request another retry revived", slogx.Error(err),
+			slog.String("request_id", requestID), slog.String("project_id", projectID))
+		telemetry.RecordError(ctx, err)
+		return "", err
+	}
+	status, err := ParseComplianceStatus(row.Status)
+	if err != nil {
+		slog.ErrorContext(ctx, "erasure request has invalid status", slogx.Error(err),
+			slog.String("request_id", requestID), slog.String("project_id", projectID))
+		telemetry.RecordError(ctx, err)
+		return "", err
+	}
+	return status, nil
 }
 
 // GetDeletionRequest returns the audit row for an erasure request so a

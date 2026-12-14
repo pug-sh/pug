@@ -64,7 +64,7 @@ const reopenComplianceRequest = `-- name: ReopenComplianceRequest :execrows
 update compliance_requests
 set status = 'pending', error = null, batch_id = null, first_statement = null,
     statement_count = null, done_tables = '{}', notice_id = null
-where id = $1 and project_id = $2 and status <> 'completed'
+where id = $1 and project_id = $2 and status = 'failed'
 `
 
 type ReopenComplianceRequestParams struct {
@@ -72,11 +72,12 @@ type ReopenComplianceRequestParams struct {
 	ProjectID string
 }
 
-// Revives a non-completed erase request so a retry carries out the same row:
-// clears any prior error, takes it out of its batch and its notice, forgets the
-// tables it was done on, and resets status to 'pending', so the next erasure pass
-// queues every one of its deletes again. Never touches a 'completed' row. Frozen
-// distinct_ids are left intact so the pass reuses them.
+// Revives a failed erase request so a retry carries out the same row: clears its
+// error, takes it out of its batch and its notice, forgets the tables it was done
+// on, and resets status to 'pending', so the next erasure pass queues every one of
+// its deletes again. Touches no other status: a retry that read the row failed
+// before another revived it, and a pass batched it, must leave it in its batch.
+// Frozen distinct_ids are left intact so the pass reuses them.
 func (q *Queries) ReopenComplianceRequest(ctx context.Context, arg ReopenComplianceRequestParams) (int64, error) {
 	result, err := q.db.Exec(ctx, reopenComplianceRequest, arg.ID, arg.ProjectID)
 	if err != nil {

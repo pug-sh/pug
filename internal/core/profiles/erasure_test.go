@@ -3,6 +3,7 @@ package profiles_test
 import (
 	"context"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -537,6 +538,89 @@ func TestErasure_ReopenClearsTheBatch(t *testing.T) {
 	}
 	if !slices.Equal(distinctIDs, []string{extID}) {
 		t.Errorf("distinct_ids = %v, want the frozen %v kept", distinctIDs, []string{extID})
+	}
+}
+
+// TestErasure_StaleRetryLeavesABatchedRequest pins a retry that read its request
+// failed just before another retry revived it and a pass put it in a batch. The
+// retry's reopen must leave the request in its batch, and report it as it now is.
+func TestErasure_StaleRetryLeavesABatchedRequest(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+
+	ctx := context.Background()
+	pg := testutil.SetupPostgres(t)
+	projectID := seedProject(t, ctx, pg)
+	const extID = "stale@example.com"
+	requestID, batchID := xid.New().String(), xid.New().String()
+	if _, err := pg.PgW.Exec(ctx, "insert into erasure_batches (id) values ($1)", batchID); err != nil {
+		t.Fatalf("insert the batch: %v", err)
+	}
+	if _, err := pg.PgW.Exec(ctx, `insert into compliance_requests (id, project_id, kind, external_id, status, error, distinct_ids)
+		values ($1, $2, 'erase', $3::text, 'failed', 'boom', array[$3::text])`, requestID, projectID, extID); err != nil {
+		t.Fatalf("insert the request: %v", err)
+	}
+
+	// The other side holds the row while the retry reads it failed, and batches the
+	// request before the retry's update can run.
+	var wg sync.WaitGroup
+	defer wg.Wait()
+	other, err := pg.PgW.Begin(ctx)
+	if err != nil {
+		t.Fatalf("begin: %v", err)
+	}
+	defer func() { _ = other.Rollback(ctx) }()
+	if _, err := other.Exec(ctx, "select 1 from compliance_requests where id = $1 for update", requestID); err != nil {
+		t.Fatalf("lock the request: %v", err)
+	}
+	var (
+		gotID     string
+		gotStatus profiles.ComplianceStatus
+		gotErr    error
+	)
+	returned := make(chan struct{})
+	wg.Go(func() {
+		defer close(returned)
+		gotID, gotStatus, gotErr = profiles.NewService(pg.PgW, nil).RequestErasureByExternalID(ctx, projectID, extID, "")
+	})
+	for waiting := 0; waiting == 0; time.Sleep(10 * time.Millisecond) {
+		select {
+		case <-returned:
+			t.Fatalf("the retry returned before it waited on the row: %v", gotErr)
+		default:
+		}
+		if err := pg.PgW.QueryRow(ctx, `select count(*) from pg_stat_activity
+			where datname = current_database() and wait_event_type = 'Lock'`).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := other.Exec(ctx, `update compliance_requests set status = 'processing', error = null,
+		batch_id = $2, first_statement = 0, statement_count = 1 where id = $1`, requestID, batchID); err != nil {
+		t.Fatalf("batch the request: %v", err)
+	}
+	if err := other.Commit(ctx); err != nil {
+		t.Fatalf("commit: %v", err)
+	}
+	select {
+	case <-returned:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the retry never returned after the other side committed")
+	}
+
+	if gotErr != nil {
+		t.Fatalf("RequestErasureByExternalID: %v", gotErr)
+	}
+	if gotID != requestID || gotStatus != profiles.ComplianceStatusProcessing {
+		t.Errorf("request %s %s, want %s processing", gotID, gotStatus, requestID)
+	}
+	var status, batch string
+	if err := pg.PgW.QueryRow(ctx, "select status, coalesce(batch_id, '') from compliance_requests where id = $1",
+		requestID).Scan(&status, &batch); err != nil {
+		t.Fatalf("read the request: %v", err)
+	}
+	if status != "processing" || batch != batchID {
+		t.Errorf("status %q in batch %q, want processing in %q", status, batch, batchID)
 	}
 }
 
