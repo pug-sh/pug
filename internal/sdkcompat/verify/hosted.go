@@ -92,7 +92,7 @@ func (h *hosted) readBack(ctx context.Context, out expect.Outcome, r *Report) er
 	for !settled(events, profiles) {
 		err := h.round(readCtx, events, profiles)
 		if errors.Is(err, errChallenged) {
-			r.problem("Cloudflare challenged the runner reading back from %s (HTTP 403, cf-mitigated: challenge)", h.url)
+			h.challenged(r)
 			return nil
 		}
 		if err != nil && readCtx.Err() == nil {
@@ -128,6 +128,111 @@ func (h *hosted) readBack(ctx context.Context, out expect.Outcome, r *Report) er
 		r.problem("reading back from %s: %v", h.url, lastErr)
 	}
 	return nil
+}
+
+func (h *hosted) challenged(r *Report) {
+	r.problem("Cloudflare challenged the runner reading back from %s (HTTP 403, cf-mitigated: challenge)", h.url)
+}
+
+// erasureWait is an erasure the run asked for, as its last read found it.
+type erasureWait struct {
+	expect.Erasure
+	status string // the last status read, such as PENDING; empty until a read succeeds
+	err    error  // the last read's error
+}
+
+func (w *erasureWait) where() string {
+	return fmt.Sprintf("erasure request %q (exchange %d)", w.RequestID, w.Exchange)
+}
+
+// waitErasures waits until each erasure the run asked for completes, or the timeout passes, so
+// the read-back after it finds what the erasures leave. An erasure that failed, that hosted
+// doesn't know, or that is still open at the timeout is a problem. An erasure whose answer
+// carried no request id has been reported already, and isn't waited for. A challenge is reported
+// and returned as errChallenged, since the read-back would meet it too; otherwise only a
+// canceled ctx is an error.
+func (h *hosted) waitErasures(ctx context.Context, erasures []expect.Erasure, timeout time.Duration, r *Report) error {
+	var open []*erasureWait
+	for _, e := range erasures {
+		if e.RequestID != "" {
+			open = append(open, &erasureWait{Erasure: e})
+		}
+	}
+	if len(open) == 0 {
+		return nil
+	}
+	waitCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	interval := min(max(timeout/20, 10*time.Millisecond), 2*time.Second)
+	for {
+		var still []*erasureWait
+		for _, w := range open {
+			over, err := h.readErasure(waitCtx, w, r)
+			if err != nil {
+				h.challenged(r)
+				return err
+			}
+			if !over {
+				still = append(still, w)
+			}
+		}
+		open = still
+		if len(open) == 0 || !sleep(waitCtx, interval) {
+			break
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	after := duration(timeout)
+	for _, w := range open {
+		if w.status != "" {
+			r.problem("%s: still %s after %s", w.where(), w.status, after)
+		} else {
+			r.problem("%s: unread after %s: %v", w.where(), after, w.err)
+		}
+	}
+	return nil
+}
+
+// readErasure reads w's request once, and reports whether waiting for it is over: it completed,
+// failed, or hosted doesn't know it, the last two each a problem. Its only error is
+// errChallenged.
+func (h *hosted) readErasure(ctx context.Context, w *erasureWait, r *Report) (bool, error) {
+	req := profilesv1.GetDeletionRequestRequest_builder{RequestId: proto.String(w.RequestID)}.Build()
+	resp, err := h.profiles.GetDeletionRequest(ctx, connect.NewRequest(req))
+	switch {
+	case errors.Is(err, errChallenged):
+		return true, errChallenged
+	case connect.CodeOf(err) == connect.CodeNotFound:
+		r.problem("%s: not found", w.where())
+		return true, nil
+	case err != nil:
+		if ctx.Err() == nil {
+			w.err = err
+		}
+		return false, nil
+	}
+	switch status := resp.Msg.GetStatus(); status {
+	case profilesv1.ComplianceRequestStatus_COMPLIANCE_REQUEST_STATUS_COMPLETED:
+		return true, nil
+	case profilesv1.ComplianceRequestStatus_COMPLIANCE_REQUEST_STATUS_FAILED:
+		if msg := resp.Msg.GetError(); msg != "" {
+			r.problem("%s: FAILED (%s)", w.where(), msg)
+		} else {
+			r.problem("%s: FAILED", w.where())
+		}
+		return true, nil
+	case profilesv1.ComplianceRequestStatus_COMPLIANCE_REQUEST_STATUS_PENDING,
+		profilesv1.ComplianceRequestStatus_COMPLIANCE_REQUEST_STATUS_PROCESSING:
+		w.status = strings.TrimPrefix(status.String(), "COMPLIANCE_REQUEST_STATUS_")
+		return false, nil
+	default:
+		// UNSPECIFIED, or a status newer than this build. Neither ends the wait, and if it
+		// never ends, the timeout's problem names the status.
+		w.status = strings.TrimPrefix(status.String(), "COMPLIANCE_REQUEST_STATUS_")
+		return false, nil
+	}
 }
 
 func eventChecks(out expect.Outcome, r *Report) []*eventCheck {

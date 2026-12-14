@@ -37,6 +37,9 @@ const (
 	readableFile = "readable.json"
 
 	defaultTimeout = 3 * time.Minute
+	// defaultErasureTimeout leaves hosted minutes to complete an erasure, which it does after
+	// answering the request for it.
+	defaultErasureTimeout = 20 * time.Minute
 )
 
 // Options says what Run checks.
@@ -56,6 +59,10 @@ type Options struct {
 	Keys capture.Keys
 	// Timeout bounds how long the read-back waits for the run's data; 3m when zero.
 	Timeout time.Duration
+	// ErasureTimeout bounds how long a release or backfill run waits, before the read-back, for
+	// each erasure it asked for to complete; 20m when zero. Until an erasure completes, the
+	// profile's events still read back.
+	ErasureTimeout time.Duration
 	// HTTPClient makes the read-back's requests; a default client when nil.
 	HTTPClient *http.Client
 	// HostedBehind is what it does to the check when hosted is behind, its CheckCompatibility
@@ -181,7 +188,19 @@ func (r *Report) check(ctx context.Context, opt Options, c *capture.Capture) err
 		r.problem("the capture holds no accepted event, so the check shows nothing reads back")
 	}
 	r.checkErasures(opt.Mode, c)
-	return newHosted(opt).readBack(ctx, out, r)
+	h := newHosted(opt)
+	// In a main run an erasure is a problem already, and waiting for it could take the whole
+	// erasure timeout.
+	if erases, _ := Erases(opt.Mode); erases {
+		err := h.waitErasures(ctx, out.Erased, cmp.Or(opt.ErasureTimeout, defaultErasureTimeout), r)
+		if errors.Is(err, errChallenged) {
+			return nil // reported, and the read-back would be challenged too
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return h.readBack(ctx, out, r)
 }
 
 // checkErasures fails a main run that asked to erase. Asked, not erased: a main run's proxy
