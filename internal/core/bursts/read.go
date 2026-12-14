@@ -189,7 +189,8 @@ type baselines struct {
 // one scan. A setup's peak is its most visitors in any half hour that overlaps
 // none of its spans in skip, the bursts already noted for it. The project's
 // median is the upper median of its visitors per half hour, counting a half
-// hour with none as 0.
+// hour with none as 0, and a visitor seen from several setups in a half hour
+// once.
 func (r reader) baselines(ctx context.Context, projectID string, setups []Setup, skip map[string][]coreannotations.Span, from, to time.Time) (baselines, error) {
 	index := "0"
 	var indexArgs []any
@@ -203,10 +204,14 @@ func (r reader) baselines(ctx context.Context, projectID string, setups []Setup,
 	}
 	query, args, err := chq.NewQuery().
 		SelectExpr("toUInt32("+index+") AS setup_index", indexArgs...).
-		Select("toStartOfInterval(occur_time, INTERVAL 30 MINUTE, 'UTC') AS bucket", "uniqExact(distinct_id) AS visitors").
+		Select("toStartOfInterval(occur_time, INTERVAL 30 MINUTE, 'UTC') AS bucket", "uniqExact(distinct_id) AS visitors",
+			"grouping(setup_index) AS whole_project").
 		From("events").
 		Where(webViews(from, to, chq.Eq("project_id", projectID))...).
-		GroupBy("setup_index", "bucket").
+		// The (bucket) set counts the project's visitors in each half hour, where
+		// summing the (setup_index, bucket) rows would count one seen from two
+		// setups twice. grouping(setup_index) is 1 on its rows.
+		GroupBy("GROUPING SETS ((setup_index, bucket), (bucket))").
 		Build()
 	if err != nil {
 		return baselines{}, fmt.Errorf("build the baselines query: %w", err)
@@ -225,14 +230,17 @@ func (r reader) baselines(ctx context.Context, projectID string, setups []Setup,
 	perHalfHour := make(map[int64]int64)
 	for rows.Next() {
 		var (
-			setupIndex uint32
-			bucket     time.Time
-			visitors   uint64
+			setupIndex             uint32
+			bucket                 time.Time
+			visitors, wholeProject uint64
 		)
-		if err := rows.Scan(&setupIndex, &bucket, &visitors); err != nil {
+		if err := rows.Scan(&setupIndex, &bucket, &visitors, &wholeProject); err != nil {
 			return baselines{}, fmt.Errorf("scan a baseline: %w", err)
 		}
-		perHalfHour[bucket.Unix()] += int64(visitors)
+		if wholeProject == 1 {
+			perHalfHour[bucket.Unix()] = int64(visitors)
+			continue
+		}
 		if setupIndex == 0 || int(setupIndex) > len(setups) {
 			continue
 		}

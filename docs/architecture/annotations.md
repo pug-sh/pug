@@ -215,8 +215,10 @@ Each pass takes six steps:
      and taking the upper of the two middle values.
 
    One raw scan gives both. It groups the project's web page views by UTC half hour and by which
-   candidate setup each row matches (`multiIf`, with 0 for any other setup). A setup's rows give
-   its busiest bucket, and each half hour's rows summed give the project's visitors. The 30-minute
+   candidate setup each row matches (`multiIf`, with 0 for any other setup), and by half hour
+   alone (`GROUPING SETS`). A setup's rows give its busiest bucket, and the half-hour-only rows
+   give the project's visitors. Summing the setup rows instead would count a visitor twice when
+   they used two setups in a half hour, such as two of the project's hosts. The 30-minute
    rollup can't give the setup's baseline: it holds one dimension per row (`dim_name`,
    `dim_value`), so no row holds a setup's combination. The setup columns aren't in the events sort
    key either, so the scan reads every page view the project had that week, and reading the median

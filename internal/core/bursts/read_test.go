@@ -174,6 +174,33 @@ func TestBaselines(t *testing.T) {
 	}
 }
 
+// A visitor seen from two setups in one half hour is one of the project's
+// visitors in it, not two, whether or not either setup is scanned.
+func TestBaselinesCountAVisitorOnce(t *testing.T) {
+	r, ch := newReader(t)
+	ctx := t.Context()
+	from := readNow.Add(-time.Hour).Truncate(30 * time.Minute)
+	to := from.Add(30 * time.Minute)
+	project := xid.New().String()
+	ids := crowd("both", 10)
+	testutil.InsertEvents(ctx, t, ch.Conn, append(
+		spread(project, ids, setupA, from.Add(time.Minute), 10*time.Minute),
+		spread(project, ids, setupB, from.Add(time.Minute), 10*time.Minute)...)...)
+
+	for _, scanned := range [][]Setup{{setupA}, {setupA, setupB}} {
+		b, err := r.baselines(ctx, project, scanned, nil, from, to)
+		if err != nil {
+			t.Fatalf("baselines over %d setups: %v", len(scanned), err)
+		}
+		if b.projectMedian != 10 {
+			t.Errorf("project median over %d setups = %d, want 10", len(scanned), b.projectMedian)
+		}
+		if peak := b.setupPeak[setupA.Key()]; peak != 10 {
+			t.Errorf("setup peak over %d setups = %d, want 10", len(scanned), peak)
+		}
+	}
+}
+
 func TestCookielessPrefixMatches(t *testing.T) {
 	if cookielessIDPrefix != cookieless.IDPrefix {
 		t.Errorf("cookielessIDPrefix = %q, want cookieless.IDPrefix %q", cookielessIDPrefix, cookieless.IDPrefix)
