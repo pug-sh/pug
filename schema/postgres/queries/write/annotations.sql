@@ -1,0 +1,26 @@
+-- name: CreateAnnotation :exec
+insert into annotations (id, project_id, start_time, text, origin, author_id)
+values (@id, @project_id, @start_time, @text, 'ORIGIN_PERSON', @author_id::char(20));
+
+-- name: UpdatePersonAnnotation :execrows
+update annotations
+set text = @text, start_time = @start_time
+where project_id = @project_id and id = @id and origin = 'ORIGIN_PERSON';
+
+-- name: DeletePersonAnnotation :execrows
+delete from annotations
+where project_id = @project_id and id = @id and origin = 'ORIGIN_PERSON';
+
+-- name: DismissBurstAnnotation :execrows
+update annotations
+set delete_time = now()
+where project_id = @project_id and id = @id and origin = 'ORIGIN_BURST' and delete_time is null;
+
+-- name: CreateBurstAnnotation :exec
+insert into annotations (id, project_id, start_time, end_time, text, origin, burst, setup_key)
+values (@id, @project_id, @start_time, @end_time, @text, 'ORIGIN_BURST', @burst, @setup_key::text);
+
+-- name: ExtendBurstAnnotation :execrows
+update annotations
+set end_time = @end_time, text = @text, burst = @burst
+where project_id = @project_id and id = @id and origin = 'ORIGIN_BURST';

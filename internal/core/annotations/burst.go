@@ -1,0 +1,124 @@
+package annotations
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/jackc/pgerrcode"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/rs/xid"
+	"google.golang.org/protobuf/encoding/protojson"
+
+	"github.com/pug-sh/pug/internal/deps/postgres"
+	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
+	"github.com/pug-sh/pug/internal/gen/repo/dbread"
+	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
+)
+
+// Span is the time a burst note covers. Both ends are moments a new visitor
+// arrived, so both are inclusive.
+type Span struct{ Start, End time.Time }
+
+// BurstNote is a burst note as the burst pass reads it.
+type BurstNote struct {
+	ID      string
+	Span    Span
+	Details *annotationsv1.BurstDetails
+}
+
+// LiveBurstNote returns the project's latest burst note for setupKey that ended
+// no earlier than endedAfter and started no earlier than startedAfter, or nil
+// when there is none. A deleted note counts: extending it is what keeps a
+// dismissed burst from being noted again.
+func (s *Service) LiveBurstNote(ctx context.Context, projectID, setupKey string, endedAfter, startedAfter time.Time) (*BurstNote, error) {
+	row, err := s.read.GetLiveBurstAnnotation(ctx, dbread.GetLiveBurstAnnotationParams{
+		ProjectID:    projectID,
+		SetupKey:     setupKey,
+		EndedAfter:   postgres.NewTimestamptz(endedAfter),
+		StartedAfter: postgres.NewTimestamptz(startedAfter),
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("get live burst annotation: %w", err)
+	}
+	d, err := decodeBurst(row.Burst)
+	if err != nil {
+		return nil, fmt.Errorf("annotation %s: %w", row.ID, err)
+	}
+	return &BurstNote{ID: row.ID, Span: Span{Start: row.StartTime.Time, End: row.EndTime.Time}, Details: d}, nil
+}
+
+// BurstNoteSpans returns the spans of the project's undeleted burst notes for
+// setupKeys that overlap [from, to), by setup key.
+func (s *Service) BurstNoteSpans(ctx context.Context, projectID string, setupKeys []string, from, to time.Time) (map[string][]Span, error) {
+	rows, err := s.read.ListBurstAnnotationSpans(ctx, dbread.ListBurstAnnotationSpansParams{
+		ProjectID: projectID,
+		SetupKeys: setupKeys,
+		StartTime: postgres.NewTimestamptz(from),
+		EndTime:   postgres.NewTimestamptz(to),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list burst annotation spans: %w", err)
+	}
+	spans := make(map[string][]Span)
+	for _, r := range rows {
+		spans[r.SetupKey] = append(spans[r.SetupKey], Span{Start: r.StartTime.Time, End: r.EndTime.Time})
+	}
+	return spans, nil
+}
+
+// CreateBurstNote writes a burst note for the setup whose key is setupKey, and
+// returns its id. It returns ErrUnknownProject when projectID has no project
+// row, as when a deleted project's events are still being read.
+func (s *Service) CreateBurstNote(ctx context.Context, projectID, setupKey, text string, span Span, d *annotationsv1.BurstDetails) (string, error) {
+	burst, err := protojson.Marshal(d)
+	if err != nil {
+		return "", fmt.Errorf("encode burst details: %w", err)
+	}
+	id := xid.New().String()
+	err = s.write.CreateBurstAnnotation(ctx, dbwrite.CreateBurstAnnotationParams{
+		ID:        id,
+		ProjectID: projectID,
+		StartTime: postgres.NewTimestamptz(span.Start),
+		EndTime:   postgres.NewTimestamptz(span.End),
+		Text:      text,
+		Burst:     burst,
+		SetupKey:  setupKey,
+	})
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == pgerrcode.ForeignKeyViolation {
+		return "", ErrUnknownProject
+	}
+	if err != nil {
+		return "", fmt.Errorf("create burst annotation: %w", err)
+	}
+	return id, nil
+}
+
+// ExtendBurstNote moves a burst note's end, and rewrites its text and details.
+// A deleted note stays deleted.
+func (s *Service) ExtendBurstNote(ctx context.Context, projectID, id, text string, end time.Time, d *annotationsv1.BurstDetails) error {
+	burst, err := protojson.Marshal(d)
+	if err != nil {
+		return fmt.Errorf("encode burst details: %w", err)
+	}
+	extended, err := s.write.ExtendBurstAnnotation(ctx, dbwrite.ExtendBurstAnnotationParams{
+		EndTime:   postgres.NewTimestamptz(end),
+		Text:      text,
+		Burst:     burst,
+		ProjectID: projectID,
+		ID:        id,
+	})
+	if err != nil {
+		return fmt.Errorf("extend burst annotation: %w", err)
+	}
+	if extended == 0 {
+		return ErrNotFound
+	}
+	return nil
+}

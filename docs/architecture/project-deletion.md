@@ -49,6 +49,7 @@ Phase 1 fixed the second and third. The first and fourth wait for phase 2.
 | `profile_devices` | push tokens | job | batches of 5,000 |
 | `profiles` | identified users and their traits | job | batches of 5,000 |
 | `dashboards`, `dashboard_tiles` | dashboards | job, last step | cascade from `projects` |
+| `annotations` | chart notes | job, last step | cascade from `projects` |
 | `compliance_requests` | erasure requests | job, last step | cascade from `projects` |
 | `projects` | name, timezone | job, last step | delete |
 

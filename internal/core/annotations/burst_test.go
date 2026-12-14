@@ -1,0 +1,110 @@
+package annotations
+
+import (
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/rs/xid"
+	"google.golang.org/protobuf/proto"
+
+	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
+)
+
+func sameSpan(a, b Span) bool { return a.Start.Equal(b.Start) && a.End.Equal(b.End) }
+
+func TestBurstNotes(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	t0 := time.Date(2026, 5, 12, 9, 0, 0, 0, time.UTC)
+	span := Span{Start: t0, End: t0.Add(2 * time.Minute)}
+	d1 := annotationsv1.BurstDetails_builder{
+		NewVisitorCount:       proto.Int64(180),
+		PageViewCount:         proto.Int64(360),
+		SetupPeakVisitorCount: proto.Int64(2),
+		Browser:               proto.String("Firefox"),
+	}.Build()
+	id, err := f.svc.CreateBurstNote(ctx, f.project, "k1", "Likely automated", span, d1)
+	if err != nil {
+		t.Fatalf("CreateBurstNote: %v", err)
+	}
+
+	live, err := f.svc.LiveBurstNote(ctx, f.project, "k1", t0.Add(time.Minute), t0.Add(-time.Hour))
+	if err != nil {
+		t.Fatalf("LiveBurstNote: %v", err)
+	}
+	if live == nil || live.ID != id || !sameSpan(live.Span, span) || !proto.Equal(live.Details, d1) {
+		t.Fatalf("LiveBurstNote = %+v, want note %s over %v with the details given", live, id, span)
+	}
+
+	for _, c := range []struct {
+		name                     string
+		project, key             string
+		endedAfter, startedAfter time.Time
+	}{
+		{"ended before endedAfter", f.project, "k1", t0.Add(3 * time.Minute), t0.Add(-time.Hour)},
+		{"started before startedAfter", f.project, "k1", t0.Add(time.Minute), t0.Add(time.Second)},
+		{"another key", f.project, "k2", t0.Add(time.Minute), t0.Add(-time.Hour)},
+		{"another project", f.other, "k1", t0.Add(time.Minute), t0.Add(-time.Hour)},
+	} {
+		got, err := f.svc.LiveBurstNote(ctx, c.project, c.key, c.endedAfter, c.startedAfter)
+		if err != nil || got != nil {
+			t.Errorf("%s: LiveBurstNote = %+v, %v; want none", c.name, got, err)
+		}
+	}
+
+	if err := f.svc.Delete(ctx, f.project, id); err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+	live, err = f.svc.LiveBurstNote(ctx, f.project, "k1", t0.Add(time.Minute), t0.Add(-time.Hour))
+	if err != nil || live == nil || live.ID != id {
+		t.Errorf("after Delete, LiveBurstNote = %+v, %v; want the dismissed note", live, err)
+	}
+
+	d2 := annotationsv1.BurstDetails_builder{NewVisitorCount: proto.Int64(360)}.Build()
+	end := t0.Add(5 * time.Minute)
+	if err := f.svc.ExtendBurstNote(ctx, f.project, id, "Likely automated, longer", end, d2); err != nil {
+		t.Fatalf("ExtendBurstNote: %v", err)
+	}
+	live, err = f.svc.LiveBurstNote(ctx, f.project, "k1", t0.Add(time.Minute), t0.Add(-time.Hour))
+	if err != nil || live == nil || !live.Span.End.Equal(end) || !proto.Equal(live.Details, d2) {
+		t.Errorf("after ExtendBurstNote, LiveBurstNote = %+v, %v; want it to end at %v with the new details", live, err, end)
+	}
+	notes, _, err := f.svc.List(ctx, f.project, t0.Add(-time.Hour), t0.Add(time.Hour), 0, "")
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if len(notes) != 0 {
+		t.Errorf("List after extending a dismissed note = %v, want none", ids(notes))
+	}
+	if err := f.svc.ExtendBurstNote(ctx, f.project, xid.New().String(), "x", end, d2); !errors.Is(err, ErrNotFound) {
+		t.Errorf("ExtendBurstNote of an unknown id = %v, want ErrNotFound", err)
+	}
+
+	spans, err := f.svc.BurstNoteSpans(ctx, f.project, []string{"k1", "k2"}, t0.Add(-time.Hour), t0.Add(time.Hour))
+	if err != nil {
+		t.Fatalf("BurstNoteSpans: %v", err)
+	}
+	if len(spans) != 0 {
+		t.Errorf("BurstNoteSpans while k1 is dismissed = %v, want none", spans)
+	}
+	span2 := Span{Start: t0.Add(10 * time.Minute), End: t0.Add(12 * time.Minute)}
+	if _, err := f.svc.CreateBurstNote(ctx, f.project, "k2", "Likely automated", span2, d1); err != nil {
+		t.Fatalf("CreateBurstNote k2: %v", err)
+	}
+	outside := Span{Start: t0.Add(3 * time.Hour), End: t0.Add(4 * time.Hour)}
+	if _, err := f.svc.CreateBurstNote(ctx, f.project, "k2", "Likely automated", outside, d1); err != nil {
+		t.Fatalf("CreateBurstNote k2 outside the window: %v", err)
+	}
+	spans, err = f.svc.BurstNoteSpans(ctx, f.project, []string{"k1", "k2"}, t0.Add(-time.Hour), t0.Add(time.Hour))
+	if err != nil {
+		t.Fatalf("BurstNoteSpans: %v", err)
+	}
+	if len(spans) != 1 || len(spans["k2"]) != 1 || !sameSpan(spans["k2"][0], span2) {
+		t.Errorf("BurstNoteSpans = %v, want only k2's span %v", spans, span2)
+	}
+
+	if _, err := f.svc.CreateBurstNote(ctx, xid.New().String(), "k1", "x", span, d1); !errors.Is(err, ErrUnknownProject) {
+		t.Errorf("CreateBurstNote in a project with no row = %v, want ErrUnknownProject", err)
+	}
+}

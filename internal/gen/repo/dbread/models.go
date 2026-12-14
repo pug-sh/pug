@@ -36,6 +36,21 @@ type AffiliateReferral struct {
 	UpdateTime     pgtype.Timestamptz
 }
 
+type Annotation struct {
+	ID         string
+	ProjectID  string
+	StartTime  pgtype.Timestamptz
+	EndTime    pgtype.Timestamptz
+	Text       string
+	Origin     string
+	AuthorID   pgtype.Text
+	Burst      []byte
+	SetupKey   pgtype.Text
+	DeleteTime pgtype.Timestamptz
+	CreateTime pgtype.Timestamptz
+	UpdateTime pgtype.Timestamptz
+}
+
 type ApiKey struct {
 	CreateTime  pgtype.Timestamptz
 	DisplayName string
