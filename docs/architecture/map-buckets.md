@@ -155,9 +155,11 @@ worker, the cron jobs, `pug seed` and the demo worker.
 - A version string it can't parse logs a warning, and startup goes on.
 
 The goose runner (`internal/app/migrate/clickhouse`) and `pug clickhouse
-rebuild-rollup` open ClickHouse through `database/sql` and skip the check.
-The migration covers the first; the second never touches the maps' settings. A
-comment at each says so.
+rebuild-rollup` open ClickHouse through `database/sql`, so they run the check
+themselves. `pug migrate` checks before it applies anything, every time: once
+021 is applied nothing is pending, so a ClickHouse rolled back after it would
+otherwise meet no check. `pug migrate down` doesn't check, so 021's down stays
+a way back out.
 
 ### Version floor
 
@@ -436,38 +438,44 @@ database before the next backup runs, or the backup carries the copy.
 ## Tests
 
 - The migration (`TestIntegration_Migration021`): Down to the migration before
-  it removes the settings and Up
-  adds them; parts written before it stay plain and readable; after `OPTIMIZE
-  FINAL` every part is bucketed and its rows equal the plain rows, keys in the
-  order written.
-- Reads over bucketed parts (`TestIntegrationBucketedMaps`). Inserts stay
-  plain and tests insert small batches, so no test would otherwise read a
-  bucketed part. One integration test inserts
-  maps holding all five Variant types, an empty map and a map of 40 keys,
-  forces `OPTIMIZE FINAL`, asserts the parts are bucketed, and checks against
-  the same data read before the merge: a one-key insight, an explorer page, the
-  activity feed, an erasure delete, and whole maps compared as in the migration
-  test. On 26.5.1.882, with the version check stubbed out, it fails at the
-  whole-maps read after the merge, and only there.
+  it removes the settings and Up adds them; with its version check refusing,
+  Up changes nothing; parts written before it stay plain and readable; after
+  `OPTIMIZE FINAL` every part is bucketed and its rows equal the plain rows,
+  keys in the order written; after Down and another merge every part is plain
+  again, with the same rows.
+- Reads over bucketed parts (`TestIntegrationBucketedMaps`). Inserts stay plain
+  and tests insert small batches, so no test would otherwise read a bucketed
+  part. One integration test inserts maps holding all five Variant types, an
+  empty map and a map of 40 keys, forces `OPTIMIZE FINAL`, asserts the parts
+  are bucketed, and checks against the same data read before the merge: a
+  one-key insight, an explorer page, the activity feed, an erasure delete, and
+  whole maps compared as in the migration test. On 26.5.1.882, with the version
+  check stubbed out, it fails at the whole-maps read after the merge, and only
+  there.
+- Where the refusals run, in CI: opening a connection refuses the test server
+  once its line's floor is raised above it
+  (`TestIntegrationConnectionRefusesBelowTheFloor`), and `pug migrate` refuses
+  before applying anything, on an empty database and on one with nothing
+  pending, when its check refuses (`TestIntegration_UpRefusesBeforeApplyingAnything`).
 - Both refusals against a real server below the floor (`TestOldServerRefused`):
   it starts 26.5.1.882 and checks that opening a connection fails and that `pug
-  migrate` stops after 020 with `events` unchanged. It starts a server of its
-  own, so it runs only with `-old-server`, which CI never passes.
+  migrate` applies nothing. It starts a server of its own, so it runs only with
+  `-old-server`, which CI never passes.
 - The version check (`TestCheckVersion`): on each line, the build just below
-  the floor
-  fails and the floor passes (26.3.18.31 and 26.3.18.32, 26.5.7.63 and
-  26.5.7.64, 26.6.3.61 and 26.6.3.62, 26.7.4.57 and 26.7.4.58); 26.4.5.143
+  the floor fails and the floor passes (26.3.18.31 and 26.3.18.32, 26.5.7.63
+  and 26.5.7.64, 26.6.3.61 and 26.6.3.62, 26.7.4.57 and 26.7.4.58); 26.4.5.143
   fails; 26.8.1.2041, 26.10.1.1 and 27.1.1.1 pass, compared as numbers, not
   text; 26.5.1.882, 26.3.1.896 and 25.12.3.1 fail. A vendor suffix parses; an
   empty or garbled string is unparseable. The error names the line's floor.
-- The test harness replays `create_table_query`, so every test database carries
-  the settings. A test asserts it on one
+- The test harness replays `create_table_query`, so every test database
+  carries the settings. A test asserts it on one
   (`TestReplayedEventsTableHasMapBuckets`).
 
 ## Decided in the build
 
 - The version check is `CheckVersion` in `internal/deps/clickhouse/version.go`,
-  which `createConnection` and migration 021 both call. Its error reads, for
+  which `createConnection`, `pug migrate`'s Up, migration 021 and
+  rebuild-rollup call. Its error reads, for
   example, "ClickHouse 26.5.1.882 is too old for this release of pug: on the
   26.5 line it needs 26.5.7.64 or later. Upgrade ClickHouse, 26.8 LTS
   recommended, then run pug again". A server before 26.3 is told 26.3.18.32,
