@@ -209,10 +209,11 @@ func isCode(err error, code int32) bool {
 // (numeric-rollup.md, section 6), so servers read a complete table under the
 // rollup's name throughout and PUG_ROLLUP_30M_ENABLED stays on. It refuses,
 // changing nothing, unless the database can exchange tables, the rollup has a
-// finished build, the user may point its view at a new query (ALTER VIEW MODIFY
-// QUERY, which step 5 needs after the whole backfill), the disk has room for a
-// copy, and the table's columns are the code's. A rebuild that stops part way leaves readers a complete table; a rerun
-// never resumes it, but starts over. It takes the rollup's lock as Build does,
+// finished build, the user may point its view at a new query (ALTER VIEW
+// MODIFY QUERY, which step 5 needs after the whole backfill), the disk has
+// room for a copy, and the table's columns are the code's. A rebuild that
+// stops part way leaves readers a complete table; a rerun never resumes it,
+// but starts over. It takes the rollup's lock as Build does,
 // and checks it before each step. It refuses opts.Truncate before it reads
 // anything: a rebuild in place empties the table under its readers, and is
 // Build's.
