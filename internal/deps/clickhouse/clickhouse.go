@@ -321,8 +321,9 @@ func createConnection(ctx context.Context, cfg *Config) (*Conn, error) {
 		return nil, err
 	}
 
-	// Every process opens ClickHouse here, so each refuses a server below pug's
-	// floor before it touches a table. Such a server either lacks bucketed maps,
+	// Every process but pug migrate and rebuild-rollup, which open
+	// database/sql and run CheckVersion themselves, opens ClickHouse here, so
+	// each refuses a server below pug's floor before it touches a table. Such a server either lacks bucketed maps,
 	// and can't attach events once migration 021 has set them, or has them
 	// without the fixes that keep a map's keys in the order written.
 	var version string
@@ -346,7 +347,7 @@ func createConnection(ctx context.Context, cfg *Config) (*Conn, error) {
 // failure named by after.
 func closeAfterFailure(ctx context.Context, conn chdriver.Conn, after string) {
 	if err := conn.Close(); err != nil {
-		slog.ErrorContext(ctx, "failed to close ClickHouse after "+after, slogx.Error(err))
+		slog.ErrorContext(ctx, "failed to close ClickHouse after a failed open", slog.String("after", after), slogx.Error(err))
 		telemetry.RecordError(ctx, err)
 	}
 }
