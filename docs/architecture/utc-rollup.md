@@ -468,7 +468,7 @@ Before step 1:
   MV, and its inserts feed the MV like any others.
 
 A rebuild on demand, `pug clickhouse rebuild-rollup`, swaps a fresh copy in
-with the setting on, through the numeric rollup's code and checks
+with the setting on, through the same code and checks as the numeric rollup
 ([numeric-rollup.md](numeric-rollup.md), section 6). `--truncate` rebuilds in
 place instead, for a database the swap refuses: it starts by dropping the MV and
 emptying the table, and a server checks for the MV only at start. So:

@@ -121,7 +121,7 @@ func testBuildMigration(t *testing.T, r *rollup30m.Rollup, version int64, marker
 
 	t.Run("keeps a built rollup", func(t *testing.T) {
 		down()
-		// Built ahead of the upgrade, as `pug clickhouse rebuild-rollup` does.
+		// Built ahead of the upgrade, as `pug clickhouse rebuild-rollup --truncate` does.
 		if err := r.Build(ctx, db, rollup30m.Options{}); err != nil {
 			t.Fatalf("Build: %v", err)
 		}
