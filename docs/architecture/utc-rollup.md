@@ -207,13 +207,13 @@ also runs on demand:
 
 1. It takes the rollup's lock, `dashboard_event_rollup_30m_build_lock`, and
    refuses while another build or rebuild holds it ([numeric-rollup.md](numeric-rollup.md),
-   section 3). Before that it refuses a `CLICKHOUSE_URL` over HTTP
-   (`ErrNotNative`), where a restart of ClickHouse doesn't stop a run that
-   outlived its lock (same section). Unless given `--truncate`, it refuses a
-   table that holds rows or has either MV (`ErrInUse`), because a server
-   reading the table would serve partial numbers while it runs. It then drops
-   both MVs and truncates the table, so a failed build is redone by running it
-   again.
+   section 3). Before that it refuses a `CLICKHOUSE_URL` over HTTP, or one whose
+   protocol it can't tell (`ErrNotNative`): over HTTP a restart of ClickHouse
+   doesn't stop a run that outlived its lock (same section). Unless given
+   `--truncate`, it refuses a table that holds rows or has either MV
+   (`ErrInUse`), because a server reading the table would serve partial numbers
+   while it runs. It then drops both MVs and truncates the table, so a failed
+   build is redone by running it again.
 2. If `events` is empty, there is nothing to backfill. It creates the MV with no
    cutover. The MV misses only an insert that picked its views before it
    existed, and `system.processes` lists such an insert until it has committed:

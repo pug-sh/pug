@@ -261,32 +261,55 @@ func TestIntegration_ALostReleaseKeepsTheNextRunsLock(t *testing.T) {
 	})
 }
 
-// TestIntegration_ARunOverHTTPRefuses runs a build, a rebuild and a drop over
-// ClickHouse's HTTP interface, where each statement is a request of its own, so
-// a restart of ClickHouse between two goes unnoticed and a run could act after
-// another run took its lock over. Each refuses before it takes the lock, and
-// leaves the rollup's view the one it found. So it does over a URL whose
-// session_id carries the run's tag from one request to the next, and for a user
-// who may not read system.processes, to whom only the tag tells the protocol.
-func TestIntegration_ARunOverHTTPRefuses(t *testing.T) {
+// noProtocolCheck fails both ways a run tells its protocol: the read of
+// system.processes (noProcessesGrant), and the change of
+// allow_get_client_http_header, as a profile that locks the setting does, which
+// readonly stands in for here.
+var noProtocolCheck = clickhouse.Settings{
+	"additional_table_filters": noProcessesGrant["additional_table_filters"],
+	"readonly":                 1,
+}
+
+// TestIntegration_ARunNotKnownToBeNativeRefuses runs a build, a rebuild and a
+// drop over ClickHouse's HTTP interface, where each statement is a request of
+// its own, so a restart of ClickHouse between two goes unnoticed and a run could
+// act after another run took its lock over. Each refuses before it takes the
+// lock, and leaves the rollup's view the one it found: over a URL whose
+// session_id makes its requests share a session too, and for a user who may not
+// read system.processes. A run that can't tell its protocol at all refuses as
+// well, over the native protocol included, and names both ways out.
+func TestIntegration_ARunNotKnownToBeNativeRefuses(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
 	}
+	session := url.Values{"session_id": {"one"}}
+	native := []string{"clickhouse://"}
+	waysOut := []string{"GRANT SELECT ON system.processes", "allow_get_client_http_header = 1"}
 	for _, tc := range []struct {
 		name     string
+		native   bool
 		query    url.Values
 		settings clickhouse.Settings
+		// names are what the refusal tells the operator to use.
+		names []string
 	}{
-		{name: "plain"},
-		{name: "named session", query: url.Values{"session_id": {"one"}}},
-		{name: "no grant", settings: noProcessesGrant},
+		{name: "HTTP", names: native},
+		{name: "HTTP in a named session", query: session, names: native},
+		{name: "HTTP without the grant", settings: noProcessesGrant, names: native},
+		{name: "HTTP in a named session without the grant", query: session, settings: noProcessesGrant, names: native},
+		{name: "HTTP with no way to tell", settings: noProtocolCheck, names: waysOut},
+		{name: "native with no way to tell", native: true, settings: noProtocolCheck, names: waysOut},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			forEachRollup(t, func(t *testing.T, r *rollup30m.Rollup) {
 				ch := testutil.SetupClickHouse(t)
 				ctx := context.Background()
 				db := open(t, ch)
-				overHTTP := openURL(t, ch.HTTPURL, tc.query)
+				target := ch.HTTPURL
+				if tc.native {
+					target = ch.URL
+				}
+				runDB := openURL(t, target, tc.query)
 				viewID := func() string {
 					t.Helper()
 					var id string
@@ -304,69 +327,29 @@ func TestIntegration_ARunOverHTTPRefuses(t *testing.T) {
 					run  func() error
 				}{
 					{"build", func() error {
-						return r.Build(runCtx, overHTTP, rollup30m.Options{Truncate: true, Wait: noWait.Wait})
+						return r.Build(runCtx, runDB, rollup30m.Options{Truncate: true, Wait: noWait.Wait})
 					}},
-					{"rebuild", func() error { return r.Rebuild(runCtx, overHTTP, noWait) }},
-					{"drop", func() error { return r.Drop(runCtx, overHTTP) }},
+					{"rebuild", func() error { return r.Rebuild(runCtx, runDB, noWait) }},
+					{"drop", func() error { return r.Drop(runCtx, runDB) }},
 				} {
-					if err := run.run(); !errors.Is(err, rollup30m.ErrNotNative) {
-						t.Errorf("%s over HTTP = %v, want ErrNotNative", run.name, err)
+					err := run.run()
+					if !errors.Is(err, rollup30m.ErrNotNative) {
+						t.Errorf("%s = %v, want ErrNotNative", run.name, err)
+						continue
+					}
+					for _, name := range tc.names {
+						if !strings.Contains(err.Error(), name) {
+							t.Errorf("the %s's refusal doesn't name %s: %v", run.name, name, err)
+						}
 					}
 				}
 				if n := tablesNamed(ctx, t, db, r.Table()+"_build_lock"); n != 0 {
-					t.Error("a run over HTTP left a lock")
+					t.Error("a refused run left a lock")
 				}
 				if after := viewID(); after != before {
-					t.Errorf("a run over HTTP replaced %s", r.View())
+					t.Errorf("a refused run replaced %s", r.View())
 				}
 			})
 		})
 	}
-}
-
-// TestIntegration_ARunLeavesNoTagInThePool runs a build on a pool of one
-// connection, then reads log_comment through the pool. A run tags its
-// connection's session with the run, and whatever takes a connection from the
-// pool next, such as the rest of pug migrate, must not carry that tag.
-func TestIntegration_ARunLeavesNoTagInThePool(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping integration test in short mode")
-	}
-	forEachRollup(t, func(t *testing.T, r *rollup30m.Rollup) {
-		ch := testutil.SetupClickHouse(t)
-		ctx := context.Background()
-		db := open(t, ch)
-		db.SetMaxOpenConns(1)
-
-		if err := r.Build(ctx, db, rollup30m.Options{Truncate: true, Wait: noWait.Wait}); err != nil {
-			t.Fatalf("Build: %v", err)
-		}
-		var comment string
-		if err := db.QueryRowContext(ctx, "SELECT getSetting('log_comment')").Scan(&comment); err != nil {
-			t.Fatalf("read log_comment: %v", err)
-		}
-		if comment != "" {
-			t.Errorf("the pool's connection carries log_comment %q after the build", comment)
-		}
-	})
-}
-
-// TestIntegration_ARunOverAURLSettingItsTagBuilds builds over the native
-// protocol with log_comment set in the URL. clickhouse-go sends a URL's settings
-// with every statement, which outranks the run's own SET, so the run's tag never
-// comes back, yet the connection is native, as system.processes says, and the
-// build goes on.
-func TestIntegration_ARunOverAURLSettingItsTagBuilds(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping integration test in short mode")
-	}
-	forEachRollup(t, func(t *testing.T, r *rollup30m.Rollup) {
-		ch := testutil.SetupClickHouse(t)
-		ctx := context.Background()
-		db := openWith(t, ch, "log_comment", "set in the url")
-
-		if err := r.Build(ctx, db, rollup30m.Options{Truncate: true, Wait: noWait.Wait}); err != nil {
-			t.Fatalf("Build with log_comment in the URL: %v", err)
-		}
-	})
 }

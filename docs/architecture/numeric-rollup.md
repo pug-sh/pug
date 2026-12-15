@@ -265,29 +265,31 @@ and an unfinished one is started over.
   connection as `driver.ErrBadConn` even after ClickHouse ran the statement,
   so a month's backfill would be counted twice and an `EXCHANGE TABLES` undone.
   On one connection, the run stops at the break instead, and a restart of
-  ClickHouse, which breaks it, stops a run that would have outlived it. That
-  takes ClickHouse's native protocol: over HTTP each statement is a request of
-  its own, and a restart between two stops nothing. So a run refuses with
+  ClickHouse, which breaks it, stops a run that would have outlived it. Only the
+  release of the lock, and a stopped rebuild's drop of its copy (section 6), go
+  through the pool, since a broken connection can send neither, and each reads
+  the lock and drops on one connection of it: through the pool itself, a drop of
+  the lock whose reply was lost would be sent again, dropping a lock another run
+  had taken since. A run that fails only at that release says it finished.
+- **The native protocol.** Over HTTP each statement is a request of its own, and
+  a restart of ClickHouse between two stops nothing. So a run refuses with
   `ErrNotNative`, before it takes the lock, unless `system.processes` says its
-  query came over the native protocol. To a user who may not read that table,
-  the run's `log_comment` tells instead: the run sets it first, which names the
-  run in `system.query_log`, and over HTTP the next statement doesn't see it.
-  The run discards its connection at its end, so the pool never hands that
-  setting on. Only the release of the lock, and a stopped rebuild's drop of
-  its copy (section 6), go through the pool, since a broken connection can
-  send neither, and each reads the lock and drops on one new connection:
-  through the pool itself, a drop of the lock whose reply was lost would be
-  sent again, dropping a lock another run had taken since. A run that fails
-  only at that release says it finished. Each month's INSERT runs under a
-  deadline of its own, an hour unless `--max-execution-time` says otherwise:
-  clickhouse-go bounds a statement otherwise only by the connection's read
-  timeout, 300 seconds by default, which it sets once as the statement starts
-  and never renews, so a longer month would break the connection on every run.
-  Nor does the connection expire, however long the run takes: clickhouse-go
-  fails every statement on one once it is an hour old, or the URL's
-  `conn_max_lifetime`, so `pug migrate`, whose runner holds a connection of its
-  own for all its migrations, and `rebuild-rollup` open theirs with no such
-  limit (`OpenDB` in `internal/deps/clickhouse`).
+  query came over the native protocol. For a user who may not read that table,
+  the query's `Host` header tells instead (`getClientHTTPHeader`): every HTTP
+  request carries one, and no native query does. A run that can read neither, as
+  where the user's profile also locks the setting
+  `allow_get_client_http_header`, refuses too, naming the grant and the setting,
+  so none goes on over a protocol it doesn't know.
+- **No limit but each month's.** Each month's INSERT runs under a deadline of its
+  own, an hour unless `--max-execution-time` says otherwise: clickhouse-go
+  bounds a statement otherwise only by the connection's read timeout, 300
+  seconds by default, which it sets once as the statement starts and never
+  renews, so a longer month would break the connection on every run. Nor does
+  the connection expire, however long the run takes: clickhouse-go fails every
+  statement on one once it is an hour old, or the URL's `conn_max_lifetime`, so
+  `pug migrate`, whose runner holds a connection of its own for all its
+  migrations, and `rebuild-rollup` open theirs with no such limit (`OpenDB` in
+  `internal/deps/clickhouse`).
 
 ## 4. Size
 
@@ -509,7 +511,7 @@ then `<t>_next`, on its way out, before it drops its lock: the view would
 otherwise write every insert into `events` a second time until a rerun, into
 the copy or, after step 6, into the old table. It drops only while the lock
 still names it, since a run that lost the lock may hold another run's copy, and
-it checks the lock and drops on one new connection of the pool: the run's own
+it checks the lock and drops on one connection of the pool: the run's own
 may have broken, and a restart of ClickHouse between the check and the drops,
 which empties the lock for another run to take, breaks that connection too,
 where the pool would send a drop again on the next. Before step 6 the copy
@@ -683,10 +685,10 @@ MAX, where raw reads 0.
   - a release whose drop ran but whose reply was lost leaves the lock another
     run took since;
   - a build, a rebuild and a drop over HTTP refuse before they take the lock,
-    leaving the rollup's view the one they found, also where the URL names a
-    session and where the user may not read `system.processes`; a build over a
-    native URL that sets `log_comment` goes on, and a run hands the pool no
-    connection carrying its `log_comment`.
+    leaving the rollup's view the one they found, where the URL names a session,
+    where the user may not read `system.processes`, and where both hold; so do
+    those that can't tell their protocol, over the native one too, naming the
+    grant and the setting that would let them.
 - **Pins.**
   - The view's per-value expression is the aggregations': a test compares the
     rendered SQL.

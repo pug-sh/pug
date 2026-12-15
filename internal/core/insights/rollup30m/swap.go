@@ -171,8 +171,8 @@ func (l *runLock) heldOn(ctx context.Context, db querier) error {
 	return nil
 }
 
-// whileHeld runs f on one new connection of the pool, once the lock, read on
-// that connection, still names this run. The pool would send a statement whose
+// whileHeld runs f on one connection of the pool, once the lock, read on that
+// connection, still names this run. The pool would send a statement whose
 // reply was lost again, on another connection: a drop of the lock that ran
 // would then drop a lock another run had taken since, and a restart of
 // ClickHouse between the read and the drop would let another run take the
@@ -327,7 +327,7 @@ func (r *Rollup) swap(ctx context.Context, db querier, l *runLock, s settings) (
 // into the old table. It runs though ctx is done, and only while the lock still
 // names the run, since one that lost it may be dropping another run's copy. It
 // goes through the pool, since the run's own connection may have broken, on
-// one new connection (whileHeld). The table drops with SYNC if sync is set
+// one connection of it (whileHeld). The table drops with SYNC if sync is set
 // (dropCopy). It logs what it dropped, or the drops to run once no run is
 // going.
 func (r *Rollup) dropLeftCopy(ctx context.Context, l *runLock, sync bool) {
