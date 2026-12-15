@@ -24,8 +24,8 @@ const oldClickHouseImage = "clickhouse/clickhouse-server@sha256:a4202d2f7a0c0ac9
 
 // TestOldServerRefused checks both places pug refuses a ClickHouse below the
 // floor: opening a connection, which every process does at startup, and `pug
-// migrate`, which applies every migration before the one that turns on map
-// buckets and stops there with events unchanged. It starts a server of its
+// migrate`, which applies nothing, so the database stays without tables. It
+// starts a server of its
 // own, so it runs only with -old-server, which CI never passes:
 //
 //	GOFLAGS=-trimpath=false go test ./internal/app/migrate/clickhouse -run TestOldServerRefused -old-server -count=1 -v
@@ -79,14 +79,23 @@ func TestOldServerRefused(t *testing.T) {
 		t.Fatalf("open: %v", err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
-	checkVersions(t, versions(ctx, t, db), 20)
-	var create string
-	if err := db.QueryRowContext(ctx,
-		"SELECT create_table_query FROM system.tables WHERE database = currentDatabase() AND name = 'events'",
-	).Scan(&create); err != nil {
-		t.Fatalf("read events' create query: %v", err)
+	var tables []string
+	rows, err := db.QueryContext(ctx, "SELECT name FROM system.tables WHERE database = currentDatabase() ORDER BY name")
+	if err != nil {
+		t.Fatalf("list tables: %v", err)
 	}
-	if strings.Contains(create, "map_serialization_version") {
-		t.Errorf("pug migrate changed events' map serialization on 26.5.1.882:\n%s", create)
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			t.Fatalf("scan table name: %v", err)
+		}
+		tables = append(tables, name)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("list tables: %v", err)
+	}
+	if len(tables) > 0 {
+		t.Errorf("pug migrate on 26.5.1.882 left tables %q, want none", tables)
 	}
 }
