@@ -2,6 +2,7 @@ package nats
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -39,7 +40,7 @@ func (n *initializer) run(ctx context.Context) error {
 		slog.String("cluster", n.client.ClusterName()),
 		slog.Int("stream_replicas", n.client.GetConfig().StreamReplicas))
 
-	streamConfig, err := n.client.ReadStreamConfig()
+	streamConfig, removedStreams, err := n.client.ReadStreamConfig()
 	if err != nil {
 		return fmt.Errorf("failed to read stream configuration: %w", err)
 	}
@@ -51,6 +52,11 @@ func (n *initializer) run(ctx context.Context) error {
 
 	if err := checkReplicaSupport(n.client.GetConfig().StreamReplicas, n.client.ClusterName()); err != nil {
 		return err
+	}
+
+	// First: JetStream refuses a stream whose subjects an existing one still holds.
+	if err := n.deleteRemovedStreams(ctx, removedStreams); err != nil {
+		return fmt.Errorf("failed to delete removed streams: %w", err)
 	}
 
 	if err := n.createStreams(ctx, streamConfig); err != nil {
@@ -77,6 +83,34 @@ func checkReplicaSupport(replicas int, clusterName string) error {
 	if replicas > 1 && clusterName == "" {
 		return fmt.Errorf("NATS_STREAM_REPLICAS=%d, but the server reports no cluster name: replicas above 1 need a clustered JetStream, and a standalone server must stay at 1", replicas)
 	}
+	return nil
+}
+
+func (n *initializer) deleteRemovedStreams(ctx context.Context, names []string) error {
+	js := n.client.GetJetStream()
+
+	for _, name := range names {
+		stream, err := js.Stream(ctx, name)
+		if errors.Is(err, jetstream.ErrStreamNotFound) {
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("failed to look up stream %s: %w", name, err)
+		}
+
+		if msgs := stream.CachedInfo().State.Msgs; msgs > 0 {
+			slog.WarnContext(ctx, "Removed stream still holds messages, keeping it until a run finds it empty",
+				slog.String("name", name),
+				slog.Uint64("messages", msgs))
+			continue
+		}
+
+		if err := js.DeleteStream(ctx, name); err != nil {
+			return fmt.Errorf("failed to delete stream %s: %w", name, err)
+		}
+		slog.InfoContext(ctx, "Deleted removed stream", slog.String("name", name))
+	}
+
 	return nil
 }
 
