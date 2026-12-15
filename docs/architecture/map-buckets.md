@@ -312,10 +312,11 @@ in pug becomes a Go map, so nothing it serves depends on the order.
 
 Each step is an item on the pull request's checklist:
 
-1. Async erasure (a separate design) merged and deployed. Until then this pull
-   request stays a draft: today's erasure deletes synchronously under the
-   compliance worker's 5-minute timeout, and a delete on a bucketed part takes
-   about 2.5x as long.
+1. Async erasure (#291) merged. Until then this pull request stays a draft:
+   the compliance worker it replaces deletes synchronously under a 5-minute
+   timeout, and a delete on a bucketed part takes about 2.5x as long. Both ship
+   in one release, so erasure's pass is running before the runbook converts any
+   month.
 2. The test image and the dev compose file on 26.8, in their own pull
    request (#293), merged first, with the full test suite passing there.
 3. Every ClickHouse the release will run against upgraded to an accepted build,
