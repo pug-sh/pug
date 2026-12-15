@@ -209,11 +209,12 @@ func isCode(err error, code int32) bool {
 // (numeric-rollup.md, section 6), so servers read a complete table under the
 // rollup's name throughout and PUG_ROLLUP_30M_ENABLED stays on. It refuses,
 // changing nothing, unless the database can exchange tables, the rollup has a
-// finished build, the user may point its view at a new query (ALTER VIEW MODIFY
-// QUERY, which step 5 needs after the whole backfill), the disk has room for a
-// copy, and the table's columns are the code's. A rebuild that stops part way leaves readers a complete table; a rerun
-// never resumes it, but starts over. It takes the rollup's lock as Build does,
-// and checks it before each step. A rebuild in place is Build's.
+// finished build, the user may point its view at a new query (ALTER VIEW
+// MODIFY QUERY, which step 5 needs after the whole backfill), the disk has
+// room for a copy, and the table's columns are the code's. A rebuild that
+// stops part way leaves readers a complete table; a rerun never resumes it,
+// but starts over. It takes the rollup's lock as Build does, and checks it
+// before each step. A rebuild in place is Build's.
 func (r *Rollup) Rebuild(ctx context.Context, db *sql.DB, opts Options) error {
 	return r.run(ctx, db, "rebuild", func(c *sql.Conn, l *runLock) error {
 		return r.swap(ctx, c, opts.settings(c, l))
