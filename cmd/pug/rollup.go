@@ -33,7 +33,8 @@ func newRebuildRollupCmd() *cobra.Command {
 			"a database whose engine can't exchange tables, a rollup with no finished build, a\n" +
 			"user without the ALTER VIEW MODIFY QUERY grant on its view, a disk with less free\n" +
 			"space than twice the table, and a table whose columns aren't the code's. A rebuild\n" +
-			"stopped part way is started over by a rerun.\n\n" +
+			"stopped part way drops its copy and the copy's view on its way out, and is started\n" +
+			"over by a rerun.\n\n" +
 			"--truncate rebuilds in place instead, as the migrations build: it empties the table\n" +
 			"first, so turn PUG_ROLLUP_30M_ENABLED off on every server before passing it, and\n" +
 			"back on once it has finished. Over an empty events table, with no insert running,\n" +
@@ -52,6 +53,7 @@ func newRebuildRollupCmd() *cobra.Command {
 			name, _ := cmd.Flags().GetString("rollup")
 			truncate, _ := cmd.Flags().GetBool("truncate")
 			maxMemory, _ := cmd.Flags().GetUint64("max-memory-usage")
+			maxTime, _ := cmd.Flags().GetDuration("max-execution-time")
 			r, swap, err := rebuildTarget(name, truncate)
 			if err != nil {
 				return err
@@ -75,14 +77,15 @@ func newRebuildRollupCmd() *cobra.Command {
 			defer func() { _ = db.Close() }()
 
 			if swap {
-				return r.Rebuild(ctx, db, rollup30m.Options{MaxMemoryUsage: maxMemory})
+				return r.Rebuild(ctx, db, rollup30m.Options{MaxMemoryUsage: maxMemory, MaxExecutionTime: maxTime})
 			}
-			return r.Build(ctx, db, rollup30m.Options{MaxMemoryUsage: maxMemory})
+			return r.Build(ctx, db, rollup30m.Options{MaxMemoryUsage: maxMemory, MaxExecutionTime: maxTime})
 		},
 	}
 	cmd.Flags().String("rollup", "events", "which rollup to rebuild: events or numeric")
 	cmd.Flags().Bool("truncate", false, "rebuild in place, emptying the table first (turn PUG_ROLLUP_30M_ENABLED off on every server first)")
 	cmd.Flags().Uint64("max-memory-usage", rollup30m.DefaultMaxMemory, "max_memory_usage for each month's INSERT, in bytes")
+	cmd.Flags().Duration("max-execution-time", rollup30m.DefaultMaxExecutionTime, "time limit for each month's INSERT, such as 90m")
 	return cmd
 }
 

@@ -262,8 +262,16 @@ and an unfinished one is started over.
   so a month's backfill would be counted twice and an `EXCHANGE TABLES` undone.
   On one connection, the run stops at the break instead, and a restart of
   ClickHouse, which breaks it, stops a run that would have outlived it. Only
-  the release of the lock goes through the pool, since a broken connection
-  can't drop it. A run that fails only at that release says it finished.
+  the release of the lock, and a stopped rebuild's drop of its copy (section
+  6), go through the pool, since a broken connection can send neither, and
+  each reads the lock and drops on one new connection: through the pool
+  itself, a drop of the lock whose reply was lost would be sent again,
+  dropping a lock another run had taken since. A run that fails only at that
+  release says it finished. Each month's INSERT runs under a deadline of its
+  own, an hour unless `--max-execution-time` says otherwise: clickhouse-go
+  bounds a statement otherwise only by the connection's read timeout, 300
+  seconds by default, which it sets once as the statement starts and never
+  renews, so a longer month would break the connection on every run.
 
 ## 4. Size
 
@@ -480,10 +488,22 @@ case anyway: a retype wasn't tested, and one rule for every change of columns is
 simpler to hold.
 
 **Stopping partway.** A stop is the command killed, its connection lost, or a
-statement failing. A rerun never resumes a copy, so it never has to tell a
-finished copy from a half-built one: step 2 drops the build's view, then
-`<t>_next`, and the rerun starts over. A view's target name never changes, so
-that is right after a stop at any step:
+statement failing. A run that stops once step 3 has begun drops `<t>_next_mv`,
+then `<t>_next`, on its way out, before it drops its lock: the view would
+otherwise write every insert into `events` a second time until a rerun, into
+the copy or, after step 6, into the old table. It drops only while the lock
+still names it, since a run that lost the lock may hold another run's copy, and
+it checks the lock and drops on one new connection of the pool: the run's own
+may have broken, and a restart of ClickHouse between the check and the drops,
+which empties the lock for another run to take, breaks that connection too,
+where the pool would send a drop again on the next. Before step 6 the copy
+drops with `SYNC`, freeing its room for a rerun's step 1; after it, the old
+table drops without, since reads may still hold it. A run that lost its lock,
+or whose drops fail, logs the drops to run once no run is going. A rerun never
+resumes a copy, so it never has to tell a finished copy from a half-built one:
+step 2 drops what such a run, or one killed outright, left, the view first, and
+the rerun starts over. A view's target name never changes, so that is right
+after a stop at any step:
 
 | Stopped | Readers see | The rerun's step 2 drops |
 |---|---|---|
@@ -493,13 +513,13 @@ that is right after a stop at any step:
 
 After a stop between steps 5 and 6, the live table holds the old query's rows and
 the code's side by side until the rerun's swap lands, which matters only when the
-query changed. A stop after step 6 leaves the old table and its view taking
-writes beside the live one until a rerun drops them; the rerun then builds once
-more for nothing. MODIFY QUERY runs before EXCHANGE so that the step likeliest to
-fail, on its new grant, fails before readers see any change. A stopped run drops
-its lock on the way out, so the rerun can take it; a restart of ClickHouse
-leaves the lock empty, for the rerun to take over, and only a run killed
-outright leaves one that refuses the rerun (section 3).
+query changed. A run killed after step 6 leaves the old table and its view
+taking writes beside the live one until a rerun drops them; the rerun then
+builds once more for nothing. MODIFY QUERY runs before EXCHANGE so that the
+step likeliest to fail, on its new grant, fails before readers see any change.
+A stopped run drops its lock on the way out, so the rerun can take it; a
+restart of ClickHouse leaves the lock empty, for the rerun to take over, and
+only a run killed outright leaves one that refuses the rerun (section 3).
 
 The first build's marker is unchanged: section 3's build renames its view last,
 and a swap never renames `<t>_mv`, so the startup check's answer holds
@@ -611,8 +631,12 @@ MAX, where raw reads 0.
     the code's, including after a query change;
   - inserts into `events` running before, during and after the swap, sync and
     async, all reach the table once;
-  - a rebuild stopped after each step and run again leaves a correct table, and
-    inserts into `events` succeed at every stop;
+  - a rebuild stopped after each step, or failing in its backfill, leaves no
+    copy, view or lock, and run again leaves a correct table, and inserts into
+    `events` succeed at every stop;
+  - a month whose INSERT outlives the connection's read timeout runs once and
+    finishes, and one past `--max-execution-time` fails, naming the month, the
+    limit and the flag;
   - an Ordinary database (`allow_deprecated_database_ordinary`) is refused, and
     so are a first build still unfinished and a disk without room for a copy,
     each naming `--truncate`;
@@ -622,11 +646,14 @@ MAX, where raw reads 0.
   - a held lock refuses a rebuild, a build and the down migration's drop, and
     every stop releases it, a cancellation included;
   - an emptied lock is taken over, and a build or rebuild whose lock is taken
-    stops before its next change, leaving the lock to the run that took it;
+    stops before its next change, leaving the lock to the run that took it, and
+    a rebuild its copy too, logging the drops to run;
   - the down migration's drop leaves no view, copy or lock behind;
   - a run whose connection breaks, at its lock, a month, the exchange or a read
-    of the clock, sends nothing more but the lock's release, and a rerun builds
-    what a fresh build would.
+    of the clock, sends nothing more but the drops of a rebuild's copy and the
+    lock's release, and a rerun builds what a fresh build would;
+  - a release whose drop ran but whose reply was lost leaves the lock another
+    run took since.
 - **Pins.**
   - The view's per-value expression is the aggregations': a test compares the
     rendered SQL.
