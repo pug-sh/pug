@@ -158,8 +158,10 @@ The goose runner (`internal/app/migrate/clickhouse`) and `pug clickhouse
 rebuild-rollup` open ClickHouse through `database/sql`, so they run the check
 themselves. `pug migrate` checks before it applies anything, every time: once
 021 is applied nothing is pending, so a ClickHouse rolled back after it would
-otherwise meet no check. `pug migrate down` doesn't check, so 021's down stays
-a way back out.
+otherwise meet no check. A rollback doesn't check, so 021's down stays a way
+back out. `pug migrate` only goes up; the rollback is
+`pug clickhouse migrate --direction down --num N`, which undoes the newest N
+migrations, and without `--num` undoes them all.
 
 ### Version floor
 
@@ -452,11 +454,12 @@ database before the next backup runs, or the backup carries the copy.
   whole maps compared as in the migration test. On 26.5.1.882, with the version
   check stubbed out, it fails at the whole-maps read after the merge, and only
   there.
-- Where the refusals run, in CI: opening a connection refuses the test server
-  once its line's floor is raised above it
-  (`TestIntegrationConnectionRefusesBelowTheFloor`), and `pug migrate` refuses
-  before applying anything, on an empty database and on one with nothing
-  pending, when its check refuses (`TestIntegration_UpRefusesBeforeApplyingAnything`).
+- Where the refusals run, in CI:
+  `TestIntegrationConnectionRefusesBelowTheFloor` raises the test server's
+  line floor above it and checks that opening a connection refuses it, and
+  `TestIntegration_UpRefusesBeforeApplyingAnything` checks that `pug migrate`
+  refuses before applying anything, on an empty database and on one with
+  nothing pending, when its check refuses.
 - Both refusals against a real server below the floor (`TestOldServerRefused`):
   it starts 26.5.1.882 and checks that opening a connection fails and that `pug
   migrate` applies nothing. It starts a server of its own, so it runs only with
@@ -466,20 +469,21 @@ database before the next backup runs, or the backup carries the copy.
   and 26.5.7.64, 26.6.3.61 and 26.6.3.62, 26.7.4.57 and 26.7.4.58); 26.4.5.143
   fails; 26.8.1.2041, 26.10.1.1 and 27.1.1.1 pass, compared as numbers, not
   text; 26.5.1.882, 26.3.1.896 and 25.12.3.1 fail. A vendor suffix parses; an
-  empty or garbled string is unparseable. The error names the line's floor.
+  empty or garbled string, or a negative field, is unparseable. The error names
+  the line's floor.
 - The test harness replays `create_table_query`, so every test database
-  carries the settings. A test asserts it on one
-  (`TestReplayedEventsTableHasMapBuckets`).
+  carries the settings; `TestReplayedEventsTableHasMapBuckets` asserts it on
+  one.
 
 ## Decided in the build
 
 - The version check is `CheckVersion` in `internal/deps/clickhouse/version.go`,
-  which `createConnection`, `pug migrate`'s Up, migration 021 and
-  rebuild-rollup call. Its error reads, for
-  example, "ClickHouse 26.5.1.882 is too old for this release of pug: on the
-  26.5 line it needs 26.5.7.64 or later. Upgrade ClickHouse, 26.8 LTS
-  recommended, then run pug again". A server before 26.3 is told 26.3.18.32,
-  and a 26.4 server that no 26.4 release has the fixes.
+  which `createConnection`, the migration runner's `Up`, migration 021 and
+  rebuild-rollup call. Its error reads, for example, "ClickHouse 26.5.1.882 is
+  too old for this release of pug: on the 26.5 line it needs 26.5.7.64 or
+  later. Upgrade ClickHouse, 26.8 LTS recommended, then run pug again". A
+  server before 26.3 is told 26.3.18.32, and a 26.4 server that no 26.4
+  release has the fixes.
 - The forced-merge test lives in `internal/core/clickhouse` and reads through
   the events reader and the insights executor. Merges are held until its first
   reads are done, so those reads are over the parts as inserted, and each
