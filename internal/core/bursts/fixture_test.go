@@ -81,5 +81,5 @@ func newReader(t *testing.T) (reader, *testutil.TestClickHouse) {
 		t.Skip("requires ClickHouse")
 	}
 	ch := testutil.SetupClickHouse(t)
-	return reader{ch: ch.Conn}, ch
+	return reader{ch: ch.Conn, scanMaxMemory: defaultScanMaxMemory}, ch
 }

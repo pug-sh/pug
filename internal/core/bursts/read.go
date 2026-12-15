@@ -49,7 +49,10 @@ func webViews(from, to time.Time, more ...chq.Condition) []chq.Condition {
 
 // reader runs the burst pass's ClickHouse reads. It returns errors without
 // logging them; the pass logs each one once.
-type reader struct{ ch *chdb.Conn }
+type reader struct {
+	ch            *chdb.Conn
+	scanMaxMemory uint64 // max_memory_usage of the baselines scan, never 0
+}
 
 // candidate is a setup that brought at least MinVisitors visitors, new or
 // not, to a project.
@@ -198,7 +201,8 @@ type baselines struct {
 // in any half hour that overlaps none of its spans in skip, the bursts already
 // noted for it. The project's median is the upper median of its visitors per
 // half hour, counting a half hour with none as 0, and a visitor seen from
-// several setups in a half hour once.
+// several setups in a half hour once. The scan runs under r.scanMaxMemory, so a
+// project too big for it fails alone instead of taking the server's memory.
 func (r reader) baselines(ctx context.Context, projectID string, setups []candidate, skip map[string][]coreannotations.Span, from, to time.Time) (baselines, error) {
 	index := "0"
 	var indexArgs []any
@@ -225,6 +229,7 @@ func (r reader) baselines(ctx context.Context, projectID string, setups []candid
 		// setups twice. grouping(setup_index) is 1 on its rows.
 		GroupBy("GROUPING SETS ((setup_index, bucket), (bucket))").
 		WithStandardGrouping().
+		WithMaxMemoryUsage(r.scanMaxMemory).
 		Build()
 	if err != nil {
 		return baselines{}, fmt.Errorf("build the baselines query: %w", err)

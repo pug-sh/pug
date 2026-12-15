@@ -17,11 +17,21 @@ import (
 	"github.com/pug-sh/pug/internal/slogx"
 )
 
-// Config is the switch on burst notes. Off, a pass reads and judges as it would
-// on, and logs the notes it would write.
+// Config is the switch on burst notes, and the memory cap on each project's
+// baseline scan. Off, a pass reads and judges as it would on, and logs the
+// notes it would write.
 type Config struct {
 	Enabled bool `env:"PUG_BURST_NOTES_ENABLED,default=false"`
+	// ScanMaxMemoryUsage is the max_memory_usage, in bytes, of each project's
+	// baseline scan. 0 means defaultScanMaxMemory: envconfig decodes a set but
+	// empty variable to 0, and that must not lift the cap.
+	ScanMaxMemoryUsage uint64 `env:"PUG_BURST_SCAN_MAX_MEMORY_USAGE"`
 }
+
+// defaultScanMaxMemory is the scan's cap unless PUG_BURST_SCAN_MAX_MEMORY_USAGE
+// sets another: the budget the rollup backfill gives its INSERT. The doc's cost
+// section has what the scan took at each size measured.
+const defaultScanMaxMemory uint64 = 4 << 30
 
 const (
 	// window is how far back a pass looks for new visitors.
@@ -46,7 +56,11 @@ type Service struct {
 }
 
 func NewService(ch *chdb.Conn, notes *coreannotations.Service, cfg Config) *Service {
-	return &Service{read: reader{ch: ch}, notes: notes, cfg: cfg}
+	scanMaxMemory := cfg.ScanMaxMemoryUsage
+	if scanMaxMemory == 0 {
+		scanMaxMemory = defaultScanMaxMemory
+	}
+	return &Service{read: reader{ch: ch, scanMaxMemory: scanMaxMemory}, notes: notes, cfg: cfg}
 }
 
 // PassResult counts what a pass did. With the switch off, Noted and Extended

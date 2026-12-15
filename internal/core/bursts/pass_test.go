@@ -1,15 +1,18 @@
 package bursts
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/ClickHouse/clickhouse-go/v2"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rs/xid"
+	"github.com/sethvargo/go-envconfig"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
@@ -550,5 +553,79 @@ func TestUnknownProjectIsSkipped(t *testing.T) {
 	}
 	if got := f.rows(t); total != 1 || len(got) != 1 {
 		t.Errorf("%d annotations rows in all and %d in the project, want 1 and 1", total, len(got))
+	}
+}
+
+// memoryLimitExceeded is ClickHouse's MEMORY_LIMIT_EXCEEDED.
+const memoryLimitExceeded = 241
+
+// A set but empty PUG_BURST_SCAN_MAX_MEMORY_USAGE decodes to 0, and 0 keeps the
+// default cap: ClickHouse would read a max_memory_usage of 0 as no limit.
+func TestScanCapFromTheEnvironment(t *testing.T) {
+	for _, tc := range []struct {
+		value   string
+		want    uint64
+		wantErr bool
+	}{
+		{value: "", want: defaultScanMaxMemory},
+		{value: "0", want: defaultScanMaxMemory},
+		{value: "1073741824", want: 1 << 30},
+		{value: "-1", wantErr: true},
+	} {
+		var cfg Config
+		err := envconfig.ProcessWith(t.Context(), &envconfig.Config{
+			Target:   &cfg,
+			Lookuper: envconfig.MapLookuper(map[string]string{"PUG_BURST_SCAN_MAX_MEMORY_USAGE": tc.value}),
+		})
+		if (err != nil) != tc.wantErr {
+			t.Errorf("%q: error %v, want an error: %v", tc.value, err, tc.wantErr)
+			continue
+		}
+		if got := NewService(nil, nil, cfg).read.scanMaxMemory; err == nil && got != tc.want {
+			t.Errorf("%q: scan cap %d, want %d", tc.value, got, tc.want)
+		}
+	}
+}
+
+// A scan past its cap fails its project alone: the pass reports ClickHouse's
+// memory limit and goes on to the next project, whose live note reuses the
+// baselines stored on it.
+func TestScanPastItsCapFailsItsProjectAlone(t *testing.T) {
+	f := newPassFixture(t)
+	other := xid.New().String()
+	if _, err := f.pg.Exec(t.Context(),
+		"insert into projects (id, org_id, display_name) select $1, org_id, 'other' from projects where id = $2",
+		other, f.project); err != nil {
+		t.Fatal(err)
+	}
+	// A pass takes projects in id order, so the capped one goes first.
+	capped, extended := min(f.project, other), max(f.project, other)
+	f.insert(t, spread(extended, crowd("first", 180), setupA, passNow.Add(-10*time.Minute), 3*time.Minute)...)
+	if res := f.pass(t, passNow); res.Noted != 1 {
+		t.Fatalf("first pass = %+v, want Noted 1", res)
+	}
+	f.insert(t, spread(capped, crowd("capped", 180), setupA, passNow.Add(time.Minute), 3*time.Minute)...)
+
+	// ClickHouse counts a thread's allocations against a query's cap only once
+	// they pass max_untracked_memory, 4 MiB by default, which a scan this small
+	// never reaches; at 0 it counts each one.
+	ctx := clickhouse.Context(t.Context(), clickhouse.WithSettings(clickhouse.Settings{"max_untracked_memory": 0}))
+	svc := NewService(f.ch.Conn, f.notes, Config{Enabled: true, ScanMaxMemoryUsage: 1})
+	res, err := svc.Pass(ctx, passNow.Add(5*time.Minute))
+	// The maximum ClickHouse names is the cap the scan sent.
+	var ex *clickhouse.Exception
+	if !errors.As(err, &ex) || ex.Code != memoryLimitExceeded || !strings.Contains(ex.Message, "maximum: 1.00 B") ||
+		!strings.Contains(err.Error(), "read the baselines of project "+capped) {
+		t.Fatalf("pass error = %v, want MEMORY_LIMIT_EXCEEDED at 1 byte from the baselines of project %s", err, capped)
+	}
+	if res.Noted != 0 || res.Extended != 1 {
+		t.Errorf("pass = %+v, want Extended 1 and Noted 0", res)
+	}
+	var notes int
+	if err := f.pg.QueryRow(t.Context(), "select count(*) from annotations where project_id = $1", capped).Scan(&notes); err != nil {
+		t.Fatal(err)
+	}
+	if notes != 0 {
+		t.Errorf("%d notes on the capped project, want none", notes)
 	}
 }

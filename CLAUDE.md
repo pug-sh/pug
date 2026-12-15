@@ -145,7 +145,9 @@ make clickstack
 # before by at least 50, an excess that makes up at least half of the project's
 # jump over its median half hour, and writes it as a chart note, extended while the
 # burst lasts. PUG_BURST_NOTES_ENABLED off (the default) only logs what it would
-# note. Nothing else schedules it.
+# note. Each project's baseline scan runs under PUG_BURST_SCAN_MAX_MEMORY_USAGE (4 GiB
+# unless set): a scan past it fails its project alone, and the job exits non-zero.
+# Nothing else schedules it.
 ./bin/pug cron bursts
 
 # Rolling demo-traffic generator. Gated by PUG_DEMO_ENABLED everywhere: when off

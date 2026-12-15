@@ -229,8 +229,8 @@ Each pass takes six steps:
 
    All of one project's candidates in a pass share the scan, however many there are. The lookup
    costs a row the same for one setup as for two thousand, and each candidate adds about 27 bytes
-   to the query's text. ClickHouse's default `max_query_size` of 256 KiB would take some 9,700
-   candidates. A project with that many brings at least 485,000 visitors to a window, and step 3
+   to the query's text. ClickHouse's default `max_query_size` of 256 KiB would take some 9,600
+   candidates. A project with that many brings at least 480,000 visitors to a window, and step 3
    reads that window once for each candidate before any scan runs, so the pass timeout cuts the
    pass short first. Two of a project's candidates with the same hash would share the first one's
    rows and leave the other a peak of none, so the pass judges only the first and logs a warning:
@@ -243,11 +243,11 @@ Each pass takes six steps:
    day would be noted only once.
 
    A burst no pass notes within about an hour is lost. Its first whole half hour enters its own
-   setup's peak 60 to 90 minutes after it starts, and from then a steady burst no longer clears
-   the size rule. Every pass judges every candidate, so this takes a gap in the passes themselves:
-   the CronJob down or failing for an hour, or `PUG_BURST_NOTES_ENABLED` switched on while a burst
-   is under way. With the switch off nothing is written, so each pass judges a burst afresh and
-   logs it for about its first hour only.
+   setup's peak 60 to 90 minutes after it starts, and from then a steady burst no longer clears the
+   size rule. Every pass judges every candidate, so this takes a gap in the passes themselves: the
+   CronJob down or failing for an hour, a project's scan past its memory cap (see Cost), or
+   `PUG_BURST_NOTES_ENABLED` switched on while a burst is under way. With the switch off nothing is
+   written, so each pass judges a burst afresh and logs it for about its first hour only.
 5. **Rule.** The burst continues, or begins, only when both of these hold:
    - **Size:** its new visitors exceed the setup's busiest bucket by at least `MinVisitors`.
    - **Concentration:** that excess is at least half of the project's jump, which is the project's
@@ -300,10 +300,16 @@ Cost:
 
     Time grows in proportion to the data, and scanning 2,000 setups rather than 20 adds about a
     fifth. Memory doesn't: it stayed under 2 GiB to 2 million page views a day, then reached 5 to
-    5.5 GiB at 4 million. A project several times larger is unmeasured and could
-    need several times that, and the scan sets no memory limit of its own. The pass logs each
-    scan's duration, and the pass timeout bounds it. If many large projects make the pass slow,
-    the fix is to keep each project's baselines for a day.
+    5.5 GiB at 4 million, and a project several times larger is unmeasured. So each scan runs
+    under a `max_memory_usage` of `PUG_BURST_SCAN_MAX_MEMORY_USAGE`, 4 GiB unless set, the budget
+    the rollup backfill gives its INSERT: over twice what the scan took at 2 million page views a
+    day, and under what it took at 4 million. A scan past the cap fails its project alone.
+    ClickHouse stops it with `MEMORY_LIMIT_EXCEEDED`, the pass reports the failure, judges the
+    other projects and exits non-zero, and the project's new bursts go un-noted in every pass
+    until an operator raises the variable. Its live notes still extend, since an extension reuses
+    the baselines stored on the note. The pass logs each scan's duration, and the pass timeout
+    bounds it. If many large projects make the pass slow, the fix is to keep each project's
+    baselines for a day.
 
 Time: windows compare instants (`occur_time` against `now()`), so the server's time zone doesn't
 matter to them. Any bucketing names `'UTC'` explicitly, as in
@@ -341,11 +347,12 @@ It records errors where they're detected (`telemetry.RecordError`), by the conve
 
 ### Docs and config
 
-- `.env.example`: `PUG_BURST_NOTES_ENABLED`.
+- `.env.example`: `PUG_BURST_NOTES_ENABLED` and `PUG_BURST_SCAN_MAX_MEMORY_USAGE`.
 - `docs/architecture/project-deletion.md`: the table row.
 - The image: a `cron-bursts` row in the build matrix of `.github/workflows/release.yaml`, and a
   build line in the `Makefile`, beside `cron-purge`.
-- The deployment config, outside this repository: a CronJob every 5 minutes, with the switch.
+- The deployment config, outside this repository: a CronJob every 5 minutes, with the switch, and
+  the scan's cap when a project needs more than 4 GiB.
 - This document, kept current as it's built.
 
 ### Testing
