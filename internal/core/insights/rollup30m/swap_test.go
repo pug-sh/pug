@@ -255,8 +255,9 @@ func TestIntegration_RebuildKeepsInsertsFlowing(t *testing.T) {
 }
 
 // TestIntegration_RebuildStoppedAtEachStepStartsOver stops a rebuild after each
-// of its steps. Events still take inserts, the lock is gone, and a rerun builds
-// a table that matches a fresh build, leaving nothing behind.
+// of its steps. Events still take inserts, the copy, its view and the lock are
+// gone, and a rerun builds a table that matches a fresh build, leaving nothing
+// behind.
 func TestIntegration_RebuildStoppedAtEachStepStartsOver(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
@@ -279,8 +280,8 @@ func TestIntegration_RebuildStoppedAtEachStepStartsOver(t *testing.T) {
 				if err := r.Rebuild(ctx, db, noWait); !errors.Is(err, errStop) {
 					t.Fatalf("Rebuild = %v, want the stop", err)
 				}
-				if n := tablesNamed(ctx, t, db, r.Table()+"_build_lock"); n != 0 {
-					t.Error("a stopped rebuild left its lock")
+				if n := tablesNamed(ctx, t, db, r.Table()+"_next", r.Table()+"_next_mv", r.Table()+"_build_lock"); n != 0 {
+					t.Errorf("a stopped rebuild left %d of its copy, the copy's view and its lock", n)
 				}
 				if err := insertTypedErr(ctx, ch.Conn, "proj_swap",
 					typed{kind: "play", at: "2026-12-09T10:05:00Z", custom: props("dur", i64(5))}); err != nil {
@@ -296,6 +297,38 @@ func TestIntegration_RebuildStoppedAtEachStepStartsOver(t *testing.T) {
 				noLeftovers(ctx, t, db, r)
 			})
 		}
+	}
+}
+
+// TestIntegration_RebuildFailedInItsBackfillDropsItsCopy fails a rebuild in its
+// backfill, on a month over the memory cap: the copy's view would otherwise
+// write every insert into events into the copy until a rerun. The rebuild drops
+// the copy and its view, and its lock, and readers keep the live table.
+func TestIntegration_RebuildFailedInItsBackfillDropsItsCopy(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	for _, r := range swapRollups {
+		t.Run(r.Table(), func(t *testing.T) {
+			ch := testutil.SetupClickHouse(t)
+			ctx := context.Background()
+			db := open(t, ch)
+			seedMonths(ctx, t, ch.Conn)
+			writeStaleRow(ctx, t, db, r)
+			before := perKey(ctx, t, db, r, r.Table())
+
+			err := r.Rebuild(ctx, db, rollup30m.Options{MaxMemoryUsage: 1, Wait: noWait.Wait})
+			if err == nil || !strings.Contains(err.Error(), "--max-memory-usage") {
+				t.Fatalf("Rebuild under a 1-byte cap = %v, want the backfill's failure", err)
+			}
+			if n := tablesNamed(ctx, t, db, r.Table()+"_next", r.Table()+"_next_mv", r.Table()+"_build_lock"); n != 0 {
+				t.Errorf("the failed rebuild left %d of its copy, the copy's view and its lock", n)
+			}
+			if got := perKey(ctx, t, db, r, r.Table()); got != before {
+				t.Errorf("readers see a changed table:\n got %s\nwant %s", got, before)
+			}
+			mustBuilt(ctx, t, db, r, true)
+		})
 	}
 }
 

@@ -1,9 +1,12 @@
 package rollup30m_test
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"errors"
+	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
@@ -17,6 +20,16 @@ func holdLock(ctx context.Context, t *testing.T, db *sql.DB, r *rollup30m.Rollup
 	if err := takeLock(ctx, db, r, run); err != nil {
 		t.Fatalf("take the lock: %v", err)
 	}
+}
+
+// captureLogs sends slog's default logger to a buffer until the test ends.
+func captureLogs(t *testing.T) *bytes.Buffer {
+	t.Helper()
+	var buf bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	return &buf
 }
 
 // takeLock creates r's lock under run's id, dropping any lock first, as a run
@@ -71,7 +84,8 @@ func TestIntegration_EmptiedLockIsTakenOver(t *testing.T) {
 // of ClickHouse the first run outlived. Each stops at its next step, before it
 // writes again, with ErrLockLost, and leaves the lock to the run that took it:
 // the build before its backfill, and the rebuild before it touches the live
-// table.
+// table. The rebuild leaves that run its copy too, and logs the drops to run
+// once no run is going.
 func TestIntegration_ARunThatLosesItsLockStops(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
@@ -117,11 +131,20 @@ func TestIntegration_ARunThatLosesItsLockStops(t *testing.T) {
 					}
 					return nil
 				})
+				logs := captureLogs(t)
 				if err := r.Rebuild(ctx, db, noWait); !errors.Is(err, rollup30m.ErrLockLost) {
 					t.Fatalf("Rebuild = %v, want ErrLockLost", err)
 				}
 				if got := perKey(ctx, t, db, r, r.Table()); got != before {
 					t.Errorf("the live table changed:\n got %s\nwant %s", got, before)
+				}
+				if n := tablesNamed(ctx, t, db, r.Table()+"_next", r.Table()+"_next_mv"); n != 2 {
+					t.Errorf("%d of the copy and its view remain, want both: the run that took the lock may own them", n)
+				}
+				for _, drop := range []string{"DROP VIEW IF EXISTS " + r.Table() + "_next_mv", "DROP TABLE IF EXISTS " + r.Table() + "_next"} {
+					if !strings.Contains(logs.String(), drop) {
+						t.Errorf("the logs don't name %s:\n%s", drop, logs)
+					}
 				}
 				mustBuilt(ctx, t, db, r, true)
 				lockedByOther(t)
@@ -132,7 +155,8 @@ func TestIntegration_ARunThatLosesItsLockStops(t *testing.T) {
 
 // TestIntegration_CanceledRunDropsItsLock cancels a build in its wait and a
 // rebuild after its backfill, as a stop by signal does. Each returns the
-// cancellation and drops its lock on the way out, though its context is done.
+// cancellation and drops its lock on the way out, and the rebuild its copy and
+// the copy's view, though its context is done.
 func TestIntegration_CanceledRunDropsItsLock(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
@@ -179,6 +203,9 @@ func TestIntegration_CanceledRunDropsItsLock(t *testing.T) {
 					t.Fatalf("Rebuild = %v, want the cancellation", err)
 				}
 				unlocked(t)
+				if n := tablesNamed(bg, t, db, r.Table()+"_next", r.Table()+"_next_mv"); n != 0 {
+					t.Errorf("the canceled rebuild left %d of its copy and the copy's view", n)
+				}
 			})
 		})
 	}

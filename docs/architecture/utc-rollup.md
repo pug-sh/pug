@@ -255,7 +255,9 @@ also runs on demand:
 5. It renames the MV to `dashboard_event_rollup_30m_mv`. Only that name marks a
    finished build: the server's startup check (`RollupBuilt`) and migration
    019 (`rollup30m.Events.Built`) look for it alone, so a build cut off part way is
-   never taken for a finished one.
+   never taken for a finished one. Its MV, still under the temporary name, keeps
+   writing into the table until a rerun with `--truncate`, or migration 019's,
+   drops it.
 
 Migration 019 skips a rollup that is already built, such as one built before
 the deploy, and otherwise builds as `--truncate` does, clearing what an

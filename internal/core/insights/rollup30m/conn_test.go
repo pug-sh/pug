@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	sqldriver "database/sql/driver"
 	"errors"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -116,7 +117,8 @@ func (b *breakOnce) fault(query string) (bool, error) {
 // connection answers driver.ErrBadConn on another connection, and clickhouse-go
 // answers that when the reply is lost too: a month inserted twice, or an
 // EXCHANGE TABLES that swaps the old table back. A run stops at the break
-// instead, with only its lock's release after it, and a rerun finishes.
+// instead, with only its lock's release after it, and for a rebuild the drops
+// of its copy and the copy's view, and a rerun finishes.
 func TestIntegration_ARunStopsWhereItsConnectionBreaks(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
@@ -157,13 +159,16 @@ func TestIntegration_ARunStopsWhereItsConnectionBreaks(t *testing.T) {
 					if !errors.Is(err, sqldriver.ErrBadConn) {
 						t.Fatalf("the run = %v, want it stopped by the broken connection", err)
 					}
+					// A copy drops with SYNC before the exchange, when no reader holds it.
+					drops := []string{"DROP VIEW IF EXISTS " + r.Table() + "_next_mv",
+						"DROP TABLE IF EXISTS " + r.Table() + "_next", "DROP TABLE IF EXISTS " + r.Table() + "_next SYNC"}
 					for _, q := range c.at.after {
-						if !strings.Contains(q, r.Table()+"_build_lock") {
+						if !strings.Contains(q, r.Table()+"_build_lock") && !slices.Contains(drops, q) {
 							t.Errorf("the run went on after its connection broke: %s", q)
 						}
 					}
-					if n := tablesNamed(ctx, t, db, r.Table()+"_build_lock"); n != 0 {
-						t.Errorf("the run left its lock")
+					if n := tablesNamed(ctx, t, db, r.Table()+"_next", r.Table()+"_next_mv", r.Table()+"_build_lock"); n != 0 {
+						t.Errorf("the run left %d of a copy, the copy's view and its lock", n)
 					}
 					if c.live {
 						matchesFreshBuild(ctx, t, db, r)

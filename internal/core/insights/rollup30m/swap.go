@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/ClickHouse/clickhouse-go/v2"
+
+	"github.com/pug-sh/pug/internal/slogx"
 )
 
 // A rebuild refuses with one of these, or with ErrBuildRunning, before it
@@ -212,22 +214,32 @@ func isCode(err error, code int32) bool {
 // finished build, the user may point its view at a new query (ALTER VIEW
 // MODIFY QUERY, which step 5 needs after the whole backfill), the disk has
 // room for a copy, and the table's columns are the code's. A rebuild that
-// stops part way leaves readers a complete table; a rerun never resumes it,
-// but starts over. It takes the rollup's lock as Build does,
-// and checks it before each step. It refuses opts.Truncate before it reads
-// anything: a rebuild in place empties the table under its readers, and is
-// Build's.
+// stops part way leaves readers a complete table, and from step 3 on drops the
+// copy and its view on its way out, while the lock still names it
+// (dropLeftCopy); a rerun never resumes it, but starts over. It takes the
+// rollup's lock as Build does, and checks it before each step. It refuses
+// opts.Truncate before it reads anything: a rebuild in place empties the table
+// under its readers, and is Build's.
 func (r *Rollup) Rebuild(ctx context.Context, db *sql.DB, opts Options) error {
 	if opts.Truncate {
 		return fmt.Errorf("%s: a rebuild swaps a copy in and takes no truncate; Build with Truncate rebuilds in place", r.label)
 	}
 	return r.run(ctx, db, "rebuild", func(c *sql.Conn, l *runLock) error {
-		return r.swap(ctx, c, opts.settings(c, l))
+		return r.swap(ctx, c, l, opts.settings(c, l))
 	})
 }
 
-// swap is Rebuild once the lock is held: its seven steps, in order.
-func (r *Rollup) swap(ctx context.Context, db querier, s settings) error {
+const (
+	// copyStep is the swap's step that creates the copy and its view.
+	copyStep = 3
+	// exchangeStep is the swap's step that exchanges the copy in.
+	exchangeStep = 6
+)
+
+// swap is Rebuild once the lock l is held: its seven steps, in order. Once
+// step 3 has begun, a swap that fails drops the copy and its view on its way
+// out (dropLeftCopy).
+func (r *Rollup) swap(ctx context.Context, db querier, l *runLock, s settings) (err error) {
 	next := r.next()
 	var cutover time.Time
 	steps := []struct {
@@ -266,10 +278,20 @@ func (r *Rollup) swap(ctx context.Context, db querier, s settings) error {
 		// Reads that began before the swap may still hold the old table.
 		{"dropped the old table and its view", func() error { return dropCopy(ctx, db, next, false) }},
 	}
+	// begun is the last step this run began.
+	begun := 0
+	defer func() {
+		if err != nil && begun >= copyStep {
+			// Before the exchange no reader holds the copy, so it drops with
+			// SYNC, as step 2 drops one, freeing its room for the rerun's step 1.
+			r.dropLeftCopy(ctx, l, begun < exchangeStep)
+		}
+	}()
 	for i, step := range steps {
 		if err := s.held(ctx); err != nil {
 			return err
 		}
+		begun = i + 1
 		if err := step.run(); err != nil {
 			return err
 		}
@@ -279,6 +301,41 @@ func (r *Rollup) swap(ctx context.Context, db querier, s settings) error {
 		}
 	}
 	return nil
+}
+
+// dropLeftCopy drops the copy and its view that a swap leaves when it fails once
+// step 3 has begun. The view would otherwise write every insert into events a
+// second time until a rerun dropped it: into the copy, or once the exchange ran,
+// into the old table. It runs though ctx is done, and only while the lock still
+// names the run, since one that lost it may be dropping another run's copy. It
+// goes through the pool, since the run's own connection may have broken, but
+// checks the lock and drops on one new connection: a restart of ClickHouse
+// between the two, which empties the lock and lets another run take it, breaks
+// that connection too, where the pool would send a drop again on the next.
+// The table drops with SYNC if sync is set (dropCopy). It logs what it dropped,
+// or the drops to run once no run is going.
+func (r *Rollup) dropLeftCopy(ctx context.Context, l *runLock, sync bool) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), unlockTimeout)
+	defer cancel()
+	next := r.next()
+	err := func() error {
+		c, err := l.db.Conn(ctx)
+		if err != nil {
+			return fmt.Errorf("connect: %w", err)
+		}
+		defer func() { _ = c.Close() }()
+		if err := l.heldOn(ctx, c); err != nil {
+			return err
+		}
+		return dropCopy(ctx, c, next, sync)
+	}()
+	if err != nil {
+		slog.WarnContext(ctx, "left the copy of "+r.label+" and its view, which writes every insert into events into it; once no run is going, drop them, or rerun, which drops them first",
+			slog.String("drop", "DROP VIEW IF EXISTS "+next.view+"; DROP TABLE IF EXISTS "+next.table), slogx.Error(err))
+		return
+	}
+	slog.InfoContext(ctx, "dropped the copy of "+r.label+" and its view, which the stopped rebuild left",
+		slog.String("table", next.table), slog.String("view", next.view))
 }
 
 // dropCopy drops a rebuild's copy, its view first, so no view is left writing
