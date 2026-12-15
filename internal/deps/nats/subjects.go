@@ -10,9 +10,6 @@ const (
 	ProfileAliasSubject    = "profiles.alias"
 	ProfileUpsertSubject   = "profiles.upsert"
 
-	// Compliance subjects (GDPR/DPDP erasure, export, retention)
-	ComplianceEraseSubject = "compliance.erase"
-
 	// Campaign subjects
 	CampaignScheduledSubject = "campaigns.scheduled"
 
@@ -25,7 +22,7 @@ const (
 	// Misc subjects
 	MiscEmailJobsSubject = "misc.email.jobs"
 
-	// Dead letter queue subjects — mirror the ingest subject hierarchy.
+	// Dead letter queue subjects mirror the ingest subject hierarchy.
 	// Subscribe to "dlq.>" for all DLQ messages, or "dlq.profiles.>" for a domain.
 	DLQDevicesSubject          = "dlq.devices.ops"
 	DLQCampaignsSubject        = "dlq.campaigns.scheduled"
@@ -35,5 +32,4 @@ const (
 	DLQProfilesIdentifySubject = "dlq.profiles.identify"
 	DLQProfilesAliasSubject    = "dlq.profiles.alias"
 	DLQProfilesUpsertSubject   = "dlq.profiles.upsert"
-	DLQComplianceEraseSubject  = "dlq.compliance.erase"
 )

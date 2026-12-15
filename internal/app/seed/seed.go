@@ -112,10 +112,10 @@ func seedDemoData(ctx context.Context, count int64, batchSize int, clearDemoRows
 		// events and profiles are shared tables keyed by project_id, so scope the
 		// wipe to the demo project: a blanket TRUNCATE would delete every other
 		// project's data. ALTER ... DELETE WHERE project_id mirrors the Postgres
-		// ResetDemoProfiles below and the compliance worker's erasure path;
-		// mutations_sync = 1 blocks until the rows are physically gone so the
-		// re-backfill that follows can't race stale survivors (events carry fresh
-		// ids each run, so leftovers would double-count rather than dedup).
+		// ResetDemoProfiles below; mutations_sync = 1 blocks until the rows are
+		// physically gone so the re-backfill that follows can't race stale
+		// survivors (events carry fresh ids each run, so leftovers would
+		// double-count rather than dedup).
 		for _, table := range []string{"events", "profiles"} {
 			slog.InfoContext(ctx, "clearing clickhouse demo rows",
 				slog.String("table", table), slog.String("project_id", project.ID))

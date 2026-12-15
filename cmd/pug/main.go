@@ -11,6 +11,7 @@ import (
 	"syscall"
 
 	affiliatescron "github.com/pug-sh/pug/internal/app/cron/affiliates"
+	erasurecron "github.com/pug-sh/pug/internal/app/cron/erasure"
 	expiredtokenscron "github.com/pug-sh/pug/internal/app/cron/expiredtokens"
 	purgecron "github.com/pug-sh/pug/internal/app/cron/purge"
 	retentioncron "github.com/pug-sh/pug/internal/app/cron/retention"
@@ -20,7 +21,6 @@ import (
 	"github.com/pug-sh/pug/internal/app/migrate/postgres"
 	"github.com/pug-sh/pug/internal/app/seed"
 	"github.com/pug-sh/pug/internal/app/server"
-	"github.com/pug-sh/pug/internal/app/workers/compliance"
 	demoworker "github.com/pug-sh/pug/internal/app/workers/demo"
 	emailworker "github.com/pug-sh/pug/internal/app/workers/email"
 	eventsworker "github.com/pug-sh/pug/internal/app/workers/events"
@@ -179,12 +179,6 @@ var profileUpsertCmd = &cobra.Command{
 	Run:   run(upsert.Run),
 }
 
-var complianceCmd = &cobra.Command{
-	Use:   "compliance",
-	Short: "Start the compliance worker (GDPR/DPDP erasure)",
-	Run:   run(compliance.Run),
-}
-
 var eventsCmd = &cobra.Command{
 	Use:   "events",
 	Short: "Start the events worker",
@@ -220,6 +214,13 @@ var cronPurgeCmd = &cobra.Command{
 	Use:   "purge",
 	Short: "Run a pass erasing deleted projects",
 	Run:   run(purgecron.Run),
+}
+
+var cronErasureCmd = &cobra.Command{
+	Use:   "erasure",
+	Short: "Run a pass carrying out data erasure requests",
+	Args:  cobra.NoArgs,
+	Run:   run(erasurecron.Run),
 }
 
 var cronExpiredTokensCmd = &cobra.Command{
@@ -349,7 +350,6 @@ var devCmd = &cobra.Command{
 
 		fmt.Println(bold + "Workers:" + reset)
 		fmt.Println("  "+yellow+"Profiles:"+reset, "identify, alias, upsert")
-		fmt.Println("  "+yellow+"Compliance:"+reset, "erase")
 		fmt.Println("  "+yellow+"Events:"+reset, "events")
 		emailEnabled, emailStatus := emailDevStatus()
 		fmt.Println("  "+yellow+"Email:"+reset, emailStatus)
@@ -362,10 +362,12 @@ var devCmd = &cobra.Command{
 		fmt.Println()
 
 		// Listed but not started: all are CronJobs in deploys, so dev has to say so,
-		// or usage reads back as "never metered" and deleted projects keep their data.
+		// or usage reads back as "never metered", deleted projects keep their data
+		// and erasure requests stay pending.
 		fmt.Println(bold + "Jobs:" + reset)
 		fmt.Println("  "+yellow+"Usage metering:"+reset, "not scheduled; run", cyan+"pug cron usage"+reset, "for one pass")
 		fmt.Println("  "+yellow+"Project purge:"+reset, "not scheduled; run", cyan+"pug cron purge"+reset, "for one pass")
+		fmt.Println("  "+yellow+"Erasure:"+reset, "not scheduled; run", cyan+"pug cron erasure"+reset, "for one pass")
 		fmt.Println("  "+yellow+"Retention:"+reset, "not scheduled; run", cyan+"pug cron retention"+reset, "for one pass")
 		fmt.Println("  "+yellow+"Expired tokens:"+reset, "not scheduled; run", cyan+"pug cron expired-tokens"+reset, "for one pass")
 		fmt.Println()
@@ -384,7 +386,6 @@ var devCmd = &cobra.Command{
 		g.Go(func() error { return identify.Run(ctx) })
 		g.Go(func() error { return alias.Run(ctx) })
 		g.Go(func() error { return upsert.Run(ctx) })
-		g.Go(func() error { return compliance.Run(ctx) })
 		g.Go(func() error { return server.Run(ctx) })
 
 		if err := g.Wait(); err != nil {
@@ -455,10 +456,10 @@ func init() {
 	workerCmd.AddCommand(eventsCmd)
 	workerCmd.AddCommand(emailCmd)
 	workerCmd.AddCommand(demoWorkerCmd)
-	workerCmd.AddCommand(complianceCmd)
 
 	cronCmd.AddCommand(cronUsageCmd)
 	cronCmd.AddCommand(cronPurgeCmd)
+	cronCmd.AddCommand(cronErasureCmd)
 	cronCmd.AddCommand(cronRetentionCmd)
 	cronCmd.AddCommand(cronExpiredTokensCmd)
 	cronCmd.AddCommand(cronAffiliatesCmd)

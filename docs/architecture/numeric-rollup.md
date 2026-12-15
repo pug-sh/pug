@@ -571,7 +571,7 @@ kind:
 - Its `uniq_state` columns are sketches, so its tests compare finalized values
   per key (`uniqMerge(uniq_state)`, `sum(cnt)`), not stored bytes.
 
-Erasure doesn't touch it, since it has no per-person key (`profiles/erasure.go`),
+Erasure doesn't touch it, since it has no per-person key ([`erasure.md`](erasure.md)),
 and purge and retention catch what a backfill copied, as for this table
 (section 7). Migration 019 is unchanged: it builds only a rollup with no
 finished view.
@@ -598,7 +598,7 @@ MAX, where raw reads 0.
   exact, though, and erasure leaves them: `value_min` and `value_max` keep the
   extremes an erased person's events set, and a bucket holding one event keeps
   that event's value as its sum, minimum and maximum, under the property's name.
-  A rebuild drops them (section 6). `profiles/erasure.go`'s note names the
+  A rebuild drops them (section 6). [`erasure.md`](erasure.md) names the
   table.
 - `internal/lint`'s `tenantTables` names it, so every read must filter on
   `project_id`.

@@ -384,7 +384,7 @@ All in `internal/core/insights`:
   dropped.
 - **Erasure.** Nothing. As with the daily table, the key has no person:
   `uniq_state` holds hashed distinct ids inside an aggregate state, and there is
-  no row to delete for one person. `profiles/erasure.go`'s note names the new
+  no row to delete for one person. [`erasure.md`](erasure.md) names the new
   table.
 
 ## 7. Tests

@@ -2,24 +2,26 @@ package profiles_test
 
 import (
 	"context"
+	"slices"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/pug-sh/pug/internal/cookieless"
+	"github.com/pug-sh/pug/internal/core/erasure/erasuretest"
 	"github.com/pug-sh/pug/internal/core/profiles"
-	natsdeps "github.com/pug-sh/pug/internal/deps/nats"
 	"github.com/pug-sh/pug/internal/deps/postgres"
 	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
 	"github.com/pug-sh/pug/internal/testutil"
 	"github.com/rs/xid"
 )
 
-// TestErasure_FullEraseReachesEventsAndRollups is the §4.1 acceptance test: a
+// TestErasure_FullEraseReachesEventsAndRollups is the section 4.1 acceptance test: a
 // data subject's events (across every distinct_id), the per-person ClickHouse
 // rollups, the profile (PG + CH), aliases, and devices are all gone after
 // erasure, while a control subject and the anonymous dashboard_event_rollup_daily
-// aggregate are untouched. It also re-runs the worker to pin idempotency.
+// aggregate are untouched. It also runs the pass again to pin idempotency.
 func TestErasure_FullEraseReachesEventsAndRollups(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test")
@@ -28,14 +30,6 @@ func TestErasure_FullEraseReachesEventsAndRollups(t *testing.T) {
 	ctx := context.Background()
 	pg := testutil.SetupPostgres(t)
 	ch := testutil.SetupClickHouse(t)
-	tn := testutil.SetupNATS(t)
-	t.Setenv("NATS_URL", tn.URL)
-
-	natsClient, err := natsdeps.New(ctx)
-	if err != nil {
-		t.Fatalf("create nats client: %v", err)
-	}
-	defer natsClient.Close()
 
 	projectID := seedProject(t, ctx, pg)
 	write := dbwrite.New(pg.PgW)
@@ -107,7 +101,7 @@ func TestErasure_FullEraseReachesEventsAndRollups(t *testing.T) {
 		t.Fatal("distinct_id_activity_states empty after seeding; MV did not populate")
 	}
 
-	svc := profiles.NewService(pg.PgW, ch.Conn, natsClient)
+	svc := profiles.NewService(pg.PgW, ch.Conn)
 
 	requestID, status, err := svc.RequestErasureByExternalID(ctx, projectID, externalID, "")
 	if err != nil {
@@ -116,8 +110,8 @@ func TestErasure_FullEraseReachesEventsAndRollups(t *testing.T) {
 	if status != profiles.ComplianceStatusPending {
 		t.Errorf("status = %q, want pending", status)
 	}
-	if err := svc.ExecuteErasure(ctx, projectID, requestID); err != nil {
-		t.Fatalf("ExecuteErasure: %v", err)
+	if got := erasuretest.Settle(t, pg.PgW, ch.Conn, projectID, requestID); got != "completed" {
+		t.Fatalf("erasure ended %s, want completed", got)
 	}
 
 	// Events: the subject's are gone across all distinct_ids; the control survives.
@@ -180,9 +174,9 @@ func TestErasure_FullEraseReachesEventsAndRollups(t *testing.T) {
 		t.Error("completed_at is NULL, want set")
 	}
 
-	// Idempotency: re-running the worker is a clean no-op.
-	if err := svc.ExecuteErasure(ctx, projectID, requestID); err != nil {
-		t.Fatalf("second ExecuteErasure (idempotency): %v", err)
+	// Idempotency: another pass over the completed request is a clean no-op.
+	if got := erasuretest.Settle(t, pg.PgW, ch.Conn, projectID, requestID); got != "completed" {
+		t.Fatalf("second settle (idempotency) ended %s, want completed", got)
 	}
 	if got := chCount(t, ctx, ch,
 		"SELECT count() FROM events WHERE project_id = ? AND distinct_id IN (?, ?, ?)",
@@ -201,14 +195,6 @@ func TestErasure_ByExternalIDWithNoProfile(t *testing.T) {
 	ctx := context.Background()
 	pg := testutil.SetupPostgres(t)
 	ch := testutil.SetupClickHouse(t)
-	tn := testutil.SetupNATS(t)
-	t.Setenv("NATS_URL", tn.URL)
-
-	natsClient, err := natsdeps.New(ctx)
-	if err != nil {
-		t.Fatalf("create nats client: %v", err)
-	}
-	defer natsClient.Close()
 
 	projectID := seedProject(t, ctx, pg)
 	now := time.Now().UTC().Truncate(time.Second)
@@ -221,13 +207,13 @@ func TestErasure_ByExternalIDWithNoProfile(t *testing.T) {
 			map[string]string{}, map[string]string{}, now)
 	}
 
-	svc := profiles.NewService(pg.PgW, ch.Conn, natsClient)
+	svc := profiles.NewService(pg.PgW, ch.Conn)
 	requestID, _, err := svc.RequestErasureByExternalID(ctx, projectID, ghostID, "")
 	if err != nil {
 		t.Fatalf("RequestErasureByExternalID: %v", err)
 	}
-	if err := svc.ExecuteErasure(ctx, projectID, requestID); err != nil {
-		t.Fatalf("ExecuteErasure: %v", err)
+	if got := erasuretest.Settle(t, pg.PgW, ch.Conn, projectID, requestID); got != "completed" {
+		t.Fatalf("erasure ended %s, want completed", got)
 	}
 
 	if got := chCount(t, ctx, ch, "SELECT count() FROM events WHERE project_id = ? AND distinct_id = ?", projectID, ghostID); got != 0 {
@@ -260,14 +246,6 @@ func TestErasure_ByID_FullErase(t *testing.T) {
 	ctx := context.Background()
 	pg := testutil.SetupPostgres(t)
 	ch := testutil.SetupClickHouse(t)
-	tn := testutil.SetupNATS(t)
-	t.Setenv("NATS_URL", tn.URL)
-
-	natsClient, err := natsdeps.New(ctx)
-	if err != nil {
-		t.Fatalf("create nats client: %v", err)
-	}
-	defer natsClient.Close()
 
 	projectID := seedProject(t, ctx, pg)
 	write := dbwrite.New(pg.PgW)
@@ -307,7 +285,7 @@ func TestErasure_ByID_FullErase(t *testing.T) {
 		}
 	}
 
-	svc := profiles.NewService(pg.PgW, ch.Conn, natsClient)
+	svc := profiles.NewService(pg.PgW, ch.Conn)
 	requestID, status, err := svc.RequestErasureByID(ctx, projectID, profileID, "")
 	if err != nil {
 		t.Fatalf("RequestErasureByID: %v", err)
@@ -315,8 +293,8 @@ func TestErasure_ByID_FullErase(t *testing.T) {
 	if status != profiles.ComplianceStatusPending {
 		t.Errorf("status = %q, want pending", status)
 	}
-	if err := svc.ExecuteErasure(ctx, projectID, requestID); err != nil {
-		t.Fatalf("ExecuteErasure: %v", err)
+	if got := erasuretest.Settle(t, pg.PgW, ch.Conn, projectID, requestID); got != "completed" {
+		t.Fatalf("erasure ended %s, want completed", got)
 	}
 
 	if got := chCount(t, ctx, ch,
@@ -360,14 +338,6 @@ func TestErasure_CrossProjectIsolation(t *testing.T) {
 	ctx := context.Background()
 	pg := testutil.SetupPostgres(t)
 	ch := testutil.SetupClickHouse(t)
-	tn := testutil.SetupNATS(t)
-	t.Setenv("NATS_URL", tn.URL)
-
-	natsClient, err := natsdeps.New(ctx)
-	if err != nil {
-		t.Fatalf("create nats client: %v", err)
-	}
-	defer natsClient.Close()
 
 	projectA := seedProject(t, ctx, pg)
 	projectB := seedProject(t, ctx, pg)
@@ -402,13 +372,13 @@ func TestErasure_CrossProjectIsolation(t *testing.T) {
 		t.Fatal("project B activity state empty after seeding; MV did not populate")
 	}
 
-	svc := profiles.NewService(pg.PgW, ch.Conn, natsClient)
+	svc := profiles.NewService(pg.PgW, ch.Conn)
 	requestID, _, err := svc.RequestErasureByExternalID(ctx, projectA, sharedExtID, "")
 	if err != nil {
 		t.Fatalf("RequestErasureByExternalID: %v", err)
 	}
-	if err := svc.ExecuteErasure(ctx, projectA, requestID); err != nil {
-		t.Fatalf("ExecuteErasure: %v", err)
+	if got := erasuretest.Settle(t, pg.PgW, ch.Conn, projectA, requestID); got != "completed" {
+		t.Fatalf("erasure ended %s, want completed", got)
 	}
 
 	// Project A is erased.
@@ -433,9 +403,9 @@ func TestErasure_CrossProjectIsolation(t *testing.T) {
 }
 
 // TestErasure_RetryReopensInsteadOfDuplicating pins the idempotency contract: a
-// repeated erasure request for the same subject re-drives the existing ledger row
+// repeated erasure request for the same subject returns the existing ledger row
 // rather than inserting a duplicate, and a previously-failed request is revived
-// (status back to pending, error cleared) so it can be re-driven to completion.
+// (status back to pending, error cleared) so the next pass carries it to completion.
 func TestErasure_RetryReopensInsteadOfDuplicating(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test")
@@ -444,14 +414,6 @@ func TestErasure_RetryReopensInsteadOfDuplicating(t *testing.T) {
 	ctx := context.Background()
 	pg := testutil.SetupPostgres(t)
 	ch := testutil.SetupClickHouse(t)
-	tn := testutil.SetupNATS(t)
-	t.Setenv("NATS_URL", tn.URL)
-
-	natsClient, err := natsdeps.New(ctx)
-	if err != nil {
-		t.Fatalf("create nats client: %v", err)
-	}
-	defer natsClient.Close()
 
 	projectID := seedProject(t, ctx, pg)
 	now := time.Now().UTC().Truncate(time.Second)
@@ -462,7 +424,7 @@ func TestErasure_RetryReopensInsteadOfDuplicating(t *testing.T) {
 			map[string]string{}, map[string]string{}, now)
 	}
 
-	svc := profiles.NewService(pg.PgW, ch.Conn, natsClient)
+	svc := profiles.NewService(pg.PgW, ch.Conn)
 
 	req1, _, err := svc.RequestErasureByExternalID(ctx, projectID, extID, "")
 	if err != nil {
@@ -509,11 +471,155 @@ func TestErasure_RetryReopensInsteadOfDuplicating(t *testing.T) {
 	}
 
 	// The revived request still drives a real erasure to completion.
-	if err := svc.ExecuteErasure(ctx, projectID, req1); err != nil {
-		t.Fatalf("ExecuteErasure after revive: %v", err)
+	if got := erasuretest.Settle(t, pg.PgW, ch.Conn, projectID, req1); got != "completed" {
+		t.Fatalf("revived erasure ended %s, want completed", got)
 	}
 	if got := chCount(t, ctx, ch, "SELECT count() FROM events WHERE project_id = ? AND distinct_id = ?", projectID, extID); got != 0 {
 		t.Errorf("events remain after revived erasure: %d", got)
+	}
+}
+
+// TestErasure_ReopenClearsTheBatch pins what reopening a failed request resets: it
+// goes back to pending out of its batch, with the tables it was done
+// on forgotten, so the next pass queues every one of its deletes again. Its frozen
+// identifiers stay.
+func TestErasure_ReopenClearsTheBatch(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+
+	ctx := context.Background()
+	pg := testutil.SetupPostgres(t)
+	projectID := seedProject(t, ctx, pg)
+	const extID = "reopen@example.com"
+	requestID, batchID := xid.New().String(), xid.New().String()
+	for _, q := range []struct {
+		sql  string
+		args []any
+	}{
+		{"insert into erasure_batches (id) values ($1)", []any{batchID}},
+		{`insert into compliance_requests (id, project_id, kind, external_id, status, error, distinct_ids,
+			batch_id, first_statement, statement_count, done_tables)
+			values ($1, $2, 'erase', $3::text, 'failed', 'boom', array[$3::text], $4, 3, 2, array['events'])`,
+			[]any{requestID, projectID, extID, batchID}},
+	} {
+		if _, err := pg.PgW.Exec(ctx, q.sql, q.args...); err != nil {
+			t.Fatalf("%s: %v", q.sql, err)
+		}
+	}
+
+	got, status, err := profiles.NewService(pg.PgW, nil).RequestErasureByExternalID(ctx, projectID, extID, "")
+	if err != nil {
+		t.Fatalf("RequestErasureByExternalID: %v", err)
+	}
+	if got != requestID || status != profiles.ComplianceStatusPending {
+		t.Fatalf("request %s %s, want %s reopened to pending", got, status, requestID)
+	}
+
+	var (
+		rowStatus   string
+		cleared     [4]bool
+		distinctIDs []string
+	)
+	if err := pg.PgW.QueryRow(ctx, `select status, batch_id is null, first_statement is null,
+		statement_count is null, cardinality(done_tables) = 0, distinct_ids
+		from compliance_requests where id = $1`, requestID).Scan(
+		&rowStatus, &cleared[0], &cleared[1], &cleared[2], &cleared[3], &distinctIDs); err != nil {
+		t.Fatalf("read the request: %v", err)
+	}
+	if rowStatus != "pending" {
+		t.Errorf("status = %q, want pending", rowStatus)
+	}
+	for i, column := range []string{"batch_id", "first_statement", "statement_count", "done_tables"} {
+		if !cleared[i] {
+			t.Errorf("%s not cleared by the reopen", column)
+		}
+	}
+	if !slices.Equal(distinctIDs, []string{extID}) {
+		t.Errorf("distinct_ids = %v, want the frozen %v kept", distinctIDs, []string{extID})
+	}
+}
+
+// TestErasure_StaleRetryLeavesABatchedRequest pins a retry that read its request
+// failed just before another retry revived it and a pass put it in a batch. The
+// retry's reopen must leave the request in its batch, and report it as it now is.
+func TestErasure_StaleRetryLeavesABatchedRequest(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+
+	ctx := context.Background()
+	pg := testutil.SetupPostgres(t)
+	projectID := seedProject(t, ctx, pg)
+	const extID = "stale@example.com"
+	requestID, batchID := xid.New().String(), xid.New().String()
+	if _, err := pg.PgW.Exec(ctx, "insert into erasure_batches (id) values ($1)", batchID); err != nil {
+		t.Fatalf("insert the batch: %v", err)
+	}
+	if _, err := pg.PgW.Exec(ctx, `insert into compliance_requests (id, project_id, kind, external_id, status, error, distinct_ids)
+		values ($1, $2, 'erase', $3::text, 'failed', 'boom', array[$3::text])`, requestID, projectID, extID); err != nil {
+		t.Fatalf("insert the request: %v", err)
+	}
+
+	// The other side holds the row while the retry reads it failed, and batches the
+	// request before the retry's update can run.
+	var wg sync.WaitGroup
+	defer wg.Wait()
+	other, err := pg.PgW.Begin(ctx)
+	if err != nil {
+		t.Fatalf("begin: %v", err)
+	}
+	defer func() { _ = other.Rollback(ctx) }()
+	if _, err := other.Exec(ctx, "select 1 from compliance_requests where id = $1 for update", requestID); err != nil {
+		t.Fatalf("lock the request: %v", err)
+	}
+	var (
+		gotID     string
+		gotStatus profiles.ComplianceStatus
+		gotErr    error
+	)
+	returned := make(chan struct{})
+	wg.Go(func() {
+		defer close(returned)
+		gotID, gotStatus, gotErr = profiles.NewService(pg.PgW, nil).RequestErasureByExternalID(ctx, projectID, extID, "")
+	})
+	for waiting := 0; waiting == 0; time.Sleep(10 * time.Millisecond) {
+		select {
+		case <-returned:
+			t.Fatalf("the retry returned before it waited on the row: %v", gotErr)
+		default:
+		}
+		if err := pg.PgW.QueryRow(ctx, `select count(*) from pg_stat_activity
+			where datname = current_database() and wait_event_type = 'Lock'`).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := other.Exec(ctx, `update compliance_requests set status = 'processing', error = null,
+		batch_id = $2, first_statement = 0, statement_count = 1 where id = $1`, requestID, batchID); err != nil {
+		t.Fatalf("batch the request: %v", err)
+	}
+	if err := other.Commit(ctx); err != nil {
+		t.Fatalf("commit: %v", err)
+	}
+	select {
+	case <-returned:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the retry never returned after the other side committed")
+	}
+
+	if gotErr != nil {
+		t.Fatalf("RequestErasureByExternalID: %v", gotErr)
+	}
+	if gotID != requestID || gotStatus != profiles.ComplianceStatusProcessing {
+		t.Errorf("request %s %s, want %s processing", gotID, gotStatus, requestID)
+	}
+	var status, batch string
+	if err := pg.PgW.QueryRow(ctx, "select status, coalesce(batch_id, '') from compliance_requests where id = $1",
+		requestID).Scan(&status, &batch); err != nil {
+		t.Fatalf("read the request: %v", err)
+	}
+	if status != "processing" || batch != batchID {
+		t.Errorf("status %q in batch %q, want processing in %q", status, batch, batchID)
 	}
 }
 
@@ -574,14 +680,6 @@ func TestErasure_ByID_CookielessIsErasable(t *testing.T) {
 	ctx := context.Background()
 	pg := testutil.SetupPostgres(t)
 	ch := testutil.SetupClickHouse(t)
-	tn := testutil.SetupNATS(t)
-	t.Setenv("NATS_URL", tn.URL)
-
-	natsClient, err := natsdeps.New(ctx)
-	if err != nil {
-		t.Fatalf("create nats client: %v", err)
-	}
-	defer natsClient.Close()
 
 	projectID := seedProject(t, ctx, pg)
 	now := time.Now().UTC().Truncate(time.Second)
@@ -609,7 +707,7 @@ func TestErasure_ByID_CookielessIsErasable(t *testing.T) {
 		t.Fatalf("control activity rows = %d, want 1", got)
 	}
 
-	svc := profiles.NewService(pg.PgW, ch.Conn, natsClient)
+	svc := profiles.NewService(pg.PgW, ch.Conn)
 
 	requestID, status, err := svc.RequestErasureByID(ctx, projectID, cookielessID, "")
 	if err != nil {
@@ -623,8 +721,8 @@ func TestErasure_ByID_CookielessIsErasable(t *testing.T) {
 		t.Errorf("ledger rows = %d, want 1", got)
 	}
 
-	if err := svc.ExecuteErasure(ctx, projectID, requestID); err != nil {
-		t.Fatalf("ExecuteErasure: %v", err)
+	if got := erasuretest.Settle(t, pg.PgW, ch.Conn, projectID, requestID); got != "completed" {
+		t.Fatalf("erasure ended %s, want completed", got)
 	}
 	if got := chCount(t, ctx, ch,
 		"SELECT count() FROM events WHERE project_id = ? AND distinct_id = ?",
@@ -657,14 +755,6 @@ func TestErasure_ByID_BotTaggedIsErasable(t *testing.T) {
 	ctx := context.Background()
 	pg := testutil.SetupPostgres(t)
 	ch := testutil.SetupClickHouse(t)
-	tn := testutil.SetupNATS(t)
-	t.Setenv("NATS_URL", tn.URL)
-
-	natsClient, err := natsdeps.New(ctx)
-	if err != nil {
-		t.Fatalf("create nats client: %v", err)
-	}
-	defer natsClient.Close()
 
 	projectID := seedProject(t, ctx, pg)
 	now := time.Now().UTC().Truncate(time.Second)
@@ -682,7 +772,7 @@ func TestErasure_ByID_BotTaggedIsErasable(t *testing.T) {
 		t.Fatalf("bot activity rows = %d, want 1 (migration 013 splits by bot)", got)
 	}
 
-	svc := profiles.NewService(pg.PgW, ch.Conn, natsClient)
+	svc := profiles.NewService(pg.PgW, ch.Conn)
 
 	requestID, status, err := svc.RequestErasureByID(ctx, projectID, botID, "")
 	if err != nil {
@@ -692,8 +782,8 @@ func TestErasure_ByID_BotTaggedIsErasable(t *testing.T) {
 		t.Errorf("status = %q, want pending", status)
 	}
 
-	if err := svc.ExecuteErasure(ctx, projectID, requestID); err != nil {
-		t.Fatalf("ExecuteErasure: %v", err)
+	if got := erasuretest.Settle(t, pg.PgW, ch.Conn, projectID, requestID); got != "completed" {
+		t.Fatalf("erasure ended %s, want completed", got)
 	}
 	if got := chCount(t, ctx, ch,
 		"SELECT count() FROM events WHERE project_id = ? AND distinct_id = ?",

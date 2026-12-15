@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	chgo "github.com/ClickHouse/clickhouse-go/v2"
 	"github.com/ClickHouse/clickhouse-go/v2/lib/chcol"
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/proto"
@@ -19,18 +20,21 @@ import (
 )
 
 // TestIntegrationCopiedKeysNumericFilters pins numeric filters on the copied
-// keys to the numbers their maps store. A copied column holds text, and
-// ClickHouse's default float parser can read a number's text back as another
-// Float64: 1.7091 as 1.7090999999999998, which fails >= 1.7091, and 5e-324,
-// the smallest subnormal, as 0, which fails > 0. 1e-323 is a control that
-// stays positive either way. Each event holds one number under every copied
-// key, and its distinct id names that number.
+// keys to the numbers their maps store. A copied column holds text, and with
+// precise_float_parsing off, ClickHouse's default before 26.7, a number's text
+// can read back as another Float64: 1.7091 as 1.7090999999999998, which fails
+// >= 1.7091, and 5e-324, the smallest subnormal, as 0, which fails > 0.
+// 1e-323 is a control that stays positive either way. From 26.7 the default
+// reads text exactly, so the test turns the setting off on every query it
+// runs, or a filter reading the column would pass here, and checks first that
+// the text read still goes wrong. Each event holds one number under every
+// copied key, and its distinct id names that number.
 func TestIntegrationCopiedKeysNumericFilters(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
 	}
 	ch := testutil.SetupClickHouse(t)
-	ctx := context.Background()
+	ctx := chgo.Context(context.Background(), chgo.WithSettings(chgo.Settings{"precise_float_parsing": 0}))
 	const projectID = "proj_copied_numeric"
 
 	batch, err := ch.Conn.PrepareBatch(ctx, clickhouse.EventsInsertStmt)
@@ -57,6 +61,48 @@ func TestIntegrationCopiedKeysNumericFilters(t *testing.T) {
 	}
 	if err := batch.Send(); err != nil {
 		t.Fatalf("send: %v", err)
+	}
+
+	// The test catches a filter reading a copied column only while that read
+	// goes wrong. It stops going wrong if the setting no longer reaches the
+	// server, as when something wraps ctx in WithSettings again (clickhouse-go
+	// replaces the whole map), or on a server that reads text exactly even with
+	// it off. Either would let such a filter pass, so the test stops first.
+	for key, column := range clickhouse.CopiedPropertyColumns {
+		rows, err := ch.Conn.Query(ctx,
+			"SELECT distinct_id, toFloat64OrNull("+column+") FROM events WHERE project_id = ?", projectID)
+		if err != nil {
+			t.Fatalf("read %s as Float64: %v", column, err)
+		}
+		read := map[string]*float64{}
+		for rows.Next() {
+			var id string
+			var v *float64
+			if err := rows.Scan(&id, &v); err != nil {
+				t.Fatalf("scan: %v", err)
+			}
+			read[id] = v
+		}
+		if err := rows.Err(); err != nil {
+			t.Fatalf("rows: %v", err)
+		}
+		_ = rows.Close()
+		for id, misread := range map[string]struct {
+			wrong func(float64) bool
+			like  string
+		}{
+			"1.7091": {func(v float64) bool { return v != 1.7091 }, "1.7090999999999998"},
+			"5e-324": {func(v float64) bool { return v == 0 }, "0"},
+		} {
+			if v := read[id]; v == nil || !misread.wrong(*v) {
+				got := "NULL"
+				if v != nil {
+					got = strconv.FormatFloat(*v, 'g', -1, 64)
+				}
+				t.Fatalf("%s (%s) read the %s event's text back as %s, want a misread like %s: the text read this test guards against no longer goes wrong, so a filter reading the column would pass",
+					column, key, id, got, misread.like)
+			}
+		}
 	}
 
 	for key := range clickhouse.CopiedPropertyColumns {
