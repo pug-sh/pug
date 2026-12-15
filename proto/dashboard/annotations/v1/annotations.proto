@@ -100,8 +100,8 @@ export message ListRequest {
     gte: 0
     lte: 500
   }];
-  // The previous response's next_page_token:
-  // <start_time unix microseconds>_<id>.
+  // Opaque: the previous response's next_page_token, sent with the same
+  // start_time and end_time.
   string page_token = 4 [(buf.validate.field).string.pattern = "^$|^[0-9]{1,18}_[0-9a-v]{20}$"];
 }
 

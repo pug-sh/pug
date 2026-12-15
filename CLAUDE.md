@@ -141,10 +141,11 @@ make clickstack
 # One burst-notes pass, then exits (docs/architecture/annotations.md). Deployed as a
 # k8s CronJob every 5 minutes (image `cron-bursts`, cmd/cron/bursts), under its own
 # advisory lock and a 3m timeout. It reads the last 30 minutes of web page views,
-# finds a browser setup whose new visitors far exceed its busiest half hour of the
-# week before and carry most of the project's jump, and writes it as a chart note,
-# extended while the burst lasts. PUG_BURST_NOTES_ENABLED off (the default) only
-# logs what it would note. Nothing else schedules it.
+# finds a browser setup whose new visitors exceed its busiest half hour of the week
+# before by at least 50, an excess that makes up at least half of the project's
+# jump over its median half hour, and writes it as a chart note, extended while the
+# burst lasts. PUG_BURST_NOTES_ENABLED off (the default) only logs what it would
+# note. Nothing else schedules it.
 ./bin/pug cron bursts
 
 # Rolling demo-traffic generator. Gated by PUG_DEMO_ENABLED everywhere: when off

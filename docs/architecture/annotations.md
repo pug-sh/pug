@@ -220,21 +220,23 @@ Each pass takes six steps:
    candidate setup each row comes from, and by half hour alone (`GROUPING SETS`). A row finds its
    setup with one lookup: step 2 reads each candidate's `cityHash64` of its seven fields, and
    `transform()` maps a row's hash to its candidate, or to 0 for any other setup. A setup's rows
-   give its busiest bucket, and the half-hour-only rows give the project's visitors. Summing the setup rows instead would count a visitor twice when
-   they used two setups in a half hour, such as two of the project's hosts. The 30-minute
-   rollup can't give the setup's baseline: it holds one dimension per row (`dim_name`,
-   `dim_value`), so no row holds a setup's combination. The setup columns aren't in the events sort
-   key either, so the scan reads every page view the project had that week, and reading the median
-   from the rollup as well would save nothing.
+   give its busiest bucket, and the half-hour-only rows give the project's visitors. Summing the
+   setup rows instead would count a visitor twice when they used two setups in a half hour, such as
+   two of the project's hosts. The 30-minute rollup can't give the setup's baseline: it holds one
+   dimension per row (`dim_name`, `dim_value`), so no row holds a setup's combination. The setup
+   columns aren't in the events sort key either, so the scan reads every page view the project had
+   that week, and reading the median from the rollup as well would save nothing.
 
    All of one project's candidates in a pass share the scan, however many there are. The lookup
    costs a row the same for one setup as for two thousand, and each candidate adds about 27 bytes
    to the query's text. ClickHouse's default `max_query_size` of 256 KiB would take some 9,700
-   candidates, and step 3, one query per candidate, would run out the pass timeout first. Two of a
-   project's candidates with the same hash would share the first one's rows and leave the other a
-   peak of none, so the pass judges only the first and logs a warning: at 2,000 candidates the
-   odds are about one in 10^13 a scan. A setup outside the scan whose hash matches a candidate's
-   adds its rows to that candidate's peak, which can hide a burst but never invent one.
+   candidates. A project with that many brings at least 485,000 visitors to a window, and step 3
+   reads that window once for each candidate before any scan runs, so the pass timeout cuts the
+   pass short first. Two of a project's candidates with the same hash would share the first one's
+   rows and leave the other a peak of none, so the pass judges only the first and logs a warning:
+   at 2,000 candidates the odds are about one in 10^13 a scan. A setup outside the scan whose hash
+   matches a candidate's adds its rows to that candidate's peak, which can hide a burst but never
+   invent one.
 
    The setup baseline leaves out the half hours covered by the setup's earlier burst notes that
    nobody deleted. Otherwise yesterday's burst would raise the bar, and a burst that recurs every
@@ -243,8 +245,9 @@ Each pass takes six steps:
    A burst no pass notes within about an hour is lost. Its first whole half hour enters its own
    setup's peak 60 to 90 minutes after it starts, and from then a steady burst no longer clears
    the size rule. Every pass judges every candidate, so this takes a gap in the passes themselves:
-   the CronJob down for an hour, or `PUG_BURST_NOTES_ENABLED` switched on while a burst is under
-   way. With the switch off, the pass logs such a burst for its first hour only.
+   the CronJob down or failing for an hour, or `PUG_BURST_NOTES_ENABLED` switched on while a burst
+   is under way. With the switch off nothing is written, so each pass judges a burst afresh and
+   logs it for about its first hour only.
 5. **Rule.** The burst continues, or begins, only when both of these hold:
    - **Size:** its new visitors exceed the setup's busiest bucket by at least `MinVisitors`.
    - **Concentration:** that excess is at least half of the project's jump, which is the project's
@@ -277,18 +280,30 @@ send its own `$browser` or `$os`, and Postgres stores no NUL in text or jsonb.
 Cost:
 - **Step 1** reads half an hour of web page views across all projects, about one 48th of a day's.
 - **Steps 3 to 6** run only for candidates, which are rare:
-  - Step 3 is a key lookup per id.
+  - Step 3 runs a query for each candidate, one after another. Each reads the project's page
+    views in the window, since the setup columns aren't in the events sort key, and looks up the
+    setup's ids in `distinct_id_activity_states` by its sort key prefix.
   - Step 6's recount reads at most the note's 24 hours of the project's page views. For the
     busiest setup of a project with a million page views a day, it took 0.3 seconds.
   - Step 4's scan is the expensive read: a week of the project's page views. It runs in a pass for
     each project with a candidate that reached `MinVisitors` new visitors and has no live note. A
     small project rarely has one. A large project's common setups can reach it in every window,
-    and then the scan runs every pass. Measured on the test runner (ClickHouse 26.5, 16 cores)
-    over a synthetic week of a million page views a day, from 800,000 visitors on 400 setups, the
-    scan read 7 million rows (624 MiB) in about a second for 20 setups and 0.4 seconds for one,
-    with up to 740 MiB of memory. The pass logs each scan's duration, and the pass timeout bounds
-    it. If many large projects make the pass slow, the fix is to keep each project's baselines
-    for a day.
+    and then the scan runs every pass, whether `PUG_BURST_NOTES_ENABLED` is on or off. Measured
+    on synthetic data with the test harness, on 16 cores, over weeks of page views spread over
+    about 3,900 setups (the time of three scans after a warm-up, and the most memory one took):
+
+    | Page views a day | Visitors a week | 20 setups | 2,000 setups |
+    |---|---|---|---|
+    | 1 million | 800,000 | 0.5 to 0.6 s, 1.4 GiB | 0.5 to 0.7 s, 1.3 GiB |
+    | 2 million | 1.6 million | 0.9 to 1.1 s, 1.5 GiB | 1.0 to 1.1 s, 1.8 GiB |
+    | 4 million | 3.2 million | 1.8 to 2.7 s, 5.5 GiB | 2.1 to 3.0 s, 5.0 GiB |
+
+    Time grows in proportion to the data, and scanning 2,000 setups rather than 20 adds about a
+    fifth. Memory doesn't: it stayed under 2 GiB to 2 million page views a day, then reached 5 to
+    5.5 GiB at 4 million. A project several times larger is unmeasured and could
+    need several times that, and the scan sets no memory limit of its own. The pass logs each
+    scan's duration, and the pass timeout bounds it. If many large projects make the pass slow,
+    the fix is to keep each project's baselines for a day.
 
 Time: windows compare instants (`occur_time` against `now()`), so the server's time zone doesn't
 matter to them. Any bucketing names `'UTC'` explicitly, as in
@@ -370,5 +385,6 @@ work, which may add both. Whoever merges second renumbers.
 - Exact proto field names within these lines (checked against AIP-140), and the setup digest,
   built as the lowercase hex SHA-256 of the seven setup fields, each written as its length in
   decimal, a colon and its bytes, so a NUL a client sends can't make two setups share a digest.
-- How the setup-baseline scan performs on a large project, measured on the test runner: see Cost.
+- How the setup-baseline scan performs on a large project, measured on synthetic data with the
+  test harness: see Cost.
 - The marker and popover design in the app, within its design system.

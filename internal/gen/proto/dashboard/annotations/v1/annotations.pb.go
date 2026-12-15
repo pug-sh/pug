@@ -953,8 +953,8 @@ type ListRequest_builder struct {
 	EndTime *timestamppb.Timestamp
 	// At most 500. 0 means 100.
 	PageSize *int32
-	// The previous response's next_page_token:
-	// <start_time unix microseconds>_<id>.
+	// Opaque: the previous response's next_page_token, sent with the same
+	// start_time and end_time.
 	PageToken *string
 }
 
