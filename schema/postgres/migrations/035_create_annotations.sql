@@ -13,7 +13,7 @@ create table annotations (
   delete_time timestamptz,
   create_time timestamptz not null default now(),
   update_time timestamptz not null default now(),
-  check (end_time is null or end_time >= start_time),
+  check (end_time is null or end_time between start_time and start_time + interval '24 hours'),
   check ((origin = 'ORIGIN_BURST') = (burst is not null)),
   check ((origin = 'ORIGIN_BURST') = (setup_key is not null)),
   check ((origin = 'ORIGIN_BURST') = (new_since_time is not null)),

@@ -116,7 +116,9 @@ Check constraints:
 - `origin` is one of the two names.
 - A burst note has `burst`, `setup_key`, `new_since_time` and an `end_time`, and a person's note
   has no `burst`, `setup_key` or `new_since_time`.
-- An `end_time` is no earlier than its `start_time`, and a `new_since_time` no later than it.
+- An `end_time` is no earlier than its `start_time` and at most 24 hours after it, and a
+  `new_since_time` no later than its `start_time`. The pass never writes a longer span, and the
+  bound lets `List` start its index scan 24 hours before the window.
 - Only a burst note has a `delete_time`, and only a person's note has an `author_id`.
 
 Indexes:

@@ -94,6 +94,8 @@ func TestListWindowEdges(t *testing.T) {
 	f.note(t, f.project, "before", t0.Add(-time.Second))
 	f.note(t, f.project, "at end", t1) // the window is half-open
 	straddles := f.burst(t, f.project, "straddles", Span{Start: t0.Add(-time.Hour), End: t0})
+	// The longest span a note can have, starting the furthest back List looks.
+	dayLong := f.burst(t, f.project, "a day long", Span{Start: t0.Add(-24 * time.Hour), End: t0})
 	f.burst(t, f.project, "ends before", Span{Start: t0.Add(-2 * time.Hour), End: t0.Add(-time.Microsecond)})
 	dismissed := f.burst(t, f.project, "dismissed", Span{Start: t0.Add(time.Hour), End: t0.Add(2 * time.Hour)})
 	if err := f.svc.Delete(t.Context(), f.project, dismissed); err != nil {
@@ -108,8 +110,8 @@ func TestListWindowEdges(t *testing.T) {
 	if next != "" {
 		t.Errorf("next page token = %q, want none", next)
 	}
-	if want := []string{straddles, atStart}; !slices.Equal(ids(got), want) {
-		t.Errorf("List ids = %v, want %v (straddles, at start)", ids(got), want)
+	if want := []string{dayLong, straddles, atStart}; !slices.Equal(ids(got), want) {
+		t.Errorf("List ids = %v, want %v (a day long, straddles, at start)", ids(got), want)
 	}
 }
 

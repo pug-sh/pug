@@ -110,3 +110,24 @@ func TestBurstNotes(t *testing.T) {
 		t.Errorf("CreateBurstNote in a project with no row = %v, want ErrUnknownProject", err)
 	}
 }
+
+// TestBurstNoteSpansAtMostADay pins the check List's lower bound relies on: a
+// note can span 24 hours and not a microsecond more, as written or extended.
+func TestBurstNoteSpansAtMostADay(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	t0 := time.Date(2026, 5, 12, 9, 0, 0, 0, time.UTC)
+	d := annotationsv1.BurstDetails_builder{NewVisitorCount: proto.Int64(60)}.Build()
+	day := Span{Start: t0, End: t0.Add(24 * time.Hour)}
+	id, err := f.svc.CreateBurstNote(ctx, f.project, "k1", "Likely automated", day, t0, d)
+	if err != nil {
+		t.Fatalf("CreateBurstNote over exactly 24 hours: %v", err)
+	}
+	longer := Span{Start: t0, End: day.End.Add(time.Microsecond)}
+	if _, err := f.svc.CreateBurstNote(ctx, f.project, "k2", "Likely automated", longer, t0, d); err == nil {
+		t.Error("CreateBurstNote over 24 hours and a microsecond succeeded, want an error")
+	}
+	if err := f.svc.ExtendBurstNote(ctx, f.project, id, "Likely automated", longer, d); err == nil {
+		t.Error("ExtendBurstNote past 24 hours succeeded, want an error")
+	}
+}

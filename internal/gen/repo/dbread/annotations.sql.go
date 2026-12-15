@@ -106,6 +106,7 @@ left join customers c on c.id = a.author_id
 where a.project_id = $1
   and a.delete_time is null
   and a.start_time < $2
+  and a.start_time >= ($3::timestamptz) - interval '24 hours'
   and coalesce(a.end_time, a.start_time) >= $3
   and (a.start_time, a.id) > ($4::timestamptz, $5::char(20))
 order by a.start_time, a.id
@@ -133,6 +134,8 @@ type ListAnnotationsRow struct {
 	AuthorDisplayName string
 }
 
+// A note spans at most 24 hours (the table's check), so one that reaches the
+// window starts at most 24 hours before it, which bounds the scan from below.
 func (q *Queries) ListAnnotations(ctx context.Context, arg ListAnnotationsParams) ([]ListAnnotationsRow, error) {
 	rows, err := q.db.Query(ctx, listAnnotations,
 		arg.ProjectID,
