@@ -242,7 +242,9 @@ and an unfinished one is started over.
   runs at once would backfill one copy twice, and a swap would then serve it.
   How a run ends decides what happens to its lock:
   - finished, failed or stopped by a signal: the run drops its lock, retrying
-    for 30 seconds while ClickHouse can't be reached;
+    for 30 seconds while ClickHouse can't be reached. A run still cut off then
+    from a ClickHouse that kept running leaves its lock as a killed run does,
+    and its error names the drop to run;
   - cut off by a restart of ClickHouse: a Memory table keeps no rows across a
     restart, so the lock is left empty, and the next run takes an empty lock
     over (`DROP TABLE ... IF EMPTY`, then its own create). A run that outlived
@@ -251,7 +253,7 @@ and an unfinished one is started over.
     names it, and stops with `ErrLockLost` if not;
   - killed outright, its process gone: the lock stays with its row, and the
     next run refuses, naming when the dead run started. Drop the lock by hand
-    once no run is going (section 8).
+    once no run is going (section 9).
 
   The down migrations take the lock too, and refuse while a run holds it: a
   build going on beside one could name its view after the down had dropped it,
@@ -519,9 +521,18 @@ query changed. A run killed after step 6 leaves the old table and its view
 taking writes beside the live one until a rerun drops them; the rerun then
 builds once more for nothing. MODIFY QUERY runs before EXCHANGE so that the
 step likeliest to fail, on its new grant, fails before readers see any change.
-A stopped run drops its lock on the way out, so the rerun can take it; a
-restart of ClickHouse leaves the lock empty, for the rerun to take over, and
-only a run killed outright leaves one that refuses the rerun (section 3).
+A stopped run drops its lock on the way out, so the rerun can take it, unless
+ClickHouse stays out of its reach for the 30 seconds its release tries; a
+restart of ClickHouse leaves the lock empty, for the rerun to take over. So
+only a run killed outright, or one cut off from a ClickHouse that kept running,
+leaves a lock that refuses the rerun (sections 3 and 9).
+
+A rerun that step 1 refuses never gets to step 2, so a copy that a run killed
+outright left stays, and its view keeps writing every insert into `events` into
+it. Step 1's room check counts that copy's bytes as freed, so a disk short even
+with them refuses the rerun this way. Once no run is going, drop them by hand,
+`DROP VIEW IF EXISTS <t>_next_mv`, then `DROP TABLE IF EXISTS <t>_next`, or
+rebuild with `--truncate`, which drops them first.
 
 The first build's marker is unchanged: section 3's build renames its view last,
 and a swap never renames `<t>_mv`, so the startup check's answer holds
@@ -685,10 +696,15 @@ deploy's pre-sync job, run `pug clickhouse migrate` from the new release once
 beforehand, with no deadline.
 
 A migrate or rebuild that fails naming `<t>_build_lock` found a lock a build
-died holding, most likely through the loss of its node: a stop by signal drops
-it, and a restart of ClickHouse leaves it empty, which the next run takes over.
-The refusal says when that build started. Once no build is running, drop the
-lock and run it again.
+died holding, most likely through the loss of its node, or left when it
+couldn't reach ClickHouse for the 30 seconds its release tries, as its own
+error said: a stop by signal drops it, and a restart of ClickHouse leaves it
+empty, which the next run takes over. The refusal says when that build
+started. Once no build is running, drop the lock and run it again. A rebuild
+killed outright also leaves its copy, `<t>_next`, and the copy's view writing
+every insert into it. A rerun drops them at its step 2, but one that step 1
+refuses doesn't get that far: drop them by hand, view first, once no build is
+running (section 6).
 
 If bucketed Map storage has landed by then, the backfill reads whole maps from
 bucketed parts, which costs more than reading plain ones, so the build takes
