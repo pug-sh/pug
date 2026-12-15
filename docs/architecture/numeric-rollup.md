@@ -330,6 +330,9 @@ numeric properties than the two or three here give the view more rows to group.
 - `excludeCookielessForAgg` is false for that metric;
 - it has no filter groups, no event filters and no breakdown, and a top K scope
   names at most a kind;
+- trends name each kind once: raw gives each event its own point in each
+  bucket, under its kind's one series, and the zero fill
+  (`fillMultiEventTrendZeros`) gives a bucket with no events one per kind;
 - for trends and segmentation, the event rollup's window and zone checks pass
   (`rollup30mWindowServes`: hour or coarser, a whole bucket in the window, the
   zone's offsets on the grid); for top K, the window holds a whole bucket.

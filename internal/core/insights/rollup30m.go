@@ -152,11 +152,12 @@ type timeSpan struct{ from, to time.Time }
 // after it, so there is no edge there. The table then also counts what lies
 // between to and that boundary: events of the request's flight time, and any
 // dated ahead of the clock (device clock skew puts some there). Raw stops at to.
+// A closed end (closedEnd) is never live, so its window reads alike at any now.
 func splitRollup30m(tr *commonv1.TimeRange, now time.Time) (rollup30mSplit, bool) {
 	from := tr.GetFrom().AsTime().UTC()
 	to := tr.GetTo().AsTime().UTC()
 	s := rollup30mSplit{bodyFrom: ceil30m(from), bodyTo: to.Truncate(rollup30mGrain)}
-	if !s.bodyTo.Equal(to) && !to.Before(now.Add(-rollup30mLiveSlack)) {
+	if !s.bodyTo.Equal(to) && !closedEnd(to) && !to.Before(now.Add(-rollup30mLiveSlack)) {
 		s.bodyTo = ceil30m(to)
 	}
 	if !s.bodyFrom.Before(s.bodyTo) {
@@ -169,6 +170,15 @@ func splitRollup30m(tr *commonv1.TimeRange, now time.Time) (rollup30mSplit, bool
 		s.edges = append(s.edges, timeSpan{s.bodyTo, to})
 	}
 	return s, true
+}
+
+// closedEnd reports whether to is one millisecond before a whole minute, where
+// the app ends a closed preset or a custom range: 23:59:59.999 in the browser's
+// zone. A live to is the browser's clock, which lands there once in 60,000
+// requests, and its last bucket is then read from events, which is still exact.
+func closedEnd(to time.Time) bool {
+	end := to.Add(time.Millisecond)
+	return end.Equal(end.Truncate(time.Minute))
 }
 
 // normalizeInclusiveEnd returns req with a to one millisecond before a 30-minute

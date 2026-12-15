@@ -278,8 +278,8 @@ func TestIntegration_NumericRollupMatchesRaw(t *testing.T) {
 							t.Fatal("raw returned nothing: the seed misses the window")
 						}
 					})
-					// Two events of one kind would give two rows per bucket under one
-					// series name, in no set order on either path.
+					// A kind named twice goes raw (numericRollupFor), so each spec here
+					// names a kind once.
 					t.Run(name+" two kinds", func(t *testing.T) {
 						spec := numericQuerySpec(trends, false, metric{"play", agg, "dur"}, metric{"view", agg, "frac"})
 						paths.compare(ctx, t, z.project(), parityReq(z, spec, g, z.to), fracTolerance)
@@ -567,6 +567,48 @@ func TestIntegration_NumericRollupMatchesRaw(t *testing.T) {
 			}
 		}
 	})
+}
+
+// TestIntegration_NumericRollupAloneReadsAClosedEndAsSent queries a closed UTC
+// preset, which ends at 23:59:59.999, with only the numeric rollup on: the
+// window as sent, so not the value at to. Raw reads it so, and the rollup must
+// too, inside the live slack and past it.
+func TestIntegration_NumericRollupAloneReadsAClosedEndAsSent(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	ch := testutil.SetupClickHouse(t)
+	ctx := context.Background()
+	const project = "proj_numeric_closed_end"
+	from := time.Date(2026, 11, 3, 0, 0, 0, 0, time.UTC)
+	end := from.Add(24*time.Hour - time.Millisecond)
+	var events []typedEvent
+	for at, dur := range map[time.Time]int64{from.Add(12 * time.Hour): 1, end.Add(-15 * time.Minute): 2, end: 8} {
+		events = append(events, typedEvent{kind: "play", at: at, custom: map[string]chcol.Variant{"dur": tkmInt(dur)}})
+	}
+	insertTypedEvents(ctx, t, ch, project, events...)
+	spec := numericQuerySpec(insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION, false, metric{"play", insightsv1.AggregationType_AGGREGATION_TYPE_SUM, "dur"})
+	req := numericReq(spec, "UTC", from, end, insightsv1.Granularity_GRANULARITY_DAY)
+	if !insights.NumericRollupAloneServes(req, end.Add(time.Minute)) {
+		t.Fatal("the numeric rollup alone does not serve this request")
+	}
+	numeric := insights.NewExecutor(ch.Conn, insights.WithNumericRollup30m(true))
+	for name, run := range map[string]struct {
+		ex  *insights.Executor
+		now time.Time
+	}{
+		"raw":                      {insights.NewExecutor(ch.Conn), end.Add(time.Minute)},
+		"numeric inside the slack": {numeric, end.Add(time.Minute)},
+		"numeric past the slack":   {numeric, end.Add(2*time.Minute + time.Second)},
+	} {
+		resp, err := insights.ExecuteQuery(ctx, run.ex, project, req, run.now)
+		if err != nil {
+			t.Fatalf("%s: ExecuteQuery: %v", name, err)
+		}
+		if got := resp.GetSegmentation().GetTotal(); got != 1+2 {
+			t.Errorf("%s: SUM = %v, want 3, leaving out the value at to", name, got)
+		}
+	}
 }
 
 // TestIntegration_NumericRollupReadsValuesAsRaw gives each row of the table in

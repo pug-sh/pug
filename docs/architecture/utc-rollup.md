@@ -294,7 +294,11 @@ All in `internal/core/insights`:
     the request's flight time. A `to` at or after `now` minus 2 minutes
     (`rollup30mLiveSlack`) counts as live. The rollup then also counts what lies
     between `to` and the next boundary: the flight time's events, and any dated
-    ahead of the clock by device clock skew. Raw stops at `to`.
+    ahead of the clock by device clock skew. Raw stops at `to`. A `to` one
+    millisecond before a whole minute is never live (`closedEnd`): the app ends
+    a closed preset or a custom range there, and a closed window must read
+    alike at any `now`. A live `to` lands there once in 60,000 requests, and
+    its last bucket is then read from events, which is still exact.
   - A closed preset (Yesterday, Last week) ends at 23:59:59.999 local. With the
     setting on and this rollup's MV built, `ExecuteQuery` moves a `to` one
     millisecond before a boundary onto it (`normalizeInclusiveEnd`) before

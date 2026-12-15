@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"reflect"
+	"slices"
 	"strconv"
 	"testing"
 	"time"
@@ -85,16 +86,50 @@ func parityTrendsSpec(agg insightsv1.AggregationType, breakdown string, cookiele
 	return spec
 }
 
-// flattenTrendsAt keys every point by kind, breakdown and instant.
+// flattenTrendsAt keys every point by kind, breakdown and instant. A series
+// holds two points at an instant when its kind is named twice; they are keyed
+// in the order of their values, the second and later with "#" and their rank,
+// so that one point and two differ, whatever order a path gives them in.
 func flattenTrendsAt(series []*insightsv1.TrendSeries) map[string]float64 {
-	out := map[string]float64{}
+	values := map[string][]float64{}
 	for _, s := range series {
 		bd := fmt.Sprint(s.GetBreakdown())
 		for _, p := range s.GetPoints() {
-			out[s.GetEventKind()+"|"+bd+"|"+p.GetTime().AsTime().UTC().Format(time.RFC3339)] = p.GetValue()
+			k := s.GetEventKind() + "|" + bd + "|" + p.GetTime().AsTime().UTC().Format(time.RFC3339)
+			values[k] = append(values[k], p.GetValue())
+		}
+	}
+	out := make(map[string]float64, len(values))
+	for k, vs := range values {
+		slices.Sort(vs)
+		for i, v := range vs {
+			if i > 0 {
+				out[k+"#"+strconv.Itoa(i)] = v
+				continue
+			}
+			out[k] = v
 		}
 	}
 	return out
+}
+
+// TestFlattenTrendsAtCountsPoints checks that the parity tests' flatten tells
+// two points at one instant from one, as a kind named twice gives.
+func TestFlattenTrendsAtCountsPoints(t *testing.T) {
+	at := timestamppb.New(time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC))
+	series := func(values ...float64) []*insightsv1.TrendSeries {
+		s := insightsv1.TrendSeries_builder{EventKind: proto.String("play")}.Build()
+		for _, v := range values {
+			s.SetPoints(append(s.GetPoints(), insightsv1.DataPoint_builder{Time: at, Value: proto.Float64(v)}.Build()))
+		}
+		return []*insightsv1.TrendSeries{s}
+	}
+	if one, two := flattenTrendsAt(series(0)), flattenTrendsAt(series(0, 0)); reflect.DeepEqual(one, two) {
+		t.Errorf("one point and two flatten alike: %v", one)
+	}
+	if a, b := flattenTrendsAt(series(1, 2)), flattenTrendsAt(series(2, 1)); !reflect.DeepEqual(a, b) {
+		t.Errorf("two points flatten by their order: %v and %v", a, b)
+	}
 }
 
 // parityZones are the reporting zones the 30-minute rollups' parity tests run
