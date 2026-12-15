@@ -40,12 +40,13 @@ var (
 // truncateWay ends the refusals that a rebuild in place gets past.
 const truncateWay = "rebuild in place with --truncate, with PUG_ROLLUP_30M_ENABLED off on every server"
 
-// ClickHouse's error codes for a table that exists, one that doesn't, and a
-// query past its max_memory_usage.
+// ClickHouse's error codes for a table that exists, one that doesn't, a query
+// past its max_memory_usage, and a DROP ... IF EMPTY of a table that holds rows.
 const (
 	tableAlreadyExists  = 57
 	unknownTable        = 60
 	memoryLimitExceeded = 241
+	tableNotEmpty       = 705
 )
 
 // Tests stand in for these through export_test.go.
@@ -101,55 +102,54 @@ func (r *Rollup) newLock(conn querier, db *sql.DB) *runLock {
 	return &runLock{r: r, conn: conn, db: db, run: hex.EncodeToString(id)}
 }
 
-// take takes the rollup's lock, or refuses with ErrBuildRunning while a run
-// holds it.
+// take takes the rollup's lock, or refuses with ErrBuildRunning while another
+// run holds it. The lock is this run's once its id reads back from it. A
+// create's success doesn't say so: with create_if_not_exists set, as a URL or a
+// profile can set it, creating a lock another run holds succeeds too. An empty
+// lock is one a restart of ClickHouse emptied, which take drops and creates
+// again. IF EMPTY keeps a lock that a run creating it has just filled, and a run
+// that created it first holds it: either way this run refuses.
 func (l *runLock) take(ctx context.Context) error {
-	err := l.create(ctx)
-	if !isCode(err, tableAlreadyExists) {
-		if err != nil {
-			return fmt.Errorf("lock %s: %w", l.r.label, err)
+	run, started, err := l.createAndRead(ctx)
+	if err != nil {
+		return err
+	}
+	emptied := run == ""
+	if emptied {
+		if _, err := l.conn.ExecContext(ctx, "DROP TABLE IF EXISTS IF EMPTY "+l.r.lockTable()); err != nil && !isCode(err, tableNotEmpty) {
+			return fmt.Errorf("drop %s, which a restart of ClickHouse emptied: %w", l.r.lockTable(), err)
 		}
-		return nil
-	}
-	var started time.Time
-	var run string
-	err = l.conn.QueryRowContext(ctx, "SELECT started, run FROM "+l.r.lockTable()+" LIMIT 1").Scan(&started, &run)
-	switch {
-	case errors.Is(err, sql.ErrNoRows):
-		return l.takeOver(ctx)
-	case err != nil:
-		return fmt.Errorf("read %s: %w", l.r.lockTable(), err)
-	}
-	return fmt.Errorf("%s: %w, started at %s: if none is running, DROP TABLE %s and rerun",
-		l.r.label, ErrBuildRunning, started.UTC().Format(time.RFC3339), l.r.lockTable())
-}
-
-// create creates the lock table, holding this run.
-func (l *runLock) create(ctx context.Context) error {
-	_, err := l.conn.ExecContext(ctx, "CREATE TABLE "+l.r.lockTable()+" ENGINE = Memory AS SELECT now() AS started, '"+l.run+"' AS run")
-	return err
-}
-
-// takeOver replaces a lock a restart emptied with this run's. IF EMPTY keeps a
-// lock that a run creating it has just filled, and a run that took it over first
-// holds it: either way this run refuses.
-func (l *runLock) takeOver(ctx context.Context) error {
-	refuse := func(err error) error {
-		return fmt.Errorf("%s: %w, which took over %s once a restart of ClickHouse emptied it: %w",
-			l.r.label, ErrBuildRunning, l.r.lockTable(), err)
-	}
-	if _, err := l.conn.ExecContext(ctx, "DROP TABLE IF EXISTS IF EMPTY "+l.r.lockTable()); err != nil {
-		return refuse(err)
-	}
-	if err := l.create(ctx); err != nil {
-		if isCode(err, tableAlreadyExists) {
-			return refuse(err)
+		if run, started, err = l.createAndRead(ctx); err != nil {
+			return err
 		}
-		return fmt.Errorf("lock %s: %w", l.r.label, err)
 	}
-	slog.WarnContext(ctx, "took over the lock of "+l.r.label+", which a restart of ClickHouse emptied: the run that held it was cut off, and stops at its next step if it is still going",
-		slog.String("lock", l.r.lockTable()))
+	if run != l.run {
+		since := "just now"
+		if run != "" {
+			since = "at " + started.UTC().Format(time.RFC3339)
+		}
+		return fmt.Errorf("%s: %w, started %s: if none is running, DROP TABLE %s and rerun",
+			l.r.label, ErrBuildRunning, since, l.r.lockTable())
+	}
+	if emptied {
+		slog.WarnContext(ctx, "took over the lock of "+l.r.label+", which a restart of ClickHouse emptied: the run that held it was cut off, and stops at its next step if it is still going",
+			slog.String("lock", l.r.lockTable()))
+	}
 	return nil
+}
+
+// createAndRead creates the lock table, holding this run, unless it exists, and
+// reads which run it holds and when that run started: none, where a restart of
+// ClickHouse emptied it.
+func (l *runLock) createAndRead(ctx context.Context) (run string, started time.Time, err error) {
+	if _, err := l.conn.ExecContext(ctx, "CREATE TABLE "+l.r.lockTable()+" ENGINE = Memory AS SELECT now() AS started, '"+l.run+"' AS run"); err != nil && !isCode(err, tableAlreadyExists) {
+		return "", time.Time{}, fmt.Errorf("lock %s: %w", l.r.label, err)
+	}
+	err = l.conn.QueryRowContext(ctx, "SELECT run, started FROM "+l.r.lockTable()+" LIMIT 1").Scan(&run, &started)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return "", time.Time{}, fmt.Errorf("read %s: %w", l.r.lockTable(), err)
+	}
+	return run, started, nil
 }
 
 // held returns ErrLockLost unless the lock still names this run: ClickHouse

@@ -237,10 +237,12 @@ and an unfinished one is started over.
   build over.
 - **One run at a time.** Every build and rebuild of a table, by a migration or
   by `rebuild-rollup`, first creates its lock, `<t>_build_lock`: a Memory table
-  holding the time the run started and a random id for the run, created without
-  `IF NOT EXISTS` so that a second run's create fails and that run refuses. Two
-  runs at once would backfill one copy twice, and a swap would then serve it.
-  How a run ends decides what happens to its lock:
+  holding the time the run started and a random id for the run. A second run's
+  create fails, and that run refuses. Two runs at once would backfill one copy
+  twice, and a swap would then serve it. A run goes on only once it has read its
+  own id back from the lock: with ClickHouse's `create_if_not_exists` setting on,
+  as a URL or a profile can set it, a create beside another run's lock reports
+  success. How a run ends decides what happens to its lock:
   - finished, failed or stopped by a signal: the run drops its lock, retrying
     for 30 seconds while ClickHouse can't be reached. A run still cut off then
     from a ClickHouse that kept running leaves its lock as a killed run does,
@@ -673,8 +675,9 @@ MAX, where raw reads 0.
   - for the event rollup, with the second pull request, the swapped table's
     `uniqMerge(uniq_state)` and `sum(cnt)` per key equal a fresh build's;
   - `--truncate` still rebuilds either rollup in place;
-  - a held lock refuses a rebuild, a build and the down migration's drop, and
-    every stop releases it, a cancellation included;
+  - a held lock refuses a rebuild, a build and the down migration's drop, with
+    `create_if_not_exists` on too, and every stop releases it, a cancellation
+    included;
   - an emptied lock is taken over, and a build or rebuild whose lock is taken
     stops before its next change, leaving the lock to the run that took it, and
     a rebuild its copy too, logging the drops to run;

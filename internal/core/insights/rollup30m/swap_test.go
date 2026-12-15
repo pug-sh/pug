@@ -703,9 +703,7 @@ func TestIntegration_DropRemovesEverything(t *testing.T) {
 			if err := r.Rebuild(ctx, db, noWait); !errors.Is(err, errStop) {
 				t.Fatalf("Rebuild = %v, want the stop", err)
 			}
-			if _, err := db.ExecContext(ctx, "CREATE TABLE "+r.Table()+"_build_lock (started DateTime, run String) ENGINE = Memory"); err != nil {
-				t.Fatalf("leave an emptied lock: %v", err)
-			}
+			emptyLock(ctx, t, db, r)
 
 			if err := r.Drop(ctx, db); err != nil {
 				t.Fatalf("Drop: %v", err)
