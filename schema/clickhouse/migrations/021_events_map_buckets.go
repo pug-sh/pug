@@ -8,6 +8,9 @@ import (
 	chdep "github.com/pug-sh/pug/internal/deps/clickhouse"
 )
 
+// checkVersion is the version check 021 runs; tests swap it.
+var checkVersion = chdep.CheckVersion
+
 // upEventsMapBuckets has events store its two property maps in buckets, so a
 // read of one key reads one bucket of a map instead of all of it
 // (docs/architecture/map-buckets.md). It first refuses a server below the
@@ -18,9 +21,6 @@ import (
 // zero-level part, and a stored part takes buckets when a merge rewrites it.
 // ClickHouse takes these settings per table, not per column, so both maps
 // move together.
-// checkVersion is the version check 021 runs; tests swap it.
-var checkVersion = chdep.CheckVersion
-
 func upEventsMapBuckets(ctx context.Context, db *sql.DB) error {
 	var version string
 	if err := db.QueryRowContext(ctx, "SELECT version()").Scan(&version); err != nil {
