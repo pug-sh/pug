@@ -21,6 +21,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ClickHouse/clickhouse-go/v2"
+
 	"github.com/pug-sh/pug/internal/slogx"
 )
 
@@ -284,10 +286,12 @@ type Options struct {
 // side of the cutover ClickHouse stamped it. Build ends by renaming the view to
 // the rollup's view name.
 //
-// A build that fails or is cut off leaves no finished view, so Built stays
-// false, and the next build, with Truncate, starts over. A build that fails
-// only to drop its lock once finished says so: its view serves, and only the
-// lock stays, refusing later runs until dropped by hand. A build first takes
+// A build that fails or is cut off before that rename leaves no finished view,
+// so Built stays false, and the next build, with Truncate, starts over. One that
+// loses ClickHouse's answer to the rename may have finished, and says so: Built
+// tells. One that fails only to drop its lock once finished says so too: its
+// view serves, and only the lock stays, refusing later runs until dropped by
+// hand. A build first takes
 // the rollup's lock, and refuses with ErrBuildRunning while another build or
 // rebuild holds it: each would empty or fill a table under the other. It takes
 // over a lock a restart of ClickHouse emptied, and stops with ErrLockLost
@@ -709,10 +713,16 @@ func (r *Rollup) createView(ctx context.Context, db querier, dst into, where str
 }
 
 // finish gives the building view the rollup's view name, which marks the build
-// finished.
+// finished. Any error but ClickHouse's own means that its answer never arrived,
+// and the view may have the name all the same. The error then says to look, since
+// a rerun with Truncate would empty a finished rollup.
 func (r *Rollup) finish(ctx context.Context, db querier) error {
 	if _, err := db.ExecContext(ctx, "RENAME TABLE "+r.buildingView()+" TO "+r.View()); err != nil {
-		return fmt.Errorf("rename %s to %s: %w", r.buildingView(), r.View(), err)
+		err = fmt.Errorf("rename %s to %s: %w", r.buildingView(), r.View(), err)
+		if _, refused := errors.AsType[*clickhouse.Exception](err); !refused {
+			err = fmt.Errorf("%w: the build may have finished all the same: if %s exists it did, and there is nothing to rebuild", err, r.View())
+		}
+		return err
 	}
 	slog.InfoContext(ctx, "built "+r.label)
 	return nil

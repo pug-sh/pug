@@ -218,7 +218,10 @@ It is built the way the event rollup is (utc-rollup.md, section 4):
    seconds ahead by ClickHouse's clock.
 2. The build waits until that clock is 2 minutes past the cutover.
 3. It backfills every event stamped before the cutover, one UTC month at a time.
-4. It renames the view last, which marks the build finished.
+4. It renames the view last, which marks the build finished. A build that loses
+   ClickHouse's answer to the rename, its connection broken, can't tell whether
+   it ran: its error says that the build may have finished, and which view to
+   look for.
 
 A `rollup30m.Rollup` value per table holds the table, the view's two names, the
 SELECT, and the column and key lists, so both tables share one build and its
@@ -449,10 +452,12 @@ and swaps the two, so servers keep reading a complete table under the same name
 throughout. With `<t>` the table:
 
 1. Take the table's lock (section 3), and refuse while another run holds it.
-   Refuse unless the database's engine is Atomic or Replicated
-   (`system.databases`): `EXCHANGE TABLES` needs one. Refuse while `<t>_mv` is
-   missing: a first build or a `--truncate` rebuild is unfinished, and its
-   migration or `--truncate` starts it over. Refuse unless the user holds
+   Refuse unless the database's engine is Atomic (`system.databases`): an
+   Ordinary one can't run `EXCHANGE TABLES`, and a Replicated one runs it on
+   every replica, while the copy's rows are on the one that backfilled it.
+   Refuse while `<t>_mv` is missing: a first build or a `--truncate` rebuild is
+   unfinished, and its migration or `--truncate` starts it over. Refuse unless
+   the user holds
    `ALTER VIEW MODIFY QUERY` on `<t>_mv` (`CHECK GRANT`, which needs no grant of
    its own), which step 5 needs after the whole backfill. Refuse when the disk
    holding `<t>` has less free space than twice `<t>`'s size on disk
@@ -677,8 +682,10 @@ MAX, where raw reads 0.
   - `pug migrate` and `rebuild-rollup` finish over a URL whose
     `conn_max_lifetime` is shorter than their run;
   - an Ordinary database (`allow_deprecated_database_ordinary`) is refused, and
-    so are a first build still unfinished and a disk without room for a copy,
-    each naming `--truncate`;
+    so are a Replicated one, a first build still unfinished and a disk without
+    room for a copy, each naming `--truncate`, which builds in the Ordinary one;
+  - a build whose rename ran but whose reply was lost says that it may have
+    finished, and one whose rename ClickHouse refused doesn't;
   - for the event rollup, with the second pull request, the swapped table's
     `uniqMerge(uniq_state)` and `sum(cnt)` per key equal a fresh build's;
   - `--truncate` still rebuilds either rollup in place;
@@ -741,6 +748,11 @@ killed outright also leaves its copy, `<t>_next`, and the copy's view writing
 every insert into it. A rerun drops them at its step 2, but one that step 1
 refuses doesn't get that far: drop them by hand, view first, once no build is
 running (section 6).
+
+A build that fails on the rename to `<t>_mv`, saying that it may have finished,
+lost its connection there. If `<t>_mv` exists, it did finish. Run a
+`pug migrate` that failed so again, since it keeps a finished build, but not a
+rebuild with `--truncate`, which would empty the rollup and start over.
 
 If bucketed Map storage has landed by then, the backfill reads whole maps from
 bucketed parts, which costs more than reading plain ones, so the build takes

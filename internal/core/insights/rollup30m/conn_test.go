@@ -212,6 +212,47 @@ func TestIntegration_ARunStopsWhereItsConnectionBreaks(t *testing.T) {
 	}
 }
 
+// TestIntegration_ALostRenameSaysTheBuildMayHaveFinished loses the reply to a
+// build's last statement, the rename that marks it finished, which ran. The
+// build fails, since it can't know, and its error says it may have finished and
+// how to tell: its view serves, and a rerun with Truncate would empty it. A
+// rename ClickHouse refused finished nothing, and its error doesn't say so.
+func TestIntegration_ALostRenameSaysTheBuildMayHaveFinished(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	refused := &clickhouse.Exception{Code: 57, Message: "injected"}
+	for _, tc := range []struct {
+		name  string
+		ran   bool
+		fault error
+	}{
+		{"reply lost", true, sqldriver.ErrBadConn},
+		{"refused", false, refused},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			forEachRollup(t, func(t *testing.T, r *rollup30m.Rollup) {
+				ch := testutil.SetupClickHouse(t)
+				ctx := context.Background()
+				db := openFaulty(t, func(query string) (bool, error) {
+					if strings.HasPrefix(query, "RENAME TABLE") {
+						return tc.ran, tc.fault
+					}
+					return true, nil
+				}, ch)
+				err := r.Build(ctx, db, rollup30m.Options{Truncate: true, Wait: noWait.Wait})
+				if !errors.Is(err, tc.fault) {
+					t.Fatalf("Build = %v, want %v", err, tc.fault)
+				}
+				if got := strings.Contains(err.Error(), "may have finished"); got != tc.ran {
+					t.Errorf("the error says the build may have finished: %t, want %t: %v", got, tc.ran, err)
+				}
+				mustBuilt(ctx, t, open(t, ch), r, tc.ran)
+			})
+		})
+	}
+}
+
 // TestIntegration_ARunThatKeepsItsLockSaysItFinished fails every drop of a
 // finished build's lock. The build's error says it finished: its view serves,
 // and only the lock stays, refusing later runs until dropped by hand.

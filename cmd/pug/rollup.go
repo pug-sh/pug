@@ -36,11 +36,11 @@ func newRebuildRollupCmd() *cobra.Command {
 			"beside the table on a cutover as above, gives the live view the code's query, and\n" +
 			"exchanges the copy in, so servers read a complete table throughout and\n" +
 			"PUG_ROLLUP_30M_ENABLED stays on. It refuses, changing nothing, a database whose\n" +
-			"engine can't exchange tables, a rollup with no finished build, a user without the\n" +
-			"ALTER VIEW MODIFY QUERY grant on its view, a disk with less free space than twice\n" +
-			"the table, and a table whose columns aren't the code's; --truncate\n" +
-			"rebuilds it in place instead, as above. A rebuild stopped part way drops its copy\n" +
-			"and the copy's view on its way out, and is started over by a rerun.\n\n" +
+			"engine isn't Atomic, a rollup with no finished build, a user without the ALTER\n" +
+			"VIEW MODIFY QUERY grant on its view, a disk with less free space than twice the\n" +
+			"table, and a table whose columns aren't the code's; --truncate rebuilds it in\n" +
+			"place instead, as above. A rebuild stopped part way drops its copy and the copy's\n" +
+			"view on its way out, and is started over by a rerun.\n\n" +
 			"Every build takes its rollup's lock, the table <rollup table>_build_lock, and\n" +
 			"refuses while another run holds it, as do the down steps of migrations 019 and 022,\n" +
 			"which drop a rollup. Still, start none while `pug migrate` runs. A run drops its\n" +

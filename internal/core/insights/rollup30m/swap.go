@@ -21,8 +21,10 @@ import (
 // A rebuild refuses with one of these, or with ErrBuildRunning, before it
 // changes anything.
 var (
-	// ErrNoExchange refuses a database whose engine has no EXCHANGE TABLES.
-	ErrNoExchange = errors.New("the database's engine can't exchange tables")
+	// ErrNotAtomic refuses a database whose engine isn't Atomic. An Ordinary one
+	// can't exchange tables, and a Replicated one does it on every replica, while
+	// the copy's rows are on the one that backfilled it.
+	ErrNotAtomic = errors.New("a rebuild swaps a copy in only in an Atomic database")
 	// ErrNotBuilt refuses a rollup with no finished build.
 	ErrNotBuilt = errors.New("the rollup has no finished build to swap")
 	// ErrNoRoom refuses a disk with less free space than twice the table.
@@ -60,6 +62,8 @@ var (
 	// readSpace reads the free space a copy of table could take, and the table's
 	// size.
 	readSpace = diskSpace
+	// readEngine reads the engine of the connection's database.
+	readEngine = databaseEngine
 	// checkGrant reports whether the user holds the privilege on the object,
 	// such as "ALTER VIEW MODIFY QUERY ON t_mv".
 	checkGrant = holdsGrant
@@ -72,6 +76,15 @@ func holdsGrant(ctx context.Context, db querier, grant string) (bool, error) {
 		return false, fmt.Errorf("check grant %s: %w", grant, err)
 	}
 	return held == 1, nil
+}
+
+// databaseEngine reads the engine of the connection's database.
+func databaseEngine(ctx context.Context, db querier) (string, error) {
+	var engine string
+	if err := db.QueryRowContext(ctx, "SELECT engine FROM system.databases WHERE name = currentDatabase()").Scan(&engine); err != nil {
+		return "", fmt.Errorf("read the database's engine: %w", err)
+	}
+	return engine, nil
 }
 
 // lockTable is the table whose existence marks a build or rebuild running.
@@ -302,10 +315,10 @@ func isCode(err error, code int32) bool {
 // Rebuild builds a copy of the rollup beside its table and swaps it in
 // (numeric-rollup.md, section 6), so servers read a complete table under the
 // rollup's name throughout and PUG_ROLLUP_30M_ENABLED stays on. It refuses,
-// changing nothing, unless the database can exchange tables, the rollup has a
-// finished build, the user may point its view at a new query (ALTER VIEW
-// MODIFY QUERY, which step 5 needs after the whole backfill), the disk has
-// room for a copy, and the table's columns are the code's. A rebuild that
+// changing nothing, unless the database is Atomic, the rollup has a finished
+// build, the user may point its view at a new query (ALTER VIEW MODIFY QUERY,
+// which step 5 needs after the whole backfill), the disk has room for a copy,
+// and the table's columns are the code's. A rebuild that
 // stops part way leaves readers a complete table, and from step 3 on drops the
 // copy and its view on its way out, while the lock still names it
 // (dropLeftCopy); a rerun never resumes it, but starts over. It takes the
@@ -438,16 +451,16 @@ func dropCopy(ctx context.Context, db querier, next into, sync bool) error {
 	return nil
 }
 
-// refuseSwap returns a rebuild's refusal, if any: no EXCHANGE TABLES, no
-// finished build, no ALTER VIEW MODIFY QUERY grant, too little room, or columns
-// that aren't the code's.
+// refuseSwap returns a rebuild's refusal, if any: a database that isn't Atomic,
+// no finished build, no ALTER VIEW MODIFY QUERY grant, too little room, or
+// columns that aren't the code's.
 func (r *Rollup) refuseSwap(ctx context.Context, db querier) error {
-	var engine string
-	if err := db.QueryRowContext(ctx, "SELECT engine FROM system.databases WHERE name = currentDatabase()").Scan(&engine); err != nil {
-		return fmt.Errorf("read the database's engine: %w", err)
+	engine, err := readEngine(ctx, db)
+	if err != nil {
+		return err
 	}
-	if engine != "Atomic" && engine != "Replicated" {
-		return fmt.Errorf("%s: %w (%s): %s", r.label, ErrNoExchange, engine, truncateWay)
+	if engine != "Atomic" {
+		return fmt.Errorf("%s: %w, and this one is %s: %s", r.label, ErrNotAtomic, engine, truncateWay)
 	}
 	built, err := r.built(ctx, db)
 	if err != nil {

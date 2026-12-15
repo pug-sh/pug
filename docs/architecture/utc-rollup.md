@@ -260,7 +260,9 @@ also runs on demand:
    019 (`rollup30m.Events.Built`) look for it alone, so a build cut off part way is
    never taken for a finished one. Its MV, still under the temporary name, keeps
    writing into the table until a rerun with `--truncate`, or migration 019's,
-   drops it.
+   drops it. A build that loses ClickHouse's answer to the rename says that it
+   may have finished: if the MV has that name, it did, and a rerun with
+   `--truncate` would only empty it again.
 
 Migration 019 skips a rollup that is already built, such as one built before
 the deploy, and otherwise builds as `--truncate` does, clearing what an
