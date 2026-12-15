@@ -280,8 +280,13 @@ func TestIntegrationBucketedMaps(t *testing.T) {
 		t.Errorf("maps after the merge differ from row %d of %d:\n%v\nwant:\n%v", i, len(before.maps), nth(after.maps, i), nth(before.maps, i))
 	}
 
-	// Erasure's own statement, which rewrites both partitions' parts.
-	exec(t, "ALTER TABLE events DELETE WHERE project_id = ? AND distinct_id IN (?) SETTINGS mutations_sync = 2", projectID, erased)
+	// The delete erasure queues for one person (deleteStatement in
+	// internal/core/erasure/sql.go), which rewrites both partitions' parts.
+	// Erasure queues it with mutations_sync = 0 and finds it again by its
+	// marker; mutations_sync = 2 makes the test wait for it instead.
+	exec(t, "ALTER TABLE events DELETE WHERE project_id IN (?) AND distinct_id IN (?)"+
+		" AND (project_id, distinct_id) IN ((?, ?)) AND 'erasure:bucketed-maps:0' != ''"+
+		" SETTINGS mutations_sync = 2", projectID, erased, projectID, erased)
 	want := slices.DeleteFunc(slices.Clone(before.maps), func(m eventMaps) bool { return m.person == erased })
 	if len(want) != total-eventsOf[erased] {
 		t.Fatalf("%d maps left to keep, want %d", len(want), total-eventsOf[erased])
