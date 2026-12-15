@@ -31,8 +31,9 @@ func newRebuildRollupCmd() *cobra.Command {
 			"live view the code's query and exchanges the copy in, so servers read a complete\n" +
 			"table throughout and PUG_ROLLUP_30M_ENABLED stays on. It refuses, changing nothing,\n" +
 			"a database whose engine can't exchange tables, a rollup with no finished build, a\n" +
-			"disk with less free space than twice the table, and a table whose columns aren't\n" +
-			"the code's. A rebuild stopped part way is started over by a rerun.\n\n" +
+			"user without the ALTER VIEW MODIFY QUERY grant on its view, a disk with less free\n" +
+			"space than twice the table, and a table whose columns aren't the code's. A rebuild\n" +
+			"stopped part way is started over by a rerun.\n\n" +
 			"--truncate rebuilds in place instead, as the migrations build: it empties the table\n" +
 			"first, so turn PUG_ROLLUP_30M_ENABLED off on every server before passing it, and\n" +
 			"back on once it has finished. Over an empty events table, with no insert running,\n" +
