@@ -423,10 +423,13 @@ Erasure deletes from the four tables that key rows by person. The two dashboard
 rollups, `dashboard_event_rollup_daily` and `dashboard_event_rollup_30m`, have
 no per-person key, and erasure leaves them alone. That is pseudonymisation, not
 anonymisation: their `uniq_state` is an `AggregateFunction(uniq, String)` over
-`distinct_id`, which keeps a stable token for each person, so a candidate id can
-be tested for membership by merging it in and comparing the cardinality. That
-takes direct ClickHouse access. No API returns raw state or runs arbitrary SQL,
-so this is defence in depth, not an exposed surface.
+`distinct_id`, which keeps a hash of each id, or past 65,536 ids a sample of the
+hashes. Someone who holds an id can test a state for it by merging the id in and
+comparing the counts. A changed count proves the id isn't there. An unchanged
+one means it almost certainly is, in a state of up to 65,536 ids; in a larger
+one it is only a hint, because an id outside the sample changes nothing either.
+The test takes direct ClickHouse access: no API returns raw state or runs
+arbitrary SQL, so this is defence in depth, not an exposed surface.
 
 `distinct_id_activity_states` is filled by a view on inserts into `events`, so a
 delete from `events` doesn't reach it. Erasure deletes from it as a table of its
