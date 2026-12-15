@@ -21,7 +21,7 @@ func TestMain(m *testing.M) { testutil.Main(m) }
 
 // A request pending two hours sets off the server's startup check. One pass freezes it and queues
 // its deletes. ClickHouse finishes a delete on a table with no rows as soon as it is queued, so
-// the next pass completes the request, and publishes its mail to the org's admin through NATS.
+// the next pass completes the request.
 func TestRunCarriesARequestThrough(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test")
@@ -29,7 +29,6 @@ func TestRunCarriesARequestThrough(t *testing.T) {
 
 	pg := setupStack(t)
 	id := seedRequest(t, pg, time.Now().Add(-2*time.Hour))
-	seedAdmin(t, pg, id)
 
 	if !stalled(t, pg) {
 		t.Fatal("a request pending for two hours is not reported as stalled")
@@ -52,11 +51,6 @@ func TestRunCarriesARequestThrough(t *testing.T) {
 	}
 	if got := status(t, pg, id); got != "completed" {
 		t.Errorf("status %q after the second pass, want completed", got)
-	}
-	// A notice is marked sent only once every one of its jobs published.
-	if !query[bool](t, pg, `select n.sent_at is not null from compliance_requests r
-		join erasure_notices n on n.id = r.notice_id where r.id = $1`, id) {
-		t.Error("the request's notice was not sent")
 	}
 }
 
@@ -118,33 +112,25 @@ func TestRunExitsZeroWhileAnotherPassHoldsTheLock(t *testing.T) {
 }
 
 // A dependency that won't come up fails the run, the CronJob's only signal.
-func TestRunFailsWithoutItsDependencies(t *testing.T) {
+func TestRunFailsWithoutClickHouse(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test")
 	}
 
-	for _, env := range []string{"CLICKHOUSE_URL", "NATS_URL"} {
-		t.Run(env, func(t *testing.T) {
-			pg := setupStack(t)
-			id := seedRequest(t, pg, time.Now().Add(-2*time.Hour))
-			dead := map[string]string{
-				"CLICKHOUSE_URL": "clickhouse://127.0.0.1:1/default",
-				"NATS_URL":       "nats://127.0.0.1:1",
-			}[env]
-			t.Setenv(env, dead)
+	pg := setupStack(t)
+	id := seedRequest(t, pg, time.Now().Add(-2*time.Hour))
+	t.Setenv("CLICKHOUSE_URL", "clickhouse://127.0.0.1:1/default")
 
-			if err := Run(t.Context()); err == nil {
-				t.Fatal("Run = nil, want the failure that is the CronJob's only signal")
-			}
-			if got := status(t, pg, id); got != "pending" {
-				t.Errorf("status %q, want pending: the pass ran without %s", got, env)
-			}
-		})
+	if err := Run(t.Context()); err == nil {
+		t.Fatal("Run = nil, want the failure that is the CronJob's only signal")
+	}
+	if got := status(t, pg, id); got != "pending" {
+		t.Errorf("status %q, want pending: the pass ran without ClickHouse", got)
 	}
 }
 
 // The pass's span carries each failure once. A pool and a step record their own errors on it, so
-// Run records only what nothing under it did, such as a NATS that won't connect.
+// Run records only what nothing under it did.
 func TestRunRecordsEachFailureOnce(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test")
@@ -158,12 +144,9 @@ func TestRunRecordsEachFailureOnce(t *testing.T) {
 		"clickhouse": func(t *testing.T, _ *testutil.TestPostgres) {
 			t.Setenv("CLICKHOUSE_URL", "clickhouse://127.0.0.1:1/default")
 		},
-		"nats": func(t *testing.T, _ *testutil.TestPostgres) {
-			t.Setenv("NATS_URL", "nats://127.0.0.1:1")
-		},
 		"a step": func(t *testing.T, pg *testutil.TestPostgres) {
-			if _, err := pg.PgW.Exec(t.Context(), "drop table erasure_notices cascade"); err != nil {
-				t.Fatalf("drop erasure_notices: %v", err)
+			if _, err := pg.PgW.Exec(t.Context(), "drop table erasure_batches cascade"); err != nil {
+				t.Fatalf("drop erasure_batches: %v", err)
 			}
 		},
 	} {
@@ -206,15 +189,13 @@ func TestRunRecordsEachFailureOnce(t *testing.T) {
 	}
 }
 
-// setupStack points Run at a fresh Postgres, ClickHouse and NATS.
+// setupStack points Run at a fresh Postgres and ClickHouse.
 func setupStack(t *testing.T) *testutil.TestPostgres {
 	t.Helper()
 	pg := testutil.SetupPostgres(t)
 	ch := testutil.SetupClickHouse(t)
-	nc := testutil.SetupNATS(t)
 	t.Setenv("DATABASE_URL", pg.PgW.Config().ConnString())
 	t.Setenv("CLICKHOUSE_URL", ch.URL)
-	t.Setenv("NATS_URL", nc.URL)
 	return pg
 }
 
@@ -236,21 +217,6 @@ func seedRequest(t *testing.T, pg *testutil.TestPostgres, at time.Time) string {
 		t.Fatalf("record the request: %v", err)
 	}
 	return id
-}
-
-// seedAdmin makes a new customer an admin of the org request id was made in.
-func seedAdmin(t *testing.T, pg *testutil.TestPostgres, id string) {
-	t.Helper()
-	customerID := xid.New().String()
-	if _, err := pg.PgW.Exec(t.Context(), `insert into customers (id, email, display_name, password_hash, picture_uri)
-		values ($1, $2, 'Admin', '', '')`, customerID, customerID+"@example.com"); err != nil {
-		t.Fatalf("create the customer: %v", err)
-	}
-	if _, err := pg.PgW.Exec(t.Context(), `insert into org_members (org_id, customer_id, role)
-		select p.org_id, $1, 'ORG_ROLE_ADMIN' from compliance_requests r join projects p on p.id = r.project_id
-		where r.id = $2`, customerID, id); err != nil {
-		t.Fatalf("make the customer an admin: %v", err)
-	}
 }
 
 // query reads the one value sql returns.

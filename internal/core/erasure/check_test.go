@@ -129,43 +129,20 @@ type outcome struct {
 	completed  bool // completed_at is set
 	batchID    string
 	doneTables []string
-	noticeID   string
 }
 
 func (f *fixture) outcome(t *testing.T, id string) outcome {
 	t.Helper()
 	var o outcome
 	var completedAt pgtype.Timestamptz
-	var batchID, noticeID pgtype.Text
+	var batchID pgtype.Text
 	if err := f.pg.PgW.QueryRow(t.Context(),
-		"select status, completed_at, batch_id, done_tables, notice_id from compliance_requests where id = $1", id,
-	).Scan(&o.status, &completedAt, &batchID, &o.doneTables, &noticeID); err != nil {
+		"select status, completed_at, batch_id, done_tables from compliance_requests where id = $1", id,
+	).Scan(&o.status, &completedAt, &batchID, &o.doneTables); err != nil {
 		t.Fatalf("read request %s: %v", id, err)
 	}
-	o.completed, o.batchID, o.noticeID = completedAt.Valid, batchID.String, noticeID.String
+	o.completed, o.batchID = completedAt.Valid, batchID.String
 	return o
-}
-
-// notices reads each notice's org, by notice id.
-func (f *fixture) notices(t *testing.T) map[string]string {
-	t.Helper()
-	rows, err := f.pg.PgW.Query(t.Context(), "select id, org_id from erasure_notices")
-	if err != nil {
-		t.Fatalf("list notices: %v", err)
-	}
-	defer rows.Close()
-	out := map[string]string{}
-	for rows.Next() {
-		var id, org string
-		if err := rows.Scan(&id, &org); err != nil {
-			t.Fatalf("scan notice: %v", err)
-		}
-		out[id] = org
-	}
-	if err := rows.Err(); err != nil {
-		t.Fatalf("list notices: %v", err)
-	}
-	return out
 }
 
 // person creates a profile with the external id user-1, in Postgres and in ClickHouse, with the
@@ -219,16 +196,12 @@ func TestCheckCompletesOnceDeletesFinish(t *testing.T) {
 	f.waitForDeletes(t)
 	f.passAt(t, f.created(t, b).Add(time.Second))
 
-	o := f.wantCompleted(t, id)
+	f.wantCompleted(t, id)
 	f.wantNoRows(t, pid)
 	for _, s := range f.statements(t, b) {
 		if !s.done {
 			t.Errorf("%s statement %d has no done_at", s.table, s.n)
 		}
-	}
-	notices := f.notices(t)
-	if len(notices) != 1 || notices[o.noticeID] != f.orgID {
-		t.Errorf("notices %v, request's notice %q; want one, for org %s, the request's", notices, o.noticeID, f.orgID)
 	}
 }
 
@@ -328,6 +301,27 @@ func TestVanishedDeleteWithNoRowsLeftIsDone(t *testing.T) {
 	}
 }
 
+// One pass completes every request in a batch whose rows are gone, and only those.
+func TestCheckCompletesEachRequestWithNoRowsLeft(t *testing.T) {
+	f := newFixture(t)
+	f.events(t, "user-2", 1)
+	gone1 := f.request(t, pgtype.Text{}, text("user-1"))
+	left := f.request(t, pgtype.Text{}, text("user-2"))
+	gone2 := f.request(t, pgtype.Text{}, text("user-3"))
+	f.stopMerges(t, "events")
+	f.passAt(t, time.Now())
+	b := f.outcome(t, left).batchID
+	f.waitForDeletesOn(t, "distinct_id_activity_states", "profiles")
+
+	f.passAt(t, f.created(t, b).Add(5*time.Minute))
+
+	f.wantCompleted(t, gone1)
+	f.wantCompleted(t, gone2)
+	if o := f.outcome(t, left); o.status != "processing" {
+		t.Errorf("the request with an event left is %s, want processing", o.status)
+	}
+}
+
 // A request whose delete vanished with its rows left stays in its batch while another of its
 // deletes is unfinished, so its identifiers are never in two unfinished deletes at once.
 func TestRequeueWaitsForTheRequestsOtherDeletes(t *testing.T) {
@@ -404,7 +398,7 @@ func TestRowCheckReadsTheRowsStillThere(t *testing.T) {
 			f := newFixture(t)
 			onFly := f.connWith(t, "apply_mutations_on_fly", "1")
 			if tt.pass {
-				f.svc = NewService(f.pg.PgW, onFly, f.pub)
+				f.svc = NewService(f.pg.PgW, onFly)
 			}
 			f.events(t, "user-1", 1)
 			id := f.request(t, pgtype.Text{}, text("user-1"))
@@ -469,29 +463,6 @@ func TestStalledBatchIsReported(t *testing.T) {
 
 	if err == nil || !strings.Contains(err.Error(), b) || !strings.Contains(err.Error(), "events") {
 		t.Errorf("Pass = %v, want an error naming batch %s and events", err, b)
-	}
-}
-
-func TestCompletionWritesOneNoticePerOrg(t *testing.T) {
-	f := newFixture(t)
-	orgB := f.org(t)
-	ra1 := f.request(t, pgtype.Text{}, text("user-1"))
-	ra2 := f.requestIn(t, f.project(t), pgtype.Text{}, text("user-2"))
-	rb := f.requestIn(t, f.projectIn(t, orgB), pgtype.Text{}, text("user-3"))
-	f.passAt(t, time.Now())
-	b := f.outcome(t, ra1).batchID
-	f.waitForDeletes(t)
-
-	f.passAt(t, f.created(t, b).Add(time.Second))
-
-	notices := f.notices(t)
-	if len(notices) != 2 {
-		t.Errorf("%d notices, want one per org: %v", len(notices), notices)
-	}
-	for id, org := range map[string]string{ra1: f.orgID, ra2: f.orgID, rb: orgB} {
-		if o := f.wantCompleted(t, id); notices[o.noticeID] != org {
-			t.Errorf("request %s has notice %q, of org %q; want one of its org, %s", id, o.noticeID, notices[o.noticeID], org)
-		}
 	}
 }
 

@@ -9,7 +9,6 @@ import (
 	"os/signal"
 	"strings"
 	"syscall"
-	"time"
 
 	affiliatescron "github.com/pug-sh/pug/internal/app/cron/affiliates"
 	erasurecron "github.com/pug-sh/pug/internal/app/cron/erasure"
@@ -256,7 +255,7 @@ var emailToolCmd = &cobra.Command{
 }
 
 var emailPreviewCmd = &cobra.Command{
-	Use:   "preview <magic_link|invite|provider_test|erasure_notice>",
+	Use:   "preview <magic_link|invite|provider_test>",
 	Short: "Render a transactional email to HTML (or --text) for preview",
 	Args:  cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
@@ -302,15 +301,8 @@ func renderEmailPreview(ctx context.Context, r *coreemail.Renderer, kind, sample
 		return r.Invite(ctx, "Acme Inc", "Alice", sampleLink)
 	case "provider_test":
 		return r.ProviderTest(ctx)
-	case "erasure_notice":
-		at := time.Date(2026, 3, 2, 9, 30, 0, 0, time.UTC)
-		return r.ErasureNotice(ctx, "Acme Inc", []coreemail.ErasureNoticeRow{
-			{RequestID: "d6j3k2q5t9a1b7c8e0f1", ProjectName: "Web shop", RequestedAt: at, CompletedAt: at.Add(25 * time.Minute)},
-			{RequestID: "d6j3k3a5t9a1b7c8e0g2", ProjectName: "Web shop", RequestedAt: at.Add(2 * time.Minute), CompletedAt: at.Add(25 * time.Minute)},
-			{RequestID: "d6j3k4i5t9a1b7c8e0h3", ProjectName: "iOS app", RequestedAt: at.Add(4 * time.Minute), CompletedAt: at.Add(85 * time.Minute)},
-		}, 0)
 	default:
-		return "", "", fmt.Errorf("unknown email %q (want magic_link|invite|provider_test|erasure_notice)", kind)
+		return "", "", fmt.Errorf("unknown email %q (want magic_link|invite|provider_test)", kind)
 	}
 }
 

@@ -17,18 +17,12 @@ import (
 	"github.com/pug-sh/pug/internal/slogx"
 )
 
-// Publisher publishes a message to a NATS subject.
-type Publisher interface {
-	Publish(ctx context.Context, subject string, data []byte) error
-}
-
 // Service runs the erasure pass.
 type Service struct {
 	ch    driver.Conn
 	pgW   *pgxpool.Pool
 	read  *dbread.Queries
 	write *dbwrite.Queries
-	pub   Publisher
 
 	freezeLimit int           // the most requests a pass freezes
 	fullAt      int           // unfinished mutations on a table at which no batch forms
@@ -37,13 +31,12 @@ type Service struct {
 }
 
 // NewService reads through the writer pool too, so each step sees the last one's writes.
-func NewService(pgW *pgxpool.Pool, ch driver.Conn, pub Publisher) *Service {
+func NewService(pgW *pgxpool.Pool, ch driver.Conn) *Service {
 	return &Service{
 		ch:          ch,
 		pgW:         pgW,
 		read:        dbread.New(pgW),
 		write:       dbwrite.New(pgW),
-		pub:         pub,
 		freezeLimit: 1000,
 		fullAt:      100,
 		lim:         defaultLimits,
@@ -78,9 +71,8 @@ func (s *Service) inTx(ctx context.Context, what string, log []any, fn func(*dbw
 }
 
 // Pass moves every open erase request on once, as if at now: it reads ClickHouse's mutations,
-// checks the requests in batches, freezes pending requests, queues the deletes of frozen ones, and
-// mails the admins of the orgs whose requests completed. A failed read of the mutations skips the
-// check and the queue. The mail runs whatever the steps before it returned.
+// checks the requests in batches, freezes pending requests, and queues the deletes of frozen ones. A
+// failed read of the mutations skips the check and the queue.
 func (s *Service) Pass(ctx context.Context, now time.Time) error {
 	m, err := s.readMutations(ctx)
 	errs := []error{err}
@@ -91,6 +83,5 @@ func (s *Service) Pass(ctx context.Context, now time.Time) error {
 	if err == nil {
 		errs = append(errs, s.queue(ctx, m))
 	}
-	errs = append(errs, s.mail(ctx))
 	return errors.Join(errs...)
 }

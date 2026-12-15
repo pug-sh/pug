@@ -12,7 +12,6 @@ import (
 	"github.com/pug-sh/pug/internal/app/cron"
 	coreerasure "github.com/pug-sh/pug/internal/core/erasure"
 	chdb "github.com/pug-sh/pug/internal/deps/clickhouse"
-	natsdeps "github.com/pug-sh/pug/internal/deps/nats"
 	"github.com/pug-sh/pug/internal/deps/postgres"
 	"github.com/pug-sh/pug/internal/deps/telemetry"
 	"github.com/pug-sh/pug/internal/slogx"
@@ -65,14 +64,7 @@ func Run(ctx context.Context) error {
 		}
 	}()
 
-	// The pass publishes the mail of the requests it completes.
-	nc, err := natsdeps.New(ctx)
-	if err != nil {
-		return setupFailed(ctx, "nats", err)
-	}
-	defer nc.Close()
-
-	svc := coreerasure.NewService(pgW, ch, nc)
+	svc := coreerasure.NewService(pgW, ch)
 	err = cron.WithLock(ctx, pgW, cron.JobErasure, func(ctx context.Context) error {
 		return svc.Pass(ctx, time.Now().UTC())
 	})
@@ -88,8 +80,8 @@ func Run(ctx context.Context) error {
 	return nil
 }
 
-// setupFailed reports a dependency that would not come up. Wrapped so main's
-// stderr line, printed after telemetry shut down, still names the step.
+// setupFailed reports config that would not load. Wrapped so main's stderr line,
+// printed after telemetry shut down, still names the step.
 func setupFailed(ctx context.Context, step string, err error) error {
 	err = fmt.Errorf("erasure setup: %s: %w", step, err)
 	slog.ErrorContext(ctx, "erasure setup failed", slogx.Error(err), slog.String("step", step))

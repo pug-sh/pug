@@ -210,7 +210,6 @@ type ComplianceRequest struct {
 	FirstStatement pgtype.Int4
 	StatementCount pgtype.Int4
 	DoneTables     []string
-	NoticeID       pgtype.Text
 }
 
 type CronState struct {
@@ -293,13 +292,6 @@ type ErasureBatch struct {
 	ID         string
 	CreateTime pgtype.Timestamptz
 	CheckedAt  pgtype.Timestamptz
-}
-
-type ErasureNotice struct {
-	ID         string
-	OrgID      string
-	CreateTime pgtype.Timestamptz
-	SentAt     pgtype.Timestamptz
 }
 
 type ErasureStatement struct {

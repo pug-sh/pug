@@ -13,27 +13,21 @@ import (
 
 const completeEraseRequest = `-- name: CompleteEraseRequest :execrows
 update compliance_requests
-set status = 'completed', completed_at = now(), notice_id = $1::char(20)
-where id = $2 and project_id = $3 and kind = 'erase' and status = 'processing'
-  and batch_id = $4::char(20)
+set status = 'completed', completed_at = now()
+where id = $1 and project_id = $2 and kind = 'erase' and status = 'processing'
+  and batch_id = $3::char(20)
 `
 
 type CompleteEraseRequestParams struct {
-	NoticeID  string
 	ID        string
 	ProjectID string
 	BatchID   string
 }
 
-// Completes a processing erase request in a batch, with the notice that mails its org's admins.
+// Completes a processing erase request in a batch.
 // One another writer moved on, such as the old worker during the cutover, is left as it is.
 func (q *Queries) CompleteEraseRequest(ctx context.Context, arg CompleteEraseRequestParams) (int64, error) {
-	result, err := q.db.Exec(ctx, completeEraseRequest,
-		arg.NoticeID,
-		arg.ID,
-		arg.ProjectID,
-		arg.BatchID,
-	)
+	result, err := q.db.Exec(ctx, completeEraseRequest, arg.ID, arg.ProjectID, arg.BatchID)
 	if err != nil {
 		return 0, err
 	}
@@ -46,20 +40,6 @@ insert into erasure_batches (id) values ($1)
 
 func (q *Queries) CreateErasureBatch(ctx context.Context, id string) error {
 	_, err := q.db.Exec(ctx, createErasureBatch, id)
-	return err
-}
-
-const createErasureNotice = `-- name: CreateErasureNotice :exec
-insert into erasure_notices (id, org_id) values ($1, $2)
-`
-
-type CreateErasureNoticeParams struct {
-	ID    string
-	OrgID string
-}
-
-func (q *Queries) CreateErasureNotice(ctx context.Context, arg CreateErasureNoticeParams) error {
-	_, err := q.db.Exec(ctx, createErasureNotice, arg.ID, arg.OrgID)
 	return err
 }
 
@@ -152,16 +132,6 @@ type MarkErasureBatchCheckedParams struct {
 // Records when a batch's scheduled row check ran.
 func (q *Queries) MarkErasureBatchChecked(ctx context.Context, arg MarkErasureBatchCheckedParams) error {
 	_, err := q.db.Exec(ctx, markErasureBatchChecked, arg.CheckedAt, arg.ID)
-	return err
-}
-
-const markErasureNoticeSent = `-- name: MarkErasureNoticeSent :exec
-update erasure_notices set sent_at = now() where id = $1::char(20) and sent_at is null
-`
-
-// Records that a pass published a notice's mail jobs.
-func (q *Queries) MarkErasureNoticeSent(ctx context.Context, id string) error {
-	_, err := q.db.Exec(ctx, markErasureNoticeSent, id)
 	return err
 }
 

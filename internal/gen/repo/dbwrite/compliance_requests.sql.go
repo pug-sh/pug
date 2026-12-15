@@ -14,7 +14,7 @@ import (
 const createComplianceRequest = `-- name: CreateComplianceRequest :one
 insert into compliance_requests (id, project_id, kind, profile_id, external_id, requested_by)
 values ($1, $2, $3, $4, $5, $6)
-returning id, project_id, kind, profile_id, external_id, status, distinct_ids, session_ids, events_affected, requested_by, requested_at, completed_at, update_time, error, batch_id, first_statement, statement_count, done_tables, notice_id
+returning id, project_id, kind, profile_id, external_id, status, distinct_ids, session_ids, events_affected, requested_by, requested_at, completed_at, update_time, error, batch_id, first_statement, statement_count, done_tables
 `
 
 type CreateComplianceRequestParams struct {
@@ -55,7 +55,6 @@ func (q *Queries) CreateComplianceRequest(ctx context.Context, arg CreateComplia
 		&i.FirstStatement,
 		&i.StatementCount,
 		&i.DoneTables,
-		&i.NoticeID,
 	)
 	return i, err
 }
@@ -63,7 +62,7 @@ func (q *Queries) CreateComplianceRequest(ctx context.Context, arg CreateComplia
 const reopenComplianceRequest = `-- name: ReopenComplianceRequest :execrows
 update compliance_requests
 set status = 'pending', error = null, batch_id = null, first_statement = null,
-    statement_count = null, done_tables = '{}', notice_id = null
+    statement_count = null, done_tables = '{}'
 where id = $1 and project_id = $2 and status = 'failed'
 `
 
@@ -73,7 +72,7 @@ type ReopenComplianceRequestParams struct {
 }
 
 // Revives a failed erase request so a retry carries out the same row: clears its
-// error, takes it out of its batch and its notice, forgets the tables it was done
+// error, takes it out of its batch, forgets the tables it was done
 // on, and resets status to 'pending', so the next erasure pass queues every one of
 // its deletes again. Touches no other status: a retry that read the row failed
 // before another revived it, and a pass batched it, must leave it in its batch.

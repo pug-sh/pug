@@ -480,7 +480,7 @@ func TestErasure_RetryReopensInsteadOfDuplicating(t *testing.T) {
 }
 
 // TestErasure_ReopenClearsTheBatch pins what reopening a failed request resets: it
-// goes back to pending out of its batch and its notice, with the tables it was done
+// goes back to pending out of its batch, with the tables it was done
 // on forgotten, so the next pass queues every one of its deletes again. Its frozen
 // identifiers stay.
 func TestErasure_ReopenClearsTheBatch(t *testing.T) {
@@ -492,17 +492,16 @@ func TestErasure_ReopenClearsTheBatch(t *testing.T) {
 	pg := testutil.SetupPostgres(t)
 	projectID := seedProject(t, ctx, pg)
 	const extID = "reopen@example.com"
-	requestID, batchID, noticeID := xid.New().String(), xid.New().String(), xid.New().String()
+	requestID, batchID := xid.New().String(), xid.New().String()
 	for _, q := range []struct {
 		sql  string
 		args []any
 	}{
 		{"insert into erasure_batches (id) values ($1)", []any{batchID}},
-		{"insert into erasure_notices (id, org_id) select $1, org_id from projects where id = $2", []any{noticeID, projectID}},
 		{`insert into compliance_requests (id, project_id, kind, external_id, status, error, distinct_ids,
-			batch_id, first_statement, statement_count, done_tables, notice_id)
-			values ($1, $2, 'erase', $3::text, 'failed', 'boom', array[$3::text], $4, 3, 2, array['events'], $5)`,
-			[]any{requestID, projectID, extID, batchID, noticeID}},
+			batch_id, first_statement, statement_count, done_tables)
+			values ($1, $2, 'erase', $3::text, 'failed', 'boom', array[$3::text], $4, 3, 2, array['events'])`,
+			[]any{requestID, projectID, extID, batchID}},
 	} {
 		if _, err := pg.PgW.Exec(ctx, q.sql, q.args...); err != nil {
 			t.Fatalf("%s: %v", q.sql, err)
@@ -519,19 +518,19 @@ func TestErasure_ReopenClearsTheBatch(t *testing.T) {
 
 	var (
 		rowStatus   string
-		cleared     [5]bool
+		cleared     [4]bool
 		distinctIDs []string
 	)
 	if err := pg.PgW.QueryRow(ctx, `select status, batch_id is null, first_statement is null,
-		statement_count is null, cardinality(done_tables) = 0, notice_id is null, distinct_ids
+		statement_count is null, cardinality(done_tables) = 0, distinct_ids
 		from compliance_requests where id = $1`, requestID).Scan(
-		&rowStatus, &cleared[0], &cleared[1], &cleared[2], &cleared[3], &cleared[4], &distinctIDs); err != nil {
+		&rowStatus, &cleared[0], &cleared[1], &cleared[2], &cleared[3], &distinctIDs); err != nil {
 		t.Fatalf("read the request: %v", err)
 	}
 	if rowStatus != "pending" {
 		t.Errorf("status = %q, want pending", rowStatus)
 	}
-	for i, column := range []string{"batch_id", "first_statement", "statement_count", "done_tables", "notice_id"} {
+	for i, column := range []string{"batch_id", "first_statement", "statement_count", "done_tables"} {
 		if !cleared[i] {
 			t.Errorf("%s not cleared by the reopen", column)
 		}

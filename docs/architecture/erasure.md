@@ -3,8 +3,7 @@
 How pug erases a person on request (GDPR Art. 17, DPDP s. 12): `Delete` and
 `DeleteDataSubject` in `shared.profiles.v1`, tracked with `GetDeletionRequest`.
 This design takes the ClickHouse deletes off a NATS worker that waits on them. A
-scheduled pass queues them in batches, checks on them later, and mails the
-org's admins when each request finishes.
+scheduled pass queues them in batches and checks on them later.
 
 ## Summary
 
@@ -28,8 +27,6 @@ After this change:
    covering all of them, with `mutations_sync = 0`, and returns.
 3. Later passes check each request's own rows. A request completes once the rows
    its deletes covered are gone.
-4. The pass mails the admins of each org whose requests completed, one mail per
-   org per pass.
 
 The statuses clients see keep their meaning and their order: `PENDING`, then
 `PROCESSING`, then `COMPLETED` or `FAILED`.
@@ -66,7 +63,6 @@ to stop blocking on `mutations_sync = 1` before a delete can take longer.
    - `COMPLETED` only once the person's rows are gone.
    - `FAILED` only when they will not go without someone acting.
    - Never a second copy of a delete that is still queued.
-4. The admins of the project's org get a mail when an erasure finishes.
 
 ## Non-goals
 
@@ -82,7 +78,6 @@ to stop blocking on `mutations_sync = 1` before a delete can take longer.
 1. A request marked `COMPLETED` while a row its deletes covered remains.
 2. A second delete queued while the first is still in `system.mutations`.
 3. A request that never finishes and never raises an error.
-4. A mail that names the erased person.
 
 ## Approaches
 
@@ -134,10 +129,11 @@ the worker. The row is the job.
 (`cron.JobErasure`) and a 3-minute timeout, like `pug cron purge`. Each pass:
 
 1. **Checks what is queued.** It reads `system.mutations` once. When a batch is
-   due a row check (see "What the row check costs"), it also reads the rows its
-   requests have left, with one grouped query per table. Each request whose
-   rows are gone completes (see "When a request is done"). A request whose
-   delete vanished unfinished goes back to the queue (see "Failures").
+   due a row check (see "What the row check costs"), or a request's delete
+   vanished unfinished, it also reads the rows those requests have left, with
+   one grouped query per table. Each request whose rows are gone completes (see
+   "When a request is done"). One whose delete vanished with rows left goes
+   back to the queue (see "Failures").
 2. **Freezes new requests**, up to 1,000 a pass, oldest first.
    - It reads their aliases and counts their events in ClickHouse, once for all
      of them, grouped like the row checks.
@@ -158,15 +154,13 @@ the worker. The row is the job.
    queues their ClickHouse deletes together (see "Batches"). It skips this step
    while one of the four tables has a failing delete or too many unfinished
    ones.
-4. **Sends mail** for the requests step 1 completed, and for any notice an
-   earlier pass left unsent (see "The mail").
 
 | Status | Batch | What the next pass does |
 |---|---|---|
 | `pending` | none | freezes it and deletes its Postgres rows; it becomes `processing` |
 | `processing` | none | puts it in the batch it queues |
 | `processing` | set | checks its rows; it becomes `completed`, or goes back to no batch if its delete vanished |
-| `completed` | | nothing, after its mail |
+| `completed` | | nothing |
 | `failed` | | nothing, until a repeat call reopens it |
 
 ### Batches
@@ -370,7 +364,9 @@ it is bounded:
 1. Condition 1 runs every pass. It reads only `system.mutations`.
 2. A batch's row check runs when the batch is 5, 10, 20, 40 and 80 minutes
    old, then hourly. A fresh request, such as an SDK check's, can still finish
-   at one of the first checks, while big parts are still being rewritten.
+   at one of the first checks, while big parts are still being rewritten. A
+   request whose delete vanished is checked at the next pass, whatever its
+   batch's age.
 3. A request already done on a table is not checked there again.
 
 The tuple alone, `(project_id, distinct_id) IN (...)`, lets both the primary
@@ -435,41 +431,6 @@ arbitrary SQL, so this is defence in depth, not an exposed surface.
 delete from `events` doesn't reach it. Erasure deletes from it as a table of its
 own.
 
-### The mail
-
-When a pass completes requests, it mails the admins (`ORG_ROLE_ADMIN`) of each
-request's org, whoever asked. A private-key request names no person, and a
-member who asked may not be an admin.
-
-1. **One mail per org per pass.** The transaction that completes a pass's
-   requests creates one `erasure_notices` row per org, and sets `notice_id` on
-   that org's requests. A bulk erasure of thousands of people sends a handful
-   of mails, not thousands.
-2. **Nothing that names the erased person.** For each request the mail gives
-   its id, its project's name, and when it was requested and completed. The
-   person's identifiers stay out of inboxes and the mail provider's logs. The
-   request id is what `Delete` or `DeleteDataSubject` returned to the caller. A
-   mail lists up to 100 requests, then says how many more finished.
-3. **Through the email worker.** The pass publishes one `EmailJob` per admin to
-   `misc.email.jobs`, carrying a new `erasure_notice` payload: the admin's
-   customer id and the notice id. The email worker loads the notice's requests
-   from Postgres and renders an `erasure_notice` template, as it loads an
-   invitation. It reads the admin's address only while they are still an admin
-   of the notice's org, so one removed or demoted since the job was published
-   gets nothing. It sends through the org's own provider when the org set one,
-   as invites do.
-4. **Once.** The dispatch id is `<notice id>:<customer id>`, which is the
-   provider's idempotency key. After publishing, the pass sets the notice's
-   `sent_at`. A pass that dies between the two publishes again next time with
-   the same keys. Resend drops the repeat; SMTP and SES can deliver it twice.
-5. **Nothing for a deleted project.** A notice whose requests all went with
-   their project sends nothing.
-6. **No mail for a failed request.** A failure is rare in this design, and
-   `GetDeletionRequest` shows it to the caller.
-
-Admins are read when the mail is published, so an admin added after the request
-still gets it, and checked again when it is sent.
-
 ## Statuses and the API
 
 No proto changes to `shared.profiles.v1`. The statuses keep their documented
@@ -517,35 +478,24 @@ Postgres gets one migration. ClickHouse is unchanged.
 | `queued_at` | ClickHouse's time right after it was queued, its cut; null until then |
 | `done_at` | when a pass saw it with `is_done = 1`; null until then |
 
-`erasure_notices`:
-
-| Column | Meaning |
-|---|---|
-| `id` | primary key, an xid |
-| `org_id` | cascades from `orgs` |
-| `create_time` | when the pass completed its requests |
-| `sent_at` | when its mail jobs were published; null until then |
-
 `compliance_requests` gains:
 - `batch_id`, referencing `erasure_batches`, `on delete set null`;
 - `first_statement` and `statement_count`, the request's statement numbers in
   its batch: one, or several consecutive ones of its own;
 - `done_tables`, the tables it is done on, by either condition. A table it has
   nothing to delete on, such as `profile_aliases` without a profile id, goes in
-  when its batch forms;
-- `notice_id`, referencing `erasure_notices`, `on delete set null`.
+  when its batch forms.
 
 Requeueing a request, or reopening one, clears the three batch columns and
 `done_tables`. A check, `compliance_requests_batch_place_check`, holds a request
-in a batch to a statement number and at least one statement: a pass would read
-a request with none as done on every table.
+in a batch to a statement number and at least one statement. One with none
+deletes nothing, so a pass never completes it and its batch stalls.
 
 A partial index on open erase rows keeps the pass's scan cheap.
 
 A project's deletion still cascades its `compliance_requests` rows
-([project-deletion.md](project-deletion.md), decision 2). Its batches and
-notices stay behind, harmlessly: a batch then covers fewer requests, and a
-notice sends nothing.
+([project-deletion.md](project-deletion.md), decision 2). Its batches
+stay behind, harmlessly: a batch then covers fewer requests.
 
 ## Purge, retention and other mutations
 
@@ -593,19 +543,14 @@ After the `verify` change (see "SDK compatibility checks"), one pug release
 carries the rest:
 - the pass, with its `cmd/cron/erasure` binary and `cron-erasure` image;
 - the server change;
-- the new mail;
 - the removal of the compliance worker and its `worker-compliance` image.
 
 A companion change to the deploy config, in one sync:
 
 1. Adds the `cron-erasure` CronJob: every 5 minutes, `concurrencyPolicy:
-   Forbid`, with the server's Postgres, ClickHouse and NATS settings. NATS is
-   for the mail.
+   Forbid`, with the server's Postgres and ClickHouse settings.
 2. Removes the `worker-compliance` Deployment.
-3. Rolls the email worker out before the CronJob's first pass. A sync wave
-   should put the CronJob last. An email worker from before this release
-   dead-letters an `erasure_notice` job as an unknown payload.
-4. Adds an alert on the CronJob's last successful run, if the cluster's
+3. Adds an alert on the CronJob's last successful run, if the cluster's
    metrics carry it. It catches a pass that stopped running, which the
    server's startup check sees only when a server restarts.
 
@@ -617,8 +562,7 @@ check below reports one longer than an hour.
    are open, and the pass takes every open row.
 2. **An old worker running through the rollout** may finish a request the pass
    has also queued. The two sets of deletes are the same and idempotent, and
-   either may mark it completed. A request the old worker completes gets no
-   mail.
+   either may mark it completed.
 3. **`FAILED` rows** stay as they are; a repeat call reopens one, as documented.
    Some may have been failed by the old worker's timeouts though their deletes
    landed. See decision 2.
@@ -636,7 +580,6 @@ check below reports one longer than an hour.
    - `profiles.md` names the pass where it names the compliance worker.
    - `project-deletion.md` drops the worker's retries and closes its
      decision 6.
-   - `email.md` lists the new template.
    - The public API reference's "a worker carries out" becomes a scheduled
      job.
 
@@ -656,9 +599,8 @@ The pass logs and records errors like `pug cron purge`, and exits non-zero when 
 step failed. It records an error when:
 
 1. a delete on one of the four tables is failing;
-2. a table holds 100 unfinished deletes;
-3. a request is still `processing` a day after its batch was queued;
-4. a notice's mail could not be published.
+2. a table holds 100 unfinished deletes; or
+3. a request is still `processing` a day after its batch was queued.
 
 These all come from the pass, so none fires when the pass never runs. For that
 case the server logs an error at startup while any erase request has been
@@ -672,7 +614,7 @@ as not scheduled, like purge and retention, so a local erasure needs `pug cron
 erasure` run by hand, and more than once. The first run freezes the request and
 queues its deletes. A pass checks what is done before it queues anything, so
 only a later run, once ClickHouse has applied the deletes, completes the
-request and publishes its mail. Run it until `GetDeletionRequest` reports the
+request. Run it until `GetDeletionRequest` reports the
 request `COMPLETED`. Running scheduled jobs inside `pug dev` would be a change
 for all of them, not this one.
 
@@ -685,8 +627,7 @@ for all of them, not this one.
    free one at merge.
 3. The grouped reads' SQL: the freeze's aliases and event counts, and the row
    checks.
-4. The mail's copy, and its plaintext twin.
-5. The tests. These have worked on ClickHouse 26.5:
+4. The tests. These have worked on ClickHouse 26.5:
    - `SYSTEM STOP MERGES` on a table holds a queued delete pending.
    - A delete with `throwIf(...)` in its condition fails on every part.
    - `KILL MUTATION` removes a delete from `system.mutations`.
@@ -703,8 +644,9 @@ for all of them, not this one.
 1. Hiding a person from reads at request time. See decision 1.
 2. Stopping late writes at ingest, such as a deny list of erased identifiers.
 3. Export.
-4. A UI for erasure requests. The app has none today.
-5. Pruning old batches and notices. They are small, one row per pass at most.
+4. Telling anyone an erasure finished. A caller polls `GetDeletionRequest`.
+5. A UI for erasure requests. The app has none today.
+6. Pruning old batches. They are small, one row per pass at most.
 
 ## Decisions for you
 
@@ -720,5 +662,5 @@ for all of them, not this one.
 2. **`FAILED` rows stay failed at the cutover.** Recommended. A caller who sees
    `FAILED` repeats the call, as documented, and the repeat is cheap where the
    deletes already landed. The alternative is to reopen every failed erase row
-   once, so the first passes finish them and the admins get mail. That rewrites
-   the ledger, and the mails go out without anyone having asked again.
+   once, so the first passes finish them. That rewrites the ledger without
+   anyone having asked again.

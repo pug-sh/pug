@@ -68,17 +68,10 @@ set batch_id = null, first_statement = null, statement_count = null, done_tables
 where id = @id and project_id = @project_id and kind = 'erase' and status = 'processing'
   and batch_id = @batch_id::char(20);
 
--- name: CreateErasureNotice :exec
-insert into erasure_notices (id, org_id) values (@id, @org_id);
-
 -- name: CompleteEraseRequest :execrows
--- Completes a processing erase request in a batch, with the notice that mails its org's admins.
+-- Completes a processing erase request in a batch.
 -- One another writer moved on, such as the old worker during the cutover, is left as it is.
 update compliance_requests
-set status = 'completed', completed_at = now(), notice_id = @notice_id::char(20)
+set status = 'completed', completed_at = now()
 where id = @id and project_id = @project_id and kind = 'erase' and status = 'processing'
   and batch_id = @batch_id::char(20);
-
--- name: MarkErasureNoticeSent :exec
--- Records that a pass published a notice's mail jobs.
-update erasure_notices set sent_at = now() where id = @id::char(20) and sent_at is null;

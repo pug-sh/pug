@@ -71,17 +71,3 @@ func (r *Renderer) ProviderTest(ctx context.Context) (html, text string, err err
 	}
 	return html, providerTestText(r.brand), nil
 }
-
-// ErasureNoticeRow is one request an erasure notice lists.
-type ErasureNoticeRow = templates.ErasureNoticeRow
-
-// ErasureNotice renders the mail that tells an org's admins its erasure requests finished: rows,
-// and more besides them. orgName and the rows' project names must be pre-sanitized by the caller;
-// templ handles HTML escaping.
-func (r *Renderer) ErasureNotice(ctx context.Context, orgName string, rows []ErasureNoticeRow, more int) (html, text string, err error) {
-	html, err = r.inline(ctx, templates.ErasureNotice(r.brand, orgName, rows, more))
-	if err != nil {
-		return "", "", err
-	}
-	return html, erasureNoticeText(r.brand, orgName, rows, more), nil
-}

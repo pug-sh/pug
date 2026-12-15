@@ -24,7 +24,7 @@ type Config struct {
 
 // Message, Provider, PermanentError, and the permanent-error helpers are
 // re-exported from spec so internal/deps/email/* can implement the Provider
-// contract without importing core/email: core/email constructs per-tenant
+// contract without importing core/email — core/email constructs per-tenant
 // providers from these types, which would otherwise create an import cycle.
 type Message = spec.Message
 
@@ -147,34 +147,6 @@ func (s *Service) SendOrgMemberInvite(ctx context.Context, orgID, emailAddr, org
 		msg.Subject = fmt.Sprintf("%s invited you to join %s", safeInviter, safeOrg)
 	} else {
 		msg.Subject = fmt.Sprintf("Invitation to join %s", safeOrg)
-	}
-	msg.TextBody = text
-	msg.HTMLBody = htmlBody
-	tenantID := orgID
-	return s.send(ctx, &tenantID, msg)
-}
-
-// SendErasureNotice mails an admin of org orgID that its erasure requests finished: rows, and more
-// besides them. It sends through the org's provider, as invites do.
-func (s *Service) SendErasureNotice(ctx context.Context, orgID, emailAddr, orgName string, rows []ErasureNoticeRow, more int, idempotencyKey string) error {
-	safeOrg := sanitizeDisplay(orgName)
-	safeRows := make([]ErasureNoticeRow, len(rows))
-	for i, r := range rows {
-		r.ProjectName = sanitizeDisplay(r.ProjectName)
-		safeRows[i] = r
-	}
-	htmlBody, text, err := s.renderer.ErasureNotice(ctx, safeOrg, safeRows, more)
-	if err != nil {
-		slog.ErrorContext(ctx, "failed to render email", slogx.Error(err),
-			slog.String("template", "erasure_notice"))
-		telemetry.RecordError(ctx, err)
-		return err
-	}
-	msg := s.baseMessage(idempotencyKey, emailAddr)
-	if n := len(rows) + more; n == 1 {
-		msg.Subject = fmt.Sprintf("Erasure finished in %s", safeOrg)
-	} else {
-		msg.Subject = fmt.Sprintf("%d erasures finished in %s", n, safeOrg)
 	}
 	msg.TextBody = text
 	msg.HTMLBody = htmlBody

@@ -39,7 +39,6 @@ type batchedRequest struct {
 	frozen
 	batch        *batch
 	first, count int
-	orgID        string
 	done         map[string]bool // the tables it is done on
 	stored       int             // how many of them its row holds
 }
@@ -137,10 +136,11 @@ type rowCheck struct {
 }
 
 // check moves on the requests in batches, as if at now. It records the statements m shows done,
-// and reads the rows of each request due a row check. A request is done on a table once a pass
-// saw each of its statements there done, or found none of its rows there at or before its cut. It
-// completes each request done on every table, and takes a request whose delete vanished with rows
-// left out of its batch. It returns an error for each batch a day old with a request still open.
+// and reads the rows of each request due a row check or whose delete vanished. A request is done
+// on a table once a pass saw each of its statements there done, or found none of its rows there at
+// or before its cut. It completes each request done on every table, and takes a request whose
+// delete vanished with rows left out of its batch. It returns an error for each batch a day old
+// with a request still open.
 func (s *Service) check(ctx context.Context, m mutations, now time.Time) error {
 	reqs, batches, err := s.listBatched(ctx)
 	if err != nil || len(reqs) == 0 {
@@ -220,7 +220,6 @@ func (s *Service) listBatched(ctx context.Context) ([]*batchedRequest, []*batch,
 			batch:     batches[len(batches)-1],
 			first:     int(row.FirstStatement),
 			count:     int(row.StatementCount),
-			orgID:     row.OrgID,
 			done:      map[string]bool{},
 		}
 		for _, t := range row.DoneTables {
@@ -425,49 +424,31 @@ func (s *Service) requeue(ctx context.Context, m mutations, lost []*batchedReque
 	return gone, nil
 }
 
-// complete completes each of reqs done on every table, in one transaction, with a notice for each
-// org, which mails its admins. A request another writer moved on since the pass read it is left
-// as it is. It returns the requests it completed.
+// complete completes each of reqs done on every table, in one transaction. A request another writer
+// moved on since the pass read it is left as it is. It returns the requests it completed.
 func (s *Service) complete(ctx context.Context, reqs []*batchedRequest) (map[*batchedRequest]bool, error) {
-	var orgs []string
-	byOrg := map[string][]*batchedRequest{}
-	for _, r := range reqs {
-		if !r.doneOnAll() {
-			continue
-		}
-		if byOrg[r.orgID] == nil {
-			orgs = append(orgs, r.orgID)
-		}
-		byOrg[r.orgID] = append(byOrg[r.orgID], r)
-	}
 	completed := map[*batchedRequest]bool{}
-	if len(orgs) == 0 {
+	if !slices.ContainsFunc(reqs, (*batchedRequest).doneOnAll) {
 		return completed, nil
 	}
 	err := s.inTx(ctx, "completing erase requests", nil, func(q *dbwrite.Queries) error {
-		for _, org := range orgs {
-			noticeID := s.newID()
-			if err := q.CreateErasureNotice(ctx, dbwrite.CreateErasureNoticeParams{ID: noticeID, OrgID: org}); err != nil {
-				slog.ErrorContext(ctx, "failed to create an erasure notice", slog.String("org_id", org), slogx.Error(err))
+		for _, r := range reqs {
+			if !r.doneOnAll() {
+				continue
+			}
+			n, err := q.CompleteEraseRequest(ctx, dbwrite.CompleteEraseRequestParams{
+				ID:        r.id,
+				ProjectID: r.projectID,
+				BatchID:   r.batch.id,
+			})
+			if err != nil {
+				slog.ErrorContext(ctx, "failed to complete an erase request",
+					slog.String("request_id", r.id), slog.String("project_id", r.projectID), slogx.Error(err))
 				telemetry.RecordError(ctx, err)
 				return err
 			}
-			for _, r := range byOrg[org] {
-				n, err := q.CompleteEraseRequest(ctx, dbwrite.CompleteEraseRequestParams{
-					NoticeID:  noticeID,
-					ID:        r.id,
-					ProjectID: r.projectID,
-					BatchID:   r.batch.id,
-				})
-				if err != nil {
-					slog.ErrorContext(ctx, "failed to complete an erase request",
-						slog.String("request_id", r.id), slog.String("project_id", r.projectID), slogx.Error(err))
-					telemetry.RecordError(ctx, err)
-					return err
-				}
-				if n > 0 {
-					completed[r] = true
-				}
+			if n > 0 {
+				completed[r] = true
 			}
 		}
 		return nil

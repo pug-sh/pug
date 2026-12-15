@@ -74,15 +74,6 @@ func (x *EmailJob) GetMagicLink() *MagicLinkPayload {
 	return nil
 }
 
-func (x *EmailJob) GetErasureNotice() *ErasureNoticePayload {
-	if x != nil {
-		if x, ok := x.xxx_hidden_Payload.(*emailJob_ErasureNotice); ok {
-			return x.ErasureNotice
-		}
-	}
-	return nil
-}
-
 func (x *EmailJob) GetDispatchId() string {
 	if x != nil {
 		if x.xxx_hidden_DispatchId != nil {
@@ -107,14 +98,6 @@ func (x *EmailJob) SetMagicLink(v *MagicLinkPayload) {
 		return
 	}
 	x.xxx_hidden_Payload = &emailJob_MagicLink{v}
-}
-
-func (x *EmailJob) SetErasureNotice(v *ErasureNoticePayload) {
-	if v == nil {
-		x.xxx_hidden_Payload = nil
-		return
-	}
-	x.xxx_hidden_Payload = &emailJob_ErasureNotice{v}
 }
 
 func (x *EmailJob) SetDispatchId(v string) {
@@ -145,14 +128,6 @@ func (x *EmailJob) HasMagicLink() bool {
 	return ok
 }
 
-func (x *EmailJob) HasErasureNotice() bool {
-	if x == nil {
-		return false
-	}
-	_, ok := x.xxx_hidden_Payload.(*emailJob_ErasureNotice)
-	return ok
-}
-
 func (x *EmailJob) HasDispatchId() bool {
 	if x == nil {
 		return false
@@ -176,12 +151,6 @@ func (x *EmailJob) ClearMagicLink() {
 	}
 }
 
-func (x *EmailJob) ClearErasureNotice() {
-	if _, ok := x.xxx_hidden_Payload.(*emailJob_ErasureNotice); ok {
-		x.xxx_hidden_Payload = nil
-	}
-}
-
 func (x *EmailJob) ClearDispatchId() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
 	x.xxx_hidden_DispatchId = nil
@@ -190,7 +159,6 @@ func (x *EmailJob) ClearDispatchId() {
 const EmailJob_Payload_not_set_case case_EmailJob_Payload = 0
 const EmailJob_OrgMemberInvite_case case_EmailJob_Payload = 3
 const EmailJob_MagicLink_case case_EmailJob_Payload = 5
-const EmailJob_ErasureNotice_case case_EmailJob_Payload = 7
 
 func (x *EmailJob) WhichPayload() case_EmailJob_Payload {
 	if x == nil {
@@ -201,8 +169,6 @@ func (x *EmailJob) WhichPayload() case_EmailJob_Payload {
 		return EmailJob_OrgMemberInvite_case
 	case *emailJob_MagicLink:
 		return EmailJob_MagicLink_case
-	case *emailJob_ErasureNotice:
-		return EmailJob_ErasureNotice_case
 	default:
 		return EmailJob_Payload_not_set_case
 	}
@@ -214,12 +180,9 @@ type EmailJob_builder struct {
 	// Fields of oneof xxx_hidden_Payload:
 	OrgMemberInvite *OrgMemberInvitePayload
 	MagicLink       *MagicLinkPayload
-	ErasureNotice   *ErasureNoticePayload
 	// -- end of xxx_hidden_Payload
-	// Identifies one send attempt and is the provider idempotency key: fresh
-	// per issuance, stable across NATS retries. A mail carrying a token sends
-	// its email_action_tokens row id; an erasure notice, its notice id and the
-	// recipient's customer id joined by a colon.
+	// Identifies one send attempt (the email_action_tokens row id) and is the
+	// provider idempotency key: fresh per issuance, stable across NATS retries.
 	DispatchId *string
 }
 
@@ -232,9 +195,6 @@ func (b0 EmailJob_builder) Build() *EmailJob {
 	}
 	if b.MagicLink != nil {
 		x.xxx_hidden_Payload = &emailJob_MagicLink{b.MagicLink}
-	}
-	if b.ErasureNotice != nil {
-		x.xxx_hidden_Payload = &emailJob_ErasureNotice{b.ErasureNotice}
 	}
 	if b.DispatchId != nil {
 		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
@@ -265,15 +225,9 @@ type emailJob_MagicLink struct {
 	MagicLink *MagicLinkPayload `protobuf:"bytes,5,opt,name=magic_link,json=magicLink,oneof"`
 }
 
-type emailJob_ErasureNotice struct {
-	ErasureNotice *ErasureNoticePayload `protobuf:"bytes,7,opt,name=erasure_notice,json=erasureNotice,oneof"`
-}
-
 func (*emailJob_OrgMemberInvite) isEmailJob_Payload() {}
 
 func (*emailJob_MagicLink) isEmailJob_Payload() {}
-
-func (*emailJob_ErasureNotice) isEmailJob_Payload() {}
 
 type OrgMemberInvitePayload struct {
 	state                   protoimpl.MessageState `protogen:"opaque.v1"`
@@ -530,130 +484,15 @@ func (b0 MagicLinkPayload_builder) Build() *MagicLinkPayload {
 	return m0
 }
 
-// ErasureNoticePayload mails one admin that an org's erasure requests finished. The worker
-// loads the notice's requests and the admin's address from Postgres, so the job names no
-// request, project or person, and mails the admin only while they are still one.
-type ErasureNoticePayload struct {
-	state                  protoimpl.MessageState `protogen:"opaque.v1"`
-	xxx_hidden_CustomerId  *string                `protobuf:"bytes,1,opt,name=customer_id,json=customerId"`
-	xxx_hidden_NoticeId    *string                `protobuf:"bytes,2,opt,name=notice_id,json=noticeId"`
-	XXX_raceDetectHookData protoimpl.RaceDetectHookData
-	XXX_presence           [1]uint32
-	unknownFields          protoimpl.UnknownFields
-	sizeCache              protoimpl.SizeCache
-}
-
-func (x *ErasureNoticePayload) Reset() {
-	*x = ErasureNoticePayload{}
-	mi := &file_workers_email_v1_email_proto_msgTypes[3]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ErasureNoticePayload) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ErasureNoticePayload) ProtoMessage() {}
-
-func (x *ErasureNoticePayload) ProtoReflect() protoreflect.Message {
-	mi := &file_workers_email_v1_email_proto_msgTypes[3]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-func (x *ErasureNoticePayload) GetCustomerId() string {
-	if x != nil {
-		if x.xxx_hidden_CustomerId != nil {
-			return *x.xxx_hidden_CustomerId
-		}
-		return ""
-	}
-	return ""
-}
-
-func (x *ErasureNoticePayload) GetNoticeId() string {
-	if x != nil {
-		if x.xxx_hidden_NoticeId != nil {
-			return *x.xxx_hidden_NoticeId
-		}
-		return ""
-	}
-	return ""
-}
-
-func (x *ErasureNoticePayload) SetCustomerId(v string) {
-	x.xxx_hidden_CustomerId = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
-}
-
-func (x *ErasureNoticePayload) SetNoticeId(v string) {
-	x.xxx_hidden_NoticeId = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
-}
-
-func (x *ErasureNoticePayload) HasCustomerId() bool {
-	if x == nil {
-		return false
-	}
-	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
-}
-
-func (x *ErasureNoticePayload) HasNoticeId() bool {
-	if x == nil {
-		return false
-	}
-	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
-}
-
-func (x *ErasureNoticePayload) ClearCustomerId() {
-	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
-	x.xxx_hidden_CustomerId = nil
-}
-
-func (x *ErasureNoticePayload) ClearNoticeId() {
-	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
-	x.xxx_hidden_NoticeId = nil
-}
-
-type ErasureNoticePayload_builder struct {
-	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
-
-	CustomerId *string
-	NoticeId   *string
-}
-
-func (b0 ErasureNoticePayload_builder) Build() *ErasureNoticePayload {
-	m0 := &ErasureNoticePayload{}
-	b, x := &b0, m0
-	_, _ = b, x
-	if b.CustomerId != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
-		x.xxx_hidden_CustomerId = b.CustomerId
-	}
-	if b.NoticeId != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
-		x.xxx_hidden_NoticeId = b.NoticeId
-	}
-	return m0
-}
-
 var File_workers_email_v1_email_proto protoreflect.FileDescriptor
 
 const file_workers_email_v1_email_proto_rawDesc = "" +
 	"\n" +
-	"\x1cworkers/email/v1/email.proto\x12\x10workers.email.v1\x1a\x1bbuf/validate/validate.proto\"\x87\x03\n" +
+	"\x1cworkers/email/v1/email.proto\x12\x10workers.email.v1\x1a\x1bbuf/validate/validate.proto\"\xb6\x02\n" +
 	"\bEmailJob\x12V\n" +
 	"\x11org_member_invite\x18\x03 \x01(\v2(.workers.email.v1.OrgMemberInvitePayloadH\x00R\x0forgMemberInvite\x12C\n" +
 	"\n" +
-	"magic_link\x18\x05 \x01(\v2\".workers.email.v1.MagicLinkPayloadH\x00R\tmagicLink\x12O\n" +
-	"\x0eerasure_notice\x18\a \x01(\v2&.workers.email.v1.ErasureNoticePayloadH\x00R\rerasureNotice\x12+\n" +
+	"magic_link\x18\x05 \x01(\v2\".workers.email.v1.MagicLinkPayloadH\x00R\tmagicLink\x12+\n" +
 	"\vdispatch_id\x18\x06 \x01(\tB\n" +
 	"\xbaH\a\xc8\x01\x01r\x02\x10\x01R\n" +
 	"dispatchIdB\x10\n" +
@@ -666,28 +505,22 @@ const file_workers_email_v1_email_proto_rawDesc = "" +
 	"\x10MagicLinkPayload\x12 \n" +
 	"\x05email\x18\x01 \x01(\tB\n" +
 	"\xbaH\a\xc8\x01\x01r\x02`\x01R\x05email\x12\x1c\n" +
-	"\x05token\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05tokenX\x02\"f\n" +
-	"\x14ErasureNoticePayload\x12'\n" +
-	"\vcustomer_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\n" +
-	"customerId\x12#\n" +
-	"\tnotice_id\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\bnoticeIdX\x02BSZGgithub.com/pug-sh/pug/internal/gen/proto/workers/email/v1;emailworkerv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
+	"\x05token\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05tokenX\x02BSZGgithub.com/pug-sh/pug/internal/gen/proto/workers/email/v1;emailworkerv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
-var file_workers_email_v1_email_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
+var file_workers_email_v1_email_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
 var file_workers_email_v1_email_proto_goTypes = []any{
 	(*EmailJob)(nil),               // 0: workers.email.v1.EmailJob
 	(*OrgMemberInvitePayload)(nil), // 1: workers.email.v1.OrgMemberInvitePayload
 	(*MagicLinkPayload)(nil),       // 2: workers.email.v1.MagicLinkPayload
-	(*ErasureNoticePayload)(nil),   // 3: workers.email.v1.ErasureNoticePayload
 }
 var file_workers_email_v1_email_proto_depIdxs = []int32{
 	1, // 0: workers.email.v1.EmailJob.org_member_invite:type_name -> workers.email.v1.OrgMemberInvitePayload
 	2, // 1: workers.email.v1.EmailJob.magic_link:type_name -> workers.email.v1.MagicLinkPayload
-	3, // 2: workers.email.v1.EmailJob.erasure_notice:type_name -> workers.email.v1.ErasureNoticePayload
-	3, // [3:3] is the sub-list for method output_type
-	3, // [3:3] is the sub-list for method input_type
-	3, // [3:3] is the sub-list for extension type_name
-	3, // [3:3] is the sub-list for extension extendee
-	0, // [0:3] is the sub-list for field type_name
+	2, // [2:2] is the sub-list for method output_type
+	2, // [2:2] is the sub-list for method input_type
+	2, // [2:2] is the sub-list for extension type_name
+	2, // [2:2] is the sub-list for extension extendee
+	0, // [0:2] is the sub-list for field type_name
 }
 
 func init() { file_workers_email_v1_email_proto_init() }
@@ -698,7 +531,6 @@ func file_workers_email_v1_email_proto_init() {
 	file_workers_email_v1_email_proto_msgTypes[0].OneofWrappers = []any{
 		(*emailJob_OrgMemberInvite)(nil),
 		(*emailJob_MagicLink)(nil),
-		(*emailJob_ErasureNotice)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -706,7 +538,7 @@ func file_workers_email_v1_email_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_workers_email_v1_email_proto_rawDesc), len(file_workers_email_v1_email_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   4,
+			NumMessages:   3,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

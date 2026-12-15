@@ -3,7 +3,6 @@
 package erasuretest
 
 import (
-	"context"
 	"testing"
 	"time"
 
@@ -13,16 +12,11 @@ import (
 	"github.com/pug-sh/pug/internal/core/erasure"
 )
 
-// dropper publishes nothing: the mail is not what these tests check.
-type dropper struct{}
-
-func (dropper) Publish(context.Context, string, []byte) error { return nil }
-
 // Pass runs one erasure pass, as at now. A failed pass fails the test: a request
 // the pass can't erase is marked failed, which is no error of the pass's.
 func Pass(t testing.TB, pgW *pgxpool.Pool, ch driver.Conn) {
 	t.Helper()
-	if err := erasure.NewService(pgW, ch, dropper{}).Pass(t.Context(), time.Now()); err != nil {
+	if err := erasure.NewService(pgW, ch).Pass(t.Context(), time.Now()); err != nil {
 		t.Fatalf("erasure pass: %v", err)
 	}
 }

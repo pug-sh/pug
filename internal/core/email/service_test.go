@@ -5,7 +5,6 @@ import (
 	"errors"
 	"strings"
 	"testing"
-	"time"
 
 	coreemail "github.com/pug-sh/pug/internal/core/email"
 )
@@ -177,72 +176,5 @@ func TestServiceInviteSubjectReflectsInviter(t *testing.T) {
 	}
 	if want := "Invitation to join Acme"; cap.got.Subject != want {
 		t.Fatalf("no-inviter subject = %q, want %q", cap.got.Subject, want)
-	}
-}
-
-func TestServiceErasureNoticeSubjectCountsRequests(t *testing.T) {
-	cap := &captureProvider{}
-	resolver := &staticResolver{provider: cap, from: coreemail.ResolvedFrom{}}
-	svc, err := coreemail.NewServiceWithResolver(coreemail.Config{
-		DashboardBaseURL: "https://dashboard.example",
-		From:             "noreply@operator.com",
-	}, resolver)
-	if err != nil {
-		t.Fatalf("NewServiceWithResolver: %v", err)
-	}
-	row := coreemail.ErasureNoticeRow{RequestID: "r1", ProjectName: "Web", RequestedAt: time.Now(), CompletedAt: time.Now()}
-
-	if err := svc.SendErasureNotice(context.Background(), "org-1", "admin@example.com", "Acme",
-		[]coreemail.ErasureNoticeRow{row}, 0, "notice-1:admin-1"); err != nil {
-		t.Fatalf("SendErasureNotice: %v", err)
-	}
-	if want := "Erasure finished in Acme"; cap.got.Subject != want {
-		t.Errorf("one-request subject = %q, want %q", cap.got.Subject, want)
-	}
-	if cap.got.To != "admin@example.com" || cap.got.IdempotencyKey != "notice-1:admin-1" {
-		t.Errorf("sent to %q keyed %q, want admin@example.com keyed notice-1:admin-1", cap.got.To, cap.got.IdempotencyKey)
-	}
-	if resolver.gotTenant == nil || *resolver.gotTenant != "org-1" {
-		t.Errorf("resolved provider for tenant %v, want org-1", resolver.gotTenant)
-	}
-
-	if err := svc.SendErasureNotice(context.Background(), "org-1", "admin@example.com", "Acme",
-		[]coreemail.ErasureNoticeRow{row, row}, 3, "notice-2:admin-1"); err != nil {
-		t.Fatalf("SendErasureNotice: %v", err)
-	}
-	if want := "5 erasures finished in Acme"; cap.got.Subject != want {
-		t.Errorf("five-request subject = %q, want %q", cap.got.Subject, want)
-	}
-
-	// One request listed, two more not: the subject counts all three.
-	if err := svc.SendErasureNotice(context.Background(), "org-1", "admin@example.com", "Acme",
-		[]coreemail.ErasureNoticeRow{row}, 2, "notice-3:admin-1"); err != nil {
-		t.Fatalf("SendErasureNotice: %v", err)
-	}
-	if want := "3 erasures finished in Acme"; cap.got.Subject != want {
-		t.Errorf("three-request subject = %q, want %q", cap.got.Subject, want)
-	}
-}
-
-// Project names are set by people, so line breaks in one never reach a body: in the plaintext
-// twin they would start a line the mail never wrote.
-func TestServiceErasureNoticeSanitizesProjectNames(t *testing.T) {
-	cap := &captureProvider{}
-	svc, err := coreemail.NewService(coreemail.Config{
-		DashboardBaseURL: "https://dashboard.example",
-		From:             "noreply@operator.com",
-	}, cap)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
-	row := coreemail.ErasureNoticeRow{RequestID: "r1", ProjectName: "Web\r\nAnd 9 more.", RequestedAt: time.Now(), CompletedAt: time.Now()}
-
-	if err := svc.SendErasureNotice(context.Background(), "org-1", "admin@example.com", "Acme",
-		[]coreemail.ErasureNoticeRow{row}, 0, "notice-1:admin-1"); err != nil {
-		t.Fatalf("SendErasureNotice: %v", err)
-	}
-
-	if !strings.Contains(cap.got.TextBody, "WebAnd 9 more.") || strings.Contains(cap.got.TextBody, "\nAnd 9 more.") {
-		t.Errorf("project name not sanitized in the text body: %q", cap.got.TextBody)
 	}
 }

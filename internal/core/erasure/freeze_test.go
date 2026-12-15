@@ -18,7 +18,6 @@ type fixture struct {
 	pg        *testutil.TestPostgres
 	ch        *testutil.TestClickHouse
 	svc       *Service
-	pub       *publisher // what the passes published
 	orgID     string
 	projectID string
 }
@@ -30,8 +29,7 @@ func newFixture(t *testing.T) *fixture {
 	}
 	pg := testutil.SetupPostgres(t)
 	ch := testutil.SetupClickHouse(t)
-	pub := &publisher{}
-	f := &fixture{pg: pg, ch: ch, svc: NewService(pg.PgW, ch.Conn, pub), pub: pub, orgID: xid.New().String()}
+	f := &fixture{pg: pg, ch: ch, svc: NewService(pg.PgW, ch.Conn), orgID: xid.New().String()}
 	if _, err := dbwrite.New(pg.PgW).CreateOrg(t.Context(), dbwrite.CreateOrgParams{ID: f.orgID, DisplayName: "Org"}); err != nil {
 		t.Fatalf("CreateOrg: %v", err)
 	}
@@ -41,24 +39,8 @@ func newFixture(t *testing.T) *fixture {
 
 func (f *fixture) project(t *testing.T) string {
 	t.Helper()
-	return f.projectIn(t, f.orgID)
-}
-
-// projectIn creates a project in orgID, and returns its id.
-func (f *fixture) projectIn(t *testing.T, orgID string) string {
-	t.Helper()
 	id := xid.New().String()
-	f.exec(t, "insert into projects (id, org_id, display_name) values ($1, $2, $3)", id, orgID, "Project "+id)
-	return id
-}
-
-// org creates an org, and returns its id.
-func (f *fixture) org(t *testing.T) string {
-	t.Helper()
-	id := xid.New().String()
-	if _, err := dbwrite.New(f.pg.PgW).CreateOrg(t.Context(), dbwrite.CreateOrgParams{ID: id, DisplayName: "Org " + id}); err != nil {
-		t.Fatalf("CreateOrg: %v", err)
-	}
+	f.exec(t, "insert into projects (id, org_id, display_name) values ($1, $2, $3)", id, f.orgID, "Project "+id)
 	return id
 }
 

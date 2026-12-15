@@ -1,6 +1,6 @@
 // Package erasure runs data-subject erasure as a pass: it freezes what each request erases,
-// queues the ClickHouse deletes of many requests together as a batch, checks when each request's
-// rows are gone, and mails each org's admins once its requests are done.
+// queues the ClickHouse deletes of many requests together as a batch, and checks when each
+// request's rows are gone.
 // docs/architecture/erasure.md describes the design.
 package erasure
 

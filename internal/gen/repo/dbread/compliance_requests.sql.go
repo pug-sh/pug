@@ -10,7 +10,7 @@ import (
 )
 
 const getEraseRequestByID = `-- name: GetEraseRequestByID :one
-select id, project_id, kind, profile_id, external_id, status, distinct_ids, session_ids, events_affected, requested_by, requested_at, completed_at, update_time, error, batch_id, first_statement, statement_count, done_tables, notice_id from compliance_requests
+select id, project_id, kind, profile_id, external_id, status, distinct_ids, session_ids, events_affected, requested_by, requested_at, completed_at, update_time, error, batch_id, first_statement, statement_count, done_tables from compliance_requests
 where id = $1 and project_id = $2 and kind = 'erase'
 `
 
@@ -45,13 +45,12 @@ func (q *Queries) GetEraseRequestByID(ctx context.Context, arg GetEraseRequestBy
 		&i.FirstStatement,
 		&i.StatementCount,
 		&i.DoneTables,
-		&i.NoticeID,
 	)
 	return i, err
 }
 
 const getReopenableComplianceRequest = `-- name: GetReopenableComplianceRequest :one
-select id, project_id, kind, profile_id, external_id, status, distinct_ids, session_ids, events_affected, requested_by, requested_at, completed_at, update_time, error, batch_id, first_statement, statement_count, done_tables, notice_id from compliance_requests
+select id, project_id, kind, profile_id, external_id, status, distinct_ids, session_ids, events_affected, requested_by, requested_at, completed_at, update_time, error, batch_id, first_statement, statement_count, done_tables from compliance_requests
 where project_id = $1
   and kind = $2
   and status <> 'completed'
@@ -103,7 +102,6 @@ func (q *Queries) GetReopenableComplianceRequest(ctx context.Context, arg GetReo
 		&i.FirstStatement,
 		&i.StatementCount,
 		&i.DoneTables,
-		&i.NoticeID,
 	)
 	return i, err
 }

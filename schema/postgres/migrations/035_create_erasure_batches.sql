@@ -1,7 +1,6 @@
 -- +goose Up
 -- The erasure pass (pug cron erasure) queues the ClickHouse deletes of many erase
--- requests together, as a batch, and mails each org's admins once its requests are
--- done. See docs/architecture/erasure.md.
+-- requests together, as a batch. See docs/architecture/erasure.md.
 
 -- One batch of deletes: a statement per table and number, each a mutation whose
 -- marker names the batch and number.
@@ -26,15 +25,6 @@ create table erasure_statements (
   primary key (batch_id, table_name, statement)
 );
 
--- One mail to an org's admins about the requests a pass completed.
-create table erasure_notices (
-  id          char(20)    primary key,
-  org_id      char(20)    not null references orgs(id) on delete cascade,
-  create_time timestamptz not null default now(),
-  -- When its mail jobs were published; null until then.
-  sent_at     timestamptz
-);
-
 -- An erase request's place in a batch: one statement number, or several consecutive
 -- ones of its own, the same numbers on every table. done_tables are the tables it is
 -- done on. Requeueing or reopening a request clears batch_id, first_statement,
@@ -44,10 +34,8 @@ alter table compliance_requests
   add column first_statement integer,
   add column statement_count integer,
   add column done_tables     text[]   not null default '{}',
-  add column notice_id       char(20) references erasure_notices(id) on delete set null,
-  -- A request in a batch has a statement number there and at least one statement: a
-  -- pass would read one with none as done on every table, and complete an erasure
-  -- that deleted nothing.
+  -- A request in a batch has a statement number there and at least one statement. One
+  -- with none deletes nothing, so a pass never completes it and its batch stalls.
   add constraint compliance_requests_batch_place_check check (
     batch_id is null
     or (first_statement is not null and first_statement >= 0
@@ -64,20 +52,14 @@ create index compliance_requests_open_batch
   on compliance_requests (batch_id)
   where kind = 'erase' and status = 'processing';
 
-create index compliance_requests_notice
-  on compliance_requests (notice_id) where notice_id is not null;
-
 -- +goose Down
-drop index if exists compliance_requests_notice;
 drop index if exists compliance_requests_open_batch;
 drop index if exists compliance_requests_open_erase;
 alter table compliance_requests
   drop constraint if exists compliance_requests_batch_place_check,
-  drop column if exists notice_id,
   drop column if exists done_tables,
   drop column if exists statement_count,
   drop column if exists first_statement,
   drop column if exists batch_id;
-drop table if exists erasure_notices;
 drop table if exists erasure_statements;
 drop table if exists erasure_batches;

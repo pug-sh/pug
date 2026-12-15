@@ -80,30 +80,6 @@ func (p *Processor) ProcessMessage(ctx context.Context, data []byte) error {
 			job.GetOrgMemberInvite().GetToken(),
 			key,
 		)
-	case emailworkerv1.EmailJob_ErasureNotice_case:
-		notice, lookupErr := p.loadErasureNotice(ctx, job.GetErasureNotice().GetNoticeId())
-		if lookupErr != nil {
-			return lookupErr
-		}
-		if len(notice.rows) == 0 {
-			return nil
-		}
-		to, lookupErr := p.adminAddress(ctx, notice.orgID, job.GetErasureNotice().GetCustomerId())
-		if lookupErr != nil {
-			return lookupErr
-		}
-		if to == "" {
-			return nil
-		}
-		err = p.mailer.SendErasureNotice(
-			ctx,
-			notice.orgID,
-			to,
-			notice.orgName,
-			notice.rows,
-			notice.more,
-			key,
-		)
 	case emailworkerv1.EmailJob_Payload_not_set_case:
 		err := fmt.Errorf("unknown email job payload %v", job.WhichPayload())
 		slog.ErrorContext(ctx, "email job carries an unknown payload", slogx.Error(err),
@@ -121,79 +97,6 @@ func (p *Processor) ProcessMessage(ctx context.Context, data []byte) error {
 		return err
 	}
 	return nil
-}
-
-// erasureNoticeRows is the most requests an erasure notice lists. It says how many more finished.
-const erasureNoticeRows = 100
-
-// erasureNotice is what an erasure notice's mail tells: its org, and the requests it lists.
-type erasureNotice struct {
-	orgID, orgName string
-	rows           []coreemail.ErasureNoticeRow
-	more           int // how many more requests finished
-}
-
-// loadErasureNotice loads notice id's org, its first erasureNoticeRows requests, and how many
-// more, the last two from one read. A notice whose requests all went with their projects lists
-// none, and sends nothing. A notice or org that is gone is a permanent error, as an invitation
-// that is gone is.
-func (p *Processor) loadErasureNotice(ctx context.Context, id string) (erasureNotice, error) {
-	fail := func(msg string, err error) (erasureNotice, error) {
-		slog.ErrorContext(ctx, msg, slogx.Error(err), slog.String("notice_id", id))
-		telemetry.RecordError(ctx, err)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return erasureNotice{}, natsworker.NewPermanentError(err).With("worker", "misc_email").With("notice_id", id)
-		}
-		return erasureNotice{}, err
-	}
-	notice, err := p.read.GetErasureNotice(ctx, id)
-	if err != nil {
-		return fail("failed to load an erasure notice", err)
-	}
-	rows, err := p.read.ListErasureNoticeRequests(ctx, dbread.ListErasureNoticeRequestsParams{
-		NoticeID: id,
-		RowLimit: erasureNoticeRows,
-	})
-	if err != nil {
-		return fail("failed to list an erasure notice's requests", err)
-	}
-	if len(rows) == 0 {
-		slog.InfoContext(ctx, "erasure notice's requests went with their projects; nothing sent", slog.String("notice_id", id))
-		return erasureNotice{}, nil
-	}
-	org, err := p.read.GetOrgByID(ctx, notice.OrgID)
-	if err != nil {
-		return fail("failed to load an erasure notice's org", err)
-	}
-	out := erasureNotice{orgID: notice.OrgID, orgName: org.DisplayName, more: int(rows[0].Total) - len(rows)}
-	for _, r := range rows {
-		out.rows = append(out.rows, coreemail.ErasureNoticeRow{
-			RequestID:   r.ID,
-			ProjectName: r.ProjectName,
-			RequestedAt: r.RequestedAt.Time,
-			CompletedAt: r.CompletedAt.Time,
-		})
-	}
-	return out, nil
-}
-
-// adminAddress is customerID's address while they are an admin of orgID, or "" once they are not:
-// an erasure notice mails the org's admins as they are when it sends, so one removed or demoted
-// since the pass published the job gets nothing.
-func (p *Processor) adminAddress(ctx context.Context, orgID, customerID string) (string, error) {
-	addr, err := p.read.GetOrgAdminEmail(ctx, dbread.GetOrgAdminEmailParams{OrgID: orgID, CustomerID: customerID})
-	if errors.Is(err, pgx.ErrNoRows) {
-		slog.InfoContext(ctx, "erasure notice's customer is no longer an admin of its org; nothing sent",
-			slog.String("org_id", orgID), slog.String("customer_id", customerID))
-		return "", nil
-	}
-	if err != nil {
-		slog.ErrorContext(ctx, "failed to load the address of an erasure notice's admin", slogx.Error(err),
-			slog.String("org_id", orgID), slog.String("customer_id", customerID))
-		telemetry.RecordError(ctx, err)
-		return "", err
-	}
-	return addr, nil
 }
 
 // idempotencyKeyForJob keys the send on the dispatch id: fresh per issuance, so
