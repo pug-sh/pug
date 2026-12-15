@@ -419,10 +419,13 @@ throughout. With `<t>` the table:
    Refuse unless the database's engine is Atomic or Replicated
    (`system.databases`): `EXCHANGE TABLES` needs one. Refuse while `<t>_mv` is
    missing: a first build or a `--truncate` rebuild is unfinished, and its
-   migration or `--truncate` starts it over. Refuse when the disk holding `<t>`
-   has less free space than twice `<t>`'s size on disk (`system.disks`,
-   `system.parts`): the copy takes about as much, and its merges need room on
-   top. These three refusals name `--truncate` as the way left.
+   migration or `--truncate` starts it over. Refuse unless the user holds
+   `ALTER VIEW MODIFY QUERY` on `<t>_mv` (`CHECK GRANT`, which needs no grant of
+   its own), which step 5 needs after the whole backfill. Refuse when the disk
+   holding `<t>` has less free space than twice `<t>`'s size on disk
+   (`system.disks`, `system.parts`): the copy takes about as much, and its
+   merges need room on top. These refusals name `--truncate` as the way left; the grant's names the
+   grant too.
    Refuse when `<t>`'s columns differ from the code's (section 2), compared by
    name and type in any order. A change of columns is a migration's job: it
    alters `<t>` to the code's columns, then swaps. An added column is an
@@ -507,8 +510,8 @@ throughout.
 **Grants.** On 26.5 and 26.8.65.19 alike, `EXCHANGE TABLES` needs what the
 build's rename of its view already needs: SELECT and DROP TABLE on one name,
 CREATE TABLE and INSERT on the other. `MODIFY QUERY` needs `ALTER VIEW MODIFY
-QUERY`, which no build needed before. Without it a rebuild stops at step 5,
-before readers see any change.
+QUERY`, which no build needed before. Step 1 checks it with `CHECK GRANT`, on
+26.3 and 26.8 alike, so a rebuild without it refuses before it backfills.
 
 **Cost.** Both views write on every insert while a rebuild runs, and the copy
 takes as much disk as the table. For this table both are small next to `events`

@@ -40,7 +40,8 @@ type rollupChoice uint8
 const (
 	// useDailyRollup, no bit set, is today's routing: the daily table serves ""
 	// and "UTC" trends and segmentation, and top K in any zone, over UTC-midnight
-	// windows.
+	// windows. It is the empty set, so has(useDailyRollup) is always false:
+	// compare a choice with it instead.
 	useDailyRollup rollupChoice = 0
 	// use30mRollup lets only the 30-minute event rollup serve what an event
 	// rollup can, in any zone it can, and the daily table none of it.

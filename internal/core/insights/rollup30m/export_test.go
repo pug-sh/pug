@@ -31,6 +31,15 @@ func SetSpace(t testing.TB, free, size, copySize uint64) {
 	t.Cleanup(func() { readSpace = old })
 }
 
+// SetGrant makes Rebuild's first step find the user holding ALTER VIEW MODIFY
+// QUERY on the rollup's view, or not, until the test ends.
+func SetGrant(t testing.TB, held bool) {
+	t.Helper()
+	old := checkGrant
+	checkGrant = func(context.Context, querier, string) (bool, error) { return held, nil }
+	t.Cleanup(func() { checkGrant = old })
+}
+
 // SetUnlockTimeout makes a run try to drop its lock for d, until the test ends.
 func SetUnlockTimeout(t testing.TB, d time.Duration) {
 	t.Helper()
