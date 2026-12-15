@@ -212,3 +212,50 @@ func TestIntegration_ARunThatKeepsItsLockSaysItFinished(t *testing.T) {
 		mustBuilt(ctx, t, db, r, true)
 	})
 }
+
+// TestIntegration_ALostReleaseKeepsTheNextRunsLock loses the reply to a finished
+// build's drop of its lock, which ran, and another run then takes the lock, as
+// one can once it is gone. The build reads the lock again before it drops
+// anything more, and leaves that run's lock: database/sql would send the drop
+// again on another connection, dropping the other run's lock.
+func TestIntegration_ALostReleaseKeepsTheNextRunsLock(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	forEachRollup(t, func(t *testing.T, r *rollup30m.Rollup) {
+		ch := testutil.SetupClickHouse(t)
+		ctx := context.Background()
+		db := open(t, ch)
+		lock := r.Table() + "_build_lock"
+		var mu sync.Mutex
+		lost, taken := false, false
+		faulty := openFaulty(t, ch, func(query string) (bool, error) {
+			mu.Lock()
+			defer mu.Unlock()
+			switch {
+			case !lost && query == "DROP TABLE IF EXISTS "+lock:
+				lost = true
+				return true, sqldriver.ErrBadConn
+			case lost && !taken:
+				taken = true
+				if err := takeLock(ctx, db, r, "other"); err != nil {
+					t.Errorf("take the lock: %v", err)
+				}
+			}
+			return true, nil
+		})
+
+		if err := r.Build(ctx, faulty, rollup30m.Options{Truncate: true, Wait: noWait.Wait}); err != nil {
+			t.Fatalf("Build: %v", err)
+		}
+		if !taken {
+			t.Fatal("nothing followed the lost drop")
+		}
+		if n := tablesNamed(ctx, t, db, lock); n != 1 {
+			t.Fatal("the build dropped the lock the other run took")
+		}
+		if n := count(ctx, t, db, "SELECT count() FROM "+lock+" WHERE run = 'other'"); n != 1 {
+			t.Errorf("the lock holds %d rows of the run that took it, want 1", n)
+		}
+	})
+}

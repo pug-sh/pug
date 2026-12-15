@@ -171,26 +171,44 @@ func (l *runLock) heldOn(ctx context.Context, db querier) error {
 	return nil
 }
 
+// whileHeld runs f on one new connection of the pool, once the lock, read on
+// that connection, still names this run. The pool would send a statement whose
+// reply was lost again, on another connection: a drop of the lock that ran
+// would then drop a lock another run had taken since, and a restart of
+// ClickHouse between the read and the drop would let another run take the
+// lock, and the drop land after it. One connection fails at either instead,
+// and the caller reads the lock again before it drops anything more.
+func (l *runLock) whileHeld(ctx context.Context, f func(c *sql.Conn) error) error {
+	c, err := l.db.Conn(ctx)
+	if err != nil {
+		return fmt.Errorf("connect: %w", err)
+	}
+	defer func() { _ = c.Close() }()
+	if err := l.heldOn(ctx, c); err != nil {
+		return err
+	}
+	return f(c)
+}
+
 // release drops the lock if it still names this run, even once ctx is done, so
 // a run that fails or is stopped leaves no lock. It goes through the pool, not
-// the run's connection, which may have broken (run). It tries until
-// unlockTimeout, so a run whose ClickHouse went away drops its lock once
-// ClickHouse is back. A lock that no longer names the run, emptied by a restart
-// or taken over, stays: the next run takes an empty one over.
+// the run's connection, which may have broken (run), each try on a connection
+// of its own (whileHeld). It tries until unlockTimeout, so a run whose
+// ClickHouse went away drops its lock once ClickHouse is back. A lock that no
+// longer names the run, emptied by a restart or taken over, stays: the next run
+// takes an empty one over.
 func (l *runLock) release(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), unlockTimeout)
 	defer cancel()
 	retry := time.NewTicker(time.Second)
 	defer retry.Stop()
 	for {
-		err := l.heldOn(ctx, l.db)
-		if errors.Is(err, ErrLockLost) {
+		err := l.whileHeld(ctx, func(c *sql.Conn) error {
+			_, err := c.ExecContext(ctx, "DROP TABLE IF EXISTS "+l.r.lockTable())
+			return err
+		})
+		if err == nil || errors.Is(err, ErrLockLost) {
 			return nil
-		}
-		if err == nil {
-			if _, err = l.db.ExecContext(ctx, "DROP TABLE IF EXISTS "+l.r.lockTable()); err == nil {
-				return nil
-			}
 		}
 		select {
 		case <-ctx.Done():
@@ -308,27 +326,15 @@ func (r *Rollup) swap(ctx context.Context, db querier, l *runLock, s settings) (
 // second time until a rerun dropped it: into the copy, or once the exchange ran,
 // into the old table. It runs though ctx is done, and only while the lock still
 // names the run, since one that lost it may be dropping another run's copy. It
-// goes through the pool, since the run's own connection may have broken, but
-// checks the lock and drops on one new connection: a restart of ClickHouse
-// between the two, which empties the lock and lets another run take it, breaks
-// that connection too, where the pool would send a drop again on the next.
-// The table drops with SYNC if sync is set (dropCopy). It logs what it dropped,
-// or the drops to run once no run is going.
+// goes through the pool, since the run's own connection may have broken, on
+// one new connection (whileHeld). The table drops with SYNC if sync is set
+// (dropCopy). It logs what it dropped, or the drops to run once no run is
+// going.
 func (r *Rollup) dropLeftCopy(ctx context.Context, l *runLock, sync bool) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), unlockTimeout)
 	defer cancel()
 	next := r.next()
-	err := func() error {
-		c, err := l.db.Conn(ctx)
-		if err != nil {
-			return fmt.Errorf("connect: %w", err)
-		}
-		defer func() { _ = c.Close() }()
-		if err := l.heldOn(ctx, c); err != nil {
-			return err
-		}
-		return dropCopy(ctx, c, next, sync)
-	}()
+	err := l.whileHeld(ctx, func(c *sql.Conn) error { return dropCopy(ctx, c, next, sync) })
 	if err != nil {
 		slog.WarnContext(ctx, "left the copy of "+r.label+" and its view, which writes every insert into events into it; once no run is going, drop them, or rerun, which drops them first",
 			slog.String("drop", "DROP VIEW IF EXISTS "+next.view+"; DROP TABLE IF EXISTS "+next.table), slogx.Error(err))

@@ -265,13 +265,15 @@ and an unfinished one is started over.
   On one connection, the run stops at the break instead, and a restart of
   ClickHouse, which breaks it, stops a run that would have outlived it. Only
   the release of the lock, and a stopped rebuild's drop of its copy (section
-  6), go through the pool, since a broken connection can send neither. A run
-  that fails only at that release says it finished. Each month's INSERT runs
-  under a deadline of its own, an hour unless `--max-execution-time` says
-  otherwise: clickhouse-go bounds a statement otherwise only by the
-  connection's read timeout, 300 seconds by default, which it sets once as the
-  statement starts and never renews, so a longer month would break the
-  connection on every run.
+  6), go through the pool, since a broken connection can send neither, and
+  each reads the lock and drops on one new connection: through the pool
+  itself, a drop of the lock whose reply was lost would be sent again,
+  dropping a lock another run had taken since. A run that fails only at that
+  release says it finished. Each month's INSERT runs under a deadline of its
+  own, an hour unless `--max-execution-time` says otherwise: clickhouse-go
+  bounds a statement otherwise only by the connection's read timeout, 300
+  seconds by default, which it sets once as the statement starts and never
+  renews, so a longer month would break the connection on every run.
 
 ## 4. Size
 
@@ -652,7 +654,9 @@ MAX, where raw reads 0.
   - the down migration's drop leaves no view, copy or lock behind;
   - a run whose connection breaks, at its lock, a month, the exchange or a read
     of the clock, sends nothing more but the drops of a rebuild's copy and the
-    lock's release, and a rerun builds what a fresh build would.
+    lock's release, and a rerun builds what a fresh build would;
+  - a release whose drop ran but whose reply was lost leaves the lock another
+    run took since.
 - **Pins.**
   - The view's per-value expression is the aggregations': a test compares the
     rendered SQL.
