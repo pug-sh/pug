@@ -42,8 +42,9 @@ make clickstack
 # build finished; it needs the setting off on every server until it has
 # finished. A database with no events and no insert running gets the MV with no
 # cutover and no wait, if its user can read system.processes. Every build and
-# rebuild takes <table>_build_lock first and refuses while another holds it. A
-# restart of ClickHouse empties the lock, which the next run takes over; a run
+# rebuild, and the down steps of migrations 019 and 022, take <table>_build_lock
+# first and refuse while another holds it; still, start none while `pug migrate`
+# runs. A restart of ClickHouse empties the lock, which the next run takes over; a run
 # killed outright leaves it, to be dropped by hand once no run is going. A
 # server started with the setting on and a rollup's MV unfinished warns and
 # serves without that rollup.

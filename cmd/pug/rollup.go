@@ -40,10 +40,11 @@ func newRebuildRollupCmd() *cobra.Command {
 			"inserts in system.processes: a user that can't read it gets the cutover and the\n" +
 			"wait. An interrupted build is redone the same way.\n\n" +
 			"Every build takes its rollup's lock, the table <rollup table>_build_lock, and\n" +
-			"refuses while another run holds it. A run drops its lock when it ends, stopped by a\n" +
-			"signal included. A restart of ClickHouse empties the lock, and the next run takes\n" +
-			"an empty lock over. A run killed outright leaves its lock, and the next run's\n" +
-			"refusal says how to drop it.",
+			"refuses while another run holds it, as do the down steps of migrations 019 and 022,\n" +
+			"which drop a rollup. Still, start none while `pug migrate` runs. A run drops its\n" +
+			"lock when it ends, stopped by a signal included. A restart of ClickHouse empties the\n" +
+			"lock, and the next run takes an empty lock over. A run killed outright leaves its\n" +
+			"lock, and the next run's refusal says how to drop it.",
 		Args:         cobra.NoArgs,
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {

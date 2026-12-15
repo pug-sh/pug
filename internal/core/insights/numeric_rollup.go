@@ -24,6 +24,9 @@ const numericRollupTable = rollup30m.NumericTable
 //     breakdown, in a window and zone the 30-minute grid serves.
 //     Segmentation's metric is the request's aggregation of the first event's
 //     property, as raw events read it.
+//   - Trends name each kind once: raw gives each event its own point in each
+//     bucket, under its kind's one series, and ExecuteQuery's zero fill
+//     (fillMultiEventTrendZeros) gives a bucket with no events one per kind.
 //   - Top K ranks event kinds, over a scope of a kind alone, in any window
 //     holding a whole bucket and in any zone: it has no time buckets.
 func numericRollupFor(req *insightsv1.QueryRequest, now time.Time) (rollup30mSplit, bool) {
@@ -52,10 +55,13 @@ func numericRollupFor(req *insightsv1.QueryRequest, now time.Time) (rollup30mSpl
 	//exhaustive:ignore
 	switch spec.GetInsightType() {
 	case insightsv1.InsightType_INSIGHT_TYPE_TRENDS:
+		kinds := make(map[string]bool, len(events))
 		for _, ev := range events {
-			if !numericRollupMetric(spec, ev.GetAggregation(), ev.GetAggregationProperty()) {
+			kind := ev.GetEvent().GetKind()
+			if kinds[kind] || !numericRollupMetric(spec, ev.GetAggregation(), ev.GetAggregationProperty()) {
 				return rollup30mSplit{}, false
 			}
+			kinds[kind] = true
 		}
 	case insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION:
 		if !numericRollupMetric(spec, aggregationType(req), events[0].GetAggregationProperty()) {

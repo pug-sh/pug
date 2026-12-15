@@ -398,9 +398,12 @@ func TestIntegration_BackfillKeepsAMonthsLastSecond(t *testing.T) {
 	})
 }
 
+// rollupFlags are the rollups' --rollup values on pug clickhouse rebuild-rollup.
+var rollupFlags = map[*rollup30m.Rollup]string{rollup30m.Events: "events", rollup30m.Numeric: "numeric"}
+
 // A month that needs more memory than the cap fails the build, and the error
-// names the flag that raises it: a pug migrate stopped at a build has no other
-// way past that month.
+// names the flag that raises it, on the command that rebuilds that rollup: a
+// pug migrate stopped at a build has no other way past that month.
 func TestIntegration_BackfillOverTheMemoryCapNamesTheFlag(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
@@ -417,8 +420,8 @@ func TestIntegration_BackfillOverTheMemoryCapNamesTheFlag(t *testing.T) {
 			MaxMemoryUsage: 1,
 			Wait:           func(context.Context, time.Time) error { return nil },
 		})
-		if err == nil || !strings.Contains(err.Error(), "--max-memory-usage") {
-			t.Fatalf("Build under a 1-byte cap = %v, want an error naming --max-memory-usage", err)
+		if err == nil || !strings.Contains(err.Error(), "--max-memory-usage") || !strings.Contains(err.Error(), "--rollup "+rollupFlags[r]) {
+			t.Fatalf("Build under a 1-byte cap = %v, want an error naming --rollup %s and --max-memory-usage", err, rollupFlags[r])
 		}
 	})
 }

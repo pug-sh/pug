@@ -152,9 +152,15 @@ func TestNumericRollupRouting(t *testing.T) {
 		{"trends day", rollup30mReq(numericSpec(trends, play), "Asia/Kolkata", from, to, day), numericRollupTable, false},
 		{"trends hour", rollup30mReq(numericSpec(trends, play), "Asia/Kolkata", "2026-12-08T18:30:00Z", to, hour), numericRollupTable, false},
 		{"two events", rollup30mReq(numericSpec(trends, play, numericMetric{"view", maxOf, "load.time-ms"}), "Asia/Kolkata", from, to, day), numericRollupTable, false},
+		// Raw gives each event of a kind named twice its own point per bucket,
+		// and the zero fill gives a kind one.
+		{"kind named twice", rollup30mReq(numericSpec(trends, play, numericMetric{"play", maxOf, "dur"}), "Asia/Kolkata", from, to, day), "", false},
+		// A segmentation total has no points to fill.
+		{"segmentation kind named twice", rollup30mReq(numericSpec(segmentation, numericMetric{"play", avg, "dur"}, numericMetric{"play", avg, "dur"}), "Asia/Kolkata", from, to, day), numericRollupTable, false},
 		{"segmentation", rollup30mReq(numericSpec(segmentation, numericMetric{"play", avg, "dur"}), "Asia/Kolkata", from, to, day), numericRollupTable, false},
 		{"from off the grid", rollup30mReq(numericSpec(trends, play), "Asia/Kolkata", "2026-12-01T18:45:00Z", to, day), numericRollupTable, true},
 		{"$ property", rollup30mReq(numericSpec(trends, numericMetric{"play", sum, "$duration"}), "Asia/Kolkata", from, to, day), "", false},
+		{"segmentation $ property", rollup30mReq(numericSpec(segmentation, numericMetric{"play", avg, "$duration"}), "Asia/Kolkata", from, to, day), "", false},
 		{"filter group", rollup30mReq(filtered, "Asia/Kolkata", from, to, day), "", false},
 		{"event filter", rollup30mReq(eventFiltered, "Asia/Kolkata", from, to, day), "", false},
 		{"breakdown", rollup30mReq(brokenDown, "Asia/Kolkata", from, to, day), "", false},

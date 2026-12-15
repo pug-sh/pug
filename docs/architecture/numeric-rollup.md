@@ -251,9 +251,19 @@ and an unfinished one is started over.
     next run refuses, naming when the dead run started. Drop the lock by hand
     once no run is going (section 8).
 
-  The down migrations drop the lock too, with every view and any copy a stopped
-  swap left, so no view keeps writing after them, and a run still going finds
-  its lock gone at its next step.
+  The down migrations take the lock too, and refuse while a run holds it: a
+  build going on beside one could name its view after the down had dropped it,
+  over a table the down had emptied. They drop every view and any copy a
+  stopped swap left, so no view keeps writing after them.
+- **One connection.** A run sends every statement over one connection
+  (`*sql.Conn`), which `database/sql` never retries. Through the pool, a
+  statement whose reply was lost is sent again: clickhouse-go reports a broken
+  connection as `driver.ErrBadConn` even after ClickHouse ran the statement,
+  so a month's backfill would be counted twice and an `EXCHANGE TABLES` undone.
+  On one connection, the run stops at the break instead, and a restart of
+  ClickHouse, which breaks it, stops a run that would have outlived it. Only
+  the release of the lock goes through the pool, since a broken connection
+  can't drop it. A run that fails only at that release says it finished.
 
 ## 4. Size
 
@@ -327,6 +337,9 @@ numeric properties than the two or three here give the view more rows to group.
 - `excludeCookielessForAgg` is false for that metric;
 - it has no filter groups, no event filters and no breakdown, and a top K scope
   names at most a kind;
+- trends name each kind once: raw gives each event its own point in each
+  bucket, under its kind's one series, and the zero fill
+  (`fillMultiEventTrendZeros`) gives a bucket with no events one per kind;
 - for trends and segmentation, the event rollup's window and zone checks pass
   (`rollup30mWindowServes`: hour or coarser, a whole bucket in the window, the
   zone's offsets on the grid); for top K, the window holds a whole bucket.
@@ -603,11 +616,14 @@ MAX, where raw reads 0.
   - for the event rollup, the swapped table's `uniqMerge(uniq_state)` and
     `sum(cnt)` per key equal a fresh build's;
   - `--truncate` still rebuilds either rollup in place;
-  - a held lock refuses both a rebuild and a build, and every stop releases it,
-    a cancellation included;
+  - a held lock refuses a rebuild, a build and the down migration's drop, and
+    every stop releases it, a cancellation included;
   - an emptied lock is taken over, and a build or rebuild whose lock is taken
     stops before its next change, leaving the lock to the run that took it;
-  - the down migration's drop leaves no view, copy or lock behind.
+  - the down migration's drop leaves no view, copy or lock behind;
+  - a run whose connection breaks, at its lock, a month, the exchange or a read
+    of the clock, sends nothing more but the lock's release, and a rerun builds
+    what a fresh build would.
 - **Pins.**
   - The view's per-value expression is the aggregations': a test compares the
     rendered SQL.

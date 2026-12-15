@@ -255,7 +255,8 @@ and swaps it in (section 8):
 Migration 019 skips a rollup that is already built, such as one built before
 the deploy, and otherwise builds as `--truncate` does, clearing what an
 unfinished build left, unless a run killed outright left the lock, which it
-refuses until the lock is dropped. Its down drops both MVs and empties the table.
+refuses until the lock is dropped. Its down takes the same lock, then drops both
+MVs and empties the table.
 
 On a database with events, a build takes the cutover's 30 seconds and the 2
 minutes after it, then a read of every event. Run it when the server is least
@@ -295,7 +296,11 @@ All in `internal/core/insights`:
     the request's flight time. A `to` at or after `now` minus 2 minutes
     (`rollup30mLiveSlack`) counts as live. The rollup then also counts what lies
     between `to` and the next boundary: the flight time's events, and any dated
-    ahead of the clock by device clock skew. Raw stops at `to`.
+    ahead of the clock by device clock skew. Raw stops at `to`. A `to` one
+    millisecond before a whole minute is never live (`closedEnd`): the app ends
+    a closed preset or a custom range there, and a closed window must read
+    alike at any `now`. A live `to` lands there once in 60,000 requests, and
+    its last bucket is then read from events, which is still exact.
   - A closed preset (Yesterday, Last week) ends at 23:59:59.999 local. With the
     setting on and this rollup's MV built, `ExecuteQuery` moves a `to` one
     millisecond before a boundary onto it (`normalizeInclusiveEnd`) before
@@ -469,8 +474,9 @@ place instead, for a database the swap refuses: it starts by dropping the MV and
 emptying the table, and a server checks for the MV only at start. So:
 1. turn `PUG_ROLLUP_30M_ENABLED` off on every server, or they serve partial
    numbers until the rebuild ends;
-2. run the rebuild, which the rollup's lock refuses while another build or
-   rebuild runs, `pug migrate`'s included;
+2. run the rebuild, while no `pug migrate` runs; the rollup's lock refuses it
+   while another build or rebuild runs, a migration's included, and the down of
+   019 takes the lock too;
 3. turn the setting back on.
 
 A self-hosted server builds the rollup at its next `pug migrate` and keeps its

@@ -189,6 +189,13 @@ func TestSplitRollup30m(t *testing.T) {
 		{"to at the live slack", "2026-12-09T10:00:00Z", "2026-12-09T11:58:00Z", span{"2026-12-09T10:00:00Z", "2026-12-09T12:00:00Z"}, nil},
 		{"to just past the live slack", "2026-12-09T10:00:00Z", "2026-12-09T11:57:59.999Z", span{"2026-12-09T10:00:00Z", "2026-12-09T11:30:00Z"},
 			[]span{{"2026-12-09T11:30:00Z", "2026-12-09T11:57:59.999Z"}}},
+		// A closed range ends 1 ms before local midnight, which no live to
+		// marks: inside the slack, it still reads its last bucket from events.
+		{"closed end inside the live slack", "2026-12-09T10:00:00Z", "2026-12-09T11:59:59.999Z", span{"2026-12-09T10:00:00Z", "2026-12-09T11:30:00Z"},
+			[]span{{"2026-12-09T11:30:00Z", "2026-12-09T11:59:59.999Z"}}},
+		// So does one whose midnight is off the grid, as at +5:45.
+		{"closed end off the grid inside the live slack", "2026-12-09T10:00:00Z", "2026-12-09T11:58:59.999Z", span{"2026-12-09T10:00:00Z", "2026-12-09T11:30:00Z"},
+			[]span{{"2026-12-09T11:30:00Z", "2026-12-09T11:58:59.999Z"}}},
 	}
 	at := func(s string) time.Time {
 		v, err := time.Parse(time.RFC3339Nano, s)

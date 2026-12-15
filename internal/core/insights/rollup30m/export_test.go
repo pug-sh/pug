@@ -2,8 +2,9 @@ package rollup30m
 
 import (
 	"context"
-	"database/sql"
+	"strings"
 	"testing"
+	"time"
 )
 
 // SetAfterStep makes Rebuild call f after each of its steps, 1 to 7, and stop
@@ -15,13 +16,27 @@ func SetAfterStep(t testing.TB, f func(step int) error) {
 	t.Cleanup(func() { afterStep = old })
 }
 
-// SetSpace makes Rebuild's first step read free bytes free on the disks and a
-// table of size bytes, until the test ends.
-func SetSpace(t testing.TB, free, size uint64) {
+// SetSpace makes Rebuild's first step read free bytes free on the disks, a
+// table of size bytes and a copy of copySize bytes an earlier rebuild left,
+// until the test ends.
+func SetSpace(t testing.TB, free, size, copySize uint64) {
 	t.Helper()
 	old := readSpace
-	readSpace = func(context.Context, *sql.DB, string) (uint64, uint64, error) { return free, size, nil }
+	readSpace = func(_ context.Context, _ querier, table string) (uint64, uint64, error) {
+		if strings.HasSuffix(table, "_next") {
+			return free, copySize, nil
+		}
+		return free, size, nil
+	}
 	t.Cleanup(func() { readSpace = old })
+}
+
+// SetUnlockTimeout makes a run try to drop its lock for d, until the test ends.
+func SetUnlockTimeout(t testing.TB, d time.Duration) {
+	t.Helper()
+	old := unlockTimeout
+	unlockTimeout = d
+	t.Cleanup(func() { unlockTimeout = old })
 }
 
 // ViewQuery returns the view query a build creates the view with, where between

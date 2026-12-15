@@ -345,7 +345,9 @@ func TestIntegration_RebuildStoppedShowsReadersItsStep(t *testing.T) {
 }
 
 // TestIntegration_RebuildStartsOverFromALeftoverCopy rebuilds over a copy that
-// lost its view, as a stop between the two drops of step 7 leaves it.
+// lost its view, as a stop between the two drops of step 7 leaves it. Step 2
+// frees the copy's disk at once, since step 1 counted its room as free: a table
+// dropped without SYNC keeps its data for 8 minutes, pending removal.
 func TestIntegration_RebuildStartsOverFromALeftoverCopy(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
@@ -363,9 +365,20 @@ func TestIntegration_RebuildStartsOverFromALeftoverCopy(t *testing.T) {
 				t.Fatalf("fill the copy: %v", err)
 			}
 			writeStaleRow(ctx, t, db, r)
+			var pending uint64
+			rollup30m.SetAfterStep(t, func(n int) error {
+				if n == 2 {
+					pending = count(ctx, t, db, "SELECT count() FROM system.dropped_tables WHERE database = currentDatabase() AND table = '"+
+						r.Table()+"_next'")
+				}
+				return nil
+			})
 
 			if err := r.Rebuild(ctx, db, noWait); err != nil {
 				t.Fatalf("Rebuild: %v", err)
+			}
+			if pending != 0 {
+				t.Errorf("step 2 left the copy's data on disk, pending removal")
 			}
 			matchesFreshBuild(ctx, t, db, r)
 			noLeftovers(ctx, t, db, r)
@@ -438,12 +451,19 @@ func TestIntegration_RebuildRefuses(t *testing.T) {
 				ch := testutil.SetupClickHouse(t)
 				ctx := context.Background()
 				db := open(t, ch)
-				rollup30m.SetSpace(t, 100, 60)
+				rollup30m.SetSpace(t, 100, 60, 0)
 				err := r.Rebuild(ctx, db, noWait)
 				if !errors.Is(err, rollup30m.ErrNoRoom) {
 					t.Fatalf("Rebuild = %v, want ErrNoRoom", err)
 				}
 				truncate(t, err)
+
+				// A copy an earlier rebuild left frees its room in step 2, before
+				// step 3 makes the new one.
+				rollup30m.SetSpace(t, 100, 60, 20)
+				if err := r.Rebuild(ctx, db, noWait); err != nil {
+					t.Fatalf("Rebuild with room once a leftover copy goes = %v", err)
+				}
 			})
 
 			t.Run("columns that differ", func(t *testing.T) {
@@ -475,6 +495,45 @@ func TestIntegration_RebuildRefuses(t *testing.T) {
 					t.Fatalf("Rebuild with the columns reordered: %v", err)
 				}
 				matchesFreshBuild(ctx, t, db, r)
+			})
+
+			// Both rollups count events in cnt. Here it loses its aggregate type,
+			// which a copy made with CREATE TABLE AS would keep.
+			t.Run("a retyped column", func(t *testing.T) {
+				ch := testutil.SetupClickHouse(t)
+				ctx := context.Background()
+				db := open(t, ch)
+				for _, q := range []string{
+					"ALTER TABLE " + r.Table() + " DROP COLUMN cnt",
+					"ALTER TABLE " + r.Table() + " ADD COLUMN cnt UInt64",
+				} {
+					if _, err := db.ExecContext(ctx, q); err != nil {
+						t.Fatalf("%s: %v", q, err)
+					}
+				}
+				err := r.Rebuild(ctx, db, noWait)
+				if !errors.Is(err, rollup30m.ErrColumnsDiffer) {
+					t.Fatalf("Rebuild = %v, want ErrColumnsDiffer", err)
+				}
+				if !strings.Contains(err.Error(), "cnt from UInt64") {
+					t.Errorf("the refusal doesn't name cnt's type: %v", err)
+				}
+			})
+
+			t.Run("an extra column", func(t *testing.T) {
+				ch := testutil.SetupClickHouse(t)
+				ctx := context.Background()
+				db := open(t, ch)
+				if _, err := db.ExecContext(ctx, "ALTER TABLE "+r.Table()+" ADD COLUMN stray String"); err != nil {
+					t.Fatalf("add stray: %v", err)
+				}
+				err := r.Rebuild(ctx, db, noWait)
+				if !errors.Is(err, rollup30m.ErrColumnsDiffer) {
+					t.Fatalf("Rebuild = %v, want ErrColumnsDiffer", err)
+				}
+				if !strings.Contains(err.Error(), "stray String") {
+					t.Errorf("the refusal doesn't name the extra column: %v", err)
+				}
 			})
 		})
 	}
@@ -511,8 +570,9 @@ func TestIntegration_ViewLeavesOutAColumnItsTargetLacks(t *testing.T) {
 }
 
 // TestIntegration_HeldLockRefusesBuilds holds a rollup's lock as another run
-// would. A rebuild and a build both refuse, naming the way out, and leave the
-// table as it was; once the lock is gone, both run.
+// would. A rebuild, a build and a drop, as a migration's down step runs it, all
+// refuse, naming the way out, and leave the table as it was; once the lock is
+// gone, the rebuild and the build run.
 func TestIntegration_HeldLockRefusesBuilds(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
@@ -530,6 +590,7 @@ func TestIntegration_HeldLockRefusesBuilds(t *testing.T) {
 			for name, run := range map[string]func() error{
 				"Rebuild": func() error { return r.Rebuild(ctx, db, noWait) },
 				"Build":   func() error { return r.Build(ctx, db, rollup30m.Options{Wait: noWait.Wait}) },
+				"Drop":    func() error { return r.Drop(ctx, db) },
 			} {
 				err := run()
 				if !errors.Is(err, rollup30m.ErrBuildRunning) {
@@ -560,8 +621,9 @@ func TestIntegration_HeldLockRefusesBuilds(t *testing.T) {
 }
 
 // TestIntegration_DropRemovesEverything drops a rollup a stopped rebuild left
-// with its copy, the copy's view and a lock, as a migration's down step does.
-// Nothing of the rollup's build remains, its table is empty, and inserts go on.
+// with its copy and the copy's view, as a migration's down step does, over a
+// lock a restart of ClickHouse emptied, which it takes over. Nothing of the
+// rollup's build remains, its table is empty, and inserts go on.
 func TestIntegration_DropRemovesEverything(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
@@ -581,7 +643,9 @@ func TestIntegration_DropRemovesEverything(t *testing.T) {
 			if err := r.Rebuild(ctx, db, noWait); !errors.Is(err, errStop) {
 				t.Fatalf("Rebuild = %v, want the stop", err)
 			}
-			holdLock(ctx, t, db, r, "other")
+			if _, err := db.ExecContext(ctx, "CREATE TABLE "+r.Table()+"_build_lock (started DateTime, run String) ENGINE = Memory"); err != nil {
+				t.Fatalf("leave an emptied lock: %v", err)
+			}
 
 			if err := r.Drop(ctx, db); err != nil {
 				t.Fatalf("Drop: %v", err)
