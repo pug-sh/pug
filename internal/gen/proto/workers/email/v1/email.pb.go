@@ -216,8 +216,10 @@ type EmailJob_builder struct {
 	MagicLink       *MagicLinkPayload
 	ErasureNotice   *ErasureNoticePayload
 	// -- end of xxx_hidden_Payload
-	// Identifies one send attempt (the email_action_tokens row id) and is the
-	// provider idempotency key: fresh per issuance, stable across NATS retries.
+	// Identifies one send attempt and is the provider idempotency key: fresh
+	// per issuance, stable across NATS retries. A mail carrying a token sends
+	// its email_action_tokens row id; an erasure notice, its notice id and the
+	// recipient's customer id joined by a colon.
 	DispatchId *string
 }
 

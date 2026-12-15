@@ -20,7 +20,7 @@ consumers:
     max_deliver: 5
     replay_policy: "instant"
 
-  # Consumer for profile upsert events -> ClickHouse
+  # Consumer that writes profile upsert events to ClickHouse
   - name: "profile-upsert-processor"
     stream_name: "profiles"
     durable_name: "profile-upsert-processor-durable"
@@ -30,7 +30,7 @@ consumers:
     max_deliver: 5
     replay_policy: "instant"
 
-  # Consumer for analytics events -> ClickHouse
+  # Consumer that writes analytics events to ClickHouse
   - name: "events-writer"
     stream_name: "events"
     durable_name: "events-writer-durable"

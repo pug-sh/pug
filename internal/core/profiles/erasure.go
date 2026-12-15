@@ -458,8 +458,9 @@ func (s *Service) requestErasure(ctx context.Context, projectID, externalID, pro
 // data subject and, if found, returns it instead of letting the caller create a
 // duplicate ledger row. A 'failed' request is revived to 'pending', out of its
 // batch, for the next erasure pass; a 'pending' or 'processing' one is already
-// on its way. One another retry revived after the read is returned as it now is. The pass resolves identity from the request row's profile_id, or
-// its frozen identifiers, so a revived request stays correct even though the
+// on its way. One that another retry revived after the read is returned as it
+// now is. The pass resolves identity from the request row's profile_id, or its
+// frozen identifiers, so a revived request stays correct even though the
 // prelude has already soft-deleted the profile. Returns ok=false when no
 // reopenable request exists, so the caller proceeds to create a fresh one.
 // profileID is "" on the external_id path and externalID is "" on the by-id
