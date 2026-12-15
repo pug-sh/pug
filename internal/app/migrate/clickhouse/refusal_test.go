@@ -17,6 +17,7 @@ import (
 // the server's version: before it applies anything, on a database already at
 // the newest migration as on an empty one. A ClickHouse rolled back after 021
 // has no migration pending, so a check inside a migration would never run.
+// Going down checks nothing: on a server the check refuses, it is the way back.
 // The version check itself is swapped for a refusal here; TestCheckVersion and
 // TestOldServerRefused cover what it refuses.
 func TestIntegration_UpRefusesBeforeApplyingAnything(t *testing.T) {
@@ -83,6 +84,24 @@ func TestIntegration_UpRefusesBeforeApplyingAnything(t *testing.T) {
 		refusal := refuse(t)
 		if err := migrateclickhouse.Up(ctx, 0); !errors.Is(err, refusal) {
 			t.Fatalf("Up(0) with every migration applied = %v, want the refusal", err)
+		}
+	})
+	t.Run("going down", func(t *testing.T) {
+		newest := func() int64 {
+			t.Helper()
+			var v int64
+			if err := db.QueryRowContext(ctx, "SELECT max(version_id) FROM goose_db_version").Scan(&v); err != nil {
+				t.Fatalf("read the newest applied migration: %v", err)
+			}
+			return v
+		}
+		before := newest()
+		_ = refuse(t)
+		if err := migrateclickhouse.Down(ctx, 1); err != nil {
+			t.Fatalf("Down(1) on a server the check refuses: %v", err)
+		}
+		if after := newest(); after >= before {
+			t.Errorf("the newest applied migration is %d after Down(1), want one below %d", after, before)
 		}
 	})
 }
