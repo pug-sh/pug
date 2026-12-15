@@ -160,6 +160,29 @@ func TestNewVisitors(t *testing.T) {
 	}
 }
 
+// TestNewVisitorsSubSecondFrom reads a window whose start falls inside a
+// second: a visitor first seen earlier in that second came before the window,
+// so isn't new.
+func TestNewVisitorsSubSecondFrom(t *testing.T) {
+	r, ch := newReader(t)
+	ctx := t.Context()
+	from := readNow.Add(-30*time.Minute + 700*time.Millisecond)
+	project := xid.New().String()
+	testutil.InsertEvents(ctx, t, ch.Conn,
+		view(project, "early", setupA, from.Add(-400*time.Millisecond), ""),
+		view(project, "early", setupA, from.Add(time.Minute), ""),
+		view(project, "fresh", setupA, from.Add(time.Minute), ""),
+	)
+
+	got, err := r.newVisitors(ctx, project, setupA, from, readNow)
+	if err != nil {
+		t.Fatalf("newVisitors: %v", err)
+	}
+	if got.count != 1 {
+		t.Errorf("newVisitors count = %d, want 1 (fresh, not early)", got.count)
+	}
+}
+
 func TestBaselines(t *testing.T) {
 	r, ch := newReader(t)
 	ctx := t.Context()

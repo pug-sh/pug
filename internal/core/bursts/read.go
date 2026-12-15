@@ -152,12 +152,16 @@ func (r reader) newVisitors(ctx context.Context, projectID string, s Setup, from
 		From("events").
 		Where(webViews(from, to, chq.Eq("project_id", projectID), chq.RawCond(setupMatch, setupArgs(s)...))...).
 		GroupBy("distinct_id")
+	// Bound at the window's own millisecond, as webViews bounds the views: a
+	// bare time binds as its whole second, which would count a visitor first
+	// seen earlier in that second as new.
+	seen := chq.Lt("minMerge(first_seen_state)", from)
 	seenBefore := chq.NewQuery().
 		Select("distinct_id").
 		From("distinct_id_activity_states").
 		Where(chq.Eq("project_id", projectID), chq.RawCond("distinct_id IN (SELECT distinct_id FROM views)")).
 		GroupBy("distinct_id").
-		HavingExpr("minMerge(first_seen_state) < ?", from.UTC())
+		HavingExpr(seen.SQL(), seen.Args()...)
 	query, args, err := chq.NewQuery().
 		With("views", views).
 		With("seen_before", seenBefore).
