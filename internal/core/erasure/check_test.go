@@ -2,12 +2,15 @@ package erasure
 
 import (
 	"context"
+	"net/url"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
+
+	chdep "github.com/pug-sh/pug/internal/deps/clickhouse"
 )
 
 // passAt runs a pass as if at now.
@@ -45,6 +48,25 @@ func (f *fixture) stopMerges(t *testing.T, table string) {
 		t.Fatalf("stop merges on %s: %v", table, err)
 	}
 	t.Cleanup(func() { _ = f.ch.Conn.Exec(context.Background(), "SYSTEM START MERGES "+table) })
+}
+
+// connWith opens another connection to the test's ClickHouse database, one that sends setting
+// with every query, as a profile or the connection's URL can.
+func (f *fixture) connWith(t *testing.T, setting, value string) *chdep.Conn {
+	t.Helper()
+	u, err := url.Parse(f.ch.URL)
+	if err != nil {
+		t.Fatalf("parse the ClickHouse URL: %v", err)
+	}
+	q := u.Query()
+	q.Set(setting, value)
+	u.RawQuery = q.Encode()
+	conn, err := chdep.NewReaderPool(t.Context(), &chdep.Config{URL: u.String()})
+	if err != nil {
+		t.Fatalf("connect with %s = %s: %v", setting, value, err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	return conn
 }
 
 func (f *fixture) startMerges(t *testing.T, table string) {
@@ -362,6 +384,73 @@ func TestRowCheckFollowsTheSchedule(t *testing.T) {
 	}
 	if o := f.outcome(t, id); o.status != "processing" {
 		t.Errorf("request is %s, want processing: its events are still there", o.status)
+	}
+}
+
+// A read with apply_mutations_on_fly on, which a profile or the connection's URL can turn on,
+// applies the deletes ClickHouse hasn't finished as it goes, so rows still in the table read as
+// gone. It also leaves that answer in the query condition cache, where a later read of the same
+// query finds it whatever its own settings. The row check is the proof of erasure, so it reads
+// the rows the table holds either way.
+func TestRowCheckReadsTheRowsStillThere(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		pass bool // the pass reads with apply_mutations_on_fly on; else another read of its query does
+	}{
+		{"the pass reads with apply_mutations_on_fly on", true},
+		{"a read with it on cached the rows as gone", false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFixture(t)
+			onFly := f.connWith(t, "apply_mutations_on_fly", "1")
+			if tt.pass {
+				f.svc = NewService(f.pg.PgW, onFly, f.pub)
+			}
+			f.events(t, "user-1", 1)
+			id := f.request(t, pgtype.Text{}, text("user-1"))
+			f.stopMerges(t, "events")
+			f.passAt(t, time.Now())
+			b := f.outcome(t, id).batchID
+			f.waitForDeletesOn(t, "distinct_id_activity_states", "profiles")
+			count := func(c *chdep.Conn) uint64 {
+				t.Helper()
+				var n uint64
+				if err := c.QueryRow(t.Context(), "SELECT count() FROM events WHERE project_id = ? AND distinct_id = ?"+
+					" SETTINGS use_query_condition_cache = 0", f.projectID, "user-1").Scan(&n); err != nil {
+					t.Fatalf("count events: %v", err)
+				}
+				return n
+			}
+			if seen, there := count(onFly), count(f.ch.Conn); seen != 0 || there != 1 {
+				t.Fatalf("with apply_mutations_on_fly on a read sees %d of the request's events, of %d in the table; "+
+					"want 0 of 1, or nothing here hides rows from the row check", seen, there)
+			}
+			if !tt.pass {
+				q, args := checkQuery(eventsTable, []pair{{f.projectID, "user-1"}})
+				rows, err := onFly.Query(t.Context(), q, args...)
+				if err != nil {
+					t.Fatalf("check with apply_mutations_on_fly on: %v", err)
+				}
+				n := 0
+				for rows.Next() {
+					n++
+				}
+				if err := rows.Err(); err != nil {
+					t.Fatalf("check with apply_mutations_on_fly on: %v", err)
+				}
+				_ = rows.Close()
+				if n != 0 {
+					t.Fatalf("the check with apply_mutations_on_fly on found %d identifiers, want none", n)
+				}
+			}
+
+			f.passAt(t, f.created(t, b).Add(5*time.Minute))
+
+			if o := f.outcome(t, id); o.status != "processing" || slices.Contains(o.doneTables, "events") {
+				t.Errorf("request is %s, done on %v; want processing and not done on events, where its event is still there",
+					o.status, o.doneTables)
+			}
+		})
 	}
 }
 

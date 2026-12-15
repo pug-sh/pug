@@ -317,6 +317,13 @@ Condition 2 is also the proof of erasure. The rows that existed when the delete
 was queued are gone from every active part, which is all `mutations_sync = 1`
 waited for before. A count without `FINAL` sees every row in every active part.
 
+The check reads the rows the parts hold, whatever the connection's profile
+sets. It sends `apply_mutations_on_fly = 0`: with it on, a read applies
+unfinished deletes as it goes, and rows still in a part read as gone. It sends
+`use_query_condition_cache = 0` too: on ClickHouse 26.5 a read with it on also
+leaves that answer in the query condition cache, where a later read of the same
+query finds it whatever its own settings.
+
 Condition 2 can miss a request whose rows are gone. A row still being inserted
 when its statement was queued can have an `insert_time` before the cut without
 the delete covering it. So can a row inserted between the statements of a

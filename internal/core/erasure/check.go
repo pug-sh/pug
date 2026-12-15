@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ClickHouse/clickhouse-go/v2"
+
 	"github.com/pug-sh/pug/internal/deps/postgres"
 	"github.com/pug-sh/pug/internal/deps/telemetry"
 	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
@@ -306,9 +308,21 @@ func (s *Service) rowsLeft(ctx context.Context, checks []rowCheck) ([]bool, erro
 	return left, nil
 }
 
+// rowsThere makes a read see the rows a table holds. With apply_mutations_on_fly on, which a
+// profile or the connection's URL can set, a read applies the deletes ClickHouse hasn't finished
+// as it goes, and rows still in the table read as gone. On ClickHouse 26.5 such a read also
+// leaves that answer in the query condition cache, where a later read of the same query finds it
+// whatever its own settings, so the check skips the cache too. The settings go with the query,
+// not in its text, so the read stays no longer than a delete.
+var rowsThere = clickhouse.WithSettings(clickhouse.Settings{
+	"apply_mutations_on_fly":    0,
+	"use_query_condition_cache": 0,
+})
+
 // earliestRows reads which of pairs have a row left on t, with each one's earliest insert_time, or
-// the zero time on a table without insert_time. A pair too long for the read counts as having a row
-// at the zero time too, so that it holds its request; none is while no read is longer than a
+// the zero time on a table without insert_time. It reads the rows the table holds (rowsThere),
+// since the row check is the proof of erasure. A pair too long for the read counts as having a
+// row at the zero time too, so that it holds its request; none is while no read is longer than a
 // delete, which TestReadsAreNoLongerThanDeletes pins.
 func (s *Service) earliestRows(ctx context.Context, t table, pairs []pair) (map[pair]time.Time, error) {
 	read := func(ps []pair) (string, []any) { return checkQuery(t, ps) }
@@ -317,9 +331,10 @@ func (s *Service) earliestRows(ctx context.Context, t table, pairs []pair) (map[
 	for _, p := range tooLong {
 		out[p] = time.Time{}
 	}
+	readCtx := clickhouse.Context(ctx, rowsThere)
 	for _, run := range runs {
 		q, args := read(run)
-		if err := s.scan(ctx, q, args, func(rows interface{ Scan(...any) error }) error {
+		if err := s.scan(readCtx, q, args, func(rows interface{ Scan(...any) error }) error {
 			var p pair
 			var at time.Time
 			dest := []any{&p.project, &p.id}
