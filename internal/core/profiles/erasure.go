@@ -6,43 +6,29 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
-	"time"
 
 	"github.com/jackc/pgerrcode"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/pug-sh/pug/internal/cookieless"
-	natsdeps "github.com/pug-sh/pug/internal/deps/nats"
 	"github.com/pug-sh/pug/internal/deps/postgres"
 	"github.com/pug-sh/pug/internal/deps/telemetry"
-	workercompliancev1 "github.com/pug-sh/pug/internal/gen/proto/workers/compliance/v1"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
 	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
 	"github.com/pug-sh/pug/internal/slogx"
 	"github.com/rs/xid"
-	"google.golang.org/protobuf/proto"
 )
 
-// GDPR/DPDP data-subject erasure (roadmap section 4.1). The flow is split: a thin
-// synchronous prelude (record the request + soft-delete the PostgreSQL profile +
-// enqueue) and a heavy asynchronous worker (resolve the identity fan-out, hard
-// delete events + derived rollups + the profile from every store). The worker's
-// ClickHouse profile delete is the authoritative read-hide; the prelude does not
-// publish a separate ClickHouse tombstone (it would race the worker's delete and
-// could resurrect a hidden row).
+// GDPR/DPDP data-subject erasure (roadmap section 4.1). This file is the
+// synchronous prelude: it records the request, soft-deletes the PostgreSQL
+// profile and deactivates its devices. The erasure pass (internal/core/erasure,
+// run by pug cron erasure) carries the request out later, deleting the subject
+// from every store. The pass's ClickHouse profile delete is the authoritative
+// read-hide; the prelude writes no separate ClickHouse tombstone (it would race
+// the pass's delete and could resurrect a hidden row).
 
 var (
 	ErrDeletionRequestNotFound = errors.New("profiles: deletion request not found")
-	// ErrNoErasableIdentifiers is returned when a request resolves to neither an
-	// external_id nor a profile, it can never identify data to erase, so it must
-	// fail rather than complete as a no-op.
-	ErrNoErasableIdentifiers = errors.New("profiles: erasure request resolved no identifiers")
-	// ErrComplianceRequestVanished is returned when a guarded ledger write (freeze or
-	// completion) matches 0 rows, the row was concurrently removed or its (id,
-	// project_id, kind) no longer matches. The freeze guard prevents a destructive
-	// delete with no surviving audit row; the completion guard prevents reporting a
-	// phantom 'completed' that never landed in the ledger.
-	ErrComplianceRequestVanished = errors.New("profiles: compliance request row vanished before write")
 	// ErrDegradedAliasErasure is returned when an erase-by-id resolves through an
 	// alias to a canonical that has no live profile row AND is itself an alias,
 	// i.e. the subject spans an alias CHAIN whose full identifier fan-out cannot
@@ -95,14 +81,9 @@ func ParseComplianceStatus(s string) (ComplianceStatus, error) {
 	}
 }
 
-// isTerminal reports whether the request has reached its final state. Only
-// 'completed' is terminal: a 'failed' request can still be revived (reopened) to
-// 'pending' by a re-request.
-func (s ComplianceStatus) isTerminal() bool { return s == ComplianceStatusCompleted }
-
-// canReopen reports whether a re-driven request in this state needs its status
+// canReopen reports whether a repeated request in this state needs its status
 // reset to 'pending'. Only 'failed' is revived; 'pending'/'processing' are already
-// open and are simply re-published.
+// open, and the erasure pass carries them on.
 func (s ComplianceStatus) canReopen() bool { return s == ComplianceStatusFailed }
 
 // Postgres open-status unique indexes (migration 015) that dedup concurrent
@@ -114,7 +95,7 @@ const (
 
 // isComplianceOpenRequestConflict reports whether err is the unique-violation
 // raised when a concurrent first-time request for the same subject already holds
-// the open (pending/processing) slot. The caller re-drives the winner instead of
+// the open (pending/processing) slot. The caller returns the winner instead of
 // surfacing the error.
 func isComplianceOpenRequestConflict(err error) bool {
 	var pgErr *pgconn.PgError
@@ -134,11 +115,11 @@ func isComplianceOpenRequestConflict(err error) bool {
 // caller picked up from an events row. An id that resolves to none of these
 // returns ErrProfileNotFound.
 func (s *Service) RequestErasureByID(ctx context.Context, projectID, profileID, requestedBy string) (string, ComplianceStatus, error) {
-	// Idempotency / re-drive: reuse an existing non-completed erase request for
+	// Idempotency: reuse an existing non-completed erase request for
 	// this profile rather than creating a duplicate ledger row. This must run
 	// before the profile lookup below, the prelude soft-deletes the profile, so
 	// a retry after the first request would otherwise 404 here and lose the only
-	// path to re-drive a failed erasure.
+	// path to revive a failed erasure.
 	if requestID, status, ok, err := s.reopenErasure(ctx, projectID, profileID, ""); err != nil {
 		return requestID, status, err
 	} else if ok {
@@ -175,7 +156,7 @@ func (s *Service) RequestErasureByID(ctx context.Context, projectID, profileID, 
 //  3. a derived anonymous person, the id IS the events distinct_id; erase by
 //     the bare id, which touches no Postgres profile/device rows: the ledger
 //     row is written as for every shape, but the prelude's soft-delete +
-//     device-deactivate and the worker's hard-deletes all match zero rows for
+//     device-deactivate and the pass's hard-deletes all match zero rows for
 //     an id with no Postgres profile. Its ClickHouse profiles/aliases deletes
 //     cover any stray rows keyed by this id.
 func (s *Service) requestErasureByUnresolvedID(ctx context.Context, projectID, id, requestedBy string) (string, ComplianceStatus, error) {
@@ -201,7 +182,7 @@ func (s *Service) requestErasureByUnresolvedID(ctx context.Context, projectID, i
 		return "", "", err
 	}
 	if isAlias && canonicalID != id {
-		// Re-drive an open request for the canonical subject before creating a
+		// Reuse an open request for the canonical subject before creating a
 		// fresh one (the caller's reopen check was keyed by the alias id).
 		if requestID, status, ok, err := s.reopenErasure(ctx, projectID, canonicalID, ""); err != nil {
 			return requestID, status, err
@@ -352,7 +333,7 @@ func (s *Service) RequestErasureByExternalID(ctx context.Context, projectID, ext
 	if externalID == "" {
 		return "", "", ErrProfileNotFound
 	}
-	// Idempotency / re-drive: reuse an existing non-completed erase request for
+	// Idempotency: reuse an existing non-completed erase request for
 	// this external_id rather than creating a duplicate ledger row.
 	if requestID, status, ok, err := s.reopenErasure(ctx, projectID, "", externalID); err != nil {
 		return requestID, status, err
@@ -383,8 +364,8 @@ func (s *Service) RequestErasureByExternalID(ctx context.Context, projectID, ext
 
 // requestErasure is the shared synchronous prelude: create the audit row, soft
 // delete the PostgreSQL profile and deactivate its devices (when a profile
-// resolved), then publish the erase message for the worker, which hard-deletes
-// every store including the ClickHouse profile. profileID is "" when erasing by
+// resolved), in one transaction. The erasure pass finds the row and hard-deletes
+// every store, the ClickHouse profile included. profileID is "" when erasing by
 // external_id with no resolved profile.
 func (s *Service) requestErasure(ctx context.Context, projectID, externalID, profileID, requestedBy string) (string, ComplianceStatus, error) {
 	requestID := xid.New().String()
@@ -416,7 +397,7 @@ func (s *Service) requestErasure(ctx context.Context, projectID, externalID, pro
 	}); err != nil {
 		// A concurrent first-time request for the same subject won the open-status
 		// unique index (migration 015). This is the concurrent twin of the sequential
-		// reopen gate at the top, abandon this tx and re-drive the winner instead of
+		// reopen gate at the top, abandon this tx and return the winner instead of
 		// surfacing a duplicate-key error. Not logged as an error: it's an expected,
 		// handled race, not a fault.
 		if isComplianceOpenRequestConflict(err) {
@@ -467,14 +448,6 @@ func (s *Service) requestErasure(ctx context.Context, projectID, externalID, pro
 		return "", "", err
 	}
 
-	if err := s.publishErase(ctx, projectID, requestID, profileID, externalID); err != nil {
-		// The request row is durably committed; only the enqueue failed (already
-		// logged + recorded in publishErase). Surface the error so the caller can
-		// retry, the record of intent is not lost, and a retry reuses this pending
-		// row via reopenErasure rather than creating a duplicate.
-		return requestID, ComplianceStatusPending, err
-	}
-
 	slog.InfoContext(ctx, "data subject erasure requested",
 		slog.String("project_id", projectID), slog.String("request_id", requestID),
 		slog.Bool("has_profile", profileID != ""))
@@ -482,14 +455,16 @@ func (s *Service) requestErasure(ctx context.Context, projectID, externalID, pro
 }
 
 // reopenErasure looks for an existing non-completed erase request for the same
-// data subject and, if found, re-drives it instead of letting the caller create
-// a duplicate ledger row. A 'failed' request is revived to 'pending'; any match
-// (including a 'pending' row whose original enqueue was lost) is re-published.
-// The worker resolves identity from the request row's frozen profile_id, so a
-// re-drive stays correct even though the prelude has already soft-deleted the
-// profile. Returns ok=false when no reopenable request exists, so the caller
-// proceeds to create a fresh one. profileID is "" on the external_id path and
-// externalID is "" on the by-id path; at least one is always set.
+// data subject and, if found, returns it instead of letting the caller create a
+// duplicate ledger row. A 'failed' request is revived to 'pending', out of its
+// batch, for the next erasure pass; a 'pending' or 'processing' one is already
+// on its way. One that another retry revived after the read is returned as it
+// now is. The pass resolves identity from the request row's profile_id, or its
+// frozen identifiers, so a revived request stays correct even though the
+// prelude has already soft-deleted the profile. Returns ok=false when no
+// reopenable request exists, so the caller proceeds to create a fresh one.
+// profileID is "" on the external_id path and externalID is "" on the by-id
+// path; at least one is always set.
 func (s *Service) reopenErasure(ctx context.Context, projectID, profileID, externalID string) (string, ComplianceStatus, bool, error) {
 	existing, err := s.read.GetReopenableComplianceRequest(ctx, dbread.GetReopenableComplianceRequestParams{
 		ProjectID:  projectID,
@@ -515,154 +490,48 @@ func (s *Service) reopenErasure(ctx context.Context, projectID, profileID, exter
 		return "", "", false, err
 	}
 	if status.canReopen() {
-		if _, err := s.write.ReopenComplianceRequest(ctx, dbwrite.ReopenComplianceRequestParams{
+		n, err := s.write.ReopenComplianceRequest(ctx, dbwrite.ReopenComplianceRequestParams{
 			ID:        existing.ID,
 			ProjectID: projectID,
-		}); err != nil {
+		})
+		if err != nil {
 			slog.ErrorContext(ctx, "failed reviving failed erasure request", slogx.Error(err),
 				slog.String("request_id", existing.ID), slog.String("project_id", projectID))
 			telemetry.RecordError(ctx, err)
 			return "", "", false, err
 		}
 		status = ComplianceStatusPending
+		if n == 0 {
+			// Another retry revived it since the read, and a pass may have moved it on.
+			if status, err = s.currentStatus(ctx, projectID, existing.ID); err != nil {
+				return "", "", false, err
+			}
+		}
 	}
 
-	exProfileID := ""
-	if existing.ProfileID.Valid {
-		exProfileID = existing.ProfileID.String
-	}
-	exExternalID := ""
-	if existing.ExternalID.Valid {
-		exExternalID = existing.ExternalID.String
-	}
-	if err := s.publishErase(ctx, projectID, existing.ID, exProfileID, exExternalID); err != nil {
-		// The row is intact; only the re-enqueue failed (logged + recorded in
-		// publishErase). Surface the error so the caller can retry, a retry reuses
-		// this same row via reopenErasure.
-		return existing.ID, status, true, err
-	}
-
-	slog.InfoContext(ctx, "re-driving existing data subject erasure request",
+	slog.InfoContext(ctx, "data subject erasure already requested",
 		slog.String("project_id", projectID), slog.String("request_id", existing.ID),
 		slog.String("prior_status", existing.Status))
 	return existing.ID, status, true, nil
 }
 
-// ExecuteErasure performs the irreversible hard erasure for a deletion request.
-// It is idempotent and retry-safe: the resolved identifiers are frozen on the
-// first pass, so a redelivery after the aliases are deleted still cleans every store.
-func (s *Service) ExecuteErasure(ctx context.Context, projectID, requestID string) error {
-	req, err := s.read.GetEraseRequestByID(ctx, dbread.GetEraseRequestByIDParams{
-		ID:        requestID,
-		ProjectID: projectID,
-	})
+// currentStatus reads the status an erase request has now.
+func (s *Service) currentStatus(ctx context.Context, projectID, requestID string) (ComplianceStatus, error) {
+	row, err := s.read.GetEraseRequestByID(ctx, dbread.GetEraseRequestByIDParams{ID: requestID, ProjectID: projectID})
 	if err != nil {
-		// Not-found also covers a non-erase (e.g. export) row carrying this id: the
-		// query is scoped to kind = 'erase', so the erase path can never hard-delete
-		// against an export request.
-		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrDeletionRequestNotFound
-		}
-		slog.ErrorContext(ctx, "failed loading deletion request", slogx.Error(err),
+		slog.ErrorContext(ctx, "failed rereading an erasure request another retry revived", slogx.Error(err),
 			slog.String("request_id", requestID), slog.String("project_id", projectID))
 		telemetry.RecordError(ctx, err)
-		return err
+		return "", err
 	}
-
-	status, err := ParseComplianceStatus(req.Status)
+	status, err := ParseComplianceStatus(row.Status)
 	if err != nil {
-		slog.ErrorContext(ctx, "deletion request has invalid status", slogx.Error(err),
+		slog.ErrorContext(ctx, "erasure request has invalid status", slogx.Error(err),
 			slog.String("request_id", requestID), slog.String("project_id", projectID))
 		telemetry.RecordError(ctx, err)
-		return err
+		return "", err
 	}
-	if status.isTerminal() {
-		slog.InfoContext(ctx, "deletion request already completed, skipping",
-			slog.String("request_id", requestID), slog.String("project_id", projectID))
-		return nil
-	}
-
-	distinctIDs := req.DistinctIds
-	if len(distinctIDs) == 0 {
-		distinctIDs, err = s.freezeIdentifiers(ctx, &req)
-		if err != nil {
-			return err
-		}
-	}
-
-	profileID := ""
-	if req.ProfileID.Valid {
-		profileID = req.ProfileID.String
-	}
-
-	// PostgreSQL hard deletes, devices BEFORE the profile (the profile_id FK is
-	// ON DELETE SET NULL; deleting the profile first would orphan device rows
-	// holding the push token + endpoint).
-	if profileID != "" {
-		if err := s.hardDeletePostgres(ctx, projectID, profileID); err != nil {
-			return err
-		}
-	}
-
-	if err := s.eraseClickHouse(ctx, projectID, profileID, distinctIDs); err != nil {
-		return err
-	}
-
-	// Guard the proof-of-fulfilment write. If it matched 0 rows the row was
-	// concurrently removed (the (id, project_id, kind='erase') no longer matches),
-	// so the ledger holds no 'completed' record. Fail loudly so the message
-	// Naks/retries rather than logging a phantom completion the audit trail can't
-	// back. The common path loaded the row at the top, so this is a high-consequence
-	// edge, not an everyday case.
-	rows, err := s.write.MarkComplianceRequestCompleted(ctx, dbwrite.MarkComplianceRequestCompletedParams{
-		ID:        requestID,
-		ProjectID: projectID,
-	})
-	if err != nil {
-		slog.ErrorContext(ctx, "failed marking deletion request completed", slogx.Error(err),
-			slog.String("request_id", requestID), slog.String("project_id", projectID))
-		telemetry.RecordError(ctx, err)
-		return err
-	}
-	if rows == 0 {
-		slog.ErrorContext(ctx, "deletion request completion matched no rows; refusing to report phantom completion",
-			slog.String("request_id", requestID), slog.String("project_id", projectID))
-		telemetry.RecordError(ctx, ErrComplianceRequestVanished)
-		return ErrComplianceRequestVanished
-	}
-
-	slog.InfoContext(ctx, "data subject erasure completed",
-		slog.String("request_id", requestID), slog.String("project_id", projectID),
-		slog.Int("distinct_ids", len(distinctIDs)))
-	return nil
-}
-
-// MarkErasureFailed records a permanent erasure failure on the audit row so the
-// DSAR ledger reflects reality instead of a request stuck at 'processing'. The
-// worker calls this just before a dead-lettered message is terminated. It is
-// best-effort: if the ledger write itself fails (e.g. the same outage that
-// failed the erasure), the row stays 'processing' until a re-request re-drives
-// it. The frozen identifiers remain on the row, so a later re-drive (via
-// RequestErasure*) cleans every store correctly.
-func (s *Service) MarkErasureFailed(ctx context.Context, projectID, requestID string, cause error) error {
-	reason := ""
-	if cause != nil {
-		reason = truncateError(cause.Error())
-	}
-	if _, err := s.write.MarkComplianceRequestFailed(ctx, dbwrite.MarkComplianceRequestFailedParams{
-		ID:        requestID,
-		ProjectID: projectID,
-		Error:     postgres.NewOptionalText(reason),
-	}); err != nil {
-		slog.ErrorContext(ctx, "failed marking erasure request failed", slogx.Error(err),
-			slog.String("request_id", requestID), slog.String("project_id", projectID))
-		telemetry.RecordError(ctx, err)
-		return err
-	}
-	slog.WarnContext(ctx, "data subject erasure marked failed",
-		slog.String("request_id", requestID), slog.String("project_id", projectID),
-		slog.String("status", string(ComplianceStatusFailed)), slog.String("cause", reason))
-	return nil
+	return status, nil
 }
 
 // GetDeletionRequest returns the audit row for an erasure request so a
@@ -684,376 +553,4 @@ func (s *Service) GetDeletionRequest(ctx context.Context, projectID, requestID s
 		return dbread.ComplianceRequest{}, err
 	}
 	return req, nil
-}
-
-// ListStuckComplianceRequests returns open (pending|processing) ledger rows older
-// than `olderThan`, capped at `limit`. It is an operability / SLA backstop: a row
-// whose enqueue was lost (publish failure) or aged out of the compliance stream
-// (max_age 720h) sits open with nothing to re-drive it, so the subject looks
-// erased (profile hidden) while PII is physically intact. Surface these to
-// alerting; an operator re-drives erasure rows via a fresh RequestErasure* call
-// (frozen identifiers keep the re-drive correct).
-func (s *Service) ListStuckComplianceRequests(ctx context.Context, olderThan time.Time, limit int32) ([]dbread.ComplianceRequest, error) {
-	rows, err := s.read.ListStuckComplianceRequests(ctx, dbread.ListStuckComplianceRequestsParams{
-		OlderThan: postgres.NewTimestamptz(olderThan),
-		RowLimit:  limit,
-	})
-	if err != nil {
-		slog.ErrorContext(ctx, "failed listing stuck compliance requests", slogx.Error(err),
-			slog.Time("older_than", olderThan))
-		telemetry.RecordError(ctx, err)
-		return nil, err
-	}
-	return rows, nil
-}
-
-// freezeIdentifiers resolves the full distinct_id fan-out and persists it onto
-// the request row, so retries reuse the frozen set after the erasure has deleted
-// the aliases it was resolved from. Any resolution failure aborts without
-// persisting, so a retry re-resolves cleanly.
-func (s *Service) freezeIdentifiers(ctx context.Context, req *dbread.ComplianceRequest) ([]string, error) {
-	distinctIDs, err := s.resolveDistinctIDs(ctx, req)
-	if err != nil {
-		return nil, err
-	}
-
-	if len(distinctIDs) == 0 {
-		// Neither an external_id nor a resolvable profile, there is nothing to key
-		// the erasure on. The RPCs always set at least one identifier, so this is a
-		// corrupt request. Fail it (the worker marks the row failed) rather than
-		// freezing an empty set and marking it 'completed', a completed erasure
-		// that deleted nothing would silently misreport DSAR fulfilment.
-		slog.ErrorContext(ctx, "erasure request resolved no identifiers; refusing to complete",
-			slog.String("request_id", req.ID), slog.String("project_id", req.ProjectID))
-		telemetry.RecordError(ctx, ErrNoErasableIdentifiers)
-		return nil, ErrNoErasableIdentifiers
-	}
-
-	eventsIdentified, err := s.countEvents(ctx, req.ProjectID, distinctIDs)
-	if err != nil {
-		return nil, err
-	}
-
-	// Guard the freeze with its rows-affected count: this UPDATE advances the row to
-	// 'processing' and persists the frozen identifier set *before* any destructive
-	// delete. If it matched 0 rows the row is gone, so aborting here is what keeps a
-	// hard delete from running with no surviving audit row (the complement of the
-	// no-identifiers guard above).
-	frozen, err := s.write.FreezeComplianceRequestIdentifiers(ctx, dbwrite.FreezeComplianceRequestIdentifiersParams{
-		ID:             req.ID,
-		ProjectID:      req.ProjectID,
-		DistinctIds:    distinctIDs,
-		EventsAffected: int64(eventsIdentified),
-	})
-	if err != nil {
-		slog.ErrorContext(ctx, "failed freezing erasure identifiers", slogx.Error(err),
-			slog.String("request_id", req.ID), slog.String("project_id", req.ProjectID))
-		telemetry.RecordError(ctx, err)
-		return nil, err
-	}
-	if frozen == 0 {
-		slog.ErrorContext(ctx, "erasure freeze matched no rows; aborting before any delete",
-			slog.String("request_id", req.ID), slog.String("project_id", req.ProjectID))
-		telemetry.RecordError(ctx, ErrComplianceRequestVanished)
-		return nil, ErrComplianceRequestVanished
-	}
-	return distinctIDs, nil
-}
-
-// resolveDistinctIDs builds the complete set of events.distinct_id values for the
-// subject: the external_id (always, when present) and, when a profile exists,
-// the profile id and every alias_id. For anonymous profiles the id IS the
-// distinct_id; post-identify the external_id and the anon alias_ids are.
-func (s *Service) resolveDistinctIDs(ctx context.Context, req *dbread.ComplianceRequest) ([]string, error) {
-	seen := make(map[string]struct{})
-	var ids []string
-	add := func(v string) {
-		if v == "" {
-			return
-		}
-		if _, ok := seen[v]; ok {
-			return
-		}
-		seen[v] = struct{}{}
-		ids = append(ids, v)
-	}
-
-	if req.ExternalID.Valid {
-		add(req.ExternalID.String)
-	}
-	if req.ProfileID.Valid && req.ProfileID.String != "" {
-		add(req.ProfileID.String)
-		aliasIDs, err := s.resolveAliasIDs(ctx, req.ProjectID, req.ProfileID.String)
-		if err != nil {
-			return nil, err
-		}
-		for _, a := range aliasIDs {
-			add(a)
-		}
-	}
-	return ids, nil
-}
-
-func (s *Service) resolveAliasIDs(ctx context.Context, projectID, profileID string) ([]string, error) {
-	aliasIDs, err := s.selectStrings(ctx,
-		"SELECT DISTINCT alias_id FROM profile_aliases FINAL WHERE project_id = ? AND profile_id = ?",
-		projectID, profileID,
-	)
-	if err != nil {
-		err = fmt.Errorf("resolve alias ids: %w", err)
-		slog.ErrorContext(ctx, "failed resolving alias ids for erasure", slogx.Error(err),
-			slog.String("profile_id", profileID), slog.String("project_id", projectID))
-		telemetry.RecordError(ctx, err)
-		return nil, err
-	}
-	return aliasIDs, nil
-}
-
-// selectStrings runs a single-column ClickHouse query and collects the column
-// into a string slice. clickhouse-go's conn.Select maps each row into a struct,
-// so a scalar column must be read by iterating rows explicitly.
-func (s *Service) selectStrings(ctx context.Context, query string, args ...any) ([]string, error) {
-	rows, err := s.ch.Query(ctx, query, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer func() {
-		if cerr := rows.Close(); cerr != nil {
-			slog.ErrorContext(ctx, "failed to close ClickHouse rows", slogx.Error(cerr))
-			telemetry.RecordError(ctx, cerr)
-		}
-	}()
-	var out []string
-	for rows.Next() {
-		var v string
-		if err := rows.Scan(&v); err != nil {
-			return nil, err
-		}
-		out = append(out, v)
-	}
-	return out, rows.Err()
-}
-
-// countEvents totals events.count() across the subject's distinct_ids, batching the
-// IN list (S1) and summing per batch.
-func (s *Service) countEvents(ctx context.Context, projectID string, distinctIDs []string) (uint64, error) {
-	var total uint64
-	err := forEachBatch(distinctIDs, func(batch []string) error {
-		inClause, inArgs := chInClause(batch)
-		args := append([]any{projectID}, inArgs...)
-		var count uint64
-		if err := s.ch.QueryRow(ctx,
-			"SELECT count() FROM events WHERE project_id = ? AND distinct_id IN "+inClause,
-			args...,
-		).Scan(&count); err != nil {
-			return err
-		}
-		total += count
-		return nil
-	})
-	if err != nil {
-		err = fmt.Errorf("count events: %w", err)
-		slog.ErrorContext(ctx, "failed counting events for erasure", slogx.Error(err),
-			slog.String("project_id", projectID))
-		telemetry.RecordError(ctx, err)
-		return 0, err
-	}
-	return total, nil
-}
-
-// hardDeletePostgres removes the profile's PostgreSQL rows in one transaction,
-// devices first (see DeleteDevicesByProfileID for why the order matters).
-func (s *Service) hardDeletePostgres(ctx context.Context, projectID, profileID string) error {
-	tx, err := s.pgW.Begin(ctx)
-	if err != nil {
-		slog.ErrorContext(ctx, "failed starting erasure pg transaction", slogx.Error(err),
-			slog.String("profile_id", profileID), slog.String("project_id", projectID))
-		telemetry.RecordError(ctx, err)
-		return err
-	}
-	defer func() {
-		if rbErr := tx.Rollback(ctx); rbErr != nil && !errors.Is(rbErr, pgx.ErrTxClosed) {
-			slog.ErrorContext(ctx, "failed rolling back erasure pg transaction", slogx.Error(rbErr),
-				slog.String("profile_id", profileID), slog.String("project_id", projectID))
-			telemetry.RecordError(ctx, rbErr)
-		}
-	}()
-
-	qtx := s.write.WithTx(tx)
-	if _, err := qtx.DeleteDevicesByProfileID(ctx, dbwrite.DeleteDevicesByProfileIDParams{
-		ProfileID: postgres.NewText(profileID),
-		ProjectID: projectID,
-	}); err != nil {
-		slog.ErrorContext(ctx, "failed hard-deleting profile devices", slogx.Error(err),
-			slog.String("profile_id", profileID), slog.String("project_id", projectID))
-		telemetry.RecordError(ctx, err)
-		return err
-	}
-	if _, err := qtx.HardDeleteProfileByIDAndProjectID(ctx, dbwrite.HardDeleteProfileByIDAndProjectIDParams{
-		ID:        profileID,
-		ProjectID: projectID,
-	}); err != nil {
-		slog.ErrorContext(ctx, "failed hard-deleting profile", slogx.Error(err),
-			slog.String("profile_id", profileID), slog.String("project_id", projectID))
-		telemetry.RecordError(ctx, err)
-		return err
-	}
-	if err := tx.Commit(ctx); err != nil {
-		slog.ErrorContext(ctx, "failed committing erasure pg transaction", slogx.Error(err),
-			slog.String("profile_id", profileID), slog.String("project_id", projectID))
-		telemetry.RecordError(ctx, err)
-		return err
-	}
-	return nil
-}
-
-// eraseClickHouse hard-deletes every ClickHouse store that holds the subject's
-// data. dashboard_event_rollup_daily and dashboard_event_rollup_30m are
-// intentionally NOT touched, they have no per-person key (decision "a"). That is pseudonymisation, not anonymisation:
-// uniq_state is an AggregateFunction(uniq, String) over distinct_id, so it keeps
-// a stable per-person token and a candidate id can be tested for membership by
-// merging it in and comparing cardinality. Reaching that needs direct ClickHouse
-// access, no API exposes raw state or arbitrary SQL, so it is defence-in-depth,
-// not an exposed surface. The per-distinct_id rollup is an insert-triggered MV,
-// so deleting from events does not propagate; it must be deleted explicitly
-// here. Each IN-list mutation is batched (S1) so a huge fan-out can't blow
-// max_query_size, and every CH failure is recorded at this detect site (I1).
-func (s *Service) eraseClickHouse(ctx context.Context, projectID, profileID string, distinctIDs []string) error {
-	if err := s.eraseByBatch(ctx, "erase events", projectID, distinctIDs, func(in string) string {
-		return "ALTER TABLE events DELETE WHERE project_id = ? AND distinct_id IN " + in
-	}); err != nil {
-		return err
-	}
-	if err := s.eraseByBatch(ctx, "erase activity states", projectID, distinctIDs, func(in string) string {
-		return "ALTER TABLE distinct_id_activity_states DELETE WHERE project_id = ? AND distinct_id IN " + in
-	}); err != nil {
-		return err
-	}
-
-	if profileID != "" {
-		if err := s.execMutation(ctx,
-			"ALTER TABLE profile_aliases DELETE WHERE project_id = ? AND profile_id = ?",
-			projectID, profileID,
-		); err != nil {
-			return s.recordEraseError(ctx, "erase profile aliases", projectID, err)
-		}
-	}
-	// Profile rows are deleted for EVERY subject distinct_id, not just the
-	// canonical profile id (which is always in the frozen set when resolved):
-	// merge-tombstoned alias rows physically remain in the ReplacingMergeTree
-	// until a mutation removes them, and anonymous persons' ids can be keyed
-	// as profile rows by the demo seeder. For a no-profile external_id erasure
-	// this also removes any stray row keyed by that external_id. Ids that key
-	// no profile row simply match nothing.
-	if err := s.eraseByBatch(ctx, "erase profiles", projectID, distinctIDs, func(in string) string {
-		return "ALTER TABLE profiles DELETE WHERE project_id = ? AND id IN " + in
-	}); err != nil {
-		return err
-	}
-	return nil
-}
-
-// eraseByBatch runs one DELETE mutation per chBatchSize-bounded chunk of ids, with
-// the IN clause spliced in by queryFor. A 0-length id set is a no-op. On failure it
-// records once at this detect site and returns the wrapped error. DELETE is
-// idempotent across batches, so a mid-batch retry stays correct.
-func (s *Service) eraseByBatch(ctx context.Context, op, projectID string, ids []string, queryFor func(inClause string) string) error {
-	err := forEachBatch(ids, func(batch []string) error {
-		inClause, inArgs := chInClause(batch)
-		return s.execMutation(ctx, queryFor(inClause), append([]any{projectID}, inArgs...)...)
-	})
-	if err != nil {
-		return s.recordEraseError(ctx, op, projectID, err)
-	}
-	return nil
-}
-
-// recordEraseError wraps, logs, and records a ClickHouse erase failure at the
-// detect site (CLAUDE.md: the detecting layer pairs slog.ErrorContext with
-// telemetry.RecordError; ExecuteErasure and the worker only translate). Without
-// this the most safety-critical path, a failed erasure mutation, was
-// observability-blind.
-func (s *Service) recordEraseError(ctx context.Context, op, projectID string, err error) error {
-	wrapped := fmt.Errorf("%s: %w", op, err)
-	slog.ErrorContext(ctx, "clickhouse erasure mutation failed",
-		slog.String("op", op), slog.String("project_id", projectID), slogx.Error(wrapped))
-	telemetry.RecordError(ctx, wrapped)
-	return wrapped
-}
-
-// execMutation runs a ClickHouse heavyweight ALTER ... DELETE with
-// mutations_sync = 1 so the call blocks until the rows are physically removed,
-// required to prove erasure. (ClickHouse's lightweight DELETE FROM only marks
-// rows and defers physical removal to a later merge, so it can't prove erasure;
-// mutations_sync does not apply to it.)
-func (s *Service) execMutation(ctx context.Context, query string, args ...any) error {
-	return s.ch.Exec(ctx, query+" SETTINGS mutations_sync = 1", args...)
-}
-
-func (s *Service) publishErase(ctx context.Context, projectID, requestID, profileID, externalID string) error {
-	// The request row has committed, so enqueue it even if the client left. JetStream
-	// times out the publish itself.
-	ctx = context.WithoutCancel(ctx)
-	msg := workercompliancev1.EraseMessage_builder{
-		ProjectId:  proto.String(projectID),
-		RequestId:  proto.String(requestID),
-		ProfileId:  proto.String(profileID),
-		ExternalId: proto.String(externalID),
-	}.Build()
-	data, err := proto.Marshal(msg)
-	if err != nil {
-		slog.ErrorContext(ctx, "failed marshalling profile erase message", slogx.Error(err),
-			slog.String("request_id", requestID), slog.String("project_id", projectID))
-		telemetry.RecordError(ctx, err)
-		return err
-	}
-	if err := s.producer.Publish(ctx, natsdeps.ComplianceEraseSubject, data); err != nil {
-		slog.ErrorContext(ctx, "failed publishing profile erase message", slogx.Error(err),
-			slog.String("request_id", requestID), slog.String("project_id", projectID))
-		telemetry.RecordError(ctx, err)
-		return err
-	}
-	return nil
-}
-
-// truncateError bounds the length of a cause string persisted to the audit
-// row's error column, so a pathological driver error can't bloat the ledger.
-func truncateError(s string) string {
-	const maxErrorLen = 1024
-	if len(s) <= maxErrorLen {
-		return s
-	}
-	return s[:maxErrorLen]
-}
-
-// chInClause builds a "(?, ?, ?)" placeholder group for a ClickHouse IN list and
-// returns it with the values boxed as []any for positional binding.
-func chInClause(values []string) (string, []any) {
-	placeholders := make([]string, len(values))
-	args := make([]any, len(values))
-	for i, v := range values {
-		placeholders[i] = "?"
-		args[i] = v
-	}
-	return "(" + strings.Join(placeholders, ", ") + ")", args
-}
-
-// chBatchSize bounds the IN-list size per ClickHouse statement (S1). A subject with
-// a large alias fan-out would otherwise produce one giant (?, ?, ...) query
-// that can exceed max_query_size / the max-AST-elements limit and fail the mutation,
-// retried forever until the DLQ, never completing. A distinct_id binds as ~1
-// placeholder + a few dozen bytes (a 20-byte xid, a ~41-byte anon-<uuid>), so
-// 1000 ids stays well under the 256 KiB default.
-const chBatchSize = 1000
-
-// forEachBatch splits values into chunks of at most chBatchSize and invokes fn per
-// chunk, stopping at the first error. An empty slice invokes fn zero times.
-func forEachBatch(values []string, fn func(batch []string) error) error {
-	for start := 0; start < len(values); start += chBatchSize {
-		end := min(start+chBatchSize, len(values))
-		if err := fn(values[start:end]); err != nil {
-			return err
-		}
-	}
-	return nil
 }

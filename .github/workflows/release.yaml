@@ -34,10 +34,10 @@ jobs:
           - { name: worker-profile-identify, cmd: workers/profile/identify, target: worker }
           - { name: worker-profile-alias,    cmd: workers/profile/alias,    target: worker }
           - { name: worker-profile-upsert,   cmd: workers/profile/upsert,   target: worker }
-          - { name: worker-compliance,       cmd: workers/compliance,       target: worker }
           - { name: worker-demo,             cmd: workers/demo,             target: worker }
           - { name: cron-usage,              cmd: cron/usage,               target: app }
           - { name: cron-purge,              cmd: cron/purge,               target: app }
+          - { name: cron-erasure,            cmd: cron/erasure,             target: app }
           - { name: cron-retention,          cmd: cron/retention,           target: app }
           - { name: cron-expired-tokens,     cmd: cron/expired-tokens,      target: app }
           - { name: cron-affiliates,         cmd: cron/affiliates,          target: app }

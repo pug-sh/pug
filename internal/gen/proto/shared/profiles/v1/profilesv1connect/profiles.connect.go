@@ -72,7 +72,7 @@ type ProfilesServiceClient interface {
 	// DeleteDataSubject, it enqueues asynchronous hard erasure of the subject's
 	// events, activity rollup, aliases, devices and profile; the profile is
 	// soft-deleted synchronously in PostgreSQL and physically removed from every
-	// store by the compliance worker. The daily dashboard rollup is kept: it has no
+	// store by a scheduled erasure job. The daily dashboard rollup is kept: it has no
 	// per-person key, though its unique-user counts still hold a hashed token per
 	// person.
 	Delete(context.Context, *connect.Request[v1.DeleteRequest]) (*connect.Response[v1.DeleteResponse], error)
@@ -197,7 +197,7 @@ type ProfilesServiceHandler interface {
 	// DeleteDataSubject, it enqueues asynchronous hard erasure of the subject's
 	// events, activity rollup, aliases, devices and profile; the profile is
 	// soft-deleted synchronously in PostgreSQL and physically removed from every
-	// store by the compliance worker. The daily dashboard rollup is kept: it has no
+	// store by a scheduled erasure job. The daily dashboard rollup is kept: it has no
 	// per-person key, though its unique-user counts still hold a hashed token per
 	// person.
 	Delete(context.Context, *connect.Request[v1.DeleteRequest]) (*connect.Response[v1.DeleteResponse], error)

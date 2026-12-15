@@ -115,6 +115,7 @@ func start(ctx context.Context, d *deps) error {
 		return fmt.Errorf("affiliates: %w", err)
 	}
 	warnStalledDeletions(ctx, queriesRo.HasStalledProjectDeletions)
+	warnStalledErasures(ctx, queriesRo.HasStalledEraseRequests)
 	orgsSvc := coreorgs.NewServiceWithRoleCache(d.pgRo, d.pgW, d.nats, d.redis.Unwrap()).WithSSOConnections(sso.cipher, sso.checkIssuer)
 	rollup30m := rollup30mUsable(ctx, d.rollup30m, func(ctx context.Context) (bool, error) {
 		return coreinsights.Rollup30mBuilt(ctx, d.ch)
@@ -203,7 +204,7 @@ func start(ctx context.Context, d *deps) error {
 		insights.NewServer(insightsSvc, insightsExecutor), handlerOpts)
 	activityPath, activityHandler := activityv1connect.NewActivityServiceHandler(
 		activityrpc.NewServer(d.ch, insightsSvc, dbread.New(d.pgRo)), handlerOpts)
-	profilesSvc := coreprofiles.NewService(d.pgW, d.ch, d.nats)
+	profilesSvc := coreprofiles.NewService(d.pgW, d.ch)
 	sharedProfilesPath, sharedProfilesHandler := profilesv1connect.NewProfilesServiceHandler(
 		sharedprofilesrpc.NewServer(profilesSvc), handlerOpts)
 
