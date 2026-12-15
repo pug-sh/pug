@@ -56,3 +56,18 @@ func TestRebuildRollupDefault(t *testing.T) {
 		t.Errorf("--rollup defaults to %q (err %v), want one naming the event rollup", f.DefValue, err)
 	}
 }
+
+// TestRebuildRollupMaxExecutionTime pins --max-execution-time: a time limit for
+// each month, an hour unless set.
+func TestRebuildRollupMaxExecutionTime(t *testing.T) {
+	f := newRebuildRollupCmd().Flags().Lookup("max-execution-time")
+	if f == nil {
+		t.Fatal("rebuild-rollup has no --max-execution-time flag")
+	}
+	if f.DefValue != rollup30m.DefaultMaxExecutionTime.String() {
+		t.Errorf("--max-execution-time defaults to %s, want %s", f.DefValue, rollup30m.DefaultMaxExecutionTime)
+	}
+	if !strings.Contains(f.Usage, "each month") {
+		t.Errorf("--max-execution-time's help %q doesn't say the limit is for each month", f.Usage)
+	}
+}

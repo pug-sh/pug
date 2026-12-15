@@ -50,6 +50,9 @@ const (
 	defaultSettle = 2 * time.Minute
 	// DefaultMaxMemory caps each month's backfill INSERT.
 	DefaultMaxMemory uint64 = 4 << 30
+	// DefaultMaxExecutionTime bounds each month's backfill INSERT, far past what
+	// a month should take: it is there to end one that hangs.
+	DefaultMaxExecutionTime = time.Hour
 )
 
 // ErrInUse refuses a build without Truncate over a rollup that holds rows or has
@@ -256,6 +259,9 @@ type Options struct {
 	Truncate bool
 	// MaxMemoryUsage caps each month's INSERT; 0 means DefaultMaxMemory.
 	MaxMemoryUsage uint64
+	// MaxExecutionTime bounds each month's INSERT; 0 means
+	// DefaultMaxExecutionTime.
+	MaxExecutionTime time.Duration
 	// Lead and Settle default to 30 seconds and 2 minutes; tests shorten them.
 	Lead, Settle time.Duration
 	// Wait, when set, replaces waiting until ClickHouse's clock reaches until, the
@@ -429,6 +435,7 @@ func (r *Rollup) refuseInUse(ctx context.Context, db querier) error {
 type settings struct {
 	lead, settle time.Duration
 	maxMemory    uint64
+	maxTime      time.Duration
 	wait         func(ctx context.Context, until time.Time) error
 	held         func(ctx context.Context) error
 }
@@ -436,7 +443,7 @@ type settings struct {
 // settings returns o's settings for a run holding l, waiting on db's clock
 // unless o.Wait is set.
 func (o Options) settings(db querier, l *runLock) settings {
-	s := settings{lead: o.Lead, settle: o.Settle, maxMemory: o.MaxMemoryUsage, wait: o.Wait, held: l.held}
+	s := settings{lead: o.Lead, settle: o.Settle, maxMemory: o.MaxMemoryUsage, maxTime: o.MaxExecutionTime, wait: o.Wait, held: l.held}
 	if s.lead == 0 {
 		s.lead = defaultLead
 	}
@@ -445,6 +452,9 @@ func (o Options) settings(db querier, l *runLock) settings {
 	}
 	if s.maxMemory == 0 {
 		s.maxMemory = DefaultMaxMemory
+	}
+	if s.maxTime == 0 {
+		s.maxTime = DefaultMaxExecutionTime
 	}
 	if s.wait == nil {
 		s.wait = func(ctx context.Context, until time.Time) error { return waitForClickHouse(ctx, db, until) }
@@ -493,20 +503,45 @@ func (r *Rollup) backfill(ctx context.Context, db querier, dst into, cutover tim
 		if err := s.held(ctx); err != nil {
 			return err
 		}
-		start := time.Now()
-		if _, err := db.ExecContext(ctx, query, cutover, from, from.AddDate(0, 1, 0), s.maxMemory); err != nil {
-			if isCode(err, memoryLimitExceeded) {
-				// pug migrate has no way to raise the cap, and its rerun stops at
-				// the same month.
-				return fmt.Errorf("backfill %s: %w: the month needs more than max_memory_usage %d; raise it with pug clickhouse rebuild-rollup --rollup %s --max-memory-usage <bytes>, adding --truncate to redo a build pug migrate left unfinished",
-					from.Format("2006-01"), err, s.maxMemory, r.flag)
-			}
-			return fmt.Errorf("backfill %s: %w", from.Format("2006-01"), err)
+		if err := r.backfillMonth(ctx, db, query, dst, cutover, from, s); err != nil {
+			return err
 		}
-		slog.InfoContext(ctx, "backfilled a month of "+r.label,
-			slog.String("table", dst.table), slog.String("month", from.Format("2006-01")),
-			slog.Duration("took", time.Since(start).Round(time.Millisecond)))
 	}
+	return nil
+}
+
+// backfillMonth runs query for the UTC month from, under a deadline of its own,
+// s.maxTime from its start. clickhouse-go bounds a statement otherwise only by
+// its connection's read timeout, 300 seconds by default, which it sets once as
+// the statement starts and never renews while ClickHouse works: a longer month
+// broke the connection on every run. A deadline replaces that timeout, and
+// clickhouse-go sends it on as max_execution_time, a few seconds later, so
+// ClickHouse stops the INSERT too. The flags its errors name are pug migrate's
+// only way past the month, since it can raise neither bound, and its rerun stops
+// at the same month.
+func (r *Rollup) backfillMonth(ctx context.Context, db querier, query string, dst into, cutover, from time.Time, s settings) error {
+	month := from.Format("2006-01")
+	start := time.Now()
+	mctx, cancel := context.WithTimeout(ctx, s.maxTime)
+	defer cancel()
+	_, err := db.ExecContext(mctx, query, cutover, from, from.AddDate(0, 1, 0), s.maxMemory)
+	// The connection's deadline is the month's: the driver may answer its own
+	// timeout or a broken connection before the context says it expired.
+	deadline, _ := mctx.Deadline()
+	switch {
+	case err == nil:
+	case ctx.Err() == nil && !time.Now().Before(deadline):
+		return fmt.Errorf("backfill %s: %w: the month's INSERT ran past %s; raise it with pug clickhouse rebuild-rollup --rollup %s --max-execution-time <duration>, adding --truncate to redo a build pug migrate left unfinished",
+			month, context.DeadlineExceeded, s.maxTime, r.flag)
+	case isCode(err, memoryLimitExceeded):
+		return fmt.Errorf("backfill %s: %w: the month needs more than max_memory_usage %d; raise it with pug clickhouse rebuild-rollup --rollup %s --max-memory-usage <bytes>, adding --truncate to redo a build pug migrate left unfinished",
+			month, err, s.maxMemory, r.flag)
+	default:
+		return fmt.Errorf("backfill %s: %w", month, err)
+	}
+	slog.InfoContext(ctx, "backfilled a month of "+r.label,
+		slog.String("table", dst.table), slog.String("month", month),
+		slog.Duration("took", time.Since(start).Round(time.Millisecond)))
 	return nil
 }
 

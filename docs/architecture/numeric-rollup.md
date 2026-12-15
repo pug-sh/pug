@@ -265,7 +265,12 @@ and an unfinished one is started over.
   On one connection, the run stops at the break instead, and a restart of
   ClickHouse, which breaks it, stops a run that would have outlived it. Only
   the release of the lock goes through the pool, since a broken connection
-  can't drop it. A run that fails only at that release says it finished.
+  can't drop it. A run that fails only at that release says it finished. Each
+  month's INSERT runs under a deadline of its own, an hour unless
+  `--max-execution-time` says otherwise: clickhouse-go bounds a statement
+  otherwise only by the connection's read timeout, 300 seconds by default,
+  which it sets once as the statement starts and never renews, so a longer
+  month would break the connection on every run.
 
 ## 4. Size
 
@@ -616,6 +621,9 @@ MAX, where raw reads 0.
     async, all reach the table once;
   - a rebuild stopped after each step and run again leaves a correct table, and
     inserts into `events` succeed at every stop;
+  - a month whose INSERT outlives the connection's read timeout runs once and
+    finishes, and one past `--max-execution-time` fails, naming the month, the
+    limit and the flag;
   - an Ordinary database (`allow_deprecated_database_ordinary`) is refused, and
     so are a first build still unfinished and a disk without room for a copy,
     each naming `--truncate`;

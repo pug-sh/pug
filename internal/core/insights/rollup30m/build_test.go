@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
+	"net/url"
 	"slices"
 	"strings"
 	"testing"
@@ -419,6 +421,100 @@ func TestIntegration_BackfillOverTheMemoryCapNamesTheFlag(t *testing.T) {
 		})
 		if err == nil || !strings.Contains(err.Error(), "--max-memory-usage") || !strings.Contains(err.Error(), "--rollup "+rollupFlags[r]) {
 			t.Fatalf("Build under a 1-byte cap = %v, want an error naming --rollup %s and --max-memory-usage", err, rollupFlags[r])
+		}
+	})
+}
+
+// openWith returns a database/sql handle on the test's database whose DSN also
+// sets key, such as read_timeout.
+func openWith(t *testing.T, ch *testutil.TestClickHouse, key, value string) *sql.DB {
+	t.Helper()
+	u, err := url.Parse(ch.URL)
+	if err != nil {
+		t.Fatalf("parse %s: %v", ch.URL, err)
+	}
+	q := u.Query()
+	q.Set(key, value)
+	u.RawQuery = q.Encode()
+	db, err := sql.Open("clickhouse", u.String())
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	return db
+}
+
+// slowInserts makes every insert into r's table take seconds longer, through a
+// view that sleeps once for each block it reads.
+func slowInserts(ctx context.Context, t *testing.T, db *sql.DB, r *rollup30m.Rollup, seconds int) {
+	t.Helper()
+	for _, q := range []string{
+		"CREATE TABLE slow_sink (x UInt8) ENGINE = Null",
+		fmt.Sprintf("CREATE MATERIALIZED VIEW slow_mv TO slow_sink AS SELECT sleep(%d) AS x FROM %s", seconds, r.Table()),
+	} {
+		if _, err := db.ExecContext(ctx, q); err != nil {
+			t.Fatalf("slow the inserts into %s: %v", r.Table(), err)
+		}
+	}
+}
+
+// A month whose INSERT outlives the connection's read timeout runs once and
+// finishes. clickhouse-go sets that timeout once for each statement and never
+// renews it while ClickHouse works, so without a deadline of the month's own,
+// such a month broke the connection on every build.
+func TestIntegration_BackfillMonthOutlivesTheReadTimeout(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	forEachRollup(t, func(t *testing.T, r *rollup30m.Rollup) {
+		ch := testutil.SetupClickHouse(t)
+		ctx := context.Background()
+		db := open(t, ch)
+		if err := r.Drop(ctx, db); err != nil {
+			t.Fatalf("Drop: %v", err)
+		}
+		occur := at(t, "2026-11-20T10:00:00Z")
+		insert(ctx, t, ch.Conn, "proj_slow", "u1", occur, nil)
+		slowInserts(ctx, t, db, r, 2)
+
+		if err := r.Build(ctx, openWith(t, ch, "read_timeout", "1s"), noWait); err != nil {
+			t.Fatalf("Build with a month that outlives the read timeout: %v", err)
+		}
+		checkCounts(ctx, t, ch.Conn, r, "proj_slow", map[time.Time]uint64{occur: 1})
+		if _, err := db.ExecContext(ctx, "SYSTEM FLUSH LOGS"); err != nil {
+			t.Fatalf("flush logs: %v", err)
+		}
+		if n := count(ctx, t, db, "SELECT count() FROM system.query_log WHERE type = 'QueryStart'"+
+			" AND current_database = currentDatabase() AND startsWith(query, 'INSERT INTO "+r.Table()+" (')"); n != 1 {
+			t.Errorf("the month's INSERT started %d times, want once", n)
+		}
+	})
+}
+
+// A month that runs past its deadline fails the build, and the error names the
+// month, the deadline and the flag that raises it.
+func TestIntegration_BackfillPastItsDeadlineNamesTheFlag(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	forEachRollup(t, func(t *testing.T, r *rollup30m.Rollup) {
+		ch := testutil.SetupClickHouse(t)
+		ctx := context.Background()
+		db := open(t, ch)
+		if err := r.Drop(ctx, db); err != nil {
+			t.Fatalf("Drop: %v", err)
+		}
+		insert(ctx, t, ch.Conn, "proj_slow", "u1", at(t, "2026-11-20T10:00:00Z"), nil)
+		slowInserts(ctx, t, db, r, 3)
+
+		err := r.Build(ctx, db, rollup30m.Options{MaxExecutionTime: 1500 * time.Millisecond, Wait: noWait.Wait})
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("Build = %v, want the month's deadline exceeded", err)
+		}
+		for _, want := range []string{"2026-11", "1.5s", "--max-execution-time", "--rollup " + rollupFlags[r]} {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("the error doesn't name %s: %v", want, err)
+			}
 		}
 	})
 }

@@ -241,7 +241,14 @@ also runs on demand:
    fails the build, and its error names the flag: `pug migrate` can't raise the
    cap, so past such a failure run `pug clickhouse rebuild-rollup --truncate
    --max-memory-usage <bytes>` (with `--rollup numeric` for migration 022's
-   rollup), and `pug migrate` then keeps the built rollup. The month bounds compare as
+   rollup), and `pug migrate` then keeps the built rollup. Each month also runs
+   under a deadline of its own, an hour unless `--max-execution-time` says
+   otherwise, and one past it fails the same way, naming that flag. Without it,
+   clickhouse-go bounds a statement only by its connection's read timeout, 300
+   seconds by default, which it sets once as the statement starts and never
+   renews, so a longer month would fail every build. clickhouse-go sends the
+   deadline on as `max_execution_time`, a few seconds later, so ClickHouse stops
+   the INSERT too. The month bounds compare as
    `DateTime64`: ClickHouse prunes parts by a whole-second `toDateTime` bound on
    `occur_time` as if it were a second earlier, which would drop a part whose
    rows all sit in a month's last second.

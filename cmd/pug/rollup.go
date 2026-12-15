@@ -55,6 +55,7 @@ func newRebuildRollupCmd() *cobra.Command {
 			name, _ := cmd.Flags().GetString("rollup")
 			truncate, _ := cmd.Flags().GetBool("truncate")
 			maxMemory, _ := cmd.Flags().GetUint64("max-memory-usage")
+			maxTime, _ := cmd.Flags().GetDuration("max-execution-time")
 			r, swap, err := rebuildTarget(name, truncate)
 			if err != nil {
 				return err
@@ -78,14 +79,15 @@ func newRebuildRollupCmd() *cobra.Command {
 			defer func() { _ = db.Close() }()
 
 			if swap {
-				return r.Rebuild(ctx, db, rollup30m.Options{MaxMemoryUsage: maxMemory})
+				return r.Rebuild(ctx, db, rollup30m.Options{MaxMemoryUsage: maxMemory, MaxExecutionTime: maxTime})
 			}
-			return r.Build(ctx, db, rollup30m.Options{Truncate: truncate, MaxMemoryUsage: maxMemory})
+			return r.Build(ctx, db, rollup30m.Options{Truncate: truncate, MaxMemoryUsage: maxMemory, MaxExecutionTime: maxTime})
 		},
 	}
 	cmd.Flags().String("rollup", "events", "which rollup to rebuild: events or numeric")
 	cmd.Flags().Bool("truncate", false, "replace a rollup that holds rows or has a view (turn PUG_ROLLUP_30M_ENABLED off first)")
 	cmd.Flags().Uint64("max-memory-usage", rollup30m.DefaultMaxMemory, "max_memory_usage for each month's INSERT, in bytes")
+	cmd.Flags().Duration("max-execution-time", rollup30m.DefaultMaxExecutionTime, "time limit for each month's INSERT, such as 90m")
 	return cmd
 }
 
