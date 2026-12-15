@@ -16,7 +16,7 @@ select a.id, a.start_time, a.end_time, a.text, a.origin, a.burst, a.create_time,
   coalesce(nullif(c.display_name, ''), split_part(c.email, '@', 1), '')::text as author_display_name
 from annotations a
 left join customers c on c.id = a.author_id
-where a.project_id = $1 and a.id = $2
+where a.project_id = $1 and a.id = $2 and a.delete_time is null
 `
 
 type GetAnnotationParams struct {

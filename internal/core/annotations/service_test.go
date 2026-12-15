@@ -229,6 +229,12 @@ func TestUpdate(t *testing.T) {
 	if _, err := f.svc.Update(ctx, f.project, burst, "Edited", t0); !errors.Is(err, ErrNotEditable) {
 		t.Errorf("Update of a burst note = %v, want ErrNotEditable", err)
 	}
+	if err := f.svc.Delete(ctx, f.project, burst); err != nil {
+		t.Fatalf("Delete of the burst note: %v", err)
+	}
+	if _, err := f.svc.Update(ctx, f.project, burst, "Edited", t0); !errors.Is(err, ErrNotFound) {
+		t.Errorf("Update of a dismissed burst note = %v, want ErrNotFound, as a second Delete gets", err)
+	}
 }
 
 func TestDelete(t *testing.T) {

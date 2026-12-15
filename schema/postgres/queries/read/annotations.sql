@@ -16,7 +16,7 @@ select a.id, a.start_time, a.end_time, a.text, a.origin, a.burst, a.create_time,
   coalesce(nullif(c.display_name, ''), split_part(c.email, '@', 1), '')::text as author_display_name
 from annotations a
 left join customers c on c.id = a.author_id
-where a.project_id = @project_id and a.id = @id;
+where a.project_id = @project_id and a.id = @id and a.delete_time is null;
 
 -- name: GetLiveBurstAnnotation :one
 select id, start_time, end_time, new_since_time, burst

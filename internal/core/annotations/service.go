@@ -117,7 +117,7 @@ func (s *Service) Create(ctx context.Context, projectID, authorID, text string, 
 
 // Update changes a person's note's text and start time; the last write wins.
 // It returns ErrNotEditable for a burst note, and ErrNotFound when the project
-// has no note with that id.
+// has no such note, or the burst note is deleted.
 func (s *Service) Update(ctx context.Context, projectID, id, text string, start time.Time) (*annotationsv1.Annotation, error) {
 	updated, err := s.write.UpdatePersonAnnotation(ctx, dbwrite.UpdatePersonAnnotationParams{
 		Text:      text,
