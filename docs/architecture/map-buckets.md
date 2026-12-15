@@ -291,10 +291,12 @@ many. The runbook's case is the middle column: old months hold plain parts.
 
 Erasure, retention and project purge all delete with `ALTER TABLE events
 DELETE`, which rewrites every part that holds a matching row, so each takes
-about 2.5x as long on bucketed parts. Retention and purge already queue their
-deletes (`mutations_sync = 0`) and poll, so nothing times out, but their passes
-run longer, and a month's rewrite waits on them like on any other mutation.
-Erasure waits for its delete today, hence the order of landing.
+about 2.5x as long on bucketed parts. None of them waits: each queues its
+deletes (`mutations_sync = 0`), and a later pass finds them done or still
+running. So a slower delete times nothing out, it only takes more passes, and
+a month's rewrite waits on a delete like on any other mutation. Before async
+erasure, the compliance worker waited for its deletes, hence the order of
+landing.
 
 On 26.8 a bucketed map reads back in the order its keys were written. Every
 bucketed month equalled its plain copy as stored, keys unsorted, whether it was
@@ -359,8 +361,8 @@ inserts always write plain parts, and its merges convert it. Once it ends,
 convert whatever plain parts it still holds.
 
 1. Check that nothing is pending on `events`. A delete and a month's rewrite on
-   the same part wait for each other. Async erasure only waits, but start a
-   month only when this is 0:
+   the same part wait for each other. An erasure's delete only waits its turn,
+   but start a month only when this is 0:
 
    ```sql
    SELECT count() FROM system.mutations
