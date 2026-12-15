@@ -17,6 +17,7 @@ import (
 	"github.com/pug-sh/pug/internal/core/clickhouse"
 	"github.com/pug-sh/pug/internal/core/events"
 	"github.com/pug-sh/pug/internal/core/insights"
+	"github.com/pug-sh/pug/internal/core/insights/rollup30m"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 	"github.com/pug-sh/pug/internal/testutil"
@@ -24,9 +25,10 @@ import (
 
 // TestIntegrationBucketedMaps reads events the ways pug does, merges January's
 // parts so that migration 023's settings write their property maps in buckets,
-// and reads again. An insight, an explorer page, an activity feed and the maps
-// themselves, keys in order, must come back unchanged. An erasure's delete then
-// rewrites the merged part and must remove one person's rows and nothing else.
+// and reads again. An insight, an explorer page, an activity feed, the rows a
+// rebuild of the numeric rollup would write and the maps themselves, keys in
+// order, must come back unchanged. An erasure's delete then rewrites the merged
+// part and must remove one person's rows and nothing else.
 // A part an insert writes holds its maps without buckets, so merges wait until
 // the first reads are done, and February, never merged, stays as inserted.
 func TestIntegrationBucketedMaps(t *testing.T) {
@@ -168,10 +170,40 @@ func TestIntegrationBucketedMaps(t *testing.T) {
 		}
 		return out
 	}
+	// readNumeric runs the numeric rollup's view query over the stored events, as
+	// a rebuild does. It reads the names and the values of custom_properties as
+	// two columns, so a part that returned them in different orders would put one
+	// property's values under another's name.
+	readNumeric := func(t *testing.T) []string {
+		t.Helper()
+		var query string
+		if err := ch.Conn.QueryRow(ctx, `SELECT as_select FROM system.tables
+			WHERE database = currentDatabase() AND name = ?`, rollup30m.Numeric.View()).Scan(&query); err != nil {
+			t.Fatalf("read the numeric rollup's query: %v", err)
+		}
+		rows, err := ch.Conn.Query(ctx, "SELECT toString(tuple(*)) AS row FROM ("+query+") WHERE project_id = ? ORDER BY row", projectID)
+		if err != nil {
+			t.Fatalf("read the numeric rollup's rows: %v", err)
+		}
+		defer func() { _ = rows.Close() }()
+		var out []string
+		for rows.Next() {
+			var row string
+			if err := rows.Scan(&row); err != nil {
+				t.Fatalf("scan the numeric rollup's rows: %v", err)
+			}
+			out = append(out, row)
+		}
+		if err := rows.Err(); err != nil {
+			t.Fatalf("read the numeric rollup's rows: %v", err)
+		}
+		return out
+	}
 	type reads struct {
 		insight  *insightsv1.QueryResponse
 		explorer []events.Event
 		feed     []events.Event
+		numeric  []string
 		maps     []eventMaps
 	}
 	read := func(t *testing.T) reads {
@@ -195,7 +227,7 @@ func TestIntegrationBucketedMaps(t *testing.T) {
 		if err != nil {
 			t.Fatalf("activity feed: %v", err)
 		}
-		return reads{insight, explorer, feed, readMaps(t)}
+		return reads{insight, explorer, feed, readNumeric(t), readMaps(t)}
 	}
 
 	// partitions counts, per partition, the active parts' property maps held
@@ -243,6 +275,8 @@ func TestIntegrationBucketedMaps(t *testing.T) {
 		t.Fatalf("read %d events in the explorer and %d maps, want %d of each", len(before.explorer), len(before.maps), total)
 	case len(before.feed) != eventsOf[feedPerson]:
 		t.Fatalf("activity feed holds %d events, want %d", len(before.feed), eventsOf[feedPerson])
+	case len(before.numeric) <= total:
+		t.Fatalf("the numeric rollup's query gives %d rows, want each event's own and its numeric properties'", len(before.numeric))
 	}
 	customSizes := map[int]int{}
 	for _, e := range before.explorer {
@@ -275,6 +309,10 @@ func TestIntegrationBucketedMaps(t *testing.T) {
 	}
 	if !reflect.DeepEqual(after.feed, before.feed) {
 		t.Errorf("activity feed after the merge differs:\n%+v\nwant:\n%+v", after.feed, before.feed)
+	}
+	if i := firstDifference(after.numeric, before.numeric); i >= 0 {
+		t.Errorf("the numeric rollup's rows after the merge differ from row %d of %d:\n%s\nwant:\n%s",
+			i, len(before.numeric), nth(after.numeric, i), nth(before.numeric, i))
 	}
 	if i := firstDifference(after.maps, before.maps); i >= 0 {
 		t.Errorf("maps after the merge differ from row %d of %d:\n%v\nwant:\n%v", i, len(before.maps), nth(after.maps, i), nth(before.maps, i))
