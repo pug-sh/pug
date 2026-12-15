@@ -448,15 +448,18 @@ func TestIntegration_Migration021(t *testing.T) {
 		t.Fatalf("UpByOne applied %d, want 21", v)
 	}
 	q := createQuery(t)
-	for _, setting := range []string{
-		"map_serialization_version = 'with_buckets'",
-		"map_serialization_version_for_zero_level_parts = 'basic'",
-		"map_buckets_strategy = 'linear'",
-		"map_buckets_coefficient = 1",
-		"map_buckets_min_avg_size = 1",
+	settings := testutil.TableSettings(q)
+	for name, want := range map[string]string{
+		"map_serialization_version":                      "'with_buckets'",
+		"map_serialization_version_for_zero_level_parts": "'basic'",
+		"map_buckets_strategy":                           "'linear'",
+		"map_buckets_coefficient":                        "1",
+		"map_buckets_min_avg_size":                       "1",
 	} {
-		if !strings.Contains(q, setting) {
-			t.Errorf("events after 021 does not set %s:\n%s", setting, q)
+		if got, ok := settings[name]; !ok {
+			t.Errorf("events after 021 does not set %s:\n%s", name, q)
+		} else if got != want {
+			t.Errorf("events after 021 sets %s = %s, want %s:\n%s", name, got, want, q)
 		}
 	}
 	insert(t, 10, time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC))

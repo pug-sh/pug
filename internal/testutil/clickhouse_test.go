@@ -2,8 +2,8 @@ package testutil
 
 import (
 	"errors"
+	"maps"
 	"slices"
-	"strings"
 	"testing"
 )
 
@@ -41,6 +41,24 @@ func TestReplayedClickHouseMatchesTemplate(t *testing.T) {
 	}
 }
 
+// TestTableSettings checks that TableSettings reads each value whole, so a
+// check for 1 can't pass on 10, and keeps a quoted value's quotes.
+func TestTableSettings(t *testing.T) {
+	q := "CREATE TABLE db.events (`k` UInt64, `m` Map(String, String)) ENGINE = MergeTree ORDER BY k " +
+		"SETTINGS index_granularity = 8192, map_serialization_version = 'with_buckets', map_buckets_coefficient = 10"
+	want := map[string]string{
+		"index_granularity":         "8192",
+		"map_serialization_version": "'with_buckets'",
+		"map_buckets_coefficient":   "10",
+	}
+	if got := TableSettings(q); !maps.Equal(got, want) {
+		t.Errorf("TableSettings = %v, want %v", got, want)
+	}
+	if got := TableSettings("CREATE TABLE db.t (`k` UInt64) ENGINE = Memory"); len(got) != 0 {
+		t.Errorf("TableSettings of a query without SETTINGS = %v, want none", got)
+	}
+}
+
 // TestReplayedEventsTableHasMapBuckets checks that a test database's events
 // table carries the settings migration 021 sets, so every test's merges write
 // its maps in buckets, as a migrated database's do.
@@ -55,15 +73,18 @@ func TestReplayedEventsTableHasMapBuckets(t *testing.T) {
 	).Scan(&q); err != nil {
 		t.Fatalf("read events' create query: %v", err)
 	}
-	for _, setting := range []string{
-		"map_serialization_version = 'with_buckets'",
-		"map_serialization_version_for_zero_level_parts = 'basic'",
-		"map_buckets_strategy = 'linear'",
-		"map_buckets_coefficient = 1",
-		"map_buckets_min_avg_size = 1",
+	settings := TableSettings(q)
+	for name, want := range map[string]string{
+		"map_serialization_version":                      "'with_buckets'",
+		"map_serialization_version_for_zero_level_parts": "'basic'",
+		"map_buckets_strategy":                           "'linear'",
+		"map_buckets_coefficient":                        "1",
+		"map_buckets_min_avg_size":                       "1",
 	} {
-		if !strings.Contains(q, setting) {
-			t.Errorf("the replayed events table does not set %s:\n%s", setting, q)
+		if got, ok := settings[name]; !ok {
+			t.Errorf("the replayed events table does not set %s:\n%s", name, q)
+		} else if got != want {
+			t.Errorf("the replayed events table sets %s = %s, want %s:\n%s", name, got, want, q)
 		}
 	}
 }
