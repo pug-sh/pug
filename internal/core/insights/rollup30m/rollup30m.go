@@ -42,7 +42,11 @@ const (
 	// defaultSettle is how far past the cutover, by ClickHouse's clock, a build
 	// waits before it backfills, so an insert stamped before the cutover but still
 	// running at it, such as a large batch or an async insert's flush, has
-	// committed by then.
+	// committed by then. The events worker, the one writer of a live
+	// deployment, runs each batch under a 20-second ProcessingTimeout, which
+	// cancels the insert on ClickHouse well inside the settle. The demo worker
+	// and pug seed set no deadline: a batch of theirs stalled past the settle
+	// would miss the backfill, on a demo or local database only.
 	defaultSettle = 2 * time.Minute
 	// DefaultMaxMemory caps each month's backfill INSERT.
 	DefaultMaxMemory uint64 = 4 << 30
