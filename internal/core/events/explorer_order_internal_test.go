@@ -66,7 +66,7 @@ func TestExplorerTimeOrderReadsInKeyOrder(t *testing.T) {
 	} {
 		plan := explain(ctx, t, ch.Conn, "PLAN actions = 1", EventExplorerParams{ProjectID: "p", Order: ExplorerOrder{Ascending: tc.ascending}})
 		// The pretty format, the default from 26.7 (explain_query_plan_default),
-		// labels the read "Read type:"; the legacy format, the only one before
+		// labels the read "Read type:"; the legacy format, the default before
 		// 26.7, labels it "ReadType:".
 		if !strings.Contains(plan, "Read type: "+tc.order) && !strings.Contains(plan, "ReadType: "+tc.order) {
 			t.Errorf("ascending %v: plan does not read in %s order:\n%s", tc.ascending, tc.order, plan)
