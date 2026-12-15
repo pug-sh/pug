@@ -568,9 +568,14 @@ check below reports one longer than an hour.
    landed. See decision 2.
 4. **NATS.** The release removes the `compliance` and `dlq-compliance` streams
    and the `compliance-erase-processor` consumer from `schema/nats`, and the
-   compliance subject constants from the code. `pug nats migrate` never
-   deletes, so both streams stay on the cluster until an operator runs
-   `nats stream rm compliance` and `nats stream rm dlq-compliance`.
+   compliance subject constants from the code. The streams themselves stay on
+   the cluster. The next release lists both under `removed_streams` in
+   `schema/nats/streams.yaml`, and its `pug nats migrate` deletes each once it
+   holds no messages. An acknowledged message stays for 30 days, so an install
+   whose old server took an erasure in that time keeps `compliance` until a
+   later migrate. An install that skips this release, v0.0.84, may lose the
+   stream while its old server still runs. A delete call then returns an error,
+   but its request is recorded and the pass carries it out.
 5. **`proto/workers/compliance/v1` stays**, its message marked deprecated.
    buf's breaking check bans deleting a file under `workers/`, since its
    messages can outlive a deploy in NATS. Nothing imports it any more.
