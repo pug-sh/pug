@@ -71,14 +71,39 @@ func (c faultyConn) ResetSession(ctx context.Context) error {
 	return c.Conn.(sqldriver.SessionResetter).ResetSession(ctx)
 }
 
-// openFaulty opens the test's database through faulty with fault.
-func openFaulty(t *testing.T, ch *testutil.TestClickHouse, fault func(query string) (bool, error)) *sql.DB {
-	t.Helper()
-	opts, err := clickhouse.ParseDSN(ch.URL)
-	if err != nil {
-		t.Fatalf("parse %s: %v", ch.URL, err)
+// inTurn dials its connectors in turn, and the last one ever after, as a pool
+// does whose URL names several servers, or one address that several stand
+// behind.
+type inTurn struct {
+	mu    sync.Mutex
+	turns []sqldriver.Connector
+}
+
+func (d *inTurn) Connect(ctx context.Context) (sqldriver.Conn, error) {
+	d.mu.Lock()
+	next := d.turns[0]
+	if len(d.turns) > 1 {
+		d.turns = d.turns[1:]
 	}
-	db := sql.OpenDB(&faulty{inner: clickhouse.Connector(opts), fault: fault})
+	d.mu.Unlock()
+	return next.Connect(ctx)
+}
+
+func (d *inTurn) Driver() sqldriver.Driver { return d.turns[0].Driver() }
+
+// openFaulty opens a database through faulty with fault. Its connections go to
+// the databases of chs in turn, and to the last one ever after.
+func openFaulty(t *testing.T, fault func(query string) (bool, error), chs ...*testutil.TestClickHouse) *sql.DB {
+	t.Helper()
+	dial := &inTurn{}
+	for _, ch := range chs {
+		opts, err := clickhouse.ParseDSN(ch.URL)
+		if err != nil {
+			t.Fatalf("parse %s: %v", ch.URL, err)
+		}
+		dial.turns = append(dial.turns, clickhouse.Connector(opts))
+	}
+	db := sql.OpenDB(&faulty{inner: dial, fault: fault})
 	t.Cleanup(func() { _ = db.Close() })
 	return db
 }
@@ -119,7 +144,8 @@ func (b *breakOnce) fault(query string) (bool, error) {
 // answers that when the reply is lost too: a month inserted twice, or an
 // EXCHANGE TABLES that swaps the old table back. A run stops at the break
 // instead, with only its lock's release after it, and for a rebuild the drops
-// of its copy and the copy's view, and a rerun finishes.
+// of its copy and the copy's view, each once it read which server it reached,
+// and a rerun finishes.
 func TestIntegration_ARunStopsWhereItsConnectionBreaks(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
@@ -156,15 +182,15 @@ func TestIntegration_ARunStopsWhereItsConnectionBreaks(t *testing.T) {
 					}
 					writeStaleRow(ctx, t, db, r)
 
-					err := c.run(ctx, r, openFaulty(t, ch, c.at.fault))
+					err := c.run(ctx, r, openFaulty(t, c.at.fault, ch))
 					if !errors.Is(err, sqldriver.ErrBadConn) {
 						t.Fatalf("the run = %v, want it stopped by the broken connection", err)
 					}
 					// A copy drops with SYNC before the exchange, when no reader holds it.
-					drops := []string{"DROP VIEW IF EXISTS " + r.Table() + "_next_mv",
+					cleanup := []string{"SELECT toString(serverUUID())", "DROP VIEW IF EXISTS " + r.Table() + "_next_mv",
 						"DROP TABLE IF EXISTS " + r.Table() + "_next", "DROP TABLE IF EXISTS " + r.Table() + "_next SYNC"}
 					for _, q := range c.at.after {
-						if !strings.Contains(q, r.Table()+"_build_lock") && !slices.Contains(drops, q) {
+						if !strings.Contains(q, r.Table()+"_build_lock") && !slices.Contains(cleanup, q) {
 							t.Errorf("the run went on after its connection broke: %s", q)
 						}
 					}
@@ -199,12 +225,12 @@ func TestIntegration_ARunThatKeepsItsLockSaysItFinished(t *testing.T) {
 		db := open(t, ch)
 		rollup30m.SetUnlockTimeout(t, time.Second)
 		lock := r.Table() + "_build_lock"
-		faulty := openFaulty(t, ch, func(query string) (bool, error) {
+		faulty := openFaulty(t, func(query string) (bool, error) {
 			if strings.Contains(query, "DROP TABLE IF EXISTS "+lock) {
 				return false, errors.New("injected")
 			}
 			return true, nil
-		})
+		}, ch)
 
 		err := r.Build(ctx, faulty, rollup30m.Options{Truncate: true, Wait: noWait.Wait})
 		if err == nil || !strings.Contains(err.Error(), "the build finished") || !strings.Contains(err.Error(), "DROP TABLE "+lock) {
@@ -230,7 +256,7 @@ func TestIntegration_ALostReleaseKeepsTheNextRunsLock(t *testing.T) {
 		lock := r.Table() + "_build_lock"
 		var mu sync.Mutex
 		lost, taken := false, false
-		faulty := openFaulty(t, ch, func(query string) (bool, error) {
+		faulty := openFaulty(t, func(query string) (bool, error) {
 			mu.Lock()
 			defer mu.Unlock()
 			switch {
@@ -244,7 +270,7 @@ func TestIntegration_ALostReleaseKeepsTheNextRunsLock(t *testing.T) {
 				}
 			}
 			return true, nil
-		})
+		}, ch)
 
 		if err := r.Build(ctx, faulty, rollup30m.Options{Truncate: true, Wait: noWait.Wait}); err != nil {
 			t.Fatalf("Build: %v", err)
@@ -259,6 +285,62 @@ func TestIntegration_ALostReleaseKeepsTheNextRunsLock(t *testing.T) {
 			t.Errorf("the lock holds %d rows of the run that took it, want 1", n)
 		}
 	})
+}
+
+// TestIntegration_ABrokenRunCleansUpOnItsOwnServer breaks a run's connection
+// where the next connection reaches another server, whose tables say nothing of
+// the run's: a build drops its lock, and a rebuild its copy, the copy's view and
+// its lock, once a later connection reaches the run's server again. A build
+// whose connections never do says that its lock stayed.
+func TestIntegration_ABrokenRunCleansUpOnItsOwnServer(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	for _, r := range swapRollups {
+		t.Run(r.Table(), func(t *testing.T) {
+			ch, other := testutil.SetupClickHouse(t), testutil.SetupClickHouseIST(t)
+			ctx := context.Background()
+			db := open(t, ch)
+			seedMonths(ctx, t, ch.Conn)
+			truncate := rollup30m.Options{Truncate: true, Wait: noWait.Wait}
+			lock := r.Table() + "_build_lock"
+
+			t.Run("build", func(t *testing.T) {
+				at := &breakOnce{sub: "INSERT INTO " + r.Table() + " (", nth: 1, ran: true}
+				if err := r.Build(ctx, openFaulty(t, at.fault, ch, other, ch), truncate); !errors.Is(err, sqldriver.ErrBadConn) {
+					t.Fatalf("Build = %v, want it stopped by the broken connection", err)
+				}
+				if n := tablesNamed(ctx, t, db, lock); n != 0 {
+					t.Fatal("the build left its lock")
+				}
+			})
+
+			t.Run("rebuild", func(t *testing.T) {
+				if err := r.Build(ctx, db, truncate); err != nil {
+					t.Fatalf("Build: %v", err)
+				}
+				at := &breakOnce{sub: "INSERT INTO " + r.Table() + "_next (", nth: 1, ran: true}
+				if err := r.Rebuild(ctx, openFaulty(t, at.fault, ch, other, ch), noWait); !errors.Is(err, sqldriver.ErrBadConn) {
+					t.Fatalf("Rebuild = %v, want it stopped by the broken connection", err)
+				}
+				if n := tablesNamed(ctx, t, db, r.Table()+"_next", r.Table()+"_next_mv", lock); n != 0 {
+					t.Fatalf("the rebuild left %d of its copy, the copy's view and its lock", n)
+				}
+			})
+
+			t.Run("never reached again", func(t *testing.T) {
+				rollup30m.SetUnlockTimeout(t, 1500*time.Millisecond)
+				at := &breakOnce{sub: "INSERT INTO " + r.Table() + " (", nth: 1, ran: true}
+				err := r.Build(ctx, openFaulty(t, at.fault, ch, other), truncate)
+				if !errors.Is(err, sqldriver.ErrBadConn) || !strings.Contains(err.Error(), "DROP TABLE "+lock) {
+					t.Fatalf("Build = %v, want the broken connection and DROP TABLE %s", err, lock)
+				}
+				if n := tablesNamed(ctx, t, db, lock); n != 1 {
+					t.Errorf("%d locks remain on the run's server, want the one the error names", n)
+				}
+			})
+		})
+	}
 }
 
 // noProtocolCheck fails both ways a run tells its protocol: the read of

@@ -330,9 +330,13 @@ func (r *Rollup) run(ctx context.Context, db *sql.DB, what string, f func(c *sql
 	if err != nil {
 		return fmt.Errorf("connect for %s: %w", r.label, err)
 	}
-	l := r.newLock(c, db)
+	var l *runLock
 	defer func() {
 		_ = c.Close()
+		if l == nil {
+			// Refused before it tried to take the lock.
+			return
+		}
 		rerr := l.release(ctx)
 		if rerr != nil && err == nil {
 			rerr = fmt.Errorf("%s: the %s finished, but its lock stayed: %w", r.label, what, rerr)
@@ -340,6 +344,9 @@ func (r *Rollup) run(ctx context.Context, db *sql.DB, what string, f func(c *sql
 		err = errors.Join(err, rerr)
 	}()
 	if err := r.requireNative(ctx, c, what); err != nil {
+		return err
+	}
+	if l, err = r.newLock(ctx, c, db); err != nil {
 		return err
 	}
 	if err := l.take(ctx); err != nil {

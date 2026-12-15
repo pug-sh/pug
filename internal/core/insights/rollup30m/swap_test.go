@@ -703,7 +703,7 @@ func TestIntegration_DropRemovesEverything(t *testing.T) {
 			if err := r.Rebuild(ctx, db, noWait); !errors.Is(err, errStop) {
 				t.Fatalf("Rebuild = %v, want the stop", err)
 			}
-			emptyLock(ctx, t, db, r)
+			emptyLock(ctx, t, db, r, serverID(ctx, t, db))
 
 			if err := r.Drop(ctx, db); err != nil {
 				t.Fatalf("Drop: %v", err)

@@ -86,7 +86,8 @@ func SetupClickHouse(t *testing.T) *TestClickHouse {
 
 // SetupClickHouseIST is SetupClickHouse on a server running in NonUTCServerTimeZone,
 // for tests of what a zone-less date expression does on a server not in UTC. It starts a
-// second container, so use it only where the server's zone is what is tested.
+// second container, so use it only where the server's zone, or a second server, is what
+// is tested.
 func SetupClickHouseIST(t *testing.T) *TestClickHouse {
 	t.Helper()
 	return setupClickHouse(t, chContainerIST)

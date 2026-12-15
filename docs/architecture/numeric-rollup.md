@@ -237,12 +237,13 @@ and an unfinished one is started over.
   build over.
 - **One run at a time.** Every build and rebuild of a table, by a migration or
   by `rebuild-rollup`, first creates its lock, `<t>_build_lock`: a Memory table
-  holding the time the run started and a random id for the run. A second run's
-  create fails, and that run refuses. Two runs at once would backfill one copy
-  twice, and a swap would then serve it. A run goes on only once it has read its
-  own id back from the lock: with ClickHouse's `create_if_not_exists` setting on,
-  as a URL or a profile can set it, a create beside another run's lock reports
-  success. How a run ends decides what happens to its lock:
+  holding the time the run started and a random id for the run, whose comment is
+  the id of the ClickHouse server it was taken on (`serverUUID()`). A second
+  run's create fails, and that run refuses. Two runs at once would backfill one
+  copy twice, and a swap would then serve it. A run goes on only once it has read
+  its own id back from the lock: with ClickHouse's `create_if_not_exists` setting
+  on, as a URL or a profile can set it, a create beside another run's lock
+  reports success. How a run ends decides what happens to its lock:
   - finished, failed or stopped by a signal: the run drops its lock, retrying
     for 30 seconds while ClickHouse can't be reached. A run still cut off then
     from a ClickHouse that kept running leaves its lock as a killed run does,
@@ -252,7 +253,10 @@ and an unfinished one is started over.
     over (`DROP TABLE ... IF EMPTY`, then its own create). A run that outlived
     the restart, waiting out its cutover, stops at its next step, since a run
     checks before each step and each month of its backfill that the lock still
-    names it, and stops with `ErrLockLost` if not;
+    names it, and stops with `ErrLockLost` if not. A lock taken on another
+    server only looks empty: in a service of several, such as ClickHouse Cloud,
+    each shows the table, but a Memory table's rows stay on the server that
+    wrote them. A run refuses such a lock, naming that server;
   - killed outright, its process gone: the lock stays with its row, and the
     next run refuses, naming when the dead run started. Drop the lock by hand
     once no run is going (section 9).
@@ -272,7 +276,10 @@ and an unfinished one is started over.
   through the pool, since a broken connection can send neither, and each reads
   the lock and drops on one connection of it: through the pool itself, a drop of
   the lock whose reply was lost would be sent again, dropping a lock another run
-  had taken since. A run that fails only at that release says it finished.
+  had taken since. That connection must reach the run's own server, since a URL
+  can name several, and the lock would look lost on any other: a run tries new
+  ones for up to 30 seconds. A run that fails only at that release says it
+  finished.
 - **The native protocol.** Over HTTP each statement is a request of its own, and
   a restart of ClickHouse between two stops nothing. So a run refuses with
   `ErrNotNative`, before it takes the lock, unless `system.processes` says its
@@ -678,15 +685,19 @@ MAX, where raw reads 0.
   - a held lock refuses a rebuild, a build and the down migration's drop, with
     `create_if_not_exists` on too, and every stop releases it, a cancellation
     included;
-  - an emptied lock is taken over, and a build or rebuild whose lock is taken
-    stops before its next change, leaving the lock to the run that took it, and
-    a rebuild its copy too, logging the drops to run;
+  - an emptied lock is taken over, but one taken on another server is refused,
+    and a build or rebuild whose lock is taken stops before its next change,
+    leaving the lock to the run that took it, and a rebuild its copy too,
+    logging the drops to run;
   - the down migration's drop leaves no view, copy or lock behind;
   - a run whose connection breaks, at its lock, a month, the exchange or a read
     of the clock, sends nothing more but the drops of a rebuild's copy and the
     lock's release, and a rerun builds what a fresh build would;
   - a release whose drop ran but whose reply was lost leaves the lock another
     run took since;
+  - a run whose connection breaks, and whose next one reaches another server,
+    drops its lock, and a rebuild its copy, once one reaches its own again, and
+    names the lock left when none does;
   - a build, a rebuild and a drop over HTTP refuse before they take the lock,
     leaving the rollup's view the one they found, where the URL names a session,
     where the user may not read `system.processes`, and where both hold; so do
@@ -724,7 +735,8 @@ died holding, most likely through the loss of its node, or left when it
 couldn't reach ClickHouse for the 30 seconds its release tries, as its own
 error said: a stop by signal drops it, and a restart of ClickHouse leaves it
 empty, which the next run takes over. The refusal says when that build
-started. Once no build is running, drop the lock and run it again. A rebuild
+started, or, for a lock taken on another server of a service of several, names
+that server. Once no build is running, drop the lock and run it again. A rebuild
 killed outright also leaves its copy, `<t>_next`, and the copy's view writing
 every insert into it. A rerun drops them at its step 2, but one that step 1
 refuses doesn't get that far: drop them by hand, view first, once no build is
