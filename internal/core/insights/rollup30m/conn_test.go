@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	sqldriver "database/sql/driver"
 	"errors"
+	"net/url"
 	"slices"
 	"strings"
 	"sync"
@@ -256,6 +257,116 @@ func TestIntegration_ALostReleaseKeepsTheNextRunsLock(t *testing.T) {
 		}
 		if n := count(ctx, t, db, "SELECT count() FROM "+lock+" WHERE run = 'other'"); n != 1 {
 			t.Errorf("the lock holds %d rows of the run that took it, want 1", n)
+		}
+	})
+}
+
+// TestIntegration_ARunOverHTTPRefuses runs a build, a rebuild and a drop over
+// ClickHouse's HTTP interface, where each statement is a request of its own, so
+// a restart of ClickHouse between two goes unnoticed and a run could act after
+// another run took its lock over. Each refuses before it takes the lock, and
+// leaves the rollup's view the one it found. So it does over a URL whose
+// session_id carries the run's tag from one request to the next, and for a user
+// who may not read system.processes, to whom only the tag tells the protocol.
+func TestIntegration_ARunOverHTTPRefuses(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	for _, tc := range []struct {
+		name     string
+		query    url.Values
+		settings clickhouse.Settings
+	}{
+		{name: "plain"},
+		{name: "named session", query: url.Values{"session_id": {"one"}}},
+		{name: "no grant", settings: noProcessesGrant},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			forEachRollup(t, func(t *testing.T, r *rollup30m.Rollup) {
+				ch := testutil.SetupClickHouse(t)
+				ctx := context.Background()
+				db := open(t, ch)
+				overHTTP := openURL(t, ch.HTTPURL, tc.query)
+				viewID := func() string {
+					t.Helper()
+					var id string
+					if err := db.QueryRowContext(ctx, "SELECT toString(uuid) FROM system.tables WHERE database = currentDatabase() AND name = ?",
+						r.View()).Scan(&id); err != nil {
+						t.Fatalf("read %s's uuid: %v", r.View(), err)
+					}
+					return id
+				}
+				before := viewID()
+
+				runCtx := clickhouse.Context(ctx, clickhouse.WithSettings(tc.settings))
+				for _, run := range []struct {
+					name string
+					run  func() error
+				}{
+					{"build", func() error {
+						return r.Build(runCtx, overHTTP, rollup30m.Options{Truncate: true, Wait: noWait.Wait})
+					}},
+					{"rebuild", func() error { return r.Rebuild(runCtx, overHTTP, noWait) }},
+					{"drop", func() error { return r.Drop(runCtx, overHTTP) }},
+				} {
+					if err := run.run(); !errors.Is(err, rollup30m.ErrNotNative) {
+						t.Errorf("%s over HTTP = %v, want ErrNotNative", run.name, err)
+					}
+				}
+				if n := tablesNamed(ctx, t, db, r.Table()+"_build_lock"); n != 0 {
+					t.Error("a run over HTTP left a lock")
+				}
+				if after := viewID(); after != before {
+					t.Errorf("a run over HTTP replaced %s", r.View())
+				}
+			})
+		})
+	}
+}
+
+// TestIntegration_ARunLeavesNoTagInThePool runs a build on a pool of one
+// connection, then reads log_comment through the pool. A run tags its
+// connection's session with the run, and whatever takes a connection from the
+// pool next, such as the rest of pug migrate, must not carry that tag.
+func TestIntegration_ARunLeavesNoTagInThePool(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	forEachRollup(t, func(t *testing.T, r *rollup30m.Rollup) {
+		ch := testutil.SetupClickHouse(t)
+		ctx := context.Background()
+		db := open(t, ch)
+		db.SetMaxOpenConns(1)
+
+		if err := r.Build(ctx, db, rollup30m.Options{Truncate: true, Wait: noWait.Wait}); err != nil {
+			t.Fatalf("Build: %v", err)
+		}
+		var comment string
+		if err := db.QueryRowContext(ctx, "SELECT getSetting('log_comment')").Scan(&comment); err != nil {
+			t.Fatalf("read log_comment: %v", err)
+		}
+		if comment != "" {
+			t.Errorf("the pool's connection carries log_comment %q after the build", comment)
+		}
+	})
+}
+
+// TestIntegration_ARunOverAURLSettingItsTagBuilds builds over the native
+// protocol with log_comment set in the URL. clickhouse-go sends a URL's settings
+// with every statement, which outranks the run's own SET, so the run's tag never
+// comes back, yet the connection is native, as system.processes says, and the
+// build goes on.
+func TestIntegration_ARunOverAURLSettingItsTagBuilds(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	forEachRollup(t, func(t *testing.T, r *rollup30m.Rollup) {
+		ch := testutil.SetupClickHouse(t)
+		ctx := context.Background()
+		db := openWith(t, ch, "log_comment", "set in the url")
+
+		if err := r.Build(ctx, db, rollup30m.Options{Truncate: true, Wait: noWait.Wait}); err != nil {
+			t.Fatalf("Build with log_comment in the URL: %v", err)
 		}
 	})
 }

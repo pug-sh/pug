@@ -49,7 +49,9 @@ func newRebuildRollupCmd() *cobra.Command {
 			"lock when it ends, stopped by a signal included, unless ClickHouse stays out of its\n" +
 			"reach for 30 seconds, when its error says how to drop it. A restart of ClickHouse\n" +
 			"empties the lock, and the next run takes an empty lock over. A run killed outright\n" +
-			"leaves its lock, and the next run's refusal says how to drop it.",
+			"leaves its lock, and the next run's refusal says how to drop it. Every run needs\n" +
+			"CLICKHOUSE_URL to reach ClickHouse's native port (clickhouse://), and refuses HTTP,\n" +
+			"where a restart of ClickHouse doesn't stop a run that outlived its lock.",
 		Args:         cobra.NoArgs,
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
 	"slices"
 	"strings"
@@ -429,12 +430,19 @@ func TestIntegration_BackfillOverTheMemoryCapNamesTheFlag(t *testing.T) {
 // sets key, such as read_timeout.
 func openWith(t *testing.T, ch *testutil.TestClickHouse, key, value string) *sql.DB {
 	t.Helper()
-	u, err := url.Parse(ch.URL)
+	return openURL(t, ch.URL, url.Values{key: {value}})
+}
+
+// openURL returns a database/sql handle on rawURL with params added to its
+// query.
+func openURL(t *testing.T, rawURL string, params url.Values) *sql.DB {
+	t.Helper()
+	u, err := url.Parse(rawURL)
 	if err != nil {
-		t.Fatalf("parse %s: %v", ch.URL, err)
+		t.Fatalf("parse %s: %v", rawURL, err)
 	}
 	q := u.Query()
-	q.Set(key, value)
+	maps.Copy(q, params)
 	u.RawQuery = q.Encode()
 	db, err := sql.Open("clickhouse", u.String())
 	if err != nil {
@@ -661,6 +669,12 @@ func TestIntegration_BuildOnEmptyEventsCountsAnAsyncFlushUnderWay(t *testing.T) 
 	checkTotals(ctx, t, ch.Conn, project, map[time.Time]uint64{at(t, "2026-12-09T10:00:00Z"): 1}, 1)
 }
 
+// noProcessesGrant fails every read of system.processes, as ClickHouse does for
+// a user without the grant.
+var noProcessesGrant = clickhouse.Settings{
+	"additional_table_filters": "{'system.processes': 'throwIf(1, \\'no grant\\') = 0'}",
+}
+
 // Reading system.processes takes a grant that nothing else in a build needs. A
 // build that can't read it over an empty events table can't tell whether an
 // insert is under way, and builds with a cutover instead of failing.
@@ -676,11 +690,7 @@ func TestIntegration_BuildOnEmptyEventsWithoutProcessesTakesACutover(t *testing.
 	if err := rollup30m.Events.Drop(ctx, db); err != nil {
 		t.Fatalf("Drop: %v", err)
 	}
-	// Every read of system.processes fails, as it does for a user without the
-	// grant.
-	denied := clickhouse.Context(ctx, clickhouse.WithSettings(clickhouse.Settings{
-		"additional_table_filters": "{'system.processes': 'throwIf(1, \\'no grant\\') = 0'}",
-	}))
+	denied := clickhouse.Context(ctx, clickhouse.WithSettings(noProcessesGrant))
 	waited := false
 	if err := rollup30m.Events.Build(denied, db, rollup30m.Options{
 		// Stamped before the cutover, the event is the backfill's to count.
