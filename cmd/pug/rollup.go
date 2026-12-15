@@ -38,8 +38,9 @@ func newRebuildRollupCmd() *cobra.Command {
 			"beside the table on a cutover as above, gives the live view the code's query, and\n" +
 			"exchanges the copy in, so servers read a complete table throughout and\n" +
 			"PUG_ROLLUP_30M_ENABLED stays on. It refuses, changing nothing, a database whose\n" +
-			"engine can't exchange tables, a rollup with no finished build, a disk with less free\n" +
-			"space than twice the table, and a table whose columns aren't the code's; --truncate\n" +
+			"engine can't exchange tables, a rollup with no finished build, a user without the\n" +
+			"ALTER VIEW MODIFY QUERY grant on its view, a disk with less free space than twice\n" +
+			"the table, and a table whose columns aren't the code's; --truncate\n" +
 			"rebuilds it in place instead, as above. A rebuild stopped part way is started over\n" +
 			"by a rerun.\n\n" +
 			"Every build takes its rollup's lock, the table <rollup table>_build_lock, and\n" +
