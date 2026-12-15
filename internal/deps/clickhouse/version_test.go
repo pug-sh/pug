@@ -86,7 +86,7 @@ func TestParseVersion(t *testing.T) {
 			t.Errorf("parseVersion(%q) = %v, %t, want %v, true", c.in, got, ok, c.want)
 		}
 	}
-	for _, in := range []string{"", "garbled", "26.8", "26.8.1", "v26.8.1.1", "26.8.x.1"} {
+	for _, in := range []string{"", "garbled", "26.8", "26.8.1", "v26.8.1.1", "26.8.x.1", "26.8.-1.1"} {
 		if got, ok := parseVersion(in); ok {
 			t.Errorf("parseVersion(%q) = %v, true, want false", in, got)
 		}

@@ -54,7 +54,8 @@ func CheckVersion(ctx context.Context, version string) error {
 }
 
 // parseVersion reads a version's first four dot-separated fields as numbers.
-// It is false for fewer than four fields or a field that isn't a number.
+// It is false for fewer than four fields or a field that isn't a number of
+// zero or more. Atoi returns an int, so no conversion can overflow one.
 func parseVersion(s string) ([4]int, bool) {
 	fields := strings.SplitN(s, ".", 5)
 	if len(fields) < 4 {
@@ -62,11 +63,11 @@ func parseVersion(s string) ([4]int, bool) {
 	}
 	var v [4]int
 	for i := range v {
-		n, err := strconv.ParseUint(fields[i], 10, 32)
-		if err != nil {
+		n, err := strconv.Atoi(fields[i])
+		if err != nil || n < 0 {
 			return [4]int{}, false
 		}
-		v[i] = int(n)
+		v[i] = n
 	}
 	return v, true
 }
