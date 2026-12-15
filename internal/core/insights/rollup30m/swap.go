@@ -24,6 +24,9 @@ var (
 	ErrNotBuilt = errors.New("the rollup has no finished build to swap")
 	// ErrNoRoom refuses a disk with less free space than twice the table.
 	ErrNoRoom = errors.New("the disk lacks room for a copy of the rollup")
+	// ErrNoModifyQuery refuses a user who can't point the live view at the
+	// code's query, which step 5 does after the whole backfill.
+	ErrNoModifyQuery = errors.New("the user can't ALTER VIEW MODIFY QUERY on the rollup's view")
 	// ErrColumnsDiffer refuses a table whose columns aren't the code's.
 	ErrColumnsDiffer = errors.New("the rollup's columns differ from the code's")
 	// ErrBuildRunning refuses a build or rebuild while another holds the lock.
@@ -53,7 +56,19 @@ var (
 	// readSpace reads the free space a copy of table could take, and the table's
 	// size.
 	readSpace = diskSpace
+	// checkGrant reports whether the user holds the privilege on the object,
+	// such as "ALTER VIEW MODIFY QUERY ON t_mv".
+	checkGrant = holdsGrant
 )
+
+// holdsGrant runs CHECK GRANT, which needs no privilege of its own.
+func holdsGrant(ctx context.Context, db querier, grant string) (bool, error) {
+	var held uint8
+	if err := db.QueryRowContext(ctx, "CHECK GRANT "+grant).Scan(&held); err != nil {
+		return false, fmt.Errorf("check grant %s: %w", grant, err)
+	}
+	return held == 1, nil
+}
 
 // lockTable is the table whose existence marks a build or rebuild running.
 func (r *Rollup) lockTable() string { return r.table + "_build_lock" }
@@ -194,8 +209,9 @@ func isCode(err error, code int32) bool {
 // (numeric-rollup.md, section 6), so servers read a complete table under the
 // rollup's name throughout and PUG_ROLLUP_30M_ENABLED stays on. It refuses,
 // changing nothing, unless the database can exchange tables, the rollup has a
-// finished build, the disk has room for a copy, and the table's columns are the
-// code's. A rebuild that stops part way leaves readers a complete table; a rerun
+// finished build, the user may point its view at a new query (ALTER VIEW MODIFY
+// QUERY, which step 5 needs after the whole backfill), the disk has room for a
+// copy, and the table's columns are the code's. A rebuild that stops part way leaves readers a complete table; a rerun
 // never resumes it, but starts over. It takes the rollup's lock as Build does,
 // and checks it before each step. A rebuild in place is Build's.
 func (r *Rollup) Rebuild(ctx context.Context, db *sql.DB, opts Options) error {
@@ -280,7 +296,8 @@ func dropCopy(ctx context.Context, db querier, next into, sync bool) error {
 }
 
 // refuseSwap returns a rebuild's refusal, if any: no EXCHANGE TABLES, no
-// finished build, too little room, or columns that aren't the code's.
+// finished build, no ALTER VIEW MODIFY QUERY grant, too little room, or columns
+// that aren't the code's.
 func (r *Rollup) refuseSwap(ctx context.Context, db querier) error {
 	var engine string
 	if err := db.QueryRowContext(ctx, "SELECT engine FROM system.databases WHERE name = currentDatabase()").Scan(&engine); err != nil {
@@ -295,6 +312,14 @@ func (r *Rollup) refuseSwap(ctx context.Context, db querier) error {
 	}
 	if !built {
 		return fmt.Errorf("%s: %w: %s", r.label, ErrNotBuilt, truncateWay)
+	}
+	grant := "ALTER VIEW MODIFY QUERY ON " + r.View()
+	held, err := checkGrant(ctx, db, grant)
+	if err != nil {
+		return err
+	}
+	if !held {
+		return fmt.Errorf("%s: %w: GRANT %s to the user that rebuilds, or %s", r.label, ErrNoModifyQuery, grant, truncateWay)
 	}
 	free, size, err := readSpace(ctx, db, r.table)
 	if err != nil {

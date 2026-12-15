@@ -447,6 +447,22 @@ func TestIntegration_RebuildRefuses(t *testing.T) {
 				truncate(t, err)
 			})
 
+			// Step 5 needs the grant, after the whole backfill, so its want is
+			// found before step 2.
+			t.Run("no MODIFY QUERY grant", func(t *testing.T) {
+				ch := testutil.SetupClickHouse(t)
+				ctx := context.Background()
+				db := open(t, ch)
+				rollup30m.SetGrant(t, false)
+				err := r.Rebuild(ctx, db, noWait)
+				if !errors.Is(err, rollup30m.ErrNoModifyQuery) || !strings.Contains(err.Error(), "GRANT ALTER VIEW MODIFY QUERY ON "+r.View()) {
+					t.Fatalf("Rebuild = %v, want ErrNoModifyQuery naming the grant", err)
+				}
+				if n := count(ctx, t, db, "SELECT count() FROM system.tables WHERE database = currentDatabase() AND name LIKE '"+r.Table()+"_next%'"); n != 0 {
+					t.Errorf("the refused rebuild made %d tables of a copy", n)
+				}
+			})
+
 			t.Run("too little room", func(t *testing.T) {
 				ch := testutil.SetupClickHouse(t)
 				ctx := context.Background()
