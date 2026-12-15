@@ -26,6 +26,20 @@ var setupB = Setup{
 	TimeZone:       "Europe/Berlin",
 }
 
+// scanned gives each setup the hash candidates would read with it, from
+// ClickHouse's cityHash64 of its seven fields in Setup's order.
+func scanned(t *testing.T, ch *testutil.TestClickHouse, setups ...Setup) []candidate {
+	t.Helper()
+	out := make([]candidate, len(setups))
+	for i, s := range setups {
+		out[i].setup = s
+		if err := ch.Conn.QueryRow(t.Context(), "SELECT cityHash64(?, ?, ?, ?, ?, ?, ?)", setupArgs(s)...).Scan(&out[i].hash); err != nil {
+			t.Fatalf("hash setup %+v: %v", s, err)
+		}
+	}
+	return out
+}
+
 func TestCandidates(t *testing.T) {
 	r, ch := newReader(t)
 	ctx := t.Context()
@@ -54,7 +68,9 @@ func TestCandidates(t *testing.T) {
 	if err != nil {
 		t.Fatalf("candidates: %v", err)
 	}
-	if want := []candidate{{projectID: project, setup: setupA, visitors: 60}}; !slices.Equal(got, want) {
+	want := scanned(t, ch, setupA)
+	want[0].projectID, want[0].visitors = project, 60
+	if !slices.Equal(got, want) {
 		t.Errorf("candidates = %+v, want %+v", got, want)
 	}
 }
@@ -72,7 +88,9 @@ func TestCandidateWithoutTimeZone(t *testing.T) {
 	if err != nil {
 		t.Fatalf("candidates: %v", err)
 	}
-	if want := []candidate{{projectID: project, setup: noZone, visitors: 50}}; !slices.Equal(got, want) {
+	want := scanned(t, ch, noZone)
+	want[0].projectID, want[0].visitors = project, 50
+	if !slices.Equal(got, want) {
 		t.Errorf("candidates = %+v, want %+v", got, want)
 	}
 	nv, err := r.newVisitors(ctx, project, noZone, from, readNow)
@@ -81,6 +99,15 @@ func TestCandidateWithoutTimeZone(t *testing.T) {
 	}
 	if nv.count != 50 {
 		t.Errorf("newVisitors count = %d, want 50", nv.count)
+	}
+	// The scan finds the setup's rows by the hash candidates read.
+	start := from.Truncate(halfHour)
+	b, err := r.baselines(ctx, project, got, nil, start, start.Add(halfHour))
+	if err != nil {
+		t.Fatalf("baselines: %v", err)
+	}
+	if peak := b.setupPeak[noZone.Key()]; peak != 50 {
+		t.Errorf("setup peak = %d, want 50", peak)
 	}
 }
 
@@ -154,7 +181,7 @@ func TestBaselines(t *testing.T) {
 	skip := map[string][]coreannotations.Span{
 		setupA.Key(): {{Start: oneDayBack.Add(5 * time.Minute), End: oneDayBack.Add(10 * time.Minute)}},
 	}
-	b, err := r.baselines(ctx, project, []Setup{setupA}, skip, from, to)
+	b, err := r.baselines(ctx, project, scanned(t, ch, setupA), skip, from, to)
 	if err != nil {
 		t.Fatalf("baselines: %v", err)
 	}
@@ -165,7 +192,7 @@ func TestBaselines(t *testing.T) {
 		t.Errorf("project median = %d, want 5", b.projectMedian)
 	}
 
-	unskipped, err := r.baselines(ctx, project, []Setup{setupA}, nil, from, to)
+	unskipped, err := r.baselines(ctx, project, scanned(t, ch, setupA), nil, from, to)
 	if err != nil {
 		t.Fatalf("baselines with nothing to skip: %v", err)
 	}
@@ -187,16 +214,16 @@ func TestBaselinesCountAVisitorOnce(t *testing.T) {
 		spread(project, ids, setupA, from.Add(time.Minute), 10*time.Minute),
 		spread(project, ids, setupB, from.Add(time.Minute), 10*time.Minute)...)...)
 
-	for _, scanned := range [][]Setup{{setupA}, {setupA, setupB}} {
-		b, err := r.baselines(ctx, project, scanned, nil, from, to)
+	for _, setups := range [][]Setup{{setupA}, {setupA, setupB}} {
+		b, err := r.baselines(ctx, project, scanned(t, ch, setups...), nil, from, to)
 		if err != nil {
-			t.Fatalf("baselines over %d setups: %v", len(scanned), err)
+			t.Fatalf("baselines over %d setups: %v", len(setups), err)
 		}
 		if b.projectMedian != 10 {
-			t.Errorf("project median over %d setups = %d, want 10", len(scanned), b.projectMedian)
+			t.Errorf("project median over %d setups = %d, want 10", len(setups), b.projectMedian)
 		}
 		if peak := b.setupPeak[setupA.Key()]; peak != 10 {
-			t.Errorf("setup peak over %d setups = %d, want 10", len(scanned), peak)
+			t.Errorf("setup peak over %d setups = %d, want 10", len(setups), peak)
 		}
 	}
 }

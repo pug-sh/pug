@@ -2,6 +2,7 @@ package bursts
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -182,6 +183,65 @@ func TestBurstInSteadyTrafficIsNoted(t *testing.T) {
 	f.pass(t, passNow)
 	if got := f.rows(t); len(got) != 1 || got[0].setupKey != setupA.Key() {
 		t.Errorf("rows = %+v, want one note for setup A", got)
+	}
+}
+
+// TestEveryCandidateIsJudged runs a burst beside 21 busy setups that also bring
+// new visitors, more than one scan once judged, and wants the burst noted in the
+// first pass whether it brings the most new visitors or the fewest.
+func TestEveryCandidateIsJudged(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		burst int
+	}{
+		{"the burst brings the most new visitors", 70},
+		{"the burst brings the fewest new visitors", 55},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newPassFixture(t)
+			from := passNow.Add(-window)
+			busy := passNow.Add(-72 * time.Hour).Truncate(halfHour)
+			// The same people browse every host, so the project's jump is the
+			// 70 fresh ids, not 21 times 60, and the burst's excess makes up
+			// at least half of it.
+			fresh := crowd("fresh", 70)
+			var events []testutil.Event
+			for i := range 21 {
+				s := setupB
+				s.Hostname = fmt.Sprintf("s%d.example.com", i)
+				// A busy half hour of 70 earlier in the week keeps each host's
+				// 60 new visitors from making a burst.
+				events = append(events, spread(f.project, crowd("regular", 70), s, busy, 20*time.Minute)...)
+				events = append(events, spread(f.project, fresh[:60], s, from, 20*time.Minute)...)
+			}
+			events = append(events, spread(f.project, fresh[:tc.burst], setupA, from, 20*time.Minute)...)
+			f.insert(t, events...)
+
+			if res := f.pass(t, passNow); res.Noted != 1 {
+				t.Errorf("pass = %+v, want Noted 1", res)
+			}
+			if got := f.rows(t); len(got) != 1 || got[0].setupKey != setupA.Key() {
+				t.Errorf("rows = %+v, want one note for setup A", got)
+			}
+		})
+	}
+}
+
+func TestFirstOfEachHash(t *testing.T) {
+	scan := []found{
+		{hash: 1, key: "a"},
+		{hash: 2, key: "b"},
+		{hash: 1, key: "c"},
+		{hash: 3, key: "d"},
+		{hash: 2, key: "e"},
+	}
+	kept, repeated := firstOfEachHash(scan)
+	var keys []string
+	for _, f := range kept {
+		keys = append(keys, f.key)
+	}
+	if want := []string{"a", "b", "d"}; !slices.Equal(keys, want) || repeated != 2 {
+		t.Errorf("firstOfEachHash kept %v and counted %d, want %v and 2", keys, repeated, want)
 	}
 }
 

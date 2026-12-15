@@ -1,12 +1,10 @@
 package bursts
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"log/slog"
-	"slices"
 	"strings"
 	"time"
 
@@ -38,8 +36,6 @@ const (
 	// baselineHalfHours is the 7 days of half hours a setup's usual peak and
 	// the project's median are read over.
 	baselineHalfHours = 336
-	// maxSetupsPerScan bounds the setups one baseline scan reads for a project.
-	maxSetupsPerScan = 20
 )
 
 // Service runs burst passes.
@@ -147,17 +143,18 @@ func (s *Service) judgeProject(ctx context.Context, res *PassResult, projectID s
 	if len(scan) == 0 {
 		return errors.Join(errs...)
 	}
-	slices.SortStableFunc(scan, func(a, b found) int { return cmp.Compare(b.nv.count, a.nv.count) })
-	if len(scan) > maxSetupsPerScan {
-		res.Skipped += len(scan) - maxSetupsPerScan
-		scan = scan[:maxSetupsPerScan]
+	scan, repeated := firstOfEachHash(scan)
+	if repeated > 0 {
+		res.Skipped += repeated
+		slog.WarnContext(ctx, "burst candidates sharing a setup hash skipped", slog.String("project_id", projectID),
+			slog.Int("skipped", repeated))
 	}
 	baseTo := from.Truncate(halfHour)
 	baseFrom := baseTo.Add(-baselineHalfHours * halfHour)
 	keys := make([]string, len(scan))
-	setups := make([]Setup, len(scan))
+	setups := make([]candidate, len(scan))
 	for i, f := range scan {
-		keys[i], setups[i] = f.key, f.setup
+		keys[i], setups[i] = f.key, f.candidate
 	}
 	skip, err := s.notes.BurstNoteSpans(ctx, projectID, keys, baseFrom, baseTo)
 	if err != nil {
@@ -176,6 +173,22 @@ func (s *Service) judgeProject(ctx context.Context, res *PassResult, projectID s
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// firstOfEachHash keeps the first of the setups in scan that share a hash, and
+// counts the others. The baseline scan gives a shared hash's rows to the first
+// setup that has it, so a later one would be judged against a peak of none.
+// Two of a project's candidates sharing 64 bits is vanishingly rare.
+func firstOfEachHash(scan []found) ([]found, int) {
+	kept := make([]found, 0, len(scan))
+	seen := make(map[uint64]bool, len(scan))
+	for _, f := range scan {
+		if !seen[f.hash] {
+			seen[f.hash] = true
+			kept = append(kept, f)
+		}
+	}
+	return kept, len(scan) - len(kept)
 }
 
 // judge notes f's burst when its new visitors make one: it extends f's live

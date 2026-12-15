@@ -215,19 +215,34 @@ Each pass takes six steps:
      and taking the upper of the two middle values.
 
    One raw scan gives both. It groups the project's web page views by UTC half hour and by which
-   candidate setup each row matches (`multiIf`, with 0 for any other setup), and by half hour
-   alone (`GROUPING SETS`). A setup's rows give its busiest bucket, and the half-hour-only rows
-   give the project's visitors. Summing the setup rows instead would count a visitor twice when
+   candidate setup each row comes from, and by half hour alone (`GROUPING SETS`). A row finds its
+   setup with one lookup: step 2 reads each candidate's `cityHash64` of its seven fields, and
+   `transform()` maps a row's hash to its candidate, or to 0 for any other setup. A setup's rows
+   give its busiest bucket, and the half-hour-only rows give the project's visitors. Summing the setup rows instead would count a visitor twice when
    they used two setups in a half hour, such as two of the project's hosts. The 30-minute
    rollup can't give the setup's baseline: it holds one dimension per row (`dim_name`,
    `dim_value`), so no row holds a setup's combination. The setup columns aren't in the events sort
    key either, so the scan reads every page view the project had that week, and reading the median
-   from the rollup as well would save nothing. All of one project's candidates in a pass share the
-   scan, up to the 20 with the most new visitors. The rest wait for a later pass.
+   from the rollup as well would save nothing.
+
+   All of one project's candidates in a pass share the scan, however many there are. The lookup
+   costs a row the same for one setup as for two thousand, and each candidate adds about 27 bytes
+   to the query's text. ClickHouse's default `max_query_size` of 256 KiB would take some 9,700
+   candidates, and step 3, one query per candidate, would run out the pass timeout first. Two of a
+   project's candidates with the same hash would share the first one's rows and leave the other a
+   peak of none, so the pass judges only the first and logs a warning: at 2,000 candidates the
+   odds are about one in 10^13 a scan. A setup outside the scan whose hash matches a candidate's
+   adds its rows to that candidate's peak, which can hide a burst but never invent one.
 
    The setup baseline leaves out the half hours covered by the setup's earlier burst notes that
    nobody deleted. Otherwise yesterday's burst would raise the bar, and a burst that recurs every
    day would be noted only once.
+
+   A burst no pass notes within about an hour is lost. Its first whole half hour enters its own
+   setup's peak 60 to 90 minutes after it starts, and from then a steady burst no longer clears
+   the size rule. Every pass judges every candidate, so this takes a gap in the passes themselves:
+   the CronJob down for an hour, or `PUG_BURST_NOTES_ENABLED` switched on while a burst is under
+   way. With the switch off, the pass logs such a burst for its first hour only.
 5. **Rule.** The burst continues, or begins, only when both of these hold:
    - **Size:** its new visitors exceed the setup's busiest bucket by at least `MinVisitors`.
    - **Concentration:** that excess is at least half of the project's jump, which is the project's

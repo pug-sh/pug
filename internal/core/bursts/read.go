@@ -3,8 +3,6 @@ package bursts
 import (
 	"context"
 	"fmt"
-	"strconv"
-	"strings"
 	"time"
 
 	coreannotations "github.com/pug-sh/pug/internal/core/annotations"
@@ -32,6 +30,11 @@ func setupArgs(s Setup) []any {
 	return []any{s.Hostname, s.Browser, s.BrowserVersion, s.OS, s.OSVersion, s.ScreenSize, s.TimeZone}
 }
 
+// setupHash is ClickHouse's cityHash64 of a row's seven setup fields, in
+// Setup's field order. cityHash64 hashes each field on its own, so two setups
+// differ in hash unless 64 bits collide.
+var setupHash = "cityHash64(hostname, browser, browser_version, os, os_version, screen_size, " + timeZoneExpr + ")"
+
 // webViews holds every read to web page views that ingest didn't tag as a
 // bot's, over [from, to).
 func webViews(from, to time.Time, more ...chq.Condition) []chq.Condition {
@@ -53,6 +56,7 @@ type reader struct{ ch *chdb.Conn }
 type candidate struct {
 	projectID string
 	setup     Setup
+	hash      uint64 // setupHash of its fields, which the baseline scan finds its rows by
 	visitors  int64
 }
 
@@ -61,7 +65,7 @@ type candidate struct {
 func (r reader) candidates(ctx context.Context, from, to time.Time) ([]candidate, error) {
 	query, args, err := chq.NewQuery().
 		Select("project_id", "hostname", "browser", "browser_version", "os", "os_version", "screen_size",
-			timeZoneExpr+" AS time_zone", "uniqExact(distinct_id) AS visitors").
+			timeZoneExpr+" AS time_zone", setupHash+" AS setup_hash", "uniqExact(distinct_id) AS visitors").
 		// puglint:exempt (one scan over every project; each row keeps its project_id)
 		From("events").
 		Where(webViews(from, to)...).
@@ -84,7 +88,7 @@ func (r reader) candidates(ctx context.Context, from, to time.Time) ([]candidate
 			visitors uint64
 		)
 		s := &c.setup
-		if err := rows.Scan(&c.projectID, &s.Hostname, &s.Browser, &s.BrowserVersion, &s.OS, &s.OSVersion, &s.ScreenSize, &s.TimeZone, &visitors); err != nil {
+		if err := rows.Scan(&c.projectID, &s.Hostname, &s.Browser, &s.BrowserVersion, &s.OS, &s.OSVersion, &s.ScreenSize, &s.TimeZone, &c.hash, &visitors); err != nil {
 			return nil, fmt.Errorf("scan a burst candidate: %w", err)
 		}
 		c.visitors = int64(visitors)
@@ -186,21 +190,25 @@ type baselines struct {
 }
 
 // baselines reads the half hours of [from, to), which are whole half hours, in
-// one scan. A setup's peak is its most visitors in any half hour that overlaps
-// none of its spans in skip, the bursts already noted for it. The project's
-// median is the upper median of its visitors per half hour, counting a half
-// hour with none as 0, and a visitor seen from several setups in a half hour
-// once.
-func (r reader) baselines(ctx context.Context, projectID string, setups []Setup, skip map[string][]coreannotations.Span, from, to time.Time) (baselines, error) {
+// one scan, for setups whose hashes differ. A setup's peak is its most visitors
+// in any half hour that overlaps none of its spans in skip, the bursts already
+// noted for it. The project's median is the upper median of its visitors per
+// half hour, counting a half hour with none as 0, and a visitor seen from
+// several setups in a half hour once.
+func (r reader) baselines(ctx context.Context, projectID string, setups []candidate, skip map[string][]coreannotations.Span, from, to time.Time) (baselines, error) {
 	index := "0"
 	var indexArgs []any
 	if len(setups) > 0 {
-		parts := make([]string, 0, 2*len(setups)+1)
-		for i, s := range setups {
-			parts = append(parts, "("+setupMatch+")", strconv.Itoa(i+1))
-			indexArgs = append(indexArgs, setupArgs(s)...)
+		// One hash lookup a row, however many setups the scan names: transform
+		// builds its table once from the constant arrays, where testing each
+		// setup in turn grew the scan by a setup's comparisons on every row.
+		hashes := make([]uint64, len(setups))
+		indices := make([]uint32, len(setups))
+		for i, c := range setups {
+			hashes[i], indices[i] = c.hash, uint32(i+1)
 		}
-		index = "multiIf(" + strings.Join(append(parts, "0"), ", ") + ")"
+		index = "transform(" + setupHash + ", ?, ?, 0)"
+		indexArgs = []any{hashes, indices}
 	}
 	query, args, err := chq.NewQuery().
 		SelectExpr("toUInt32("+index+") AS setup_index", indexArgs...).
@@ -212,6 +220,7 @@ func (r reader) baselines(ctx context.Context, projectID string, setups []Setup,
 		// summing the (setup_index, bucket) rows would count one seen from two
 		// setups twice. grouping(setup_index) is 1 on its rows.
 		GroupBy("GROUPING SETS ((setup_index, bucket), (bucket))").
+		WithStandardGrouping().
 		Build()
 	if err != nil {
 		return baselines{}, fmt.Errorf("build the baselines query: %w", err)
@@ -223,8 +232,8 @@ func (r reader) baselines(ctx context.Context, projectID string, setups []Setup,
 	defer rows.Close()
 
 	keys := make([]string, len(setups))
-	for i, s := range setups {
-		keys[i] = s.Key()
+	for i, c := range setups {
+		keys[i] = c.setup.Key()
 	}
 	b := baselines{setupPeak: make(map[string]int64, len(setups))}
 	perHalfHour := make(map[int64]int64)
