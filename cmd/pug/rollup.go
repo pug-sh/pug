@@ -1,14 +1,12 @@
 package main
 
 import (
-	"database/sql"
 	"fmt"
 	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
 
-	_ "github.com/ClickHouse/clickhouse-go/v2"
 	"github.com/sethvargo/go-envconfig"
 	"github.com/spf13/cobra"
 
@@ -75,7 +73,7 @@ func newRebuildRollupCmd() *cobra.Command {
 				return fmt.Errorf("clickhouse config: %w", err)
 			}
 			// A database/sql handle, as goose gives the migrations that run the same build.
-			db, err := sql.Open("clickhouse", cfg.URL)
+			db, err := chdep.OpenDB(&cfg)
 			if err != nil {
 				return fmt.Errorf("clickhouse: %w", err)
 			}

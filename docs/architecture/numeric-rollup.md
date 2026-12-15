@@ -283,6 +283,11 @@ and an unfinished one is started over.
   clickhouse-go bounds a statement otherwise only by the connection's read
   timeout, 300 seconds by default, which it sets once as the statement starts
   and never renews, so a longer month would break the connection on every run.
+  Nor does the connection expire, however long the run takes: clickhouse-go
+  fails every statement on one once it is an hour old, or the URL's
+  `conn_max_lifetime`, so `pug migrate`, whose runner holds a connection of its
+  own for all its migrations, and `rebuild-rollup` open theirs with no such
+  limit (`OpenDB` in `internal/deps/clickhouse`).
 
 ## 4. Size
 
@@ -658,6 +663,8 @@ MAX, where raw reads 0.
   - a month whose INSERT outlives the connection's read timeout runs once and
     finishes, and one past `--max-execution-time` fails, naming the month, the
     limit and the flag;
+  - `pug migrate` and `rebuild-rollup` finish over a URL whose
+    `conn_max_lifetime` is shorter than their run;
   - an Ordinary database (`allow_deprecated_database_ordinary`) is refused, and
     so are a first build still unfinished and a disk without room for a copy,
     each naming `--truncate`;

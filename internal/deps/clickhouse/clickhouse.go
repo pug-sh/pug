@@ -2,10 +2,12 @@ package clickhouse
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
+	"math"
 
 	ch "github.com/ClickHouse/clickhouse-go/v2"
 	chdriver "github.com/ClickHouse/clickhouse-go/v2/lib/driver"
@@ -342,6 +344,20 @@ func NewFromConfig(ctx context.Context, cfg *Config) (*DB, error) {
 	}
 
 	return &DB{Conn: conn}, nil
+}
+
+// OpenDB opens cfg's database for database/sql, the handle goose and a rollup's
+// build take. Each holds one connection throughout, and clickhouse-go fails
+// every statement on a connection once it is an hour old, or the URL's
+// conn_max_lifetime, so a longer run would break off part way. OpenDB's
+// connections never get that old.
+func OpenDB(cfg *Config) (*sql.DB, error) {
+	opts, err := ch.ParseDSN(cfg.URL)
+	if err != nil {
+		return nil, fmt.Errorf("parse the ClickHouse URL: %w", err)
+	}
+	opts.ConnMaxLifetime = math.MaxInt64
+	return sql.OpenDB(ch.Connector(opts)), nil
 }
 
 func (db *DB) Close(ctx context.Context) error {
