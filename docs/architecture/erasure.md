@@ -389,7 +389,7 @@ machine and are only indicative; the rows and bytes don't depend on load.
 | A table holds 100 unfinished deletes | Records an error naming the table, every pass. Queues no new batch. |
 | One of a request's statements is gone from `system.mutations` before a pass saw it finish, and the request has rows at or before its cut on that table | The pass cannot tell a killed delete from a finished one that ClickHouse pruned (`finished_mutations_to_keep`, 100 by default) with an uncovered row left. Either way the rows still need deleting. Once none of the request's statements on any table is still unfinished in `system.mutations`, the request goes back to no batch and joins the next batch on all four tables, and the pass logs it. Waiting for them keeps a second delete of its identifiers from being queued while one is still there. |
 | Same, and the request has no rows at or before its cut there | The request is done on that table. |
-| A request resolves no identifiers | Fails it, as the worker did, with the error `erasure request resolved no identifiers`. |
+| A request resolves no identifiers | Fails it, as the worker did, with the error `erasure request resolved no identifiers`. A `processing` request in no batch with none, which neither the freeze nor the old worker leaves, is failed by the batch that would take it, with the same error. |
 | A request has an identifier too long for a statement | Fails it at the freeze, before its Postgres rows are deleted. A request the old worker froze is failed by the batch that would start with it. A batch that can't hold a request after its first statement, whose marker is shorter, ends before it, so the next batch starts with it. |
 | A request is still `processing` a day after its batch was queued | Records an error naming the batch and the tables it waits on, every pass. |
 | A Postgres or ClickHouse step fails | Records it and leaves the request where it was. The pass exits non-zero, and the next one retries. |
@@ -518,7 +518,9 @@ Postgres gets one migration. ClickHouse is unchanged.
 - `notice_id`, referencing `erasure_notices`, `on delete set null`.
 
 Requeueing a request, or reopening one, clears the three batch columns and
-`done_tables`.
+`done_tables`. A check, `compliance_requests_batch_place_check`, holds a request
+in a batch to a statement number and at least one statement: a pass would read
+a request with none as done on every table.
 
 A partial index on open erase rows keeps the pass's scan cheap.
 

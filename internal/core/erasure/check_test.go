@@ -602,3 +602,16 @@ func TestActivityRowsHoldARequest(t *testing.T) {
 	f.wantCompleted(t, id)
 	f.wantNoRows(t, pid)
 }
+
+// A request in a batch has a statement there, which Postgres holds it to. One with none has
+// nothing a pass could see done or check, so it is done on no table and its batch is reported as
+// stalled, rather than a pass completing an erasure that deleted nothing.
+func TestRequestWithNoStatementsIsDoneNowhere(t *testing.T) {
+	r := &batchedRequest{id: "r1", projectID: "p1", profileID: "pr1", ids: []string{"a"}, batch: &batch{id: batchB1},
+		done: map[string]bool{}}
+	for _, tb := range tables {
+		if o := r.on(tb, map[statementID]*statementState{}); o.done || o.queued {
+			t.Errorf("on %s: done %v, queued %v; want neither", tb.name, o.done, o.queued)
+		}
+	}
+}

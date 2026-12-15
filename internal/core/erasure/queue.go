@@ -56,29 +56,28 @@ func (s *Service) form(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	for _, r := range failed {
-		slog.ErrorContext(ctx, "erase request failed", slog.String("request_id", r.id),
-			slog.String("project_id", r.projectID), slogx.Error(errTooLong))
-		telemetry.RecordError(ctx, errTooLong)
+	for _, rf := range failed {
+		slog.ErrorContext(ctx, "erase request failed", slog.String("request_id", rf.id),
+			slog.String("project_id", byID[rf.id].projectID), slogx.Error(rf.cause))
+		telemetry.RecordError(ctx, rf.cause)
 	}
 	return nil
 }
 
 // recordBatch records batch batchID as p planned it, in one transaction: the batch, each
-// request's place in it, its statement rows, and a failure for each request with an identifier
-// too long for a statement. A request that left processing since the pass listed it is neither
-// placed nor failed. It deletes each placed request's Postgres devices and profile in the same
-// transaction. That finds nothing for a request the freeze handled, but the old worker froze some
-// before the cutover without deleting them yet, and in a batch always means they are gone. It
-// returns the requests it failed.
-func (s *Service) recordBatch(ctx context.Context, batchID string, p plan, byID map[string]frozen) ([]frozen, error) {
+// request's place in it, its statement rows, and a failure for each request p failed. A request
+// that left processing since the pass listed it is neither placed nor failed. It deletes each
+// placed request's Postgres devices and profile in the same transaction. That finds nothing for a
+// request the freeze handled, but the old worker froze some before the cutover without deleting
+// them yet, and in a batch always means they are gone. It returns the requests it failed.
+func (s *Service) recordBatch(ctx context.Context, batchID string, p plan, byID map[string]frozen) ([]refusal, error) {
 	log := []any{slog.String("batch_id", batchID)}
 	fail := func(msg string, err error) error {
 		slog.ErrorContext(ctx, msg, append(log, slogx.Error(err))...)
 		telemetry.RecordError(ctx, err)
 		return err
 	}
-	var failed []frozen
+	var failed []refusal
 	err := s.inTx(ctx, "an erasure batch", log, func(q *dbwrite.Queries) error {
 		if len(p.placed) > 0 {
 			if err := q.CreateErasureBatch(ctx, batchID); err != nil {
@@ -133,19 +132,19 @@ func (s *Service) recordBatch(ctx context.Context, batchID string, p plan, byID 
 				return fail("failed to create an erasure statement", err)
 			}
 		}
-		for _, id := range p.tooLong {
-			r := byID[id]
+		for _, rf := range p.failed {
+			r := byID[rf.id]
 			n, err := q.FailEraseRequest(ctx, dbwrite.FailEraseRequestParams{
 				ID:        r.id,
 				ProjectID: r.projectID,
 				Status:    "processing",
-				Error:     postgres.NewOptionalText(errTooLong.Error()),
+				Error:     postgres.NewOptionalText(rf.cause.Error()),
 			})
 			if err != nil {
 				return fail("failed to mark an erase request failed", err)
 			}
 			if n > 0 {
-				failed = append(failed, r)
+				failed = append(failed, rf)
 			}
 		}
 		return nil

@@ -51,7 +51,7 @@ func TestPlanBatch(t *testing.T) {
 			name: "an identifier too long for any statement fails its request",
 			reqs: []frozen{request("r1", 1), tooLong, request("r3", 1)},
 			lim:  limits{tuples: 1000, bytes: 1000, statements: 10},
-			want: plan{placed: []placement{{"r1", 0, 1, false}, {"r3", 0, 1, false}}, statements: 1, tooLong: []string{"r2"}},
+			want: plan{placed: []placement{{"r1", 0, 1, false}, {"r3", 0, 1, false}}, statements: 1, failed: []refusal{{"r2", errTooLong}}},
 		},
 		{
 			// Oldest first: r4 would fit in statement 1, but waits behind r3.
@@ -82,8 +82,8 @@ func TestPlanBatch(t *testing.T) {
 			if got.statements != tt.want.statements {
 				t.Errorf("statements %d, want %d", got.statements, tt.want.statements)
 			}
-			if !slices.Equal(got.tooLong, tt.want.tooLong) {
-				t.Errorf("too long %q, want %q", got.tooLong, tt.want.tooLong)
+			if !slices.Equal(got.failed, tt.want.failed) {
+				t.Errorf("failed %v, want %v", got.failed, tt.want.failed)
 			}
 		})
 	}
@@ -108,8 +108,8 @@ func TestPlanLeavesARequestTheNextBatchCanHold(t *testing.T) {
 
 	p := planBatch(reqs, lim)
 
-	if len(p.tooLong) != 0 {
-		t.Errorf("tooLong = %v, want none: the last request fits the next batch", p.tooLong)
+	if len(p.failed) != 0 {
+		t.Errorf("failed %v, want none: the last request fits the next batch", p.failed)
 	}
 	if len(p.placed) != lim.statements || p.statements != lim.statements {
 		t.Errorf("placed %d requests in %d statements, want %d in %d", len(p.placed), p.statements, lim.statements, lim.statements)
@@ -193,8 +193,8 @@ func TestPlanCountsTheWholeStatement(t *testing.T) {
 		}
 	}
 	p := planBatch(reqs, defaultLimits)
-	if p.statements != defaultLimits.statements || len(p.tooLong) != 0 {
-		t.Fatalf("planned %d statements and %d too long, want %d and none", p.statements, len(p.tooLong), defaultLimits.statements)
+	if p.statements != defaultLimits.statements || len(p.failed) != 0 {
+		t.Fatalf("planned %d statements and %d failed, want %d and none", p.statements, len(p.failed), defaultLimits.statements)
 	}
 	const batchID = "d4ukbat0vbnh0oq2ag00" // as long as an xid, as a pass's batch id is
 	// A tuple binds its project's 22 bytes, its identifier's 382, and 6 of parentheses and commas.

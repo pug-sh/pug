@@ -89,6 +89,12 @@ type onTable struct {
 }
 
 func (r *batchedRequest) on(t table, sts map[statementID]*statementState) onTable {
+	if r.count < 1 {
+		// A request in a batch has a statement there, which Postgres holds it to. One without is
+		// done nowhere: its batch is reported as stalled, rather than a pass completing an
+		// erasure that deleted nothing.
+		return onTable{}
+	}
 	o := onTable{done: true, queued: true}
 	for n := r.first; n < r.first+r.count; n++ {
 		ps := statementPairs(t, r.frozen, r.first, r.count, n)

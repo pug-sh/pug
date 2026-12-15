@@ -40,7 +40,13 @@ type placement struct {
 type plan struct {
 	placed     []placement // in the order of the requests
 	statements int         // the numbers the batch uses, 0 to statements-1
-	tooLong    []string    // requests no batch can hold
+	failed     []refusal   // requests no batch takes, in the order of the requests
+}
+
+// refusal is a request a batch fails, and why.
+type refusal struct {
+	id    string
+	cause error
 }
 
 // planBatch numbers the statements of a batch for reqs, taken in order, oldest first. Requests
@@ -49,12 +55,17 @@ type plan struct {
 // next request starts a new one. The batch ends before the first request that would take it past
 // lim.statements, unless no request is placed yet: that one gets every statement it needs. It
 // also ends before a request it can no longer hold that a batch can hold from statement 0, whose
-// marker is shorter, so the next batch starts with it. A request no batch can hold is not placed,
-// and goes in tooLong.
+// marker is shorter, so the next batch starts with it. A request no batch takes goes in failed,
+// with why: one with no identifiers, which a pass would read as done on every table, and one
+// with an identifier too long for any statement.
 func planBatch(reqs []frozen, lim limits) plan {
 	var p plan
 	var cur *filling // the statement requests can still join; nil when there is none
 	for _, r := range reqs {
+		if len(r.ids) == 0 {
+			p.failed = append(p.failed, refusal{r.id, errNoIdentifiers})
+			continue
+		}
 		noProfile := r.profileID == ""
 		if cur != nil && cur.fits(r, lim) {
 			cur.add(r)
@@ -77,7 +88,7 @@ func planBatch(reqs []frozen, lim limits) plan {
 			if len(p.placed) > 0 && placeable(r, lim) {
 				break
 			}
-			p.tooLong = append(p.tooLong, r.id)
+			p.failed = append(p.failed, refusal{r.id, errTooLong})
 			continue
 		}
 		if n+count > lim.statements && len(p.placed) > 0 {

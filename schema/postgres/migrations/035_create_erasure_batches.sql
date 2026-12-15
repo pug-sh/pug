@@ -44,7 +44,15 @@ alter table compliance_requests
   add column first_statement integer,
   add column statement_count integer,
   add column done_tables     text[]   not null default '{}',
-  add column notice_id       char(20) references erasure_notices(id) on delete set null;
+  add column notice_id       char(20) references erasure_notices(id) on delete set null,
+  -- A request in a batch has a statement number there and at least one statement: a
+  -- pass would read one with none as done on every table, and complete an erasure
+  -- that deleted nothing.
+  add constraint compliance_requests_batch_place_check check (
+    batch_id is null
+    or (first_statement is not null and first_statement >= 0
+        and statement_count is not null and statement_count >= 1)
+  );
 
 -- The pass reads open erase requests oldest first.
 create index compliance_requests_open_erase
@@ -64,6 +72,7 @@ drop index if exists compliance_requests_notice;
 drop index if exists compliance_requests_open_batch;
 drop index if exists compliance_requests_open_erase;
 alter table compliance_requests
+  drop constraint if exists compliance_requests_batch_place_check,
   drop column if exists notice_id,
   drop column if exists done_tables,
   drop column if exists statement_count,

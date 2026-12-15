@@ -2,11 +2,13 @@ package erasure
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/rs/xid"
 
@@ -511,6 +513,28 @@ func TestQueueFailsAnIdentifierTooLong(t *testing.T) {
 	}
 }
 
+// A request with no identifiers has nothing for a batch to delete, and a pass would read it as
+// done on every table. Neither the freeze nor the old worker leaves one in no batch; if one is
+// there anyway, the batch fails it.
+func TestQueueFailsARequestWithNoIdentifiers(t *testing.T) {
+	f := newFixture(t)
+	none := f.frozenRequest(t, f.projectID, xid.New().String())
+	empty := f.frozenRequest(t, f.projectID, xid.New().String())
+	f.exec(t, "update compliance_requests set distinct_ids = '{}' where id = $1", empty)
+	other := f.frozenRequest(t, f.projectID, "", "user-1")
+
+	f.pass(t)
+
+	for _, id := range []string{none, empty} {
+		if r := f.row(t, id); r.status != "failed" || r.error != errNoIdentifiers.Error() {
+			t.Errorf("request %s: status %q, error %q; want failed, %q", id, r.status, r.error, errNoIdentifiers)
+		}
+	}
+	if b, _, _ := f.place(t, other); b == "" {
+		t.Error("the other request is in no batch, want one")
+	}
+}
+
 func TestQueueDeletesALegacyRowsPostgresRows(t *testing.T) {
 	f := newFixture(t)
 	profileID := f.profile(t, "user-1")
@@ -526,6 +550,38 @@ func TestQueueDeletesALegacyRowsPostgresRows(t *testing.T) {
 	}
 	if n := f.count(t, "profile_devices", "profile_id", profileID); n != 0 {
 		t.Errorf("%d device rows left, want none", n)
+	}
+}
+
+// A request in a batch has a statement number and at least one statement there, which Postgres
+// holds it to: a pass reads a request with none as done on every table.
+func TestBatchedRequestHasAStatement(t *testing.T) {
+	f := newFixture(t)
+	id := f.frozenRequest(t, f.projectID, "", "user-1")
+	f.exec(t, "insert into erasure_batches (id) values ($1)", batchB1)
+	for _, tt := range []struct {
+		name                string
+		batch, first, count any
+		ok                  bool
+	}{
+		{"one statement", batchB1, 0, 1, true},
+		{"in no batch", nil, nil, nil, true},
+		{"no statement", batchB1, 0, 0, false},
+		{"a negative number", batchB1, -1, 1, false},
+		{"no number", batchB1, nil, 1, false},
+		{"no count", batchB1, 0, nil, false},
+	} {
+		_, err := f.pg.PgW.Exec(t.Context(),
+			"update compliance_requests set batch_id = $2, first_statement = $3, statement_count = $4 where id = $1",
+			id, tt.batch, tt.first, tt.count)
+		var pgErr *pgconn.PgError
+		refused := errors.As(err, &pgErr) && pgErr.ConstraintName == "compliance_requests_batch_place_check"
+		switch {
+		case tt.ok && err != nil:
+			t.Errorf("%s: %v, want it stored", tt.name, err)
+		case !tt.ok && !refused:
+			t.Errorf("%s: err %v, want compliance_requests_batch_place_check to refuse it", tt.name, err)
+		}
 	}
 }
 
