@@ -14,6 +14,7 @@ package rollup30m
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -54,6 +55,11 @@ const (
 	// a month should take: it is there to end one that hangs.
 	DefaultMaxExecutionTime = time.Hour
 )
+
+// ErrNotNative refuses a run that doesn't reach ClickHouse over its native
+// protocol, as over HTTP, where a restart of ClickHouse doesn't stop a run that
+// outlived its lock (querier).
+var ErrNotNative = errors.New("needs ClickHouse's native protocol")
 
 // ErrCutoverPassed fails a build whose view came to exist after its cutover on
 // every attempt: ClickHouse took longer than the lead to create it.
@@ -299,7 +305,9 @@ func (r *Rollup) Build(ctx context.Context, db *sql.DB, opts Options) error {
 // nothing, and closes once its connection breaks, so a run stops where that
 // happens. On the native protocol, a restart of ClickHouse, the one thing that
 // empties a run's lock, breaks the connection, so a run cut off by one sends
-// nothing after it, though another run may have taken its lock over.
+// nothing after it, though another run may have taken its lock over. Over HTTP
+// each statement is a request of its own, which a restart breaks nothing of, so
+// a run refuses a connection over HTTP (requireNative).
 type querier interface {
 	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
 	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
@@ -307,12 +315,13 @@ type querier interface {
 }
 
 // run runs f, the run named what, under the rollup's lock, on one connection
-// of db (querier): it takes the lock, runs f and drops the lock. The release
-// goes through db's pool instead, after the connection is back in it: a
-// connection that broke can't drop the lock, which would refuse every later run
-// until someone dropped it by hand. It runs even when taking the lock failed,
-// as one whose reply was lost does once the lock exists, and drops only a lock
-// that names this run. A release that fails after f finished says f finished.
+// of db (querier), which must speak the native protocol (requireNative): it takes
+// the lock, runs f and drops the lock. The release goes through db's pool
+// instead, once that connection is closed: a connection that broke can't drop
+// the lock, which would refuse every later run until someone dropped it by
+// hand. It runs even when taking the lock failed, as one whose reply was lost
+// does once the lock exists, and drops only a lock that names this run. A
+// release that fails after f finished says f finished.
 func (r *Rollup) run(ctx context.Context, db *sql.DB, what string, f func(c *sql.Conn, l *runLock) error) (err error) {
 	c, err := db.Conn(ctx)
 	if err != nil {
@@ -320,6 +329,11 @@ func (r *Rollup) run(ctx context.Context, db *sql.DB, what string, f func(c *sql
 	}
 	l := r.newLock(c, db)
 	defer func() {
+		// The run's tag (requireNative) stays with its connection's session, so the
+		// connection is discarded rather than handed back to the pool, where what
+		// took it next would carry the tag: Raw closes a connection its function
+		// calls bad.
+		_ = c.Raw(func(any) error { return driver.ErrBadConn })
 		_ = c.Close()
 		rerr := l.release(ctx)
 		if rerr != nil && err == nil {
@@ -327,10 +341,54 @@ func (r *Rollup) run(ctx context.Context, db *sql.DB, what string, f func(c *sql
 		}
 		err = errors.Join(err, rerr)
 	}()
+	if err := r.requireNative(ctx, c, what, l.run); err != nil {
+		return err
+	}
 	if err := l.take(ctx); err != nil {
 		return err
 	}
 	return f(c, l)
+}
+
+// nativeInterface is system.processes' interface for a query that came over
+// the native protocol.
+const nativeInterface = 1
+
+// requireNative returns ErrNotNative unless the run reaches ClickHouse over the
+// native protocol, and tags the run's statements in system.query_log with the
+// run. A run relies on its one connection breaking at a restart of ClickHouse,
+// which stops it before another run can take its lock over (querier). Over HTTP
+// each statement is a request of its own, and a restart between two would go
+// unnoticed.
+//
+// system.processes tells the protocol. To a user who may not read it, the tag
+// does: over HTTP a SET doesn't reach the next statement. A URL can blur the tag
+// either way, so it only stands in: its session_id keeps the tag over HTTP, and
+// its log_comment, which clickhouse-go sends with every statement, outranks the
+// SET over the native protocol.
+func (r *Rollup) requireNative(ctx context.Context, c *sql.Conn, what, run string) error {
+	tag := "pug " + what + " of " + r.table + ", run " + run
+	if _, err := c.ExecContext(ctx, "SET log_comment = ?", tag); err != nil {
+		return fmt.Errorf("tag the %s of %s: %w", what, r.label, err)
+	}
+	var iface uint8
+	err := c.QueryRowContext(ctx, "SELECT interface FROM system.processes WHERE query_id = queryID()").Scan(&iface)
+	if err == nil && iface == nativeInterface {
+		return nil
+	}
+	refusal := fmt.Errorf("%s: %w: over HTTP each statement is a request of its own, and a restart of ClickHouse between two goes unnoticed, so the %s could act after another run took its lock over; point CLICKHOUSE_URL at ClickHouse's native port, as clickhouse://host:9000/db",
+		r.label, ErrNotNative, what)
+	if err == nil {
+		return refusal
+	}
+	var got string
+	if terr := c.QueryRowContext(ctx, "SELECT getSetting('log_comment')").Scan(&got); terr != nil {
+		return fmt.Errorf("read back the tag of the %s of %s: %w", what, r.label, terr)
+	}
+	if got != tag {
+		return errors.Join(refusal, fmt.Errorf("read the %s's protocol from system.processes, which a CLICKHOUSE_URL that sets log_comment needs: %w", what, err))
+	}
+	return nil
 }
 
 // build is Build once the lock is held. It checks the lock before each change

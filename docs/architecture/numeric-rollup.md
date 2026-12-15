@@ -240,7 +240,9 @@ and an unfinished one is started over.
   runs at once would backfill one copy twice, and a swap would then serve it.
   How a run ends decides what happens to its lock:
   - finished, failed or stopped by a signal: the run drops its lock, retrying
-    for 30 seconds while ClickHouse can't be reached;
+    for 30 seconds while ClickHouse can't be reached. A run still cut off then
+    from a ClickHouse that kept running leaves its lock as a killed run does,
+    and its error names the drop to run;
   - cut off by a restart of ClickHouse: a Memory table keeps no rows across a
     restart, so the lock is left empty, and the next run takes an empty lock
     over (`DROP TABLE ... IF EMPTY`, then its own create). A run that outlived
@@ -249,7 +251,7 @@ and an unfinished one is started over.
     names it, and stops with `ErrLockLost` if not;
   - killed outright, its process gone: the lock stays with its row, and the
     next run refuses, naming when the dead run started. Drop the lock by hand
-    once no run is going (section 8).
+    once no run is going (section 9).
 
   The down migrations take the lock too, and refuse while a run holds it: a
   build going on beside one could name its view after the down had dropped it,
@@ -261,17 +263,24 @@ and an unfinished one is started over.
   connection as `driver.ErrBadConn` even after ClickHouse ran the statement,
   so a month's backfill would be counted twice and an `EXCHANGE TABLES` undone.
   On one connection, the run stops at the break instead, and a restart of
-  ClickHouse, which breaks it, stops a run that would have outlived it. Only
-  the release of the lock, and a stopped rebuild's drop of its copy (section
-  6), go through the pool, since a broken connection can send neither, and
-  each reads the lock and drops on one new connection: through the pool
-  itself, a drop of the lock whose reply was lost would be sent again,
-  dropping a lock another run had taken since. A run that fails only at that
-  release says it finished. Each month's INSERT runs under a deadline of its
-  own, an hour unless `--max-execution-time` says otherwise: clickhouse-go
-  bounds a statement otherwise only by the connection's read timeout, 300
-  seconds by default, which it sets once as the statement starts and never
-  renews, so a longer month would break the connection on every run.
+  ClickHouse, which breaks it, stops a run that would have outlived it. That
+  takes ClickHouse's native protocol: over HTTP each statement is a request of
+  its own, and a restart between two stops nothing. So a run refuses with
+  `ErrNotNative`, before it takes the lock, unless `system.processes` says its
+  query came over the native protocol. To a user who may not read that table,
+  the run's `log_comment` tells instead: the run sets it first, which names the
+  run in `system.query_log`, and over HTTP the next statement doesn't see it.
+  The run discards its connection at its end, so the pool never hands that
+  setting on. Only the release of the lock, and a stopped rebuild's drop of
+  its copy (section 6), go through the pool, since a broken connection can
+  send neither, and each reads the lock and drops on one new connection:
+  through the pool itself, a drop of the lock whose reply was lost would be
+  sent again, dropping a lock another run had taken since. A run that fails
+  only at that release says it finished. Each month's INSERT runs under a
+  deadline of its own, an hour unless `--max-execution-time` says otherwise:
+  clickhouse-go bounds a statement otherwise only by the connection's read
+  timeout, 300 seconds by default, which it sets once as the statement starts
+  and never renews, so a longer month would break the connection on every run.
 
 ## 4. Size
 
@@ -517,9 +526,18 @@ query changed. A run killed after step 6 leaves the old table and its view
 taking writes beside the live one until a rerun drops them; the rerun then
 builds once more for nothing. MODIFY QUERY runs before EXCHANGE so that the
 step likeliest to fail, on its new grant, fails before readers see any change.
-A stopped run drops its lock on the way out, so the rerun can take it; a
-restart of ClickHouse leaves the lock empty, for the rerun to take over, and
-only a run killed outright leaves one that refuses the rerun (section 3).
+A stopped run drops its lock on the way out, so the rerun can take it, unless
+ClickHouse stays out of its reach for the 30 seconds its release tries; a
+restart of ClickHouse leaves the lock empty, for the rerun to take over. So
+only a run killed outright, or one cut off from a ClickHouse that kept running,
+leaves a lock that refuses the rerun (sections 3 and 9).
+
+A rerun that step 1 refuses never gets to step 2, so a copy that a run killed
+outright left stays, and its view keeps writing every insert into `events` into
+it. Step 1's room check counts that copy's bytes as freed, so a disk short even
+with them refuses the rerun this way. Once no run is going, drop them by hand,
+`DROP VIEW IF EXISTS <t>_next_mv`, then `DROP TABLE IF EXISTS <t>_next`, or
+rebuild with `--truncate`, which drops them first.
 
 The first build's marker is unchanged: section 3's build renames its view last,
 and a swap never renames `<t>_mv`, so the startup check's answer holds
@@ -653,7 +671,12 @@ MAX, where raw reads 0.
     of the clock, sends nothing more but the drops of a rebuild's copy and the
     lock's release, and a rerun builds what a fresh build would;
   - a release whose drop ran but whose reply was lost leaves the lock another
-    run took since.
+    run took since;
+  - a build, a rebuild and a drop over HTTP refuse before they take the lock,
+    leaving the rollup's view the one they found, also where the URL names a
+    session and where the user may not read `system.processes`; a build over a
+    native URL that sets `log_comment` goes on, and a run hands the pool no
+    connection carrying its `log_comment`.
 - **Pins.**
   - The view's per-value expression is the aggregations': a test compares the
     rendered SQL.
@@ -682,10 +705,15 @@ deploy's pre-sync job, run `pug clickhouse migrate` from the new release once
 beforehand, with no deadline.
 
 A migrate or rebuild that fails naming `<t>_build_lock` found a lock a build
-died holding, most likely through the loss of its node: a stop by signal drops
-it, and a restart of ClickHouse leaves it empty, which the next run takes over.
-The refusal says when that build started. Once no build is running, drop the
-lock and run it again.
+died holding, most likely through the loss of its node, or left when it
+couldn't reach ClickHouse for the 30 seconds its release tries, as its own
+error said: a stop by signal drops it, and a restart of ClickHouse leaves it
+empty, which the next run takes over. The refusal says when that build
+started. Once no build is running, drop the lock and run it again. A rebuild
+killed outright also leaves its copy, `<t>_next`, and the copy's view writing
+every insert into it. A rerun drops them at its step 2, but one that step 1
+refuses doesn't get that far: drop them by hand, view first, once no build is
+running (section 6).
 
 If bucketed Map storage has landed by then, the backfill reads whole maps from
 bucketed parts, which costs more than reading plain ones, so the build takes
