@@ -12,9 +12,9 @@ Recent ClickHouse can store a `Map` column in buckets. Each key is hashed to a
 bucket, and each bucket is stored as its own set of streams, so a read of one
 key reads only that key's bucket. This speeds every raw read of one key:
 filtered tiles, top K by user, property filters, the value typeahead and
-breakdowns on keys that have no column of their own. A numeric-property rollup,
-designed separately, would serve unfiltered numeric tiles without reading
-`events` at all; buckets speed up the reads it can't serve.
+breakdowns on keys that have no column of their own. The numeric rollup
+([numeric-rollup.md](numeric-rollup.md)) serves numeric tiles with no filter and
+no breakdown from a table of its own; buckets speed up the reads it can't serve.
 
 ## Goals
 
@@ -244,7 +244,8 @@ the query cache and the query condition cache off.
 
 A read of a whole map reads every bucket's streams: 102 for `custom_properties`
 in the bench against 10 plain, and 62 for `auto_properties`. Pug reads whole
-maps only to show events: the explorer and a person's activity feed.
+maps to show events, in the explorer and a person's activity feed, and to
+rebuild the numeric rollup.
 
 | Read of whole events | Plain | Buckets |
 |---|---|---|
@@ -266,6 +267,25 @@ Nothing reads whole maps in the background. Migration 016 fills the property
 keys from each inserted block, which is in memory and never a stored part, and
 017 dropped the refreshable view that scanned `events`. Every view over `events`
 fires on insert, so none reads a stored part.
+
+An operator's rebuild of the numeric rollup does read them: `pug clickhouse
+rebuild-rollup --rollup numeric` reads the whole `custom_properties` of every
+stored event. Migration 022 builds that table before 023 sets the buckets, so
+only a later rebuild meets bucketed parts. It writes the same rows from them, in
+about 1.7x the time and with 2 to 2.5x the memory. One month's insert, from one
+part, on 4 CPUs:
+
+| A month of | Plain | Buckets |
+|---|---|---|
+| 5.9M events of about 10 keys, 10 buckets | 1.8 s, 6.7 CPU-s | 2.9 s, 10.9 CPU-s |
+| Its peak memory with 16, 32 and 64 threads | 226 MiB, 419 MiB, 816 MiB | 440 MiB, 857 MiB, 1.59 GiB |
+| 2M events of about 40 keys, 32 buckets | 3.9 s, 13.3 CPU-s | 6.1 s, 21.8 CPU-s |
+| Its peak memory with 16, 32 and 64 threads | 480 MiB, 868 MiB, 1.15 GiB | 1.14 GiB, 2.12 GiB, 2.80 GiB |
+
+A map gets at most 32 buckets. The second month uses them all, and stays under
+the 4 GiB that a month's insert may use by default (`--max-memory-usage`). The
+memory was measured with `max_threads_min_free_memory_per_thread` off, so that
+every thread ran; by default ClickHouse starts fewer when memory is short.
 
 Merges and deletes, with each one's peak memory:
 
