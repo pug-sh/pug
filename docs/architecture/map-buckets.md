@@ -156,12 +156,14 @@ worker, the cron jobs, `pug seed` and the demo worker.
 
 The goose runner (`internal/app/migrate/clickhouse`) and `pug clickhouse
 rebuild-rollup` open ClickHouse through `database/sql`, so they run the check
-themselves. `pug migrate` checks before it applies anything, every time: once
-021 is applied nothing is pending, so a ClickHouse rolled back after it would
-otherwise meet no check. A rollback doesn't check, so 021's down stays a way
-back out. `pug migrate` only goes up; the rollback is
-`pug clickhouse migrate --direction down --num N`, which undoes the newest N
-migrations, and without `--num` undoes them all.
+themselves. The runner checks before it applies any ClickHouse migration,
+every time: once 021 is applied nothing is pending, so a ClickHouse rolled back
+after it would otherwise meet no check. `pug migrate` runs it last, after
+Postgres and NATS, so a refused run has already migrated those two. A rollback
+doesn't check, so 021's down stays a way back out. `pug migrate` only goes up;
+the rollback is `pug clickhouse migrate --direction down --num N`, which undoes
+the newest N migrations (`--num 1` undoes 021 while it is the newest), and
+without `--num` undoes them all.
 
 ### Version floor
 
@@ -339,10 +341,14 @@ line: the next v0.N.0 after the last release, never a patch on an existing line.
 - `:latest` moves with any release, so the release notes lead with the floor
   and the order: upgrade ClickHouse first, 26.8 LTS recommended, then upgrade
   pug as usual, `pug migrate` and then the new server and workers.
-- An install below the floor that upgrades pug anyway changes nothing: `pug
-  migrate` stops at the migration's check before it alters anything, and the new
-  server and workers exit at startup, each naming the version, its line's floor
-  and the fix. The previous release still runs against the same database.
+- An install below the floor that upgrades pug anyway is refused, with its
+  ClickHouse untouched: `pug migrate` refuses before it applies any ClickHouse
+  migration, and the new server and workers exit at startup, each naming the
+  version, its line's floor and the fix. By then `pug migrate` has already
+  migrated Postgres and NATS, which stay migrated, so the way forward is to
+  upgrade ClickHouse and run `pug migrate` again. Don't count on the previous
+  release running against them: that depends on the release's other
+  migrations.
 
 ## Runbook: converting existing months
 
@@ -384,8 +390,14 @@ convert whatever plain parts it still holds.
 
    ```sh
    clickhouse-client --receive_timeout 86400 --database <db> \
-     --query "OPTIMIZE TABLE events PARTITION <YYYYMM> FINAL"
+     --query "OPTIMIZE TABLE events PARTITION <YYYYMM> FINAL
+              SETTINGS optimize_skip_merged_partitions = 0"
    ```
+
+   `optimize_skip_merged_partitions` is off by default. A profile that turns it
+   on makes `FINAL` skip a month already merged into one part, without an
+   error, so the month stays plain; the clause turns it off for this query
+   only (checked on 26.5 and 26.8).
 
 4. Rerun step 2, whatever the client printed: every part of the month shows as
    bucketed.
@@ -402,14 +414,15 @@ To back out: `ALTER TABLE events RESET SETTING map_serialization_version,
 map_serialization_version_for_zero_level_parts, map_buckets_strategy,
 map_buckets_coefficient, map_buckets_min_avg_size`, or the migration's Down.
 Merges then write plain parts. A converted month stays bucketed, and readable,
-until an `OPTIMIZE TABLE events PARTITION <YYYYMM> FINAL` rewrites it plain.
+until step 3's `OPTIMIZE`, run after the reset, rewrites it plain.
 
 ### Dry run, before the first month
 
 Optional. It rewrites a copy of one month and compares it with the original,
 without touching `events`. `ATTACH PARTITION ... FROM` copies by hard links, so
 only the rewritten part takes disk, about the month's size. Run the `OPTIMIZE`
-with the `receive_timeout` of step 3:
+with the `receive_timeout` of step 3. Its `SETTINGS` clause matters here too: a
+skipped rewrite would compare two plain copies and return 1.
 
 ```sql
 CREATE DATABASE map_buckets_check;
@@ -421,7 +434,8 @@ CREATE TABLE map_buckets_check.bucketed AS events;
 ALTER TABLE map_buckets_check.plain ATTACH PARTITION <YYYYMM> FROM events;
 ALTER TABLE map_buckets_check.bucketed
     ATTACH PARTITION <YYYYMM> FROM map_buckets_check.plain;
-OPTIMIZE TABLE map_buckets_check.bucketed PARTITION <YYYYMM> FINAL;
+OPTIMIZE TABLE map_buckets_check.bucketed PARTITION <YYYYMM> FINAL
+    SETTINGS optimize_skip_merged_partitions = 0;
 
 SELECT
     (SELECT (count(), sum(sipHash64(toString(tuple(event_id, insert_time,
@@ -457,13 +471,13 @@ database before the next backup runs, or the backup carries the copy.
 - Where the refusals run, in CI:
   `TestIntegrationConnectionRefusesBelowTheFloor` raises the test server's
   line floor above it and checks that opening a connection refuses it, and
-  `TestIntegration_UpRefusesBeforeApplyingAnything` checks that `pug migrate`
-  refuses before applying anything, on an empty database and on one with
-  nothing pending, when its check refuses.
+  `TestIntegration_UpRefusesBeforeApplyingAnything` checks that the ClickHouse
+  migration runner refuses before applying anything, on an empty database and
+  on one with nothing pending, when its check refuses.
 - Both refusals against a real server below the floor (`TestOldServerRefused`):
-  it starts 26.5.1.882 and checks that opening a connection fails and that `pug
-  migrate` applies nothing. It starts a server of its own, so it runs only with
-  `-old-server`, which CI never passes.
+  it starts 26.5.1.882 and checks that opening a connection fails and that the
+  ClickHouse migration runner applies nothing. It starts a server of its own,
+  so it runs only with `-old-server`, which CI never passes.
 - The version check (`TestCheckVersion`): on each line, the build just below
   the floor fails and the floor passes (26.3.18.31 and 26.3.18.32, 26.5.7.63
   and 26.5.7.64, 26.6.3.61 and 26.6.3.62, 26.7.4.57 and 26.7.4.58); 26.4.5.143

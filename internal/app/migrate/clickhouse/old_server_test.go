@@ -23,10 +23,10 @@ var oldServer = flag.Bool("old-server", false, "run TestOldServerRefused: start 
 const oldClickHouseImage = "clickhouse/clickhouse-server@sha256:a4202d2f7a0c0ac98aca2bda670f5b7278722463c0bdd4c2de5241e8e1e898ed"
 
 // TestOldServerRefused checks both places pug refuses a ClickHouse below the
-// floor: opening a connection, which every process does at startup, and `pug
-// migrate`, which applies nothing, so the database stays without tables. It
-// starts a server of its own, so it runs only with -old-server, which CI
-// never passes:
+// floor: opening a connection, which every process does at startup, and the
+// ClickHouse migration runner, which applies nothing, so the database stays
+// without tables. It starts a server of its own, so it runs only with
+// -old-server, which CI never passes:
 //
 //	GOFLAGS=-trimpath=false go test ./internal/app/migrate/clickhouse -run TestOldServerRefused -old-server -count=1 -v
 func TestOldServerRefused(t *testing.T) {
