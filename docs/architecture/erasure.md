@@ -417,6 +417,21 @@ inserted after the cut, so they can't hold a request open.
 A person who keeps sending events comes back as a person in reads, and a repeat
 call erases them again, as today.
 
+### What erasure leaves
+
+Erasure deletes from the four tables that key rows by person. The two dashboard
+rollups, `dashboard_event_rollup_daily` and `dashboard_event_rollup_30m`, have
+no per-person key, and erasure leaves them alone. That is pseudonymisation, not
+anonymisation: their `uniq_state` is an `AggregateFunction(uniq, String)` over
+`distinct_id`, which keeps a stable token for each person, so a candidate id can
+be tested for membership by merging it in and comparing the cardinality. That
+takes direct ClickHouse access. No API returns raw state or runs arbitrary SQL,
+so this is defence in depth, not an exposed surface.
+
+`distinct_id_activity_states` is filled by a view on inserts into `events`, so a
+delete from `events` doesn't reach it. Erasure deletes from it as a table of its
+own.
+
 ### The mail
 
 When a pass completes requests, it mails the admins (`ORG_ROLE_ADMIN`) of each
