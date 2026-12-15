@@ -18,12 +18,15 @@ import (
 // zero-level part, and a stored part takes buckets when a merge rewrites it.
 // ClickHouse takes these settings per table, not per column, so both maps
 // move together.
+// checkVersion is the version check 021 runs; tests swap it.
+var checkVersion = chdep.CheckVersion
+
 func upEventsMapBuckets(ctx context.Context, db *sql.DB) error {
 	var version string
 	if err := db.QueryRowContext(ctx, "SELECT version()").Scan(&version); err != nil {
 		return fmt.Errorf("read the ClickHouse version: %w", err)
 	}
-	if err := chdep.CheckVersion(ctx, version); err != nil {
+	if err := checkVersion(ctx, version); err != nil {
 		return err
 	}
 	_, err := db.ExecContext(ctx, `ALTER TABLE events MODIFY SETTING

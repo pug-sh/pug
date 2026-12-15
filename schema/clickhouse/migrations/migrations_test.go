@@ -421,6 +421,25 @@ func TestIntegration_Migration021(t *testing.T) {
 
 	down(t)
 	insert(t, 20, time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
+	// A server the version check refuses gets no change to events, and 021
+	// stays pending.
+	t.Run("refused", func(t *testing.T) {
+		refusal := errors.New("refused for the test")
+		var checked string
+		migrations.SetCheckVersionForTest(t, func(_ context.Context, version string) error {
+			checked = version
+			return refusal
+		})
+		if _, err := provider.UpByOne(ctx); !errors.Is(err, refusal) {
+			t.Fatalf("UpByOne with the check refusing = %v, want the refusal", err)
+		}
+		if checked == "" {
+			t.Error("021 ran its check with an empty version")
+		}
+		if q := createQuery(t); strings.Contains(q, "map_serialization_version") {
+			t.Errorf("021 changed events though its check refused:\n%s", q)
+		}
+	})
 	res, err := provider.UpByOne(ctx)
 	if err != nil {
 		t.Fatalf("UpByOne: %v", err)
@@ -462,5 +481,16 @@ func TestIntegration_Migration021(t *testing.T) {
 	down(t)
 	if got := read(t); !slices.Equal(got, want) {
 		t.Errorf("events read after DownTo(20):\n got %q\nwant %q", got, want)
+	}
+	// After the down, a merge writes plain parts again.
+	if _, err := db.ExecContext(ctx, "OPTIMIZE TABLE events FINAL"); err != nil {
+		t.Fatalf("OPTIMIZE TABLE events FINAL after DownTo(20): %v", err)
+	}
+	if parts, custom, auto := bucketed(t); parts < 2 || custom != 0 || auto != 0 {
+		t.Errorf("after DownTo(20) and a merge, of %d active parts %d store custom_properties in buckets and %d auto_properties, want none of at least 2",
+			parts, custom, auto)
+	}
+	if got := read(t); !slices.Equal(got, want) {
+		t.Errorf("events read after DownTo(20) and a merge:\n got %q\nwant %q", got, want)
 	}
 }
