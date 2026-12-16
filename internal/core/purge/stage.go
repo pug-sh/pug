@@ -78,7 +78,8 @@ type Table struct {
 	Swapped bool
 	// A 30-minute rollup, which a database lacks until it runs the migration
 	// that creates it, and after a rollback past that migration: Check reads
-	// one that doesn't exist as empty, as it does a missing copy.
+	// one that doesn't exist as empty, as it does a missing copy, and one that
+	// goes while Check reads the tables as swapped.
 	optional bool
 }
 
@@ -257,8 +258,11 @@ func (s *Service) hasRows(ctx context.Context, t Table, f Filter) (bool, error) 
 	}
 	var n uint64
 	if err := s.ch.QueryRow(ctx, query, args...).Scan(&n); err != nil {
-		if ex, ok := errors.AsType[*clickhouse.Exception](err); ok && ex.Code == unknownTable && t.Copy {
-			// The rebuild dropped its copy since Check read the copies.
+		if ex, ok := errors.AsType[*clickhouse.Exception](err); ok && ex.Code == unknownTable && (t.Copy || t.optional) {
+			// The table went since Check read which tables exist: a rebuild
+			// dropped its copy, or a rollback a 30-minute rollup. Check's
+			// second read of them finds it gone, so the table reads as
+			// swapped. Every database has the other tables.
 			return false, nil
 		}
 		return false, s.failed(ctx, f.ProjectID, "check rows in "+t.Name, err)
