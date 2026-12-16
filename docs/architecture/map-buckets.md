@@ -165,7 +165,10 @@ takes the settings off. It rewrites no part, so it is no way back below the
 floor (see To back out, in the runbook). `pug migrate` only goes up; the
 rollback is `pug clickhouse migrate --direction down --num N`, which undoes the
 newest N migrations (`--num 1` undoes 023 while it is the newest), and without
-`--num` undoes them all.
+`--num` undoes them all. `pug seed` checks through `createConnection` before
+its reset. The reset drops Postgres, then runs the runner's down, which doesn't
+check, and its up, whose refusal would come after both stores were dropped and
+leave ClickHouse without its tables.
 
 Each check reads the version of the server that answers it. A process checks
 once, when it connects; the runner and `pug clickhouse rebuild-rollup` check
@@ -644,10 +647,12 @@ DROP DATABASE IF EXISTS map_buckets_check SYNC
   there.
 - Where the refusals run, in CI:
   `TestIntegrationConnectionRefusesBelowTheFloor` raises the test server's
-  line floor above it and checks that opening a connection refuses it, and
+  line floor above it and checks that opening a connection refuses it,
   `TestIntegration_UpRefusesBeforeApplyingAnything` checks that the ClickHouse
   migration runner refuses before applying anything, on an empty database and
-  on one with nothing pending, when its check refuses.
+  on one with nothing pending, when its check refuses, and
+  `TestRunChecksClickHouseBeforeTheReset` checks that `pug seed` opens
+  ClickHouse before its reset drops Postgres.
 - Both refusals against a real server below the floor (`TestOldServerRefused`):
   it starts 26.5.1.882 and checks that opening a connection fails and that the
   ClickHouse migration runner applies nothing. It starts a server of its own,
