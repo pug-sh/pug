@@ -33,40 +33,59 @@ func (c *recordingConn) Query(_ context.Context, query string, _ ...any) (driver
 // any CTE that reads it, repeats the GROUP BY over every distinct_id in the
 // project, on every page.
 func TestPersonReadsComputeAnonymousPeopleOnce(t *testing.T) {
-	want := map[string]int{
-		// Identified people's activity, and anonymous people.
-		"distinct_id_activity_states": 2,
-		// Identified people, the ids and the external ids that claim a
-		// distinct_id, and the identity union.
-		"profiles": 4,
-		// The ids that claim a distinct_id, and the identity union.
-		"profile_aliases": 2,
-	}
-	reads := map[string]func(*profiles.Service) error{
-		"List": func(s *profiles.Service) error {
-			_, err := s.List(context.Background(), profiles.ListParams{
-				ProjectID: "p_scans",
-				PageSize:  50,
-				Order:     profiles.ListOrder{Sort: profiles.ListSortLastSeen},
-			})
-			return err
+	for _, tc := range []struct {
+		name string
+		read func(*profiles.Service) error
+		want map[string]int
+	}{
+		{
+			name: "List",
+			read: func(s *profiles.Service) error {
+				_, err := s.List(context.Background(), profiles.ListParams{
+					ProjectID: "p_scans",
+					PageSize:  50,
+					Order:     profiles.ListOrder{Sort: profiles.ListSortLastSeen},
+				})
+				return err
+			},
+			want: map[string]int{
+				// Identified people's activity, and anonymous people.
+				"distinct_id_activity_states": 2,
+				// Identified people, the ids and the external ids that claim a
+				// distinct_id, and the identity union.
+				"profiles": 4,
+				// The ids that claim a distinct_id, and the identity union.
+				"profile_aliases": 2,
+			},
 		},
-		"GetByID": func(s *profiles.Service) error {
-			_, err := s.GetByID(context.Background(), "p_scans", "anon-1", false)
-			return err
+		{
+			name: "GetByID",
+			read: func(s *profiles.Service) error {
+				_, err := s.GetByID(context.Background(), "p_scans", "anon-1", false)
+				return err
+			},
+			// One person's activity: their own ids, or the id asked for.
+			want: map[string]int{"distinct_id_activity_states": 1},
 		},
-	}
-	for name, read := range reads {
-		t.Run(name, func(t *testing.T) {
+		{
+			name: "GetByExternalID",
+			read: func(s *profiles.Service) error {
+				_, err := s.GetByExternalID(context.Background(), "p_scans", "ext-1", false)
+				return err
+			},
+			want: map[string]int{"distinct_id_activity_states": 1},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			conn := &recordingConn{}
-			if err := read(profiles.NewService(nil, conn)); !errors.Is(err, errRecorded) {
+			if err := tc.read(profiles.NewService(nil, conn)); !errors.Is(err, errRecorded) {
 				t.Fatalf("err = %v, want the recorded query's error", err)
 			}
 			if len(conn.queries) != 1 {
 				t.Fatalf("sent %d queries, want 1", len(conn.queries))
 			}
 			got := tableScans(t, conn.queries[0])
-			for table, n := range want {
+			for table, n := range tc.want {
 				if got[table] != n {
 					t.Errorf("scans %s %d times, want %d", table, got[table], n)
 				}

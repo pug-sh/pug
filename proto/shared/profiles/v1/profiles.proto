@@ -16,9 +16,12 @@ option features.(pb.cpp).enum_name_uses_string_view = false;
 option go_package = "github.com/pug-sh/pug/internal/gen/proto/shared/profiles/v1;profilesv1";
 
 service ProfilesService {
-  // Get returns a single user profile by its pug profile id, including identity
-  // properties and an activity summary. A claimed anonymous id is redirected to
-  // its canonical profile.
+  // Get returns a single user profile, including identity properties and an
+  // activity summary. The id can be a pug profile id, the external_id your
+  // application assigned, or an anonymous id. An anonymous id that was later
+  // linked to a user returns that user's profile. If an id matches more than
+  // one profile, the pug profile id is used first, then the linked anonymous
+  // id, then the external_id.
   // Traffic tagged as a bot at ingest is excluded from the activity summary
   // unless include_bots is true.
   rpc Get(GetRequest) returns (GetResponse) {}
