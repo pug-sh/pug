@@ -539,7 +539,10 @@ emptying the table, and a server checks for the MV only at start. So:
 The down step of migration 019, or of 022 for the numeric rollup, drops the MV
 and empties the table as well: before it, turn `PUG_ROLLUP_30M_ENABLED` off on
 every server, or restart every server once it ran, since a server keeps the
-routing it chose at start.
+routing it chose at start. Either down step also refuses, before it changes
+anything, a ClickHouse user whose profile doesn't allow `max_table_size_to_drop`
+at 0, however small the table ([numeric-rollup.md](numeric-rollup.md), section
+3): check the user the migration runs as beforehand.
 
 A self-hosted server builds the rollup at its next `pug migrate` and keeps its
 current routing until its operator turns the setting on. Turning the setting on

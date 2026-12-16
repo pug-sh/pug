@@ -999,7 +999,11 @@ database, grant it `ALTER VIEW MODIFY QUERY` (section 6).
 Before the down step of migration 022, or of 019 for the 30-minute event
 rollup, turn `PUG_ROLLUP_30M_ENABLED` off on every server, or restart every
 server once it ran: a server keeps the routing it chose at start, and would go
-on reading a rollup the down step emptied.
+on reading a rollup the down step emptied. The down steps of 022 and 019 also
+refuse, before they change anything, a ClickHouse user whose profile doesn't
+allow `max_table_size_to_drop` at 0, however small the table, and those of 021
+and 018 fail at their first table's drop (section 3): check the user the
+migrations run as beforehand, or run them as one whose profile allows 0.
 
 As for migration 019: where `pug migrate` runs under a deadline, such as a
 deploy's pre-sync job, run `pug clickhouse migrate` from the new release once
