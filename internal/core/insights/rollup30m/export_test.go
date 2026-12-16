@@ -63,17 +63,19 @@ func SetGrant(t testing.TB, held bool) {
 // Profile is what a run reads from its ClickHouse user's profile: a cap on
 // max_execution_time, at TimeCap where Capped, a minimum, at TimeMin where
 // Floored, whether the user can't change max_execution_time, at TimeFixedAt,
-// the value of each other setting the run sends that the user can't change,
-// and the limits on each the user can change within them.
+// the values of max_execution_time it refuses, the value of each other
+// setting the run sends that the user can't change, and the limits on each the
+// user can change within them.
 type Profile struct {
-	Capped      bool
-	TimeCap     time.Duration
-	Floored     bool
-	TimeMin     time.Duration
-	TimeFixed   bool
-	TimeFixedAt time.Duration
-	Fixed       map[string]string
-	Bounds      map[string]Bound
+	Capped         bool
+	TimeCap        time.Duration
+	Floored        bool
+	TimeMin        time.Duration
+	TimeFixed      bool
+	TimeFixedAt    time.Duration
+	TimeDisallowed []time.Duration
+	Fixed          map[string]string
+	Bounds         map[string]Bound
 }
 
 // Bound is what a profile says of a setting the user can change within limits:
@@ -109,7 +111,7 @@ func SetProfile(t testing.TB, p Profile) {
 	readProfile = func(context.Context, querier) (profile, error) {
 		return profile{
 			capped: p.Capped, timeCap: p.TimeCap, floored: p.Floored, timeMin: p.TimeMin,
-			timeFixed: p.TimeFixed, timeFixedAt: p.TimeFixedAt, limits: limits,
+			timeFixed: p.TimeFixed, timeFixedAt: p.TimeFixedAt, timeDisallowed: p.TimeDisallowed, limits: limits,
 		}, nil
 	}
 	t.Cleanup(func() { readProfile = old })
@@ -120,7 +122,7 @@ func ReadProfile(ctx context.Context, db querier) (Profile, error) {
 	p, err := userProfile(ctx, db)
 	out := Profile{
 		Capped: p.capped, TimeCap: p.timeCap, Floored: p.floored, TimeMin: p.timeMin,
-		TimeFixed: p.timeFixed, TimeFixedAt: p.timeFixedAt,
+		TimeFixed: p.timeFixed, TimeFixedAt: p.timeFixedAt, TimeDisallowed: p.timeDisallowed,
 	}
 	for name, l := range p.limits {
 		if l.fixed {

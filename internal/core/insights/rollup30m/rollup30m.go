@@ -670,6 +670,9 @@ type profile struct {
 	// the profile sets to timeFixedAt.
 	timeFixed   bool
 	timeFixedAt time.Duration
+	// timeDisallowed holds the values of max_execution_time the profile
+	// refuses.
+	timeDisallowed []time.Duration
 	// limits maps each other setting of profileSettings that the profile
 	// limits to what it says of it.
 	limits map[string]limit
@@ -871,7 +874,7 @@ func (r *Rollup) memoryFix(p profile, maxMemory uint64, truncate bool, fix strin
 
 // userProfile reads the user's profile from system.settings, which every user
 // can read. max_execution_time takes fractions of a second, so its cap, its
-// minimum and a value the user can't change do.
+// minimum, a value the user can't change and the values it refuses do.
 func userProfile(ctx context.Context, db querier) (profile, error) {
 	rows, err := db.QueryContext(ctx, "SELECT name, value, min, max, disallowed_values, readonly FROM system.settings WHERE name IN ('"+
 		strings.Join(profileSettings, "', '")+"')")
@@ -902,6 +905,13 @@ func userProfile(ctx context.Context, db querier) (profile, error) {
 			}
 			if p.capped, p.timeCap, err = seconds(capValue, "cap"); err != nil {
 				return profile{}, err
+			}
+			for _, v := range disallowed {
+				_, d, err := seconds(sql.NullString{String: v, Valid: true}, "refused value")
+				if err != nil {
+					return profile{}, err
+				}
+				p.timeDisallowed = append(p.timeDisallowed, d)
 			}
 		default:
 			l := limit{value: value, fixed: readonly != 0, min: minValue.String, max: capValue.String}
@@ -999,6 +1009,8 @@ const capSlack = 6 * time.Second
 // refused, and a month runs under the deadline that sends the profile's value
 // (fixedDeadline), or, where none does, under no deadline of its own: the
 // profile's max_execution_time and CLICKHOUSE_URL's read_timeout bound it.
+// Under one that refuses the max_execution_time a deadline sends, that
+// deadline is refused (refuseTime).
 func (r *Rollup) monthTime(ctx context.Context, asked time.Duration, p profile) (time.Duration, error) {
 	if p.timeFixed {
 		if asked != 0 {
@@ -1029,13 +1041,13 @@ func (r *Rollup) monthTime(ctx context.Context, asked time.Duration, p profile) 
 	case asked == 0 && DefaultMaxExecutionTime > limit:
 		slog.InfoContext(ctx, "the ClickHouse user's profile caps max_execution_time, so each month of "+r.label+" runs under a shorter time limit than the default",
 			slog.Duration("cap", p.timeCap), slog.Duration("limit", limit))
-		return limit, nil
+		return r.refuseTime(limit, p)
 	case asked == 0 && p.floored && DefaultMaxExecutionTime < p.timeMin:
 		slog.InfoContext(ctx, "the ClickHouse user's profile sets a minimum on max_execution_time, so each month of "+r.label+" runs under a longer time limit than the default",
 			slog.Duration("minimum", p.timeMin))
-		return p.timeMin, nil
+		return r.refuseTime(p.timeMin, p)
 	case asked == 0:
-		return DefaultMaxExecutionTime, nil
+		return r.refuseTime(DefaultMaxExecutionTime, p)
 	case asked > limit:
 		return 0, fmt.Errorf("%s: --max-execution-time %s is more than the ClickHouse user's profile allows: it caps max_execution_time at %s, and clickhouse-go sends a deadline plus 5 seconds, so give at most %s",
 			r.label, asked, p.timeCap, limit)
@@ -1043,7 +1055,25 @@ func (r *Rollup) monthTime(ctx context.Context, asked time.Duration, p profile) 
 		return 0, fmt.Errorf("%s: --max-execution-time %s is less than the ClickHouse user's profile allows: it sets max_execution_time to at least %s, so give at least %s",
 			r.label, asked, p.timeMin, p.timeMin)
 	}
-	return asked, nil
+	return r.refuseTime(asked, p)
+}
+
+// refuseTime returns d, the deadline a month's INSERT runs under, unless p
+// refuses the max_execution_time it sends. clickhouse-go sends the seconds
+// left plus 5, truncated, and backfillMonth sends the INSERT within a second
+// of setting the deadline (fixedDeadline), so a deadline of whole seconds sends
+// it plus 4 seconds, and one with a fraction one of the two whole numbers of
+// seconds 4 to 5 seconds over it. A refused deadline is refused before the run
+// changes anything, rather than moved to one the profile takes.
+func (r *Rollup) refuseTime(d time.Duration, p profile) (time.Duration, error) {
+	lo, hi := (d+4*time.Second)/time.Second, (d+5*time.Second-1)/time.Second
+	for _, refused := range p.timeDisallowed {
+		if n := refused / time.Second; refused%time.Second == 0 && n >= lo && n <= hi {
+			return 0, fmt.Errorf("%s: the ClickHouse user's profile refuses %d for max_execution_time, which each month's INSERT sends under a deadline of %s, since clickhouse-go sends a deadline plus 5 seconds, truncated: take %d off the values it refuses, or give another --max-execution-time",
+				r.label, int64(n), d, int64(n))
+		}
+	}
+	return d, nil
 }
 
 // fill fills dst from events on a cutover: dst's view takes the rows stamped at

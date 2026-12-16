@@ -262,7 +262,9 @@ also runs on demand:
    user can't change it, the deadline is about 4 seconds under the profile's
    value, which it then sends, or, at 0, a fraction of a second or under 7
    seconds, a month runs with no deadline of its own, and `read_timeout` in
-   `CLICKHOUSE_URL` bounds it ([numeric-rollup.md](numeric-rollup.md), section
+   `CLICKHOUSE_URL` bounds it, and where it refuses the value a month would
+   send, the build is refused before it changes anything
+   ([numeric-rollup.md](numeric-rollup.md), section
    3). Each month sets every overflow mode to `throw`, as every read the build
    acts on does, so one stopped at a limit fails rather than inserting part of
    its rows. It reads `events` with the deletes still running on them applied

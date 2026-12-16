@@ -337,7 +337,12 @@ and an unfinished one is started over.
     under 7 seconds, a month runs under no deadline of its own, bounded by the
     profile's `max_execution_time` and by the connection's read timeout, 300
     seconds unless the URL sets `read_timeout`, as `?read_timeout=2h` does. A
-    month whose connection breaks then fails, naming `read_timeout`.
+    month whose connection breaks then fails, naming `read_timeout`;
+  - values of `max_execution_time` it refuses (a `disallowed` constraint): a
+    run whose months would send one, 4 seconds over their deadline, or either
+    whole second 4 to 5 seconds over one with a fraction, is refused, naming
+    it. It picks no other deadline, so the refusal names the value to take off
+    the list, or a `--max-execution-time` to give.
 
   Every read a run acts on, each month's INSERT included, sets all eleven
   overflow modes (`timeout_overflow_mode`, `group_by_overflow_mode` and the
@@ -907,7 +912,8 @@ was an erased person's reads that value as its MIN and MAX, where raw reads 0.
   - a profile that caps `max_execution_time` under the time asked for, or so low
     no month has time, that sets a minimum over the time asked for or over what
     its cap allows, that doesn't let the user change it while a time is asked
-    for, or that fixes an overflow mode to another than `throw`,
+    for, that refuses the value a month sends, or that fixes an overflow mode
+    to another than `throw`,
     `apply_mutations_on_fly` either way, `use_query_condition_cache` or
     `optimize_on_insert` on, `max_table_size_to_drop` at a limit, or
     `max_bytes_before_external_group_by` to another than half the memory cap, is

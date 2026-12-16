@@ -49,6 +49,11 @@ func TestMonthTime(t *testing.T) {
 	bounded := func(lo, hi time.Duration) profile {
 		return profile{capped: true, timeCap: hi, floored: true, timeMin: lo}
 	}
+	// Values of max_execution_time the profile refuses.
+	refuses := func(p profile, ds ...time.Duration) profile {
+		p.timeDisallowed = ds
+		return p
+	}
 	for _, c := range []struct {
 		name  string
 		asked time.Duration
@@ -80,6 +85,12 @@ func TestMonthTime(t *testing.T) {
 		{"a minimum and a cap, asked under the minimum", 10 * time.Second, bounded(time.Minute, 10*time.Minute), 0, "at least 1m0s"},
 		{"a minimum over what the cap allows", 0, bounded(595*time.Second, 10*time.Minute), 0, "lower the minimum"},
 		{"fixed with a minimum, the default", 0, profile{timeFixed: true, floored: true, timeMin: time.Minute}, 0, ""},
+		{"the default's time, refused", 0, refuses(profile{}, 3604*time.Second), 0, "refuses 3604 for max_execution_time"},
+		{"the time asked for, refused", 90 * time.Minute, refuses(profile{}, 5404*time.Second), 0, "refuses 5404 for max_execution_time"},
+		{"what a cap leaves, refused", 0, refuses(capped(10*time.Minute), 598*time.Second), 0, "refuses 598 for max_execution_time"},
+		{"a cap's fraction, refused", 0, refuses(capped(600500*time.Millisecond), 599*time.Second), 0, "refuses 599 for max_execution_time"},
+		{"times a month doesn't send, refused", 0, refuses(profile{}, 3600*time.Second, 3605*time.Second, 3604500*time.Millisecond), DefaultMaxExecutionTime, ""},
+		{"fixed, its value refused", 0, refuses(fixedAt(10*time.Minute), 10*time.Minute), 10*time.Minute - 4*time.Second - time.Millisecond, ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			got, err := Numeric.monthTime(t.Context(), c.asked, c.p)

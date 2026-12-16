@@ -40,6 +40,7 @@ const chTestProfile = `<clickhouse><profiles>` +
 	`<default><async_insert>0</async_insert></default>` +
 	`<bounded><apply_mutations_on_fly>1</apply_mutations_on_fly><group_by_overflow_mode>any</group_by_overflow_mode><constraints>` +
 	`<apply_mutations_on_fly><min>1</min></apply_mutations_on_fly>` +
+	`<max_execution_time><disallowed>3604</disallowed></max_execution_time>` +
 	`<max_memory_usage><min>1000</min><max>3G</max></max_memory_usage>` +
 	`<read_overflow_mode><max>break</max></read_overflow_mode>` +
 	`<group_by_overflow_mode><disallowed>throw</disallowed></group_by_overflow_mode>` +
@@ -50,7 +51,8 @@ const chTestProfile = `<clickhouse><profiles>` +
 
 // BoundedUser is a user of the test server, with the default user's password,
 // whose profile limits settings a 30-minute rollup's run sends (rollup30m): a
-// minimum, a maximum, both, a value refused and a value fixed.
+// minimum, a maximum, both, a value refused and a value fixed, and refuses the
+// max_execution_time a month sends under the default hour.
 const BoundedUser = "bounded"
 
 // chPassword is the password of the test server's users.

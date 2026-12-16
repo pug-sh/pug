@@ -60,7 +60,8 @@ func TestIntegration_ProfileReadsTheUsersSettings(t *testing.T) {
 		t.Fatalf("ReadProfile as %s: %v", testutil.BoundedUser, err)
 	}
 	want := rollup30m.Profile{
-		Fixed: map[string]string{"use_query_condition_cache": "1"},
+		TimeDisallowed: []time.Duration{3604 * time.Second},
+		Fixed:          map[string]string{"use_query_condition_cache": "1"},
 		Bounds: map[string]rollup30m.Bound{
 			"apply_mutations_on_fly": {Value: "1", Min: "1"},
 			"max_memory_usage":       {Value: "0", Min: "1000", Max: "3000000000"},
@@ -151,7 +152,8 @@ func TestIntegration_ARunRefusesItsUsersLimits(t *testing.T) {
 // read profiles that would refuse their statements: one capping
 // max_execution_time under the time asked for, or so low that no month has
 // time, one whose minimum is over the time asked for, or over what its cap
-// allows, one that doesn't let the user set the time asked for, ones that fix an
+// allows, one that doesn't let the user set the time asked for, one that
+// refuses the max_execution_time a month sends, ones that fix an
 // overflow mode to another than throw, under which a read that reached a limit
 // would return part of its answer and succeed, ones that fix
 // apply_mutations_on_fly either way, one that fixes the query condition cache
@@ -189,6 +191,7 @@ func TestIntegration_ARunRefusesWhatItsProfileForbids(t *testing.T) {
 				{"a time under the minimum", rollup30m.Profile{Capped: true, TimeCap: 10 * time.Minute, Floored: true, TimeMin: time.Minute}, 10 * time.Second, "at least 1m0s"},
 				{"a minimum over what the cap allows", rollup30m.Profile{Capped: true, TimeCap: 10 * time.Minute, Floored: true, TimeMin: 595 * time.Second}, 0, "lower the minimum"},
 				{"a time the user can't set", rollup30m.Profile{TimeFixed: true}, time.Hour, "drop the flag"},
+				{"a time the profile refuses", rollup30m.Profile{TimeDisallowed: []time.Duration{3604 * time.Second}}, 0, "refuses 3604 for max_execution_time"},
 				{"break, fixed", rollup30m.Profile{Fixed: map[string]string{"timeout_overflow_mode": "break"}}, 0, "timeout_overflow_mode"},
 				{"any, fixed on a GROUP BY", rollup30m.Profile{Fixed: map[string]string{"group_by_overflow_mode": "any"}}, 0, "group_by_overflow_mode"},
 				{"deletes on the fly, fixed off", rollup30m.Profile{Fixed: map[string]string{"apply_mutations_on_fly": "0"}}, 0, "apply_mutations_on_fly"},
