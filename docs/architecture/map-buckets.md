@@ -557,8 +557,9 @@ passes resume. If the sitting runs past an hour, a server that starts during
 it can log that erasure requests have been pending for over an hour: one made
 since the hold began is waiting, which is expected. Keep the run to one
 sitting. A backup taken while the copy exists keeps it for as long as the
-backup lives. After a run that stopped part way, at an error or an
-interruption, run this, then step 4's check, before resuming the passes:
+backup lives, and a restore from that backup can bring the copy back. After a
+run that stopped part way, at an error or an interruption, or after such a
+restore, run this, then step 4's check, before the passes run again:
 
 ```sql
 DROP DATABASE IF EXISTS map_buckets_check SYNC;
