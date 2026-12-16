@@ -1015,9 +1015,10 @@ every insert into it. A rerun drops them at its step 2, but one that step 1
 refuses doesn't get that far: drop them by hand, view first, once no build is
 running (section 6). Until then, a project deletion whose rows the copy holds
 waits on it, and the purge job's alarm names the copy a day on
-([project-deletion.md](project-deletion.md)). A table named
-`<t>_build_lock_<id>` is one a run created to rename into the lock and never
-did, killed in between: it blocks nothing, and can be dropped.
+([project-deletion.md](project-deletion.md)). Retention deletes from the live
+table alone, so the copy also keeps rows past retention until it is dropped. A
+table named `<t>_build_lock_<id>` is one a run created to rename into the lock
+and never did, killed in between: it blocks nothing, and can be dropped.
 
 A month that fails naming `read_timeout` ran on a ClickHouse user whose profile
 fixes `max_execution_time` at 0, no limit, or at a fraction of a second, which
