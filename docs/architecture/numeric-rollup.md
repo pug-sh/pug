@@ -310,7 +310,10 @@ and an unfinished one is started over.
   seems: the INSERT spills its GROUP BY to disk at half the cap, and writes its
   parts with `optimize_on_insert` off, since the merge on insert would copy
   each block and every read sums across parts anyway, so a month whose keys
-  outgrow the cap still finishes, only slower.
+  outgrow the cap still finishes, only slower. The spill point counts the
+  whole query's memory, not only the GROUP BY's, so a month whose read alone
+  passes half the cap spills too, and takes longer for the same rows; a larger
+  `--max-memory-usage` raises the point.
 - **The user's profile.** clickhouse-go sends a month's deadline on as
   `max_execution_time`, 5 seconds later, and the ClickHouse user's profile can
   refuse that. So before it changes anything, a run reads from `system.settings`
