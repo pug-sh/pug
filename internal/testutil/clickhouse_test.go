@@ -60,7 +60,7 @@ func TestTableSettings(t *testing.T) {
 }
 
 // TestReplayedEventsTableHasMapBuckets checks that a test database's events
-// table carries the settings migration 021 sets, so every test's merges write
+// table carries the settings migration 023 sets, so every test's merges write
 // its maps in buckets, as a migrated database's do.
 func TestReplayedEventsTableHasMapBuckets(t *testing.T) {
 	if testing.Short() {

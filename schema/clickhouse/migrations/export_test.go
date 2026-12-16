@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// SetCheckVersionForTest makes migration 021 use check in place of the version
+// SetCheckVersionForTest makes migration 023 use check in place of the version
 // check until the test ends.
 func SetCheckVersionForTest(t *testing.T, check func(context.Context, string) error) {
 	t.Helper()

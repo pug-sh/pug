@@ -325,7 +325,7 @@ func createConnection(ctx context.Context, cfg *Config) (*Conn, error) {
 	// database/sql and run CheckVersion themselves, opens ClickHouse here, so
 	// each refuses a server below pug's floor before it touches a table. Such
 	// a server either lacks bucketed maps, and can't attach events once
-	// migration 021 has set them, or has them without the fixes that keep a
+	// migration 023 has set them, or has them without the fixes that keep a
 	// map's keys in the order written.
 	var version string
 	if err := conn.QueryRow(ctx, "SELECT version()").Scan(&version); err != nil {

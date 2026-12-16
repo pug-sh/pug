@@ -8,7 +8,7 @@ import (
 	chdep "github.com/pug-sh/pug/internal/deps/clickhouse"
 )
 
-// checkVersion is the version check 021 runs; tests swap it.
+// checkVersion is the version check 023 runs; tests swap it.
 var checkVersion = chdep.CheckVersion
 
 // upEventsMapBuckets has events store its two property maps in buckets, so a

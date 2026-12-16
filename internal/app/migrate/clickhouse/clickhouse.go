@@ -27,9 +27,9 @@ func Up(ctx context.Context, num int) error {
 	defer func() { _ = db.Close() }()
 
 	// Refuse a server below the floor before applying anything, every time:
-	// once 021 is applied nothing is pending, so a ClickHouse rolled back
+	// once 023 is applied nothing is pending, so a ClickHouse rolled back
 	// after it would otherwise meet no check at all. Down runs no check, so
-	// 021's down stays a way back out.
+	// 023's down stays a way back out.
 	var version string
 	if err := db.QueryRowContext(ctx, "SELECT version()").Scan(&version); err != nil {
 		return fmt.Errorf("read the ClickHouse version: %w", err)
@@ -126,7 +126,7 @@ func setup(ctx context.Context) (*sql.DB, *goose.Provider, error) {
 
 	// database/sql, as goose takes it, so this connection skips
 	// createConnection's version check. Up runs the same check itself, and so
-	// does migration 021, for runners other than Up.
+	// does migration 023, for runners other than Up.
 	db, err := sql.Open("clickhouse", cfg.URL)
 	if err != nil {
 		return nil, nil, err

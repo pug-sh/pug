@@ -23,7 +23,7 @@ import (
 )
 
 // TestIntegrationBucketedMaps reads events the ways pug does, merges January's
-// parts so that migration 021's settings write their property maps in buckets,
+// parts so that migration 023's settings write their property maps in buckets,
 // and reads again. An insight, an explorer page, an activity feed and the maps
 // themselves, keys in order, must come back unchanged. An erasure's delete then
 // rewrites the merged part and must remove one person's rows and nothing else.

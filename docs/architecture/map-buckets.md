@@ -106,7 +106,7 @@ earlier bench, so `linear` it is.
 
 ### The migration
 
-A Go migration, 021 (`schema/clickhouse/migrations/021_events_map_buckets.go`),
+A Go migration, 023 (`schema/clickhouse/migrations/023_events_map_buckets.go`),
 registered in `migrations.Go()`:
 
 1. Read `SELECT version()`, take its first four dot-separated numbers and
@@ -128,11 +128,11 @@ From the migration on, every merge writes buckets. A month still taking inserts
 converts as its parts merge. A month whose parts no longer merge stays plain
 until the runbook rewrites it.
 
-021 was main's next free number when this was pushed. If another ClickHouse
+023 follows the numeric rollup's two, 021 and 022. If another ClickHouse
 migration merges first, this one takes the next free number: its file name, its
-`Go()` entry, `TestIntegration_Migration021`'s versions, the newest version
-`TestIntegration_UpgradesADatabaseTheGlobalAPIMigrated` pins, and the version
-`TestOldServerRefused` stops at.
+`Go()` entry, `TestIntegration_Migration023`'s versions, the newest version
+`TestIntegration_UpgradesADatabaseTheGlobalAPIMigrated` pins, and every mention
+of the number.
 
 ### Startup check
 
@@ -157,12 +157,12 @@ worker, the cron jobs, `pug seed` and the demo worker.
 The goose runner (`internal/app/migrate/clickhouse`) and `pug clickhouse
 rebuild-rollup` open ClickHouse through `database/sql`, so they run the check
 themselves. The runner checks before it applies any ClickHouse migration,
-every time: once 021 is applied nothing is pending, so a ClickHouse rolled back
+every time: once 023 is applied nothing is pending, so a ClickHouse rolled back
 after it would otherwise meet no check. `pug migrate` runs it last, after
 Postgres and NATS, so a refused run has already migrated those two. A rollback
-doesn't check, so 021's down stays a way back out. `pug migrate` only goes up;
+doesn't check, so 023's down stays a way back out. `pug migrate` only goes up;
 the rollback is `pug clickhouse migrate --direction down --num N`, which undoes
-the newest N migrations (`--num 1` undoes 021 while it is the newest), and
+the newest N migrations (`--num 1` undoes 023 while it is the newest), and
 without `--num` undoes them all.
 
 ### Version floor
@@ -456,7 +456,7 @@ database before the next backup runs, or the backup carries the copy.
 
 ## Tests
 
-- The migration (`TestIntegration_Migration021`): Down to the migration before
+- The migration (`TestIntegration_Migration023`): Down to the migration before
   it removes the settings and Up adds them; with its version check refusing,
   Up changes nothing; parts written before it stay plain and readable; after
   `OPTIMIZE FINAL` every part is bucketed and its rows equal the plain rows,
@@ -495,7 +495,7 @@ database before the next backup runs, or the backup carries the copy.
 ## Decided in the build
 
 - The version check is `CheckVersion` in `internal/deps/clickhouse/version.go`,
-  which `createConnection`, the migration runner's `Up`, migration 021 and
+  which `createConnection`, the migration runner's `Up`, migration 023 and
   rebuild-rollup call. Its error reads, for example, "ClickHouse 26.5.1.882 is
   too old for this release of pug: on the 26.5 line it needs 26.5.7.64 or
   later. Upgrade ClickHouse, 26.8 LTS recommended, then run pug again". A

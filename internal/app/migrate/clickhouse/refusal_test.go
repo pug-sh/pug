@@ -15,7 +15,7 @@ import (
 
 // TestIntegration_UpRefusesBeforeApplyingAnything pins where pug migrate checks
 // the server's version: before it applies anything, on a database already at
-// the newest migration as on an empty one. A ClickHouse rolled back after 021
+// the newest migration as on an empty one. A ClickHouse rolled back after 023
 // has no migration pending, so a check inside a migration would never run.
 // Going down checks nothing: on a server the check refuses, it is the way back.
 // The version check itself is swapped for a refusal here; TestCheckVersion and
