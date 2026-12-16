@@ -410,6 +410,22 @@ All in `internal/core/insights`:
   `uniq_state` holds hashed distinct ids inside an aggregate state, and there is
   no row to delete for one person. [`erasure.md`](erasure.md) names the new
   table.
+- **During a rebuild.** A rebuild swaps a copy in as the numeric rollup's does,
+  through the same code, and applies the deletes purge and retention make while
+  it runs the same way, leaving the same cases to their next pass
+  ([numeric-rollup.md](numeric-rollup.md), section 7, "During a rebuild").
+
+  An INSERT into `events` that runs while the swap's exchange does can write its
+  rows twice, or not at all. ClickHouse resolves each view's target by name
+  while it builds the INSERT, one view after another, and the exchange waits
+  for no INSERT: one that resolves the live view's target before the exchange
+  and the copy's view's after writes both into one table. Measured on 26.5 and
+  26.8 with seven views on one table, as `events` has during a rebuild, the
+  window is 45 to 250 microseconds of each INSERT, or of each async insert's
+  flush, so at one INSERT a second a rebuild meets it about once in 4,000 to
+  22,000 runs. The batch's rows then stay doubled or missing in their buckets
+  until the next rebuild; a double leaves unique users as they were, since
+  `uniq_state` takes an id once however often it is merged.
 
 ## 7. Tests
 
