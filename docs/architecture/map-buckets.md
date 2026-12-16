@@ -498,24 +498,31 @@ only the rewritten part takes disk, about the month's size. Run the `OPTIMIZE`
 with the `receive_timeout` of step 3 above. Its `SETTINGS` clause matters here
 too: a skipped rewrite would compare two plain copies and return 1.
 
-The copy holds the month's events where erasure and project deletion don't
-reach: a request that completed while it existed would leave its rows in
-`map_buckets_check`, though pug reported it done. Only the passes of
-`pug cron erasure` and `pug cron purge` complete one, so hold both for the
-whole sitting:
+The copy holds the month's events where erasure, project deletion and
+retention don't reach. A request that completed while it existed would leave
+its rows in `map_buckets_check`, though pug reported it done, and a retention
+pass would leave the rows it deleted from `events`. Only the passes of
+`pug cron erasure` and `pug cron purge` complete a request, and only those of
+`pug cron retention` delete rows past an org's retention, so hold all three
+for the whole sitting:
 
-1. Suspend both CronJobs, or whatever else schedules the two passes.
+1. Suspend the three CronJobs, or whatever else schedules the passes.
    Suspending stops new runs only, so wait until a pass already running has
-   ended. Each stops at its 3-minute timeout at the latest.
+   ended: an erasure or purge pass stops at its 3-minute timeout at the
+   latest, a retention pass at its 30-minute one.
 2. Check with this Postgres query that no request or deletion is open: it
    returns 0. The held passes won't complete one that is, so if it doesn't,
-   resume both and start again once they have.
+   resume the three and start again once they have.
 
    ```sql
    SELECT (SELECT count(*) FROM compliance_requests
            WHERE kind = 'erase' AND status IN ('pending', 'processing'))
         + (SELECT count(*) FROM project_deletions WHERE status <> 'done');
    ```
+
+   Then wait until step 1's query in the runbook above returns 0. The copy
+   keeps the rows that a delete still running on `events` goes on to remove
+   (checked on 26.8), and the Postgres query doesn't see retention's deletes.
 
 3. In ClickHouse, copy the month, rewrite the copy, check it, compare, and drop
    the database with `SYNC`, which waits until its data is deleted.
@@ -573,16 +580,16 @@ whole sitting:
            WHERE database = 'map_buckets_check');
    ```
 
-5. Resume both CronJobs.
+5. Resume the three CronJobs.
 
-The hold delays requests and deletions made during the sitting until the
-passes resume. If the sitting runs past an hour, a server that starts during
-it can log that erasure requests have been pending for over an hour: one made
-since the hold began is waiting, which is expected. Keep the run to one
-sitting. A backup taken while the copy exists keeps it for as long as the
-backup lives, and a restore from that backup can bring the copy back. After a
-run that stopped part way, at an error or an interruption, or after such a
-restore, run this, then step 4's check, before the passes run again:
+The hold delays requests and deletions made during the sitting, and retention's
+deletes, until the passes resume. If the sitting runs past an hour, a server
+that starts during it can log that erasure requests have been pending for over
+an hour: one made since the hold began is waiting, which is expected. Keep the
+run to one sitting. A backup taken while the copy exists keeps it for as long
+as the backup lives, and a restore from that backup can bring the copy back.
+After a run that stopped part way, at an error or an interruption, or after
+such a restore, run this, then step 4's check, before the passes run again:
 
 ```sql
 DROP DATABASE IF EXISTS map_buckets_check SYNC;
