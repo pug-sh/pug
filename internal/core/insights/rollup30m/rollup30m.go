@@ -775,7 +775,11 @@ func compareSetting(name, a, b string) int {
 // max_bytes_before_external_group_by, both of which --max-memory-usage sets,
 // the second to half the first: the flag at the value nearest maxMemory that
 // meets them, with --truncate where truncate is set, or else the profile's
-// change, which fix says.
+// change, which fix says. The caps that meet the limits run in stretches
+// that end at a minimum or a maximum, or next to a cap the profile refuses
+// or whose spill it refuses, so the nearest is maxMemory held inside the
+// minimums and maximums, or one next to such a cap. It tries those, nearest
+// first, and each setting's own value, which ClickHouse checks no limit on.
 func (r *Rollup) memoryFix(p profile, maxMemory uint64, truncate bool, fix string) string {
 	// A cap's spill is half of it, rounded down, so the caps whose spill is n
 	// are double(n) and double(n)+1, each kept inside a uint64.
@@ -794,6 +798,15 @@ func (r *Rollup) memoryFix(p profile, maxMemory uint64, truncate bool, fix strin
 		if n, err := strconv.ParseUint(l.max, 10, 64); err == nil {
 			hi = min(hi, n)
 		}
+		for _, v := range l.disallowed {
+			n, _ := strconv.ParseUint(v, 10, 64)
+			if n > 0 {
+				candidates = append(candidates, n-1)
+			}
+			if n < math.MaxUint64 {
+				candidates = append(candidates, n+1)
+			}
+		}
 	}
 	if l, ok := p.limits["max_bytes_before_external_group_by"]; ok {
 		at, _ := strconv.ParseUint(l.value, 10, 64)
@@ -807,10 +820,24 @@ func (r *Rollup) memoryFix(p profile, maxMemory uint64, truncate bool, fix strin
 		if n, err := strconv.ParseUint(l.max, 10, 64); err == nil {
 			hi = min(hi, double(n)+1)
 		}
+		// The highest cap whose spill is under a refused one, and the lowest
+		// whose spill is over it.
+		for _, v := range l.disallowed {
+			n, _ := strconv.ParseUint(v, 10, 64)
+			if n > 0 {
+				candidates = append(candidates, double(n-1)+1)
+			}
+			if n < math.MaxUint64 {
+				candidates = append(candidates, double(n+1))
+			}
+		}
 	}
 	if lo <= hi {
 		candidates = append([]uint64{min(max(maxMemory, lo), hi)}, candidates...)
 	}
+	// Nearest maxMemory first, a tie in the order above.
+	distance := func(c uint64) uint64 { return max(c, maxMemory) - min(c, maxMemory) }
+	slices.SortStableFunc(candidates, func(a, b uint64) int { return cmp.Compare(distance(a), distance(b)) })
 	for _, c := range candidates {
 		if c == 0 {
 			continue
