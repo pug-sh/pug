@@ -113,6 +113,8 @@ Ruled out:
   listing's `now()` is the clock `completed_at` came from, and a ClickHouse
   handle opened with `chdep.OpenDB`, as `rebuild-rollup` opens one. `Rebuild`
   refuses one that isn't on the native port.
+- Every run first drops what a rebuild left of its copy, whether a request
+  waits or not (section 3, **Left copies**).
 - `PUG_ROLLUP_30M_ENABLED` doesn't gate it. Both tables' views write on every
   install, setting on or off (numeric-rollup.md, section 9, and utc-rollup.md),
   so both tables hold erased values either way, and turning the setting on would
@@ -207,6 +209,26 @@ Checked in this order, with `errors.Is`:
   refusing, though, each run rebuilds the numeric rollup again before the
   refusal, repeating that rebuild's cost every day and exiting non-zero, until
   an operator clears the cause.
+- **Left copies.** A rebuild leaves its copy, or once it swapped, the old table
+  under the copy's name, where its own drop failed or ran without the lock, or
+  its process was killed. The old table keeps the values the rebuild cleared,
+  and a purge waits on a copy that holds a deleted project's rows
+  ([`project-deletion.md`](project-deletion.md)). So every run starts with
+  `DropLeftCopy` on each rollup, whatever waits:
+  - Where neither the copy nor its view is in `system.tables`, it changes
+    nothing.
+  - Otherwise it takes the rollup's lock and drops them as `Rebuild`'s step 2
+    does: the view first, since a view whose target is gone fails every insert
+    into `events`, then the table with `SYNC`, so its parts leave the disk at
+    once.
+  - While another build holds the lock it leaves them, since they may be that
+    build's, and the job logs the copy at WARN. A lock a killed run left shows
+    there every day.
+  - A drop that fails is logged and fails the run, every run until the copy is
+    gone.
+
+  Marking doesn't wait for it: `rollups_cleared_at` says the live tables lost
+  the request's values, and the old table goes at the next run.
 
 ## 4. Why a marked request's values are gone
 
@@ -222,7 +244,9 @@ Checked in this order, with `errors.Is`:
   request's erased rows. Late writes after its cut count, as everywhere else.
 - After the swap the live tables are the copies. Both rollups hold nothing of the
   listed requests' erased events. The old tables are dropped by `Rebuild`, or by
-  the next rebuild if that drop failed, and nothing reads them meanwhile.
+  the next run if that drop failed (section 3, **Left copies**), and nothing
+  reads them meanwhile. So `rollups_cleared_at` certifies the live tables, not
+  the old ones' disk.
 
 ## 5. Schema
 
@@ -255,7 +279,8 @@ Queries:
 
 ## 6. Cost
 
-Most runs read Postgres and exit. A run that rebuilds costs this:
+Most runs read Postgres, and `system.tables` for a copy a rebuild left, then
+exit. A run that rebuilds costs this:
 
 - **Per month of history,** each rollup's backfill reads that month's events
   once, one statement per month:
@@ -318,7 +343,8 @@ Most runs read Postgres and exit. A run that rebuilds costs this:
 - **A manual `rebuild-rollup`** clears values too, but marks nothing, so the job
   may rebuild again for requests it already covered.
 - **An old table whose drop failed** after the swap keeps erased values on disk,
-  read by nothing, until the next rebuild drops it.
+  read by nothing, until the next run drops it: a day, or longer while another
+  build holds the lock, or while the drop fails, which fails each run.
 
 ## 8. What it relies on in `Rebuild`
 
@@ -353,9 +379,10 @@ start and stop on top: the pass timeout plus 5 minutes leaves room for both.
 - Exit codes:
   - 0: nothing waiting; inside the interval; a lock held, the job's or a
     build's; or both rollups rebuilt and the requests marked. Each holds only
-    while no request is overdue.
-  - non-zero: a setup failure, a rebuild that failed or ended in `ErrSwapped`,
-    a marking that failed, or an overdue request at the end of the pass.
+    while no request is overdue and no left copy failed to drop.
+  - non-zero: a setup failure, a left copy that failed to drop, a rebuild that
+    failed or ended in `ErrSwapped`, a marking that failed, or an overdue
+    request at the end of the pass.
 
 ## 10. Tests
 
@@ -363,7 +390,13 @@ Integration tests on the Postgres and ClickHouse containers, with real
 `Rebuild` calls except where a case needs an outcome a seam stands in for
 (`ErrSwapped`, `ErrBuildRunning`, a failure):
 
-- Nothing waiting: no ClickHouse statement, exit 0.
+- Nothing waiting: no rebuild, exit 0.
+- A swap whose own cleanup ran without the lock leaves the old table, holding a
+  row the rebuild left out, and the copy's view: `DropLeftCopy` leaves both
+  while another run holds the lock, then drops them with `SYNC`, inserts go on,
+  and with nothing left it takes no lock. The job drops both rollups' copies
+  before any rebuild, whatever waits; a drop that fails fails the run while the
+  other rollup's copy still goes; `ErrBuildRunning` leaves the copy and exits 0.
 - One waiting request whose person set a property's MIN and MAX, a one-off
   pathname, and an id in `uniq_state`: after the run, both rollups have lost
   each of them, and the request is marked. For the id: merging it into the
@@ -431,6 +464,9 @@ The cron package's own checks cover `LockRollups` in `allLockKeys`.
 6. A request overdue by two days past the interval fails every run.
 7. `last` is the listing time of the last run that cleared anything, kept in
    `cron_state`, and compared with an hour's tolerance.
+8. Every completed erasure waits, events found or not (section 2).
+9. A copy a rebuild left goes at the next run, whatever waits, under the
+   rollup's lock (section 3).
 
 ## Left to the builder
 

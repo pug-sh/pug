@@ -69,7 +69,11 @@ func (o optsRecorder) Rebuild(_ context.Context, _ *sql.DB, opts rollup30m.Optio
 	return nil
 }
 
+func (o optsRecorder) DropLeftCopy(context.Context, *sql.DB) error { return nil }
+
 func (o optsRecorder) Table() string { return o.table }
+
+func (o optsRecorder) CopyTable() string { return o.table + "_next" }
 
 // An operator's caps reach each rebuild as given. Caps left unset reach it as 0,
 // so Rebuild picks its defaults, which the ClickHouse user's profile can move, as

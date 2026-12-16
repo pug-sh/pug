@@ -28,17 +28,19 @@ const markTimeout = 30 * time.Second
 // errOverdue fails a run while a listed request has waited past overdueAfter.
 var errOverdue = errors.New("erasure requests have waited past their bound for the rollups' rebuild")
 
-// rebuilder rebuilds one rollup by swapping a copy in. *rollup30m.Rollup is one;
-// tests stand in for it.
+// rebuilder rebuilds one rollup by swapping a copy in, and drops a copy a
+// rebuild left. *rollup30m.Rollup is one; tests stand in for it.
 type rebuilder interface {
 	Rebuild(ctx context.Context, db *sql.DB, opts rollup30m.Options) error
+	DropLeftCopy(ctx context.Context, db *sql.DB) error
 	Table() string
+	CopyTable() string
 }
 
-// pass is one run: it lists the completed erasures whose values may still be in
-// the 30-minute rollups, rebuilds every rollup when due, and marks the listed
-// requests once each rollup's live table is a copy built after the listing
-// (docs/architecture/rollup-erasure.md).
+// pass is one run: it drops the copies a rebuild left, lists the completed
+// erasures whose values may still be in the 30-minute rollups, rebuilds every
+// rollup when due, and marks the listed requests once each rollup's live table
+// is a copy built after the listing (docs/architecture/rollup-erasure.md).
 type pass struct {
 	read     *dbread.Queries
 	write    *dbwrite.Queries
@@ -50,18 +52,19 @@ type pass struct {
 }
 
 // run is one pass. It fails while a listed request is still waiting past its
-// bound, whatever else it did.
+// bound, or a copy a rebuild left won't drop, whatever else it did.
 func (p *pass) run(ctx context.Context) error {
+	errs := p.dropLeftCopies(ctx)
 	rows, err := p.read.ListEraseRequestsAwaitingRollups(ctx)
 	if err != nil {
 		err = fmt.Errorf("list the erasures waiting on the rollups: %w", err)
 		slog.ErrorContext(ctx, "listing the erasures waiting on the 30-minute rollups failed", slogx.Error(err))
 		telemetry.RecordError(ctx, err)
-		return err
+		return errors.Join(append(errs, err)...)
 	}
 	if len(rows) == 0 {
 		slog.InfoContext(ctx, "no erasure waits on the 30-minute rollups")
-		return nil
+		return errors.Join(errs...)
 	}
 	listedAt := rows[0].ListedAt.Time
 	waiting := make([]waitingRequest, len(rows))
@@ -70,10 +73,9 @@ func (p *pass) run(ctx context.Context) error {
 	}
 	last, err := p.state.LastRun(ctx, taskRebuild)
 	if err != nil {
-		return err
+		return errors.Join(append(errs, err)...)
 	}
 
-	var errs []error
 	if !due(listedAt, last, p.interval) {
 		slog.InfoContext(ctx, "erasures wait on the 30-minute rollups until the next rebuild is due",
 			slog.Int("waiting", len(waiting)), slog.Time("next_due", nextDue(last, p.interval)))
@@ -101,6 +103,31 @@ func (p *pass) run(ctx context.Context) error {
 		errs = append(errs, errOverdue)
 	}
 	return errors.Join(errs...)
+}
+
+// dropLeftCopies drops each rollup's copy that a rebuild left, whatever waits:
+// once a rebuild swapped, the copy's name holds the old table, with the values
+// the rebuild cleared, and a purge waits on it. A copy whose lock another build
+// holds stays until a later run, since it may be that build's. It returns the
+// errors of the drops that failed, which fail every run until the copy goes.
+func (p *pass) dropLeftCopies(ctx context.Context) []error {
+	var errs []error
+	for _, r := range p.rollups {
+		err := r.DropLeftCopy(ctx, p.ch)
+		switch {
+		case err == nil:
+		case errors.Is(err, rollup30m.ErrBuildRunning):
+			slog.WarnContext(ctx, "left a copy a rebuild may have left, since another build holds the rollup's lock and may be using it; the next run tries again, and if no build is running, the lock is stale",
+				slog.String("copy", r.CopyTable()), slogx.Error(err))
+		default:
+			// DropLeftCopy returns its errors unlogged.
+			slog.ErrorContext(ctx, "dropping a copy a rebuild left failed; it keeps the values the rebuild cleared, and a purge waits on it",
+				slog.String("copy", r.CopyTable()), slogx.Error(err))
+			telemetry.RecordError(ctx, err)
+			errs = append(errs, err)
+		}
+	}
+	return errs
 }
 
 // rebuild rebuilds each rollup in turn. live reports whether each one's live

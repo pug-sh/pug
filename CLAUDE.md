@@ -136,8 +136,10 @@ make clickstack
 # erasure waits, whether or not it found events, it rebuilds
 # dashboard_numeric_rollup_30m and then dashboard_event_rollup_30m through the
 # swap `rebuild-rollup` runs, at most once per PUG_ROLLUPS_INTERVAL (30 days by
-# default), and sets each listed request's rollups_cleared_at. A request still
-# waiting two days past the interval fails every run. Nothing else schedules it.
+# default), and sets each listed request's rollups_cleared_at. Every run first
+# drops a copy a rebuild left (<table>_next), whatever waits. A request still
+# waiting two days past the interval, or a left copy that won't drop, fails
+# every run. Nothing else schedules it.
 ./bin/pug cron rollups
 
 # One retention pass, then exits (docs/architecture/data-retention.md). Deployed as

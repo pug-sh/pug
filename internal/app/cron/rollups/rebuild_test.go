@@ -90,6 +90,41 @@ func TestIntegration_PassClearsAnErasedPersonFromBothRollups(t *testing.T) {
 	}
 }
 
+// A run drops the copies a rebuild left, though no request waits.
+func TestIntegration_PassDropsTheCopiesARebuildLeft(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	ctx := t.Context()
+	pg := testutil.SetupPostgres(t)
+	ch := testutil.SetupClickHouse(t)
+	db, err := chdb.OpenDB(&chdb.Config{URL: ch.URL})
+	if err != nil {
+		t.Fatalf("OpenDB: %v", err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	rollups := []*rollup30m.Rollup{rollup30m.Numeric, rollup30m.Events}
+	for _, r := range rollups {
+		if _, err := db.ExecContext(ctx, "CREATE TABLE "+r.CopyTable()+" AS "+r.Table()); err != nil {
+			t.Fatalf("leave a copy: %v", err)
+		}
+	}
+
+	if err := newPass(pg.PgW, db, config{Interval: 720 * time.Hour}).run(ctx); err != nil {
+		t.Fatalf("run: %v", err)
+	}
+	for _, r := range rollups {
+		var n uint64
+		if err := db.QueryRowContext(ctx,
+			"SELECT count() FROM system.tables WHERE database = currentDatabase() AND name = ?", r.CopyTable()).Scan(&n); err != nil {
+			t.Fatalf("look up %s: %v", r.CopyTable(), err)
+		}
+		if n != 0 {
+			t.Errorf("%s remains", r.CopyTable())
+		}
+	}
+}
+
 // maxAmount reads the numeric rollup's maximum amount on the project's purchases.
 func maxAmount(ctx context.Context, t *testing.T, db *sql.DB, projectID string) float64 {
 	t.Helper()

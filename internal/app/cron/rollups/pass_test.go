@@ -16,13 +16,16 @@ import (
 	"github.com/pug-sh/pug/internal/testutil"
 )
 
-// standIn stands in for a rollup's Rebuild: it records its table in calls, runs
-// during, and returns err.
+// standIn stands in for a rollup. Its Rebuild records its table in calls, runs
+// during, and returns err. Its DropLeftCopy records "drop" and its table in
+// drops, where set, and returns dropErr.
 type standIn struct {
-	table  string
-	err    error
-	calls  *[]string
-	during func()
+	table   string
+	err     error
+	calls   *[]string
+	during  func()
+	drops   *[]string
+	dropErr error
 }
 
 func (s standIn) Rebuild(context.Context, *sql.DB, rollup30m.Options) error {
@@ -33,7 +36,16 @@ func (s standIn) Rebuild(context.Context, *sql.DB, rollup30m.Options) error {
 	return s.err
 }
 
+func (s standIn) DropLeftCopy(context.Context, *sql.DB) error {
+	if s.drops != nil {
+		*s.drops = append(*s.drops, "drop "+s.table)
+	}
+	return s.dropErr
+}
+
 func (s standIn) Table() string { return s.table }
+
+func (s standIn) CopyTable() string { return s.table + "_next" }
 
 // newStandIns returns stand-ins for the numeric and event rollups, which the
 // job rebuilds in that order, recording their calls in calls.
@@ -105,6 +117,74 @@ func TestPassWithNothingWaiting(t *testing.T) {
 	}
 	if at, ok := stamp(t, pg); ok {
 		t.Errorf("stamped %s with nothing waiting", at)
+	}
+}
+
+// Every run drops the copies a rebuild left, before any rebuild, whether a
+// request waits or not: the old table a swap left holds the values the rebuild
+// cleared, and a purge waits on it.
+func TestPassDropsLeftCopiesFirst(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	for _, c := range []struct {
+		name    string
+		waiting bool
+		want    []string
+	}{
+		{"nothing waiting", false, []string{"drop numeric", "drop events"}},
+		{"a request waiting", true, []string{"drop numeric", "drop events", "numeric", "events"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			pg := testutil.SetupPostgres(t)
+			if c.waiting {
+				seedWaiting(t, pg)
+			}
+			var calls []string
+			numeric, events := newStandIns(&calls)
+			numeric.drops, events.drops = &calls, &calls
+			if err := standInPass(pg, numeric, events).run(t.Context()); err != nil {
+				t.Fatalf("run: %v", err)
+			}
+			if !slices.Equal(calls, c.want) {
+				t.Errorf("calls %v, want %v", calls, c.want)
+			}
+		})
+	}
+}
+
+// A copy that doesn't drop fails every run until it goes, though nothing
+// waits, and the other rollup's copy still goes. A copy whose lock another
+// build holds stays without failing the run: it may be that build's.
+func TestPassFailsWhileALeftCopyWontDrop(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	for _, c := range []struct {
+		name    string
+		dropErr error
+		fails   bool
+	}{
+		{"the drop fails", errors.New("drop failed"), true},
+		{"another build holds the lock", fmt.Errorf("numeric: %w", rollup30m.ErrBuildRunning), false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			pg := testutil.SetupPostgres(t)
+			var calls []string
+			numeric, events := newStandIns(&calls)
+			numeric.drops, events.drops = &calls, &calls
+			numeric.dropErr = c.dropErr
+			err := standInPass(pg, numeric, events).run(t.Context())
+			if c.fails && !errors.Is(err, c.dropErr) {
+				t.Errorf("run = %v, want the drop's error", err)
+			}
+			if !c.fails && err != nil {
+				t.Errorf("run = %v, want nil", err)
+			}
+			if want := []string{"drop numeric", "drop events"}; !slices.Equal(calls, want) {
+				t.Errorf("calls %v, want %v", calls, want)
+			}
+		})
 	}
 }
 
