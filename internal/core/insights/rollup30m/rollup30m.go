@@ -365,6 +365,9 @@ func (r *Rollup) run(ctx context.Context, db *sql.DB, what string, f func(c *sql
 	if err := l.take(ctx); err != nil {
 		return err
 	}
+	if err := afterTake(); err != nil {
+		return err
+	}
 	return f(c, l)
 }
 
@@ -819,9 +822,15 @@ func (r *Rollup) built(ctx context.Context, db querier) (bool, error) {
 // It runs under the rollup's lock as a build does, so it refuses with
 // ErrBuildRunning while a build or rebuild holds the lock: a run going on
 // beside it could name its view after Drop had dropped it, over a table Drop
-// had emptied.
+// had emptied. Like a build, it checks that the lock still names it before it
+// clears anything.
 func (r *Rollup) Drop(ctx context.Context, db *sql.DB) error {
-	return r.run(ctx, db, "drop", func(c *sql.Conn, _ *runLock) error { return r.clear(ctx, c) })
+	return r.run(ctx, db, "drop", func(c *sql.Conn, l *runLock) error {
+		if err := l.held(ctx); err != nil {
+			return err
+		}
+		return r.clear(ctx, c)
+	})
 }
 
 // clear drops the rollup's views and a rebuild's copy, every view before the

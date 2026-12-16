@@ -97,12 +97,23 @@ func tablesNamed(ctx context.Context, t *testing.T, db *sql.DB, names ...string)
 		strings.Join(names, "', '")+"')")
 }
 
-// noLeftovers fails if a rebuild's copy, the copy's view or the lock remains.
+// stagedLocks counts r's staged locks, the tables named <lock>_<run> a run
+// creates its lock under before it renames it into place.
+func stagedLocks(ctx context.Context, t *testing.T, db *sql.DB, r *rollup30m.Rollup) uint64 {
+	t.Helper()
+	return count(ctx, t, db, "SELECT count() FROM system.tables WHERE database = currentDatabase() AND startsWith(name, '"+r.Table()+"_build_lock_')")
+}
+
+// noLeftovers fails if a rebuild's copy, the copy's view, the lock or a staged
+// lock remains.
 func noLeftovers(ctx context.Context, t *testing.T, db *sql.DB, r *rollup30m.Rollup) {
 	t.Helper()
 	t.Run("no leftovers", func(t *testing.T) {
 		if n := tablesNamed(ctx, t, db, r.Table()+"_next", r.Table()+"_next_mv", r.Table()+"_build_lock"); n != 0 {
 			t.Errorf("%d of %s_next, %s_next_mv and %s_build_lock remain", n, r.Table(), r.Table(), r.Table())
+		}
+		if n := stagedLocks(ctx, t, db, r); n != 0 {
+			t.Errorf("%d staged locks, %s_build_lock_<run>, remain", n, r.Table())
 		}
 	})
 }

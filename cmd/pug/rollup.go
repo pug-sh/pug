@@ -48,7 +48,9 @@ func newRebuildRollupCmd() *cobra.Command {
 			"lock when it ends, stopped by a signal included, unless ClickHouse stays out of its\n" +
 			"reach for 30 seconds, when its error says how to drop it. A restart of ClickHouse\n" +
 			"empties the lock, and the next run takes an empty lock over. A run killed outright\n" +
-			"leaves its lock, and the next run's refusal says how to drop it. Every run needs\n" +
+			"leaves its lock, and the next run's refusal says how to drop it. A run takes the\n" +
+			"lock by renaming a table of its own, <lock>_<run id>, into place; one killed between\n" +
+			"the two leaves that table, which blocks nothing and can be dropped. Every run needs\n" +
 			"CLICKHOUSE_URL to reach ClickHouse's native port (clickhouse://), and refuses HTTP,\n" +
 			"where a restart of ClickHouse doesn't stop a run that outlived its lock.\n\n" +
 			"Each month's INSERT runs under --max-execution-time. Where the ClickHouse user's\n" +

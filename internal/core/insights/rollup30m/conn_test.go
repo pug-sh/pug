@@ -167,6 +167,8 @@ func TestIntegration_ARunStopsWhereItsConnectionBreaks(t *testing.T) {
 				live bool
 			}{
 				{"reply lost on the lock", &breakOnce{sub: "CREATE TABLE " + r.Table() + "_build_lock", nth: 1, ran: true}, rebuild, false},
+				{"reply lost on the lock's rename", &breakOnce{sub: "RENAME TABLE " + r.Table() + "_build_lock_", nth: 1, ran: true}, rebuild, false},
+				{"broken before the lock's rename", &breakOnce{sub: "RENAME TABLE " + r.Table() + "_build_lock_", nth: 1}, build, false},
 				{"reply lost on a month of the build", &breakOnce{sub: "INSERT INTO " + r.Table() + " (", nth: 1, ran: true}, build, false},
 				{"reply lost on a month of the copy", &breakOnce{sub: "INSERT INTO " + r.Table() + "_next (", nth: 1, ran: true}, rebuild, false},
 				{"reply lost on the exchange", &breakOnce{sub: "EXCHANGE TABLES", nth: 1, ran: true}, rebuild, true},
@@ -196,6 +198,9 @@ func TestIntegration_ARunStopsWhereItsConnectionBreaks(t *testing.T) {
 					}
 					if n := tablesNamed(ctx, t, db, r.Table()+"_next", r.Table()+"_next_mv", r.Table()+"_build_lock"); n != 0 {
 						t.Errorf("the run left %d of a copy, the copy's view and its lock", n)
+					}
+					if n := stagedLocks(ctx, t, db, r); n != 0 {
+						t.Errorf("the run left %d staged locks", n)
 					}
 					if c.live {
 						matchesFreshBuild(ctx, t, db, r)
@@ -235,7 +240,7 @@ func TestIntegration_ALostRenameSaysTheBuildMayHaveFinished(t *testing.T) {
 				ch := testutil.SetupClickHouse(t)
 				ctx := context.Background()
 				db := openFaulty(t, func(query string) (bool, error) {
-					if strings.HasPrefix(query, "RENAME TABLE") {
+					if strings.HasPrefix(query, "RENAME TABLE "+r.Table()+"_mv_building") {
 						return tc.ran, tc.fault
 					}
 					return true, nil

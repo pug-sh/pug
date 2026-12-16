@@ -239,21 +239,23 @@ and an unfinished one is started over.
   is the fallback where a swap can't run, and the way to start an unfinished
   build over.
 - **One run at a time.** Every build and rebuild of a table, by a migration or
-  by `rebuild-rollup`, first creates its lock, `<t>_build_lock`: a Memory table
+  by `rebuild-rollup`, first takes its lock, `<t>_build_lock`: a Memory table
   holding the time the run started and a random id for the run, whose comment is
-  the id of the ClickHouse server it was taken on (`serverUUID()`). A second
-  run's create fails, and that run refuses. Two runs at once would backfill one
-  copy twice, and a swap would then serve it. A run goes on only once it has read
-  its own id back from the lock: with ClickHouse's `create_if_not_exists` setting
-  on, as a URL or a profile can set it, a create beside another run's lock
-  reports success. How a run ends decides what happens to its lock:
+  the id of the ClickHouse server it was taken on (`serverUUID()`). A run
+  creates that table under a name of its own, `<t>_build_lock_<run id>`, and
+  renames it to the lock's. A rename onto a table that exists fails, where a
+  create beside one reports success with ClickHouse's `create_if_not_exists`
+  setting on, as a URL or a profile can set it. So a second run's rename fails,
+  and that run drops its own table and refuses. Two runs at once would backfill
+  one copy twice, and a swap would then serve it. How a run ends decides what
+  happens to its lock:
   - finished, failed or stopped by a signal: the run drops its lock, retrying
     for 30 seconds while ClickHouse can't be reached. A run still cut off then
     from a ClickHouse that kept running leaves its lock as a killed run does,
     and its error names the drop to run;
   - cut off by a restart of ClickHouse: a Memory table keeps no rows across a
     restart, so the lock is left empty, and the next run takes an empty lock
-    over (`DROP TABLE ... IF EMPTY`, then its own create). A run that outlived
+    over (`DROP TABLE ... IF EMPTY`, then its own rename). A run that outlived
     the restart, waiting out its cutover, stops at its next step, since a run
     checks before each step and each month of its backfill that the lock still
     names it, and stops with `ErrLockLost` if not. A lock taken on another
@@ -262,7 +264,9 @@ and an unfinished one is started over.
     wrote them. A run refuses such a lock, naming that server;
   - killed outright, its process gone: the lock stays with its row, and the
     next run refuses, naming when the dead run started. Drop the lock by hand
-    once no run is going (section 9).
+    once no run is going (section 9). A run killed between its create and its
+    rename leaves its own table, `<t>_build_lock_<run id>`, instead. No run
+    reads that table, so it blocks nothing, and it can be dropped.
 
   The down migrations take the lock too, and refuse while a run holds it: a
   build going on beside one could name its view after the down had dropped it,
@@ -717,10 +721,12 @@ was an erased person's reads that value as its MIN and MAX, where raw reads 0.
   - a held lock refuses a rebuild, a build and the down migration's drop, with
     `create_if_not_exists` on too, and every stop releases it, a cancellation
     included;
+  - a run takes its lock by renaming a table of its own into place, and one a
+    killed run created and never renamed blocks no run;
   - an emptied lock is taken over, but one taken on another server is refused,
-    and a build or rebuild whose lock is taken stops before its next change,
-    leaving the lock to the run that took it, and a rebuild its copy too,
-    logging the drops to run;
+    and a build, a rebuild or the down migration's drop whose lock is taken
+    stops before its next change, leaving the lock to the run that took it, and
+    a rebuild its copy too, logging the drops to run;
   - a profile that caps `max_execution_time` under the time asked for, or so
     low no month has time, that doesn't let the user change it, or that fixes
     `timeout_overflow_mode` to `break` is refused before anything changes, and
@@ -777,7 +783,9 @@ that server. Once no build is running, drop the lock and run it again. A rebuild
 killed outright also leaves its copy, `<t>_next`, and the copy's view writing
 every insert into it. A rerun drops them at its step 2, but one that step 1
 refuses doesn't get that far: drop them by hand, view first, once no build is
-running (section 6).
+running (section 6). A table named `<t>_build_lock_<id>` is one a run created
+to rename into the lock and never did, killed in between: it blocks nothing,
+and can be dropped.
 
 A month that fails naming `read_timeout` ran on a ClickHouse user whose profile
 doesn't let it change `max_execution_time`, so nothing but the connection's

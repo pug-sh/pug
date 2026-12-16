@@ -16,6 +16,15 @@ func SetAfterStep(t testing.TB, f func(step int) error) {
 	t.Cleanup(func() { afterStep = old })
 }
 
+// SetAfterTake makes a run call f once it has taken its lock, and stop there
+// with f's error, until the test ends.
+func SetAfterTake(t testing.TB, f func() error) {
+	t.Helper()
+	old := afterTake
+	afterTake = f
+	t.Cleanup(func() { afterTake = old })
+}
+
 // SetSpace makes Rebuild's first step read free bytes free on the disks, a
 // table of size bytes and a copy of copySize bytes an earlier rebuild left,
 // until the test ends.

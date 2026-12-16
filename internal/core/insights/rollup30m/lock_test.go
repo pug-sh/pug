@@ -94,13 +94,16 @@ func TestIntegration_EmptiedLockIsTakenOver(t *testing.T) {
 	}
 }
 
-// TestIntegration_ACreatedLockIsReadBack runs with create_if_not_exists set, as
-// a URL or a profile can set it, under which creating a lock that exists
-// succeeds and leaves it as it was. A rebuild, a build and a drop still refuse
-// beside a run that holds the lock, leaving it and the rollup as they were, and
-// so does a build that another run beats to an emptied lock, whether that run
-// has filled its lock yet or not. A build takes an emptied lock over.
-func TestIntegration_ACreatedLockIsReadBack(t *testing.T) {
+// TestIntegration_ALockIsRenamedIntoPlace runs with create_if_not_exists set,
+// as a URL or a profile can set it, under which creating a table that exists
+// succeeds and leaves it as it was. A run creates its lock under a name of its
+// own and renames it into place, which fails while the lock exists whatever
+// that setting says. So a rebuild, a build and a drop still refuse beside a run
+// that holds the lock, leaving it and the rollup as they were, and so does a
+// build that another run beats to an emptied lock, before or after the build
+// drops it. A build takes an emptied lock over, and one a killed run left
+// staged blocks nothing. A run leaves no staged lock of its own.
+func TestIntegration_ALockIsRenamedIntoPlace(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
 	}
@@ -146,6 +149,9 @@ func TestIntegration_ACreatedLockIsReadBack(t *testing.T) {
 				if got := perKey(bg, t, db, r, r.Table()); got != before {
 					t.Errorf("the refused runs changed the rollup:\n got %s\nwant %s", got, before)
 				}
+				if n := stagedLocks(bg, t, db, r); n != 0 {
+					t.Errorf("the refused runs left %d staged locks", n)
+				}
 				heldByOther(t)
 			})
 
@@ -158,19 +164,22 @@ func TestIntegration_ACreatedLockIsReadBack(t *testing.T) {
 				noLeftovers(bg, t, db, r)
 			})
 
-			// beaten builds over an emptied lock, where take runs once the build has
-			// dropped that lock, before it creates its own.
-			beaten := func(t *testing.T, take func()) {
+			// beaten builds over an emptied lock, where take runs as the build drops
+			// that lock: before the drop, or once the build has dropped it, before it
+			// renames its own into place.
+			beaten := func(t *testing.T, before bool, take func()) {
 				t.Helper()
 				emptyLock(bg, t, db, r, serverID(bg, t, db))
 				dropped, taken := false, false
 				db := openFaulty(t, func(query string) (bool, error) {
+					drop := strings.Contains(query, "IF EMPTY "+lock)
 					switch {
-					case strings.Contains(query, "IF EMPTY "+lock):
-						dropped = true
-					case dropped && !taken:
+					case taken:
+					case drop && before, dropped:
 						taken = true
 						take()
+					case drop:
+						dropped = true
 					}
 					return true, nil
 				}, ch)
@@ -184,21 +193,44 @@ func TestIntegration_ACreatedLockIsReadBack(t *testing.T) {
 				if !taken {
 					t.Fatal("the build never dropped the emptied lock")
 				}
+				if n := stagedLocks(bg, t, db, r); n != 0 {
+					t.Errorf("the refused build left %d staged locks", n)
+				}
+			}
+			takeOther := func() {
+				if err := takeLock(bg, db, r, "other"); err != nil {
+					t.Errorf("take the lock: %v", err)
+				}
 			}
 
 			t.Run("emptied, then taken by another run", func(t *testing.T) {
-				beaten(t, func() {
-					if err := takeLock(bg, db, r, "other"); err != nil {
-						t.Errorf("take the lock: %v", err)
-					}
-				})
+				beaten(t, false, takeOther)
 				mustBuilt(bg, t, db, r, true)
 				heldByOther(t)
 			})
 
-			t.Run("emptied, then created by a run yet to fill it", func(t *testing.T) {
-				beaten(t, func() { emptyLock(bg, t, db, r, serverID(bg, t, db)) })
+			t.Run("emptied, then taken by another run before this one drops it", func(t *testing.T) {
+				beaten(t, true, takeOther)
 				mustBuilt(bg, t, db, r, true)
+				heldByOther(t)
+			})
+
+			t.Run("a staged lock a killed run left", func(t *testing.T) {
+				stray := lock + "_0123456789abcdef"
+				if _, err := db.ExecContext(bg, "CREATE TABLE "+stray+" ENGINE = Memory AS SELECT now() AS started, '0123456789abcdef' AS run"); err != nil {
+					t.Fatalf("leave a staged lock: %v", err)
+				}
+				if err := r.Build(ctx, db, truncate); err != nil {
+					t.Fatalf("Build beside a staged lock a killed run left: %v", err)
+				}
+				matchesFreshBuild(bg, t, db, r)
+				if n := tablesNamed(bg, t, db, stray); n != 1 {
+					t.Errorf("the build dropped a staged lock it didn't create")
+				}
+				if _, err := db.ExecContext(bg, "DROP TABLE "+stray); err != nil {
+					t.Fatalf("drop the staged lock: %v", err)
+				}
+				noLeftovers(bg, t, db, r)
 			})
 		})
 	}
@@ -248,13 +280,13 @@ func TestIntegration_AnotherServersLockStays(t *testing.T) {
 	}
 }
 
-// TestIntegration_ARunThatLosesItsLockStops takes the lock from a running build
-// and a running rebuild, as a run does that finds the lock emptied by a restart
-// of ClickHouse the first run outlived. Each stops at its next step, before it
-// writes again, with ErrLockLost, and leaves the lock to the run that took it:
-// the build before its backfill, and the rebuild before it touches the live
-// table. The rebuild leaves that run its copy too, and logs the drops to run
-// once no run is going.
+// TestIntegration_ARunThatLosesItsLockStops takes the lock from a running build,
+// a running rebuild and a running drop, as a run does that finds the lock
+// emptied by a restart of ClickHouse the first run outlived. Each stops at its
+// next step, before it writes again, with ErrLockLost, and leaves the lock to
+// the run that took it: the build before its backfill, the rebuild before it
+// touches the live table, and the drop before it clears anything. The rebuild
+// leaves that run its copy too, and logs the drops to run once no run is going.
 func TestIntegration_ARunThatLosesItsLockStops(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
@@ -314,6 +346,19 @@ func TestIntegration_ARunThatLosesItsLockStops(t *testing.T) {
 					if !strings.Contains(logs.String(), drop) {
 						t.Errorf("the logs don't name %s:\n%s", drop, logs)
 					}
+				}
+				mustBuilt(ctx, t, db, r, true)
+				lockedByOther(t)
+			})
+
+			t.Run("drop", func(t *testing.T) {
+				before := perKey(ctx, t, db, r, r.Table())
+				rollup30m.SetAfterTake(t, func() error { return takeLock(ctx, db, r, "other") })
+				if err := r.Drop(ctx, db); !errors.Is(err, rollup30m.ErrLockLost) {
+					t.Fatalf("Drop = %v, want ErrLockLost", err)
+				}
+				if got := perKey(ctx, t, db, r, r.Table()); got != before {
+					t.Errorf("the table changed:\n got %s\nwant %s", got, before)
 				}
 				mustBuilt(ctx, t, db, r, true)
 				lockedByOther(t)
