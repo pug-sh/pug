@@ -158,6 +158,7 @@ type Annotation struct {
 	xxx_hidden_Uri               *string                `protobuf:"bytes,12,opt,name=uri"`
 	xxx_hidden_Ongoing           bool                   `protobuf:"varint,13,opt,name=ongoing"`
 	xxx_hidden_ChartQuery        *v1.InsightQuerySpec   `protobuf:"bytes,14,opt,name=chart_query,json=chartQuery"`
+	xxx_hidden_Etag              *string                `protobuf:"bytes,15,opt,name=etag"`
 	XXX_raceDetectHookData       protoimpl.RaceDetectHookData
 	XXX_presence                 [1]uint32
 	unknownFields                protoimpl.UnknownFields
@@ -306,9 +307,19 @@ func (x *Annotation) GetChartQuery() *v1.InsightQuerySpec {
 	return nil
 }
 
+func (x *Annotation) GetEtag() string {
+	if x != nil {
+		if x.xxx_hidden_Etag != nil {
+			return *x.xxx_hidden_Etag
+		}
+		return ""
+	}
+	return ""
+}
+
 func (x *Annotation) SetId(v string) {
 	x.xxx_hidden_Id = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 14)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 15)
 }
 
 func (x *Annotation) SetStartTime(v *timestamppb.Timestamp) {
@@ -321,17 +332,17 @@ func (x *Annotation) SetEndTime(v *timestamppb.Timestamp) {
 
 func (x *Annotation) SetText(v string) {
 	x.xxx_hidden_Text = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 14)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 15)
 }
 
 func (x *Annotation) SetOrigin(v Origin) {
 	x.xxx_hidden_Origin = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 14)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 15)
 }
 
 func (x *Annotation) SetAuthorDisplayName(v string) {
 	x.xxx_hidden_AuthorDisplayName = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 14)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 15)
 }
 
 func (x *Annotation) SetBurst(v *BurstDetails) {
@@ -348,26 +359,31 @@ func (x *Annotation) SetUpdateTime(v *timestamppb.Timestamp) {
 
 func (x *Annotation) SetEmoji(v string) {
 	x.xxx_hidden_Emoji = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 9, 14)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 9, 15)
 }
 
 func (x *Annotation) SetCategory(v Category) {
 	x.xxx_hidden_Category = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 10, 14)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 10, 15)
 }
 
 func (x *Annotation) SetUri(v string) {
 	x.xxx_hidden_Uri = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 11, 14)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 11, 15)
 }
 
 func (x *Annotation) SetOngoing(v bool) {
 	x.xxx_hidden_Ongoing = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 12, 14)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 12, 15)
 }
 
 func (x *Annotation) SetChartQuery(v *v1.InsightQuerySpec) {
 	x.xxx_hidden_ChartQuery = v
+}
+
+func (x *Annotation) SetEtag(v string) {
+	x.xxx_hidden_Etag = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 14, 15)
 }
 
 func (x *Annotation) HasId() bool {
@@ -468,6 +484,13 @@ func (x *Annotation) HasChartQuery() bool {
 	return x.xxx_hidden_ChartQuery != nil
 }
 
+func (x *Annotation) HasEtag() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 14)
+}
+
 func (x *Annotation) ClearId() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_Id = nil
@@ -532,6 +555,11 @@ func (x *Annotation) ClearChartQuery() {
 	x.xxx_hidden_ChartQuery = nil
 }
 
+func (x *Annotation) ClearEtag() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 14)
+	x.xxx_hidden_Etag = nil
+}
+
 type Annotation_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
@@ -565,6 +593,8 @@ type Annotation_builder struct {
 	// draws the note in full on charts like it and muted on others; it never
 	// limits where the note shows.
 	ChartQuery *v1.InsightQuerySpec
+	// Output only. Changes on every write to the note, per AIP-154.
+	Etag *string
 }
 
 func (b0 Annotation_builder) Build() *Annotation {
@@ -572,43 +602,47 @@ func (b0 Annotation_builder) Build() *Annotation {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.Id != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 14)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 15)
 		x.xxx_hidden_Id = b.Id
 	}
 	x.xxx_hidden_StartTime = b.StartTime
 	x.xxx_hidden_EndTime = b.EndTime
 	if b.Text != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 14)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 15)
 		x.xxx_hidden_Text = b.Text
 	}
 	if b.Origin != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 14)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 15)
 		x.xxx_hidden_Origin = *b.Origin
 	}
 	if b.AuthorDisplayName != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 14)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 15)
 		x.xxx_hidden_AuthorDisplayName = b.AuthorDisplayName
 	}
 	x.xxx_hidden_Burst = b.Burst
 	x.xxx_hidden_CreateTime = b.CreateTime
 	x.xxx_hidden_UpdateTime = b.UpdateTime
 	if b.Emoji != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 9, 14)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 9, 15)
 		x.xxx_hidden_Emoji = b.Emoji
 	}
 	if b.Category != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 10, 14)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 10, 15)
 		x.xxx_hidden_Category = *b.Category
 	}
 	if b.Uri != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 11, 14)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 11, 15)
 		x.xxx_hidden_Uri = b.Uri
 	}
 	if b.Ongoing != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 12, 14)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 12, 15)
 		x.xxx_hidden_Ongoing = *b.Ongoing
 	}
 	x.xxx_hidden_ChartQuery = b.ChartQuery
+	if b.Etag != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 14, 15)
+		x.xxx_hidden_Etag = b.Etag
+	}
 	return m0
 }
 
@@ -1676,6 +1710,7 @@ type UpdateRequest struct {
 	xxx_hidden_EndTime     *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=end_time,json=endTime"`
 	xxx_hidden_Ongoing     bool                   `protobuf:"varint,9,opt,name=ongoing"`
 	xxx_hidden_ChartQuery  *v1.InsightQuerySpec   `protobuf:"bytes,10,opt,name=chart_query,json=chartQuery"`
+	xxx_hidden_Etag        *string                `protobuf:"bytes,11,opt,name=etag"`
 	XXX_raceDetectHookData protoimpl.RaceDetectHookData
 	XXX_presence           [1]uint32
 	unknownFields          protoimpl.UnknownFields
@@ -1791,14 +1826,24 @@ func (x *UpdateRequest) GetChartQuery() *v1.InsightQuerySpec {
 	return nil
 }
 
+func (x *UpdateRequest) GetEtag() string {
+	if x != nil {
+		if x.xxx_hidden_Etag != nil {
+			return *x.xxx_hidden_Etag
+		}
+		return ""
+	}
+	return ""
+}
+
 func (x *UpdateRequest) SetId(v string) {
 	x.xxx_hidden_Id = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 10)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 11)
 }
 
 func (x *UpdateRequest) SetText(v string) {
 	x.xxx_hidden_Text = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 10)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 11)
 }
 
 func (x *UpdateRequest) SetStartTime(v *timestamppb.Timestamp) {
@@ -1807,17 +1852,17 @@ func (x *UpdateRequest) SetStartTime(v *timestamppb.Timestamp) {
 
 func (x *UpdateRequest) SetEmoji(v string) {
 	x.xxx_hidden_Emoji = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 10)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 11)
 }
 
 func (x *UpdateRequest) SetCategory(v Category) {
 	x.xxx_hidden_Category = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 10)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 11)
 }
 
 func (x *UpdateRequest) SetUri(v string) {
 	x.xxx_hidden_Uri = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 10)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 11)
 }
 
 func (x *UpdateRequest) SetUpdateMask(v *fieldmaskpb.FieldMask) {
@@ -1830,11 +1875,16 @@ func (x *UpdateRequest) SetEndTime(v *timestamppb.Timestamp) {
 
 func (x *UpdateRequest) SetOngoing(v bool) {
 	x.xxx_hidden_Ongoing = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 8, 10)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 8, 11)
 }
 
 func (x *UpdateRequest) SetChartQuery(v *v1.InsightQuerySpec) {
 	x.xxx_hidden_ChartQuery = v
+}
+
+func (x *UpdateRequest) SetEtag(v string) {
+	x.xxx_hidden_Etag = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 10, 11)
 }
 
 func (x *UpdateRequest) HasId() bool {
@@ -1907,6 +1957,13 @@ func (x *UpdateRequest) HasChartQuery() bool {
 	return x.xxx_hidden_ChartQuery != nil
 }
 
+func (x *UpdateRequest) HasEtag() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 10)
+}
+
 func (x *UpdateRequest) ClearId() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_Id = nil
@@ -1953,6 +2010,11 @@ func (x *UpdateRequest) ClearChartQuery() {
 	x.xxx_hidden_ChartQuery = nil
 }
 
+func (x *UpdateRequest) ClearEtag() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 10)
+	x.xxx_hidden_Etag = nil
+}
+
 type UpdateRequest_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
@@ -1982,6 +2044,8 @@ type UpdateRequest_builder struct {
 	// out keeps the note's chart query; a mask naming chart_query, with it
 	// unset, clears it.
 	ChartQuery *v1.InsightQuerySpec
+	// The note's etag as read. Unset, the last write wins.
+	Etag *string
 }
 
 func (b0 UpdateRequest_builder) Build() *UpdateRequest {
@@ -1989,33 +2053,37 @@ func (b0 UpdateRequest_builder) Build() *UpdateRequest {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.Id != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 10)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 11)
 		x.xxx_hidden_Id = b.Id
 	}
 	if b.Text != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 10)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 11)
 		x.xxx_hidden_Text = b.Text
 	}
 	x.xxx_hidden_StartTime = b.StartTime
 	if b.Emoji != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 10)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 11)
 		x.xxx_hidden_Emoji = b.Emoji
 	}
 	if b.Category != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 10)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 11)
 		x.xxx_hidden_Category = *b.Category
 	}
 	if b.Uri != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 10)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 11)
 		x.xxx_hidden_Uri = b.Uri
 	}
 	x.xxx_hidden_UpdateMask = b.UpdateMask
 	x.xxx_hidden_EndTime = b.EndTime
 	if b.Ongoing != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 8, 10)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 8, 11)
 		x.xxx_hidden_Ongoing = *b.Ongoing
 	}
 	x.xxx_hidden_ChartQuery = b.ChartQuery
+	if b.Etag != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 10, 11)
+		x.xxx_hidden_Etag = b.Etag
+	}
 	return m0
 }
 
@@ -2090,6 +2158,7 @@ func (b0 UpdateResponse_builder) Build() *UpdateResponse {
 type DeleteRequest struct {
 	state                  protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_Id          *string                `protobuf:"bytes,1,opt,name=id"`
+	xxx_hidden_Etag        *string                `protobuf:"bytes,2,opt,name=etag"`
 	XXX_raceDetectHookData protoimpl.RaceDetectHookData
 	XXX_presence           [1]uint32
 	unknownFields          protoimpl.UnknownFields
@@ -2131,9 +2200,24 @@ func (x *DeleteRequest) GetId() string {
 	return ""
 }
 
+func (x *DeleteRequest) GetEtag() string {
+	if x != nil {
+		if x.xxx_hidden_Etag != nil {
+			return *x.xxx_hidden_Etag
+		}
+		return ""
+	}
+	return ""
+}
+
 func (x *DeleteRequest) SetId(v string) {
 	x.xxx_hidden_Id = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 1)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
+}
+
+func (x *DeleteRequest) SetEtag(v string) {
+	x.xxx_hidden_Etag = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
 }
 
 func (x *DeleteRequest) HasId() bool {
@@ -2143,15 +2227,29 @@ func (x *DeleteRequest) HasId() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
 }
 
+func (x *DeleteRequest) HasEtag() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
 func (x *DeleteRequest) ClearId() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_Id = nil
+}
+
+func (x *DeleteRequest) ClearEtag() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Etag = nil
 }
 
 type DeleteRequest_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
 	Id *string
+	// The note's etag as read. Unset, the note is deleted whatever changed.
+	Etag *string
 }
 
 func (b0 DeleteRequest_builder) Build() *DeleteRequest {
@@ -2159,8 +2257,12 @@ func (b0 DeleteRequest_builder) Build() *DeleteRequest {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.Id != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 1)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
 		x.xxx_hidden_Id = b.Id
+	}
+	if b.Etag != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
+		x.xxx_hidden_Etag = b.Etag
 	}
 	return m0
 }
@@ -2212,7 +2314,7 @@ var File_dashboard_annotations_v1_annotations_proto protoreflect.FileDescriptor
 
 const file_dashboard_annotations_v1_annotations_proto_rawDesc = "" +
 	"\n" +
-	"*dashboard/annotations/v1/annotations.proto\x12\x18dashboard.annotations.v1\x1a\x1bbuf/validate/validate.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a!shared/insights/v1/insights.proto\"\x8f\x05\n" +
+	"*dashboard/annotations/v1/annotations.proto\x12\x18dashboard.annotations.v1\x1a\x1bbuf/validate/validate.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a!shared/insights/v1/insights.proto\"\xa3\x05\n" +
 	"\n" +
 	"Annotation\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x129\n" +
@@ -2233,7 +2335,8 @@ const file_dashboard_annotations_v1_annotations_proto_rawDesc = "" +
 	"\x03uri\x18\f \x01(\tR\x03uri\x12\x18\n" +
 	"\aongoing\x18\r \x01(\bR\aongoing\x12E\n" +
 	"\vchart_query\x18\x0e \x01(\v2$.shared.insights.v1.InsightQuerySpecR\n" +
-	"chartQueryX\x02\"\xe0\x03\n" +
+	"chartQuery\x12\x12\n" +
+	"\x04etag\x18\x0f \x01(\tR\x04etagX\x02\"\xe0\x03\n" +
 	"\fBurstDetails\x12*\n" +
 	"\x11new_visitor_count\x18\x01 \x01(\x03R\x0fnewVisitorCount\x12&\n" +
 	"\x0fpage_view_count\x18\x02 \x01(\x03R\rpageViewCount\x124\n" +
@@ -2279,7 +2382,7 @@ const file_dashboard_annotations_v1_annotations_proto_rawDesc = "" +
 	"\x0eCreateResponse\x12D\n" +
 	"\n" +
 	"annotation\x18\x01 \x01(\v2$.dashboard.annotations.v1.AnnotationR\n" +
-	"annotationX\x02\"\xca\f\n" +
+	"annotationX\x02\"\xf4\f\n" +
 	"\rUpdateRequest\x12(\n" +
 	"\x02id\x18\x01 \x01(\tB\x18\xbaH\x15\xc8\x01\x01r\x102\x0e^[0-9a-v]{20}$R\x02id\x12\"\n" +
 	"\x04text\x18\x02 \x01(\tB\x0e\xbaH\vr\t\x10\x01\x18\xf4\x03\xba\x01\x01\x00R\x04text\x12I\n" +
@@ -2296,7 +2399,8 @@ const file_dashboard_annotations_v1_annotations_proto_rawDesc = "" +
 	"\aongoing\x18\t \x01(\bR\aongoing\x12E\n" +
 	"\vchart_query\x18\n" +
 	" \x01(\v2$.shared.insights.v1.InsightQuerySpecR\n" +
-	"chartQuery:\xc3\x05\xbaH\xbf\x05\x1a\xab\x01\n" +
+	"chartQuery\x12(\n" +
+	"\x04etag\x18\v \x01(\tB\x14\xbaH\x11r\x0f2\r^[0-9]{1,20}$R\x04etag:\xc3\x05\xbaH\xbf\x05\x1a\xab\x01\n" +
 	"\rtext_required\x121text is required unless update_mask leaves it out\x1aghas(this.text) || (has(this.update_mask) && !this.update_mask.paths.exists(p, p == 'text' || p == '*'))\x1a\xc3\x01\n" +
 	"\x13start_time_required\x127start_time is required unless update_mask leaves it out\x1ashas(this.start_time) || (has(this.update_mask) && !this.update_mask.paths.exists(p, p == 'start_time' || p == '*'))\x1a\xe9\x01\n" +
 	"\frange_length\x126end_time must be 1 minute to 400 days after start_time\x1a\xa0\x01!has(this.end_time) || !has(this.start_time) || (this.end_time - this.start_time >= duration('60s') && this.end_time - this.start_time <= duration('34560000s'))\x1a]\n" +
@@ -2304,9 +2408,10 @@ const file_dashboard_annotations_v1_annotations_proto_rawDesc = "" +
 	"\x0eUpdateResponse\x12D\n" +
 	"\n" +
 	"annotation\x18\x01 \x01(\v2$.dashboard.annotations.v1.AnnotationR\n" +
-	"annotationX\x02\";\n" +
+	"annotationX\x02\"e\n" +
 	"\rDeleteRequest\x12(\n" +
-	"\x02id\x18\x01 \x01(\tB\x18\xbaH\x15\xc8\x01\x01r\x102\x0e^[0-9a-v]{20}$R\x02idX\x02\"\x12\n" +
+	"\x02id\x18\x01 \x01(\tB\x18\xbaH\x15\xc8\x01\x01r\x102\x0e^[0-9a-v]{20}$R\x02id\x12(\n" +
+	"\x04etag\x18\x02 \x01(\tB\x14\xbaH\x11r\x0f2\r^[0-9]{1,20}$R\x04etagX\x02\"\x12\n" +
 	"\x0eDeleteResponseX\x02*G\n" +
 	"\x06Origin\x12\x16\n" +
 	"\x12ORIGIN_UNSPECIFIED\x10\x00\x12\x11\n" +

@@ -206,3 +206,28 @@ func TestChartQueryValidation(t *testing.T) {
 		t.Errorf("an Update clearing chart_query: Validate = %v, want valid", err)
 	}
 }
+
+func TestEtagValidation(t *testing.T) {
+	id := proto.String("0123456789abcdefghij")
+	for _, c := range []struct {
+		etag  string
+		valid bool
+	}{
+		{"7", true},
+		{"18446744073709551615", true},
+		{"abc", false},
+		{"", false},
+		{"184467440737095516150", false},
+	} {
+		for _, msg := range []proto.Message{
+			annotationsv1.UpdateRequest_builder{
+				Id: id, Etag: proto.String(c.etag), UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"uri"}},
+			}.Build(),
+			annotationsv1.DeleteRequest_builder{Id: id, Etag: proto.String(c.etag)}.Build(),
+		} {
+			if err := protovalidate.Validate(msg); (err == nil) != c.valid {
+				t.Errorf("%T with etag %q: Validate = %v, want valid %v", msg, c.etag, err, c.valid)
+			}
+		}
+	}
+}

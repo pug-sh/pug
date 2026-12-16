@@ -2,6 +2,7 @@ package annotations
 
 import (
 	"errors"
+	"maps"
 	"strings"
 	"testing"
 	"time"
@@ -238,7 +239,7 @@ func TestMigration037(t *testing.T) {
 	}
 }
 
-// 038 keeps the query of the chart a note was written on.
+// 038 keeps the query of the chart a note was written on, and counts the writes to each note for its etag.
 func TestMigration038(t *testing.T) {
 	if testing.Short() {
 		t.Skip("requires Postgres")
@@ -246,31 +247,62 @@ func TestMigration038(t *testing.T) {
 	pg := testutil.SetupPostgres(t)
 	ctx := t.Context()
 	migrations := testutil.PostgresMigrations(t, pg)
-	column := func() (typ string, ok bool) {
+	// columns maps 038's columns that the table has to their types.
+	columns := func() map[string]string {
 		t.Helper()
-		err := pg.PgW.QueryRow(ctx, `select data_type from information_schema.columns
-			where table_schema = current_schema() and table_name = 'annotations' and column_name = 'chart_query'`).Scan(&typ)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return "", false
-		}
+		rows, err := pg.PgW.Query(ctx, `select column_name, data_type from information_schema.columns
+			where table_schema = current_schema() and table_name = 'annotations' and column_name in ('chart_query', 'version')`)
 		if err != nil {
-			t.Fatalf("read chart_query's column: %v", err)
+			t.Fatalf("read 038's columns: %v", err)
 		}
-		return typ, true
+		found := map[string]string{}
+		for rows.Next() {
+			var name, typ string
+			if err := rows.Scan(&name, &typ); err != nil {
+				t.Fatalf("read 038's columns: %v", err)
+			}
+			found[name] = typ
+		}
+		if err := rows.Err(); err != nil {
+			t.Fatalf("read 038's columns: %v", err)
+		}
+		return found
 	}
-	if typ, ok := column(); typ != "jsonb" {
-		t.Fatalf("chart_query at 038 = %q, %v; want jsonb", typ, ok)
+	want := map[string]string{"chart_query": "jsonb", "version": "bigint"}
+	if got := columns(); !maps.Equal(got, want) {
+		t.Fatalf("038's columns = %v, want %v", got, want)
 	}
 	if _, err := migrations.DownTo(ctx, 37); err != nil {
 		t.Fatalf("migrate down to 037: %v", err)
 	}
-	if typ, ok := column(); ok {
-		t.Errorf("chart_query after 038's down = %q; want it dropped", typ)
+	if got := columns(); len(got) != 0 {
+		t.Errorf("columns after 038's down = %v; want none", got)
+	}
+
+	org, project, id := xid.New().String(), xid.New().String(), xid.New().String()
+	for _, s := range []struct {
+		sql  string
+		args []any
+	}{
+		{"insert into orgs (id, display_name) values ($1, 'org')", []any{org}},
+		{"insert into projects (id, org_id, display_name) values ($1, $2, 'project')", []any{project, org}},
+		{`insert into annotations (id, project_id, start_time, text, origin)
+			values ($1, $2, $3, 'Shipped 2.0', 'ORIGIN_PERSON')`, []any{id, project, time.Date(2026, 3, 9, 14, 0, 0, 0, time.UTC)}},
+	} {
+		if _, err := pg.PgW.Exec(ctx, s.sql, s.args...); err != nil {
+			t.Fatalf("seed %q: %v", s.sql, err)
+		}
 	}
 	if _, err := migrations.UpTo(ctx, 38); err != nil {
 		t.Fatalf("migrate up to 038 again: %v", err)
 	}
-	if typ, ok := column(); typ != "jsonb" {
-		t.Errorf("chart_query after 038 again = %q, %v; want jsonb", typ, ok)
+	if got := columns(); !maps.Equal(got, want) {
+		t.Errorf("038's columns after 038 again = %v, want %v", got, want)
+	}
+	var version int64
+	var query []byte
+	if err := pg.PgW.QueryRow(ctx, "select version, chart_query from annotations where id = $1", id).Scan(&version, &query); err != nil ||
+		version != 0 || query != nil {
+		t.Errorf("a note written before 038 has version %d and chart query %q, %v; want 0 and none", version, query, err)
 	}
 }

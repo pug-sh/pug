@@ -18,6 +18,7 @@ func TestConstructors_setCodeAndReason(t *testing.T) {
 		{"AlreadyExists", AlreadyExists(ReasonProfileNotFound, "m"), connect.CodeAlreadyExists, ReasonProfileNotFound},
 		{"PermissionDenied", PermissionDenied(ReasonProfileNotFound, "m"), connect.CodePermissionDenied, ReasonProfileNotFound},
 		{"FailedPrecondition", FailedPrecondition(ReasonProfileNotFound, "m"), connect.CodeFailedPrecondition, ReasonProfileNotFound},
+		{"Aborted", Aborted(ReasonProfileNotFound, "m"), connect.CodeAborted, ReasonProfileNotFound},
 		{"Unauthenticated", Unauthenticated(ReasonUnauthenticated, "m"), connect.CodeUnauthenticated, ReasonUnauthenticated},
 	}
 	for _, c := range cases {

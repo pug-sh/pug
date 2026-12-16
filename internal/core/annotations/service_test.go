@@ -16,6 +16,8 @@ import (
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
+	"github.com/pug-sh/pug/internal/gen/repo/dbread"
+	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
 	"github.com/pug-sh/pug/internal/testutil"
 )
 
@@ -73,7 +75,7 @@ func (f *fixture) note(t *testing.T, project, text string, at time.Time) string 
 // edit replaces a note's text and start time, which is all a client built
 // before emoji, category and link sends.
 func (f *fixture) edit(ctx context.Context, project, id, text string, at time.Time) (*annotationsv1.Annotation, error) {
-	return f.svc.Update(ctx, project, id, PersonNote{Text: text, Start: at}, Fields{Text: true, Start: true})
+	return f.svc.Update(ctx, project, id, "", PersonNote{Text: text, Start: at}, Fields{Text: true, Start: true})
 }
 
 const (
@@ -136,7 +138,7 @@ func TestListWindowEdges(t *testing.T) {
 	dayLong := f.burst(t, f.project, "a day long", Span{Start: t0.Add(-24 * time.Hour), End: t0})
 	f.burst(t, f.project, "ends before", Span{Start: t0.Add(-2 * time.Hour), End: t0.Add(-time.Microsecond)})
 	dismissed := f.burst(t, f.project, "dismissed", Span{Start: t0.Add(time.Hour), End: t0.Add(2 * time.Hour)})
-	if err := f.svc.Delete(t.Context(), f.project, dismissed); err != nil {
+	if err := f.svc.Delete(t.Context(), f.project, dismissed, ""); err != nil {
 		t.Fatal(err)
 	}
 	f.note(t, f.other, "other project", t0.Add(time.Hour))
@@ -272,7 +274,7 @@ func TestUpdate(t *testing.T) {
 	if _, err := f.edit(ctx, f.project, burst, "Edited", t0); !errors.Is(err, ErrNotEditable) {
 		t.Errorf("Update of a burst note = %v, want ErrNotEditable", err)
 	}
-	if err := f.svc.Delete(ctx, f.project, burst); err != nil {
+	if err := f.svc.Delete(ctx, f.project, burst, ""); err != nil {
 		t.Fatalf("Delete of the burst note: %v", err)
 	}
 	if _, err := f.edit(ctx, f.project, burst, "Edited", t0); !errors.Is(err, ErrNotFound) {
@@ -287,10 +289,10 @@ func TestDelete(t *testing.T) {
 	person := f.note(t, f.project, "Person", t0)
 	burst := f.burst(t, f.project, "k", Span{Start: t0, End: t0.Add(time.Minute)})
 
-	if err := f.svc.Delete(ctx, f.other, person); !errors.Is(err, ErrNotFound) {
+	if err := f.svc.Delete(ctx, f.other, person, ""); !errors.Is(err, ErrNotFound) {
 		t.Errorf("Delete through another project = %v, want ErrNotFound", err)
 	}
-	if err := f.svc.Delete(ctx, f.project, person); err != nil {
+	if err := f.svc.Delete(ctx, f.project, person, ""); err != nil {
 		t.Fatalf("Delete of a person's note: %v", err)
 	}
 	var rows int
@@ -301,7 +303,7 @@ func TestDelete(t *testing.T) {
 		t.Errorf("a deleted person's note left %d rows, want 0", rows)
 	}
 
-	if err := f.svc.Delete(ctx, f.project, burst); err != nil {
+	if err := f.svc.Delete(ctx, f.project, burst, ""); err != nil {
 		t.Fatalf("Delete of a burst note: %v", err)
 	}
 	var deleted bool
@@ -318,7 +320,7 @@ func TestDelete(t *testing.T) {
 	if len(got) != 0 {
 		t.Errorf("List after deleting both = %v, want none", ids(got))
 	}
-	if err := f.svc.Delete(ctx, f.project, burst); !errors.Is(err, ErrNotFound) {
+	if err := f.svc.Delete(ctx, f.project, burst, ""); !errors.Is(err, ErrNotFound) {
 		t.Errorf("second Delete of a burst note = %v, want ErrNotFound", err)
 	}
 }
@@ -453,7 +455,7 @@ func TestUpdateReplacesFieldsSet(t *testing.T) {
 	at := t0.Format(time.RFC3339Nano)
 
 	// The text and start time given aren't replaced, so the note keeps its own.
-	updated, err := f.svc.Update(ctx, f.project, id, PersonNote{
+	updated, err := f.svc.Update(ctx, f.project, id, "", PersonNote{
 		Text: "Ignored", Start: t0.Add(time.Hour), Emoji: fire, Category: annotationsv1.Category_CATEGORY_INCIDENT, URI: incident,
 	}, Fields{Emoji: true, Category: true, URI: true})
 	if err != nil {
@@ -465,7 +467,7 @@ func TestUpdateReplacesFieldsSet(t *testing.T) {
 
 	// An empty value clears what it replaces: the link goes, and the emoji and
 	// category go back to their defaults.
-	if _, err := f.svc.Update(ctx, f.project, id, PersonNote{}, Fields{Emoji: true, Category: true, URI: true}); err != nil {
+	if _, err := f.svc.Update(ctx, f.project, id, "", PersonNote{}, Fields{Emoji: true, Category: true, URI: true}); err != nil {
 		t.Fatalf("Update: %v", err)
 	}
 	if got, want := fieldsOf(f.listOne(t, t0)), (fields{"Launch", at, "", annotationsv1.Category_CATEGORY_UNSPECIFIED, ""}); got != want {
@@ -491,11 +493,11 @@ func TestCreateRefusesUnsupportedEmoji(t *testing.T) {
 	}
 
 	id := f.filed(t, t0).GetId()
-	if _, err := f.svc.Update(ctx, f.project, id, PersonNote{Emoji: unsupported}, Fields{Emoji: true}); !errors.Is(err, ErrUnsupportedEmoji) {
+	if _, err := f.svc.Update(ctx, f.project, id, "", PersonNote{Emoji: unsupported}, Fields{Emoji: true}); !errors.Is(err, ErrUnsupportedEmoji) {
 		t.Errorf("Update with U+1FAEB = %v, want ErrUnsupportedEmoji", err)
 	}
 	// An emoji the update doesn't replace is never stored, so it isn't checked.
-	if _, err := f.svc.Update(ctx, f.project, id, PersonNote{Text: "Launch day", Start: t0, Emoji: unsupported}, Fields{Text: true, Start: true}); err != nil {
+	if _, err := f.svc.Update(ctx, f.project, id, "", PersonNote{Text: "Launch day", Start: t0, Emoji: unsupported}, Fields{Text: true, Start: true}); err != nil {
 		t.Errorf("Update leaving out U+1FAEB = %v, want it to succeed", err)
 	}
 	if got, want := fieldsOf(f.listOne(t, t0)), (fields{"Launch day", t0.Format(time.RFC3339Nano), rocket, annotationsv1.Category_CATEGORY_RELEASE, releaseLink}); got != want {
@@ -510,18 +512,18 @@ func TestUpdateWithNoFields(t *testing.T) {
 	ctx := t.Context()
 	t0 := time.Date(2026, 5, 12, 9, 0, 0, 0, time.UTC)
 	filed := f.filed(t, t0)
-	got, err := f.svc.Update(ctx, f.project, filed.GetId(), PersonNote{Text: "Ignored"}, Fields{})
+	got, err := f.svc.Update(ctx, f.project, filed.GetId(), "", PersonNote{Text: "Ignored"}, Fields{})
 	if err != nil {
 		t.Fatalf("Update with no fields: %v", err)
 	}
 	if !proto.Equal(got, filed) {
 		t.Errorf("Update with no fields = %v, want the note unchanged: %v", got, filed)
 	}
-	if _, err := f.svc.Update(ctx, f.project, xid.New().String(), PersonNote{}, Fields{}); !errors.Is(err, ErrNotFound) {
+	if _, err := f.svc.Update(ctx, f.project, xid.New().String(), "", PersonNote{}, Fields{}); !errors.Is(err, ErrNotFound) {
 		t.Errorf("Update with no fields of an unknown id = %v, want ErrNotFound", err)
 	}
 	burst := f.burst(t, f.project, "k", Span{Start: t0, End: t0.Add(time.Minute)})
-	if _, err := f.svc.Update(ctx, f.project, burst, PersonNote{}, Fields{}); !errors.Is(err, ErrNotEditable) {
+	if _, err := f.svc.Update(ctx, f.project, burst, "", PersonNote{}, Fields{}); !errors.Is(err, ErrNotEditable) {
 		t.Errorf("Update with no fields of a burst note = %v, want ErrNotEditable", err)
 	}
 }
@@ -606,7 +608,7 @@ func TestUpdateEndsAnOngoingNote(t *testing.T) {
 		t.Fatalf("Create: %v", err)
 	}
 	end := t0.Add(3 * time.Hour)
-	updated, err := f.svc.Update(ctx, f.project, created.GetId(), PersonNote{End: end}, Fields{End: true, Ongoing: true})
+	updated, err := f.svc.Update(ctx, f.project, created.GetId(), "", PersonNote{End: end}, Fields{End: true, Ongoing: true})
 	if err != nil {
 		t.Fatalf("Update: %v", err)
 	}
@@ -622,7 +624,7 @@ func TestUpdateTurnsARangeIntoAPoint(t *testing.T) {
 	f := newFixture(t)
 	t0 := time.Date(2026, 5, 12, 9, 0, 0, 0, time.UTC)
 	id := f.ranged(t, t0)
-	updated, err := f.svc.Update(t.Context(), f.project, id, PersonNote{}, Fields{End: true})
+	updated, err := f.svc.Update(t.Context(), f.project, id, "", PersonNote{}, Fields{End: true})
 	if err != nil {
 		t.Fatalf("Update: %v", err)
 	}
@@ -674,7 +676,7 @@ func TestUpdateClashWithStoredNote(t *testing.T) {
 		{"ongoing on a note that keeps its end", PersonNote{Ongoing: true}, Fields{Ongoing: true}},
 		{"a start 401 days before the stored end", PersonNote{Start: t0.Add(7*24*time.Hour - 401*24*time.Hour)}, Fields{Start: true}},
 	} {
-		if _, err := f.svc.Update(ctx, f.project, id, c.note, c.replace); !errors.Is(err, ErrInvalidRange) {
+		if _, err := f.svc.Update(ctx, f.project, id, "", c.note, c.replace); !errors.Is(err, ErrInvalidRange) {
 			t.Errorf("%s: Update = %v, want ErrInvalidRange", c.name, err)
 		}
 		if after := f.find(t, id, t0, t0.Add(time.Hour)); !proto.Equal(after, before) {
@@ -788,7 +790,7 @@ func TestUpdateChartQuery(t *testing.T) {
 		{"replaced with none", PersonNote{}, Fields{ChartQuery: true}, nil},
 	} {
 		id := f.charted(t, t0).GetId()
-		updated, err := f.svc.Update(t.Context(), f.project, id, c.note, c.replace)
+		updated, err := f.svc.Update(t.Context(), f.project, id, "", c.note, c.replace)
 		if err != nil {
 			t.Fatalf("%s: Update: %v", c.name, err)
 		}
@@ -817,5 +819,104 @@ func TestChartQueryFromANewerServer(t *testing.T) {
 	}.Build()
 	if got := f.listOne(t, t0).GetChartQuery(); !proto.Equal(got, want) {
 		t.Errorf("chart_query = %v, want %v", got, want)
+	}
+}
+
+func TestUpdateWithStaleEtag(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	t0 := time.Date(2026, 5, 12, 9, 0, 0, 0, time.UTC)
+	read := f.filed(t, t0)
+	if _, err := f.svc.Update(ctx, f.project, read.GetId(), read.GetEtag(), PersonNote{Text: "A"}, Fields{Text: true}); err != nil {
+		t.Fatalf("Update A with the etag read: %v", err)
+	}
+	if _, err := f.svc.Update(ctx, f.project, read.GetId(), read.GetEtag(), PersonNote{Text: "B"}, Fields{Text: true}); !errors.Is(err, ErrChanged) {
+		t.Errorf("Update B with the same etag = %v, want ErrChanged", err)
+	}
+	if got := f.listOne(t, t0).GetText(); got != "A" {
+		t.Errorf("text = %q, want A's", got)
+	}
+}
+
+// An Update that names no field writes nothing, and still holds to its etag.
+func TestUpdateWithNoFieldsChecksTheEtag(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	t0 := time.Date(2026, 5, 12, 9, 0, 0, 0, time.UTC)
+	read := f.filed(t, t0)
+	edited, err := f.svc.Update(ctx, f.project, read.GetId(), "", PersonNote{Text: "A"}, Fields{Text: true})
+	if err != nil {
+		t.Fatalf("Update A: %v", err)
+	}
+	if _, err := f.svc.Update(ctx, f.project, read.GetId(), read.GetEtag(), PersonNote{}, Fields{}); !errors.Is(err, ErrChanged) {
+		t.Errorf("Update with no fields and a stale etag = %v, want ErrChanged", err)
+	}
+	got, err := f.svc.Update(ctx, f.project, read.GetId(), edited.GetEtag(), PersonNote{}, Fields{})
+	if err != nil || got.GetText() != "A" {
+		t.Errorf("Update with no fields and the current etag = %v, %v; want the note", got, err)
+	}
+}
+
+func TestUpdateWithoutEtagLastWriteWins(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	t0 := time.Date(2026, 5, 12, 9, 0, 0, 0, time.UTC)
+	id := f.filed(t, t0).GetId()
+	for _, text := range []string{"A", "B"} {
+		if _, err := f.svc.Update(ctx, f.project, id, "", PersonNote{Text: text}, Fields{Text: true}); err != nil {
+			t.Fatalf("Update %s with no etag: %v", text, err)
+		}
+	}
+	if got := f.listOne(t, t0).GetText(); got != "B" {
+		t.Errorf("text = %q, want B's, the last write", got)
+	}
+}
+
+func TestDeleteWithStaleEtag(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	t0 := time.Date(2026, 5, 12, 9, 0, 0, 0, time.UTC)
+	read := f.filed(t, t0)
+	if _, err := f.svc.Update(ctx, f.project, read.GetId(), "", PersonNote{Text: "A"}, Fields{Text: true}); err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+	if err := f.svc.Delete(ctx, f.project, read.GetId(), read.GetEtag()); !errors.Is(err, ErrChanged) {
+		t.Errorf("Delete with a stale etag = %v, want ErrChanged", err)
+	}
+	current := f.listOne(t, t0)
+	if current.GetText() != "A" {
+		t.Errorf("text after the refused Delete = %q, want the note kept", current.GetText())
+	}
+	if err := f.svc.Delete(ctx, f.project, read.GetId(), current.GetEtag()); err != nil {
+		t.Errorf("Delete with the current etag = %v, want it deleted", err)
+	}
+}
+
+// moddatetime stamps a transaction's start time, so two writes in one
+// transaction share an update_time. The etag still changes on each.
+func TestEtagChangesInOneTransaction(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	t0 := time.Date(2026, 5, 12, 9, 0, 0, 0, time.UTC)
+	id := f.filed(t, t0).GetId()
+	tx, err := f.pg.Begin(ctx)
+	if err != nil {
+		t.Fatalf("Begin: %v", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	in := &Service{read: dbread.New(tx), write: dbwrite.New(tx)}
+	var notes []*annotationsv1.Annotation
+	for _, text := range []string{"A", "B"} {
+		a, err := in.Update(ctx, f.project, id, "", PersonNote{Text: text}, Fields{Text: true})
+		if err != nil {
+			t.Fatalf("Update %s: %v", text, err)
+		}
+		notes = append(notes, a)
+	}
+	if first, second := notes[0].GetUpdateTime().AsTime(), notes[1].GetUpdateTime().AsTime(); !first.Equal(second) {
+		t.Fatalf("update_time %v, then %v; want one, the transaction's start", first, second)
+	}
+	if notes[0].GetEtag() == notes[1].GetEtag() {
+		t.Errorf("both writes left etag %q; want a new one on each", notes[0].GetEtag())
 	}
 }

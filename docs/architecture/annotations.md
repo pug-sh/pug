@@ -117,6 +117,7 @@ A Postgres migration (035, or the next free number) creates `annotations`:
 | `ongoing` | `boolean` not null default false | a person's range that hasn't ended: it has no `end_time` yet |
 | `span` | `tstzrange`, generated and stored | what `List` overlaps its window with |
 | `chart_query` | `jsonb` | the query of the chart a person wrote the note on: protojson of `shared.insights.v1.InsightQuerySpec`; null for none |
+| `version` | `bigint` not null default 0 | how many times the note was written, which its etag is |
 
 Migration 036 (or the next free number) adds the last three, and files burst notes written
 before it in Traffic, with U+1F916 (a robot face), as the burst pass now writes them.
@@ -131,6 +132,12 @@ range. A note's `span` is:
 Migration 038 (or the next free number) adds `chart_query`. It is read as `burst` is, dropping
 the fields and enum values the server doesn't know, so a server rolled back past a newer one
 still lists the notes written on the newer one's charts.
+
+Migration 038 also adds `version`, which every query that updates a note raises by one: a
+person's `Update`, the burst pass's extension and a dismissal. A note's etag is its version. A
+counter, not `update_time`: `moddatetime` stamps the transaction's start time, so two writes in
+one transaction would leave one `update_time`, and an etag read from it wouldn't change on
+every write.
 
 Check constraints:
 - `origin` is one of the two names.
@@ -183,10 +190,17 @@ A new package `dashboard.annotations.v1`: sign-in only, project from `x-project-
     `common/errors/v1/errors.proto`, for example `ERROR_REASON_ANNOTATION_NOT_FOUND`, and one
     for editing a burst note.
   - The partial update is one statement, `UpdatePersonAnnotation`, with a `set_` flag per field.
+  - With an `etag` (AIP-154), it writes only if the note is still at that etag. Otherwise it
+    answers `Aborted` with `ANNOTATION_CHANGED`, and nothing changes. An empty mask holds to
+    the etag too. Without one the last write wins.
 - **`Delete`** deletes a person's note. A burst note is soft-deleted, as in AIP-164: `Delete`
   sets `delete_time` and keeps the row, so later passes extend that row instead of writing the
   note again. `List` leaves soft-deleted notes out, and there is no `Undelete` yet. The RPC's
-  leading comment says all of this.
+  leading comment says all of this. With an `etag` it holds to it as `Update` does.
+- The etag is a condition in each write's `WHERE` clause, so the check and the write are one
+  statement. When a write changes no row, the service reads the note: missing or deleted is
+  `NotFound`, a burst note on `Update` is `FailedPrecondition`, and anything else is
+  `ANNOTATION_CHANGED`.
 
 `Annotation` carries:
 - `id`, `start_time`, and `end_time`: exclusive on a person's range, inclusive on a burst note,
@@ -199,6 +213,8 @@ A new package `dashboard.annotations.v1`: sign-in only, project from `x-project-
   them. It is empty on a burst note and once the author is deleted;
 - `burst` (set on a burst note);
 - `create_time` and `update_time`;
+- `etag` (output only), which changes on every write to the note's row. The author's display
+  name, read from their account, can change without it;
 - `emoji` (unset for the category's default), `category` (enum `Category`: release, campaign,
   incident, experiment, traffic, data, audience and other, or unspecified) and `uri` (unset for
   none);
@@ -232,6 +248,7 @@ Validation stays in protovalidate:
 - an `emoji` of at most 64 bytes, a defined `category`, and a `uri` that is an https link of at
   most 2048 characters;
 - a `chart_query` under `InsightQuerySpec`'s own rules;
+- an `etag` of 1 to 20 digits on `Update` and `Delete`;
 - an `update_mask` naming only the fields above, or `*`, with message rules requiring `text` and
   `start_time` unless the mask leaves them out.
 

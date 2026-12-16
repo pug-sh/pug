@@ -29,8 +29,10 @@ service AnnotationsService {
   // Changes a person's note, as AIP-134 describes. With no update_mask it
   // replaces the fields the request sets, and the rest keep their values.
   // With one it replaces exactly the fields the mask names, and clears a
-  // named field the request leaves unset; an empty mask changes nothing. The
-  // last write wins. A burst note can't be edited: it gets
+  // named field the request leaves unset; an empty mask changes nothing.
+  // Without an etag the last write wins. When etag is set and the note
+  // changed since, it gets ABORTED with ANNOTATION_CHANGED and nothing
+  // changes. A burst note can't be edited: it gets
   // FAILED_PRECONDITION with ANNOTATION_NOT_EDITABLE. An emoji is checked as
   // Create checks it. A change that leaves the note's range invalid together
   // with the fields it keeps, such as ongoing on a note that keeps its end,
@@ -39,7 +41,9 @@ service AnnotationsService {
   // Deletes a note. A person's note is deleted. A burst note is soft-deleted,
   // as in AIP-164: it gets a delete time, List leaves it out, and its row stays,
   // so that later passes extend it instead of noting the burst again. There is
-  // no Undelete. A note already deleted is NOT_FOUND.
+  // no Undelete. A note already deleted is NOT_FOUND. When etag is set and
+  // the note changed since, it gets ABORTED with ANNOTATION_CHANGED and
+  // nothing changes.
   rpc Delete(DeleteRequest) returns (DeleteResponse);
 }
 
@@ -104,6 +108,8 @@ export message Annotation {
   // draws the note in full on charts like it and muted on others; it never
   // limits where the note shows.
   shared.insights.v1.InsightQuerySpec chart_query = 14;
+  // Output only. Changes on every write to the note, per AIP-154.
+  string etag = 15;
 }
 
 // What pug saw in a burst: who arrived, from which browser setup, and the
@@ -287,6 +293,8 @@ export message UpdateRequest {
   // out keeps the note's chart query; a mask naming chart_query, with it
   // unset, clears it.
   shared.insights.v1.InsightQuerySpec chart_query = 10;
+  // The note's etag as read. Unset, the last write wins.
+  string etag = 11 [(buf.validate.field).string.pattern = "^[0-9]{1,20}$"];
 }
 
 export message UpdateResponse {
@@ -298,6 +306,8 @@ export message DeleteRequest {
     required: true
     string: {pattern: "^[0-9a-v]{20}$"}
   }];
+  // The note's etag as read. Unset, the note is deleted whatever changed.
+  string etag = 2 [(buf.validate.field).string.pattern = "^[0-9]{1,20}$"];
 }
 
 export message DeleteResponse {}

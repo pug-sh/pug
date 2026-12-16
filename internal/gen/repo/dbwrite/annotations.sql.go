@@ -84,15 +84,23 @@ func (q *Queries) CreateBurstAnnotation(ctx context.Context, arg CreateBurstAnno
 const deletePersonAnnotation = `-- name: DeletePersonAnnotation :execrows
 delete from annotations
 where project_id = $1 and id = $2 and origin = 'ORIGIN_PERSON'
+  and (not $3::boolean or version = $4)
 `
 
 type DeletePersonAnnotationParams struct {
 	ProjectID string
 	ID        string
+	CheckEtag bool
+	Version   int64
 }
 
 func (q *Queries) DeletePersonAnnotation(ctx context.Context, arg DeletePersonAnnotationParams) (int64, error) {
-	result, err := q.db.Exec(ctx, deletePersonAnnotation, arg.ProjectID, arg.ID)
+	result, err := q.db.Exec(ctx, deletePersonAnnotation,
+		arg.ProjectID,
+		arg.ID,
+		arg.CheckEtag,
+		arg.Version,
+	)
 	if err != nil {
 		return 0, err
 	}
@@ -101,17 +109,25 @@ func (q *Queries) DeletePersonAnnotation(ctx context.Context, arg DeletePersonAn
 
 const dismissBurstAnnotation = `-- name: DismissBurstAnnotation :execrows
 update annotations
-set delete_time = now()
+set delete_time = now(), version = version + 1
 where project_id = $1 and id = $2 and origin = 'ORIGIN_BURST' and delete_time is null
+  and (not $3::boolean or version = $4)
 `
 
 type DismissBurstAnnotationParams struct {
 	ProjectID string
 	ID        string
+	CheckEtag bool
+	Version   int64
 }
 
 func (q *Queries) DismissBurstAnnotation(ctx context.Context, arg DismissBurstAnnotationParams) (int64, error) {
-	result, err := q.db.Exec(ctx, dismissBurstAnnotation, arg.ProjectID, arg.ID)
+	result, err := q.db.Exec(ctx, dismissBurstAnnotation,
+		arg.ProjectID,
+		arg.ID,
+		arg.CheckEtag,
+		arg.Version,
+	)
 	if err != nil {
 		return 0, err
 	}
@@ -120,7 +136,7 @@ func (q *Queries) DismissBurstAnnotation(ctx context.Context, arg DismissBurstAn
 
 const extendBurstAnnotation = `-- name: ExtendBurstAnnotation :execrows
 update annotations
-set start_time = $1, end_time = $2, text = $3, burst = $4
+set start_time = $1, end_time = $2, text = $3, burst = $4, version = version + 1
 where project_id = $5 and id = $6 and origin = 'ORIGIN_BURST'
 `
 
@@ -157,8 +173,10 @@ set text = case when $1::boolean then $2::text else text end,
   uri = case when $9::boolean then $10::text else uri end,
   end_time = case when $11::boolean then $12::timestamptz else end_time end,
   ongoing = case when $13::boolean then $14::boolean else ongoing end,
-  chart_query = case when $15::boolean then $16 else chart_query end
+  chart_query = case when $15::boolean then $16 else chart_query end,
+  version = version + 1
 where project_id = $17 and id = $18 and origin = 'ORIGIN_PERSON'
+  and (not $19::boolean or version = $20)
 `
 
 type UpdatePersonAnnotationParams struct {
@@ -180,9 +198,12 @@ type UpdatePersonAnnotationParams struct {
 	ChartQuery    []byte
 	ProjectID     string
 	ID            string
+	CheckEtag     bool
+	Version       int64
 }
 
-// Replaces the fields whose set_ flag is true and keeps the rest (AIP-134).
+// Replaces the fields whose set_ flag is true and keeps the rest (AIP-134), when check_etag is false or the note is
+// still at version.
 // The chart_query parameter has no cast: ::jsonb would type it by the global jsonb override, as a map, where the
 // column's own override passes the protojson bytes.
 func (q *Queries) UpdatePersonAnnotation(ctx context.Context, arg UpdatePersonAnnotationParams) (int64, error) {
@@ -205,6 +226,8 @@ func (q *Queries) UpdatePersonAnnotation(ctx context.Context, arg UpdatePersonAn
 		arg.ChartQuery,
 		arg.ProjectID,
 		arg.ID,
+		arg.CheckEtag,
+		arg.Version,
 	)
 	if err != nil {
 		return 0, err

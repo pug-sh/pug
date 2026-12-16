@@ -59,7 +59,7 @@ func (s *Server) Update(ctx context.Context, req *connect.Request[annotationsv1.
 	if err != nil {
 		return nil, err
 	}
-	note, err := s.service.Update(ctx, principal.Project.ID, req.Msg.GetId(), personNote(req.Msg), replaced(req.Msg))
+	note, err := s.service.Update(ctx, principal.Project.ID, req.Msg.GetId(), req.Msg.GetEtag(), personNote(req.Msg), replaced(req.Msg))
 	if err != nil {
 		return nil, annotationError(ctx, err)
 	}
@@ -139,7 +139,7 @@ func (s *Server) Delete(ctx context.Context, req *connect.Request[annotationsv1.
 	if err != nil {
 		return nil, err
 	}
-	if err := s.service.Delete(ctx, principal.Project.ID, req.Msg.GetId()); err != nil {
+	if err := s.service.Delete(ctx, principal.Project.ID, req.Msg.GetId(), req.Msg.GetEtag()); err != nil {
 		return nil, annotationError(ctx, err)
 	}
 	return connect.NewResponse(&annotationsv1.DeleteResponse{}), nil
@@ -153,6 +153,8 @@ func annotationError(ctx context.Context, err error) error {
 		return apperr.FailedPrecondition(apperr.ReasonAnnotationNotEditable, "a burst note can be dismissed but not edited")
 	case errors.Is(err, coreannotations.ErrUnsupportedEmoji):
 		return apperr.Invalid(apperr.ReasonAnnotationEmojiUnsupported, "the emoji isn't one the dashboard can draw")
+	case errors.Is(err, coreannotations.ErrChanged):
+		return apperr.Aborted(apperr.ReasonAnnotationChanged, "the note changed since you read it; read it again")
 	case errors.Is(err, coreannotations.ErrInvalidRange):
 		return apperr.Invalid(apperr.ReasonAnnotationRangeInvalid,
 			"the note's range is invalid: its end must be 1 minute to 400 days after its start, and an ongoing note has no end")

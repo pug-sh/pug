@@ -3,7 +3,8 @@ insert into annotations (id, project_id, start_time, end_time, ongoing, text, or
 values (@id, @project_id, @start_time, @end_time, @ongoing, @text, 'ORIGIN_PERSON', @author_id::char(20), @emoji, @category, @uri, @chart_query);
 
 -- name: UpdatePersonAnnotation :execrows
--- Replaces the fields whose set_ flag is true and keeps the rest (AIP-134).
+-- Replaces the fields whose set_ flag is true and keeps the rest (AIP-134), when check_etag is false or the note is
+-- still at version.
 -- The chart_query parameter has no cast: ::jsonb would type it by the global jsonb override, as a map, where the
 -- column's own override passes the protojson bytes.
 update annotations
@@ -14,17 +15,21 @@ set text = case when @set_text::boolean then @text::text else text end,
   uri = case when @set_uri::boolean then @uri::text else uri end,
   end_time = case when @set_end_time::boolean then @end_time::timestamptz else end_time end,
   ongoing = case when @set_ongoing::boolean then @ongoing::boolean else ongoing end,
-  chart_query = case when @set_chart_query::boolean then @chart_query else chart_query end
-where project_id = @project_id and id = @id and origin = 'ORIGIN_PERSON';
+  chart_query = case when @set_chart_query::boolean then @chart_query else chart_query end,
+  version = version + 1
+where project_id = @project_id and id = @id and origin = 'ORIGIN_PERSON'
+  and (not @check_etag::boolean or version = @version);
 
 -- name: DeletePersonAnnotation :execrows
 delete from annotations
-where project_id = @project_id and id = @id and origin = 'ORIGIN_PERSON';
+where project_id = @project_id and id = @id and origin = 'ORIGIN_PERSON'
+  and (not @check_etag::boolean or version = @version);
 
 -- name: DismissBurstAnnotation :execrows
 update annotations
-set delete_time = now()
-where project_id = @project_id and id = @id and origin = 'ORIGIN_BURST' and delete_time is null;
+set delete_time = now(), version = version + 1
+where project_id = @project_id and id = @id and origin = 'ORIGIN_BURST' and delete_time is null
+  and (not @check_etag::boolean or version = @version);
 
 -- name: CreateBurstAnnotation :exec
 insert into annotations (id, project_id, start_time, end_time, new_since_time, text, origin, burst, setup_key, emoji, category)
@@ -32,5 +37,5 @@ values (@id, @project_id, @start_time, @end_time, @new_since_time, @text, 'ORIGI
 
 -- name: ExtendBurstAnnotation :execrows
 update annotations
-set start_time = @start_time, end_time = @end_time, text = @text, burst = @burst
+set start_time = @start_time, end_time = @end_time, text = @text, burst = @burst, version = version + 1
 where project_id = @project_id and id = @id and origin = 'ORIGIN_BURST';

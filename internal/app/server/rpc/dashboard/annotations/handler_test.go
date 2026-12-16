@@ -50,6 +50,7 @@ func TestAnnotationErrors(t *testing.T) {
 		{coreannotations.ErrNotEditable, connect.CodeFailedPrecondition, apperr.ReasonAnnotationNotEditable},
 		{coreannotations.ErrUnsupportedEmoji, connect.CodeInvalidArgument, apperr.ReasonAnnotationEmojiUnsupported},
 		{coreannotations.ErrInvalidRange, connect.CodeInvalidArgument, apperr.ReasonAnnotationRangeInvalid},
+		{coreannotations.ErrChanged, connect.CodeAborted, apperr.ReasonAnnotationChanged},
 		{context.Canceled, connect.CodeCanceled, ""},
 		{errors.New("boom"), connect.CodeInternal, ""},
 	} {
@@ -464,4 +465,37 @@ func TestUpdateChartQuery(t *testing.T) {
 			t.Errorf("%s: chart_query = %v, want %v", c.name, a.GetChartQuery(), c.want)
 		}
 	}
+}
+
+func TestStaleEtag(t *testing.T) {
+	h := newHarness(t)
+	ctx := t.Context()
+	created, err := h.client.Create(ctx, connect.NewRequest(annotationsv1.CreateRequest_builder{
+		Text: proto.String("Launch"), StartTime: timestamppb.New(time.Date(2026, 5, 12, 9, 0, 0, 0, time.UTC)),
+	}.Build()))
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	read := created.Msg.GetAnnotation()
+	if _, err := h.client.Update(ctx, connect.NewRequest(annotationsv1.UpdateRequest_builder{
+		Id: proto.String(read.GetId()), Etag: proto.String(read.GetEtag()), Text: proto.String("A"),
+		UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"text"}},
+	}.Build())); err != nil {
+		t.Fatalf("Update with the etag read: %v", err)
+	}
+	stale := func(name string, err error) {
+		t.Helper()
+		if connect.CodeOf(err) != connect.CodeAborted || reasonOf(err) != string(apperr.ReasonAnnotationChanged) {
+			t.Errorf("%s with a stale etag = %v, reason %q; want Aborted, %s", name, err, reasonOf(err), apperr.ReasonAnnotationChanged)
+		}
+	}
+	_, err = h.client.Update(ctx, connect.NewRequest(annotationsv1.UpdateRequest_builder{
+		Id: proto.String(read.GetId()), Etag: proto.String(read.GetEtag()), Text: proto.String("B"),
+		UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"text"}},
+	}.Build()))
+	stale("Update", err)
+	_, err = h.client.Delete(ctx, connect.NewRequest(annotationsv1.DeleteRequest_builder{
+		Id: proto.String(read.GetId()), Etag: proto.String(read.GetEtag()),
+	}.Build()))
+	stale("Delete", err)
 }

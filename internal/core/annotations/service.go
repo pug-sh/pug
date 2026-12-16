@@ -39,7 +39,23 @@ var (
 	// start, or an ongoing note with an end. A write meets it when the fields it
 	// replaces clash with the ones it keeps.
 	ErrInvalidRange = errors.New("annotation range is invalid")
+	// ErrChanged is a write with an etag the note no longer has: it changed
+	// since the caller read it.
+	ErrChanged = errors.New("annotation changed since it was read")
 )
+
+// etagOf is the etag of a note at version, the count of writes to it.
+func etagOf(version int64) string { return strconv.FormatInt(version, 10) }
+
+// etagVersion is the version an etag was given at, or -1, which no note is at,
+// for one never given, such as "007" or a number past int64.
+func etagVersion(etag string) int64 {
+	v, err := strconv.ParseInt(etag, 10, 64)
+	if err != nil || etagOf(v) != etag {
+		return -1
+	}
+	return v
+}
 
 // PersonNote is what a person sets on a note.
 type PersonNote struct {
@@ -190,13 +206,15 @@ func (s *Service) Create(ctx context.Context, projectID, authorID string, n Pers
 }
 
 // Update replaces the fields of a person's note that replace names, from n,
-// and keeps the rest; the last write wins. With no field named it writes
-// nothing and returns the note, as AIP-134 has an empty update mask do. It
-// returns ErrUnsupportedEmoji for an emoji Twemoji 17 doesn't draw,
-// ErrInvalidRange when the fields it replaces and the ones it keeps make an
-// invalid range, ErrNotEditable for a burst note, and ErrNotFound when the
-// project has no such note, or the burst note is deleted.
-func (s *Service) Update(ctx context.Context, projectID, id string, n PersonNote, replace Fields) (*annotationsv1.Annotation, error) {
+// and keeps the rest. With an etag it writes only if the note is still at that
+// etag, and returns ErrChanged otherwise; with none the last write wins. With
+// no field named it writes nothing and returns the note, as AIP-134 has an
+// empty update mask do, still holding to the etag. It returns
+// ErrUnsupportedEmoji for an emoji Twemoji 17 doesn't draw, ErrInvalidRange
+// when the fields it replaces and the ones it keeps make an invalid range,
+// ErrNotEditable for a burst note, and ErrNotFound when the project has no
+// such note, or the burst note is deleted.
+func (s *Service) Update(ctx context.Context, projectID, id, etag string, n PersonNote, replace Fields) (*annotationsv1.Annotation, error) {
 	if replace.Emoji && n.Emoji != "" && !drawable(n.Emoji) {
 		return nil, ErrUnsupportedEmoji
 	}
@@ -223,6 +241,8 @@ func (s *Service) Update(ctx context.Context, projectID, id string, n PersonNote
 			Uri:           n.URI,
 			SetChartQuery: replace.ChartQuery,
 			ChartQuery:    query,
+			CheckEtag:     etag != "",
+			Version:       etagVersion(etag),
 			ProjectID:     projectID,
 			ID:            id,
 		})
@@ -240,31 +260,48 @@ func (s *Service) Update(ctx context.Context, projectID, id string, n PersonNote
 	switch {
 	case note.GetOrigin() == annotationsv1.Origin_ORIGIN_BURST:
 		return nil, ErrNotEditable
-	case updated == 0 && replace != (Fields{}):
-		return nil, ErrNotFound
+	case replace != (Fields{}) && updated == 0:
+		// A person's note is there, so only its etag kept the write out.
+		return nil, ErrChanged
+	case replace == (Fields{}) && etag != "" && note.GetEtag() != etag:
+		return nil, ErrChanged
 	}
 	return note, nil
 }
 
 // Delete deletes a person's note, and soft-deletes a burst note, so that later
-// passes extend it instead of noting its burst again. It returns ErrNotFound
-// when the project has no such note, or the burst note is already deleted.
-func (s *Service) Delete(ctx context.Context, projectID, id string) error {
-	deleted, err := s.write.DeletePersonAnnotation(ctx, dbwrite.DeletePersonAnnotationParams{ProjectID: projectID, ID: id})
+// passes extend it instead of noting its burst again. With an etag it does so
+// only if the note is still at that etag, and returns ErrChanged otherwise. It
+// returns ErrNotFound when the project has no such note, or the burst note is
+// already deleted.
+func (s *Service) Delete(ctx context.Context, projectID, id, etag string) error {
+	check, version := etag != "", etagVersion(etag)
+	deleted, err := s.write.DeletePersonAnnotation(ctx, dbwrite.DeletePersonAnnotationParams{
+		ProjectID: projectID, ID: id, CheckEtag: check, Version: version,
+	})
 	if err != nil {
 		return fmt.Errorf("delete annotation: %w", err)
 	}
 	if deleted > 0 {
 		return nil
 	}
-	dismissed, err := s.write.DismissBurstAnnotation(ctx, dbwrite.DismissBurstAnnotationParams{ProjectID: projectID, ID: id})
+	dismissed, err := s.write.DismissBurstAnnotation(ctx, dbwrite.DismissBurstAnnotationParams{
+		ProjectID: projectID, ID: id, CheckEtag: check, Version: version,
+	})
 	if err != nil {
 		return fmt.Errorf("dismiss burst annotation: %w", err)
 	}
-	if dismissed == 0 {
+	if dismissed > 0 {
+		return nil
+	}
+	if !check {
 		return ErrNotFound
 	}
-	return nil
+	// Neither wrote: the note is gone, or only its etag kept the write out.
+	if _, err := s.get(ctx, projectID, id); err != nil {
+		return err
+	}
+	return ErrChanged
 }
 
 func (s *Service) get(ctx context.Context, projectID, id string) (*annotationsv1.Annotation, error) {
@@ -295,6 +332,7 @@ func decode(r dbread.ListAnnotationsRow) (*annotationsv1.Annotation, error) {
 		Category:   annotationsv1.Category(category).Enum(),
 		CreateTime: timestamppb.New(r.CreateTime.Time),
 		UpdateTime: timestamppb.New(r.UpdateTime.Time),
+		Etag:       proto.String(etagOf(r.Version)),
 	}
 	if r.AuthorDisplayName != "" {
 		b.AuthorDisplayName = proto.String(r.AuthorDisplayName)
