@@ -3,7 +3,10 @@ package rollup30m_test
 import (
 	"context"
 	"errors"
+	"net/url"
+	"slices"
 	"testing"
+	"time"
 
 	"github.com/pug-sh/pug/internal/core/insights/rollup30m"
 	"github.com/pug-sh/pug/internal/testutil"
@@ -72,6 +75,50 @@ func TestIntegration_DropLeftCopyDropsTheOldTableASwapLeft(t *testing.T) {
 			})
 			if err := r.DropLeftCopy(ctx, db); err != nil {
 				t.Errorf("DropLeftCopy with nothing left: %v", err)
+			}
+		})
+	}
+}
+
+// TestIntegration_DropLeftCopySendsNoDeadline runs DropLeftCopy under a pass's
+// deadline, with a copy left and then with none. clickhouse-go sends a
+// context's deadline on every statement as max_execution_time, which a profile
+// that caps max_execution_time refuses past its cap and one that fixes it
+// refuses always, so none of its statements may send one, the lookup before
+// the lock included.
+func TestIntegration_DropLeftCopySendsNoDeadline(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	for _, r := range swapRollups {
+		t.Run(r.Table(), func(t *testing.T) {
+			ch := testutil.SetupClickHouse(t)
+			ctx := context.Background()
+			db := open(t, ch)
+			if _, err := db.ExecContext(ctx, "CREATE TABLE "+r.CopyTable()+" AS "+r.Table()); err != nil {
+				t.Fatalf("leave a copy: %v", err)
+			}
+			run := openURL(t, ch.URL, url.Values{"log_comment": {"left-copy-deadline"}})
+			pass, cancel := context.WithTimeout(ctx, 4*time.Hour)
+			defer cancel()
+			for _, left := range []string{"a copy", "nothing"} {
+				if err := r.DropLeftCopy(pass, run); err != nil {
+					t.Fatalf("DropLeftCopy with %s left: %v", left, err)
+				}
+			}
+			if n := tablesNamed(ctx, t, db, r.CopyTable()); n != 0 {
+				t.Fatal("the copy stayed")
+			}
+			if _, err := db.ExecContext(ctx, "SYSTEM FLUSH LOGS"); err != nil {
+				t.Fatalf("flush logs: %v", err)
+			}
+			var sent []string
+			if err := db.QueryRowContext(ctx, "SELECT groupArray(Settings['max_execution_time']) FROM system.query_log"+
+				" WHERE current_database = currentDatabase() AND log_comment = 'left-copy-deadline' AND type = 'QueryStart'").Scan(&sent); err != nil {
+				t.Fatalf("read DropLeftCopy's statements: %v", err)
+			}
+			if len(sent) == 0 || slices.ContainsFunc(sent, func(v string) bool { return v != "" }) {
+				t.Errorf("DropLeftCopy's statements sent max_execution_time %q, want none", sent)
 			}
 		})
 	}

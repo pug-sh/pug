@@ -17,8 +17,11 @@ import (
 // rollup's lock only then, so where none does it changes nothing. While
 // another run holds the lock the copy may be that run's, so it refuses with
 // ErrBuildRunning and leaves it. It returns its errors unlogged, and logs a
-// drop.
+// drop. All of it, the read included, goes under ctx with its deadline hidden
+// (withoutDeadline), as a run does: a caller's deadline would reach ClickHouse
+// as a max_execution_time that a profile capping or fixing it refuses.
 func (r *Rollup) DropLeftCopy(ctx context.Context, db *sql.DB) error {
+	ctx = withoutDeadline(ctx)
 	next := r.next()
 	var n uint64
 	if err := db.QueryRowContext(ctx,
