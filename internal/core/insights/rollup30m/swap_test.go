@@ -22,6 +22,22 @@ import (
 // swapRollups are the rollups a rebuild swaps a copy in for.
 var swapRollups = []*rollup30m.Rollup{rollup30m.Events, rollup30m.Numeric}
 
+// TestBuildsRefuseANegativeMaxExecutionTime pins that Build and Rebuild refuse
+// a negative MaxExecutionTime before they touch the database: with a nil one,
+// a run that got further would panic. A build would otherwise empty the
+// rollup, then stop at its first month.
+func TestBuildsRefuseANegativeMaxExecutionTime(t *testing.T) {
+	for _, r := range []*rollup30m.Rollup{rollup30m.Events, rollup30m.Numeric} {
+		opts := rollup30m.Options{MaxExecutionTime: -time.Second}
+		if err := r.Rebuild(t.Context(), nil, opts); err == nil || !strings.Contains(err.Error(), "negative") {
+			t.Errorf("%s: Rebuild = %v, want a refusal of the negative time", r.Table(), err)
+		}
+		if err := r.Build(t.Context(), nil, opts); err == nil || !strings.Contains(err.Error(), "negative") {
+			t.Errorf("%s: Build = %v, want a refusal of the negative time", r.Table(), err)
+		}
+	}
+}
+
 // perKeyReads are each rollup's keys and the aggregates that read its rows per
 // key, adding up unmerged parts the way insights does.
 var perKeyReads = map[*rollup30m.Rollup]struct{ keys, aggs string }{
@@ -69,12 +85,23 @@ func tablesNamed(ctx context.Context, t *testing.T, db *sql.DB, names ...string)
 		strings.Join(names, "', '")+"')")
 }
 
-// noLeftovers fails if a rebuild's copy, the copy's view or the lock remains.
+// stagedLocks counts r's staged locks, the tables named <lock>_<run> a run
+// creates its lock under before it renames it into place.
+func stagedLocks(ctx context.Context, t *testing.T, db *sql.DB, r *rollup30m.Rollup) uint64 {
+	t.Helper()
+	return count(ctx, t, db, "SELECT count() FROM system.tables WHERE database = currentDatabase() AND startsWith(name, '"+r.Table()+"_build_lock_')")
+}
+
+// noLeftovers fails if a rebuild's copy, the copy's view, the lock or a staged
+// lock remains.
 func noLeftovers(ctx context.Context, t *testing.T, db *sql.DB, r *rollup30m.Rollup) {
 	t.Helper()
 	t.Run("no leftovers", func(t *testing.T) {
 		if n := tablesNamed(ctx, t, db, r.Table()+"_next", r.Table()+"_next_mv", r.Table()+"_build_lock"); n != 0 {
 			t.Errorf("%d of %s_next, %s_next_mv and %s_build_lock remain", n, r.Table(), r.Table(), r.Table())
+		}
+		if n := stagedLocks(ctx, t, db, r); n != 0 {
+			t.Errorf("%d staged locks, %s_build_lock_<run>, remain", n, r.Table())
 		}
 	})
 }
@@ -245,14 +272,14 @@ func TestIntegration_RebuildKeepsInsertsFlowing(t *testing.T) {
 
 // TestIntegration_RebuildStoppedAtEachStepStartsOver stops a rebuild after each
 // of its steps. Events still take inserts, the copy, its view and the lock are
-// gone, and a rerun builds a table that matches a fresh build, leaving nothing
-// behind.
+// gone, the error says the copy is live from the exchange (step 7) on, and a
+// rerun builds a table that matches a fresh build, leaving nothing behind.
 func TestIntegration_RebuildStoppedAtEachStepStartsOver(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
 	}
 	for _, r := range swapRollups {
-		for step := 1; step <= 7; step++ {
+		for step := 1; step <= 9; step++ {
 			t.Run(fmt.Sprintf("%s/after step %d", r.Table(), step), func(t *testing.T) {
 				ch := testutil.SetupClickHouse(t)
 				ctx := context.Background()
@@ -266,8 +293,12 @@ func TestIntegration_RebuildStoppedAtEachStepStartsOver(t *testing.T) {
 					}
 					return nil
 				})
-				if err := r.Rebuild(ctx, db, noWait); !errors.Is(err, errStop) {
+				err := r.Rebuild(ctx, db, noWait)
+				if !errors.Is(err, errStop) {
 					t.Fatalf("Rebuild = %v, want the stop", err)
+				}
+				if swapped := errors.Is(err, rollup30m.ErrSwapped); swapped != (step >= 7) {
+					t.Errorf("Rebuild = %v, swapped %t, want %t", err, swapped, step >= 7)
 				}
 				if n := tablesNamed(ctx, t, db, r.Table()+"_next", r.Table()+"_next_mv", r.Table()+"_build_lock"); n != 0 {
 					t.Errorf("a stopped rebuild left %d of its copy, the copy's view and its lock", n)
@@ -327,15 +358,15 @@ func TestIntegration_RebuildFailedInItsBackfillDropsItsCopy(t *testing.T) {
 // keeps nothing, as an older one might, so the live table holds only a stale
 // row, and a new event shows which view wrote where. Stopped before step 5,
 // readers see the table untouched and the old query keeps the new event out;
-// after step 5, the table untouched, which the live view now writes with the
-// code's query; from step 6 on, the copy, matching a fresh build that holds the
-// new event.
+// after steps 5 and 6, the table untouched, which the live view now writes with
+// the code's query; from step 7 on, the copy, matching a fresh build that holds
+// the new event.
 func TestIntegration_RebuildStoppedShowsReadersItsStep(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
 	}
 	for _, r := range swapRollups {
-		for step := 1; step <= 7; step++ {
+		for step := 1; step <= 9; step++ {
 			t.Run(fmt.Sprintf("%s/after step %d", r.Table(), step), func(t *testing.T) {
 				ch := testutil.SetupClickHouse(t)
 				ctx := context.Background()
@@ -356,7 +387,7 @@ func TestIntegration_RebuildStoppedShowsReadersItsStep(t *testing.T) {
 				if err := r.Rebuild(ctx, db, noWait); !errors.Is(err, errStop) {
 					t.Fatalf("Rebuild = %v, want the stop", err)
 				}
-				if got := perKey(ctx, t, db, r, r.Table()); step < 6 && got != before {
+				if got := perKey(ctx, t, db, r, r.Table()); step < 7 && got != before {
 					t.Errorf("readers see a changed table:\n got %s\nwant %s", got, before)
 				}
 				if err := insertTypedErr(ctx, ch.Conn, "proj_late",
@@ -367,9 +398,9 @@ func TestIntegration_RebuildStoppedShowsReadersItsStep(t *testing.T) {
 				switch {
 				case step < 5 && late != 0:
 					t.Errorf("the live view's old query wrote %d rows of the new event, want none", late)
-				case step == 5 && late == 0:
+				case (step == 5 || step == 6) && late == 0:
 					t.Error("the live view didn't write the new event with the code's query")
-				case step >= 6:
+				case step >= 7:
 					matchesFreshBuild(ctx, t, db, r)
 				}
 			})
@@ -378,7 +409,8 @@ func TestIntegration_RebuildStoppedShowsReadersItsStep(t *testing.T) {
 }
 
 // TestIntegration_RebuildStartsOverFromALeftoverCopy rebuilds over a copy that
-// lost its view, as a stop between the two drops of step 7 leaves it. Step 2
+// lost its view, as a stop between step 8, which drops the view, and step 9
+// leaves it, should its cleanup fail too. Step 2
 // frees the copy's disk at once, since step 1 counted its room as free: a table
 // dropped without SYNC keeps its data for 8 minutes, pending removal.
 func TestIntegration_RebuildStartsOverFromALeftoverCopy(t *testing.T) {

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 
+	"github.com/ClickHouse/clickhouse-go/v2"
 	"github.com/jackc/pgx/v5"
 	chq "github.com/pug-sh/pug/internal/core/clickhouse"
 	"github.com/pug-sh/pug/internal/slogx"
@@ -15,14 +16,26 @@ var (
 	ErrLiveProject = errors.New("purge: project is live")
 )
 
+// afterRead runs after each of Check's reads of a table, with the table's name.
+var afterRead = func(string) {}
+
 var tables = []Table{
 	{Name: "events"},
 	{Name: "profiles"},
 	{Name: "profile_aliases"},
 	{Name: "distinct_id_activity_states"},
 	{Name: "dashboard_event_rollup_daily"},
+	// A rebuild of a 30-minute rollup (rollup30m) reads what purge and
+	// retention deleted from its live table during the rebuild off the table's
+	// floors, each project's lowest bucket. It relies on purge deleting every
+	// row of a project, retention every row below a UTC month start, and no
+	// merge dropping a row: a new way of deleting from these tables, or an
+	// engine or TTL that drops rows in a merge, needs rollup30m/floor.go
+	// revisited.
 	{Name: "dashboard_event_rollup_30m"},
+	{Name: "dashboard_event_rollup_30m_next", Copy: true},
 	{Name: "dashboard_numeric_rollup_30m"},
+	{Name: "dashboard_numeric_rollup_30m_next", Copy: true},
 	{Name: "event_names"},
 	{Name: "property_keys_event_monthly"},
 	{Name: "property_keys_profile_current", Rebuilt: true},
@@ -47,10 +60,61 @@ type Table struct {
 	FailReason string
 	// Rebuilt from profiles every 5 minutes, so it is never deleted, only waited on.
 	Rebuilt bool
+	// A rebuild's copy of a rollup (rollup30m), which exists only while a
+	// rebuild runs or after one was killed, and reads as empty where it doesn't.
+	// It is never deleted, only waited on: a running rebuild swaps it in, and
+	// the delete on the live table then covers its rows, while one a killed
+	// rebuild left holds the deletion open until an operator drops it.
+	Copy bool
+	// The table's storage changed while Check read the tables, as a rebuild's
+	// exchange swaps a rollup's storage with its copy's: Check may have read one
+	// storage under both names, so HasRows says nothing, and the deletion waits
+	// for a pass that reads it again. The watch of a done deletion reads HasRows
+	// as it reads, since a check that straddled an exchange can only miss rows
+	// there, which the watch's next pass reads.
+	Swapped bool
 }
 
-// Check reports, per table, whether rows remain under f and whether a delete for
-// the project is running.
+// storages returns the UUID of each of the tables that exists, by name: the
+// UUID names the table's storage, which an exchange swaps. A rebuild's copy
+// exists only while a rebuild runs, or after one was killed. Reading a missing
+// one would fail, and ClickHouse logs every such failure, so Check reads only
+// the copies this finds.
+func (s *Service) storages(ctx context.Context, f Filter) (map[string]string, error) {
+	names := make([]string, len(tables))
+	for i, t := range tables {
+		names[i] = t.Name
+	}
+	query, args, err := chq.NewQuery().
+		Select("name", "toString(uuid)").
+		From("system.tables").
+		Where(chq.RawCond("database = currentDatabase()"), chq.In("name", names)).
+		Build()
+	if err != nil {
+		return nil, s.failed(ctx, f.ProjectID, "build the storages query", err)
+	}
+	rows, err := s.ch.Query(ctx, query, args...)
+	if err != nil {
+		return nil, s.failed(ctx, f.ProjectID, "read the storages", err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := map[string]string{}
+	for rows.Next() {
+		var name, uuid string
+		if err := rows.Scan(&name, &uuid); err != nil {
+			return nil, s.failed(ctx, f.ProjectID, "scan the storages", err)
+		}
+		out[name] = uuid
+	}
+	if err := rows.Err(); err != nil {
+		return nil, s.failed(ctx, f.ProjectID, "read the storages", err)
+	}
+	return out, nil
+}
+
+// Check reports, per table, whether rows remain under f, whether a delete for
+// the project is running, and whether the table's storage changed while Check
+// read the tables.
 func (s *Service) Check(ctx context.Context, f Filter) ([]Table, error) {
 	if f.ProjectID == "" {
 		return nil, s.failed(ctx, f.ProjectID, "check", ErrNoProject)
@@ -60,19 +124,38 @@ func (s *Service) Check(ctx context.Context, f Filter) ([]Table, error) {
 	if err != nil {
 		return nil, err
 	}
+	before, err := s.storages(ctx, f)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]Table, 0, len(tables))
 	for _, t := range tables {
-		if t.HasRows, err = s.hasRows(ctx, t.Name, f); err != nil {
+		if _, ok := before[t.Name]; t.Copy && !ok {
+			out = append(out, t)
+			continue
+		}
+		if t.HasRows, err = s.hasRows(ctx, t, f); err != nil {
 			return nil, err
 		}
 		t.FailReason, t.Deleting = running[t.Name]
 		out = append(out, t)
+		afterRead(t.Name)
+	}
+	after, err := s.storages(ctx, f)
+	if err != nil {
+		return nil, err
+	}
+	for i, t := range out {
+		was, existed := before[t.Name]
+		is, exists := after[t.Name]
+		out[i].Swapped = existed != exists || was != is
 	}
 	return out, nil
 }
 
 // Start queues one delete on each table that still has rows under f, no delete
-// running and no view rebuilding it, and returns the tables it queued. It never waits on ClickHouse.
+// running, no view rebuilding it and no rebuild filling it as a copy, and returns
+// the tables it queued. It never waits on ClickHouse.
 func (s *Service) Start(ctx context.Context, f Filter) ([]string, error) {
 	if err := s.refuseLive(ctx, f); err != nil {
 		return nil, err
@@ -84,7 +167,7 @@ func (s *Service) Start(ctx context.Context, f Filter) ([]string, error) {
 	where := f.where()
 	var queued []string
 	for _, t := range state {
-		if t.Rebuilt || !t.HasRows || t.Deleting {
+		if t.Rebuilt || t.Copy || !t.HasRows || t.Deleting {
 			continue
 		}
 		// The builder only writes SELECTs.
@@ -152,18 +235,25 @@ func (s *Service) runningDeletes(ctx context.Context, f Filter) (map[string]stri
 	return out, nil
 }
 
-func (s *Service) hasRows(ctx context.Context, name string, f Filter) (bool, error) {
+// unknownTable is ClickHouse's error code for a table that doesn't exist.
+const unknownTable = 60
+
+func (s *Service) hasRows(ctx context.Context, t Table, f Filter) (bool, error) {
 	query, args, err := chq.NewQuery().
-		With("hit", chq.NewQuery().Select("1").From(name).Where(f.where()).Limit(1)).
+		With("hit", chq.NewQuery().Select("1").From(t.Name).Where(f.where()).Limit(1)).
 		Select("count()").
 		From("hit").
 		Build()
 	if err != nil {
-		return false, s.failed(ctx, f.ProjectID, "build the row check for "+name, err)
+		return false, s.failed(ctx, f.ProjectID, "build the row check for "+t.Name, err)
 	}
 	var n uint64
 	if err := s.ch.QueryRow(ctx, query, args...).Scan(&n); err != nil {
-		return false, s.failed(ctx, f.ProjectID, "check rows in "+name, err)
+		if ex, ok := errors.AsType[*clickhouse.Exception](err); ok && ex.Code == unknownTable && t.Copy {
+			// The rebuild dropped its copy since Check read the copies.
+			return false, nil
+		}
+		return false, s.failed(ctx, f.ProjectID, "check rows in "+t.Name, err)
 	}
 	return n > 0, nil
 }

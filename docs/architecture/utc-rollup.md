@@ -242,9 +242,12 @@ and swaps it in (section 8):
 4. For each UTC month of `occur_time`, oldest first, it inserts the month's rows
    with `insert_time < cutover`, through the same SELECT as the MV. One INSERT
    per month keeps each statement small. Each runs with `max_memory_usage`,
-   4 GiB unless `--max-memory-usage` says otherwise. A month that needs more
-   fails the build, and its error names the flag: `pug migrate` can't raise the
-   cap, so past such a failure run `pug clickhouse rebuild-rollup --truncate
+   4 GiB unless `--max-memory-usage` says otherwise, spills its GROUP BY to disk
+   at half that, and writes its parts without the merge on insert, which would
+   copy each block, while every read sums across parts anyway, so a month whose
+   keys outgrow the cap still finishes, only slower. A month that needs more even so fails the
+   build, and its error names the flag: `pug migrate` can't raise the cap, so
+   past such a failure run `pug clickhouse rebuild-rollup --truncate
    --max-memory-usage <bytes>` (with `--rollup numeric` for migration 022's
    rollup), and `pug migrate` then keeps the built rollup. Each month also runs
    under a deadline of its own, an hour unless `--max-execution-time` says
@@ -253,7 +256,24 @@ and swaps it in (section 8):
    seconds by default, which it sets once as the statement starts and never
    renews, so a longer month would fail every build. clickhouse-go sends the
    deadline on as `max_execution_time`, a few seconds later, so ClickHouse stops
-   the INSERT too. The month bounds compare as
+   the INSERT too. Where the ClickHouse user's profile caps
+   `max_execution_time` under that, the deadline fits under the cap, where it
+   sets a minimum over it, the deadline rises to the minimum, and where the
+   user can't change it, the deadline is about 4 seconds under the profile's
+   value, which it then sends, or, at 0, a fraction of a second or under 7
+   seconds, a month runs with no deadline of its own, and `read_timeout` in
+   `CLICKHOUSE_URL` bounds it ([numeric-rollup.md](numeric-rollup.md),
+   section 3). Each month sets every
+   overflow mode to `throw`, as every read the build acts on does, so one
+   stopped at a limit fails rather than inserting part of its rows. It reads
+   `events` with the deletes still running on them applied
+   (`apply_mutations_on_fly = 1`), so a row that purge, retention or erasure
+   queued a delete of never reaches the table, and leaves the query condition
+   cache alone, which such a read would fill with granules it read as empty. A
+   profile that fixes an overflow mode to another than `throw`,
+   `apply_mutations_on_fly` either way, or the cache on, is refused before the
+   build changes anything. A caller's deadline reaches no statement, but still
+   stops the build. The month bounds compare as
    `DateTime64`: ClickHouse prunes parts by a whole-second `toDateTime` bound on
    `occur_time` as if it were a second earlier, which would drop a part whose
    rows all sit in a month's last second.
@@ -390,6 +410,22 @@ All in `internal/core/insights`:
   `uniq_state` holds hashed distinct ids inside an aggregate state, and there is
   no row to delete for one person. [`erasure.md`](erasure.md) names the new
   table.
+- **During a rebuild.** A rebuild swaps a copy in as the numeric rollup's does,
+  through the same code, and applies the deletes purge and retention make while
+  it runs the same way, leaving the same cases to their next pass
+  ([numeric-rollup.md](numeric-rollup.md), section 7, "During a rebuild").
+
+  An INSERT into `events` that runs while the swap's exchange does can write its
+  rows twice, or not at all. ClickHouse resolves each view's target by name
+  while it builds the INSERT, one view after another, and the exchange waits
+  for no INSERT: one that resolves the live view's target before the exchange
+  and the copy's view's after writes both into one table. Measured on 26.5 and
+  26.8 with seven views on one table, as `events` has during a rebuild, the
+  window is 45 to 250 microseconds of each INSERT, or of each async insert's
+  flush, so at one INSERT a second a rebuild meets it about once in 4,000 to
+  22,000 runs. The batch's rows then stay doubled or missing in their buckets
+  until the next rebuild; a double leaves unique users as they were, since
+  `uniq_state` takes an id once however often it is merged.
 
 ## 7. Tests
 

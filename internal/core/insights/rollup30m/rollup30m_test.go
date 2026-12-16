@@ -1,6 +1,7 @@
 package rollup30m
 
 import (
+	"context"
 	"regexp"
 	"strings"
 	"testing"
@@ -8,6 +9,121 @@ import (
 
 	chq "github.com/pug-sh/pug/internal/core/clickhouse"
 )
+
+// TestCleanupContextHasNoDeadline pins that a run cleans up under a context
+// with no deadline, though its own had one and is done: clickhouse-go sends a
+// deadline on as max_execution_time, which a profile can forbid the user to
+// change. The context still ends, by a cancel, unlockTimeout later.
+func TestCleanupContextHasNoDeadline(t *testing.T) {
+	old := unlockTimeout
+	unlockTimeout = 50 * time.Millisecond
+	t.Cleanup(func() { unlockTimeout = old })
+	parent, cancelParent := context.WithTimeout(t.Context(), time.Hour)
+	cancelParent()
+
+	ctx, cancel := cleanupContext(parent)
+	defer cancel()
+	if d, ok := ctx.Deadline(); ok {
+		t.Fatalf("the cleanup context has a deadline, %s", d)
+	}
+	if ctx.Err() != nil {
+		t.Fatal("the cleanup context ended with the run's")
+	}
+	select {
+	case <-ctx.Done():
+	case <-time.After(10 * time.Second):
+		t.Fatal("the cleanup context didn't end after unlockTimeout")
+	}
+}
+
+// TestMonthTime pins the deadline a month runs under, given the time asked
+// for and what the ClickHouse user's profile lets it send: clickhouse-go sends
+// a deadline plus 5 seconds as max_execution_time, so a month's deadline stays
+// 6 seconds under a cap.
+func TestMonthTime(t *testing.T) {
+	capped := func(d time.Duration) profile { return profile{capped: true, timeCap: d} }
+	floored := func(d time.Duration) profile { return profile{floored: true, timeMin: d} }
+	// A max_execution_time the user can't change, at d.
+	fixedAt := func(d time.Duration) profile { return profile{timeFixed: true, timeFixedAt: d} }
+	// A cap and a minimum on max_execution_time.
+	bounded := func(lo, hi time.Duration) profile {
+		return profile{capped: true, timeCap: hi, floored: true, timeMin: lo}
+	}
+	for _, c := range []struct {
+		name  string
+		asked time.Duration
+		p     profile
+		want  time.Duration
+		err   string
+	}{
+		{"no cap, the default", 0, profile{}, DefaultMaxExecutionTime, ""},
+		{"no cap, asked", 90 * time.Minute, profile{}, 90 * time.Minute, ""},
+		{"a cap over the default", 0, capped(2 * time.Hour), DefaultMaxExecutionTime, ""},
+		{"a cap under the default", 0, capped(600500 * time.Millisecond), 594500 * time.Millisecond, ""},
+		{"asked under the cap", 10 * time.Minute, capped(time.Hour), 10 * time.Minute, ""},
+		{"asked at what the cap allows", 594 * time.Second, capped(600 * time.Second), 594 * time.Second, ""},
+		{"asked over what the cap allows", 595 * time.Second, capped(600 * time.Second), 0, "at most 9m54s"},
+		{"a cap that leaves no time", 0, capped(7 * time.Second), 0, "raise the cap"},
+		{"a cap of 0", 0, capped(0), 0, "raise the cap"},
+		{"fixed at no limit, the default", 0, profile{timeFixed: true}, 0, ""},
+		{"fixed at no limit, asked", time.Hour, profile{timeFixed: true}, 0, "drop the flag"},
+		{"fixed at whole seconds, the default", 0, fixedAt(10 * time.Minute), 10*time.Minute - 4*time.Second - time.Millisecond, ""},
+		{"fixed at whole seconds, asked", time.Hour, fixedAt(10 * time.Minute), 0, "drop the flag"},
+		{"fixed at 7 seconds", 0, fixedAt(7 * time.Second), 2999 * time.Millisecond, ""},
+		{"fixed under 7 seconds", 0, fixedAt(6 * time.Second), 0, ""},
+		{"fixed at a fraction of a second", 0, fixedAt(600500 * time.Millisecond), 0, ""},
+		{"a minimum under the default", 0, floored(time.Minute), DefaultMaxExecutionTime, ""},
+		{"a minimum over the default", 0, floored(2 * time.Hour), 2 * time.Hour, ""},
+		{"asked at the minimum", time.Minute, floored(time.Minute), time.Minute, ""},
+		{"asked under the minimum", 59 * time.Second, floored(time.Minute), 0, "at least 1m0s"},
+		{"a minimum and a cap, the default", 0, bounded(time.Minute, 10*time.Minute), 594 * time.Second, ""},
+		{"a minimum and a cap, asked under the minimum", 10 * time.Second, bounded(time.Minute, 10*time.Minute), 0, "at least 1m0s"},
+		{"a minimum over what the cap allows", 0, bounded(595*time.Second, 10*time.Minute), 0, "lower the minimum"},
+		{"fixed with a minimum, the default", 0, profile{timeFixed: true, floored: true, timeMin: time.Minute}, 0, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			got, err := Numeric.monthTime(t.Context(), c.asked, c.p)
+			switch {
+			case c.err == "" && err != nil:
+				t.Fatalf("monthTime = %v", err)
+			case c.err != "" && (err == nil || !strings.Contains(err.Error(), c.err)):
+				t.Fatalf("monthTime = %s, %v, want a refusal naming %q", got, err, c.err)
+			case got != c.want:
+				t.Errorf("monthTime = %s, want %s", got, c.want)
+			}
+		})
+	}
+}
+
+// TestFixedDeadlineSendsTheFixedValue pins the deadline a month runs under
+// where the user's profile fixes max_execution_time against how clickhouse-go
+// 2.51 sends a deadline on (queryOptions, in its context.go): as
+// max_execution_time, the seconds left plus 5, truncated. For up to a second
+// after the deadline is set, that is the fixed value, the only one the profile
+// takes.
+func TestFixedDeadlineSendsTheFixedValue(t *testing.T) {
+	for _, fixed := range []time.Duration{7 * time.Second, 10 * time.Minute, time.Hour, 365 * 24 * time.Hour} {
+		d, ok := fixedDeadline(fixed)
+		if !ok {
+			t.Errorf("fixedDeadline(%s) gives no deadline", fixed)
+			continue
+		}
+		for _, gone := range []time.Duration{0, time.Millisecond, 500 * time.Millisecond, 998 * time.Millisecond} {
+			left := (d - gone).Seconds()
+			if left <= 1 {
+				t.Errorf("fixed at %s, %s after its deadline is set: %gs left, which clickhouse-go sends nothing for", fixed, gone, left)
+			}
+			if sent := int(left + 5); sent != int(fixed/time.Second) {
+				t.Errorf("fixed at %s, %s after its deadline is set: clickhouse-go sends %d", fixed, gone, sent)
+			}
+		}
+	}
+	for _, fixed := range []time.Duration{0, 6 * time.Second, 600500 * time.Millisecond} {
+		if d, ok := fixedDeadline(fixed); ok {
+			t.Errorf("fixedDeadline(%s) = %s, want none: no deadline clickhouse-go sends on matches it", fixed, d)
+		}
+	}
+}
 
 func TestCeilSecond(t *testing.T) {
 	for _, c := range []struct{ in, want time.Time }{

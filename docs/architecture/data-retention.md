@@ -81,6 +81,11 @@ whole, all-time counts included. Checked on ClickHouse 26.5, where a row-level
 
 Profiles, aliases, devices, usage rows, dashboards and ledgers stay.
 
+A table added here isn't in the previous release's job, which leaves that
+table's rows before the cut, during the deploy or after a rollback. The new
+release deletes them on its first pass, since every pass deletes every month
+before the cut.
+
 ## How it works
 
 ### The cut

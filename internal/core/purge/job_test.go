@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/rs/xid"
 
+	"github.com/pug-sh/pug/internal/core/insights/rollup30m"
 	"github.com/pug-sh/pug/internal/core/projects"
 	"github.com/pug-sh/pug/internal/core/purge"
 	coreusage "github.com/pug-sh/pug/internal/core/usage"
@@ -371,6 +372,99 @@ func TestPassErasesAnOrphanWithoutCountingIt(t *testing.T) {
 	}
 	if got := f.usageDays(t, orphan); len(got) != 0 {
 		t.Errorf("usage days = %v, want none", got)
+	}
+}
+
+// A rebuild's copy holding the project's rows keeps its deletion open, and no
+// round deletes from it, since a rebuild swaps it in; once the copy is gone,
+// the deletion finishes. A copy can still fill after that, from an events
+// delete a rebuild's backfill read past, so the watch counts copies too.
+func TestARebuildsCopyKeepsADeletionOpen(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+
+	f := newFixture(t)
+	doomed := f.seedProject(t, "Doomed")
+	strandCopy(t, f.ch, doomed, eventDay)
+	f.delete(t, doomed, requestedAt)
+	start := requestedAt.Add(time.Hour)
+	f.pass(t, start)
+	waitForDeletes(t, f.ch)
+	refreshProfileKeys(t, f.ch)
+	f.pass(t, start.Add(5*time.Minute))
+	if d := f.deletion(t, doomed); d.Status != "deleting" || d.Rounds != 1 {
+		t.Fatalf("with the copy holding the project's rows: status %q, rounds %d; want deleting, 1", d.Status, d.Rounds)
+	}
+	if n := chCounts(t, f.ch, doomed)[rollup30m.Numeric.CopyTable()]; n != 1 {
+		t.Errorf("the copy holds %d of the project's rows, want 1: a round deleted from it", n)
+	}
+
+	dropCopy(t, f.ch)
+	doneAt := start.Add(10 * time.Minute)
+	f.pass(t, doneAt)
+	if d := f.deletion(t, doomed); d.Status != "done" {
+		t.Fatalf("with the copy gone: status %q, want done", d.Status)
+	}
+
+	strandCopy(t, f.ch, doomed, eventDay)
+	f.pass(t, doneAt.Add(2*time.Hour))
+	if d := f.deletion(t, doomed); d.Status != "deleting" {
+		t.Errorf("with the copy holding the project's rows after done: status %q, want deleting", d.Status)
+	}
+	dropCopy(t, f.ch)
+}
+
+// A rebuild that swaps its copy in between Check's read of a rollup and its
+// read of the copy leaves both reads on the old table, which purge emptied,
+// while the copy now live holds the project's rows. The deletion stays open,
+// and its next round deletes them from the live table.
+func TestASwapDuringACheckKeepsADeletionOpen(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+
+	f := newFixture(t)
+	doomed := f.seedProject(t, "Doomed")
+	f.delete(t, doomed, requestedAt)
+	start := requestedAt.Add(time.Hour)
+	f.pass(t, start)
+	waitForDeletes(t, f.ch)
+	refreshProfileKeys(t, f.ch)
+	// As a rebuild's copy holds them where its backfill read events before
+	// purge deleted from them.
+	strandCopy(t, f.ch, doomed, eventDay)
+	live, copyTable := rollup30m.Numeric.Table(), rollup30m.Numeric.CopyTable()
+	swapped := false
+	purge.SetAfterRead(t, func(table string) {
+		if table != live || swapped {
+			return
+		}
+		swapped = true
+		if err := f.ch.Conn.Exec(t.Context(), "EXCHANGE TABLES "+live+" AND "+copyTable); err != nil {
+			t.Errorf("swap the copy in: %v", err)
+		}
+	})
+	f.pass(t, start.Add(5*time.Minute))
+	if !swapped {
+		t.Fatalf("no check read %s", live)
+	}
+	if d := f.deletion(t, doomed); d.Status != "deleting" {
+		t.Fatalf("after a check that read the old table under both names: status %q, want deleting", d.Status)
+	}
+	if n := chCounts(t, f.ch, doomed)[live]; n != 1 {
+		t.Fatalf("the swapped-in copy holds %d of the project's rows, want 1", n)
+	}
+
+	next := start.Add(2 * time.Hour)
+	f.pass(t, next)
+	if d := f.deletion(t, doomed); d.Status != "deleting" || d.Rounds != 2 {
+		t.Fatalf("with the rows in the live table: status %q, rounds %d; want deleting, 2", d.Status, d.Rounds)
+	}
+	waitForDeletes(t, f.ch)
+	f.pass(t, next.Add(5*time.Minute))
+	if d := f.deletion(t, doomed); d.Status != "done" {
+		t.Errorf("with the live table emptied: status %q, want done", d.Status)
 	}
 }
 
