@@ -27,28 +27,16 @@ make clickstack
 # Run database migrations (Postgres, NATS, ClickHouse; per-store: pug postgres|nats|clickhouse migrate)
 ./bin/pug migrate
 
-# Rebuild a 30-minute rollup: the event rollup, the default
-# (docs/architecture/utc-rollup.md), or with --rollup numeric the numeric one
-# (docs/architecture/numeric-rollup.md). It swaps a rebuilt copy in with
-# PUG_ROLLUP_30M_ENABLED left on: builds <table>_next and its MV beside the table
-# as migrations 019 and 022 build the rollup on `pug migrate` (an MV with a
-# cutover on insert_time 30s ahead by ClickHouse's clock, a wait until 2m past
-# it, and a backfill of every earlier row one UTC month at a time), then gives
-# the live MV the code's query, which needs the ALTER VIEW MODIFY QUERY grant,
-# and exchanges the copy in. It refuses, changing nothing, a database that can't
-# EXCHANGE, a rollup with no finished build, a disk with less than twice the
-# table free, and a table whose columns aren't the code's. --truncate rebuilds in
-# place instead, as the migrations build, renaming the MV last, which marks the
-# build finished; it needs the setting off on every server until it has
-# finished. A database with no events and no insert running gets the MV with no
-# cutover and no wait, if its user can read system.processes. Every build and
-# rebuild, and the down steps of migrations 019 and 022, take <table>_build_lock
-# first and refuse while another holds it; still, start none while `pug migrate`
-# runs. A restart of ClickHouse empties the lock, which the next run takes over; a run
-# killed outright leaves it, to be dropped by hand once no run is going. A
-# server started with the setting on and a rollup's MV unfinished warns and
-# serves without that rollup.
-./bin/pug clickhouse rebuild-rollup [--rollup events|numeric] [--truncate] [--max-memory-usage <bytes>]
+# Rebuild a 30-minute rollup: the event rollup, the default, or with --rollup
+# numeric the numeric one. It swaps a rebuilt copy in, so PUG_ROLLUP_30M_ENABLED
+# stays on, and applies the deletes purge and retention make meanwhile.
+# --truncate rebuilds in place instead, as migrations 019 and 022 build, and
+# needs the setting off on every server until it has finished. It needs a
+# clickhouse:// CLICKHOUSE_URL, and the swap the ALTER VIEW MODIFY QUERY grant.
+# Its refusals, its lock, and the time and memory limits it fits to the
+# ClickHouse user's profile: docs/architecture/utc-rollup.md and
+# numeric-rollup.md, or --help.
+./bin/pug clickhouse rebuild-rollup [--rollup events|numeric] [--truncate] [--max-memory-usage <bytes>] [--max-execution-time <duration>]
 
 # Seed the demo project for local dev. Resets Postgres + ClickHouse (pass
 # --no-reset to keep the schema and truncate the demo tables instead), then runs
