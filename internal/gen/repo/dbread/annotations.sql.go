@@ -12,7 +12,7 @@ import (
 )
 
 const getAnnotation = `-- name: GetAnnotation :one
-select a.id, a.start_time, a.end_time, a.ongoing, a.text, a.origin, a.burst, a.emoji, a.category, a.uri, a.create_time, a.update_time,
+select a.id, a.start_time, a.end_time, a.ongoing, a.text, a.origin, a.burst, a.emoji, a.category, a.uri, a.chart_query, a.create_time, a.update_time,
   coalesce(nullif(c.display_name, ''), split_part(c.email, '@', 1), '')::text as author_display_name
 from annotations a
 left join customers c on c.id = a.author_id
@@ -35,6 +35,7 @@ type GetAnnotationRow struct {
 	Emoji             string
 	Category          string
 	Uri               string
+	ChartQuery        []byte
 	CreateTime        pgtype.Timestamptz
 	UpdateTime        pgtype.Timestamptz
 	AuthorDisplayName string
@@ -54,6 +55,7 @@ func (q *Queries) GetAnnotation(ctx context.Context, arg GetAnnotationParams) (G
 		&i.Emoji,
 		&i.Category,
 		&i.Uri,
+		&i.ChartQuery,
 		&i.CreateTime,
 		&i.UpdateTime,
 		&i.AuthorDisplayName,
@@ -107,7 +109,7 @@ func (q *Queries) GetLiveBurstAnnotation(ctx context.Context, arg GetLiveBurstAn
 }
 
 const listAnnotations = `-- name: ListAnnotations :many
-select a.id, a.start_time, a.end_time, a.ongoing, a.text, a.origin, a.burst, a.emoji, a.category, a.uri, a.create_time, a.update_time,
+select a.id, a.start_time, a.end_time, a.ongoing, a.text, a.origin, a.burst, a.emoji, a.category, a.uri, a.chart_query, a.create_time, a.update_time,
   coalesce(nullif(c.display_name, ''), split_part(c.email, '@', 1), '')::text as author_display_name
 from annotations a
 left join customers c on c.id = a.author_id
@@ -139,6 +141,7 @@ type ListAnnotationsRow struct {
 	Emoji             string
 	Category          string
 	Uri               string
+	ChartQuery        []byte
 	CreateTime        pgtype.Timestamptz
 	UpdateTime        pgtype.Timestamptz
 	AuthorDisplayName string
@@ -172,6 +175,7 @@ func (q *Queries) ListAnnotations(ctx context.Context, arg ListAnnotationsParams
 			&i.Emoji,
 			&i.Category,
 			&i.Uri,
+			&i.ChartQuery,
 			&i.CreateTime,
 			&i.UpdateTime,
 			&i.AuthorDisplayName,

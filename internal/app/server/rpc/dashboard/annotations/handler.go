@@ -15,6 +15,7 @@ import (
 	coreannotations "github.com/pug-sh/pug/internal/core/annotations"
 	"github.com/pug-sh/pug/internal/deps/telemetry"
 	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
+	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 	"github.com/pug-sh/pug/internal/slogx"
 )
 
@@ -75,16 +76,18 @@ type noteRequest interface {
 	GetEmoji() string
 	GetCategory() annotationsv1.Category
 	GetUri() string
+	GetChartQuery() *insightsv1.InsightQuerySpec
 }
 
 func personNote(r noteRequest) coreannotations.PersonNote {
 	n := coreannotations.PersonNote{
-		Text:     r.GetText(),
-		Start:    r.GetStartTime().AsTime(),
-		Ongoing:  r.GetOngoing(),
-		Emoji:    r.GetEmoji(),
-		Category: r.GetCategory(),
-		URI:      r.GetUri(),
+		Text:       r.GetText(),
+		Start:      r.GetStartTime().AsTime(),
+		Ongoing:    r.GetOngoing(),
+		Emoji:      r.GetEmoji(),
+		Category:   r.GetCategory(),
+		URI:        r.GetUri(),
+		ChartQuery: r.GetChartQuery(),
 	}
 	// An unset end_time would read as 1970, not as no end.
 	if r.HasEndTime() {
@@ -100,14 +103,16 @@ func replaced(r *annotationsv1.UpdateRequest) coreannotations.Fields {
 	if !r.HasUpdateMask() {
 		return coreannotations.Fields{
 			Text: r.HasText(), Start: r.HasStartTime(), End: r.HasEndTime(), Ongoing: r.HasOngoing(),
-			Emoji: r.HasEmoji(), Category: r.HasCategory(), URI: r.HasUri(),
+			Emoji: r.HasEmoji(), Category: r.HasCategory(), URI: r.HasUri(), ChartQuery: r.HasChartQuery(),
 		}
 	}
 	var f coreannotations.Fields
 	for _, path := range r.GetUpdateMask().GetPaths() {
 		switch path {
 		case "*":
-			return coreannotations.Fields{Text: true, Start: true, End: true, Ongoing: true, Emoji: true, Category: true, URI: true}
+			return coreannotations.Fields{
+				Text: true, Start: true, End: true, Ongoing: true, Emoji: true, Category: true, URI: true, ChartQuery: true,
+			}
 		case "text":
 			f.Text = true
 		case "start_time":
@@ -122,6 +127,8 @@ func replaced(r *annotationsv1.UpdateRequest) coreannotations.Fields {
 			f.Category = true
 		case "uri":
 			f.URI = true
+		case "chart_query":
+			f.ChartQuery = true
 		}
 	}
 	return f

@@ -55,6 +55,7 @@ type Annotation struct {
 	Uri          string
 	Ongoing      bool
 	Span         pgtype.Range[pgtype.Timestamptz]
+	ChartQuery   []byte
 }
 
 type ApiKey struct {

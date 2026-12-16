@@ -116,6 +116,7 @@ A Postgres migration (035, or the next free number) creates `annotations`:
 | `uri` | `text` not null default `''` | a link the note is about; `''` for none |
 | `ongoing` | `boolean` not null default false | a person's range that hasn't ended: it has no `end_time` yet |
 | `span` | `tstzrange`, generated and stored | what `List` overlaps its window with |
+| `chart_query` | `jsonb` | the query of the chart a person wrote the note on: protojson of `shared.insights.v1.InsightQuerySpec`; null for none |
 
 Migration 036 (or the next free number) adds the last three, and files burst notes written
 before it in Traffic, with U+1F916 (a robot face), as the burst pass now writes them.
@@ -126,6 +127,10 @@ range. A note's `span` is:
 - `[start, end)` on a person's range, end exclusive;
 - `[start, end]` on a burst note, both ends being visitors' arrivals;
 - `[start,)` on an ongoing note, with no upper bound, so every window after its start finds it.
+
+Migration 038 (or the next free number) adds `chart_query`. It is read as `burst` is, dropping
+the fields and enum values the server doesn't know, so a server rolled back past a newer one
+still lists the notes written on the newer one's charts.
 
 Check constraints:
 - `origin` is one of the two names.
@@ -158,17 +163,17 @@ A new package `dashboard.annotations.v1`: sign-in only, project from `x-project-
   without dismissed ones. It pages with `page_size` (default 100, max 500), `page_token` and
   `next_page_token` (AIP-158).
 - **`Create`** takes `text` and `start_time`, and may take an `end_time` for a range, `ongoing`
-  for a range that hasn't ended, an `emoji`, a `category` and a `uri`. Its origin is always
-  person, and its author is the caller.
+  for a range that hasn't ended, an `emoji`, a `category`, a `uri`, and the `chart_query` of the
+  chart it is written on. Its origin is always person, and its author is the caller.
 - **`Update`** changes a person's note as AIP-134 describes:
   - With no `update_mask`, it replaces the fields the request sets and keeps the rest, so a
     client built before a field existed never clears it. `text` and `start_time` are then
     required.
   - With a mask, it replaces exactly the fields the mask names: `text`, `start_time`, `emoji`,
-    `category`, `uri`, `end_time` and `ongoing`, or `*` for all of them. A named field the
-    request leaves unset is cleared, so `text` and `start_time` are required when named, and a
-    mask naming `end_time` alone, with it unset, makes a range a point. An empty mask changes
-    nothing and returns the note.
+    `category`, `uri`, `end_time`, `ongoing` and `chart_query`, or `*` for all of them. A named
+    field the request leaves unset is cleared, so `text` and `start_time` are required when
+    named, and a mask naming `end_time` alone, with it unset, makes a range a point. An empty
+    mask changes nothing and returns the note.
   - The dashboard ends an ongoing note by sending `end_time` and `ongoing = false` together.
   - A request can be valid alone and still clash with what's stored: `ongoing` on a note that
     keeps its end, or a start moved more than 400 days before the stored end. The database's
@@ -196,7 +201,9 @@ A new package `dashboard.annotations.v1`: sign-in only, project from `x-project-
 - `create_time` and `update_time`;
 - `emoji` (unset for the category's default), `category` (enum `Category`: release, campaign,
   incident, experiment, traffic, data, audience and other, or unspecified) and `uri` (unset for
-  none).
+  none);
+- `chart_query`, the query of the chart the note was written on, or unset. The dashboard draws
+  the note in full on charts like it and muted on others; it never limits where the note shows.
 
 **Emoji are Twemoji 17's.** An emoji must be one the dashboard can draw.
 `internal/core/annotations/twemoji.txt` is a byte copy of the app's manifest
@@ -224,6 +231,7 @@ Validation stays in protovalidate:
 - `origin`, `burst` and the author output only;
 - an `emoji` of at most 64 bytes, a defined `category`, and a `uri` that is an https link of at
   most 2048 characters;
+- a `chart_query` under `InsightQuerySpec`'s own rules;
 - an `update_mask` naming only the fields above, or `*`, with message rules requiring `text` and
   `start_time` unless the mask leaves them out.
 

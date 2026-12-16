@@ -22,6 +22,7 @@ import (
 
 	"github.com/pug-sh/pug/internal/deps/postgres"
 	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
+	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
 	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
 )
@@ -49,12 +50,27 @@ type PersonNote struct {
 	Emoji    string // "" for the category's default
 	Category annotationsv1.Category
 	URI      string // "" or https
+	// ChartQuery is the query of the chart the note was written on, nil for
+	// none.
+	ChartQuery *insightsv1.InsightQuerySpec
 }
 
 // Fields names the fields an Update replaces. A field left out keeps its
 // stored value.
 type Fields struct {
-	Text, Start, End, Ongoing, Emoji, Category, URI bool
+	Text, Start, End, Ongoing, Emoji, Category, URI, ChartQuery bool
+}
+
+// chartQuery is a note's chart query as stored: protojson, or NULL for none.
+func chartQuery(n PersonNote) ([]byte, error) {
+	if n.ChartQuery == nil {
+		return nil, nil
+	}
+	b, err := protojson.Marshal(n.ChartQuery)
+	if err != nil {
+		return nil, fmt.Errorf("encode chart query: %w", err)
+	}
+	return b, nil
 }
 
 // rangeViolation reports whether err is one of the checks on a note's range
@@ -147,18 +163,23 @@ func (s *Service) Create(ctx context.Context, projectID, authorID string, n Pers
 	if n.Emoji != "" && !drawable(n.Emoji) {
 		return nil, ErrUnsupportedEmoji
 	}
+	query, err := chartQuery(n)
+	if err != nil {
+		return nil, err
+	}
 	id := xid.New().String()
 	if err := s.write.CreateAnnotation(ctx, dbwrite.CreateAnnotationParams{
-		ID:        id,
-		ProjectID: projectID,
-		StartTime: postgres.NewTimestamptz(n.Start),
-		EndTime:   endTime(n),
-		Ongoing:   n.Ongoing,
-		Text:      n.Text,
-		AuthorID:  authorID,
-		Emoji:     n.Emoji,
-		Category:  n.Category.String(),
-		Uri:       n.URI,
+		ID:         id,
+		ProjectID:  projectID,
+		StartTime:  postgres.NewTimestamptz(n.Start),
+		EndTime:    endTime(n),
+		Ongoing:    n.Ongoing,
+		Text:       n.Text,
+		AuthorID:   authorID,
+		Emoji:      n.Emoji,
+		Category:   n.Category.String(),
+		Uri:        n.URI,
+		ChartQuery: query,
 	}); err != nil {
 		if rangeViolation(err) {
 			return nil, ErrInvalidRange
@@ -181,24 +202,29 @@ func (s *Service) Update(ctx context.Context, projectID, id string, n PersonNote
 	}
 	var updated int64
 	if replace != (Fields{}) {
-		var err error
+		query, err := chartQuery(n)
+		if err != nil {
+			return nil, err
+		}
 		updated, err = s.write.UpdatePersonAnnotation(ctx, dbwrite.UpdatePersonAnnotationParams{
-			SetText:      replace.Text,
-			Text:         n.Text,
-			SetStartTime: replace.Start,
-			StartTime:    postgres.NewTimestamptz(n.Start),
-			SetEndTime:   replace.End,
-			EndTime:      endTime(n),
-			SetOngoing:   replace.Ongoing,
-			Ongoing:      n.Ongoing,
-			SetEmoji:     replace.Emoji,
-			Emoji:        n.Emoji,
-			SetCategory:  replace.Category,
-			Category:     n.Category.String(),
-			SetUri:       replace.URI,
-			Uri:          n.URI,
-			ProjectID:    projectID,
-			ID:           id,
+			SetText:       replace.Text,
+			Text:          n.Text,
+			SetStartTime:  replace.Start,
+			StartTime:     postgres.NewTimestamptz(n.Start),
+			SetEndTime:    replace.End,
+			EndTime:       endTime(n),
+			SetOngoing:    replace.Ongoing,
+			Ongoing:       n.Ongoing,
+			SetEmoji:      replace.Emoji,
+			Emoji:         n.Emoji,
+			SetCategory:   replace.Category,
+			Category:      n.Category.String(),
+			SetUri:        replace.URI,
+			Uri:           n.URI,
+			SetChartQuery: replace.ChartQuery,
+			ChartQuery:    query,
+			ProjectID:     projectID,
+			ID:            id,
 		})
 		if rangeViolation(err) {
 			return nil, ErrInvalidRange
@@ -291,6 +317,15 @@ func decode(r dbread.ListAnnotationsRow) (*annotationsv1.Annotation, error) {
 			return nil, fmt.Errorf("annotation %s: %w", r.ID, err)
 		}
 		b.Burst = d
+	}
+	if r.ChartQuery != nil {
+		// As decodeBurst does, so a server rolled back past a newer one still
+		// lists the notes written on the newer one's charts.
+		q := &insightsv1.InsightQuerySpec{}
+		if err := (protojson.UnmarshalOptions{DiscardUnknown: true}).Unmarshal(r.ChartQuery, q); err != nil {
+			return nil, fmt.Errorf("annotation %s: decode chart query: %w", r.ID, err)
+		}
+		b.ChartQuery = q
 	}
 	return b.Build(), nil
 }

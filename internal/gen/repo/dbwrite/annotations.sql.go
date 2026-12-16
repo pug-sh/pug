@@ -12,21 +12,22 @@ import (
 )
 
 const createAnnotation = `-- name: CreateAnnotation :exec
-insert into annotations (id, project_id, start_time, end_time, ongoing, text, origin, author_id, emoji, category, uri)
-values ($1, $2, $3, $4, $5, $6, 'ORIGIN_PERSON', $7::char(20), $8, $9, $10)
+insert into annotations (id, project_id, start_time, end_time, ongoing, text, origin, author_id, emoji, category, uri, chart_query)
+values ($1, $2, $3, $4, $5, $6, 'ORIGIN_PERSON', $7::char(20), $8, $9, $10, $11)
 `
 
 type CreateAnnotationParams struct {
-	ID        string
-	ProjectID string
-	StartTime pgtype.Timestamptz
-	EndTime   pgtype.Timestamptz
-	Ongoing   bool
-	Text      string
-	AuthorID  string
-	Emoji     string
-	Category  string
-	Uri       string
+	ID         string
+	ProjectID  string
+	StartTime  pgtype.Timestamptz
+	EndTime    pgtype.Timestamptz
+	Ongoing    bool
+	Text       string
+	AuthorID   string
+	Emoji      string
+	Category   string
+	Uri        string
+	ChartQuery []byte
 }
 
 func (q *Queries) CreateAnnotation(ctx context.Context, arg CreateAnnotationParams) error {
@@ -41,6 +42,7 @@ func (q *Queries) CreateAnnotation(ctx context.Context, arg CreateAnnotationPara
 		arg.Emoji,
 		arg.Category,
 		arg.Uri,
+		arg.ChartQuery,
 	)
 	return err
 }
@@ -154,30 +156,35 @@ set text = case when $1::boolean then $2::text else text end,
   category = case when $7::boolean then $8::text else category end,
   uri = case when $9::boolean then $10::text else uri end,
   end_time = case when $11::boolean then $12::timestamptz else end_time end,
-  ongoing = case when $13::boolean then $14::boolean else ongoing end
-where project_id = $15 and id = $16 and origin = 'ORIGIN_PERSON'
+  ongoing = case when $13::boolean then $14::boolean else ongoing end,
+  chart_query = case when $15::boolean then $16 else chart_query end
+where project_id = $17 and id = $18 and origin = 'ORIGIN_PERSON'
 `
 
 type UpdatePersonAnnotationParams struct {
-	SetText      bool
-	Text         string
-	SetStartTime bool
-	StartTime    pgtype.Timestamptz
-	SetEmoji     bool
-	Emoji        string
-	SetCategory  bool
-	Category     string
-	SetUri       bool
-	Uri          string
-	SetEndTime   bool
-	EndTime      pgtype.Timestamptz
-	SetOngoing   bool
-	Ongoing      bool
-	ProjectID    string
-	ID           string
+	SetText       bool
+	Text          string
+	SetStartTime  bool
+	StartTime     pgtype.Timestamptz
+	SetEmoji      bool
+	Emoji         string
+	SetCategory   bool
+	Category      string
+	SetUri        bool
+	Uri           string
+	SetEndTime    bool
+	EndTime       pgtype.Timestamptz
+	SetOngoing    bool
+	Ongoing       bool
+	SetChartQuery bool
+	ChartQuery    []byte
+	ProjectID     string
+	ID            string
 }
 
 // Replaces the fields whose set_ flag is true and keeps the rest (AIP-134).
+// The chart_query parameter has no cast: ::jsonb would type it by the global jsonb override, as a map, where the
+// column's own override passes the protojson bytes.
 func (q *Queries) UpdatePersonAnnotation(ctx context.Context, arg UpdatePersonAnnotationParams) (int64, error) {
 	result, err := q.db.Exec(ctx, updatePersonAnnotation,
 		arg.SetText,
@@ -194,6 +201,8 @@ func (q *Queries) UpdatePersonAnnotation(ctx context.Context, arg UpdatePersonAn
 		arg.EndTime,
 		arg.SetOngoing,
 		arg.Ongoing,
+		arg.SetChartQuery,
+		arg.ChartQuery,
 		arg.ProjectID,
 		arg.ID,
 	)

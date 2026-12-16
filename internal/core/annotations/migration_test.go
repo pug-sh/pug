@@ -237,3 +237,40 @@ func TestMigration037(t *testing.T) {
 		t.Fatalf("migrate up to 037 again: %v", err)
 	}
 }
+
+// 038 keeps the query of the chart a note was written on.
+func TestMigration038(t *testing.T) {
+	if testing.Short() {
+		t.Skip("requires Postgres")
+	}
+	pg := testutil.SetupPostgres(t)
+	ctx := t.Context()
+	migrations := testutil.PostgresMigrations(t, pg)
+	column := func() (typ string, ok bool) {
+		t.Helper()
+		err := pg.PgW.QueryRow(ctx, `select data_type from information_schema.columns
+			where table_schema = current_schema() and table_name = 'annotations' and column_name = 'chart_query'`).Scan(&typ)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return "", false
+		}
+		if err != nil {
+			t.Fatalf("read chart_query's column: %v", err)
+		}
+		return typ, true
+	}
+	if typ, ok := column(); typ != "jsonb" {
+		t.Fatalf("chart_query at 038 = %q, %v; want jsonb", typ, ok)
+	}
+	if _, err := migrations.DownTo(ctx, 37); err != nil {
+		t.Fatalf("migrate down to 037: %v", err)
+	}
+	if typ, ok := column(); ok {
+		t.Errorf("chart_query after 038's down = %q; want it dropped", typ)
+	}
+	if _, err := migrations.UpTo(ctx, 38); err != nil {
+		t.Fatalf("migrate up to 038 again: %v", err)
+	}
+	if typ, ok := column(); typ != "jsonb" {
+		t.Errorf("chart_query after 038 again = %q, %v; want jsonb", typ, ok)
+	}
+}

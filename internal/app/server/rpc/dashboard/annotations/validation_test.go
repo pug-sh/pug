@@ -11,7 +11,9 @@ import (
 	"google.golang.org/protobuf/types/known/fieldmaskpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
+	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 )
 
 func TestRequestValidation(t *testing.T) {
@@ -165,5 +167,42 @@ func TestRangeValidation(t *testing.T) {
 		if err := protovalidate.Validate(c.msg); (err == nil) != c.valid {
 			t.Errorf("%s: Validate = %v, want valid %v", c.name, err, c.valid)
 		}
+	}
+}
+
+func TestChartQueryValidation(t *testing.T) {
+	ts := timestamppb.New(time.Date(2026, 5, 12, 9, 30, 0, 0, time.UTC))
+	id := proto.String("0123456789abcdefghij")
+	trends := insightsv1.InsightQuerySpec_builder{
+		InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(),
+		Events: []*insightsv1.EventQuery{insightsv1.EventQuery_builder{
+			Event: commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build(),
+		}.Build()},
+	}.Build()
+	for _, c := range []struct {
+		name  string
+		query *insightsv1.InsightQuerySpec
+		valid bool
+	}{
+		{"a trends chart", trends, true},
+		// InsightQuerySpec's own rule, insight_query_spec.funnel_retention_require_events.
+		{"a funnel with no events", insightsv1.InsightQuerySpec_builder{
+			InsightType: insightsv1.InsightType_INSIGHT_TYPE_FUNNEL.Enum(),
+		}.Build(), false},
+		{"no insight type", insightsv1.InsightQuerySpec_builder{}.Build(), false},
+	} {
+		for _, msg := range []proto.Message{
+			annotationsv1.CreateRequest_builder{Text: proto.String("Launch"), StartTime: ts, ChartQuery: c.query}.Build(),
+			annotationsv1.UpdateRequest_builder{Id: id, Text: proto.String("Launch"), StartTime: ts, ChartQuery: c.query}.Build(),
+		} {
+			if err := protovalidate.Validate(msg); (err == nil) != c.valid {
+				t.Errorf("%T with %s: Validate = %v, want valid %v", msg, c.name, err, c.valid)
+			}
+		}
+	}
+	// A mask naming chart_query, with chart_query unset, clears it.
+	clearing := annotationsv1.UpdateRequest_builder{Id: id, UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"chart_query"}}}.Build()
+	if err := protovalidate.Validate(clearing); err != nil {
+		t.Errorf("an Update clearing chart_query: Validate = %v, want valid", err)
 	}
 }

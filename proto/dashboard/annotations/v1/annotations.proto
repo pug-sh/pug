@@ -4,6 +4,7 @@ package dashboard.annotations.v1;
 import "buf/validate/validate.proto";
 import "google/protobuf/field_mask.proto";
 import "google/protobuf/timestamp.proto";
+import "shared/insights/v1/insights.proto";
 import option "google/protobuf/cpp_features.proto";
 
 option features.default_symbol_visibility = STRICT;
@@ -99,6 +100,10 @@ export message Annotation {
   // A person's range that hasn't ended. It has no end_time, and the dashboard
   // draws it to now.
   bool ongoing = 13;
+  // The query of the chart the note was written on, or unset. The dashboard
+  // draws the note in full on charts like it and muted on others; it never
+  // limits where the note shows.
+  shared.insights.v1.InsightQuerySpec chart_query = 14;
 }
 
 // What pug saw in a burst: who arrived, from which browser setup, and the
@@ -200,6 +205,9 @@ export message CreateRequest {
   }];
   // A range that hasn't ended yet, which has no end_time.
   bool ongoing = 7;
+  // The query of the chart the note is written on, or unset for none. It is
+  // checked under InsightQuerySpec's own rules.
+  shared.insights.v1.InsightQuerySpec chart_query = 8;
 }
 
 export message CreateResponse {
@@ -260,11 +268,11 @@ export message UpdateRequest {
     }
   }];
   // The fields to replace, named as in Annotation: text, start_time, emoji,
-  // category, uri, end_time and ongoing, or * for all of them.
+  // category, uri, end_time, ongoing and chart_query, or * for all of them.
   google.protobuf.FieldMask update_mask = 7 [(buf.validate.field).cel = {
     id: "update_mask_paths"
-    message: "update_mask can name only text, start_time, emoji, category, uri, end_time and ongoing, or *"
-    expression: "this.paths.all(p, p in ['text', 'start_time', 'emoji', 'category', 'uri', 'end_time', 'ongoing', '*'])"
+    message: "update_mask can name only text, start_time, emoji, category, uri, end_time, ongoing and chart_query, or *"
+    expression: "this.paths.all(p, p in ['text', 'start_time', 'emoji', 'category', 'uri', 'end_time', 'ongoing', 'chart_query', '*'])"
   }];
   // Under CreateRequest.end_time's rules. With no update_mask, leaving it out
   // keeps the note's end; a mask naming end_time, with end_time unset, makes
@@ -275,6 +283,10 @@ export message UpdateRequest {
   // Under CreateRequest.ongoing's rules. To end an ongoing note, send end_time
   // and ongoing = false together.
   bool ongoing = 9;
+  // Under CreateRequest.chart_query's rules. With no update_mask, leaving it
+  // out keeps the note's chart query; a mask naming chart_query, with it
+  // unset, clears it.
+  shared.insights.v1.InsightQuerySpec chart_query = 10;
 }
 
 export message UpdateResponse {

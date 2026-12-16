@@ -13,7 +13,9 @@ import (
 	"github.com/rs/xid"
 	"google.golang.org/protobuf/proto"
 
+	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
+	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 	"github.com/pug-sh/pug/internal/testutil"
 )
 
@@ -729,5 +731,91 @@ func TestListSeesRanges(t *testing.T) {
 	}
 	if !slices.Equal(sizes, []int{2, 2, 1}) {
 		t.Errorf("page sizes = %v, want [2 2 1]", sizes)
+	}
+}
+
+// pricingViews is a chart of page views of /pricing: one event and one filter.
+func pricingViews() *insightsv1.InsightQuerySpec {
+	return insightsv1.InsightQuerySpec_builder{
+		InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(),
+		Events: []*insightsv1.EventQuery{insightsv1.EventQuery_builder{
+			Event: commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build(),
+		}.Build()},
+		FilterGroups: []*insightsv1.FilterGroup{insightsv1.FilterGroup_builder{
+			Filters: []*commonv1.PropertyFilter{commonv1.PropertyFilter_builder{
+				Property: proto.String("$pathname"),
+				Operator: commonv1.FilterOperator_FILTER_OPERATOR_EQUALS.Enum(),
+				Value:    proto.String("/pricing"),
+			}.Build()},
+		}.Build()},
+	}.Build()
+}
+
+// charted creates Ada's note "Pricing page" at t0, written on pricingViews.
+func (f *fixture) charted(t *testing.T, t0 time.Time) *annotationsv1.Annotation {
+	t.Helper()
+	a, err := f.svc.Create(t.Context(), f.project, f.author, PersonNote{Text: "Pricing page", Start: t0, ChartQuery: pricingViews()})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	return a
+}
+
+func TestChartQueryRoundTrip(t *testing.T) {
+	f := newFixture(t)
+	t0 := time.Date(2026, 5, 12, 9, 0, 0, 0, time.UTC)
+	created := f.charted(t, t0)
+	for name, a := range map[string]*annotationsv1.Annotation{"Create": created, "List": f.listOne(t, t0)} {
+		if !proto.Equal(a.GetChartQuery(), pricingViews()) {
+			t.Errorf("%s: chart_query = %v, want %v", name, a.GetChartQuery(), pricingViews())
+		}
+	}
+}
+
+func TestUpdateChartQuery(t *testing.T) {
+	f := newFixture(t)
+	t0 := time.Date(2026, 5, 12, 9, 0, 0, 0, time.UTC)
+	docsViews := pricingViews()
+	docsViews.GetFilterGroups()[0].GetFilters()[0].SetValue("/docs")
+	for _, c := range []struct {
+		name    string
+		note    PersonNote
+		replace Fields
+		want    *insightsv1.InsightQuerySpec // nil for none
+	}{
+		{"left out", PersonNote{Text: "Pricing", Start: t0}, Fields{Text: true, Start: true}, pricingViews()},
+		{"replaced", PersonNote{ChartQuery: docsViews}, Fields{ChartQuery: true}, docsViews},
+		{"replaced with none", PersonNote{}, Fields{ChartQuery: true}, nil},
+	} {
+		id := f.charted(t, t0).GetId()
+		updated, err := f.svc.Update(t.Context(), f.project, id, c.note, c.replace)
+		if err != nil {
+			t.Fatalf("%s: Update: %v", c.name, err)
+		}
+		listed := f.find(t, id, t0.Add(-time.Hour), t0.Add(time.Hour))
+		for name, a := range map[string]*annotationsv1.Annotation{"Update": updated, "List": listed} {
+			if a.HasChartQuery() != (c.want != nil) || !proto.Equal(a.GetChartQuery(), c.want) {
+				t.Errorf("%s: %s: chart_query = %v, want %v", c.name, name, a.GetChartQuery(), c.want)
+			}
+		}
+	}
+}
+
+// A server rolled back past a newer one still lists the notes the newer one
+// wrote, without the fields and enum values it doesn't know.
+func TestChartQueryFromANewerServer(t *testing.T) {
+	f := newFixture(t)
+	t0 := time.Date(2026, 5, 12, 9, 0, 0, 0, time.UTC)
+	id := f.note(t, f.project, "Pricing page", t0)
+	if _, err := f.pg.Exec(t.Context(), "update annotations set chart_query = $1 where id = $2",
+		`{"insightType": "INSIGHT_TYPE_TRENDS", "newerField": 1, "events": [{"aggregation": "AGGREGATION_TYPE_NEWER"}]}`, id); err != nil {
+		t.Fatalf("store a newer chart_query: %v", err)
+	}
+	want := insightsv1.InsightQuerySpec_builder{
+		InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(),
+		Events:      []*insightsv1.EventQuery{{}},
+	}.Build()
+	if got := f.listOne(t, t0).GetChartQuery(); !proto.Equal(got, want) {
+		t.Errorf("chart_query = %v, want %v", got, want)
 	}
 }

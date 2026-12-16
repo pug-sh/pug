@@ -1,9 +1,11 @@
 -- name: CreateAnnotation :exec
-insert into annotations (id, project_id, start_time, end_time, ongoing, text, origin, author_id, emoji, category, uri)
-values (@id, @project_id, @start_time, @end_time, @ongoing, @text, 'ORIGIN_PERSON', @author_id::char(20), @emoji, @category, @uri);
+insert into annotations (id, project_id, start_time, end_time, ongoing, text, origin, author_id, emoji, category, uri, chart_query)
+values (@id, @project_id, @start_time, @end_time, @ongoing, @text, 'ORIGIN_PERSON', @author_id::char(20), @emoji, @category, @uri, @chart_query);
 
 -- name: UpdatePersonAnnotation :execrows
 -- Replaces the fields whose set_ flag is true and keeps the rest (AIP-134).
+-- The chart_query parameter has no cast: ::jsonb would type it by the global jsonb override, as a map, where the
+-- column's own override passes the protojson bytes.
 update annotations
 set text = case when @set_text::boolean then @text::text else text end,
   start_time = case when @set_start_time::boolean then @start_time::timestamptz else start_time end,
@@ -11,7 +13,8 @@ set text = case when @set_text::boolean then @text::text else text end,
   category = case when @set_category::boolean then @category::text else category end,
   uri = case when @set_uri::boolean then @uri::text else uri end,
   end_time = case when @set_end_time::boolean then @end_time::timestamptz else end_time end,
-  ongoing = case when @set_ongoing::boolean then @ongoing::boolean else ongoing end
+  ongoing = case when @set_ongoing::boolean then @ongoing::boolean else ongoing end,
+  chart_query = case when @set_chart_query::boolean then @chart_query else chart_query end
 where project_id = @project_id and id = @id and origin = 'ORIGIN_PERSON';
 
 -- name: DeletePersonAnnotation :execrows

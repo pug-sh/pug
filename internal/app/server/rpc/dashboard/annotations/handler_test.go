@@ -21,8 +21,10 @@ import (
 	"github.com/pug-sh/pug/internal/app/server/rpc"
 	"github.com/pug-sh/pug/internal/apperr"
 	coreannotations "github.com/pug-sh/pug/internal/core/annotations"
+	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
 	"github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1/annotationsv1connect"
+	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
 	"github.com/pug-sh/pug/internal/testutil"
 )
@@ -404,4 +406,62 @@ func TestUpdateRanges(t *testing.T) {
 				err, reasonOf(err), apperr.ReasonAnnotationRangeInvalid)
 		}
 	})
+}
+
+func TestUpdateChartQuery(t *testing.T) {
+	h := newHarness(t)
+	ctx := t.Context()
+	t0 := time.Date(2026, 5, 12, 9, 0, 0, 0, time.UTC)
+	views := func(path string) *insightsv1.InsightQuerySpec {
+		return insightsv1.InsightQuerySpec_builder{
+			InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(),
+			Events: []*insightsv1.EventQuery{insightsv1.EventQuery_builder{
+				Event: commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build(),
+			}.Build()},
+			FilterGroups: []*insightsv1.FilterGroup{insightsv1.FilterGroup_builder{
+				Filters: []*commonv1.PropertyFilter{commonv1.PropertyFilter_builder{
+					Property: proto.String("$pathname"),
+					Operator: commonv1.FilterOperator_FILTER_OPERATOR_EQUALS.Enum(),
+					Value:    proto.String(path),
+				}.Build()},
+			}.Build()},
+		}.Build()
+	}
+	for _, c := range []struct {
+		name string
+		req  annotationsv1.UpdateRequest_builder // without its id
+		want *insightsv1.InsightQuerySpec        // nil for none
+	}{
+		{"no mask, only text and start time", annotationsv1.UpdateRequest_builder{
+			Text: proto.String("Pricing"), StartTime: timestamppb.New(t0),
+		}, views("/pricing")},
+		{"no mask, a chart query", annotationsv1.UpdateRequest_builder{
+			Text: proto.String("Pricing"), StartTime: timestamppb.New(t0), ChartQuery: views("/docs"),
+		}, views("/docs")},
+		{"a mask of chart_query, chart_query unset", annotationsv1.UpdateRequest_builder{
+			UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"chart_query"}},
+		}, nil},
+		{"a mask of *", annotationsv1.UpdateRequest_builder{
+			Text: proto.String("Pricing"), StartTime: timestamppb.New(t0), UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"*"}},
+		}, nil},
+	} {
+		created, err := h.client.Create(ctx, connect.NewRequest(annotationsv1.CreateRequest_builder{
+			Text: proto.String("Pricing page"), StartTime: timestamppb.New(t0), ChartQuery: views("/pricing"),
+		}.Build()))
+		if err != nil {
+			t.Fatalf("%s: Create: %v", c.name, err)
+		}
+		if got := created.Msg.GetAnnotation().GetChartQuery(); !proto.Equal(got, views("/pricing")) {
+			t.Errorf("%s: Create's chart_query = %v, want the one sent", c.name, got)
+		}
+		req := c.req
+		req.Id = proto.String(created.Msg.GetAnnotation().GetId())
+		res, err := h.client.Update(ctx, connect.NewRequest(req.Build()))
+		if err != nil {
+			t.Fatalf("%s: Update: %v", c.name, err)
+		}
+		if a := res.Msg.GetAnnotation(); a.HasChartQuery() != (c.want != nil) || !proto.Equal(a.GetChartQuery(), c.want) {
+			t.Errorf("%s: chart_query = %v, want %v", c.name, a.GetChartQuery(), c.want)
+		}
+	}
 }
