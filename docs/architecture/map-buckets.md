@@ -527,7 +527,10 @@ nothing, so a sitting that started during another would share its hold, and the
 other's step 6 would resume the passes and the backups while this sitting's copy
 exists. So a sitting starts by creating the database `map_buckets_hold`, which
 only one `CREATE` can make, and drops it last, after it has resumed what it
-held: while it exists, no other sitting can start. One operator runs a sitting,
+held: while it exists, no other sitting can start. Suspending doesn't stop a run
+by hand, so while `map_buckets_hold` exists, from step 1 to step 6 and through
+the recovery below, nobody takes a backup or runs `pug cron erasure`,
+`pug cron purge` or `pug cron retention` by hand. One operator runs a sitting,
 from step 1 to step 6.
 
 1. Take the hold, with your name and the time as its comment. If the `CREATE`
