@@ -173,12 +173,12 @@ leave ClickHouse without its tables.
 Each check reads the version of the server that answers it. A process checks
 once, when it connects; the runner and `pug clickhouse rebuild-rollup` check
 before they start; and 023 checks the server its `ALTER` changes, on the same
-connection. Pug runs against one ClickHouse server. Behind a proxy or a
-failover that can send a connection to another server, every server it can
-reach must be at or above the floor, from before 023 runs for as long as pug
-runs: a running process never checks a server its later connections reach,
-and one below the floor serves bucketed months with their keys reordered, or
-can't attach `events`.
+connection. Pug runs against one ClickHouse server. Behind a proxy or a failover
+that can send a connection, or over HTTP a single request, to another server,
+every server it can reach must be at or above the floor, from before 023 runs
+for as long as pug runs: a running process never checks a server its later
+connections reach, and one below the floor serves bucketed months with their
+keys reordered, or can't attach `events`.
 
 ### Version floor
 
@@ -640,7 +640,8 @@ operator runs a sitting, from step 1 to step 6.
            WHERE database = 'map_buckets_check');
    ```
 
-6. Resume what step 1 suspended, and only then drop the hold:
+6. Resume what step 1 suspended, and only then drop the hold, if its comment
+   still names you:
 
    ```sql
    DROP DATABASE map_buckets_hold;
