@@ -429,6 +429,78 @@ func TestIntegration_BackfillOverTheMemoryCapNamesTheFlag(t *testing.T) {
 	})
 }
 
+// A month whose GROUP BY outgrows half the memory cap spills it to disk and
+// finishes under the cap, which without the spill it would need more than: a
+// pug migrate stopped at such a month would have no way past it but a rebuild
+// under a higher cap. Each event of the month has a project of its own, so its
+// rows are keys of their own in both rollups, and the build counts each event
+// once. The event rollup's month also needs the merge on insert off, which
+// copied each block the INSERT wrote.
+func TestIntegration_BackfillSpillsAMonthPastHalfTheMemoryCap(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	// Without the spill, the month needs about 1.9 GB in the event rollup and
+	// 1.4 GB in the numeric, with the settings below.
+	const (
+		events     = 150_000
+		properties = 30
+		memoryCap  = 1 << 30
+	)
+	forEachRollup(t, func(t *testing.T, r *rollup30m.Rollup) {
+		ch := testutil.SetupClickHouse(t)
+		ctx := context.Background()
+		db := open(t, ch)
+		if err := r.Drop(ctx, db); err != nil {
+			t.Fatalf("Drop: %v", err)
+		}
+		// Drop the other views on events, so the seed doesn't fill their tables
+		// too.
+		var views []string
+		if err := db.QueryRowContext(ctx, "SELECT groupArray(name) FROM system.tables WHERE database = currentDatabase() AND engine = 'MaterializedView'").Scan(&views); err != nil {
+			t.Fatalf("list views: %v", err)
+		}
+		for _, v := range views {
+			if _, err := db.ExecContext(ctx, "DROP VIEW "+v); err != nil {
+				t.Fatalf("drop %s: %v", v, err)
+			}
+		}
+		if _, err := db.ExecContext(ctx, `INSERT INTO events (event_id, project_id, distinct_id, kind, session_id, occur_time, custom_properties)
+			SELECT generateUUIDv4(), concat('proj_', toString(number)), 'u1', 'play', generateUUIDv4(),
+			       toDateTime64('2026-11-01 00:00:00', 3, 'UTC') + toIntervalSecond(number % 2592000),
+			       mapFromArrays(arrayMap(i -> concat('p', toString(i)), range(?)),
+			                     arrayMap(i -> CAST(toInt64(number + i), 'Variant(String, Int64, Float64, Bool, DateTime64(3))'), range(?)))
+			FROM numbers(?)`, properties, properties, events); err != nil {
+			t.Fatalf("seed: %v", err)
+		}
+
+		// Count every allocation against the cap, and read with as many threads
+		// on any machine.
+		bctx := clickhouse.Context(ctx, clickhouse.WithSettings(clickhouse.Settings{"max_untracked_memory": 0, "max_threads": 4}))
+		if err := r.Build(bctx, db, rollup30m.Options{MaxMemoryUsage: memoryCap, Wait: noWait.Wait}); err != nil {
+			t.Fatalf("Build under a %d-byte cap: %v", memoryCap, err)
+		}
+		if _, err := db.ExecContext(ctx, "SYSTEM FLUSH LOGS"); err != nil {
+			t.Fatalf("flush logs: %v", err)
+		}
+		var spilled, peak uint64
+		if err := db.QueryRowContext(ctx, "SELECT sum(ProfileEvents['ExternalAggregationWritePart']), max(memory_usage) FROM system.query_log"+
+			" WHERE current_database = currentDatabase() AND type = 'QueryFinish' AND startsWith(query, 'INSERT INTO "+r.Table()+" (')").Scan(&spilled, &peak); err != nil {
+			t.Fatalf("read the month's INSERT: %v", err)
+		}
+		if spilled == 0 {
+			t.Errorf("the month's INSERT spilled nothing to disk, peaking at %d bytes under a %d-byte cap", peak, memoryCap)
+		}
+		var projects, counted uint64
+		if err := db.QueryRowContext(ctx, "SELECT uniqExact(project_id), sum(cnt) FROM "+r.Table()+" WHERE "+countRows[r]).Scan(&projects, &counted); err != nil {
+			t.Fatalf("read %s: %v", r.Table(), err)
+		}
+		if projects != events || counted != events {
+			t.Errorf("%s holds %d projects counting %d events, want %d of each", r.Table(), projects, counted, events)
+		}
+	})
+}
+
 // openWith returns a database/sql handle on the test's database whose DSN also
 // sets key, such as read_timeout.
 func openWith(t *testing.T, ch *testutil.TestClickHouse, key, value string) *sql.DB {
@@ -455,16 +527,22 @@ func openURL(t *testing.T, rawURL string, params url.Values) *sql.DB {
 	return db
 }
 
-// slowInserts makes every insert into r's table take seconds longer, through a
-// view that sleeps once for each block it reads.
+// slowInserts makes every insert into r's table take seconds longer, through
+// views that each sleep once for each block they read, for at most 3 seconds,
+// the most ClickHouse sleeps for a block. An insert runs its views one after
+// another.
 func slowInserts(ctx context.Context, t *testing.T, db *sql.DB, r *rollup30m.Rollup, seconds int) {
 	t.Helper()
-	for _, q := range []string{
-		"CREATE TABLE slow_sink (x UInt8) ENGINE = Null",
-		fmt.Sprintf("CREATE MATERIALIZED VIEW slow_mv TO slow_sink AS SELECT sleep(%d) AS x FROM %s", seconds, r.Table()),
-	} {
-		if _, err := db.ExecContext(ctx, q); err != nil {
-			t.Fatalf("slow the inserts into %s: %v", r.Table(), err)
+	for i := 0; seconds > 0; i++ {
+		s := min(seconds, 3)
+		seconds -= s
+		for _, q := range []string{
+			fmt.Sprintf("CREATE TABLE slow_sink_%d (x UInt8) ENGINE = Null", i),
+			fmt.Sprintf("CREATE MATERIALIZED VIEW slow_mv_%d TO slow_sink_%d AS SELECT sleep(%d) AS x FROM %s", i, i, s, r.Table()),
+		} {
+			if _, err := db.ExecContext(ctx, q); err != nil {
+				t.Fatalf("slow the inserts into %s: %v", r.Table(), err)
+			}
 		}
 	}
 }

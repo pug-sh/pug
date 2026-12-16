@@ -27,13 +27,17 @@ func newRebuildRollupCmd() *cobra.Command {
 			"ahead by ClickHouse's clock, waits until that clock is 2 minutes past it, and\n" +
 			"inserts every event stamped before it, one UTC month at a time, so each event is\n" +
 			"counted once, on whichever side of the cutover it was inserted. It then gives the\n" +
-			"live view the code's query and exchanges the copy in, so servers read a complete\n" +
-			"table throughout and PUG_ROLLUP_30M_ENABLED stays on. It refuses, changing nothing,\n" +
-			"a database whose engine isn't Atomic, a rollup with no finished build, a user\n" +
-			"without the ALTER VIEW MODIFY QUERY grant on its view, a disk with less free space\n" +
-			"than twice the table, and a table whose columns aren't the code's. A rebuild\n" +
-			"stopped part way drops its copy and the copy's view on its way out, and is started\n" +
-			"over by a rerun.\n\n" +
+			"live view the code's query, deletes from the copy what purge and retention deleted\n" +
+			"from the table meanwhile, and exchanges the copy in, so servers read a complete\n" +
+			"table throughout and PUG_ROLLUP_30M_ENABLED stays on. Last, it deletes from the\n" +
+			"table what they deleted from the old one before the exchange. Each wait on a\n" +
+			"table's deletes lasts at most 10 minutes. It refuses, changing nothing, a database\n" +
+			"whose engine isn't Atomic, a rollup with no finished build, a user without the\n" +
+			"ALTER VIEW MODIFY QUERY grant on its view, a disk with less free space than twice\n" +
+			"the table, a table whose columns aren't the code's, and a table with a failing\n" +
+			"mutation. A rebuild stopped part way drops its copy and the copy's view on its way\n" +
+			"out, and is started over by a rerun. One that stops after the exchange says so:\n" +
+			"readers see the copy.\n\n" +
 			"--truncate rebuilds in place instead, as the migrations build: it empties the table\n" +
 			"first, so turn PUG_ROLLUP_30M_ENABLED off on every server before passing it, and\n" +
 			"back on once it has finished. Over an empty events table, with no insert running,\n" +
@@ -53,11 +57,21 @@ func newRebuildRollupCmd() *cobra.Command {
 			"where a restart of ClickHouse doesn't stop a run that outlived its lock.\n\n" +
 			"Each month's INSERT runs under --max-execution-time. Where the ClickHouse user's\n" +
 			"profile caps max_execution_time, the default hour fits under the cap, and a longer\n" +
-			"time given is refused. Where the profile doesn't let the user change it, a time given\n" +
-			"is refused, and a month runs until the connection's read timeout, 300 seconds unless\n" +
-			"CLICKHOUSE_URL sets read_timeout (as ?read_timeout=2h). A profile that fixes\n" +
-			"timeout_overflow_mode to break is refused, since a month stopped at its limit would\n" +
-			"insert part of its rows.",
+			"time given is refused. Where it sets a minimum, a default under it rises to it, and\n" +
+			"a shorter time given is refused. Where the profile doesn't let the user change it, a\n" +
+			"time given is refused, and a month runs under the profile's value less about 4\n" +
+			"seconds, which clickhouse-go then sends, where that value is a whole number of\n" +
+			"seconds, 7 or more. Otherwise it runs under the profile's limit and until the\n" +
+			"connection's read timeout, 300 seconds unless CLICKHOUSE_URL sets read_timeout (as\n" +
+			"?read_timeout=2h). Every read a run acts on sets each overflow mode to throw, so a\n" +
+			"read past one of the profile's limits fails rather than returning part of its\n" +
+			"answer. The months' INSERTs read events with the deletes still running on them\n" +
+			"applied, which the other reads don't, and none uses the query condition cache. A\n" +
+			"month's GROUP BY spills to disk at half --max-memory-usage, and its INSERT turns\n" +
+			"optimize_on_insert off. A profile that fixes an overflow mode to another than throw,\n" +
+			"apply_mutations_on_fly either way, use_query_condition_cache or optimize_on_insert\n" +
+			"on, or max_bytes_before_external_group_by to another than half --max-memory-usage,\n" +
+			"is refused.",
 		Args:         cobra.NoArgs,
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -95,14 +109,16 @@ func newRebuildRollupCmd() *cobra.Command {
 	}
 	cmd.Flags().String("rollup", "events", "which rollup to rebuild: events or numeric")
 	cmd.Flags().Bool("truncate", false, "rebuild in place, emptying the table first (turn PUG_ROLLUP_30M_ENABLED off on every server first)")
-	cmd.Flags().Uint64("max-memory-usage", rollup30m.DefaultMaxMemory, "max_memory_usage for each month's INSERT, in bytes")
+	cmd.Flags().Uint64("max-memory-usage", rollup30m.DefaultMaxMemory, "max_memory_usage for each month's INSERT, in bytes; its GROUP BY spills to disk at half")
 	cmd.Flags().Duration("max-execution-time", rollup30m.DefaultMaxExecutionTime, "time limit for each month's INSERT, such as 90m; 0 means the default hour, not unlimited")
 	return cmd
 }
 
 // maxExecutionTime returns --max-execution-time, or 0 where it wasn't given:
 // the default, which a cap on max_execution_time in the ClickHouse user's
-// profile can lower, where a time given over the cap is refused.
+// profile can lower, a minimum raise and a fixed value replace, where a time
+// given over the cap, under the minimum or at all under a fixed value is
+// refused.
 func maxExecutionTime(cmd *cobra.Command) time.Duration {
 	if !cmd.Flags().Changed("max-execution-time") {
 		return 0
