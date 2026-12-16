@@ -574,7 +574,9 @@ tested (26.3.77.6, 26.5.1.882 and 26.8.65.19):
 - **An insert already running keeps its tables.** It writes through the views
   and tables it started with: an insert running across step 7 reaches the copy
   once, through `<t>_next_mv`. Async inserts queued across the swap are written
-  by the views that hold the names when they flush, also once.
+  by the views that hold the names when they flush, also once. An insert, or a
+  flush, that starts while step 7 runs can resolve one view's target before the
+  exchange and the other's after it (section 7, "During a rebuild").
 - **A read already running keeps the old table** and finishes on it.
 - **A delete queued before the swap stays with the old table**, since a mutation
   follows the data, not the name (section 7), which is why step 8 waits on the
@@ -754,6 +756,17 @@ was an erased person's reads that value as its MIN and MAX, where raw reads 0.
   tile whose window starts before retention's cut does read the rows a rebuild
   left, until retention's next pass deletes them: up to a day in which tiles
   show history the org no longer keeps.
+
+  An INSERT into `events` that runs while step 7's exchange does can write its
+  numeric rows twice, or not at all. ClickHouse resolves each view's target by
+  name while it builds the INSERT, one view after another, and the exchange
+  waits for no INSERT: one that resolves the live view's target before the
+  exchange and the copy's view's after writes both into one table. Measured on
+  26.5 and 26.8 with seven views on one table, as `events` has during a
+  rebuild, the window is 45 to 250 microseconds of each INSERT, or of each
+  async insert's flush, so at one INSERT a second a rebuild meets it about once
+  in 4,000 to 22,000 runs. The batch's rows then stay doubled or missing in
+  their buckets until the next rebuild.
 
 ## 8. Tests
 
