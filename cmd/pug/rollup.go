@@ -1,14 +1,12 @@
 package main
 
 import (
-	"database/sql"
 	"fmt"
 	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
 
-	_ "github.com/ClickHouse/clickhouse-go/v2"
 	"github.com/sethvargo/go-envconfig"
 	"github.com/spf13/cobra"
 
@@ -30,9 +28,9 @@ func newRebuildRollupCmd() *cobra.Command {
 			"counted once, on whichever side of the cutover it was inserted. It then gives the\n" +
 			"live view the code's query and exchanges the copy in, so servers read a complete\n" +
 			"table throughout and PUG_ROLLUP_30M_ENABLED stays on. It refuses, changing nothing,\n" +
-			"a database whose engine can't exchange tables, a rollup with no finished build, a\n" +
-			"user without the ALTER VIEW MODIFY QUERY grant on its view, a disk with less free\n" +
-			"space than twice the table, and a table whose columns aren't the code's. A rebuild\n" +
+			"a database whose engine isn't Atomic, a rollup with no finished build, a user\n" +
+			"without the ALTER VIEW MODIFY QUERY grant on its view, a disk with less free space\n" +
+			"than twice the table, and a table whose columns aren't the code's. A rebuild\n" +
 			"stopped part way drops its copy and the copy's view on its way out, and is started\n" +
 			"over by a rerun.\n\n" +
 			"--truncate rebuilds in place instead, as the migrations build: it empties the table\n" +
@@ -73,7 +71,7 @@ func newRebuildRollupCmd() *cobra.Command {
 				return fmt.Errorf("clickhouse config: %w", err)
 			}
 			// A database/sql handle, as goose gives the migrations that run the same build.
-			db, err := sql.Open("clickhouse", cfg.URL)
+			db, err := chdep.OpenDB(&cfg)
 			if err != nil {
 				return fmt.Errorf("clickhouse: %w", err)
 			}

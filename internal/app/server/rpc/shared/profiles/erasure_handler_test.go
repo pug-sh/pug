@@ -10,7 +10,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/pug-sh/pug/internal/apperr"
 	coreprofiles "github.com/pug-sh/pug/internal/core/profiles"
-	natsdeps "github.com/pug-sh/pug/internal/deps/nats"
 	profilesv1 "github.com/pug-sh/pug/internal/gen/proto/shared/profiles/v1"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
 	"github.com/pug-sh/pug/internal/testutil"
@@ -18,7 +17,7 @@ import (
 )
 
 func TestDeleteDataSubject_Unauthenticated(t *testing.T) {
-	s := NewServer(coreprofiles.NewService(nil, nil, &natsdeps.NATSClient{}))
+	s := NewServer(coreprofiles.NewService(nil, nil))
 	_, err := s.DeleteDataSubject(context.Background(),
 		connect.NewRequest(profilesv1.DeleteDataSubjectRequest_builder{ExternalId: proto.String("ext-1")}.Build()))
 	var ae *apperr.Error
@@ -28,7 +27,7 @@ func TestDeleteDataSubject_Unauthenticated(t *testing.T) {
 }
 
 func TestGetDeletionRequest_Unauthenticated(t *testing.T) {
-	s := NewServer(coreprofiles.NewService(nil, nil, &natsdeps.NATSClient{}))
+	s := NewServer(coreprofiles.NewService(nil, nil))
 	_, err := s.GetDeletionRequest(context.Background(),
 		connect.NewRequest(profilesv1.GetDeletionRequestRequest_builder{RequestId: proto.String("req-1")}.Build()))
 	var ae *apperr.Error
@@ -118,17 +117,9 @@ func TestDeleteDataSubject_RecordsRequestAndIsReadable(t *testing.T) {
 
 	ctx := context.Background()
 	pg := testutil.SetupPostgres(t)
-	tn := testutil.SetupNATS(t)
-	t.Setenv("NATS_URL", tn.URL)
-
-	natsClient, err := natsdeps.New(ctx)
-	if err != nil {
-		t.Fatalf("create nats client: %v", err)
-	}
-	defer natsClient.Close()
 
 	projectID := seedProject(t, ctx, pg)
-	s := NewServer(coreprofiles.NewService(pg.PgW, nil, natsClient))
+	s := NewServer(coreprofiles.NewService(pg.PgW, nil))
 
 	// Erase by external_id with no profile row: must still record the request.
 	const externalID = "ghost@example.com"
@@ -165,19 +156,11 @@ func TestGetDeletionRequest_NotFound(t *testing.T) {
 
 	ctx := context.Background()
 	pg := testutil.SetupPostgres(t)
-	tn := testutil.SetupNATS(t)
-	t.Setenv("NATS_URL", tn.URL)
-
-	natsClient, err := natsdeps.New(ctx)
-	if err != nil {
-		t.Fatalf("create nats client: %v", err)
-	}
-	defer natsClient.Close()
 
 	projectID := seedProject(t, ctx, pg)
-	s := NewServer(coreprofiles.NewService(pg.PgW, nil, natsClient))
+	s := NewServer(coreprofiles.NewService(pg.PgW, nil))
 
-	_, err = s.GetDeletionRequest(authCtx(projectID),
+	_, err := s.GetDeletionRequest(authCtx(projectID),
 		connect.NewRequest(profilesv1.GetDeletionRequestRequest_builder{RequestId: proto.String("does-not-exist")}.Build()))
 	var ae *apperr.Error
 	if !errors.As(err, &ae) || ae.Code() != connect.CodeNotFound {

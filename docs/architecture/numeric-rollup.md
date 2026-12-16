@@ -217,7 +217,10 @@ It is built the way the event rollup is (utc-rollup.md, section 4):
    seconds ahead by ClickHouse's clock.
 2. The build waits until that clock is 2 minutes past the cutover.
 3. It backfills every event stamped before the cutover, one UTC month at a time.
-4. It renames the view last, which marks the build finished.
+4. It renames the view last, which marks the build finished. A build that loses
+   ClickHouse's answer to the rename, its connection broken, can't tell whether
+   it ran: its error says that the build may have finished, and which view to
+   look for.
 
 A `rollup30m.Rollup` value per table holds the table, the view's two names, the
 SELECT, and the column and key lists, so both tables share one build and its
@@ -235,10 +238,13 @@ and an unfinished one is started over.
   build over.
 - **One run at a time.** Every build and rebuild of a table, by a migration or
   by `rebuild-rollup`, first creates its lock, `<t>_build_lock`: a Memory table
-  holding the time the run started and a random id for the run, created without
-  `IF NOT EXISTS` so that a second run's create fails and that run refuses. Two
-  runs at once would backfill one copy twice, and a swap would then serve it.
-  How a run ends decides what happens to its lock:
+  holding the time the run started and a random id for the run, whose comment is
+  the id of the ClickHouse server it was taken on (`serverUUID()`). A second
+  run's create fails, and that run refuses. Two runs at once would backfill one
+  copy twice, and a swap would then serve it. A run goes on only once it has read
+  its own id back from the lock: with ClickHouse's `create_if_not_exists` setting
+  on, as a URL or a profile can set it, a create beside another run's lock
+  reports success. How a run ends decides what happens to its lock:
   - finished, failed or stopped by a signal: the run drops its lock, retrying
     for 30 seconds while ClickHouse can't be reached. A run still cut off then
     from a ClickHouse that kept running leaves its lock as a killed run does,
@@ -248,7 +254,10 @@ and an unfinished one is started over.
     over (`DROP TABLE ... IF EMPTY`, then its own create). A run that outlived
     the restart, waiting out its cutover, stops at its next step, since a run
     checks before each step and each month of its backfill that the lock still
-    names it, and stops with `ErrLockLost` if not;
+    names it, and stops with `ErrLockLost` if not. A lock taken on another
+    server only looks empty: in a service of several, such as ClickHouse Cloud,
+    each shows the table, but a Memory table's rows stay on the server that
+    wrote them. A run refuses such a lock, naming that server;
   - killed outright, its process gone: the lock stays with its row, and the
     next run refuses, naming when the dead run started. Drop the lock by hand
     once no run is going (section 9).
@@ -263,24 +272,34 @@ and an unfinished one is started over.
   connection as `driver.ErrBadConn` even after ClickHouse ran the statement,
   so a month's backfill would be counted twice and an `EXCHANGE TABLES` undone.
   On one connection, the run stops at the break instead, and a restart of
-  ClickHouse, which breaks it, stops a run that would have outlived it. That
-  takes ClickHouse's native protocol: over HTTP each statement is a request of
-  its own, and a restart between two stops nothing. So a run refuses with
+  ClickHouse, which breaks it, stops a run that would have outlived it. Only the
+  release of the lock, and a stopped rebuild's drop of its copy (section 6), go
+  through the pool, since a broken connection can send neither, and each reads
+  the lock and drops on one connection of it: through the pool itself, a drop of
+  the lock whose reply was lost would be sent again, dropping a lock another run
+  had taken since. That connection must reach the run's own server, since a URL
+  can name several, and the lock would look lost on any other: a run tries new
+  ones for up to 30 seconds. A run that fails only at that release says it
+  finished.
+- **The native protocol.** Over HTTP each statement is a request of its own, and
+  a restart of ClickHouse between two stops nothing. So a run refuses with
   `ErrNotNative`, before it takes the lock, unless `system.processes` says its
-  query came over the native protocol. To a user who may not read that table,
-  the run's `log_comment` tells instead: the run sets it first, which names the
-  run in `system.query_log`, and over HTTP the next statement doesn't see it.
-  The run discards its connection at its end, so the pool never hands that
-  setting on. Only the release of the lock, and a stopped rebuild's drop of
-  its copy (section 6), go through the pool, since a broken connection can
-  send neither, and each reads the lock and drops on one new connection:
-  through the pool itself, a drop of the lock whose reply was lost would be
-  sent again, dropping a lock another run had taken since. A run that fails
-  only at that release says it finished. Each month's INSERT runs under a
-  deadline of its own, an hour unless `--max-execution-time` says otherwise:
-  clickhouse-go bounds a statement otherwise only by the connection's read
-  timeout, 300 seconds by default, which it sets once as the statement starts
-  and never renews, so a longer month would break the connection on every run.
+  query came over the native protocol. For a user who may not read that table,
+  the query's `Host` header tells instead (`getClientHTTPHeader`): every HTTP
+  request carries one, and no native query does. A run that can read neither, as
+  where the user's profile also locks the setting
+  `allow_get_client_http_header`, refuses too, naming the grant and the setting,
+  so none goes on over a protocol it doesn't know.
+- **No limit but each month's.** Each month's INSERT runs under a deadline of its
+  own, an hour unless `--max-execution-time` says otherwise: clickhouse-go
+  bounds a statement otherwise only by the connection's read timeout, 300
+  seconds by default, which it sets once as the statement starts and never
+  renews, so a longer month would break the connection on every run. Nor does
+  the connection expire, however long the run takes: clickhouse-go fails every
+  statement on one once it is an hour old, or the URL's `conn_max_lifetime`, so
+  `pug migrate`, whose runner holds a connection of its own for all its
+  migrations, and `rebuild-rollup` open theirs with no such limit (`OpenDB` in
+  `internal/deps/clickhouse`).
 
 ## 4. Size
 
@@ -405,10 +424,12 @@ reads a closed preset's last partial bucket from `events`, as at any end off the
 grid.
 
 **Duplicates.** The view adds a redelivered event's value again, as both event
-rollups count it again, while raw `events` drops the copy when parts merge. A
-rollup-served SUM or AVG can be high by the redelivery rate; MIN and MAX can't
-change. A test pins it, as `rollup_duplicate_overcount_documented` pins the event
-rollup's.
+rollups count it again, while raw `events` drops the copy when parts merge. So a
+rollup-served SUM adds a redelivered value once per delivery, and AVG moves
+toward the redelivered values, up or down. Neither error is bounded by the
+redelivery rate: with 99 events of 0 and one of 100, one redelivery of the 100
+takes AVG from 1 to about 1.98. MIN and MAX can't change. A test pins it, as
+`rollup_duplicate_overcount_documented` pins the event rollup's.
 
 **Rounding.** The rollup adds values within each bucket, then adds the buckets;
 raw adds them in scan order. For fractional values the two can differ in the last
@@ -431,10 +452,12 @@ and swaps the two, so servers keep reading a complete table under the same name
 throughout. With `<t>` the table:
 
 1. Take the table's lock (section 3), and refuse while another run holds it.
-   Refuse unless the database's engine is Atomic or Replicated
-   (`system.databases`): `EXCHANGE TABLES` needs one. Refuse while `<t>_mv` is
-   missing: a first build or a `--truncate` rebuild is unfinished, and its
-   migration or `--truncate` starts it over. Refuse unless the user holds
+   Refuse unless the database's engine is Atomic (`system.databases`): an
+   Ordinary one can't run `EXCHANGE TABLES`, and a Replicated one runs it on
+   every replica, while the copy's rows are on the one that backfilled it.
+   Refuse while `<t>_mv` is missing: a first build or a `--truncate` rebuild is
+   unfinished, and its migration or `--truncate` starts it over. Refuse unless
+   the user holds
    `ALTER VIEW MODIFY QUERY` on `<t>_mv` (`CHECK GRANT`, which needs no grant of
    its own), which step 5 needs after the whole backfill. Refuse when the disk
    holding `<t>` has less free space than twice `<t>`'s size on disk
@@ -464,7 +487,7 @@ throughout. With `<t>` the table:
    waits for every read of the table to finish.
 
 It rests on how ClickHouse binds a view to its target, the same on every build
-tested (26.3.77.6, the test harness's 26.5.1.882, and 26.8.65.19):
+tested (26.3.77.6, 26.5.1.882 and 26.8.65.19):
 
 - **By name.** A view writes into whichever table holds its target's name, and
   its metadata stores the name, so a restart at any step changes nothing. After
@@ -502,7 +525,7 @@ then `<t>_next`, on its way out, before it drops its lock: the view would
 otherwise write every insert into `events` a second time until a rerun, into
 the copy or, after step 6, into the old table. It drops only while the lock
 still names it, since a run that lost the lock may hold another run's copy, and
-it checks the lock and drops on one new connection of the pool: the run's own
+it checks the lock and drops on one connection of the pool: the run's own
 may have broken, and a restart of ClickHouse between the check and the drops,
 which empties the lock for another run to take, breaks that connection too,
 where the pool would send a drop again on the next. Before step 6 the copy
@@ -568,20 +591,20 @@ in size, not in kind:
 - Its `uniq_state` columns are sketches, so its tests compare finalized values
   per key (`uniqMerge(uniq_state)`, `sum(cnt)`), not stored bytes.
 
-Erasure doesn't touch it, since it has no per-person key (`profiles/erasure.go`),
+Erasure doesn't touch it, since it has no per-person key ([`erasure.md`](erasure.md)),
 and purge and retention catch what a backfill copied, as for this table
 (section 7). Migration 019 is unchanged: it builds only a rollup with no
 finished view.
 
 A rebuilt table is backfilled from `events` as they are now: merges have dropped
-redelivered copies, and erasure has removed people. So after a rebuild, past
-TOTAL and PER_USER_AVG tiles can drop slightly toward raw, and erased people
-leave `uniq_state`. That is within the duplicate caveat, and expected when
-comparing a tile before and after a rebuild. A rebuild of this table moves past
-tiles toward raw the same way: SUM and AVG lose redelivered copies, and all four
-metrics lose an erased person's values, which the table keeps until then. A
-bucket whose only value was an erased person's reads that value as its MIN and
-MAX, where raw reads 0.
+redelivered copies, and completed erasures have removed people. So after a
+rebuild, past TOTAL and PER_USER_AVG tiles can drop slightly toward raw, and
+erased people leave `uniq_state`. That is within the duplicate caveat, and
+expected when comparing a tile before and after a rebuild. A rebuild of this
+table moves past tiles toward raw the same way: SUM and AVG lose redelivered
+copies, and all four metrics lose the values of people whose erasure completed
+before it started, which the table keeps until then. A bucket whose only value
+was an erased person's reads that value as its MIN and MAX, where raw reads 0.
 
 ## 7. Deletion
 
@@ -595,8 +618,10 @@ MAX, where raw reads 0.
   exact, though, and erasure leaves them: `value_min` and `value_max` keep the
   extremes an erased person's events set, and a bucket holding one event keeps
   that event's value as its sum, minimum and maximum, under the property's name.
-  A rebuild drops them (section 6). `profiles/erasure.go`'s note names the
-  table.
+  Tiles read them until a rebuild that starts after the erasure request
+  completes (section 6). A rebuild that starts earlier can copy them from events
+  the erasure has yet to delete, and keeps them until the next one.
+  [`erasure.md`](erasure.md) names the table.
 - `internal/lint`'s `tenantTables` names it, so every read must filter on
   `project_id`.
 - **During a rebuild.** Purge and retention delete from the live table, not from
@@ -609,8 +634,10 @@ MAX, where raw reads 0.
   - retention counts every table's rows before each org's cut on every daily
     pass, and deletes what it finds.
 
-  Meanwhile no tile reads them: a deleted project has no dashboards, and a tile
-  reads a month past retention's cut only if its window starts before the cut.
+  Meanwhile a deleted project has no dashboards, so no tile reads its rows. A
+  tile whose window starts before retention's cut does read the rows retention
+  deleted from `events`, until its next pass deletes them from the swapped-in
+  table: up to a day in which tiles show history the org no longer keeps.
 
 ## 8. Tests
 
@@ -655,28 +682,37 @@ MAX, where raw reads 0.
   - a month whose INSERT outlives the connection's read timeout runs once and
     finishes, and one past `--max-execution-time` fails, naming the month, the
     limit and the flag;
+  - `pug migrate` and `rebuild-rollup` finish over a URL whose
+    `conn_max_lifetime` is shorter than their run;
   - an Ordinary database (`allow_deprecated_database_ordinary`) is refused, and
-    so are a first build still unfinished and a disk without room for a copy,
-    each naming `--truncate`;
+    so are a Replicated one, a first build still unfinished and a disk without
+    room for a copy, each naming `--truncate`, which builds in the Ordinary one;
+  - a build whose rename ran but whose reply was lost says that it may have
+    finished, and one whose rename ClickHouse refused doesn't;
   - for the event rollup, the swapped table's `uniqMerge(uniq_state)` and
     `sum(cnt)` per key equal a fresh build's;
   - `--truncate` still rebuilds either rollup in place;
-  - a held lock refuses a rebuild, a build and the down migration's drop, and
-    every stop releases it, a cancellation included;
-  - an emptied lock is taken over, and a build or rebuild whose lock is taken
-    stops before its next change, leaving the lock to the run that took it, and
-    a rebuild its copy too, logging the drops to run;
+  - a held lock refuses a rebuild, a build and the down migration's drop, with
+    `create_if_not_exists` on too, and every stop releases it, a cancellation
+    included;
+  - an emptied lock is taken over, but one taken on another server is refused,
+    and a build or rebuild whose lock is taken stops before its next change,
+    leaving the lock to the run that took it, and a rebuild its copy too,
+    logging the drops to run;
   - the down migration's drop leaves no view, copy or lock behind;
   - a run whose connection breaks, at its lock, a month, the exchange or a read
     of the clock, sends nothing more but the drops of a rebuild's copy and the
     lock's release, and a rerun builds what a fresh build would;
   - a release whose drop ran but whose reply was lost leaves the lock another
     run took since;
+  - a run whose connection breaks, and whose next one reaches another server,
+    drops its lock, and a rebuild its copy, once one reaches its own again, and
+    names the lock left when none does;
   - a build, a rebuild and a drop over HTTP refuse before they take the lock,
-    leaving the rollup's view the one they found, also where the URL names a
-    session and where the user may not read `system.processes`; a build over a
-    native URL that sets `log_comment` goes on, and a run hands the pool no
-    connection carrying its `log_comment`.
+    leaving the rollup's view the one they found, where the URL names a session,
+    where the user may not read `system.processes`, and where both hold; so do
+    those that can't tell their protocol, over the native one too, naming the
+    grant and the setting that would let them.
 - **Pins.**
   - The view's per-value expression is the aggregations': a test compares the
     rendered SQL.
@@ -709,11 +745,17 @@ died holding, most likely through the loss of its node, or left when it
 couldn't reach ClickHouse for the 30 seconds its release tries, as its own
 error said: a stop by signal drops it, and a restart of ClickHouse leaves it
 empty, which the next run takes over. The refusal says when that build
-started. Once no build is running, drop the lock and run it again. A rebuild
+started, or, for a lock taken on another server of a service of several, names
+that server. Once no build is running, drop the lock and run it again. A rebuild
 killed outright also leaves its copy, `<t>_next`, and the copy's view writing
 every insert into it. A rerun drops them at its step 2, but one that step 1
 refuses doesn't get that far: drop them by hand, view first, once no build is
 running (section 6).
+
+A build that fails on the rename to `<t>_mv`, saying that it may have finished,
+lost its connection there. If `<t>_mv` exists, it did finish. Run a
+`pug migrate` that failed so again, since it keeps a finished build, but not a
+rebuild with `--truncate`, which would empty the rollup and start over.
 
 If bucketed Map storage has landed by then, the backfill reads whole maps from
 bucketed parts, which costs more than reading plain ones, so the build takes

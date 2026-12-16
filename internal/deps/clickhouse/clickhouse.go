@@ -2,10 +2,12 @@ package clickhouse
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
+	"math"
 
 	ch "github.com/ClickHouse/clickhouse-go/v2"
 	chdriver "github.com/ClickHouse/clickhouse-go/v2/lib/driver"
@@ -119,7 +121,7 @@ func (c *Conn) PrepareBatch(ctx context.Context, query string, opts ...chdriver.
 	return &tracedBatch{Batch: batch, span: span}, nil
 }
 
-// QueryFormat and InsertFormat are HTTP-only — a native DSN gets
+// QueryFormat and InsertFormat are HTTP-only: a native DSN gets
 // ErrFormatNativeUnsupported before the pool is touched. QueryFormat's span
 // ends on the stream's Close, since a mid-stream failure surfaces from Read.
 func (c *Conn) QueryFormat(ctx context.Context, format string, query string, args ...any) (io.ReadCloser, error) {
@@ -225,8 +227,8 @@ type tracedBatch struct {
 	ended    bool
 }
 
-// Finalizers routinely run twice — a failed Send then a deferred Abort, which
-// returns the meaningless ErrBatchAlreadySent — so first error wins.
+// Finalizers routinely run twice: a failed Send, then a deferred Abort, which
+// returns the meaningless ErrBatchAlreadySent. So the first error wins.
 func (b *tracedBatch) record(err error) {
 	if err == nil || b.recorded || b.ended {
 		return
@@ -245,7 +247,7 @@ func (b *tracedBatch) finish(err error) {
 }
 
 // Append looks per-row but is batch-fatal, and the Abort that follows reports
-// nil — without recording here a failed insert would close green.
+// nil: without recording here a failed insert would close green.
 func (b *tracedBatch) Append(v ...any) error {
 	err := b.Batch.Append(v...)
 	b.record(err)
@@ -283,7 +285,7 @@ func (b *tracedBatch) Close() error {
 	return err
 }
 
-// AbortUnsent finalizes a batch no path sent — an abandoned batch holds its
+// AbortUnsent finalizes a batch no path sent: an abandoned batch holds its
 // pooled connection and never ends its span. A failed Send still finalizes the
 // batch driver-side, so gate on IsSent or the abort logs ErrBatchAlreadySent.
 func AbortUnsent(ctx context.Context, batch chdriver.Batch, attrs ...slog.Attr) {
@@ -342,6 +344,20 @@ func NewFromConfig(ctx context.Context, cfg *Config) (*DB, error) {
 	}
 
 	return &DB{Conn: conn}, nil
+}
+
+// OpenDB opens cfg's database for database/sql, the handle goose and a rollup's
+// build take. Each holds one connection throughout, and clickhouse-go fails
+// every statement on a connection once it is an hour old, or the URL's
+// conn_max_lifetime, so a longer run would break off part way. OpenDB's
+// connections never get that old.
+func OpenDB(cfg *Config) (*sql.DB, error) {
+	opts, err := ch.ParseDSN(cfg.URL)
+	if err != nil {
+		return nil, fmt.Errorf("parse the ClickHouse URL: %w", err)
+	}
+	opts.ConnMaxLifetime = math.MaxInt64
+	return sql.OpenDB(ch.Connector(opts)), nil
 }
 
 func (db *DB) Close(ctx context.Context) error {

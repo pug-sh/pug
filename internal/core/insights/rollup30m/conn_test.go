@@ -71,14 +71,39 @@ func (c faultyConn) ResetSession(ctx context.Context) error {
 	return c.Conn.(sqldriver.SessionResetter).ResetSession(ctx)
 }
 
-// openFaulty opens the test's database through faulty with fault.
-func openFaulty(t *testing.T, ch *testutil.TestClickHouse, fault func(query string) (bool, error)) *sql.DB {
-	t.Helper()
-	opts, err := clickhouse.ParseDSN(ch.URL)
-	if err != nil {
-		t.Fatalf("parse %s: %v", ch.URL, err)
+// inTurn dials its connectors in turn, and the last one ever after, as a pool
+// does whose URL names several servers, or one address that several stand
+// behind.
+type inTurn struct {
+	mu    sync.Mutex
+	turns []sqldriver.Connector
+}
+
+func (d *inTurn) Connect(ctx context.Context) (sqldriver.Conn, error) {
+	d.mu.Lock()
+	next := d.turns[0]
+	if len(d.turns) > 1 {
+		d.turns = d.turns[1:]
 	}
-	db := sql.OpenDB(&faulty{inner: clickhouse.Connector(opts), fault: fault})
+	d.mu.Unlock()
+	return next.Connect(ctx)
+}
+
+func (d *inTurn) Driver() sqldriver.Driver { return d.turns[0].Driver() }
+
+// openFaulty opens a database through faulty with fault. Its connections go to
+// the databases of chs in turn, and to the last one ever after.
+func openFaulty(t *testing.T, fault func(query string) (bool, error), chs ...*testutil.TestClickHouse) *sql.DB {
+	t.Helper()
+	dial := &inTurn{}
+	for _, ch := range chs {
+		opts, err := clickhouse.ParseDSN(ch.URL)
+		if err != nil {
+			t.Fatalf("parse %s: %v", ch.URL, err)
+		}
+		dial.turns = append(dial.turns, clickhouse.Connector(opts))
+	}
+	db := sql.OpenDB(&faulty{inner: dial, fault: fault})
 	t.Cleanup(func() { _ = db.Close() })
 	return db
 }
@@ -119,7 +144,8 @@ func (b *breakOnce) fault(query string) (bool, error) {
 // answers that when the reply is lost too: a month inserted twice, or an
 // EXCHANGE TABLES that swaps the old table back. A run stops at the break
 // instead, with only its lock's release after it, and for a rebuild the drops
-// of its copy and the copy's view, and a rerun finishes.
+// of its copy and the copy's view, each once it read which server it reached,
+// and a rerun finishes.
 func TestIntegration_ARunStopsWhereItsConnectionBreaks(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
@@ -156,15 +182,15 @@ func TestIntegration_ARunStopsWhereItsConnectionBreaks(t *testing.T) {
 					}
 					writeStaleRow(ctx, t, db, r)
 
-					err := c.run(ctx, r, openFaulty(t, ch, c.at.fault))
+					err := c.run(ctx, r, openFaulty(t, c.at.fault, ch))
 					if !errors.Is(err, sqldriver.ErrBadConn) {
 						t.Fatalf("the run = %v, want it stopped by the broken connection", err)
 					}
 					// A copy drops with SYNC before the exchange, when no reader holds it.
-					drops := []string{"DROP VIEW IF EXISTS " + r.Table() + "_next_mv",
+					cleanup := []string{"SELECT toString(serverUUID())", "DROP VIEW IF EXISTS " + r.Table() + "_next_mv",
 						"DROP TABLE IF EXISTS " + r.Table() + "_next", "DROP TABLE IF EXISTS " + r.Table() + "_next SYNC"}
 					for _, q := range c.at.after {
-						if !strings.Contains(q, r.Table()+"_build_lock") && !slices.Contains(drops, q) {
+						if !strings.Contains(q, r.Table()+"_build_lock") && !slices.Contains(cleanup, q) {
 							t.Errorf("the run went on after its connection broke: %s", q)
 						}
 					}
@@ -186,6 +212,47 @@ func TestIntegration_ARunStopsWhereItsConnectionBreaks(t *testing.T) {
 	}
 }
 
+// TestIntegration_ALostRenameSaysTheBuildMayHaveFinished loses the reply to a
+// build's last statement, the rename that marks it finished, which ran. The
+// build fails, since it can't know, and its error says it may have finished and
+// how to tell: its view serves, and a rebuild in place would empty it. A
+// rename ClickHouse refused finished nothing, and its error doesn't say so.
+func TestIntegration_ALostRenameSaysTheBuildMayHaveFinished(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	refused := &clickhouse.Exception{Code: 57, Message: "injected"}
+	for _, tc := range []struct {
+		name  string
+		ran   bool
+		fault error
+	}{
+		{"reply lost", true, sqldriver.ErrBadConn},
+		{"refused", false, refused},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			forEachRollup(t, func(t *testing.T, r *rollup30m.Rollup) {
+				ch := testutil.SetupClickHouse(t)
+				ctx := context.Background()
+				db := openFaulty(t, func(query string) (bool, error) {
+					if strings.HasPrefix(query, "RENAME TABLE") {
+						return tc.ran, tc.fault
+					}
+					return true, nil
+				}, ch)
+				err := r.Build(ctx, db, rollup30m.Options{Wait: noWait.Wait})
+				if !errors.Is(err, tc.fault) {
+					t.Fatalf("Build = %v, want %v", err, tc.fault)
+				}
+				if got := strings.Contains(err.Error(), "may have finished"); got != tc.ran {
+					t.Errorf("the error says the build may have finished: %t, want %t: %v", got, tc.ran, err)
+				}
+				mustBuilt(ctx, t, open(t, ch), r, tc.ran)
+			})
+		})
+	}
+}
+
 // TestIntegration_ARunThatKeepsItsLockSaysItFinished fails every drop of a
 // finished build's lock. The build's error says it finished: its view serves,
 // and only the lock stays, refusing later runs until dropped by hand.
@@ -199,12 +266,12 @@ func TestIntegration_ARunThatKeepsItsLockSaysItFinished(t *testing.T) {
 		db := open(t, ch)
 		rollup30m.SetUnlockTimeout(t, time.Second)
 		lock := r.Table() + "_build_lock"
-		faulty := openFaulty(t, ch, func(query string) (bool, error) {
+		faulty := openFaulty(t, func(query string) (bool, error) {
 			if strings.Contains(query, "DROP TABLE IF EXISTS "+lock) {
 				return false, errors.New("injected")
 			}
 			return true, nil
-		})
+		}, ch)
 
 		err := r.Build(ctx, faulty, rollup30m.Options{Wait: noWait.Wait})
 		if err == nil || !strings.Contains(err.Error(), "the build finished") || !strings.Contains(err.Error(), "DROP TABLE "+lock) {
@@ -230,7 +297,7 @@ func TestIntegration_ALostReleaseKeepsTheNextRunsLock(t *testing.T) {
 		lock := r.Table() + "_build_lock"
 		var mu sync.Mutex
 		lost, taken := false, false
-		faulty := openFaulty(t, ch, func(query string) (bool, error) {
+		faulty := openFaulty(t, func(query string) (bool, error) {
 			mu.Lock()
 			defer mu.Unlock()
 			switch {
@@ -244,7 +311,7 @@ func TestIntegration_ALostReleaseKeepsTheNextRunsLock(t *testing.T) {
 				}
 			}
 			return true, nil
-		})
+		}, ch)
 
 		if err := r.Build(ctx, faulty, rollup30m.Options{Wait: noWait.Wait}); err != nil {
 			t.Fatalf("Build: %v", err)
@@ -261,32 +328,110 @@ func TestIntegration_ALostReleaseKeepsTheNextRunsLock(t *testing.T) {
 	})
 }
 
-// TestIntegration_ARunOverHTTPRefuses runs a build, a rebuild and a drop over
-// ClickHouse's HTTP interface, where each statement is a request of its own, so
-// a restart of ClickHouse between two goes unnoticed and a run could act after
-// another run took its lock over. Each refuses before it takes the lock, and
-// leaves the rollup's view the one it found. So it does over a URL whose
-// session_id carries the run's tag from one request to the next, and for a user
-// who may not read system.processes, to whom only the tag tells the protocol.
-func TestIntegration_ARunOverHTTPRefuses(t *testing.T) {
+// TestIntegration_ABrokenRunCleansUpOnItsOwnServer breaks a run's connection
+// where the next connection reaches another server, whose tables say nothing of
+// the run's: a build drops its lock, and a rebuild its copy, the copy's view and
+// its lock, once a later connection reaches the run's server again. A build
+// whose connections never do says that its lock stayed.
+func TestIntegration_ABrokenRunCleansUpOnItsOwnServer(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
 	}
+	for _, r := range swapRollups {
+		t.Run(r.Table(), func(t *testing.T) {
+			ch, other := testutil.SetupClickHouse(t), testutil.SetupClickHouseIST(t)
+			ctx := context.Background()
+			db := open(t, ch)
+			seedMonths(ctx, t, ch.Conn)
+			lock := r.Table() + "_build_lock"
+
+			t.Run("build", func(t *testing.T) {
+				at := &breakOnce{sub: "INSERT INTO " + r.Table() + " (", nth: 1, ran: true}
+				if err := r.Build(ctx, openFaulty(t, at.fault, ch, other, ch), noWait); !errors.Is(err, sqldriver.ErrBadConn) {
+					t.Fatalf("Build = %v, want it stopped by the broken connection", err)
+				}
+				if n := tablesNamed(ctx, t, db, lock); n != 0 {
+					t.Fatal("the build left its lock")
+				}
+			})
+
+			t.Run("rebuild", func(t *testing.T) {
+				if err := r.Build(ctx, db, noWait); err != nil {
+					t.Fatalf("Build: %v", err)
+				}
+				at := &breakOnce{sub: "INSERT INTO " + r.Table() + "_next (", nth: 1, ran: true}
+				if err := r.Rebuild(ctx, openFaulty(t, at.fault, ch, other, ch), noWait); !errors.Is(err, sqldriver.ErrBadConn) {
+					t.Fatalf("Rebuild = %v, want it stopped by the broken connection", err)
+				}
+				if n := tablesNamed(ctx, t, db, r.Table()+"_next", r.Table()+"_next_mv", lock); n != 0 {
+					t.Fatalf("the rebuild left %d of its copy, the copy's view and its lock", n)
+				}
+			})
+
+			t.Run("never reached again", func(t *testing.T) {
+				rollup30m.SetUnlockTimeout(t, 1500*time.Millisecond)
+				at := &breakOnce{sub: "INSERT INTO " + r.Table() + " (", nth: 1, ran: true}
+				err := r.Build(ctx, openFaulty(t, at.fault, ch, other), noWait)
+				if !errors.Is(err, sqldriver.ErrBadConn) || !strings.Contains(err.Error(), "DROP TABLE "+lock) {
+					t.Fatalf("Build = %v, want the broken connection and DROP TABLE %s", err, lock)
+				}
+				if n := tablesNamed(ctx, t, db, lock); n != 1 {
+					t.Errorf("%d locks remain on the run's server, want the one the error names", n)
+				}
+			})
+		})
+	}
+}
+
+// noProtocolCheck fails both ways a run tells its protocol: the read of
+// system.processes (noProcessesGrant), and the change of
+// allow_get_client_http_header, as a profile that locks the setting does, which
+// readonly stands in for here.
+var noProtocolCheck = clickhouse.Settings{
+	"additional_table_filters": noProcessesGrant["additional_table_filters"],
+	"readonly":                 1,
+}
+
+// TestIntegration_ARunNotKnownToBeNativeRefuses runs a build, a rebuild and a
+// drop over ClickHouse's HTTP interface, where each statement is a request of
+// its own, so a restart of ClickHouse between two goes unnoticed and a run could
+// act after another run took its lock over. Each refuses before it takes the
+// lock, and leaves the rollup's view the one it found: over a URL whose
+// session_id makes its requests share a session too, and for a user who may not
+// read system.processes. A run that can't tell its protocol at all refuses as
+// well, over the native protocol included, and names both ways out.
+func TestIntegration_ARunNotKnownToBeNativeRefuses(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	session := url.Values{"session_id": {"one"}}
+	native := []string{"clickhouse://"}
+	waysOut := []string{"GRANT SELECT ON system.processes", "allow_get_client_http_header = 1"}
 	for _, tc := range []struct {
 		name     string
+		native   bool
 		query    url.Values
 		settings clickhouse.Settings
+		// names are what the refusal tells the operator to use.
+		names []string
 	}{
-		{name: "plain"},
-		{name: "named session", query: url.Values{"session_id": {"one"}}},
-		{name: "no grant", settings: noProcessesGrant},
+		{name: "HTTP", names: native},
+		{name: "HTTP in a named session", query: session, names: native},
+		{name: "HTTP without the grant", settings: noProcessesGrant, names: native},
+		{name: "HTTP in a named session without the grant", query: session, settings: noProcessesGrant, names: native},
+		{name: "HTTP with no way to tell", settings: noProtocolCheck, names: waysOut},
+		{name: "native with no way to tell", native: true, settings: noProtocolCheck, names: waysOut},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			forEachRollup(t, func(t *testing.T, r *rollup30m.Rollup) {
 				ch := testutil.SetupClickHouse(t)
 				ctx := context.Background()
 				db := open(t, ch)
-				overHTTP := openURL(t, ch.HTTPURL, tc.query)
+				target := ch.HTTPURL
+				if tc.native {
+					target = ch.URL
+				}
+				runDB := openURL(t, target, tc.query)
 				viewID := func() string {
 					t.Helper()
 					var id string
@@ -304,69 +449,29 @@ func TestIntegration_ARunOverHTTPRefuses(t *testing.T) {
 					run  func() error
 				}{
 					{"build", func() error {
-						return r.Build(runCtx, overHTTP, rollup30m.Options{Wait: noWait.Wait})
+						return r.Build(runCtx, runDB, rollup30m.Options{Wait: noWait.Wait})
 					}},
-					{"rebuild", func() error { return r.Rebuild(runCtx, overHTTP, noWait) }},
-					{"drop", func() error { return r.Drop(runCtx, overHTTP) }},
+					{"rebuild", func() error { return r.Rebuild(runCtx, runDB, noWait) }},
+					{"drop", func() error { return r.Drop(runCtx, runDB) }},
 				} {
-					if err := run.run(); !errors.Is(err, rollup30m.ErrNotNative) {
-						t.Errorf("%s over HTTP = %v, want ErrNotNative", run.name, err)
+					err := run.run()
+					if !errors.Is(err, rollup30m.ErrNotNative) {
+						t.Errorf("%s = %v, want ErrNotNative", run.name, err)
+						continue
+					}
+					for _, name := range tc.names {
+						if !strings.Contains(err.Error(), name) {
+							t.Errorf("the %s's refusal doesn't name %s: %v", run.name, name, err)
+						}
 					}
 				}
 				if n := tablesNamed(ctx, t, db, r.Table()+"_build_lock"); n != 0 {
-					t.Error("a run over HTTP left a lock")
+					t.Error("a refused run left a lock")
 				}
 				if after := viewID(); after != before {
-					t.Errorf("a run over HTTP replaced %s", r.View())
+					t.Errorf("a refused run replaced %s", r.View())
 				}
 			})
 		})
 	}
-}
-
-// TestIntegration_ARunLeavesNoTagInThePool runs a build on a pool of one
-// connection, then reads log_comment through the pool. A run tags its
-// connection's session with the run, and whatever takes a connection from the
-// pool next, such as the rest of pug migrate, must not carry that tag.
-func TestIntegration_ARunLeavesNoTagInThePool(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping integration test in short mode")
-	}
-	forEachRollup(t, func(t *testing.T, r *rollup30m.Rollup) {
-		ch := testutil.SetupClickHouse(t)
-		ctx := context.Background()
-		db := open(t, ch)
-		db.SetMaxOpenConns(1)
-
-		if err := r.Build(ctx, db, rollup30m.Options{Wait: noWait.Wait}); err != nil {
-			t.Fatalf("Build: %v", err)
-		}
-		var comment string
-		if err := db.QueryRowContext(ctx, "SELECT getSetting('log_comment')").Scan(&comment); err != nil {
-			t.Fatalf("read log_comment: %v", err)
-		}
-		if comment != "" {
-			t.Errorf("the pool's connection carries log_comment %q after the build", comment)
-		}
-	})
-}
-
-// TestIntegration_ARunOverAURLSettingItsTagBuilds builds over the native
-// protocol with log_comment set in the URL. clickhouse-go sends a URL's settings
-// with every statement, which outranks the run's own SET, so the run's tag never
-// comes back, yet the connection is native, as system.processes says, and the
-// build goes on.
-func TestIntegration_ARunOverAURLSettingItsTagBuilds(t *testing.T) {
-	if testing.Short() {
-		t.Skip("skipping integration test in short mode")
-	}
-	forEachRollup(t, func(t *testing.T, r *rollup30m.Rollup) {
-		ch := testutil.SetupClickHouse(t)
-		ctx := context.Background()
-		db := openWith(t, ch, "log_comment", "set in the url")
-
-		if err := r.Build(ctx, db, rollup30m.Options{Wait: noWait.Wait}); err != nil {
-			t.Fatalf("Build with log_comment in the URL: %v", err)
-		}
-	})
 }

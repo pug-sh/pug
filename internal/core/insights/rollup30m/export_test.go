@@ -31,6 +31,15 @@ func SetSpace(t testing.TB, free, size, copySize uint64) {
 	t.Cleanup(func() { readSpace = old })
 }
 
+// SetEngine makes Rebuild's first step find engine as the database's, until the
+// test ends.
+func SetEngine(t testing.TB, engine string) {
+	t.Helper()
+	old := readEngine
+	readEngine = func(context.Context, querier) (string, error) { return engine, nil }
+	t.Cleanup(func() { readEngine = old })
+}
+
 // SetGrant makes Rebuild's first step find the user holding ALTER VIEW MODIFY
 // QUERY on the rollup's view, or not, until the test ends.
 func SetGrant(t testing.TB, held bool) {

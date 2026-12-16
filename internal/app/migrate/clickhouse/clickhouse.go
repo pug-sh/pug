@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 
-	_ "github.com/ClickHouse/clickhouse-go/v2"
 	"github.com/pressly/goose/v3"
 	"github.com/sethvargo/go-envconfig"
 
@@ -108,7 +107,7 @@ func setup(ctx context.Context) (*sql.DB, *goose.Provider, error) {
 		return nil, nil, err
 	}
 
-	db, err := sql.Open("clickhouse", cfg.URL)
+	db, err := clickhousedeps.OpenDB(&cfg)
 	if err != nil {
 		return nil, nil, err
 	}

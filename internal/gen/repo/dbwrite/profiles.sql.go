@@ -21,7 +21,7 @@ type HardDeleteProfileByIDAndProjectIDParams struct {
 	ProjectID string
 }
 
-// Permanent erasure (GDPR/DPDP). Used only by the compliance worker; the profile's
+// Permanent erasure (GDPR/DPDP). Used only by the erasure pass; the profile's
 // properties jsonb can hold PII, so the row is physically removed, not soft-deleted.
 func (q *Queries) HardDeleteProfileByIDAndProjectID(ctx context.Context, arg HardDeleteProfileByIDAndProjectIDParams) (int64, error) {
 	result, err := q.db.Exec(ctx, hardDeleteProfileByIDAndProjectID, arg.ID, arg.ProjectID)
@@ -97,7 +97,7 @@ type RegisterProfileParams struct {
 }
 
 // Used only by event ingestion for anonymous profiles. The (id, project_id) conflict
-// target is not partial — it matches soft-deleted rows too. This is acceptable because
+// target is not partial: it matches soft-deleted rows too. This is acceptable because
 // xid-generated IDs never collide, and this query is not used for identified profiles.
 func (q *Queries) RegisterProfile(ctx context.Context, arg RegisterProfileParams) (Profile, error) {
 	row := q.db.QueryRow(ctx, registerProfile, arg.Properties, arg.ID, arg.ProjectID)

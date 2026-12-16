@@ -434,9 +434,11 @@ func TestIntegration_RebuildRefuses(t *testing.T) {
 				}
 			}
 
-			t.Run("a database that can't exchange", func(t *testing.T) {
+			// An Ordinary database can't exchange tables. --truncate builds in one.
+			t.Run("an Ordinary database", func(t *testing.T) {
 				ch := testutil.SetupClickHouse(t)
 				ctx := context.Background()
+				seedMonths(ctx, t, ch.Conn)
 				name := "ordinary_" + xid.New().String()
 				if err := ch.Conn.Exec(clickhouse.Context(ctx, clickhouse.WithSettings(clickhouse.Settings{
 					"allow_deprecated_database_ordinary": 1,
@@ -444,6 +446,15 @@ func TestIntegration_RebuildRefuses(t *testing.T) {
 					t.Fatalf("create database: %v", err)
 				}
 				t.Cleanup(func() { _ = ch.Conn.Exec(context.Background(), "DROP DATABASE IF EXISTS "+name+" SYNC") })
+				for _, q := range []string{
+					"CREATE TABLE " + name + ".events AS events",
+					"INSERT INTO " + name + ".events SELECT * FROM events",
+					"CREATE TABLE " + name + "." + r.Table() + " AS " + r.Table(),
+				} {
+					if err := ch.Conn.Exec(ctx, q); err != nil {
+						t.Fatalf("%s: %v", q, err)
+					}
+				}
 				u, err := url.Parse(ch.URL)
 				if err != nil {
 					t.Fatal(err)
@@ -456,8 +467,27 @@ func TestIntegration_RebuildRefuses(t *testing.T) {
 				t.Cleanup(func() { _ = db.Close() })
 
 				err = r.Rebuild(ctx, db, noWait)
-				if !errors.Is(err, rollup30m.ErrNoExchange) {
-					t.Fatalf("Rebuild = %v, want ErrNoExchange", err)
+				if !errors.Is(err, rollup30m.ErrNotAtomic) || !strings.Contains(err.Error(), "Ordinary") {
+					t.Fatalf("Rebuild = %v, want ErrNotAtomic naming Ordinary", err)
+				}
+				truncate(t, err)
+				if err := r.Build(ctx, db, noWait); err != nil {
+					t.Fatalf("Build in an Ordinary database: %v", err)
+				}
+				matchesFreshBuild(ctx, t, db, r)
+			})
+
+			// A Replicated database can exchange tables, but does it on every
+			// replica, and the copy's rows are on the one that backfilled it. The
+			// engine is faked, since ClickHouse refuses migration 004 in a real one.
+			t.Run("a Replicated database", func(t *testing.T) {
+				ch := testutil.SetupClickHouse(t)
+				ctx := context.Background()
+				db := open(t, ch)
+				rollup30m.SetEngine(t, "Replicated")
+				err := r.Rebuild(ctx, db, noWait)
+				if !errors.Is(err, rollup30m.ErrNotAtomic) || !strings.Contains(err.Error(), "Replicated") {
+					t.Fatalf("Rebuild = %v, want ErrNotAtomic naming Replicated", err)
 				}
 				truncate(t, err)
 			})
@@ -692,9 +722,7 @@ func TestIntegration_DropRemovesEverything(t *testing.T) {
 			if err := r.Rebuild(ctx, db, noWait); !errors.Is(err, errStop) {
 				t.Fatalf("Rebuild = %v, want the stop", err)
 			}
-			if _, err := db.ExecContext(ctx, "CREATE TABLE "+r.Table()+"_build_lock (started DateTime, run String) ENGINE = Memory"); err != nil {
-				t.Fatalf("leave an emptied lock: %v", err)
-			}
+			emptyLock(ctx, t, db, r, serverID(ctx, t, db))
 
 			if err := r.Drop(ctx, db); err != nil {
 				t.Fatalf("Drop: %v", err)

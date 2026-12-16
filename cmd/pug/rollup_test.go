@@ -1,11 +1,17 @@
 package main
 
 import (
+	"context"
+	"log/slog"
+	"net/url"
 	"strings"
 	"testing"
 
 	"github.com/pug-sh/pug/internal/core/insights/rollup30m"
+	"github.com/pug-sh/pug/internal/testutil"
 )
+
+func TestMain(m *testing.M) { testutil.Main(m) }
 
 // TestRebuildTarget checks the rollup each --rollup names, and whether its
 // rebuild swaps a copy in or, with --truncate, builds in place.
@@ -69,5 +75,32 @@ func TestRebuildRollupMaxExecutionTime(t *testing.T) {
 	}
 	if !strings.Contains(f.Usage, "each month") {
 		t.Errorf("--max-execution-time's help %q doesn't say the limit is for each month", f.Usage)
+	}
+}
+
+// TestIntegration_RebuildRollupOutlivesItsURLsConnectionLifetime rebuilds over a
+// URL whose connections expire after a millisecond. A rebuild holds one
+// connection throughout, and clickhouse-go's expire an hour after they open
+// unless the URL says otherwise, which a long rebuild outlasts.
+func TestIntegration_RebuildRollupOutlivesItsURLsConnectionLifetime(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	u, err := url.Parse(testutil.SetupClickHouse(t).URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := u.Query()
+	q.Set("conn_max_lifetime", "1ms")
+	u.RawQuery = q.Encode()
+	t.Setenv("CLICKHOUSE_URL", u.String())
+	logger := slog.Default()
+	t.Cleanup(func() { slog.SetDefault(logger) })
+
+	// Over an empty events table a build waits for no cutover.
+	cmd := newRebuildRollupCmd()
+	cmd.SetArgs([]string{"--truncate"})
+	if err := cmd.ExecuteContext(context.Background()); err != nil {
+		t.Fatalf("rebuild-rollup --truncate: %v", err)
 	}
 }
