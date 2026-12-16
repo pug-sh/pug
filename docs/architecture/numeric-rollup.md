@@ -657,22 +657,23 @@ After a stop between steps 5 and 7, the live table holds the old query's rows an
 the code's side by side until the rerun's swap lands, which matters only when the
 query changed. A run killed after step 7 leaves the old table and its view
 taking writes beside the live one until a rerun drops them; the rerun then
-builds once more for nothing.
+builds once more, for nothing only if step 8 had finished.
 
 A run that stops once its copy is the live table returns `ErrSwapped` and logs
 the stop as an error. Unless step 8 finished, the rows purge and retention
 deleted from the old table after step 6 read its floors stay in the live one
-until their next pass deletes them again (section 7). A run whose exchange
-fails reads `<t>`'s UUID, which an exchange carries with the rows, to tell
-whether the swap ran, whatever the error: a lost reply says nothing, and
-ClickHouse can answer with an exception once the rename committed, from the
-catalog work after it. One that can't read the UUID logs that the answer is
-unknown. MODIFY QUERY runs before EXCHANGE so that the
-step likeliest to fail, on its new grant, fails before readers see any change.
-A stopped run drops its lock on the way out, so the rerun can take it, unless
-ClickHouse stays out of its reach for the 30 seconds its release tries; a
-restart of ClickHouse leaves the lock empty, for the rerun to take over. So
-only a run killed outright, or one cut off from a ClickHouse that kept running,
+until a rerun swaps in a copy without them, or their next pass deletes them
+again, which retention's does only for an org whose retention length hasn't
+grown (section 7). A run whose exchange fails reads `<t>`'s UUID, which an
+exchange carries with the rows, to tell whether the swap ran, whatever the
+error: a lost reply says nothing, and ClickHouse can answer with an exception
+once the rename committed, from the catalog work after it. One that can't read
+the UUID logs that the answer is unknown. MODIFY QUERY runs before EXCHANGE so
+that the step likeliest to fail, on its new grant, fails before readers see any
+change. A stopped run drops its lock on the way out, so the rerun can take it,
+unless ClickHouse stays out of its reach for the 30 seconds its release tries; a
+restart of ClickHouse leaves the lock empty, for the rerun to take over. So only
+a run killed outright, or one cut off from a ClickHouse that kept running,
 leaves a lock that refuses the rerun (sections 3 and 9).
 
 A rerun that step 1 refuses never gets to step 2, so a copy that a run killed
@@ -733,6 +734,11 @@ was an erased person's reads that value as its MIN and MAX, where raw reads 0.
 - **Retention.** `{name: "dashboard_numeric_rollup_30m", before: "bucket <
   toDateTime(?, 'UTC')"}`, as for the event rollup: the cut is the first of a UTC
   month, a bucket boundary.
+  A pass that skips the table while a delete on it is unfinished still cuts
+  `events`, so if the org's length grows before a later pass cuts the table,
+  that pass cuts below the rows, and tiles read the exact values of events
+  `events` no longer holds until a rebuild drops them or a later cut reaches
+  them ([`data-retention.md`](data-retention.md)).
 - **Erasure.** Nothing. The key holds no person and, unlike the event rollup's
   `uniq_state`, no per-person token: a row is the count, sum, minimum and maximum
   of one property's values over a kind's events in 30 minutes. The values are
@@ -808,7 +814,12 @@ was an erased person's reads that value as its MIN and MAX, where raw reads 0.
   Meanwhile a deleted project has no dashboards, so no tile reads its rows. A
   tile whose window starts before retention's cut does read the rows a rebuild
   left, until retention's next pass deletes them: up to a day in which tiles
-  show history the org no longer keeps.
+  show history the org no longer keeps. That holds while the org's retention
+  length doesn't grow: a longer length takes effect at the next pass, where a
+  shorter one waits 30 days, and that pass then cuts below the rows a rebuild
+  left whose events `events` no longer holds, which stay until a rebuild. A
+  rerun of one that stopped after its swap clears them, since it builds its
+  copy from `events`.
 
   An INSERT into `events` that runs while step 7's exchange does can write its
   numeric rows twice, or not at all. ClickHouse resolves each view's target by
@@ -988,10 +999,12 @@ purge can finish a project deletion with the project's rows still in this table,
 and retention leaves the rows here that it deletes from `events`. This
 release's jobs catch both on their first pass: purge counts this table too for
 every deletion done in the last 30 days, and reopens one whose rows remain, and
-retention counts every table on every pass. After a rollback longer than 30
-days, once this release is back, run `pug projects delete <project-id> --actor
-<who>` for each `project_deletions` row whose `done_at` falls between the
-rollback and the return, which reopens it.
+retention counts every table on every pass, though below each org's cut at that
+pass, so the rows of an org whose retention length grew meanwhile stay until a
+rebuild (section 7). After a rollback longer than 30 days, once this release is
+back, run `pug projects delete <project-id> --actor <who>` for each
+`project_deletions` row whose `done_at` falls between the rollback and the
+return, which reopens it.
 
 Before a rebuild on a ClickHouse user with fewer than all grants on the
 database, grant it `ALTER VIEW MODIFY QUERY` (section 6).
