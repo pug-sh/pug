@@ -299,9 +299,18 @@ finished under the cap, with the same rows, but the spill didn't lower its peak:
 a spill frees only the GROUP BY's memory, and it is the bucketed read that takes
 the peak to more than twice the plain month's. The spill made it slower: at 64
 threads it took about 26 s, where without one it took about 9 s. A larger
-`--max-memory-usage` raises the point where it spills. The memory was measured
-with `max_threads_min_free_memory_per_thread` off, so that every thread ran; by
-default ClickHouse starts fewer when memory is short.
+`--max-memory-usage` raises the point where it spills.
+
+A month that needs more than the cap fails, and its error says to raise
+`--max-memory-usage`. A swap, the default rebuild, then drops its copy and
+leaves the live table serving. A `--truncate` rebuild has emptied the table
+before its first month, so the numeric rollup stays unfinished, with
+`PUG_ROLLUP_30M_ENABLED` off on every server as `--truncate` requires, until a
+rerun with `--truncate` and a larger `--max-memory-usage` finishes. Before a
+`--truncate` rebuild over bucketed parts, size the cap from the peaks in the
+table above. They were measured with `max_threads_min_free_memory_per_thread`
+off, so that every thread ran; by default ClickHouse starts fewer when memory
+is short.
 
 Merges and deletes, with each one's peak memory:
 
