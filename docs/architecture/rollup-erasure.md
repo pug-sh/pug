@@ -109,9 +109,10 @@ Ruled out:
   - `PUG_ROLLUPS_MAX_MEMORY_USAGE` and `PUG_ROLLUPS_MAX_EXECUTION_TIME`: the
     per-month caps `rebuild-rollup` takes as flags. Unset keeps `Rebuild`'s
     defaults, 4 GiB and an hour.
-- It needs the Postgres read and write pools, and a ClickHouse handle opened
-  with `chdep.OpenDB`, as `rebuild-rollup` opens one. `Rebuild` refuses one
-  that isn't on the native port.
+- It needs the Postgres writer pool, which it reads through too, so the
+  listing's `now()` is the clock `completed_at` came from, and a ClickHouse
+  handle opened with `chdep.OpenDB`, as `rebuild-rollup` opens one. `Rebuild`
+  refuses one that isn't on the native port.
 - `PUG_ROLLUP_30M_ENABLED` doesn't gate it. Both tables' views write on every
   install, setting on or off (numeric-rollup.md, section 9, and utc-rollup.md),
   so both tables hold erased values either way, and turning the setting on would
