@@ -11,16 +11,16 @@ option features.(pb.cpp).enum_name_uses_string_view = false;
 
 option go_package = "github.com/pug-sh/pug/internal/gen/proto/workers/compliance/v1;workercompliancev1";
 
-// Messages for the compliance worker, the home for slow, low-volume GDPR/DPDP
-// jobs (erasure now; retention section 4.5 joins later). Export section 4.2
-// needs no async job and stays out of the worker.
+// Messages of the compliance worker, which pug cron erasure replaced. Nothing
+// publishes them any more. They stay, deprecated, because buf.yaml never lets a
+// workers/ message be deleted: one can outlive a deploy in NATS.
 
-// EraseMessage is published to compliance.erase by the deletion RPCs to trigger
-// asynchronous hard erasure of a data subject: events across every distinct_id,
-// the profile, aliases, and the per-person derived rollups. The worker loads the
-// compliance_requests row by (project_id, request_id) as the source of truth;
-// profile_id and external_id are carried for logging.
+// EraseMessage was published to compliance.erase by the deletion RPCs to trigger
+// asynchronous hard erasure of a data subject. Nothing publishes it since pug cron
+// erasure, which reads open erase requests from compliance_requests instead.
 export message EraseMessage {
+  option deprecated = true;
+
   string project_id = 1 [
     (buf.validate.field).required = true,
     (buf.validate.field).string.min_len = 1

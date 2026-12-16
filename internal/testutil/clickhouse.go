@@ -43,6 +43,8 @@ const chTestProfile = `<clickhouse><profiles><default><async_insert>0</async_ins
 type TestClickHouse struct {
 	Conn *chdep.Conn
 	URL  string
+	// HTTPURL reaches the same database over ClickHouse's HTTP interface.
+	HTTPURL string
 }
 
 // sharedClickHouse is this package's handle on the run's ClickHouse container.
@@ -53,6 +55,7 @@ type TestClickHouse struct {
 type sharedClickHouse struct {
 	admin    *sql.DB
 	connFor  func(db string) string
+	httpFor  func(db string) string
 	template string
 	schema   []string
 }
@@ -84,7 +87,8 @@ func SetupClickHouse(t *testing.T) *TestClickHouse {
 
 // SetupClickHouseIST is SetupClickHouse on a server running in NonUTCServerTimeZone,
 // for tests of what a zone-less date expression does on a server not in UTC. It starts a
-// second container, so use it only where the server's zone is what is tested.
+// second container, so use it only where the server's zone, or a second server, is what
+// is tested.
 func SetupClickHouseIST(t *testing.T) *TestClickHouse {
 	t.Helper()
 	return setupClickHouse(t, chContainerIST)
@@ -140,7 +144,7 @@ func setupClickHouse(t *testing.T, container *lazyContainer[sharedClickHouse]) *
 		t.Fatalf("testutil: create clickhouse connection: %v", err)
 	}
 
-	return &TestClickHouse{Conn: conn, URL: dsn}
+	return &TestClickHouse{Conn: conn, URL: dsn, HTTPURL: sc.httpFor(name)}
 }
 
 // startClickHouse starts the run's container named for kind. A non-empty serverTZ sets
@@ -200,6 +204,17 @@ func startClickHouse(kind, serverTZ string) (_ *sharedClickHouse, err error) {
 		u.Path = "/" + db
 		return u.String()
 	}
+	httpHost, err := ctr.PortEndpoint(ctx, "8123/tcp", "")
+	if err != nil {
+		return nil, fmt.Errorf("http endpoint: %w", err)
+	}
+	httpFor := func(db string) string {
+		u := *base
+		u.Scheme = "http"
+		u.Host = httpHost
+		u.Path = "/" + db
+		return u.String()
+	}
 
 	admin, err := sql.Open("clickhouse", connFor(chAdminDB))
 	if err != nil {
@@ -230,7 +245,7 @@ func startClickHouse(kind, serverTZ string) (_ *sharedClickHouse, err error) {
 		return nil
 	})
 
-	return &sharedClickHouse{admin: admin, connFor: connFor, template: template, schema: schema}, nil
+	return &sharedClickHouse{admin: admin, connFor: connFor, httpFor: httpFor, template: template, schema: schema}, nil
 }
 
 // buildTemplate migrates the template database and returns its schema in replay

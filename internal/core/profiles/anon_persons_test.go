@@ -12,9 +12,9 @@ import (
 	chq "github.com/pug-sh/pug/internal/core/clickhouse"
 
 	"github.com/pug-sh/pug/internal/cookieless"
+	"github.com/pug-sh/pug/internal/core/erasure/erasuretest"
 	"github.com/pug-sh/pug/internal/core/profiles"
 	"github.com/pug-sh/pug/internal/crawler"
-	natsdeps "github.com/pug-sh/pug/internal/deps/nats"
 	"github.com/pug-sh/pug/internal/deps/postgres"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
@@ -58,7 +58,7 @@ func TestProfilesList_IncludesAnonymousPersons(t *testing.T) {
 	testutil.InsertEvent(ctx, t, ch.Conn, uuid.NewString(), projectID, "ext-1", "page_view", uuid.NewString(),
 		map[string]string{}, map[string]string{}, identifiedCreate)
 
-	service := profiles.NewService(nil, ch.Conn, nil)
+	service := profiles.NewService(nil, ch.Conn)
 	got, err := service.List(ctx, profiles.ListParams{ProjectID: projectID, PageSize: 100})
 	if err != nil {
 		t.Fatalf("List: %v", err)
@@ -164,7 +164,7 @@ func TestProfilesList_ClaimedIdentityExclusion(t *testing.T) {
 	testutil.InsertEvent(ctx, t, ch.Conn, uuid.NewString(), projectID, "ext-1", "page_view", uuid.NewString(),
 		map[string]string{}, map[string]string{}, postIdentify)
 
-	service := profiles.NewService(nil, ch.Conn, nil)
+	service := profiles.NewService(nil, ch.Conn)
 	assertOnlyCanonical := func(stage string, wantEvents int64) {
 		t.Helper()
 		got, err := service.List(ctx, profiles.ListParams{ProjectID: projectID, PageSize: 100})
@@ -235,7 +235,7 @@ func TestProfilesList_MixedKeysetPagination(t *testing.T) {
 		}
 	}
 
-	service := profiles.NewService(nil, ch.Conn, nil)
+	service := profiles.NewService(nil, ch.Conn)
 	var pages [][]string
 	params := profiles.ListParams{ProjectID: projectID, PageSize: 2}
 	for {
@@ -302,7 +302,7 @@ func TestProfilesList_FiltersApplyToAnonymousPersons(t *testing.T) {
 	testutil.InsertEvent(ctx, t, ch.Conn, uuid.NewString(), projectID, "ext-pro", "page_view", uuid.NewString(),
 		map[string]string{"$browser": "Chrome"}, map[string]string{}, now)
 
-	service := profiles.NewService(nil, ch.Conn, nil)
+	service := profiles.NewService(nil, ch.Conn)
 	listIDs := func(cond chq.Condition) map[string]bool {
 		t.Helper()
 		got, err := service.List(ctx, profiles.ListParams{ProjectID: projectID, PageSize: 100, Filter: cond})
@@ -361,7 +361,7 @@ func TestProfilesList_FiltersApplyToAnonymousPersons(t *testing.T) {
 
 // TestErasure_ByID_AnonymousPerson pins Delete-by-id for a derived anonymous
 // person: the id has no Postgres row, so the prelude resolves it through the
-// ClickHouse activity probe, freezes the bare distinct_id, and the worker
+// ClickHouse activity probe, freezes the bare distinct_id, and the erasure pass
 // erases events + rollups. A control person survives, and a repeat request
 // after completion finds nothing left to erase.
 func TestErasure_ByID_AnonymousPerson(t *testing.T) {
@@ -372,14 +372,6 @@ func TestErasure_ByID_AnonymousPerson(t *testing.T) {
 	ctx := context.Background()
 	pg := testutil.SetupPostgres(t)
 	ch := testutil.SetupClickHouse(t)
-	tn := testutil.SetupNATS(t)
-	t.Setenv("NATS_URL", tn.URL)
-
-	natsClient, err := natsdeps.New(ctx)
-	if err != nil {
-		t.Fatalf("create nats client: %v", err)
-	}
-	defer natsClient.Close()
 
 	projectID := seedProject(t, ctx, pg)
 	now := time.Now().UTC().Truncate(time.Second)
@@ -398,7 +390,7 @@ func TestErasure_ByID_AnonymousPerson(t *testing.T) {
 	testutil.InsertEvent(ctx, t, ch.Conn, uuid.NewString(), projectID, keepID, "page_view", uuid.NewString(),
 		map[string]string{}, map[string]string{}, now)
 
-	svc := profiles.NewService(pg.PgW, ch.Conn, natsClient)
+	svc := profiles.NewService(pg.PgW, ch.Conn)
 
 	requestID, status, err := svc.RequestErasureByID(ctx, projectID, eraseID, "")
 	if err != nil {
@@ -418,8 +410,8 @@ func TestErasure_ByID_AnonymousPerson(t *testing.T) {
 		t.Errorf("ledger external_id = %q, want NULL", dr.ExternalID.String)
 	}
 
-	if err := svc.ExecuteErasure(ctx, projectID, requestID); err != nil {
-		t.Fatalf("ExecuteErasure: %v", err)
+	if got := erasuretest.Settle(t, pg.PgW, ch.Conn, projectID, requestID); got != "completed" {
+		t.Fatalf("erasure ended %s, want completed", got)
 	}
 
 	if got := chCount(t, ctx, ch, "SELECT count() FROM events WHERE project_id = ? AND distinct_id = ?", projectID, eraseID); got != 0 {
@@ -474,14 +466,6 @@ func TestErasure_ByID_AliasResolvesToCanonicalSubject(t *testing.T) {
 	ctx := context.Background()
 	pg := testutil.SetupPostgres(t)
 	ch := testutil.SetupClickHouse(t)
-	tn := testutil.SetupNATS(t)
-	t.Setenv("NATS_URL", tn.URL)
-
-	natsClient, err := natsdeps.New(ctx)
-	if err != nil {
-		t.Fatalf("create nats client: %v", err)
-	}
-	defer natsClient.Close()
 
 	projectID := seedProject(t, ctx, pg)
 	write := dbwrite.New(pg.PgW)
@@ -523,7 +507,7 @@ func TestErasure_ByID_AliasResolvesToCanonicalSubject(t *testing.T) {
 			map[string]string{}, map[string]string{}, now)
 	}
 
-	svc := profiles.NewService(pg.PgW, ch.Conn, natsClient)
+	svc := profiles.NewService(pg.PgW, ch.Conn)
 
 	// Erase by the ALIAS id; the request must record the canonical subject.
 	requestID, _, err := svc.RequestErasureByID(ctx, projectID, anonID, "")
@@ -538,8 +522,8 @@ func TestErasure_ByID_AliasResolvesToCanonicalSubject(t *testing.T) {
 		t.Errorf("ledger profile_id = %v, want canonical %q", dr.ProfileID, profileID)
 	}
 
-	if err := svc.ExecuteErasure(ctx, projectID, requestID); err != nil {
-		t.Fatalf("ExecuteErasure: %v", err)
+	if got := erasuretest.Settle(t, pg.PgW, ch.Conn, projectID, requestID); got != "completed" {
+		t.Fatalf("erasure ended %s, want completed", got)
 	}
 
 	if got := chCount(t, ctx, ch,
@@ -584,14 +568,6 @@ func TestErasure_ByID_AcceptsExternalIDShapedInput(t *testing.T) {
 	ctx := context.Background()
 	pg := testutil.SetupPostgres(t)
 	ch := testutil.SetupClickHouse(t)
-	tn := testutil.SetupNATS(t)
-	t.Setenv("NATS_URL", tn.URL)
-
-	natsClient, err := natsdeps.New(ctx)
-	if err != nil {
-		t.Fatalf("create nats client: %v", err)
-	}
-	defer natsClient.Close()
 
 	projectID := seedProject(t, ctx, pg)
 	write := dbwrite.New(pg.PgW)
@@ -616,7 +592,7 @@ func TestErasure_ByID_AcceptsExternalIDShapedInput(t *testing.T) {
 			map[string]string{}, map[string]string{}, now)
 	}
 
-	svc := profiles.NewService(pg.PgW, ch.Conn, natsClient)
+	svc := profiles.NewService(pg.PgW, ch.Conn)
 	requestID, _, err := svc.RequestErasureByID(ctx, projectID, externalID, "")
 	if err != nil {
 		t.Fatalf("RequestErasureByID(external-id-shaped): %v", err)
@@ -632,8 +608,8 @@ func TestErasure_ByID_AcceptsExternalIDShapedInput(t *testing.T) {
 		t.Errorf("ledger external_id = %v, want %q", dr.ExternalID, externalID)
 	}
 
-	if err := svc.ExecuteErasure(ctx, projectID, requestID); err != nil {
-		t.Fatalf("ExecuteErasure: %v", err)
+	if got := erasuretest.Settle(t, pg.PgW, ch.Conn, projectID, requestID); got != "completed" {
+		t.Fatalf("erasure ended %s, want completed", got)
 	}
 	if got := chCount(t, ctx, ch,
 		"SELECT count() FROM events WHERE project_id = ? AND distinct_id = ?", projectID, externalID); got != 0 {
@@ -680,7 +656,7 @@ func TestProfilesList_CrossProjectIsolation(t *testing.T) {
 		t.Fatalf("seed profile: %v", err)
 	}
 
-	service := profiles.NewService(nil, ch.Conn, nil)
+	service := profiles.NewService(nil, ch.Conn)
 
 	gotA, err := service.List(ctx, profiles.ListParams{ProjectID: projectA, PageSize: 100})
 	if err != nil {
@@ -751,7 +727,7 @@ func TestProfilesList_PaginationTieBreakAtEqualCreateTime(t *testing.T) {
 	}
 
 	// ORDER BY create_time DESC, id DESC: the tie falls to id DESC: u-y, anon-z, anon-x.
-	service := profiles.NewService(nil, ch.Conn, nil)
+	service := profiles.NewService(nil, ch.Conn)
 	seen := map[string]int{}
 	var order []string
 	params := profiles.ListParams{ProjectID: projectID, PageSize: 2}
@@ -813,7 +789,7 @@ func TestProfilesList_ExcludesEmptyDistinctID(t *testing.T) {
 	testutil.InsertEvent(ctx, t, ch.Conn, uuid.NewString(), projectID, "anon-real", "page_view", uuid.NewString(),
 		map[string]string{}, map[string]string{}, now)
 
-	service := profiles.NewService(nil, ch.Conn, nil)
+	service := profiles.NewService(nil, ch.Conn)
 	got, err := service.List(ctx, profiles.ListParams{ProjectID: projectID, PageSize: 100})
 	if err != nil {
 		t.Fatalf("List: %v", err)
@@ -862,7 +838,7 @@ func TestProfilesList_ClaimedByAliasOnly(t *testing.T) {
 	testutil.InsertEvent(ctx, t, ch.Conn, uuid.NewString(), projectID, "ext-1", "page_view", uuid.NewString(),
 		map[string]string{}, map[string]string{}, now)
 
-	service := profiles.NewService(nil, ch.Conn, nil)
+	service := profiles.NewService(nil, ch.Conn)
 	assertOnlyCanonical := func(stage string, wantEvents int64) {
 		t.Helper()
 		got, err := service.List(ctx, profiles.ListParams{ProjectID: projectID, PageSize: 100})
@@ -902,17 +878,9 @@ func TestErasure_ByID_EmptyIDReturnsNotFound(t *testing.T) {
 	ctx := context.Background()
 	pg := testutil.SetupPostgres(t)
 	ch := testutil.SetupClickHouse(t)
-	tn := testutil.SetupNATS(t)
-	t.Setenv("NATS_URL", tn.URL)
-
-	natsClient, err := natsdeps.New(ctx)
-	if err != nil {
-		t.Fatalf("create nats client: %v", err)
-	}
-	defer natsClient.Close()
 
 	projectID := seedProject(t, ctx, pg)
-	svc := profiles.NewService(pg.PgW, ch.Conn, natsClient)
+	svc := profiles.NewService(pg.PgW, ch.Conn)
 
 	if _, _, err := svc.RequestErasureByID(ctx, projectID, "", ""); !errors.Is(err, profiles.ErrProfileNotFound) {
 		t.Errorf("RequestErasureByID(\"\") err = %v, want ErrProfileNotFound", err)
@@ -937,14 +905,6 @@ func TestErasure_ByID_ChainedAliasFailsClosed(t *testing.T) {
 	ctx := context.Background()
 	pg := testutil.SetupPostgres(t)
 	ch := testutil.SetupClickHouse(t)
-	tn := testutil.SetupNATS(t)
-	t.Setenv("NATS_URL", tn.URL)
-
-	natsClient, err := natsdeps.New(ctx)
-	if err != nil {
-		t.Fatalf("create nats client: %v", err)
-	}
-	defer natsClient.Close()
 
 	projectID := seedProject(t, ctx, pg)
 	now := time.Now().UTC().Truncate(time.Second)
@@ -969,10 +929,9 @@ func TestErasure_ByID_ChainedAliasFailsClosed(t *testing.T) {
 	testutil.InsertEvent(ctx, t, ch.Conn, uuid.NewString(), projectID, aID, "page_view", uuid.NewString(),
 		map[string]string{}, map[string]string{}, now)
 
-	// A real nats client so the pre-fix fall-through (which would publish an
-	// erase) fails as a clean assertion rather than a nil-client panic; post-fix
-	// the request fails closed before any publish.
-	svc := profiles.NewService(pg.PgW, ch.Conn, natsClient)
+	// The pre-fix fall-through recorded an erase request for the presented id;
+	// post-fix the request fails closed before recording one.
+	svc := profiles.NewService(pg.PgW, ch.Conn)
 
 	requestID, _, err := svc.RequestErasureByID(ctx, projectID, aID, "")
 	if !errors.Is(err, profiles.ErrDegradedAliasErasure) {
@@ -999,14 +958,6 @@ func TestErasure_ByID_TerminalAliasResidualCleanup(t *testing.T) {
 	ctx := context.Background()
 	pg := testutil.SetupPostgres(t)
 	ch := testutil.SetupClickHouse(t)
-	tn := testutil.SetupNATS(t)
-	t.Setenv("NATS_URL", tn.URL)
-
-	natsClient, err := natsdeps.New(ctx)
-	if err != nil {
-		t.Fatalf("create nats client: %v", err)
-	}
-	defer natsClient.Close()
 
 	projectID := seedProject(t, ctx, pg)
 	now := time.Now().UTC().Truncate(time.Second)
@@ -1025,7 +976,7 @@ func TestErasure_ByID_TerminalAliasResidualCleanup(t *testing.T) {
 	testutil.InsertEvent(ctx, t, ch.Conn, uuid.NewString(), projectID, aID, "page_view", uuid.NewString(),
 		map[string]string{}, map[string]string{}, now)
 
-	svc := profiles.NewService(pg.PgW, ch.Conn, natsClient)
+	svc := profiles.NewService(pg.PgW, ch.Conn)
 
 	requestID, _, err := svc.RequestErasureByID(ctx, projectID, aID, "")
 	if err != nil {
@@ -1038,8 +989,8 @@ func TestErasure_ByID_TerminalAliasResidualCleanup(t *testing.T) {
 	if !dr.ProfileID.Valid || dr.ProfileID.String != aID {
 		t.Errorf("ledger profile_id = %v, want bare id %q", dr.ProfileID, aID)
 	}
-	if err := svc.ExecuteErasure(ctx, projectID, requestID); err != nil {
-		t.Fatalf("ExecuteErasure: %v", err)
+	if got := erasuretest.Settle(t, pg.PgW, ch.Conn, projectID, requestID); got != "completed" {
+		t.Fatalf("erasure ended %s, want completed", got)
 	}
 	if got := chCount(t, ctx, ch,
 		"SELECT count() FROM events WHERE project_id = ? AND distinct_id = ?", projectID, aID); got != 0 {
@@ -1061,8 +1012,8 @@ func TestErasureByExternalID_EmptyReturnsNotFound(t *testing.T) {
 	pg := testutil.SetupPostgres(t)
 	projectID := seedProject(t, ctx, pg)
 
-	// nats/ch unused: the guard returns before any resolution or publish.
-	svc := profiles.NewService(pg.PgW, nil, nil)
+	// ch unused: the guard returns before any resolution.
+	svc := profiles.NewService(pg.PgW, nil)
 
 	if _, _, err := svc.RequestErasureByExternalID(ctx, projectID, "", ""); !errors.Is(err, profiles.ErrProfileNotFound) {
 		t.Errorf("RequestErasureByExternalID(\"\") err = %v, want ErrProfileNotFound", err)
@@ -1112,7 +1063,7 @@ func TestProfilesList_TombstoneClaimExclusionNoAlias(t *testing.T) {
 			map[string]string{}, map[string]string{}, now)
 	}
 
-	service := profiles.NewService(nil, ch.Conn, nil)
+	service := profiles.NewService(nil, ch.Conn)
 	got, err := service.List(ctx, profiles.ListParams{ProjectID: projectID, PageSize: 100})
 	if err != nil {
 		t.Fatalf("List: %v", err)
@@ -1141,7 +1092,7 @@ func TestErasure_ByID_NilClickHouseFailsLoud(t *testing.T) {
 	pg := testutil.SetupPostgres(t)
 	projectID := seedProject(t, ctx, pg)
 
-	svc := profiles.NewService(pg.PgW, nil, nil)
+	svc := profiles.NewService(pg.PgW, nil)
 
 	_, _, err := svc.RequestErasureByID(ctx, projectID, "no-pg-row-id", "")
 	if err == nil {
@@ -1175,7 +1126,7 @@ func TestAnonPersons_CookielessIDsNeverBecomePersons(t *testing.T) {
 	testutil.InsertEvent(ctx, t, ch.Conn, uuid.NewString(), projectID, cookieless.IDPrefix+"ghost", "page_view", uuid.NewString(),
 		map[string]string{}, map[string]string{}, now)
 
-	service := profiles.NewService(nil, ch.Conn, nil)
+	service := profiles.NewService(nil, ch.Conn)
 
 	got, err := service.List(ctx, profiles.ListParams{ProjectID: projectID, PageSize: 100})
 	if err != nil {
@@ -1230,7 +1181,7 @@ func TestProfilesBotExclusion(t *testing.T) {
 	testutil.InsertEvent(ctx, t, ch.Conn, uuid.NewString(), projectID, "ext-1", "page_view", uuid.NewString(),
 		crawler, map[string]string{}, now.Add(-30*time.Minute))
 
-	service := profiles.NewService(nil, ch.Conn, nil)
+	service := profiles.NewService(nil, ch.Conn)
 
 	ids := func(t *testing.T, includeBots bool) map[string]int64 {
 		t.Helper()
@@ -1324,7 +1275,7 @@ func TestProfilesNeverListCrawlers(t *testing.T) {
 	testutil.InsertEvent(ctx, t, ch.Conn, uuid.NewString(), projectID, "anon-human", "page_view", uuid.NewString(),
 		map[string]string{"$browser": "Chrome"}, map[string]string{}, now.Add(-time.Hour))
 
-	service := profiles.NewService(nil, ch.Conn, nil)
+	service := profiles.NewService(nil, ch.Conn)
 	for _, includeBots := range []bool{false, true} {
 		got, err := service.List(ctx, profiles.ListParams{ProjectID: projectID, PageSize: 100, IncludeBots: includeBots})
 		if err != nil {
@@ -1364,7 +1315,7 @@ func TestProfilesNeverTakeCrawlerActivity(t *testing.T) {
 	testutil.InsertEvent(ctx, t, ch.Conn, uuid.NewString(), projectID, crawler.DistinctIDPrefix+"gptbot", crawler.EventKind, uuid.NewString(),
 		map[string]string{"$bot": "true", "$bot_reason": "GPTBot"}, map[string]string{}, now.Add(-time.Hour))
 
-	service := profiles.NewService(nil, ch.Conn, nil)
+	service := profiles.NewService(nil, ch.Conn)
 	got, err := service.GetByID(ctx, projectID, "u-1", true)
 	if err != nil {
 		t.Fatalf("GetByID: %v", err)

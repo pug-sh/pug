@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 
-	_ "github.com/ClickHouse/clickhouse-go/v2"
 	"github.com/pressly/goose/v3"
 	"github.com/sethvargo/go-envconfig"
 
@@ -127,7 +126,7 @@ func setup(ctx context.Context) (*sql.DB, *goose.Provider, error) {
 	// database/sql, as goose takes it, so this connection skips
 	// createConnection's version check. Up runs the same check itself, and so
 	// does migration 023, for runners other than Up.
-	db, err := sql.Open("clickhouse", cfg.URL)
+	db, err := clickhousedeps.OpenDB(&cfg)
 	if err != nil {
 		return nil, nil, err
 	}

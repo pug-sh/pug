@@ -154,16 +154,17 @@ worker, the cron jobs, `pug seed` and the demo worker.
   reordered (see Version floor), and only this check stops it.
 - A version string it can't parse logs a warning, and startup goes on.
 
-The goose runner (`internal/app/migrate/clickhouse`) and `pug clickhouse
-rebuild-rollup` open ClickHouse through `database/sql`, so they run the check
-themselves. The runner checks before it applies any ClickHouse migration,
-every time: once 023 is applied nothing is pending, so a ClickHouse rolled back
-after it would otherwise meet no check. `pug migrate` runs it last, after
-Postgres and NATS, so a refused run has already migrated those two. A rollback
-doesn't check, so 023's down stays a way back out. `pug migrate` only goes up;
-the rollback is `pug clickhouse migrate --direction down --num N`, which undoes
-the newest N migrations (`--num 1` undoes 023 while it is the newest), and
-without `--num` undoes them all.
+The goose runner (`internal/app/migrate/clickhouse`) and
+`pug clickhouse rebuild-rollup` open ClickHouse through `database/sql` with
+`OpenDB`, which skips the check, so they run it themselves. The runner checks
+before it applies any ClickHouse migration, every time: once 023 is applied
+nothing is pending, so a ClickHouse rolled back after it would otherwise meet
+no check. `pug migrate` runs it last, after Postgres and NATS, so a refused run
+has already migrated those two. A rollback doesn't check, so 023's down stays a
+way back out. `pug migrate` only goes up; the rollback is
+`pug clickhouse migrate --direction down --num N`, which undoes the newest N
+migrations (`--num 1` undoes 023 while it is the newest), and without `--num`
+undoes them all.
 
 ### Version floor
 

@@ -11,7 +11,6 @@ import (
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 	"github.com/jackc/pgx/v5/pgxpool"
 	chq "github.com/pug-sh/pug/internal/core/clickhouse"
-	natsdeps "github.com/pug-sh/pug/internal/deps/nats"
 	"github.com/pug-sh/pug/internal/deps/telemetry"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
 	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
@@ -117,14 +116,13 @@ type ListedProfile struct {
 }
 
 type Service struct {
-	ch       driver.Conn
-	pgW      *pgxpool.Pool
-	write    *dbwrite.Queries
-	read     *dbread.Queries
-	producer *natsdeps.NATSClient
+	ch    driver.Conn
+	pgW   *pgxpool.Pool
+	write *dbwrite.Queries
+	read  *dbread.Queries
 }
 
-func NewService(pgW *pgxpool.Pool, ch driver.Conn, producer *natsdeps.NATSClient) *Service {
+func NewService(pgW *pgxpool.Pool, ch driver.Conn) *Service {
 	var write *dbwrite.Queries
 	var read *dbread.Queries
 	if pgW != nil {
@@ -132,11 +130,10 @@ func NewService(pgW *pgxpool.Pool, ch driver.Conn, producer *natsdeps.NATSClient
 		read = dbread.New(pgW)
 	}
 	return &Service{
-		ch:       ch,
-		pgW:      pgW,
-		write:    write,
-		read:     read,
-		producer: producer,
+		ch:    ch,
+		pgW:   pgW,
+		write: write,
+		read:  read,
 	}
 }
 
@@ -415,8 +412,8 @@ func anonPersonsCTE(projectID string, includeBots bool) *chq.Query {
 		GroupBy("states.project_id", "states.distinct_id")
 }
 
-// crawlerIDPrefix is crawler.DistinctIDPrefix, copied to keep the crawler list
-// out of the compliance worker; a test pins the two.
+// crawlerIDPrefix is crawler.DistinctIDPrefix, copied so that importing this
+// package doesn't build the crawler table at start; a test pins the two.
 const crawlerIDPrefix = "crawler-"
 
 // personsCTE is the single relation the read queries page over: identified
