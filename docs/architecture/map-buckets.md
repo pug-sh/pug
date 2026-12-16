@@ -329,7 +329,11 @@ bucketed parts, size both limits:
   30-minute numeric rollup", with `took`. Buckets made the bench's months take
   1.5 to 1.6 times as long on 4 CPUs, up to 1.9 times in its runs at 32 and 64
   threads, and a spill longer still. Where the ClickHouse user's profile caps
-  or fixes `max_execution_time` below that, have it raised first.
+  or fixes `max_execution_time` below that, have it raised first. Where it
+  fixes it at 0, no limit, or at a fraction of a second, a month has no
+  deadline of its own, and the connection's read timeout bounds it, 300
+  seconds unless `CLICKHOUSE_URL` sets `read_timeout`: size that the same way
+  ([numeric-rollup.md](numeric-rollup.md), section 3).
 
 Merges and deletes, with each one's peak memory:
 
