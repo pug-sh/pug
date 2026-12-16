@@ -615,7 +615,10 @@ func TestIntegration_RebuildSeesDeletesRunningOnItsTable(t *testing.T) {
 // profile can: at one key, which the read of the live table's floors passes
 // with its two projects, and at three, which only October's backfill passes,
 // with its five keys. Each read throws instead, so the rebuild fails before the
-// swap, and readers keep the live table.
+// swap, and readers keep the live table. ClickHouse counts the keys of each
+// thread's GROUP BY on its own, so the URL reads with one thread, which counts
+// them all: with more, a read whose keys sit in different parts can pass the
+// cap whole, complete and with no error.
 func TestIntegration_RebuildThrowsWhereALimitCutsAReadShort(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
@@ -633,7 +636,9 @@ func TestIntegration_RebuildThrowsWhereALimitCutsAReadShort(t *testing.T) {
 				writeStaleRow(ctx, t, db, r)
 				before := perKey(ctx, t, db, r, r.Table())
 
-				limited := openURL(t, ch.URL, url.Values{"max_rows_to_group_by": {c.keys}, "group_by_overflow_mode": {"any"}})
+				limited := openURL(t, ch.URL, url.Values{
+					"max_rows_to_group_by": {c.keys}, "group_by_overflow_mode": {"any"}, "max_threads": {"1"},
+				})
 				err := r.Rebuild(ctx, limited, noWait)
 				if ex, ok := errors.AsType[*clickhouse.Exception](err); !ok || ex.Code != tooManyRows || !strings.Contains(err.Error(), c.want) {
 					t.Fatalf("Rebuild = %v, want ClickHouse's TOO_MANY_ROWS from %s", err, c.read)
