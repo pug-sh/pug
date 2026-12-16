@@ -426,10 +426,12 @@ reads a closed preset's last partial bucket from `events`, as at any end off the
 grid.
 
 **Duplicates.** The view adds a redelivered event's value again, as both event
-rollups count it again, while raw `events` drops the copy when parts merge. A
-rollup-served SUM or AVG can be high by the redelivery rate; MIN and MAX can't
-change. A test pins it, as `rollup_duplicate_overcount_documented` pins the event
-rollup's.
+rollups count it again, while raw `events` drops the copy when parts merge. So a
+rollup-served SUM adds a redelivered value once per delivery, and AVG moves
+toward the redelivered values, up or down. Neither error is bounded by the
+redelivery rate: with 99 events of 0 and one of 100, one redelivery of the 100
+takes AVG from 1 to about 1.98. MIN and MAX can't change. A test pins it, as
+`rollup_duplicate_overcount_documented` pins the event rollup's.
 
 **Rounding.** The rollup adds values within each bucket, then adds the buckets;
 raw adds them in scan order. For fractional values the two can differ in the last
