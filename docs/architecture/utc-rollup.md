@@ -268,9 +268,10 @@ also runs on demand:
    (`apply_mutations_on_fly = 1`), so a row that purge, retention or erasure
    queued a delete of never reaches the table, and leaves the query condition
    cache alone, which such a read would fill with granules it read as empty. A
-   profile that fixes an overflow mode to another than `throw`,
-   `apply_mutations_on_fly` either way, or the cache on, is refused before the
-   build changes anything. A caller's deadline reaches no statement, but still
+   profile whose limits refuse a value the build sends, as one that fixes an
+   overflow mode to another than `throw`, or sets a maximum on
+   `max_memory_usage` under the memory cap, is refused before the build changes
+   anything ([numeric-rollup.md](numeric-rollup.md), section 3). A caller's deadline reaches no statement, but still
    stops the build. The month bounds compare as
    `DateTime64`: ClickHouse prunes parts by a whole-second `toDateTime` bound on
    `occur_time` as if it were a second earlier, which would drop a part whose

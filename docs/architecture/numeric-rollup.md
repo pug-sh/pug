@@ -341,14 +341,28 @@ and an unfinished one is started over.
   rest) to `throw`. Under `break`, or `any` for a GROUP BY, a read that reached
   one of the profile's limits would return part of its answer and succeed: a
   month would pass as built, and a read of a rollup's floors would miss
-  projects, which a rebuild would take for purged (section 6). A profile that
-  fixes a mode to anything else is refused. The settings go in each statement's
-  SETTINGS clause, since clickhouse-go's `WithSettings` replaces a context's
-  settings rather than adding to them. The months' INSERTs also apply the
-  deletes still running on `events`, and leave the query condition cache
-  alone, while the run's other reads do neither (section 6), so a profile that
-  fixes `apply_mutations_on_fly` either way, or `use_query_condition_cache` on,
-  is refused too.
+  projects, which a rebuild would take for purged (section 6). The settings go
+  in each statement's SETTINGS clause, since clickhouse-go's `WithSettings`
+  replaces a context's settings rather than adding to them. The months'
+  INSERTs also apply the deletes still running on `events`, and leave the query
+  condition cache alone, while the run's other reads do neither (section 6).
+  Each month's INSERT sets `max_memory_usage` and
+  `max_bytes_before_external_group_by` and turns `optimize_on_insert` off, and
+  a rebuild queues its deletes with `mutations_sync = 0`.
+
+  A profile can limit each of these settings: fix it (`readonly`), set a `min`
+  or a `max`, or refuse values (`disallowed`). Before it changes anything, a
+  run reads each limit from `system.settings` and refuses a profile that
+  refuses a value the run sends, naming every such value, the setting and the
+  limit, and how to let the run send it: for the memory cap and the spill, the
+  `--max-memory-usage` that meets the limits on both, or that none does. An
+  overflow mode compares by its name, as ClickHouse compares it, and the rest
+  as numbers. ClickHouse checks no limit on a value that is the setting's
+  own, so a profile that already sets a setting to the value a run sends takes
+  the run whatever its limits, as a mode at `throw`, the default, does under a
+  `max` of `break`. A build checks no limit on `mutations_sync`, which only a
+  rebuild sends. Migration 022's build refuses the same way, before it changes
+  anything.
 
   A caller's deadline reaches no statement: a run hides it from clickhouse-go,
   which would send it on as `max_execution_time`, and stops at it all the same.
@@ -859,7 +873,15 @@ was an erased person's reads that value as its MIN and MAX, where raw reads 0.
     `apply_mutations_on_fly` either way, `use_query_condition_cache` or
     `optimize_on_insert` on, or `max_bytes_before_external_group_by` to
     another than half the memory cap, is refused before anything changes, and
-    one that fixes each to what the run sends is taken. Under a
+    one that fixes each to what the run sends is taken. So is one whose
+    minimum, maximum, maximum under its minimum or refused values exclude a
+    value a run sends, naming the setting, the limit and the value, and for the
+    memory cap and the spill, the `--max-memory-usage` that meets the limits
+    on both, or that none does; one whose limits each value meets is taken.
+    A ClickHouse user whose profile sets such limits has a run refused naming
+    each, but not a maximum the run's value is exempt from, since the profile
+    already sets that value. A limit on `mutations_sync` refuses a rebuild and
+    not a build, which sends none. Under a
     `max_execution_time` fixed at a whole number of seconds a month's INSERT
     sends that value and outlasts the URL's `read_timeout`, and one past its
     deadline fails, naming the profile; under one fixed at 0 a month past the

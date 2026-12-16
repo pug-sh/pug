@@ -478,7 +478,7 @@ func (r *Rollup) Rebuild(ctx context.Context, db *sql.DB, opts Options) error {
 		return err
 	}
 	return r.run(ctx, db, "rebuild", func(ctx context.Context, c *sql.Conn, l *runLock) error {
-		s, err := r.settings(ctx, c, l, opts)
+		s, err := r.settings(ctx, c, l, opts, true)
 		if err != nil {
 			return err
 		}

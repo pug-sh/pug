@@ -70,10 +70,12 @@ func newRebuildRollupCmd() *cobra.Command {
 			"answer. The months' INSERTs read events with the deletes still running on them\n" +
 			"applied, which the other reads don't, and none uses the query condition cache. A\n" +
 			"month's GROUP BY spills to disk at half --max-memory-usage, and its INSERT turns\n" +
-			"optimize_on_insert off. A profile that fixes an overflow mode to another than throw,\n" +
-			"apply_mutations_on_fly either way, use_query_condition_cache or optimize_on_insert\n" +
-			"on, or max_bytes_before_external_group_by to another than half --max-memory-usage,\n" +
-			"is refused.",
+			"optimize_on_insert off, and a rebuild queues its deletes with mutations_sync = 0. A\n" +
+			"profile whose limits refuse a value a run sends, as a value the user can't change, a\n" +
+			"minimum, a maximum or a value it refuses, is refused before anything changes, naming\n" +
+			"each such value, and for max_memory_usage and the spill, a --max-memory-usage that\n" +
+			"meets the limits on both, where one does. A value the profile already sets is taken\n" +
+			"whatever its limits.",
 		Args:         cobra.NoArgs,
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
