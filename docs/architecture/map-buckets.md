@@ -513,15 +513,17 @@ its rows in `map_buckets_check`, though pug reported it done, and a retention
 pass would leave the rows it deleted from `events`. Only the passes of
 `pug cron erasure` and `pug cron purge` complete a request, and only those of
 `pug cron retention` delete rows past an org's retention, so hold all three
-for the whole sitting:
+for the whole sitting. Hold the deployment's ClickHouse backups too: a backup
+taken while the copy exists keeps it for as long as the backup lives.
 
-1. Suspend the three CronJobs, or whatever else schedules the passes.
-   Suspending stops new runs only, so wait until a pass already running has
-   ended: an erasure or purge pass stops at its 3-minute timeout at the
-   latest, a retention pass at its 30-minute one.
+1. Suspend the three CronJobs, or whatever else schedules the passes, and
+   whatever schedules the backups. Suspending stops new runs only, so wait
+   until a pass or a backup already running has ended: an erasure or purge
+   pass stops at its 3-minute timeout at the latest, a retention pass at its
+   30-minute one.
 2. Check with this Postgres query that no request or deletion is open: it
    returns 0. The held passes won't complete one that is, so if it doesn't,
-   resume the three and start again once they have.
+   resume what step 1 suspended, and start again once the passes have.
 
    ```sql
    SELECT (SELECT count(*) FROM compliance_requests
@@ -593,16 +595,16 @@ for the whole sitting:
            WHERE database = 'map_buckets_check');
    ```
 
-5. Resume the three CronJobs.
+5. Resume the three CronJobs and the backups.
 
-The hold delays requests and deletions made during the sitting, and retention's
-deletes, until the passes resume. If the sitting runs past an hour, a server
-that starts during it can log that erasure requests have been pending for over
-an hour: one made since the hold began is waiting, which is expected. Keep the
-run to one sitting. A backup taken while the copy exists keeps it for as long
-as the backup lives, and a restore from that backup can bring the copy back.
-After a run that stopped part way, at an error or an interruption, or after
-such a restore, run this, then step 4's check, before the passes run again:
+The hold delays requests and deletions made during the sitting, retention's
+deletes and any backup due, until step 5. If the sitting runs past an hour, a
+server that starts during it can log that erasure requests have been pending
+for over an hour: one made since the hold began is waiting, which is expected.
+Keep the run to one sitting. A backup that ran despite the hold keeps the copy,
+and a restore from it brings the copy back. After a run that stopped part way,
+at an error or an interruption, or after such a restore, run this, then step
+4's check, before the passes run again:
 
 ```sql
 DROP DATABASE IF EXISTS map_buckets_check SYNC
