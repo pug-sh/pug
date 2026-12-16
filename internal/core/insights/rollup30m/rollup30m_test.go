@@ -125,6 +125,50 @@ func TestFixedDeadlineSendsTheFixedValue(t *testing.T) {
 	}
 }
 
+// TestMemoryFix pins the --max-memory-usage a refusal names, given the
+// profile's limits on max_memory_usage and on the spill, which a month sets to
+// half the cap, rounded down: two caps share each spill, so a spill of at most
+// n bounds the cap at 2n+1, and one fixed at n leaves it 2n or 2n+1.
+func TestMemoryFix(t *testing.T) {
+	const asked = 4294967296
+	limits := func(l map[string]limit) profile { return profile{limits: l} }
+	for _, c := range []struct {
+		name string
+		p    profile
+		want string // the cap named, or "" for none
+	}{
+		{"a spill maximum and a memory minimum one over twice it", limits(map[string]limit{
+			"max_memory_usage":                   {value: "0", min: "2147483649"},
+			"max_bytes_before_external_group_by": {value: "0", max: "1073741824"},
+		}), "2147483649"},
+		{"a fixed spill and a memory minimum one over twice it", limits(map[string]limit{
+			"max_memory_usage":                   {value: "0", min: "2147483649"},
+			"max_bytes_before_external_group_by": {value: "1073741824", fixed: true},
+		}), "2147483649"},
+		{"a spill maximum too large to double", limits(map[string]limit{
+			"max_memory_usage":                   {value: "0", min: "18446744073709551615"},
+			"max_bytes_before_external_group_by": {value: "0", max: "18446744073709551615"},
+		}), "18446744073709551615"},
+		{"a spill maximum under what a memory minimum allows", limits(map[string]limit{
+			"max_memory_usage":                   {value: "0", min: "2147483650"},
+			"max_bytes_before_external_group_by": {value: "0", max: "1073741824"},
+		}), ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			got := Numeric.memoryFix(c.p, asked, false, "change the profile")
+			if c.want == "" {
+				if !strings.Contains(got, "no --max-memory-usage meets") {
+					t.Errorf("memoryFix = %q, want that no cap meets the limits", got)
+				}
+				return
+			}
+			if want := " --max-memory-usage " + c.want + ", "; !strings.Contains(got, want) {
+				t.Errorf("memoryFix = %q, want it to name%s", got, strings.TrimSuffix(want, ", "))
+			}
+		})
+	}
+}
+
 func TestCeilSecond(t *testing.T) {
 	for _, c := range []struct{ in, want time.Time }{
 		{time.Date(2026, 12, 9, 23, 19, 59, 400_000_000, time.UTC), time.Date(2026, 12, 9, 23, 20, 0, 0, time.UTC)},

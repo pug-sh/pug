@@ -777,6 +777,8 @@ func compareSetting(name, a, b string) int {
 // meets them, with --truncate where truncate is set, or else the profile's
 // change, which fix says.
 func (r *Rollup) memoryFix(p profile, maxMemory uint64, truncate bool, fix string) string {
+	// A cap's spill is half of it, rounded down, so the caps whose spill is n
+	// are double(n) and double(n)+1, each kept inside a uint64.
 	double := func(n uint64) uint64 { return min(n, math.MaxUint64/2) * 2 }
 	lo, hi := uint64(1), uint64(math.MaxUint64)
 	var candidates []uint64
@@ -797,13 +799,13 @@ func (r *Rollup) memoryFix(p profile, maxMemory uint64, truncate bool, fix strin
 		at, _ := strconv.ParseUint(l.value, 10, 64)
 		candidates = append(candidates, double(at))
 		if l.fixed {
-			lo, hi = max(lo, double(at)), min(hi, double(at))
+			lo, hi = max(lo, double(at)), min(hi, double(at)+1)
 		}
 		if n, err := strconv.ParseUint(l.min, 10, 64); err == nil {
 			lo = max(lo, double(n))
 		}
 		if n, err := strconv.ParseUint(l.max, 10, 64); err == nil {
-			hi = min(hi, double(n))
+			hi = min(hi, double(n)+1)
 		}
 	}
 	if lo <= hi {

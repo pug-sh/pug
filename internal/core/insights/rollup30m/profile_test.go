@@ -194,7 +194,7 @@ func TestIntegration_ARunRefusesWhatItsProfileForbids(t *testing.T) {
 				{"deletes on the fly, fixed on", rollup30m.Profile{Fixed: map[string]string{"apply_mutations_on_fly": "1"}}, 0, "apply_mutations_on_fly"},
 				{"the condition cache, fixed on", rollup30m.Profile{Fixed: map[string]string{"use_query_condition_cache": "1"}}, 0, "use_query_condition_cache"},
 				{"no spill, fixed", rollup30m.Profile{Fixed: map[string]string{"max_bytes_before_external_group_by": "0"}}, 0, "max_bytes_before_external_group_by"},
-				{"a spill at another size, fixed", rollup30m.Profile{Fixed: map[string]string{"max_bytes_before_external_group_by": "1073741824"}}, 0, "--max-memory-usage 2147483648"},
+				{"a spill at another size, fixed", rollup30m.Profile{Fixed: map[string]string{"max_bytes_before_external_group_by": "1073741824"}}, 0, "--max-memory-usage 2147483649"},
 				{"the merge on insert, fixed on", rollup30m.Profile{Fixed: map[string]string{"optimize_on_insert": "1"}}, 0, "optimize_on_insert"},
 				{"a memory cap, fixed", rollup30m.Profile{Fixed: map[string]string{"max_memory_usage": "3000000000"}}, 0, "--max-memory-usage 3000000000"},
 				{"the reads' deletes on the fly, under a minimum", bounds("apply_mutations_on_fly", rollup30m.Bound{Value: "1", Min: "1"}), 0, "a minimum of 1 on apply_mutations_on_fly"},
@@ -205,12 +205,12 @@ func TestIntegration_ARunRefusesWhatItsProfileForbids(t *testing.T) {
 				{"throw, over a maximum of break", bounds("set_overflow_mode", rollup30m.Bound{Value: "break", Max: "break"}), 0, "a maximum of break on set_overflow_mode"},
 				{"a memory cap under the default", bounds("max_memory_usage", rollup30m.Bound{Value: "0", Max: "3000000000"}), 0, "--max-memory-usage 3000000000"},
 				{"a memory minimum over the default", bounds("max_memory_usage", rollup30m.Bound{Value: "0", Min: "8589934592"}), 0, "--max-memory-usage 8589934592"},
-				{"a spill cap under half the default", bounds("max_bytes_before_external_group_by", rollup30m.Bound{Value: "0", Max: "1073741824"}), 0, "--max-memory-usage 2147483648"},
+				{"a spill cap under half the default", bounds("max_bytes_before_external_group_by", rollup30m.Bound{Value: "0", Max: "1073741824"}), 0, "--max-memory-usage 2147483649"},
 				{"a spill minimum over half the default", bounds("max_bytes_before_external_group_by", rollup30m.Bound{Value: "0", Min: "4294967296"}), 0, "--max-memory-usage 8589934592"},
 				{"caps on both", rollup30m.Profile{Bounds: map[string]rollup30m.Bound{
 					"max_memory_usage":                   {Value: "0", Max: "3000000000"},
 					"max_bytes_before_external_group_by": {Value: "0", Max: "1073741824"},
-				}}, 0, "--max-memory-usage 2147483648"},
+				}}, 0, "--max-memory-usage 2147483649"},
 				{"limits no memory cap meets", rollup30m.Profile{Bounds: map[string]rollup30m.Bound{
 					"max_memory_usage":                   {Value: "0", Max: "3000000000"},
 					"max_bytes_before_external_group_by": {Value: "0", Min: "2147483648"},
