@@ -71,6 +71,21 @@ func projectTables(t *testing.T, ch *testutil.TestClickHouse) []string {
 	return out
 }
 
+// failedReads counts the statements naming table that failed on a missing
+// table, each an error in ClickHouse's log.
+func failedReads(t *testing.T, ch *testutil.TestClickHouse, table string) uint64 {
+	t.Helper()
+	if err := ch.Conn.Exec(t.Context(), "SYSTEM FLUSH LOGS"); err != nil {
+		t.Fatalf("flush logs: %v", err)
+	}
+	var n uint64
+	if err := ch.Conn.QueryRow(t.Context(), "SELECT count() FROM system.query_log WHERE current_database = currentDatabase()"+
+		" AND exception_code = 60 AND position(query, ?) > 0", table).Scan(&n); err != nil {
+		t.Fatalf("read the query log: %v", err)
+	}
+	return n
+}
+
 func rowCount(t *testing.T, ch *testutil.TestClickHouse, table, projectID string) uint64 {
 	t.Helper()
 	var n uint64

@@ -15,16 +15,23 @@ import (
 // A rebuild's copy holds what events held when its backfill read each month,
 // while purge and retention go on deleting from the live table, and a delete
 // reaches only the parts that exist when it is queued: swapped in, the copy
-// would bring the deleted rows back. A rebuild reads those deletes off the live
-// table's floors, each project's lowest bucket (numeric-rollup.md, section 6).
-// It rests on this: only purge and retention delete from a 30-minute rollup,
-// purge every row of a project and retention every row of one below its cut,
-// the first of a UTC month; and a rollup never loses a row in a merge, since
-// migrations 018 and 021 make both AggregatingMergeTree with no TTL. So a
-// floor rises only past a cut, a project leaves only by purge, and below the
-// start of the month a floor rose into there is nothing left to keep. A new
-// way of deleting from a rollup, or an engine or TTL that drops rows in a
-// merge, would raise floors no cut raised, and needs this revisited.
+// would bring the deleted rows back. A rebuild finds those deletes off the
+// live table's floors, each project's lowest bucket, and reads off events how
+// far each reached (numeric-rollup.md, section 6). It rests on this: only purge
+// and retention delete from a 30-minute rollup, purge every row of a project
+// and retention every row of one below its cut, the first of a UTC month; and
+// a rollup never loses a row in a merge, since migrations 018 and 021 make
+// both AggregatingMergeTree with no TTL. So a floor rises only past a cut, and
+// a project leaves only by purge: the floors find the projects that lost rows,
+// and below where. Every row of a rollup comes from one of events, which purge
+// and retention delete from too, first unless another delete keeps events
+// busy, so the rows they took are gone from a read of events that applies the
+// deletes still running on it: from the start of the month of a project's
+// floor before, the rebuild deletes no row such a read finds. A row older
+// than that month is older than the cut that raised the floor, or of a project
+// purged, so retention or purge deletes it from events too. A new way of
+// deleting from a rollup, or an engine or TTL that drops rows in a merge,
+// would raise floors no cut raised, and needs this revisited.
 
 // floors maps each project to its floor in a rollup table: its lowest bucket.
 type floors map[string]time.Time
@@ -64,10 +71,11 @@ func monthStart(t time.Time) time.Time {
 func bucketOf(t time.Time) time.Time { return t.UTC().Truncate(30 * time.Minute) }
 
 // risen returns the projects of before whose rows a delete removed from the
-// table since, each with the bucket a rebuild deletes its rows below. A floor
-// that rose past a UTC month start was cut there or later, so every row below
-// the start of its new month goes; a project gone was purged, so every row
-// goes. Each bound is capped at limit, the cutover's bucket, where the rows of
+// table since, each with the bucket below which the table lost them, which
+// lowerToEvents lowers where events still holds rows. A floor that rose past a
+// UTC month start was cut there or later, so the rows below the start of its
+// new month are gone from the table; a project gone was purged, so every row
+// is. Each bound is capped at limit, the cutover's bucket, where the rows of
 // events inserted during the rebuild begin. A floor that fell, as a late event
 // lowers it, or rose within a month, which no cut does, maps to none, and so
 // does a project new since before.
@@ -86,6 +94,118 @@ func risen(before, after floors, limit time.Time) map[string]time.Time {
 		out[project] = bound
 	}
 	return out
+}
+
+// eventsRead is the SETTINGS clause of the rebuild's reads of events' floors:
+// as the backfill does, each applies the deletes still running on events,
+// leaves the query condition cache alone, which such a read fills with
+// granules it read as empty, and throws past a limit (plainRead).
+var eventsRead = "\nSETTINGS apply_mutations_on_fly = 1, use_query_condition_cache = 0, " + throwOnOverflow
+
+// lowerToEvents lowers each of bounds, which risen read off a table's floors
+// before the deletes and since, to the start of the UTC month of the
+// project's first row in events from the start of its floor's month before,
+// where that row is below the bound (keepEvents), so the rebuild deletes no
+// row events still holds there. The rows a cut or a purge took from events
+// are gone from the read, which applies the deletes still running on events,
+// so a bound moves only where the delete skipped a busy events, which still
+// holds them, or where the table lacked rows events holds, as a month an
+// INSERT straddling an exchange wrote to the old table. It reads events a
+// chunk of projects at a time, over a range that holds each one's own
+// (eventsRange). A late event that reaches the table after the read, older
+// than its project's bound, goes with the rows below it when the delete is
+// queued, though events holds it: the read can't see it.
+func lowerToEvents(ctx context.Context, db querier, before floors, bounds map[string]time.Time) (map[string]time.Time, error) {
+	first := floors{}
+	for ids := range slices.Chunk(slices.Sorted(maps.Keys(bounds)), deleteChunk) {
+		from, to := eventsRange(before, bounds, ids)
+		f, err := eventsFloors(ctx, db, ids, from, to)
+		if err != nil {
+			return nil, err
+		}
+		maps.Copy(first, f)
+	}
+	return keepEvents(bounds, first), nil
+}
+
+// eventsRange returns the range of occur_time a rebuild reads events over for
+// ids: from the start of the UTC month of their lowest floor in before, to
+// their highest bound, so it holds each one's own range.
+func eventsRange(before floors, bounds map[string]time.Time, ids []string) (from, to time.Time) {
+	for i, id := range ids {
+		start, bound := monthStart(before[id]), bounds[id]
+		if i == 0 || start.Before(from) {
+			from = start
+		}
+		if i == 0 || bound.After(to) {
+			to = bound
+		}
+	}
+	return from, to
+}
+
+// keepEvents returns bounds, each lowered to the start of the UTC month of the
+// project's first row in events, as first holds it, where that row is below
+// the bound. first is read over a whole chunk's range, so its row can lie at or
+// past the bound, which lowers nothing, or below the month of the project's
+// floor before the deletes, as a late event's can: the bound then falls below
+// that month too, and the rebuild deletes less, keeping only rows events holds.
+func keepEvents(bounds map[string]time.Time, first floors) map[string]time.Time {
+	out := make(map[string]time.Time, len(bounds))
+	for project, bound := range bounds {
+		if f, ok := first[project]; ok && f.Before(bound) {
+			bound = monthStart(f)
+		}
+		out[project] = bound
+	}
+	return out
+}
+
+// eventsFloors reads, for each of projects, its first occur_time in events in
+// [from, to), with the deletes still running on events applied (eventsRead).
+// A project with no row there maps to none.
+func eventsFloors(ctx context.Context, db querier, projects []string, from, to time.Time) (floors, error) {
+	f := floors{}
+	if len(projects) == 0 {
+		return f, nil
+	}
+	s := eventsFloorsStmt(projects, from, to)
+	rows, err := db.QueryContext(ctx, s.query, s.args...)
+	if err != nil {
+		return nil, fmt.Errorf("read events' floors: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var (
+			project string
+			ms      int64
+		)
+		if err := rows.Scan(&project, &ms); err != nil {
+			return nil, fmt.Errorf("read events' floors: %w", err)
+		}
+		f[project] = time.UnixMilli(ms).UTC()
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read events' floors: %w", err)
+	}
+	return f, nil
+}
+
+// eventsFloorsStmt is eventsFloors' read. Its bounds, whole seconds as month
+// starts and buckets are, go as Unix seconds, as the deletes' do: occur_time
+// has no zone, so a bound in text would be read in the server's. They compare
+// as DateTime64, as the backfill's do (backfillQuery).
+func eventsFloorsStmt(projects []string, from, to time.Time) stmt {
+	args := make([]any, 0, len(projects)+2)
+	for _, p := range projects {
+		args = append(args, p)
+	}
+	return stmt{
+		query: "SELECT project_id, toUnixTimestamp64Milli(min(occur_time)) FROM events WHERE project_id IN (" +
+			strings.Repeat("?, ", len(projects)-1) + "?) AND occur_time >= toDateTime64(?, 3, 'UTC') AND occur_time < toDateTime64(?, 3, 'UTC')" +
+			" GROUP BY project_id" + eventsRead,
+		args: append(args, from.Unix(), to.Unix()),
+	}
 }
 
 // stmt is a statement and its arguments.
@@ -229,10 +349,11 @@ func waitMutations(ctx context.Context, db querier, table string) error {
 }
 
 // floorCopy deletes from the copy the rows that purge and retention deleted
-// from the live table since f0, its floors once the backfill began, and
-// returns its floors once its deletes finished (f1). It waits for those
-// deletes first, and once it queued its own, for them, so readers of the copy
-// swapped in never see their rows.
+// from the live table since f0, its floors once the backfill began, and that
+// events no longer holds (lowerToEvents), and returns the live table's floors
+// once its deletes finished (f1). It waits for those deletes first, and once
+// it queued its own, for them, so readers of the copy swapped in never see
+// their rows.
 func (r *Rollup) floorCopy(ctx context.Context, db querier, next into, f0 floors, cutover time.Time, s settings) (floors, error) {
 	if err := waitMutations(ctx, db, r.table); err != nil {
 		return nil, err
@@ -245,6 +366,9 @@ func (r *Rollup) floorCopy(ctx context.Context, db querier, next into, f0 floors
 	if len(bounds) == 0 {
 		return f1, nil
 	}
+	if bounds, err = lowerToEvents(ctx, db, f0, bounds); err != nil {
+		return nil, err
+	}
 	if err := s.held(ctx); err != nil {
 		return nil, err
 	}
@@ -255,7 +379,8 @@ func (r *Rollup) floorCopy(ctx context.Context, db querier, next into, f0 floors
 }
 
 // catchUp deletes from the live table, the copy once swapped in, the rows that
-// purge and retention deleted from the old table since f1. It drops the copy's
+// purge and retention deleted from the old table since f1, and that events no
+// longer holds (lowerToEvents). It drops the copy's
 // view first, which writes into the old table since the exchange, then waits
 // for the old table's deletes, which followed its rows through the exchange,
 // and reads its floors. It queues its deletes without waiting for them: on the
@@ -274,6 +399,9 @@ func (r *Rollup) catchUp(ctx context.Context, db querier, next into, f1 floors, 
 	bounds := risen(f1, f2, bucketOf(cutover))
 	if len(bounds) == 0 {
 		return nil
+	}
+	if bounds, err = lowerToEvents(ctx, db, f1, bounds); err != nil {
+		return err
 	}
 	if err := s.held(ctx); err != nil {
 		return err

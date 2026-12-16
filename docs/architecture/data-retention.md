@@ -79,6 +79,10 @@ splits one person over several rows. A person on both sides of the cut stays
 whole, all-time counts included. Checked on ClickHouse 26.5, where a row-level
 `finalizeAggregation(<state>) < cut` dropped the older part's counts instead.
 
+A pass reads a missing 30-minute rollup as holding nothing, as a database
+lacks one until it runs the migration that creates it, and after a rollback
+past that migration.
+
 Profiles, aliases, devices, usage rows, dashboards and ledgers stay.
 
 A table added here isn't in the previous release's job, which leaves that
