@@ -75,3 +75,14 @@ update compliance_requests
 set status = 'completed', completed_at = now()
 where id = @id and project_id = @project_id and kind = 'erase' and status = 'processing'
   and batch_id = @batch_id::char(20);
+
+-- name: MarkEraseRequestsRollupsCleared :execrows
+-- Marks the listed erase requests as cleared from the 30-minute rollups, once a
+-- rebuild that started after the listing made both live. A request already marked,
+-- or gone with its project, is left as it is.
+update compliance_requests
+set rollups_cleared_at = now()
+where id = any (@ids::char(20)[])
+  and kind = 'erase'
+  and status = 'completed'
+  and rollups_cleared_at is null;

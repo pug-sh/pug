@@ -121,6 +121,45 @@ func (q *Queries) ListBatchedEraseRequests(ctx context.Context) ([]ListBatchedEr
 	return items, nil
 }
 
+const listEraseRequestsAwaitingRollups = `-- name: ListEraseRequestsAwaitingRollups :many
+select id, completed_at, now()::timestamptz as listed_at
+from compliance_requests
+where kind = 'erase'
+  and status = 'completed'
+  and events_affected > 0
+  and rollups_cleared_at is null
+order by completed_at, id
+`
+
+type ListEraseRequestsAwaitingRollupsRow struct {
+	ID          string
+	CompletedAt pgtype.Timestamptz
+	ListedAt    pgtype.Timestamptz
+}
+
+// Completed erase requests that found events and whose values no rebuild of the
+// 30-minute rollups has cleared yet, oldest first, each with the time of the
+// listing (docs/architecture/rollup-erasure.md).
+func (q *Queries) ListEraseRequestsAwaitingRollups(ctx context.Context) ([]ListEraseRequestsAwaitingRollupsRow, error) {
+	rows, err := q.db.Query(ctx, listEraseRequestsAwaitingRollups)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListEraseRequestsAwaitingRollupsRow
+	for rows.Next() {
+		var i ListEraseRequestsAwaitingRollupsRow
+		if err := rows.Scan(&i.ID, &i.CompletedAt, &i.ListedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listErasureStatementRequests = `-- name: ListErasureStatementRequests :many
 select id, project_id, profile_id, distinct_ids, first_statement, statement_count
 from compliance_requests
