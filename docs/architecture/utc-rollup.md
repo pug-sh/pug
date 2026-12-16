@@ -240,9 +240,12 @@ also runs on demand:
 4. For each UTC month of `occur_time`, oldest first, it inserts the month's rows
    with `insert_time < cutover`, through the same SELECT as the MV. One INSERT
    per month keeps each statement small. Each runs with `max_memory_usage`,
-   4 GiB unless `--max-memory-usage` says otherwise. A month that needs more
-   fails the build, and its error names the flag: `pug migrate` can't raise the
-   cap, so past such a failure run `pug clickhouse rebuild-rollup --truncate
+   4 GiB unless `--max-memory-usage` says otherwise, spills its GROUP BY to disk
+   at half that, and writes its parts without the merge on insert, which would
+   copy each block, while every read sums across parts anyway, so a month whose
+   keys outgrow the cap still finishes, only slower. A month that needs more even so fails the
+   build, and its error names the flag: `pug migrate` can't raise the cap, so
+   past such a failure run `pug clickhouse rebuild-rollup --truncate
    --max-memory-usage <bytes>` (with `--rollup numeric` for migration 022's
    rollup), and `pug migrate` then keeps the built rollup. Each month also runs
    under a deadline of its own, an hour unless `--max-execution-time` says
@@ -252,9 +255,13 @@ also runs on demand:
    renews, so a longer month would fail every build. clickhouse-go sends the
    deadline on as `max_execution_time`, a few seconds later, so ClickHouse stops
    the INSERT too. Where the ClickHouse user's profile caps
-   `max_execution_time` under that, the deadline fits under the cap, and where
-   the user can't change it, a month runs with no deadline of its own
-   ([numeric-rollup.md](numeric-rollup.md), section 3). Each month sets every
+   `max_execution_time` under that, the deadline fits under the cap, where it
+   sets a minimum over it, the deadline rises to the minimum, and where the
+   user can't change it, the deadline is about 4 seconds under the profile's
+   value, which it then sends, or, at 0, a fraction of a second or under 7
+   seconds, a month runs with no deadline of its own, and `read_timeout` in
+   `CLICKHOUSE_URL` bounds it ([numeric-rollup.md](numeric-rollup.md),
+   section 3). Each month sets every
    overflow mode to `throw`, as every read the build acts on does, so one
    stopped at a limit fails rather than inserting part of its rows. It reads
    `events` with the deletes still running on them applied

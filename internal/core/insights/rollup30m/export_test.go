@@ -60,14 +60,18 @@ func SetGrant(t testing.TB, held bool) {
 }
 
 // Profile is what a run reads from its ClickHouse user's profile: a cap on
-// max_execution_time, at TimeCap where Capped, whether the user can't change
-// max_execution_time, and the value of each other setting the run sends that
-// the user can't change.
+// max_execution_time, at TimeCap where Capped, a minimum, at TimeMin where
+// Floored, whether the user can't change max_execution_time, at TimeFixedAt,
+// and the value of each other setting the run sends that the user can't
+// change.
 type Profile struct {
-	Capped    bool
-	TimeCap   time.Duration
-	TimeFixed bool
-	Fixed     map[string]string
+	Capped      bool
+	TimeCap     time.Duration
+	Floored     bool
+	TimeMin     time.Duration
+	TimeFixed   bool
+	TimeFixedAt time.Duration
+	Fixed       map[string]string
 }
 
 // SetProfile makes a run read p as its ClickHouse user's profile, until the
@@ -76,7 +80,10 @@ func SetProfile(t testing.TB, p Profile) {
 	t.Helper()
 	old := readProfile
 	readProfile = func(context.Context, querier) (profile, error) {
-		return profile{capped: p.Capped, timeCap: p.TimeCap, timeFixed: p.TimeFixed, fixed: p.Fixed}, nil
+		return profile{
+			capped: p.Capped, timeCap: p.TimeCap, floored: p.Floored, timeMin: p.TimeMin,
+			timeFixed: p.TimeFixed, timeFixedAt: p.TimeFixedAt, fixed: p.Fixed,
+		}, nil
 	}
 	t.Cleanup(func() { readProfile = old })
 }
@@ -84,7 +91,10 @@ func SetProfile(t testing.TB, p Profile) {
 // ReadProfile reads the profile of db's ClickHouse user as a run does.
 func ReadProfile(ctx context.Context, db querier) (Profile, error) {
 	p, err := userProfile(ctx, db)
-	return Profile{Capped: p.capped, TimeCap: p.timeCap, TimeFixed: p.timeFixed, Fixed: p.fixed}, err
+	return Profile{
+		Capped: p.capped, TimeCap: p.timeCap, Floored: p.floored, TimeMin: p.timeMin,
+		TimeFixed: p.timeFixed, TimeFixedAt: p.timeFixedAt, Fixed: p.fixed,
+	}, err
 }
 
 // SetUnlockTimeout makes a run try to drop its lock for d, until the test ends.

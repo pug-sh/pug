@@ -305,7 +305,12 @@ and an unfinished one is started over.
   statement on one once it is an hour old, or the URL's `conn_max_lifetime`, so
   `pug migrate`, whose runner holds a connection of its own for all its
   migrations, and `rebuild-rollup` open theirs with no such limit (`OpenDB` in
-  `internal/deps/clickhouse`).
+  `internal/deps/clickhouse`). Its memory cap, `max_memory_usage` (4 GiB unless
+  `--max-memory-usage` says otherwise), bounds a month's keys less than it
+  seems: the INSERT spills its GROUP BY to disk at half the cap, and writes its
+  parts with `optimize_on_insert` off, since the merge on insert would copy
+  each block and every read sums across parts anyway, so a month whose keys
+  outgrow the cap still finishes, only slower.
 - **The user's profile.** clickhouse-go sends a month's deadline on as
   `max_execution_time`, 5 seconds later, and the ClickHouse user's profile can
   refuse that. So before it changes anything, a run reads from `system.settings`
@@ -314,12 +319,22 @@ and an unfinished one is started over.
     to 6 seconds under the cap, and the run logs it. A `--max-execution-time`
     over that is refused, naming the cap, and so is a cap of 7 seconds or
     less, which leaves a month no time;
-  - a `max_execution_time` the user can't change (a `readonly` constraint): a
-    month runs under no deadline of its own, bounded by the profile's
-    `max_execution_time` and by the connection's read timeout, 300 seconds
-    unless the URL sets `read_timeout`, as `?read_timeout=2h` does. A month
-    whose connection breaks then fails, naming `read_timeout`, and the run
-    refuses `--max-execution-time`.
+  - a minimum on `max_execution_time` (a `min` constraint): a default hour
+    under it rises to it, and the run logs it. A `--max-execution-time` under
+    it is refused, naming it, and so is a minimum over what the cap allows. A
+    deadline at the minimum sends about 4 seconds more, which the minimum
+    takes;
+  - a `max_execution_time` the user can't change (a `readonly` constraint):
+    the run refuses `--max-execution-time`. Where the profile fixes it at a
+    whole number of seconds, 7 or more, each month runs under a deadline about
+    4 seconds shorter, which clickhouse-go sends on as the profile's own
+    value, the one value the profile takes, so a month can outlast the
+    connection's read timeout. Where it fixes it at 0, no limit, or at a
+    fraction of a second, which no deadline clickhouse-go sends can match, or
+    under 7 seconds, a month runs under no deadline of its own, bounded by the
+    profile's `max_execution_time` and by the connection's read timeout, 300
+    seconds unless the URL sets `read_timeout`, as `?read_timeout=2h` does. A
+    month whose connection breaks then fails, naming `read_timeout`.
 
   Every read a run acts on, each month's INSERT included, sets all eleven
   overflow modes (`timeout_overflow_mode`, `group_by_overflow_mode` and the
@@ -800,6 +815,9 @@ was an erased person's reads that value as its MIN and MAX, where raw reads 0.
   - a month whose INSERT outlives the connection's read timeout runs once and
     finishes, and one past `--max-execution-time` fails, naming the month, the
     limit and the flag;
+  - a month whose GROUP BY needs more than its memory cap spills to disk and
+    finishes, on either rollup (`ExternalAggregationWritePart` in
+    `system.query_log`);
   - `pug migrate` and `rebuild-rollup` finish over a URL whose
     `conn_max_lifetime` is shorter than their run;
   - an Ordinary database (`allow_deprecated_database_ordinary`) is refused, and
@@ -820,12 +838,17 @@ was an erased person's reads that value as its MIN and MAX, where raw reads 0.
     stops before its next change, leaving the lock to the run that took it, and
     a rebuild its copy too, logging the drops to run;
   - a profile that caps `max_execution_time` under the time asked for, or so
-    low no month has time, that doesn't let the user change it, or that fixes
-    an overflow mode to another than `throw`, `apply_mutations_on_fly` either
-    way or `use_query_condition_cache` on, is refused before anything changes,
-    one that fixes each to what the run sends is taken, and under a fixed
-    `max_execution_time` a month past the URL's `read_timeout` fails, naming
-    it;
+    low no month has time, that sets a minimum over the time asked for or over
+    what its cap allows, that doesn't let the user change it while a time is
+    asked for, or that fixes an overflow mode to another than `throw`,
+    `apply_mutations_on_fly` either way, `use_query_condition_cache` or
+    `optimize_on_insert` on, or `max_bytes_before_external_group_by` to
+    another than half the memory cap, is refused before anything changes, and
+    one that fixes each to what the run sends is taken. Under a
+    `max_execution_time` fixed at a whole number of seconds a month's INSERT
+    sends that value and outlasts the URL's `read_timeout`, and one past its
+    deadline fails, naming the profile; under one fixed at 0 a month past the
+    URL's `read_timeout` fails, naming it;
   - the down migration's drop leaves no view, copy or lock behind;
   - a run whose connection breaks, at its lock, a month, the exchange or a read
     of the clock, sends nothing more but the drops of a rebuild's copy and the
@@ -897,9 +920,12 @@ waits on it, and the purge job's alarm names the copy a day on
 did, killed in between: it blocks nothing, and can be dropped.
 
 A month that fails naming `read_timeout` ran on a ClickHouse user whose profile
-doesn't let it change `max_execution_time`, so nothing but the connection's
-read timeout bounds it. Raise it in `CLICKHOUSE_URL`, as `?read_timeout=2h`,
-and run again.
+fixes `max_execution_time` at 0, no limit, or at a fraction of a second, which
+no deadline clickhouse-go sends can match, so nothing but the connection's read
+timeout bounds it. Raise it in `CLICKHOUSE_URL`, as `?read_timeout=2h`, and run
+again. One that fails naming the profile ran under a `max_execution_time` the
+profile fixes at a whole number of seconds, less about 4: raise it in the
+profile.
 
 A build that fails on the rename to `<t>_mv`, saying that it may have finished,
 lost its connection there. If `<t>_mv` exists, it did finish. Run a

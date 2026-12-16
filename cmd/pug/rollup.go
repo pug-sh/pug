@@ -59,15 +59,21 @@ func newRebuildRollupCmd() *cobra.Command {
 			"where a restart of ClickHouse doesn't stop a run that outlived its lock.\n\n" +
 			"Each month's INSERT runs under --max-execution-time. Where the ClickHouse user's\n" +
 			"profile caps max_execution_time, the default hour fits under the cap, and a longer\n" +
-			"time given is refused. Where the profile doesn't let the user change it, a time given\n" +
-			"is refused, and a month runs until the connection's read timeout, 300 seconds unless\n" +
-			"CLICKHOUSE_URL sets read_timeout (as ?read_timeout=2h). Every read a run acts on\n" +
-			"sets each overflow mode to throw, so a read past one of the profile's limits fails\n" +
-			"rather than returning part of its answer. The months' INSERTs read events with the\n" +
-			"deletes still running on them applied, which the other reads don't, and none uses\n" +
-			"the query condition cache. A profile that fixes an overflow mode to another than\n" +
-			"throw, apply_mutations_on_fly either way, or use_query_condition_cache on, is\n" +
-			"refused.",
+			"time given is refused. Where it sets a minimum, a default under it rises to it, and\n" +
+			"a shorter time given is refused. Where the profile doesn't let the user change it, a\n" +
+			"time given is refused, and a month runs under the profile's value less about 4\n" +
+			"seconds, which clickhouse-go then sends, where that value is a whole number of\n" +
+			"seconds, 7 or more. Otherwise it runs under the profile's limit and until the\n" +
+			"connection's read timeout, 300 seconds unless CLICKHOUSE_URL sets read_timeout (as\n" +
+			"?read_timeout=2h). Every read a run acts on sets each overflow mode to throw, so a\n" +
+			"read past one of the profile's limits fails rather than returning part of its\n" +
+			"answer. The months' INSERTs read events with the deletes still running on them\n" +
+			"applied, which the other reads don't, and none uses the query condition cache. A\n" +
+			"month's GROUP BY spills to disk at half --max-memory-usage, and its INSERT turns\n" +
+			"optimize_on_insert off. A profile that fixes an overflow mode to another than throw,\n" +
+			"apply_mutations_on_fly either way, use_query_condition_cache or optimize_on_insert\n" +
+			"on, or max_bytes_before_external_group_by to another than half --max-memory-usage,\n" +
+			"is refused.",
 		Args:         cobra.NoArgs,
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -105,14 +111,16 @@ func newRebuildRollupCmd() *cobra.Command {
 	}
 	cmd.Flags().String("rollup", "events", "which rollup to rebuild: events or numeric")
 	cmd.Flags().Bool("truncate", false, "replace a rollup that holds rows or has a view (turn PUG_ROLLUP_30M_ENABLED off first)")
-	cmd.Flags().Uint64("max-memory-usage", rollup30m.DefaultMaxMemory, "max_memory_usage for each month's INSERT, in bytes")
+	cmd.Flags().Uint64("max-memory-usage", rollup30m.DefaultMaxMemory, "max_memory_usage for each month's INSERT, in bytes; its GROUP BY spills to disk at half")
 	cmd.Flags().Duration("max-execution-time", rollup30m.DefaultMaxExecutionTime, "time limit for each month's INSERT, such as 90m; 0 means the default hour, not unlimited")
 	return cmd
 }
 
 // maxExecutionTime returns --max-execution-time, or 0 where it wasn't given:
 // the default, which a cap on max_execution_time in the ClickHouse user's
-// profile can lower, where a time given over the cap is refused.
+// profile can lower, a minimum raise and a fixed value replace, where a time
+// given over the cap, under the minimum or at all under a fixed value is
+// refused.
 func maxExecutionTime(cmd *cobra.Command) time.Duration {
 	if !cmd.Flags().Changed("max-execution-time") {
 		return 0
