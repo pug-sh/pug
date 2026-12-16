@@ -669,7 +669,8 @@ for all of them, not this one.
 
 1. **No hiding at request time.** Recommended.
    - The API reference promises only that a person leaves reads when their
-     erasure finishes. Here that is up to one pass later than today, plus the
+     erasure finishes, bar the exact values the numeric rollup keeps (What
+     erasure leaves). Here that is up to one pass later than today, plus the
      deletes.
    - Hiding would need a ClickHouse profile tombstone written by the API
      server, which writes no ClickHouse today. The tombstone would also have to
