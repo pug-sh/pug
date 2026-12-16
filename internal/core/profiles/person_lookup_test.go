@@ -98,9 +98,10 @@ type lookupCase struct {
 }
 
 // runLookups looks each case's id up with lookup, on a connection that counts
-// the queries sent: once on the server's defaults, and once with join_use_nulls
-// set, as a server profile can set it, under which an outer join's unmatched
-// side reads as NULL.
+// the queries sent: on the server's defaults, and with two settings a server
+// profile can change. Under join_use_nulls an outer join's unmatched side reads
+// as NULL, and with the analyzer off the old planner runs a LEFT JOIN on a
+// constant condition as a cross join.
 func runLookups(t *testing.T, ch *testutil.TestClickHouse, name string, lookup func(context.Context, *profiles.Service, string) (profiles.Profile, error), cases []lookupCase) {
 	t.Helper()
 	settings := []struct {
@@ -109,6 +110,7 @@ func runLookups(t *testing.T, ch *testutil.TestClickHouse, name string, lookup f
 	}{
 		{"server defaults", t.Context()},
 		{"join_use_nulls", clickhouse.Context(t.Context(), clickhouse.WithSettings(clickhouse.Settings{"join_use_nulls": 1}))},
+		{"analyzer off", clickhouse.Context(t.Context(), clickhouse.WithSettings(clickhouse.Settings{"enable_analyzer": 0}))},
 	}
 	for _, s := range settings {
 		t.Run(s.name, func(t *testing.T) {

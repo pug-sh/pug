@@ -347,6 +347,15 @@ func (q *Query) WithJoinDefaults() *Query {
 	return q
 }
 
+// WithAnalyzer pins enable_analyzer = 1. That is ClickHouse's default; pinning
+// it keeps a server profile that turns the analyzer off from running the query
+// on the old planner, which runs a LEFT JOIN on a constant condition as a cross
+// join and so drops a row joined to an empty side.
+func (q *Query) WithAnalyzer() *Query {
+	q.settings = upsertSetting(q.settings, intSetting("enable_analyzer", 1))
+	return q
+}
+
 // WithSpillThreshold makes aggregation and sorting spill to disk once their
 // in-memory state exceeds thresholdBytes (max_bytes_before_external_group_by /
 // max_bytes_before_external_sort, both 0 = disabled by default in ClickHouse).

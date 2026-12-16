@@ -142,9 +142,13 @@ func personLookupQuery(projectID, id string, includeBots bool, match personMatch
 			"m.create_time", "m.external_id", "m.id", "m.project_id", "m.properties", "m.update_time",
 		}, activityColumns("a")...)...).
 		From("activity a LEFT JOIN matched m ON 1 = 1").
-		// matched is empty when no live profile matched. Its columns then read
-		// as their defaults, an empty id among them, on any server profile.
-		WithJoinDefaults()
+		// matched is empty when no live profile matched, and the row must
+		// survive that with matched's columns at their defaults, an empty id
+		// among them. join_use_nulls would make them NULL, and the old planner
+		// would run this join as a cross join and drop the row, so both
+		// settings are pinned.
+		WithJoinDefaults().
+		WithAnalyzer()
 	return q, nil
 }
 
