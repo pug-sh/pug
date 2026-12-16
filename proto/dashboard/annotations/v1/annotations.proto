@@ -21,8 +21,9 @@ service AnnotationsService {
   // Lists the notes that overlap [start_time, end_time), by start time and then
   // id. Soft-deleted burst notes are left out. A page_size of 0 means 100.
   rpc List(ListRequest) returns (ListResponse);
-  // Adds a note at a moment, written by the caller. An emoji Twemoji 17
-  // doesn't draw gets INVALID_ARGUMENT with ANNOTATION_EMOJI_UNSUPPORTED.
+  // Adds a note at a moment, over a range, or ongoing from a moment, written
+  // by the caller. An emoji Twemoji 17 doesn't draw gets INVALID_ARGUMENT with
+  // ANNOTATION_EMOJI_UNSUPPORTED.
   rpc Create(CreateRequest) returns (CreateResponse);
   // Changes a person's note, as AIP-134 describes. With no update_mask it
   // replaces the fields the request sets, and the rest keep their values.
@@ -30,7 +31,9 @@ service AnnotationsService {
   // named field the request leaves unset; an empty mask changes nothing. The
   // last write wins. A burst note can't be edited: it gets
   // FAILED_PRECONDITION with ANNOTATION_NOT_EDITABLE. An emoji is checked as
-  // Create checks it.
+  // Create checks it. A change that leaves the note's range invalid together
+  // with the fields it keeps, such as ongoing on a note that keeps its end,
+  // gets INVALID_ARGUMENT with ANNOTATION_RANGE_INVALID.
   rpc Update(UpdateRequest) returns (UpdateResponse);
   // Deletes a note. A person's note is deleted. A burst note is soft-deleted,
   // as in AIP-164: it gets a delete time, List leaves it out, and its row stays,
@@ -71,9 +74,11 @@ export enum Category {
 // A note pinned to a moment, or to a span, on the project's charts.
 export message Annotation {
   string id = 1;
-  // When the note starts. A person's note is a point at this time.
+  // When the note starts: the moment of a point, or the start of a range.
   google.protobuf.Timestamp start_time = 2;
-  // When a burst note's burst ended. Unset on a point.
+  // When the note ends: exclusive on a person's range, inclusive on a burst
+  // note, where it is the last new visitor's arrival. Unset on a point and on
+  // an ongoing note.
   google.protobuf.Timestamp end_time = 3;
   string text = 4;
   Origin origin = 5;
@@ -91,6 +96,9 @@ export message Annotation {
   Category category = 11;
   // A link the note is about. https only.
   string uri = 12;
+  // A person's range that hasn't ended. It has no end_time, and the dashboard
+  // draws it to now.
+  bool ongoing = 13;
 }
 
 // What pug saw in a burst: who arrived, from which browser setup, and the
@@ -145,6 +153,17 @@ export message ListResponse {
 }
 
 export message CreateRequest {
+  option (buf.validate.message).cel = {
+    id: "range_length"
+    message: "end_time must be 1 minute to 400 days after start_time"
+    expression: "!has(this.end_time) || (this.end_time - this.start_time >= duration('60s') && this.end_time - this.start_time <= duration('34560000s'))"
+  };
+  option (buf.validate.message).cel = {
+    id: "ongoing_without_end"
+    message: "an ongoing note has no end_time"
+    expression: "!(this.ongoing && has(this.end_time))"
+  };
+
   // 1 to 500 characters, with no NUL.
   string text = 1 [(buf.validate.field) = {
     required: true
@@ -174,6 +193,13 @@ export message CreateRequest {
       expression: "this == '' || (this.startsWith('https://') && this.isUri())"
     }
   }];
+  // When a range ends, exclusive: 1 minute to 400 days after start_time.
+  // Unset on a point and on an ongoing note.
+  google.protobuf.Timestamp end_time = 6 [(buf.validate.field).timestamp = {
+    gt: {seconds: 946684800}
+  }];
+  // A range that hasn't ended yet, which has no end_time.
+  bool ongoing = 7;
 }
 
 export message CreateResponse {
@@ -190,6 +216,19 @@ export message UpdateRequest {
     id: "start_time_required"
     message: "start_time is required unless update_mask leaves it out"
     expression: "has(this.start_time) || (has(this.update_mask) && !this.update_mask.paths.exists(p, p == 'start_time' || p == '*'))"
+  };
+  // CreateRequest's rule, checked only when the request has a start_time: a
+  // mask may leave it out, and the note's stored start then decides, in the
+  // database's check.
+  option (buf.validate.message).cel = {
+    id: "range_length"
+    message: "end_time must be 1 minute to 400 days after start_time"
+    expression: "!has(this.end_time) || !has(this.start_time) || (this.end_time - this.start_time >= duration('60s') && this.end_time - this.start_time <= duration('34560000s'))"
+  };
+  option (buf.validate.message).cel = {
+    id: "ongoing_without_end"
+    message: "an ongoing note has no end_time"
+    expression: "!(this.ongoing && has(this.end_time))"
   };
 
   string id = 1 [(buf.validate.field) = {
@@ -221,12 +260,21 @@ export message UpdateRequest {
     }
   }];
   // The fields to replace, named as in Annotation: text, start_time, emoji,
-  // category and uri, or * for all of them.
+  // category, uri, end_time and ongoing, or * for all of them.
   google.protobuf.FieldMask update_mask = 7 [(buf.validate.field).cel = {
     id: "update_mask_paths"
-    message: "update_mask can name only text, start_time, emoji, category and uri, or *"
-    expression: "this.paths.all(p, p in ['text', 'start_time', 'emoji', 'category', 'uri', '*'])"
+    message: "update_mask can name only text, start_time, emoji, category, uri, end_time and ongoing, or *"
+    expression: "this.paths.all(p, p in ['text', 'start_time', 'emoji', 'category', 'uri', 'end_time', 'ongoing', '*'])"
   }];
+  // Under CreateRequest.end_time's rules. With no update_mask, leaving it out
+  // keeps the note's end; a mask naming end_time, with end_time unset, makes
+  // the note a point.
+  google.protobuf.Timestamp end_time = 8 [(buf.validate.field).timestamp = {
+    gt: {seconds: 946684800}
+  }];
+  // Under CreateRequest.ongoing's rules. To end an ongoing note, send end_time
+  // and ongoing = false together.
+  bool ongoing = 9;
 }
 
 export message UpdateResponse {

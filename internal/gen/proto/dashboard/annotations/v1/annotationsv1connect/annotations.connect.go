@@ -51,8 +51,9 @@ type AnnotationsServiceClient interface {
 	// Lists the notes that overlap [start_time, end_time), by start time and then
 	// id. Soft-deleted burst notes are left out. A page_size of 0 means 100.
 	List(context.Context, *connect.Request[v1.ListRequest]) (*connect.Response[v1.ListResponse], error)
-	// Adds a note at a moment, written by the caller. An emoji Twemoji 17
-	// doesn't draw gets INVALID_ARGUMENT with ANNOTATION_EMOJI_UNSUPPORTED.
+	// Adds a note at a moment, over a range, or ongoing from a moment, written
+	// by the caller. An emoji Twemoji 17 doesn't draw gets INVALID_ARGUMENT with
+	// ANNOTATION_EMOJI_UNSUPPORTED.
 	Create(context.Context, *connect.Request[v1.CreateRequest]) (*connect.Response[v1.CreateResponse], error)
 	// Changes a person's note, as AIP-134 describes. With no update_mask it
 	// replaces the fields the request sets, and the rest keep their values.
@@ -60,7 +61,9 @@ type AnnotationsServiceClient interface {
 	// named field the request leaves unset; an empty mask changes nothing. The
 	// last write wins. A burst note can't be edited: it gets
 	// FAILED_PRECONDITION with ANNOTATION_NOT_EDITABLE. An emoji is checked as
-	// Create checks it.
+	// Create checks it. A change that leaves the note's range invalid together
+	// with the fields it keeps, such as ongoing on a note that keeps its end,
+	// gets INVALID_ARGUMENT with ANNOTATION_RANGE_INVALID.
 	Update(context.Context, *connect.Request[v1.UpdateRequest]) (*connect.Response[v1.UpdateResponse], error)
 	// Deletes a note. A person's note is deleted. A burst note is soft-deleted,
 	// as in AIP-164: it gets a delete time, List leaves it out, and its row stays,
@@ -142,8 +145,9 @@ type AnnotationsServiceHandler interface {
 	// Lists the notes that overlap [start_time, end_time), by start time and then
 	// id. Soft-deleted burst notes are left out. A page_size of 0 means 100.
 	List(context.Context, *connect.Request[v1.ListRequest]) (*connect.Response[v1.ListResponse], error)
-	// Adds a note at a moment, written by the caller. An emoji Twemoji 17
-	// doesn't draw gets INVALID_ARGUMENT with ANNOTATION_EMOJI_UNSUPPORTED.
+	// Adds a note at a moment, over a range, or ongoing from a moment, written
+	// by the caller. An emoji Twemoji 17 doesn't draw gets INVALID_ARGUMENT with
+	// ANNOTATION_EMOJI_UNSUPPORTED.
 	Create(context.Context, *connect.Request[v1.CreateRequest]) (*connect.Response[v1.CreateResponse], error)
 	// Changes a person's note, as AIP-134 describes. With no update_mask it
 	// replaces the fields the request sets, and the rest keep their values.
@@ -151,7 +155,9 @@ type AnnotationsServiceHandler interface {
 	// named field the request leaves unset; an empty mask changes nothing. The
 	// last write wins. A burst note can't be edited: it gets
 	// FAILED_PRECONDITION with ANNOTATION_NOT_EDITABLE. An emoji is checked as
-	// Create checks it.
+	// Create checks it. A change that leaves the note's range invalid together
+	// with the fields it keeps, such as ongoing on a note that keeps its end,
+	// gets INVALID_ARGUMENT with ANNOTATION_RANGE_INVALID.
 	Update(context.Context, *connect.Request[v1.UpdateRequest]) (*connect.Response[v1.UpdateResponse], error)
 	// Deletes a note. A person's note is deleted. A burst note is soft-deleted,
 	// as in AIP-164: it gets a delete time, List leaves it out, and its row stays,

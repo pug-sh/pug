@@ -155,6 +155,7 @@ type Annotation struct {
 	xxx_hidden_Emoji             *string                `protobuf:"bytes,10,opt,name=emoji"`
 	xxx_hidden_Category          Category               `protobuf:"varint,11,opt,name=category,enum=dashboard.annotations.v1.Category"`
 	xxx_hidden_Uri               *string                `protobuf:"bytes,12,opt,name=uri"`
+	xxx_hidden_Ongoing           bool                   `protobuf:"varint,13,opt,name=ongoing"`
 	XXX_raceDetectHookData       protoimpl.RaceDetectHookData
 	XXX_presence                 [1]uint32
 	unknownFields                protoimpl.UnknownFields
@@ -289,9 +290,16 @@ func (x *Annotation) GetUri() string {
 	return ""
 }
 
+func (x *Annotation) GetOngoing() bool {
+	if x != nil {
+		return x.xxx_hidden_Ongoing
+	}
+	return false
+}
+
 func (x *Annotation) SetId(v string) {
 	x.xxx_hidden_Id = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 12)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 13)
 }
 
 func (x *Annotation) SetStartTime(v *timestamppb.Timestamp) {
@@ -304,17 +312,17 @@ func (x *Annotation) SetEndTime(v *timestamppb.Timestamp) {
 
 func (x *Annotation) SetText(v string) {
 	x.xxx_hidden_Text = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 12)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 13)
 }
 
 func (x *Annotation) SetOrigin(v Origin) {
 	x.xxx_hidden_Origin = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 12)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 13)
 }
 
 func (x *Annotation) SetAuthorDisplayName(v string) {
 	x.xxx_hidden_AuthorDisplayName = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 12)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 13)
 }
 
 func (x *Annotation) SetBurst(v *BurstDetails) {
@@ -331,17 +339,22 @@ func (x *Annotation) SetUpdateTime(v *timestamppb.Timestamp) {
 
 func (x *Annotation) SetEmoji(v string) {
 	x.xxx_hidden_Emoji = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 9, 12)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 9, 13)
 }
 
 func (x *Annotation) SetCategory(v Category) {
 	x.xxx_hidden_Category = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 10, 12)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 10, 13)
 }
 
 func (x *Annotation) SetUri(v string) {
 	x.xxx_hidden_Uri = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 11, 12)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 11, 13)
+}
+
+func (x *Annotation) SetOngoing(v bool) {
+	x.xxx_hidden_Ongoing = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 12, 13)
 }
 
 func (x *Annotation) HasId() bool {
@@ -428,6 +441,13 @@ func (x *Annotation) HasUri() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 11)
 }
 
+func (x *Annotation) HasOngoing() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 12)
+}
+
 func (x *Annotation) ClearId() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_Id = nil
@@ -483,13 +503,20 @@ func (x *Annotation) ClearUri() {
 	x.xxx_hidden_Uri = nil
 }
 
+func (x *Annotation) ClearOngoing() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 12)
+	x.xxx_hidden_Ongoing = false
+}
+
 type Annotation_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
 	Id *string
-	// When the note starts. A person's note is a point at this time.
+	// When the note starts: the moment of a point, or the start of a range.
 	StartTime *timestamppb.Timestamp
-	// When a burst note's burst ended. Unset on a point.
+	// When the note ends: exclusive on a person's range, inclusive on a burst
+	// note, where it is the last new visitor's arrival. Unset on a point and on
+	// an ongoing note.
 	EndTime *timestamppb.Timestamp
 	Text    *string
 	Origin  *Origin
@@ -507,6 +534,9 @@ type Annotation_builder struct {
 	Category *Category
 	// A link the note is about. https only.
 	Uri *string
+	// A person's range that hasn't ended. It has no end_time, and the dashboard
+	// draws it to now.
+	Ongoing *bool
 }
 
 func (b0 Annotation_builder) Build() *Annotation {
@@ -514,37 +544,41 @@ func (b0 Annotation_builder) Build() *Annotation {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.Id != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 12)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 13)
 		x.xxx_hidden_Id = b.Id
 	}
 	x.xxx_hidden_StartTime = b.StartTime
 	x.xxx_hidden_EndTime = b.EndTime
 	if b.Text != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 12)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 13)
 		x.xxx_hidden_Text = b.Text
 	}
 	if b.Origin != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 12)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 13)
 		x.xxx_hidden_Origin = *b.Origin
 	}
 	if b.AuthorDisplayName != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 12)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 13)
 		x.xxx_hidden_AuthorDisplayName = b.AuthorDisplayName
 	}
 	x.xxx_hidden_Burst = b.Burst
 	x.xxx_hidden_CreateTime = b.CreateTime
 	x.xxx_hidden_UpdateTime = b.UpdateTime
 	if b.Emoji != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 9, 12)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 9, 13)
 		x.xxx_hidden_Emoji = b.Emoji
 	}
 	if b.Category != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 10, 12)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 10, 13)
 		x.xxx_hidden_Category = *b.Category
 	}
 	if b.Uri != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 11, 12)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 11, 13)
 		x.xxx_hidden_Uri = b.Uri
+	}
+	if b.Ongoing != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 12, 13)
+		x.xxx_hidden_Ongoing = *b.Ongoing
 	}
 	return m0
 }
@@ -1249,6 +1283,8 @@ type CreateRequest struct {
 	xxx_hidden_Emoji       *string                `protobuf:"bytes,3,opt,name=emoji"`
 	xxx_hidden_Category    Category               `protobuf:"varint,4,opt,name=category,enum=dashboard.annotations.v1.Category"`
 	xxx_hidden_Uri         *string                `protobuf:"bytes,5,opt,name=uri"`
+	xxx_hidden_EndTime     *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=end_time,json=endTime"`
+	xxx_hidden_Ongoing     bool                   `protobuf:"varint,7,opt,name=ongoing"`
 	XXX_raceDetectHookData protoimpl.RaceDetectHookData
 	XXX_presence           [1]uint32
 	unknownFields          protoimpl.UnknownFields
@@ -1326,9 +1362,23 @@ func (x *CreateRequest) GetUri() string {
 	return ""
 }
 
+func (x *CreateRequest) GetEndTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.xxx_hidden_EndTime
+	}
+	return nil
+}
+
+func (x *CreateRequest) GetOngoing() bool {
+	if x != nil {
+		return x.xxx_hidden_Ongoing
+	}
+	return false
+}
+
 func (x *CreateRequest) SetText(v string) {
 	x.xxx_hidden_Text = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 5)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 7)
 }
 
 func (x *CreateRequest) SetStartTime(v *timestamppb.Timestamp) {
@@ -1337,17 +1387,26 @@ func (x *CreateRequest) SetStartTime(v *timestamppb.Timestamp) {
 
 func (x *CreateRequest) SetEmoji(v string) {
 	x.xxx_hidden_Emoji = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 5)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 7)
 }
 
 func (x *CreateRequest) SetCategory(v Category) {
 	x.xxx_hidden_Category = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 5)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 7)
 }
 
 func (x *CreateRequest) SetUri(v string) {
 	x.xxx_hidden_Uri = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 5)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 7)
+}
+
+func (x *CreateRequest) SetEndTime(v *timestamppb.Timestamp) {
+	x.xxx_hidden_EndTime = v
+}
+
+func (x *CreateRequest) SetOngoing(v bool) {
+	x.xxx_hidden_Ongoing = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 7)
 }
 
 func (x *CreateRequest) HasText() bool {
@@ -1385,6 +1444,20 @@ func (x *CreateRequest) HasUri() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
 }
 
+func (x *CreateRequest) HasEndTime() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_EndTime != nil
+}
+
+func (x *CreateRequest) HasOngoing() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 6)
+}
+
 func (x *CreateRequest) ClearText() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_Text = nil
@@ -1409,6 +1482,15 @@ func (x *CreateRequest) ClearUri() {
 	x.xxx_hidden_Uri = nil
 }
 
+func (x *CreateRequest) ClearEndTime() {
+	x.xxx_hidden_EndTime = nil
+}
+
+func (x *CreateRequest) ClearOngoing() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 6)
+	x.xxx_hidden_Ongoing = false
+}
+
 type CreateRequest_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
@@ -1422,6 +1504,11 @@ type CreateRequest_builder struct {
 	Category *Category
 	// A link the note is about. https only. Empty for none.
 	Uri *string
+	// When a range ends, exclusive: 1 minute to 400 days after start_time.
+	// Unset on a point and on an ongoing note.
+	EndTime *timestamppb.Timestamp
+	// A range that hasn't ended yet, which has no end_time.
+	Ongoing *bool
 }
 
 func (b0 CreateRequest_builder) Build() *CreateRequest {
@@ -1429,21 +1516,26 @@ func (b0 CreateRequest_builder) Build() *CreateRequest {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.Text != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 5)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 7)
 		x.xxx_hidden_Text = b.Text
 	}
 	x.xxx_hidden_StartTime = b.StartTime
 	if b.Emoji != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 5)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 7)
 		x.xxx_hidden_Emoji = b.Emoji
 	}
 	if b.Category != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 5)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 7)
 		x.xxx_hidden_Category = *b.Category
 	}
 	if b.Uri != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 5)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 7)
 		x.xxx_hidden_Uri = b.Uri
+	}
+	x.xxx_hidden_EndTime = b.EndTime
+	if b.Ongoing != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 7)
+		x.xxx_hidden_Ongoing = *b.Ongoing
 	}
 	return m0
 }
@@ -1525,6 +1617,8 @@ type UpdateRequest struct {
 	xxx_hidden_Category    Category               `protobuf:"varint,5,opt,name=category,enum=dashboard.annotations.v1.Category"`
 	xxx_hidden_Uri         *string                `protobuf:"bytes,6,opt,name=uri"`
 	xxx_hidden_UpdateMask  *fieldmaskpb.FieldMask `protobuf:"bytes,7,opt,name=update_mask,json=updateMask"`
+	xxx_hidden_EndTime     *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=end_time,json=endTime"`
+	xxx_hidden_Ongoing     bool                   `protobuf:"varint,9,opt,name=ongoing"`
 	XXX_raceDetectHookData protoimpl.RaceDetectHookData
 	XXX_presence           [1]uint32
 	unknownFields          protoimpl.UnknownFields
@@ -1619,14 +1713,28 @@ func (x *UpdateRequest) GetUpdateMask() *fieldmaskpb.FieldMask {
 	return nil
 }
 
+func (x *UpdateRequest) GetEndTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.xxx_hidden_EndTime
+	}
+	return nil
+}
+
+func (x *UpdateRequest) GetOngoing() bool {
+	if x != nil {
+		return x.xxx_hidden_Ongoing
+	}
+	return false
+}
+
 func (x *UpdateRequest) SetId(v string) {
 	x.xxx_hidden_Id = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 7)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 9)
 }
 
 func (x *UpdateRequest) SetText(v string) {
 	x.xxx_hidden_Text = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 7)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 9)
 }
 
 func (x *UpdateRequest) SetStartTime(v *timestamppb.Timestamp) {
@@ -1635,21 +1743,30 @@ func (x *UpdateRequest) SetStartTime(v *timestamppb.Timestamp) {
 
 func (x *UpdateRequest) SetEmoji(v string) {
 	x.xxx_hidden_Emoji = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 7)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 9)
 }
 
 func (x *UpdateRequest) SetCategory(v Category) {
 	x.xxx_hidden_Category = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 7)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 9)
 }
 
 func (x *UpdateRequest) SetUri(v string) {
 	x.xxx_hidden_Uri = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 7)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 9)
 }
 
 func (x *UpdateRequest) SetUpdateMask(v *fieldmaskpb.FieldMask) {
 	x.xxx_hidden_UpdateMask = v
+}
+
+func (x *UpdateRequest) SetEndTime(v *timestamppb.Timestamp) {
+	x.xxx_hidden_EndTime = v
+}
+
+func (x *UpdateRequest) SetOngoing(v bool) {
+	x.xxx_hidden_Ongoing = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 8, 9)
 }
 
 func (x *UpdateRequest) HasId() bool {
@@ -1701,6 +1818,20 @@ func (x *UpdateRequest) HasUpdateMask() bool {
 	return x.xxx_hidden_UpdateMask != nil
 }
 
+func (x *UpdateRequest) HasEndTime() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_EndTime != nil
+}
+
+func (x *UpdateRequest) HasOngoing() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 8)
+}
+
 func (x *UpdateRequest) ClearId() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_Id = nil
@@ -1734,6 +1865,15 @@ func (x *UpdateRequest) ClearUpdateMask() {
 	x.xxx_hidden_UpdateMask = nil
 }
 
+func (x *UpdateRequest) ClearEndTime() {
+	x.xxx_hidden_EndTime = nil
+}
+
+func (x *UpdateRequest) ClearOngoing() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 8)
+	x.xxx_hidden_Ongoing = false
+}
+
 type UpdateRequest_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
@@ -1750,8 +1890,15 @@ type UpdateRequest_builder struct {
 	// Under CreateRequest.uri's rules.
 	Uri *string
 	// The fields to replace, named as in Annotation: text, start_time, emoji,
-	// category and uri, or * for all of them.
+	// category, uri, end_time and ongoing, or * for all of them.
 	UpdateMask *fieldmaskpb.FieldMask
+	// Under CreateRequest.end_time's rules. With no update_mask, leaving it out
+	// keeps the note's end; a mask naming end_time, with end_time unset, makes
+	// the note a point.
+	EndTime *timestamppb.Timestamp
+	// Under CreateRequest.ongoing's rules. To end an ongoing note, send end_time
+	// and ongoing = false together.
+	Ongoing *bool
 }
 
 func (b0 UpdateRequest_builder) Build() *UpdateRequest {
@@ -1759,27 +1906,32 @@ func (b0 UpdateRequest_builder) Build() *UpdateRequest {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.Id != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 7)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 9)
 		x.xxx_hidden_Id = b.Id
 	}
 	if b.Text != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 7)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 9)
 		x.xxx_hidden_Text = b.Text
 	}
 	x.xxx_hidden_StartTime = b.StartTime
 	if b.Emoji != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 7)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 9)
 		x.xxx_hidden_Emoji = b.Emoji
 	}
 	if b.Category != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 7)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 9)
 		x.xxx_hidden_Category = *b.Category
 	}
 	if b.Uri != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 7)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 9)
 		x.xxx_hidden_Uri = b.Uri
 	}
 	x.xxx_hidden_UpdateMask = b.UpdateMask
+	x.xxx_hidden_EndTime = b.EndTime
+	if b.Ongoing != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 8, 9)
+		x.xxx_hidden_Ongoing = *b.Ongoing
+	}
 	return m0
 }
 
@@ -1976,7 +2128,7 @@ var File_dashboard_annotations_v1_annotations_proto protoreflect.FileDescriptor
 
 const file_dashboard_annotations_v1_annotations_proto_rawDesc = "" +
 	"\n" +
-	"*dashboard/annotations/v1/annotations.proto\x12\x18dashboard.annotations.v1\x1a\x1bbuf/validate/validate.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xae\x04\n" +
+	"*dashboard/annotations/v1/annotations.proto\x12\x18dashboard.annotations.v1\x1a\x1bbuf/validate/validate.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xc8\x04\n" +
 	"\n" +
 	"Annotation\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x129\n" +
@@ -1994,7 +2146,8 @@ const file_dashboard_annotations_v1_annotations_proto_rawDesc = "" +
 	"\x05emoji\x18\n" +
 	" \x01(\tR\x05emoji\x12>\n" +
 	"\bcategory\x18\v \x01(\x0e2\".dashboard.annotations.v1.CategoryR\bcategory\x12\x10\n" +
-	"\x03uri\x18\f \x01(\tR\x03uriX\x02\"\xe0\x03\n" +
+	"\x03uri\x18\f \x01(\tR\x03uri\x12\x18\n" +
+	"\aongoing\x18\r \x01(\bR\aongoingX\x02\"\xe0\x03\n" +
 	"\fBurstDetails\x12*\n" +
 	"\x11new_visitor_count\x18\x01 \x01(\x03R\x0fnewVisitorCount\x12&\n" +
 	"\x0fpage_view_count\x18\x02 \x01(\x03R\rpageViewCount\x124\n" +
@@ -2022,7 +2175,7 @@ const file_dashboard_annotations_v1_annotations_proto_rawDesc = "" +
 	"\x19end_time_after_start_time\x12!end_time must be after start_time\x1a\x1fthis.end_time > this.start_timeX\x02\"\x80\x01\n" +
 	"\fListResponse\x12F\n" +
 	"\vannotations\x18\x01 \x03(\v2$.dashboard.annotations.v1.AnnotationR\vannotations\x12&\n" +
-	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageTokenX\x02\"\xfa\x02\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageTokenX\x02\"\x94\x06\n" +
 	"\rCreateRequest\x12%\n" +
 	"\x04text\x18\x01 \x01(\tB\x11\xbaH\x0e\xc8\x01\x01r\t\x10\x01\x18\xf4\x03\xba\x01\x01\x00R\x04text\x12L\n" +
 	"\n" +
@@ -2030,11 +2183,15 @@ const file_dashboard_annotations_v1_annotations_proto_rawDesc = "" +
 	"\x05emoji\x18\x03 \x01(\tB\a\xbaH\x04r\x02(@R\x05emoji\x12H\n" +
 	"\bcategory\x18\x04 \x01(\x0e2\".dashboard.annotations.v1.CategoryB\b\xbaH\x05\x82\x01\x02\x10\x01R\bcategory\x12\x88\x01\n" +
 	"\x03uri\x18\x05 \x01(\tBv\xbaHs\xba\x01k\n" +
-	"\turi_https\x12!uri must be empty or an https URI\x1a;this == '' || (this.startsWith('https://') && this.isUri())r\x03\x18\x80\x10R\x03uriX\x02\"X\n" +
+	"\turi_https\x12!uri must be empty or an https URI\x1a;this == '' || (this.startsWith('https://') && this.isUri())r\x03\x18\x80\x10R\x03uri\x12E\n" +
+	"\bend_time\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampB\x0e\xbaH\v\xb2\x01\b*\x06\b\x80\x87\xb5\xc3\x03R\aendTime\x12\x18\n" +
+	"\aongoing\x18\a \x01(\bR\aongoing:\xb6\x02\xbaH\xb2\x02\x1a\xd0\x01\n" +
+	"\frange_length\x126end_time must be 1 minute to 400 days after start_time\x1a\x87\x01!has(this.end_time) || (this.end_time - this.start_time >= duration('60s') && this.end_time - this.start_time <= duration('34560000s'))\x1a]\n" +
+	"\x13ongoing_without_end\x12\x1fan ongoing note has no end_time\x1a%!(this.ongoing && has(this.end_time))X\x02\"X\n" +
 	"\x0eCreateResponse\x12D\n" +
 	"\n" +
 	"annotation\x18\x01 \x01(\v2$.dashboard.annotations.v1.AnnotationR\n" +
-	"annotationX\x02\"\x91\b\n" +
+	"annotationX\x02\"\xe7\v\n" +
 	"\rUpdateRequest\x12(\n" +
 	"\x02id\x18\x01 \x01(\tB\x18\xbaH\x15\xc8\x01\x01r\x102\x0e^[0-9a-v]{20}$R\x02id\x12\"\n" +
 	"\x04text\x18\x02 \x01(\tB\x0e\xbaH\vr\t\x10\x01\x18\xf4\x03\xba\x01\x01\x00R\x04text\x12I\n" +
@@ -2043,12 +2200,16 @@ const file_dashboard_annotations_v1_annotations_proto_rawDesc = "" +
 	"\x05emoji\x18\x04 \x01(\tB\a\xbaH\x04r\x02(@R\x05emoji\x12H\n" +
 	"\bcategory\x18\x05 \x01(\x0e2\".dashboard.annotations.v1.CategoryB\b\xbaH\x05\x82\x01\x02\x10\x01R\bcategory\x12\x88\x01\n" +
 	"\x03uri\x18\x06 \x01(\tBv\xbaHs\xba\x01k\n" +
-	"\turi_https\x12!uri must be empty or an https URI\x1a;this == '' || (this.startsWith('https://') && this.isUri())r\x03\x18\x80\x10R\x03uri\x12\xf5\x01\n" +
-	"\vupdate_mask\x18\a \x01(\v2\x1a.google.protobuf.FieldMaskB\xb7\x01\xbaH\xb3\x01\xba\x01\xaf\x01\n" +
-	"\x11update_mask_paths\x12Iupdate_mask can name only text, start_time, emoji, category and uri, or *\x1aOthis.paths.all(p, p in ['text', 'start_time', 'emoji', 'category', 'uri', '*'])R\n" +
-	"updateMask:\xf8\x02\xbaH\xf4\x02\x1a\xab\x01\n" +
+	"\turi_https\x12!uri must be empty or an https URI\x1a;this == '' || (this.startsWith('https://') && this.isUri())r\x03\x18\x80\x10R\x03uri\x12\x9f\x02\n" +
+	"\vupdate_mask\x18\a \x01(\v2\x1a.google.protobuf.FieldMaskB\xe1\x01\xbaH\xdd\x01\xba\x01\xd9\x01\n" +
+	"\x11update_mask_paths\x12\\update_mask can name only text, start_time, emoji, category, uri, end_time and ongoing, or *\x1afthis.paths.all(p, p in ['text', 'start_time', 'emoji', 'category', 'uri', 'end_time', 'ongoing', '*'])R\n" +
+	"updateMask\x12E\n" +
+	"\bend_time\x18\b \x01(\v2\x1a.google.protobuf.TimestampB\x0e\xbaH\v\xb2\x01\b*\x06\b\x80\x87\xb5\xc3\x03R\aendTime\x12\x18\n" +
+	"\aongoing\x18\t \x01(\bR\aongoing:\xc3\x05\xbaH\xbf\x05\x1a\xab\x01\n" +
 	"\rtext_required\x121text is required unless update_mask leaves it out\x1aghas(this.text) || (has(this.update_mask) && !this.update_mask.paths.exists(p, p == 'text' || p == '*'))\x1a\xc3\x01\n" +
-	"\x13start_time_required\x127start_time is required unless update_mask leaves it out\x1ashas(this.start_time) || (has(this.update_mask) && !this.update_mask.paths.exists(p, p == 'start_time' || p == '*'))X\x02\"X\n" +
+	"\x13start_time_required\x127start_time is required unless update_mask leaves it out\x1ashas(this.start_time) || (has(this.update_mask) && !this.update_mask.paths.exists(p, p == 'start_time' || p == '*'))\x1a\xe9\x01\n" +
+	"\frange_length\x126end_time must be 1 minute to 400 days after start_time\x1a\xa0\x01!has(this.end_time) || !has(this.start_time) || (this.end_time - this.start_time >= duration('60s') && this.end_time - this.start_time <= duration('34560000s'))\x1a]\n" +
+	"\x13ongoing_without_end\x12\x1fan ongoing note has no end_time\x1a%!(this.ongoing && has(this.end_time))X\x02\"X\n" +
 	"\x0eUpdateResponse\x12D\n" +
 	"\n" +
 	"annotation\x18\x01 \x01(\v2$.dashboard.annotations.v1.AnnotationR\n" +
@@ -2107,24 +2268,26 @@ var file_dashboard_annotations_v1_annotations_proto_depIdxs = []int32{
 	2,  // 9: dashboard.annotations.v1.ListResponse.annotations:type_name -> dashboard.annotations.v1.Annotation
 	12, // 10: dashboard.annotations.v1.CreateRequest.start_time:type_name -> google.protobuf.Timestamp
 	1,  // 11: dashboard.annotations.v1.CreateRequest.category:type_name -> dashboard.annotations.v1.Category
-	2,  // 12: dashboard.annotations.v1.CreateResponse.annotation:type_name -> dashboard.annotations.v1.Annotation
-	12, // 13: dashboard.annotations.v1.UpdateRequest.start_time:type_name -> google.protobuf.Timestamp
-	1,  // 14: dashboard.annotations.v1.UpdateRequest.category:type_name -> dashboard.annotations.v1.Category
-	13, // 15: dashboard.annotations.v1.UpdateRequest.update_mask:type_name -> google.protobuf.FieldMask
-	2,  // 16: dashboard.annotations.v1.UpdateResponse.annotation:type_name -> dashboard.annotations.v1.Annotation
-	4,  // 17: dashboard.annotations.v1.AnnotationsService.List:input_type -> dashboard.annotations.v1.ListRequest
-	6,  // 18: dashboard.annotations.v1.AnnotationsService.Create:input_type -> dashboard.annotations.v1.CreateRequest
-	8,  // 19: dashboard.annotations.v1.AnnotationsService.Update:input_type -> dashboard.annotations.v1.UpdateRequest
-	10, // 20: dashboard.annotations.v1.AnnotationsService.Delete:input_type -> dashboard.annotations.v1.DeleteRequest
-	5,  // 21: dashboard.annotations.v1.AnnotationsService.List:output_type -> dashboard.annotations.v1.ListResponse
-	7,  // 22: dashboard.annotations.v1.AnnotationsService.Create:output_type -> dashboard.annotations.v1.CreateResponse
-	9,  // 23: dashboard.annotations.v1.AnnotationsService.Update:output_type -> dashboard.annotations.v1.UpdateResponse
-	11, // 24: dashboard.annotations.v1.AnnotationsService.Delete:output_type -> dashboard.annotations.v1.DeleteResponse
-	21, // [21:25] is the sub-list for method output_type
-	17, // [17:21] is the sub-list for method input_type
-	17, // [17:17] is the sub-list for extension type_name
-	17, // [17:17] is the sub-list for extension extendee
-	0,  // [0:17] is the sub-list for field type_name
+	12, // 12: dashboard.annotations.v1.CreateRequest.end_time:type_name -> google.protobuf.Timestamp
+	2,  // 13: dashboard.annotations.v1.CreateResponse.annotation:type_name -> dashboard.annotations.v1.Annotation
+	12, // 14: dashboard.annotations.v1.UpdateRequest.start_time:type_name -> google.protobuf.Timestamp
+	1,  // 15: dashboard.annotations.v1.UpdateRequest.category:type_name -> dashboard.annotations.v1.Category
+	13, // 16: dashboard.annotations.v1.UpdateRequest.update_mask:type_name -> google.protobuf.FieldMask
+	12, // 17: dashboard.annotations.v1.UpdateRequest.end_time:type_name -> google.protobuf.Timestamp
+	2,  // 18: dashboard.annotations.v1.UpdateResponse.annotation:type_name -> dashboard.annotations.v1.Annotation
+	4,  // 19: dashboard.annotations.v1.AnnotationsService.List:input_type -> dashboard.annotations.v1.ListRequest
+	6,  // 20: dashboard.annotations.v1.AnnotationsService.Create:input_type -> dashboard.annotations.v1.CreateRequest
+	8,  // 21: dashboard.annotations.v1.AnnotationsService.Update:input_type -> dashboard.annotations.v1.UpdateRequest
+	10, // 22: dashboard.annotations.v1.AnnotationsService.Delete:input_type -> dashboard.annotations.v1.DeleteRequest
+	5,  // 23: dashboard.annotations.v1.AnnotationsService.List:output_type -> dashboard.annotations.v1.ListResponse
+	7,  // 24: dashboard.annotations.v1.AnnotationsService.Create:output_type -> dashboard.annotations.v1.CreateResponse
+	9,  // 25: dashboard.annotations.v1.AnnotationsService.Update:output_type -> dashboard.annotations.v1.UpdateResponse
+	11, // 26: dashboard.annotations.v1.AnnotationsService.Delete:output_type -> dashboard.annotations.v1.DeleteResponse
+	23, // [23:27] is the sub-list for method output_type
+	19, // [19:23] is the sub-list for method input_type
+	19, // [19:19] is the sub-list for extension type_name
+	19, // [19:19] is the sub-list for extension extendee
+	0,  // [0:19] is the sub-list for field type_name
 }
 
 func init() { file_dashboard_annotations_v1_annotations_proto_init() }

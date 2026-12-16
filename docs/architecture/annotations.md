@@ -157,16 +157,23 @@ A new package `dashboard.annotations.v1`: sign-in only, project from `x-project-
 - **`List`** returns the notes that overlap `[start_time, end_time)`, ordered by `start_time`,
   without dismissed ones. It pages with `page_size` (default 100, max 500), `page_token` and
   `next_page_token` (AIP-158).
-- **`Create`** takes `text` and `start_time`, and may take an `emoji`, a `category` and a `uri`.
-  Its origin is always person, and its author is the caller.
+- **`Create`** takes `text` and `start_time`, and may take an `end_time` for a range, `ongoing`
+  for a range that hasn't ended, an `emoji`, a `category` and a `uri`. Its origin is always
+  person, and its author is the caller.
 - **`Update`** changes a person's note as AIP-134 describes:
   - With no `update_mask`, it replaces the fields the request sets and keeps the rest, so a
     client built before a field existed never clears it. `text` and `start_time` are then
     required.
   - With a mask, it replaces exactly the fields the mask names: `text`, `start_time`, `emoji`,
-    `category` and `uri`, or `*` for all of them. A named field the request leaves unset is
-    cleared, so `text` and `start_time` are required when named. An empty mask changes nothing
-    and returns the note.
+    `category`, `uri`, `end_time` and `ongoing`, or `*` for all of them. A named field the
+    request leaves unset is cleared, so `text` and `start_time` are required when named, and a
+    mask naming `end_time` alone, with it unset, makes a range a point. An empty mask changes
+    nothing and returns the note.
+  - The dashboard ends an ongoing note by sending `end_time` and `ongoing = false` together.
+  - A request can be valid alone and still clash with what's stored: `ongoing` on a note that
+    keeps its end, or a start moved more than 400 days before the stored end. The database's
+    checks refuse it, and the service maps their violation to `ErrInvalidRange`, which answers
+    `InvalidArgument` with `ANNOTATION_RANGE_INVALID`. Nothing changes.
   - A burst note can't be edited (`FailedPrecondition`). New reasons go in
     `common/errors/v1/errors.proto`, for example `ERROR_REASON_ANNOTATION_NOT_FOUND`, and one
     for editing a burst note.
@@ -177,7 +184,9 @@ A new package `dashboard.annotations.v1`: sign-in only, project from `x-project-
   leading comment says all of this.
 
 `Annotation` carries:
-- `id`, `start_time`, and `end_time` (unset on a point);
+- `id`, `start_time`, and `end_time`: exclusive on a person's range, inclusive on a burst note,
+  where it is the last new visitor's arrival, and unset on a point and on an ongoing note;
+- `ongoing`, set on a person's range that hasn't ended, which the dashboard draws to now;
 - `text`;
 - `origin` (enum `Origin`: `ORIGIN_UNSPECIFIED`, `ORIGIN_PERSON`, `ORIGIN_BURST`);
 - the author's display name (output only). An author who never set one, as a magic-link sign-up
@@ -207,12 +216,19 @@ release updates pug's copy first, so pug never refuses an emoji the dashboard of
 Validation stays in protovalidate:
 - the text's length;
 - `start_time` required;
-- `end_time` after `start_time` when both are set;
+- a `List` window whose `end_time` is after its `start_time`;
+- an `end_time` 1 minute to 400 days after `start_time`, and no `end_time` on an ongoing note,
+  as message rules on both requests. On `Update` the length rule applies only when the request
+  has a `start_time`: a mask may leave it out, and the stored start then decides, in the
+  database's check;
 - `origin`, `burst` and the author output only;
 - an `emoji` of at most 64 bytes, a defined `category`, and a `uri` that is an https link of at
   most 2048 characters;
 - an `update_mask` naming only the fields above, or `*`, with message rules requiring `text` and
   `start_time` unless the mask leaves them out.
+
+The database's own checks repeat the range rules (Data, above), since an `Update` that replaces
+one field is judged with the ones it keeps.
 
 ### Authorization
 

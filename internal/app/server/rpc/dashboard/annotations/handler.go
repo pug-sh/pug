@@ -69,19 +69,28 @@ func (s *Server) Update(ctx context.Context, req *connect.Request[annotationsv1.
 type noteRequest interface {
 	GetText() string
 	GetStartTime() *timestamppb.Timestamp
+	HasEndTime() bool
+	GetEndTime() *timestamppb.Timestamp
+	GetOngoing() bool
 	GetEmoji() string
 	GetCategory() annotationsv1.Category
 	GetUri() string
 }
 
 func personNote(r noteRequest) coreannotations.PersonNote {
-	return coreannotations.PersonNote{
+	n := coreannotations.PersonNote{
 		Text:     r.GetText(),
 		Start:    r.GetStartTime().AsTime(),
+		Ongoing:  r.GetOngoing(),
 		Emoji:    r.GetEmoji(),
 		Category: r.GetCategory(),
 		URI:      r.GetUri(),
 	}
+	// An unset end_time would read as 1970, not as no end.
+	if r.HasEndTime() {
+		n.End = r.GetEndTime().AsTime()
+	}
+	return n
 }
 
 // replaced names the fields an Update replaces, as AIP-134 has it: with no
@@ -89,17 +98,24 @@ func personNote(r noteRequest) coreannotations.PersonNote {
 // all of them for "*". Validation has refused any other path.
 func replaced(r *annotationsv1.UpdateRequest) coreannotations.Fields {
 	if !r.HasUpdateMask() {
-		return coreannotations.Fields{Text: r.HasText(), Start: r.HasStartTime(), Emoji: r.HasEmoji(), Category: r.HasCategory(), URI: r.HasUri()}
+		return coreannotations.Fields{
+			Text: r.HasText(), Start: r.HasStartTime(), End: r.HasEndTime(), Ongoing: r.HasOngoing(),
+			Emoji: r.HasEmoji(), Category: r.HasCategory(), URI: r.HasUri(),
+		}
 	}
 	var f coreannotations.Fields
 	for _, path := range r.GetUpdateMask().GetPaths() {
 		switch path {
 		case "*":
-			return coreannotations.Fields{Text: true, Start: true, Emoji: true, Category: true, URI: true}
+			return coreannotations.Fields{Text: true, Start: true, End: true, Ongoing: true, Emoji: true, Category: true, URI: true}
 		case "text":
 			f.Text = true
 		case "start_time":
 			f.Start = true
+		case "end_time":
+			f.End = true
+		case "ongoing":
+			f.Ongoing = true
 		case "emoji":
 			f.Emoji = true
 		case "category":
@@ -130,6 +146,9 @@ func annotationError(ctx context.Context, err error) error {
 		return apperr.FailedPrecondition(apperr.ReasonAnnotationNotEditable, "a burst note can be dismissed but not edited")
 	case errors.Is(err, coreannotations.ErrUnsupportedEmoji):
 		return apperr.Invalid(apperr.ReasonAnnotationEmojiUnsupported, "the emoji isn't one the dashboard can draw")
+	case errors.Is(err, coreannotations.ErrInvalidRange):
+		return apperr.Invalid(apperr.ReasonAnnotationRangeInvalid,
+			"the note's range is invalid: its end must be 1 minute to 400 days after its start, and an ongoing note has no end")
 	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
 		return rpc.ConnectCtxErr(err)
 	default:

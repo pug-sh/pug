@@ -12,14 +12,16 @@ import (
 )
 
 const createAnnotation = `-- name: CreateAnnotation :exec
-insert into annotations (id, project_id, start_time, text, origin, author_id, emoji, category, uri)
-values ($1, $2, $3, $4, 'ORIGIN_PERSON', $5::char(20), $6, $7, $8)
+insert into annotations (id, project_id, start_time, end_time, ongoing, text, origin, author_id, emoji, category, uri)
+values ($1, $2, $3, $4, $5, $6, 'ORIGIN_PERSON', $7::char(20), $8, $9, $10)
 `
 
 type CreateAnnotationParams struct {
 	ID        string
 	ProjectID string
 	StartTime pgtype.Timestamptz
+	EndTime   pgtype.Timestamptz
+	Ongoing   bool
 	Text      string
 	AuthorID  string
 	Emoji     string
@@ -32,6 +34,8 @@ func (q *Queries) CreateAnnotation(ctx context.Context, arg CreateAnnotationPara
 		arg.ID,
 		arg.ProjectID,
 		arg.StartTime,
+		arg.EndTime,
+		arg.Ongoing,
 		arg.Text,
 		arg.AuthorID,
 		arg.Emoji,
@@ -148,8 +152,10 @@ set text = case when $1::boolean then $2::text else text end,
   start_time = case when $3::boolean then $4::timestamptz else start_time end,
   emoji = case when $5::boolean then $6::text else emoji end,
   category = case when $7::boolean then $8::text else category end,
-  uri = case when $9::boolean then $10::text else uri end
-where project_id = $11 and id = $12 and origin = 'ORIGIN_PERSON'
+  uri = case when $9::boolean then $10::text else uri end,
+  end_time = case when $11::boolean then $12::timestamptz else end_time end,
+  ongoing = case when $13::boolean then $14::boolean else ongoing end
+where project_id = $15 and id = $16 and origin = 'ORIGIN_PERSON'
 `
 
 type UpdatePersonAnnotationParams struct {
@@ -163,6 +169,10 @@ type UpdatePersonAnnotationParams struct {
 	Category     string
 	SetUri       bool
 	Uri          string
+	SetEndTime   bool
+	EndTime      pgtype.Timestamptz
+	SetOngoing   bool
+	Ongoing      bool
 	ProjectID    string
 	ID           string
 }
@@ -180,6 +190,10 @@ func (q *Queries) UpdatePersonAnnotation(ctx context.Context, arg UpdatePersonAn
 		arg.Category,
 		arg.SetUri,
 		arg.Uri,
+		arg.SetEndTime,
+		arg.EndTime,
+		arg.SetOngoing,
+		arg.Ongoing,
 		arg.ProjectID,
 		arg.ID,
 	)

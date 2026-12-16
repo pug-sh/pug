@@ -523,3 +523,211 @@ func TestUpdateWithNoFields(t *testing.T) {
 		t.Errorf("Update with no fields of a burst note = %v, want ErrNotEditable", err)
 	}
 }
+
+// extent is a note's start, end ("" for none) and ongoing flag, in a form tests
+// compare with ==.
+type extent struct {
+	start, end string
+	ongoing    bool
+}
+
+func stamp(t time.Time) string { return t.Format(time.RFC3339Nano) }
+
+func extentOf(a *annotationsv1.Annotation) extent {
+	e := extent{start: stamp(a.GetStartTime().AsTime()), ongoing: a.GetOngoing()}
+	if a.HasEndTime() {
+		e.end = stamp(a.GetEndTime().AsTime())
+	}
+	return e
+}
+
+// find lists [start, end) in the project and returns the note with id.
+func (f *fixture) find(t *testing.T, id string, start, end time.Time) *annotationsv1.Annotation {
+	t.Helper()
+	notes, _, err := f.svc.List(t.Context(), f.project, start, end, 500, "")
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	for _, n := range notes {
+		if n.GetId() == id {
+			return n
+		}
+	}
+	t.Fatalf("List [%s, %s) = %v, want %s among them", stamp(start), stamp(end), ids(notes), id)
+	return nil
+}
+
+// ranged creates Ada's note "Campaign week", from t0 for a week, and returns its id.
+func (f *fixture) ranged(t *testing.T, t0 time.Time) string {
+	t.Helper()
+	a, err := f.svc.Create(t.Context(), f.project, f.author, PersonNote{Text: "Campaign week", Start: t0, End: t0.Add(7 * 24 * time.Hour)})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	return a.GetId()
+}
+
+func TestRangesRoundTrip(t *testing.T) {
+	f := newFixture(t)
+	t0 := time.Date(2026, 5, 12, 9, 0, 0, 0, time.UTC)
+	week := 7 * 24 * time.Hour
+	for _, c := range []struct {
+		name string
+		note PersonNote
+		want extent
+	}{
+		{"a range", PersonNote{Text: "Campaign week", Start: t0, End: t0.Add(week)}, extent{stamp(t0), stamp(t0.Add(week)), false}},
+		{"an ongoing note", PersonNote{Text: "Outage", Start: t0, Ongoing: true}, extent{stamp(t0), "", true}},
+	} {
+		created, err := f.svc.Create(t.Context(), f.project, f.author, c.note)
+		if err != nil {
+			t.Fatalf("%s: Create: %v", c.name, err)
+		}
+		// A window after the start: List finds a note that began before it.
+		listed := f.find(t, created.GetId(), t0.Add(time.Hour), t0.Add(2*time.Hour))
+		for name, a := range map[string]*annotationsv1.Annotation{"Create": created, "List": listed} {
+			if got := extentOf(a); got != c.want {
+				t.Errorf("%s, %s: extent = %+v, want %+v", c.name, name, got, c.want)
+			}
+		}
+	}
+}
+
+// TestUpdateEndsAnOngoingNote ends an ongoing note as the dashboard does:
+// end_time and ongoing = false in one Update.
+func TestUpdateEndsAnOngoingNote(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	t0 := time.Date(2026, 5, 12, 9, 0, 0, 0, time.UTC)
+	created, err := f.svc.Create(ctx, f.project, f.author, PersonNote{Text: "Outage", Start: t0, Ongoing: true})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	end := t0.Add(3 * time.Hour)
+	updated, err := f.svc.Update(ctx, f.project, created.GetId(), PersonNote{End: end}, Fields{End: true, Ongoing: true})
+	if err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+	want := extent{stamp(t0), stamp(end), false}
+	for name, a := range map[string]*annotationsv1.Annotation{"Update": updated, "List": f.find(t, created.GetId(), t0, end)} {
+		if got := extentOf(a); got != want {
+			t.Errorf("%s: extent = %+v, want %+v", name, got, want)
+		}
+	}
+}
+
+func TestUpdateTurnsARangeIntoAPoint(t *testing.T) {
+	f := newFixture(t)
+	t0 := time.Date(2026, 5, 12, 9, 0, 0, 0, time.UTC)
+	id := f.ranged(t, t0)
+	updated, err := f.svc.Update(t.Context(), f.project, id, PersonNote{}, Fields{End: true})
+	if err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+	want := extent{stamp(t0), "", false}
+	for name, a := range map[string]*annotationsv1.Annotation{"Update": updated, "List": f.find(t, id, t0, t0.Add(time.Hour))} {
+		if got := extentOf(a); got != want {
+			t.Errorf("%s: extent = %+v, want %+v", name, got, want)
+		}
+	}
+}
+
+// TestUpdateTextKeepsTheRange is a client built before ranges: it sends text
+// and start time only, and the note keeps its end or stays ongoing.
+func TestUpdateTextKeepsTheRange(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	t0 := time.Date(2026, 5, 12, 9, 0, 0, 0, time.UTC)
+	later := t0.Add(time.Hour)
+	ranged := f.ranged(t, t0)
+	if a, err := f.edit(ctx, f.project, ranged, "Campaign", later); err != nil {
+		t.Errorf("Update of the range: %v", err)
+	} else if got, want := extentOf(a), (extent{stamp(later), stamp(t0.Add(7 * 24 * time.Hour)), false}); got != want {
+		t.Errorf("range after Update: extent = %+v, want %+v", got, want)
+	}
+	ongoing, err := f.svc.Create(ctx, f.project, f.author, PersonNote{Text: "Outage", Start: t0, Ongoing: true})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	if a, err := f.edit(ctx, f.project, ongoing.GetId(), "Outage, day 2", t0); err != nil {
+		t.Errorf("Update of the ongoing note: %v", err)
+	} else if got, want := extentOf(a), (extent{stamp(t0), "", true}); got != want {
+		t.Errorf("ongoing note after Update: extent = %+v, want %+v", got, want)
+	}
+}
+
+// TestUpdateClashWithStoredNote changes one field of a range so that, with
+// the fields it keeps, the note is invalid: the database's checks refuse it.
+func TestUpdateClashWithStoredNote(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	t0 := time.Date(2026, 5, 12, 9, 0, 0, 0, time.UTC)
+	id := f.ranged(t, t0)
+	before := f.find(t, id, t0, t0.Add(time.Hour))
+	for _, c := range []struct {
+		name    string
+		note    PersonNote
+		replace Fields
+	}{
+		{"ongoing on a note that keeps its end", PersonNote{Ongoing: true}, Fields{Ongoing: true}},
+		{"a start 401 days before the stored end", PersonNote{Start: t0.Add(7*24*time.Hour - 401*24*time.Hour)}, Fields{Start: true}},
+	} {
+		if _, err := f.svc.Update(ctx, f.project, id, c.note, c.replace); !errors.Is(err, ErrInvalidRange) {
+			t.Errorf("%s: Update = %v, want ErrInvalidRange", c.name, err)
+		}
+		if after := f.find(t, id, t0, t0.Add(time.Hour)); !proto.Equal(after, before) {
+			t.Errorf("%s: note after a refused Update = %v, want it unchanged: %v", c.name, after, before)
+		}
+	}
+}
+
+// TestListSeesRanges lists [10:00, 12:00) over notes at its edges. A person's
+// range ends exclusive and a burst note inclusive, so a range ending at 10:00
+// is left out and a burst ending there is kept.
+func TestListSeesRanges(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	day := time.Date(2026, 5, 12, 0, 0, 0, 0, time.UTC)
+	at := func(h, m int) time.Time { return day.Add(time.Duration(h)*time.Hour + time.Duration(m)*time.Minute) }
+	create := func(text string, n PersonNote) string {
+		t.Helper()
+		n.Text = text
+		a, err := f.svc.Create(ctx, f.project, f.author, n)
+		if err != nil {
+			t.Fatalf("Create %q: %v", text, err)
+		}
+		return a.GetId()
+	}
+	ongoing := create("ongoing for a year", PersonNote{Start: at(10, 0).AddDate(-1, 0, 0), Ongoing: true})
+	straddles := create("09:00 to 10:30", PersonNote{Start: at(9, 0), End: at(10, 30)})
+	burst := f.burst(t, f.project, "09:00 to 10:00", Span{Start: at(9, 0), End: at(10, 0)})
+	create("08:00 to 10:00", PersonNote{Start: at(8, 0), End: at(10, 0)})
+	point := create("at 10:00", PersonNote{Start: at(10, 0)})
+	late := create("11:59 to 12:30", PersonNote{Start: at(11, 59), End: at(12, 30)})
+	create("at 12:00", PersonNote{Start: at(12, 0)})
+
+	// By start, then id. xid ids grow in creation order, so the range at 09:00
+	// comes before the burst at 09:00.
+	want := []string{ongoing, straddles, burst, point, late}
+	var paged []string
+	var sizes []int
+	token := ""
+	for range 5 {
+		page, next, err := f.svc.List(ctx, f.project, at(10, 0), at(12, 0), 2, token)
+		if err != nil {
+			t.Fatalf("List page %d: %v", len(sizes)+1, err)
+		}
+		sizes = append(sizes, len(page))
+		paged = append(paged, ids(page)...)
+		if next == "" {
+			break
+		}
+		token = next
+	}
+	if !slices.Equal(paged, want) {
+		t.Errorf("paged ids = %v, want %v (ongoing, 09:00 to 10:30, the burst, at 10:00, 11:59 to 12:30)", paged, want)
+	}
+	if !slices.Equal(sizes, []int{2, 2, 1}) {
+		t.Errorf("page sizes = %v, want [2 2 1]", sizes)
+	}
+}

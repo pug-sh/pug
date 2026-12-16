@@ -348,4 +348,8 @@ export enum ErrorReason {
   // The emoji isn't one Twemoji 17 draws, so the dashboard can't show it.
   // Connect code is INVALID_ARGUMENT.
   ERROR_REASON_ANNOTATION_EMOJI_UNSUPPORTED = 114;
+  // The note's end isn't 1 minute to 400 days after its start, or an ongoing
+  // note has an end, counting the fields an Update keeps. Connect code is
+  // INVALID_ARGUMENT.
+  ERROR_REASON_ANNOTATION_RANGE_INVALID = 115;
 }
