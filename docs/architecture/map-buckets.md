@@ -494,8 +494,15 @@ whole sitting:
         + (SELECT count(*) FROM project_deletions WHERE status <> 'done');
    ```
 
-3. In ClickHouse, copy the month, rewrite the copy, compare, and drop the
-   database with `SYNC`, which waits until its data is deleted. The
+3. In ClickHouse, copy the month, rewrite the copy, check it, compare, and drop
+   the database with `SYNC`, which waits until its data is deleted.
+   `optimize_throw_if_noop` makes the `OPTIMIZE` fail where it would otherwise
+   skip the rewrite without an error: on a month with no parts, such as a
+   mistyped one, or when a merge already running on the copy holds its parts
+   past the 120 seconds `OPTIMIZE FINAL` waits for one
+   (`lock_acquire_timeout_for_background_operations`). The check returns 1 when
+   the copy has parts and every one is bucketed, and 0 while a rewrite whose
+   client stopped waiting still runs: compare only once it returns 1. The
    comparison returns 1 when every row matches, keys in the order written:
 
    ```sql
@@ -509,7 +516,15 @@ whole sitting:
    ALTER TABLE map_buckets_check.bucketed
        ATTACH PARTITION <YYYYMM> FROM map_buckets_check.plain;
    OPTIMIZE TABLE map_buckets_check.bucketed PARTITION <YYYYMM> FINAL
-       SETTINGS optimize_skip_merged_partitions = 0;
+       SETTINGS optimize_skip_merged_partitions = 0,
+                optimize_throw_if_noop = 1;
+
+   SELECT count() > 0
+          AND countIf(has(substreams, 'custom_properties.buckets_info'))
+              = count()
+   FROM system.parts_columns
+   WHERE database = 'map_buckets_check' AND table = 'bucketed' AND active
+     AND column = 'custom_properties';
 
    SELECT
        (SELECT (count(), sum(sipHash64(toString(tuple(event_id, insert_time,
@@ -542,8 +557,8 @@ passes resume. If the sitting runs past an hour, a server that starts during
 it can log that erasure requests have been pending for over an hour: one made
 since the hold began is waiting, which is expected. Keep the run to one
 sitting. A backup taken while the copy exists keeps it for as long as the
-backup lives. After an interrupted run, run this, then step 4's check, before
-resuming the passes:
+backup lives. After a run that stopped part way, at an error or an
+interruption, run this, then step 4's check, before resuming the passes:
 
 ```sql
 DROP DATABASE IF EXISTS map_buckets_check SYNC;
