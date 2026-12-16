@@ -1,6 +1,7 @@
 package rollup30m
 
 import (
+	"context"
 	"regexp"
 	"strings"
 	"testing"
@@ -8,6 +9,71 @@ import (
 
 	chq "github.com/pug-sh/pug/internal/core/clickhouse"
 )
+
+// TestCleanupContextHasNoDeadline pins that a run cleans up under a context
+// with no deadline, though its own had one and is done: clickhouse-go sends a
+// deadline on as max_execution_time, which a profile can forbid the user to
+// change. The context still ends, by a cancel, unlockTimeout later.
+func TestCleanupContextHasNoDeadline(t *testing.T) {
+	old := unlockTimeout
+	unlockTimeout = 50 * time.Millisecond
+	t.Cleanup(func() { unlockTimeout = old })
+	parent, cancelParent := context.WithTimeout(t.Context(), time.Hour)
+	cancelParent()
+
+	ctx, cancel := cleanupContext(parent)
+	defer cancel()
+	if d, ok := ctx.Deadline(); ok {
+		t.Fatalf("the cleanup context has a deadline, %s", d)
+	}
+	if ctx.Err() != nil {
+		t.Fatal("the cleanup context ended with the run's")
+	}
+	select {
+	case <-ctx.Done():
+	case <-time.After(10 * time.Second):
+		t.Fatal("the cleanup context didn't end after unlockTimeout")
+	}
+}
+
+// TestMonthTime pins the deadline a month runs under, given the time asked
+// for and what the ClickHouse user's profile lets it send: clickhouse-go sends
+// a deadline plus 5 seconds as max_execution_time, so a month's deadline stays
+// 6 seconds under a cap.
+func TestMonthTime(t *testing.T) {
+	capped := func(d time.Duration) profile { return profile{capped: true, timeCap: d} }
+	for _, c := range []struct {
+		name  string
+		asked time.Duration
+		p     profile
+		want  time.Duration
+		err   string
+	}{
+		{"no cap, the default", 0, profile{}, DefaultMaxExecutionTime, ""},
+		{"no cap, asked", 90 * time.Minute, profile{}, 90 * time.Minute, ""},
+		{"a cap over the default", 0, capped(2 * time.Hour), DefaultMaxExecutionTime, ""},
+		{"a cap under the default", 0, capped(600500 * time.Millisecond), 594500 * time.Millisecond, ""},
+		{"asked under the cap", 10 * time.Minute, capped(time.Hour), 10 * time.Minute, ""},
+		{"asked at what the cap allows", 594 * time.Second, capped(600 * time.Second), 594 * time.Second, ""},
+		{"asked over what the cap allows", 595 * time.Second, capped(600 * time.Second), 0, "at most 9m54s"},
+		{"a cap that leaves no time", 0, capped(7 * time.Second), 0, "raise the cap"},
+		{"a cap of 0", 0, capped(0), 0, "raise the cap"},
+		{"fixed, the default", 0, profile{timeFixed: true}, 0, ""},
+		{"fixed, asked", time.Hour, profile{timeFixed: true}, 0, "drop the flag"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			got, err := Numeric.monthTime(t.Context(), c.asked, c.p)
+			switch {
+			case c.err == "" && err != nil:
+				t.Fatalf("monthTime = %v", err)
+			case c.err != "" && (err == nil || !strings.Contains(err.Error(), c.err)):
+				t.Fatalf("monthTime = %s, %v, want a refusal naming %q", got, err, c.err)
+			case got != c.want:
+				t.Errorf("monthTime = %s, want %s", got, c.want)
+			}
+		})
+	}
+}
 
 func TestCeilSecond(t *testing.T) {
 	for _, c := range []struct{ in, want time.Time }{

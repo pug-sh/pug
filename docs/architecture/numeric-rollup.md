@@ -302,6 +302,25 @@ and an unfinished one is started over.
   `pug migrate`, whose runner holds a connection of its own for all its
   migrations, and `rebuild-rollup` open theirs with no such limit (`OpenDB` in
   `internal/deps/clickhouse`).
+- **The user's profile.** clickhouse-go sends a month's deadline on as
+  `max_execution_time`, 5 seconds later, and the ClickHouse user's profile can
+  refuse that. So before it changes anything, a run reads from `system.settings`
+  what the profile lets the user set:
+  - a cap on `max_execution_time` (a `max` constraint): the default hour drops
+    to 6 seconds under the cap, and the run logs it. A `--max-execution-time`
+    over that is refused, naming the cap, and so is a cap of 7 seconds or
+    less, which leaves a month no time;
+  - a `max_execution_time` the user can't change (a `readonly` constraint): a
+    month runs under no deadline of its own, bounded by the profile's
+    `max_execution_time` and by the connection's read timeout, 300 seconds
+    unless the URL sets `read_timeout`, as `?read_timeout=2h` does. A month
+    whose connection breaks then fails, naming `read_timeout`, and the run
+    refuses `--max-execution-time`.
+
+  Each month's INSERT also sets `timeout_overflow_mode` to `throw`. Under
+  `break`, an INSERT that reached its limit would stop reading and insert what
+  it had read, and the month would pass as built. A profile that fixes the
+  setting to `break` is refused.
 
 ## 4. Size
 
@@ -702,6 +721,11 @@ was an erased person's reads that value as its MIN and MAX, where raw reads 0.
     and a build or rebuild whose lock is taken stops before its next change,
     leaving the lock to the run that took it, and a rebuild its copy too,
     logging the drops to run;
+  - a profile that caps `max_execution_time` under the time asked for, or so
+    low no month has time, that doesn't let the user change it, or that fixes
+    `timeout_overflow_mode` to `break` is refused before anything changes, and
+    under a fixed `max_execution_time` a month past the URL's `read_timeout`
+    fails, naming it;
   - the down migration's drop leaves no view, copy or lock behind;
   - a run whose connection breaks, at its lock, a month, the exchange or a read
     of the clock, sends nothing more but the drops of a rebuild's copy and the
@@ -754,6 +778,11 @@ killed outright also leaves its copy, `<t>_next`, and the copy's view writing
 every insert into it. A rerun drops them at its step 2, but one that step 1
 refuses doesn't get that far: drop them by hand, view first, once no build is
 running (section 6).
+
+A month that fails naming `read_timeout` ran on a ClickHouse user whose profile
+doesn't let it change `max_execution_time`, so nothing but the connection's
+read timeout bounds it. Raise it in `CLICKHOUSE_URL`, as `?read_timeout=2h`,
+and run again.
 
 A build that fails on the rename to `<t>_mv`, saying that it may have finished,
 lost its connection there. If `<t>_mv` exists, it did finish. Run a

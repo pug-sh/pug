@@ -44,10 +44,12 @@ var (
 const truncateWay = "rebuild in place with --truncate, with PUG_ROLLUP_30M_ENABLED off on every server"
 
 // ClickHouse's error codes for a table that exists, one that doesn't, a query
-// past its max_memory_usage, and a DROP ... IF EMPTY of a table that holds rows.
+// past its max_execution_time or its max_memory_usage, and a DROP ... IF EMPTY
+// of a table that holds rows.
 const (
 	tableAlreadyExists  = 57
 	unknownTable        = 60
+	timeoutExceeded     = 159
 	memoryLimitExceeded = 241
 	tableNotEmpty       = 705
 )
@@ -67,6 +69,8 @@ var (
 	// checkGrant reports whether the user holds the privilege on the object,
 	// such as "ALTER VIEW MODIFY QUERY ON t_mv".
 	checkGrant = holdsGrant
+	// readProfile reads what the user's profile lets a month's INSERT send.
+	readProfile = userProfile
 )
 
 // holdsGrant runs CHECK GRANT, which needs no privilege of its own.
@@ -285,7 +289,7 @@ func (l *runLock) connect(ctx context.Context) (*sql.Conn, error) {
 // longer names the run, emptied by a restart or taken over, stays: the next run
 // takes an empty one over.
 func (l *runLock) release(ctx context.Context) error {
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), unlockTimeout)
+	ctx, cancel := cleanupContext(ctx)
 	defer cancel()
 	retry := time.NewTicker(time.Second)
 	defer retry.Stop()
@@ -303,6 +307,20 @@ func (l *runLock) release(ctx context.Context) error {
 				l.r.label, l.r.lockTable(), err)
 		case <-retry.C:
 		}
+	}
+}
+
+// cleanupContext returns the context a run cleans up under, which goes on
+// though ctx is done, for unlockTimeout. It ends by a cancel, not a deadline:
+// clickhouse-go sends a context's deadline on as max_execution_time, which a
+// profile can forbid the user to change, and it stops a statement whose
+// context is canceled as surely, closing its connection.
+func cleanupContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	timer := time.AfterFunc(unlockTimeout, cancel)
+	return ctx, func() {
+		timer.Stop()
+		cancel()
 	}
 }
 
@@ -329,8 +347,15 @@ func (r *Rollup) Rebuild(ctx context.Context, db *sql.DB, opts Options) error {
 	if opts.Truncate {
 		return fmt.Errorf("%s: a rebuild swaps a copy in and takes no truncate; Build with Truncate rebuilds in place", r.label)
 	}
+	if err := opts.check(r.label); err != nil {
+		return err
+	}
 	return r.run(ctx, db, "rebuild", func(c *sql.Conn, l *runLock) error {
-		return r.swap(ctx, c, l, opts.settings(c, l))
+		s, err := r.settings(ctx, c, l, opts)
+		if err != nil {
+			return err
+		}
+		return r.swap(ctx, c, l, s)
 	})
 }
 
@@ -418,7 +443,7 @@ func (r *Rollup) swap(ctx context.Context, db querier, l *runLock, s settings) (
 // (dropCopy). It logs what it dropped, or the drops to run once no run is
 // going.
 func (r *Rollup) dropLeftCopy(ctx context.Context, l *runLock, sync bool) {
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), unlockTimeout)
+	ctx, cancel := cleanupContext(ctx)
 	defer cancel()
 	next := r.next()
 	err := l.whileHeld(ctx, func(c *sql.Conn) error { return dropCopy(ctx, c, next, sync) })

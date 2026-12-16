@@ -34,6 +34,23 @@ func TestRebuildRefusesTruncate(t *testing.T) {
 	}
 }
 
+// TestBuildsRefuseANegativeMaxExecutionTime pins that Build and Rebuild refuse
+// a negative MaxExecutionTime before they touch the database: with a nil one,
+// a run that got further would panic. A build with Truncate would otherwise
+// empty the rollup, then stop at its first month.
+func TestBuildsRefuseANegativeMaxExecutionTime(t *testing.T) {
+	for _, r := range []*rollup30m.Rollup{rollup30m.Events, rollup30m.Numeric} {
+		opts := rollup30m.Options{MaxExecutionTime: -time.Second}
+		if err := r.Rebuild(t.Context(), nil, opts); err == nil || !strings.Contains(err.Error(), "negative") {
+			t.Errorf("%s: Rebuild = %v, want a refusal of the negative time", r.Table(), err)
+		}
+		opts.Truncate = true
+		if err := r.Build(t.Context(), nil, opts); err == nil || !strings.Contains(err.Error(), "negative") {
+			t.Errorf("%s: Build with Truncate = %v, want a refusal of the negative time", r.Table(), err)
+		}
+	}
+}
+
 // perKeyReads are each rollup's keys and the aggregates that read its rows per
 // key, adding up unmerged parts the way insights does.
 var perKeyReads = map[*rollup30m.Rollup]struct{ keys, aggs string }{

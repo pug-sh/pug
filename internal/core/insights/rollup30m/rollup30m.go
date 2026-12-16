@@ -14,10 +14,12 @@ package rollup30m
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -267,7 +269,7 @@ type Options struct {
 	// MaxMemoryUsage caps each month's INSERT; 0 means DefaultMaxMemory.
 	MaxMemoryUsage uint64
 	// MaxExecutionTime bounds each month's INSERT; 0 means
-	// DefaultMaxExecutionTime.
+	// DefaultMaxExecutionTime. Build and Rebuild refuse a negative one.
 	MaxExecutionTime time.Duration
 	// Lead and Settle default to 30 seconds and 2 minutes; tests shorten them.
 	Lead, Settle time.Duration
@@ -298,8 +300,15 @@ type Options struct {
 // before its next change once its own no longer names it (runLock). It stops
 // too where its connection breaks (querier).
 func (r *Rollup) Build(ctx context.Context, db *sql.DB, opts Options) error {
+	if err := opts.check(r.label); err != nil {
+		return err
+	}
 	return r.run(ctx, db, "build", func(c *sql.Conn, l *runLock) error {
-		return r.build(ctx, c, opts.Truncate, opts.settings(c, l))
+		s, err := r.settings(ctx, c, l, opts)
+		if err != nil {
+			return err
+		}
+		return r.build(ctx, c, opts.Truncate, s)
 	})
 }
 
@@ -502,10 +511,35 @@ type settings struct {
 	held         func(ctx context.Context) error
 }
 
+// check refuses a negative MaxExecutionTime before a run touches the database:
+// it means nothing, and a build would empty the rollup, then stop at its first
+// month on a deadline already past.
+func (o Options) check(label string) error {
+	if o.MaxExecutionTime < 0 {
+		return fmt.Errorf("%s: a negative max execution time, %s: give a positive duration, or 0 for the default", label, o.MaxExecutionTime)
+	}
+	return nil
+}
+
 // settings returns o's settings for a run holding l, waiting on db's clock
-// unless o.Wait is set.
-func (o Options) settings(db querier, l *runLock) settings {
-	s := settings{lead: o.Lead, settle: o.Settle, maxMemory: o.MaxMemoryUsage, maxTime: o.MaxExecutionTime, wait: o.Wait, held: l.held}
+// unless o.Wait is set. It refuses, before the run changes anything, what the
+// ClickHouse user's profile would refuse a month's INSERT: a time limit over
+// the profile's cap (monthTime), and timeout_overflow_mode = 'throw' where the
+// profile fixes it to another mode.
+func (r *Rollup) settings(ctx context.Context, db querier, l *runLock, o Options) (settings, error) {
+	p, err := readProfile(ctx, db)
+	if err != nil {
+		return settings{}, fmt.Errorf("%s: %w", r.label, err)
+	}
+	if p.overflowFixed && p.overflow != "throw" {
+		return settings{}, fmt.Errorf("%s: the ClickHouse user's profile sets timeout_overflow_mode to %q and doesn't let it change: a month's INSERT that reached its time limit would then insert part of the month and succeed; let the user set timeout_overflow_mode, or set it to 'throw'",
+			r.label, p.overflow)
+	}
+	maxTime, err := r.monthTime(ctx, o.MaxExecutionTime, p)
+	if err != nil {
+		return settings{}, err
+	}
+	s := settings{lead: o.Lead, settle: o.Settle, maxMemory: o.MaxMemoryUsage, maxTime: maxTime, wait: o.Wait, held: l.held}
 	if s.lead == 0 {
 		s.lead = defaultLead
 	}
@@ -515,13 +549,108 @@ func (o Options) settings(db querier, l *runLock) settings {
 	if s.maxMemory == 0 {
 		s.maxMemory = DefaultMaxMemory
 	}
-	if s.maxTime == 0 {
-		s.maxTime = DefaultMaxExecutionTime
-	}
 	if s.wait == nil {
 		s.wait = func(ctx context.Context, until time.Time) error { return waitForClickHouse(ctx, db, until) }
 	}
-	return s
+	return s, nil
+}
+
+// profile is what the ClickHouse user's profile lets a month's INSERT send:
+// clickhouse-go sends its deadline on as max_execution_time (backfillMonth),
+// and the INSERT sets timeout_overflow_mode.
+type profile struct {
+	// capped is set where the profile caps max_execution_time, at timeCap.
+	capped  bool
+	timeCap time.Duration
+	// timeFixed is set where the user can't change max_execution_time.
+	timeFixed bool
+	// overflowFixed is set where the user can't change timeout_overflow_mode,
+	// and overflow is the mode it reads.
+	overflowFixed bool
+	overflow      string
+}
+
+// userProfile reads the user's profile from system.settings, which every user
+// can read. max_execution_time takes fractions of a second, so its cap does.
+func userProfile(ctx context.Context, db querier) (profile, error) {
+	rows, err := db.QueryContext(ctx, "SELECT name, value, max, readonly FROM system.settings WHERE name IN ('max_execution_time', 'timeout_overflow_mode')")
+	if err != nil {
+		return profile{}, fmt.Errorf("read which settings the ClickHouse user can change: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var p profile
+	for rows.Next() {
+		var (
+			name, value string
+			capValue    sql.NullString
+			readonly    uint8
+		)
+		if err := rows.Scan(&name, &value, &capValue, &readonly); err != nil {
+			return profile{}, fmt.Errorf("read which settings the ClickHouse user can change: %w", err)
+		}
+		switch name {
+		case "max_execution_time":
+			p.timeFixed = readonly != 0
+			if capValue.Valid {
+				seconds, err := strconv.ParseFloat(capValue.String, 64)
+				if err != nil {
+					return profile{}, fmt.Errorf("read the profile's cap on max_execution_time, %q: %w", capValue.String, err)
+				}
+				p.capped, p.timeCap = true, time.Duration(seconds*float64(time.Second))
+			}
+		case "timeout_overflow_mode":
+			p.overflowFixed, p.overflow = readonly != 0, value
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return profile{}, fmt.Errorf("read which settings the ClickHouse user can change: %w", err)
+	}
+	return p, nil
+}
+
+// capSlack is how far under a profile's cap on max_execution_time a month's
+// deadline stays: clickhouse-go sends a deadline's whole seconds left plus 5,
+// and the last second covers the rounding.
+const capSlack = 6 * time.Second
+
+// monthTime returns the deadline each month's INSERT runs under, given the time
+// asked for, 0 for the default, or 0 for none. Under a profile that caps
+// max_execution_time, a default the cap wouldn't allow drops under it, and a
+// time asked for over it is refused. Under one that doesn't let the user change
+// max_execution_time, a month runs under no deadline of its own: the profile's
+// max_execution_time and CLICKHOUSE_URL's read_timeout bound it.
+func (r *Rollup) monthTime(ctx context.Context, asked time.Duration, p profile) (time.Duration, error) {
+	if p.timeFixed {
+		if asked != 0 {
+			return 0, fmt.Errorf("%s: the ClickHouse user's profile doesn't let it change max_execution_time, which --max-execution-time sets: drop the flag; a month then runs under the profile's max_execution_time, and CLICKHOUSE_URL's read_timeout, 300 seconds unless set",
+				r.label)
+		}
+		slog.InfoContext(ctx, "the ClickHouse user can't change max_execution_time, so each month of "+r.label+" runs under the profile's max_execution_time and CLICKHOUSE_URL's read_timeout, 300 seconds unless set")
+		return 0, nil
+	}
+	if !p.capped {
+		if asked == 0 {
+			return DefaultMaxExecutionTime, nil
+		}
+		return asked, nil
+	}
+	limit := p.timeCap - capSlack
+	if limit <= time.Second {
+		return 0, fmt.Errorf("%s: the ClickHouse user's profile caps max_execution_time at %s, which leaves a month's INSERT no time: clickhouse-go sends a deadline plus 5 seconds; raise the cap",
+			r.label, p.timeCap)
+	}
+	switch {
+	case asked == 0 && DefaultMaxExecutionTime > limit:
+		slog.InfoContext(ctx, "the ClickHouse user's profile caps max_execution_time, so each month of "+r.label+" runs under a shorter time limit than the default",
+			slog.Duration("cap", p.timeCap), slog.Duration("limit", limit))
+		return limit, nil
+	case asked == 0:
+		return DefaultMaxExecutionTime, nil
+	case asked > limit:
+		return 0, fmt.Errorf("%s: --max-execution-time %s is more than the ClickHouse user's profile allows: it caps max_execution_time at %s, and clickhouse-go sends a deadline plus 5 seconds, so give at most %s",
+			r.label, asked, p.timeCap, limit)
+	}
+	return asked, nil
 }
 
 // fill fills dst from events on a cutover: dst's view takes the rows stamped at
@@ -580,24 +709,36 @@ func (r *Rollup) backfill(ctx context.Context, db querier, dst into, cutover tim
 // clickhouse-go sends it on as max_execution_time, a few seconds later, so
 // ClickHouse stops the INSERT too. The flags its errors name are pug migrate's
 // only way past the month, since it can raise neither bound, and its rerun stops
-// at the same month.
+// at the same month. Where the user's profile doesn't let it change
+// max_execution_time, s.maxTime is 0, and the month runs under no deadline of
+// its own, since the run's context has none: pug migrate and rebuild-rollup
+// give it none.
 func (r *Rollup) backfillMonth(ctx context.Context, db querier, query string, dst into, cutover, from time.Time, s settings) error {
 	month := from.Format("2006-01")
 	start := time.Now()
-	mctx, cancel := context.WithTimeout(ctx, s.maxTime)
-	defer cancel()
+	mctx := ctx
+	if s.maxTime > 0 {
+		var cancel context.CancelFunc
+		mctx, cancel = context.WithTimeout(ctx, s.maxTime)
+		defer cancel()
+	}
 	_, err := db.ExecContext(mctx, query, cutover, from, from.AddDate(0, 1, 0), s.maxMemory)
 	// The connection's deadline is the month's: the driver may answer its own
 	// timeout or a broken connection before the context says it expired.
 	deadline, _ := mctx.Deadline()
 	switch {
 	case err == nil:
-	case ctx.Err() == nil && !time.Now().Before(deadline):
+	case s.maxTime > 0 && ctx.Err() == nil && !time.Now().Before(deadline):
 		return fmt.Errorf("backfill %s: %w: the month's INSERT ran past %s; raise it with pug clickhouse rebuild-rollup --rollup %s --max-execution-time <duration>, adding --truncate to redo a build pug migrate left unfinished",
 			month, context.DeadlineExceeded, s.maxTime, r.flag)
 	case isCode(err, memoryLimitExceeded):
 		return fmt.Errorf("backfill %s: %w: the month needs more than max_memory_usage %d; raise it with pug clickhouse rebuild-rollup --rollup %s --max-memory-usage <bytes>, adding --truncate to redo a build pug migrate left unfinished",
 			month, err, s.maxMemory, r.flag)
+	case s.maxTime == 0 && isCode(err, timeoutExceeded):
+		return fmt.Errorf("backfill %s: %w: the month's INSERT ran past the max_execution_time of the ClickHouse user's profile, which doesn't let the user change it", month, err)
+	case s.maxTime == 0 && ctx.Err() == nil && errors.Is(err, driver.ErrBadConn):
+		return fmt.Errorf("backfill %s: %w: the month's connection broke after %s; if that is CLICKHOUSE_URL's read_timeout, 300 seconds unless set, raise it, as with ?read_timeout=2h: the ClickHouse user can't change max_execution_time, so the month has no deadline of its own to outlast it",
+			month, err, time.Since(start).Round(time.Second))
 	default:
 		return fmt.Errorf("backfill %s: %w", month, err)
 	}
@@ -763,7 +904,7 @@ func (r *Rollup) backfillQuery(dst into) string {
 	return "INSERT INTO " + dst.table + " (" + r.columnList() + ")\n" + r.selectSQL +
 		"\nWHERE insert_time < toDateTime64(?, 3, 'UTC')" +
 		" AND occur_time >= toDateTime64(?, 3, 'UTC') AND occur_time < toDateTime64(?, 3, 'UTC')\n" +
-		"GROUP BY " + r.keys + "\nSETTINGS max_memory_usage = ?"
+		"GROUP BY " + r.keys + "\nSETTINGS max_memory_usage = ?, timeout_overflow_mode = 'throw'"
 }
 
 // backfillMonths lists the UTC months of occur_time among rows stamped before

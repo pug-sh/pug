@@ -49,6 +49,33 @@ func SetGrant(t testing.TB, held bool) {
 	t.Cleanup(func() { checkGrant = old })
 }
 
+// Profile is what a run reads from its ClickHouse user's profile: a cap on
+// max_execution_time, at TimeCap where Capped, whether the user can't change
+// max_execution_time or timeout_overflow_mode, and the mode the latter reads.
+type Profile struct {
+	Capped                   bool
+	TimeCap                  time.Duration
+	TimeFixed, OverflowFixed bool
+	Overflow                 string
+}
+
+// SetProfile makes a run read p as its ClickHouse user's profile, until the
+// test ends.
+func SetProfile(t testing.TB, p Profile) {
+	t.Helper()
+	old := readProfile
+	readProfile = func(context.Context, querier) (profile, error) {
+		return profile{capped: p.Capped, timeCap: p.TimeCap, timeFixed: p.TimeFixed, overflowFixed: p.OverflowFixed, overflow: p.Overflow}, nil
+	}
+	t.Cleanup(func() { readProfile = old })
+}
+
+// ReadProfile reads the profile of db's ClickHouse user as a run does.
+func ReadProfile(ctx context.Context, db querier) (Profile, error) {
+	p, err := userProfile(ctx, db)
+	return Profile{Capped: p.capped, TimeCap: p.timeCap, TimeFixed: p.timeFixed, OverflowFixed: p.overflowFixed, Overflow: p.overflow}, err
+}
+
 // SetUnlockTimeout makes a run try to drop its lock for d, until the test ends.
 func SetUnlockTimeout(t testing.TB, d time.Duration) {
 	t.Helper()

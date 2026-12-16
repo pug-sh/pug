@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/sethvargo/go-envconfig"
 	"github.com/spf13/cobra"
@@ -49,14 +50,21 @@ func newRebuildRollupCmd() *cobra.Command {
 			"empties the lock, and the next run takes an empty lock over. A run killed outright\n" +
 			"leaves its lock, and the next run's refusal says how to drop it. Every run needs\n" +
 			"CLICKHOUSE_URL to reach ClickHouse's native port (clickhouse://), and refuses HTTP,\n" +
-			"where a restart of ClickHouse doesn't stop a run that outlived its lock.",
+			"where a restart of ClickHouse doesn't stop a run that outlived its lock.\n\n" +
+			"Each month's INSERT runs under --max-execution-time. Where the ClickHouse user's\n" +
+			"profile caps max_execution_time, the default hour fits under the cap, and a longer\n" +
+			"time given is refused. Where the profile doesn't let the user change it, a time given\n" +
+			"is refused, and a month runs until the connection's read timeout, 300 seconds unless\n" +
+			"CLICKHOUSE_URL sets read_timeout (as ?read_timeout=2h). A profile that fixes\n" +
+			"timeout_overflow_mode to break is refused, since a month stopped at its limit would\n" +
+			"insert part of its rows.",
 		Args:         cobra.NoArgs,
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			name, _ := cmd.Flags().GetString("rollup")
 			truncate, _ := cmd.Flags().GetBool("truncate")
 			maxMemory, _ := cmd.Flags().GetUint64("max-memory-usage")
-			maxTime, _ := cmd.Flags().GetDuration("max-execution-time")
+			maxTime := maxExecutionTime(cmd)
 			r, swap, err := rebuildTarget(name, truncate)
 			if err != nil {
 				return err
@@ -88,8 +96,19 @@ func newRebuildRollupCmd() *cobra.Command {
 	cmd.Flags().String("rollup", "events", "which rollup to rebuild: events or numeric")
 	cmd.Flags().Bool("truncate", false, "replace a rollup that holds rows or has a view (turn PUG_ROLLUP_30M_ENABLED off first)")
 	cmd.Flags().Uint64("max-memory-usage", rollup30m.DefaultMaxMemory, "max_memory_usage for each month's INSERT, in bytes")
-	cmd.Flags().Duration("max-execution-time", rollup30m.DefaultMaxExecutionTime, "time limit for each month's INSERT, such as 90m")
+	cmd.Flags().Duration("max-execution-time", rollup30m.DefaultMaxExecutionTime, "time limit for each month's INSERT, such as 90m; 0 means the default hour, not unlimited")
 	return cmd
+}
+
+// maxExecutionTime returns --max-execution-time, or 0 where it wasn't given:
+// the default, which a cap on max_execution_time in the ClickHouse user's
+// profile can lower, where a time given over the cap is refused.
+func maxExecutionTime(cmd *cobra.Command) time.Duration {
+	if !cmd.Flags().Changed("max-execution-time") {
+		return 0
+	}
+	d, _ := cmd.Flags().GetDuration("max-execution-time")
+	return d
 }
 
 // rebuildTarget returns the rollup --rollup names, and whether to rebuild it by
