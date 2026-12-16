@@ -330,16 +330,19 @@ describe it:
 - the floor delta at publication and in the catch-up, which keeps retention's
   and purge's deletes.
 
-The old table's drop after the swap runs detached for about 30 seconds, and so
-does the job's marking after an `ErrSwapped` from the event rollup, so the
-CronJob's deadline needs the pass timeout plus a minute.
+Once the pass timeout passes after the event rollup's swap, three steps run
+detached, one after another, each for up to 30 seconds: `Rebuild`'s drop of the
+table it left (`dropLeftCopy`), the release of its lock, and the job's marking.
+So the CronJob's deadline needs the pass timeout plus 90 seconds, and the pod's
+start and stop on top: the pass timeout plus 5 minutes leaves room for both.
 
 ## 9. Deploy
 
 - A daily CronJob, at an hour when retention doesn't run, since `Rebuild` waits
   on the live table's pending deletes before the swap.
 - `concurrencyPolicy: Forbid`. `backoffLimit: 0`, since the next day's run is
-  the retry. `activeDeadlineSeconds` at least the pass timeout plus a minute.
+  the retry. `activeDeadlineSeconds` at least the pass timeout plus 5 minutes:
+  14700 with the default 4 hours (section 8).
 - `CLICKHOUSE_URL` as `rebuild-rollup`'s help describes it: the native port,
   and a `read_timeout` past a month's INSERT where the ClickHouse profile
   doesn't let the user set `max_execution_time`.
