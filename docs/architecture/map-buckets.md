@@ -282,20 +282,26 @@ An operator's rebuild of the numeric rollup does read them: `pug clickhouse
 rebuild-rollup --rollup numeric` reads the whole `custom_properties` of every
 stored event. Migration 022 builds that table before 023 sets the buckets, so
 only a later rebuild meets bucketed parts. It writes the same rows from them, in
-about 1.7x the time and with 2 to 2.5x the memory. One month's insert, from one
-part, on 4 CPUs:
+1.5 to 1.6x the time and with 2 to 2.5x the memory. One month's insert, with the
+settings a rebuild sends it, from one part, on 4 CPUs:
 
 | A month of | Plain | Buckets |
 |---|---|---|
-| 5.9M events of about 10 keys, 10 buckets | 1.8 s, 6.7 CPU-s | 2.9 s, 10.9 CPU-s |
-| Its peak memory with 16, 32 and 64 threads | 226 MiB, 419 MiB, 816 MiB | 440 MiB, 857 MiB, 1.59 GiB |
-| 2M events of about 40 keys, 32 buckets | 3.9 s, 13.3 CPU-s | 6.1 s, 21.8 CPU-s |
-| Its peak memory with 16, 32 and 64 threads | 480 MiB, 868 MiB, 1.15 GiB | 1.14 GiB, 2.12 GiB, 2.80 GiB |
+| 5.9M events of about 10 keys, 10 buckets | 1.7 s, 6.3 CPU-s | 2.7 s, 9.7 CPU-s |
+| Its peak memory with 16, 32 and 64 threads | 230 MiB, 423 MiB, 821 MiB | 448 MiB, 844 MiB, 1.62 GiB |
+| 2M events of about 40 keys, 32 buckets | 3.5 s, 12.7 CPU-s | 5.5 s, 20.7 CPU-s |
+| Its peak memory with 16, 32 and 64 threads | 477 MiB, 869 MiB, 1.15 GiB | 1.14 GiB, 2.12 GiB, 2.80 GiB |
 
-A map gets at most 32 buckets. The second month uses them all, and stays under
-the 4 GiB that a month's insert may use by default (`--max-memory-usage`). The
-memory was measured with `max_threads_min_free_memory_per_thread` off, so that
-every thread ran; by default ClickHouse starts fewer when memory is short.
+A map gets at most 32 buckets. The second month uses them all, and at 32 and 64
+threads its insert passed half its memory cap, 2 GiB under the default
+`--max-memory-usage` of 4 GiB, where a month's GROUP BY spills to disk. It still
+finished under the cap, with the same rows, but the spill didn't lower its peak:
+a spill frees only the GROUP BY's memory, and it is the bucketed read that takes
+the peak to more than twice the plain month's. The spill made it slower: at 64
+threads it took about 26 s, where without one it took about 9 s. A larger
+`--max-memory-usage` raises the point where it spills. The memory was measured
+with `max_threads_min_free_memory_per_thread` off, so that every thread ran; by
+default ClickHouse starts fewer when memory is short.
 
 Merges and deletes, with each one's peak memory:
 

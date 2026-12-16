@@ -944,7 +944,7 @@ rebuild with `--truncate`, which would empty the rollup and start over.
 
 Migration 022 builds the table from plain parts, since 023, which turns on
 bucketed maps, runs after it. A later rebuild reads whole maps from bucketed
-parts, in about 1.7x the time and with 2 to 2.5x the memory of plain ones
+parts, in 1.5 to 1.6x the time and with 2 to 2.5x the memory of plain ones
 ([map-buckets.md](map-buckets.md)). The view itself reads each insert's block in
 memory, so the storage format doesn't change its cost.
 
