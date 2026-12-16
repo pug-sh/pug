@@ -503,9 +503,13 @@ up, to a server at or above it.
 
 Optional. It rewrites a copy of one month and compares it with the original,
 without touching `events`. `ATTACH PARTITION ... FROM` copies by hard links, so
-only the rewritten part takes disk, about the month's size. Run the `OPTIMIZE`
-with the `receive_timeout` of step 3 above. Its `SETTINGS` clause matters here
-too: a skipped rewrite would compare two plain copies and return 1.
+only the rewritten part takes disk, about the month's size. Pick a month whose
+parts are all plain, with `bucketed` at 0 in step 2's list above: the copy
+keeps the parts as they are and the reset rewrites none, so a month that merges
+have already bucketed, even in part, would compare buckets with buckets. Run
+the `OPTIMIZE` with the `receive_timeout` of step 3 above. Its `SETTINGS`
+clause matters here too: a skipped rewrite would compare two plain copies and
+return 1.
 
 The copy holds the month's events where erasure, project deletion and
 retention don't reach. A request that completed while it existed would leave
@@ -545,10 +549,13 @@ taken while the copy exists keeps it for as long as the backup lives.
    skip the rewrite without an error: on a month with no parts, such as a
    mistyped one, or when a merge already running on the copy holds its parts
    past the 120 seconds `OPTIMIZE FINAL` waits for one
-   (`lock_acquire_timeout_for_background_operations`). The check returns 1 when
-   the copy has parts and every one is bucketed, and 0 while a rewrite whose
-   client stopped waiting still runs: compare only once it returns 1. The
-   comparison returns 1 when every row matches, keys in the order written:
+   (`lock_acquire_timeout_for_background_operations`). The first check returns
+   1 when the copy has parts and none is bucketed. At 0 the month holds buckets
+   already: drop the copy as after a run that stopped part way, below, and pick
+   another month. The second returns 1 when the rewritten copy has parts and
+   every one is bucketed, and 0 while a rewrite whose client stopped waiting
+   still runs: compare only once it returns 1. The comparison returns 1 when
+   every row matches, keys in the order written:
 
    ```sql
    CREATE DATABASE map_buckets_check;
@@ -558,6 +565,13 @@ taken while the copy exists keeps it for as long as the backup lives.
        map_buckets_coefficient, map_buckets_min_avg_size;
    CREATE TABLE map_buckets_check.bucketed AS events;
    ALTER TABLE map_buckets_check.plain ATTACH PARTITION <YYYYMM> FROM events;
+
+   SELECT count() > 0
+          AND countIf(has(substreams, 'custom_properties.buckets_info')) = 0
+   FROM system.parts_columns
+   WHERE database = 'map_buckets_check' AND table = 'plain' AND active
+     AND column = 'custom_properties';
+
    ALTER TABLE map_buckets_check.bucketed
        ATTACH PARTITION <YYYYMM> FROM map_buckets_check.plain;
    OPTIMIZE TABLE map_buckets_check.bucketed PARTITION <YYYYMM> FINAL
