@@ -73,6 +73,12 @@ Every table leads its sort key with `project_id`.
 | `property_keys_profile_current` | profile property keys | none. It rebuilds itself from `profiles` every 5 minutes. The job only checks it is empty. |
 | `dashboard_event_rollup_30m_next`, `dashboard_numeric_rollup_30m_next` | a rollup's copy, which exists only while `pug clickhouse rebuild-rollup` runs, or after one was killed | none. A rebuild swaps its copy in, where the delete on the rollup covers its rows. The job waits while a copy holds the project's rows, and reads a missing one as empty. |
 
+A table added here isn't in the previous release's job, which can finish a
+deletion with the project's rows still in that table, during the deploy or
+after a rollback. The new release's watch counts the table, and reopens such a
+deletion if it finished in the last 30 days. An older one needs `pug projects
+delete`, which reopens it.
+
 ### Redis
 
 | Key | Holds | Gone |

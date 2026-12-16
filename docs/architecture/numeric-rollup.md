@@ -766,6 +766,17 @@ change for readers until it lands. A wrong read is rolled back with the release:
 the release before doesn't read the table, and its inserts feed the view like
 any others.
 
+Purge and retention name the table from this release on, and the release before
+doesn't. While that release runs them, during the deploy or after a rollback,
+purge can finish a project deletion with the project's rows still in this table,
+and retention leaves the rows here that it deletes from `events`. This
+release's jobs catch both on their first pass: purge counts this table too for
+every deletion done in the last 30 days, and reopens one whose rows remain, and
+retention counts every table on every pass. After a rollback longer than 30
+days, once this release is back, run `pug projects delete <project-id> --actor
+<who>` for each `project_deletions` row whose `done_at` falls between the
+rollback and the return, which reopens it.
+
 Before a rebuild on a ClickHouse user with fewer than all grants on the
 database, grant it `ALTER VIEW MODIFY QUERY` (section 6).
 
