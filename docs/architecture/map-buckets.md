@@ -542,23 +542,14 @@ taken while the copy exists keeps it for as long as the backup lives.
    keeps the rows that a delete still running on `events` goes on to remove
    (checked on 26.8), and the Postgres query doesn't see retention's deletes.
 
-3. In ClickHouse, copy the month, rewrite the copy, check it, compare, and drop
-   the database with `SYNC`, which waits until its data is deleted. The drop
+3. In ClickHouse, copy the month and check the copy. Every drop of the copy
    sends `max_table_size_to_drop = 0`, since ClickHouse refuses to drop a table
    past that setting, 50 GB unless the server sets it, and each of the copy's
    tables is about the month's size: run the sitting as a user whose profile
-   allows that value.
-   `optimize_throw_if_noop` makes the `OPTIMIZE` fail where it would otherwise
-   skip the rewrite without an error: on a month with no parts, such as a
-   mistyped one, or when a merge already running on the copy holds its parts
-   past the 120 seconds `OPTIMIZE FINAL` waits for one
-   (`lock_acquire_timeout_for_background_operations`). The first check returns
-   1 when the copy has parts and none is bucketed. At 0 the month holds buckets
-   already: drop the copy as after a run that stopped part way, below, and pick
-   another month. The second returns 1 when the rewritten copy has parts and
-   every one is bucketed, and 0 while a rewrite whose client stopped waiting
-   still runs: compare only once it returns 1. The comparison returns 1 when
-   every row matches, keys in the order written:
+   allows that value. The check returns 1 when the copy has parts and none is
+   bucketed. Go on to step 4 only at 1: at 0 the month holds buckets already,
+   such as from a merge since it was listed, so drop the copy as after a run
+   that stopped part way, below, and start this step again with another month.
 
    ```sql
    CREATE DATABASE map_buckets_check;
@@ -574,7 +565,20 @@ taken while the copy exists keeps it for as long as the backup lives.
    FROM system.parts_columns
    WHERE database = 'map_buckets_check' AND table = 'plain' AND active
      AND column = 'custom_properties';
+   ```
 
+4. Rewrite the copy, check it, compare, and drop the database with `SYNC`,
+   which waits until its data is deleted. `optimize_throw_if_noop` makes the
+   `OPTIMIZE` fail where it would otherwise skip the rewrite without an error:
+   on a month with no parts, such as a mistyped one, or when a merge already
+   running on the copy holds its parts past the 120 seconds `OPTIMIZE FINAL`
+   waits for one (`lock_acquire_timeout_for_background_operations`). The check
+   returns 1 when the rewritten copy has parts and every one is bucketed, and 0
+   while a rewrite whose client stopped waiting still runs: compare only once
+   it returns 1. The comparison returns 1 when every row matches, keys in the
+   order written:
+
+   ```sql
    ALTER TABLE map_buckets_check.bucketed
        ATTACH PARTITION <YYYYMM> FROM map_buckets_check.plain;
    OPTIMIZE TABLE map_buckets_check.bucketed PARTITION <YYYYMM> FINAL
@@ -599,7 +603,7 @@ taken while the copy exists keeps it for as long as the backup lives.
    DROP DATABASE map_buckets_check SYNC SETTINGS max_table_size_to_drop = 0;
    ```
 
-4. Check that the copy is gone, which returns 0. A drop without `SYNC` takes
+5. Check that the copy is gone, which returns 0. A drop without `SYNC` takes
    the database out of `system.databases` at once, but leaves its tables in
    `system.dropped_tables`, their data on disk, until ClickHouse deletes them
    8 minutes later by default (`database_atomic_delay_before_drop_table_sec`).
@@ -612,16 +616,16 @@ taken while the copy exists keeps it for as long as the backup lives.
            WHERE database = 'map_buckets_check');
    ```
 
-5. Resume the three CronJobs and the backups.
+6. Resume the three CronJobs and the backups.
 
 The hold delays requests and deletions made during the sitting, retention's
-deletes and any backup due, until step 5. If the sitting runs past an hour, a
+deletes and any backup due, until step 6. If the sitting runs past an hour, a
 server that starts during it can log that erasure requests have been pending
 for over an hour: one made since the hold began is waiting, which is expected.
 Keep the run to one sitting. A backup that ran despite the hold keeps the copy,
 and a restore from it brings the copy back. After a run that stopped part way,
 at an error or an interruption, or after such a restore, run this, then step
-4's check, before the passes run again:
+5's check, before the passes run again:
 
 ```sql
 DROP DATABASE IF EXISTS map_buckets_check SYNC
