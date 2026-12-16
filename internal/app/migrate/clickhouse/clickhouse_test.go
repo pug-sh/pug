@@ -180,7 +180,7 @@ func TestIntegration_UpgradesADatabaseTheGlobalAPIMigrated(t *testing.T) {
 		t.Fatalf("Up: %v", err)
 	}
 	after := versions(ctx, t, db)
-	checkVersions(t, after, 22)
+	checkVersions(t, after, 23)
 	if n := len(before); len(after) < n || !slices.Equal(after[:n], before) {
 		t.Errorf("the rows through %d changed:\nbefore %v\n after %v", legacyVersion, before, after)
 	}

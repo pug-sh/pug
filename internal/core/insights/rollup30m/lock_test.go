@@ -79,7 +79,7 @@ func TestIntegration_EmptiedLockIsTakenOver(t *testing.T) {
 			seedMonths(ctx, t, ch.Conn)
 
 			emptyLock(ctx, t, db, r, serverID(ctx, t, db))
-			if err := r.Build(ctx, db, rollup30m.Options{Truncate: true, Wait: noWait.Wait}); err != nil {
+			if err := r.Build(ctx, db, rollup30m.Options{Wait: noWait.Wait}); err != nil {
 				t.Fatalf("Build over an emptied lock: %v", err)
 			}
 			matchesFreshBuild(ctx, t, db, r)
@@ -115,8 +115,7 @@ func TestIntegration_ALockIsRenamedIntoPlace(t *testing.T) {
 			seedMonths(bg, t, ch.Conn)
 			ctx := clickhouse.Context(bg, clickhouse.WithSettings(clickhouse.Settings{"create_if_not_exists": 1}))
 			lock := r.Table() + "_build_lock"
-			truncate := rollup30m.Options{Truncate: true, Wait: noWait.Wait}
-			if err := r.Build(bg, db, truncate); err != nil {
+			if err := r.Build(bg, db, noWait); err != nil {
 				t.Fatalf("Build: %v", err)
 			}
 			// heldByOther fails unless the lock still names the other run, then drops it.
@@ -139,7 +138,7 @@ func TestIntegration_ALockIsRenamedIntoPlace(t *testing.T) {
 				}{
 					{"drop", func() error { return r.Drop(ctx, db) }},
 					{"rebuild", func() error { return r.Rebuild(ctx, db, noWait) }},
-					{"build", func() error { return r.Build(ctx, db, truncate) }},
+					{"build", func() error { return r.Build(ctx, db, noWait) }},
 				} {
 					if err := run.run(); !errors.Is(err, rollup30m.ErrBuildRunning) {
 						t.Errorf("%s = %v, want ErrBuildRunning", run.name, err)
@@ -157,7 +156,7 @@ func TestIntegration_ALockIsRenamedIntoPlace(t *testing.T) {
 
 			t.Run("emptied", func(t *testing.T) {
 				emptyLock(bg, t, db, r, serverID(bg, t, db))
-				if err := r.Build(ctx, db, truncate); err != nil {
+				if err := r.Build(ctx, db, noWait); err != nil {
 					t.Fatalf("Build over an emptied lock: %v", err)
 				}
 				matchesFreshBuild(bg, t, db, r)
@@ -183,7 +182,7 @@ func TestIntegration_ALockIsRenamedIntoPlace(t *testing.T) {
 					}
 					return true, nil
 				}, ch)
-				err := r.Build(ctx, db, truncate)
+				err := r.Build(ctx, db, noWait)
 				if !errors.Is(err, rollup30m.ErrBuildRunning) || !strings.Contains(err.Error(), "DROP TABLE "+lock) {
 					t.Errorf("Build = %v, want ErrBuildRunning naming DROP TABLE %s", err, lock)
 				}
@@ -220,7 +219,7 @@ func TestIntegration_ALockIsRenamedIntoPlace(t *testing.T) {
 				if _, err := db.ExecContext(bg, "CREATE TABLE "+stray+" ENGINE = Memory AS SELECT now() AS started, '0123456789abcdef' AS run"); err != nil {
 					t.Fatalf("leave a staged lock: %v", err)
 				}
-				if err := r.Build(ctx, db, truncate); err != nil {
+				if err := r.Build(ctx, db, rollup30m.Options{Wait: noWait.Wait}); err != nil {
 					t.Fatalf("Build beside a staged lock a killed run left: %v", err)
 				}
 				matchesFreshBuild(bg, t, db, r)
@@ -258,7 +257,7 @@ func TestIntegration_AnotherServersLockStays(t *testing.T) {
 				run  func() error
 			}{
 				{"rebuild", func() error { return r.Rebuild(ctx, db, noWait) }},
-				{"build", func() error { return r.Build(ctx, db, rollup30m.Options{Truncate: true, Wait: noWait.Wait}) }},
+				{"build", func() error { return r.Build(ctx, db, rollup30m.Options{Wait: noWait.Wait}) }},
 				{"drop", func() error { return r.Drop(ctx, db) }},
 			} {
 				err := run.run()
@@ -308,7 +307,7 @@ func TestIntegration_ARunThatLosesItsLockStops(t *testing.T) {
 			}
 
 			t.Run("build", func(t *testing.T) {
-				err := r.Build(ctx, db, rollup30m.Options{Truncate: true, Wait: func(context.Context, time.Time) error {
+				err := r.Build(ctx, db, rollup30m.Options{Wait: func(context.Context, time.Time) error {
 					return takeLock(ctx, db, r, "other")
 				}})
 				if !errors.Is(err, rollup30m.ErrLockLost) {
@@ -322,7 +321,7 @@ func TestIntegration_ARunThatLosesItsLockStops(t *testing.T) {
 			})
 
 			t.Run("rebuild", func(t *testing.T) {
-				if err := r.Build(ctx, db, rollup30m.Options{Truncate: true, Wait: noWait.Wait}); err != nil {
+				if err := r.Build(ctx, db, rollup30m.Options{Wait: noWait.Wait}); err != nil {
 					t.Fatalf("Build: %v", err)
 				}
 				before := perKey(ctx, t, db, r, r.Table())
@@ -391,7 +390,7 @@ func TestIntegration_CanceledRunDropsItsLock(t *testing.T) {
 			t.Run("build", func(t *testing.T) {
 				ctx, cancel := context.WithCancel(bg)
 				defer cancel()
-				err := r.Build(ctx, db, rollup30m.Options{Truncate: true, Wait: func(ctx context.Context, _ time.Time) error {
+				err := r.Build(ctx, db, rollup30m.Options{Wait: func(ctx context.Context, _ time.Time) error {
 					cancel()
 					return ctx.Err()
 				}})
@@ -402,7 +401,7 @@ func TestIntegration_CanceledRunDropsItsLock(t *testing.T) {
 			})
 
 			t.Run("rebuild", func(t *testing.T) {
-				if err := r.Build(bg, db, rollup30m.Options{Truncate: true, Wait: noWait.Wait}); err != nil {
+				if err := r.Build(bg, db, rollup30m.Options{Wait: noWait.Wait}); err != nil {
 					t.Fatalf("Build: %v", err)
 				}
 				ctx, cancel := context.WithCancel(bg)

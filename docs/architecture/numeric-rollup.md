@@ -38,9 +38,8 @@ with AVG).
 - No list of properties to keep. Every custom property whose value reads as a
   number is rolled up, history included, so a new tile on any property is fast
   from its first load.
-- Rebuilding this rollup, and the event rollup once the second pull request
-  lands (section 9), leaves `PUG_ROLLUP_30M_ENABLED` on and every reader on a
-  complete table (section 6).
+- Rebuilding either rollup leaves `PUG_ROLLUP_30M_ENABLED` on and every reader
+  on a complete table (section 6).
 
 ## Non-goals
 
@@ -231,9 +230,8 @@ and an unfinished one is started over.
 - **Migrations.** Two, as for 018 and 019: 021 creates the table, and 022, in
   Go, builds it.
 - **Rebuilds.** `pug clickhouse rebuild-rollup` gains `--rollup numeric`;
-  without it the command rebuilds the event rollup, as today. This rollup,
-  once built, is rebuilt by swapping a copy in (section 6), and so is the event
-  rollup once the second pull request lands (section 9). `--truncate` keeps
+  without it the command rebuilds the event rollup, as today. Either rollup,
+  once built, is rebuilt by swapping a copy in (section 6). `--truncate` keeps
   its meaning for both: an in-place rebuild that empties the table first and
   needs `PUG_ROLLUP_30M_ENABLED` off on every server until it has finished. It
   is the fallback where a swap can't run, and the way to start an unfinished
@@ -305,7 +303,12 @@ and an unfinished one is started over.
   statement on one once it is an hour old, or the URL's `conn_max_lifetime`, so
   `pug migrate`, whose runner holds a connection of its own for all its
   migrations, and `rebuild-rollup` open theirs with no such limit (`OpenDB` in
-  `internal/deps/clickhouse`).
+  `internal/deps/clickhouse`). Its memory cap, `max_memory_usage` (4 GiB unless
+  `--max-memory-usage` says otherwise), bounds a month's keys less than it
+  seems: the INSERT spills its GROUP BY to disk at half the cap, and writes its
+  parts with `optimize_on_insert` off, since the merge on insert would copy
+  each block and every read sums across parts anyway, so a month whose keys
+  outgrow the cap still finishes, only slower.
 - **The user's profile.** clickhouse-go sends a month's deadline on as
   `max_execution_time`, 5 seconds later, and the ClickHouse user's profile can
   refuse that. So before it changes anything, a run reads from `system.settings`
@@ -314,12 +317,22 @@ and an unfinished one is started over.
     to 6 seconds under the cap, and the run logs it. A `--max-execution-time`
     over that is refused, naming the cap, and so is a cap of 7 seconds or
     less, which leaves a month no time;
-  - a `max_execution_time` the user can't change (a `readonly` constraint): a
-    month runs under no deadline of its own, bounded by the profile's
-    `max_execution_time` and by the connection's read timeout, 300 seconds
-    unless the URL sets `read_timeout`, as `?read_timeout=2h` does. A month
-    whose connection breaks then fails, naming `read_timeout`, and the run
-    refuses `--max-execution-time`.
+  - a minimum on `max_execution_time` (a `min` constraint): a default hour
+    under it rises to it, and the run logs it. A `--max-execution-time` under
+    it is refused, naming it, and so is a minimum over what the cap allows. A
+    deadline at the minimum sends about 4 seconds more, which the minimum
+    takes;
+  - a `max_execution_time` the user can't change (a `readonly` constraint):
+    the run refuses `--max-execution-time`. Where the profile fixes it at a
+    whole number of seconds, 7 or more, each month runs under a deadline about
+    4 seconds shorter, which clickhouse-go sends on as the profile's own
+    value, the one value the profile takes, so a month can outlast the
+    connection's read timeout. Where it fixes it at 0, no limit, or at a
+    fraction of a second, which no deadline clickhouse-go sends can match, or
+    under 7 seconds, a month runs under no deadline of its own, bounded by the
+    profile's `max_execution_time` and by the connection's read timeout, 300
+    seconds unless the URL sets `read_timeout`, as `?read_timeout=2h` does. A
+    month whose connection breaks then fails, naming `read_timeout`.
 
   Every read a run acts on, each month's INSERT included, sets all eleven
   overflow modes (`timeout_overflow_mode`, `group_by_overflow_mode` and the
@@ -559,7 +572,9 @@ tested (26.3.77.6, 26.5.1.882 and 26.8.65.19):
 - **An insert already running keeps its tables.** It writes through the views
   and tables it started with: an insert running across step 7 reaches the copy
   once, through `<t>_next_mv`. Async inserts queued across the swap are written
-  by the views that hold the names when they flush, also once.
+  by the views that hold the names when they flush, also once. An insert, or a
+  flush, that starts while step 7 runs can resolve one view's target before the
+  exchange and the other's after it (section 7, "During a rebuild").
 - **A read already running keeps the old table** and finishes on it.
 - **A delete queued before the swap stays with the old table**, since a mutation
   follows the data, not the name (section 7), which is why step 8 waits on the
@@ -643,11 +658,10 @@ QUERY`, which no build needed before. Step 1 checks it with `CHECK GRANT`, on
 takes as much disk as the table. For this table both are small next to `events`
 (section 4); for the event rollup, see below.
 
-**The event rollup** moves to the same swap in the second pull request
-(section 9): the same code and the same checks, and no server turns
-`PUG_ROLLUP_30M_ENABLED` off. Until then its rebuild needs that, with
-`--truncate`, which stays as the fallback. Three things differ in size, not in
-kind:
+**The event rollup** rebuilds the same way, through the same code and the same
+checks, and no server turns `PUG_ROLLUP_30M_ENABLED` off. Its rebuild used to
+need that, with `--truncate`, which stays as the fallback. Three things differ
+in size, not in kind:
 
 - Its table can approach `events` in size when buckets hold many dimension
   combinations. Step 1 measures the stored table rather than assuming a size,
@@ -742,6 +756,17 @@ was an erased person's reads that value as its MIN and MAX, where raw reads 0.
   left, until retention's next pass deletes them: up to a day in which tiles
   show history the org no longer keeps.
 
+  An INSERT into `events` that runs while step 7's exchange does can write its
+  numeric rows twice, or not at all. ClickHouse resolves each view's target by
+  name while it builds the INSERT, one view after another, and the exchange
+  waits for no INSERT: one that resolves the live view's target before the
+  exchange and the copy's view's after writes both into one table. Measured on
+  26.5 and 26.8 with seven views on one table, as `events` has during a
+  rebuild, the window is 45 to 250 microseconds of each INSERT, or of each
+  async insert's flush, so at one INSERT a second a rebuild meets it about once
+  in 4,000 to 22,000 runs. The batch's rows then stay doubled or missing in
+  their buckets until the next rebuild.
+
 ## 8. Tests
 
 - **Values.** A parity case for each row of section 1's table, and for a key that
@@ -769,8 +794,8 @@ was an erased person's reads that value as its MIN and MAX, where raw reads 0.
   Asia/Kathmandu trends, a window with no whole bucket, the setting off, and the
   view missing.
 - **Build.** The shared build tests run for both tables.
-- **Swap.** Through `rebuild-rollup`'s code, in a test database, for this
-  rollup, and for the event rollup with the second pull request:
+- **Swap.** Through `rebuild-rollup`'s code, in a test database, for both
+  rollups:
   - a rebuild whose code changes a column is refused until `<t>` has the code's
     columns; after an `ADD COLUMN` it fills the new column for every month;
   - what a view does when its query gains a column its target lacks, pinned so
@@ -802,6 +827,9 @@ was an erased person's reads that value as its MIN and MAX, where raw reads 0.
   - a month whose INSERT outlives the connection's read timeout runs once and
     finishes, and one past `--max-execution-time` fails, naming the month, the
     limit and the flag;
+  - a month whose GROUP BY needs more than its memory cap spills to disk and
+    finishes, on either rollup (`ExternalAggregationWritePart` in
+    `system.query_log`);
   - `pug migrate` and `rebuild-rollup` finish over a URL whose
     `conn_max_lifetime` is shorter than their run;
   - an Ordinary database (`allow_deprecated_database_ordinary`) is refused, and
@@ -809,8 +837,8 @@ was an erased person's reads that value as its MIN and MAX, where raw reads 0.
     room for a copy, each naming `--truncate`, which builds in the Ordinary one;
   - a build whose rename ran but whose reply was lost says that it may have
     finished, and one whose rename ClickHouse refused doesn't;
-  - for the event rollup, with the second pull request, the swapped table's
-    `uniqMerge(uniq_state)` and `sum(cnt)` per key equal a fresh build's;
+  - for the event rollup, the swapped table's `uniqMerge(uniq_state)` and
+    `sum(cnt)` per key equal a fresh build's;
   - `--truncate` still rebuilds either rollup in place;
   - a held lock refuses a rebuild, a build and the down migration's drop, with
     `create_if_not_exists` on too, and every stop releases it, a cancellation
@@ -822,12 +850,17 @@ was an erased person's reads that value as its MIN and MAX, where raw reads 0.
     stops before its next change, leaving the lock to the run that took it, and
     a rebuild its copy too, logging the drops to run;
   - a profile that caps `max_execution_time` under the time asked for, or so
-    low no month has time, that doesn't let the user change it, or that fixes
-    an overflow mode to another than `throw`, `apply_mutations_on_fly` either
-    way or `use_query_condition_cache` on, is refused before anything changes,
-    one that fixes each to what the run sends is taken, and under a fixed
-    `max_execution_time` a month past the URL's `read_timeout` fails, naming
-    it;
+    low no month has time, that sets a minimum over the time asked for or over
+    what its cap allows, that doesn't let the user change it while a time is
+    asked for, or that fixes an overflow mode to another than `throw`,
+    `apply_mutations_on_fly` either way, `use_query_condition_cache` or
+    `optimize_on_insert` on, or `max_bytes_before_external_group_by` to
+    another than half the memory cap, is refused before anything changes, and
+    one that fixes each to what the run sends is taken. Under a
+    `max_execution_time` fixed at a whole number of seconds a month's INSERT
+    sends that value and outlasts the URL's `read_timeout`, and one past its
+    deadline fails, naming the profile; under one fixed at 0 a month past the
+    URL's `read_timeout` fails, naming it;
   - the down migration's drop leaves no view, copy or lock behind;
   - a run whose connection breaks, at its lock, a month, the exchange or a read
     of the clock, sends nothing more but the drops of a rebuild's copy and the
@@ -899,26 +932,29 @@ waits on it, and the purge job's alarm names the copy a day on
 did, killed in between: it blocks nothing, and can be dropped.
 
 A month that fails naming `read_timeout` ran on a ClickHouse user whose profile
-doesn't let it change `max_execution_time`, so nothing but the connection's
-read timeout bounds it. Raise it in `CLICKHOUSE_URL`, as `?read_timeout=2h`,
-and run again.
+fixes `max_execution_time` at 0, no limit, or at a fraction of a second, which
+no deadline clickhouse-go sends can match, so nothing but the connection's read
+timeout bounds it. Raise it in `CLICKHOUSE_URL`, as `?read_timeout=2h`, and run
+again. One that fails naming the profile ran under a `max_execution_time` the
+profile fixes at a whole number of seconds, less about 4: raise it in the
+profile.
 
 A build that fails on the rename to `<t>_mv`, saying that it may have finished,
 lost its connection there. If `<t>_mv` exists, it did finish. Run a
 `pug migrate` that failed so again, since it keeps a finished build, but not a
 rebuild with `--truncate`, which would empty the rollup and start over.
 
-If bucketed Map storage has landed by then, the backfill reads whole maps from
-bucketed parts, which costs more than reading plain ones, so the build takes
-longer. The view itself reads each insert's block in memory, so the storage
-format doesn't change its cost.
+Migration 022 builds the table from plain parts, since 023, which turns on
+bucketed maps, runs after it. A later rebuild reads whole maps from bucketed
+parts, in 1.5 to 1.6x the time and with 2 to 2.5x the memory of plain ones
+([map-buckets.md](map-buckets.md)). The view itself reads each insert's block in
+memory, so the storage format doesn't change its cost.
 
 The view runs on every install, setting on or off, so each insert into `events`
 also writes this table (section 4).
 
-The second pull request's swap of the event rollup changes only
-`rebuild-rollup`: no deploy runs it, and nothing about the event rollup changes
-until an operator does.
+The event rollup's swap changes only `rebuild-rollup`: no deploy runs it, and
+nothing about the event rollup changes until an operator does.
 
 **Delivery.** Two stacked pull requests. The first, against main, holds the
 shared swap code and everything in this document about the numeric rollup:
@@ -949,9 +985,8 @@ a pointer here and its rebuild text, which no longer turns the setting off.
 4. Event rows, so that buckets and kinds without the property match raw.
 5. No new setting: the table rides `PUG_ROLLUP_30M_ENABLED`, with its own startup
    check. A rebuild swaps a copy in and never turns the setting off (section 6).
-6. The event rollup's rebuild moves to the same swap, in the second pull
-   request; `--truncate` stays as the in-place fallback for both rollups
-   (section 6).
+6. The event rollup's rebuild moves to the same swap; `--truncate` stays as the
+   in-place fallback for both rollups (section 6).
 7. No cap on property names (section 4).
 8. No `cookieless` key; routing checks the rule instead.
 

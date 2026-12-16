@@ -16,6 +16,9 @@ var (
 	ErrLiveProject = errors.New("purge: project is live")
 )
 
+// afterRead runs after each of Check's reads of a table, with the table's name.
+var afterRead = func(string) {}
+
 var tables = []Table{
 	{Name: "events"},
 	{Name: "profiles"},
@@ -63,47 +66,55 @@ type Table struct {
 	// the delete on the live table then covers its rows, while one a killed
 	// rebuild left holds the deletion open until an operator drops it.
 	Copy bool
+	// The table's storage changed while Check read the tables, as a rebuild's
+	// exchange swaps a rollup's storage with its copy's: Check may have read one
+	// storage under both names, so HasRows says nothing, and the deletion waits
+	// for a pass that reads it again. The watch of a done deletion reads HasRows
+	// as it reads, since a check that straddled an exchange can only miss rows
+	// there, which the watch's next pass reads.
+	Swapped bool
 }
 
-// copies returns the names of the rebuilds' copies that exist. Reading a
-// missing one would fail, and ClickHouse logs every such failure, so Check
-// reads only these.
-func (s *Service) copies(ctx context.Context, f Filter) (map[string]bool, error) {
-	var names []string
-	for _, t := range tables {
-		if t.Copy {
-			names = append(names, t.Name)
-		}
+// storages returns the UUID of each of the tables that exists, by name: the
+// UUID names the table's storage, which an exchange swaps. A rebuild's copy
+// exists only while a rebuild runs, or after one was killed. Reading a missing
+// one would fail, and ClickHouse logs every such failure, so Check reads only
+// the copies this finds.
+func (s *Service) storages(ctx context.Context, f Filter) (map[string]string, error) {
+	names := make([]string, len(tables))
+	for i, t := range tables {
+		names[i] = t.Name
 	}
 	query, args, err := chq.NewQuery().
-		Select("name").
+		Select("name", "toString(uuid)").
 		From("system.tables").
 		Where(chq.RawCond("database = currentDatabase()"), chq.In("name", names)).
 		Build()
 	if err != nil {
-		return nil, s.failed(ctx, f.ProjectID, "build the copies query", err)
+		return nil, s.failed(ctx, f.ProjectID, "build the storages query", err)
 	}
 	rows, err := s.ch.Query(ctx, query, args...)
 	if err != nil {
-		return nil, s.failed(ctx, f.ProjectID, "read the copies", err)
+		return nil, s.failed(ctx, f.ProjectID, "read the storages", err)
 	}
 	defer func() { _ = rows.Close() }()
-	out := map[string]bool{}
+	out := map[string]string{}
 	for rows.Next() {
-		var name string
-		if err := rows.Scan(&name); err != nil {
-			return nil, s.failed(ctx, f.ProjectID, "scan the copies", err)
+		var name, uuid string
+		if err := rows.Scan(&name, &uuid); err != nil {
+			return nil, s.failed(ctx, f.ProjectID, "scan the storages", err)
 		}
-		out[name] = true
+		out[name] = uuid
 	}
 	if err := rows.Err(); err != nil {
-		return nil, s.failed(ctx, f.ProjectID, "read the copies", err)
+		return nil, s.failed(ctx, f.ProjectID, "read the storages", err)
 	}
 	return out, nil
 }
 
-// Check reports, per table, whether rows remain under f and whether a delete for
-// the project is running.
+// Check reports, per table, whether rows remain under f, whether a delete for
+// the project is running, and whether the table's storage changed while Check
+// read the tables.
 func (s *Service) Check(ctx context.Context, f Filter) ([]Table, error) {
 	if f.ProjectID == "" {
 		return nil, s.failed(ctx, f.ProjectID, "check", ErrNoProject)
@@ -113,13 +124,13 @@ func (s *Service) Check(ctx context.Context, f Filter) ([]Table, error) {
 	if err != nil {
 		return nil, err
 	}
-	copies, err := s.copies(ctx, f)
+	before, err := s.storages(ctx, f)
 	if err != nil {
 		return nil, err
 	}
 	out := make([]Table, 0, len(tables))
 	for _, t := range tables {
-		if t.Copy && !copies[t.Name] {
+		if _, ok := before[t.Name]; t.Copy && !ok {
 			out = append(out, t)
 			continue
 		}
@@ -128,6 +139,16 @@ func (s *Service) Check(ctx context.Context, f Filter) ([]Table, error) {
 		}
 		t.FailReason, t.Deleting = running[t.Name]
 		out = append(out, t)
+		afterRead(t.Name)
+	}
+	after, err := s.storages(ctx, f)
+	if err != nil {
+		return nil, err
+	}
+	for i, t := range out {
+		was, existed := before[t.Name]
+		is, exists := after[t.Name]
+		out[i].Swapped = existed != exists || was != is
 	}
 	return out, nil
 }

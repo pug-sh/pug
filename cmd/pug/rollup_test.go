@@ -23,8 +23,8 @@ func TestRebuildTarget(t *testing.T) {
 		want     *rollup30m.Rollup
 		swap     bool
 	}{
-		// The event rollup is rebuilt in place until its rebuild moves to the swap.
-		{"events", false, rollup30m.Events, false},
+		// Either rollup swaps a copy in, unless --truncate asks for a rebuild in place.
+		{"events", false, rollup30m.Events, true},
 		{"events", true, rollup30m.Events, false},
 		{"numeric", false, rollup30m.Numeric, true},
 		{"numeric", true, rollup30m.Numeric, false},

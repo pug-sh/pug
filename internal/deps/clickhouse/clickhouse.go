@@ -319,14 +319,40 @@ func createConnection(ctx context.Context, cfg *Config) (*Conn, error) {
 	if err := conn.Ping(ctx); err != nil {
 		slog.ErrorContext(ctx, "Unable to ping ClickHouse", slogx.Error(err))
 		telemetry.RecordError(ctx, err)
-		if closeErr := conn.Close(); closeErr != nil {
-			slog.ErrorContext(ctx, "failed to close ClickHouse after ping failure", slogx.Error(closeErr))
-			telemetry.RecordError(ctx, closeErr)
-		}
+		closeAfterFailure(ctx, conn, "ping failure")
+		return nil, err
+	}
+
+	// Every process but pug migrate and rebuild-rollup, which open
+	// database/sql through OpenDB and run CheckVersion themselves, opens
+	// ClickHouse here, so each refuses a server below pug's floor before it
+	// touches a table. Such a server either lacks bucketed maps, and can't
+	// attach events once migration 023 has set them, or has them without the
+	// fixes that keep a map's keys in the order written.
+	var version string
+	if err := conn.QueryRow(ctx, "SELECT version()").Scan(&version); err != nil {
+		slog.ErrorContext(ctx, "Unable to read the ClickHouse version", slogx.Error(err))
+		telemetry.RecordError(ctx, err)
+		closeAfterFailure(ctx, conn, "version read failure")
+		return nil, err
+	}
+	if err := CheckVersion(ctx, version); err != nil {
+		slog.ErrorContext(ctx, "ClickHouse is below pug's minimum version", slogx.Error(err))
+		telemetry.RecordError(ctx, err)
+		closeAfterFailure(ctx, conn, "version refusal")
 		return nil, err
 	}
 
 	return &Conn{Conn: conn}, nil
+}
+
+// closeAfterFailure closes a connection createConnection gave up on, after the
+// failure named by after.
+func closeAfterFailure(ctx context.Context, conn chdriver.Conn, after string) {
+	if err := conn.Close(); err != nil {
+		slog.ErrorContext(ctx, "failed to close ClickHouse after a failed open", slog.String("after", after), slogx.Error(err))
+		telemetry.RecordError(ctx, err)
+	}
 }
 
 func NewReaderPool(ctx context.Context, cfg *Config) (*Conn, error) {
@@ -351,6 +377,10 @@ func NewFromConfig(ctx context.Context, cfg *Config) (*DB, error) {
 // every statement on a connection once it is an hour old, or the URL's
 // conn_max_lifetime, so a longer run would break off part way. OpenDB's
 // connections never get that old.
+//
+// OpenDB skips createConnection's version check, so a migration's down still
+// runs on a server the check refuses, the way back after a ClickHouse rollback.
+// The migration runner's Up and rebuild-rollup run CheckVersion themselves.
 func OpenDB(cfg *Config) (*sql.DB, error) {
 	opts, err := ch.ParseDSN(cfg.URL)
 	if err != nil {

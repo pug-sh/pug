@@ -159,7 +159,7 @@ func (s *Service) eraseClickHouse(ctx context.Context, d dbread.ProjectDeletion,
 		if t.FailReason != "" {
 			s.finding(ctx, d.ProjectID, fmt.Errorf("purge: delete on %s is failing: %s", t.Name, t.FailReason))
 		}
-		if t.HasRows || t.Deleting {
+		if t.HasRows || t.Deleting || t.Swapped {
 			e.waiting = append(e.waiting, t.Name)
 		}
 		if t.HasRows && !t.Deleting && !t.Rebuilt && !t.Copy {

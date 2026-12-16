@@ -4,8 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -121,7 +123,7 @@ func testBuildMigration(t *testing.T, r *rollup30m.Rollup, version int64, marker
 
 	t.Run("keeps a built rollup", func(t *testing.T) {
 		down()
-		// Built ahead of the upgrade, as `pug clickhouse rebuild-rollup` does.
+		// Built ahead of the upgrade, as `pug clickhouse rebuild-rollup --truncate` does.
 		if err := r.Build(ctx, db, rollup30m.Options{}); err != nil {
 			t.Fatalf("Build: %v", err)
 		}
@@ -355,4 +357,187 @@ func TestIntegration_Migration020(t *testing.T) {
 	up(t)
 	settle(t)
 	check(t)
+}
+
+// TestIntegration_Migration023 runs migration 023 through goose over events
+// written before it. Up only sets events' table settings: the rows it finds,
+// and rows inserted after it, stay in plain parts until a merge rewrites them.
+// A merge writes both maps in buckets, and every row then reads as before, its
+// keys in the order written. Down takes the settings off, and the rows still
+// read the same. Each batch lands in a month of its own, so no background
+// merge combines the parts before the test merges them.
+func TestIntegration_Migration023(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	ch := testutil.SetupClickHouse(t)
+	ctx := context.Background()
+	db, err := sql.Open("clickhouse", ch.URL)
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	provider, err := goose.NewProvider(goose.DialectClickHouse, db, os.DirFS("."),
+		goose.WithGoMigrations(migrations.Go()...), goose.WithDisableGlobalRegistry(true))
+	if err != nil {
+		t.Fatalf("NewProvider: %v", err)
+	}
+
+	createQuery := func(t *testing.T) string {
+		t.Helper()
+		var q string
+		if err := db.QueryRowContext(ctx,
+			"SELECT create_table_query FROM system.tables WHERE database = currentDatabase() AND name = 'events'",
+		).Scan(&q); err != nil {
+			t.Fatalf("read events' create query: %v", err)
+		}
+		return q
+	}
+	down := func(t *testing.T) {
+		t.Helper()
+		if _, err := provider.DownTo(ctx, 22); err != nil {
+			t.Fatalf("DownTo(22): %v", err)
+		}
+		q := createQuery(t)
+		for _, name := range []string{
+			"map_serialization_version", "map_serialization_version_for_zero_level_parts",
+			"map_buckets_strategy", "map_buckets_coefficient", "map_buckets_min_avg_size",
+		} {
+			if strings.Contains(q, name) {
+				t.Fatalf("events still sets %s after DownTo(22):\n%s", name, q)
+			}
+		}
+	}
+	insert := func(t *testing.T, n int, month time.Time) {
+		t.Helper()
+		events := make([]testutil.Event, n)
+		for i := range events {
+			custom := map[string]string{}
+			for k := range 8 + i%5 {
+				custom[fmt.Sprintf("key_%02d", k)] = fmt.Sprintf("value_%d_%d", i, k)
+			}
+			events[i] = testutil.Event{
+				EventID: uuid.NewString(), ProjectID: "proj_023", DistinctID: fmt.Sprintf("u%d", i%4),
+				Kind: "custom_event", SessionID: uuid.NewString(),
+				Auto:      map[string]string{"$bucket_a": "a", "$bucket_b": strconv.Itoa(i), "$bucket_c": "c"},
+				Custom:    custom,
+				OccurTime: month.Add(time.Duration(i) * time.Hour),
+			}
+		}
+		testutil.InsertEvents(ctx, t, ch.Conn, events...)
+	}
+	// bucketed counts the active parts, and those that store each map in
+	// buckets, which a bucketed map marks with a buckets_info substream.
+	bucketed := func(t *testing.T) (parts, custom, auto uint64) {
+		t.Helper()
+		if err := db.QueryRowContext(ctx, `SELECT
+			(SELECT count() FROM system.parts WHERE database = currentDatabase() AND table = 'events' AND active),
+			(SELECT count() FROM system.parts_columns WHERE database = currentDatabase() AND table = 'events' AND active
+				AND column = 'custom_properties' AND has(substreams, 'custom_properties.buckets_info')),
+			(SELECT count() FROM system.parts_columns WHERE database = currentDatabase() AND table = 'events' AND active
+				AND column = 'auto_properties' AND has(substreams, 'auto_properties.buckets_info'))`,
+		).Scan(&parts, &custom, &auto); err != nil {
+			t.Fatalf("read parts: %v", err)
+		}
+		return parts, custom, auto
+	}
+	read := func(t *testing.T) []string {
+		t.Helper()
+		rows, err := db.QueryContext(ctx, `SELECT concat(toString(event_id), ' ', toString(auto_properties), ' ', toString(custom_properties))
+			FROM events ORDER BY event_id`)
+		if err != nil {
+			t.Fatalf("read events: %v", err)
+		}
+		defer func() { _ = rows.Close() }()
+		var out []string
+		for rows.Next() {
+			var row string
+			if err := rows.Scan(&row); err != nil {
+				t.Fatalf("scan event: %v", err)
+			}
+			out = append(out, row)
+		}
+		if err := rows.Err(); err != nil {
+			t.Fatalf("read events: %v", err)
+		}
+		return out
+	}
+
+	down(t)
+	insert(t, 20, time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
+	// A server the version check refuses gets no change to events, and 023
+	// stays pending.
+	t.Run("refused", func(t *testing.T) {
+		refusal := errors.New("refused for the test")
+		var checked string
+		migrations.SetCheckVersionForTest(t, func(_ context.Context, version string) error {
+			checked = version
+			return refusal
+		})
+		if _, err := provider.UpByOne(ctx); !errors.Is(err, refusal) {
+			t.Fatalf("UpByOne with the check refusing = %v, want the refusal", err)
+		}
+		if checked == "" {
+			t.Error("023 ran its check with an empty version")
+		}
+		if q := createQuery(t); strings.Contains(q, "map_serialization_version") {
+			t.Errorf("023 changed events though its check refused:\n%s", q)
+		}
+	})
+	res, err := provider.UpByOne(ctx)
+	if err != nil {
+		t.Fatalf("UpByOne: %v", err)
+	}
+	if v := res.Source.Version; v != 23 {
+		t.Fatalf("UpByOne applied %d, want 23", v)
+	}
+	q := createQuery(t)
+	settings := testutil.TableSettings(q)
+	for name, want := range map[string]string{
+		"map_serialization_version":                      "'with_buckets'",
+		"map_serialization_version_for_zero_level_parts": "'basic'",
+		"map_buckets_strategy":                           "'linear'",
+		"map_buckets_coefficient":                        "1",
+		"map_buckets_min_avg_size":                       "1",
+	} {
+		if got, ok := settings[name]; !ok {
+			t.Errorf("events after 023 does not set %s:\n%s", name, q)
+		} else if got != want {
+			t.Errorf("events after 023 sets %s = %s, want %s:\n%s", name, got, want, q)
+		}
+	}
+	insert(t, 10, time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC))
+	if parts, custom, auto := bucketed(t); parts < 2 || custom != 0 || auto != 0 {
+		t.Errorf("before a merge, of %d active parts %d store custom_properties in buckets and %d auto_properties, want none of at least 2",
+			parts, custom, auto)
+	}
+	want := read(t)
+	if len(want) != 30 {
+		t.Fatalf("read %d events, want 30", len(want))
+	}
+	if _, err := db.ExecContext(ctx, "OPTIMIZE TABLE events FINAL"); err != nil {
+		t.Fatalf("OPTIMIZE TABLE events FINAL: %v", err)
+	}
+	if parts, custom, auto := bucketed(t); parts < 2 || custom != parts || auto != parts {
+		t.Errorf("after a merge, of %d active parts %d store custom_properties in buckets and %d auto_properties, want all of at least 2",
+			parts, custom, auto)
+	}
+	if got := read(t); !slices.Equal(got, want) {
+		t.Errorf("events read after the merge:\n got %q\nwant %q", got, want)
+	}
+	down(t)
+	if got := read(t); !slices.Equal(got, want) {
+		t.Errorf("events read after DownTo(22):\n got %q\nwant %q", got, want)
+	}
+	// After the down, a merge writes plain parts again.
+	if _, err := db.ExecContext(ctx, "OPTIMIZE TABLE events FINAL"); err != nil {
+		t.Fatalf("OPTIMIZE TABLE events FINAL after DownTo(22): %v", err)
+	}
+	if parts, custom, auto := bucketed(t); parts < 2 || custom != 0 || auto != 0 {
+		t.Errorf("after DownTo(22) and a merge, of %d active parts %d store custom_properties in buckets and %d auto_properties, want none of at least 2",
+			parts, custom, auto)
+	}
+	if got := read(t); !slices.Equal(got, want) {
+		t.Errorf("events read after DownTo(22) and a merge:\n got %q\nwant %q", got, want)
+	}
 }

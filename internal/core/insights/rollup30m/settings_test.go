@@ -3,6 +3,7 @@ package rollup30m_test
 import (
 	"context"
 	"errors"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -55,7 +56,7 @@ func TestIntegration_ACallersDeadlineStopsTheRun(t *testing.T) {
 
 		dctx, cancel := context.WithTimeout(ctx, time.Second)
 		defer cancel()
-		err := r.Build(dctx, db, rollup30m.Options{Truncate: true, Wait: noWait.Wait})
+		err := r.Build(dctx, db, rollup30m.Options{Wait: noWait.Wait})
 		if !errors.Is(err, context.DeadlineExceeded) {
 			t.Fatalf("Build = %v, want it stopped at the caller's deadline", err)
 		}
@@ -72,7 +73,9 @@ func TestIntegration_ACallersDeadlineStopsTheRun(t *testing.T) {
 // two hours, with a cut made during it, and reads what each of its statements
 // sent from system.query_log. Only the months' INSERTs carry
 // max_execution_time, from their own deadline. They read events with the
-// deletes still running applied, and leave the query condition cache alone.
+// deletes still running applied, leave the query condition cache alone, spill
+// their GROUP BY at half the default memory cap, and turn the merge on insert
+// off.
 // The reads the run acts on read parts as they stand and leave the cache
 // alone. Every one of them throws past a limit.
 func TestIntegration_ARunSendsItsSettings(t *testing.T) {
@@ -140,6 +143,16 @@ func TestIntegration_ARunSendsItsSettings(t *testing.T) {
 				case c.timed && timed != n:
 					t.Errorf("%d of %d of %s carry their own max_execution_time", timed, n, c.statement)
 				}
+			}
+
+			var inserts, spill uint64
+			if err := db.QueryRowContext(ctx, "SELECT count(),"+
+				" countIf(Settings['max_bytes_before_external_group_by'] = ? AND Settings['optimize_on_insert'] = '0')"+run+" AND startsWith(query, ?)",
+				strconv.FormatUint(rollup30m.DefaultMaxMemory/2, 10), "INSERT INTO "+r.Table()+"_next (").Scan(&inserts, &spill); err != nil {
+				t.Fatalf("read the months' INSERTs: %v", err)
+			}
+			if spill != inserts {
+				t.Errorf("%d of %d of the months' INSERTs spill their GROUP BY at half the default cap with the merge on insert off", spill, inserts)
 			}
 		})
 	}

@@ -43,7 +43,6 @@ func TestIntegration_Rollup30mBuiltOnceABuildFinishes(t *testing.T) {
 				nil, nil, time.Date(2026, 12, 1, 8, 0, 0, 0, time.UTC))
 			waited := false
 			if err := r.Build(ctx, db, rollup30m.Options{
-				Truncate: true,
 				Wait: func(context.Context, time.Time) error {
 					waited = true
 					built("while the build runs", false)

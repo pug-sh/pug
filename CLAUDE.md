@@ -27,24 +27,27 @@ make clickstack
 # Run database migrations (Postgres, NATS, ClickHouse; per-store: pug postgres|nats|clickhouse migrate)
 ./bin/pug migrate
 
-# Rebuild a 30-minute rollup from scratch. The event rollup, the default
-# (docs/architecture/utc-rollup.md), is rebuilt as migration 019 builds it on
-# `pug migrate`: creates its MV with a cutover on insert_time 30s ahead by
-# ClickHouse's clock, waits until 2m past it, backfills every earlier row one UTC
-# month at a time, and renames the MV last, which marks the build finished. A
-# database with no events and no insert running gets the MV with no cutover and
-# no wait, if its user can read system.processes. Refuses a built or half-built
-# rollup unless given --truncate, which needs PUG_ROLLUP_30M_ENABLED off on every
-# server until it has finished. --rollup numeric
-# (docs/architecture/numeric-rollup.md) swaps a rebuilt copy of the numeric
-# rollup in with the setting left on, which needs the ALTER VIEW MODIFY QUERY
-# grant; with --truncate it rebuilds it in place. Every build and rebuild, and
-# the down steps of migrations 019 and 022, take <table>_build_lock first and
-# refuse while another holds it; still, start none while `pug migrate` runs. A
-# restart of ClickHouse empties the lock, which the next run takes over; a run
-# killed outright leaves it, to be dropped by hand once no run is going. A server
-# started with the setting on and a rollup's MV unfinished warns and serves
-# without that rollup.
+# Rebuild a 30-minute rollup: the event rollup, the default
+# (docs/architecture/utc-rollup.md), or with --rollup numeric the numeric one
+# (docs/architecture/numeric-rollup.md). It swaps a rebuilt copy in with
+# PUG_ROLLUP_30M_ENABLED left on: builds <table>_next and its MV beside the table
+# as migrations 019 and 022 build the rollup on `pug migrate` (an MV with a
+# cutover on insert_time 30s ahead by ClickHouse's clock, a wait until 2m past
+# it, and a backfill of every earlier row one UTC month at a time), then gives
+# the live MV the code's query, which needs the ALTER VIEW MODIFY QUERY grant,
+# and exchanges the copy in. It refuses, changing nothing, a database that can't
+# EXCHANGE, a rollup with no finished build, a disk with less than twice the
+# table free, and a table whose columns aren't the code's. --truncate rebuilds in
+# place instead, as the migrations build, renaming the MV last, which marks the
+# build finished; it needs the setting off on every server until it has
+# finished. A database with no events and no insert running gets the MV with no
+# cutover and no wait, if its user can read system.processes. Every build and
+# rebuild, and the down steps of migrations 019 and 022, take <table>_build_lock
+# first and refuse while another holds it; still, start none while `pug migrate`
+# runs. A restart of ClickHouse empties the lock, which the next run takes over; a run
+# killed outright leaves it, to be dropped by hand once no run is going. A
+# server started with the setting on and a rollup's MV unfinished warns and
+# serves without that rollup.
 ./bin/pug clickhouse rebuild-rollup [--rollup events|numeric] [--truncate] [--max-memory-usage <bytes>]
 
 # Seed the demo project for local dev. Resets Postgres + ClickHouse (pass
@@ -468,7 +471,7 @@ Services defined in `proto/` directory, organized by auth boundary (`public/`, `
 Deep per-subsystem documentation lives in [`docs/architecture/`](docs/architecture/). These are **not** loaded by default; read the relevant file when working in that area:
 
 - **Insights**: trends/funnel/retention/segmentation/**user flow (Sankey)**/**top K (ranked dimension + optional $others bucket)**/**map (a metric per country, choropleth)**/**session stats (up to four session metrics from one request, each with its total and points, plus a total over an optional earlier `comparison_time_range`, which no other insight type takes; one ClickHouse scan while the comparison ends at most 48 hours before the window starts, two side by side past that; no dashboard tile can store it)** queries; breakdowns, granularity caps, filter model, funnel timing stats, type-specific query builders; **`include_cookieless` spec toggle** (default false: user-counting metrics UNIQUE_USERS/PER_USER_AVG and person-based insights funnel/retention/user-flow/USER-top-K exclude `cookieless-` ids; TOTAL, numeric aggregations (SUM/AVG/MIN/MAX) and all session metrics always count all traffic; migration 011's rollup `cookieless` key column keeps both toggle states on the fast path); **`include_bots` spec toggle** (default false: every insight and every metric excludes ingest-tagged bot events: row-level `bot = 0` on events and the event rollup, session-level `HAVING max(bot) = 0` (`chq.SessionBotHaving`) on the raw session CTE, user flow and `shared.activity`'s `GetProfileSessions` so a straddling session is judged whole; migration 012's event-rollup `bot` key column keeps both states on the fast path; the row-level predicate is `chq.BotFilter`, shared with `shared.activity`'s four event reads and `shared.profiles`' `Get`/`GetByExternalId`/`List`, which carry the same toggle per request; migration 013 keys `distinct_id_activity_states` by `bot` so a crawler stops listing as a derived person, while erasure stays bot-blind); see [`docs/architecture/insights.md`](docs/architecture/insights.md), user flow plan: [`docs/architecture/user-flow.md`](docs/architecture/user-flow.md)
-- **ClickHouse**: type-safe query builder, events table (dedup key, partitioning, `FINAL` policy), materialized-view flavors, query conventions; see [`docs/architecture/clickhouse.md`](docs/architecture/clickhouse.md)
+- **ClickHouse**: type-safe query builder, events table (dedup key, partitioning, `FINAL` policy), materialized-view flavors, query conventions; see [`docs/architecture/clickhouse.md`](docs/architecture/clickhouse.md). A server below the version floor (26.8 LTS recommended) is refused by `pug migrate` and by every process at startup; bucketed property maps (migration 023) and the runbook converting existing months: [`docs/architecture/map-buckets.md`](docs/architecture/map-buckets.md)
 - **Profiles**: read API (ClickHouse-backed) serving identified profiles plus **derived anonymous persons** (unclaimed `distinct_id`s synthesized from the activity rollup; no rows written; claim exclusion via aliases/profile-ids/external-ids; `Get` redirects claimed anon ids to the canonical profile), activity summary, **a person list sorted by create time, first or last seen, pageviews, events, sessions or any trait or summary property, in either direction** (`ListRequest.sort` / `sort_direction` / `sort_property`; people with no value last; keyset on epoch milliseconds, since a `time.Time` bound to `?` loses its milliseconds, or on a property's number-then-text key, split on whether the cursor's row has a value, with an order-bound token), **server-side session list** (`GetProfileSessions`: one row per `session_id`, keyset-paginated with a sort-bound cursor; the count and the list are separate queries and agree only on an `include_bots` read), property model, soft-delete, device subscriptions; see [`docs/architecture/profiles.md`](docs/architecture/profiles.md)
 - **Compliance (GDPR/DPDP)**: data-subject erasure: a synchronous prelude records the request in the unified `compliance_requests` DSAR ledger and soft-deletes the profile (asking again returns the open request, and revives a failed one); the erasure pass (`internal/core/erasure`, one run of `pug cron erasure`, a CronJob every 5 minutes) carries it out. A pass freezes each new request's identifiers and hard-deletes its Postgres rows, queues their ClickHouse deletes as one batch of `ALTER TABLE ... DELETE` mutations (at most 10 statements a table, the rest waiting for the next pass) without waiting on them, and completes a request once each table either showed its deletes done or held none of its rows at its cut; see [`docs/architecture/erasure.md`](docs/architecture/erasure.md)
 - **Event ingestion enrichment**: geo, user-agent, bot-management, **bot tagging** (`internal/botdetect` + `enrichBot`: crawler-UA list, datacenter-ASN and headless-screen (exactly 800x600) signals set `$bot`/`$bot_reason` on public-key `$platform=web` events; tag, never drop; migration 012 promotes both and keys the event rollup by `bot` for the `include_bots` toggle; see [`docs/architecture/bot-detection.md`](docs/architecture/bot-detection.md)), and web-attribution auto-properties (`internal/attribution`: pathname/hostname/referrer-domain/channel/UTM/locale/screen-size derivation); **cookieless visitor identity** (`internal/cookieless`: server-derived daily-rotating HMAC ids prefixed `cookieless-` for consent-rejecting GDPR/DPDP visitors; Redis daily salt with TTL-deletion as the privacy guarantee, Redis-stitched sessions, resolved first in the ingest chain; the prefix is the downstream single source of truth); see [`docs/architecture/ingestion.md`](docs/architecture/ingestion.md)
