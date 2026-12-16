@@ -514,6 +514,11 @@ start. So:
    019 takes the lock too;
 3. turn the setting back on.
 
+The down step of migration 019, or of 022 for the numeric rollup, drops the MV
+and empties the table as well: before it, turn `PUG_ROLLUP_30M_ENABLED` off on
+every server, or restart every server once it ran, since a server keeps the
+routing it chose at start.
+
 A self-hosted server builds the rollup at its next `pug migrate` and keeps its
 current routing until its operator turns the setting on. Turning the setting on
 before 019 has run changes nothing but a warning at start. From this release the

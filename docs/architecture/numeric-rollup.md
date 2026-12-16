@@ -999,6 +999,11 @@ rollback and the return, which reopens it.
 Before a rebuild on a ClickHouse user with fewer than all grants on the
 database, grant it `ALTER VIEW MODIFY QUERY` (section 6).
 
+Before the down step of migration 022, or of 019 for the 30-minute event
+rollup, turn `PUG_ROLLUP_30M_ENABLED` off on every server, or restart every
+server once it ran: a server keeps the routing it chose at start, and would go
+on reading a rollup the down step emptied.
+
 As for migration 019: where `pug migrate` runs under a deadline, such as a
 deploy's pre-sync job, run `pug clickhouse migrate` from the new release once
 beforehand, with no deadline.
