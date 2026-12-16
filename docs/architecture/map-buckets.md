@@ -314,10 +314,16 @@ rerun with `--truncate` and larger limits finishes. Use `--truncate` only where
 that setting can stay off until then. Before a `--truncate` rebuild over
 bucketed parts, size both limits:
 
-- The cap from the peaks in the table above: more than twice the peak, so that
-  no month spills. The peaks were measured with
-  `max_threads_min_free_memory_per_thread` off, so that every thread ran; by
-  default ClickHouse starts fewer when memory is short.
+- The cap at more than twice the largest month's peak memory on bucketed
+  parts, so that no month spills. The peaks in the table above are the
+  bench's: a month whose events carry more keys, or that sums into more
+  groups, needs more. A build or rebuild leaves each month's peak in
+  `system.query_log`, as the `memory_usage` of the month's INSERT into the
+  rollup, the measure of the table above. Where it read plain parts, expect up
+  to 2.5 times that peak from bucketed ones, as in the bench. The table's
+  peaks were measured with `max_threads_min_free_memory_per_thread` off, so
+  that every thread ran; by default ClickHouse starts fewer when memory is
+  short.
 - The time limit at least twice the longest month's time on plain parts. A
   build logs each month's time as it finishes it: "backfilled a month of the
   30-minute numeric rollup", with `took`. Buckets made the bench's months take
