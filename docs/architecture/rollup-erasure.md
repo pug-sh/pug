@@ -63,7 +63,7 @@ cleared yet, whether or not it found events (section 2 says why).
 - A request marked while the copy that went live could still hold its rows.
 - A rebuild when nothing is waiting, or a second one inside the interval.
 - A failure that goes quiet. A request that has waited past the interval and two
-  days fails every run until it is cleared.
+  days fails every run that takes the job's lock until it is cleared.
 
 ## Approaches
 
@@ -226,6 +226,10 @@ Checked in this order, with `errors.Is`:
     there every day.
   - A drop that fails is logged and fails the run, every run until the copy is
     gone.
+  - All of it, the read of `system.tables` included, runs under the pass's
+    context with its deadline hidden, as a rebuild does: clickhouse-go sends a
+    deadline on as `max_execution_time`, which a profile that caps or fixes it
+    refuses.
 
   Marking doesn't wait for it: `rollups_cleared_at` says the live tables lost
   the request's values, and the old table goes at the next run.
@@ -377,9 +381,10 @@ start and stop on top: the pass timeout plus 5 minutes leaves room for both.
   and a `read_timeout` past a month's INSERT where the ClickHouse profile
   doesn't let the user set `max_execution_time`.
 - Exit codes:
-  - 0: nothing waiting; inside the interval; a lock held, the job's or a
-    build's; or both rollups rebuilt and the requests marked. Each holds only
-    while no request is overdue and no left copy failed to drop.
+  - 0: the job's lock held by another pass, which leaves every check to that
+    pass (section 1); nothing waiting; inside the interval; a build's lock
+    held; or both rollups rebuilt and the requests marked. Each but the first
+    holds only while no request is overdue and no left copy failed to drop.
   - non-zero: a setup failure, a left copy that failed to drop, a rebuild that
     failed or ended in `ErrSwapped`, a marking that failed, or an overdue
     request at the end of the pass.
@@ -397,6 +402,8 @@ Integration tests on the Postgres and ClickHouse containers, with real
   and with nothing left it takes no lock. The job drops both rollups' copies
   before any rebuild, whatever waits; a drop that fails fails the run while the
   other rollup's copy still goes; `ErrBuildRunning` leaves the copy and exits 0.
+  Under a pass's deadline, none of `DropLeftCopy`'s statements sends
+  `max_execution_time`.
 - One waiting request whose person set a property's MIN and MAX, a one-off
   pathname, and an id in `uniq_state`: after the run, both rollups have lost
   each of them, and the request is marked. For the id: merging it into the
@@ -461,7 +468,8 @@ The cron package's own checks cover `LockRollups` in `allLockKeys`.
    it is.
 4. A mark per request, set only on the requests a run listed before it rebuilt.
 5. Not gated by `PUG_ROLLUP_30M_ENABLED`.
-6. A request overdue by two days past the interval fails every run.
+6. A request overdue by two days past the interval fails every run that takes
+   the job's lock.
 7. `last` is the listing time of the last run that cleared anything, kept in
    `cron_state`, and compared with an hour's tolerance.
 8. Every completed erasure waits, events found or not (section 2).
