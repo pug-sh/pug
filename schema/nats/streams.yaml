@@ -66,3 +66,11 @@ streams:
     max_age: 720h  # 30 days
     storage: "file"
     discard: "new"
+
+# Streams pug no longer uses. `pug nats migrate` deletes each one once it holds no
+# messages. List a stream a release after the code stopped using it, because the
+# migrate runs while the previous version is still serving. Keep it listed: one still
+# holding messages waits for a later run, and no new stream can use its subjects yet.
+removed_streams:
+  - "compliance"
+  - "dlq-compliance"
