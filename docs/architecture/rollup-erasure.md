@@ -24,8 +24,9 @@ the person (erasure.md, "What erasure leaves"):
 
 Only a rebuild from `events` takes them out. Today that is an operator's
 `pug clickhouse rebuild-rollup`, which nothing schedules. This design schedules
-it: a cron job rebuilds both 30-minute rollups when an erasure is waiting, at most
-once every 30 days, and records on each request when its values left them.
+it: a cron job rebuilds both 30-minute rollups when an erasure is waiting, once
+30 days have passed since a run last cleared any, and records on each request
+when its values left them.
 
 A request is **waiting** when it is a completed erasure that no rebuild has
 cleared yet, whether or not it found events (section 2 says why).
@@ -61,17 +62,18 @@ cleared yet, whether or not it found events (section 2 says why).
 - A rebuild that brings back what retention or purge deleted. `Rebuild` owns
   that (numeric-rollup.md, section 6); the job adds no swap logic of its own.
 - A request marked while the copy that went live could still hold its rows.
-- A rebuild when nothing is waiting, or a second one inside the interval.
+- A rebuild when nothing is waiting, or a second one inside the interval after a
+  run that cleared requests (section 6).
 - A failure that goes quiet. A request that has waited past the interval and two
   days fails every run that takes the job's lock until it is cleared.
 
 ## Approaches
 
 1. **Rebuild whole tables through `Rollup.Rebuild` on a schedule. Chosen.** A
-   cron job lists the waiting requests and, at most once per interval, rebuilds
-   each 30-minute rollup with the swap that already exists, then marks the
-   requests it listed. The swap already keeps retention's and purge's deletes,
-   so nothing about deletes is new here.
+   cron job lists the waiting requests and, once an interval has passed since a
+   run last cleared any, rebuilds each 30-minute rollup with the swap that
+   already exists, then marks the requests it listed. The swap already keeps
+   retention's and purge's deletes, so nothing about deletes is new here.
 2. **Rebuild only the months the waiting people's events fell in.** It costs
    the touched months' share of a full rebuild (section 6). ClickHouse has no way
    to replace one month of a table that views keep writing without losing or
@@ -315,9 +317,12 @@ exit. A run that rebuilds costs this:
   fewer rows for it.
 - **Disk:** `Rebuild` refuses up front unless the disk has twice the table's
   size free (`ErrNoRoom`), which fails the run.
-- **How often:** each rollup is rebuilt at most once per interval, and only while
-  a request waits. Rebuilding only the touched months would cost their share of
-  the per-month figures instead (Approaches, 2).
+- **How often:** only while a request waits, and at most once per interval after
+  a run that cleared requests and stamped `last`. A run that stops before the
+  stamp, as when the event rebuild refuses for disk space (`ErrNoRoom`), leaves
+  `last` as it was, so each later daily run starts over with the numeric rebuild
+  until one clears the requests (section 3). Rebuilding only the touched months
+  would cost their share of the per-month figures instead (Approaches, 2).
 
 ## 7. What it leaves
 
@@ -327,7 +332,8 @@ exit. A run that rebuilds costs this:
   (Non-goals).
 - **`Rebuild`'s residuals** (numeric-rollup.md, section 7, "During a rebuild")
   apply to every rebuild. This job makes a rebuild happen up to once per
-  interval while requests wait, where before one happened only when an operator
+  interval while requests wait, or daily while its runs keep stopping before
+  they clear them (section 6), where before one happened only when an operator
   ran it:
   - a rollup cut that retention made on a pass that skipped a busy `events`
     comes back until retention's next pass, while `events` still holds the rows;
@@ -345,7 +351,9 @@ exit. A run that rebuilds costs this:
     interval later at the soonest, and only while a request waits.
 - **The insert race at the swap.** An insert that looks up its two views'
   targets on either side of the EXCHANGE counts 0 or 2 times in the new table
-  until the next rebuild. This job brings it up to once per interval per rollup.
+  until the next rebuild. This job brings it up to once per interval per rollup,
+  or once a day while its runs keep stopping before they clear the requests
+  (section 6).
   [`numeric-rollup.md`](numeric-rollup.md), section 7, gives the odds of a
   rebuild meeting it.
 - **A manual `rebuild-rollup`** clears values too, but marks nothing, so the job
@@ -466,8 +474,8 @@ The cron package's own checks cover `LockRollups` in `allLockKeys`.
 ## Decisions
 
 1. Whole tables, rebuilt through `Rollup.Rebuild` (Approaches, 1).
-2. At most one rebuild every 30 days, while a request waits; the interval is a
-   setting.
+2. At most one rebuild every 30 days after a run that cleared requests, while a
+   request waits (section 6); the interval is a setting.
 3. The numeric rollup and the 30-minute event rollup. The daily rollup stays as
    it is.
 4. A mark per request, set only on the requests a run listed before it rebuilt.

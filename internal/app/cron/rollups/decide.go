@@ -3,10 +3,10 @@ package rollups
 import "time"
 
 const (
-	// tolerance is how much earlier than a whole interval after the last rebuild's
-	// listing a run may rebuild again. A daily CronJob starts a few minutes either
-	// side of its hour, and one that starts a little earlier than the last
-	// rebuild's run did would otherwise wait a whole extra day.
+	// tolerance is how much earlier than a whole interval after the listing of
+	// the last run that cleared anything a run may rebuild again. A daily CronJob
+	// starts a few minutes either side of its hour, and one that starts a little
+	// earlier than that run did would otherwise wait a whole extra day.
 	tolerance = time.Hour
 
 	// overdueAfter is how far past an interval a request may wait before the run

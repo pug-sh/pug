@@ -1,8 +1,8 @@
 // Package rollups runs one pass of the rollups job, then returns: while a
 // completed erasure's values may still be in the 30-minute rollups, it rebuilds
-// both from events, at most once an interval, and marks the requests it cleared
-// (docs/architecture/rollup-erasure.md). Scheduling is the deployment's job (a
-// k8s CronJob).
+// both from events once an interval has passed since a run last cleared any,
+// and marks the requests it cleared (docs/architecture/rollup-erasure.md).
+// Scheduling is the deployment's job (a k8s CronJob).
 package rollups
 
 import (

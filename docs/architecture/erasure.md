@@ -442,13 +442,13 @@ yet to delete, and keeps them until the next rebuild
 `pug cron rollups` clears both 30-minute rollups
 ([`rollup-erasure.md`](rollup-erasure.md)). While a completed request waits,
 whether or not it found events, a daily run rebuilds
-`dashboard_numeric_rollup_30m` and `dashboard_event_rollup_30m` from `events`,
-at most once per `PUG_ROLLUPS_INTERVAL` (30 days by default), and sets the
-request's `rollups_cleared_at` once both rebuilds, started after the request
-completed, are live. An erased person's values and hashed ids leave the
-30-minute rollups within about an interval of the request completing. The job
-doesn't rebuild `dashboard_event_rollup_daily`, which keeps its states as
-described above.
+`dashboard_numeric_rollup_30m` and `dashboard_event_rollup_30m` from `events`
+once `PUG_ROLLUPS_INTERVAL` (30 days by default) has passed since a run last
+cleared any, and sets the request's `rollups_cleared_at` once both rebuilds,
+started after the request completed, are live. An erased person's values and
+hashed ids leave the 30-minute rollups within about an interval of the request
+completing. The job doesn't rebuild `dashboard_event_rollup_daily`, which keeps
+its states as described above.
 
 `distinct_id_activity_states` is filled by a view on inserts into `events`, so a
 delete from `events` doesn't reach it. Erasure deletes from it as a table of its
