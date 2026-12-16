@@ -100,6 +100,10 @@ func (r *Rollup) lockTable() string { return r.table + "_build_lock" }
 // next names a rebuild's copy and the copy's view.
 func (r *Rollup) next() into { return into{table: r.table + "_next", view: r.table + "_next_mv"} }
 
+// CopyTable names the copy a rebuild fills and swaps in, which exists only
+// while a rebuild runs, or after one was killed outright.
+func (r *Rollup) CopyTable() string { return r.next().table }
+
 // runLock is a run's hold on its rollup's lock, the lock table: a Memory table
 // holding the time the run started and the run's id. A run creates it under a
 // name of its own and renames it to the lock's, which fails while another run

@@ -162,7 +162,7 @@ func (s *Service) eraseClickHouse(ctx context.Context, d dbread.ProjectDeletion,
 		if t.HasRows || t.Deleting {
 			e.waiting = append(e.waiting, t.Name)
 		}
-		if t.HasRows && !t.Deleting && !t.Rebuilt {
+		if t.HasRows && !t.Deleting && !t.Rebuilt && !t.Copy {
 			leftover = true
 		}
 	}

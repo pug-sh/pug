@@ -783,9 +783,11 @@ that server. Once no build is running, drop the lock and run it again. A rebuild
 killed outright also leaves its copy, `<t>_next`, and the copy's view writing
 every insert into it. A rerun drops them at its step 2, but one that step 1
 refuses doesn't get that far: drop them by hand, view first, once no build is
-running (section 6). A table named `<t>_build_lock_<id>` is one a run created
-to rename into the lock and never did, killed in between: it blocks nothing,
-and can be dropped.
+running (section 6). Until then, a project deletion whose rows the copy holds
+waits on it, and the purge job's alarm names the copy a day on
+([project-deletion.md](project-deletion.md)). A table named
+`<t>_build_lock_<id>` is one a run created to rename into the lock and never
+did, killed in between: it blocks nothing, and can be dropped.
 
 A month that fails naming `read_timeout` ran on a ClickHouse user whose profile
 doesn't let it change `max_execution_time`, so nothing but the connection's
