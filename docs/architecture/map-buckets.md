@@ -528,18 +528,21 @@ nothing, so a sitting that started during another would share its hold, and the
 other's step 6 would resume the passes and the backups while this sitting's copy
 exists. So a sitting starts by creating the database `map_buckets_hold`, which
 only one `CREATE` can make, and drops it last, after it has resumed what it
-held: while it exists, no other sitting can start. Suspending doesn't stop a run
-by hand, so from step 1 to step 6 and through the recovery below, even while a
-restore has taken `map_buckets_hold` away, nobody takes a backup or runs
-`pug cron erasure`, `pug cron purge` or `pug cron retention` by hand. One
-operator runs a sitting, from step 1 to step 6.
+held: while it exists, no other sitting can start. Everything a sitting makes
+carries its name, the `<who>, <when>` of its hold, so that it undoes only its
+own: the hold and the copy in their comments, and each schedule it suspends in a
+mark on it. Suspending doesn't stop a run by hand, so from step 1 to step 6 and
+through the recovery below, even while a restore has taken `map_buckets_hold`
+away, nobody takes a backup or runs `pug cron erasure`, `pug cron purge` or
+`pug cron retention` by hand. One operator runs a sitting, from step 1 to
+step 6.
 
 1. Take the hold, with your name and the time as its comment. If the `CREATE`
    fails because the database exists, don't go on, and leave it alone: its
    comment, in `system.databases`, says who took it and when. A sitting still
    running drops it at its step 6: start again after that. One that stopped part
-   way left it, and whoever ran that sitting finishes it with the recovery
-   below.
+   way left it, or a restore brought it back: whoever ran the sitting or the
+   restore finishes it with the recovery below.
 
    ```sql
    CREATE DATABASE map_buckets_hold COMMENT '<who>, <when>';
@@ -547,11 +550,13 @@ operator runs a sitting, from step 1 to step 6.
 
    Then check that none of these is suspended already: the three CronJobs, or
    whatever else schedules the passes, and whatever schedules the backups. One
-   that is may be an operator's hold, such as one that keeps erasure's deletes
-   off a table: wait until whoever suspended it has resumed it. Then suspend
-   them all. Suspending stops new runs only, so wait until a pass or a backup
-   already running has ended: an erasure or purge pass stops at its 3-minute
-   timeout at the latest, a retention pass at its 30-minute one.
+   that is belongs to whoever's mark it carries, or to an operator, such as one
+   who keeps erasure's deletes off a table: wait until they have resumed it.
+   Then suspend them all, each in the same change as a mark with the sitting's
+   name, such as an annotation on a CronJob or a note beside whatever else
+   schedules it. Suspending stops new runs only, so wait until a pass or a
+   backup already running has ended: an erasure or purge pass stops at its
+   3-minute timeout at the latest, a retention pass at its 30-minute one.
 
 2. Check with this Postgres query that no request or deletion is open: it
    returns 0. The held passes won't complete one that is, so if it doesn't, end
@@ -567,17 +572,18 @@ operator runs a sitting, from step 1 to step 6.
    keeps the rows that a delete still running on `events` goes on to remove
    (checked on 26.8), and the Postgres query doesn't see retention's deletes.
 
-3. In ClickHouse, copy the month and check the copy. Every drop of the copy
-   sends `max_table_size_to_drop = 0`, since ClickHouse refuses to drop a table
-   past that setting, 50 GB unless the server sets it, and each of the copy's
-   tables is about the month's size: run the sitting as a user whose profile
-   allows that value. The check returns 1 when the copy has parts and none is
-   bucketed. Go on to step 4 only at 1: at 0 the month holds buckets already,
-   such as from a merge since it was listed, so drop the copy as after a run
-   that stopped part way, below, and start this step again with another month.
+3. In ClickHouse, copy the month, under the sitting's name, and check the copy.
+   Every drop of the copy sends `max_table_size_to_drop = 0`, since ClickHouse
+   refuses to drop a table past that setting, 50 GB unless the server sets it,
+   and each of the copy's tables is about the month's size: run the sitting as a
+   user whose profile allows that value. The check returns 1 when the copy has
+   parts and none is bucketed. Go on to step 4 only at 1: at 0 the month holds
+   buckets already, such as from a merge since it was listed, so drop the copy
+   as after a sitting that stopped part way, below, and start this step again
+   with another month.
 
    ```sql
-   CREATE DATABASE map_buckets_check;
+   CREATE DATABASE map_buckets_check COMMENT '<who>, <when>';
    CREATE TABLE map_buckets_check.plain AS events;
    ALTER TABLE map_buckets_check.plain RESET SETTING map_serialization_version,
        map_serialization_version_for_zero_level_parts, map_buckets_strategy,
@@ -641,8 +647,8 @@ operator runs a sitting, from step 1 to step 6.
            WHERE database = 'map_buckets_check');
    ```
 
-6. Resume what step 1 suspended, and only then drop the hold, if its comment
-   still names you:
+6. Resume each schedule that carries the sitting's name, taking the mark off in
+   the same change, and only then drop the hold, if it carries it:
 
    ```sql
    DROP DATABASE map_buckets_hold;
@@ -652,9 +658,21 @@ The hold delays requests and deletions made during the sitting, retention's
 deletes and any backup due, until step 6. If the sitting runs past an hour, a
 server that starts during it can log that erasure requests have been pending
 for over an hour: one made since the hold began is waiting, which is expected.
-Keep the run to one sitting. After a run that stopped part way, at an error or
-an interruption, the hold is still taken: run this under it, then step 5's
-check, and only then step 6:
+Keep the run to one sitting. After a sitting that stopped part way, at an error
+or an interruption, whoever ran it, or whoever they hand it over to, undoes what
+carries its name. Read the comments, and the marks on the schedules:
+
+```sql
+SELECT name, comment FROM system.databases
+WHERE name IN ('map_buckets_hold', 'map_buckets_check');
+```
+
+If the copy carries the sitting's name, drop it with the statement below. Unless
+it carries another name, wait until step 5's check returns 0, even if no copy
+was listed: a drop cut short can leave its data on disk. Then resume each
+schedule that carries the sitting's name, taking the mark off in the same
+change, and drop the hold if it carries it. What carries another name is another
+sitting's: leave it.
 
 ```sql
 DROP DATABASE IF EXISTS map_buckets_check SYNC
@@ -663,12 +681,11 @@ DROP DATABASE IF EXISTS map_buckets_check SYNC
 
 A backup that ran despite the hold keeps the copy, so leave `map_buckets_check`
 and `map_buckets_hold` out of any restore. One that can't leave them out, such
-as one of a whole disk, may bring both back, and loses the hold taken before it.
-Take the hold as in step 1 before such a restore, so that no sitting runs and
-the passes and backups are suspended and have ended. After it, drop
-`map_buckets_check` with the statement above, and `map_buckets_hold` unless its
-comment says a sitting took it after the restore. Once step 5's check returns 0,
-resume what step 1 suspended, and until then run no pass or backup by hand.
+as one of a whole disk, may bring both back. Before such a restore, take the
+hold and suspend as in step 1, or only suspend if the server is down, so that no
+sitting runs and the passes and backups have ended. After it, undo what carries
+the restore's name as above, and also a copy or a hold whose comment is from
+before the restore, which the restore brought back.
 
 ## Tests
 
