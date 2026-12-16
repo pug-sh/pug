@@ -28,7 +28,8 @@ import (
 
 // config is the job's settings.
 type config struct {
-	// Interval is the least time between two rebuilds, less the tolerance.
+	// Interval is the least time between the listings of two runs that clear
+	// anything, less the tolerance.
 	Interval time.Duration `env:"PUG_ROLLUPS_INTERVAL,default=720h"`
 	// PassTimeout bounds one pass, both rebuilds included. The lock is held
 	// throughout, so a hang would turn every later run into a green no-op.
