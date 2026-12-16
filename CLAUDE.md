@@ -130,16 +130,9 @@ make clickstack
 ./bin/pug cron erasure
 
 # One pass clearing erased people's values from the 30-minute rollups, then
-# exits (docs/architecture/rollup-erasure.md). Deployed as a daily k8s CronJob
-# (image `cron-rollups`, cmd/cron/rollups), under its own advisory lock and its
-# own timeout (PUG_ROLLUPS_PASS_TIMEOUT, 4h by default). While a completed
-# erasure waits, whether or not it found events, it rebuilds
-# dashboard_numeric_rollup_30m and then dashboard_event_rollup_30m through the
-# swap `rebuild-rollup` runs, at most once per PUG_ROLLUPS_INTERVAL (30 days by
-# default), and sets each listed request's rollups_cleared_at. Every run first
-# drops a copy a rebuild left (<table>_next), whatever waits. A request still
-# waiting two days past the interval, or a left copy that won't drop, fails
-# every run. Nothing else schedules it.
+# exits. Deployed as a daily k8s CronJob (image `cron-rollups`,
+# cmd/cron/rollups); nothing else schedules it. When it rebuilds, what it marks
+# and what it drops: docs/architecture/rollup-erasure.md.
 ./bin/pug cron rollups
 
 # One retention pass, then exits (docs/architecture/data-retention.md). Deployed as
