@@ -563,7 +563,7 @@ throughout. With `<t>` the table:
 6. Floor the copy. Wait until `<t>` has no unfinished mutation, at most 10
    minutes, stopping at once at one that fails; read its floors again (F1); and
    delete from `<t>_next` what purge and retention deleted from `<t>` since F0
-   (section 7, "During a rebuild"). Then wait for those deletes, at most 10
+   and `events` no longer holds (section 7, "During a rebuild"). Then wait for those deletes, at most 10
    minutes too, so readers of the copy never see their rows.
 7. `EXCHANGE TABLES <t> AND <t>_next`. Readers now see the copy, and `<t>_mv`
    writes into it.
@@ -736,18 +736,29 @@ was an erased person's reads that value as its MIN and MAX, where raw reads 0.
     first of a UTC month since the backfill began, and the projects gone, and
     deletes from the copy each one's rows below the start of its new floor's
     month, or all of them, never past the cutover's bucket, where the rows of
-    events inserted during the rebuild begin;
+    events inserted during the rebuild begin. It reads `events` first, with
+    the deletes still running on it applied, from the start of the month the
+    project's floor was in: where `events` still holds a row of the project
+    below where the delete would reach, it deletes only below the start of
+    that row's month;
   - step 8 does the same on the live table for what was deleted from the old
     one between step 6's read and the swap.
 
   A floor that fell, as a late event lowers it, or rose within a month, deletes
-  nothing. This rests on purge and retention being the only deletes from the
-  table, purge deleting every row of a project and retention every row below
-  the first of a UTC month, and the table's engine dropping no row in a merge
-  (AggregatingMergeTree with no TTL): a floor then rises only past a cut, and a
-  project leaves only by purge. A new way of deleting from the table, or an
-  engine or TTL that drops rows in a merge, needs `floor.go` revisited; both
-  jobs' table lists say so.
+  nothing, and from the month of a project's floor on, the rebuild deletes no
+  row that `events` holds: a cut or a purge deletes from `events` too, first
+  unless another delete keeps it busy, so the read finds none of the rows it
+  took. The read covers the months a project's floor rose across, so it finds
+  what the table lacked though `events` held it, as rows an INSERT straddling
+  the exchange wrote to the old table (below). A row older than those months is
+  older than the cut that raised the floor, or of a project purged, so retention
+  or purge deletes it from `events` too. This rests on purge and retention being
+  the only deletes from the table, purge deleting every row of a project and
+  retention every row below the first of a UTC month, and the table's engine
+  dropping no row in a merge (AggregatingMergeTree with no TTL): a floor then
+  rises only past a cut, and a project leaves only by purge. A new way of
+  deleting from the table, or an engine or TTL that drops rows in a merge, needs
+  `floor.go` revisited; both jobs' table lists say so.
 
   Purge and retention catch what a rebuild leaves on their next pass:
   - purge checks every finished project deletion for 30 days, and its next
@@ -761,15 +772,17 @@ was an erased person's reads that value as its MIN and MAX, where raw reads 0.
   project purged during a rebuild, whose rows at or past the cutover's bucket,
   of events dated past it or inserted during the rebuild, stay, since the cap
   keeps the rows of a project's new events from a delete that took it for gone;
-  a retention pass that cut this table while it skipped a busy `events`, whose
-  cut on a later pass came after the backfill read the month, so the copy holds
-  what `events` still held, as the live table did; and a late event older than
-  a cut, landing during a rebuild that overlaps it. One case goes the other
-  way: a project cut during a rebuild loses its copy's rows between the cut and
-  the start of the month its floor rose into. The live table holds none there,
-  so the copy holds some only when its query counts what the old one didn't, or
-  when a late event reached the copy before the live table at step 6's read.
-  The next rebuild restores them.
+  a cut or a purge during a rebuild that skipped a busy `events`, whose rows the
+  rebuild keeps, since `events` still holds them; a retention pass that cut
+  this table while it skipped a busy `events`, whose cut on a later pass came
+  after the backfill read the month, so the copy holds what `events` still
+  held, as the live table did; and a late event older than a cut, landing
+  during a rebuild that overlaps it. One case goes the other way: a late event
+  that reaches the table step 6 or step 8 deletes from after that step read
+  `events`, older than its project's bound, goes with the rows below it, though
+  `events` holds it: the read can't see it, and a delete reaches every row the
+  table holds when it is queued. The two are milliseconds apart, and the next
+  rebuild restores the event.
 
   Meanwhile a deleted project has no dashboards, so no tile reads its rows. A
   tile whose window starts before retention's cut does read the rows a rebuild
@@ -833,6 +846,14 @@ was an erased person's reads that value as its MIN and MAX, where raw reads 0.
     to a fresh build, keeping a project new since; a cut still running on
     `events` never reaches the copy, and one still running on the live table,
     over a URL that applies deletes on the fly, is seen once it finishes;
+  - the rebuild deletes no row `events` holds: a cut at November of a project
+    whose November the live table had lost, and a cut or a purge of the live
+    table alone, during a rebuild, leave the table equal to a fresh build, on a
+    server in Asia/Kolkata too, where the project's one November row is
+    already December; a cut and a purge still running on `events` once the
+    backfill read their rows leave none of them in the table; the read of
+    `events` finds a row in a month's last millisecond and prunes the other
+    months' parts, on both servers (`EXPLAIN indexes = 1`);
   - a mutation failing on the live table is refused at step 1, and one that
     starts failing after the backfill stops the rebuild at once at step 6; one
     held unfinished stops it at its bound, before the swap at step 6, or at

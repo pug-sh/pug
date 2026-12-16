@@ -2,6 +2,7 @@ package rollup30m
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"strings"
 	"testing"
@@ -150,6 +151,30 @@ func (r *Rollup) ViewQuery(where string) string { return r.viewQuery(where) }
 // rows below, given limit, the cutover's bucket.
 func Risen(before, after map[string]time.Time, limit time.Time) map[string]time.Time {
 	return risen(before, after, limit)
+}
+
+// EventsRange returns the range of occur_time a rebuild reads events over for
+// ids, given their floors before the deletes and their bounds.
+func EventsRange(before, bounds map[string]time.Time, ids []string) (from, to time.Time) {
+	return eventsRange(before, bounds, ids)
+}
+
+// KeepEvents returns bounds, each lowered to the start of the UTC month of the
+// project's first row in events, from first, where that row is below it.
+func KeepEvents(bounds, first map[string]time.Time) map[string]time.Time {
+	return keepEvents(bounds, first)
+}
+
+// EventsFloors reads each of projects' first occur_time in events in [from,
+// to), with the deletes still running on events applied.
+func EventsFloors(ctx context.Context, db *sql.DB, projects []string, from, to time.Time) (map[string]time.Time, error) {
+	return eventsFloors(ctx, db, projects, from, to)
+}
+
+// EventsFloorsStmt returns the read EventsFloors sends, and its arguments.
+func EventsFloorsStmt(projects []string, from, to time.Time) (string, []any) {
+	s := eventsFloorsStmt(projects, from, to)
+	return s.query, s.args
 }
 
 // DeleteStatements returns the statements that delete each project's rows of

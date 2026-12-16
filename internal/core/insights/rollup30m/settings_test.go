@@ -163,7 +163,8 @@ func TestIntegration_ACallersDeadlineStopsTheRun(t *testing.T) {
 // their GROUP BY at half the default memory cap, and turn the merge on insert
 // off.
 // The reads the run acts on read parts as they stand and leave the cache
-// alone. Every one of them throws past a limit.
+// alone, but for the reads of events' floors, which apply the deletes still
+// running, as the INSERTs do. Every one of them throws past a limit.
 func TestIntegration_ARunSendsItsSettings(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
@@ -208,6 +209,7 @@ func TestIntegration_ARunSendsItsSettings(t *testing.T) {
 			}{
 				{"the months' INSERTs", "INSERT INTO " + r.Table() + "_next (", "1", true},
 				{"the floor reads", "SELECT project_id, min(bucket) FROM ", "0", false},
+				{"the reads of events' floors", "SELECT project_id, toUnixTimestamp64Milli(min(occur_time)) FROM events", "1", false},
 				{"the mutation reads", "SELECT mutation_id, command, latest_fail_reason, parts_to_do FROM system.mutations", "0", false},
 				{"the read of the months", "SELECT DISTINCT toYYYYMM(occur_time, 'UTC')", "0", false},
 				{"the read of the columns", "SELECT name, type FROM system.columns", "0", false},

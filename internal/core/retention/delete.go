@@ -44,9 +44,11 @@ var tables = []table{
 	// UTC month, is a bucket boundary, so no bucket straddles it. A rebuild of
 	// one (rollup30m) reads what retention and purge deleted from its live table
 	// during the rebuild off the table's floors, each project's lowest bucket,
-	// and relies on this cut falling on a UTC month start: a cut anywhere else,
-	// or a new way of deleting from these tables, needs rollup30m/floor.go
-	// revisited.
+	// and deletes none of the rows events still holds, so a cut made while this
+	// pass skipped a busy events stays out of the rollup only once a later pass
+	// cuts events. It relies on this cut falling on a UTC month start: a cut
+	// anywhere else, or a new way of deleting from these tables, needs
+	// rollup30m/floor.go revisited.
 	{name: "dashboard_event_rollup_30m", before: "bucket < toDateTime(?, 'UTC')", optional: true},
 	{name: "dashboard_numeric_rollup_30m", before: "bucket < toDateTime(?, 'UTC')", optional: true},
 	{name: "property_keys_event_monthly", before: "month < toYYYYMM(?, 'UTC')"},

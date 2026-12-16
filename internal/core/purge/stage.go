@@ -27,7 +27,9 @@ var tables = []Table{
 	{Name: "dashboard_event_rollup_daily"},
 	// A rebuild of a 30-minute rollup (rollup30m) reads what purge and
 	// retention deleted from its live table during the rebuild off the table's
-	// floors, each project's lowest bucket. It relies on purge deleting every
+	// floors, each project's lowest bucket, and deletes none of the rows events
+	// still holds, so a purge that skips a busy events leaves the rows a
+	// rebuild copies until its next pass. It relies on purge deleting every
 	// row of a project, retention every row below a UTC month start, and no
 	// merge dropping a row: a new way of deleting from these tables, or an
 	// engine or TTL that drops rows in a merge, needs rollup30m/floor.go
