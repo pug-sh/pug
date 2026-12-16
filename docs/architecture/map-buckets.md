@@ -343,22 +343,24 @@ in pug becomes a Go map, so nothing it serves depends on the order.
 
 Each step is an item on the pull request's checklist:
 
-1. Async erasure (#291) merged. Until then this pull request stays a draft:
-   the compliance worker it replaces deletes synchronously under a 5-minute
-   timeout, and a delete on a bucketed part takes about 2.5x as long. Both ship
-   in one release, so erasure's pass is running before the runbook converts any
-   month.
+1. Async erasure (#291) merged and released. The compliance worker it
+   replaced deleted synchronously under a 5-minute timeout, and a delete on a
+   bucketed part takes about 2.5x as long, so erasure's pass runs before the
+   runbook converts any month.
 2. The test image and the dev compose file on 26.8, in their own pull
    request (#293), merged first, with the full test suite passing there.
-3. Every ClickHouse the release will run against upgraded to an accepted build,
+3. The numeric rollup (#292) and its swap rebuild (#296), which this pull
+   request is stacked on, merged first. #292 adds migrations 021 and 022, so
+   this one is 023.
+4. Every ClickHouse the release will run against upgraded to an accepted build,
    26.8 LTS recommended, before the release, and its version checked after.
-4. The docs site's self-hosting requirements page lists the floor and
+5. The docs site's self-hosting requirements page lists the floor and
    recommends 26.8 LTS, in a companion pull request to the docs repository,
    merged when the release ships.
-5. The release starts a new minor line, the next v0.N.0 after the last release,
+6. The release starts a new minor line, the next v0.N.0 after the last release,
    never a patch on an existing line (see Release). `pug migrate` applies the
    migration.
-6. Existing months converted by the runbook below, newest first, while no delete
+7. Existing months converted by the runbook below, newest first, while no delete
    is pending.
 
 ## Release
