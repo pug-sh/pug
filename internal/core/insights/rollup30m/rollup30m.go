@@ -624,8 +624,21 @@ var plainRead = "\nSETTINGS apply_mutations_on_fly = 0, use_query_condition_cach
 // profile it reads.
 var profileSettings = append([]string{
 	"max_execution_time", "apply_mutations_on_fly", "use_query_condition_cache", "max_bytes_before_external_group_by", "optimize_on_insert",
-	"max_memory_usage", "mutations_sync",
+	"max_memory_usage", "mutations_sync", "max_table_size_to_drop",
 }, overflowModes...)
+
+// liftDropLimit ends each statement that drops or empties one of the rollup's
+// tables. ClickHouse refuses to drop or empty a MergeTree table past
+// max_table_size_to_drop, 50 GB unless the server sets it, which a rollup's
+// table can pass. A run drops or empties only the rollup's own tables: a
+// rebuild's copy and the table it swapped out, and the table a build starts
+// over or Drop empties. Every run, Drop included, refuses a profile that
+// refuses it (dropSent) before it changes anything.
+const liftDropLimit = " SETTINGS max_table_size_to_drop = 0"
+
+// dropSent is the setting liftDropLimit sends.
+var dropSent = sent{"max_table_size_to_drop", []string{"0"},
+	"it drops or empties only the rollup's own tables, a rebuild's copy and the table it swapped out, and the table a build starts over or a drop empties, which ClickHouse refuses past its size limit otherwise"}
 
 // spillAt is the size at which a month's GROUP BY spills to disk under a
 // max_memory_usage of maxMemory: half of it, which leaves the other half for
@@ -685,7 +698,7 @@ type sent struct {
 // sends lists the settings a run sends under a memory cap of maxMemory, with
 // deletes set for a rebuild, which queues deletes.
 func sends(maxMemory uint64, deletes bool) []sent {
-	out := make([]sent, 0, len(overflowModes)+6)
+	out := make([]sent, 0, len(overflowModes)+7)
 	for _, mode := range overflowModes {
 		out = append(out, sent{mode, []string{"throw"},
 			"under another mode, a read past one of the profile's limits would return part of its answer and succeed, and the run would act on that part"})
@@ -701,6 +714,7 @@ func sends(maxMemory uint64, deletes bool) []sent {
 			"each month's INSERT sets it, to --max-memory-usage or the default"},
 		sent{"max_bytes_before_external_group_by", []string{strconv.FormatUint(spillAt(maxMemory), 10)},
 			"each month's INSERT sets it to half its max_memory_usage, so a month whose GROUP BY outgrows that spills to disk rather than failing"},
+		dropSent,
 	)
 	if deletes {
 		out = append(out, sent{"mutations_sync", []string{"0"},
@@ -1192,7 +1206,7 @@ func reset(ctx context.Context, db querier, dst into) error {
 	if _, err := db.ExecContext(ctx, "DROP VIEW IF EXISTS "+dst.view+" SYNC"); err != nil {
 		return fmt.Errorf("drop %s: %w", dst.view, err)
 	}
-	if _, err := db.ExecContext(ctx, "TRUNCATE TABLE "+dst.table+" SYNC"); err != nil {
+	if _, err := db.ExecContext(ctx, "TRUNCATE TABLE "+dst.table+" SYNC"+liftDropLimit); err != nil {
 		return fmt.Errorf("truncate %s: %w", dst.table, err)
 	}
 	return nil
@@ -1216,10 +1230,19 @@ func (r *Rollup) built(ctx context.Context, db querier) (bool, error) {
 // It runs under the rollup's lock as a build does, so it refuses with
 // ErrBuildRunning while a build or rebuild holds the lock: a run going on
 // beside it could name its view after Drop had dropped it, over a table Drop
-// had emptied. Like a build, it checks that the lock still names it before it
-// clears anything.
+// had emptied. Like a build, it refuses a profile that refuses what it sends
+// (dropSent), and checks that the lock still names it, before it clears
+// anything.
 func (r *Rollup) Drop(ctx context.Context, db *sql.DB) error {
 	return r.run(ctx, db, "drop", func(ctx context.Context, c *sql.Conn, l *runLock) error {
+		p, err := readProfile(ctx, c)
+		if err != nil {
+			return fmt.Errorf("%s: %w", r.label, err)
+		}
+		if what, fix := p.refusal(dropSent.name, dropSent.values[0]); what != "" {
+			return fmt.Errorf("%s: the ClickHouse user's profile %s, and the drop sends %s = %s: %s; %s",
+				r.label, what, dropSent.name, dropSent.values[0], dropSent.why, fix)
+		}
 		if err := l.held(ctx); err != nil {
 			return err
 		}
@@ -1240,7 +1263,7 @@ func (r *Rollup) clear(ctx context.Context, db querier) error {
 	if err := dropCopy(ctx, db, r.next(), true); err != nil {
 		return err
 	}
-	if _, err := db.ExecContext(ctx, "TRUNCATE TABLE "+r.table+" SYNC"); err != nil {
+	if _, err := db.ExecContext(ctx, "TRUNCATE TABLE "+r.table+" SYNC"+liftDropLimit); err != nil {
 		return fmt.Errorf("truncate %s: %w", r.table, err)
 	}
 	return nil

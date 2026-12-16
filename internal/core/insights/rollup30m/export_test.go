@@ -84,6 +84,10 @@ type Bound struct {
 	Disallowed      []string
 }
 
+// ProfileSettings are the settings a run sends whose limits in the user's
+// profile it reads.
+var ProfileSettings = profileSettings
+
 // SetProfile makes a run read p as its ClickHouse user's profile, until the
 // test ends.
 func SetProfile(t testing.TB, p Profile) {

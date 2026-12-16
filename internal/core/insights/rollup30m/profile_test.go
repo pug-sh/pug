@@ -42,7 +42,7 @@ func TestIntegration_ProfileReadsTheUsersSettings(t *testing.T) {
 	}
 	fixed := map[string]string{
 		"apply_mutations_on_fly": "0", "use_query_condition_cache": "1", "max_bytes_before_external_group_by": "0", "optimize_on_insert": "1",
-		"max_memory_usage": "0", "mutations_sync": "0",
+		"max_memory_usage": "0", "mutations_sync": "0", "max_table_size_to_drop": "50000000000",
 	}
 	for _, mode := range []string{
 		"read_overflow_mode", "read_overflow_mode_leaf", "group_by_overflow_mode", "sort_overflow_mode",
@@ -156,9 +156,10 @@ func TestIntegration_ARunRefusesItsUsersLimits(t *testing.T) {
 // would return part of its answer and succeed, ones that fix
 // apply_mutations_on_fly either way, one that fixes the query condition cache
 // on, ones that fix the size a GROUP BY spills at to another than half the
-// memory cap, one that fixes the merge on insert on, and one the memory cap.
-// Then ones whose limits refuse a value a run sends: a minimum over it, a
-// maximum under it, a maximum under the minimum, and a list of values the
+// memory cap, one that fixes the merge on insert on, one the memory cap, and
+// one the size past which ClickHouse refuses to drop a table, which a run's
+// drops lift. Then ones whose limits refuse a value a run sends: a minimum over
+// it, a maximum under it, a maximum under the minimum, and a list of values the
 // profile refuses. Each names the setting, the limit and the value, and for
 // the memory cap and the size a GROUP BY spills at, a --max-memory-usage that
 // meets every limit on both, or that none does. Each refuses before it
@@ -197,10 +198,12 @@ func TestIntegration_ARunRefusesWhatItsProfileForbids(t *testing.T) {
 				{"a spill at another size, fixed", rollup30m.Profile{Fixed: map[string]string{"max_bytes_before_external_group_by": "1073741824"}}, 0, "--max-memory-usage 2147483649"},
 				{"the merge on insert, fixed on", rollup30m.Profile{Fixed: map[string]string{"optimize_on_insert": "1"}}, 0, "optimize_on_insert"},
 				{"a memory cap, fixed", rollup30m.Profile{Fixed: map[string]string{"max_memory_usage": "3000000000"}}, 0, "--max-memory-usage 3000000000"},
+				{"the drop size limit, fixed", rollup30m.Profile{Fixed: map[string]string{"max_table_size_to_drop": "50000000000"}}, 0, "max_table_size_to_drop"},
 				{"the reads' deletes on the fly, under a minimum", bounds("apply_mutations_on_fly", rollup30m.Bound{Value: "1", Min: "1"}), 0, "a minimum of 1 on apply_mutations_on_fly"},
 				{"the backfill's deletes on the fly, over a maximum", bounds("apply_mutations_on_fly", rollup30m.Bound{Value: "0", Max: "0"}), 0, "a maximum of 0 on apply_mutations_on_fly"},
 				{"the condition cache, a maximum under its minimum", bounds("use_query_condition_cache", rollup30m.Bound{Value: "1", Min: "1", Max: "0"}), 0, "a maximum on use_query_condition_cache, 0, under its minimum, 1"},
 				{"the merge on insert, under a minimum", bounds("optimize_on_insert", rollup30m.Bound{Value: "1", Min: "1"}), 0, "a minimum of 1 on optimize_on_insert"},
+				{"the drop size limit, under a minimum", bounds("max_table_size_to_drop", rollup30m.Bound{Value: "50000000000", Min: "1"}), 0, "a minimum of 1 on max_table_size_to_drop"},
 				{"throw, refused", bounds("sort_overflow_mode", rollup30m.Bound{Value: "break", Disallowed: []string{"throw"}}), 0, "refuses throw for sort_overflow_mode"},
 				{"throw, over a maximum of break", bounds("set_overflow_mode", rollup30m.Bound{Value: "break", Max: "break"}), 0, "a maximum of break on set_overflow_mode"},
 				{"a memory cap under the default", bounds("max_memory_usage", rollup30m.Bound{Value: "0", Max: "3000000000"}), 0, "--max-memory-usage 3000000000"},

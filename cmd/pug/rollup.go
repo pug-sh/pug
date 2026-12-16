@@ -71,11 +71,15 @@ func newRebuildRollupCmd() *cobra.Command {
 			"with the deletes still running on them applied, which the other reads don't, and\n" +
 			"none uses the query condition cache. A month's GROUP BY spills to disk at half\n" +
 			"--max-memory-usage, and its INSERT turns optimize_on_insert off, and a rebuild\n" +
-			"queues its deletes with mutations_sync = 0. A profile whose limits refuse a value a\n" +
-			"run sends, as a value the user can't change, a minimum, a maximum or a value it\n" +
-			"refuses, is refused before anything changes, naming each such value, and for\n" +
-			"max_memory_usage and the spill, a --max-memory-usage that meets the limits on both,\n" +
-			"where one does. A value the profile already sets is taken whatever its limits.",
+			"queues its deletes with mutations_sync = 0. Each statement that drops or empties one\n" +
+			"of the rollup's tables sets max_table_size_to_drop = 0, past ClickHouse's limit on\n" +
+			"the size of a table it drops, 50 GB unless the server sets it: a run drops or\n" +
+			"empties only the rollup's own tables, a rebuild's copy and the table it swapped out,\n" +
+			"and the table a build starts over. A profile whose limits refuse a value a run\n" +
+			"sends, as a value the user can't change, a minimum, a maximum or a value it refuses,\n" +
+			"is refused before anything changes, naming each such value, and for max_memory_usage\n" +
+			"and the spill, a --max-memory-usage that meets the limits on both, where one does. A\n" +
+			"value the profile already sets is taken whatever its limits.",
 		Args:         cobra.NoArgs,
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {

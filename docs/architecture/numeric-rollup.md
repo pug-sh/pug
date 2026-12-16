@@ -352,7 +352,13 @@ and an unfinished one is started over.
   read uses the query condition cache. Each month's INSERT sets
   `max_memory_usage` and `max_bytes_before_external_group_by` and turns
   `optimize_on_insert` off, and a rebuild queues its deletes with
-  `mutations_sync = 0`.
+  `mutations_sync = 0`. Every statement that drops or empties one of the
+  rollup's tables sets `max_table_size_to_drop = 0`: ClickHouse refuses to drop
+  or empty a MergeTree table past that size, 50 GB unless the server sets it,
+  and a rollup's table can pass it. A run lifts the limit because it drops or
+  empties only the rollup's own tables, a rebuild's copy and the table it
+  swapped out, and the table a build starts over, and so do the down steps of
+  migrations 018, 019, 021 and 022, which drop the rollups.
 
   A profile can limit each of these settings: fix it (`readonly`), set a `min`
   or a `max`, or refuse values (`disallowed`). Before it changes anything, a
@@ -366,7 +372,11 @@ and an unfinished one is started over.
   the run whatever its limits, as a mode at `throw`, the default, does under a
   `max` of `break`. A build checks no limit on `mutations_sync`, which only a
   rebuild sends. Migration 022's build refuses the same way, before it changes
-  anything.
+  anything, and its down step and 019's read the limits on
+  `max_table_size_to_drop` alone and refuse the same way, before they drop
+  anything. The down steps of 018 and 021 are SQL, which reads no limit: under a
+  profile that refuses the setting, each fails at its first table's drop, after
+  its views went.
 
   A caller's deadline reaches no statement: a run hides it from clickhouse-go,
   which would send it on as `max_execution_time`, and stops at it all the same.
@@ -663,8 +673,9 @@ A rerun that step 1 refuses never gets to step 2, so a copy that a run killed
 outright left stays, and its view keeps writing every insert into `events` into
 it. Step 1's room check counts that copy's bytes as freed, so a disk short even
 with them refuses the rerun this way. Once no run is going, drop them by hand,
-`DROP VIEW IF EXISTS <t>_next_mv`, then `DROP TABLE IF EXISTS <t>_next`, or
-rebuild with `--truncate`, which drops them first.
+`DROP VIEW IF EXISTS <t>_next_mv`, then `DROP TABLE IF EXISTS <t>_next
+SETTINGS max_table_size_to_drop = 0`, or rebuild with `--truncate`, which drops
+them first.
 
 The first build's marker is unchanged: section 3's build renames its view last,
 and a swap never renames `<t>_mv`, so the startup check's answer holds
@@ -864,8 +875,10 @@ was an erased person's reads that value as its MIN and MAX, where raw reads 0.
   - under a caller's deadline only the months' INSERTs send
     `max_execution_time`, from their own; the INSERTs send on-the-fly deletes on
     and the condition cache off, the reads the run acts on send both off, and
-    all of them send every overflow mode as `throw` (`system.query_log`); the
-    caller's deadline still stops the run;
+    all of them send every overflow mode as `throw` (`system.query_log`); both
+    drops of the copy lift the size limit, and every setting a statement sends
+    beyond the connection's own is one whose limits the run reads from the
+    profile; the caller's deadline still stops the run;
   - a month whose INSERT outlives the connection's read timeout runs once and
     finishes, and one past `--max-execution-time` fails, naming the month, the
     limit and the flag;
@@ -891,27 +904,33 @@ was an erased person's reads that value as its MIN and MAX, where raw reads 0.
     and a build, a rebuild or the down migration's drop whose lock is taken
     stops before its next change, leaving the lock to the run that took it, and
     a rebuild its copy too, logging the drops to run;
-  - a profile that caps `max_execution_time` under the time asked for, or so
-    low no month has time, that sets a minimum over the time asked for or over
-    what its cap allows, that doesn't let the user change it while a time is
-    asked for, or that fixes an overflow mode to another than `throw`,
+  - a profile that caps `max_execution_time` under the time asked for, or so low
+    no month has time, that sets a minimum over the time asked for or over what
+    its cap allows, that doesn't let the user change it while a time is asked
+    for, or that fixes an overflow mode to another than `throw`,
     `apply_mutations_on_fly` either way, `use_query_condition_cache` or
-    `optimize_on_insert` on, or `max_bytes_before_external_group_by` to
-    another than half the memory cap, is refused before anything changes, and
-    one that fixes each to what the run sends is taken. So is one whose
-    minimum, maximum, maximum under its minimum or refused values exclude a
-    value a run sends, naming the setting, the limit and the value, and for the
-    memory cap and the spill, the `--max-memory-usage` that meets the limits
-    on both, or that none does; one whose limits each value meets is taken.
-    A ClickHouse user whose profile sets such limits has a run refused naming
-    each, but not a maximum the run's value is exempt from, since the profile
-    already sets that value. A limit on `mutations_sync` refuses a rebuild and
-    not a build, which sends none. Under a
-    `max_execution_time` fixed at a whole number of seconds a month's INSERT
+    `optimize_on_insert` on, `max_table_size_to_drop` at a limit, or
+    `max_bytes_before_external_group_by` to another than half the memory cap, is
+    refused before anything changes, and one that fixes each to what the run
+    sends is taken. So is one whose minimum, maximum, maximum under its minimum
+    or refused values exclude a value a run sends, naming the setting, the limit
+    and the value, and for the memory cap and the spill, the
+    `--max-memory-usage` that meets the limits on both, or that none does; one
+    whose limits each value meets is taken. A ClickHouse user whose profile sets
+    such limits has a run refused naming each, but not a maximum the run's value
+    is exempt from, since the profile already sets that value. A limit on
+    `mutations_sync` refuses a rebuild and not a build, which sends none. Under
+    a `max_execution_time` fixed at a whole number of seconds a month's INSERT
     sends that value and outlasts the URL's `read_timeout`, and one past its
     deadline fails, naming the profile; under one fixed at 0 a month past the
     URL's `read_timeout` fails, naming it;
   - the down migration's drop leaves no view, copy or lock behind;
+  - over a connection that sets `max_table_size_to_drop` to 1, a rebuild drops
+    the old table, an earlier rebuild's copy and the copy of a rebuild stopped
+    part way, a build in place and the down migration's drop empty the table,
+    and both down migrations clear a rollup that holds rows; the down
+    migration's drop refuses a profile that fixes the setting or sets a minimum
+    over 0 on it, and leaves the rollup built;
   - a run whose connection breaks, at its lock, a month, the exchange or a read
     of the clock, sends nothing more but the drops of a rebuild's copy and the
     lock's release, and a rerun builds what a fresh build would; one whose

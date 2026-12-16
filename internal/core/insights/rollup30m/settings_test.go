@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -164,7 +165,12 @@ func TestIntegration_ACallersDeadlineStopsTheRun(t *testing.T) {
 // off.
 // The reads the run acts on read parts as they stand and leave the cache
 // alone, but for the reads of events' floors, which apply the deletes still
-// running, as the INSERTs do. Every one of them throws past a limit.
+// running, as the INSERTs do. Every one of them throws past a limit. The drops
+// of the copy, and then of the old table, lift ClickHouse's limit on the size
+// of a table it drops. Every setting a statement of the run sends, beyond the
+// connection's own, is one whose limits the run reads from the user's profile,
+// so a profile that would refuse it refuses the run before it changes
+// anything.
 func TestIntegration_ARunSendsItsSettings(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
@@ -184,6 +190,9 @@ func TestIntegration_ARunSendsItsSettings(t *testing.T) {
 				}
 				return nil
 			})
+			if _, err := openWith(t, ch, "log_comment", "rollup-own").ExecContext(ctx, "SELECT 1"); err != nil {
+				t.Fatalf("read the connection's own settings: %v", err)
+			}
 			dctx, cancel := context.WithTimeout(ctx, 2*time.Hour)
 			defer cancel()
 			if err := r.Rebuild(dctx, openWith(t, ch, "log_comment", "rollup-run"), noWait); err != nil {
@@ -241,6 +250,30 @@ func TestIntegration_ARunSendsItsSettings(t *testing.T) {
 			}
 			if spill != inserts {
 				t.Errorf("%d of %d of the months' INSERTs spill their GROUP BY at half the default cap with the merge on insert off", spill, inserts)
+			}
+
+			var drops, lifted uint64
+			if err := db.QueryRowContext(ctx, "SELECT count(), countIf(Settings['max_table_size_to_drop'] = '0')"+run+" AND startsWith(query, ?)",
+				"DROP TABLE IF EXISTS "+r.Table()+"_next").Scan(&drops, &lifted); err != nil {
+				t.Fatalf("read the drops of the copy: %v", err)
+			}
+			if drops != 2 || lifted != drops {
+				t.Errorf("%d of %d drops of the copy lift the size limit, want 2 of 2", lifted, drops)
+			}
+
+			names := "SELECT arraySort(arrayDistinct(arrayFlatten(groupArray(mapKeys(Settings)))))"
+			var own, sent []string
+			if err := db.QueryRowContext(ctx, names+" FROM system.query_log WHERE current_database = currentDatabase()"+
+				" AND log_comment = 'rollup-own' AND type = 'QueryStart'").Scan(&own); err != nil {
+				t.Fatalf("read the connection's own settings: %v", err)
+			}
+			if err := db.QueryRowContext(ctx, names+run).Scan(&sent); err != nil {
+				t.Fatalf("read the settings the run sent: %v", err)
+			}
+			for _, name := range sent {
+				if !slices.Contains(own, name) && !slices.Contains(rollup30m.ProfileSettings, name) {
+					t.Errorf("the run sends %s, whose limits it doesn't read from the user's profile", name)
+				}
 			}
 		})
 	}

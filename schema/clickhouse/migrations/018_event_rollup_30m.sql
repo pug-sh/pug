@@ -26,10 +26,13 @@ ORDER BY (project_id, kind, dim_name, bucket, dim_value, cookieless, bot);
 -- Every view before the tables, so none is left writing into a missing table,
 -- which would fail every insert into events: a failed build leaves its
 -- building view, and a stopped rebuild its copy and the copy's view. The lock
--- goes too, which a run can leave behind (numeric-rollup.md, section 3).
+-- goes too, which a run can leave behind (numeric-rollup.md, section 3). The
+-- rollup's tables drop past ClickHouse's limit on the size of a table it drops,
+-- 50 GB unless the server sets it; the lock is a Memory table, which it doesn't
+-- check.
 DROP VIEW IF EXISTS dashboard_event_rollup_30m_mv;
 DROP VIEW IF EXISTS dashboard_event_rollup_30m_mv_building;
 DROP VIEW IF EXISTS dashboard_event_rollup_30m_next_mv;
-DROP TABLE IF EXISTS dashboard_event_rollup_30m_next;
+DROP TABLE IF EXISTS dashboard_event_rollup_30m_next SETTINGS max_table_size_to_drop = 0;
 DROP TABLE IF EXISTS dashboard_event_rollup_30m_build_lock;
-DROP TABLE IF EXISTS dashboard_event_rollup_30m;
+DROP TABLE IF EXISTS dashboard_event_rollup_30m SETTINGS max_table_size_to_drop = 0;

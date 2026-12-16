@@ -212,8 +212,10 @@ also runs on demand:
    doesn't stop a run that outlived its lock (same section). Unless given
    `--truncate`, it refuses a table that holds rows or has either MV
    (`ErrInUse`), because a server reading the table would serve partial numbers
-   while it runs. It then drops both MVs and truncates the table, so a failed
-   build is redone by running it again.
+   while it runs. It then drops both MVs and truncates the table, past
+   ClickHouse's limit on the size of a table it empties
+   ([numeric-rollup.md](numeric-rollup.md), section 3), so a failed build is
+   redone by running it again.
 2. If `events` is empty, there is nothing to backfill. It creates the MV with no
    cutover. The MV misses only an insert that picked its views before it
    existed, and `system.processes` lists such an insert until it has committed:
@@ -268,9 +270,10 @@ also runs on demand:
    queued a delete of never reaches the table, and leaves the query condition
    cache alone, which such a read would fill with granules it read as empty. A
    profile whose limits refuse a value the build sends, as one that fixes an
-   overflow mode to another than `throw`, or sets a maximum on
-   `max_memory_usage` under the memory cap, is refused before the build changes
-   anything ([numeric-rollup.md](numeric-rollup.md), section 3). A caller's
+   overflow mode to another than `throw` or `max_table_size_to_drop` at a
+   limit, or sets a maximum on `max_memory_usage` under the memory cap, is
+   refused before the build changes anything
+   ([numeric-rollup.md](numeric-rollup.md), section 3). A caller's
    deadline reaches no statement, but still stops the build. The month bounds
    compare as `DateTime64`: ClickHouse prunes parts by a whole-second
    `toDateTime` bound on `occur_time` as if it were a second earlier, which
