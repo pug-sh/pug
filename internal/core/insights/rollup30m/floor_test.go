@@ -826,14 +826,14 @@ func TestIntegration_RebuildStopsWhereTheLiveTableDeletesTooLong(t *testing.T) {
 	}
 }
 
-// TestIntegration_RebuildSwappedThenStoppedCatchingUp queues a cut on the live
-// table once the copy is floored and holds it unfinished: the swap carries it
-// to the old table, whose merges stay stopped, since ClickHouse stops them on
-// a table, not a name. Catching up, the rebuild waits for it at most its
-// bound, then stops with the copy live, says so (ErrSwapped), logs it as an
-// error that tells the operator to rerun it, since a rerun is what deletes the
-// rows the cut took from the old table, and drops the old table and the copy's
-// view.
+// TestIntegration_RebuildSwappedThenStoppedCatchingUp makes a cut in events
+// once the copy is floored, and queues it on the live table, held unfinished:
+// the swap carries it to the old table, whose merges stay stopped, since
+// ClickHouse stops them on a table, not a name. Catching up, the rebuild waits
+// for it at most its bound, then stops with the copy live, says so
+// (ErrSwapped), logs it as an error that tells the operator to rerun it, and
+// drops the old table and the copy's view. The copy keeps the rows the cut took
+// from events until the rerun, which swaps in a copy built without them.
 func TestIntegration_RebuildSwappedThenStoppedCatchingUp(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
@@ -860,6 +860,9 @@ func TestIntegration_RebuildSwappedThenStoppedCatchingUp(t *testing.T) {
 				if _, err := db.ExecContext(ctx, "SYSTEM STOP MERGES "+r.Table()); err != nil {
 					return err
 				}
+				if err := deletes(ctx, db, true, cutEvents()); err != nil {
+					return err
+				}
 				return deletes(ctx, db, false, cutRollup(r.Table()))
 			})
 
@@ -874,6 +877,18 @@ func TestIntegration_RebuildSwappedThenStoppedCatchingUp(t *testing.T) {
 			}
 			if !logged {
 				t.Errorf("the rebuild didn't log its stop as an error naming the rerun:\n%s", logs)
+			}
+			if n := rowsOf(ctx, t, db, r, projCut, true); n == 0 {
+				t.Fatalf("the copy holds no rows of %s before November, which the cut took from events after the backfill", projCut)
+			}
+			if n := count(ctx, t, db, "SELECT count() FROM events WHERE project_id = '"+projCut+"' AND occur_time < toDateTime64("+november+", 3, 'UTC')"); n != 0 {
+				t.Fatalf("events hold %d events of %s before November after the cut", n, projCut)
+			}
+			noLeftovers(ctx, t, db, r)
+
+			rollup30m.SetAfterStep(t, func(int) error { return nil })
+			if err := r.Rebuild(ctx, db, noWait); err != nil {
+				t.Fatalf("rerun: %v", err)
 			}
 			matchesFreshBuild(ctx, t, db, r)
 			noLeftovers(ctx, t, db, r)
