@@ -363,14 +363,16 @@ and an unfinished one is started over.
   and a rollup's table can pass it. A run lifts the limit because it drops or
   empties only the rollup's own tables, a rebuild's copy and the table it
   swapped out, and the table a build starts over, and so do the down steps of
-  migrations 018, 019, 021 and 022, which drop the rollups.
+  migrations 018, 019, 021 and 022, which drop the rollups. A profile with no
+  limit on the setting, ClickHouse's default, sees no change.
 
   A profile can limit each of these settings: fix it (`readonly`), set a `min`
   or a `max`, or refuse values (`disallowed`). Before it changes anything, a
   run reads each limit from `system.settings` and refuses a profile that
   refuses a value the run sends, naming every such value, the setting and the
-  limit, and how to let the run send it: for the memory cap and the spill, the
-  `--max-memory-usage` that meets the limits on both, or that none does. An
+  limit, and how to allow the value for the run's user: for the memory cap and
+  the spill, the `--max-memory-usage` that meets the limits on both, or that
+  none does. An
   overflow mode compares by its name, as ClickHouse compares it, and the rest
   as numbers. ClickHouse checks no limit on a value that is the setting's
   own, so a profile that already sets a setting to the value a run sends takes

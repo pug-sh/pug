@@ -142,8 +142,10 @@ func TestIntegration_ABuildAndADropEmptyPastTheSizeLimit(t *testing.T) {
 
 // TestIntegration_ADropRefusesAProfileThatKeepsTheSizeLimit drops a rollup
 // under profiles that refuse the max_table_size_to_drop of 0 its drops send: one
-// fixing the setting, one with a minimum over 0. Each refuses before it changes
-// anything, naming the setting, and the rollup keeps its views and rows.
+// fixing the setting, one with a minimum over 0, one refusing 0, and one with a
+// maximum under its minimum. Each refuses before it changes anything, naming
+// the constraint, the value the drop sends and how to allow it for the user,
+// and the rollup keeps its views and rows.
 func TestIntegration_ADropRefusesAProfileThatKeepsTheSizeLimit(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
@@ -157,17 +159,31 @@ func TestIntegration_ADropRefusesAProfileThatKeepsTheSizeLimit(t *testing.T) {
 		for _, c := range []struct {
 			name    string
 			profile rollup30m.Profile
-			want    string
+			// what names the profile's constraint, and fix how to let the
+			// user set 0.
+			what, fix string
 		}{
 			{"fixed", rollup30m.Profile{Fixed: map[string]string{"max_table_size_to_drop": "50000000000"}},
-				"sets max_table_size_to_drop to 50000000000 and doesn't let it change"},
+				"sets max_table_size_to_drop to 50000000000 and doesn't let it change", "let the user set it"},
 			{"a minimum", bounds("max_table_size_to_drop", rollup30m.Bound{Value: "50000000000", Min: "1"}),
-				"a minimum of 1 on max_table_size_to_drop"},
+				"sets a minimum of 1 on max_table_size_to_drop", "lower the minimum to 0, or drop it"},
+			{"0 refused", bounds("max_table_size_to_drop", rollup30m.Bound{Value: "50000000000", Disallowed: []string{"0"}}),
+				"refuses 0 for max_table_size_to_drop", "take 0 off the values it refuses"},
+			{"a maximum under its minimum", bounds("max_table_size_to_drop", rollup30m.Bound{Value: "1", Min: "2", Max: "1"}),
+				"sets a maximum on max_table_size_to_drop, 1, under its minimum, 2, so it can't change",
+				"set its minimum to at most 0 and its maximum to at least 0"},
 		} {
 			t.Run(c.name, func(t *testing.T) {
 				rollup30m.SetProfile(t, c.profile)
-				if err := r.Drop(ctx, db); err == nil || !strings.Contains(err.Error(), c.want) {
-					t.Errorf("Drop = %v, want a refusal naming %q", err, c.want)
+				err := r.Drop(ctx, db)
+				for _, want := range []string{
+					"the ClickHouse user's profile " + c.what,
+					"the drop sends max_table_size_to_drop = 0",
+					"allow max_table_size_to_drop = 0 for this user: " + c.fix,
+				} {
+					if err == nil || !strings.Contains(err.Error(), want) {
+						t.Errorf("Drop = %v, want a refusal naming %q", err, want)
+					}
 				}
 				mustBuilt(ctx, t, db, r, true)
 				if got := events(ctx, t, db, r); got != before {

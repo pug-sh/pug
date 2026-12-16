@@ -727,10 +727,11 @@ func sends(maxMemory uint64, deletes bool) []sent {
 }
 
 // refuseProfile refuses a profile that would refuse a value the run sends
-// (sends), naming each such value, the setting, the limit and how to let the
-// run send it: for max_memory_usage and max_bytes_before_external_group_by,
-// also the --max-memory-usage that meets the limits on both (memoryFix), on
-// a rebuild-rollup that truncates where the run did.
+// (sends), naming each such value, the setting, the limit and how to allow
+// the value for the user: for max_memory_usage and
+// max_bytes_before_external_group_by, also the --max-memory-usage that meets
+// the limits on both (memoryFix), on a rebuild-rollup that truncates where
+// the run did.
 func (r *Rollup) refuseProfile(p profile, maxMemory uint64, deletes, truncate bool) error {
 	var errs []error
 	for _, s := range sends(maxMemory, deletes) {
@@ -750,8 +751,9 @@ func (r *Rollup) refuseProfile(p profile, maxMemory uint64, deletes, truncate bo
 }
 
 // refusal says what in p refuses a statement that sends name = v, and how to
-// let it, or returns empty strings where nothing does. ClickHouse checks no
-// limit on a value that is the setting's own.
+// allow v for the user, led by the value, or returns empty strings where
+// nothing does. ClickHouse checks no limit on a value that is the setting's
+// own.
 func (p profile) refusal(name, v string) (what, fix string) {
 	l, ok := p.limits[name]
 	if !ok || compareSetting(name, v, l.value) == 0 {
@@ -759,18 +761,20 @@ func (p profile) refusal(name, v string) (what, fix string) {
 	}
 	switch {
 	case l.fixed:
-		return fmt.Sprintf("sets %s to %s and doesn't let it change", name, l.value), "let the user set it"
+		what, fix = fmt.Sprintf("sets %s to %s and doesn't let it change", name, l.value), "let the user set it"
 	case l.min != "" && l.max != "" && compareSetting(name, l.max, l.min) < 0:
-		return fmt.Sprintf("sets a maximum on %s, %s, under its minimum, %s, so it can't change", name, l.max, l.min),
-			"raise the maximum to the minimum or more"
+		what = fmt.Sprintf("sets a maximum on %s, %s, under its minimum, %s, so it can't change", name, l.max, l.min)
+		fix = "set its minimum to at most " + v + " and its maximum to at least " + v
 	case l.min != "" && compareSetting(name, v, l.min) < 0:
-		return fmt.Sprintf("sets a minimum of %s on %s", l.min, name), "lower the minimum to " + v + ", or drop it"
+		what, fix = fmt.Sprintf("sets a minimum of %s on %s", l.min, name), "lower the minimum to "+v+", or drop it"
 	case l.max != "" && compareSetting(name, v, l.max) > 0:
-		return fmt.Sprintf("sets a maximum of %s on %s", l.max, name), "raise the maximum to " + v + ", or drop it"
+		what, fix = fmt.Sprintf("sets a maximum of %s on %s", l.max, name), "raise the maximum to "+v+", or drop it"
 	case slices.ContainsFunc(l.disallowed, func(d string) bool { return compareSetting(name, v, d) == 0 }):
-		return fmt.Sprintf("refuses %s for %s", v, name), "take " + v + " off the values it refuses"
+		what, fix = fmt.Sprintf("refuses %s for %s", v, name), "take "+v+" off the values it refuses"
+	default:
+		return "", ""
 	}
-	return "", ""
+	return what, "allow " + name + " = " + v + " for this user: " + fix
 }
 
 // compareSetting compares two values of the setting name as ClickHouse does
