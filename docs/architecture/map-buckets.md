@@ -301,16 +301,26 @@ the peak to more than twice the plain month's. The spill made it slower: at 64
 threads it took about 26 s, where without one it took about 9 s. A larger
 `--max-memory-usage` raises the point where it spills.
 
-A month that needs more than the cap fails, and its error says to raise
-`--max-memory-usage`. A swap, the default rebuild, then drops its copy and
-leaves the live table serving. A `--truncate` rebuild has emptied the table
-before its first month, so the numeric rollup stays unfinished, with
+A month fails when it needs more memory than the cap or more time than
+`--max-execution-time`, an hour by default, and its error says which to raise.
+A swap, the default rebuild, then drops its copy and leaves the live table
+serving, so prefer it. A `--truncate` rebuild has emptied the table before its
+first month, so the numeric rollup stays unfinished, with
 `PUG_ROLLUP_30M_ENABLED` off on every server as `--truncate` requires, until a
-rerun with `--truncate` and a larger `--max-memory-usage` finishes. Before a
-`--truncate` rebuild over bucketed parts, size the cap from the peaks in the
-table above. They were measured with `max_threads_min_free_memory_per_thread`
-off, so that every thread ran; by default ClickHouse starts fewer when memory
-is short.
+rerun with `--truncate` and larger limits finishes. Use `--truncate` only where
+that setting can stay off until then. Before a `--truncate` rebuild over
+bucketed parts, size both limits:
+
+- The cap from the peaks in the table above: more than twice the peak, so that
+  no month spills. The peaks were measured with
+  `max_threads_min_free_memory_per_thread` off, so that every thread ran; by
+  default ClickHouse starts fewer when memory is short.
+- The time limit at least twice the longest month's time on plain parts. A
+  build logs each month's time as it finishes it: "backfilled a month of the
+  30-minute numeric rollup", with `took`. Buckets made the bench's months take
+  1.5 to 1.6 times as long on 4 CPUs, up to 1.9 times in its runs at 32 and 64
+  threads, and a spill longer still. Where the ClickHouse user's profile caps
+  or fixes `max_execution_time` below that, have it raised first.
 
 Merges and deletes, with each one's peak memory:
 
