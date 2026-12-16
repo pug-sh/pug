@@ -650,22 +650,23 @@ The hold delays requests and deletions made during the sitting, retention's
 deletes and any backup due, until step 6. If the sitting runs past an hour, a
 server that starts during it can log that erasure requests have been pending
 for over an hour: one made since the hold began is waiting, which is expected.
-Keep the run to one sitting. A run that stopped part way, at an error or an
-interruption, leaves the hold taken. A backup that ran despite the hold keeps
-the copy, so leave `map_buckets_check` and `map_buckets_hold` out of any
-restore. A restore that can't leave them out, such as one of a whole disk,
-brings the copy back if its backup ran during a sitting: take the hold as in
-step 1 before such a restore, so that the passes and backups are held and
-drained before the copy is back, and count a `map_buckets_hold` it brings back
-as that hold. If it brings none back, create it again with step 1's `CREATE`,
-leaving suspended what step 1 suspended, and go on as if the restore had brought
-the copy back. After a run that stopped part way, or a restore that brought the
-copy back, run this under the hold, then step 5's check, and only then step 6:
+Keep the run to one sitting. After a run that stopped part way, at an error or
+an interruption, the hold is still taken: run this under it, then step 5's
+check, and only then step 6:
 
 ```sql
 DROP DATABASE IF EXISTS map_buckets_check SYNC
     SETTINGS max_table_size_to_drop = 0;
 ```
+
+A backup that ran despite the hold keeps the copy, so leave `map_buckets_check`
+and `map_buckets_hold` out of any restore. One that can't leave them out, such
+as one of a whole disk, may bring both back, and loses the hold taken before it.
+Take the hold as in step 1 before such a restore, so that no sitting runs and
+the passes and backups are suspended and have ended. After it, drop
+`map_buckets_check` with the statement above, and `map_buckets_hold` unless its
+comment says a sitting took it after the restore. Once step 5's check returns 0,
+resume what step 1 suspended, and until then run no pass or backup by hand.
 
 ## Tests
 
