@@ -337,8 +337,12 @@ exit. A run that rebuilds costs this:
     next rebuild;
   - a late event older than a cut, arriving during a rebuild that overlaps the
     cut, can bring rows back until retention's next pass;
-  - a catch-up that stops leaves deletes from the floor read to its end for
-    retention's next pass and purge's open deletion.
+  - a catch-up that stops leaves deletes from the floor read to its end until a
+    rerun swaps in a copy without them, or purge's open deletion or retention's
+    next pass deletes them again, which retention's does only for an org whose
+    retention length hasn't grown. `Rebuild` logs that a rerun deletes them all;
+    this job counts the stopped rebuild as done, so it reruns on its own an
+    interval later at the soonest, and only while a request waits.
 - **The insert race at the swap.** An insert that looks up its two views'
   targets on either side of the EXCHANGE counts 0 or 2 times in the new table
   until the next rebuild. This job brings it up to once per interval per rollup.
