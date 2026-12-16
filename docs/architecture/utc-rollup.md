@@ -211,7 +211,9 @@ and swaps it in (section 8):
    section 3). Before that it refuses a `CLICKHOUSE_URL` over HTTP, or one whose
    protocol it can't tell (`ErrNotNative`): over HTTP a restart of ClickHouse
    doesn't stop a run that outlived its lock (same section). It then drops both
-   MVs and any copy a stopped rebuild left, and truncates the table, so a failed
+   MVs and any copy a stopped rebuild left, and truncates the table, past
+   ClickHouse's limit on the size of a table it drops or empties
+   ([numeric-rollup.md](numeric-rollup.md), section 3), so a failed
    build is redone by running it again. A server reading the table meanwhile
    would serve partial numbers, so it runs only where none does: migration 019
    runs it over a rollup with no finished MV, and `--truncate` with the setting
@@ -262,7 +264,9 @@ and swaps it in (section 8):
    user can't change it, the deadline is about 4 seconds under the profile's
    value, which it then sends, or, at 0, a fraction of a second or under 7
    seconds, a month runs with no deadline of its own, and `read_timeout` in
-   `CLICKHOUSE_URL` bounds it ([numeric-rollup.md](numeric-rollup.md), section
+   `CLICKHOUSE_URL` bounds it, and where it refuses the value a month would
+   send, the build is refused before it changes anything
+   ([numeric-rollup.md](numeric-rollup.md), section
    3). Each month sets every overflow mode to `throw`, as every read the build
    acts on does, so one stopped at a limit fails rather than inserting part of
    its rows. It reads `events` with the deletes still running on them applied
@@ -270,9 +274,10 @@ and swaps it in (section 8):
    queued a delete of never reaches the table, and leaves the query condition
    cache alone, which such a read would fill with granules it read as empty. A
    profile whose limits refuse a value the build sends, as one that fixes an
-   overflow mode to another than `throw`, or sets a maximum on
-   `max_memory_usage` under the memory cap, is refused before the build changes
-   anything ([numeric-rollup.md](numeric-rollup.md), section 3). A caller's
+   overflow mode to another than `throw` or `max_table_size_to_drop` at a
+   limit, or sets a maximum on `max_memory_usage` under the memory cap, is
+   refused before the build changes anything
+   ([numeric-rollup.md](numeric-rollup.md), section 3). A caller's
    deadline reaches no statement, but still stops the build. The month bounds
    compare as `DateTime64`: ClickHouse prunes parts by a whole-second
    `toDateTime` bound on `occur_time` as if it were a second earlier, which
@@ -519,7 +524,9 @@ Before step 1:
 
 A rebuild on demand, `pug clickhouse rebuild-rollup`, swaps a fresh copy in
 with the setting on, through the same code and checks as the numeric rollup
-([numeric-rollup.md](numeric-rollup.md), section 6). `--truncate` rebuilds in
+([numeric-rollup.md](numeric-rollup.md), section 6). One killed outright leaves
+its lock and its copy, which keeps rows past retention until it is dropped
+([numeric-rollup.md](numeric-rollup.md), section 9). `--truncate` rebuilds in
 place instead, for a database the swap refuses: it starts by dropping the MV and
 emptying the table, and a server checks for the MV only at start. So:
 1. turn `PUG_ROLLUP_30M_ENABLED` off on every server, or they serve partial
@@ -528,6 +535,14 @@ emptying the table, and a server checks for the MV only at start. So:
    while another build or rebuild runs, a migration's included, and the down of
    019 takes the lock too;
 3. turn the setting back on.
+
+The down step of migration 019, or of 022 for the numeric rollup, drops the MV
+and empties the table as well: before it, turn `PUG_ROLLUP_30M_ENABLED` off on
+every server, or restart every server once it ran, since a server keeps the
+routing it chose at start. Either down step also refuses, before it changes
+anything, a ClickHouse user whose profile doesn't allow `max_table_size_to_drop`
+at 0, however small the table ([numeric-rollup.md](numeric-rollup.md), section
+3): check the user the migration runs as beforehand.
 
 A self-hosted server builds the rollup at its next `pug migrate` and keeps its
 current routing until its operator turns the setting on. Turning the setting on

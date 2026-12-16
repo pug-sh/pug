@@ -194,9 +194,10 @@ func TestIntegration_ARunStopsWhereItsConnectionBreaks(t *testing.T) {
 					}
 					// A copy drops with SYNC before the exchange, when no reader holds it,
 					// and once the exchange's reply is lost, after a read of which table
-					// is live.
+					// is live, either way past the size limit on a drop.
 					cleanup := []string{"SELECT toString(serverUUID())", "DROP VIEW IF EXISTS " + r.Table() + "_next_mv",
-						"DROP TABLE IF EXISTS " + r.Table() + "_next", "DROP TABLE IF EXISTS " + r.Table() + "_next SYNC"}
+						"DROP TABLE IF EXISTS " + r.Table() + "_next SETTINGS max_table_size_to_drop = 0",
+						"DROP TABLE IF EXISTS " + r.Table() + "_next SYNC SETTINGS max_table_size_to_drop = 0"}
 					for _, q := range c.at.after {
 						uuidRead := c.live && strings.HasPrefix(q, "SELECT toString(uuid) FROM system.tables ")
 						if !uuidRead && !strings.Contains(q, r.Table()+"_build_lock") && !slices.Contains(cleanup, q) {
@@ -227,7 +228,9 @@ func TestIntegration_ARunStopsWhereItsConnectionBreaks(t *testing.T) {
 // TestIntegration_ARebuildThatCantDropItsCopySaysItSwapped loses the reply to a
 // rebuild's exchange, which ran, then fails the drop of the copy's view on the
 // way out. The rebuild read the live table's UUID before the drop, so it says
-// the copy is live (ErrSwapped), and doesn't log that it can't tell.
+// the copy is live (ErrSwapped), and doesn't log that it can't tell. The drop it
+// logs to run by hand lifts ClickHouse's limit on the size of a table it drops,
+// as the rebuild's own drops do.
 func TestIntegration_ARebuildThatCantDropItsCopySaysItSwapped(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
@@ -265,6 +268,9 @@ func TestIntegration_ARebuildThatCantDropItsCopySaysItSwapped(t *testing.T) {
 			}
 			if strings.Contains(logs.String(), "is unknown") {
 				t.Errorf("the rebuild read which table is live, and logged that it can't tell:\n%s", logs)
+			}
+			if drop := "DROP TABLE IF EXISTS " + r.Table() + "_next SETTINGS max_table_size_to_drop = 0"; !strings.Contains(logs.String(), drop) {
+				t.Errorf("the rebuild logged no %q to run by hand:\n%s", drop, logs)
 			}
 			matchesFreshBuild(ctx, t, db, r)
 		})

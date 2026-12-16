@@ -109,6 +109,53 @@ func TestCheckReadsAMissingRollupAsEmpty(t *testing.T) {
 	}
 }
 
+// A 30-minute rollup can go while Check reads the tables, as a rollback past
+// the migration that created it drops it. Check reads one that went after it
+// found which tables exist as empty and swapped, as it does a copy the rebuild
+// dropped, so the deletion waits for a pass that reads it again. Every database
+// has the other tables, so Check fails on one that is missing.
+func TestCheckReadsARollupThatWentAsSwapped(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+
+	pg := testutil.SetupPostgres(t)
+	ch := testutil.SetupClickHouse(t)
+	svc := purge.NewService(pg.PgW, ch.Conn)
+	doomed := purge.Filter{ProjectID: xid.New().String()}
+	live := rollup30m.Numeric.Table()
+	exec := func(query string) {
+		t.Helper()
+		if err := ch.Conn.Exec(t.Context(), query); err != nil {
+			t.Fatalf("%s: %v", query, err)
+		}
+	}
+	went := false
+	purge.SetAfterRead(t, func(table string) {
+		if table == rollup30m.Events.Table() && !went {
+			went = true
+			exec("DROP VIEW " + rollup30m.Numeric.View())
+			exec("RENAME TABLE " + live + " TO numeric_rollup_away")
+		}
+	})
+	state, err := svc.Check(t.Context(), doomed)
+	if err != nil {
+		t.Fatalf("Check with %s gone part way: %v", live, err)
+	}
+	i := slices.IndexFunc(state, func(tb purge.Table) bool { return tb.Name == live })
+	if i < 0 {
+		t.Fatalf("Check doesn't report %s", live)
+	}
+	if r := state[i]; r.HasRows || !r.Swapped {
+		t.Errorf("the rollup that went while Check read the tables = %+v, want it empty and swapped", r)
+	}
+
+	exec("RENAME TABLE event_names TO event_names_away")
+	if _, err := svc.Check(t.Context(), doomed); err == nil {
+		t.Error("Check with no event_names succeeded, want an error")
+	}
+}
+
 // A rebuild's copy of a rollup exists only while a rebuild runs, or after one
 // was killed. Check reads a missing copy as empty, without reading it, which
 // would fail and leave an error in ClickHouse's log on every pass, and one

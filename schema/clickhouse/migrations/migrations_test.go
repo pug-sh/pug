@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"slices"
 	"strconv"
@@ -171,6 +172,61 @@ func testBuildMigration(t *testing.T, r *rollup30m.Rollup, version int64, marker
 		}
 		if _, err := db.ExecContext(ctx, insertEvent); err != nil {
 			t.Errorf("insert into events after %d's down: %v", version-1, err)
+		}
+	})
+
+	// A connection that sets max_table_size_to_drop to 1 stands in for a rollup
+	// past ClickHouse's size limit, 50 GB by default: under it, ClickHouse
+	// refuses to drop or empty a table that holds a row. Both downs still clear
+	// a rollup that holds rows: version's, which empties the table, and the
+	// table's, which drops it with what a failed build left.
+	t.Run("the downs clear a rollup past the size limit", func(t *testing.T) {
+		// With events empty, the build takes no wait.
+		if _, err := db.ExecContext(ctx, "TRUNCATE TABLE events SYNC"); err != nil {
+			t.Fatalf("truncate events: %v", err)
+		}
+		if _, err := provider.UpTo(ctx, version); err != nil {
+			t.Fatalf("UpTo(%d): %v", version, err)
+		}
+		built(true)
+		u, err := url.Parse(ch.URL)
+		if err != nil {
+			t.Fatalf("parse %s: %v", ch.URL, err)
+		}
+		q := u.Query()
+		q.Set("max_table_size_to_drop", "1")
+		u.RawQuery = q.Encode()
+		limited, err := sql.Open("clickhouse", u.String())
+		if err != nil {
+			t.Fatalf("open: %v", err)
+		}
+		t.Cleanup(func() { _ = limited.Close() })
+		limitedProvider, err := goose.NewProvider(goose.DialectClickHouse, limited, os.DirFS("."),
+			goose.WithGoMigrations(migrations.Go()...), goose.WithDisableGlobalRegistry(true))
+		if err != nil {
+			t.Fatalf("NewProvider: %v", err)
+		}
+
+		if _, err := db.ExecContext(ctx, insertMarker); err != nil {
+			t.Fatalf("insert marker: %v", err)
+		}
+		if _, err := limitedProvider.DownTo(ctx, version-1); err != nil {
+			t.Fatalf("DownTo(%d) past the size limit: %v", version-1, err)
+		}
+		built(false)
+		if n := count("SELECT count() FROM " + r.Table()); n != 0 {
+			t.Fatalf("%d's down left %d rows in the rollup", version, n)
+		}
+
+		cutOffBuild(t)
+		if _, err := db.ExecContext(ctx, insertMarker); err != nil {
+			t.Fatalf("insert marker: %v", err)
+		}
+		if _, err := limitedProvider.DownTo(ctx, version-2); err != nil {
+			t.Fatalf("DownTo(%d) past the size limit: %v", version-2, err)
+		}
+		if n := count("SELECT count() FROM system.tables WHERE database = currentDatabase() AND name LIKE '" + r.Table() + "%'"); n != 0 {
+			t.Errorf("%d of the rollup's tables and views remain after %d's down", n, version-1)
 		}
 	})
 }

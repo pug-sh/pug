@@ -69,17 +69,17 @@ func TestRisen(t *testing.T) {
 }
 
 // TestEventsRange pins the range of occur_time a rebuild reads events over for
-// a chunk of projects: from the start of the UTC month of their lowest floor
-// before the deletes, to their highest bound, so it holds each project's own
-// range.
+// a chunk of projects: from the start of the UTC month of their lowest bucket
+// in the table it deletes from, to their highest bound, so it holds each
+// project's own range.
 func TestEventsRange(t *testing.T) {
-	before := map[string]time.Time{
+	lowest := map[string]time.Time{
 		"a": utc(t, "2026-10-05T10:00:00Z"), "b": utc(t, "2026-08-20T00:30:00Z"), "c": utc(t, "2026-01-01T00:00:00Z"),
 	}
 	bounds := map[string]time.Time{
 		"a": utc(t, "2026-12-01T00:00:00Z"), "b": utc(t, "2026-12-16T10:30:00Z"), "c": utc(t, "2027-01-01T00:00:00Z"),
 	}
-	from, to := rollup30m.EventsRange(before, bounds, []string{"a", "b"})
+	from, to := rollup30m.EventsRange(lowest, bounds, []string{"a", "b"})
 	if want := utc(t, "2026-08-01T00:00:00Z"); !from.Equal(want) {
 		t.Errorf("from = %v, want %v", from, want)
 	}
@@ -92,9 +92,10 @@ func TestEventsRange(t *testing.T) {
 // it deletes no row events holds: to the start of the UTC month of the
 // project's first row in events below its bound, or not at all. The read
 // covers the whole chunk's range, so a row can lie at or past a project's own
-// bound, which lowers nothing, or below the month of its floor before the
-// deletes, as a late event can, which lowers the bound past that month: the
-// rebuild then deletes less, keeping only rows events holds.
+// bound, which lowers nothing, or below the month of its lowest bucket in the
+// table the rebuild deletes from, as a late event can, which lowers the bound
+// past that month: the rebuild then deletes less, keeping only rows events
+// holds.
 func TestKeepEvents(t *testing.T) {
 	for _, c := range []struct {
 		name         string
@@ -107,7 +108,7 @@ func TestKeepEvents(t *testing.T) {
 		{"a row on a month start", "2026-12-01T00:00:00Z", "2026-11-01T00:00:00Z", "2026-11-01T00:00:00Z"},
 		{"a row on the bound", "2026-11-01T00:00:00Z", "2026-11-01T00:00:00Z", "2026-11-01T00:00:00Z"},
 		{"a row past the bound", "2026-11-01T00:00:00Z", "2026-11-20T10:00:00Z", "2026-11-01T00:00:00Z"},
-		{"a row below the month of the floor before", "2026-12-01T00:00:00Z", "2026-09-10T10:00:00Z", "2026-09-01T00:00:00Z"},
+		{"a row below the month of the lowest bucket", "2026-12-01T00:00:00Z", "2026-09-10T10:00:00Z", "2026-09-01T00:00:00Z"},
 		{"a row below a bound at the cutover's bucket", "2026-12-16T10:30:00Z", "2026-12-16T09:00:00Z", "2026-12-01T00:00:00Z"},
 		{"a row past a bound at the cutover's bucket", "2026-12-16T10:30:00Z", "2026-12-16T10:45:00Z", "2026-12-16T10:30:00Z"},
 	} {
@@ -150,6 +151,7 @@ const (
 	projGone = "proj_gone"
 	projKeep = "proj_keep"
 	november = "toDateTime('2026-11-01 00:00:00', 'UTC')"
+	december = "toDateTime('2026-12-01 00:00:00', 'UTC')"
 )
 
 // seedFloors writes seed's events, October to December, for each project.
@@ -384,17 +386,35 @@ func minMaxParts(t *testing.T, plan string) (initial, selected int, ok bool) {
 // that lacks a month events holds.
 func loseNovember(table string) string {
 	return "ALTER TABLE " + table + " DELETE WHERE project_id = '" + projCut + "' AND bucket >= " + november +
-		" AND bucket < toDateTime('2026-12-01 00:00:00', 'UTC')"
+		" AND bucket < " + december
+}
+
+// cutRollupAtDecember deletes proj_cut's rows before December from table, as
+// retention does.
+func cutRollupAtDecember(table string) string {
+	return "ALTER TABLE " + table + " DELETE WHERE project_id = '" + projCut + "' AND bucket < " + december
+}
+
+// mutationsNaming counts table's mutations whose command names project.
+func mutationsNaming(ctx context.Context, t *testing.T, db *sql.DB, table, project string) uint64 {
+	t.Helper()
+	return count(ctx, t, db, "SELECT count() FROM system.mutations WHERE database = currentDatabase() AND table = '"+table+
+		"' AND position(command, '"+project+"') > 0")
 }
 
 // TestIntegration_RebuildKeepsWhatEventsHolds deletes rows of the live table
 // during a rebuild, once the backfill read them (after step 4) or once the
 // copy is floored (after step 6), that events still holds: the cut at
 // November of a project whose November the live table had already lost, so
-// that its floor rises two months, and a cut or a purge of the live table
-// alone, as purge and retention make when they skip a busy events. The
-// rebuild deletes no row events holds, so the rollup ends matching a fresh
-// build.
+// that its floor rises two months, a cut or a purge of the live table alone,
+// as purge and retention make when they skip a busy events, and a cut of the
+// live table alone at December of a project whose October it had already
+// lost, so that its floor before the rebuild is in November while the copy
+// holds October, alone and beside the end of a purge that had deleted a
+// project from events before the rebuild, so that the copy holds no row of
+// it. The rebuild deletes no row events holds, so the rollup ends matching a
+// fresh build, and queues no delete for a project the table it deletes from
+// holds no row of.
 func TestIntegration_RebuildKeepsWhatEventsHolds(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
@@ -403,27 +423,30 @@ func TestIntegration_RebuildKeepsWhatEventsHolds(t *testing.T) {
 		for _, c := range []struct {
 			name string
 			step int
-			// lost is set where the live table lost proj_cut's November before
-			// the rebuild began.
-			lost    bool
+			// lost runs before the rebuild begins.
+			lost    []string
 			queries []string
 		}{
-			{"a cut over a month already lost, during the backfill", 4, true, []string{cutEvents(), cutRollup(r.Table())}},
-			{"a cut over a month already lost, before the swap", 6, true, []string{cutEvents(), cutRollup(r.Table())}},
-			{"a cut of the live table alone, during the backfill", 4, false, []string{cutRollup(r.Table())}},
-			{"a cut of the live table alone, before the swap", 6, false, []string{cutRollup(r.Table())}},
-			{"a purge of the live table alone, during the backfill", 4, false, []string{purgeFrom(r.Table())}},
-			{"a purge of the live table alone, before the swap", 6, false, []string{purgeFrom(r.Table())}},
+			{"a cut over a month already lost, during the backfill", 4, []string{loseNovember(r.Table())}, []string{cutEvents(), cutRollup(r.Table())}},
+			{"a cut over a month already lost, before the swap", 6, []string{loseNovember(r.Table())}, []string{cutEvents(), cutRollup(r.Table())}},
+			{"a cut of the live table alone, during the backfill", 4, nil, []string{cutRollup(r.Table())}},
+			{"a cut of the live table alone, before the swap", 6, nil, []string{cutRollup(r.Table())}},
+			{"a purge of the live table alone, during the backfill", 4, nil, []string{purgeFrom(r.Table())}},
+			{"a purge of the live table alone, before the swap", 6, nil, []string{purgeFrom(r.Table())}},
+			{"a cut of the live table alone over a floor month lost, during the backfill", 4, []string{cutRollup(r.Table())}, []string{cutRollupAtDecember(r.Table())}},
+			{"a cut of the live table alone over a floor month lost, before the swap", 6, []string{cutRollup(r.Table())}, []string{cutRollupAtDecember(r.Table())}},
+			{"the same beside a purge of a project the copy lacks, during the backfill", 4,
+				[]string{purgeFrom("events"), cutRollup(r.Table())}, []string{purgeFrom(r.Table()), cutRollupAtDecember(r.Table())}},
+			{"the same beside a purge of a project the copy lacks, before the swap", 6,
+				[]string{purgeFrom("events"), cutRollup(r.Table())}, []string{purgeFrom(r.Table()), cutRollupAtDecember(r.Table())}},
 		} {
 			t.Run(r.Table()+"/"+c.name, func(t *testing.T) {
 				ch := testutil.SetupClickHouse(t)
 				ctx := context.Background()
 				db := open(t, ch)
 				seedFloors(ctx, t, ch.Conn)
-				if c.lost {
-					if err := deletes(ctx, db, true, loseNovember(r.Table())); err != nil {
-						t.Fatal(err)
-					}
+				if err := deletes(ctx, db, true, c.lost...); err != nil {
+					t.Fatal(err)
 				}
 				rollup30m.SetAfterStep(t, func(n int) error {
 					if n != c.step {
@@ -436,6 +459,9 @@ func TestIntegration_RebuildKeepsWhatEventsHolds(t *testing.T) {
 				}
 				waitForMutations(ctx, t, db, r.Table())
 				matchesFreshBuild(ctx, t, db, r)
+				if n := mutationsNaming(ctx, t, db, r.Table(), projGone); slices.Contains(c.lost, purgeFrom("events")) && n != 0 {
+					t.Errorf("the rebuild queued %d deletes of a project the table held no row of", n)
+				}
 				noLeftovers(ctx, t, db, r)
 			})
 		}

@@ -49,6 +49,11 @@ func TestMonthTime(t *testing.T) {
 	bounded := func(lo, hi time.Duration) profile {
 		return profile{capped: true, timeCap: hi, floored: true, timeMin: lo}
 	}
+	// Values of max_execution_time the profile refuses.
+	refuses := func(p profile, ds ...time.Duration) profile {
+		p.timeDisallowed = ds
+		return p
+	}
 	for _, c := range []struct {
 		name  string
 		asked time.Duration
@@ -80,6 +85,12 @@ func TestMonthTime(t *testing.T) {
 		{"a minimum and a cap, asked under the minimum", 10 * time.Second, bounded(time.Minute, 10*time.Minute), 0, "at least 1m0s"},
 		{"a minimum over what the cap allows", 0, bounded(595*time.Second, 10*time.Minute), 0, "lower the minimum"},
 		{"fixed with a minimum, the default", 0, profile{timeFixed: true, floored: true, timeMin: time.Minute}, 0, ""},
+		{"the default's time, refused", 0, refuses(profile{}, 3604*time.Second), 0, "refuses 3604 for max_execution_time"},
+		{"the time asked for, refused", 90 * time.Minute, refuses(profile{}, 5404*time.Second), 0, "refuses 5404 for max_execution_time"},
+		{"what a cap leaves, refused", 0, refuses(capped(10*time.Minute), 598*time.Second), 0, "refuses 598 for max_execution_time"},
+		{"a cap's fraction, refused", 0, refuses(capped(600500*time.Millisecond), 599*time.Second), 0, "refuses 599 for max_execution_time"},
+		{"times a month doesn't send, refused", 0, refuses(profile{}, 3600*time.Second, 3605*time.Second, 3604500*time.Millisecond), DefaultMaxExecutionTime, ""},
+		{"fixed, its value refused", 0, refuses(fixedAt(10*time.Minute), 10*time.Minute), 10*time.Minute - 4*time.Second - time.Millisecond, ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			got, err := Numeric.monthTime(t.Context(), c.asked, c.p)
@@ -122,6 +133,66 @@ func TestFixedDeadlineSendsTheFixedValue(t *testing.T) {
 		if d, ok := fixedDeadline(fixed); ok {
 			t.Errorf("fixedDeadline(%s) = %s, want none: no deadline clickhouse-go sends on matches it", fixed, d)
 		}
+	}
+}
+
+// TestMemoryFix pins the --max-memory-usage a refusal names, given the
+// profile's limits on max_memory_usage and on the spill, which a month sets to
+// half the cap, rounded down: two caps share each spill, so a spill of at most
+// n bounds the cap at 2n+1, and one fixed at n leaves it 2n or 2n+1. Where the
+// profile refuses the cap asked for, or its spill, it names the nearest cap
+// that meets every limit, next to a refused value, before the profile's own
+// value.
+func TestMemoryFix(t *testing.T) {
+	const asked = 4294967296
+	limits := func(l map[string]limit) profile { return profile{limits: l} }
+	for _, c := range []struct {
+		name string
+		p    profile
+		want string // the cap named, or "" for none
+	}{
+		{"a spill maximum and a memory minimum one over twice it", limits(map[string]limit{
+			"max_memory_usage":                   {value: "0", min: "2147483649"},
+			"max_bytes_before_external_group_by": {value: "0", max: "1073741824"},
+		}), "2147483649"},
+		{"a fixed spill and a memory minimum one over twice it", limits(map[string]limit{
+			"max_memory_usage":                   {value: "0", min: "2147483649"},
+			"max_bytes_before_external_group_by": {value: "1073741824", fixed: true},
+		}), "2147483649"},
+		{"a spill maximum too large to double", limits(map[string]limit{
+			"max_memory_usage":                   {value: "0", min: "18446744073709551615"},
+			"max_bytes_before_external_group_by": {value: "0", max: "18446744073709551615"},
+		}), "18446744073709551615"},
+		{"a spill maximum under what a memory minimum allows", limits(map[string]limit{
+			"max_memory_usage":                   {value: "0", min: "2147483650"},
+			"max_bytes_before_external_group_by": {value: "0", max: "1073741824"},
+		}), ""},
+		{"the cap asked for, refused", limits(map[string]limit{
+			"max_memory_usage": {value: "0", disallowed: []string{"4294967296"}},
+		}), "4294967295"},
+		{"the spill of the cap asked for, refused", limits(map[string]limit{
+			"max_bytes_before_external_group_by": {value: "0", disallowed: []string{"2147483648"}},
+		}), "4294967295"},
+		{"a cap and a spill refused next to the cap asked for", limits(map[string]limit{
+			"max_memory_usage":                   {value: "0", disallowed: []string{"4294967295"}},
+			"max_bytes_before_external_group_by": {value: "0", disallowed: []string{"2147483648"}},
+		}), "4294967294"},
+		{"the cap asked for, refused, under the profile's own", limits(map[string]limit{
+			"max_memory_usage": {value: "8589934592", disallowed: []string{"4294967296"}},
+		}), "4294967295"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			got := Numeric.memoryFix(c.p, asked, false, "change the profile")
+			if c.want == "" {
+				if !strings.Contains(got, "no --max-memory-usage meets") {
+					t.Errorf("memoryFix = %q, want that no cap meets the limits", got)
+				}
+				return
+			}
+			if want := " --max-memory-usage " + c.want + ", "; !strings.Contains(got, want) {
+				t.Errorf("memoryFix = %q, want it to name%s", got, strings.TrimSuffix(want, ", "))
+			}
+		})
 	}
 }
 
