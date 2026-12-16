@@ -862,6 +862,9 @@ func TestBatchCreate_DropsInvalidEventsAlone(t *testing.T) {
 		{"reserved_distinct_id", []*eventsv1.Event{bad(func(e *eventsv1.Event) {
 			e.SetDistinctId(cookieless.IDPrefix + "x")
 		})}, "reserved 'cookieless-' prefix"},
+		{"long_distinct_id", []*eventsv1.Event{bad(func(e *eventsv1.Event) {
+			e.SetDistinctId(strings.Repeat("d", 256))
+		})}, "distinct_id must be at most 255 characters"},
 		{"cookieless_with_session_id", []*eventsv1.Event{bad(func(e *eventsv1.Event) {
 			e.SetCookieless(true)
 			e.ClearDistinctId()

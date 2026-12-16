@@ -133,6 +133,30 @@ func TestHandlerOptions_rejectedRequestLogsTenant(t *testing.T) {
 	}
 }
 
+// TestHandlerOptions_validatesStreamingRequest covers the path validate takes on a
+// streaming RPC, where it checks the request as the handler receives it. List
+// relies on it for page_size's cap and doesn't check the size again.
+func TestHandlerOptions_validatesStreamingRequest(t *testing.T) {
+	opts, _, _ := recordChain(t, fakeRoleLookup{})
+	_, handler := profilesv1connect.NewProfilesServiceHandler(profilesv1connect.UnimplementedProfilesServiceHandler{}, opts)
+	srv := serveAs(t, &Principal{
+		AuthType: AuthTypePrivateKey,
+		Project:  &dbread.Project{ID: "proj-1", OrgID: "org-1"},
+	}, handler)
+
+	stream, err := profilesv1connect.NewProfilesServiceClient(srv.Client(), srv.URL).
+		List(context.Background(), connect.NewRequest(profilesv1.ListRequest_builder{PageSize: proto.Int32(1001)}.Build()))
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if stream.Receive() {
+		t.Fatal("List answered a page_size over the cap")
+	}
+	if code := connect.CodeOf(stream.Err()); code != connect.CodeInvalidArgument {
+		t.Errorf("code = %v, want InvalidArgument from validate", code)
+	}
+}
+
 // TestHandlerOptions_orgRPCNamesOnlyAuthorizedOrg: the chain gates an org RPC, and
 // its logs and span name the message's org once authorized, never the x-project-id
 // project the caller sent.

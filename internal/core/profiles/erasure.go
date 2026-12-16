@@ -168,7 +168,7 @@ func (s *Service) requestErasureByUnresolvedID(ctx context.Context, projectID, i
 	if s.ch == nil {
 		// No ClickHouse conn wired: the derived-person store is unreachable, so
 		// we cannot tell whether this id names a subject. Fail loud (matching
-		// getSingle) rather than reporting ErrProfileNotFound, on an erasure a
+		// getPerson) rather than reporting ErrProfileNotFound, on an erasure a
 		// false "not found" would tell a controller the subject has no data when
 		// the system merely could not check.
 		return "", "", errors.New("profiles: clickhouse conn is nil")
