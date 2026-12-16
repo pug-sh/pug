@@ -198,7 +198,10 @@ Checked in this order, with `errors.Is`:
   next rebuild come early.
 - A pass that stops after the first rollup went live marks nothing, and the next
   run rebuilds both again. A rebuild that stops is rare enough that keeping
-  progress per rollup isn't worth a second column.
+  progress per rollup isn't worth a second column. While the event rollup keeps
+  refusing, though, each run rebuilds the numeric rollup again before the
+  refusal, repeating that rebuild's cost every day and exiting non-zero, until
+  an operator clears the cause.
 
 ## 4. Why a marked request's values are gone
 
