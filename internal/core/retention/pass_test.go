@@ -14,6 +14,7 @@ import (
 
 	"github.com/pug-sh/pug/internal/core/billing"
 	"github.com/pug-sh/pug/internal/core/billing/entitlement"
+	"github.com/pug-sh/pug/internal/core/insights/rollup30m"
 	"github.com/pug-sh/pug/internal/core/retention"
 	chdb "github.com/pug-sh/pug/internal/deps/clickhouse"
 	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
@@ -128,6 +129,30 @@ func TestPassSkipsATableWithADeleteUnfinished(t *testing.T) {
 	}
 	if got["dashboard_event_rollup_daily"] != 1 {
 		t.Errorf("deletes on the rollup = %d, want 1: one busy table held up the rest", got["dashboard_event_rollup_daily"])
+	}
+}
+
+// A database that hasn't run the migration that creates a 30-minute rollup,
+// or was rolled back past it, has neither its view nor its table. A pass reads
+// the missing rollup as holding nothing and cuts the other tables, rather than
+// failing on it.
+func TestPassSkipsAMissingRollup(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+
+	f := newFixture(t)
+	org := f.org(t, 90)
+	f.seedState(t, org, 90)
+	p := f.project(t, org)
+	f.event(t, p, "gone", "gone", uuid.NewString(), old)
+	f.exec(t, "DROP VIEW "+rollup30m.Numeric.View())
+	f.exec(t, "DROP TABLE "+rollup30m.Numeric.Table())
+
+	pass(t, f.service(t, billing.Config{}, true), t0.Add(month))
+	waitForMutations(t, f)
+	if got := f.count(t, "SELECT count() FROM events WHERE project_id = ?", p); got != 0 {
+		t.Errorf("events left = %d, want 0", got)
 	}
 }
 

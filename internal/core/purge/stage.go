@@ -32,9 +32,9 @@ var tables = []Table{
 	// merge dropping a row: a new way of deleting from these tables, or an
 	// engine or TTL that drops rows in a merge, needs rollup30m/floor.go
 	// revisited.
-	{Name: "dashboard_event_rollup_30m"},
+	{Name: "dashboard_event_rollup_30m", optional: true},
 	{Name: "dashboard_event_rollup_30m_next", Copy: true},
-	{Name: "dashboard_numeric_rollup_30m"},
+	{Name: "dashboard_numeric_rollup_30m", optional: true},
 	{Name: "dashboard_numeric_rollup_30m_next", Copy: true},
 	{Name: "event_names"},
 	{Name: "property_keys_event_monthly"},
@@ -67,19 +67,25 @@ type Table struct {
 	// rebuild left holds the deletion open until an operator drops it.
 	Copy bool
 	// The table's storage changed while Check read the tables, as a rebuild's
-	// exchange swaps a rollup's storage with its copy's: Check may have read one
-	// storage under both names, so HasRows says nothing, and the deletion waits
-	// for a pass that reads it again. The watch of a done deletion reads HasRows
+	// exchange swaps a rollup's storage with its copy's, or the table appeared
+	// or went: Check may have read one storage under both names, or none, so
+	// HasRows says nothing, and the deletion waits for a pass that reads it
+	// again. The watch of a done deletion reads HasRows
 	// as it reads, since a check that straddled an exchange can only miss rows
 	// there, which the watch's next pass reads.
 	Swapped bool
+	// A 30-minute rollup, which a database lacks until it runs the migration
+	// that creates it, and after a rollback past that migration: Check reads
+	// one that doesn't exist as empty, as it does a missing copy.
+	optional bool
 }
 
 // storages returns the UUID of each of the tables that exists, by name: the
 // UUID names the table's storage, which an exchange swaps. A rebuild's copy
-// exists only while a rebuild runs, or after one was killed. Reading a missing
-// one would fail, and ClickHouse logs every such failure, so Check reads only
-// the copies this finds.
+// exists only while a rebuild runs, or after one was killed, and a 30-minute
+// rollup only once its migration ran. Reading a missing table would fail, and
+// ClickHouse logs every such failure, so Check reads only the copies and
+// 30-minute rollups this finds.
 func (s *Service) storages(ctx context.Context, f Filter) (map[string]string, error) {
 	names := make([]string, len(tables))
 	for i, t := range tables {
@@ -130,7 +136,7 @@ func (s *Service) Check(ctx context.Context, f Filter) ([]Table, error) {
 	}
 	out := make([]Table, 0, len(tables))
 	for _, t := range tables {
-		if _, ok := before[t.Name]; t.Copy && !ok {
+		if _, ok := before[t.Name]; !ok && (t.Copy || t.optional) {
 			out = append(out, t)
 			continue
 		}
