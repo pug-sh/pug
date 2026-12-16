@@ -346,12 +346,13 @@ and an unfinished one is started over.
   month would pass as built, and a read of a rollup's floors would miss
   projects, which a rebuild would take for purged (section 6). The settings go
   in each statement's SETTINGS clause, since clickhouse-go's `WithSettings`
-  replaces a context's settings rather than adding to them. The months'
-  INSERTs also apply the deletes still running on `events`, and leave the query
-  condition cache alone, while the run's other reads do neither (section 6).
-  Each month's INSERT sets `max_memory_usage` and
-  `max_bytes_before_external_group_by` and turns `optimize_on_insert` off, and
-  a rebuild queues its deletes with `mutations_sync = 0`.
+  replaces a context's settings rather than adding to them. The months' INSERTs,
+  and a rebuild's reads of `events`' floors, also apply the deletes still
+  running on `events`, which the run's other reads don't (section 6), and no
+  read uses the query condition cache. Each month's INSERT sets
+  `max_memory_usage` and `max_bytes_before_external_group_by` and turns
+  `optimize_on_insert` off, and a rebuild queues its deletes with
+  `mutations_sync = 0`.
 
   A profile can limit each of these settings: fix it (`readonly`), set a `min`
   or a `max`, or refuse values (`disallowed`). Before it changes anything, a

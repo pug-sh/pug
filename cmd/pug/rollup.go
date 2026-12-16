@@ -67,15 +67,15 @@ func newRebuildRollupCmd() *cobra.Command {
 			"connection's read timeout, 300 seconds unless CLICKHOUSE_URL sets read_timeout (as\n" +
 			"?read_timeout=2h). Every read a run acts on sets each overflow mode to throw, so a\n" +
 			"read past one of the profile's limits fails rather than returning part of its\n" +
-			"answer. The months' INSERTs read events with the deletes still running on them\n" +
-			"applied, which the other reads don't, and none uses the query condition cache. A\n" +
-			"month's GROUP BY spills to disk at half --max-memory-usage, and its INSERT turns\n" +
-			"optimize_on_insert off, and a rebuild queues its deletes with mutations_sync = 0. A\n" +
-			"profile whose limits refuse a value a run sends, as a value the user can't change, a\n" +
-			"minimum, a maximum or a value it refuses, is refused before anything changes, naming\n" +
-			"each such value, and for max_memory_usage and the spill, a --max-memory-usage that\n" +
-			"meets the limits on both, where one does. A value the profile already sets is taken\n" +
-			"whatever its limits.",
+			"answer. The months' INSERTs, and a rebuild's reads of events' floors, read events\n" +
+			"with the deletes still running on them applied, which the other reads don't, and\n" +
+			"none uses the query condition cache. A month's GROUP BY spills to disk at half\n" +
+			"--max-memory-usage, and its INSERT turns optimize_on_insert off, and a rebuild\n" +
+			"queues its deletes with mutations_sync = 0. A profile whose limits refuse a value a\n" +
+			"run sends, as a value the user can't change, a minimum, a maximum or a value it\n" +
+			"refuses, is refused before anything changes, naming each such value, and for\n" +
+			"max_memory_usage and the spill, a --max-memory-usage that meets the limits on both,\n" +
+			"where one does. A value the profile already sets is taken whatever its limits.",
 		Args:         cobra.NoArgs,
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {

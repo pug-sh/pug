@@ -607,7 +607,8 @@ var throwOnOverflow = func() string {
 
 // plainRead is the SETTINGS clause of every read of a table that a run acts on,
 // from the check of its profile on (settings): of events, a rollup and the
-// system tables. Each throws past a limit (overflowModes), reads the rows its
+// system tables, but for a rebuild's reads of events' floors (eventsRead).
+// Each throws past a limit (overflowModes), reads the rows its
 // parts hold, those an unfinished delete will remove included, though a profile
 // can turn apply_mutations_on_fly on, and leaves the query condition cache
 // alone, which a read that applied deletes on the fly can fill with granules
