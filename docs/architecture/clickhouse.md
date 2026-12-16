@@ -124,7 +124,7 @@ The trailing 5-minute lag ensures the most recent bucket is closed before it's r
 | 26.7 | 26.7.4.58 |
 | 26.8 (LTS) and later | every release |
 
-26.8 LTS is recommended, or 26.3.18.32 or later for an install staying on the 26.3 LTS. `pug migrate` and every process that opens ClickHouse refuse an older server and name its line's floor (`internal/deps/clickhouse/version.go`). A server before 26.11 must keep `write_marks_for_substreams_in_compact_parts` at its default, 1, which a bucketed Compact part needs to keep its keys in order. The floor also covers refreshable MVs, stable since 24.10. Dev infra pins `clickhouse/clickhouse-server:26.8` (`infra/dev/docker-compose.yaml`) and the tests run a 26.8 build (`internal/testutil`). Why the floor and what it guards: [map-buckets.md](map-buckets.md).
+26.8 LTS is recommended, or 26.3.18.32 or later for an install staying on the 26.3 LTS. `pug migrate` and every process that opens ClickHouse refuse an older server and name its line's floor (`internal/deps/clickhouse/version.go`). Each checks the server it reaches, so every server a proxy or a failover can send pug's connections to must meet the floor. A server before 26.11 must keep `write_marks_for_substreams_in_compact_parts` at its default, 1, which a bucketed Compact part needs to keep its keys in order. The floor also covers refreshable MVs, stable since 24.10. Dev infra pins `clickhouse/clickhouse-server:26.8` (`infra/dev/docker-compose.yaml`) and the tests run a 26.8 build (`internal/testutil`). Why the floor and what it guards: [map-buckets.md](map-buckets.md).
 
 New MVs go in `schema/clickhouse/migrations/` as goose migrations; pair the rollup table DDL and the `CREATE MATERIALIZED VIEW` statement in the same migration file.
 

@@ -166,6 +166,16 @@ way back out. `pug migrate` only goes up; the rollback is
 migrations (`--num 1` undoes 023 while it is the newest), and without `--num`
 undoes them all.
 
+Each check reads the version of the server that answers it. A process checks
+once, when it connects; the runner and `pug clickhouse rebuild-rollup` check
+before they start; and 023 checks the server its `ALTER` changes, on the same
+connection. Pug runs against one ClickHouse server. Behind a proxy or a
+failover that can send a connection to another server, every server it can
+reach must be at or above the floor, from before 023 runs for as long as pug
+runs: a running process never checks a server its later connections reach,
+and one below the floor serves bucketed months with their keys reordered, or
+can't attach `events`.
+
 ### Version floor
 
 The floor is the fixed layout: on each release line, the first release with

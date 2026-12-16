@@ -21,15 +21,24 @@ var checkVersion = chdep.CheckVersion
 // zero-level part, and a stored part takes buckets when a merge rewrites it.
 // ClickHouse takes these settings per table, not per column, so both maps
 // move together.
+//
+// The check and the ALTER share one connection, so the server whose version
+// passed is the server the ALTER changes, even behind a proxy that sends each
+// connection to a different server.
 func upEventsMapBuckets(ctx context.Context, db *sql.DB) error {
+	conn, err := db.Conn(ctx)
+	if err != nil {
+		return fmt.Errorf("connect to ClickHouse: %w", err)
+	}
+	defer func() { _ = conn.Close() }()
 	var version string
-	if err := db.QueryRowContext(ctx, "SELECT version()").Scan(&version); err != nil {
+	if err := conn.QueryRowContext(ctx, "SELECT version()").Scan(&version); err != nil {
 		return fmt.Errorf("read the ClickHouse version: %w", err)
 	}
 	if err := checkVersion(ctx, version); err != nil {
 		return err
 	}
-	_, err := db.ExecContext(ctx, `ALTER TABLE events MODIFY SETTING
+	_, err = conn.ExecContext(ctx, `ALTER TABLE events MODIFY SETTING
 		map_serialization_version = 'with_buckets',
 		map_serialization_version_for_zero_level_parts = 'basic',
 		map_buckets_strategy = 'linear',
