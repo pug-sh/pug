@@ -102,7 +102,7 @@ A Postgres migration (035, or the next free number) creates `annotations`:
 | `id` | `char(20)` primary key | an xid, like the other tables |
 | `project_id` | `char(20)` not null, references `projects(id)` on delete cascade | |
 | `start_time` | `timestamptz` not null | the point a person picked, or a burst's first event |
-| `end_time` | `timestamptz` | a burst's last event; null for a person's note |
+| `end_time` | `timestamptz` | a burst's last event, or the end of a person's range; null on a point and on an ongoing note |
 | `text` | `text` not null | 1 to 500 characters |
 | `origin` | `varchar(30)` not null | the proto enum name: `ORIGIN_PERSON` or `ORIGIN_BURST` |
 | `author_id` | `char(20)`, references `customers(id)` on delete set null | who wrote a person's note |
@@ -114,23 +114,37 @@ A Postgres migration (035, or the next free number) creates `annotations`:
 | `emoji` | `text` not null default `''` | one emoji the dashboard draws as Twemoji 17; `''` for the category's default |
 | `category` | `varchar(40)` not null default `'CATEGORY_UNSPECIFIED'` | the proto enum name of `Category`; every burst note is `CATEGORY_TRAFFIC` |
 | `uri` | `text` not null default `''` | a link the note is about; `''` for none |
+| `ongoing` | `boolean` not null default false | a person's range that hasn't ended: it has no `end_time` yet |
+| `span` | `tstzrange`, generated and stored | what `List` overlaps its window with |
 
 Migration 036 (or the next free number) adds the last three, and files burst notes written
 before it in Traffic, with U+1F916 (a robot face), as the burst pass now writes them.
+
+Migration 037 (or the next free number) adds `ongoing` and `span`, and lets a person's note be a
+range. A note's `span` is:
+- `[start, start]` on a point, since `[start, start)` is empty and overlaps nothing;
+- `[start, end)` on a person's range, end exclusive;
+- `[start, end]` on a burst note, both ends being visitors' arrivals;
+- `[start,)` on an ongoing note, with no upper bound, so every window after its start finds it.
 
 Check constraints:
 - `origin` is one of the two names.
 - A burst note has `burst`, `setup_key`, `new_since_time` and an `end_time`, and a person's note
   has no `burst`, `setup_key` or `new_since_time`.
-- An `end_time` is no earlier than its `start_time` and at most 24 hours after it, and a
-  `new_since_time` no later than its `start_time`. The pass never writes a longer span, and the
-  bound lets `List` start its index scan 24 hours before the window.
+- `annotations_span_length`: a burst note's `end_time` is 0 to 24 hours after its `start_time`,
+  which the pass's recount depends on, and a person's is 1 minute to 400 days after it. The 400
+  days are written as 9600 hours: `timestamptz` plus `'400 days'` counts calendar days in the
+  session's time zone, and across a DST change would miss the API's bound by an hour.
+- `annotations_ongoing_has_no_end`: an ongoing note has no `end_time`.
+- A `new_since_time` is no later than its `start_time`.
 - Only a burst note has a `delete_time`, and only a person's note has an `author_id`.
 - An `emoji` is at most 64 bytes, a `category` is one of `Category`'s names, and a `uri` is
   empty or an https link of at most 2048 characters.
 
 Indexes:
-- `(project_id, start_time, id)`, to list a window and page through it.
+- `annotations_project_span_idx`: GiST on `(project_id, span)`, to find the notes overlapping a
+  window. It needs `btree_gist`, for `project_id`.
+- `(project_id, start_time, id)`, to page through them in order.
 - `(project_id, setup_key, end_time)` where `origin = 'ORIGIN_BURST'`, for the pass's lookups.
 
 Queries go in `schema/postgres/queries/read/` and `write/`, by the sqlc conventions.
@@ -386,6 +400,11 @@ It records errors where they're detected (`telemetry.RecordError`), by the conve
   build line in the `Makefile`, beside `cron-purge`.
 - The deployment config, outside this repository: a CronJob every 5 minutes, with the switch, and
   the scan's cap when a project needs more than 4 GiB.
+- `btree_gist`: migration 037 creates it. It is a trusted extension, so a migration role with
+  CREATE on the database can create it, which is less than migration 001's `moddatetime` needs. A
+  self-hoster who creates extensions beforehand, as an operator's init SQL or a managed Postgres's
+  allow-list does, adds `btree_gist` beside `moddatetime`. The self-hosting docs at pug-sh/docs
+  say the same.
 - This document, kept current as it's built.
 
 ### Testing

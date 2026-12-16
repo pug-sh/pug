@@ -53,6 +53,8 @@ type Annotation struct {
 	Emoji        string
 	Category     string
 	Uri          string
+	Ongoing      bool
+	Span         pgtype.Range[pgtype.Timestamptz]
 }
 
 type ApiKey struct {
