@@ -637,8 +637,10 @@ was an erased person's reads that value as its MIN and MAX, where raw reads 0.
   - retention counts every table's rows before each org's cut on every daily
     pass, and deletes what it finds.
 
-  Meanwhile no tile reads them: a deleted project has no dashboards, and a tile
-  reads a month past retention's cut only if its window starts before the cut.
+  Meanwhile a deleted project has no dashboards, so no tile reads its rows. A
+  tile whose window starts before retention's cut does read the rows retention
+  deleted from `events`, until its next pass deletes them from the swapped-in
+  table: up to a day in which tiles show history the org no longer keeps.
 
 ## 8. Tests
 
