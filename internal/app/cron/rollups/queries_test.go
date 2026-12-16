@@ -68,8 +68,10 @@ func cleared(t *testing.T, pg *testutil.TestPostgres, id string) bool {
 	return set
 }
 
-// Only a completed erasure that found events and that no rebuild has cleared
-// waits, and the listing carries the time Postgres read it at.
+// Only a completed erasure that no rebuild has cleared waits, and the listing
+// carries the time Postgres read it at. One that found no events waits too: the
+// count is read at the freeze, and an event that arrives before the delete is
+// queued is deleted from events but stays in the rollups.
 func TestListEraseRequestsAwaitingRollupsListsOnlyWaiting(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test")
@@ -77,7 +79,7 @@ func TestListEraseRequestsAwaitingRollupsListsOnlyWaiting(t *testing.T) {
 	pg := testutil.SetupPostgres(t)
 	done := time.Now().Add(-time.Hour)
 	_, waiting := seedRequest(t, pg, "erase", "completed", 3, done)
-	seedRequest(t, pg, "erase", "completed", 0, done)
+	_, noEvents := seedRequest(t, pg, "erase", "completed", 0, done.Add(time.Minute))
 	seedRequest(t, pg, "export", "completed", 3, done)
 	seedRequest(t, pg, "erase", "failed", 3, time.Time{})
 	_, marked := seedRequest(t, pg, "erase", "completed", 3, done)
@@ -89,8 +91,8 @@ func TestListEraseRequestsAwaitingRollupsListsOnlyWaiting(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListEraseRequestsAwaitingRollups: %v", err)
 	}
-	if len(rows) != 1 || rows[0].ID != waiting {
-		t.Fatalf("listed %+v, want only %s", rows, waiting)
+	if len(rows) != 2 || rows[0].ID != waiting || rows[1].ID != noEvents {
+		t.Fatalf("listed %+v, want %s, then %s, which found no events", rows, waiting, noEvents)
 	}
 	if at := rows[0].ListedAt.Time; at.Before(before) || at.After(after) {
 		t.Errorf("listed at %s, want between %s and %s", at, before, after)

@@ -90,7 +90,6 @@ func TestPassWithNothingWaiting(t *testing.T) {
 	}
 	pg := testutil.SetupPostgres(t)
 	done := time.Now().Add(-time.Hour)
-	seedRequest(t, pg, "erase", "completed", 0, done)
 	seedRequest(t, pg, "export", "completed", 3, done)
 	seedRequest(t, pg, "erase", "failed", 3, time.Time{})
 	_, marked := seedRequest(t, pg, "erase", "completed", 3, done)

@@ -27,8 +27,8 @@ Only a rebuild from `events` takes them out. Today that is an operator's
 it: a cron job rebuilds both 30-minute rollups when an erasure is waiting, at most
 once every 30 days, and records on each request when its values left them.
 
-A request is **waiting** when it is a completed erasure that found events
-(`events_affected > 0`) and no rebuild has cleared it yet.
+A request is **waiting** when it is a completed erasure that no rebuild has
+cleared yet, whether or not it found events (section 2 says why).
 
 ## Goals
 
@@ -150,8 +150,13 @@ cadence.
 On an install with erasures from before the job existed, the first run finds
 them waiting and no `last`, so it rebuilds at once.
 
-A request with `events_affected = 0` never waits. Its person had no events at the
-freeze, so the rollups hold nothing it erased.
+A request with `events_affected = 0` waits too. The count is read at the freeze,
+but the delete removes whatever the frozen ids match when its mutation is
+created: an event that arrives in between is deleted from `events` and stays in
+both rollups. A retention pass that cut the person's last raw month but skipped
+a rollup with a delete unfinished leaves the same gap, until its next pass cuts
+the rollup too. The count can't show that the rollups hold nothing of the
+person's, so the job doesn't read it.
 
 **Overdue.** A request still waiting at the end of a pass, whose
 `completed_at` is older than the interval plus two days. The pass logs it with
@@ -231,14 +236,13 @@ alter table compliance_requests add constraint compliance_requests_rollups_clear
   check (rollups_cleared_at is null or (kind = 'erase' and status = 'completed'));
 
 create index compliance_requests_rollups_waiting on compliance_requests (completed_at)
-  where kind = 'erase' and status = 'completed' and events_affected > 0
-    and rollups_cleared_at is null;
+  where kind = 'erase' and status = 'completed' and rollups_cleared_at is null;
 ```
 
 The column's comment says when it is set: once a rebuild that started after the
 request completed made both 30-minute rollups live without its erased events.
 It stays null while the request waits, and for every request that never needs
-it: an export, a failed erasure, or one that found no events.
+it: an export or a failed erasure.
 
 Queries:
 

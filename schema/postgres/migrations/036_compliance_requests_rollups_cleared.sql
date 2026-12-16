@@ -4,8 +4,10 @@
 
 -- When a rebuild that started after the request completed made both 30-minute
 -- rollups live without its erased events. Null while the request waits, and for
--- every request that never needs it: an export, a failed erasure, or one that
--- found no events.
+-- every request that never needs it: an export or a failed erasure. A completed
+-- erasure that found no events waits too, since its count is read at the freeze
+-- and an event that arrives before the delete is queued still reaches the
+-- rollups.
 alter table compliance_requests
   add column rollups_cleared_at timestamptz,
   add constraint compliance_requests_rollups_cleared_check
@@ -13,8 +15,7 @@ alter table compliance_requests
 
 -- The job reads the waiting requests, oldest first.
 create index compliance_requests_rollups_waiting on compliance_requests (completed_at)
-  where kind = 'erase' and status = 'completed' and events_affected > 0
-    and rollups_cleared_at is null;
+  where kind = 'erase' and status = 'completed' and rollups_cleared_at is null;
 
 -- +goose Down
 drop index if exists compliance_requests_rollups_waiting;

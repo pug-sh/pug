@@ -126,7 +126,6 @@ select id, completed_at, now()::timestamptz as listed_at
 from compliance_requests
 where kind = 'erase'
   and status = 'completed'
-  and events_affected > 0
   and rollups_cleared_at is null
 order by completed_at, id
 `
@@ -137,9 +136,11 @@ type ListEraseRequestsAwaitingRollupsRow struct {
 	ListedAt    pgtype.Timestamptz
 }
 
-// Completed erase requests that found events and whose values no rebuild of the
-// 30-minute rollups has cleared yet, oldest first, each with the time of the
-// listing (docs/architecture/rollup-erasure.md).
+// Completed erase requests whose values no rebuild of the 30-minute rollups has
+// cleared yet, oldest first, each with the time of the listing. One that found
+// no events waits too: events_affected is counted at the freeze, and an event
+// that arrives before the delete is queued is deleted from events but stays in
+// the rollups (docs/architecture/rollup-erasure.md).
 func (q *Queries) ListEraseRequestsAwaitingRollups(ctx context.Context) ([]ListEraseRequestsAwaitingRollupsRow, error) {
 	rows, err := q.db.Query(ctx, listEraseRequestsAwaitingRollups)
 	if err != nil {
