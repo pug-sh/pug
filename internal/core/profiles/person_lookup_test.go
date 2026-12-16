@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ClickHouse/clickhouse-go/v2"
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/uuid"
@@ -39,7 +40,7 @@ func TestGetByIDFindsAPersonByAnyID(t *testing.T) {
 	const projectID = "proj-any-id"
 	seedAnyIDPeople(ctx, t, ch, projectID)
 
-	runLookups(t, ch, "GetByID", func(s *profiles.Service, id string) (profiles.Profile, error) {
+	runLookups(t, ch, "GetByID", func(ctx context.Context, s *profiles.Service, id string) (profiles.Profile, error) {
 		return s.GetByID(ctx, projectID, id, false)
 	}, []lookupCase{
 		{"pug id", "u-1", "u-1"},
@@ -76,7 +77,7 @@ func TestGetByExternalIDMatchesOnlyExternalIDs(t *testing.T) {
 	const projectID = "proj-external-id"
 	seedAnyIDPeople(ctx, t, ch, projectID)
 
-	runLookups(t, ch, "GetByExternalID", func(s *profiles.Service, id string) (profiles.Profile, error) {
+	runLookups(t, ch, "GetByExternalID", func(ctx context.Context, s *profiles.Service, id string) (profiles.Profile, error) {
 		return s.GetByExternalID(ctx, projectID, id, false)
 	}, []lookupCase{
 		{"external id", "ext-1", "u-1"},
@@ -97,23 +98,36 @@ type lookupCase struct {
 }
 
 // runLookups looks each case's id up with lookup, on a connection that counts
-// the queries sent.
-func runLookups(t *testing.T, ch *testutil.TestClickHouse, name string, lookup func(*profiles.Service, string) (profiles.Profile, error), cases []lookupCase) {
+// the queries sent: once on the server's defaults, and once with join_use_nulls
+// set, as a server profile can set it, under which an outer join's unmatched
+// side reads as NULL.
+func runLookups(t *testing.T, ch *testutil.TestClickHouse, name string, lookup func(context.Context, *profiles.Service, string) (profiles.Profile, error), cases []lookupCase) {
 	t.Helper()
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			conn := &countingConn{Conn: ch.Conn}
-			got, err := lookup(profiles.NewService(nil, conn), tc.id)
-			switch {
-			case tc.want == "" && !errors.Is(err, profiles.ErrProfileNotFound):
-				t.Errorf("%s(%q) = %q, %v, want ErrProfileNotFound", name, tc.id, got.ID, err)
-			case tc.want != "" && err != nil:
-				t.Errorf("%s(%q): %v, want %s", name, tc.id, err, tc.want)
-			case got.ID != tc.want:
-				t.Errorf("%s(%q) = %q, want %q", name, tc.id, got.ID, tc.want)
-			}
-			if conn.queries > 1 {
-				t.Errorf("%s(%q) sent %d queries, want at most 1", name, tc.id, conn.queries)
+	settings := []struct {
+		name string
+		ctx  context.Context
+	}{
+		{"server defaults", t.Context()},
+		{"join_use_nulls", clickhouse.Context(t.Context(), clickhouse.WithSettings(clickhouse.Settings{"join_use_nulls": 1}))},
+	}
+	for _, s := range settings {
+		t.Run(s.name, func(t *testing.T) {
+			for _, tc := range cases {
+				t.Run(tc.name, func(t *testing.T) {
+					conn := &countingConn{Conn: ch.Conn}
+					got, err := lookup(s.ctx, profiles.NewService(nil, conn), tc.id)
+					switch {
+					case tc.want == "" && !errors.Is(err, profiles.ErrProfileNotFound):
+						t.Errorf("%s(%q) = %q, %v, want ErrProfileNotFound", name, tc.id, got.ID, err)
+					case tc.want != "" && err != nil:
+						t.Errorf("%s(%q): %v, want %s", name, tc.id, err, tc.want)
+					case got.ID != tc.want:
+						t.Errorf("%s(%q) = %q, want %q", name, tc.id, got.ID, tc.want)
+					}
+					if conn.queries > 1 {
+						t.Errorf("%s(%q) sent %d queries, want at most 1", name, tc.id, conn.queries)
+					}
+				})
 			}
 		})
 	}

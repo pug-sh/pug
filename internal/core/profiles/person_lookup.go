@@ -139,16 +139,12 @@ func personLookupQuery(projectID, id string, includeBots bool, match personMatch
 		With("matched", matched.Limit(1)).
 		With("activity", activity).
 		Select(append([]string{
-			// matched is empty when no live profile matched, which reads as
-			// NULL on a deployment that sets join_use_nulls.
-			"coalesce(m.create_time, toDateTime64(0, 3)) AS create_time",
-			"coalesce(m.external_id, '') AS external_id",
-			"coalesce(m.id, '') AS id",
-			"coalesce(m.project_id, '') AS project_id",
-			"m.properties",
-			"coalesce(m.update_time, toDateTime64(0, 3)) AS update_time",
+			"m.create_time", "m.external_id", "m.id", "m.project_id", "m.properties", "m.update_time",
 		}, activityColumns("a")...)...).
-		From("activity a LEFT JOIN matched m ON 1 = 1")
+		From("activity a LEFT JOIN matched m ON 1 = 1").
+		// matched is empty when no live profile matched. Its columns then read
+		// as their defaults, an empty id among them, on any server profile.
+		WithJoinDefaults()
 	return q, nil
 }
 

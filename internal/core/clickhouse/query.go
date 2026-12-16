@@ -337,6 +337,16 @@ func (q *Query) WithStandardGrouping() *Query {
 	return q
 }
 
+// WithJoinDefaults pins join_use_nulls = 0, under which the unmatched side of
+// an outer join reads as its columns' defaults: an empty string, a zero, an
+// empty JSON object. That is ClickHouse's default; pinning it keeps a server
+// profile that sets join_use_nulls from making those columns NULL, which
+// clickhouse-go refuses to scan into a JSON destination.
+func (q *Query) WithJoinDefaults() *Query {
+	q.settings = upsertSetting(q.settings, intSetting("join_use_nulls", 0))
+	return q
+}
+
 // WithSpillThreshold makes aggregation and sorting spill to disk once their
 // in-memory state exceeds thresholdBytes (max_bytes_before_external_group_by /
 // max_bytes_before_external_sort, both 0 = disabled by default in ClickHouse).
