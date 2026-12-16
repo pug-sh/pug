@@ -524,7 +524,9 @@ Before step 1:
 
 A rebuild on demand, `pug clickhouse rebuild-rollup`, swaps a fresh copy in
 with the setting on, through the same code and checks as the numeric rollup
-([numeric-rollup.md](numeric-rollup.md), section 6). `--truncate` rebuilds in
+([numeric-rollup.md](numeric-rollup.md), section 6). One killed outright leaves
+its lock and its copy, which keeps rows past retention until it is dropped
+([numeric-rollup.md](numeric-rollup.md), section 9). `--truncate` rebuilds in
 place instead, for a database the swap refuses: it starts by dropping the MV and
 emptying the table, and a server checks for the MV only at start. So:
 1. turn `PUG_ROLLUP_30M_ENABLED` off on every server, or they serve partial
