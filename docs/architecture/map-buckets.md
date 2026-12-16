@@ -303,9 +303,12 @@ threads it took about 26 s, where without one it took about 9 s. A larger
 
 A month fails when it needs more memory than the cap or more time than
 `--max-execution-time`, an hour by default, and its error says which to raise.
-A swap, the default rebuild, then drops its copy and leaves the live table
-serving, so prefer it. A `--truncate` rebuild has emptied the table before its
-first month, so the numeric rollup stays unfinished, with
+A swap, the default rebuild, then leaves the live table serving, so prefer it.
+It drops its copy too; where that fails, it logs the drops to run, and until
+they run, or a rerun drops the copy first, the copy's view goes on writing
+every insert into `events` into it ([numeric-rollup.md](numeric-rollup.md),
+section 6). A `--truncate` rebuild has emptied the table before its first
+month, so the numeric rollup stays unfinished, with
 `PUG_ROLLUP_30M_ENABLED` off on every server as `--truncate` requires, until a
 rerun with `--truncate` and larger limits finishes. Use `--truncate` only where
 that setting can stay off until then. Before a `--truncate` rebuild over
