@@ -171,7 +171,8 @@ type IdentifyRequest_builder struct {
 	// those ids and the reserved-prefix rules on an incoming event's distinct_id
 	// already refuse them from clients. external_id needs the same guard because
 	// post-identify events are keyed by external_id, so an id accepted here comes
-	// back as a distinct_id and BatchCreate drops every event of that user.
+	// back as a distinct_id and BatchCreate drops every event of that user. Its
+	// max_len must match distinct_id's for the same reason.
 	ExternalId *string
 	// Profile properties, shallow-merged into existing properties. On key conflict,
 	// these values take precedence over previously stored values. A trait whose key,
@@ -707,12 +708,12 @@ var File_sdk_profiles_v1_profiles_proto protoreflect.FileDescriptor
 
 const file_sdk_profiles_v1_profiles_proto_rawDesc = "" +
 	"\n" +
-	"\x1esdk/profiles/v1/profiles.proto\x12\x0fsdk.profiles.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1cgoogle/protobuf/struct.proto\"\xfa\x05\n" +
-	"\x0fIdentifyRequest\x12\x98\x03\n" +
-	"\vexternal_id\x18\x01 \x01(\tB\xf6\x02\xbaH\xf2\x02\xba\x01\x81\x01\n" +
+	"\x1esdk/profiles/v1/profiles.proto\x12\x0fsdk.profiles.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1cgoogle/protobuf/struct.proto\"\xfd\x05\n" +
+	"\x0fIdentifyRequest\x12\x9b\x03\n" +
+	"\vexternal_id\x18\x01 \x01(\tB\xf9\x02\xbaH\xf5\x02\xba\x01\x81\x01\n" +
 	"\x1bexternal_id.reserved_prefix\x12Aexternal_id must not start with the reserved 'cookieless-' prefix\x1a\x1f!this.startsWith('cookieless-')\xba\x01\x83\x01\n" +
 	"#external_id.reserved_crawler_prefix\x12>external_id must not start with the reserved 'crawler-' prefix\x1a\x1c!this.startsWith('crawler-')\xba\x01\\\n" +
-	"\x12external_id.no_nul\x12,external_id must not contain a NUL character\x1a\x18!this.contains('\\u0000')\xc8\x01\x01r\x02\x10\x01R\n" +
+	"\x12external_id.no_nul\x12,external_id must not contain a NUL character\x1a\x18!this.contains('\\u0000')\xc8\x01\x01r\x05\x10\x01\x18\xff\x01R\n" +
 	"externalId\x12/\n" +
 	"\x06traits\x18\x02 \x01(\v2\x17.google.protobuf.StructR\x06traits\x12\x97\x01\n" +
 	"\fanonymous_id\x18\x03 \x01(\tBt\xbaHq\xba\x01^\n" +
@@ -731,12 +732,12 @@ const file_sdk_profiles_v1_profiles_proto_rawDesc = "" +
 	"\x05index\x18\x01 \x01(\rR\x05index\x12\x1e\n" +
 	"\n" +
 	"violations\x18\x02 \x03(\tR\n" +
-	"violationsX\x02\"\xd1\x04\n" +
-	"\x16ProfileIdentifyMessage\x12\x98\x03\n" +
-	"\vexternal_id\x18\x01 \x01(\tB\xf6\x02\xbaH\xf2\x02\xba\x01\x81\x01\n" +
+	"violationsX\x02\"\xd4\x04\n" +
+	"\x16ProfileIdentifyMessage\x12\x9b\x03\n" +
+	"\vexternal_id\x18\x01 \x01(\tB\xf9\x02\xbaH\xf5\x02\xba\x01\x81\x01\n" +
 	"\x1bexternal_id.reserved_prefix\x12Aexternal_id must not start with the reserved 'cookieless-' prefix\x1a\x1f!this.startsWith('cookieless-')\xba\x01\x83\x01\n" +
 	"#external_id.reserved_crawler_prefix\x12>external_id must not start with the reserved 'crawler-' prefix\x1a\x1c!this.startsWith('crawler-')\xba\x01\\\n" +
-	"\x12external_id.no_nul\x12,external_id must not contain a NUL character\x1a\x18!this.contains('\\u0000')\xc8\x01\x01r\x02\x10\x01R\n" +
+	"\x12external_id.no_nul\x12,external_id must not contain a NUL character\x1a\x18!this.contains('\\u0000')\xc8\x01\x01r\x05\x10\x01\x18\xff\x01R\n" +
 	"externalId\x12/\n" +
 	"\x06traits\x18\x02 \x01(\v2\x17.google.protobuf.StructR\x06traits\x12)\n" +
 	"\n" +

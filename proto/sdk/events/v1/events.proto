@@ -79,6 +79,19 @@ export message IncomingEvent {
       message: "distinct_id must not start with the reserved 'crawler-' prefix"
       expression: "!this.distinct_id.startsWith('crawler-')"
     },
+    // Not on Event: the worker validates a whole EventBatch, so a long value queued
+    // before these rules would fail the events batched with it. distinct_id's limit
+    // must match external_id's (sdk.profiles.v1), which events carry after identify.
+    (buf.validate.field).cel = {
+      id: "incoming_event.distinct_id_max_len"
+      message: "distinct_id must be at most 255 characters"
+      expression: "this.distinct_id.size() <= 255"
+    },
+    (buf.validate.field).cel = {
+      id: "incoming_event.kind_max_len"
+      message: "kind must be at most 255 characters"
+      expression: "this.kind.size() <= 255"
+    },
     (buf.validate.field).cel = {
       id: "incoming_event.client_only_on_crawler_request"
       message: "client is accepted only on a crawler_request event"
@@ -145,9 +158,11 @@ export message Event {
   // (event.identity_required_unless_cookieless); never client-settable to a
   // 'cookieless-' or 'crawler-'-prefixed value
   // (incoming_event.distinct_id_reserved_prefix and
-  // incoming_event.distinct_id_reserved_crawler_prefix).
+  // incoming_event.distinct_id_reserved_crawler_prefix), nor to one over 255
+  // characters (incoming_event.distinct_id_max_len).
   string distinct_id = 4;
   // Same character set as common.v1.EventFilter.kind (filters.proto); + requires non-empty at ingest.
+  // At most 255 characters from a client (incoming_event.kind_max_len).
   string kind = 5 [(buf.validate.field) = {
     required: true
     string: {pattern: "^[a-zA-Z0-9_.-]+$"}
