@@ -994,10 +994,12 @@ purge can finish a project deletion with the project's rows still in this table,
 and retention leaves the rows here that it deletes from `events`. This
 release's jobs catch both on their first pass: purge counts this table too for
 every deletion done in the last 30 days, and reopens one whose rows remain, and
-retention counts every table on every pass. After a rollback longer than 30
-days, once this release is back, run `pug projects delete <project-id> --actor
-<who>` for each `project_deletions` row whose `done_at` falls between the
-rollback and the return, which reopens it.
+retention counts every table on every pass, though below each org's cut at that
+pass, so the rows of an org whose retention length grew meanwhile stay until a
+rebuild (section 7). After a rollback longer than 30 days, once this release is
+back, run `pug projects delete <project-id> --actor <who>` for each
+`project_deletions` row whose `done_at` falls between the rollback and the
+return, which reopens it.
 
 Before a rebuild on a ClickHouse user with fewer than all grants on the
 database, grant it `ALTER VIEW MODIFY QUERY` (section 6).
