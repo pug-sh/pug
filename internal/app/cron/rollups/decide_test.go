@@ -53,7 +53,7 @@ func TestDailyScheduleRebuildsOnDay30(t *testing.T) {
 
 	var last time.Time
 	var days []int
-	for d := 0; d <= 70; d++ {
+	for d := range 71 {
 		listed := base.Add(time.Duration(d)*24*time.Hour + jitter(d))
 		if due(listed, last, interval) {
 			days = append(days, d)
