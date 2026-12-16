@@ -305,10 +305,8 @@ Most runs read Postgres and exit. A run that rebuilds costs this:
 - **The insert race at the swap.** An insert that looks up its two views'
   targets on either side of the EXCHANGE counts 0 or 2 times in the new table
   until the next rebuild. This job brings it up to once per interval per rollup.
-  [MARKER, remove before commit: rewrite once #292 settles the race. With a
-  quiet window, this becomes a short undercount of the newest minutes at each
-  swap, until the gap's backfill; documented as a residual, the sentence above
-  stays.]
+  [`numeric-rollup.md`](numeric-rollup.md), section 7, gives the odds of a
+  rebuild meeting it.
 - **A manual `rebuild-rollup`** clears values too, but marks nothing, so the job
   may rebuild again for requests it already covered.
 - **An old table whose drop failed** after the swap keeps erased values on disk,
