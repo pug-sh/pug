@@ -49,7 +49,7 @@ func TestProfilesList_Sorts(t *testing.T) {
 	seedProfile(ctx, t, ch, projectID, "u-2", "ext-2", `{}`, at(40))
 	seedProfile(ctx, t, ch, projectID, "u-3", "ext-3", `{}`, at(5))
 
-	service := profiles.NewService(nil, ch.Conn, nil)
+	service := profiles.NewService(nil, ch.Conn)
 	for _, tc := range []struct {
 		order profiles.ListOrder
 		want  []string
@@ -113,7 +113,7 @@ func TestProfilesList_CountSorts(t *testing.T) {
 	testutil.InsertEvents(ctx, t, ch.Conn, events...)
 	seedProfile(ctx, t, ch, projectID, "u-1", "ext-1", `{}`, base)
 
-	service := profiles.NewService(nil, ch.Conn, nil)
+	service := profiles.NewService(nil, ch.Conn)
 	for _, tc := range []struct {
 		order profiles.ListOrder
 		want  []string
@@ -169,7 +169,7 @@ func TestProfilesList_PropertySortTrait(t *testing.T) {
 	}
 	seedEvent(ctx, t, ch, projectID, "anon-z", base)
 
-	service := profiles.NewService(nil, ch.Conn, nil)
+	service := profiles.NewService(nil, ch.Conn)
 	score := profiles.ListProperty{Name: "score", Source: profiles.PropertySourceProfile}
 	for _, tc := range []struct {
 		order profiles.ListOrder
@@ -224,7 +224,7 @@ func TestProfilesList_PropertySortSeek(t *testing.T) {
 		seedProfile(ctx, t, ch, projectID, p.id, "ext-"+p.id, jsonTraits(t, map[string]any{"v": p.v}), base.Add(time.Duration(i)*time.Second))
 	}
 
-	service := profiles.NewService(nil, ch.Conn, nil)
+	service := profiles.NewService(nil, ch.Conn)
 	v := profiles.ListProperty{Name: "v", Source: profiles.PropertySourceProfile}
 	ascending := []string{"q-1", "q-3", "q-2", "q-4", "q-6", "q-7", "q-5"}
 	descending := slices.Clone(ascending)
@@ -288,7 +288,7 @@ func TestProfilesList_PropertySortAuto(t *testing.T) {
 	}
 	testutil.InsertEvents(ctx, t, ch.Conn, events...)
 
-	service := profiles.NewService(nil, ch.Conn, nil)
+	service := profiles.NewService(nil, ch.Conn)
 	osVersion := profiles.ListProperty{Name: "$osVersion", Source: profiles.PropertySourceAuto}
 	for _, tc := range []struct {
 		order profiles.ListOrder

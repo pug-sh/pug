@@ -7,12 +7,10 @@ package dbread
 
 import (
 	"context"
-
-	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const getEraseRequestByID = `-- name: GetEraseRequestByID :one
-select id, project_id, kind, profile_id, external_id, status, distinct_ids, session_ids, events_affected, requested_by, requested_at, completed_at, update_time, error from compliance_requests
+select id, project_id, kind, profile_id, external_id, status, distinct_ids, session_ids, events_affected, requested_by, requested_at, completed_at, update_time, error, batch_id, first_statement, statement_count, done_tables from compliance_requests
 where id = $1 and project_id = $2 and kind = 'erase'
 `
 
@@ -23,7 +21,7 @@ type GetEraseRequestByIDParams struct {
 
 // Erase-path load. Scoped to kind = 'erase' so the erasure executor and the
 // erasure-status RPC structurally cannot load (and the executor cannot hard-delete
-// against) an 'export' row once the unified ledger holds both kinds — an export row
+// against) an 'export' row once the unified ledger holds both kinds: an export row
 // simply reads as not-found here. Export gets its own GetExportRequestByID.
 func (q *Queries) GetEraseRequestByID(ctx context.Context, arg GetEraseRequestByIDParams) (ComplianceRequest, error) {
 	row := q.db.QueryRow(ctx, getEraseRequestByID, arg.ID, arg.ProjectID)
@@ -43,12 +41,16 @@ func (q *Queries) GetEraseRequestByID(ctx context.Context, arg GetEraseRequestBy
 		&i.CompletedAt,
 		&i.UpdateTime,
 		&i.Error,
+		&i.BatchID,
+		&i.FirstStatement,
+		&i.StatementCount,
+		&i.DoneTables,
 	)
 	return i, err
 }
 
 const getReopenableComplianceRequest = `-- name: GetReopenableComplianceRequest :one
-select id, project_id, kind, profile_id, external_id, status, distinct_ids, session_ids, events_affected, requested_by, requested_at, completed_at, update_time, error from compliance_requests
+select id, project_id, kind, profile_id, external_id, status, distinct_ids, session_ids, events_affected, requested_by, requested_at, completed_at, update_time, error, batch_id, first_statement, statement_count, done_tables from compliance_requests
 where project_id = $1
   and kind = $2
   and status <> 'completed'
@@ -67,10 +69,10 @@ type GetReopenableComplianceRequestParams struct {
 	ExternalID string
 }
 
-// Idempotency / re-drive: the most recent non-completed request for a data
-// subject, matched by whichever identifier the caller holds. Lets a retried
-// erasure re-drive the existing ledger row (reviving a 'failed' one) instead of
-// inserting a duplicate, and re-publish an enqueue that never reached the worker.
+// Idempotency: the most recent non-completed request for a data subject,
+// matched by whichever identifier the caller holds. Lets a retried erasure reuse
+// the existing ledger row (reviving a 'failed' one) instead of inserting a
+// duplicate.
 // A 'completed' request is excluded so a genuinely new erasure (e.g. data
 // re-arrived under the same id) starts a fresh row.
 func (q *Queries) GetReopenableComplianceRequest(ctx context.Context, arg GetReopenableComplianceRequestParams) (ComplianceRequest, error) {
@@ -96,59 +98,10 @@ func (q *Queries) GetReopenableComplianceRequest(ctx context.Context, arg GetReo
 		&i.CompletedAt,
 		&i.UpdateTime,
 		&i.Error,
+		&i.BatchID,
+		&i.FirstStatement,
+		&i.StatementCount,
+		&i.DoneTables,
 	)
 	return i, err
-}
-
-const listStuckComplianceRequests = `-- name: ListStuckComplianceRequests :many
-select id, project_id, kind, profile_id, external_id, status, distinct_ids, session_ids, events_affected, requested_by, requested_at, completed_at, update_time, error from compliance_requests
-where status in ('pending', 'processing')
-  and requested_at < $1::timestamptz
-order by requested_at asc
-limit $2
-`
-
-type ListStuckComplianceRequestsParams struct {
-	OlderThan pgtype.Timestamptz
-	RowLimit  int32
-}
-
-// Operability / SLA backstop: open (pending|processing) requests whose enqueue may
-// have been lost (publish failure) or aged out of the compliance stream (max_age 720h)
-// with nothing to re-drive them. Surfaced to oncall/alerting so an operator can
-// re-drive via a fresh RequestErasure* call (frozen identifiers keep the re-drive
-// correct). Bounded by @row_limit so the alert query stays cheap.
-func (q *Queries) ListStuckComplianceRequests(ctx context.Context, arg ListStuckComplianceRequestsParams) ([]ComplianceRequest, error) {
-	rows, err := q.db.Query(ctx, listStuckComplianceRequests, arg.OlderThan, arg.RowLimit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ComplianceRequest
-	for rows.Next() {
-		var i ComplianceRequest
-		if err := rows.Scan(
-			&i.ID,
-			&i.ProjectID,
-			&i.Kind,
-			&i.ProfileID,
-			&i.ExternalID,
-			&i.Status,
-			&i.DistinctIds,
-			&i.SessionIds,
-			&i.EventsAffected,
-			&i.RequestedBy,
-			&i.RequestedAt,
-			&i.CompletedAt,
-			&i.UpdateTime,
-			&i.Error,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }

@@ -59,7 +59,7 @@ func TestPersonReadsComputeAnonymousPeopleOnce(t *testing.T) {
 	for name, read := range reads {
 		t.Run(name, func(t *testing.T) {
 			conn := &recordingConn{}
-			if err := read(profiles.NewService(nil, conn, nil)); !errors.Is(err, errRecorded) {
+			if err := read(profiles.NewService(nil, conn)); !errors.Is(err, errRecorded) {
 				t.Fatalf("err = %v, want the recorded query's error", err)
 			}
 			if len(conn.queries) != 1 {
@@ -81,7 +81,7 @@ func TestPersonReadsComputeAnonymousPeopleOnce(t *testing.T) {
 // version to their browser, say, with no error while the types agree.
 func TestPersonsUnionBranchesAlign(t *testing.T) {
 	conn := &recordingConn{}
-	_, err := profiles.NewService(nil, conn, nil).List(context.Background(), profiles.ListParams{ProjectID: "p_union", PageSize: 50})
+	_, err := profiles.NewService(nil, conn).List(context.Background(), profiles.ListParams{ProjectID: "p_union", PageSize: 50})
 	if !errors.Is(err, errRecorded) {
 		t.Fatalf("err = %v, want the recorded query's error", err)
 	}

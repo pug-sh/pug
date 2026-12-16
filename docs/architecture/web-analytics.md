@@ -313,7 +313,7 @@ a different pattern because each has a different merge hazard:
    benefit.
 2. **009: event rollup.** `ALTER TABLE dashboard_event_rollup_daily_mv MODIFY QUERY` with the
    21-tuple ARRAY JOIN, **never DROP then CREATE**, which would lose *all* dims (including
-   `$__total__`) for events inserted in the gap; ClickHouse 26.5 (pinned in dev and CI) supports
+   `$__total__`) for events inserted in the gap; ClickHouse 26.8 (pinned in dev and CI) supports
    MODIFY QUERY on TO-table MVs (exercised in CI: the parity suites run the real migrations).
    Carries **no derivation mutation of its own**: 008's already ran in the same PreSync job, so
    009's backfill reads an already-derived `events` and a second copy would be a no-op full-table

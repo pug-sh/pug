@@ -487,7 +487,7 @@ throughout. With `<t>` the table:
    waits for every read of the table to finish.
 
 It rests on how ClickHouse binds a view to its target, the same on every build
-tested (26.3.77.6, the test harness's 26.5.1.882, and 26.8.65.19):
+tested (26.3.77.6, 26.5.1.882 and 26.8.65.19):
 
 - **By name.** A view writes into whichever table holds its target's name, and
   its metadata stores the name, so a restart at any step changes nothing. After
@@ -592,7 +592,7 @@ kind:
 - Its `uniq_state` columns are sketches, so its tests compare finalized values
   per key (`uniqMerge(uniq_state)`, `sum(cnt)`), not stored bytes.
 
-Erasure doesn't touch it, since it has no per-person key (`profiles/erasure.go`),
+Erasure doesn't touch it, since it has no per-person key ([`erasure.md`](erasure.md)),
 and purge and retention catch what a backfill copied, as for this table
 (section 7). Migration 019 is unchanged: it builds only a rollup with no
 finished view.
@@ -619,7 +619,7 @@ MAX, where raw reads 0.
   exact, though, and erasure leaves them: `value_min` and `value_max` keep the
   extremes an erased person's events set, and a bucket holding one event keeps
   that event's value as its sum, minimum and maximum, under the property's name.
-  A rebuild drops them (section 6). `profiles/erasure.go`'s note names the
+  A rebuild drops them (section 6). [`erasure.md`](erasure.md) names the
   table.
 - `internal/lint`'s `tenantTables` names it, so every read must filter on
   `project_id`.
