@@ -40,6 +40,9 @@ type config struct {
 	MaxExecutionTime time.Duration `env:"PUG_ROLLUPS_MAX_EXECUTION_TIME"`
 }
 
+// checkVersion is the version check Run runs; tests swap it.
+var checkVersion = chdb.CheckVersion
+
 // Run runs one pass and returns. The error is the CronJob's exit code; lock
 // contention is not a failure.
 func Run(ctx context.Context) error {
@@ -66,6 +69,10 @@ func Run(ctx context.Context) error {
 		return setupFailed(ctx, "config", fmt.Errorf("PUG_ROLLUPS_PASS_TIMEOUT is %s; it must be positive", cfg.PassTimeout))
 	}
 
+	// The version read below goes under setup, not under the pass's deadline:
+	// clickhouse-go would send that as max_execution_time, which a profile that
+	// fixes the setting refuses, failing every run.
+	setup := ctx
 	ctx, cancel := context.WithTimeout(ctx, cfg.PassTimeout)
 	defer cancel()
 
@@ -83,7 +90,6 @@ func Run(ctx context.Context) error {
 	if err := envconfig.Process(ctx, &chCfg); err != nil {
 		return setupFailed(ctx, "clickhouse config", err)
 	}
-	// Opens no connection until a rebuild runs.
 	ch, err := chdb.OpenDB(&chCfg)
 	if err != nil {
 		return setupFailed(ctx, "clickhouse", err)
@@ -93,6 +99,15 @@ func Run(ctx context.Context) error {
 			slog.WarnContext(ctx, "failed to close ClickHouse connection", slogx.Error(err))
 		}
 	}()
+	// OpenDB skips createConnection's version check, so the job runs it, as
+	// rebuild-rollup does, before its pass drops or rebuilds anything.
+	var version string
+	if err := ch.QueryRowContext(setup, "SELECT version()").Scan(&version); err != nil {
+		return setupFailed(ctx, "clickhouse version", err)
+	}
+	if err := checkVersion(ctx, version); err != nil {
+		return setupFailed(ctx, "clickhouse version", err)
+	}
 
 	if err := cron.WithLock(ctx, pgW, cron.JobRollups, newPass(pgW, ch, cfg).run); err != nil {
 		if errors.Is(err, cron.ErrLockHeld) {

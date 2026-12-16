@@ -323,8 +323,8 @@ func createConnection(ctx context.Context, cfg *Config) (*Conn, error) {
 		return nil, err
 	}
 
-	// Every process but pug migrate and rebuild-rollup, which open
-	// database/sql through OpenDB and run CheckVersion themselves, opens
+	// Every process but pug migrate, rebuild-rollup and the rollups job, which
+	// open database/sql through OpenDB and run CheckVersion themselves, opens
 	// ClickHouse here, so each refuses a server below pug's floor before it
 	// touches a table. Such a server either lacks bucketed maps, and can't
 	// attach events once migration 023 has set them, or has them without the
@@ -380,7 +380,8 @@ func NewFromConfig(ctx context.Context, cfg *Config) (*DB, error) {
 //
 // OpenDB skips createConnection's version check, so a migration's down still
 // runs on a server the check refuses, the way back after a ClickHouse rollback.
-// The migration runner's Up and rebuild-rollup run CheckVersion themselves.
+// The migration runner's Up, rebuild-rollup and the rollups job run
+// CheckVersion themselves.
 func OpenDB(cfg *Config) (*sql.DB, error) {
 	opts, err := ch.ParseDSN(cfg.URL)
 	if err != nil {

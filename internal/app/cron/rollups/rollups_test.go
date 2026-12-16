@@ -3,6 +3,8 @@ package rollups
 import (
 	"context"
 	"database/sql"
+	"errors"
+	"net/url"
 	"os"
 	"strings"
 	"testing"
@@ -15,25 +17,106 @@ import (
 )
 
 // setupStack points Run at a fresh Postgres and ClickHouse.
-func setupStack(t *testing.T) *testutil.TestPostgres {
+func setupStack(t *testing.T) (*testutil.TestPostgres, *testutil.TestClickHouse) {
 	t.Helper()
 	pg := testutil.SetupPostgres(t)
 	ch := testutil.SetupClickHouse(t)
 	t.Setenv("DATABASE_URL", pg.PgW.Config().ConnString())
 	t.Setenv("CLICKHOUSE_URL", ch.URL)
-	return pg
+	return pg, ch
 }
 
 func TestRunWithNothingWaiting(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test")
 	}
-	pg := setupStack(t)
+	pg, _ := setupStack(t)
 	if err := Run(t.Context()); err != nil {
 		t.Fatalf("Run: %v", err)
 	}
 	if at, ok := stamp(t, pg); ok {
 		t.Errorf("stamped %s with nothing waiting", at)
+	}
+}
+
+// OpenDB skips the version check every server connection runs, so Run runs it
+// before its pass touches a rollup. On a server the check refuses, a waiting
+// request stays unmarked, nothing is stamped, and a copy a rebuild left stays.
+func TestRunRefusesAServerBelowTheFloor(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	ctx := t.Context()
+	pg, ch := setupStack(t)
+	_, id := seedWaiting(t, pg)
+	copyTable := rollup30m.Numeric.CopyTable()
+	if err := ch.Conn.Exec(ctx, "CREATE TABLE "+copyTable+" AS "+rollup30m.Numeric.Table()); err != nil {
+		t.Fatalf("leave a copy: %v", err)
+	}
+	refusal := errors.New("too old for this release of pug")
+	var version string
+	prev := checkVersion
+	t.Cleanup(func() { checkVersion = prev })
+	checkVersion = func(_ context.Context, v string) error {
+		version = v
+		return refusal
+	}
+
+	if err := Run(ctx); !errors.Is(err, refusal) {
+		t.Errorf("Run: %v, want the version check's refusal", err)
+	}
+	if version == "" {
+		t.Error("the check got no version, want the server's")
+	}
+	if cleared(t, pg, id) {
+		t.Error("marked the waiting request on a refused server")
+	}
+	if at, ok := stamp(t, pg); ok {
+		t.Errorf("stamped %s on a refused server", at)
+	}
+	var n uint64
+	if err := ch.Conn.QueryRow(ctx,
+		"SELECT count() FROM system.tables WHERE database = currentDatabase() AND name = ?", copyTable).Scan(&n); err != nil {
+		t.Fatalf("look for the copy: %v", err)
+	}
+	if n != 1 {
+		t.Errorf("dropped %s on a refused server", copyTable)
+	}
+}
+
+// clickhouse-go sends a context's deadline as max_execution_time, which a
+// profile that fixes the setting refuses. The version read sends none, so such
+// a profile doesn't fail every run before it starts.
+func TestRunReadsTheVersionWithoutThePassDeadline(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	ctx := t.Context()
+	_, ch := setupStack(t)
+	const comment = "rollups-version-read"
+	u, err := url.Parse(ch.URL)
+	if err != nil {
+		t.Fatalf("parse the ClickHouse URL: %v", err)
+	}
+	q := u.Query()
+	q.Set("log_comment", comment)
+	u.RawQuery = q.Encode()
+	t.Setenv("CLICKHOUSE_URL", u.String())
+
+	if err := Run(ctx); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if err := ch.Conn.Exec(ctx, "SYSTEM FLUSH LOGS"); err != nil {
+		t.Fatalf("flush the logs: %v", err)
+	}
+	var sent []string
+	if err := ch.Conn.QueryRow(ctx, "SELECT groupArray(Settings['max_execution_time']) FROM system.query_log "+
+		"WHERE current_database = currentDatabase() AND log_comment = ? AND type = 'QueryStart' AND query = 'SELECT version()'",
+		comment).Scan(&sent); err != nil {
+		t.Fatalf("read what the version read sent: %v", err)
+	}
+	if len(sent) != 1 || sent[0] != "" {
+		t.Errorf("the version reads sent max_execution_time %q, want one read that sent none", sent)
 	}
 }
 
