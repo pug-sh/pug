@@ -27,10 +27,26 @@ import (
 const defaultPageSize = 100
 
 var (
-	ErrNotFound       = errors.New("annotation not found")
-	ErrNotEditable    = errors.New("a burst note can be dismissed but not edited")
-	ErrUnknownProject = errors.New("annotation project has no row")
+	ErrNotFound         = errors.New("annotation not found")
+	ErrNotEditable      = errors.New("a burst note can be dismissed but not edited")
+	ErrUnknownProject   = errors.New("annotation project has no row")
+	ErrUnsupportedEmoji = errors.New("emoji is not one Twemoji 17 draws")
 )
+
+// PersonNote is what a person sets on a note.
+type PersonNote struct {
+	Text     string
+	Start    time.Time
+	Emoji    string // "" for the category's default
+	Category annotationsv1.Category
+	URI      string // "" or https
+}
+
+// Fields names the fields an Update replaces. A field left out keeps its
+// stored value.
+type Fields struct {
+	Text, Start, Emoji, Category, URI bool
+}
 
 type Service struct {
 	read  *dbread.Queries
@@ -100,43 +116,67 @@ func parsePageToken(token string) (time.Time, string, error) {
 	return time.UnixMicro(n), id, nil
 }
 
-// Create adds a person's note at start, written by authorID.
-func (s *Service) Create(ctx context.Context, projectID, authorID, text string, start time.Time) (*annotationsv1.Annotation, error) {
+// Create adds a person's note, written by authorID. It returns
+// ErrUnsupportedEmoji for an emoji Twemoji 17 doesn't draw.
+func (s *Service) Create(ctx context.Context, projectID, authorID string, n PersonNote) (*annotationsv1.Annotation, error) {
+	if n.Emoji != "" && !drawable(n.Emoji) {
+		return nil, ErrUnsupportedEmoji
+	}
 	id := xid.New().String()
 	if err := s.write.CreateAnnotation(ctx, dbwrite.CreateAnnotationParams{
 		ID:        id,
 		ProjectID: projectID,
-		StartTime: postgres.NewTimestamptz(start),
-		Text:      text,
+		StartTime: postgres.NewTimestamptz(n.Start),
+		Text:      n.Text,
 		AuthorID:  authorID,
-		Category:  "CATEGORY_UNSPECIFIED",
+		Emoji:     n.Emoji,
+		Category:  n.Category.String(),
+		Uri:       n.URI,
 	}); err != nil {
 		return nil, fmt.Errorf("create annotation: %w", err)
 	}
 	return s.get(ctx, projectID, id)
 }
 
-// Update changes a person's note's text and start time; the last write wins.
-// It returns ErrNotEditable for a burst note, and ErrNotFound when the project
-// has no such note, or the burst note is deleted.
-func (s *Service) Update(ctx context.Context, projectID, id, text string, start time.Time) (*annotationsv1.Annotation, error) {
-	updated, err := s.write.UpdatePersonAnnotation(ctx, dbwrite.UpdatePersonAnnotationParams{
-		Text:      text,
-		StartTime: postgres.NewTimestamptz(start),
-		ProjectID: projectID,
-		ID:        id,
-	})
-	if err != nil {
-		return nil, fmt.Errorf("update annotation: %w", err)
+// Update replaces the fields of a person's note that replace names, from n,
+// and keeps the rest; the last write wins. With no field named it writes
+// nothing and returns the note, as AIP-134 has an empty update mask do. It
+// returns ErrUnsupportedEmoji for an emoji Twemoji 17 doesn't draw,
+// ErrNotEditable for a burst note, and ErrNotFound when the project has no
+// such note, or the burst note is deleted.
+func (s *Service) Update(ctx context.Context, projectID, id string, n PersonNote, replace Fields) (*annotationsv1.Annotation, error) {
+	if replace.Emoji && n.Emoji != "" && !drawable(n.Emoji) {
+		return nil, ErrUnsupportedEmoji
+	}
+	var updated int64
+	if replace != (Fields{}) {
+		var err error
+		updated, err = s.write.UpdatePersonAnnotation(ctx, dbwrite.UpdatePersonAnnotationParams{
+			SetText:      replace.Text,
+			Text:         n.Text,
+			SetStartTime: replace.Start,
+			StartTime:    postgres.NewTimestamptz(n.Start),
+			SetEmoji:     replace.Emoji,
+			Emoji:        n.Emoji,
+			SetCategory:  replace.Category,
+			Category:     n.Category.String(),
+			SetUri:       replace.URI,
+			Uri:          n.URI,
+			ProjectID:    projectID,
+			ID:           id,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("update annotation: %w", err)
+		}
 	}
 	note, err := s.get(ctx, projectID, id)
 	if err != nil {
 		return nil, err
 	}
-	if updated == 0 {
-		if note.GetOrigin() == annotationsv1.Origin_ORIGIN_BURST {
-			return nil, ErrNotEditable
-		}
+	switch {
+	case note.GetOrigin() == annotationsv1.Origin_ORIGIN_BURST:
+		return nil, ErrNotEditable
+	case updated == 0 && replace != (Fields{}):
 		return nil, ErrNotFound
 	}
 	return note, nil
@@ -179,16 +219,27 @@ func decode(r dbread.ListAnnotationsRow) (*annotationsv1.Annotation, error) {
 	if !ok {
 		return nil, fmt.Errorf("annotation %s has unknown origin %q", r.ID, r.Origin)
 	}
+	category, ok := annotationsv1.Category_value[r.Category]
+	if !ok {
+		return nil, fmt.Errorf("annotation %s has unknown category %q", r.ID, r.Category)
+	}
 	b := annotationsv1.Annotation_builder{
 		Id:         proto.String(r.ID),
 		StartTime:  timestamppb.New(r.StartTime.Time),
 		Text:       proto.String(r.Text),
 		Origin:     annotationsv1.Origin(origin).Enum(),
+		Category:   annotationsv1.Category(category).Enum(),
 		CreateTime: timestamppb.New(r.CreateTime.Time),
 		UpdateTime: timestamppb.New(r.UpdateTime.Time),
 	}
 	if r.AuthorDisplayName != "" {
 		b.AuthorDisplayName = proto.String(r.AuthorDisplayName)
+	}
+	if r.Emoji != "" {
+		b.Emoji = proto.String(r.Emoji)
+	}
+	if r.Uri != "" {
+		b.Uri = proto.String(r.Uri)
 	}
 	if r.EndTime.Valid {
 		b.EndTime = timestamppb.New(r.EndTime.Time)

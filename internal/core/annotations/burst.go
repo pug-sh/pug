@@ -25,7 +25,7 @@ type Span struct{ Start, End time.Time }
 // Every burst note is about traffic, and its robot face tells it from a
 // person's note.
 const (
-	burstCategory = "CATEGORY_TRAFFIC"
+	burstCategory = annotationsv1.Category_CATEGORY_TRAFFIC
 	burstEmoji    = string(rune(0x1F916))
 )
 
@@ -109,7 +109,7 @@ func (s *Service) CreateBurstNote(ctx context.Context, projectID, setupKey, text
 		Burst:        burst,
 		SetupKey:     setupKey,
 		Emoji:        burstEmoji,
-		Category:     burstCategory,
+		Category:     burstCategory.String(),
 	})
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == pgerrcode.ForeignKeyViolation {

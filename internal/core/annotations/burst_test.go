@@ -131,3 +131,25 @@ func TestBurstNoteSpansAtMostADay(t *testing.T) {
 		t.Error("ExtendBurstNote past 24 hours succeeded, want an error")
 	}
 }
+
+// TestBurstNoteCategory pins what every burst note is filed as: Traffic, with
+// a robot face, as written and as extended.
+func TestBurstNoteCategory(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	t0 := time.Date(2026, 5, 12, 9, 0, 0, 0, time.UTC)
+	id := f.burst(t, f.project, "k1", Span{Start: t0, End: t0.Add(time.Minute)})
+	check := func(when string) {
+		t.Helper()
+		a := f.listOne(t, t0)
+		if a.GetCategory() != annotationsv1.Category_CATEGORY_TRAFFIC || a.GetEmoji() != string(rune(0x1F916)) {
+			t.Errorf("%s: category %v, emoji %q; want CATEGORY_TRAFFIC, U+1F916", when, a.GetCategory(), a.GetEmoji())
+		}
+	}
+	check("as written")
+	d := annotationsv1.BurstDetails_builder{NewVisitorCount: proto.Int64(120)}.Build()
+	if err := f.svc.ExtendBurstNote(ctx, f.project, id, "Likely automated, longer", Span{Start: t0, End: t0.Add(2 * time.Minute)}, d); err != nil {
+		t.Fatalf("ExtendBurstNote: %v", err)
+	}
+	check("extended")
+}

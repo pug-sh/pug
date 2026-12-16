@@ -144,21 +144,42 @@ func (q *Queries) ExtendBurstAnnotation(ctx context.Context, arg ExtendBurstAnno
 
 const updatePersonAnnotation = `-- name: UpdatePersonAnnotation :execrows
 update annotations
-set text = $1, start_time = $2
-where project_id = $3 and id = $4 and origin = 'ORIGIN_PERSON'
+set text = case when $1::boolean then $2::text else text end,
+  start_time = case when $3::boolean then $4::timestamptz else start_time end,
+  emoji = case when $5::boolean then $6::text else emoji end,
+  category = case when $7::boolean then $8::text else category end,
+  uri = case when $9::boolean then $10::text else uri end
+where project_id = $11 and id = $12 and origin = 'ORIGIN_PERSON'
 `
 
 type UpdatePersonAnnotationParams struct {
-	Text      string
-	StartTime pgtype.Timestamptz
-	ProjectID string
-	ID        string
+	SetText      bool
+	Text         string
+	SetStartTime bool
+	StartTime    pgtype.Timestamptz
+	SetEmoji     bool
+	Emoji        string
+	SetCategory  bool
+	Category     string
+	SetUri       bool
+	Uri          string
+	ProjectID    string
+	ID           string
 }
 
+// Replaces the fields whose set_ flag is true and keeps the rest (AIP-134).
 func (q *Queries) UpdatePersonAnnotation(ctx context.Context, arg UpdatePersonAnnotationParams) (int64, error) {
 	result, err := q.db.Exec(ctx, updatePersonAnnotation,
+		arg.SetText,
 		arg.Text,
+		arg.SetStartTime,
 		arg.StartTime,
+		arg.SetEmoji,
+		arg.Emoji,
+		arg.SetCategory,
+		arg.Category,
+		arg.SetUri,
+		arg.Uri,
 		arg.ProjectID,
 		arg.ID,
 	)

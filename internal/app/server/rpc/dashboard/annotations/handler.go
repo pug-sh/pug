@@ -8,6 +8,7 @@ import (
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/pug-sh/pug/internal/app/server/rpc"
 	"github.com/pug-sh/pug/internal/apperr"
@@ -45,7 +46,7 @@ func (s *Server) Create(ctx context.Context, req *connect.Request[annotationsv1.
 	if err != nil {
 		return nil, err
 	}
-	note, err := s.service.Create(ctx, principal.Project.ID, caller.Customer.ID, req.Msg.GetText(), req.Msg.GetStartTime().AsTime())
+	note, err := s.service.Create(ctx, principal.Project.ID, caller.Customer.ID, personNote(req.Msg))
 	if err != nil {
 		return nil, annotationError(ctx, err)
 	}
@@ -57,11 +58,57 @@ func (s *Server) Update(ctx context.Context, req *connect.Request[annotationsv1.
 	if err != nil {
 		return nil, err
 	}
-	note, err := s.service.Update(ctx, principal.Project.ID, req.Msg.GetId(), req.Msg.GetText(), req.Msg.GetStartTime().AsTime())
+	note, err := s.service.Update(ctx, principal.Project.ID, req.Msg.GetId(), personNote(req.Msg), replaced(req.Msg))
 	if err != nil {
 		return nil, annotationError(ctx, err)
 	}
 	return connect.NewResponse(annotationsv1.UpdateResponse_builder{Annotation: note}.Build()), nil
+}
+
+// noteRequest is what Create and Update both carry.
+type noteRequest interface {
+	GetText() string
+	GetStartTime() *timestamppb.Timestamp
+	GetEmoji() string
+	GetCategory() annotationsv1.Category
+	GetUri() string
+}
+
+func personNote(r noteRequest) coreannotations.PersonNote {
+	return coreannotations.PersonNote{
+		Text:     r.GetText(),
+		Start:    r.GetStartTime().AsTime(),
+		Emoji:    r.GetEmoji(),
+		Category: r.GetCategory(),
+		URI:      r.GetUri(),
+	}
+}
+
+// replaced names the fields an Update replaces, as AIP-134 has it: with no
+// update_mask, the ones the request sets; with one, the ones it names, and
+// all of them for "*". Validation has refused any other path.
+func replaced(r *annotationsv1.UpdateRequest) coreannotations.Fields {
+	if !r.HasUpdateMask() {
+		return coreannotations.Fields{Text: r.HasText(), Start: r.HasStartTime(), Emoji: r.HasEmoji(), Category: r.HasCategory(), URI: r.HasUri()}
+	}
+	var f coreannotations.Fields
+	for _, path := range r.GetUpdateMask().GetPaths() {
+		switch path {
+		case "*":
+			return coreannotations.Fields{Text: true, Start: true, Emoji: true, Category: true, URI: true}
+		case "text":
+			f.Text = true
+		case "start_time":
+			f.Start = true
+		case "emoji":
+			f.Emoji = true
+		case "category":
+			f.Category = true
+		case "uri":
+			f.URI = true
+		}
+	}
+	return f
 }
 
 func (s *Server) Delete(ctx context.Context, req *connect.Request[annotationsv1.DeleteRequest]) (*connect.Response[annotationsv1.DeleteResponse], error) {
@@ -81,6 +128,8 @@ func annotationError(ctx context.Context, err error) error {
 		return apperr.NotFound(apperr.ReasonAnnotationNotFound, "annotation not found")
 	case errors.Is(err, coreannotations.ErrNotEditable):
 		return apperr.FailedPrecondition(apperr.ReasonAnnotationNotEditable, "a burst note can be dismissed but not edited")
+	case errors.Is(err, coreannotations.ErrUnsupportedEmoji):
+		return apperr.Invalid(apperr.ReasonAnnotationEmojiUnsupported, "the emoji isn't one the dashboard can draw")
 	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
 		return rpc.ConnectCtxErr(err)
 	default:

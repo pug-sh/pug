@@ -342,6 +342,9 @@ const (
 	// The annotation is a burst note, which can be dismissed but not edited.
 	// Connect code is FAILED_PRECONDITION.
 	ErrorReason_ERROR_REASON_ANNOTATION_NOT_EDITABLE ErrorReason = 113
+	// The emoji isn't one Twemoji 17 draws, so the dashboard can't show it.
+	// Connect code is INVALID_ARGUMENT.
+	ErrorReason_ERROR_REASON_ANNOTATION_EMOJI_UNSUPPORTED ErrorReason = 114
 )
 
 // Enum value maps for ErrorReason.
@@ -461,6 +464,7 @@ var (
 		111: "ERROR_REASON_APP_CLAIM_INVALID_STATE",
 		112: "ERROR_REASON_ANNOTATION_NOT_FOUND",
 		113: "ERROR_REASON_ANNOTATION_NOT_EDITABLE",
+		114: "ERROR_REASON_ANNOTATION_EMOJI_UNSUPPORTED",
 	}
 	ErrorReason_value = map[string]int32{
 		"ERROR_REASON_UNSPECIFIED":                           0,
@@ -577,6 +581,7 @@ var (
 		"ERROR_REASON_APP_CLAIM_INVALID_STATE":               111,
 		"ERROR_REASON_ANNOTATION_NOT_FOUND":                  112,
 		"ERROR_REASON_ANNOTATION_NOT_EDITABLE":               113,
+		"ERROR_REASON_ANNOTATION_EMOJI_UNSUPPORTED":          114,
 	}
 )
 
@@ -606,7 +611,7 @@ var File_common_errors_v1_errors_proto protoreflect.FileDescriptor
 
 const file_common_errors_v1_errors_proto_rawDesc = "" +
 	"\n" +
-	"\x1dcommon/errors/v1/errors.proto\x12\x10common.errors.v1*\xa4#\n" +
+	"\x1dcommon/errors/v1/errors.proto\x12\x10common.errors.v1*\xd3#\n" +
 	"\vErrorReason\x12\x1c\n" +
 	"\x18ERROR_REASON_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14ERROR_REASON_UNKNOWN\x10\x01\x12\x19\n" +
@@ -722,7 +727,8 @@ const file_common_errors_v1_errors_proto_rawDesc = "" +
 	"\x1fERROR_REASON_APP_CLAIM_CONFLICT\x10n\x12(\n" +
 	"$ERROR_REASON_APP_CLAIM_INVALID_STATE\x10o\x12%\n" +
 	"!ERROR_REASON_ANNOTATION_NOT_FOUND\x10p\x12(\n" +
-	"$ERROR_REASON_ANNOTATION_NOT_EDITABLE\x10q0\x02BTZHgithub.com/pug-sh/pug/internal/gen/proto/common/errors/v1;commonerrorsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
+	"$ERROR_REASON_ANNOTATION_NOT_EDITABLE\x10q\x12-\n" +
+	")ERROR_REASON_ANNOTATION_EMOJI_UNSUPPORTED\x10r0\x02BTZHgithub.com/pug-sh/pug/internal/gen/proto/common/errors/v1;commonerrorsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_common_errors_v1_errors_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
 var file_common_errors_v1_errors_proto_goTypes = []any{

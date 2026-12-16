@@ -13,7 +13,9 @@ import (
 	"connectrpc.com/validate"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rs/xid"
+	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/fieldmaskpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/pug-sh/pug/internal/app/server/rpc"
@@ -44,6 +46,7 @@ func TestAnnotationErrors(t *testing.T) {
 	}{
 		{coreannotations.ErrNotFound, connect.CodeNotFound, apperr.ReasonAnnotationNotFound},
 		{coreannotations.ErrNotEditable, connect.CodeFailedPrecondition, apperr.ReasonAnnotationNotEditable},
+		{coreannotations.ErrUnsupportedEmoji, connect.CodeInvalidArgument, apperr.ReasonAnnotationEmojiUnsupported},
 		{context.Canceled, connect.CodeCanceled, ""},
 		{errors.New("boom"), connect.CodeInternal, ""},
 	} {
@@ -196,4 +199,132 @@ func TestRoundTrip(t *testing.T) {
 	if connect.CodeOf(err) != connect.CodeNotFound {
 		t.Errorf("Delete of an unknown id = %v, want NotFound", err)
 	}
+}
+
+// reasonOf is the ErrorInfo reason a Connect error carries to the client.
+func reasonOf(err error) string {
+	ce, ok := errors.AsType[*connect.Error](err)
+	if !ok {
+		return ""
+	}
+	for _, d := range ce.Details() {
+		if v, err := d.Value(); err == nil {
+			if info, ok := v.(*errdetails.ErrorInfo); ok {
+				return info.GetReason()
+			}
+		}
+	}
+	return ""
+}
+
+func TestCreateRefusesUnsupportedEmoji(t *testing.T) {
+	h := newHarness(t)
+	_, err := h.client.Create(t.Context(), connect.NewRequest(annotationsv1.CreateRequest_builder{
+		Text:      proto.String("Launch"),
+		StartTime: timestamppb.New(time.Date(2026, 5, 12, 9, 30, 0, 0, time.UTC)),
+		Emoji:     proto.String(string(rune(0x1FAEB))), // Emoji 18, which Twemoji 17 doesn't draw
+	}.Build()))
+	if connect.CodeOf(err) != connect.CodeInvalidArgument || reasonOf(err) != string(apperr.ReasonAnnotationEmojiUnsupported) {
+		t.Errorf("Create with U+1FAEB = %v, reason %q; want InvalidArgument, %s", err, reasonOf(err), apperr.ReasonAnnotationEmojiUnsupported)
+	}
+}
+
+// TestUpdateFields pins which fields an Update replaces: with no update_mask,
+// the ones the request sets, so a client that predates a field never clears
+// it; with a mask, exactly the ones it names (AIP-134).
+func TestUpdateFields(t *testing.T) {
+	h := newHarness(t)
+	ctx := t.Context()
+	t0 := time.Date(2026, 5, 12, 9, 0, 0, 0, time.UTC)
+	rocket, fire := string(rune(0x1F680)), string(rune(0x1F525))
+	link := "https://example.com/releases/1"
+	mask := func(paths ...string) *fieldmaskpb.FieldMask { return &fieldmaskpb.FieldMask{Paths: paths} }
+	// filed creates "Launch" at t0, with a rocket, in Release, linked.
+	filed := func(t *testing.T) *annotationsv1.Annotation {
+		t.Helper()
+		res, err := h.client.Create(ctx, connect.NewRequest(annotationsv1.CreateRequest_builder{
+			Text: proto.String("Launch"), StartTime: timestamppb.New(t0),
+			Emoji: proto.String(rocket), Category: annotationsv1.Category_CATEGORY_RELEASE.Enum(), Uri: proto.String(link),
+		}.Build()))
+		if err != nil {
+			t.Fatalf("Create: %v", err)
+		}
+		return res.Msg.GetAnnotation()
+	}
+	update := func(t *testing.T, b annotationsv1.UpdateRequest_builder) *annotationsv1.Annotation {
+		t.Helper()
+		res, err := h.client.Update(ctx, connect.NewRequest(b.Build()))
+		if err != nil {
+			t.Fatalf("Update: %v", err)
+		}
+		return res.Msg.GetAnnotation()
+	}
+	// at is how a note's start time is compared: as text, so a mismatch reads.
+	at := func(t time.Time) string { return t.Format(time.RFC3339Nano) }
+	type note struct {
+		text     string
+		start    string
+		emoji    string
+		category annotationsv1.Category
+		uri      string
+	}
+	check := func(t *testing.T, a *annotationsv1.Annotation, want note) {
+		t.Helper()
+		got := note{a.GetText(), at(a.GetStartTime().AsTime()), a.GetEmoji(), a.GetCategory(), a.GetUri()}
+		if got != want {
+			t.Errorf("note = %+v, want %+v", got, want)
+		}
+	}
+	release := annotationsv1.Category_CATEGORY_RELEASE
+
+	t.Run("no mask, only text and start time", func(t *testing.T) {
+		a := filed(t)
+		later := t0.Add(time.Hour)
+		check(t, update(t, annotationsv1.UpdateRequest_builder{
+			Id: proto.String(a.GetId()), Text: proto.String("Launch day"), StartTime: timestamppb.New(later),
+		}), note{"Launch day", at(later), rocket, release, link})
+	})
+	t.Run("no mask, an empty link set", func(t *testing.T) {
+		a := filed(t)
+		check(t, update(t, annotationsv1.UpdateRequest_builder{
+			Id: proto.String(a.GetId()), Text: proto.String("Launch"), StartTime: timestamppb.New(t0), Uri: proto.String(""),
+		}), note{"Launch", at(t0), rocket, release, ""})
+	})
+	t.Run("a mask of uri, uri unset", func(t *testing.T) {
+		a := filed(t)
+		check(t, update(t, annotationsv1.UpdateRequest_builder{
+			Id: proto.String(a.GetId()), UpdateMask: mask("uri"),
+		}), note{"Launch", at(t0), rocket, release, ""})
+	})
+	t.Run("a mask of emoji, with stale text", func(t *testing.T) {
+		a := filed(t)
+		check(t, update(t, annotationsv1.UpdateRequest_builder{
+			Id: proto.String(a.GetId()), Text: proto.String("Stale"), StartTime: timestamppb.New(t0.Add(time.Hour)),
+			Emoji: proto.String(fire), UpdateMask: mask("emoji"),
+		}), note{"Launch", at(t0), fire, release, link})
+	})
+	t.Run("a mask of *", func(t *testing.T) {
+		a := filed(t)
+		check(t, update(t, annotationsv1.UpdateRequest_builder{
+			Id: proto.String(a.GetId()), Text: proto.String("Relaunch"), StartTime: timestamppb.New(t0), UpdateMask: mask("*"),
+		}), note{"Relaunch", at(t0), "", annotationsv1.Category_CATEGORY_UNSPECIFIED, ""})
+	})
+	t.Run("an empty mask", func(t *testing.T) {
+		a := filed(t)
+		got := update(t, annotationsv1.UpdateRequest_builder{
+			Id: proto.String(a.GetId()), Text: proto.String("Ignored"), UpdateMask: mask(),
+		})
+		if !proto.Equal(got, a) {
+			t.Errorf("Update with an empty mask = %v, want the note unchanged, update time included: %v", got, a)
+		}
+	})
+	t.Run("a mask of origin", func(t *testing.T) {
+		a := filed(t)
+		_, err := h.client.Update(ctx, connect.NewRequest(annotationsv1.UpdateRequest_builder{
+			Id: proto.String(a.GetId()), Text: proto.String("Launch"), StartTime: timestamppb.New(t0), UpdateMask: mask("origin"),
+		}.Build()))
+		if connect.CodeOf(err) != connect.CodeInvalidArgument {
+			t.Errorf("Update masking origin = %v, want InvalidArgument", err)
+		}
+	})
 }
