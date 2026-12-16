@@ -174,7 +174,7 @@ the job skip a rebuild it owes.
   Two rebuilds at once would put both copies' views on every insert.
 - Each is `Rebuild(ctx, db, opts)` on `rollup30m.Numeric`, then on
   `rollup30m.Events`, under the pass's context. `Rebuild` drops the context's
-  deadline and keeps its cancellation (numeric-rollup.md, section 6), so the
+  deadline and keeps its cancellation (numeric-rollup.md, section 3), so the
   pass timeout stops a rebuild without reaching any statement as
   `max_execution_time`.
 
@@ -292,9 +292,10 @@ Most runs read Postgres and exit. A run that rebuilds costs this:
   run.** A request completed just after a listing waits for the next one.
 - **The daily rollup** keeps erased people's values and `uniq_state` hashes
   (Non-goals).
-- **`Rebuild`'s residuals** (numeric-rollup.md, section 6) apply to every
-  rebuild. This job makes a rebuild happen up to once per interval while
-  requests wait, where before one happened only when an operator ran it:
+- **`Rebuild`'s residuals** (numeric-rollup.md, section 7, "During a rebuild")
+  apply to every rebuild. This job makes a rebuild happen up to once per
+  interval while requests wait, where before one happened only when an operator
+  ran it:
   - a rollup cut that retention made on a pass that skipped a busy `events`
     comes back until retention's next pass, while `events` still holds the rows;
   - a query change together with a cut inside one rebuild, or a late event that
@@ -317,8 +318,8 @@ Most runs read Postgres and exit. A run that rebuilds costs this:
 
 ## 8. What it relies on in `Rebuild`
 
-As numeric-rollup.md, section 6, and utc-rollup.md, sections 4 and 6, describe
-it:
+As numeric-rollup.md, sections 3, 6 and 7, and utc-rollup.md, sections 4 and 6,
+describe it:
 
 - `ErrSwapped`, wrapped into every error once the EXCHANGE is known to have run,
   and logged and recorded by `Rebuild`;
