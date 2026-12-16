@@ -63,15 +63,22 @@ func newRebuildRollupCmd() *cobra.Command {
 			"seconds, which clickhouse-go then sends, where that value is a whole number of\n" +
 			"seconds, 7 or more. Otherwise it runs under the profile's limit and until the\n" +
 			"connection's read timeout, 300 seconds unless CLICKHOUSE_URL sets read_timeout (as\n" +
-			"?read_timeout=2h). Every read a run acts on sets each overflow mode to throw, so a\n" +
-			"read past one of the profile's limits fails rather than returning part of its\n" +
-			"answer. The months' INSERTs read events with the deletes still running on them\n" +
-			"applied, which the other reads don't, and none uses the query condition cache. A\n" +
-			"month's GROUP BY spills to disk at half --max-memory-usage, and its INSERT turns\n" +
-			"optimize_on_insert off. A profile that fixes an overflow mode to another than throw,\n" +
-			"apply_mutations_on_fly either way, use_query_condition_cache or optimize_on_insert\n" +
-			"on, or max_bytes_before_external_group_by to another than half --max-memory-usage,\n" +
-			"is refused.",
+			"?read_timeout=2h). A profile that refuses the value a month sends, its time plus 4\n" +
+			"seconds, refuses the run before anything changes. Every read a run acts on sets each\n" +
+			"overflow mode to throw, so a read past one of the profile's limits fails rather than\n" +
+			"returning part of its answer. The months' INSERTs, and a rebuild's reads of events'\n" +
+			"floors, read events with the deletes still running on them applied, which the other\n" +
+			"reads don't, and none uses the query condition cache. A month's GROUP BY spills to\n" +
+			"disk at half --max-memory-usage, and its INSERT turns optimize_on_insert off, and a\n" +
+			"rebuild queues its deletes with mutations_sync = 0. Each statement that drops or\n" +
+			"empties one of the rollup's tables sets max_table_size_to_drop = 0, past\n" +
+			"ClickHouse's limit on the size of a table it drops, 50 GB unless the server sets it:\n" +
+			"a run drops or empties only the rollup's own tables, a rebuild's copy and the table\n" +
+			"it swapped out, and the table a build starts over. A profile whose limits refuse a\n" +
+			"value a run sends, as a value the user can't change, a minimum, a maximum or a value\n" +
+			"it refuses, is refused before anything changes, naming each such value, and for\n" +
+			"max_memory_usage and the spill, a --max-memory-usage that meets the limits on both,\n" +
+			"where one does. A value the profile already sets is taken whatever its limits.",
 		Args:         cobra.NoArgs,
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {

@@ -299,9 +299,41 @@ finished under the cap, with the same rows, but the spill didn't lower its peak:
 a spill frees only the GROUP BY's memory, and it is the bucketed read that takes
 the peak to more than twice the plain month's. The spill made it slower: at 64
 threads it took about 26 s, where without one it took about 9 s. A larger
-`--max-memory-usage` raises the point where it spills. The memory was measured
-with `max_threads_min_free_memory_per_thread` off, so that every thread ran; by
-default ClickHouse starts fewer when memory is short.
+`--max-memory-usage` raises the point where it spills.
+
+A month fails when it needs more memory than the cap or more time than
+`--max-execution-time`, an hour by default, and its error says which to raise.
+A swap, the default rebuild, then leaves the live table serving, so prefer it.
+It drops its copy too; where that fails, it logs the drops to run, and until
+they run, or a rerun drops the copy first, the copy's view goes on writing
+every insert into `events` into it ([numeric-rollup.md](numeric-rollup.md),
+section 6). A `--truncate` rebuild has emptied the table before its first
+month, so the numeric rollup stays unfinished, with
+`PUG_ROLLUP_30M_ENABLED` off on every server as `--truncate` requires, until a
+rerun with `--truncate` and larger limits finishes. Use `--truncate` only where
+that setting can stay off until then. Before a `--truncate` rebuild over
+bucketed parts, size both limits:
+
+- The cap at more than twice the largest month's peak memory on bucketed
+  parts, so that no month spills. The peaks in the table above are the
+  bench's: a month whose events carry more keys, or that sums into more
+  groups, needs more. A build or rebuild leaves each month's peak in
+  `system.query_log`, as the `memory_usage` of the month's INSERT into the
+  rollup, the measure of the table above. Where it read plain parts, expect up
+  to 2.5 times that peak from bucketed ones, as in the bench. The table's
+  peaks were measured with `max_threads_min_free_memory_per_thread` off, so
+  that every thread ran; by default ClickHouse starts fewer when memory is
+  short.
+- The time limit at least twice the longest month's time on plain parts. A
+  build logs each month's time as it finishes it: "backfilled a month of the
+  30-minute numeric rollup", with `took`. Buckets made the bench's months take
+  1.5 to 1.6 times as long on 4 CPUs, up to 1.9 times in its runs at 32 and 64
+  threads, and a spill longer still. Where the ClickHouse user's profile caps
+  or fixes `max_execution_time` below that, have it raised first. Where it
+  fixes it at 0, no limit, or at a fraction of a second, a month has no
+  deadline of its own, and the connection's read timeout bounds it, 300
+  seconds unless `CLICKHOUSE_URL` sets `read_timeout`: size that the same way
+  ([numeric-rollup.md](numeric-rollup.md), section 3).
 
 Merges and deletes, with each one's peak memory:
 
@@ -466,18 +498,21 @@ only the rewritten part takes disk, about the month's size. Run the `OPTIMIZE`
 with the `receive_timeout` of step 3 above. Its `SETTINGS` clause matters here
 too: a skipped rewrite would compare two plain copies and return 1.
 
-The copy holds the month's events where erasure and project deletion don't
-reach: a request that completed while it existed would leave its rows in
-`map_buckets_check`, though pug reported it done. Only the passes of
-`pug cron erasure` and `pug cron purge` complete one, so hold both for the
-whole sitting:
+The copy holds the month's events where erasure, project deletion and
+retention don't reach. A request that completed while it existed would leave
+its rows in `map_buckets_check`, though pug reported it done, and a retention
+pass would leave the rows it deleted from `events`. Only the passes of
+`pug cron erasure` and `pug cron purge` complete a request, and only those of
+`pug cron retention` delete rows past an org's retention, so hold all three
+for the whole sitting:
 
-1. Suspend both CronJobs, or whatever else schedules the two passes.
+1. Suspend the three CronJobs, or whatever else schedules the passes.
    Suspending stops new runs only, so wait until a pass already running has
-   ended. Each stops at its 3-minute timeout at the latest.
+   ended: an erasure or purge pass stops at its 3-minute timeout at the
+   latest, a retention pass at its 30-minute one.
 2. Check with this Postgres query that no request or deletion is open: it
    returns 0. The held passes won't complete one that is, so if it doesn't,
-   resume both and start again once they have.
+   resume the three and start again once they have.
 
    ```sql
    SELECT (SELECT count(*) FROM compliance_requests
@@ -485,9 +520,24 @@ whole sitting:
         + (SELECT count(*) FROM project_deletions WHERE status <> 'done');
    ```
 
-3. In ClickHouse, copy the month, rewrite the copy, compare, and drop the
-   database. The comparison returns 1 when every row matches, keys in the
-   order written:
+   Then wait until step 1's query in the runbook above returns 0. The copy
+   keeps the rows that a delete still running on `events` goes on to remove
+   (checked on 26.8), and the Postgres query doesn't see retention's deletes.
+
+3. In ClickHouse, copy the month, rewrite the copy, check it, compare, and drop
+   the database with `SYNC`, which waits until its data is deleted. The drop
+   sends `max_table_size_to_drop = 0`, since ClickHouse refuses to drop a table
+   past that setting, 50 GB unless the server sets it, and each of the copy's
+   tables is about the month's size: run the sitting as a user whose profile
+   allows that value.
+   `optimize_throw_if_noop` makes the `OPTIMIZE` fail where it would otherwise
+   skip the rewrite without an error: on a month with no parts, such as a
+   mistyped one, or when a merge already running on the copy holds its parts
+   past the 120 seconds `OPTIMIZE FINAL` waits for one
+   (`lock_acquire_timeout_for_background_operations`). The check returns 1 when
+   the copy has parts and every one is bucketed, and 0 while a rewrite whose
+   client stopped waiting still runs: compare only once it returns 1. The
+   comparison returns 1 when every row matches, keys in the order written:
 
    ```sql
    CREATE DATABASE map_buckets_check;
@@ -500,7 +550,15 @@ whole sitting:
    ALTER TABLE map_buckets_check.bucketed
        ATTACH PARTITION <YYYYMM> FROM map_buckets_check.plain;
    OPTIMIZE TABLE map_buckets_check.bucketed PARTITION <YYYYMM> FINAL
-       SETTINGS optimize_skip_merged_partitions = 0;
+       SETTINGS optimize_skip_merged_partitions = 0,
+                optimize_throw_if_noop = 1;
+
+   SELECT count() > 0
+          AND countIf(has(substreams, 'custom_properties.buckets_info'))
+              = count()
+   FROM system.parts_columns
+   WHERE database = 'map_buckets_check' AND table = 'bucketed' AND active
+     AND column = 'custom_properties';
 
    SELECT
        (SELECT (count(), sum(sipHash64(toString(tuple(event_id, insert_time,
@@ -510,24 +568,37 @@ whole sitting:
             auto_properties, custom_properties)))))
         FROM map_buckets_check.bucketed);
 
-   DROP DATABASE map_buckets_check;
+   DROP DATABASE map_buckets_check SYNC SETTINGS max_table_size_to_drop = 0;
    ```
 
-4. Check that the copy is gone, which returns 0:
+4. Check that the copy is gone, which returns 0. A drop without `SYNC` takes
+   the database out of `system.databases` at once, but leaves its tables in
+   `system.dropped_tables`, their data on disk, until ClickHouse deletes them
+   8 minutes later by default (`database_atomic_delay_before_drop_table_sec`).
+   If it doesn't return 0, wait and run it again:
 
    ```sql
-   SELECT count() FROM system.databases WHERE name = 'map_buckets_check';
+   SELECT (SELECT count() FROM system.databases
+           WHERE name = 'map_buckets_check')
+        + (SELECT count() FROM system.dropped_tables
+           WHERE database = 'map_buckets_check');
    ```
 
-5. Resume both CronJobs.
+5. Resume the three CronJobs.
 
-The hold delays requests and deletions made during the sitting until the
-passes resume. If the sitting runs past an hour, a server that starts during
-it can log that erasure requests have been pending for over an hour: one made
-since the hold began is waiting, which is expected. Keep the run to one
-sitting. After an interrupted run, drop the database and check that it is gone
-before resuming the passes. A backup taken while the copy exists keeps it for
-as long as the backup lives.
+The hold delays requests and deletions made during the sitting, and retention's
+deletes, until the passes resume. If the sitting runs past an hour, a server
+that starts during it can log that erasure requests have been pending for over
+an hour: one made since the hold began is waiting, which is expected. Keep the
+run to one sitting. A backup taken while the copy exists keeps it for as long
+as the backup lives, and a restore from that backup can bring the copy back.
+After a run that stopped part way, at an error or an interruption, or after
+such a restore, run this, then step 4's check, before the passes run again:
+
+```sql
+DROP DATABASE IF EXISTS map_buckets_check SYNC
+    SETTINGS max_table_size_to_drop = 0;
+```
 
 ## Tests
 

@@ -474,7 +474,7 @@ func (r *Rollup) Rebuild(ctx context.Context, db *sql.DB, opts Options) error {
 		return err
 	}
 	return r.run(ctx, db, "rebuild", func(ctx context.Context, c *sql.Conn, l *runLock) error {
-		s, err := r.settings(ctx, c, l, opts)
+		s, err := r.settings(ctx, c, l, opts, true)
 		if err != nil {
 			return err
 		}
@@ -502,8 +502,9 @@ func (r *Rollup) swap(ctx context.Context, db querier, l *runLock, s settings) (
 		f0, f1 floors
 		// copyID is the copy's UUID, which an exchange carries with its rows.
 		copyID string
-		// exchanged is set once the exchange ran, unsure where its reply was
-		// lost, and caughtUp once step 8 ran.
+		// exchanged is set once the exchange ran, unsure where it failed, which
+		// leaves whether it swapped the tables unknown, and caughtUp once step 8
+		// ran.
 		exchanged, unsure, caughtUp bool
 	)
 	steps := []struct {
@@ -554,8 +555,10 @@ func (r *Rollup) swap(ctx context.Context, db querier, l *runLock, s settings) (
 				return err
 			}
 			if _, err := db.ExecContext(ctx, "EXCHANGE TABLES "+r.table+" AND "+next.table); err != nil {
-				_, refused := errors.AsType[*clickhouse.Exception](err)
-				unsure = !refused
+				// No error says the exchange didn't run: a lost reply says nothing,
+				// and ClickHouse can answer with an exception once the rename
+				// committed, from the catalog work after it, which it doesn't undo.
+				unsure = true
 				return fmt.Errorf("exchange %s and %s: %w", r.table, next.table, err)
 			}
 			exchanged = true
@@ -613,9 +616,10 @@ func (r *Rollup) swap(ctx context.Context, db querier, l *runLock, s settings) (
 // SYNC if sync is set (dropCopy). It logs what it dropped, or the drops to run
 // once no run is going.
 //
-// check is set where the exchange's reply was lost: it is the copy's UUID,
-// which went with its rows, and dropLeftCopy first reads the live table's to
-// report whether the copy is live, which an unread UUID leaves unknown.
+// check is set where the exchange failed, which leaves whether it ran unknown:
+// it is the copy's UUID, which goes with its rows, and dropLeftCopy first reads
+// the live table's to report whether the copy is live, which an unread UUID
+// leaves unknown.
 func (r *Rollup) dropLeftCopy(ctx context.Context, l *runLock, sync bool, check string) (live bool) {
 	ctx, cancel := cleanupContext(ctx)
 	defer cancel()
@@ -633,9 +637,9 @@ func (r *Rollup) dropLeftCopy(ctx context.Context, l *runLock, sync bool, check 
 	})
 	if err != nil {
 		slog.WarnContext(ctx, "left the copy of "+r.label+" and its view, which writes every insert into events into it; once no run is going, drop them, or rerun, which drops them first",
-			slog.String("drop", "DROP VIEW IF EXISTS "+next.view+"; DROP TABLE IF EXISTS "+next.table), slogx.Error(err))
+			slog.String("drop", "DROP VIEW IF EXISTS "+next.view+"; DROP TABLE IF EXISTS "+next.table+liftDropLimit), slogx.Error(err))
 		if !known {
-			slog.WarnContext(ctx, "the exchange's reply was lost, and whether it swapped the copy of "+r.label+" in is unknown: it did if the table's UUID is the copy's",
+			slog.WarnContext(ctx, "the exchange failed, and whether it swapped the copy of "+r.label+" in is unknown: it did if the table's UUID is the copy's",
 				slog.String("table", r.table), slog.String("copy_uuid", check))
 		}
 		return live
@@ -678,7 +682,8 @@ func tableUUID(ctx context.Context, db querier, table string) (string, error) {
 // drops with SYNC if sync is set, freeing its disk at once; SYNC waits for
 // every read of the table to finish, so only a copy no reader holds takes it.
 // Without it, ClickHouse keeps a dropped table's data for 8 minutes
-// (database_atomic_delay_before_drop_table_sec).
+// (database_atomic_delay_before_drop_table_sec). The drop lifts ClickHouse's
+// limit on the size of a table it drops (liftDropLimit).
 func dropCopy(ctx context.Context, db querier, next into, sync bool) error {
 	if _, err := db.ExecContext(ctx, "DROP VIEW IF EXISTS "+next.view); err != nil {
 		return fmt.Errorf("drop %s: %w", next.view, err)
@@ -687,7 +692,7 @@ func dropCopy(ctx context.Context, db querier, next into, sync bool) error {
 	if sync {
 		query += " SYNC"
 	}
-	if _, err := db.ExecContext(ctx, query); err != nil {
+	if _, err := db.ExecContext(ctx, query+liftDropLimit); err != nil {
 		return fmt.Errorf("drop %s: %w", next.table, err)
 	}
 	return nil

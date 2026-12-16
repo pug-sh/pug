@@ -194,9 +194,10 @@ func TestIntegration_ARunStopsWhereItsConnectionBreaks(t *testing.T) {
 					}
 					// A copy drops with SYNC before the exchange, when no reader holds it,
 					// and once the exchange's reply is lost, after a read of which table
-					// is live.
+					// is live, either way past the size limit on a drop.
 					cleanup := []string{"SELECT toString(serverUUID())", "DROP VIEW IF EXISTS " + r.Table() + "_next_mv",
-						"DROP TABLE IF EXISTS " + r.Table() + "_next", "DROP TABLE IF EXISTS " + r.Table() + "_next SYNC"}
+						"DROP TABLE IF EXISTS " + r.Table() + "_next SETTINGS max_table_size_to_drop = 0",
+						"DROP TABLE IF EXISTS " + r.Table() + "_next SYNC SETTINGS max_table_size_to_drop = 0"}
 					for _, q := range c.at.after {
 						uuidRead := c.live && strings.HasPrefix(q, "SELECT toString(uuid) FROM system.tables ")
 						if !uuidRead && !strings.Contains(q, r.Table()+"_build_lock") && !slices.Contains(cleanup, q) {
@@ -227,7 +228,9 @@ func TestIntegration_ARunStopsWhereItsConnectionBreaks(t *testing.T) {
 // TestIntegration_ARebuildThatCantDropItsCopySaysItSwapped loses the reply to a
 // rebuild's exchange, which ran, then fails the drop of the copy's view on the
 // way out. The rebuild read the live table's UUID before the drop, so it says
-// the copy is live (ErrSwapped), and doesn't log that it can't tell.
+// the copy is live (ErrSwapped), and doesn't log that it can't tell. The drop it
+// logs to run by hand lifts ClickHouse's limit on the size of a table it drops,
+// as the rebuild's own drops do.
 func TestIntegration_ARebuildThatCantDropItsCopySaysItSwapped(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
@@ -266,7 +269,70 @@ func TestIntegration_ARebuildThatCantDropItsCopySaysItSwapped(t *testing.T) {
 			if strings.Contains(logs.String(), "is unknown") {
 				t.Errorf("the rebuild read which table is live, and logged that it can't tell:\n%s", logs)
 			}
+			if drop := "DROP TABLE IF EXISTS " + r.Table() + "_next SETTINGS max_table_size_to_drop = 0"; !strings.Contains(logs.String(), drop) {
+				t.Errorf("the rebuild logged no %q to run by hand:\n%s", drop, logs)
+			}
 			matchesFreshBuild(ctx, t, db, r)
+		})
+	}
+}
+
+// TestIntegration_AServerErrorOnTheExchangeReadsWhichTableIsLive answers a
+// rebuild's exchange with a server's exception, once after the exchange ran,
+// as ClickHouse answers when its catalog work after the rename fails, and once
+// in its place. An exception doesn't say the exchange didn't commit, so the
+// rebuild reads which table is live either way: after it ran, the copy is,
+// and the rebuild says so (ErrSwapped); in its place, the old table stays
+// live, and the rebuild says nothing swapped.
+func TestIntegration_AServerErrorOnTheExchangeReadsWhichTableIsLive(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	for _, r := range swapRollups {
+		t.Run(r.Table(), func(t *testing.T) {
+			for _, c := range []struct {
+				name string
+				ran  bool
+			}{{"after it ran", true}, {"in its place", false}} {
+				t.Run(c.name, func(t *testing.T) {
+					ch := testutil.SetupClickHouse(t)
+					ctx := context.Background()
+					db := open(t, ch)
+					seedMonths(ctx, t, ch.Conn)
+					if err := r.Build(ctx, db, rollup30m.Options{Wait: noWait.Wait}); err != nil {
+						t.Fatalf("Build: %v", err)
+					}
+					writeStaleRow(ctx, t, db, r)
+					var (
+						mu        sync.Mutex
+						exchanged bool
+					)
+					faulty := openFaulty(t, func(query string) (bool, error) {
+						mu.Lock()
+						defer mu.Unlock()
+						if !exchanged && strings.HasPrefix(query, "EXCHANGE TABLES ") {
+							exchanged = true
+							return c.ran, &clickhouse.Exception{Code: 241, Name: "MEMORY_LIMIT_EXCEEDED", Message: "injected"}
+						}
+						return true, nil
+					}, ch)
+
+					err := r.Rebuild(ctx, faulty, noWait)
+					if _, ok := errors.AsType[*clickhouse.Exception](err); !ok {
+						t.Fatalf("Rebuild = %v, want it stopped by the server's exception", err)
+					}
+					if swapped := errors.Is(err, rollup30m.ErrSwapped); swapped != c.ran {
+						t.Errorf("Rebuild = %v, swapped %t, want %t", err, swapped, c.ran)
+					}
+					stale := count(ctx, t, db, "SELECT count() FROM "+r.Table()+" WHERE project_id = 'proj_stale'")
+					if c.ran {
+						matchesFreshBuild(ctx, t, db, r)
+					} else if stale == 0 {
+						t.Error("the live table lost its stale row: the old table isn't live")
+					}
+					noLeftovers(ctx, t, db, r)
+				})
+			}
 		})
 	}
 }
