@@ -27,8 +27,9 @@ func Up(ctx context.Context, num int) error {
 
 	// Refuse a server below the floor before applying anything, every time:
 	// once 023 is applied nothing is pending, so a ClickHouse rolled back
-	// after it would otherwise meet no check at all. Down runs no check, so
-	// 023's down stays a way back out.
+	// after it would otherwise meet no check at all. Down runs no check, since
+	// 023's down only takes the settings off. It rewrites no part, so it is no
+	// way back below the floor.
 	var version string
 	if err := db.QueryRowContext(ctx, "SELECT version()").Scan(&version); err != nil {
 		return fmt.Errorf("read the ClickHouse version: %w", err)

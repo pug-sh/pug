@@ -160,11 +160,12 @@ The goose runner (`internal/app/migrate/clickhouse`) and
 before it applies any ClickHouse migration, every time: once 023 is applied
 nothing is pending, so a ClickHouse rolled back after it would otherwise meet
 no check. `pug migrate` runs it last, after Postgres and NATS, so a refused run
-has already migrated those two. A rollback doesn't check, so 023's down stays a
-way back out. `pug migrate` only goes up; the rollback is
-`pug clickhouse migrate --direction down --num N`, which undoes the newest N
-migrations (`--num 1` undoes 023 while it is the newest), and without `--num`
-undoes them all.
+has already migrated those two. A rollback doesn't check, since 023's down only
+takes the settings off. It rewrites no part, so it is no way back below the
+floor (see To back out, in the runbook). `pug migrate` only goes up; the
+rollback is `pug clickhouse migrate --direction down --num N`, which undoes the
+newest N migrations (`--num 1` undoes 023 while it is the newest), and without
+`--num` undoes them all.
 
 Each check reads the version of the server that answers it. A process checks
 once, when it connects; the runner and `pug clickhouse rebuild-rollup` check
@@ -489,6 +490,14 @@ map_serialization_version_for_zero_level_parts, map_buckets_strategy,
 map_buckets_coefficient, map_buckets_min_avg_size`, or the migration's Down.
 Merges then write plain parts. A converted month stays bucketed, and readable,
 until step 3's `OPTIMIZE`, run after the reset, rewrites it plain.
+
+Back out on a server at or above the floor. Neither way rewrites a part, and
+neither makes a server below the floor usable: pug refuses one whether 023 is
+applied or not; one without bucketed `Map` doesn't attach `events`, so the
+reset can't run there; and one with it reads converted months with their keys
+reordered (see Version floor). Going back a release line failed even after the
+reset and a remerge, from 26.5 to 26.2. From below the floor, the way back is
+up, to a server at or above it.
 
 ### Dry run, before the first month
 
