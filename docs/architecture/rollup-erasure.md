@@ -114,7 +114,13 @@ Ruled out:
 - It needs the Postgres writer pool, which it reads through too, so the
   listing's `now()` is the clock `completed_at` came from, and a ClickHouse
   handle opened with `chdep.OpenDB`, as `rebuild-rollup` opens one. `Rebuild`
-  refuses one that isn't on the native port.
+  refuses one that isn't on the native port. `OpenDB` skips
+  `createConnection`'s version check, so the job runs it before its pass, as
+  `rebuild-rollup` does: a ClickHouse below pug's floor
+  ([`map-buckets.md`](map-buckets.md), "Version floor") fails the run before it
+  drops, rebuilds or marks anything. The version is read without the pass's
+  deadline, which clickhouse-go would send on as `max_execution_time`
+  (section 3).
 - Every run first drops what a rebuild left of its copy, whether a request
   waits or not (section 3, **Left copies**).
 - `PUG_ROLLUP_30M_ENABLED` doesn't gate it. Both tables' views write on every
@@ -397,9 +403,9 @@ start and stop on top: the pass timeout plus 5 minutes leaves room for both.
     pass (section 1); nothing waiting; inside the interval; a build's lock
     held; or both rollups rebuilt and the requests marked. Each but the first
     holds only while no request is overdue and no left copy failed to drop.
-  - non-zero: a setup failure, a left copy that failed to drop, a rebuild that
-    failed or ended in `ErrSwapped`, a marking that failed, or an overdue
-    request at the end of the pass.
+  - non-zero: a setup failure (a ClickHouse below pug's floor is one), a left
+    copy that failed to drop, a rebuild that failed or ended in `ErrSwapped`, a
+    marking that failed, or an overdue request at the end of the pass.
 
 ## 10. Tests
 
@@ -408,6 +414,10 @@ Integration tests on the Postgres and ClickHouse containers, with real
 (`ErrSwapped`, `ErrBuildRunning`, a failure):
 
 - Nothing waiting: no rebuild, exit 0.
+- A ClickHouse the version check refuses fails the run with the check's error,
+  and its pass never starts: a waiting request stays unmarked, nothing is
+  stamped, and a left copy stays. The read of the version sends no
+  `max_execution_time`.
 - A swap whose own cleanup ran without the lock leaves the old table, holding a
   row the rebuild left out, and the copy's view: `DropLeftCopy` leaves both
   while another run holds the lock, then drops them with `SYNC`, inserts go on,
