@@ -145,7 +145,8 @@ func (b *breakOnce) fault(query string) (bool, error) {
 // EXCHANGE TABLES that swaps the old table back. A run stops at the break
 // instead, with only its lock's release after it, and for a rebuild the drops
 // of its copy and the copy's view, each once it read which server it reached,
-// and a rerun finishes.
+// and a rerun finishes. A rebuild whose reply to the exchange was lost reads
+// whether the copy is the live table, which it is, and says so (ErrSwapped).
 func TestIntegration_ARunStopsWhereItsConnectionBreaks(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
@@ -188,11 +189,17 @@ func TestIntegration_ARunStopsWhereItsConnectionBreaks(t *testing.T) {
 					if !errors.Is(err, sqldriver.ErrBadConn) {
 						t.Fatalf("the run = %v, want it stopped by the broken connection", err)
 					}
-					// A copy drops with SYNC before the exchange, when no reader holds it.
+					if swapped := errors.Is(err, rollup30m.ErrSwapped); swapped != c.live {
+						t.Errorf("the run = %v, swapped %t, want %t", err, swapped, c.live)
+					}
+					// A copy drops with SYNC before the exchange, when no reader holds it,
+					// and once the exchange's reply is lost, after a read of which table
+					// is live.
 					cleanup := []string{"SELECT toString(serverUUID())", "DROP VIEW IF EXISTS " + r.Table() + "_next_mv",
 						"DROP TABLE IF EXISTS " + r.Table() + "_next", "DROP TABLE IF EXISTS " + r.Table() + "_next SYNC"}
 					for _, q := range c.at.after {
-						if !strings.Contains(q, r.Table()+"_build_lock") && !slices.Contains(cleanup, q) {
+						uuidRead := c.live && strings.HasPrefix(q, "SELECT toString(uuid) FROM system.tables ")
+						if !uuidRead && !strings.Contains(q, r.Table()+"_build_lock") && !slices.Contains(cleanup, q) {
 							t.Errorf("the run went on after its connection broke: %s", q)
 						}
 					}
@@ -213,6 +220,53 @@ func TestIntegration_ARunStopsWhereItsConnectionBreaks(t *testing.T) {
 					noLeftovers(ctx, t, db, r)
 				})
 			}
+		})
+	}
+}
+
+// TestIntegration_ARebuildThatCantDropItsCopySaysItSwapped loses the reply to a
+// rebuild's exchange, which ran, then fails the drop of the copy's view on the
+// way out. The rebuild read the live table's UUID before the drop, so it says
+// the copy is live (ErrSwapped), and doesn't log that it can't tell.
+func TestIntegration_ARebuildThatCantDropItsCopySaysItSwapped(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	for _, r := range swapRollups {
+		t.Run(r.Table(), func(t *testing.T) {
+			ch := testutil.SetupClickHouse(t)
+			ctx := context.Background()
+			db := open(t, ch)
+			seedMonths(ctx, t, ch.Conn)
+			if err := r.Build(ctx, db, rollup30m.Options{Truncate: true, Wait: noWait.Wait}); err != nil {
+				t.Fatalf("Build: %v", err)
+			}
+			logs := captureLogs(t)
+			var (
+				mu        sync.Mutex
+				exchanged bool
+			)
+			faulty := openFaulty(t, func(query string) (bool, error) {
+				mu.Lock()
+				defer mu.Unlock()
+				switch {
+				case !exchanged && strings.HasPrefix(query, "EXCHANGE TABLES "):
+					exchanged = true
+					return true, sqldriver.ErrBadConn
+				case exchanged && strings.HasPrefix(query, "DROP VIEW IF EXISTS "+r.Table()+"_next_mv"):
+					return false, errors.New("injected")
+				}
+				return true, nil
+			}, ch)
+
+			err := r.Rebuild(ctx, faulty, noWait)
+			if !errors.Is(err, sqldriver.ErrBadConn) || !errors.Is(err, rollup30m.ErrSwapped) {
+				t.Fatalf("Rebuild = %v, want it stopped by the lost reply, with the copy live", err)
+			}
+			if strings.Contains(logs.String(), "is unknown") {
+				t.Errorf("the rebuild read which table is live, and logged that it can't tell:\n%s", logs)
+			}
+			matchesFreshBuild(ctx, t, db, r)
 		})
 	}
 }

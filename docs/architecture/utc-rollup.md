@@ -254,9 +254,17 @@ also runs on demand:
    the INSERT too. Where the ClickHouse user's profile caps
    `max_execution_time` under that, the deadline fits under the cap, and where
    the user can't change it, a month runs with no deadline of its own
-   ([numeric-rollup.md](numeric-rollup.md), section 3). Each month sets
-   `timeout_overflow_mode` to `throw`, so one stopped at its limit fails rather
-   than inserting part of its rows. The month bounds compare as
+   ([numeric-rollup.md](numeric-rollup.md), section 3). Each month sets every
+   overflow mode to `throw`, as every read the build acts on does, so one
+   stopped at a limit fails rather than inserting part of its rows. It reads
+   `events` with the deletes still running on them applied
+   (`apply_mutations_on_fly = 1`), so a row that purge, retention or erasure
+   queued a delete of never reaches the table, and leaves the query condition
+   cache alone, which such a read would fill with granules it read as empty. A
+   profile that fixes an overflow mode to another than `throw`,
+   `apply_mutations_on_fly` either way, or the cache on, is refused before the
+   build changes anything. A caller's deadline reaches no statement, but still
+   stops the build. The month bounds compare as
    `DateTime64`: ClickHouse prunes parts by a whole-second `toDateTime` bound on
    `occur_time` as if it were a second earlier, which would drop a part whose
    rows all sit in a month's last second.

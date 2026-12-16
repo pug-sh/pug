@@ -303,7 +303,7 @@ func (r *Rollup) Build(ctx context.Context, db *sql.DB, opts Options) error {
 	if err := opts.check(r.label); err != nil {
 		return err
 	}
-	return r.run(ctx, db, "build", func(c *sql.Conn, l *runLock) error {
+	return r.run(ctx, db, "build", func(ctx context.Context, c *sql.Conn, l *runLock) error {
 		s, err := r.settings(ctx, c, l, opts)
 		if err != nil {
 			return err
@@ -330,6 +330,21 @@ type querier interface {
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }
 
+// withoutDeadline returns a run's context: ctx, done when ctx is, with ctx's
+// deadline hidden. clickhouse-go sends a context's deadline on every statement
+// as max_execution_time, the time left plus 5 seconds, which a profile that
+// caps max_execution_time refuses past its cap, and one that fixes it refuses
+// always. ctx's deadline still stops every statement, through Done, as its
+// cancel does, and Err and context.Cause still report it. Each month's INSERT
+// runs under a deadline of its own (backfillMonth).
+func withoutDeadline(ctx context.Context) context.Context { return noDeadline{ctx} }
+
+// noDeadline is a context with its deadline hidden (withoutDeadline).
+type noDeadline struct{ context.Context }
+
+// Deadline reports none.
+func (noDeadline) Deadline() (time.Time, bool) { return time.Time{}, false }
+
 // run runs f, the run named what, under the rollup's lock, on one connection
 // of db (querier), which must speak the native protocol (requireNative): it takes
 // the lock, runs f and drops the lock. The release goes through db's pool
@@ -337,8 +352,10 @@ type querier interface {
 // drop the lock, which would refuse every later run until someone dropped it by
 // hand. It runs even when taking the lock failed, as one whose reply was lost
 // does once the lock exists, and drops only a lock that names this run. A
-// release that fails after f finished says f finished.
-func (r *Rollup) run(ctx context.Context, db *sql.DB, what string, f func(c *sql.Conn, l *runLock) error) (err error) {
+// release that fails after f finished says f finished. The run, f included,
+// goes under ctx with its deadline hidden (withoutDeadline).
+func (r *Rollup) run(ctx context.Context, db *sql.DB, what string, f func(ctx context.Context, c *sql.Conn, l *runLock) error) (err error) {
+	ctx = withoutDeadline(ctx)
 	c, err := db.Conn(ctx)
 	if err != nil {
 		return fmt.Errorf("connect for %s: %w", r.label, err)
@@ -368,7 +385,7 @@ func (r *Rollup) run(ctx context.Context, db *sql.DB, what string, f func(c *sql
 	if err := afterTake(); err != nil {
 		return err
 	}
-	return f(c, l)
+	return f(ctx, c, l)
 }
 
 // requireNative returns ErrNotNative unless the run is known to reach ClickHouse
@@ -490,11 +507,11 @@ func (r *Rollup) finishHeld(ctx context.Context, db querier, s settings) error {
 // refuseInUse returns ErrInUse while the rollup holds rows or has a view.
 func (r *Rollup) refuseInUse(ctx context.Context, db querier) error {
 	var rows, views uint64
-	if err := db.QueryRowContext(ctx, "SELECT count() FROM "+r.table).Scan(&rows); err != nil {
+	if err := db.QueryRowContext(ctx, "SELECT count() FROM "+r.table+plainRead).Scan(&rows); err != nil {
 		return fmt.Errorf("count %s: %w", r.table, err)
 	}
 	if err := db.QueryRowContext(ctx, "SELECT count() FROM system.tables WHERE database = currentDatabase() AND name IN ('"+
-		r.View()+"', '"+r.buildingView()+"')").Scan(&views); err != nil {
+		r.View()+"', '"+r.buildingView()+"')"+plainRead).Scan(&views); err != nil {
 		return fmt.Errorf("look up %s: %w", r.View(), err)
 	}
 	if rows > 0 || views > 0 {
@@ -526,17 +543,16 @@ func (o Options) check(label string) error {
 
 // settings returns o's settings for a run holding l, waiting on db's clock
 // unless o.Wait is set. It refuses, before the run changes anything, what the
-// ClickHouse user's profile would refuse a month's INSERT: a time limit over
-// the profile's cap (monthTime), and timeout_overflow_mode = 'throw' where the
-// profile fixes it to another mode.
+// ClickHouse user's profile would refuse the run's statements: a time limit
+// over the profile's cap (monthTime), and a setting the run sends fixed to
+// another value (refuseFixed).
 func (r *Rollup) settings(ctx context.Context, db querier, l *runLock, o Options) (settings, error) {
 	p, err := readProfile(ctx, db)
 	if err != nil {
 		return settings{}, fmt.Errorf("%s: %w", r.label, err)
 	}
-	if p.overflowFixed && p.overflow != "throw" {
-		return settings{}, fmt.Errorf("%s: the ClickHouse user's profile sets timeout_overflow_mode to %q and doesn't let it change: a month's INSERT that reached its time limit would then insert part of the month and succeed; let the user set timeout_overflow_mode, or set it to 'throw'",
-			r.label, p.overflow)
+	if err := r.refuseFixed(p); err != nil {
+		return settings{}, err
 	}
 	maxTime, err := r.monthTime(ctx, o.MaxExecutionTime, p)
 	if err != nil {
@@ -558,25 +574,86 @@ func (r *Rollup) settings(ctx context.Context, db querier, l *runLock, o Options
 	return s, nil
 }
 
-// profile is what the ClickHouse user's profile lets a month's INSERT send:
-// clickhouse-go sends its deadline on as max_execution_time (backfillMonth),
-// and the INSERT sets timeout_overflow_mode.
+// overflowModes are ClickHouse's settings that say what a read does past one of
+// its limits, such as max_rows_to_group_by or max_result_rows, which a profile
+// can set: under break, or any for a GROUP BY, the read returns part of its
+// answer and succeeds. ClickHouse 26.3 has these eleven, as 26.5 and 26.8 do. A
+// run sends each as throw on every read it acts on (throwOnOverflow), and
+// refuses a profile that fixes one to another mode (refuseFixed).
+var overflowModes = []string{
+	"read_overflow_mode", "read_overflow_mode_leaf", "group_by_overflow_mode", "sort_overflow_mode",
+	"result_overflow_mode", "timeout_overflow_mode", "timeout_overflow_mode_leaf", "set_overflow_mode",
+	"join_overflow_mode", "transfer_overflow_mode", "distinct_overflow_mode",
+}
+
+// throwOnOverflow sets every overflow mode to throw.
+var throwOnOverflow = func() string {
+	modes := make([]string, len(overflowModes))
+	for i, m := range overflowModes {
+		modes[i] = m + " = 'throw'"
+	}
+	return strings.Join(modes, ", ")
+}()
+
+// plainRead is the SETTINGS clause of every read of a table that a run acts on,
+// from the check of its profile on (settings): of events, a rollup and the
+// system tables. Each throws past a limit (overflowModes), reads the rows its
+// parts hold, those an unfinished delete will remove included, though a profile
+// can turn apply_mutations_on_fly on, and leaves the query condition cache
+// alone, which a read that applied deletes on the fly can fill with granules
+// it read as empty, hiding their rows from later reads. A read fails under a
+// profile that fixes one of these settings to another value, so the reads that
+// can run where the profile wasn't checked go without it: the lock's, which
+// the release of a run its profile refused sends, as a drop does, and those
+// before the check. So do the reads of the database's engine and of whether
+// the rollup is built, whose query the server's startup check shares.
+var plainRead = "\nSETTINGS apply_mutations_on_fly = 0, use_query_condition_cache = 0, " + throwOnOverflow
+
+// profileSettings are the settings a run sends whose limits in the user's
+// profile it reads.
+var profileSettings = append([]string{"max_execution_time", "apply_mutations_on_fly", "use_query_condition_cache"}, overflowModes...)
+
+// profile is what the ClickHouse user's profile lets a run send: clickhouse-go
+// sends a month's deadline on as max_execution_time (backfillMonth), and the
+// run's reads set the rest of profileSettings.
 type profile struct {
 	// capped is set where the profile caps max_execution_time, at timeCap.
 	capped  bool
 	timeCap time.Duration
 	// timeFixed is set where the user can't change max_execution_time.
 	timeFixed bool
-	// overflowFixed is set where the user can't change timeout_overflow_mode,
-	// and overflow is the mode it reads.
-	overflowFixed bool
-	overflow      string
+	// fixed maps each other setting of profileSettings that the user can't
+	// change to the value it reads.
+	fixed map[string]string
+}
+
+// refuseFixed refuses a profile that fixes a setting the run sends to a value
+// it can't send: an overflow mode to anything but throw, apply_mutations_on_fly
+// to either value, since the backfill turns it on and the other reads off, or
+// use_query_condition_cache on.
+func (r *Rollup) refuseFixed(p profile) error {
+	for _, name := range overflowModes {
+		if v, ok := p.fixed[name]; ok && v != "throw" {
+			return fmt.Errorf("%s: the ClickHouse user's profile sets %s to %q and doesn't let it change: a read past one of the profile's limits would then return part of its answer and succeed, and the run would act on that part; let the user set %s, or set it to 'throw'",
+				r.label, name, v, name)
+		}
+	}
+	if v, ok := p.fixed["apply_mutations_on_fly"]; ok {
+		return fmt.Errorf("%s: the ClickHouse user's profile sets apply_mutations_on_fly to %s and doesn't let it change: the backfill turns it on, so it reads events without the rows of deletes still running, and the reads that find what purge and retention deleted from the rollup turn it off, so they see a delete still running; let the user set it",
+			r.label, v)
+	}
+	if v, ok := p.fixed["use_query_condition_cache"]; ok && v != "0" {
+		return fmt.Errorf("%s: the ClickHouse user's profile sets use_query_condition_cache to %s and doesn't let it change: the backfill, which applies deletes still running on events, would fill the cache with granules it read as empty, hiding their rows from later reads; let the user set it, or set it to 0",
+			r.label, v)
+	}
+	return nil
 }
 
 // userProfile reads the user's profile from system.settings, which every user
 // can read. max_execution_time takes fractions of a second, so its cap does.
 func userProfile(ctx context.Context, db querier) (profile, error) {
-	rows, err := db.QueryContext(ctx, "SELECT name, value, max, readonly FROM system.settings WHERE name IN ('max_execution_time', 'timeout_overflow_mode')")
+	rows, err := db.QueryContext(ctx, "SELECT name, value, max, readonly FROM system.settings WHERE name IN ('"+
+		strings.Join(profileSettings, "', '")+"')")
 	if err != nil {
 		return profile{}, fmt.Errorf("read which settings the ClickHouse user can change: %w", err)
 	}
@@ -601,8 +678,13 @@ func userProfile(ctx context.Context, db querier) (profile, error) {
 				}
 				p.capped, p.timeCap = true, time.Duration(seconds*float64(time.Second))
 			}
-		case "timeout_overflow_mode":
-			p.overflowFixed, p.overflow = readonly != 0, value
+		default:
+			if readonly != 0 {
+				if p.fixed == nil {
+					p.fixed = map[string]string{}
+				}
+				p.fixed[name] = value
+			}
 		}
 	}
 	if err := rows.Err(); err != nil {
@@ -682,12 +764,26 @@ func (r *Rollup) startView(ctx context.Context, db querier, dst into, s settings
 }
 
 // backfill waits until ClickHouse's clock is the settle past cutover, then
-// inserts into dst every event stamped before it, one UTC month of occur_time
-// at a time, each once the lock still names the run.
+// inserts into dst every event stamped before it (backfillSettled).
 func (r *Rollup) backfill(ctx context.Context, db querier, dst into, cutover time.Time, s settings) error {
+	if err := settle(ctx, cutover, s); err != nil {
+		return err
+	}
+	return r.backfillSettled(ctx, db, dst, cutover, s)
+}
+
+// settle waits until ClickHouse's clock is the settle past cutover, by which
+// every insert stamped before the cutover has committed (defaultSettle).
+func settle(ctx context.Context, cutover time.Time, s settings) error {
 	if err := s.wait(ctx, cutover.Add(s.settle)); err != nil {
 		return fmt.Errorf("wait for the cutover: %w", err)
 	}
+	return nil
+}
+
+// backfillSettled inserts into dst every event stamped before cutover, one UTC
+// month of occur_time at a time, each once the lock still names the run.
+func (r *Rollup) backfillSettled(ctx context.Context, db querier, dst into, cutover time.Time, s settings) error {
 	months, err := backfillMonths(ctx, db, cutover)
 	if err != nil {
 		return err
@@ -825,7 +921,7 @@ func (r *Rollup) built(ctx context.Context, db querier) (bool, error) {
 // had emptied. Like a build, it checks that the lock still names it before it
 // clears anything.
 func (r *Rollup) Drop(ctx context.Context, db *sql.DB) error {
-	return r.run(ctx, db, "drop", func(c *sql.Conn, l *runLock) error {
+	return r.run(ctx, db, "drop", func(ctx context.Context, c *sql.Conn, l *runLock) error {
 		if err := l.held(ctx); err != nil {
 			return err
 		}
@@ -881,7 +977,7 @@ func (r *Rollup) finish(ctx context.Context, db querier) error {
 // eventsEmpty reports whether events holds no row, reading at most one.
 func eventsEmpty(ctx context.Context, db querier) (bool, error) {
 	var n uint64
-	if err := db.QueryRowContext(ctx, "SELECT count() FROM (SELECT 1 FROM events LIMIT 1)").Scan(&n); err != nil {
+	if err := db.QueryRowContext(ctx, "SELECT count() FROM (SELECT 1 FROM events LIMIT 1)"+plainRead).Scan(&n); err != nil {
 		return false, fmt.Errorf("look for events: %w", err)
 	}
 	return n == 0, nil
@@ -896,7 +992,7 @@ func insertsRunning(ctx context.Context, db querier) (bool, error) {
 	var n uint64
 	if err := db.QueryRowContext(ctx,
 		"SELECT count() FROM system.processes WHERE query_kind IN ('Insert', 'AsyncInsertFlush')"+
-			" AND (current_database = currentDatabase() OR position(query, currentDatabase()) > 0)").Scan(&n); err != nil {
+			" AND (current_database = currentDatabase() OR position(query, currentDatabase()) > 0)"+plainRead).Scan(&n); err != nil {
 		return false, fmt.Errorf("look for running inserts: %w", err)
 	}
 	return n > 0, nil
@@ -908,19 +1004,25 @@ func insertsRunning(ctx context.Context, db querier) (bool, error) {
 // holds them in another order fills alike. The bounds compare as DateTime64,
 // because ClickHouse prunes parts by a whole-second toDateTime bound on
 // occur_time as if it were a second earlier: a part whose rows all sit in a
-// month's last second would fall out of both months.
+// month's last second would fall out of both months. It reads events with the
+// deletes still running on them applied (apply_mutations_on_fly), so a row
+// that purge, retention or erasure queued a delete of never reaches the
+// rollup. Such a read fills the query condition cache with granules it read as
+// empty, which hides their rows from a later read of the same condition until
+// the deletes finish, so it leaves the cache alone. It throws past a limit,
+// as the run's other reads do (plainRead).
 func (r *Rollup) backfillQuery(dst into) string {
 	return "INSERT INTO " + dst.table + " (" + r.columnList() + ")\n" + r.selectSQL +
 		"\nWHERE insert_time < toDateTime64(?, 3, 'UTC')" +
 		" AND occur_time >= toDateTime64(?, 3, 'UTC') AND occur_time < toDateTime64(?, 3, 'UTC')\n" +
-		"GROUP BY " + r.keys + "\nSETTINGS max_memory_usage = ?, timeout_overflow_mode = 'throw'"
+		"GROUP BY " + r.keys + "\nSETTINGS max_memory_usage = ?, apply_mutations_on_fly = 1, use_query_condition_cache = 0, " + throwOnOverflow
 }
 
 // backfillMonths lists the UTC months of occur_time among rows stamped before
 // the cutover, oldest first.
 func backfillMonths(ctx context.Context, db querier, cutover time.Time) ([]time.Time, error) {
 	rows, err := db.QueryContext(ctx,
-		"SELECT DISTINCT toYYYYMM(occur_time, 'UTC') AS m FROM events WHERE insert_time < toDateTime64(?, 3, 'UTC') ORDER BY m",
+		"SELECT DISTINCT toYYYYMM(occur_time, 'UTC') AS m FROM events WHERE insert_time < toDateTime64(?, 3, 'UTC') ORDER BY m"+plainRead,
 		cutover)
 	if err != nil {
 		return nil, fmt.Errorf("list months: %w", err)

@@ -4,6 +4,7 @@ import (
 	"context"
 	sqldriver "database/sql/driver"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -13,28 +14,48 @@ import (
 )
 
 // TestIntegration_ProfileReadsTheUsersSettings reads the profile of the test
-// server's user, which caps and fixes nothing, through the query a run sends.
+// server's user, which caps and fixes nothing, through the query a run sends,
+// and then of a session with readonly = 1, in which the user can change no
+// setting, so each reads as fixed to its default.
 func TestIntegration_ProfileReadsTheUsersSettings(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
 	}
 	ch := testutil.SetupClickHouse(t)
-	got, err := rollup30m.ReadProfile(context.Background(), open(t, ch))
+	ctx := context.Background()
+	got, err := rollup30m.ReadProfile(ctx, open(t, ch))
 	if err != nil {
 		t.Fatalf("ReadProfile: %v", err)
 	}
-	if want := (rollup30m.Profile{Overflow: "throw"}); got != want {
+	if want := (rollup30m.Profile{}); !reflect.DeepEqual(got, want) {
 		t.Errorf("ReadProfile = %+v, want %+v", got, want)
+	}
+
+	got, err = rollup30m.ReadProfile(ctx, openWith(t, ch, "readonly", "1"))
+	if err != nil {
+		t.Fatalf("ReadProfile with readonly = 1: %v", err)
+	}
+	fixed := map[string]string{"apply_mutations_on_fly": "0", "use_query_condition_cache": "1"}
+	for _, mode := range []string{
+		"read_overflow_mode", "read_overflow_mode_leaf", "group_by_overflow_mode", "sort_overflow_mode",
+		"result_overflow_mode", "timeout_overflow_mode", "timeout_overflow_mode_leaf", "set_overflow_mode",
+		"join_overflow_mode", "transfer_overflow_mode", "distinct_overflow_mode",
+	} {
+		fixed[mode] = "throw"
+	}
+	if want := (rollup30m.Profile{TimeFixed: true, Fixed: fixed}); !reflect.DeepEqual(got, want) {
+		t.Errorf("ReadProfile with readonly = 1 = %+v, want %+v", got, want)
 	}
 }
 
 // TestIntegration_ARunRefusesWhatItsProfileForbids makes a build and a rebuild
-// read profiles that would refuse a month's INSERT: one capping
+// read profiles that would refuse their statements: one capping
 // max_execution_time under the time asked for, or so low that no month has
-// time, one that doesn't let the user set the time asked for, and one that
-// fixes timeout_overflow_mode to 'break', under which a month that reached its
-// limit would insert part of its rows and succeed. Each refuses before it
-// changes anything.
+// time, one that doesn't let the user set the time asked for, ones that fix an
+// overflow mode to another than throw, under which a read that reached a limit
+// would return part of its answer and succeed, ones that fix
+// apply_mutations_on_fly either way, and one that fixes the query condition
+// cache on. Each refuses before it changes anything.
 func TestIntegration_ARunRefusesWhatItsProfileForbids(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
@@ -55,10 +76,14 @@ func TestIntegration_ARunRefusesWhatItsProfileForbids(t *testing.T) {
 				asked   time.Duration
 				want    string
 			}{
-				{"a time over the cap", rollup30m.Profile{Capped: true, TimeCap: 10 * time.Minute, Overflow: "throw"}, time.Hour, "at most 9m54s"},
-				{"a cap that leaves no time", rollup30m.Profile{Capped: true, TimeCap: 5 * time.Second, Overflow: "throw"}, 0, "raise the cap"},
-				{"a time the user can't set", rollup30m.Profile{TimeFixed: true, Overflow: "throw"}, time.Hour, "drop the flag"},
-				{"break, fixed", rollup30m.Profile{OverflowFixed: true, Overflow: "break"}, 0, "timeout_overflow_mode"},
+				{"a time over the cap", rollup30m.Profile{Capped: true, TimeCap: 10 * time.Minute}, time.Hour, "at most 9m54s"},
+				{"a cap that leaves no time", rollup30m.Profile{Capped: true, TimeCap: 5 * time.Second}, 0, "raise the cap"},
+				{"a time the user can't set", rollup30m.Profile{TimeFixed: true}, time.Hour, "drop the flag"},
+				{"break, fixed", rollup30m.Profile{Fixed: map[string]string{"timeout_overflow_mode": "break"}}, 0, "timeout_overflow_mode"},
+				{"any, fixed on a GROUP BY", rollup30m.Profile{Fixed: map[string]string{"group_by_overflow_mode": "any"}}, 0, "group_by_overflow_mode"},
+				{"deletes on the fly, fixed off", rollup30m.Profile{Fixed: map[string]string{"apply_mutations_on_fly": "0"}}, 0, "apply_mutations_on_fly"},
+				{"deletes on the fly, fixed on", rollup30m.Profile{Fixed: map[string]string{"apply_mutations_on_fly": "1"}}, 0, "apply_mutations_on_fly"},
+				{"the condition cache, fixed on", rollup30m.Profile{Fixed: map[string]string{"use_query_condition_cache": "1"}}, 0, "use_query_condition_cache"},
 			} {
 				t.Run(c.name, func(t *testing.T) {
 					rollup30m.SetProfile(t, c.profile)
@@ -88,6 +113,41 @@ func TestIntegration_ARunRefusesWhatItsProfileForbids(t *testing.T) {
 	}
 }
 
+// TestIntegration_ARunTakesAProfileFixedToItsSettings makes a build and a
+// rebuild read a profile that fixes every setting they send to the value they
+// send: each overflow mode to throw and the query condition cache off. Both
+// run.
+func TestIntegration_ARunTakesAProfileFixedToItsSettings(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	for _, r := range swapRollups {
+		t.Run(r.Table(), func(t *testing.T) {
+			ch := testutil.SetupClickHouse(t)
+			ctx := context.Background()
+			db := open(t, ch)
+			seedMonths(ctx, t, ch.Conn)
+			fixed := map[string]string{"use_query_condition_cache": "0"}
+			for _, mode := range []string{
+				"read_overflow_mode", "read_overflow_mode_leaf", "group_by_overflow_mode", "sort_overflow_mode",
+				"result_overflow_mode", "timeout_overflow_mode", "timeout_overflow_mode_leaf", "set_overflow_mode",
+				"join_overflow_mode", "transfer_overflow_mode", "distinct_overflow_mode",
+			} {
+				fixed[mode] = "throw"
+			}
+			rollup30m.SetProfile(t, rollup30m.Profile{Fixed: fixed})
+			if err := r.Build(ctx, db, rollup30m.Options{Truncate: true, Wait: noWait.Wait}); err != nil {
+				t.Fatalf("Build: %v", err)
+			}
+			if err := r.Rebuild(ctx, db, noWait); err != nil {
+				t.Fatalf("Rebuild: %v", err)
+			}
+			matchesFreshBuild(ctx, t, db, r)
+			noLeftovers(ctx, t, db, r)
+		})
+	}
+}
+
 // TestIntegration_AFixedTimeLimitLeavesTheReadTimeout makes a build read a
 // profile that doesn't let the user change max_execution_time. A month then
 // runs under no deadline of its own, which clickhouse-go would send on as
@@ -106,7 +166,7 @@ func TestIntegration_AFixedTimeLimitLeavesTheReadTimeout(t *testing.T) {
 		}
 		insert(ctx, t, ch.Conn, "proj_slow", "u1", at(t, "2026-11-20T10:00:00Z"), nil)
 		slowInserts(ctx, t, db, r, 3)
-		rollup30m.SetProfile(t, rollup30m.Profile{TimeFixed: true, Overflow: "throw"})
+		rollup30m.SetProfile(t, rollup30m.Profile{TimeFixed: true})
 
 		err := r.Build(ctx, openWith(t, ch, "read_timeout", "1s"), noWait)
 		if !errors.Is(err, sqldriver.ErrBadConn) {

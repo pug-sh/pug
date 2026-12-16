@@ -37,7 +37,12 @@ var tables = []table{
 	// on a server behind UTC.
 	{name: "dashboard_event_rollup_daily", before: "day < toDate(?, timezone())"},
 	// A 30-minute rollup's bucket is a UTC instant, and the cut, the first of a
-	// UTC month, is a bucket boundary, so no bucket straddles it.
+	// UTC month, is a bucket boundary, so no bucket straddles it. A rebuild of
+	// one (rollup30m) reads what retention and purge deleted from its live table
+	// during the rebuild off the table's floors, each project's lowest bucket,
+	// and relies on this cut falling on a UTC month start: a cut anywhere else,
+	// or a new way of deleting from these tables, needs rollup30m/floor.go
+	// revisited.
 	{name: "dashboard_event_rollup_30m", before: "bucket < toDateTime(?, 'UTC')"},
 	{name: "dashboard_numeric_rollup_30m", before: "bucket < toDateTime(?, 'UTC')"},
 	{name: "property_keys_event_monthly", before: "month < toYYYYMM(?, 'UTC')"},

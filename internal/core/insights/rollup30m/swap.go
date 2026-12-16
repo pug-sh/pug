@@ -15,6 +15,7 @@ import (
 
 	"github.com/ClickHouse/clickhouse-go/v2"
 
+	"github.com/pug-sh/pug/internal/deps/telemetry"
 	"github.com/pug-sh/pug/internal/slogx"
 )
 
@@ -38,6 +39,22 @@ var (
 	ErrBuildRunning = errors.New("another build of the rollup is running")
 	// ErrLockLost stops a build or rebuild whose lock no longer names it.
 	ErrLockLost = errors.New("the run lost the rollup's lock")
+	// ErrMutationFailing refuses, or stops, a rebuild over a table whose
+	// unfinished mutation is failing, which it would wait on, and which holds
+	// back every later delete.
+	ErrMutationFailing = errors.New("a mutation on the table is failing")
+	// ErrMutationsUnfinished stops a rebuild whose wait on a table's mutations
+	// passed its bound.
+	ErrMutationsUnfinished = errors.New("the table's mutations didn't finish")
+	// ErrSwapped wraps a rebuild's error once its copy is known to be the live
+	// table: the copy, built from events as each month's read found them, with
+	// the deletes then queued on events left out, and floored on the deletes
+	// made from the live table before the swap. The run stopped before it
+	// caught the live table up on the deletes made after (step 8), or before it
+	// dropped the old table (step 9). A rebuild that stops before the swap
+	// returns no ErrSwapped, and neither does one that can't tell whether the
+	// swap ran.
+	ErrSwapped = errors.New("the rebuild swapped its copy in, then stopped")
 )
 
 // truncateWay ends the refusals that a rebuild in place gets past.
@@ -58,6 +75,10 @@ const (
 var (
 	// unlockTimeout bounds dropping the lock once a run ends.
 	unlockTimeout = 30 * time.Second
+	// deleteWait bounds each of a rebuild's waits on a table's mutations: on
+	// the live table's before the swap, on the copy's own deletes, and on the
+	// old table's after it (waitMutations).
+	deleteWait = 10 * time.Minute
 	// afterStep runs after each of a rebuild's steps, with the step's number,
 	// and an error from it stops the rebuild there.
 	afterStep = func(int) error { return nil }
@@ -429,13 +450,26 @@ func isCode(err error, code int32) bool {
 // changing nothing, unless the database is Atomic, the rollup has a finished
 // build, the user may point its view at a new query (ALTER VIEW MODIFY QUERY,
 // which step 5 needs after the whole backfill), the disk has room for a copy,
-// and the table's columns are the code's. A rebuild that
-// stops part way leaves readers a complete table, and from step 3 on drops the
-// copy and its view on its way out, while the lock still names it
-// (dropLeftCopy); a rerun never resumes it, but starts over. It takes the
-// rollup's lock as Build does, and checks it before each step. It refuses
-// opts.Truncate before it reads anything: a rebuild in place empties the table
-// under its readers, and is Build's.
+// the table's columns are the code's, and no mutation on the table is failing.
+// A rebuild that stops part way leaves readers a complete table, and from
+// step 3 on drops the copy and its view on its way out, while the lock still
+// names it (dropLeftCopy); a rerun never resumes it, but starts over. One that
+// stops once the copy is the live table returns ErrSwapped. It takes the
+// rollup's lock as Build does, and checks it before each step and each delete.
+// It refuses opts.Truncate before it reads anything: a rebuild in place empties
+// the table under its readers, and is Build's.
+//
+// Purge and retention go on deleting from the live table while a rebuild runs,
+// and a delete reaches only the rows it finds when queued. The backfill reads
+// events with the deletes queued on them applied. Before the swap, the rebuild
+// waits for the live table's deletes, at most deleteWait, refusing a failing
+// one at once, and deletes from the copy the rows they removed, read off the
+// floors (floor.go), which holds only while purge and retention are a
+// rollup's only deleters and delete it from the bottom. Once swapped, it does
+// the same from the old table to the live one, without waiting for the
+// deletes it queues there. The rows a delete removes between the two, should
+// the run stop before it catches up, stay until purge or retention deletes
+// them again.
 func (r *Rollup) Rebuild(ctx context.Context, db *sql.DB, opts Options) error {
 	if opts.Truncate {
 		return fmt.Errorf("%s: a rebuild swaps a copy in and takes no truncate; Build with Truncate rebuilds in place", r.label)
@@ -443,7 +477,7 @@ func (r *Rollup) Rebuild(ctx context.Context, db *sql.DB, opts Options) error {
 	if err := opts.check(r.label); err != nil {
 		return err
 	}
-	return r.run(ctx, db, "rebuild", func(c *sql.Conn, l *runLock) error {
+	return r.run(ctx, db, "rebuild", func(ctx context.Context, c *sql.Conn, l *runLock) error {
 		s, err := r.settings(ctx, c, l, opts)
 		if err != nil {
 			return err
@@ -456,15 +490,26 @@ const (
 	// copyStep is the swap's step that creates the copy and its view.
 	copyStep = 3
 	// exchangeStep is the swap's step that exchanges the copy in.
-	exchangeStep = 6
+	exchangeStep = 7
 )
 
-// swap is Rebuild once the lock l is held: its seven steps, in order. Once
+// swap is Rebuild once the lock l is held: its nine steps, in order. Once
 // step 3 has begun, a swap that fails drops the copy and its view on its way
-// out (dropLeftCopy).
+// out (dropLeftCopy), and once the copy is the live table, wraps its error in
+// ErrSwapped and logs it.
 func (r *Rollup) swap(ctx context.Context, db querier, l *runLock, s settings) (err error) {
 	next := r.next()
-	var cutover time.Time
+	var (
+		cutover time.Time
+		// f0 and f1 are the live table's floors once the backfill began and
+		// once the copy was floored.
+		f0, f1 floors
+		// copyID is the copy's UUID, which an exchange carries with its rows.
+		copyID string
+		// exchanged is set once the exchange ran, unsure where its reply was
+		// lost, and caughtUp once step 8 ran.
+		exchanged, unsure, caughtUp bool
+	)
 	steps := []struct {
 		done string
 		run  func() error
@@ -480,7 +525,19 @@ func (r *Rollup) swap(ctx context.Context, db querier, l *runLock, s settings) (
 			cutover, err = r.startView(ctx, db, next, s)
 			return err
 		}},
-		{"backfilled the copy", func() error { return r.backfill(ctx, db, next, cutover, s) }},
+		// The floors are read once every insert stamped before the cutover has
+		// committed, so they hold each project the backfill copies, and before
+		// any month is read, so any delete that misses a month's read shows in
+		// step 6.
+		{"backfilled the copy", func() (err error) {
+			if err := settle(ctx, cutover, s); err != nil {
+				return err
+			}
+			if f0, err = readFloors(ctx, db, r.table); err != nil {
+				return err
+			}
+			return r.backfillSettled(ctx, db, next, cutover, s)
+		}},
 		// Before the swap, so that the step likeliest to fail, on its grant, fails
 		// before readers see any change. Every insert from here on is stamped
 		// past the copy's cutover, so the live view needs none.
@@ -490,24 +547,48 @@ func (r *Rollup) swap(ctx context.Context, db querier, l *runLock, s settings) (
 			}
 			return nil
 		}},
+		{"deleted from the copy what was deleted from the live table", func() (err error) {
+			f1, err = r.floorCopy(ctx, db, next, f0, cutover, s)
+			return err
+		}},
 		// A view writes into whichever table holds its target's name, so the live
 		// view now writes into the copy, and the copy's view into the old table.
-		{"swapped the copy in", func() error {
+		{"swapped the copy in", func() (err error) {
+			if copyID, err = tableUUID(ctx, db, next.table); err != nil {
+				return err
+			}
 			if _, err := db.ExecContext(ctx, "EXCHANGE TABLES "+r.table+" AND "+next.table); err != nil {
+				_, refused := errors.AsType[*clickhouse.Exception](err)
+				unsure = !refused
 				return fmt.Errorf("exchange %s and %s: %w", r.table, next.table, err)
 			}
+			exchanged = true
+			return nil
+		}},
+		{"deleted from the live table what was deleted from the old one", func() error {
+			if err := r.catchUp(ctx, db, next, f1, cutover, s); err != nil {
+				return err
+			}
+			caughtUp = true
 			return nil
 		}},
 		// Reads that began before the swap may still hold the old table.
-		{"dropped the old table and its view", func() error { return dropCopy(ctx, db, next, false) }},
+		{"dropped the old table", func() error { return dropCopy(ctx, db, next, false) }},
 	}
 	// begun is the last step this run began.
 	begun := 0
 	defer func() {
-		if err != nil && begun >= copyStep {
-			// Before the exchange no reader holds the copy, so it drops with
-			// SYNC, as step 2 drops one, freeing its room for the rerun's step 1.
-			r.dropLeftCopy(ctx, l, begun < exchangeStep)
+		if err == nil || begun < copyStep {
+			return
+		}
+		// Before the exchange no reader holds the copy, so it drops with SYNC,
+		// as step 2 drops one, freeing its room for the rerun's step 1.
+		check := ""
+		if unsure {
+			check = copyID
+		}
+		if live := r.dropLeftCopy(ctx, l, begun < exchangeStep, check); live || exchanged {
+			err = r.stoppedSwapped(ctx, caughtUp, err)
 		}
 	}()
 	for i, step := range steps {
@@ -532,21 +613,68 @@ func (r *Rollup) swap(ctx context.Context, db querier, l *runLock, s settings) (
 // into the old table. It runs though ctx is done, and only while the lock still
 // names the run, since one that lost it may be dropping another run's copy. It
 // goes through the pool, since the run's own connection may have broken, on
-// one connection of it to the run's server (whileHeld). The table drops with SYNC if sync is set
-// (dropCopy). It logs what it dropped, or the drops to run once no run is
-// going.
-func (r *Rollup) dropLeftCopy(ctx context.Context, l *runLock, sync bool) {
+// one connection of it to the run's server (whileHeld). The table drops with
+// SYNC if sync is set (dropCopy). It logs what it dropped, or the drops to run
+// once no run is going.
+//
+// check is set where the exchange's reply was lost: it is the copy's UUID,
+// which went with its rows, and dropLeftCopy first reads the live table's to
+// report whether the copy is live, which an unread UUID leaves unknown.
+func (r *Rollup) dropLeftCopy(ctx context.Context, l *runLock, sync bool, check string) (live bool) {
 	ctx, cancel := cleanupContext(ctx)
 	defer cancel()
 	next := r.next()
-	err := l.whileHeld(ctx, func(c *sql.Conn) error { return dropCopy(ctx, c, next, sync) })
+	known := check == ""
+	err := l.whileHeld(ctx, func(c *sql.Conn) error {
+		if !known {
+			id, err := tableUUID(ctx, c, r.table)
+			if err != nil {
+				return err
+			}
+			live, known = id == check, true
+		}
+		return dropCopy(ctx, c, next, sync)
+	})
 	if err != nil {
 		slog.WarnContext(ctx, "left the copy of "+r.label+" and its view, which writes every insert into events into it; once no run is going, drop them, or rerun, which drops them first",
 			slog.String("drop", "DROP VIEW IF EXISTS "+next.view+"; DROP TABLE IF EXISTS "+next.table), slogx.Error(err))
-		return
+		if !known {
+			slog.WarnContext(ctx, "the exchange's reply was lost, and whether it swapped the copy of "+r.label+" in is unknown: it did if the table's UUID is the copy's",
+				slog.String("table", r.table), slog.String("copy_uuid", check))
+		}
+		return live
 	}
 	slog.InfoContext(ctx, "dropped the copy of "+r.label+" and its view, which the stopped rebuild left",
 		slog.String("table", next.table), slog.String("view", next.view))
+	return live
+}
+
+// stoppedSwapped returns the error of a rebuild that stopped once its copy was
+// the live table, wrapped in ErrSwapped, and logs it as an error: readers see
+// the copy, and unless it caught up (step 8), the rows deleted from the live
+// table since its floors were read for the swap stay in it.
+func (r *Rollup) stoppedSwapped(ctx context.Context, caughtUp bool, err error) error {
+	err = fmt.Errorf("%s: %w: %w", r.label, ErrSwapped, err)
+	msg := "rebuilding " + r.label + " swapped its copy in, then stopped before it dropped the old table"
+	if !caughtUp {
+		msg = "rebuilding " + r.label + " swapped its copy in, then stopped before it deleted from it the rows deleted from the old table since the floors were read; purge's next check and retention's next pass delete them again"
+	}
+	// The swap committed, so a stop that the caller's cancel caused is still the
+	// rebuild's error to report.
+	ctx = context.WithoutCancel(ctx)
+	slog.ErrorContext(ctx, msg, slogx.Error(err))
+	telemetry.RecordError(ctx, err)
+	return err
+}
+
+// tableUUID reads table's UUID, which an exchange carries with its rows.
+func tableUUID(ctx context.Context, db querier, table string) (string, error) {
+	var id string
+	if err := db.QueryRowContext(ctx,
+		"SELECT toString(uuid) FROM system.tables WHERE database = currentDatabase() AND name = ?"+plainRead, table).Scan(&id); err != nil {
+		return "", fmt.Errorf("read %s's UUID: %w", table, err)
+	}
+	return id, nil
 }
 
 // dropCopy drops a rebuild's copy, its view first, so no view is left writing
@@ -570,8 +698,9 @@ func dropCopy(ctx context.Context, db querier, next into, sync bool) error {
 }
 
 // refuseSwap returns a rebuild's refusal, if any: a database that isn't Atomic,
-// no finished build, no ALTER VIEW MODIFY QUERY grant, too little room, or
-// columns that aren't the code's.
+// no finished build, no ALTER VIEW MODIFY QUERY grant, too little room, columns
+// that aren't the code's, or a failing mutation on the table, which step 6
+// would wait on after the whole backfill.
 func (r *Rollup) refuseSwap(ctx context.Context, db querier) error {
 	engine, err := readEngine(ctx, db)
 	if err != nil {
@@ -608,14 +737,20 @@ func (r *Rollup) refuseSwap(ctx context.Context, db querier) error {
 		return fmt.Errorf("%s: %w: %d bytes free, %d more once an earlier rebuild's copy is dropped, and a copy of its %d bytes needs %d with its merges: %s",
 			r.label, ErrNoRoom, free, left, size, 2*size, truncateWay)
 	}
-	return r.refuseColumns(ctx, db)
+	if err := r.refuseColumns(ctx, db); err != nil {
+		return err
+	}
+	if err := refuseFailing(ctx, db, r.table); err != nil {
+		return fmt.Errorf("%s: %w", r.label, err)
+	}
+	return nil
 }
 
 // refuseColumns returns ErrColumnsDiffer unless the table holds the code's
 // columns, by name and type in any order.
 func (r *Rollup) refuseColumns(ctx context.Context, db querier) error {
 	rows, err := db.QueryContext(ctx,
-		"SELECT name, type FROM system.columns WHERE database = currentDatabase() AND table = ?", r.table)
+		"SELECT name, type FROM system.columns WHERE database = currentDatabase() AND table = ?"+plainRead, r.table)
 	if err != nil {
 		return fmt.Errorf("read %s's columns: %w", r.table, err)
 	}
@@ -657,14 +792,14 @@ func (r *Rollup) refuseColumns(ctx context.Context, db querier) error {
 // a copy made with CREATE TABLE AS lands, and the size of table's active parts.
 func diskSpace(ctx context.Context, db querier, table string) (free, size uint64, err error) {
 	if err := db.QueryRowContext(ctx,
-		"SELECT sum(bytes_on_disk) FROM system.parts WHERE database = currentDatabase() AND table = ? AND active",
+		"SELECT sum(bytes_on_disk) FROM system.parts WHERE database = currentDatabase() AND table = ? AND active"+plainRead,
 		table).Scan(&size); err != nil {
 		return 0, 0, fmt.Errorf("read %s's size: %w", table, err)
 	}
 	if err := db.QueryRowContext(ctx,
 		`SELECT sum(free_space) FROM system.disks WHERE name IN (
 		     SELECT arrayJoin(disks) FROM system.storage_policies WHERE policy_name = (
-		         SELECT storage_policy FROM system.tables WHERE database = currentDatabase() AND name = ?))`,
+		         SELECT storage_policy FROM system.tables WHERE database = currentDatabase() AND name = ?))`+plainRead,
 		table).Scan(&free); err != nil {
 		return 0, 0, fmt.Errorf("read the free space on %s's disks: %w", table, err)
 	}

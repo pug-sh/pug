@@ -2,12 +2,13 @@ package rollup30m
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
 )
 
-// SetAfterStep makes Rebuild call f after each of its steps, 1 to 7, and stop
+// SetAfterStep makes Rebuild call f after each of its steps, 1 to 9, and stop
 // there with f's error, until the test ends.
 func SetAfterStep(t testing.TB, f func(step int) error) {
 	t.Helper()
@@ -60,12 +61,13 @@ func SetGrant(t testing.TB, held bool) {
 
 // Profile is what a run reads from its ClickHouse user's profile: a cap on
 // max_execution_time, at TimeCap where Capped, whether the user can't change
-// max_execution_time or timeout_overflow_mode, and the mode the latter reads.
+// max_execution_time, and the value of each other setting the run sends that
+// the user can't change.
 type Profile struct {
-	Capped                   bool
-	TimeCap                  time.Duration
-	TimeFixed, OverflowFixed bool
-	Overflow                 string
+	Capped    bool
+	TimeCap   time.Duration
+	TimeFixed bool
+	Fixed     map[string]string
 }
 
 // SetProfile makes a run read p as its ClickHouse user's profile, until the
@@ -74,7 +76,7 @@ func SetProfile(t testing.TB, p Profile) {
 	t.Helper()
 	old := readProfile
 	readProfile = func(context.Context, querier) (profile, error) {
-		return profile{capped: p.Capped, timeCap: p.TimeCap, timeFixed: p.TimeFixed, overflowFixed: p.OverflowFixed, overflow: p.Overflow}, nil
+		return profile{capped: p.Capped, timeCap: p.TimeCap, timeFixed: p.TimeFixed, fixed: p.Fixed}, nil
 	}
 	t.Cleanup(func() { readProfile = old })
 }
@@ -82,7 +84,7 @@ func SetProfile(t testing.TB, p Profile) {
 // ReadProfile reads the profile of db's ClickHouse user as a run does.
 func ReadProfile(ctx context.Context, db querier) (Profile, error) {
 	p, err := userProfile(ctx, db)
-	return Profile{Capped: p.capped, TimeCap: p.timeCap, TimeFixed: p.timeFixed, OverflowFixed: p.overflowFixed, Overflow: p.overflow}, err
+	return Profile{Capped: p.capped, TimeCap: p.timeCap, TimeFixed: p.timeFixed, Fixed: p.fixed}, err
 }
 
 // SetUnlockTimeout makes a run try to drop its lock for d, until the test ends.
@@ -96,3 +98,33 @@ func SetUnlockTimeout(t testing.TB, d time.Duration) {
 // ViewQuery returns the view query a build creates the view with, where between
 // the SELECT and the GROUP BY.
 func (r *Rollup) ViewQuery(where string) string { return r.viewQuery(where) }
+
+// Risen returns, for each project whose rows a delete removed from the live
+// table between the floors before and after, the bucket a rebuild deletes its
+// rows below, given limit, the cutover's bucket.
+func Risen(before, after map[string]time.Time, limit time.Time) map[string]time.Time {
+	return risen(before, after, limit)
+}
+
+// DeleteStatements returns the statements that delete each project's rows of
+// table below its bound, chunk projects at most to one, each as its query and
+// its arguments.
+func DeleteStatements(table string, bounds map[string]time.Time, chunk int) []string {
+	var out []string
+	for _, s := range deleteStatements(table, bounds, chunk) {
+		out = append(out, s.query+" "+fmt.Sprint(s.args))
+	}
+	return out
+}
+
+// SetDeleteWait makes each of a rebuild's waits on a table's mutations give up
+// after d, until the test ends.
+func SetDeleteWait(t testing.TB, d time.Duration) {
+	t.Helper()
+	old := deleteWait
+	deleteWait = d
+	t.Cleanup(func() { deleteWait = old })
+}
+
+// WithoutDeadline returns ctx as a run hands it to its statements.
+func WithoutDeadline(ctx context.Context) context.Context { return withoutDeadline(ctx) }

@@ -34,14 +34,18 @@ func newRebuildRollupCmd() *cobra.Command {
 			"An interrupted build is redone the same way.\n\n" +
 			"--rollup numeric rebuilds the numeric property rollup instead, which migration 022\n" +
 			"builds (docs/architecture/numeric-rollup.md), by swapping a copy in: it builds a copy\n" +
-			"beside the table on a cutover as above, gives the live view the code's query, and\n" +
+			"beside the table on a cutover as above, gives the live view the code's query, deletes\n" +
+			"from the copy what purge and retention deleted from the table meanwhile, and\n" +
 			"exchanges the copy in, so servers read a complete table throughout and\n" +
-			"PUG_ROLLUP_30M_ENABLED stays on. It refuses, changing nothing, a database whose\n" +
-			"engine isn't Atomic, a rollup with no finished build, a user without the ALTER\n" +
-			"VIEW MODIFY QUERY grant on its view, a disk with less free space than twice the\n" +
-			"table, and a table whose columns aren't the code's; --truncate rebuilds it in\n" +
+			"PUG_ROLLUP_30M_ENABLED stays on. It then deletes from the table what they deleted\n" +
+			"from the old one before the exchange. Each wait on a table's deletes lasts at most\n" +
+			"10 minutes. It refuses, changing nothing, a database whose engine isn't Atomic, a\n" +
+			"rollup with no finished build, a user without the ALTER VIEW MODIFY QUERY grant on\n" +
+			"its view, a disk with less free space than twice the table, a table whose columns\n" +
+			"aren't the code's, and a table with a failing mutation; --truncate rebuilds it in\n" +
 			"place instead, as above. A rebuild stopped part way drops its copy and the copy's\n" +
-			"view on its way out, and is started over by a rerun.\n\n" +
+			"view on its way out, and is started over by a rerun. One that stops after the\n" +
+			"exchange says so: readers see the copy.\n\n" +
 			"Every build takes its rollup's lock, the table <rollup table>_build_lock, and\n" +
 			"refuses while another run holds it, as do the down steps of migrations 019 and 022,\n" +
 			"which drop a rollup. Still, start none while `pug migrate` runs. A run drops its\n" +
@@ -57,9 +61,13 @@ func newRebuildRollupCmd() *cobra.Command {
 			"profile caps max_execution_time, the default hour fits under the cap, and a longer\n" +
 			"time given is refused. Where the profile doesn't let the user change it, a time given\n" +
 			"is refused, and a month runs until the connection's read timeout, 300 seconds unless\n" +
-			"CLICKHOUSE_URL sets read_timeout (as ?read_timeout=2h). A profile that fixes\n" +
-			"timeout_overflow_mode to break is refused, since a month stopped at its limit would\n" +
-			"insert part of its rows.",
+			"CLICKHOUSE_URL sets read_timeout (as ?read_timeout=2h). Every read a run acts on\n" +
+			"sets each overflow mode to throw, so a read past one of the profile's limits fails\n" +
+			"rather than returning part of its answer. The months' INSERTs read events with the\n" +
+			"deletes still running on them applied, which the other reads don't, and none uses\n" +
+			"the query condition cache. A profile that fixes an overflow mode to another than\n" +
+			"throw, apply_mutations_on_fly either way, or use_query_condition_cache on, is\n" +
+			"refused.",
 		Args:         cobra.NoArgs,
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {

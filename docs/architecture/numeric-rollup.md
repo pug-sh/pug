@@ -321,10 +321,23 @@ and an unfinished one is started over.
     whose connection breaks then fails, naming `read_timeout`, and the run
     refuses `--max-execution-time`.
 
-  Each month's INSERT also sets `timeout_overflow_mode` to `throw`. Under
-  `break`, an INSERT that reached its limit would stop reading and insert what
-  it had read, and the month would pass as built. A profile that fixes the
-  setting to `break` is refused.
+  Every read a run acts on, each month's INSERT included, sets all eleven
+  overflow modes (`timeout_overflow_mode`, `group_by_overflow_mode` and the
+  rest) to `throw`. Under `break`, or `any` for a GROUP BY, a read that reached
+  one of the profile's limits would return part of its answer and succeed: a
+  month would pass as built, and a read of a rollup's floors would miss
+  projects, which a rebuild would take for purged (section 6). A profile that
+  fixes a mode to anything else is refused. The settings go in each statement's
+  SETTINGS clause, since clickhouse-go's `WithSettings` replaces a context's
+  settings rather than adding to them. The months' INSERTs also apply the
+  deletes still running on `events`, and leave the query condition cache
+  alone, while the run's other reads do neither (section 6), so a profile that
+  fixes `apply_mutations_on_fly` either way, or `use_query_condition_cache` on,
+  is refused too.
+
+  A caller's deadline reaches no statement: a run hides it from clickhouse-go,
+  which would send it on as `max_execution_time`, and stops at it all the same.
+  Only the months' INSERTs carry `max_execution_time`, from their own deadline.
 
 ## 4. Size
 
@@ -494,42 +507,63 @@ throughout. With `<t>` the table:
    alters `<t>` to the code's columns, then swaps. An added column is an
    `ADD COLUMN`, a dropped one a `DROP COLUMN`, and a retype a `MODIFY COLUMN`
    on the live rollup, a mutation that rewrites the whole table.
+   Refuse while a mutation on `<t>` is failing (`system.mutations`,
+   `latest_fail_reason`), which step 6 would wait on after the whole backfill.
+   The refusal names the mutation and the `KILL MUTATION` that drops it.
 2. Drop what an earlier rebuild left: `<t>_next_mv`, then `<t>_next`.
 3. Create `<t>_next` as `<t>` (`CREATE TABLE <t>_next AS <t>`), which copies
    its columns, the code's since step 1, and its engine, ORDER BY and
    PARTITION BY, and its view `<t>_next_mv TO <t>_next` with a cutover on
    `insert_time`, as section 3's build does.
-4. Wait until ClickHouse's clock is 2 minutes past the cutover, then backfill
-   `<t>_next` from the events stamped before it, a UTC month at a time.
+4. Wait until ClickHouse's clock is 2 minutes past the cutover, then read
+   `<t>`'s floors, each project's lowest bucket (F0), and backfill `<t>_next`
+   from the events stamped before the cutover, a UTC month at a time. The
+   backfill reads `events` with the deletes still running on them applied
+   (`apply_mutations_on_fly = 1`), so a row that purge, retention or erasure
+   queued a delete of never reaches the copy. It leaves the query condition
+   cache alone (`use_query_condition_cache = 0`): a read that applies deletes on
+   the fly fills it with granules it read as empty, which would hide their rows
+   from a later read of the same condition until the deletes finish.
 5. `ALTER TABLE <t>_mv MODIFY QUERY` with the code's SELECT, so the live view
    writes what the copy was built with. Its cutover can be the copy's or none,
    since every insert from then on is stamped past it. When the query is
    unchanged, this changes nothing.
-6. `EXCHANGE TABLES <t> AND <t>_next`. Readers now see the copy, and `<t>_mv`
+6. Floor the copy. Wait until `<t>` has no unfinished mutation, at most 10
+   minutes, stopping at once at one that fails; read its floors again (F1); and
+   delete from `<t>_next` what purge and retention deleted from `<t>` since F0
+   (section 7, "During a rebuild"). Then wait for those deletes, at most 10
+   minutes too, so readers of the copy never see their rows.
+7. `EXCHANGE TABLES <t> AND <t>_next`. Readers now see the copy, and `<t>_mv`
    writes into it.
-7. Drop `<t>_next_mv`, which now writes into the old table, and only then
-   `<t>_next`, the old table. Neither drop uses `SYNC`: `DROP TABLE ... SYNC`
-   waits for every read of the table to finish.
+8. Catch up. Drop `<t>_next_mv`, which now writes into the old table. Wait for
+   the old table's mutations, at most 10 minutes: a delete queued on `<t>`
+   before the swap went with the old table. Read its floors (F2), and delete
+   from `<t>` what was deleted from the old table since F1, as step 6 does,
+   without waiting for it: on the live table, it is purge's and retention's to
+   see from then on.
+9. Drop `<t>_next`, the old table, without `SYNC`: `DROP TABLE ... SYNC` waits
+   for every read of the table to finish.
 
 It rests on how ClickHouse binds a view to its target, the same on every build
 tested (26.3.77.6, 26.5.1.882 and 26.8.65.19):
 
 - **By name.** A view writes into whichever table holds its target's name, and
   its metadata stores the name, so a restart at any step changes nothing. After
-  step 6, `<t>_mv` writes into the copy and `<t>_next_mv` into the old table.
+  step 7, `<t>_mv` writes into the copy and `<t>_next_mv` into the old table.
   Exchanging the two views' names instead would leave each writing where it did,
   so the procedure never renames a view.
 - **A missing target breaks every insert.** While any view's target is missing,
   every insert into `events` fails with `UNKNOWN_TABLE`. Async inserts queued
-  without waiting are lost when their flush fails. So step 7 drops the view
-  before its table, and no step leaves a view without its target.
+  without waiting are lost when their flush fails. So step 8 drops the view
+  before step 9 drops its table, and no step leaves a view without its target.
 - **An insert already running keeps its tables.** It writes through the views
-  and tables it started with: an insert running across step 6 reaches the copy
+  and tables it started with: an insert running across step 7 reaches the copy
   once, through `<t>_next_mv`. Async inserts queued across the swap are written
   by the views that hold the names when they flush, also once.
 - **A read already running keeps the old table** and finishes on it.
 - **A delete queued before the swap stays with the old table**, since a mutation
-  follows the data, not the name (section 7).
+  follows the data, not the name (section 7), which is why step 8 waits on the
+  old table. So does `SYSTEM STOP MERGES`, which ClickHouse keeps per table.
 
 On each of those builds, five rebuilds in a row under steady sync and async
 inserts, changing the view's query each time, failed no insert. The table matched
@@ -539,7 +573,7 @@ query.
 On 26.5 and 26.8.65.19, a rebuild whose code adds a column failed no insert,
 with `<t>` altered first or not, and its table matched its source, the new column
 included. Without the alteration, the live view's query had a column its target
-lacked from step 5 to step 6, and the view left that column out; with it, the old
+lacked from step 5 to step 7, and the view left that column out; with it, the old
 query lacked a column its target had until step 5. Step 1 refuses the unaltered
 case anyway: a retype wasn't tested, and one rule for every change of columns is
 simpler to hold.
@@ -548,12 +582,12 @@ simpler to hold.
 statement failing. A run that stops once step 3 has begun drops `<t>_next_mv`,
 then `<t>_next`, on its way out, before it drops its lock: the view would
 otherwise write every insert into `events` a second time until a rerun, into
-the copy or, after step 6, into the old table. It drops only while the lock
+the copy or, after step 7, into the old table. It drops only while the lock
 still names it, since a run that lost the lock may hold another run's copy, and
 it checks the lock and drops on one connection of the pool: the run's own
 may have broken, and a restart of ClickHouse between the check and the drops,
 which empties the lock for another run to take, breaks that connection too,
-where the pool would send a drop again on the next. Before step 6 the copy
+where the pool would send a drop again on the next. Before step 7 the copy
 drops with `SYNC`, freeing its room for a rerun's step 1; after it, the old
 table drops without, since reads may still hold it. A run that lost its lock,
 or whose drops fail, logs the drops to run once no run is going. A rerun never
@@ -565,14 +599,22 @@ after a stop at any step:
 | Stopped | Readers see | The rerun's step 2 drops |
 |---|---|---|
 | before step 5 took effect | the live table, untouched | the copy, finished or not, and its view |
-| after step 5, before step 6 | the live table, which the live view writes with the code's query from step 5 | the finished copy and its view |
-| after step 6 | the finished copy | the old table, and its view if step 7 hadn't dropped it |
+| after step 5, before step 7 | the live table, which the live view writes with the code's query from step 5 | the finished copy and its view |
+| after step 7 | the finished copy | the old table, and its view if step 8 hadn't dropped it |
 
-After a stop between steps 5 and 6, the live table holds the old query's rows and
+After a stop between steps 5 and 7, the live table holds the old query's rows and
 the code's side by side until the rerun's swap lands, which matters only when the
-query changed. A run killed after step 6 leaves the old table and its view
+query changed. A run killed after step 7 leaves the old table and its view
 taking writes beside the live one until a rerun drops them; the rerun then
-builds once more for nothing. MODIFY QUERY runs before EXCHANGE so that the
+builds once more for nothing.
+
+A run that stops once its copy is the live table returns `ErrSwapped` and logs
+the stop as an error. Unless step 8 finished, the rows purge and retention
+deleted from the old table after step 6 read its floors stay in the live one
+until their next pass deletes them again (section 7). A run whose reply to the
+exchange was lost reads `<t>`'s UUID, which an exchange carries with the rows,
+to tell whether the swap ran; one that can't read it logs that the answer is
+unknown. MODIFY QUERY runs before EXCHANGE so that the
 step likeliest to fail, on its new grant, fails before readers see any change.
 A stopped run drops its lock on the way out, so the rerun can take it, unless
 ClickHouse stays out of its reach for the 30 seconds its release tries; a
@@ -618,7 +660,7 @@ kind:
   per key (`uniqMerge(uniq_state)`, `sum(cnt)`), not stored bytes.
 
 Erasure doesn't touch it, since it has no per-person key ([`erasure.md`](erasure.md)),
-and purge and retention catch what a backfill copied, as for this table
+and its rebuild applies purge's and retention's deletes as this table's does
 (section 7). Migration 019 is unchanged: it builds only a rollup with no
 finished view.
 
@@ -651,19 +693,52 @@ was an erased person's reads that value as its MIN and MAX, where raw reads 0.
 - `internal/lint`'s `tenantTables` names it, so every read must filter on
   `project_id`.
 - **During a rebuild.** Purge and retention delete from the live table, not from
-  the copy, and the backfill may already have copied rows they delete. A delete
-  queued on the live table before the swap stays with the old table. Both jobs
-  catch the leftovers on their next pass after the swap:
+  the copy, and a delete reaches only the rows it finds when queued, so the
+  rebuild applies theirs itself (section 6):
+  - its backfill reads `events` with the deletes still running on them applied;
+  - step 6 finds the projects whose floor, their lowest bucket, rose across the
+    first of a UTC month since the backfill began, and the projects gone, and
+    deletes from the copy each one's rows below the start of its new floor's
+    month, or all of them, never past the cutover's bucket, where the rows of
+    events inserted during the rebuild begin;
+  - step 8 does the same on the live table for what was deleted from the old
+    one between step 6's read and the swap.
+
+  A floor that fell, as a late event lowers it, or rose within a month, deletes
+  nothing. This rests on purge and retention being the only deletes from the
+  table, purge deleting every row of a project and retention every row below
+  the first of a UTC month, and the table's engine dropping no row in a merge
+  (AggregatingMergeTree with no TTL): a floor then rises only past a cut, and a
+  project leaves only by purge. A new way of deleting from the table, or an
+  engine or TTL that drops rows in a merge, needs `floor.go` revisited; both
+  jobs' table lists say so.
+
+  Purge and retention catch what a rebuild leaves on their next pass:
   - purge checks every finished project deletion for 30 days, and its next
     pass, 5 minutes away at most, reopens one whose rows came back
     (`ListOpenProjectDeletions`);
   - retention counts every table's rows before each org's cut on every daily
     pass, and deletes what it finds.
 
+  That covers a rebuild stopped after the swap before step 8 finished, which
+  leaves the rows deleted from the old table after step 6 read its floors; a
+  project purged during a rebuild, whose rows at or past the cutover's bucket,
+  of events dated past it or inserted during the rebuild, stay, since the cap
+  keeps the rows of a project's new events from a delete that took it for gone;
+  a retention pass that cut this table while it skipped a busy `events`, whose
+  cut on a later pass came after the backfill read the month, so the copy holds
+  what `events` still held, as the live table did; and a late event older than
+  a cut, landing during a rebuild that overlaps it. One case goes the other
+  way: a project cut during a rebuild loses its copy's rows between the cut and
+  the start of the month its floor rose into. The live table holds none there,
+  so the copy holds some only when its query counts what the old one didn't, or
+  when a late event reached the copy before the live table at step 6's read.
+  The next rebuild restores them.
+
   Meanwhile a deleted project has no dashboards, so no tile reads its rows. A
-  tile whose window starts before retention's cut does read the rows retention
-  deleted from `events`, until its next pass deletes them from the swapped-in
-  table: up to a day in which tiles show history the org no longer keeps.
+  tile whose window starts before retention's cut does read the rows a rebuild
+  left, until retention's next pass deletes them: up to a day in which tiles
+  show history the org no longer keeps.
 
 ## 8. Tests
 
@@ -703,8 +778,25 @@ was an erased person's reads that value as its MIN and MAX, where raw reads 0.
   - inserts into `events` running before, during and after the swap, sync and
     async, all reach the table once;
   - a rebuild stopped after each step, or failing in its backfill, leaves no
-    copy, view or lock, and run again leaves a correct table, and inserts into
+    copy, view or lock, says from step 7 on that its copy is live
+    (`ErrSwapped`), and run again leaves a correct table, and inserts into
     `events` succeed at every stop;
+  - a cut or a purge of `events` and the live table during a rebuild, once the
+    backfill read the rows or once the copy is floored, leaves the table equal
+    to a fresh build, keeping a project new since; a cut still running on
+    `events` never reaches the copy, and one still running on the live table,
+    over a URL that applies deletes on the fly, is seen once it finishes;
+  - a mutation failing on the live table is refused at step 1, and one that
+    starts failing after the backfill stops the rebuild at once at step 6; one
+    held unfinished stops it at its bound, before the swap at step 6, or at
+    step 8 with the copy live, logged as an error;
+  - over a URL that caps GROUP BY and has a read past the cap return part of its
+    answer, the floor read and a month's backfill throw;
+  - under a caller's deadline only the months' INSERTs send
+    `max_execution_time`, from their own; the INSERTs send on-the-fly deletes on
+    and the condition cache off, the reads the run acts on send both off, and
+    all of them send every overflow mode as `throw` (`system.query_log`); the
+    caller's deadline still stops the run;
   - a month whose INSERT outlives the connection's read timeout runs once and
     finishes, and one past `--max-execution-time` fails, naming the month, the
     limit and the flag;
@@ -729,13 +821,17 @@ was an erased person's reads that value as its MIN and MAX, where raw reads 0.
     a rebuild its copy too, logging the drops to run;
   - a profile that caps `max_execution_time` under the time asked for, or so
     low no month has time, that doesn't let the user change it, or that fixes
-    `timeout_overflow_mode` to `break` is refused before anything changes, and
-    under a fixed `max_execution_time` a month past the URL's `read_timeout`
-    fails, naming it;
+    an overflow mode to another than `throw`, `apply_mutations_on_fly` either
+    way or `use_query_condition_cache` on, is refused before anything changes,
+    one that fixes each to what the run sends is taken, and under a fixed
+    `max_execution_time` a month past the URL's `read_timeout` fails, naming
+    it;
   - the down migration's drop leaves no view, copy or lock behind;
   - a run whose connection breaks, at its lock, a month, the exchange or a read
     of the clock, sends nothing more but the drops of a rebuild's copy and the
-    lock's release, and a rerun builds what a fresh build would;
+    lock's release, and a rerun builds what a fresh build would; one whose
+    reply to the exchange was lost first reads which table is live, and says
+    its copy is (`ErrSwapped`), even where the drop of its copy then fails;
   - a release whose drop ran but whose reply was lost leaves the lock another
     run took since;
   - a run whose connection breaks, and whose next one reaches another server,
