@@ -216,8 +216,9 @@ Rules:
    request too big for one statement gets several consecutive numbers of its
    own, its identifiers divided evenly over them in their frozen order, so a
    pass that rebuilds one of its statements needs only its first number and
-   count. Identifiers have no length limit at ingest, so a single identifier too
-   long for a statement fails its request. A statement's size counts its whole
+   count. Ingest limits an identifier to 255 characters, but one stored before
+   that limit, or named in an erasure request, can be longer, so a single
+   identifier too long for a statement fails its request. A statement's size counts its whole
    text with every value bound, both lists included, on whichever table renders
    it longest. `profile_aliases` statement `n` holds the profile ids of statement
    `n`'s requests, a split request's in its first statement only, and an empty

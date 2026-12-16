@@ -287,6 +287,12 @@ older SDKs of the same major, even though buf's breaking check lets it through.
 It goes into a new major. The digest raises a minor for it, but a minor promises
 only additions.
 
+**Except a size limit that no real value reaches.** A maximum length added to stop
+abuse stays in the same major, where the digest raises the minor as usual. Check
+everything hosted stores first and leave a wide margin, since self-hosted servers
+can't be checked. The pull request gives the length of the longest real value, never
+the value, and the release notes name the limit.
+
 ## 6. Startup checks
 
 `start()` builds CheckCompatibility's answer once, after mounting every other service, from
