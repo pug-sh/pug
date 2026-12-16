@@ -419,7 +419,7 @@ All in `internal/core/insights`:
   the new table.
 - **During a rebuild.** A rebuild swaps a copy in as the numeric rollup's does,
   through the same code, and applies the deletes purge and retention make while
-  it runs the same way, leaving the same cases to their next pass
+  it runs the same way, with the same cases left for their next pass or a rerun
   ([numeric-rollup.md](numeric-rollup.md), section 7, "During a rebuild").
 
   An INSERT into `events` that runs while the swap's exchange does can write its

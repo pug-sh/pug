@@ -160,11 +160,15 @@ The goose runner (`internal/app/migrate/clickhouse`) and
 before it applies any ClickHouse migration, every time: once 023 is applied
 nothing is pending, so a ClickHouse rolled back after it would otherwise meet
 no check. `pug migrate` runs it last, after Postgres and NATS, so a refused run
-has already migrated those two. A rollback doesn't check, so 023's down stays a
-way back out. `pug migrate` only goes up; the rollback is
-`pug clickhouse migrate --direction down --num N`, which undoes the newest N
-migrations (`--num 1` undoes 023 while it is the newest), and without `--num`
-undoes them all.
+has already migrated those two. A rollback doesn't check, since 023's down only
+takes the settings off. It rewrites no part, so it is no way back below the
+floor (see To back out, in the runbook). `pug migrate` only goes up; the
+rollback is `pug clickhouse migrate --direction down --num N`, which undoes the
+newest N migrations (`--num 1` undoes 023 while it is the newest), and without
+`--num` undoes them all. `pug seed` checks through `createConnection` before
+its reset. The reset drops Postgres, then runs the runner's down, which doesn't
+check, and its up, whose refusal would come after both stores were dropped and
+leave ClickHouse without its tables.
 
 Each check reads the version of the server that answers it. A process checks
 once, when it connects; the runner and `pug clickhouse rebuild-rollup` check
@@ -490,13 +494,25 @@ map_buckets_coefficient, map_buckets_min_avg_size`, or the migration's Down.
 Merges then write plain parts. A converted month stays bucketed, and readable,
 until step 3's `OPTIMIZE`, run after the reset, rewrites it plain.
 
+Back out on a server at or above the floor. Neither way rewrites a part, and
+neither makes a server below the floor usable: pug refuses one whether 023 is
+applied or not; one without bucketed `Map` doesn't attach `events`, so the
+reset can't run there; and one with it reads converted months with their keys
+reordered (see Version floor). Going back a release line failed even after the
+reset and a remerge, from 26.5 to 26.2. From below the floor, the way back is
+up, to a server at or above it.
+
 ### Dry run, before the first month
 
 Optional. It rewrites a copy of one month and compares it with the original,
 without touching `events`. `ATTACH PARTITION ... FROM` copies by hard links, so
-only the rewritten part takes disk, about the month's size. Run the `OPTIMIZE`
-with the `receive_timeout` of step 3 above. Its `SETTINGS` clause matters here
-too: a skipped rewrite would compare two plain copies and return 1.
+only the rewritten part takes disk, about the month's size. Pick a month whose
+parts are all plain, with `bucketed` at 0 in step 2's list above: the copy
+keeps the parts as they are and the reset rewrites none, so a month that merges
+have already bucketed, even in part, would compare buckets with buckets. Run
+the `OPTIMIZE` with the `receive_timeout` of step 3 above. Its `SETTINGS`
+clause matters here too: a skipped rewrite would compare two plain copies and
+return 1.
 
 The copy holds the month's events where erasure, project deletion and
 retention don't reach. A request that completed while it existed would leave
@@ -504,15 +520,41 @@ its rows in `map_buckets_check`, though pug reported it done, and a retention
 pass would leave the rows it deleted from `events`. Only the passes of
 `pug cron erasure` and `pug cron purge` complete a request, and only those of
 `pug cron retention` delete rows past an org's retention, so hold all three
-for the whole sitting:
+for the whole sitting. Hold the deployment's ClickHouse backups too: a backup
+taken while the copy exists keeps it for as long as the backup lives. The hold
+has to be the sitting's own. Suspending what is suspended already changes
+nothing, so a sitting that started during another would share its hold, and the
+other's step 6 would resume the passes and the backups while this sitting's copy
+exists. So a sitting starts by creating the database `map_buckets_hold`, which
+only one `CREATE` can make, and drops it last, after it has resumed what it
+held: while it exists, no other sitting can start. Suspending doesn't stop a run
+by hand, so while `map_buckets_hold` exists, from step 1 to step 6 and through
+the recovery below, nobody takes a backup or runs `pug cron erasure`,
+`pug cron purge` or `pug cron retention` by hand. One operator runs a sitting,
+from step 1 to step 6.
 
-1. Suspend the three CronJobs, or whatever else schedules the passes.
-   Suspending stops new runs only, so wait until a pass already running has
-   ended: an erasure or purge pass stops at its 3-minute timeout at the
-   latest, a retention pass at its 30-minute one.
+1. Take the hold, with your name and the time as its comment. If the `CREATE`
+   fails because the database exists, don't go on, and leave it alone: its
+   comment, in `system.databases`, says who took it and when. A sitting still
+   running drops it at its step 6: start again after that. One that stopped part
+   way left it, and whoever ran that sitting finishes it with the recovery
+   below.
+
+   ```sql
+   CREATE DATABASE map_buckets_hold COMMENT '<who>, <when>';
+   ```
+
+   Then check that none of these is suspended already: the three CronJobs, or
+   whatever else schedules the passes, and whatever schedules the backups. One
+   that is may be an operator's hold, such as one that keeps erasure's deletes
+   off a table: wait until whoever suspended it has resumed it. Then suspend
+   them all. Suspending stops new runs only, so wait until a pass or a backup
+   already running has ended: an erasure or purge pass stops at its 3-minute
+   timeout at the latest, a retention pass at its 30-minute one.
+
 2. Check with this Postgres query that no request or deletion is open: it
-   returns 0. The held passes won't complete one that is, so if it doesn't,
-   resume the three and start again once they have.
+   returns 0. The held passes won't complete one that is, so if it doesn't, end
+   the sitting as step 6 does, and start again once the passes have.
 
    ```sql
    SELECT (SELECT count(*) FROM compliance_requests
@@ -524,20 +566,14 @@ for the whole sitting:
    keeps the rows that a delete still running on `events` goes on to remove
    (checked on 26.8), and the Postgres query doesn't see retention's deletes.
 
-3. In ClickHouse, copy the month, rewrite the copy, check it, compare, and drop
-   the database with `SYNC`, which waits until its data is deleted. The drop
+3. In ClickHouse, copy the month and check the copy. Every drop of the copy
    sends `max_table_size_to_drop = 0`, since ClickHouse refuses to drop a table
    past that setting, 50 GB unless the server sets it, and each of the copy's
    tables is about the month's size: run the sitting as a user whose profile
-   allows that value.
-   `optimize_throw_if_noop` makes the `OPTIMIZE` fail where it would otherwise
-   skip the rewrite without an error: on a month with no parts, such as a
-   mistyped one, or when a merge already running on the copy holds its parts
-   past the 120 seconds `OPTIMIZE FINAL` waits for one
-   (`lock_acquire_timeout_for_background_operations`). The check returns 1 when
-   the copy has parts and every one is bucketed, and 0 while a rewrite whose
-   client stopped waiting still runs: compare only once it returns 1. The
-   comparison returns 1 when every row matches, keys in the order written:
+   allows that value. The check returns 1 when the copy has parts and none is
+   bucketed. Go on to step 4 only at 1: at 0 the month holds buckets already,
+   such as from a merge since it was listed, so drop the copy as after a run
+   that stopped part way, below, and start this step again with another month.
 
    ```sql
    CREATE DATABASE map_buckets_check;
@@ -547,6 +583,26 @@ for the whole sitting:
        map_buckets_coefficient, map_buckets_min_avg_size;
    CREATE TABLE map_buckets_check.bucketed AS events;
    ALTER TABLE map_buckets_check.plain ATTACH PARTITION <YYYYMM> FROM events;
+
+   SELECT count() > 0
+          AND countIf(has(substreams, 'custom_properties.buckets_info')) = 0
+   FROM system.parts_columns
+   WHERE database = 'map_buckets_check' AND table = 'plain' AND active
+     AND column = 'custom_properties';
+   ```
+
+4. Rewrite the copy, check it, compare, and drop the database with `SYNC`,
+   which waits until its data is deleted. `optimize_throw_if_noop` makes the
+   `OPTIMIZE` fail where it would otherwise skip the rewrite without an error:
+   on a month with no parts, such as a mistyped one, or when a merge already
+   running on the copy holds its parts past the 120 seconds `OPTIMIZE FINAL`
+   waits for one (`lock_acquire_timeout_for_background_operations`). The check
+   returns 1 when the rewritten copy has parts and every one is bucketed, and 0
+   while a rewrite whose client stopped waiting still runs: compare only once
+   it returns 1. The comparison returns 1 when every row matches, keys in the
+   order written:
+
+   ```sql
    ALTER TABLE map_buckets_check.bucketed
        ATTACH PARTITION <YYYYMM> FROM map_buckets_check.plain;
    OPTIMIZE TABLE map_buckets_check.bucketed PARTITION <YYYYMM> FINAL
@@ -571,7 +627,7 @@ for the whole sitting:
    DROP DATABASE map_buckets_check SYNC SETTINGS max_table_size_to_drop = 0;
    ```
 
-4. Check that the copy is gone, which returns 0. A drop without `SYNC` takes
+5. Check that the copy is gone, which returns 0. A drop without `SYNC` takes
    the database out of `system.databases` at once, but leaves its tables in
    `system.dropped_tables`, their data on disk, until ClickHouse deletes them
    8 minutes later by default (`database_atomic_delay_before_drop_table_sec`).
@@ -584,16 +640,23 @@ for the whole sitting:
            WHERE database = 'map_buckets_check');
    ```
 
-5. Resume the three CronJobs.
+6. Resume what step 1 suspended, and only then drop the hold:
 
-The hold delays requests and deletions made during the sitting, and retention's
-deletes, until the passes resume. If the sitting runs past an hour, a server
-that starts during it can log that erasure requests have been pending for over
-an hour: one made since the hold began is waiting, which is expected. Keep the
-run to one sitting. A backup taken while the copy exists keeps it for as long
-as the backup lives, and a restore from that backup can bring the copy back.
-After a run that stopped part way, at an error or an interruption, or after
-such a restore, run this, then step 4's check, before the passes run again:
+   ```sql
+   DROP DATABASE map_buckets_hold;
+   ```
+
+The hold delays requests and deletions made during the sitting, retention's
+deletes and any backup due, until step 6. If the sitting runs past an hour, a
+server that starts during it can log that erasure requests have been pending
+for over an hour: one made since the hold began is waiting, which is expected.
+Keep the run to one sitting. A run that stopped part way, at an error or an
+interruption, leaves the hold taken. A backup that ran despite the hold keeps
+the copy, and a restore from it brings the copy back, and `map_buckets_hold`
+with it if the backup held that: after such a restore, take the hold as in
+step 1, and if the `CREATE` fails because the restore brought it back, take that
+one as yours and go on with step 1. In either case, run this under the hold,
+then step 5's check, and only then step 6:
 
 ```sql
 DROP DATABASE IF EXISTS map_buckets_check SYNC
@@ -619,10 +682,12 @@ DROP DATABASE IF EXISTS map_buckets_check SYNC
   there.
 - Where the refusals run, in CI:
   `TestIntegrationConnectionRefusesBelowTheFloor` raises the test server's
-  line floor above it and checks that opening a connection refuses it, and
+  line floor above it and checks that opening a connection refuses it,
   `TestIntegration_UpRefusesBeforeApplyingAnything` checks that the ClickHouse
   migration runner refuses before applying anything, on an empty database and
-  on one with nothing pending, when its check refuses.
+  on one with nothing pending, when its check refuses, and
+  `TestRunChecksClickHouseBeforeTheReset` checks that `pug seed` opens
+  ClickHouse before its reset drops Postgres.
 - Both refusals against a real server below the floor (`TestOldServerRefused`):
   it starts 26.5.1.882 and checks that opening a connection fails and that the
   ClickHouse migration runner applies nothing. It starts a server of its own,

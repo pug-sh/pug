@@ -88,7 +88,12 @@ Profiles, aliases, devices, usage rows, dashboards and ledgers stay.
 A table added here isn't in the previous release's job, which leaves that
 table's rows before the cut, during the deploy or after a rollback. The new
 release deletes them on its first pass, since every pass deletes every month
-before the cut.
+before the cut. A pass also skips a table with a delete unfinished (The job,
+below) while it cuts `events`, and a later pass deletes that table's rows. Both
+hold while the org's length doesn't grow: a longer length applies at once, so
+the next cut can fall below rows whose events are gone. Those stay until a cut
+reaches them; in a 30-minute rollup, a rebuild, which builds it from `events`,
+drops them sooner.
 
 ## How it works
 
