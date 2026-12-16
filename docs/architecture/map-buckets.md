@@ -652,11 +652,15 @@ server that starts during it can log that erasure requests have been pending
 for over an hour: one made since the hold began is waiting, which is expected.
 Keep the run to one sitting. A run that stopped part way, at an error or an
 interruption, leaves the hold taken. A backup that ran despite the hold keeps
-the copy, and a restore from it brings the copy back, and `map_buckets_hold`
-with it if the backup held that: after such a restore, take the hold as in
-step 1, and if the `CREATE` fails because the restore brought it back, take that
-one as yours and go on with step 1. In either case, run this under the hold,
-then step 5's check, and only then step 6:
+the copy, so leave `map_buckets_check` and `map_buckets_hold` out of any
+restore. A restore that can't leave them out, such as one of a whole disk,
+brings the copy back if its backup ran during a sitting: take the hold as in
+step 1 before such a restore, so that the passes and backups are held and
+drained before the copy is back, and count a `map_buckets_hold` it brings back
+as that hold. If it brings none back, create it again with step 1's `CREATE`,
+leaving suspended what step 1 suspended, and go on as if the restore had brought
+the copy back. After a run that stopped part way, or a restore that brought the
+copy back, run this under the hold, then step 5's check, and only then step 6:
 
 ```sql
 DROP DATABASE IF EXISTS map_buckets_check SYNC
