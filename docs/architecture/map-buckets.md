@@ -457,56 +457,71 @@ until step 3's `OPTIMIZE`, run after the reset, rewrites it plain.
 Optional. It rewrites a copy of one month and compares it with the original,
 without touching `events`. `ATTACH PARTITION ... FROM` copies by hard links, so
 only the rewritten part takes disk, about the month's size. Run the `OPTIMIZE`
-with the `receive_timeout` of step 3. Its `SETTINGS` clause matters here too: a
-skipped rewrite would compare two plain copies and return 1.
+with the `receive_timeout` of step 3 above. Its `SETTINGS` clause matters here
+too: a skipped rewrite would compare two plain copies and return 1.
 
 The copy holds the month's events where erasure and project deletion don't
-reach. An erasure request or a project deletion that completes while the copy
-exists leaves its rows in `map_buckets_check` until the `DROP`, though pug
-reports it done, and a backup taken meanwhile keeps the copy for as long as the
-backup lives. Pug can't vouch for the copy, so the run owns its cleanup: start
-it while this Postgres query returns 0, so that none is open, keep it to one
-sitting, and drop the database as soon as the comparison returns, or first
-thing after an interrupted run.
+reach: a request that completed while it existed would leave its rows in
+`map_buckets_check`, though pug reported it done. Only the passes of
+`pug cron erasure` and `pug cron purge` complete one, so hold both for the
+whole sitting:
 
-```sql
-SELECT (SELECT count(*) FROM compliance_requests
-        WHERE kind = 'erase' AND status IN ('pending', 'processing'))
-     + (SELECT count(*) FROM project_deletions WHERE status <> 'done');
-```
+1. Suspend both CronJobs, or whatever else schedules the two passes.
+   Suspending stops new runs only, so wait until a pass already running has
+   ended. Each stops at its 3-minute timeout at the latest.
+2. Check with this Postgres query that no request or deletion is open: it
+   returns 0. The held passes won't complete one that is, so if it doesn't,
+   resume both and start again once they have.
 
-Then, in ClickHouse:
+   ```sql
+   SELECT (SELECT count(*) FROM compliance_requests
+           WHERE kind = 'erase' AND status IN ('pending', 'processing'))
+        + (SELECT count(*) FROM project_deletions WHERE status <> 'done');
+   ```
 
-```sql
-CREATE DATABASE map_buckets_check;
-CREATE TABLE map_buckets_check.plain AS events;
-ALTER TABLE map_buckets_check.plain RESET SETTING map_serialization_version,
-    map_serialization_version_for_zero_level_parts, map_buckets_strategy,
-    map_buckets_coefficient, map_buckets_min_avg_size;
-CREATE TABLE map_buckets_check.bucketed AS events;
-ALTER TABLE map_buckets_check.plain ATTACH PARTITION <YYYYMM> FROM events;
-ALTER TABLE map_buckets_check.bucketed
-    ATTACH PARTITION <YYYYMM> FROM map_buckets_check.plain;
-OPTIMIZE TABLE map_buckets_check.bucketed PARTITION <YYYYMM> FINAL
-    SETTINGS optimize_skip_merged_partitions = 0;
+3. In ClickHouse, copy the month, rewrite the copy, compare, and drop the
+   database. The comparison returns 1 when every row matches, keys in the
+   order written:
 
-SELECT
-    (SELECT (count(), sum(sipHash64(toString(tuple(event_id, insert_time,
-         auto_properties, custom_properties)))))
-     FROM map_buckets_check.plain FINAL)
-  = (SELECT (count(), sum(sipHash64(toString(tuple(event_id, insert_time,
-         auto_properties, custom_properties)))))
-     FROM map_buckets_check.bucketed);
+   ```sql
+   CREATE DATABASE map_buckets_check;
+   CREATE TABLE map_buckets_check.plain AS events;
+   ALTER TABLE map_buckets_check.plain RESET SETTING map_serialization_version,
+       map_serialization_version_for_zero_level_parts, map_buckets_strategy,
+       map_buckets_coefficient, map_buckets_min_avg_size;
+   CREATE TABLE map_buckets_check.bucketed AS events;
+   ALTER TABLE map_buckets_check.plain ATTACH PARTITION <YYYYMM> FROM events;
+   ALTER TABLE map_buckets_check.bucketed
+       ATTACH PARTITION <YYYYMM> FROM map_buckets_check.plain;
+   OPTIMIZE TABLE map_buckets_check.bucketed PARTITION <YYYYMM> FINAL
+       SETTINGS optimize_skip_merged_partitions = 0;
 
-DROP DATABASE map_buckets_check;
-```
+   SELECT
+       (SELECT (count(), sum(sipHash64(toString(tuple(event_id, insert_time,
+            auto_properties, custom_properties)))))
+        FROM map_buckets_check.plain FINAL)
+     = (SELECT (count(), sum(sipHash64(toString(tuple(event_id, insert_time,
+            auto_properties, custom_properties)))))
+        FROM map_buckets_check.bucketed);
 
-It returns 1 when every row matches, keys in the order written. Then check that
-the copy is gone, which returns 0:
+   DROP DATABASE map_buckets_check;
+   ```
 
-```sql
-SELECT count() FROM system.databases WHERE name = 'map_buckets_check';
-```
+4. Check that the copy is gone, which returns 0:
+
+   ```sql
+   SELECT count() FROM system.databases WHERE name = 'map_buckets_check';
+   ```
+
+5. Resume both CronJobs.
+
+The hold delays requests and deletions made during the sitting until the
+passes resume. If the sitting runs past an hour, a server that starts during
+it can log that erasure requests have been pending for over an hour: one made
+since the hold began is waiting, which is expected. Keep the run to one
+sitting. After an interrupted run, drop the database and check that it is gone
+before resuming the passes. A backup taken while the copy exists keeps it for
+as long as the backup lives.
 
 ## Tests
 
