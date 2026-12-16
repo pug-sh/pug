@@ -2,6 +2,7 @@ package rollup30m
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"strings"
 	"testing"
@@ -62,8 +63,8 @@ func SetGrant(t testing.TB, held bool) {
 // Profile is what a run reads from its ClickHouse user's profile: a cap on
 // max_execution_time, at TimeCap where Capped, a minimum, at TimeMin where
 // Floored, whether the user can't change max_execution_time, at TimeFixedAt,
-// and the value of each other setting the run sends that the user can't
-// change.
+// the value of each other setting the run sends that the user can't change,
+// and the limits on each the user can change within them.
 type Profile struct {
 	Capped      bool
 	TimeCap     time.Duration
@@ -72,17 +73,39 @@ type Profile struct {
 	TimeFixed   bool
 	TimeFixedAt time.Duration
 	Fixed       map[string]string
+	Bounds      map[string]Bound
+}
+
+// Bound is what a profile says of a setting the user can change within limits:
+// its value, its minimum and maximum, empty where it sets none, and the values
+// it refuses.
+type Bound struct {
+	Value, Min, Max string
+	Disallowed      []string
 }
 
 // SetProfile makes a run read p as its ClickHouse user's profile, until the
 // test ends.
 func SetProfile(t testing.TB, p Profile) {
 	t.Helper()
+	var limits map[string]limit
+	add := func(name string, l limit) {
+		if limits == nil {
+			limits = map[string]limit{}
+		}
+		limits[name] = l
+	}
+	for name, v := range p.Fixed {
+		add(name, limit{value: v, fixed: true})
+	}
+	for name, b := range p.Bounds {
+		add(name, limit{value: b.Value, min: b.Min, max: b.Max, disallowed: b.Disallowed})
+	}
 	old := readProfile
 	readProfile = func(context.Context, querier) (profile, error) {
 		return profile{
 			capped: p.Capped, timeCap: p.TimeCap, floored: p.Floored, timeMin: p.TimeMin,
-			timeFixed: p.TimeFixed, timeFixedAt: p.TimeFixedAt, fixed: p.Fixed,
+			timeFixed: p.TimeFixed, timeFixedAt: p.TimeFixedAt, limits: limits,
 		}, nil
 	}
 	t.Cleanup(func() { readProfile = old })
@@ -91,10 +114,24 @@ func SetProfile(t testing.TB, p Profile) {
 // ReadProfile reads the profile of db's ClickHouse user as a run does.
 func ReadProfile(ctx context.Context, db querier) (Profile, error) {
 	p, err := userProfile(ctx, db)
-	return Profile{
+	out := Profile{
 		Capped: p.capped, TimeCap: p.timeCap, Floored: p.floored, TimeMin: p.timeMin,
-		TimeFixed: p.timeFixed, TimeFixedAt: p.timeFixedAt, Fixed: p.fixed,
-	}, err
+		TimeFixed: p.timeFixed, TimeFixedAt: p.timeFixedAt,
+	}
+	for name, l := range p.limits {
+		if l.fixed {
+			if out.Fixed == nil {
+				out.Fixed = map[string]string{}
+			}
+			out.Fixed[name] = l.value
+			continue
+		}
+		if out.Bounds == nil {
+			out.Bounds = map[string]Bound{}
+		}
+		out.Bounds[name] = Bound{Value: l.value, Min: l.min, Max: l.max, Disallowed: l.disallowed}
+	}
+	return out, err
 }
 
 // SetUnlockTimeout makes a run try to drop its lock for d, until the test ends.
@@ -114,6 +151,30 @@ func (r *Rollup) ViewQuery(where string) string { return r.viewQuery(where) }
 // rows below, given limit, the cutover's bucket.
 func Risen(before, after map[string]time.Time, limit time.Time) map[string]time.Time {
 	return risen(before, after, limit)
+}
+
+// EventsRange returns the range of occur_time a rebuild reads events over for
+// ids, given their floors before the deletes and their bounds.
+func EventsRange(before, bounds map[string]time.Time, ids []string) (from, to time.Time) {
+	return eventsRange(before, bounds, ids)
+}
+
+// KeepEvents returns bounds, each lowered to the start of the UTC month of the
+// project's first row in events, from first, where that row is below it.
+func KeepEvents(bounds, first map[string]time.Time) map[string]time.Time {
+	return keepEvents(bounds, first)
+}
+
+// EventsFloors reads each of projects' first occur_time in events in [from,
+// to), with the deletes still running on events applied.
+func EventsFloors(ctx context.Context, db *sql.DB, projects []string, from, to time.Time) (map[string]time.Time, error) {
+	return eventsFloors(ctx, db, projects, from, to)
+}
+
+// EventsFloorsStmt returns the read EventsFloors sends, and its arguments.
+func EventsFloorsStmt(projects []string, from, to time.Time) (string, []any) {
+	s := eventsFloorsStmt(projects, from, to)
+	return s.query, s.args
 }
 
 // DeleteStatements returns the statements that delete each project's rows of
@@ -138,3 +199,6 @@ func SetDeleteWait(t testing.TB, d time.Duration) {
 
 // WithoutDeadline returns ctx as a run hands it to its statements.
 func WithoutDeadline(ctx context.Context) context.Context { return withoutDeadline(ctx) }
+
+// Flag is r's --rollup value on pug clickhouse rebuild-rollup.
+func (r *Rollup) Flag() string { return r.flag }

@@ -262,21 +262,21 @@ and swaps it in (section 8):
    user can't change it, the deadline is about 4 seconds under the profile's
    value, which it then sends, or, at 0, a fraction of a second or under 7
    seconds, a month runs with no deadline of its own, and `read_timeout` in
-   `CLICKHOUSE_URL` bounds it ([numeric-rollup.md](numeric-rollup.md),
-   section 3). Each month sets every
-   overflow mode to `throw`, as every read the build acts on does, so one
-   stopped at a limit fails rather than inserting part of its rows. It reads
-   `events` with the deletes still running on them applied
+   `CLICKHOUSE_URL` bounds it ([numeric-rollup.md](numeric-rollup.md), section
+   3). Each month sets every overflow mode to `throw`, as every read the build
+   acts on does, so one stopped at a limit fails rather than inserting part of
+   its rows. It reads `events` with the deletes still running on them applied
    (`apply_mutations_on_fly = 1`), so a row that purge, retention or erasure
    queued a delete of never reaches the table, and leaves the query condition
    cache alone, which such a read would fill with granules it read as empty. A
-   profile that fixes an overflow mode to another than `throw`,
-   `apply_mutations_on_fly` either way, or the cache on, is refused before the
-   build changes anything. A caller's deadline reaches no statement, but still
-   stops the build. The month bounds compare as
-   `DateTime64`: ClickHouse prunes parts by a whole-second `toDateTime` bound on
-   `occur_time` as if it were a second earlier, which would drop a part whose
-   rows all sit in a month's last second.
+   profile whose limits refuse a value the build sends, as one that fixes an
+   overflow mode to another than `throw`, or sets a maximum on
+   `max_memory_usage` under the memory cap, is refused before the build changes
+   anything ([numeric-rollup.md](numeric-rollup.md), section 3). A caller's
+   deadline reaches no statement, but still stops the build. The month bounds
+   compare as `DateTime64`: ClickHouse prunes parts by a whole-second
+   `toDateTime` bound on `occur_time` as if it were a second earlier, which
+   would drop a part whose rows all sit in a month's last second.
 5. It renames the MV to `dashboard_event_rollup_30m_mv`. Only that name marks a
    finished build: the server's startup check (`RollupBuilt`) and migration
    019 (`rollup30m.Events.Built`) look for it alone, so a build cut off part way is

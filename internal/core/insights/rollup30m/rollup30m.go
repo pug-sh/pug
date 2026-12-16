@@ -12,6 +12,7 @@
 package rollup30m
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"database/sql/driver"
@@ -300,7 +301,7 @@ func (r *Rollup) Build(ctx context.Context, db *sql.DB, opts Options) error {
 		return err
 	}
 	return r.run(ctx, db, "build", func(ctx context.Context, c *sql.Conn, l *runLock) error {
-		s, err := r.settings(ctx, c, l, opts)
+		s, err := r.settings(ctx, c, l, opts, false)
 		if err != nil {
 			return err
 		}
@@ -519,11 +520,12 @@ func (o Options) check(label string) error {
 }
 
 // settings returns o's settings for a run holding l, waiting on db's clock
-// unless o.Wait is set. It refuses, before the run changes anything, what the
-// ClickHouse user's profile would refuse the run's statements: a time limit
-// over the profile's cap (monthTime), and a setting the run sends fixed to
-// another value (refuseFixed).
-func (r *Rollup) settings(ctx context.Context, db querier, l *runLock, o Options) (settings, error) {
+// unless o.Wait is set, with deletes set for a run that queues deletes. It
+// refuses, before the run changes anything, what the ClickHouse user's profile
+// would refuse the run's statements: a time limit over the profile's cap
+// (monthTime), and a value of another setting the run sends that the profile's
+// limits exclude (refuseProfile).
+func (r *Rollup) settings(ctx context.Context, db querier, l *runLock, o Options, deletes bool) (settings, error) {
 	p, err := readProfile(ctx, db)
 	if err != nil {
 		return settings{}, fmt.Errorf("%s: %w", r.label, err)
@@ -532,7 +534,9 @@ func (r *Rollup) settings(ctx context.Context, db querier, l *runLock, o Options
 	if maxMemory == 0 {
 		maxMemory = DefaultMaxMemory
 	}
-	if err := r.refuseFixed(p, spillAt(maxMemory)); err != nil {
+	// A run with no deletes rebuilds in place, as rebuild-rollup does with
+	// --truncate; one with deletes swaps a copy in, as it does without.
+	if err := r.refuseProfile(p, maxMemory, deletes, !deletes); err != nil {
 		return settings{}, err
 	}
 	maxTime, err := r.monthTime(ctx, o.MaxExecutionTime, p)
@@ -560,7 +564,7 @@ func (r *Rollup) settings(ctx context.Context, db querier, l *runLock, o Options
 // can set: under break, or any for a GROUP BY, the read returns part of its
 // answer and succeeds. ClickHouse 26.3 has these eleven, as 26.5 and 26.8 do. A
 // run sends each as throw on every read it acts on (throwOnOverflow), and
-// refuses a profile that fixes one to another mode (refuseFixed).
+// refuses a profile whose limits exclude throw (refuseProfile).
 var overflowModes = []string{
 	"read_overflow_mode", "read_overflow_mode_leaf", "group_by_overflow_mode", "sort_overflow_mode",
 	"result_overflow_mode", "timeout_overflow_mode", "timeout_overflow_mode_leaf", "set_overflow_mode",
@@ -578,7 +582,8 @@ var throwOnOverflow = func() string {
 
 // plainRead is the SETTINGS clause of every read of a table that a run acts on,
 // from the check of its profile on (settings): of events, a rollup and the
-// system tables. Each throws past a limit (overflowModes), reads the rows its
+// system tables, but for a rebuild's reads of events' floors (eventsRead).
+// Each throws past a limit (overflowModes), reads the rows its
 // parts hold, those an unfinished delete will remove included, though a profile
 // can turn apply_mutations_on_fly on, and leaves the query condition cache
 // alone, which a read that applied deletes on the fly can fill with granules
@@ -594,6 +599,7 @@ var plainRead = "\nSETTINGS apply_mutations_on_fly = 0, use_query_condition_cach
 // profile it reads.
 var profileSettings = append([]string{
 	"max_execution_time", "apply_mutations_on_fly", "use_query_condition_cache", "max_bytes_before_external_group_by", "optimize_on_insert",
+	"max_memory_usage", "mutations_sync",
 }, overflowModes...)
 
 // spillAt is the size at which a month's GROUP BY spills to disk under a
@@ -626,51 +632,180 @@ type profile struct {
 	// the profile sets to timeFixedAt.
 	timeFixed   bool
 	timeFixedAt time.Duration
-	// fixed maps each other setting of profileSettings that the user can't
-	// change to the value it reads.
-	fixed map[string]string
+	// limits maps each other setting of profileSettings that the profile
+	// limits to what it says of it.
+	limits map[string]limit
 }
 
-// refuseFixed refuses a profile that fixes a setting the run sends to a value
-// it can't send: an overflow mode to anything but throw, apply_mutations_on_fly
-// to either value, since the backfill turns it on and the other reads off,
-// use_query_condition_cache on, max_bytes_before_external_group_by to anything
-// but spill, which each month's INSERT sends, or optimize_on_insert on.
-func (r *Rollup) refuseFixed(p profile, spill uint64) error {
-	for _, name := range overflowModes {
-		if v, ok := p.fixed[name]; ok && v != "throw" {
-			return fmt.Errorf("%s: the ClickHouse user's profile sets %s to %q and doesn't let it change: a read past one of the profile's limits would then return part of its answer and succeed, and the run would act on that part; let the user set %s, or set it to 'throw'",
-				r.label, name, v, name)
+// limit is what a user's profile says of a setting it limits, as
+// system.settings shows it: the setting's value, and whether the user can't
+// change it, or the profile's minimum and maximum, empty where it sets none,
+// and the values it refuses. ClickHouse checks a value a statement sends
+// against none of these where it is the setting's own value.
+type limit struct {
+	value      string
+	fixed      bool
+	min, max   string
+	disallowed []string
+}
+
+// sent is a setting a run sends, other than max_execution_time, which
+// monthTime checks: the values the run sends, and why it sends them.
+type sent struct {
+	name   string
+	values []string
+	why    string
+}
+
+// sends lists the settings a run sends under a memory cap of maxMemory, with
+// deletes set for a rebuild, which queues deletes.
+func sends(maxMemory uint64, deletes bool) []sent {
+	out := make([]sent, 0, len(overflowModes)+6)
+	for _, mode := range overflowModes {
+		out = append(out, sent{mode, []string{"throw"},
+			"under another mode, a read past one of the profile's limits would return part of its answer and succeed, and the run would act on that part"})
+	}
+	out = append(out,
+		sent{"apply_mutations_on_fly", []string{"1", "0"},
+			"the backfill turns it on, so it reads events without the rows of deletes still running, and the reads that find what purge and retention deleted from the rollup turn it off, so they see a delete still running"},
+		sent{"use_query_condition_cache", []string{"0"},
+			"the backfill, which applies deletes still running on events, would otherwise fill the cache with granules it read as empty, hiding their rows from later reads"},
+		sent{"optimize_on_insert", []string{"0"},
+			"each month's INSERT turns it off, since the merge on insert copies each block it writes, which can need more memory than the GROUP BY"},
+		sent{"max_memory_usage", []string{strconv.FormatUint(maxMemory, 10)},
+			"each month's INSERT sets it, to --max-memory-usage or the default"},
+		sent{"max_bytes_before_external_group_by", []string{strconv.FormatUint(spillAt(maxMemory), 10)},
+			"each month's INSERT sets it to half its max_memory_usage, so a month whose GROUP BY outgrows that spills to disk rather than failing"},
+	)
+	if deletes {
+		out = append(out, sent{"mutations_sync", []string{"0"},
+			"a rebuild queues its deletes without waiting for them, and waits for them itself, at most 10 minutes"})
+	}
+	return out
+}
+
+// refuseProfile refuses a profile that would refuse a value the run sends
+// (sends), naming each such value, the setting, the limit and how to let the
+// run send it: for max_memory_usage and max_bytes_before_external_group_by,
+// also the --max-memory-usage that meets the limits on both (memoryFix), on
+// a rebuild-rollup that truncates where the run did.
+func (r *Rollup) refuseProfile(p profile, maxMemory uint64, deletes, truncate bool) error {
+	var errs []error
+	for _, s := range sends(maxMemory, deletes) {
+		for _, v := range s.values {
+			what, fix := p.refusal(s.name, v)
+			if what == "" {
+				continue
+			}
+			if s.name == "max_memory_usage" || s.name == "max_bytes_before_external_group_by" {
+				fix = r.memoryFix(p, maxMemory, truncate, fix)
+			}
+			errs = append(errs, fmt.Errorf("%s: the ClickHouse user's profile %s, and the run sends %s = %s: %s; %s",
+				r.label, what, s.name, v, s.why, fix))
 		}
 	}
-	if v, ok := p.fixed["apply_mutations_on_fly"]; ok {
-		return fmt.Errorf("%s: the ClickHouse user's profile sets apply_mutations_on_fly to %s and doesn't let it change: the backfill turns it on, so it reads events without the rows of deletes still running, and the reads that find what purge and retention deleted from the rollup turn it off, so they see a delete still running; let the user set it",
-			r.label, v)
+	return errors.Join(errs...)
+}
+
+// refusal says what in p refuses a statement that sends name = v, and how to
+// let it, or returns empty strings where nothing does. ClickHouse checks no
+// limit on a value that is the setting's own.
+func (p profile) refusal(name, v string) (what, fix string) {
+	l, ok := p.limits[name]
+	if !ok || compareSetting(name, v, l.value) == 0 {
+		return "", ""
 	}
-	if v, ok := p.fixed["use_query_condition_cache"]; ok && v != "0" {
-		return fmt.Errorf("%s: the ClickHouse user's profile sets use_query_condition_cache to %s and doesn't let it change: the backfill, which applies deletes still running on events, would fill the cache with granules it read as empty, hiding their rows from later reads; let the user set it, or set it to 0",
-			r.label, v)
+	switch {
+	case l.fixed:
+		return fmt.Sprintf("sets %s to %s and doesn't let it change", name, l.value), "let the user set it"
+	case l.min != "" && l.max != "" && compareSetting(name, l.max, l.min) < 0:
+		return fmt.Sprintf("sets a maximum on %s, %s, under its minimum, %s, so it can't change", name, l.max, l.min),
+			"raise the maximum to the minimum or more"
+	case l.min != "" && compareSetting(name, v, l.min) < 0:
+		return fmt.Sprintf("sets a minimum of %s on %s", l.min, name), "lower the minimum to " + v + ", or drop it"
+	case l.max != "" && compareSetting(name, v, l.max) > 0:
+		return fmt.Sprintf("sets a maximum of %s on %s", l.max, name), "raise the maximum to " + v + ", or drop it"
+	case slices.ContainsFunc(l.disallowed, func(d string) bool { return compareSetting(name, v, d) == 0 }):
+		return fmt.Sprintf("refuses %s for %s", v, name), "take " + v + " off the values it refuses"
 	}
-	if v, ok := p.fixed["max_bytes_before_external_group_by"]; ok && v != strconv.FormatUint(spill, 10) {
-		how := "let the user set it"
-		if n, err := strconv.ParseUint(v, 10, 64); err == nil && n > 0 && n <= math.MaxUint64/2 {
-			how += fmt.Sprintf(", or run pug clickhouse rebuild-rollup --rollup %s --max-memory-usage %d, twice it", r.flag, 2*n)
+	return "", ""
+}
+
+// compareSetting compares two values of the setting name as ClickHouse does
+// against a limit: an overflow mode's by its name, and any other setting a
+// run sends as a number, which userProfile checks each of its limits reads
+// as.
+func compareSetting(name, a, b string) int {
+	if !slices.Contains(overflowModes, name) {
+		x, xerr := strconv.ParseUint(a, 10, 64)
+		y, yerr := strconv.ParseUint(b, 10, 64)
+		if xerr == nil && yerr == nil {
+			return cmp.Compare(x, y)
 		}
-		return fmt.Errorf("%s: the ClickHouse user's profile sets max_bytes_before_external_group_by to %s and doesn't let it change: each month's INSERT sets it to %d, half its max_memory_usage, so a month whose GROUP BY outgrows that spills to disk rather than failing; %s",
-			r.label, v, spill, how)
 	}
-	if v, ok := p.fixed["optimize_on_insert"]; ok && v != "0" {
-		return fmt.Errorf("%s: the ClickHouse user's profile sets optimize_on_insert to %s and doesn't let it change: each month's INSERT turns it off, since the merge on insert copies each block it writes, which can need more memory than the GROUP BY; let the user set it, or set it to 0",
-			r.label, v)
+	return strings.Compare(a, b)
+}
+
+// memoryFix says how to run under p's limits on max_memory_usage and
+// max_bytes_before_external_group_by, both of which --max-memory-usage sets,
+// the second to half the first: the flag at the value nearest maxMemory that
+// meets them, with --truncate where truncate is set, or else the profile's
+// change, which fix says.
+func (r *Rollup) memoryFix(p profile, maxMemory uint64, truncate bool, fix string) string {
+	double := func(n uint64) uint64 { return min(n, math.MaxUint64/2) * 2 }
+	lo, hi := uint64(1), uint64(math.MaxUint64)
+	var candidates []uint64
+	if l, ok := p.limits["max_memory_usage"]; ok {
+		at, _ := strconv.ParseUint(l.value, 10, 64)
+		candidates = append(candidates, at)
+		if l.fixed {
+			lo, hi = max(lo, at), min(hi, at)
+		}
+		if n, err := strconv.ParseUint(l.min, 10, 64); err == nil {
+			lo = max(lo, n)
+		}
+		if n, err := strconv.ParseUint(l.max, 10, 64); err == nil {
+			hi = min(hi, n)
+		}
 	}
-	return nil
+	if l, ok := p.limits["max_bytes_before_external_group_by"]; ok {
+		at, _ := strconv.ParseUint(l.value, 10, 64)
+		candidates = append(candidates, double(at))
+		if l.fixed {
+			lo, hi = max(lo, double(at)), min(hi, double(at))
+		}
+		if n, err := strconv.ParseUint(l.min, 10, 64); err == nil {
+			lo = max(lo, double(n))
+		}
+		if n, err := strconv.ParseUint(l.max, 10, 64); err == nil {
+			hi = min(hi, double(n))
+		}
+	}
+	if lo <= hi {
+		candidates = append([]uint64{min(max(maxMemory, lo), hi)}, candidates...)
+	}
+	for _, c := range candidates {
+		if c == 0 {
+			continue
+		}
+		mem, _ := p.refusal("max_memory_usage", strconv.FormatUint(c, 10))
+		spill, _ := p.refusal("max_bytes_before_external_group_by", strconv.FormatUint(spillAt(c), 10))
+		if mem == "" && spill == "" {
+			command := "pug clickhouse rebuild-rollup --rollup " + r.flag
+			if truncate {
+				command += " --truncate"
+			}
+			return fmt.Sprintf("run %s --max-memory-usage %d, or %s", command, c, fix)
+		}
+	}
+	return fix + "; no --max-memory-usage meets its limits on both max_memory_usage and max_bytes_before_external_group_by, which each month's INSERT sets to half of it"
 }
 
 // userProfile reads the user's profile from system.settings, which every user
 // can read. max_execution_time takes fractions of a second, so its cap, its
 // minimum and a value the user can't change do.
 func userProfile(ctx context.Context, db querier) (profile, error) {
-	rows, err := db.QueryContext(ctx, "SELECT name, value, min, max, readonly FROM system.settings WHERE name IN ('"+
+	rows, err := db.QueryContext(ctx, "SELECT name, value, min, max, disallowed_values, readonly FROM system.settings WHERE name IN ('"+
 		strings.Join(profileSettings, "', '")+"')")
 	if err != nil {
 		return profile{}, fmt.Errorf("read which settings the ClickHouse user can change: %w", err)
@@ -681,9 +816,10 @@ func userProfile(ctx context.Context, db querier) (profile, error) {
 		var (
 			name, value        string
 			minValue, capValue sql.NullString
+			disallowed         []string
 			readonly           uint8
 		)
-		if err := rows.Scan(&name, &value, &minValue, &capValue, &readonly); err != nil {
+		if err := rows.Scan(&name, &value, &minValue, &capValue, &disallowed, &readonly); err != nil {
 			return profile{}, fmt.Errorf("read which settings the ClickHouse user can change: %w", err)
 		}
 		switch name {
@@ -700,18 +836,46 @@ func userProfile(ctx context.Context, db querier) (profile, error) {
 				return profile{}, err
 			}
 		default:
-			if readonly != 0 {
-				if p.fixed == nil {
-					p.fixed = map[string]string{}
-				}
-				p.fixed[name] = value
+			l := limit{value: value, fixed: readonly != 0, min: minValue.String, max: capValue.String}
+			if len(disallowed) > 0 {
+				l.disallowed = disallowed
 			}
+			if err := l.check(name); err != nil {
+				return profile{}, err
+			}
+			if !l.fixed && l.min == "" && l.max == "" && l.disallowed == nil {
+				continue
+			}
+			if p.limits == nil {
+				p.limits = map[string]limit{}
+			}
+			p.limits[name] = l
 		}
 	}
 	if err := rows.Err(); err != nil {
 		return profile{}, fmt.Errorf("read which settings the ClickHouse user can change: %w", err)
 	}
 	return p, nil
+}
+
+// check returns an error unless each of l's values reads as a number, as
+// compareSetting reads them, for a setting other than an overflow mode.
+func (l limit) check(name string) error {
+	if slices.Contains(overflowModes, name) {
+		return nil
+	}
+	values := append([]string{l.value}, l.disallowed...)
+	for _, bound := range []string{l.min, l.max} {
+		if bound != "" {
+			values = append(values, bound)
+		}
+	}
+	for _, v := range values {
+		if _, err := strconv.ParseUint(v, 10, 64); err != nil {
+			return fmt.Errorf("read the profile's limits on %s: %q: %w", name, v, err)
+		}
+	}
+	return nil
 }
 
 // seconds reads a bound on max_execution_time in system.settings, the bound
