@@ -523,21 +523,35 @@ pass would leave the rows it deleted from `events`. Only the passes of
 for the whole sitting. Hold the deployment's ClickHouse backups too: a backup
 taken while the copy exists keeps it for as long as the backup lives. The hold
 has to be the sitting's own. Suspending what is suspended already changes
-nothing, so a sitting that started during another would share its hold, and
-the other's step 6 would resume the passes and the backups while this
-sitting's copy exists. One operator runs a sitting, from step 1 to step 6.
+nothing, so a sitting that started during another would share its hold, and the
+other's step 6 would resume the passes and the backups while this sitting's copy
+exists. So a sitting starts by creating the database `map_buckets_hold`, which
+only one `CREATE` can make, and drops it last, after it has resumed what it
+held: while it exists, no other sitting can start. One operator runs a sitting,
+from step 1 to step 6.
 
-1. Check that none of these is suspended already: the three CronJobs, or
-   whatever else schedules the passes, and whatever schedules the backups.
-   One that is may be another sitting's hold, or an operator's, such as one
-   that keeps erasure's deletes off a table: wait until whoever suspended it
-   has resumed it. Then suspend them all. Suspending stops new runs only, so
-   wait until a pass or a backup already running has ended: an erasure or
-   purge pass stops at its 3-minute timeout at the latest, a retention pass
-   at its 30-minute one.
+1. Take the hold, with your name and the time as its comment. If the `CREATE`
+   fails because the database exists, don't go on, and leave it alone: its
+   comment, in `system.databases`, says who took it and when. A sitting still
+   running drops it at its step 6: start again after that. One that stopped part
+   way left it, and whoever ran that sitting finishes it with the recovery
+   below.
+
+   ```sql
+   CREATE DATABASE map_buckets_hold COMMENT '<who>, <when>';
+   ```
+
+   Then check that none of these is suspended already: the three CronJobs, or
+   whatever else schedules the passes, and whatever schedules the backups. One
+   that is may be an operator's hold, such as one that keeps erasure's deletes
+   off a table: wait until whoever suspended it has resumed it. Then suspend
+   them all. Suspending stops new runs only, so wait until a pass or a backup
+   already running has ended: an erasure or purge pass stops at its 3-minute
+   timeout at the latest, a retention pass at its 30-minute one.
+
 2. Check with this Postgres query that no request or deletion is open: it
-   returns 0. The held passes won't complete one that is, so if it doesn't,
-   resume what step 1 suspended, and start again once the passes have.
+   returns 0. The held passes won't complete one that is, so if it doesn't, end
+   the sitting as step 6 does, and start again once the passes have.
 
    ```sql
    SELECT (SELECT count(*) FROM compliance_requests
@@ -623,16 +637,23 @@ sitting's copy exists. One operator runs a sitting, from step 1 to step 6.
            WHERE database = 'map_buckets_check');
    ```
 
-6. Resume what step 1 suspended.
+6. Resume what step 1 suspended, and only then drop the hold:
+
+   ```sql
+   DROP DATABASE map_buckets_hold;
+   ```
 
 The hold delays requests and deletions made during the sitting, retention's
 deletes and any backup due, until step 6. If the sitting runs past an hour, a
 server that starts during it can log that erasure requests have been pending
 for over an hour: one made since the hold began is waiting, which is expected.
-Keep the run to one sitting. A backup that ran despite the hold keeps the copy,
-and a restore from it brings the copy back: after such a restore, take a hold
-as in step 1. After the restore, or a run that stopped part way, at an error or
-an interruption, run this, then step 5's check, and only then step 6:
+Keep the run to one sitting. A run that stopped part way, at an error or an
+interruption, leaves the hold taken. A backup that ran despite the hold keeps
+the copy, and a restore from it brings the copy back, and `map_buckets_hold`
+with it if the backup held that: after such a restore, take the hold as in
+step 1, and if the `CREATE` fails because the restore brought it back, take that
+one as yours and go on with step 1. In either case, run this under the hold,
+then step 5's check, and only then step 6:
 
 ```sql
 DROP DATABASE IF EXISTS map_buckets_check SYNC
