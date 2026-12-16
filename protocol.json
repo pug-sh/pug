@@ -4,6 +4,6 @@
 "shared.activity.v1": {"minor": 1, "status": "served", "digest": "sha256:df366a3ec4332390cd7e341c2679ffd4c92c6a13dae7f68b38a659fb16130ef7"},
 "shared.dashboards.v1": {"minor": 2, "status": "served", "digest": "sha256:f325507e9aebaab633fa9662a74922c67f9532a98480edb0f6cc12053f9bea75"},
 "shared.insights.v1": {"minor": 2, "status": "served", "digest": "sha256:2e0013d3c9853fe367f904a9351b2e76087102641ec82d3449d0eb7fef0ab2f5"},
-"shared.profiles.v1": {"minor": 1, "status": "served", "digest": "sha256:e624e4e79840b63cc8c817704a5c83e7f1319563d622bce8b386524134a2eade"},
+"shared.profiles.v1": {"minor": 2, "status": "served", "digest": "sha256:ddd8790c133612bf2da6ac9dd9d9e038f72200000eb185b4351e38fc138706c9"},
 "shared.projects.v1": {"minor": 1, "status": "served", "digest": "sha256:c0c8b2e45763242b83b36ccc710f4759f3a39b619fae3801925f8767f616d48e"}
 }}

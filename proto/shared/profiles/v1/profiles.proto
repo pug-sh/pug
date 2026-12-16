@@ -30,10 +30,12 @@ service ProfilesService {
   // Traffic tagged as a bot at ingest is excluded from the activity summary
   // unless include_bots is true.
   rpc GetByExternalId(GetByExternalIdRequest) returns (GetByExternalIdResponse) {}
-  // List returns a page of user profiles for the project. Server-streaming, so it
-  // is not exposed as an MCP tool. Derived anonymous persons whose traffic is all
-  // bot-tagged are omitted unless include_bots is true; an identified profile is
-  // always listed, with bot-tagged events left out of its activity summary.
+  // List streams the project's user profiles, one page per message: every page,
+  // or a single page when page_size is set. It sends no message when no one
+  // matches. Server-streaming, so it is not exposed as an MCP tool. Derived
+  // anonymous persons whose traffic is all bot-tagged are omitted unless
+  // include_bots is true; an identified profile is always listed, with
+  // bot-tagged events left out of its activity summary.
   rpc List(ListRequest) returns (stream ListResponse) {}
   // Delete erases a data subject identified by profile id. Like
   // DeleteDataSubject, it enqueues asynchronous hard erasure of the subject's
@@ -236,6 +238,13 @@ export message ListRequest {
   ProfileListSortDirection sort_direction = 6 [(buf.validate.field).enum = {defined_only: true}];
   // Required with PROFILE_LIST_SORT_PROPERTY, and allowed only with it.
   ProfileListSortProperty sort_property = 7;
+  // Optional. When set, List sends one page of at most this many people and
+  // ends the stream, with next_page_token set if there are more. 0 or unset
+  // streams every page, up to 100 people each. Values above 1000 are rejected.
+  int32 page_size = 8 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 1000
+  }];
 }
 
 export message ListResponse {

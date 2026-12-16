@@ -66,10 +66,12 @@ type ProfilesServiceClient interface {
 	// Traffic tagged as a bot at ingest is excluded from the activity summary
 	// unless include_bots is true.
 	GetByExternalId(context.Context, *connect.Request[v1.GetByExternalIdRequest]) (*connect.Response[v1.GetByExternalIdResponse], error)
-	// List returns a page of user profiles for the project. Server-streaming, so it
-	// is not exposed as an MCP tool. Derived anonymous persons whose traffic is all
-	// bot-tagged are omitted unless include_bots is true; an identified profile is
-	// always listed, with bot-tagged events left out of its activity summary.
+	// List streams the project's user profiles, one page per message: every page,
+	// or a single page when page_size is set. It sends no message when no one
+	// matches. Server-streaming, so it is not exposed as an MCP tool. Derived
+	// anonymous persons whose traffic is all bot-tagged are omitted unless
+	// include_bots is true; an identified profile is always listed, with
+	// bot-tagged events left out of its activity summary.
 	List(context.Context, *connect.Request[v1.ListRequest]) (*connect.ServerStreamForClient[v1.ListResponse], error)
 	// Delete erases a data subject identified by profile id. Like
 	// DeleteDataSubject, it enqueues asynchronous hard erasure of the subject's
@@ -194,10 +196,12 @@ type ProfilesServiceHandler interface {
 	// Traffic tagged as a bot at ingest is excluded from the activity summary
 	// unless include_bots is true.
 	GetByExternalId(context.Context, *connect.Request[v1.GetByExternalIdRequest]) (*connect.Response[v1.GetByExternalIdResponse], error)
-	// List returns a page of user profiles for the project. Server-streaming, so it
-	// is not exposed as an MCP tool. Derived anonymous persons whose traffic is all
-	// bot-tagged are omitted unless include_bots is true; an identified profile is
-	// always listed, with bot-tagged events left out of its activity summary.
+	// List streams the project's user profiles, one page per message: every page,
+	// or a single page when page_size is set. It sends no message when no one
+	// matches. Server-streaming, so it is not exposed as an MCP tool. Derived
+	// anonymous persons whose traffic is all bot-tagged are omitted unless
+	// include_bots is true; an identified profile is always listed, with
+	// bot-tagged events left out of its activity summary.
 	List(context.Context, *connect.Request[v1.ListRequest], *connect.ServerStream[v1.ListResponse]) error
 	// Delete erases a data subject identified by profile id. Like
 	// DeleteDataSubject, it enqueues asynchronous hard erasure of the subject's
