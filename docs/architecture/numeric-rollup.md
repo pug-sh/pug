@@ -628,9 +628,11 @@ builds once more for nothing.
 A run that stops once its copy is the live table returns `ErrSwapped` and logs
 the stop as an error. Unless step 8 finished, the rows purge and retention
 deleted from the old table after step 6 read its floors stay in the live one
-until their next pass deletes them again (section 7). A run whose reply to the
-exchange was lost reads `<t>`'s UUID, which an exchange carries with the rows,
-to tell whether the swap ran; one that can't read it logs that the answer is
+until their next pass deletes them again (section 7). A run whose exchange
+fails reads `<t>`'s UUID, which an exchange carries with the rows, to tell
+whether the swap ran, whatever the error: a lost reply says nothing, and
+ClickHouse can answer with an exception once the rename committed, from the
+catalog work after it. One that can't read the UUID logs that the answer is
 unknown. MODIFY QUERY runs before EXCHANGE so that the
 step likeliest to fail, on its new grant, fails before readers see any change.
 A stopped run drops its lock on the way out, so the rerun can take it, unless
@@ -868,6 +870,9 @@ was an erased person's reads that value as its MIN and MAX, where raw reads 0.
     lock's release, and a rerun builds what a fresh build would; one whose
     reply to the exchange was lost first reads which table is live, and says
     its copy is (`ErrSwapped`), even where the drop of its copy then fails;
+  - a rebuild whose exchange answers with a server's exception reads which
+    table is live: once the exchange ran, it says its copy is (`ErrSwapped`),
+    and where it didn't, that the old table still is;
   - a release whose drop ran but whose reply was lost leaves the lock another
     run took since;
   - a run whose connection breaks, and whose next one reaches another server,

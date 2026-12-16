@@ -271,6 +271,66 @@ func TestIntegration_ARebuildThatCantDropItsCopySaysItSwapped(t *testing.T) {
 	}
 }
 
+// TestIntegration_AServerErrorOnTheExchangeReadsWhichTableIsLive answers a
+// rebuild's exchange with a server's exception, once after the exchange ran,
+// as ClickHouse answers when its catalog work after the rename fails, and once
+// in its place. An exception doesn't say the exchange didn't commit, so the
+// rebuild reads which table is live either way: after it ran, the copy is,
+// and the rebuild says so (ErrSwapped); in its place, the old table stays
+// live, and the rebuild says nothing swapped.
+func TestIntegration_AServerErrorOnTheExchangeReadsWhichTableIsLive(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	for _, r := range swapRollups {
+		t.Run(r.Table(), func(t *testing.T) {
+			for _, c := range []struct {
+				name string
+				ran  bool
+			}{{"after it ran", true}, {"in its place", false}} {
+				t.Run(c.name, func(t *testing.T) {
+					ch := testutil.SetupClickHouse(t)
+					ctx := context.Background()
+					db := open(t, ch)
+					seedMonths(ctx, t, ch.Conn)
+					if err := r.Build(ctx, db, rollup30m.Options{Truncate: true, Wait: noWait.Wait}); err != nil {
+						t.Fatalf("Build: %v", err)
+					}
+					writeStaleRow(ctx, t, db, r)
+					var (
+						mu        sync.Mutex
+						exchanged bool
+					)
+					faulty := openFaulty(t, func(query string) (bool, error) {
+						mu.Lock()
+						defer mu.Unlock()
+						if !exchanged && strings.HasPrefix(query, "EXCHANGE TABLES ") {
+							exchanged = true
+							return c.ran, &clickhouse.Exception{Code: 241, Name: "MEMORY_LIMIT_EXCEEDED", Message: "injected"}
+						}
+						return true, nil
+					}, ch)
+
+					err := r.Rebuild(ctx, faulty, noWait)
+					if _, ok := errors.AsType[*clickhouse.Exception](err); !ok {
+						t.Fatalf("Rebuild = %v, want it stopped by the server's exception", err)
+					}
+					if swapped := errors.Is(err, rollup30m.ErrSwapped); swapped != c.ran {
+						t.Errorf("Rebuild = %v, swapped %t, want %t", err, swapped, c.ran)
+					}
+					stale := count(ctx, t, db, "SELECT count() FROM "+r.Table()+" WHERE project_id = 'proj_stale'")
+					if c.ran {
+						matchesFreshBuild(ctx, t, db, r)
+					} else if stale == 0 {
+						t.Error("the live table lost its stale row: the old table isn't live")
+					}
+					noLeftovers(ctx, t, db, r)
+				})
+			}
+		})
+	}
+}
+
 // TestIntegration_ALostRenameSaysTheBuildMayHaveFinished loses the reply to a
 // build's last statement, the rename that marks it finished, which ran. The
 // build fails, since it can't know, and its error says it may have finished and
