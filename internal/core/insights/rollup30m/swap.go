@@ -657,7 +657,7 @@ func (r *Rollup) stoppedSwapped(ctx context.Context, caughtUp bool, err error) e
 	err = fmt.Errorf("%s: %w: %w", r.label, ErrSwapped, err)
 	msg := "rebuilding " + r.label + " swapped its copy in, then stopped before it dropped the old table"
 	if !caughtUp {
-		msg = "rebuilding " + r.label + " swapped its copy in, then stopped before it deleted from it the rows deleted from the old table since the floors were read; purge's next check and retention's next pass delete them again"
+		msg = "rebuilding " + r.label + " swapped its copy in, then stopped before it deleted from it the rows deleted from the old table since the floors were read; rerun the rebuild to delete them all: without a rerun, purge's next check deletes them again, and retention's next pass does only for an org whose retention length hasn't grown"
 	}
 	// The swap committed, so a stop that the caller's cancel caused is still the
 	// rebuild's error to report.

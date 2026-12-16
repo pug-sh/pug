@@ -831,7 +831,9 @@ func TestIntegration_RebuildStopsWhereTheLiveTableDeletesTooLong(t *testing.T) {
 // to the old table, whose merges stay stopped, since ClickHouse stops them on
 // a table, not a name. Catching up, the rebuild waits for it at most its
 // bound, then stops with the copy live, says so (ErrSwapped), logs it as an
-// error, and drops the old table and the copy's view.
+// error that tells the operator to rerun it, since a rerun is what deletes the
+// rows the cut took from the old table, and drops the old table and the copy's
+// view.
 func TestIntegration_RebuildSwappedThenStoppedCatchingUp(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
@@ -867,10 +869,11 @@ func TestIntegration_RebuildSwappedThenStoppedCatchingUp(t *testing.T) {
 			}
 			logged := false
 			for line := range strings.Lines(logs.String()) {
-				logged = logged || strings.Contains(line, "level=ERROR") && strings.Contains(line, "swapped its copy in, then stopped")
+				logged = logged || strings.Contains(line, "level=ERROR") &&
+					strings.Contains(line, "swapped its copy in, then stopped") && strings.Contains(line, "rerun the rebuild")
 			}
 			if !logged {
-				t.Errorf("the rebuild didn't log its stop as an error:\n%s", logs)
+				t.Errorf("the rebuild didn't log its stop as an error naming the rerun:\n%s", logs)
 			}
 			matchesFreshBuild(ctx, t, db, r)
 			noLeftovers(ctx, t, db, r)
