@@ -12,10 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
-	"github.com/pug-sh/pug/internal/app/cron"
 	"github.com/pug-sh/pug/internal/core/insights/rollup30m"
-	"github.com/pug-sh/pug/internal/gen/repo/dbread"
-	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
 	"github.com/pug-sh/pug/internal/testutil"
 )
 
@@ -44,15 +41,12 @@ func newStandIns(calls *[]string) (numeric, events standIn) {
 	return standIn{table: "numeric", calls: calls}, standIn{table: "events", calls: calls}
 }
 
-// newPass builds a pass over pg with the default interval.
-func newPass(pg *testutil.TestPostgres, rollups ...rebuilder) *pass {
-	return &pass{
-		read:     dbread.New(pg.PgW),
-		write:    dbwrite.New(pg.PgW),
-		state:    cron.NewState(pg.PgW, pg.PgW, cron.JobRollups),
-		rollups:  rollups,
-		interval: 720 * time.Hour,
-	}
+// standInPass builds Run's pass over pg, with the default interval and the given
+// rollups.
+func standInPass(pg *testutil.TestPostgres, rollups ...rebuilder) *pass {
+	p := newPass(pg.PgW, nil, config{Interval: 720 * time.Hour})
+	p.rollups = rollups
+	return p
 }
 
 // seedWaiting records an erase request that completed an hour ago having found
@@ -104,7 +98,7 @@ func TestPassWithNothingWaiting(t *testing.T) {
 
 	var calls []string
 	numeric, events := newStandIns(&calls)
-	if err := newPass(pg, numeric, events).run(t.Context()); err != nil {
+	if err := standInPass(pg, numeric, events).run(t.Context()); err != nil {
 		t.Fatalf("run: %v", err)
 	}
 	if len(calls) != 0 {
@@ -125,7 +119,7 @@ func TestPassRebuildsAndMarks(t *testing.T) {
 	numeric, events := newStandIns(&calls)
 
 	before := pgNow(t, pg)
-	err := newPass(pg, numeric, events).run(t.Context())
+	err := standInPass(pg, numeric, events).run(t.Context())
 	after := pgNow(t, pg)
 	if err != nil {
 		t.Fatalf("run: %v", err)
@@ -157,7 +151,7 @@ func TestPassWaitsOutTheInterval(t *testing.T) {
 	_, id := seedWaiting(t, pg)
 	var calls []string
 	numeric, events := newStandIns(&calls)
-	p := newPass(pg, numeric, events)
+	p := standInPass(pg, numeric, events)
 	if err := p.state.MarkRun(t.Context(), taskRebuild, time.Now().Add(-10*24*time.Hour)); err != nil {
 		t.Fatalf("MarkRun: %v", err)
 	}
@@ -186,7 +180,7 @@ func TestPassLeavesARequestCompletedAfterTheListing(t *testing.T) {
 	var calls []string
 	numeric, events := newStandIns(&calls)
 	numeric.during = func() { _, second = seedWaiting(t, pg) }
-	p := newPass(pg, numeric, events)
+	p := standInPass(pg, numeric, events)
 
 	if err := p.run(t.Context()); err != nil {
 		t.Fatalf("run: %v", err)
@@ -275,7 +269,7 @@ func TestPassOutcomes(t *testing.T) {
 				events.during = cancel
 			}
 
-			err := newPass(pg, numeric, events).run(ctx)
+			err := standInPass(pg, numeric, events).run(ctx)
 			if c.wantErr == nil && err != nil {
 				t.Errorf("run: %v, want nil", err)
 			}
@@ -305,7 +299,7 @@ func TestPassFailsWhileARequestIsOverdue(t *testing.T) {
 		seedRequest(t, pg, "erase", "completed", 3, completed)
 		var calls []string
 		numeric, events := newStandIns(&calls)
-		p := newPass(pg, numeric, events)
+		p := standInPass(pg, numeric, events)
 		if err := p.state.MarkRun(t.Context(), taskRebuild, time.Now().Add(-24*time.Hour)); err != nil {
 			t.Fatalf("MarkRun: %v", err)
 		}
@@ -322,7 +316,7 @@ func TestPassFailsWhileARequestIsOverdue(t *testing.T) {
 		var calls []string
 		numeric, events := newStandIns(&calls)
 		events.err = rollup30m.ErrBuildRunning
-		if err := newPass(pg, numeric, events).run(t.Context()); !errors.Is(err, errOverdue) {
+		if err := standInPass(pg, numeric, events).run(t.Context()); !errors.Is(err, errOverdue) {
 			t.Errorf("run: %v, want errOverdue", err)
 		}
 		if cleared(t, pg, id) {
@@ -344,7 +338,7 @@ func TestPassMarksWhenAListedProjectWasPurged(t *testing.T) {
 	numeric, events := newStandIns(&calls)
 	numeric.during = func() { exec(t, pg, "delete from projects where id = $1", purged) }
 
-	if err := newPass(pg, numeric, events).run(t.Context()); err != nil {
+	if err := standInPass(pg, numeric, events).run(t.Context()); err != nil {
 		t.Fatalf("run: %v", err)
 	}
 	if !cleared(t, pg, kept) {
@@ -365,7 +359,7 @@ func TestPassKeepsItsCadenceWhenAProjectIsPurged(t *testing.T) {
 	purged, _ := seedWaiting(t, pg)
 	var calls []string
 	numeric, events := newStandIns(&calls)
-	p := newPass(pg, numeric, events)
+	p := standInPass(pg, numeric, events)
 	if err := p.run(t.Context()); err != nil {
 		t.Fatalf("run: %v", err)
 	}
@@ -394,7 +388,7 @@ func TestPassRetriesAfterAFailedMarking(t *testing.T) {
 		exec(t, pg, "alter table compliance_requests add constraint no_marks check (rollups_cleared_at is null) not valid")
 	}
 
-	err := newPass(pg, numeric, events).run(t.Context())
+	err := standInPass(pg, numeric, events).run(t.Context())
 	var pgErr *pgconn.PgError
 	if !errors.As(err, &pgErr) || pgErr.Code != "23514" {
 		t.Fatalf("run: %v, want the marking's check violation (23514)", err)
@@ -409,7 +403,7 @@ func TestPassRetriesAfterAFailedMarking(t *testing.T) {
 	exec(t, pg, "alter table compliance_requests drop constraint no_marks")
 	calls = nil
 	numeric.during = nil
-	if err := newPass(pg, numeric, events).run(t.Context()); err != nil {
+	if err := standInPass(pg, numeric, events).run(t.Context()); err != nil {
 		t.Fatalf("second run: %v", err)
 	}
 	if want := []string{"numeric", "events"}; !slices.Equal(calls, want) {

@@ -15,6 +15,7 @@ import (
 	expiredtokenscron "github.com/pug-sh/pug/internal/app/cron/expiredtokens"
 	purgecron "github.com/pug-sh/pug/internal/app/cron/purge"
 	retentioncron "github.com/pug-sh/pug/internal/app/cron/retention"
+	rollupscron "github.com/pug-sh/pug/internal/app/cron/rollups"
 	usagecron "github.com/pug-sh/pug/internal/app/cron/usage"
 	"github.com/pug-sh/pug/internal/app/migrate/clickhouse"
 	migratenats "github.com/pug-sh/pug/internal/app/migrate/nats"
@@ -221,6 +222,13 @@ var cronErasureCmd = &cobra.Command{
 	Short: "Run a pass carrying out data erasure requests",
 	Args:  cobra.NoArgs,
 	Run:   run(erasurecron.Run),
+}
+
+var cronRollupsCmd = &cobra.Command{
+	Use:   "rollups",
+	Short: "Rebuild the 30-minute rollups while erased people's values wait in them",
+	Args:  cobra.NoArgs,
+	Run:   run(rollupscron.Run),
 }
 
 var cronExpiredTokensCmd = &cobra.Command{
@@ -460,6 +468,7 @@ func init() {
 	cronCmd.AddCommand(cronUsageCmd)
 	cronCmd.AddCommand(cronPurgeCmd)
 	cronCmd.AddCommand(cronErasureCmd)
+	cronCmd.AddCommand(cronRollupsCmd)
 	cronCmd.AddCommand(cronRetentionCmd)
 	cronCmd.AddCommand(cronExpiredTokensCmd)
 	cronCmd.AddCommand(cronAffiliatesCmd)
