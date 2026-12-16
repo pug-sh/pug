@@ -525,7 +525,11 @@ for the whole sitting:
    (checked on 26.8), and the Postgres query doesn't see retention's deletes.
 
 3. In ClickHouse, copy the month, rewrite the copy, check it, compare, and drop
-   the database with `SYNC`, which waits until its data is deleted.
+   the database with `SYNC`, which waits until its data is deleted. The drop
+   sends `max_table_size_to_drop = 0`, since ClickHouse refuses to drop a table
+   past that setting, 50 GB unless the server sets it, and each of the copy's
+   tables is about the month's size: run the sitting as a user whose profile
+   allows that value.
    `optimize_throw_if_noop` makes the `OPTIMIZE` fail where it would otherwise
    skip the rewrite without an error: on a month with no parts, such as a
    mistyped one, or when a merge already running on the copy holds its parts
@@ -564,7 +568,7 @@ for the whole sitting:
             auto_properties, custom_properties)))))
         FROM map_buckets_check.bucketed);
 
-   DROP DATABASE map_buckets_check SYNC;
+   DROP DATABASE map_buckets_check SYNC SETTINGS max_table_size_to_drop = 0;
    ```
 
 4. Check that the copy is gone, which returns 0. A drop without `SYNC` takes
@@ -592,7 +596,8 @@ After a run that stopped part way, at an error or an interruption, or after
 such a restore, run this, then step 4's check, before the passes run again:
 
 ```sql
-DROP DATABASE IF EXISTS map_buckets_check SYNC;
+DROP DATABASE IF EXISTS map_buckets_check SYNC
+    SETTINGS max_table_size_to_drop = 0;
 ```
 
 ## Tests
