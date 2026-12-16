@@ -12,8 +12,8 @@ import (
 )
 
 const createAnnotation = `-- name: CreateAnnotation :exec
-insert into annotations (id, project_id, start_time, text, origin, author_id)
-values ($1, $2, $3, $4, 'ORIGIN_PERSON', $5::char(20))
+insert into annotations (id, project_id, start_time, text, origin, author_id, emoji, category, uri)
+values ($1, $2, $3, $4, 'ORIGIN_PERSON', $5::char(20), $6, $7, $8)
 `
 
 type CreateAnnotationParams struct {
@@ -22,6 +22,9 @@ type CreateAnnotationParams struct {
 	StartTime pgtype.Timestamptz
 	Text      string
 	AuthorID  string
+	Emoji     string
+	Category  string
+	Uri       string
 }
 
 func (q *Queries) CreateAnnotation(ctx context.Context, arg CreateAnnotationParams) error {
@@ -31,13 +34,16 @@ func (q *Queries) CreateAnnotation(ctx context.Context, arg CreateAnnotationPara
 		arg.StartTime,
 		arg.Text,
 		arg.AuthorID,
+		arg.Emoji,
+		arg.Category,
+		arg.Uri,
 	)
 	return err
 }
 
 const createBurstAnnotation = `-- name: CreateBurstAnnotation :exec
-insert into annotations (id, project_id, start_time, end_time, new_since_time, text, origin, burst, setup_key)
-values ($1, $2, $3, $4, $5, $6, 'ORIGIN_BURST', $7, $8::text)
+insert into annotations (id, project_id, start_time, end_time, new_since_time, text, origin, burst, setup_key, emoji, category)
+values ($1, $2, $3, $4, $5, $6, 'ORIGIN_BURST', $7, $8::text, $9, $10)
 `
 
 type CreateBurstAnnotationParams struct {
@@ -49,6 +55,8 @@ type CreateBurstAnnotationParams struct {
 	Text         string
 	Burst        []byte
 	SetupKey     string
+	Emoji        string
+	Category     string
 }
 
 func (q *Queries) CreateBurstAnnotation(ctx context.Context, arg CreateBurstAnnotationParams) error {
@@ -61,6 +69,8 @@ func (q *Queries) CreateBurstAnnotation(ctx context.Context, arg CreateBurstAnno
 		arg.Text,
 		arg.Burst,
 		arg.SetupKey,
+		arg.Emoji,
+		arg.Category,
 	)
 	return err
 }

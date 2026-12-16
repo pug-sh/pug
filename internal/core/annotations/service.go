@@ -109,6 +109,7 @@ func (s *Service) Create(ctx context.Context, projectID, authorID, text string, 
 		StartTime: postgres.NewTimestamptz(start),
 		Text:      text,
 		AuthorID:  authorID,
+		Category:  "CATEGORY_UNSPECIFIED",
 	}); err != nil {
 		return nil, fmt.Errorf("create annotation: %w", err)
 	}

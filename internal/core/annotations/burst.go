@@ -22,6 +22,13 @@ import (
 // arrived, so both are inclusive.
 type Span struct{ Start, End time.Time }
 
+// Every burst note is about traffic, and its robot face tells it from a
+// person's note.
+const (
+	burstCategory = "CATEGORY_TRAFFIC"
+	burstEmoji    = string(rune(0x1F916))
+)
+
 // BurstNote is a burst note as the burst pass reads it.
 type BurstNote struct {
 	ID   string
@@ -101,6 +108,8 @@ func (s *Service) CreateBurstNote(ctx context.Context, projectID, setupKey, text
 		Text:         text,
 		Burst:        burst,
 		SetupKey:     setupKey,
+		Emoji:        burstEmoji,
+		Category:     burstCategory,
 	})
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == pgerrcode.ForeignKeyViolation {
