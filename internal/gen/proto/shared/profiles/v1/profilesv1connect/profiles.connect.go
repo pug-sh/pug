@@ -52,9 +52,12 @@ const (
 
 // ProfilesServiceClient is a client for the shared.profiles.v1.ProfilesService service.
 type ProfilesServiceClient interface {
-	// Get returns a single user profile by its pug profile id, including identity
-	// properties and an activity summary. A claimed anonymous id is redirected to
-	// its canonical profile.
+	// Get returns a single user profile, including identity properties and an
+	// activity summary. The id can be a pug profile id, the external_id your
+	// application assigned, or an anonymous id. An anonymous id that was later
+	// linked to a user returns that user's profile. If an id matches more than
+	// one profile, the pug profile id is used first, then the linked anonymous
+	// id, then the external_id.
 	// Traffic tagged as a bot at ingest is excluded from the activity summary
 	// unless include_bots is true.
 	Get(context.Context, *connect.Request[v1.GetRequest]) (*connect.Response[v1.GetResponse], error)
@@ -177,9 +180,12 @@ func (c *profilesServiceClient) GetDeletionRequest(ctx context.Context, req *con
 
 // ProfilesServiceHandler is an implementation of the shared.profiles.v1.ProfilesService service.
 type ProfilesServiceHandler interface {
-	// Get returns a single user profile by its pug profile id, including identity
-	// properties and an activity summary. A claimed anonymous id is redirected to
-	// its canonical profile.
+	// Get returns a single user profile, including identity properties and an
+	// activity summary. The id can be a pug profile id, the external_id your
+	// application assigned, or an anonymous id. An anonymous id that was later
+	// linked to a user returns that user's profile. If an id matches more than
+	// one profile, the pug profile id is used first, then the linked anonymous
+	// id, then the external_id.
 	// Traffic tagged as a bot at ingest is excluded from the activity summary
 	// unless include_bots is true.
 	Get(context.Context, *connect.Request[v1.GetRequest]) (*connect.Response[v1.GetResponse], error)
