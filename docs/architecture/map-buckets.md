@@ -640,7 +640,8 @@ operator runs a sitting, from step 1 to step 6.
            WHERE database = 'map_buckets_check');
    ```
 
-6. Resume what step 1 suspended, and only then drop the hold:
+6. Resume what step 1 suspended, and only then drop the hold, if its comment
+   still names you:
 
    ```sql
    DROP DATABASE map_buckets_hold;
