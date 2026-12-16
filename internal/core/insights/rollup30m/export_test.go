@@ -160,9 +160,10 @@ func Risen(before, after map[string]time.Time, limit time.Time) map[string]time.
 }
 
 // EventsRange returns the range of occur_time a rebuild reads events over for
-// ids, given their floors before the deletes and their bounds.
-func EventsRange(before, bounds map[string]time.Time, ids []string) (from, to time.Time) {
-	return eventsRange(before, bounds, ids)
+// ids, given their lowest buckets in the table it deletes from and their
+// bounds.
+func EventsRange(lowest, bounds map[string]time.Time, ids []string) (from, to time.Time) {
+	return eventsRange(lowest, bounds, ids)
 }
 
 // KeepEvents returns bounds, each lowered to the start of the UTC month of the
