@@ -160,6 +160,34 @@ func TestEventValidation_TwoStageContract(t *testing.T) {
 				e.SetKind("crawler_request_viewed")
 				return e
 			}()), ""},
+		{"sdk_longest_distinct_id_and_kind_ok",
+			incoming(func() *eventsv1.Event {
+				e := validEvent()
+				e.SetDistinctId(strings.Repeat("é", 255))
+				e.SetKind(strings.Repeat("k", 255))
+				return e
+			}()), ""},
+		{"sdk_long_distinct_id_rejected",
+			incoming(func() *eventsv1.Event {
+				e := validEvent()
+				e.SetDistinctId(strings.Repeat("d", 256))
+				return e
+			}()), "distinct_id must be at most 255 characters"},
+		{"sdk_long_kind_rejected",
+			incoming(func() *eventsv1.Event {
+				e := validEvent()
+				e.SetKind(strings.Repeat("k", 256))
+				return e
+			}()), "kind must be at most 255 characters"},
+		// Failing here would fail every event queued in the same batch.
+		{"envelope_long_distinct_id_and_kind_ok",
+			eventsv1.EventBatch_builder{ProjectId: proto.String("p1"),
+				Events: []*eventsv1.Event{func() *eventsv1.Event {
+					e := validEvent()
+					e.SetDistinctId(strings.Repeat("d", 256))
+					e.SetKind(strings.Repeat("k", 256))
+					return e
+				}()}}.Build(), ""},
 		// The server fills a crawler_request's identity before the envelope re-validates it.
 		{"envelope_crawler_request_ok",
 			eventsv1.EventBatch_builder{ProjectId: proto.String("p1"),

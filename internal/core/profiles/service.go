@@ -137,81 +137,20 @@ func NewService(pgW *pgxpool.Pool, ch driver.Conn) *Service {
 	}
 }
 
-// GetByID resolves a person by id: an identified profile row, a derived
-// anonymous person (the id IS the distinct_id), or, when the id is an alias
-// claimed by an identify merge, the canonical profile it was merged into, so
-// pre-identify URLs and event links keep working after the merge.
+// GetByID finds a person by any id pug knows them by, in one query: their pug
+// profile id, an anonymous id an identify merge linked to them (so
+// pre-identify URLs and event links keep working after the merge), or the
+// external id the application assigned. An id that matches more than one
+// person resolves in that order. An id nobody claims is an anonymous person
+// when it has activity of its own. See personLookupQuery.
 func (s *Service) GetByID(ctx context.Context, projectID, id string, includeBots bool) (Profile, error) {
-	profile, err := s.getSingle(ctx, projectID, includeBots, chq.Eq("p.id", id))
-	if err == nil || !errors.Is(err, ErrProfileNotFound) {
-		return profile, err
-	}
-	canonicalID, ok, err := s.resolveAliasTarget(ctx, projectID, id)
-	if err != nil {
-		return Profile{}, err
-	}
-	// The redirect is single-hop because there is no recursion here; the
-	// canonicalID == id guard additionally skips a pointless re-query of the
-	// same id that already missed (a self-alias).
-	if !ok || canonicalID == id {
-		return Profile{}, ErrProfileNotFound
-	}
-	return s.getSingle(ctx, projectID, includeBots, chq.Eq("p.id", canonicalID))
+	return s.getPerson(ctx, projectID, id, includeBots, matchAnyID)
 }
 
+// GetByExternalID finds the live person the application assigned externalID,
+// the latest updated when several share it. It matches no other kind of id.
 func (s *Service) GetByExternalID(ctx context.Context, projectID, externalID string, includeBots bool) (Profile, error) {
-	// An empty string is never a legitimate external_id, so treat it as a miss
-	// rather than a lookup: anonymous persons carry an empty external_id by
-	// construction, and matching one arbitrarily would be wrong.
-	if externalID == "" {
-		return Profile{}, ErrProfileNotFound
-	}
-	return s.getSingle(ctx, projectID, includeBots, chq.Eq("p.external_id", externalID))
-}
-
-func (s *Service) getSingle(ctx context.Context, projectID string, includeBots bool, extra chq.Condition) (Profile, error) {
-	if s == nil || s.ch == nil {
-		return Profile{}, errors.New("profiles: clickhouse conn is nil")
-	}
-
-	sql, args, err := personsQuery(projectID, includeBots).
-		Where(
-			chq.Eq("p.is_deleted", uint8(0)),
-			extra,
-		).
-		OrderBy("p.update_time DESC", "p.id DESC").
-		Limit(1).
-		Build()
-	if err != nil {
-		return Profile{}, err
-	}
-
-	rows, err := s.ch.Query(ctx, sql, args...)
-	if err != nil {
-		return Profile{}, err
-	}
-	defer func() {
-		if err := rows.Close(); err != nil {
-			slog.ErrorContext(ctx, "failed to close ClickHouse rows", slogx.Error(err))
-			telemetry.RecordError(ctx, err)
-		}
-	}()
-
-	if !rows.Next() {
-		if err := rows.Err(); err != nil {
-			return Profile{}, err
-		}
-		return Profile{}, ErrProfileNotFound
-	}
-
-	profile, err := scanProfile(ctx, rows)
-	if err != nil {
-		return Profile{}, err
-	}
-	if err := rows.Err(); err != nil {
-		return Profile{}, err
-	}
-	return profile, nil
+	return s.getPerson(ctx, projectID, externalID, includeBots, matchExternalID)
 }
 
 func (s *Service) List(ctx context.Context, params ListParams) ([]ListedProfile, error) {
@@ -306,11 +245,12 @@ func LatestProfileAliasesCTE(projectID string) *chq.Query {
 		GroupBy("project_id", "alias_id")
 }
 
-// personsQuery assembles the shared skeleton of every person read (List and
-// getSingle): the CTE chain that unions identified profiles, each joined to
-// its activity summary, with derived anonymous persons, which carry their
-// own, under the `p` alias that the caller-supplied filter conditions bind
-// against. Callers add WHERE / ORDER BY / LIMIT.
+// personsQuery assembles List's skeleton: the CTE chain that unions identified
+// profiles, each joined to its activity summary, with derived anonymous
+// persons, which carry their own, under the `p` alias that the caller-supplied
+// filter conditions bind against. Callers add WHERE / ORDER BY / LIMIT. The
+// two lookups use personLookupQuery instead, which adds up one person's
+// activity rather than everyone's.
 //
 // CTE order is dependency order: identity_union and claimed_ids read the
 // latest_* CTEs, anon_persons reads claimed_ids, identified_activity reads
@@ -380,24 +320,7 @@ SELECT external_id AS claimed_id FROM latest_profiles WHERE external_id != ''
 // ListSortLastSeen, which moves on every event.
 func anonPersonsCTE(projectID string, includeBots bool) *chq.Query {
 	return chq.NewQuery().
-		Select(
-			"states.project_id AS project_id",
-			"states.distinct_id AS id",
-			"minMerge(states.first_seen_state) AS first_seen",
-			"maxMerge(states.last_seen_state) AS last_seen",
-			"countMerge(states.total_events_state) AS total_events",
-			"sumMerge(states.pageviews_state) AS pageviews",
-			"uniqMerge(states.sessions_state) AS sessions",
-			"argMaxMerge(states.latest_browser_state) AS latest_browser",
-			"argMaxMerge(states.latest_browser_version_state) AS latest_browser_version",
-			"argMaxMerge(states.latest_os_state) AS latest_os",
-			"argMaxMerge(states.latest_os_version_state) AS latest_os_version",
-			"argMaxMerge(states.latest_device_state) AS latest_device",
-			"argMaxMerge(states.latest_country_state) AS latest_country",
-			"argMaxMerge(states.latest_region_state) AS latest_region",
-			"argMaxMerge(states.latest_city_state) AS latest_city",
-			"min(states.bot) AS bot",
-		).
+		Select(append([]string{"states.project_id AS project_id", "states.distinct_id AS id"}, activityMerges()...)...).
 		From("distinct_id_activity_states states").
 		Where(
 			chq.Eq("states.project_id", projectID),
@@ -535,24 +458,7 @@ func (s *Service) resolveAliasTarget(ctx context.Context, projectID, aliasID str
 // by name, under the same names anonPersonsCTE gives its own.
 func profileActivitySummaryCTE(projectID string, includeBots bool) *chq.Query {
 	return chq.NewQuery().
-		Select(
-			"identity.project_id",
-			"identity.profile_id",
-			"minMerge(states.first_seen_state) AS first_seen",
-			"maxMerge(states.last_seen_state) AS last_seen",
-			"countMerge(states.total_events_state) AS total_events",
-			"sumMerge(states.pageviews_state) AS pageviews",
-			"uniqMerge(states.sessions_state) AS sessions",
-			"argMaxMerge(states.latest_browser_state) AS latest_browser",
-			"argMaxMerge(states.latest_browser_version_state) AS latest_browser_version",
-			"argMaxMerge(states.latest_os_state) AS latest_os",
-			"argMaxMerge(states.latest_os_version_state) AS latest_os_version",
-			"argMaxMerge(states.latest_device_state) AS latest_device",
-			"argMaxMerge(states.latest_country_state) AS latest_country",
-			"argMaxMerge(states.latest_region_state) AS latest_region",
-			"argMaxMerge(states.latest_city_state) AS latest_city",
-			"min(states.bot) AS bot",
-		).
+		Select(append([]string{"identity.project_id", "identity.profile_id"}, activityMerges()...)...).
 		From("identity_union identity INNER JOIN distinct_id_activity_states states ON states.project_id = identity.project_id AND states.distinct_id = identity.distinct_id").
 		Where(
 			chq.Eq("identity.project_id", projectID),
@@ -562,6 +468,29 @@ func profileActivitySummaryCTE(projectID string, includeBots bool) *chq.Query {
 			chq.RawCond("NOT startsWith(states.distinct_id, '"+crawlerIDPrefix+"')"),
 		).
 		GroupBy("identity.project_id", "identity.profile_id")
+}
+
+// activityMerges merges distinct_id_activity_states rows, aliased states, into
+// one activity summary. The list's identified and anonymous people and the
+// one-person lookup all add activity up with it, so a person's summary is the
+// same wherever it is read.
+func activityMerges() []string {
+	return []string{
+		"minMerge(states.first_seen_state) AS first_seen",
+		"maxMerge(states.last_seen_state) AS last_seen",
+		"countMerge(states.total_events_state) AS total_events",
+		"sumMerge(states.pageviews_state) AS pageviews",
+		"uniqMerge(states.sessions_state) AS sessions",
+		"argMaxMerge(states.latest_browser_state) AS latest_browser",
+		"argMaxMerge(states.latest_browser_version_state) AS latest_browser_version",
+		"argMaxMerge(states.latest_os_state) AS latest_os",
+		"argMaxMerge(states.latest_os_version_state) AS latest_os_version",
+		"argMaxMerge(states.latest_device_state) AS latest_device",
+		"argMaxMerge(states.latest_country_state) AS latest_country",
+		"argMaxMerge(states.latest_region_state) AS latest_region",
+		"argMaxMerge(states.latest_city_state) AS latest_city",
+		"min(states.bot) AS bot",
+	}
 }
 
 // scanProfile scans a profileSelectColumns row. extra receives any columns a
@@ -721,26 +650,35 @@ func truncateForLabel(s string) string {
 }
 
 func profileSelectColumns() []string {
-	return []string{
+	return append([]string{
 		"p.create_time",
 		"p.external_id",
 		"p.id",
 		"p.project_id",
 		"p.properties",
 		"p.update_time",
-		"coalesce(p.first_seen, toDateTime64(0, 3)) AS first_seen",
-		"coalesce(p.last_seen, toDateTime64(0, 3)) AS last_seen",
-		"toUInt64(coalesce(p.total_events, 0)) AS total_events",
-		"toUInt64(coalesce(p.pageviews, 0)) AS pageviews",
-		"toUInt64(coalesce(p.sessions, 0)) AS sessions",
-		"coalesce(p.latest_browser, '') AS latest_browser",
-		"coalesce(p.latest_browser_version, '') AS latest_browser_version",
-		"coalesce(p.latest_os, '') AS latest_os",
-		"coalesce(p.latest_os_version, '') AS latest_os_version",
-		"coalesce(p.latest_device, '') AS latest_device",
-		"coalesce(p.latest_country, '') AS latest_country",
-		"coalesce(p.latest_region, '') AS latest_region",
-		"coalesce(p.latest_city, '') AS latest_city",
-		"toUInt8(coalesce(p.bot, 0)) AS bot",
+	}, activityColumns("p")...)
+}
+
+// activityColumns are scanProfile's columns after the six that say who the
+// person is: an activity summary named as activityMerges names it, read from
+// the relation aliased t. A person with no activity reads as zeros, also on a
+// deployment that sets join_use_nulls.
+func activityColumns(t string) []string {
+	return []string{
+		"coalesce(" + t + ".first_seen, toDateTime64(0, 3)) AS first_seen",
+		"coalesce(" + t + ".last_seen, toDateTime64(0, 3)) AS last_seen",
+		"toUInt64(coalesce(" + t + ".total_events, 0)) AS total_events",
+		"toUInt64(coalesce(" + t + ".pageviews, 0)) AS pageviews",
+		"toUInt64(coalesce(" + t + ".sessions, 0)) AS sessions",
+		"coalesce(" + t + ".latest_browser, '') AS latest_browser",
+		"coalesce(" + t + ".latest_browser_version, '') AS latest_browser_version",
+		"coalesce(" + t + ".latest_os, '') AS latest_os",
+		"coalesce(" + t + ".latest_os_version, '') AS latest_os_version",
+		"coalesce(" + t + ".latest_device, '') AS latest_device",
+		"coalesce(" + t + ".latest_country, '') AS latest_country",
+		"coalesce(" + t + ".latest_region, '') AS latest_region",
+		"coalesce(" + t + ".latest_city, '') AS latest_city",
+		"toUInt8(coalesce(" + t + ".bot, 0)) AS bot",
 	}
 }

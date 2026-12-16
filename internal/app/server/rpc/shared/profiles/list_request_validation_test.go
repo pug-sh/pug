@@ -11,12 +11,13 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// TestListRequest_SortValidation pins the rules the sort fields carry, which
+// TestListRequest_Validation pins the rules ListRequest's fields carry, which
 // the validate interceptor enforces before List runs. A property sort without
 // its property, or a property on a column sort, is refused rather than served
 // as some other order. A property is a trait or a summary auto property, never
-// an event's custom property, which a profile does not carry.
-func TestListRequest_SortValidation(t *testing.T) {
+// an event's custom property, which a profile does not carry. A page_size over
+// the cap is refused rather than cut to it, and 0 passes, since it means unset.
+func TestListRequest_Validation(t *testing.T) {
 	property := func(name string, source commonv1.PropertySource) *profilesv1.ProfileListSortProperty {
 		return profilesv1.ProfileListSortProperty_builder{Property: proto.String(name), Source: source.Enum()}.Build()
 	}
@@ -56,6 +57,10 @@ func TestListRequest_SortValidation(t *testing.T) {
 		{"undefined direction", profilesv1.ListRequest_builder{
 			SortDirection: profilesv1.ProfileListSortDirection(99).Enum(),
 		}.Build(), "sort_direction"},
+		{"zero page_size", profilesv1.ListRequest_builder{PageSize: proto.Int32(0)}.Build(), ""},
+		{"largest page_size", profilesv1.ListRequest_builder{PageSize: proto.Int32(1000)}.Build(), ""},
+		{"page_size over the cap", profilesv1.ListRequest_builder{PageSize: proto.Int32(1001)}.Build(), "page_size"},
+		{"negative page_size", profilesv1.ListRequest_builder{PageSize: proto.Int32(-1)}.Build(), "page_size"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			err := protovalidate.Validate(tc.req)
