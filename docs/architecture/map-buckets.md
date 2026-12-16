@@ -458,6 +458,23 @@ only the rewritten part takes disk, about the month's size. Run the `OPTIMIZE`
 with the `receive_timeout` of step 3. Its `SETTINGS` clause matters here too: a
 skipped rewrite would compare two plain copies and return 1.
 
+The copy holds the month's events where erasure and project deletion don't
+reach. An erasure request or a project deletion that completes while the copy
+exists leaves its rows in `map_buckets_check` until the `DROP`, though pug
+reports it done, and a backup taken meanwhile keeps the copy for as long as the
+backup lives. Pug can't vouch for the copy, so the run owns its cleanup: start
+it while this Postgres query returns 0, so that none is open, keep it to one
+sitting, and drop the database as soon as the comparison returns, or first
+thing after an interrupted run.
+
+```sql
+SELECT (SELECT count(*) FROM compliance_requests
+        WHERE kind = 'erase' AND status IN ('pending', 'processing'))
+     + (SELECT count(*) FROM project_deletions WHERE status <> 'done');
+```
+
+Then, in ClickHouse:
+
 ```sql
 CREATE DATABASE map_buckets_check;
 CREATE TABLE map_buckets_check.plain AS events;
@@ -482,8 +499,12 @@ SELECT
 DROP DATABASE map_buckets_check;
 ```
 
-It returns 1 when every row matches, keys in the order written. Drop the
-database before the next backup runs, or the backup carries the copy.
+It returns 1 when every row matches, keys in the order written. Then check that
+the copy is gone, which returns 0:
+
+```sql
+SELECT count() FROM system.databases WHERE name = 'map_buckets_check';
+```
 
 ## Tests
 
