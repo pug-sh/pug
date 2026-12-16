@@ -3,6 +3,7 @@ package cron
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 
 	"github.com/jackc/pgx/v5"
@@ -13,17 +14,31 @@ import (
 )
 
 // ErrLockHeld means another pass holds the job's lock and this one did nothing.
-// Not a failed pass — whoever holds it is doing the work, and a caller driving a
+// Not a failed pass: whoever holds it is doing the work, and a caller driving a
 // CronJob should map this to exit 0. It is a distinct value rather than a nil so
 // that "skipped" and "ran" are tellable apart: every pass returning nil looks
 // identical whether the job is healthy or its lock has been wedged for a day.
 var ErrLockHeld = errors.New("cron: another pass holds the job lock")
 
+// ErrPoolTooSmall means the job's pool can't hold its lock and run its pass at
+// once: the lock's transaction keeps one connection for the whole pass, and the
+// pass queries through the same pool, so with one connection its first query
+// would wait until the job's timeout.
+var ErrPoolTooSmall = errors.New("cron: the Postgres pool needs at least two connections, one for the job's lock and one for its pass")
+
 // WithLock runs fn holding job's lock, so a pass that overruns its schedule
-// cannot double up with the next one. Contention returns ErrLockHeld. See
-// docs/architecture/usage.md §4 for why the lock is transaction-scoped, and for
-// the one setting that can drop it mid-pass.
+// cannot double up with the next one. Contention returns ErrLockHeld, and a pool
+// of fewer than two connections ErrPoolTooSmall, before the lock is tried. See
+// docs/architecture/usage.md section 4 for why the lock is transaction-scoped,
+// and for the one setting that can drop it mid-pass.
 func WithLock(ctx context.Context, pgW *pgxpool.Pool, job Job, fn func(context.Context) error) (err error) {
+	if n := pgW.Config().MaxConns; n < 2 {
+		err = fmt.Errorf("%w: pool_max_conns is %d", ErrPoolTooSmall, n)
+		slog.ErrorContext(ctx, "the cron job's Postgres pool is too small to hold its lock and run its pass",
+			slog.String("job", job.Name), slog.Int("max_conns", int(n)), slogx.Error(err))
+		telemetry.RecordError(ctx, err)
+		return err
+	}
 	tx, err := pgW.Begin(ctx)
 	if err != nil {
 		slog.ErrorContext(ctx, "failed to begin the cron lock tx", slogx.Error(err))
@@ -44,7 +59,7 @@ func WithLock(ctx context.Context, pgW *pgxpool.Pool, job Job, fn func(context.C
 	}()
 
 	// The tx holds the lock while doing nothing, which is exactly what a non-zero
-	// idle_in_transaction_session_timeout kills — several managed Postgres
+	// idle_in_transaction_session_timeout kills, and several managed Postgres
 	// providers ship one. Disabling it for this transaction only (SET LOCAL reverts
 	// when the connection returns to the pool) is what makes "cannot double-meter"
 	// true for the pass's whole duration rather than only until the timeout fires.

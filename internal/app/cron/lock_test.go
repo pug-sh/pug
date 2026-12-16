@@ -5,6 +5,8 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/pug-sh/pug/internal/app/cron"
 	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
 	"github.com/pug-sh/pug/internal/testutil"
@@ -98,6 +100,33 @@ func TestWithLockReturnsTheWorkError(t *testing.T) {
 	})
 	if !errors.Is(err, sentinel) {
 		t.Errorf("WithLock = %v, want the work's own error", err)
+	}
+}
+
+// A pool of one connection would hang the pass: the lock's tx holds that
+// connection while the pass queries through the same pool. The pool here never
+// connects, so the refusal has to come before the tx begins.
+func TestWithLockRefusesAPoolOfOneConnection(t *testing.T) {
+	cfg, err := pgxpool.ParseConfig("postgres://pug@127.0.0.1:1/pug?pool_max_conns=1")
+	if err != nil {
+		t.Fatalf("parse the pool's config: %v", err)
+	}
+	pool, err := pgxpool.NewWithConfig(t.Context(), cfg)
+	if err != nil {
+		t.Fatalf("make the pool: %v", err)
+	}
+	t.Cleanup(pool.Close)
+
+	ran := false
+	err = cron.WithLock(t.Context(), pool, cron.JobUsage, func(context.Context) error {
+		ran = true
+		return nil
+	})
+	if !errors.Is(err, cron.ErrPoolTooSmall) {
+		t.Errorf("WithLock = %v, want ErrPoolTooSmall", err)
+	}
+	if ran {
+		t.Error("the work ran on a pool its lock leaves no connection in")
 	}
 }
 
