@@ -258,8 +258,8 @@ func profileListPropertySource(source commonv1.PropertySource) coreprofiles.Prop
 	}
 }
 
-// pageSize is the server-controlled batch size for streaming profile pages.
-// Not configurable by the client: there is no page_size field in the proto request.
+// pageSize is the size of each page List streams when the request sets no
+// page_size.
 const pageSize = 100
 
 func (s *Server) List(
@@ -300,6 +300,14 @@ func (s *Server) List(
 		return connect.NewError(connect.CodeInternal, errors.New("profiles list is unavailable"))
 	}
 
+	// A page_size asks for one page: List sends it and ends the stream, so no
+	// query runs for a page nobody reads. Its cap is the proto rule's.
+	size := int32(pageSize)
+	onePage := req.Msg.GetPageSize() > 0
+	if onePage {
+		size = req.Msg.GetPageSize()
+	}
+
 	for {
 		if err := ctx.Err(); err != nil {
 			return rpc.ConnectCtxErr(err)
@@ -307,7 +315,7 @@ func (s *Server) List(
 
 		chProfiles, err := s.service.List(ctx, coreprofiles.ListParams{
 			ProjectID:   principal.Project.ID,
-			PageSize:    pageSize + 1,
+			PageSize:    size + 1,
 			Filter:      chFilterCond,
 			IncludeBots: req.Msg.GetIncludeBots(),
 			Order:       order,
@@ -332,7 +340,7 @@ func (s *Server) List(
 			return connect.NewError(connect.CodeInternal, errors.New("failed to list profiles"))
 		}
 
-		page, err := buildProfilePage(ctx, chProfiles)
+		page, err := buildProfilePage(ctx, chProfiles, int(size))
 		if err != nil {
 			return err
 		}
@@ -365,7 +373,7 @@ func (s *Server) List(
 			return connect.NewError(connect.CodeInternal, errors.New("failed to stream profiles"))
 		}
 
-		if !page.hasNextPage {
+		if onePage || !page.hasNextPage {
 			break
 		}
 	}
@@ -384,15 +392,17 @@ func (p profilePage) isEmpty() bool {
 	return len(p.profiles) == 0
 }
 
-func buildProfilePage(ctx context.Context, profiles []coreprofiles.ListedProfile) (profilePage, error) {
+// buildProfilePage keeps the first size of profiles as the page. The query reads
+// one more than that, so a longer list means there is a next page.
+func buildProfilePage(ctx context.Context, profiles []coreprofiles.ListedProfile, size int) (profilePage, error) {
 	if len(profiles) == 0 {
 		return profilePage{}, nil
 	}
 
-	hasNextPage := len(profiles) > pageSize
+	hasNextPage := len(profiles) > size
 	pageProfiles := profiles
 	if hasNextPage {
-		pageProfiles = profiles[:pageSize]
+		pageProfiles = profiles[:size]
 	}
 
 	out := make([]*profilesv1.Profile, 0, len(pageProfiles))
