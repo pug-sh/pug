@@ -26,10 +26,13 @@ import (
 // and below where. Every row of a rollup comes from one of events, which purge
 // and retention delete from too, first unless another delete keeps events
 // busy, so the rows they took are gone from a read of events that applies the
-// deletes still running on it: from the start of the month of a project's
-// floor before, the rebuild deletes no row such a read finds. A row older
-// than that month is older than the cut that raised the floor, or of a project
-// purged, so retention or purge deletes it from events too. A new way of
+// deletes still running on it. That read starts at the month of the project's
+// lowest bucket in the table the rebuild deletes from, the copy or, once
+// swapped in, the live table, so at or below every row that table holds, and
+// the rebuild deletes only rows below the month of the first row it finds,
+// where events holds none of the project's: the copy keeps every row events
+// still holds, as a delete that skipped a busy events leaves them, and
+// retention's or purge's next pass deletes them from both. A new way of
 // deleting from a rollup, or an engine or TTL that drops rows in a merge,
 // would raise floors no cut raised, and needs this revisited.
 
@@ -104,36 +107,50 @@ var eventsRead = "\nSETTINGS apply_mutations_on_fly = 1, use_query_condition_cac
 
 // lowerToEvents lowers each of bounds, which risen read off a table's floors
 // before the deletes and since, to the start of the UTC month of the
-// project's first row in events from the start of its floor's month before,
-// where that row is below the bound (keepEvents), so the rebuild deletes no
-// row events still holds there. The rows a cut or a purge took from events
-// are gone from the read, which applies the deletes still running on events,
-// so a bound moves only where the delete skipped a busy events, which still
-// holds them, or where the table lacked rows events holds, as a month an
-// INSERT straddling an exchange wrote to the old table. It reads events a
-// chunk of projects at a time, over a range that holds each one's own
-// (eventsRange). A late event that reaches the table after the read, older
-// than its project's bound, goes with the rows below it when the delete is
-// queued, though events holds it: the read can't see it.
-func lowerToEvents(ctx context.Context, db querier, before floors, bounds map[string]time.Time) (map[string]time.Time, error) {
+// project's first row in events from the start of the month of its lowest
+// bucket in table, the one the rebuild deletes from, where that row is below
+// the bound (keepEvents). The read so starts at or below every row table
+// holds, and each row the rebuild deletes is below the month of the first row
+// it finds, where events holds no row of the project. A project that table
+// holds no row of has nothing to delete, and leaves bounds. The rows a cut or
+// a purge took from events are gone from the read, which applies the deletes
+// still running on events, so a bound moves only where the live table lost
+// rows events still holds, to a delete that skipped a busy events, or lacked
+// them, as a month an INSERT straddling an exchange wrote to the old table.
+// It reads events a chunk of projects at a time, over a range that holds each
+// one's own (eventsRange). A late event that reaches table after the read,
+// older than its project's bound, goes with the rows below it when the delete
+// is queued, though events holds it: the read can't see it.
+func lowerToEvents(ctx context.Context, db querier, table string, bounds map[string]time.Time) (map[string]time.Time, error) {
+	lowest, err := readFloors(ctx, db, table)
+	if err != nil {
+		return nil, err
+	}
+	held := map[string]time.Time{}
+	for project, bound := range bounds {
+		if _, ok := lowest[project]; ok {
+			held[project] = bound
+		}
+	}
 	first := floors{}
-	for ids := range slices.Chunk(slices.Sorted(maps.Keys(bounds)), deleteChunk) {
-		from, to := eventsRange(before, bounds, ids)
+	for ids := range slices.Chunk(slices.Sorted(maps.Keys(held)), deleteChunk) {
+		from, to := eventsRange(lowest, held, ids)
 		f, err := eventsFloors(ctx, db, ids, from, to)
 		if err != nil {
 			return nil, err
 		}
 		maps.Copy(first, f)
 	}
-	return keepEvents(bounds, first), nil
+	return keepEvents(held, first), nil
 }
 
 // eventsRange returns the range of occur_time a rebuild reads events over for
-// ids: from the start of the UTC month of their lowest floor in before, to
-// their highest bound, so it holds each one's own range.
-func eventsRange(before floors, bounds map[string]time.Time, ids []string) (from, to time.Time) {
+// ids: from the start of the UTC month of their lowest bucket in the table it
+// deletes from, as lowest holds them, to their highest bound, so it holds each
+// one's own range.
+func eventsRange(lowest floors, bounds map[string]time.Time, ids []string) (from, to time.Time) {
 	for i, id := range ids {
-		start, bound := monthStart(before[id]), bounds[id]
+		start, bound := monthStart(lowest[id]), bounds[id]
 		if i == 0 || start.Before(from) {
 			from = start
 		}
@@ -148,8 +165,9 @@ func eventsRange(before floors, bounds map[string]time.Time, ids []string) (from
 // project's first row in events, as first holds it, where that row is below
 // the bound. first is read over a whole chunk's range, so its row can lie at or
 // past the bound, which lowers nothing, or below the month of the project's
-// floor before the deletes, as a late event's can: the bound then falls below
-// that month too, and the rebuild deletes less, keeping only rows events holds.
+// lowest bucket in the table the rebuild deletes from, as a late event's can:
+// the bound then falls below that month too, and the rebuild deletes less,
+// keeping only rows events holds.
 func keepEvents(bounds map[string]time.Time, first floors) map[string]time.Time {
 	out := make(map[string]time.Time, len(bounds))
 	for project, bound := range bounds {
@@ -366,7 +384,7 @@ func (r *Rollup) floorCopy(ctx context.Context, db querier, next into, f0 floors
 	if len(bounds) == 0 {
 		return f1, nil
 	}
-	if bounds, err = lowerToEvents(ctx, db, f0, bounds); err != nil {
+	if bounds, err = lowerToEvents(ctx, db, next.table, bounds); err != nil {
 		return nil, err
 	}
 	if err := s.held(ctx); err != nil {
@@ -400,7 +418,7 @@ func (r *Rollup) catchUp(ctx context.Context, db querier, next into, f1 floors, 
 	if len(bounds) == 0 {
 		return nil
 	}
-	if bounds, err = lowerToEvents(ctx, db, f1, bounds); err != nil {
+	if bounds, err = lowerToEvents(ctx, db, r.table, bounds); err != nil {
 		return err
 	}
 	if err := s.held(ctx); err != nil {

@@ -599,8 +599,21 @@ var plainRead = "\nSETTINGS apply_mutations_on_fly = 0, use_query_condition_cach
 // profile it reads.
 var profileSettings = append([]string{
 	"max_execution_time", "apply_mutations_on_fly", "use_query_condition_cache", "max_bytes_before_external_group_by", "optimize_on_insert",
-	"max_memory_usage", "mutations_sync",
+	"max_memory_usage", "mutations_sync", "max_table_size_to_drop",
 }, overflowModes...)
+
+// liftDropLimit ends each statement that drops or empties one of the rollup's
+// tables. ClickHouse refuses to drop or empty a MergeTree table past
+// max_table_size_to_drop, 50 GB unless the server sets it, which a rollup's
+// table can pass. A run drops or empties only the rollup's own tables: a
+// rebuild's copy and the table it swapped out, and the table a build starts
+// over or Drop empties. Every run, Drop included, refuses a profile that
+// refuses it (dropSent) before it changes anything.
+const liftDropLimit = " SETTINGS max_table_size_to_drop = 0"
+
+// dropSent is the setting liftDropLimit sends.
+var dropSent = sent{"max_table_size_to_drop", []string{"0"},
+	"it drops or empties only the rollup's own tables, a rebuild's copy and the table it swapped out, and the table a build starts over or a drop empties, which ClickHouse refuses past its size limit otherwise"}
 
 // spillAt is the size at which a month's GROUP BY spills to disk under a
 // max_memory_usage of maxMemory: half of it, which leaves the other half for
@@ -632,6 +645,9 @@ type profile struct {
 	// the profile sets to timeFixedAt.
 	timeFixed   bool
 	timeFixedAt time.Duration
+	// timeDisallowed holds the values of max_execution_time the profile
+	// refuses.
+	timeDisallowed []time.Duration
 	// limits maps each other setting of profileSettings that the profile
 	// limits to what it says of it.
 	limits map[string]limit
@@ -660,7 +676,7 @@ type sent struct {
 // sends lists the settings a run sends under a memory cap of maxMemory, with
 // deletes set for a rebuild, which queues deletes.
 func sends(maxMemory uint64, deletes bool) []sent {
-	out := make([]sent, 0, len(overflowModes)+6)
+	out := make([]sent, 0, len(overflowModes)+7)
 	for _, mode := range overflowModes {
 		out = append(out, sent{mode, []string{"throw"},
 			"under another mode, a read past one of the profile's limits would return part of its answer and succeed, and the run would act on that part"})
@@ -676,6 +692,7 @@ func sends(maxMemory uint64, deletes bool) []sent {
 			"each month's INSERT sets it, to --max-memory-usage or the default"},
 		sent{"max_bytes_before_external_group_by", []string{strconv.FormatUint(spillAt(maxMemory), 10)},
 			"each month's INSERT sets it to half its max_memory_usage, so a month whose GROUP BY outgrows that spills to disk rather than failing"},
+		dropSent,
 	)
 	if deletes {
 		out = append(out, sent{"mutations_sync", []string{"0"},
@@ -685,10 +702,11 @@ func sends(maxMemory uint64, deletes bool) []sent {
 }
 
 // refuseProfile refuses a profile that would refuse a value the run sends
-// (sends), naming each such value, the setting, the limit and how to let the
-// run send it: for max_memory_usage and max_bytes_before_external_group_by,
-// also the --max-memory-usage that meets the limits on both (memoryFix), on
-// a rebuild-rollup that truncates where the run did.
+// (sends), naming each such value, the setting, the limit and how to allow
+// the value for the user: for max_memory_usage and
+// max_bytes_before_external_group_by, also the --max-memory-usage that meets
+// the limits on both (memoryFix), on a rebuild-rollup that truncates where
+// the run did.
 func (r *Rollup) refuseProfile(p profile, maxMemory uint64, deletes, truncate bool) error {
 	var errs []error
 	for _, s := range sends(maxMemory, deletes) {
@@ -708,8 +726,9 @@ func (r *Rollup) refuseProfile(p profile, maxMemory uint64, deletes, truncate bo
 }
 
 // refusal says what in p refuses a statement that sends name = v, and how to
-// let it, or returns empty strings where nothing does. ClickHouse checks no
-// limit on a value that is the setting's own.
+// allow v for the user, led by the value, or returns empty strings where
+// nothing does. ClickHouse checks no limit on a value that is the setting's
+// own.
 func (p profile) refusal(name, v string) (what, fix string) {
 	l, ok := p.limits[name]
 	if !ok || compareSetting(name, v, l.value) == 0 {
@@ -717,18 +736,20 @@ func (p profile) refusal(name, v string) (what, fix string) {
 	}
 	switch {
 	case l.fixed:
-		return fmt.Sprintf("sets %s to %s and doesn't let it change", name, l.value), "let the user set it"
+		what, fix = fmt.Sprintf("sets %s to %s and doesn't let it change", name, l.value), "let the user set it"
 	case l.min != "" && l.max != "" && compareSetting(name, l.max, l.min) < 0:
-		return fmt.Sprintf("sets a maximum on %s, %s, under its minimum, %s, so it can't change", name, l.max, l.min),
-			"raise the maximum to the minimum or more"
+		what = fmt.Sprintf("sets a maximum on %s, %s, under its minimum, %s, so it can't change", name, l.max, l.min)
+		fix = "set its minimum to at most " + v + " and its maximum to at least " + v
 	case l.min != "" && compareSetting(name, v, l.min) < 0:
-		return fmt.Sprintf("sets a minimum of %s on %s", l.min, name), "lower the minimum to " + v + ", or drop it"
+		what, fix = fmt.Sprintf("sets a minimum of %s on %s", l.min, name), "lower the minimum to "+v+", or drop it"
 	case l.max != "" && compareSetting(name, v, l.max) > 0:
-		return fmt.Sprintf("sets a maximum of %s on %s", l.max, name), "raise the maximum to " + v + ", or drop it"
+		what, fix = fmt.Sprintf("sets a maximum of %s on %s", l.max, name), "raise the maximum to "+v+", or drop it"
 	case slices.ContainsFunc(l.disallowed, func(d string) bool { return compareSetting(name, v, d) == 0 }):
-		return fmt.Sprintf("refuses %s for %s", v, name), "take " + v + " off the values it refuses"
+		what, fix = fmt.Sprintf("refuses %s for %s", v, name), "take "+v+" off the values it refuses"
+	default:
+		return "", ""
 	}
-	return "", ""
+	return what, "allow " + name + " = " + v + " for this user: " + fix
 }
 
 // compareSetting compares two values of the setting name as ClickHouse does
@@ -750,8 +771,14 @@ func compareSetting(name, a, b string) int {
 // max_bytes_before_external_group_by, both of which --max-memory-usage sets,
 // the second to half the first: the flag at the value nearest maxMemory that
 // meets them, with --truncate where truncate is set, or else the profile's
-// change, which fix says.
+// change, which fix says. The caps that meet the limits run in stretches
+// that end at a minimum or a maximum, or next to a cap the profile refuses
+// or whose spill it refuses, so the nearest is maxMemory held inside the
+// minimums and maximums, or one next to such a cap. It tries those, nearest
+// first, and each setting's own value, which ClickHouse checks no limit on.
 func (r *Rollup) memoryFix(p profile, maxMemory uint64, truncate bool, fix string) string {
+	// A cap's spill is half of it, rounded down, so the caps whose spill is n
+	// are double(n) and double(n)+1, each kept inside a uint64.
 	double := func(n uint64) uint64 { return min(n, math.MaxUint64/2) * 2 }
 	lo, hi := uint64(1), uint64(math.MaxUint64)
 	var candidates []uint64
@@ -767,23 +794,46 @@ func (r *Rollup) memoryFix(p profile, maxMemory uint64, truncate bool, fix strin
 		if n, err := strconv.ParseUint(l.max, 10, 64); err == nil {
 			hi = min(hi, n)
 		}
+		for _, v := range l.disallowed {
+			n, _ := strconv.ParseUint(v, 10, 64)
+			if n > 0 {
+				candidates = append(candidates, n-1)
+			}
+			if n < math.MaxUint64 {
+				candidates = append(candidates, n+1)
+			}
+		}
 	}
 	if l, ok := p.limits["max_bytes_before_external_group_by"]; ok {
 		at, _ := strconv.ParseUint(l.value, 10, 64)
 		candidates = append(candidates, double(at))
 		if l.fixed {
-			lo, hi = max(lo, double(at)), min(hi, double(at))
+			lo, hi = max(lo, double(at)), min(hi, double(at)+1)
 		}
 		if n, err := strconv.ParseUint(l.min, 10, 64); err == nil {
 			lo = max(lo, double(n))
 		}
 		if n, err := strconv.ParseUint(l.max, 10, 64); err == nil {
-			hi = min(hi, double(n))
+			hi = min(hi, double(n)+1)
+		}
+		// The highest cap whose spill is under a refused one, and the lowest
+		// whose spill is over it.
+		for _, v := range l.disallowed {
+			n, _ := strconv.ParseUint(v, 10, 64)
+			if n > 0 {
+				candidates = append(candidates, double(n-1)+1)
+			}
+			if n < math.MaxUint64 {
+				candidates = append(candidates, double(n+1))
+			}
 		}
 	}
 	if lo <= hi {
 		candidates = append([]uint64{min(max(maxMemory, lo), hi)}, candidates...)
 	}
+	// Nearest maxMemory first, a tie in the order above.
+	distance := func(c uint64) uint64 { return max(c, maxMemory) - min(c, maxMemory) }
+	slices.SortStableFunc(candidates, func(a, b uint64) int { return cmp.Compare(distance(a), distance(b)) })
 	for _, c := range candidates {
 		if c == 0 {
 			continue
@@ -803,7 +853,7 @@ func (r *Rollup) memoryFix(p profile, maxMemory uint64, truncate bool, fix strin
 
 // userProfile reads the user's profile from system.settings, which every user
 // can read. max_execution_time takes fractions of a second, so its cap, its
-// minimum and a value the user can't change do.
+// minimum, a value the user can't change and the values it refuses do.
 func userProfile(ctx context.Context, db querier) (profile, error) {
 	rows, err := db.QueryContext(ctx, "SELECT name, value, min, max, disallowed_values, readonly FROM system.settings WHERE name IN ('"+
 		strings.Join(profileSettings, "', '")+"')")
@@ -834,6 +884,13 @@ func userProfile(ctx context.Context, db querier) (profile, error) {
 			}
 			if p.capped, p.timeCap, err = seconds(capValue, "cap"); err != nil {
 				return profile{}, err
+			}
+			for _, v := range disallowed {
+				_, d, err := seconds(sql.NullString{String: v, Valid: true}, "refused value")
+				if err != nil {
+					return profile{}, err
+				}
+				p.timeDisallowed = append(p.timeDisallowed, d)
 			}
 		default:
 			l := limit{value: value, fixed: readonly != 0, min: minValue.String, max: capValue.String}
@@ -931,6 +988,8 @@ const capSlack = 6 * time.Second
 // refused, and a month runs under the deadline that sends the profile's value
 // (fixedDeadline), or, where none does, under no deadline of its own: the
 // profile's max_execution_time and CLICKHOUSE_URL's read_timeout bound it.
+// Under one that refuses the max_execution_time a deadline sends, that
+// deadline is refused (refuseTime).
 func (r *Rollup) monthTime(ctx context.Context, asked time.Duration, p profile) (time.Duration, error) {
 	if p.timeFixed {
 		if asked != 0 {
@@ -961,13 +1020,13 @@ func (r *Rollup) monthTime(ctx context.Context, asked time.Duration, p profile) 
 	case asked == 0 && DefaultMaxExecutionTime > limit:
 		slog.InfoContext(ctx, "the ClickHouse user's profile caps max_execution_time, so each month of "+r.label+" runs under a shorter time limit than the default",
 			slog.Duration("cap", p.timeCap), slog.Duration("limit", limit))
-		return limit, nil
+		return r.refuseTime(limit, p)
 	case asked == 0 && p.floored && DefaultMaxExecutionTime < p.timeMin:
 		slog.InfoContext(ctx, "the ClickHouse user's profile sets a minimum on max_execution_time, so each month of "+r.label+" runs under a longer time limit than the default",
 			slog.Duration("minimum", p.timeMin))
-		return p.timeMin, nil
+		return r.refuseTime(p.timeMin, p)
 	case asked == 0:
-		return DefaultMaxExecutionTime, nil
+		return r.refuseTime(DefaultMaxExecutionTime, p)
 	case asked > limit:
 		return 0, fmt.Errorf("%s: --max-execution-time %s is more than the ClickHouse user's profile allows: it caps max_execution_time at %s, and clickhouse-go sends a deadline plus 5 seconds, so give at most %s",
 			r.label, asked, p.timeCap, limit)
@@ -975,7 +1034,25 @@ func (r *Rollup) monthTime(ctx context.Context, asked time.Duration, p profile) 
 		return 0, fmt.Errorf("%s: --max-execution-time %s is less than the ClickHouse user's profile allows: it sets max_execution_time to at least %s, so give at least %s",
 			r.label, asked, p.timeMin, p.timeMin)
 	}
-	return asked, nil
+	return r.refuseTime(asked, p)
+}
+
+// refuseTime returns d, the deadline a month's INSERT runs under, unless p
+// refuses the max_execution_time it sends. clickhouse-go sends the seconds
+// left plus 5, truncated, and backfillMonth sends the INSERT within a second
+// of setting the deadline (fixedDeadline), so a deadline of whole seconds sends
+// it plus 4 seconds, and one with a fraction one of the two whole numbers of
+// seconds 4 to 5 seconds over it. A refused deadline is refused before the run
+// changes anything, rather than moved to one the profile takes.
+func (r *Rollup) refuseTime(d time.Duration, p profile) (time.Duration, error) {
+	lo, hi := (d+4*time.Second)/time.Second, (d+5*time.Second-1)/time.Second
+	for _, refused := range p.timeDisallowed {
+		if n := refused / time.Second; refused%time.Second == 0 && n >= lo && n <= hi {
+			return 0, fmt.Errorf("%s: the ClickHouse user's profile refuses %d for max_execution_time, which each month's INSERT sends under a deadline of %s, since clickhouse-go sends a deadline plus 5 seconds, truncated: take %d off the values it refuses, or give another --max-execution-time",
+				r.label, int64(n), d, int64(n))
+		}
+	}
+	return d, nil
 }
 
 // fill fills dst from events on a cutover: dst's view takes the rows stamped at
@@ -1138,7 +1215,7 @@ func reset(ctx context.Context, db querier, dst into) error {
 	if _, err := db.ExecContext(ctx, "DROP VIEW IF EXISTS "+dst.view+" SYNC"); err != nil {
 		return fmt.Errorf("drop %s: %w", dst.view, err)
 	}
-	if _, err := db.ExecContext(ctx, "TRUNCATE TABLE "+dst.table+" SYNC"); err != nil {
+	if _, err := db.ExecContext(ctx, "TRUNCATE TABLE "+dst.table+" SYNC"+liftDropLimit); err != nil {
 		return fmt.Errorf("truncate %s: %w", dst.table, err)
 	}
 	return nil
@@ -1162,10 +1239,19 @@ func (r *Rollup) built(ctx context.Context, db querier) (bool, error) {
 // It runs under the rollup's lock as a build does, so it refuses with
 // ErrBuildRunning while a build or rebuild holds the lock: a run going on
 // beside it could name its view after Drop had dropped it, over a table Drop
-// had emptied. Like a build, it checks that the lock still names it before it
-// clears anything.
+// had emptied. Like a build, it refuses a profile that refuses what it sends
+// (dropSent), and checks that the lock still names it, before it clears
+// anything.
 func (r *Rollup) Drop(ctx context.Context, db *sql.DB) error {
 	return r.run(ctx, db, "drop", func(ctx context.Context, c *sql.Conn, l *runLock) error {
+		p, err := readProfile(ctx, c)
+		if err != nil {
+			return fmt.Errorf("%s: %w", r.label, err)
+		}
+		if what, fix := p.refusal(dropSent.name, dropSent.values[0]); what != "" {
+			return fmt.Errorf("%s: the ClickHouse user's profile %s, and the drop sends %s = %s: %s; %s",
+				r.label, what, dropSent.name, dropSent.values[0], dropSent.why, fix)
+		}
 		if err := l.held(ctx); err != nil {
 			return err
 		}
@@ -1186,7 +1272,7 @@ func (r *Rollup) clear(ctx context.Context, db querier) error {
 	if err := dropCopy(ctx, db, r.next(), true); err != nil {
 		return err
 	}
-	if _, err := db.ExecContext(ctx, "TRUNCATE TABLE "+r.table+" SYNC"); err != nil {
+	if _, err := db.ExecContext(ctx, "TRUNCATE TABLE "+r.table+" SYNC"+liftDropLimit); err != nil {
 		return fmt.Errorf("truncate %s: %w", r.table, err)
 	}
 	return nil
