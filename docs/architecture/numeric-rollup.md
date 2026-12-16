@@ -734,6 +734,11 @@ was an erased person's reads that value as its MIN and MAX, where raw reads 0.
 - **Retention.** `{name: "dashboard_numeric_rollup_30m", before: "bucket <
   toDateTime(?, 'UTC')"}`, as for the event rollup: the cut is the first of a UTC
   month, a bucket boundary.
+  A pass that skips the table while a delete on it is unfinished still cuts
+  `events`, so if the org's length grows before a later pass cuts the table,
+  that pass cuts below the rows, and tiles read the exact values of events
+  `events` no longer holds until a rebuild drops them or a later cut reaches
+  them ([`data-retention.md`](data-retention.md)).
 - **Erasure.** Nothing. The key holds no person and, unlike the event rollup's
   `uniq_state`, no per-person token: a row is the count, sum, minimum and maximum
   of one property's values over a kind's events in 30 minutes. The values are
