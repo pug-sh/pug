@@ -486,8 +486,8 @@ whole sitting:
    ```
 
 3. In ClickHouse, copy the month, rewrite the copy, compare, and drop the
-   database. The comparison returns 1 when every row matches, keys in the
-   order written:
+   database with `SYNC`, which waits until its data is deleted. The
+   comparison returns 1 when every row matches, keys in the order written:
 
    ```sql
    CREATE DATABASE map_buckets_check;
@@ -510,13 +510,20 @@ whole sitting:
             auto_properties, custom_properties)))))
         FROM map_buckets_check.bucketed);
 
-   DROP DATABASE map_buckets_check;
+   DROP DATABASE map_buckets_check SYNC;
    ```
 
-4. Check that the copy is gone, which returns 0:
+4. Check that the copy is gone, which returns 0. A drop without `SYNC` takes
+   the database out of `system.databases` at once, but leaves its tables in
+   `system.dropped_tables`, their data on disk, until ClickHouse deletes them
+   8 minutes later by default (`database_atomic_delay_before_drop_table_sec`).
+   If it doesn't return 0, wait and run it again:
 
    ```sql
-   SELECT count() FROM system.databases WHERE name = 'map_buckets_check';
+   SELECT (SELECT count() FROM system.databases
+           WHERE name = 'map_buckets_check')
+        + (SELECT count() FROM system.dropped_tables
+           WHERE database = 'map_buckets_check');
    ```
 
 5. Resume both CronJobs.
@@ -525,9 +532,13 @@ The hold delays requests and deletions made during the sitting until the
 passes resume. If the sitting runs past an hour, a server that starts during
 it can log that erasure requests have been pending for over an hour: one made
 since the hold began is waiting, which is expected. Keep the run to one
-sitting. After an interrupted run, drop the database and check that it is gone
-before resuming the passes. A backup taken while the copy exists keeps it for
-as long as the backup lives.
+sitting. A backup taken while the copy exists keeps it for as long as the
+backup lives. After an interrupted run, run this, then step 4's check, before
+resuming the passes:
+
+```sql
+DROP DATABASE IF EXISTS map_buckets_check SYNC;
+```
 
 ## Tests
 
