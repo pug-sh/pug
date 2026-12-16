@@ -528,10 +528,10 @@ other's step 6 would resume the passes and the backups while this sitting's copy
 exists. So a sitting starts by creating the database `map_buckets_hold`, which
 only one `CREATE` can make, and drops it last, after it has resumed what it
 held: while it exists, no other sitting can start. Suspending doesn't stop a run
-by hand, so while `map_buckets_hold` exists, from step 1 to step 6 and through
-the recovery below, nobody takes a backup or runs `pug cron erasure`,
-`pug cron purge` or `pug cron retention` by hand. One operator runs a sitting,
-from step 1 to step 6.
+by hand, so from step 1 to step 6 and through the recovery below, even while a
+restore has taken `map_buckets_hold` away, nobody takes a backup or runs
+`pug cron erasure`, `pug cron purge` or `pug cron retention` by hand. One
+operator runs a sitting, from step 1 to step 6.
 
 1. Take the hold, with your name and the time as its comment. If the `CREATE`
    fails because the database exists, don't go on, and leave it alone: its
@@ -650,18 +650,23 @@ The hold delays requests and deletions made during the sitting, retention's
 deletes and any backup due, until step 6. If the sitting runs past an hour, a
 server that starts during it can log that erasure requests have been pending
 for over an hour: one made since the hold began is waiting, which is expected.
-Keep the run to one sitting. A run that stopped part way, at an error or an
-interruption, leaves the hold taken. A backup that ran despite the hold keeps
-the copy, and a restore from it brings the copy back, and `map_buckets_hold`
-with it if the backup held that: after such a restore, take the hold as in
-step 1, and if the `CREATE` fails because the restore brought it back, take that
-one as yours and go on with step 1. In either case, run this under the hold,
-then step 5's check, and only then step 6:
+Keep the run to one sitting. After a run that stopped part way, at an error or
+an interruption, the hold is still taken: run this under it, then step 5's
+check, and only then step 6:
 
 ```sql
 DROP DATABASE IF EXISTS map_buckets_check SYNC
     SETTINGS max_table_size_to_drop = 0;
 ```
+
+A backup that ran despite the hold keeps the copy, so leave `map_buckets_check`
+and `map_buckets_hold` out of any restore. One that can't leave them out, such
+as one of a whole disk, may bring both back, and loses the hold taken before it.
+Take the hold as in step 1 before such a restore, so that no sitting runs and
+the passes and backups are suspended and have ended. After it, drop
+`map_buckets_check` with the statement above, and `map_buckets_hold` unless its
+comment says a sitting took it after the restore. Once step 5's check returns 0,
+resume what step 1 suspended, and until then run no pass or backup by hand.
 
 ## Tests
 
