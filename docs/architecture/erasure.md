@@ -431,7 +431,11 @@ arbitrary SQL, so this is defence in depth, not an exposed surface.
 it alone. It keeps nothing derived from `distinct_id`, but its values are exact.
 `value_min` and `value_max` keep the extremes an erased person's events set, and
 a bucket holding one event keeps that event's value as its sum, minimum and
-maximum, under the property's name. A rebuild of the rollup drops them
+maximum, under the property's name. Unlike the event rollups' states, these
+values reach the API: a SUM, AVG, MIN or MAX tile can show an erased person's
+value. A rebuild of the rollup drops them only if it starts after the request
+completes. One that starts earlier can copy them from events the erasure has
+yet to delete, and keeps them until the next rebuild
 ([`numeric-rollup.md`](numeric-rollup.md), section 7).
 
 `distinct_id_activity_states` is filled by a view on inserts into `events`, so a
