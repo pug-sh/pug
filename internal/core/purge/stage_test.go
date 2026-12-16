@@ -9,6 +9,7 @@ import (
 
 	"github.com/rs/xid"
 
+	"github.com/pug-sh/pug/internal/core/insights/rollup30m"
 	"github.com/pug-sh/pug/internal/core/projects"
 	"github.com/pug-sh/pug/internal/core/purge"
 	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
@@ -30,13 +31,88 @@ func TestCheckCoversEveryProjectTable(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Check: %v", err)
 	}
-	var got []string
+	var got, copies []string
 	for _, tb := range state {
+		if tb.Copy {
+			// No migration creates one.
+			copies = append(copies, tb.Name)
+			continue
+		}
 		got = append(got, tb.Name)
 	}
 	slices.Sort(got)
 	if want := projectTables(t, ch); !slices.Equal(got, want) {
 		t.Errorf("purge tables = %v, want every table with a project_id column: %v", got, want)
+	}
+	// A rebuild can swap a copy in for either rollup, which holds what it copied
+	// from events.
+	for _, r := range []*rollup30m.Rollup{rollup30m.Events, rollup30m.Numeric} {
+		if !slices.Contains(copies, r.CopyTable()) {
+			t.Errorf("purge doesn't wait on %s, the copy a rebuild of %s fills", r.CopyTable(), r.Table())
+		}
+	}
+}
+
+// A rebuild's copy of a rollup exists only while a rebuild runs, or after one
+// was killed. Check reads a missing copy as empty, without reading it, which
+// would fail and leave an error in ClickHouse's log on every pass, and one
+// holding the project's rows as holding them. Start queues no delete on it: a
+// running rebuild swaps it in, where the delete on the live table covers its
+// rows.
+func TestCheckWaitsOnARebuildsCopy(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+
+	pg := testutil.SetupPostgres(t)
+	ch := testutil.SetupClickHouse(t)
+	svc := purge.NewService(pg.PgW, ch.Conn)
+	stopProfileKeys(t, ch)
+	doomed := purge.Filter{ProjectID: xid.New().String()}
+	copyTable := rollup30m.Numeric.CopyTable()
+	copyState := func() purge.Table {
+		t.Helper()
+		state, err := svc.Check(t.Context(), doomed)
+		if err != nil {
+			t.Fatalf("Check: %v", err)
+		}
+		for _, tb := range state {
+			if tb.Name == copyTable {
+				return tb
+			}
+		}
+		t.Fatalf("Check doesn't report %s", copyTable)
+		return purge.Table{}
+	}
+
+	if c := copyState(); c.HasRows {
+		t.Error("a missing copy reads as holding rows")
+	}
+	if err := ch.Conn.Exec(t.Context(), "SYSTEM FLUSH LOGS"); err != nil {
+		t.Fatalf("flush logs: %v", err)
+	}
+	var failed uint64
+	if err := ch.Conn.QueryRow(t.Context(), "SELECT count() FROM system.query_log WHERE current_database = currentDatabase()"+
+		" AND exception_code = 60 AND position(query, ?) > 0", copyTable).Scan(&failed); err != nil {
+		t.Fatalf("read the query log: %v", err)
+	}
+	if failed != 0 {
+		t.Errorf("Check read the missing copy %d times, each an error in ClickHouse's log", failed)
+	}
+	strandCopy(t, ch, doomed.ProjectID, time.Now())
+	if c := copyState(); !c.HasRows || !c.Copy {
+		t.Errorf("the copy = %+v, want one holding the project's rows", c)
+	}
+	queued, err := svc.Start(t.Context(), doomed)
+	if err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	if slices.Contains(queued, copyTable) {
+		t.Errorf("Start queued a delete on %s, a rebuild's copy", copyTable)
+	}
+	waitForDeletes(t, ch)
+	if c := copyState(); !c.HasRows {
+		t.Error("the copy lost the project's rows")
 	}
 }
 
@@ -91,6 +167,13 @@ func TestStartQueuesOneDeletePerTable(t *testing.T) {
 		t.Fatalf("Check: %v", err)
 	}
 	for _, tb := range state {
+		if tb.Copy {
+			// No rebuild made one.
+			if tb.HasRows || tb.Deleting {
+				t.Errorf("while deleting: %+v, want a missing copy to read as empty", tb)
+			}
+			continue
+		}
 		if !tb.HasRows || tb.Deleting == tb.Rebuilt {
 			t.Errorf("while deleting: %+v", tb)
 		}

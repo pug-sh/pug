@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 
+	"github.com/ClickHouse/clickhouse-go/v2"
 	"github.com/jackc/pgx/v5"
 	chq "github.com/pug-sh/pug/internal/core/clickhouse"
 	"github.com/pug-sh/pug/internal/slogx"
@@ -22,7 +23,9 @@ var tables = []Table{
 	{Name: "distinct_id_activity_states"},
 	{Name: "dashboard_event_rollup_daily"},
 	{Name: "dashboard_event_rollup_30m"},
+	{Name: "dashboard_event_rollup_30m_next", Copy: true},
 	{Name: "dashboard_numeric_rollup_30m"},
+	{Name: "dashboard_numeric_rollup_30m_next", Copy: true},
 	{Name: "event_names"},
 	{Name: "property_keys_event_monthly"},
 	{Name: "property_keys_profile_current", Rebuilt: true},
@@ -47,6 +50,49 @@ type Table struct {
 	FailReason string
 	// Rebuilt from profiles every 5 minutes, so it is never deleted, only waited on.
 	Rebuilt bool
+	// A rebuild's copy of a rollup (rollup30m), which exists only while a
+	// rebuild runs or after one was killed, and reads as empty where it doesn't.
+	// It is never deleted, only waited on: a running rebuild swaps it in, and
+	// the delete on the live table then covers its rows, while one a killed
+	// rebuild left holds the deletion open until an operator drops it.
+	Copy bool
+}
+
+// copies returns the names of the rebuilds' copies that exist. Reading a
+// missing one would fail, and ClickHouse logs every such failure, so Check
+// reads only these.
+func (s *Service) copies(ctx context.Context, f Filter) (map[string]bool, error) {
+	var names []string
+	for _, t := range tables {
+		if t.Copy {
+			names = append(names, t.Name)
+		}
+	}
+	query, args, err := chq.NewQuery().
+		Select("name").
+		From("system.tables").
+		Where(chq.RawCond("database = currentDatabase()"), chq.In("name", names)).
+		Build()
+	if err != nil {
+		return nil, s.failed(ctx, f.ProjectID, "build the copies query", err)
+	}
+	rows, err := s.ch.Query(ctx, query, args...)
+	if err != nil {
+		return nil, s.failed(ctx, f.ProjectID, "read the copies", err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := map[string]bool{}
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, s.failed(ctx, f.ProjectID, "scan the copies", err)
+		}
+		out[name] = true
+	}
+	if err := rows.Err(); err != nil {
+		return nil, s.failed(ctx, f.ProjectID, "read the copies", err)
+	}
+	return out, nil
 }
 
 // Check reports, per table, whether rows remain under f and whether a delete for
@@ -60,9 +106,17 @@ func (s *Service) Check(ctx context.Context, f Filter) ([]Table, error) {
 	if err != nil {
 		return nil, err
 	}
+	copies, err := s.copies(ctx, f)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]Table, 0, len(tables))
 	for _, t := range tables {
-		if t.HasRows, err = s.hasRows(ctx, t.Name, f); err != nil {
+		if t.Copy && !copies[t.Name] {
+			out = append(out, t)
+			continue
+		}
+		if t.HasRows, err = s.hasRows(ctx, t, f); err != nil {
 			return nil, err
 		}
 		t.FailReason, t.Deleting = running[t.Name]
@@ -72,7 +126,8 @@ func (s *Service) Check(ctx context.Context, f Filter) ([]Table, error) {
 }
 
 // Start queues one delete on each table that still has rows under f, no delete
-// running and no view rebuilding it, and returns the tables it queued. It never waits on ClickHouse.
+// running, no view rebuilding it and no rebuild filling it as a copy, and returns
+// the tables it queued. It never waits on ClickHouse.
 func (s *Service) Start(ctx context.Context, f Filter) ([]string, error) {
 	if err := s.refuseLive(ctx, f); err != nil {
 		return nil, err
@@ -84,7 +139,7 @@ func (s *Service) Start(ctx context.Context, f Filter) ([]string, error) {
 	where := f.where()
 	var queued []string
 	for _, t := range state {
-		if t.Rebuilt || !t.HasRows || t.Deleting {
+		if t.Rebuilt || t.Copy || !t.HasRows || t.Deleting {
 			continue
 		}
 		// The builder only writes SELECTs.
@@ -152,18 +207,25 @@ func (s *Service) runningDeletes(ctx context.Context, f Filter) (map[string]stri
 	return out, nil
 }
 
-func (s *Service) hasRows(ctx context.Context, name string, f Filter) (bool, error) {
+// unknownTable is ClickHouse's error code for a table that doesn't exist.
+const unknownTable = 60
+
+func (s *Service) hasRows(ctx context.Context, t Table, f Filter) (bool, error) {
 	query, args, err := chq.NewQuery().
-		With("hit", chq.NewQuery().Select("1").From(name).Where(f.where()).Limit(1)).
+		With("hit", chq.NewQuery().Select("1").From(t.Name).Where(f.where()).Limit(1)).
 		Select("count()").
 		From("hit").
 		Build()
 	if err != nil {
-		return false, s.failed(ctx, f.ProjectID, "build the row check for "+name, err)
+		return false, s.failed(ctx, f.ProjectID, "build the row check for "+t.Name, err)
 	}
 	var n uint64
 	if err := s.ch.QueryRow(ctx, query, args...).Scan(&n); err != nil {
-		return false, s.failed(ctx, f.ProjectID, "check rows in "+name, err)
+		if ex, ok := errors.AsType[*clickhouse.Exception](err); ok && ex.Code == unknownTable && t.Copy {
+			// The rebuild dropped its copy since Check read the copies.
+			return false, nil
+		}
+		return false, s.failed(ctx, f.ProjectID, "check rows in "+t.Name, err)
 	}
 	return n > 0, nil
 }

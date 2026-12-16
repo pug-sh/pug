@@ -22,6 +22,22 @@ import (
 // swapRollups are the rollups a rebuild swaps a copy in for.
 var swapRollups = []*rollup30m.Rollup{rollup30m.Events, rollup30m.Numeric}
 
+// TestBuildsRefuseANegativeMaxExecutionTime pins that Build and Rebuild refuse
+// a negative MaxExecutionTime before they touch the database: with a nil one,
+// a run that got further would panic. A build would otherwise empty the
+// rollup, then stop at its first month.
+func TestBuildsRefuseANegativeMaxExecutionTime(t *testing.T) {
+	for _, r := range []*rollup30m.Rollup{rollup30m.Events, rollup30m.Numeric} {
+		opts := rollup30m.Options{MaxExecutionTime: -time.Second}
+		if err := r.Rebuild(t.Context(), nil, opts); err == nil || !strings.Contains(err.Error(), "negative") {
+			t.Errorf("%s: Rebuild = %v, want a refusal of the negative time", r.Table(), err)
+		}
+		if err := r.Build(t.Context(), nil, opts); err == nil || !strings.Contains(err.Error(), "negative") {
+			t.Errorf("%s: Build = %v, want a refusal of the negative time", r.Table(), err)
+		}
+	}
+}
+
 // perKeyReads are each rollup's keys and the aggregates that read its rows per
 // key, adding up unmerged parts the way insights does.
 var perKeyReads = map[*rollup30m.Rollup]struct{ keys, aggs string }{
@@ -69,12 +85,23 @@ func tablesNamed(ctx context.Context, t *testing.T, db *sql.DB, names ...string)
 		strings.Join(names, "', '")+"')")
 }
 
-// noLeftovers fails if a rebuild's copy, the copy's view or the lock remains.
+// stagedLocks counts r's staged locks, the tables named <lock>_<run> a run
+// creates its lock under before it renames it into place.
+func stagedLocks(ctx context.Context, t *testing.T, db *sql.DB, r *rollup30m.Rollup) uint64 {
+	t.Helper()
+	return count(ctx, t, db, "SELECT count() FROM system.tables WHERE database = currentDatabase() AND startsWith(name, '"+r.Table()+"_build_lock_')")
+}
+
+// noLeftovers fails if a rebuild's copy, the copy's view, the lock or a staged
+// lock remains.
 func noLeftovers(ctx context.Context, t *testing.T, db *sql.DB, r *rollup30m.Rollup) {
 	t.Helper()
 	t.Run("no leftovers", func(t *testing.T) {
 		if n := tablesNamed(ctx, t, db, r.Table()+"_next", r.Table()+"_next_mv", r.Table()+"_build_lock"); n != 0 {
 			t.Errorf("%d of %s_next, %s_next_mv and %s_build_lock remain", n, r.Table(), r.Table(), r.Table())
+		}
+		if n := stagedLocks(ctx, t, db, r); n != 0 {
+			t.Errorf("%d staged locks, %s_build_lock_<run>, remain", n, r.Table())
 		}
 	})
 }

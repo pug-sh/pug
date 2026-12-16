@@ -253,7 +253,12 @@ and swaps it in (section 8):
    seconds by default, which it sets once as the statement starts and never
    renews, so a longer month would fail every build. clickhouse-go sends the
    deadline on as `max_execution_time`, a few seconds later, so ClickHouse stops
-   the INSERT too. The month bounds compare as
+   the INSERT too. Where the ClickHouse user's profile caps
+   `max_execution_time` under that, the deadline fits under the cap, and where
+   the user can't change it, a month runs with no deadline of its own
+   ([numeric-rollup.md](numeric-rollup.md), section 3). Each month sets
+   `timeout_overflow_mode` to `throw`, so one stopped at its limit fails rather
+   than inserting part of its rows. The month bounds compare as
    `DateTime64`: ClickHouse prunes parts by a whole-second `toDateTime` bound on
    `occur_time` as if it were a second earlier, which would drop a part whose
    rows all sit in a month's last second.

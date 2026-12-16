@@ -237,21 +237,23 @@ and an unfinished one is started over.
   is the fallback where a swap can't run, and the way to start an unfinished
   build over.
 - **One run at a time.** Every build and rebuild of a table, by a migration or
-  by `rebuild-rollup`, first creates its lock, `<t>_build_lock`: a Memory table
+  by `rebuild-rollup`, first takes its lock, `<t>_build_lock`: a Memory table
   holding the time the run started and a random id for the run, whose comment is
-  the id of the ClickHouse server it was taken on (`serverUUID()`). A second
-  run's create fails, and that run refuses. Two runs at once would backfill one
-  copy twice, and a swap would then serve it. A run goes on only once it has read
-  its own id back from the lock: with ClickHouse's `create_if_not_exists` setting
-  on, as a URL or a profile can set it, a create beside another run's lock
-  reports success. How a run ends decides what happens to its lock:
+  the id of the ClickHouse server it was taken on (`serverUUID()`). A run
+  creates that table under a name of its own, `<t>_build_lock_<run id>`, and
+  renames it to the lock's. A rename onto a table that exists fails, where a
+  create beside one reports success with ClickHouse's `create_if_not_exists`
+  setting on, as a URL or a profile can set it. So a second run's rename fails,
+  and that run drops its own table and refuses. Two runs at once would backfill
+  one copy twice, and a swap would then serve it. How a run ends decides what
+  happens to its lock:
   - finished, failed or stopped by a signal: the run drops its lock, retrying
     for 30 seconds while ClickHouse can't be reached. A run still cut off then
     from a ClickHouse that kept running leaves its lock as a killed run does,
     and its error names the drop to run;
   - cut off by a restart of ClickHouse: a Memory table keeps no rows across a
     restart, so the lock is left empty, and the next run takes an empty lock
-    over (`DROP TABLE ... IF EMPTY`, then its own create). A run that outlived
+    over (`DROP TABLE ... IF EMPTY`, then its own rename). A run that outlived
     the restart, waiting out its cutover, stops at its next step, since a run
     checks before each step and each month of its backfill that the lock still
     names it, and stops with `ErrLockLost` if not. A lock taken on another
@@ -260,7 +262,9 @@ and an unfinished one is started over.
     wrote them. A run refuses such a lock, naming that server;
   - killed outright, its process gone: the lock stays with its row, and the
     next run refuses, naming when the dead run started. Drop the lock by hand
-    once no run is going (section 9).
+    once no run is going (section 9). A run killed between its create and its
+    rename leaves its own table, `<t>_build_lock_<run id>`, instead. No run
+    reads that table, so it blocks nothing, and it can be dropped.
 
   The down migrations take the lock too, and refuse while a run holds it: a
   build going on beside one could name its view after the down had dropped it,
@@ -300,6 +304,25 @@ and an unfinished one is started over.
   `pug migrate`, whose runner holds a connection of its own for all its
   migrations, and `rebuild-rollup` open theirs with no such limit (`OpenDB` in
   `internal/deps/clickhouse`).
+- **The user's profile.** clickhouse-go sends a month's deadline on as
+  `max_execution_time`, 5 seconds later, and the ClickHouse user's profile can
+  refuse that. So before it changes anything, a run reads from `system.settings`
+  what the profile lets the user set:
+  - a cap on `max_execution_time` (a `max` constraint): the default hour drops
+    to 6 seconds under the cap, and the run logs it. A `--max-execution-time`
+    over that is refused, naming the cap, and so is a cap of 7 seconds or
+    less, which leaves a month no time;
+  - a `max_execution_time` the user can't change (a `readonly` constraint): a
+    month runs under no deadline of its own, bounded by the profile's
+    `max_execution_time` and by the connection's read timeout, 300 seconds
+    unless the URL sets `read_timeout`, as `?read_timeout=2h` does. A month
+    whose connection breaks then fails, naming `read_timeout`, and the run
+    refuses `--max-execution-time`.
+
+  Each month's INSERT also sets `timeout_overflow_mode` to `throw`. Under
+  `break`, an INSERT that reached its limit would stop reading and insert what
+  it had read, and the month would pass as built. A profile that fixes the
+  setting to `break` is refused.
 
 ## 4. Size
 
@@ -695,10 +718,17 @@ was an erased person's reads that value as its MIN and MAX, where raw reads 0.
   - a held lock refuses a rebuild, a build and the down migration's drop, with
     `create_if_not_exists` on too, and every stop releases it, a cancellation
     included;
+  - a run takes its lock by renaming a table of its own into place, and one a
+    killed run created and never renamed blocks no run;
   - an emptied lock is taken over, but one taken on another server is refused,
-    and a build or rebuild whose lock is taken stops before its next change,
-    leaving the lock to the run that took it, and a rebuild its copy too,
-    logging the drops to run;
+    and a build, a rebuild or the down migration's drop whose lock is taken
+    stops before its next change, leaving the lock to the run that took it, and
+    a rebuild its copy too, logging the drops to run;
+  - a profile that caps `max_execution_time` under the time asked for, or so
+    low no month has time, that doesn't let the user change it, or that fixes
+    `timeout_overflow_mode` to `break` is refused before anything changes, and
+    under a fixed `max_execution_time` a month past the URL's `read_timeout`
+    fails, naming it;
   - the down migration's drop leaves no view, copy or lock behind;
   - a run whose connection breaks, at its lock, a month, the exchange or a read
     of the clock, sends nothing more but the drops of a rebuild's copy and the
@@ -733,6 +763,17 @@ change for readers until it lands. A wrong read is rolled back with the release:
 the release before doesn't read the table, and its inserts feed the view like
 any others.
 
+Purge and retention name the table from this release on, and the release before
+doesn't. While that release runs them, during the deploy or after a rollback,
+purge can finish a project deletion with the project's rows still in this table,
+and retention leaves the rows here that it deletes from `events`. This
+release's jobs catch both on their first pass: purge counts this table too for
+every deletion done in the last 30 days, and reopens one whose rows remain, and
+retention counts every table on every pass. After a rollback longer than 30
+days, once this release is back, run `pug projects delete <project-id> --actor
+<who>` for each `project_deletions` row whose `done_at` falls between the
+rollback and the return, which reopens it.
+
 Before a rebuild on a ClickHouse user with fewer than all grants on the
 database, grant it `ALTER VIEW MODIFY QUERY` (section 6).
 
@@ -750,7 +791,16 @@ that server. Once no build is running, drop the lock and run it again. A rebuild
 killed outright also leaves its copy, `<t>_next`, and the copy's view writing
 every insert into it. A rerun drops them at its step 2, but one that step 1
 refuses doesn't get that far: drop them by hand, view first, once no build is
-running (section 6).
+running (section 6). Until then, a project deletion whose rows the copy holds
+waits on it, and the purge job's alarm names the copy a day on
+([project-deletion.md](project-deletion.md)). A table named
+`<t>_build_lock_<id>` is one a run created to rename into the lock and never
+did, killed in between: it blocks nothing, and can be dropped.
+
+A month that fails naming `read_timeout` ran on a ClickHouse user whose profile
+doesn't let it change `max_execution_time`, so nothing but the connection's
+read timeout bounds it. Raise it in `CLICKHOUSE_URL`, as `?read_timeout=2h`,
+and run again.
 
 A build that fails on the rename to `<t>_mv`, saying that it may have finished,
 lost its connection there. If `<t>_mv` exists, it did finish. Run a

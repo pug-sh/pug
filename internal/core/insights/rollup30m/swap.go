@@ -44,10 +44,12 @@ var (
 const truncateWay = "rebuild in place with --truncate, with PUG_ROLLUP_30M_ENABLED off on every server"
 
 // ClickHouse's error codes for a table that exists, one that doesn't, a query
-// past its max_memory_usage, and a DROP ... IF EMPTY of a table that holds rows.
+// past its max_execution_time or its max_memory_usage, and a DROP ... IF EMPTY
+// of a table that holds rows.
 const (
 	tableAlreadyExists  = 57
 	unknownTable        = 60
+	timeoutExceeded     = 159
 	memoryLimitExceeded = 241
 	tableNotEmpty       = 705
 )
@@ -59,6 +61,9 @@ var (
 	// afterStep runs after each of a rebuild's steps, with the step's number,
 	// and an error from it stops the rebuild there.
 	afterStep = func(int) error { return nil }
+	// afterTake runs once a run has taken its lock, and an error from it stops
+	// the run there.
+	afterTake = func() error { return nil }
 	// readSpace reads the free space a copy of table could take, and the table's
 	// size.
 	readSpace = diskSpace
@@ -67,6 +72,8 @@ var (
 	// checkGrant reports whether the user holds the privilege on the object,
 	// such as "ALTER VIEW MODIFY QUERY ON t_mv".
 	checkGrant = holdsGrant
+	// readProfile reads what the user's profile lets a month's INSERT send.
+	readProfile = userProfile
 )
 
 // holdsGrant runs CHECK GRANT, which needs no privilege of its own.
@@ -93,10 +100,15 @@ func (r *Rollup) lockTable() string { return r.table + "_build_lock" }
 // next names a rebuild's copy and the copy's view.
 func (r *Rollup) next() into { return into{table: r.table + "_next", view: r.table + "_next_mv"} }
 
+// CopyTable names the copy a rebuild fills and swaps in, which exists only
+// while a rebuild runs, or after one was killed outright.
+func (r *Rollup) CopyTable() string { return r.next().table }
+
 // runLock is a run's hold on its rollup's lock, the lock table: a Memory table
-// holding the time the run started and the run's id. The create fails while
-// another run holds the lock. ClickHouse keeps no rows of a Memory table across
-// a restart, so a run that a restart cut off leaves its lock empty, and the next
+// holding the time the run started and the run's id. A run creates it under a
+// name of its own and renames it to the lock's, which fails while another run
+// holds the lock (take). ClickHouse keeps no rows of a Memory table across a
+// restart, so a run that a restart cut off leaves its lock empty, and the next
 // run takes an empty lock over. A run checks before each step, and each month
 // of its backfill, that the lock still names it (held), so a run that outlived
 // the restart stops there instead of writing beside the one that took over.
@@ -114,6 +126,9 @@ type runLock struct {
 	db *sql.DB
 	// run is the run's id, and server the id of the server conn reaches.
 	run, server string
+	// staged is set while the run's staged lock may exist: from before take
+	// creates it until it is renamed into place or dropped.
+	staged bool
 }
 
 // newLock returns a run's hold on r's lock, under a new id, before it takes it.
@@ -136,58 +151,120 @@ func serverID(ctx context.Context, db querier) (string, error) {
 	return id, nil
 }
 
+// takeTries bounds how many times take renames its lock into place: each try
+// after the first follows a lock that was released or emptied in between.
+const takeTries = 3
+
 // take takes the rollup's lock, or refuses with ErrBuildRunning while another
-// run holds it. The lock is this run's once its id reads back from it. A
-// create's success doesn't say so: with create_if_not_exists set, as a URL or a
-// profile can set it, creating a lock another run holds succeeds too. An empty
-// lock taken on this server is one a restart emptied, which take drops and
-// creates again. IF EMPTY keeps a lock that a run creating it has just filled,
-// and a run that created it first holds it: either way this run refuses.
-func (l *runLock) take(ctx context.Context) error {
-	run, started, err := l.createAndRead(ctx)
-	if err != nil {
-		return err
+// run holds it. It creates the run's lock full under a name of its own, the
+// staged lock, then renames that to the lock's name. ClickHouse refuses a
+// rename onto a table that exists, under the database's DDL lock and whatever
+// create_if_not_exists says, so of two runs only one rename succeeds, and the
+// lock's name never shows a lock still being filled. An empty lock is one a
+// restart of ClickHouse emptied: taken on this server, take drops it IF EMPTY
+// and renames its own into place. IF EMPTY keeps a lock that another run has
+// renamed into place since, and that run holds it, so this one refuses. A run
+// that refuses or fails drops its staged lock (release, if take can't).
+func (l *runLock) take(ctx context.Context) (err error) {
+	l.staged = true
+	defer func() {
+		if err != nil {
+			// Where this fails, release drops it through a connection of its own.
+			_ = l.dropStaged(ctx, l.conn)
+		}
+	}()
+	if _, err := l.conn.ExecContext(ctx, "CREATE TABLE "+l.stagedTable()+" ENGINE = Memory COMMENT '"+l.server+
+		"' AS SELECT now() AS started, '"+l.run+"' AS run"); err != nil {
+		return fmt.Errorf("lock %s: %w", l.r.label, err)
 	}
-	emptied := run == ""
-	if emptied {
+	var (
+		run      string
+		started  time.Time
+		tookOver bool
+	)
+	for range takeTries {
+		took, err := l.rename(ctx)
+		if err != nil {
+			return err
+		}
+		if took {
+			if tookOver {
+				slog.WarnContext(ctx, "took over the lock of "+l.r.label+", which a restart of ClickHouse emptied: the run that held it was cut off, and stops at its next step if it is still going",
+					slog.String("lock", l.r.lockTable()))
+			}
+			return nil
+		}
+		var gone bool
+		if run, started, gone, err = l.read(ctx); err != nil {
+			return err
+		}
+		if gone {
+			// Released since.
+			continue
+		}
+		if run != "" {
+			break
+		}
 		if err := l.refuseOtherServer(ctx); err != nil {
 			return err
 		}
 		if _, err := l.conn.ExecContext(ctx, "DROP TABLE IF EXISTS IF EMPTY "+l.r.lockTable()); err != nil && !isCode(err, tableNotEmpty) {
 			return fmt.Errorf("drop %s, which a restart of ClickHouse emptied: %w", l.r.lockTable(), err)
 		}
-		if run, started, err = l.createAndRead(ctx); err != nil {
-			return err
-		}
+		tookOver = true
 	}
-	if run != l.run {
-		since := "just now"
-		if run != "" {
-			since = "at " + started.UTC().Format(time.RFC3339)
-		}
-		return fmt.Errorf("%s: %w, started %s: if none is running, DROP TABLE %s and rerun",
-			l.r.label, ErrBuildRunning, since, l.r.lockTable())
+	since := "just now"
+	if run != "" {
+		since = "at " + started.UTC().Format(time.RFC3339)
 	}
-	if emptied {
-		slog.WarnContext(ctx, "took over the lock of "+l.r.label+", which a restart of ClickHouse emptied: the run that held it was cut off, and stops at its next step if it is still going",
-			slog.String("lock", l.r.lockTable()))
-	}
-	return nil
+	return fmt.Errorf("%s: %w, started %s: if none is running, DROP TABLE %s and rerun",
+		l.r.label, ErrBuildRunning, since, l.r.lockTable())
 }
 
-// createAndRead creates the lock table, holding this run, unless it exists, and
-// reads which run it holds and when that run started: none, where a restart of
-// ClickHouse emptied it, or where another server holds its row.
-func (l *runLock) createAndRead(ctx context.Context) (run string, started time.Time, err error) {
-	if _, err := l.conn.ExecContext(ctx, "CREATE TABLE "+l.r.lockTable()+" ENGINE = Memory COMMENT '"+l.server+
-		"' AS SELECT now() AS started, '"+l.run+"' AS run"); err != nil && !isCode(err, tableAlreadyExists) {
-		return "", time.Time{}, fmt.Errorf("lock %s: %w", l.r.label, err)
+// stagedTable names the run's staged lock: its lock, under a name no other run
+// takes, until take renames it into place.
+func (l *runLock) stagedTable() string { return l.r.lockTable() + "_" + l.run }
+
+// rename renames the run's staged lock to the lock's name, and reports false
+// where the lock exists.
+func (l *runLock) rename(ctx context.Context) (bool, error) {
+	_, err := l.conn.ExecContext(ctx, "RENAME TABLE "+l.stagedTable()+" TO "+l.r.lockTable())
+	switch {
+	case err == nil:
+		l.staged = false
+		return true, nil
+	case isCode(err, tableAlreadyExists):
+		return false, nil
+	default:
+		return false, fmt.Errorf("lock %s: %w", l.r.label, err)
 	}
+}
+
+// read reads which run the lock holds and when that run started: none where a
+// restart of ClickHouse emptied it or another server holds its row, and gone
+// where the lock no longer exists.
+func (l *runLock) read(ctx context.Context) (run string, started time.Time, gone bool, err error) {
 	err = l.conn.QueryRowContext(ctx, "SELECT run, started FROM "+l.r.lockTable()+" LIMIT 1").Scan(&run, &started)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return "", time.Time{}, fmt.Errorf("read %s: %w", l.r.lockTable(), err)
+	switch {
+	case err == nil, errors.Is(err, sql.ErrNoRows):
+		return run, started, false, nil
+	case isCode(err, unknownTable):
+		return "", time.Time{}, true, nil
+	default:
+		return "", time.Time{}, false, fmt.Errorf("read %s: %w", l.r.lockTable(), err)
 	}
-	return run, started, nil
+}
+
+// dropStaged drops the run's staged lock, if take may have left it.
+func (l *runLock) dropStaged(ctx context.Context, db querier) error {
+	if !l.staged {
+		return nil
+	}
+	if _, err := db.ExecContext(ctx, "DROP TABLE IF EXISTS "+l.stagedTable()); err != nil {
+		return fmt.Errorf("drop %s: %w", l.stagedTable(), err)
+	}
+	l.staged = false
+	return nil
 }
 
 // refuseOtherServer returns ErrBuildRunning if the lock, empty here, was taken
@@ -283,10 +360,12 @@ func (l *runLock) connect(ctx context.Context) (*sql.Conn, error) {
 // of its own (whileHeld). It tries until unlockTimeout, so a run whose
 // ClickHouse went away drops its lock once ClickHouse is back. A lock that no
 // longer names the run, emptied by a restart or taken over, stays: the next run
-// takes an empty one over.
+// takes an empty one over. It then drops the run's staged lock, if take left
+// it.
 func (l *runLock) release(ctx context.Context) error {
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), unlockTimeout)
+	ctx, cancel := cleanupContext(ctx)
 	defer cancel()
+	defer l.releaseStaged(ctx)
 	retry := time.NewTicker(time.Second)
 	defer retry.Stop()
 	for {
@@ -303,6 +382,38 @@ func (l *runLock) release(ctx context.Context) error {
 				l.r.label, l.r.lockTable(), err)
 		case <-retry.C:
 		}
+	}
+}
+
+// releaseStaged drops the run's staged lock on the run's server, if take left
+// it, or logs the drop to run. The table blocks no run, but stays until
+// dropped.
+func (l *runLock) releaseStaged(ctx context.Context) {
+	if !l.staged {
+		return
+	}
+	c, err := l.connect(ctx)
+	if err == nil {
+		err = l.dropStaged(ctx, c)
+		_ = c.Close()
+	}
+	if err != nil {
+		slog.WarnContext(ctx, "left the staged lock of "+l.r.label+", which blocks no run; drop it",
+			slog.String("drop", "DROP TABLE IF EXISTS "+l.stagedTable()), slogx.Error(err))
+	}
+}
+
+// cleanupContext returns the context a run cleans up under, which goes on
+// though ctx is done, for unlockTimeout. It ends by a cancel, not a deadline:
+// clickhouse-go sends a context's deadline on as max_execution_time, which a
+// profile can forbid the user to change, and it stops a statement whose
+// context is canceled as surely, closing its connection.
+func cleanupContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	timer := time.AfterFunc(unlockTimeout, cancel)
+	return ctx, func() {
+		timer.Stop()
+		cancel()
 	}
 }
 
@@ -325,8 +436,15 @@ func isCode(err error, code int32) bool {
 // rollup's lock as Build does, and checks it before each step. A rebuild in
 // place is Build's.
 func (r *Rollup) Rebuild(ctx context.Context, db *sql.DB, opts Options) error {
+	if err := opts.check(r.label); err != nil {
+		return err
+	}
 	return r.run(ctx, db, "rebuild", func(c *sql.Conn, l *runLock) error {
-		return r.swap(ctx, c, l, opts.settings(c, l))
+		s, err := r.settings(ctx, c, l, opts)
+		if err != nil {
+			return err
+		}
+		return r.swap(ctx, c, l, s)
 	})
 }
 
@@ -414,7 +532,7 @@ func (r *Rollup) swap(ctx context.Context, db querier, l *runLock, s settings) (
 // (dropCopy). It logs what it dropped, or the drops to run once no run is
 // going.
 func (r *Rollup) dropLeftCopy(ctx context.Context, l *runLock, sync bool) {
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), unlockTimeout)
+	ctx, cancel := cleanupContext(ctx)
 	defer cancel()
 	next := r.next()
 	err := l.whileHeld(ctx, func(c *sql.Conn) error { return dropCopy(ctx, c, next, sync) })

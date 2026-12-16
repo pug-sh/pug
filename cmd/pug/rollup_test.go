@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/pug-sh/pug/internal/core/insights/rollup30m"
 	"github.com/pug-sh/pug/internal/testutil"
@@ -75,6 +76,25 @@ func TestRebuildRollupMaxExecutionTime(t *testing.T) {
 	}
 	if !strings.Contains(f.Usage, "each month") {
 		t.Errorf("--max-execution-time's help %q doesn't say the limit is for each month", f.Usage)
+	}
+	if !strings.Contains(f.Usage, "not unlimited") {
+		t.Errorf("--max-execution-time's help %q doesn't say 0 is the default, not ClickHouse's unlimited", f.Usage)
+	}
+	for _, c := range []struct {
+		args []string
+		want time.Duration
+	}{
+		{nil, 0},
+		{[]string{"--max-execution-time", "90m"}, 90 * time.Minute},
+		{[]string{"--max-execution-time", "1h"}, time.Hour},
+	} {
+		cmd := newRebuildRollupCmd()
+		if err := cmd.ParseFlags(c.args); err != nil {
+			t.Fatalf("parse %q: %v", c.args, err)
+		}
+		if got := maxExecutionTime(cmd); got != c.want {
+			t.Errorf("maxExecutionTime after %q = %s, want %s: an hour given is passed on, to be refused over a profile's cap", c.args, got, c.want)
+		}
 	}
 }
 
