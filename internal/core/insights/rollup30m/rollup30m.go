@@ -130,6 +130,16 @@ func DimColumns(name string) (string, bool) {
 	return "", false
 }
 
+// DimTuples is Select's array of an event's dimensions, a (name, value) tuple each. Insights
+// joins events with it to count the events no rollup serves by every dimension at once.
+func DimTuples() string {
+	tuples := make([]string, len(dims))
+	for i, d := range dims {
+		tuples[i] = "('" + d.name + "', " + d.value + ")"
+	}
+	return "[" + strings.Join(tuples, ", ") + "]"
+}
+
 // Select is what the view and the backfill both run over events, before their
 // WHERE and GROUP BY: one row per event and dimension, bucketed on a 30-minute
 // UTC grid. The dimensions are the daily rollup's; insights'
