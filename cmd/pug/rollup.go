@@ -20,32 +20,30 @@ func newRebuildRollupCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "rebuild-rollup",
 		Short: "Rebuild a 30-minute rollup from scratch",
-		Long: "Builds the 30-minute event rollup as migration 019 does (docs/architecture/utc-rollup.md):\n" +
-			"creates its materialized view with a cutover 30 seconds ahead by ClickHouse's clock,\n" +
-			"waits until that clock is 2 minutes past it, inserts every event stamped before it,\n" +
-			"one UTC month at a time, and names the view as its last step. Each event is counted\n" +
-			"once, on whichever side of the cutover it was inserted. Over an empty events table,\n" +
-			"with no insert running, there is nothing to backfill, so it neither sets a cutover\n" +
-			"nor waits. It looks for inserts in system.processes: a user that can't read it gets\n" +
-			"the cutover and the wait.\n\n" +
-			"Migration 019 builds the rollup on upgrade; run this to rebuild it. It refuses a\n" +
-			"rollup that holds rows or has a view unless given --truncate, since it empties the\n" +
-			"table first: turn PUG_ROLLUP_30M_ENABLED off on every server before passing it.\n" +
-			"An interrupted build is redone the same way.\n\n" +
-			"--rollup numeric rebuilds the numeric property rollup instead, which migration 022\n" +
-			"builds (docs/architecture/numeric-rollup.md), by swapping a copy in: it builds a copy\n" +
-			"beside the table on a cutover as above, gives the live view the code's query, deletes\n" +
-			"from the copy what purge and retention deleted from the table meanwhile, and\n" +
-			"exchanges the copy in, so servers read a complete table throughout and\n" +
-			"PUG_ROLLUP_30M_ENABLED stays on. It then deletes from the table what they deleted\n" +
-			"from the old one before the exchange. Each wait on a table's deletes lasts at most\n" +
-			"10 minutes. It refuses, changing nothing, a database whose engine isn't Atomic, a\n" +
-			"rollup with no finished build, a user without the ALTER VIEW MODIFY QUERY grant on\n" +
-			"its view, a disk with less free space than twice the table, a table whose columns\n" +
-			"aren't the code's, and a table with a failing mutation; --truncate rebuilds it in\n" +
-			"place instead, as above. A rebuild stopped part way drops its copy and the copy's\n" +
-			"view on its way out, and is started over by a rerun. One that stops after the\n" +
-			"exchange says so: readers see the copy.\n\n" +
+		Long: "Rebuilds a 30-minute rollup by swapping a copy in: the event rollup, or with\n" +
+			"--rollup numeric the numeric property rollup (docs/architecture/utc-rollup.md and\n" +
+			"numeric-rollup.md). It builds a copy beside the table as migrations 019 and 022\n" +
+			"build the rollup: creates the copy's materialized view with a cutover 30 seconds\n" +
+			"ahead by ClickHouse's clock, waits until that clock is 2 minutes past it, and\n" +
+			"inserts every event stamped before it, one UTC month at a time, so each event is\n" +
+			"counted once, on whichever side of the cutover it was inserted. It then gives the\n" +
+			"live view the code's query, deletes from the copy what purge and retention deleted\n" +
+			"from the table meanwhile, and exchanges the copy in, so servers read a complete\n" +
+			"table throughout and PUG_ROLLUP_30M_ENABLED stays on. Last, it deletes from the\n" +
+			"table what they deleted from the old one before the exchange. Each wait on a\n" +
+			"table's deletes lasts at most 10 minutes. It refuses, changing nothing, a database\n" +
+			"whose engine isn't Atomic, a rollup with no finished build, a user without the\n" +
+			"ALTER VIEW MODIFY QUERY grant on its view, a disk with less free space than twice\n" +
+			"the table, a table whose columns aren't the code's, and a table with a failing\n" +
+			"mutation. A rebuild stopped part way drops its copy and the copy's view on its way\n" +
+			"out, and is started over by a rerun. One that stops after the exchange says so:\n" +
+			"readers see the copy.\n\n" +
+			"--truncate rebuilds in place instead, as the migrations build: it empties the table\n" +
+			"first, so turn PUG_ROLLUP_30M_ENABLED off on every server before passing it, and\n" +
+			"back on once it has finished. Over an empty events table, with no insert running,\n" +
+			"there is nothing to backfill, so it neither sets a cutover nor waits. It looks for\n" +
+			"inserts in system.processes: a user that can't read it gets the cutover and the\n" +
+			"wait. An interrupted build is redone the same way.\n\n" +
 			"Every build takes its rollup's lock, the table <rollup table>_build_lock, and\n" +
 			"refuses while another run holds it, as do the down steps of migrations 019 and 022,\n" +
 			"which drop a rollup. Still, start none while `pug migrate` runs. A run drops its\n" +
@@ -113,11 +111,11 @@ func newRebuildRollupCmd() *cobra.Command {
 			if swap {
 				return r.Rebuild(ctx, db, rollup30m.Options{MaxMemoryUsage: maxMemory, MaxExecutionTime: maxTime})
 			}
-			return r.Build(ctx, db, rollup30m.Options{Truncate: truncate, MaxMemoryUsage: maxMemory, MaxExecutionTime: maxTime})
+			return r.Build(ctx, db, rollup30m.Options{MaxMemoryUsage: maxMemory, MaxExecutionTime: maxTime})
 		},
 	}
 	cmd.Flags().String("rollup", "events", "which rollup to rebuild: events or numeric")
-	cmd.Flags().Bool("truncate", false, "replace a rollup that holds rows or has a view (turn PUG_ROLLUP_30M_ENABLED off first)")
+	cmd.Flags().Bool("truncate", false, "rebuild in place, emptying the table first (turn PUG_ROLLUP_30M_ENABLED off on every server first)")
 	cmd.Flags().Uint64("max-memory-usage", rollup30m.DefaultMaxMemory, "max_memory_usage for each month's INSERT, in bytes; its GROUP BY spills to disk at half")
 	cmd.Flags().Duration("max-execution-time", rollup30m.DefaultMaxExecutionTime, "time limit for each month's INSERT, such as 90m; 0 means the default hour, not unlimited")
 	return cmd
@@ -137,12 +135,12 @@ func maxExecutionTime(cmd *cobra.Command) time.Duration {
 }
 
 // rebuildTarget returns the rollup --rollup names, and whether to rebuild it by
-// swapping a copy in, as the numeric rollup is unless truncate asks for a
-// rebuild in place.
+// swapping a copy in, as either rollup is unless truncate asks for a rebuild in
+// place.
 func rebuildTarget(name string, truncate bool) (r *rollup30m.Rollup, swap bool, err error) {
 	switch name {
 	case "events":
-		return rollup30m.Events, false, nil
+		return rollup30m.Events, !truncate, nil
 	case "numeric":
 		return rollup30m.Numeric, !truncate, nil
 	}

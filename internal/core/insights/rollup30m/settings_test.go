@@ -120,7 +120,7 @@ func TestIntegration_ACallersDeadlineStopsTheRun(t *testing.T) {
 				}
 			}
 		}()
-		err := r.Build(dctx, db, rollup30m.Options{Truncate: true, Wait: noWait.Wait})
+		err := r.Build(dctx, db, rollup30m.Options{Wait: noWait.Wait})
 		close(stop)
 		if watch := <-started; watch != nil {
 			t.Fatalf("Build = %v, before its month's INSERT started: %v", err, watch)

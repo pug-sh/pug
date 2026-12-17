@@ -456,8 +456,7 @@ func isCode(err error, code int32) bool {
 // names it (dropLeftCopy); a rerun never resumes it, but starts over. One that
 // stops once the copy is the live table returns ErrSwapped. It takes the
 // rollup's lock as Build does, and checks it before each step and each delete.
-// It refuses opts.Truncate before it reads anything: a rebuild in place empties
-// the table under its readers, and is Build's.
+// A rebuild in place is Build's.
 //
 // Purge and retention go on deleting from the live table while a rebuild runs,
 // and a delete reaches only the rows it finds when queued. The backfill reads
@@ -471,9 +470,6 @@ func isCode(err error, code int32) bool {
 // the run stop before it catches up, stay until purge or retention deletes
 // them again.
 func (r *Rollup) Rebuild(ctx context.Context, db *sql.DB, opts Options) error {
-	if opts.Truncate {
-		return fmt.Errorf("%s: a rebuild swaps a copy in and takes no truncate; Build with Truncate rebuilds in place", r.label)
-	}
 	if err := opts.check(r.label); err != nil {
 		return err
 	}

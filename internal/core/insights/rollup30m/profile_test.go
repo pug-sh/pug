@@ -105,7 +105,7 @@ func TestIntegration_ARunRefusesItsUsersLimits(t *testing.T) {
 			ctx := context.Background()
 			db := open(t, ch)
 			seedMonths(ctx, t, ch.Conn)
-			if err := r.Build(ctx, db, rollup30m.Options{Truncate: true, Wait: noWait.Wait}); err != nil {
+			if err := r.Build(ctx, db, rollup30m.Options{Wait: noWait.Wait}); err != nil {
 				t.Fatalf("Build: %v", err)
 			}
 			before := perKey(ctx, t, db, r, r.Table())
@@ -118,7 +118,7 @@ func TestIntegration_ARunRefusesItsUsersLimits(t *testing.T) {
 				command string
 			}{
 				{"build", func() error {
-					return r.Build(ctx, bounded, rollup30m.Options{Truncate: true, Wait: noWait.Wait})
+					return r.Build(ctx, bounded, rollup30m.Options{Wait: noWait.Wait})
 				}, "rebuild-rollup --rollup " + r.Flag() + " --truncate --max-memory-usage 3000000000"},
 				{"rebuild", func() error { return r.Rebuild(ctx, bounded, noWait) },
 					"rebuild-rollup --rollup " + r.Flag() + " --max-memory-usage 3000000000"},
@@ -176,7 +176,7 @@ func TestIntegration_ARunRefusesWhatItsProfileForbids(t *testing.T) {
 			ctx := context.Background()
 			db := open(t, ch)
 			seedMonths(ctx, t, ch.Conn)
-			if err := r.Build(ctx, db, rollup30m.Options{Truncate: true, Wait: noWait.Wait}); err != nil {
+			if err := r.Build(ctx, db, rollup30m.Options{Wait: noWait.Wait}); err != nil {
 				t.Fatalf("Build: %v", err)
 			}
 			before := perKey(ctx, t, db, r, r.Table())
@@ -233,7 +233,7 @@ func TestIntegration_ARunRefusesWhatItsProfileForbids(t *testing.T) {
 						run  func() error
 					}{
 						{"build", func() error {
-							return r.Build(ctx, db, rollup30m.Options{Truncate: true, MaxExecutionTime: c.asked, Wait: noWait.Wait})
+							return r.Build(ctx, db, rollup30m.Options{MaxExecutionTime: c.asked, Wait: noWait.Wait})
 						}},
 						{"rebuild", func() error {
 							return r.Rebuild(ctx, db, rollup30m.Options{MaxExecutionTime: c.asked, Wait: noWait.Wait})
@@ -273,7 +273,7 @@ func TestIntegration_ALimitOnDeletesRefusesOnlyARebuild(t *testing.T) {
 			ctx := context.Background()
 			db := open(t, ch)
 			seedMonths(ctx, t, ch.Conn)
-			if err := r.Build(ctx, db, rollup30m.Options{Truncate: true, Wait: noWait.Wait}); err != nil {
+			if err := r.Build(ctx, db, rollup30m.Options{Wait: noWait.Wait}); err != nil {
 				t.Fatalf("Build: %v", err)
 			}
 			writeStaleRow(ctx, t, db, r)
@@ -297,7 +297,7 @@ func TestIntegration_ALimitOnDeletesRefusesOnlyARebuild(t *testing.T) {
 				})
 			}
 			rollup30m.SetProfile(t, rollup30m.Profile{Fixed: map[string]string{"mutations_sync": "2"}})
-			if err := r.Build(ctx, db, rollup30m.Options{Truncate: true, Wait: noWait.Wait}); err != nil {
+			if err := r.Build(ctx, db, rollup30m.Options{Wait: noWait.Wait}); err != nil {
 				t.Fatalf("Build = %v, want it to run: it sends no mutations_sync", err)
 			}
 			matchesFreshBuild(ctx, t, db, r)
@@ -330,7 +330,7 @@ func TestIntegration_ARunTakesAProfileThatBoundsItsSettings(t *testing.T) {
 				"optimize_on_insert":                 {Value: "1", Min: "0"},
 				"mutations_sync":                     {Value: "1", Max: "2"},
 			}})
-			if err := r.Build(ctx, db, rollup30m.Options{Truncate: true, Wait: noWait.Wait}); err != nil {
+			if err := r.Build(ctx, db, rollup30m.Options{Wait: noWait.Wait}); err != nil {
 				t.Fatalf("Build: %v", err)
 			}
 			writeStaleRow(ctx, t, db, r)
@@ -373,7 +373,7 @@ func TestIntegration_ARunTakesAProfileFixedToItsSettings(t *testing.T) {
 				fixed[mode] = "throw"
 			}
 			rollup30m.SetProfile(t, rollup30m.Profile{Fixed: fixed})
-			if err := r.Build(ctx, db, rollup30m.Options{Truncate: true, Wait: noWait.Wait}); err != nil {
+			if err := r.Build(ctx, db, rollup30m.Options{Wait: noWait.Wait}); err != nil {
 				t.Fatalf("Build: %v", err)
 			}
 			if err := r.Rebuild(ctx, db, noWait); err != nil {

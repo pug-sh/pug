@@ -24,7 +24,7 @@ func limitDrops(t *testing.T, ch *testutil.TestClickHouse) *sql.DB {
 func buildSeeded(ctx context.Context, t *testing.T, ch *testutil.TestClickHouse, db *sql.DB, r *rollup30m.Rollup) {
 	t.Helper()
 	seedMonths(ctx, t, ch.Conn)
-	if err := r.Build(ctx, db, rollup30m.Options{Truncate: true, Wait: noWait.Wait}); err != nil {
+	if err := r.Build(ctx, db, noWait); err != nil {
 		t.Fatalf("Build: %v", err)
 	}
 }
@@ -116,7 +116,7 @@ func TestIntegration_ABuildAndADropEmptyPastTheSizeLimit(t *testing.T) {
 			db := open(t, ch)
 			buildSeeded(ctx, t, ch, db, r)
 			before := events(ctx, t, db, r)
-			if err := r.Build(ctx, limitDrops(t, ch), rollup30m.Options{Truncate: true, Wait: noWait.Wait}); err != nil {
+			if err := r.Build(ctx, limitDrops(t, ch), noWait); err != nil {
 				t.Fatalf("Build: %v", err)
 			}
 			mustBuilt(ctx, t, db, r, true)

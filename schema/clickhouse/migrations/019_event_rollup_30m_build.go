@@ -10,8 +10,8 @@ import (
 
 // upEventRollup30mBuild builds the 30-minute rollup that 018 created empty: its
 // view, and the backfill of every event before it (docs/architecture/utc-rollup.md).
-// A rollup already built, by `pug clickhouse rebuild-rollup` or by an earlier
-// run, is kept. A build left unfinished, by this migration or by the command, has
+// A rollup already built, by `pug clickhouse rebuild-rollup --truncate` or by
+// an earlier run, is kept. A build left unfinished, by this migration or by the command, has
 // no finished view, so it is started over, unless its run was killed outright and
 // left its lock, which the build refuses until it is dropped
 // (docs/architecture/numeric-rollup.md, section 3).
@@ -24,7 +24,7 @@ func upEventRollup30mBuild(ctx context.Context, db *sql.DB) error {
 		slog.InfoContext(ctx, "the 30-minute rollup is already built")
 		return nil
 	}
-	return rollup30m.Events.Build(ctx, db, rollup30m.Options{Truncate: true})
+	return rollup30m.Events.Build(ctx, db, rollup30m.Options{})
 }
 
 func downEventRollup30mBuild(ctx context.Context, db *sql.DB) error {

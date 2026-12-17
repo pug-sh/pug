@@ -152,7 +152,7 @@ func TestIntegration_ARunStopsWhereItsConnectionBreaks(t *testing.T) {
 		t.Skip("skipping integration test in short mode")
 	}
 	build := func(ctx context.Context, r *rollup30m.Rollup, db *sql.DB) error {
-		return r.Build(ctx, db, rollup30m.Options{Truncate: true, Wait: noWait.Wait})
+		return r.Build(ctx, db, rollup30m.Options{Wait: noWait.Wait})
 	}
 	rebuild := func(ctx context.Context, r *rollup30m.Rollup, db *sql.DB) error {
 		return r.Rebuild(ctx, db, noWait)
@@ -241,7 +241,7 @@ func TestIntegration_ARebuildThatCantDropItsCopySaysItSwapped(t *testing.T) {
 			ctx := context.Background()
 			db := open(t, ch)
 			seedMonths(ctx, t, ch.Conn)
-			if err := r.Build(ctx, db, rollup30m.Options{Truncate: true, Wait: noWait.Wait}); err != nil {
+			if err := r.Build(ctx, db, rollup30m.Options{Wait: noWait.Wait}); err != nil {
 				t.Fatalf("Build: %v", err)
 			}
 			logs := captureLogs(t)
@@ -299,7 +299,7 @@ func TestIntegration_AServerErrorOnTheExchangeReadsWhichTableIsLive(t *testing.T
 					ctx := context.Background()
 					db := open(t, ch)
 					seedMonths(ctx, t, ch.Conn)
-					if err := r.Build(ctx, db, rollup30m.Options{Truncate: true, Wait: noWait.Wait}); err != nil {
+					if err := r.Build(ctx, db, rollup30m.Options{Wait: noWait.Wait}); err != nil {
 						t.Fatalf("Build: %v", err)
 					}
 					writeStaleRow(ctx, t, db, r)
@@ -340,7 +340,7 @@ func TestIntegration_AServerErrorOnTheExchangeReadsWhichTableIsLive(t *testing.T
 // TestIntegration_ALostRenameSaysTheBuildMayHaveFinished loses the reply to a
 // build's last statement, the rename that marks it finished, which ran. The
 // build fails, since it can't know, and its error says it may have finished and
-// how to tell: its view serves, and a rerun with Truncate would empty it. A
+// how to tell: its view serves, and a rebuild in place would empty it. A
 // rename ClickHouse refused finished nothing, and its error doesn't say so.
 func TestIntegration_ALostRenameSaysTheBuildMayHaveFinished(t *testing.T) {
 	if testing.Short() {
@@ -365,7 +365,7 @@ func TestIntegration_ALostRenameSaysTheBuildMayHaveFinished(t *testing.T) {
 					}
 					return true, nil
 				}, ch)
-				err := r.Build(ctx, db, rollup30m.Options{Truncate: true, Wait: noWait.Wait})
+				err := r.Build(ctx, db, rollup30m.Options{Wait: noWait.Wait})
 				if !errors.Is(err, tc.fault) {
 					t.Fatalf("Build = %v, want %v", err, tc.fault)
 				}
@@ -398,7 +398,7 @@ func TestIntegration_ARunThatKeepsItsLockSaysItFinished(t *testing.T) {
 			return true, nil
 		}, ch)
 
-		err := r.Build(ctx, faulty, rollup30m.Options{Truncate: true, Wait: noWait.Wait})
+		err := r.Build(ctx, faulty, rollup30m.Options{Wait: noWait.Wait})
 		if err == nil || !strings.Contains(err.Error(), "the build finished") || !strings.Contains(err.Error(), "DROP TABLE "+lock) {
 			t.Fatalf("Build = %v, want an error saying the build finished and naming DROP TABLE %s", err, lock)
 		}
@@ -438,7 +438,7 @@ func TestIntegration_ALostReleaseKeepsTheNextRunsLock(t *testing.T) {
 			return true, nil
 		}, ch)
 
-		if err := r.Build(ctx, faulty, rollup30m.Options{Truncate: true, Wait: noWait.Wait}); err != nil {
+		if err := r.Build(ctx, faulty, rollup30m.Options{Wait: noWait.Wait}); err != nil {
 			t.Fatalf("Build: %v", err)
 		}
 		if !taken {
@@ -468,12 +468,11 @@ func TestIntegration_ABrokenRunCleansUpOnItsOwnServer(t *testing.T) {
 			ctx := context.Background()
 			db := open(t, ch)
 			seedMonths(ctx, t, ch.Conn)
-			truncate := rollup30m.Options{Truncate: true, Wait: noWait.Wait}
 			lock := r.Table() + "_build_lock"
 
 			t.Run("build", func(t *testing.T) {
 				at := &breakOnce{sub: "INSERT INTO " + r.Table() + " (", nth: 1, ran: true}
-				if err := r.Build(ctx, openFaulty(t, at.fault, ch, other, ch), truncate); !errors.Is(err, sqldriver.ErrBadConn) {
+				if err := r.Build(ctx, openFaulty(t, at.fault, ch, other, ch), noWait); !errors.Is(err, sqldriver.ErrBadConn) {
 					t.Fatalf("Build = %v, want it stopped by the broken connection", err)
 				}
 				if n := tablesNamed(ctx, t, db, lock); n != 0 {
@@ -482,7 +481,7 @@ func TestIntegration_ABrokenRunCleansUpOnItsOwnServer(t *testing.T) {
 			})
 
 			t.Run("rebuild", func(t *testing.T) {
-				if err := r.Build(ctx, db, truncate); err != nil {
+				if err := r.Build(ctx, db, noWait); err != nil {
 					t.Fatalf("Build: %v", err)
 				}
 				at := &breakOnce{sub: "INSERT INTO " + r.Table() + "_next (", nth: 1, ran: true}
@@ -497,7 +496,7 @@ func TestIntegration_ABrokenRunCleansUpOnItsOwnServer(t *testing.T) {
 			t.Run("never reached again", func(t *testing.T) {
 				rollup30m.SetUnlockTimeout(t, 1500*time.Millisecond)
 				at := &breakOnce{sub: "INSERT INTO " + r.Table() + " (", nth: 1, ran: true}
-				err := r.Build(ctx, openFaulty(t, at.fault, ch, other), truncate)
+				err := r.Build(ctx, openFaulty(t, at.fault, ch, other), noWait)
 				if !errors.Is(err, sqldriver.ErrBadConn) || !strings.Contains(err.Error(), "DROP TABLE "+lock) {
 					t.Fatalf("Build = %v, want the broken connection and DROP TABLE %s", err, lock)
 				}
@@ -575,7 +574,7 @@ func TestIntegration_ARunNotKnownToBeNativeRefuses(t *testing.T) {
 					run  func() error
 				}{
 					{"build", func() error {
-						return r.Build(runCtx, runDB, rollup30m.Options{Truncate: true, Wait: noWait.Wait})
+						return r.Build(runCtx, runDB, rollup30m.Options{Wait: noWait.Wait})
 					}},
 					{"rebuild", func() error { return r.Rebuild(runCtx, runDB, noWait) }},
 					{"drop", func() error { return r.Drop(runCtx, runDB) }},

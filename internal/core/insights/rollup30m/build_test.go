@@ -246,8 +246,8 @@ func tableColumns(ctx context.Context, t *testing.T, db *sql.DB, table string) [
 // server whose zone isn't UTC. Each event lands in the rollup exactly once,
 // whichever side of the cutover its insert_time falls: rows inserted before the
 // build, a row still in flight at the cutover, and a late event whose occur_time
-// is old but whose insert_time is after the cutover. A build with Truncate then
-// rebuilds the built rollup in place.
+// is old but whose insert_time is after the cutover. A rebuild then swaps a
+// fresh copy in, and a build rebuilds the built rollup in place.
 func TestIntegration_BuildCountsEachEventOnce(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
@@ -315,22 +315,25 @@ func TestIntegration_BuildCountsEachEventOnce(t *testing.T) {
 		}
 		check("first build")
 
-		// Another build would empty a table servers may be reading: refused unless asked.
-		if err := r.Build(ctx, db, rollup30m.Options{}); !errors.Is(err, rollup30m.ErrInUse) {
-			t.Fatalf("build without Truncate: err = %v, want ErrInUse", err)
+		// The synthetic insert_times above sit ahead of the clock, so the copy's
+		// cutover is placed after them, as it would be on a real server.
+		if err := r.Rebuild(ctx, db, rollup30m.Options{
+			Lead: 2 * time.Hour,
+			Wait: func(context.Context, time.Time) error { return nil },
+		}); err != nil {
+			t.Fatalf("Rebuild: %v", err)
 		}
-		check("refused build")
+		check("rebuilt by swap")
 
 		// The synthetic insert_times above sit ahead of the clock, so this build's
 		// cutover is placed after them, as it would be on a real server.
 		if err := r.Build(ctx, db, rollup30m.Options{
-			Truncate: true,
-			Lead:     2 * time.Hour,
-			Wait:     func(context.Context, time.Time) error { return nil },
+			Lead: 2 * time.Hour,
+			Wait: func(context.Context, time.Time) error { return nil },
 		}); err != nil {
-			t.Fatalf("build with Truncate: %v", err)
+			t.Fatalf("Build in place: %v", err)
 		}
-		check("build with Truncate")
+		check("rebuilt in place")
 	})
 }
 
@@ -787,8 +790,8 @@ func TestIntegration_BuildOnEmptyEventsWithoutProcessesTakesACutover(t *testing.
 	checkTotals(ctx, t, ch.Conn, project, map[time.Time]uint64{at(t, "2026-12-09T10:00:00Z"): 1}, 1)
 }
 
-// A build cut off part way leaves the rollup unbuilt, refuses a build that
-// would not truncate, and is started over by one that does.
+// A build cut off part way leaves the rollup unbuilt, which a rebuild refuses
+// to swap, and the next build starts over.
 func TestIntegration_InterruptedBuildStartsOver(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
@@ -811,17 +814,15 @@ func TestIntegration_InterruptedBuildStartsOver(t *testing.T) {
 		}
 		mustBuilt(ctx, t, db, r, false)
 
-		// The table is still empty, but the unfinished view may belong to a build
-		// that is still running.
-		if err := r.Build(ctx, db, rollup30m.Options{}); !errors.Is(err, rollup30m.ErrInUse) {
-			t.Fatalf("build without Truncate over an unfinished one: err = %v, want ErrInUse", err)
+		// With no finished build, a rebuild has nothing to swap a copy in for.
+		if err := r.Rebuild(ctx, db, rollup30m.Options{}); !errors.Is(err, rollup30m.ErrNotBuilt) {
+			t.Fatalf("Rebuild over an unfinished build: err = %v, want ErrNotBuilt", err)
 		}
 
 		if err := r.Build(ctx, db, rollup30m.Options{
-			Truncate: true,
-			Wait:     func(context.Context, time.Time) error { return nil },
+			Wait: func(context.Context, time.Time) error { return nil },
 		}); err != nil {
-			t.Fatalf("build with Truncate: %v", err)
+			t.Fatalf("Build over the unfinished one: %v", err)
 		}
 		mustBuilt(ctx, t, db, r, true)
 		checkCounts(ctx, t, ch.Conn, r, project, map[time.Time]uint64{at(t, "2026-12-01T08:00:00Z"): 1})
@@ -940,10 +941,9 @@ func TestIntegration_BuildRefusesAViewCreatedAfterItsCutover(t *testing.T) {
 		mustBuilt(ctx, t, db, r, false)
 
 		if err := r.Build(ctx, db, rollup30m.Options{
-			Truncate: true,
-			Wait:     func(context.Context, time.Time) error { return nil },
+			Wait: func(context.Context, time.Time) error { return nil },
 		}); err != nil {
-			t.Fatalf("build with Truncate: %v", err)
+			t.Fatalf("the next Build: %v", err)
 		}
 		mustBuilt(ctx, t, db, r, true)
 		checkCounts(ctx, t, ch.Conn, r, project, map[time.Time]uint64{at(t, "2026-12-01T08:00:00Z"): 1})
