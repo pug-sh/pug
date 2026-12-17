@@ -29,14 +29,15 @@ func stored(project, kind string, at time.Time, auto map[string]string) testutil
 	}
 }
 
-// chart is a trends chart of sign_up's count.
+// chart is a trends chart of sign_up's count, or with total its segmentation: one number for the
+// whole window.
 type chart struct {
+	total       bool
 	tz          string
 	granularity insightsv1.Granularity
 	from, to    time.Time
 	bots        bool
 	filter      *commonv1.PropertyFilter
-	breakdown   string
 }
 
 func (c chart) spec(breakdown string) *insightsv1.InsightQuerySpec {
@@ -44,6 +45,9 @@ func (c chart) spec(breakdown string) *insightsv1.InsightQuerySpec {
 		InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(),
 		Events:      []*insightsv1.EventQuery{event("sign_up", total)},
 		IncludeBots: proto.Bool(c.bots),
+	}
+	if c.total {
+		b.InsightType = insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION.Enum()
 	}
 	if c.filter != nil {
 		b.FilterGroups = []*insightsv1.FilterGroup{insightsv1.FilterGroup_builder{Filters: []*commonv1.PropertyFilter{c.filter}}.Build()}
@@ -63,6 +67,9 @@ func (c chart) bars(ctx context.Context, t *testing.T, x *insights.Executor, pro
 	}.Build(), now)
 	if err != nil {
 		t.Fatalf("draw the chart: %v", err)
+	}
+	if c.total {
+		return map[string]map[int64]int64{"": {c.from.Unix(): int64(resp.GetSegmentation().GetTotal())}}
 	}
 	out := map[string]map[int64]int64{}
 	for _, s := range resp.GetTrends().GetSeries() {
@@ -176,6 +183,8 @@ func TestIntegration_FindingEqualsItsChart(t *testing.T) {
 			return c
 		}(), from: local("", 14, 0), to: local("", 15, 0), weeks: true},
 		{name: "the day with an event stored twice", rollup: true, chart: whole("", day), from: local("", 10, 0), to: local("", 11, 0), weeks: true},
+		{name: "that day's total", rollup: true, chart: chart{total: true, granularity: day, from: local("", 10, 0), to: local("", 11, 0)}, from: local("", 10, 0), to: local("", 11, 0)},
+		{name: "that day's total, from events", rollup: true, chart: chart{total: true, tz: "Asia/Kathmandu", granularity: day, from: local("Asia/Kathmandu", 10, 0), to: local("Asia/Kathmandu", 11, 0)}, from: local("Asia/Kathmandu", 10, 0), to: local("Asia/Kathmandu", 11, 0)},
 		{name: "iOS on that day", rollup: true, chart: whole("", day), series: proto.String("iOS"), from: local("", 10, 0), to: local("", 11, 0), weeks: true, gap: true},
 		{name: "iOS on that day in Kathmandu, from events", rollup: true, chart: whole("Asia/Kathmandu", day), series: proto.String("iOS"), from: local("Asia/Kathmandu", 10, 0), to: local("Asia/Kathmandu", 11, 0), weeks: true},
 		{name: "the sign-ups without an OS", rollup: true, chart: whole("", day), series: proto.String(""), from: local("", 14, 0), to: local("", 15, 0), weeks: true},
