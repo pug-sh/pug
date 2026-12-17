@@ -13,9 +13,9 @@ import (
 )
 
 // Each window reads the table its chart reads, with only its partial buckets from events, and
-// only a query that reads whole windows from events is held to a number of rows. The
-// contributors read each table once, whatever the number of windows.
-func TestContributorsQueryReads(t *testing.T) {
+// only a query that reads whole windows from events is held to a number of rows. CountDimensions
+// reads each table once, whatever the number of windows, and CountWindows once a window.
+func TestWindowQueriesRead(t *testing.T) {
 	at := func(day, hour, minute int) time.Time { return time.Date(2026, 12, day, hour, minute, 0, 0, time.UTC) }
 	onGrid := TimeWindow{at(15, 12, 0), at(15, 13, 0)}
 	offGrid := TimeWindow{at(8, 12, 10), at(8, 13, 40)}
@@ -40,13 +40,13 @@ func TestContributorsQueryReads(t *testing.T) {
 		choice         rollupChoice
 		req            *insightsv1.QueryRequest
 		series         *SeriesValue
-		rollup, events int // the contributors' reads of each
-		rollupTotals   int // and the totals' of the rollup, one a window
+		rollup, events int // CountDimensions' reads of each
+		windowRollups  int // and CountWindows' of the rollup
 	}{
-		"30-minute rollup":          {choice: use30mRollup, req: request(), rollup: 1, events: 1, rollupTotals: 2},
+		"30-minute rollup":          {choice: use30mRollup, req: request(), rollup: 1, events: 1, windowRollups: 2},
 		"a filter reads events":     {choice: use30mRollup, req: request(india), events: 1},
 		"no 30-minute rollup":       {choice: useDailyRollup, req: request(), events: 1},
-		"a series' own breakdown":   {choice: use30mRollup, req: request(), series: &SeriesValue{"$os", "iOS"}, events: 1, rollupTotals: 2},
+		"a series' own breakdown":   {choice: use30mRollup, req: request(), series: &SeriesValue{"$os", "iOS"}, events: 1, windowRollups: 2},
 		"a series no rollup breaks": {choice: use30mRollup, req: request(), series: &SeriesValue{"plan", "pro"}, events: 1},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -56,24 +56,24 @@ func TestContributorsQueryReads(t *testing.T) {
 				t.Fatal(err)
 			}
 			if got := strings.Count(sql, "FROM "+rollup30mTable); got != tc.rollup {
-				t.Errorf("reads the rollup %d times, want %d:\n%s", got, tc.rollup, sql)
+				t.Errorf("CountDimensions reads the rollup %d times, want %d:\n%s", got, tc.rollup, sql)
 			}
 			if got := strings.Count(sql, "FROM events"); got != tc.events {
-				t.Errorf("reads events %d times, want %d:\n%s", got, tc.events, sql)
+				t.Errorf("CountDimensions reads events %d times, want %d:\n%s", got, tc.events, sql)
 			}
 			if got, want := strings.Contains(sql, limit), tc.rollup == 0; got != want {
-				t.Errorf("limits its rows: %v, want %v:\n%s", got, want, sql)
+				t.Errorf("CountDimensions limits its rows: %v, want %v:\n%s", got, want, sql)
 			}
 
 			sql, _, err = e.windowCountsQuery("proj", tc.req, tc.series, []TimeWindow{onGrid, offGrid}, now)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got := strings.Count(sql, "FROM "+rollup30mTable); got != tc.rollupTotals {
-				t.Errorf("the totals read the rollup %d times, want %d:\n%s", got, tc.rollupTotals, sql)
+			if got := strings.Count(sql, "FROM "+rollup30mTable); got != tc.windowRollups {
+				t.Errorf("CountWindows reads the rollup %d times, want %d:\n%s", got, tc.windowRollups, sql)
 			}
-			if got, want := strings.Contains(sql, limit), tc.rollupTotals == 0; got != want {
-				t.Errorf("the totals limit their rows: %v, want %v:\n%s", got, want, sql)
+			if got, want := strings.Contains(sql, limit), tc.windowRollups == 0; got != want {
+				t.Errorf("CountWindows limits its rows: %v, want %v:\n%s", got, want, sql)
 			}
 		})
 	}
