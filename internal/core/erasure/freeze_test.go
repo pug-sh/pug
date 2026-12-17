@@ -1,6 +1,7 @@
 package erasure
 
 import (
+	"context"
 	"slices"
 	"strings"
 	"testing"
@@ -17,9 +18,22 @@ import (
 type fixture struct {
 	pg        *testutil.TestPostgres
 	ch        *testutil.TestClickHouse
+	answers   *storedAnswers
 	svc       *Service
 	orgID     string
 	projectID string
+}
+
+// storedAnswers stands in for Redis.
+type storedAnswers struct {
+	erase func(projectID string) error // nil erases
+}
+
+func (a *storedAnswers) Erase(_ context.Context, projectID string) error {
+	if a.erase == nil {
+		return nil
+	}
+	return a.erase(projectID)
 }
 
 func newFixture(t *testing.T) *fixture {
@@ -29,7 +43,8 @@ func newFixture(t *testing.T) *fixture {
 	}
 	pg := testutil.SetupPostgres(t)
 	ch := testutil.SetupClickHouse(t)
-	f := &fixture{pg: pg, ch: ch, svc: NewService(pg.PgW, ch.Conn), orgID: xid.New().String()}
+	answers := &storedAnswers{}
+	f := &fixture{pg: pg, ch: ch, answers: answers, svc: NewService(pg.PgW, ch.Conn, answers), orgID: xid.New().String()}
 	if _, err := dbwrite.New(pg.PgW).CreateOrg(t.Context(), dbwrite.CreateOrgParams{ID: f.orgID, DisplayName: "Org"}); err != nil {
 		t.Fatalf("CreateOrg: %v", err)
 	}

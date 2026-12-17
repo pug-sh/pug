@@ -56,7 +56,7 @@ func (s *server) Query(
 	// buckets align to the project's calendar consistently for every viewer.
 	req.Msg.SetTimezone(principal.Project.ReportingTimezone)
 
-	resp, err := coreinsights.ExecuteQuery(ctx, s.executor, principal.Project.ID, req.Msg, time.Now())
+	resp, err := s.service.Query(ctx, principal.Project.ID, req.Msg, time.Now())
 	if err != nil {
 		if invalid, ok := errors.AsType[*coreinsights.InvalidQueryError](err); ok {
 			return nil, apperr.Invalid(apperr.ReasonInvalidInsightQuery, "invalid query parameters: "+invalid.Message)

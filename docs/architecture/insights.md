@@ -171,6 +171,8 @@ All query types expose `.SQL()` and `.Args()`. All types except `ScalarQuery`, `
 
 All cached insight builders emit `SETTINGS use_query_cache = 1, query_cache_ttl = 60` via `WithQueryCache(analyticsCacheTTL)` on the outermost query. Cache isolation between projects relies on `project_id` being a positional parameter on every cached builder; a builder that interpolates `project_id` into raw SQL would silently break tenant isolation. Property keys/values (including profile property keys/values), segment-users, event-names, and top-K profile-enrichment builders intentionally omit the cache. See `analyticsCacheTTL` in `internal/core/insights/builder.go` for staleness mechanics with ReplacingMergeTree.
 
+`Service.Query` also keeps the finished `QueryResponse` of a slow query in Redis, for requests that carry `max_age`; `pug cron tiles` keeps the slowest saved tiles' answers recent. A change that makes a query return something else has to raise `builderVersion` (`internal/core/insights/tilecache/question.go`), or the answers stored before it stay up for a day.
+
 ## Rollup Fast Path
 
 `ExecuteQuery` serves eligible trends and segmentation queries from the pre-aggregated `dashboard_event_rollup_daily` rollup (see [clickhouse.md](clickhouse.md)) instead of scanning raw events. (Top K has its own predicate/builder/dispatcher over the same rollup: `canUseTopKRollup` / `buildTopKFromRollup` / `topKQueryForExecution`; see [Top K](#top-k).) The decision for trends/segmentation is `canUseEventRollup` (in `internal/core/insights/rollup.go`):
