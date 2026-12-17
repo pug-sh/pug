@@ -34,7 +34,7 @@ var (
 	ErrNotFound         = errors.New("annotation not found")
 	ErrNotEditable      = errors.New("a burst note can be dismissed but not edited")
 	ErrUnknownProject   = errors.New("annotation project has no row")
-	ErrUnsupportedEmoji = errors.New("emoji is not one Twemoji 17 draws")
+	ErrUnsupportedEmoji = errors.New("emoji is not one Twemoji draws")
 	// ErrInvalidRange is a note whose end isn't 1 minute to 400 days after its
 	// start, or an ongoing note with an end. A write meets it when the fields it
 	// replaces clash with the ones it keeps.
@@ -174,7 +174,7 @@ func parsePageToken(token string) (time.Time, string, error) {
 }
 
 // Create adds a person's note, written by authorID. It returns
-// ErrUnsupportedEmoji for an emoji Twemoji 17 doesn't draw.
+// ErrUnsupportedEmoji for an emoji Twemoji doesn't draw.
 func (s *Service) Create(ctx context.Context, projectID, authorID string, n PersonNote) (*annotationsv1.Annotation, error) {
 	if n.Emoji != "" && !drawable(n.Emoji) {
 		return nil, ErrUnsupportedEmoji
@@ -210,7 +210,7 @@ func (s *Service) Create(ctx context.Context, projectID, authorID string, n Pers
 // etag, and returns ErrChanged otherwise; with none the last write wins. With
 // no field named it writes nothing and returns the note, as AIP-134 has an
 // empty update mask do, still holding to the etag. It returns
-// ErrUnsupportedEmoji for an emoji Twemoji 17 doesn't draw, ErrInvalidRange
+// ErrUnsupportedEmoji for an emoji Twemoji doesn't draw, ErrInvalidRange
 // when the fields it replaces and the ones it keeps make an invalid range,
 // ErrNotEditable for a burst note, and ErrNotFound when the project has no
 // such note, or the burst note is deleted.

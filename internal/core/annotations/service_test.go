@@ -479,10 +479,10 @@ func TestCreateRefusesUnsupportedEmoji(t *testing.T) {
 	f := newFixture(t)
 	ctx := t.Context()
 	t0 := time.Date(2026, 5, 12, 9, 0, 0, 0, time.UTC)
-	unsupported := string(rune(0x1FAEB)) // Emoji 18, which Twemoji 17 doesn't draw
+	unsupported := string([]rune{0x1F436, 0x200D, 0x1F680}) // a dog joined to a rocket, which Twemoji doesn't draw
 
 	if _, err := f.svc.Create(ctx, f.project, f.author, PersonNote{Text: "Launch", Start: t0, Emoji: unsupported}); !errors.Is(err, ErrUnsupportedEmoji) {
-		t.Errorf("Create with U+1FAEB = %v, want ErrUnsupportedEmoji", err)
+		t.Errorf("Create with an unsupported emoji = %v, want ErrUnsupportedEmoji", err)
 	}
 	notes, _, err := f.svc.List(ctx, f.project, t0.Add(-time.Hour), t0.Add(time.Hour), 0, "")
 	if err != nil {
@@ -494,11 +494,11 @@ func TestCreateRefusesUnsupportedEmoji(t *testing.T) {
 
 	id := f.filed(t, t0).GetId()
 	if _, err := f.svc.Update(ctx, f.project, id, "", PersonNote{Emoji: unsupported}, Fields{Emoji: true}); !errors.Is(err, ErrUnsupportedEmoji) {
-		t.Errorf("Update with U+1FAEB = %v, want ErrUnsupportedEmoji", err)
+		t.Errorf("Update with an unsupported emoji = %v, want ErrUnsupportedEmoji", err)
 	}
 	// An emoji the update doesn't replace is never stored, so it isn't checked.
 	if _, err := f.svc.Update(ctx, f.project, id, "", PersonNote{Text: "Launch day", Start: t0, Emoji: unsupported}, Fields{Text: true, Start: true}); err != nil {
-		t.Errorf("Update leaving out U+1FAEB = %v, want it to succeed", err)
+		t.Errorf("Update that doesn't replace the emoji = %v, want it to succeed", err)
 	}
 	if got, want := fieldsOf(f.listOne(t, t0)), (fields{"Launch day", t0.Format(time.RFC3339Nano), rocket, annotationsv1.Category_CATEGORY_RELEASE, releaseLink}); got != want {
 		t.Errorf("note = %+v, want %+v, its rocket kept", got, want)

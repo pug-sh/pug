@@ -1,5 +1,5 @@
 -- +goose Up
--- What a note shows besides its text: one emoji, which the dashboard draws as Twemoji 17 ('' for the
+-- What a note shows besides its text: one emoji, which the dashboard draws as Twemoji ('' for the
 -- category's default), a category (a dashboard.annotations.v1.Category name), and a link (https only).
 alter table annotations
   add column emoji text not null default '' check (octet_length(emoji) <= 64),

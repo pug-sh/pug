@@ -52,7 +52,7 @@ type AnnotationsServiceClient interface {
 	// id. Soft-deleted burst notes are left out. A page_size of 0 means 100.
 	List(context.Context, *connect.Request[v1.ListRequest]) (*connect.Response[v1.ListResponse], error)
 	// Adds a note at a moment, over a range, or ongoing from a moment, written
-	// by the caller. An emoji Twemoji 17 doesn't draw gets INVALID_ARGUMENT with
+	// by the caller. An emoji Twemoji doesn't draw gets INVALID_ARGUMENT with
 	// ANNOTATION_EMOJI_UNSUPPORTED.
 	Create(context.Context, *connect.Request[v1.CreateRequest]) (*connect.Response[v1.CreateResponse], error)
 	// Changes a person's note, as AIP-134 describes. With no update_mask it
@@ -150,7 +150,7 @@ type AnnotationsServiceHandler interface {
 	// id. Soft-deleted burst notes are left out. A page_size of 0 means 100.
 	List(context.Context, *connect.Request[v1.ListRequest]) (*connect.Response[v1.ListResponse], error)
 	// Adds a note at a moment, over a range, or ongoing from a moment, written
-	// by the caller. An emoji Twemoji 17 doesn't draw gets INVALID_ARGUMENT with
+	// by the caller. An emoji Twemoji doesn't draw gets INVALID_ARGUMENT with
 	// ANNOTATION_EMOJI_UNSUPPORTED.
 	Create(context.Context, *connect.Request[v1.CreateRequest]) (*connect.Response[v1.CreateResponse], error)
 	// Changes a person's note, as AIP-134 describes. With no update_mask it
