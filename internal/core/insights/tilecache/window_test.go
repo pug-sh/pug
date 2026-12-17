@@ -130,22 +130,22 @@ func TestNameWindow(t *testing.T) {
 		{
 			name: "an end further back than that",
 			now:  at(t, utc, "2026-12-17 10:02:01"), from: at(t, utc, "2026-12-10 00:00:00"), to: at(t, utc, "2026-12-17 10:00:00"),
-			g: day, loc: utc, want: "1796860800000000000-1797501600000000000",
+			g: day, loc: utc, want: "1796860800.000000000-1797501600.000000000",
 		},
 		{
 			name: "this month ends now and starts on no board's day",
 			now:  at(t, utc, "2026-12-17 10:00:00"), from: at(t, utc, "2026-12-01 00:00:00"), to: at(t, utc, "2026-12-17 10:00:00"),
-			g: day, loc: utc, want: "1796083200000000000-now",
+			g: day, loc: utc, want: "1796083200.000000000-now",
 		},
 		{
 			name: "a start a nanosecond later is another question",
 			now:  at(t, utc, "2026-12-17 10:00:00"), from: at(t, utc, "2026-12-01 00:00:00").Add(1), to: at(t, utc, "2026-12-17 10:00:00"),
-			g: day, loc: utc, want: "1796083200000000001-now",
+			g: day, loc: utc, want: "1796083200.000000001-now",
 		},
 		{
 			name: "a chart by hour opened from another zone",
 			now:  at(t, newYork, "2026-12-17 10:00:00"), from: at(t, kolkata, "2026-12-10 00:00:00").Add(-30 * time.Minute), to: at(t, newYork, "2026-12-17 10:00:00"),
-			g: hour, loc: newYork, want: "1796839200000000000-now",
+			g: hour, loc: newYork, want: "1796839200.000000000-now",
 		},
 		{
 			name: "the period just before a board's, which its comparison asks for",
@@ -155,17 +155,22 @@ func TestNameWindow(t *testing.T) {
 		{
 			name: "last month",
 			now:  at(t, utc, "2026-12-17 10:00:00"), from: at(t, utc, "2026-11-01 00:00:00"), to: at(t, utc, "2026-12-01 00:00:00").Add(-time.Millisecond),
-			g: day, loc: utc, want: "1793491200000000000-1796083199999000000",
+			g: day, loc: utc, want: "1793491200.000000000-1796083199.999000000",
 		},
 		{
 			name: "a board reloaded the next day asks for yesterday's window",
 			now:  at(t, utc, "2026-12-18 09:00:00"), from: at(t, utc, "2026-11-17 00:00:00"), to: at(t, utc, "2026-12-17 10:00:00"),
-			g: day, loc: utc, want: "1794873600000000000-1797501600000000000",
+			g: day, loc: utc, want: "1794873600.000000000-1797501600.000000000",
+		},
+		{
+			name: "a year that a count of nanoseconds can't hold",
+			now:  at(t, utc, "2026-12-17 10:00:00"), from: at(t, utc, "1442-04-13 00:25:26"), to: at(t, utc, "1442-05-13 00:25:26"),
+			g: day, loc: utc, want: "-16653252874.000000000--16650660874.000000000",
 		},
 		{
 			name: "two days",
 			now:  at(t, utc, "2026-12-17 00:00:00"), from: at(t, utc, "2026-12-15 00:00:00"), to: at(t, utc, "2026-12-17 00:00:00"),
-			g: day, loc: utc, want: "1797292800000000000-now",
+			g: day, loc: utc, want: "1797292800.000000000-now",
 		},
 		{
 			name: "under two days",

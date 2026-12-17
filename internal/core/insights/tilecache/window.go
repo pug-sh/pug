@@ -131,8 +131,11 @@ func nameWindow(from, to, now time.Time, g insightsv1.Granularity, loc *time.Loc
 	case len(ranges) > 0:
 		return ranges[0].String(), ranges, true
 	case live:
-		return fmt.Sprintf("%d-now", from.UnixNano()), nil, true
+		return exact(from) + "-now", nil, true
 	default:
-		return fmt.Sprintf("%d-%d", from.UnixNano(), to.UnixNano()), nil, true
+		return exact(from) + "-" + exact(to), nil, true
 	}
 }
+
+// exact writes t to the nanosecond. UnixNano overflows outside the years 1678 to 2262.
+func exact(t time.Time) string { return fmt.Sprintf("%d.%09d", t.Unix(), t.Nanosecond()) }
