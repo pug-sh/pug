@@ -1055,10 +1055,11 @@ lost its connection there. If `<t>_mv` exists, it did finish. Run a
 `pug migrate` that failed so again, since it keeps a finished build, but not a
 rebuild with `--truncate`, which would empty the rollup and start over.
 
-If bucketed Map storage has landed by then, the backfill reads whole maps from
-bucketed parts, which costs more than reading plain ones, so the build takes
-longer. The view itself reads each insert's block in memory, so the storage
-format doesn't change its cost.
+Migration 022 builds the table from plain parts, since 023, which turns on
+bucketed maps, runs after it. A later rebuild reads whole maps from bucketed
+parts, in 1.5 to 1.6x the time and with 2 to 2.5x the memory of plain ones
+([map-buckets.md](map-buckets.md)). The view itself reads each insert's block in
+memory, so the storage format doesn't change its cost.
 
 The view runs on every install, setting on or off, so each insert into `events`
 also writes this table (section 4).

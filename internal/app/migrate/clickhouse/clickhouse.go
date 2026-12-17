@@ -3,6 +3,7 @@ package clickhouse
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -14,12 +15,28 @@ import (
 	"github.com/pug-sh/pug/schema/clickhouse/migrations"
 )
 
+// checkVersion is the version check Up runs; tests swap it.
+var checkVersion = clickhousedeps.CheckVersion
+
 func Up(ctx context.Context, num int) error {
 	db, provider, err := setup(ctx)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = db.Close() }()
+
+	// Refuse a server below the floor before applying anything, every time:
+	// once 023 is applied nothing is pending, so a ClickHouse rolled back
+	// after it would otherwise meet no check at all. Down runs no check, since
+	// 023's down only takes the settings off. It rewrites no part, so it is no
+	// way back below the floor.
+	var version string
+	if err := db.QueryRowContext(ctx, "SELECT version()").Scan(&version); err != nil {
+		return fmt.Errorf("read the ClickHouse version: %w", err)
+	}
+	if err := checkVersion(ctx, version); err != nil {
+		return err
+	}
 
 	if num == 0 {
 		if _, err := provider.Up(ctx); err != nil {
@@ -107,6 +124,9 @@ func setup(ctx context.Context) (*sql.DB, *goose.Provider, error) {
 		return nil, nil, err
 	}
 
+	// database/sql, as goose takes it, so this connection skips
+	// createConnection's version check. Up runs the same check itself, and so
+	// does migration 023, for runners other than Up.
 	db, err := clickhousedeps.OpenDB(&cfg)
 	if err != nil {
 		return nil, nil, err

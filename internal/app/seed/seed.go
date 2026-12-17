@@ -36,6 +36,13 @@ func Run(ctx context.Context, opts Options) error {
 	if _, err := pgseed.AdminPasswordFromEnv(); err != nil {
 		return err
 	}
+	// So does a ClickHouse pug refuses, such as one below its version floor.
+	// The reset drops Postgres first, and ClickHouse's down runs no check, so
+	// a refusal at ClickHouse's up would come after both stores were dropped,
+	// and leave ClickHouse without its tables.
+	if err := checkClickHouse(ctx); err != nil {
+		return err
+	}
 	// Clear the existing demo rows only on the NoReset path: the reset path drops
 	// and recreates the schema, so it already starts empty. That condition is
 	// exactly opts.NoReset, so bind it directly rather than defaulting and flipping.
@@ -46,6 +53,23 @@ func Run(ctx context.Context, opts Options) error {
 		}
 	}
 	return seedDemoData(ctx, opts.Count, opts.BatchSize, clearDemoRows)
+}
+
+// checkClickHouse opens ClickHouse the way the server and workers do, which
+// refuses a server below pug's version floor, and closes it again.
+func checkClickHouse(ctx context.Context) error {
+	var cfg chdeps.Config
+	if err := envconfig.Process(ctx, &cfg); err != nil {
+		return err
+	}
+	db, err := chdeps.NewFromConfig(ctx, &cfg)
+	if err != nil {
+		return err
+	}
+	if err := db.Conn.Close(); err != nil {
+		slog.WarnContext(ctx, "failed to close ClickHouse connection", slogx.Error(err))
+	}
+	return nil
 }
 
 // resetStores rolls Postgres and ClickHouse migrations all the way down then

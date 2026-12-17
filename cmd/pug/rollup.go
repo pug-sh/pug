@@ -102,11 +102,22 @@ func newRebuildRollupCmd() *cobra.Command {
 				return fmt.Errorf("clickhouse config: %w", err)
 			}
 			// A database/sql handle, as goose gives the migrations that run the same build.
+			// It skips createConnection's version check, so the rebuild runs it here: a
+			// server without bucketed Map can't attach events, and the check names the
+			// version where the rebuild would only find no table. One that has it, below the
+			// floor, returns a map's keys in another order, which no rollup's rows depend on.
 			db, err := chdep.OpenDB(&cfg)
 			if err != nil {
 				return fmt.Errorf("clickhouse: %w", err)
 			}
 			defer func() { _ = db.Close() }()
+			var version string
+			if err := db.QueryRowContext(ctx, "SELECT version()").Scan(&version); err != nil {
+				return fmt.Errorf("read the ClickHouse version: %w", err)
+			}
+			if err := chdep.CheckVersion(ctx, version); err != nil {
+				return err
+			}
 
 			if swap {
 				return r.Rebuild(ctx, db, rollup30m.Options{MaxMemoryUsage: maxMemory, MaxExecutionTime: maxTime})

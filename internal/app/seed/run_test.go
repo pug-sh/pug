@@ -25,3 +25,20 @@ func TestRunChecksTheAdminPasswordFirst(t *testing.T) {
 		t.Fatalf("Run with a bad admin password: err = %v, want a PUG_DEMO_ADMIN_PASSWORD error", err)
 	}
 }
+
+// TestRunChecksClickHouseBeforeTheReset pins that `pug seed` opens ClickHouse,
+// which refuses a server below pug's version floor, before its reset drops
+// Postgres. Neither store is reachable, each on its own port, so a seed that
+// reset Postgres first would fail on Postgres's port instead.
+func TestRunChecksClickHouseBeforeTheReset(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://pug:pug@127.0.0.1:1/none?sslmode=disable&connect_timeout=1")
+	t.Setenv("CLICKHOUSE_URL", "clickhouse://127.0.0.1:2/none?dial_timeout=1s")
+	t.Setenv("PUG_DEMO_ADMIN_PASSWORD", "")
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	err := seed.Run(ctx, seed.Options{})
+	if err == nil || !strings.Contains(err.Error(), "127.0.0.1:2") {
+		t.Fatalf("Run with neither store reachable: err = %v, want ClickHouse's error, naming 127.0.0.1:2", err)
+	}
+}

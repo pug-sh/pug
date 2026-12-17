@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"testing"
@@ -342,6 +343,27 @@ func (sc *sharedClickHouse) replaySchema(ctx context.Context, db string) error {
 // not caller-supplied, so this is hygiene rather than a trust boundary.
 func quoteCH(ident string) string {
 	return "`" + ident + "`"
+}
+
+// tableSettingRe matches one name = value pair of a SETTINGS clause, a quoted
+// value whole.
+var tableSettingRe = regexp.MustCompile(`(\w+) = ('(?:[^'\\]|\\.)*'|[^,\s]+)`)
+
+// TableSettings reads the table SETTINGS clause of a CREATE TABLE query, as
+// system.tables prints create_table_query, into each setting's value as
+// printed: a quoted value keeps its quotes. A test that compares a value whole
+// fails on map_buckets_coefficient = 10 where looking for
+// "map_buckets_coefficient = 1" in the query would pass.
+func TableSettings(createQuery string) map[string]string {
+	settings := map[string]string{}
+	_, clause, found := strings.CutLast(createQuery, " SETTINGS ")
+	if !found {
+		return settings
+	}
+	for _, m := range tableSettingRe.FindAllStringSubmatch(clause, -1) {
+		settings[m[1]] = m[2]
+	}
+	return settings
 }
 
 func migrateClickHouse(ctx context.Context, connStr string) error {
