@@ -56,11 +56,7 @@ func StartWorker(ctx context.Context, ch driver.Conn, natsClient *natsworker.NAT
 	processor := NewProcessor(ch)
 
 	batchProcessor := func(ctx context.Context, msgs []jetstream.Msg) []error {
-		data := make([][]byte, len(msgs))
-		for i, msg := range msgs {
-			data[i] = msg.Data()
-		}
-		return processor.ProcessBatch(ctx, data)
+		return processor.ProcessBatch(ctx, messages(msgs))
 	}
 
 	config := natsworker.WorkerConfig{
@@ -85,4 +81,12 @@ func StartWorker(ctx context.Context, ch driver.Conn, natsClient *natsworker.NAT
 	}
 
 	return worker.Start(ctx)
+}
+
+func messages(msgs []jetstream.Msg) []Message {
+	out := make([]Message, len(msgs))
+	for i, msg := range msgs {
+		out[i] = Message{Data: msg.Data(), Redelivered: natsworker.Redelivered(msg)}
+	}
+	return out
 }
