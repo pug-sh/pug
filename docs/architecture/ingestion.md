@@ -60,7 +60,7 @@ Every pug SDK sets two auto-properties on every event, so an event says which SD
 
 ## Events worker: events already stored
 
-SDKs send at least once: one that loses the answer to a send puts its events back and sends them again, often in a batch with newer ones. NATS drops only an identical batch, since a batch's message id is a hash of its event ids, so a re-sent event reaches the worker in a message it has never seen. `events` collapses the copy when its parts merge, but the tables its views fill (both event rollups, `distinct_id_activity_states`, `property_keys_event_monthly`) add it again and keep it.
+SDKs send at least once: one that loses the answer to a send puts its events back and sends them again, often in a batch with newer ones. NATS drops only an identical batch, since a batch's message id is a hash of its event ids, so a re-sent event reaches the worker in a message it has never seen. `events` collapses the copy when its parts merge, but the tables its views fill (both event rollups, the numeric rollup, `distinct_id_activity_states`, `property_keys_event_monthly`) add it again and keep it.
 
 So before each insert, the worker looks its events up in `events` by the table's own sort key, `(project_id, toStartOfMinute(occur_time), kind, event_id)`, and leaves out the ones it finds (`internal/app/workers/events/stored.go`). Of what is left, it keeps one of each set of rows with the same project, kind, event id and exact `occur_time`, so an event sent twice in one batch goes in once. The first copy stays: a re-sent event whose properties changed no longer replaces the stored one.
 
