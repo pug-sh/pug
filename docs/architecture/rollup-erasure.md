@@ -406,6 +406,35 @@ start and stop on top: the pass timeout plus 5 minutes leaves room for both.
   - non-zero: a setup failure (a ClickHouse below pug's floor is one), a left
     copy that failed to drop, a rebuild that failed or ended in `ErrSwapped`, a
     marking that failed, or an overdue request at the end of the pass.
+- **Stopping the job, and going back.** To stop it, suspend its CronJob:
+  erasures go on, and their values stay in the rollups until it runs again.
+  Going back a release needs no schema rollback. Leave migration 036 applied,
+  since an older release never names `rollups_cleared_at`, and the check allows
+  the null its new requests keep. Undo 036 only once no process of this release
+  runs, since its queries for erasure requests name the column. Undoing it
+  (`pug postgres migrate --direction down --num 1` while it is the newest;
+  without `--num`, every migration) drops the record of when each request's
+  values left the rollups. To keep that record, copy it out first, and write it
+  back once 036 is applied again, before the job runs:
+
+  ```sql
+  -- Before undoing 036.
+  create table rollups_cleared_saved as
+    select id, rollups_cleared_at from compliance_requests
+    where rollups_cleared_at is not null;
+
+  -- After applying it again.
+  update compliance_requests r
+    set rollups_cleared_at = s.rollups_cleared_at
+    from rollups_cleared_saved s where s.id = r.id;
+  drop table rollups_cleared_saved;
+  ```
+
+  Without that, every completed erasure waits again, while `last` stays in
+  `cron_state`. The next rebuild comes only an interval after `last`, rebuilds
+  rollups that no longer hold their values, and marks them with its own time.
+  Until then, every run fails while one of them completed more than the interval
+  and two days ago (section 2, **Overdue**).
 
 ## 10. Tests
 

@@ -18,6 +18,8 @@ create index compliance_requests_rollups_waiting on compliance_requests (complet
   where kind = 'erase' and status = 'completed' and rollups_cleared_at is null;
 
 -- +goose Down
+-- Drops the record of when each request's values left the rollups.
+-- docs/architecture/rollup-erasure.md, section 9, says how to keep it.
 drop index if exists compliance_requests_rollups_waiting;
 alter table compliance_requests
   drop constraint if exists compliance_requests_rollups_cleared_check,
