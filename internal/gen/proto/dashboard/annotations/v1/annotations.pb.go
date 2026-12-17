@@ -528,8 +528,8 @@ type Annotation_builder struct {
 	Burst      *BurstDetails
 	CreateTime *timestamppb.Timestamp
 	UpdateTime *timestamppb.Timestamp
-	// One emoji, which the dashboard draws as Twemoji 17. Empty for the
-	// category's default.
+	// One emoji, which the dashboard draws as Twemoji. Empty for the category's
+	// default.
 	Emoji    *string
 	Category *Category
 	// A link the note is about. https only.
@@ -1498,8 +1498,8 @@ type CreateRequest_builder struct {
 	Text *string
 	// The note's moment, after 2000-01-01.
 	StartTime *timestamppb.Timestamp
-	// One emoji, which the dashboard draws as Twemoji 17. Empty for the
-	// category's default.
+	// One emoji, which the dashboard draws as Twemoji. Empty for the category's
+	// default.
 	Emoji    *string
 	Category *Category
 	// A link the note is about. https only. Empty for none.

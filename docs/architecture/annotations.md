@@ -111,7 +111,7 @@ A Postgres migration (035, or the next free number) creates `annotations`:
 | `new_since_time` | `timestamptz` | the start of the window that found a burst: a visitor first seen before it isn't one of the burst's new visitors |
 | `delete_time` | `timestamptz` | when someone dismissed a burst note (a soft delete, AIP-164) |
 | `create_time`, `update_time` | `timestamptz` not null | `update_time` through the `moddatetime` trigger |
-| `emoji` | `text` not null default `''` | one emoji the dashboard draws as Twemoji 17; `''` for the category's default |
+| `emoji` | `text` not null default `''` | one emoji the dashboard draws as Twemoji; `''` for the category's default |
 | `category` | `varchar(40)` not null default `'CATEGORY_UNSPECIFIED'` | the proto enum name of `Category`; every burst note is `CATEGORY_TRAFFIC` |
 | `uri` | `text` not null default `''` | a link the note is about; `''` for none |
 | `ongoing` | `boolean` not null default false | a person's range that hasn't ended: it has no `end_time` yet |
@@ -198,10 +198,10 @@ A new package `dashboard.annotations.v1`: sign-in only, project from `x-project-
   incident, experiment, traffic, data, audience and other, or unspecified) and `uri` (unset for
   none).
 
-**Emoji are Twemoji 17's.** An emoji must be one the dashboard can draw.
+**Emoji are Twemoji's.** An emoji must be one the dashboard can draw.
 `internal/core/annotations/twemoji.txt` is a byte copy of the app's manifest
-(`src/lib/twemoji-manifest.txt`): the file name stem of each emoji Twemoji 17 draws, pinned by
-its sha256 in a test. An emoji's stem is its code points in lowercase hex, joined by `-`, with
+(`src/lib/twemoji-manifest.txt`): the file name stem of each emoji that Twemoji, in the release
+the app has, draws. An emoji's stem is its code points in lowercase hex, joined by `-`, with
 U+FE0F dropped unless the emoji holds a zero-width joiner, so a red heart with or without U+FE0F
 is one emoji. Any other value, such as a letter, two emoji, or an emoji newer than the release,
 gets `InvalidArgument` with `ANNOTATION_EMOJI_UNSUPPORTED`, and nothing is stored. A new Twemoji
