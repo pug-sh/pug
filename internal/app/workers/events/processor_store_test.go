@@ -43,10 +43,10 @@ func TestProcessBatch_StoresEveryMessageInOneInsert(t *testing.T) {
 		return data
 	}
 
-	errs := NewProcessor(ch.Conn).ProcessBatch(ctx, []Message{
-		{Data: batch("proj-a", event(eventID(1), "free"))},
-		{Data: []byte("not-proto")},
-		{Data: batch("proj-b", event(eventID(2), "pro"), event(eventID(3), "team"))},
+	errs := NewProcessor(ch.Conn).ProcessBatch(ctx, [][]byte{
+		batch("proj-a", event(eventID(1), "free")),
+		[]byte("not-proto"),
+		batch("proj-b", event(eventID(2), "pro"), event(eventID(3), "team")),
 	})
 
 	if errs[0] != nil || errs[2] != nil || !natsworker.IsPermanentError(errs[1]) {
@@ -124,7 +124,7 @@ func TestProcessBatch_InsertsSynchronously(t *testing.T) {
 		t.Fatalf("async_insert %v, wait_for_async_insert %v, err %v; want async inserts that don't wait", async, wait, err)
 	}
 
-	if errs := NewProcessor(conn).ProcessBatch(ctx, []Message{{Data: message(t, "proj-a", eventID(1))}}); errs[0] != nil {
+	if errs := NewProcessor(conn).ProcessBatch(ctx, [][]byte{message(t, "proj-a", eventID(1))}); errs[0] != nil {
 		t.Fatalf("process: %v", errs[0])
 	}
 	var n uint64
