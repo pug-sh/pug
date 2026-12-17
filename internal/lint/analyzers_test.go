@@ -303,6 +303,10 @@ func mountingDoesNotExcuseALiteralTable(projectID string) *chq.Query {
 	sub := chq.NewQuery().From("profiles")
 	return chq.NewQuery().From("events").Where(chq.Eq("project_id", projectID)).With("sub", sub)
 }
+
+func leakyNumericRollup() *chq.Query {
+	return chq.NewQuery().Select("count()").From("dashboard_numeric_rollup_30m")
+}
 `
 
 func TestChqTenant(t *testing.T) {
@@ -315,6 +319,7 @@ func TestChqTenant(t *testing.T) {
 		`58: joinedTenantTable selects from tenant-scoped table "events" without a project_id filter`,
 		"80: mountingAScopedCTEIsNotEnough selects from tenant-scoped table a computed FROM fragment without a project_id filter",
 		`93: mountingDoesNotExcuseALiteralTable selects from tenant-scoped table "profiles" without a project_id filter`,
+		`98: leakyNumericRollup selects from tenant-scoped table "dashboard_numeric_rollup_30m" without a project_id filter`,
 	}
 	assertDiagnostics(t, got, want)
 }

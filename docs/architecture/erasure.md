@@ -416,7 +416,7 @@ call erases them again, as today.
 
 ### What erasure leaves
 
-Erasure deletes from the four tables that key rows by person. The two dashboard
+Erasure deletes from the four tables that key rows by person. The two event
 rollups, `dashboard_event_rollup_daily` and `dashboard_event_rollup_30m`, have
 no per-person key, and erasure leaves them alone. That is pseudonymisation, not
 anonymisation: their `uniq_state` is an `AggregateFunction(uniq, String)` over
@@ -427,6 +427,17 @@ one means it almost certainly is, in a state of up to 65,536 ids; in a larger
 one it is only a hint, because an id outside the sample changes nothing either.
 The test takes direct ClickHouse access: no API returns raw state or runs
 arbitrary SQL, so this is defence in depth, not an exposed surface.
+
+`dashboard_numeric_rollup_30m` has no per-person key either, and erasure leaves
+it alone. It keeps nothing derived from `distinct_id`, but its values are exact.
+`value_min` and `value_max` keep the extremes an erased person's events set, and
+a bucket holding one event keeps that event's value as its sum, minimum and
+maximum, under the property's name. Unlike the event rollups' states, these
+values reach the API: a SUM, AVG, MIN or MAX tile can show an erased person's
+value. A rebuild of the rollup drops them only if it starts after the request
+completes. One that starts earlier can copy them from events the erasure has
+yet to delete, and keeps them until the next rebuild
+([`numeric-rollup.md`](numeric-rollup.md), section 7).
 
 `distinct_id_activity_states` is filled by a view on inserts into `events`, so a
 delete from `events` doesn't reach it. Erasure deletes from it as a table of its
@@ -658,7 +669,8 @@ for all of them, not this one.
 
 1. **No hiding at request time.** Recommended.
    - The API reference promises only that a person leaves reads when their
-     erasure finishes. Here that is up to one pass later than today, plus the
+     erasure finishes, bar the exact values the numeric rollup keeps (What
+     erasure leaves). Here that is up to one pass later than today, plus the
      deletes.
    - Hiding would need a ClickHouse profile tombstone written by the API
      server, which writes no ClickHouse today. The tombstone would also have to

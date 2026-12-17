@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"net/url"
 	"os"
 	"slices"
 	"strings"
@@ -22,10 +23,29 @@ import (
 
 func TestMain(m *testing.M) { testutil.Main(m) }
 
-// TestIntegration_Migration019 runs migration 019 through goose, as `pug
-// migrate` does, over a database the harness migrated. It keeps a rollup that is
-// already built, and starts over one a build left unfinished.
+// TestIntegration_Migration019 runs migration 019, which builds the event
+// rollup, as testBuildMigration describes.
 func TestIntegration_Migration019(t *testing.T) {
+	testBuildMigration(t, rollup30m.Events, 19,
+		"(project_id, bucket, kind, dim_name, dim_value, cookieless, bot, cnt, uniq_state)"+
+			" SELECT 'proj_marker', toDateTime('2026-12-01 00:00:00', 'UTC'), 'page_view', '$__total__', '', 0, 0, 1, uniqState('m')")
+}
+
+// TestIntegration_MigrationNumericBuild runs migration 022, which builds the
+// numeric rollup, as testBuildMigration describes.
+func TestIntegration_MigrationNumericBuild(t *testing.T) {
+	testBuildMigration(t, rollup30m.Numeric, 22,
+		"(project_id, bucket, kind, property, bot, cnt, value_sum, value_min, value_max)"+
+			" SELECT 'proj_marker', toDateTime('2026-12-01 00:00:00', 'UTC'), 'page_view', '"+rollup30m.EventRowProperty+"', 0, 1, 0, 0, 0")
+}
+
+// testBuildMigration runs version, the migration that builds r, through goose,
+// as `pug migrate` does, over a database the harness migrated. It keeps a rollup
+// that is already built, and starts over one a build left unfinished, and the
+// migration before it, which creates r's table, drops what a failed build left.
+// marker is the column list and SELECT of an INSERT of one row into r's table.
+func testBuildMigration(t *testing.T, r *rollup30m.Rollup, version int64, marker string) {
+	t.Helper()
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
 	}
@@ -44,7 +64,7 @@ func TestIntegration_Migration019(t *testing.T) {
 
 	built := func(want bool) {
 		t.Helper()
-		got, err := rollup30m.Built(ctx, db)
+		got, err := r.Built(ctx, db)
 		if err != nil {
 			t.Fatalf("Built: %v", err)
 		}
@@ -62,11 +82,11 @@ func TestIntegration_Migration019(t *testing.T) {
 	}
 	down := func() {
 		t.Helper()
-		if _, err := provider.DownTo(ctx, 18); err != nil {
-			t.Fatalf("DownTo(18): %v", err)
+		if _, err := provider.DownTo(ctx, version-1); err != nil {
+			t.Fatalf("DownTo(%d): %v", version-1, err)
 		}
 		built(false)
-		if n := count("SELECT count() FROM " + rollup30m.Table); n != 0 {
+		if n := count("SELECT count() FROM " + r.Table()); n != 0 {
 			t.Fatalf("down left %d rows in the rollup", n)
 		}
 	}
@@ -76,62 +96,142 @@ func TestIntegration_Migration019(t *testing.T) {
 		if err != nil {
 			t.Fatalf("UpByOne: %v", err)
 		}
-		if v := res.Source.Version; v != 19 {
-			t.Fatalf("UpByOne applied %d, want 19", v)
+		if v := res.Source.Version; v != version {
+			t.Fatalf("UpByOne applied %d, want %d", v, version)
 		}
 		built(true)
 	}
-	const marker = "INSERT INTO " + rollup30m.Table +
-		" (project_id, bucket, kind, dim_name, dim_value, cookieless, bot, cnt, uniq_state)" +
-		" SELECT 'proj_marker', toDateTime('2026-12-01 00:00:00', 'UTC'), 'page_view', '$__total__', '', 0, 0, 1, uniqState('m')"
-	const markers = "SELECT count() FROM " + rollup30m.Table + " WHERE project_id = 'proj_marker'"
+	insertMarker := "INSERT INTO " + r.Table() + " " + marker
+	// cutOffBuild writes an event, so a build has history to backfill, and cuts a
+	// build off in its wait, which leaves its view behind for the next build.
+	cutOffBuild := func(t *testing.T) {
+		t.Helper()
+		if _, err := db.ExecContext(ctx, insertEvent); err != nil {
+			t.Fatalf("insert event: %v", err)
+		}
+		cutOff := errors.New("cut off")
+		if err := r.Build(ctx, db, rollup30m.Options{
+			Wait: func(context.Context, time.Time) error { return cutOff },
+		}); !errors.Is(err, cutOff) {
+			t.Fatalf("Build = %v, want the wait's error", err)
+		}
+	}
+	markers := "SELECT count() FROM " + r.Table() + " WHERE project_id = 'proj_marker'"
 
 	built(true)
 
 	t.Run("keeps a built rollup", func(t *testing.T) {
 		down()
 		// Built ahead of the upgrade, as `pug clickhouse rebuild-rollup` does.
-		if err := rollup30m.Build(ctx, db, rollup30m.Options{}); err != nil {
+		if err := r.Build(ctx, db, rollup30m.Options{}); err != nil {
 			t.Fatalf("Build: %v", err)
 		}
-		if _, err := db.ExecContext(ctx, marker); err != nil {
+		if _, err := db.ExecContext(ctx, insertMarker); err != nil {
 			t.Fatalf("insert marker: %v", err)
 		}
 		up()
 		if n := count(markers); n != 1 {
-			t.Errorf("019 rebuilt a built rollup: %d marker rows, want 1", n)
+			t.Errorf("%d rebuilt a built rollup: %d marker rows, want 1", version, n)
 		}
 	})
 
 	t.Run("starts over an unfinished build", func(t *testing.T) {
 		down()
-		if _, err := db.ExecContext(ctx,
-			"INSERT INTO events (event_id, project_id, distinct_id, kind, session_id, occur_time) VALUES (generateUUIDv4(), 'proj_cut', 'u1', 'page_view', generateUUIDv4(), now64(3))"); err != nil {
-			t.Fatalf("insert event: %v", err)
-		}
-		cutOff := errors.New("cut off")
-		if err := rollup30m.Build(ctx, db, rollup30m.Options{
-			Wait: func(context.Context, time.Time) error { return cutOff },
-		}); !errors.Is(err, cutOff) {
-			t.Fatalf("Build = %v, want the wait's error", err)
-		}
+		cutOffBuild(t)
 		// What a cut-off backfill leaves behind.
-		if _, err := db.ExecContext(ctx, marker); err != nil {
+		if _, err := db.ExecContext(ctx, insertMarker); err != nil {
 			t.Fatalf("insert marker: %v", err)
 		}
-		// With events empty, 019's build takes no wait.
+		// With events empty, the migration's build takes no wait.
 		if _, err := db.ExecContext(ctx, "TRUNCATE TABLE events SYNC"); err != nil {
 			t.Fatalf("truncate events: %v", err)
 		}
 		up()
 		if n := count(markers); n != 0 {
-			t.Errorf("019 kept an unfinished build's rows: %d marker rows, want 0", n)
+			t.Errorf("%d kept an unfinished build's rows: %d marker rows, want 0", version, n)
 		}
-		if n := count("SELECT count() FROM system.tables WHERE database = currentDatabase() AND name LIKE '" + rollup30m.View + "%'"); n != 1 {
-			t.Errorf("%d views after 019, want 1", n)
+		if n := count("SELECT count() FROM system.tables WHERE database = currentDatabase() AND name LIKE '" + r.View() + "%'"); n != 1 {
+			t.Errorf("%d views after %d, want 1", n, version)
+		}
+	})
+
+	// A failed build leaves its view, and goose records nothing, so a down from
+	// there runs the table's migration. Its down must drop that view, which
+	// would otherwise write into a missing table and fail every insert into
+	// events, and every other table and view of the rollup's builds.
+	t.Run("the table's down drops a failed build", func(t *testing.T) {
+		down()
+		cutOffBuild(t)
+		if _, err := provider.DownTo(ctx, version-2); err != nil {
+			t.Fatalf("DownTo(%d): %v", version-2, err)
+		}
+		if n := count("SELECT count() FROM system.tables WHERE database = currentDatabase() AND name LIKE '" + r.Table() + "%'"); n != 0 {
+			t.Errorf("%d of the rollup's tables and views remain after %d's down", n, version-1)
+		}
+		if _, err := db.ExecContext(ctx, insertEvent); err != nil {
+			t.Errorf("insert into events after %d's down: %v", version-1, err)
+		}
+	})
+
+	// A connection that sets max_table_size_to_drop to 1 stands in for a rollup
+	// past ClickHouse's size limit, 50 GB by default: under it, ClickHouse
+	// refuses to drop or empty a table that holds a row. Both downs still clear
+	// a rollup that holds rows: version's, which empties the table, and the
+	// table's, which drops it with what a failed build left.
+	t.Run("the downs clear a rollup past the size limit", func(t *testing.T) {
+		// With events empty, the build takes no wait.
+		if _, err := db.ExecContext(ctx, "TRUNCATE TABLE events SYNC"); err != nil {
+			t.Fatalf("truncate events: %v", err)
+		}
+		if _, err := provider.UpTo(ctx, version); err != nil {
+			t.Fatalf("UpTo(%d): %v", version, err)
+		}
+		built(true)
+		u, err := url.Parse(ch.URL)
+		if err != nil {
+			t.Fatalf("parse %s: %v", ch.URL, err)
+		}
+		q := u.Query()
+		q.Set("max_table_size_to_drop", "1")
+		u.RawQuery = q.Encode()
+		limited, err := sql.Open("clickhouse", u.String())
+		if err != nil {
+			t.Fatalf("open: %v", err)
+		}
+		t.Cleanup(func() { _ = limited.Close() })
+		limitedProvider, err := goose.NewProvider(goose.DialectClickHouse, limited, os.DirFS("."),
+			goose.WithGoMigrations(migrations.Go()...), goose.WithDisableGlobalRegistry(true))
+		if err != nil {
+			t.Fatalf("NewProvider: %v", err)
+		}
+
+		if _, err := db.ExecContext(ctx, insertMarker); err != nil {
+			t.Fatalf("insert marker: %v", err)
+		}
+		if _, err := limitedProvider.DownTo(ctx, version-1); err != nil {
+			t.Fatalf("DownTo(%d) past the size limit: %v", version-1, err)
+		}
+		built(false)
+		if n := count("SELECT count() FROM " + r.Table()); n != 0 {
+			t.Fatalf("%d's down left %d rows in the rollup", version, n)
+		}
+
+		cutOffBuild(t)
+		if _, err := db.ExecContext(ctx, insertMarker); err != nil {
+			t.Fatalf("insert marker: %v", err)
+		}
+		if _, err := limitedProvider.DownTo(ctx, version-2); err != nil {
+			t.Fatalf("DownTo(%d) past the size limit: %v", version-2, err)
+		}
+		if n := count("SELECT count() FROM system.tables WHERE database = currentDatabase() AND name LIKE '" + r.Table() + "%'"); n != 0 {
+			t.Errorf("%d of the rollup's tables and views remain after %d's down", n, version-1)
 		}
 	})
 }
+
+// insertEvent writes one event stamped now.
+const insertEvent = "INSERT INTO events (event_id, project_id, distinct_id, kind, session_id, occur_time)" +
+	" VALUES (generateUUIDv4(), 'proj_cut', 'u1', 'page_view', generateUUIDv4(), now64(3))"
 
 // TestIntegration_Migration020 runs migration 020 through goose over events
 // written before it. Once its MATERIALIZE, which runs in the background, has

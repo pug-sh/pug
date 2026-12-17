@@ -201,14 +201,21 @@ Migration 019 runs the build, so `pug migrate` builds the rollup on every
 install, self-hosted ones included (decision 4). It is a Go migration
 (`schema/clickhouse/migrations/019_event_rollup_30m_build.go`), because the
 cutover comes from ClickHouse's clock when it runs, which a SQL file can't name
-ahead of time. The steps are `rollup30m.Build`
+ahead of time. The steps are `rollup30m.Events.Build`
 (`internal/core/insights/rollup30m`), which `pug clickhouse rebuild-rollup`
 also runs on demand:
 
-1. Unless given `--truncate`, it refuses a table that holds rows or has either
-   MV (`ErrInUse`), because a server reading the table would serve partial
-   numbers while it runs. It then drops both MVs and truncates the table, so a
-   failed build is redone by running it again.
+1. It takes the rollup's lock, `dashboard_event_rollup_30m_build_lock`, and
+   refuses while another build or rebuild holds it ([numeric-rollup.md](numeric-rollup.md),
+   section 3). Before that it refuses a `CLICKHOUSE_URL` over HTTP, or one whose
+   protocol it can't tell (`ErrNotNative`): over HTTP a restart of ClickHouse
+   doesn't stop a run that outlived its lock (same section). Unless given
+   `--truncate`, it refuses a table that holds rows or has either MV
+   (`ErrInUse`), because a server reading the table would serve partial numbers
+   while it runs. It then drops both MVs and truncates the table, past
+   ClickHouse's limit on the size of a table it empties
+   ([numeric-rollup.md](numeric-rollup.md), section 3), so a failed build is
+   redone by running it again.
 2. If `events` is empty, there is nothing to backfill. It creates the MV with no
    cutover. The MV misses only an insert that picked its views before it
    existed, and `system.processes` lists such an insert until it has committed:
@@ -235,22 +242,66 @@ also runs on demand:
 4. For each UTC month of `occur_time`, oldest first, it inserts the month's rows
    with `insert_time < cutover`, through the same SELECT as the MV. One INSERT
    per month keeps each statement small. Each runs with `max_memory_usage`,
-   4 GiB unless `--max-memory-usage` says otherwise. The month bounds compare as
-   `DateTime64`: ClickHouse prunes parts by a whole-second `toDateTime` bound on
-   `occur_time` as if it were a second earlier, which would drop a part whose
-   rows all sit in a month's last second.
+   4 GiB unless `--max-memory-usage` says otherwise, spills its GROUP BY to disk
+   at half that, and writes its parts without the merge on insert, which would
+   copy each block, while every read sums across parts anyway, so a month whose
+   keys outgrow the cap still finishes, only slower. A month that needs more even so fails the
+   build, and its error names the flag: `pug migrate` can't raise the cap, so
+   past such a failure run `pug clickhouse rebuild-rollup --truncate
+   --max-memory-usage <bytes>` (with `--rollup numeric` for migration 022's
+   rollup), and `pug migrate` then keeps the built rollup. Each month also runs
+   under a deadline of its own, an hour unless `--max-execution-time` says
+   otherwise, and one past it fails the same way, naming that flag. Without it,
+   clickhouse-go bounds a statement only by its connection's read timeout, 300
+   seconds by default, which it sets once as the statement starts and never
+   renews, so a longer month would fail every build. clickhouse-go sends the
+   deadline on as `max_execution_time`, a few seconds later, so ClickHouse stops
+   the INSERT too. Where the ClickHouse user's profile caps
+   `max_execution_time` under that, the deadline fits under the cap, where it
+   sets a minimum over it, the deadline rises to the minimum, and where the
+   user can't change it, the deadline is about 4 seconds under the profile's
+   value, which it then sends, or, at 0, a fraction of a second or under 7
+   seconds, a month runs with no deadline of its own, and `read_timeout` in
+   `CLICKHOUSE_URL` bounds it, and where it refuses the value a month would
+   send, the build is refused before it changes anything
+   ([numeric-rollup.md](numeric-rollup.md), section
+   3). Each month sets every overflow mode to `throw`, as every read the build
+   acts on does, so one stopped at a limit fails rather than inserting part of
+   its rows. It reads `events` with the deletes still running on them applied
+   (`apply_mutations_on_fly = 1`), so a row that purge, retention or erasure
+   queued a delete of never reaches the table, and leaves the query condition
+   cache alone, which such a read would fill with granules it read as empty. A
+   profile whose limits refuse a value the build sends, as one that fixes an
+   overflow mode to another than `throw` or `max_table_size_to_drop` at a
+   limit, or sets a maximum on `max_memory_usage` under the memory cap, is
+   refused before the build changes anything
+   ([numeric-rollup.md](numeric-rollup.md), section 3). A caller's
+   deadline reaches no statement, but still stops the build. The month bounds
+   compare as `DateTime64`: ClickHouse prunes parts by a whole-second
+   `toDateTime` bound on `occur_time` as if it were a second earlier, which
+   would drop a part whose rows all sit in a month's last second.
 5. It renames the MV to `dashboard_event_rollup_30m_mv`. Only that name marks a
-   finished build: the server's startup check (`Rollup30mBuilt`) and migration
-   019 (`rollup30m.Built`) look for it alone, so a build cut off part way is
-   never taken for a finished one.
+   finished build: the server's startup check (`RollupBuilt`) and migration
+   019 (`rollup30m.Events.Built`) look for it alone, so a build cut off part way is
+   never taken for a finished one. Its MV, still under the temporary name, keeps
+   writing into the table until a rerun with `--truncate`, or migration 019's,
+   drops it. A build that loses ClickHouse's answer to the rename says that it
+   may have finished: if the MV has that name, it did, and a rerun with
+   `--truncate` would only empty it again.
 
 Migration 019 skips a rollup that is already built, such as one built before
 the deploy, and otherwise builds as `--truncate` does, clearing what an
-unfinished build left. Its down drops both MVs and empties the table.
+unfinished build left, unless a run killed outright left the lock, which it
+refuses until the lock is dropped. Its down takes the same lock, then drops both
+MVs and empties the table.
 
 On a database with events, a build takes the cutover's 30 seconds and the 2
 minutes after it, then a read of every event. Run it when the server is least
 busy, and ahead of the deploy where migrations run under a deadline (section 8).
+
+The numeric property rollup, `dashboard_numeric_rollup_30m`, is built the same
+way by migration 022, and rebuilt by swapping a copy in: see
+[numeric-rollup.md](numeric-rollup.md).
 
 ## 5. Query side
 
@@ -265,7 +316,7 @@ All in `internal/core/insights`:
     read a rollup can serve, and the daily table serves none of them.
   - **On, but not built:** before migration 019 has run, while a build runs,
     or after one was cut off, the table is empty or partial. A server checks at
-    start that the finished MV exists (`Rollup30mBuilt`). Without it, the server
+    start that the finished MV exists (`RollupBuilt`). Without it, the server
     logs a warning and routes as with the setting off, until a restart after the
     build. The check runs only at start, so a server already running reads
     whatever a rebuild with `--truncate` leaves (section 8).
@@ -282,11 +333,16 @@ All in `internal/core/insights`:
     the request's flight time. A `to` at or after `now` minus 2 minutes
     (`rollup30mLiveSlack`) counts as live. The rollup then also counts what lies
     between `to` and the next boundary: the flight time's events, and any dated
-    ahead of the clock by device clock skew. Raw stops at `to`.
+    ahead of the clock by device clock skew. Raw stops at `to`. A `to` one
+    millisecond before a whole minute is never live (`closedEnd`): the app ends
+    a closed preset or a custom range there, and a closed window must read
+    alike at any `now`. A live `to` lands there once in 60,000 requests, and
+    its last bucket is then read from events, which is still exact.
   - A closed preset (Yesterday, Last week) ends at 23:59:59.999 local. With the
-    setting on, `ExecuteQuery` moves a `to` one millisecond before a boundary
-    onto it (`normalizeInclusiveEnd`) before routing, so raw and rollup read the
-    same window, the last millisecond included.
+    setting on and this rollup's MV built, `ExecuteQuery` moves a `to` one
+    millisecond before a boundary onto it (`normalizeInclusiveEnd`) before
+    routing, so raw and rollup read the same window, the last millisecond
+    included.
   - The app floors `from` to the bucket boundary in the reporting zone
     (`alignRangeStart`) before it sends a query, so its windows start on the
     grid: Last 24 hours at HOUR granularity starts at the top of a local hour.
@@ -355,7 +411,7 @@ All in `internal/core/insights`:
   dropped.
 - **Erasure.** Nothing. As with the daily table, the key has no person:
   `uniq_state` holds hashed distinct ids inside an aggregate state, and there is
-  no row to delete for one person. `profiles/erasure.go`'s note names the new
+  no row to delete for one person. [`erasure.md`](erasure.md) names the new
   table.
 
 ## 7. Tests
@@ -413,7 +469,7 @@ All in `internal/core/insights`:
   migrations through a goose provider, upgrades a database that goose's global
   API migrated through 017: it applies 018 and 019 once each, leaves the earlier
   version rows alone, and applies nothing on a second run.
-- **Startup check.** `Rollup30mBuilt` is true on a migrated database and false
+- **Startup check.** `RollupBuilt` is true on a migrated database and false
   while a build runs. A server with the setting on and no MV warns and routes as
   with the setting off.
 - **Pins.** The 30-minute MV's dimension list equals the daily MV's. The purge,
@@ -453,9 +509,18 @@ dropping the MV and emptying the table, and a server checks for the MV only at
 start. So:
 1. turn `PUG_ROLLUP_30M_ENABLED` off on every server, or they serve partial
    numbers until the rebuild ends;
-2. run the rebuild while nothing else builds the rollup: no second rebuild, and
-   no `pug migrate` that has yet to apply 019;
+2. run the rebuild, while no `pug migrate` runs; the rollup's lock refuses it
+   while another build or rebuild runs, a migration's included, and the down of
+   019 takes the lock too;
 3. turn the setting back on.
+
+The down step of migration 019, or of 022 for the numeric rollup, drops the MV
+and empties the table as well: before it, turn `PUG_ROLLUP_30M_ENABLED` off on
+every server, or restart every server once it ran, since a server keeps the
+routing it chose at start. Either down step also refuses, before it changes
+anything, a ClickHouse user whose profile doesn't allow `max_table_size_to_drop`
+at 0, however small the table ([numeric-rollup.md](numeric-rollup.md), section
+3): check the user the migration runs as beforehand.
 
 A self-hosted server builds the rollup at its next `pug migrate` and keeps its
 current routing until its operator turns the setting on. Turning the setting on

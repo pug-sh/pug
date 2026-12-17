@@ -27,6 +27,10 @@ type table struct {
 	// each part keeps its own partial row per key and a delete reads rows one at a
 	// time. A key goes once the max of its state over all its rows is before the cut.
 	key, state string
+	// A 30-minute rollup, which a database lacks until it runs the migration
+	// that creates it, and after a rollback past that migration: a pass reads
+	// one that doesn't exist as holding nothing.
+	optional bool
 }
 
 var tables = []table{
@@ -36,9 +40,17 @@ var tables = []table{
 	// day is the server's local date, so a UTC date would cut hours past the cut
 	// on a server behind UTC.
 	{name: "dashboard_event_rollup_daily", before: "day < toDate(?, timezone())"},
-	// bucket is a UTC instant, and the cut, the first of a UTC month, is a bucket
-	// boundary, so no bucket straddles it.
-	{name: "dashboard_event_rollup_30m", before: "bucket < toDateTime(?, 'UTC')"},
+	// A 30-minute rollup's bucket is a UTC instant, and the cut, the first of a
+	// UTC month, is a bucket boundary, so no bucket straddles it. A rebuild of
+	// one (rollup30m) reads what retention and purge deleted from its live table
+	// during the rebuild off the table's floors, each project's lowest bucket,
+	// and deletes none of the rows events still holds, so a cut made while this
+	// pass skipped a busy events stays out of the rollup only once a later pass
+	// cuts events. It relies on this cut falling on a UTC month start: a cut
+	// anywhere else, or a new way of deleting from these tables, needs
+	// rollup30m/floor.go revisited.
+	{name: "dashboard_event_rollup_30m", before: "bucket < toDateTime(?, 'UTC')", optional: true},
+	{name: "dashboard_numeric_rollup_30m", before: "bucket < toDateTime(?, 'UTC')", optional: true},
 	{name: "property_keys_event_monthly", before: "month < toYYYYMM(?, 'UTC')"},
 	// The key leaves out bot, since it splits one person over several rows.
 	{name: "distinct_id_activity_states", key: "distinct_id", state: "last_seen_state"},
@@ -94,11 +106,17 @@ func (s *Service) deleteBefore(ctx context.Context, cuts map[string]time.Time) e
 	if err != nil {
 		return err
 	}
+	exists, err := s.existing(ctx)
+	if err != nil {
+		return err
+	}
 
 	var errs []error
 	for _, t := range tables {
 		reason, busy := unfinished[t.name]
 		switch {
+		case t.optional && !exists[t.name]:
+			slog.InfoContext(ctx, "retention skips a table that doesn't exist", slog.String("table", t.name))
 		case reason != "":
 			// ClickHouse retries it forever, so a warning would hide a table never cut.
 			err := fmt.Errorf("%w on %s: %s", ErrDeleteFailing, t.name, reason)
@@ -212,6 +230,43 @@ func (s *Service) queueDelete(ctx context.Context, t table, ids []string, cut ti
 }
 
 // unfinished maps each table with a mutation not done to why one is failing, or "".
+// existing reports which of the tables exist.
+func (s *Service) existing(ctx context.Context) (map[string]bool, error) {
+	names := make([]string, len(tables))
+	for i, t := range tables {
+		names[i] = t.name
+	}
+	query, args, err := chq.NewQuery().
+		Select("name").
+		From("system.tables").
+		Where(chq.RawCond("database = currentDatabase()"), chq.In("name", names)).
+		Build()
+	if err != nil {
+		return nil, failed(ctx, "build the tables query", err)
+	}
+	rows, err := s.ch.Query(ctx, query, args...)
+	if err != nil {
+		return nil, failed(ctx, "read which tables exist", err)
+	}
+	defer func() {
+		if err := rows.Close(); err != nil {
+			slog.WarnContext(ctx, "failed to close the tables read", slogx.Error(err))
+		}
+	}()
+	out := map[string]bool{}
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, failed(ctx, "scan which tables exist", err)
+		}
+		out[name] = true
+	}
+	if err := rows.Err(); err != nil {
+		return nil, failed(ctx, "read which tables exist", err)
+	}
+	return out, nil
+}
+
 func (s *Service) unfinished(ctx context.Context) (map[string]string, error) {
 	query, args, err := chq.NewQuery().
 		Select("table", "anyIf(latest_fail_reason, latest_fail_reason != '')").

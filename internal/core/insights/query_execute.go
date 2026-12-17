@@ -50,9 +50,7 @@ func ExecuteQuery(
 		return nil, &InvalidQueryError{Message: err.Error(), err: err}
 	}
 
-	if executor.rollup == use30mRollup {
-		req = normalizeInclusiveEnd(req)
-	}
+	req = executor.rollup.queryWindow(req)
 
 	resp := &insightsv1.QueryResponse{}
 
@@ -260,8 +258,9 @@ func ExecuteQuery(
 
 // buildQueryError classifies a trends/segmentation build failure. usedRollup
 // (reported by the execution dispatcher, so eligibility is evaluated once) means
-// the failing builder was buildTrendsFromRollup / buildSegmentationFromRollup,
-// whose preconditions the dispatcher already guaranteed, so any error is an
+// the failing builder was an event or numeric rollup's, such as
+// buildTrendsFromRollupSource or buildTrendsFromNumericRollup, whose
+// preconditions the dispatcher already guaranteed, so any error is an
 // internal bug: logged + recorded at source here and returned as a generic
 // failure. Otherwise it is a client BuildTrendsQuery / BuildSegmentationQuery
 // validation error, which surfaces as InvalidQueryError (WarnContext, not

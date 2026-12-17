@@ -67,9 +67,22 @@ Every table leads its sort key with `project_id`.
 | `distinct_id_activity_states` | per-person activity, anonymous people included | delete |
 | `dashboard_event_rollup_daily` | daily rollup | delete |
 | `dashboard_event_rollup_30m` | 30-minute UTC rollup | delete |
+| `dashboard_numeric_rollup_30m` | 30-minute UTC rollup of numeric properties | delete |
 | `event_names` | event names seen | delete |
 | `property_keys_event_monthly` | property keys seen, per month | delete |
 | `property_keys_profile_current` | profile property keys | none. It rebuilds itself from `profiles` every 5 minutes. The job only checks it is empty. |
+| `dashboard_event_rollup_30m_next`, `dashboard_numeric_rollup_30m_next` | a rollup's copy, which exists only while `pug clickhouse rebuild-rollup` runs, or after one was killed | none. A rebuild swaps its copy in, where the delete on the rollup covers its rows. The job waits while a copy holds the project's rows, and reads a missing one as empty. |
+
+The job reads a missing 30-minute rollup as empty too, as a database lacks one
+until it runs the migration that creates it, and after a rollback past that
+migration. A table that appears or goes while the job reads the tables holds
+the deletion open for a pass that reads it again.
+
+A table added here isn't in the previous release's job, which can finish a
+deletion with the project's rows still in that table, during the deploy or
+after a rollback. The new release's watch counts the table, and reopens such a
+deletion if it finished in the last 30 days. An older one needs `pug projects
+delete`, which reopens it.
 
 ### Redis
 
@@ -388,7 +401,13 @@ step failed. It records an error when:
    retries it on its own.
 2. a new round starts, because rows came back.
 3. a deletion is still not `done` a day after its last round started. The
-   error names the tables it is waiting on.
+   error names the tables it is waiting on. A rollup's copy, `<t>_next`, is
+   most likely one that a rebuild killed outright left. Drop it only once no
+   rebuild is running: a running one holds the rollup's lock,
+   `<t>_build_lock`, and fails if its copy is dropped. Drop the copy's view,
+   `<t>_next_mv`, first, since while the view is left without its copy every
+   insert into `events` fails ([numeric-rollup.md](numeric-rollup.md),
+   section 9).
 
 These all come from the pass, so none fires when the pass never runs. The server
 covers that case. At startup it logs an error while any deletion is still open a

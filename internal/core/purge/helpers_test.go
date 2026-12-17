@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/rs/xid"
 
+	"github.com/pug-sh/pug/internal/core/insights/rollup30m"
 	"github.com/pug-sh/pug/internal/testutil"
 )
 
@@ -68,6 +69,21 @@ func projectTables(t *testing.T, ch *testutil.TestClickHouse) []string {
 		t.Fatalf("list project tables: %v", err)
 	}
 	return out
+}
+
+// failedReads counts the statements naming table that failed on a missing
+// table, each an error in ClickHouse's log.
+func failedReads(t *testing.T, ch *testutil.TestClickHouse, table string) uint64 {
+	t.Helper()
+	if err := ch.Conn.Exec(t.Context(), "SYSTEM FLUSH LOGS"); err != nil {
+		t.Fatalf("flush logs: %v", err)
+	}
+	var n uint64
+	if err := ch.Conn.QueryRow(t.Context(), "SELECT count() FROM system.query_log WHERE current_database = currentDatabase()"+
+		" AND exception_code = 60 AND position(query, ?) > 0", table).Scan(&n); err != nil {
+		t.Fatalf("read the query log: %v", err)
+	}
+	return n
 }
 
 func rowCount(t *testing.T, ch *testutil.TestClickHouse, table, projectID string) uint64 {
@@ -155,5 +171,27 @@ func stopProfileKeys(t *testing.T, ch *testutil.TestClickHouse) {
 	t.Helper()
 	if err := ch.Conn.Exec(t.Context(), "SYSTEM STOP VIEW property_keys_profile_current_mv"); err != nil {
 		t.Fatalf("stop view: %v", err)
+	}
+}
+
+// strandCopy leaves the numeric rollup's copy as a rebuild killed outright
+// leaves it: a table like the rollup's, holding a row of the project's at.
+func strandCopy(t *testing.T, ch *testutil.TestClickHouse, projectID string, at time.Time) {
+	t.Helper()
+	copyTable := rollup30m.Numeric.CopyTable()
+	if err := ch.Conn.Exec(t.Context(), "CREATE TABLE IF NOT EXISTS "+copyTable+" AS "+rollup30m.Numeric.Table()); err != nil {
+		t.Fatalf("create %s: %v", copyTable, err)
+	}
+	if err := ch.Conn.Exec(t.Context(), "INSERT INTO "+copyTable+" (project_id, bucket, kind, property, cnt) VALUES (?, ?, 'purchase', 'amount', 1)",
+		projectID, at.Truncate(30*time.Minute)); err != nil {
+		t.Fatalf("write into %s: %v", copyTable, err)
+	}
+}
+
+// dropCopy drops the numeric rollup's copy, as an operator does.
+func dropCopy(t *testing.T, ch *testutil.TestClickHouse) {
+	t.Helper()
+	if err := ch.Conn.Exec(t.Context(), "DROP TABLE IF EXISTS "+rollup30m.Numeric.CopyTable()); err != nil {
+		t.Fatalf("drop the copy: %v", err)
 	}
 }

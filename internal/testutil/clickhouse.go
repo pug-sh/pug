@@ -35,13 +35,35 @@ const chAdminDB = "default"
 
 // chTestProfile turns off async inserts, on by default since ClickHouse 26: each
 // insert would otherwise wait at least 50ms for a flush, and most tests insert one
-// row at a time.
-const chTestProfile = `<clickhouse><profiles><default><async_insert>0</async_insert></default></profiles></clickhouse>`
+// row at a time. It also adds BoundedUser.
+const chTestProfile = `<clickhouse><profiles>` +
+	`<default><async_insert>0</async_insert></default>` +
+	`<bounded><apply_mutations_on_fly>1</apply_mutations_on_fly><group_by_overflow_mode>any</group_by_overflow_mode><constraints>` +
+	`<apply_mutations_on_fly><min>1</min></apply_mutations_on_fly>` +
+	`<max_execution_time><disallowed>3604</disallowed></max_execution_time>` +
+	`<max_memory_usage><min>1000</min><max>3G</max></max_memory_usage>` +
+	`<read_overflow_mode><max>break</max></read_overflow_mode>` +
+	`<group_by_overflow_mode><disallowed>throw</disallowed></group_by_overflow_mode>` +
+	`<use_query_condition_cache><readonly/></use_query_condition_cache>` +
+	`</constraints></bounded></profiles>` +
+	`<users><` + BoundedUser + `><password>` + chPassword + `</password><profile>bounded</profile>` +
+	`<networks><ip>::/0</ip></networks><quota>default</quota></` + BoundedUser + `></users></clickhouse>`
+
+// BoundedUser is a user of the test server, with the default user's password,
+// whose profile limits settings a 30-minute rollup's run sends (rollup30m): a
+// minimum, a maximum, both, a value refused and a value fixed, and refuses the
+// max_execution_time a month sends under the default hour.
+const BoundedUser = "bounded"
+
+// chPassword is the password of the test server's users.
+const chPassword = "test"
 
 // TestClickHouse holds the connection to one test's private database.
 type TestClickHouse struct {
 	Conn *chdep.Conn
 	URL  string
+	// HTTPURL reaches the same database over ClickHouse's HTTP interface.
+	HTTPURL string
 }
 
 // sharedClickHouse is this package's handle on the run's ClickHouse container.
@@ -52,6 +74,7 @@ type TestClickHouse struct {
 type sharedClickHouse struct {
 	admin    *sql.DB
 	connFor  func(db string) string
+	httpFor  func(db string) string
 	template string
 	schema   []string
 }
@@ -83,7 +106,8 @@ func SetupClickHouse(t *testing.T) *TestClickHouse {
 
 // SetupClickHouseIST is SetupClickHouse on a server running in NonUTCServerTimeZone,
 // for tests of what a zone-less date expression does on a server not in UTC. It starts a
-// second container, so use it only where the server's zone is what is tested.
+// second container, so use it only where the server's zone, or a second server, is what
+// is tested.
 func SetupClickHouseIST(t *testing.T) *TestClickHouse {
 	t.Helper()
 	return setupClickHouse(t, chContainerIST)
@@ -139,7 +163,7 @@ func setupClickHouse(t *testing.T, container *lazyContainer[sharedClickHouse]) *
 		t.Fatalf("testutil: create clickhouse connection: %v", err)
 	}
 
-	return &TestClickHouse{Conn: conn, URL: dsn}
+	return &TestClickHouse{Conn: conn, URL: dsn, HTTPURL: sc.httpFor(name)}
 }
 
 // startClickHouse starts the run's container named for kind. A non-empty serverTZ sets
@@ -155,7 +179,7 @@ func startClickHouse(kind, serverTZ string) (_ *sharedClickHouse, err error) {
 		// database, which costs seconds per container.
 		tcclickhouse.WithDatabase(""),
 		tcclickhouse.WithUsername("default"),
-		tcclickhouse.WithPassword("test"),
+		tcclickhouse.WithPassword(chPassword),
 		testcontainers.WithFiles(testcontainers.ContainerFile{
 			Reader:            strings.NewReader(chTestProfile),
 			ContainerFilePath: "/etc/clickhouse-server/users.d/pug-test.xml",
@@ -199,6 +223,17 @@ func startClickHouse(kind, serverTZ string) (_ *sharedClickHouse, err error) {
 		u.Path = "/" + db
 		return u.String()
 	}
+	httpHost, err := ctr.PortEndpoint(ctx, "8123/tcp", "")
+	if err != nil {
+		return nil, fmt.Errorf("http endpoint: %w", err)
+	}
+	httpFor := func(db string) string {
+		u := *base
+		u.Scheme = "http"
+		u.Host = httpHost
+		u.Path = "/" + db
+		return u.String()
+	}
 
 	admin, err := sql.Open("clickhouse", connFor(chAdminDB))
 	if err != nil {
@@ -229,7 +264,7 @@ func startClickHouse(kind, serverTZ string) (_ *sharedClickHouse, err error) {
 		return nil
 	})
 
-	return &sharedClickHouse{admin: admin, connFor: connFor, template: template, schema: schema}, nil
+	return &sharedClickHouse{admin: admin, connFor: connFor, httpFor: httpFor, template: template, schema: schema}, nil
 }
 
 // buildTemplate migrates the template database and returns its schema in replay

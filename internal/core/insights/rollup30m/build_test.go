@@ -4,6 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
+	"maps"
+	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -68,15 +72,29 @@ func insert(ctx context.Context, t *testing.T, conn driver.Conn, project, distin
 	testutil.InsertEvent(ctx, t, conn, uuid.NewString(), project, distinctID, "page_view", uuid.NewString(), auto, nil, occur)
 }
 
-// totals reads the $__total__ count per bucket, and the distinct users over
-// every bucket.
-func totals(ctx context.Context, t *testing.T, conn driver.Conn, project string) (map[time.Time]uint64, uint64) {
+// forEachRollup runs test once per rollup, as a subtest named after its table.
+func forEachRollup(t *testing.T, test func(t *testing.T, r *rollup30m.Rollup)) {
+	t.Helper()
+	for _, r := range []*rollup30m.Rollup{rollup30m.Events, rollup30m.Numeric} {
+		t.Run(r.Table(), func(t *testing.T) { test(t, r) })
+	}
+}
+
+// countRows selects each rollup's rows that count every event: the event
+// rollup's $__total__ dimension, and the numeric rollup's event rows.
+var countRows = map[*rollup30m.Rollup]string{
+	rollup30m.Events:  "dim_name = '$__total__'",
+	rollup30m.Numeric: "property = '" + rollup30m.EventRowProperty + "'",
+}
+
+// checkCounts fails unless r's count rows hold exactly want per bucket for
+// project.
+func checkCounts(ctx context.Context, t *testing.T, conn driver.Conn, r *rollup30m.Rollup, project string, want map[time.Time]uint64) {
 	t.Helper()
 	rows, err := conn.Query(ctx,
-		`SELECT bucket, sum(cnt) FROM dashboard_event_rollup_30m
-		 WHERE project_id = ? AND dim_name = '$__total__' GROUP BY bucket`, project)
+		"SELECT bucket, sum(cnt) FROM "+r.Table()+" WHERE project_id = ? AND "+countRows[r]+" GROUP BY bucket", project)
 	if err != nil {
-		t.Fatalf("read rollup: %v", err)
+		t.Fatalf("read %s: %v", r.Table(), err)
 	}
 	defer func() { _ = rows.Close() }()
 	got := map[time.Time]uint64{}
@@ -84,59 +102,69 @@ func totals(ctx context.Context, t *testing.T, conn driver.Conn, project string)
 		var b time.Time
 		var n uint64
 		if err := rows.Scan(&b, &n); err != nil {
-			t.Fatalf("scan rollup: %v", err)
+			t.Fatalf("scan %s: %v", r.Table(), err)
 		}
 		got[b.UTC()] = n
 	}
 	if err := rows.Err(); err != nil {
-		t.Fatalf("rollup rows: %v", err)
+		t.Fatalf("%s rows: %v", r.Table(), err)
 	}
-	var users uint64
-	if err := conn.QueryRow(ctx,
-		`SELECT uniqMerge(uniq_state) FROM dashboard_event_rollup_30m
-		 WHERE project_id = ? AND dim_name = '$__total__'`, project).Scan(&users); err != nil {
-		t.Fatalf("read users: %v", err)
-	}
-	return got, users
-}
-
-// checkTotals fails unless the rollup holds exactly want per bucket and users
-// distinct users for project.
-func checkTotals(ctx context.Context, t *testing.T, conn driver.Conn, project string, want map[time.Time]uint64, users uint64) {
-	t.Helper()
-	got, gotUsers := totals(ctx, t, conn, project)
 	if len(got) != len(want) {
-		t.Errorf("buckets %v, want %v", got, want)
+		t.Errorf("%s buckets %v, want %v", r.Table(), got, want)
 	}
 	for b, n := range want {
 		if got[b] != n {
-			t.Errorf("bucket %s = %d, want %d", b.Format(time.RFC3339), got[b], n)
+			t.Errorf("%s bucket %s = %d, want %d", r.Table(), b.Format(time.RFC3339), got[b], n)
 		}
-	}
-	if gotUsers != users {
-		t.Errorf("users = %d, want %d", gotUsers, users)
 	}
 }
 
-// viewQuery returns the finished view's CREATE statement.
-func viewQuery(ctx context.Context, t *testing.T, db *sql.DB) string {
+// checkUsers fails unless the event rollup counts users distinct users for
+// project over every bucket. The numeric rollup keeps no users, so for it there
+// is nothing to check.
+func checkUsers(ctx context.Context, t *testing.T, conn driver.Conn, r *rollup30m.Rollup, project string, users uint64) {
+	t.Helper()
+	if r != rollup30m.Events {
+		return
+	}
+	var got uint64
+	if err := conn.QueryRow(ctx,
+		`SELECT uniqMerge(uniq_state) FROM dashboard_event_rollup_30m
+		 WHERE project_id = ? AND dim_name = '$__total__'`, project).Scan(&got); err != nil {
+		t.Fatalf("read users: %v", err)
+	}
+	if got != users {
+		t.Errorf("users = %d, want %d", got, users)
+	}
+}
+
+// checkTotals fails unless the event rollup holds exactly want per bucket and
+// users distinct users for project.
+func checkTotals(ctx context.Context, t *testing.T, conn driver.Conn, project string, want map[time.Time]uint64, users uint64) {
+	t.Helper()
+	checkCounts(ctx, t, conn, rollup30m.Events, project, want)
+	checkUsers(ctx, t, conn, rollup30m.Events, project, users)
+}
+
+// viewQuery returns r's finished view's CREATE statement.
+func viewQuery(ctx context.Context, t *testing.T, db *sql.DB, r *rollup30m.Rollup) string {
 	t.Helper()
 	var q string
 	if err := db.QueryRowContext(ctx,
-		"SELECT create_table_query FROM system.tables WHERE database = currentDatabase() AND name = ?", rollup30m.View).Scan(&q); err != nil {
-		t.Fatalf("read %s: %v", rollup30m.View, err)
+		"SELECT create_table_query FROM system.tables WHERE database = currentDatabase() AND name = ?", r.View()).Scan(&q); err != nil {
+		t.Fatalf("read %s: %v", r.View(), err)
 	}
 	return q
 }
 
-func mustBuilt(ctx context.Context, t *testing.T, db *sql.DB, want bool) {
+func mustBuilt(ctx context.Context, t *testing.T, db *sql.DB, r *rollup30m.Rollup, want bool) {
 	t.Helper()
-	built, err := rollup30m.Built(ctx, db)
+	built, err := r.Built(ctx, db)
 	if err != nil {
 		t.Fatalf("Built: %v", err)
 	}
 	if built != want {
-		t.Fatalf("Built = %t, want %t", built, want)
+		t.Fatalf("%s: Built = %t, want %t", r.Table(), built, want)
 	}
 }
 
@@ -149,10 +177,33 @@ func at(t *testing.T, s string) time.Time {
 	return v
 }
 
-// The harness migrates every test database, and migration 019 built the rollup
-// there over an empty events table: a view with no cutover, so every event a
-// test inserts reaches the rollup.
+// The harness migrates every test database, and migrations 019 and 022 built
+// the rollups there over an empty events table: views with no cutover, so every
+// event a test inserts reaches them.
 func TestIntegration_MigrationBuildsRollup(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	forEachRollup(t, func(t *testing.T, r *rollup30m.Rollup) {
+		ch := testutil.SetupClickHouse(t)
+		ctx := context.Background()
+		db := open(t, ch)
+
+		mustBuilt(ctx, t, db, r, true)
+		if q := viewQuery(ctx, t, db, r); strings.Contains(q, "insert_time") {
+			t.Errorf("an empty events table got a view with a cutover:\n%s", q)
+		}
+		insert(ctx, t, ch.Conn, "proj_migrated", "u1", at(t, "2026-12-09T10:40:00Z"), nil)
+		checkCounts(ctx, t, ch.Conn, r, "proj_migrated", map[time.Time]uint64{at(t, "2026-12-09T10:30:00Z"): 1})
+		checkUsers(ctx, t, ch.Conn, r, "proj_migrated", 1)
+	})
+}
+
+// TestIntegration_TableColumnsMatchTheMigration pins each rollup's column list to
+// the table its migration creates, names and types in order. A rebuild compares
+// the live table's columns with the list, so a list that drifted from the
+// migration would refuse every rebuild.
+func TestIntegration_TableColumnsMatchTheMigration(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
 	}
@@ -160,97 +211,127 @@ func TestIntegration_MigrationBuildsRollup(t *testing.T) {
 	ctx := context.Background()
 	db := open(t, ch)
 
-	mustBuilt(ctx, t, db, true)
-	if q := viewQuery(ctx, t, db); strings.Contains(q, "insert_time") {
-		t.Errorf("an empty events table got a view with a cutover:\n%s", q)
+	for _, r := range []*rollup30m.Rollup{rollup30m.Events, rollup30m.Numeric} {
+		if got := tableColumns(ctx, t, db, r.Table()); !slices.Equal(got, r.TableColumns()) {
+			t.Errorf("%s has columns %v, TableColumns is %v", r.Table(), got, r.TableColumns())
+		}
 	}
-	insert(ctx, t, ch.Conn, "proj_migrated", "u1", at(t, "2026-12-09T10:40:00Z"), nil)
-	checkTotals(ctx, t, ch.Conn, "proj_migrated", map[time.Time]uint64{at(t, "2026-12-09T10:30:00Z"): 1}, 1)
+}
+
+// tableColumns reads a table's columns, in order, as system.columns names and
+// types them.
+func tableColumns(ctx context.Context, t *testing.T, db *sql.DB, table string) []rollup30m.Column {
+	t.Helper()
+	rows, err := db.QueryContext(ctx,
+		"SELECT name, type FROM system.columns WHERE database = currentDatabase() AND table = ? ORDER BY position", table)
+	if err != nil {
+		t.Fatalf("read %s's columns: %v", table, err)
+	}
+	defer func() { _ = rows.Close() }()
+	var cols []rollup30m.Column
+	for rows.Next() {
+		var c rollup30m.Column
+		if err := rows.Scan(&c.Name, &c.Type); err != nil {
+			t.Fatalf("scan %s's columns: %v", table, err)
+		}
+		cols = append(cols, c)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("read %s's columns: %v", table, err)
+	}
+	return cols
 }
 
 // TestIntegration_BuildCountsEachEventOnce builds over existing events on a
 // server whose zone isn't UTC. Each event lands in the rollup exactly once,
 // whichever side of the cutover its insert_time falls: rows inserted before the
 // build, a row still in flight at the cutover, and a late event whose occur_time
-// is old but whose insert_time is after the cutover.
+// is old but whose insert_time is after the cutover. A build with Truncate then
+// rebuilds the built rollup in place.
 func TestIntegration_BuildCountsEachEventOnce(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
 	}
-	ch := testutil.SetupClickHouseIST(t)
-	ctx := context.Background()
-	db := open(t, ch)
-	const project = "proj_rebuild"
+	forEachRollup(t, func(t *testing.T, r *rollup30m.Rollup) {
+		ch := testutil.SetupClickHouseIST(t)
+		ctx := context.Background()
+		db := open(t, ch)
+		const project = "proj_rebuild"
 
-	// A database migrated to 018 only: the table, no view.
-	if err := rollup30m.Drop(ctx, db); err != nil {
-		t.Fatalf("Drop: %v", err)
-	}
-	insert(ctx, t, ch.Conn, project, "u1", at(t, "2026-10-03T10:10:00Z"), nil)
-	insert(ctx, t, ch.Conn, project, "u2", at(t, "2026-11-20T23:50:00Z"), map[string]string{"$country": "DE"})
+		// A database migrated up to the rollup's table only: the table, no view.
+		if err := r.Drop(ctx, db); err != nil {
+			t.Fatalf("Drop: %v", err)
+		}
+		insert(ctx, t, ch.Conn, project, "u1", at(t, "2026-10-03T10:10:00Z"), nil)
+		insert(ctx, t, ch.Conn, project, "u2", at(t, "2026-11-20T23:50:00Z"), map[string]string{"$country": "DE"})
 
-	const settle = time.Minute
-	var cutover time.Time
-	err := rollup30m.Build(ctx, db, rollup30m.Options{
-		Settle: settle,
-		Wait: func(_ context.Context, until time.Time) error {
-			// The view exists, but the build hasn't finished.
-			mustBuilt(ctx, t, db, false)
-			cutover = until.Add(-settle)
-			insertAt(ctx, t, ch.Conn, project, "u3", at(t, "2026-11-20T23:55:00Z"), cutover.Add(time.Minute))
-			insertAt(ctx, t, ch.Conn, project, "u4", at(t, "2026-12-01T00:05:00Z"), cutover.Add(-time.Second))
-			return nil
-		},
-	})
-	if err != nil {
-		t.Fatalf("Build: %v", err)
-	}
-	if cutover.IsZero() {
-		t.Fatal("the build never waited for its cutover")
-	}
-	mustBuilt(ctx, t, db, true)
-	if q := viewQuery(ctx, t, db); !strings.Contains(q, "insert_time >=") {
-		t.Errorf("the view has no cutover:\n%s", q)
-	}
-
-	want := map[time.Time]uint64{
-		at(t, "2026-10-03T10:00:00Z"): 1,
-		at(t, "2026-11-20T23:30:00Z"): 2,
-		at(t, "2026-12-01T00:00:00Z"): 1,
-	}
-	check := func(label string) {
-		t.Helper()
-		t.Run(label, func(t *testing.T) {
-			checkTotals(ctx, t, ch.Conn, project, want, 4)
-			var de uint64
-			if err := ch.Conn.QueryRow(ctx,
-				`SELECT sum(cnt) FROM dashboard_event_rollup_30m
-				 WHERE project_id = ? AND dim_name = '$country' AND dim_value = 'DE'`, project).Scan(&de); err != nil {
-				t.Fatalf("read country: %v", err)
-			}
-			if de != 1 {
-				t.Errorf("$country DE = %d, want 1", de)
-			}
+		const settle = time.Minute
+		var cutover time.Time
+		err := r.Build(ctx, db, rollup30m.Options{
+			Settle: settle,
+			Wait: func(_ context.Context, until time.Time) error {
+				// The view exists, but the build hasn't finished.
+				mustBuilt(ctx, t, db, r, false)
+				cutover = until.Add(-settle)
+				insertAt(ctx, t, ch.Conn, project, "u3", at(t, "2026-11-20T23:55:00Z"), cutover.Add(time.Minute))
+				insertAt(ctx, t, ch.Conn, project, "u4", at(t, "2026-12-01T00:05:00Z"), cutover.Add(-time.Second))
+				return nil
+			},
 		})
-	}
-	check("first build")
+		if err != nil {
+			t.Fatalf("Build: %v", err)
+		}
+		if cutover.IsZero() {
+			t.Fatal("the build never waited for its cutover")
+		}
+		mustBuilt(ctx, t, db, r, true)
+		if q := viewQuery(ctx, t, db, r); !strings.Contains(q, "insert_time >=") {
+			t.Errorf("the view has no cutover:\n%s", q)
+		}
 
-	// Another build would empty a table servers may be reading: refused unless asked.
-	if err := rollup30m.Build(ctx, db, rollup30m.Options{}); !errors.Is(err, rollup30m.ErrInUse) {
-		t.Fatalf("build without Truncate: err = %v, want ErrInUse", err)
-	}
-	check("refused build")
+		want := map[time.Time]uint64{
+			at(t, "2026-10-03T10:00:00Z"): 1,
+			at(t, "2026-11-20T23:30:00Z"): 2,
+			at(t, "2026-12-01T00:00:00Z"): 1,
+		}
+		check := func(label string) {
+			t.Helper()
+			t.Run(label, func(t *testing.T) {
+				checkCounts(ctx, t, ch.Conn, r, project, want)
+				checkUsers(ctx, t, ch.Conn, r, project, 4)
+				if r != rollup30m.Events {
+					return
+				}
+				var de uint64
+				if err := ch.Conn.QueryRow(ctx,
+					`SELECT sum(cnt) FROM dashboard_event_rollup_30m
+					 WHERE project_id = ? AND dim_name = '$country' AND dim_value = 'DE'`, project).Scan(&de); err != nil {
+					t.Fatalf("read country: %v", err)
+				}
+				if de != 1 {
+					t.Errorf("$country DE = %d, want 1", de)
+				}
+			})
+		}
+		check("first build")
 
-	// The synthetic insert_times above sit ahead of the clock, so this build's
-	// cutover is placed after them, as it would be on a real server.
-	if err := rollup30m.Build(ctx, db, rollup30m.Options{
-		Truncate: true,
-		Lead:     2 * time.Hour,
-		Wait:     func(context.Context, time.Time) error { return nil },
-	}); err != nil {
-		t.Fatalf("build with Truncate: %v", err)
-	}
-	check("build with Truncate")
+		// Another build would empty a table servers may be reading: refused unless asked.
+		if err := r.Build(ctx, db, rollup30m.Options{}); !errors.Is(err, rollup30m.ErrInUse) {
+			t.Fatalf("build without Truncate: err = %v, want ErrInUse", err)
+		}
+		check("refused build")
+
+		// The synthetic insert_times above sit ahead of the clock, so this build's
+		// cutover is placed after them, as it would be on a real server.
+		if err := r.Build(ctx, db, rollup30m.Options{
+			Truncate: true,
+			Lead:     2 * time.Hour,
+			Wait:     func(context.Context, time.Time) error { return nil },
+		}); err != nil {
+			t.Fatalf("build with Truncate: %v", err)
+		}
+		check("build with Truncate")
+	})
 }
 
 // TestIntegration_BuildWaitsForClickHouseClock runs a build with no stand-in
@@ -265,20 +346,20 @@ func TestIntegration_BuildWaitsForClickHouseClock(t *testing.T) {
 	db := open(t, ch)
 	const project = "proj_clock"
 
-	if err := rollup30m.Drop(ctx, db); err != nil {
+	if err := rollup30m.Events.Drop(ctx, db); err != nil {
 		t.Fatalf("Drop: %v", err)
 	}
 	insert(ctx, t, ch.Conn, project, "u1", at(t, "2026-12-01T08:10:00Z"), nil)
 
 	const lead, settle = time.Second, time.Second
 	start := time.Now()
-	if err := rollup30m.Build(ctx, db, rollup30m.Options{Lead: lead, Settle: settle}); err != nil {
+	if err := rollup30m.Events.Build(ctx, db, rollup30m.Options{Lead: lead, Settle: settle}); err != nil {
 		t.Fatalf("Build: %v", err)
 	}
 	if took := time.Since(start); took < lead+settle-50*time.Millisecond {
 		t.Errorf("the build took %s; it can't have waited %s past ClickHouse's clock", took, lead+settle)
 	}
-	mustBuilt(ctx, t, db, true)
+	mustBuilt(ctx, t, db, rollup30m.Events, true)
 
 	insert(ctx, t, ch.Conn, project, "u2", at(t, "2026-12-01T08:20:00Z"), nil)
 	checkTotals(ctx, t, ch.Conn, project, map[time.Time]uint64{at(t, "2026-12-01T08:00:00Z"): 2}, 2)
@@ -292,26 +373,236 @@ func TestIntegration_BackfillKeepsAMonthsLastSecond(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
 	}
-	ch := testutil.SetupClickHouse(t)
-	ctx := context.Background()
-	db := open(t, ch)
-	const project = "proj_month_end"
+	forEachRollup(t, func(t *testing.T, r *rollup30m.Rollup) {
+		ch := testutil.SetupClickHouse(t)
+		ctx := context.Background()
+		db := open(t, ch)
+		const project = "proj_month_end"
 
-	if err := rollup30m.Drop(ctx, db); err != nil {
-		t.Fatalf("Drop: %v", err)
+		if err := r.Drop(ctx, db); err != nil {
+			t.Fatalf("Drop: %v", err)
+		}
+		// One insert each, so each event is a part of its own.
+		insert(ctx, t, ch.Conn, project, "u1", at(t, "2026-11-30T23:59:59.999Z"), nil)
+		insert(ctx, t, ch.Conn, project, "u2", at(t, "2026-12-01T00:00:00Z"), nil)
+		if err := r.Build(ctx, db, rollup30m.Options{
+			Wait: func(context.Context, time.Time) error { return nil },
+		}); err != nil {
+			t.Fatalf("Build: %v", err)
+		}
+		checkCounts(ctx, t, ch.Conn, r, project, map[time.Time]uint64{
+			at(t, "2026-11-30T23:30:00Z"): 1,
+			at(t, "2026-12-01T00:00:00Z"): 1,
+		})
+		checkUsers(ctx, t, ch.Conn, r, project, 2)
+	})
+}
+
+// rollupFlags are the rollups' --rollup values on pug clickhouse rebuild-rollup.
+var rollupFlags = map[*rollup30m.Rollup]string{rollup30m.Events: "events", rollup30m.Numeric: "numeric"}
+
+// A month that needs more memory than the cap fails the build, and the error
+// names the flag that raises it, on the command that rebuilds that rollup: a
+// pug migrate stopped at a build has no other way past that month.
+func TestIntegration_BackfillOverTheMemoryCapNamesTheFlag(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
 	}
-	// One insert each, so each event is a part of its own.
-	insert(ctx, t, ch.Conn, project, "u1", at(t, "2026-11-30T23:59:59.999Z"), nil)
-	insert(ctx, t, ch.Conn, project, "u2", at(t, "2026-12-01T00:00:00Z"), nil)
-	if err := rollup30m.Build(ctx, db, rollup30m.Options{
-		Wait: func(context.Context, time.Time) error { return nil },
-	}); err != nil {
-		t.Fatalf("Build: %v", err)
+	forEachRollup(t, func(t *testing.T, r *rollup30m.Rollup) {
+		ch := testutil.SetupClickHouse(t)
+		ctx := context.Background()
+		db := open(t, ch)
+		if err := r.Drop(ctx, db); err != nil {
+			t.Fatalf("Drop: %v", err)
+		}
+		insert(ctx, t, ch.Conn, "proj_memory", "u1", at(t, "2026-11-20T10:00:00Z"), nil)
+		err := r.Build(ctx, db, rollup30m.Options{
+			MaxMemoryUsage: 1,
+			Wait:           func(context.Context, time.Time) error { return nil },
+		})
+		if err == nil || !strings.Contains(err.Error(), "--max-memory-usage") || !strings.Contains(err.Error(), "--rollup "+rollupFlags[r]) {
+			t.Fatalf("Build under a 1-byte cap = %v, want an error naming --rollup %s and --max-memory-usage", err, rollupFlags[r])
+		}
+	})
+}
+
+// A month whose GROUP BY outgrows half the memory cap spills it to disk and
+// finishes under the cap, which without the spill it would need more than: a
+// pug migrate stopped at such a month would have no way past it but a rebuild
+// under a higher cap. Each event of the month has a project of its own, so its
+// rows are keys of their own in both rollups, and the build counts each event
+// once. The event rollup's month also needs the merge on insert off, which
+// copied each block the INSERT wrote.
+func TestIntegration_BackfillSpillsAMonthPastHalfTheMemoryCap(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
 	}
-	checkTotals(ctx, t, ch.Conn, project, map[time.Time]uint64{
-		at(t, "2026-11-30T23:30:00Z"): 1,
-		at(t, "2026-12-01T00:00:00Z"): 1,
-	}, 2)
+	// Without the spill, the month needs about 1.9 GB in the event rollup and
+	// 1.4 GB in the numeric, with the settings below.
+	const (
+		events     = 150_000
+		properties = 30
+		memoryCap  = 1 << 30
+	)
+	forEachRollup(t, func(t *testing.T, r *rollup30m.Rollup) {
+		ch := testutil.SetupClickHouse(t)
+		ctx := context.Background()
+		db := open(t, ch)
+		if err := r.Drop(ctx, db); err != nil {
+			t.Fatalf("Drop: %v", err)
+		}
+		// Drop the other views on events, so the seed doesn't fill their tables
+		// too.
+		var views []string
+		if err := db.QueryRowContext(ctx, "SELECT groupArray(name) FROM system.tables WHERE database = currentDatabase() AND engine = 'MaterializedView'").Scan(&views); err != nil {
+			t.Fatalf("list views: %v", err)
+		}
+		for _, v := range views {
+			if _, err := db.ExecContext(ctx, "DROP VIEW "+v); err != nil {
+				t.Fatalf("drop %s: %v", v, err)
+			}
+		}
+		if _, err := db.ExecContext(ctx, `INSERT INTO events (event_id, project_id, distinct_id, kind, session_id, occur_time, custom_properties)
+			SELECT generateUUIDv4(), concat('proj_', toString(number)), 'u1', 'play', generateUUIDv4(),
+			       toDateTime64('2026-11-01 00:00:00', 3, 'UTC') + toIntervalSecond(number % 2592000),
+			       mapFromArrays(arrayMap(i -> concat('p', toString(i)), range(?)),
+			                     arrayMap(i -> CAST(toInt64(number + i), 'Variant(String, Int64, Float64, Bool, DateTime64(3))'), range(?)))
+			FROM numbers(?)`, properties, properties, events); err != nil {
+			t.Fatalf("seed: %v", err)
+		}
+
+		// Count every allocation against the cap, and read with as many threads
+		// on any machine.
+		bctx := clickhouse.Context(ctx, clickhouse.WithSettings(clickhouse.Settings{"max_untracked_memory": 0, "max_threads": 4}))
+		if err := r.Build(bctx, db, rollup30m.Options{MaxMemoryUsage: memoryCap, Wait: noWait.Wait}); err != nil {
+			t.Fatalf("Build under a %d-byte cap: %v", memoryCap, err)
+		}
+		if _, err := db.ExecContext(ctx, "SYSTEM FLUSH LOGS"); err != nil {
+			t.Fatalf("flush logs: %v", err)
+		}
+		var spilled, peak uint64
+		if err := db.QueryRowContext(ctx, "SELECT sum(ProfileEvents['ExternalAggregationWritePart']), max(memory_usage) FROM system.query_log"+
+			" WHERE current_database = currentDatabase() AND type = 'QueryFinish' AND startsWith(query, 'INSERT INTO "+r.Table()+" (')").Scan(&spilled, &peak); err != nil {
+			t.Fatalf("read the month's INSERT: %v", err)
+		}
+		if spilled == 0 {
+			t.Errorf("the month's INSERT spilled nothing to disk, peaking at %d bytes under a %d-byte cap", peak, memoryCap)
+		}
+		var projects, counted uint64
+		if err := db.QueryRowContext(ctx, "SELECT uniqExact(project_id), sum(cnt) FROM "+r.Table()+" WHERE "+countRows[r]).Scan(&projects, &counted); err != nil {
+			t.Fatalf("read %s: %v", r.Table(), err)
+		}
+		if projects != events || counted != events {
+			t.Errorf("%s holds %d projects counting %d events, want %d of each", r.Table(), projects, counted, events)
+		}
+	})
+}
+
+// openWith returns a database/sql handle on the test's database whose DSN also
+// sets key, such as read_timeout.
+func openWith(t *testing.T, ch *testutil.TestClickHouse, key, value string) *sql.DB {
+	t.Helper()
+	return openURL(t, ch.URL, url.Values{key: {value}})
+}
+
+// openURL returns a database/sql handle on rawURL with params added to its
+// query.
+func openURL(t *testing.T, rawURL string, params url.Values) *sql.DB {
+	t.Helper()
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		t.Fatalf("parse %s: %v", rawURL, err)
+	}
+	q := u.Query()
+	maps.Copy(q, params)
+	u.RawQuery = q.Encode()
+	db, err := sql.Open("clickhouse", u.String())
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	return db
+}
+
+// slowInserts makes every insert into r's table take seconds longer, through
+// views that each sleep once for each block they read, for at most 3 seconds,
+// the most ClickHouse sleeps for a block. An insert runs its views one after
+// another.
+func slowInserts(ctx context.Context, t *testing.T, db *sql.DB, r *rollup30m.Rollup, seconds int) {
+	t.Helper()
+	for i := 0; seconds > 0; i++ {
+		s := min(seconds, 3)
+		seconds -= s
+		for _, q := range []string{
+			fmt.Sprintf("CREATE TABLE slow_sink_%d (x UInt8) ENGINE = Null", i),
+			fmt.Sprintf("CREATE MATERIALIZED VIEW slow_mv_%d TO slow_sink_%d AS SELECT sleep(%d) AS x FROM %s", i, i, s, r.Table()),
+		} {
+			if _, err := db.ExecContext(ctx, q); err != nil {
+				t.Fatalf("slow the inserts into %s: %v", r.Table(), err)
+			}
+		}
+	}
+}
+
+// A month whose INSERT outlives the connection's read timeout runs once and
+// finishes. clickhouse-go sets that timeout once for each statement and never
+// renews it while ClickHouse works, so without a deadline of the month's own,
+// such a month broke the connection on every build.
+func TestIntegration_BackfillMonthOutlivesTheReadTimeout(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	forEachRollup(t, func(t *testing.T, r *rollup30m.Rollup) {
+		ch := testutil.SetupClickHouse(t)
+		ctx := context.Background()
+		db := open(t, ch)
+		if err := r.Drop(ctx, db); err != nil {
+			t.Fatalf("Drop: %v", err)
+		}
+		occur := at(t, "2026-11-20T10:00:00Z")
+		insert(ctx, t, ch.Conn, "proj_slow", "u1", occur, nil)
+		slowInserts(ctx, t, db, r, 2)
+
+		if err := r.Build(ctx, openWith(t, ch, "read_timeout", "1s"), noWait); err != nil {
+			t.Fatalf("Build with a month that outlives the read timeout: %v", err)
+		}
+		checkCounts(ctx, t, ch.Conn, r, "proj_slow", map[time.Time]uint64{occur: 1})
+		if _, err := db.ExecContext(ctx, "SYSTEM FLUSH LOGS"); err != nil {
+			t.Fatalf("flush logs: %v", err)
+		}
+		if n := count(ctx, t, db, "SELECT count() FROM system.query_log WHERE type = 'QueryStart'"+
+			" AND current_database = currentDatabase() AND startsWith(query, 'INSERT INTO "+r.Table()+" (')"); n != 1 {
+			t.Errorf("the month's INSERT started %d times, want once", n)
+		}
+	})
+}
+
+// A month that runs past its deadline fails the build, and the error names the
+// month, the deadline and the flag that raises it.
+func TestIntegration_BackfillPastItsDeadlineNamesTheFlag(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	forEachRollup(t, func(t *testing.T, r *rollup30m.Rollup) {
+		ch := testutil.SetupClickHouse(t)
+		ctx := context.Background()
+		db := open(t, ch)
+		if err := r.Drop(ctx, db); err != nil {
+			t.Fatalf("Drop: %v", err)
+		}
+		insert(ctx, t, ch.Conn, "proj_slow", "u1", at(t, "2026-11-20T10:00:00Z"), nil)
+		slowInserts(ctx, t, db, r, 3)
+
+		err := r.Build(ctx, db, rollup30m.Options{MaxExecutionTime: 1500 * time.Millisecond, Wait: noWait.Wait})
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("Build = %v, want the month's deadline exceeded", err)
+		}
+		for _, want := range []string{"2026-11", "1.5s", "--max-execution-time", "--rollup " + rollupFlags[r]} {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("the error doesn't name %s: %v", want, err)
+			}
+		}
+	})
 }
 
 // Over an empty events table there is nothing to backfill, so a build creates
@@ -320,28 +611,31 @@ func TestIntegration_BuildOnEmptyEvents(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
 	}
-	ch := testutil.SetupClickHouse(t)
-	ctx := context.Background()
-	db := open(t, ch)
+	forEachRollup(t, func(t *testing.T, r *rollup30m.Rollup) {
+		ch := testutil.SetupClickHouse(t)
+		ctx := context.Background()
+		db := open(t, ch)
 
-	if err := rollup30m.Drop(ctx, db); err != nil {
-		t.Fatalf("Drop: %v", err)
-	}
-	mustBuilt(ctx, t, db, false)
-	if err := rollup30m.Build(ctx, db, rollup30m.Options{
-		Wait: func(context.Context, time.Time) error {
-			t.Error("a build over an empty events table waited for a cutover")
-			return nil
-		},
-	}); err != nil {
-		t.Fatalf("Build: %v", err)
-	}
-	mustBuilt(ctx, t, db, true)
-	if q := viewQuery(ctx, t, db); strings.Contains(q, "insert_time") {
-		t.Errorf("an empty events table got a view with a cutover:\n%s", q)
-	}
-	insert(ctx, t, ch.Conn, "proj_empty", "u1", at(t, "2026-12-09T10:05:00Z"), nil)
-	checkTotals(ctx, t, ch.Conn, "proj_empty", map[time.Time]uint64{at(t, "2026-12-09T10:00:00Z"): 1}, 1)
+		if err := r.Drop(ctx, db); err != nil {
+			t.Fatalf("Drop: %v", err)
+		}
+		mustBuilt(ctx, t, db, r, false)
+		if err := r.Build(ctx, db, rollup30m.Options{
+			Wait: func(context.Context, time.Time) error {
+				t.Error("a build over an empty events table waited for a cutover")
+				return nil
+			},
+		}); err != nil {
+			t.Fatalf("Build: %v", err)
+		}
+		mustBuilt(ctx, t, db, r, true)
+		if q := viewQuery(ctx, t, db, r); strings.Contains(q, "insert_time") {
+			t.Errorf("an empty events table got a view with a cutover:\n%s", q)
+		}
+		insert(ctx, t, ch.Conn, "proj_empty", "u1", at(t, "2026-12-09T10:05:00Z"), nil)
+		checkCounts(ctx, t, ch.Conn, r, "proj_empty", map[time.Time]uint64{at(t, "2026-12-09T10:00:00Z"): 1})
+		checkUsers(ctx, t, ch.Conn, r, "proj_empty", 1)
+	})
 }
 
 // Over an empty events table an insert begun before the view existed never
@@ -358,7 +652,7 @@ func TestIntegration_BuildOnEmptyEventsCountsAnInsertUnderWay(t *testing.T) {
 	db := open(t, ch)
 	const project = "proj_under_way"
 
-	if err := rollup30m.Drop(ctx, db); err != nil {
+	if err := rollup30m.Events.Drop(ctx, db); err != nil {
 		t.Fatalf("Drop: %v", err)
 	}
 	// The insert begins before the build and is sent while the build waits.
@@ -381,7 +675,7 @@ func TestIntegration_BuildOnEmptyEventsCountsAnInsertUnderWay(t *testing.T) {
 			t.Fatalf("send: %v", err)
 		}
 	}
-	if err := rollup30m.Build(ctx, db, rollup30m.Options{
+	if err := rollup30m.Events.Build(ctx, db, rollup30m.Options{
 		Wait: func(context.Context, time.Time) error {
 			send()
 			return nil
@@ -391,7 +685,7 @@ func TestIntegration_BuildOnEmptyEventsCountsAnInsertUnderWay(t *testing.T) {
 	}
 	// A build that finished without waiting left the insert to land after it.
 	send()
-	mustBuilt(ctx, t, db, true)
+	mustBuilt(ctx, t, db, rollup30m.Events, true)
 	checkTotals(ctx, t, ch.Conn, project, map[time.Time]uint64{at(t, "2026-12-09T10:00:00Z"): 1}, 1)
 }
 
@@ -409,7 +703,7 @@ func TestIntegration_BuildOnEmptyEventsCountsAnAsyncFlushUnderWay(t *testing.T) 
 	db := open(t, ch)
 	const project = "proj_flush_under_way"
 
-	if err := rollup30m.Drop(ctx, db); err != nil {
+	if err := rollup30m.Events.Drop(ctx, db); err != nil {
 		t.Fatalf("Drop: %v", err)
 	}
 	// A column whose default sleeps holds the flush between picking its views and
@@ -438,7 +732,7 @@ func TestIntegration_BuildOnEmptyEventsCountsAnAsyncFlushUnderWay(t *testing.T) 
 	committed := func() bool {
 		return count(ctx, t, db, "SELECT count() FROM events WHERE project_id = '"+project+"'") == 1
 	}
-	if err := rollup30m.Build(ctx, db, rollup30m.Options{
+	if err := rollup30m.Events.Build(ctx, db, rollup30m.Options{
 		// The settle: the flush commits before the backfill reads events.
 		Wait: func(context.Context, time.Time) error {
 			waitUntil(t, "the flush to commit", committed)
@@ -449,8 +743,14 @@ func TestIntegration_BuildOnEmptyEventsCountsAnAsyncFlushUnderWay(t *testing.T) 
 	}
 	// A build that finished without waiting left the flush to commit after it.
 	waitUntil(t, "the flush to commit", committed)
-	mustBuilt(ctx, t, db, true)
+	mustBuilt(ctx, t, db, rollup30m.Events, true)
 	checkTotals(ctx, t, ch.Conn, project, map[time.Time]uint64{at(t, "2026-12-09T10:00:00Z"): 1}, 1)
+}
+
+// noProcessesGrant fails every read of system.processes, as ClickHouse does for
+// a user without the grant.
+var noProcessesGrant = clickhouse.Settings{
+	"additional_table_filters": "{'system.processes': 'throwIf(1, \\'no grant\\') = 0'}",
 }
 
 // Reading system.processes takes a grant that nothing else in a build needs. A
@@ -465,16 +765,12 @@ func TestIntegration_BuildOnEmptyEventsWithoutProcessesTakesACutover(t *testing.
 	db := open(t, ch)
 	const project = "proj_no_processes"
 
-	if err := rollup30m.Drop(ctx, db); err != nil {
+	if err := rollup30m.Events.Drop(ctx, db); err != nil {
 		t.Fatalf("Drop: %v", err)
 	}
-	// Every read of system.processes fails, as it does for a user without the
-	// grant.
-	denied := clickhouse.Context(ctx, clickhouse.WithSettings(clickhouse.Settings{
-		"additional_table_filters": "{'system.processes': 'throwIf(1, \\'no grant\\') = 0'}",
-	}))
+	denied := clickhouse.Context(ctx, clickhouse.WithSettings(noProcessesGrant))
 	waited := false
-	if err := rollup30m.Build(denied, db, rollup30m.Options{
+	if err := rollup30m.Events.Build(denied, db, rollup30m.Options{
 		// Stamped before the cutover, the event is the backfill's to count.
 		Wait: func(context.Context, time.Time) error {
 			waited = true
@@ -487,7 +783,7 @@ func TestIntegration_BuildOnEmptyEventsWithoutProcessesTakesACutover(t *testing.
 	if !waited {
 		t.Error("the build finished without a cutover")
 	}
-	mustBuilt(ctx, t, db, true)
+	mustBuilt(ctx, t, db, rollup30m.Events, true)
 	checkTotals(ctx, t, ch.Conn, project, map[time.Time]uint64{at(t, "2026-12-09T10:00:00Z"): 1}, 1)
 }
 
@@ -497,37 +793,40 @@ func TestIntegration_InterruptedBuildStartsOver(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
 	}
-	ch := testutil.SetupClickHouse(t)
-	ctx := context.Background()
-	db := open(t, ch)
-	const project = "proj_interrupted"
+	forEachRollup(t, func(t *testing.T, r *rollup30m.Rollup) {
+		ch := testutil.SetupClickHouse(t)
+		ctx := context.Background()
+		db := open(t, ch)
+		const project = "proj_interrupted"
 
-	if err := rollup30m.Drop(ctx, db); err != nil {
-		t.Fatalf("Drop: %v", err)
-	}
-	insert(ctx, t, ch.Conn, project, "u1", at(t, "2026-12-01T08:10:00Z"), nil)
-	cutOff := errors.New("cut off")
-	if err := rollup30m.Build(ctx, db, rollup30m.Options{
-		Wait: func(context.Context, time.Time) error { return cutOff },
-	}); !errors.Is(err, cutOff) {
-		t.Fatalf("Build = %v, want the wait's error", err)
-	}
-	mustBuilt(ctx, t, db, false)
+		if err := r.Drop(ctx, db); err != nil {
+			t.Fatalf("Drop: %v", err)
+		}
+		insert(ctx, t, ch.Conn, project, "u1", at(t, "2026-12-01T08:10:00Z"), nil)
+		cutOff := errors.New("cut off")
+		if err := r.Build(ctx, db, rollup30m.Options{
+			Wait: func(context.Context, time.Time) error { return cutOff },
+		}); !errors.Is(err, cutOff) {
+			t.Fatalf("Build = %v, want the wait's error", err)
+		}
+		mustBuilt(ctx, t, db, r, false)
 
-	// The table is still empty, but the unfinished view may belong to a build
-	// that is still running.
-	if err := rollup30m.Build(ctx, db, rollup30m.Options{}); !errors.Is(err, rollup30m.ErrInUse) {
-		t.Fatalf("build without Truncate over an unfinished one: err = %v, want ErrInUse", err)
-	}
+		// The table is still empty, but the unfinished view may belong to a build
+		// that is still running.
+		if err := r.Build(ctx, db, rollup30m.Options{}); !errors.Is(err, rollup30m.ErrInUse) {
+			t.Fatalf("build without Truncate over an unfinished one: err = %v, want ErrInUse", err)
+		}
 
-	if err := rollup30m.Build(ctx, db, rollup30m.Options{
-		Truncate: true,
-		Wait:     func(context.Context, time.Time) error { return nil },
-	}); err != nil {
-		t.Fatalf("build with Truncate: %v", err)
-	}
-	mustBuilt(ctx, t, db, true)
-	checkTotals(ctx, t, ch.Conn, project, map[time.Time]uint64{at(t, "2026-12-01T08:00:00Z"): 1}, 1)
+		if err := r.Build(ctx, db, rollup30m.Options{
+			Truncate: true,
+			Wait:     func(context.Context, time.Time) error { return nil },
+		}); err != nil {
+			t.Fatalf("build with Truncate: %v", err)
+		}
+		mustBuilt(ctx, t, db, r, true)
+		checkCounts(ctx, t, ch.Conn, r, project, map[time.Time]uint64{at(t, "2026-12-01T08:00:00Z"): 1})
+		checkUsers(ctx, t, ch.Conn, r, project, 1)
+	})
 }
 
 // A build rests on how ClickHouse runs an insert: it stamps insert_time and picks
@@ -619,32 +918,35 @@ func TestIntegration_BuildRefusesAViewCreatedAfterItsCutover(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
 	}
-	ch := testutil.SetupClickHouse(t)
-	ctx := context.Background()
-	db := open(t, ch)
-	const project = "proj_late_view"
+	forEachRollup(t, func(t *testing.T, r *rollup30m.Rollup) {
+		ch := testutil.SetupClickHouse(t)
+		ctx := context.Background()
+		db := open(t, ch)
+		const project = "proj_late_view"
 
-	if err := rollup30m.Drop(ctx, db); err != nil {
-		t.Fatalf("Drop: %v", err)
-	}
-	insert(ctx, t, ch.Conn, project, "u1", at(t, "2026-12-01T08:10:00Z"), nil)
-	if err := rollup30m.Build(ctx, db, rollup30m.Options{
-		Lead: -time.Minute,
-		Wait: func(context.Context, time.Time) error {
-			t.Error("a build went on with a view created after its cutover")
-			return nil
-		},
-	}); !errors.Is(err, rollup30m.ErrCutoverPassed) {
-		t.Fatalf("Build = %v, want ErrCutoverPassed", err)
-	}
-	mustBuilt(ctx, t, db, false)
+		if err := r.Drop(ctx, db); err != nil {
+			t.Fatalf("Drop: %v", err)
+		}
+		insert(ctx, t, ch.Conn, project, "u1", at(t, "2026-12-01T08:10:00Z"), nil)
+		if err := r.Build(ctx, db, rollup30m.Options{
+			Lead: -time.Minute,
+			Wait: func(context.Context, time.Time) error {
+				t.Error("a build went on with a view created after its cutover")
+				return nil
+			},
+		}); !errors.Is(err, rollup30m.ErrCutoverPassed) {
+			t.Fatalf("Build = %v, want ErrCutoverPassed", err)
+		}
+		mustBuilt(ctx, t, db, r, false)
 
-	if err := rollup30m.Build(ctx, db, rollup30m.Options{
-		Truncate: true,
-		Wait:     func(context.Context, time.Time) error { return nil },
-	}); err != nil {
-		t.Fatalf("build with Truncate: %v", err)
-	}
-	mustBuilt(ctx, t, db, true)
-	checkTotals(ctx, t, ch.Conn, project, map[time.Time]uint64{at(t, "2026-12-01T08:00:00Z"): 1}, 1)
+		if err := r.Build(ctx, db, rollup30m.Options{
+			Truncate: true,
+			Wait:     func(context.Context, time.Time) error { return nil },
+		}); err != nil {
+			t.Fatalf("build with Truncate: %v", err)
+		}
+		mustBuilt(ctx, t, db, r, true)
+		checkCounts(ctx, t, ch.Conn, r, project, map[time.Time]uint64{at(t, "2026-12-01T08:00:00Z"): 1})
+		checkUsers(ctx, t, ch.Conn, r, project, 1)
+	})
 }

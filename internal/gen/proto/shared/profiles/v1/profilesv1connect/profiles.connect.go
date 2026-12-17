@@ -77,9 +77,10 @@ type ProfilesServiceClient interface {
 	// DeleteDataSubject, it enqueues asynchronous hard erasure of the subject's
 	// events, activity rollup, aliases, devices and profile; the profile is
 	// soft-deleted synchronously in PostgreSQL and physically removed from every
-	// store by a scheduled erasure job. The daily dashboard rollup is kept: it has no
-	// per-person key, though its unique-user counts still hold a hashed token per
-	// person.
+	// store by a scheduled erasure job. The three dashboard rollups are kept, since
+	// none has a per-person key: the two event rollups' unique-user counts still
+	// hold a hashed token per person, and the numeric rollup keeps the exact values
+	// of the subject's events until a rebuild that starts after the erasure.
 	Delete(context.Context, *connect.Request[v1.DeleteRequest]) (*connect.Response[v1.DeleteResponse], error)
 	// DeleteDataSubject erases a data subject identified by external_id (the
 	// controller-facing handle). Proceeds even when no profile row exists, since
@@ -207,9 +208,10 @@ type ProfilesServiceHandler interface {
 	// DeleteDataSubject, it enqueues asynchronous hard erasure of the subject's
 	// events, activity rollup, aliases, devices and profile; the profile is
 	// soft-deleted synchronously in PostgreSQL and physically removed from every
-	// store by a scheduled erasure job. The daily dashboard rollup is kept: it has no
-	// per-person key, though its unique-user counts still hold a hashed token per
-	// person.
+	// store by a scheduled erasure job. The three dashboard rollups are kept, since
+	// none has a per-person key: the two event rollups' unique-user counts still
+	// hold a hashed token per person, and the numeric rollup keeps the exact values
+	// of the subject's events until a rebuild that starts after the erasure.
 	Delete(context.Context, *connect.Request[v1.DeleteRequest]) (*connect.Response[v1.DeleteResponse], error)
 	// DeleteDataSubject erases a data subject identified by external_id (the
 	// controller-facing handle). Proceeds even when no profile row exists, since

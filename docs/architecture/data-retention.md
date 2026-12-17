@@ -66,6 +66,7 @@ Only ClickHouse event history.
 | `events` | its `occur_time` is before the cut |
 | `dashboard_event_rollup_daily` | its `day` is before the cut |
 | `dashboard_event_rollup_30m` | its UTC `bucket` is before the cut |
+| `dashboard_numeric_rollup_30m` | its UTC `bucket` is before the cut |
 | `property_keys_event_monthly` | its UTC `month` is before the cut |
 | `distinct_id_activity_states` | the person's last event is before the cut |
 | `event_names` | the name was last seen before the cut |
@@ -78,7 +79,21 @@ splits one person over several rows. A person on both sides of the cut stays
 whole, all-time counts included. Checked on ClickHouse 26.5, where a row-level
 `finalizeAggregation(<state>) < cut` dropped the older part's counts instead.
 
+A pass reads a missing 30-minute rollup as holding nothing, as a database
+lacks one until it runs the migration that creates it, and after a rollback
+past that migration.
+
 Profiles, aliases, devices, usage rows, dashboards and ledgers stay.
+
+A table added here isn't in the previous release's job, which leaves that
+table's rows before the cut, during the deploy or after a rollback. The new
+release deletes them on its first pass, since every pass deletes every month
+before the cut. A pass also skips a table with a delete unfinished (The job,
+below) while it cuts `events`, and a later pass deletes that table's rows. Both
+hold while the org's length doesn't grow: a longer length applies at once, so
+the next cut can fall below rows whose events are gone. Those stay until a cut
+reaches them; in a 30-minute rollup, a rebuild, which builds it from `events`,
+drops them sooner.
 
 ## How it works
 
