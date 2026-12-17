@@ -10,6 +10,7 @@ import (
 	gomcp "github.com/modelcontextprotocol/go-sdk/mcp"
 	activityv1mcp "github.com/pug-sh/pug/internal/gen/proto/shared/activity/v1/activityv1mcp"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/dashboards/v1/shareddashboardsv1mcp"
+	findingsv1mcp "github.com/pug-sh/pug/internal/gen/proto/shared/findings/v1/findingsv1mcp"
 	insightsv1mcp "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1/insightsv1mcp"
 	profilesv1mcp "github.com/pug-sh/pug/internal/gen/proto/shared/profiles/v1/profilesv1mcp"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/projects/v1/sharedprojectsv1mcp"
@@ -75,6 +76,9 @@ var toolPolicy = map[string]toolDisposition{
 	insightsv1mcp.InsightsService_GetPropertyValuesTool.Name: expose("get_insights_property_values", "Get insights property values"),
 	insightsv1mcp.InsightsService_SegmentUsersTool.Name: hide(
 		"the segmentation drill-down insight is still WIP; served as a Connect RPC but kept off the tool surface until it is live"),
+
+	// findings
+	findingsv1mcp.FindingsService_ExplainTool.Name: expose("explain_change", "Explain a change"),
 
 	// activity
 	activityv1mcp.ActivityService_GetActivityFeedTool.Name:    expose("get_activity_feed", "Get activity feed"),

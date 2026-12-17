@@ -28,7 +28,7 @@ type Exclusion int32
 
 const (
 	Exclusion_EXCLUSION_UNSPECIFIED Exclusion = 0
-	// It starts before the event had data.
+	// It starts before the event had a whole day of data.
 	Exclusion_EXCLUSION_NO_DATA_YET Exclusion = 1
 	// Its count is under half or over double what the other windows' trend puts there.
 	Exclusion_EXCLUSION_UNUSUAL Exclusion = 2

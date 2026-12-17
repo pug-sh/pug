@@ -43,12 +43,16 @@ type FindingsServiceClient interface {
 	// earlier weeks, and how much of the change each country, city, OS, browser, device, platform,
 	// page, referrer, channel, campaign, locale and screen size accounts for.
 	// If observed.usual is true, say first that the count is within its usual range: there may be
-	// nothing to explain. Report what it observed, and don't name a cause: the numbers show where a
-	// change is, not why.
+	// nothing to explain. If filling is true, events can still arrive late, so the count may rise.
+	// Report what it observed, and don't name a cause: the numbers show where a change is, not why.
+	// observed.lead is the value furthest from moving as the whole did, and its controls, other large
+	// values of the same property, show whether it moved alone. An empty value means the events
+	// without the property. A change_share is a part of the whole change: one under 0 or over 1 means
+	// that values moved against each other.
 	// Pass the chart's own query as spec and granularity, and the part of the chart that moved as
-	// time_range. It explains the count of one event (trends or segmentation, AGGREGATION_TYPE_TOTAL).
-	// To explain one series of a breakdown, such as iOS on a chart by $os, set series and leave
-	// spec.breakdowns empty.
+	// time_range. It explains the count of one event: trends or segmentation, with
+	// AGGREGATION_TYPE_TOTAL. To explain one series of a breakdown, such as iOS on a chart by $os,
+	// set series and leave spec.breakdowns empty.
 	Explain(context.Context, *connect.Request[v1.ExplainRequest]) (*connect.Response[v1.ExplainResponse], error)
 }
 
@@ -88,12 +92,16 @@ type FindingsServiceHandler interface {
 	// earlier weeks, and how much of the change each country, city, OS, browser, device, platform,
 	// page, referrer, channel, campaign, locale and screen size accounts for.
 	// If observed.usual is true, say first that the count is within its usual range: there may be
-	// nothing to explain. Report what it observed, and don't name a cause: the numbers show where a
-	// change is, not why.
+	// nothing to explain. If filling is true, events can still arrive late, so the count may rise.
+	// Report what it observed, and don't name a cause: the numbers show where a change is, not why.
+	// observed.lead is the value furthest from moving as the whole did, and its controls, other large
+	// values of the same property, show whether it moved alone. An empty value means the events
+	// without the property. A change_share is a part of the whole change: one under 0 or over 1 means
+	// that values moved against each other.
 	// Pass the chart's own query as spec and granularity, and the part of the chart that moved as
-	// time_range. It explains the count of one event (trends or segmentation, AGGREGATION_TYPE_TOTAL).
-	// To explain one series of a breakdown, such as iOS on a chart by $os, set series and leave
-	// spec.breakdowns empty.
+	// time_range. It explains the count of one event: trends or segmentation, with
+	// AGGREGATION_TYPE_TOTAL. To explain one series of a breakdown, such as iOS on a chart by $os,
+	// set series and leave spec.breakdowns empty.
 	Explain(context.Context, *connect.Request[v1.ExplainRequest]) (*connect.Response[v1.ExplainResponse], error)
 }
 
