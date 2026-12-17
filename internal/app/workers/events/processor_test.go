@@ -15,15 +15,31 @@ import (
 	eventsv1 "github.com/pug-sh/pug/internal/gen/proto/sdk/events/v1"
 )
 
-// fakeChConn embeds a nil driver.Conn; only PrepareBatch is overridden. It records the
-// event ids of every batch sent.
+// fakeChConn embeds a nil driver.Conn; only PrepareBatch and the stored-events lookup are
+// overridden. It records the event ids of every batch sent.
 type fakeChConn struct {
 	driver.Conn
-	prepareErr error
-	appendErr  map[string]error
-	sendErr    error
-	prepared   int
-	sent       [][]string
+	prepareErr   error
+	appendErr    map[string]error
+	sendErr      error
+	lookupErr    error
+	lookupStalls bool       // until the lookup's own deadline
+	found        []foundRow // what the lookup answers
+	lookups      int
+	prepared     int
+	sent         [][]string
+}
+
+func (f *fakeChConn) Query(ctx context.Context, _ string, _ ...any) (driver.Rows, error) {
+	f.lookups++
+	if f.lookupStalls {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	if f.lookupErr != nil {
+		return nil, f.lookupErr
+	}
+	return &fakeRows{rows: f.found}, nil
 }
 
 func (f *fakeChConn) PrepareBatch(context.Context, string, ...driver.PrepareBatchOption) (driver.Batch, error) {
@@ -89,10 +105,10 @@ func message(t *testing.T, projectID string, ids ...string) []byte {
 
 func TestProcessBatch_OneInsertForEveryMessage(t *testing.T) {
 	conn := &fakeChConn{}
-	errs := NewProcessor(conn).ProcessBatch(context.Background(), [][]byte{
-		message(t, "proj-a", eventID(1)),
-		message(t, "proj-b", eventID(2), eventID(3)),
-		message(t, "proj-a", eventID(4)),
+	errs := NewProcessor(conn).ProcessBatch(context.Background(), []Message{
+		{Data: message(t, "proj-a", eventID(1))},
+		{Data: message(t, "proj-b", eventID(2), eventID(3))},
+		{Data: message(t, "proj-a", eventID(4))},
 	})
 
 	for i, err := range errs {
@@ -109,10 +125,10 @@ func TestProcessBatch_OneInsertForEveryMessage(t *testing.T) {
 // A message that can never be stored gets a PermanentError; the rest still insert.
 func TestProcessBatch_BadMessagesArePermanentAlone(t *testing.T) {
 	conn := &fakeChConn{}
-	errs := NewProcessor(conn).ProcessBatch(context.Background(), [][]byte{
-		[]byte("not-proto"),
-		message(t, "", eventID(1)), // no project_id
-		message(t, "proj-a", eventID(2)),
+	errs := NewProcessor(conn).ProcessBatch(context.Background(), []Message{
+		{Data: []byte("not-proto")},
+		{Data: message(t, "", eventID(1))}, // no project_id
+		{Data: message(t, "proj-a", eventID(2))},
 	})
 
 	for i := range 2 {
@@ -133,11 +149,11 @@ func TestProcessBatch_BadMessagesArePermanentAlone(t *testing.T) {
 func TestProcessBatch_AppendErrorRebuildsWithoutTheMessage(t *testing.T) {
 	wantErr := errors.New("variant slot mismatch")
 	conn := &fakeChConn{appendErr: map[string]error{eventID(3): wantErr, eventID(5): wantErr}}
-	errs := NewProcessor(conn).ProcessBatch(context.Background(), [][]byte{
-		message(t, "proj-a", eventID(1)),
-		message(t, "proj-a", eventID(2), eventID(3)),
-		message(t, "proj-b", eventID(4)),
-		message(t, "proj-b", eventID(5)),
+	errs := NewProcessor(conn).ProcessBatch(context.Background(), []Message{
+		{Data: message(t, "proj-a", eventID(1))},
+		{Data: message(t, "proj-a", eventID(2), eventID(3))},
+		{Data: message(t, "proj-b", eventID(4))},
+		{Data: message(t, "proj-b", eventID(5))},
 	})
 
 	for _, i := range []int{1, 3} {
@@ -161,10 +177,10 @@ func TestProcessBatch_InsertErrorIsRetryableForEveryMessage(t *testing.T) {
 		"send":    {sendErr: errors.New("connection reset")},
 	} {
 		t.Run(name, func(t *testing.T) {
-			errs := NewProcessor(conn).ProcessBatch(context.Background(), [][]byte{
-				[]byte("not-proto"),
-				message(t, "proj-a", eventID(1)),
-				message(t, "proj-b", eventID(2)),
+			errs := NewProcessor(conn).ProcessBatch(context.Background(), []Message{
+				{Data: []byte("not-proto")},
+				{Data: message(t, "proj-a", eventID(1))},
+				{Data: message(t, "proj-b", eventID(2))},
 			})
 
 			if !natsworker.IsPermanentError(errs[0]) {
@@ -181,7 +197,7 @@ func TestProcessBatch_InsertErrorIsRetryableForEveryMessage(t *testing.T) {
 
 func TestProcessBatch_EmptyMessageNeedsNoInsert(t *testing.T) {
 	conn := &fakeChConn{}
-	errs := NewProcessor(conn).ProcessBatch(context.Background(), [][]byte{message(t, "proj-a")})
+	errs := NewProcessor(conn).ProcessBatch(context.Background(), []Message{{Data: message(t, "proj-a")}})
 
 	if errs[0] != nil {
 		t.Fatalf("errs[0] = %v, want nil", errs[0])

@@ -509,13 +509,16 @@ events with the setting off. With the event rollup's MV unbuilt, this rollup
 reads a closed preset's last partial bucket from `events`, as at any end off the
 grid.
 
-**Duplicates.** The view adds a redelivered event's value again, as both event
-rollups count it again, while raw `events` drops the copy when parts merge. So a
-rollup-served SUM adds a redelivered value once per delivery, and AVG moves
-toward the redelivered values, up or down. Neither error is bounded by the
-redelivery rate: with 99 events of 0 and one of 100, one redelivery of the 100
-takes AVG from 1 to about 1.98. MIN and MAX can't change. A test pins it, as
-`rollup_duplicate_overcount_documented` pins the event rollup's.
+**Duplicates.** The events worker leaves out events already stored
+([`ingestion.md`](ingestion.md#events-worker-events-already-stored)), so a
+re-sent event's value reaches this table once. A copy that still gets in, above
+all a redelivered message's, adds its value here once more, as it counts once
+more in both event rollups, while raw `events` drops it when parts merge. So a
+rollup-served SUM adds such a value once per copy, and AVG moves toward it, up
+or down. Neither error is bounded by the rate of copies: with 99 events of 0 and
+one of 100, one copy of the 100 takes AVG from 1 to about 1.98. MIN and MAX
+can't change. A test pins it, as `rollup_duplicate_overcount_documented` pins
+the event rollup's.
 
 **Rounding.** The rollup adds values within each bucket, then adds the buckets;
 raw adds them in scan order. For fractional values the two can differ in the last
