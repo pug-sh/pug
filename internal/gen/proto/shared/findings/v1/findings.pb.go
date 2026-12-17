@@ -1098,10 +1098,11 @@ type Observed_builder struct {
 	// Where the change is, by each property, the one that stands out most first. Each one's values,
 	// with other, add up to event_count, baseline and change.
 	// Each one's evidence is this finding's query broken down by property over time_range and each
-	// baseline window that counts: pass it to query_insights.
+	// baseline window that counts: pass it to query_insights. If series is set, add a filter on its
+	// property and value too (is not set, for an empty value), or the query counts every series.
 	Dimensions []*DimensionChange
 	// The value that stands out most, beside the other large values of its property. Unset without
-	// a baseline, or with one of 0.
+	// a baseline, with one of 0, or when every value moved as the whole did.
 	Lead *Lead
 	// Whether event_count is within the range of the baseline windows that count, widened for
 	// ordinary noise. Unset without one. When it is true, there may be nothing to explain.
@@ -1243,7 +1244,7 @@ type DimensionChange_builder struct {
 	// The values that moved most, up to 5, the largest move first. An empty value means the events
 	// without the property.
 	Values []*ValueChange
-	// Every value not listed, together.
+	// Every value not listed, together. Unset when there is none.
 	Other *ValueChange
 }
 
