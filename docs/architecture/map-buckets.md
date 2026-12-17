@@ -682,9 +682,10 @@ A backup that ran despite the hold keeps the copy, so leave `map_buckets_check`
 and `map_buckets_hold` out of any restore. One that can't leave them out, such
 as one of a whole disk, may bring both back. Before such a restore, take the
 hold and suspend as in step 1, or only suspend if the server is down, so that no
-sitting runs and the passes and backups have ended. After it, undo what carries
-the restore's name as above, and also a copy or a hold whose comment is from
-before the restore, which the restore brought back.
+sitting runs and the passes and backups have ended. After it, count a copy or a
+hold whose comment is from before the restore as the restore's own, since the
+restore brought it back. Then undo what is its own as above, in that order: the
+copy goes before any schedule resumes.
 
 ## Tests
 
