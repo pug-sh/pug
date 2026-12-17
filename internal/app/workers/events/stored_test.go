@@ -31,8 +31,9 @@ import (
 
 var storedAt = time.Date(2026, 12, 15, 10, 0, 10, 0, time.UTC)
 
-// eventAt is an event with a property, so every view of events writes something for it,
-// and with a person per kind, so a view keyed by person tells kinds apart.
+// eventAt is an event with a text and a number property, so every view of events writes
+// something for it, and with a person per kind, so a view keyed by person tells kinds
+// apart.
 func eventAt(id, kind string, at time.Time) *eventsv1.Event {
 	return eventsv1.Event_builder{
 		EventId:    proto.String(id),
@@ -41,7 +42,8 @@ func eventAt(id, kind string, at time.Time) *eventsv1.Event {
 		OccurTime:  timestamppb.New(at),
 		SessionId:  proto.String("550e8400-e29b-41d4-a716-446655440001"),
 		CustomProperties: map[string]*commonv1.PropertyValue{
-			"plan": commonv1.PropertyValue_builder{StringValue: proto.String("pro")}.Build(),
+			"plan":   commonv1.PropertyValue_builder{StringValue: proto.String("pro")}.Build(),
+			"amount": commonv1.PropertyValue_builder{IntValue: proto.Int64(7)}.Build(),
 		},
 	}.Build()
 }
@@ -88,7 +90,7 @@ func rowsOf(t *testing.T, conn driver.Conn, id string) uint64 {
 }
 
 // viewCounts is how many times each view counted a project's events of one kind.
-type viewCounts struct{ daily, halfHour, activity, names, propertyKeys uint64 }
+type viewCounts struct{ daily, halfHour, activity, names, propertyKeys, numeric uint64 }
 
 func viewsOf(t *testing.T, conn driver.Conn, projectID, kind string) viewCounts {
 	t.Helper()
@@ -102,6 +104,7 @@ func viewsOf(t *testing.T, conn driver.Conn, projectID, kind string) viewCounts 
 		{"SELECT countMerge(total_events_state) FROM distinct_id_activity_states WHERE project_id = ? AND distinct_id = concat('user-', ?)", &c.activity},
 		{"SELECT uniqExact(kind) FROM event_names WHERE project_id = ? AND kind = ?", &c.names},
 		{"SELECT sum(event_count) FROM property_keys_event_monthly WHERE project_id = ? AND kind = ? AND key = 'plan'", &c.propertyKeys},
+		{"SELECT sum(cnt) FROM dashboard_numeric_rollup_30m WHERE project_id = ? AND kind = ? AND property = 'amount'", &c.numeric},
 	} {
 		if err := conn.QueryRow(t.Context(), q.query, projectID, kind).Scan(q.dest); err != nil {
 			t.Fatalf("%s: %v", q.query, err)
@@ -134,10 +137,10 @@ func TestProcessBatch_SkipsEventsAlreadyStored(t *testing.T) {
 			t.Errorf("event %d has %d rows, want 1", n, got)
 		}
 	}
-	if got, want := viewsOf(t, ch.Conn, "proj-a", "page_view"), (viewCounts{5, 5, 5, 1, 5}); got != want {
+	if got, want := viewsOf(t, ch.Conn, "proj-a", "page_view"), (viewCounts{5, 5, 5, 1, 5, 5}); got != want {
 		t.Errorf("proj-a's views counted %+v, want %+v", got, want)
 	}
-	if got, want := viewsOf(t, ch.Conn, "proj-b", "page_view"), (viewCounts{1, 1, 1, 1, 1}); got != want {
+	if got, want := viewsOf(t, ch.Conn, "proj-b", "page_view"), (viewCounts{1, 1, 1, 1, 1, 1}); got != want {
 		t.Errorf("proj-b's views counted %+v, want %+v", got, want)
 	}
 }
@@ -156,7 +159,7 @@ func TestProcessBatch_KeepsOneOfEachRepeatInACall(t *testing.T) {
 	if got := rowsOf(t, ch.Conn, eventID(1)); got != 1 {
 		t.Errorf("the event has %d rows, want 1", got)
 	}
-	if got, want := viewsOf(t, ch.Conn, "proj-a", "page_view"), (viewCounts{1, 1, 1, 1, 1}); got != want {
+	if got, want := viewsOf(t, ch.Conn, "proj-a", "page_view"), (viewCounts{1, 1, 1, 1, 1, 1}); got != want {
 		t.Errorf("the views counted %+v, want %+v", got, want)
 	}
 }
@@ -294,7 +297,7 @@ func assertEveryViewHas(t *testing.T, conn driver.Conn, projectID, kind string) 
 	for name, n := range map[string]uint64{
 		"dashboard_event_rollup_daily": got.daily, "dashboard_event_rollup_30m": got.halfHour,
 		"distinct_id_activity_states": got.activity, "event_names": got.names,
-		"property_keys_event_monthly": got.propertyKeys,
+		"property_keys_event_monthly": got.propertyKeys, "dashboard_numeric_rollup_30m": got.numeric,
 	} {
 		if n == 0 {
 			t.Errorf("%s never got the %s", name, kind)
@@ -420,7 +423,7 @@ func TestStartWorker_StoresAResentEventOnce(t *testing.T) {
 			t.Errorf("event %d has %d rows, want 1", n, got)
 		}
 	}
-	if got, want := viewsOf(t, ch.Conn, "proj-a", "page_view"), (viewCounts{3, 3, 3, 1, 3}); got != want {
+	if got, want := viewsOf(t, ch.Conn, "proj-a", "page_view"), (viewCounts{3, 3, 3, 1, 3, 3}); got != want {
 		t.Errorf("the views counted %+v, want %+v", got, want)
 	}
 }
