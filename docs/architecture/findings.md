@@ -90,7 +90,7 @@ is counted against 4 weeks.
 | a week | rollup | 21 to 44 ms | 250 to 298 ms | 179 MB |
 | a week, 3 million distinct paths | rollup | 22 to 31 ms | 230 to 272 ms | 708 MB |
 | a week, one country | `events` | 79 to 98 ms | 354 to 403 ms | 151 MB |
-| a week, one series | `events` | 23 to 27 ms | 866 to 945 ms | 261 MB |
+| a week, one series | rollup, then `events` | 23 to 27 ms | 866 to 945 ms | 261 MB |
 | a week, every event | `events` | 71 to 90 ms | 2.3 to 2.6 s | 473 MB |
 
 ## Which weeks count
