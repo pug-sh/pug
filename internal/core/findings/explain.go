@@ -20,8 +20,9 @@ import (
 	"github.com/pug-sh/pug/internal/tzx"
 )
 
-// ErrJustBegun means under a minute of the window has passed, so there is nothing to compare yet.
-var ErrJustBegun = errors.New("findings: the window has only just begun")
+// ErrTooEarly means that under a minute of the window has passed, or that it hasn't begun, so
+// there is nothing to compare yet.
+var ErrTooEarly = errors.New("findings: under a minute of the window has passed")
 
 const (
 	// defaultBaselineWindows is how many earlier windows a request that doesn't say compares with.
@@ -58,7 +59,7 @@ func NewService(x *insights.Executor) *Service {
 }
 
 // Explain compares one window of a chart with the weeks before it. timezone is the project's,
-// empty for UTC. It fails with ErrJustBegun, with insights.ErrTooManyRows, or with an
+// empty for UTC. It fails with ErrTooEarly, with insights.ErrTooManyRows, or with an
 // insights.InvalidQueryError for a filter the chart would refuse too.
 func (s *Service) Explain(ctx context.Context, projectID, timezone string, req *findingsv1.ExplainRequest, now time.Time) (*findingsv1.Finding, error) {
 	loc, err := tzx.Load(timezone)
@@ -71,7 +72,7 @@ func (s *Service) Explain(ctx context.Context, projectID, timezone string, req *
 		window.To = now
 	}
 	if window.To.Sub(window.From) < time.Minute {
-		return nil, ErrJustBegun
+		return nil, ErrTooEarly
 	}
 	n := int(req.GetBaselineWindowCount())
 	if n == 0 {

@@ -355,4 +355,9 @@ export enum ErrorReason {
   // The note changed since the caller read it: the etag sent is stale, and
   // nothing changed. Connect code is ABORTED.
   ERROR_REASON_ANNOTATION_CHANGED = 116;
+
+  // Findings.
+  // The windows to compare hold too many events to count. The message says what
+  // to change. Connect code is RESOURCE_EXHAUSTED.
+  ERROR_REASON_FINDING_TOO_LARGE = 117;
 }
