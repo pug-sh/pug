@@ -376,21 +376,44 @@ func TestStartWorker_StoresAResentEventOnce(t *testing.T) {
 			t.Fatalf("publish: %v", err)
 		}
 	}
-	waitFor := func(id string) {
+	// settled waits until the worker has acknowledged every message in the stream, which it
+	// does only once their insert has come back with every view filled.
+	settled := func() {
 		t.Helper()
+		js := client.GetJetStream()
+		stream, err := js.Stream(t.Context(), "events")
+		if err != nil {
+			t.Fatalf("events stream: %v", err)
+		}
 		deadline := time.Now().Add(30 * time.Second)
-		for rowsOf(t, ch.Conn, id) == 0 {
-			if time.Now().After(deadline) {
-				t.Fatalf("event %s never reached events", id)
+		for {
+			si, err := stream.Info(t.Context())
+			if err != nil {
+				t.Fatalf("stream info: %v", err)
 			}
-			time.Sleep(100 * time.Millisecond)
+			cons, err := js.Consumer(t.Context(), "events", "events-writer-durable")
+			if err == nil {
+				ci, err := cons.Info(t.Context())
+				if err != nil {
+					t.Fatalf("consumer info: %v", err)
+				}
+				if ci.NumPending == 0 && ci.NumAckPending == 0 && ci.AckFloor.Stream >= si.State.LastSeq {
+					return
+				}
+			} else if !errors.Is(err, jetstream.ErrConsumerNotFound) { // the worker creates it
+				t.Fatalf("consumer: %v", err)
+			}
+			if time.Now().After(deadline) {
+				t.Fatal("the worker never settled every message")
+			}
+			time.Sleep(50 * time.Millisecond)
 		}
 	}
 	first, second := eventAt(eventID(1), "page_view", storedAt), eventAt(eventID(2), "page_view", storedAt)
 	publish(first, second)
-	waitFor(eventID(2))
+	settled()
 	publish(first, second, eventAt(eventID(3), "page_view", storedAt))
-	waitFor(eventID(3))
+	settled()
 
 	for n := 1; n <= 3; n++ {
 		if got := rowsOf(t, ch.Conn, eventID(n)); got != 1 {
