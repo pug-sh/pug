@@ -137,8 +137,9 @@ of the number.
 ### Startup check
 
 `internal/deps/clickhouse`'s `createConnection` reads `version()` after its
-`Ping`. Every process that opens ClickHouse goes through it: the server, every
-worker, the cron jobs, `pug seed` and the demo worker.
+`Ping`. Every process that opens ClickHouse goes through it, but for the three
+below that open it through `database/sql`: the server, every worker, the cron
+jobs but `pug cron rollups`, `pug seed` and the demo worker.
 
 - A failed ping or a failed `version()` is today's connection error. The process
   exits and a restart tries again, so an unreachable ClickHouse recovers by
@@ -154,31 +155,31 @@ worker, the cron jobs, `pug seed` and the demo worker.
   reordered (see Version floor), and only this check stops it.
 - A version string it can't parse logs a warning, and startup goes on.
 
-The goose runner (`internal/app/migrate/clickhouse`) and
-`pug clickhouse rebuild-rollup` open ClickHouse through `database/sql` with
-`OpenDB`, which skips the check, so they run it themselves. The runner checks
-before it applies any ClickHouse migration, every time: once 023 is applied
-nothing is pending, so a ClickHouse rolled back after it would otherwise meet
-no check. `pug migrate` runs it last, after Postgres and NATS, so a refused run
-has already migrated those two. A rollback doesn't check, since 023's down only
-takes the settings off. It rewrites no part, so it is no way back below the
-floor (see To back out, in the runbook). `pug migrate` only goes up; the
-rollback is `pug clickhouse migrate --direction down --num N`, which undoes the
-newest N migrations (`--num 1` undoes 023 while it is the newest), and without
-`--num` undoes them all. `pug seed` checks through `createConnection` before
-its reset. The reset drops Postgres, then runs the runner's down, which doesn't
-check, and its up, whose refusal would come after both stores were dropped and
-leave ClickHouse without its tables.
+The goose runner (`internal/app/migrate/clickhouse`),
+`pug clickhouse rebuild-rollup` and `pug cron rollups` open ClickHouse through
+`database/sql` with `OpenDB`, which skips the check, so they run it themselves.
+The runner checks before it applies any ClickHouse migration, every time: once
+023 is applied nothing is pending, so a ClickHouse rolled back after it would
+otherwise meet no check. `pug migrate` runs it last, after Postgres and NATS, so
+a refused run has already migrated those two. A rollback doesn't check, since
+023's down only takes the settings off. It rewrites no part, so it is no way
+back below the floor (see To back out, in the runbook). `pug migrate` only goes
+up; the rollback is `pug clickhouse migrate --direction down --num N`, which
+undoes the newest N migrations (`--num 1` undoes 023 while it is the newest),
+and without `--num` undoes them all. `pug seed` checks through
+`createConnection` before its reset. The reset drops Postgres, then runs the
+runner's down, which doesn't check, and its up, whose refusal would come after
+both stores were dropped and leave ClickHouse without its tables.
 
 Each check reads the version of the server that answers it. A process checks
-once, when it connects; the runner and `pug clickhouse rebuild-rollup` check
-before they start; and 023 checks the server its `ALTER` changes, on the same
-connection. Pug runs against one ClickHouse server. Behind a proxy or a failover
-that can send a connection, or over HTTP a single request, to another server,
-every server it can reach must be at or above the floor, from before 023 runs
-for as long as pug runs: a running process never checks a server its later
-connections reach, and one below the floor serves bucketed months with their
-keys reordered, or can't attach `events`.
+once, when it connects; the runner, `pug clickhouse rebuild-rollup` and each run
+of `pug cron rollups` check before they start; and 023 checks the server its
+`ALTER` changes, on the same connection. Pug runs against one ClickHouse server.
+Behind a proxy or a failover that can send a connection, or over HTTP a single
+request, to another server, every server it can reach must be at or above the
+floor, from before 023 runs for as long as pug runs: a running process never
+checks a server its later connections reach, and one below the floor serves
+bucketed months with their keys reordered, or can't attach `events`.
 
 ### Version floor
 
@@ -730,12 +731,12 @@ copy goes before any schedule resumes.
 ## Decided in the build
 
 - The version check is `CheckVersion` in `internal/deps/clickhouse/version.go`,
-  which `createConnection`, the migration runner's `Up`, migration 023 and
-  rebuild-rollup call. Its error reads, for example, "ClickHouse 26.5.1.882 is
-  too old for this release of pug: on the 26.5 line it needs 26.5.7.64 or
-  later. Upgrade ClickHouse, 26.8 LTS recommended, then run pug again". A
-  server before 26.3 is told 26.3.18.32, and a 26.4 server that no 26.4
-  release has the fixes.
+  which `createConnection`, the migration runner's `Up`, migration 023,
+  rebuild-rollup and the rollups job call. Its error reads, for example,
+  "ClickHouse 26.5.1.882 is too old for this release of pug: on the 26.5 line it
+  needs 26.5.7.64 or later. Upgrade ClickHouse, 26.8 LTS recommended, then run
+  pug again". A server before 26.3 is told 26.3.18.32, and a 26.4 server that no
+  26.4 release has the fixes.
 - The forced-merge test lives in `internal/core/clickhouse` and reads through
   the events reader and the insights executor. Merges are held until its first
   reads are done, so those reads are over the parts as inserted, and each

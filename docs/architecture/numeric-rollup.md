@@ -751,6 +751,9 @@ was an erased person's reads that value as its MIN and MAX, where raw reads 0.
   Tiles read them until a rebuild that starts after the erasure request
   completes (section 6). A rebuild that starts earlier can copy them from events
   the erasure has yet to delete, and keeps them until the next one.
+  `pug cron rollups` runs that rebuild while a completed request waits, once an
+  interval has passed since a run last cleared any
+  ([`rollup-erasure.md`](rollup-erasure.md)).
   [`erasure.md`](erasure.md) names the table.
 - `internal/lint`'s `tenantTables` names it, so every read must filter on
   `project_id`.

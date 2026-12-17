@@ -192,24 +192,25 @@ type Campaign struct {
 }
 
 type ComplianceRequest struct {
-	ID             string
-	ProjectID      string
-	Kind           string
-	ProfileID      pgtype.Text
-	ExternalID     pgtype.Text
-	Status         string
-	DistinctIds    []string
-	SessionIds     []string
-	EventsAffected int64
-	RequestedBy    pgtype.Text
-	RequestedAt    pgtype.Timestamptz
-	CompletedAt    pgtype.Timestamptz
-	UpdateTime     pgtype.Timestamptz
-	Error          pgtype.Text
-	BatchID        pgtype.Text
-	FirstStatement pgtype.Int4
-	StatementCount pgtype.Int4
-	DoneTables     []string
+	ID               string
+	ProjectID        string
+	Kind             string
+	ProfileID        pgtype.Text
+	ExternalID       pgtype.Text
+	Status           string
+	DistinctIds      []string
+	SessionIds       []string
+	EventsAffected   int64
+	RequestedBy      pgtype.Text
+	RequestedAt      pgtype.Timestamptz
+	CompletedAt      pgtype.Timestamptz
+	UpdateTime       pgtype.Timestamptz
+	Error            pgtype.Text
+	BatchID          pgtype.Text
+	FirstStatement   pgtype.Int4
+	StatementCount   pgtype.Int4
+	DoneTables       []string
+	RollupsClearedAt pgtype.Timestamptz
 }
 
 type CronState struct {

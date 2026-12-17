@@ -1,7 +1,7 @@
 name: Release
 
 # Releases are deliberate, not every push. Pushing a SemVer tag (vX.Y.Z) builds the
-# seventeen per-role images and pushes them to GHCR (GitHub Container Registry). Plain branch
+# per-role images in the matrix below and pushes them to GHCR (GitHub Container Registry). Plain branch
 # pushes never trigger this; they only run CI (ci.yaml).
 on:
   push:
@@ -38,6 +38,7 @@ jobs:
           - { name: cron-usage,              cmd: cron/usage,               target: app }
           - { name: cron-purge,              cmd: cron/purge,               target: app }
           - { name: cron-erasure,            cmd: cron/erasure,             target: app }
+          - { name: cron-rollups,            cmd: cron/rollups,             target: app }
           - { name: cron-retention,          cmd: cron/retention,           target: app }
           - { name: cron-expired-tokens,     cmd: cron/expired-tokens,      target: app }
           - { name: cron-affiliates,         cmd: cron/affiliates,          target: app }

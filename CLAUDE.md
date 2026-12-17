@@ -117,6 +117,12 @@ make clickstack
 # is done before it queues: locally, run it until the request is COMPLETED.
 ./bin/pug cron erasure
 
+# One pass clearing erased people's values from the 30-minute rollups, then
+# exits. Deployed as a daily k8s CronJob (image `cron-rollups`,
+# cmd/cron/rollups); nothing else schedules it. When it rebuilds, what it marks
+# and what it drops: docs/architecture/rollup-erasure.md.
+./bin/pug cron rollups
+
 # One retention pass, then exits (docs/architecture/data-retention.md). Deployed as
 # a daily k8s CronJob (image `cron-retention`, cmd/cron/retention), under its own
 # advisory lock and a 30m timeout, with the server's billing config so both resolve

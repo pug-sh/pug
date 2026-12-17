@@ -120,6 +120,26 @@ func (q *Queries) FreezeEraseRequest(ctx context.Context, arg FreezeEraseRequest
 	return result.RowsAffected(), nil
 }
 
+const markEraseRequestsRollupsCleared = `-- name: MarkEraseRequestsRollupsCleared :execrows
+update compliance_requests
+set rollups_cleared_at = now()
+where id = any ($1::char(20)[])
+  and kind = 'erase'
+  and status = 'completed'
+  and rollups_cleared_at is null
+`
+
+// Marks the listed erase requests as cleared from the 30-minute rollups, once a
+// rebuild that started after the listing made both live. A request already marked,
+// or gone with its project, is left as it is.
+func (q *Queries) MarkEraseRequestsRollupsCleared(ctx context.Context, ids []string) (int64, error) {
+	result, err := q.db.Exec(ctx, markEraseRequestsRollupsCleared, ids)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const markErasureBatchChecked = `-- name: MarkErasureBatchChecked :exec
 update erasure_batches set checked_at = $1 where id = $2
 `

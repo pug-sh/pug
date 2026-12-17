@@ -413,8 +413,10 @@ All in `internal/core/insights`:
   dropped.
 - **Erasure.** Nothing. As with the daily table, the key has no person:
   `uniq_state` holds hashed distinct ids inside an aggregate state, and there is
-  no row to delete for one person. [`erasure.md`](erasure.md) names the new
-  table.
+  no row to delete for one person. `pug cron rollups` rebuilds the table from
+  `events` while a completed request waits, which drops the erased ids' hashes
+  ([`rollup-erasure.md`](rollup-erasure.md)). [`erasure.md`](erasure.md) names
+  the new table.
 - **During a rebuild.** A rebuild swaps a copy in as the numeric rollup's does,
   through the same code, and applies the deletes purge and retention make while
   it runs the same way, with the same cases left for their next pass or a rerun
