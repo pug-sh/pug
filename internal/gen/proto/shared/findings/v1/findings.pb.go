@@ -1639,9 +1639,9 @@ const file_shared_findings_v1_findings_proto_rawDesc = "" +
 	"dimensions\x18\x05 \x03(\v2#.shared.findings.v1.DimensionChangeR\n" +
 	"dimensions\x12,\n" +
 	"\x04lead\x18\x06 \x01(\v2\x18.shared.findings.v1.LeadR\x04lead\x12\x14\n" +
-	"\x05usual\x18\a \x01(\bR\x05usualX\x02\"\x9f\x01\n" +
-	"\x0fDimensionChange\x12\x1a\n" +
-	"\bproperty\x18\x01 \x01(\tR\bproperty\x127\n" +
+	"\x05usual\x18\a \x01(\bR\x05usualX\x02\"\xbc\x01\n" +
+	"\x0fDimensionChange\x127\n" +
+	"\bproperty\x18\x01 \x01(\tB\x1b\xbaH\x18r\x162\x14^\\$?[a-zA-Z0-9_.-]+$R\bproperty\x127\n" +
 	"\x06values\x18\x02 \x03(\v2\x1f.shared.findings.v1.ValueChangeR\x06values\x125\n" +
 	"\x05other\x18\x03 \x01(\v2\x1f.shared.findings.v1.ValueChangeR\x05otherX\x02\"\x9d\x01\n" +
 	"\vValueChange\x12\x14\n" +
@@ -1650,9 +1650,9 @@ const file_shared_findings_v1_findings_proto_rawDesc = "" +
 	"eventCount\x12\x1a\n" +
 	"\bbaseline\x18\x03 \x01(\x01R\bbaseline\x12\x16\n" +
 	"\x06change\x18\x04 \x01(\x01R\x06change\x12!\n" +
-	"\fchange_share\x18\x05 \x01(\x01R\vchangeShareX\x02\"\x98\x01\n" +
-	"\x04Lead\x12\x1a\n" +
-	"\bproperty\x18\x01 \x01(\tR\bproperty\x125\n" +
+	"\fchange_share\x18\x05 \x01(\x01R\vchangeShareX\x02\"\xb5\x01\n" +
+	"\x04Lead\x127\n" +
+	"\bproperty\x18\x01 \x01(\tB\x1b\xbaH\x18r\x162\x14^\\$?[a-zA-Z0-9_.-]+$R\bproperty\x125\n" +
 	"\x05value\x18\x02 \x01(\v2\x1f.shared.findings.v1.ValueChangeR\x05value\x12;\n" +
 	"\bcontrols\x18\x03 \x03(\v2\x1f.shared.findings.v1.ValueChangeR\bcontrolsX\x02*Z\n" +
 	"\tExclusion\x12\x19\n" +

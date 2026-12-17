@@ -258,11 +258,9 @@ func (e *Executor) dimensionCountsQuery(projectID string, req *insightsv1.QueryR
 			GroupBy("dim_name", "dim_value"))
 	}
 	q := chq.NewQuery()
-	from := "src"
 	if len(reads) == 1 {
-		q.With("src", reads[0])
+		q.With("counts", reads[0])
 	} else {
-		from = "counts"
 		q.WithUnion("src", chq.UnionAll(reads...)).With("counts", chq.NewQuery().
 			Select("dim_name", "dim_value", "sum(src.sel) AS sel", "sum(src.base) AS base").
 			From("src").
@@ -277,7 +275,7 @@ func (e *Executor) dimensionCountsQuery(projectID string, req *insightsv1.QueryR
 			fmt.Sprintf("groupArraySorted(%d)(tuple(-abs(sel - base / %d), dim_value, toInt64(sel), toInt64(base))) AS moved", moved, max(len(baseline), 1)),
 			fmt.Sprintf("groupArraySorted(%d)(tuple(-toInt64(base), dim_value, toInt64(sel), toInt64(base))) AS largest", largest),
 		).
-		From(from).
+		From("counts").
 		GroupBy("dim_name")
 	q.With("tops", tops).
 		Select("dim_name", "dim_sel", "dim_base",
