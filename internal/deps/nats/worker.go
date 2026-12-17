@@ -769,21 +769,6 @@ func recordDLQOutcome(ctx context.Context, stream, consumer, disposition string,
 	))
 }
 
-// headerOriginalStream names, on a dead-letter copy, the stream the message came from.
-const headerOriginalStream = "original_stream"
-
-// Redelivered reports whether msg may have been processed before, and so may have left
-// some of its work done: a delivery after the first, metadata that can't be read, or a
-// dead-letter copy replayed with its headers. A replay without them can't be told from a
-// new message.
-func Redelivered(msg jetstream.Msg) bool {
-	if msg.Headers().Get(headerOriginalStream) != "" {
-		return true
-	}
-	meta, err := msg.Metadata()
-	return err != nil || meta.NumDelivered > 1
-}
-
 // dlqContext returns a context for the DLQ publish that is decoupled from the
 // per-message processing deadline. A message that fails *because* it exhausted
 // its ProcessingTimeout arrives with procCtx already cancelled; publishing the
@@ -811,7 +796,7 @@ func (w *natsWorker) publishToDLQ(ctx context.Context, msg jetstream.Msg, meta *
 	// Copy original message headers for tracing and debugging.
 	maps.Copy(dlqMsg.Header, msg.Headers())
 	dlqMsg.Header.Set("original_subject", msg.Subject())
-	dlqMsg.Header.Set(headerOriginalStream, w.config.StreamName)
+	dlqMsg.Header.Set("original_stream", w.config.StreamName)
 	dlqMsg.Header.Set("original_consumer", w.config.ConsumerName)
 	if processingErr != nil {
 		dlqMsg.Header.Set("error_reason", processingErr.Error())

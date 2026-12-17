@@ -94,44 +94,6 @@ func newTestWorker(proc MessageProcessor, js jetstream.JetStream) *natsWorker {
 
 func failProc(context.Context, jetstream.Msg) error { return errors.New("boom") }
 
-// A processor asks before it skips work an earlier delivery may have left half done, so
-// every case that could hide one counts: a second delivery, metadata that can't be read,
-// and a dead-letter copy replayed with its headers, whose first life may have failed.
-func TestRedelivered(t *testing.T) {
-	for name, tc := range map[string]struct {
-		msg  *fakeMsg
-		want bool
-	}{
-		"first delivery":      {&fakeMsg{meta: &jetstream.MsgMetadata{NumDelivered: 1}}, false},
-		"second delivery":     {&fakeMsg{meta: &jetstream.MsgMetadata{NumDelivered: 2}}, true},
-		"unreadable metadata": {&fakeMsg{metaErr: errors.New("no metadata")}, true},
-		"replayed from the DLQ": {&fakeMsg{
-			headers: nats.Header{"original_stream": {"events"}},
-			meta:    &jetstream.MsgMetadata{NumDelivered: 1},
-		}, true},
-	} {
-		t.Run(name, func(t *testing.T) {
-			if got := Redelivered(tc.msg); got != tc.want {
-				t.Errorf("Redelivered = %v, want %v", got, tc.want)
-			}
-		})
-	}
-}
-
-// The header Redelivered reads is the one a dead-letter copy carries.
-func TestDLQCopyCountsAsRedelivered(t *testing.T) {
-	js := &fakeJetStream{}
-	w := newTestWorker(failProc, js)
-	w.handleMessage(context.Background(), &fakeMsg{subject: "s.sub", meta: &jetstream.MsgMetadata{NumDelivered: uint64(w.config.MaxDeliver)}})
-	if len(js.published) != 1 {
-		t.Fatalf("dead-lettered %d messages, want 1", len(js.published))
-	}
-	replay := &fakeMsg{headers: js.published[0].Header, meta: &jetstream.MsgMetadata{NumDelivered: 1}}
-	if !Redelivered(replay) {
-		t.Errorf("a replay with the DLQ copy's headers %v counts as a first delivery", js.published[0].Header)
-	}
-}
-
 func TestNakBackoff(t *testing.T) {
 	schedule := []time.Duration{1 * time.Second, 5 * time.Second, 15 * time.Second, 30 * time.Second}
 	w := &natsWorker{config: WorkerConfig{BackOff: schedule}}
