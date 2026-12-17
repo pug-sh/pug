@@ -480,10 +480,10 @@ convert whatever plain parts it still holds.
 4. Rerun step 2, whatever the client printed: every part of the month shows as
    bucketed.
 
-`FINAL` also folds duplicate deliveries that merges hadn't folded yet. The
-month's raw totals drop to the true count, while the rollups keep their
-over-count of redelivered events (the caveat of migration 006), so raw-served
-and rollup-served tiles differ by the month's redelivery rate.
+`FINAL` also folds copies of an event that merges hadn't folded yet. The month's
+raw totals drop to the true count, while the rollups keep every copy they
+counted (the caveat of migration 006), so raw-served and rollup-served tiles
+differ by those copies.
 
 In the bench, rewriting a merged month of 5.9M rows into buckets took 19.5 s on
 one core, about 3.3 microseconds a row, with a peak of 258 MiB.
