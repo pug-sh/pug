@@ -338,4 +338,9 @@ export enum ErrorReason {
   // The app claim's state does not allow the requested action. Connect code is
   // FAILED_PRECONDITION.
   ERROR_REASON_APP_CLAIM_INVALID_STATE = 111;
+
+  // Findings.
+  // The windows to compare hold too many events to count. The message says what
+  // to change. Connect code is RESOURCE_EXHAUSTED.
+  ERROR_REASON_FINDING_TOO_LARGE = 117;
 }

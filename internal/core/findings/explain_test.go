@@ -375,8 +375,8 @@ func TestExplain_CutsAnOpenWindowAtNow(t *testing.T) {
 		}
 	}
 	for _, now := range []time.Time{noon.Add(30 * time.Second), noon.AddDate(0, 0, -1)} {
-		if _, err := (&Service{counts: f}).Explain(t.Context(), "proj", "", anHour().Build(), now); !errors.Is(err, ErrJustBegun) {
-			t.Errorf("at %v: %v, want ErrJustBegun", now, err)
+		if _, err := (&Service{counts: f}).Explain(t.Context(), "proj", "", anHour().Build(), now); !errors.Is(err, ErrTooEarly) {
+			t.Errorf("at %v: %v, want ErrTooEarly", now, err)
 		}
 	}
 }
