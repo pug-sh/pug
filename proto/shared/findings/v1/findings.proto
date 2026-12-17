@@ -181,7 +181,7 @@ export message Observed {
 
 // DimensionChange is the change by one property, such as $os.
 export message DimensionChange {
-  string property = 1;
+  string property = 1 [(buf.validate.field).string.pattern = "^\\$?[a-zA-Z0-9_.-]+$"];
   // The values that moved most, up to 5, the largest move first. An empty value means the events
   // without the property.
   repeated ValueChange values = 2;
@@ -204,7 +204,7 @@ export message ValueChange {
 
 // Lead is the value that moved furthest from what the whole change predicts for its size.
 export message Lead {
-  string property = 1;
+  string property = 1 [(buf.validate.field).string.pattern = "^\\$?[a-zA-Z0-9_.-]+$"];
   ValueChange value = 2;
   // Up to 3 other values of the property, each at least 5% of the baseline, the largest first.
   // Where they stayed near their baseline, the change is the leading value's own.
