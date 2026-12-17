@@ -61,9 +61,9 @@ func TestARetriedCrawlerRequestStoresOneRow(t *testing.T) {
 	if err != nil {
 		t.Fatalf("fetch: %v", err)
 	}
-	var data [][]byte
+	var data []eventsworker.Message
 	for msg := range msgs.Messages() {
-		data = append(data, msg.Data())
+		data = append(data, eventsworker.Message{Data: msg.Data()})
 	}
 	for _, err := range eventsworker.NewProcessor(ch.Conn).ProcessBatch(ctx, data) {
 		if err != nil {
