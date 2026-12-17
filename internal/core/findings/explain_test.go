@@ -1,11 +1,14 @@
 package findings
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"errors"
+	"log/slog"
 	"math"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -348,6 +351,23 @@ func TestExplain_ASeriesCountsAsItsBar(t *testing.T) {
 				t.Errorf("series = %v", got.GetSeries())
 			}
 		})
+	}
+}
+
+// A person sees only "internal error" for this, so the log has to name the zone.
+func TestExplain_LogsAZoneThatWontLoad(t *testing.T) {
+	var logs bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+
+	if _, err := (&Service{counts: &fakeCounter{}}).Explain(t.Context(), "proj", "Mars/Olympus", anHour().Build(), time.Now()); err == nil {
+		t.Error("explained a window in a zone that doesn't exist")
+	}
+	for _, want := range []string{"level=ERROR", "Mars/Olympus", "project_id=proj"} {
+		if !strings.Contains(logs.String(), want) {
+			t.Errorf("logged %q, want %s in it", logs.String(), want)
+		}
 	}
 }
 

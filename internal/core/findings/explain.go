@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"math"
 	"slices"
 	"time"
@@ -14,9 +15,11 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/pug-sh/pug/internal/core/insights"
+	"github.com/pug-sh/pug/internal/deps/telemetry"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	findingsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/findings/v1"
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
+	"github.com/pug-sh/pug/internal/slogx"
 	"github.com/pug-sh/pug/internal/tzx"
 )
 
@@ -64,6 +67,8 @@ func NewService(x *insights.Executor) *Service {
 func (s *Service) Explain(ctx context.Context, projectID, timezone string, req *findingsv1.ExplainRequest, now time.Time) (*findingsv1.Finding, error) {
 	loc, err := tzx.Load(timezone)
 	if err != nil {
+		slog.ErrorContext(ctx, "a project's time zone failed to load", slogx.Error(err), slog.String("project_id", projectID))
+		telemetry.RecordError(ctx, err)
 		return nil, fmt.Errorf("explain: %w", err)
 	}
 	now = now.Truncate(time.Millisecond) // as fine as an event's time, so the window reads the same again
