@@ -1,4 +1,4 @@
-{"format": 1, "unserved": ["sdk.devices.v1", "shared.campaigns.v1", "shared.delivery.v1"], "packages": {
+{"format": 1, "unserved": ["sdk.devices.v1", "shared.campaigns.v1", "shared.delivery.v1", "shared.findings.v1"], "packages": {
 "sdk.events.v1": {"minor": 2, "status": "served", "internal": ["EventBatch"], "digest": "sha256:3476df14dd16e19cbfe09838cbed8c5e4dd8f89f692aa1e5d2b7bbba75ae7ec7"},
 "sdk.profiles.v1": {"minor": 2, "status": "served", "internal": ["ProfileIdentifyMessage"], "digest": "sha256:70c4964eb13cd1e119eea70b03c57987f28bc81d7b2908e9b3825afd56e2815f"},
 "shared.activity.v1": {"minor": 1, "status": "served", "digest": "sha256:df366a3ec4332390cd7e341c2679ffd4c92c6a13dae7f68b38a659fb16130ef7"},
