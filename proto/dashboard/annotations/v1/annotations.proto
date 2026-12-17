@@ -21,8 +21,8 @@ service AnnotationsService {
   // Lists the notes that overlap [start_time, end_time), by start time and then
   // id. Soft-deleted burst notes are left out. A page_size of 0 means 100.
   rpc List(ListRequest) returns (ListResponse);
-  // Adds a note at a moment, written by the caller. An emoji Twemoji 17
-  // doesn't draw gets INVALID_ARGUMENT with ANNOTATION_EMOJI_UNSUPPORTED.
+  // Adds a note at a moment, written by the caller. An emoji Twemoji doesn't
+  // draw gets INVALID_ARGUMENT with ANNOTATION_EMOJI_UNSUPPORTED.
   rpc Create(CreateRequest) returns (CreateResponse);
   // Changes a person's note, as AIP-134 describes. With no update_mask it
   // replaces the fields the request sets, and the rest keep their values.
@@ -85,8 +85,8 @@ export message Annotation {
   BurstDetails burst = 7;
   google.protobuf.Timestamp create_time = 8;
   google.protobuf.Timestamp update_time = 9;
-  // One emoji, which the dashboard draws as Twemoji 17. Empty for the
-  // category's default.
+  // One emoji, which the dashboard draws as Twemoji. Empty for the category's
+  // default.
   string emoji = 10;
   Category category = 11;
   // A link the note is about. https only.
@@ -161,8 +161,8 @@ export message CreateRequest {
       gt: {seconds: 946684800}
     }
   }];
-  // One emoji, which the dashboard draws as Twemoji 17. Empty for the
-  // category's default.
+  // One emoji, which the dashboard draws as Twemoji. Empty for the category's
+  // default.
   string emoji = 3 [(buf.validate.field).string.max_bytes = 64];
   Category category = 4 [(buf.validate.field).enum.defined_only = true];
   // A link the note is about. https only. Empty for none.

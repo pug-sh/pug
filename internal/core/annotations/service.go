@@ -30,7 +30,7 @@ var (
 	ErrNotFound         = errors.New("annotation not found")
 	ErrNotEditable      = errors.New("a burst note can be dismissed but not edited")
 	ErrUnknownProject   = errors.New("annotation project has no row")
-	ErrUnsupportedEmoji = errors.New("emoji is not one Twemoji 17 draws")
+	ErrUnsupportedEmoji = errors.New("emoji is not one Twemoji draws")
 )
 
 // PersonNote is what a person sets on a note.
@@ -117,7 +117,7 @@ func parsePageToken(token string) (time.Time, string, error) {
 }
 
 // Create adds a person's note, written by authorID. It returns
-// ErrUnsupportedEmoji for an emoji Twemoji 17 doesn't draw.
+// ErrUnsupportedEmoji for an emoji Twemoji doesn't draw.
 func (s *Service) Create(ctx context.Context, projectID, authorID string, n PersonNote) (*annotationsv1.Annotation, error) {
 	if n.Emoji != "" && !drawable(n.Emoji) {
 		return nil, ErrUnsupportedEmoji
@@ -141,7 +141,7 @@ func (s *Service) Create(ctx context.Context, projectID, authorID string, n Pers
 // Update replaces the fields of a person's note that replace names, from n,
 // and keeps the rest; the last write wins. With no field named it writes
 // nothing and returns the note, as AIP-134 has an empty update mask do. It
-// returns ErrUnsupportedEmoji for an emoji Twemoji 17 doesn't draw,
+// returns ErrUnsupportedEmoji for an emoji Twemoji doesn't draw,
 // ErrNotEditable for a burst note, and ErrNotFound when the project has no
 // such note, or the burst note is deleted.
 func (s *Service) Update(ctx context.Context, projectID, id string, n PersonNote, replace Fields) (*annotationsv1.Annotation, error) {

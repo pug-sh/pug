@@ -1,8 +1,6 @@
 package annotations
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"regexp"
 	"strings"
 	"testing"
@@ -10,19 +8,20 @@ import (
 
 // Emoji are built from code points, so this file stays ASCII.
 
-func TestTwemojiManifestPinned(t *testing.T) {
-	sum := sha256.Sum256([]byte(twemojiManifest))
-	if got := hex.EncodeToString(sum[:]); got != twemojiManifestSHA256 {
-		t.Fatalf("twemoji.txt sha256 = %s; want %s", got, twemojiManifestSHA256)
-	}
+// TestTwemojiManifest pins nothing that a new Twemoji release changes, so a release touches only twemoji.txt.
+func TestTwemojiManifest(t *testing.T) {
 	stems := strings.Split(strings.TrimSuffix(twemojiManifest, "\n"), "\n")
-	if len(stems) != 4010 {
-		t.Fatalf("twemoji.txt has %d stems; want 4010", len(stems))
+	// Version 17 draws 4,010 already, so fewer than 4,000 mean a copy that was cut short.
+	if len(stems) < 4000 {
+		t.Errorf("twemoji.txt has %d stems; want at least 4000", len(stems))
 	}
 	stem := regexp.MustCompile(`^[0-9a-f]+(-[0-9a-f]+)*$`)
 	for i, s := range stems {
 		if !stem.MatchString(s) {
 			t.Errorf("line %d, %q, is not a stem", i+1, s)
+		}
+		if i > 0 && s <= stems[i-1] {
+			t.Errorf("line %d, %q, doesn't sort after %q", i+1, s, stems[i-1])
 		}
 	}
 }
@@ -75,7 +74,7 @@ func TestDrawable(t *testing.T) {
 		{"a letter", "a", false},
 		{"two rockets", string([]rune{0x1F680, 0x1F680}), false},
 		{"a rocket and a space", string([]rune{0x1F680, 0x20}), false},
-		{"U+1FAEB, which Twemoji 17 lacks", string(rune(0x1FAEB)), false},
+		{"a dog joined to a rocket", string([]rune{0x1F436, 0x200D, 0x1F680}), false},
 		{"the replacement character", string(rune(0xFFFD)), false},
 		{"a lone U+FE0F", string(rune(0xFE0F)), false},
 		{"invalid UTF-8", string([]byte{0xFF}), false},

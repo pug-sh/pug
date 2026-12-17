@@ -222,10 +222,11 @@ func TestCreateRefusesUnsupportedEmoji(t *testing.T) {
 	_, err := h.client.Create(t.Context(), connect.NewRequest(annotationsv1.CreateRequest_builder{
 		Text:      proto.String("Launch"),
 		StartTime: timestamppb.New(time.Date(2026, 5, 12, 9, 30, 0, 0, time.UTC)),
-		Emoji:     proto.String(string(rune(0x1FAEB))), // Emoji 18, which Twemoji 17 doesn't draw
+		// A dog joined to a rocket, which Twemoji doesn't draw.
+		Emoji: proto.String(string([]rune{0x1F436, 0x200D, 0x1F680})),
 	}.Build()))
 	if connect.CodeOf(err) != connect.CodeInvalidArgument || reasonOf(err) != string(apperr.ReasonAnnotationEmojiUnsupported) {
-		t.Errorf("Create with U+1FAEB = %v, reason %q; want InvalidArgument, %s", err, reasonOf(err), apperr.ReasonAnnotationEmojiUnsupported)
+		t.Errorf("Create with an unsupported emoji = %v, reason %q; want InvalidArgument, %s", err, reasonOf(err), apperr.ReasonAnnotationEmojiUnsupported)
 	}
 }
 

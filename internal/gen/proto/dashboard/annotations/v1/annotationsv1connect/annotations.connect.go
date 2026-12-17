@@ -51,8 +51,8 @@ type AnnotationsServiceClient interface {
 	// Lists the notes that overlap [start_time, end_time), by start time and then
 	// id. Soft-deleted burst notes are left out. A page_size of 0 means 100.
 	List(context.Context, *connect.Request[v1.ListRequest]) (*connect.Response[v1.ListResponse], error)
-	// Adds a note at a moment, written by the caller. An emoji Twemoji 17
-	// doesn't draw gets INVALID_ARGUMENT with ANNOTATION_EMOJI_UNSUPPORTED.
+	// Adds a note at a moment, written by the caller. An emoji Twemoji doesn't
+	// draw gets INVALID_ARGUMENT with ANNOTATION_EMOJI_UNSUPPORTED.
 	Create(context.Context, *connect.Request[v1.CreateRequest]) (*connect.Response[v1.CreateResponse], error)
 	// Changes a person's note, as AIP-134 describes. With no update_mask it
 	// replaces the fields the request sets, and the rest keep their values.
@@ -142,8 +142,8 @@ type AnnotationsServiceHandler interface {
 	// Lists the notes that overlap [start_time, end_time), by start time and then
 	// id. Soft-deleted burst notes are left out. A page_size of 0 means 100.
 	List(context.Context, *connect.Request[v1.ListRequest]) (*connect.Response[v1.ListResponse], error)
-	// Adds a note at a moment, written by the caller. An emoji Twemoji 17
-	// doesn't draw gets INVALID_ARGUMENT with ANNOTATION_EMOJI_UNSUPPORTED.
+	// Adds a note at a moment, written by the caller. An emoji Twemoji doesn't
+	// draw gets INVALID_ARGUMENT with ANNOTATION_EMOJI_UNSUPPORTED.
 	Create(context.Context, *connect.Request[v1.CreateRequest]) (*connect.Response[v1.CreateResponse], error)
 	// Changes a person's note, as AIP-134 describes. With no update_mask it
 	// replaces the fields the request sets, and the rest keep their values.

@@ -6,15 +6,12 @@ import (
 	"strings"
 )
 
-// twemojiManifest holds the stem of every emoji Twemoji 17 draws, one a line: a byte copy of the app's
-// src/lib/twemoji-manifest.txt, which `bun run sync:twemoji` writes there. A new Twemoji release updates this copy
-// first, so pug never refuses an emoji the dashboard offers.
+// twemojiManifest holds the stem of every emoji Twemoji draws, one a line: a byte copy of the app's
+// src/lib/twemoji-manifest.txt. A new Twemoji release updates this copy first, so pug never refuses an emoji the
+// dashboard offers.
 //
 //go:embed twemoji.txt
 var twemojiManifest string
-
-// twemojiManifestSHA256 pins the copy, as the app's manifest test pins the original.
-const twemojiManifestSHA256 = "710a493ad8aa428dbf580cf29d3ac8d611dd7b42b80f5160a0a16563f20a6722"
 
 var twemojiStems = func() map[string]struct{} {
 	lines := strings.Split(strings.TrimSuffix(twemojiManifest, "\n"), "\n")
@@ -47,7 +44,7 @@ func twemojiStem(emoji string) string {
 	return b.String()
 }
 
-// drawable reports whether emoji is a single emoji that Twemoji 17 draws.
+// drawable reports whether emoji is a single emoji that Twemoji draws.
 func drawable(emoji string) bool {
 	_, ok := twemojiStems[twemojiStem(emoji)]
 	return ok
