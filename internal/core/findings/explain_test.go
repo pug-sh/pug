@@ -30,6 +30,7 @@ type fakeCounter struct {
 	newest time.Time
 	isNew  bool // the event has no day before the window
 	err    error
+	dimErr error // CountDimensions'
 
 	mu       sync.Mutex
 	req      *insightsv1.QueryRequest
@@ -47,7 +48,7 @@ func (f *fakeCounter) CountWindows(_ context.Context, _ string, req *insightsv1.
 
 func (f *fakeCounter) CountDimensions(_ context.Context, _ string, _ *insightsv1.QueryRequest, _ *insights.SeriesValue, _ insights.TimeWindow, baseline []insights.TimeWindow, _, _ int, _ time.Time) (insights.ValueCount, []insights.DimensionCounts, error) {
 	f.baseline = baseline
-	return f.total, f.dims, nil
+	return f.total, f.dims, f.dimErr
 }
 
 func (f *fakeCounter) DailyCounts(_ context.Context, _, _ string, span insights.TimeWindow) ([]insights.DayCount, error) {
@@ -422,9 +423,16 @@ func TestExplain_WeeksKeepTheProjectsLocalTime(t *testing.T) {
 	}
 }
 
+// The handler tells a count that is too large by its error. A rollup can serve a series' own count
+// and not its breakdowns, so either read can be the one that fails.
 func TestExplain_ReturnsWhatTheCountsFailedWith(t *testing.T) {
-	f := &fakeCounter{counts: []int64{0, 0, 0, 0, 0}, err: insights.ErrTooManyRows}
-	if _, err := (&Service{counts: f}).Explain(t.Context(), "proj", "", anHour().Build(), longAgo); !errors.Is(err, insights.ErrTooManyRows) {
-		t.Errorf("err = %v, want ErrTooManyRows", err)
+	for name, f := range map[string]*fakeCounter{
+		"the windows":    {counts: []int64{0, 0, 0, 0, 0}, err: insights.ErrTooManyRows},
+		"the dimensions": {counts: []int64{0, 0, 0, 0, 0}, dimErr: insights.ErrTooManyRows},
+	} {
+		got, err := (&Service{counts: f}).Explain(t.Context(), "proj", "", anHour().Build(), longAgo)
+		if !errors.Is(err, insights.ErrTooManyRows) || got != nil {
+			t.Errorf("%s: %v, %v, want ErrTooManyRows", name, got, err)
+		}
 	}
 }

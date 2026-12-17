@@ -398,17 +398,17 @@ func (e *Executor) NewestEvent(ctx context.Context, projectID string, now time.T
 // eachRow runs sql and hands scan each row of its answer. A query past its max_rows_to_read is
 // ErrTooManyRows, which is the question's fault and not the server's.
 func (e *Executor) eachRow(ctx context.Context, what, projectID, sql string, args []any, scan func(driver.Rows) error) error {
-	fail := func(err error) error {
+	fail := func(step string, err error) error {
 		if ex, ok := errors.AsType[*clickhouse.Exception](err); ok && ex.Code == tooManyRows {
 			slog.WarnContext(ctx, "a count would read too many events", slogx.Error(err), slog.String("project_id", projectID))
 			return ErrTooManyRows
 		}
-		recordQueryError(ctx, "clickhouse: "+what+" failed", projectID, sql, len(args), err)
+		recordQueryError(ctx, "clickhouse: "+what+step+" failed", projectID, sql, len(args), err)
 		return err
 	}
 	rows, err := e.ch.Query(ctx, sql, args...)
 	if err != nil {
-		return fail(err)
+		return fail("", err)
 	}
 	defer func() {
 		if err := rows.Close(); err != nil {
@@ -417,11 +417,11 @@ func (e *Executor) eachRow(ctx context.Context, what, projectID, sql string, arg
 	}()
 	for rows.Next() {
 		if err := scan(rows); err != nil {
-			return fail(err)
+			return fail(" scan", err)
 		}
 	}
 	if err := rows.Err(); err != nil {
-		return fail(err)
+		return fail(" iteration", err)
 	}
 	return nil
 }
