@@ -131,8 +131,8 @@ func nameWindow(from, to, now time.Time, g insightsv1.Granularity, loc *time.Loc
 	case len(ranges) > 0:
 		return ranges[0].String(), ranges, true
 	case live:
-		return fmt.Sprintf("%d-now", from.UnixMilli()), nil, true
+		return fmt.Sprintf("%d-now", from.UnixNano()), nil, true
 	default:
-		return fmt.Sprintf("%d-%d", from.UnixMilli(), to.UnixMilli()), nil, true
+		return fmt.Sprintf("%d-%d", from.UnixNano(), to.UnixNano()), nil, true
 	}
 }

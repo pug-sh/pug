@@ -5,7 +5,9 @@ import (
 	"errors"
 	"net"
 	"reflect"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -92,6 +94,7 @@ type stored struct {
 
 func newStored(t *testing.T, client *redis.Client) *stored {
 	t.Helper()
+	client.AddHook(joinHook{})
 	conn := heldConn{started: make(chan struct{}, 8), ends: make(chan heldResult)}
 	return &stored{Service: NewService(NewExecutor(conn), client), t: t, conn: conn}
 }
@@ -127,10 +130,31 @@ func topK(now time.Time, dimension insightsv1.TopKQuery_Dimension) *insightsv1.Q
 }
 
 type asking struct {
-	t    *testing.T
-	done chan struct{}
-	resp *insightsv1.QueryResponse
-	err  error
+	t      *testing.T
+	done   chan struct{}
+	joined chan struct{}
+	join   func()
+	resp   *insightsv1.QueryResponse
+	err    error
+}
+
+type askingKey struct{}
+
+// joinHook tells an asking when its request first looks at the run it waits for.
+type joinHook struct{}
+
+func (joinHook) DialHook(next redis.DialHook) redis.DialHook { return next }
+
+func (joinHook) ProcessHook(next redis.ProcessHook) redis.ProcessHook { return next }
+
+func (joinHook) ProcessPipelineHook(next redis.ProcessPipelineHook) redis.ProcessPipelineHook {
+	return func(ctx context.Context, cmds []redis.Cmder) error {
+		follows := slices.ContainsFunc(cmds, func(c redis.Cmder) bool { return strings.Contains(c.String(), "tile:end:") })
+		if a, ok := ctx.Value(askingKey{}).(*asking); ok && follows {
+			a.join()
+		}
+		return next(ctx, cmds)
+	}
 }
 
 func (s *stored) ask(ctx context.Context, now time.Time, maxAge time.Duration) *asking {
@@ -138,7 +162,9 @@ func (s *stored) ask(ctx context.Context, now time.Time, maxAge time.Duration) *
 }
 
 func (s *stored) askFor(ctx context.Context, now time.Time, req *insightsv1.QueryRequest) *asking {
-	a := &asking{t: s.t, done: make(chan struct{})}
+	a := &asking{t: s.t, done: make(chan struct{}), joined: make(chan struct{})}
+	a.join = sync.OnceFunc(func() { close(a.joined) })
+	ctx = context.WithValue(ctx, askingKey{}, a)
 	go func() {
 		defer close(a.done)
 		a.resp, a.err = s.Query(ctx, "proj", req, now)
@@ -152,6 +178,16 @@ func (a *asking) wait() {
 	case <-a.done:
 	case <-time.After(10 * time.Second):
 		a.t.Fatal("no answer")
+	}
+}
+
+// joins waits until the request waits for another's run.
+func (a *asking) joins() {
+	a.t.Helper()
+	select {
+	case <-a.joined:
+	case <-time.After(10 * time.Second):
+		a.t.Fatal("it waits for no run")
 	}
 }
 
@@ -269,6 +305,19 @@ func TestYesterdaysAnswerIsOld(t *testing.T) {
 	a.want(2, today)
 }
 
+// ada is a result that reads as a user, and as a profile with a name.
+var ada = heldResult{text: `{"name":"Ada"}`, value: 2}
+
+// wantAda waits for the top users, which are ada with a profile.
+func (a *asking) wantAda() {
+	a.t.Helper()
+	a.wait()
+	got := a.resp.GetTopK().GetRows()
+	if a.err != nil || len(got) != 1 || got[0].GetProfile().GetProperties().GetFields()["name"].GetStringValue() != "Ada" {
+		a.t.Errorf("answer = %v, %v; want Ada with a profile", a.resp, a.err)
+	}
+}
+
 // A viewer gets top users whose names couldn't be read. Nobody else does.
 func TestTopUsersWithoutNamesAreNotStored(t *testing.T) {
 	skipWithoutRedis(t)
@@ -300,10 +349,11 @@ func TestTopUsersWithoutNamesAreNotStored(t *testing.T) {
 	}
 	wantNothingStored()
 
-	s.answer(longRuns, 2, storedNow)
-	if s.state().Answer == nil {
-		t.Error("one answer without names keeps every later one from being stored")
-	}
+	// The next run reads the names, and is stored with them.
+	go func() { s.conn.ends <- ada; s.conn.ends <- ada }()
+	s.askFor(t.Context(), storedNow, req).wantAda()
+	req.SetMaxAge(durationpb.New(time.Hour))
+	s.askFor(t.Context(), storedNow, req).wantAda()
 }
 
 // When an answer lacks names, one of those waiting for it runs the question again for them all.
@@ -325,7 +375,9 @@ func TestThoseWaitingGetTopUsersWithNames(t *testing.T) {
 			go run(s)
 			s.runs()
 			waiting := []*asking{s.askFor(t.Context(), storedNow, req), s.askFor(t.Context(), storedNow, req)}
-			time.Sleep(40 * follow)
+			for _, a := range waiting {
+				a.joins()
+			}
 			s.conn.ends <- heldResult{text: "ada", value: 1}
 			s.runs()
 			s.conn.ends <- heldResult{err: errors.New("memory limit exceeded")}
@@ -336,17 +388,14 @@ func TestThoseWaitingGetTopUsersWithNames(t *testing.T) {
 			go func() {
 				for {
 					select {
-					case s.conn.ends <- heldResult{text: "{}", value: 2}: // reads as a user, and as a profile
+					case s.conn.ends <- ada:
 					case <-t.Context().Done():
 						return
 					}
 				}
 			}()
 			for _, a := range waiting {
-				a.wait()
-				if got := a.resp.GetTopK().GetRows(); a.err != nil || len(got) != 1 || got[0].GetValue() != 2 {
-					t.Errorf("answer = %v, %v", a.resp, a.err)
-				}
+				a.wantAda()
 			}
 		})
 	}
@@ -406,7 +455,7 @@ func TestOneRunAnswersEveryoneWhoAsks(t *testing.T) {
 		first := s.ask(ctx, later, time.Hour)
 		s.runs()
 		second := s.ask(t.Context(), later, 0)
-		time.Sleep(40 * follow)
+		second.joins()
 		s.wantNoQuery()
 		return s, first, second
 	}
@@ -452,7 +501,7 @@ func TestOneRunAnswersEveryoneWhoAsks(t *testing.T) {
 		first := s.ask(t.Context(), later, time.Hour)
 		s.runs()
 		second := s.ask(t.Context(), later, time.Hour)
-		time.Sleep(40 * follow)
+		second.joins()
 		s.wantNoQuery()
 		s.conn.ends <- heldResult{value: 2}
 		first.want(2, later)
@@ -476,7 +525,8 @@ func TestOneOfThoseWaitingTakesOver(t *testing.T) {
 	waiting := &stored{Service: NewService(s.executor, s.redis), t: t, conn: s.conn}
 	waiting.pace = fastRuns
 	second, third := waiting.ask(t.Context(), storedNow, time.Hour), waiting.ask(t.Context(), storedNow, time.Hour)
-	time.Sleep(40 * follow)
+	second.joins()
+	third.joins()
 	s.wantNoQuery()
 
 	cancel()
@@ -501,7 +551,7 @@ func TestASlowRunIsSharedOnceItProvesSlow(t *testing.T) {
 	s.runs() // never been slow, so both run
 	s.theLock()
 	third := s.ask(t.Context(), storedNow, time.Hour)
-	time.Sleep(40 * follow)
+	third.joins()
 	s.wantNoQuery()
 	s.conn.ends <- heldResult{value: 1}
 	s.conn.ends <- heldResult{value: 1}
@@ -722,25 +772,38 @@ func TestRefresh(t *testing.T) {
 		s.conn.ends <- heldResult{value: 2}
 		a.want(2, later)
 	})
+	// The cron has a quarter of the cores, so a viewer doesn't get its error.
+	t.Run("failed while a viewer waits", func(t *testing.T) {
+		s := newStored(t, testutil.SetupRedis(t).Client)
+		s.answer(longRuns, 1, storedNow)
+		go func() { _, _, _ = s.Refresh(t.Context(), "proj", total(later, -1), 1, later) }()
+		s.runs()
+		a := s.ask(t.Context(), later, time.Hour)
+		a.joins()
+		s.conn.ends <- heldResult{err: errors.New("memory limit exceeded")}
+		s.runs()
+		s.conn.ends <- heldResult{value: 2}
+		a.want(2, later)
+	})
 	t.Run("during an erasure", func(t *testing.T) {
 		s := newStored(t, testutil.SetupRedis(t).Client)
 		s.answer(longRuns, 1, storedNow)
-		refresh := func(value float64, during func()) float64 {
+		refresh := func(value float64, want Outcome, during func()) float64 {
 			t.Helper()
 			go func() {
 				<-s.conn.started
 				during()
 				s.conn.ends <- heldResult{value: value}
 			}()
-			if _, _, err := s.Refresh(t.Context(), "proj", total(later, -1), 1, later); err != nil {
-				t.Fatal(err)
+			if outcome, _, err := s.Refresh(t.Context(), "proj", total(later, -1), 1, later); err != nil || outcome != want {
+				t.Fatalf("Refresh = %v, %v; want %v", outcome, err, want)
 			}
 			return s.state().Answer.GetSegmentation().GetTotal()
 		}
-		if got := refresh(2, func() { _ = s.tiles.Erase(context.Background(), "proj") }); got != 1 {
+		if got := refresh(2, OutcomeErased, func() { _ = s.tiles.Erase(context.Background(), "proj") }); got != 1 {
 			t.Errorf("stored answer = %v, want the 1 it was: the run started before the erasure", got)
 		}
-		if got := refresh(3, func() {}); got != 3 {
+		if got := refresh(3, OutcomeStored, func() {}); got != 3 {
 			t.Errorf("stored answer = %v, want the next run's 3", got)
 		}
 	})

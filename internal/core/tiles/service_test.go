@@ -64,7 +64,7 @@ func (f *fakeInsights) Refresh(ctx context.Context, projectID string, req *insig
 		err = f.env.answer(q, now)
 	case coreinsights.OutcomeFast, coreinsights.OutcomeTooBig:
 		err = f.env.store.Drop(f.env.t.Context(), q)
-	case coreinsights.OutcomeBusy, coreinsights.OutcomeFailed, coreinsights.OutcomeCutOff:
+	case coreinsights.OutcomeBusy, coreinsights.OutcomeFailed, coreinsights.OutcomeCutOff, coreinsights.OutcomeErased:
 	}
 	return outcome, took, err
 }
@@ -207,6 +207,18 @@ func TestAQueryThatFailsIsLeftToViewersForTheDay(t *testing.T) {
 	e.pass()
 	e.insights.ran = e.insights.ran[:2] // the other one can be due too, if its own time is at once
 	e.wantRan("broken", "slow")
+}
+
+// A question whose answer an erasure kept from being stored is still due in the next pass.
+func TestAnAnswerThatWasNotStored(t *testing.T) {
+	e := newEnv(t)
+	e.warmBoard("only")
+	e.insights.outcomes = map[string]coreinsights.Outcome{"only": coreinsights.OutcomeErased}
+	e.pass()
+	e.wantRan("only")
+	e.insights.outcomes = nil
+	e.pass()
+	e.wantRan("only")
 }
 
 func TestAPassFailsWhenEveryQueryDoes(t *testing.T) {

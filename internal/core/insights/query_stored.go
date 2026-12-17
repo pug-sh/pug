@@ -100,8 +100,8 @@ func (s *Service) Query(ctx context.Context, projectID string, req *insightsv1.Q
 		case p.End == tilecache.EndNotStored:
 			return a.runAlone(ctx)
 		}
-		// The run was cut off, or its answer lacks names. One of those who waited for it runs the
-		// question now, and the others wait again.
+		// The run was cut off, its answer lacks names, or it was the cron's and failed. One of those
+		// who waited for it runs the question now, and the others wait again.
 		viewed, waited = time.Time{}, true
 	}
 }
@@ -286,6 +286,7 @@ const (
 	OutcomeTooBig                // its answer is too big to store, so its tile is live again
 	OutcomeFailed                // the query failed, or its answer lacks names
 	OutcomeCutOff                // ctx ended first
+	OutcomeErased                // an erasure came in between, so the new answer isn't stored
 )
 
 // Refresh runs req for pug cron tiles, as it stands at now, and stores its answer. ClickHouse
@@ -321,10 +322,8 @@ func (s *Service) Refresh(ctx context.Context, projectID string, req *insightsv1
 	switch {
 	case r.err != nil && ctx.Err() != nil:
 		outcome, end = OutcomeCutOff, ""
-	case r.err != nil:
-		outcome, end = OutcomeFailed, tilecache.EndFailed
-	case r.partial:
-		outcome, end = OutcomeFailed, ""
+	case r.err != nil || r.partial:
+		outcome, end = OutcomeFailed, "" // a viewer waiting for it can use all the cores
 	case r.took < s.pace.slow:
 		outcome, err = OutcomeFast, s.tiles.Drop(after, question)
 	case tilecache.TooBig(r.resp):
@@ -333,6 +332,8 @@ func (s *Service) Refresh(ctx context.Context, projectID string, req *insightsv1
 		var stored bool
 		if stored, err = s.tiles.Put(after, question, st.Gen, r.resp, false, a.time()); stored {
 			end = ""
+		} else {
+			outcome = OutcomeErased
 		}
 	}
 	return outcome, r.took, errors.Join(err, s.tiles.Unlock(after, question, r.lock, end))

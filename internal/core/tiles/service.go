@@ -91,6 +91,7 @@ func (s *Service) Pass(ctx context.Context) error {
 		slog.Int("already_running", outcomes[coreinsights.OutcomeBusy]),
 		slog.Int("failed", outcomes[coreinsights.OutcomeFailed]),
 		slog.Int("too_slow", outcomes[coreinsights.OutcomeCutOff]),
+		slog.Int("erased", outcomes[coreinsights.OutcomeErased]),
 		slog.Int("unreached", unreached))
 
 	failed := outcomes[coreinsights.OutcomeFailed]
@@ -175,7 +176,7 @@ func (s *Service) run(ctx context.Context, questions []question, rested, stop ti
 			// Refresh took its window off the list by the name it has today. On a chart by week or
 			// month q can be listed under another.
 			err = s.store.Remove(ctx, q.projectID, q.Entry)
-		case coreinsights.OutcomeStored, coreinsights.OutcomeBusy:
+		case coreinsights.OutcomeStored, coreinsights.OutcomeBusy, coreinsights.OutcomeErased:
 		}
 		if err != nil {
 			return 0, err

@@ -235,7 +235,8 @@ func (s *Store) Unlock(ctx context.Context, q Question, run Run, end End) error 
 }
 
 // Progress is what has come of a run that someone waits on. When all of it is zero, one of those
-// waiting has to run q: the run was cancelled, its server died, or its answer lacks names.
+// waiting has to run q: the run was cancelled, its server died, its answer lacks names, or it was
+// the cron's and failed.
 type Progress struct {
 	Answer *insightsv1.QueryResponse // the run's answer, or a later one
 	End    End                       // how the run ended without one

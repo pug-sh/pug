@@ -154,6 +154,11 @@ func counted(now time.Time) *insightsv1.QueryRequest {
 func TestIntegration_ARefreshDropsACopiedEvent(t *testing.T) {
 	svc, conn := newStoredOnClickHouse(t)
 	ctx := t.Context()
+	// Or ClickHouse may merge the copy away before the first refresh.
+	if err := conn.Exec(ctx, "SYSTEM STOP MERGES events"); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Exec(context.Background(), "SYSTEM START MERGES events") })
 	event := view("ada", "IN", uuid.NewString(), storedNow.AddDate(0, 0, -1))
 	testutil.InsertEvents(ctx, t, conn.Conn, event)
 	testutil.InsertEvents(ctx, t, conn.Conn, event)
@@ -174,8 +179,10 @@ func TestIntegration_ARefreshDropsACopiedEvent(t *testing.T) {
 	if got := refreshed(storedNow); got != 2 {
 		t.Fatalf("before the merge = %v, want the event and its copy", got)
 	}
-	if err := conn.Exec(ctx, "OPTIMIZE TABLE events FINAL"); err != nil {
-		t.Fatal(err)
+	for _, sql := range []string{"SYSTEM START MERGES events", "OPTIMIZE TABLE events FINAL"} {
+		if err := conn.Exec(ctx, sql); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if got := refreshed(storedNow.Add(time.Minute)); got != 1 {
 		t.Errorf("after the merge = %v, want 1", got)
