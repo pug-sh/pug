@@ -21,7 +21,8 @@ funnels.
 
 ## The windows
 
-A window of a minute to 35 days is compared with up to 4 earlier ones. Each is
+A window of a minute to 35 days, and by the minute at most 6 hours and by the
+hour 14 days, as a chart can, is compared with up to 4 earlier ones. Each is
 the same local time a whole number of weeks before, the fewest that keep them
 from overlapping: one week apart for a window of up to a week, and five for one
 of 35 days.
