@@ -146,7 +146,9 @@ func TestRangeValidation(t *testing.T) {
 	}
 
 	// A mask may leave start_time out. The stored start then decides whether the
-	// range is valid, in the database's check, so validation can't refuse it.
+	// range is valid, in the database's check, so validation can't refuse it. A
+	// field the mask leaves out isn't written, whatever the request holds there
+	// (AIP-134), so the rules judge only the fields the update writes.
 	mask := func(paths ...string) *fieldmaskpb.FieldMask { return &fieldmaskpb.FieldMask{Paths: paths} }
 	for _, c := range []struct {
 		name  string
@@ -160,9 +162,33 @@ func TestRangeValidation(t *testing.T) {
 			Id: proto.String("0123456789abcdefghij"), EndTime: after(day), Ongoing: proto.Bool(false),
 			UpdateMask: mask("end_time", "ongoing"),
 		}.Build(), true},
-		{"a mask of ongoing, with an end", annotationsv1.UpdateRequest_builder{
+		{"a mask of ongoing, with an end it leaves out", annotationsv1.UpdateRequest_builder{
 			Id: proto.String("0123456789abcdefghij"), EndTime: after(day), Ongoing: proto.Bool(true),
 			UpdateMask: mask("ongoing"),
+		}.Build(), true},
+		{"a mask of end_time, with a start it leaves out", annotationsv1.UpdateRequest_builder{
+			Id: proto.String("0123456789abcdefghij"), StartTime: after(2 * day), EndTime: after(day),
+			UpdateMask: mask("end_time"),
+		}.Build(), true},
+		{"a mask of start_time, with an end it leaves out", annotationsv1.UpdateRequest_builder{
+			Id: proto.String("0123456789abcdefghij"), StartTime: after(2 * day), EndTime: after(day),
+			UpdateMask: mask("start_time"),
+		}.Build(), true},
+		{"a mask of start_time and end_time, the end first", annotationsv1.UpdateRequest_builder{
+			Id: proto.String("0123456789abcdefghij"), StartTime: after(2 * day), EndTime: after(day),
+			UpdateMask: mask("start_time", "end_time"),
+		}.Build(), false},
+		{"a mask of *, the end first", annotationsv1.UpdateRequest_builder{
+			Id: proto.String("0123456789abcdefghij"), Text: proto.String("Campaign week"), StartTime: after(2 * day),
+			EndTime: after(day), UpdateMask: mask("*"),
+		}.Build(), false},
+		{"a mask of ongoing and end_time, with both", annotationsv1.UpdateRequest_builder{
+			Id: proto.String("0123456789abcdefghij"), EndTime: after(day), Ongoing: proto.Bool(true),
+			UpdateMask: mask("ongoing", "end_time"),
+		}.Build(), false},
+		{"a mask of *, ongoing with an end", annotationsv1.UpdateRequest_builder{
+			Id: proto.String("0123456789abcdefghij"), Text: proto.String("Campaign week"), StartTime: timestamppb.New(start),
+			EndTime: after(day), Ongoing: proto.Bool(true), UpdateMask: mask("*"),
 		}.Build(), false},
 	} {
 		if err := protovalidate.Validate(c.msg); (err == nil) != c.valid {

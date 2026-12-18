@@ -145,6 +145,9 @@ Each pass:
      `processing`. Today these are two steps, and a redelivery reruns the
      second. Here a pass that dies before the commit leaves the request
      `pending`, so `processing` always means its Postgres rows are gone.
+   - The same transaction clears the chart query of the project's chart notes
+     that hold one of its identifiers as a whole value, and keeps the notes
+     (`annotations.md`, "Project deletion, erasure, retention").
    - A request frozen before, such as a reopened one, keeps its identifiers. The
      same transaction runs its Postgres deletes again, which is harmless.
    - A request no batch could hold fails instead, before anything is deleted:

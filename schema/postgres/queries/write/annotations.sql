@@ -15,8 +15,7 @@ set text = case when @set_text::boolean then @text::text else text end,
   uri = case when @set_uri::boolean then @uri::text else uri end,
   end_time = case when @set_end_time::boolean then @end_time::timestamptz else end_time end,
   ongoing = case when @set_ongoing::boolean then @ongoing::boolean else ongoing end,
-  chart_query = case when @set_chart_query::boolean then @chart_query else chart_query end,
-  version = version + 1
+  chart_query = case when @set_chart_query::boolean then @chart_query else chart_query end
 where project_id = @project_id and id = @id and origin = 'ORIGIN_PERSON'
   and (not @check_etag::boolean or version = @version);
 
@@ -27,7 +26,7 @@ where project_id = @project_id and id = @id and origin = 'ORIGIN_PERSON'
 
 -- name: DismissBurstAnnotation :execrows
 update annotations
-set delete_time = now(), version = version + 1
+set delete_time = now()
 where project_id = @project_id and id = @id and origin = 'ORIGIN_BURST' and delete_time is null
   and (not @check_etag::boolean or version = @version);
 
@@ -37,7 +36,7 @@ values (@id, @project_id, @start_time, @end_time, @new_since_time, @text, 'ORIGI
 
 -- name: ExtendBurstAnnotation :execrows
 update annotations
-set start_time = @start_time, end_time = @end_time, text = @text, burst = @burst, version = version + 1
+set start_time = @start_time, end_time = @end_time, text = @text, burst = @burst
 where project_id = @project_id and id = @id and origin = 'ORIGIN_BURST';
 
 -- name: LockBurstSetup :exec
@@ -46,3 +45,13 @@ where project_id = @project_id and id = @id and origin = 'ORIGIN_BURST';
 -- keys the cron jobs lock, and the class 1886742321 ("pug1") is used for
 -- nothing else.
 select pg_advisory_xact_lock(1886742321, hashtext(@project_id::text || ':' || @setup_key::text));
+
+-- name: ClearAnnotationChartQueriesNaming :execrows
+-- Clears the chart query of a project's notes that hold one of ids as a whole string value at any depth, such as a
+-- filter on a person's distinct id, for erasure. The notes themselves stay.
+update annotations
+set chart_query = null
+where project_id = @project_id and chart_query is not null
+  and exists (
+    select 1 from jsonb_path_query(chart_query, 'strict $.**') v
+    where jsonb_typeof(v) = 'string' and v #>> '{}' = any(@ids::text[]));

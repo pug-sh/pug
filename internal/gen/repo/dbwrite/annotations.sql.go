@@ -11,6 +11,30 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const clearAnnotationChartQueriesNaming = `-- name: ClearAnnotationChartQueriesNaming :execrows
+update annotations
+set chart_query = null
+where project_id = $1 and chart_query is not null
+  and exists (
+    select 1 from jsonb_path_query(chart_query, 'strict $.**') v
+    where jsonb_typeof(v) = 'string' and v #>> '{}' = any($2::text[]))
+`
+
+type ClearAnnotationChartQueriesNamingParams struct {
+	ProjectID string
+	Ids       []string
+}
+
+// Clears the chart query of a project's notes that hold one of ids as a whole string value at any depth, such as a
+// filter on a person's distinct id, for erasure. The notes themselves stay.
+func (q *Queries) ClearAnnotationChartQueriesNaming(ctx context.Context, arg ClearAnnotationChartQueriesNamingParams) (int64, error) {
+	result, err := q.db.Exec(ctx, clearAnnotationChartQueriesNaming, arg.ProjectID, arg.Ids)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const createAnnotation = `-- name: CreateAnnotation :exec
 insert into annotations (id, project_id, start_time, end_time, ongoing, text, origin, author_id, emoji, category, uri, chart_query)
 values ($1, $2, $3, $4, $5, $6, 'ORIGIN_PERSON', $7::char(20), $8, $9, $10, $11)
@@ -109,7 +133,7 @@ func (q *Queries) DeletePersonAnnotation(ctx context.Context, arg DeletePersonAn
 
 const dismissBurstAnnotation = `-- name: DismissBurstAnnotation :execrows
 update annotations
-set delete_time = now(), version = version + 1
+set delete_time = now()
 where project_id = $1 and id = $2 and origin = 'ORIGIN_BURST' and delete_time is null
   and (not $3::boolean or version = $4)
 `
@@ -136,7 +160,7 @@ func (q *Queries) DismissBurstAnnotation(ctx context.Context, arg DismissBurstAn
 
 const extendBurstAnnotation = `-- name: ExtendBurstAnnotation :execrows
 update annotations
-set start_time = $1, end_time = $2, text = $3, burst = $4, version = version + 1
+set start_time = $1, end_time = $2, text = $3, burst = $4
 where project_id = $5 and id = $6 and origin = 'ORIGIN_BURST'
 `
 
@@ -191,8 +215,7 @@ set text = case when $1::boolean then $2::text else text end,
   uri = case when $9::boolean then $10::text else uri end,
   end_time = case when $11::boolean then $12::timestamptz else end_time end,
   ongoing = case when $13::boolean then $14::boolean else ongoing end,
-  chart_query = case when $15::boolean then $16 else chart_query end,
-  version = version + 1
+  chart_query = case when $15::boolean then $16 else chart_query end
 where project_id = $17 and id = $18 and origin = 'ORIGIN_PERSON'
   and (not $19::boolean or version = $20)
 `

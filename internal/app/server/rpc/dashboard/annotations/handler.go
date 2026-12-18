@@ -158,6 +158,9 @@ func annotationError(err error) error {
 	case errors.Is(err, coreannotations.ErrInvalidRange):
 		return apperr.Invalid(apperr.ReasonAnnotationRangeInvalid,
 			"the note's range is invalid: its end must be 1 minute to 400 days after its start, and an ongoing note has no end")
+	case errors.Is(err, coreannotations.ErrInvalidChartQuery):
+		return apperr.Invalid(apperr.ReasonAnnotationChartQueryInvalid,
+			"the note's chart query holds a NUL character, which can't be stored; save the note without it")
 	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
 		return rpc.ConnectCtxErr(err)
 	default:
