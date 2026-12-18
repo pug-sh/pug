@@ -217,24 +217,36 @@ const (
 	// The paid subscription is in a state the server cannot apply. Connect code
 	// is FAILED_PRECONDITION.
 	ErrorReason_ERROR_REASON_BILLING_SUBSCRIPTION_UNAPPLICABLE ErrorReason = 72
-	// Organization email providers.
+	// Organization email providers, which were removed. Nothing emits these.
 	// The organization has no configured email provider. Connect code is
 	// NOT_FOUND.
+	//
+	// Deprecated: Marked as deprecated in common/errors/v1/errors.proto.
 	ErrorReason_ERROR_REASON_EMAIL_PROVIDER_NOT_FOUND ErrorReason = 73
 	// The server has no encryption key for the email provider credentials.
 	// Connect code is FAILED_PRECONDITION.
+	//
+	// Deprecated: Marked as deprecated in common/errors/v1/errors.proto.
 	ErrorReason_ERROR_REASON_EMAIL_PROVIDER_ENCRYPTION_KEY_MISSING ErrorReason = 74
 	// The saved email provider secret cannot be decrypted. Connect code is
 	// FAILED_PRECONDITION.
+	//
+	// Deprecated: Marked as deprecated in common/errors/v1/errors.proto.
 	ErrorReason_ERROR_REASON_EMAIL_PROVIDER_SECRET_DECRYPT_FAILED ErrorReason = 75
 	// The supplied email provider configuration is invalid. Connect code is
 	// INVALID_ARGUMENT.
+	//
+	// Deprecated: Marked as deprecated in common/errors/v1/errors.proto.
 	ErrorReason_ERROR_REASON_INVALID_EMAIL_PROVIDER_CONFIG ErrorReason = 76
 	// The current email provider setup cannot send a test email. Connect code is
 	// FAILED_PRECONDITION.
+	//
+	// Deprecated: Marked as deprecated in common/errors/v1/errors.proto.
 	ErrorReason_ERROR_REASON_EMAIL_TEST_SEND_UNAVAILABLE ErrorReason = 77
 	// The test recipient differs from the signed-in account's email address.
 	// Connect code is PERMISSION_DENIED.
+	//
+	// Deprecated: Marked as deprecated in common/errors/v1/errors.proto.
 	ErrorReason_ERROR_REASON_EMAIL_TEST_RECIPIENT_MISMATCH ErrorReason = 78
 	// Dashboards.
 	// The requested dashboard or dashboard share could not be found. Connect
@@ -627,7 +639,7 @@ var File_common_errors_v1_errors_proto protoreflect.FileDescriptor
 
 const file_common_errors_v1_errors_proto_rawDesc = "" +
 	"\n" +
-	"\x1dcommon/errors/v1/errors.proto\x12\x10common.errors.v1*\xd4$\n" +
+	"\x1dcommon/errors/v1/errors.proto\x12\x10common.errors.v1*\xec$\n" +
 	"\vErrorReason\x12\x1c\n" +
 	"\x18ERROR_REASON_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14ERROR_REASON_UNKNOWN\x10\x01\x12\x19\n" +
@@ -702,13 +714,13 @@ const file_common_errors_v1_errors_proto_rawDesc = "" +
 	"%ERROR_REASON_BILLING_PRODUCT_UNMAPPED\x10E\x12/\n" +
 	"+ERROR_REASON_BILLING_TWO_LIVE_SUBSCRIPTIONS\x10F\x12(\n" +
 	"$ERROR_REASON_BILLING_CHECKOUT_FAILED\x10G\x122\n" +
-	".ERROR_REASON_BILLING_SUBSCRIPTION_UNAPPLICABLE\x10H\x12)\n" +
-	"%ERROR_REASON_EMAIL_PROVIDER_NOT_FOUND\x10I\x126\n" +
-	"2ERROR_REASON_EMAIL_PROVIDER_ENCRYPTION_KEY_MISSING\x10J\x125\n" +
-	"1ERROR_REASON_EMAIL_PROVIDER_SECRET_DECRYPT_FAILED\x10K\x12.\n" +
-	"*ERROR_REASON_INVALID_EMAIL_PROVIDER_CONFIG\x10L\x12,\n" +
-	"(ERROR_REASON_EMAIL_TEST_SEND_UNAVAILABLE\x10M\x12.\n" +
-	"*ERROR_REASON_EMAIL_TEST_RECIPIENT_MISMATCH\x10N\x12$\n" +
+	".ERROR_REASON_BILLING_SUBSCRIPTION_UNAPPLICABLE\x10H\x12-\n" +
+	"%ERROR_REASON_EMAIL_PROVIDER_NOT_FOUND\x10I\x1a\x02\b\x01\x12:\n" +
+	"2ERROR_REASON_EMAIL_PROVIDER_ENCRYPTION_KEY_MISSING\x10J\x1a\x02\b\x01\x129\n" +
+	"1ERROR_REASON_EMAIL_PROVIDER_SECRET_DECRYPT_FAILED\x10K\x1a\x02\b\x01\x122\n" +
+	"*ERROR_REASON_INVALID_EMAIL_PROVIDER_CONFIG\x10L\x1a\x02\b\x01\x120\n" +
+	"(ERROR_REASON_EMAIL_TEST_SEND_UNAVAILABLE\x10M\x1a\x02\b\x01\x122\n" +
+	"*ERROR_REASON_EMAIL_TEST_RECIPIENT_MISMATCH\x10N\x1a\x02\b\x01\x12$\n" +
 	" ERROR_REASON_DASHBOARD_NOT_FOUND\x10O\x12)\n" +
 	"%ERROR_REASON_DASHBOARD_TILE_NOT_FOUND\x10P\x12%\n" +
 	"!ERROR_REASON_INVALID_TILE_CONTENT\x10Q\x12-\n" +

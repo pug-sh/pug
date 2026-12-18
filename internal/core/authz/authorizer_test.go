@@ -54,7 +54,6 @@ func TestAuthorizeMatrix(t *testing.T) {
 		{"member member delete", roleMember, ResourceMember, ActionDelete, false},
 		{"member invitation read", roleMember, ResourceInvitation, ActionRead, false},
 		{"member invitation create", roleMember, ResourceInvitation, ActionCreate, false},
-		{"member email_provider read", roleMember, ResourceEmailProvider, ActionRead, false},
 		{"member project create", roleMember, ResourceProject, ActionCreate, false},
 		{"member project delete", roleMember, ResourceProject, ActionDelete, false},
 
@@ -67,9 +66,6 @@ func TestAuthorizeMatrix(t *testing.T) {
 		{"admin member update", roleAdmin, ResourceMember, ActionUpdate, true},
 		{"admin invitation create", roleAdmin, ResourceInvitation, ActionCreate, true},
 		{"admin invitation read", roleAdmin, ResourceInvitation, ActionRead, true},
-		{"admin email_provider read", roleAdmin, ResourceEmailProvider, ActionRead, true},
-		{"admin email_provider update", roleAdmin, ResourceEmailProvider, ActionUpdate, true},
-		{"admin email_provider delete", roleAdmin, ResourceEmailProvider, ActionDelete, true},
 		{"admin project create", roleAdmin, ResourceProject, ActionCreate, true},
 		{"admin project delete", roleAdmin, ResourceProject, ActionDelete, true},
 
@@ -99,7 +95,6 @@ func TestAuthorizeMatrix(t *testing.T) {
 		{"viewer project delete", roleViewer, ResourceProject, ActionDelete, false},
 		{"viewer org update", roleViewer, ResourceOrg, ActionUpdate, false},
 		{"viewer invitation read", roleViewer, ResourceInvitation, ActionRead, false},
-		{"viewer email_provider read", roleViewer, ResourceEmailProvider, ActionRead, false},
 		{"viewer api_key create", roleViewer, ResourceAPIKey, ActionCreate, false},
 		{"viewer usage update", roleViewer, ResourceUsage, ActionUpdate, false},
 

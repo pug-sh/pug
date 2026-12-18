@@ -62,12 +62,3 @@ func (r *Renderer) Invite(ctx context.Context, orgName, inviterName, link string
 	}
 	return html, inviteText(r.brand, orgName, inviterName, link), nil
 }
-
-// ProviderTest renders the provider verification email.
-func (r *Renderer) ProviderTest(ctx context.Context) (html, text string, err error) {
-	html, err = r.inline(ctx, templates.ProviderTest(r.brand))
-	if err != nil {
-		return "", "", err
-	}
-	return html, providerTestText(r.brand), nil
-}

@@ -5,7 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	coreemail "github.com/pug-sh/pug/internal/core/email"
 	"github.com/pug-sh/pug/internal/core/email/fallback"
 	resenddeps "github.com/pug-sh/pug/internal/deps/email/resend"
 	sesdeps "github.com/pug-sh/pug/internal/deps/email/ses"
@@ -49,30 +48,5 @@ func TestNewFallbackProviderSES(t *testing.T) {
 	}
 	if _, ok := provider.(*sesdeps.Provider); !ok {
 		t.Fatalf("expected *ses.Provider, got %T", provider)
-	}
-}
-
-func TestNewMailerIgnoresOrgProviders(t *testing.T) {
-	t.Setenv("PUG_DASHBOARD_BASE_URL", "https://dashboard.example")
-	t.Setenv("PUG_EMAIL_FROM", "noreply@example.com")
-	t.Setenv("PUG_EMAIL_PROVIDER_SECRET_KEY", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
-
-	originalFactory := fallbackProviderFactory
-	t.Cleanup(func() { fallbackProviderFactory = originalFactory })
-
-	operator := &fakeProvider{}
-	fallbackProviderFactory = func(context.Context) (coreemail.Provider, error) {
-		return operator, nil
-	}
-
-	mailer, err := newMailer(context.Background())
-	if err != nil {
-		t.Fatalf("newMailer: %v", err)
-	}
-	if err := mailer.SendTest(context.Background(), "org-x", "qa@example.com", "key"); err != nil {
-		t.Fatalf("SendTest: %v", err)
-	}
-	if len(operator.msgs) != 1 {
-		t.Fatalf("org-scoped send reached the operator's provider %d times, want 1", len(operator.msgs))
 	}
 }

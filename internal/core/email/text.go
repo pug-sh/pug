@@ -32,10 +32,3 @@ func inviteText(b Brand, orgName, inviterName, link string) string {
 	sb.WriteString("This invitation expires in 7 days.\n")
 	return sb.String()
 }
-
-// providerTestText is the plaintext twin of the provider-test email.
-func providerTestText(b Brand) string {
-	return fmt.Sprintf("Your email provider is configured correctly.\n\n"+
-		"This is a test message from %s. If you're reading it, your email provider "+
-		"is configured correctly and able to deliver mail.\n", b.ProductName)
-}

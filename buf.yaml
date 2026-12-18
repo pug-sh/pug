@@ -26,6 +26,10 @@ breaking:
   # reserved number is never reissued and an old client's bytes are never
   # reinterpreted as a different field.
   #
+  # A whole dashboard/ file may go as well (FILE_NO_DELETE), which is how a dashboard
+  # service is retired once the FE no longer calls it. Removing one RPC, message or
+  # enum from a file that stays still fails.
+  #
   # Everything else in FILE applies everywhere, unchanged.
   use:
     - FILE
@@ -33,6 +37,8 @@ breaking:
     - FIELD_NO_DELETE_UNLESS_NUMBER_RESERVED
   ignore_only:
     FIELD_NO_DELETE:
+      - proto/dashboard
+    FILE_NO_DELETE:
       - proto/dashboard
 modules:
   - path: proto

@@ -271,7 +271,7 @@ var emailToolCmd = &cobra.Command{
 }
 
 var emailPreviewCmd = &cobra.Command{
-	Use:   "preview <magic_link|invite|provider_test>",
+	Use:   "preview <magic_link|invite>",
 	Short: "Render a transactional email to HTML (or --text) for preview",
 	Args:  cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
@@ -315,10 +315,8 @@ func renderEmailPreview(ctx context.Context, r *coreemail.Renderer, kind, sample
 		return r.MagicLink(ctx, sampleLink)
 	case "invite":
 		return r.Invite(ctx, "Acme Inc", "Alice", sampleLink)
-	case "provider_test":
-		return r.ProviderTest(ctx)
 	default:
-		return "", "", fmt.Errorf("unknown email %q (want magic_link|invite|provider_test)", kind)
+		return "", "", fmt.Errorf("unknown email %q (want magic_link|invite)", kind)
 	}
 }
 
