@@ -38,3 +38,11 @@ where project_id = @project_id
   and setup_key = any(@setup_keys::text[])
   and end_time >= @start_time
   and start_time < @end_time;
+
+-- name: HasAnnotationChartQueryNaming :one
+-- Whether one of a project's notes holds id in its chart query, matched as ClearAnnotationChartQueriesNaming clears it:
+-- as a whole string value at any depth.
+select exists (
+  select 1 from annotations a, jsonb_path_query(a.chart_query, 'strict $.**') v
+  where a.project_id = @project_id and a.chart_query is not null
+    and jsonb_typeof(v) = 'string' and v #>> '{}' = @id::text) as named;

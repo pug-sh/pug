@@ -111,9 +111,9 @@ func isComplianceOpenRequestConflict(err error) bool {
 // person id (the dashboard "delete this profile" path). The id can name an
 // identified profile (PostgreSQL row), a derived anonymous person (the id IS
 // the events distinct_id, no Postgres row exists), an alias claimed by an
-// identify merge (the canonical data subject is erased), or an external_id a
-// caller picked up from an events row. An id that resolves to none of these
-// returns ErrProfileNotFound.
+// identify merge (the canonical data subject is erased), an external_id a
+// caller picked up from an events row, or an id a note's chart query still
+// holds. An id that resolves to none of these returns ErrProfileNotFound.
 func (s *Service) RequestErasureByID(ctx context.Context, projectID, profileID, requestedBy string) (string, ComplianceStatus, error) {
 	// Idempotency: reuse an existing non-completed erase request for
 	// this profile rather than creating a duplicate ledger row. This must run
@@ -159,6 +159,10 @@ func (s *Service) RequestErasureByID(ctx context.Context, projectID, profileID, 
 //     device-deactivate and the pass's hard-deletes all match zero rows for
 //     an id with no Postgres profile. Its ClickHouse profiles/aliases deletes
 //     cover any stray rows keyed by this id.
+//
+// The third shape also takes an id with no activity left that a note's chart
+// query still holds, such as once retention deleted the person's events: the
+// freeze clears that query.
 func (s *Service) requestErasureByUnresolvedID(ctx context.Context, projectID, id, requestedBy string) (string, ComplianceStatus, error) {
 	if id == "" {
 		// An empty id can never name a person; without this guard a stray
@@ -262,6 +266,19 @@ func (s *Service) requestErasureByUnresolvedID(ctx context.Context, projectID, i
 			slog.String("id", id), slog.String("project_id", projectID))
 		telemetry.RecordError(ctx, err)
 		return "", "", err
+	}
+	if !has {
+		has, err = s.read.HasAnnotationChartQueryNaming(ctx, dbread.HasAnnotationChartQueryNamingParams{
+			ProjectID: projectID,
+			ID:        id,
+		})
+		if err != nil {
+			err = fmt.Errorf("probe chart queries for erasure: %w", err)
+			slog.ErrorContext(ctx, "failed probing chart queries for erasure", slogx.Error(err),
+				slog.String("id", id), slog.String("project_id", projectID))
+			telemetry.RecordError(ctx, err)
+			return "", "", err
+		}
 	}
 	if !has {
 		return "", "", ErrProfileNotFound

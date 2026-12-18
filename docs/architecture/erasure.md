@@ -425,7 +425,8 @@ A person who keeps sending events comes back as a person in reads, and a repeat
 call erases them again, as today.
 
 A note saved after a request completes, on a chart filtered on the person, is
-new data in the same way.
+new data in the same way. A delete by id finds the person through it, so a
+repeat call clears it.
 
 ### What erasure leaves
 
