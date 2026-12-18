@@ -458,8 +458,18 @@ the server's zone.
 ### Project deletion, erasure, retention
 
 Notes cascade from `projects` when the purge job deletes the project row. Add `annotations` to
-the Postgres table in `project-deletion.md`. Notes hold no visitor data, so data-subject erasure
-leaves them alone, and event retention doesn't apply to them.
+the Postgres table in `project-deletion.md`. Event retention doesn't apply to notes.
+
+A burst note holds no visitor data. A person's note can, in its chart query: a chart filtered on
+a person's distinct id or external id names them. Data-subject erasure's freeze clears
+`chart_query`, in the transaction that deletes the person's other Postgres rows, on the project's
+notes whose chart query holds one of the request's identifiers as a whole string value at any
+depth (`ClearAnnotationChartQueriesNaming`). The note itself stays, and its etag moves. Erasure
+doesn't reach:
+- a filter matching part of an identifier, such as a `contains` or prefix filter;
+- a person's name or id typed into a note's text, which is the writer's, as a dashboard's name is;
+- a value that identifies the person but isn't one of the request's identifiers, such as an email
+  typed as a filter value on an event property.
 
 ### Telemetry
 

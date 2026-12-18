@@ -241,6 +241,16 @@ func (s *Service) freezeRequest(ctx context.Context, r *pendingRequest) error {
 			slog.InfoContext(ctx, "erase request left pending before its freeze; skipped", log...)
 			return nil
 		}
+		// A note's chart query can filter on the person, as a distinct id or an
+		// external id. Its note stays; the chart it was written on goes.
+		if _, err := q.ClearAnnotationChartQueriesNaming(ctx, dbwrite.ClearAnnotationChartQueriesNamingParams{
+			ProjectID: r.projectID,
+			Ids:       r.ids,
+		}); err != nil {
+			slog.ErrorContext(ctx, "failed to clear chart queries naming an erased person", append(log, slogx.Error(err))...)
+			telemetry.RecordError(ctx, err)
+			return err
+		}
 		if r.profileID != "" {
 			// Devices first: the profile_id foreign key is on delete set null, so deleting the profile
 			// first would leave its devices, push tokens included, with no profile to find them by.

@@ -11,6 +11,30 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const clearAnnotationChartQueriesNaming = `-- name: ClearAnnotationChartQueriesNaming :execrows
+update annotations
+set chart_query = null
+where project_id = $1 and chart_query is not null
+  and exists (
+    select 1 from jsonb_path_query(chart_query, 'strict $.**') v
+    where jsonb_typeof(v) = 'string' and v #>> '{}' = any($2::text[]))
+`
+
+type ClearAnnotationChartQueriesNamingParams struct {
+	ProjectID string
+	Ids       []string
+}
+
+// Clears the chart query of a project's notes that hold one of ids as a whole string value at any depth, such as a
+// filter on a person's distinct id, for erasure. The notes themselves stay.
+func (q *Queries) ClearAnnotationChartQueriesNaming(ctx context.Context, arg ClearAnnotationChartQueriesNamingParams) (int64, error) {
+	result, err := q.db.Exec(ctx, clearAnnotationChartQueriesNaming, arg.ProjectID, arg.Ids)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const createAnnotation = `-- name: CreateAnnotation :exec
 insert into annotations (id, project_id, start_time, end_time, ongoing, text, origin, author_id, emoji, category, uri, chart_query)
 values ($1, $2, $3, $4, $5, $6, 'ORIGIN_PERSON', $7::char(20), $8, $9, $10, $11)

@@ -45,3 +45,13 @@ where project_id = @project_id and id = @id and origin = 'ORIGIN_BURST';
 -- keys the cron jobs lock, and the class 1886742321 ("pug1") is used for
 -- nothing else.
 select pg_advisory_xact_lock(1886742321, hashtext(@project_id::text || ':' || @setup_key::text));
+
+-- name: ClearAnnotationChartQueriesNaming :execrows
+-- Clears the chart query of a project's notes that hold one of ids as a whole string value at any depth, such as a
+-- filter on a person's distinct id, for erasure. The notes themselves stay.
+update annotations
+set chart_query = null
+where project_id = @project_id and chart_query is not null
+  and exists (
+    select 1 from jsonb_path_query(chart_query, 'strict $.**') v
+    where jsonb_typeof(v) = 'string' and v #>> '{}' = any(@ids::text[]));

@@ -197,6 +197,65 @@ func TestFreezeMovesPendingToProcessing(t *testing.T) {
 	}
 }
 
+// note writes a person's note in projectID whose chart query filters on
+// value, and returns its id.
+func (f *fixture) note(t *testing.T, projectID, value string) string {
+	t.Helper()
+	id := xid.New().String()
+	query := `{"insightType":"INSIGHT_TYPE_TRENDS","filterGroups":[{"filters":[{"property":"$distinct_id",` +
+		`"operator":"FILTER_OPERATOR_EQUALS","values":["` + value + `"]}]}]}`
+	f.exec(t, "insert into annotations (id, project_id, start_time, text, origin, chart_query) values ($1, $2, now(), $3, 'ORIGIN_PERSON', $4::jsonb)",
+		id, projectID, "Note on "+value, query)
+	return id
+}
+
+// hasChartQuery reports whether the note keeps its chart query.
+func (f *fixture) hasChartQuery(t *testing.T, id string) bool {
+	t.Helper()
+	var has bool
+	if err := f.pg.PgW.QueryRow(t.Context(), "select chart_query is not null from annotations where id = $1", id).Scan(&has); err != nil {
+		t.Fatalf("read note %s: %v", id, err)
+	}
+	return has
+}
+
+// A chart note's query can filter on a person's identifier. The freeze clears
+// the chart query of the project's notes holding one of the request's
+// identifiers as a whole value, and keeps the notes themselves.
+func TestFreezeClearsChartQueriesNamingThePerson(t *testing.T) {
+	f := newFixture(t)
+	profileID := f.profile(t, "user-1")
+	f.alias(t, profileID, "anon-1")
+	other := f.project(t)
+	byExternal := f.note(t, f.projectID, "user-1")
+	byAlias := f.note(t, f.projectID, "anon-1")
+	byProfile := f.note(t, f.projectID, profileID)
+	someoneElse := f.note(t, f.projectID, "user-10")
+	inOtherProject := f.note(t, other, "user-1")
+	f.request(t, text(profileID), text("user-1"))
+
+	f.freeze(t)
+
+	for _, c := range []struct {
+		name string
+		id   string
+		want bool
+	}{
+		{"a note filtering on the external id", byExternal, false},
+		{"a note filtering on an alias", byAlias, false},
+		{"a note filtering on the profile id", byProfile, false},
+		{"a note filtering on an id the first is a prefix of", someoneElse, true},
+		{"a note in another project", inOtherProject, true},
+	} {
+		if got := f.hasChartQuery(t, c.id); got != c.want {
+			t.Errorf("%s keeps its chart query: %v, want %v", c.name, got, c.want)
+		}
+		if n := f.count(t, "annotations", "id", c.id); n != 1 {
+			t.Errorf("%s: %d rows, want the note kept", c.name, n)
+		}
+	}
+}
+
 func TestFreezeDedupsIdentifiers(t *testing.T) {
 	f := newFixture(t)
 	profileID := f.profile(t, "user-1")
