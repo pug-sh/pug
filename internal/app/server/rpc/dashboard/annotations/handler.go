@@ -4,7 +4,6 @@ package annotations
 import (
 	"context"
 	"errors"
-	"log/slog"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
@@ -13,10 +12,8 @@ import (
 	"github.com/pug-sh/pug/internal/app/server/rpc"
 	"github.com/pug-sh/pug/internal/apperr"
 	coreannotations "github.com/pug-sh/pug/internal/core/annotations"
-	"github.com/pug-sh/pug/internal/deps/telemetry"
 	commonannotationsv1 "github.com/pug-sh/pug/internal/gen/proto/common/annotations/v1"
 	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
-	"github.com/pug-sh/pug/internal/slogx"
 )
 
 type Server struct {
@@ -33,7 +30,7 @@ func (s *Server) List(ctx context.Context, req *connect.Request[annotationsv1.Li
 	notes, next, err := s.service.List(ctx, principal.Project.ID, req.Msg.GetStartTime().AsTime(), req.Msg.GetEndTime().AsTime(),
 		req.Msg.GetPageSize(), req.Msg.GetPageToken())
 	if err != nil {
-		return nil, annotationError(ctx, err)
+		return nil, annotationError(err)
 	}
 	return connect.NewResponse(annotationsv1.ListResponse_builder{Annotations: notes, NextPageToken: proto.String(next)}.Build()), nil
 }
@@ -49,7 +46,7 @@ func (s *Server) Create(ctx context.Context, req *connect.Request[annotationsv1.
 	}
 	note, err := s.service.Create(ctx, principal.Project.ID, caller.Customer.ID, personNote(req.Msg))
 	if err != nil {
-		return nil, annotationError(ctx, err)
+		return nil, annotationError(err)
 	}
 	return connect.NewResponse(annotationsv1.CreateResponse_builder{Annotation: note}.Build()), nil
 }
@@ -61,7 +58,7 @@ func (s *Server) Update(ctx context.Context, req *connect.Request[annotationsv1.
 	}
 	note, err := s.service.Update(ctx, principal.Project.ID, req.Msg.GetId(), personNote(req.Msg), replaced(req.Msg))
 	if err != nil {
-		return nil, annotationError(ctx, err)
+		return nil, annotationError(err)
 	}
 	return connect.NewResponse(annotationsv1.UpdateResponse_builder{Annotation: note}.Build()), nil
 }
@@ -134,12 +131,14 @@ func (s *Server) Delete(ctx context.Context, req *connect.Request[annotationsv1.
 		return nil, err
 	}
 	if err := s.service.Delete(ctx, principal.Project.ID, req.Msg.GetId()); err != nil {
-		return nil, annotationError(ctx, err)
+		return nil, annotationError(err)
 	}
 	return connect.NewResponse(&annotationsv1.DeleteResponse{}), nil
 }
 
-func annotationError(ctx context.Context, err error) error {
+// annotationError translates a service error. The service logged and recorded
+// any failure where it met it, so this has no context to record on.
+func annotationError(err error) error {
 	switch {
 	case errors.Is(err, coreannotations.ErrNotFound):
 		return apperr.NotFound(apperr.ReasonAnnotationNotFound, "annotation not found")
@@ -153,8 +152,6 @@ func annotationError(ctx context.Context, err error) error {
 	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
 		return rpc.ConnectCtxErr(err)
 	default:
-		slog.ErrorContext(ctx, "annotation operation failed", slogx.Error(err))
-		telemetry.RecordError(ctx, err)
 		return connect.NewError(connect.CodeInternal, errors.New("internal error"))
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strconv"
 	"strings"
 	"time"
@@ -21,10 +22,12 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/pug-sh/pug/internal/deps/postgres"
+	"github.com/pug-sh/pug/internal/deps/telemetry"
 	commonannotationsv1 "github.com/pug-sh/pug/internal/gen/proto/common/annotations/v1"
 	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
 	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
+	"github.com/pug-sh/pug/internal/slogx"
 )
 
 // defaultPageSize is List's page size when the caller asks for none.
@@ -75,6 +78,7 @@ func endTime(n PersonNote) pgtype.Timestamptz {
 }
 
 type Service struct {
+	pg    *pgxpool.Pool
 	read  *dbread.Queries
 	write *dbwrite.Queries
 }
@@ -82,13 +86,14 @@ type Service struct {
 // NewService reads from the primary too, so a note shows in List as soon as it
 // is saved.
 func NewService(pg *pgxpool.Pool) *Service {
-	return &Service{read: dbread.New(pg), write: dbwrite.New(pg)}
+	return &Service{pg: pg, read: dbread.New(pg), write: dbwrite.New(pg)}
 }
 
 // List returns the project's notes that overlap [start, end), by start time and
 // then id, leaving out soft-deleted burst notes. A pageSize of 0 means 100. The
 // token it returns is empty on the last page.
-func (s *Service) List(ctx context.Context, projectID string, start, end time.Time, pageSize int32, pageToken string) ([]*annotationsv1.Annotation, string, error) {
+func (s *Service) List(ctx context.Context, projectID string, start, end time.Time, pageSize int32, pageToken string) (_ []*annotationsv1.Annotation, _ string, err error) {
+	defer func() { recordFailure(ctx, "list", err) }()
 	if pageSize == 0 {
 		pageSize = defaultPageSize
 	}
@@ -144,7 +149,8 @@ func parsePageToken(token string) (time.Time, string, error) {
 
 // Create adds a person's note, written by authorID. It returns
 // ErrUnsupportedEmoji for an emoji Twemoji doesn't draw.
-func (s *Service) Create(ctx context.Context, projectID, authorID string, n PersonNote) (*annotationsv1.Annotation, error) {
+func (s *Service) Create(ctx context.Context, projectID, authorID string, n PersonNote) (_ *annotationsv1.Annotation, err error) {
+	defer func() { recordFailure(ctx, "create", err) }()
 	if n.Emoji != "" && !drawable(n.Emoji) {
 		return nil, ErrUnsupportedEmoji
 	}
@@ -176,13 +182,13 @@ func (s *Service) Create(ctx context.Context, projectID, authorID string, n Pers
 // ErrInvalidRange when the fields it replaces and the ones it keeps make an
 // invalid range, ErrNotEditable for a burst note, and ErrNotFound when the
 // project has no such note, or the burst note is deleted.
-func (s *Service) Update(ctx context.Context, projectID, id string, n PersonNote, replace Fields) (*annotationsv1.Annotation, error) {
+func (s *Service) Update(ctx context.Context, projectID, id string, n PersonNote, replace Fields) (_ *annotationsv1.Annotation, err error) {
+	defer func() { recordFailure(ctx, "update", err) }()
 	if replace.Emoji && n.Emoji != "" && !drawable(n.Emoji) {
 		return nil, ErrUnsupportedEmoji
 	}
 	var updated int64
 	if replace != (Fields{}) {
-		var err error
 		updated, err = s.write.UpdatePersonAnnotation(ctx, dbwrite.UpdatePersonAnnotationParams{
 			SetText:      replace.Text,
 			Text:         n.Text,
@@ -224,7 +230,8 @@ func (s *Service) Update(ctx context.Context, projectID, id string, n PersonNote
 // Delete deletes a person's note, and soft-deletes a burst note, so that later
 // passes extend it instead of noting its burst again. It returns ErrNotFound
 // when the project has no such note, or the burst note is already deleted.
-func (s *Service) Delete(ctx context.Context, projectID, id string) error {
+func (s *Service) Delete(ctx context.Context, projectID, id string) (err error) {
+	defer func() { recordFailure(ctx, "delete", err) }()
 	deleted, err := s.write.DeletePersonAnnotation(ctx, dbwrite.DeletePersonAnnotationParams{ProjectID: projectID, ID: id})
 	if err != nil {
 		return fmt.Errorf("delete annotation: %w", err)
@@ -240,6 +247,20 @@ func (s *Service) Delete(ctx context.Context, projectID, id string) error {
 		return ErrNotFound
 	}
 	return nil
+}
+
+// recordFailure logs and records an error a person-facing method returns,
+// where it was met, so the handler only translates it. ErrNotFound,
+// ErrNotEditable, ErrUnsupportedEmoji and ErrInvalidRange are answers, not
+// failures. The burst pass logs and records
+// the errors of the methods it calls itself, with the step and project.
+func recordFailure(ctx context.Context, op string, err error) {
+	if err == nil || errors.Is(err, ErrNotFound) || errors.Is(err, ErrNotEditable) || errors.Is(err, ErrUnsupportedEmoji) ||
+		errors.Is(err, ErrInvalidRange) {
+		return
+	}
+	slog.ErrorContext(ctx, "annotation "+op+" failed", slogx.Error(err))
+	telemetry.RecordError(ctx, err)
 }
 
 func (s *Service) get(ctx context.Context, projectID, id string) (*annotationsv1.Annotation, error) {

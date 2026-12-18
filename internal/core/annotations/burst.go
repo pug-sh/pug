@@ -40,6 +40,11 @@ type BurstNote struct {
 	Details  *annotationsv1.BurstDetails
 }
 
+// Live is how recent a burst note must be for a pass to extend it, rather
+// than write a new one: it ended no earlier than EndedAfter, and its window
+// began no earlier than NewSinceAfter.
+type Live struct{ EndedAfter, NewSinceAfter time.Time }
+
 // LiveBurstNote returns the project's latest burst note for setupKey that ended
 // no earlier than endedAfter and whose window began no earlier than
 // newSinceAfter, or nil when there is none. It reads the window's start, not
@@ -47,7 +52,11 @@ type BurstNote struct {
 // which never moves. A deleted note counts: extending it is what keeps a
 // dismissed burst from being noted again.
 func (s *Service) LiveBurstNote(ctx context.Context, projectID, setupKey string, endedAfter, newSinceAfter time.Time) (*BurstNote, error) {
-	row, err := s.read.GetLiveBurstAnnotation(ctx, dbread.GetLiveBurstAnnotationParams{
+	return liveBurstNote(ctx, s.read, projectID, setupKey, endedAfter, newSinceAfter)
+}
+
+func liveBurstNote(ctx context.Context, read *dbread.Queries, projectID, setupKey string, endedAfter, newSinceAfter time.Time) (*BurstNote, error) {
+	row, err := read.GetLiveBurstAnnotation(ctx, dbread.GetLiveBurstAnnotationParams{
 		ProjectID:     projectID,
 		SetupKey:      setupKey,
 		EndedAfter:    postgres.NewTimestamptz(endedAfter),
@@ -92,34 +101,53 @@ func (s *Service) BurstNoteSpans(ctx context.Context, projectID string, setupKey
 
 // CreateBurstNote writes a burst note for the setup whose key is setupKey, and
 // returns its id. newSince is the start of the window that found the burst,
-// no later than span.Start. It returns ErrUnknownProject when projectID has no
-// project row, as when a deleted project's events are still being read.
-func (s *Service) CreateBurstNote(ctx context.Context, projectID, setupKey, text string, span Span, newSince time.Time, d *annotationsv1.BurstDetails) (string, error) {
+// no later than span.Start. Under a lock on the project and setup key, it
+// first looks again for a note live by live, and when one is there, as when
+// another pass wrote it since the caller looked, it writes nothing and returns
+// that note instead. It returns ErrUnknownProject when projectID has no project row, as when a
+// deleted project's events are still being read.
+func (s *Service) CreateBurstNote(ctx context.Context, projectID, setupKey, text string, span Span, newSince time.Time, live Live, d *annotationsv1.BurstDetails) (string, *BurstNote, error) {
 	burst, err := protojson.Marshal(d)
 	if err != nil {
-		return "", fmt.Errorf("encode burst details: %w", err)
+		return "", nil, fmt.Errorf("encode burst details: %w", err)
 	}
 	id := xid.New().String()
-	err = s.write.CreateBurstAnnotation(ctx, dbwrite.CreateBurstAnnotationParams{
-		ID:           id,
-		ProjectID:    projectID,
-		StartTime:    postgres.NewTimestamptz(span.Start),
-		EndTime:      postgres.NewTimestamptz(span.End),
-		NewSinceTime: postgres.NewTimestamptz(newSince),
-		Text:         text,
-		Burst:        burst,
-		SetupKey:     setupKey,
-		Emoji:        burstEmoji,
-		Category:     burstCategory.String(),
+	var found *BurstNote
+	err = pgx.BeginFunc(ctx, s.pg, func(tx pgx.Tx) error {
+		// Held until commit, so a pass that looks after this one wrote sees
+		// its note.
+		if err := s.write.WithTx(tx).LockBurstSetup(ctx, dbwrite.LockBurstSetupParams{ProjectID: projectID, SetupKey: setupKey}); err != nil {
+			return err
+		}
+		var err error
+		found, err = liveBurstNote(ctx, s.read.WithTx(tx), projectID, setupKey, live.EndedAfter, live.NewSinceAfter)
+		if err != nil || found != nil {
+			return err
+		}
+		return s.write.WithTx(tx).CreateBurstAnnotation(ctx, dbwrite.CreateBurstAnnotationParams{
+			ID:           id,
+			ProjectID:    projectID,
+			StartTime:    postgres.NewTimestamptz(span.Start),
+			EndTime:      postgres.NewTimestamptz(span.End),
+			NewSinceTime: postgres.NewTimestamptz(newSince),
+			Text:         text,
+			Burst:        burst,
+			SetupKey:     setupKey,
+			Emoji:        burstEmoji,
+			Category:     burstCategory.String(),
+		})
 	})
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == pgerrcode.ForeignKeyViolation {
-		return "", ErrUnknownProject
+		return "", nil, ErrUnknownProject
 	}
 	if err != nil {
-		return "", fmt.Errorf("create burst annotation: %w", err)
+		return "", nil, fmt.Errorf("create burst annotation: %w", err)
 	}
-	return id, nil
+	if found != nil {
+		return "", found, nil
+	}
+	return id, nil, nil
 }
 
 // ExtendBurstNote moves a burst note to span, and rewrites its text and
