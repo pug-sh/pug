@@ -847,6 +847,9 @@ func TestUpdateChartQuery(t *testing.T) {
 	t0 := time.Date(2026, 5, 12, 9, 0, 0, 0, time.UTC)
 	docsViews := pricingViews()
 	docsViews.GetFilterGroups()[0].GetFilters()[0].SetValue("/docs")
+	// What an edit leaves out isn't read, so a NUL there refuses nothing.
+	withNUL := pricingViews()
+	withNUL.GetFilterGroups()[0].GetFilters()[0].SetValue("/pricing\x00")
 	for _, c := range []struct {
 		name    string
 		note    PersonNote
@@ -854,6 +857,7 @@ func TestUpdateChartQuery(t *testing.T) {
 		want    *insightsv1.InsightQuerySpec // nil for none
 	}{
 		{"left out", PersonNote{Text: "Pricing", Start: t0}, Fields{Text: true, Start: true}, pricingViews()},
+		{"left out, holding a NUL", PersonNote{Text: "Pricing", ChartQuery: withNUL}, Fields{Text: true}, pricingViews()},
 		{"replaced", PersonNote{ChartQuery: docsViews}, Fields{ChartQuery: true}, docsViews},
 		{"replaced with none", PersonNote{}, Fields{ChartQuery: true}, nil},
 	} {
