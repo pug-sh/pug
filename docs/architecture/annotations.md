@@ -464,8 +464,10 @@ A burst note holds no visitor data. A person's note can, in its chart query: a c
 a person's distinct id or external id names them. Data-subject erasure's freeze clears
 `chart_query`, in the transaction that deletes the person's other Postgres rows, on the project's
 notes whose chart query holds one of the request's identifiers as a whole string value at any
-depth (`ClearAnnotationChartQueriesNaming`). The note itself stays, and its etag moves. Erasure
-doesn't reach:
+depth (`ClearAnnotationChartQueriesNaming`). The note itself stays, and its etag moves. The
+transaction that completes the request clears them again, for a note saved since the freeze from
+a chart open since before. A note saved after that is new data, as an event after the request's
+cut is (`erasure.md`, "Late writes"). Erasure doesn't reach:
 - a filter matching part of an identifier, such as a `contains` or prefix filter;
 - a person's name or id typed into a note's text, which is the writer's, as a dashboard's name is;
 - a value that identifies the person but isn't one of the request's identifiers, such as an email

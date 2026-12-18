@@ -382,6 +382,51 @@ func TestRowCheckFollowsTheSchedule(t *testing.T) {
 	}
 }
 
+// A note can be saved between a request's freeze and its completion, from a chart open since before,
+// and an older job froze requests without clearing any. Completing the request clears the chart
+// query of each note naming the person, and of no other.
+func TestCompletionClearsChartQueriesSavedSinceTheFreeze(t *testing.T) {
+	f := newFixture(t)
+	pid := f.person(t, 2)
+	id := f.request(t, text(pid), text("user-1"))
+	f.passAt(t, time.Now())
+	b := f.outcome(t, id).batchID
+	saved := f.note(t, f.projectID, "anon-1")
+	someoneElse := f.note(t, f.projectID, "user-10")
+
+	f.waitForDeletes(t)
+	f.passAt(t, f.created(t, b).Add(time.Second))
+
+	f.wantCompleted(t, id)
+	if f.hasChartQuery(t, saved) {
+		t.Error("a note saved since the freeze keeps its chart query naming the person")
+	}
+	if !f.hasChartQuery(t, someoneElse) {
+		t.Error("a note naming someone else lost its chart query")
+	}
+}
+
+// The clear goes with the completion: a pass that leaves the request processing leaves the notes
+// saved since its freeze as they are.
+func TestChartQueriesSavedSinceTheFreezeWaitForCompletion(t *testing.T) {
+	f := newFixture(t)
+	f.events(t, "user-1", 1)
+	id := f.request(t, pgtype.Text{}, text("user-1"))
+	f.stopMerges(t, "events")
+	f.passAt(t, time.Now())
+	b := f.outcome(t, id).batchID
+	saved := f.note(t, f.projectID, "user-1")
+
+	f.passAt(t, f.created(t, b).Add(5*time.Minute))
+
+	if o := f.outcome(t, id); o.status != "processing" {
+		t.Fatalf("request is %s, want processing: its events are still there", o.status)
+	}
+	if !f.hasChartQuery(t, saved) {
+		t.Error("a pass that didn't complete the request cleared a note's chart query")
+	}
+}
+
 // A stored answer can hold a person's id after their events are gone, so a request completes only
 // once its project's answers are gone too. While Redis is down it stays open, and ClickHouse has
 // nothing left to do for it.
