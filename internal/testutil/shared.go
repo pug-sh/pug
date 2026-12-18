@@ -1,8 +1,10 @@
 package testutil
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"slices"
 	"sync"
@@ -15,8 +17,8 @@ import (
 // cleanupDropTimeout bounds the per-test cleanup that drops a database or flushes
 // a Redis index once a test finishes. Those run on context.Background (t.Context
 // is already cancelled by cleanup time), which without a deadline would let a
-// wedged connection block the drop — and with it the rest of the sequentially run
-// package — until go test -timeout fired with a generic goroutine dump. This is
+// wedged connection block the drop, and with it the rest of the sequentially run
+// package, until go test -timeout fired with a generic goroutine dump. This is
 // the backstop against that hang: deliberately far longer than any real drop (a
 // ClickHouse sync drop under a saturated daemon must have room to finish, or it
 // fails and leaves its data behind) and far shorter than the suite timeout.
@@ -35,6 +37,7 @@ const cleanupDropTimeout = 30 * time.Second
 func Main(m *testing.M) {
 	forceRyuk()
 	extendRyukGrace()
+	lookUpANameFirst()
 
 	code := m.Run()
 
@@ -46,6 +49,19 @@ func Main(m *testing.M) {
 	}
 
 	os.Exit(code)
+}
+
+// lookUpANameFirst makes the process's first name lookup. On Linux, net builds the locks its
+// resolver takes on every lookup the first time one runs, and one built inside a synctest
+// bubble belongs to it: the next lookup outside the bubble then kills the process with "send
+// on synctest channel from outside bubble". A bubble that builds a client dialing a name, such
+// as a go-redis client, which dials localhost, would otherwise make that first lookup whenever
+// the shuffle runs its test before any that resolves a name outside one.
+func lookUpANameFirst() {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	// Only the locks it builds count, not its answer.
+	_, _ = net.DefaultResolver.LookupHost(ctx, "localhost")
 }
 
 // forceRyuk turns Ryuk on over a ~/.testcontainers.properties that disables it,
@@ -119,8 +135,8 @@ type lazyContainer[T any] struct {
 // get returns the shared container, starting it if this is the first call.
 //
 // A failed start is deliberately not memoized. Container starts time out when
-// the Docker daemon is saturated — which is exactly when a whole-suite run is
-// underway — and that is transient: the next test may well get its container.
+// the Docker daemon is saturated, which is exactly when a whole-suite run is
+// underway, and that is transient: the next test may well get its container.
 // Caching the error would turn one unlucky start into a failure for every
 // remaining test in the package, each reported against a stale message that
 // points at the daemon rather than at the test that actually tripped.
@@ -151,7 +167,7 @@ type teardownRegistry struct {
 // framework offers nowhere else to put it: TestMain cannot hand a value to the
 // tests that register against it, so the one process-wide instance is the only
 // thing both ends can reach. The type keeps that reachability from also meaning
-// the mutex and the slice are separately addressable — every caller goes through
+// the mutex and the slice are separately addressable: every caller goes through
 // a method that holds the right lock.
 var teardowns teardownRegistry
 
@@ -189,7 +205,7 @@ func (r *teardownRegistry) run() error {
 
 // runTeardown contains a panicking teardown, which would otherwise strand every
 // container still queued behind it and escape Main before it could exit with the
-// suite's own status — reporting a green run as a crash, under a stack through
+// suite's own status, reporting a green run as a crash, under a stack through
 // teardown plumbing.
 func runTeardown(fn func() error) (err error) {
 	defer func() {
