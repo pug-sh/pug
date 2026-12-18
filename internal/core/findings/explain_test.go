@@ -360,7 +360,7 @@ func TestExplain_LeavesOutAnOddWeek(t *testing.T) {
 	}
 }
 
-// The biggest other values of the leading property show whether it moved alone.
+// The biggest other values of the leading property show whether they moved with it.
 func TestExplain_Controls(t *testing.T) {
 	f := &fakeCounter{
 		counts: []int64{700, 1000, 1000, 1000, 1000},

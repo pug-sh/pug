@@ -166,8 +166,9 @@ has would always come first with all of it.
 `lead` is the value furthest off, from all three lists: one that stayed flat
 while the rest doubled moved least and may be small, so only the third holds it.
 Its `controls` are the property's other large values, each at least 5% of the
-baseline. When they stayed near their baseline, the change is that value's
-alone. `lead` is unset when nothing is half an event off.
+baseline. When they stayed near their baseline, they didn't share the change:
+evidence that it is the lead's alone, not proof, since the property's smaller
+values can share it. `lead` is unset when nothing is half an event off.
 
 ## What counts can't tell
 

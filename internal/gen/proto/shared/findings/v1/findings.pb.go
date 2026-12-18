@@ -1572,7 +1572,8 @@ type Lead_builder struct {
 	Property *string
 	Value    *ValueChange
 	// Up to 3 other values of the property, each at least 5% of the baseline, the largest first.
-	// Where they stayed near their baseline, the change is the leading value's own.
+	// Where they stayed near their baseline they didn't share the change, though smaller values can
+	// have.
 	Controls []*ValueChange
 }
 
