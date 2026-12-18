@@ -500,6 +500,9 @@ func buildTopKResult(ctx context.Context, executor *Executor, projectID string, 
 				slog.WarnContext(ctx, "top k profile enrichment query failed; returning un-enriched rows",
 					slogx.Error(err), slog.String("project_id", projectID))
 				profilesByID = nil
+				if executor.partial != nil {
+					executor.partial.Store(true)
+				}
 			}
 		}
 	}
