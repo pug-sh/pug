@@ -1,7 +1,7 @@
 -- name: ListAnnotations :many
 -- A note spans at most 24 hours (the table's check), so one that reaches the
 -- window starts at most 24 hours before it, which bounds the scan from below.
-select a.id, a.start_time, a.end_time, a.text, a.origin, a.burst, a.create_time, a.update_time,
+select a.id, a.start_time, a.end_time, a.text, a.origin, a.burst, a.emoji, a.category, a.uri, a.create_time, a.update_time,
   coalesce(nullif(c.display_name, ''), split_part(c.email, '@', 1), '')::text as author_display_name
 from annotations a
 left join customers c on c.id = a.author_id
@@ -15,7 +15,7 @@ order by a.start_time, a.id
 limit @row_limit;
 
 -- name: GetAnnotation :one
-select a.id, a.start_time, a.end_time, a.text, a.origin, a.burst, a.create_time, a.update_time,
+select a.id, a.start_time, a.end_time, a.text, a.origin, a.burst, a.emoji, a.category, a.uri, a.create_time, a.update_time,
   coalesce(nullif(c.display_name, ''), split_part(c.email, '@', 1), '')::text as author_display_name
 from annotations a
 left join customers c on c.id = a.author_id

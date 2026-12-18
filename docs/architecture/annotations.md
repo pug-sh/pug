@@ -113,6 +113,12 @@ A Postgres migration (036) creates `annotations`:
 | `new_since_time` | `timestamptz` | the start of the window that found a burst: a visitor first seen before it isn't one of the burst's new visitors |
 | `delete_time` | `timestamptz` | when someone dismissed a burst note (a soft delete, AIP-164) |
 | `create_time`, `update_time` | `timestamptz` not null | `update_time` through the `moddatetime` trigger |
+| `emoji` | `text` not null default `''` | one emoji the dashboard draws as Twemoji; `''` for the category's default |
+| `category` | `varchar(40)` not null default `'CATEGORY_UNSPECIFIED'` | the proto enum name of `common.annotations.v1.Category`; every burst note is `CATEGORY_TRAFFIC` |
+| `uri` | `text` not null default `''` | a link the note is about; `''` for none |
+
+Migration 037 adds the last three, and files burst notes written
+before it in Traffic, with U+1F916 (a robot face), as the burst pass now writes them.
 
 Check constraints:
 - `origin` is one of the two names.
@@ -122,6 +128,8 @@ Check constraints:
   `new_since_time` no later than its `start_time`. The pass never writes a longer span, and the
   bound lets `List` start its index scan 24 hours before the window.
 - Only a burst note has a `delete_time`, and only a person's note has an `author_id`.
+- An `emoji` is at most 64 bytes, a `category` is one of `Category`'s names, and a `uri` is
+  empty or an https link of at most 2048 characters.
 
 Indexes:
 - `(project_id, start_time, id)`, to list a window and page through it.
@@ -137,11 +145,20 @@ A new package `dashboard.annotations.v1`: sign-in only, project from `x-project-
 - **`List`** returns the notes that overlap `[start_time, end_time)`, ordered by `start_time`,
   without dismissed ones. It pages with `page_size` (default 100, max 500), `page_token` and
   `next_page_token` (AIP-158).
-- **`Create`** takes `text` and `start_time`. Its origin is always person, and its author is the
-  caller.
-- **`Update`** changes a person's note's `text` or `start_time`. A burst note can't be edited
-  (`FailedPrecondition`). New reasons go in `common/errors/v1/errors.proto`, for example
-  `ERROR_REASON_ANNOTATION_NOT_FOUND`, and one for editing a burst note.
+- **`Create`** takes `text` and `start_time`, and may take an `emoji`, a `category` and a `uri`.
+  Its origin is always person, and its author is the caller.
+- **`Update`** changes a person's note as AIP-134 describes:
+  - With no `update_mask`, it replaces the fields the request sets and keeps the rest, so a
+    client built before a field existed never clears it. `text` and `start_time` are then
+    required.
+  - With a mask, it replaces exactly the fields the mask names: `text`, `start_time`, `emoji`,
+    `category` and `uri`, or `*` for all of them. A named field the request leaves unset is
+    cleared, so `text` and `start_time` are required when named. An empty mask changes nothing
+    and returns the note.
+  - A burst note can't be edited (`FailedPrecondition`). New reasons go in
+    `common/errors/v1/errors.proto`, for example `ERROR_REASON_ANNOTATION_NOT_FOUND`, and one
+    for editing a burst note.
+  - The partial update is one statement, `UpdatePersonAnnotation`, with a `set_` flag per field.
 - **`Delete`** deletes a person's note. A burst note is soft-deleted, as in AIP-164: `Delete`
   sets `delete_time` and keeps the row, so later passes extend that row instead of writing the
   note again. `List` leaves soft-deleted notes out, and there is no `Undelete` yet. The RPC's
@@ -155,7 +172,19 @@ A new package `dashboard.annotations.v1`: sign-in only, project from `x-project-
   leaves it, goes by the part of their email before the @, as the dashboard's member list names
   them. It is empty on a burst note and once the author is deleted;
 - `burst` (set on a burst note);
-- `create_time` and `update_time`.
+- `create_time` and `update_time`;
+- `emoji` (unset for the category's default), `category` (enum `Category`: release, campaign,
+  incident, experiment, traffic, data, audience and other, or unspecified) and `uri` (unset for
+  none).
+
+**Emoji are Twemoji's.** An emoji must be one the dashboard can draw.
+`internal/core/annotations/twemoji.txt` is a byte copy of the app's manifest
+(`src/lib/twemoji-manifest.txt`): the file name stem of each emoji that Twemoji, in the release
+the app has, draws. An emoji's stem is its code points in lowercase hex, joined by `-`, with
+U+FE0F dropped unless the emoji holds a zero-width joiner, so a red heart with or without U+FE0F
+is one emoji. Any other value, such as a letter, two emoji, or an emoji newer than the release,
+gets `InvalidArgument` with `ANNOTATION_EMOJI_UNSUPPORTED`, and nothing is stored. A new Twemoji
+release updates pug's copy first, so pug never refuses an emoji the dashboard offers.
 
 `BurstDetails` carries:
 - the counts: new visitors, page views, and visitors who arrived with a referrer;
@@ -167,7 +196,11 @@ Validation stays in protovalidate:
 - the text's length;
 - `start_time` required;
 - `end_time` after `start_time` when both are set;
-- `origin`, `burst` and the author output only.
+- `origin`, `burst` and the author output only;
+- an `emoji` of at most 64 bytes, a defined `category`, and a `uri` that is an https link of at
+  most 2048 characters;
+- an `update_mask` naming only the fields above, or `*`, with message rules requiring `text` and
+  `start_time` unless the mask leaves them out.
 
 ### Authorization
 

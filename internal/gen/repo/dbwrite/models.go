@@ -50,6 +50,9 @@ type Annotation struct {
 	DeleteTime   pgtype.Timestamptz
 	CreateTime   pgtype.Timestamptz
 	UpdateTime   pgtype.Timestamptz
+	Emoji        string
+	Category     string
+	Uri          string
 }
 
 type ApiKey struct {

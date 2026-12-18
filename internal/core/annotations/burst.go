@@ -13,6 +13,7 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 
 	"github.com/pug-sh/pug/internal/deps/postgres"
+	commonannotationsv1 "github.com/pug-sh/pug/internal/gen/proto/common/annotations/v1"
 	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
 	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
@@ -21,6 +22,13 @@ import (
 // Span is the time a burst note covers. Both ends are moments a new visitor
 // arrived, so both are inclusive.
 type Span struct{ Start, End time.Time }
+
+// Every burst note is about traffic, and its robot face tells it from a
+// person's note.
+const (
+	burstCategory = commonannotationsv1.Category_CATEGORY_TRAFFIC
+	burstEmoji    = string(rune(0x1F916))
+)
 
 // BurstNote is a burst note as the burst pass reads it.
 type BurstNote struct {
@@ -125,6 +133,8 @@ func (s *Service) CreateBurstNote(ctx context.Context, projectID, setupKey, text
 			Text:         text,
 			Burst:        burst,
 			SetupKey:     setupKey,
+			Emoji:        burstEmoji,
+			Category:     burstCategory.String(),
 		})
 	})
 	var pgErr *pgconn.PgError

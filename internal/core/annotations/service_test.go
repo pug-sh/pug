@@ -1,6 +1,7 @@
 package annotations
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"slices"
@@ -12,6 +13,7 @@ import (
 	"github.com/rs/xid"
 	"google.golang.org/protobuf/proto"
 
+	commonannotationsv1 "github.com/pug-sh/pug/internal/gen/proto/common/annotations/v1"
 	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
 	"github.com/pug-sh/pug/internal/testutil"
 )
@@ -60,11 +62,46 @@ func newFixture(t *testing.T) *fixture {
 // note creates a person's note by Ada and returns its id.
 func (f *fixture) note(t *testing.T, project, text string, at time.Time) string {
 	t.Helper()
-	a, err := f.svc.Create(t.Context(), project, f.author, text, at)
+	a, err := f.svc.Create(t.Context(), project, f.author, PersonNote{Text: text, Start: at})
 	if err != nil {
 		t.Fatalf("Create %q: %v", text, err)
 	}
 	return a.GetId()
+}
+
+// edit replaces a note's text and start time, which is all a client built
+// before emoji, category and link sends.
+func (f *fixture) edit(ctx context.Context, project, id, text string, at time.Time) (*annotationsv1.Annotation, error) {
+	return f.svc.Update(ctx, project, id, PersonNote{Text: text, Start: at}, Fields{Text: true, Start: true})
+}
+
+const (
+	rocket      = string(rune(0x1F680))
+	releaseLink = "https://example.com/releases/1"
+)
+
+// filed creates Ada's note "Launch" at t0, with a rocket, in Release, linked
+// to a release page.
+func (f *fixture) filed(t *testing.T, t0 time.Time) *annotationsv1.Annotation {
+	t.Helper()
+	a, err := f.svc.Create(t.Context(), f.project, f.author, PersonNote{
+		Text: "Launch", Start: t0, Emoji: rocket, Category: commonannotationsv1.Category_CATEGORY_RELEASE, URI: releaseLink,
+	})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	return a
+}
+
+// fields is what a person sets on a note, in a form tests compare with ==.
+type fields struct {
+	text, start, emoji string
+	category           commonannotationsv1.Category
+	uri                string
+}
+
+func fieldsOf(a *annotationsv1.Annotation) fields {
+	return fields{a.GetText(), a.GetStartTime().AsTime().Format(time.RFC3339Nano), a.GetEmoji(), a.GetCategory(), a.GetUri()}
 }
 
 // burst creates a burst note whose setup key is its text, and returns its id.
@@ -165,7 +202,7 @@ func TestListPages(t *testing.T) {
 func TestCreateReturnsTheAuthor(t *testing.T) {
 	f := newFixture(t)
 	at := time.Date(2026, 5, 12, 9, 30, 0, 0, time.UTC)
-	a, err := f.svc.Create(t.Context(), f.project, f.author, "Launch", at)
+	a, err := f.svc.Create(t.Context(), f.project, f.author, PersonNote{Text: "Launch", Start: at})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -190,6 +227,9 @@ func TestCreateReturnsTheAuthor(t *testing.T) {
 	if a.HasBurst() {
 		t.Error("a person's note has burst details")
 	}
+	if a.HasEmoji() || a.GetCategory() != commonannotationsv1.Category_CATEGORY_UNSPECIFIED || a.HasUri() {
+		t.Errorf("emoji %q, category %v, link %q; want none, CATEGORY_UNSPECIFIED, none", a.GetEmoji(), a.GetCategory(), a.GetUri())
+	}
 	if !a.HasCreateTime() || !a.HasUpdateTime() {
 		t.Errorf("create time set %v, update time set %v; want both", a.HasCreateTime(), a.HasUpdateTime())
 	}
@@ -202,7 +242,7 @@ func TestUpdate(t *testing.T) {
 	id := f.note(t, f.project, "Draft", t0)
 
 	later := t0.Add(time.Hour)
-	a, err := f.svc.Update(ctx, f.project, id, "Final", later)
+	a, err := f.edit(ctx, f.project, id, "Final", later)
 	if err != nil {
 		t.Fatalf("Update: %v", err)
 	}
@@ -213,7 +253,7 @@ func TestUpdate(t *testing.T) {
 		t.Errorf("update time %v is before create time %v", a.GetUpdateTime().AsTime(), a.GetCreateTime().AsTime())
 	}
 
-	if _, err := f.svc.Update(ctx, f.other, id, "Hijacked", t0); !errors.Is(err, ErrNotFound) {
+	if _, err := f.edit(ctx, f.other, id, "Hijacked", t0); !errors.Is(err, ErrNotFound) {
 		t.Errorf("Update through another project = %v, want ErrNotFound", err)
 	}
 	got, _, err := f.svc.List(ctx, f.project, t0, t0.Add(24*time.Hour), 0, "")
@@ -224,17 +264,17 @@ func TestUpdate(t *testing.T) {
 		t.Errorf("after another project's update, notes = %v, want the one note still Final", got)
 	}
 
-	if _, err := f.svc.Update(ctx, f.project, xid.New().String(), "Ghost", t0); !errors.Is(err, ErrNotFound) {
+	if _, err := f.edit(ctx, f.project, xid.New().String(), "Ghost", t0); !errors.Is(err, ErrNotFound) {
 		t.Errorf("Update of an unknown id = %v, want ErrNotFound", err)
 	}
 	burst := f.burst(t, f.project, "k", Span{Start: t0, End: t0.Add(time.Minute)})
-	if _, err := f.svc.Update(ctx, f.project, burst, "Edited", t0); !errors.Is(err, ErrNotEditable) {
+	if _, err := f.edit(ctx, f.project, burst, "Edited", t0); !errors.Is(err, ErrNotEditable) {
 		t.Errorf("Update of a burst note = %v, want ErrNotEditable", err)
 	}
 	if err := f.svc.Delete(ctx, f.project, burst); err != nil {
 		t.Fatalf("Delete of the burst note: %v", err)
 	}
-	if _, err := f.svc.Update(ctx, f.project, burst, "Edited", t0); !errors.Is(err, ErrNotFound) {
+	if _, err := f.edit(ctx, f.project, burst, "Edited", t0); !errors.Is(err, ErrNotFound) {
 		t.Errorf("Update of a dismissed burst note = %v, want ErrNotFound, as a second Delete gets", err)
 	}
 }
@@ -315,7 +355,7 @@ func TestAuthorWithoutDisplayName(t *testing.T) {
 		"insert into customers (id, display_name, email, password_hash, picture_uri) values ($1, '', 'bo@example.com', '', '')", bo); err != nil {
 		t.Fatalf("seed the author: %v", err)
 	}
-	created, err := f.svc.Create(ctx, f.project, bo, "Launch", t0)
+	created, err := f.svc.Create(ctx, f.project, bo, PersonNote{Text: "Launch", Start: t0})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -338,7 +378,7 @@ func TestNonLatinTextAtTheLimit(t *testing.T) {
 	ctx := t.Context()
 	t0 := time.Date(2026, 5, 12, 9, 0, 0, 0, time.UTC)
 	text := strings.Repeat(string(rune(0x0939)), 500) // 500 characters, 1500 bytes
-	a, err := f.svc.Create(ctx, f.project, f.author, text, t0)
+	a, err := f.svc.Create(ctx, f.project, f.author, PersonNote{Text: text, Start: t0})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -351,5 +391,136 @@ func TestNonLatinTextAtTheLimit(t *testing.T) {
 	}
 	if len(got) != 1 || got[0].GetText() != text {
 		t.Errorf("List did not return the 500-character note unchanged")
+	}
+}
+
+// listOne lists the one note in the project an hour either side of t0.
+func (f *fixture) listOne(t *testing.T, t0 time.Time) *annotationsv1.Annotation {
+	t.Helper()
+	notes, _, err := f.svc.List(t.Context(), f.project, t0.Add(-time.Hour), t0.Add(time.Hour), 0, "")
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if len(notes) != 1 {
+		t.Fatalf("List = %v, want one note", ids(notes))
+	}
+	return notes[0]
+}
+
+func TestCreateKeepsEmojiCategoryAndURI(t *testing.T) {
+	f := newFixture(t)
+	t0 := time.Date(2026, 5, 12, 9, 0, 0, 0, time.UTC)
+	// A kiss between two people with skin tones: 10 code points, 35 bytes.
+	kiss := string([]rune{0x1F9D1, 0x1F3FF, 0x200D, 0x2764, 0xFE0F, 0x200D, 0x1F48B, 0x200D, 0x1F9D1, 0x1F3FE})
+	created, err := f.svc.Create(t.Context(), f.project, f.author, PersonNote{
+		Text: "Launch", Start: t0, Emoji: kiss, Category: commonannotationsv1.Category_CATEGORY_RELEASE, URI: releaseLink,
+	})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	want := fields{"Launch", t0.Format(time.RFC3339Nano), kiss, commonannotationsv1.Category_CATEGORY_RELEASE, releaseLink}
+	for name, a := range map[string]*annotationsv1.Annotation{"Create": created, "List": f.listOne(t, t0)} {
+		if got := fieldsOf(a); got != want {
+			t.Errorf("%s: note = %+v, want %+v", name, got, want)
+		}
+	}
+}
+
+func TestUpdateKeepsFieldsLeftOut(t *testing.T) {
+	f := newFixture(t)
+	t0 := time.Date(2026, 5, 12, 9, 0, 0, 0, time.UTC)
+	id := f.filed(t, t0).GetId()
+	later := t0.Add(time.Hour)
+	updated, err := f.edit(t.Context(), f.project, id, "Launch day", later)
+	if err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+	want := fields{"Launch day", later.Format(time.RFC3339Nano), rocket, commonannotationsv1.Category_CATEGORY_RELEASE, releaseLink}
+	for name, a := range map[string]*annotationsv1.Annotation{"Update": updated, "List": f.listOne(t, later)} {
+		if got := fieldsOf(a); got != want {
+			t.Errorf("%s: note = %+v, want %+v", name, got, want)
+		}
+	}
+}
+
+func TestUpdateReplacesFieldsSet(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	t0 := time.Date(2026, 5, 12, 9, 0, 0, 0, time.UTC)
+	id := f.filed(t, t0).GetId()
+	fire, incident := string(rune(0x1F525)), "https://example.com/incidents/7"
+	at := t0.Format(time.RFC3339Nano)
+
+	// The text and start time given aren't replaced, so the note keeps its own.
+	updated, err := f.svc.Update(ctx, f.project, id, PersonNote{
+		Text: "Ignored", Start: t0.Add(time.Hour), Emoji: fire, Category: commonannotationsv1.Category_CATEGORY_INCIDENT, URI: incident,
+	}, Fields{Emoji: true, Category: true, URI: true})
+	if err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+	if got, want := fieldsOf(updated), (fields{"Launch", at, fire, commonannotationsv1.Category_CATEGORY_INCIDENT, incident}); got != want {
+		t.Errorf("after replacing emoji, category and link, note = %+v, want %+v", got, want)
+	}
+
+	// An empty value clears what it replaces: the link goes, and the emoji and
+	// category go back to their defaults.
+	if _, err := f.svc.Update(ctx, f.project, id, PersonNote{}, Fields{Emoji: true, Category: true, URI: true}); err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+	if got, want := fieldsOf(f.listOne(t, t0)), (fields{"Launch", at, "", commonannotationsv1.Category_CATEGORY_UNSPECIFIED, ""}); got != want {
+		t.Errorf("after clearing emoji, category and link, note = %+v, want %+v", got, want)
+	}
+}
+
+func TestCreateRefusesUnsupportedEmoji(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	t0 := time.Date(2026, 5, 12, 9, 0, 0, 0, time.UTC)
+	unsupported := string([]rune{0x1F436, 0x200D, 0x1F680}) // a dog joined to a rocket, which Twemoji doesn't draw
+
+	if _, err := f.svc.Create(ctx, f.project, f.author, PersonNote{Text: "Launch", Start: t0, Emoji: unsupported}); !errors.Is(err, ErrUnsupportedEmoji) {
+		t.Errorf("Create with an unsupported emoji = %v, want ErrUnsupportedEmoji", err)
+	}
+	notes, _, err := f.svc.List(ctx, f.project, t0.Add(-time.Hour), t0.Add(time.Hour), 0, "")
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if len(notes) != 0 {
+		t.Fatalf("after a refused Create, List = %v, want none", ids(notes))
+	}
+
+	id := f.filed(t, t0).GetId()
+	if _, err := f.svc.Update(ctx, f.project, id, PersonNote{Emoji: unsupported}, Fields{Emoji: true}); !errors.Is(err, ErrUnsupportedEmoji) {
+		t.Errorf("Update with an unsupported emoji = %v, want ErrUnsupportedEmoji", err)
+	}
+	// An emoji the update doesn't replace is never stored, so it isn't checked.
+	if _, err := f.svc.Update(ctx, f.project, id, PersonNote{Text: "Launch day", Start: t0, Emoji: unsupported}, Fields{Text: true, Start: true}); err != nil {
+		t.Errorf("Update that doesn't replace the emoji = %v, want it to succeed", err)
+	}
+	if got, want := fieldsOf(f.listOne(t, t0)), (fields{"Launch day", t0.Format(time.RFC3339Nano), rocket, commonannotationsv1.Category_CATEGORY_RELEASE, releaseLink}); got != want {
+		t.Errorf("note = %+v, want %+v, its rocket kept", got, want)
+	}
+}
+
+// TestUpdateWithNoFields pins AIP-134's empty update mask: nothing is written,
+// so update_time stays, and a burst note still can't be edited.
+func TestUpdateWithNoFields(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	t0 := time.Date(2026, 5, 12, 9, 0, 0, 0, time.UTC)
+	filed := f.filed(t, t0)
+	got, err := f.svc.Update(ctx, f.project, filed.GetId(), PersonNote{Text: "Ignored"}, Fields{})
+	if err != nil {
+		t.Fatalf("Update with no fields: %v", err)
+	}
+	if !proto.Equal(got, filed) {
+		t.Errorf("Update with no fields = %v, want the note unchanged: %v", got, filed)
+	}
+	if _, err := f.svc.Update(ctx, f.project, xid.New().String(), PersonNote{}, Fields{}); !errors.Is(err, ErrNotFound) {
+		t.Errorf("Update with no fields of an unknown id = %v, want ErrNotFound", err)
+	}
+	burst := f.burst(t, f.project, "k", Span{Start: t0, End: t0.Add(time.Minute)})
+	if _, err := f.svc.Update(ctx, f.project, burst, PersonNote{}, Fields{}); !errors.Is(err, ErrNotEditable) {
+		t.Errorf("Update with no fields of a burst note = %v, want ErrNotEditable", err)
 	}
 }
