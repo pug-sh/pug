@@ -45,6 +45,8 @@ type FindingsServiceClient interface {
 	// If observed.usual is true, say first that the count is within its usual range: there may be
 	// nothing to explain. If filling is true, events can still arrive late, so the count may rise.
 	// Report what it observed, and don't name a cause: the numbers show where a change is, not why.
+	// nearby lists the notes near the window, and hypotheses are guesses built from the notes near
+	// it, past the ones nearby shows too: say a note may explain a change, never that it did.
 	// observed.lead is the value furthest from moving as the whole did. Its controls, other large
 	// values of the same property, show whether those moved too: when they held steady, say the lead
 	// may have moved alone, not that it did, since smaller values can have moved with it. An empty
@@ -96,6 +98,8 @@ type FindingsServiceHandler interface {
 	// If observed.usual is true, say first that the count is within its usual range: there may be
 	// nothing to explain. If filling is true, events can still arrive late, so the count may rise.
 	// Report what it observed, and don't name a cause: the numbers show where a change is, not why.
+	// nearby lists the notes near the window, and hypotheses are guesses built from the notes near
+	// it, past the ones nearby shows too: say a note may explain a change, never that it did.
 	// observed.lead is the value furthest from moving as the whole did. Its controls, other large
 	// values of the same property, show whether those moved too: when they held steady, say the lead
 	// may have moved alone, not that it did, since smaller values can have moved with it. An empty

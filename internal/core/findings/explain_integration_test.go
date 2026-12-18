@@ -9,11 +9,14 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/rs/xid"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/pug-sh/pug/internal/core/annotations"
 	"github.com/pug-sh/pug/internal/core/findings"
 	"github.com/pug-sh/pug/internal/core/insights"
+	commonannotationsv1 "github.com/pug-sh/pug/internal/gen/proto/common/annotations/v1"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	findingsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/findings/v1"
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
@@ -38,6 +41,7 @@ type chart struct {
 	from, to    time.Time
 	bots        bool
 	filter      *commonv1.PropertyFilter
+	notes       *annotations.Service // the project's notes; none when nil
 }
 
 func (c chart) spec(breakdown string) *insightsv1.InsightQuerySpec {
@@ -84,7 +88,11 @@ func (c chart) bars(ctx context.Context, t *testing.T, x *insights.Executor, pro
 
 func (c chart) explain(ctx context.Context, t *testing.T, x *insights.Executor, project string, series *findingsv1.Series, from, to, now time.Time) *findingsv1.Finding {
 	t.Helper()
-	got, err := findings.NewService(x).Explain(ctx, project, c.tz, findingsv1.ExplainRequest_builder{
+	notes := c.notes
+	if notes == nil {
+		notes = annotations.NewService(testutil.SetupPostgres(t).PgW)
+	}
+	got, err := findings.NewService(x, notes).Explain(ctx, project, c.tz, findingsv1.ExplainRequest_builder{
 		Spec: c.spec(""), Series: series, Granularity: c.granularity.Enum(),
 		TimeRange: commonv1.TimeRange_builder{From: timestamppb.New(from), To: timestamppb.New(to)}.Build(),
 	}.Build(), now)
@@ -312,5 +320,59 @@ func TestIntegration_ExplainWithWrongClocks(t *testing.T) {
 	}
 	if !got.GetNewestEventTime().AsTime().Equal(newest) {
 		t.Errorf("newest event at %v, want %v", got.GetNewestEventTime().AsTime(), newest)
+	}
+}
+
+// Notes stored through the notes service reach a finding: an incident over a baseline day leaves
+// it out, and a release just before the window is named near it.
+func TestIntegration_ExplainReadsStoredNotes(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	ctx := t.Context()
+	ch := testutil.SetupClickHouse(t)
+	pg := testutil.SetupPostgres(t).PgW
+	project, org, author := xid.New().String(), xid.New().String(), xid.New().String()
+	for _, s := range []struct {
+		sql  string
+		args []any
+	}{
+		{"insert into orgs (id, display_name) values ($1, 'org')", []any{org}},
+		{"insert into customers (id, display_name, email, password_hash, picture_uri) values ($1, 'Ada', 'ada@example.com', '', '')", []any{author}},
+		{"insert into projects (id, org_id, display_name) values ($1, $2, 'project')", []any{project, org}},
+	} {
+		if _, err := pg.Exec(ctx, s.sql, s.args...); err != nil {
+			t.Fatalf("seed %q: %v", s.sql, err)
+		}
+	}
+	notes := annotations.NewService(pg)
+	from := time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC)
+	weekAgo := from.AddDate(0, 0, -7)
+	incident, err := notes.Create(ctx, project, author, annotations.PersonNote{
+		Text: "API down", Start: weekAgo.Add(9 * time.Hour), End: weekAgo.Add(12 * time.Hour), Category: commonannotationsv1.Category_CATEGORY_INCIDENT,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	release, err := notes.Create(ctx, project, author, annotations.PersonNote{
+		Text: "iOS 2.4.0\nPhased rollout", Start: from.Add(-40 * time.Minute), Category: commonannotationsv1.Category_CATEGORY_RELEASE,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var events []testutil.Event
+	for d := range 63 {
+		for i := range 100 {
+			events = append(events, stored(project, "sign_up", from.AddDate(0, 0, -d).Add(time.Duration(i)*13*time.Minute), nil))
+		}
+	}
+	testutil.InsertEvents(ctx, t, ch.Conn, events...)
+	c := chart{granularity: insightsv1.Granularity_GRANULARITY_DAY, notes: notes}
+	got := c.explain(ctx, t, insights.NewExecutor(ch.Conn, insights.WithRollup30m(true)), project, nil, from, from.AddDate(0, 0, 1), from.AddDate(0, 0, 2))
+	if w := got.GetBaselineWindows()[0]; w.GetExclusion() != findingsv1.Exclusion_EXCLUSION_NOTE || w.GetAnnotationId() != incident.GetId() {
+		t.Errorf("week 1 = %v, want left out for the incident", w)
+	}
+	if n := got.GetNearby(); len(n) != 1 || n[0].GetAnnotationId() != release.GetId() || n[0].GetTitle() != "iOS 2.4.0" || n[0].GetBeforeWindow().AsDuration() != 40*time.Minute {
+		t.Errorf("nearby %v, want the release, 40 minutes before", n)
 	}
 }

@@ -124,7 +124,7 @@ func anHour() findingsv1.ExplainRequest_builder {
 
 func explain(t *testing.T, f *fakeCounter, req *findingsv1.ExplainRequest, tz string, now time.Time) *findingsv1.Finding {
 	t.Helper()
-	finding, err := (&Service{counts: f}).Explain(t.Context(), "proj", tz, req, now)
+	finding, err := (&Service{counts: f, notes: &fakeNotes{}}).Explain(t.Context(), "proj", tz, req, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -440,7 +440,7 @@ func TestExplain_LogsAZoneThatWontLoad(t *testing.T) {
 	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
 	t.Cleanup(func() { slog.SetDefault(prev) })
 
-	if _, err := (&Service{counts: &fakeCounter{}}).Explain(t.Context(), "proj", "Mars/Olympus", anHour().Build(), time.Now()); err == nil {
+	if _, err := (&Service{counts: &fakeCounter{}, notes: &fakeNotes{}}).Explain(t.Context(), "proj", "Mars/Olympus", anHour().Build(), time.Now()); err == nil {
 		t.Error("explained a window in a zone that doesn't exist")
 	}
 	for _, want := range []string{"level=ERROR", "Mars/Olympus", "project_id=proj"} {
@@ -474,7 +474,7 @@ func TestExplain_CutsAnOpenWindowAtNow(t *testing.T) {
 		}
 	}
 	for _, now := range []time.Time{noon.Add(30 * time.Second), noon.AddDate(0, 0, -1)} {
-		if _, err := (&Service{counts: f}).Explain(t.Context(), "proj", "", anHour().Build(), now); !errors.Is(err, ErrTooEarly) {
+		if _, err := (&Service{counts: f, notes: &fakeNotes{}}).Explain(t.Context(), "proj", "", anHour().Build(), now); !errors.Is(err, ErrTooEarly) {
 			t.Errorf("at %v: %v, want ErrTooEarly", now, err)
 		}
 	}
@@ -508,7 +508,7 @@ func TestExplain_ReturnsWhatTheCountsFailedWith(t *testing.T) {
 		"the windows":    {counts: []int64{0, 0, 0, 0, 0}, err: insights.ErrTooManyRows},
 		"the dimensions": {counts: []int64{0, 0, 0, 0, 0}, dimErr: insights.ErrTooManyRows},
 	} {
-		got, err := (&Service{counts: f}).Explain(t.Context(), "proj", "", anHour().Build(), longAgo)
+		got, err := (&Service{counts: f, notes: &fakeNotes{}}).Explain(t.Context(), "proj", "", anHour().Build(), longAgo)
 		if !errors.Is(err, insights.ErrTooManyRows) || got != nil {
 			t.Errorf("%s: %v, %v, want ErrTooManyRows", name, got, err)
 		}

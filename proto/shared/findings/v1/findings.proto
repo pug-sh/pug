@@ -2,7 +2,9 @@ edition = "2024";
 package shared.findings.v1;
 
 import "buf/validate/validate.proto";
+import "common/annotations/v1/annotations.proto";
 import "common/v1/time.proto";
+import "google/protobuf/duration.proto";
 import "google/protobuf/timestamp.proto";
 import "shared/insights/v1/insights.proto";
 import option "google/protobuf/cpp_features.proto";
@@ -22,6 +24,8 @@ service FindingsService {
   // If observed.usual is true, say first that the count is within its usual range: there may be
   // nothing to explain. If filling is true, events can still arrive late, so the count may rise.
   // Report what it observed, and don't name a cause: the numbers show where a change is, not why.
+  // nearby lists the notes near the window, and hypotheses are guesses built from the notes near
+  // it, past the ones nearby shows too: say a note may explain a change, never that it did.
   // observed.lead is the value furthest from moving as the whole did. Its controls, other large
   // values of the same property, show whether those moved too: when they held steady, say the lead
   // may have moved alone, not that it did, since smaller values can have moved with it. An empty
@@ -161,6 +165,42 @@ export message Finding {
   // The time of the project's newest event, whatever its kind. Unset without one.
   google.protobuf.Timestamp newest_event_time = 9;
   Observed observed = 10;
+  // The project's notes that start up to 24 hours before time_range or overlap it, at most 20,
+  // the nearest to its start first. A note near a change is context, not its cause.
+  repeated NearbyNote nearby = 11;
+  // Guesses that fit the observed change, never causes. Say 'may explain', and give the observed
+  // numbers first. Empty unless observed.usual is false.
+  repeated Hypothesis hypotheses = 12;
+}
+
+// Hypothesis is one sentence, built from a fixed template over this finding's own numbers and
+// one note near the window, which may be past those nearby lists. The sentence names the note and
+// when it started.
+export message Hypothesis {
+  string text = 1;
+  // The value the sentence rests on, and its property. Both empty when it rests on the note's
+  // time alone.
+  string property = 2 [(buf.validate.field).string.pattern = "^\\$?[a-zA-Z0-9_.-]*$"];
+  string value = 3;
+  string annotation_id = 4;
+}
+
+// NearbyNote is a note near the window explained.
+export message NearbyNote {
+  string annotation_id = 1;
+  // Empty for the category's default.
+  string emoji = 2;
+  // The note's first line, cut at 100 characters. A burst note's is "Likely automated traffic",
+  // as its text says what the burst pass saw.
+  string title = 3;
+  common.annotations.v1.Category category = 4;
+  google.protobuf.Timestamp start_time = 5;
+  // Unset on a point and on an ongoing note.
+  google.protobuf.Timestamp end_time = 6;
+  // A range that hasn't ended.
+  bool ongoing = 7;
+  // How long before the window the note starts. Unset when it starts inside it.
+  google.protobuf.Duration before_window = 8;
 }
 
 // BaselineWindow is the same window a whole number of weeks earlier: one week apart for a window
@@ -170,6 +210,8 @@ export message BaselineWindow {
   int64 event_count = 2;
   // Why the window is left out of the baseline. Unset when it counts.
   Exclusion exclusion = 3;
+  // The note that left it out, with EXCLUSION_NOTE.
+  string annotation_id = 4;
 }
 
 export enum Exclusion {
@@ -178,6 +220,9 @@ export enum Exclusion {
   EXCLUSION_NO_DATA_YET = 1;
   // Its count is under half or over double what the other windows' trend puts there.
   EXCLUSION_UNUSUAL = 2;
+  // An incident note or a burst note covers at least a tenth of it. A window from before the
+  // event had a whole day of data is EXCLUSION_NO_DATA_YET even where a note covers it.
+  EXCLUSION_NOTE = 3;
 }
 
 // Observed is what the counts show. It names no cause.

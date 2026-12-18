@@ -8,13 +8,15 @@ import (
 	"time"
 
 	"github.com/pug-sh/pug/internal/core/insights"
+	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
 	findingsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/findings/v1"
 )
 
 // week is one window to compare with, and why it doesn't count, if it doesn't.
 type week struct {
-	window    insights.TimeWindow
-	exclusion findingsv1.Exclusion
+	window       insights.TimeWindow
+	exclusion    findingsv1.Exclusion
+	annotationID string // the note that left it out, with EXCLUSION_NOTE
 }
 
 // baselineWeeks returns count windows like sel, nearest first, each the same local time in loc a
@@ -81,16 +83,21 @@ func dataFrom(days []insights.DayCount, from time.Time) time.Time {
 	return from
 }
 
-// leaveOut marks the weeks that start before dataFrom. If all four are left, it also marks the
-// one, if any, that is under half or over double what the four weeks' trend puts there. Judged
-// against the trend, and not the other weeks, so that an event that grows or fades steadily loses
-// none. counts are the weeks' counts, in order.
-func leaveOut(weeks []week, counts []int64, dataFrom time.Time) {
+// leaveOut marks the weeks that start before dataFrom, then those an incident or burst note
+// covers a tenth of (markingNote). If all four are left, it also marks the one, if any, that is
+// under half or over double what the four weeks' trend puts there. Judged against the trend, and
+// not the other weeks, so that an event that grows or fades steadily loses none. counts are the
+// weeks' counts, in order.
+func leaveOut(weeks []week, counts []int64, dataFrom time.Time, notes []*annotationsv1.Annotation) {
 	left := 0
 	for i := range weeks {
-		if weeks[i].window.From.Before(dataFrom) {
+		switch {
+		case weeks[i].window.From.Before(dataFrom):
 			weeks[i].exclusion = findingsv1.Exclusion_EXCLUSION_NO_DATA_YET
-		} else {
+		case markingNote(notes, weeks[i].window) != "":
+			weeks[i].exclusion = findingsv1.Exclusion_EXCLUSION_NOTE
+			weeks[i].annotationID = markingNote(notes, weeks[i].window)
+		default:
 			left++
 		}
 	}

@@ -11,7 +11,8 @@ counts again, though for a minute ClickHouse's query cache can answer the same
 count, so a repeat may not yet hold events that came since.
 
 - `internal/core/findings` decides what the counts mean: which weeks to compare
-  with, whether the count is unusual, and which value stands out.
+  with, whether the count is unusual, which value stands out, which notes are
+  near, and what might explain it.
 - `internal/core/insights/windows.go` does the counting.
 
 It explains the count of one event (`AGGREGATION_TYPE_TOTAL`, trends or
@@ -130,6 +131,14 @@ before the window. Growth of 3 times a week, a weekly send and a spike of up to
 three days all keep their weeks. A first day is nearly always a partial one, so
 only weeks that start after it count.
 
+**`EXCLUSION_NOTE`.** An incident note or a burst note that covers at least a
+tenth of a week's window leaves it out, with the note's `annotation_id`. A point
+covers nothing, and an ongoing note covers everything after its start. The rule
+runs after the one above, so a week from before the first day stays
+`EXCLUSION_NO_DATA_YET`, with no `annotation_id`, even where a note covers it.
+It runs before the next one, so a week a note left out doesn't count towards its
+four.
+
 **`EXCLUSION_UNUSUAL`.** A week with an outage or a campaign in it makes a poor
 baseline. With four usable weeks, one is left out when its count is under half or
 over double what the four weeks' own trend puts there and the other three have at
@@ -181,6 +190,43 @@ Its `controls` are the property's other large values, each at least 5% of the
 baseline. When they stayed near their baseline, they didn't share the change:
 evidence that it is the lead's alone, not proof, since the property's smaller
 values can share it. `lead` is unset when nothing is half an event off.
+
+## Notes near it
+
+`nearby` lists the project's notes that start up to 24 hours before the window
+or overlap it, at most 20, the nearest to its start first. Each has its emoji,
+first line as its title (at most 100 characters), category, times, and how long
+before the window it starts, unset when it starts inside. A burst note shows only
+that, never what the burst pass saw, since API keys and assistants read findings
+too. Its text is what the pass saw, so its title is "Likely automated traffic". Explain reads the notes from the oldest baseline window on, for the rule
+above, in one paged read beside the counts.
+
+A note can't say when a change began inside the window, so nothing says "began 40
+minutes after": only how far each note is from the window's start.
+
+## What might explain it
+
+`hypotheses` holds up to three sentences, one for each of the nearest release,
+campaign, incident or experiment notes, built from fixed templates over the
+finding's own numbers. They read every note near the window, not only the 20
+`nearby` shows, so each names its note and when it started. Traffic, data and audience notes describe a change rather
+than cause one, and other notes say too little. There are none when `usual` is
+true or unset.
+
+- When the lead's value moved the way the whole did, with from half to all of
+  the change and at least 0.2 more of it than of the baseline: "iOS 2.4.0
+  (started 40 minutes before this window) may explain the drop: iOS accounts for
+  190 of the 240 fewer checkout_completed events, and Android stayed near its
+  baseline." A note inside the window says "started in this window". The last part names the largest
+  control that moved at most 10% of its baseline, and is left out when none did.
+  The 0.2 keeps out a value that simply has most of the events.
+- Otherwise, for a note that starts before the window: "Winter sale may explain
+  the drop: it started 3 hours before this window." A note inside the window,
+  with nothing in the numbers to tie it to, gets none.
+
+Counts are whole events, an empty value reads "not set", and a note without an
+emoji starts with its title. Each sentence says "may explain": it is a guess that
+fits the numbers, never a cause, and the proto comment tells assistants so.
 
 ## What counts can't tell
 

@@ -26,6 +26,7 @@ import (
 	pogrpc "github.com/pug-sh/pug/internal/app/server/rpc"
 	findingsrpc "github.com/pug-sh/pug/internal/app/server/rpc/shared/findings"
 	insightsrpc "github.com/pug-sh/pug/internal/app/server/rpc/shared/insights"
+	coreannotations "github.com/pug-sh/pug/internal/core/annotations"
 	coreauth "github.com/pug-sh/pug/internal/core/auth"
 	"github.com/pug-sh/pug/internal/core/authz"
 	corefindings "github.com/pug-sh/pug/internal/core/findings"
@@ -951,7 +952,7 @@ func TestE2E_ExplainChangeAgreesWithQueryInsights(t *testing.T) {
 	executor := coreinsights.NewExecutor(ch.Conn, coreinsights.WithRollup30m(true))
 	deps := newTestServerServing(t, OAuth{},
 		insightsrpc.NewServer(coreinsights.NewService(executor, testutil.SetupRedis(t).Client), executor),
-		findingsrpc.NewServer(corefindings.NewService(executor)))
+		findingsrpc.NewServer(corefindings.NewService(executor, coreannotations.NewService(testutil.SetupPostgres(t).PgW))))
 
 	// Twelve sign-ups an hour in each of the four weeks before, half of them on iOS, and then only
 	// the six that weren't.
