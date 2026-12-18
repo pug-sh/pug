@@ -22,6 +22,9 @@ const (
 	minShareOverEvents = 0.2
 	// A control stayed near its baseline when it moved at most this part of it.
 	nearBaseline = 0.1
+	// shareSlack keeps the bounds above inclusive, as their sums and quotients of parts round a
+	// little either way.
+	shareSlack = 1e-9
 )
 
 // explaining holds the categories of note that can explain a change. Traffic, data and audience
@@ -82,7 +85,7 @@ func valueClaim(o *findingsv1.Observed, event, more string) (claim, property, va
 	}
 	v, whole := o.GetLead().GetValue(), o.GetChange()
 	share := v.GetChange() / whole
-	if share < minValueShare || share > 1+1e-9 || share < v.GetBaseline()/o.GetBaseline()+minShareOverEvents {
+	if share < minValueShare-shareSlack || share > 1+shareSlack || share < v.GetBaseline()/o.GetBaseline()+minShareOverEvents-shareSlack {
 		return "", "", "", false
 	}
 	claim = fmt.Sprintf("%s accounts for %d of the %d %s %s events", shown(v.GetValue()), events(v.GetChange()), events(whole), more, event)

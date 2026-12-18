@@ -94,6 +94,16 @@ func TestHypotheses(t *testing.T) {
 			want:  []string{rocket + " iOS 2.4.0 may explain the drop: it started 40 minutes before this window."},
 		},
 		{
+			// 360 of 600 is 0.6 of the rise, on 0.4 of the events: exactly the 0.2 over it needed,
+			// though 0.4 + 0.2 comes out a little over 0.6 in floats.
+			name:  "a value exactly 0.2 over its part of the events",
+			o:     observed(1600, 1000, change("iOS", 760, 400, 600)),
+			notes: []*findingsv1.NearbyNote{release},
+			want:  []string{rocket + " iOS 2.4.0 may explain the rise: iOS accounts for 360 of the 600 more checkout_completed events."},
+			value: "iOS",
+			prop:  "$os",
+		},
+		{
 			name:  "values that moved against each other",
 			o:     observed(998, 1000, change("iOS", 400, 500, -2), change("Android", 598, 500, -2)),
 			notes: []*findingsv1.NearbyNote{release},
