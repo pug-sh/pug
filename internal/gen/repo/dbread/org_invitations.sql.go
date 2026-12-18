@@ -13,7 +13,6 @@ const getOrgInvitationEmailContextByID = `-- name: GetOrgInvitationEmailContextB
 select
   oi.id,
   oi.email,
-  oi.org_id,
   o.display_name as org_display_name,
   coalesce(c.display_name, '') as inviter_display_name
 from org_invitations oi
@@ -25,7 +24,6 @@ where oi.id = $1
 type GetOrgInvitationEmailContextByIDRow struct {
 	ID                 string
 	Email              string
-	OrgID              string
 	OrgDisplayName     string
 	InviterDisplayName string
 }
@@ -36,7 +34,6 @@ func (q *Queries) GetOrgInvitationEmailContextByID(ctx context.Context, id strin
 	err := row.Scan(
 		&i.ID,
 		&i.Email,
-		&i.OrgID,
 		&i.OrgDisplayName,
 		&i.InviterDisplayName,
 	)

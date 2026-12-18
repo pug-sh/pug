@@ -140,8 +140,8 @@ func (s *server) Set(ctx context.Context, req *connect.Request[orgemailproviders
 	// a concurrent reader cannot keep serving the old ciphertext indefinitely,
 	// and the "after" invalidate handles a concurrent reader that re-cached the
 	// pre-upsert value during the upsert window. Without bracketing, a Redis
-	// hiccup after a successful upsert leaves the rotated-out credential
-	// serving real email sends for up to orgEmailProviderCacheTTL.
+	// hiccup after a successful upsert leaves test sends using the rotated-out
+	// credential for up to orgEmailProviderCacheTTL.
 	if s.repo != nil {
 		if err := s.repo.Invalidate(ctx, req.Msg.GetOrgId()); err != nil {
 			return nil, connect.NewError(connect.CodeInternal, errors.New("internal error"))

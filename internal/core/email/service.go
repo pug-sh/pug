@@ -131,7 +131,10 @@ func (s *Service) SendMagicLink(ctx context.Context, emailAddr, token, idempoten
 	return s.send(ctx, nil, msg)
 }
 
-func (s *Service) SendOrgMemberInvite(ctx context.Context, orgID, emailAddr, orgName, inviterName, token, idempotencyKey string) error {
+// SendOrgMemberInvite always uses the operator's provider: the link signs the
+// invitee in, so an org's own provider would let its admins sign in as anyone
+// they invite.
+func (s *Service) SendOrgMemberInvite(ctx context.Context, emailAddr, orgName, inviterName, token, idempotencyKey string) error {
 	link := s.link("/magic-link", token)
 	safeOrg := sanitizeDisplay(orgName)
 	safeInviter := sanitizeDisplay(inviterName)
@@ -150,8 +153,7 @@ func (s *Service) SendOrgMemberInvite(ctx context.Context, orgID, emailAddr, org
 	}
 	msg.TextBody = text
 	msg.HTMLBody = htmlBody
-	tenantID := orgID
-	return s.send(ctx, &tenantID, msg)
+	return s.send(ctx, nil, msg)
 }
 
 // sanitizeDisplay strips control characters and caps length so an attacker-set

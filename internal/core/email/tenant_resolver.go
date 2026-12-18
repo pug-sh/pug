@@ -63,7 +63,8 @@ func (r *TenantAwareResolver) Resolve(ctx context.Context, tenantID *string) (Pr
 		// Decrypt failure is non-retryable: either the operator rotated
 		// PUG_EMAIL_PROVIDER_SECRET_KEY without re-encrypting the row, or
 		// the ciphertext is corrupted. Retrying with the same key/row will
-		// fail identically, so wrap as permanent so the worker DLQs.
+		// fail identically, so wrap as permanent: SendTest then tells the
+		// admin to re-save the provider.
 		slog.ErrorContext(ctx, "failed to decrypt org email provider; treating as permanent",
 			slogx.Error(err), slog.String("org_id", *tenantID))
 		telemetry.RecordError(ctx, err)

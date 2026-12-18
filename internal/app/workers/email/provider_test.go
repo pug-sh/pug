@@ -52,28 +52,27 @@ func TestNewFallbackProviderSES(t *testing.T) {
 	}
 }
 
-func TestNewMailerUsesOperatorOnlyWhenNoKey(t *testing.T) {
+func TestNewMailerIgnoresOrgProviders(t *testing.T) {
 	t.Setenv("PUG_DASHBOARD_BASE_URL", "https://dashboard.example")
 	t.Setenv("PUG_EMAIL_FROM", "noreply@example.com")
-	t.Setenv("PUG_EMAIL_PROVIDER_SECRET_KEY", "")
+	t.Setenv("PUG_EMAIL_PROVIDER_SECRET_KEY", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
 
 	originalFactory := fallbackProviderFactory
 	t.Cleanup(func() { fallbackProviderFactory = originalFactory })
 
-	called := false
+	operator := &fakeProvider{}
 	fallbackProviderFactory = func(context.Context) (coreemail.Provider, error) {
-		called = true
-		return &fakeProvider{}, nil
+		return operator, nil
 	}
 
-	mailer, err := newMailerWithResolver(context.Background(), nil, nil)
+	mailer, err := newMailer(context.Background())
 	if err != nil {
-		t.Fatalf("newMailerWithResolver: %v", err)
+		t.Fatalf("newMailer: %v", err)
 	}
-	if !called {
-		t.Fatal("expected fallback factory to be called")
+	if err := mailer.SendTest(context.Background(), "org-x", "qa@example.com", "key"); err != nil {
+		t.Fatalf("SendTest: %v", err)
 	}
-	if mailer == nil {
-		t.Fatal("expected mailer")
+	if len(operator.msgs) != 1 {
+		t.Fatalf("org-scoped send reached the operator's provider %d times, want 1", len(operator.msgs))
 	}
 }

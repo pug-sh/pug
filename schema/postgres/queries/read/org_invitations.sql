@@ -7,7 +7,6 @@ order by create_time desc;
 select
   oi.id,
   oi.email,
-  oi.org_id,
   o.display_name as org_display_name,
   coalesce(c.display_name, '') as inviter_display_name
 from org_invitations oi

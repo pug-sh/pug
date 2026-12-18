@@ -9,8 +9,9 @@ type ResolvedFrom struct {
 	ReplyTo string
 }
 
-// ProviderResolver picks the Provider for an email send. tenantID is nil for
-// platform-scoped emails and non-nil for org-scoped emails.
+// ProviderResolver picks the Provider for an email send. A non-nil tenantID
+// lets the org's own provider send it, so mail carrying a sign-in link must
+// pass nil: the org's admins can read what their provider sends.
 type ProviderResolver interface {
 	Resolve(ctx context.Context, tenantID *string) (Provider, ResolvedFrom, error)
 }
