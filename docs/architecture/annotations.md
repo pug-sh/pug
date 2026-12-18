@@ -95,7 +95,7 @@ exactly the case where the owner has nothing to remember.
 
 ### Data
 
-A Postgres migration (035, or the next free number) creates `annotations`:
+A Postgres migration (036) creates `annotations`:
 
 | Column | Type | Holds |
 |---|---|---|
