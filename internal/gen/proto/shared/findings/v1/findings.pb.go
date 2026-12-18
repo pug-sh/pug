@@ -1098,8 +1098,10 @@ type Observed_builder struct {
 	// Where the change is, by each property, the one that stands out most first. Each one's values,
 	// with other, add up to event_count, baseline and change.
 	// Each one's evidence is this finding's query broken down by property over time_range and each
-	// baseline window that counts: pass it to query_insights. If series is set, add a filter on its
-	// property and value too (is not set, for an empty value), or the query counts every series.
+	// baseline window that counts: pass it to query_insights. A breakdown shows a property's largest
+	// values, and folds the rest into one, so to check one value, filter on its property and value
+	// instead (is not set, for an empty value). If series is set, add a filter on its property and
+	// value too, or the query counts every series.
 	Dimensions []*DimensionChange
 	// The value that stands out most, beside the other large values of its property. Unset without
 	// a baseline, with one of 0, or when every value moved as the whole did.
