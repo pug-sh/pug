@@ -36,6 +36,7 @@ var (
 )
 
 type Service struct {
+	pg    *pgxpool.Pool
 	read  *dbread.Queries
 	write *dbwrite.Queries
 }
@@ -43,7 +44,7 @@ type Service struct {
 // NewService reads from the primary too, so a note shows in List as soon as it
 // is saved.
 func NewService(pg *pgxpool.Pool) *Service {
-	return &Service{read: dbread.New(pg), write: dbwrite.New(pg)}
+	return &Service{pg: pg, read: dbread.New(pg), write: dbwrite.New(pg)}
 }
 
 // List returns the project's notes that overlap [start, end), by start time and

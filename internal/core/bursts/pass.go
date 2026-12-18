@@ -53,9 +53,10 @@ type Service struct {
 	read  reader
 	notes *coreannotations.Service
 	cfg   Config
-	// beforeQualify, when set, runs before a candidate is qualified. Tests
-	// use it to end a pass partway through.
-	beforeQualify func(projectID string)
+	// hook, when set, runs before a step of the pass on a project: "qualify"
+	// before a candidate is qualified, "note" before a new note is written.
+	// Tests use it to cut a pass short or race two passes.
+	hook func(step, projectID string)
 }
 
 func NewService(ch *chdb.Conn, notes *coreannotations.Service, cfg Config) *Service {
@@ -74,9 +75,12 @@ type PassResult struct{ Candidates, Noted, Extended, Skipped int }
 // burst note, if it has one.
 type found struct {
 	candidate
-	key  string
-	nv   newVisitors
-	live *coreannotations.BurstNote
+	key string
+	nv  newVisitors
+	// window is how recent a note must be to be live, and live is the note
+	// the pass found by it, if any.
+	window coreannotations.Live
+	live   *coreannotations.BurstNote
 }
 
 // Pass looks for bursts of new visitors from one setup over the half hour
@@ -140,8 +144,8 @@ func (s *Service) qualify(ctx context.Context, cands []candidate, from, now time
 		if err := ctx.Err(); err != nil {
 			return fs, errs, failed(ctx, "cut short", err)
 		}
-		if s.beforeQualify != nil {
-			s.beforeQualify(c.projectID)
+		if s.hook != nil {
+			s.hook("qualify", c.projectID)
 		}
 		nv, err := s.read.newVisitors(ctx, c.projectID, c.setup, from, now)
 		if err != nil {
@@ -152,12 +156,13 @@ func (s *Service) qualify(ctx context.Context, cands []candidate, from, now time
 			continue
 		}
 		key := c.setup.Key()
-		live, err := s.notes.LiveBurstNote(ctx, c.projectID, key, from.Add(-liveGap), now.Add(-maxSpan))
+		window := coreannotations.Live{EndedAfter: from.Add(-liveGap), NewSinceAfter: now.Add(-maxSpan)}
+		live, err := s.notes.LiveBurstNote(ctx, c.projectID, key, window.EndedAfter, window.NewSinceAfter)
 		if err != nil {
 			errs = append(errs, failed(ctx, "find the live burst note of project "+c.projectID, err))
 			continue
 		}
-		fs = append(fs, found{candidate: c, key: key, nv: nv, live: live})
+		fs = append(fs, found{candidate: c, key: key, nv: nv, window: window, live: live})
 	}
 	return fs, errs, nil
 }
@@ -239,10 +244,12 @@ func (s *Service) judge(ctx context.Context, res *PassResult, f found, peak, med
 	if f.live != nil {
 		return s.extend(ctx, res, f, peak, median, now)
 	}
-	return s.note(ctx, res, f, peak, median)
+	return s.note(ctx, res, f, peak, median, now)
 }
 
-func (s *Service) note(ctx context.Context, res *PassResult, f found, peak, median int64) error {
+// note writes f's burst a new note, or, when another pass wrote one since this
+// pass looked, extends that note instead.
+func (s *Service) note(ctx context.Context, res *PassResult, f found, peak, median int64, now time.Time) error {
 	d := details(f.setup, f.nv, peak, median)
 	span := coreannotations.Span{Start: f.nv.first, End: f.nv.last}
 	text := noteText(d, span.End.Sub(span.Start))
@@ -251,13 +258,21 @@ func (s *Service) note(ctx context.Context, res *PassResult, f found, peak, medi
 		slog.InfoContext(ctx, "burst would be noted", burstAttrs(f, d)...)
 		return nil
 	}
-	if _, err := s.notes.CreateBurstNote(ctx, f.projectID, f.key, text, span, f.nv.since, d); err != nil {
+	if s.hook != nil {
+		s.hook("note", f.projectID)
+	}
+	_, live, err := s.notes.CreateBurstNote(ctx, f.projectID, f.key, text, span, f.nv.since, f.window, d)
+	if err != nil {
 		if errors.Is(err, coreannotations.ErrUnknownProject) {
 			res.Skipped++
 			slog.WarnContext(ctx, "burst in a project with no row skipped", slog.String("project_id", f.projectID))
 			return nil
 		}
 		return failed(ctx, "note a burst in project "+f.projectID, err)
+	}
+	if live != nil {
+		f.live = live
+		return s.extend(ctx, res, f, peak, median, now)
 	}
 	res.Noted++
 	slog.InfoContext(ctx, "burst noted", burstAttrs(f, d)...)

@@ -503,7 +503,7 @@ func TestLongBurstStartsASecondNote(t *testing.T) {
 	f := newPassFixture(t)
 	long := coreannotations.Span{Start: passNow.Add(-24*time.Hour - 10*time.Minute), End: passNow.Add(-20 * time.Minute)}
 	d := annotationsv1.BurstDetails_builder{NewVisitorCount: proto.Int64(900)}.Build()
-	if _, err := f.notes.CreateBurstNote(t.Context(), f.project, setupA.Key(), "Likely automated: a day of it", long, long.Start, d); err != nil {
+	if _, _, err := f.notes.CreateBurstNote(t.Context(), f.project, setupA.Key(), "Likely automated: a day of it", long, long.Start, coreannotations.Live{}, d); err != nil {
 		t.Fatal(err)
 	}
 	f.insert(t, spread(f.project, crowd("fresh", 180), setupA, passNow.Add(-10*time.Minute), 3*time.Minute)...)
@@ -524,7 +524,7 @@ func TestLateViewsDoNotStretchANotePastMaxSpan(t *testing.T) {
 	newSince := passNow.Add(-maxSpan - 15*time.Minute)
 	first := coreannotations.Span{Start: newSince.Add(20 * time.Minute), End: passNow.Add(-35 * time.Minute)}
 	d := annotationsv1.BurstDetails_builder{NewVisitorCount: proto.Int64(900)}.Build()
-	if _, err := f.notes.CreateBurstNote(t.Context(), f.project, setupA.Key(), "Likely automated: a day of it", first, newSince, d); err != nil {
+	if _, _, err := f.notes.CreateBurstNote(t.Context(), f.project, setupA.Key(), "Likely automated: a day of it", first, newSince, coreannotations.Live{}, d); err != nil {
 		t.Fatal(err)
 	}
 	// Views that arrived late, stamped between the note's window start and its
@@ -602,8 +602,8 @@ func TestCutShortPassKeepsFinishedProjects(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	svc := NewService(f.ch.Conn, f.notes, Config{Enabled: true})
-	svc.beforeQualify = func(projectID string) {
-		if projectID == second {
+	svc.hook = func(step, projectID string) {
+		if step == "qualify" && projectID == second {
 			cancel()
 		}
 	}
@@ -620,6 +620,32 @@ func TestCutShortPassKeepsFinishedProjects(t *testing.T) {
 	}
 	if n != 1 {
 		t.Errorf("first project has %d notes, want 1", n)
+	}
+}
+
+// Two passes that find the same burst with no note write one note: the one
+// that writes second finds the other's note and extends it.
+func TestRacingPassesWriteOneNote(t *testing.T) {
+	f := newPassFixture(t)
+	f.insert(t, spread(f.project, crowd("fresh", 180), setupA, passNow.Add(-10*time.Minute), 3*time.Minute)...)
+
+	var first PassResult
+	second := NewService(f.ch.Conn, f.notes, Config{Enabled: true})
+	second.hook = func(step, _ string) {
+		// The second pass has found no live note; the first now writes one.
+		if step == "note" {
+			first = f.pass(t, passNow)
+		}
+	}
+	res, err := second.Pass(t.Context(), passNow)
+	if err != nil {
+		t.Fatalf("Pass: %v", err)
+	}
+	if first.Noted != 1 || res.Noted != 0 || res.Extended != 1 {
+		t.Errorf("passes = %+v and %+v, want the first to note the burst and the second to extend its note", first, res)
+	}
+	if got := f.rows(t); len(got) != 1 {
+		t.Errorf("rows = %+v, want one note", got)
 	}
 }
 

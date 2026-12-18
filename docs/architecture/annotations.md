@@ -186,6 +186,12 @@ The pass is `pug cron bursts`, also built as `cmd/cron/bursts` for its own CronJ
 
 Nothing else schedules it.
 
+The job's lock is held on a connection of its own, so a pass that loses that connection can run on
+beside the next pass. A new note is written in a transaction that first takes an advisory lock on
+the project and `setup_key`, in the two-int form, whose keys never meet the jobs' bigint ones, and
+looks for a live note again (step 4). When another pass wrote one since, the pass extends it
+instead, so two passes never write two notes for one burst.
+
 `PUG_BURST_NOTES_ENABLED` decides whether it writes, and is off by default. Off, the pass logs
 each burst it would note, so the first deploy shows what it would flag before anyone sees a note.
 This is the pattern of `PUG_RETENTION_ENABLED`.
@@ -387,6 +393,8 @@ Integration tests on the shared containers:
   - role gating through the interceptor: viewers read, members write.
 - **The pass, over seeded events:**
   - a burst of fresh visitors on one setup is noted once across overlapping passes;
+  - two passes racing to note one burst write one note, and the second extends it;
+  - passes racing to write one setup's note write one between them;
   - a spike spread over many setups isn't noted, even when its most common setup crosses
     `MinVisitors`;
   - a popular setup with a busy week isn't noted;
