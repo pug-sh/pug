@@ -2,6 +2,7 @@ package erasure
 
 import (
 	"context"
+	"errors"
 	"net/url"
 	"slices"
 	"strings"
@@ -381,6 +382,81 @@ func TestRowCheckFollowsTheSchedule(t *testing.T) {
 	}
 }
 
+// A stored answer can hold a person's id after their events are gone, so a request completes only
+// once its project's answers are gone too. While Redis is down it stays open, and ClickHouse has
+// nothing left to do for it.
+func TestARequestWaitsForItsProjectsStoredAnswers(t *testing.T) {
+	f := newFixture(t)
+	f.events(t, "user-1", 1)
+	f.events(t, "user-2", 1)
+	id, other := f.request(t, pgtype.Text{}, text("user-1")), f.request(t, pgtype.Text{}, text("user-2"))
+	f.answers.erase = func(string) error {
+		t.Error("answers deleted before the events were")
+		return nil
+	}
+	f.passAt(t, time.Now())
+	f.waitForDeletes(t)
+
+	down := errors.New("redis is down")
+	f.answers.erase = func(string) error { return down }
+	if err := f.svc.Pass(t.Context(), time.Now()); !errors.Is(err, down) {
+		t.Errorf("Pass = %v, want %v", err, down)
+	}
+	if got := f.row(t, id).status; got != "processing" {
+		t.Errorf("request is %s with its project's answers still stored, want processing", got)
+	}
+
+	var erased []string
+	f.answers.erase = func(projectID string) error {
+		erased = append(erased, projectID)
+		if got := f.row(t, id).status; got != "processing" {
+			t.Errorf("request is %s before its project's answers are gone, want processing", got)
+		}
+		return nil
+	}
+	f.passAt(t, time.Now())
+	for _, id := range []string{id, other} {
+		if got := f.row(t, id).status; got != "completed" {
+			t.Errorf("request is %s, want completed", got)
+		}
+	}
+	if !slices.Equal(erased, []string{f.projectID}) {
+		t.Errorf("deleted the answers of %v, want the project's once", erased)
+	}
+}
+
+func TestEachProjectsAnswersGoAfterItsEvents(t *testing.T) {
+	f := newFixture(t)
+	second := f.project(t)
+	f.events(t, "user-1", 1)
+	f.eventsIn(t, second, "user-2", 1)
+	f.request(t, pgtype.Text{}, text("user-1"))
+	f.requestIn(t, second, pgtype.Text{}, text("user-2"))
+	var erased []string
+	f.answers.erase = func(projectID string) error {
+		erased = append(erased, projectID)
+		return nil
+	}
+
+	f.stopMerges(t, "events")
+	f.passAt(t, time.Now())
+	f.passAt(t, time.Now())
+	if len(erased) > 0 {
+		t.Errorf("deleted the answers of %v while their events are still there", erased)
+	}
+
+	f.startMerges(t, "events")
+	f.waitForDeletes(t)
+	erased = nil
+	f.passAt(t, time.Now())
+	want := []string{f.projectID, second}
+	slices.Sort(want)
+	slices.Sort(erased)
+	if !slices.Equal(erased, want) {
+		t.Errorf("deleted the answers of %v, want each project's once: %v", erased, want)
+	}
+}
+
 // A read with apply_mutations_on_fly on, which a profile or the connection's URL can turn on,
 // applies the deletes ClickHouse hasn't finished as it goes, so rows still in the table read as
 // gone. It also leaves that answer in the query condition cache, where a later read of the same
@@ -398,7 +474,7 @@ func TestRowCheckReadsTheRowsStillThere(t *testing.T) {
 			f := newFixture(t)
 			onFly := f.connWith(t, "apply_mutations_on_fly", "1")
 			if tt.pass {
-				f.svc = NewService(f.pg.PgW, onFly)
+				f.svc = NewService(f.pg.PgW, onFly, f.answers)
 			}
 			f.events(t, "user-1", 1)
 			id := f.request(t, pgtype.Text{}, text("user-1"))

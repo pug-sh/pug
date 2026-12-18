@@ -240,9 +240,9 @@ also runs on demand:
    `occur_time` as if it were a second earlier, which would drop a part whose
    rows all sit in a month's last second.
 5. It renames the MV to `dashboard_event_rollup_30m_mv`. Only that name marks a
-   finished build: the server's startup check (`Rollup30mBuilt`) and migration
-   019 (`rollup30m.Built`) look for it alone, so a build cut off part way is
-   never taken for a finished one.
+   finished build: the check a server makes at start and `pug cron tiles` in each
+   run (`Rollup30mUsable`), and migration 019's (`rollup30m.Built`), look for it
+   alone, so a build cut off part way is never taken for a finished one.
 
 Migration 019 skips a rollup that is already built, such as one built before
 the deploy, and otherwise builds as `--truncate` does, clearing what an
@@ -265,10 +265,13 @@ All in `internal/core/insights`:
     read a rollup can serve, and the daily table serves none of them.
   - **On, but not built:** before migration 019 has run, while a build runs,
     or after one was cut off, the table is empty or partial. A server checks at
-    start that the finished MV exists (`Rollup30mBuilt`). Without it, the server
+    start that the finished MV exists (`Rollup30mUsable`). Without it, the server
     logs a warning and routes as with the setting off, until a restart after the
     build. The check runs only at start, so a server already running reads
     whatever a rebuild with `--truncate` leaves (section 8).
+  - **`pug cron tiles`** reads the same setting and makes the same check in each
+    run. Give it the servers' value, or the answers it stores for them come from
+    another table than their own.
   - Either way, the filter picker's counts of promoted dimensions
     (`BuildPromotedAutoPropertyKeysQuery`) read the daily table.
 - **Alignment at the bucket grain.** A window with `from` on a 30-minute UTC
@@ -413,9 +416,8 @@ All in `internal/core/insights`:
   migrations through a goose provider, upgrades a database that goose's global
   API migrated through 017: it applies 018 and 019 once each, leaves the earlier
   version rows alone, and applies nothing on a second run.
-- **Startup check.** `Rollup30mBuilt` is true on a migrated database and false
-  while a build runs. A server with the setting on and no MV warns and routes as
-  with the setting off.
+- **The check.** `Rollup30mBuilt` is true on a migrated database and false while a
+  build runs. With the setting on and no MV, `Rollup30mUsable` warns and says no.
 - **Pins.** The 30-minute MV's dimension list equals the daily MV's. The purge,
   retention and lint lists name the new table. `rollup30m.Columns` is in the
   MV's column order, and `DimColumns` covers every dimension a builder reads.
@@ -451,8 +453,8 @@ Before step 1:
 A rebuild on demand, `pug clickhouse rebuild-rollup --truncate`, starts by
 dropping the MV and emptying the table, and a server checks for the MV only at
 start. So:
-1. turn `PUG_ROLLUP_30M_ENABLED` off on every server, or they serve partial
-   numbers until the rebuild ends;
+1. turn `PUG_ROLLUP_30M_ENABLED` off on every server and on `pug cron tiles`, or
+   they serve partial numbers until the rebuild ends;
 2. run the rebuild while nothing else builds the rollup: no second rebuild, and
    no `pug migrate` that has yet to apply 019;
 3. turn the setting back on.

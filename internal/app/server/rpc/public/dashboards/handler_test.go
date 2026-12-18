@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/rs/xid"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/durationpb"
 
 	"github.com/pug-sh/pug/internal/apperr"
 	coredashboards "github.com/pug-sh/pug/internal/core/dashboards"
@@ -138,9 +139,13 @@ func TestQuery_BucketsInTheProjectsReportingTimezone(t *testing.T) {
 
 	resp, err := srv.Query(ctx, connect.NewRequest(publicdashboardsv1.SharedDashboardsServiceQueryRequest_builder{
 		ShareId: proto.String(token),
+		MaxAge:  durationpb.New(time.Hour),
 	}.Build()))
 	if err != nil {
 		t.Fatalf("Query: %v", err)
+	}
+	if !resp.Msg.GetDashboard().GetTiles()[0].GetResult().HasComputedAt() {
+		t.Error("the tile has no computed_at, so max_age never reached its query")
 	}
 	if got := resp.Msg.GetReportingTimezone(); got != zone {
 		t.Errorf("reporting_timezone = %q, want %q", got, zone)
@@ -183,7 +188,7 @@ func newPublicIntegrationServerInZone(t *testing.T, reportingTimezone string) (*
 	db := testutil.SetupPostgres(t)
 	ch := testutil.SetupClickHouse(t)
 	svc := coredashboards.NewService(db.PgRO, db.PgW)
-	srv := NewServer(svc, coreinsights.NewExecutor(ch.Conn))
+	srv := NewServer(svc, coreinsights.NewService(coreinsights.NewExecutor(ch.Conn), testutil.SetupRedis(t).Client))
 
 	ctx := context.Background()
 	orgID := xid.New().String()

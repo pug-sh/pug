@@ -11,8 +11,10 @@ import (
 
 	"github.com/pug-sh/pug/internal/app/cron"
 	coreerasure "github.com/pug-sh/pug/internal/core/erasure"
+	"github.com/pug-sh/pug/internal/core/insights/tilecache"
 	chdb "github.com/pug-sh/pug/internal/deps/clickhouse"
 	"github.com/pug-sh/pug/internal/deps/postgres"
+	"github.com/pug-sh/pug/internal/deps/redis"
 	"github.com/pug-sh/pug/internal/deps/telemetry"
 	"github.com/pug-sh/pug/internal/slogx"
 	"github.com/sethvargo/go-envconfig"
@@ -64,7 +66,17 @@ func Run(ctx context.Context) error {
 		}
 	}()
 
-	svc := coreerasure.NewService(pgW, ch)
+	var redisCfg redis.Config
+	if err := envconfig.Process(ctx, &redisCfg); err != nil {
+		return setupFailed(ctx, "redis config", err)
+	}
+	rd, err := redis.NewFromConfig(ctx, &redisCfg)
+	if err != nil {
+		return setupFailed(ctx, "redis client", err)
+	}
+	defer rd.Close(ctx)
+
+	svc := coreerasure.NewService(pgW, ch, tilecache.NewStore(rd.Unwrap()))
 	err = cron.WithLock(ctx, pgW, cron.JobErasure, func(ctx context.Context) error {
 		return svc.Pass(ctx, time.Now().UTC())
 	})
@@ -80,8 +92,8 @@ func Run(ctx context.Context) error {
 	return nil
 }
 
-// setupFailed reports config that would not load. Wrapped so main's stderr line,
-// printed after telemetry shut down, still names the step.
+// setupFailed reports config that would not load, or a Redis that can't be reached.
+// Wrapped so main's stderr line, printed after telemetry shut down, still names the step.
 func setupFailed(ctx context.Context, step string, err error) error {
 	err = fmt.Errorf("erasure setup: %s: %w", step, err)
 	slog.ErrorContext(ctx, "erasure setup failed", slogx.Error(err), slog.String("step", step))
