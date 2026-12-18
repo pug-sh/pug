@@ -146,9 +146,14 @@ Check constraints:
 - A burst note has `burst`, `setup_key`, `new_since_time` and an `end_time`, and a person's note
   has no `burst`, `setup_key` or `new_since_time`.
 - `annotations_span_length`: a burst note's `end_time` is 0 to 24 hours after its `start_time`,
-  which the pass's recount depends on, and a person's is 1 minute to 400 days after it. The 400
-  days are written as 9600 hours: `timestamptz` plus `'400 days'` counts calendar days in the
-  session's time zone, and across a DST change would miss the API's bound by an hour.
+  which the pass's recount depends on, and a person's is at least 1 minute after it.
+- A person's range someone types, both ends at once or either end moved, runs at most 400 days,
+  so a typo can't paint a whole chart. Ending an ongoing note is exempt, however long it ran, and
+  so is a write that leaves both ends as they were, such as an edit of the text. A check can't
+  see the stored row, so the trigger `annotations_cap_typed_range` holds this rule, and its
+  violation names `annotations_span_length`, which the service maps as it does the check's. The
+  400 days are written as 9600 hours: `timestamptz` plus `'400 days'` counts calendar days in
+  the session's time zone, and across a DST change would miss the API's bound by an hour.
 - `annotations_ongoing_has_no_end`: an ongoing note has no `end_time`.
 - A `new_since_time` is no later than its `start_time`.
 - Only a burst note has a `delete_time`, and only a person's note has an `author_id`.
@@ -186,7 +191,7 @@ A new package `dashboard.annotations.v1`: sign-in only, project from `x-project-
   - The dashboard ends an ongoing note by sending `end_time` and `ongoing = false` together.
   - A request can be valid alone and still clash with what's stored: `ongoing` on a note that
     keeps its end, or a start moved more than 400 days before the stored end. The database's
-    checks refuse it, and the service maps their violation to `ErrInvalidRange`, which answers
+    checks and its trigger refuse it, and the service maps their violation to `ErrInvalidRange`, which answers
     `InvalidArgument` with `ANNOTATION_RANGE_INVALID`. Nothing changes.
   - A burst note can't be edited (`FailedPrecondition`). New reasons go in
     `common/errors/v1/errors.proto`, for example `ERROR_REASON_ANNOTATION_NOT_FOUND`, and one
@@ -243,9 +248,10 @@ Validation stays in protovalidate:
 - `start_time` required;
 - a `List` window whose `end_time` is after its `start_time`;
 - an `end_time` 1 minute to 400 days after `start_time`, and no `end_time` on an ongoing note,
-  as message rules on both requests. On `Update` the length rule applies only when the request
-  has a `start_time`: a mask may leave it out, and the stored start then decides, in the
-  database's check;
+  as message rules on both requests. On `Update` both rules judge only the fields the update
+  writes: all it sets with no mask, or those the mask names. A field the mask leaves out isn't
+  written, whatever the request holds there, and the stored value then decides, in the
+  database's checks;
 - `origin`, `burst` and the author output only;
 - an `emoji` of at most 64 bytes, a defined `category`, and a `uri` that is an https link of at
   most 2048 characters;

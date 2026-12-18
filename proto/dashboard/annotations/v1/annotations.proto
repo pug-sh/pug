@@ -215,18 +215,19 @@ export message UpdateRequest {
     message: "start_time is required unless update_mask leaves it out"
     expression: "has(this.start_time) || (has(this.update_mask) && !this.update_mask.paths.exists(p, p == 'start_time' || p == '*'))"
   };
-  // CreateRequest's rule, checked only when the request has a start_time: a
-  // mask may leave it out, and the note's stored start then decides, in the
-  // database's check.
+  // CreateRequest's two rules, checked only on the fields the update writes:
+  // all it sets with no update_mask, or those the mask names. A field the mask
+  // leaves out isn't written, whatever the request holds there, and the note's
+  // stored value then decides, in the database's checks.
   option (buf.validate.message).cel = {
     id: "range_length"
     message: "end_time must be 1 minute to 400 days after start_time"
-    expression: "!has(this.end_time) || !has(this.start_time) || (this.end_time - this.start_time >= duration('60s') && this.end_time - this.start_time <= duration('34560000s'))"
+    expression: "!has(this.end_time) || !has(this.start_time) || (has(this.update_mask) && !(this.update_mask.paths.exists(p, p == 'start_time' || p == '*') && this.update_mask.paths.exists(p, p == 'end_time' || p == '*'))) || (this.end_time - this.start_time >= duration('60s') && this.end_time - this.start_time <= duration('34560000s'))"
   };
   option (buf.validate.message).cel = {
     id: "ongoing_without_end"
     message: "an ongoing note has no end_time"
-    expression: "!(this.ongoing && has(this.end_time))"
+    expression: "!(this.ongoing && has(this.end_time)) || (has(this.update_mask) && !(this.update_mask.paths.exists(p, p == 'ongoing' || p == '*') && this.update_mask.paths.exists(p, p == 'end_time' || p == '*')))"
   };
 
   string id = 1 [(buf.validate.field) = {

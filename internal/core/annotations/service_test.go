@@ -688,6 +688,48 @@ func TestUpdateClashWithStoredNote(t *testing.T) {
 	}
 }
 
+// TestTypedRangesAreCapped: a range someone types, as a pair or by moving
+// either end, runs at most 400 days, while ending an ongoing note works however
+// long it ran, and so does an edit that leaves the ends alone.
+func TestTypedRangesAreCapped(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	day := 24 * time.Hour
+	t0 := time.Date(2026, 5, 12, 9, 0, 0, 0, time.UTC)
+
+	if _, err := f.svc.Create(ctx, f.project, f.author, PersonNote{Text: "A long year", Start: t0, End: t0.Add(401 * day)}); !errors.Is(err, ErrInvalidRange) {
+		t.Errorf("Create of 401 days = %v, want ErrInvalidRange", err)
+	}
+	ranged := f.ranged(t, t0)
+	both := PersonNote{Start: t0, End: t0.Add(401 * day)}
+	if _, err := f.svc.Update(ctx, f.project, ranged, "", both, Fields{Start: true, End: true}); !errors.Is(err, ErrInvalidRange) {
+		t.Errorf("Update of start and end 401 days apart = %v, want ErrInvalidRange", err)
+	}
+
+	started := t0.Add(-401 * day)
+	created, err := f.svc.Create(ctx, f.project, f.author, PersonNote{Text: "Winter sale", Start: started, Ongoing: true})
+	if err != nil {
+		t.Fatalf("Create ongoing: %v", err)
+	}
+	id := created.GetId()
+	ended, err := f.svc.Update(ctx, f.project, id, "", PersonNote{End: t0}, Fields{End: true, Ongoing: true})
+	if err != nil {
+		t.Fatalf("Update ending a note ongoing for 401 days = %v, want it ended", err)
+	}
+	if got := ended.GetEndTime().AsTime(); !got.Equal(t0) || ended.GetOngoing() {
+		t.Errorf("ended note: end %v, ongoing %v, want end %v and not ongoing", got, ended.GetOngoing(), t0)
+	}
+	if _, err := f.svc.Update(ctx, f.project, id, "", PersonNote{Text: "Winter sale, over"}, Fields{Text: true}); err != nil {
+		t.Errorf("Update of the text of a 401-day range = %v, want it saved", err)
+	}
+	if _, err := f.svc.Update(ctx, f.project, id, "", PersonNote{End: t0.Add(time.Hour)}, Fields{End: true}); !errors.Is(err, ErrInvalidRange) {
+		t.Errorf("Update moving the end of a 401-day range = %v, want ErrInvalidRange", err)
+	}
+	if _, err := f.svc.Update(ctx, f.project, id, "", PersonNote{Start: started.Add(time.Hour)}, Fields{Start: true}); !errors.Is(err, ErrInvalidRange) {
+		t.Errorf("Update moving the start of a 401-day range, still over 400 days = %v, want ErrInvalidRange", err)
+	}
+}
+
 // TestListSeesRanges lists [10:00, 12:00) over notes at its edges. A person's
 // range ends exclusive and a burst note inclusive, so a range ending at 10:00
 // is left out and a burst ending there is kept.
