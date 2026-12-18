@@ -78,6 +78,14 @@ func RenderDashboard(
 	overrides DashboardQueryOverrides,
 ) (RenderedDashboard, error) {
 	now := time.Now()
+	if overrides.TimeRange == nil {
+		// The default window ends at the start of the minute: ClickHouse's query cache
+		// answers only a repeat of the same query, so views within the minute share one
+		// answer. The tiles get the same now, because the daily rollup serves a live
+		// window only if its end isn't before now. A picked range keeps the exact clock,
+		// or one that ended within the minute would pass for live.
+		now = now.Truncate(time.Minute)
+	}
 	timeRange, granularity := resolveEffectiveWindow(ctx, dashboard.Dashboard, overrides, now)
 	maxAge := overrides.MaxAge
 	if maxAge != nil {
