@@ -123,7 +123,6 @@ func TestRangeValidation(t *testing.T) {
 		{"a range of 59 s", after(59 * time.Second), nil, false},
 		{"an end before the start", after(-time.Hour), nil, false},
 		{"a range of 400 days", after(400 * day), nil, true},
-		{"a range of 400 days and 1 s", after(400*day + time.Second), nil, false},
 		{"an ongoing note", nil, proto.Bool(true), true},
 		{"an ongoing note with an end", after(day), proto.Bool(true), false},
 		{"a range, ongoing false", after(day), proto.Bool(false), true},
@@ -142,6 +141,28 @@ func TestRangeValidation(t *testing.T) {
 			if err := protovalidate.Validate(msg); (err == nil) != c.valid {
 				t.Errorf("%T with %s: Validate = %v, want valid %v", msg, c.name, err, c.valid)
 			}
+		}
+	}
+
+	// Past 400 days, Create refuses a range, while Update leaves it to the
+	// database, which sees the stored note: ending an ongoing note may run
+	// longer, and so may an update that leaves both ends as stored.
+	long := after(400*day + time.Second)
+	if err := protovalidate.Validate(annotationsv1.CreateRequest_builder{
+		Text: proto.String("Campaign week"), StartTime: timestamppb.New(start), EndTime: long,
+	}.Build()); err == nil {
+		t.Error("CreateRequest with a range of 400 days and 1 s: Validate = nil, want it refused")
+	}
+	for _, paths := range [][]string{nil, {"*"}, {"start_time", "end_time"}} {
+		var mask *fieldmaskpb.FieldMask
+		if paths != nil {
+			mask = &fieldmaskpb.FieldMask{Paths: paths}
+		}
+		if err := protovalidate.Validate(annotationsv1.UpdateRequest_builder{
+			Id: proto.String("0123456789abcdefghij"), Text: proto.String("Campaign week"), StartTime: timestamppb.New(start),
+			EndTime: long, UpdateMask: mask,
+		}.Build()); err != nil {
+			t.Errorf("UpdateRequest with a range of 400 days and 1 s, mask %v: Validate = %v, want it passed on", paths, err)
 		}
 	}
 
