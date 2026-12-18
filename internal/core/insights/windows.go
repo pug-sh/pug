@@ -39,8 +39,8 @@ type ValueCount struct {
 // furthest from their baseline windows' mean, and Largest those with the most baseline events.
 // Both put the first such value first, and equal ones in the order of their names.
 type DimensionCounts struct {
-	Property       string
-	Moved, Largest []ValueCount
+	Property                 string
+	Moved, Largest, Standout []ValueCount
 }
 
 // DayCount is an event's count on one day of the daily event rollup, whose days are the
@@ -162,26 +162,30 @@ func (e *Executor) windowCountsQuery(projectID string, req *insightsv1.QueryRequ
 
 // CountDimensions counts the event of req's chart, in selected and in baseline, by every property
 // the event rollups hold. For each it returns the values that moved most, up to moved of them,
-// and those with the most baseline events, up to largest. All of a property's values add up to
-// total, which comes from the same read.
+// those with the most baseline events, up to largest, and those furthest from factor times their
+// baseline count, up to moved. With factor the whole's count in selected over its count in
+// baseline, those are the values that moved least like the whole: one that stayed flat while the
+// rest doubled can be in neither of the others. All of a property's values add up to total,
+// which comes from the same read.
 //
 // Without a series, total is the chart's number. A series is read from events, and so counts an
 // event stored twice only once when its rows have merged, where a rollup counts it twice:
 // CountWindows has the series' own number.
 //
 // It fails with ErrTooManyRows past MaxRawRows.
-func (e *Executor) CountDimensions(ctx context.Context, projectID string, req *insightsv1.QueryRequest, series *SeriesValue, selected TimeWindow, baseline []TimeWindow, moved, largest int, now time.Time) (total ValueCount, dims []DimensionCounts, err error) {
-	sql, args, err := e.dimensionCountsQuery(projectID, req, series, selected, baseline, moved, largest, now)
+func (e *Executor) CountDimensions(ctx context.Context, projectID string, req *insightsv1.QueryRequest, series *SeriesValue, selected TimeWindow, baseline []TimeWindow, moved, largest int, factor float64, now time.Time) (total ValueCount, dims []DimensionCounts, err error) {
+	sql, args, err := e.dimensionCountsQuery(projectID, req, series, selected, baseline, moved, largest, factor, now)
 	if err != nil {
 		return ValueCount{}, nil, buildQueryError(ctx, projectID, "explain", false, err)
 	}
 	if err := e.eachRow(ctx, "count dimensions", projectID, sql, args, func(rows driver.Rows) error {
 		var name string
 		var all ValueCount
-		var movedValues, largestValues []string
-		var movedCounts, movedBases, largestCounts, largestBases []int64
+		var movedValues, largestValues, standoutValues []string
+		var movedCounts, movedBases, largestCounts, largestBases, standoutCounts, standoutBases []int64
 		if err := rows.Scan(&name, &all.Count, &all.Baseline,
-			&movedValues, &movedCounts, &movedBases, &largestValues, &largestCounts, &largestBases); err != nil {
+			&movedValues, &movedCounts, &movedBases, &largestValues, &largestCounts, &largestBases,
+			&standoutValues, &standoutCounts, &standoutBases); err != nil {
 			return err
 		}
 		if name == totalDimName {
@@ -192,6 +196,7 @@ func (e *Executor) CountDimensions(ctx context.Context, projectID string, req *i
 			Property: name,
 			Moved:    valueCounts(movedValues, movedCounts, movedBases),
 			Largest:  valueCounts(largestValues, largestCounts, largestBases),
+			Standout: valueCounts(standoutValues, standoutCounts, standoutBases),
 		})
 		return nil
 	}); err != nil {
@@ -211,7 +216,7 @@ func valueCounts(values []string, counts, baselines []int64) []ValueCount {
 	return out
 }
 
-func (e *Executor) dimensionCountsQuery(projectID string, req *insightsv1.QueryRequest, series *SeriesValue, selected TimeWindow, baseline []TimeWindow, moved, largest int, now time.Time) (string, []any, error) {
+func (e *Executor) dimensionCountsQuery(projectID string, req *insightsv1.QueryRequest, series *SeriesValue, selected TimeWindow, baseline []TimeWindow, moved, largest int, factor float64, now time.Time) (string, []any, error) {
 	conds, err := windowConditions(req, projectID, series)
 	if err != nil {
 		return "", nil, err
@@ -275,12 +280,14 @@ func (e *Executor) dimensionCountsQuery(projectID string, req *insightsv1.QueryR
 			fmt.Sprintf("groupArraySorted(%d)(tuple(-abs(sel - base / %d), dim_value, toInt64(sel), toInt64(base))) AS moved", moved, max(len(baseline), 1)),
 			fmt.Sprintf("groupArraySorted(%d)(tuple(-toInt64(base), dim_value, toInt64(sel), toInt64(base))) AS largest", largest),
 		).
+		SelectExpr(fmt.Sprintf("groupArraySorted(%d)(tuple(-abs(sel - base * ?), dim_value, toInt64(sel), toInt64(base))) AS standout", moved), factor).
 		From("counts").
 		GroupBy("dim_name")
 	q.With("tops", tops).
 		Select("dim_name", "dim_sel", "dim_base",
 			"moved.2", "moved.3", "moved.4",
-			"largest.2", "largest.3", "largest.4").
+			"largest.2", "largest.3", "largest.4",
+			"standout.2", "standout.3", "standout.4").
 		From("tops").
 		WithQueryCache(analyticsCacheTTL).
 		WithSpillThreshold(insightsSpillThresholdBytes)

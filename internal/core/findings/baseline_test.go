@@ -69,6 +69,12 @@ func TestBaselineWeeks(t *testing.T) {
 		"an hour and a half that ends in the skipped hour": {day(ny, 3, 15, 1, 0), day(ny, 3, 15, 2, 30), 1, ny, [][2]time.Time{
 			{day(time.UTC, 3, 8, 6, 0), day(time.UTC, 3, 8, 7, 30)},
 		}},
+		// The week before starts at the skipped 2:00, which reads as 6:00 UTC, and the one before
+		// that would keep its length to 7:00: it ends where the newer one starts instead.
+		"a week that starts as the clocks skip": {day(ny, 3, 15, 2, 0), day(ny, 3, 22, 2, 0), 2, ny, [][2]time.Time{
+			{day(time.UTC, 3, 8, 6, 0), day(time.UTC, 3, 15, 6, 0)},
+			{day(time.UTC, 3, 1, 7, 0), day(time.UTC, 3, 8, 6, 0)},
+		}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			got := baselineWeeks(insights.TimeWindow{From: tc.from.UTC(), To: tc.to.UTC()}, tc.count, tc.loc)
@@ -107,6 +113,11 @@ func TestLeaveOut(t *testing.T) {
 		{"odd even for a climb", []int64{800, 1600, 20, 100}, longBefore, []findingsv1.Exclusion{counts, counts, unusual, counts}},
 		{"two odd ones leave one out, the odder", []int64{1000, 4000, 100, 1050}, longBefore, []findingsv1.Exclusion{counts, counts, unusual, counts}},
 		{"a fall that can start a trend", []int64{400, 1000, 1000, 900}, longBefore, []findingsv1.Exclusion{counts, counts, counts, counts}},
+		{"exactly double is not over double", []int64{1000, 2000, 1000, 1000}, longBefore, []findingsv1.Exclusion{counts, counts, counts, counts}},
+		{"exactly half is not under half", []int64{1000, 500, 1000, 1000}, longBefore, []findingsv1.Exclusion{counts, counts, counts, counts}},
+		{"one event over double is", []int64{1000, 2001, 1000, 1000}, longBefore, []findingsv1.Exclusion{counts, unusual, counts, counts}},
+		{"one event under half is", []int64{1000, 499, 1000, 1000}, longBefore, []findingsv1.Exclusion{counts, unusual, counts, counts}},
+		{"one event over double of a billion is", []int64{1_000_000_000, 2_000_000_001, 1_000_000_000, 1_000_000_000}, longBefore, []findingsv1.Exclusion{counts, unusual, counts, counts}},
 		{"too few to call one odd", []int64{50, 60, 5, 70}, longBefore, []findingsv1.Exclusion{counts, counts, counts, counts}},
 		{"three weeks can't call one odd", []int64{1000, 1100, 100}, longBefore, []findingsv1.Exclusion{counts, counts, counts}},
 		{"the oldest starts on the first day", []int64{1000, 1100, 900, 0}, start(4).Add(15 * time.Hour), []findingsv1.Exclusion{counts, counts, counts, noData}},

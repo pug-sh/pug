@@ -7,7 +7,8 @@ The dashboard calls it with a session, scripts with a private API key, and
 assistants through the MCP tool `explain_change`.
 
 It reports what the counts show and never a cause. Nothing is stored: each call
-counts again.
+counts again, though for a minute ClickHouse's query cache can answer the same
+count, so a repeat may not yet hold events that came since.
 
 - `internal/core/findings` decides what the counts mean: which weeks to compare
   with, whether the count is unusual, which value stands out, which notes are
@@ -48,7 +49,8 @@ Explain makes two counts:
    compare with.
 2. `CountDimensions` then counts the window against those weeks by each of the 20
    properties the event rollups hold, and returns each one's values that moved
-   most and its largest. Custom properties aren't among the 20.
+   most, its largest, and those furthest from moving as the whole did, by the
+   factor the first count gives. Custom properties aren't among the 20.
 
 `CountDimensions` reads each table once, and a conditional sum tells the
 window's rows from the rest. An aggregation per window would keep each value up
@@ -161,10 +163,11 @@ A share of the change can't rank them. It means nothing when the whole barely
 moved, or when values moved against each other, and a hostname that every event
 has would always come first with all of it.
 
-`lead` is the value furthest off, with the property's other large values as
-`controls`, each at least 5% of the baseline. When they stayed near their
-baseline, the change is that value's alone. `lead` is unset when nothing is half
-an event off.
+`lead` is the value furthest off, from all three lists: one that stayed flat
+while the rest doubled moved least and may be small, so only the third holds it.
+Its `controls` are the property's other large values, each at least 5% of the
+baseline. When they stayed near their baseline, the change is that value's
+alone. `lead` is unset when nothing is half an event off.
 
 ## Notes near it
 

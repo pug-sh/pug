@@ -201,7 +201,7 @@ func TestIntegration_CountWindowsReadLiveAndClosedEndsAsTheChart(t *testing.T) {
 		}
 		// One series is counted by dimension from events, and its window ends where the chart's does.
 		total, _, err := executor.CountDimensions(ctx, "proj", req, &insights.SeriesValue{Property: "$os", Value: "iOS"},
-			closed, []insights.TimeWindow{weekAgo}, 5, 4, now)
+			closed, []insights.TimeWindow{weekAgo}, 5, 4, 1, now)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -338,7 +338,7 @@ func TestIntegration_CountDimensionsAddUp(t *testing.T) {
 
 				executor := insights.NewExecutor(ch.Conn, insights.WithRollup30m(tc.on))
 				total, dims, err := executor.CountDimensions(ctx, "proj", tc.req, tc.series,
-					window(0), []insights.TimeWindow{window(1), window(2), window(3), window(4)}, 5, 4, now)
+					window(0), []insights.TimeWindow{window(1), window(2), window(3), window(4)}, 5, 4, 1, now)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -376,14 +376,14 @@ func TestIntegration_CountDimensionsAddUp(t *testing.T) {
 
 	t.Run("no baseline", func(t *testing.T) {
 		total, dims, err := insights.NewExecutor(ch.Conn, insights.WithRollup30m(true)).CountDimensions(ctx, "proj",
-			countsReq("", false, ""), nil, spans["whole days"](0), nil, 5, 4, now)
+			countsReq("", false, ""), nil, spans["whole days"](0), nil, 5, 4, 1, now)
 		if err != nil || total.Count == 0 || total.Baseline != 0 || len(dims) != len(dimensions) {
 			t.Errorf("total %+v, %d dimensions, err %v; want a count, no baseline and every dimension", total, len(dims), err)
 		}
 	})
 	t.Run("no events", func(t *testing.T) {
 		total, dims, err := insights.NewExecutor(ch.Conn, insights.WithRollup30m(true)).CountDimensions(ctx, "proj_empty",
-			countsReq("", false, ""), nil, spans["whole days"](0), []insights.TimeWindow{spans["whole days"](1)}, 5, 4, now)
+			countsReq("", false, ""), nil, spans["whole days"](0), []insights.TimeWindow{spans["whole days"](1)}, 5, 4, 1, now)
 		if err != nil || total != (insights.ValueCount{}) || len(dims) != 0 {
 			t.Errorf("total %+v, dimensions %v, err %v; want nothing", total, dims, err)
 		}
@@ -440,6 +440,59 @@ func TestIntegration_SeriesCountsMatchTheirBar(t *testing.T) {
 	}
 }
 
+// Five systems doubled and Linux stayed flat: Linux stands out, though neither the values that
+// moved most nor the largest hold it. Each read finds it: the 30-minute rollup, the daily one, and
+// events under a filter.
+func TestIntegration_DimensionsStandout(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	ctx := t.Context()
+	ch := testutil.SetupClickHouse(t)
+	earlier := insights.TimeWindow{From: utc(12, 8, 0, 0), To: utc(12, 9, 0, 0)}
+	later := insights.TimeWindow{From: utc(12, 15, 0, 0), To: utc(12, 16, 0, 0)}
+	var events []testutil.Event
+	for os, n := range map[string]int{"Android": 2, "ChromeOS": 2, "iOS": 2, "macOS": 2, "Windows": 2, "Linux": 1} {
+		for i := range n {
+			for _, w := range []insights.TimeWindow{earlier, later} {
+				events = append(events, windowEvent("proj", "page_view", w.From.Add(time.Duration(i)*time.Hour), map[string]string{"$os": os, "$country": "IN"}))
+			}
+			if os != "Linux" {
+				events = append(events, windowEvent("proj", "page_view", later.From.Add(time.Duration(n+i)*time.Hour), map[string]string{"$os": os, "$country": "IN"}))
+			}
+		}
+	}
+	testutil.InsertEvents(ctx, t, ch.Conn, events...)
+	now := utc(12, 20, 0, 0)
+	for name, tc := range map[string]struct {
+		executor *insights.Executor
+		req      *insightsv1.QueryRequest
+	}{
+		"30-minute rollup": {insights.NewExecutor(ch.Conn, insights.WithRollup30m(true)), countsReq("", false, "")},
+		"daily rollup":     {insights.NewExecutor(ch.Conn), countsReq("", false, "")},
+		"events":           {insights.NewExecutor(ch.Conn), countsReq("", false, "", equals("$country", "IN"))},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, dims, err := tc.executor.CountDimensions(ctx, "proj", tc.req, nil, later, []insights.TimeWindow{earlier}, 5, 4, 21.0/11, now)
+			if err != nil {
+				t.Fatal(err)
+			}
+			i := slices.IndexFunc(dims, func(d insights.DimensionCounts) bool { return d.Property == "$os" })
+			if i < 0 {
+				t.Fatalf("no $os in %+v", dims)
+			}
+			d := dims[i]
+			linux := func(v insights.ValueCount) bool { return v.Value == "Linux" }
+			if slices.ContainsFunc(slices.Concat(d.Moved, d.Largest), linux) {
+				t.Fatalf("Linux is among %+v, so the case tests nothing", d)
+			}
+			if len(d.Standout) != 5 || d.Standout[0] != (insights.ValueCount{Value: "Linux", Count: 1, Baseline: 1}) {
+				t.Errorf("standout %+v, want Linux first of 5", d.Standout)
+			}
+		})
+	}
+}
+
 // A week from 10:10 meets the week before it inside a 30-minute bucket, which both read from
 // events. Each event there belongs to one of them.
 func TestIntegration_WindowsMeetInsideABucket(t *testing.T) {
@@ -467,7 +520,7 @@ func TestIntegration_WindowsMeetInsideABucket(t *testing.T) {
 	if !slices.Equal(counts, []int64{3, 2}) {
 		t.Errorf("counted %v, want 3 in the later week and 2 in the earlier", counts)
 	}
-	_, dims, err := executor.CountDimensions(ctx, "proj", countsReq("", false, ""), nil, later, []insights.TimeWindow{earlier}, 5, 4, utc(12, 20, 0, 0))
+	_, dims, err := executor.CountDimensions(ctx, "proj", countsReq("", false, ""), nil, later, []insights.TimeWindow{earlier}, 5, 4, 1, utc(12, 20, 0, 0))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -525,7 +578,7 @@ func TestIntegration_RawWindowsOverTheLimit(t *testing.T) {
 	if counts, err = executor.CountWindows(ctx, "proj", req, nil, windows, now); !errors.Is(err, insights.ErrTooManyRows) || counts != nil {
 		t.Errorf("five windows: %v, %v; want ErrTooManyRows", counts, err)
 	}
-	total, dims, err := executor.CountDimensions(ctx, "proj", req, nil, windows[0], windows[1:], 5, 4, now)
+	total, dims, err := executor.CountDimensions(ctx, "proj", req, nil, windows[0], windows[1:], 5, 4, 1, now)
 	if !errors.Is(err, insights.ErrTooManyRows) || total != (insights.ValueCount{}) || dims != nil {
 		t.Errorf("five windows' dimensions: %+v, %v, %v; want ErrTooManyRows", total, dims, err)
 	}

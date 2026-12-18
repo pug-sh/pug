@@ -27,6 +27,7 @@ type fakeCounter struct {
 	counts []int64 // the window's, then each earlier one's, nearest first
 	total  insights.ValueCount
 	dims   []insights.DimensionCounts
+	all    map[string][]insights.ValueCount // every value of a property, to pick its standouts from
 	newest time.Time
 	isNew  bool // the event has no day before the window
 	err    error
@@ -36,6 +37,7 @@ type fakeCounter struct {
 	req      *insightsv1.QueryRequest
 	windows  []insights.TimeWindow // CountWindows'
 	baseline []insights.TimeWindow // CountDimensions'
+	factor   float64               // CountDimensions'
 	days     insights.TimeWindow   // DailyCounts'
 }
 
@@ -46,9 +48,20 @@ func (f *fakeCounter) CountWindows(_ context.Context, _ string, req *insightsv1.
 	return f.counts[:len(windows)], f.err
 }
 
-func (f *fakeCounter) CountDimensions(_ context.Context, _ string, _ *insightsv1.QueryRequest, _ *insights.SeriesValue, _ insights.TimeWindow, baseline []insights.TimeWindow, _, _ int, _ time.Time) (insights.ValueCount, []insights.DimensionCounts, error) {
-	f.baseline = baseline
-	return f.total, f.dims, f.dimErr
+func (f *fakeCounter) CountDimensions(_ context.Context, _ string, _ *insightsv1.QueryRequest, _ *insights.SeriesValue, _ insights.TimeWindow, baseline []insights.TimeWindow, moved, _ int, factor float64, _ time.Time) (insights.ValueCount, []insights.DimensionCounts, error) {
+	f.baseline, f.factor = baseline, factor
+	dims := slices.Clone(f.dims)
+	for i, d := range dims {
+		// The values furthest from the factor, as the query picks them, from every value given.
+		if values, ok := f.all[d.Property]; ok {
+			off := func(v insights.ValueCount) float64 { return math.Abs(float64(v.Count) - factor*float64(v.Baseline)) }
+			standout := slices.SortedFunc(slices.Values(values), func(a, b insights.ValueCount) int {
+				return cmp.Or(cmp.Compare(off(b), off(a)), cmp.Compare(a.Value, b.Value))
+			})
+			dims[i].Standout = standout[:min(moved, len(standout))]
+		}
+	}
+	return f.total, dims, f.dimErr
 }
 
 func (f *fakeCounter) DailyCounts(_ context.Context, _, _ string, span insights.TimeWindow) ([]insights.DayCount, error) {
@@ -190,6 +203,35 @@ func TestExplain_LeadsWithWhatStandsOut(t *testing.T) {
 	}
 	if f.req.GetTimezone() != "Asia/Kolkata" || f.req.GetGranularity() != insightsv1.Granularity_GRANULARITY_HOUR {
 		t.Errorf("counted %v, want the chart's zone and granularity", f.req)
+	}
+}
+
+// Five cities doubled and Pune stayed flat, so Pune stands out, though it moved least and is
+// smallest: neither the values that moved most nor the largest hold it.
+func TestExplain_LeadIsFurthestFromTheWhole(t *testing.T) {
+	values := []insights.ValueCount{
+		value("Agra", 360, 180), value("Delhi", 360, 180), value("Goa", 360, 180),
+		value("Mumbai", 360, 180), value("Surat", 360, 180), value("Pune", 100, 100),
+	}
+	f := &fakeCounter{
+		counts: []int64{1900, 1000, 1000, 1000, 1000},
+		total:  value("", 1900, 1000),
+		dims:   []insights.DimensionCounts{dim("$city", values...)},
+		all:    map[string][]insights.ValueCount{"$city": values},
+		newest: longAgo.Add(-time.Minute),
+	}
+	if d := f.dims[0]; slices.ContainsFunc(slices.Concat(d.Moved, d.Largest), func(v insights.ValueCount) bool { return v.Value == "Pune" }) {
+		t.Fatalf("Pune is among %v, so the case tests nothing", d)
+	}
+	o := explain(t, f, anHour().Build(), "UTC", longAgo).GetObserved()
+	if !near(f.factor, 1900.0/4000) {
+		t.Errorf("asked for values off a factor of %v, want 1900/4000", f.factor)
+	}
+	if l := o.GetLead(); l.GetProperty() != "$city" || l.GetValue().GetValue() != "Pune" {
+		t.Errorf("lead = %v, want Pune", l)
+	}
+	if vs := valuesOf(o.GetDimensions()[0].GetValues()); slices.Contains(vs, "Pune") {
+		t.Errorf("values %v hold Pune, want the five that moved most", vs)
 	}
 }
 

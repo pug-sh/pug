@@ -58,7 +58,7 @@ func executorQueries(e *Executor) map[string]func(context.Context) error {
 			return err
 		},
 		"CountDimensions": func(ctx context.Context) error {
-			_, _, err := e.CountDimensions(ctx, "p", signUps, nil, day, nil, 5, 4, now)
+			_, _, err := e.CountDimensions(ctx, "p", signUps, nil, day, nil, 5, 4, 1, now)
 			return err
 		},
 		"DailyCounts": func(ctx context.Context) error { _, err := e.DailyCounts(ctx, "p", "sign_up", day); return err },

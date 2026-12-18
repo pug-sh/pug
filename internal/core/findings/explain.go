@@ -46,7 +46,7 @@ const (
 // counter counts events as their charts do. It is *insights.Executor, but in tests.
 type counter interface {
 	CountWindows(ctx context.Context, projectID string, req *insightsv1.QueryRequest, series *insights.SeriesValue, windows []insights.TimeWindow, now time.Time) ([]int64, error)
-	CountDimensions(ctx context.Context, projectID string, req *insightsv1.QueryRequest, series *insights.SeriesValue, selected insights.TimeWindow, baseline []insights.TimeWindow, moved, largest int, now time.Time) (insights.ValueCount, []insights.DimensionCounts, error)
+	CountDimensions(ctx context.Context, projectID string, req *insightsv1.QueryRequest, series *insights.SeriesValue, selected insights.TimeWindow, baseline []insights.TimeWindow, moved, largest int, factor float64, now time.Time) (insights.ValueCount, []insights.DimensionCounts, error)
 	DailyCounts(ctx context.Context, projectID, kind string, span insights.TimeWindow) ([]insights.DayCount, error)
 	NewestEvent(ctx context.Context, projectID string, now time.Time) (time.Time, bool, error)
 }
@@ -137,23 +137,26 @@ func (s *Service) Explain(ctx context.Context, projectID, timezone string, req *
 	leaveOut(weeks, counts[1:], dataFrom(days, window.From), notes)
 	var kept []insights.TimeWindow
 	var keptCounts []int64
+	var keptTotal int64
 	for i, w := range weeks {
 		if w.exclusion == findingsv1.Exclusion_EXCLUSION_UNSPECIFIED {
 			kept = append(kept, w.window)
 			keptCounts = append(keptCounts, counts[i+1])
+			keptTotal += counts[i+1]
 		}
 	}
-	total, dims, err := s.counts.CountDimensions(ctx, projectID, chart, series, window, kept, shownValues, maxControls+1, now)
+	// How the whole moved, so that the read can pick the values that moved least like it.
+	var factor float64
+	if keptTotal > 0 {
+		factor = float64(counts[0]) / float64(keptTotal)
+	}
+	total, dims, err := s.counts.CountDimensions(ctx, projectID, chart, series, window, kept, shownValues, maxControls+1, factor, now)
 	if err != nil {
 		return nil, fmt.Errorf("explain: %w", err)
 	}
 	if series != nil {
 		// Its bar can hold events stored twice, which the rows below count once, and while the
 		// window fills the rows can hold events that came since. Neither may exceed the total.
-		var keptTotal int64
-		for _, c := range keptCounts {
-			keptTotal += c
-		}
 		total.Count, total.Baseline = max(total.Count, counts[0]), max(total.Baseline, keptTotal)
 		dims = slices.DeleteFunc(dims, func(d insights.DimensionCounts) bool { return d.Property == series.Property })
 	}
@@ -264,9 +267,11 @@ func (w whole) observe(dims []insights.DimensionCounts, kept []int64) *findingsv
 }
 
 // lead returns the value of d that stands out most: the one furthest from what the whole change
-// predicts, or of two as far, the one that moved more.
+// predicts, or of two as far, the one that moved more. It is among the values that moved least
+// like the whole, but those were picked by counts read apart from these, so it looks at the
+// others too.
 func (w whole) lead(d insights.DimensionCounts) insights.ValueCount {
-	return slices.MaxFunc(slices.Concat(d.Moved, d.Largest), func(a, b insights.ValueCount) int {
+	return slices.MaxFunc(slices.Concat(d.Moved, d.Largest, d.Standout), func(a, b insights.ValueCount) int {
 		return cmp.Or(
 			cmp.Compare(math.Abs(w.excess(a)), math.Abs(w.excess(b))),
 			cmp.Compare(math.Abs(w.change(a)), math.Abs(w.change(b))),

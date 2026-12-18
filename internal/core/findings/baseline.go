@@ -20,7 +20,8 @@ type week struct {
 }
 
 // baselineWeeks returns count windows like sel, nearest first, each the same local time in loc a
-// whole number of weeks earlier: the fewest that keep them from overlapping.
+// whole number of weeks earlier: the fewest that keep them from overlapping. A week the clocks
+// changed in can come out an hour short, as it ends where the newer one starts.
 func baselineWeeks(sel insights.TimeWindow, count int, loc *time.Location) []week {
 	from, to := sel.From.In(loc), sel.To.In(loc)
 	step := 7
@@ -33,6 +34,15 @@ func baselineWeeks(sel insights.TimeWindow, count int, loc *time.Location) []wee
 		if w.To.Hour() != to.Hour() || w.To.Minute() != to.Minute() || !w.From.Before(w.To) {
 			// The clocks skipped an end of the window that week, so keep its length instead.
 			w.To = w.From.Add(to.Sub(from))
+		}
+		// The newer window's start can read an hour earlier than this end, when the clocks skipped
+		// it: an event counted in both would count twice in a sum of the windows.
+		newer := sel
+		if i > 0 {
+			newer = weeks[i-1].window
+		}
+		if w.To.After(newer.From) {
+			w.To = newer.From
 		}
 		weeks[i].window = w
 	}
@@ -108,7 +118,7 @@ func leaveOut(weeks []week, counts []int64, dataFrom time.Time, notes []*annotat
 	for i := range logs {
 		level[i] = logs[i] - slope*float64(i)
 	}
-	odd, furthest := -1, math.Ln2
+	odd, furthest := -1, math.Ln2+roundingSlack
 	for i := range weeks {
 		others := func(xs []float64) []float64 { return slices.Delete(slices.Clone(xs), i, i+1) }
 		off := math.Abs(level[i] - median(others(level)))
@@ -120,6 +130,11 @@ func leaveOut(weeks []week, counts []int64, dataFrom time.Time, notes []*annotat
 		weeks[odd].exclusion = findingsv1.Exclusion_EXCLUSION_UNUSUAL
 	}
 }
+
+// roundingSlack keeps a week exactly half or double from passing for under half or over double,
+// as its log rounds a little past Ln2. One event past double is 1/2n past it, far more up to n of
+// 10^11.
+const roundingSlack = 1e-12
 
 // minOddWeekCount is the fewest events the other weeks need, at their median, before one week can
 // be called odd: below it, chance alone halves and doubles a count.
