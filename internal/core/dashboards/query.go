@@ -37,8 +37,8 @@ type DashboardQueryOverrides struct {
 	// Validate on UpdateMeta); the insights executor re-validates it per tile before use.
 	Timezone string
 	// MaxAge is how old a tile's answer may be, as in QueryRequest; nil runs every tile. Only
-	// a public link sends one, and anyone can reload that, so an answer that isn't old yet is
-	// used whatever it says.
+	// a public link sends one, always, and anyone can reload that, so an answer that isn't old
+	// yet is used whatever it says.
 	MaxAge *durationpb.Duration
 }
 
@@ -78,6 +78,14 @@ func RenderDashboard(
 	overrides DashboardQueryOverrides,
 ) (RenderedDashboard, error) {
 	now := time.Now()
+	if overrides.TimeRange == nil {
+		// The default window ends at the start of the minute: ClickHouse's query cache
+		// answers only a repeat of the same query, so views within the minute share one
+		// answer. The tiles get the same now, because the daily rollup serves a live
+		// window only if its end isn't before now. A picked range keeps the exact clock,
+		// or one that ended within the minute would pass for live.
+		now = now.Truncate(time.Minute)
+	}
 	timeRange, granularity := resolveEffectiveWindow(ctx, dashboard.Dashboard, overrides, now)
 	maxAge := overrides.MaxAge
 	if maxAge != nil {
