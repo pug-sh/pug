@@ -192,8 +192,11 @@ Each pass takes six steps:
 
 1. **Window.** Read web page views (`kind = 'page_view'`, `platform = 'web'`, `NOT bot`) with
    `occur_time` in the last 30 minutes, across all projects. With a 5-minute cadence, six passes
-   see each event. A burst that straddles a pass boundary is still seen whole, and an event that
-   arrives up to 30 minutes late still counts. Anything later is missed.
+   see each event. A burst that straddles a pass boundary is still seen whole. A late event counts
+   only if a pass reads it while its `occur_time` is still in that pass's window. The last pass
+   whose window holds it runs 25 to 30 minutes after it, so an event up to 25 minutes late always
+   counts, one 25 to 30 minutes late counts when it lands before that pass, and anything later is
+   missed.
 2. **Candidates.** Group by project and setup: `hostname`, `browser`, `browser_version`, `os`,
    `os_version`, `screen_size`, and the browser's time zone (`auto_properties['$timezone']`).
    Keep the groups with at least 50 distinct visitors (`MinVisitors`).
