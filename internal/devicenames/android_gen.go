@@ -3751,6 +3751,8 @@ EST_001_BLK	EST-001-BLA	Estelle
 ET-108-11A	Walle	Acer
 ET-108-11AR	Walle	Acer
 ET1012T	E1012T	I-Scream
+ET401PL	ET401	Zebra
+ET401PW	ET401	Zebra
 ET51	Zebra Technologies ET51	Zebra
 ETAB I1041G	FUNDA	Stylus
 ETAB I7043G	Tab 7"	Sansui
@@ -9062,7 +9064,6 @@ P10-21	P10M2	Acer
 P1040X	P1050X	Medion
 P108	P108_EEA	SVITOO
 P10A	P10A_US	AWOW
-P10_R	P10R_EEA	SVITOO
 P11001 ULTRA	P11001_ULTRA_EEA	iHunt
 P12 Power	P9T-E	Easerush
 P12Curve	P12 Curve	Reeder
@@ -9543,6 +9544,7 @@ PadFone T008	PadFone E (A68M)	Asus
 PadFone T00C	PadFone Mini	Asus
 Pad_M11	Pad_M11_EEA	MARVUE
 Pad_SE	Pad_SE_EEA	Thomson
+Pamir	CELEXON_INTERACTIVE_DISPLAY	celexon
 Panasonic P41HD	P41 HD	Panasonic
 Panasonic UHD TV	Panasonic 2021 UHD Android TV	Panasonic
 Panasonic_IFPD	KT	Panasonic
@@ -9663,7 +9665,6 @@ Prism	Multiboard Prism	Prestigio_Solutions
 Pro 8	Web 3 Pro 8	VOD_Horizon
 Pro Series	AILiveBoard-Pro	PeopleLink
 Pro_P310_4G	Pro_P300_4G	Vertex
-Prowise	ProwiseTouchscreenTen	prowise
 Pryme 01	Pryme01	Hyve
 Pseries 2K Android TV	VOXelectronics 2K Android TV	VOXelectronics
 PumaSmartwatch	Fossil Sport	Fossil
@@ -14580,7 +14581,6 @@ Tab7Q11	eZee'Tab7Q11-M	Storex
 Tab9	Tab9_EEA	Blackview
 TabH8	M863TabH8	LARVAND
 TabMini	Tab Mini	Explay
-TabT10	TabT10_EEA	HUIHUANG
 Tab_3G_7-1	Vertex Tab 3G 7-1	Vertex
 Tab_80_LTE	Techview_Tab_80_LTE	Techview
 Tab_MyPen_P1	Dicle Tab MyPen P1	Dicle_Tab
@@ -15128,6 +15128,7 @@ V2628	T5e	vivo
 V2633	X300 FE	vivo
 V2636	Y31d	vivo
 V2637	V70 Lite 5G	vivo
+V2637A	S70	vivo
 V2638	Y32	vivo
 V2639	Y32 5G	vivo
 V2640	S2 FE	vivo
@@ -15302,6 +15303,7 @@ VNE-LX1	HONOR X6	Honor
 VNE-LX2	HONOR X6	Honor
 VNE-LX3	HONOR X6	Honor
 VNE-N41	HONOR X8 5G	Honor
+VOCAL V0CoreN	Vocal V0 Core	Vocal
 VOG-AL00	P30 Pro	Huawei
 VOG-AL10	P30 Pro	Huawei
 VOG-L04	P30 Pro	Huawei
@@ -15704,6 +15706,7 @@ X5_G	X5_G_EEA	Phone Max
 X5_T	X5_T_EEA	Phone Max
 X5max	X5 MAX	Doogee
 X5max_PRO	X5 max pro	Doogee
+X6TPro	X6TPro_US	Easymer
 X75-2021	X750-2021	Premio
 X7_Soul_Pro	X7_Soul_Pro_EEA	AllView
 X8 PRO	X8PRO	DIALN
@@ -16286,6 +16289,7 @@ Z_742	ZLINE_Z_742	ZLINE
 Zero_60	SEGO_Zero_60	SEGO
 Zeus	Xperia Play	Sony Ericsson
 Zinox_Zirra_Pro	Zinox_Zirra_Pro_Tablet	Zinox
+Zip Plus	Smart One	Ruio
 Zumbo_S_2017	LAI Zumbo S 2017	MobiiStar
 Zumbo_S_2017_Lite	LAI Zumbo S 2017 Lite	MobiiStar
 a37dj dugl	Desire 10 compact	HTC

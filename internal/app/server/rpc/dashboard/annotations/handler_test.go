@@ -21,6 +21,7 @@ import (
 	"github.com/pug-sh/pug/internal/app/server/rpc"
 	"github.com/pug-sh/pug/internal/apperr"
 	coreannotations "github.com/pug-sh/pug/internal/core/annotations"
+	commonannotationsv1 "github.com/pug-sh/pug/internal/gen/proto/common/annotations/v1"
 	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
 	"github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1/annotationsv1connect"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
@@ -246,7 +247,7 @@ func TestUpdateFields(t *testing.T) {
 		t.Helper()
 		res, err := h.client.Create(ctx, connect.NewRequest(annotationsv1.CreateRequest_builder{
 			Text: proto.String("Launch"), StartTime: timestamppb.New(t0),
-			Emoji: proto.String(rocket), Category: annotationsv1.Category_CATEGORY_RELEASE.Enum(), Uri: proto.String(link),
+			Emoji: proto.String(rocket), Category: commonannotationsv1.Category_CATEGORY_RELEASE.Enum(), Uri: proto.String(link),
 		}.Build()))
 		if err != nil {
 			t.Fatalf("Create: %v", err)
@@ -267,7 +268,7 @@ func TestUpdateFields(t *testing.T) {
 		text     string
 		start    string
 		emoji    string
-		category annotationsv1.Category
+		category commonannotationsv1.Category
 		uri      string
 	}
 	check := func(t *testing.T, a *annotationsv1.Annotation, want note) {
@@ -277,7 +278,7 @@ func TestUpdateFields(t *testing.T) {
 			t.Errorf("note = %+v, want %+v", got, want)
 		}
 	}
-	release := annotationsv1.Category_CATEGORY_RELEASE
+	release := commonannotationsv1.Category_CATEGORY_RELEASE
 
 	t.Run("no mask, only text and start time", func(t *testing.T) {
 		a := filed(t)
@@ -309,7 +310,7 @@ func TestUpdateFields(t *testing.T) {
 		a := filed(t)
 		check(t, update(t, annotationsv1.UpdateRequest_builder{
 			Id: proto.String(a.GetId()), Text: proto.String("Relaunch"), StartTime: timestamppb.New(t0), UpdateMask: mask("*"),
-		}), note{"Relaunch", at(t0), "", annotationsv1.Category_CATEGORY_UNSPECIFIED, ""})
+		}), note{"Relaunch", at(t0), "", commonannotationsv1.Category_CATEGORY_UNSPECIFIED, ""})
 	})
 	t.Run("an empty mask", func(t *testing.T) {
 		a := filed(t)

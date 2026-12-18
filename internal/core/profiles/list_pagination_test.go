@@ -31,7 +31,7 @@ func TestProfilesList_PagesWithinOneSecond(t *testing.T) {
 	seedEvent(ctx, t, ch, projectID, "anon-b", second.Add(500*time.Millisecond))
 	seedEvent(ctx, t, ch, projectID, "anon-c", second.Add(100*time.Millisecond))
 
-	service := profiles.NewService(nil, ch.Conn, nil)
+	service := profiles.NewService(nil, ch.Conn)
 	newestFirst := []string{"anon-a", "anon-b", "anon-c"}
 	oldestFirst := []string{"anon-c", "anon-b", "anon-a"}
 	for _, sort := range []profiles.ListSort{profiles.ListSortCreateTime, profiles.ListSortFirstSeen, profiles.ListSortLastSeen} {

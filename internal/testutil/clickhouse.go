@@ -27,7 +27,7 @@ import (
 	"github.com/pug-sh/pug/schema/clickhouse/migrations"
 )
 
-const testClickHouseImage = "clickhouse/clickhouse-server@sha256:a4202d2f7a0c0ac98aca2bda670f5b7278722463c0bdd4c2de5241e8e1e898ed" // 26.5.1.882-alpine
+const testClickHouseImage = "clickhouse/clickhouse-server@sha256:50ed04185e5da1dde9199083a0056475842a552b92e877752330858bc7b92600" // 26.8.65.19-alpine
 
 // chAdminDB issues the CREATE/DROP DATABASE statements for the per-test
 // databases; tests never read or write it.

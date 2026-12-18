@@ -14,6 +14,7 @@ import (
 	"github.com/pug-sh/pug/internal/apperr"
 	coreannotations "github.com/pug-sh/pug/internal/core/annotations"
 	"github.com/pug-sh/pug/internal/deps/telemetry"
+	commonannotationsv1 "github.com/pug-sh/pug/internal/gen/proto/common/annotations/v1"
 	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
 	"github.com/pug-sh/pug/internal/slogx"
 )
@@ -73,7 +74,7 @@ type noteRequest interface {
 	GetEndTime() *timestamppb.Timestamp
 	GetOngoing() bool
 	GetEmoji() string
-	GetCategory() annotationsv1.Category
+	GetCategory() commonannotationsv1.Category
 	GetUri() string
 }
 

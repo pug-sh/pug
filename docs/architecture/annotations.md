@@ -95,7 +95,7 @@ exactly the case where the owner has nothing to remember.
 
 ### Data
 
-A Postgres migration (035, or the next free number) creates `annotations`:
+A Postgres migration (036) creates `annotations`:
 
 | Column | Type | Holds |
 |---|---|---|
@@ -112,15 +112,15 @@ A Postgres migration (035, or the next free number) creates `annotations`:
 | `delete_time` | `timestamptz` | when someone dismissed a burst note (a soft delete, AIP-164) |
 | `create_time`, `update_time` | `timestamptz` not null | `update_time` through the `moddatetime` trigger |
 | `emoji` | `text` not null default `''` | one emoji the dashboard draws as Twemoji; `''` for the category's default |
-| `category` | `varchar(40)` not null default `'CATEGORY_UNSPECIFIED'` | the proto enum name of `Category`; every burst note is `CATEGORY_TRAFFIC` |
+| `category` | `varchar(40)` not null default `'CATEGORY_UNSPECIFIED'` | the proto enum name of `common.annotations.v1.Category`; every burst note is `CATEGORY_TRAFFIC` |
 | `uri` | `text` not null default `''` | a link the note is about; `''` for none |
 | `ongoing` | `boolean` not null default false | a person's range that hasn't ended: it has no `end_time` yet |
 | `span` | `tstzrange`, generated and stored | what `List` overlaps its window with |
 
-Migration 036 (or the next free number) adds the last three, and files burst notes written
+Migration 037 adds the last three, and files burst notes written
 before it in Traffic, with U+1F916 (a robot face), as the burst pass now writes them.
 
-Migration 037 (or the next free number) adds `ongoing` and `span`, and lets a person's note be a
+Migration 038 adds `ongoing` and `span`, and lets a person's note be a
 range. A note's `span` is:
 - `[start, start]` on a point, since `[start, start)` is empty and overlaps nothing;
 - `[start, end)` on a person's range, end exclusive;
@@ -416,7 +416,7 @@ It records errors where they're detected (`telemetry.RecordError`), by the conve
   build line in the `Makefile`, beside `cron-purge`.
 - The deployment config, outside this repository: a CronJob every 5 minutes, with the switch, and
   the scan's cap when a project needs more than 4 GiB.
-- `btree_gist`: migration 037 creates it. It is a trusted extension, so a migration role with
+- `btree_gist`: migration 038 creates it. It is a trusted extension, so a migration role with
   CREATE on the database can create it, which is less than migration 001's `moddatetime` needs. A
   self-hoster who creates extensions beforehand, as an operator's init SQL or a managed Postgres's
   allow-list does, adds `btree_gist` beside `moddatetime`. The self-hosting docs at pug-sh/docs
