@@ -154,7 +154,7 @@ export message Hypothesis {
   string text = 1;
   // The value the sentence rests on, and its property. Both empty when it rests on the note's
   // time alone.
-  string property = 2;
+  string property = 2 [(buf.validate.field).string.pattern = "^\\$?[a-zA-Z0-9_.-]*$"];
   string value = 3;
   string annotation_id = 4;
 }

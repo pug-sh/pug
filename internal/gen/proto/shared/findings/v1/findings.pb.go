@@ -2170,11 +2170,11 @@ const file_shared_findings_v1_findings_proto_rawDesc = "" +
 	"\x06nearby\x18\v \x03(\v2\x1e.shared.findings.v1.NearbyNoteR\x06nearby\x12>\n" +
 	"\n" +
 	"hypotheses\x18\f \x03(\v2\x1e.shared.findings.v1.HypothesisR\n" +
-	"hypothesesX\x02\"y\n" +
+	"hypothesesX\x02\"\x96\x01\n" +
 	"\n" +
 	"Hypothesis\x12\x12\n" +
-	"\x04text\x18\x01 \x01(\tR\x04text\x12\x1a\n" +
-	"\bproperty\x18\x02 \x01(\tR\bproperty\x12\x14\n" +
+	"\x04text\x18\x01 \x01(\tR\x04text\x127\n" +
+	"\bproperty\x18\x02 \x01(\tB\x1b\xbaH\x18r\x162\x14^\\$?[a-zA-Z0-9_.-]*$R\bproperty\x12\x14\n" +
 	"\x05value\x18\x03 \x01(\tR\x05value\x12#\n" +
 	"\rannotation_id\x18\x04 \x01(\tR\fannotationIdX\x02\"\xe8\x02\n" +
 	"\n" +
