@@ -169,12 +169,10 @@ func TestTenantAwareResolverIsolatesPerTenant(t *testing.T) {
 	}
 }
 
-// TestTenantAwareResolverDecryptFailureIsPermanent pins the DLQ-vs-infinite-
-// retry decision point. If the operator rotates PUG_EMAIL_PROVIDER_SECRET_KEY
-// without re-encrypting rows, retrying the same row will keep failing — the
-// worker must DLQ rather than spin. A regression that dropped the
-// NewPermanentError wrap would cause every email to a misconfigured tenant
-// to retry until MaxDeliver.
+// TestTenantAwareResolverDecryptFailureIsPermanent pins the permanent wrap on
+// a decrypt failure. If the operator rotates PUG_EMAIL_PROVIDER_SECRET_KEY
+// without re-encrypting rows, the same row keeps failing, and only a permanent
+// error makes SendTest tell the admin to re-save the provider.
 func TestTenantAwareResolverDecryptFailureIsPermanent(t *testing.T) {
 	enc, _ := secret.NewCipher(testKey32(t))
 	// Build a *different* key so dec cannot decrypt enc's blob.
@@ -198,14 +196,15 @@ func TestTenantAwareResolverDecryptFailureIsPermanent(t *testing.T) {
 		t.Fatal("expected Resolve to fail when ciphertext was encrypted with a different key")
 	}
 	if !coreemail.IsPermanentError(err) {
-		t.Fatalf("expected permanent error so worker DLQs, got %v", err)
+		t.Fatalf("expected permanent error, got %v", err)
 	}
 }
 
 // TestTenantAwareResolverUnknownKindIsPermanent pins the DB-CHECK-vs-Go-
 // constants drift guard. If a row lands with a Kind that buildProvider does
 // not handle (e.g. a future PROVIDER_KIND_MAILGUN added to proto/migration
-// but not wired into the switch), the resolver must DLQ rather than NAK.
+// but not wired into the switch), the error must be permanent so SendTest
+// reports the kind as unsupported.
 func TestTenantAwareResolverUnknownKindIsPermanent(t *testing.T) {
 	c, _ := secret.NewCipher(testKey32(t))
 	blob, _ := c.Encrypt([]byte(`{"any":"shape"}`))

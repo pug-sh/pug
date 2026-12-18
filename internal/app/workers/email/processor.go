@@ -73,7 +73,6 @@ func (p *Processor) ProcessMessage(ctx context.Context, data []byte) error {
 		}
 		err = p.mailer.SendOrgMemberInvite(
 			ctx,
-			details.OrgID,
 			job.GetOrgMemberInvite().GetEmail(),
 			details.OrgDisplayName,
 			details.InviterDisplayName,

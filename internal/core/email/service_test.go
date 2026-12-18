@@ -25,36 +25,34 @@ type staticResolver struct {
 }
 
 func (r *staticResolver) Resolve(_ context.Context, tenantID *string) (coreemail.Provider, coreemail.ResolvedFrom, error) {
-	if tenantID != nil {
-		t := *tenantID
-		r.gotTenant = &t
+	if tenantID == nil {
+		return r.provider, coreemail.ResolvedFrom{}, nil
 	}
+	t := *tenantID
+	r.gotTenant = &t
 	return r.provider, r.from, nil
 }
 
-func TestServiceUsesResolverFromOverride(t *testing.T) {
+func TestServiceInviteNeverUsesTenantProvider(t *testing.T) {
 	cap := &captureProvider{}
 	resolver := &staticResolver{provider: cap, from: coreemail.ResolvedFrom{From: "tenant@example.com", ReplyTo: "support@example.com"}}
 	svc, err := coreemail.NewServiceWithResolver(coreemail.Config{
 		DashboardBaseURL: "https://dashboard.example",
 		From:             "noreply@operator.com",
+		ReplyTo:          "reply@operator.com",
 	}, resolver)
 	if err != nil {
 		t.Fatalf("NewServiceWithResolver: %v", err)
 	}
 
-	orgID := "org-abc"
-	if err := svc.SendOrgMemberInvite(context.Background(), orgID, "to@example.com", "Acme", "Alice", "tok", "key-1"); err != nil {
+	if err := svc.SendOrgMemberInvite(context.Background(), "to@example.com", "Acme", "Alice", "tok", "key-1"); err != nil {
 		t.Fatalf("SendOrgMemberInvite: %v", err)
 	}
-	if cap.got.From != "tenant@example.com" {
-		t.Fatalf("expected From override, got %q", cap.got.From)
+	if resolver.gotTenant != nil {
+		t.Fatalf("invite resolved tenant %q, want the operator's provider", *resolver.gotTenant)
 	}
-	if cap.got.ReplyTo != "support@example.com" {
-		t.Fatalf("expected ReplyTo override, got %q", cap.got.ReplyTo)
-	}
-	if resolver.gotTenant == nil || *resolver.gotTenant != orgID {
-		t.Fatalf("expected resolver called with org %q, got %v", orgID, resolver.gotTenant)
+	if cap.got.From != "noreply@operator.com" || cap.got.ReplyTo != "reply@operator.com" {
+		t.Fatalf("invite sent from %q, reply-to %q, want the operator's", cap.got.From, cap.got.ReplyTo)
 	}
 }
 
@@ -93,7 +91,7 @@ func TestServiceLegacyNewServiceUsesOperatorOnly(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewService: %v", err)
 	}
-	if err := svc.SendOrgMemberInvite(context.Background(), "org-x", "to@example.com", "Acme", "", "tok", "key-3"); err != nil {
+	if err := svc.SendOrgMemberInvite(context.Background(), "to@example.com", "Acme", "", "tok", "key-3"); err != nil {
 		t.Fatalf("SendOrgMemberInvite: %v", err)
 	}
 	if cap.got.From != "noreply@operator.com" {
@@ -130,7 +128,7 @@ func TestSendMagicLink(t *testing.T) {
 
 func TestServiceSendTestUsesOrgIDWhenProvided(t *testing.T) {
 	cap := &captureProvider{}
-	resolver := &staticResolver{provider: cap, from: coreemail.ResolvedFrom{From: "tenant@example.com"}}
+	resolver := &staticResolver{provider: cap, from: coreemail.ResolvedFrom{From: "tenant@example.com", ReplyTo: "support@example.com"}}
 	svc, err := coreemail.NewServiceWithResolver(coreemail.Config{
 		DashboardBaseURL: "https://dashboard.example",
 		From:             "noreply@operator.com",
@@ -151,6 +149,9 @@ func TestServiceSendTestUsesOrgIDWhenProvided(t *testing.T) {
 	if cap.got.From != "tenant@example.com" {
 		t.Fatalf("From override should apply, got %q", cap.got.From)
 	}
+	if cap.got.ReplyTo != "support@example.com" {
+		t.Fatalf("ReplyTo override should apply, got %q", cap.got.ReplyTo)
+	}
 }
 
 func TestServiceInviteSubjectReflectsInviter(t *testing.T) {
@@ -164,14 +165,14 @@ func TestServiceInviteSubjectReflectsInviter(t *testing.T) {
 		t.Fatalf("NewServiceWithResolver: %v", err)
 	}
 
-	if err := svc.SendOrgMemberInvite(context.Background(), "org-1", "to@example.com", "Acme", "Alice", "tok", "k1"); err != nil {
+	if err := svc.SendOrgMemberInvite(context.Background(), "to@example.com", "Acme", "Alice", "tok", "k1"); err != nil {
 		t.Fatalf("SendOrgMemberInvite: %v", err)
 	}
 	if want := "Alice invited you to join Acme"; cap.got.Subject != want {
 		t.Fatalf("with-inviter subject = %q, want %q", cap.got.Subject, want)
 	}
 
-	if err := svc.SendOrgMemberInvite(context.Background(), "org-1", "to@example.com", "Acme", "", "tok", "k2"); err != nil {
+	if err := svc.SendOrgMemberInvite(context.Background(), "to@example.com", "Acme", "", "tok", "k2"); err != nil {
 		t.Fatalf("SendOrgMemberInvite: %v", err)
 	}
 	if want := "Invitation to join Acme"; cap.got.Subject != want {

@@ -209,7 +209,7 @@ func TestGetReturnsNotFoundWhenNoProvider(t *testing.T) {
 // TestSetInvalidatesCache asserts that Set deletes any prior cache entry so
 // the next provider lookup re-reads the row from Postgres. The repo caches
 // the *previous* value under "email:org_provider:<org_id>"; if Set forgot to
-// invalidate, the worker would keep dispatching with the stale ciphertext.
+// invalidate, test sends would keep using the stale ciphertext.
 func TestSetInvalidatesCache(t *testing.T) {
 	if testing.Short() {
 		t.Skip("integration test")
@@ -755,7 +755,7 @@ func TestSendTestUsesFreshIdempotencyKeyPerAttempt(t *testing.T) {
 // Redis failure on the FIRST invalidate aborts before the Upsert runs:
 // the DB stays unchanged and the admin gets CodeInternal so they retry.
 // Without bracketing, a Redis hiccup after a successful Upsert would leave
-// stale ciphertext serving real email sends for the cache TTL window.
+// test sends using the stale ciphertext for the cache TTL window.
 //
 // We point the repo's Redis client at a closed port so DEL fails reliably.
 func TestSetReturnsInternalOnInvalidateFailure(t *testing.T) {

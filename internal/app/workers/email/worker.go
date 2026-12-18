@@ -10,10 +10,8 @@ import (
 	coreemail "github.com/pug-sh/pug/internal/core/email"
 	natsworker "github.com/pug-sh/pug/internal/deps/nats"
 	"github.com/pug-sh/pug/internal/deps/postgres"
-	pugredis "github.com/pug-sh/pug/internal/deps/redis"
 	"github.com/pug-sh/pug/internal/deps/telemetry"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
-	goredis "github.com/redis/go-redis/v9"
 	"github.com/sethvargo/go-envconfig"
 )
 
@@ -40,35 +38,7 @@ func Run(ctx context.Context) error {
 	}
 	defer natsClient.Close()
 
-	// Redis is only required when PUG_EMAIL_PROVIDER_SECRET_KEY is set
-	// (per-tenant cache). In operator-only mode we skip the connection so
-	// boot doesn't depend on Redis.
-	var keyCfg secretKeyConfig
-	if err := envconfig.Process(ctx, &keyCfg); err != nil {
-		return err
-	}
-	var rdClient *pugredis.Client
-	if needsTenantCache(keyCfg.KeyB64) {
-		var rdCfg pugredis.Config
-		if err := envconfig.Process(ctx, &rdCfg); err != nil {
-			return err
-		}
-		rdClient, err = pugredis.NewFromConfig(ctx, &rdCfg)
-		if err != nil {
-			return err
-		}
-		defer func() {
-			shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
-			defer cancel()
-			rdClient.Close(shutdownCtx)
-		}()
-	}
-
-	var cache *goredis.Client
-	if rdClient != nil {
-		cache = rdClient.Unwrap()
-	}
-	mailer, err := newMailerWithResolver(ctx, dbread.New(pgRO), cache)
+	mailer, err := newMailer(ctx)
 	if err != nil {
 		return err
 	}
@@ -103,12 +73,4 @@ func StartWorker(ctx context.Context, pgRO *pgxpool.Pool, natsClient *natsworker
 	}
 
 	return worker.Start(ctx)
-}
-
-// needsTenantCache reports whether the worker should connect to Redis. When
-// PUG_EMAIL_PROVIDER_SECRET_KEY is unset the worker runs in operator-only
-// mode and the cache is not used, so the Redis connection is skipped to
-// keep boot from depending on a service we don't read.
-func needsTenantCache(secretKeyB64 string) bool {
-	return secretKeyB64 != ""
 }
