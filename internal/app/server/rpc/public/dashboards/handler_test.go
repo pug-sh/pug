@@ -175,6 +175,34 @@ func TestQuery_BucketsInTheProjectsReportingTimezone(t *testing.T) {
 	}
 }
 
+func TestQuery_WithoutMaxAgeLooksForStoredAnswers(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	srv, svc, projectID := newPublicIntegrationServer(t)
+	ctx := context.Background()
+	_, token := seedSharedDashboard(t, ctx, svc, projectID, coredashboards.InsightTile{Spec: insightsv1.InsightQuerySpec_builder{
+		InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(),
+		Events: []*insightsv1.EventQuery{
+			insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build(), Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum()}.Build(),
+		},
+	}.Build()})
+
+	resp, err := srv.Query(ctx, connect.NewRequest(publicdashboardsv1.SharedDashboardsServiceQueryRequest_builder{
+		ShareId: proto.String(token),
+	}.Build()))
+	if err != nil {
+		t.Fatalf("Query: %v", err)
+	}
+	tile := resp.Msg.GetDashboard().GetTiles()[0]
+	if msg := tile.GetErrorMessage(); msg != "" {
+		t.Fatalf("tile error: %s", msg)
+	}
+	if !tile.GetResult().HasComputedAt() {
+		t.Error("the tile has no computed_at, so it ran without looking for a stored answer")
+	}
+}
+
 // ----- Helpers -----------------------------------------------------------
 
 func newPublicIntegrationServer(t *testing.T) (*Server, *coredashboards.Service, string) {
