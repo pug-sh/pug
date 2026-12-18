@@ -93,18 +93,26 @@ func chartQuery(n PersonNote) ([]byte, error) {
 	return b, nil
 }
 
+// reversedRange is the message tstzrange refuses a lower bound above its
+// upper one with. Its data exception names no column, so the message is what
+// tells it from any other.
+const reversedRange = "range lower bound must be less than or equal to range upper bound"
+
 // rangeViolation reports whether err is one of the checks on a note's range
 // refusing a write. An end before the start fails before any check does: the
-// generated span column's tstzrange refuses a lower bound above its upper one,
-// with a bare data exception, which nothing else in a note's write raises.
+// generated span column's tstzrange refuses it with a data exception.
 func rangeViolation(err error) bool {
 	var pgErr *pgconn.PgError
 	if !errors.As(err, &pgErr) {
 		return false
 	}
-	return pgErr.Code == pgerrcode.DataException ||
-		pgErr.Code == pgerrcode.CheckViolation &&
-			(pgErr.ConstraintName == "annotations_span_length" || pgErr.ConstraintName == "annotations_ongoing_has_no_end")
+	switch pgErr.Code {
+	case pgerrcode.DataException:
+		return pgErr.Message == reversedRange
+	case pgerrcode.CheckViolation:
+		return pgErr.ConstraintName == "annotations_span_length" || pgErr.ConstraintName == "annotations_ongoing_has_no_end"
+	}
+	return false
 }
 
 // endTime is a note's end as stored: NULL on a point and on an ongoing note.
