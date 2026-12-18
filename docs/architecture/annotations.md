@@ -268,8 +268,12 @@ Each pass takes six steps:
    that finds nobody, as when the burst's visitors were erased after the pass read them, leaves
    the note as it was.
 
-   When the rule fails, nothing is written. A burst ends with the first window that no longer
-   clears the rule, and steady traffic on the same setup never extends its note. A note spans at
+   When the rule fails, nothing is written and the note keeps its span. It stays live while its
+   `end_time` is no earlier than 30 minutes before a pass's window starts (step 4), so a dip that
+   fails the rule, or a second wave from the same setup in that time, is the same burst: the next
+   window that clears the rule extends the note, and a dismissal carries over. The burst has ended
+   once a window starts more than 30 minutes after the note's end. Steady traffic on the same setup
+   never clears the rule, so it never extends a note. A note spans at
    most 24 hours, and a longer burst starts a new one, which bounds every recount. Step 4 reads
    `new_since_time` for this, not `start_time`: an event that arrives late can move a note's
    start back as far as its `new_since_time`, which never moves.
