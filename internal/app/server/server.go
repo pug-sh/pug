@@ -198,8 +198,9 @@ func start(ctx context.Context, d *deps) error {
 	billingPath, billingHandler := billingv1connect.NewBillingServiceHandler(
 		billingrpc.NewServer(subscriptionSvc, meter.NewReader(dbread.New(d.pgW)), affiliateProgram), handlerOpts)
 
+	annotationsSvc := coreannotations.NewService(d.pgW)
 	annotationsPath, annotationsHandler := annotationsv1connect.NewAnnotationsServiceHandler(
-		annotationsrpc.NewServer(coreannotations.NewService(d.pgW)), handlerOpts)
+		annotationsrpc.NewServer(annotationsSvc), handlerOpts)
 	audiencesPath, audiencesHandler := audiencesv1connect.NewAudiencesServiceHandler(
 		audiencesrpc.NewServer(coreaudiences.NewService(d.pgW, d.ch)), handlerOpts)
 
@@ -211,7 +212,7 @@ func start(ctx context.Context, d *deps) error {
 	insightsPath, insightsHandler := insightsv1connect.NewInsightsServiceHandler(
 		insights.NewServer(insightsSvc, insightsExecutor), handlerOpts)
 	findingsPath, findingsHandler := findingsv1connect.NewFindingsServiceHandler(
-		findingsrpc.NewServer(corefindings.NewService(insightsExecutor)), handlerOpts)
+		findingsrpc.NewServer(corefindings.NewService(insightsExecutor, annotationsSvc)), handlerOpts)
 	activityPath, activityHandler := activityv1connect.NewActivityServiceHandler(
 		activityrpc.NewServer(d.ch, insightsSvc, dbread.New(d.pgRo)), handlerOpts)
 	profilesSvc := coreprofiles.NewService(d.pgW, d.ch)

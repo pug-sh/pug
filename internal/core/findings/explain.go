@@ -14,9 +14,11 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/pug-sh/pug/internal/core/annotations"
 	"github.com/pug-sh/pug/internal/core/insights"
 	"github.com/pug-sh/pug/internal/deps/telemetry"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
+	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
 	findingsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/findings/v1"
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 	"github.com/pug-sh/pug/internal/slogx"
@@ -50,15 +52,21 @@ type counter interface {
 }
 
 // Service computes findings.
-type Service struct{ counts counter }
+type Service struct {
+	counts counter
+	notes  noteLister
+}
 
 // NewService returns a Service that counts through x, whose rollups serve a finding as they do
-// its chart.
-func NewService(x *insights.Executor) *Service {
+// its chart, and reads the notes near a window from notes.
+func NewService(x *insights.Executor, notes *annotations.Service) *Service {
 	if x == nil {
 		panic("findings: executor is nil")
 	}
-	return &Service{counts: x}
+	if notes == nil {
+		panic("findings: notes service is nil")
+	}
+	return &Service{counts: x, notes: notes}
 }
 
 // Explain compares one window of a chart with the weeks before it. timezone is the project's,
@@ -95,6 +103,7 @@ func (s *Service) Explain(ctx context.Context, projectID, timezone string, req *
 		windows = append(windows, w.window)
 	}
 	var counts []int64
+	var notes []*annotationsv1.Annotation
 	var days []insights.DayCount
 	var newest time.Time
 	var anyEvent bool
@@ -113,11 +122,19 @@ func (s *Service) Explain(ctx context.Context, projectID, timezone string, req *
 		newest, anyEvent, err = s.counts.NewestEvent(egCtx, projectID, now)
 		return err
 	})
+	eg.Go(func() (err error) {
+		span := insights.TimeWindow{From: weeks[n-1].window.From, To: window.To}
+		if early := window.From.Add(-nearbyBefore); early.Before(span.From) {
+			span.From = early
+		}
+		notes, err = listNotes(egCtx, s.notes, projectID, span)
+		return err
+	})
 	if err := eg.Wait(); err != nil {
 		return nil, fmt.Errorf("explain: %w", err)
 	}
 
-	leaveOut(weeks, counts[1:], dataFrom(days, window.From))
+	leaveOut(weeks, counts[1:], dataFrom(days, window.From), notes)
 	var kept []insights.TimeWindow
 	var keptCounts []int64
 	for i, w := range weeks {
@@ -150,11 +167,15 @@ func (s *Service) Explain(ctx context.Context, projectID, timezone string, req *
 		Filling:     proto.Bool(now.Sub(window.To) < lateData),
 		ComputeTime: timestamppb.New(now),
 		Observed:    whole{total, len(kept)}.observe(dims, keptCounts),
+		Nearby:      nearby(notes, window),
 	}
 	for i, w := range weeks {
 		b := findingsv1.BaselineWindow_builder{TimeRange: timeRange(w.window), EventCount: &counts[i+1]}
 		if w.exclusion != findingsv1.Exclusion_EXCLUSION_UNSPECIFIED {
 			b.Exclusion = w.exclusion.Enum()
+		}
+		if w.annotationID != "" {
+			b.AnnotationId = proto.String(w.annotationID)
 		}
 		finding.BaselineWindows = append(finding.BaselineWindows, b.Build())
 	}

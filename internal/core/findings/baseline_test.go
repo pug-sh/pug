@@ -118,7 +118,7 @@ func TestLeaveOut(t *testing.T) {
 			for i := range ws {
 				ws[i].window = insights.TimeWindow{From: start(i + 1), To: start(i+1).AddDate(0, 0, 1)}
 			}
-			leaveOut(ws, tc.counts, tc.dataFrom)
+			leaveOut(ws, tc.counts, tc.dataFrom, nil)
 			var got []findingsv1.Exclusion
 			for _, w := range ws {
 				got = append(got, w.exclusion)
