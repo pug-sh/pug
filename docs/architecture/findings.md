@@ -131,7 +131,9 @@ only weeks that start after it count.
 **`EXCLUSION_NOTE`.** An incident note or a burst note that covers at least a
 tenth of a week's window leaves it out, with the note's `annotation_id`. A point
 covers nothing, and an ongoing note covers everything after its start. The rule
-runs before the next one, so a week a note left out doesn't count towards its
+runs after the one above, so a week from before the first day stays
+`EXCLUSION_NO_DATA_YET`, with no `annotation_id`, even where a note covers it.
+It runs before the next one, so a week a note left out doesn't count towards its
 four.
 
 **`EXCLUSION_UNUSUAL`.** A week with an outage or a campaign in it makes a poor
