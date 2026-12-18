@@ -14,7 +14,7 @@ import (
 // devices, campaigns and scheduler are complete worker packages held for a
 // later release, so no command wires them and no image ships them, and two look
 // up consumers schema/nats/consumers.yaml never declared. Listed verbatim so
-// drift fails the build in either direction — a new finding, or one of these
+// drift fails the build in either direction: a new finding, or one of these
 // disappearing because the package was deleted rather than shipped. Their RPC
 // handlers (rpc/shared/campaigns, rpc/shared/delivery, rpc/sdk/devices) and the
 // helpers only parked code calls are parked too; deadcode pins them, and
@@ -233,16 +233,26 @@ func TestChecksDetectViolations(t *testing.T) {
 		{
 			check: "sqlc-write-mutates-or-locks",
 			files: map[string]string{
-				// Row locks, advisory locks and a data-modifying CTE all need the write tx.
+				// Row locks, advisory locks, table locks and a data-modifying CTE all need the write tx.
 				"schema/postgres/queries/write/a.sql": "-- name: LockThing :one\nselect * from things for update;\n\n" +
 					"-- name: LockThingNoKey :one\nselect * from things for no key update;\n\n" +
 					"-- name: ShareThing :one\nselect * from things for share;\n\n" +
 					"-- name: KeyShareThing :one\nselect * from things for key share;\n\n" +
 					"-- name: LockOrg :exec\nselect pg_advisory_xact_lock(hashtext(@id::text));\n\n" +
 					"-- name: TryLock :one\nselect pg_try_advisory_xact_lock(@key::bigint) as acquired;\n\n" +
+					"-- name: LockThings :exec\nlock table things in share row exclusive mode;\n\n" +
+					"-- name: LockOthers :exec\nLOCK others;\n\n" +
 					"-- name: ListAndPrune :many\nwith d as (delete from things returning *) select * from d;\n",
 			},
 			want: "",
+		},
+		{
+			check: "sqlc-write-mutates-or-locks",
+			files: map[string]string{
+				// A column called lock is not a lock.
+				"schema/postgres/queries/write/a.sql": "-- name: GetLock :one\nselect lock from things;\n",
+			},
+			want: "query GetLock neither mutates nor locks",
 		},
 		{
 			check: "sqlc-query-naming",

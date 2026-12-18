@@ -219,11 +219,14 @@ export message UpdateRequest {
   // CreateRequest's two rules, checked only on the fields the update writes:
   // all it sets with no update_mask, or those the mask names. A field the mask
   // leaves out isn't written, whatever the request holds there, and the note's
-  // stored value then decides, in the database's checks.
+  // stored value then decides, in the database's checks. A range's 400 days
+  // are the database's to check too, since it sees the stored note: ending an
+  // ongoing note may make a longer range, and so may an update that leaves
+  // both ends as they were.
   option (buf.validate.message).cel = {
     id: "range_length"
-    message: "end_time must be 1 minute to 400 days after start_time"
-    expression: "!has(this.end_time) || !has(this.start_time) || (has(this.update_mask) && !(this.update_mask.paths.exists(p, p == 'start_time' || p == '*') && this.update_mask.paths.exists(p, p == 'end_time' || p == '*'))) || (this.end_time - this.start_time >= duration('60s') && this.end_time - this.start_time <= duration('34560000s'))"
+    message: "end_time must be at least 1 minute after start_time"
+    expression: "!has(this.end_time) || !has(this.start_time) || (has(this.update_mask) && !(this.update_mask.paths.exists(p, p == 'start_time' || p == '*') && this.update_mask.paths.exists(p, p == 'end_time' || p == '*'))) || this.end_time - this.start_time >= duration('60s')"
   };
   option (buf.validate.message).cel = {
     id: "ongoing_without_end"
@@ -266,9 +269,11 @@ export message UpdateRequest {
     message: "update_mask can name only text, start_time, emoji, category, uri, end_time, ongoing and chart_query, or *"
     expression: "this.paths.all(p, p in ['text', 'start_time', 'emoji', 'category', 'uri', 'end_time', 'ongoing', 'chart_query', '*'])"
   }];
-  // Under CreateRequest.end_time's rules. With no update_mask, leaving it out
-  // keeps the note's end; a mask naming end_time, with end_time unset, makes
-  // the note a point.
+  // Under CreateRequest.end_time's rules, but for its 400 days, which the
+  // database checks: an ongoing note may end however long it ran, and an
+  // update may leave a longer range's ends as they were. With no update_mask,
+  // leaving it out keeps the note's end; a mask naming end_time, with end_time
+  // unset, makes the note a point.
   google.protobuf.Timestamp end_time = 8 [(buf.validate.field).timestamp = {
     gt: {seconds: 946684800}
   }];

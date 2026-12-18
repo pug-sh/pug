@@ -299,7 +299,9 @@ tables, and the pass has then deleted its project's stored dashboard answers tha
 can hold personal data.
 The transaction that completes it clears the chart query of each note naming
 its person again: one saved since the freeze, from a chart open since before, or
-one still held by a request an older pass froze without clearing it.
+one still held by a request an older pass froze without clearing it. It first
+holds note writes back, after the ones under way commit, so a note saved
+meanwhile is either cleared or saved after the request completes.
 
 `distinct_id_activity_states` has no `insert_time`, so there condition 2 needs
 none of the request's rows at all. A person still sending events gets a new row
