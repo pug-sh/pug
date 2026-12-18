@@ -445,8 +445,10 @@ func (s *Service) eraseAnswers(ctx context.Context, reqs []*batchedRequest) erro
 	return nil
 }
 
-// complete completes each of reqs done on every table, in one transaction. A request another writer
-// moved on since the pass read it is left as it is. It returns the requests it completed.
+// complete completes each of reqs done on every table, in one transaction, and clears the chart
+// query of each note naming its person: one saved since the freeze, or one a request an older job
+// froze still holds. A request another writer moved on since the pass read it is left as it is. It
+// returns the requests it completed.
 func (s *Service) complete(ctx context.Context, reqs []*batchedRequest) (map[*batchedRequest]bool, error) {
 	completed := map[*batchedRequest]bool{}
 	if !slices.ContainsFunc(reqs, (*batchedRequest).doneOnAll) {
@@ -468,9 +470,19 @@ func (s *Service) complete(ctx context.Context, reqs []*batchedRequest) (map[*ba
 				telemetry.RecordError(ctx, err)
 				return err
 			}
-			if n > 0 {
-				completed[r] = true
+			if n == 0 {
+				continue
 			}
+			if _, err := q.ClearAnnotationChartQueriesNaming(ctx, dbwrite.ClearAnnotationChartQueriesNamingParams{
+				ProjectID: r.projectID,
+				Ids:       r.ids,
+			}); err != nil {
+				slog.ErrorContext(ctx, "failed to clear chart queries naming an erased person",
+					slog.String("request_id", r.id), slog.String("project_id", r.projectID), slogx.Error(err))
+				telemetry.RecordError(ctx, err)
+				return err
+			}
+			completed[r] = true
 		}
 		return nil
 	})

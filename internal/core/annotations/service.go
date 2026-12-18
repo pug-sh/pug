@@ -256,9 +256,13 @@ func (s *Service) Update(ctx context.Context, projectID, id, etag string, n Pers
 	}
 	var updated int64
 	if replace != (Fields{}) {
-		query, err := chartQuery(n)
-		if err != nil {
-			return nil, err
+		// Only a chart query the edit names is bound: Postgres converts every
+		// parameter, so one it keeps could still refuse the write.
+		var query []byte
+		if replace.ChartQuery {
+			if query, err = chartQuery(n); err != nil {
+				return nil, err
+			}
 		}
 		updated, err = s.write.UpdatePersonAnnotation(ctx, dbwrite.UpdatePersonAnnotationParams{
 			SetText:       replace.Text,

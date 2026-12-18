@@ -95,7 +95,7 @@ Profiles use soft-delete via a `deletion_time timestamptz` column (NULL = active
 
 ClickHouse profiles use `is_deleted UInt8` for the same purpose; the identify worker publishes `ProfileUpsertMessage` with `is_deleted=true` to sync soft-deletes. The erasure path does **not** publish a ClickHouse tombstone; the erasure pass physically deletes the ClickHouse profile rows instead (a separate tombstone would race that delete and could resurrect a hidden row). The pass's profiles delete covers **every frozen distinct_id**, not just the canonical profile id, so merge-tombstone rows keyed by absorbed anon ids are physically removed too.
 
-Erasure **by id** (`Delete`) also accepts non-profile person ids via a resolution ladder: claimed alias to its canonical subject, external_id-shaped id to the external_id path, derived anonymous person (`id` IS the `distinct_id`) to bare-id erasure with no Postgres side effects.
+Erasure **by id** (`Delete`) also accepts non-profile person ids via a resolution ladder: claimed alias to its canonical subject, external_id-shaped id to the external_id path, derived anonymous person (`id` IS the `distinct_id`) to bare-id erasure with no Postgres side effects. Bare-id erasure also takes an id with no activity left that a note's chart query still holds as a whole value (`HasAnnotationChartQueryNaming`), such as once retention deleted the person's events: that is data the project holds, and the freeze clears it ([annotations.md](annotations.md)). Pinned by `TestErasure_ByID_NamedOnlyByAChartQueryIsErasable`.
 
 ## Device Subscriptions
 
