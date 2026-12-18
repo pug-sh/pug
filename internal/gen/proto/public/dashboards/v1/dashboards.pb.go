@@ -165,11 +165,11 @@ type SharedDashboardsServiceQueryRequest_builder struct {
 	ShareId     *string
 	TimeRange   *v1.TimeRange
 	Granularity *v11.Granularity
-	// How old each tile's answer may be, as QueryRequest.max_age, with one difference:
-	// anyone can open a public link, so an answer that isn't old yet is used even when
-	// this asks for a newer one. An answer is old after 15 minutes on a board by hour,
-	// an hour by day, and 6 hours by week or month, and once the project's day is over if
-	// its window moves on with the day.
+	// How old each tile's answer may be, as QueryRequest.max_age, 0 when left out, with
+	// one difference: anyone can open a public link, so an answer that isn't old yet is
+	// used even when this asks for a newer one. An answer is old after 15 minutes on a
+	// board by hour, an hour by day, and 6 hours by week or month, and once the project's
+	// day is over if its window moves on with the day.
 	MaxAge *durationpb.Duration
 }
 
