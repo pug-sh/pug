@@ -51,7 +51,7 @@ func TestWindowQueriesRead(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			e := &Executor{rollup: tc.choice}
-			sql, _, err := e.dimensionCountsQuery("proj", tc.req, tc.series, onGrid, []TimeWindow{offGrid}, 5, 4, ValueCount{Count: 1, Baseline: 1}, now)
+			sql, _, err := e.dimensionCountsQuery("proj", tc.req, tc.series, onGrid, []TimeWindow{offGrid}, nil, 5, 4, ValueCount{Count: 1, Baseline: 1}, now)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -98,7 +98,7 @@ func TestCountsRefuseAFilterTheirChartRefuses(t *testing.T) {
 	if _, err := e.CountWindows(t.Context(), "proj", req, nil, []TimeWindow{day}, now); !isInvalidQuery(err) {
 		t.Errorf("CountWindows: %v, want an InvalidQueryError", err)
 	}
-	if _, _, err := e.CountDimensions(t.Context(), "proj", req, nil, day, nil, 5, 4, ValueCount{Count: 1, Baseline: 1}, now); !isInvalidQuery(err) {
+	if _, _, err := e.CountDimensions(t.Context(), "proj", req, nil, day, nil, nil, 5, 4, ValueCount{Count: 1, Baseline: 1}, now); !isInvalidQuery(err) {
 		t.Errorf("CountDimensions: %v, want an InvalidQueryError", err)
 	}
 }

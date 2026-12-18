@@ -76,16 +76,17 @@ type windowRead struct {
 // readWindows returns how e reads each of windows of the chart req asks for. Each goes through
 // the router ExecuteQuery goes through, so a window's count is the number the chart shows for it,
 // but where windows meet: the router reads an end a millisecond before the 30-minute grid as one
-// on it, and such an end stops where another window starts, so an event at that instant counts
-// in one window alone. raw reads every window from events even where a rollup serves the chart.
-func (e *Executor) readWindows(req *insightsv1.QueryRequest, windows []TimeWindow, raw bool, now time.Time) []windowRead {
+// on it, and such an end stops where another window starts, one of apart included, so an event at
+// that instant counts in one window alone. apart are windows not read. raw reads every window
+// from events even where a rollup serves the chart.
+func (e *Executor) readWindows(req *insightsv1.QueryRequest, windows, apart []TimeWindow, raw bool, now time.Time) []windowRead {
 	reads := make([]windowRead, len(windows))
 	for i, w := range windows {
 		r := proto.CloneOf(req)
 		r.SetTimeRange(commonv1.TimeRange_builder{From: timestamppb.New(w.From), To: timestamppb.New(w.To)}.Build())
 		r = e.rollup.queryWindow(r)
 		if to := r.GetTimeRange().GetTo().AsTime(); to.After(w.To) {
-			for _, o := range windows {
+			for _, o := range slices.Concat(windows, apart) {
 				if !o.From.Before(w.To) && o.From.Before(to) {
 					to = o.From
 				}
@@ -142,7 +143,7 @@ func (e *Executor) windowCountsQuery(projectID string, req *insightsv1.QueryRequ
 	}
 	var branches []*chq.Query
 	raw := false
-	for i, read := range e.readWindows(req, windows, false, now) {
+	for i, read := range e.readWindows(req, windows, nil, false, now) {
 		if read.table != "" {
 			branches = append(branches, chq.NewQuery().
 				Select(windowIndex(i), "sum(cnt) AS c").
@@ -184,15 +185,16 @@ func (e *Executor) windowCountsQuery(projectID string, req *insightsv1.QueryRequ
 // whole has no baseline. With whole the chart's counts in selected and in baseline, those are the
 // values that moved least like the chart: one that stayed flat while the rest doubled can be in
 // neither of the others. All of a property's values add up to total, which comes from the same
-// read.
+// read. apart are the windows of the finding left out of baseline: none is read, but each bounds
+// the others as in CountWindows, so a window reads the same events in both.
 //
 // Without a series, total is the chart's number. A series is read from events, and so counts an
 // event stored twice only once when its rows have merged, where a rollup counts it twice:
 // CountWindows has the series' own number.
 //
 // It fails with ErrTooManyRows past MaxRawRows.
-func (e *Executor) CountDimensions(ctx context.Context, projectID string, req *insightsv1.QueryRequest, series *SeriesValue, selected TimeWindow, baseline []TimeWindow, moved, largest int, whole ValueCount, now time.Time) (total ValueCount, dims []DimensionCounts, err error) {
-	sql, args, err := e.dimensionCountsQuery(projectID, req, series, selected, baseline, moved, largest, whole, now)
+func (e *Executor) CountDimensions(ctx context.Context, projectID string, req *insightsv1.QueryRequest, series *SeriesValue, selected TimeWindow, baseline, apart []TimeWindow, moved, largest int, whole ValueCount, now time.Time) (total ValueCount, dims []DimensionCounts, err error) {
+	sql, args, err := e.dimensionCountsQuery(projectID, req, series, selected, baseline, apart, moved, largest, whole, now)
 	if err != nil {
 		return ValueCount{}, nil, buildQueryError(ctx, projectID, "explain", false, err)
 	}
@@ -234,7 +236,7 @@ func valueCounts(values []string, counts, baselines []int64) []ValueCount {
 	return out
 }
 
-func (e *Executor) dimensionCountsQuery(projectID string, req *insightsv1.QueryRequest, series *SeriesValue, selected TimeWindow, baseline []TimeWindow, moved, largest int, whole ValueCount, now time.Time) (string, []any, error) {
+func (e *Executor) dimensionCountsQuery(projectID string, req *insightsv1.QueryRequest, series *SeriesValue, selected TimeWindow, baseline, apart []TimeWindow, moved, largest int, whole ValueCount, now time.Time) (string, []any, error) {
 	conds, err := windowConditions(req, projectID, series)
 	if err != nil {
 		return "", nil, err
@@ -245,7 +247,7 @@ func (e *Executor) dimensionCountsQuery(projectID string, req *insightsv1.QueryR
 	var inTable, inEvents, selectedInTable, selectedInEvents []chq.Condition
 	raw := false
 	// A rollup's row holds one dimension, so none says how iOS's events split by country.
-	for i, read := range e.readWindows(req, slices.Concat([]TimeWindow{selected}, baseline), series != nil, now) {
+	for i, read := range e.readWindows(req, slices.Concat([]TimeWindow{selected}, baseline), apart, series != nil, now) {
 		if read.table != "" {
 			table = read.table
 			inTable = append(inTable, read.window)

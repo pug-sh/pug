@@ -48,7 +48,8 @@ finding's count is the number on the bar, and integration tests compare the two
 across time zones, settings and filters. The router reads an end a millisecond
 before the 30-minute grid, such as the app's 23:59:59.999, as one on it; a week
 that ends where a newer one starts stops there all the same, so no event counts
-in both.
+in both. It does so in the read of the values too, where the newer week is left
+out of the baseline.
 
 Explain makes two counts:
 

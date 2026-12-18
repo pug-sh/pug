@@ -44,7 +44,7 @@ const (
 // counter counts events as their charts do. It is *insights.Executor, but in tests.
 type counter interface {
 	CountWindows(ctx context.Context, projectID string, req *insightsv1.QueryRequest, series *insights.SeriesValue, windows []insights.TimeWindow, now time.Time) ([]int64, error)
-	CountDimensions(ctx context.Context, projectID string, req *insightsv1.QueryRequest, series *insights.SeriesValue, selected insights.TimeWindow, baseline []insights.TimeWindow, moved, largest int, whole insights.ValueCount, now time.Time) (insights.ValueCount, []insights.DimensionCounts, error)
+	CountDimensions(ctx context.Context, projectID string, req *insightsv1.QueryRequest, series *insights.SeriesValue, selected insights.TimeWindow, baseline, apart []insights.TimeWindow, moved, largest int, whole insights.ValueCount, now time.Time) (insights.ValueCount, []insights.DimensionCounts, error)
 	DailyCounts(ctx context.Context, projectID, kind string, span insights.TimeWindow) ([]insights.DayCount, error)
 	NewestEvent(ctx context.Context, projectID string, now time.Time) (time.Time, bool, error)
 }
@@ -118,19 +118,21 @@ func (s *Service) Explain(ctx context.Context, projectID, timezone string, req *
 	}
 
 	leaveOut(weeks, counts[1:], dataFrom(days, window.From))
-	var kept []insights.TimeWindow
+	var kept, apart []insights.TimeWindow
 	var keptCounts []int64
 	var keptTotal int64
 	for i, w := range weeks {
-		if w.exclusion == findingsv1.Exclusion_EXCLUSION_UNSPECIFIED {
-			kept = append(kept, w.window)
-			keptCounts = append(keptCounts, counts[i+1])
-			keptTotal += counts[i+1]
+		if w.exclusion != findingsv1.Exclusion_EXCLUSION_UNSPECIFIED {
+			apart = append(apart, w.window)
+			continue
 		}
+		kept = append(kept, w.window)
+		keptCounts = append(keptCounts, counts[i+1])
+		keptTotal += counts[i+1]
 	}
 	// How the chart moved, so that the read can pick the values that moved least like it.
 	charted := insights.ValueCount{Count: counts[0], Baseline: keptTotal}
-	total, dims, err := s.counts.CountDimensions(ctx, projectID, chart, series, window, kept, shownValues, maxControls+1, charted, now)
+	total, dims, err := s.counts.CountDimensions(ctx, projectID, chart, series, window, kept, apart, shownValues, maxControls+1, charted, now)
 	if err != nil {
 		return nil, fmt.Errorf("explain: %w", err)
 	}

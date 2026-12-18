@@ -37,6 +37,7 @@ type fakeCounter struct {
 	req      *insightsv1.QueryRequest
 	windows  []insights.TimeWindow // CountWindows'
 	baseline []insights.TimeWindow // CountDimensions'
+	apart    []insights.TimeWindow // CountDimensions'
 	chart    insights.ValueCount   // CountDimensions'
 	days     insights.TimeWindow   // DailyCounts'
 }
@@ -48,8 +49,8 @@ func (f *fakeCounter) CountWindows(_ context.Context, _ string, req *insightsv1.
 	return f.counts[:len(windows)], f.err
 }
 
-func (f *fakeCounter) CountDimensions(_ context.Context, _ string, _ *insightsv1.QueryRequest, _ *insights.SeriesValue, _ insights.TimeWindow, baseline []insights.TimeWindow, moved, _ int, chart insights.ValueCount, _ time.Time) (insights.ValueCount, []insights.DimensionCounts, error) {
-	f.baseline, f.chart = baseline, chart
+func (f *fakeCounter) CountDimensions(_ context.Context, _ string, _ *insightsv1.QueryRequest, _ *insights.SeriesValue, _ insights.TimeWindow, baseline, apart []insights.TimeWindow, moved, _ int, chart insights.ValueCount, _ time.Time) (insights.ValueCount, []insights.DimensionCounts, error) {
+	f.baseline, f.apart, f.chart = baseline, apart, chart
 	var factor float64
 	if chart.Baseline > 0 {
 		factor = float64(chart.Count) / float64(chart.Baseline)
@@ -357,6 +358,10 @@ func TestExplain_LeavesOutAnOddWeek(t *testing.T) {
 		if len(f.baseline) != 3 || !f.baseline[i].From.Equal(noon.AddDate(0, 0, -7*week)) {
 			t.Fatalf("counted dimensions over %v, want weeks 1, 2 and 4", f.baseline)
 		}
+	}
+	// Week 3 still bounds week 4, as it did when the windows were counted.
+	if len(f.apart) != 1 || !f.apart[0].From.Equal(noon.AddDate(0, 0, -21)) {
+		t.Errorf("counted dimensions apart from %v, want week 3", f.apart)
 	}
 }
 
