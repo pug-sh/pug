@@ -229,6 +229,10 @@ type ComplianceRequest struct {
 	CompletedAt    pgtype.Timestamptz
 	UpdateTime     pgtype.Timestamptz
 	Error          pgtype.Text
+	BatchID        pgtype.Text
+	FirstStatement pgtype.Int4
+	StatementCount pgtype.Int4
+	DoneTables     []string
 }
 
 type CronState struct {
@@ -305,6 +309,20 @@ type EmailActionToken struct {
 	ExpiresAt       pgtype.Timestamptz
 	ConsumedAt      pgtype.Timestamptz
 	CreateTime      pgtype.Timestamptz
+}
+
+type ErasureBatch struct {
+	ID         string
+	CreateTime pgtype.Timestamptz
+	CheckedAt  pgtype.Timestamptz
+}
+
+type ErasureStatement struct {
+	BatchID   string
+	TableName string
+	Statement int32
+	QueuedAt  pgtype.Timestamptz
+	DoneAt    pgtype.Timestamptz
 }
 
 type McpGrant struct {

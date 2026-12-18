@@ -44,7 +44,7 @@ func TestProfilesList_AggregatesAcrossIdentifierKinds(t *testing.T) {
 		)
 	}
 
-	service := profiles.NewService(nil, ch.Conn, nil)
+	service := profiles.NewService(nil, ch.Conn)
 	got, err := service.List(ctx, profiles.ListParams{
 		ProjectID: projectID,
 		PageSize:  100,
@@ -80,7 +80,7 @@ func TestProfilesList_NoDoubleCountWhenIDEqualsExternalID(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Second)
 	projectID := "proj-1"
 
-	// Same value for id and external_id — a common SDK convention. identity_union's
+	// Same value for id and external_id, a common SDK convention. identity_union's
 	// arrayDistinct must prevent the state from being merged twice.
 	id := "u-shared"
 	if err := ch.Conn.Exec(ctx,
@@ -98,7 +98,7 @@ func TestProfilesList_NoDoubleCountWhenIDEqualsExternalID(t *testing.T) {
 		)
 	}
 
-	service := profiles.NewService(nil, ch.Conn, nil)
+	service := profiles.NewService(nil, ch.Conn)
 	got, err := service.List(ctx, profiles.ListParams{
 		ProjectID: projectID,
 		PageSize:  100,
@@ -161,7 +161,7 @@ func TestProfilesList_NoInflationWhenExternalIDEqualsAliasID(t *testing.T) {
 		now,
 	)
 
-	service := profiles.NewService(nil, ch.Conn, nil)
+	service := profiles.NewService(nil, ch.Conn)
 	got, err := service.List(ctx, profiles.ListParams{
 		ProjectID: projectID,
 		PageSize:  100,

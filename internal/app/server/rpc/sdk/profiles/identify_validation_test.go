@@ -6,12 +6,15 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"buf.build/go/protovalidate"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/pug-sh/pug/internal/cookieless"
 	"github.com/pug-sh/pug/internal/crawler"
+	eventsv1 "github.com/pug-sh/pug/internal/gen/proto/sdk/events/v1"
 	sdkprofilesv1 "github.com/pug-sh/pug/internal/gen/proto/sdk/profiles/v1"
 )
 
@@ -102,6 +105,35 @@ func TestIdentify_RejectsEmptyExternalID(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "external_id") {
 		t.Errorf("violation should name external_id, got: %v", err)
+	}
+}
+
+// An event's distinct_id has the same limit: a longer external_id would identify a
+// person whose every later event is dropped.
+func TestIdentify_LimitsExternalIDLength(t *testing.T) {
+	for _, build := range []func(id string) proto.Message{
+		func(id string) proto.Message {
+			return sdkprofilesv1.IdentifyRequest_builder{ExternalId: proto.String(id)}.Build()
+		},
+		func(id string) proto.Message {
+			return sdkprofilesv1.ProfileIdentifyMessage_builder{ExternalId: proto.String(id), ProjectId: proto.String("p1")}.Build()
+		},
+		func(id string) proto.Message {
+			return eventsv1.IncomingEvent_builder{Event: eventsv1.Event_builder{
+				EventId:    proto.String("f47ac10b-58cc-4372-a567-0e02b2c3d479"),
+				DistinctId: proto.String(id),
+				Kind:       proto.String("page_view"),
+				OccurTime:  timestamppb.New(time.Unix(1700000000, 0)),
+				SessionId:  proto.String("f47ac10b-58cc-4372-a567-0e02b2c3d480"),
+			}.Build()}.Build()
+		},
+	} {
+		if err := protovalidate.Validate(build(strings.Repeat("é", 255))); err != nil {
+			t.Errorf("%T with 255 characters must remain valid: %v", build(""), err)
+		}
+		if err := protovalidate.Validate(build(strings.Repeat("u", 256))); err == nil || !strings.Contains(err.Error(), "must be at most 255 characters") {
+			t.Errorf("%T with 256 characters: err = %v, want the length violation", build(""), err)
+		}
 	}
 }
 

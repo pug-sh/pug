@@ -13,6 +13,7 @@ import (
 	"github.com/rs/xid"
 	"google.golang.org/protobuf/proto"
 
+	commonannotationsv1 "github.com/pug-sh/pug/internal/gen/proto/common/annotations/v1"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
@@ -88,7 +89,7 @@ const (
 func (f *fixture) filed(t *testing.T, t0 time.Time) *annotationsv1.Annotation {
 	t.Helper()
 	a, err := f.svc.Create(t.Context(), f.project, f.author, PersonNote{
-		Text: "Launch", Start: t0, Emoji: rocket, Category: annotationsv1.Category_CATEGORY_RELEASE, URI: releaseLink,
+		Text: "Launch", Start: t0, Emoji: rocket, Category: commonannotationsv1.Category_CATEGORY_RELEASE, URI: releaseLink,
 	})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
@@ -99,7 +100,7 @@ func (f *fixture) filed(t *testing.T, t0 time.Time) *annotationsv1.Annotation {
 // fields is what a person sets on a note, in a form tests compare with ==.
 type fields struct {
 	text, start, emoji string
-	category           annotationsv1.Category
+	category           commonannotationsv1.Category
 	uri                string
 }
 
@@ -230,7 +231,7 @@ func TestCreateReturnsTheAuthor(t *testing.T) {
 	if a.HasBurst() {
 		t.Error("a person's note has burst details")
 	}
-	if a.HasEmoji() || a.GetCategory() != annotationsv1.Category_CATEGORY_UNSPECIFIED || a.HasUri() {
+	if a.HasEmoji() || a.GetCategory() != commonannotationsv1.Category_CATEGORY_UNSPECIFIED || a.HasUri() {
 		t.Errorf("emoji %q, category %v, link %q; want none, CATEGORY_UNSPECIFIED, none", a.GetEmoji(), a.GetCategory(), a.GetUri())
 	}
 	if !a.HasCreateTime() || !a.HasUpdateTime() {
@@ -416,12 +417,12 @@ func TestCreateKeepsEmojiCategoryAndURI(t *testing.T) {
 	// A kiss between two people with skin tones: 10 code points, 35 bytes.
 	kiss := string([]rune{0x1F9D1, 0x1F3FF, 0x200D, 0x2764, 0xFE0F, 0x200D, 0x1F48B, 0x200D, 0x1F9D1, 0x1F3FE})
 	created, err := f.svc.Create(t.Context(), f.project, f.author, PersonNote{
-		Text: "Launch", Start: t0, Emoji: kiss, Category: annotationsv1.Category_CATEGORY_RELEASE, URI: releaseLink,
+		Text: "Launch", Start: t0, Emoji: kiss, Category: commonannotationsv1.Category_CATEGORY_RELEASE, URI: releaseLink,
 	})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
-	want := fields{"Launch", t0.Format(time.RFC3339Nano), kiss, annotationsv1.Category_CATEGORY_RELEASE, releaseLink}
+	want := fields{"Launch", t0.Format(time.RFC3339Nano), kiss, commonannotationsv1.Category_CATEGORY_RELEASE, releaseLink}
 	for name, a := range map[string]*annotationsv1.Annotation{"Create": created, "List": f.listOne(t, t0)} {
 		if got := fieldsOf(a); got != want {
 			t.Errorf("%s: note = %+v, want %+v", name, got, want)
@@ -438,7 +439,7 @@ func TestUpdateKeepsFieldsLeftOut(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Update: %v", err)
 	}
-	want := fields{"Launch day", later.Format(time.RFC3339Nano), rocket, annotationsv1.Category_CATEGORY_RELEASE, releaseLink}
+	want := fields{"Launch day", later.Format(time.RFC3339Nano), rocket, commonannotationsv1.Category_CATEGORY_RELEASE, releaseLink}
 	for name, a := range map[string]*annotationsv1.Annotation{"Update": updated, "List": f.listOne(t, later)} {
 		if got := fieldsOf(a); got != want {
 			t.Errorf("%s: note = %+v, want %+v", name, got, want)
@@ -456,12 +457,12 @@ func TestUpdateReplacesFieldsSet(t *testing.T) {
 
 	// The text and start time given aren't replaced, so the note keeps its own.
 	updated, err := f.svc.Update(ctx, f.project, id, "", PersonNote{
-		Text: "Ignored", Start: t0.Add(time.Hour), Emoji: fire, Category: annotationsv1.Category_CATEGORY_INCIDENT, URI: incident,
+		Text: "Ignored", Start: t0.Add(time.Hour), Emoji: fire, Category: commonannotationsv1.Category_CATEGORY_INCIDENT, URI: incident,
 	}, Fields{Emoji: true, Category: true, URI: true})
 	if err != nil {
 		t.Fatalf("Update: %v", err)
 	}
-	if got, want := fieldsOf(updated), (fields{"Launch", at, fire, annotationsv1.Category_CATEGORY_INCIDENT, incident}); got != want {
+	if got, want := fieldsOf(updated), (fields{"Launch", at, fire, commonannotationsv1.Category_CATEGORY_INCIDENT, incident}); got != want {
 		t.Errorf("after replacing emoji, category and link, note = %+v, want %+v", got, want)
 	}
 
@@ -470,7 +471,7 @@ func TestUpdateReplacesFieldsSet(t *testing.T) {
 	if _, err := f.svc.Update(ctx, f.project, id, "", PersonNote{}, Fields{Emoji: true, Category: true, URI: true}); err != nil {
 		t.Fatalf("Update: %v", err)
 	}
-	if got, want := fieldsOf(f.listOne(t, t0)), (fields{"Launch", at, "", annotationsv1.Category_CATEGORY_UNSPECIFIED, ""}); got != want {
+	if got, want := fieldsOf(f.listOne(t, t0)), (fields{"Launch", at, "", commonannotationsv1.Category_CATEGORY_UNSPECIFIED, ""}); got != want {
 		t.Errorf("after clearing emoji, category and link, note = %+v, want %+v", got, want)
 	}
 }
@@ -500,7 +501,7 @@ func TestCreateRefusesUnsupportedEmoji(t *testing.T) {
 	if _, err := f.svc.Update(ctx, f.project, id, "", PersonNote{Text: "Launch day", Start: t0, Emoji: unsupported}, Fields{Text: true, Start: true}); err != nil {
 		t.Errorf("Update that doesn't replace the emoji = %v, want it to succeed", err)
 	}
-	if got, want := fieldsOf(f.listOne(t, t0)), (fields{"Launch day", t0.Format(time.RFC3339Nano), rocket, annotationsv1.Category_CATEGORY_RELEASE, releaseLink}); got != want {
+	if got, want := fieldsOf(f.listOne(t, t0)), (fields{"Launch day", t0.Format(time.RFC3339Nano), rocket, commonannotationsv1.Category_CATEGORY_RELEASE, releaseLink}); got != want {
 		t.Errorf("note = %+v, want %+v, its rocket kept", got, want)
 	}
 }

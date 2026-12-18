@@ -33,10 +33,14 @@ export message IdentifyRequest {
   // those ids and the reserved-prefix rules on an incoming event's distinct_id
   // already refuse them from clients. external_id needs the same guard because
   // post-identify events are keyed by external_id, so an id accepted here comes
-  // back as a distinct_id and BatchCreate drops every event of that user.
+  // back as a distinct_id and BatchCreate drops every event of that user. Its
+  // max_len must match distinct_id's for the same reason.
   string external_id = 1 [
     (buf.validate.field).required = true,
-    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string = {
+      min_len: 1
+      max_len: 255
+    },
     (buf.validate.field).cel = {
       id: "external_id.reserved_prefix",
       message: "external_id must not start with the reserved 'cookieless-' prefix",
@@ -118,7 +122,10 @@ export message ProfileIdentifyMessage {
   // ever arrives from an already-validated request.
   string external_id = 1 [
     (buf.validate.field).required = true,
-    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string = {
+      min_len: 1
+      max_len: 255
+    },
     (buf.validate.field).cel = {
       id: "external_id.reserved_prefix",
       message: "external_id must not start with the reserved 'cookieless-' prefix",

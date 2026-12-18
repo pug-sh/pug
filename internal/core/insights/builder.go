@@ -1450,7 +1450,7 @@ func BuildProfilePropertyKeysQuery(projectID string) (string, []any, error) {
 // which projects any underlying type into a Nullable(String) coalesced to the empty string
 // for missing paths.
 //
-// Reads raw `profiles`, not the `latest_profiles` CTE that `getSingle`/`List`
+// Reads raw `profiles`, not the `latest_profiles` CTE that the profile reads
 // use, to match event-side typeahead semantics (BuildPropertyValuesQuery for
 // events also reads raw `events`). Typeahead surfaces historical values: a
 // property whose value changed over time appears as multiple distinct entries

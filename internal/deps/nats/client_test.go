@@ -114,3 +114,11 @@ func TestNewMarksClosed(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 }
+
+// TestShippedStreamConfig covers the real file: every other test reads only its streams list.
+func TestShippedStreamConfig(t *testing.T) {
+	client := &NATSClient{config: &Config{StreamsConfig: "../../../schema/nats/streams.yaml"}}
+	if _, _, err := client.ReadStreamConfig(); err != nil {
+		t.Fatal(err)
+	}
+}

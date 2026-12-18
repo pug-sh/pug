@@ -8,6 +8,7 @@ import (
 	"github.com/rs/xid"
 	"google.golang.org/protobuf/proto"
 
+	commonannotationsv1 "github.com/pug-sh/pug/internal/gen/proto/common/annotations/v1"
 	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
 )
 
@@ -142,7 +143,7 @@ func TestBurstNoteCategory(t *testing.T) {
 	check := func(when string) {
 		t.Helper()
 		a := f.listOne(t, t0)
-		if a.GetCategory() != annotationsv1.Category_CATEGORY_TRAFFIC || a.GetEmoji() != string(rune(0x1F916)) {
+		if a.GetCategory() != commonannotationsv1.Category_CATEGORY_TRAFFIC || a.GetEmoji() != string(rune(0x1F916)) {
 			t.Errorf("%s: category %v, emoji %q; want CATEGORY_TRAFFIC, U+1F916", when, a.GetCategory(), a.GetEmoji())
 		}
 	}

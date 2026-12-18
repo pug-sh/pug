@@ -559,6 +559,33 @@ func TestSettingsHelpers(t *testing.T) {
 		}
 	})
 
+	t.Run("WithJoinDefaults reads an outer join's unmatched side as defaults", func(t *testing.T) {
+		sql, _ := build(t,
+			chq.NewQuery().
+				Select("a.x", "b.y").
+				From("a LEFT JOIN b ON 1 = 1").
+				WithJoinDefaults(),
+		)
+		want := "SELECT a.x,\nb.y\nFROM a LEFT JOIN b ON 1 = 1\nSETTINGS join_use_nulls = 0"
+		if sql != want {
+			t.Errorf("sql:\ngot  %q\nwant %q", sql, want)
+		}
+	})
+
+	t.Run("WithAnalyzer pins the analyzer on", func(t *testing.T) {
+		sql, _ := build(t,
+			chq.NewQuery().
+				Select("a.x", "b.y").
+				From("a LEFT JOIN b ON 1 = 1").
+				WithJoinDefaults().
+				WithAnalyzer(),
+		)
+		want := "SELECT a.x,\nb.y\nFROM a LEFT JOIN b ON 1 = 1\nSETTINGS join_use_nulls = 0, enable_analyzer = 1"
+		if sql != want {
+			t.Errorf("sql:\ngot  %q\nwant %q", sql, want)
+		}
+	})
+
 	t.Run("WithSpillThreshold spills group by and sort at the threshold", func(t *testing.T) {
 		sql, _ := build(t,
 			chq.NewQuery().

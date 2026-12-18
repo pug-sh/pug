@@ -14,17 +14,17 @@ import (
 	"github.com/pug-sh/pug/internal/testutil"
 )
 
-// 036 gives each note an emoji, a category and a link. Burst notes written before it get what the burst pass writes
+// 037 gives each note an emoji, a category and a link. Burst notes written before it get what the burst pass writes
 // from then on.
-func TestMigration036(t *testing.T) {
+func TestMigration037(t *testing.T) {
 	if testing.Short() {
 		t.Skip("requires Postgres")
 	}
 	pg := testutil.SetupPostgres(t)
 	ctx := t.Context()
 	migrations := testutil.PostgresMigrations(t, pg)
-	if _, err := migrations.DownTo(ctx, 35); err != nil {
-		t.Fatalf("migrate down to 035: %v", err)
+	if _, err := migrations.DownTo(ctx, 36); err != nil {
+		t.Fatalf("migrate down to 036: %v", err)
 	}
 
 	org, project := xid.New().String(), xid.New().String()
@@ -47,8 +47,8 @@ func TestMigration036(t *testing.T) {
 		}
 	}
 
-	if _, err := migrations.UpTo(ctx, 36); err != nil {
-		t.Fatalf("migrate up to 036: %v", err)
+	if _, err := migrations.UpTo(ctx, 37); err != nil {
+		t.Fatalf("migrate up to 037: %v", err)
 	}
 	for _, want := range []struct{ id, category, emoji string }{
 		{burst, "CATEGORY_TRAFFIC", string(rune(0x1F916))},
@@ -87,31 +87,31 @@ func TestMigration036(t *testing.T) {
 		}
 	}
 
-	if _, err := migrations.DownTo(ctx, 35); err != nil {
-		t.Fatalf("migrate down to 035 again: %v", err)
+	if _, err := migrations.DownTo(ctx, 36); err != nil {
+		t.Fatalf("migrate down to 036 again: %v", err)
 	}
 	var left int
 	if err := pg.PgW.QueryRow(ctx, `select count(*) from information_schema.columns
 		where table_schema = current_schema() and table_name = 'annotations'
 		  and column_name in ('emoji', 'category', 'uri')`).Scan(&left); err != nil || left != 0 {
-		t.Fatalf("columns left after 036's down = %d, %v; want none", left, err)
+		t.Fatalf("columns left after 037's down = %d, %v; want none", left, err)
 	}
-	if _, err := migrations.UpTo(ctx, 36); err != nil {
-		t.Fatalf("migrate up to 036 again: %v", err)
+	if _, err := migrations.UpTo(ctx, 37); err != nil {
+		t.Fatalf("migrate up to 037 again: %v", err)
 	}
 }
 
-// 037 lets a person's note span 1 minute to 400 days, or stay open as ongoing, keeps a burst note's 24-hour cap,
+// 038 lets a person's note span 1 minute to 400 days, or stay open as ongoing, keeps a burst note's 24-hour cap,
 // and finds notes through a GiST index on their span. Its down turns people's ranges back into points.
-func TestMigration037(t *testing.T) {
+func TestMigration038(t *testing.T) {
 	if testing.Short() {
 		t.Skip("requires Postgres")
 	}
 	pg := testutil.SetupPostgres(t)
 	ctx := t.Context()
 	migrations := testutil.PostgresMigrations(t, pg)
-	if _, err := migrations.DownTo(ctx, 36); err != nil {
-		t.Fatalf("migrate down to 036: %v", err)
+	if _, err := migrations.DownTo(ctx, 37); err != nil {
+		t.Fatalf("migrate down to 037: %v", err)
 	}
 	constraint := func(name string) (def string, ok bool) {
 		t.Helper()
@@ -125,9 +125,9 @@ func TestMigration037(t *testing.T) {
 		}
 		return def, true
 	}
-	// #290 left its 24-hour cap unnamed, and 037 drops it by the name Postgres gave it.
+	// #290 left its 24-hour cap unnamed, and 038 drops it by the name Postgres gave it.
 	if def, _ := constraint("annotations_check"); !strings.Contains(def, "24:00:00") {
-		t.Fatalf("annotations_check at 036 = %q; want the 24-hour cap", def)
+		t.Fatalf("annotations_check at 037 = %q; want the 24-hour cap", def)
 	}
 
 	org, project := xid.New().String(), xid.New().String()
@@ -150,8 +150,8 @@ func TestMigration037(t *testing.T) {
 		}
 	}
 
-	if _, err := migrations.UpTo(ctx, 37); err != nil {
-		t.Fatalf("migrate up to 037: %v", err)
+	if _, err := migrations.UpTo(ctx, 38); err != nil {
+		t.Fatalf("migrate up to 038: %v", err)
 	}
 	var indexDef string
 	if err := pg.PgW.QueryRow(ctx, "select indexdef from pg_indexes where indexname = 'annotations_project_span_idx'").
@@ -163,7 +163,7 @@ func TestMigration037(t *testing.T) {
 	if err := pg.PgW.QueryRow(ctx, `select count(*) from annotations
 		where project_id = $1 and span && tstzrange($2, $3, '[)')`, project, at, at.Add(time.Minute)).
 		Scan(&found); err != nil || found != 2 {
-		t.Errorf("notes from before 037 in a window from their start = %d, %v; want the point and the burst", found, err)
+		t.Errorf("notes from before 038 in a window from their start = %d, %v; want the point and the burst", found, err)
 	}
 
 	// insert writes a note starting at at, with an end length after it, or none for a length of 0.
@@ -215,68 +215,68 @@ func TestMigration037(t *testing.T) {
 		}
 	}
 	if def, ok := constraint("annotations_check"); ok {
-		t.Errorf("annotations_check at 037 = %q; want it dropped", def)
+		t.Errorf("annotations_check at 038 = %q; want it dropped", def)
 	}
 
-	if _, err := migrations.DownTo(ctx, 36); err != nil {
-		t.Fatalf("migrate down to 036 again: %v", err)
+	if _, err := migrations.DownTo(ctx, 37); err != nil {
+		t.Fatalf("migrate down to 037 again: %v", err)
 	}
 	var end *time.Time
 	if err := pg.PgW.QueryRow(ctx, "select end_time from annotations where id = $1", twoDays).Scan(&end); err != nil || end != nil {
-		t.Errorf("the 2-day range after 037's down ends at %v, %v; want a point", end, err)
+		t.Errorf("the 2-day range after 038's down ends at %v, %v; want a point", end, err)
 	}
 	if def, _ := constraint("annotations_check"); !strings.Contains(def, "24:00:00") {
-		t.Errorf("annotations_check after 037's down = %q; want the 24-hour cap back", def)
+		t.Errorf("annotations_check after 038's down = %q; want the 24-hour cap back", def)
 	}
 	var left int
 	if err := pg.PgW.QueryRow(ctx, `select count(*) from information_schema.columns
 		where table_schema = current_schema() and table_name = 'annotations'
 		  and column_name in ('span', 'ongoing')`).Scan(&left); err != nil || left != 0 {
-		t.Errorf("columns left after 037's down = %d, %v; want none", left, err)
+		t.Errorf("columns left after 038's down = %d, %v; want none", left, err)
 	}
-	if _, err := migrations.UpTo(ctx, 37); err != nil {
-		t.Fatalf("migrate up to 037 again: %v", err)
+	if _, err := migrations.UpTo(ctx, 38); err != nil {
+		t.Fatalf("migrate up to 038 again: %v", err)
 	}
 }
 
-// 038 keeps the query of the chart a note was written on, and counts the writes to each note for its etag.
-func TestMigration038(t *testing.T) {
+// 039 keeps the query of the chart a note was written on, and counts the writes to each note for its etag.
+func TestMigration039(t *testing.T) {
 	if testing.Short() {
 		t.Skip("requires Postgres")
 	}
 	pg := testutil.SetupPostgres(t)
 	ctx := t.Context()
 	migrations := testutil.PostgresMigrations(t, pg)
-	// columns maps 038's columns that the table has to their types.
+	// columns maps 039's columns that the table has to their types.
 	columns := func() map[string]string {
 		t.Helper()
 		rows, err := pg.PgW.Query(ctx, `select column_name, data_type from information_schema.columns
 			where table_schema = current_schema() and table_name = 'annotations' and column_name in ('chart_query', 'version')`)
 		if err != nil {
-			t.Fatalf("read 038's columns: %v", err)
+			t.Fatalf("read 039's columns: %v", err)
 		}
 		found := map[string]string{}
 		for rows.Next() {
 			var name, typ string
 			if err := rows.Scan(&name, &typ); err != nil {
-				t.Fatalf("read 038's columns: %v", err)
+				t.Fatalf("read 039's columns: %v", err)
 			}
 			found[name] = typ
 		}
 		if err := rows.Err(); err != nil {
-			t.Fatalf("read 038's columns: %v", err)
+			t.Fatalf("read 039's columns: %v", err)
 		}
 		return found
 	}
 	want := map[string]string{"chart_query": "jsonb", "version": "bigint"}
 	if got := columns(); !maps.Equal(got, want) {
-		t.Fatalf("038's columns = %v, want %v", got, want)
+		t.Fatalf("039's columns = %v, want %v", got, want)
 	}
-	if _, err := migrations.DownTo(ctx, 37); err != nil {
-		t.Fatalf("migrate down to 037: %v", err)
+	if _, err := migrations.DownTo(ctx, 38); err != nil {
+		t.Fatalf("migrate down to 038: %v", err)
 	}
 	if got := columns(); len(got) != 0 {
-		t.Errorf("columns after 038's down = %v; want none", got)
+		t.Errorf("columns after 039's down = %v; want none", got)
 	}
 
 	org, project, id := xid.New().String(), xid.New().String(), xid.New().String()
@@ -293,16 +293,16 @@ func TestMigration038(t *testing.T) {
 			t.Fatalf("seed %q: %v", s.sql, err)
 		}
 	}
-	if _, err := migrations.UpTo(ctx, 38); err != nil {
-		t.Fatalf("migrate up to 038 again: %v", err)
+	if _, err := migrations.UpTo(ctx, 39); err != nil {
+		t.Fatalf("migrate up to 039 again: %v", err)
 	}
 	if got := columns(); !maps.Equal(got, want) {
-		t.Errorf("038's columns after 038 again = %v, want %v", got, want)
+		t.Errorf("039's columns after 039 again = %v, want %v", got, want)
 	}
 	var version int64
 	var query []byte
 	if err := pg.PgW.QueryRow(ctx, "select version, chart_query from annotations where id = $1", id).Scan(&version, &query); err != nil ||
 		version != 0 || query != nil {
-		t.Errorf("a note written before 038 has version %d and chart query %q, %v; want 0 and none", version, query, err)
+		t.Errorf("a note written before 039 has version %d and chart query %q, %v; want 0 and none", version, query, err)
 	}
 }
