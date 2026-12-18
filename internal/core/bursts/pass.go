@@ -36,8 +36,9 @@ const defaultScanMaxMemory uint64 = 4 << 30
 const (
 	// window is how far back a pass looks for new visitors.
 	window = 30 * time.Minute
-	// liveGap is how long after its last new visitor a burst note can still
-	// be extended.
+	// liveGap is how long before a pass's window starts a burst note's last
+	// new visitor can fall, and the note still be extended. A visitor late in
+	// the window can so join a note after a gap of up to window plus liveGap.
 	liveGap = 30 * time.Minute
 	// maxSpan is the longest a burst note grows: a note whose window began
 	// longer ago isn't extended, and a burst still going after that starts a
