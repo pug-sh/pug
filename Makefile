@@ -118,6 +118,7 @@ build:
 	go build -o bin/pug-cron-billing-meter ./cmd/cron/billing-meter
 	go build -o bin/pug-cron-expired-tokens ./cmd/cron/expired-tokens
 	go build -o bin/pug-cron-affiliates ./cmd/cron/affiliates
+	go build -o bin/pug-cron-tiles ./cmd/cron/tiles
 
 .PHONY: fmt
 fmt:

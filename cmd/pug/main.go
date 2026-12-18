@@ -15,6 +15,7 @@ import (
 	expiredtokenscron "github.com/pug-sh/pug/internal/app/cron/expiredtokens"
 	purgecron "github.com/pug-sh/pug/internal/app/cron/purge"
 	retentioncron "github.com/pug-sh/pug/internal/app/cron/retention"
+	tilescron "github.com/pug-sh/pug/internal/app/cron/tiles"
 	usagecron "github.com/pug-sh/pug/internal/app/cron/usage"
 	"github.com/pug-sh/pug/internal/app/migrate/clickhouse"
 	migratenats "github.com/pug-sh/pug/internal/app/migrate/nats"
@@ -243,6 +244,13 @@ var cronRetentionCmd = &cobra.Command{
 	Run:   run(retentioncron.Run),
 }
 
+var cronTilesCmd = &cobra.Command{
+	Use:   "tiles",
+	Short: "Run a pass keeping slow dashboard tiles' stored answers recent",
+	Args:  cobra.NoArgs,
+	Run:   run(tilescron.Run),
+}
+
 var (
 	emailPreviewText bool
 	emailPreviewOut  string
@@ -370,6 +378,7 @@ var devCmd = &cobra.Command{
 		fmt.Println("  "+yellow+"Erasure:"+reset, "not scheduled; run", cyan+"pug cron erasure"+reset, "for one pass")
 		fmt.Println("  "+yellow+"Retention:"+reset, "not scheduled; run", cyan+"pug cron retention"+reset, "for one pass")
 		fmt.Println("  "+yellow+"Expired tokens:"+reset, "not scheduled; run", cyan+"pug cron expired-tokens"+reset, "for one pass")
+		fmt.Println("  "+yellow+"Dashboard tiles:"+reset, "not scheduled; run", cyan+"pug cron tiles"+reset, "for one pass")
 		fmt.Println()
 
 		fmt.Println(green + "  Press Ctrl+C to stop" + reset)
@@ -463,6 +472,7 @@ func init() {
 	cronCmd.AddCommand(cronRetentionCmd)
 	cronCmd.AddCommand(cronExpiredTokensCmd)
 	cronCmd.AddCommand(cronAffiliatesCmd)
+	cronCmd.AddCommand(cronTilesCmd)
 	rootCmd.AddCommand(cronCmd)
 
 	rootCmd.AddCommand(affiliatesCmd)

@@ -17,20 +17,20 @@ import (
 
 type Server struct {
 	service  *coredashboards.Service
-	executor *coreinsights.Executor
+	insights *coreinsights.Service
 	publicdashboardsv1connect.UnimplementedSharedDashboardsServiceHandler
 }
 
-func NewServer(service *coredashboards.Service, executor *coreinsights.Executor) *Server {
+func NewServer(service *coredashboards.Service, insights *coreinsights.Service) *Server {
 	if service == nil {
 		panic("public dashboards: service is nil")
 	}
-	if executor == nil {
-		panic("public dashboards: executor is nil")
+	if insights == nil {
+		panic("public dashboards: insights service is nil")
 	}
 	return &Server{
 		service:  service,
-		executor: executor,
+		insights: insights,
 	}
 }
 
@@ -59,8 +59,9 @@ func (s *Server) Query(
 		TimeRange:   req.Msg.GetTimeRange(),
 		Granularity: req.Msg.GetGranularity(),
 		Timezone:    dashboard.ReportingTimezone,
+		MaxAge:      req.Msg.GetMaxAge(),
 	}
-	rendered, err := coredashboards.RenderDashboard(ctx, s.executor, dashboard.DashboardWithTiles, overrides)
+	rendered, err := coredashboards.RenderDashboard(ctx, s.insights, dashboard.DashboardWithTiles, overrides)
 	if err != nil {
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 			return nil, rpc.ConnectCtxErr(err)

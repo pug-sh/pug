@@ -1,0 +1,254 @@
+package insights
+
+import (
+	"context"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
+	"github.com/google/uuid"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/durationpb"
+
+	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
+	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
+	"github.com/pug-sh/pug/internal/testutil"
+)
+
+// countedConn counts the queries that reach ClickHouse.
+type countedConn struct {
+	driver.Conn
+	n atomic.Int64
+}
+
+func (c *countedConn) Query(ctx context.Context, sql string, args ...any) (driver.Rows, error) {
+	c.n.Add(1)
+	return c.Conn.Query(ctx, sql, args...)
+}
+
+func newStoredOnClickHouse(t *testing.T) (*Service, *countedConn) {
+	t.Helper()
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	conn := &countedConn{Conn: testutil.SetupClickHouse(t).Conn}
+	svc := NewService(NewExecutor(conn), testutil.SetupRedis(t).Client)
+	svc.pace = longRuns
+	return svc, conn
+}
+
+func view(user, country, session string, at time.Time) testutil.Event {
+	return testutil.Event{
+		EventID: uuid.NewString(), ProjectID: "proj", DistinctID: user, Kind: "view", SessionID: session,
+		Auto: map[string]string{"$country": country}, OccurTime: at,
+	}
+}
+
+func eventQueries(kinds ...string) []*insightsv1.EventQuery {
+	var out []*insightsv1.EventQuery
+	for _, kind := range kinds {
+		out = append(out, insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String(kind)}.Build()}.Build())
+	}
+	return out
+}
+
+// askAt is total with another spec.
+func askAt(now time.Time, spec *insightsv1.InsightQuerySpec) *insightsv1.QueryRequest {
+	req := total(now, 0)
+	req.SetSpec(spec)
+	return req
+}
+
+func TestIntegration_AStoredAnswerIsTheRunsAnswer(t *testing.T) {
+	svc, conn := newStoredOnClickHouse(t)
+	ctx := t.Context()
+	for i, user := range []string{"ada", "bo", "cy"} {
+		for n := range i + 1 {
+			at := storedNow.AddDate(0, 0, -n-1)
+			session := uuid.NewString()
+			seen := view(user, []string{"IN", "US", "DE"}[i], session, at)
+			bought := seen
+			bought.EventID, bought.Kind, bought.OccurTime = uuid.NewString(), "buy", at.Add(time.Minute)
+			testutil.InsertEvents(ctx, t, conn.Conn, seen, bought)
+		}
+	}
+
+	specs := map[insightsv1.InsightType]*insightsv1.InsightQuerySpec{
+		insightsv1.InsightType_INSIGHT_TYPE_TRENDS: insightsv1.InsightQuerySpec_builder{
+			Events:     eventQueries("view", "buy"),
+			Breakdowns: []*insightsv1.Breakdown{insightsv1.Breakdown_builder{Property: proto.String("$country")}.Build()},
+		}.Build(),
+		insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION: insightsv1.InsightQuerySpec_builder{Events: eventQueries("view")}.Build(),
+		insightsv1.InsightType_INSIGHT_TYPE_FUNNEL: insightsv1.InsightQuerySpec_builder{
+			Events: eventQueries("view", "buy"), IncludeStepTiming: proto.Bool(true),
+		}.Build(),
+		insightsv1.InsightType_INSIGHT_TYPE_RETENTION: insightsv1.InsightQuerySpec_builder{Events: eventQueries("view", "view")}.Build(),
+		insightsv1.InsightType_INSIGHT_TYPE_USER_FLOW: insightsv1.InsightQuerySpec_builder{UserFlow: &insightsv1.UserFlowQuery{}}.Build(),
+		insightsv1.InsightType_INSIGHT_TYPE_TOP_K: insightsv1.InsightQuerySpec_builder{
+			TopK: insightsv1.TopKQuery_builder{Dimension: insightsv1.TopKQuery_DIMENSION_USER.Enum()}.Build(),
+		}.Build(),
+		insightsv1.InsightType_INSIGHT_TYPE_MAP: insightsv1.InsightQuerySpec_builder{Map: &insightsv1.MapQuery{}}.Build(),
+		insightsv1.InsightType_INSIGHT_TYPE_SESSION_STATS: insightsv1.InsightQuerySpec_builder{Session: insightsv1.SessionQuery_builder{
+			Metrics: []insightsv1.SessionMetric{insightsv1.SessionMetric_SESSION_METRIC_SESSIONS, insightsv1.SessionMetric_SESSION_METRIC_AVG_DURATION},
+		}.Build()}.Build(),
+	}
+	for value, name := range insightsv1.InsightType_name {
+		typ := insightsv1.InsightType(value)
+		if typ == insightsv1.InsightType_INSIGHT_TYPE_UNSPECIFIED {
+			continue
+		}
+		t.Run(name, func(t *testing.T) {
+			spec, ok := specs[typ]
+			if !ok {
+				t.Fatal("this test asks nothing of the insight type")
+			}
+			spec.SetInsightType(typ)
+			req := askAt(storedNow, spec)
+			made, err := svc.Query(ctx, "proj", req, storedNow)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			before := conn.n.Load()
+			req.SetMaxAge(durationpb.New(24 * time.Hour))
+			stored, err := svc.Query(ctx, "proj", req, storedNow)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if n := conn.n.Load() - before; n != 0 || !stored.HasComputedAt() {
+				t.Fatalf("the stored answer took %d queries, made at %s", n, stored.GetComputedAt().AsTime())
+			}
+			if !proto.Equal(stored, made) {
+				t.Errorf("stored = %v\nmade = %v", stored, made)
+			}
+
+			req.ClearMaxAge()
+			live, err := svc.Query(ctx, "proj", req, storedNow)
+			if err != nil {
+				t.Fatal(err)
+			}
+			stored.ClearComputedAt()
+			if !proto.Equal(stored, live) || proto.Size(live) == 0 {
+				t.Errorf("stored = %v\nlive = %v", stored, live)
+			}
+		})
+	}
+}
+
+// counted asks for the views with a country. The filter keeps it off the rollup.
+func counted(now time.Time) *insightsv1.QueryRequest {
+	return askAt(now, insightsv1.InsightQuerySpec_builder{
+		InsightType: insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION.Enum(),
+		Events:      eventQueries("view"),
+		FilterGroups: []*insightsv1.FilterGroup{insightsv1.FilterGroup_builder{
+			Filters: []*commonv1.PropertyFilter{commonv1.PropertyFilter_builder{
+				Property: proto.String("$country"), Operator: commonv1.FilterOperator_FILTER_OPERATOR_IS_SET.Enum(),
+			}.Build()},
+		}.Build()},
+	}.Build())
+}
+
+// A copy of an event counts until ClickHouse merges it away. The next refresh then no longer
+// counts it.
+func TestIntegration_ARefreshDropsACopiedEvent(t *testing.T) {
+	svc, conn := newStoredOnClickHouse(t)
+	ctx := t.Context()
+	// Or ClickHouse may merge the copy away before the first refresh.
+	if err := conn.Exec(ctx, "SYSTEM STOP MERGES events"); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Exec(context.Background(), "SYSTEM START MERGES events") })
+	event := view("ada", "IN", uuid.NewString(), storedNow.AddDate(0, 0, -1))
+	testutil.InsertEvents(ctx, t, conn.Conn, event)
+	testutil.InsertEvents(ctx, t, conn.Conn, event)
+
+	refreshed := func(now time.Time) float64 {
+		t.Helper()
+		if outcome, _, err := svc.Refresh(ctx, "proj", counted(now), 1, now); err != nil || outcome != OutcomeStored {
+			t.Fatalf("Refresh = %v, %v", outcome, err)
+		}
+		req := counted(now)
+		req.SetMaxAge(durationpb.New(24 * time.Hour))
+		resp, err := svc.Query(ctx, "proj", req, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resp.GetSegmentation().GetTotal()
+	}
+	if got := refreshed(storedNow); got != 2 {
+		t.Fatalf("before the merge = %v, want the event and its copy", got)
+	}
+	for _, sql := range []string{"SYSTEM START MERGES events", "OPTIMIZE TABLE events FINAL"} {
+		if err := conn.Exec(ctx, sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := refreshed(storedNow.Add(time.Minute)); got != 1 {
+		t.Errorf("after the merge = %v, want 1", got)
+	}
+}
+
+// ClickHouse caches a result for a minute too. One from before an erasure must not be stored
+// after it.
+func TestIntegration_ARunAfterAnErasureReadsNoCachedResult(t *testing.T) {
+	svc, conn := newStoredOnClickHouse(t)
+	ctx := t.Context()
+	ask := func() float64 {
+		t.Helper()
+		resp, err := svc.Query(ctx, "proj", counted(storedNow), storedNow)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resp.GetSegmentation().GetTotal()
+	}
+	testutil.InsertEvents(ctx, t, conn.Conn, view("ada", "IN", uuid.NewString(), storedNow.AddDate(0, 0, -1)))
+	if got := ask(); got != 1 {
+		t.Fatalf("count = %v, want 1", got)
+	}
+	testutil.InsertEvents(ctx, t, conn.Conn, view("bo", "IN", uuid.NewString(), storedNow.AddDate(0, 0, -1)))
+	if got := ask(); got != 1 {
+		t.Fatalf("count = %v, want ClickHouse's cached 1", got)
+	}
+	if err := svc.tiles.Erase(ctx, "proj"); err != nil {
+		t.Fatal(err)
+	}
+	if got := ask(); got != 2 {
+		t.Errorf("count after an erasure = %v, want 2", got)
+	}
+}
+
+func TestIntegration_RefreshIsGentle(t *testing.T) {
+	svc, conn := newStoredOnClickHouse(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
+	defer cancel()
+	cores, err := svc.Cores(ctx)
+	if err != nil || cores < 1 {
+		t.Fatalf("Cores = %d, %v", cores, err)
+	}
+	// Unlike any other query on the server, for the log.
+	req := counted(storedNow)
+	kind := "view-" + uuid.NewString()
+	req.GetSpec().SetEvents(eventQueries(kind))
+	if outcome, _, err := svc.Refresh(ctx, "proj", req, 3, storedNow); err != nil || outcome != OutcomeStored {
+		t.Fatalf("Refresh = %v, %v", outcome, err)
+	}
+
+	if err := conn.Exec(ctx, "SYSTEM FLUSH LOGS"); err != nil {
+		t.Fatal(err)
+	}
+	var settings map[string]string
+	if err := conn.QueryRow(ctx, `SELECT Settings FROM system.query_log
+		WHERE type = 'QueryFinish' AND current_database = currentDatabase() AND position(query, ?) > 0
+		AND position(query, 'query_log') = 0`, kind).Scan(&settings); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]string{"max_threads": "3", "enable_reads_from_query_cache": "0", "enable_writes_to_query_cache": "0"} {
+		if settings[name] != want {
+			t.Errorf("%s = %q, want %s", name, settings[name], want)
+		}
+	}
+	if limit := settings["max_execution_time"]; limit == "" || limit == "0" {
+		t.Errorf("max_execution_time = %q, so ClickHouse would go on after the timeout", limit)
+	}
+}

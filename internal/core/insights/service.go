@@ -17,6 +17,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	chq "github.com/pug-sh/pug/internal/core/clickhouse"
+	"github.com/pug-sh/pug/internal/core/insights/tilecache"
 	"github.com/pug-sh/pug/internal/deps/telemetry"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	"github.com/pug-sh/pug/internal/slogx"
@@ -31,6 +32,8 @@ const (
 type Service struct {
 	executor *Executor
 	redis    *redis.Client
+	tiles    *tilecache.Store
+	pace     pace
 }
 
 func NewService(executor *Executor, redis *redis.Client) *Service {
@@ -43,6 +46,8 @@ func NewService(executor *Executor, redis *redis.Client) *Service {
 	return &Service{
 		executor: executor,
 		redis:    redis,
+		tiles:    tilecache.NewStore(redis),
+		pace:     defaultPace,
 	}
 }
 

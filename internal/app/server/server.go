@@ -117,10 +117,7 @@ func start(ctx context.Context, d *deps) error {
 	warnStalledDeletions(ctx, queriesRo.HasStalledProjectDeletions)
 	warnStalledErasures(ctx, queriesRo.HasStalledEraseRequests)
 	orgsSvc := coreorgs.NewServiceWithRoleCache(d.pgRo, d.pgW, d.nats, d.redis.Unwrap()).WithSSOConnections(sso.cipher, sso.checkIssuer)
-	rollup30m := rollup30mUsable(ctx, d.rollup30m, func(ctx context.Context) (bool, error) {
-		return coreinsights.Rollup30mBuilt(ctx, d.ch)
-	})
-	insightsExecutor := coreinsights.NewExecutor(d.ch, coreinsights.WithRollup30m(rollup30m))
+	insightsExecutor := coreinsights.NewExecutor(d.ch, coreinsights.WithRollup30m(coreinsights.Rollup30mUsable(ctx, d.ch, d.insights)))
 	insightsSvc := coreinsights.NewService(insightsExecutor, d.redis.Unwrap())
 
 	handlerOpts := pogrpc.HandlerOptions(d.otelInterceptor, d.authz, orgsSvc)
@@ -147,9 +144,9 @@ func start(ctx context.Context, d *deps) error {
 	appVerificationPath, appVerificationHandler := appverificationv1connect.NewAppVerificationServiceHandler(
 		appverificationrpc.NewServer(appverification.NewService(d.pgW)), handlerOpts)
 	dashboardsPath, dashboardsHandler := dashboardsv1connect.NewDashboardsServiceHandler(
-		dashboardsrpc.NewServer(dashboardsSvc, insightsExecutor), handlerOpts)
+		dashboardsrpc.NewServer(dashboardsSvc, insightsSvc), handlerOpts)
 	publicDashboardsPath, publicDashboardsHandler := publicdashboardsv1connect.NewSharedDashboardsServiceHandler(
-		publicdashboardsrpc.NewServer(dashboardsSvc, insightsExecutor), handlerOpts)
+		publicdashboardsrpc.NewServer(dashboardsSvc, insightsSvc), handlerOpts)
 
 	email, err := newEmail(ctx, queriesRo, d.redis.Unwrap())
 	if err != nil {

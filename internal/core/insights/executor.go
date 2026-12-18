@@ -10,12 +10,14 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 	"github.com/pug-sh/pug/internal/deps/telemetry"
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 	"github.com/pug-sh/pug/internal/slogx"
+	"golang.org/x/sync/errgroup"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/durationpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -100,14 +102,17 @@ type Executor struct {
 	ch driver.Conn
 	// rollup says which event rollup ExecuteQuery may serve from.
 	rollup rollupChoice
+	// serial runs a request's queries one after the other, not side by side.
+	serial bool
+	// partial is set when a result goes out without the names a second query should have added.
+	partial *atomic.Bool
 }
 
 // ExecutorOption configures an Executor.
 type ExecutorOption func(*Executor)
 
 // WithRollup30m serves every rollup-eligible query from the 30-minute table, and
-// none from the daily one, when on. The server turns it on when
-// PUG_ROLLUP_30M_ENABLED is on and Rollup30mBuilt finds the rebuild's MV.
+// none from the daily one, when on: see Rollup30mUsable.
 func WithRollup30m(on bool) ExecutorOption {
 	return func(e *Executor) { e.rollup = rollupChoice(on) }
 }
@@ -122,6 +127,22 @@ func NewExecutor(ch driver.Conn, opts ...ExecutorOption) *Executor {
 		opt(e)
 	}
 	return e
+}
+
+// oneAtATime returns an executor like e that runs a request's queries one after the other.
+func (e *Executor) oneAtATime() *Executor {
+	c := *e
+	c.serial = true
+	return &c
+}
+
+// group is an errgroup for the queries of one request.
+func (e *Executor) group(ctx context.Context) (*errgroup.Group, context.Context) {
+	eg, ctx := errgroup.WithContext(ctx)
+	if e.serial {
+		eg.SetLimit(1)
+	}
+	return eg, ctx
 }
 
 // QuerySessionStats runs one query of a session stats request.
