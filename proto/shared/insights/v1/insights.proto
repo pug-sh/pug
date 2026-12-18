@@ -33,7 +33,9 @@ service InsightsService {
   // SESSION_METRIC_EXIT need exactly one, and the other metrics take any number.
   // The request also carries the time range and granularity, and it is the
   // right tool for any project-wide or over-time question; per-granularity range
-  // caps apply. Traffic tagged as a bot at ingest is excluded unless
+  // caps apply. Leave max_age out for live numbers: with it, the answer can come
+  // from an earlier run, at computed_at, over the window as it stood then.
+  // Traffic tagged as a bot at ingest is excluded unless
   // spec.include_bots is true, and that includes crawler_request events, one per
   // crawler request a site reported. On those, $bot_reason names the crawler,
   // $crawler_category is answers, search, training, seo or other,
@@ -641,6 +643,18 @@ message QueryRequest {
   // calendar month, a daylight-saving hour) and must start within 370 days of it.
   common.v1.TimeRange comparison_time_range = 13;
 
+  // How old an answer may be. The server keeps the answer of a slow query for 24
+  // hours. One no older than this is returned at once, and covers the window as it
+  // stood at computed_at. Otherwise the query runs, or the request waits for a run of
+  // it already going on, even with 0, which takes no stored answer. Under 24 hours,
+  // an answer from before the project's midnight is too old for a window that moves on
+  // with the day, such as the last 30 days. Without max_age the query runs, and nothing
+  // is looked up or stored.
+  google.protobuf.Duration max_age = 14 [(buf.validate.field).duration = {
+    gte: {seconds: 0}
+    lte: {seconds: 86400}
+  }];
+
   reserved 4, 5, 6, 7, 8, 9, 10, 11;
   reserved insight_type, events, breakdowns, breakdown_limit, filter_groups, filter_groups_operator, conversion_window, include_step_timing;
 }
@@ -656,6 +670,8 @@ message QueryResponse {
     // SESSION_STATS.
     SessionStatsResult session_stats = 8;
   }
+  // When the request that made this answer came in. Set only for a request with max_age.
+  google.protobuf.Timestamp computed_at = 9;
   reserved 1; // was: repeated Series series
 }
 

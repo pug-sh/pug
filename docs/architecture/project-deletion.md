@@ -80,10 +80,14 @@ Every table leads its sort key with `project_id`.
 | `propvalues:<project>:*` | property values for filter dropdowns | within 1 hour (TTL) |
 | `filterschema:<project>` | the filter schema | within 5 minutes (TTL) |
 | `cookieless:sess:<project>:*` | cookieless session ids | within 24 hours (TTL) |
+| `tile:answer:<project>:*` | slow dashboard tiles' answers | within 24 hours (TTL) |
+| `tile:warm:<project>` | hashes of the questions those tiles ask | within 14 days (TTL) |
+| the project's other `tile:*` keys | which answers it has, and who is making one | within 25 hours (TTL) |
 
-The job starts an hour after the request, so the middle two have expired by
-then. Deleting the cookieless keys early would need a scan of the whole
-keyspace, so they expire instead.
+The job starts an hour after the request, so `propvalues` and `filterschema` have
+expired by then. Deleting the cookieless keys early would need a scan of the whole
+keyspace, so they expire instead. The `tile:*` keys expire too: nobody can ask for
+a deleted project's answers, and `pug cron tiles` only looks at live projects.
 
 ## What stays
 

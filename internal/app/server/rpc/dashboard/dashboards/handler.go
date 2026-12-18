@@ -20,20 +20,20 @@ import (
 
 type Server struct {
 	service  *coredashboards.Service
-	executor *coreinsights.Executor
+	insights *coreinsights.Service
 	dashboardsv1connect.UnimplementedDashboardsServiceHandler
 }
 
-func NewServer(service *coredashboards.Service, executor *coreinsights.Executor) *Server {
+func NewServer(service *coredashboards.Service, insights *coreinsights.Service) *Server {
 	if service == nil {
 		panic("dashboards: service is nil")
 	}
-	if executor == nil {
-		panic("dashboards: executor is nil")
+	if insights == nil {
+		panic("dashboards: insights service is nil")
 	}
 	return &Server{
 		service:  service,
-		executor: executor,
+		insights: insights,
 	}
 }
 
@@ -282,7 +282,7 @@ func (s *Server) QueryDashboard(
 		// resolved preset window and every tile's bucket boundaries; not a client knob.
 		Timezone: principal.Project.ReportingTimezone,
 	}
-	rendered, err := coredashboards.RenderDashboard(ctx, s.executor, dashboard, overrides)
+	rendered, err := coredashboards.RenderDashboard(ctx, s.insights, dashboard, overrides)
 	if err != nil {
 		// Only a request-level context cancellation/deadline reaches here; per-tile
 		// failures are carried in each tile's outcome. Already recorded at source.

@@ -63,7 +63,9 @@ type InsightsServiceClient interface {
 	// SESSION_METRIC_EXIT need exactly one, and the other metrics take any number.
 	// The request also carries the time range and granularity, and it is the
 	// right tool for any project-wide or over-time question; per-granularity range
-	// caps apply. Traffic tagged as a bot at ingest is excluded unless
+	// caps apply. Leave max_age out for live numbers: with it, the answer can come
+	// from an earlier run, at computed_at, over the window as it stood then.
+	// Traffic tagged as a bot at ingest is excluded unless
 	// spec.include_bots is true, and that includes crawler_request events, one per
 	// crawler request a site reported. On those, $bot_reason names the crawler,
 	// $crawler_category is answers, search, training, seo or other,
@@ -191,7 +193,9 @@ type InsightsServiceHandler interface {
 	// SESSION_METRIC_EXIT need exactly one, and the other metrics take any number.
 	// The request also carries the time range and granularity, and it is the
 	// right tool for any project-wide or over-time question; per-granularity range
-	// caps apply. Traffic tagged as a bot at ingest is excluded unless
+	// caps apply. Leave max_age out for live numbers: with it, the answer can come
+	// from an earlier run, at computed_at, over the window as it stood then.
+	// Traffic tagged as a bot at ingest is excluded unless
 	// spec.include_bots is true, and that includes crawler_request events, one per
 	// crawler request a site reported. On those, $bot_reason names the crawler,
 	// $crawler_category is answers, search, training, seo or other,
