@@ -7,8 +7,13 @@ import (
 	"log/slog"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
+	"google.golang.org/protobuf/proto"
+
+	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
+	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 )
 
 // streamConn fails every query with err, at the start or mid-stream.
@@ -36,7 +41,28 @@ func (r failedRows) Err() error        { return r.err }
 func (r failedRows) Close() error      { return r.err }
 
 func executorQueries(e *Executor) map[string]func(context.Context) error {
+	now := time.Date(2026, 12, 17, 0, 0, 0, 0, time.UTC)
+	day := TimeWindow{now.AddDate(0, 0, -1), now}
+	signUps := insightsv1.QueryRequest_builder{
+		Spec: insightsv1.InsightQuerySpec_builder{
+			InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(),
+			Events: []*insightsv1.EventQuery{insightsv1.EventQuery_builder{
+				Event: commonv1.EventFilter_builder{Kind: proto.String("sign_up")}.Build(),
+			}.Build()},
+		}.Build(),
+		Granularity: insightsv1.Granularity_GRANULARITY_DAY.Enum(),
+	}.Build()
 	return map[string]func(context.Context) error{
+		"CountWindows": func(ctx context.Context) error {
+			_, err := e.CountWindows(ctx, "p", signUps, nil, []TimeWindow{day}, now)
+			return err
+		},
+		"CountDimensions": func(ctx context.Context) error {
+			_, _, err := e.CountDimensions(ctx, "p", signUps, nil, day, nil, nil, 5, 4, ValueCount{Count: 1, Baseline: 1}, now)
+			return err
+		},
+		"DailyCounts": func(ctx context.Context) error { _, err := e.DailyCounts(ctx, "p", "sign_up", day); return err },
+		"NewestEvent": func(ctx context.Context) error { _, _, err := e.NewestEvent(ctx, "p", now); return err },
 		"QueryTrends": func(ctx context.Context) error { _, err := e.QueryTrends(ctx, "p", TrendsQuery{}); return err },
 		"QueryScalar": func(ctx context.Context) error { _, err := e.QueryScalar(ctx, "p", ScalarQuery{}); return err },
 		"QueryAggregateKeys": func(ctx context.Context) error {

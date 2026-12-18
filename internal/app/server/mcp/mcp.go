@@ -20,6 +20,8 @@ import (
 	activityv1mcp "github.com/pug-sh/pug/internal/gen/proto/shared/activity/v1/activityv1mcp"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/dashboards/v1/shareddashboardsv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/dashboards/v1/shareddashboardsv1mcp"
+	"github.com/pug-sh/pug/internal/gen/proto/shared/findings/v1/findingsv1connect"
+	findingsv1mcp "github.com/pug-sh/pug/internal/gen/proto/shared/findings/v1/findingsv1mcp"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1/insightsv1connect"
 	insightsv1mcp "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1/insightsv1mcp"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/profiles/v1/profilesv1connect"
@@ -59,6 +61,7 @@ Start by discovering what data exists:
 
 Project-wide questions ("how many", "what is trending", "where do users drop off"):
 - query_insights is the main analysis tool: trends, funnel, retention, segmentation, user flow (Sankey), top-K and map (a metric per country) over the project's events. Reach for this for anything aggregate or over-time.
+- When someone asks why a number moved, call explain_change on the chart's query and the span that moved. If observed.usual is true, say first that the count is within its usual range. Report what it observed, and don't name a cause.
 - explore_events browses the raw event stream across all users.
 
 Individual users:
@@ -133,6 +136,8 @@ func registerTools(srv mcpruntime.MCPServer, loopback http.Handler) {
 		shareddashboardsv1connect.NewDashboardsServiceClient(client, loopbackBaseURL), filter, project)
 	insightsv1mcp.ForwardToConnectInsightsServiceClient(srv,
 		insightsv1connect.NewInsightsServiceClient(client, loopbackBaseURL), filter, project)
+	findingsv1mcp.ForwardToConnectFindingsServiceClient(srv,
+		findingsv1connect.NewFindingsServiceClient(client, loopbackBaseURL), filter, project)
 	activityv1mcp.ForwardToConnectActivityServiceClient(srv,
 		activityv1connect.NewActivityServiceClient(client, loopbackBaseURL), filter, project)
 	profilesv1mcp.ForwardToConnectProfilesServiceClient(srv,

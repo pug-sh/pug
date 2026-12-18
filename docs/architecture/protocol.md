@@ -84,7 +84,8 @@ CheckCompatibility versions seven, all at minor 1: `sdk.events.v1`, `sdk.profile
 `shared.profiles.v1` and `shared.projects.v1`. Three more are compiled in but
 not served (`sdk.devices.v1`, `shared.campaigns.v1`, `shared.delivery.v1`):
 `protocol.json` lists them as `unserved`, and each gets a version, starting at
-1, in the release that serves it.
+1, in the release that serves it. `shared.findings.v1` has joined since, at
+minor 1.
 
 A package's major is the version in its name, `v1` in `sdk.events.v1`. A new
 major is a new package, with minors of its own.
@@ -121,10 +122,12 @@ So, with today's imports:
   which imports it, and nothing else;
 - a new filter in `common/v1/filters.proto` raises `shared.activity.v1`,
   `shared.insights.v1` and `shared.profiles.v1`, which import it, and
-  `shared.dashboards.v1`, which imports insights, but not `sdk.events.v1`;
-- `shared.dashboards.v1` imports `shared/insights/v1/insights.proto`, because a
-  dashboard's tiles hold insight queries, so every raise of `shared.insights.v1`
-  raises `shared.dashboards.v1` too. That is by design;
+  `shared.dashboards.v1` and `shared.findings.v1`, which import insights, but
+  not `sdk.events.v1`;
+- `shared.dashboards.v1` and `shared.findings.v1` import
+  `shared/insights/v1/insights.proto`, because a dashboard's tiles and a finding
+  hold insight queries, so every raise of `shared.insights.v1` raises both too.
+  That is by design;
 - a typed event added to `common/events/v1` raises nothing, since no versioned
   package imports it;
 - tightening or loosening a validation rule raises the minor (section 5 says

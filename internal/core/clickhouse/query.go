@@ -395,6 +395,21 @@ func (q *Query) WithMaxMemoryUsage(bytes uint64) *Query {
 	return q
 }
 
+// WithMaxRowsToRead fails a query that would read more than rows rows, over all its tables
+// together, with ClickHouse's code 158 (TOO_MANY_ROWS). It sets read_overflow_mode too, since
+// under a profile's "break" the query would return what it had read by then, and no error.
+// Apply only to the outermost query, same SETTINGS placement rule as WithQueryCache.
+//
+// Panics if rows is not positive: 0 is ClickHouse's word for no limit.
+func (q *Query) WithMaxRowsToRead(rows int) *Query {
+	if rows <= 0 {
+		panic(fmt.Sprintf("clickhouse: Query.WithMaxRowsToRead: rows must be positive, got %d", rows))
+	}
+	q.settings = upsertSetting(q.settings, intSetting("max_rows_to_read", rows))
+	q.settings = upsertSetting(q.settings, settingKV{key: "read_overflow_mode", value: "'throw'"})
+	return q
+}
+
 // With adds a named CTE. The sub-query's args are emitted before the main query's args.
 // Panics if sub is nil; pass a non-nil *Query or guard with a nil check before calling.
 //

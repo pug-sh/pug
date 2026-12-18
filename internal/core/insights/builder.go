@@ -570,12 +570,7 @@ func buildSegmentation(req *insightsv1.QueryRequest, projectID string) (*chq.Que
 		return nil, fmt.Errorf("segmentation: %w", err)
 	}
 
-	topLevelFilterCond, err := buildTopLevelFilterCondition(req.GetSpec().GetFilterGroups(), req.GetSpec().GetFilterGroupsOperator(), projectID, "")
-	if err != nil {
-		return nil, fmt.Errorf("segmentation: %w", err)
-	}
-
-	eventCond, err := buildEventCondition(req.GetSpec().GetEvents(), projectID)
+	conds, err := eventConditions(req, projectID)
 	if err != nil {
 		return nil, fmt.Errorf("segmentation: %w", err)
 	}
@@ -587,11 +582,28 @@ func buildSegmentation(req *insightsv1.QueryRequest, projectID string) (*chq.Que
 			chq.Eq("project_id", projectID),
 			chq.Gte("occur_time", req.GetTimeRange().GetFrom().AsTime()),
 			chq.Lt("occur_time", req.GetTimeRange().GetTo().AsTime()),
-			cookielessExclusionCond(excludeCookielessForAgg(req.GetSpec(), aggregationType(req)), ""),
-			botExclusionCond(excludeBots(req.GetSpec()), ""),
-			topLevelFilterCond,
-			eventCond,
-		), nil
+		).
+		Where(conds...), nil
+}
+
+// eventConditions are what a raw read keeps of a project's events in a window: the request's
+// events and filters, and its cookieless and bot settings.
+func eventConditions(req *insightsv1.QueryRequest, projectID string) ([]chq.Condition, error) {
+	spec := req.GetSpec()
+	filters, err := buildTopLevelFilterCondition(spec.GetFilterGroups(), spec.GetFilterGroupsOperator(), projectID, "")
+	if err != nil {
+		return nil, err
+	}
+	events, err := buildEventCondition(spec.GetEvents(), projectID)
+	if err != nil {
+		return nil, err
+	}
+	return []chq.Condition{
+		cookielessExclusionCond(excludeCookielessForAgg(spec, aggregationType(req)), ""),
+		botExclusionCond(excludeBots(spec), ""),
+		filters,
+		events,
+	}, nil
 }
 
 // buildSessionTrends builds the raw-events session trends query: the per-session

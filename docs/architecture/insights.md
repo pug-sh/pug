@@ -192,6 +192,10 @@ No-breakdown trends and segmentation read the synthetic `$__total__` dimension r
 
 **Accuracy caveat.** The bucket boundaries and aggregation expressions match raw exactly, but the *counts* can diverge: the rollup cannot dedup duplicate event deliveries (its key omits `event_id`, whereas the raw `events` `ReplacingMergeTree` collapses retries on merge), so rollup-served TOTAL and PER_USER_AVG over-count vs. the raw builders by the pipeline's redelivery rate (monotonic, never self-correcting). UNIQUE_USERS is immune. Accepted as a bounded inaccuracy for dashboard visualization; see [clickhouse.md](clickhouse.md).
 
+## Findings
+
+`shared.findings.v1` explains why one event's count moved. `windows.go` counts the event in several windows, each through the routing above, and by every materialized dimension at once. The weeks it compares, what it calls unusual and how many rows it may read are in [findings.md](findings.md).
+
 ## Cookieless Exclusion (`include_cookieless`)
 
 `InsightQuerySpec.include_cookieless` (default false) governs ids prefixed `cookieless-`, the server-derived daily-rotating identities of consent-rejecting visitors ([ingestion.md](ingestion.md)). Because one returning human becomes a new id every day, those ids are **excluded by default** from user-counting metrics (UNIQUE_USERS and PER_USER_AVG, numerator and denominator alike, wherever they appear: trends, segmentation, top K) and from person-based insights (funnel, retention, user flow, and USER-dimension top K; rotating ids zero cross-day retention and break sequences). TOTAL, numeric aggregations, and **every session metric** always count all traffic; a consent-rejector's pageview is still a pageview, and session builders never read `distinct_id`, so the flag is inert for session queries by construction.

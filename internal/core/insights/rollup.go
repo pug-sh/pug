@@ -219,10 +219,6 @@ func (s rollupSource) rows(req *insightsv1.QueryRequest, projectID, dimName, nam
 	if !ok {
 		return "", chq.Condition{}, nil, fmt.Errorf("rollup edges: %s is not a rollup dimension", dimName)
 	}
-	spans := make([]chq.Condition, len(s.edges))
-	for i, e := range s.edges {
-		spans[i] = chq.And(chq.Gte("occur_time", e.from), chq.Lt("occur_time", e.to))
-	}
 	body := chq.NewQuery().
 		Select(rollup30m.Columns).
 		From(s.table).
@@ -230,9 +226,18 @@ func (s rollupSource) rows(req *insightsv1.QueryRequest, projectID, dimName, nam
 	edges := chq.NewQuery().
 		Select(cols).
 		From("events").
-		Where(chq.Eq("project_id", projectID), chq.Or(spans...)).
+		Where(chq.Eq("project_id", projectID), edgeSpans(s.edges)).
 		GroupBy(rollup30m.Keys)
 	return name, chq.Condition{}, chq.UnionAll(body, edges), nil
+}
+
+// edgeSpans keeps the events of a window's partial buckets, edges.
+func edgeSpans(edges []timeSpan) chq.Condition {
+	spans := make([]chq.Condition, len(edges))
+	for i, e := range edges {
+		spans[i] = chq.And(chq.Gte("occur_time", e.from), chq.Lt("occur_time", e.to))
+	}
+	return chq.Or(spans...)
 }
 
 // dailyRollup reads dashboard_event_rollup_daily, whose day is the server's local

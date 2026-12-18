@@ -1,6 +1,7 @@
 package clickhouse_test
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -584,6 +585,28 @@ func TestSettingsHelpers(t *testing.T) {
 		if sql != want {
 			t.Errorf("sql:\ngot  %q\nwant %q", sql, want)
 		}
+	})
+
+	t.Run("WithMaxRowsToRead fails past the limit, whatever the profile says", func(t *testing.T) {
+		sql, _ := build(t,
+			chq.NewQuery().
+				Select("1").
+				From("events").
+				WithMaxRowsToRead(1000),
+		)
+		want := "SELECT 1\nFROM events\nSETTINGS max_rows_to_read = 1000, read_overflow_mode = 'throw'"
+		if sql != want {
+			t.Errorf("sql:\ngot  %q\nwant %q", sql, want)
+		}
+	})
+
+	t.Run("WithMaxRowsToRead panics on zero, which is no limit", func(t *testing.T) {
+		defer func() {
+			if msg := fmt.Sprint(recover()); !strings.Contains(msg, "rows must be positive") {
+				t.Errorf("recovered %q, want a refusal of 0", msg)
+			}
+		}()
+		chq.NewQuery().WithMaxRowsToRead(0)
 	})
 
 	t.Run("WithSpillThreshold spills group by and sort at the threshold", func(t *testing.T) {
