@@ -69,6 +69,12 @@ func TestBaselineWeeks(t *testing.T) {
 		"an hour and a half that ends in the skipped hour": {day(ny, 3, 15, 1, 0), day(ny, 3, 15, 2, 30), 1, ny, [][2]time.Time{
 			{day(time.UTC, 3, 8, 6, 0), day(time.UTC, 3, 8, 7, 30)},
 		}},
+		// The week before starts at the skipped 2:00, which reads as 6:00 UTC, and the one before
+		// that would keep its length to 7:00: it ends where the newer one starts instead.
+		"a week that starts as the clocks skip": {day(ny, 3, 15, 2, 0), day(ny, 3, 22, 2, 0), 2, ny, [][2]time.Time{
+			{day(time.UTC, 3, 8, 6, 0), day(time.UTC, 3, 15, 6, 0)},
+			{day(time.UTC, 3, 1, 7, 0), day(time.UTC, 3, 8, 6, 0)},
+		}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			got := baselineWeeks(insights.TimeWindow{From: tc.from.UTC(), To: tc.to.UTC()}, tc.count, tc.loc)

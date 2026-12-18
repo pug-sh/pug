@@ -18,7 +18,8 @@ type week struct {
 }
 
 // baselineWeeks returns count windows like sel, nearest first, each the same local time in loc a
-// whole number of weeks earlier: the fewest that keep them from overlapping.
+// whole number of weeks earlier: the fewest that keep them from overlapping. A week the clocks
+// changed in can come out an hour short, as it ends where the newer one starts.
 func baselineWeeks(sel insights.TimeWindow, count int, loc *time.Location) []week {
 	from, to := sel.From.In(loc), sel.To.In(loc)
 	step := 7
@@ -31,6 +32,15 @@ func baselineWeeks(sel insights.TimeWindow, count int, loc *time.Location) []wee
 		if w.To.Hour() != to.Hour() || w.To.Minute() != to.Minute() || !w.From.Before(w.To) {
 			// The clocks skipped an end of the window that week, so keep its length instead.
 			w.To = w.From.Add(to.Sub(from))
+		}
+		// The newer window's start can read an hour earlier than this end, when the clocks skipped
+		// it: an event counted in both would count twice in a sum of the windows.
+		newer := sel
+		if i > 0 {
+			newer = weeks[i-1].window
+		}
+		if w.To.After(newer.From) {
+			w.To = newer.From
 		}
 		weeks[i].window = w
 	}
