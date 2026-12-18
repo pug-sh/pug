@@ -126,7 +126,9 @@ the worker. The row is the job.
 ### The pass
 
 `pug cron erasure` runs every 5 minutes, under its own advisory lock
-(`cron.JobErasure`) and a 3-minute timeout, like `pug cron purge`. Each pass:
+(`cron.JobErasure`) and a 3-minute timeout, like `pug cron purge`. It needs the
+server's Postgres, ClickHouse and Redis, and fails at start without one of them.
+Each pass:
 
 1. **Checks what is queued.** It reads `system.mutations` once. When a batch is
    due a row check (see "What the row check costs"), or a request's delete
@@ -289,7 +291,8 @@ A request is done on a table when either:
 
 A request with nothing to delete on a table, such as one without a profile id on
 `profile_aliases`, is done on it. It is `completed` when it is done on all four
-tables.
+tables, and the pass has then deleted its project's stored dashboard answers that
+can hold personal data.
 
 `distinct_id_activity_states` has no `insert_time`, so there condition 2 needs
 none of the request's rows at all. A person still sending events gets a new row
@@ -389,7 +392,7 @@ machine and are only indicative; the rows and bytes don't depend on load.
 | A request resolves no identifiers | Fails it, as the worker did, with the error `erasure request resolved no identifiers`. A `processing` request in no batch with none, which neither the freeze nor the old worker leaves, is failed by the batch that would take it, with the same error. |
 | A request has an identifier too long for a statement | Fails it at the freeze, before its Postgres rows are deleted. A request the old worker froze is failed by the batch that would start with it. A batch that can't hold a request after its first statement, whose marker is shorter, ends before it, so the next batch starts with it. |
 | A request is still `processing` a day after its batch was queued | Records an error naming the batch and the tables it waits on, every pass. |
-| A Postgres or ClickHouse step fails | Records it and leaves the request where it was. The pass exits non-zero, and the next one retries. |
+| A Postgres, ClickHouse or Redis step fails | Records it and leaves the request where it was. The pass exits non-zero, and the next one retries. |
 
 The pass never fails a request because its deletes are slow, failing or killed,
 so the ledger can't say `FAILED` for a person whose deletes land later. An
@@ -549,7 +552,9 @@ carries the rest:
 A companion change to the deploy config, in one sync:
 
 1. Adds the `cron-erasure` CronJob: every 5 minutes, `concurrencyPolicy:
-   Forbid`, with the server's Postgres and ClickHouse settings.
+   Forbid`, with the server's Postgres and ClickHouse settings. Since
+   stored dashboard answers it needs `REDIS_URL`
+   too.
 2. Removes the `worker-compliance` Deployment.
 3. Adds an alert on the CronJob's last successful run, if the cluster's
    metrics carry it. It catches a pass that stopped running, which the

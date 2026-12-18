@@ -4,10 +4,15 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"connectrpc.com/authn"
 	"connectrpc.com/connect"
+	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
+	"github.com/redis/go-redis/v9"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/durationpb"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/pug-sh/pug/internal/app/server/rpc"
 	"github.com/pug-sh/pug/internal/apperr"
@@ -16,6 +21,11 @@ import (
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
 )
+
+// noClickHouse is a service that can refuse a query but not run one.
+func noClickHouse() *coreinsights.Service {
+	return coreinsights.NewService(&coreinsights.Executor{}, redis.NewClient(&redis.Options{}))
+}
 
 func TestQuery_Unauthenticated(t *testing.T) {
 	s := &server{}
@@ -73,7 +83,7 @@ func TestQuery_InjectsProjectTimezone_IgnoresClient(t *testing.T) {
 	ctx := authn.SetInfo(context.Background(), &rpc.Principal{
 		Project: &dbread.Project{ID: "test-project", ReportingTimezone: "Asia/Kolkata"},
 	})
-	s := &server{executor: &coreinsights.Executor{}}
+	s := &server{service: noClickHouse()}
 	insightType := insightsv1.InsightType_INSIGHT_TYPE_TRENDS
 	req := connect.NewRequest(insightsv1.QueryRequest_builder{
 		Spec:     insightsv1.InsightQuerySpec_builder{InsightType: &insightType}.Build(),
@@ -82,6 +92,41 @@ func TestQuery_InjectsProjectTimezone_IgnoresClient(t *testing.T) {
 	_, _ = s.Query(ctx, req) // fails downstream (no ClickHouse); we only check the override
 	if got := req.Msg.GetTimezone(); got != "Asia/Kolkata" {
 		t.Errorf("timezone = %q, want project's Asia/Kolkata (client value must be ignored)", got)
+	}
+}
+
+// emptyClickHouse answers every query with no rows.
+type emptyClickHouse struct{ driver.Conn }
+
+func (emptyClickHouse) Query(context.Context, string, ...any) (driver.Rows, error) {
+	return noRows{}, nil
+}
+
+type noRows struct{ driver.Rows }
+
+func (noRows) Next() bool   { return false }
+func (noRows) Err() error   { return nil }
+func (noRows) Close() error { return nil }
+
+func TestQuery_PassesMaxAgeOn(t *testing.T) {
+	ctx := authn.SetInfo(t.Context(), &rpc.Principal{Project: &dbread.Project{ID: "test-project"}})
+	s := &server{service: coreinsights.NewService(coreinsights.NewExecutor(emptyClickHouse{}), redis.NewClient(&redis.Options{}))}
+	now := time.Now()
+	resp, err := s.Query(ctx, connect.NewRequest(insightsv1.QueryRequest_builder{
+		Spec: insightsv1.InsightQuerySpec_builder{
+			InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(),
+			Events:      []*insightsv1.EventQuery{insightsv1.EventQuery_builder{Event: commonv1.EventFilter_builder{Kind: proto.String("view")}.Build()}.Build()},
+		}.Build(),
+		// Too short to store, so the query runs without Redis.
+		TimeRange:   commonv1.TimeRange_builder{From: timestamppb.New(now.Add(-time.Hour)), To: timestamppb.New(now)}.Build(),
+		Granularity: insightsv1.Granularity_GRANULARITY_HOUR.Enum(),
+		MaxAge:      durationpb.New(time.Hour),
+	}.Build()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !resp.Msg.HasComputedAt() {
+		t.Error("no computed_at: max_age never reached the query")
 	}
 }
 
@@ -115,7 +160,7 @@ func TestQuery_UnsupportedInsightType(t *testing.T) {
 	ctx := authn.SetInfo(context.Background(), &rpc.Principal{
 		Project: &dbread.Project{ID: "test-project"},
 	})
-	s := &server{executor: &coreinsights.Executor{}}
+	s := &server{service: noClickHouse()}
 	driftedType := insightsv1.InsightType(999)
 	_, err := s.Query(ctx, connect.NewRequest(insightsv1.QueryRequest_builder{
 		Spec: insightsv1.InsightQuerySpec_builder{
@@ -138,7 +183,7 @@ func TestQuery_InvalidBuildError(t *testing.T) {
 	ctx := authn.SetInfo(context.Background(), &rpc.Principal{
 		Project: &dbread.Project{ID: "test-project"},
 	})
-	s := &server{executor: &coreinsights.Executor{}}
+	s := &server{service: noClickHouse()}
 	insightType := insightsv1.InsightType_INSIGHT_TYPE_TRENDS
 	_, err := s.Query(ctx, connect.NewRequest(insightsv1.QueryRequest_builder{
 		Spec: insightsv1.InsightQuerySpec_builder{

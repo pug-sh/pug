@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
+	"github.com/redis/go-redis/v9"
 
 	coreinsights "github.com/pug-sh/pug/internal/core/insights"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
@@ -28,6 +29,12 @@ type errQueryConn struct {
 
 func (c errQueryConn) Query(_ context.Context, _ string, _ ...any) (driver.Rows, error) {
 	return nil, c.queryErr
+}
+
+// insightsOver is an insights service whose queries go to conn. Its Redis isn't there: a
+// render without MaxAge never calls it.
+func insightsOver(conn driver.Conn) *coreinsights.Service {
+	return coreinsights.NewService(coreinsights.NewExecutor(conn), redis.NewClient(&redis.Options{}))
 }
 
 // scalarConn is a driver.Conn whose Query returns a single-row result carrying a
@@ -322,8 +329,8 @@ func TestRenderDashboard_PreservesOrderAndIncludesMarkdown(t *testing.T) {
 		},
 	}
 
-	// nil executor is safe: insight tiles have empty InsightQuery, so each fails
-	// before reaching ExecuteQuery.
+	// A nil service is safe: insight tiles have empty InsightQuery, so each fails
+	// before its query would run.
 	rendered, err := RenderDashboard(context.Background(), nil, dashboard, DashboardQueryOverrides{})
 	if err != nil {
 		t.Fatalf("RenderDashboard returned error: %v", err)
@@ -374,8 +381,8 @@ func TestRenderDashboard_PerTileRangeCapErrorIsolation(t *testing.T) {
 		},
 	}
 
-	// nil executor is safe: the insight tile fails at protovalidate (range cap)
-	// before ExecuteQuery is reached.
+	// A nil service is safe: the insight tile fails at protovalidate (range cap)
+	// before its query would run.
 	rendered, err := RenderDashboard(context.Background(), nil, dashboard, DashboardQueryOverrides{})
 	if err != nil {
 		t.Fatalf("RenderDashboard returned error: %v", err)
@@ -420,9 +427,9 @@ func TestRenderDashboard_PropagatesContextCancellation(t *testing.T) {
 			{ID: "insight", Kind: int16(TileKindInsight), InsightQuery: queryJSON},
 		},
 	}
-	executor := coreinsights.NewExecutor(errQueryConn{queryErr: context.Canceled})
+	insights := insightsOver(errQueryConn{queryErr: context.Canceled})
 
-	_, err = RenderDashboard(context.Background(), executor, dashboard, DashboardQueryOverrides{})
+	_, err = RenderDashboard(context.Background(), insights, dashboard, DashboardQueryOverrides{})
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("RenderDashboard error = %v, want context.Canceled propagated (not masked as a per-tile failure)", err)
 	}
@@ -445,9 +452,9 @@ func TestRenderDashboard_PropagatesDeadlineExceeded(t *testing.T) {
 		Dashboard: dbread.Dashboard{ProjectID: "proj", DefaultTimeRange: "TIME_RANGE_PRESET_LAST_7_DAYS", DefaultGranularity: "GRANULARITY_DAY"},
 		Tiles:     []dbread.DashboardTile{{ID: "insight", Kind: int16(TileKindInsight), InsightQuery: queryJSON}},
 	}
-	executor := coreinsights.NewExecutor(errQueryConn{queryErr: context.DeadlineExceeded})
+	insights := insightsOver(errQueryConn{queryErr: context.DeadlineExceeded})
 
-	_, err = RenderDashboard(context.Background(), executor, dashboard, DashboardQueryOverrides{})
+	_, err = RenderDashboard(context.Background(), insights, dashboard, DashboardQueryOverrides{})
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("RenderDashboard error = %v, want context.DeadlineExceeded propagated", err)
 	}
@@ -490,9 +497,9 @@ func TestRenderDashboard_MixedOutcomes(t *testing.T) {
 			{ID: "ok", Kind: int16(TileKindInsight), InsightQuery: okJSON},
 		},
 	}
-	executor := coreinsights.NewExecutor(scalarConn{value: 7})
+	insights := insightsOver(scalarConn{value: 7})
 
-	rendered, err := RenderDashboard(context.Background(), executor, dashboard, DashboardQueryOverrides{})
+	rendered, err := RenderDashboard(context.Background(), insights, dashboard, DashboardQueryOverrides{})
 	if err != nil {
 		t.Fatalf("RenderDashboard returned error: %v", err)
 	}
@@ -523,7 +530,7 @@ func TestRenderDashboard_AllMarkdownNoExecutorNeeded(t *testing.T) {
 			{ID: "b", Kind: int16(TileKindMarkdown)},
 		},
 	}
-	// nil executor is safe: no insight tile reaches ExecuteQuery.
+	// A nil service is safe: no insight tile runs a query.
 	rendered, err := RenderDashboard(context.Background(), nil, dashboard, DashboardQueryOverrides{})
 	if err != nil {
 		t.Fatalf("RenderDashboard returned error: %v", err)
@@ -572,9 +579,9 @@ func TestRenderDashboard_PartialSuccessIsolatesFailure(t *testing.T) {
 			{ID: "ok", Kind: int16(TileKindInsight), InsightQuery: queryJSON},
 		},
 	}
-	executor := coreinsights.NewExecutor(scalarConn{value: 42})
+	insights := insightsOver(scalarConn{value: 42})
 
-	rendered, err := RenderDashboard(context.Background(), executor, dashboard, DashboardQueryOverrides{})
+	rendered, err := RenderDashboard(context.Background(), insights, dashboard, DashboardQueryOverrides{})
 	if err != nil {
 		t.Fatalf("RenderDashboard returned error: %v", err)
 	}
@@ -606,12 +613,12 @@ func TestRenderDashboard_UserFlowTile(t *testing.T) {
 			{ID: "uf", Kind: int16(TileKindInsight), InsightQuery: queryJSON},
 		},
 	}
-	executor := coreinsights.NewExecutor(userFlowConn{rows: [][4]any{
+	insights := insightsOver(userFlowConn{rows: [][4]any{
 		{int32(0), "login", "dashboard", int64(2)},
 		{int32(0), "login", "logout", int64(1)},
 	}})
 
-	rendered, err := RenderDashboard(context.Background(), executor, dashboard, DashboardQueryOverrides{})
+	rendered, err := RenderDashboard(context.Background(), insights, dashboard, DashboardQueryOverrides{})
 	if err != nil {
 		t.Fatalf("RenderDashboard returned error: %v", err)
 	}
@@ -681,13 +688,13 @@ func TestRenderDashboard_MapTile(t *testing.T) {
 			{ID: "map", Kind: int16(TileKindInsight), InsightQuery: queryJSON},
 		},
 	}
-	executor := coreinsights.NewExecutor(topKConn{rows: [][3]any{
+	insights := insightsOver(topKConn{rows: [][3]any{
 		{"US", uint8(0), float64(4)},
 		{"", uint8(0), float64(3)},
 		{"GB", uint8(0), float64(2)},
 	}})
 
-	rendered, err := RenderDashboard(context.Background(), executor, dashboard, DashboardQueryOverrides{})
+	rendered, err := RenderDashboard(context.Background(), insights, dashboard, DashboardQueryOverrides{})
 	if err != nil {
 		t.Fatalf("RenderDashboard returned error: %v", err)
 	}
