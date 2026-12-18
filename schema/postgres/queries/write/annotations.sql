@@ -39,3 +39,10 @@ values (@id, @project_id, @start_time, @end_time, @new_since_time, @text, 'ORIGI
 update annotations
 set start_time = @start_time, end_time = @end_time, text = @text, burst = @burst, version = version + 1
 where project_id = @project_id and id = @id and origin = 'ORIGIN_BURST';
+
+-- name: LockBurstSetup :exec
+-- Serializes the burst notes of one setup in one project, for the rest of the
+-- transaction. It takes the two-int form, whose keys never meet the bigint
+-- keys the cron jobs lock, and the class 1886742321 ("pug1") is used for
+-- nothing else.
+select pg_advisory_xact_lock(1886742321, hashtext(@project_id::text || ':' || @setup_key::text));

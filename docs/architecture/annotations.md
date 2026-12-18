@@ -49,7 +49,9 @@ exactly the case where the owner has nothing to remember.
 - A wrong burst note costs nothing but a dismissal. Detection never changes or hides events.
 - Detection adds no work to ingestion.
 - No note text or burst detail reaches a public dashboard link.
-- Burst notes hold no personal data: counts and the shared setup, never visitor ids.
+- Burst notes hold no personal data: counts and the shared setup, never visitor ids. A client can
+  send any string as a setup field, so a note stores a field only when it has the shape of device
+  metadata (see the note's text below).
 
 ## Approaches considered
 
@@ -272,6 +274,12 @@ The pass is `pug cron bursts`, also built as `cmd/cron/bursts` for its own CronJ
 
 Nothing else schedules it.
 
+The job's lock is held on a connection of its own, so a pass that loses that connection can run on
+beside the next pass. A new note is written in a transaction that first takes an advisory lock on
+the project and `setup_key`, in the two-int form, whose keys never meet the jobs' bigint ones, and
+looks for a live note again (step 4). When another pass wrote one since, the pass extends it
+instead, so two passes never write two notes for one burst.
+
 `PUG_BURST_NOTES_ENABLED` decides whether it writes, and is off by default. Off, the pass logs
 each burst it would note, so the first deploy shows what it would flag before anyone sees a note.
 This is the pattern of `PUG_RETENTION_ENABLED`.
@@ -280,8 +288,11 @@ Each pass takes six steps:
 
 1. **Window.** Read web page views (`kind = 'page_view'`, `platform = 'web'`, `NOT bot`) with
    `occur_time` in the last 30 minutes, across all projects. With a 5-minute cadence, six passes
-   see each event. A burst that straddles a pass boundary is still seen whole, and an event that
-   arrives up to 30 minutes late still counts. Anything later is missed.
+   see each event. A burst that straddles a pass boundary is still seen whole. A late event counts
+   only if a pass reads it while its `occur_time` is still in that pass's window. The last pass
+   whose window holds it runs 25 to 30 minutes after it, so an event up to 25 minutes late always
+   counts, one 25 to 30 minutes late counts when it lands before that pass, and anything later is
+   missed.
 2. **Candidates.** Group by project and setup: `hostname`, `browser`, `browser_version`, `os`,
    `os_version`, `screen_size`, and the browser's time zone (`auto_properties['$timezone']`).
    Keep the groups with at least 50 distinct visitors (`MinVisitors`).
@@ -353,8 +364,12 @@ Each pass takes six steps:
    that finds nobody, as when the burst's visitors were erased after the pass read them, leaves
    the note as it was.
 
-   When the rule fails, nothing is written. A burst ends with the first window that no longer
-   clears the rule, and steady traffic on the same setup never extends its note. A note spans at
+   When the rule fails, nothing is written and the note keeps its span. It stays live while its
+   `end_time` is no earlier than 30 minutes before a pass's window starts (step 4), so a dip that
+   fails the rule, or a second wave from the same setup in that time, is the same burst: the next
+   window that clears the rule extends the note, and a dismissal carries over. The burst has ended
+   once a window starts more than 30 minutes after the note's end. Steady traffic on the same setup
+   never clears the rule, so it never extends a note. A note spans at
    most 24 hours, and a longer burst starts a new one, which bounds every recount. Step 4 reads
    `new_since_time` for this, not `start_time`: an event that arrives late can move a note's
    start back as far as its `new_since_time`, which never moves.
@@ -362,8 +377,20 @@ Each pass takes six steps:
 The note's text is built from its details, for example: "Likely automated: 180 new visitors in 3
 minutes from one setup (Windows, Firefox 140, 1366x768), none with a referrer, about 2 pages
 each, on example.com". The details also carry the baselines, so the app can add "usually at most
-2 from this setup in a half hour". The setup fields a note stores leave out any NUL: a client can
-send its own `$browser` or `$os`, and Postgres stores no NUL in text or jsonb.
+2 from this setup in a half hour". A client can send its own `$browser`, `$os` or any other setup
+field, and no erasure reaches a note, so a note stores a field only when, with any NUL dropped
+(Postgres stores none in text or jsonb), it has the shape of device metadata:
+- a browser or OS name: a letter or digit, then letters, digits, spaces, dots and dashes, 40 at
+  most, such as "Chrome Mobile WebView" or "Mac OS X";
+- a version: letters, digits, dots, underscores and dashes, 32 at most, such as "17.4.1";
+- a screen size: digits, an x and digits, such as "1920x1080";
+- a time zone: a name the server's tz database knows, such as "America/Argentina/Buenos_Aires";
+- a hostname: a DNS name, with an optional trailing dot and port.
+
+A field that doesn't fit is left out of the note's details and its text. The check stops arbitrary
+text, not every name: a browser sent as "John Smith" has a name's shape, and is stored. The setup's
+key and the reads use the fields as reported, so the check decides only what a note stores and
+shows, never how visitors group.
 
 Cost:
 - **Step 1** reads half an hour of web page views across all projects, about one 48th of a day's.
@@ -428,7 +455,8 @@ leaves them alone, and event retention doesn't apply to them.
 
 The pass logs:
 - one line per pass: candidates, noted, extended, skipped;
-- one line per burst, with its project id and counts.
+- one line per burst, with its project id, its setup's `setup_key` and its counts. The setup's
+  fields are strings a client sent, and no erasure reaches a log, so they stay out of it.
 
 It records errors where they're detected (`telemetry.RecordError`), by the conventions in
 `telemetry.md`.
@@ -458,6 +486,8 @@ Integration tests on the shared containers:
   - role gating through the interceptor: viewers read, members write.
 - **The pass, over seeded events:**
   - a burst of fresh visitors on one setup is noted once across overlapping passes;
+  - two passes racing to note one burst write one note, and the second extends it;
+  - passes racing to write one setup's note write one between them;
   - a spike spread over many setups isn't noted, even when its most common setup crosses
     `MinVisitors`;
   - a popular setup with a busy week isn't noted;
@@ -473,6 +503,8 @@ Integration tests on the shared containers:
   - a note whose `new_since_time` is over 24 hours old isn't extended, though it started since,
     so a late view never stretches a note past 24 hours;
   - a NUL a client sent in a setup field is left out of the note;
+  - a setup field without the shape of device metadata is left out of the note, which is still
+    written;
   - with the switch off, nothing is written.
 
 ## Coordination

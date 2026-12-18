@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strings"
 	"time"
 
 	"google.golang.org/protobuf/proto"
@@ -36,8 +35,9 @@ const defaultScanMaxMemory uint64 = 4 << 30
 const (
 	// window is how far back a pass looks for new visitors.
 	window = 30 * time.Minute
-	// liveGap is how long after its last new visitor a burst note can still
-	// be extended.
+	// liveGap is how long before a pass's window starts a burst note's last
+	// new visitor can fall, and the note still be extended. A visitor late in
+	// the window can so join a note after a gap of up to window plus liveGap.
 	liveGap = 30 * time.Minute
 	// maxSpan is the longest a burst note grows: a note whose window began
 	// longer ago isn't extended, and a burst still going after that starts a
@@ -53,6 +53,10 @@ type Service struct {
 	read  reader
 	notes *coreannotations.Service
 	cfg   Config
+	// hook, when set, runs before a step of the pass on a project: "qualify"
+	// before a candidate is qualified, "note" before a new note is written.
+	// Tests use it to cut a pass short or race two passes.
+	hook func(step, projectID string)
 }
 
 func NewService(ch *chdb.Conn, notes *coreannotations.Service, cfg Config) *Service {
@@ -71,9 +75,12 @@ type PassResult struct{ Candidates, Noted, Extended, Skipped int }
 // burst note, if it has one.
 type found struct {
 	candidate
-	key  string
-	nv   newVisitors
-	live *coreannotations.BurstNote
+	key string
+	nv  newVisitors
+	// window is how recent a note must be to be live, and live is the note
+	// the pass found by it, if any.
+	window coreannotations.Live
+	live   *coreannotations.BurstNote
 }
 
 // Pass looks for bursts of new visitors from one setup over the half hour
@@ -101,12 +108,44 @@ func (s *Service) Pass(ctx context.Context, now time.Time) (PassResult, error) {
 		return res, failed(ctx, "read project visitors", err)
 	}
 
+	// A project is qualified and judged before the next one is read, so a
+	// project with many candidates can't use up the pass's deadline before any
+	// project is judged: the projects done by then keep their notes.
+	byProject := make(map[string][]candidate, len(projectIDs))
+	for _, c := range cands {
+		byProject[c.projectID] = append(byProject[c.projectID], c)
+	}
 	var errs []error
-	byProject := make(map[string][]found, len(projectIDs))
+	for _, projectID := range projectIDs {
+		fs, qerrs, cut := s.qualify(ctx, byProject[projectID], from, now)
+		errs = append(errs, qerrs...)
+		if cut != nil {
+			return res, errors.Join(append(errs, cut)...)
+		}
+		if err := ctx.Err(); err != nil {
+			return res, errors.Join(append(errs, failed(ctx, "cut short", err))...)
+		}
+		if err := s.judgeProject(ctx, &res, projectID, fs, visitors[projectID], from, now); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	slog.InfoContext(ctx, "burst pass", slog.Bool("enabled", s.cfg.Enabled), slog.Int("candidates", res.Candidates),
+		slog.Int("noted", res.Noted), slog.Int("extended", res.Extended), slog.Int("skipped", res.Skipped))
+	return res, errors.Join(errs...)
+}
+
+// qualify keeps the candidates that still have MinVisitors new visitors, each
+// with its live burst note, if it has one. A failure on one candidate is
+// logged and returned, and the others go on; cut is set when the pass's
+// deadline passed, since every read after it would fail too.
+func (s *Service) qualify(ctx context.Context, cands []candidate, from, now time.Time) (fs []found, errs []error, cut error) {
 	for _, c := range cands {
 		// Else a pass past its deadline reports every candidate left as a failed read.
 		if err := ctx.Err(); err != nil {
-			return res, errors.Join(append(errs, failed(ctx, "cut short", err))...)
+			return fs, errs, failed(ctx, "cut short", err)
+		}
+		if s.hook != nil {
+			s.hook("qualify", c.projectID)
 		}
 		nv, err := s.read.newVisitors(ctx, c.projectID, c.setup, from, now)
 		if err != nil {
@@ -117,24 +156,15 @@ func (s *Service) Pass(ctx context.Context, now time.Time) (PassResult, error) {
 			continue
 		}
 		key := c.setup.Key()
-		live, err := s.notes.LiveBurstNote(ctx, c.projectID, key, from.Add(-liveGap), now.Add(-maxSpan))
+		window := coreannotations.Live{EndedAfter: from.Add(-liveGap), NewSinceAfter: now.Add(-maxSpan)}
+		live, err := s.notes.LiveBurstNote(ctx, c.projectID, key, window.EndedAfter, window.NewSinceAfter)
 		if err != nil {
 			errs = append(errs, failed(ctx, "find the live burst note of project "+c.projectID, err))
 			continue
 		}
-		byProject[c.projectID] = append(byProject[c.projectID], found{candidate: c, key: key, nv: nv, live: live})
+		fs = append(fs, found{candidate: c, key: key, nv: nv, window: window, live: live})
 	}
-	for _, projectID := range projectIDs {
-		if err := ctx.Err(); err != nil {
-			return res, errors.Join(append(errs, failed(ctx, "cut short", err))...)
-		}
-		if err := s.judgeProject(ctx, &res, projectID, byProject[projectID], visitors[projectID], from, now); err != nil {
-			errs = append(errs, err)
-		}
-	}
-	slog.InfoContext(ctx, "burst pass", slog.Bool("enabled", s.cfg.Enabled), slog.Int("candidates", res.Candidates),
-		slog.Int("noted", res.Noted), slog.Int("extended", res.Extended), slog.Int("skipped", res.Skipped))
-	return res, errors.Join(errs...)
+	return fs, errs, nil
 }
 
 // judgeProject judges one project's setups: one with a live note against the
@@ -214,10 +244,12 @@ func (s *Service) judge(ctx context.Context, res *PassResult, f found, peak, med
 	if f.live != nil {
 		return s.extend(ctx, res, f, peak, median, now)
 	}
-	return s.note(ctx, res, f, peak, median)
+	return s.note(ctx, res, f, peak, median, now)
 }
 
-func (s *Service) note(ctx context.Context, res *PassResult, f found, peak, median int64) error {
+// note writes f's burst a new note, or, when another pass wrote one since this
+// pass looked, extends that note instead.
+func (s *Service) note(ctx context.Context, res *PassResult, f found, peak, median int64, now time.Time) error {
 	d := details(f.setup, f.nv, peak, median)
 	span := coreannotations.Span{Start: f.nv.first, End: f.nv.last}
 	text := noteText(d, span.End.Sub(span.Start))
@@ -226,13 +258,21 @@ func (s *Service) note(ctx context.Context, res *PassResult, f found, peak, medi
 		slog.InfoContext(ctx, "burst would be noted", burstAttrs(f, d)...)
 		return nil
 	}
-	if _, err := s.notes.CreateBurstNote(ctx, f.projectID, f.key, text, span, f.nv.since, d); err != nil {
+	if s.hook != nil {
+		s.hook("note", f.projectID)
+	}
+	_, live, err := s.notes.CreateBurstNote(ctx, f.projectID, f.key, text, span, f.nv.since, f.window, d)
+	if err != nil {
 		if errors.Is(err, coreannotations.ErrUnknownProject) {
 			res.Skipped++
 			slog.WarnContext(ctx, "burst in a project with no row skipped", slog.String("project_id", f.projectID))
 			return nil
 		}
 		return failed(ctx, "note a burst in project "+f.projectID, err)
+	}
+	if live != nil {
+		f.live = live
+		return s.extend(ctx, res, f, peak, median, now)
 	}
 	res.Noted++
 	slog.InfoContext(ctx, "burst noted", burstAttrs(f, d)...)
@@ -293,37 +333,23 @@ func details(s Setup, nv newVisitors, peak, median int64) *annotationsv1.BurstDe
 		ReferredVisitorCount:      proto.Int64(nv.referred),
 		SetupPeakVisitorCount:     proto.Int64(peak),
 		ProjectMedianVisitorCount: proto.Int64(median),
-		Hostname:                  reported(s.Hostname),
-		Browser:                   reported(s.Browser),
-		BrowserVersion:            reported(s.BrowserVersion),
-		Os:                        reported(s.OS),
-		OsVersion:                 reported(s.OSVersion),
-		ScreenSize:                reported(s.ScreenSize),
-		TimeZone:                  reported(s.TimeZone),
+		Hostname:                  storedHostname(s.Hostname),
+		Browser:                   storedName(s.Browser),
+		BrowserVersion:            storedVersion(s.BrowserVersion),
+		Os:                        storedName(s.OS),
+		OsVersion:                 storedVersion(s.OSVersion),
+		ScreenSize:                storedScreen(s.ScreenSize),
+		TimeZone:                  storedTimeZone(s.TimeZone),
 	}.Build()
 }
 
-// reported leaves out a field the visitors didn't report, and drops any NUL
-// from one they did: a client can send its own $browser or $os, and Postgres
-// stores no NUL in text or jsonb.
-func reported(v string) *string {
-	v = strings.ReplaceAll(v, "\x00", "")
-	if v == "" {
-		return nil
-	}
-	return &v
-}
-
+// burstAttrs names a burst in a log line by its project, its setup's key and
+// its counts. The setup's fields are strings a client sent, and a log is out
+// of reach of any erasure, so they stay out of it.
 func burstAttrs(f found, d *annotationsv1.BurstDetails) []any {
 	return []any{
 		slog.String("project_id", f.projectID),
-		slog.String("hostname", f.setup.Hostname),
-		slog.String("browser", f.setup.Browser),
-		slog.String("browser_version", f.setup.BrowserVersion),
-		slog.String("os", f.setup.OS),
-		slog.String("os_version", f.setup.OSVersion),
-		slog.String("screen_size", f.setup.ScreenSize),
-		slog.String("time_zone", f.setup.TimeZone),
+		slog.String("setup_key", f.key),
 		slog.Int64("new_visitors", d.GetNewVisitorCount()),
 		slog.Int64("page_views", d.GetPageViewCount()),
 		slog.Int64("referred_visitors", d.GetReferredVisitorCount()),

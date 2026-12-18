@@ -112,7 +112,7 @@ func fieldsOf(a *annotationsv1.Annotation) fields {
 func (f *fixture) burst(t *testing.T, project, text string, span Span) string {
 	t.Helper()
 	d := annotationsv1.BurstDetails_builder{NewVisitorCount: proto.Int64(60)}.Build()
-	id, err := f.svc.CreateBurstNote(t.Context(), project, text, text, span, span.Start, d)
+	id, _, err := f.svc.CreateBurstNote(t.Context(), project, text, text, span, span.Start, Live{}, d)
 	if err != nil {
 		t.Fatalf("CreateBurstNote %q: %v", text, err)
 	}
@@ -676,6 +676,8 @@ func TestUpdateClashWithStoredNote(t *testing.T) {
 	}{
 		{"ongoing on a note that keeps its end", PersonNote{Ongoing: true}, Fields{Ongoing: true}},
 		{"a start 401 days before the stored end", PersonNote{Start: t0.Add(7*24*time.Hour - 401*24*time.Hour)}, Fields{Start: true}},
+		{"a start after the stored end", PersonNote{Start: t0.Add(8 * 24 * time.Hour)}, Fields{Start: true}},
+		{"an end before the stored start", PersonNote{End: t0.Add(-time.Hour)}, Fields{End: true}},
 	} {
 		if _, err := f.svc.Update(ctx, f.project, id, "", c.note, c.replace); !errors.Is(err, ErrInvalidRange) {
 			t.Errorf("%s: Update = %v, want ErrInvalidRange", c.name, err)

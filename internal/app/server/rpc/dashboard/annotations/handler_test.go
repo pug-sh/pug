@@ -55,7 +55,7 @@ func TestAnnotationErrors(t *testing.T) {
 		{context.Canceled, connect.CodeCanceled, ""},
 		{errors.New("boom"), connect.CodeInternal, ""},
 	} {
-		err := annotationError(t.Context(), c.err)
+		err := annotationError(c.err)
 		if got := codeOf(err); got != c.code {
 			t.Errorf("annotationError(%v) code = %v, want %v", c.err, got, c.code)
 		}
@@ -189,8 +189,8 @@ func TestRoundTrip(t *testing.T) {
 		t.Errorf("after Delete, List = %v, want only the first note", notes)
 	}
 
-	burst, err := coreannotations.NewService(h.pg).CreateBurstNote(ctx, h.project, "k", "Likely automated",
-		coreannotations.Span{Start: t0, End: t0.Add(time.Minute)}, t0, annotationsv1.BurstDetails_builder{NewVisitorCount: proto.Int64(60)}.Build())
+	burst, _, err := coreannotations.NewService(h.pg).CreateBurstNote(ctx, h.project, "k", "Likely automated",
+		coreannotations.Span{Start: t0, End: t0.Add(time.Minute)}, t0, coreannotations.Live{}, annotationsv1.BurstDetails_builder{NewVisitorCount: proto.Int64(60)}.Build())
 	if err != nil {
 		t.Fatalf("CreateBurstNote: %v", err)
 	}
