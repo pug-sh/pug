@@ -178,8 +178,9 @@ A new package `dashboard.annotations.v1`: sign-in only, project from `x-project-
     nothing and returns the note.
   - The dashboard ends an ongoing note by sending `end_time` and `ongoing = false` together.
   - A request can be valid alone and still clash with what's stored: `ongoing` on a note that
-    keeps its end, or a start moved more than 400 days before the stored end. The database's
-    checks and its trigger refuse it, and the service maps their violation to `ErrInvalidRange`, which answers
+    keeps its end, or a range someone types past 400 days, which only the stored note can tell
+    from one that ends an ongoing note or keeps both ends. The database's checks and its trigger
+    refuse it, and the service maps their violation to `ErrInvalidRange`, which answers
     `InvalidArgument` with `ANNOTATION_RANGE_INVALID`. Nothing changes.
   - A burst note can't be edited (`FailedPrecondition`). New reasons go in
     `common/errors/v1/errors.proto`, for example `ERROR_REASON_ANNOTATION_NOT_FOUND`, and one
@@ -228,7 +229,8 @@ Validation stays in protovalidate:
   as message rules on both requests. On `Update` both rules judge only the fields the update
   writes: all it sets with no mask, or those the mask names. A field the mask leaves out isn't
   written, whatever the request holds there, and the stored value then decides, in the
-  database's checks;
+  database's checks. `Update`'s rule holds only the 1 minute: whether a range may run past 400
+  days depends on the stored note, so the trigger decides it;
 - `origin`, `burst` and the author output only;
 - an `emoji` of at most 64 bytes, a defined `category`, and a `uri` that is an https link of at
   most 2048 characters;

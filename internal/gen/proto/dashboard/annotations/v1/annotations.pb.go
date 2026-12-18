@@ -1885,9 +1885,11 @@ type UpdateRequest_builder struct {
 	// The fields to replace, named as in Annotation: text, start_time, emoji,
 	// category, uri, end_time and ongoing, or * for all of them.
 	UpdateMask *fieldmaskpb.FieldMask
-	// Under CreateRequest.end_time's rules. With no update_mask, leaving it out
-	// keeps the note's end; a mask naming end_time, with end_time unset, makes
-	// the note a point.
+	// Under CreateRequest.end_time's rules, but for its 400 days, which the
+	// database checks: an ongoing note may end however long it ran, and an
+	// update may leave a longer range's ends as they were. With no update_mask,
+	// leaving it out keeps the note's end; a mask naming end_time, with end_time
+	// unset, makes the note a point.
 	EndTime *timestamppb.Timestamp
 	// Under CreateRequest.ongoing's rules. To end an ongoing note, send end_time
 	// and ongoing = false together.
@@ -2185,7 +2187,7 @@ const file_dashboard_annotations_v1_annotations_proto_rawDesc = "" +
 	"\x0eCreateResponse\x12D\n" +
 	"\n" +
 	"annotation\x18\x01 \x01(\v2$.dashboard.annotations.v1.AnnotationR\n" +
-	"annotationX\x02\"\xa7\x0e\n" +
+	"annotationX\x02\"\xe6\r\n" +
 	"\rUpdateRequest\x12(\n" +
 	"\x02id\x18\x01 \x01(\tB\x18\xbaH\x15\xc8\x01\x01r\x102\x0e^[0-9a-v]{20}$R\x02id\x12\"\n" +
 	"\x04text\x18\x02 \x01(\tB\x0e\xbaH\vr\t\x10\x01\x18\xf4\x03\xba\x01\x01\x00R\x04text\x12I\n" +
@@ -2199,10 +2201,10 @@ const file_dashboard_annotations_v1_annotations_proto_rawDesc = "" +
 	"\x11update_mask_paths\x12\\update_mask can name only text, start_time, emoji, category, uri, end_time and ongoing, or *\x1afthis.paths.all(p, p in ['text', 'start_time', 'emoji', 'category', 'uri', 'end_time', 'ongoing', '*'])R\n" +
 	"updateMask\x12E\n" +
 	"\bend_time\x18\b \x01(\v2\x1a.google.protobuf.TimestampB\x0e\xbaH\v\xb2\x01\b*\x06\b\x80\x87\xb5\xc3\x03R\aendTime\x12\x18\n" +
-	"\aongoing\x18\t \x01(\bR\aongoing:\x86\b\xbaH\x82\b\x1a\xab\x01\n" +
+	"\aongoing\x18\t \x01(\bR\aongoing:\xc5\a\xbaH\xc1\a\x1a\xab\x01\n" +
 	"\rtext_required\x121text is required unless update_mask leaves it out\x1aghas(this.text) || (has(this.update_mask) && !this.update_mask.paths.exists(p, p == 'text' || p == '*'))\x1a\xc3\x01\n" +
-	"\x13start_time_required\x127start_time is required unless update_mask leaves it out\x1ashas(this.start_time) || (has(this.update_mask) && !this.update_mask.paths.exists(p, p == 'start_time' || p == '*'))\x1a\x8b\x03\n" +
-	"\frange_length\x126end_time must be 1 minute to 400 days after start_time\x1a\xc2\x02!has(this.end_time) || !has(this.start_time) || (has(this.update_mask) && !(this.update_mask.paths.exists(p, p == 'start_time' || p == '*') && this.update_mask.paths.exists(p, p == 'end_time' || p == '*'))) || (this.end_time - this.start_time >= duration('60s') && this.end_time - this.start_time <= duration('34560000s'))\x1a\xfd\x01\n" +
+	"\x13start_time_required\x127start_time is required unless update_mask leaves it out\x1ashas(this.start_time) || (has(this.update_mask) && !this.update_mask.paths.exists(p, p == 'start_time' || p == '*'))\x1a\xca\x02\n" +
+	"\frange_length\x123end_time must be at least 1 minute after start_time\x1a\x84\x02!has(this.end_time) || !has(this.start_time) || (has(this.update_mask) && !(this.update_mask.paths.exists(p, p == 'start_time' || p == '*') && this.update_mask.paths.exists(p, p == 'end_time' || p == '*'))) || this.end_time - this.start_time >= duration('60s')\x1a\xfd\x01\n" +
 	"\x13ongoing_without_end\x12\x1fan ongoing note has no end_time\x1a\xc4\x01!(this.ongoing && has(this.end_time)) || (has(this.update_mask) && !(this.update_mask.paths.exists(p, p == 'ongoing' || p == '*') && this.update_mask.paths.exists(p, p == 'end_time' || p == '*')))X\x02\"X\n" +
 	"\x0eUpdateResponse\x12D\n" +
 	"\n" +

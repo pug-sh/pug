@@ -406,4 +406,47 @@ func TestUpdateRanges(t *testing.T) {
 				err, reasonOf(err), apperr.ReasonAnnotationRangeInvalid)
 		}
 	})
+
+	// Past 400 days, the database decides: ending an ongoing note may run longer, and so may an update that leaves
+	// both ends as stored. Only a range someone types is held to them.
+	long := t0.Add(-401 * 24 * time.Hour)
+	ongoingSince := func(t *testing.T) string {
+		t.Helper()
+		res, err := h.client.Create(ctx, connect.NewRequest(annotationsv1.CreateRequest_builder{
+			Text: proto.String("Pricing test"), StartTime: timestamppb.New(long), Ongoing: proto.Bool(true),
+		}.Build()))
+		if err != nil {
+			t.Fatalf("Create: %v", err)
+		}
+		return res.Msg.GetAnnotation().GetId()
+	}
+	for _, c := range []struct {
+		name string
+		mask *fieldmaskpb.FieldMask
+	}{{"no mask", nil}, {"a mask of *", mask("*")}} {
+		t.Run(c.name+", ending a note ongoing for over 400 days", func(t *testing.T) {
+			id := ongoingSince(t)
+			check(t, update(t, annotationsv1.UpdateRequest_builder{
+				Id: proto.String(id), Text: proto.String("Pricing test"), StartTime: timestamppb.New(long),
+				EndTime: timestamppb.New(t0), Ongoing: proto.Bool(false), UpdateMask: c.mask,
+			}), extent{at(long), at(t0), false})
+
+			// Then new text, with the ends as they were.
+			check(t, update(t, annotationsv1.UpdateRequest_builder{
+				Id: proto.String(id), Text: proto.String("Pricing test, done"), StartTime: timestamppb.New(long),
+				EndTime: timestamppb.New(t0), UpdateMask: c.mask,
+			}), extent{at(long), at(t0), false})
+		})
+	}
+	t.Run("no mask, a range typed over 400 days long", func(t *testing.T) {
+		id := campaign(t)
+		_, err := h.client.Update(ctx, connect.NewRequest(annotationsv1.UpdateRequest_builder{
+			Id: proto.String(id), Text: proto.String("Campaign week"), StartTime: timestamppb.New(long),
+			EndTime: timestamppb.New(t0),
+		}.Build()))
+		if connect.CodeOf(err) != connect.CodeInvalidArgument || reasonOf(err) != string(apperr.ReasonAnnotationRangeInvalid) {
+			t.Errorf("Update to a range of 401 days = %v, reason %q; want InvalidArgument, %s",
+				err, reasonOf(err), apperr.ReasonAnnotationRangeInvalid)
+		}
+	})
 }
