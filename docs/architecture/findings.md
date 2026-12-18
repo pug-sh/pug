@@ -7,7 +7,8 @@ The dashboard calls it with a session, scripts with a private API key, and
 assistants through the MCP tool `explain_change`.
 
 It reports what the counts show and never a cause. Nothing is stored: each call
-counts again.
+counts again, though for a minute ClickHouse's query cache can answer the same
+count, so a repeat may not yet hold events that came since.
 
 - `internal/core/findings` decides what the counts mean: which weeks to compare
   with, whether the count is unusual, and which value stands out.
