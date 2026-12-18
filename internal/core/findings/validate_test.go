@@ -92,6 +92,16 @@ func TestExplainRequestRules(t *testing.T) {
 		"the series without the property": {req: with(func(b *findingsv1.ExplainRequest_builder) {
 			b.Series = findingsv1.Series_builder{Property: proto.String("$os"), Value: proto.String("")}.Build()
 		})},
+		// A breakdown folds its smaller values into $others, which no event holds.
+		"the chart's other values together": {
+			req: with(func(b *findingsv1.ExplainRequest_builder) {
+				b.Series = findingsv1.Series_builder{Property: proto.String("$os"), Value: proto.String("$others")}.Build()
+			}),
+			want: []string{"explain_request.series_not_others"},
+		},
+		"a value that only starts like it": {req: with(func(b *findingsv1.ExplainRequest_builder) {
+			b.Series = findingsv1.Series_builder{Property: proto.String("$os"), Value: proto.String("$othersville")}.Build()
+		})},
 		"a series that names no property": {
 			req: with(func(b *findingsv1.ExplainRequest_builder) {
 				b.Series = findingsv1.Series_builder{Value: proto.String("iOS")}.Build()
