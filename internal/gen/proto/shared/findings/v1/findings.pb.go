@@ -1106,7 +1106,9 @@ type Observed_builder struct {
 	// instead (is not set, for an empty value). If series is set, add a filter on its property and
 	// value too, or the query counts every series. By the minute or the hour, a baseline window the
 	// clocks went back in can run an hour longer than query_insights takes: query it in two parts
-	// that meet on a half hour, and add them.
+	// that meet on a half hour, and add them. A time_range that ends under 2 minutes before
+	// compute_time can count, as its bar does, up to the end of its last half hour, so the same
+	// query run later can count a few fewer.
 	Dimensions []*DimensionChange
 	// The value that stands out most, beside the other large values of its property. Unset without
 	// a baseline, with one of 0, or when every value moved as the whole did.
