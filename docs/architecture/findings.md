@@ -29,6 +29,8 @@ of 35 days.
 - Weeks are counted in the project's time zone, so "Tuesday, 9 to 10" stays 9 to
   10 when the clocks change in between.
 - A window that ends in an hour the clocks skipped that week keeps its length.
+  A week the clocks changed in can still come out an hour short, since it ends
+  where the newer window starts: no two overlap.
 - A window that isn't over is cut at now, and the earlier ones at the same local
   time. Half an hour against whole hours would always show a drop.
 - `filling` is true until 3 hours after the window's end, while phones that were
