@@ -220,9 +220,10 @@ Validation stays in protovalidate:
 - `start_time` required;
 - a `List` window whose `end_time` is after its `start_time`;
 - an `end_time` 1 minute to 400 days after `start_time`, and no `end_time` on an ongoing note,
-  as message rules on both requests. On `Update` the length rule applies only when the request
-  has a `start_time`: a mask may leave it out, and the stored start then decides, in the
-  database's check;
+  as message rules on both requests. On `Update` both rules judge only the fields the update
+  writes: all it sets with no mask, or those the mask names. A field the mask leaves out isn't
+  written, whatever the request holds there, and the stored value then decides, in the
+  database's checks;
 - `origin`, `burst` and the author output only;
 - an `emoji` of at most 64 bytes, a defined `category`, and a `uri` that is an https link of at
   most 2048 characters;
