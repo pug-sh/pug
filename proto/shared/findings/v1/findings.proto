@@ -80,14 +80,30 @@ export message ExplainRequest {
     message: "Pick a span of at most 35 days."
     expression: "this.time_range.to - this.time_range.from <= duration('841h')"
   };
+  // A chart's own caps, which a query of insights checking the finding is held to as well.
+  option (buf.validate.message).cel = {
+    id: "explain_request.minute_max_window"
+    message: "Pick a span of at most 6 hours by the minute."
+    expression:
+      "this.granularity != shared.insights.v1.Granularity.GRANULARITY_MINUTE"
+      "|| this.time_range.to - this.time_range.from <= duration('6h')"
+  };
+  option (buf.validate.message).cel = {
+    id: "explain_request.hour_max_window"
+    message: "Pick a span of at most 14 days by the hour."
+    expression:
+      "this.granularity != shared.insights.v1.Granularity.GRANULARITY_HOUR"
+      "|| this.time_range.to - this.time_range.from <= duration('336h')"
+  };
 
   // The chart's query: its event, filters and bot and cookieless settings. No breakdowns: name
   // the one series to explain in series.
   shared.insights.v1.InsightQuerySpec spec = 1 [(buf.validate.field).required = true];
   // One series of the chart's breakdown. Unset explains the whole chart.
   Series series = 2;
-  // The part of the chart that moved, from a minute to 35 days: a bucket, or several. A window
-  // that isn't over is cut at now, and the weeks before it at the same point.
+  // The part of the chart that moved, from a minute to 35 days: a bucket, or several. By the
+  // minute it spans at most 6 hours, and by the hour 14 days, as the chart can. A window that
+  // isn't over is cut at now, and the weeks before it at the same point.
   common.v1.TimeRange time_range = 3 [(buf.validate.field).required = true];
   // The chart's granularity, so the count is the number the chart shows.
   shared.insights.v1.Granularity granularity = 4 [(buf.validate.field) = {

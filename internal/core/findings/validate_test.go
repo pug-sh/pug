@@ -154,11 +154,29 @@ func TestExplainRequestRules(t *testing.T) {
 			want: []string{"enum.not_in"},
 		},
 		"35 days across an autumn clock change": {req: with(func(b *findingsv1.ExplainRequest_builder) {
-			b.TimeRange = span(day, 841*time.Hour)
+			b.TimeRange, b.Granularity = span(day, 841*time.Hour), insightsv1.Granularity_GRANULARITY_DAY.Enum()
 		})},
 		"over 35 days": {
-			req:  with(func(b *findingsv1.ExplainRequest_builder) { b.TimeRange = span(day, 842*time.Hour) }),
+			req: with(func(b *findingsv1.ExplainRequest_builder) {
+				b.TimeRange, b.Granularity = span(day, 842*time.Hour), insightsv1.Granularity_GRANULARITY_DAY.Enum()
+			}),
 			want: []string{"explain_request.max_window"},
+		},
+		// A chart by the minute spans at most 6 hours, and one by the hour 14 days, so a part of it
+		// can be checked with one query of the same granularity.
+		"6 hours by the minute": {req: with(func(b *findingsv1.ExplainRequest_builder) {
+			b.TimeRange, b.Granularity = span(day, 6*time.Hour), insightsv1.Granularity_GRANULARITY_MINUTE.Enum()
+		})},
+		"over 6 hours by the minute": {
+			req: with(func(b *findingsv1.ExplainRequest_builder) {
+				b.TimeRange, b.Granularity = span(day, 6*time.Hour+time.Minute), insightsv1.Granularity_GRANULARITY_MINUTE.Enum()
+			}),
+			want: []string{"explain_request.minute_max_window"},
+		},
+		"14 days by the hour": {req: with(func(b *findingsv1.ExplainRequest_builder) { b.TimeRange = span(day, 336*time.Hour) })},
+		"over 14 days by the hour": {
+			req:  with(func(b *findingsv1.ExplainRequest_builder) { b.TimeRange = span(day, 337*time.Hour) }),
+			want: []string{"explain_request.hour_max_window"},
 		},
 		"a minute": {req: with(func(b *findingsv1.ExplainRequest_builder) { b.TimeRange = span(day, time.Minute) })},
 		"under a minute": {
