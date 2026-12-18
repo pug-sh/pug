@@ -101,7 +101,7 @@ func leaveOut(weeks []week, counts []int64, dataFrom time.Time) {
 	for i := range logs {
 		level[i] = logs[i] - slope*float64(i)
 	}
-	odd, furthest := -1, math.Ln2
+	odd, furthest := -1, math.Ln2+roundingSlack
 	for i := range weeks {
 		others := func(xs []float64) []float64 { return slices.Delete(slices.Clone(xs), i, i+1) }
 		off := math.Abs(level[i] - median(others(level)))
@@ -113,6 +113,11 @@ func leaveOut(weeks []week, counts []int64, dataFrom time.Time) {
 		weeks[odd].exclusion = findingsv1.Exclusion_EXCLUSION_UNUSUAL
 	}
 }
+
+// roundingSlack keeps a week exactly half or double from passing for under half or over double,
+// as its log rounds a little past Ln2. One event past double is 1/2n past it, far more up to n of
+// 10^11.
+const roundingSlack = 1e-12
 
 // minOddWeekCount is the fewest events the other weeks need, at their median, before one week can
 // be called odd: below it, chance alone halves and doubles a count.
