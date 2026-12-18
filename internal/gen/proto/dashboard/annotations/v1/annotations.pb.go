@@ -149,7 +149,7 @@ type Annotation struct {
 	xxx_hidden_Text              *string                `protobuf:"bytes,4,opt,name=text"`
 	xxx_hidden_Origin            Origin                 `protobuf:"varint,5,opt,name=origin,enum=dashboard.annotations.v1.Origin"`
 	xxx_hidden_AuthorDisplayName *string                `protobuf:"bytes,6,opt,name=author_display_name,json=authorDisplayName"`
-	xxx_hidden_Burst             *BurstDetails          `protobuf:"bytes,7,opt,name=burst"`
+	xxx_hidden_Details           isAnnotation_Details   `protobuf_oneof:"details"`
 	xxx_hidden_CreateTime        *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=create_time,json=createTime"`
 	xxx_hidden_UpdateTime        *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=update_time,json=updateTime"`
 	xxx_hidden_Emoji             *string                `protobuf:"bytes,10,opt,name=emoji"`
@@ -241,7 +241,9 @@ func (x *Annotation) GetAuthorDisplayName() string {
 
 func (x *Annotation) GetBurst() *BurstDetails {
 	if x != nil {
-		return x.xxx_hidden_Burst
+		if x, ok := x.xxx_hidden_Details.(*annotation_Burst); ok {
+			return x.Burst
+		}
 	}
 	return nil
 }
@@ -318,7 +320,11 @@ func (x *Annotation) SetAuthorDisplayName(v string) {
 }
 
 func (x *Annotation) SetBurst(v *BurstDetails) {
-	x.xxx_hidden_Burst = v
+	if v == nil {
+		x.xxx_hidden_Details = nil
+		return
+	}
+	x.xxx_hidden_Details = &annotation_Burst{v}
 }
 
 func (x *Annotation) SetCreateTime(v *timestamppb.Timestamp) {
@@ -386,11 +392,19 @@ func (x *Annotation) HasAuthorDisplayName() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 5)
 }
 
+func (x *Annotation) HasDetails() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_Details != nil
+}
+
 func (x *Annotation) HasBurst() bool {
 	if x == nil {
 		return false
 	}
-	return x.xxx_hidden_Burst != nil
+	_, ok := x.xxx_hidden_Details.(*annotation_Burst)
+	return ok
 }
 
 func (x *Annotation) HasCreateTime() bool {
@@ -456,8 +470,14 @@ func (x *Annotation) ClearAuthorDisplayName() {
 	x.xxx_hidden_AuthorDisplayName = nil
 }
 
+func (x *Annotation) ClearDetails() {
+	x.xxx_hidden_Details = nil
+}
+
 func (x *Annotation) ClearBurst() {
-	x.xxx_hidden_Burst = nil
+	if _, ok := x.xxx_hidden_Details.(*annotation_Burst); ok {
+		x.xxx_hidden_Details = nil
+	}
 }
 
 func (x *Annotation) ClearCreateTime() {
@@ -483,6 +503,21 @@ func (x *Annotation) ClearUri() {
 	x.xxx_hidden_Uri = nil
 }
 
+const Annotation_Details_not_set_case case_Annotation_Details = 0
+const Annotation_Burst_case case_Annotation_Details = 7
+
+func (x *Annotation) WhichDetails() case_Annotation_Details {
+	if x == nil {
+		return Annotation_Details_not_set_case
+	}
+	switch x.xxx_hidden_Details.(type) {
+	case *annotation_Burst:
+		return Annotation_Burst_case
+	default:
+		return Annotation_Details_not_set_case
+	}
+}
+
 type Annotation_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
@@ -497,8 +532,12 @@ type Annotation_builder struct {
 	// they never set one. Empty on a burst note, and once the author's account
 	// is deleted.
 	AuthorDisplayName *string
-	// What pug saw. Set only on a burst note.
-	Burst      *BurstDetails
+	// What pug saw, by the kind of note. Only a burst note has details.
+
+	// Fields of oneof xxx_hidden_Details:
+	// What pug saw in the burst.
+	Burst *BurstDetails
+	// -- end of xxx_hidden_Details
 	CreateTime *timestamppb.Timestamp
 	UpdateTime *timestamppb.Timestamp
 	// One emoji, which the dashboard draws as Twemoji. Empty for the category's
@@ -531,7 +570,9 @@ func (b0 Annotation_builder) Build() *Annotation {
 		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 12)
 		x.xxx_hidden_AuthorDisplayName = b.AuthorDisplayName
 	}
-	x.xxx_hidden_Burst = b.Burst
+	if b.Burst != nil {
+		x.xxx_hidden_Details = &annotation_Burst{b.Burst}
+	}
 	x.xxx_hidden_CreateTime = b.CreateTime
 	x.xxx_hidden_UpdateTime = b.UpdateTime
 	if b.Emoji != nil {
@@ -548,6 +589,27 @@ func (b0 Annotation_builder) Build() *Annotation {
 	}
 	return m0
 }
+
+type case_Annotation_Details protoreflect.FieldNumber
+
+func (x case_Annotation_Details) String() string {
+	md := file_dashboard_annotations_v1_annotations_proto_msgTypes[0].Descriptor()
+	if x == 0 {
+		return "not set"
+	}
+	return protoimpl.X.MessageFieldStringOf(md, protoreflect.FieldNumber(x))
+}
+
+type isAnnotation_Details interface {
+	isAnnotation_Details()
+}
+
+type annotation_Burst struct {
+	// What pug saw in the burst.
+	Burst *BurstDetails `protobuf:"bytes,7,opt,name=burst,oneof"`
+}
+
+func (*annotation_Burst) isAnnotation_Details() {}
 
 // What pug saw in a burst: who arrived, from which browser setup, and the
 // baselines the burst was judged against.
@@ -1976,7 +2038,7 @@ var File_dashboard_annotations_v1_annotations_proto protoreflect.FileDescriptor
 
 const file_dashboard_annotations_v1_annotations_proto_rawDesc = "" +
 	"\n" +
-	"*dashboard/annotations/v1/annotations.proto\x12\x18dashboard.annotations.v1\x1a\x1bbuf/validate/validate.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xae\x04\n" +
+	"*dashboard/annotations/v1/annotations.proto\x12\x18dashboard.annotations.v1\x1a\x1bbuf/validate/validate.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xbb\x04\n" +
 	"\n" +
 	"Annotation\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x129\n" +
@@ -1985,8 +2047,8 @@ const file_dashboard_annotations_v1_annotations_proto_rawDesc = "" +
 	"\bend_time\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\aendTime\x12\x12\n" +
 	"\x04text\x18\x04 \x01(\tR\x04text\x128\n" +
 	"\x06origin\x18\x05 \x01(\x0e2 .dashboard.annotations.v1.OriginR\x06origin\x12.\n" +
-	"\x13author_display_name\x18\x06 \x01(\tR\x11authorDisplayName\x12<\n" +
-	"\x05burst\x18\a \x01(\v2&.dashboard.annotations.v1.BurstDetailsR\x05burst\x12;\n" +
+	"\x13author_display_name\x18\x06 \x01(\tR\x11authorDisplayName\x12>\n" +
+	"\x05burst\x18\a \x01(\v2&.dashboard.annotations.v1.BurstDetailsH\x00R\x05burst\x12;\n" +
 	"\vcreate_time\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"createTime\x12;\n" +
 	"\vupdate_time\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\n" +
@@ -1994,7 +2056,8 @@ const file_dashboard_annotations_v1_annotations_proto_rawDesc = "" +
 	"\x05emoji\x18\n" +
 	" \x01(\tR\x05emoji\x12>\n" +
 	"\bcategory\x18\v \x01(\x0e2\".dashboard.annotations.v1.CategoryR\bcategory\x12\x10\n" +
-	"\x03uri\x18\f \x01(\tR\x03uriX\x02\"\xe0\x03\n" +
+	"\x03uri\x18\f \x01(\tR\x03uriB\t\n" +
+	"\adetailsX\x02\"\xe0\x03\n" +
 	"\fBurstDetails\x12*\n" +
 	"\x11new_visitor_count\x18\x01 \x01(\x03R\x0fnewVisitorCount\x12&\n" +
 	"\x0fpage_view_count\x18\x02 \x01(\x03R\rpageViewCount\x124\n" +
@@ -2131,6 +2194,9 @@ func init() { file_dashboard_annotations_v1_annotations_proto_init() }
 func file_dashboard_annotations_v1_annotations_proto_init() {
 	if File_dashboard_annotations_v1_annotations_proto != nil {
 		return
+	}
+	file_dashboard_annotations_v1_annotations_proto_msgTypes[0].OneofWrappers = []any{
+		(*annotation_Burst)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{

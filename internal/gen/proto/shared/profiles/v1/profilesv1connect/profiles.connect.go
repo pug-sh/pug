@@ -52,9 +52,12 @@ const (
 
 // ProfilesServiceClient is a client for the shared.profiles.v1.ProfilesService service.
 type ProfilesServiceClient interface {
-	// Get returns a single user profile by its pug profile id, including identity
-	// properties and an activity summary. A claimed anonymous id is redirected to
-	// its canonical profile.
+	// Get returns a single user profile, including identity properties and an
+	// activity summary. The id can be a pug profile id, the external_id your
+	// application assigned, or an anonymous id. An anonymous id that was later
+	// linked to a user returns that user's profile. If an id matches more than
+	// one profile, the pug profile id is used first, then the linked anonymous
+	// id, then the external_id.
 	// Traffic tagged as a bot at ingest is excluded from the activity summary
 	// unless include_bots is true.
 	Get(context.Context, *connect.Request[v1.GetRequest]) (*connect.Response[v1.GetResponse], error)
@@ -63,16 +66,18 @@ type ProfilesServiceClient interface {
 	// Traffic tagged as a bot at ingest is excluded from the activity summary
 	// unless include_bots is true.
 	GetByExternalId(context.Context, *connect.Request[v1.GetByExternalIdRequest]) (*connect.Response[v1.GetByExternalIdResponse], error)
-	// List returns a page of user profiles for the project. Server-streaming, so it
-	// is not exposed as an MCP tool. Derived anonymous persons whose traffic is all
-	// bot-tagged are omitted unless include_bots is true; an identified profile is
-	// always listed, with bot-tagged events left out of its activity summary.
+	// List streams the project's user profiles, one page per message: every page,
+	// or a single page when page_size is set. It sends no message when no one
+	// matches. Server-streaming, so it is not exposed as an MCP tool. Derived
+	// anonymous persons whose traffic is all bot-tagged are omitted unless
+	// include_bots is true; an identified profile is always listed, with
+	// bot-tagged events left out of its activity summary.
 	List(context.Context, *connect.Request[v1.ListRequest]) (*connect.ServerStreamForClient[v1.ListResponse], error)
 	// Delete erases a data subject identified by profile id. Like
 	// DeleteDataSubject, it enqueues asynchronous hard erasure of the subject's
 	// events, activity rollup, aliases, devices and profile; the profile is
 	// soft-deleted synchronously in PostgreSQL and physically removed from every
-	// store by the compliance worker. The daily dashboard rollup is kept: it has no
+	// store by a scheduled erasure job. The daily dashboard rollup is kept: it has no
 	// per-person key, though its unique-user counts still hold a hashed token per
 	// person.
 	Delete(context.Context, *connect.Request[v1.DeleteRequest]) (*connect.Response[v1.DeleteResponse], error)
@@ -177,9 +182,12 @@ func (c *profilesServiceClient) GetDeletionRequest(ctx context.Context, req *con
 
 // ProfilesServiceHandler is an implementation of the shared.profiles.v1.ProfilesService service.
 type ProfilesServiceHandler interface {
-	// Get returns a single user profile by its pug profile id, including identity
-	// properties and an activity summary. A claimed anonymous id is redirected to
-	// its canonical profile.
+	// Get returns a single user profile, including identity properties and an
+	// activity summary. The id can be a pug profile id, the external_id your
+	// application assigned, or an anonymous id. An anonymous id that was later
+	// linked to a user returns that user's profile. If an id matches more than
+	// one profile, the pug profile id is used first, then the linked anonymous
+	// id, then the external_id.
 	// Traffic tagged as a bot at ingest is excluded from the activity summary
 	// unless include_bots is true.
 	Get(context.Context, *connect.Request[v1.GetRequest]) (*connect.Response[v1.GetResponse], error)
@@ -188,16 +196,18 @@ type ProfilesServiceHandler interface {
 	// Traffic tagged as a bot at ingest is excluded from the activity summary
 	// unless include_bots is true.
 	GetByExternalId(context.Context, *connect.Request[v1.GetByExternalIdRequest]) (*connect.Response[v1.GetByExternalIdResponse], error)
-	// List returns a page of user profiles for the project. Server-streaming, so it
-	// is not exposed as an MCP tool. Derived anonymous persons whose traffic is all
-	// bot-tagged are omitted unless include_bots is true; an identified profile is
-	// always listed, with bot-tagged events left out of its activity summary.
+	// List streams the project's user profiles, one page per message: every page,
+	// or a single page when page_size is set. It sends no message when no one
+	// matches. Server-streaming, so it is not exposed as an MCP tool. Derived
+	// anonymous persons whose traffic is all bot-tagged are omitted unless
+	// include_bots is true; an identified profile is always listed, with
+	// bot-tagged events left out of its activity summary.
 	List(context.Context, *connect.Request[v1.ListRequest], *connect.ServerStream[v1.ListResponse]) error
 	// Delete erases a data subject identified by profile id. Like
 	// DeleteDataSubject, it enqueues asynchronous hard erasure of the subject's
 	// events, activity rollup, aliases, devices and profile; the profile is
 	// soft-deleted synchronously in PostgreSQL and physically removed from every
-	// store by the compliance worker. The daily dashboard rollup is kept: it has no
+	// store by a scheduled erasure job. The daily dashboard rollup is kept: it has no
 	// per-person key, though its unique-user counts still hold a hashed token per
 	// person.
 	Delete(context.Context, *connect.Request[v1.DeleteRequest]) (*connect.Response[v1.DeleteResponse], error)

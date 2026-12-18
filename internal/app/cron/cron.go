@@ -23,13 +23,14 @@ const (
 	LockRetention
 	LockExpiredTokens
 	LockAffiliates
+	LockErasure
 	LockBursts
 
 	// Keep last: the count the test checks allLockKeys against.
 	lockKeyCount = iota
 )
 
-var allLockKeys = []LockKey{LockUsage, LockBillingReconcile, LockPurge, LockBillingMeter, LockRetention, LockExpiredTokens, LockAffiliates, LockBursts}
+var allLockKeys = []LockKey{LockUsage, LockBillingReconcile, LockPurge, LockBillingMeter, LockRetention, LockExpiredTokens, LockAffiliates, LockErasure, LockBursts}
 
 // Task is one unit of work inside a job, held to its own cadence through
 // cron_state. A named type rather than a bare string because a mistyped task is
@@ -39,8 +40,8 @@ type Task string
 
 // Job is a scheduled job's identity, carrying both halves of it: the
 // advisory-lock key that makes its passes mutually exclusive, and the cron_state
-// prefix its task timestamps live under. They used to travel separately (a typed
-// key, and a bare string handed to NewState) with nothing tying them together, so
+// prefix its task timestamps live under. They used to travel separately, a typed
+// key and a bare string handed to NewState, with nothing tying them together, so
 // a job could take one job's lock while stamping another's state. Passing the Job
 // itself makes that unrepresentable.
 type Job struct {
@@ -56,5 +57,6 @@ var (
 	JobRetention        = Job{Key: LockRetention, Name: "retention"}
 	JobExpiredTokens    = Job{Key: LockExpiredTokens, Name: "expired_tokens"}
 	JobAffiliates       = Job{Key: LockAffiliates, Name: "affiliates"}
+	JobErasure          = Job{Key: LockErasure, Name: "erasure"}
 	JobBursts           = Job{Key: LockBursts, Name: "bursts"}
 )

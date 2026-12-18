@@ -760,9 +760,11 @@ type Event_builder struct {
 	// (event.identity_required_unless_cookieless); never client-settable to a
 	// 'cookieless-' or 'crawler-'-prefixed value
 	// (incoming_event.distinct_id_reserved_prefix and
-	// incoming_event.distinct_id_reserved_crawler_prefix).
+	// incoming_event.distinct_id_reserved_crawler_prefix), nor to one over 255
+	// characters (incoming_event.distinct_id_max_len).
 	DistinctId *string
 	// Same character set as common.v1.EventFilter.kind (filters.proto); + requires non-empty at ingest.
+	// At most 255 characters from a client (incoming_event.kind_max_len).
 	Kind      *string
 	OccurTime *timestamppb.Timestamp
 	// A UUID whenever set; omit entirely in cookieless mode (an explicit "" also
@@ -921,12 +923,16 @@ const file_sdk_events_v1_events_proto_rawDesc = "" +
 	"\x05index\x18\x01 \x01(\rR\x05index\x12\x1e\n" +
 	"\n" +
 	"violations\x18\x02 \x03(\tR\n" +
-	"violationsX\x02\"\xd9\t\n" +
-	"\rIncomingEvent\x12\xc5\t\n" +
-	"\x05event\x18\x01 \x01(\v2\x14.sdk.events.v1.EventB\x98\t\xbaH\x94\t\xba\x01\xb3\x01\n" +
+	"violationsX\x02\"\xaa\v\n" +
+	"\rIncomingEvent\x12\x96\v\n" +
+	"\x05event\x18\x01 \x01(\v2\x14.sdk.events.v1.EventB\xe9\n" +
+	"\xbaH\xe5\n" +
+	"\xba\x01\xb3\x01\n" +
 	"/incoming_event.cookieless_identity_server_owned\x129cookieless events must not send distinct_id or session_id\x1aE!this.cookieless || (this.distinct_id == '' && this.session_id == '')\xba\x01\x9c\x01\n" +
 	"*incoming_event.distinct_id_reserved_prefix\x12Adistinct_id must not start with the reserved 'cookieless-' prefix\x1a+!this.distinct_id.startsWith('cookieless-')\xba\x01\x9e\x01\n" +
-	"2incoming_event.distinct_id_reserved_crawler_prefix\x12>distinct_id must not start with the reserved 'crawler-' prefix\x1a(!this.distinct_id.startsWith('crawler-')\xba\x01\x98\x01\n" +
+	"2incoming_event.distinct_id_reserved_crawler_prefix\x12>distinct_id must not start with the reserved 'crawler-' prefix\x1a(!this.distinct_id.startsWith('crawler-')\xba\x01p\n" +
+	"\"incoming_event.distinct_id_max_len\x12*distinct_id must be at most 255 characters\x1a\x1ethis.distinct_id.size() <= 255\xba\x01[\n" +
+	"\x1bincoming_event.kind_max_len\x12#kind must be at most 255 characters\x1a\x17this.kind.size() <= 255\xba\x01\x98\x01\n" +
 	"-incoming_event.client_only_on_crawler_request\x122client is accepted only on a crawler_request event\x1a3!has(this.client) || this.kind == 'crawler_request'\xba\x01\x89\x02\n" +
 	"$incoming_event.crawler_request_shape\x12>a crawler_request event needs client and an http or https $url\x1a\xa0\x01this.kind != 'crawler_request' || (has(this.client) && '$url' in this.auto_properties && this.auto_properties['$url'].string_value.matches('^https?://[^/?#]+'))\xba\x01\xeb\x01\n" +
 	"4incoming_event.crawler_request_identity_server_owned\x12Jcrawler_request events must not send distinct_id, session_id or cookieless\x1agthis.kind != 'crawler_request' || (this.distinct_id == '' && this.session_id == '' && !this.cookieless)\xc8\x01\x01R\x05eventX\x02\"\x90\x01\n" +

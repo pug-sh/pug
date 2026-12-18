@@ -95,7 +95,7 @@ exactly the case where the owner has nothing to remember.
 
 ### Data
 
-A Postgres migration (035, or the next free number) creates `annotations`:
+A Postgres migration (036) creates `annotations`:
 
 | Column | Type | Holds |
 |---|---|---|
@@ -115,7 +115,7 @@ A Postgres migration (035, or the next free number) creates `annotations`:
 | `category` | `varchar(40)` not null default `'CATEGORY_UNSPECIFIED'` | the proto enum name of `Category`; every burst note is `CATEGORY_TRAFFIC` |
 | `uri` | `text` not null default `''` | a link the note is about; `''` for none |
 
-Migration 036 (or the next free number) adds the last three, and files burst notes written
+Migration 037 adds the last three, and files burst notes written
 before it in Traffic, with U+1F916 (a robot face), as the burst pass now writes them.
 
 Check constraints:

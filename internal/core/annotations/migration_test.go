@@ -12,17 +12,17 @@ import (
 	"github.com/pug-sh/pug/internal/testutil"
 )
 
-// 036 gives each note an emoji, a category and a link. Burst notes written before it get what the burst pass writes
+// 037 gives each note an emoji, a category and a link. Burst notes written before it get what the burst pass writes
 // from then on.
-func TestMigration036(t *testing.T) {
+func TestMigration037(t *testing.T) {
 	if testing.Short() {
 		t.Skip("requires Postgres")
 	}
 	pg := testutil.SetupPostgres(t)
 	ctx := t.Context()
 	migrations := testutil.PostgresMigrations(t, pg)
-	if _, err := migrations.DownTo(ctx, 35); err != nil {
-		t.Fatalf("migrate down to 035: %v", err)
+	if _, err := migrations.DownTo(ctx, 36); err != nil {
+		t.Fatalf("migrate down to 036: %v", err)
 	}
 
 	org, project := xid.New().String(), xid.New().String()
@@ -45,8 +45,8 @@ func TestMigration036(t *testing.T) {
 		}
 	}
 
-	if _, err := migrations.UpTo(ctx, 36); err != nil {
-		t.Fatalf("migrate up to 036: %v", err)
+	if _, err := migrations.UpTo(ctx, 37); err != nil {
+		t.Fatalf("migrate up to 037: %v", err)
 	}
 	for _, want := range []struct{ id, category, emoji string }{
 		{burst, "CATEGORY_TRAFFIC", string(rune(0x1F916))},
@@ -85,16 +85,16 @@ func TestMigration036(t *testing.T) {
 		}
 	}
 
-	if _, err := migrations.DownTo(ctx, 35); err != nil {
-		t.Fatalf("migrate down to 035 again: %v", err)
+	if _, err := migrations.DownTo(ctx, 36); err != nil {
+		t.Fatalf("migrate down to 036 again: %v", err)
 	}
 	var left int
 	if err := pg.PgW.QueryRow(ctx, `select count(*) from information_schema.columns
 		where table_schema = current_schema() and table_name = 'annotations'
 		  and column_name in ('emoji', 'category', 'uri')`).Scan(&left); err != nil || left != 0 {
-		t.Fatalf("columns left after 036's down = %d, %v; want none", left, err)
+		t.Fatalf("columns left after 037's down = %d, %v; want none", left, err)
 	}
-	if _, err := migrations.UpTo(ctx, 36); err != nil {
-		t.Fatalf("migrate up to 036 again: %v", err)
+	if _, err := migrations.UpTo(ctx, 37); err != nil {
+		t.Fatalf("migrate up to 037 again: %v", err)
 	}
 }

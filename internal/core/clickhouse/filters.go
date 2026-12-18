@@ -65,9 +65,10 @@ func mapPropertyExpr(name, alias string) string {
 // custom_properties, which never holds a $ key, so it reads NULL.
 //
 // A key in copiedPropertyColumns reads its map here too: its column holds
-// text, and ClickHouse's default float parser can read a number's text back
-// as another Float64 (1.7091 as 1.7090999999999998), while the map's typed
-// slot holds the number itself (TestIntegrationCopiedKeysNumericFilters).
+// text, and with precise_float_parsing off, ClickHouse's default before 26.7,
+// a number's text can read back as another Float64 (1.7091 as
+// 1.7090999999999998), while the map's typed slot holds the number itself
+// (TestIntegrationCopiedKeysNumericFilters).
 func propertyNumericExpr(name, alias string) string {
 	if proj := AutoPropertyProjectionFor(name, alias); proj.NumericSQL != "" {
 		return proj.NumericSQL

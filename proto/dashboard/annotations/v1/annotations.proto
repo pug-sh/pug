@@ -81,8 +81,11 @@ export message Annotation {
   // they never set one. Empty on a burst note, and once the author's account
   // is deleted.
   string author_display_name = 6;
-  // What pug saw. Set only on a burst note.
-  BurstDetails burst = 7;
+  // What pug saw, by the kind of note. Only a burst note has details.
+  oneof details {
+    // What pug saw in the burst.
+    BurstDetails burst = 7;
+  }
   google.protobuf.Timestamp create_time = 8;
   google.protobuf.Timestamp update_time = 9;
   // One emoji, which the dashboard draws as Twemoji. Empty for the category's

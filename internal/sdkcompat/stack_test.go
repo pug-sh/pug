@@ -1,6 +1,7 @@
 package sdkcompat
 
 import (
+	"context"
 	"crypto/rand"
 	"net"
 	"net/http"
@@ -28,7 +29,8 @@ import (
 )
 
 // stack is pug's real server and workers, built from this tree and run against the shared test
-// containers. Start one per top-level test.
+// containers, with the erasure pass run every 2s as its CronJob would be. Start one per top-level
+// test.
 type stack struct {
 	BaseURL string // http://127.0.0.1:<port>
 	CH      *testutil.TestClickHouse
@@ -39,7 +41,7 @@ type stack struct {
 type project struct{ ID, PublicKey, PrivateKey string }
 
 // workers are the worker binaries a stack runs: every one an SDK's requests reach.
-var workers = []string{"events", "identify", "alias", "upsert", "compliance"}
+var workers = []string{"events", "identify", "alias", "upsert"}
 
 // startStack builds pug and starts the server and its workers. Everything it starts stops when
 // the test ends, before the containers' namespaces are reclaimed.
@@ -89,6 +91,8 @@ func startStack(t *testing.T) *stack {
 		ready = append(ready, "http://"+addr+"/readyz")
 	}
 	waitReady(t, procs, ready)
+	// The erasures an SDK asks for complete only once the pass has run on them, twice at least.
+	runEvery(t, bin, "erasure", logs, env, 2*time.Second)
 	return &stack{BaseURL: "http://127.0.0.1:" + ports[0], CH: ch, PG: pg}
 }
 
@@ -112,7 +116,7 @@ func build(t *testing.T, root string) string {
 	dir := t.TempDir()
 	cmd := exec.Command("go", "build", "-ldflags=-s -w", "-o", dir, "./cmd/server",
 		"./cmd/workers/events", "./cmd/workers/profile/identify", "./cmd/workers/profile/alias",
-		"./cmd/workers/profile/upsert", "./cmd/workers/compliance")
+		"./cmd/workers/profile/upsert", "./cmd/cron/erasure")
 	cmd.Dir = root
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("build pug: %v\n%s", err, out)
@@ -157,6 +161,54 @@ func start(t *testing.T, bin, name, logs string, env []string) *process {
 		close(p.done)
 	}()
 	return p
+}
+
+// runEvery runs the binary name now and then every interval until the test ends, appending each
+// run's output to one log. A failed run doesn't fail the test, as a worker's errors don't: a test
+// that needs what the runs do fails at its own read. When the test failed, it logs how many runs
+// failed and the end of that log.
+func runEvery(t *testing.T, bin, name, logs string, env []string, interval time.Duration) {
+	t.Helper()
+	ctx, log, dir := t.Context(), filepath.Join(logs, name+".log"), t.TempDir()
+	done := make(chan struct{})
+	var runs, failed int
+	var last error
+	go func() {
+		defer close(done)
+		for {
+			runs++
+			if err := runOnce(ctx, filepath.Join(bin, name), dir, log, env); err != nil && ctx.Err() == nil {
+				failed, last = failed+1, err
+			}
+			select {
+			case <-ctx.Done(): // just before the cleanups run
+				return
+			case <-time.After(interval):
+			}
+		}
+	}()
+	t.Cleanup(func() {
+		<-done
+		if t.Failed() {
+			t.Logf("%s (%d of %d runs failed, the last with %v), the last lines of its log:\n%s",
+				name, failed, runs, last, tail(log, 100))
+		}
+	})
+}
+
+// runOnce runs the binary at path to its end in dir, appending its output to log. Once ctx is
+// done it ends a run still going the way stop ends a process: SIGTERM, then SIGKILL 10s later.
+func runOnce(ctx context.Context, path, dir, log string, env []string) error {
+	f, err := os.OpenFile(log, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = f.Close() }()
+	cmd := exec.CommandContext(ctx, path)
+	cmd.Env, cmd.Dir, cmd.Stdout, cmd.Stderr = env, dir, f, f
+	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }
+	cmd.WaitDelay = 10 * time.Second
+	return cmd.Run()
 }
 
 // waitReady waits up to 60s for every process to answer 200 on its readiness probe.
