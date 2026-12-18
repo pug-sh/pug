@@ -193,6 +193,8 @@ linters:
         - github\.com/pug-sh/pug/internal/app/cron/meter\.setupFailed
         - github\.com/pug-sh/pug/internal/app/cron/expiredtokens\.setupFailed
         - github\.com/pug-sh/pug/internal/app/cron/affiliates\.setupFailed
+        - github\.com/pug-sh/pug/internal/app/cron/tiles\.setupFailed
+        - github\.com/pug-sh/pug/internal/app/cron/bursts\.setupFailed
         # recordError is the ClickHouse wrapper's RecordErrorOnSpan, minus cancels.
         - github\.com/pug-sh/pug/internal/deps/clickhouse\.recordError
     gosec:

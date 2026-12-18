@@ -15,6 +15,7 @@ import (
 	"connectrpc.com/grpcreflect"
 	"github.com/pug-sh/pug/internal/app/server/mcp"
 	pogrpc "github.com/pug-sh/pug/internal/app/server/rpc"
+	annotationsrpc "github.com/pug-sh/pug/internal/app/server/rpc/dashboard/annotations"
 	appverificationrpc "github.com/pug-sh/pug/internal/app/server/rpc/dashboard/appverification"
 	audiencesrpc "github.com/pug-sh/pug/internal/app/server/rpc/dashboard/audiences"
 	billingrpc "github.com/pug-sh/pug/internal/app/server/rpc/dashboard/billing"
@@ -37,6 +38,7 @@ import (
 	sharedprojectsrpc "github.com/pug-sh/pug/internal/app/server/rpc/shared/projects"
 	"github.com/pug-sh/pug/internal/app/server/webhook"
 	"github.com/pug-sh/pug/internal/cookieless"
+	coreannotations "github.com/pug-sh/pug/internal/core/annotations"
 	"github.com/pug-sh/pug/internal/core/appverification"
 	coreaudiences "github.com/pug-sh/pug/internal/core/audiences"
 	"github.com/pug-sh/pug/internal/core/billing/entitlement"
@@ -51,6 +53,7 @@ import (
 	coreusage "github.com/pug-sh/pug/internal/core/usage"
 	"github.com/pug-sh/pug/internal/crawler"
 	"github.com/pug-sh/pug/internal/crawlerips"
+	"github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1/annotationsv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/dashboard/appverification/v1/appverificationv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/dashboard/audiences/v1/audiencesv1connect"
 	"github.com/pug-sh/pug/internal/gen/proto/dashboard/billing/v1/billingv1connect"
@@ -117,10 +120,7 @@ func start(ctx context.Context, d *deps) error {
 	warnStalledDeletions(ctx, queriesRo.HasStalledProjectDeletions)
 	warnStalledErasures(ctx, queriesRo.HasStalledEraseRequests)
 	orgsSvc := coreorgs.NewServiceWithRoleCache(d.pgRo, d.pgW, d.nats, d.redis.Unwrap()).WithSSOConnections(sso.cipher, sso.checkIssuer)
-	rollup30m := rollup30mUsable(ctx, d.rollup30m, func(ctx context.Context) (bool, error) {
-		return coreinsights.Rollup30mBuilt(ctx, d.ch)
-	})
-	insightsExecutor := coreinsights.NewExecutor(d.ch, coreinsights.WithRollup30m(rollup30m))
+	insightsExecutor := coreinsights.NewExecutor(d.ch, coreinsights.WithRollup30m(coreinsights.Rollup30mUsable(ctx, d.ch, d.insights)))
 	insightsSvc := coreinsights.NewService(insightsExecutor, d.redis.Unwrap())
 
 	handlerOpts := pogrpc.HandlerOptions(d.otelInterceptor, d.authz, orgsSvc)
@@ -147,9 +147,9 @@ func start(ctx context.Context, d *deps) error {
 	appVerificationPath, appVerificationHandler := appverificationv1connect.NewAppVerificationServiceHandler(
 		appverificationrpc.NewServer(appverification.NewService(d.pgW)), handlerOpts)
 	dashboardsPath, dashboardsHandler := dashboardsv1connect.NewDashboardsServiceHandler(
-		dashboardsrpc.NewServer(dashboardsSvc, insightsExecutor), handlerOpts)
+		dashboardsrpc.NewServer(dashboardsSvc, insightsSvc), handlerOpts)
 	publicDashboardsPath, publicDashboardsHandler := publicdashboardsv1connect.NewSharedDashboardsServiceHandler(
-		publicdashboardsrpc.NewServer(dashboardsSvc, insightsExecutor), handlerOpts)
+		publicdashboardsrpc.NewServer(dashboardsSvc, insightsSvc), handlerOpts)
 
 	email, err := newEmail(ctx, queriesRo, d.redis.Unwrap())
 	if err != nil {
@@ -192,6 +192,8 @@ func start(ctx context.Context, d *deps) error {
 	billingPath, billingHandler := billingv1connect.NewBillingServiceHandler(
 		billingrpc.NewServer(subscriptionSvc, meter.NewReader(dbread.New(d.pgW)), affiliateProgram), handlerOpts)
 
+	annotationsPath, annotationsHandler := annotationsv1connect.NewAnnotationsServiceHandler(
+		annotationsrpc.NewServer(coreannotations.NewService(d.pgW)), handlerOpts)
 	audiencesPath, audiencesHandler := audiencesv1connect.NewAudiencesServiceHandler(
 		audiencesrpc.NewServer(coreaudiences.NewService(d.pgW, d.ch)), handlerOpts)
 
@@ -247,6 +249,7 @@ func start(ctx context.Context, d *deps) error {
 	handle(projectsPath, pogrpc.WithCORS(ctx, d.corsOrigins, dashboardMW.Wrap(projectsHandler)))
 	handle(appVerificationPath, pogrpc.WithCORS(ctx, d.corsOrigins, dashboardMW.Wrap(appVerificationHandler)))
 	handle(dashboardsPath, pogrpc.WithCORS(ctx, d.corsOrigins, dashboardMW.Wrap(dashboardsHandler)))
+	handle(annotationsPath, pogrpc.WithCORS(ctx, d.corsOrigins, dashboardMW.Wrap(annotationsHandler)))
 	handle(audiencesPath, pogrpc.WithCORS(ctx, d.corsOrigins, dashboardMW.Wrap(audiencesHandler)))
 	handle(orgEmailProvidersPath, pogrpc.WithCORS(ctx, d.corsOrigins, dashboardMW.Wrap(orgEmailProvidersHandler)))
 	handle(customersPath, pogrpc.WithCORS(ctx, d.corsOrigins, dashboardMW.Wrap(customersHandler)))

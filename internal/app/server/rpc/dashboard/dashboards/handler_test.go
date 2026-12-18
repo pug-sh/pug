@@ -131,8 +131,7 @@ func TestHandler_QueryDashboard_ReturnsTrendResults(t *testing.T) {
 	ctx := context.Background()
 
 	svc := coredashboards.NewService(db.PgRO, db.PgW)
-	executor := coreinsights.NewExecutor(ch.Conn)
-	s := NewServer(svc, executor)
+	s := NewServer(svc, coreinsights.NewService(coreinsights.NewExecutor(ch.Conn), testutil.SetupRedis(t).Client))
 
 	orgID := xid.New().String()
 	projectID := xid.New().String()

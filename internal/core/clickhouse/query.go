@@ -379,6 +379,22 @@ func (q *Query) WithSpillThreshold(thresholdBytes int) *Query {
 	return q
 }
 
+// WithMaxMemoryUsage caps the memory the query may use at bytes
+// (max_memory_usage). Past it ClickHouse stops the query with
+// MEMORY_LIMIT_EXCEEDED, where without a cap of its own it would take what the
+// server's other queries need. Apply only to the outermost query, same SETTINGS
+// placement rule as WithQueryCache.
+//
+// Panics if bytes is 0, which ClickHouse reads as no cap: the opposite of the
+// caller's intent.
+func (q *Query) WithMaxMemoryUsage(bytes uint64) *Query {
+	if bytes == 0 {
+		panic("clickhouse: Query.WithMaxMemoryUsage: bytes must be positive, got 0")
+	}
+	q.settings = upsertSetting(q.settings, settingKV{key: "max_memory_usage", value: strconv.FormatUint(bytes, 10)})
+	return q
+}
+
 // With adds a named CTE. The sub-query's args are emitted before the main query's args.
 // Panics if sub is nil; pass a non-nil *Query or guard with a nil check before calling.
 //

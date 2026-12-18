@@ -113,11 +113,13 @@ build:
 	go build -o bin/pug-cron-usage ./cmd/cron/usage
 	go build -o bin/pug-cron-purge ./cmd/cron/purge
 	go build -o bin/pug-cron-erasure ./cmd/cron/erasure
+	go build -o bin/pug-cron-bursts ./cmd/cron/bursts
 	go build -o bin/pug-cron-retention ./cmd/cron/retention
 	go build -o bin/pug-cron-billing-reconcile ./cmd/cron/billing-reconcile
 	go build -o bin/pug-cron-billing-meter ./cmd/cron/billing-meter
 	go build -o bin/pug-cron-expired-tokens ./cmd/cron/expired-tokens
 	go build -o bin/pug-cron-affiliates ./cmd/cron/affiliates
+	go build -o bin/pug-cron-tiles ./cmd/cron/tiles
 
 .PHONY: fmt
 fmt:

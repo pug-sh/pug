@@ -78,6 +78,12 @@ var permissionRegistry = map[string]authzspec.Spec{
 	"/dashboard.appverification.v1.AppVerificationService/List":   authzspec.JWTProjGated(authz.ResourceAppClaim, authz.ActionRead),
 	"/dashboard.appverification.v1.AppVerificationService/Revoke": authzspec.JWTProjGated(authz.ResourceAppClaim, authz.ActionDelete),
 
+	// --- dashboard.annotations.v1.AnnotationsService ---
+	"/dashboard.annotations.v1.AnnotationsService/List":   authzspec.ProjGated(authz.ResourceAnnotation, authz.ActionRead),
+	"/dashboard.annotations.v1.AnnotationsService/Create": authzspec.ProjGated(authz.ResourceAnnotation, authz.ActionCreate),
+	"/dashboard.annotations.v1.AnnotationsService/Update": authzspec.ProjGated(authz.ResourceAnnotation, authz.ActionUpdate),
+	"/dashboard.annotations.v1.AnnotationsService/Delete": authzspec.ProjGated(authz.ResourceAnnotation, authz.ActionDelete),
+
 	// --- dashboard.audiences.v1.AudiencesService ---
 	"/dashboard.audiences.v1.AudiencesService/Create":  authzspec.ProjGated(authz.ResourceAudience, authz.ActionCreate),
 	"/dashboard.audiences.v1.AudiencesService/Get":     authzspec.ProjGated(authz.ResourceAudience, authz.ActionRead),
