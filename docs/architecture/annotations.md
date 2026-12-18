@@ -347,7 +347,8 @@ leaves them alone, and event retention doesn't apply to them.
 
 The pass logs:
 - one line per pass: candidates, noted, extended, skipped;
-- one line per burst, with its project id and counts.
+- one line per burst, with its project id, its setup's `setup_key` and its counts. The setup's
+  fields are strings a client sent, and no erasure reaches a log, so they stay out of it.
 
 It records errors where they're detected (`telemetry.RecordError`), by the conventions in
 `telemetry.md`.

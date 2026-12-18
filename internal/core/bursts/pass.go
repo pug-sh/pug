@@ -315,16 +315,13 @@ func reported(v string) *string {
 	return &v
 }
 
+// burstAttrs names a burst in a log line by its project, its setup's key and
+// its counts. The setup's fields are strings a client sent, and a log is out
+// of reach of any erasure, so they stay out of it.
 func burstAttrs(f found, d *annotationsv1.BurstDetails) []any {
 	return []any{
 		slog.String("project_id", f.projectID),
-		slog.String("hostname", f.setup.Hostname),
-		slog.String("browser", f.setup.Browser),
-		slog.String("browser_version", f.setup.BrowserVersion),
-		slog.String("os", f.setup.OS),
-		slog.String("os_version", f.setup.OSVersion),
-		slog.String("screen_size", f.setup.ScreenSize),
-		slog.String("time_zone", f.setup.TimeZone),
+		slog.String("setup_key", f.key),
 		slog.Int64("new_visitors", d.GetNewVisitorCount()),
 		slog.Int64("page_views", d.GetPageViewCount()),
 		slog.Int64("referred_visitors", d.GetReferredVisitorCount()),

@@ -1,8 +1,10 @@
 package bursts
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 	"testing"
@@ -533,6 +535,30 @@ func TestSwitchOffWritesNothing(t *testing.T) {
 	}
 	if got := f.rows(t); len(got) != 0 {
 		t.Errorf("rows = %+v, want none", got)
+	}
+}
+
+// The pass's log lines name a setup by its key, never by the strings its
+// visitors reported, which no erasure reaches once they are in a log.
+func TestLogsNameTheSetupByItsKey(t *testing.T) {
+	f := newPassFixture(t)
+	f.insert(t, spread(f.project, crowd("fresh", 180), setupA, passNow.Add(-10*time.Minute), 3*time.Minute)...)
+	var buf bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+
+	if _, err := NewService(f.ch.Conn, f.notes, Config{}).Pass(t.Context(), passNow); err != nil {
+		t.Fatalf("Pass: %v", err)
+	}
+	logs := buf.String()
+	if !strings.Contains(logs, "burst would be noted") || !strings.Contains(logs, "setup_key="+setupA.Key()) {
+		t.Errorf("logs = %q, want a line for the burst with its setup_key", logs)
+	}
+	for _, v := range []string{setupA.Hostname, setupA.Browser, setupA.BrowserVersion, setupA.OS, setupA.OSVersion, setupA.ScreenSize, setupA.TimeZone} {
+		if v != "" && strings.Contains(logs, v) {
+			t.Errorf("logs hold the setup's %q: %q", v, logs)
+		}
 	}
 }
 
