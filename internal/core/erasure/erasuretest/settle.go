@@ -3,6 +3,7 @@
 package erasuretest
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -16,10 +17,15 @@ import (
 // the pass can't erase is marked failed, which is no error of the pass's.
 func Pass(t testing.TB, pgW *pgxpool.Pool, ch driver.Conn) {
 	t.Helper()
-	if err := erasure.NewService(pgW, ch).Pass(t.Context(), time.Now()); err != nil {
+	if err := erasure.NewService(pgW, ch, noAnswers{}).Pass(t.Context(), time.Now()); err != nil {
 		t.Fatalf("erasure pass: %v", err)
 	}
 }
+
+// noAnswers stands in for Redis, which the packages using Pass store no answers in.
+type noAnswers struct{}
+
+func (noAnswers) Erase(context.Context, string) error { return nil }
 
 // Settle runs the erasure pass every 200ms until request requestID of project
 // projectID is completed or failed, and returns which. It fails the test after a
