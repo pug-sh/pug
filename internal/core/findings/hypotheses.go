@@ -3,6 +3,7 @@ package findings
 import (
 	"fmt"
 	"math"
+	"slices"
 	"time"
 
 	"google.golang.org/protobuf/proto"
@@ -85,11 +86,11 @@ func valueClaim(o *findingsv1.Observed, event, more string) (claim, property, va
 		return "", "", "", false
 	}
 	claim = fmt.Sprintf("%s accounts for %d of the %d %s %s events", shown(v.GetValue()), events(v.GetChange()), events(whole), more, event)
-	for _, c := range o.GetLead().GetControls() {
-		if c.GetBaseline() > 0 && math.Abs(c.GetChange()) <= nearBaseline*c.GetBaseline() {
-			claim += ", and " + shown(c.GetValue()) + " stayed near its baseline"
-			break
-		}
+	i := slices.IndexFunc(o.GetLead().GetControls(), func(c *findingsv1.ValueChange) bool {
+		return c.GetBaseline() > 0 && math.Abs(c.GetChange()) <= nearBaseline*c.GetBaseline()
+	})
+	if i >= 0 {
+		claim += ", and " + shown(o.GetLead().GetControls()[i].GetValue()) + " stayed near its baseline"
 	}
 	return claim, o.GetLead().GetProperty(), v.GetValue(), true
 }

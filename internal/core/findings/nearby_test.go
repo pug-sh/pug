@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -32,12 +33,15 @@ func (f *fakeNotes) List(_ context.Context, _ string, start, end time.Time, _ in
 	f.start, f.end = start, end
 	from := 0
 	if pageToken != "" {
-		fmt.Sscan(pageToken, &from)
+		var err error
+		if from, err = strconv.Atoi(pageToken); err != nil {
+			return nil, "", err
+		}
 	}
 	to := min(from+2, len(f.notes))
 	next := ""
 	if to < len(f.notes) {
-		next = fmt.Sprint(to)
+		next = strconv.Itoa(to)
 	}
 	return f.notes[from:to], next, nil
 }
