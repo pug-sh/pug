@@ -447,14 +447,22 @@ func (s *Service) eraseAnswers(ctx context.Context, reqs []*batchedRequest) erro
 
 // complete completes each of reqs done on every table, in one transaction, and clears the chart
 // query of each note naming its person: one saved since the freeze, or one a request an older job
-// froze still holds. A request another writer moved on since the pass read it is left as it is. It
-// returns the requests it completed.
+// froze still holds. Note writes wait while it runs. A request another writer moved on since the
+// pass read it is left as it is. It returns the requests it completed.
 func (s *Service) complete(ctx context.Context, reqs []*batchedRequest) (map[*batchedRequest]bool, error) {
 	completed := map[*batchedRequest]bool{}
 	if !slices.ContainsFunc(reqs, (*batchedRequest).doneOnAll) {
 		return completed, nil
 	}
 	err := s.inTx(ctx, "completing erase requests", nil, func(q *dbwrite.Queries) error {
+		// A note saved meanwhile then either commits before the clears below read the notes, or waits
+		// and commits after the requests complete, which makes it new data. Taken before any request's
+		// row, so a note write never holds what this waits for.
+		if err := q.LockAnnotationWrites(ctx); err != nil {
+			slog.ErrorContext(ctx, "failed to hold note writes back to complete erase requests", slogx.Error(err))
+			telemetry.RecordError(ctx, err)
+			return err
+		}
 		for _, r := range reqs {
 			if !r.doneOnAll() {
 				continue

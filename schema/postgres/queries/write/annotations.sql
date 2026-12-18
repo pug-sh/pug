@@ -46,6 +46,13 @@ where project_id = @project_id and id = @id and origin = 'ORIGIN_BURST';
 -- nothing else.
 select pg_advisory_xact_lock(1886742321, hashtext(@project_id::text || ':' || @setup_key::text));
 
+-- name: LockAnnotationWrites :exec
+-- Waits for the note writes under way to commit, and holds new ones back until the transaction ends, so a clear
+-- that follows sees every note committed before the transaction does. Reads go on. The mode conflicts with the
+-- row exclusive lock an insert, update or delete takes, and with itself, so two holders that then write can't
+-- deadlock each other.
+lock table annotations in share row exclusive mode;
+
 -- name: ClearAnnotationChartQueriesNaming :execrows
 -- Clears the chart query of a project's notes that hold one of ids as a whole string value at any depth, such as a
 -- filter on a person's distinct id, for erasure. The notes themselves stay.

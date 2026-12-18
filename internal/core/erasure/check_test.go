@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/rs/xid"
 
 	chdep "github.com/pug-sh/pug/internal/deps/clickhouse"
 )
@@ -425,6 +426,71 @@ func TestChartQueriesSavedSinceTheFreezeWaitForCompletion(t *testing.T) {
 	if !f.hasChartQuery(t, saved) {
 		t.Error("a pass that didn't complete the request cleared a note's chart query")
 	}
+}
+
+// A note saved while the completing transaction runs is either seen by its clear or saved after the
+// request completes, which makes it new data ("Late writes" in erasure.md). A note insert held open
+// across the completion is under way: the completion waits for it, then clears its chart query.
+func TestCompletionWaitsForANoteBeingSaved(t *testing.T) {
+	f := newFixture(t)
+	pid := f.person(t, 2)
+	id := f.request(t, text(pid), text("user-1"))
+	f.passAt(t, time.Now())
+	completeAt := f.created(t, f.outcome(t, id).batchID).Add(time.Second)
+	f.waitForDeletes(t)
+
+	tx, err := f.pg.PgW.Begin(t.Context())
+	if err != nil {
+		t.Fatalf("begin saving a note: %v", err)
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(t.Context())) }()
+	note := xid.New().String()
+	if _, err := tx.Exec(t.Context(), insertNote, note, f.projectID, "Saving", chartQueryNaming("anon-1")); err != nil {
+		t.Fatalf("save a note: %v", err)
+	}
+
+	done := make(chan error, 1)
+	go func() { done <- f.svc.Pass(t.Context(), completeAt) }()
+	finished, deadline := false, time.After(time.Minute)
+	for waiting := false; !waiting && !finished; {
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Fatalf("Pass: %v", err)
+			}
+			finished = true
+		case <-deadline:
+			t.Fatal("the pass neither finished nor waited for the note being saved")
+		case <-time.After(20 * time.Millisecond):
+			waiting = f.waitsOnAnnotations(t)
+		}
+	}
+	if err := tx.Commit(t.Context()); err != nil {
+		t.Fatalf("commit the note: %v", err)
+	}
+	if !finished {
+		if err := <-done; err != nil {
+			t.Fatalf("Pass: %v", err)
+		}
+	}
+
+	f.wantCompleted(t, id)
+	if f.hasChartQuery(t, note) {
+		t.Error("a note saved while the request completed keeps its chart query naming the person")
+	}
+}
+
+// waitsOnAnnotations reports whether a session of this test's database waits for a lock on the notes
+// table.
+func (f *fixture) waitsOnAnnotations(t *testing.T) bool {
+	t.Helper()
+	var waiting bool
+	if err := f.pg.PgW.QueryRow(t.Context(), `select exists (select 1 from pg_locks
+		where database = (select oid from pg_database where datname = current_database())
+		  and relation = 'annotations'::regclass and not granted)`).Scan(&waiting); err != nil {
+		t.Fatalf("read lock waits: %v", err)
+	}
+	return waiting
 }
 
 // A stored answer can hold a person's id after their events are gone, so a request completes only

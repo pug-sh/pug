@@ -188,6 +188,19 @@ func (q *Queries) ExtendBurstAnnotation(ctx context.Context, arg ExtendBurstAnno
 	return result.RowsAffected(), nil
 }
 
+const lockAnnotationWrites = `-- name: LockAnnotationWrites :exec
+lock table annotations in share row exclusive mode
+`
+
+// Waits for the note writes under way to commit, and holds new ones back until the transaction ends, so a clear
+// that follows sees every note committed before the transaction does. Reads go on. The mode conflicts with the
+// row exclusive lock an insert, update or delete takes, and with itself, so two holders that then write can't
+// deadlock each other.
+func (q *Queries) LockAnnotationWrites(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, lockAnnotationWrites)
+	return err
+}
+
 const lockBurstSetup = `-- name: LockBurstSetup :exec
 select pg_advisory_xact_lock(1886742321, hashtext($1::text || ':' || $2::text))
 `

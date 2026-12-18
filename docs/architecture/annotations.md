@@ -468,9 +468,11 @@ a person's distinct id or external id names them. Data-subject erasure's freeze 
 notes whose chart query holds one of the request's identifiers as a whole string value at any
 depth (`ClearAnnotationChartQueriesNaming`). The note itself stays, and its etag moves. The
 transaction that completes the request clears them again, for a note saved since the freeze from
-a chart open since before. A note saved after that is new data, as an event after the request's
-cut is (`erasure.md`, "Late writes"). A delete by id finds a person that only a chart query still
-names, such as once retention deleted their events, so a repeat call clears it (`profiles.md`).
+a chart open since before. It holds note writes back first, after the ones under way commit, so a
+note saved meanwhile is either cleared or saved after the request completes. A note saved after
+that is new data, as an event after the request's cut is (`erasure.md`, "Late writes"). A delete
+by id finds a person that only a chart query still names, such as once retention deleted their
+events, so a repeat call clears it (`profiles.md`).
 Erasure doesn't reach:
 - a filter matching part of an identifier, such as a `contains` or prefix filter;
 - a person's name or id typed into a note's text, which is the writer's, as a dashboard's name is;

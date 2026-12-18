@@ -202,11 +202,17 @@ func TestFreezeMovesPendingToProcessing(t *testing.T) {
 func (f *fixture) note(t *testing.T, projectID, value string) string {
 	t.Helper()
 	id := xid.New().String()
-	query := `{"insightType":"INSIGHT_TYPE_TRENDS","filterGroups":[{"filters":[{"property":"$distinct_id",` +
-		`"operator":"FILTER_OPERATOR_EQUALS","values":["` + value + `"]}]}]}`
-	f.exec(t, "insert into annotations (id, project_id, start_time, text, origin, chart_query) values ($1, $2, now(), $3, 'ORIGIN_PERSON', $4::jsonb)",
-		id, projectID, "Note on "+value, query)
+	f.exec(t, insertNote, id, projectID, "Note on "+value, chartQueryNaming(value))
 	return id
+}
+
+// insertNote adds a person's note at now with a chart query: $1 id, $2 project, $3 text, $4 chart query.
+const insertNote = "insert into annotations (id, project_id, start_time, text, origin, chart_query) values ($1, $2, now(), $3, 'ORIGIN_PERSON', $4::jsonb)"
+
+// chartQueryNaming is a chart query filtered on value as a distinct id.
+func chartQueryNaming(value string) string {
+	return `{"insightType":"INSIGHT_TYPE_TRENDS","filterGroups":[{"filters":[{"property":"$distinct_id",` +
+		`"operator":"FILTER_OPERATOR_EQUALS","values":["` + value + `"]}]}]}`
 }
 
 // hasChartQuery reports whether the note keeps its chart query.
