@@ -11,6 +11,7 @@ import (
 	"google.golang.org/protobuf/types/known/fieldmaskpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	commonannotationsv1 "github.com/pug-sh/pug/internal/gen/proto/common/annotations/v1"
 	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
 )
 
@@ -74,15 +75,15 @@ func TestNoteFieldValidation(t *testing.T) {
 	for _, c := range []struct {
 		name     string
 		emoji    *string
-		category *annotationsv1.Category
+		category *commonannotationsv1.Category
 		uri      *string
 		valid    bool
 	}{
 		{"a 35-byte emoji", proto.String(kiss), nil, nil, true},
 		{"a 64-byte emoji", proto.String(strings.Repeat(string(rune(0x1F680)), 16)), nil, nil, true},
 		{"a 65-byte emoji", proto.String(strings.Repeat(string(rune(0x1F680)), 16) + "a"), nil, nil, false},
-		{"a category", nil, annotationsv1.Category_CATEGORY_RELEASE.Enum(), nil, true},
-		{"category 9", nil, annotationsv1.Category(9).Enum(), nil, false},
+		{"a category", nil, commonannotationsv1.Category_CATEGORY_RELEASE.Enum(), nil, true},
+		{"category 9", nil, commonannotationsv1.Category(9).Enum(), nil, false},
 		{"an https link", nil, nil, proto.String("https://example.com/releases/1"), true},
 		// Set but empty: no link, which is how an Update with no mask clears one.
 		{"an empty link", nil, nil, proto.String(""), true},

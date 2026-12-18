@@ -18,6 +18,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/pug-sh/pug/internal/deps/postgres"
+	commonannotationsv1 "github.com/pug-sh/pug/internal/gen/proto/common/annotations/v1"
 	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
 	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
@@ -38,7 +39,7 @@ type PersonNote struct {
 	Text     string
 	Start    time.Time
 	Emoji    string // "" for the category's default
-	Category annotationsv1.Category
+	Category commonannotationsv1.Category
 	URI      string // "" or https
 }
 
@@ -219,7 +220,7 @@ func decode(r dbread.ListAnnotationsRow) (*annotationsv1.Annotation, error) {
 	if !ok {
 		return nil, fmt.Errorf("annotation %s has unknown origin %q", r.ID, r.Origin)
 	}
-	category, ok := annotationsv1.Category_value[r.Category]
+	category, ok := commonannotationsv1.Category_value[r.Category]
 	if !ok {
 		return nil, fmt.Errorf("annotation %s has unknown category %q", r.ID, r.Category)
 	}
@@ -228,7 +229,7 @@ func decode(r dbread.ListAnnotationsRow) (*annotationsv1.Annotation, error) {
 		StartTime:  timestamppb.New(r.StartTime.Time),
 		Text:       proto.String(r.Text),
 		Origin:     annotationsv1.Origin(origin).Enum(),
-		Category:   annotationsv1.Category(category).Enum(),
+		Category:   commonannotationsv1.Category(category).Enum(),
 		CreateTime: timestamppb.New(r.CreateTime.Time),
 		UpdateTime: timestamppb.New(r.UpdateTime.Time),
 	}

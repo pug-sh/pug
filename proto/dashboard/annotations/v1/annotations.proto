@@ -2,6 +2,7 @@ edition = "2024";
 package dashboard.annotations.v1;
 
 import "buf/validate/validate.proto";
+import "common/annotations/v1/annotations.proto";
 import "google/protobuf/field_mask.proto";
 import "google/protobuf/timestamp.proto";
 import option "google/protobuf/cpp_features.proto";
@@ -48,26 +49,6 @@ export enum Origin {
   ORIGIN_BURST = 2;
 }
 
-// What a note is about.
-export enum Category {
-  CATEGORY_UNSPECIFIED = 0;
-  // A release or a deploy.
-  CATEGORY_RELEASE = 1;
-  // A marketing campaign.
-  CATEGORY_CAMPAIGN = 2;
-  // An outage or another incident.
-  CATEGORY_INCIDENT = 3;
-  // An experiment, such as an A/B test.
-  CATEGORY_EXPERIMENT = 4;
-  // A change in traffic. Every burst note is in this category.
-  CATEGORY_TRAFFIC = 5;
-  // A problem with the data, such as a gap in tracking.
-  CATEGORY_DATA = 6;
-  // A change in an audience.
-  CATEGORY_AUDIENCE = 7;
-  CATEGORY_OTHER = 8;
-}
-
 // A note pinned to a moment, or to a span, on the project's charts.
 export message Annotation {
   string id = 1;
@@ -91,7 +72,7 @@ export message Annotation {
   // One emoji, which the dashboard draws as Twemoji. Empty for the category's
   // default.
   string emoji = 10;
-  Category category = 11;
+  common.annotations.v1.Category category = 11;
   // A link the note is about. https only.
   string uri = 12;
 }
@@ -167,7 +148,7 @@ export message CreateRequest {
   // One emoji, which the dashboard draws as Twemoji. Empty for the category's
   // default.
   string emoji = 3 [(buf.validate.field).string.max_bytes = 64];
-  Category category = 4 [(buf.validate.field).enum.defined_only = true];
+  common.annotations.v1.Category category = 4 [(buf.validate.field).enum.defined_only = true];
   // A link the note is about. https only. Empty for none.
   string uri = 5 [(buf.validate.field) = {
     string: {max_len: 2048}
@@ -213,7 +194,7 @@ export message UpdateRequest {
   }];
   // Under CreateRequest.emoji's rules.
   string emoji = 4 [(buf.validate.field).string.max_bytes = 64];
-  Category category = 5 [(buf.validate.field).enum.defined_only = true];
+  common.annotations.v1.Category category = 5 [(buf.validate.field).enum.defined_only = true];
   // Under CreateRequest.uri's rules.
   string uri = 6 [(buf.validate.field) = {
     string: {max_len: 2048}

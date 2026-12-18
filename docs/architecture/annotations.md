@@ -112,7 +112,7 @@ A Postgres migration (036) creates `annotations`:
 | `delete_time` | `timestamptz` | when someone dismissed a burst note (a soft delete, AIP-164) |
 | `create_time`, `update_time` | `timestamptz` not null | `update_time` through the `moddatetime` trigger |
 | `emoji` | `text` not null default `''` | one emoji the dashboard draws as Twemoji; `''` for the category's default |
-| `category` | `varchar(40)` not null default `'CATEGORY_UNSPECIFIED'` | the proto enum name of `Category`; every burst note is `CATEGORY_TRAFFIC` |
+| `category` | `varchar(40)` not null default `'CATEGORY_UNSPECIFIED'` | the proto enum name of `common.annotations.v1.Category`; every burst note is `CATEGORY_TRAFFIC` |
 | `uri` | `text` not null default `''` | a link the note is about; `''` for none |
 
 Migration 037 adds the last three, and files burst notes written

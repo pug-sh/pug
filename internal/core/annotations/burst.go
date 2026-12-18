@@ -13,6 +13,7 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 
 	"github.com/pug-sh/pug/internal/deps/postgres"
+	commonannotationsv1 "github.com/pug-sh/pug/internal/gen/proto/common/annotations/v1"
 	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
 	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
@@ -25,7 +26,7 @@ type Span struct{ Start, End time.Time }
 // Every burst note is about traffic, and its robot face tells it from a
 // person's note.
 const (
-	burstCategory = annotationsv1.Category_CATEGORY_TRAFFIC
+	burstCategory = commonannotationsv1.Category_CATEGORY_TRAFFIC
 	burstEmoji    = string(rune(0x1F916))
 )
 
