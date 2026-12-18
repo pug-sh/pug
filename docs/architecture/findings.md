@@ -153,7 +153,9 @@ more. A client should say it first, since there may be nothing to explain.
 Properties are ordered by how far their values are from moving as the whole did,
 in events: a value's count, less the event's count times the value's part of the
 baseline. Say the event fell from 5,000 to 4,000, and iOS from 2,400 to 1,600.
-Moving as the whole did, iOS would have 1,920, so it is 320 off.
+Moving as the whole did, iOS would have 1,920, so it is 320 off. The event's
+counts there are the first count's, which picked the values, so an event that
+came in between the two counts is in the totals alone.
 
 A share of the change can't rank them. It means nothing when the whole barely
 moved, or when values moved against each other, and a hostname that every event

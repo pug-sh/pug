@@ -44,7 +44,7 @@ const (
 // counter counts events as their charts do. It is *insights.Executor, but in tests.
 type counter interface {
 	CountWindows(ctx context.Context, projectID string, req *insightsv1.QueryRequest, series *insights.SeriesValue, windows []insights.TimeWindow, now time.Time) ([]int64, error)
-	CountDimensions(ctx context.Context, projectID string, req *insightsv1.QueryRequest, series *insights.SeriesValue, selected insights.TimeWindow, baseline []insights.TimeWindow, moved, largest int, factor float64, now time.Time) (insights.ValueCount, []insights.DimensionCounts, error)
+	CountDimensions(ctx context.Context, projectID string, req *insightsv1.QueryRequest, series *insights.SeriesValue, selected insights.TimeWindow, baseline []insights.TimeWindow, moved, largest int, whole insights.ValueCount, now time.Time) (insights.ValueCount, []insights.DimensionCounts, error)
 	DailyCounts(ctx context.Context, projectID, kind string, span insights.TimeWindow) ([]insights.DayCount, error)
 	NewestEvent(ctx context.Context, projectID string, now time.Time) (time.Time, bool, error)
 }
@@ -128,12 +128,9 @@ func (s *Service) Explain(ctx context.Context, projectID, timezone string, req *
 			keptTotal += counts[i+1]
 		}
 	}
-	// How the whole moved, so that the read can pick the values that moved least like it.
-	var factor float64
-	if keptTotal > 0 {
-		factor = float64(counts[0]) / float64(keptTotal)
-	}
-	total, dims, err := s.counts.CountDimensions(ctx, projectID, chart, series, window, kept, shownValues, maxControls+1, factor, now)
+	// How the chart moved, so that the read can pick the values that moved least like it.
+	charted := insights.ValueCount{Count: counts[0], Baseline: keptTotal}
+	total, dims, err := s.counts.CountDimensions(ctx, projectID, chart, series, window, kept, shownValues, maxControls+1, charted, now)
 	if err != nil {
 		return nil, fmt.Errorf("explain: %w", err)
 	}
@@ -152,7 +149,7 @@ func (s *Service) Explain(ctx context.Context, projectID, timezone string, req *
 		TimeRange:   timeRange(window),
 		Filling:     proto.Bool(now.Sub(window.To) < lateData),
 		ComputeTime: timestamppb.New(now),
-		Observed:    whole{total, len(kept)}.observe(dims, keptCounts),
+		Observed:    whole{total, len(kept), charted}.observe(dims, keptCounts),
 	}
 	for i, w := range weeks {
 		b := findingsv1.BaselineWindow_builder{TimeRange: timeRange(w.window), EventCount: &counts[i+1]}
@@ -173,9 +170,12 @@ func timeRange(w insights.TimeWindow) *commonv1.TimeRange {
 
 // whole is everything a finding counts, which each property splits by its values: total.Count in
 // the window and total.Baseline over all the baseline windows, of which there are windows.
+// charted is the same two as the chart counts them, which the read picked its values by: events
+// that came in between the reads are in total alone.
 type whole struct {
 	total   insights.ValueCount
 	windows int
+	charted insights.ValueCount
 }
 
 func (w whole) baseline(n int64) float64 { return float64(n) / float64(max(w.windows, 1)) }
@@ -184,13 +184,17 @@ func (w whole) change(v insights.ValueCount) float64 {
 	return float64(v.Count) - w.baseline(v.Baseline)
 }
 
-// excess is how many events v is off what the whole change predicts for a value of its size: what
-// it would have if it had moved as the total did. It is 0 without a baseline to tell its size.
+// excess is how many events v is off what the chart's change predicts for a value of its size:
+// what it would have if it had moved as the chart's count did. It is 0 without a baseline to tell
+// its size. CountDimensions picks the values furthest off by the same arithmetic, to the bit; the
+// conversion rounds the product before the difference, which Go may otherwise fuse into one
+// rounding.
 func (w whole) excess(v insights.ValueCount) float64 {
-	if w.total.Baseline == 0 {
+	if w.charted.Baseline == 0 {
 		return 0
 	}
-	return float64(v.Count) - float64(w.total.Count)*float64(v.Baseline)/float64(w.total.Baseline)
+	factor := float64(w.charted.Count) / float64(w.charted.Baseline)
+	return float64(v.Count) - float64(float64(v.Baseline)*factor)
 }
 
 func (w whole) valueChange(v insights.ValueCount) *findingsv1.ValueChange {
@@ -242,10 +246,9 @@ func (w whole) observe(dims []insights.DimensionCounts, kept []int64) *findingsv
 	return out.Build()
 }
 
-// lead returns the value of d that stands out most: the one furthest from what the whole change
-// predicts, or of two as far, the one that moved more. It is among the values that moved least
-// like the whole, but those were picked by counts read apart from these, so it looks at the
-// others too.
+// lead returns the value of d that stands out most: the one furthest from what the chart's change
+// predicts, or of two as far, the one that moved more. The read picks the values furthest off by
+// the same excess; it looks at the others too.
 func (w whole) lead(d insights.DimensionCounts) insights.ValueCount {
 	return slices.MaxFunc(slices.Concat(d.Moved, d.Largest, d.Standout), func(a, b insights.ValueCount) int {
 		return cmp.Or(

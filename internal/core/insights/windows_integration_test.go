@@ -22,6 +22,9 @@ import (
 	"github.com/pug-sh/pug/internal/testutil"
 )
 
+// flat is a chart whose count stayed as it was.
+var flat = insights.ValueCount{Count: 1, Baseline: 1}
+
 func utc(month time.Month, day, hour, minute int) time.Time {
 	return time.Date(2026, month, day, hour, minute, 0, 0, time.UTC)
 }
@@ -201,7 +204,7 @@ func TestIntegration_CountWindowsReadLiveAndClosedEndsAsTheChart(t *testing.T) {
 		}
 		// One series is counted by dimension from events, and its window ends where the chart's does.
 		total, _, err := executor.CountDimensions(ctx, "proj", req, &insights.SeriesValue{Property: "$os", Value: "iOS"},
-			closed, []insights.TimeWindow{weekAgo}, 5, 4, 1, now)
+			closed, []insights.TimeWindow{weekAgo}, 5, 4, flat, now)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -338,7 +341,7 @@ func TestIntegration_CountDimensionsAddUp(t *testing.T) {
 
 				executor := insights.NewExecutor(ch.Conn, insights.WithRollup30m(tc.on))
 				total, dims, err := executor.CountDimensions(ctx, "proj", tc.req, tc.series,
-					window(0), []insights.TimeWindow{window(1), window(2), window(3), window(4)}, 5, 4, 1, now)
+					window(0), []insights.TimeWindow{window(1), window(2), window(3), window(4)}, 5, 4, flat, now)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -376,14 +379,14 @@ func TestIntegration_CountDimensionsAddUp(t *testing.T) {
 
 	t.Run("no baseline", func(t *testing.T) {
 		total, dims, err := insights.NewExecutor(ch.Conn, insights.WithRollup30m(true)).CountDimensions(ctx, "proj",
-			countsReq("", false, ""), nil, spans["whole days"](0), nil, 5, 4, 1, now)
+			countsReq("", false, ""), nil, spans["whole days"](0), nil, 5, 4, flat, now)
 		if err != nil || total.Count == 0 || total.Baseline != 0 || len(dims) != len(dimensions) {
 			t.Errorf("total %+v, %d dimensions, err %v; want a count, no baseline and every dimension", total, len(dims), err)
 		}
 	})
 	t.Run("no events", func(t *testing.T) {
 		total, dims, err := insights.NewExecutor(ch.Conn, insights.WithRollup30m(true)).CountDimensions(ctx, "proj_empty",
-			countsReq("", false, ""), nil, spans["whole days"](0), []insights.TimeWindow{spans["whole days"](1)}, 5, 4, 1, now)
+			countsReq("", false, ""), nil, spans["whole days"](0), []insights.TimeWindow{spans["whole days"](1)}, 5, 4, flat, now)
 		if err != nil || total != (insights.ValueCount{}) || len(dims) != 0 {
 			t.Errorf("total %+v, dimensions %v, err %v; want nothing", total, dims, err)
 		}
@@ -473,7 +476,7 @@ func TestIntegration_DimensionsStandout(t *testing.T) {
 		"events":           {insights.NewExecutor(ch.Conn), countsReq("", false, "", equals("$country", "IN"))},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, dims, err := tc.executor.CountDimensions(ctx, "proj", tc.req, nil, later, []insights.TimeWindow{earlier}, 5, 4, 21.0/11, now)
+			_, dims, err := tc.executor.CountDimensions(ctx, "proj", tc.req, nil, later, []insights.TimeWindow{earlier}, 5, 4, insights.ValueCount{Count: 21, Baseline: 11}, now)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -520,7 +523,7 @@ func TestIntegration_WindowsMeetInsideABucket(t *testing.T) {
 	if !slices.Equal(counts, []int64{3, 2}) {
 		t.Errorf("counted %v, want 3 in the later week and 2 in the earlier", counts)
 	}
-	_, dims, err := executor.CountDimensions(ctx, "proj", countsReq("", false, ""), nil, later, []insights.TimeWindow{earlier}, 5, 4, 1, utc(12, 20, 0, 0))
+	_, dims, err := executor.CountDimensions(ctx, "proj", countsReq("", false, ""), nil, later, []insights.TimeWindow{earlier}, 5, 4, flat, utc(12, 20, 0, 0))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -558,7 +561,7 @@ func TestIntegration_WindowsMeetAMillisecondBeforeTheGrid(t *testing.T) {
 	if !slices.Equal(counts, []int64{1, 2}) {
 		t.Errorf("counted %v, want 1 in the later week and 2 in the earlier", counts)
 	}
-	_, dims, err := executor.CountDimensions(ctx, "proj", countsReq("", false, ""), nil, later, []insights.TimeWindow{earlier}, 5, 4, 1, utc(12, 20, 0, 0))
+	_, dims, err := executor.CountDimensions(ctx, "proj", countsReq("", false, ""), nil, later, []insights.TimeWindow{earlier}, 5, 4, flat, utc(12, 20, 0, 0))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -616,7 +619,7 @@ func TestIntegration_RawWindowsOverTheLimit(t *testing.T) {
 	if counts, err = executor.CountWindows(ctx, "proj", req, nil, windows, now); !errors.Is(err, insights.ErrTooManyRows) || counts != nil {
 		t.Errorf("five windows: %v, %v; want ErrTooManyRows", counts, err)
 	}
-	total, dims, err := executor.CountDimensions(ctx, "proj", req, nil, windows[0], windows[1:], 5, 4, 1, now)
+	total, dims, err := executor.CountDimensions(ctx, "proj", req, nil, windows[0], windows[1:], 5, 4, flat, now)
 	if !errors.Is(err, insights.ErrTooManyRows) || total != (insights.ValueCount{}) || dims != nil {
 		t.Errorf("five windows' dimensions: %+v, %v, %v; want ErrTooManyRows", total, dims, err)
 	}

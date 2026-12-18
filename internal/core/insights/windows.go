@@ -177,19 +177,20 @@ func (e *Executor) windowCountsQuery(projectID string, req *insightsv1.QueryRequ
 
 // CountDimensions counts the event of req's chart, in selected and in baseline, by every property
 // the event rollups hold. For each it returns the values that moved most, up to moved of them,
-// those with the most baseline events, up to largest, and those furthest from factor times their
-// baseline count, up to moved. With factor the whole's count in selected over its count in
-// baseline, those are the values that moved least like the whole: one that stayed flat while the
-// rest doubled can be in neither of the others. All of a property's values add up to total,
-// which comes from the same read.
+// those with the most baseline events, up to largest, and those furthest from moving as whole
+// did, up to moved: from their baseline count times whole.Count / whole.Baseline, or from 0 when
+// whole has no baseline. With whole the chart's counts in selected and in baseline, those are the
+// values that moved least like the chart: one that stayed flat while the rest doubled can be in
+// neither of the others. All of a property's values add up to total, which comes from the same
+// read.
 //
 // Without a series, total is the chart's number. A series is read from events, and so counts an
 // event stored twice only once when its rows have merged, where a rollup counts it twice:
 // CountWindows has the series' own number.
 //
 // It fails with ErrTooManyRows past MaxRawRows.
-func (e *Executor) CountDimensions(ctx context.Context, projectID string, req *insightsv1.QueryRequest, series *SeriesValue, selected TimeWindow, baseline []TimeWindow, moved, largest int, factor float64, now time.Time) (total ValueCount, dims []DimensionCounts, err error) {
-	sql, args, err := e.dimensionCountsQuery(projectID, req, series, selected, baseline, moved, largest, factor, now)
+func (e *Executor) CountDimensions(ctx context.Context, projectID string, req *insightsv1.QueryRequest, series *SeriesValue, selected TimeWindow, baseline []TimeWindow, moved, largest int, whole ValueCount, now time.Time) (total ValueCount, dims []DimensionCounts, err error) {
+	sql, args, err := e.dimensionCountsQuery(projectID, req, series, selected, baseline, moved, largest, whole, now)
 	if err != nil {
 		return ValueCount{}, nil, buildQueryError(ctx, projectID, "explain", false, err)
 	}
@@ -231,7 +232,7 @@ func valueCounts(values []string, counts, baselines []int64) []ValueCount {
 	return out
 }
 
-func (e *Executor) dimensionCountsQuery(projectID string, req *insightsv1.QueryRequest, series *SeriesValue, selected TimeWindow, baseline []TimeWindow, moved, largest int, factor float64, now time.Time) (string, []any, error) {
+func (e *Executor) dimensionCountsQuery(projectID string, req *insightsv1.QueryRequest, series *SeriesValue, selected TimeWindow, baseline []TimeWindow, moved, largest int, whole ValueCount, now time.Time) (string, []any, error) {
 	conds, err := windowConditions(req, projectID, series)
 	if err != nil {
 		return "", nil, err
@@ -285,6 +286,13 @@ func (e *Executor) dimensionCountsQuery(projectID string, req *insightsv1.QueryR
 			From("src").
 			GroupBy("dim_name", "dim_value"))
 	}
+	// Standout is ranked as a caller would rank it in Go, to the bit: two whole counts divide
+	// exactly, where their ratio as a decimal in the query could be read an ulp off, and each
+	// operation rounds on its own, as float64(Count) - float64(float64(Baseline)*factor) does.
+	c, b := whole.Count, whole.Baseline
+	if b == 0 {
+		c, b = 0, 1 // nothing to scale by
+	}
 	// The tuples sort by their first two parts: the rank, then the value.
 	tops := chq.NewQuery().
 		Select(
@@ -294,7 +302,7 @@ func (e *Executor) dimensionCountsQuery(projectID string, req *insightsv1.QueryR
 			fmt.Sprintf("groupArraySorted(%d)(tuple(-abs(sel - base / %d), dim_value, toInt64(sel), toInt64(base))) AS moved", moved, max(len(baseline), 1)),
 			fmt.Sprintf("groupArraySorted(%d)(tuple(-toInt64(base), dim_value, toInt64(sel), toInt64(base))) AS largest", largest),
 		).
-		SelectExpr(fmt.Sprintf("groupArraySorted(%d)(tuple(-abs(sel - base * ?), dim_value, toInt64(sel), toInt64(base))) AS standout", moved), factor).
+		SelectExpr(fmt.Sprintf("groupArraySorted(%d)(tuple(-abs(sel - base * (? / ?)), dim_value, toInt64(sel), toInt64(base))) AS standout", moved), c, b).
 		From("counts").
 		GroupBy("dim_name")
 	q.With("tops", tops).
