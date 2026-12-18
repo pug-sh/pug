@@ -1,9 +1,5 @@
-// Package spec holds the leaf types shared between core/email and the
-// deps/email/* provider packages (resend, smtp, ses). Living in a separate
-// package lets the deps providers describe their Send signature without
-// importing core/email — that import direction would be a cycle once
-// core/email needs to construct providers from per-tenant config
-// (see internal/core/email/tenant_resolver.go).
+// Package spec holds the types core/email shares with the provider packages in
+// internal/deps/email, so those need not import core/email.
 package spec
 
 import (

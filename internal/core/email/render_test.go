@@ -73,20 +73,6 @@ func TestRenderInviteWithoutInviter(t *testing.T) {
 	}
 }
 
-func TestRenderProviderTest(t *testing.T) {
-	r := newTestRenderer()
-	html, text, err := r.ProviderTest(context.Background())
-	if err != nil {
-		t.Fatalf("ProviderTest: %v", err)
-	}
-	if !strings.Contains(html, "configured correctly") {
-		t.Fatalf("provider-test html missing confirmation copy: %s", html)
-	}
-	if !strings.Contains(text, "configured correctly") {
-		t.Fatalf("provider-test text missing confirmation copy: %q", text)
-	}
-}
-
 // TestRenderInviteEscapesHTMLInjection locks the feature's core safety
 // contract: attacker-controlled org/inviter names must be HTML-escaped by
 // templ, never emitted as live markup.

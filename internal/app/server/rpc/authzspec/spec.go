@@ -57,8 +57,8 @@ type OrgSource int
 
 const (
 	// OrgFromMessage: the request message carries org_id, read via the generated
-	// interface{ GetOrgId() string } (orgs.*, projects BatchGet/Create,
-	// orgemailproviders.*). The org control plane.
+	// interface{ GetOrgId() string } (orgs.*, projects BatchGet/Create). The org
+	// control plane.
 	OrgFromMessage OrgSource = iota + 1
 	// OrgFromProject: the org is the x-project-id project's org
 	// (principal.Project.OrgID), for dashboards / insights / activity / profiles and

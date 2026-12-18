@@ -1,6 +1,5 @@
-// Package fallback constructs the operator-default email provider from
-// environment configuration. It is the bottom of every tenant-aware resolver
-// chain.
+// Package fallback constructs the operator's email provider from environment
+// configuration.
 package fallback
 
 import (
@@ -13,8 +12,8 @@ import (
 	"github.com/sethvargo/go-envconfig"
 )
 
-// ProviderName is the closed set of operator-default providers selectable
-// via PUG_EMAIL_PROVIDER. Mirrors coreemail.ProviderKind.Valid() pattern.
+// ProviderName is the closed set of operator providers selectable via
+// PUG_EMAIL_PROVIDER.
 type ProviderName string
 
 const (
@@ -35,8 +34,7 @@ type Config struct {
 }
 
 // NewProvider builds the operator-configured Provider chosen by
-// PUG_EMAIL_PROVIDER (resend | ses). Used as the fallback when no per-tenant
-// provider is set for an org.
+// PUG_EMAIL_PROVIDER (resend | ses).
 func NewProvider(ctx context.Context) (coreemail.Provider, error) {
 	var cfg Config
 	if err := envconfig.Process(ctx, &cfg); err != nil {

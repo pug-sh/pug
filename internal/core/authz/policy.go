@@ -124,7 +124,6 @@ func buildPolicyRules() [][]string {
 		ResourceOrg,
 		ResourceMember,
 		ResourceInvitation,
-		ResourceEmailProvider,
 		ResourceProject,
 		ResourceDomain,
 	)...)

@@ -27,11 +27,10 @@ type Action string
 const (
 	// Org-scoped resources, each gating on its own resource. project's Create
 	// additionally gates race-safe in SQL.
-	ResourceOrg           Resource = "org"
-	ResourceMember        Resource = "member"
-	ResourceInvitation    Resource = "invitation"
-	ResourceEmailProvider Resource = "email_provider"
-	ResourceProject       Resource = "project"
+	ResourceOrg        Resource = "org"
+	ResourceMember     Resource = "member"
+	ResourceInvitation Resource = "invitation"
+	ResourceProject    Resource = "project"
 	// ResourceDomain is an org's domains and domain settings. Admin-only, reads included.
 	ResourceDomain Resource = "domain"
 
@@ -77,7 +76,7 @@ const (
 // would make every check against it fail closed but SILENTLY, since Casbin simply
 // never matches. Keep these in sync when adding a const.
 var allResources = []Resource{
-	ResourceOrg, ResourceMember, ResourceInvitation, ResourceEmailProvider,
+	ResourceOrg, ResourceMember, ResourceInvitation,
 	ResourceProject, ResourceDomain, ResourceUsage, ResourceBilling, ResourceAPIKey,
 	ResourceAppClaim, ResourceAnnotation, ResourceAudience, ResourceDashboard, ResourceInsight, ResourceActivity, ResourceProfile,
 }

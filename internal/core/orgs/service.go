@@ -145,7 +145,7 @@ func NewService(pgRO *pgxpool.Pool, pgW *pgxpool.Pool, publisher JobPublisher) *
 // member-role lookups (GetMemberRole): pass the shared *goredis.Client (e.g.
 // deps.redis.Unwrap()). Plain NewService always hits Postgres. A dedicated
 // constructor (rather than functional options) keeps the optional dependency
-// explicit and matches the email.NewServiceWithResolver precedent.
+// explicit.
 func NewServiceWithRoleCache(pgRO *pgxpool.Pool, pgW *pgxpool.Pool, publisher JobPublisher, roleCache *goredis.Client) *Service {
 	s := NewService(pgRO, pgW, publisher)
 	s.roleCache = roleCache

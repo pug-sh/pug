@@ -210,25 +210,25 @@ export enum ErrorReason {
   // is FAILED_PRECONDITION.
   ERROR_REASON_BILLING_SUBSCRIPTION_UNAPPLICABLE = 72;
 
-  // Organization email providers.
+  // Organization email providers, which were removed. Nothing emits these.
   // The organization has no configured email provider. Connect code is
   // NOT_FOUND.
-  ERROR_REASON_EMAIL_PROVIDER_NOT_FOUND = 73;
+  ERROR_REASON_EMAIL_PROVIDER_NOT_FOUND = 73 [deprecated = true];
   // The server has no encryption key for the email provider credentials.
   // Connect code is FAILED_PRECONDITION.
-  ERROR_REASON_EMAIL_PROVIDER_ENCRYPTION_KEY_MISSING = 74;
+  ERROR_REASON_EMAIL_PROVIDER_ENCRYPTION_KEY_MISSING = 74 [deprecated = true];
   // The saved email provider secret cannot be decrypted. Connect code is
   // FAILED_PRECONDITION.
-  ERROR_REASON_EMAIL_PROVIDER_SECRET_DECRYPT_FAILED = 75;
+  ERROR_REASON_EMAIL_PROVIDER_SECRET_DECRYPT_FAILED = 75 [deprecated = true];
   // The supplied email provider configuration is invalid. Connect code is
   // INVALID_ARGUMENT.
-  ERROR_REASON_INVALID_EMAIL_PROVIDER_CONFIG = 76;
+  ERROR_REASON_INVALID_EMAIL_PROVIDER_CONFIG = 76 [deprecated = true];
   // The current email provider setup cannot send a test email. Connect code is
   // FAILED_PRECONDITION.
-  ERROR_REASON_EMAIL_TEST_SEND_UNAVAILABLE = 77;
+  ERROR_REASON_EMAIL_TEST_SEND_UNAVAILABLE = 77 [deprecated = true];
   // The test recipient differs from the signed-in account's email address.
   // Connect code is PERMISSION_DENIED.
-  ERROR_REASON_EMAIL_TEST_RECIPIENT_MISMATCH = 78;
+  ERROR_REASON_EMAIL_TEST_RECIPIENT_MISMATCH = 78 [deprecated = true];
 
   // Dashboards.
   // The requested dashboard or dashboard share could not be found. Connect

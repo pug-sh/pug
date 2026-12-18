@@ -112,7 +112,7 @@ func TestEmailDevStatus(t *testing.T) {
 
 func TestRenderEmailPreviewKinds(t *testing.T) {
 	r := coreemail.NewRenderer(coreemail.Brand{ProductName: "Pug", DashboardURL: "https://app.example"})
-	for _, kind := range []string{"magic_link", "invite", "provider_test"} {
+	for _, kind := range []string{"magic_link", "invite"} {
 		html, text, err := renderEmailPreview(context.Background(), r, kind, "https://app.example/x")
 		if err != nil {
 			t.Fatalf("%s: %v", kind, err)
