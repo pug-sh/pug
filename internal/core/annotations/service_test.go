@@ -798,6 +798,29 @@ func pricingViews() *insightsv1.InsightQuerySpec {
 	}.Build()
 }
 
+// A chart query can hold a NUL, copied from event data, which Postgres's jsonb
+// can't store. Create and Update refuse it as invalid, and write nothing.
+func TestChartQueryWithNULIsRefused(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	t0 := time.Date(2026, 5, 12, 9, 0, 0, 0, time.UTC)
+	withNUL := pricingViews()
+	withNUL.GetFilterGroups()[0].GetFilters()[0].SetValue("/pricing\x00")
+	if _, err := f.svc.Create(ctx, f.project, f.author, PersonNote{Text: "Pricing page", Start: t0, ChartQuery: withNUL}); !errors.Is(err, ErrInvalidChartQuery) {
+		t.Errorf("Create with a NUL in its chart query = %v, want ErrInvalidChartQuery", err)
+	}
+	if got, _, err := f.svc.List(ctx, f.project, t0, t0.Add(time.Hour), 10, ""); err != nil || len(got) != 0 {
+		t.Errorf("notes after a refused Create = %v (%v), want none", got, err)
+	}
+	read := f.filed(t, t0)
+	if _, err := f.svc.Update(ctx, f.project, read.GetId(), "", PersonNote{ChartQuery: withNUL}, Fields{ChartQuery: true}); !errors.Is(err, ErrInvalidChartQuery) {
+		t.Errorf("Update with a NUL in its chart query = %v, want ErrInvalidChartQuery", err)
+	}
+	if after := f.listOne(t, t0); !proto.Equal(after, read) {
+		t.Errorf("note after a refused Update = %v, want it unchanged: %v", after, read)
+	}
+}
+
 // charted creates Ada's note "Pricing page" at t0, written on pricingViews.
 func (f *fixture) charted(t *testing.T, t0 time.Time) *annotationsv1.Annotation {
 	t.Helper()

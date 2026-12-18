@@ -1589,7 +1589,8 @@ type CreateRequest_builder struct {
 	// A range that hasn't ended yet, which has no end_time.
 	Ongoing *bool
 	// The query of the chart the note is written on, or unset for none. It is
-	// checked under InsightQuerySpec's own rules.
+	// checked under InsightQuerySpec's own rules, and one holding a NUL, which
+	// can't be stored, gets INVALID_ARGUMENT with ANNOTATION_CHART_QUERY_INVALID.
 	ChartQuery *v11.InsightQuerySpec
 }
 

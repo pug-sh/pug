@@ -257,7 +257,9 @@ Validation stays in protovalidate:
 - `origin`, `burst` and the author output only;
 - an `emoji` of at most 64 bytes, a defined `category`, and a `uri` that is an https link of at
   most 2048 characters;
-- a `chart_query` under `InsightQuerySpec`'s own rules;
+- a `chart_query` under `InsightQuerySpec`'s own rules. One holding a NUL, which event data can
+  carry into a filter value and `jsonb` can't store, is refused by Postgres, and the service maps
+  that refusal (SQLSTATE 22P05) to `InvalidArgument` with `ANNOTATION_CHART_QUERY_INVALID`;
 - an `etag` of 1 to 20 digits on `Update` and `Delete`;
 - an `update_mask` naming only the fields above, or `*`, with message rules requiring `text` and
   `start_time` unless the mask leaves them out.
