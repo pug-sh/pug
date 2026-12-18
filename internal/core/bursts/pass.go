@@ -54,6 +54,9 @@ type Service struct {
 	read  reader
 	notes *coreannotations.Service
 	cfg   Config
+	// beforeQualify, when set, runs before a candidate is qualified. Tests
+	// use it to end a pass partway through.
+	beforeQualify func(projectID string)
 }
 
 func NewService(ch *chdb.Conn, notes *coreannotations.Service, cfg Config) *Service {
@@ -102,12 +105,44 @@ func (s *Service) Pass(ctx context.Context, now time.Time) (PassResult, error) {
 		return res, failed(ctx, "read project visitors", err)
 	}
 
+	// A project is qualified and judged before the next one is read, so a
+	// project with many candidates can't use up the pass's deadline before any
+	// project is judged: the projects done by then keep their notes.
+	byProject := make(map[string][]candidate, len(projectIDs))
+	for _, c := range cands {
+		byProject[c.projectID] = append(byProject[c.projectID], c)
+	}
 	var errs []error
-	byProject := make(map[string][]found, len(projectIDs))
+	for _, projectID := range projectIDs {
+		fs, qerrs, cut := s.qualify(ctx, byProject[projectID], from, now)
+		errs = append(errs, qerrs...)
+		if cut != nil {
+			return res, errors.Join(append(errs, cut)...)
+		}
+		if err := ctx.Err(); err != nil {
+			return res, errors.Join(append(errs, failed(ctx, "cut short", err))...)
+		}
+		if err := s.judgeProject(ctx, &res, projectID, fs, visitors[projectID], from, now); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	slog.InfoContext(ctx, "burst pass", slog.Bool("enabled", s.cfg.Enabled), slog.Int("candidates", res.Candidates),
+		slog.Int("noted", res.Noted), slog.Int("extended", res.Extended), slog.Int("skipped", res.Skipped))
+	return res, errors.Join(errs...)
+}
+
+// qualify keeps the candidates that still have MinVisitors new visitors, each
+// with its live burst note, if it has one. A failure on one candidate is
+// logged and returned, and the others go on; cut is set when the pass's
+// deadline passed, since every read after it would fail too.
+func (s *Service) qualify(ctx context.Context, cands []candidate, from, now time.Time) (fs []found, errs []error, cut error) {
 	for _, c := range cands {
 		// Else a pass past its deadline reports every candidate left as a failed read.
 		if err := ctx.Err(); err != nil {
-			return res, errors.Join(append(errs, failed(ctx, "cut short", err))...)
+			return fs, errs, failed(ctx, "cut short", err)
+		}
+		if s.beforeQualify != nil {
+			s.beforeQualify(c.projectID)
 		}
 		nv, err := s.read.newVisitors(ctx, c.projectID, c.setup, from, now)
 		if err != nil {
@@ -123,19 +158,9 @@ func (s *Service) Pass(ctx context.Context, now time.Time) (PassResult, error) {
 			errs = append(errs, failed(ctx, "find the live burst note of project "+c.projectID, err))
 			continue
 		}
-		byProject[c.projectID] = append(byProject[c.projectID], found{candidate: c, key: key, nv: nv, live: live})
+		fs = append(fs, found{candidate: c, key: key, nv: nv, live: live})
 	}
-	for _, projectID := range projectIDs {
-		if err := ctx.Err(); err != nil {
-			return res, errors.Join(append(errs, failed(ctx, "cut short", err))...)
-		}
-		if err := s.judgeProject(ctx, &res, projectID, byProject[projectID], visitors[projectID], from, now); err != nil {
-			errs = append(errs, err)
-		}
-	}
-	slog.InfoContext(ctx, "burst pass", slog.Bool("enabled", s.cfg.Enabled), slog.Int("candidates", res.Candidates),
-		slog.Int("noted", res.Noted), slog.Int("extended", res.Extended), slog.Int("skipped", res.Skipped))
-	return res, errors.Join(errs...)
+	return fs, errs, nil
 }
 
 // judgeProject judges one project's setups: one with a live note against the

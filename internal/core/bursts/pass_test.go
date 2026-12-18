@@ -2,6 +2,7 @@ package bursts
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -559,6 +560,45 @@ func TestLogsNameTheSetupByItsKey(t *testing.T) {
 		if v != "" && strings.Contains(logs, v) {
 			t.Errorf("logs hold the setup's %q: %q", v, logs)
 		}
+	}
+}
+
+// A pass judges each project before it reads the next, so a pass cut short
+// partway through keeps the notes of the projects it had finished.
+func TestCutShortPassKeepsFinishedProjects(t *testing.T) {
+	f := newPassFixture(t)
+	other := xid.New().String()
+	if _, err := f.pg.Exec(t.Context(),
+		"insert into projects (id, org_id, display_name) select $1, org_id, 'other' from projects where id = $2",
+		other, f.project); err != nil {
+		t.Fatal(err)
+	}
+	// A pass takes projects in id order.
+	first, second := min(f.project, other), max(f.project, other)
+	f.insert(t, spread(first, crowd("first", 180), setupA, passNow.Add(-10*time.Minute), 3*time.Minute)...)
+	f.insert(t, spread(second, crowd("second", 180), setupA, passNow.Add(-10*time.Minute), 3*time.Minute)...)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	svc := NewService(f.ch.Conn, f.notes, Config{Enabled: true})
+	svc.beforeQualify = func(projectID string) {
+		if projectID == second {
+			cancel()
+		}
+	}
+	res, err := svc.Pass(ctx, passNow)
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("Pass error = %v, want it cut short", err)
+	}
+	if res.Noted != 1 {
+		t.Errorf("pass = %+v, want Noted 1: the first project was finished before the cut", res)
+	}
+	var n int
+	if err := f.pg.QueryRow(t.Context(), "select count(*) from annotations where project_id = $1", first).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if n != 1 {
+		t.Errorf("first project has %d notes, want 1", n)
 	}
 }
 
