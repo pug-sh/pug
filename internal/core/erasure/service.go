@@ -17,12 +17,20 @@ import (
 	"github.com/pug-sh/pug/internal/slogx"
 )
 
+// StoredAnswers are the dashboard answers kept in Redis (tilecache.Store).
+type StoredAnswers interface {
+	// Erase deletes a project's answers that can hold a person's data, and keeps a query that
+	// is still running from storing one.
+	Erase(ctx context.Context, projectID string) error
+}
+
 // Service runs the erasure pass.
 type Service struct {
-	ch    driver.Conn
-	pgW   *pgxpool.Pool
-	read  *dbread.Queries
-	write *dbwrite.Queries
+	ch      driver.Conn
+	pgW     *pgxpool.Pool
+	read    *dbread.Queries
+	write   *dbwrite.Queries
+	answers StoredAnswers
 
 	freezeLimit int           // the most requests a pass freezes
 	fullAt      int           // unfinished mutations on a table at which no batch forms
@@ -31,12 +39,13 @@ type Service struct {
 }
 
 // NewService reads through the writer pool too, so each step sees the last one's writes.
-func NewService(pgW *pgxpool.Pool, ch driver.Conn) *Service {
+func NewService(pgW *pgxpool.Pool, ch driver.Conn, answers StoredAnswers) *Service {
 	return &Service{
 		ch:          ch,
 		pgW:         pgW,
 		read:        dbread.New(pgW),
 		write:       dbwrite.New(pgW),
+		answers:     answers,
 		freezeLimit: 1000,
 		fullAt:      100,
 		lim:         defaultLimits,

@@ -2,6 +2,7 @@ package erasure
 
 import (
 	"context"
+	"os"
 	"testing"
 	"time"
 
@@ -9,9 +10,14 @@ import (
 	"go.opentelemetry.io/otel"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/pug-sh/pug/internal/app/cron"
+	"github.com/pug-sh/pug/internal/core/insights/tilecache"
+	"github.com/pug-sh/pug/internal/deps/redis"
 	"github.com/pug-sh/pug/internal/deps/telemetry"
+	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
+	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
 	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
 	"github.com/pug-sh/pug/internal/testutil"
@@ -29,6 +35,7 @@ func TestRunCarriesARequestThrough(t *testing.T) {
 
 	pg := setupStack(t)
 	id := seedRequest(t, pg, time.Now().Add(-2*time.Hour))
+	answerStored := storeAnswer(t, query[string](t, pg, "select project_id from compliance_requests where id = $1", id))
 
 	if !stalled(t, pg) {
 		t.Fatal("a request pending for two hours is not reported as stalled")
@@ -45,12 +52,18 @@ func TestRunCarriesARequestThrough(t *testing.T) {
 	if stalled(t, pg) {
 		t.Error("still reported as stalled after the pass")
 	}
+	if !answerStored() {
+		t.Error("the project's stored answer is gone before the request's deletes are done")
+	}
 
 	if err := Run(t.Context()); err != nil {
 		t.Fatalf("second Run: %v", err)
 	}
 	if got := status(t, pg, id); got != "completed" {
 		t.Errorf("status %q after the second pass, want completed", got)
+	}
+	if answerStored() {
+		t.Error("the project's stored answer outlived the request")
 	}
 }
 
@@ -112,20 +125,28 @@ func TestRunExitsZeroWhileAnotherPassHoldsTheLock(t *testing.T) {
 }
 
 // A dependency that won't come up fails the run, the CronJob's only signal.
-func TestRunFailsWithoutClickHouse(t *testing.T) {
+func TestRunFailsWithoutAStore(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test")
 	}
 
-	pg := setupStack(t)
-	id := seedRequest(t, pg, time.Now().Add(-2*time.Hour))
-	t.Setenv("CLICKHOUSE_URL", "clickhouse://127.0.0.1:1/default")
+	for _, tc := range []struct{ name, env, value string }{
+		{"no ClickHouse", "CLICKHOUSE_URL", "clickhouse://127.0.0.1:1/default"},
+		{"no Redis", "REDIS_URL", "redis://127.0.0.1:1"},
+		{"no REDIS_URL", "REDIS_URL", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			pg := setupStack(t)
+			id := seedRequest(t, pg, time.Now().Add(-2*time.Hour))
+			t.Setenv(tc.env, tc.value)
 
-	if err := Run(t.Context()); err == nil {
-		t.Fatal("Run = nil, want the failure that is the CronJob's only signal")
-	}
-	if got := status(t, pg, id); got != "pending" {
-		t.Errorf("status %q, want pending: the pass ran without ClickHouse", got)
+			if err := Run(t.Context()); err == nil {
+				t.Fatal("Run = nil, want the failure that is the CronJob's only signal")
+			}
+			if got := status(t, pg, id); got != "pending" {
+				t.Errorf("status %q, want pending: the pass ran without a store", got)
+			}
+		})
 	}
 }
 
@@ -143,6 +164,9 @@ func TestRunRecordsEachFailureOnce(t *testing.T) {
 	for name, fail := range map[string]func(t *testing.T, pg *testutil.TestPostgres){
 		"clickhouse": func(t *testing.T, _ *testutil.TestPostgres) {
 			t.Setenv("CLICKHOUSE_URL", "clickhouse://127.0.0.1:1/default")
+		},
+		"redis": func(t *testing.T, _ *testutil.TestPostgres) {
+			t.Setenv("REDIS_URL", "redis://127.0.0.1:1")
 		},
 		"a step": func(t *testing.T, pg *testutil.TestPostgres) {
 			if _, err := pg.PgW.Exec(t.Context(), "drop table erasure_batches cascade"); err != nil {
@@ -189,14 +213,51 @@ func TestRunRecordsEachFailureOnce(t *testing.T) {
 	}
 }
 
-// setupStack points Run at a fresh Postgres and ClickHouse.
+// setupStack points Run at a fresh Postgres, ClickHouse and Redis.
 func setupStack(t *testing.T) *testutil.TestPostgres {
 	t.Helper()
 	pg := testutil.SetupPostgres(t)
 	ch := testutil.SetupClickHouse(t)
 	t.Setenv("DATABASE_URL", pg.PgW.Config().ConnString())
 	t.Setenv("CLICKHOUSE_URL", ch.URL)
+	t.Setenv("REDIS_URL", testutil.SetupRedis(t).URL)
 	return pg
+}
+
+// storeAnswer stores an answer that can hold a person's id for projectID, in setupStack's Redis,
+// and returns what says whether it is still there.
+func storeAnswer(t *testing.T, projectID string) func() bool {
+	t.Helper()
+	rd, err := redis.NewFromConfig(t.Context(), &redis.Config{URL: os.Getenv("REDIS_URL")})
+	if err != nil {
+		t.Fatalf("connect to Redis: %v", err)
+	}
+	t.Cleanup(func() { rd.Close(context.Background()) })
+	store := tilecache.NewStore(rd.Unwrap())
+
+	now := time.Now()
+	q, ok := tilecache.NewQuestion(projectID, insightsv1.QueryRequest_builder{
+		Spec:        insightsv1.InsightQuerySpec_builder{InsightType: insightsv1.InsightType_INSIGHT_TYPE_USER_FLOW.Enum()}.Build(),
+		TimeRange:   commonv1.TimeRange_builder{From: timestamppb.New(now.AddDate(0, 0, -30)), To: timestamppb.New(now)}.Build(),
+		Granularity: insightsv1.Granularity_GRANULARITY_DAY.Enum(),
+	}.Build(), now)
+	if !ok {
+		t.Fatal("the question's answer isn't kept")
+	}
+	if _, err := store.Put(t.Context(), q, "", insightsv1.QueryResponse_builder{
+		UserFlow:   &insightsv1.UserFlowResult{},
+		ComputedAt: timestamppb.New(now),
+	}.Build(), false, now); err != nil {
+		t.Fatalf("store an answer: %v", err)
+	}
+	return func() bool {
+		t.Helper()
+		st, err := store.Look(t.Context(), q, time.Time{})
+		if err != nil {
+			t.Fatalf("look up the answer: %v", err)
+		}
+		return st.Answer != nil
+	}
 }
 
 // seedRequest records a pending erase request in a new project, made at.

@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/pug-sh/pug/internal/core/authz"
 	corebilling "github.com/pug-sh/pug/internal/core/billing"
+	coreinsights "github.com/pug-sh/pug/internal/core/insights"
 	chdb "github.com/pug-sh/pug/internal/deps/clickhouse"
 	"github.com/pug-sh/pug/internal/deps/nats"
 	"github.com/pug-sh/pug/internal/deps/postgres"
@@ -39,7 +40,7 @@ type deps struct {
 	billing         corebilling.Config
 	dashboardURL    string
 	crawlerRanges   bool
-	rollup30m       bool
+	insights        coreinsights.Config
 }
 
 // close shuts down all deps. OTel must shut down last: it owns the slog backend,
@@ -201,6 +202,6 @@ func newDeps(ctx context.Context) (*deps, error) {
 		billing:         billingCfg,
 		dashboardURL:    serverCfg.DashboardBaseURL,
 		crawlerRanges:   serverCfg.CrawlerRangesEnabled,
-		rollup30m:       serverCfg.Rollup30mEnabled,
+		insights:        serverCfg.Insights,
 	}, nil
 }

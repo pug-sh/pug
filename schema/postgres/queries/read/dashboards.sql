@@ -23,6 +23,21 @@ join dashboards d on d.id = dt.dashboard_id
 where dt.dashboard_id = @dashboard_id and d.project_id = @project_id
 order by dt.create_time asc;
 
+-- name: ListInsightTilesByProjectIDs :many
+-- What each insight tile (kind 1) of the projects asks, for `pug cron tiles`.
+select
+  d.project_id,
+  p.reporting_timezone,
+  d.default_time_range,
+  dt.id,
+  dt.compare,
+  dt.insight_query
+from dashboard_tiles dt
+join dashboards d on d.id = dt.dashboard_id
+join projects p on p.id = d.project_id
+where d.project_id = any(@project_ids::text[]) and dt.kind = 1 and p.deletion_time is null
+order by dt.id;
+
 -- name: ListDashboardTileIDsByDashboardIDAndProjectID :many
 -- ID-only variant used by Upsert to plan the reconcile without paying for the
 -- full row payloads. The dashboard join enforces project ownership.

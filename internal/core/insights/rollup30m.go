@@ -3,6 +3,7 @@ package insights
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
@@ -10,14 +11,47 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/pug-sh/pug/internal/core/insights/rollup30m"
+	"github.com/pug-sh/pug/internal/deps/telemetry"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
+	"github.com/pug-sh/pug/internal/slogx"
 	"github.com/pug-sh/pug/internal/tzx"
 )
 
 // rollup30mTable is the 30-minute UTC rollup (migration 018), which migration
 // 019 builds (package rollup30m).
 const rollup30mTable = rollup30m.Table
+
+// Config is how a process reads insights. `pug cron tiles` stores answers the server
+// hands out, so both take it.
+type Config struct {
+	// Serves rollup-eligible insights from the 30-minute rollup instead of the
+	// daily one, once migration 019 has built it; until then the process warns and
+	// keeps to the daily one.
+	Rollup30mEnabled bool `env:"PUG_ROLLUP_30M_ENABLED,default=false"`
+}
+
+// Rollup30mUsable reports whether insights may read the 30-minute rollup: the
+// setting is on and a build has finished. Migration 019 builds it, so it is
+// missing only before `pug migrate` has run 019, or while a build runs or after
+// one was cut off; rollup reads would then chart partial numbers or nothing. The
+// process warns and routes as with the setting off, until a restart after a build
+// finishes.
+func Rollup30mUsable(ctx context.Context, conn driver.Conn, cfg Config) bool {
+	if !cfg.Rollup30mEnabled {
+		return false
+	}
+	ok, err := Rollup30mBuilt(ctx, conn)
+	if err != nil {
+		slog.ErrorContext(ctx, "cannot tell whether the 30-minute rollup is built; serving insights without it", slogx.Error(err))
+		telemetry.RecordError(ctx, err)
+		return false
+	}
+	if !ok {
+		slog.WarnContext(ctx, "PUG_ROLLUP_30M_ENABLED is on but the 30-minute rollup is not built; serving insights without it until a restart after pug migrate builds it")
+	}
+	return ok
+}
 
 // Rollup30mBuilt reports whether the 30-minute rollup is built in conn's
 // database: whether a build, migration 019's or `pug clickhouse rebuild-rollup`'s,

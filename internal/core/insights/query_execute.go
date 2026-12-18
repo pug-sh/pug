@@ -8,7 +8,6 @@ import (
 	"slices"
 	"time"
 
-	"golang.org/x/sync/errgroup"
 	"google.golang.org/protobuf/proto"
 
 	"github.com/pug-sh/pug/internal/deps/telemetry"
@@ -115,7 +114,7 @@ func ExecuteQuery(
 
 			var countRows []FunnelRow
 			var timingRows []FunnelRow
-			eg, egCtx := errgroup.WithContext(ctx)
+			eg, egCtx := executor.group(ctx)
 
 			eg.Go(func() error {
 				rows, err := executor.QueryFunnel(egCtx, projectID, countsQ)
@@ -127,6 +126,9 @@ func ExecuteQuery(
 			})
 
 			eg.Go(func() error {
+				if egCtx.Err() != nil {
+					return egCtx.Err() // one at a time, the counts can have failed already
+				}
 				users, err := executor.QueryFunnelUserEvents(egCtx, projectID, timingQ)
 				if err != nil {
 					return err
@@ -229,7 +231,7 @@ func ExecuteQuery(
 		}
 		// One query, or the window's and the comparison's side by side.
 		results := make([][]SessionStatsRow, len(queries))
-		eg, egCtx := errgroup.WithContext(ctx)
+		eg, egCtx := executor.group(ctx)
 		for i, q := range queries {
 			eg.Go(func() error {
 				rows, err := executor.QuerySessionStats(egCtx, projectID, q)

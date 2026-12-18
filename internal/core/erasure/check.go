@@ -138,9 +138,9 @@ type rowCheck struct {
 // check moves on the requests in batches, as if at now. It records the statements m shows done,
 // and reads the rows of each request due a row check or whose delete vanished. A request is done
 // on a table once a pass saw each of its statements there done, or found none of its rows there at
-// or before its cut. It completes each request done on every table, and takes a request whose
-// delete vanished with rows left out of its batch. It returns an error for each batch a day old
-// with a request still open.
+// or before its cut. It completes each request done on every table, once its project's stored
+// answers are gone too, and takes a request whose delete vanished with rows left out of its batch.
+// It returns an error for each batch a day old with a request still open.
 func (s *Service) check(ctx context.Context, m mutations, now time.Time) error {
 	reqs, batches, err := s.listBatched(ctx)
 	if err != nil || len(reqs) == 0 {
@@ -182,6 +182,9 @@ func (s *Service) check(ctx context.Context, m mutations, now time.Time) error {
 	}
 	gone, err := s.requeue(ctx, m, lost)
 	if err != nil {
+		return err
+	}
+	if err := s.eraseAnswers(ctx, reqs); err != nil {
 		return err
 	}
 	completed, err := s.complete(ctx, reqs)
@@ -422,6 +425,24 @@ func (s *Service) requeue(ctx context.Context, m mutations, lost []*batchedReque
 		}
 	}
 	return gone, nil
+}
+
+// eraseAnswers deletes the stored answers of each project with a request of reqs done on every
+// table. The requests' events are gone by then, so no later query can store them again.
+func (s *Service) eraseAnswers(ctx context.Context, reqs []*batchedRequest) error {
+	erased := map[string]bool{}
+	for _, r := range reqs {
+		if !r.doneOnAll() || erased[r.projectID] {
+			continue
+		}
+		if err := s.answers.Erase(ctx, r.projectID); err != nil {
+			slog.ErrorContext(ctx, "failed to delete a project's stored answers", slog.String("project_id", r.projectID), slogx.Error(err))
+			telemetry.RecordError(ctx, err)
+			return err
+		}
+		erased[r.projectID] = true
+	}
+	return nil
 }
 
 // complete completes each of reqs done on every table, in one transaction. A request another writer
