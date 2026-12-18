@@ -247,8 +247,8 @@ func (w whole) observe(dims []insights.DimensionCounts, kept []int64) *findingsv
 }
 
 // lead returns the value of d that stands out most: the one furthest from what the chart's change
-// predicts, or of two as far, the one that moved more. The read picks the values furthest off by
-// the same excess; it looks at the others too.
+// predicts, or of two as far, the one that moved more. The read ranks the values furthest off in
+// this order, so the first of them is the one; the others cost nothing to look at too.
 func (w whole) lead(d insights.DimensionCounts) insights.ValueCount {
 	return slices.MaxFunc(slices.Concat(d.Moved, d.Largest, d.Standout), func(a, b insights.ValueCount) int {
 		return cmp.Or(

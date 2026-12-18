@@ -56,11 +56,14 @@ func (f *fakeCounter) CountDimensions(_ context.Context, _ string, _ *insightsv1
 	}
 	dims := slices.Clone(f.dims)
 	for i, d := range dims {
-		// The values furthest from the factor, as the query picks them, from every value given.
+		// The values furthest from the chart's change, as the query picks them, from every value
+		// given.
 		if values, ok := f.all[d.Property]; ok {
 			off := func(v insights.ValueCount) float64 { return math.Abs(float64(v.Count) - factor*float64(v.Baseline)) }
+			n := float64(max(len(baseline), 1))
+			change := func(v insights.ValueCount) float64 { return math.Abs(float64(v.Count) - float64(v.Baseline)/n) }
 			standout := slices.SortedFunc(slices.Values(values), func(a, b insights.ValueCount) int {
-				return cmp.Or(cmp.Compare(off(b), off(a)), cmp.Compare(a.Value, b.Value))
+				return cmp.Or(cmp.Compare(off(b), off(a)), cmp.Compare(change(b), change(a)), cmp.Compare(a.Value, b.Value))
 			})
 			dims[i].Standout = standout[:min(moved, len(standout))]
 		}

@@ -37,7 +37,9 @@ type ValueCount struct {
 
 // DimensionCounts is one property the event rollups break events down by. Moved are the values
 // furthest from their baseline windows' mean, and Largest those with the most baseline events.
-// Both put the first such value first, and equal ones in the order of their names.
+// Both put the first such value first, and equal ones in the order of their names. Standout are
+// those furthest from moving as the chart did, the furthest first, and of equal ones first the
+// one furthest from its baseline windows' mean, then by name.
 type DimensionCounts struct {
 	Property                 string
 	Moved, Largest, Standout []ValueCount
@@ -293,23 +295,25 @@ func (e *Executor) dimensionCountsQuery(projectID string, req *insightsv1.QueryR
 	if b == 0 {
 		c, b = 0, 1 // nothing to scale by
 	}
-	// The tuples sort by their first two parts: the rank, then the value.
+	// The tuples sort by their parts in order: the rank, then the value. Standout's rank ties go to
+	// the value that moved more, as a caller choosing one value of them does.
+	n := max(len(baseline), 1)
 	tops := chq.NewQuery().
 		Select(
 			"dim_name",
 			"toInt64(sum(sel)) AS dim_sel",
 			"toInt64(sum(base)) AS dim_base",
-			fmt.Sprintf("groupArraySorted(%d)(tuple(-abs(sel - base / %d), dim_value, toInt64(sel), toInt64(base))) AS moved", moved, max(len(baseline), 1)),
+			fmt.Sprintf("groupArraySorted(%d)(tuple(-abs(sel - base / %d), dim_value, toInt64(sel), toInt64(base))) AS moved", moved, n),
 			fmt.Sprintf("groupArraySorted(%d)(tuple(-toInt64(base), dim_value, toInt64(sel), toInt64(base))) AS largest", largest),
 		).
-		SelectExpr(fmt.Sprintf("groupArraySorted(%d)(tuple(-abs(sel - base * (? / ?)), dim_value, toInt64(sel), toInt64(base))) AS standout", moved), c, b).
+		SelectExpr(fmt.Sprintf("groupArraySorted(%d)(tuple(-abs(sel - base * (? / ?)), -abs(sel - base / %d), dim_value, toInt64(sel), toInt64(base))) AS standout", moved, n), c, b).
 		From("counts").
 		GroupBy("dim_name")
 	q.With("tops", tops).
 		Select("dim_name", "dim_sel", "dim_base",
 			"moved.2", "moved.3", "moved.4",
 			"largest.2", "largest.3", "largest.4",
-			"standout.2", "standout.3", "standout.4").
+			"standout.3", "standout.4", "standout.5").
 		From("tops").
 		WithQueryCache(analyticsCacheTTL).
 		WithSpillThreshold(insightsSpillThresholdBytes)

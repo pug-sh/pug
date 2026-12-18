@@ -496,6 +496,57 @@ func TestIntegration_DimensionsStandout(t *testing.T) {
 	}
 }
 
+// Of values as far from the chart's change, the one that moved more stands out first, as the
+// finding's lead is chosen: F, one event off as A to E are, moved 11 where they moved 2 or none.
+// Five values that doubled, as the chart did, hold the values that moved most and the largest.
+func TestIntegration_StandoutTiesGoToTheLargerChange(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	ctx := t.Context()
+	ch := testutil.SetupClickHouse(t)
+	earlier := insights.TimeWindow{From: utc(12, 8, 0, 0), To: utc(12, 9, 0, 0)}
+	later := insights.TimeWindow{From: utc(12, 15, 0, 0), To: utc(12, 16, 0, 0)}
+	var events []testutil.Event
+	add := func(os string, count, baseline int) {
+		for w, n := range map[insights.TimeWindow]int{later: count, earlier: baseline} {
+			for i := range n {
+				events = append(events, windowEvent("proj", "page_view", w.From.Add(time.Duration(i)*time.Minute), map[string]string{"$os": os}))
+			}
+		}
+	}
+	add("A", 3, 1)
+	add("B", 3, 1)
+	add("C", 1, 1)
+	add("D", 1, 1)
+	add("E", 1, 1)
+	add("F", 21, 10)
+	for _, os := range []string{"V", "W", "X", "Y", "Z"} {
+		add(os, 40, 20)
+	}
+	testutil.InsertEvents(ctx, t, ch.Conn, events...)
+	executor := insights.NewExecutor(ch.Conn, insights.WithRollup30m(true))
+	_, dims, err := executor.CountDimensions(ctx, "proj", countsReq("", false, ""), nil, later, []insights.TimeWindow{earlier}, 5, 4, insights.ValueCount{Count: 2, Baseline: 1}, utc(12, 20, 0, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(dims, func(d insights.DimensionCounts) bool { return d.Property == "$os" })
+	if i < 0 {
+		t.Fatalf("no $os in %+v", dims)
+	}
+	d := dims[i]
+	if slices.ContainsFunc(slices.Concat(d.Moved, d.Largest), func(v insights.ValueCount) bool { return v.Value == "F" }) {
+		t.Fatalf("F is among %+v, so the case tests nothing", d)
+	}
+	want := []insights.ValueCount{
+		{Value: "F", Count: 21, Baseline: 10}, {Value: "A", Count: 3, Baseline: 1}, {Value: "B", Count: 3, Baseline: 1},
+		{Value: "C", Count: 1, Baseline: 1}, {Value: "D", Count: 1, Baseline: 1},
+	}
+	if !slices.Equal(d.Standout, want) {
+		t.Errorf("standout %+v, want %+v", d.Standout, want)
+	}
+}
+
 // A week from 10:10 meets the week before it inside a 30-minute bucket, which both read from
 // events. Each event there belongs to one of them.
 func TestIntegration_WindowsMeetInsideABucket(t *testing.T) {
