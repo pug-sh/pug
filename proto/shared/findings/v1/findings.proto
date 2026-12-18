@@ -165,7 +165,8 @@ export message NearbyNote {
   string annotation_id = 1;
   // Empty for the category's default.
   string emoji = 2;
-  // The note's first line, cut at 100 characters.
+  // The note's first line, cut at 100 characters. A burst note's is "Likely automated traffic",
+  // as its text says what the burst pass saw.
   string title = 3;
   common.annotations.v1.Category category = 4;
   google.protobuf.Timestamp start_time = 5;

@@ -96,7 +96,7 @@ func nearby(notes []*annotationsv1.Annotation, w insights.TimeWindow) []*finding
 		b := findingsv1.NearbyNote_builder{
 			AnnotationId: proto.String(n.GetId()),
 			Emoji:        proto.String(n.GetEmoji()),
-			Title:        proto.String(title(n.GetText())),
+			Title:        proto.String(title(n)),
 			Category:     n.GetCategory().Enum(),
 			StartTime:    n.GetStartTime(),
 			Ongoing:      proto.Bool(n.GetOngoing()),
@@ -112,9 +112,17 @@ func nearby(notes []*annotationsv1.Annotation, w insights.TimeWindow) []*finding
 	return out
 }
 
-// title returns a note's first line, cut at titleLength characters.
-func title(text string) string {
-	line, _, _ := strings.Cut(text, "\n")
+// burstTitle is a burst note's title. Its text says what the burst pass saw, and findings show
+// none of that.
+const burstTitle = "Likely automated traffic"
+
+// title returns a note's first line, cut at titleLength characters, or burstTitle for a burst.
+func title(n *annotationsv1.Annotation) string {
+	if n.GetOrigin() == annotationsv1.Origin_ORIGIN_BURST {
+		// Its text is what the burst pass saw, which API keys and assistants don't read.
+		return burstTitle
+	}
+	line, _, _ := strings.Cut(n.GetText(), "\n")
 	line = strings.TrimSuffix(line, "\r")
 	if r := []rune(line); len(r) > titleLength {
 		return string(r[:titleLength])

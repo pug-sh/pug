@@ -1222,7 +1222,8 @@ type NearbyNote_builder struct {
 	AnnotationId *string
 	// Empty for the category's default.
 	Emoji *string
-	// The note's first line, cut at 100 characters.
+	// The note's first line, cut at 100 characters. A burst note's is "Likely automated traffic",
+	// as its text says what the burst pass saw.
 	Title     *string
 	Category  *v12.Category
 	StartTime *timestamppb.Timestamp

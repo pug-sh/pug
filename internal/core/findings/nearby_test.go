@@ -72,7 +72,7 @@ func ongoing(id string, category commonannotationsv1.Category, start time.Time) 
 func burstNote(id string, start, end time.Time) *annotationsv1.Annotation {
 	return annotationsv1.Annotation_builder{
 		Id:        proto.String(id),
-		Text:      proto.String("Automated burst\n40 new visitors from one browser setup"),
+		Text:      proto.String("Likely automated: 412 new visitors in 30 minutes from one setup (Windows, Chrome 120, 800x600), none with a referrer, about 1 page each, on shop.example"),
 		Category:  commonannotationsv1.Category_CATEGORY_TRAFFIC.Enum(),
 		Origin:    annotationsv1.Origin_ORIGIN_BURST.Enum(),
 		StartTime: timestamppb.New(start),
@@ -122,8 +122,9 @@ func TestNearby(t *testing.T) {
 		t.Errorf("outage = %v", outage)
 	}
 	// A burst reaches API keys and assistants too, so it shows only what any note shows.
-	if burst.GetTitle() != "Automated burst" || burst.GetCategory() != commonannotationsv1.Category_CATEGORY_TRAFFIC ||
-		strings.Contains(fmt.Sprint(burst), "shop.example") {
+	// Its text is what the pass saw, so its title is a fixed one.
+	if burst.GetTitle() != "Likely automated traffic" || burst.GetCategory() != commonannotationsv1.Category_CATEGORY_TRAFFIC ||
+		strings.Contains(fmt.Sprint(burst), "shop.example") || strings.Contains(fmt.Sprint(burst), "412") || strings.Contains(fmt.Sprint(burst), "Chrome") {
 		t.Errorf("burst = %v", burst)
 	}
 }

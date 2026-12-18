@@ -176,7 +176,7 @@ or overlap it, at most 20, the nearest to its start first. Each has its emoji,
 first line as its title (at most 100 characters), category, times, and how long
 before the window it starts, unset when it starts inside. A burst note shows only
 that, never what the burst pass saw, since API keys and assistants read findings
-too. Explain reads the notes from the oldest baseline window on, for the rule
+too. Its text is what the pass saw, so its title is "Likely automated traffic". Explain reads the notes from the oldest baseline window on, for the rule
 above, in one paged read beside the counts.
 
 A note can't say when a change began inside the window, so nothing says "began 40
