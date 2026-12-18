@@ -55,7 +55,8 @@ type FindingsServiceClient interface {
 	// Pass the chart's own query as spec and granularity, and the part of the chart that moved as
 	// time_range. It explains the count of one event: trends or segmentation, with
 	// AGGREGATION_TYPE_TOTAL. To explain one series of a breakdown, such as iOS on a chart by $os,
-	// set series and leave spec.breakdowns empty.
+	// set series and leave spec.breakdowns empty. $others is the chart's other values together, not
+	// one series: explain them one at a time, or the whole chart.
 	Explain(context.Context, *connect.Request[v1.ExplainRequest]) (*connect.Response[v1.ExplainResponse], error)
 }
 
@@ -107,7 +108,8 @@ type FindingsServiceHandler interface {
 	// Pass the chart's own query as spec and granularity, and the part of the chart that moved as
 	// time_range. It explains the count of one event: trends or segmentation, with
 	// AGGREGATION_TYPE_TOTAL. To explain one series of a breakdown, such as iOS on a chart by $os,
-	// set series and leave spec.breakdowns empty.
+	// set series and leave spec.breakdowns empty. $others is the chart's other values together, not
+	// one series: explain them one at a time, or the whole chart.
 	Explain(context.Context, *connect.Request[v1.ExplainRequest]) (*connect.Response[v1.ExplainResponse], error)
 }
 

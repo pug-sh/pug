@@ -22,7 +22,8 @@ funnels.
 
 ## The windows
 
-A window of a minute to 35 days is compared with up to 4 earlier ones. Each is
+A window of a minute to 35 days, and by the minute at most 6 hours and by the
+hour 14 days, as a chart can, is compared with up to 4 earlier ones. Each is
 the same local time a whole number of weeks before, the fewest that keep them
 from overlapping: one week apart for a window of up to a week, and five for one
 of 35 days.
@@ -32,6 +33,10 @@ of 35 days.
 - A window that ends in an hour the clocks skipped that week keeps its length.
   A week the clocks changed in can still come out an hour short, since it ends
   where the newer window starts: no two overlap.
+- A week the clocks went back in is an hour longer. By the minute or the hour,
+  that can take it past the 6 hours or 14 days that Insights reads, so its
+  evidence takes two queries that meet on a half hour. Meeting there keeps the
+  rollup's reads the same as one query's.
 - A window that isn't over is cut at now, and the earlier ones at the same local
   time. Half an hour against whole hours would always show a drop. The window
   still counts as its bar does, which on the 30-minute rollup reads to the end
@@ -49,7 +54,8 @@ finding's count is the number on the bar, and integration tests compare the two
 across time zones, settings and filters. The router reads an end a millisecond
 before the 30-minute grid, such as the app's 23:59:59.999, as one on it; a week
 that ends where a newer one starts stops there all the same, so no event counts
-in both.
+in both. It does so in the read of the values too, where the newer week is left
+out of the baseline.
 
 Explain makes two counts:
 
