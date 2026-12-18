@@ -78,6 +78,16 @@ const (
 	use30mRollup rollupChoice = true
 )
 
+// queryWindow returns req as the routers read it: with the 30-minute event
+// rollup on, its to moved onto the grid (normalizeInclusiveEnd), and otherwise
+// as sent, the window every path reads with the setting off.
+func (c rollupChoice) queryWindow(req *insightsv1.QueryRequest) *insightsv1.QueryRequest {
+	if c == use30mRollup {
+		return normalizeInclusiveEnd(req)
+	}
+	return req
+}
+
 // eventRollupFor returns the rollup serving a trends or segmentation request,
 // and false when it goes to raw events.
 func eventRollupFor(req *insightsv1.QueryRequest, now time.Time, choice rollupChoice) (rollupSource, bool) {

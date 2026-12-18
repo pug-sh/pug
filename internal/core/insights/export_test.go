@@ -3,6 +3,7 @@ package insights
 import (
 	"fmt"
 	"strings"
+	"testing"
 	"time"
 
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
@@ -37,4 +38,11 @@ func route(req *insightsv1.QueryRequest, now time.Time, choice rollupChoice) (st
 		insightsv1.InsightType_INSIGHT_TYPE_SESSION_STATS:
 	}
 	return "", false, fmt.Errorf("no router for %s", req.GetSpec().GetInsightType())
+}
+
+// SetMaxRawRows holds one test's counts to n rows read from events.
+func SetMaxRawRows(t *testing.T, n int) {
+	old := maxRawRows
+	maxRawRows = n
+	t.Cleanup(func() { maxRawRows = old })
 }

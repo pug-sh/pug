@@ -1,0 +1,516 @@
+package findings
+
+import (
+	"bytes"
+	"cmp"
+	"context"
+	"errors"
+	"log/slog"
+	"math"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
+
+	"github.com/pug-sh/pug/internal/core/insights"
+	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
+	findingsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/findings/v1"
+	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
+)
+
+// fakeCounter answers from what a test gives it, and keeps what it was asked.
+type fakeCounter struct {
+	counts []int64 // the window's, then each earlier one's, nearest first
+	total  insights.ValueCount
+	dims   []insights.DimensionCounts
+	all    map[string][]insights.ValueCount // every value of a property, to pick its standouts from
+	newest time.Time
+	isNew  bool // the event has no day before the window
+	err    error
+	dimErr error // CountDimensions'
+
+	mu       sync.Mutex
+	req      *insightsv1.QueryRequest
+	windows  []insights.TimeWindow // CountWindows'
+	baseline []insights.TimeWindow // CountDimensions'
+	apart    []insights.TimeWindow // CountDimensions'
+	chart    insights.ValueCount   // CountDimensions'
+	days     insights.TimeWindow   // DailyCounts'
+}
+
+func (f *fakeCounter) CountWindows(_ context.Context, _ string, req *insightsv1.QueryRequest, _ *insights.SeriesValue, windows []insights.TimeWindow, _ time.Time) ([]int64, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.req, f.windows = req, windows
+	return f.counts[:len(windows)], f.err
+}
+
+func (f *fakeCounter) CountDimensions(_ context.Context, _ string, _ *insightsv1.QueryRequest, _ *insights.SeriesValue, _ insights.TimeWindow, baseline, apart []insights.TimeWindow, moved, _ int, chart insights.ValueCount, _ time.Time) (insights.ValueCount, []insights.DimensionCounts, error) {
+	f.baseline, f.apart, f.chart = baseline, apart, chart
+	var factor float64
+	if chart.Baseline > 0 {
+		factor = float64(chart.Count) / float64(chart.Baseline)
+	}
+	dims := slices.Clone(f.dims)
+	for i, d := range dims {
+		// The values furthest from the chart's change, as the query picks them, from every value
+		// given.
+		if values, ok := f.all[d.Property]; ok {
+			off := func(v insights.ValueCount) float64 { return math.Abs(float64(v.Count) - factor*float64(v.Baseline)) }
+			n := float64(max(len(baseline), 1))
+			change := func(v insights.ValueCount) float64 { return math.Abs(float64(v.Count) - float64(v.Baseline)/n) }
+			standout := slices.SortedFunc(slices.Values(values), func(a, b insights.ValueCount) int {
+				return cmp.Or(cmp.Compare(off(b), off(a)), cmp.Compare(change(b), change(a)), cmp.Compare(a.Value, b.Value))
+			})
+			dims[i].Standout = standout[:min(moved, len(standout))]
+		}
+	}
+	return f.total, dims, f.dimErr
+}
+
+func (f *fakeCounter) DailyCounts(_ context.Context, _, _ string, span insights.TimeWindow) ([]insights.DayCount, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.days = span
+	if f.isNew {
+		return nil, nil
+	}
+	return []insights.DayCount{{Day: insights.TimeWindow{From: span.From, To: span.From.AddDate(0, 0, 1)}, Count: 1}}, nil
+}
+
+func (f *fakeCounter) NewestEvent(context.Context, string, time.Time) (time.Time, bool, error) {
+	return f.newest, !f.newest.IsZero(), nil
+}
+
+// dim is a property whose every value is given, as CountDimensions returns one with few: over
+// four weeks, since baseline counts are the weeks' together.
+func dim(property string, values ...insights.ValueCount) insights.DimensionCounts {
+	by := func(rank func(insights.ValueCount) float64) []insights.ValueCount {
+		return slices.SortedFunc(slices.Values(values), func(a, b insights.ValueCount) int {
+			return cmp.Or(cmp.Compare(rank(b), rank(a)), cmp.Compare(a.Value, b.Value))
+		})
+	}
+	moved := by(func(v insights.ValueCount) float64 { return math.Abs(float64(v.Count) - float64(v.Baseline)/4) })
+	largest := by(func(v insights.ValueCount) float64 { return float64(v.Baseline) })
+	return insights.DimensionCounts{Property: property, Moved: moved[:min(5, len(moved))], Largest: largest[:min(4, len(largest))]}
+}
+
+func value(name string, count, weekly int64) insights.ValueCount {
+	return insights.ValueCount{Value: name, Count: count, Baseline: 4 * weekly}
+}
+
+var (
+	noon    = time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)
+	longAgo = noon.AddDate(0, 0, 2) // now, with the window over
+)
+
+// anHour asks about 12:00 to 13:00 on a chart of sign_up's count.
+func anHour() findingsv1.ExplainRequest_builder {
+	return findingsv1.ExplainRequest_builder{
+		Spec: insightsv1.InsightQuerySpec_builder{
+			InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(),
+			Events: []*insightsv1.EventQuery{insightsv1.EventQuery_builder{
+				Event: commonv1.EventFilter_builder{Kind: proto.String("sign_up")}.Build(),
+			}.Build()},
+		}.Build(),
+		TimeRange:   commonv1.TimeRange_builder{From: timestamppb.New(noon), To: timestamppb.New(noon.Add(time.Hour))}.Build(),
+		Granularity: insightsv1.Granularity_GRANULARITY_HOUR.Enum(),
+	}
+}
+
+func explain(t *testing.T, f *fakeCounter, req *findingsv1.ExplainRequest, tz string, now time.Time) *findingsv1.Finding {
+	t.Helper()
+	finding, err := (&Service{counts: f, notes: &fakeNotes{}}).Explain(t.Context(), "proj", tz, req, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return finding
+}
+
+func near(a, b float64) bool { return math.Abs(a-b) < 1e-9 }
+
+// checkAddsUp checks that every property's values and other make the whole.
+func checkAddsUp(t *testing.T, o *findingsv1.Observed) {
+	t.Helper()
+	if !near(float64(o.GetEventCount())-o.GetBaseline(), o.GetChange()) {
+		t.Errorf("change %v isn't %d less %v", o.GetChange(), o.GetEventCount(), o.GetBaseline())
+	}
+	for _, d := range o.GetDimensions() {
+		count, baseline, change := d.GetOther().GetEventCount(), d.GetOther().GetBaseline(), d.GetOther().GetChange()
+		if count < 0 || baseline < 0 {
+			t.Errorf("%s: other is negative: %v", d.GetProperty(), d.GetOther())
+		}
+		for _, v := range d.GetValues() {
+			count, baseline, change = count+v.GetEventCount(), baseline+v.GetBaseline(), change+v.GetChange()
+		}
+		if count != o.GetEventCount() || !near(baseline, o.GetBaseline()) || !near(change, o.GetChange()) {
+			t.Errorf("%s adds up to %d, %v and %v, want %d, %v and %v", d.GetProperty(), count, baseline, change, o.GetEventCount(), o.GetBaseline(), o.GetChange())
+		}
+	}
+}
+
+func properties(o *findingsv1.Observed) []string {
+	var names []string
+	for _, d := range o.GetDimensions() {
+		names = append(names, d.GetProperty())
+	}
+	return names
+}
+
+func valuesOf(vs []*findingsv1.ValueChange) []string {
+	var names []string
+	for _, v := range vs {
+		names = append(names, v.GetValue())
+	}
+	return names
+}
+
+// iOS had half the sign-ups and took 80% of the drop, so it stands out, and the one hostname,
+// which had and lost everything, doesn't.
+func TestExplain_LeadsWithWhatStandsOut(t *testing.T) {
+	f := &fakeCounter{
+		counts: []int64{1000, 2000, 2100, 1900, 2000},
+		total:  value("", 1000, 2000),
+		dims: []insights.DimensionCounts{
+			dim("$country", value("", 1000, 2000)), // no event has one
+			dim("$hostname", value("shop.example", 1000, 2000)),
+			dim("$os", value("Android", 800, 1000), value("iOS", 200, 1000)),
+		},
+		newest: longAgo.Add(-time.Minute),
+	}
+	got := explain(t, f, anHour().Build(), "Asia/Kolkata", longAgo)
+	o := got.GetObserved()
+	if o.GetEventCount() != 1000 || o.GetBaseline() != 2000 || o.GetChange() != -1000 || o.GetChangeRatio() != -0.5 || o.GetUsual() || !o.HasUsual() {
+		t.Errorf("observed %v", o)
+	}
+	checkAddsUp(t, o)
+	if want := []string{"$os", "$hostname"}; !slices.Equal(properties(o), want) {
+		t.Errorf("dimensions %v, want %v", properties(o), want)
+	}
+	if vs := o.GetDimensions()[0].GetValues(); !slices.Equal(valuesOf(vs), []string{"iOS", "Android"}) || vs[0].GetChangeShare() != 0.8 || o.GetDimensions()[0].HasOther() {
+		t.Errorf("$os = %v", o.GetDimensions()[0])
+	}
+	if l := o.GetLead(); l.GetProperty() != "$os" || l.GetValue().GetValue() != "iOS" || !slices.Equal(valuesOf(l.GetControls()), []string{"Android"}) {
+		t.Errorf("lead = %v", o.GetLead())
+	}
+	if got.GetTimeZone() != "Asia/Kolkata" || got.GetFilling() || !got.GetComputeTime().AsTime().Equal(longAgo) ||
+		!got.GetNewestEventTime().AsTime().Equal(f.newest) || got.GetGranularity() != insightsv1.Granularity_GRANULARITY_HOUR || !proto.Equal(got.GetSpec(), anHour().Spec) {
+		t.Errorf("finding = %v", got)
+	}
+	if len(got.GetBaselineWindows()) != 4 {
+		t.Fatalf("%d baseline windows, want 4", len(got.GetBaselineWindows()))
+	}
+	for i, w := range got.GetBaselineWindows() {
+		if from := noon.AddDate(0, 0, -7*(i+1)); !w.GetTimeRange().GetFrom().AsTime().Equal(from) || w.GetEventCount() != f.counts[i+1] || w.HasExclusion() {
+			t.Errorf("baseline window %d = %v", i+1, w)
+		}
+	}
+	if f.req.GetTimezone() != "Asia/Kolkata" || f.req.GetGranularity() != insightsv1.Granularity_GRANULARITY_HOUR {
+		t.Errorf("counted %v, want the chart's zone and granularity", f.req)
+	}
+}
+
+// Five cities doubled and Pune stayed flat, so Pune stands out, though it moved least and is
+// smallest: neither the values that moved most nor the largest hold it.
+func TestExplain_LeadIsFurthestFromTheWhole(t *testing.T) {
+	values := []insights.ValueCount{
+		value("Agra", 360, 180), value("Delhi", 360, 180), value("Goa", 360, 180),
+		value("Mumbai", 360, 180), value("Surat", 360, 180), value("Pune", 100, 100),
+	}
+	f := &fakeCounter{
+		counts: []int64{1900, 1000, 1000, 1000, 1000},
+		total:  value("", 1900, 1000),
+		dims:   []insights.DimensionCounts{dim("$city", values...)},
+		all:    map[string][]insights.ValueCount{"$city": values},
+		newest: longAgo.Add(-time.Minute),
+	}
+	if d := f.dims[0]; slices.ContainsFunc(slices.Concat(d.Moved, d.Largest), func(v insights.ValueCount) bool { return v.Value == "Pune" }) {
+		t.Fatalf("Pune is among %v, so the case tests nothing", d)
+	}
+	o := explain(t, f, anHour().Build(), "UTC", longAgo).GetObserved()
+	if want := value("", 1900, 1000); f.chart != want {
+		t.Errorf("asked for values off %+v, want the chart's %+v", f.chart, want)
+	}
+	if l := o.GetLead(); l.GetProperty() != "$city" || l.GetValue().GetValue() != "Pune" {
+		t.Errorf("lead = %v, want Pune", l)
+	}
+	if vs := valuesOf(o.GetDimensions()[0].GetValues()); slices.Contains(vs, "Pune") {
+		t.Errorf("values %v hold Pune, want the five that moved most", vs)
+	}
+}
+
+// The window's count went from 1000 to 1100 between the two reads, as events came in. The read
+// picked the values furthest from the chart's change, so the lead is judged by that change too:
+// A is furthest from it, though B is from the later count's.
+func TestExplain_LeadIsJudgedByTheChartsChange(t *testing.T) {
+	values := []insights.ValueCount{value("A", 620, 500), value("B", 210, 300), value("C", 270, 200)}
+	f := &fakeCounter{
+		counts: []int64{1000, 1000, 1000, 1000, 1000},
+		total:  value("", 1100, 1000),
+		dims:   []insights.DimensionCounts{dim("$os", values...)},
+		all:    map[string][]insights.ValueCount{"$os": values},
+		newest: longAgo.Add(-time.Minute),
+	}
+	o := explain(t, f, anHour().Build(), "UTC", longAgo).GetObserved()
+	if want := value("", 1000, 1000); f.chart != want {
+		t.Errorf("asked for values off %+v, want the chart's %+v", f.chart, want)
+	}
+	if l := o.GetLead(); l.GetValue().GetValue() != "A" {
+		t.Errorf("lead = %v, want A", l)
+	}
+	if got := o.GetEventCount(); got != 1100 {
+		t.Errorf("event count %d, want the later read's 1100", got)
+	}
+}
+
+func TestExplain_ValuesThatMovedAgainstEachOther(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		dims     []insights.DimensionCounts
+		total    insights.ValueCount
+		lead     string
+		share    float64
+		hasShare bool
+	}{
+		{
+			"a small change", []insights.DimensionCounts{
+				dim("$hostname", value("shop.example", 1998, 2000)),
+				dim("$os", value("iOS", 900, 1000), value("Android", 1098, 1000)),
+			}, value("", 1998, 2000), "iOS", 50, true,
+		},
+		{
+			"no change", []insights.DimensionCounts{
+				dim("$hostname", value("shop.example", 2000, 2000)),
+				dim("$os", value("iOS", 900, 1000), value("Android", 1101, 1000), value("Windows", 999, 1000)),
+			}, value("", 3000, 3000), "Android", 0, false,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			n := tc.total.Baseline / 4
+			o := explain(t, &fakeCounter{counts: []int64{tc.total.Count, n, n, n, n}, total: tc.total, dims: tc.dims}, anHour().Build(), "", longAgo).GetObserved()
+			if o.GetDimensions()[0].GetProperty() != "$os" || o.GetLead().GetValue().GetValue() != tc.lead {
+				t.Fatalf("leads with %s by %s, want %s by $os", o.GetLead().GetValue().GetValue(), o.GetDimensions()[0].GetProperty(), tc.lead)
+			}
+			if v := o.GetLead().GetValue(); v.HasChangeShare() != tc.hasShare || v.GetChangeShare() != tc.share {
+				t.Errorf("its share is %v (set: %v), want %v (%v)", v.GetChangeShare(), v.HasChangeShare(), tc.share, tc.hasShare)
+			}
+		})
+	}
+}
+
+// Without a baseline to compare with, nothing stands out: the rollup's order stays.
+func TestExplain_WithoutABaseline(t *testing.T) {
+	dims := func(weekly int64) []insights.DimensionCounts {
+		return []insights.DimensionCounts{dim("$country", value("IN", 30, weekly), value("US", 20, weekly)), dim("$os", value("iOS", 50, weekly))}
+	}
+	t.Run("weeks of nothing", func(t *testing.T) {
+		f := &fakeCounter{counts: []int64{50, 0, 0, 0, 0}, total: value("", 50, 0), dims: dims(0)}
+		got := explain(t, f, anHour().Build(), "", longAgo)
+		o := got.GetObserved()
+		checkAddsUp(t, o)
+		if o.GetBaseline() != 0 || o.HasChangeRatio() || !o.HasUsual() || o.GetUsual() || o.HasLead() || len(f.baseline) != 4 {
+			t.Errorf("observed %v against %d windows", o, len(f.baseline))
+		}
+		if !slices.Equal(properties(o), []string{"$country", "$os"}) || o.GetDimensions()[0].GetValues()[0].GetChangeShare() != 0.6 {
+			t.Errorf("dimensions %v", o.GetDimensions())
+		}
+		if got.GetTimeZone() != "UTC" {
+			t.Errorf("a project without a zone has %q, want UTC", got.GetTimeZone())
+		}
+	})
+	t.Run("a new event", func(t *testing.T) {
+		f := &fakeCounter{counts: []int64{50, 1, 0, 0, 0}, total: insights.ValueCount{Count: 50}, dims: dims(0), isNew: true}
+		got := explain(t, f, anHour().Build(), "", longAgo)
+		o := got.GetObserved()
+		checkAddsUp(t, o)
+		if o.GetBaseline() != 0 || !o.HasBaseline() || o.HasChangeRatio() || o.HasUsual() || o.HasLead() || len(f.baseline) != 0 {
+			t.Errorf("observed %v against %d windows", o, len(f.baseline))
+		}
+		for i, w := range got.GetBaselineWindows() {
+			if w.GetExclusion() != findingsv1.Exclusion_EXCLUSION_NO_DATA_YET || w.GetEventCount() != f.counts[i+1] {
+				t.Errorf("baseline window %d = %v", i+1, w)
+			}
+		}
+	})
+}
+
+// A week left out is in the record with its reason, and in no number.
+func TestExplain_LeavesOutAnOddWeek(t *testing.T) {
+	f := &fakeCounter{
+		counts: []int64{1000, 1000, 1100, 100, 900},
+		total:  insights.ValueCount{Count: 1000, Baseline: 3000},
+		dims:   []insights.DimensionCounts{{Property: "$os", Moved: []insights.ValueCount{{Value: "iOS", Count: 1000, Baseline: 3000}}}},
+	}
+	got := explain(t, f, anHour().Build(), "", longAgo)
+	o := got.GetObserved()
+	checkAddsUp(t, o)
+	if o.GetBaseline() != 1000 || !o.GetUsual() {
+		t.Errorf("observed %v, want a baseline of 1000 and a usual count", o)
+	}
+	if w := got.GetBaselineWindows()[2]; w.GetExclusion() != findingsv1.Exclusion_EXCLUSION_UNUSUAL || w.GetEventCount() != 100 {
+		t.Errorf("the odd week = %v", w)
+	}
+	for i, week := range []int{1, 2, 4} {
+		if len(f.baseline) != 3 || !f.baseline[i].From.Equal(noon.AddDate(0, 0, -7*week)) {
+			t.Fatalf("counted dimensions over %v, want weeks 1, 2 and 4", f.baseline)
+		}
+	}
+	// Week 3 still bounds week 4, as it did when the windows were counted.
+	if len(f.apart) != 1 || !f.apart[0].From.Equal(noon.AddDate(0, 0, -21)) {
+		t.Errorf("counted dimensions apart from %v, want week 3", f.apart)
+	}
+}
+
+// The biggest other values of the leading property show whether they moved with it.
+func TestExplain_Controls(t *testing.T) {
+	f := &fakeCounter{
+		counts: []int64{700, 1000, 1000, 1000, 1000},
+		total:  value("", 700, 1000),
+		dims: []insights.DimensionCounts{{
+			Property: "$city",
+			Moved:    []insights.ValueCount{value("Pune", 0, 300), value("Delhi", 350, 350), value("Goa", 200, 200), value("Agra", 110, 110), value("Surat", 40, 40)},
+			Largest:  []insights.ValueCount{value("Delhi", 350, 350), value("Pune", 0, 300), value("Goa", 200, 200), value("Agra", 110, 110)},
+		}},
+	}
+	if l := explain(t, f, anHour().Build(), "", longAgo).GetObserved().GetLead(); l.GetValue().GetValue() != "Pune" || !slices.Equal(valuesOf(l.GetControls()), []string{"Delhi", "Goa", "Agra"}) {
+		t.Errorf("lead = %v", l)
+	}
+	// A value that was small before isn't among the largest, and still there are three.
+	f.total = value("", 1390, 1000)
+	f.dims[0].Moved = []insights.ValueCount{value("Surat", 400, 10)}
+	f.dims[0].Largest = []insights.ValueCount{value("Delhi", 360, 360), value("Pune", 300, 300), value("Goa", 200, 200), value("Agra", 130, 130)}
+	if l := explain(t, f, anHour().Build(), "", longAgo).GetObserved().GetLead(); l.GetValue().GetValue() != "Surat" || !slices.Equal(valuesOf(l.GetControls()), []string{"Delhi", "Pune", "Goa"}) {
+		t.Errorf("lead = %v", l)
+	}
+	// Under 5% of the baseline a value says little about the rest.
+	f.total = value("", 700, 1000)
+	f.dims[0].Moved = []insights.ValueCount{value("Pune", 0, 300)}
+	f.dims[0].Largest = []insights.ValueCount{value("Delhi", 350, 660), value("Pune", 0, 300), value("Surat", 40, 40)}
+	if l := explain(t, f, anHour().Build(), "", longAgo).GetObserved().GetLead(); !slices.Equal(valuesOf(l.GetControls()), []string{"Delhi"}) {
+		t.Errorf("controls = %v, want Delhi alone", valuesOf(l.GetControls()))
+	}
+}
+
+// A series' own number is its bar's, and its breakdowns come from events. Whichever holds more,
+// the count is at least the rows beside it, and the difference is other's.
+func TestExplain_ASeriesCountsAsItsBar(t *testing.T) {
+	series := findingsv1.Series_builder{Property: proto.String("$os"), Value: proto.String("iOS")}.Build()
+	for name, tc := range map[string]struct {
+		bar, events       int64
+		wantCount, wantIn int64 // the count, and what of it is in $country's other
+	}{
+		"the bar counts an event stored twice":  {1000, 997, 1000, 3},
+		"events came while the window was open": {1000, 1003, 1003, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := &fakeCounter{
+				counts: []int64{tc.bar, 2000, 2000, 2000, 2000},
+				total:  insights.ValueCount{Count: tc.events, Baseline: 7990},
+				dims: []insights.DimensionCounts{
+					{Property: "$country", Moved: []insights.ValueCount{{Value: "IN", Count: tc.events, Baseline: 7990}}},
+					{Property: "$os", Moved: []insights.ValueCount{{Value: "iOS", Count: tc.events, Baseline: 7990}}},
+				},
+			}
+			req := anHour()
+			req.Series = series
+			got := explain(t, f, req.Build(), "", longAgo)
+			o := got.GetObserved()
+			checkAddsUp(t, o)
+			if o.GetEventCount() != tc.wantCount || o.GetBaseline() != 2000 || o.GetDimensions()[0].GetOther().GetEventCount() != tc.wantIn {
+				t.Errorf("observed %v, want %d with %d in other", o, tc.wantCount, tc.wantIn)
+			}
+			if !slices.Equal(properties(o), []string{"$country"}) {
+				t.Errorf("dimensions %v: the series' own property says nothing about it", properties(o))
+			}
+			if !proto.Equal(got.GetSeries(), series) {
+				t.Errorf("series = %v", got.GetSeries())
+			}
+		})
+	}
+}
+
+// A person sees only "internal error" for this, so the log has to name the zone.
+func TestExplain_LogsAZoneThatWontLoad(t *testing.T) {
+	var logs bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+
+	if _, err := (&Service{counts: &fakeCounter{}, notes: &fakeNotes{}}).Explain(t.Context(), "proj", "Mars/Olympus", anHour().Build(), time.Now()); err == nil {
+		t.Error("explained a window in a zone that doesn't exist")
+	}
+	for _, want := range []string{"level=ERROR", "Mars/Olympus", "project_id=proj"} {
+		if !strings.Contains(logs.String(), want) {
+			t.Errorf("logged %q, want %s in it", logs.String(), want)
+		}
+	}
+}
+
+// A window that isn't over is compared with as much of the weeks before, at the same local time.
+func TestExplain_CutsAnOpenWindowAtNow(t *testing.T) {
+	now := noon.Add(20*time.Minute + 1234567*time.Nanosecond)
+	f := &fakeCounter{counts: []int64{10, 10, 10, 10, 10}, total: value("", 10, 10)}
+	got := explain(t, f, anHour().Build(), "", now)
+	cut := noon.Add(20*time.Minute + time.Millisecond)
+	if tr := got.GetTimeRange(); !tr.GetFrom().AsTime().Equal(noon) || !tr.GetTo().AsTime().Equal(cut) || !got.GetFilling() {
+		t.Errorf("explained %v (filling: %v), want up to %v", tr, got.GetFilling(), cut)
+	}
+	for i, w := range f.windows {
+		if !w.From.Equal(noon.AddDate(0, 0, -7*i)) || !w.To.Equal(cut.AddDate(0, 0, -7*i)) {
+			t.Errorf("window %d is %v", i, w)
+		}
+	}
+	if want := (insights.TimeWindow{From: noon.AddDate(0, 0, -28-28), To: noon}); !f.days.From.Equal(want.From) || !f.days.To.Equal(want.To) {
+		t.Errorf("looked for the first day in %v, want %v", f.days, want)
+	}
+
+	for after, filling := range map[time.Duration]bool{3*time.Hour - time.Second: true, 3 * time.Hour: false} {
+		if got := explain(t, f, anHour().Build(), "", noon.Add(time.Hour+after)); got.GetFilling() != filling {
+			t.Errorf("%s after its end, filling is %v", after, got.GetFilling())
+		}
+	}
+	for _, now := range []time.Time{noon.Add(30 * time.Second), noon.AddDate(0, 0, -1)} {
+		if _, err := (&Service{counts: f, notes: &fakeNotes{}}).Explain(t.Context(), "proj", "", anHour().Build(), now); !errors.Is(err, ErrTooEarly) {
+			t.Errorf("at %v: %v, want ErrTooEarly", now, err)
+		}
+	}
+}
+
+func TestExplain_ComparesWithAsManyWindowsAsAsked(t *testing.T) {
+	f := &fakeCounter{counts: []int64{10, 10, 10}, total: insights.ValueCount{Count: 10, Baseline: 20}}
+	req := anHour()
+	req.BaselineWindowCount = proto.Int32(2)
+	if got := explain(t, f, req.Build(), "", longAgo); len(got.GetBaselineWindows()) != 2 || got.GetObserved().GetBaseline() != 10 {
+		t.Errorf("compared with %v, baseline %v", got.GetBaselineWindows(), got.GetObserved().GetBaseline())
+	}
+}
+
+// The week before New York's clocks went back, 12:00 UTC was 8:00, not 7:00.
+func TestExplain_WeeksKeepTheProjectsLocalTime(t *testing.T) {
+	f := &fakeCounter{counts: []int64{10, 10, 10, 10, 10}, total: value("", 10, 10)}
+	from := time.Date(2026, 11, 3, 12, 0, 0, 0, time.UTC)
+	req := anHour()
+	req.TimeRange = commonv1.TimeRange_builder{From: timestamppb.New(from), To: timestamppb.New(from.Add(time.Hour))}.Build()
+	explain(t, f, req.Build(), "America/New_York", longAgo)
+	if want := time.Date(2026, 10, 27, 11, 0, 0, 0, time.UTC); !f.windows[1].From.Equal(want) {
+		t.Errorf("a week earlier starts at %v, want %v", f.windows[1].From.UTC(), want)
+	}
+}
+
+// The handler tells a count that is too large by its error. A rollup can serve a series' own count
+// and not its breakdowns, so either read can be the one that fails.
+func TestExplain_ReturnsWhatTheCountsFailedWith(t *testing.T) {
+	for name, f := range map[string]*fakeCounter{
+		"the windows":    {counts: []int64{0, 0, 0, 0, 0}, err: insights.ErrTooManyRows},
+		"the dimensions": {counts: []int64{0, 0, 0, 0, 0}, dimErr: insights.ErrTooManyRows},
+	} {
+		got, err := (&Service{counts: f, notes: &fakeNotes{}}).Explain(t.Context(), "proj", "", anHour().Build(), longAgo)
+		if !errors.Is(err, insights.ErrTooManyRows) || got != nil {
+			t.Errorf("%s: %v, %v, want ErrTooManyRows", name, got, err)
+		}
+	}
+}

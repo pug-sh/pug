@@ -54,6 +54,10 @@ func TestDimColumnsMatchSelect(t *testing.T) {
 			t.Errorf("DimColumns(%q):\n%s\nwant:\n%s", name, got, want)
 		}
 	}
+	squash := func(s string) string { return strings.Join(strings.Fields(s), "") }
+	if want := "ARRAY JOIN " + DimTuples() + " AS dim"; !strings.HasSuffix(squash(Select), squash(want)) {
+		t.Errorf("DimTuples isn't Select's array:\n%s", DimTuples())
+	}
 	if _, ok := DimColumns("screenName"); ok {
 		t.Error("DimColumns found a dimension the rollup doesn't hold")
 	}

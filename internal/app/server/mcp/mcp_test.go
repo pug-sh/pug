@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -19,15 +20,22 @@ import (
 	"connectrpc.com/connect"
 	"connectrpc.com/otelconnect"
 	jwt "github.com/golang-jwt/jwt/v5"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	gomcp "github.com/modelcontextprotocol/go-sdk/mcp"
 	pogrpc "github.com/pug-sh/pug/internal/app/server/rpc"
+	findingsrpc "github.com/pug-sh/pug/internal/app/server/rpc/shared/findings"
+	insightsrpc "github.com/pug-sh/pug/internal/app/server/rpc/shared/insights"
+	coreannotations "github.com/pug-sh/pug/internal/core/annotations"
 	coreauth "github.com/pug-sh/pug/internal/core/auth"
 	"github.com/pug-sh/pug/internal/core/authz"
+	corefindings "github.com/pug-sh/pug/internal/core/findings"
+	coreinsights "github.com/pug-sh/pug/internal/core/insights"
 	"github.com/pug-sh/pug/internal/core/mcpgrants"
 	coreorgs "github.com/pug-sh/pug/internal/core/orgs"
 	"github.com/pug-sh/pug/internal/correlation"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/activity/v1/activityv1connect"
+	"github.com/pug-sh/pug/internal/gen/proto/shared/findings/v1/findingsv1connect"
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1/insightsv1connect"
 	insightsv1mcp "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1/insightsv1mcp"
@@ -37,6 +45,7 @@ import (
 	sharedprojectsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/projects/v1"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/projects/v1/sharedprojectsv1connect"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
+	"github.com/pug-sh/pug/internal/testutil"
 	mcpruntime "github.com/redpanda-data/protoc-gen-go-mcp/pkg/runtime"
 	"google.golang.org/protobuf/proto"
 )
@@ -75,6 +84,7 @@ func signDashboardJWT(t *testing.T, claims jwt.MapClaims) string {
 // Kept as a literal (deliberately NOT derived from toolPolicy) so an accidental
 // edit to the policy table is caught here; a derived list would pass tautologically.
 var curatedToolNames = []string{
+	"explain_change",
 	"explore_events",
 	"get_activity_feed",
 	"get_activity_filter_schema",
@@ -224,8 +234,15 @@ func newTestServer(t *testing.T) testDeps {
 
 func newTestServerWith(t *testing.T, oauth OAuth) testDeps {
 	t.Helper()
-
 	insights := &stubInsights{}
+	deps := newTestServerServing(t, oauth, insights, findingsv1connect.UnimplementedFindingsServiceHandler{})
+	deps.insights = insights
+	return deps
+}
+
+func newTestServerServing(t *testing.T, oauth OAuth, insights insightsv1connect.InsightsServiceHandler, findings findingsv1connect.FindingsServiceHandler) testDeps {
+	t.Helper()
+
 	profiles := &stubProfiles{}
 	repo := &stubKeyLookup{keys: map[string]dbread.Project{
 		testPrivateKey:  {ID: "proj-mcp", OrgID: "org-mcp"},
@@ -257,6 +274,8 @@ func newTestServerWith(t *testing.T, oauth OAuth) testDeps {
 	mux.Handle(sp, sharedMW.Wrap(sh))
 	ip, ih := insightsv1connect.NewInsightsServiceHandler(insights, handlerOpts)
 	mux.Handle(ip, sharedMW.Wrap(ih))
+	fp, fh := findingsv1connect.NewFindingsServiceHandler(findings, handlerOpts)
+	mux.Handle(fp, sharedMW.Wrap(fh))
 	ap, ah := activityv1connect.NewActivityServiceHandler(&stubActivity{}, handlerOpts)
 	mux.Handle(ap, sharedMW.Wrap(ah))
 	pp, ph := profilesv1connect.NewProfilesServiceHandler(profiles, handlerOpts)
@@ -270,7 +289,7 @@ func newTestServerWith(t *testing.T, oauth OAuth) testDeps {
 
 	srv := httptest.NewServer(pogrpc.WithCorrelationID(mux))
 	t.Cleanup(srv.Close)
-	return testDeps{server: srv, insights: insights, profiles: profiles}
+	return testDeps{server: srv, profiles: profiles}
 }
 
 type headerRoundTripper struct {
@@ -921,6 +940,99 @@ type recordingServer struct{ names []string }
 
 func (r *recordingServer) AddTool(tool *gomcp.Tool, _ gomcp.ToolHandler) {
 	r.names = append(r.names, tool.Name)
+}
+
+// A person checks the assistant's number against their chart, so explain_change and
+// query_insights must give the same one, called as a client calls them.
+func TestE2E_ExplainChangeAgreesWithQueryInsights(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	ch := testutil.SetupClickHouse(t)
+	executor := coreinsights.NewExecutor(ch.Conn, coreinsights.WithRollup30m(true))
+	deps := newTestServerServing(t, OAuth{},
+		insightsrpc.NewServer(coreinsights.NewService(executor, testutil.SetupRedis(t).Client), executor),
+		findingsrpc.NewServer(corefindings.NewService(executor, coreannotations.NewService(testutil.SetupPostgres(t).PgW))))
+
+	// Twelve sign-ups an hour in each of the four weeks before, half of them on iOS, and then only
+	// the six that weren't.
+	from := time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, -2).Add(9 * time.Hour)
+	var events []testutil.Event
+	for week := range 5 {
+		for i := range 12 {
+			os := []string{"iOS", "Android"}[i%2]
+			if week == 0 && os == "iOS" {
+				continue
+			}
+			events = append(events, testutil.Event{
+				EventID: uuid.NewString(), ProjectID: "proj-mcp", DistinctID: "u1", Kind: "sign_up", SessionID: uuid.NewString(),
+				Auto: map[string]string{"$os": os}, OccurTime: from.AddDate(0, 0, -7*week).Add(time.Duration(i) * 5 * time.Minute),
+			})
+		}
+	}
+	testutil.InsertEvents(t.Context(), t, ch.Conn, events...)
+
+	session, ctx := connectMCP(t, deps.server.URL+"/mcp", pogrpc.HeaderAPIKey, testPrivateKey)
+	call := func(tool string, answer any) {
+		t.Helper()
+		res, err := session.CallTool(ctx, &gomcp.CallToolParams{Name: tool, Arguments: map[string]any{
+			"project_id": "proj-mcp",
+			"spec": map[string]any{
+				"insight_type": "INSIGHT_TYPE_TRENDS",
+				"events":       []any{map[string]any{"event": map[string]any{"kind": "sign_up"}, "aggregation": "AGGREGATION_TYPE_TOTAL"}},
+			},
+			"time_range":  map[string]any{"from": from.Format(time.RFC3339), "to": from.Add(time.Hour).Format(time.RFC3339)},
+			"granularity": "GRANULARITY_HOUR",
+		}})
+		if err != nil {
+			t.Fatalf("%s: %v", tool, err)
+		}
+		if res.IsError {
+			t.Fatalf("%s: %s", tool, toolText(res))
+		}
+		if err := json.Unmarshal([]byte(toolText(res)), answer); err != nil {
+			t.Fatalf("%s answered %s: %v", tool, toolText(res), err)
+		}
+	}
+	var chart struct {
+		Result struct {
+			Trends struct {
+				Series []struct {
+					Points []struct{ Value float64 }
+				}
+			}
+		}
+	}
+	call("query_insights", &chart)
+	type change struct {
+		Value    string
+		Baseline float64
+		Change   float64
+	}
+	var explained struct {
+		Finding struct {
+			Observed struct {
+				change
+				EventCount string `json:"event_count"`
+				Lead       struct {
+					Property string
+					Value    change
+				}
+			}
+		}
+	}
+	call("explain_change", &explained)
+
+	if got := fmt.Sprint(chart.Result.Trends.Series); got != "[{[{6}]}]" {
+		t.Errorf("the chart shows %s, want 6", got)
+	}
+	got := explained.Finding.Observed
+	if got.EventCount != "6" || got.change != (change{Baseline: 12, Change: -6}) {
+		t.Errorf("observed %+v, want the chart's 6, from 12", got)
+	}
+	if got.Lead.Property != "$os" || got.Lead.Value != (change{"iOS", 6, -6}) {
+		t.Errorf("lead = %+v, want all 6 of iOS's", got.Lead)
+	}
 }
 
 func TestRegisterToolsPinsCuratedSurface(t *testing.T) {

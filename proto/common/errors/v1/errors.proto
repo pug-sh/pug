@@ -358,4 +358,9 @@ export enum ErrorReason {
   // The note's chart query holds a NUL, which can't be stored. Connect code is
   // INVALID_ARGUMENT.
   ERROR_REASON_ANNOTATION_CHART_QUERY_INVALID = 118;
+
+  // Findings.
+  // The windows to compare hold too many events to count. The message says what
+  // to change. Connect code is RESOURCE_EXHAUSTED.
+  ERROR_REASON_FINDING_TOO_LARGE = 117;
 }
