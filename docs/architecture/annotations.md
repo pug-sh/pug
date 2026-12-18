@@ -135,8 +135,10 @@ Migration 039 adds `chart_query`. It is read as `burst` is, dropping
 the fields and enum values the server doesn't know, so a server rolled back past a newer one
 still lists the notes written on the newer one's charts.
 
-Migration 039 also adds `version`, which every query that updates a note raises by one: a
-person's `Update`, the burst pass's extension and a dismissal. A note's etag is its version. A
+Migration 039 also adds `version`, which the trigger `annotations_bump_version` raises by one on
+every update, whatever the query sets: a person's `Update`, the burst pass's extension, a
+dismissal, and a write from a server that predates the column, during a rolling upgrade. A
+note's etag is its version. A
 counter, not `update_time`: `moddatetime` stamps the transaction's start time, so two writes in
 one transaction would leave one `update_time`, and an etag read from it wouldn't change on
 every write.
@@ -146,9 +148,14 @@ Check constraints:
 - A burst note has `burst`, `setup_key`, `new_since_time` and an `end_time`, and a person's note
   has no `burst`, `setup_key` or `new_since_time`.
 - `annotations_span_length`: a burst note's `end_time` is 0 to 24 hours after its `start_time`,
-  which the pass's recount depends on, and a person's is 1 minute to 400 days after it. The 400
-  days are written as 9600 hours: `timestamptz` plus `'400 days'` counts calendar days in the
-  session's time zone, and across a DST change would miss the API's bound by an hour.
+  which the pass's recount depends on, and a person's is at least 1 minute after it.
+- A person's range someone types, both ends at once or either end moved, runs at most 400 days,
+  so a typo can't paint a whole chart. Ending an ongoing note is exempt, however long it ran, and
+  so is a write that leaves both ends as they were, such as an edit of the text. A check can't
+  see the stored row, so the trigger `annotations_cap_typed_range` holds this rule, and its
+  violation names `annotations_span_length`, which the service maps as it does the check's. The
+  400 days are written as 9600 hours: `timestamptz` plus `'400 days'` counts calendar days in
+  the session's time zone, and across a DST change would miss the API's bound by an hour.
 - `annotations_ongoing_has_no_end`: an ongoing note has no `end_time`.
 - A `new_since_time` is no later than its `start_time`.
 - Only a burst note has a `delete_time`, and only a person's note has an `author_id`.
@@ -186,7 +193,7 @@ A new package `dashboard.annotations.v1`: sign-in only, project from `x-project-
   - The dashboard ends an ongoing note by sending `end_time` and `ongoing = false` together.
   - A request can be valid alone and still clash with what's stored: `ongoing` on a note that
     keeps its end, or a start moved more than 400 days before the stored end. The database's
-    checks refuse it, and the service maps their violation to `ErrInvalidRange`, which answers
+    checks and its trigger refuse it, and the service maps their violation to `ErrInvalidRange`, which answers
     `InvalidArgument` with `ANNOTATION_RANGE_INVALID`. Nothing changes.
   - A burst note can't be edited (`FailedPrecondition`). New reasons go in
     `common/errors/v1/errors.proto`, for example `ERROR_REASON_ANNOTATION_NOT_FOUND`, and one
@@ -243,13 +250,16 @@ Validation stays in protovalidate:
 - `start_time` required;
 - a `List` window whose `end_time` is after its `start_time`;
 - an `end_time` 1 minute to 400 days after `start_time`, and no `end_time` on an ongoing note,
-  as message rules on both requests. On `Update` the length rule applies only when the request
-  has a `start_time`: a mask may leave it out, and the stored start then decides, in the
-  database's check;
+  as message rules on both requests. On `Update` both rules judge only the fields the update
+  writes: all it sets with no mask, or those the mask names. A field the mask leaves out isn't
+  written, whatever the request holds there, and the stored value then decides, in the
+  database's checks;
 - `origin`, `burst` and the author output only;
 - an `emoji` of at most 64 bytes, a defined `category`, and a `uri` that is an https link of at
   most 2048 characters;
-- a `chart_query` under `InsightQuerySpec`'s own rules;
+- a `chart_query` under `InsightQuerySpec`'s own rules. One holding a NUL, which event data can
+  carry into a filter value and `jsonb` can't store, is refused by Postgres, and the service maps
+  that refusal (SQLSTATE 22P05) to `InvalidArgument` with `ANNOTATION_CHART_QUERY_INVALID`;
 - an `etag` of 1 to 20 digits on `Update` and `Delete`;
 - an `update_mask` naming only the fields above, or `*`, with message rules requiring `text` and
   `start_time` unless the mask leaves them out.
@@ -448,8 +458,18 @@ the server's zone.
 ### Project deletion, erasure, retention
 
 Notes cascade from `projects` when the purge job deletes the project row. Add `annotations` to
-the Postgres table in `project-deletion.md`. Notes hold no visitor data, so data-subject erasure
-leaves them alone, and event retention doesn't apply to them.
+the Postgres table in `project-deletion.md`. Event retention doesn't apply to notes.
+
+A burst note holds no visitor data. A person's note can, in its chart query: a chart filtered on
+a person's distinct id or external id names them. Data-subject erasure's freeze clears
+`chart_query`, in the transaction that deletes the person's other Postgres rows, on the project's
+notes whose chart query holds one of the request's identifiers as a whole string value at any
+depth (`ClearAnnotationChartQueriesNaming`). The note itself stays, and its etag moves. Erasure
+doesn't reach:
+- a filter matching part of an identifier, such as a `contains` or prefix filter;
+- a person's name or id typed into a note's text, which is the writer's, as a dashboard's name is;
+- a value that identifies the person but isn't one of the request's identifiers, such as an email
+  typed as a filter value on an event property.
 
 ### Telemetry
 

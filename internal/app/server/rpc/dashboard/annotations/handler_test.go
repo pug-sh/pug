@@ -52,6 +52,7 @@ func TestAnnotationErrors(t *testing.T) {
 		{coreannotations.ErrUnsupportedEmoji, connect.CodeInvalidArgument, apperr.ReasonAnnotationEmojiUnsupported},
 		{coreannotations.ErrInvalidRange, connect.CodeInvalidArgument, apperr.ReasonAnnotationRangeInvalid},
 		{coreannotations.ErrChanged, connect.CodeAborted, apperr.ReasonAnnotationChanged},
+		{coreannotations.ErrInvalidChartQuery, connect.CodeInvalidArgument, apperr.ReasonAnnotationChartQueryInvalid},
 		{context.Canceled, connect.CodeCanceled, ""},
 		{errors.New("boom"), connect.CodeInternal, ""},
 	} {

@@ -46,6 +46,9 @@ var (
 	// ErrChanged is a write with an etag the note no longer has: it changed
 	// since the caller read it.
 	ErrChanged = errors.New("annotation changed since it was read")
+	// ErrInvalidChartQuery is a chart query Postgres can't store: one holding a
+	// NUL, which event data can carry into a filter value.
+	ErrInvalidChartQuery = errors.New("annotation chart query holds a NUL")
 )
 
 // etagOf is the etag of a note at version, the count of writes to it.
@@ -113,6 +116,14 @@ func rangeViolation(err error) bool {
 		return pgErr.ConstraintName == "annotations_span_length" || pgErr.ConstraintName == "annotations_ongoing_has_no_end"
 	}
 	return false
+}
+
+// nulInJSON reports whether err is jsonb refusing a NUL, which it can't store.
+// Text refuses NUL in validation, so on a note's writes only the chart query
+// can hold one.
+func nulInJSON(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == pgerrcode.UntranslatableCharacter
 }
 
 // endTime is a note's end as stored: NULL on a point and on an ongoing note.
@@ -221,6 +232,9 @@ func (s *Service) Create(ctx context.Context, projectID, authorID string, n Pers
 		if rangeViolation(err) {
 			return nil, ErrInvalidRange
 		}
+		if nulInJSON(err) {
+			return nil, ErrInvalidChartQuery
+		}
 		return nil, fmt.Errorf("create annotation: %w", err)
 	}
 	return s.get(ctx, projectID, id)
@@ -270,6 +284,9 @@ func (s *Service) Update(ctx context.Context, projectID, id, etag string, n Pers
 		})
 		if rangeViolation(err) {
 			return nil, ErrInvalidRange
+		}
+		if nulInJSON(err) {
+			return nil, ErrInvalidChartQuery
 		}
 		if err != nil {
 			return nil, fmt.Errorf("update annotation: %w", err)
@@ -334,7 +351,7 @@ func (s *Service) Delete(ctx context.Context, projectID, id, etag string) (err e
 // the errors of the methods it calls itself, with the step and project.
 func recordFailure(ctx context.Context, op string, err error) {
 	if err == nil || errors.Is(err, ErrNotFound) || errors.Is(err, ErrNotEditable) || errors.Is(err, ErrUnsupportedEmoji) ||
-		errors.Is(err, ErrInvalidRange) || errors.Is(err, ErrChanged) {
+		errors.Is(err, ErrInvalidRange) || errors.Is(err, ErrChanged) || errors.Is(err, ErrInvalidChartQuery) {
 		return
 	}
 	slog.ErrorContext(ctx, "annotation "+op+" failed", slogx.Error(err))

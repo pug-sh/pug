@@ -688,6 +688,48 @@ func TestUpdateClashWithStoredNote(t *testing.T) {
 	}
 }
 
+// TestTypedRangesAreCapped: a range someone types, as a pair or by moving
+// either end, runs at most 400 days, while ending an ongoing note works however
+// long it ran, and so does an edit that leaves the ends alone.
+func TestTypedRangesAreCapped(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	day := 24 * time.Hour
+	t0 := time.Date(2026, 5, 12, 9, 0, 0, 0, time.UTC)
+
+	if _, err := f.svc.Create(ctx, f.project, f.author, PersonNote{Text: "A long year", Start: t0, End: t0.Add(401 * day)}); !errors.Is(err, ErrInvalidRange) {
+		t.Errorf("Create of 401 days = %v, want ErrInvalidRange", err)
+	}
+	ranged := f.ranged(t, t0)
+	both := PersonNote{Start: t0, End: t0.Add(401 * day)}
+	if _, err := f.svc.Update(ctx, f.project, ranged, "", both, Fields{Start: true, End: true}); !errors.Is(err, ErrInvalidRange) {
+		t.Errorf("Update of start and end 401 days apart = %v, want ErrInvalidRange", err)
+	}
+
+	started := t0.Add(-401 * day)
+	created, err := f.svc.Create(ctx, f.project, f.author, PersonNote{Text: "Winter sale", Start: started, Ongoing: true})
+	if err != nil {
+		t.Fatalf("Create ongoing: %v", err)
+	}
+	id := created.GetId()
+	ended, err := f.svc.Update(ctx, f.project, id, "", PersonNote{End: t0}, Fields{End: true, Ongoing: true})
+	if err != nil {
+		t.Fatalf("Update ending a note ongoing for 401 days = %v, want it ended", err)
+	}
+	if got := ended.GetEndTime().AsTime(); !got.Equal(t0) || ended.GetOngoing() {
+		t.Errorf("ended note: end %v, ongoing %v, want end %v and not ongoing", got, ended.GetOngoing(), t0)
+	}
+	if _, err := f.svc.Update(ctx, f.project, id, "", PersonNote{Text: "Winter sale, over"}, Fields{Text: true}); err != nil {
+		t.Errorf("Update of the text of a 401-day range = %v, want it saved", err)
+	}
+	if _, err := f.svc.Update(ctx, f.project, id, "", PersonNote{End: t0.Add(time.Hour)}, Fields{End: true}); !errors.Is(err, ErrInvalidRange) {
+		t.Errorf("Update moving the end of a 401-day range = %v, want ErrInvalidRange", err)
+	}
+	if _, err := f.svc.Update(ctx, f.project, id, "", PersonNote{Start: started.Add(time.Hour)}, Fields{Start: true}); !errors.Is(err, ErrInvalidRange) {
+		t.Errorf("Update moving the start of a 401-day range, still over 400 days = %v, want ErrInvalidRange", err)
+	}
+}
+
 // TestListSeesRanges lists [10:00, 12:00) over notes at its edges. A person's
 // range ends exclusive and a burst note inclusive, so a range ending at 10:00
 // is left out and a burst ending there is kept.
@@ -754,6 +796,29 @@ func pricingViews() *insightsv1.InsightQuerySpec {
 			}.Build()},
 		}.Build()},
 	}.Build()
+}
+
+// A chart query can hold a NUL, copied from event data, which Postgres's jsonb
+// can't store. Create and Update refuse it as invalid, and write nothing.
+func TestChartQueryWithNULIsRefused(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	t0 := time.Date(2026, 5, 12, 9, 0, 0, 0, time.UTC)
+	withNUL := pricingViews()
+	withNUL.GetFilterGroups()[0].GetFilters()[0].SetValue("/pricing\x00")
+	if _, err := f.svc.Create(ctx, f.project, f.author, PersonNote{Text: "Pricing page", Start: t0, ChartQuery: withNUL}); !errors.Is(err, ErrInvalidChartQuery) {
+		t.Errorf("Create with a NUL in its chart query = %v, want ErrInvalidChartQuery", err)
+	}
+	if got, _, err := f.svc.List(ctx, f.project, t0, t0.Add(time.Hour), 10, ""); err != nil || len(got) != 0 {
+		t.Errorf("notes after a refused Create = %v (%v), want none", got, err)
+	}
+	read := f.filed(t, t0)
+	if _, err := f.svc.Update(ctx, f.project, read.GetId(), "", PersonNote{ChartQuery: withNUL}, Fields{ChartQuery: true}); !errors.Is(err, ErrInvalidChartQuery) {
+		t.Errorf("Update with a NUL in its chart query = %v, want ErrInvalidChartQuery", err)
+	}
+	if after := f.listOne(t, t0); !proto.Equal(after, read) {
+		t.Errorf("note after a refused Update = %v, want it unchanged: %v", after, read)
+	}
 }
 
 // charted creates Ada's note "Pricing page" at t0, written on pricingViews.
@@ -838,6 +903,39 @@ func TestUpdateWithStaleEtag(t *testing.T) {
 	}
 	if got := f.listOne(t, t0).GetText(); got != "A" {
 		t.Errorf("text = %q, want A's", got)
+	}
+}
+
+// A writer that doesn't know about version, such as a server from before it
+// existed during a rolling upgrade, still moves the etag, so a write at the
+// etag read before it is refused.
+func TestEveryWriteMovesTheEtag(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	t0 := time.Date(2026, 5, 12, 9, 0, 0, 0, time.UTC)
+	read := f.filed(t, t0)
+	if _, err := f.pg.Exec(ctx, `update annotations set text = 'Changed by an older server' where id = $1`, read.GetId()); err != nil {
+		t.Fatalf("update without version: %v", err)
+	}
+	if _, err := f.svc.Update(ctx, f.project, read.GetId(), read.GetEtag(), PersonNote{Text: "B"}, Fields{Text: true}); !errors.Is(err, ErrChanged) {
+		t.Errorf("Update at the etag read before the older server's write = %v, want ErrChanged", err)
+	}
+	after := f.listOne(t, t0)
+	if after.GetText() != "Changed by an older server" {
+		t.Errorf("text = %q, want the older server's", after.GetText())
+	}
+	// One write still moves the etag by exactly one step: the trigger counts it,
+	// not the query too.
+	edited, err := f.svc.Update(ctx, f.project, read.GetId(), after.GetEtag(), PersonNote{Text: "C"}, Fields{Text: true})
+	if err != nil {
+		t.Fatalf("Update at the current etag: %v", err)
+	}
+	var version int64
+	if err := f.pg.QueryRow(ctx, `select version from annotations where id = $1`, read.GetId()).Scan(&version); err != nil {
+		t.Fatalf("read version: %v", err)
+	}
+	if version != 2 {
+		t.Errorf("version after two writes = %d, want 2 (etag %q)", version, edited.GetEtag())
 	}
 }
 
