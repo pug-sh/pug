@@ -375,7 +375,7 @@ func (e *Executor) DailyCounts(ctx context.Context, projectID, kind string, span
 			chq.Eq("dim_name", totalDimName),
 			chq.When(kind != "", chq.Eq("kind", kind)),
 			chq.RawCond("day >= toDate(fromUnixTimestamp(?))", span.From.Unix()),
-			chq.RawCond("day <= toDate(fromUnixTimestamp(?))", span.To.Unix()),
+			chq.Lt("toDateTime(day)", span.To), // not the day that starts as span ends
 		).
 		GroupBy("day").
 		OrderBy("day ASC").

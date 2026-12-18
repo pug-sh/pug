@@ -690,6 +690,7 @@ func TestIntegration_DailyCounts(t *testing.T) {
 		windowEvent("proj", "page_view", utc(12, 15, 10, 0), nil),
 		windowEvent("proj", "click", utc(12, 16, 10, 0), nil),
 		windowEvent("proj_other", "page_view", utc(12, 16, 10, 0), nil),
+		windowEvent("proj", "sign_up", utc(12, 16, 20, 0), nil), // on the day from 18:30
 	)
 	executor := insights.NewExecutor(ch.Conn)
 	span := insights.TimeWindow{From: utc(12, 14, 0, 0), To: utc(12, 17, 0, 0)}
@@ -709,8 +710,22 @@ func TestIntegration_DailyCounts(t *testing.T) {
 	if got, err = executor.DailyCounts(ctx, "proj", "", span); err != nil {
 		t.Fatal(err)
 	}
-	if want := []insights.DayCount{day(14, 1), day(15, 2), day(16, 1)}; !slices.EqualFunc(got, want, same) {
+	if want := []insights.DayCount{day(14, 1), day(15, 2), day(16, 1), day(17, 1)}; !slices.EqualFunc(got, want, same) {
 		t.Errorf("every event's days: %v, want %v", got, want)
+	}
+	// A span touches a day that starts before its end, by as little as a millisecond, and not
+	// the day that starts at its end.
+	for to, want := range map[time.Time][]insights.DayCount{
+		utc(12, 16, 18, 30):                       nil,
+		utc(12, 16, 18, 30).Add(time.Millisecond): {day(17, 1)},
+	} {
+		got, err := executor.DailyCounts(ctx, "proj", "sign_up", insights.TimeWindow{From: span.From, To: to})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.EqualFunc(got, want, same) {
+			t.Errorf("sign_up's days to %v: %v, want %v", to, got, want)
+		}
 	}
 }
 
