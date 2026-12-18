@@ -142,6 +142,24 @@ func (q *Queries) ExtendBurstAnnotation(ctx context.Context, arg ExtendBurstAnno
 	return result.RowsAffected(), nil
 }
 
+const lockBurstSetup = `-- name: LockBurstSetup :exec
+select pg_advisory_xact_lock(1886742321, hashtext($1::text || ':' || $2::text))
+`
+
+type LockBurstSetupParams struct {
+	ProjectID string
+	SetupKey  string
+}
+
+// Serializes the burst notes of one setup in one project, for the rest of the
+// transaction. It takes the two-int form, whose keys never meet the bigint
+// keys the cron jobs lock, and the class 1886742321 ("pug1") is used for
+// nothing else.
+func (q *Queries) LockBurstSetup(ctx context.Context, arg LockBurstSetupParams) error {
+	_, err := q.db.Exec(ctx, lockBurstSetup, arg.ProjectID, arg.SetupKey)
+	return err
+}
+
 const updatePersonAnnotation = `-- name: UpdatePersonAnnotation :execrows
 update annotations
 set text = case when $1::boolean then $2::text else text end,

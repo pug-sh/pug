@@ -2,6 +2,7 @@ package annotations
 
 import (
 	"errors"
+	"sync"
 	"testing"
 	"time"
 
@@ -26,7 +27,7 @@ func TestBurstNotes(t *testing.T) {
 		Browser:               proto.String("Firefox"),
 	}.Build()
 	newSince := t0.Add(-10 * time.Minute)
-	id, err := f.svc.CreateBurstNote(ctx, f.project, "k1", "Likely automated", span, newSince, d1)
+	id, _, err := f.svc.CreateBurstNote(ctx, f.project, "k1", "Likely automated", span, newSince, Live{}, d1)
 	if err != nil {
 		t.Fatalf("CreateBurstNote: %v", err)
 	}
@@ -92,11 +93,11 @@ func TestBurstNotes(t *testing.T) {
 		t.Errorf("BurstNoteSpans while k1 is dismissed = %v, want none", spans)
 	}
 	span2 := Span{Start: t0.Add(10 * time.Minute), End: t0.Add(12 * time.Minute)}
-	if _, err := f.svc.CreateBurstNote(ctx, f.project, "k2", "Likely automated", span2, span2.Start, d1); err != nil {
+	if _, _, err := f.svc.CreateBurstNote(ctx, f.project, "k2", "Likely automated", span2, span2.Start, Live{}, d1); err != nil {
 		t.Fatalf("CreateBurstNote k2: %v", err)
 	}
 	outside := Span{Start: t0.Add(3 * time.Hour), End: t0.Add(4 * time.Hour)}
-	if _, err := f.svc.CreateBurstNote(ctx, f.project, "k2", "Likely automated", outside, outside.Start, d1); err != nil {
+	if _, _, err := f.svc.CreateBurstNote(ctx, f.project, "k2", "Likely automated", outside, outside.Start, Live{EndedAfter: outside.Start}, d1); err != nil {
 		t.Fatalf("CreateBurstNote k2 outside the window: %v", err)
 	}
 	spans, err = f.svc.BurstNoteSpans(ctx, f.project, []string{"k1", "k2"}, t0.Add(-time.Hour), t0.Add(time.Hour))
@@ -107,7 +108,7 @@ func TestBurstNotes(t *testing.T) {
 		t.Errorf("BurstNoteSpans = %v, want only k2's span %v", spans, span2)
 	}
 
-	if _, err := f.svc.CreateBurstNote(ctx, xid.New().String(), "k1", "x", span, span.Start, d1); !errors.Is(err, ErrUnknownProject) {
+	if _, _, err := f.svc.CreateBurstNote(ctx, xid.New().String(), "k1", "x", span, span.Start, Live{}, d1); !errors.Is(err, ErrUnknownProject) {
 		t.Errorf("CreateBurstNote in a project with no row = %v, want ErrUnknownProject", err)
 	}
 }
@@ -120,12 +121,12 @@ func TestBurstNoteSpansAtMostADay(t *testing.T) {
 	t0 := time.Date(2026, 5, 12, 9, 0, 0, 0, time.UTC)
 	d := annotationsv1.BurstDetails_builder{NewVisitorCount: proto.Int64(60)}.Build()
 	day := Span{Start: t0, End: t0.Add(24 * time.Hour)}
-	id, err := f.svc.CreateBurstNote(ctx, f.project, "k1", "Likely automated", day, t0, d)
+	id, _, err := f.svc.CreateBurstNote(ctx, f.project, "k1", "Likely automated", day, t0, Live{}, d)
 	if err != nil {
 		t.Fatalf("CreateBurstNote over exactly 24 hours: %v", err)
 	}
 	longer := Span{Start: t0, End: day.End.Add(time.Microsecond)}
-	if _, err := f.svc.CreateBurstNote(ctx, f.project, "k2", "Likely automated", longer, t0, d); err == nil {
+	if _, _, err := f.svc.CreateBurstNote(ctx, f.project, "k2", "Likely automated", longer, t0, Live{}, d); err == nil {
 		t.Error("CreateBurstNote over 24 hours and a microsecond succeeded, want an error")
 	}
 	if err := f.svc.ExtendBurstNote(ctx, f.project, id, "Likely automated", longer, d); err == nil {
@@ -153,4 +154,66 @@ func TestBurstNoteCategory(t *testing.T) {
 		t.Fatalf("ExtendBurstNote: %v", err)
 	}
 	check("extended")
+}
+
+// A pass that found no live note writes none when one appeared since: it gets
+// that note back, to extend it.
+func TestCreateBurstNoteReturnsALiveNote(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	t0 := time.Date(2026, 5, 12, 9, 0, 0, 0, time.UTC)
+	d := annotationsv1.BurstDetails_builder{NewVisitorCount: proto.Int64(60)}.Build()
+	span := Span{Start: t0, End: t0.Add(2 * time.Minute)}
+	live := Live{EndedAfter: t0.Add(-30 * time.Minute), NewSinceAfter: t0.Add(-24 * time.Hour)}
+	id, found, err := f.svc.CreateBurstNote(ctx, f.project, "k1", "Likely automated", span, t0, live, d)
+	if err != nil || id == "" || found != nil {
+		t.Fatalf("first CreateBurstNote = %q, %v, %v, want a new note", id, found, err)
+	}
+	later := Span{Start: t0.Add(5 * time.Minute), End: t0.Add(6 * time.Minute)}
+	id2, found, err := f.svc.CreateBurstNote(ctx, f.project, "k1", "Likely automated", later, later.Start, live, d)
+	if err != nil || id2 != "" || found == nil || found.ID != id {
+		t.Fatalf("second CreateBurstNote = %q, %+v, %v, want no new note and the live note %s", id2, found, err, id)
+	}
+	if n := countBurstNotes(t, f, "k1"); n != 1 {
+		t.Errorf("k1 has %d notes, want 1", n)
+	}
+}
+
+// Passes that race to note one setup write one note between them.
+func TestConcurrentCreatesWriteOneNote(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	t0 := time.Date(2026, 5, 12, 9, 0, 0, 0, time.UTC)
+	d := annotationsv1.BurstDetails_builder{NewVisitorCount: proto.Int64(60)}.Build()
+	span := Span{Start: t0, End: t0.Add(2 * time.Minute)}
+	live := Live{EndedAfter: t0.Add(-30 * time.Minute), NewSinceAfter: t0.Add(-24 * time.Hour)}
+	var wg sync.WaitGroup
+	start := make(chan struct{})
+	errs := make(chan error, 32)
+	for range 32 {
+		wg.Go(func() {
+			<-start
+			if _, _, err := f.svc.CreateBurstNote(ctx, f.project, "k1", "Likely automated", span, t0, live, d); err != nil {
+				errs <- err
+			}
+		})
+	}
+	close(start)
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Errorf("CreateBurstNote: %v", err)
+	}
+	if n := countBurstNotes(t, f, "k1"); n != 1 {
+		t.Errorf("k1 has %d notes, want 1", n)
+	}
+}
+
+func countBurstNotes(t *testing.T, f *fixture, key string) int {
+	t.Helper()
+	var n int
+	if err := f.pg.QueryRow(t.Context(), "select count(*) from annotations where project_id = $1 and setup_key = $2", f.project, key).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
 }

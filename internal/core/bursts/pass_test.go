@@ -1,8 +1,11 @@
 package bursts
 
 import (
+	"bytes"
+	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 	"testing"
@@ -439,6 +442,27 @@ func TestNULInASetupFieldIsLeftOut(t *testing.T) {
 	}
 }
 
+// A setup field without the shape of device metadata is left out of the note,
+// though its visitors still make one burst.
+func TestMisshapenSetupFieldIsLeftOut(t *testing.T) {
+	f := newPassFixture(t)
+	s := setupA
+	s.Browser, s.TimeZone = "ada@example.com", "Ada's zone"
+	f.insert(t, spread(f.project, crowd("odd", 60), s, passNow.Add(-10*time.Minute), 3*time.Minute)...)
+
+	if res := f.pass(t, passNow); res.Noted != 1 {
+		t.Fatalf("pass = %+v, want Noted 1", res)
+	}
+	got := f.rows(t)
+	if len(got) != 1 {
+		t.Fatalf("rows = %+v, want one note", got)
+	}
+	d := got[0].details
+	if d.HasBrowser() || d.HasTimeZone() || strings.Contains(got[0].text, "ada@") || d.GetOs() != "Windows" {
+		t.Errorf("note = %+v, want its browser and time zone left out and its OS kept", got[0])
+	}
+}
+
 func TestEndedBurstIsNotExtended(t *testing.T) {
 	f := newPassFixture(t)
 	var events []testutil.Event
@@ -479,7 +503,7 @@ func TestLongBurstStartsASecondNote(t *testing.T) {
 	f := newPassFixture(t)
 	long := coreannotations.Span{Start: passNow.Add(-24*time.Hour - 10*time.Minute), End: passNow.Add(-20 * time.Minute)}
 	d := annotationsv1.BurstDetails_builder{NewVisitorCount: proto.Int64(900)}.Build()
-	if _, err := f.notes.CreateBurstNote(t.Context(), f.project, setupA.Key(), "Likely automated: a day of it", long, long.Start, d); err != nil {
+	if _, _, err := f.notes.CreateBurstNote(t.Context(), f.project, setupA.Key(), "Likely automated: a day of it", long, long.Start, coreannotations.Live{}, d); err != nil {
 		t.Fatal(err)
 	}
 	f.insert(t, spread(f.project, crowd("fresh", 180), setupA, passNow.Add(-10*time.Minute), 3*time.Minute)...)
@@ -500,7 +524,7 @@ func TestLateViewsDoNotStretchANotePastMaxSpan(t *testing.T) {
 	newSince := passNow.Add(-maxSpan - 15*time.Minute)
 	first := coreannotations.Span{Start: newSince.Add(20 * time.Minute), End: passNow.Add(-35 * time.Minute)}
 	d := annotationsv1.BurstDetails_builder{NewVisitorCount: proto.Int64(900)}.Build()
-	if _, err := f.notes.CreateBurstNote(t.Context(), f.project, setupA.Key(), "Likely automated: a day of it", first, newSince, d); err != nil {
+	if _, _, err := f.notes.CreateBurstNote(t.Context(), f.project, setupA.Key(), "Likely automated: a day of it", first, newSince, coreannotations.Live{}, d); err != nil {
 		t.Fatal(err)
 	}
 	// Views that arrived late, stamped between the note's window start and its
@@ -533,6 +557,95 @@ func TestSwitchOffWritesNothing(t *testing.T) {
 	}
 	if got := f.rows(t); len(got) != 0 {
 		t.Errorf("rows = %+v, want none", got)
+	}
+}
+
+// The pass's log lines name a setup by its key, never by the strings its
+// visitors reported, which no erasure reaches once they are in a log.
+func TestLogsNameTheSetupByItsKey(t *testing.T) {
+	f := newPassFixture(t)
+	f.insert(t, spread(f.project, crowd("fresh", 180), setupA, passNow.Add(-10*time.Minute), 3*time.Minute)...)
+	var buf bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+
+	if _, err := NewService(f.ch.Conn, f.notes, Config{}).Pass(t.Context(), passNow); err != nil {
+		t.Fatalf("Pass: %v", err)
+	}
+	logs := buf.String()
+	if !strings.Contains(logs, "burst would be noted") || !strings.Contains(logs, "setup_key="+setupA.Key()) {
+		t.Errorf("logs = %q, want a line for the burst with its setup_key", logs)
+	}
+	for _, v := range []string{setupA.Hostname, setupA.Browser, setupA.BrowserVersion, setupA.OS, setupA.OSVersion, setupA.ScreenSize, setupA.TimeZone} {
+		if v != "" && strings.Contains(logs, v) {
+			t.Errorf("logs hold the setup's %q: %q", v, logs)
+		}
+	}
+}
+
+// A pass judges each project before it reads the next, so a pass cut short
+// partway through keeps the notes of the projects it had finished.
+func TestCutShortPassKeepsFinishedProjects(t *testing.T) {
+	f := newPassFixture(t)
+	other := xid.New().String()
+	if _, err := f.pg.Exec(t.Context(),
+		"insert into projects (id, org_id, display_name) select $1, org_id, 'other' from projects where id = $2",
+		other, f.project); err != nil {
+		t.Fatal(err)
+	}
+	// A pass takes projects in id order.
+	first, second := min(f.project, other), max(f.project, other)
+	f.insert(t, spread(first, crowd("first", 180), setupA, passNow.Add(-10*time.Minute), 3*time.Minute)...)
+	f.insert(t, spread(second, crowd("second", 180), setupA, passNow.Add(-10*time.Minute), 3*time.Minute)...)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	svc := NewService(f.ch.Conn, f.notes, Config{Enabled: true})
+	svc.hook = func(step, projectID string) {
+		if step == "qualify" && projectID == second {
+			cancel()
+		}
+	}
+	res, err := svc.Pass(ctx, passNow)
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("Pass error = %v, want it cut short", err)
+	}
+	if res.Noted != 1 {
+		t.Errorf("pass = %+v, want Noted 1: the first project was finished before the cut", res)
+	}
+	var n int
+	if err := f.pg.QueryRow(t.Context(), "select count(*) from annotations where project_id = $1", first).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if n != 1 {
+		t.Errorf("first project has %d notes, want 1", n)
+	}
+}
+
+// Two passes that find the same burst with no note write one note: the one
+// that writes second finds the other's note and extends it.
+func TestRacingPassesWriteOneNote(t *testing.T) {
+	f := newPassFixture(t)
+	f.insert(t, spread(f.project, crowd("fresh", 180), setupA, passNow.Add(-10*time.Minute), 3*time.Minute)...)
+
+	var first PassResult
+	second := NewService(f.ch.Conn, f.notes, Config{Enabled: true})
+	second.hook = func(step, _ string) {
+		// The second pass has found no live note; the first now writes one.
+		if step == "note" {
+			first = f.pass(t, passNow)
+		}
+	}
+	res, err := second.Pass(t.Context(), passNow)
+	if err != nil {
+		t.Fatalf("Pass: %v", err)
+	}
+	if first.Noted != 1 || res.Noted != 0 || res.Extended != 1 {
+		t.Errorf("passes = %+v and %+v, want the first to note the burst and the second to extend its note", first, res)
+	}
+	if got := f.rows(t); len(got) != 1 {
+		t.Errorf("rows = %+v, want one note", got)
 	}
 }
 

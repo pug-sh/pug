@@ -108,7 +108,7 @@ func fieldsOf(a *annotationsv1.Annotation) fields {
 func (f *fixture) burst(t *testing.T, project, text string, span Span) string {
 	t.Helper()
 	d := annotationsv1.BurstDetails_builder{NewVisitorCount: proto.Int64(60)}.Build()
-	id, err := f.svc.CreateBurstNote(t.Context(), project, text, text, span, span.Start, d)
+	id, _, err := f.svc.CreateBurstNote(t.Context(), project, text, text, span, span.Start, Live{}, d)
 	if err != nil {
 		t.Fatalf("CreateBurstNote %q: %v", text, err)
 	}
