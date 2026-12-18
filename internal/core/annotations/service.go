@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strconv"
 	"strings"
 	"time"
@@ -18,9 +19,11 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/pug-sh/pug/internal/deps/postgres"
+	"github.com/pug-sh/pug/internal/deps/telemetry"
 	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
 	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
+	"github.com/pug-sh/pug/internal/slogx"
 )
 
 // defaultPageSize is List's page size when the caller asks for none.
@@ -46,7 +49,8 @@ func NewService(pg *pgxpool.Pool) *Service {
 // List returns the project's notes that overlap [start, end), by start time and
 // then id, leaving out soft-deleted burst notes. A pageSize of 0 means 100. The
 // token it returns is empty on the last page.
-func (s *Service) List(ctx context.Context, projectID string, start, end time.Time, pageSize int32, pageToken string) ([]*annotationsv1.Annotation, string, error) {
+func (s *Service) List(ctx context.Context, projectID string, start, end time.Time, pageSize int32, pageToken string) (_ []*annotationsv1.Annotation, _ string, err error) {
+	defer func() { recordFailure(ctx, "list", err) }()
 	if pageSize == 0 {
 		pageSize = defaultPageSize
 	}
@@ -101,7 +105,8 @@ func parsePageToken(token string) (time.Time, string, error) {
 }
 
 // Create adds a person's note at start, written by authorID.
-func (s *Service) Create(ctx context.Context, projectID, authorID, text string, start time.Time) (*annotationsv1.Annotation, error) {
+func (s *Service) Create(ctx context.Context, projectID, authorID, text string, start time.Time) (_ *annotationsv1.Annotation, err error) {
+	defer func() { recordFailure(ctx, "create", err) }()
 	id := xid.New().String()
 	if err := s.write.CreateAnnotation(ctx, dbwrite.CreateAnnotationParams{
 		ID:        id,
@@ -118,7 +123,8 @@ func (s *Service) Create(ctx context.Context, projectID, authorID, text string, 
 // Update changes a person's note's text and start time; the last write wins.
 // It returns ErrNotEditable for a burst note, and ErrNotFound when the project
 // has no such note, or the burst note is deleted.
-func (s *Service) Update(ctx context.Context, projectID, id, text string, start time.Time) (*annotationsv1.Annotation, error) {
+func (s *Service) Update(ctx context.Context, projectID, id, text string, start time.Time) (_ *annotationsv1.Annotation, err error) {
+	defer func() { recordFailure(ctx, "update", err) }()
 	updated, err := s.write.UpdatePersonAnnotation(ctx, dbwrite.UpdatePersonAnnotationParams{
 		Text:      text,
 		StartTime: postgres.NewTimestamptz(start),
@@ -144,7 +150,8 @@ func (s *Service) Update(ctx context.Context, projectID, id, text string, start 
 // Delete deletes a person's note, and soft-deletes a burst note, so that later
 // passes extend it instead of noting its burst again. It returns ErrNotFound
 // when the project has no such note, or the burst note is already deleted.
-func (s *Service) Delete(ctx context.Context, projectID, id string) error {
+func (s *Service) Delete(ctx context.Context, projectID, id string) (err error) {
+	defer func() { recordFailure(ctx, "delete", err) }()
 	deleted, err := s.write.DeletePersonAnnotation(ctx, dbwrite.DeletePersonAnnotationParams{ProjectID: projectID, ID: id})
 	if err != nil {
 		return fmt.Errorf("delete annotation: %w", err)
@@ -160,6 +167,18 @@ func (s *Service) Delete(ctx context.Context, projectID, id string) error {
 		return ErrNotFound
 	}
 	return nil
+}
+
+// recordFailure logs and records an error a person-facing method returns,
+// where it was met, so the handler only translates it. ErrNotFound and
+// ErrNotEditable are answers, not failures. The burst pass logs and records
+// the errors of the methods it calls itself, with the step and project.
+func recordFailure(ctx context.Context, op string, err error) {
+	if err == nil || errors.Is(err, ErrNotFound) || errors.Is(err, ErrNotEditable) {
+		return
+	}
+	slog.ErrorContext(ctx, "annotation "+op+" failed", slogx.Error(err))
+	telemetry.RecordError(ctx, err)
 }
 
 func (s *Service) get(ctx context.Context, projectID, id string) (*annotationsv1.Annotation, error) {

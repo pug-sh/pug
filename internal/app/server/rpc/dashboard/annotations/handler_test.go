@@ -47,7 +47,7 @@ func TestAnnotationErrors(t *testing.T) {
 		{context.Canceled, connect.CodeCanceled, ""},
 		{errors.New("boom"), connect.CodeInternal, ""},
 	} {
-		err := annotationError(t.Context(), c.err)
+		err := annotationError(c.err)
 		if got := codeOf(err); got != c.code {
 			t.Errorf("annotationError(%v) code = %v, want %v", c.err, got, c.code)
 		}
