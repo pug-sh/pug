@@ -24,8 +24,11 @@ type week struct {
 // changed in can come out an hour short, as it ends where the newer one starts.
 func baselineWeeks(sel insights.TimeWindow, count int, loc *time.Location) []week {
 	from, to := sel.From.In(loc), sel.To.In(loc)
+	// Judged on where the nearest week ends, a step back from to: a step forward from from reads a
+	// time the clocks repeat as its first instant, which can fall inside the window when its end
+	// is the second.
 	step := 7
-	for from.AddDate(0, 0, step).Before(to) {
+	for to.AddDate(0, 0, -step).After(from) {
 		step += 7
 	}
 	weeks := make([]week, count)

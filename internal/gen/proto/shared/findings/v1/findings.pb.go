@@ -238,8 +238,9 @@ type ExplainRequest_builder struct {
 	Spec *v1.InsightQuerySpec
 	// One series of the chart's breakdown. Unset explains the whole chart.
 	Series *Series
-	// The part of the chart that moved, from a minute to 35 days: a bucket, or several. A window
-	// that isn't over is cut at now, and the weeks before it at the same point.
+	// The part of the chart that moved, from a minute to 35 days: a bucket, or several. By the
+	// minute it spans at most 6 hours, and by the hour 14 days, as the chart can. A window that
+	// isn't over is cut at now, and the weeks before it at the same point.
 	TimeRange *v11.TimeRange
 	// The chart's granularity, so the count is the number the chart shows.
 	Granularity *v1.Granularity
@@ -2117,7 +2118,8 @@ type Lead_builder struct {
 	Property *string
 	Value    *ValueChange
 	// Up to 3 other values of the property, each at least 5% of the baseline, the largest first.
-	// Where they stayed near their baseline, the change is the leading value's own.
+	// Where they stayed near their baseline they didn't share the change, though smaller values can
+	// have.
 	Controls []*ValueChange
 }
 
@@ -2138,7 +2140,7 @@ var File_shared_findings_v1_findings_proto protoreflect.FileDescriptor
 
 const file_shared_findings_v1_findings_proto_rawDesc = "" +
 	"\n" +
-	"!shared/findings/v1/findings.proto\x12\x12shared.findings.v1\x1a\x1bbuf/validate/validate.proto\x1a'common/annotations/v1/annotations.proto\x1a\x14common/v1/time.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a!shared/insights/v1/insights.proto\"\x80\f\n" +
+	"!shared/findings/v1/findings.proto\x12\x12shared.findings.v1\x1a\x1bbuf/validate/validate.proto\x1a'common/annotations/v1/annotations.proto\x1a\x14common/v1/time.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a!shared/insights/v1/insights.proto\"\xb2\x0f\n" +
 	"\x0eExplainRequest\x12@\n" +
 	"\x04spec\x18\x01 \x01(\v2$.shared.insights.v1.InsightQuerySpecB\x06\xbaH\x03\xc8\x01\x01R\x04spec\x122\n" +
 	"\x06series\x18\x02 \x01(\v2\x1a.shared.findings.v1.SeriesR\x06series\x12;\n" +
@@ -2146,13 +2148,15 @@ const file_shared_findings_v1_findings_proto_rawDesc = "" +
 	"time_range\x18\x03 \x01(\v2\x14.common.v1.TimeRangeB\x06\xbaH\x03\xc8\x01\x01R\ttimeRange\x12P\n" +
 	"\vgranularity\x18\x04 \x01(\x0e2\x1f.shared.insights.v1.GranularityB\r\xbaH\n" +
 	"\xc8\x01\x01\x82\x01\x04\x10\x01 \x00R\vgranularity\x12=\n" +
-	"\x15baseline_window_count\x18\x05 \x01(\x05B\t\xbaH\x06\x1a\x04\x18\x04(\x00R\x13baselineWindowCount:\xa7\t\xbaH\xa3\t\x1a\x82\x02\n" +
+	"\x15baseline_window_count\x18\x05 \x01(\x05B\t\xbaH\x06\x1a\x04\x18\x04(\x00R\x13baselineWindowCount:\xd9\f\xbaH\xd5\f\x1a\x82\x02\n" +
 	"\x1aexplain_request.chart_type\x12&Findings explain event counts for now.\x1a\xbb\x01!has(this.spec) || (!has(this.spec.session) && this.spec.insight_type in [  shared.insights.v1.InsightType.INSIGHT_TYPE_TRENDS,  shared.insights.v1.InsightType.INSIGHT_TYPE_SEGMENTATION])\x1a\x95\x02\n" +
 	"\x19explain_request.one_event\x12\x1aPick one event to explain.\x1a\xdb\x01!has(this.spec) || has(this.spec.session) || !(this.spec.insight_type in [  shared.insights.v1.InsightType.INSIGHT_TYPE_TRENDS,  shared.insights.v1.InsightType.INSIGHT_TYPE_SEGMENTATION]) || this.spec.events.size() == 1\x1a\xf1\x01\n" +
 	"\x1bexplain_request.counts_only\x12&Findings explain event counts for now.\x1a\xa9\x01this.spec.events.all(e, e.aggregation in [  shared.insights.v1.AggregationType.AGGREGATION_TYPE_UNSPECIFIED,  shared.insights.v1.AggregationType.AGGREGATION_TYPE_TOTAL])\x1ae\n" +
 	"$explain_request.series_not_breakdown\x12\x1bPick one series to explain.\x1a this.spec.breakdowns.size() == 0\x1a\xaa\x01\n" +
 	"\x1aexplain_request.min_window\x12!Pick a span of at least a minute.\x1aithis.time_range.to <= this.time_range.from|| this.time_range.to - this.time_range.from >= duration('60s')\x1a|\n" +
-	"\x1aexplain_request.max_window\x12\x1fPick a span of at most 35 days.\x1a=this.time_range.to - this.time_range.from <= duration('841h')X\x02\"\\\n" +
+	"\x1aexplain_request.max_window\x12\x1fPick a span of at most 35 days.\x1a=this.time_range.to - this.time_range.from <= duration('841h')\x1a\xd8\x01\n" +
+	"!explain_request.minute_max_window\x12-Pick a span of at most 6 hours by the minute.\x1a\x83\x01this.granularity != shared.insights.v1.Granularity.GRANULARITY_MINUTE|| this.time_range.to - this.time_range.from <= duration('6h')\x1a\xd4\x01\n" +
+	"\x1fexplain_request.hour_max_window\x12+Pick a span of at most 14 days by the hour.\x1a\x83\x01this.granularity != shared.insights.v1.Granularity.GRANULARITY_HOUR|| this.time_range.to - this.time_range.from <= duration('336h')X\x02\"\\\n" +
 	"\x06Series\x12:\n" +
 	"\bproperty\x18\x01 \x01(\tB\x1e\xbaH\x1b\xc8\x01\x01r\x162\x14^\\$?[a-zA-Z0-9_.-]+$R\bproperty\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05valueX\x02\"J\n" +

@@ -22,6 +22,9 @@ import (
 	"github.com/pug-sh/pug/internal/testutil"
 )
 
+// flat is a chart whose count stayed as it was.
+var flat = insights.ValueCount{Count: 1, Baseline: 1}
+
 func utc(month time.Month, day, hour, minute int) time.Time {
 	return time.Date(2026, month, day, hour, minute, 0, 0, time.UTC)
 }
@@ -201,7 +204,7 @@ func TestIntegration_CountWindowsReadLiveAndClosedEndsAsTheChart(t *testing.T) {
 		}
 		// One series is counted by dimension from events, and its window ends where the chart's does.
 		total, _, err := executor.CountDimensions(ctx, "proj", req, &insights.SeriesValue{Property: "$os", Value: "iOS"},
-			closed, []insights.TimeWindow{weekAgo}, 5, 4, 1, now)
+			closed, []insights.TimeWindow{weekAgo}, 5, 4, flat, now)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -338,7 +341,7 @@ func TestIntegration_CountDimensionsAddUp(t *testing.T) {
 
 				executor := insights.NewExecutor(ch.Conn, insights.WithRollup30m(tc.on))
 				total, dims, err := executor.CountDimensions(ctx, "proj", tc.req, tc.series,
-					window(0), []insights.TimeWindow{window(1), window(2), window(3), window(4)}, 5, 4, 1, now)
+					window(0), []insights.TimeWindow{window(1), window(2), window(3), window(4)}, 5, 4, flat, now)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -376,14 +379,14 @@ func TestIntegration_CountDimensionsAddUp(t *testing.T) {
 
 	t.Run("no baseline", func(t *testing.T) {
 		total, dims, err := insights.NewExecutor(ch.Conn, insights.WithRollup30m(true)).CountDimensions(ctx, "proj",
-			countsReq("", false, ""), nil, spans["whole days"](0), nil, 5, 4, 1, now)
+			countsReq("", false, ""), nil, spans["whole days"](0), nil, 5, 4, flat, now)
 		if err != nil || total.Count == 0 || total.Baseline != 0 || len(dims) != len(dimensions) {
 			t.Errorf("total %+v, %d dimensions, err %v; want a count, no baseline and every dimension", total, len(dims), err)
 		}
 	})
 	t.Run("no events", func(t *testing.T) {
 		total, dims, err := insights.NewExecutor(ch.Conn, insights.WithRollup30m(true)).CountDimensions(ctx, "proj_empty",
-			countsReq("", false, ""), nil, spans["whole days"](0), []insights.TimeWindow{spans["whole days"](1)}, 5, 4, 1, now)
+			countsReq("", false, ""), nil, spans["whole days"](0), []insights.TimeWindow{spans["whole days"](1)}, 5, 4, flat, now)
 		if err != nil || total != (insights.ValueCount{}) || len(dims) != 0 {
 			t.Errorf("total %+v, dimensions %v, err %v; want nothing", total, dims, err)
 		}
@@ -473,7 +476,7 @@ func TestIntegration_DimensionsStandout(t *testing.T) {
 		"events":           {insights.NewExecutor(ch.Conn), countsReq("", false, "", equals("$country", "IN"))},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, dims, err := tc.executor.CountDimensions(ctx, "proj", tc.req, nil, later, []insights.TimeWindow{earlier}, 5, 4, 21.0/11, now)
+			_, dims, err := tc.executor.CountDimensions(ctx, "proj", tc.req, nil, later, []insights.TimeWindow{earlier}, 5, 4, insights.ValueCount{Count: 21, Baseline: 11}, now)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -490,6 +493,57 @@ func TestIntegration_DimensionsStandout(t *testing.T) {
 				t.Errorf("standout %+v, want Linux first of 5", d.Standout)
 			}
 		})
+	}
+}
+
+// Of values as far from the chart's change, the one that moved more stands out first, as the
+// finding's lead is chosen: F, one event off as A to E are, moved 11 where they moved 2 or none.
+// Five values that doubled, as the chart did, hold the values that moved most and the largest.
+func TestIntegration_StandoutTiesGoToTheLargerChange(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	ctx := t.Context()
+	ch := testutil.SetupClickHouse(t)
+	earlier := insights.TimeWindow{From: utc(12, 8, 0, 0), To: utc(12, 9, 0, 0)}
+	later := insights.TimeWindow{From: utc(12, 15, 0, 0), To: utc(12, 16, 0, 0)}
+	var events []testutil.Event
+	add := func(os string, count, baseline int) {
+		for w, n := range map[insights.TimeWindow]int{later: count, earlier: baseline} {
+			for i := range n {
+				events = append(events, windowEvent("proj", "page_view", w.From.Add(time.Duration(i)*time.Minute), map[string]string{"$os": os}))
+			}
+		}
+	}
+	add("A", 3, 1)
+	add("B", 3, 1)
+	add("C", 1, 1)
+	add("D", 1, 1)
+	add("E", 1, 1)
+	add("F", 21, 10)
+	for _, os := range []string{"V", "W", "X", "Y", "Z"} {
+		add(os, 40, 20)
+	}
+	testutil.InsertEvents(ctx, t, ch.Conn, events...)
+	executor := insights.NewExecutor(ch.Conn, insights.WithRollup30m(true))
+	_, dims, err := executor.CountDimensions(ctx, "proj", countsReq("", false, ""), nil, later, []insights.TimeWindow{earlier}, 5, 4, insights.ValueCount{Count: 2, Baseline: 1}, utc(12, 20, 0, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(dims, func(d insights.DimensionCounts) bool { return d.Property == "$os" })
+	if i < 0 {
+		t.Fatalf("no $os in %+v", dims)
+	}
+	d := dims[i]
+	if slices.ContainsFunc(slices.Concat(d.Moved, d.Largest), func(v insights.ValueCount) bool { return v.Value == "F" }) {
+		t.Fatalf("F is among %+v, so the case tests nothing", d)
+	}
+	want := []insights.ValueCount{
+		{Value: "F", Count: 21, Baseline: 10}, {Value: "A", Count: 3, Baseline: 1}, {Value: "B", Count: 3, Baseline: 1},
+		{Value: "C", Count: 1, Baseline: 1}, {Value: "D", Count: 1, Baseline: 1},
+	}
+	if !slices.Equal(d.Standout, want) {
+		t.Errorf("standout %+v, want %+v", d.Standout, want)
 	}
 }
 
@@ -520,12 +574,50 @@ func TestIntegration_WindowsMeetInsideABucket(t *testing.T) {
 	if !slices.Equal(counts, []int64{3, 2}) {
 		t.Errorf("counted %v, want 3 in the later week and 2 in the earlier", counts)
 	}
-	_, dims, err := executor.CountDimensions(ctx, "proj", countsReq("", false, ""), nil, later, []insights.TimeWindow{earlier}, 5, 4, 1, utc(12, 20, 0, 0))
+	_, dims, err := executor.CountDimensions(ctx, "proj", countsReq("", false, ""), nil, later, []insights.TimeWindow{earlier}, 5, 4, flat, utc(12, 20, 0, 0))
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, d := range dims {
 		if want := []insights.ValueCount{{Value: "later", Count: 3}, {Value: "earlier", Baseline: 2}}; d.Property == "$os" && !slices.Equal(d.Moved, want) {
+			t.Errorf("$os moved %+v, want %+v", d.Moved, want)
+		}
+	}
+}
+
+// A week from a millisecond before 10:30 meets the week before it there. The chart reads an end a
+// millisecond before the 30-minute grid as one on it, which would take the earlier week into the
+// later one's first millisecond; it stops where the later week starts instead, so an event in
+// that millisecond counts in the later week alone.
+func TestIntegration_WindowsMeetAMillisecondBeforeTheGrid(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	ctx := t.Context()
+	ch := testutil.SetupClickHouse(t)
+	page := func(at time.Time, os string) testutil.Event {
+		return windowEvent("proj", "page_view", at, map[string]string{"$os": os})
+	}
+	meet := utc(12, 8, 10, 30).Add(-time.Millisecond)
+	testutil.InsertEvents(ctx, t, ch.Conn,
+		page(utc(12, 1, 10, 30), "earlier"), page(utc(12, 8, 10, 0), "earlier"), page(meet, "later"),
+	)
+	later := insights.TimeWindow{From: meet, To: meet.AddDate(0, 0, 7)}
+	earlier := insights.TimeWindow{From: meet.AddDate(0, 0, -7), To: meet}
+	executor := insights.NewExecutor(ch.Conn, insights.WithRollup30m(true))
+	counts, err := executor.CountWindows(ctx, "proj", countsReq("", false, ""), nil, []insights.TimeWindow{later, earlier}, utc(12, 20, 0, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(counts, []int64{1, 2}) {
+		t.Errorf("counted %v, want 1 in the later week and 2 in the earlier", counts)
+	}
+	_, dims, err := executor.CountDimensions(ctx, "proj", countsReq("", false, ""), nil, later, []insights.TimeWindow{earlier}, 5, 4, flat, utc(12, 20, 0, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range dims {
+		if want := []insights.ValueCount{{Value: "earlier", Baseline: 2}, {Value: "later", Count: 1}}; d.Property == "$os" && !slices.Equal(d.Moved, want) {
 			t.Errorf("$os moved %+v, want %+v", d.Moved, want)
 		}
 	}
@@ -578,7 +670,7 @@ func TestIntegration_RawWindowsOverTheLimit(t *testing.T) {
 	if counts, err = executor.CountWindows(ctx, "proj", req, nil, windows, now); !errors.Is(err, insights.ErrTooManyRows) || counts != nil {
 		t.Errorf("five windows: %v, %v; want ErrTooManyRows", counts, err)
 	}
-	total, dims, err := executor.CountDimensions(ctx, "proj", req, nil, windows[0], windows[1:], 5, 4, 1, now)
+	total, dims, err := executor.CountDimensions(ctx, "proj", req, nil, windows[0], windows[1:], 5, 4, flat, now)
 	if !errors.Is(err, insights.ErrTooManyRows) || total != (insights.ValueCount{}) || dims != nil {
 		t.Errorf("five windows' dimensions: %+v, %v, %v; want ErrTooManyRows", total, dims, err)
 	}
@@ -598,6 +690,7 @@ func TestIntegration_DailyCounts(t *testing.T) {
 		windowEvent("proj", "page_view", utc(12, 15, 10, 0), nil),
 		windowEvent("proj", "click", utc(12, 16, 10, 0), nil),
 		windowEvent("proj_other", "page_view", utc(12, 16, 10, 0), nil),
+		windowEvent("proj", "sign_up", utc(12, 16, 20, 0), nil), // on the day from 18:30
 	)
 	executor := insights.NewExecutor(ch.Conn)
 	span := insights.TimeWindow{From: utc(12, 14, 0, 0), To: utc(12, 17, 0, 0)}
@@ -617,8 +710,22 @@ func TestIntegration_DailyCounts(t *testing.T) {
 	if got, err = executor.DailyCounts(ctx, "proj", "", span); err != nil {
 		t.Fatal(err)
 	}
-	if want := []insights.DayCount{day(14, 1), day(15, 2), day(16, 1)}; !slices.EqualFunc(got, want, same) {
+	if want := []insights.DayCount{day(14, 1), day(15, 2), day(16, 1), day(17, 1)}; !slices.EqualFunc(got, want, same) {
 		t.Errorf("every event's days: %v, want %v", got, want)
+	}
+	// A span touches a day that starts before its end, by as little as a millisecond, and not
+	// the day that starts at its end.
+	for to, want := range map[time.Time][]insights.DayCount{
+		utc(12, 16, 18, 30):                       nil,
+		utc(12, 16, 18, 30).Add(time.Millisecond): {day(17, 1)},
+	} {
+		got, err := executor.DailyCounts(ctx, "proj", "sign_up", insights.TimeWindow{From: span.From, To: to})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.EqualFunc(got, want, same) {
+			t.Errorf("sign_up's days to %v: %v, want %v", to, got, want)
+		}
 	}
 }
 

@@ -37,7 +37,9 @@ type ValueCount struct {
 
 // DimensionCounts is one property the event rollups break events down by. Moved are the values
 // furthest from their baseline windows' mean, and Largest those with the most baseline events.
-// Both put the first such value first, and equal ones in the order of their names.
+// Both put the first such value first, and equal ones in the order of their names. Standout are
+// those furthest from moving as the chart did, the furthest first, and of equal ones first the
+// one furthest from its baseline windows' mean, then by name.
 type DimensionCounts struct {
 	Property                 string
 	Moved, Largest, Standout []ValueCount
@@ -71,23 +73,39 @@ type windowRead struct {
 	spans  []timeSpan    // what is read from events
 }
 
-// readWindow returns how e reads w of the chart req asks for. It goes through the router
-// ExecuteQuery goes through, so a window's count is the number the chart shows for it. raw reads
-// w from events even where a rollup serves the chart.
-func (e *Executor) readWindow(req *insightsv1.QueryRequest, w TimeWindow, raw bool, now time.Time) windowRead {
-	r := proto.CloneOf(req)
-	r.SetTimeRange(commonv1.TimeRange_builder{From: timestamppb.New(w.From), To: timestamppb.New(w.To)}.Build())
-	r = e.rollup.queryWindow(r)
-	if src, ok := eventRollupFor(r, now, e.rollup); ok && !raw {
-		return windowRead{table: src.table, window: src.window(r), spans: src.edges}
+// readWindows returns how e reads each of windows of the chart req asks for. Each goes through
+// the router ExecuteQuery goes through, so a window's count is the number the chart shows for it,
+// but where windows meet: the router reads an end a millisecond before the 30-minute grid as one
+// on it, and such an end stops where another window starts, so an event at that instant counts
+// in one window alone. raw reads every window from events even where a rollup serves the chart.
+func (e *Executor) readWindows(req *insightsv1.QueryRequest, windows []TimeWindow, raw bool, now time.Time) []windowRead {
+	reads := make([]windowRead, len(windows))
+	for i, w := range windows {
+		r := proto.CloneOf(req)
+		r.SetTimeRange(commonv1.TimeRange_builder{From: timestamppb.New(w.From), To: timestamppb.New(w.To)}.Build())
+		r = e.rollup.queryWindow(r)
+		if to := r.GetTimeRange().GetTo().AsTime(); to.After(w.To) {
+			for _, o := range windows {
+				if !o.From.Before(w.To) && o.From.Before(to) {
+					to = o.From
+				}
+			}
+			r.GetTimeRange().SetTo(timestamppb.New(to))
+		}
+		if src, ok := eventRollupFor(r, now, e.rollup); ok && !raw {
+			reads[i] = windowRead{table: src.table, window: src.window(r), spans: src.edges}
+			continue
+		}
+		tr := r.GetTimeRange()
+		reads[i] = windowRead{spans: []timeSpan{{tr.GetFrom().AsTime(), tr.GetTo().AsTime()}}}
 	}
-	tr := r.GetTimeRange()
-	return windowRead{spans: []timeSpan{{tr.GetFrom().AsTime(), tr.GetTo().AsTime()}}}
+	return reads
 }
 
 // CountWindows counts the one event of req's chart in each of windows, in order: the numbers the
-// chart shows for them, or for one series of its breakdown. req's own time range and breakdowns
-// are ignored. It fails with ErrTooManyRows past MaxRawRows.
+// chart shows for them, or for one series of its breakdown, but that an event where two windows
+// meet counts in one alone. req's own time range and breakdowns are ignored. It fails with
+// ErrTooManyRows past MaxRawRows.
 func (e *Executor) CountWindows(ctx context.Context, projectID string, req *insightsv1.QueryRequest, series *SeriesValue, windows []TimeWindow, now time.Time) ([]int64, error) {
 	if len(windows) == 0 {
 		return nil, nil
@@ -124,8 +142,7 @@ func (e *Executor) windowCountsQuery(projectID string, req *insightsv1.QueryRequ
 	}
 	var branches []*chq.Query
 	raw := false
-	for i, w := range windows {
-		read := e.readWindow(req, w, false, now)
+	for i, read := range e.readWindows(req, windows, false, now) {
 		if read.table != "" {
 			branches = append(branches, chq.NewQuery().
 				Select(windowIndex(i), "sum(cnt) AS c").
@@ -162,19 +179,20 @@ func (e *Executor) windowCountsQuery(projectID string, req *insightsv1.QueryRequ
 
 // CountDimensions counts the event of req's chart, in selected and in baseline, by every property
 // the event rollups hold. For each it returns the values that moved most, up to moved of them,
-// those with the most baseline events, up to largest, and those furthest from factor times their
-// baseline count, up to moved. With factor the whole's count in selected over its count in
-// baseline, those are the values that moved least like the whole: one that stayed flat while the
-// rest doubled can be in neither of the others. All of a property's values add up to total,
-// which comes from the same read.
+// those with the most baseline events, up to largest, and those furthest from moving as whole
+// did, up to moved: from their baseline count times whole.Count / whole.Baseline, or from 0 when
+// whole has no baseline. With whole the chart's counts in selected and in baseline, those are the
+// values that moved least like the chart: one that stayed flat while the rest doubled can be in
+// neither of the others. All of a property's values add up to total, which comes from the same
+// read.
 //
 // Without a series, total is the chart's number. A series is read from events, and so counts an
 // event stored twice only once when its rows have merged, where a rollup counts it twice:
 // CountWindows has the series' own number.
 //
 // It fails with ErrTooManyRows past MaxRawRows.
-func (e *Executor) CountDimensions(ctx context.Context, projectID string, req *insightsv1.QueryRequest, series *SeriesValue, selected TimeWindow, baseline []TimeWindow, moved, largest int, factor float64, now time.Time) (total ValueCount, dims []DimensionCounts, err error) {
-	sql, args, err := e.dimensionCountsQuery(projectID, req, series, selected, baseline, moved, largest, factor, now)
+func (e *Executor) CountDimensions(ctx context.Context, projectID string, req *insightsv1.QueryRequest, series *SeriesValue, selected TimeWindow, baseline []TimeWindow, moved, largest int, whole ValueCount, now time.Time) (total ValueCount, dims []DimensionCounts, err error) {
+	sql, args, err := e.dimensionCountsQuery(projectID, req, series, selected, baseline, moved, largest, whole, now)
 	if err != nil {
 		return ValueCount{}, nil, buildQueryError(ctx, projectID, "explain", false, err)
 	}
@@ -216,7 +234,7 @@ func valueCounts(values []string, counts, baselines []int64) []ValueCount {
 	return out
 }
 
-func (e *Executor) dimensionCountsQuery(projectID string, req *insightsv1.QueryRequest, series *SeriesValue, selected TimeWindow, baseline []TimeWindow, moved, largest int, factor float64, now time.Time) (string, []any, error) {
+func (e *Executor) dimensionCountsQuery(projectID string, req *insightsv1.QueryRequest, series *SeriesValue, selected TimeWindow, baseline []TimeWindow, moved, largest int, whole ValueCount, now time.Time) (string, []any, error) {
 	conds, err := windowConditions(req, projectID, series)
 	if err != nil {
 		return "", nil, err
@@ -226,9 +244,8 @@ func (e *Executor) dimensionCountsQuery(projectID string, req *insightsv1.QueryR
 	var table string
 	var inTable, inEvents, selectedInTable, selectedInEvents []chq.Condition
 	raw := false
-	for i, w := range slices.Concat([]TimeWindow{selected}, baseline) {
-		// A rollup's row holds one dimension, so none says how iOS's events split by country.
-		read := e.readWindow(req, w, series != nil, now)
+	// A rollup's row holds one dimension, so none says how iOS's events split by country.
+	for i, read := range e.readWindows(req, slices.Concat([]TimeWindow{selected}, baseline), series != nil, now) {
 		if read.table != "" {
 			table = read.table
 			inTable = append(inTable, read.window)
@@ -271,23 +288,32 @@ func (e *Executor) dimensionCountsQuery(projectID string, req *insightsv1.QueryR
 			From("src").
 			GroupBy("dim_name", "dim_value"))
 	}
-	// The tuples sort by their first two parts: the rank, then the value.
+	// Standout is ranked as a caller would rank it in Go, to the bit: two whole counts divide
+	// exactly, where their ratio as a decimal in the query could be read an ulp off, and each
+	// operation rounds on its own, as float64(Count) - float64(float64(Baseline)*factor) does.
+	c, b := whole.Count, whole.Baseline
+	if b == 0 {
+		c, b = 0, 1 // nothing to scale by
+	}
+	// The tuples sort by their parts in order: the rank, then the value. Standout's rank ties go to
+	// the value that moved more, as a caller choosing one value of them does.
+	n := max(len(baseline), 1)
 	tops := chq.NewQuery().
 		Select(
 			"dim_name",
 			"toInt64(sum(sel)) AS dim_sel",
 			"toInt64(sum(base)) AS dim_base",
-			fmt.Sprintf("groupArraySorted(%d)(tuple(-abs(sel - base / %d), dim_value, toInt64(sel), toInt64(base))) AS moved", moved, max(len(baseline), 1)),
+			fmt.Sprintf("groupArraySorted(%d)(tuple(-abs(sel - base / %d), dim_value, toInt64(sel), toInt64(base))) AS moved", moved, n),
 			fmt.Sprintf("groupArraySorted(%d)(tuple(-toInt64(base), dim_value, toInt64(sel), toInt64(base))) AS largest", largest),
 		).
-		SelectExpr(fmt.Sprintf("groupArraySorted(%d)(tuple(-abs(sel - base * ?), dim_value, toInt64(sel), toInt64(base))) AS standout", moved), factor).
+		SelectExpr(fmt.Sprintf("groupArraySorted(%d)(tuple(-abs(sel - base * (? / ?)), -abs(sel - base / %d), dim_value, toInt64(sel), toInt64(base))) AS standout", moved, n), c, b).
 		From("counts").
 		GroupBy("dim_name")
 	q.With("tops", tops).
 		Select("dim_name", "dim_sel", "dim_base",
 			"moved.2", "moved.3", "moved.4",
 			"largest.2", "largest.3", "largest.4",
-			"standout.2", "standout.3", "standout.4").
+			"standout.3", "standout.4", "standout.5").
 		From("tops").
 		WithQueryCache(analyticsCacheTTL).
 		WithSpillThreshold(insightsSpillThresholdBytes)
@@ -349,7 +375,7 @@ func (e *Executor) DailyCounts(ctx context.Context, projectID, kind string, span
 			chq.Eq("dim_name", totalDimName),
 			chq.When(kind != "", chq.Eq("kind", kind)),
 			chq.RawCond("day >= toDate(fromUnixTimestamp(?))", span.From.Unix()),
-			chq.RawCond("day <= toDate(fromUnixTimestamp(?))", span.To.Unix()),
+			chq.Lt("toDateTime(day)", span.To), // not the day that starts as span ends
 		).
 		GroupBy("day").
 		OrderBy("day ASC").

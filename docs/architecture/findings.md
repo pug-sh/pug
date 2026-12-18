@@ -3,8 +3,8 @@
 `shared.findings.v1.FindingsService/Explain` takes one event's chart and the
 part of it that moved, and says what moved: the same window in up to 4 earlier
 weeks, and how much of the change each country, OS, page and so on accounts for.
-The dashboard calls it with a session, scripts with a private API key, and
-assistants through the MCP tool `explain_change`.
+Scripts call it with a private API key, and assistants through the MCP tool
+`explain_change`. The dashboard doesn't call it yet; it will, with a session.
 
 It reports what the counts show and never a cause. Nothing is stored: each call
 counts again, though for a minute ClickHouse's query cache can answer the same
@@ -30,8 +30,13 @@ of 35 days.
 - Weeks are counted in the project's time zone, so "Tuesday, 9 to 10" stays 9 to
   10 when the clocks change in between.
 - A window that ends in an hour the clocks skipped that week keeps its length.
+  A week the clocks changed in can still come out an hour short, since it ends
+  where the newer window starts: no two overlap.
 - A window that isn't over is cut at now, and the earlier ones at the same local
-  time. Half an hour against whole hours would always show a drop.
+  time. Half an hour against whole hours would always show a drop. The window
+  still counts as its bar does, which on the 30-minute rollup reads to the end
+  of the half hour now is in. So it can also hold events that a device's clock
+  dated after now, where the earlier weeks stop at the cut.
 - `filling` is true until 3 hours after the window's end, while phones that were
   offline can still send events for it.
 
@@ -41,7 +46,10 @@ Each window goes through the router that serves the chart
 ([Rollup Fast Path](insights.md#rollup-fast-path)): the 30-minute rollup with its
 partial buckets from `events`, the daily rollup, or `events` alone. So a
 finding's count is the number on the bar, and integration tests compare the two
-across time zones, settings and filters.
+across time zones, settings and filters. The router reads an end a millisecond
+before the 30-minute grid, such as the app's 23:59:59.999, as one on it; a week
+that ends where a newer one starts stops there all the same, so no event counts
+in both.
 
 Explain makes two counts:
 
@@ -157,7 +165,9 @@ more. A client should say it first, since there may be nothing to explain.
 Properties are ordered by how far their values are from moving as the whole did,
 in events: a value's count, less the event's count times the value's part of the
 baseline. Say the event fell from 5,000 to 4,000, and iOS from 2,400 to 1,600.
-Moving as the whole did, iOS would have 1,920, so it is 320 off.
+Moving as the whole did, iOS would have 1,920, so it is 320 off. The event's
+counts there are the first count's, which picked the values, so an event that
+came in between the two counts is in the totals alone.
 
 A share of the change can't rank them. It means nothing when the whole barely
 moved, or when values moved against each other, and a hostname that every event
@@ -166,8 +176,9 @@ has would always come first with all of it.
 `lead` is the value furthest off, from all three lists: one that stayed flat
 while the rest doubled moved least and may be small, so only the third holds it.
 Its `controls` are the property's other large values, each at least 5% of the
-baseline. When they stayed near their baseline, the change is that value's
-alone. `lead` is unset when nothing is half an event off.
+baseline. When they stayed near their baseline, they didn't share the change:
+evidence that it is the lead's alone, not proof, since the property's smaller
+values can share it. `lead` is unset when nothing is half an event off.
 
 ## Notes near it
 

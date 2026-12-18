@@ -37,7 +37,7 @@ type fakeCounter struct {
 	req      *insightsv1.QueryRequest
 	windows  []insights.TimeWindow // CountWindows'
 	baseline []insights.TimeWindow // CountDimensions'
-	factor   float64               // CountDimensions'
+	chart    insights.ValueCount   // CountDimensions'
 	days     insights.TimeWindow   // DailyCounts'
 }
 
@@ -48,15 +48,22 @@ func (f *fakeCounter) CountWindows(_ context.Context, _ string, req *insightsv1.
 	return f.counts[:len(windows)], f.err
 }
 
-func (f *fakeCounter) CountDimensions(_ context.Context, _ string, _ *insightsv1.QueryRequest, _ *insights.SeriesValue, _ insights.TimeWindow, baseline []insights.TimeWindow, moved, _ int, factor float64, _ time.Time) (insights.ValueCount, []insights.DimensionCounts, error) {
-	f.baseline, f.factor = baseline, factor
+func (f *fakeCounter) CountDimensions(_ context.Context, _ string, _ *insightsv1.QueryRequest, _ *insights.SeriesValue, _ insights.TimeWindow, baseline []insights.TimeWindow, moved, _ int, chart insights.ValueCount, _ time.Time) (insights.ValueCount, []insights.DimensionCounts, error) {
+	f.baseline, f.chart = baseline, chart
+	var factor float64
+	if chart.Baseline > 0 {
+		factor = float64(chart.Count) / float64(chart.Baseline)
+	}
 	dims := slices.Clone(f.dims)
 	for i, d := range dims {
-		// The values furthest from the factor, as the query picks them, from every value given.
+		// The values furthest from the chart's change, as the query picks them, from every value
+		// given.
 		if values, ok := f.all[d.Property]; ok {
 			off := func(v insights.ValueCount) float64 { return math.Abs(float64(v.Count) - factor*float64(v.Baseline)) }
+			n := float64(max(len(baseline), 1))
+			change := func(v insights.ValueCount) float64 { return math.Abs(float64(v.Count) - float64(v.Baseline)/n) }
 			standout := slices.SortedFunc(slices.Values(values), func(a, b insights.ValueCount) int {
-				return cmp.Or(cmp.Compare(off(b), off(a)), cmp.Compare(a.Value, b.Value))
+				return cmp.Or(cmp.Compare(off(b), off(a)), cmp.Compare(change(b), change(a)), cmp.Compare(a.Value, b.Value))
 			})
 			dims[i].Standout = standout[:min(moved, len(standout))]
 		}
@@ -224,14 +231,38 @@ func TestExplain_LeadIsFurthestFromTheWhole(t *testing.T) {
 		t.Fatalf("Pune is among %v, so the case tests nothing", d)
 	}
 	o := explain(t, f, anHour().Build(), "UTC", longAgo).GetObserved()
-	if !near(f.factor, 1900.0/4000) {
-		t.Errorf("asked for values off a factor of %v, want 1900/4000", f.factor)
+	if want := value("", 1900, 1000); f.chart != want {
+		t.Errorf("asked for values off %+v, want the chart's %+v", f.chart, want)
 	}
 	if l := o.GetLead(); l.GetProperty() != "$city" || l.GetValue().GetValue() != "Pune" {
 		t.Errorf("lead = %v, want Pune", l)
 	}
 	if vs := valuesOf(o.GetDimensions()[0].GetValues()); slices.Contains(vs, "Pune") {
 		t.Errorf("values %v hold Pune, want the five that moved most", vs)
+	}
+}
+
+// The window's count went from 1000 to 1100 between the two reads, as events came in. The read
+// picked the values furthest from the chart's change, so the lead is judged by that change too:
+// A is furthest from it, though B is from the later count's.
+func TestExplain_LeadIsJudgedByTheChartsChange(t *testing.T) {
+	values := []insights.ValueCount{value("A", 620, 500), value("B", 210, 300), value("C", 270, 200)}
+	f := &fakeCounter{
+		counts: []int64{1000, 1000, 1000, 1000, 1000},
+		total:  value("", 1100, 1000),
+		dims:   []insights.DimensionCounts{dim("$os", values...)},
+		all:    map[string][]insights.ValueCount{"$os": values},
+		newest: longAgo.Add(-time.Minute),
+	}
+	o := explain(t, f, anHour().Build(), "UTC", longAgo).GetObserved()
+	if want := value("", 1000, 1000); f.chart != want {
+		t.Errorf("asked for values off %+v, want the chart's %+v", f.chart, want)
+	}
+	if l := o.GetLead(); l.GetValue().GetValue() != "A" {
+		t.Errorf("lead = %v, want A", l)
+	}
+	if got := o.GetEventCount(); got != 1100 {
+		t.Errorf("event count %d, want the later read's 1100", got)
 	}
 }
 
@@ -329,7 +360,7 @@ func TestExplain_LeavesOutAnOddWeek(t *testing.T) {
 	}
 }
 
-// The biggest other values of the leading property show whether it moved alone.
+// The biggest other values of the leading property show whether they moved with it.
 func TestExplain_Controls(t *testing.T) {
 	f := &fakeCounter{
 		counts: []int64{700, 1000, 1000, 1000, 1000},

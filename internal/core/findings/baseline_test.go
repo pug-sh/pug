@@ -69,6 +69,12 @@ func TestBaselineWeeks(t *testing.T) {
 		"an hour and a half that ends in the skipped hour": {day(ny, 3, 15, 1, 0), day(ny, 3, 15, 2, 30), 1, ny, [][2]time.Time{
 			{day(time.UTC, 3, 8, 6, 0), day(time.UTC, 3, 8, 7, 30)},
 		}},
+		// On 2026-11-01 New York's clocks went from 2:00 back to 1:00, so 1:30 came twice. A week
+		// that ends at the second 1:30 meets the week before it, which ends at the 1:30 a week
+		// earlier, the one there was.
+		"a week that ends at the second of two 1:30s": {day(ny, 10, 25, 1, 30), time.Date(2026, 11, 1, 6, 30, 0, 0, time.UTC).In(ny), 1, ny, [][2]time.Time{
+			{day(ny, 10, 18, 1, 30), day(ny, 10, 25, 1, 30)},
+		}},
 		// The week before starts at the skipped 2:00, which reads as 6:00 UTC, and the one before
 		// that would keep its length to 7:00: it ends where the newer one starts instead.
 		"a week that starts as the clocks skip": {day(ny, 3, 15, 2, 0), day(ny, 3, 22, 2, 0), 2, ny, [][2]time.Time{

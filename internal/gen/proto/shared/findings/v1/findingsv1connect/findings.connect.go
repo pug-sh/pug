@@ -47,10 +47,11 @@ type FindingsServiceClient interface {
 	// Report what it observed, and don't name a cause: the numbers show where a change is, not why.
 	// nearby lists the notes near the window, and hypotheses are guesses built from the notes near
 	// it, past the ones nearby shows too: say a note may explain a change, never that it did.
-	// observed.lead is the value furthest from moving as the whole did, and its controls, other large
-	// values of the same property, show whether it moved alone. An empty value means the events
-	// without the property. A change_share is a part of the whole change: one under 0 or over 1 means
-	// that values moved against each other.
+	// observed.lead is the value furthest from moving as the whole did. Its controls, other large
+	// values of the same property, show whether those moved too: when they held steady, say the lead
+	// may have moved alone, not that it did, since smaller values can have moved with it. An empty
+	// value means the events without the property. A change_share is a part of the whole change: one
+	// under 0 or over 1 means that values moved against each other.
 	// Pass the chart's own query as spec and granularity, and the part of the chart that moved as
 	// time_range. It explains the count of one event: trends or segmentation, with
 	// AGGREGATION_TYPE_TOTAL. To explain one series of a breakdown, such as iOS on a chart by $os,
@@ -98,10 +99,11 @@ type FindingsServiceHandler interface {
 	// Report what it observed, and don't name a cause: the numbers show where a change is, not why.
 	// nearby lists the notes near the window, and hypotheses are guesses built from the notes near
 	// it, past the ones nearby shows too: say a note may explain a change, never that it did.
-	// observed.lead is the value furthest from moving as the whole did, and its controls, other large
-	// values of the same property, show whether it moved alone. An empty value means the events
-	// without the property. A change_share is a part of the whole change: one under 0 or over 1 means
-	// that values moved against each other.
+	// observed.lead is the value furthest from moving as the whole did. Its controls, other large
+	// values of the same property, show whether those moved too: when they held steady, say the lead
+	// may have moved alone, not that it did, since smaller values can have moved with it. An empty
+	// value means the events without the property. A change_share is a part of the whole change: one
+	// under 0 or over 1 means that values moved against each other.
 	// Pass the chart's own query as spec and granularity, and the part of the chart that moved as
 	// time_range. It explains the count of one event: trends or segmentation, with
 	// AGGREGATION_TYPE_TOTAL. To explain one series of a breakdown, such as iOS on a chart by $os,
