@@ -469,6 +469,8 @@ func (f *fixture) seedProject(t *testing.T, name string) string {
 			[]any{xid.New().String(), p.ID}},
 		{"insert into usage_daily (day, event_count, org_id, project_id) values ($1, 1, $2, $3)",
 			[]any{eventDay, f.orgID, p.ID}},
+		{"insert into annotations (id, project_id, start_time, text, origin) values ($1, $2, now(), 'Launch', 'ORIGIN_PERSON')",
+			[]any{xid.New().String(), p.ID}},
 	} {
 		if _, err := f.pg.PgW.Exec(ctx, s.sql, s.args...); err != nil {
 			t.Fatalf("seed %q: %v", s.sql, err)

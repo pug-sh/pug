@@ -1,0 +1,429 @@
+# Chart annotations
+
+Status: built.
+
+A note pinned to a moment on a project's charts, saying why the line moved. People write notes,
+and pug writes one by itself when it finds an automated burst: many fresh browsers with one
+identical setup arriving at once.
+
+## Why
+
+A chart shows that something changed, not why. A spike from a launch, an email or an outage is
+explained by something only a person knows, and weeks later, when someone looks at the chart,
+nobody remembers it. A note on the chart keeps the reason where the question comes up.
+
+Some spikes are not people at all. A burst of automated browsers can look like this: hundreds of
+fresh browsers sharing one exact setup, each opening a page or two within a minute or two, with
+no referrer. It counts as visitors, and on a small site it can carry a whole period's change.
+Bot tagging at ingest misses such a burst when each event looks ordinary on its own: a common
+browser, a network real users share, a normal screen. The burst only shows across events. Pug
+can find it in the stored data and say so on the chart. That answers "why did this jump?" in
+exactly the case where the owner has nothing to remember.
+
+## Goals
+
+- A member can add, edit and delete a note at a point in time. Everyone with access to the
+  project sees it on every time-series chart of the project: the Overview chart, dashboard tiles
+  and the Insights page.
+- Pug adds a note for each automated burst it finds in web traffic, within a pass (about 5
+  minutes) of the burst.
+- One burst gets one note, however many passes see it. A dismissed note stays dismissed.
+
+## Non-goals
+
+- Taking a burst out of the numbers. A note explains the jump; it doesn't correct it. Tagging
+  burst events as bots at ingest is the follow-up (approach B below).
+- Explaining ordinary spikes by comparing a day's sources, pages and devices with a normal day.
+  That can write into the same notes later.
+- API-key and MCP access to notes. The service is sign-in only. A shared package can expose it
+  later, as dashboards has both.
+- Notes on public dashboard links.
+- Bursts in app traffic (screen views). Detection covers web page views only, as bot tagging
+  does.
+- Range notes in the app. The table stores an end time, which burst notes need, but the app
+  creates and draws every note as a point.
+- Notifications.
+
+## Anti-goals
+
+- A wrong burst note costs nothing but a dismissal. Detection never changes or hides events.
+- Detection adds no work to ingestion.
+- No note text or burst detail reaches a public dashboard link.
+- Burst notes hold no personal data: counts and the shared setup, never visitor ids. A client can
+  send any string as a setup field, so a note stores a field only when it has the shape of device
+  metadata (see the note's text below).
+
+## Approaches considered
+
+### Where notes live
+
+1. **Project notes pinned to a time, drawn on every time-series chart of the project.** Chosen.
+   One note answers the question wherever the spike shows. The cost is that a note also shows
+   on charts it doesn't concern.
+2. **Notes on one chart** (a dashboard tile or an insight). Rejected. The Overview chart is built
+   in the browser and stored nowhere, so it has nothing to attach a note to, and a spike visible
+   on five charts would need five notes.
+3. **A panel that explains a clicked spike** by comparing it with a normal day. Deferred, not
+   rejected. It finds causes visible in the events (a referrer, a page, a device) and could save
+   what it finds as a note, so it needs notes first.
+4. **Notes stored as events.** Rejected. They would count toward usage, retention would delete
+   them, and removing one is a ClickHouse delete.
+
+### Where bursts are detected
+
+- **A. A scheduled pass over recent events that writes notes.** Chosen. It costs ingestion
+  nothing, a false alarm costs a dismissal, and it can read the stored history it needs to judge
+  a setup.
+- **B. Detection at ingest that tags burst events as bots**, so default reads drop them.
+  Deferred. It corrects the numbers, but it puts per-event counting on the hot path, the events
+  that arrive before the rule trips still count, and a threshold set wrong silently removes real
+  visitors. Its advantage is the visitor's network, which ingest sees and ClickHouse never
+  stores. The notes from A show whether the rule is safe enough for B.
+
+### How a burst is judged
+
+- **An absolute rule** (at least N new visitors on one setup in the window) needs no history. It
+  fails on a large site, where the most common exact setup (one browser version, one OS version,
+  one screen size, one time zone) brings that many new visitors in any half hour.
+- **Relative to the setup's own history alone** (far above the setup's usual) fails on a big
+  launch. A crowd of real people raises every common setup at once, so the most common ones pass
+  any threshold set against their own quiet weeks.
+- **Relative to the setup's history, and concentrated.** Chosen. The setup's rise must also carry
+  most of the project's jump. A crowd spreads over hundreds of setups, while a burst of identical
+  browsers lifts one. The history is read only for setups that already cross the absolute
+  minimum, and on most projects those are rare.
+
+## Design
+
+### Data
+
+A Postgres migration (036) creates `annotations`:
+
+| Column | Type | Holds |
+|---|---|---|
+| `id` | `char(20)` primary key | an xid, like the other tables |
+| `project_id` | `char(20)` not null, references `projects(id)` on delete cascade | |
+| `start_time` | `timestamptz` not null | the point a person picked, or a burst's first event |
+| `end_time` | `timestamptz` | a burst's last event; null for a person's note |
+| `text` | `text` not null | 1 to 500 characters |
+| `origin` | `varchar(30)` not null | the proto enum name: `ORIGIN_PERSON` or `ORIGIN_BURST` |
+| `author_id` | `char(20)`, references `customers(id)` on delete set null | who wrote a person's note |
+| `burst` | `jsonb` | a burst note's details: protojson of `BurstDetails` |
+| `setup_key` | `text` | a burst note's setup digest, which later passes match on |
+| `new_since_time` | `timestamptz` | the start of the window that found a burst: a visitor first seen before it isn't one of the burst's new visitors |
+| `delete_time` | `timestamptz` | when someone dismissed a burst note (a soft delete, AIP-164) |
+| `create_time`, `update_time` | `timestamptz` not null | `update_time` through the `moddatetime` trigger |
+
+Check constraints:
+- `origin` is one of the two names.
+- A burst note has `burst`, `setup_key`, `new_since_time` and an `end_time`, and a person's note
+  has no `burst`, `setup_key` or `new_since_time`.
+- An `end_time` is no earlier than its `start_time` and at most 24 hours after it, and a
+  `new_since_time` no later than its `start_time`. The pass never writes a longer span, and the
+  bound lets `List` start its index scan 24 hours before the window.
+- Only a burst note has a `delete_time`, and only a person's note has an `author_id`.
+
+Indexes:
+- `(project_id, start_time, id)`, to list a window and page through it.
+- `(project_id, setup_key, end_time)` where `origin = 'ORIGIN_BURST'`, for the pass's lookups.
+
+Queries go in `schema/postgres/queries/read/` and `write/`, by the sqlc conventions.
+
+### API
+
+A new package `dashboard.annotations.v1`: sign-in only, project from `x-project-id`. Its service
+`AnnotationsService` is shaped like `dashboard.audiences.v1`:
+
+- **`List`** returns the notes that overlap `[start_time, end_time)`, ordered by `start_time`,
+  without dismissed ones. It pages with `page_size` (default 100, max 500), `page_token` and
+  `next_page_token` (AIP-158).
+- **`Create`** takes `text` and `start_time`. Its origin is always person, and its author is the
+  caller.
+- **`Update`** changes a person's note's `text` or `start_time`. A burst note can't be edited
+  (`FailedPrecondition`). New reasons go in `common/errors/v1/errors.proto`, for example
+  `ERROR_REASON_ANNOTATION_NOT_FOUND`, and one for editing a burst note.
+- **`Delete`** deletes a person's note. A burst note is soft-deleted, as in AIP-164: `Delete`
+  sets `delete_time` and keeps the row, so later passes extend that row instead of writing the
+  note again. `List` leaves soft-deleted notes out, and there is no `Undelete` yet. The RPC's
+  leading comment says all of this.
+
+`Annotation` carries:
+- `id`, `start_time`, and `end_time` (unset on a point);
+- `text`;
+- `origin` (enum `Origin`: `ORIGIN_UNSPECIFIED`, `ORIGIN_PERSON`, `ORIGIN_BURST`);
+- the author's display name (output only). An author who never set one, as a magic-link sign-up
+  leaves it, goes by the part of their email before the @, as the dashboard's member list names
+  them. It is empty on a burst note and once the author is deleted;
+- `burst` (set on a burst note);
+- `create_time` and `update_time`.
+
+`BurstDetails` carries:
+- the counts: new visitors, page views, and visitors who arrived with a referrer;
+- the baselines it was judged against: the setup's busiest half hour and the project's median;
+- the setup they share: `hostname`, `browser`, `browser_version`, `os`, `os_version`,
+  `screen_size` and `time_zone`.
+
+Validation stays in protovalidate:
+- the text's length;
+- `start_time` required;
+- `end_time` after `start_time` when both are set;
+- `origin`, `burst` and the author output only.
+
+### Authorization
+
+A new `authz.ResourceAnnotation` (`"annotation"`). Viewers read, members manage, and admins
+inherit. Any member can edit or delete any person's note, as with dashboards. The registry entries
+are `authzspec.ProjGated`: read for `List`, and create, update and delete for the writes. The demo
+accounts act as viewers in every org, so they read notes and write none.
+
+### The burst pass
+
+The pass is `pug cron bursts`, also built as `cmd/cron/bursts` for its own CronJob image, like
+`cron-purge`. It runs every 5 minutes and works like the other passes:
+- its own `cron.Job` and advisory-lock key;
+- a pass timeout of 3 minutes;
+- exit non-zero when the pass fails, and 0 on lock contention.
+
+Nothing else schedules it.
+
+The job's lock is held on a connection of its own, so a pass that loses that connection can run on
+beside the next pass. A new note is written in a transaction that first takes an advisory lock on
+the project and `setup_key`, in the two-int form, whose keys never meet the jobs' bigint ones, and
+looks for a live note again (step 4). When another pass wrote one since, the pass extends it
+instead, so two passes never write two notes for one burst.
+
+`PUG_BURST_NOTES_ENABLED` decides whether it writes, and is off by default. Off, the pass logs
+each burst it would note, so the first deploy shows what it would flag before anyone sees a note.
+This is the pattern of `PUG_RETENTION_ENABLED`.
+
+Each pass takes six steps:
+
+1. **Window.** Read web page views (`kind = 'page_view'`, `platform = 'web'`, `NOT bot`) with
+   `occur_time` in the last 30 minutes, across all projects. With a 5-minute cadence, six passes
+   see each event. A burst that straddles a pass boundary is still seen whole. A late event counts
+   only if a pass reads it while its `occur_time` is still in that pass's window. The last pass
+   whose window holds it runs 25 to 30 minutes after it, so an event up to 25 minutes late always
+   counts, one 25 to 30 minutes late counts when it lands before that pass, and anything later is
+   missed.
+2. **Candidates.** Group by project and setup: `hostname`, `browser`, `browser_version`, `os`,
+   `os_version`, `screen_size`, and the browser's time zone (`auto_properties['$timezone']`).
+   Keep the groups with at least 50 distinct visitors (`MinVisitors`).
+3. **New visitors.** Of the candidate's distinct ids, count those first seen inside the window,
+   from `minMerge(first_seen_state)` in `distinct_id_activity_states`. That's a lookup by its sort
+   key prefix `(project_id, distinct_id)`. A burst of fresh browsers is all new visitors, while a
+   popular setup's regular visitors aren't. A candidate with fewer than `MinVisitors` new visitors
+   stops here, since the size rule can't hold for it.
+
+   `distinct_id_activity_states` leaves cookieless ids out, so an id with no row there counts as
+   new: a consent-rejecting visitor counts as new on every visit. The size rule absorbs that. The
+   setup's busiest bucket counts those same visitors, so steady cookieless traffic never exceeds
+   it.
+4. **Baselines.** Look in Postgres for a live note: a burst note in the project with the same
+   `setup_key`, whose `end_time` is no earlier than 30 minutes before the window starts and whose
+   `new_since_time` is within the last 24 hours. It counts whether it's deleted or not. A live note
+   stores the baselines it was judged against, so reuse them. Otherwise read both baselines from
+   the 336 UTC half hours before the window's half hour:
+   - **The setup's busiest 30-minute bucket of visitors.**
+   - **The project's median 30-minute visitors,** counting a half hour with no visitors as zero,
+     and taking the upper of the two middle values.
+
+   One raw scan gives both. It groups the project's web page views by UTC half hour and by which
+   candidate setup each row comes from, and by half hour alone (`GROUPING SETS`). A row finds its
+   setup with one lookup: step 2 reads each candidate's `cityHash64` of its seven fields, and
+   `transform()` maps a row's hash to its candidate, or to 0 for any other setup. A setup's rows
+   give its busiest bucket, and the half-hour-only rows give the project's visitors. Summing the
+   setup rows instead would count a visitor twice when they used two setups in a half hour, such as
+   two of the project's hosts. The 30-minute rollup can't give the setup's baseline: it holds one
+   dimension per row (`dim_name`, `dim_value`), so no row holds a setup's combination. The setup
+   columns aren't in the events sort key either, so the scan reads every page view the project had
+   that week, and reading the median from the rollup as well would save nothing.
+
+   All of one project's candidates in a pass share the scan, however many there are. The lookup
+   costs a row the same for one setup as for two thousand, and each candidate adds about 27 bytes
+   to the query's text. ClickHouse's default `max_query_size` of 256 KiB would take some 9,600
+   candidates. A project with that many brings at least 480,000 visitors to a window, and step 3
+   reads that window once for each candidate before any scan runs, so the pass timeout cuts the
+   pass short first. Two of a project's candidates with the same hash would share the first one's
+   rows and leave the other a peak of none, so the pass judges only the first and logs a warning:
+   at 2,000 candidates the odds are about one in 10^13 a scan. A setup outside the scan whose hash
+   matches a candidate's adds its rows to that candidate's peak, which can hide a burst but never
+   invent one.
+
+   The setup baseline leaves out the half hours covered by the setup's earlier burst notes that
+   nobody deleted. Otherwise yesterday's burst would raise the bar, and a burst that recurs every
+   day would be noted only once.
+
+   A burst no pass notes within about an hour is lost. Its first whole half hour enters its own
+   setup's peak 60 to 90 minutes after it starts, and from then a steady burst no longer clears the
+   size rule. Every pass judges every candidate, so this takes a gap in the passes themselves: the
+   CronJob down or failing for an hour, a project's scan past its memory cap (see Cost), or
+   `PUG_BURST_NOTES_ENABLED` switched on while a burst is under way. With the switch off nothing is
+   written, so each pass judges a burst afresh and logs it for about its first hour only.
+5. **Rule.** The burst continues, or begins, only when both of these hold:
+   - **Size:** its new visitors exceed the setup's busiest bucket by at least `MinVisitors`.
+   - **Concentration:** that excess is at least half of the project's jump, which is the project's
+     visitors in the window minus its median. When the jump is zero or less, size alone decides.
+6. **Write.** When the rule holds, extend the live note, or insert a note with its baselines if
+   there is none. To extend, recount the visitors the setup brought since the note's
+   `new_since_time` who weren't seen before it, as the pass that wrote the note counted them, and
+   grow the span to take in their first events: `end_time` moves on to the last new visitor's, and
+   `start_time` moves back to the first one's when an event that arrived late puts it before the
+   note's start. The span never shrinks, so a recount never drops what the note covered. The
+   note's `start_time` can't stand in for the recount's cutoff: a visitor's first event of any
+   kind, a custom event or a page view from another setup, can come before their first page view
+   from this one. Regular visitors of that
+   setup don't stretch the span. A deleted note is extended silently and stays deleted. A recount
+   that finds nobody, as when the burst's visitors were erased after the pass read them, leaves
+   the note as it was.
+
+   When the rule fails, nothing is written and the note keeps its span. It stays live while its
+   `end_time` is no earlier than 30 minutes before a pass's window starts (step 4), so a dip that
+   fails the rule, or a second wave from the same setup in that time, is the same burst: the next
+   window that clears the rule extends the note, and a dismissal carries over. The burst has ended
+   once a window starts more than 30 minutes after the note's end. Steady traffic on the same setup
+   never clears the rule, so it never extends a note. A note spans at
+   most 24 hours, and a longer burst starts a new one, which bounds every recount. Step 4 reads
+   `new_since_time` for this, not `start_time`: an event that arrives late can move a note's
+   start back as far as its `new_since_time`, which never moves.
+
+The note's text is built from its details, for example: "Likely automated: 180 new visitors in 3
+minutes from one setup (Windows, Firefox 140, 1366x768), none with a referrer, about 2 pages
+each, on example.com". The details also carry the baselines, so the app can add "usually at most
+2 from this setup in a half hour". A client can send its own `$browser`, `$os` or any other setup
+field, and no erasure reaches a note, so a note stores a field only when, with any NUL dropped
+(Postgres stores none in text or jsonb), it has the shape of device metadata:
+- a browser or OS name: a letter or digit, then letters, digits, spaces, dots and dashes, 40 at
+  most, such as "Chrome Mobile WebView" or "Mac OS X";
+- a version: letters, digits, dots, underscores and dashes, 32 at most, such as "17.4.1";
+- a screen size: digits, an x and digits, such as "1920x1080";
+- a time zone: a name the server's tz database knows, such as "America/Argentina/Buenos_Aires";
+- a hostname: a DNS name, with an optional trailing dot and port.
+
+A field that doesn't fit is left out of the note's details and its text. The check stops arbitrary
+text, not every name: a browser sent as "John Smith" has a name's shape, and is stored. The setup's
+key and the reads use the fields as reported, so the check decides only what a note stores and
+shows, never how visitors group.
+
+Cost:
+- **Step 1** reads half an hour of web page views across all projects, about one 48th of a day's.
+- **Steps 3 to 6** run only for candidates, which are rare:
+  - Step 3 runs a query for each candidate, one after another. Each reads the project's page
+    views in the window, since the setup columns aren't in the events sort key, and looks up the
+    setup's ids in `distinct_id_activity_states` by its sort key prefix.
+  - Step 6's recount reads at most the note's 24 hours of the project's page views. For the
+    busiest setup of a project with a million page views a day, it took 0.3 seconds.
+  - Step 4's scan is the expensive read: a week of the project's page views. It runs in a pass for
+    each project with a candidate that reached `MinVisitors` new visitors and has no live note. A
+    small project rarely has one. A large project's common setups can reach it in every window,
+    and then the scan runs every pass, whether `PUG_BURST_NOTES_ENABLED` is on or off. Measured
+    on synthetic data with the test harness, on 16 cores, over weeks of page views spread over
+    about 3,900 setups (the time of three scans after a warm-up, and the most memory one took):
+
+    | Page views a day | Visitors a week | 20 setups | 2,000 setups |
+    |---|---|---|---|
+    | 1 million | 800,000 | 0.5 to 0.6 s, 1.4 GiB | 0.5 to 0.7 s, 1.3 GiB |
+    | 2 million | 1.6 million | 0.9 to 1.1 s, 1.5 GiB | 1.0 to 1.1 s, 1.8 GiB |
+    | 4 million | 3.2 million | 1.8 to 2.7 s, 5.5 GiB | 2.1 to 3.0 s, 5.0 GiB |
+
+    Time grows in proportion to the data, and scanning 2,000 setups rather than 20 adds about a
+    fifth. Memory doesn't: it stayed under 2 GiB to 2 million page views a day, then reached 5 to
+    5.5 GiB at 4 million, and a project several times larger is unmeasured. So each scan runs
+    under a `max_memory_usage` of `PUG_BURST_SCAN_MAX_MEMORY_USAGE`, 4 GiB unless set, the budget
+    the rollup backfill gives its INSERT: over twice what the scan took at 2 million page views a
+    day, and under what it took at 4 million. A scan past the cap fails its project alone.
+    ClickHouse stops it with `MEMORY_LIMIT_EXCEEDED`, the pass reports the failure, judges the
+    other projects and exits non-zero, and the project's new bursts go un-noted in every pass
+    until an operator raises the variable. Its live notes still extend, since an extension reuses
+    the baselines stored on the note. The pass logs each scan's duration, and the pass timeout
+    bounds it. If many large projects make the pass slow, the fix is to keep each project's
+    baselines for a day.
+
+Time: windows compare instants (`occur_time` against `now()`), so the server's time zone doesn't
+matter to them. Any bucketing names `'UTC'` explicitly, as in
+`toStartOfInterval(occur_time, INTERVAL 30 MINUTE, 'UTC')`, because a zone-less column follows
+the server's zone.
+
+### App (pug-sh/app)
+
+- **Client:** regenerate the client and add an annotations client atom.
+- **Fetching:** fetch the notes for the visible window once per page (the Overview, a dashboard,
+  the Insights page), not once per tile, and fetch again after a write.
+- **Drawing:** draw notes in the time-series chart wrappers (`src/pages/routegen/insights/charts/`)
+  as an app-side child that reads the time scale from `useChartStable()`. Don't edit the vendored
+  `src/components/charts/`. Snap each note to the bucket that contains it, in the project's
+  reporting time zone. Notes are an optional prop, so the usage page and public dashboard links
+  draw none.
+- **Hover:** hovering a marker shows the text, who wrote it ("pug" for a burst note) and when.
+- **Click:** clicking a bucket lists its notes, with "Add note" for members and admins. Viewers
+  see no write controls. A burst note offers "Dismiss", which calls `Delete`, instead of edit.
+
+### Project deletion, erasure, retention
+
+Notes cascade from `projects` when the purge job deletes the project row. Add `annotations` to
+the Postgres table in `project-deletion.md`. Notes hold no visitor data, so data-subject erasure
+leaves them alone, and event retention doesn't apply to them.
+
+### Telemetry
+
+The pass logs:
+- one line per pass: candidates, noted, extended, skipped;
+- one line per burst, with its project id, its setup's `setup_key` and its counts. The setup's
+  fields are strings a client sent, and no erasure reaches a log, so they stay out of it.
+
+It records errors where they're detected (`telemetry.RecordError`), by the conventions in
+`telemetry.md`.
+
+### Docs and config
+
+- `.env.example`: `PUG_BURST_NOTES_ENABLED` and `PUG_BURST_SCAN_MAX_MEMORY_USAGE`.
+- `docs/architecture/project-deletion.md`: the table row.
+- The image: a `cron-bursts` row in the build matrix of `.github/workflows/release.yaml`, and a
+  build line in the `Makefile`, beside `cron-purge`.
+- The deployment config, outside this repository: a CronJob every 5 minutes, with the switch, and
+  the scan's cap when a project needs more than 4 GiB.
+- This document, kept current as it's built.
+
+### Testing
+
+Integration tests on the shared containers:
+
+- **Service and RPCs:**
+  - create, list a window (with overlap at both edges), update, delete;
+  - a burst note can't be edited, and deleting it leaves a tombstone;
+  - role gating through the interceptor: viewers read, members write.
+- **The pass, over seeded events:**
+  - a burst of fresh visitors on one setup is noted once across overlapping passes;
+  - two passes racing to note one burst write one note, and the second extends it;
+  - passes racing to write one setup's note write one between them;
+  - a spike spread over many setups isn't noted, even when its most common setup crosses
+    `MinVisitors`;
+  - a popular setup with a busy week isn't noted;
+  - a burst during steady traffic on a large project is noted;
+  - a burst that recurs the next day on the same setup is noted again;
+  - returning visitors don't count as new;
+  - a deleted (dismissed) note stays deleted while its burst continues;
+  - after a burst ends, steady traffic on the same setup doesn't extend its note;
+  - a setup with steady cookieless traffic isn't noted, though its ids are new every day;
+  - a burst longer than 24 hours starts a second note;
+  - a view that arrives late, stamped before a note's start, grows the note's span, which never
+    shrinks;
+  - a note whose `new_since_time` is over 24 hours old isn't extended, though it started since,
+    so a late view never stretches a note past 24 hours;
+  - a NUL a client sent in a setup field is left out of the note;
+  - a setup field without the shape of device metadata is left out of the note, which is still
+    written;
+  - with the switch off, nothing is written.
+
+## Coordination
+
+The Postgres migration number and the new `cron.Job` lock key may collide with the async erasure
+work, which may add both. Whoever merges second renumbers.
+
+## Left to the builder
+
+- Exact proto field names within these lines (checked against AIP-140), and the setup digest,
+  built as the lowercase hex SHA-256 of the seven setup fields, each written as its length in
+  decimal, a colon and its bytes, so a NUL a client sends can't make two setups share a digest.
+- How the setup-baseline scan performs on a large project, measured on synthetic data with the
+  test harness: see Cost.
+- The marker and popover design in the app, within its design system.

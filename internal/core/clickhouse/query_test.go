@@ -599,6 +599,31 @@ func TestSettingsHelpers(t *testing.T) {
 		}
 	})
 
+	t.Run("WithMaxMemoryUsage caps the query's memory", func(t *testing.T) {
+		sql, _ := build(t,
+			chq.NewQuery().
+				Select("1").
+				From("events").
+				WithStandardGrouping().
+				WithMaxMemoryUsage(1<<30).
+				WithMaxMemoryUsage(4<<30),
+		)
+		want := "SELECT 1\nFROM events\nSETTINGS force_grouping_standard_compatibility = 1, max_memory_usage = 4294967296"
+		if sql != want {
+			t.Errorf("sql:\ngot  %q\nwant %q", sql, want)
+		}
+	})
+
+	t.Run("WithMaxMemoryUsage panics on zero", func(t *testing.T) {
+		defer func() {
+			msg, ok := recover().(string)
+			if !ok || !containsStr(msg, "Query.WithMaxMemoryUsage") {
+				t.Fatalf("recovered %q, want a panic naming Query.WithMaxMemoryUsage", msg)
+			}
+		}()
+		chq.NewQuery().WithMaxMemoryUsage(0)
+	})
+
 	t.Run("repeated WithQueryCache calls dedup by key: last TTL wins", func(t *testing.T) {
 		sql, _ := build(t,
 			chq.NewQuery().
