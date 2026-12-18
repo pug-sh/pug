@@ -883,6 +883,39 @@ func TestUpdateWithStaleEtag(t *testing.T) {
 	}
 }
 
+// A writer that doesn't know about version, such as a server from before it
+// existed during a rolling upgrade, still moves the etag, so a write at the
+// etag read before it is refused.
+func TestEveryWriteMovesTheEtag(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	t0 := time.Date(2026, 5, 12, 9, 0, 0, 0, time.UTC)
+	read := f.filed(t, t0)
+	if _, err := f.pg.Exec(ctx, `update annotations set text = 'Changed by an older server' where id = $1`, read.GetId()); err != nil {
+		t.Fatalf("update without version: %v", err)
+	}
+	if _, err := f.svc.Update(ctx, f.project, read.GetId(), read.GetEtag(), PersonNote{Text: "B"}, Fields{Text: true}); !errors.Is(err, ErrChanged) {
+		t.Errorf("Update at the etag read before the older server's write = %v, want ErrChanged", err)
+	}
+	after := f.listOne(t, t0)
+	if after.GetText() != "Changed by an older server" {
+		t.Errorf("text = %q, want the older server's", after.GetText())
+	}
+	// One write still moves the etag by exactly one step: the trigger counts it,
+	// not the query too.
+	edited, err := f.svc.Update(ctx, f.project, read.GetId(), after.GetEtag(), PersonNote{Text: "C"}, Fields{Text: true})
+	if err != nil {
+		t.Fatalf("Update at the current etag: %v", err)
+	}
+	var version int64
+	if err := f.pg.QueryRow(ctx, `select version from annotations where id = $1`, read.GetId()).Scan(&version); err != nil {
+		t.Fatalf("read version: %v", err)
+	}
+	if version != 2 {
+		t.Errorf("version after two writes = %d, want 2 (etag %q)", version, edited.GetEtag())
+	}
+}
+
 // An Update that names no field writes nothing, and still holds to its etag.
 func TestUpdateWithNoFieldsChecksTheEtag(t *testing.T) {
 	f := newFixture(t)

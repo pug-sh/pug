@@ -135,8 +135,10 @@ Migration 039 adds `chart_query`. It is read as `burst` is, dropping
 the fields and enum values the server doesn't know, so a server rolled back past a newer one
 still lists the notes written on the newer one's charts.
 
-Migration 039 also adds `version`, which every query that updates a note raises by one: a
-person's `Update`, the burst pass's extension and a dismissal. A note's etag is its version. A
+Migration 039 also adds `version`, which the trigger `annotations_bump_version` raises by one on
+every update, whatever the query sets: a person's `Update`, the burst pass's extension, a
+dismissal, and a write from a server that predates the column, during a rolling upgrade. A
+note's etag is its version. A
 counter, not `update_time`: `moddatetime` stamps the transaction's start time, so two writes in
 one transaction would leave one `update_time`, and an etag read from it wouldn't change on
 every write.
