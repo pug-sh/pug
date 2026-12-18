@@ -71,23 +71,39 @@ type windowRead struct {
 	spans  []timeSpan    // what is read from events
 }
 
-// readWindow returns how e reads w of the chart req asks for. It goes through the router
-// ExecuteQuery goes through, so a window's count is the number the chart shows for it. raw reads
-// w from events even where a rollup serves the chart.
-func (e *Executor) readWindow(req *insightsv1.QueryRequest, w TimeWindow, raw bool, now time.Time) windowRead {
-	r := proto.CloneOf(req)
-	r.SetTimeRange(commonv1.TimeRange_builder{From: timestamppb.New(w.From), To: timestamppb.New(w.To)}.Build())
-	r = e.rollup.queryWindow(r)
-	if src, ok := eventRollupFor(r, now, e.rollup); ok && !raw {
-		return windowRead{table: src.table, window: src.window(r), spans: src.edges}
+// readWindows returns how e reads each of windows of the chart req asks for. Each goes through
+// the router ExecuteQuery goes through, so a window's count is the number the chart shows for it,
+// but where windows meet: the router reads an end a millisecond before the 30-minute grid as one
+// on it, and such an end stops where another window starts, so an event at that instant counts
+// in one window alone. raw reads every window from events even where a rollup serves the chart.
+func (e *Executor) readWindows(req *insightsv1.QueryRequest, windows []TimeWindow, raw bool, now time.Time) []windowRead {
+	reads := make([]windowRead, len(windows))
+	for i, w := range windows {
+		r := proto.CloneOf(req)
+		r.SetTimeRange(commonv1.TimeRange_builder{From: timestamppb.New(w.From), To: timestamppb.New(w.To)}.Build())
+		r = e.rollup.queryWindow(r)
+		if to := r.GetTimeRange().GetTo().AsTime(); to.After(w.To) {
+			for _, o := range windows {
+				if !o.From.Before(w.To) && o.From.Before(to) {
+					to = o.From
+				}
+			}
+			r.GetTimeRange().SetTo(timestamppb.New(to))
+		}
+		if src, ok := eventRollupFor(r, now, e.rollup); ok && !raw {
+			reads[i] = windowRead{table: src.table, window: src.window(r), spans: src.edges}
+			continue
+		}
+		tr := r.GetTimeRange()
+		reads[i] = windowRead{spans: []timeSpan{{tr.GetFrom().AsTime(), tr.GetTo().AsTime()}}}
 	}
-	tr := r.GetTimeRange()
-	return windowRead{spans: []timeSpan{{tr.GetFrom().AsTime(), tr.GetTo().AsTime()}}}
+	return reads
 }
 
 // CountWindows counts the one event of req's chart in each of windows, in order: the numbers the
-// chart shows for them, or for one series of its breakdown. req's own time range and breakdowns
-// are ignored. It fails with ErrTooManyRows past MaxRawRows.
+// chart shows for them, or for one series of its breakdown, but that an event where two windows
+// meet counts in one alone. req's own time range and breakdowns are ignored. It fails with
+// ErrTooManyRows past MaxRawRows.
 func (e *Executor) CountWindows(ctx context.Context, projectID string, req *insightsv1.QueryRequest, series *SeriesValue, windows []TimeWindow, now time.Time) ([]int64, error) {
 	if len(windows) == 0 {
 		return nil, nil
@@ -124,8 +140,7 @@ func (e *Executor) windowCountsQuery(projectID string, req *insightsv1.QueryRequ
 	}
 	var branches []*chq.Query
 	raw := false
-	for i, w := range windows {
-		read := e.readWindow(req, w, false, now)
+	for i, read := range e.readWindows(req, windows, false, now) {
 		if read.table != "" {
 			branches = append(branches, chq.NewQuery().
 				Select(windowIndex(i), "sum(cnt) AS c").
@@ -226,9 +241,8 @@ func (e *Executor) dimensionCountsQuery(projectID string, req *insightsv1.QueryR
 	var table string
 	var inTable, inEvents, selectedInTable, selectedInEvents []chq.Condition
 	raw := false
-	for i, w := range slices.Concat([]TimeWindow{selected}, baseline) {
-		// A rollup's row holds one dimension, so none says how iOS's events split by country.
-		read := e.readWindow(req, w, series != nil, now)
+	// A rollup's row holds one dimension, so none says how iOS's events split by country.
+	for i, read := range e.readWindows(req, slices.Concat([]TimeWindow{selected}, baseline), series != nil, now) {
 		if read.table != "" {
 			table = read.table
 			inTable = append(inTable, read.window)

@@ -531,6 +531,44 @@ func TestIntegration_WindowsMeetInsideABucket(t *testing.T) {
 	}
 }
 
+// A week from a millisecond before 10:30 meets the week before it there. The chart reads an end a
+// millisecond before the 30-minute grid as one on it, which would take the earlier week into the
+// later one's first millisecond; it stops where the later week starts instead, so an event in
+// that millisecond counts in the later week alone.
+func TestIntegration_WindowsMeetAMillisecondBeforeTheGrid(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	ctx := t.Context()
+	ch := testutil.SetupClickHouse(t)
+	page := func(at time.Time, os string) testutil.Event {
+		return windowEvent("proj", "page_view", at, map[string]string{"$os": os})
+	}
+	meet := utc(12, 8, 10, 30).Add(-time.Millisecond)
+	testutil.InsertEvents(ctx, t, ch.Conn,
+		page(utc(12, 1, 10, 30), "earlier"), page(utc(12, 8, 10, 0), "earlier"), page(meet, "later"),
+	)
+	later := insights.TimeWindow{From: meet, To: meet.AddDate(0, 0, 7)}
+	earlier := insights.TimeWindow{From: meet.AddDate(0, 0, -7), To: meet}
+	executor := insights.NewExecutor(ch.Conn, insights.WithRollup30m(true))
+	counts, err := executor.CountWindows(ctx, "proj", countsReq("", false, ""), nil, []insights.TimeWindow{later, earlier}, utc(12, 20, 0, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(counts, []int64{1, 2}) {
+		t.Errorf("counted %v, want 1 in the later week and 2 in the earlier", counts)
+	}
+	_, dims, err := executor.CountDimensions(ctx, "proj", countsReq("", false, ""), nil, later, []insights.TimeWindow{earlier}, 5, 4, 1, utc(12, 20, 0, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range dims {
+		if want := []insights.ValueCount{{Value: "earlier", Baseline: 2}, {Value: "later", Count: 1}}; d.Property == "$os" && !slices.Equal(d.Moved, want) {
+			t.Errorf("$os moved %+v, want %+v", d.Moved, want)
+		}
+	}
+}
+
 // Windows read from events are held to one number of rows together, and past it there is an
 // error, never a count of what was read by then, even where the profile would allow that.
 func TestIntegration_RawWindowsOverTheLimit(t *testing.T) {
