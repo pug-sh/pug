@@ -106,8 +106,8 @@ func shown(value string) string {
 // events is a change in whole events.
 func events(change float64) int64 { return int64(math.Round(math.Abs(change))) }
 
-// beforeText says how long d is: in minutes under an hour, in hours under two days, and in days
-// past that, each rounded down.
+// beforeText says how long d is: "less than a minute" under one, then in minutes under an hour,
+// in hours under two days, and in days past that, each rounded down.
 func beforeText(d time.Duration) string {
 	unit := func(n int64, one string) string {
 		if n == 1 {
@@ -116,8 +116,10 @@ func beforeText(d time.Duration) string {
 		return fmt.Sprintf("%d %ss", n, one)
 	}
 	switch {
+	case d < time.Minute:
+		return "less than a minute"
 	case d < time.Hour:
-		return unit(max(int64(d/time.Minute), 1), "minute")
+		return unit(int64(d/time.Minute), "minute")
 	case d < 48*time.Hour:
 		return unit(int64(d/time.Hour), "hour")
 	default:

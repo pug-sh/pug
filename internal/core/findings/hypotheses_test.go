@@ -183,7 +183,9 @@ func TestHypotheses(t *testing.T) {
 
 func TestBeforeText(t *testing.T) {
 	for d, want := range map[time.Duration]string{
-		30 * time.Second:              "1 minute",
+		time.Nanosecond:               "less than a minute",
+		30 * time.Second:              "less than a minute",
+		time.Minute - 1:               "less than a minute",
 		time.Minute:                   "1 minute",
 		40 * time.Minute:              "40 minutes",
 		time.Hour:                     "1 hour",
