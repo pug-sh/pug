@@ -106,3 +106,112 @@ func TestNoteFieldValidation(t *testing.T) {
 		}
 	}
 }
+
+func TestRangeValidation(t *testing.T) {
+	start := time.Date(2026, 5, 12, 9, 30, 0, 0, time.UTC)
+	after := func(d time.Duration) *timestamppb.Timestamp { return timestamppb.New(start.Add(d)) }
+	day := 24 * time.Hour
+	for _, c := range []struct {
+		name    string
+		end     *timestamppb.Timestamp
+		ongoing *bool
+		valid   bool
+	}{
+		{"a range of 60 s", after(time.Minute), nil, true},
+		{"a range of 59 s", after(59 * time.Second), nil, false},
+		{"an end before the start", after(-time.Hour), nil, false},
+		{"a range of 400 days", after(400 * day), nil, true},
+		{"an ongoing note", nil, proto.Bool(true), true},
+		{"an ongoing note with an end", after(day), proto.Bool(true), false},
+		{"a range, ongoing false", after(day), proto.Bool(false), true},
+		// Go reads year 1 as its zero time, which the service stores as no end.
+		{"an end in year 1", timestamppb.New(time.Date(1, 1, 1, 0, 0, 0, 0, time.UTC)), nil, false},
+	} {
+		for _, msg := range []proto.Message{
+			annotationsv1.CreateRequest_builder{
+				Text: proto.String("Campaign week"), StartTime: timestamppb.New(start), EndTime: c.end, Ongoing: c.ongoing,
+			}.Build(),
+			annotationsv1.UpdateRequest_builder{
+				Id: proto.String("0123456789abcdefghij"), Text: proto.String("Campaign week"), StartTime: timestamppb.New(start),
+				EndTime: c.end, Ongoing: c.ongoing,
+			}.Build(),
+		} {
+			if err := protovalidate.Validate(msg); (err == nil) != c.valid {
+				t.Errorf("%T with %s: Validate = %v, want valid %v", msg, c.name, err, c.valid)
+			}
+		}
+	}
+
+	// Past 400 days, Create refuses a range, while Update leaves it to the
+	// database, which sees the stored note: ending an ongoing note may run
+	// longer, and so may an update that leaves both ends as stored.
+	long := after(400*day + time.Second)
+	if err := protovalidate.Validate(annotationsv1.CreateRequest_builder{
+		Text: proto.String("Campaign week"), StartTime: timestamppb.New(start), EndTime: long,
+	}.Build()); err == nil {
+		t.Error("CreateRequest with a range of 400 days and 1 s: Validate = nil, want it refused")
+	}
+	for _, paths := range [][]string{nil, {"*"}, {"start_time", "end_time"}} {
+		var mask *fieldmaskpb.FieldMask
+		if paths != nil {
+			mask = &fieldmaskpb.FieldMask{Paths: paths}
+		}
+		if err := protovalidate.Validate(annotationsv1.UpdateRequest_builder{
+			Id: proto.String("0123456789abcdefghij"), Text: proto.String("Campaign week"), StartTime: timestamppb.New(start),
+			EndTime: long, UpdateMask: mask,
+		}.Build()); err != nil {
+			t.Errorf("UpdateRequest with a range of 400 days and 1 s, mask %v: Validate = %v, want it passed on", paths, err)
+		}
+	}
+
+	// A mask may leave start_time out. The stored start then decides whether the
+	// range is valid, in the database's check, so validation can't refuse it. A
+	// field the mask leaves out isn't written, whatever the request holds there
+	// (AIP-134), so the rules judge only the fields the update writes.
+	mask := func(paths ...string) *fieldmaskpb.FieldMask { return &fieldmaskpb.FieldMask{Paths: paths} }
+	for _, c := range []struct {
+		name  string
+		msg   *annotationsv1.UpdateRequest
+		valid bool
+	}{
+		{"a mask of end_time, with no start_time", annotationsv1.UpdateRequest_builder{
+			Id: proto.String("0123456789abcdefghij"), EndTime: after(day), UpdateMask: mask("end_time"),
+		}.Build(), true},
+		{"a mask of end_time and ongoing, ending an ongoing note", annotationsv1.UpdateRequest_builder{
+			Id: proto.String("0123456789abcdefghij"), EndTime: after(day), Ongoing: proto.Bool(false),
+			UpdateMask: mask("end_time", "ongoing"),
+		}.Build(), true},
+		{"a mask of ongoing, with an end it leaves out", annotationsv1.UpdateRequest_builder{
+			Id: proto.String("0123456789abcdefghij"), EndTime: after(day), Ongoing: proto.Bool(true),
+			UpdateMask: mask("ongoing"),
+		}.Build(), true},
+		{"a mask of end_time, with a start it leaves out", annotationsv1.UpdateRequest_builder{
+			Id: proto.String("0123456789abcdefghij"), StartTime: after(2 * day), EndTime: after(day),
+			UpdateMask: mask("end_time"),
+		}.Build(), true},
+		{"a mask of start_time, with an end it leaves out", annotationsv1.UpdateRequest_builder{
+			Id: proto.String("0123456789abcdefghij"), StartTime: after(2 * day), EndTime: after(day),
+			UpdateMask: mask("start_time"),
+		}.Build(), true},
+		{"a mask of start_time and end_time, the end first", annotationsv1.UpdateRequest_builder{
+			Id: proto.String("0123456789abcdefghij"), StartTime: after(2 * day), EndTime: after(day),
+			UpdateMask: mask("start_time", "end_time"),
+		}.Build(), false},
+		{"a mask of *, the end first", annotationsv1.UpdateRequest_builder{
+			Id: proto.String("0123456789abcdefghij"), Text: proto.String("Campaign week"), StartTime: after(2 * day),
+			EndTime: after(day), UpdateMask: mask("*"),
+		}.Build(), false},
+		{"a mask of ongoing and end_time, with both", annotationsv1.UpdateRequest_builder{
+			Id: proto.String("0123456789abcdefghij"), EndTime: after(day), Ongoing: proto.Bool(true),
+			UpdateMask: mask("ongoing", "end_time"),
+		}.Build(), false},
+		{"a mask of *, ongoing with an end", annotationsv1.UpdateRequest_builder{
+			Id: proto.String("0123456789abcdefghij"), Text: proto.String("Campaign week"), StartTime: timestamppb.New(start),
+			EndTime: after(day), Ongoing: proto.Bool(true), UpdateMask: mask("*"),
+		}.Build(), false},
+	} {
+		if err := protovalidate.Validate(c.msg); (err == nil) != c.valid {
+			t.Errorf("%s: Validate = %v, want valid %v", c.name, err, c.valid)
+		}
+	}
+}

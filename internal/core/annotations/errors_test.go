@@ -2,6 +2,7 @@ package annotations
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -73,5 +74,24 @@ func TestUnsupportedEmojiIsNotRecorded(t *testing.T) {
 	})
 	if got != 0 {
 		t.Errorf("Create with an emoji Twemoji doesn't draw recorded %d errors, want 0", got)
+	}
+}
+
+// A range the database refuses is the caller's mistake, not a failure, so
+// nothing records it.
+func TestInvalidRangeIsNotRecorded(t *testing.T) {
+	f := newFixture(t)
+	t0 := time.Date(2026, 5, 12, 9, 0, 0, 0, time.UTC)
+	id := f.ranged(t, t0)
+	got := exceptions(t, func(ctx context.Context) error {
+		// The stored range ends 7 days after t0, so this start is 401 days before it.
+		_, err := f.svc.Update(ctx, f.project, id, PersonNote{Start: t0.Add(-394 * 24 * time.Hour)}, Fields{Start: true})
+		if !errors.Is(err, ErrInvalidRange) {
+			t.Errorf("Update = %v, want ErrInvalidRange", err)
+		}
+		return err
+	})
+	if got != 0 {
+		t.Errorf("Update to an invalid range recorded %d errors, want 0", got)
 	}
 }

@@ -7,4 +7,5 @@ var (
 	ReasonAnnotationNotFound         = reasonFromCatalog(commonerrorsv1.ErrorReason_ERROR_REASON_ANNOTATION_NOT_FOUND)
 	ReasonAnnotationNotEditable      = reasonFromCatalog(commonerrorsv1.ErrorReason_ERROR_REASON_ANNOTATION_NOT_EDITABLE)
 	ReasonAnnotationEmojiUnsupported = reasonFromCatalog(commonerrorsv1.ErrorReason_ERROR_REASON_ANNOTATION_EMOJI_UNSUPPORTED)
+	ReasonAnnotationRangeInvalid     = reasonFromCatalog(commonerrorsv1.ErrorReason_ERROR_REASON_ANNOTATION_RANGE_INVALID)
 )

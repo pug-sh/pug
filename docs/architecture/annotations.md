@@ -104,7 +104,7 @@ A Postgres migration (036) creates `annotations`:
 | `id` | `char(20)` primary key | an xid, like the other tables |
 | `project_id` | `char(20)` not null, references `projects(id)` on delete cascade | |
 | `start_time` | `timestamptz` not null | the point a person picked, or a burst's first event |
-| `end_time` | `timestamptz` | a burst's last event; null for a person's note |
+| `end_time` | `timestamptz` | a burst's last event, or the end of a person's range; null on a point and on an ongoing note |
 | `text` | `text` not null | 1 to 500 characters |
 | `origin` | `varchar(30)` not null | the proto enum name: `ORIGIN_PERSON` or `ORIGIN_BURST` |
 | `author_id` | `char(20)`, references `customers(id)` on delete set null | who wrote a person's note |
@@ -116,23 +116,42 @@ A Postgres migration (036) creates `annotations`:
 | `emoji` | `text` not null default `''` | one emoji the dashboard draws as Twemoji; `''` for the category's default |
 | `category` | `varchar(40)` not null default `'CATEGORY_UNSPECIFIED'` | the proto enum name of `common.annotations.v1.Category`; every burst note is `CATEGORY_TRAFFIC` |
 | `uri` | `text` not null default `''` | a link the note is about; `''` for none |
+| `ongoing` | `boolean` not null default false | a person's range that hasn't ended: it has no `end_time` yet |
+| `span` | `tstzrange`, generated and stored | what `List` overlaps its window with |
 
 Migration 037 adds the last three, and files burst notes written
 before it in Traffic, with U+1F916 (a robot face), as the burst pass now writes them.
+
+Migration 038 adds `ongoing` and `span`, and lets a person's note be a
+range. A note's `span` is:
+- `[start, start]` on a point, since `[start, start)` is empty and overlaps nothing;
+- `[start, end)` on a person's range, end exclusive;
+- `[start, end]` on a burst note, both ends being visitors' arrivals;
+- `[start,)` on an ongoing note, with no upper bound, so every window after its start finds it.
 
 Check constraints:
 - `origin` is one of the two names.
 - A burst note has `burst`, `setup_key`, `new_since_time` and an `end_time`, and a person's note
   has no `burst`, `setup_key` or `new_since_time`.
-- An `end_time` is no earlier than its `start_time` and at most 24 hours after it, and a
-  `new_since_time` no later than its `start_time`. The pass never writes a longer span, and the
-  bound lets `List` start its index scan 24 hours before the window.
+- `annotations_span_length`: a burst note's `end_time` is 0 to 24 hours after its `start_time`,
+  which the pass's recount depends on, and a person's is at least 1 minute after it.
+- A person's range someone types, both ends at once or either end moved, runs at most 400 days,
+  so a typo can't paint a whole chart. Ending an ongoing note is exempt, however long it ran, and
+  so is a write that leaves both ends as they were, such as an edit of the text. A check can't
+  see the stored row, so the trigger `annotations_cap_typed_range` holds this rule, and its
+  violation names `annotations_span_length`, which the service maps as it does the check's. The
+  400 days are written as 9600 hours: `timestamptz` plus `'400 days'` counts calendar days in
+  the session's time zone, and across a DST change would miss the API's bound by an hour.
+- `annotations_ongoing_has_no_end`: an ongoing note has no `end_time`.
+- A `new_since_time` is no later than its `start_time`.
 - Only a burst note has a `delete_time`, and only a person's note has an `author_id`.
 - An `emoji` is at most 64 bytes, a `category` is one of `Category`'s names, and a `uri` is
   empty or an https link of at most 2048 characters.
 
 Indexes:
-- `(project_id, start_time, id)`, to list a window and page through it.
+- `annotations_project_span_idx`: GiST on `(project_id, span)`, to find the notes overlapping a
+  window. It needs `btree_gist`, for `project_id`.
+- `(project_id, start_time, id)`, to page through them in order.
 - `(project_id, setup_key, end_time)` where `origin = 'ORIGIN_BURST'`, for the pass's lookups.
 
 Queries go in `schema/postgres/queries/read/` and `write/`, by the sqlc conventions.
@@ -145,16 +164,24 @@ A new package `dashboard.annotations.v1`: sign-in only, project from `x-project-
 - **`List`** returns the notes that overlap `[start_time, end_time)`, ordered by `start_time`,
   without dismissed ones. It pages with `page_size` (default 100, max 500), `page_token` and
   `next_page_token` (AIP-158).
-- **`Create`** takes `text` and `start_time`, and may take an `emoji`, a `category` and a `uri`.
-  Its origin is always person, and its author is the caller.
+- **`Create`** takes `text` and `start_time`, and may take an `end_time` for a range, `ongoing`
+  for a range that hasn't ended, an `emoji`, a `category` and a `uri`. Its origin is always
+  person, and its author is the caller.
 - **`Update`** changes a person's note as AIP-134 describes:
   - With no `update_mask`, it replaces the fields the request sets and keeps the rest, so a
     client built before a field existed never clears it. `text` and `start_time` are then
     required.
   - With a mask, it replaces exactly the fields the mask names: `text`, `start_time`, `emoji`,
-    `category` and `uri`, or `*` for all of them. A named field the request leaves unset is
-    cleared, so `text` and `start_time` are required when named. An empty mask changes nothing
-    and returns the note.
+    `category`, `uri`, `end_time` and `ongoing`, or `*` for all of them. A named field the
+    request leaves unset is cleared, so `text` and `start_time` are required when named, and a
+    mask naming `end_time` alone, with it unset, makes a range a point. An empty mask changes
+    nothing and returns the note.
+  - The dashboard ends an ongoing note by sending `end_time` and `ongoing = false` together.
+  - A request can be valid alone and still clash with what's stored: `ongoing` on a note that
+    keeps its end, or a range someone types past 400 days, which only the stored note can tell
+    from one that ends an ongoing note or keeps both ends. The database's checks and its trigger
+    refuse it, and the service maps their violation to `ErrInvalidRange`, which answers
+    `InvalidArgument` with `ANNOTATION_RANGE_INVALID`. Nothing changes.
   - A burst note can't be edited (`FailedPrecondition`). New reasons go in
     `common/errors/v1/errors.proto`, for example `ERROR_REASON_ANNOTATION_NOT_FOUND`, and one
     for editing a burst note.
@@ -165,7 +192,9 @@ A new package `dashboard.annotations.v1`: sign-in only, project from `x-project-
   leading comment says all of this.
 
 `Annotation` carries:
-- `id`, `start_time`, and `end_time` (unset on a point);
+- `id`, `start_time`, and `end_time`: exclusive on a person's range, inclusive on a burst note,
+  where it is the last new visitor's arrival, and unset on a point and on an ongoing note;
+- `ongoing`, set on a person's range that hasn't ended, which the dashboard draws to now;
 - `text`;
 - `origin` (enum `Origin`: `ORIGIN_UNSPECIFIED`, `ORIGIN_PERSON`, `ORIGIN_BURST`);
 - the author's display name (output only). An author who never set one, as a magic-link sign-up
@@ -195,12 +224,21 @@ release updates pug's copy first, so pug never refuses an emoji the dashboard of
 Validation stays in protovalidate:
 - the text's length;
 - `start_time` required;
-- `end_time` after `start_time` when both are set;
+- a `List` window whose `end_time` is after its `start_time`;
+- an `end_time` 1 minute to 400 days after `start_time`, and no `end_time` on an ongoing note,
+  as message rules on both requests. On `Update` both rules judge only the fields the update
+  writes: all it sets with no mask, or those the mask names. A field the mask leaves out isn't
+  written, whatever the request holds there, and the stored value then decides, in the
+  database's checks. `Update`'s rule holds only the 1 minute: whether a range may run past 400
+  days depends on the stored note, so the trigger decides it;
 - `origin`, `burst` and the author output only;
 - an `emoji` of at most 64 bytes, a defined `category`, and a `uri` that is an https link of at
   most 2048 characters;
 - an `update_mask` naming only the fields above, or `*`, with message rules requiring `text` and
   `start_time` unless the mask leaves them out.
+
+The database's own checks repeat the range rules (Data, above), since an `Update` that replaces
+one field is judged with the ones it keeps.
 
 ### Authorization
 
@@ -414,6 +452,11 @@ It records errors where they're detected (`telemetry.RecordError`), by the conve
   build line in the `Makefile`, beside `cron-purge`.
 - The deployment config, outside this repository: a CronJob every 5 minutes, with the switch, and
   the scan's cap when a project needs more than 4 GiB.
+- `btree_gist`: migration 038 creates it. It is a trusted extension, so a migration role with
+  CREATE on the database can create it, which is less than migration 001's `moddatetime` needs. A
+  self-hoster who creates extensions beforehand, as an operator's init SQL or a managed Postgres's
+  allow-list does, adds `btree_gist` beside `moddatetime`. The self-hosting docs at pug-sh/docs
+  say the same.
 - This document, kept current as it's built.
 
 ### Testing

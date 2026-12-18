@@ -1,21 +1,18 @@
 -- name: ListAnnotations :many
--- A note spans at most 24 hours (the table's check), so one that reaches the
--- window starts at most 24 hours before it, which bounds the scan from below.
-select a.id, a.start_time, a.end_time, a.text, a.origin, a.burst, a.emoji, a.category, a.uri, a.create_time, a.update_time,
+-- annotations_project_span_idx finds the notes whose span overlaps the window.
+select a.id, a.start_time, a.end_time, a.ongoing, a.text, a.origin, a.burst, a.emoji, a.category, a.uri, a.create_time, a.update_time,
   coalesce(nullif(c.display_name, ''), split_part(c.email, '@', 1), '')::text as author_display_name
 from annotations a
 left join customers c on c.id = a.author_id
 where a.project_id = @project_id
   and a.delete_time is null
-  and a.start_time < @end_time
-  and a.start_time >= (@start_time::timestamptz) - interval '24 hours'
-  and coalesce(a.end_time, a.start_time) >= @start_time
+  and a.span && tstzrange(@start_time::timestamptz, @end_time::timestamptz, '[)')
   and (a.start_time, a.id) > (@after_start_time::timestamptz, @after_id::char(20))
 order by a.start_time, a.id
 limit @row_limit;
 
 -- name: GetAnnotation :one
-select a.id, a.start_time, a.end_time, a.text, a.origin, a.burst, a.emoji, a.category, a.uri, a.create_time, a.update_time,
+select a.id, a.start_time, a.end_time, a.ongoing, a.text, a.origin, a.burst, a.emoji, a.category, a.uri, a.create_time, a.update_time,
   coalesce(nullif(c.display_name, ''), split_part(c.email, '@', 1), '')::text as author_display_name
 from annotations a
 left join customers c on c.id = a.author_id

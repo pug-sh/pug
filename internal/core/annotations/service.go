@@ -11,7 +11,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgerrcode"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rs/xid"
 	"google.golang.org/protobuf/encoding/protojson"
@@ -35,12 +38,18 @@ var (
 	ErrNotEditable      = errors.New("a burst note can be dismissed but not edited")
 	ErrUnknownProject   = errors.New("annotation project has no row")
 	ErrUnsupportedEmoji = errors.New("emoji is not one Twemoji draws")
+	// ErrInvalidRange is a note whose end isn't 1 minute to 400 days after its
+	// start, or an ongoing note with an end. A write meets it when the fields it
+	// replaces clash with the ones it keeps.
+	ErrInvalidRange = errors.New("annotation range is invalid")
 )
 
 // PersonNote is what a person sets on a note.
 type PersonNote struct {
 	Text     string
 	Start    time.Time
+	End      time.Time // zero on a point and on an ongoing note
+	Ongoing  bool
 	Emoji    string // "" for the category's default
 	Category commonannotationsv1.Category
 	URI      string // "" or https
@@ -49,7 +58,37 @@ type PersonNote struct {
 // Fields names the fields an Update replaces. A field left out keeps its
 // stored value.
 type Fields struct {
-	Text, Start, Emoji, Category, URI bool
+	Text, Start, End, Ongoing, Emoji, Category, URI bool
+}
+
+// reversedRange is the message tstzrange refuses a lower bound above its
+// upper one with. Its data exception names no column, so the message is what
+// tells it from any other.
+const reversedRange = "range lower bound must be less than or equal to range upper bound"
+
+// rangeViolation reports whether err is one of the checks on a note's range
+// refusing a write. An end before the start fails before any check does: the
+// generated span column's tstzrange refuses it with a data exception.
+func rangeViolation(err error) bool {
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) {
+		return false
+	}
+	switch pgErr.Code {
+	case pgerrcode.DataException:
+		return pgErr.Message == reversedRange
+	case pgerrcode.CheckViolation:
+		return pgErr.ConstraintName == "annotations_span_length" || pgErr.ConstraintName == "annotations_ongoing_has_no_end"
+	}
+	return false
+}
+
+// endTime is a note's end as stored: NULL on a point and on an ongoing note.
+func endTime(n PersonNote) pgtype.Timestamptz {
+	if n.End.IsZero() {
+		return pgtype.Timestamptz{}
+	}
+	return postgres.NewTimestamptz(n.End)
 }
 
 type Service struct {
@@ -134,12 +173,17 @@ func (s *Service) Create(ctx context.Context, projectID, authorID string, n Pers
 		ID:        id,
 		ProjectID: projectID,
 		StartTime: postgres.NewTimestamptz(n.Start),
+		EndTime:   endTime(n),
+		Ongoing:   n.Ongoing,
 		Text:      n.Text,
 		AuthorID:  authorID,
 		Emoji:     n.Emoji,
 		Category:  n.Category.String(),
 		Uri:       n.URI,
 	}); err != nil {
+		if rangeViolation(err) {
+			return nil, ErrInvalidRange
+		}
 		return nil, fmt.Errorf("create annotation: %w", err)
 	}
 	return s.get(ctx, projectID, id)
@@ -149,8 +193,9 @@ func (s *Service) Create(ctx context.Context, projectID, authorID string, n Pers
 // and keeps the rest; the last write wins. With no field named it writes
 // nothing and returns the note, as AIP-134 has an empty update mask do. It
 // returns ErrUnsupportedEmoji for an emoji Twemoji doesn't draw,
-// ErrNotEditable for a burst note, and ErrNotFound when the project has no
-// such note, or the burst note is deleted.
+// ErrInvalidRange when the fields it replaces and the ones it keeps make an
+// invalid range, ErrNotEditable for a burst note, and ErrNotFound when the
+// project has no such note, or the burst note is deleted.
 func (s *Service) Update(ctx context.Context, projectID, id string, n PersonNote, replace Fields) (_ *annotationsv1.Annotation, err error) {
 	defer func() { recordFailure(ctx, "update", err) }()
 	if replace.Emoji && n.Emoji != "" && !drawable(n.Emoji) {
@@ -163,6 +208,10 @@ func (s *Service) Update(ctx context.Context, projectID, id string, n PersonNote
 			Text:         n.Text,
 			SetStartTime: replace.Start,
 			StartTime:    postgres.NewTimestamptz(n.Start),
+			SetEndTime:   replace.End,
+			EndTime:      endTime(n),
+			SetOngoing:   replace.Ongoing,
+			Ongoing:      n.Ongoing,
 			SetEmoji:     replace.Emoji,
 			Emoji:        n.Emoji,
 			SetCategory:  replace.Category,
@@ -172,6 +221,9 @@ func (s *Service) Update(ctx context.Context, projectID, id string, n PersonNote
 			ProjectID:    projectID,
 			ID:           id,
 		})
+		if rangeViolation(err) {
+			return nil, ErrInvalidRange
+		}
 		if err != nil {
 			return nil, fmt.Errorf("update annotation: %w", err)
 		}
@@ -213,10 +265,12 @@ func (s *Service) Delete(ctx context.Context, projectID, id string) (err error) 
 
 // recordFailure logs and records an error a person-facing method returns,
 // where it was met, so the handler only translates it. ErrNotFound,
-// ErrNotEditable and ErrUnsupportedEmoji are answers, not failures. The burst pass logs and records
+// ErrNotEditable, ErrUnsupportedEmoji and ErrInvalidRange are answers, not
+// failures. The burst pass logs and records
 // the errors of the methods it calls itself, with the step and project.
 func recordFailure(ctx context.Context, op string, err error) {
-	if err == nil || errors.Is(err, ErrNotFound) || errors.Is(err, ErrNotEditable) || errors.Is(err, ErrUnsupportedEmoji) {
+	if err == nil || errors.Is(err, ErrNotFound) || errors.Is(err, ErrNotEditable) || errors.Is(err, ErrUnsupportedEmoji) ||
+		errors.Is(err, ErrInvalidRange) {
 		return
 	}
 	slog.ErrorContext(ctx, "annotation "+op+" failed", slogx.Error(err))
@@ -263,6 +317,9 @@ func decode(r dbread.ListAnnotationsRow) (*annotationsv1.Annotation, error) {
 	}
 	if r.EndTime.Valid {
 		b.EndTime = timestamppb.New(r.EndTime.Time)
+	}
+	if r.Ongoing {
+		b.Ongoing = proto.Bool(true)
 	}
 	if r.Burst != nil {
 		d, err := decodeBurst(r.Burst)

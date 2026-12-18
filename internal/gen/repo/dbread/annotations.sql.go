@@ -12,7 +12,7 @@ import (
 )
 
 const getAnnotation = `-- name: GetAnnotation :one
-select a.id, a.start_time, a.end_time, a.text, a.origin, a.burst, a.emoji, a.category, a.uri, a.create_time, a.update_time,
+select a.id, a.start_time, a.end_time, a.ongoing, a.text, a.origin, a.burst, a.emoji, a.category, a.uri, a.create_time, a.update_time,
   coalesce(nullif(c.display_name, ''), split_part(c.email, '@', 1), '')::text as author_display_name
 from annotations a
 left join customers c on c.id = a.author_id
@@ -28,6 +28,7 @@ type GetAnnotationRow struct {
 	ID                string
 	StartTime         pgtype.Timestamptz
 	EndTime           pgtype.Timestamptz
+	Ongoing           bool
 	Text              string
 	Origin            string
 	Burst             []byte
@@ -46,6 +47,7 @@ func (q *Queries) GetAnnotation(ctx context.Context, arg GetAnnotationParams) (G
 		&i.ID,
 		&i.StartTime,
 		&i.EndTime,
+		&i.Ongoing,
 		&i.Text,
 		&i.Origin,
 		&i.Burst,
@@ -105,15 +107,13 @@ func (q *Queries) GetLiveBurstAnnotation(ctx context.Context, arg GetLiveBurstAn
 }
 
 const listAnnotations = `-- name: ListAnnotations :many
-select a.id, a.start_time, a.end_time, a.text, a.origin, a.burst, a.emoji, a.category, a.uri, a.create_time, a.update_time,
+select a.id, a.start_time, a.end_time, a.ongoing, a.text, a.origin, a.burst, a.emoji, a.category, a.uri, a.create_time, a.update_time,
   coalesce(nullif(c.display_name, ''), split_part(c.email, '@', 1), '')::text as author_display_name
 from annotations a
 left join customers c on c.id = a.author_id
 where a.project_id = $1
   and a.delete_time is null
-  and a.start_time < $2
-  and a.start_time >= ($3::timestamptz) - interval '24 hours'
-  and coalesce(a.end_time, a.start_time) >= $3
+  and a.span && tstzrange($2::timestamptz, $3::timestamptz, '[)')
   and (a.start_time, a.id) > ($4::timestamptz, $5::char(20))
 order by a.start_time, a.id
 limit $6
@@ -121,8 +121,8 @@ limit $6
 
 type ListAnnotationsParams struct {
 	ProjectID      string
-	EndTime        pgtype.Timestamptz
 	StartTime      pgtype.Timestamptz
+	EndTime        pgtype.Timestamptz
 	AfterStartTime pgtype.Timestamptz
 	AfterID        string
 	RowLimit       int32
@@ -132,6 +132,7 @@ type ListAnnotationsRow struct {
 	ID                string
 	StartTime         pgtype.Timestamptz
 	EndTime           pgtype.Timestamptz
+	Ongoing           bool
 	Text              string
 	Origin            string
 	Burst             []byte
@@ -143,13 +144,12 @@ type ListAnnotationsRow struct {
 	AuthorDisplayName string
 }
 
-// A note spans at most 24 hours (the table's check), so one that reaches the
-// window starts at most 24 hours before it, which bounds the scan from below.
+// annotations_project_span_idx finds the notes whose span overlaps the window.
 func (q *Queries) ListAnnotations(ctx context.Context, arg ListAnnotationsParams) ([]ListAnnotationsRow, error) {
 	rows, err := q.db.Query(ctx, listAnnotations,
 		arg.ProjectID,
-		arg.EndTime,
 		arg.StartTime,
+		arg.EndTime,
 		arg.AfterStartTime,
 		arg.AfterID,
 		arg.RowLimit,
@@ -165,6 +165,7 @@ func (q *Queries) ListAnnotations(ctx context.Context, arg ListAnnotationsParams
 			&i.ID,
 			&i.StartTime,
 			&i.EndTime,
+			&i.Ongoing,
 			&i.Text,
 			&i.Origin,
 			&i.Burst,
