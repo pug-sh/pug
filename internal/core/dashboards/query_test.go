@@ -756,7 +756,11 @@ func pageViewQuery(t *testing.T, overrides DashboardQueryOverrides, filters ...*
 		Tiles:     []dbread.DashboardTile{{ID: "page-views", Kind: int16(TileKindInsight), InsightQuery: queryJSON}},
 	}
 	conn := &recordingConn{}
-	rendered, err := RenderDashboard(context.Background(), coreinsights.NewExecutor(conn), dashboard, overrides)
+	// Closed before the synctest bubble ends, which fails on the goroutines go-redis starts.
+	rdb := redis.NewClient(&redis.Options{})
+	defer rdb.Close()
+	insights := coreinsights.NewService(coreinsights.NewExecutor(conn), rdb)
+	rendered, err := RenderDashboard(context.Background(), insights, dashboard, overrides)
 	if err != nil {
 		t.Fatalf("RenderDashboard: %v", err)
 	}
