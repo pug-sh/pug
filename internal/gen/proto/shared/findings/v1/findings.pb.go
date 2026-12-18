@@ -1100,7 +1100,8 @@ type Observed_builder struct {
 	// Where the change is, by each property, the one that stands out most first. Each one's values,
 	// with other, add up to event_count, baseline and change.
 	// Each one's evidence is this finding's query broken down by property over time_range and each
-	// baseline window that counts: pass it to query_insights. A breakdown shows a property's largest
+	// baseline window that counts: pass it to query_insights, as trends for a segmentation chart,
+	// which takes no breakdown and counts the same events. A breakdown shows a property's largest
 	// values, and folds the rest into one, so to check one value, filter on its property and value
 	// instead (is not set, for an empty value). If series is set, add a filter on its property and
 	// value too, or the query counts every series. By the minute or the hour, a baseline window the
