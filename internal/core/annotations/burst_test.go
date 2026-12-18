@@ -57,7 +57,7 @@ func TestBurstNotes(t *testing.T) {
 		}
 	}
 
-	if err := f.svc.Delete(ctx, f.project, id); err != nil {
+	if err := f.svc.Delete(ctx, f.project, id, ""); err != nil {
 		t.Fatalf("Delete: %v", err)
 	}
 	live, err = f.svc.LiveBurstNote(ctx, f.project, "k1", t0.Add(time.Minute), t0.Add(-time.Hour))
@@ -154,6 +154,25 @@ func TestBurstNoteCategory(t *testing.T) {
 		t.Fatalf("ExtendBurstNote: %v", err)
 	}
 	check("extended")
+}
+
+func TestBurstExtensionChangesEtag(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	t0 := time.Date(2026, 5, 12, 9, 0, 0, 0, time.UTC)
+	id := f.burst(t, f.project, "k1", Span{Start: t0, End: t0.Add(2 * time.Minute)})
+	before := f.find(t, id, t0.Add(-time.Hour), t0.Add(time.Hour)).GetEtag()
+	d := annotationsv1.BurstDetails_builder{NewVisitorCount: proto.Int64(90)}.Build()
+	if err := f.svc.ExtendBurstNote(ctx, f.project, id, "k1", Span{Start: t0, End: t0.Add(5 * time.Minute)}, d); err != nil {
+		t.Fatalf("ExtendBurstNote: %v", err)
+	}
+	if err := f.svc.Delete(ctx, f.project, id, before); !errors.Is(err, ErrChanged) {
+		t.Errorf("Delete with the etag from before the extension = %v, want ErrChanged", err)
+	}
+	after := f.find(t, id, t0.Add(-time.Hour), t0.Add(time.Hour)).GetEtag()
+	if err := f.svc.Delete(ctx, f.project, id, after); err != nil {
+		t.Errorf("Delete with the etag after the extension = %v, want the note deleted", err)
+	}
 }
 
 // A pass that found no live note writes none when one appeared since: it gets

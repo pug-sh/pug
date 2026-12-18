@@ -52,10 +52,10 @@ func TestDatabaseErrorsAreRecordedOnce(t *testing.T) {
 			return err
 		},
 		"Update": func(ctx context.Context) error {
-			_, err := svc.Update(ctx, "p", "n", PersonNote{Text: "Launch", Start: at}, Fields{Text: true})
+			_, err := svc.Update(ctx, "p", "n", "", PersonNote{Text: "Launch", Start: at}, Fields{Text: true})
 			return err
 		},
-		"Delete": func(ctx context.Context) error { return svc.Delete(ctx, "p", "n") },
+		"Delete": func(ctx context.Context) error { return svc.Delete(ctx, "p", "n", "") },
 	} {
 		if got := exceptions(t, call); got != 1 {
 			t.Errorf("%s recorded %d errors, want 1", name, got)
@@ -85,7 +85,7 @@ func TestInvalidRangeIsNotRecorded(t *testing.T) {
 	id := f.ranged(t, t0)
 	got := exceptions(t, func(ctx context.Context) error {
 		// The stored range ends 7 days after t0, so this start is 401 days before it.
-		_, err := f.svc.Update(ctx, f.project, id, PersonNote{Start: t0.Add(-394 * 24 * time.Hour)}, Fields{Start: true})
+		_, err := f.svc.Update(ctx, f.project, id, "", PersonNote{Start: t0.Add(-394 * 24 * time.Hour)}, Fields{Start: true})
 		if !errors.Is(err, ErrInvalidRange) {
 			t.Errorf("Update = %v, want ErrInvalidRange", err)
 		}
@@ -93,5 +93,27 @@ func TestInvalidRangeIsNotRecorded(t *testing.T) {
 	})
 	if got != 0 {
 		t.Errorf("Update to an invalid range recorded %d errors, want 0", got)
+	}
+}
+
+// A write held to an etag the note has moved past is an answer, not a
+// failure, so nothing records it.
+func TestChangedIsNotRecorded(t *testing.T) {
+	f := newFixture(t)
+	t0 := time.Date(2026, 5, 12, 9, 0, 0, 0, time.UTC)
+	id := f.ranged(t, t0)
+	stale := f.find(t, id, t0, t0.Add(time.Hour)).GetEtag()
+	if _, err := f.svc.Update(t.Context(), f.project, id, "", PersonNote{Text: "Campaign, edited"}, Fields{Text: true}); err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+	got := exceptions(t, func(ctx context.Context) error {
+		err := f.svc.Delete(ctx, f.project, id, stale)
+		if !errors.Is(err, ErrChanged) {
+			t.Errorf("Delete with a stale etag = %v, want ErrChanged", err)
+		}
+		return err
+	})
+	if got != 0 {
+		t.Errorf("Delete with a stale etag recorded %d errors, want 0", got)
 	}
 }

@@ -352,4 +352,10 @@ export enum ErrorReason {
   // note has an end, counting the fields an Update keeps. Connect code is
   // INVALID_ARGUMENT.
   ERROR_REASON_ANNOTATION_RANGE_INVALID = 115;
+  // The note changed since the caller read it: the etag sent is stale, and
+  // nothing changed. Connect code is ABORTED.
+  ERROR_REASON_ANNOTATION_CHANGED = 116;
+  // The note's chart query holds a NUL, which can't be stored. Connect code is
+  // INVALID_ARGUMENT.
+  ERROR_REASON_ANNOTATION_CHART_QUERY_INVALID = 118;
 }

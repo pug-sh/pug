@@ -2,6 +2,7 @@ package profiles_test
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"sync"
 	"testing"
@@ -739,6 +740,48 @@ func TestErasure_ByID_CookielessIsErasable(t *testing.T) {
 		"SELECT count() FROM events WHERE project_id = ? AND distinct_id = ?",
 		projectID, controlID); got != 1 {
 		t.Errorf("control events = %d, want 1 (untouched by the cookieless erase)", got)
+	}
+}
+
+// A note's chart query can name a person whose activity is gone, such as once
+// retention deleted it, or after an erasure an older job completed without
+// clearing the query. That is data the project holds, so erasure by that id goes
+// ahead and clears it, where an id nothing holds is still not found.
+func TestErasure_ByID_NamedOnlyByAChartQueryIsErasable(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+
+	ctx := context.Background()
+	pg := testutil.SetupPostgres(t)
+	ch := testutil.SetupClickHouse(t)
+
+	projectID := seedProject(t, ctx, pg)
+	const named = "anon-in-a-chart"
+	noteID := xid.New().String()
+	query := `{"insightType":"INSIGHT_TYPE_TRENDS","filterGroups":[{"filters":[{"property":"$distinct_id",` +
+		`"operator":"FILTER_OPERATOR_EQUALS","values":["` + named + `"]}]}]}`
+	if _, err := pg.PgW.Exec(ctx,
+		"insert into annotations (id, project_id, start_time, text, origin, chart_query) values ($1, $2, now(), 'Pricing page', 'ORIGIN_PERSON', $3::jsonb)",
+		noteID, projectID, query); err != nil {
+		t.Fatalf("insert note: %v", err)
+	}
+	svc := profiles.NewService(pg.PgW, ch.Conn)
+
+	// Part of the id is not the id.
+	if _, _, err := svc.RequestErasureByID(ctx, projectID, "anon-in-a-char", ""); !errors.Is(err, profiles.ErrProfileNotFound) {
+		t.Errorf("RequestErasureByID(an id nothing holds) = %v, want ErrProfileNotFound", err)
+	}
+	requestID, _, err := svc.RequestErasureByID(ctx, projectID, named, "")
+	if err != nil {
+		t.Fatalf("RequestErasureByID(an id a chart query names) = %v, want success", err)
+	}
+	if got := erasuretest.Settle(t, pg.PgW, ch.Conn, projectID, requestID); got != "completed" {
+		t.Fatalf("erasure ended %s, want completed", got)
+	}
+	if got := pgCount(t, ctx, pg,
+		"SELECT count(*) FROM annotations WHERE id = $1 AND chart_query IS NULL", noteID); got != 1 {
+		t.Errorf("notes with their chart query cleared = %d, want the one naming the person", got)
 	}
 }
 

@@ -1,9 +1,12 @@
 -- name: CreateAnnotation :exec
-insert into annotations (id, project_id, start_time, end_time, ongoing, text, origin, author_id, emoji, category, uri)
-values (@id, @project_id, @start_time, @end_time, @ongoing, @text, 'ORIGIN_PERSON', @author_id::char(20), @emoji, @category, @uri);
+insert into annotations (id, project_id, start_time, end_time, ongoing, text, origin, author_id, emoji, category, uri, chart_query)
+values (@id, @project_id, @start_time, @end_time, @ongoing, @text, 'ORIGIN_PERSON', @author_id::char(20), @emoji, @category, @uri, @chart_query);
 
 -- name: UpdatePersonAnnotation :execrows
--- Replaces the fields whose set_ flag is true and keeps the rest (AIP-134).
+-- Replaces the fields whose set_ flag is true and keeps the rest (AIP-134), when check_etag is false or the note is
+-- still at version.
+-- The chart_query parameter has no cast: ::jsonb would type it by the global jsonb override, as a map, where the
+-- column's own override passes the protojson bytes.
 update annotations
 set text = case when @set_text::boolean then @text::text else text end,
   start_time = case when @set_start_time::boolean then @start_time::timestamptz else start_time end,
@@ -11,17 +14,21 @@ set text = case when @set_text::boolean then @text::text else text end,
   category = case when @set_category::boolean then @category::text else category end,
   uri = case when @set_uri::boolean then @uri::text else uri end,
   end_time = case when @set_end_time::boolean then @end_time::timestamptz else end_time end,
-  ongoing = case when @set_ongoing::boolean then @ongoing::boolean else ongoing end
-where project_id = @project_id and id = @id and origin = 'ORIGIN_PERSON';
+  ongoing = case when @set_ongoing::boolean then @ongoing::boolean else ongoing end,
+  chart_query = case when @set_chart_query::boolean then @chart_query else chart_query end
+where project_id = @project_id and id = @id and origin = 'ORIGIN_PERSON'
+  and (not @check_etag::boolean or version = @version);
 
 -- name: DeletePersonAnnotation :execrows
 delete from annotations
-where project_id = @project_id and id = @id and origin = 'ORIGIN_PERSON';
+where project_id = @project_id and id = @id and origin = 'ORIGIN_PERSON'
+  and (not @check_etag::boolean or version = @version);
 
 -- name: DismissBurstAnnotation :execrows
 update annotations
 set delete_time = now()
-where project_id = @project_id and id = @id and origin = 'ORIGIN_BURST' and delete_time is null;
+where project_id = @project_id and id = @id and origin = 'ORIGIN_BURST' and delete_time is null
+  and (not @check_etag::boolean or version = @version);
 
 -- name: CreateBurstAnnotation :exec
 insert into annotations (id, project_id, start_time, end_time, new_since_time, text, origin, burst, setup_key, emoji, category)
@@ -38,3 +45,20 @@ where project_id = @project_id and id = @id and origin = 'ORIGIN_BURST';
 -- keys the cron jobs lock, and the class 1886742321 ("pug1") is used for
 -- nothing else.
 select pg_advisory_xact_lock(1886742321, hashtext(@project_id::text || ':' || @setup_key::text));
+
+-- name: LockAnnotationWrites :exec
+-- Waits for the note writes under way to commit, and holds new ones back until the transaction ends, so a clear
+-- that follows sees every note committed before the transaction does. Reads go on. The mode conflicts with the
+-- row exclusive lock an insert, update or delete takes, and with itself, so two holders that then write can't
+-- deadlock each other.
+lock table annotations in share row exclusive mode;
+
+-- name: ClearAnnotationChartQueriesNaming :execrows
+-- Clears the chart query of a project's notes that hold one of ids as a whole string value at any depth, such as a
+-- filter on a person's distinct id, for erasure. The notes themselves stay.
+update annotations
+set chart_query = null
+where project_id = @project_id and chart_query is not null
+  and exists (
+    select 1 from jsonb_path_query(chart_query, 'strict $.**') v
+    where jsonb_typeof(v) = 'string' and v #>> '{}' = any(@ids::text[]));

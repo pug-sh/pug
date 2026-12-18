@@ -145,6 +145,10 @@ Each pass:
      `processing`. Today these are two steps, and a redelivery reruns the
      second. Here a pass that dies before the commit leaves the request
      `pending`, so `processing` always means its Postgres rows are gone.
+   - The same transaction clears the chart query of the project's chart notes
+     that hold one of its identifiers as a whole value, and keeps the notes
+     (`annotations.md`, "Project deletion, erasure, retention"). The request's
+     completion clears them again (see "When a request is done").
    - A request frozen before, such as a reopened one, keeps its identifiers. The
      same transaction runs its Postgres deletes again, which is harmless.
    - A request no batch could hold fails instead, before anything is deleted:
@@ -293,6 +297,11 @@ A request with nothing to delete on a table, such as one without a profile id on
 `profile_aliases`, is done on it. It is `completed` when it is done on all four
 tables, and the pass has then deleted its project's stored dashboard answers that
 can hold personal data.
+The transaction that completes it clears the chart query of each note naming
+its person again: one saved since the freeze, from a chart open since before, or
+one still held by a request an older pass froze without clearing it. It first
+holds note writes back, after the ones under way commit, so a note saved
+meanwhile is either cleared or saved after the request completes.
 
 `distinct_id_activity_states` has no `insert_time`, so there condition 2 needs
 none of the request's rows at all. A person still sending events gets a new row
@@ -416,6 +425,10 @@ inserted after the cut, so they can't hold a request open.
 
 A person who keeps sending events comes back as a person in reads, and a repeat
 call erases them again, as today.
+
+A note saved after a request completes, on a chart filtered on the person, is
+new data in the same way. A delete by id finds the person through it, so a
+repeat call clears it.
 
 ### What erasure leaves
 

@@ -12,7 +12,7 @@ import (
 )
 
 const getAnnotation = `-- name: GetAnnotation :one
-select a.id, a.start_time, a.end_time, a.ongoing, a.text, a.origin, a.burst, a.emoji, a.category, a.uri, a.create_time, a.update_time,
+select a.id, a.start_time, a.end_time, a.ongoing, a.text, a.origin, a.burst, a.emoji, a.category, a.uri, a.chart_query, a.version, a.create_time, a.update_time,
   coalesce(nullif(c.display_name, ''), split_part(c.email, '@', 1), '')::text as author_display_name
 from annotations a
 left join customers c on c.id = a.author_id
@@ -35,6 +35,8 @@ type GetAnnotationRow struct {
 	Emoji             string
 	Category          string
 	Uri               string
+	ChartQuery        []byte
+	Version           int64
 	CreateTime        pgtype.Timestamptz
 	UpdateTime        pgtype.Timestamptz
 	AuthorDisplayName string
@@ -54,6 +56,8 @@ func (q *Queries) GetAnnotation(ctx context.Context, arg GetAnnotationParams) (G
 		&i.Emoji,
 		&i.Category,
 		&i.Uri,
+		&i.ChartQuery,
+		&i.Version,
 		&i.CreateTime,
 		&i.UpdateTime,
 		&i.AuthorDisplayName,
@@ -106,8 +110,29 @@ func (q *Queries) GetLiveBurstAnnotation(ctx context.Context, arg GetLiveBurstAn
 	return i, err
 }
 
+const hasAnnotationChartQueryNaming = `-- name: HasAnnotationChartQueryNaming :one
+select exists (
+  select 1 from annotations a, jsonb_path_query(a.chart_query, 'strict $.**') v
+  where a.project_id = $1 and a.chart_query is not null
+    and jsonb_typeof(v) = 'string' and v #>> '{}' = $2::text) as named
+`
+
+type HasAnnotationChartQueryNamingParams struct {
+	ProjectID string
+	ID        string
+}
+
+// Whether one of a project's notes holds id in its chart query, matched as ClearAnnotationChartQueriesNaming clears it:
+// as a whole string value at any depth.
+func (q *Queries) HasAnnotationChartQueryNaming(ctx context.Context, arg HasAnnotationChartQueryNamingParams) (bool, error) {
+	row := q.db.QueryRow(ctx, hasAnnotationChartQueryNaming, arg.ProjectID, arg.ID)
+	var named bool
+	err := row.Scan(&named)
+	return named, err
+}
+
 const listAnnotations = `-- name: ListAnnotations :many
-select a.id, a.start_time, a.end_time, a.ongoing, a.text, a.origin, a.burst, a.emoji, a.category, a.uri, a.create_time, a.update_time,
+select a.id, a.start_time, a.end_time, a.ongoing, a.text, a.origin, a.burst, a.emoji, a.category, a.uri, a.chart_query, a.version, a.create_time, a.update_time,
   coalesce(nullif(c.display_name, ''), split_part(c.email, '@', 1), '')::text as author_display_name
 from annotations a
 left join customers c on c.id = a.author_id
@@ -139,6 +164,8 @@ type ListAnnotationsRow struct {
 	Emoji             string
 	Category          string
 	Uri               string
+	ChartQuery        []byte
+	Version           int64
 	CreateTime        pgtype.Timestamptz
 	UpdateTime        pgtype.Timestamptz
 	AuthorDisplayName string
@@ -172,6 +199,8 @@ func (q *Queries) ListAnnotations(ctx context.Context, arg ListAnnotationsParams
 			&i.Emoji,
 			&i.Category,
 			&i.Uri,
+			&i.ChartQuery,
+			&i.Version,
 			&i.CreateTime,
 			&i.UpdateTime,
 			&i.AuthorDisplayName,

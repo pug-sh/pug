@@ -268,7 +268,7 @@ func TestRecurringBurstIsNotedAgain(t *testing.T) {
 				t.Fatalf("pass a day earlier = %+v, want Noted 1", res)
 			}
 			if tc.dismiss {
-				if err := f.notes.Delete(t.Context(), f.project, f.rows(t)[0].id); err != nil {
+				if err := f.notes.Delete(t.Context(), f.project, f.rows(t)[0].id, ""); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -303,7 +303,7 @@ func TestDismissedNoteStaysDismissed(t *testing.T) {
 	if len(noted) != 1 {
 		t.Fatalf("rows after the first pass = %+v, want one", noted)
 	}
-	if err := f.notes.Delete(ctx, f.project, noted[0].id); err != nil {
+	if err := f.notes.Delete(ctx, f.project, noted[0].id, ""); err != nil {
 		t.Fatal(err)
 	}
 	more := spread(f.project, crowd("more", 180), setupA, passNow.Add(time.Minute), 3*time.Minute)

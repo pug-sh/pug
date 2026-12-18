@@ -118,6 +118,8 @@ A Postgres migration (036) creates `annotations`:
 | `uri` | `text` not null default `''` | a link the note is about; `''` for none |
 | `ongoing` | `boolean` not null default false | a person's range that hasn't ended: it has no `end_time` yet |
 | `span` | `tstzrange`, generated and stored | what `List` overlaps its window with |
+| `chart_query` | `jsonb` | the query of the chart a person wrote the note on: protojson of `shared.insights.v1.InsightQuerySpec`; null for none |
+| `version` | `bigint` not null default 0 | how many times the note was written, which its etag is |
 
 Migration 037 adds the last three, and files burst notes written
 before it in Traffic, with U+1F916 (a robot face), as the burst pass now writes them.
@@ -128,6 +130,18 @@ range. A note's `span` is:
 - `[start, end)` on a person's range, end exclusive;
 - `[start, end]` on a burst note, both ends being visitors' arrivals;
 - `[start,)` on an ongoing note, with no upper bound, so every window after its start finds it.
+
+Migration 039 adds `chart_query`. It is read as `burst` is, dropping
+the fields and enum values the server doesn't know, so a server rolled back past a newer one
+still lists the notes written on the newer one's charts.
+
+Migration 039 also adds `version`, which the trigger `annotations_bump_version` raises by one on
+every update, whatever the query sets: a person's `Update`, the burst pass's extension, a
+dismissal, and a write from a server that predates the column, during a rolling upgrade. A
+note's etag is its version. A
+counter, not `update_time`: `moddatetime` stamps the transaction's start time, so two writes in
+one transaction would leave one `update_time`, and an etag read from it wouldn't change on
+every write.
 
 Check constraints:
 - `origin` is one of the two names.
@@ -165,17 +179,17 @@ A new package `dashboard.annotations.v1`: sign-in only, project from `x-project-
   without dismissed ones. It pages with `page_size` (default 100, max 500), `page_token` and
   `next_page_token` (AIP-158).
 - **`Create`** takes `text` and `start_time`, and may take an `end_time` for a range, `ongoing`
-  for a range that hasn't ended, an `emoji`, a `category` and a `uri`. Its origin is always
-  person, and its author is the caller.
+  for a range that hasn't ended, an `emoji`, a `category`, a `uri`, and the `chart_query` of the
+  chart it is written on. Its origin is always person, and its author is the caller.
 - **`Update`** changes a person's note as AIP-134 describes:
   - With no `update_mask`, it replaces the fields the request sets and keeps the rest, so a
     client built before a field existed never clears it. `text` and `start_time` are then
     required.
   - With a mask, it replaces exactly the fields the mask names: `text`, `start_time`, `emoji`,
-    `category`, `uri`, `end_time` and `ongoing`, or `*` for all of them. A named field the
-    request leaves unset is cleared, so `text` and `start_time` are required when named, and a
-    mask naming `end_time` alone, with it unset, makes a range a point. An empty mask changes
-    nothing and returns the note.
+    `category`, `uri`, `end_time`, `ongoing` and `chart_query`, or `*` for all of them. A named
+    field the request leaves unset is cleared, so `text` and `start_time` are required when
+    named, and a mask naming `end_time` alone, with it unset, makes a range a point. An empty
+    mask changes nothing and returns the note.
   - The dashboard ends an ongoing note by sending `end_time` and `ongoing = false` together.
   - A request can be valid alone and still clash with what's stored: `ongoing` on a note that
     keeps its end, or a range someone types past 400 days, which only the stored note can tell
@@ -186,10 +200,17 @@ A new package `dashboard.annotations.v1`: sign-in only, project from `x-project-
     `common/errors/v1/errors.proto`, for example `ERROR_REASON_ANNOTATION_NOT_FOUND`, and one
     for editing a burst note.
   - The partial update is one statement, `UpdatePersonAnnotation`, with a `set_` flag per field.
+  - With an `etag` (AIP-154), it writes only if the note is still at that etag. Otherwise it
+    answers `Aborted` with `ANNOTATION_CHANGED`, and nothing changes. An empty mask holds to
+    the etag too. Without one the last write wins.
 - **`Delete`** deletes a person's note. A burst note is soft-deleted, as in AIP-164: `Delete`
   sets `delete_time` and keeps the row, so later passes extend that row instead of writing the
   note again. `List` leaves soft-deleted notes out, and there is no `Undelete` yet. The RPC's
-  leading comment says all of this.
+  leading comment says all of this. With an `etag` it holds to it as `Update` does.
+- The etag is a condition in each write's `WHERE` clause, so the check and the write are one
+  statement. When a write changes no row, the service reads the note: missing or deleted is
+  `NotFound`, a burst note on `Update` is `FailedPrecondition`, and anything else is
+  `ANNOTATION_CHANGED`.
 
 `Annotation` carries:
 - `id`, `start_time`, and `end_time`: exclusive on a person's range, inclusive on a burst note,
@@ -202,9 +223,13 @@ A new package `dashboard.annotations.v1`: sign-in only, project from `x-project-
   them. It is empty on a burst note and once the author is deleted;
 - `burst` (set on a burst note);
 - `create_time` and `update_time`;
+- `etag` (output only), which changes on every write to the note's row. The author's display
+  name, read from their account, can change without it;
 - `emoji` (unset for the category's default), `category` (enum `Category`: release, campaign,
   incident, experiment, traffic, data, audience and other, or unspecified) and `uri` (unset for
-  none).
+  none);
+- `chart_query`, the query of the chart the note was written on, or unset. The dashboard draws
+  the note in full on charts like it and muted on others; it never limits where the note shows.
 
 **Emoji are Twemoji's.** An emoji must be one the dashboard can draw.
 `internal/core/annotations/twemoji.txt` is a byte copy of the app's manifest
@@ -234,6 +259,10 @@ Validation stays in protovalidate:
 - `origin`, `burst` and the author output only;
 - an `emoji` of at most 64 bytes, a defined `category`, and a `uri` that is an https link of at
   most 2048 characters;
+- a `chart_query` under `InsightQuerySpec`'s own rules. One holding a NUL, which event data can
+  carry into a filter value and `jsonb` can't store, is refused by Postgres, and the service maps
+  that refusal (SQLSTATE 22P05) to `InvalidArgument` with `ANNOTATION_CHART_QUERY_INVALID`;
+- an `etag` of 1 to 20 digits on `Update` and `Delete`;
 - an `update_mask` naming only the fields above, or `*`, with message rules requiring `text` and
   `start_time` unless the mask leaves them out.
 
@@ -431,8 +460,24 @@ the server's zone.
 ### Project deletion, erasure, retention
 
 Notes cascade from `projects` when the purge job deletes the project row. Add `annotations` to
-the Postgres table in `project-deletion.md`. Notes hold no visitor data, so data-subject erasure
-leaves them alone, and event retention doesn't apply to them.
+the Postgres table in `project-deletion.md`. Event retention doesn't apply to notes.
+
+A burst note holds no visitor data. A person's note can, in its chart query: a chart filtered on
+a person's distinct id or external id names them. Data-subject erasure's freeze clears
+`chart_query`, in the transaction that deletes the person's other Postgres rows, on the project's
+notes whose chart query holds one of the request's identifiers as a whole string value at any
+depth (`ClearAnnotationChartQueriesNaming`). The note itself stays, and its etag moves. The
+transaction that completes the request clears them again, for a note saved since the freeze from
+a chart open since before. It holds note writes back first, after the ones under way commit, so a
+note saved meanwhile is either cleared or saved after the request completes. A note saved after
+that is new data, as an event after the request's cut is (`erasure.md`, "Late writes"). A delete
+by id finds a person that only a chart query still names, such as once retention deleted their
+events, so a repeat call clears it (`profiles.md`).
+Erasure doesn't reach:
+- a filter matching part of an identifier, such as a `contains` or prefix filter;
+- a person's name or id typed into a note's text, which is the writer's, as a dashboard's name is;
+- a value that identifies the person but isn't one of the request's identifiers, such as an email
+  typed as a filter value on an event property.
 
 ### Telemetry
 
