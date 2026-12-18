@@ -288,9 +288,10 @@ func (e *Executor) dimensionCountsQuery(projectID string, req *insightsv1.QueryR
 			From("src").
 			GroupBy("dim_name", "dim_value"))
 	}
-	// Standout is ranked as a caller would rank it in Go, to the bit: two whole counts divide
-	// exactly, where their ratio as a decimal in the query could be read an ulp off, and each
-	// operation rounds on its own, as float64(Count) - float64(float64(Baseline)*factor) does.
+	// Standout is ranked as a caller would rank it in Go, to the bit. The query divides the two
+	// whole counts itself, as Go does, where their ratio sent as a decimal could be read an ulp
+	// off, and each operation rounds on its own, as this does in Go:
+	// float64(Count) - float64(float64(Baseline)*factor).
 	c, b := whole.Count, whole.Baseline
 	if b == 0 {
 		c, b = 0, 1 // nothing to scale by
