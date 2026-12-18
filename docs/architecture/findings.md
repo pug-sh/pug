@@ -32,7 +32,10 @@ of 35 days.
   A week the clocks changed in can still come out an hour short, since it ends
   where the newer window starts: no two overlap.
 - A window that isn't over is cut at now, and the earlier ones at the same local
-  time. Half an hour against whole hours would always show a drop.
+  time. Half an hour against whole hours would always show a drop. The window
+  still counts as its bar does, which on the 30-minute rollup reads to the end
+  of the half hour now is in. So it can also hold events that a device's clock
+  dated after now, where the earlier weeks stop at the cut.
 - `filling` is true until 3 hours after the window's end, while phones that were
   offline can still send events for it.
 
