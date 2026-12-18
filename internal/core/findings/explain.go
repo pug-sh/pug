@@ -172,7 +172,7 @@ func (s *Service) Explain(ctx context.Context, projectID, timezone string, req *
 		Filling:     proto.Bool(now.Sub(window.To) < lateData),
 		ComputeTime: timestamppb.New(now),
 		Observed:    observed,
-		Nearby:      near,
+		Nearby:      near[:min(len(near), maxNearby)],
 		Hypotheses:  hypotheses(observed, near, req.GetSpec().GetEvents()[0].GetEvent().GetKind()),
 	}
 	for i, w := range weeks {

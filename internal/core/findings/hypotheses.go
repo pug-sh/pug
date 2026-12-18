@@ -39,7 +39,8 @@ var explaining = map[commonannotationsv1.Category]bool{
 // hypotheses writes up to maxHypotheses sentences, one for each of the nearest notes that can
 // explain o's change, from fixed templates. Each states only facts o and the note hold: the value
 // that accounts for the change, when one does, and otherwise how long before the window the note
-// started. None when the count is within its usual range, or there is no baseline to call it so.
+// started. Each names its note and when it started, as a note can be past the nearby a finding
+// shows. None when the count is within its usual range, or there is no baseline to call it so.
 func hypotheses(o *findingsv1.Observed, notes []*findingsv1.NearbyNote, event string) []*findingsv1.Hypothesis {
 	if !o.HasUsual() || o.GetUsual() || o.GetChange() == 0 {
 		return nil
@@ -64,7 +65,11 @@ func hypotheses(o *findingsv1.Observed, notes []*findingsv1.NearbyNote, event st
 		b := findingsv1.Hypothesis_builder{AnnotationId: proto.String(n.GetAnnotationId())}
 		switch {
 		case accounts:
-			b.Text = proto.String(subject + " may explain the " + direction + ": " + claim + ".")
+			when := "in this window"
+			if n.HasBeforeWindow() {
+				when = beforeText(n.GetBeforeWindow().AsDuration()) + " before this window"
+			}
+			b.Text = proto.String(subject + " (started " + when + ") may explain the " + direction + ": " + claim + ".")
 			b.Property, b.Value = proto.String(property), proto.String(value)
 		case n.HasBeforeWindow():
 			b.Text = proto.String(subject + " may explain the " + direction + ": it started " + beforeText(n.GetBeforeWindow().AsDuration()) + " before this window.")

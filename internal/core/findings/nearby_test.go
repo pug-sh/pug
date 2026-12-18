@@ -128,14 +128,30 @@ func TestNearby(t *testing.T) {
 	}
 }
 
-func TestNearby_AtMost20(t *testing.T) {
+// nearby keeps every note, nearest first: Explain shows 20, and the hypotheses read them all.
+func TestNearby_AllNearestFirst(t *testing.T) {
 	var notes []*annotationsv1.Annotation
 	for i := range 25 {
-		notes = append(notes, note(fmt.Sprintf("n%02d", i), commonannotationsv1.Category_CATEGORY_OTHER, "x", noon.Add(time.Duration(i)*time.Minute), time.Time{}))
+		notes = append(notes, note(fmt.Sprintf("n%02d", 24-i), commonannotationsv1.Category_CATEGORY_OTHER, "x", noon.Add(time.Duration(24-i)*time.Minute), time.Time{}))
 	}
 	got := nearby(notes, insights.TimeWindow{From: noon, To: noon.Add(time.Hour)})
-	if len(got) != 20 || got[0].GetAnnotationId() != "n00" || got[19].GetAnnotationId() != "n19" {
-		t.Errorf("nearby %v, want n00 to n19", ids(got))
+	if len(got) != 25 || got[0].GetAnnotationId() != "n00" || got[24].GetAnnotationId() != "n24" {
+		t.Errorf("nearby %v, want n00 to n24", ids(got))
+	}
+}
+
+func TestExplain_ShowsAtMost20Nearby(t *testing.T) {
+	notes := &fakeNotes{}
+	for i := range 25 {
+		notes.notes = append(notes.notes, note(fmt.Sprintf("n%02d", i), commonannotationsv1.Category_CATEGORY_OTHER, "x", noon.Add(time.Duration(i)*time.Minute), time.Time{}))
+	}
+	f := &fakeCounter{counts: []int64{1000, 1000, 1000, 1000, 1000}, total: value("", 1000, 1000), newest: longAgo.Add(-time.Minute)}
+	got, err := (&Service{counts: f, notes: notes}).Explain(t.Context(), "proj", "", anHour().Build(), longAgo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := got.GetNearby(); len(n) != 20 || n[0].GetAnnotationId() != "n00" || n[19].GetAnnotationId() != "n19" {
+		t.Errorf("nearby %v, want n00 to n19", ids(n))
 	}
 }
 

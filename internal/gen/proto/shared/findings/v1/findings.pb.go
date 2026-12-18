@@ -796,7 +796,8 @@ func (b0 Finding_builder) Build() *Finding {
 }
 
 // Hypothesis is one sentence, built from a fixed template over this finding's own numbers and
-// one nearby note.
+// one note near the window, which may be past those nearby lists. The sentence names the note and
+// when it started.
 type Hypothesis struct {
 	state                   protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_Text         *string                `protobuf:"bytes,1,opt,name=text"`

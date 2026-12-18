@@ -186,14 +186,16 @@ minutes after": only how far each note is from the window's start.
 
 `hypotheses` holds up to three sentences, one for each of the nearest release,
 campaign, incident or experiment notes, built from fixed templates over the
-finding's own numbers. Traffic, data and audience notes describe a change rather
+finding's own numbers. They read every note near the window, not only the 20
+`nearby` shows, so each names its note and when it started. Traffic, data and audience notes describe a change rather
 than cause one, and other notes say too little. There are none when `usual` is
 true or unset.
 
 - When the lead's value moved the way the whole did, with from half to all of
-  the change and at least 0.2 more of it than of the baseline: "iOS 2.4.0 may
-  explain the drop: iOS accounts for 190 of the 240 fewer checkout_completed
-  events, and Android stayed near its baseline." The last part names the largest
+  the change and at least 0.2 more of it than of the baseline: "iOS 2.4.0
+  (started 40 minutes before this window) may explain the drop: iOS accounts for
+  190 of the 240 fewer checkout_completed events, and Android stayed near its
+  baseline." A note inside the window says "started in this window". The last part names the largest
   control that moved at most 10% of its baseline, and is left out when none did.
   The 0.2 keeps out a value that simply has most of the events.
 - Otherwise, for a note that starts before the window: "Winter sale may explain

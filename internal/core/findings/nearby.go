@@ -75,7 +75,8 @@ func isNearby(n *annotationsv1.Annotation, w insights.TimeWindow) bool {
 	return !from.Before(w.From.Add(-nearbyBefore)) || open || to.After(w.From)
 }
 
-// nearby returns the notes near w, the nearest to its start first.
+// nearby returns every note near w, the nearest to its start first. A finding shows maxNearby of
+// them, and its hypotheses read them all.
 func nearby(notes []*annotationsv1.Annotation, w insights.TimeWindow) []*findingsv1.NearbyNote {
 	distance := func(n *annotationsv1.Annotation) time.Duration {
 		d := n.GetStartTime().AsTime().Sub(w.From)
@@ -90,8 +91,8 @@ func nearby(notes []*annotationsv1.Annotation, w insights.TimeWindow) []*finding
 	slices.SortFunc(near, func(a, b *annotationsv1.Annotation) int {
 		return cmp.Or(cmp.Compare(distance(a), distance(b)), cmp.Compare(a.GetId(), b.GetId()))
 	})
-	out := make([]*findingsv1.NearbyNote, 0, min(len(near), maxNearby))
-	for _, n := range near[:min(len(near), maxNearby)] {
+	out := make([]*findingsv1.NearbyNote, 0, len(near))
+	for _, n := range near {
 		b := findingsv1.NearbyNote_builder{
 			AnnotationId: proto.String(n.GetId()),
 			Emoji:        proto.String(n.GetEmoji()),
