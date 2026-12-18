@@ -461,6 +461,7 @@ type Finding struct {
 	xxx_hidden_NewestEventTime *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=newest_event_time,json=newestEventTime"`
 	xxx_hidden_Observed        *Observed              `protobuf:"bytes,10,opt,name=observed"`
 	xxx_hidden_Nearby          *[]*NearbyNote         `protobuf:"bytes,11,rep,name=nearby"`
+	xxx_hidden_Hypotheses      *[]*Hypothesis         `protobuf:"bytes,12,rep,name=hypotheses"`
 	XXX_raceDetectHookData     protoimpl.RaceDetectHookData
 	XXX_presence               [1]uint32
 	unknownFields              protoimpl.UnknownFields
@@ -578,6 +579,15 @@ func (x *Finding) GetNearby() []*NearbyNote {
 	return nil
 }
 
+func (x *Finding) GetHypotheses() []*Hypothesis {
+	if x != nil {
+		if x.xxx_hidden_Hypotheses != nil {
+			return *x.xxx_hidden_Hypotheses
+		}
+	}
+	return nil
+}
+
 func (x *Finding) SetSpec(v *v1.InsightQuerySpec) {
 	x.xxx_hidden_Spec = v
 }
@@ -588,12 +598,12 @@ func (x *Finding) SetSeries(v *Series) {
 
 func (x *Finding) SetGranularity(v v1.Granularity) {
 	x.xxx_hidden_Granularity = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 11)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 12)
 }
 
 func (x *Finding) SetTimeZone(v string) {
 	x.xxx_hidden_TimeZone = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 11)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 12)
 }
 
 func (x *Finding) SetTimeRange(v *v11.TimeRange) {
@@ -602,7 +612,7 @@ func (x *Finding) SetTimeRange(v *v11.TimeRange) {
 
 func (x *Finding) SetFilling(v bool) {
 	x.xxx_hidden_Filling = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 11)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 12)
 }
 
 func (x *Finding) SetBaselineWindows(v []*BaselineWindow) {
@@ -623,6 +633,10 @@ func (x *Finding) SetObserved(v *Observed) {
 
 func (x *Finding) SetNearby(v []*NearbyNote) {
 	x.xxx_hidden_Nearby = &v
+}
+
+func (x *Finding) SetHypotheses(v []*Hypothesis) {
+	x.xxx_hidden_Hypotheses = &v
 }
 
 func (x *Finding) HasSpec() bool {
@@ -748,6 +762,9 @@ type Finding_builder struct {
 	// The project's notes that start up to 24 hours before time_range or overlap it, at most 20,
 	// the nearest to its start first. A note near a change is context, not its cause.
 	Nearby []*NearbyNote
+	// Guesses that fit the observed change, never causes. Say 'may explain', and give the observed
+	// numbers first. Empty unless observed.usual is false.
+	Hypotheses []*Hypothesis
 }
 
 func (b0 Finding_builder) Build() *Finding {
@@ -757,16 +774,16 @@ func (b0 Finding_builder) Build() *Finding {
 	x.xxx_hidden_Spec = b.Spec
 	x.xxx_hidden_Series = b.Series
 	if b.Granularity != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 11)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 12)
 		x.xxx_hidden_Granularity = *b.Granularity
 	}
 	if b.TimeZone != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 11)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 12)
 		x.xxx_hidden_TimeZone = b.TimeZone
 	}
 	x.xxx_hidden_TimeRange = b.TimeRange
 	if b.Filling != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 11)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 12)
 		x.xxx_hidden_Filling = *b.Filling
 	}
 	x.xxx_hidden_BaselineWindows = &b.BaselineWindows
@@ -774,6 +791,188 @@ func (b0 Finding_builder) Build() *Finding {
 	x.xxx_hidden_NewestEventTime = b.NewestEventTime
 	x.xxx_hidden_Observed = b.Observed
 	x.xxx_hidden_Nearby = &b.Nearby
+	x.xxx_hidden_Hypotheses = &b.Hypotheses
+	return m0
+}
+
+// Hypothesis is one sentence, built from a fixed template over this finding's own numbers and
+// one nearby note.
+type Hypothesis struct {
+	state                   protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Text         *string                `protobuf:"bytes,1,opt,name=text"`
+	xxx_hidden_Property     *string                `protobuf:"bytes,2,opt,name=property"`
+	xxx_hidden_Value        *string                `protobuf:"bytes,3,opt,name=value"`
+	xxx_hidden_AnnotationId *string                `protobuf:"bytes,4,opt,name=annotation_id,json=annotationId"`
+	XXX_raceDetectHookData  protoimpl.RaceDetectHookData
+	XXX_presence            [1]uint32
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
+}
+
+func (x *Hypothesis) Reset() {
+	*x = Hypothesis{}
+	mi := &file_shared_findings_v1_findings_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Hypothesis) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Hypothesis) ProtoMessage() {}
+
+func (x *Hypothesis) ProtoReflect() protoreflect.Message {
+	mi := &file_shared_findings_v1_findings_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (x *Hypothesis) GetText() string {
+	if x != nil {
+		if x.xxx_hidden_Text != nil {
+			return *x.xxx_hidden_Text
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *Hypothesis) GetProperty() string {
+	if x != nil {
+		if x.xxx_hidden_Property != nil {
+			return *x.xxx_hidden_Property
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *Hypothesis) GetValue() string {
+	if x != nil {
+		if x.xxx_hidden_Value != nil {
+			return *x.xxx_hidden_Value
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *Hypothesis) GetAnnotationId() string {
+	if x != nil {
+		if x.xxx_hidden_AnnotationId != nil {
+			return *x.xxx_hidden_AnnotationId
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *Hypothesis) SetText(v string) {
+	x.xxx_hidden_Text = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
+}
+
+func (x *Hypothesis) SetProperty(v string) {
+	x.xxx_hidden_Property = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
+}
+
+func (x *Hypothesis) SetValue(v string) {
+	x.xxx_hidden_Value = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+}
+
+func (x *Hypothesis) SetAnnotationId(v string) {
+	x.xxx_hidden_AnnotationId = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 4)
+}
+
+func (x *Hypothesis) HasText() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
+}
+
+func (x *Hypothesis) HasProperty() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
+}
+
+func (x *Hypothesis) HasValue() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
+}
+
+func (x *Hypothesis) HasAnnotationId() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
+func (x *Hypothesis) ClearText() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
+	x.xxx_hidden_Text = nil
+}
+
+func (x *Hypothesis) ClearProperty() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
+	x.xxx_hidden_Property = nil
+}
+
+func (x *Hypothesis) ClearValue() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 2)
+	x.xxx_hidden_Value = nil
+}
+
+func (x *Hypothesis) ClearAnnotationId() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_AnnotationId = nil
+}
+
+type Hypothesis_builder struct {
+	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
+
+	Text *string
+	// The value the sentence rests on, and its property. Both empty when it rests on the note's
+	// time alone.
+	Property     *string
+	Value        *string
+	AnnotationId *string
+}
+
+func (b0 Hypothesis_builder) Build() *Hypothesis {
+	m0 := &Hypothesis{}
+	b, x := &b0, m0
+	_, _ = b, x
+	if b.Text != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
+		x.xxx_hidden_Text = b.Text
+	}
+	if b.Property != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
+		x.xxx_hidden_Property = b.Property
+	}
+	if b.Value != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
+		x.xxx_hidden_Value = b.Value
+	}
+	if b.AnnotationId != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 4)
+		x.xxx_hidden_AnnotationId = b.AnnotationId
+	}
 	return m0
 }
 
@@ -796,7 +995,7 @@ type NearbyNote struct {
 
 func (x *NearbyNote) Reset() {
 	*x = NearbyNote{}
-	mi := &file_shared_findings_v1_findings_proto_msgTypes[4]
+	mi := &file_shared_findings_v1_findings_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -808,7 +1007,7 @@ func (x *NearbyNote) String() string {
 func (*NearbyNote) ProtoMessage() {}
 
 func (x *NearbyNote) ProtoReflect() protoreflect.Message {
-	mi := &file_shared_findings_v1_findings_proto_msgTypes[4]
+	mi := &file_shared_findings_v1_findings_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1080,7 +1279,7 @@ type BaselineWindow struct {
 
 func (x *BaselineWindow) Reset() {
 	*x = BaselineWindow{}
-	mi := &file_shared_findings_v1_findings_proto_msgTypes[5]
+	mi := &file_shared_findings_v1_findings_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1092,7 +1291,7 @@ func (x *BaselineWindow) String() string {
 func (*BaselineWindow) ProtoMessage() {}
 
 func (x *BaselineWindow) ProtoReflect() protoreflect.Message {
-	mi := &file_shared_findings_v1_findings_proto_msgTypes[5]
+	mi := &file_shared_findings_v1_findings_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1251,7 +1450,7 @@ type Observed struct {
 
 func (x *Observed) Reset() {
 	*x = Observed{}
-	mi := &file_shared_findings_v1_findings_proto_msgTypes[6]
+	mi := &file_shared_findings_v1_findings_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1263,7 +1462,7 @@ func (x *Observed) String() string {
 func (*Observed) ProtoMessage() {}
 
 func (x *Observed) ProtoReflect() protoreflect.Message {
-	mi := &file_shared_findings_v1_findings_proto_msgTypes[6]
+	mi := &file_shared_findings_v1_findings_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1497,7 +1696,7 @@ type DimensionChange struct {
 
 func (x *DimensionChange) Reset() {
 	*x = DimensionChange{}
-	mi := &file_shared_findings_v1_findings_proto_msgTypes[7]
+	mi := &file_shared_findings_v1_findings_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1509,7 +1708,7 @@ func (x *DimensionChange) String() string {
 func (*DimensionChange) ProtoMessage() {}
 
 func (x *DimensionChange) ProtoReflect() protoreflect.Message {
-	mi := &file_shared_findings_v1_findings_proto_msgTypes[7]
+	mi := &file_shared_findings_v1_findings_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1622,7 +1821,7 @@ type ValueChange struct {
 
 func (x *ValueChange) Reset() {
 	*x = ValueChange{}
-	mi := &file_shared_findings_v1_findings_proto_msgTypes[8]
+	mi := &file_shared_findings_v1_findings_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1634,7 +1833,7 @@ func (x *ValueChange) String() string {
 func (*ValueChange) ProtoMessage() {}
 
 func (x *ValueChange) ProtoReflect() protoreflect.Message {
-	mi := &file_shared_findings_v1_findings_proto_msgTypes[8]
+	mi := &file_shared_findings_v1_findings_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1823,7 +2022,7 @@ type Lead struct {
 
 func (x *Lead) Reset() {
 	*x = Lead{}
-	mi := &file_shared_findings_v1_findings_proto_msgTypes[9]
+	mi := &file_shared_findings_v1_findings_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1835,7 +2034,7 @@ func (x *Lead) String() string {
 func (*Lead) ProtoMessage() {}
 
 func (x *Lead) ProtoReflect() protoreflect.Message {
-	mi := &file_shared_findings_v1_findings_proto_msgTypes[9]
+	mi := &file_shared_findings_v1_findings_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1954,7 +2153,7 @@ const file_shared_findings_v1_findings_proto_rawDesc = "" +
 	"\bproperty\x18\x01 \x01(\tB\x1e\xbaH\x1b\xc8\x01\x01r\x162\x14^\\$?[a-zA-Z0-9_.-]+$R\bproperty\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05valueX\x02\"J\n" +
 	"\x0fExplainResponse\x125\n" +
-	"\afinding\x18\x01 \x01(\v2\x1b.shared.findings.v1.FindingR\afindingX\x02\"\xf0\x04\n" +
+	"\afinding\x18\x01 \x01(\v2\x1b.shared.findings.v1.FindingR\afindingX\x02\"\xb0\x05\n" +
 	"\aFinding\x128\n" +
 	"\x04spec\x18\x01 \x01(\v2$.shared.insights.v1.InsightQuerySpecR\x04spec\x122\n" +
 	"\x06series\x18\x02 \x01(\v2\x1a.shared.findings.v1.SeriesR\x06series\x12A\n" +
@@ -1968,7 +2167,16 @@ const file_shared_findings_v1_findings_proto_rawDesc = "" +
 	"\x11newest_event_time\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\x0fnewestEventTime\x128\n" +
 	"\bobserved\x18\n" +
 	" \x01(\v2\x1c.shared.findings.v1.ObservedR\bobserved\x126\n" +
-	"\x06nearby\x18\v \x03(\v2\x1e.shared.findings.v1.NearbyNoteR\x06nearbyX\x02\"\xe8\x02\n" +
+	"\x06nearby\x18\v \x03(\v2\x1e.shared.findings.v1.NearbyNoteR\x06nearby\x12>\n" +
+	"\n" +
+	"hypotheses\x18\f \x03(\v2\x1e.shared.findings.v1.HypothesisR\n" +
+	"hypothesesX\x02\"y\n" +
+	"\n" +
+	"Hypothesis\x12\x12\n" +
+	"\x04text\x18\x01 \x01(\tR\x04text\x12\x1a\n" +
+	"\bproperty\x18\x02 \x01(\tR\bproperty\x12\x14\n" +
+	"\x05value\x18\x03 \x01(\tR\x05value\x12#\n" +
+	"\rannotation_id\x18\x04 \x01(\tR\fannotationIdX\x02\"\xe8\x02\n" +
 	"\n" +
 	"NearbyNote\x12#\n" +
 	"\rannotation_id\x18\x01 \x01(\tR\fannotationId\x12\x14\n" +
@@ -2022,60 +2230,62 @@ const file_shared_findings_v1_findings_proto_rawDesc = "" +
 	"\aExplain\x12\".shared.findings.v1.ExplainRequest\x1a#.shared.findings.v1.ExplainResponseBRZFgithub.com/pug-sh/pug/internal/gen/proto/shared/findings/v1;findingsv1\x92\x03\a\xc2>\x04\x10\x03\x18\x00b\beditionsp\xe9\az\"google/protobuf/cpp_features.proto"
 
 var file_shared_findings_v1_findings_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_shared_findings_v1_findings_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
+var file_shared_findings_v1_findings_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
 var file_shared_findings_v1_findings_proto_goTypes = []any{
 	(Exclusion)(0),                // 0: shared.findings.v1.Exclusion
 	(*ExplainRequest)(nil),        // 1: shared.findings.v1.ExplainRequest
 	(*Series)(nil),                // 2: shared.findings.v1.Series
 	(*ExplainResponse)(nil),       // 3: shared.findings.v1.ExplainResponse
 	(*Finding)(nil),               // 4: shared.findings.v1.Finding
-	(*NearbyNote)(nil),            // 5: shared.findings.v1.NearbyNote
-	(*BaselineWindow)(nil),        // 6: shared.findings.v1.BaselineWindow
-	(*Observed)(nil),              // 7: shared.findings.v1.Observed
-	(*DimensionChange)(nil),       // 8: shared.findings.v1.DimensionChange
-	(*ValueChange)(nil),           // 9: shared.findings.v1.ValueChange
-	(*Lead)(nil),                  // 10: shared.findings.v1.Lead
-	(*v1.InsightQuerySpec)(nil),   // 11: shared.insights.v1.InsightQuerySpec
-	(*v11.TimeRange)(nil),         // 12: common.v1.TimeRange
-	(v1.Granularity)(0),           // 13: shared.insights.v1.Granularity
-	(*timestamppb.Timestamp)(nil), // 14: google.protobuf.Timestamp
-	(v12.Category)(0),             // 15: common.annotations.v1.Category
-	(*durationpb.Duration)(nil),   // 16: google.protobuf.Duration
+	(*Hypothesis)(nil),            // 5: shared.findings.v1.Hypothesis
+	(*NearbyNote)(nil),            // 6: shared.findings.v1.NearbyNote
+	(*BaselineWindow)(nil),        // 7: shared.findings.v1.BaselineWindow
+	(*Observed)(nil),              // 8: shared.findings.v1.Observed
+	(*DimensionChange)(nil),       // 9: shared.findings.v1.DimensionChange
+	(*ValueChange)(nil),           // 10: shared.findings.v1.ValueChange
+	(*Lead)(nil),                  // 11: shared.findings.v1.Lead
+	(*v1.InsightQuerySpec)(nil),   // 12: shared.insights.v1.InsightQuerySpec
+	(*v11.TimeRange)(nil),         // 13: common.v1.TimeRange
+	(v1.Granularity)(0),           // 14: shared.insights.v1.Granularity
+	(*timestamppb.Timestamp)(nil), // 15: google.protobuf.Timestamp
+	(v12.Category)(0),             // 16: common.annotations.v1.Category
+	(*durationpb.Duration)(nil),   // 17: google.protobuf.Duration
 }
 var file_shared_findings_v1_findings_proto_depIdxs = []int32{
-	11, // 0: shared.findings.v1.ExplainRequest.spec:type_name -> shared.insights.v1.InsightQuerySpec
+	12, // 0: shared.findings.v1.ExplainRequest.spec:type_name -> shared.insights.v1.InsightQuerySpec
 	2,  // 1: shared.findings.v1.ExplainRequest.series:type_name -> shared.findings.v1.Series
-	12, // 2: shared.findings.v1.ExplainRequest.time_range:type_name -> common.v1.TimeRange
-	13, // 3: shared.findings.v1.ExplainRequest.granularity:type_name -> shared.insights.v1.Granularity
+	13, // 2: shared.findings.v1.ExplainRequest.time_range:type_name -> common.v1.TimeRange
+	14, // 3: shared.findings.v1.ExplainRequest.granularity:type_name -> shared.insights.v1.Granularity
 	4,  // 4: shared.findings.v1.ExplainResponse.finding:type_name -> shared.findings.v1.Finding
-	11, // 5: shared.findings.v1.Finding.spec:type_name -> shared.insights.v1.InsightQuerySpec
+	12, // 5: shared.findings.v1.Finding.spec:type_name -> shared.insights.v1.InsightQuerySpec
 	2,  // 6: shared.findings.v1.Finding.series:type_name -> shared.findings.v1.Series
-	13, // 7: shared.findings.v1.Finding.granularity:type_name -> shared.insights.v1.Granularity
-	12, // 8: shared.findings.v1.Finding.time_range:type_name -> common.v1.TimeRange
-	6,  // 9: shared.findings.v1.Finding.baseline_windows:type_name -> shared.findings.v1.BaselineWindow
-	14, // 10: shared.findings.v1.Finding.compute_time:type_name -> google.protobuf.Timestamp
-	14, // 11: shared.findings.v1.Finding.newest_event_time:type_name -> google.protobuf.Timestamp
-	7,  // 12: shared.findings.v1.Finding.observed:type_name -> shared.findings.v1.Observed
-	5,  // 13: shared.findings.v1.Finding.nearby:type_name -> shared.findings.v1.NearbyNote
-	15, // 14: shared.findings.v1.NearbyNote.category:type_name -> common.annotations.v1.Category
-	14, // 15: shared.findings.v1.NearbyNote.start_time:type_name -> google.protobuf.Timestamp
-	14, // 16: shared.findings.v1.NearbyNote.end_time:type_name -> google.protobuf.Timestamp
-	16, // 17: shared.findings.v1.NearbyNote.before_window:type_name -> google.protobuf.Duration
-	12, // 18: shared.findings.v1.BaselineWindow.time_range:type_name -> common.v1.TimeRange
-	0,  // 19: shared.findings.v1.BaselineWindow.exclusion:type_name -> shared.findings.v1.Exclusion
-	8,  // 20: shared.findings.v1.Observed.dimensions:type_name -> shared.findings.v1.DimensionChange
-	10, // 21: shared.findings.v1.Observed.lead:type_name -> shared.findings.v1.Lead
-	9,  // 22: shared.findings.v1.DimensionChange.values:type_name -> shared.findings.v1.ValueChange
-	9,  // 23: shared.findings.v1.DimensionChange.other:type_name -> shared.findings.v1.ValueChange
-	9,  // 24: shared.findings.v1.Lead.value:type_name -> shared.findings.v1.ValueChange
-	9,  // 25: shared.findings.v1.Lead.controls:type_name -> shared.findings.v1.ValueChange
-	1,  // 26: shared.findings.v1.FindingsService.Explain:input_type -> shared.findings.v1.ExplainRequest
-	3,  // 27: shared.findings.v1.FindingsService.Explain:output_type -> shared.findings.v1.ExplainResponse
-	27, // [27:28] is the sub-list for method output_type
-	26, // [26:27] is the sub-list for method input_type
-	26, // [26:26] is the sub-list for extension type_name
-	26, // [26:26] is the sub-list for extension extendee
-	0,  // [0:26] is the sub-list for field type_name
+	14, // 7: shared.findings.v1.Finding.granularity:type_name -> shared.insights.v1.Granularity
+	13, // 8: shared.findings.v1.Finding.time_range:type_name -> common.v1.TimeRange
+	7,  // 9: shared.findings.v1.Finding.baseline_windows:type_name -> shared.findings.v1.BaselineWindow
+	15, // 10: shared.findings.v1.Finding.compute_time:type_name -> google.protobuf.Timestamp
+	15, // 11: shared.findings.v1.Finding.newest_event_time:type_name -> google.protobuf.Timestamp
+	8,  // 12: shared.findings.v1.Finding.observed:type_name -> shared.findings.v1.Observed
+	6,  // 13: shared.findings.v1.Finding.nearby:type_name -> shared.findings.v1.NearbyNote
+	5,  // 14: shared.findings.v1.Finding.hypotheses:type_name -> shared.findings.v1.Hypothesis
+	16, // 15: shared.findings.v1.NearbyNote.category:type_name -> common.annotations.v1.Category
+	15, // 16: shared.findings.v1.NearbyNote.start_time:type_name -> google.protobuf.Timestamp
+	15, // 17: shared.findings.v1.NearbyNote.end_time:type_name -> google.protobuf.Timestamp
+	17, // 18: shared.findings.v1.NearbyNote.before_window:type_name -> google.protobuf.Duration
+	13, // 19: shared.findings.v1.BaselineWindow.time_range:type_name -> common.v1.TimeRange
+	0,  // 20: shared.findings.v1.BaselineWindow.exclusion:type_name -> shared.findings.v1.Exclusion
+	9,  // 21: shared.findings.v1.Observed.dimensions:type_name -> shared.findings.v1.DimensionChange
+	11, // 22: shared.findings.v1.Observed.lead:type_name -> shared.findings.v1.Lead
+	10, // 23: shared.findings.v1.DimensionChange.values:type_name -> shared.findings.v1.ValueChange
+	10, // 24: shared.findings.v1.DimensionChange.other:type_name -> shared.findings.v1.ValueChange
+	10, // 25: shared.findings.v1.Lead.value:type_name -> shared.findings.v1.ValueChange
+	10, // 26: shared.findings.v1.Lead.controls:type_name -> shared.findings.v1.ValueChange
+	1,  // 27: shared.findings.v1.FindingsService.Explain:input_type -> shared.findings.v1.ExplainRequest
+	3,  // 28: shared.findings.v1.FindingsService.Explain:output_type -> shared.findings.v1.ExplainResponse
+	28, // [28:29] is the sub-list for method output_type
+	27, // [27:28] is the sub-list for method input_type
+	27, // [27:27] is the sub-list for extension type_name
+	27, // [27:27] is the sub-list for extension extendee
+	0,  // [0:27] is the sub-list for field type_name
 }
 
 func init() { file_shared_findings_v1_findings_proto_init() }
@@ -2089,7 +2299,7 @@ func file_shared_findings_v1_findings_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_shared_findings_v1_findings_proto_rawDesc), len(file_shared_findings_v1_findings_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   10,
+			NumMessages:   11,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

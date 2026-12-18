@@ -158,6 +158,8 @@ func (s *Service) Explain(ctx context.Context, projectID, timezone string, req *
 		dims = slices.DeleteFunc(dims, func(d insights.DimensionCounts) bool { return d.Property == series.Property })
 	}
 
+	observed := whole{total, len(kept)}.observe(dims, keptCounts)
+	near := nearby(notes, window)
 	finding := findingsv1.Finding_builder{
 		Spec:        req.GetSpec(),
 		Series:      req.GetSeries(),
@@ -166,8 +168,9 @@ func (s *Service) Explain(ctx context.Context, projectID, timezone string, req *
 		TimeRange:   timeRange(window),
 		Filling:     proto.Bool(now.Sub(window.To) < lateData),
 		ComputeTime: timestamppb.New(now),
-		Observed:    whole{total, len(kept)}.observe(dims, keptCounts),
-		Nearby:      nearby(notes, window),
+		Observed:    observed,
+		Nearby:      near,
+		Hypotheses:  hypotheses(observed, near, req.GetSpec().GetEvents()[0].GetEvent().GetKind()),
 	}
 	for i, w := range weeks {
 		b := findingsv1.BaselineWindow_builder{TimeRange: timeRange(w.window), EventCount: &counts[i+1]}
