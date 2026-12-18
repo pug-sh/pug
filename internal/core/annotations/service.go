@@ -62,11 +62,17 @@ type Fields struct {
 }
 
 // rangeViolation reports whether err is one of the checks on a note's range
-// refusing a write.
+// refusing a write. An end before the start fails before any check does: the
+// generated span column's tstzrange refuses a lower bound above its upper one,
+// with a bare data exception, which nothing else in a note's write raises.
 func rangeViolation(err error) bool {
 	var pgErr *pgconn.PgError
-	return errors.As(err, &pgErr) && pgErr.Code == pgerrcode.CheckViolation &&
-		(pgErr.ConstraintName == "annotations_span_length" || pgErr.ConstraintName == "annotations_ongoing_has_no_end")
+	if !errors.As(err, &pgErr) {
+		return false
+	}
+	return pgErr.Code == pgerrcode.DataException ||
+		pgErr.Code == pgerrcode.CheckViolation &&
+			(pgErr.ConstraintName == "annotations_span_length" || pgErr.ConstraintName == "annotations_ongoing_has_no_end")
 }
 
 // endTime is a note's end as stored: NULL on a point and on an ongoing note.
