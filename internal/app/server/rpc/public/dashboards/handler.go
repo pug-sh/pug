@@ -6,6 +6,7 @@ import (
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/durationpb"
 
 	"github.com/pug-sh/pug/internal/app/server/rpc"
 	"github.com/pug-sh/pug/internal/apperr"
@@ -55,11 +56,16 @@ func (s *Server) Query(
 		return nil, connect.NewError(connect.CodeInternal, errors.New("internal error"))
 	}
 
+	// Anyone can reload a public link, so without max_age it still takes an answer that isn't old yet.
+	maxAge := req.Msg.GetMaxAge()
+	if maxAge == nil {
+		maxAge = durationpb.New(0)
+	}
 	overrides := coredashboards.DashboardQueryOverrides{
 		TimeRange:   req.Msg.GetTimeRange(),
 		Granularity: req.Msg.GetGranularity(),
 		Timezone:    dashboard.ReportingTimezone,
-		MaxAge:      req.Msg.GetMaxAge(),
+		MaxAge:      maxAge,
 	}
 	rendered, err := coredashboards.RenderDashboard(ctx, s.insights, dashboard.DashboardWithTiles, overrides)
 	if err != nil {

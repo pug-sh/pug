@@ -37,8 +37,8 @@ type DashboardQueryOverrides struct {
 	// Validate on UpdateMeta); the insights executor re-validates it per tile before use.
 	Timezone string
 	// MaxAge is how old a tile's answer may be, as in QueryRequest; nil runs every tile. Only
-	// a public link sends one, and anyone can reload that, so an answer that isn't old yet is
-	// used whatever it says.
+	// a public link sends one, always, and anyone can reload that, so an answer that isn't old
+	// yet is used whatever it says.
 	MaxAge *durationpb.Duration
 }
 
