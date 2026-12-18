@@ -9,7 +9,7 @@ import (
 )
 
 // `update` is matched anywhere, not just at line start, so a data-modifying CTE
-// — the way a mutation actually sneaks into the read set — cannot hide behind
+// (the way a mutation actually sneaks into the read set) cannot hide behind
 // `with ... as (...) update`. Row locks are masked out first because
 // `select ... for update` is not a mutation.
 var (
@@ -64,9 +64,10 @@ func checkSqlcReadOnly(root string) ([]string, error) {
 }
 
 // A lock needs a write transaction, so a query that takes one stays in the write
-// set without mutating. Matched after scrubSQL, which rewrites `for update` to
-// `for share`.
-var lockingStmt = regexp.MustCompile(`(?i)\bfor\s+(?:key\s+)?share\b|\bpg_(?:try_)?advisory_(?:xact_)?(?:un)?lock(?:_shared|_all)?\s*\(`)
+// set without mutating: a row lock, an advisory lock, or a LOCK statement, whose
+// first word follows the rest of the query's name line. Matched after scrubSQL,
+// which rewrites `for update` to `for share`.
+var lockingStmt = regexp.MustCompile(`(?i)\bfor\s+(?:key\s+)?share\b|\bpg_(?:try_)?advisory_(?:xact_)?(?:un)?lock(?:_shared|_all)?\s*\(|\A[^\n]*\n\s*lock\s`)
 
 func checkSqlcWriteMutatesOrLocks(root string) ([]string, error) {
 	files, err := sqlFiles(root, "schema/postgres/queries/write")
