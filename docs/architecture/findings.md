@@ -41,7 +41,10 @@ of 35 days.
   time. Half an hour against whole hours would always show a drop. The window
   still counts as its bar does, which on the 30-minute rollup reads to the end
   of the half hour now is in. So it can also hold events that a device's clock
-  dated after now, where the earlier weeks stop at the cut.
+  dated after now, where the earlier weeks stop at the cut. A window that ended
+  under 2 minutes before reads the same way. A query of it once that end is
+  further back stops at the end, so it can count a few fewer events though
+  nothing new was stored.
 - `filling` is true until 3 hours after the window's end, while phones that were
   offline can still send events for it.
 
