@@ -1545,6 +1545,7 @@ type ListRequest struct {
 	xxx_hidden_Sort                 ProfileListSort          `protobuf:"varint,5,opt,name=sort,enum=shared.profiles.v1.ProfileListSort"`
 	xxx_hidden_SortDirection        ProfileListSortDirection `protobuf:"varint,6,opt,name=sort_direction,json=sortDirection,enum=shared.profiles.v1.ProfileListSortDirection"`
 	xxx_hidden_SortProperty         *ProfileListSortProperty `protobuf:"bytes,7,opt,name=sort_property,json=sortProperty"`
+	xxx_hidden_PageSize             int32                    `protobuf:"varint,8,opt,name=page_size,json=pageSize"`
 	XXX_raceDetectHookData          protoimpl.RaceDetectHookData
 	XXX_presence                    [1]uint32
 	unknownFields                   protoimpl.UnknownFields
@@ -1636,9 +1637,16 @@ func (x *ListRequest) GetSortProperty() *ProfileListSortProperty {
 	return nil
 }
 
+func (x *ListRequest) GetPageSize() int32 {
+	if x != nil {
+		return x.xxx_hidden_PageSize
+	}
+	return 0
+}
+
 func (x *ListRequest) SetPageToken(v string) {
 	x.xxx_hidden_PageToken = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 7)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 8)
 }
 
 func (x *ListRequest) SetFilterGroups(v []*FilterGroup) {
@@ -1647,26 +1655,31 @@ func (x *ListRequest) SetFilterGroups(v []*FilterGroup) {
 
 func (x *ListRequest) SetFilterGroupsOperator(v v1.LogicalOperator) {
 	x.xxx_hidden_FilterGroupsOperator = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 7)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 8)
 }
 
 func (x *ListRequest) SetIncludeBots(v bool) {
 	x.xxx_hidden_IncludeBots = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 7)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 8)
 }
 
 func (x *ListRequest) SetSort(v ProfileListSort) {
 	x.xxx_hidden_Sort = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 7)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 8)
 }
 
 func (x *ListRequest) SetSortDirection(v ProfileListSortDirection) {
 	x.xxx_hidden_SortDirection = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 7)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 8)
 }
 
 func (x *ListRequest) SetSortProperty(v *ProfileListSortProperty) {
 	x.xxx_hidden_SortProperty = v
+}
+
+func (x *ListRequest) SetPageSize(v int32) {
+	x.xxx_hidden_PageSize = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 7, 8)
 }
 
 func (x *ListRequest) HasPageToken() bool {
@@ -1711,6 +1724,13 @@ func (x *ListRequest) HasSortProperty() bool {
 	return x.xxx_hidden_SortProperty != nil
 }
 
+func (x *ListRequest) HasPageSize() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 7)
+}
+
 func (x *ListRequest) ClearPageToken() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_PageToken = nil
@@ -1738,6 +1758,11 @@ func (x *ListRequest) ClearSortDirection() {
 
 func (x *ListRequest) ClearSortProperty() {
 	x.xxx_hidden_SortProperty = nil
+}
+
+func (x *ListRequest) ClearPageSize() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 7)
+	x.xxx_hidden_PageSize = 0
 }
 
 type ListRequest_builder struct {
@@ -1768,6 +1793,10 @@ type ListRequest_builder struct {
 	SortDirection *ProfileListSortDirection
 	// Required with PROFILE_LIST_SORT_PROPERTY, and allowed only with it.
 	SortProperty *ProfileListSortProperty
+	// Optional. When set, List sends one page of at most this many people and
+	// ends the stream, with next_page_token set if there are more. 0 or unset
+	// streams every page, up to 100 people each. Values above 1000 are rejected.
+	PageSize *int32
 }
 
 func (b0 ListRequest_builder) Build() *ListRequest {
@@ -1775,27 +1804,31 @@ func (b0 ListRequest_builder) Build() *ListRequest {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.PageToken != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 7)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 8)
 		x.xxx_hidden_PageToken = b.PageToken
 	}
 	x.xxx_hidden_FilterGroups = &b.FilterGroups
 	if b.FilterGroupsOperator != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 7)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 8)
 		x.xxx_hidden_FilterGroupsOperator = *b.FilterGroupsOperator
 	}
 	if b.IncludeBots != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 7)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 8)
 		x.xxx_hidden_IncludeBots = *b.IncludeBots
 	}
 	if b.Sort != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 7)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 8)
 		x.xxx_hidden_Sort = *b.Sort
 	}
 	if b.SortDirection != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 7)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 8)
 		x.xxx_hidden_SortDirection = *b.SortDirection
 	}
 	x.xxx_hidden_SortProperty = b.SortProperty
+	if b.PageSize != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 7, 8)
+		x.xxx_hidden_PageSize = *b.PageSize
+	}
 	return m0
 }
 
@@ -2671,7 +2704,7 @@ const file_shared_profiles_v1_profiles_proto_rawDesc = "" +
 	"\x17ProfileListSortProperty\x12L\n" +
 	"\bproperty\x18\x01 \x01(\tB0\xbaH-\xc8\x01\x01r(2&^\\$?[a-zA-Z0-9_-]+(\\.[a-zA-Z0-9_-]+)*$R\bproperty\x12@\n" +
 	"\x06source\x18\x02 \x01(\x0e2\x19.common.v1.PropertySourceB\r\xbaH\n" +
-	"\xc8\x01\x01\x82\x01\x04\x18\x01\x18\x03R\x06sourceX\x02\"\xc0\x05\n" +
+	"\xc8\x01\x01\x82\x01\x04\x18\x01\x18\x03R\x06sourceX\x02\"\xe9\x05\n" +
 	"\vListRequest\x12\x1d\n" +
 	"\n" +
 	"page_token\x18\x01 \x01(\tR\tpageToken\x12D\n" +
@@ -2680,7 +2713,9 @@ const file_shared_profiles_v1_profiles_proto_rawDesc = "" +
 	"\finclude_bots\x18\x04 \x01(\bR\vincludeBots\x12A\n" +
 	"\x04sort\x18\x05 \x01(\x0e2#.shared.profiles.v1.ProfileListSortB\b\xbaH\x05\x82\x01\x02\x10\x01R\x04sort\x12]\n" +
 	"\x0esort_direction\x18\x06 \x01(\x0e2,.shared.profiles.v1.ProfileListSortDirectionB\b\xbaH\x05\x82\x01\x02\x10\x01R\rsortDirection\x12P\n" +
-	"\rsort_property\x18\a \x01(\v2+.shared.profiles.v1.ProfileListSortPropertyR\fsortProperty:\xe0\x01\xbaH\xdc\x01\x1a\xd9\x01\n" +
+	"\rsort_property\x18\a \x01(\v2+.shared.profiles.v1.ProfileListSortPropertyR\fsortProperty\x12'\n" +
+	"\tpage_size\x18\b \x01(\x05B\n" +
+	"\xbaH\a\x1a\x05\x18\xe8\a(\x00R\bpageSize:\xe0\x01\xbaH\xdc\x01\x1a\xd9\x01\n" +
 	"\x1alist_request.sort_property\x12Rsort_property is required with PROFILE_LIST_SORT_PROPERTY and allowed only with it\x1aghas(this.sort_property) == (this.sort == shared.profiles.v1.ProfileListSort.PROFILE_LIST_SORT_PROPERTY)X\x02\"q\n" +
 	"\fListResponse\x127\n" +
 	"\bprofiles\x18\x01 \x03(\v2\x1b.shared.profiles.v1.ProfileR\bprofiles\x12&\n" +
