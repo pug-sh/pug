@@ -3,8 +3,8 @@
 `shared.findings.v1.FindingsService/Explain` takes one event's chart and the
 part of it that moved, and says what moved: the same window in up to 4 earlier
 weeks, and how much of the change each country, OS, page and so on accounts for.
-The dashboard calls it with a session, scripts with a private API key, and
-assistants through the MCP tool `explain_change`.
+Scripts call it with a private API key, and assistants through the MCP tool
+`explain_change`. The dashboard doesn't call it yet; it will, with a session.
 
 It reports what the counts show and never a cause. Nothing is stored: each call
 counts again, though for a minute ClickHouse's query cache can answer the same
