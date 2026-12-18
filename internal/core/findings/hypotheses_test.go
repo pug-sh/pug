@@ -89,6 +89,25 @@ func TestHypotheses(t *testing.T) {
 			prop:  "$os",
 		},
 		{
+			// 30 against 100 over three weeks is 10% down exactly, though in floats the change
+			// comes out a little over 0.1 times the baseline.
+			name:  "a control exactly 10% off its baseline",
+			o:     observed(760, 1000, ios, change("Android", 30, 100.0/3, -240)),
+			notes: []*findingsv1.NearbyNote{release},
+			want:  []string{rocket + " iOS 2.4.0 (started 40 minutes before this window) may explain the drop: iOS accounts for 190 of the 240 fewer checkout_completed events, and Android stayed near its baseline."},
+			value: "iOS",
+			prop:  "$os",
+		},
+		{
+			// 299,999 against 1,000,000 over three weeks is 10.0003% down.
+			name:  "a control just past 10% off its baseline",
+			o:     observed(760, 1000, ios, change("Android", 299_999, 1_000_000.0/3, -240)),
+			notes: []*findingsv1.NearbyNote{release},
+			want:  []string{rocket + " iOS 2.4.0 (started 40 minutes before this window) may explain the drop: iOS accounts for 190 of the 240 fewer checkout_completed events."},
+			value: "iOS",
+			prop:  "$os",
+		},
+		{
 			name:  "a value with as much of the drop as of the events",
 			o:     observed(400, 1000, change("iOS", 240, 600, -600)),
 			notes: []*findingsv1.NearbyNote{release},

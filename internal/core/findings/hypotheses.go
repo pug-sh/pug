@@ -95,7 +95,7 @@ func valueClaim(o *findingsv1.Observed, event, more string) (claim, property, va
 	}
 	claim = fmt.Sprintf("%s accounts for %d of the %d %s %s events", shown(v.GetValue()), events(v.GetChange()), events(whole), more, event)
 	i := slices.IndexFunc(o.GetLead().GetControls(), func(c *findingsv1.ValueChange) bool {
-		return c.GetBaseline() > 0 && math.Abs(c.GetChange()) <= nearBaseline*c.GetBaseline()
+		return c.GetBaseline() > 0 && math.Abs(c.GetChange())/c.GetBaseline() <= nearBaseline+shareSlack
 	})
 	if i >= 0 {
 		claim += ", and " + shown(o.GetLead().GetControls()[i].GetValue()) + " stayed near its baseline"
