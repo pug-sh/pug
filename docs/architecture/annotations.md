@@ -49,7 +49,9 @@ exactly the case where the owner has nothing to remember.
 - A wrong burst note costs nothing but a dismissal. Detection never changes or hides events.
 - Detection adds no work to ingestion.
 - No note text or burst detail reaches a public dashboard link.
-- Burst notes hold no personal data: counts and the shared setup, never visitor ids.
+- Burst notes hold no personal data: counts and the shared setup, never visitor ids. A client can
+  send any string as a setup field, so a note stores a field only when it has the shape of device
+  metadata (see the note's text below).
 
 ## Approaches considered
 
@@ -281,8 +283,20 @@ Each pass takes six steps:
 The note's text is built from its details, for example: "Likely automated: 180 new visitors in 3
 minutes from one setup (Windows, Firefox 140, 1366x768), none with a referrer, about 2 pages
 each, on example.com". The details also carry the baselines, so the app can add "usually at most
-2 from this setup in a half hour". The setup fields a note stores leave out any NUL: a client can
-send its own `$browser` or `$os`, and Postgres stores no NUL in text or jsonb.
+2 from this setup in a half hour". A client can send its own `$browser`, `$os` or any other setup
+field, and no erasure reaches a note, so a note stores a field only when, with any NUL dropped
+(Postgres stores none in text or jsonb), it has the shape of device metadata:
+- a browser or OS name: a letter or digit, then letters, digits, spaces, dots and dashes, 40 at
+  most, such as "Chrome Mobile WebView" or "Mac OS X";
+- a version: letters, digits, dots, underscores and dashes, 32 at most, such as "17.4.1";
+- a screen size: digits, an x and digits, such as "1920x1080";
+- a time zone: a name the server's tz database knows, such as "America/Argentina/Buenos_Aires";
+- a hostname: a DNS name, with an optional trailing dot and port.
+
+A field that doesn't fit is left out of the note's details and its text. The check stops arbitrary
+text, not every name: a browser sent as "John Smith" has a name's shape, and is stored. The setup's
+key and the reads use the fields as reported, so the check decides only what a note stores and
+shows, never how visitors group.
 
 Cost:
 - **Step 1** reads half an hour of web page views across all projects, about one 48th of a day's.
@@ -388,6 +402,8 @@ Integration tests on the shared containers:
   - a note whose `new_since_time` is over 24 hours old isn't extended, though it started since,
     so a late view never stretches a note past 24 hours;
   - a NUL a client sent in a setup field is left out of the note;
+  - a setup field without the shape of device metadata is left out of the note, which is still
+    written;
   - with the switch off, nothing is written.
 
 ## Coordination

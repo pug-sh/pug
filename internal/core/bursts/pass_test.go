@@ -442,6 +442,27 @@ func TestNULInASetupFieldIsLeftOut(t *testing.T) {
 	}
 }
 
+// A setup field without the shape of device metadata is left out of the note,
+// though its visitors still make one burst.
+func TestMisshapenSetupFieldIsLeftOut(t *testing.T) {
+	f := newPassFixture(t)
+	s := setupA
+	s.Browser, s.TimeZone = "ada@example.com", "Ada's zone"
+	f.insert(t, spread(f.project, crowd("odd", 60), s, passNow.Add(-10*time.Minute), 3*time.Minute)...)
+
+	if res := f.pass(t, passNow); res.Noted != 1 {
+		t.Fatalf("pass = %+v, want Noted 1", res)
+	}
+	got := f.rows(t)
+	if len(got) != 1 {
+		t.Fatalf("rows = %+v, want one note", got)
+	}
+	d := got[0].details
+	if d.HasBrowser() || d.HasTimeZone() || strings.Contains(got[0].text, "ada@") || d.GetOs() != "Windows" {
+		t.Errorf("note = %+v, want its browser and time zone left out and its OS kept", got[0])
+	}
+}
+
 func TestEndedBurstIsNotExtended(t *testing.T) {
 	f := newPassFixture(t)
 	var events []testutil.Event

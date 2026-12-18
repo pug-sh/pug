@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strings"
 	"time"
 
 	"google.golang.org/protobuf/proto"
@@ -319,25 +318,14 @@ func details(s Setup, nv newVisitors, peak, median int64) *annotationsv1.BurstDe
 		ReferredVisitorCount:      proto.Int64(nv.referred),
 		SetupPeakVisitorCount:     proto.Int64(peak),
 		ProjectMedianVisitorCount: proto.Int64(median),
-		Hostname:                  reported(s.Hostname),
-		Browser:                   reported(s.Browser),
-		BrowserVersion:            reported(s.BrowserVersion),
-		Os:                        reported(s.OS),
-		OsVersion:                 reported(s.OSVersion),
-		ScreenSize:                reported(s.ScreenSize),
-		TimeZone:                  reported(s.TimeZone),
+		Hostname:                  storedHostname(s.Hostname),
+		Browser:                   storedName(s.Browser),
+		BrowserVersion:            storedVersion(s.BrowserVersion),
+		Os:                        storedName(s.OS),
+		OsVersion:                 storedVersion(s.OSVersion),
+		ScreenSize:                storedScreen(s.ScreenSize),
+		TimeZone:                  storedTimeZone(s.TimeZone),
 	}.Build()
-}
-
-// reported leaves out a field the visitors didn't report, and drops any NUL
-// from one they did: a client can send its own $browser or $os, and Postgres
-// stores no NUL in text or jsonb.
-func reported(v string) *string {
-	v = strings.ReplaceAll(v, "\x00", "")
-	if v == "" {
-		return nil
-	}
-	return &v
 }
 
 // burstAttrs names a burst in a log line by its project, its setup's key and
