@@ -57,6 +57,11 @@ service InsightsService {
   // 370 days of it, and each entry then carries comparison_total, the metric over
   // that period. A session counts in the period it started in, so one that started
   // between the two periods counts in neither.
+  // In trends, each series names its event by event_index, its index in
+  // spec.events. With two or more events and a breakdown, every event keeps the
+  // breakdown values the first event counts most and adds the rest under
+  // "$others", so a first event with no data in the window puts all of them
+  // there: put first the event whose top values matter.
   // Discover valid event kinds and property keys with the get_insights_filter_schema tool first.
   rpc Query(QueryRequest) returns (QueryResponse);
   // SegmentUsers returns a paginated page of the distinct ids of the users who
@@ -241,6 +246,9 @@ message InsightQuerySpec {
   }];
   repeated EventQuery events = 2;
   repeated Breakdown breakdowns = 3 [(buf.validate.field).repeated.max_items = 5];
+  // How many breakdown values to keep, 10 when 0; the rest add up under
+  // "$others". Trends keeps them per event and kind; with two or more events,
+  // every event keeps only the values the first event counts most.
   int32 breakdown_limit = 4 [(buf.validate.field).int32 = {
     gte: 0
     lte: 100
@@ -1001,7 +1009,7 @@ message Breakdown {
   }];
 }
 
-// TrendsResult contains one TrendSeries per (event_kind, breakdown) combination.
+// TrendsResult contains one TrendSeries per event, event kind and breakdown combination.
 message TrendsResult {
   repeated TrendSeries series = 1;
 }
@@ -1011,6 +1019,10 @@ message TrendSeries {
   string event_kind = 1;
   map<string, string> breakdown = 2;
   repeated DataPoint points = 3;
+  // The index in spec.events of the event the series counts, so two events of
+  // one kind can be told apart. An event with no kind counts every kind, in one
+  // series per kind. A session metric's series has index 0.
+  int32 event_index = 4;
 }
 
 // SegmentationResult is a single aggregate value.

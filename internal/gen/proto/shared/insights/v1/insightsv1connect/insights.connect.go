@@ -87,6 +87,11 @@ type InsightsServiceClient interface {
 	// 370 days of it, and each entry then carries comparison_total, the metric over
 	// that period. A session counts in the period it started in, so one that started
 	// between the two periods counts in neither.
+	// In trends, each series names its event by event_index, its index in
+	// spec.events. With two or more events and a breakdown, every event keeps the
+	// breakdown values the first event counts most and adds the rest under
+	// "$others", so a first event with no data in the window puts all of them
+	// there: put first the event whose top values matter.
 	// Discover valid event kinds and property keys with the get_insights_filter_schema tool first.
 	Query(context.Context, *connect.Request[v1.QueryRequest]) (*connect.Response[v1.QueryResponse], error)
 	// SegmentUsers returns a paginated page of the distinct ids of the users who
@@ -217,6 +222,11 @@ type InsightsServiceHandler interface {
 	// 370 days of it, and each entry then carries comparison_total, the metric over
 	// that period. A session counts in the period it started in, so one that started
 	// between the two periods counts in neither.
+	// In trends, each series names its event by event_index, its index in
+	// spec.events. With two or more events and a breakdown, every event keeps the
+	// breakdown values the first event counts most and adds the rest under
+	// "$others", so a first event with no data in the window puts all of them
+	// there: put first the event whose top values matter.
 	// Discover valid event kinds and property keys with the get_insights_filter_schema tool first.
 	Query(context.Context, *connect.Request[v1.QueryRequest]) (*connect.Response[v1.QueryResponse], error)
 	// SegmentUsers returns a paginated page of the distinct ids of the users who

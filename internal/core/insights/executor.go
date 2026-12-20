@@ -23,10 +23,12 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-// TrendRow is a single time-bucketed aggregate value with event kind and optional breakdowns.
-// All trends queries (single-event, multi-event, with/without breakdowns) produce this row type.
+// TrendRow is a single time-bucketed aggregate value of one of the request's events, with its
+// kind and optional breakdowns. All trends queries (single-event, multi-event, with/without
+// breakdowns) produce this row type.
 type TrendRow struct {
 	Time       time.Time
+	EventIndex int32
 	EventKind  string
 	Breakdowns []string
 	Value      float64
@@ -185,7 +187,8 @@ func (e *Executor) QuerySessionStats(ctx context.Context, projectID string, q Se
 	return result, nil
 }
 
-// QueryTrends executes a trends query and returns rows of (time, event_kind, [breakdown_0..N], value).
+// QueryTrends executes a trends query and returns rows of (time, event_index, event_kind,
+// [breakdown_0..N], value).
 func (e *Executor) QueryTrends(ctx context.Context, projectID string, q TrendsQuery) ([]TrendRow, error) {
 	sql := q.SQL()
 	args := q.Args()
@@ -203,8 +206,8 @@ func (e *Executor) QueryTrends(ctx context.Context, projectID string, q TrendsQu
 	var result []TrendRow
 	for rows.Next() {
 		row := TrendRow{Breakdowns: make([]string, q.NumBreakdowns())}
-		dest := make([]any, 0, 3+q.NumBreakdowns())
-		dest = append(dest, &row.Time, &row.EventKind)
+		dest := make([]any, 0, 4+q.NumBreakdowns())
+		dest = append(dest, &row.Time, &row.EventIndex, &row.EventKind)
 		for i := range row.Breakdowns {
 			dest = append(dest, &row.Breakdowns[i])
 		}
@@ -620,14 +623,17 @@ func breakdownKey(vals []string) string {
 	return strings.Join(vals, "\x00")
 }
 
-// GroupSeries groups TrendRow results into TrendSeries, keyed by (event_kind, breakdown_tuple).
-// The properties slice provides the property name for each breakdown dimension.
+// GroupSeries groups TrendRow results into TrendSeries, keyed by (event_index, event_kind,
+// breakdown_tuple). The properties slice provides the property name for each breakdown
+// dimension, and events is how many events the request has.
 //
 // When breakdownLimit > 0 and breakdowns are present, only the top N breakdown combinations
-// (by total value) are kept per event kind; the rest are merged into a "$others" series.
+// (by total value) are kept; the rest are merged into a "$others" series. One event keeps
+// its top N per kind. Two or more all keep the first event's top N, ranking a value it
+// totals 0 only with rankZeros (see firstEventTopN).
 //
 // Validation errors (breakdown/property length mismatch) are logged and recorded against ctx's span.
-func GroupSeries(ctx context.Context, rows []TrendRow, properties []string, breakdownLimit int) ([]*insightsv1.TrendSeries, error) {
+func GroupSeries(ctx context.Context, rows []TrendRow, properties []string, breakdownLimit, events int, rankZeros bool) ([]*insightsv1.TrendSeries, error) {
 	var orderedKeys []trendSeriesKey
 	entriesByKey := map[trendSeriesKey]*trendSeriesEntry{}
 
@@ -638,14 +644,14 @@ func GroupSeries(ctx context.Context, rows []TrendRow, properties []string, brea
 			telemetry.RecordError(ctx, err)
 			return nil, err
 		}
-		key := trendSeriesKey{eventKind: r.EventKind, breakdown: breakdownKey(r.Breakdowns)}
+		key := trendSeriesKey{eventIndex: r.EventIndex, eventKind: r.EventKind, breakdown: breakdownKey(r.Breakdowns)}
 		if _, ok := entriesByKey[key]; !ok {
 			orderedKeys = append(orderedKeys, key)
 			bd := make(map[string]string, len(properties))
 			for i, prop := range properties {
 				bd[prop] = r.Breakdowns[i]
 			}
-			entriesByKey[key] = &trendSeriesEntry{eventKind: r.EventKind, breakdown: bd}
+			entriesByKey[key] = &trendSeriesEntry{breakdown: bd}
 		}
 		entriesByKey[key].total += r.Value
 		entriesByKey[key].points = append(entriesByKey[key].points, insightsv1.DataPoint_builder{
@@ -655,7 +661,7 @@ func GroupSeries(ctx context.Context, rows []TrendRow, properties []string, brea
 	}
 
 	if breakdownLimit > 0 && len(properties) > 0 {
-		orderedKeys, entriesByKey = applyTrendsTopN(orderedKeys, entriesByKey, properties, breakdownLimit)
+		orderedKeys, entriesByKey = applyTrendsTopN(orderedKeys, entriesByKey, properties, breakdownLimit, events > 1, rankZeros)
 	}
 
 	series := make([]*insightsv1.TrendSeries, 0, len(orderedKeys))
@@ -665,8 +671,9 @@ func GroupSeries(ctx context.Context, rows []TrendRow, properties []string, brea
 			return a.GetTime().AsTime().Compare(b.GetTime().AsTime())
 		})
 		s := insightsv1.TrendSeries_builder{
-			EventKind: proto.String(e.eventKind),
-			Points:    e.points,
+			EventKind:  proto.String(k.eventKind),
+			EventIndex: proto.Int32(k.eventIndex),
+			Points:     e.points,
 		}.Build()
 		if len(e.breakdown) > 0 {
 			s.SetBreakdown(e.breakdown)
@@ -677,28 +684,41 @@ func GroupSeries(ctx context.Context, rows []TrendRow, properties []string, brea
 }
 
 type trendSeriesKey struct {
-	eventKind string
-	breakdown string
+	eventIndex int32
+	eventKind  string
+	breakdown  string
+}
+
+// trendSeriesGroup is the series of one kind of one event.
+type trendSeriesGroup struct {
+	eventIndex int32
+	eventKind  string
 }
 
 type trendSeriesEntry struct {
-	eventKind string
 	breakdown map[string]string
 	points    []*insightsv1.DataPoint
 	total     float64
 }
 
-// applyTrendsTopN keeps the top N breakdown combinations per event kind (by total value)
-// and merges the rest into a "$others" series, summing points by time bucket.
+// applyTrendsTopN keeps each (event, kind) group's top N breakdown combinations by total,
+// or with shared the first event's top N in every group, and merges the rest into a
+// "$others" series, summing points by time bucket.
 func applyTrendsTopN(
 	orderedKeys []trendSeriesKey,
 	entriesByKey map[trendSeriesKey]*trendSeriesEntry,
 	properties []string,
 	limit int,
+	shared, rankZeros bool,
 ) ([]trendSeriesKey, map[trendSeriesKey]*trendSeriesEntry) {
-	byEventKind := map[string][]trendSeriesKey{}
+	byGroup := map[trendSeriesGroup][]trendSeriesKey{}
 	for _, k := range orderedKeys {
-		byEventKind[k.eventKind] = append(byEventKind[k.eventKind], k)
+		g := trendSeriesGroup{eventIndex: k.eventIndex, eventKind: k.eventKind}
+		byGroup[g] = append(byGroup[g], k)
+	}
+	var rank map[string]int
+	if shared {
+		rank = firstEventTopN(orderedKeys, entriesByKey, limit, rankZeros)
 	}
 
 	othersBreakdown := make(map[string]string, len(properties))
@@ -712,39 +732,46 @@ func applyTrendsTopN(
 	othersBreakdownKey := breakdownKey(othersBreakdownVals)
 
 	var newKeys []trendSeriesKey
-	eventKinds := make([]string, 0, len(byEventKind))
-	for ek := range byEventKind {
-		eventKinds = append(eventKinds, ek)
-	}
-	slices.Sort(eventKinds)
+	groups := slices.Collect(maps.Keys(byGroup))
+	slices.SortFunc(groups, func(a, b trendSeriesGroup) int {
+		return cmp.Or(cmp.Compare(a.eventKind, b.eventKind), cmp.Compare(a.eventIndex, b.eventIndex))
+	})
 
-	for _, eventKind := range eventKinds {
-		keys := byEventKind[eventKind]
-		slices.SortFunc(keys, func(a, b trendSeriesKey) int {
-			if c := cmp.Compare(entriesByKey[b].total, entriesByKey[a].total); c != 0 {
-				return c
+	for _, g := range groups {
+		keys := byGroup[g]
+		var topKeys, restKeys []trendSeriesKey
+		if shared {
+			for _, k := range keys {
+				if _, ok := rank[k.breakdown]; ok {
+					topKeys = append(topKeys, k)
+				} else {
+					restKeys = append(restKeys, k)
+				}
 			}
-			// Tie-break on breakdown value ascending: matches rollup SQL
-			// (sum(cnt) DESC, dim_value ASC) so $others bucketing is identical.
-			return cmp.Compare(a.breakdown, b.breakdown)
-		})
+			slices.SortFunc(topKeys, func(a, b trendSeriesKey) int {
+				return cmp.Compare(rank[a.breakdown], rank[b.breakdown])
+			})
+		} else {
+			slices.SortFunc(keys, func(a, b trendSeriesKey) int {
+				if c := cmp.Compare(entriesByKey[b].total, entriesByKey[a].total); c != 0 {
+					return c
+				}
+				// Tie-break on breakdown value ascending: matches rollup SQL
+				// (sum(cnt) DESC, dim_value ASC) so $others bucketing is identical.
+				return cmp.Compare(a.breakdown, b.breakdown)
+			})
+			topKeys, restKeys = keys[:min(limit, len(keys))], keys[min(limit, len(keys)):]
+		}
 
-		if len(keys) <= limit {
-			newKeys = append(newKeys, keys...)
+		newKeys = append(newKeys, topKeys...)
+		if len(restKeys) == 0 {
 			continue
 		}
 
-		topKeys := keys[:limit]
-		restKeys := keys[limit:]
-		newKeys = append(newKeys, topKeys...)
-
-		othersKey := trendSeriesKey{eventKind: eventKind, breakdown: othersBreakdownKey}
+		othersKey := trendSeriesKey{eventIndex: g.eventIndex, eventKind: g.eventKind, breakdown: othersBreakdownKey}
 		othersEntry := entriesByKey[othersKey]
 		if othersEntry == nil {
-			othersEntry = &trendSeriesEntry{
-				eventKind: eventKind,
-				breakdown: othersBreakdown,
-			}
+			othersEntry = &trendSeriesEntry{breakdown: othersBreakdown}
 			entriesByKey[othersKey] = othersEntry
 		}
 
@@ -765,6 +792,30 @@ func applyTrendsTopN(
 	}
 
 	return newKeys, entriesByKey
+}
+
+// firstEventTopN ranks the breakdown combinations by the first event's totals, over all its
+// kinds, and returns the top limit with their rank. Without rankZeros a 0 total means no
+// rows, as the multi-event scan pads every event with 0s and the rollup ranks only rows.
+func firstEventTopN(orderedKeys []trendSeriesKey, entriesByKey map[trendSeriesKey]*trendSeriesEntry, limit int, rankZeros bool) map[string]int {
+	totals := map[string]float64{}
+	for _, k := range orderedKeys {
+		if k.eventIndex == 0 {
+			totals[k.breakdown] += entriesByKey[k].total
+		}
+	}
+	ranked := slices.Collect(maps.Keys(totals))
+	if !rankZeros {
+		ranked = slices.DeleteFunc(ranked, func(b string) bool { return totals[b] == 0 })
+	}
+	slices.SortFunc(ranked, func(a, b string) int {
+		return cmp.Or(cmp.Compare(totals[b], totals[a]), cmp.Compare(a, b))
+	})
+	rank := make(map[string]int, min(limit, len(ranked)))
+	for i, b := range ranked[:min(limit, len(ranked))] {
+		rank[b] = i
+	}
+	return rank
 }
 
 func mergeTrendPoints(dst *trendSeriesEntry, points []*insightsv1.DataPoint) {

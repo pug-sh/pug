@@ -30,8 +30,9 @@ service DashboardsService {
   // is rejected with CodeNotFound (no insert-as-new fallback). Duplicate
   // non-empty ids within one request are rejected with CodeInvalidArgument.
   // Last-write-wins under concurrent edits (the server acquires a row lock on
-  // the dashboard for the duration of the tx). The returned tiles are in
-  // request order so clients can map back to their local draft.
+  // the dashboard for the duration of the tx), unless expected_update_time is
+  // set. The returned tiles are in request order so clients can map back to
+  // their local draft.
   rpc Upsert(DashboardsServiceUpsertRequest) returns (DashboardsServiceUpsertResponse) {}
   rpc QueryDashboard(DashboardsServiceQueryDashboardRequest) returns (DashboardsServiceQueryDashboardResponse) {}
 }
@@ -303,6 +304,11 @@ message DashboardsServiceUpsertRequest {
   common.v1.TimeRangePreset default_time_range = 4 [(buf.validate.field).enum.defined_only = true];
   shared.insights.v1.Granularity default_granularity = 5 [(buf.validate.field).enum.defined_only = true];
   repeated DashboardTileInput tiles = 6 [(buf.validate.field).repeated.max_items = 100];
+  // The dashboard's update_time when the editor read it, sent back exactly as
+  // Get or Upsert returned it, to the microsecond. When set, a dashboard that
+  // changed since is refused with FailedPrecondition and DASHBOARD_CHANGED, and
+  // nothing is saved. Unset saves over any change.
+  google.protobuf.Timestamp expected_update_time = 7;
 }
 
 // DashboardTileInput is the same shape as DashboardTile minus server-assigned

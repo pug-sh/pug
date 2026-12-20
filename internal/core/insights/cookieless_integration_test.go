@@ -191,25 +191,17 @@ func TestIntegrationCookieless(t *testing.T) {
 	})
 }
 
-// TestIntegrationRollupBreakdownOrderIndependent is the end-to-end pin for the
-// rollup breakdown ranking: a trends query whose events carry DIFFERENT
-// aggregations must return the same numbers regardless of the order of the
-// `events` array.
+// TestIntegrationRollupBreakdownRanksByFirstEvent is the end-to-end pin for the
+// rollup breakdown ranking when events carry DIFFERENT aggregations: every event
+// keeps the values events[0] ranks, over the population events[0]'s metric
+// counts, and the rollup and raw paths agree in both orders of `events`.
 //
-// The shared top_vals CTE keyed its cookieless predicate off events[0] alone
-// while each branch keyed off its own aggregation, so reordering `events`
-// swapped the ranking population out from under every series. The corpus makes
-// that swap maximally visible: C01..C10 carry only cookieless traffic (high
-// event volume, zero consented users) while C11/C12 carry only consented
-// traffic (low volume, real users). Ranked over all traffic the top-10 is
-// C01..C10; ranked over consented-only it is C11/C12: disjoint, so a
-// regression cannot squeak through on a tie.
-//
-// Note WHAT gets corrupted: the page_view series is TOTAL and carries no
-// cookieless predicate in either ordering, so "TOTAL always counts all traffic"
-// still holds in aggregate. It broke only in the breakdown decomposition, which
-// is why an assertion on totals alone would not catch it.
-func TestIntegrationRollupBreakdownOrderIndependent(t *testing.T) {
+// The corpus makes the population maximally visible: C01..C10 carry only
+// cookieless traffic (high event volume, zero consented users) while C11/C12
+// carry only consented traffic (low volume, real users). Ranked over all
+// traffic the top-10 is C01..C10; ranked over consented-only it is C11/C12:
+// disjoint, so a ranking over the wrong population cannot pass on a tie.
+func TestIntegrationRollupBreakdownRanksByFirstEvent(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
 	}
@@ -264,10 +256,7 @@ func TestIntegrationRollupBreakdownOrderIndependent(t *testing.T) {
 		}.Build()
 	}
 
-	// totals maps "<kind>|<breakdown value>" to the series total. Values, not
-	// mere series names: a multi-event response also carries zero-filled cells
-	// synthesized for every (kind, breakdown) pair, so comparing name sets would
-	// compare the union of both kinds' top-Ns rather than each kind's own.
+	// totals maps "<kind>|<breakdown value>" to the series total.
 	totals := func(r *insightsv1.QueryRequest) map[string]float64 {
 		t.Helper()
 		resp, err := insights.ExecuteQuery(ctx, executor, projectID, r, time.Now())
@@ -285,32 +274,38 @@ func TestIntegrationRollupBreakdownOrderIndependent(t *testing.T) {
 		return out
 	}
 
-	forward := totals(req(pv, su))
-	reversed := totals(req(su, pv))
-
-	if !reflect.DeepEqual(forward, reversed) {
-		t.Fatalf("breakdown results depend on the order of `events`:\n  [page_view,signup] = %v\n  [signup,page_view] = %v",
-			forward, reversed)
-	}
-
-	// Positive checks, so the equality above cannot pass by both sides being
-	// equally wrong. page_view's $others is the discriminator: ranked over ALL
-	// traffic only C11+C12 fold into it (1+1=2). Had it ranked over the
-	// consented-only population (what events[0]=UNIQUE_USERS used to impose),
-	// C01..C10 would fold instead and $others would total 30.
-	if got := forward["page_view|$others"]; got != 2 {
-		t.Errorf("page_view $others = %v, want 2 (only consented-only C11+C12 fold); "+
-			"30 means it ranked over the consented population instead of all traffic", got)
-	}
-	if got := forward["page_view|C01"]; got != 3 {
-		t.Errorf("page_view C01 = %v, want 3 (named by volume across all traffic)", got)
-	}
-	// signup is UNIQUE_USERS, so its own ranking excludes cookieless: the
-	// consented-only countries are the ones it names.
-	if got := forward["signup|C11"]; got != 1 {
-		t.Errorf("signup C11 = %v, want 1 (consented user named by the UNIQUE_USERS ranking)", got)
-	}
-	if got := forward["signup|C01"]; got != 0 {
-		t.Errorf("signup C01 = %v, want 0 (cookieless-only country has no consented users)", got)
+	for _, c := range []struct {
+		order  string
+		events []*insightsv1.EventQuery
+		want   map[string]float64
+	}{
+		{
+			// Ranked by page_view's volume over all traffic: C11 and C12 fold.
+			"page_view first", []*insightsv1.EventQuery{pv, su},
+			map[string]float64{"page_view|$others": 2, "signup|$others": 2},
+		},
+		{
+			// Ranked by signup's consented users: only C11 and C12 have any.
+			"signup first", []*insightsv1.EventQuery{su, pv},
+			map[string]float64{
+				"signup|C11": 1, "signup|C12": 1, "signup|$others": 0,
+				"page_view|C11": 1, "page_view|C12": 1, "page_view|$others": 30,
+			},
+		},
+	} {
+		t.Run(c.order, func(t *testing.T) {
+			r := req(c.events...)
+			assertTrendsParity(t, ctx, executor, projectID, r)
+			want := c.want
+			if c.order == "page_view first" {
+				for i := 1; i <= 10; i++ {
+					want[fmt.Sprintf("page_view|C%02d", i)] = 3
+					want[fmt.Sprintf("signup|C%02d", i)] = 0
+				}
+			}
+			if got := totals(r); !reflect.DeepEqual(got, want) {
+				t.Errorf("totals:\n got %v\nwant %v", got, want)
+			}
+		})
 	}
 }

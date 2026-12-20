@@ -77,6 +77,8 @@ type TrendsQuery struct {
 	args           []any
 	properties     []string // breakdown property names for GroupSeries
 	breakdownLimit int
+	events         int
+	rankZeros      bool
 }
 
 func (q TrendsQuery) SQL() string          { return q.sql }
@@ -84,6 +86,8 @@ func (q TrendsQuery) Args() []any          { return q.args }
 func (q TrendsQuery) NumBreakdowns() int   { return len(q.properties) }
 func (q TrendsQuery) Properties() []string { return q.properties }
 func (q TrendsQuery) BreakdownLimit() int  { return q.breakdownLimit }
+func (q TrendsQuery) Events() int          { return q.events }
+func (q TrendsQuery) RankZeros() bool      { return q.rankZeros }
 
 // ScalarQuery is the compiled SQL for a single-value query (segmentation).
 type ScalarQuery struct {
@@ -198,6 +202,14 @@ func BuildTrendsQuery(req *insightsv1.QueryRequest, projectID string) (TrendsQue
 		args:           args,
 		properties:     breakdownProps(req.GetSpec().GetBreakdowns()),
 		breakdownLimit: effectiveBreakdownLimit(req.GetSpec().GetBreakdownLimit()),
+		events:         len(events),
+		// A sum, average, min or max can be 0 where the event has rows.
+		rankZeros: slices.Contains([]insightsv1.AggregationType{
+			insightsv1.AggregationType_AGGREGATION_TYPE_SUM,
+			insightsv1.AggregationType_AGGREGATION_TYPE_AVG,
+			insightsv1.AggregationType_AGGREGATION_TYPE_MIN,
+			insightsv1.AggregationType_AGGREGATION_TYPE_MAX,
+		}, events[0].GetAggregation()),
 	}, nil
 }
 
@@ -227,6 +239,7 @@ func BuildSessionTrendsQuery(req *insightsv1.QueryRequest, projectID string) (Tr
 		args:           args,
 		properties:     breakdownProps(req.GetSpec().GetBreakdowns()),
 		breakdownLimit: effectiveBreakdownLimit(req.GetSpec().GetBreakdownLimit()),
+		events:         1,
 	}, nil
 }
 
@@ -413,6 +426,7 @@ func buildTrendsBranchQuery(
 
 	selectExprs := []string{
 		bucket + " AS t",
+		eventIndexExpr(idx),
 		"kind AS event_kind",
 	}
 	for j, bd := range breakdowns {
@@ -506,8 +520,8 @@ func buildTrendsMultiEvent(req *insightsv1.QueryRequest, projectID string, event
 
 		kind := ev.GetEvent().GetKind()
 		eventMetaParts = append(eventMetaParts, fmt.Sprintf(
-			"SELECT CAST(%d AS Int64) AS event_index, %s AS event_kind",
-			i, sqlStringLiteral(kind),
+			"SELECT %s, %s AS event_kind",
+			eventIndexExpr(i), sqlStringLiteral(kind),
 		))
 		valueCases = append(valueCases, fmt.Sprintf("WHEN %d THEN a.val_%d", i, i))
 	}
@@ -531,7 +545,7 @@ func buildTrendsMultiEvent(req *insightsv1.QueryRequest, projectID string, event
 	eventsMetaExpr := strings.Join(eventMetaParts, " UNION ALL ")
 	valueExpr := fmt.Sprintf("CASE s.event_index %s END AS value", strings.Join(valueCases, " "))
 
-	finalSelect := []string{"a.t", "s.event_kind"}
+	finalSelect := []string{"a.t", "s.event_index", "s.event_kind"}
 	for j := range breakdowns {
 		finalSelect = append(finalSelect, fmt.Sprintf("a.breakdown_%d", j))
 	}
@@ -546,8 +560,13 @@ func buildTrendsMultiEvent(req *insightsv1.QueryRequest, projectID string, event
 		OrderBy(orderBy...), nil
 }
 
+// eventIndexExpr projects a trends row's event_index, which QueryTrends scans as an int32.
+func eventIndexExpr(i int) string {
+	return fmt.Sprintf("CAST(%d AS Int32) AS event_index", i)
+}
+
 func trendsOrderBy(breakdowns []*insightsv1.Breakdown) []string {
-	orderBy := []string{"t ASC", "event_kind ASC"}
+	orderBy := []string{"t ASC", "event_kind ASC", "event_index ASC"}
 	for j := range breakdowns {
 		orderBy = append(orderBy, fmt.Sprintf("breakdown_%d ASC", j))
 	}
@@ -632,6 +651,7 @@ func buildSessionTrends(req *insightsv1.QueryRequest, projectID string) (*chq.Qu
 	breakdowns := req.GetSpec().GetBreakdowns()
 	selectExprs := []string{
 		bucket + " AS t",
+		eventIndexExpr(0),
 		sqlStringLiteral(sessionEventKind(session)) + " AS event_kind",
 	}
 	groupByCols := []string{"t"}

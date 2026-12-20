@@ -74,7 +74,7 @@ func TestIntegrationWebAnalytics(t *testing.T) {
 		got := assertTrendsParityBy(t, ctx, executor, webRollProject, req, "$screenSize")
 		// alice+carol desktop on Jan 1, bob mobile.
 		for key, want := range map[string]float64{
-			"page_view|1920x1080|2024-01-01": 2, "page_view|390x844|2024-01-01": 1,
+			"0:page_view|1920x1080|2024-01-01": 2, "0:page_view|390x844|2024-01-01": 1,
 		} {
 			if got[key] != want {
 				t.Errorf("screen size %s = %v, want %v (all: %v)", key, got[key], want, got)
@@ -1028,14 +1028,14 @@ func flattenTrendsRespBy(resp *insightsv1.QueryResponse, prop string) map[string
 	for _, s := range resp.GetTrends().GetSeries() {
 		bd := s.GetBreakdown()[prop]
 		for _, p := range s.GetPoints() {
-			out[s.GetEventKind()+"|"+bd+"|"+p.GetTime().AsTime().Format("2006-01-02")] = p.GetValue()
+			out[fmt.Sprintf("%d:%s|%s|%s", s.GetEventIndex(), s.GetEventKind(), bd, p.GetTime().AsTime().Format("2006-01-02"))] = p.GetValue()
 		}
 	}
 	return out
 }
 
 // assertTrendsParityBy asserts rollup==raw and returns the flattened rollup
-// result keyed "kind|breakdown|date" for sanity assertions.
+// result keyed "index:kind|breakdown|date" for sanity assertions.
 func assertTrendsParityBy(t *testing.T, ctx context.Context, executor *insights.Executor, projectID string, req *insightsv1.QueryRequest, prop string) map[string]float64 {
 	t.Helper()
 	resp, err := insights.ExecuteQuery(ctx, executor, projectID, req, time.Now())
@@ -1052,7 +1052,7 @@ func assertTrendsParityBy(t *testing.T, ctx context.Context, executor *insights.
 	if err != nil {
 		t.Fatalf("QueryTrends (raw): %v", err)
 	}
-	series, err := insights.GroupSeries(ctx, rawRows, rawQ.Properties(), rawQ.BreakdownLimit())
+	series, err := insights.GroupSeries(ctx, rawRows, rawQ.Properties(), rawQ.BreakdownLimit(), rawQ.Events(), rawQ.RankZeros())
 	if err != nil {
 		t.Fatalf("GroupSeries (raw): %v", err)
 	}
