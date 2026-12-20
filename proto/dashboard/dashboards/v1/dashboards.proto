@@ -174,11 +174,22 @@ message VisualizationOptions {
   };
 
   enum YAxisFormat {
-    Y_AXIS_FORMAT_UNSPECIFIED = 0; // client default: NUMBER
+    Y_AXIS_FORMAT_UNSPECIFIED = 0; // client default: plain, 27.4K where room is short and 27,412 in full
     Y_AXIS_FORMAT_NUMBER = 1;
-    Y_AXIS_FORMAT_PERCENT = 2;
-    Y_AXIS_FORMAT_DURATION_MS = 3;
+    Y_AXIS_FORMAT_PERCENT = 2; // a fraction: 0.256 prints 25.6%
+    Y_AXIS_FORMAT_DURATION_MS = 3; // a duration whose values are milliseconds
     Y_AXIS_FORMAT_COMPACT = 4; // abbreviated, e.g. 27K / 1.5M
+    // A duration whose values are seconds: the unit a duration_value property
+    // and a session's length are stored in.
+    Y_AXIS_FORMAT_DURATION_SECONDS = 5;
+    Y_AXIS_FORMAT_DURATION_MINUTES = 6; // a duration whose values are minutes
+    Y_AXIS_FORMAT_DURATION_HOURS = 7; // a duration whose values are hours
+    // A percent whose values are out of 100, as a session's bounce rate is: 25.6
+    // prints 25.6%.
+    Y_AXIS_FORMAT_PERCENT_OF_HUNDRED = 8;
+    // A size whose values are bytes, as a file event's size_bytes is, printed in
+    // KB, MB, GB or TB of 1,000 each.
+    Y_AXIS_FORMAT_SIZE_BYTES = 9;
   }
 
   enum LegendPosition {

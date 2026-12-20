@@ -240,11 +240,22 @@ func (x ThresholdRule_Tone) Number() protoreflect.EnumNumber {
 type VisualizationOptions_YAxisFormat int32
 
 const (
-	VisualizationOptions_Y_AXIS_FORMAT_UNSPECIFIED VisualizationOptions_YAxisFormat = 0 // client default: NUMBER
+	VisualizationOptions_Y_AXIS_FORMAT_UNSPECIFIED VisualizationOptions_YAxisFormat = 0 // client default: plain, 27.4K where room is short and 27,412 in full
 	VisualizationOptions_Y_AXIS_FORMAT_NUMBER      VisualizationOptions_YAxisFormat = 1
-	VisualizationOptions_Y_AXIS_FORMAT_PERCENT     VisualizationOptions_YAxisFormat = 2
-	VisualizationOptions_Y_AXIS_FORMAT_DURATION_MS VisualizationOptions_YAxisFormat = 3
+	VisualizationOptions_Y_AXIS_FORMAT_PERCENT     VisualizationOptions_YAxisFormat = 2 // a fraction: 0.256 prints 25.6%
+	VisualizationOptions_Y_AXIS_FORMAT_DURATION_MS VisualizationOptions_YAxisFormat = 3 // a duration whose values are milliseconds
 	VisualizationOptions_Y_AXIS_FORMAT_COMPACT     VisualizationOptions_YAxisFormat = 4 // abbreviated, e.g. 27K / 1.5M
+	// A duration whose values are seconds: the unit a duration_value property
+	// and a session's length are stored in.
+	VisualizationOptions_Y_AXIS_FORMAT_DURATION_SECONDS VisualizationOptions_YAxisFormat = 5
+	VisualizationOptions_Y_AXIS_FORMAT_DURATION_MINUTES VisualizationOptions_YAxisFormat = 6 // a duration whose values are minutes
+	VisualizationOptions_Y_AXIS_FORMAT_DURATION_HOURS   VisualizationOptions_YAxisFormat = 7 // a duration whose values are hours
+	// A percent whose values are out of 100, as a session's bounce rate is: 25.6
+	// prints 25.6%.
+	VisualizationOptions_Y_AXIS_FORMAT_PERCENT_OF_HUNDRED VisualizationOptions_YAxisFormat = 8
+	// A size whose values are bytes, as a file event's size_bytes is, printed in
+	// KB, MB, GB or TB of 1,000 each.
+	VisualizationOptions_Y_AXIS_FORMAT_SIZE_BYTES VisualizationOptions_YAxisFormat = 9
 )
 
 // Enum value maps for VisualizationOptions_YAxisFormat.
@@ -255,13 +266,23 @@ var (
 		2: "Y_AXIS_FORMAT_PERCENT",
 		3: "Y_AXIS_FORMAT_DURATION_MS",
 		4: "Y_AXIS_FORMAT_COMPACT",
+		5: "Y_AXIS_FORMAT_DURATION_SECONDS",
+		6: "Y_AXIS_FORMAT_DURATION_MINUTES",
+		7: "Y_AXIS_FORMAT_DURATION_HOURS",
+		8: "Y_AXIS_FORMAT_PERCENT_OF_HUNDRED",
+		9: "Y_AXIS_FORMAT_SIZE_BYTES",
 	}
 	VisualizationOptions_YAxisFormat_value = map[string]int32{
-		"Y_AXIS_FORMAT_UNSPECIFIED": 0,
-		"Y_AXIS_FORMAT_NUMBER":      1,
-		"Y_AXIS_FORMAT_PERCENT":     2,
-		"Y_AXIS_FORMAT_DURATION_MS": 3,
-		"Y_AXIS_FORMAT_COMPACT":     4,
+		"Y_AXIS_FORMAT_UNSPECIFIED":        0,
+		"Y_AXIS_FORMAT_NUMBER":             1,
+		"Y_AXIS_FORMAT_PERCENT":            2,
+		"Y_AXIS_FORMAT_DURATION_MS":        3,
+		"Y_AXIS_FORMAT_COMPACT":            4,
+		"Y_AXIS_FORMAT_DURATION_SECONDS":   5,
+		"Y_AXIS_FORMAT_DURATION_MINUTES":   6,
+		"Y_AXIS_FORMAT_DURATION_HOURS":     7,
+		"Y_AXIS_FORMAT_PERCENT_OF_HUNDRED": 8,
+		"Y_AXIS_FORMAT_SIZE_BYTES":         9,
 	}
 )
 
@@ -4487,7 +4508,7 @@ const file_dashboard_dashboards_v1_dashboards_proto_rawDesc = "" +
 	"hide_title\x18\x03 \x01(\bR\thideTitle\x12\x1e\n" +
 	"\n" +
 	"borderless\x18\x04 \x01(\bR\n" +
-	"borderless\"\xe0\x06\n" +
+	"borderless\"\x8e\b\n" +
 	"\x14VisualizationOptions\x12g\n" +
 	"\ry_axis_format\x18\x01 \x01(\x0e29.dashboard.dashboards.v1.VisualizationOptions.YAxisFormatB\b\xbaH\x05\x82\x01\x02\x10\x01R\vyAxisFormat\x12\x1b\n" +
 	"\tlog_scale\x18\x02 \x01(\bR\blogScale\x12\x1f\n" +
@@ -4496,13 +4517,18 @@ const file_dashboard_dashboards_v1_dashboards_proto_rawDesc = "" +
 	"\rzero_baseline\x18\x04 \x01(\bR\fzeroBaseline\x12%\n" +
 	"\x0ehide_sparkline\x18\x05 \x01(\bR\rhideSparkline\x12o\n" +
 	"\x0flegend_position\x18\x06 \x01(\x0e2<.dashboard.dashboards.v1.VisualizationOptions.LegendPositionB\b\xbaH\x05\x82\x01\x02\x10\x01R\x0elegendPosition\x12&\n" +
-	"\x0fhide_pie_labels\x18\a \x01(\bR\rhidePieLabels\"\x9b\x01\n" +
+	"\x0fhide_pie_labels\x18\a \x01(\bR\rhidePieLabels\"\xc9\x02\n" +
 	"\vYAxisFormat\x12\x1d\n" +
 	"\x19Y_AXIS_FORMAT_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14Y_AXIS_FORMAT_NUMBER\x10\x01\x12\x19\n" +
 	"\x15Y_AXIS_FORMAT_PERCENT\x10\x02\x12\x1d\n" +
 	"\x19Y_AXIS_FORMAT_DURATION_MS\x10\x03\x12\x19\n" +
-	"\x15Y_AXIS_FORMAT_COMPACT\x10\x04\"\x81\x01\n" +
+	"\x15Y_AXIS_FORMAT_COMPACT\x10\x04\x12\"\n" +
+	"\x1eY_AXIS_FORMAT_DURATION_SECONDS\x10\x05\x12\"\n" +
+	"\x1eY_AXIS_FORMAT_DURATION_MINUTES\x10\x06\x12 \n" +
+	"\x1cY_AXIS_FORMAT_DURATION_HOURS\x10\a\x12$\n" +
+	" Y_AXIS_FORMAT_PERCENT_OF_HUNDRED\x10\b\x12\x1c\n" +
+	"\x18Y_AXIS_FORMAT_SIZE_BYTES\x10\t\"\x81\x01\n" +
 	"\x0eLegendPosition\x12\x1f\n" +
 	"\x1bLEGEND_POSITION_UNSPECIFIED\x10\x00\x12\x1a\n" +
 	"\x16LEGEND_POSITION_BOTTOM\x10\x01\x12\x19\n" +
