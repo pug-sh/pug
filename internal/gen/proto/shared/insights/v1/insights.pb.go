@@ -761,9 +761,12 @@ func (x *InsightQuerySpec) ClearIncludeBots() {
 type InsightQuerySpec_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
-	InsightType    *InsightType
-	Events         []*EventQuery
-	Breakdowns     []*Breakdown
+	InsightType *InsightType
+	Events      []*EventQuery
+	Breakdowns  []*Breakdown
+	// How many breakdown values to keep, 10 when 0; the rest add up under
+	// "$others". Trends keeps them per event and kind; with two or more events,
+	// every event keeps only the values the first event counts most.
 	BreakdownLimit *int32
 	// Optional grouped filters for top-level conditions.
 	// Each group combines its filters via group.operator.
@@ -3707,7 +3710,7 @@ func (b0 Breakdown_builder) Build() *Breakdown {
 	return m0
 }
 
-// TrendsResult contains one TrendSeries per (event_kind, breakdown) combination.
+// TrendsResult contains one TrendSeries per event, event kind and breakdown combination.
 type TrendsResult struct {
 	state             protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_Series *[]*TrendSeries        `protobuf:"bytes,1,rep,name=series"`
@@ -3773,6 +3776,7 @@ type TrendSeries struct {
 	xxx_hidden_EventKind   *string                `protobuf:"bytes,1,opt,name=event_kind,json=eventKind"`
 	xxx_hidden_Breakdown   map[string]string      `protobuf:"bytes,2,rep,name=breakdown" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	xxx_hidden_Points      *[]*DataPoint          `protobuf:"bytes,3,rep,name=points"`
+	xxx_hidden_EventIndex  int32                  `protobuf:"varint,4,opt,name=event_index,json=eventIndex"`
 	XXX_raceDetectHookData protoimpl.RaceDetectHookData
 	XXX_presence           [1]uint32
 	unknownFields          protoimpl.UnknownFields
@@ -3830,9 +3834,16 @@ func (x *TrendSeries) GetPoints() []*DataPoint {
 	return nil
 }
 
+func (x *TrendSeries) GetEventIndex() int32 {
+	if x != nil {
+		return x.xxx_hidden_EventIndex
+	}
+	return 0
+}
+
 func (x *TrendSeries) SetEventKind(v string) {
 	x.xxx_hidden_EventKind = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 3)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
 }
 
 func (x *TrendSeries) SetBreakdown(v map[string]string) {
@@ -3843,6 +3854,11 @@ func (x *TrendSeries) SetPoints(v []*DataPoint) {
 	x.xxx_hidden_Points = &v
 }
 
+func (x *TrendSeries) SetEventIndex(v int32) {
+	x.xxx_hidden_EventIndex = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 4)
+}
+
 func (x *TrendSeries) HasEventKind() bool {
 	if x == nil {
 		return false
@@ -3850,9 +3866,21 @@ func (x *TrendSeries) HasEventKind() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
 }
 
+func (x *TrendSeries) HasEventIndex() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
+}
+
 func (x *TrendSeries) ClearEventKind() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_EventKind = nil
+}
+
+func (x *TrendSeries) ClearEventIndex() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 3)
+	x.xxx_hidden_EventIndex = 0
 }
 
 type TrendSeries_builder struct {
@@ -3861,6 +3889,10 @@ type TrendSeries_builder struct {
 	EventKind *string
 	Breakdown map[string]string
 	Points    []*DataPoint
+	// The index in spec.events of the event the series counts, so two events of
+	// one kind can be told apart. An event with no kind counts every kind, in one
+	// series per kind. A session metric's series has index 0.
+	EventIndex *int32
 }
 
 func (b0 TrendSeries_builder) Build() *TrendSeries {
@@ -3868,11 +3900,15 @@ func (b0 TrendSeries_builder) Build() *TrendSeries {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.EventKind != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 3)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
 		x.xxx_hidden_EventKind = b.EventKind
 	}
 	x.xxx_hidden_Breakdown = b.Breakdown
 	x.xxx_hidden_Points = &b.Points
+	if b.EventIndex != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 4)
+		x.xxx_hidden_EventIndex = *b.EventIndex
+	}
 	return m0
 }
 
@@ -5487,12 +5523,14 @@ const file_shared_insights_v1_insights_proto_rawDesc = "" +
 	"\tBreakdown\x12:\n" +
 	"\bproperty\x18\x01 \x01(\tB\x1e\xbaH\x1b\xc8\x01\x01r\x162\x14^\\$?[a-zA-Z0-9_.-]+$R\bproperty\"G\n" +
 	"\fTrendsResult\x127\n" +
-	"\x06series\x18\x01 \x03(\v2\x1f.shared.insights.v1.TrendSeriesR\x06series\"\xef\x01\n" +
+	"\x06series\x18\x01 \x03(\v2\x1f.shared.insights.v1.TrendSeriesR\x06series\"\x90\x02\n" +
 	"\vTrendSeries\x12\x1d\n" +
 	"\n" +
 	"event_kind\x18\x01 \x01(\tR\teventKind\x12L\n" +
 	"\tbreakdown\x18\x02 \x03(\v2..shared.insights.v1.TrendSeries.BreakdownEntryR\tbreakdown\x125\n" +
-	"\x06points\x18\x03 \x03(\v2\x1d.shared.insights.v1.DataPointR\x06points\x1a<\n" +
+	"\x06points\x18\x03 \x03(\v2\x1d.shared.insights.v1.DataPointR\x06points\x12\x1f\n" +
+	"\vevent_index\x18\x04 \x01(\x05R\n" +
+	"eventIndex\x1a<\n" +
 	"\x0eBreakdownEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"*\n" +

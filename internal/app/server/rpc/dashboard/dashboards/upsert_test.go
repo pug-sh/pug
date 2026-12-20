@@ -9,6 +9,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/rs/xid"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/pug-sh/pug/internal/apperr"
 	coredashboards "github.com/pug-sh/pug/internal/core/dashboards"
@@ -1174,6 +1175,111 @@ func TestHandler_Upsert_NoChangeKeepsDashboardUpdateTime(t *testing.T) {
 	if !t0.Equal(t1) {
 		t.Errorf("dashboard update_time bumped on byte-identical re-Upsert: %v to %v", t0, t1)
 	}
+}
+
+func TestHandler_Upsert_ExpectedUpdateTime(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	s, projectID, svc := newIntegrationServer(t)
+	ctx := context.Background()
+
+	dash, err := svc.CreateDashboard(ctx, projectID, "Board", "",
+		commonv1.TimeRangePreset_TIME_RANGE_PRESET_LAST_30_DAYS, insightsv1.Granularity_GRANULARITY_DAY)
+	if err != nil {
+		t.Fatalf("CreateDashboard: %v", err)
+	}
+	read, err := s.Get(authCtx(projectID), connect.NewRequest(dashboardsv1.DashboardsServiceGetRequest_builder{
+		Id: proto.String(dash.ID),
+	}.Build()))
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	upsert := func(name string, expected *timestamppb.Timestamp) (*dashboardsv1.Dashboard, error) {
+		resp, err := s.Upsert(authCtx(projectID), connect.NewRequest(dashboardsv1.DashboardsServiceUpsertRequest_builder{
+			Id:                 proto.String(dash.ID),
+			DisplayName:        proto.String(name),
+			ExpectedUpdateTime: expected,
+		}.Build()))
+		if err != nil {
+			return nil, err
+		}
+		return resp.Msg.GetDashboard(), nil
+	}
+
+	saved, err := upsert("First", read.Msg.GetDashboard().GetUpdateTime())
+	if err != nil {
+		t.Fatalf("save of the time read: %v", err)
+	}
+	_, err = upsert("Stale", read.Msg.GetDashboard().GetUpdateTime())
+	assertCode(t, err, connect.CodeFailedPrecondition)
+	assertReason(t, err, apperr.ReasonDashboardChanged)
+	if _, err := upsert("Second", saved.GetUpdateTime()); err != nil {
+		t.Fatalf("save of the time the last save returned: %v", err)
+	}
+	if _, err := upsert("Unchecked", nil); err != nil {
+		t.Fatalf("save without a time: %v", err)
+	}
+
+	after, err := s.Get(authCtx(projectID), connect.NewRequest(dashboardsv1.DashboardsServiceGetRequest_builder{
+		Id: proto.String(dash.ID),
+	}.Build()))
+	if err != nil {
+		t.Fatalf("after Get: %v", err)
+	}
+	if got := after.Msg.GetDashboard().GetDisplayName(); got != "Unchecked" {
+		t.Errorf("display name = %q, want Unchecked", got)
+	}
+}
+
+// TestHandler_Upsert_ExpectedUpdateTimeConcurrent saves twice at once from one
+// read: the second to take the lock sees the first's save and is refused.
+func TestHandler_Upsert_ExpectedUpdateTimeConcurrent(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	s, projectID, svc := newIntegrationServer(t)
+	ctx := context.Background()
+
+	dash, err := svc.CreateDashboard(ctx, projectID, "Board", "",
+		commonv1.TimeRangePreset_TIME_RANGE_PRESET_LAST_30_DAYS, insightsv1.Granularity_GRANULARITY_DAY)
+	if err != nil {
+		t.Fatalf("CreateDashboard: %v", err)
+	}
+	read, err := s.Get(authCtx(projectID), connect.NewRequest(dashboardsv1.DashboardsServiceGetRequest_builder{
+		Id: proto.String(dash.ID),
+	}.Build()))
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+
+	var wg sync.WaitGroup
+	start := make(chan struct{})
+	errs := make([]error, 2)
+	for i, name := range []string{"A", "B"} {
+		wg.Go(func() {
+			<-start
+			_, errs[i] = s.Upsert(authCtx(projectID), connect.NewRequest(dashboardsv1.DashboardsServiceUpsertRequest_builder{
+				Id:                 proto.String(dash.ID),
+				DisplayName:        proto.String(name),
+				ExpectedUpdateTime: read.Msg.GetDashboard().GetUpdateTime(),
+			}.Build()))
+		})
+	}
+	close(start)
+	wg.Wait()
+
+	var refused []error
+	for _, err := range errs {
+		if err != nil {
+			refused = append(refused, err)
+		}
+	}
+	if len(refused) != 1 {
+		t.Fatalf("%d saves refused, want 1: %v", len(refused), errs)
+	}
+	assertCode(t, refused[0], connect.CodeFailedPrecondition)
+	assertReason(t, refused[0], apperr.ReasonDashboardChanged)
 }
 
 // TestHandler_Upsert_OnlyTileEditBumpsDashboardUpdateTime pins the gating

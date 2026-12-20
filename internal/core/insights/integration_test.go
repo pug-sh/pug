@@ -144,7 +144,7 @@ func TestIntegration(t *testing.T) {
 			t.Fatalf("QueryTrends: %v", err)
 		}
 
-		series, err := insights.GroupSeries(ctx, rows, q.Properties(), q.BreakdownLimit())
+		series, err := insights.GroupSeries(ctx, rows, q.Properties(), q.BreakdownLimit(), q.Events(), q.RankZeros())
 		if err != nil {
 			t.Fatalf("GroupSeries: %v", err)
 		}
@@ -335,7 +335,7 @@ func TestIntegration(t *testing.T) {
 			t.Fatalf("QueryTrends: %v", err)
 		}
 
-		series, err := insights.GroupSeries(ctx, rows, q.Properties(), q.BreakdownLimit())
+		series, err := insights.GroupSeries(ctx, rows, q.Properties(), q.BreakdownLimit(), q.Events(), q.RankZeros())
 		if err != nil {
 			t.Fatalf("GroupSeries: %v", err)
 		}
@@ -383,7 +383,7 @@ func TestIntegration(t *testing.T) {
 			t.Fatalf("QueryTrends: %v", err)
 		}
 
-		series, err := insights.GroupSeries(ctx, rows, q.Properties(), q.BreakdownLimit())
+		series, err := insights.GroupSeries(ctx, rows, q.Properties(), q.BreakdownLimit(), q.Events(), q.RankZeros())
 		if err != nil {
 			t.Fatalf("GroupSeries: %v", err)
 		}
@@ -1261,8 +1261,8 @@ func TestIntegration(t *testing.T) {
 		if !reflect.DeepEqual(rollup, raw) {
 			t.Errorf("rollup vs raw mismatch:\nrollup=%v\nraw=%v", rollup, raw)
 		}
-		if rollup["page_view|US|2024-01-01"] != 2 {
-			t.Errorf("sanity: page_view|US|2024-01-01 = %v, want 2 (all: %v)", rollup["page_view|US|2024-01-01"], rollup)
+		if rollup["0:page_view|US|2024-01-01"] != 2 {
+			t.Errorf("sanity: page_view|US|2024-01-01 = %v, want 2 (all: %v)", rollup["0:page_view|US|2024-01-01"], rollup)
 		}
 	})
 
@@ -1758,7 +1758,7 @@ func TestIntegration(t *testing.T) {
 			t.Errorf("multi-event breakdown rollup vs raw mismatch:\nrollup=%v\nraw=%v", rollup, raw)
 		}
 		// Sanity: both kinds present, US page_view spans days 1+2.
-		if rollup["page_view|US|2024-01-01"] != 1 || rollup["signup|GB|2024-01-02"] != 1 {
+		if rollup["0:page_view|US|2024-01-01"] != 1 || rollup["1:signup|GB|2024-01-02"] != 1 {
 			t.Errorf("unexpected multi-event values: %v", rollup)
 		}
 	})
@@ -1814,8 +1814,8 @@ func TestIntegration(t *testing.T) {
 			t.Errorf("$others rollup vs raw mismatch:\nrollup=%v\nraw=%v", rollup, raw)
 		}
 		// FR (below the top-2 cut) must collapse into a single $others bucket.
-		if rollup["page_view|$others|2024-01-01"] != 1 {
-			t.Errorf("expected FR collapsed into $others=1, got %v (all: %v)", rollup["page_view|$others|2024-01-01"], rollup)
+		if rollup["0:page_view|$others|2024-01-01"] != 1 {
+			t.Errorf("expected FR collapsed into $others=1, got %v (all: %v)", rollup["0:page_view|$others|2024-01-01"], rollup)
 		}
 	})
 
@@ -1886,11 +1886,11 @@ func TestIntegration(t *testing.T) {
 		}
 		// Anchor the expectation so a future change cannot make both paths agree on
 		// the WRONG answer: raw's ranking is the contract, and it keeps US.
-		if rollup["page_view|US|2024-01-01"] != 2 {
-			t.Errorf("US must survive the cut with 2 users on day 1, got %v (all: %v)", rollup["page_view|US|2024-01-01"], rollup)
+		if rollup["0:page_view|US|2024-01-01"] != 2 {
+			t.Errorf("US must survive the cut with 2 users on day 1, got %v (all: %v)", rollup["0:page_view|US|2024-01-01"], rollup)
 		}
-		if rollup["page_view|$others|2024-01-01"] != 3 {
-			t.Errorf("GB must collapse into $others=3 on day 1, got %v (all: %v)", rollup["page_view|$others|2024-01-01"], rollup)
+		if rollup["0:page_view|$others|2024-01-01"] != 3 {
+			t.Errorf("GB must collapse into $others=3 on day 1, got %v (all: %v)", rollup["0:page_view|$others|2024-01-01"], rollup)
 		}
 	})
 
@@ -1899,21 +1899,9 @@ func TestIntegration(t *testing.T) {
 		// ties and both kinds rank US > GB > FR, so rollup and raw pick {US, GB},
 		// parity holds, and zero-fill on $others cells is exercised end-to-end.
 		//
-		// This seed used to ALSO have to avoid per-kind orderings that diverge from
-		// the cross-kind ordering: the rollup ranked one shared top_vals over
-		// OR(kinds) while raw ranked per-kind, so a divergent seed broke parity and
-		// that difference was left out of scope here. It is no longer a constraint:
-		// the rollup now builds one top_vals_<i> per event, scoped to that event's
-		// kind, over that event's own population, and ranked by the SUM of that
-		// event's per-bucket values (a top_grain_<i> CTE at the query's own bucket
-		// grain, summed), which is what applyTrendsTopN accumulates.
-		//
-		// All three axes matter and each broke separately; the metric axis survived
-		// longest because a window-wide aggregate equals the per-bucket sum for
-		// TOTAL, so single-day and TOTAL-only seeds could not see it.
-		// TestIntegrationRollupBreakdownOrderIndependent (cookieless_integration_test.go)
-		// covers the divergent-kind shape; rollup_parity_trends_multiday_unique_users_top_n
-		// covers the non-additive-metric shape.
+		// TestIntegrationRollupBreakdownRanksByFirstEvent (cookieless_integration_test.go)
+		// covers kinds that rank differently; rollup_parity_trends_multiday_unique_users_top_n
+		// covers a metric that isn't additive across buckets.
 		const projectID = "proj_rollup_multi_others"
 		seed := []struct{ kind, user, cc string }{
 			{"page_view", "u1", "US"}, {"page_view", "u2", "US"}, {"page_view", "u3", "US"},
@@ -1953,12 +1941,12 @@ func TestIntegration(t *testing.T) {
 		}
 		rollup := flattenTrendsResp(resp)
 		want := map[string]float64{
-			"page_view|US|2024-01-01":      5,
-			"page_view|GB|2024-01-01":      3,
-			"page_view|$others|2024-01-01": 1,
-			"signup|US|2024-01-01":         4,
-			"signup|GB|2024-01-01":         2,
-			"signup|$others|2024-01-01":    1,
+			"0:page_view|US|2024-01-01":      5,
+			"0:page_view|GB|2024-01-01":      3,
+			"0:page_view|$others|2024-01-01": 1,
+			"1:signup|US|2024-01-01":         4,
+			"1:signup|GB|2024-01-01":         2,
+			"1:signup|$others|2024-01-01":    1,
 		}
 		if !reflect.DeepEqual(rollup, want) {
 			t.Errorf("multi-event $others rollup mismatch:\nwant=%v\ngot =%v", want, rollup)
@@ -1966,10 +1954,9 @@ func TestIntegration(t *testing.T) {
 	})
 
 	t.Run("rollup_parity_trends_multi_event_divergent_top_n", func(t *testing.T) {
-		// The seed above shares one ranking across kinds; this one inverts it, so
-		// each kind names a value the other folded into $others. Zero-filling is
-		// per-kind for exactly this reason: a global grid synthesizes page_view|GB=0
-		// while GB's 5 views are already inside page_view|$others.
+		// The seed above ranks alike across kinds; this one inverts it, so signup
+		// on its own would name GB. Both kinds keep page_view's top 2, so GB's 9
+		// signups go to signup|$others and FR's 1 signup stays named.
 		const projectID = "proj_rollup_divergent_topn"
 		seed := func(kind, cc string, n int) {
 			t.Helper()
@@ -2009,15 +1996,15 @@ func TestIntegration(t *testing.T) {
 			t.Fatalf("ExecuteQuery: %v", err)
 		}
 		want := map[string]float64{
-			"page_view|FR|2024-01-01":      20,
-			"page_view|US|2024-01-01":      10,
-			"page_view|$others|2024-01-01": 5,
-			"signup|GB|2024-01-01":         9,
-			"signup|US|2024-01-01":         4,
-			"signup|$others|2024-01-01":    1,
+			"0:page_view|FR|2024-01-01":      20,
+			"0:page_view|US|2024-01-01":      10,
+			"0:page_view|$others|2024-01-01": 5,
+			"1:signup|FR|2024-01-01":         1,
+			"1:signup|US|2024-01-01":         4,
+			"1:signup|$others|2024-01-01":    9,
 		}
 		if got := flattenTrendsResp(resp); !reflect.DeepEqual(got, want) {
-			t.Errorf("divergent per-kind top-N:\nwant=%v\ngot =%v", want, got)
+			t.Errorf("divergent top-N:\nwant=%v\ngot =%v", want, got)
 		}
 	})
 
@@ -2682,14 +2669,14 @@ func flattenTrendsResp(resp *insightsv1.QueryResponse) map[string]float64 {
 	for _, s := range resp.GetTrends().GetSeries() {
 		bd := s.GetBreakdown()["$country"]
 		for _, p := range s.GetPoints() {
-			out[s.GetEventKind()+"|"+bd+"|"+p.GetTime().AsTime().Format("2006-01-02")] = p.GetValue()
+			out[fmt.Sprintf("%d:%s|%s|%s", s.GetEventIndex(), s.GetEventKind(), bd, p.GetTime().AsTime().Format("2006-01-02"))] = p.GetValue()
 		}
 	}
 	return out
 }
 
 func flattenTrendsFromRaw(ctx context.Context, rows []insights.TrendRow, q insights.TrendsQuery) (map[string]float64, error) {
-	series, err := insights.GroupSeries(ctx, rows, q.Properties(), q.BreakdownLimit())
+	series, err := insights.GroupSeries(ctx, rows, q.Properties(), q.BreakdownLimit(), q.Events(), q.RankZeros())
 	if err != nil {
 		return nil, err
 	}

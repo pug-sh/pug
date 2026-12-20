@@ -23,8 +23,7 @@ const rollupTable = "dashboard_event_rollup_daily"
 const totalDimName = "$__total__"
 
 // othersBucket is the breakdown value carrying everything outside a series' top
-// N. Emitted by the rollup SQL and by applyTrendsTopN, read back by
-// fillMultiEventTrendZeros; all three must agree.
+// N, in the rollup SQL and in applyTrendsTopN.
 const othersBucket = "$others"
 
 // Event-rollup dimensions, grouped by the migration that introduced them.
@@ -297,12 +296,11 @@ func rollupBreakdownLimit(limit int32) int64 {
 }
 
 // buildTrendsFromRollup builds a trends query against the dimensional rollup.
-// Breakdown top-N bucketing happens in SQL (a per-event top_vals_<i> CTE +
+// Breakdown top-N bucketing happens in SQL (a top_vals_<i> CTE per branch +
 // $others); the returned TrendsQuery carries breakdownLimit=0 so GroupSeries does
 // not re-bucket. Because the SQL is then the sole arbiter of top-N membership, it
-// must reproduce applyTrendsTopN exactly; see the top_grain_<i>/top_vals_<i>
-// construction for the three axes that have to match. Caller must have checked
-// canUseEventRollup.
+// must reproduce applyTrendsTopN exactly (see top_grain_<i>/top_vals_<i>). Caller
+// must have checked canUseEventRollup.
 func buildTrendsFromRollup(req *insightsv1.QueryRequest, projectID string) (TrendsQuery, error) {
 	return buildTrendsFromRollupSource(dailyRollup, req, projectID)
 }
@@ -336,9 +334,8 @@ func buildTrendsFromRollupSource(src rollupSource, req *insightsv1.QueryRequest,
 		}
 	}
 
-	// Resolve every event's value expression up front: the breakdown ranking CTE
-	// and the event's own SELECT must agree on the metric, so neither is built
-	// before an unsupported aggregation has been rejected.
+	// Resolve every event's value expression up front, so an unsupported
+	// aggregation is rejected before any branch's ranking CTEs read events[0]'s.
 	aggExprs := make([]string, len(events))
 	for i, ev := range events {
 		expr, ok := rollupAggExpr(ev.GetAggregation())
@@ -348,50 +345,29 @@ func buildTrendsFromRollupSource(src rollupSource, req *insightsv1.QueryRequest,
 		aggExprs[i] = expr
 	}
 
-	// Breakdown top-N is bucketed in SQL, with TWO CTEs PER EVENT, because the raw
-	// path it must match (applyTrendsTopN) ranks per event kind, by the SUM OF THAT
-	// EVENT'S PER-BUCKET VALUES, over the population that event's metric counts. A
-	// single shared window-wide CTE cannot express any of the three, and diverged
-	// on all three:
-	//
-	//   scope      one global top-N over OR'd kinds, not per-kind
-	//   population events[0]'s cookieless predicate applied to every branch, so
-	//              reordering `events` changed which values the top-N named
-	//   metric     first sum(cnt) (raw event volume), so a UNIQUE_USERS series
-	//              ranked its breakdown by page views; then the event's own metric
-	//              but evaluated ONCE OVER THE WHOLE WINDOW, which still differs
-	//              from raw whenever the metric is not additive across buckets
-	//
-	// That last one is why the grain CTE exists. applyTrendsTopN accumulates
-	// `entry.total += r.Value` bucket by bucket, so for UNIQUE_USERS it ranks by
-	// the sum of daily uniques, NOT the window-wide unique, which is smaller
-	// whenever a user is active on more than one day. Ranking a two-day US
-	// (u1,u2 both days: raw 4, window 2) against a one-day GB (g1,g2,g3: raw 3,
-	// window 3) inverts the order and the two paths name opposite values.
-	// So: aggregate at the query's own bucket grain first, then sum those.
-	// TOTAL is additive and unaffected; UNIQUE_USERS and PER_USER_AVG are not.
-	// Pinned by TestIntegration/rollup_parity_trends_multiday_unique_users_top_n.
-	//
-	// Each branch declares and references only its own CTEs. ClickHouse does scope
-	// a leading WITH across the whole UNION ALL, but keeping the declarations on
-	// the branch that uses them also keeps each branch's positional args contiguous.
+	// top_vals_<i> names what applyTrendsTopN names: events[0]'s top N over the
+	// population its metric counts, by the sum of its per-bucket values, which
+	// top_grain_<i> computes. A window-wide UNIQUE_USERS counts a user active on
+	// two days once where that sum counts them twice, so it can rank values in
+	// another order (rollup_parity_trends_multiday_unique_users_top_n). Each branch
+	// repeats the pair, though all rank alike, to keep its positional args contiguous.
 	topGrainNames := make([]string, len(events))
 	topGrains := make([]*chq.Query, len(events))
 	topValNames := make([]string, len(events))
 	topVals := make([]*chq.Query, len(events))
 	if len(bds) == 1 {
-		for i, ev := range events {
+		first := events[0]
+		for i := range events {
 			topGrainNames[i] = "top_grain_" + strconv.Itoa(i)
 			topGrains[i] = chq.NewQuery().
-				Select("dim_value", bucketSQL+" AS t", aggExprs[i]+" AS v").
+				Select("dim_value", bucketSQL+" AS t", aggExprs[0]+" AS v").
 				From(froms[i]).
 				Where(
 					chq.Eq("project_id", projectID),
 					chq.Eq("dim_name", dimName),
-					chq.Eq("kind", ev.GetEvent().GetKind()),
+					chq.Eq("kind", first.GetEvent().GetKind()),
 					windows[i],
-					// Rank over the same population THIS event's metric counts.
-					chq.When(excludeCookielessForAgg(spec, ev.GetAggregation()), chq.Eq("cookieless", uint8(0))),
+					chq.When(excludeCookielessForAgg(spec, first.GetAggregation()), chq.Eq("cookieless", uint8(0))),
 					botExclusionCond(excludeBots(spec), ""),
 				).
 				GroupBy("dim_value", "t")
@@ -412,6 +388,7 @@ func buildTrendsFromRollupSource(src rollupSource, req *insightsv1.QueryRequest,
 	for i, ev := range events {
 		selectExprs := []string{
 			bucketSQL + " AS t",
+			eventIndexExpr(i),
 			"kind AS event_kind",
 		}
 		if len(bds) == 1 {
@@ -452,7 +429,7 @@ func buildTrendsFromRollupSource(src rollupSource, req *insightsv1.QueryRequest,
 		queries = append(queries, q)
 	}
 
-	orderBy := []string{"t ASC", "event_kind ASC"}
+	orderBy := []string{"t ASC", "event_kind ASC", "event_index ASC"}
 	if len(bds) == 1 {
 		orderBy = append(orderBy, "breakdown_0 ASC")
 	}
@@ -461,7 +438,7 @@ func buildTrendsFromRollupSource(src rollupSource, req *insightsv1.QueryRequest,
 	if err != nil {
 		return TrendsQuery{}, fmt.Errorf("trends rollup: %w", err)
 	}
-	return TrendsQuery{sql: sql, args: args, properties: breakdownProps(bds)}, nil
+	return TrendsQuery{sql: sql, args: args, properties: breakdownProps(bds), events: len(events)}, nil
 }
 
 // trendGridKey identifies a (time-bucket, breakdown-tuple) cell. UnixNano is
@@ -478,47 +455,38 @@ func newTrendGridKey(t time.Time, breakdowns []string) trendGridKey {
 	}
 }
 
-func trendRowIdentityKey(kind string, gk trendGridKey) string {
-	return kind + "\x00" + gk.breakdowns + "\x00" + strconv.FormatInt(gk.unixNano, 10)
+// trendCell is one event's (time-bucket, breakdown-tuple) cell.
+type trendCell struct {
+	eventIndex int32
+	grid       trendGridKey
 }
 
-// fillMultiEventTrendZeros adds zero-value rows for (time bucket, breakdown, event_kind)
-// combinations absent from rollup output. Multi-event raw trends achieve the same via
-// CROSS JOIN unpivot; rollup uses per-kind UNION ALL which omits empty cells.
-//
-// A kind that emitted an othersBucket row is only filled at breakdown values it
-// actually names: top-N membership is per kind, so a value another kind names may
-// already sit inside this one's othersBucket. Filling it would invent a flat-zero
-// series for traffic that is in fact reported.
+// fillMultiEventTrendZeros adds zero-value rows for (time bucket, breakdown, event)
+// cells absent from rollup output, where kinds[i] is events[i]'s kind. The raw
+// single-scan builder achieves the same via CROSS JOIN unpivot; rollup uses
+// per-event UNION ALL which omits empty cells. Every event names the same breakdown values, the
+// first event's top N, so a value missing from an event's rows is a zero, never
+// one inside its $others.
 //
 // Breakdown slices observed on input rows are preserved verbatim on synthesized rows:
 // breakdownKey(nil) == breakdownKey([]string{""}) == "", so reconstructing from the
 // joined-string key would lose the arity needed by GroupSeries' length check against
 // properties.
-func fillMultiEventTrendZeros(rows []TrendRow, eventKinds []string) []TrendRow {
-	if len(eventKinds) <= 1 || len(rows) == 0 {
+func fillMultiEventTrendZeros(rows []TrendRow, kinds []string) []TrendRow {
+	if len(kinds) <= 1 || len(rows) == 0 {
 		return rows
 	}
 
 	// grid maps each cell to the breakdown slice from the first row observed there.
 	// The slice is cloned so synthesized rows don't alias caller storage.
 	grid := make(map[trendGridKey][]string)
-	existing := make(map[string]struct{}, len(rows))
-	named := make(map[string]map[string]struct{}, len(eventKinds))
-	folded := make(map[string]bool, len(eventKinds))
+	existing := make(map[trendCell]struct{}, len(rows))
 	for _, r := range rows {
 		gk := newTrendGridKey(r.Time, r.Breakdowns)
 		if _, ok := grid[gk]; !ok {
 			grid[gk] = append([]string(nil), r.Breakdowns...)
 		}
-		existing[trendRowIdentityKey(r.EventKind, gk)] = struct{}{}
-		if named[r.EventKind] == nil {
-			named[r.EventKind] = make(map[string]struct{})
-		}
-		named[r.EventKind][gk.breakdowns] = struct{}{}
-		if slices.Contains(r.Breakdowns, othersBucket) {
-			folded[r.EventKind] = true
-		}
+		existing[trendCell{eventIndex: r.EventIndex, grid: gk}] = struct{}{}
 	}
 
 	out := append([]TrendRow(nil), rows...)
@@ -526,16 +494,13 @@ func fillMultiEventTrendZeros(rows []TrendRow, eventKinds []string) []TrendRow {
 		// time.Unix returns Local; force UTC so synthesized rows match the zone
 		// of rollup-returned rows.
 		t := time.Unix(0, gk.unixNano).UTC()
-		for _, kind := range eventKinds {
-			if _, ok := named[kind][gk.breakdowns]; !ok && folded[kind] {
+		for i, kind := range kinds {
+			cell := trendCell{eventIndex: int32(i), grid: gk}
+			if _, ok := existing[cell]; ok {
 				continue
 			}
-			id := trendRowIdentityKey(kind, gk)
-			if _, ok := existing[id]; ok {
-				continue
-			}
-			out = append(out, TrendRow{Time: t, EventKind: kind, Breakdowns: bdVals, Value: 0})
-			existing[id] = struct{}{}
+			out = append(out, TrendRow{Time: t, EventIndex: cell.eventIndex, EventKind: kind, Breakdowns: bdVals, Value: 0})
+			existing[cell] = struct{}{}
 		}
 	}
 	return out

@@ -73,7 +73,7 @@ func ExecuteQuery(
 			}
 			rows = fillMultiEventTrendZeros(rows, kinds)
 		}
-		series, err := GroupSeries(ctx, rows, q.Properties(), q.BreakdownLimit())
+		series, err := GroupSeries(ctx, rows, q.Properties(), q.BreakdownLimit(), q.Events(), q.RankZeros())
 		if err != nil {
 			return nil, queryFailed(err)
 		}

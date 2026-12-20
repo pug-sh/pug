@@ -95,8 +95,8 @@ func cteBody(t *testing.T, sql, name string) string {
 	return before
 }
 
-// TestBuildTrendsFromRollup_TopValsMirrorsApplyTrendsTopN pins the three axes on
-// which the rollup's SQL top-N must equal the raw path's applyTrendsTopN. The
+// TestBuildTrendsFromRollup_TopValsMirrorsApplyTrendsTopN pins the event and
+// metric the rollup's SQL top-N must rank by to equal applyTrendsTopN. The
 // rollup returns breakdownLimit=0, so GroupSeries never re-ranks and this SQL is
 // the SOLE arbiter of which breakdown values are named vs folded into $others.
 // Any drift here silently changes chart contents rather than failing a query.
@@ -104,7 +104,7 @@ func TestBuildTrendsFromRollup_TopValsMirrorsApplyTrendsTopN(t *testing.T) {
 	total := insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL
 	uu := insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS
 
-	t.Run("ranks_by_each_events_own_metric", func(t *testing.T) {
+	t.Run("ranks_by_the_events_metric", func(t *testing.T) {
 		req := rollupDayReq(rollupTrendsSpecFor("$country", rollupEventSpec{"page_view", uu}))
 		q, err := buildTrendsFromRollup(req, "proj_123")
 		if err != nil {
@@ -127,23 +127,31 @@ func TestBuildTrendsFromRollup_TopValsMirrorsApplyTrendsTopN(t *testing.T) {
 		}
 	})
 
-	t.Run("ranks_per_event_kind", func(t *testing.T) {
+	t.Run("ranks_by_the_first_event", func(t *testing.T) {
 		req := rollupDayReq(rollupTrendsSpecFor("$country",
-			rollupEventSpec{"page_view", total}, rollupEventSpec{"signup", total}))
+			rollupEventSpec{"signup", uu}, rollupEventSpec{"page_view", total}))
 		q, err := buildTrendsFromRollup(req, "proj_123")
 		if err != nil {
 			t.Fatal(err)
 		}
 		sql := q.SQL()
-		// applyTrendsTopN partitions byEventKind BEFORE ranking. One global top-N
-		// would let a high-volume kind dictate a low-volume kind's named values.
-		for _, want := range []string{"top_vals_0 AS (", "top_vals_1 AS ("} {
-			if !strings.Contains(sql, want) {
-				t.Errorf("expected per-event ranking CTE %q:\n%s", want, sql)
+		// applyTrendsTopN ranks once, by events[0], for every event: each branch's
+		// CTEs count signup's unique users over signup's population.
+		for _, name := range []string{"top_grain_0", "top_grain_1"} {
+			body := cteBody(t, sql, name)
+			if !strings.Contains(body, "toFloat64(uniqMerge(uniq_state)) AS v") || !strings.Contains(body, "cookieless = ?") {
+				t.Errorf("%s must rank by events[0]'s metric over its population:\n%s", name, body)
 			}
 		}
-		if got := strings.Count(sql, "AND kind = ?"); got != 4 {
-			t.Errorf("expected 2 CTEs + 2 branches each scoped to one kind (4), got %d:\n%s", got, sql)
+		kinds := map[string]int{}
+		for _, a := range q.Args() {
+			if k, ok := a.(string); ok && (k == "signup" || k == "page_view") {
+				kinds[k]++
+			}
+		}
+		// Both ranking CTEs and signup's branch read signup; page_view only its branch.
+		if want := map[string]int{"signup": 3, "page_view": 1}; !reflect.DeepEqual(kinds, want) {
+			t.Errorf("kind args = %v, want %v:\n%s", kinds, want, sql)
 		}
 	})
 }
@@ -283,6 +291,7 @@ func TestBuildTrendsFromRollup_Breakdown(t *testing.T) {
 func TestFillMultiEventTrendZeros(t *testing.T) {
 	t1 := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
 	t2 := time.Date(2024, 1, 2, 0, 0, 0, 0, time.UTC)
+	kinds := []string{"page_view", "signup"}
 
 	flatten := func(rows []TrendRow) map[string]float64 {
 		out := map[string]float64{}
@@ -291,7 +300,7 @@ func TestFillMultiEventTrendZeros(t *testing.T) {
 			if len(r.Breakdowns) > 0 {
 				bd = strings.Join(r.Breakdowns, ",")
 			}
-			out[r.EventKind+"|"+bd+"|"+r.Time.Format("2006-01-02")] = r.Value
+			out[fmt.Sprintf("%d:%s|%s|%s", r.EventIndex, r.EventKind, bd, r.Time.Format("2006-01-02"))] = r.Value
 		}
 		return out
 	}
@@ -299,15 +308,15 @@ func TestFillMultiEventTrendZeros(t *testing.T) {
 	t.Run("no_breakdown", func(t *testing.T) {
 		rows := []TrendRow{
 			{Time: t1, EventKind: "page_view", Value: 2},
-			{Time: t1, EventKind: "signup", Value: 1},
+			{Time: t1, EventIndex: 1, EventKind: "signup", Value: 1},
 			{Time: t2, EventKind: "page_view", Value: 1},
 		}
-		got := flatten(fillMultiEventTrendZeros(rows, []string{"page_view", "signup"}))
+		got := flatten(fillMultiEventTrendZeros(rows, kinds))
 		want := map[string]float64{
-			"page_view||2024-01-01": 2,
-			"signup||2024-01-01":    1,
-			"page_view||2024-01-02": 1,
-			"signup||2024-01-02":    0,
+			"0:page_view||2024-01-01": 2,
+			"1:signup||2024-01-01":    1,
+			"0:page_view||2024-01-02": 1,
+			"1:signup||2024-01-02":    0,
 		}
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("got %v, want %v", got, want)
@@ -318,61 +327,63 @@ func TestFillMultiEventTrendZeros(t *testing.T) {
 		// Grid cells: (t1,US), (t1,GB), (t2,US). For each, both kinds must appear.
 		rows := []TrendRow{
 			{Time: t1, EventKind: "page_view", Breakdowns: []string{"US"}, Value: 5},
-			{Time: t1, EventKind: "signup", Breakdowns: []string{"US"}, Value: 1},
+			{Time: t1, EventIndex: 1, EventKind: "signup", Breakdowns: []string{"US"}, Value: 1},
 			{Time: t1, EventKind: "page_view", Breakdowns: []string{"GB"}, Value: 2},
 			// signup|GB|t1 missing
 			{Time: t2, EventKind: "page_view", Breakdowns: []string{"US"}, Value: 3},
 			// signup|US|t2 missing
 		}
-		got := flatten(fillMultiEventTrendZeros(rows, []string{"page_view", "signup"}))
+		got := flatten(fillMultiEventTrendZeros(rows, kinds))
 		want := map[string]float64{
-			"page_view|US|2024-01-01": 5,
-			"signup|US|2024-01-01":    1,
-			"page_view|GB|2024-01-01": 2,
-			"signup|GB|2024-01-01":    0,
-			"page_view|US|2024-01-02": 3,
-			"signup|US|2024-01-02":    0,
+			"0:page_view|US|2024-01-01": 5,
+			"1:signup|US|2024-01-01":    1,
+			"0:page_view|GB|2024-01-01": 2,
+			"1:signup|GB|2024-01-01":    0,
+			"0:page_view|US|2024-01-02": 3,
+			"1:signup|US|2024-01-02":    0,
 		}
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("got %v, want %v", got, want)
 		}
 	})
 
-	t.Run("does_not_fill_a_value_folded_into_others", func(t *testing.T) {
-		// Top-N is per kind, so page_view can name GB while signup folded it into
-		// $others. Filling signup|GB=0 would invent a flat-zero series for traffic
-		// already counted in signup|$others.
+	t.Run("fills_values_and_others_of_the_shared_top_n", func(t *testing.T) {
+		// Every event names the first event's top N, so signup has no GB in its
+		// $others: its missing GB is a zero, and so is page_view's missing $others.
 		rows := []TrendRow{
-			{Time: t1, EventKind: "page_view", Breakdowns: []string{"GB"}, Value: 5},
-			{Time: t1, EventKind: "page_view", Breakdowns: []string{"$others"}, Value: 2},
-			{Time: t1, EventKind: "signup", Breakdowns: []string{"US"}, Value: 4},
-			{Time: t1, EventKind: "signup", Breakdowns: []string{"$others"}, Value: 3},
+			{Time: t1, EventKind: "page_view", Breakdowns: []string{"US"}, Value: 5},
+			{Time: t1, EventKind: "page_view", Breakdowns: []string{"GB"}, Value: 2},
+			{Time: t1, EventIndex: 1, EventKind: "signup", Breakdowns: []string{"US"}, Value: 4},
+			{Time: t1, EventIndex: 1, EventKind: "signup", Breakdowns: []string{"$others"}, Value: 3},
 		}
-		got := flatten(fillMultiEventTrendZeros(rows, []string{"page_view", "signup"}))
+		got := flatten(fillMultiEventTrendZeros(rows, kinds))
 		want := map[string]float64{
-			"page_view|GB|2024-01-01":      5,
-			"page_view|$others|2024-01-01": 2,
-			"signup|US|2024-01-01":         4,
-			"signup|$others|2024-01-01":    3,
+			"0:page_view|US|2024-01-01":      5,
+			"0:page_view|GB|2024-01-01":      2,
+			"0:page_view|$others|2024-01-01": 0,
+			"1:signup|US|2024-01-01":         4,
+			"1:signup|GB|2024-01-01":         0,
+			"1:signup|$others|2024-01-01":    3,
 		}
 		if !reflect.DeepEqual(got, want) {
-			t.Errorf("got %v, want %v; signup|GB and page_view|US are inside each kind's $others", got, want)
+			t.Errorf("got %v, want %v", got, want)
 		}
 	})
 
-	t.Run("still_fills_across_buckets_when_folded", func(t *testing.T) {
-		// The original purpose survives folding: signup names US, so a bucket where
-		// it has no US row is a genuine gap and must still be zero-filled.
+	t.Run("two_events_of_one_kind", func(t *testing.T) {
 		rows := []TrendRow{
-			{Time: t1, EventKind: "page_view", Breakdowns: []string{"US"}, Value: 5},
-			{Time: t1, EventKind: "page_view", Breakdowns: []string{"$others"}, Value: 1},
-			{Time: t1, EventKind: "signup", Breakdowns: []string{"US"}, Value: 2},
-			{Time: t1, EventKind: "signup", Breakdowns: []string{"$others"}, Value: 1},
-			{Time: t2, EventKind: "page_view", Breakdowns: []string{"US"}, Value: 3},
+			{Time: t1, EventKind: "page_view", Value: 3},
+			{Time: t2, EventIndex: 1, EventKind: "page_view", Value: 2},
 		}
-		got := flatten(fillMultiEventTrendZeros(rows, []string{"page_view", "signup"}))
-		if v, ok := got["signup|US|2024-01-02"]; !ok || v != 0 {
-			t.Errorf("signup|US|2024-01-02 = (%v, %v), want a synthesized 0", v, ok)
+		got := flatten(fillMultiEventTrendZeros(rows, []string{"page_view", "page_view"}))
+		want := map[string]float64{
+			"0:page_view||2024-01-01": 3,
+			"0:page_view||2024-01-02": 0,
+			"1:page_view||2024-01-01": 0,
+			"1:page_view||2024-01-02": 2,
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("got %v, want %v", got, want)
 		}
 	})
 
@@ -384,10 +395,10 @@ func TestFillMultiEventTrendZeros(t *testing.T) {
 		rows := []TrendRow{
 			{Time: t1, EventKind: "page_view", Breakdowns: []string{""}, Value: 1},
 		}
-		got := fillMultiEventTrendZeros(rows, []string{"page_view", "signup"})
+		got := fillMultiEventTrendZeros(rows, kinds)
 		var synthSignup *TrendRow
 		for i := range got {
-			if got[i].EventKind == "signup" {
+			if got[i].EventIndex == 1 {
 				synthSignup = &got[i]
 			}
 		}
@@ -405,9 +416,9 @@ func TestFillMultiEventTrendZeros(t *testing.T) {
 		t1IST := t1.In(ist) // same UnixNano as t1
 		rows := []TrendRow{
 			{Time: t1, EventKind: "page_view", Value: 2},
-			{Time: t1IST, EventKind: "signup", Value: 1},
+			{Time: t1IST, EventIndex: 1, EventKind: "signup", Value: 1},
 		}
-		got := fillMultiEventTrendZeros(rows, []string{"page_view", "signup"})
+		got := fillMultiEventTrendZeros(rows, kinds)
 		if len(got) != 2 {
 			t.Errorf("expected no synthesized rows (both cells already present in UTC), got %d: %v", len(got), got)
 		}

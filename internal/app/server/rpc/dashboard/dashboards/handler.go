@@ -221,15 +221,22 @@ func (s *Server) Upsert(
 		tiles = append(tiles, converted)
 	}
 
-	dashboard, err := s.service.UpsertDashboard(ctx, principal.Project.ID, req.Msg.GetId(), coredashboards.UpsertDashboardInput{
+	in := coredashboards.UpsertDashboardInput{
 		DisplayName:        req.Msg.GetDisplayName(),
 		Description:        req.Msg.GetDescription(),
 		DefaultTimeRange:   req.Msg.GetDefaultTimeRange(),
 		DefaultGranularity: req.Msg.GetDefaultGranularity(),
 		Tiles:              tiles,
-	})
+	}
+	if req.Msg.HasExpectedUpdateTime() {
+		expected := req.Msg.GetExpectedUpdateTime().AsTime()
+		in.ExpectedUpdateTime = &expected
+	}
+	dashboard, err := s.service.UpsertDashboard(ctx, principal.Project.ID, req.Msg.GetId(), in)
 	if err != nil {
 		switch {
+		case errors.Is(err, coredashboards.ErrDashboardChanged):
+			return nil, apperr.FailedPrecondition(apperr.ReasonDashboardChanged, "the dashboard changed since you read it; read it again")
 		case errors.Is(err, coredashboards.ErrDashboardNotFound):
 			return nil, apperr.NotFound(apperr.ReasonDashboardNotFound, "dashboard not found", apperr.Resource("dashboard", req.Msg.GetId()))
 		case errors.Is(err, coredashboards.ErrDashboardTileNotFound):

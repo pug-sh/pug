@@ -70,8 +70,9 @@ type DashboardsServiceClient interface {
 	// is rejected with CodeNotFound (no insert-as-new fallback). Duplicate
 	// non-empty ids within one request are rejected with CodeInvalidArgument.
 	// Last-write-wins under concurrent edits (the server acquires a row lock on
-	// the dashboard for the duration of the tx). The returned tiles are in
-	// request order so clients can map back to their local draft.
+	// the dashboard for the duration of the tx), unless expected_update_time is
+	// set. The returned tiles are in request order so clients can map back to
+	// their local draft.
 	Upsert(context.Context, *connect.Request[v1.DashboardsServiceUpsertRequest]) (*connect.Response[v1.DashboardsServiceUpsertResponse], error)
 	QueryDashboard(context.Context, *connect.Request[v1.DashboardsServiceQueryDashboardRequest]) (*connect.Response[v1.DashboardsServiceQueryDashboardResponse], error)
 }
@@ -195,8 +196,9 @@ type DashboardsServiceHandler interface {
 	// is rejected with CodeNotFound (no insert-as-new fallback). Duplicate
 	// non-empty ids within one request are rejected with CodeInvalidArgument.
 	// Last-write-wins under concurrent edits (the server acquires a row lock on
-	// the dashboard for the duration of the tx). The returned tiles are in
-	// request order so clients can map back to their local draft.
+	// the dashboard for the duration of the tx), unless expected_update_time is
+	// set. The returned tiles are in request order so clients can map back to
+	// their local draft.
 	Upsert(context.Context, *connect.Request[v1.DashboardsServiceUpsertRequest]) (*connect.Response[v1.DashboardsServiceUpsertResponse], error)
 	QueryDashboard(context.Context, *connect.Request[v1.DashboardsServiceQueryDashboardRequest]) (*connect.Response[v1.DashboardsServiceQueryDashboardResponse], error)
 }
