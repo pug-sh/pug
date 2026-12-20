@@ -256,21 +256,34 @@ const (
 	// A size whose values are bytes, as a file event's size_bytes is, printed in
 	// KB, MB, GB or TB of 1,000 each.
 	VisualizationOptions_Y_AXIS_FORMAT_SIZE_BYTES VisualizationOptions_YAxisFormat = 9
+	// An amount of money in one currency, printed with its symbol at the
+	// currency's own decimals: 34.578 prints $34.58, and 27,412 prints $27.4K
+	// where room is short.
+	VisualizationOptions_Y_AXIS_FORMAT_CURRENCY_USD VisualizationOptions_YAxisFormat = 10
+	VisualizationOptions_Y_AXIS_FORMAT_CURRENCY_EUR VisualizationOptions_YAxisFormat = 11
+	VisualizationOptions_Y_AXIS_FORMAT_CURRENCY_GBP VisualizationOptions_YAxisFormat = 12
+	VisualizationOptions_Y_AXIS_FORMAT_CURRENCY_INR VisualizationOptions_YAxisFormat = 13
+	VisualizationOptions_Y_AXIS_FORMAT_CURRENCY_JPY VisualizationOptions_YAxisFormat = 14
 )
 
 // Enum value maps for VisualizationOptions_YAxisFormat.
 var (
 	VisualizationOptions_YAxisFormat_name = map[int32]string{
-		0: "Y_AXIS_FORMAT_UNSPECIFIED",
-		1: "Y_AXIS_FORMAT_NUMBER",
-		2: "Y_AXIS_FORMAT_PERCENT",
-		3: "Y_AXIS_FORMAT_DURATION_MS",
-		4: "Y_AXIS_FORMAT_COMPACT",
-		5: "Y_AXIS_FORMAT_DURATION_SECONDS",
-		6: "Y_AXIS_FORMAT_DURATION_MINUTES",
-		7: "Y_AXIS_FORMAT_DURATION_HOURS",
-		8: "Y_AXIS_FORMAT_PERCENT_OF_HUNDRED",
-		9: "Y_AXIS_FORMAT_SIZE_BYTES",
+		0:  "Y_AXIS_FORMAT_UNSPECIFIED",
+		1:  "Y_AXIS_FORMAT_NUMBER",
+		2:  "Y_AXIS_FORMAT_PERCENT",
+		3:  "Y_AXIS_FORMAT_DURATION_MS",
+		4:  "Y_AXIS_FORMAT_COMPACT",
+		5:  "Y_AXIS_FORMAT_DURATION_SECONDS",
+		6:  "Y_AXIS_FORMAT_DURATION_MINUTES",
+		7:  "Y_AXIS_FORMAT_DURATION_HOURS",
+		8:  "Y_AXIS_FORMAT_PERCENT_OF_HUNDRED",
+		9:  "Y_AXIS_FORMAT_SIZE_BYTES",
+		10: "Y_AXIS_FORMAT_CURRENCY_USD",
+		11: "Y_AXIS_FORMAT_CURRENCY_EUR",
+		12: "Y_AXIS_FORMAT_CURRENCY_GBP",
+		13: "Y_AXIS_FORMAT_CURRENCY_INR",
+		14: "Y_AXIS_FORMAT_CURRENCY_JPY",
 	}
 	VisualizationOptions_YAxisFormat_value = map[string]int32{
 		"Y_AXIS_FORMAT_UNSPECIFIED":        0,
@@ -283,6 +296,11 @@ var (
 		"Y_AXIS_FORMAT_DURATION_HOURS":     7,
 		"Y_AXIS_FORMAT_PERCENT_OF_HUNDRED": 8,
 		"Y_AXIS_FORMAT_SIZE_BYTES":         9,
+		"Y_AXIS_FORMAT_CURRENCY_USD":       10,
+		"Y_AXIS_FORMAT_CURRENCY_EUR":       11,
+		"Y_AXIS_FORMAT_CURRENCY_GBP":       12,
+		"Y_AXIS_FORMAT_CURRENCY_INR":       13,
+		"Y_AXIS_FORMAT_CURRENCY_JPY":       14,
 	}
 )
 
@@ -4508,7 +4526,7 @@ const file_dashboard_dashboards_v1_dashboards_proto_rawDesc = "" +
 	"hide_title\x18\x03 \x01(\bR\thideTitle\x12\x1e\n" +
 	"\n" +
 	"borderless\x18\x04 \x01(\bR\n" +
-	"borderless\"\x8e\b\n" +
+	"borderless\"\xae\t\n" +
 	"\x14VisualizationOptions\x12g\n" +
 	"\ry_axis_format\x18\x01 \x01(\x0e29.dashboard.dashboards.v1.VisualizationOptions.YAxisFormatB\b\xbaH\x05\x82\x01\x02\x10\x01R\vyAxisFormat\x12\x1b\n" +
 	"\tlog_scale\x18\x02 \x01(\bR\blogScale\x12\x1f\n" +
@@ -4517,7 +4535,7 @@ const file_dashboard_dashboards_v1_dashboards_proto_rawDesc = "" +
 	"\rzero_baseline\x18\x04 \x01(\bR\fzeroBaseline\x12%\n" +
 	"\x0ehide_sparkline\x18\x05 \x01(\bR\rhideSparkline\x12o\n" +
 	"\x0flegend_position\x18\x06 \x01(\x0e2<.dashboard.dashboards.v1.VisualizationOptions.LegendPositionB\b\xbaH\x05\x82\x01\x02\x10\x01R\x0elegendPosition\x12&\n" +
-	"\x0fhide_pie_labels\x18\a \x01(\bR\rhidePieLabels\"\xc9\x02\n" +
+	"\x0fhide_pie_labels\x18\a \x01(\bR\rhidePieLabels\"\xe9\x03\n" +
 	"\vYAxisFormat\x12\x1d\n" +
 	"\x19Y_AXIS_FORMAT_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14Y_AXIS_FORMAT_NUMBER\x10\x01\x12\x19\n" +
@@ -4528,7 +4546,13 @@ const file_dashboard_dashboards_v1_dashboards_proto_rawDesc = "" +
 	"\x1eY_AXIS_FORMAT_DURATION_MINUTES\x10\x06\x12 \n" +
 	"\x1cY_AXIS_FORMAT_DURATION_HOURS\x10\a\x12$\n" +
 	" Y_AXIS_FORMAT_PERCENT_OF_HUNDRED\x10\b\x12\x1c\n" +
-	"\x18Y_AXIS_FORMAT_SIZE_BYTES\x10\t\"\x81\x01\n" +
+	"\x18Y_AXIS_FORMAT_SIZE_BYTES\x10\t\x12\x1e\n" +
+	"\x1aY_AXIS_FORMAT_CURRENCY_USD\x10\n" +
+	"\x12\x1e\n" +
+	"\x1aY_AXIS_FORMAT_CURRENCY_EUR\x10\v\x12\x1e\n" +
+	"\x1aY_AXIS_FORMAT_CURRENCY_GBP\x10\f\x12\x1e\n" +
+	"\x1aY_AXIS_FORMAT_CURRENCY_INR\x10\r\x12\x1e\n" +
+	"\x1aY_AXIS_FORMAT_CURRENCY_JPY\x10\x0e\"\x81\x01\n" +
 	"\x0eLegendPosition\x12\x1f\n" +
 	"\x1bLEGEND_POSITION_UNSPECIFIED\x10\x00\x12\x1a\n" +
 	"\x16LEGEND_POSITION_BOTTOM\x10\x01\x12\x19\n" +
