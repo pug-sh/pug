@@ -428,6 +428,31 @@ func TestVisualizationOptions_RejectsUndefinedYAxisFormat(t *testing.T) {
 	}
 }
 
+func TestVisualizationOptions_DecimalsAndAffixes(t *testing.T) {
+	cases := []struct {
+		name string
+		opts *dashboardsv1.VisualizationOptions
+		ok   bool
+	}{
+		{"zero decimals", dashboardsv1.VisualizationOptions_builder{Decimals: proto.Int32(0)}.Build(), true},
+		{"eight decimals", dashboardsv1.VisualizationOptions_builder{Decimals: proto.Int32(8)}.Build(), true},
+		{"nine decimals", dashboardsv1.VisualizationOptions_builder{Decimals: proto.Int32(9)}.Build(), false},
+		{"negative decimals", dashboardsv1.VisualizationOptions_builder{Decimals: proto.Int32(-1)}.Build(), false},
+		{"affixes at the cap", dashboardsv1.VisualizationOptions_builder{Prefix: proto.String("~"), Suffix: proto.String(" users/12ch")}.Build(), true},
+		{"suffix past the cap", dashboardsv1.VisualizationOptions_builder{Suffix: proto.String(" requests/sec")}.Build(), false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			tile := validTileInput()
+			tile.SetVisualization(tc.opts)
+			err := protovalidate.Validate(tile)
+			if (err == nil) != tc.ok {
+				t.Fatalf("ok = %v, err = %v", tc.ok, err)
+			}
+		})
+	}
+}
+
 // ----- Session stats can't be stored in a tile ----------------------------
 
 func violatesRule(err error, ruleID string) bool {

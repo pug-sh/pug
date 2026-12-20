@@ -217,6 +217,12 @@ message VisualizationOptions {
   LegendPosition legend_position = 6 [(buf.validate.field).enum.defined_only = true];
   // Pie tiles only: hide labels drawn inside sufficiently large slices.
   bool hide_pie_labels = 7;
+  // Fixed decimal places for Number, Compact, Percent and Currency; unset is
+  // the client's automatic precision, which differs from 0.
+  int32 decimals = 8 [(buf.validate.field).int32 = {gte: 0, lte: 8}];
+  // Printed before and after every formatted value, such as "~" or " users".
+  string prefix = 9 [(buf.validate.field).string.max_len = 12];
+  string suffix = 10 [(buf.validate.field).string.max_len = 12];
 }
 
 // GridPosition is the single source of truth for a tile's placement on the

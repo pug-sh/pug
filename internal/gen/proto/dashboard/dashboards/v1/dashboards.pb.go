@@ -1710,6 +1710,9 @@ type VisualizationOptions struct {
 	xxx_hidden_HideSparkline  bool                                `protobuf:"varint,5,opt,name=hide_sparkline,json=hideSparkline"`
 	xxx_hidden_LegendPosition VisualizationOptions_LegendPosition `protobuf:"varint,6,opt,name=legend_position,json=legendPosition,enum=dashboard.dashboards.v1.VisualizationOptions_LegendPosition"`
 	xxx_hidden_HidePieLabels  bool                                `protobuf:"varint,7,opt,name=hide_pie_labels,json=hidePieLabels"`
+	xxx_hidden_Decimals       int32                               `protobuf:"varint,8,opt,name=decimals"`
+	xxx_hidden_Prefix         *string                             `protobuf:"bytes,9,opt,name=prefix"`
+	xxx_hidden_Suffix         *string                             `protobuf:"bytes,10,opt,name=suffix"`
 	XXX_raceDetectHookData    protoimpl.RaceDetectHookData
 	XXX_presence              [1]uint32
 	unknownFields             protoimpl.UnknownFields
@@ -1794,39 +1797,81 @@ func (x *VisualizationOptions) GetHidePieLabels() bool {
 	return false
 }
 
+func (x *VisualizationOptions) GetDecimals() int32 {
+	if x != nil {
+		return x.xxx_hidden_Decimals
+	}
+	return 0
+}
+
+func (x *VisualizationOptions) GetPrefix() string {
+	if x != nil {
+		if x.xxx_hidden_Prefix != nil {
+			return *x.xxx_hidden_Prefix
+		}
+		return ""
+	}
+	return ""
+}
+
+func (x *VisualizationOptions) GetSuffix() string {
+	if x != nil {
+		if x.xxx_hidden_Suffix != nil {
+			return *x.xxx_hidden_Suffix
+		}
+		return ""
+	}
+	return ""
+}
+
 func (x *VisualizationOptions) SetYAxisFormat(v VisualizationOptions_YAxisFormat) {
 	x.xxx_hidden_YAxisFormat = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 7)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 10)
 }
 
 func (x *VisualizationOptions) SetLogScale(v bool) {
 	x.xxx_hidden_LogScale = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 7)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 10)
 }
 
 func (x *VisualizationOptions) SetHideLegend(v bool) {
 	x.xxx_hidden_HideLegend = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 7)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 10)
 }
 
 func (x *VisualizationOptions) SetZeroBaseline(v bool) {
 	x.xxx_hidden_ZeroBaseline = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 7)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 10)
 }
 
 func (x *VisualizationOptions) SetHideSparkline(v bool) {
 	x.xxx_hidden_HideSparkline = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 7)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 10)
 }
 
 func (x *VisualizationOptions) SetLegendPosition(v VisualizationOptions_LegendPosition) {
 	x.xxx_hidden_LegendPosition = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 7)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 10)
 }
 
 func (x *VisualizationOptions) SetHidePieLabels(v bool) {
 	x.xxx_hidden_HidePieLabels = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 7)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 6, 10)
+}
+
+func (x *VisualizationOptions) SetDecimals(v int32) {
+	x.xxx_hidden_Decimals = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 7, 10)
+}
+
+func (x *VisualizationOptions) SetPrefix(v string) {
+	x.xxx_hidden_Prefix = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 8, 10)
+}
+
+func (x *VisualizationOptions) SetSuffix(v string) {
+	x.xxx_hidden_Suffix = &v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 9, 10)
 }
 
 func (x *VisualizationOptions) HasYAxisFormat() bool {
@@ -1878,6 +1923,27 @@ func (x *VisualizationOptions) HasHidePieLabels() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 6)
 }
 
+func (x *VisualizationOptions) HasDecimals() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 7)
+}
+
+func (x *VisualizationOptions) HasPrefix() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 8)
+}
+
+func (x *VisualizationOptions) HasSuffix() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 9)
+}
+
 func (x *VisualizationOptions) ClearYAxisFormat() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_YAxisFormat = VisualizationOptions_Y_AXIS_FORMAT_UNSPECIFIED
@@ -1913,6 +1979,21 @@ func (x *VisualizationOptions) ClearHidePieLabels() {
 	x.xxx_hidden_HidePieLabels = false
 }
 
+func (x *VisualizationOptions) ClearDecimals() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 7)
+	x.xxx_hidden_Decimals = 0
+}
+
+func (x *VisualizationOptions) ClearPrefix() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 8)
+	x.xxx_hidden_Prefix = nil
+}
+
+func (x *VisualizationOptions) ClearSuffix() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 9)
+	x.xxx_hidden_Suffix = nil
+}
+
 type VisualizationOptions_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
@@ -1926,6 +2007,12 @@ type VisualizationOptions_builder struct {
 	LegendPosition *VisualizationOptions_LegendPosition
 	// Pie tiles only: hide labels drawn inside sufficiently large slices.
 	HidePieLabels *bool
+	// Fixed decimal places for Number, Compact, Percent and Currency; unset is
+	// the client's automatic precision, which differs from 0.
+	Decimals *int32
+	// Printed before and after every formatted value, such as "~" or " users".
+	Prefix *string
+	Suffix *string
 }
 
 func (b0 VisualizationOptions_builder) Build() *VisualizationOptions {
@@ -1933,32 +2020,44 @@ func (b0 VisualizationOptions_builder) Build() *VisualizationOptions {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.YAxisFormat != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 7)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 10)
 		x.xxx_hidden_YAxisFormat = *b.YAxisFormat
 	}
 	if b.LogScale != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 7)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 10)
 		x.xxx_hidden_LogScale = *b.LogScale
 	}
 	if b.HideLegend != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 7)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 10)
 		x.xxx_hidden_HideLegend = *b.HideLegend
 	}
 	if b.ZeroBaseline != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 7)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 10)
 		x.xxx_hidden_ZeroBaseline = *b.ZeroBaseline
 	}
 	if b.HideSparkline != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 7)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 10)
 		x.xxx_hidden_HideSparkline = *b.HideSparkline
 	}
 	if b.LegendPosition != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 7)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 10)
 		x.xxx_hidden_LegendPosition = *b.LegendPosition
 	}
 	if b.HidePieLabels != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 7)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 6, 10)
 		x.xxx_hidden_HidePieLabels = *b.HidePieLabels
+	}
+	if b.Decimals != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 7, 10)
+		x.xxx_hidden_Decimals = *b.Decimals
+	}
+	if b.Prefix != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 8, 10)
+		x.xxx_hidden_Prefix = b.Prefix
+	}
+	if b.Suffix != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 9, 10)
+		x.xxx_hidden_Suffix = b.Suffix
 	}
 	return m0
 }
@@ -4555,7 +4654,8 @@ const file_dashboard_dashboards_v1_dashboards_proto_rawDesc = "" +
 	"hide_title\x18\x03 \x01(\bR\thideTitle\x12\x1e\n" +
 	"\n" +
 	"borderless\x18\x04 \x01(\bR\n" +
-	"borderless\"\xae\t\n" +
+	"borderless\"\x97\n" +
+	"\n" +
 	"\x14VisualizationOptions\x12g\n" +
 	"\ry_axis_format\x18\x01 \x01(\x0e29.dashboard.dashboards.v1.VisualizationOptions.YAxisFormatB\b\xbaH\x05\x82\x01\x02\x10\x01R\vyAxisFormat\x12\x1b\n" +
 	"\tlog_scale\x18\x02 \x01(\bR\blogScale\x12\x1f\n" +
@@ -4564,7 +4664,11 @@ const file_dashboard_dashboards_v1_dashboards_proto_rawDesc = "" +
 	"\rzero_baseline\x18\x04 \x01(\bR\fzeroBaseline\x12%\n" +
 	"\x0ehide_sparkline\x18\x05 \x01(\bR\rhideSparkline\x12o\n" +
 	"\x0flegend_position\x18\x06 \x01(\x0e2<.dashboard.dashboards.v1.VisualizationOptions.LegendPositionB\b\xbaH\x05\x82\x01\x02\x10\x01R\x0elegendPosition\x12&\n" +
-	"\x0fhide_pie_labels\x18\a \x01(\bR\rhidePieLabels\"\xe9\x03\n" +
+	"\x0fhide_pie_labels\x18\a \x01(\bR\rhidePieLabels\x12%\n" +
+	"\bdecimals\x18\b \x01(\x05B\t\xbaH\x06\x1a\x04\x18\b(\x00R\bdecimals\x12\x1f\n" +
+	"\x06prefix\x18\t \x01(\tB\a\xbaH\x04r\x02\x18\fR\x06prefix\x12\x1f\n" +
+	"\x06suffix\x18\n" +
+	" \x01(\tB\a\xbaH\x04r\x02\x18\fR\x06suffix\"\xe9\x03\n" +
 	"\vYAxisFormat\x12\x1d\n" +
 	"\x19Y_AXIS_FORMAT_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14Y_AXIS_FORMAT_NUMBER\x10\x01\x12\x19\n" +
