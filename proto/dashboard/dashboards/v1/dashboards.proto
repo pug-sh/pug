@@ -190,6 +190,14 @@ message VisualizationOptions {
     // A size whose values are bytes, as a file event's size_bytes is, printed in
     // KB, MB, GB or TB of 1,000 each.
     Y_AXIS_FORMAT_SIZE_BYTES = 9;
+    // An amount of money in one currency, printed with its symbol at the
+    // currency's own decimals: 34.578 prints $34.58, and 27,412 prints $27.4K
+    // where room is short.
+    Y_AXIS_FORMAT_CURRENCY_USD = 10;
+    Y_AXIS_FORMAT_CURRENCY_EUR = 11;
+    Y_AXIS_FORMAT_CURRENCY_GBP = 12;
+    Y_AXIS_FORMAT_CURRENCY_INR = 13;
+    Y_AXIS_FORMAT_CURRENCY_JPY = 14;
   }
 
   enum LegendPosition {
