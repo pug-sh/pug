@@ -187,6 +187,9 @@ message VisualizationOptions {
     // A percent whose values are out of 100, as a session's bounce rate is: 25.6
     // prints 25.6%.
     Y_AXIS_FORMAT_PERCENT_OF_HUNDRED = 8;
+    // A size whose values are bytes, as a file event's size_bytes is, printed in
+    // KB, MB, GB or TB of 1,000 each.
+    Y_AXIS_FORMAT_SIZE_BYTES = 9;
   }
 
   enum LegendPosition {

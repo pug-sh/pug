@@ -253,6 +253,9 @@ const (
 	// A percent whose values are out of 100, as a session's bounce rate is: 25.6
 	// prints 25.6%.
 	VisualizationOptions_Y_AXIS_FORMAT_PERCENT_OF_HUNDRED VisualizationOptions_YAxisFormat = 8
+	// A size whose values are bytes, as a file event's size_bytes is, printed in
+	// KB, MB, GB or TB of 1,000 each.
+	VisualizationOptions_Y_AXIS_FORMAT_SIZE_BYTES VisualizationOptions_YAxisFormat = 9
 )
 
 // Enum value maps for VisualizationOptions_YAxisFormat.
@@ -267,6 +270,7 @@ var (
 		6: "Y_AXIS_FORMAT_DURATION_MINUTES",
 		7: "Y_AXIS_FORMAT_DURATION_HOURS",
 		8: "Y_AXIS_FORMAT_PERCENT_OF_HUNDRED",
+		9: "Y_AXIS_FORMAT_SIZE_BYTES",
 	}
 	VisualizationOptions_YAxisFormat_value = map[string]int32{
 		"Y_AXIS_FORMAT_UNSPECIFIED":        0,
@@ -278,6 +282,7 @@ var (
 		"Y_AXIS_FORMAT_DURATION_MINUTES":   6,
 		"Y_AXIS_FORMAT_DURATION_HOURS":     7,
 		"Y_AXIS_FORMAT_PERCENT_OF_HUNDRED": 8,
+		"Y_AXIS_FORMAT_SIZE_BYTES":         9,
 	}
 )
 
@@ -4503,7 +4508,7 @@ const file_dashboard_dashboards_v1_dashboards_proto_rawDesc = "" +
 	"hide_title\x18\x03 \x01(\bR\thideTitle\x12\x1e\n" +
 	"\n" +
 	"borderless\x18\x04 \x01(\bR\n" +
-	"borderless\"\xf0\a\n" +
+	"borderless\"\x8e\b\n" +
 	"\x14VisualizationOptions\x12g\n" +
 	"\ry_axis_format\x18\x01 \x01(\x0e29.dashboard.dashboards.v1.VisualizationOptions.YAxisFormatB\b\xbaH\x05\x82\x01\x02\x10\x01R\vyAxisFormat\x12\x1b\n" +
 	"\tlog_scale\x18\x02 \x01(\bR\blogScale\x12\x1f\n" +
@@ -4512,7 +4517,7 @@ const file_dashboard_dashboards_v1_dashboards_proto_rawDesc = "" +
 	"\rzero_baseline\x18\x04 \x01(\bR\fzeroBaseline\x12%\n" +
 	"\x0ehide_sparkline\x18\x05 \x01(\bR\rhideSparkline\x12o\n" +
 	"\x0flegend_position\x18\x06 \x01(\x0e2<.dashboard.dashboards.v1.VisualizationOptions.LegendPositionB\b\xbaH\x05\x82\x01\x02\x10\x01R\x0elegendPosition\x12&\n" +
-	"\x0fhide_pie_labels\x18\a \x01(\bR\rhidePieLabels\"\xab\x02\n" +
+	"\x0fhide_pie_labels\x18\a \x01(\bR\rhidePieLabels\"\xc9\x02\n" +
 	"\vYAxisFormat\x12\x1d\n" +
 	"\x19Y_AXIS_FORMAT_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14Y_AXIS_FORMAT_NUMBER\x10\x01\x12\x19\n" +
@@ -4522,7 +4527,8 @@ const file_dashboard_dashboards_v1_dashboards_proto_rawDesc = "" +
 	"\x1eY_AXIS_FORMAT_DURATION_SECONDS\x10\x05\x12\"\n" +
 	"\x1eY_AXIS_FORMAT_DURATION_MINUTES\x10\x06\x12 \n" +
 	"\x1cY_AXIS_FORMAT_DURATION_HOURS\x10\a\x12$\n" +
-	" Y_AXIS_FORMAT_PERCENT_OF_HUNDRED\x10\b\"\x81\x01\n" +
+	" Y_AXIS_FORMAT_PERCENT_OF_HUNDRED\x10\b\x12\x1c\n" +
+	"\x18Y_AXIS_FORMAT_SIZE_BYTES\x10\t\"\x81\x01\n" +
 	"\x0eLegendPosition\x12\x1f\n" +
 	"\x1bLEGEND_POSITION_UNSPECIFIED\x10\x00\x12\x1a\n" +
 	"\x16LEGEND_POSITION_BOTTOM\x10\x01\x12\x19\n" +
