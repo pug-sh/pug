@@ -249,3 +249,29 @@ func TestIsGoogleSearchHost(t *testing.T) {
 		}
 	}
 }
+
+// TestIsSearchReferrer pins the referrer half of the search rule that
+// classifyChannel applies, for passes that judge a referrer domain alone.
+func TestIsSearchReferrer(t *testing.T) {
+	for _, tc := range []struct {
+		domain string
+		search bool
+	}{
+		{"google.com", true},
+		{"google.co.uk", true},
+		{"images.google.de", true},
+		{"bing.com", true},
+		{"duckduckgo.com", true},
+		{"search.brave.com", true},
+		// A webmail client's domain ends in its search engine's.
+		{"mail.google.com", false},
+		{"mail.yahoo.com", false},
+		{"accounts.google.com", false},
+		{"news.example.com", false},
+		{"", false},
+	} {
+		if got := IsSearchReferrer(tc.domain); got != tc.search {
+			t.Errorf("IsSearchReferrer(%q) = %v, want %v", tc.domain, got, tc.search)
+		}
+	}
+}

@@ -141,8 +141,7 @@ func classifyChannel(ref, src, med string, anySignal bool) string {
 	// mail.yahoo.com would otherwise suffix-match yahoo.com. Guards the ref arms
 	// only; a search utm_source still wins.
 	webmail := matchesHost(ref, webmailDomains)
-	search := matchesSource(src, searchSources, searchDomains) || isGoogleSearchHost(src) ||
-		(!webmail && (matchesHost(ref, searchDomains) || isGoogleSearchHost(ref)))
+	search := matchesSource(src, searchSources, searchDomains) || isGoogleSearchHost(src) || isSearchRef(ref, webmail)
 	social := matchesSource(src, socialSources, socialDomains) || matchesHost(ref, socialDomains)
 	video := matchesSource(src, videoSources, videoDomains) || matchesHost(ref, videoDomains)
 	ai := matchesSource(src, aiSources, aiDomains) || matchesHost(ref, aiDomains)
@@ -209,6 +208,19 @@ func matchesHost(host string, domains []string) bool {
 		}
 	}
 	return false
+}
+
+// IsSearchReferrer reports whether a referrer domain is a search engine's, by
+// the channel taxonomy's lists. A webmail client's domain is not, though
+// mail.yahoo.com ends in a search engine's.
+func IsSearchReferrer(domain string) bool {
+	return isSearchRef(domain, matchesHost(domain, webmailDomains))
+}
+
+// isSearchRef is IsSearchReferrer for a referrer whose webmail match is
+// known, so classifyChannel scans the webmail list once an event.
+func isSearchRef(ref string, webmail bool) bool {
+	return !webmail && (matchesHost(ref, searchDomains) || isGoogleSearchHost(ref))
 }
 
 // matchesSource matches a utm_source value: verbatim against the bare-name
