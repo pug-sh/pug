@@ -33,6 +33,8 @@ const (
 	// halfHoursPerDay is how many half hours a usual day has, to make a usual
 	// half hour of a usual day.
 	halfHoursPerDay = 48
+	// sourceMaxSpan is the longest a traffic source note grows.
+	sourceMaxSpan = 90 * 24 * time.Hour
 	// valueMinVisitors is the fewest visitors from a domain that must have had
 	// a path or campaign on one day for a note to name it: fewer could single
 	// a person out, and no erasure reaches a note.
@@ -144,7 +146,7 @@ func (s *Service) sourcesInZone(ctx context.Context, r reader, z zoneProjects, n
 			continue
 		}
 		usual, judged := usualDay(starts[:historyDays], firstEvents, history[c.key()])
-		if !judged || !surging(c.visitors, usual) {
+		if !judged {
 			continue
 		}
 		if err := s.noteSource(ctx, r, z.loc, starts, now, c, usual, res); err != nil {
@@ -199,8 +201,12 @@ func surging(today int64, usual float64) bool {
 	return today >= sourceMinVisitors && float64(today) >= sourceFactor*usual
 }
 
-// noteSource writes the note of a domain that passed the rule today: a new
-// note, or the live one extended.
+// noteSource judges a candidate whose project has a usual day, today's, and
+// writes its note when the domain passes the rule. A live note is judged
+// against the usual day stored when it started, since a surge's own days raise
+// the later days' usual day, and is extended; otherwise a new note needs today's
+// usual day passed. A note grows to sourceMaxSpan at most, and is written only
+// when its end moves.
 func (s *Service) noteSource(ctx context.Context, r reader, loc *time.Location, starts []time.Time, now time.Time,
 	c sourceCandidate, usual float64, res *Result,
 ) error {
@@ -210,6 +216,14 @@ func (s *Service) noteSource(ctx context.Context, r reader, loc *time.Location, 
 	live, err := s.notes.LivePugNote(ctx, c.projectID, annotationsv1.Origin_ORIGIN_TRAFFIC_SOURCE, key, yesterday)
 	if err != nil {
 		return failed(ctx, "look up a live traffic source note", err, attrs...)
+	}
+	var stored *annotationsv1.TrafficSourceDetails
+	if live != nil {
+		stored, _ = live.Details.(*annotationsv1.TrafficSourceDetails)
+		usual = stored.GetUsualDailyVisitors()
+	}
+	if !surging(c.visitors, usual) {
+		return nil
 	}
 	buckets, err := r.domainBuckets(ctx, c.projectID, c.domain, today, now)
 	if err != nil {
@@ -227,13 +241,17 @@ func (s *Service) noteSource(ctx context.Context, r reader, loc *time.Location, 
 	span := coreannotations.Span{Start: surgeStart(buckets, usual), End: end}
 	peak := c.visitors
 	if live != nil {
-		stored, _ := live.Details.(*annotationsv1.TrafficSourceDetails)
 		span.Start = live.Span.Start
 		if live.Span.End.After(span.End) {
 			span.End = live.Span.End
 		}
+		if limit := span.Start.Add(sourceMaxSpan); limit.Before(span.End) {
+			span.End = limit
+		}
+		if !span.End.After(live.Span.End) {
+			return nil
+		}
 		peak = max(peak, stored.GetPeakDayVisitorCount())
-		usual = stored.GetUsualDailyVisitors()
 	}
 	visitors, err := r.domainVisitors(ctx, c.projectID, c.domain, span.Start, span.End)
 	if err != nil {
@@ -244,7 +262,6 @@ func (s *Service) noteSource(ctx context.Context, r reader, loc *time.Location, 
 		return failed(ctx, "read a traffic source's landing page and campaign", err, attrs...)
 	}
 	if live != nil {
-		stored, _ := live.Details.(*annotationsv1.TrafficSourceDetails)
 		page, campaign = busier(stored.GetLandingPage(), page), busier(stored.GetCampaign(), campaign)
 	}
 	days := localDate(loc, today).Sub(localDate(loc, span.Start)) / (24 * time.Hour)

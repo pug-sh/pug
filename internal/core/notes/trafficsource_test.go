@@ -11,9 +11,11 @@ import (
 
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
 
 	"github.com/pug-sh/pug/internal/attribution"
 	"github.com/pug-sh/pug/internal/autoprop"
+	coreannotations "github.com/pug-sh/pug/internal/core/annotations"
 	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
 	"github.com/pug-sh/pug/internal/testutil"
 )
@@ -539,4 +541,71 @@ func TestLandingPageKeepsItsBusiestDay(t *testing.T) {
 	// A day as busy as the one stored keeps the stored values.
 	check(5, "/blog/launch", "spring", 30)
 	check(6, "/docs", "autumn", 40)
+}
+
+func TestCampaignStaysOneNote(t *testing.T) {
+	f := newFixture(t)
+	p := f.sourceProject(t, "")
+	var events []testutil.Event
+	for d := -24; d <= 3; d++ { // Feb 4 to Mar 3: a usual day of 1
+		events = append(events, onDay(p, 1, d, "social.example.com")...)
+	}
+	// A campaign from Mar 4, whose own days raise the later days' usual day
+	// past a fifth of its last three.
+	daily := []int{18, 26, 33, 41, 53, 29, 38, 41}
+	for i, n := range daily {
+		events = append(events, onDay(p, n, 4+i, "social.example.com")...)
+	}
+	f.insert(t, events...)
+
+	svc := f.on()
+	for i := range daily {
+		sourcePass(t, svc, at(4+i, 20, 5))
+	}
+	got := f.sourceNotes(t, p)
+	if len(got) != 1 {
+		t.Fatalf("%d notes, want 1", len(got))
+	}
+	n := got[0]
+	// The last of Mar 11's 41 visitors came at 19:42.
+	checkSpan(t, n, at(4, 8, 0), at(11, 20, 0))
+	if want := "279 visitors from social.example.com, Mar 4 to 11, usually about 1 a day."; n.text != want {
+		t.Errorf("text = %q, want %q", n.text, want)
+	}
+	if d := n.details; d.GetDayCount() != 8 || d.GetPeakDayVisitorCount() != 53 || d.GetUsualDailyVisitors() != 1 {
+		t.Errorf("details = %v, want 8 days, a peak day of 53, a usual day of 1", d)
+	}
+}
+
+func TestSourceNoteStopsGrowingAt90Days(t *testing.T) {
+	f := newFixture(t)
+	p := f.sourceProject(t, "")
+	// A live note of social.example.com that started 90 days before Mar 5
+	// 14:00.
+	start := time.Date(2025, 12, 5, 14, 0, 0, 0, time.UTC)
+	w := sourceWrite(p)
+	w.GroupKey = sourceKey("social.example.com")
+	w.EndedAfter = at(3, 0, 0)
+	w.Span = coreannotations.Span{Start: start, End: at(4, 20, 0)}
+	w.Details = annotationsv1.TrafficSourceDetails_builder{
+		ReferrerDomain:     proto.String("social.example.com"),
+		UsualDailyVisitors: proto.Float64(1),
+	}.Build()
+	if _, _, err := f.notes.WritePugNote(t.Context(), w); err != nil {
+		t.Fatal(err)
+	}
+	f.insert(t, append(onDay(p, 20, 5, "social.example.com"), onDay(p, 20, 6, "social.example.com")...)...)
+
+	svc := f.on()
+	if res := sourcePass(t, svc, at(5, 20, 5)); res.Extended != 1 {
+		t.Errorf("Mar 5's result = %+v, want the note extended", res)
+	}
+	if res := sourcePass(t, svc, at(6, 20, 5)); res.Written != 0 || res.Extended != 0 {
+		t.Errorf("Mar 6's result = %+v, want nothing written", res)
+	}
+	got := f.sourceNotes(t, p)
+	if len(got) != 1 {
+		t.Fatalf("%d notes, want 1", len(got))
+	}
+	checkSpan(t, got[0], start, start.Add(90*24*time.Hour))
 }

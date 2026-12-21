@@ -69,13 +69,17 @@ day by these starts, which the query is given, never by ClickHouse's zone functi
    day before the first of the 28. The usual day averages the days that count, a day with none
    counting zero. A project with no day that counts isn't judged, or a new project's regular
    referrers would be surges against the days before it existed.
-4. **Surge:** today's visitors are at least 15, and at least 5 times the usual day.
+4. **Surge:** today's visitors are at least 15, and at least 5 times the usual day. A domain
+   with a live note (below) is judged against the usual day stored when that note started
+   instead: a campaign's own days raise the later days' averages, and would otherwise end its
+   note while it still runs.
 
 **The note.** A note of the domain is live when it ended no earlier than yesterday's start,
 dismissed or not.
 
 - A live note keeps its start and ends at the later of its end and today's, so a surge over several
-  days is one note, and its text names the days: "Mar 4 to 9".
+  days is one note, and its text names the days: "Mar 4 to 9". It grows to 90 days after its start
+  at most, as a gap note does, and a pass that can't move its end writes nothing.
 - Otherwise a new note starts at today's first half hour with at least twice a usual half hour's
   visitors (a 48th of the usual day), and at least one.
 - Today's end is 30 minutes after today's last half hour with a visitor from the domain, or now if
@@ -106,12 +110,14 @@ aren't UTF-8 are replaced (the details' encoding refuses them), and each is cut 
 Logs never print them. A sentence that would take the text past an annotation's 500 characters is
 left out, and the details still hold its value.
 
-**Cost.** Every read is under a 2 GiB `max_memory_usage`, and all but two are of the 30-minute
-rollup:
+**Cost.** Every ClickHouse read is under a 2 GiB `max_memory_usage`, and all but the last two are
+of the 30-minute rollup:
 
 - for each zone, one read of today's referrer rows of its projects;
 - for the projects with a candidate left, their hostnames and their first events, and the
   candidates' history in one read;
+- for each candidate whose project has a usual day, one Postgres read of its live note, which the
+  rule needs;
 - for each note, two reads of the one domain's rows: today's half hours and the span's visitors;
 - and two reads of events, one for the landing page and one for the campaign, over the one
   project's page views today.
