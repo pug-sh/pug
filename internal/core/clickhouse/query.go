@@ -553,7 +553,9 @@ func UnionAll(queries ...*Query) *UnionQuery {
 	return &UnionQuery{queries: queries}
 }
 
-// OrderBy sets the ORDER BY for the outer UNION ALL query.
+// OrderBy sorts every row of the union. ClickHouse applies an ORDER BY written
+// after a union's last SELECT to that SELECT alone, so Build puts a union that
+// has one in a subquery and sorts the subquery's rows.
 func (u *UnionQuery) OrderBy(exprs ...string) *UnionQuery {
 	u.orderBy = append(u.orderBy, exprs...)
 	return u
@@ -597,11 +599,14 @@ func (u *UnionQuery) Build() (string, []any, error) {
 	}
 
 	var sb strings.Builder
-	sb.WriteString(strings.Join(parts, "\nUNION ALL\n"))
-
+	union := strings.Join(parts, "\nUNION ALL\n")
 	if len(u.orderBy) > 0 {
-		sb.WriteString("\nORDER BY ")
+		sb.WriteString("SELECT *\nFROM (\n")
+		sb.WriteString(union)
+		sb.WriteString("\n)\nORDER BY ")
 		sb.WriteString(strings.Join(u.orderBy, ", "))
+	} else {
+		sb.WriteString(union)
 	}
 
 	if len(u.settings) > 0 {
