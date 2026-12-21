@@ -3,6 +3,7 @@ package insights
 import (
 	"context"
 	"errors"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -17,6 +18,7 @@ import (
 	"github.com/pug-sh/pug/internal/app/server/rpc"
 	"github.com/pug-sh/pug/internal/apperr"
 	coreinsights "github.com/pug-sh/pug/internal/core/insights"
+	"github.com/pug-sh/pug/internal/core/insights/insightstest"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
@@ -107,6 +109,57 @@ type noRows struct{ driver.Rows }
 func (noRows) Next() bool   { return false }
 func (noRows) Err() error   { return nil }
 func (noRows) Close() error { return nil }
+
+// countingClickHouse answers every query with no rows and counts them.
+type countingClickHouse struct {
+	driver.Conn
+	queries *atomic.Int32
+}
+
+func (c countingClickHouse) Query(context.Context, string, ...any) (driver.Rows, error) {
+	c.queries.Add(1)
+	return noRows{}, nil
+}
+
+func wantInvalidQuery(t *testing.T, err error) {
+	t.Helper()
+	if ae, ok := errors.AsType[*apperr.Error](err); !ok || ae.Code() != connect.CodeInvalidArgument || ae.Reason() != apperr.ReasonInvalidInsightQuery {
+		t.Errorf("err = %v, want InvalidArgument %s", err, apperr.ReasonInvalidInsightQuery)
+	}
+}
+
+// A spec over the size limit is refused before a query is built.
+func TestQuery_RefusesASpecOverTheSizeLimit(t *testing.T) {
+	var queries atomic.Int32
+	s := &server{service: coreinsights.NewService(coreinsights.NewExecutor(countingClickHouse{queries: &queries}), redis.NewClient(&redis.Options{}))}
+	ctx := authn.SetInfo(t.Context(), &rpc.Principal{Project: &dbread.Project{ID: "test-project"}})
+	now := time.Now()
+	_, err := s.Query(ctx, connect.NewRequest(insightsv1.QueryRequest_builder{
+		Spec:        insightstest.OverMaxSize(),
+		TimeRange:   commonv1.TimeRange_builder{From: timestamppb.New(now.Add(-time.Hour)), To: timestamppb.New(now)}.Build(),
+		Granularity: insightsv1.Granularity_GRANULARITY_HOUR.Enum(),
+	}.Build()))
+	wantInvalidQuery(t, err)
+	if n := queries.Load(); n != 0 {
+		t.Errorf("sent %d queries, want none", n)
+	}
+}
+
+// A request over the size limit is refused before its query is built.
+func TestSegmentUsers_RefusesARequestOverTheSizeLimit(t *testing.T) {
+	var queries atomic.Int32
+	s := &server{executor: coreinsights.NewExecutor(countingClickHouse{queries: &queries})}
+	ctx := authn.SetInfo(t.Context(), &rpc.Principal{Project: &dbread.Project{ID: "test-project"}})
+	now := time.Now()
+	_, err := s.SegmentUsers(ctx, connect.NewRequest(insightsv1.SegmentUsersRequest_builder{
+		TimeRange: commonv1.TimeRange_builder{From: timestamppb.New(now.Add(-time.Hour)), To: timestamppb.New(now)}.Build(),
+		Events:    insightstest.OverMaxSize().GetEvents(),
+	}.Build()))
+	wantInvalidQuery(t, err)
+	if n := queries.Load(); n != 0 {
+		t.Errorf("sent %d queries, want none", n)
+	}
+}
 
 func TestQuery_PassesMaxAgeOn(t *testing.T) {
 	ctx := authn.SetInfo(t.Context(), &rpc.Principal{Project: &dbread.Project{ID: "test-project"}})

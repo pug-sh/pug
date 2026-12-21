@@ -50,6 +50,9 @@ func (s *server) Query(
 	if err != nil {
 		return nil, err
 	}
+	if err := coreinsights.CheckSpecSize(req.Msg.GetSpec()); err != nil {
+		return nil, apperr.Invalid(apperr.ReasonInvalidInsightQuery, "invalid query parameters: "+err.Error())
+	}
 
 	// Bucketing timezone is server-authoritative: inject the project's stored
 	// reporting_timezone, ignoring any client-supplied value, so day/week/month
@@ -79,6 +82,9 @@ func (s *server) SegmentUsers(
 	principal, err := rpc.MustGetPrincipalWithProject(ctx)
 	if err != nil {
 		return nil, err
+	}
+	if err := coreinsights.CheckSpecSize(req.Msg); err != nil {
+		return nil, apperr.Invalid(apperr.ReasonInvalidInsightQuery, "invalid query parameters: "+err.Error())
 	}
 
 	sql, args, err := coreinsights.BuildSegmentUsersQuery(req.Msg, principal.Project.ID)

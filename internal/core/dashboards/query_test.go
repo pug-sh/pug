@@ -14,6 +14,7 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	coreinsights "github.com/pug-sh/pug/internal/core/insights"
+	"github.com/pug-sh/pug/internal/core/insights/insightstest"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
@@ -444,6 +445,33 @@ func TestRenderDashboard_TileErrorNamesTheFirstBrokenRule(t *testing.T) {
 	const want = "invalid query parameters: validation error: spec.events[0].event.kind: "
 	if got := rendered.Tiles[0].ErrorMessage; !strings.HasPrefix(got, want) {
 		t.Errorf("tile error = %q, want one violation, starting %q", got, want)
+	}
+}
+
+// A stored spec over the size limit renders as that tile's error, and no query is
+// sent.
+func TestRenderDashboard_RefusesASpecOverTheSizeLimit(t *testing.T) {
+	queryJSON, err := SpecMessageToMap(insightstest.OverMaxSize())
+	if err != nil {
+		t.Fatalf("SpecMessageToMap: %v", err)
+	}
+	dashboard := DashboardWithTiles{
+		Dashboard: dbread.Dashboard{ProjectID: "proj", DefaultTimeRange: "TIME_RANGE_PRESET_LAST_7_DAYS", DefaultGranularity: "GRANULARITY_DAY"},
+		Tiles:     []dbread.DashboardTile{{ID: "plans", Kind: int16(TileKindInsight), InsightQuery: queryJSON}},
+	}
+	conn := &recordingConn{}
+	rdb := redis.NewClient(&redis.Options{})
+	defer rdb.Close()
+	rendered, err := RenderDashboard(context.Background(), coreinsights.NewService(coreinsights.NewExecutor(conn), rdb), dashboard, DashboardQueryOverrides{})
+	if err != nil {
+		t.Fatalf("RenderDashboard: %v", err)
+	}
+	const want = "invalid query parameters: the query is larger than 256 KiB; use fewer events, filters or values"
+	if got := rendered.Tiles[0].ErrorMessage; got != want {
+		t.Errorf("tile error = %q, want %q", got, want)
+	}
+	if len(conn.sent) != 0 {
+		t.Errorf("sent %d queries, want none", len(conn.sent))
 	}
 }
 
