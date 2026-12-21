@@ -338,8 +338,10 @@ burst lock's 1886742321), and looks again for the key's note that ended at or af
 `EndedAfter`, dismissed or not. When one is there it extends it: the span grows to cover the new
 one too and never shrinks, the text and details are replaced, and `delete_time` stays, so a
 dismissed note stays dismissed. A write that would change nothing writes no row, so the note's
-etag holds. Otherwise it writes a new note. `LivePugNote` and `LivePugNotes` read the same note
-without the lock, for one project or every project at once.
+etag holds. Nor does a write that ends before the note does: it was computed before the write
+that set the note's end, as when a pass overran into the next, so its text and details would
+describe only part of the note's span. Otherwise it writes a new note. `LivePugNote` and
+`LivePugNotes` read the same note without the lock, for one project or every project at once.
 
 `PUG_BURST_NOTES_ENABLED` decides whether it writes, and is off by default. Off, the pass logs
 each burst it would note, so the first deploy shows what it would flag before anyone sees a note.
