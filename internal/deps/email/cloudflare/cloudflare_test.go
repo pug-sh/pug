@@ -259,19 +259,22 @@ func TestProviderSendClassifiesStatuses(t *testing.T) {
 
 // Go would follow a redirect as a GET, whose answer says nothing about the send.
 func TestProviderSendRefusesRedirects(t *testing.T) {
-	cases := map[string]string{
-		"empty body": "",
+	cases := map[string]struct{ location, body string }{
+		"empty body": {"https://elsewhere.example/", ""},
 		// The SDK reads only 4xx and 5xx as errors, so a redirect whose body
 		// looks like a sent email must still fail.
-		"success-shaped body": okBody,
+		"success-shaped body": {"https://elsewhere.example/", okBody},
+		// Go parses a Location before deciding whether to follow it, and fails
+		// the request with no response when it can't.
+		"unparsable location": {"%zz", okBody},
 	}
-	for name, body := range cases {
+	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			calls := 0
 			provider := newTestProvider(t, roundTripFunc(func(*http.Request) (*http.Response, error) {
 				calls++
-				resp := jsonResponse(http.StatusFound, body)
-				resp.Header.Set("Location", "https://elsewhere.example/")
+				resp := jsonResponse(http.StatusFound, tc.body)
+				resp.Header.Set("Location", tc.location)
 				return resp, nil
 			}))
 			err := provider.Send(context.Background(), testMessage())

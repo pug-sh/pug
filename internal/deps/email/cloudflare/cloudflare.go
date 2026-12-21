@@ -41,8 +41,11 @@ func newProvider(cfg Config, hc *http.Client) (*Provider, error) {
 	if token == "" {
 		return nil, errors.New("cloudflare: API token is required (set PUG_CLOUDFLARE_EMAIL_API_TOKEN)")
 	}
-	// A redirected POST is followed as a GET, whose answer says nothing about the send.
-	hc.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	next := hc.Transport
+	if next == nil {
+		next = http.DefaultTransport
+	}
+	hc.Transport = keepRedirects{next: next}
 	return &Provider{
 		// The SDK puts the account ID into the path as given.
 		accountID: url.PathEscape(accountID),
@@ -58,6 +61,21 @@ func newProvider(cfg Config, hc *http.Client) (*Provider, error) {
 			option.WithMaxRetries(0),
 		),
 	}, nil
+}
+
+// keepRedirects makes a redirect the answer. Go would follow a redirected POST
+// as a GET, whose answer says nothing about the send, and it parses the Location
+// before CheckRedirect could refuse to follow, failing the request with no
+// response when it can't, which reads as a lost connection. A redirect without a
+// Location comes back from Go as it is, so its status decides.
+type keepRedirects struct{ next http.RoundTripper }
+
+func (t keepRedirects) RoundTrip(req *http.Request) (*http.Response, error) {
+	resp, err := t.next.RoundTrip(req)
+	if err == nil && resp.StatusCode/100 == 3 {
+		resp.Header.Del("Location")
+	}
+	return resp, err
 }
 
 // Send makes one request. Cloudflare takes no idempotency key, so a redelivered
