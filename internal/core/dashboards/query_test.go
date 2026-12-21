@@ -1,8 +1,11 @@
 package dashboards
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"log/slog"
 	"reflect"
 	"slices"
 	"strings"
@@ -14,6 +17,7 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	coreinsights "github.com/pug-sh/pug/internal/core/insights"
+	"github.com/pug-sh/pug/internal/core/insights/insightstest"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
@@ -422,6 +426,106 @@ func TestRenderDashboard_PerTileRangeCapErrorIsolation(t *testing.T) {
 	markdown := rendered.Tiles[1]
 	if markdown.Result != nil || markdown.ErrorMessage != "" {
 		t.Errorf("markdown tile must have no outcome: result=%v err=%q", markdown.Result, markdown.ErrorMessage)
+	}
+}
+
+// A stored spec that breaks several rules renders as the first alone.
+func TestRenderDashboard_TileErrorNamesTheFirstBrokenRule(t *testing.T) {
+	queryJSON, err := SpecMessageToMap(twoBadKinds())
+	if err != nil {
+		t.Fatalf("SpecMessageToMap: %v", err)
+	}
+	dashboard := DashboardWithTiles{
+		Dashboard: dbread.Dashboard{ProjectID: "proj", DefaultTimeRange: "TIME_RANGE_PRESET_LAST_30_DAYS", DefaultGranularity: "GRANULARITY_DAY"},
+		Tiles:     []dbread.DashboardTile{{ID: "insight", Kind: int16(TileKindInsight), InsightQuery: queryJSON}},
+	}
+
+	// A nil service is safe: the tile fails validation before its query would run.
+	rendered, err := RenderDashboard(context.Background(), nil, dashboard, DashboardQueryOverrides{})
+	if err != nil {
+		t.Fatalf("RenderDashboard: %v", err)
+	}
+	const want = "invalid query parameters: validation error: spec.events[0].event.kind: "
+	if got := rendered.Tiles[0].ErrorMessage; !strings.HasPrefix(got, want) {
+		t.Errorf("tile error = %q, want one violation, starting %q", got, want)
+	}
+}
+
+// A stored spec over the size limit renders as that tile's error, and no query is
+// sent.
+func TestRenderDashboard_RefusesASpecOverTheSizeLimit(t *testing.T) {
+	queryJSON, err := SpecMessageToMap(insightstest.OverMaxSize())
+	if err != nil {
+		t.Fatalf("SpecMessageToMap: %v", err)
+	}
+	dashboard := DashboardWithTiles{
+		Dashboard: dbread.Dashboard{ProjectID: "proj", DefaultTimeRange: "TIME_RANGE_PRESET_LAST_7_DAYS", DefaultGranularity: "GRANULARITY_DAY"},
+		Tiles:     []dbread.DashboardTile{{ID: "plans", Kind: int16(TileKindInsight), InsightQuery: queryJSON}},
+	}
+	conn := &recordingConn{}
+	rdb := redis.NewClient(&redis.Options{})
+	defer rdb.Close()
+	rendered, err := RenderDashboard(context.Background(), coreinsights.NewService(coreinsights.NewExecutor(conn), rdb), dashboard, DashboardQueryOverrides{})
+	if err != nil {
+		t.Fatalf("RenderDashboard: %v", err)
+	}
+	const want = "invalid query parameters: the query is larger than 256 KiB; use fewer events, filters or values"
+	if got := rendered.Tiles[0].ErrorMessage; got != want {
+		t.Errorf("tile error = %q, want %q", got, want)
+	}
+	if len(conn.sent) != 0 {
+		t.Errorf("sent %d queries, want none", len(conn.sent))
+	}
+}
+
+// Each way a stored tile is refused logs its warning with the error under the
+// same key.
+func TestRenderDashboard_LogsATileRefusalWithItsError(t *testing.T) {
+	var logs bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelWarn})))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+
+	oversized, err := SpecMessageToMap(insightstest.OverMaxSize())
+	if err != nil {
+		t.Fatalf("SpecMessageToMap: %v", err)
+	}
+	invalid, err := SpecMessageToMap(twoBadKinds())
+	if err != nil {
+		t.Fatalf("SpecMessageToMap: %v", err)
+	}
+	dashboard := DashboardWithTiles{
+		Dashboard: dbread.Dashboard{ProjectID: "proj", DefaultTimeRange: "TIME_RANGE_PRESET_LAST_7_DAYS", DefaultGranularity: "GRANULARITY_DAY"},
+		Tiles: []dbread.DashboardTile{
+			{ID: "undecodable", Kind: int16(TileKindInsight), InsightQuery: map[string]any{"events": "not a list"}},
+			{ID: "oversized", Kind: int16(TileKindInsight), InsightQuery: oversized},
+			{ID: "invalid", Kind: int16(TileKindInsight), InsightQuery: invalid},
+		},
+	}
+	// A nil service is safe: every tile is refused before its query would run.
+	if _, err := RenderDashboard(context.Background(), nil, dashboard, DashboardQueryOverrides{}); err != nil {
+		t.Fatalf("RenderDashboard: %v", err)
+	}
+
+	logged := map[string]bool{}
+	for line := range strings.Lines(logs.String()) {
+		var record map[string]any
+		if err := json.Unmarshal([]byte(line), &record); err != nil {
+			t.Fatalf("log line %q: %v", line, err)
+		}
+		tile, _ := record["tile_id"].(string)
+		logged[tile] = true
+		if _, ok := record["error"]; !ok {
+			t.Errorf("tile %q: warning %q has no error attribute", tile, record["msg"])
+		}
+		if _, ok := record["reason"]; ok {
+			t.Errorf("tile %q: warning %q has a reason attribute", tile, record["msg"])
+		}
+	}
+	for _, tile := range []string{"undecodable", "oversized", "invalid"} {
+		if !logged[tile] {
+			t.Errorf("no warning for tile %q", tile)
+		}
 	}
 }
 

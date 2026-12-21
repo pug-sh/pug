@@ -2,8 +2,10 @@ package events_test
 
 import (
 	"context"
+	"errors"
 	"testing"
 
+	"buf.build/go/protovalidate"
 	"github.com/google/uuid"
 
 	natsgo "github.com/nats-io/nats.go"
@@ -15,6 +17,17 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
+
+// A batch that breaks several rules is refused naming the first, and nothing is
+// published: the nil producer would panic.
+func TestPublisherRefusesWithTheFirstBrokenRule(t *testing.T) {
+	bad := eventsv1.Event_builder{Kind: proto.String("a b")}.Build()
+	err := events.NewPublisher(nil).Publish(context.Background(), "proj-1", []*eventsv1.Event{bad, bad})
+	vErr, ok := errors.AsType[*protovalidate.ValidationError](err)
+	if !ok || len(vErr.Violations) != 1 {
+		t.Fatalf("err = %v, want one broken rule", err)
+	}
+}
 
 func TestPublisher(t *testing.T) {
 	if testing.Short() {

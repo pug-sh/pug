@@ -776,8 +776,11 @@ type InsightQuerySpec_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
 	InsightType *InsightType
-	Events      []*EventQuery
-	Breakdowns  []*Breakdown
+	// At most 50, more series than a chart can show. The rules above that walk
+	// events pass a longer list, which this cap then refuses: message rules run
+	// before field rules.
+	Events     []*EventQuery
+	Breakdowns []*Breakdown
 	// How many breakdown values to keep, 10 when 0; the rest add up under
 	// "$others". Trends keeps them per event and kind; with two or more events,
 	// every event keeps only the values the first event counts most.
@@ -1699,6 +1702,7 @@ type SegmentUsersRequest_builder struct {
 	TimeRange *v1.TimeRange
 	Events    []*EventQuery
 	PageSize  *int32
+	// The next_page_token of the page before.
 	PageToken *string
 	// Optional grouped filters for top-level conditions.
 	FilterGroups         []*FilterGroup
@@ -5499,16 +5503,16 @@ var File_shared_insights_v1_insights_proto protoreflect.FileDescriptor
 
 const file_shared_insights_v1_insights_proto_rawDesc = "" +
 	"\n" +
-	"!shared/insights/v1/insights.proto\x12\x12shared.insights.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1dcommon/v1/filter_schema.proto\x1a\x17common/v1/filters.proto\x1a\x14common/v1/time.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x9ff\n" +
+	"!shared/insights/v1/insights.proto\x12\x12shared.insights.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1dcommon/v1/filter_schema.proto\x1a\x17common/v1/filters.proto\x1a\x14common/v1/time.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xb5f\n" +
 	"\x10InsightQuerySpec\x12Q\n" +
 	"\finsight_type\x18\x01 \x01(\x0e2\x1f.shared.insights.v1.InsightTypeB\r\xbaH\n" +
-	"\xc8\x01\x01\x82\x01\x04\x10\x01 \x00R\vinsightType\x126\n" +
-	"\x06events\x18\x02 \x03(\v2\x1e.shared.insights.v1.EventQueryR\x06events\x12G\n" +
+	"\xc8\x01\x01\x82\x01\x04\x10\x01 \x00R\vinsightType\x12@\n" +
+	"\x06events\x18\x02 \x03(\v2\x1e.shared.insights.v1.EventQueryB\b\xbaH\x05\x92\x01\x02\x102R\x06events\x12G\n" +
 	"\n" +
 	"breakdowns\x18\x03 \x03(\v2\x1d.shared.insights.v1.BreakdownB\b\xbaH\x05\x92\x01\x02\x10\x05R\n" +
 	"breakdowns\x122\n" +
-	"\x0fbreakdown_limit\x18\x04 \x01(\x05B\t\xbaH\x06\x1a\x04\x18d(\x00R\x0ebreakdownLimit\x12D\n" +
-	"\rfilter_groups\x18\x05 \x03(\v2\x1f.shared.insights.v1.FilterGroupR\ffilterGroups\x12P\n" +
+	"\x0fbreakdown_limit\x18\x04 \x01(\x05B\t\xbaH\x06\x1a\x04\x18d(\x00R\x0ebreakdownLimit\x12N\n" +
+	"\rfilter_groups\x18\x05 \x03(\v2\x1f.shared.insights.v1.FilterGroupB\b\xbaH\x05\x92\x01\x02\x102R\ffilterGroups\x12P\n" +
 	"\x16filter_groups_operator\x18\x06 \x01(\x0e2\x1a.common.v1.LogicalOperatorR\x14filterGroupsOperator\x12\x88\x02\n" +
 	"\x11conversion_window\x18\a \x01(\v2\x19.google.protobuf.DurationB\xbf\x01\xbaH\xbb\x01\xba\x01\xb0\x01\n" +
 	"\x1fconversion_window.whole_seconds\x12Zconversion_window must be a whole-second value (windowFunnel only accepts integer seconds)\x1a1this == duration(string(this.getSeconds()) + 's')\xaa\x01\x042\x02\b\x01R\x10conversionWindow\x12.\n" +
@@ -5521,7 +5525,7 @@ const file_shared_insights_v1_insights_proto_rawDesc = "" +
 	"\x03map\x18\r \x01(\v2\x1c.shared.insights.v1.MapQueryR\x03map\x12!\n" +
 	"\finclude_bots\x18\x0e \x01(\bR\vincludeBots\x12A\n" +
 	"\bformulas\x18\x0f \x03(\v2\x1b.shared.insights.v1.FormulaB\b\xbaH\x05\x92\x01\x02\x10\n" +
-	"R\bformulas:\xba]\xbaH\xb6]\x1a\xa5\x02\n" +
+	"R\bformulas:\xbc]\xbaH\xb8]\x1a\xa5\x02\n" +
 	"2insight_query_spec.funnel_retention_require_events\x12=funnel and retention insight types require at least one event\x1a\xaf\x01(this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_FUNNEL&& this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_RETENTION)|| this.events.size() > 0\x1a\xd3\x01\n" +
 	"0insight_query_spec.funnel_only_conversion_window\x127conversion_window is only valid for funnel insight type\x1afthis.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_FUNNEL|| !has(this.conversion_window)\x1a\xcc\x01\n" +
 	"*insight_query_spec.funnel_only_step_timing\x129include_step_timing is only valid for funnel insight type\x1acthis.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_FUNNEL|| !this.include_step_timing\x1a\xe0\x02\n" +
@@ -5533,14 +5537,14 @@ const file_shared_insights_v1_insights_proto_rawDesc = "" +
 	"9insight_query_spec.session_metrics_only_for_session_stats\x12isession.metrics is only valid for session stats insight type; trends and segmentation take session.metric\x1a\x87\x01!has(this.session) || this.session.metrics.size() == 0|| this.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_SESSION_STATS\x1a\x86\x02\n" +
 	".insight_query_spec.session_stats_no_breakdowns\x12fbreakdowns are not supported for session stats insight type; break down one session metric with trends\x1althis.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_SESSION_STATS|| this.breakdowns.size() == 0\x1a\x9c\x03\n" +
 	"@insight_query_spec.session_page_metrics_require_trends_breakdown\x12Hsession entry and exit metrics require trends with exactly one breakdown\x1a\x8d\x02!has(this.session)|| !(this.session.metric in [  shared.insights.v1.SessionMetric.SESSION_METRIC_ENTRY,  shared.insights.v1.SessionMetric.SESSION_METRIC_EXIT])|| (this.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_TRENDS    && this.breakdowns.size() == 1)\x1a\xd8\x01\n" +
-	"-insight_query_spec.segmentation_no_breakdowns\x12:breakdowns are not supported for segmentation insight type\x1akthis.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_SEGMENTATION|| this.breakdowns.size() == 0\x1a\xd3\x01\n" +
-	".insight_query_spec.unique_breakdown_properties\x12#breakdown properties must be unique\x1a|this.breakdowns.size() <= 1|| !this.breakdowns.exists(b,     this.breakdowns.filter(x, x.property == b.property).size() > 1)\x1a\xa2\x01\n" +
+	"-insight_query_spec.segmentation_no_breakdowns\x12:breakdowns are not supported for segmentation insight type\x1akthis.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_SEGMENTATION|| this.breakdowns.size() == 0\x1a\xa0\x01\n" +
+	".insight_query_spec.unique_breakdown_properties\x12#breakdown properties must be unique\x1aIthis.breakdowns.size() > 5 || this.breakdowns.map(b, b.property).unique()\x1a\xa2\x01\n" +
 	"6insight_query_spec.breakdown_limit_requires_breakdowns\x12/breakdown_limit requires at least one breakdown\x1a7this.breakdown_limit == 0 || this.breakdowns.size() > 0\x1a\xdc\x01\n" +
 	"'insight_query_spec.retention_max_events\x12Kretention supports at most 2 events (start event and optional return event)\x1adthis.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_RETENTION|| this.events.size() <= 2\x1a\xab\x01\n" +
-	"#insight_query_spec.funnel_max_steps\x12 funnel supports at most 20 steps\x1abthis.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_FUNNEL|| this.events.size() <= 20\x1a\xb4\x04\n" +
-	"7insight_query_spec.numeric_agg_only_trends_segmentation\x12PSUM/AVG/MIN/MAX aggregation types are only supported for trends and segmentation\x1a\xa6\x03this.insight_type in [  shared.insights.v1.InsightType.INSIGHT_TYPE_TRENDS,  shared.insights.v1.InsightType.INSIGHT_TYPE_SEGMENTATION] || this.events.all(e,  !(e.aggregation in [    shared.insights.v1.AggregationType.AGGREGATION_TYPE_SUM,    shared.insights.v1.AggregationType.AGGREGATION_TYPE_AVG,    shared.insights.v1.AggregationType.AGGREGATION_TYPE_MIN,    shared.insights.v1.AggregationType.AGGREGATION_TYPE_MAX  ]))\x1a\xda\x01\n" +
-	"'insight_query_spec.formulas_only_trends\x12.formulas are only valid for trends over events\x1a\x7fthis.formulas.size() == 0|| (this.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_TRENDS && this.events.size() > 0)\x1a\x9d\x01\n" +
-	"'insight_query_spec.hidden_needs_formula\x127an event can be hidden only when the spec has a formula\x1a9this.formulas.size() > 0 || this.events.all(e, !e.hidden)\x1a\xc8\x01\n" +
+	"#insight_query_spec.funnel_max_steps\x12 funnel supports at most 20 steps\x1abthis.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_FUNNEL|| this.events.size() <= 20\x1a\xce\x04\n" +
+	"7insight_query_spec.numeric_agg_only_trends_segmentation\x12PSUM/AVG/MIN/MAX aggregation types are only supported for trends and segmentation\x1a\xc0\x03this.events.size() > 50|| this.insight_type in [  shared.insights.v1.InsightType.INSIGHT_TYPE_TRENDS,  shared.insights.v1.InsightType.INSIGHT_TYPE_SEGMENTATION] || this.events.all(e,  !(e.aggregation in [    shared.insights.v1.AggregationType.AGGREGATION_TYPE_SUM,    shared.insights.v1.AggregationType.AGGREGATION_TYPE_AVG,    shared.insights.v1.AggregationType.AGGREGATION_TYPE_MIN,    shared.insights.v1.AggregationType.AGGREGATION_TYPE_MAX  ]))\x1a\xda\x01\n" +
+	"'insight_query_spec.formulas_only_trends\x12.formulas are only valid for trends over events\x1a\x7fthis.formulas.size() == 0|| (this.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_TRENDS && this.events.size() > 0)\x1a\xb8\x01\n" +
+	"'insight_query_spec.hidden_needs_formula\x127an event can be hidden only when the spec has a formula\x1aTthis.events.size() > 50 || this.formulas.size() > 0 || this.events.all(e, !e.hidden)\x1a\xc8\x01\n" +
 	"/insight_query_spec.user_flow_only_for_user_flow\x122user_flow is only valid for user flow insight type\x1aa!has(this.user_flow)|| this.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_USER_FLOW\x1a\xb4\x01\n" +
 	"%insight_query_spec.user_flow_required\x12)user flow insight type requires user_flow\x1a`this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_USER_FLOW|| has(this.user_flow)\x1a\xb8\x01\n" +
 	"&insight_query_spec.user_flow_no_events\x12(user flow insights cannot specify events\x1adthis.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_USER_FLOW|| this.events.size() == 0\x1a\xb5\x01\n" +
@@ -5600,16 +5604,17 @@ const file_shared_insights_v1_insights_proto_rawDesc = "" +
 	"\rsession_stats\x18\b \x01(\v2&.shared.insights.v1.SessionStatsResultH\x00R\fsessionStats\x12;\n" +
 	"\vcomputed_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"computedAtB\b\n" +
-	"\x06resultJ\x04\b\x01\x10\x02\"\xfa\x02\n" +
+	"\x06resultJ\x04\b\x01\x10\x02\"\x90\x03\n" +
 	"\x13SegmentUsersRequest\x12;\n" +
 	"\n" +
-	"time_range\x18\x01 \x01(\v2\x14.common.v1.TimeRangeB\x06\xbaH\x03\xc8\x01\x01R\ttimeRange\x12@\n" +
-	"\x06events\x18\x02 \x03(\v2\x1e.shared.insights.v1.EventQueryB\b\xbaH\x05\x92\x01\x02\b\x01R\x06events\x12'\n" +
+	"time_range\x18\x01 \x01(\v2\x14.common.v1.TimeRangeB\x06\xbaH\x03\xc8\x01\x01R\ttimeRange\x12B\n" +
+	"\x06events\x18\x02 \x03(\v2\x1e.shared.insights.v1.EventQueryB\n" +
+	"\xbaH\a\x92\x01\x04\b\x01\x102R\x06events\x12'\n" +
 	"\tpage_size\x18\x04 \x01(\x05B\n" +
-	"\xbaH\a\x1a\x05\x18\xe8\a(\x00R\bpageSize\x12\x1d\n" +
+	"\xbaH\a\x1a\x05\x18\xe8\a(\x00R\bpageSize\x12'\n" +
 	"\n" +
-	"page_token\x18\x05 \x01(\tR\tpageToken\x12D\n" +
-	"\rfilter_groups\x18\x06 \x03(\v2\x1f.shared.insights.v1.FilterGroupR\ffilterGroups\x12P\n" +
+	"page_token\x18\x05 \x01(\tB\b\xbaH\x05r\x03\x18\x80\bR\tpageToken\x12N\n" +
+	"\rfilter_groups\x18\x06 \x03(\v2\x1f.shared.insights.v1.FilterGroupB\b\xbaH\x05\x92\x01\x02\x102R\ffilterGroups\x12P\n" +
 	"\x16filter_groups_operator\x18\a \x01(\x0e2\x1a.common.v1.LogicalOperatorR\x14filterGroupsOperatorJ\x04\b\x03\x10\x04\"a\n" +
 	"\x14SegmentUsersResponse\x12!\n" +
 	"\fdistinct_ids\x18\x01 \x03(\tR\vdistinctIds\x12&\n" +
@@ -5619,10 +5624,10 @@ const file_shared_insights_v1_insights_proto_rawDesc = "" +
 	"\xbaH\a\x82\x01\x04\x10\x01 \x00R\x06metric\x12,\n" +
 	"\x05scope\x18\x02 \x01(\v2\x16.common.v1.EventFilterR\x05scope\x12V\n" +
 	"\ametrics\x18\x03 \x03(\x0e2!.shared.insights.v1.SessionMetricB\x19\xbaH\x16\x92\x01\x13\x10\x04\x18\x01\"\r\x82\x01\n" +
-	"\x10\x01\x18\x01\x18\x02\x18\x03\x18\x06R\ametrics\"\xf7\x03\n" +
+	"\x10\x01\x18\x01\x18\x02\x18\x03\x18\x06R\ametrics\"\xfa\x03\n" +
 	"\rUserFlowQuery\x12G\n" +
-	"\tnode_kind\x18\x01 \x01(\x0e2*.shared.insights.v1.UserFlowQuery.NodeKindR\bnodeKind\x12@\n" +
-	"\rnode_property\x18\x02 \x01(\tB\x1b\xbaH\x18r\x162\x14^\\$?[a-zA-Z0-9_.-]*$R\fnodeProperty\x12D\n" +
+	"\tnode_kind\x18\x01 \x01(\x0e2*.shared.insights.v1.UserFlowQuery.NodeKindR\bnodeKind\x12C\n" +
+	"\rnode_property\x18\x02 \x01(\tB\x1e\xbaH\x1br\x19\x18\x80\b2\x14^\\$?[a-zA-Z0-9_.-]*$R\fnodeProperty\x12D\n" +
 	"\bgroup_by\x18\x03 \x01(\x0e2).shared.insights.v1.UserFlowQuery.GroupByR\agroupBy\x12,\n" +
 	"\x05scope\x18\x04 \x01(\v2\x16.common.v1.EventFilterR\x05scope\x12\x19\n" +
 	"\bmax_hops\x18\x05 \x01(\x05R\amaxHops\x12\x1b\n" +
@@ -5634,14 +5639,14 @@ const file_shared_insights_v1_insights_proto_rawDesc = "" +
 	"\x12NODE_KIND_PROPERTY\x10\x02\"9\n" +
 	"\aGroupBy\x12\x18\n" +
 	"\x14GROUP_BY_UNSPECIFIED\x10\x00\x12\x14\n" +
-	"\x10GROUP_BY_SESSION\x10\x01\"\x85\x04\n" +
+	"\x10GROUP_BY_SESSION\x10\x01\"\x8b\x04\n" +
 	"\tTopKQuery\x12T\n" +
 	"\tdimension\x18\x01 \x01(\x0e2'.shared.insights.v1.TopKQuery.DimensionB\r\xbaH\n" +
-	"\xc8\x01\x01\x82\x01\x04\x10\x01 \x00R\tdimension\x127\n" +
-	"\bproperty\x18\x02 \x01(\tB\x1b\xbaH\x18r\x162\x14^\\$?[a-zA-Z0-9_.-]*$R\bproperty\x12,\n" +
+	"\xc8\x01\x01\x82\x01\x04\x10\x01 \x00R\tdimension\x12:\n" +
+	"\bproperty\x18\x02 \x01(\tB\x1e\xbaH\x1br\x19\x18\x80\b2\x14^\\$?[a-zA-Z0-9_.-]*$R\bproperty\x12,\n" +
 	"\x05scope\x18\x03 \x01(\v2\x16.common.v1.EventFilterR\x05scope\x12E\n" +
-	"\x06metric\x18\x04 \x01(\x0e2#.shared.insights.v1.AggregationTypeB\b\xbaH\x05\x82\x01\x02\x10\x01R\x06metric\x12D\n" +
-	"\x0fmetric_property\x18\x05 \x01(\tB\x1b\xbaH\x18r\x162\x14^\\$?[a-zA-Z0-9_.-]*$R\x0emetricProperty\x12\x1f\n" +
+	"\x06metric\x18\x04 \x01(\x0e2#.shared.insights.v1.AggregationTypeB\b\xbaH\x05\x82\x01\x02\x10\x01R\x06metric\x12G\n" +
+	"\x0fmetric_property\x18\x05 \x01(\tB\x1e\xbaH\x1br\x19\x18\x80\b2\x14^\\$?[a-zA-Z0-9_.-]*$R\x0emetricProperty\x12\x1f\n" +
 	"\x05limit\x18\x06 \x01(\x05B\t\xbaH\x06\x1a\x04\x18d(\x00R\x05limit\x12\x1f\n" +
 	"\vomit_others\x18\a \x01(\bR\n" +
 	"omitOthers\"l\n" +
@@ -5657,11 +5662,11 @@ const file_shared_insights_v1_insights_proto_rawDesc = "" +
 	"\x0fdimension_value\x18\x01 \x01(\tR\x0edimensionValue\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\x01R\x05value\x12\x1b\n" +
 	"\tis_others\x18\x03 \x01(\bR\bisOthers\x129\n" +
-	"\aprofile\x18\x04 \x01(\v2\x1f.shared.insights.v1.TopKProfileR\aprofile\"\xc5\x01\n" +
+	"\aprofile\x18\x04 \x01(\v2\x1f.shared.insights.v1.TopKProfileR\aprofile\"\xc8\x01\n" +
 	"\bMapQuery\x12,\n" +
 	"\x05scope\x18\x01 \x01(\v2\x16.common.v1.EventFilterR\x05scope\x12E\n" +
-	"\x06metric\x18\x02 \x01(\x0e2#.shared.insights.v1.AggregationTypeB\b\xbaH\x05\x82\x01\x02\x10\x01R\x06metric\x12D\n" +
-	"\x0fmetric_property\x18\x03 \x01(\tB\x1b\xbaH\x18r\x162\x14^\\$?[a-zA-Z0-9_.-]*$R\x0emetricProperty\"w\n" +
+	"\x06metric\x18\x02 \x01(\x0e2#.shared.insights.v1.AggregationTypeB\b\xbaH\x05\x82\x01\x02\x10\x01R\x06metric\x12G\n" +
+	"\x0fmetric_property\x18\x03 \x01(\tB\x1e\xbaH\x1br\x19\x18\x80\b2\x14^\\$?[a-zA-Z0-9_.-]*$R\x0emetricProperty\"w\n" +
 	"\vTopKProfile\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1f\n" +
 	"\vexternal_id\x18\x02 \x01(\tR\n" +
@@ -5680,24 +5685,25 @@ const file_shared_insights_v1_insights_proto_rawDesc = "" +
 	"\x05value\x18\x03 \x01(\x03B\a\xbaH\x04\"\x02(\x01R\x05value\"\x80\x01\n" +
 	"\x0eUserFlowResult\x126\n" +
 	"\x05nodes\x18\x01 \x03(\v2 .shared.insights.v1.UserFlowNodeR\x05nodes\x126\n" +
-	"\x05links\x18\x02 \x03(\v2 .shared.insights.v1.UserFlowLinkR\x05links\"\x84\x01\n" +
-	"\vFilterGroup\x12=\n" +
-	"\afilters\x18\x01 \x03(\v2\x19.common.v1.PropertyFilterB\b\xbaH\x05\x92\x01\x02\b\x01R\afilters\x126\n" +
-	"\boperator\x18\x02 \x01(\x0e2\x1a.common.v1.LogicalOperatorR\boperator\"\xa1\x05\n" +
+	"\x05links\x18\x02 \x03(\v2 .shared.insights.v1.UserFlowLinkR\x05links\"\x86\x01\n" +
+	"\vFilterGroup\x12?\n" +
+	"\afilters\x18\x01 \x03(\v2\x19.common.v1.PropertyFilterB\n" +
+	"\xbaH\a\x92\x01\x04\b\x01\x102R\afilters\x126\n" +
+	"\boperator\x18\x02 \x01(\x0e2\x1a.common.v1.LogicalOperatorR\boperator\"\xa4\x05\n" +
 	"\n" +
 	"EventQuery\x12,\n" +
 	"\x05event\x18\x01 \x01(\v2\x16.common.v1.EventFilterR\x05event\x12O\n" +
-	"\vaggregation\x18\x02 \x01(\x0e2#.shared.insights.v1.AggregationTypeB\b\xbaH\x05\x82\x01\x02\x10\x01R\vaggregation\x12N\n" +
-	"\x14aggregation_property\x18\x03 \x01(\tB\x1b\xbaH\x18r\x162\x14^\\$?[a-zA-Z0-9_.-]*$R\x13aggregationProperty\x12\x16\n" +
+	"\vaggregation\x18\x02 \x01(\x0e2#.shared.insights.v1.AggregationTypeB\b\xbaH\x05\x82\x01\x02\x10\x01R\vaggregation\x12Q\n" +
+	"\x14aggregation_property\x18\x03 \x01(\tB\x1e\xbaH\x1br\x19\x18\x80\b2\x14^\\$?[a-zA-Z0-9_.-]*$R\x13aggregationProperty\x12\x16\n" +
 	"\x06hidden\x18\x04 \x01(\bR\x06hidden:\xab\x03\xbaH\xa7\x03\x1a\xa4\x03\n" +
 	"-event_query.property_required_for_numeric_agg\x12Maggregation_property is required for SUM, AVG, MIN, and MAX aggregation types\x1a\xa3\x02!(this.aggregation in [  shared.insights.v1.AggregationType.AGGREGATION_TYPE_SUM,  shared.insights.v1.AggregationType.AGGREGATION_TYPE_AVG,  shared.insights.v1.AggregationType.AGGREGATION_TYPE_MIN,  shared.insights.v1.AggregationType.AGGREGATION_TYPE_MAX]) || this.aggregation_property != ''\"m\n" +
 	"\aFormula\x12E\n" +
 	"\n" +
 	"expression\x18\x01 \x01(\tB%\xbaH\"\xc8\x01\x01r\x1d\x18\xc8\x012\x18^[A-Za-z0-9 .+\\-*/%()]+$R\n" +
 	"expression\x12\x1b\n" +
-	"\x04name\x18\x02 \x01(\tB\a\xbaH\x04r\x02\x18dR\x04name\"G\n" +
-	"\tBreakdown\x12:\n" +
-	"\bproperty\x18\x01 \x01(\tB\x1e\xbaH\x1b\xc8\x01\x01r\x162\x14^\\$?[a-zA-Z0-9_.-]+$R\bproperty\"G\n" +
+	"\x04name\x18\x02 \x01(\tB\a\xbaH\x04r\x02\x18dR\x04name\"J\n" +
+	"\tBreakdown\x12=\n" +
+	"\bproperty\x18\x01 \x01(\tB!\xbaH\x1e\xc8\x01\x01r\x19\x18\x80\b2\x14^\\$?[a-zA-Z0-9_.-]+$R\bproperty\"G\n" +
 	"\fTrendsResult\x127\n" +
 	"\x06series\x18\x01 \x03(\v2\x1f.shared.insights.v1.TrendSeriesR\x06series\"\x90\x02\n" +
 	"\vTrendSeries\x12\x1d\n" +
@@ -5760,13 +5766,13 @@ const file_shared_insights_v1_insights_proto_rawDesc = "" +
 	"\x06points\x18\x03 \x03(\v2\x1d.shared.insights.v1.DataPointR\x06points\"Q\n" +
 	"\tDataPoint\x12.\n" +
 	"\x04time\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x04time\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\x01R\x05value\"\xcb\x03\n" +
-	"\x18GetPropertyValuesRequest\x12S\n" +
-	"\fproperty_key\x18\x01 \x01(\tB0\xbaH-\xc8\x01\x01r(2&^\\$?[a-zA-Z0-9_-]+(\\.[a-zA-Z0-9_-]+)*$R\vpropertyKey\x12@\n" +
+	"\x05value\x18\x02 \x01(\x01R\x05value\"\xd1\x03\n" +
+	"\x18GetPropertyValuesRequest\x12V\n" +
+	"\fproperty_key\x18\x01 \x01(\tB3\xbaH0\xc8\x01\x01r+\x18\x80\b2&^\\$?[a-zA-Z0-9_-]+(\\.[a-zA-Z0-9_-]+)*$R\vpropertyKey\x12@\n" +
 	"\x06source\x18\x02 \x01(\x0e2\x19.common.v1.PropertySourceB\r\xbaH\n" +
-	"\xc8\x01\x01\x82\x01\x04\x10\x01 \x00R\x06source\x127\n" +
+	"\xc8\x01\x01\x82\x01\x04\x10\x01 \x00R\x06source\x12:\n" +
 	"\n" +
-	"event_kind\x18\x03 \x01(\tB\x18\xbaH\x15r\x132\x11^[a-zA-Z0-9_.-]*$R\teventKind:\xde\x01\xbaH\xda\x01\x1a\xd7\x01\n" +
+	"event_kind\x18\x03 \x01(\tB\x1b\xbaH\x18r\x16\x18\xff\x012\x11^[a-zA-Z0-9_.-]*$R\teventKind:\xde\x01\xbaH\xda\x01\x1a\xd7\x01\n" +
 	"2get_property_values_request.auto_key_dollar_prefix\x12?auto property keys must start with '$' (for example '$browser')\x1a`this.source != common.v1.PropertySource.PROPERTY_SOURCE_AUTO|| this.property_key.startsWith('$')\"3\n" +
 	"\x19GetPropertyValuesResponse\x12\x16\n" +
 	"\x06values\x18\x01 \x03(\tR\x06values*\x82\x02\n" +

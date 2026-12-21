@@ -1,5 +1,10 @@
 package clickhouse
 
+import (
+	"maps"
+	"slices"
+)
+
 // copiedPropertyColumns maps an event property key to the events column that
 // ClickHouse copies its value into on every insert, so a string read of the
 // key (propertyExpr) skips the property maps. Each column is MATERIALIZED with
@@ -23,4 +28,12 @@ var copiedPropertyColumns = map[string]string{
 	// different key and keeps reading custom_properties.
 	"screenName":  "screen_name",
 	"$appVersion": "app_version",
+}
+
+// EventColumns is the select list that keeps every events column a query can read: * and then
+// the copied columns, sorted, which * leaves out because ClickHouse computes them on insert. A
+// CTE that selects events for other queries to read selects these, or a read of a copied key
+// through it fails.
+func EventColumns() []string {
+	return append([]string{"*"}, slices.Sorted(maps.Values(copiedPropertyColumns))...)
 }

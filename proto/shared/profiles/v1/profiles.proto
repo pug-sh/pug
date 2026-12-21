@@ -133,7 +133,10 @@ export message GetResponse {
 }
 
 export message FilterGroup {
-  repeated common.v1.PropertyFilter filters = 1 [(buf.validate.field).repeated.min_items = 1];
+  repeated common.v1.PropertyFilter filters = 1 [(buf.validate.field).repeated = {
+    min_items: 1
+    max_items: 50
+  }];
   common.v1.LogicalOperator operator = 2;
 }
 
@@ -197,7 +200,10 @@ export message ProfileListSortProperty {
   // $region or $city. Any other auto property fails with INVALID_PROFILE_SORT.
   string property = 1 [(buf.validate.field) = {
     required: true
-    string: {pattern: "^\\$?[a-zA-Z0-9_-]+(\\.[a-zA-Z0-9_-]+)*$"}
+    string: {
+      pattern: "^\\$?[a-zA-Z0-9_-]+(\\.[a-zA-Z0-9_-]+)*$"
+      max_len: 1024
+    }
   }];
   // PROPERTY_SOURCE_PROFILE or PROPERTY_SOURCE_AUTO. A profile carries no
   // event custom properties.
@@ -221,7 +227,7 @@ export message ListRequest {
   // the part of the order not yet returned, which lists them twice, or into the
   // part already returned, which misses them on that pass.
   string page_token = 1;
-  repeated FilterGroup filter_groups = 2;
+  repeated FilterGroup filter_groups = 2 [(buf.validate.field).repeated.max_items = 50];
   common.v1.LogicalOperator filter_groups_operator = 3;
   // Optional. Traffic tagged as automated at ingest ($bot, set only on web events
   // from a public key: a known crawler, a datacenter network or headless Chrome's

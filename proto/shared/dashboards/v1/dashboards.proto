@@ -174,6 +174,8 @@ export message Position {
 }
 
 export message UpsertRequest {
+  // A rule here that walks tiles or remove passes a list over its cap of 100,
+  // which the field's cap then refuses: message rules run before field rules.
   option (buf.validate.message).cel = {
     id: "upsert_request.create_needs_name"
     message: "creating a dashboard needs display_name"
@@ -183,7 +185,8 @@ export message UpsertRequest {
     id: "upsert_request.create_is_new"
     message: "creating a dashboard takes no update_time, remove or tile ids"
     expression:
-      "this.id != ''"
+      "this.tiles.size() > 100"
+      "|| this.id != ''"
       "|| (!has(this.update_time) && this.remove.size() == 0 && this.tiles.all(t, t.id == ''))"
   };
   option (buf.validate.message).cel = {
@@ -194,12 +197,14 @@ export message UpsertRequest {
   option (buf.validate.message).cel = {
     id: "upsert_request.new_tile_content"
     message: "a new tile needs exactly one of spec and markdown"
-    expression: "this.tiles.all(t, t.id != '' || has(t.spec) != has(t.markdown))"
+    expression: "this.tiles.size() > 100 || this.tiles.all(t, t.id != '' || has(t.spec) != has(t.markdown))"
   };
   option (buf.validate.message).cel = {
     id: "upsert_request.tile_ids_unique"
     message: "a tile id appears at most once across tiles and remove"
-    expression: "(this.tiles.filter(t, t.id != '').map(t, t.id) + this.remove).unique()"
+    expression:
+      "this.tiles.size() > 100 || this.remove.size() > 100"
+      "|| (this.tiles.filter(t, t.id != '').map(t, t.id) + this.remove).unique()"
   };
 
   // Empty to create.

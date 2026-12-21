@@ -12,6 +12,7 @@ import (
 	"github.com/pug-sh/pug/internal/app/server/rpc"
 	"github.com/pug-sh/pug/internal/apperr"
 	coreannotations "github.com/pug-sh/pug/internal/core/annotations"
+	coreinsights "github.com/pug-sh/pug/internal/core/insights"
 	commonannotationsv1 "github.com/pug-sh/pug/internal/gen/proto/common/annotations/v1"
 	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
@@ -45,6 +46,9 @@ func (s *Server) Create(ctx context.Context, req *connect.Request[annotationsv1.
 	if err != nil {
 		return nil, err
 	}
+	if err := checkChartQuery(req.Msg); err != nil {
+		return nil, err
+	}
 	note, err := s.service.Create(ctx, principal.Project.ID, caller.Customer.ID, personNote(req.Msg))
 	if err != nil {
 		return nil, annotationError(err)
@@ -55,6 +59,9 @@ func (s *Server) Create(ctx context.Context, req *connect.Request[annotationsv1.
 func (s *Server) Update(ctx context.Context, req *connect.Request[annotationsv1.UpdateRequest]) (*connect.Response[annotationsv1.UpdateResponse], error) {
 	principal, err := rpc.MustGetPrincipalWithProject(ctx)
 	if err != nil {
+		return nil, err
+	}
+	if err := checkChartQuery(req.Msg); err != nil {
 		return nil, err
 	}
 	note, err := s.service.Update(ctx, principal.Project.ID, req.Msg.GetId(), req.Msg.GetEtag(), personNote(req.Msg), replaced(req.Msg))
@@ -75,6 +82,15 @@ type noteRequest interface {
 	GetCategory() commonannotationsv1.Category
 	GetUri() string
 	GetChartQuery() *insightsv1.InsightQuerySpec
+}
+
+// checkChartQuery refuses a chart query larger than an insight query may be.
+func checkChartQuery(r noteRequest) error {
+	if coreinsights.CheckSpecSize(r.GetChartQuery()) != nil {
+		return apperr.Invalid(apperr.ReasonAnnotationChartQueryInvalid,
+			"the note's chart query is larger than 256 KiB; use fewer events, filters or values, or save the note without it")
+	}
+	return nil
 }
 
 func personNote(r noteRequest) coreannotations.PersonNote {

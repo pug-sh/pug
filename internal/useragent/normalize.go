@@ -37,7 +37,7 @@ var frozenOSVersions = map[string]map[string]bool{
 var iosSafariVersion = regexp.MustCompile(`\sVersion/((\d+)(?:\.\d+)*).*\sSafari/`)
 
 // linuxFamilies are ua-parser OS families that navigator.userAgentData collapses to
-// "Linux". Chrome OS is intentionally excluded — the SDK reports it as its own platform.
+// "Linux". Chrome OS is intentionally excluded: the SDK reports it as its own platform.
 var linuxFamilies = map[string]bool{
 	"Ubuntu":     true,
 	"Debian":     true,
@@ -116,15 +116,25 @@ func osVersion(os *uaparser.Os, ua string) string {
 // SAMSUNG GT-P3100, SonyLT30p), but only from a brand Google lists that code under:
 // the A700 of XOLO A700 is an Acer's. A Generic or Spider device's model is a
 // placeholder, such as Smartphone or Tablet.
+//
+// A model starting with moto that the table lacks keeps the name the phone sends,
+// which is how the table writes Motorola's names. uap-go writes Motorola before up
+// to 50 characters of what follows moto: motorola edge 99 fusion becomes
+// Motorolarola edge 99 fusion, and in a WebView, whose User-Agent still holds the
+// build, moto g999 5G becomes Motorola g999 5G Build/U1UGS34.23-82-2-5; wv.
 func deviceName(d *uaparser.Device, osFamily, ua string) string {
 	if osFamily == "Android" && d.Brand != "Generic" && d.Brand != "Spider" {
-		if name, ok := devicenames.Android(androidModel(ua)); ok {
+		model := androidModel(ua)
+		if name, ok := devicenames.Android(model); ok {
 			return name
 		}
 		for _, code := range []string{d.Family, d.Model} {
 			if name, ok := devicenames.AndroidFrom(d.Brand, code); ok {
 				return name
 			}
+		}
+		if strings.HasPrefix(model, "moto") {
+			return model
 		}
 	}
 	return d.Family
