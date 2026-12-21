@@ -403,6 +403,14 @@ func TestProviderSendErrorsOmitToken(t *testing.T) {
 		"transport": func(*http.Request) (*http.Response, error) {
 			return nil, errors.New("dial tcp: connection refused")
 		},
+		// Neither Go nor Cloudflare has a reason to quote the token, but the
+		// adapter copies their text into its errors.
+		"transport error quoting the token": func(*http.Request) (*http.Response, error) {
+			return nil, errors.New("proxy refused Bearer " + testToken)
+		},
+		"refusal quoting the token": func(*http.Request) (*http.Response, error) {
+			return jsonResponse(http.StatusBadRequest, envelope(10001, "bad token "+testToken)), nil
+		},
 		"bounced": func(*http.Request) (*http.Response, error) {
 			return jsonResponse(http.StatusOK, bouncedBody), nil
 		},

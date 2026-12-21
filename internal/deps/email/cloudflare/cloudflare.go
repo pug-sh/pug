@@ -25,6 +25,7 @@ type Config struct {
 
 type Provider struct {
 	accountID string
+	token     string
 	sending   *email_sending.EmailSendingService
 }
 
@@ -49,6 +50,7 @@ func newProvider(cfg Config, hc *http.Client) (*Provider, error) {
 	return &Provider{
 		// The SDK puts the account ID into the path as given.
 		accountID: url.PathEscape(accountID),
+		token:     token,
 		// Only the email_sending service: the SDK's root client would build every
 		// Cloudflare API into pug.
 		sending: email_sending.NewEmailSendingService(
@@ -94,7 +96,7 @@ func (p *Provider) Send(ctx context.Context, msg emailspec.Message) error {
 	_, err = p.sending.Send(ctx, params, option.WithResponseInto(&resp), option.WithResponseBodyInto(&ans))
 	if resp == nil {
 		// No answer: a lost connection or a timeout.
-		return fmt.Errorf("cloudflare send email: %w", err)
+		return p.redact(fmt.Errorf("cloudflare send email: %w", err))
 	}
 	if resp.StatusCode/100 == 2 {
 		if err != nil {
@@ -105,7 +107,7 @@ func (p *Provider) Send(ctx context.Context, msg emailspec.Message) error {
 	}
 	// The SDK reads only 4xx and 5xx as errors, so a redirect, refused rather
 	// than followed, ends here too.
-	refusal := fmt.Errorf("cloudflare send email: HTTP %d%s", resp.StatusCode, describe(err))
+	refusal := p.redact(fmt.Errorf("cloudflare send email: HTTP %d%s", resp.StatusCode, describe(err)))
 	if retryable(resp.StatusCode) {
 		return refusal
 	}
@@ -213,6 +215,16 @@ func describe(err error) string {
 		parts[i] = fmt.Sprintf("%d %s", e.Code, e.Message)
 	}
 	return ": " + strings.Join(parts, "; ")
+}
+
+// redact replaces the API token in an error that quotes Go's or Cloudflare's
+// text, since the email worker logs it. Neither has a reason to quote the
+// token, so an error without it keeps what it wraps.
+func (p *Provider) redact(err error) error {
+	if !strings.Contains(err.Error(), p.token) {
+		return err
+	}
+	return errors.New(strings.ReplaceAll(err.Error(), p.token, "[redacted]"))
 }
 
 // retryable reports whether a refused send can succeed later: 409 is setup
