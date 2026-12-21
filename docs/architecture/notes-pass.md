@@ -85,7 +85,9 @@ dismissed or not.
 - Otherwise a new note starts at today's first half hour with at least twice a usual half hour's
   visitors (a 48th of the usual day), and at least one.
 - Today's end is 30 minutes after today's last half hour with a visitor from the domain, or now if
-  that is earlier.
+  that is earlier. A new note that would span less than a minute, as in the first minute of its
+  half hour, waits for the next pass: `annotations_span_length` holds every note but a burst note
+  to a minute at least.
 
 Its details (`TrafficSourceDetails`) hold the whole domain, the visitors over the note's span with
 each counted once, the busiest day's visitors, the days from the one it started on to today, and

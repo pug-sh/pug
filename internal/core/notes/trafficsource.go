@@ -35,6 +35,9 @@ const (
 	halfHoursPerDay = 48
 	// sourceMaxSpan is the longest a traffic source note grows.
 	sourceMaxSpan = 90 * 24 * time.Hour
+	// minSpan is the shortest span annotations_span_length lets a note other
+	// than a burst note have.
+	minSpan = time.Minute
 	// valueMinVisitors is the fewest visitors from a domain that must have had
 	// a path or campaign on one day for a note to name it: fewer could single
 	// a person out, and no erasure reaches a note.
@@ -254,6 +257,10 @@ func (s *Service) noteSource(ctx context.Context, r reader, loc *time.Location, 
 			return nil
 		}
 		peak = max(peak, stored.GetPeakDayVisitorCount())
+	} else if span.End.Sub(span.Start) < minSpan {
+		// The surge starts in the half hour this pass runs early in: the next
+		// pass writes the note, as a span this short can't be stored.
+		return nil
 	}
 	visitors, err := r.domainVisitors(ctx, c.projectID, c.domain, span.Start, span.End)
 	if err != nil {
