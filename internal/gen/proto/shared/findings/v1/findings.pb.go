@@ -2164,10 +2164,10 @@ const file_shared_findings_v1_findings_proto_rawDesc = "" +
 	"\x1aexplain_request.min_window\x12!Pick a span of at least a minute.\x1aithis.time_range.to <= this.time_range.from|| this.time_range.to - this.time_range.from >= duration('60s')\x1a|\n" +
 	"\x1aexplain_request.max_window\x12\x1fPick a span of at most 35 days.\x1a=this.time_range.to - this.time_range.from <= duration('841h')\x1a\xd8\x01\n" +
 	"!explain_request.minute_max_window\x12-Pick a span of at most 6 hours by the minute.\x1a\x83\x01this.granularity != shared.insights.v1.Granularity.GRANULARITY_MINUTE|| this.time_range.to - this.time_range.from <= duration('6h')\x1a\xd4\x01\n" +
-	"\x1fexplain_request.hour_max_window\x12+Pick a span of at most 14 days by the hour.\x1a\x83\x01this.granularity != shared.insights.v1.Granularity.GRANULARITY_HOUR|| this.time_range.to - this.time_range.from <= duration('336h')X\x02\"\\\n" +
-	"\x06Series\x12:\n" +
-	"\bproperty\x18\x01 \x01(\tB\x1e\xbaH\x1b\xc8\x01\x01r\x162\x14^\\$?[a-zA-Z0-9_.-]+$R\bproperty\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05valueX\x02\"J\n" +
+	"\x1fexplain_request.hour_max_window\x12+Pick a span of at most 14 days by the hour.\x1a\x83\x01this.granularity != shared.insights.v1.Granularity.GRANULARITY_HOUR|| this.time_range.to - this.time_range.from <= duration('336h')X\x02\"i\n" +
+	"\x06Series\x12=\n" +
+	"\bproperty\x18\x01 \x01(\tB!\xbaH\x1e\xc8\x01\x01r\x19\x18\x80\b2\x14^\\$?[a-zA-Z0-9_.-]+$R\bproperty\x12\x1e\n" +
+	"\x05value\x18\x02 \x01(\tB\b\xbaH\x05r\x03\x18\x80\bR\x05valueX\x02\"J\n" +
 	"\x0fExplainResponse\x125\n" +
 	"\afinding\x18\x01 \x01(\v2\x1b.shared.findings.v1.FindingR\afindingX\x02\"\xb0\x05\n" +
 	"\aFinding\x128\n" +

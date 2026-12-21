@@ -320,14 +320,20 @@ export message GetPropertyValuesRequest {
   string property_key = 1 [(buf.validate.field) = {
     required: true
     // See common.v1.PropertyFilter.property for the empty-segment rationale.
-    string: {pattern: "^\\$?[a-zA-Z0-9_-]+(\\.[a-zA-Z0-9_-]+)*$"}
+    string: {
+      pattern: "^\\$?[a-zA-Z0-9_-]+(\\.[a-zA-Z0-9_-]+)*$"
+      max_len: 1024
+    }
   }];
   common.v1.PropertySource source = 2 [(buf.validate.field) = {
     required: true
     enum: {defined_only: true, not_in: [0]}
   }];
   string event_kind = 3 [(buf.validate.field) = {
-    string: {pattern: "^[a-zA-Z0-9_.-]*$"}
+    string: {
+      pattern: "^[a-zA-Z0-9_.-]*$"
+      max_len: 255
+    }
   }];
 }
 

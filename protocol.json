@@ -1,10 +1,10 @@
 {"format": 1, "unserved": ["sdk.devices.v1", "shared.campaigns.v1", "shared.delivery.v1"], "packages": {
 "sdk.events.v1": {"minor": 2, "status": "served", "internal": ["EventBatch"], "digest": "sha256:3476df14dd16e19cbfe09838cbed8c5e4dd8f89f692aa1e5d2b7bbba75ae7ec7"},
 "sdk.profiles.v1": {"minor": 2, "status": "served", "internal": ["ProfileIdentifyMessage"], "digest": "sha256:70c4964eb13cd1e119eea70b03c57987f28bc81d7b2908e9b3825afd56e2815f"},
-"shared.activity.v1": {"minor": 2, "status": "served", "digest": "sha256:a38edc8f2b6e0f531cfb1452ea7f71e339fdc0665945b1309d4dad463ba14fa3"},
-"shared.dashboards.v1": {"minor": 6, "status": "served", "digest": "sha256:7106cd2bccaf4928a8a0c5a24558acc9da6bb352ea882b3a9210fdb2d98cb004"},
-"shared.findings.v1": {"minor": 5, "status": "served", "digest": "sha256:edfafa3a7a13a0c6027991eb0cc12f80565a3942f08d45b9c61f23ec8d107309"},
-"shared.insights.v1": {"minor": 6, "status": "served", "digest": "sha256:9a331caea0ba0f24e887f1a2f8b7b5b02a8d3b6ac2c34332222276f1760eb9a5"},
-"shared.profiles.v1": {"minor": 2, "status": "served", "digest": "sha256:ddd8790c133612bf2da6ac9dd9d9e038f72200000eb185b4351e38fc138706c9"},
+"shared.activity.v1": {"minor": 2, "status": "served", "digest": "sha256:fe90b961cea92ba29c9230d60a6f5daf25b5b042a4aaf3b17a8a0a8bf8cd3371"},
+"shared.dashboards.v1": {"minor": 6, "status": "served", "digest": "sha256:f2906284682a87b5b4a86a54446baa3270084a18a363975eb6d680536282590c"},
+"shared.findings.v1": {"minor": 5, "status": "served", "digest": "sha256:1bacfbfc36ca76c92c2c69c248977cdd9b7ba3d955ad6a56787827a6d2537c23"},
+"shared.insights.v1": {"minor": 6, "status": "served", "digest": "sha256:db48b81836ce57343d2a8afd99e92b491d58359440f92e6e9e5e5d844da3158b"},
+"shared.profiles.v1": {"minor": 3, "status": "served", "digest": "sha256:ec5b2c2490fc0f8a82cb4434fe68114e6fede887b403476f358a1369e4f60ab0"},
 "shared.projects.v1": {"minor": 1, "status": "served", "digest": "sha256:c0c8b2e45763242b83b36ccc710f4759f3a39b619fae3801925f8767f616d48e"}
 }}
