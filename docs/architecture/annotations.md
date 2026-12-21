@@ -123,7 +123,7 @@ A Postgres migration (036) creates `annotations`:
 | `chart_query` | `jsonb` | the query of the chart a person wrote the note on: protojson of `shared.insights.v1.InsightQuerySpec`; null for none |
 | `version` | `bigint` not null default 0 | how many times the note was written, which its etag is |
 | `details` | `jsonb` | the details of a note of any origin `pug cron notes` writes: protojson of `TrafficSourceDetails`, `TrafficGapDetails`, `MilestoneDetails` or `PageLaunchDetails` |
-| `group_key` | `text` | what one source's notes have in common: `referrer:<domain>` for a traffic source, `project` for a gap, `best-day` or `first-ai` for a milestone, `page:<path>` for a page launch |
+| `group_key` | `text` | what one source's notes have in common: `referrer:<domain>` for a traffic source, `project` for a gap, `best-day` or `first-ai` for a milestone, `page:` and a digest of the path for a page launch |
 
 Migration 037 adds the last three, and files burst notes written
 before it in Traffic, with U+1F916 (a robot face), as the burst pass now writes them.
@@ -299,6 +299,10 @@ days before it and that day's start, the round number of visitors one of the not
 and no earlier day did (0 for none), how many days the note covers, and whether the project has
 events from before those 400 days, so that no round number is claimed. `FirstAiVisit` carries the
 distinct visitors from AI assistants over the note's span.
+
+`PageLaunchDetails` carries a new page's path, cut to 100 characters, the start of the half hour
+of its first view, its distinct visitors from then to the note's end, and its busiest day's
+visitors and that day's start, of the days a pass saw it draw 15 or more.
 
 Validation stays in protovalidate:
 - the text's length;

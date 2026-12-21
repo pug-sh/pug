@@ -30,6 +30,7 @@ type Config struct {
 	TrafficSources bool `env:"PUG_TRAFFIC_SOURCE_NOTES_ENABLED,default=false"`
 	TrafficGaps    bool `env:"PUG_TRAFFIC_GAP_NOTES_ENABLED,default=false"`
 	Milestones     bool `env:"PUG_MILESTONE_NOTES_ENABLED,default=false"`
+	PageLaunches   bool `env:"PUG_PAGE_LAUNCH_NOTES_ENABLED,default=false"`
 }
 
 // Project is a live project, as the sources judge it.
@@ -38,6 +39,8 @@ type Project struct {
 	// Loc is its reporting zone: UTC for "" and for a zone this server can't
 	// load.
 	Loc *time.Location
+	// Created is when it was created.
+	Created time.Time
 }
 
 // Result counts what a source did. With its switch off, Written and Extended
@@ -46,7 +49,7 @@ type Result struct{ Candidates, Written, Extended, Skipped int }
 
 // source is one kind of note the pass writes.
 type source struct {
-	name string // "traffic_source", "traffic_gap" or "milestone": its log line's and Pass's key
+	name string // "traffic_source", "traffic_gap", "milestone" or "page_launch": its log line's and Pass's key
 	on   bool   // its switch
 	run  func(ctx context.Context, projects []Project, now time.Time) (Result, error)
 }
@@ -66,6 +69,7 @@ func NewService(ch *chdb.Conn, pg *pgxpool.Pool, notes *coreannotations.Service,
 		{name: "traffic_source", on: cfg.TrafficSources, run: s.trafficSources},
 		{name: "traffic_gap", on: cfg.TrafficGaps, run: s.trafficGaps},
 		{name: "milestone", on: cfg.Milestones, run: s.milestones},
+		{name: "page_launch", on: cfg.PageLaunches, run: s.pageLaunches},
 	}
 	return s
 }
@@ -112,8 +116,8 @@ func (s *Service) rollupBuilt(ctx context.Context) (bool, error) {
 	return n > 0, nil
 }
 
-// projects reads the live projects, each in its reporting zone. A zone this
-// server can't load is UTC, with a warning.
+// projects reads the live projects, each in its reporting zone and with when it
+// was created. A zone this server can't load is UTC, with a warning.
 func (s *Service) projects(ctx context.Context) ([]Project, error) {
 	rows, err := s.read.ListLiveProjectTimezones(ctx)
 	if err != nil {
@@ -127,7 +131,7 @@ func (s *Service) projects(ctx context.Context) ([]Project, error) {
 				slog.String("project_id", r.ID), slogx.Error(err))
 			loc = time.UTC
 		}
-		projects = append(projects, Project{ID: r.ID, Loc: loc})
+		projects = append(projects, Project{ID: r.ID, Loc: loc, Created: r.CreateTime.Time})
 	}
 	return projects, nil
 }

@@ -2512,17 +2512,16 @@ func (b0 FirstAiVisit_builder) Build() *FirstAiVisit {
 
 // What pug saw of a page that was new and drew many visitors soon after.
 type PageLaunchDetails struct {
-	state                                  protoimpl.MessageState `protogen:"opaque.v1"`
-	xxx_hidden_Path                        *string                `protobuf:"bytes,1,opt,name=path"`
-	xxx_hidden_FirstViewTime               *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=first_view_time,json=firstViewTime"`
-	xxx_hidden_VisitorCount                int64                  `protobuf:"varint,3,opt,name=visitor_count,json=visitorCount"`
-	xxx_hidden_PeakDayVisitorCount         int64                  `protobuf:"varint,4,opt,name=peak_day_visitor_count,json=peakDayVisitorCount"`
-	xxx_hidden_ReferrerDomain              *string                `protobuf:"bytes,5,opt,name=referrer_domain,json=referrerDomain"`
-	xxx_hidden_ReferrerPeakDayVisitorCount int64                  `protobuf:"varint,6,opt,name=referrer_peak_day_visitor_count,json=referrerPeakDayVisitorCount"`
-	XXX_raceDetectHookData                 protoimpl.RaceDetectHookData
-	XXX_presence                           [1]uint32
-	unknownFields                          protoimpl.UnknownFields
-	sizeCache                              protoimpl.SizeCache
+	state                          protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Path                *string                `protobuf:"bytes,1,opt,name=path"`
+	xxx_hidden_FirstViewTime       *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=first_view_time,json=firstViewTime"`
+	xxx_hidden_VisitorCount        int64                  `protobuf:"varint,3,opt,name=visitor_count,json=visitorCount"`
+	xxx_hidden_PeakDayVisitorCount int64                  `protobuf:"varint,4,opt,name=peak_day_visitor_count,json=peakDayVisitorCount"`
+	xxx_hidden_PeakDayStartTime    *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=peak_day_start_time,json=peakDayStartTime"`
+	XXX_raceDetectHookData         protoimpl.RaceDetectHookData
+	XXX_presence                   [1]uint32
+	unknownFields                  protoimpl.UnknownFields
+	sizeCache                      protoimpl.SizeCache
 }
 
 func (x *PageLaunchDetails) Reset() {
@@ -2581,26 +2580,16 @@ func (x *PageLaunchDetails) GetPeakDayVisitorCount() int64 {
 	return 0
 }
 
-func (x *PageLaunchDetails) GetReferrerDomain() string {
+func (x *PageLaunchDetails) GetPeakDayStartTime() *timestamppb.Timestamp {
 	if x != nil {
-		if x.xxx_hidden_ReferrerDomain != nil {
-			return *x.xxx_hidden_ReferrerDomain
-		}
-		return ""
+		return x.xxx_hidden_PeakDayStartTime
 	}
-	return ""
-}
-
-func (x *PageLaunchDetails) GetReferrerPeakDayVisitorCount() int64 {
-	if x != nil {
-		return x.xxx_hidden_ReferrerPeakDayVisitorCount
-	}
-	return 0
+	return nil
 }
 
 func (x *PageLaunchDetails) SetPath(v string) {
 	x.xxx_hidden_Path = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 6)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 5)
 }
 
 func (x *PageLaunchDetails) SetFirstViewTime(v *timestamppb.Timestamp) {
@@ -2609,22 +2598,16 @@ func (x *PageLaunchDetails) SetFirstViewTime(v *timestamppb.Timestamp) {
 
 func (x *PageLaunchDetails) SetVisitorCount(v int64) {
 	x.xxx_hidden_VisitorCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 6)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 5)
 }
 
 func (x *PageLaunchDetails) SetPeakDayVisitorCount(v int64) {
 	x.xxx_hidden_PeakDayVisitorCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 6)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 5)
 }
 
-func (x *PageLaunchDetails) SetReferrerDomain(v string) {
-	x.xxx_hidden_ReferrerDomain = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 6)
-}
-
-func (x *PageLaunchDetails) SetReferrerPeakDayVisitorCount(v int64) {
-	x.xxx_hidden_ReferrerPeakDayVisitorCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 5, 6)
+func (x *PageLaunchDetails) SetPeakDayStartTime(v *timestamppb.Timestamp) {
+	x.xxx_hidden_PeakDayStartTime = v
 }
 
 func (x *PageLaunchDetails) HasPath() bool {
@@ -2655,18 +2638,11 @@ func (x *PageLaunchDetails) HasPeakDayVisitorCount() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
 }
 
-func (x *PageLaunchDetails) HasReferrerDomain() bool {
+func (x *PageLaunchDetails) HasPeakDayStartTime() bool {
 	if x == nil {
 		return false
 	}
-	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
-}
-
-func (x *PageLaunchDetails) HasReferrerPeakDayVisitorCount() bool {
-	if x == nil {
-		return false
-	}
-	return protoimpl.X.Present(&(x.XXX_presence[0]), 5)
+	return x.xxx_hidden_PeakDayStartTime != nil
 }
 
 func (x *PageLaunchDetails) ClearPath() {
@@ -2688,14 +2664,8 @@ func (x *PageLaunchDetails) ClearPeakDayVisitorCount() {
 	x.xxx_hidden_PeakDayVisitorCount = 0
 }
 
-func (x *PageLaunchDetails) ClearReferrerDomain() {
-	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
-	x.xxx_hidden_ReferrerDomain = nil
-}
-
-func (x *PageLaunchDetails) ClearReferrerPeakDayVisitorCount() {
-	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 5)
-	x.xxx_hidden_ReferrerPeakDayVisitorCount = 0
+func (x *PageLaunchDetails) ClearPeakDayStartTime() {
+	x.xxx_hidden_PeakDayStartTime = nil
 }
 
 type PageLaunchDetails_builder struct {
@@ -2705,15 +2675,13 @@ type PageLaunchDetails_builder struct {
 	Path *string
 	// The start of the half hour of the page's first view.
 	FirstViewTime *timestamppb.Timestamp
-	// Distinct visitors that viewed it over the note's span.
+	// Distinct visitors that viewed it from its first view to the note's end.
 	VisitorCount *int64
-	// Its busiest day's distinct visitors.
+	// Its busiest day's distinct visitors, of the days a pass saw it draw at
+	// least 15.
 	PeakDayVisitorCount *int64
-	// The referrer domain that the most of its visitors came from on one day of
-	// the note, when 15 or more did, without a leading www. Empty until one did.
-	ReferrerDomain *string
-	// Distinct visitors from that domain on that day.
-	ReferrerPeakDayVisitorCount *int64
+	// When that day starts.
+	PeakDayStartTime *timestamppb.Timestamp
 }
 
 func (b0 PageLaunchDetails_builder) Build() *PageLaunchDetails {
@@ -2721,26 +2689,19 @@ func (b0 PageLaunchDetails_builder) Build() *PageLaunchDetails {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.Path != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 6)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 5)
 		x.xxx_hidden_Path = b.Path
 	}
 	x.xxx_hidden_FirstViewTime = b.FirstViewTime
 	if b.VisitorCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 6)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 5)
 		x.xxx_hidden_VisitorCount = *b.VisitorCount
 	}
 	if b.PeakDayVisitorCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 6)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 5)
 		x.xxx_hidden_PeakDayVisitorCount = *b.PeakDayVisitorCount
 	}
-	if b.ReferrerDomain != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 6)
-		x.xxx_hidden_ReferrerDomain = b.ReferrerDomain
-	}
-	if b.ReferrerPeakDayVisitorCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 5, 6)
-		x.xxx_hidden_ReferrerPeakDayVisitorCount = *b.ReferrerPeakDayVisitorCount
-	}
+	x.xxx_hidden_PeakDayStartTime = b.PeakDayStartTime
 	return m0
 }
 
@@ -4065,14 +4026,13 @@ const file_dashboard_annotations_v1_annotations_proto_rawDesc = "" +
 	"\vhistory_cut\x18\a \x01(\bR\n" +
 	"historyCutX\x02\"5\n" +
 	"\fFirstAiVisit\x12#\n" +
-	"\rvisitor_count\x18\x01 \x01(\x03R\fvisitorCountX\x02\"\xb6\x02\n" +
+	"\rvisitor_count\x18\x01 \x01(\x03R\fvisitorCountX\x02\"\x92\x02\n" +
 	"\x11PageLaunchDetails\x12\x12\n" +
 	"\x04path\x18\x01 \x01(\tR\x04path\x12B\n" +
 	"\x0ffirst_view_time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\rfirstViewTime\x12#\n" +
 	"\rvisitor_count\x18\x03 \x01(\x03R\fvisitorCount\x123\n" +
-	"\x16peak_day_visitor_count\x18\x04 \x01(\x03R\x13peakDayVisitorCount\x12'\n" +
-	"\x0freferrer_domain\x18\x05 \x01(\tR\x0ereferrerDomain\x12D\n" +
-	"\x1freferrer_peak_day_visitor_count\x18\x06 \x01(\x03R\x1breferrerPeakDayVisitorCountX\x02\"\xe5\x02\n" +
+	"\x16peak_day_visitor_count\x18\x04 \x01(\x03R\x13peakDayVisitorCount\x12I\n" +
+	"\x13peak_day_start_time\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\x10peakDayStartTimeX\x02\"\xe5\x02\n" +
 	"\vListRequest\x12A\n" +
 	"\n" +
 	"start_time\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampB\x06\xbaH\x03\xc8\x01\x01R\tstartTime\x12=\n" +
@@ -4195,33 +4155,34 @@ var file_dashboard_annotations_v1_annotations_proto_depIdxs = []int32{
 	19, // 16: dashboard.annotations.v1.BestDay.peak_day_start_time:type_name -> google.protobuf.Timestamp
 	19, // 17: dashboard.annotations.v1.BestDay.previous_best_day_start_time:type_name -> google.protobuf.Timestamp
 	19, // 18: dashboard.annotations.v1.PageLaunchDetails.first_view_time:type_name -> google.protobuf.Timestamp
-	19, // 19: dashboard.annotations.v1.ListRequest.start_time:type_name -> google.protobuf.Timestamp
-	19, // 20: dashboard.annotations.v1.ListRequest.end_time:type_name -> google.protobuf.Timestamp
-	1,  // 21: dashboard.annotations.v1.ListResponse.annotations:type_name -> dashboard.annotations.v1.Annotation
-	19, // 22: dashboard.annotations.v1.CreateRequest.start_time:type_name -> google.protobuf.Timestamp
-	20, // 23: dashboard.annotations.v1.CreateRequest.category:type_name -> common.annotations.v1.Category
-	19, // 24: dashboard.annotations.v1.CreateRequest.end_time:type_name -> google.protobuf.Timestamp
-	21, // 25: dashboard.annotations.v1.CreateRequest.chart_query:type_name -> shared.insights.v1.InsightQuerySpec
-	1,  // 26: dashboard.annotations.v1.CreateResponse.annotation:type_name -> dashboard.annotations.v1.Annotation
-	19, // 27: dashboard.annotations.v1.UpdateRequest.start_time:type_name -> google.protobuf.Timestamp
-	20, // 28: dashboard.annotations.v1.UpdateRequest.category:type_name -> common.annotations.v1.Category
-	22, // 29: dashboard.annotations.v1.UpdateRequest.update_mask:type_name -> google.protobuf.FieldMask
-	19, // 30: dashboard.annotations.v1.UpdateRequest.end_time:type_name -> google.protobuf.Timestamp
-	21, // 31: dashboard.annotations.v1.UpdateRequest.chart_query:type_name -> shared.insights.v1.InsightQuerySpec
-	1,  // 32: dashboard.annotations.v1.UpdateResponse.annotation:type_name -> dashboard.annotations.v1.Annotation
-	11, // 33: dashboard.annotations.v1.AnnotationsService.List:input_type -> dashboard.annotations.v1.ListRequest
-	13, // 34: dashboard.annotations.v1.AnnotationsService.Create:input_type -> dashboard.annotations.v1.CreateRequest
-	15, // 35: dashboard.annotations.v1.AnnotationsService.Update:input_type -> dashboard.annotations.v1.UpdateRequest
-	17, // 36: dashboard.annotations.v1.AnnotationsService.Delete:input_type -> dashboard.annotations.v1.DeleteRequest
-	12, // 37: dashboard.annotations.v1.AnnotationsService.List:output_type -> dashboard.annotations.v1.ListResponse
-	14, // 38: dashboard.annotations.v1.AnnotationsService.Create:output_type -> dashboard.annotations.v1.CreateResponse
-	16, // 39: dashboard.annotations.v1.AnnotationsService.Update:output_type -> dashboard.annotations.v1.UpdateResponse
-	18, // 40: dashboard.annotations.v1.AnnotationsService.Delete:output_type -> dashboard.annotations.v1.DeleteResponse
-	37, // [37:41] is the sub-list for method output_type
-	33, // [33:37] is the sub-list for method input_type
-	33, // [33:33] is the sub-list for extension type_name
-	33, // [33:33] is the sub-list for extension extendee
-	0,  // [0:33] is the sub-list for field type_name
+	19, // 19: dashboard.annotations.v1.PageLaunchDetails.peak_day_start_time:type_name -> google.protobuf.Timestamp
+	19, // 20: dashboard.annotations.v1.ListRequest.start_time:type_name -> google.protobuf.Timestamp
+	19, // 21: dashboard.annotations.v1.ListRequest.end_time:type_name -> google.protobuf.Timestamp
+	1,  // 22: dashboard.annotations.v1.ListResponse.annotations:type_name -> dashboard.annotations.v1.Annotation
+	19, // 23: dashboard.annotations.v1.CreateRequest.start_time:type_name -> google.protobuf.Timestamp
+	20, // 24: dashboard.annotations.v1.CreateRequest.category:type_name -> common.annotations.v1.Category
+	19, // 25: dashboard.annotations.v1.CreateRequest.end_time:type_name -> google.protobuf.Timestamp
+	21, // 26: dashboard.annotations.v1.CreateRequest.chart_query:type_name -> shared.insights.v1.InsightQuerySpec
+	1,  // 27: dashboard.annotations.v1.CreateResponse.annotation:type_name -> dashboard.annotations.v1.Annotation
+	19, // 28: dashboard.annotations.v1.UpdateRequest.start_time:type_name -> google.protobuf.Timestamp
+	20, // 29: dashboard.annotations.v1.UpdateRequest.category:type_name -> common.annotations.v1.Category
+	22, // 30: dashboard.annotations.v1.UpdateRequest.update_mask:type_name -> google.protobuf.FieldMask
+	19, // 31: dashboard.annotations.v1.UpdateRequest.end_time:type_name -> google.protobuf.Timestamp
+	21, // 32: dashboard.annotations.v1.UpdateRequest.chart_query:type_name -> shared.insights.v1.InsightQuerySpec
+	1,  // 33: dashboard.annotations.v1.UpdateResponse.annotation:type_name -> dashboard.annotations.v1.Annotation
+	11, // 34: dashboard.annotations.v1.AnnotationsService.List:input_type -> dashboard.annotations.v1.ListRequest
+	13, // 35: dashboard.annotations.v1.AnnotationsService.Create:input_type -> dashboard.annotations.v1.CreateRequest
+	15, // 36: dashboard.annotations.v1.AnnotationsService.Update:input_type -> dashboard.annotations.v1.UpdateRequest
+	17, // 37: dashboard.annotations.v1.AnnotationsService.Delete:input_type -> dashboard.annotations.v1.DeleteRequest
+	12, // 38: dashboard.annotations.v1.AnnotationsService.List:output_type -> dashboard.annotations.v1.ListResponse
+	14, // 39: dashboard.annotations.v1.AnnotationsService.Create:output_type -> dashboard.annotations.v1.CreateResponse
+	16, // 40: dashboard.annotations.v1.AnnotationsService.Update:output_type -> dashboard.annotations.v1.UpdateResponse
+	18, // 41: dashboard.annotations.v1.AnnotationsService.Delete:output_type -> dashboard.annotations.v1.DeleteResponse
+	38, // [38:42] is the sub-list for method output_type
+	34, // [34:38] is the sub-list for method input_type
+	34, // [34:34] is the sub-list for extension type_name
+	34, // [34:34] is the sub-list for extension extendee
+	0,  // [0:34] is the sub-list for field type_name
 }
 
 func init() { file_dashboard_annotations_v1_annotations_proto_init() }

@@ -1,12 +1,13 @@
 # The notes pass
 
-Status: built, with three sources, traffic sources, traffic gaps and milestones, each off by
-default.
+Status: built, with four sources, traffic sources, traffic gaps, milestones and page launches,
+each off by default.
 
 `pug cron notes` writes chart notes about a project's own traffic: a referrer that brought far more
-visitors than usual, visitors that fell far below usual for two days, or a milestone such as the
-project's best day yet. Each kind of note is a source. Burst notes, about automated traffic, have
-a pass of their own, `pug cron bursts` ([annotations.md](annotations.md)).
+visitors than usual, visitors that fell far below usual for two days, a milestone such as the
+project's best day yet, or a new page that drew many visitors. Each kind of note is a source.
+Burst notes, about automated traffic, have a pass of their own, `pug cron bursts`
+([annotations.md](annotations.md)).
 
 A note the pass writes is an annotation of its source's origin ([annotations.md](annotations.md),
 "Data"). People can dismiss it but not edit it, and a later pass extends a dismissed note without
@@ -283,6 +284,45 @@ For each zone with a candidate, a read of its 28 days of those rows, and only fo
 none, one of every older row and one of its 400 days. A project with such visitors every day stops
 at the 28 days.
 
+## Page launches
+
+A page launch note marks a new page that drew a crowd in its first week: "New page /blog/launch
+drew 150 visitors on May 14, first viewed May 12." A page is a `$pathname` of page views that ingest
+didn't tag as a bot's, and its visitors are counted once a day, cookieless ones included.
+
+**The rule**, for each zone in use, over the zone's projects:
+
+1. **Busy:** a page that drew 15 or more visitors today. 15 is also the bar a client value passes
+   before a note prints it.
+2. **Screen:** a busy page with a view in the 28 days before today, before the window's first day,
+   is an old page, and drops out. The window is the day of the page's first view and the 6 days
+   after it, so its first day is 6 days before today.
+3. **Once:** a page gets one launch note, ever, found by its key: `page:` and a digest of its path.
+   A busy page with a note, dismissed or not, extends it while the note's first view is in the
+   window. One with none is a candidate.
+4. **New:** a candidate whose path holds `://` is skipped, since a note can't print it. Any other
+   is noted when it has no view at all before the window's first day, and its first view came 14 or
+   more days after the project's first day: the day of its first events or of its creation,
+   whichever is later. A page viewed in a project's first days was there before pug saw it, and a
+   project's creation day outweighs events dated earlier, such as a wrong clock's or an import's.
+
+**The note** spans today's first half hour with a view of the page to 30 minutes after the last,
+or now if that is earlier. Each later day of the window that draws 15 or more grows it to cover that
+day, and becomes its peak day when it drew more than the peak, so a note can span a quieter day
+between two busy ones. Its details (`PageLaunchDetails`) hold the path, cut to 100 characters, the
+half hour of its first view, its visitors since then, and its peak day. The text names the first
+view's day only when it came before the peak day.
+
+A page whose launch a referral surge carried can also get a traffic source note, whose top landing
+page it is. The two say different things: which page took off, and who sent its visitors.
+
+**Cost.** For each zone, one read of today's page rows of its projects. When a page is busy, one
+read of its projects' page rows over the 22 days before the window, and a Postgres read for each
+page that read leaves: a page first viewed in the window, or one back after 22 days or more away.
+For a candidate, one read of its projects' every page row, which is the costly one, and one of
+their `$__total__` rows. A page that the full read rules out, such as one back after weeks away,
+is read again on every pass that day.
+
 ## Switches
 
 Each source has its own switch, off by default:
@@ -292,6 +332,7 @@ Each source has its own switch, off by default:
 | Traffic sources | `PUG_TRAFFIC_SOURCE_NOTES_ENABLED` |
 | Traffic gaps | `PUG_TRAFFIC_GAP_NOTES_ENABLED` |
 | Milestones | `PUG_MILESTONE_NOTES_ENABLED` |
+| Page launches | `PUG_PAGE_LAUNCH_NOTES_ENABLED` |
 
 Off, a source reads and judges as it would on, and logs each note it would write or extend, so its
 notes can be checked against the logs before it goes on.

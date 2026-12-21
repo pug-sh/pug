@@ -245,15 +245,13 @@ export message PageLaunchDetails {
   string path = 1;
   // The start of the half hour of the page's first view.
   google.protobuf.Timestamp first_view_time = 2;
-  // Distinct visitors that viewed it over the note's span.
+  // Distinct visitors that viewed it from its first view to the note's end.
   int64 visitor_count = 3;
-  // Its busiest day's distinct visitors.
+  // Its busiest day's distinct visitors, of the days a pass saw it draw at
+  // least 15.
   int64 peak_day_visitor_count = 4;
-  // The referrer domain that the most of its visitors came from on one day of
-  // the note, when 15 or more did, without a leading www. Empty until one did.
-  string referrer_domain = 5;
-  // Distinct visitors from that domain on that day.
-  int64 referrer_peak_day_visitor_count = 6;
+  // When that day starts.
+  google.protobuf.Timestamp peak_day_start_time = 5;
 }
 
 export message ListRequest {
