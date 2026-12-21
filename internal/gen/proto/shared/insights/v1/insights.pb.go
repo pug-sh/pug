@@ -1702,6 +1702,7 @@ type SegmentUsersRequest_builder struct {
 	TimeRange *v1.TimeRange
 	Events    []*EventQuery
 	PageSize  *int32
+	// The next_page_token of the page before.
 	PageToken *string
 	// Optional grouped filters for top-level conditions.
 	FilterGroups         []*FilterGroup
@@ -5603,16 +5604,16 @@ const file_shared_insights_v1_insights_proto_rawDesc = "" +
 	"\rsession_stats\x18\b \x01(\v2&.shared.insights.v1.SessionStatsResultH\x00R\fsessionStats\x12;\n" +
 	"\vcomputed_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"computedAtB\b\n" +
-	"\x06resultJ\x04\b\x01\x10\x02\"\x86\x03\n" +
+	"\x06resultJ\x04\b\x01\x10\x02\"\x90\x03\n" +
 	"\x13SegmentUsersRequest\x12;\n" +
 	"\n" +
 	"time_range\x18\x01 \x01(\v2\x14.common.v1.TimeRangeB\x06\xbaH\x03\xc8\x01\x01R\ttimeRange\x12B\n" +
 	"\x06events\x18\x02 \x03(\v2\x1e.shared.insights.v1.EventQueryB\n" +
 	"\xbaH\a\x92\x01\x04\b\x01\x102R\x06events\x12'\n" +
 	"\tpage_size\x18\x04 \x01(\x05B\n" +
-	"\xbaH\a\x1a\x05\x18\xe8\a(\x00R\bpageSize\x12\x1d\n" +
+	"\xbaH\a\x1a\x05\x18\xe8\a(\x00R\bpageSize\x12'\n" +
 	"\n" +
-	"page_token\x18\x05 \x01(\tR\tpageToken\x12N\n" +
+	"page_token\x18\x05 \x01(\tB\b\xbaH\x05r\x03\x18\x80\bR\tpageToken\x12N\n" +
 	"\rfilter_groups\x18\x06 \x03(\v2\x1f.shared.insights.v1.FilterGroupB\b\xbaH\x05\x92\x01\x02\x102R\ffilterGroups\x12P\n" +
 	"\x16filter_groups_operator\x18\a \x01(\x0e2\x1a.common.v1.LogicalOperatorR\x14filterGroupsOperatorJ\x04\b\x03\x10\x04\"a\n" +
 	"\x14SegmentUsersResponse\x12!\n" +

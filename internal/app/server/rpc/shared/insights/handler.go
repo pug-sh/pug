@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"google.golang.org/protobuf/proto"
 
 	"github.com/pug-sh/pug/internal/app/server/rpc"
 	"github.com/pug-sh/pug/internal/apperr"
@@ -83,7 +84,7 @@ func (s *server) SegmentUsers(
 	if err != nil {
 		return nil, err
 	}
-	if err := coreinsights.CheckSpecSize(req.Msg); err != nil {
+	if err := coreinsights.CheckSpecSize(segmentSelection(req.Msg)); err != nil {
 		return nil, apperr.Invalid(apperr.ReasonInvalidInsightQuery, "invalid query parameters: "+err.Error())
 	}
 
@@ -118,6 +119,14 @@ func (s *server) SegmentUsers(
 	}
 
 	return connect.NewResponse(resp), nil
+}
+
+// segmentSelection is the request without its page token, so that every page of
+// one selection measures the same. page_token's max_len bounds the token.
+func segmentSelection(req *insightsv1.SegmentUsersRequest) *insightsv1.SegmentUsersRequest {
+	selection := proto.CloneOf(req)
+	selection.ClearPageToken()
+	return selection
 }
 
 func (s *server) GetFilterSchema(

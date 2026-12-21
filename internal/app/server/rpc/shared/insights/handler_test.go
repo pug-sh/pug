@@ -3,6 +3,7 @@ package insights
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -159,6 +160,52 @@ func TestSegmentUsers_RefusesARequestOverTheSizeLimit(t *testing.T) {
 	if n := queries.Load(); n != 0 {
 		t.Errorf("sent %d queries, want none", n)
 	}
+}
+
+// Every page of one selection measures the same: the page token isn't counted,
+// so a selection of exactly the size limit can still be paged.
+func TestSegmentUsers_MeasuresTheSelectionWithoutItsPageToken(t *testing.T) {
+	var queries atomic.Int32
+	s := &server{executor: coreinsights.NewExecutor(countingClickHouse{queries: &queries})}
+	ctx := authn.SetInfo(t.Context(), &rpc.Principal{Project: &dbread.Project{ID: "test-project"}})
+	req := segmentUsersOfSize(t, coreinsights.MaxSpecBytes)
+	req.SetPageToken(strings.Repeat("d", 255))
+	if _, err := s.SegmentUsers(ctx, connect.NewRequest(req)); err != nil {
+		t.Fatalf("err = %v, want the page answered", err)
+	}
+	if n := queries.Load(); n != 1 {
+		t.Errorf("sent %d queries, want 1", n)
+	}
+}
+
+// segmentUsersOfSize is a SegmentUsers request of exactly n encoded bytes,
+// padded through one filter value.
+func segmentUsersOfSize(t *testing.T, n int) *insightsv1.SegmentUsersRequest {
+	t.Helper()
+	filter := commonv1.PropertyFilter_builder{
+		Property: proto.String("plan"),
+		Operator: commonv1.FilterOperator_FILTER_OPERATOR_EQUALS.Enum(),
+		Value:    proto.String(""),
+	}.Build()
+	now := time.Now()
+	req := insightsv1.SegmentUsersRequest_builder{
+		TimeRange: commonv1.TimeRange_builder{From: timestamppb.New(now.Add(-time.Hour)), To: timestamppb.New(now)}.Build(),
+		Events: []*insightsv1.EventQuery{insightsv1.EventQuery_builder{
+			Event:       commonv1.EventFilter_builder{Kind: proto.String("view"), Filters: []*commonv1.PropertyFilter{filter}}.Build(),
+			Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum(),
+		}.Build()},
+	}.Build()
+	// A step can grow the length prefixes around the value; the next one
+	// settles them.
+	for range 5 {
+		size := proto.Size(req)
+		if size == n {
+			return req
+		}
+		filter.SetValue(strings.Repeat("v", len(filter.GetValue())+n-size))
+	}
+	t.Fatalf("no request of %d bytes", n)
+	return nil
 }
 
 func TestQuery_PassesMaxAgeOn(t *testing.T) {

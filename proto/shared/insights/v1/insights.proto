@@ -716,7 +716,8 @@ message SegmentUsersRequest {
     gte: 0
     lte: 1000
   }];
-  string page_token = 5;
+  // The next_page_token of the page before.
+  string page_token = 5 [(buf.validate.field).string.max_len = 1024];
   reserved 3;
 
   // Optional grouped filters for top-level conditions.

@@ -211,6 +211,13 @@ func TestSpecLimits(t *testing.T) {
 				FilterGroups: groupsN(n),
 			}.Build()
 		}},
+		{name: "a segment page token", limit: 1024, want: "page_token: string.max_len", build: func(n int) proto.Message {
+			return insightsv1.SegmentUsersRequest_builder{
+				TimeRange: trendsQuery(func(*insightsv1.InsightQuerySpec) {}).GetTimeRange(),
+				Events:    eventQueries(1),
+				PageToken: proto.String(long(n)),
+			}.Build()
+		}},
 		{name: "an explained spec's filter groups", limit: 50, want: "spec.filter_groups: repeated.max_items", build: func(n int) proto.Message {
 			return explainOf(specWith(func(s *insightsv1.InsightQuerySpec) { s.SetFilterGroups(groupsN(n)) }), nil)
 		}},
