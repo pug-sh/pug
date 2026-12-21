@@ -1,0 +1,152 @@
+edition = "2024";
+package dashboard.trackinghealth.v1;
+
+import "google/protobuf/timestamp.proto";
+import option "google/protobuf/cpp_features.proto";
+
+option features.default_symbol_visibility = STRICT;
+option features.enforce_naming_style = STYLE2026;
+option features.(pb.cpp).string_type = STRING;
+option features.(pb.cpp).enum_name_uses_string_view = false;
+
+option go_package = "github.com/pug-sh/pug/internal/gen/proto/dashboard/trackinghealth/v1;trackinghealthv1";
+
+// Tracking health checks what a project's events carry for problems that make
+// its numbers wrong or keep data it should not: each check says what it found,
+// and a client words it. The project comes from the x-project-id header.
+service TrackingHealthService {
+  // Runs every check and returns each, those that found nothing included. A
+  // check counts the events dated in the window the response states, the 30
+  // days before the request, except where its kind says otherwise.
+  rpc GetTrackingHealth(GetTrackingHealthRequest) returns (GetTrackingHealthResponse) {}
+}
+
+export message GetTrackingHealthRequest {}
+
+export message GetTrackingHealthResponse {
+  // The window the checks judged: the 30 days before the request.
+  google.protobuf.Timestamp start_time = 1;
+  google.protobuf.Timestamp end_time = 2;
+  // One check per kind, in the order of TrackingCheckKind. A client that
+  // doesn't know a kind reads it as TRACKING_CHECK_KIND_UNSPECIFIED, and
+  // should leave it out.
+  repeated TrackingCheck checks = 3;
+}
+
+// What a check is about.
+export enum TrackingCheckKind {
+  TRACKING_CHECK_KIND_UNSPECIFIED = 0;
+  // Web events that carry no $platform, which pug-web sends from 0.0.4 on.
+  // Ingest tags bots only on events that say they are web, so a site on an
+  // older release counts its bots as people. Crawler requests are left out.
+  // WARN when it found any.
+  TRACKING_CHECK_KIND_OLD_BROWSER_SDK = 1;
+  // Email addresses in what events carry: a custom property's value, a click's
+  // text or a page's URL. Profile traits are left out, since an address there
+  // was sent on purpose. WARN when a place holds two or more distinct
+  // addresses, which are people's; INFO when each place holds one, which is
+  // often the site's own, as in a contact link.
+  TRACKING_CHECK_KIND_EMAIL_ADDRESSES = 2;
+  // Events dated 5 minutes or more after they arrived, as when a device's
+  // clock runs ahead. It counts the events dated from the window's start on,
+  // later than its end included. WARN when, on a day of the window with 100
+  // events or more, 5% of them or more were ahead; INFO when some were.
+  TRACKING_CHECK_KIND_CLOCKS_AHEAD = 3;
+  // Events dated before the project was created, as from an import. Unlike
+  // every other kind it counts all of the project's events, not only the
+  // window's. INFO when it found any, never WARN: an import is deliberate.
+  TRACKING_CHECK_KIND_BEFORE_PROJECT = 4;
+}
+
+// What a check found.
+export enum TrackingCheckState {
+  TRACKING_CHECK_STATE_UNSPECIFIED = 0;
+  // Nothing to report.
+  TRACKING_CHECK_STATE_OK = 1;
+  // Something worth knowing, with nothing to fix.
+  TRACKING_CHECK_STATE_INFO = 2;
+  // Something to fix.
+  TRACKING_CHECK_STATE_WARN = 3;
+}
+
+export message TrackingCheck {
+  TrackingCheckKind kind = 1;
+  TrackingCheckState state = 2;
+  // How many events the check found, over what its kind counts: the window, or
+  // all time for TRACKING_CHECK_KIND_BEFORE_PROJECT. Zero on OK.
+  int64 event_count = 3;
+  // When the earliest and the latest of those events were dated. Unset on OK.
+  google.protobuf.Timestamp first_seen_time = 4;
+  google.protobuf.Timestamp last_seen_time = 5;
+  // What the check found, for its kind. Set on every check, OK included.
+  oneof details {
+    OldBrowserSdkDetails old_browser_sdk = 6;
+    EmailAddressDetails email_addresses = 7;
+    ClocksAheadDetails clocks_ahead = 8;
+    BeforeProjectDetails before_project = 9;
+  }
+}
+
+export message OldBrowserSdkDetails {
+  // Each release found, by its $sdkVersion ("" when an event carries none),
+  // the most events first, at most 20.
+  repeated SdkVersionCount versions = 1;
+  // The first pug-web release that sends $platform.
+  string first_fixed_version = 2;
+}
+
+export message SdkVersionCount {
+  string version = 1;
+  int64 event_count = 2;
+}
+
+export message EmailAddressDetails {
+  // Where the addresses were, the most events first, at most 20 places. The
+  // check's state judges every place, those left out included.
+  repeated EmailAddressPlace places = 1;
+}
+
+// A place in events that held email addresses: never an address, only counts.
+export message EmailAddressPlace {
+  EmailAddressPlaceKind kind = 1;
+  // The custom property's name, on EMAIL_ADDRESS_PLACE_KIND_PROPERTY; empty on
+  // the other kinds.
+  string name = 2;
+  // How many events held an address there.
+  int64 event_count = 3;
+  // How many distinct addresses it held, an address counted once whatever its
+  // letters' case.
+  int64 address_count = 4;
+}
+
+export enum EmailAddressPlaceKind {
+  EMAIL_ADDRESS_PLACE_KIND_UNSPECIFIED = 0;
+  // A custom property whose whole value is an address.
+  EMAIL_ADDRESS_PLACE_KIND_PROPERTY = 1;
+  // The text of a clicked element, as pug-web sends it on a click, when the
+  // whole text is an address, as on a mailto link.
+  EMAIL_ADDRESS_PLACE_KIND_CLICK_TEXT = 2;
+  // A page's URL, holding an address anywhere in its path or its query, its @
+  // as it is or encoded.
+  EMAIL_ADDRESS_PLACE_KIND_URL = 3;
+}
+
+export message ClocksAheadDetails {
+  // How many events were dated in the window, so a client can say what share
+  // of them were ahead.
+  int64 checked_event_count = 1;
+  // Of the events the check found, those dated after the window's end, which
+  // no chart shows until their date comes.
+  int64 future_event_count = 2;
+  // The window's day, in the project's reporting zone, with the largest share
+  // of its events ahead among days of 100 events or more, and that share, from
+  // 0 to 1. Unset when no such day had any.
+  google.protobuf.Timestamp worst_day_start_time = 3;
+  double worst_day_share = 4;
+}
+
+export message BeforeProjectDetails {
+  // When the project was created. The check counts the events dated before
+  // it, over all time, not only the window.
+  google.protobuf.Timestamp project_create_time = 1;
+}
