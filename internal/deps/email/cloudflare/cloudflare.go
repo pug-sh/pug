@@ -69,8 +69,11 @@ func (p *Provider) Send(ctx context.Context, msg emailspec.Message) error {
 	}
 	// The SDK keeps the response when it returns an error, as for an answer it
 	// couldn't decode, so the status still decides.
-	var resp *http.Response
-	res, err := p.sending.Send(ctx, params, option.WithResponseInto(&resp))
+	var (
+		resp *http.Response
+		ans  answer
+	)
+	_, err = p.sending.Send(ctx, params, option.WithResponseInto(&resp), option.WithResponseBodyInto(&ans))
 	if resp == nil {
 		// No answer: a lost connection or a timeout.
 		return fmt.Errorf("cloudflare send email: %w", err)
@@ -80,7 +83,7 @@ func (p *Provider) Send(ctx context.Context, msg emailspec.Message) error {
 			// Cloudflare took the request, so a retry would likely send it twice.
 			return emailspec.NewPermanentError(errors.New("cloudflare send email: unreadable answer"))
 		}
-		return accepted(res)
+		return accepted(ans)
 	}
 	// The SDK reads only 4xx and 5xx as errors, so a redirect, refused rather
 	// than followed, ends here too.
@@ -142,17 +145,29 @@ func replyToAddress(addr *mail.Address) email_sending.EmailSendingSendParamsRepl
 	return named
 }
 
+// answer is Cloudflare's reply to a send. The SDK decodes a type of its caller's
+// with encoding/json, which refuses a field of the wrong type. Its own types
+// read such a field as missing, so a bounce list sent as text would count as no
+// bounce.
+type answer struct {
+	Result struct {
+		MessageID            string   `json:"message_id"`
+		PermanentBounces     []string `json:"permanent_bounces"`
+		SuppressedRecipients []string `json:"suppressed_recipients"`
+	} `json:"result"`
+}
+
 // accepted reads a 2xx answer, which means Cloudflare took the request, not
 // that the email will arrive. pug sends one recipient per message, so any
 // address in the bounce or suppression list is that recipient.
-func accepted(res *email_sending.EmailSendingSendResponse) error {
+func accepted(ans answer) error {
 	var reason string
 	switch {
-	case res == nil || res.MessageID == "":
+	case ans.Result.MessageID == "":
 		reason = "answer has no message id"
-	case len(res.PermanentBounces) > 0:
+	case len(ans.Result.PermanentBounces) > 0:
 		reason = "recipient bounced permanently"
-	case len(res.SuppressedRecipients) > 0:
+	case len(ans.Result.SuppressedRecipients) > 0:
 		reason = "recipient is suppressed"
 	default:
 		return nil
