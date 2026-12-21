@@ -13389,7 +13389,6 @@ SN339D	Celero5G SC	Dish
 SN339D-SMT	Summit 5G	Dish
 SN509A	AT&T Motivate® Pro 5G	AT&T
 SN509C	Cricket Outlast™ 5G	Cricket
-SN512A	AT&T Motivate® Pro 2 5G	AT&T
 SN512C	Cricket Icon® Pro - 2026	Cricket
 SN512CCM	SpeakEasy Smart	ConsumerCellular
 SNB02-NV7A	2S Tablet	Nabi
@@ -15706,7 +15705,6 @@ X5_G	X5_G_EEA	Phone Max
 X5_T	X5_T_EEA	Phone Max
 X5max	X5 MAX	Doogee
 X5max_PRO	X5 max pro	Doogee
-X6TPro	X6TPro_US	Easymer
 X75-2021	X750-2021	Premio
 X7_Soul_Pro	X7_Soul_Pro_EEA	AllView
 X8 PRO	X8PRO	DIALN
