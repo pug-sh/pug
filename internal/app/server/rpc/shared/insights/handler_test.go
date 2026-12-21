@@ -162,19 +162,30 @@ func TestSegmentUsers_RefusesARequestOverTheSizeLimit(t *testing.T) {
 	}
 }
 
-// Every page of one selection measures the same: the page token isn't counted,
-// so a selection of exactly the size limit can still be paged.
-func TestSegmentUsers_MeasuresTheSelectionWithoutItsPageToken(t *testing.T) {
-	var queries atomic.Int32
-	s := &server{executor: coreinsights.NewExecutor(countingClickHouse{queries: &queries})}
+// Every page of one selection measures the same: its paging fields aren't
+// counted, so a selection of exactly the size limit can still be paged, at any
+// page size.
+func TestSegmentUsers_MeasuresTheSelectionWithoutItsPagingFields(t *testing.T) {
 	ctx := authn.SetInfo(t.Context(), &rpc.Principal{Project: &dbread.Project{ID: "test-project"}})
-	req := segmentUsersOfSize(t, coreinsights.MaxSpecBytes)
-	req.SetPageToken(strings.Repeat("d", 255))
-	if _, err := s.SegmentUsers(ctx, connect.NewRequest(req)); err != nil {
-		t.Fatalf("err = %v, want the page answered", err)
-	}
-	if n := queries.Load(); n != 1 {
-		t.Errorf("sent %d queries, want 1", n)
+	for _, tc := range []struct {
+		name string
+		page func(*insightsv1.SegmentUsersRequest)
+	}{
+		{name: "a page token", page: func(req *insightsv1.SegmentUsersRequest) { req.SetPageToken(strings.Repeat("d", 255)) }},
+		{name: "a page size", page: func(req *insightsv1.SegmentUsersRequest) { req.SetPageSize(1000) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var queries atomic.Int32
+			s := &server{executor: coreinsights.NewExecutor(countingClickHouse{queries: &queries})}
+			req := segmentUsersOfSize(t, coreinsights.MaxSpecBytes)
+			tc.page(req)
+			if _, err := s.SegmentUsers(ctx, connect.NewRequest(req)); err != nil {
+				t.Fatalf("err = %v, want the page answered", err)
+			}
+			if n := queries.Load(); n != 1 {
+				t.Errorf("sent %d queries, want 1", n)
+			}
+		})
 	}
 }
 

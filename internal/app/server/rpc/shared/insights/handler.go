@@ -121,11 +121,13 @@ func (s *server) SegmentUsers(
 	return connect.NewResponse(resp), nil
 }
 
-// segmentSelection is the request without its page token, so that every page of
-// one selection measures the same. page_token's max_len bounds the token.
+// segmentSelection is the request without its paging fields, so that every page
+// of one selection measures the same, at any page size. page_token's max_len and
+// page_size's lte bound them.
 func segmentSelection(req *insightsv1.SegmentUsersRequest) *insightsv1.SegmentUsersRequest {
 	selection := proto.CloneOf(req)
 	selection.ClearPageToken()
+	selection.ClearPageSize()
 	return selection
 }
 
