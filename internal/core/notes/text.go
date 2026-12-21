@@ -76,7 +76,10 @@ func campaignSentence(c *annotationsv1.TrafficSourceCampaign) string {
 // holding "://" cleans to "", so the note leaves it out. The app draws a note's
 // text as Markdown, where an address is a link and a line break can start a
 // heading or a list, and anyone holding a project's public key can make up the
-// 15 visitors a value needs.
+// 15 visitors a value needs. The rule fits that renderer, which links only
+// http:// and https:// addresses. CommonMark and GFM also link //host,
+// https:/host and www.host, so a note's text shown anywhere else, such as in
+// MCP output or an email, must be escaped or shown as plain text.
 func cleanValue(s string) string {
 	s = strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) || r == 0x2028 || r == 0x2029 {
