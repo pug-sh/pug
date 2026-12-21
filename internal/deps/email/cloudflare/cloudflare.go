@@ -145,15 +145,17 @@ func replyToAddress(addr *mail.Address) email_sending.EmailSendingSendParamsRepl
 	return named
 }
 
-// answer is Cloudflare's reply to a send. The SDK decodes a type of its caller's
-// with encoding/json, which refuses a field of the wrong type. Its own types
-// read such a field as missing, so a bounce list sent as text would count as no
-// bounce. The SDK doesn't read success, which Cloudflare's schema makes true
-// on every 2xx.
+// answer is Cloudflare's reply to a send. Given a type of the adapter's own, the
+// SDK decodes the reply with encoding/json, which refuses a field of the wrong
+// type. Its own types read such a field as missing, so a bounce list sent as
+// text would count as no bounce. The SDK doesn't read success either, which
+// Cloudflare's schema makes true on every 2xx.
 type answer struct {
 	Success bool `json:"success"`
 	Result  struct {
 		MessageID            string   `json:"message_id"`
+		Delivered            []string `json:"delivered"`
+		Queued               []string `json:"queued"`
 		PermanentBounces     []string `json:"permanent_bounces"`
 		SuppressedRecipients []string `json:"suppressed_recipients"`
 	} `json:"result"`
@@ -161,7 +163,7 @@ type answer struct {
 
 // accepted reads a 2xx answer, which means Cloudflare took the request, not
 // that the email will arrive. pug sends one recipient per message, so any
-// address in the bounce or suppression list is that recipient.
+// address in one of its lists is that recipient, however Cloudflare spells it.
 func accepted(ans answer) error {
 	var reason string
 	switch {
@@ -173,6 +175,8 @@ func accepted(ans answer) error {
 		reason = "recipient bounced permanently"
 	case len(ans.Result.SuppressedRecipients) > 0:
 		reason = "recipient is suppressed"
+	case len(ans.Result.Delivered) == 0 && len(ans.Result.Queued) == 0:
+		reason = "answer lists the recipient as neither delivered nor queued"
 	default:
 		return nil
 	}

@@ -369,6 +369,8 @@ func TestProviderSendRejectedSuccessBodies(t *testing.T) {
 		{"not json", "not json"},
 		{"bounced", bouncedBody},
 		{"suppressed", `{"success":true,"errors":[],"messages":[],"result":{"message_id":"<m1@example.com>","delivered":[],"permanent_bounces":[],"queued":[],"suppressed_recipients":["test@example.com"]}}`},
+		// Cloudflare documents a status for each recipient.
+		{"recipient in no list", `{"success":true,"errors":[],"messages":[],"result":{"message_id":"<m1@example.com>","delivered":[],"permanent_bounces":[],"queued":[],"suppressed_recipients":[]}}`},
 		// The SDK's own types read a field of the wrong type as missing, which
 		// would hide the bounce.
 		{"bounce list not a list", `{"success":true,"errors":[],"messages":[],"result":{"message_id":"<m1@example.com>","delivered":["test@example.com"],"permanent_bounces":"test@example.com","queued":[],"suppressed_recipients":[]}}`},
