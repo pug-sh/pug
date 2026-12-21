@@ -933,6 +933,37 @@ func TestHandler_Upsert_DuplicateTileID(t *testing.T) {
 	}
 }
 
+func TestHandler_Upsert_FormulaReadsMissingEvent(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	s, projectID, svc := newIntegrationServer(t)
+	dash, err := svc.CreateDashboard(context.Background(), projectID, "Board", "",
+		commonv1.TimeRangePreset_TIME_RANGE_PRESET_LAST_30_DAYS, insightsv1.Granularity_GRANULARITY_DAY)
+	if err != nil {
+		t.Fatalf("CreateDashboard: %v", err)
+	}
+
+	_, err = s.Upsert(authCtx(projectID), connect.NewRequest(dashboardsv1.DashboardsServiceUpsertRequest_builder{
+		Id:          proto.String(dash.ID),
+		DisplayName: proto.String("Board"),
+		Tiles: []*dashboardsv1.DashboardTileInput{
+			dashboardsv1.DashboardTileInput_builder{
+				DisplayName: proto.String("Conversion"),
+				Insight: dashboardsv1.InsightTileContent_builder{Spec: insightsv1.InsightQuerySpec_builder{
+					InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(),
+					Events: []*insightsv1.EventQuery{insightsv1.EventQuery_builder{
+						Event: commonv1.EventFilter_builder{Kind: proto.String("signup")}.Build(),
+					}.Build()},
+					Formulas: []*insightsv1.Formula{insightsv1.Formula_builder{Expression: proto.String("B / A")}.Build()},
+				}.Build()}.Build(),
+			}.Build(),
+		},
+	}.Build()))
+	assertCode(t, err, connect.CodeInvalidArgument)
+	assertReason(t, err, apperr.ReasonInvalidInsightQuery)
+}
+
 // TestHandler_Upsert_LastWriteWins pins the documented contract (CLAUDE.md
 // "Dashboards": last-write-wins, no optimistic locking) by running two
 // concurrent Upserts against the same dashboard and asserting both succeed

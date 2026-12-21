@@ -62,6 +62,8 @@ service InsightsService {
   // breakdown values the first event counts most and adds the rest under
   // "$others", so a first event with no data in the window puts all of them
   // there: put first the event whose top values matter.
+  // spec.formulas and an event's hidden only change what a dashboard tile draws:
+  // Query ignores them and returns every event's series, not a formula's result.
   // Discover valid event kinds and property keys with the get_insights_filter_schema tool first.
   rpc Query(QueryRequest) returns (QueryResponse);
   // SegmentUsers returns a paginated page of the distinct ids of the users who
@@ -240,6 +242,19 @@ message InsightQuerySpec {
       "  ]))"
   };
 
+  option (buf.validate.message).cel = {
+    id: "insight_query_spec.formulas_only_trends"
+    message: "formulas are only valid for trends over events"
+    expression:
+      "this.formulas.size() == 0"
+      "|| (this.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_TRENDS && this.events.size() > 0)"
+  };
+  option (buf.validate.message).cel = {
+    id: "insight_query_spec.hidden_needs_formula"
+    message: "an event can be hidden only when the spec has a formula"
+    expression: "this.formulas.size() > 0 || this.events.all(e, !e.hidden)"
+  };
+
   InsightType insight_type = 1 [(buf.validate.field) = {
     required: true
     enum: {defined_only: true, not_in: [0]}
@@ -315,6 +330,11 @@ message InsightQuerySpec {
   // Session metrics and user flow judge a session whole: one tagged event
   // excludes the session. Set true to include bots.
   bool include_bots = 14;
+
+  // Arithmetic between the events, which the chart draws for each bucket and
+  // breakdown value. Query ignores them and hidden: it returns every event's
+  // series, not a formula's result.
+  repeated Formula formulas = 15 [(buf.validate.field).repeated.max_items = 10];
 
   option (buf.validate.message).cel = {
     id: "insight_query_spec.user_flow_only_for_user_flow"
@@ -1000,6 +1020,24 @@ message EventQuery {
   // Property name to aggregate on. Required for SUM/AVG/MIN/MAX; ignored for TOTAL/UNIQUE_USERS/PER_USER_AVG.
   // Pattern uses * (not +) because this field may be empty for count-based aggregation types.
   string aggregation_property = 3 [(buf.validate.field).string.pattern = "^\\$?[a-zA-Z0-9_.-]*$"];
+  // Leaves the event off the chart, which still reads it in its formulas. Only
+  // with a formula.
+  bool hidden = 4;
+}
+
+// Formula is arithmetic between a trend's events, named by letter in order and
+// in either case: A is the first event. It takes + - * / % (remainder) and ** (power),
+// parentheses and numbers, like (B + C) / A * 100.
+message Formula {
+  string expression = 1 [(buf.validate.field) = {
+    required: true
+    string: {
+      max_len: 200
+      pattern: "^[A-Za-z0-9 .+\\-*/%()]+$"
+    }
+  }];
+  // The formula's name on the chart, which shows the expression when it has none.
+  string name = 2 [(buf.validate.field).string.max_len = 100];
 }
 
 message Breakdown {

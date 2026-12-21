@@ -85,6 +85,13 @@ func Hash(req *insightsv1.QueryRequest) (string, error) {
 	q := proto.CloneOf(req)
 	q.ClearTimeRange()
 	q.ClearMaxAge()
+	// Formulas and the hidden flag only change what the chart draws from the answer.
+	if spec := q.GetSpec(); spec != nil {
+		spec.SetFormulas(nil)
+		for _, e := range spec.GetEvents() {
+			e.ClearHidden()
+		}
+	}
 	b, err := proto.MarshalOptions{Deterministic: true}.Marshal(q)
 	if err != nil {
 		return "", err

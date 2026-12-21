@@ -12,6 +12,7 @@ import (
 	"github.com/rs/xid"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/pug-sh/pug/internal/core/insights/formula"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	dashboardsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/dashboards/v1"
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
@@ -58,7 +59,8 @@ type TilePositionError struct{ Message string }
 func (e *TilePositionError) Error() string { return e.Message }
 
 // TileQueryError refuses an insight tile whose query doesn't fit the dashboard's
-// window. Message names the tile.
+// window, or whose formula doesn't parse or reads an event the spec doesn't have.
+// Message names the tile.
 type TileQueryError struct{ Message string }
 
 func (e *TileQueryError) Error() string { return e.Message }
@@ -572,7 +574,8 @@ func checkPlacement(tiles []patchTile) error {
 }
 
 // checkQueries validates, as QueryDashboard does, the query of each insight tile
-// whose spec the call set, or of every insight tile when the window changed.
+// whose spec the call set, or of every insight tile when the window changed. It
+// also checks their formulas, which QueryDashboard doesn't.
 func checkQueries(tiles []patchTile, timeRange *commonv1.TimeRange, granularity insightsv1.Granularity, timezone string, all bool) error {
 	for _, t := range tiles {
 		insight, ok := t.payload.Content.(InsightTile)
@@ -581,6 +584,20 @@ func checkQueries(tiles []patchTile, timeRange *commonv1.TimeRange, granularity 
 		}
 		if err := protovalidate.Validate(TileQuery(insight.Spec, timeRange, granularity, timezone)); err != nil {
 			return &TileQueryError{Message: fmt.Sprintf("%s doesn't fit the dashboard's window: %v", t.label, err)}
+		}
+		if err := checkFormulas(insight.Spec, t.label); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// checkFormulas refuses a formula that doesn't parse or reads an event the spec
+// doesn't have. label names the tile.
+func checkFormulas(spec *insightsv1.InsightQuerySpec, label string) error {
+	for _, f := range spec.GetFormulas() {
+		if err := formula.Check(f.GetExpression(), len(spec.GetEvents())); err != nil {
+			return &TileQueryError{Message: fmt.Sprintf("%s formula %q: %v", label, f.GetExpression(), err)}
 		}
 	}
 	return nil
