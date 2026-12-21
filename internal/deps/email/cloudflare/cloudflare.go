@@ -4,6 +4,7 @@ package cloudflare
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -87,19 +88,20 @@ func (p *Provider) Send(ctx context.Context, msg emailspec.Message) error {
 	if err != nil {
 		return emailspec.NewPermanentError(fmt.Errorf("cloudflare send email: %w", err))
 	}
-	// The SDK keeps the response when it returns an error, as for an answer it
-	// couldn't decode, so the status still decides.
+	// The SDK keeps the response when it returns an error, so the status still
+	// decides, and hands a []byte the body as it came.
 	var (
 		resp *http.Response
-		ans  answer
+		body []byte
 	)
-	_, err = p.sending.Send(ctx, params, option.WithResponseInto(&resp), option.WithResponseBodyInto(&ans))
+	_, err = p.sending.Send(ctx, params, option.WithResponseInto(&resp), option.WithResponseBodyInto(&body))
 	if resp == nil {
 		// No answer: a lost connection or a timeout.
 		return p.redact(fmt.Errorf("cloudflare send email: %w", err))
 	}
 	if resp.StatusCode/100 == 2 {
-		if err != nil {
+		var ans answer
+		if err != nil || json.Unmarshal(body, &ans) != nil {
 			// Cloudflare took the request, so a retry would likely send it twice.
 			return emailspec.NewPermanentError(errors.New("cloudflare send email: unreadable answer"))
 		}
@@ -165,11 +167,12 @@ func replyToAddress(addr *mail.Address) email_sending.EmailSendingSendParamsRepl
 	return named
 }
 
-// answer is Cloudflare's reply to a send. Given a type of the adapter's own, the
-// SDK decodes the reply with encoding/json, which refuses a field of the wrong
-// type. Its own types read such a field as missing, so a bounce list sent as
-// text would count as no bounce. The SDK doesn't read success either, which
-// Cloudflare's schema makes true on every 2xx.
+// answer is Cloudflare's reply to a send, which the adapter decodes with
+// json.Unmarshal. That refuses a field of the wrong type and any text after the
+// reply, where the SDK's own types read such a field as missing, so a bounce
+// list sent as text would count as no bounce, and its decoder stops at the end
+// of the first value. The SDK doesn't read success either, which Cloudflare's
+// schema makes true on every 2xx.
 type answer struct {
 	Success bool `json:"success"`
 	Result  struct {
