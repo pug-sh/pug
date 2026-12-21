@@ -1408,6 +1408,69 @@ func TestNumericAggOnlyTrendsSegmentation(t *testing.T) {
 	}
 }
 
+func TestFormulaValidation(t *testing.T) {
+	formula := func(expression string) *insightsv1.Formula {
+		return insightsv1.Formula_builder{Expression: proto.String(expression)}.Build()
+	}
+	tests := []struct {
+		name     string
+		change   func(*insightsv1.InsightQuerySpec)
+		wantRule string
+	}{
+		{name: "trends_accepted", change: func(s *insightsv1.InsightQuerySpec) {
+			s.SetFormulas([]*insightsv1.Formula{formula("A * 100")})
+			s.GetEvents()[0].SetHidden(true)
+		}},
+		{name: "funnel_rejected", change: func(s *insightsv1.InsightQuerySpec) {
+			s.SetInsightType(insightsv1.InsightType_INSIGHT_TYPE_FUNNEL)
+			s.SetFormulas([]*insightsv1.Formula{formula("A")})
+		}, wantRule: "formulas_only_trends"},
+		{name: "no_events_rejected", change: func(s *insightsv1.InsightQuerySpec) {
+			s.SetEvents(nil)
+			s.SetFormulas([]*insightsv1.Formula{formula("1")})
+		}, wantRule: "formulas_only_trends"},
+		{name: "hidden_without_formula_rejected", change: func(s *insightsv1.InsightQuerySpec) {
+			s.GetEvents()[0].SetHidden(true)
+		}, wantRule: "hidden_needs_formula"},
+		{name: "eleven_formulas_rejected", change: func(s *insightsv1.InsightQuerySpec) {
+			for range 11 {
+				s.SetFormulas(append(s.GetFormulas(), formula("A")))
+			}
+		}, wantRule: "repeated.max_items"},
+		{name: "unset_expression_rejected", change: func(s *insightsv1.InsightQuerySpec) {
+			s.SetFormulas([]*insightsv1.Formula{insightsv1.Formula_builder{Name: proto.String("Rate")}.Build()})
+		}, wantRule: "required"},
+		{name: "empty_expression_rejected", change: func(s *insightsv1.InsightQuerySpec) {
+			s.SetFormulas([]*insightsv1.Formula{formula("")})
+		}, wantRule: "string.pattern"},
+		{name: "caret_rejected", change: func(s *insightsv1.InsightQuerySpec) {
+			s.SetFormulas([]*insightsv1.Formula{formula("A ^ 2")})
+		}, wantRule: "string.pattern"},
+		{name: "long_expression_rejected", change: func(s *insightsv1.InsightQuerySpec) {
+			s.SetFormulas([]*insightsv1.Formula{formula(strings.Repeat("A+", 100) + "A")})
+		}, wantRule: "string.max_len"},
+		{name: "long_name_rejected", change: func(s *insightsv1.InsightQuerySpec) {
+			s.SetFormulas([]*insightsv1.Formula{insightsv1.Formula_builder{Expression: proto.String("A"), Name: proto.String(strings.Repeat("n", 101))}.Build()})
+		}, wantRule: "string.max_len"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			req := validQueryRequest()
+			tt.change(req.GetSpec())
+			err := protovalidate.Validate(req)
+			if tt.wantRule == "" {
+				if err != nil {
+					t.Errorf("expected valid, got error: %v", err)
+				}
+				return
+			}
+			if !hasRule(err, tt.wantRule) {
+				t.Errorf("expected rule %q in violations, got: %v", tt.wantRule, err)
+			}
+		})
+	}
+}
+
 func TestSessionQueryValidation(t *testing.T) {
 	validSessionReq := func() *insightsv1.QueryRequest {
 		req := validQueryRequest()

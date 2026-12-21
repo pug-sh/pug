@@ -92,6 +92,8 @@ type InsightsServiceClient interface {
 	// breakdown values the first event counts most and adds the rest under
 	// "$others", so a first event with no data in the window puts all of them
 	// there: put first the event whose top values matter.
+	// spec.formulas and an event's hidden only change what a dashboard tile draws:
+	// Query ignores them and returns every event's series, not a formula's result.
 	// Discover valid event kinds and property keys with the get_insights_filter_schema tool first.
 	Query(context.Context, *connect.Request[v1.QueryRequest]) (*connect.Response[v1.QueryResponse], error)
 	// SegmentUsers returns a paginated page of the distinct ids of the users who
@@ -227,6 +229,8 @@ type InsightsServiceHandler interface {
 	// breakdown values the first event counts most and adds the rest under
 	// "$others", so a first event with no data in the window puts all of them
 	// there: put first the event whose top values matter.
+	// spec.formulas and an event's hidden only change what a dashboard tile draws:
+	// Query ignores them and returns every event's series, not a formula's result.
 	// Discover valid event kinds and property keys with the get_insights_filter_schema tool first.
 	Query(context.Context, *connect.Request[v1.QueryRequest]) (*connect.Response[v1.QueryResponse], error)
 	// SegmentUsers returns a paginated page of the distinct ids of the users who

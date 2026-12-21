@@ -49,6 +49,12 @@ func TestQuestionIsEverythingButTheAgeAndTheMinute(t *testing.T) {
 	if got := question(t, same); got.ID() != q.ID() {
 		t.Errorf("ID = %s, want %s", got.ID(), q.ID())
 	}
+	drawn := trends("view")
+	drawn.GetSpec().SetFormulas([]*insightsv1.Formula{insightsv1.Formula_builder{Expression: proto.String("A * 2")}.Build()})
+	drawn.GetSpec().GetEvents()[0].SetHidden(true)
+	if got := question(t, drawn); got.ID() != q.ID() {
+		t.Errorf("with a formula, ID = %s, want %s", got.ID(), q.ID())
+	}
 
 	for name, change := range map[string]func(*insightsv1.QueryRequest){
 		"granularity": func(r *insightsv1.QueryRequest) { r.SetGranularity(week) },

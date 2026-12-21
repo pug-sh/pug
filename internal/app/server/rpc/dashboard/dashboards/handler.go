@@ -246,6 +246,9 @@ func (s *Server) Upsert(
 		case errors.Is(err, coredashboards.ErrDuplicateUpsertTileID):
 			return nil, apperr.Invalid(apperr.ReasonInvalidTileContent, "duplicate tile id in request")
 		}
+		if query, ok := errors.AsType[*coredashboards.TileQueryError](err); ok {
+			return nil, apperr.Invalid(apperr.ReasonInvalidInsightQuery, query.Message)
+		}
 		return nil, serviceErrToConnect(err)
 	}
 
