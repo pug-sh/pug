@@ -290,14 +290,14 @@ func (s *Server) BatchCreate(
 }
 
 // dropInvalid validates each event on its own, so one that breaks a rule is
-// dropped and reported instead of failing the whole batch. So is one repeating an
-// earlier kept event's event_id; the first is kept.
+// dropped and reported, with the first rule it broke, instead of failing the whole
+// batch. So is one repeating an earlier kept event's event_id; the first is kept.
 func dropInvalid(ctx context.Context, projectID string, authType rpc.AuthType, events []*eventsv1.Event) ([]*eventsv1.Event, []*eventsv1.InvalidEvent) {
 	kept := make([]*eventsv1.Event, 0, len(events))
 	var invalid []*eventsv1.InvalidEvent
 	firstIndex := make(map[string]int, len(events))
 	for i, e := range events {
-		rule, violations := rpc.Violations(protovalidate.Validate(eventsv1.IncomingEvent_builder{Event: e}.Build()))
+		rule, violations := rpc.Violations(protovalidate.Validate(eventsv1.IncomingEvent_builder{Event: e}.Build(), protovalidate.WithFailFast()))
 		// A rule can't see the key, and only the customer's own server can vouch for a crawler's IP.
 		if violations == nil && e.GetKind() == crawler.EventKind && authType != rpc.AuthTypePrivateKey {
 			rule, violations = "crawler_request.private_key", []string{"event.kind: crawler_request needs a private API key"}

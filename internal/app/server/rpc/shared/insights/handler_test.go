@@ -3,6 +3,8 @@ package insights
 import (
 	"context"
 	"errors"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -17,6 +19,7 @@ import (
 	"github.com/pug-sh/pug/internal/app/server/rpc"
 	"github.com/pug-sh/pug/internal/apperr"
 	coreinsights "github.com/pug-sh/pug/internal/core/insights"
+	"github.com/pug-sh/pug/internal/core/insights/insightstest"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
@@ -107,6 +110,114 @@ type noRows struct{ driver.Rows }
 func (noRows) Next() bool   { return false }
 func (noRows) Err() error   { return nil }
 func (noRows) Close() error { return nil }
+
+// countingClickHouse answers every query with no rows and counts them.
+type countingClickHouse struct {
+	driver.Conn
+	queries *atomic.Int32
+}
+
+func (c countingClickHouse) Query(context.Context, string, ...any) (driver.Rows, error) {
+	c.queries.Add(1)
+	return noRows{}, nil
+}
+
+func wantInvalidQuery(t *testing.T, err error) {
+	t.Helper()
+	if ae, ok := errors.AsType[*apperr.Error](err); !ok || ae.Code() != connect.CodeInvalidArgument || ae.Reason() != apperr.ReasonInvalidInsightQuery {
+		t.Errorf("err = %v, want InvalidArgument %s", err, apperr.ReasonInvalidInsightQuery)
+	}
+}
+
+// A spec over the size limit is refused before a query is built.
+func TestQuery_RefusesASpecOverTheSizeLimit(t *testing.T) {
+	var queries atomic.Int32
+	s := &server{service: coreinsights.NewService(coreinsights.NewExecutor(countingClickHouse{queries: &queries}), redis.NewClient(&redis.Options{}))}
+	ctx := authn.SetInfo(t.Context(), &rpc.Principal{Project: &dbread.Project{ID: "test-project"}})
+	now := time.Now()
+	_, err := s.Query(ctx, connect.NewRequest(insightsv1.QueryRequest_builder{
+		Spec:        insightstest.OverMaxSize(),
+		TimeRange:   commonv1.TimeRange_builder{From: timestamppb.New(now.Add(-time.Hour)), To: timestamppb.New(now)}.Build(),
+		Granularity: insightsv1.Granularity_GRANULARITY_HOUR.Enum(),
+	}.Build()))
+	wantInvalidQuery(t, err)
+	if n := queries.Load(); n != 0 {
+		t.Errorf("sent %d queries, want none", n)
+	}
+}
+
+// A request over the size limit is refused before its query is built.
+func TestSegmentUsers_RefusesARequestOverTheSizeLimit(t *testing.T) {
+	var queries atomic.Int32
+	s := &server{executor: coreinsights.NewExecutor(countingClickHouse{queries: &queries})}
+	ctx := authn.SetInfo(t.Context(), &rpc.Principal{Project: &dbread.Project{ID: "test-project"}})
+	now := time.Now()
+	_, err := s.SegmentUsers(ctx, connect.NewRequest(insightsv1.SegmentUsersRequest_builder{
+		TimeRange: commonv1.TimeRange_builder{From: timestamppb.New(now.Add(-time.Hour)), To: timestamppb.New(now)}.Build(),
+		Events:    insightstest.OverMaxSize().GetEvents(),
+	}.Build()))
+	wantInvalidQuery(t, err)
+	if n := queries.Load(); n != 0 {
+		t.Errorf("sent %d queries, want none", n)
+	}
+}
+
+// Every page of one selection measures the same: its paging fields aren't
+// counted, so a selection of exactly the size limit can still be paged, at any
+// page size.
+func TestSegmentUsers_MeasuresTheSelectionWithoutItsPagingFields(t *testing.T) {
+	ctx := authn.SetInfo(t.Context(), &rpc.Principal{Project: &dbread.Project{ID: "test-project"}})
+	for _, tc := range []struct {
+		name string
+		page func(*insightsv1.SegmentUsersRequest)
+	}{
+		{name: "a page token", page: func(req *insightsv1.SegmentUsersRequest) { req.SetPageToken(strings.Repeat("d", 255)) }},
+		{name: "a page size", page: func(req *insightsv1.SegmentUsersRequest) { req.SetPageSize(1000) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var queries atomic.Int32
+			s := &server{executor: coreinsights.NewExecutor(countingClickHouse{queries: &queries})}
+			req := segmentUsersOfSize(t, coreinsights.MaxSpecBytes)
+			tc.page(req)
+			if _, err := s.SegmentUsers(ctx, connect.NewRequest(req)); err != nil {
+				t.Fatalf("err = %v, want the page answered", err)
+			}
+			if n := queries.Load(); n != 1 {
+				t.Errorf("sent %d queries, want 1", n)
+			}
+		})
+	}
+}
+
+// segmentUsersOfSize is a SegmentUsers request of exactly n encoded bytes,
+// padded through one filter value.
+func segmentUsersOfSize(t *testing.T, n int) *insightsv1.SegmentUsersRequest {
+	t.Helper()
+	filter := commonv1.PropertyFilter_builder{
+		Property: proto.String("plan"),
+		Operator: commonv1.FilterOperator_FILTER_OPERATOR_EQUALS.Enum(),
+		Value:    proto.String(""),
+	}.Build()
+	now := time.Now()
+	req := insightsv1.SegmentUsersRequest_builder{
+		TimeRange: commonv1.TimeRange_builder{From: timestamppb.New(now.Add(-time.Hour)), To: timestamppb.New(now)}.Build(),
+		Events: []*insightsv1.EventQuery{insightsv1.EventQuery_builder{
+			Event:       commonv1.EventFilter_builder{Kind: proto.String("view"), Filters: []*commonv1.PropertyFilter{filter}}.Build(),
+			Aggregation: insightsv1.AggregationType_AGGREGATION_TYPE_TOTAL.Enum(),
+		}.Build()},
+	}.Build()
+	// A step can grow the length prefixes around the value; the next one
+	// settles them.
+	for range 5 {
+		size := proto.Size(req)
+		if size == n {
+			return req
+		}
+		filter.SetValue(strings.Repeat("v", len(filter.GetValue())+n-size))
+	}
+	t.Fatalf("no request of %d bytes", n)
+	return nil
+}
 
 func TestQuery_PassesMaxAgeOn(t *testing.T) {
 	ctx := authn.SetInfo(t.Context(), &rpc.Principal{Project: &dbread.Project{ID: "test-project"}})

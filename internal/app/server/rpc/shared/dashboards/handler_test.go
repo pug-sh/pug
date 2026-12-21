@@ -21,6 +21,7 @@ import (
 	"github.com/pug-sh/pug/internal/app/server/rpc"
 	"github.com/pug-sh/pug/internal/apperr"
 	coredashboards "github.com/pug-sh/pug/internal/core/dashboards"
+	"github.com/pug-sh/pug/internal/core/insights/insightstest"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	dashboardsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/dashboards/v1"
 	shareddashboardsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/dashboards/v1"
@@ -309,6 +310,8 @@ func TestUpsertRefusals(t *testing.T) {
 		{"window too wide for minute buckets", edit(func(r *shareddashboardsv1.UpsertRequest) {
 			r.SetDefaultGranularity(insightsv1.Granularity_GRANULARITY_MINUTE)
 		}), connect.CodeInvalidArgument, apperr.ReasonInvalidInsightQuery},
+		{"spec over 256 KiB", edit(tiles(shareddashboardsv1.Tile_builder{Id: proto.String(signups), Spec: insightstest.OverMaxSize()}.Build())),
+			connect.CodeInvalidArgument, apperr.ReasonInvalidInsightQuery},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := f.srv.Upsert(ctx, connect.NewRequest(tc.req))

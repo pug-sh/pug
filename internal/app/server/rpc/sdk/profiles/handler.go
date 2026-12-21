@@ -158,12 +158,12 @@ func mergeTraits(into, from *sdkprofilesv1.IdentifyRequest) {
 }
 
 // skipInvalid validates each item on its own, so one that breaks a rule is skipped
-// and reported instead of failing the whole batch.
+// and reported, with the first rule it broke, instead of failing the whole batch.
 func skipInvalid(ctx context.Context, projectID string, items []*sdkprofilesv1.IdentifyRequest) ([]*sdkprofilesv1.IdentifyRequest, []*sdkprofilesv1.InvalidIdentify) {
 	kept := make([]*sdkprofilesv1.IdentifyRequest, 0, len(items))
 	var invalid []*sdkprofilesv1.InvalidIdentify
 	for i, item := range items {
-		rule, violations := rpc.Violations(protovalidate.Validate(item))
+		rule, violations := rpc.Violations(protovalidate.Validate(item, protovalidate.WithFailFast()))
 		if violations == nil {
 			kept = append(kept, item)
 			continue

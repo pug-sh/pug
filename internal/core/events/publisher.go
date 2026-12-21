@@ -38,7 +38,7 @@ func (p *Publisher) Publish(ctx context.Context, projectID string, events []*eve
 		Events:    events,
 	}.Build()
 
-	if err := protovalidate.Validate(batch); err != nil {
+	if err := protovalidate.Validate(batch, protovalidate.WithFailFast()); err != nil {
 		slog.ErrorContext(ctx, "event batch validation failed", slogx.Error(err), slog.String("project_id", projectID))
 		telemetry.RecordError(ctx, err)
 		return err

@@ -479,9 +479,8 @@ type InvalidIdentify_builder struct {
 
 	// Position in BatchIdentifyRequest.identifies, counting from 0.
 	Index *uint32
-	// The rules it broke, e.g. "external_id: external_id must not start with the
-	// reserved 'cookieless-' prefix". At most 10, then one more entry that counts
-	// the rest, e.g. "and 3 more".
+	// The first rule it broke, e.g. "external_id: external_id must not start with
+	// the reserved 'cookieless-' prefix".
 	Violations []string
 }
 

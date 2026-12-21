@@ -3,6 +3,7 @@ package dashboards
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 
 	"connectrpc.com/connect"
@@ -204,6 +205,9 @@ func (s *Server) Upsert(
 
 	tiles := make([]coredashboards.UpsertTileInput, 0, len(req.Msg.GetTiles()))
 	for i, t := range req.Msg.GetTiles() {
+		if err := coreinsights.CheckSpecSize(t.GetInsight().GetSpec()); err != nil {
+			return nil, apperr.Invalid(apperr.ReasonInvalidInsightQuery, fmt.Sprintf("tiles[%d]: %v", i, err))
+		}
 		converted, err := upsertTileInputFromRPC(t)
 		if err != nil {
 			// protovalidate has already enforced oneof.required on the input;

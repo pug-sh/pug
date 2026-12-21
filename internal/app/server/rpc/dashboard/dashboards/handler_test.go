@@ -3,6 +3,7 @@ package dashboards
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -18,6 +19,7 @@ import (
 	"github.com/pug-sh/pug/internal/apperr"
 	coredashboards "github.com/pug-sh/pug/internal/core/dashboards"
 	coreinsights "github.com/pug-sh/pug/internal/core/insights"
+	"github.com/pug-sh/pug/internal/core/insights/insightstest"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	dashboardsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/dashboards/v1"
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
@@ -437,6 +439,48 @@ func assertReason(t *testing.T, err error, want apperr.Reason) {
 	}
 	if ae.Reason() != want {
 		t.Errorf("got reason %q, want %q (err: %v)", ae.Reason(), want, err)
+	}
+}
+
+// An insight tile over the size limit is refused, naming the tile, and the board
+// keeps the tiles it had.
+func TestHandler_Upsert_RefusesATileOverTheSizeLimit(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	s, projectID, svc := newIntegrationServer(t)
+	ctx := context.Background()
+	dash, err := svc.CreateDashboard(ctx, projectID, "Board", "",
+		commonv1.TimeRangePreset_TIME_RANGE_PRESET_LAST_30_DAYS, insightsv1.Granularity_GRANULARITY_DAY)
+	if err != nil {
+		t.Fatalf("CreateDashboard: %v", err)
+	}
+
+	_, err = s.Upsert(authCtx(projectID), connect.NewRequest(dashboardsv1.DashboardsServiceUpsertRequest_builder{
+		Id:          proto.String(dash.ID),
+		DisplayName: proto.String("Board"),
+		Tiles: []*dashboardsv1.DashboardTileInput{
+			dashboardsv1.DashboardTileInput_builder{
+				Markdown: dashboardsv1.MarkdownTileContent_builder{Body: proto.String("Plans")}.Build(),
+			}.Build(),
+			dashboardsv1.DashboardTileInput_builder{
+				DisplayName: proto.String("Views by plan"),
+				Insight:     dashboardsv1.InsightTileContent_builder{Spec: insightstest.OverMaxSize()}.Build(),
+			}.Build(),
+		},
+	}.Build()))
+	assertCode(t, err, connect.CodeInvalidArgument)
+	assertReason(t, err, apperr.ReasonInvalidInsightQuery)
+	if err == nil || !strings.Contains(err.Error(), "tiles[1]") {
+		t.Errorf("err = %v, want it to name tiles[1]", err)
+	}
+
+	got, err := svc.GetDashboard(ctx, projectID, dash.ID)
+	if err != nil {
+		t.Fatalf("GetDashboard: %v", err)
+	}
+	if len(got.Tiles) != 0 {
+		t.Errorf("a refused Upsert saved %d tiles", len(got.Tiles))
 	}
 }
 
