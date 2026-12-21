@@ -204,6 +204,36 @@ func (q *Queries) GetProjectsWithOrgByCustomerID(ctx context.Context, customerID
 	return items, nil
 }
 
+const listLiveProjectTimezones = `-- name: ListLiveProjectTimezones :many
+select id, reporting_timezone from projects where deletion_time is null order by id
+`
+
+type ListLiveProjectTimezonesRow struct {
+	ID                string
+	ReportingTimezone string
+}
+
+// Every project the notes pass judges, with the zone its days are in.
+func (q *Queries) ListLiveProjectTimezones(ctx context.Context) ([]ListLiveProjectTimezonesRow, error) {
+	rows, err := q.db.Query(ctx, listLiveProjectTimezones)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListLiveProjectTimezonesRow
+	for rows.Next() {
+		var i ListLiveProjectTimezonesRow
+		if err := rows.Scan(&i.ID, &i.ReportingTimezone); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listLiveProjects = `-- name: ListLiveProjects :many
 select id, org_id from projects where deletion_time is null order by id
 `

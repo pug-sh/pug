@@ -4,7 +4,9 @@ Status: built.
 
 A note pinned to a moment on a project's charts, saying why the line moved. People write notes,
 and pug writes one by itself when it finds an automated burst: many fresh browsers with one
-identical setup arriving at once.
+identical setup arriving at once. The notes pug writes about a project's own traffic, such as a
+referrer that brought far more visitors than usual, come from another pass: see
+[notes-pass.md](notes-pass.md).
 
 ## Why
 

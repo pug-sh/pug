@@ -1,0 +1,175 @@
+package notes
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"log/slog"
+	"maps"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/rs/xid"
+
+	"github.com/pug-sh/pug/internal/core/insights/rollup30m"
+)
+
+// runs is a source that counts the projects it was handed and returns err.
+func runs(name string, err error, got *[]Project) source {
+	return source{name: name, on: true, run: func(_ context.Context, projects []Project, _ time.Time) (Result, error) {
+		if got != nil {
+			*got = projects
+		}
+		return Result{Candidates: len(projects)}, err
+	}}
+}
+
+func TestPassWithoutRollupJudgesNothing(t *testing.T) {
+	f := newFixture(t)
+	f.project(t, "")
+	if err := f.ch.Conn.Exec(t.Context(), "DROP VIEW "+rollup30m.View); err != nil {
+		t.Fatal(err)
+	}
+	var got []Project
+	f.svc.sources = []source{runs("fake", nil, &got)}
+
+	res, err := f.svc.Pass(t.Context(), passNow)
+	if err != nil {
+		t.Fatalf("Pass: %v", err)
+	}
+	if got != nil || len(res) != 0 {
+		t.Errorf("Pass handed a source %v and returned %v, want neither without the rollup", got, res)
+	}
+}
+
+func TestFailingSourceDoesNotStopTheNext(t *testing.T) {
+	f := newFixture(t)
+	f.project(t, "")
+	boom := errors.New("boom")
+	var got []Project
+	f.svc.sources = []source{runs("failing", boom, nil), runs("ok", nil, &got)}
+
+	res, err := f.svc.Pass(t.Context(), passNow)
+	if !errors.Is(err, boom) {
+		t.Errorf("Pass error = %v, want the failing source's", err)
+	}
+	if len(got) != 1 {
+		t.Errorf("the second source was handed %v, want the project", got)
+	}
+	if want := map[string]Result{"failing": {Candidates: 1}, "ok": {Candidates: 1}}; !maps.Equal(res, want) {
+		t.Errorf("Pass = %v, want %v", res, want)
+	}
+}
+
+func TestPassSeesLiveProjectsWithZones(t *testing.T) {
+	f := newFixture(t)
+	kolkata, utc, mars := f.project(t, "Asia/Kolkata"), f.project(t, ""), f.project(t, "Mars/Olympus")
+	deleted := f.project(t, "Europe/Berlin")
+	if _, err := f.pg.Exec(t.Context(), "update projects set deletion_time = now() where id = $1", deleted); err != nil {
+		t.Fatal(err)
+	}
+	var got []Project
+	f.svc.sources = []source{runs("fake", nil, &got)}
+
+	if _, err := f.svc.Pass(t.Context(), passNow); err != nil {
+		t.Fatalf("Pass: %v", err)
+	}
+	zones := make(map[string]string, len(got))
+	for _, p := range got {
+		zones[p.ID] = p.Loc.String()
+	}
+	// A zone this server can't load is judged in UTC.
+	if want := map[string]string{kolkata: "Asia/Kolkata", utc: "UTC", mars: "UTC"}; !maps.Equal(zones, want) {
+		t.Errorf("the source was handed %v, want %v", zones, want)
+	}
+}
+
+func TestKeyDigest(t *testing.T) {
+	const key = "referrer:news.example.com"
+	d := keyDigest(key)
+	if !regexp.MustCompile(`^[0-9a-f]{12}$`).MatchString(d) {
+		t.Errorf("keyDigest(%q) = %q, want 12 hex digits", key, d)
+	}
+	if again := keyDigest(key); again != d {
+		t.Errorf("keyDigest(%q) = %q, then %q", key, d, again)
+	}
+	if other := keyDigest("referrer:other.example.com"); other == d {
+		t.Errorf("two keys share the digest %q", d)
+	}
+}
+
+// Off, note writes nothing and counts what it would write: the caller says
+// whether it would extend a note.
+func TestNoteCountsWhatItWouldWrite(t *testing.T) {
+	f := newFixture(t)
+	project := f.project(t, "")
+	var res Result
+	for _, extending := range []bool{false, true} {
+		if err := f.svc.note(t.Context(), false, extending, sourceWrite(project), &res); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if want := (Result{Written: 1, Extended: 1}); res != want {
+		t.Errorf("note counted %+v, want %+v", res, want)
+	}
+	if n := f.countNotes(t, project); n != 0 {
+		t.Errorf("%d notes stored with the switch off, want none", n)
+	}
+}
+
+// On, the writer says whether it extended a note, whatever the caller
+// thought: another pass may have written one since the caller looked.
+func TestNoteWritesThenExtends(t *testing.T) {
+	f := newFixture(t)
+	project := f.project(t, "")
+	var res Result
+	for range 2 {
+		if err := f.svc.note(t.Context(), true, false, sourceWrite(project), &res); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if want := (Result{Written: 1, Extended: 1}); res != want {
+		t.Errorf("note counted %+v, want %+v", res, want)
+	}
+	if n := f.countNotes(t, project); n != 1 {
+		t.Errorf("%d notes stored, want one", n)
+	}
+}
+
+// A project deleted since the pass read it is skipped, not a failure.
+func TestNoteSkipsAProjectGone(t *testing.T) {
+	f := newFixture(t)
+	var res Result
+	if err := f.svc.note(t.Context(), true, false, sourceWrite(xid.New().String()), &res); err != nil {
+		t.Fatalf("note: %v", err)
+	}
+	if want := (Result{Skipped: 1}); res != want {
+		t.Errorf("note counted %+v, want %+v", res, want)
+	}
+}
+
+// A group key holds a referrer domain, which a client sent, and a log is out
+// of reach of any erasure: note logs the key's digest instead.
+func TestNoteLogsTheKeysDigest(t *testing.T) {
+	f := newFixture(t)
+	project := f.project(t, "")
+	var logs bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+
+	var res Result
+	for _, on := range []bool{false, true} {
+		if err := f.svc.note(t.Context(), on, false, sourceWrite(project), &res); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := strings.Count(logs.String(), keyDigest("referrer:news.example.com")); got != 2 {
+		t.Errorf("the key's digest is in %d log lines, want 2:\n%s", got, logs.String())
+	}
+	if strings.Contains(logs.String(), "news.example.com") {
+		t.Errorf("the key is in the log:\n%s", logs.String())
+	}
+}

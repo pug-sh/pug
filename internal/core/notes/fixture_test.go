@@ -1,0 +1,86 @@
+package notes
+
+import (
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/rs/xid"
+	"google.golang.org/protobuf/proto"
+
+	coreannotations "github.com/pug-sh/pug/internal/core/annotations"
+	commonannotationsv1 "github.com/pug-sh/pug/internal/gen/proto/common/annotations/v1"
+	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
+	"github.com/pug-sh/pug/internal/testutil"
+)
+
+func TestMain(m *testing.M) { testutil.Main(m) }
+
+// passNow is when a test's pass runs.
+var passNow = time.Date(2026, 5, 4, 10, 0, 0, 0, time.UTC)
+
+type fixture struct {
+	pg    *pgxpool.Pool
+	ch    *testutil.TestClickHouse
+	notes *coreannotations.Service
+	svc   *Service
+	org   string
+}
+
+// newFixture seeds an org with no project, and a Service with every switch
+// off.
+func newFixture(t *testing.T) *fixture {
+	t.Helper()
+	if testing.Short() {
+		t.Skip("requires Postgres and ClickHouse")
+	}
+	pg := testutil.SetupPostgres(t).PgW
+	ch := testutil.SetupClickHouse(t)
+	org := xid.New().String()
+	if _, err := pg.Exec(t.Context(), "insert into orgs (id, display_name) values ($1, 'org')", org); err != nil {
+		t.Fatal(err)
+	}
+	notes := coreannotations.NewService(pg)
+	return &fixture{pg: pg, ch: ch, notes: notes, svc: NewService(ch.Conn, pg, notes, Config{}), org: org}
+}
+
+// project seeds a live project that reports in zone, and returns its id.
+func (f *fixture) project(t *testing.T, zone string) string {
+	t.Helper()
+	id := xid.New().String()
+	if _, err := f.pg.Exec(t.Context(),
+		"insert into projects (id, org_id, display_name, reporting_timezone) values ($1, $2, $3, $4)",
+		id, f.org, "project "+id, zone); err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+// sourceWrite is a traffic source note on project over the hour before
+// passNow.
+func sourceWrite(project string) coreannotations.PugNoteWrite {
+	return coreannotations.PugNoteWrite{
+		ProjectID:  project,
+		Origin:     annotationsv1.Origin_ORIGIN_TRAFFIC_SOURCE,
+		GroupKey:   "referrer:news.example.com",
+		EndedAfter: passNow.Add(-24 * time.Hour),
+		Span:       coreannotations.Span{Start: passNow.Add(-time.Hour), End: passNow},
+		Text:       "Visitors from news.example.com",
+		Details: annotationsv1.TrafficSourceDetails_builder{
+			ReferrerDomain: proto.String("news.example.com"),
+			VisitorCount:   proto.Int64(120),
+		}.Build(),
+		Emoji:    string(rune(0x1F4E3)),
+		Category: commonannotationsv1.Category_CATEGORY_TRAFFIC,
+	}
+}
+
+// countNotes counts the project's notes of every origin.
+func (f *fixture) countNotes(t *testing.T, project string) int {
+	t.Helper()
+	var n int
+	if err := f.pg.QueryRow(t.Context(), "select count(*) from annotations where project_id = $1", project).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}

@@ -1,0 +1,174 @@
+// Package notes runs the pass behind `pug cron notes`, which writes chart
+// notes about a project's own traffic, such as a referrer that brought far
+// more visitors than usual. Each kind of note is a source with its own
+// switch. A source switched off reads and judges as it would on, and logs
+// each note it would write. docs/architecture/notes-pass.md has the rules.
+package notes
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"log/slog"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	coreannotations "github.com/pug-sh/pug/internal/core/annotations"
+	"github.com/pug-sh/pug/internal/core/insights/rollup30m"
+	chdb "github.com/pug-sh/pug/internal/deps/clickhouse"
+	"github.com/pug-sh/pug/internal/deps/telemetry"
+	"github.com/pug-sh/pug/internal/gen/repo/dbread"
+	"github.com/pug-sh/pug/internal/slogx"
+	"github.com/pug-sh/pug/internal/tzx"
+)
+
+// Config holds a switch for each source.
+type Config struct {
+	TrafficSources bool `env:"PUG_TRAFFIC_SOURCE_NOTES_ENABLED,default=false"`
+}
+
+// Project is a live project, as the sources judge it.
+type Project struct {
+	ID string
+	// Loc is its reporting zone: UTC for "" and for a zone this server can't
+	// load.
+	Loc *time.Location
+}
+
+// Result counts what a source did. With its switch off, Written and Extended
+// count what it would have written.
+type Result struct{ Candidates, Written, Extended, Skipped int }
+
+// source is one kind of note the pass writes.
+type source struct {
+	name string // "traffic_source" or "traffic_gap": its log line's and Pass's key
+	on   bool   // its switch
+	run  func(ctx context.Context, projects []Project, now time.Time) (Result, error)
+}
+
+// Service runs notes passes.
+type Service struct {
+	ch      *chdb.Conn
+	read    *dbread.Queries
+	notes   *coreannotations.Service
+	cfg     Config
+	sources []source
+}
+
+func NewService(ch *chdb.Conn, pg *pgxpool.Pool, notes *coreannotations.Service, cfg Config) *Service {
+	return &Service{ch: ch, read: dbread.New(pg), notes: notes, cfg: cfg}
+}
+
+// Pass runs each source over the live projects, once the 30-minute rollup the
+// sources read is built. A source that fails has logged and recorded its
+// failure, and the next one still runs; Pass returns every failure. Its
+// results are keyed by source name.
+func (s *Service) Pass(ctx context.Context, now time.Time) (map[string]Result, error) {
+	built, err := s.rollupBuilt(ctx)
+	if err != nil {
+		return nil, failed(ctx, "look up the 30-minute rollup", err)
+	}
+	if !built {
+		slog.WarnContext(ctx, "the 30-minute rollup is not built, so the notes pass judges nothing until pug migrate builds it")
+		return map[string]Result{}, nil
+	}
+	projects, err := s.projects(ctx)
+	if err != nil {
+		return nil, failed(ctx, "list projects", err)
+	}
+
+	results := make(map[string]Result, len(s.sources))
+	var errs []error
+	for _, src := range s.sources {
+		res, err := src.run(ctx, projects, now)
+		results[src.name] = res
+		if err != nil {
+			errs = append(errs, err)
+		}
+		slog.InfoContext(ctx, "notes pass", slog.String("source", src.name), slog.Bool("enabled", src.on),
+			slog.Int("candidates", res.Candidates), slog.Int("written", res.Written),
+			slog.Int("extended", res.Extended), slog.Int("skipped", res.Skipped), slog.Bool("failed", err != nil))
+	}
+	return results, errors.Join(errs...)
+}
+
+// rollupBuilt reports whether a build of the 30-minute rollup has finished.
+func (s *Service) rollupBuilt(ctx context.Context) (bool, error) {
+	var n uint64
+	if err := s.ch.QueryRow(ctx, rollup30m.BuiltQuery).Scan(&n); err != nil {
+		return false, err
+	}
+	return n > 0, nil
+}
+
+// projects reads the live projects, each in its reporting zone. A zone this
+// server can't load is UTC, with a warning.
+func (s *Service) projects(ctx context.Context) ([]Project, error) {
+	rows, err := s.read.ListLiveProjectTimezones(ctx)
+	if err != nil {
+		return nil, err
+	}
+	projects := make([]Project, 0, len(rows))
+	for _, r := range rows {
+		loc, err := tzx.Load(r.ReportingTimezone)
+		if err != nil {
+			slog.WarnContext(ctx, "a project's reporting zone doesn't load here, so the notes pass judges it in UTC",
+				slog.String("project_id", r.ID), slogx.Error(err))
+			loc = time.UTC
+		}
+		projects = append(projects, Project{ID: r.ID, Loc: loc})
+	}
+	return projects, nil
+}
+
+// note writes w when on, and logs it either way by project, origin and the
+// digest of its group key, never the key: a key holds what a client sent,
+// such as a referrer domain, and a log is out of reach of any erasure. It
+// counts the write in res. extending is whether the caller found a live note
+// of w's key; on, the writer's answer counts instead, since another pass may
+// have written one since. A project deleted since the pass read it is a skip.
+func (s *Service) note(ctx context.Context, on, extending bool, w coreannotations.PugNoteWrite, res *Result) error {
+	attrs := []any{
+		slog.String("project_id", w.ProjectID),
+		slog.String("origin", w.Origin.String()),
+		slog.String("group_key_digest", keyDigest(w.GroupKey)),
+		slog.Bool("enabled", on),
+	}
+	if on {
+		id, extended, err := s.notes.WritePugNote(ctx, w)
+		if errors.Is(err, coreannotations.ErrUnknownProject) {
+			res.Skipped++
+			slog.InfoContext(ctx, "the project is gone, so pug wrote no note", attrs...)
+			return nil
+		}
+		if err != nil {
+			return failed(ctx, "write note", err, attrs...)
+		}
+		extending = extended
+		attrs = append(attrs, slog.String("annotation_id", id))
+	}
+	if extending {
+		res.Extended++
+	} else {
+		res.Written++
+	}
+	slog.InfoContext(ctx, "pug note", append(attrs, slog.Bool("extended", extending))...)
+	return nil
+}
+
+// keyDigest names a group key in logs: the first 12 hex digits of its sha256.
+func keyDigest(groupKey string) string {
+	sum := sha256.Sum256([]byte(groupKey))
+	return hex.EncodeToString(sum[:6])
+}
+
+// failed wraps a step's error, then logs and records it.
+func failed(ctx context.Context, op string, err error, attrs ...any) error {
+	err = fmt.Errorf("notes: %s: %w", op, err)
+	slog.ErrorContext(ctx, "notes pass step failed", append(attrs, slogx.Error(err))...)
+	telemetry.RecordError(ctx, err)
+	return err
+}
