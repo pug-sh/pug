@@ -141,9 +141,15 @@ func (e *Executor) windowCountsQuery(projectID string, req *insightsv1.QueryRequ
 	if err != nil {
 		return "", nil, err
 	}
+	reads := e.readWindows(req, windows, nil, false, now)
+	// A window read from events alone holds the query to maxRawRows. Its reads from events then
+	// share the chart's events, filtered once, so the filter's SQL appears once however many
+	// windows there are, and each read gets its own spans from ClickHouse, which pushes them into
+	// it. Without such a window the chart has no filter, since a rollup serves none with one, and
+	// each window's partial buckets keep their spans in their own read of events.
+	raw := slices.ContainsFunc(reads, func(r windowRead) bool { return r.table == "" })
 	var branches []*chq.Query
-	raw := false
-	for i, read := range e.readWindows(req, windows, nil, false, now) {
+	for i, read := range reads {
 		if read.table != "" {
 			branches = append(branches, chq.NewQuery().
 				Select(windowIndex(i), "sum(cnt) AS c").
@@ -157,8 +163,14 @@ func (e *Executor) windowCountsQuery(projectID string, req *insightsv1.QueryRequ
 					botExclusionCond(excludeBots(req.GetSpec()), ""),
 				))
 		}
-		raw = raw || read.table == ""
-		if len(read.spans) > 0 {
+		switch {
+		case len(read.spans) == 0:
+		case raw:
+			branches = append(branches, chq.NewQuery().
+				Select(windowIndex(i), "count() AS c").
+				From("filtered").
+				Where(edgeSpans(read.spans)))
+		default:
 			branches = append(branches, chq.NewQuery().
 				Select(windowIndex(i), "count() AS c").
 				From("events").
@@ -166,8 +178,15 @@ func (e *Executor) windowCountsQuery(projectID string, req *insightsv1.QueryRequ
 				Where(conds...))
 		}
 	}
-	q := chq.NewQuery().
-		WithUnion("src", chq.UnionAll(branches...)).
+	q := chq.NewQuery()
+	if raw {
+		q.With("filtered", chq.NewQuery().
+			Select("occur_time").
+			From("events").
+			Where(chq.Eq("project_id", projectID)).
+			Where(conds...))
+	}
+	q.WithUnion("src", chq.UnionAll(branches...)).
 		Select("w", "toInt64(sum(c)) AS n").
 		From("src").
 		GroupBy("w").
