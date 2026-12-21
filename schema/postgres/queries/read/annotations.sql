@@ -46,3 +46,24 @@ select exists (
   select 1 from annotations a, jsonb_path_query(a.chart_query, 'strict $.**') v
   where a.project_id = @project_id and a.chart_query is not null
     and jsonb_typeof(v) = 'string' and v #>> '{}' = @id::text) as named;
+
+-- name: GetLivePugAnnotation :one
+-- The latest note of an origin and key that ended at or after ended_after, dismissed or not, through
+-- annotations_group_idx. A pass extends it, instead of writing the episode again.
+select id, start_time, end_time, delete_time, details
+from annotations
+where project_id = @project_id
+  and origin = @origin
+  and group_key = @group_key::text
+  and end_time >= @ended_after
+order by end_time desc, id desc
+limit 1;
+
+-- name: ListLivePugAnnotations :many
+-- GetLivePugAnnotation's note for every project that has one, in one read.
+select distinct on (project_id) project_id, id, start_time, end_time, delete_time, details
+from annotations
+where origin = @origin
+  and group_key = @group_key::text
+  and end_time >= @ended_after
+order by project_id, end_time desc, id desc;

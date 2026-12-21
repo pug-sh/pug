@@ -1,0 +1,180 @@
+package annotations
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/jackc/pgerrcode"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/rs/xid"
+	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
+
+	"github.com/pug-sh/pug/internal/deps/postgres"
+	commonannotationsv1 "github.com/pug-sh/pug/internal/gen/proto/common/annotations/v1"
+	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
+	"github.com/pug-sh/pug/internal/gen/repo/dbread"
+	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
+)
+
+// PugNote is a note pug wrote for a source after bursts, as a pass finds it.
+type PugNote struct {
+	ID string
+	// Span is [Start, End): such a note's end is exclusive, as a person's
+	// range's is.
+	Span Span
+	// Deleted is a note someone dismissed. A pass still extends it, and it
+	// stays dismissed.
+	Deleted bool
+	// Details is *annotationsv1.TrafficSourceDetails or
+	// *annotationsv1.TrafficGapDetails, by the note's origin.
+	Details proto.Message
+}
+
+// PugNoteWrite is the note a pass would write for one episode of a source.
+type PugNoteWrite struct {
+	ProjectID string
+	// Origin is ORIGIN_TRAFFIC_SOURCE or ORIGIN_TRAFFIC_GAP.
+	Origin annotationsv1.Origin
+	// GroupKey is what the source's notes have in common, such as
+	// referrer:<domain>.
+	GroupKey string
+	// EndedAfter makes a note of the key that ended at or after it this
+	// episode's, to extend rather than write again.
+	EndedAfter time.Time
+	Span       Span
+	Text       string
+	// Details is the origin's details message.
+	Details  proto.Message
+	Emoji    string
+	Category commonannotationsv1.Category
+}
+
+// LivePugNote returns the project's note of origin and groupKey with the latest
+// end at or after endedAfter, dismissed or not, or nil when there is none.
+func (s *Service) LivePugNote(ctx context.Context, projectID string, origin annotationsv1.Origin, groupKey string, endedAfter time.Time) (*PugNote, error) {
+	return livePugNote(ctx, s.read, projectID, origin, groupKey, endedAfter)
+}
+
+func livePugNote(ctx context.Context, read *dbread.Queries, projectID string, origin annotationsv1.Origin, groupKey string, endedAfter time.Time) (*PugNote, error) {
+	row, err := read.GetLivePugAnnotation(ctx, dbread.GetLivePugAnnotationParams{
+		ProjectID:  projectID,
+		Origin:     origin.String(),
+		GroupKey:   groupKey,
+		EndedAfter: postgres.NewTimestamptz(endedAfter),
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("get live %s annotation: %w", origin, err)
+	}
+	return pugNote(origin, row.ID, row.StartTime, row.EndTime, row.DeleteTime, row.Details)
+}
+
+// LivePugNotes returns LivePugNote's note for every project that has one, by
+// project id, in one read.
+func (s *Service) LivePugNotes(ctx context.Context, origin annotationsv1.Origin, groupKey string, endedAfter time.Time) (map[string]*PugNote, error) {
+	rows, err := s.read.ListLivePugAnnotations(ctx, dbread.ListLivePugAnnotationsParams{
+		Origin:     origin.String(),
+		GroupKey:   groupKey,
+		EndedAfter: postgres.NewTimestamptz(endedAfter),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list live %s annotations: %w", origin, err)
+	}
+	notes := make(map[string]*PugNote, len(rows))
+	for _, r := range rows {
+		n, err := pugNote(origin, r.ID, r.StartTime, r.EndTime, r.DeleteTime, r.Details)
+		if err != nil {
+			return nil, err
+		}
+		notes[r.ProjectID] = n
+	}
+	return notes, nil
+}
+
+// pugNote decodes a note's row as decode does, dropping the fields of its
+// details that a newer pass wrote.
+func pugNote(origin annotationsv1.Origin, id string, start, end, deleted pgtype.Timestamptz, details []byte) (*PugNote, error) {
+	d := detailsMessage(origin)
+	if d == nil {
+		return nil, fmt.Errorf("annotation %s: origin %s keeps no details", id, origin)
+	}
+	if err := (protojson.UnmarshalOptions{DiscardUnknown: true}).Unmarshal(details, d); err != nil {
+		return nil, fmt.Errorf("annotation %s: decode %s details: %w", id, origin, err)
+	}
+	return &PugNote{ID: id, Span: Span{Start: start.Time, End: end.Time}, Deleted: deleted.Valid, Details: d}, nil
+}
+
+// WritePugNote writes the note for one episode of a source, and returns its id
+// and whether it extended a note already there. Under a lock on the project,
+// origin and key, it looks for a note live by w.EndedAfter again. When one is
+// there, as when another pass wrote it since the caller looked, it extends that
+// note: its span grows to cover w.Span as well and never shrinks, its text and
+// details are replaced, and a dismissed note stays dismissed. Otherwise it
+// writes a new note. It returns ErrUnknownProject when the project has no row,
+// as when a deleted project's events are still being read.
+func (s *Service) WritePugNote(ctx context.Context, w PugNoteWrite) (id string, extended bool, err error) {
+	want := detailsMessage(w.Origin)
+	if want == nil {
+		return "", false, fmt.Errorf("pug writes no %s note through WritePugNote", w.Origin)
+	}
+	if w.Details == nil || w.Details.ProtoReflect().Descriptor() != want.ProtoReflect().Descriptor() {
+		return "", false, fmt.Errorf("a %s note's details must be %s", w.Origin, want.ProtoReflect().Descriptor().FullName())
+	}
+	details, err := protojson.Marshal(w.Details)
+	if err != nil {
+		return "", false, fmt.Errorf("encode %s details: %w", w.Origin, err)
+	}
+	origin := w.Origin.String()
+	err = pgx.BeginFunc(ctx, s.pg, func(tx pgx.Tx) error {
+		write := s.write.WithTx(tx)
+		// Held until commit, so a pass that looks after this one wrote sees
+		// its note.
+		if err := write.LockPugNote(ctx, dbwrite.LockPugNoteParams{ProjectID: w.ProjectID, Origin: origin, GroupKey: w.GroupKey}); err != nil {
+			return err
+		}
+		live, err := livePugNote(ctx, s.read.WithTx(tx), w.ProjectID, w.Origin, w.GroupKey, w.EndedAfter)
+		if err != nil {
+			return err
+		}
+		if live != nil {
+			id, extended = live.ID, true
+			_, err := write.ExtendPugAnnotation(ctx, dbwrite.ExtendPugAnnotationParams{
+				StartTime: postgres.NewTimestamptz(w.Span.Start),
+				EndTime:   postgres.NewTimestamptz(w.Span.End),
+				Text:      w.Text,
+				Details:   details,
+				ProjectID: w.ProjectID,
+				ID:        live.ID,
+			})
+			return err
+		}
+		id, extended = xid.New().String(), false
+		return write.CreatePugAnnotation(ctx, dbwrite.CreatePugAnnotationParams{
+			ID:        id,
+			ProjectID: w.ProjectID,
+			StartTime: postgres.NewTimestamptz(w.Span.Start),
+			EndTime:   postgres.NewTimestamptz(w.Span.End),
+			Text:      w.Text,
+			Origin:    origin,
+			Details:   details,
+			GroupKey:  w.GroupKey,
+			Emoji:     w.Emoji,
+			Category:  w.Category.String(),
+		})
+	})
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == pgerrcode.ForeignKeyViolation {
+		return "", false, ErrUnknownProject
+	}
+	if err != nil {
+		return "", false, fmt.Errorf("write %s annotation: %w", origin, err)
+	}
+	return id, extended, nil
+}

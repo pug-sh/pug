@@ -317,6 +317,16 @@ the project and `setup_key`, in the two-int form, whose keys never meet the jobs
 looks for a live note again (step 4). When another pass wrote one since, the pass extends it
 instead, so two passes never write two notes for one burst.
 
+The other notes pug writes, of `ORIGIN_TRAFFIC_SOURCE` and `ORIGIN_TRAFFIC_GAP`, share one writer,
+`WritePugNote`, the same way. In one transaction it takes an advisory lock on the project, origin
+and `group_key` (`LockPugNote`, the two-int form under a class of its own, 1886742322, beside the
+burst lock's 1886742321), and looks again for the key's note that ended at or after the episode's
+`EndedAfter`, dismissed or not. When one is there it extends it: the span grows to cover the new
+one too and never shrinks, the text and details are replaced, and `delete_time` stays, so a
+dismissed note stays dismissed. A write that would change nothing writes no row, so the note's
+etag holds. Otherwise it writes a new note. `LivePugNote` and `LivePugNotes` read the same note
+without the lock, for one project or every project at once.
+
 `PUG_BURST_NOTES_ENABLED` decides whether it writes, and is off by default. Off, the pass logs
 each burst it would note, so the first deploy shows what it would flag before anyone sees a note.
 This is the pattern of `PUG_RETENTION_ENABLED`.

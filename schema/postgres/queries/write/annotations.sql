@@ -63,3 +63,25 @@ where project_id = @project_id and chart_query is not null
   and exists (
     select 1 from jsonb_path_query(chart_query, 'strict $.**') v
     where jsonb_typeof(v) = 'string' and v #>> '{}' = any(@ids::text[]));
+
+-- name: LockPugNote :exec
+-- Serializes the notes pug writes of one origin and key in one project, for the rest of the transaction. It takes
+-- the two-int form, as LockBurstSetup does, under the class 1886742322 ("pug2"), which is used for nothing else.
+select pg_advisory_xact_lock(1886742322, hashtext(@project_id::text || ':' || @origin::text || ':' || @group_key::text));
+
+-- name: CreatePugAnnotation :exec
+insert into annotations (id, project_id, start_time, end_time, text, origin, details, group_key, emoji, category)
+values (@id, @project_id, @start_time, @end_time, @text, @origin, @details, @group_key::text, @emoji, @category);
+
+-- name: ExtendPugAnnotation :execrows
+-- Grows a note pug wrote to cover a span as well, and replaces its text and details. A dismissed note stays
+-- dismissed. A write that would change nothing writes no row, so the note's etag holds. The details parameter has no
+-- cast, as CreatePugAnnotation's has none: ::jsonb would type it by the global jsonb override, as a map.
+update annotations
+set start_time = least(start_time, @start_time::timestamptz),
+    end_time = greatest(end_time, @end_time::timestamptz),
+    text = @text,
+    details = @details
+where project_id = @project_id and id = @id and group_key is not null
+  and (start_time, end_time, text, details) is distinct from
+      (least(start_time, @start_time::timestamptz), greatest(end_time, @end_time::timestamptz), @text, @details);

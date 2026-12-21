@@ -1,0 +1,328 @@
+package annotations
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/rs/xid"
+	"google.golang.org/protobuf/proto"
+
+	"github.com/pug-sh/pug/internal/deps/postgres"
+	commonannotationsv1 "github.com/pug-sh/pug/internal/gen/proto/common/annotations/v1"
+	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
+	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
+)
+
+const sourceKey = "referrer:news.example.com"
+
+// sourceWrite is a traffic source note over span, live for a day before it.
+func sourceWrite(project string, span Span, text string, visitors int64) PugNoteWrite {
+	return PugNoteWrite{
+		ProjectID:  project,
+		Origin:     annotationsv1.Origin_ORIGIN_TRAFFIC_SOURCE,
+		GroupKey:   sourceKey,
+		EndedAfter: span.Start.Add(-24 * time.Hour),
+		Span:       span,
+		Text:       text,
+		Details: annotationsv1.TrafficSourceDetails_builder{
+			ReferrerDomain: proto.String("news.example.com"),
+			VisitorCount:   proto.Int64(visitors),
+		}.Build(),
+		Emoji:    string(rune(0x1F4E3)),
+		Category: commonannotationsv1.Category_CATEGORY_TRAFFIC,
+	}
+}
+
+// stored is a pug note's row as a test reads it.
+type stored struct {
+	span     Span
+	text     string
+	visitors int64
+	deleted  bool
+	version  int64
+	updated  time.Time
+}
+
+func (f *fixture) stored(t *testing.T, id string) stored {
+	t.Helper()
+	var s stored
+	if err := f.pg.QueryRow(t.Context(), `select start_time, end_time, text, (details->>'visitorCount')::bigint,
+		delete_time is not null, version, update_time from annotations where id = $1`, id).
+		Scan(&s.span.Start, &s.span.End, &s.text, &s.visitors, &s.deleted, &s.version, &s.updated); err != nil {
+		t.Fatalf("read note %s: %v", id, err)
+	}
+	return s
+}
+
+func (f *fixture) countPugNotes(t *testing.T, project string) int {
+	t.Helper()
+	var n int
+	if err := f.pg.QueryRow(t.Context(), "select count(*) from annotations where project_id = $1 and origin <> 'ORIGIN_PERSON'",
+		project).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func TestWritePugNoteInsertsThenExtends(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	t0 := time.Date(2026, 3, 4, 9, 0, 0, 0, time.UTC)
+	id, extended, err := f.svc.WritePugNote(ctx, sourceWrite(f.project, Span{Start: t0, End: t0.Add(time.Hour)}, "first", 20))
+	if err != nil || id == "" || extended {
+		t.Fatalf("first WritePugNote = %q, %v, %v; want a new note", id, extended, err)
+	}
+	id2, extended, err := f.svc.WritePugNote(ctx, sourceWrite(f.project, Span{Start: t0.Add(30 * time.Minute), End: t0.Add(3 * time.Hour)}, "second", 64))
+	if err != nil || id2 != id || !extended {
+		t.Fatalf("second WritePugNote = %q, %v, %v; want %s extended", id2, extended, err, id)
+	}
+	got := f.stored(t, id)
+	if !sameSpan(got.span, Span{Start: t0, End: t0.Add(3 * time.Hour)}) || got.text != "second" || got.visitors != 64 {
+		t.Errorf("the note = %+v; want [t0, t0+3h), the second text and 64 visitors", got)
+	}
+	if n := f.countPugNotes(t, f.project); n != 1 {
+		t.Errorf("the project has %d pug notes, want 1", n)
+	}
+}
+
+func TestWritePugNoteSpanNeverShrinks(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	t0 := time.Date(2026, 3, 4, 9, 0, 0, 0, time.UTC)
+	id, _, err := f.svc.WritePugNote(ctx, sourceWrite(f.project, Span{Start: t0, End: t0.Add(5 * time.Hour)}, "wide", 20))
+	if err != nil {
+		t.Fatalf("WritePugNote: %v", err)
+	}
+	if _, _, err := f.svc.WritePugNote(ctx, sourceWrite(f.project, Span{Start: t0.Add(time.Hour), End: t0.Add(2 * time.Hour)}, "narrow", 20)); err != nil {
+		t.Fatalf("WritePugNote: %v", err)
+	}
+	if got := f.stored(t, id).span; !sameSpan(got, Span{Start: t0, End: t0.Add(5 * time.Hour)}) {
+		t.Errorf("the span = %v; want [t0, t0+5h) kept", got)
+	}
+}
+
+func TestWritePugNoteKeepsDismissal(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	t0 := time.Date(2026, 3, 4, 9, 0, 0, 0, time.UTC)
+	id, _, err := f.svc.WritePugNote(ctx, sourceWrite(f.project, Span{Start: t0, End: t0.Add(time.Hour)}, "first", 20))
+	if err != nil {
+		t.Fatalf("WritePugNote: %v", err)
+	}
+	if err := f.svc.Delete(ctx, f.project, id, ""); err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+	if _, _, err := f.svc.WritePugNote(ctx, sourceWrite(f.project, Span{Start: t0, End: t0.Add(4 * time.Hour)}, "later", 40)); err != nil {
+		t.Fatalf("WritePugNote after Delete: %v", err)
+	}
+	got := f.stored(t, id)
+	if !got.deleted || !got.span.End.Equal(t0.Add(4*time.Hour)) {
+		t.Errorf("the dismissed note after a later write = %+v; want it still dismissed, ending at t0+4h", got)
+	}
+	if n := f.countPugNotes(t, f.project); n != 1 {
+		t.Errorf("the project has %d pug notes, want 1", n)
+	}
+	notes, _, err := f.svc.List(ctx, f.project, t0, t0.Add(5*time.Hour), 0, "")
+	if err != nil || slices.Contains(ids(notes), id) {
+		t.Errorf("List = %v, %v; want the dismissed note left out", ids(notes), err)
+	}
+}
+
+// A pass that waits for another's lock finds the note the other wrote, and extends it.
+func TestWritePugNoteWaitsForTheLockAndExtends(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	t0 := time.Date(2026, 3, 4, 9, 0, 0, 0, time.UTC)
+	w := sourceWrite(f.project, Span{Start: t0, End: t0.Add(2 * time.Hour)}, "second", 64)
+
+	tx, err := f.pg.Begin(ctx)
+	if err != nil {
+		t.Fatalf("begin: %v", err)
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	if err := dbwrite.New(tx).LockPugNote(ctx, dbwrite.LockPugNoteParams{
+		ProjectID: f.project, Origin: w.Origin.String(), GroupKey: w.GroupKey,
+	}); err != nil {
+		t.Fatalf("lock: %v", err)
+	}
+	type result struct {
+		id       string
+		extended bool
+		err      error
+	}
+	done := make(chan result, 1)
+	go func() {
+		id, extended, err := f.svc.WritePugNote(ctx, w)
+		done <- result{id, extended, err}
+	}()
+	// Releases the lock if the test stops early, so the write ends before the test does.
+	waited := false
+	defer func() {
+		if !waited {
+			_ = tx.Rollback(context.WithoutCancel(ctx))
+			<-done
+		}
+	}()
+
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		var waiting int
+		if err := f.pg.QueryRow(ctx, `select count(*) from pg_locks l join pg_database d on d.oid = l.database
+			where l.locktype = 'advisory' and not l.granted and d.datname = current_database()`).Scan(&waiting); err != nil {
+			t.Fatalf("read pg_locks: %v", err)
+		}
+		if waiting > 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("WritePugNote never waited for the lock")
+		}
+	}
+	first := xid.New().String()
+	if err := dbwrite.New(tx).CreatePugAnnotation(ctx, dbwrite.CreatePugAnnotationParams{
+		ID: first, ProjectID: f.project, StartTime: postgres.NewTimestamptz(t0), EndTime: postgres.NewTimestamptz(t0.Add(time.Hour)),
+		Text: "first", Origin: w.Origin.String(), Details: []byte(`{"visitorCount":"20"}`), GroupKey: w.GroupKey,
+		Emoji: w.Emoji, Category: w.Category.String(),
+	}); err != nil {
+		t.Fatalf("write the first note: %v", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatalf("commit: %v", err)
+	}
+	r := <-done
+	waited = true
+	if r.err != nil || r.id != first || !r.extended {
+		t.Errorf("the waiting WritePugNote = %q, %v, %v; want %s extended", r.id, r.extended, r.err, first)
+	}
+	if n := f.countPugNotes(t, f.project); n != 1 {
+		t.Errorf("the project has %d pug notes, want 1", n)
+	}
+}
+
+func TestWritePugNoteUnchangedKeepsEtag(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	t0 := time.Date(2026, 3, 4, 9, 0, 0, 0, time.UTC)
+	w := sourceWrite(f.project, Span{Start: t0, End: t0.Add(time.Hour)}, "same", 20)
+	id, _, err := f.svc.WritePugNote(ctx, w)
+	if err != nil {
+		t.Fatalf("WritePugNote: %v", err)
+	}
+	before := f.stored(t, id)
+	if _, _, err := f.svc.WritePugNote(ctx, w); err != nil {
+		t.Fatalf("WritePugNote again: %v", err)
+	}
+	if after := f.stored(t, id); after.version != before.version || !after.updated.Equal(before.updated) {
+		t.Errorf("an unchanged write moved the note from version %d at %s to %d at %s",
+			before.version, before.updated, after.version, after.updated)
+	}
+}
+
+func TestWritePugNoteRefusesOtherOrigins(t *testing.T) {
+	f := newFixture(t)
+	t0 := time.Date(2026, 3, 4, 9, 0, 0, 0, time.UTC)
+	for _, origin := range []annotationsv1.Origin{
+		annotationsv1.Origin_ORIGIN_UNSPECIFIED, annotationsv1.Origin_ORIGIN_PERSON, annotationsv1.Origin_ORIGIN_BURST,
+	} {
+		w := sourceWrite(f.project, Span{Start: t0, End: t0.Add(time.Hour)}, "note", 20)
+		w.Origin = origin
+		if _, _, err := f.svc.WritePugNote(t.Context(), w); err == nil {
+			t.Errorf("WritePugNote of origin %s succeeded, want an error", origin)
+		}
+	}
+	// A gap's details on a traffic source note would be dropped on every read.
+	w := sourceWrite(f.project, Span{Start: t0, End: t0.Add(time.Hour)}, "note", 20)
+	w.Details = annotationsv1.TrafficGapDetails_builder{UsualDailyVisitorCount: proto.Int64(170)}.Build()
+	if _, _, err := f.svc.WritePugNote(t.Context(), w); err == nil {
+		t.Error("WritePugNote of a traffic source note with a gap's details succeeded, want an error")
+	}
+	if n := f.countPugNotes(t, f.project); n != 0 {
+		t.Errorf("the project has %d pug notes, want none", n)
+	}
+}
+
+func TestWritePugNoteUnknownProject(t *testing.T) {
+	f := newFixture(t)
+	t0 := time.Date(2026, 3, 4, 9, 0, 0, 0, time.UTC)
+	w := sourceWrite(xid.New().String(), Span{Start: t0, End: t0.Add(time.Hour)}, "note", 20)
+	if _, _, err := f.svc.WritePugNote(t.Context(), w); !errors.Is(err, ErrUnknownProject) {
+		t.Errorf("WritePugNote for a project with no row = %v, want ErrUnknownProject", err)
+	}
+}
+
+func TestLivePugNote(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	t0 := time.Date(2026, 3, 4, 9, 0, 0, 0, time.UTC)
+	source := annotationsv1.Origin_ORIGIN_TRAFFIC_SOURCE
+	earlier := insertPugNote(t, f.pg, f.project, source.String(), sourceKey, Span{Start: t0, End: t0.Add(time.Hour)},
+		`{"referrerDomain":"news.example.com","visitorCount":"20"}`)
+	later := insertPugNote(t, f.pg, f.project, source.String(), sourceKey, Span{Start: t0, End: t0.Add(2 * time.Hour)},
+		`{"referrerDomain":"news.example.com","visitorCount":"64"}`)
+	insertPugNote(t, f.pg, f.project, source.String(), "referrer:other.example.com", Span{Start: t0, End: t0.Add(3 * time.Hour)}, "{}")
+	insertPugNote(t, f.pg, f.project, "ORIGIN_TRAFFIC_GAP", sourceKey, Span{Start: t0, End: t0.Add(3 * time.Hour)}, "{}")
+
+	for _, c := range []struct {
+		name       string
+		origin     annotationsv1.Origin
+		key        string
+		endedAfter time.Time
+	}{
+		{"another key", source, "referrer:third.example.com", t0},
+		{"another origin's", annotationsv1.Origin_ORIGIN_TRAFFIC_GAP, "referrer:third.example.com", t0},
+		{"an end before endedAfter", source, sourceKey, t0.Add(3 * time.Hour)},
+	} {
+		if n, err := f.svc.LivePugNote(ctx, f.project, c.origin, c.key, c.endedAfter); err != nil || n != nil {
+			t.Errorf("LivePugNote for %s = %+v, %v; want none", c.name, n, err)
+		}
+	}
+	n, err := f.svc.LivePugNote(ctx, f.project, source, sourceKey, t0)
+	if err != nil || n == nil || n.ID != later {
+		t.Fatalf("LivePugNote = %+v, %v; want the later note %s, not %s", n, err, later, earlier)
+	}
+	if err := f.svc.Delete(ctx, f.project, later, ""); err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+	n, err = f.svc.LivePugNote(ctx, f.project, source, sourceKey, t0)
+	if err != nil || n == nil || n.ID != later || !n.Deleted || !sameSpan(n.Span, Span{Start: t0, End: t0.Add(2 * time.Hour)}) {
+		t.Fatalf("LivePugNote after Delete = %+v, %v; want the later note, dismissed", n, err)
+	}
+	if d, ok := n.Details.(*annotationsv1.TrafficSourceDetails); !ok || d.GetVisitorCount() != 64 || d.GetReferrerDomain() != "news.example.com" {
+		t.Errorf("the dismissed note's details = %v; want 64 visitors from news.example.com", n.Details)
+	}
+}
+
+func TestLivePugNotesByProject(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	third := xid.New().String()
+	if _, err := f.pg.Exec(ctx, "insert into projects (id, org_id, display_name) select $1, org_id, 'third' from projects where id = $2",
+		third, f.project); err != nil {
+		t.Fatalf("seed a third project: %v", err)
+	}
+	t0 := time.Date(2026, 3, 4, 9, 0, 0, 0, time.UTC)
+	gap := annotationsv1.Origin_ORIGIN_TRAFFIC_GAP
+	insertPugNote(t, f.pg, f.project, gap.String(), "project", Span{Start: t0, End: t0.Add(time.Hour)}, `{"usualDailyVisitorCount":"100"}`)
+	latest := insertPugNote(t, f.pg, f.project, gap.String(), "project", Span{Start: t0, End: t0.Add(2 * time.Hour)},
+		`{"usualDailyVisitorCount":"170"}`)
+	other := insertPugNote(t, f.pg, f.other, gap.String(), "project", Span{Start: t0, End: t0.Add(time.Hour)}, `{"usualDailyVisitorCount":"30"}`)
+
+	notes, err := f.svc.LivePugNotes(ctx, gap, "project", t0)
+	if err != nil {
+		t.Fatalf("LivePugNotes: %v", err)
+	}
+	idOf := func(n *PugNote) string {
+		if n == nil {
+			return ""
+		}
+		return n.ID
+	}
+	if len(notes) != 2 || idOf(notes[f.project]) != latest || idOf(notes[f.other]) != other {
+		t.Fatalf("LivePugNotes = %v; want %s for the project and %s for the other", notes, latest, other)
+	}
+	if d, ok := notes[f.project].Details.(*annotationsv1.TrafficGapDetails); !ok || d.GetUsualDailyVisitorCount() != 170 {
+		t.Errorf("the project's live gap note's details = %v; want a usual day of 170", notes[f.project].Details)
+	}
+}

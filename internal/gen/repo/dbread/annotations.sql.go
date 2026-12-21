@@ -112,6 +112,52 @@ func (q *Queries) GetLiveBurstAnnotation(ctx context.Context, arg GetLiveBurstAn
 	return i, err
 }
 
+const getLivePugAnnotation = `-- name: GetLivePugAnnotation :one
+select id, start_time, end_time, delete_time, details
+from annotations
+where project_id = $1
+  and origin = $2
+  and group_key = $3::text
+  and end_time >= $4
+order by end_time desc, id desc
+limit 1
+`
+
+type GetLivePugAnnotationParams struct {
+	ProjectID  string
+	Origin     string
+	GroupKey   string
+	EndedAfter pgtype.Timestamptz
+}
+
+type GetLivePugAnnotationRow struct {
+	ID         string
+	StartTime  pgtype.Timestamptz
+	EndTime    pgtype.Timestamptz
+	DeleteTime pgtype.Timestamptz
+	Details    []byte
+}
+
+// The latest note of an origin and key that ended at or after ended_after, dismissed or not, through
+// annotations_group_idx. A pass extends it, instead of writing the episode again.
+func (q *Queries) GetLivePugAnnotation(ctx context.Context, arg GetLivePugAnnotationParams) (GetLivePugAnnotationRow, error) {
+	row := q.db.QueryRow(ctx, getLivePugAnnotation,
+		arg.ProjectID,
+		arg.Origin,
+		arg.GroupKey,
+		arg.EndedAfter,
+	)
+	var i GetLivePugAnnotationRow
+	err := row.Scan(
+		&i.ID,
+		&i.StartTime,
+		&i.EndTime,
+		&i.DeleteTime,
+		&i.Details,
+	)
+	return i, err
+}
+
 const hasAnnotationChartQueryNaming = `-- name: HasAnnotationChartQueryNaming :one
 select exists (
   select 1 from annotations a, jsonb_path_query(a.chart_query, 'strict $.**') v
@@ -258,6 +304,58 @@ func (q *Queries) ListBurstAnnotationSpans(ctx context.Context, arg ListBurstAnn
 	for rows.Next() {
 		var i ListBurstAnnotationSpansRow
 		if err := rows.Scan(&i.SetupKey, &i.StartTime, &i.EndTime); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLivePugAnnotations = `-- name: ListLivePugAnnotations :many
+select distinct on (project_id) project_id, id, start_time, end_time, delete_time, details
+from annotations
+where origin = $1
+  and group_key = $2::text
+  and end_time >= $3
+order by project_id, end_time desc, id desc
+`
+
+type ListLivePugAnnotationsParams struct {
+	Origin     string
+	GroupKey   string
+	EndedAfter pgtype.Timestamptz
+}
+
+type ListLivePugAnnotationsRow struct {
+	ProjectID  string
+	ID         string
+	StartTime  pgtype.Timestamptz
+	EndTime    pgtype.Timestamptz
+	DeleteTime pgtype.Timestamptz
+	Details    []byte
+}
+
+// GetLivePugAnnotation's note for every project that has one, in one read.
+func (q *Queries) ListLivePugAnnotations(ctx context.Context, arg ListLivePugAnnotationsParams) ([]ListLivePugAnnotationsRow, error) {
+	rows, err := q.db.Query(ctx, listLivePugAnnotations, arg.Origin, arg.GroupKey, arg.EndedAfter)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListLivePugAnnotationsRow
+	for rows.Next() {
+		var i ListLivePugAnnotationsRow
+		if err := rows.Scan(
+			&i.ProjectID,
+			&i.ID,
+			&i.StartTime,
+			&i.EndTime,
+			&i.DeleteTime,
+			&i.Details,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
