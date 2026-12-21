@@ -4,15 +4,18 @@ import (
 	"bytes"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
 
 	"github.com/pug-sh/pug/internal/attribution"
 	"github.com/pug-sh/pug/internal/autoprop"
+	coreannotations "github.com/pug-sh/pug/internal/core/annotations"
 	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
 	"github.com/pug-sh/pug/internal/testutil"
 )
@@ -72,6 +75,19 @@ func tagged(events []testutil.Event, key, value string) []testutil.Event {
 		e.Auto[key] = value
 	}
 	return events
+}
+
+// landings gives n visitors from news.example.com, prefix-0 to prefix-(n-1),
+// each landing on path over 08:00 to 20:00 UTC on March d.
+func landings(project, prefix string, n, d int, path string) []testutil.Event {
+	return tagged(visits(project, prefix, n, at(d, 8, 0), 12*time.Hour, "news.example.com"), attribution.PropPathname, path)
+}
+
+// withCampaign sets each event's campaign: its UTM campaign, source and medium.
+func withCampaign(events []testutil.Event, name, source, medium string) []testutil.Event {
+	events = tagged(events, attribution.PropUTMCampaign, name)
+	events = tagged(events, attribution.PropUTMSource, source)
+	return tagged(events, attribution.PropUTMMedium, medium)
 }
 
 // insert seeds events; the 30-minute rollup's view fills as they go in.
@@ -169,7 +185,7 @@ func TestNewDomainIsNotedFromFifteen(t *testing.T) {
 	n := got[0]
 	// One visitor every 36 minutes from 08:00, the last at 19:24.
 	checkSpan(t, n, at(4, 8, 0), at(4, 19, 30))
-	if want := "20 visitors from news.example.com on Mar 4, usually none"; n.text != want {
+	if want := "20 visitors from news.example.com on Mar 4, usually none."; n.text != want {
 		t.Errorf("text = %q, want %q", n.text, want)
 	}
 	if n.groupKey != "referrer:news.example.com" {
@@ -203,7 +219,7 @@ func TestUsualDayOfTenNeedsFifty(t *testing.T) {
 	if len(got) != 1 {
 		t.Fatalf("60 visitors made %d notes, want 1", len(got))
 	}
-	if want := "60 visitors from forum.example.com on Mar 4, usually about 10 a day"; got[0].text != want {
+	if want := "60 visitors from forum.example.com on Mar 4, usually about 10 a day."; got[0].text != want {
 		t.Errorf("text = %q, want %q", got[0].text, want)
 	}
 }
@@ -243,7 +259,7 @@ func TestSurgeOverTwoDaysIsOneNote(t *testing.T) {
 	}
 	n := got[0]
 	checkSpan(t, n, at(4, 8, 0), at(5, 19, 30))
-	if want := "40 visitors from social.example.com, Mar 4 to 5, usually none"; n.text != want {
+	if want := "40 visitors from social.example.com, Mar 4 to 5, usually none."; n.text != want {
 		t.Errorf("text = %q, want %q", n.text, want)
 	}
 	if d := n.details; d.GetDayCount() != 2 || d.GetVisitorCount() != 40 || d.GetPeakDayVisitorCount() != 20 {
@@ -407,4 +423,189 @@ func TestLogsNameTheSourceByDigest(t *testing.T) {
 	if !strings.Contains(out, keyDigest("referrer:news.example.com")) {
 		t.Errorf("the logs lack the note's key digest:\n%s", out)
 	}
+}
+
+func TestSourceNoteNamesItsLandingPageAndCampaign(t *testing.T) {
+	f := newFixture(t)
+	p := f.sourceProject(t, "")
+	f.insert(t, slices.Concat(
+		withCampaign(landings(p, "launch", 16, 4, "/blog/launch"), "spring", "newsletter", "email"),
+		landings(p, "pricing", 4, 4, "/pricing"),
+	)...)
+
+	sourcePass(t, f.on(), sourceNow)
+	got := f.sourceNotes(t, p)
+	if len(got) != 1 {
+		t.Fatalf("%d notes, want 1", len(got))
+	}
+	n := got[0]
+	want := "20 visitors from news.example.com on Mar 4, usually none. Top landing page: /blog/launch. " +
+		"Campaign: spring (newsletter, email)."
+	if n.text != want {
+		t.Errorf("text = %q, want %q", n.text, want)
+	}
+	if page := n.details.GetLandingPage(); page.GetPath() != "/blog/launch" || page.GetPeakDayVisitorCount() != 16 {
+		t.Errorf("landing page = %v, want /blog/launch with 16 visitors", page)
+	}
+	if c := n.details.GetCampaign(); c.GetUtmCampaign() != "spring" || c.GetUtmSource() != "newsletter" ||
+		c.GetUtmMedium() != "email" || c.GetPeakDayVisitorCount() != 16 {
+		t.Errorf("campaign = %v, want spring (newsletter, email) with 16 visitors", c)
+	}
+}
+
+func TestATieGoesToTheFirstValueInOrder(t *testing.T) {
+	f := newFixture(t)
+	p := f.sourceProject(t, "")
+	// The same 16 visitors land on two pages, each with its own campaign.
+	f.insert(t, slices.Concat(
+		withCampaign(landings(p, "v", 16, 4, "/pricing"), "summer", "newsletter", "email"),
+		withCampaign(landings(p, "v", 16, 4, "/blog/launch"), "spring", "newsletter", "email"),
+	)...)
+
+	sourcePass(t, f.on(), sourceNow)
+	got := f.sourceNotes(t, p)
+	if len(got) != 1 {
+		t.Fatalf("%d notes, want 1", len(got))
+	}
+	if d := got[0].details; d.GetLandingPage().GetPath() != "/blog/launch" || d.GetCampaign().GetUtmCampaign() != "spring" {
+		t.Errorf("details = %v, want /blog/launch and spring, the first of each tie", d)
+	}
+}
+
+// checkNoValues fails unless the project has one traffic source note, from
+// news.example.com's 20 visitors, that names no landing page or campaign.
+func (f *fixture) checkNoValues(t *testing.T, project string) {
+	t.Helper()
+	got := f.sourceNotes(t, project)
+	if len(got) != 1 {
+		t.Fatalf("%d notes, want 1", len(got))
+	}
+	if d := got[0].details; d.GetLandingPage() != nil || d.GetCampaign() != nil {
+		t.Errorf("details = %v, want no landing page or campaign", d)
+	}
+	if want := "20 visitors from news.example.com on Mar 4, usually none."; got[0].text != want {
+		t.Errorf("text = %q, want %q", got[0].text, want)
+	}
+}
+
+func TestValuesUnderFifteenAreLeftOut(t *testing.T) {
+	f := newFixture(t)
+	p := f.sourceProject(t, "")
+	f.insert(t, slices.Concat(
+		withCampaign(landings(p, "launch", 14, 4, "/blog/launch"), "spring", "newsletter", "email"),
+		landings(p, "pricing", 6, 4, "/pricing"),
+	)...)
+
+	sourcePass(t, f.on(), sourceNow)
+	f.checkNoValues(t, p)
+}
+
+func TestBotsDoNotLiftAValueOverTheBar(t *testing.T) {
+	f := newFixture(t)
+	p := f.sourceProject(t, "")
+	f.insert(t, slices.Concat(
+		withCampaign(landings(p, "launch", 14, 4, "/blog/launch"), "spring", "newsletter", "email"),
+		landings(p, "pricing", 6, 4, "/pricing"),
+		tagged(withCampaign(landings(p, "bot", 5, 4, "/blog/launch"), "spring", "newsletter", "email"), autoprop.PropBot, "true"),
+	)...)
+
+	sourcePass(t, f.on(), sourceNow)
+	f.checkNoValues(t, p)
+}
+
+func TestLandingPageKeepsItsBusiestDay(t *testing.T) {
+	f := newFixture(t)
+	p := f.sourceProject(t, "")
+	f.insert(t, slices.Concat(
+		withCampaign(landings(p, "d4", 30, 4, "/blog/launch"), "spring", "newsletter", "email"),
+		withCampaign(landings(p, "d5", 30, 5, "/pricing"), "summer", "social", "cpc"),
+		withCampaign(landings(p, "d6", 40, 6, "/docs"), "autumn", "partner", "referral"),
+	)...)
+
+	svc := f.on()
+	// The campaign is kept the same way.
+	check := func(day int, path, campaign string, visitors int64) {
+		t.Helper()
+		sourcePass(t, svc, at(day, 20, 5))
+		got := f.sourceNotes(t, p)
+		if len(got) != 1 {
+			t.Fatalf("after Mar %d: %d notes, want 1", day, len(got))
+		}
+		d := got[0].details
+		if d.GetLandingPage().GetPath() != path || d.GetLandingPage().GetPeakDayVisitorCount() != visitors ||
+			d.GetCampaign().GetUtmCampaign() != campaign || d.GetCampaign().GetPeakDayVisitorCount() != visitors {
+			t.Errorf("after Mar %d: details = %v, want %s and %s with %d visitors", day, d, path, campaign, visitors)
+		}
+	}
+	check(4, "/blog/launch", "spring", 30)
+	// A day as busy as the one stored keeps the stored values.
+	check(5, "/blog/launch", "spring", 30)
+	check(6, "/docs", "autumn", 40)
+}
+
+func TestCampaignStaysOneNote(t *testing.T) {
+	f := newFixture(t)
+	p := f.sourceProject(t, "")
+	var events []testutil.Event
+	for d := -24; d <= 3; d++ { // Feb 4 to Mar 3: a usual day of 1
+		events = append(events, onDay(p, 1, d, "social.example.com")...)
+	}
+	// A campaign from Mar 4, whose own days raise the later days' usual day
+	// past a fifth of its last three.
+	daily := []int{18, 26, 33, 41, 53, 29, 38, 41}
+	for i, n := range daily {
+		events = append(events, onDay(p, n, 4+i, "social.example.com")...)
+	}
+	f.insert(t, events...)
+
+	svc := f.on()
+	for i := range daily {
+		sourcePass(t, svc, at(4+i, 20, 5))
+	}
+	got := f.sourceNotes(t, p)
+	if len(got) != 1 {
+		t.Fatalf("%d notes, want 1", len(got))
+	}
+	n := got[0]
+	// The last of Mar 11's 41 visitors came at 19:42.
+	checkSpan(t, n, at(4, 8, 0), at(11, 20, 0))
+	if want := "279 visitors from social.example.com, Mar 4 to 11, usually about 1 a day."; n.text != want {
+		t.Errorf("text = %q, want %q", n.text, want)
+	}
+	if d := n.details; d.GetDayCount() != 8 || d.GetPeakDayVisitorCount() != 53 || d.GetUsualDailyVisitors() != 1 {
+		t.Errorf("details = %v, want 8 days, a peak day of 53, a usual day of 1", d)
+	}
+}
+
+func TestSourceNoteStopsGrowingAt90Days(t *testing.T) {
+	f := newFixture(t)
+	p := f.sourceProject(t, "")
+	// A live note of social.example.com that started 90 days before Mar 5
+	// 14:00.
+	start := time.Date(2025, 12, 5, 14, 0, 0, 0, time.UTC)
+	w := sourceWrite(p)
+	w.GroupKey = sourceKey("social.example.com")
+	w.EndedAfter = at(3, 0, 0)
+	w.Span = coreannotations.Span{Start: start, End: at(4, 20, 0)}
+	w.Details = annotationsv1.TrafficSourceDetails_builder{
+		ReferrerDomain:     proto.String("social.example.com"),
+		UsualDailyVisitors: proto.Float64(1),
+	}.Build()
+	if _, _, err := f.notes.WritePugNote(t.Context(), w); err != nil {
+		t.Fatal(err)
+	}
+	f.insert(t, append(onDay(p, 20, 5, "social.example.com"), onDay(p, 20, 6, "social.example.com")...)...)
+
+	svc := f.on()
+	if res := sourcePass(t, svc, at(5, 20, 5)); res.Extended != 1 {
+		t.Errorf("Mar 5's result = %+v, want the note extended", res)
+	}
+	if res := sourcePass(t, svc, at(6, 20, 5)); res.Written != 0 || res.Extended != 0 {
+		t.Errorf("Mar 6's result = %+v, want nothing written", res)
+	}
+	got := f.sourceNotes(t, p)
+	if len(got) != 1 {
+		t.Fatalf("%d notes, want 1", len(got))
+	}
+	checkSpan(t, got[0], start, start.Add(90*24*time.Hour))
 }

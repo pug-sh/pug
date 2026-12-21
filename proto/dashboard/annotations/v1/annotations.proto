@@ -147,6 +147,35 @@ export message TrafficSourceDetails {
   int32 day_count = 4;
   // Its average day over the 28 days before the first of them.
   double usual_daily_visitors = 5;
+  // The path that the most of its visitors opened on one day of the note,
+  // when 15 or more did. Unset until one did.
+  TrafficSourcePage landing_page = 6;
+  // The campaign that the most of its visitors arrived with on one day of the
+  // note, when 15 or more did. Unset until one did.
+  TrafficSourceCampaign campaign = 7;
+}
+
+// A page that a traffic source's visitors landed on.
+export message TrafficSourcePage {
+  // The path, cut to 100 characters.
+  string path = 1;
+  // Distinct visitors from the referrer that opened it on its busiest day of
+  // the note.
+  int64 peak_day_visitor_count = 2;
+}
+
+// The campaign that a traffic source's visitors arrived with: the UTM values
+// of their links, counted together.
+export message TrafficSourceCampaign {
+  // The links' utm_campaign, cut to 100 characters.
+  string utm_campaign = 1;
+  // Their utm_source, cut to 100 characters; empty when they had none.
+  string utm_source = 2;
+  // Their utm_medium, cut to 100 characters; empty when they had none.
+  string utm_medium = 3;
+  // Distinct visitors from the referrer that arrived with it on its busiest
+  // day of the note.
+  int64 peak_day_visitor_count = 4;
 }
 
 // What pug saw when the project's visitors fell far below usual.

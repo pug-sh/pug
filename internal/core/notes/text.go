@@ -3,6 +3,7 @@ package notes
 import (
 	"fmt"
 	"math"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -10,19 +11,69 @@ import (
 	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
 )
 
-// maxDomainRunes is the most of a referrer domain a note's text names: a
-// longer one is cut there, though its details keep it whole.
-const maxDomainRunes = 100
+const (
+	// maxDomainRunes is the most of a referrer domain a note's text names: a
+	// longer one is cut there, though its details keep it whole.
+	maxDomainRunes = 100
+	// maxValueRunes is the most of a path or UTM value a note keeps.
+	maxValueRunes = 100
+	// maxTextRunes is the most characters an annotation's text holds, by
+	// annotations.proto and its column's check.
+	maxTextRunes = 500
+)
 
 // sourceText words a traffic source note: how many visitors the domain brought
-// over span, on which of the project's days, and how many it usually brings.
+// over span, on which of the project's days, and how many it usually brings,
+// then its top landing page and its campaign, when it has them. A sentence
+// that would take the text past maxTextRunes is left out; the details still
+// hold its value.
 func sourceText(d *annotationsv1.TrafficSourceDetails, span coreannotations.Span, loc *time.Location) string {
 	sep := " "
 	if first, last := spanDays(span, loc); !first.Equal(last) {
 		sep = ", "
 	}
-	return fmt.Sprintf("%s from %s%s%s, %s", visitorsText(d.GetVisitorCount()), cut(d.GetReferrerDomain(), maxDomainRunes),
+	text := fmt.Sprintf("%s from %s%s%s, %s.", visitorsText(d.GetVisitorCount()), cut(d.GetReferrerDomain(), maxDomainRunes),
 		sep, dateRange(span, loc), usually(d.GetUsualDailyVisitors()))
+	for _, sentence := range []string{pageSentence(d.GetLandingPage()), campaignSentence(d.GetCampaign())} {
+		if sentence != "" && utf8.RuneCountInString(text)+1+utf8.RuneCountInString(sentence) <= maxTextRunes {
+			text += " " + sentence
+		}
+	}
+	return text
+}
+
+// pageSentence names a landing page, or is "" for none.
+func pageSentence(p *annotationsv1.TrafficSourcePage) string {
+	if p.GetPath() == "" {
+		return ""
+	}
+	return "Top landing page: " + p.GetPath() + "."
+}
+
+// campaignSentence names a campaign and, in parentheses, its source and
+// medium, leaving out either that is empty; it is "" for none.
+func campaignSentence(c *annotationsv1.TrafficSourceCampaign) string {
+	if c.GetUtmCampaign() == "" {
+		return ""
+	}
+	var from []string
+	for _, v := range []string{c.GetUtmSource(), c.GetUtmMedium()} {
+		if v != "" {
+			from = append(from, v)
+		}
+	}
+	if len(from) == 0 {
+		return "Campaign: " + c.GetUtmCampaign() + "."
+	}
+	return "Campaign: " + c.GetUtmCampaign() + " (" + strings.Join(from, ", ") + ")."
+}
+
+// cleanValue readies a path or UTM value, which a client sent, for a note: it
+// removes NUL, which Postgres refuses, replaces bytes that aren't UTF-8, which
+// the details' encoding refuses, and keeps the first maxValueRunes characters.
+func cleanValue(s string) string {
+	s = strings.ToValidUTF8(strings.ReplaceAll(s, "\x00", ""), string(utf8.RuneError))
+	return cut(s, maxValueRunes)
 }
 
 func visitorsText(n int64) string {

@@ -33,6 +33,12 @@ const (
 	// halfHoursPerDay is how many half hours a usual day has, to make a usual
 	// half hour of a usual day.
 	halfHoursPerDay = 48
+	// sourceMaxSpan is the longest a traffic source note grows.
+	sourceMaxSpan = 90 * 24 * time.Hour
+	// valueMinVisitors is the fewest visitors from a domain that must have had
+	// a path or campaign on one day for a note to name it: fewer could single
+	// a person out, and no erasure reaches a note.
+	valueMinVisitors = 15
 )
 
 // referrerDim is the rollup's dimension of referrer domains.
@@ -140,7 +146,7 @@ func (s *Service) sourcesInZone(ctx context.Context, r reader, z zoneProjects, n
 			continue
 		}
 		usual, judged := usualDay(starts[:historyDays], firstEvents, history[c.key()])
-		if !judged || !surging(c.visitors, usual) {
+		if !judged {
 			continue
 		}
 		if err := s.noteSource(ctx, r, z.loc, starts, now, c, usual, res); err != nil {
@@ -195,8 +201,12 @@ func surging(today int64, usual float64) bool {
 	return today >= sourceMinVisitors && float64(today) >= sourceFactor*usual
 }
 
-// noteSource writes the note of a domain that passed the rule today: a new
-// note, or the live one extended.
+// noteSource judges a candidate whose project has a usual day, today's, and
+// writes its note when the domain passes the rule. A live note is judged
+// against the usual day stored when it started, since a surge's own days raise
+// the later days' usual day, and is extended; otherwise a new note needs today's
+// usual day passed. A note grows to sourceMaxSpan at most, and is written only
+// when its end moves.
 func (s *Service) noteSource(ctx context.Context, r reader, loc *time.Location, starts []time.Time, now time.Time,
 	c sourceCandidate, usual float64, res *Result,
 ) error {
@@ -206,6 +216,14 @@ func (s *Service) noteSource(ctx context.Context, r reader, loc *time.Location, 
 	live, err := s.notes.LivePugNote(ctx, c.projectID, annotationsv1.Origin_ORIGIN_TRAFFIC_SOURCE, key, yesterday)
 	if err != nil {
 		return failed(ctx, "look up a live traffic source note", err, attrs...)
+	}
+	var stored *annotationsv1.TrafficSourceDetails
+	if live != nil {
+		stored, _ = live.Details.(*annotationsv1.TrafficSourceDetails)
+		usual = stored.GetUsualDailyVisitors()
+	}
+	if !surging(c.visitors, usual) {
+		return nil
 	}
 	buckets, err := r.domainBuckets(ctx, c.projectID, c.domain, today, now)
 	if err != nil {
@@ -223,17 +241,28 @@ func (s *Service) noteSource(ctx context.Context, r reader, loc *time.Location, 
 	span := coreannotations.Span{Start: surgeStart(buckets, usual), End: end}
 	peak := c.visitors
 	if live != nil {
-		stored, _ := live.Details.(*annotationsv1.TrafficSourceDetails)
 		span.Start = live.Span.Start
 		if live.Span.End.After(span.End) {
 			span.End = live.Span.End
 		}
+		if limit := span.Start.Add(sourceMaxSpan); limit.Before(span.End) {
+			span.End = limit
+		}
+		if !span.End.After(live.Span.End) {
+			return nil
+		}
 		peak = max(peak, stored.GetPeakDayVisitorCount())
-		usual = stored.GetUsualDailyVisitors()
 	}
 	visitors, err := r.domainVisitors(ctx, c.projectID, c.domain, span.Start, span.End)
 	if err != nil {
 		return failed(ctx, "read a traffic source's visitors", err, attrs...)
+	}
+	page, campaign, err := r.domainTops(ctx, c.projectID, c.domain, today, now)
+	if err != nil {
+		return failed(ctx, "read a traffic source's landing page and campaign", err, attrs...)
+	}
+	if live != nil {
+		page, campaign = busier(stored.GetLandingPage(), page), busier(stored.GetCampaign(), campaign)
 	}
 	days := localDate(loc, today).Sub(localDate(loc, span.Start)) / (24 * time.Hour)
 	details := annotationsv1.TrafficSourceDetails_builder{
@@ -242,6 +271,8 @@ func (s *Service) noteSource(ctx context.Context, r reader, loc *time.Location, 
 		PeakDayVisitorCount: proto.Int64(peak),
 		DayCount:            proto.Int32(int32(days) + 1),
 		UsualDailyVisitors:  proto.Float64(usual),
+		LandingPage:         page,
+		Campaign:            campaign,
 	}.Build()
 	return s.note(ctx, s.cfg.TrafficSources, live != nil, coreannotations.PugNoteWrite{
 		ProjectID:  c.projectID,
@@ -254,6 +285,16 @@ func (s *Service) noteSource(ctx context.Context, r reader, loc *time.Location, 
 		Emoji:      sourceEmoji,
 		Category:   commonannotationsv1.Category_CATEGORY_TRAFFIC,
 	}, res)
+}
+
+// busier returns whichever of stored and today's had more visitors on its
+// busiest day, stored on a tie, so a value a note names cleared the bar on a
+// day of its own.
+func busier[T interface{ GetPeakDayVisitorCount() int64 }](stored, today T) T {
+	if today.GetPeakDayVisitorCount() > stored.GetPeakDayVisitorCount() {
+		return today
+	}
+	return stored
 }
 
 // bucketVisitors are a domain's visitors in one half hour.
@@ -490,4 +531,103 @@ func (r reader) domainVisitors(ctx context.Context, projectID, domain string, fr
 		return 0, fmt.Errorf("read a traffic source's visitors: %w", err)
 	}
 	return int64(visitors), nil
+}
+
+// landed holds every read of page views from domain that ingest didn't tag as
+// a bot's, over [from, to), from events.
+func landed(domain string, from, to time.Time, more ...chq.Condition) []chq.Condition {
+	return append([]chq.Condition{
+		chq.Eq("kind", "page_view"),
+		chq.BotFilter(false, ""),
+		chq.Eq("referrer_domain", domain),
+		chq.Gte("occur_time", from.UTC()),
+		chq.Lt("occur_time", to.UTC()),
+	}, more...)
+}
+
+// domainTops returns the path that the most visitors from domain to the
+// project landed on over [from, to), and the campaign (its UTM campaign,
+// source and medium) that the most arrived with, each nil when fewer than
+// valueMinVisitors had it. A tie goes to the first value in order. It reads
+// events, since the rollup holds one dimension a row, and its values are
+// cleanValue's.
+func (r reader) domainTops(ctx context.Context, projectID, domain string, from, to time.Time) (
+	*annotationsv1.TrafficSourcePage, *annotationsv1.TrafficSourceCampaign, error,
+) {
+	query, args, err := chq.NewQuery().
+		Select("pathname", "uniqExact(distinct_id) AS visitors").
+		From("events").
+		Where(landed(domain, from, to, chq.Eq("project_id", projectID), chq.Neq("pathname", ""))...).
+		GroupBy("pathname").
+		HavingExpr("visitors >= ?", valueMinVisitors).
+		OrderBy("visitors DESC", "pathname").
+		Limit(1).
+		WithMaxMemoryUsage(readMaxMemory).
+		Build()
+	if err != nil {
+		return nil, nil, fmt.Errorf("build the landing page query: %w", err)
+	}
+	var (
+		path     string
+		visitors uint64
+		page     *annotationsv1.TrafficSourcePage
+	)
+	found, err := r.top(ctx, query, args, &path, &visitors)
+	if err != nil {
+		return nil, nil, fmt.Errorf("read a traffic source's landing page: %w", err)
+	}
+	if path = cleanValue(path); found && path != "" {
+		page = annotationsv1.TrafficSourcePage_builder{
+			Path:                proto.String(path),
+			PeakDayVisitorCount: proto.Int64(int64(visitors)),
+		}.Build()
+	}
+
+	query, args, err = chq.NewQuery().
+		Select("utm_campaign", "utm_source", "utm_medium", "uniqExact(distinct_id) AS visitors").
+		From("events").
+		Where(landed(domain, from, to, chq.Eq("project_id", projectID), chq.Neq("utm_campaign", ""))...).
+		GroupBy("utm_campaign", "utm_source", "utm_medium").
+		HavingExpr("visitors >= ?", valueMinVisitors).
+		OrderBy("visitors DESC", "utm_campaign", "utm_source", "utm_medium").
+		Limit(1).
+		WithMaxMemoryUsage(readMaxMemory).
+		Build()
+	if err != nil {
+		return nil, nil, fmt.Errorf("build the campaign query: %w", err)
+	}
+	var (
+		name, source, medium string
+		campaign             *annotationsv1.TrafficSourceCampaign
+	)
+	found, err = r.top(ctx, query, args, &name, &source, &medium, &visitors)
+	if err != nil {
+		return nil, nil, fmt.Errorf("read a traffic source's campaign: %w", err)
+	}
+	if name = cleanValue(name); found && name != "" {
+		campaign = annotationsv1.TrafficSourceCampaign_builder{
+			UtmCampaign:         proto.String(name),
+			UtmSource:           proto.String(cleanValue(source)),
+			UtmMedium:           proto.String(cleanValue(medium)),
+			PeakDayVisitorCount: proto.Int64(int64(visitors)),
+		}.Build()
+	}
+	return page, campaign, nil
+}
+
+// top runs a query of at most one row and scans it into dest. found is false
+// when the query has no row.
+func (r reader) top(ctx context.Context, query string, args []any, dest ...any) (found bool, err error) {
+	rows, err := r.ch.Query(ctx, query, args...)
+	if err != nil {
+		return false, err
+	}
+	defer rows.Close()
+	if !rows.Next() {
+		return false, rows.Err()
+	}
+	if err := rows.Scan(dest...); err != nil {
+		return false, err
+	}
+	return true, rows.Err()
 }
