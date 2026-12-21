@@ -15,7 +15,8 @@ import (
 const readMaxMemory = 2 << 30
 
 // reader runs the pass's ClickHouse reads, all of them over the 30-minute
-// rollup. It returns errors without logging them; the pass logs each one once.
+// rollup but domainTops's, which read events. It returns errors without
+// logging them; the pass logs each one once.
 type reader struct{ ch *chdb.Conn }
 
 // firstEvents returns, for each of projectIDs with any, the start of its first

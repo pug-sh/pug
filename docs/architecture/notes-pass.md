@@ -45,8 +45,8 @@ leaves cookieless ids out.
 
 A traffic source note (`ORIGIN_TRAFFIC_SOURCE`, group key `referrer:<domain>`) says that a referrer
 domain brought a project far more visitors today than on its usual day: "64 visitors from
-news.example.com on Mar 4, usually about 1 a day". Its emoji is a megaphone (U+1F4E3), in the
-Traffic category.
+news.example.com on Mar 4, usually about 1 a day. Top landing page: /blog/launch. Campaign: spring
+(newsletter, email)." Its emoji is a megaphone (U+1F4E3), in the Traffic category.
 
 **Days.** A project's days are its reporting zone's (`""` is UTC). A day starts at local midnight,
 or at the start of the UTC half hour holding it when the zone's offset isn't a whole number of half
@@ -84,15 +84,37 @@ dismissed or not.
 Its details (`TrafficSourceDetails`) hold the whole domain, the visitors over the note's span with
 each counted once, the busiest day's visitors, the days from the one it started on to today, and
 the usual day as it was when it started. The text keeps saying that usual day while the surge
-raises later days' averages. It names the domain, never a URL or path, cut to 100 characters, and a
-domain with a DNS name's shape holds no NUL.
+raises later days' averages. It names the domain cut to 100 characters, and a domain with a DNS
+name's shape holds no NUL.
 
-**Cost.** Every read is of the 30-minute rollup, under a 2 GiB `max_memory_usage`:
+**Landing page and campaign.** Each pass also reads today's page views from the domain that
+ingest didn't tag as a bot's, from events, since the rollup holds one dimension a row:
+
+- the path (`pathname`, not empty) that the most distinct visitors landed on;
+- the campaign that the most arrived with: `utm_campaign`, not empty, with its `utm_source` and
+  `utm_medium`, the three counted as one value.
+
+A tie goes to the first value in order. A value counts only when 15 or more of the domain's
+visitors had it that day: fewer could single a person out, and no erasure reaches a note. A live
+note keeps, for each, whichever day's value had the most visitors, the stored one on a tie, so a
+value it names cleared the bar on a day of its own. The details hold each value with its busiest
+day's visitors, and the text adds "Top landing page: /blog/launch." and "Campaign: spring
+(newsletter, email).", leaving out a source or medium that is empty.
+
+The values are a client's. Before they are stored, NUL is removed (Postgres refuses it), bytes that
+aren't UTF-8 are replaced (the details' encoding refuses them), and each is cut to 100 characters.
+Logs never print them. A sentence that would take the text past an annotation's 500 characters is
+left out, and the details still hold its value.
+
+**Cost.** Every read is under a 2 GiB `max_memory_usage`, and all but two are of the 30-minute
+rollup:
 
 - for each zone, one read of today's referrer rows of its projects;
 - for the projects with a candidate left, their hostnames and their first events, and the
   candidates' history in one read;
-- for each note, two reads of the one domain's rows: today's half hours and the span's visitors.
+- for each note, two reads of the one domain's rows: today's half hours and the span's visitors;
+- and two reads of events, one for the landing page and one for the campaign, over the one
+  project's page views today.
 
 ## Switches
 
