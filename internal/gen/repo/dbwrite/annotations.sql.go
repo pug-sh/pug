@@ -168,22 +168,25 @@ func (q *Queries) DeletePersonAnnotation(ctx context.Context, arg DeletePersonAn
 const dismissPugAnnotation = `-- name: DismissPugAnnotation :execrows
 update annotations
 set delete_time = now()
-where project_id = $1 and id = $2 and origin <> 'ORIGIN_PERSON' and delete_time is null
-  and (not $3::boolean or version = $4)
+where project_id = $1 and id = $2 and origin = any($3::text[]) and delete_time is null
+  and (not $4::boolean or version = $5)
 `
 
 type DismissPugAnnotationParams struct {
 	ProjectID string
 	ID        string
+	Origins   []string
 	CheckEtag bool
 	Version   int64
 }
 
-// Soft-deletes a note pug wrote, of any origin but a person's, so that later passes find it and don't write it again.
+// Soft-deletes a note pug wrote, of one of origins, so that later passes find it and don't write it again. A note of
+// an origin the server doesn't know stays as it is, as List and Get leave it out.
 func (q *Queries) DismissPugAnnotation(ctx context.Context, arg DismissPugAnnotationParams) (int64, error) {
 	result, err := q.db.Exec(ctx, dismissPugAnnotation,
 		arg.ProjectID,
 		arg.ID,
+		arg.Origins,
 		arg.CheckEtag,
 		arg.Version,
 	)

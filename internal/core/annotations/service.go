@@ -328,8 +328,9 @@ func (s *Service) Update(ctx context.Context, projectID, id, etag string, n Pers
 // Delete deletes a person's note, and soft-deletes a note pug wrote, so that
 // later passes extend it instead of writing it again. With an etag it does so
 // only if the note is still at that etag, and returns ErrChanged otherwise. It
-// returns ErrNotFound when the project has no such note, or pug's note is
-// already deleted.
+// returns ErrNotFound when the project has no such note, pug's note is already
+// deleted, or the note's origin is one this server doesn't know, as List and
+// Get leave such a note out.
 func (s *Service) Delete(ctx context.Context, projectID, id, etag string) (err error) {
 	defer func() { recordFailure(ctx, "delete", err) }()
 	check, version := etag != "", etagVersion(etag)
@@ -343,7 +344,7 @@ func (s *Service) Delete(ctx context.Context, projectID, id, etag string) (err e
 		return nil
 	}
 	dismissed, err := s.write.DismissPugAnnotation(ctx, dbwrite.DismissPugAnnotationParams{
-		ProjectID: projectID, ID: id, CheckEtag: check, Version: version,
+		ProjectID: projectID, ID: id, Origins: knownPugOrigins(), CheckEtag: check, Version: version,
 	})
 	if err != nil {
 		return fmt.Errorf("dismiss annotation: %w", err)
@@ -468,6 +469,19 @@ func detailsMessage(origin annotationsv1.Origin) proto.Message {
 		// A person's note has no details, and a burst's are in the burst column.
 	}
 	return nil
+}
+
+// knownPugOrigins names every origin of the notes pug writes that this server
+// knows: every origin but a person's. A dismissal leaves out a note of an
+// origin it doesn't know, as decode leaves one out of a read.
+func knownPugOrigins() []string {
+	names := make([]string, 0, len(annotationsv1.Origin_name))
+	for v, name := range annotationsv1.Origin_name {
+		if o := annotationsv1.Origin(v); o != annotationsv1.Origin_ORIGIN_UNSPECIFIED && o != annotationsv1.Origin_ORIGIN_PERSON {
+			names = append(names, name)
+		}
+	}
+	return names
 }
 
 // decodeBurst drops fields it doesn't know, so a server rolled back past a
