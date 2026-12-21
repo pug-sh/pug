@@ -20,10 +20,10 @@ import (
 // tile specs: it mirrors the dashboard render path (coredashboards.RenderDashboard,
 // then renderInsightTile), assembling each insight tile's QueryRequest from the
 // stored spec plus the dashboard's resolved window + granularity and running the
-// size check and the protovalidate.Validate the server runs per tile. A bad operator/value
-// pairing, a missing aggregation_property, a breakdown on segmentation, or an
-// over-cap window would fail here instead of silently rendering as a per-tile
-// error_message in the live demo.
+// size check and the protovalidate.Validate the server runs per tile. A bad
+// operator/value pairing, a missing aggregation_property, a breakdown on
+// segmentation, or an over-cap window would fail here instead of silently
+// rendering as a per-tile error_message in the live demo.
 func TestDemoDashboardTilesValidate(t *testing.T) {
 	// A fixed instant keeps the resolved windows deterministic; only the window
 	// span matters to the granularity caps, not the absolute time.

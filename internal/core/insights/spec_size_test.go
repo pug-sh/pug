@@ -28,7 +28,8 @@ func specOfSize(t *testing.T, n int) *insightsv1.InsightQuerySpec {
 			Event: commonv1.EventFilter_builder{Kind: proto.String("view"), Filters: []*commonv1.PropertyFilter{filter}}.Build(),
 		}.Build()},
 	}.Build()
-	// A step can grow the length prefixes around the value; the next one settles them.
+	// A step can grow the length prefixes around the value; the next one
+	// settles them.
 	for range 5 {
 		size := proto.Size(spec)
 		if size == n {
