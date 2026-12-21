@@ -115,14 +115,15 @@ func pugNote(origin annotationsv1.Origin, id string, start, end, deleted pgtype.
 
 // WritePugNote writes the note for one episode of a source, and returns its id
 // and whether it extended a note already there. Under a lock on the project,
-// origin and key, it looks for a note live by w.EndedAfter again. When one is
-// there, as when another pass wrote it since the caller looked, it extends that
-// note: its span grows to cover w.Span as well and never shrinks, its text and
-// details are replaced, and a dismissed note stays dismissed. Otherwise, or
-// when that note is gone by the time it writes, it writes a new note. It
-// returns ErrUnknownProject when the project has no row, as when a deleted
-// project's events are still being read, or the purge job deleted the project
-// while the note was being extended.
+// origin and key, it looks for a note live by w.EndedAfter again. When none is
+// there, or that note is gone by the time it writes, it writes a new note. When
+// one is there, as when another pass wrote it since the caller looked, it
+// extends that note: its span grows to cover w.Span as well and never shrinks,
+// its text and details are replaced, and a dismissed note stays dismissed. A
+// write that ends before the note does leaves it as it is: it was computed
+// before the write that set the note's end. It returns ErrUnknownProject when
+// the project has no row, as when a deleted project's events are still being
+// read, or the purge job deleted the project while the note was being extended.
 func (s *Service) WritePugNote(ctx context.Context, w PugNoteWrite) (id string, extended bool, err error) {
 	want := detailsMessage(w.Origin)
 	if want == nil {
@@ -148,21 +149,26 @@ func (s *Service) WritePugNote(ctx context.Context, w PugNoteWrite) (id string, 
 			return err
 		}
 		if live != nil {
-			changed, err := write.ExtendPugAnnotation(ctx, dbwrite.ExtendPugAnnotationParams{
-				StartTime: postgres.NewTimestamptz(w.Span.Start),
-				EndTime:   postgres.NewTimestamptz(w.Span.End),
-				Text:      w.Text,
-				Details:   details,
-				ProjectID: w.ProjectID,
-				ID:        live.ID,
-			})
-			if err != nil {
-				return err
+			// A write that ends before the note does was computed before the
+			// one that set the note's end, so it changes nothing: its text and
+			// details would describe only part of the note's span.
+			var changed int64
+			if !w.Span.End.Before(live.Span.End) {
+				if changed, err = write.ExtendPugAnnotation(ctx, dbwrite.ExtendPugAnnotationParams{
+					StartTime: postgres.NewTimestamptz(w.Span.Start),
+					EndTime:   postgres.NewTimestamptz(w.Span.End),
+					Text:      w.Text,
+					Details:   details,
+					ProjectID: w.ProjectID,
+					ID:        live.ID,
+				}); err != nil {
+					return err
+				}
 			}
 			if changed == 0 {
-				// The write would change nothing, or the note is gone: the
-				// lock doesn't keep out the purge job, which can delete the
-				// note's project after the lookup above.
+				// The write changed nothing, or the note is gone: the lock
+				// doesn't keep out the purge job, which can delete the note's
+				// project after the lookup above.
 				if live, err = livePugNote(ctx, s.read.WithTx(tx), w.ProjectID, w.Origin, w.GroupKey, w.EndedAfter); err != nil {
 					return err
 				}
