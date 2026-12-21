@@ -464,6 +464,8 @@ func detailsMessage(origin annotationsv1.Origin) proto.Message {
 		return &annotationsv1.TrafficSourceDetails{}
 	case annotationsv1.Origin_ORIGIN_TRAFFIC_GAP:
 		return &annotationsv1.TrafficGapDetails{}
+	case annotationsv1.Origin_ORIGIN_PERSON, annotationsv1.Origin_ORIGIN_BURST:
+		// A person's note has no details, and a burst's are in the burst column.
 	}
 	return nil
 }
