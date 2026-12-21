@@ -275,6 +275,43 @@ func TestProviderSendRefusesRedirects(t *testing.T) {
 	}
 }
 
+// The email worker owns retries: NATS redelivers a job whose send failed with a
+// plain error. A Send that retried on its own could email someone up to three
+// times per delivery, with no idempotency key to dedupe them.
+func TestProviderSendMakesOneRequest(t *testing.T) {
+	cases := map[string]roundTripFunc{
+		"server error": func(*http.Request) (*http.Response, error) {
+			return jsonResponse(http.StatusServiceUnavailable, envelope(10100, "email.sending.error.authentication.upstream")), nil
+		},
+		"throttled": func(*http.Request) (*http.Response, error) {
+			resp := jsonResponse(http.StatusTooManyRequests, envelope(10004, "email.sending.error.throttled"))
+			resp.Header.Set("Retry-After", "0")
+			return resp, nil
+		},
+		"setup in progress": func(*http.Request) (*http.Response, error) {
+			return jsonResponse(http.StatusConflict, envelope(10206, "email.sending.error.email.sending_not_ready")), nil
+		},
+		"connection refused": func(*http.Request) (*http.Response, error) {
+			return nil, errors.New("dial tcp: connection refused")
+		},
+	}
+	for name, transport := range cases {
+		t.Run(name, func(t *testing.T) {
+			calls := 0
+			provider := newTestProvider(t, roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				calls++
+				return transport(req)
+			}))
+			if err := provider.Send(context.Background(), testMessage()); err == nil {
+				t.Fatal("Send succeeded, want an error")
+			}
+			if calls != 1 {
+				t.Fatalf("transport called %d times, want 1", calls)
+			}
+		})
+	}
+}
+
 func TestProviderSendTransportErrorIsRetryable(t *testing.T) {
 	provider := newTestProvider(t, roundTripFunc(func(*http.Request) (*http.Response, error) {
 		return nil, errors.New("dial tcp: connection refused")
