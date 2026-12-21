@@ -95,6 +95,55 @@ func TestEmailDevStatus(t *testing.T) {
 		}
 	})
 
+	t.Run("cloudflare requires account ID", func(t *testing.T) {
+		t.Setenv("PUG_DASHBOARD_BASE_URL", "https://dashboard.example")
+		t.Setenv("PUG_EMAIL_FROM", "noreply@example.com")
+		t.Setenv("PUG_EMAIL_PROVIDER", "cloudflare")
+		t.Setenv("PUG_CLOUDFLARE_EMAIL_ACCOUNT_ID", "")
+		t.Setenv("PUG_CLOUDFLARE_EMAIL_API_TOKEN", "test-token")
+
+		enabled, status := emailDevStatus()
+		if enabled {
+			t.Fatal("expected email worker to be disabled")
+		}
+		if want := "disabled (missing PUG_CLOUDFLARE_EMAIL_ACCOUNT_ID for cloudflare)"; status != want {
+			t.Fatalf("status = %q, want %q", status, want)
+		}
+	})
+
+	// A blank value is missing, as the provider itself reads it.
+	t.Run("cloudflare requires API token", func(t *testing.T) {
+		t.Setenv("PUG_DASHBOARD_BASE_URL", "https://dashboard.example")
+		t.Setenv("PUG_EMAIL_FROM", "noreply@example.com")
+		t.Setenv("PUG_EMAIL_PROVIDER", "cloudflare")
+		t.Setenv("PUG_CLOUDFLARE_EMAIL_ACCOUNT_ID", "test-account")
+		t.Setenv("PUG_CLOUDFLARE_EMAIL_API_TOKEN", " \n")
+
+		enabled, status := emailDevStatus()
+		if enabled {
+			t.Fatal("expected email worker to be disabled")
+		}
+		if want := "disabled (missing PUG_CLOUDFLARE_EMAIL_API_TOKEN for cloudflare)"; status != want {
+			t.Fatalf("status = %q, want %q", status, want)
+		}
+	})
+
+	t.Run("cloudflare enabled when configured", func(t *testing.T) {
+		t.Setenv("PUG_DASHBOARD_BASE_URL", "https://dashboard.example")
+		t.Setenv("PUG_EMAIL_FROM", "noreply@example.com")
+		t.Setenv("PUG_EMAIL_PROVIDER", "cloudflare")
+		t.Setenv("PUG_CLOUDFLARE_EMAIL_ACCOUNT_ID", "test-account")
+		t.Setenv("PUG_CLOUDFLARE_EMAIL_API_TOKEN", "test-token")
+
+		enabled, status := emailDevStatus()
+		if !enabled {
+			t.Fatal("expected email worker to be enabled")
+		}
+		if want := "email"; status != want {
+			t.Fatalf("status = %q, want %q", status, want)
+		}
+	})
+
 	t.Run("unsupported provider is disabled", func(t *testing.T) {
 		t.Setenv("PUG_DASHBOARD_BASE_URL", "https://dashboard.example")
 		t.Setenv("PUG_EMAIL_FROM", "noreply@example.com")

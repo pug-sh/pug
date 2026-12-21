@@ -137,6 +137,15 @@ func emailDevStatus() (bool, string) {
 		return true, "email"
 	case "ses":
 		return true, "email"
+	case "cloudflare":
+		// Blank counts as missing, as the provider reads it.
+		if strings.TrimSpace(os.Getenv("PUG_CLOUDFLARE_EMAIL_ACCOUNT_ID")) == "" {
+			return false, "disabled (missing PUG_CLOUDFLARE_EMAIL_ACCOUNT_ID for cloudflare)"
+		}
+		if strings.TrimSpace(os.Getenv("PUG_CLOUDFLARE_EMAIL_API_TOKEN")) == "" {
+			return false, "disabled (missing PUG_CLOUDFLARE_EMAIL_API_TOKEN for cloudflare)"
+		}
+		return true, "email"
 	default:
 		return false, fmt.Sprintf("disabled (unsupported provider %q)", provider)
 	}
