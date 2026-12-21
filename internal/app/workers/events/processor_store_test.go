@@ -1,10 +1,13 @@
 package events
 
 import (
+	"errors"
 	"net/url"
+	"slices"
 	"testing"
 	"time"
 
+	clickhouse "github.com/ClickHouse/clickhouse-go/v2"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
@@ -133,5 +136,73 @@ func TestProcessBatch_InsertsSynchronously(t *testing.T) {
 	}
 	if n != 1 {
 		t.Fatalf("events holds %d rows right after the insert, want 1", n)
+	}
+}
+
+// ClickHouse refuses an INSERT whose rows span more than 100 months, its default
+// max_partitions_per_insert_block. The message holding them fails alone, retryable, and
+// the messages fetched with it are stored.
+func TestProcessBatch_StoresAroundAMessageClickHouseRefuses(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	tc := testutil.SetupClickHouse(t)
+	ctx := t.Context()
+	event := func(id string, occur time.Time) *eventsv1.Event {
+		return eventsv1.Event_builder{
+			EventId:    proto.String(id),
+			DistinctId: proto.String("user-1"),
+			Kind:       proto.String("purchase"),
+			OccurTime:  timestamppb.New(occur),
+			SessionId:  proto.String("550e8400-e29b-41d4-a716-446655440001"),
+		}.Build()
+	}
+	batch := func(projectID string, events ...*eventsv1.Event) []byte {
+		data, err := proto.Marshal(eventsv1.EventBatch_builder{ProjectId: proto.String(projectID), Events: events}.Build())
+		if err != nil {
+			t.Fatalf("proto.Marshal: %v", err)
+		}
+		return data
+	}
+	var spread []*eventsv1.Event
+	for i := range 101 {
+		spread = append(spread, event(eventID(100+i), time.Date(2017, time.Month(1+i), 1, 12, 0, 0, 0, time.UTC)))
+	}
+	now := time.Date(2026, 11, 15, 10, 0, 0, 0, time.UTC)
+
+	errs := NewProcessor(tc.Conn).ProcessBatch(ctx, [][]byte{
+		batch("proj-a", event(eventID(1), now)),
+		batch("proj-b", spread...),
+		batch("proj-c", event(eventID(2), now)),
+	})
+
+	if errs[0] != nil || errs[2] != nil {
+		t.Fatalf("errs = %v, want nil for the messages ClickHouse accepts", errs)
+	}
+	if e, ok := errors.AsType[*clickhouse.Exception](errs[1]); !ok || e.Code != 252 || natsworker.IsPermanentError(errs[1]) {
+		t.Fatalf("errs[1] = %v, want ClickHouse's retryable refusal of 101 partitions", errs[1])
+	}
+	rows, err := tc.Conn.Query(ctx, "SELECT project_id, count() FROM events GROUP BY project_id ORDER BY project_id")
+	if err != nil {
+		t.Fatalf("query: %v", err)
+	}
+	defer rows.Close()
+	type stored struct {
+		project string
+		events  uint64
+	}
+	var got []stored
+	for rows.Next() {
+		var r stored
+		if err := rows.Scan(&r.project, &r.events); err != nil {
+			t.Fatalf("scan: %v", err)
+		}
+		got = append(got, r)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("rows: %v", err)
+	}
+	if want := []stored{{"proj-a", 1}, {"proj-c", 1}}; !slices.Equal(got, want) {
+		t.Fatalf("stored %v, want %v", got, want)
 	}
 }
