@@ -326,3 +326,36 @@ func TestLivePugNotesByProject(t *testing.T) {
 		t.Errorf("the project's live gap note's details = %v; want a usual day of 170", notes[f.project].Details)
 	}
 }
+
+// A traffic source note's landing page and campaign come back as written, so
+// the notes pass can keep whichever day's had the most visitors.
+func TestLivePugNoteKeepsLandingPageAndCampaign(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	t0 := time.Date(2026, 3, 4, 9, 0, 0, 0, time.UTC)
+	w := sourceWrite(f.project, Span{Start: t0, End: t0.Add(time.Hour)}, "64 visitors", 64)
+	w.Details = annotationsv1.TrafficSourceDetails_builder{
+		ReferrerDomain: proto.String("news.example.com"),
+		VisitorCount:   proto.Int64(64),
+		LandingPage: annotationsv1.TrafficSourcePage_builder{
+			Path:                proto.String("/blog/launch"),
+			PeakDayVisitorCount: proto.Int64(40),
+		}.Build(),
+		Campaign: annotationsv1.TrafficSourceCampaign_builder{
+			UtmCampaign:         proto.String("spring"),
+			UtmSource:           proto.String("newsletter"),
+			UtmMedium:           proto.String("email"),
+			PeakDayVisitorCount: proto.Int64(22),
+		}.Build(),
+	}.Build()
+	if _, _, err := f.svc.WritePugNote(ctx, w); err != nil {
+		t.Fatalf("WritePugNote: %v", err)
+	}
+	n, err := f.svc.LivePugNote(ctx, f.project, annotationsv1.Origin_ORIGIN_TRAFFIC_SOURCE, sourceKey, t0)
+	if err != nil || n == nil {
+		t.Fatalf("LivePugNote = %+v, %v; want the note", n, err)
+	}
+	if !proto.Equal(n.Details, w.Details) {
+		t.Errorf("the note's details = %v; want %v", n.Details, w.Details)
+	}
+}
