@@ -1,8 +1,11 @@
 package dashboards
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"log/slog"
 	"reflect"
 	"slices"
 	"strings"
@@ -472,6 +475,57 @@ func TestRenderDashboard_RefusesASpecOverTheSizeLimit(t *testing.T) {
 	}
 	if len(conn.sent) != 0 {
 		t.Errorf("sent %d queries, want none", len(conn.sent))
+	}
+}
+
+// Each way a stored tile is refused logs its warning with the error under the
+// same key.
+func TestRenderDashboard_LogsATileRefusalWithItsError(t *testing.T) {
+	var logs bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelWarn})))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+
+	oversized, err := SpecMessageToMap(insightstest.OverMaxSize())
+	if err != nil {
+		t.Fatalf("SpecMessageToMap: %v", err)
+	}
+	invalid, err := SpecMessageToMap(twoBadKinds())
+	if err != nil {
+		t.Fatalf("SpecMessageToMap: %v", err)
+	}
+	dashboard := DashboardWithTiles{
+		Dashboard: dbread.Dashboard{ProjectID: "proj", DefaultTimeRange: "TIME_RANGE_PRESET_LAST_7_DAYS", DefaultGranularity: "GRANULARITY_DAY"},
+		Tiles: []dbread.DashboardTile{
+			{ID: "undecodable", Kind: int16(TileKindInsight), InsightQuery: map[string]any{"events": "not a list"}},
+			{ID: "oversized", Kind: int16(TileKindInsight), InsightQuery: oversized},
+			{ID: "invalid", Kind: int16(TileKindInsight), InsightQuery: invalid},
+		},
+	}
+	// A nil service is safe: every tile is refused before its query would run.
+	if _, err := RenderDashboard(context.Background(), nil, dashboard, DashboardQueryOverrides{}); err != nil {
+		t.Fatalf("RenderDashboard: %v", err)
+	}
+
+	logged := map[string]bool{}
+	for line := range strings.Lines(logs.String()) {
+		var record map[string]any
+		if err := json.Unmarshal([]byte(line), &record); err != nil {
+			t.Fatalf("log line %q: %v", line, err)
+		}
+		tile, _ := record["tile_id"].(string)
+		logged[tile] = true
+		if _, ok := record["error"]; !ok {
+			t.Errorf("tile %q: warning %q has no error attribute", tile, record["msg"])
+		}
+		if _, ok := record["reason"]; ok {
+			t.Errorf("tile %q: warning %q has a reason attribute", tile, record["msg"])
+		}
+	}
+	for _, tile := range []string{"undecodable", "oversized", "invalid"} {
+		if !logged[tile] {
+			t.Errorf("no warning for tile %q", tile)
+		}
 	}
 }
 

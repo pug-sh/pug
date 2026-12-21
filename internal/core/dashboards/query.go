@@ -171,12 +171,12 @@ func renderInsightTile(
 	spec, err := MapToSpecMessage(tile.InsightQuery)
 	if err != nil {
 		slog.WarnContext(ctx, "dashboard tile query decode failed",
-			slog.String("tile_id", tile.ID), slog.String("reason", err.Error()))
+			slog.String("tile_id", tile.ID), slogx.Error(err))
 		return nil, "invalid query parameters: " + err.Error(), nil
 	}
 	if err := coreinsights.CheckSpecSize(spec); err != nil {
 		slog.WarnContext(ctx, "dashboard tile query invalid",
-			slog.String("tile_id", tile.ID), slog.String("reason", err.Error()))
+			slog.String("tile_id", tile.ID), slogx.Error(err))
 		return nil, "invalid query parameters: " + err.Error(), nil
 	}
 
@@ -184,7 +184,7 @@ func renderInsightTile(
 	assembled.SetMaxAge(maxAge)
 	if err := protovalidate.Validate(assembled, protovalidate.WithFailFast()); err != nil {
 		slog.WarnContext(ctx, "dashboard tile query invalid",
-			slog.String("tile_id", tile.ID), slog.String("reason", err.Error()))
+			slog.String("tile_id", tile.ID), slogx.Error(err))
 		return nil, "invalid query parameters: " + err.Error(), nil
 	}
 
