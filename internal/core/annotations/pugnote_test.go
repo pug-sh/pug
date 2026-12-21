@@ -104,6 +104,28 @@ func TestWritePugNoteSpanNeverShrinks(t *testing.T) {
 	}
 }
 
+// A write that ends before the note does was computed before the write that set
+// the note's end, as when a pass overruns into the next: its text and details
+// would describe only part of the note's span.
+func TestWritePugNoteEarlierEndLeavesNote(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	t0 := time.Date(2026, 3, 4, 9, 0, 0, 0, time.UTC)
+	id, _, err := f.svc.WritePugNote(ctx, sourceWrite(f.project, Span{Start: t0, End: t0.Add(3 * time.Hour)}, "later", 64))
+	if err != nil {
+		t.Fatalf("WritePugNote: %v", err)
+	}
+	before := f.stored(t, id)
+	id2, extended, err := f.svc.WritePugNote(ctx, sourceWrite(f.project, Span{Start: t0, End: t0.Add(time.Hour)}, "earlier", 20))
+	if err != nil || id2 != id || !extended {
+		t.Fatalf("the earlier write = %q, %v, %v; want %s extended", id2, extended, err, id)
+	}
+	if after := f.stored(t, id); after.text != "later" || after.visitors != 64 || !sameSpan(after.span, before.span) ||
+		after.version != before.version {
+		t.Errorf("the note after the earlier write = %+v; want it left as %+v", after, before)
+	}
+}
+
 func TestWritePugNoteKeepsDismissal(t *testing.T) {
 	f := newFixture(t)
 	ctx := t.Context()
