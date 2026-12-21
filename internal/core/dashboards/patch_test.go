@@ -12,6 +12,7 @@ import (
 	"google.golang.org/protobuf/types/known/durationpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/pug-sh/pug/internal/core/insights/insightstest"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	dashboardsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/dashboards/v1"
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
@@ -356,6 +357,27 @@ func TestCheckQueriesNamesTheFirstBrokenRule(t *testing.T) {
 	const want = "tiles[0] doesn't fit the dashboard's window: validation error: spec.events[0].event.kind: "
 	if !strings.HasPrefix(tileErr.Message, want) {
 		t.Errorf("message = %q, want one violation, starting %q", tileErr.Message, want)
+	}
+}
+
+// A window change checks the size of every tile's query, the tiles the call
+// leaves out included; a call that keeps the window checks only those it sets.
+func TestCheckQueriesChecksEveryTilesSizeOnAWindowChange(t *testing.T) {
+	from := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	window := commonv1.TimeRange_builder{From: timestamppb.New(from), To: timestamppb.New(from.AddDate(0, 0, 7))}.Build()
+	tiles := []patchTile{{id: "plans", payload: TilePayload{Content: InsightTile{Spec: insightstest.OverMaxSize()}}, label: "tile plans"}}
+
+	if err := checkQueries(tiles, window, insightsv1.Granularity_GRANULARITY_DAY, "UTC", false); err != nil {
+		t.Fatalf("keeping the window: err = %v, want nil", err)
+	}
+	err := checkQueries(tiles, window, insightsv1.Granularity_GRANULARITY_DAY, "UTC", true)
+	tileErr, ok := errors.AsType[*TileQueryError](err)
+	if !ok {
+		t.Fatalf("changing the window: err = %v, want a TileQueryError", err)
+	}
+	const want = "tile plans: the query is larger than 256 KiB; use fewer events, filters or values"
+	if tileErr.Message != want {
+		t.Errorf("message = %q, want %q", tileErr.Message, want)
 	}
 }
 
