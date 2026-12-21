@@ -25,9 +25,9 @@ func TestSaltForDay_Integration(t *testing.T) {
 	ctx := context.Background()
 	now := time.Date(2026, 7, 20, 10, 0, 0, 0, time.UTC)
 
-	r1 := New(rd.Client)
+	r1 := New(rd.Client, Config{})
 	r1.now = func() time.Time { return now }
-	r2 := New(rd.Client)
+	r2 := New(rd.Client, Config{})
 	r2.now = func() time.Time { return now }
 
 	t.Run("two_resolvers_share_one_salt", func(t *testing.T) {
@@ -78,7 +78,7 @@ func TestSaltForDay_Integration(t *testing.T) {
 	})
 
 	t.Run("redis_down_cold_cache_errors", func(t *testing.T) {
-		cold := New(rd.Client)
+		cold := New(rd.Client, Config{})
 		cold.now = func() time.Time { return now }
 		cctx, cancel := context.WithCancel(ctx)
 		cancel() // force every Redis op to fail
@@ -88,7 +88,7 @@ func TestSaltForDay_Integration(t *testing.T) {
 	})
 
 	t.Run("redis_down_warm_cache_still_hashes", func(t *testing.T) {
-		warm := New(rd.Client)
+		warm := New(rd.Client, Config{})
 		warm.now = func() time.Time { return now }
 		if _, err := warm.DistinctID(ctx, "20260720", "p", "ip", "ua"); err != nil {
 			t.Fatal(err)
@@ -108,7 +108,7 @@ func TestSessionID_Integration(t *testing.T) {
 	rd := testutil.SetupRedis(t)
 	ctx := context.Background()
 	base := time.Date(2026, 7, 20, 10, 0, 0, 0, time.UTC)
-	r := New(rd.Client)
+	r := New(rd.Client, Config{})
 	r.now = func() time.Time { return base }
 	const did = IDPrefix + "abc"
 
@@ -190,7 +190,7 @@ func TestSessionID_OutOfOrderDoesNotFragment(t *testing.T) {
 	rd := testutil.SetupRedis(t)
 	ctx := context.Background()
 	base := time.Date(2026, 7, 20, 12, 0, 0, 0, time.UTC)
-	r := New(rd.Client)
+	r := New(rd.Client, Config{})
 	r.now = func() time.Time { return base }
 	const did = IDPrefix + "ooo"
 
@@ -231,7 +231,7 @@ func TestSessionID_InWindowOutOfOrderKeepsOneSession(t *testing.T) {
 	rd := testutil.SetupRedis(t)
 	ctx := context.Background()
 	base := time.Date(2026, 7, 20, 12, 0, 0, 0, time.UTC)
-	r := New(rd.Client)
+	r := New(rd.Client, Config{})
 	r.now = func() time.Time { return base }
 	const did = IDPrefix + "inwindow"
 
@@ -315,7 +315,7 @@ func TestSaltForDay_LostMintRace_AdoptsWinner(t *testing.T) {
 		winner: base64.StdEncoding.EncodeToString(winner),
 	})
 
-	r := New(rd.Client)
+	r := New(rd.Client, Config{})
 	r.now = func() time.Time { return now }
 	got, err := r.saltForDay(ctx, day)
 	if err != nil {
@@ -396,7 +396,7 @@ func TestSessionID_LostMintRaceAdoptsPriorSession(t *testing.T) {
 		winner: formatSession(winner, base.Add(-5*time.Minute)),
 	})
 
-	r := New(rd.Client)
+	r := New(rd.Client, Config{})
 	r.now = func() time.Time { return base }
 
 	got, degraded := r.SessionID(ctx, "p1", did, "20260720", base)
@@ -418,7 +418,7 @@ func TestResolver_ConcurrentUse(t *testing.T) {
 	rd := testutil.SetupRedis(t)
 	ctx := context.Background()
 	now := time.Date(2026, 7, 20, 10, 0, 0, 0, time.UTC)
-	r := New(rd.Client)
+	r := New(rd.Client, Config{})
 	r.now = func() time.Time { return now }
 
 	const goroutines = 16
@@ -497,7 +497,7 @@ func TestSessionID_RepeatedDegradeIsLoggedOnce(t *testing.T) {
 	rd := testutil.SetupRedis(t)
 	ctx := context.Background()
 	base := time.Date(2026, 7, 20, 12, 0, 0, 0, time.UTC)
-	r := New(rd.Client)
+	r := New(rd.Client, Config{})
 	r.now = func() time.Time { return base }
 	rd.Client.AddHook(&failReadsHook{err: errors.New("connection refused")})
 
@@ -574,7 +574,7 @@ func TestSessionID_CorruptStateIsReported(t *testing.T) {
 	rd := testutil.SetupRedis(t)
 	ctx := context.Background()
 	base := time.Date(2026, 7, 20, 12, 0, 0, 0, time.UTC)
-	r := New(rd.Client)
+	r := New(rd.Client, Config{})
 	r.now = func() time.Time { return base }
 	const did = IDPrefix + "corrupt"
 
@@ -612,7 +612,7 @@ func TestSessionID_SlideFailureIsReported(t *testing.T) {
 	base := time.Date(2026, 7, 20, 12, 0, 0, 0, time.UTC)
 	const did = IDPrefix + "slidefail"
 
-	r := New(rd.Client)
+	r := New(rd.Client, Config{})
 	r.now = func() time.Time { return base }
 
 	// Establish a live session while writes still work.

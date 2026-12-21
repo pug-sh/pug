@@ -10,6 +10,7 @@ import (
 
 	"connectrpc.com/otelconnect"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/pug-sh/pug/internal/cookieless"
 	"github.com/pug-sh/pug/internal/core/authz"
 	corebilling "github.com/pug-sh/pug/internal/core/billing"
 	coreinsights "github.com/pug-sh/pug/internal/core/insights"
@@ -40,6 +41,7 @@ type deps struct {
 	billing         corebilling.Config
 	dashboardURL    string
 	crawlerRanges   bool
+	cookielessCfg   cookieless.Config
 	insights        coreinsights.Config
 }
 
@@ -202,6 +204,7 @@ func newDeps(ctx context.Context) (*deps, error) {
 		billing:         billingCfg,
 		dashboardURL:    serverCfg.DashboardBaseURL,
 		crawlerRanges:   serverCfg.CrawlerRangesEnabled,
+		cookielessCfg:   serverCfg.Cookieless,
 		insights:        serverCfg.Insights,
 	}, nil
 }

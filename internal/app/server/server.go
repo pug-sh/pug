@@ -216,7 +216,7 @@ func start(ctx context.Context, d *deps) error {
 	crawlerIPs := crawlerips.New(ctx, d.crawlerRanges, crawler.RangeURLs())
 	eventsPath, eventsHandler := eventsv1connect.NewEventsServiceHandler(
 		eventsrpc.NewServer(d.nats.GetJetStream(), geoProvider, uaParser,
-			cookieless.New(d.redis.Unwrap()), crawlerIPs), handlerOpts)
+			cookieless.New(d.redis.Unwrap(), d.cookielessCfg), crawlerIPs), handlerOpts)
 
 	mux := http.NewServeMux()
 

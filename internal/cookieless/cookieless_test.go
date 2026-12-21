@@ -9,11 +9,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sethvargo/go-envconfig"
+
 	"github.com/pug-sh/pug/internal/correlation"
 )
 
 func fixedResolver(now time.Time) *Resolver {
-	r := New(nil)
+	r := New(nil, Config{})
 	r.now = func() time.Time { return now }
 	return r
 }
@@ -318,9 +320,38 @@ func TestDegrade_ThrottledLogNamesNoTenant(t *testing.T) {
 
 	ctx := correlation.WithTenant(context.Background())
 	correlation.SetTenant(ctx, correlation.Tenant{OrgID: "org-1", ProjectID: "proj-1"})
-	New(nil).degrade(ctx, DegradeGetFailed, errors.New("connection refused"), IDPrefix+"v", "20260720")
+	New(nil, Config{}).degrade(ctx, DegradeGetFailed, errors.New("connection refused"), IDPrefix+"v", "20260720")
 
 	if len(logs.tenants) != 1 || logs.tenants[0] != (correlation.Tenant{}) {
 		t.Errorf("degrade log tenants = %+v, want one naming none", logs.tenants)
+	}
+}
+
+// An unset, empty or 0 PUG_COOKIELESS_NEW_SESSIONS_PER_DAY keeps the default
+// budget, and a negative one fails to load.
+func TestNewSessionsPerDayFromTheEnvironment(t *testing.T) {
+	for _, tc := range []struct {
+		env     map[string]string
+		want    uint64
+		wantErr bool
+	}{
+		{env: map[string]string{}, want: DefaultNewSessionsPerDay},
+		{env: map[string]string{"PUG_COOKIELESS_NEW_SESSIONS_PER_DAY": ""}, want: DefaultNewSessionsPerDay},
+		{env: map[string]string{"PUG_COOKIELESS_NEW_SESSIONS_PER_DAY": "0"}, want: DefaultNewSessionsPerDay},
+		{env: map[string]string{"PUG_COOKIELESS_NEW_SESSIONS_PER_DAY": "250"}, want: 250},
+		{env: map[string]string{"PUG_COOKIELESS_NEW_SESSIONS_PER_DAY": "-1"}, wantErr: true},
+	} {
+		var cfg Config
+		err := envconfig.ProcessWith(t.Context(), &envconfig.Config{
+			Target:   &cfg,
+			Lookuper: envconfig.MapLookuper(tc.env),
+		})
+		if (err != nil) != tc.wantErr {
+			t.Errorf("%v: error %v, want an error: %v", tc.env, err, tc.wantErr)
+			continue
+		}
+		if got := New(nil, cfg).newSessionsPerDay; err == nil && got != tc.want {
+			t.Errorf("%v: budget %d, want %d", tc.env, got, tc.want)
+		}
 	}
 }

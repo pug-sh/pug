@@ -82,7 +82,7 @@ func init() {
 	)
 	cookielessSessionDegradedCounter, _ = meter.Int64Counter(
 		"events.cookieless_session_degraded_total",
-		metric.WithDescription("A cookieless event could not be stitched from Redis session state. reason=get_failed/mint_failed/write_failed fell back to the deterministic one-session-per-visitor-day id; reason=slide_failed kept the correct id but could not advance its last-activity watermark (reads working while writes fail, as with OOM or a read-only replica, which re-splits the session on later events). Data is intact either way; session metrics coarsen. A sustained mint_failed means Redis < 7.0, which rejects SET NX GET outright."),
+		metric.WithDescription("A cookieless event could not be stitched from Redis session state. reason=get_failed/mint_failed/write_failed fell back to the deterministic one-session-per-visitor-day id; reason=slide_failed kept the correct id but could not advance its last-activity watermark (reads working while writes fail, as with OOM or a read-only replica, which re-splits the session on later events). reason=over_budget: the visitor had no session and the project had started its PUG_COOKIELESS_NEW_SESSIONS_PER_DAY new sessions for the UTC day, so it got the visitor-day id and nothing was stored; a limit, not a fault. reason=budget_failed: the count of the project's new sessions could not be raised, so it got the visitor-day id. Data is intact either way; session metrics coarsen. A sustained mint_failed means Redis < 7.0, which rejects SET NX GET outright."),
 	)
 	botTaggedCounter, _ = meter.Int64Counter(
 		"events.bot_tagged_total",

@@ -58,6 +58,14 @@ const (
 	// write. The returned id is usable and the corrupt value is overwritten, so
 	// this self-heals after one event.
 	DegradeCorruptState DegradeReason = "corrupt_state"
+	// DegradeOverBudget: the visitor has no session key and the project has
+	// started its Config.NewSessionsPerDay sessions for the day, so no key is
+	// written. Not a fault: a limit on how many keys one project's traffic can
+	// store, so it is logged as a warning and never recorded as an error.
+	DegradeOverBudget DegradeReason = "over_budget"
+	// DegradeBudgetFailed: the count of the project's new sessions for the day
+	// could not be raised, so no key is written.
+	DegradeBudgetFailed DegradeReason = "budget_failed"
 )
 
 // SessionID returns the stitched session for one cookieless visitor event:
@@ -83,6 +91,17 @@ func (r *Resolver) SessionID(ctx context.Context, projectID, distinctID string, 
 
 	val, err := r.rdb.Get(ctx, key).Result()
 	switch {
+	case errors.Is(err, redis.Nil):
+		// No session key: starting a session stores one, which the project's
+		// budget for the day must allow. Every other path finds a key and
+		// stores nothing new.
+		over, err := r.spendBudget(ctx, projectID, day)
+		if err != nil {
+			return r.degrade(ctx, DegradeBudgetFailed, err, distinctID, day)
+		}
+		if over {
+			return r.overBudget(ctx, distinctID, day)
+		}
 	case err == nil:
 		sid, last, ok := parseSession(val)
 		switch {
@@ -95,7 +114,7 @@ func (r *Resolver) SessionID(ctx context.Context, projectID, distinctID string, 
 			r.reportCorruptState(ctx, key, val)
 		}
 		// Parsed cleanly but outside the window: an ordinary expiry. Mint below.
-	case !errors.Is(err, redis.Nil):
+	default:
 		return r.degrade(ctx, DegradeGetFailed, err, distinctID, day)
 	}
 
@@ -138,6 +157,41 @@ func (r *Resolver) SessionID(ctx context.Context, projectID, distinctID string, 
 		return r.degrade(ctx, DegradeWriteFailed, err, distinctID, day)
 	}
 	return fresh, corruptOrNone(corrupt)
+}
+
+// spendBudget counts one new session against the project's budget for day and
+// reports whether the project is past it.
+//
+// The count rises before the session key is written, so a mint that then adopts
+// another pod's session, or fails, has still spent one: the budget can stop a
+// project a little early, never late.
+func (r *Resolver) spendBudget(ctx context.Context, projectID string, day Day) (bool, error) {
+	key := budgetKeyPrefix + projectID + ":" + string(day)
+	var started *redis.IntCmd
+	if _, err := r.rdb.TxPipelined(ctx, func(p redis.Pipeliner) error {
+		started = p.Incr(ctx, key)
+		p.Expire(ctx, key, budgetTTL)
+		return nil
+	}); err != nil {
+		return false, fmt.Errorf("cookieless: count new session: %w", err)
+	}
+	n := started.Val()
+	return n > 0 && uint64(n) > r.newSessionsPerDay, nil
+}
+
+// overBudget returns the visitor-day fallback for a visitor with no session key
+// in a project past its budget for the day. That is a limit on what one
+// project's traffic can store, not a fault, so it is a warning, throttled like
+// the faults, and never recorded as an error. The counter the handler raises
+// carries every occurrence.
+func (r *Resolver) overBudget(ctx context.Context, distinctID string, day Day) (string, DegradeReason) {
+	if r.shouldReportDegrade(DegradeOverBudget) {
+		slog.WarnContext(ctx, "cookieless project started its budget of new sessions for the day, its new visitors get one session a day",
+			slog.String("day", string(day)),
+			slog.Uint64("new_sessions_per_day", r.newSessionsPerDay),
+			slog.String("reason", string(DegradeOverBudget)))
+	}
+	return r.fallbackSessionID(distinctID, day), DegradeOverBudget
 }
 
 func corruptOrNone(corrupt bool) DegradeReason {

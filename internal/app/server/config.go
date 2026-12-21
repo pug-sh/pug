@@ -3,6 +3,7 @@ package server
 import (
 	"time"
 
+	"github.com/pug-sh/pug/internal/cookieless"
 	coreinsights "github.com/pug-sh/pug/internal/core/insights"
 )
 
@@ -21,4 +22,5 @@ type config struct {
 	// unchecked instead of being checked against their operators' IP ranges.
 	CrawlerRangesEnabled bool `env:"PUG_CRAWLER_RANGES_ENABLED,default=true"`
 	Insights             coreinsights.Config
+	Cookieless           cookieless.Config
 }

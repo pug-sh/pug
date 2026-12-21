@@ -16,16 +16,16 @@ import (
 // Each DegradeReason drives a distinct operator response and ships to
 // events.cookieless_session_degraded_total as its `reason` label. DegradeReason
 // is a plain Go string type, not a proto enum, so there is no generated _name map
-// to range over — this test reads the constant declarations straight out of
+// to range over, so this test reads the constant declarations straight out of
 // session.go with go/ast and requires every one to carry an explicit decision in
 // the table below. A new Degrade* constant added in code but not classified here
 // fails the build, forcing the author to state the one thing the type cannot:
 // does its presence mean SessionID returned the coarse visitor-day FALLBACK, or a
 // usable/real id?
 func TestDegradeReasons_AreExhaustivelyClassified(t *testing.T) {
-	// coarseFallback[r] == true  → SessionID returned the deterministic
+	// coarseFallback[r] == true: SessionID returned the deterministic
 	//   one-session-per-visitor-day fallback (identity intact, sessions coarsen).
-	// coarseFallback[r] == false → the returned id is real: fully stitched (None),
+	// coarseFallback[r] == false: the returned id is real, fully stitched (None),
 	//   correct-but-stale-watermark (SlideFailed), or freshly minted over a
 	//   self-healing corrupt key (CorruptState).
 	// This mirrors the get/mint/write-vs-slide split the ingest metric description
@@ -37,17 +37,19 @@ func TestDegradeReasons_AreExhaustivelyClassified(t *testing.T) {
 		DegradeWriteFailed:  true,
 		DegradeSlideFailed:  false,
 		DegradeCorruptState: false,
+		DegradeOverBudget:   true,
+		DegradeBudgetFailed: true,
 	}
 
 	declared := degradeReasonConstsFromSource(t)
 	if len(declared) == 0 {
-		t.Fatal("found no Degrade* DegradeReason constants in session.go — the AST scan broke, not the code")
+		t.Fatal("found no Degrade* DegradeReason constants in session.go: the AST scan broke, not the code")
 	}
 
 	byValue := map[string]string{} // value -> const name, for duplicate detection
 	for name, value := range declared {
 		if _, ok := coarseFallback[DegradeReason(value)]; !ok {
-			t.Errorf("const %s = %q has no classification: add it to coarseFallback and decide — "+
+			t.Errorf("const %s = %q has no classification: add it to coarseFallback and decide: "+
 				"does SessionID return the coarse visitor-day fallback for it (true) or a real id (false)?",
 				name, value)
 		}
@@ -61,7 +63,7 @@ func TestDegradeReasons_AreExhaustivelyClassified(t *testing.T) {
 		byValue[value] = name
 	}
 
-	// Reverse direction: the table must not drift ahead of the code either — every
+	// Reverse direction: the table must not drift ahead of the code either: every
 	// classified reason has to be a constant that actually exists in session.go.
 	for r := range coarseFallback {
 		if _, ok := byValue[string(r)]; !ok {
@@ -70,8 +72,8 @@ func TestDegradeReasons_AreExhaustivelyClassified(t *testing.T) {
 	}
 }
 
-// TestCorruptOrNone_IsTotal pins the None/Corrupt selector — the one place the
-// classification above is computed in production — as a total function, and pins
+// TestCorruptOrNone_IsTotal pins the None/Corrupt selector (the one place the
+// classification above is computed in production) as a total function, and pins
 // DegradeNone as the empty sentinel the throttle map and the handler rely on.
 func TestCorruptOrNone_IsTotal(t *testing.T) {
 	if got := corruptOrNone(true); got != DegradeCorruptState {
