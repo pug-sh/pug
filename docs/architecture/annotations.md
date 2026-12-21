@@ -149,9 +149,13 @@ every write.
 
 Migration 041 adds two origins pug writes, `ORIGIN_TRAFFIC_SOURCE` and `ORIGIN_TRAFFIC_GAP`, with
 `details` and `group_key`. `details` is read as `burst` is, dropping the fields a newer pass
-writes. A server rolled back past one that knows more origins leaves that one's notes out of
-`List`, with a warning, and finds none of them by id, so the rest of the project's notes still
-show. 041's down deletes the new origins' notes.
+writes. From 041's release on, a server rolled back past one that knows more origins leaves that
+one's notes out of `List`, with a warning, and finds none of them by id, so the rest of the
+project's notes still show. A server from before 041 leaves nothing out: its `List` fails on a
+page that holds a note of an origin it doesn't know, and so does `Explain` when its window holds
+one. So a pass that writes the new origins is switched on only once no server will be rolled back
+past 041's release; rolling one back past it takes 041's down first, which deletes the new
+origins' notes.
 
 Check constraints:
 - `origin` is one of the four names.
@@ -222,8 +226,10 @@ A new package `dashboard.annotations.v1`: sign-in only, project from `x-project-
     answers `Aborted` with `ANNOTATION_CHANGED`, and nothing changes. An empty mask holds to
     the etag too. Without one the last write wins.
 - **`Delete`** deletes a person's note. A note pug wrote is soft-deleted, as in AIP-164:
-  `Delete` sets `delete_time` and keeps the row (`DismissPugAnnotation`, any origin but a
-  person's), so later passes extend that row instead of writing the note again. `List` leaves soft-deleted notes out, and there is no `Undelete` yet. The RPC's
+  `Delete` sets `delete_time` and keeps the row (`DismissPugAnnotation`, any origin the server
+  knows but a person's), so later passes extend that row instead of writing the note again. A
+  note of an origin the server doesn't know answers `NotFound` and stays as it is. `List` leaves
+  soft-deleted notes out, and there is no `Undelete` yet. The RPC's
   leading comment says all of this. With an `etag` it holds to it as `Update` does.
 - The etag is a condition in each write's `WHERE` clause, so the check and the write are one
   statement. When a write changes no row, the service reads the note: missing or deleted is
@@ -270,8 +276,13 @@ release updates pug's copy first, so pug never refuses an emoji the dashboard of
 and on its busiest day, how many days it brought far more visitors than usual, and its usual
 day: the average over the 28 days before the first of them. Once 15 or more of its visitors
 opened one page, or arrived with one campaign's links, on a day of the note, it also carries
-that page's path and that campaign's UTM values, each with its busiest day's visitors. A path or
-UTM value names no person at that bar, which matters because no erasure reaches a note.
+that page's path and that campaign's UTM values, each with its busiest day's visitors. The bar
+is a frequency rule, not anonymity: it keeps out a value only a few visitors share, such as a
+link sent to one person, but a page about a person can draw 15 visitors, and its path can name
+them. A note keeps these values until its project is deleted, since no erasure reaches a note
+and dismissing one keeps its row. So a pass stores only a value that the site or a campaign set
+and that many visitors share, as a path and UTM values are, never one that describes a single
+visitor, such as a trait or a distinct id.
 
 `TrafficGapDetails` carries the usual day the fall was judged against, the distinct visitors in
 each of the two quiet 24 hours, and those over the note's span.
