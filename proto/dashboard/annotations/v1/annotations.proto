@@ -18,7 +18,8 @@ option go_package = "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotati
 // Annotations are notes pinned to a time on a project's charts: notes that
 // people write, and notes that pug writes about the project's web traffic: an
 // automated burst, a traffic source that brought far more visitors than usual,
-// or visitors falling far below usual. The project comes from the x-project-id
+// visitors falling far below usual, a milestone such as a best day, or a new
+// page that drew many visitors. The project comes from the x-project-id
 // header.
 service AnnotationsService {
   // Lists the notes that overlap [start_time, end_time), by start time and then
@@ -64,6 +65,11 @@ export enum Origin {
   ORIGIN_TRAFFIC_SOURCE = 3;
   // Pug wrote it when the project's visitors fell far below usual.
   ORIGIN_TRAFFIC_GAP = 4;
+  // Pug wrote it for a milestone of the project's own: its best day yet, or
+  // its first visitors from an AI assistant.
+  ORIGIN_MILESTONE = 5;
+  // Pug wrote it for a page that was new and drew many visitors soon after.
+  ORIGIN_PAGE_LAUNCH = 6;
 }
 
 // A note pinned to a moment, or to a span, on the project's charts.
@@ -89,6 +95,10 @@ export message Annotation {
     TrafficSourceDetails traffic_source = 16;
     // What pug saw when the visitors fell.
     TrafficGapDetails traffic_gap = 17;
+    // What pug saw at the milestone.
+    MilestoneDetails milestone = 18;
+    // What pug saw of the new page.
+    PageLaunchDetails page_launch = 19;
   }
   google.protobuf.Timestamp create_time = 8;
   google.protobuf.Timestamp update_time = 9;
@@ -188,6 +198,66 @@ export message TrafficGapDetails {
   int64 second_window_visitor_count = 3;
   // Distinct visitors over the note's span.
   int64 visitor_count = 4;
+}
+
+// What pug saw at a milestone of the project's own.
+export message MilestoneDetails {
+  oneof milestone {
+    // A day, or days running, each the project's best yet.
+    BestDay best_day = 1;
+    // The project's first visitors from an AI assistant.
+    FirstAiVisit first_ai_visit = 2;
+  }
+}
+
+// A day, or days running, each the project's best yet, in its time zone.
+export message BestDay {
+  // Distinct visitors on the best of the note's days.
+  int64 peak_day_visitor_count = 1;
+  // When that day starts.
+  google.protobuf.Timestamp peak_day_start_time = 2;
+  // Distinct visitors on the best day before the note's first, of the 400
+  // days before it.
+  int64 previous_best_day_visitor_count = 3;
+  // When that day starts.
+  google.protobuf.Timestamp previous_best_day_start_time = 4;
+  // The highest round number of visitors (100, 500, 1,000, 5,000, 10,000,
+  // 50,000 or 100,000) that one of the note's days reached and no day before
+  // them did, or 0 for none.
+  int64 mark_visitor_count = 5;
+  // The days from the note's first to its last.
+  int32 day_count = 6;
+  // Whether the project has events from before those 400 days, so that the
+  // best day before is only theirs, and no mark is claimed.
+  bool history_cut = 7;
+}
+
+// The project's first visitors from an AI assistant, by its referrer or its
+// links' utm_source.
+export message FirstAiVisit {
+  // Distinct visitors from AI assistants over the note's span.
+  int64 visitor_count = 1;
+  // The assistant that the most of them came from on one day of the note,
+  // when 15 or more did: a domain of pug's list of them, such as chatgpt.com.
+  // Empty until one did.
+  string assistant = 2;
+}
+
+// What pug saw of a page that was new and drew many visitors soon after.
+export message PageLaunchDetails {
+  // The page's path, cut to 100 characters.
+  string path = 1;
+  // The start of the half hour of the page's first view.
+  google.protobuf.Timestamp first_view_time = 2;
+  // Distinct visitors that viewed it over the note's span.
+  int64 visitor_count = 3;
+  // Its busiest day's distinct visitors.
+  int64 peak_day_visitor_count = 4;
+  // The referrer domain that the most of its visitors came from on one day of
+  // the note, when 15 or more did, without a leading www. Empty until one did.
+  string referrer_domain = 5;
+  // Distinct visitors from that domain on that day.
+  int64 referrer_peak_day_visitor_count = 6;
 }
 
 export message ListRequest {

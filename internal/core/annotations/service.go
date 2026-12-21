@@ -443,6 +443,10 @@ func decode(r dbread.ListAnnotationsRow) (*annotationsv1.Annotation, error) {
 			b.TrafficSource = d
 		case *annotationsv1.TrafficGapDetails:
 			b.TrafficGap = d
+		case *annotationsv1.MilestoneDetails:
+			b.Milestone = d
+		case *annotationsv1.PageLaunchDetails:
+			b.PageLaunch = d
 		}
 	}
 	if r.ChartQuery != nil {
@@ -465,6 +469,10 @@ func detailsMessage(origin annotationsv1.Origin) proto.Message {
 		return &annotationsv1.TrafficSourceDetails{}
 	case annotationsv1.Origin_ORIGIN_TRAFFIC_GAP:
 		return &annotationsv1.TrafficGapDetails{}
+	case annotationsv1.Origin_ORIGIN_MILESTONE:
+		return &annotationsv1.MilestoneDetails{}
+	case annotationsv1.Origin_ORIGIN_PAGE_LAUNCH:
+		return &annotationsv1.PageLaunchDetails{}
 	case annotationsv1.Origin_ORIGIN_PERSON, annotationsv1.Origin_ORIGIN_BURST:
 		// A person's note has no details, and a burst's are in the burst column.
 	}

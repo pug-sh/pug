@@ -118,6 +118,8 @@ var pugTitles = map[annotationsv1.Origin]string{
 	annotationsv1.Origin_ORIGIN_BURST:          "Likely automated traffic",
 	annotationsv1.Origin_ORIGIN_TRAFFIC_SOURCE: "Traffic from one source",
 	annotationsv1.Origin_ORIGIN_TRAFFIC_GAP:    "Visitors far below usual",
+	annotationsv1.Origin_ORIGIN_MILESTONE:      "A milestone",
+	annotationsv1.Origin_ORIGIN_PAGE_LAUNCH:    "A new page drew many visitors",
 }
 
 // title returns a person's note's first line, cut at titleLength characters, or the fixed title

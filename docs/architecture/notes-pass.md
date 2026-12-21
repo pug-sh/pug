@@ -1,10 +1,11 @@
 # The notes pass
 
-Status: built, with two sources, traffic sources and traffic gaps, each off by default.
+Status: built, with three sources, traffic sources, traffic gaps and milestones, each off by
+default.
 
 `pug cron notes` writes chart notes about a project's own traffic: a referrer that brought far more
-visitors than usual, or visitors that fell far below usual for two days. Each kind of note is a
-source. Burst notes, about automated traffic, have
+visitors than usual, visitors that fell far below usual for two days, or a milestone such as the
+project's best day yet. Each kind of note is a source. Burst notes, about automated traffic, have
 a pass of their own, `pug cron bursts` ([annotations.md](annotations.md)).
 
 A note the pass writes is an annotation of its source's origin ([annotations.md](annotations.md),
@@ -186,6 +187,68 @@ absorbs that.
 `max_memory_usage`: one read of every live project's 31 blocks, and for each note written, one read
 of its project's visitors over the span.
 
+## Milestones
+
+A milestone note (`ORIGIN_MILESTONE`) marks a milestone of a project's own. Its emoji is a trophy
+(U+1F3C6), in the Traffic category, and its details (`MilestoneDetails`) hold one kind of
+milestone.
+
+### Best days
+
+A best day note (group key `best-day`) says that a day was the project's best yet: "Best day yet:
+240 visitors on May 14, past 180 on Apr 2." A day that is also the first to reach a round number of
+visitors (100, 500, 1,000, 5,000, 10,000, 50,000 or 100,000) says that instead: "First 100-visitor
+day: 130 visitors on May 14, past 90 on Apr 2." Its days are the project's, as a traffic source's
+are, and a day's visitors are of every kind of event.
+
+**The rule**, for each zone in use, over the zone's projects:
+
+1. **Read:** each project's visitors on today and on each of the 28 days before it, and the start
+   of each day's last half hour with any, in one read.
+2. **Candidates:** a project with no live note (below) whose today passes the best of those 28
+   days, by the rule in step 4. Only the candidates are read further back, in one read for the
+   zone: their visitors on each of the 400 days before today, and whether they have events from
+   before those days.
+3. **History:** a project needs at least 28 days with visitors among the 400, or a new project's
+   every day would be its best yet. Its best day before today is the one of the 400 with the most
+   visitors, the latest on a tie.
+4. **Best day:** today has at least 20 visitors, and at least a tenth more than the best day
+   before it, or it reaches a round number that day didn't. The floor and the tenth keep a small
+   project's slow climb from a note every few days. A project with events from before the 400 days
+   can't tell whether one of their days reached the round number, so only the tenth counts there,
+   and its note says "Best day in over a year" instead.
+
+This source's candidates are the projects that step 2 reads further back.
+
+**The note.** A best day note spans its days, from the first's start to 30 minutes after the
+last's last half hour with a visitor, or now if that is earlier. Its last day is always its best.
+
+- It is live, dismissed or not, while it has a half hour of yesterday or of today: one whose last
+  day was the day before yesterday ended by yesterday's start, and today can't join it.
+- Yesterday is over, so a live note whose last day is yesterday takes that day's count again when
+  it grew, as it does with a day's last minutes and with events that come late.
+- Today joins a live note when it is a best day past the note's best day, by step 4, and the note
+  then reads "Best days yet, May 14 to 15: 260 visitors on May 15, past 180 on Apr 2."; a round
+  number one of its days reached and no earlier day did gets a sentence of its own: "No earlier day
+  reached 1,000."
+- A note keeps the best day before it as stored when it started, grows to 90 days at most, and is
+  written only when its best day's visitors or its end move.
+
+Its details (`BestDay`) hold the best day's visitors and start, the best day before the note's and
+its start, the round number reached, the note's days, and whether the project has events from
+before the 400 days.
+
+**Cost.** Every read is of the 30-minute rollup's `$__total__` rows, under a 2 GiB
+`max_memory_usage`:
+
+- for each zone, one read of its projects' 29 days, and one Postgres read of their live notes;
+- for each zone with a candidate, one read of the candidates' 400 days, and one of whether they
+  have events from before them.
+
+The read of 400 days merges each half hour's visitors first, then puts each half hour in its day,
+so it looks up a day once a half hour rather than once a row. A project whose today passes its 28
+days but not its 400 is read again on every pass that day.
+
 ## Switches
 
 Each source has its own switch, off by default:
@@ -194,6 +257,7 @@ Each source has its own switch, off by default:
 |---|---|
 | Traffic sources | `PUG_TRAFFIC_SOURCE_NOTES_ENABLED` |
 | Traffic gaps | `PUG_TRAFFIC_GAP_NOTES_ENABLED` |
+| Milestones | `PUG_MILESTONE_NOTES_ENABLED` |
 
 Off, a source reads and judges as it would on, and logs each note it would write or extend, so its
 notes can be checked against the logs before it goes on.

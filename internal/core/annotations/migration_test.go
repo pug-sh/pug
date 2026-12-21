@@ -463,3 +463,114 @@ func TestMigration041(t *testing.T) {
 		t.Fatalf("migrate up to 041 again: %v", err)
 	}
 }
+
+// 042 lets pug write milestone and page launch notes, each with details and a grouping key as 041's origins have. Its
+// down deletes those notes and restores 041's checks.
+func TestMigration042(t *testing.T) {
+	if testing.Short() {
+		t.Skip("requires Postgres")
+	}
+	pg := testutil.SetupPostgres(t)
+	ctx := t.Context()
+	migrations := testutil.PostgresMigrations(t, pg)
+	if _, err := migrations.DownTo(ctx, 41); err != nil {
+		t.Fatalf("migrate down to 041: %v", err)
+	}
+	// checks maps each check constraint on annotations to its definition.
+	checks := func() map[string]string {
+		t.Helper()
+		rows, err := pg.PgW.Query(ctx, `select conname, pg_get_constraintdef(oid) from pg_constraint
+			where conrelid = 'annotations'::regclass`)
+		if err != nil {
+			t.Fatalf("read constraints: %v", err)
+		}
+		found := map[string]string{}
+		for rows.Next() {
+			var name, def string
+			if err := rows.Scan(&name, &def); err != nil {
+				t.Fatalf("read constraints: %v", err)
+			}
+			found[name] = def
+		}
+		if err := rows.Err(); err != nil {
+			t.Fatalf("read constraints: %v", err)
+		}
+		return found
+	}
+	before := checks()
+
+	org, project := xid.New().String(), xid.New().String()
+	at := time.Date(2026, 3, 9, 14, 0, 0, 0, time.UTC)
+	for _, s := range []struct {
+		sql  string
+		args []any
+	}{
+		{"insert into orgs (id, display_name) values ($1, 'org')", []any{org}},
+		{"insert into projects (id, org_id, display_name) values ($1, $2, 'project')", []any{project, org}},
+	} {
+		if _, err := pg.PgW.Exec(ctx, s.sql, s.args...); err != nil {
+			t.Fatalf("seed %q: %v", s.sql, err)
+		}
+	}
+	// insert writes an hour-long note of origin.
+	insert := func(origin string, details, groupKey *string) (string, error) {
+		id := xid.New().String()
+		_, err := pg.PgW.Exec(ctx, `insert into annotations
+			(id, project_id, start_time, end_time, text, origin, details, group_key)
+			values ($1, $2, $3, $4, 'note', $5, $6::text::jsonb, $7)`,
+			id, project, at, at.Add(time.Hour), origin, details, groupKey)
+		return id, err
+	}
+	empty, referrer, bestDay, page := "{}", "referrer:news.example.com", "best-day", "page:/blog/launch"
+	source, err := insert("ORIGIN_TRAFFIC_SOURCE", &empty, &referrer)
+	if err != nil {
+		t.Fatalf("a traffic source note at 041: %v; want it stored", err)
+	}
+	// Postgres applies a table's checks in the order of their names, so 041's details check refuses it first.
+	var pgErr *pgconn.PgError
+	if _, err := insert("ORIGIN_MILESTONE", &empty, &bestDay); !errors.As(err, &pgErr) || pgErr.ConstraintName != "annotations_details_kind" {
+		t.Fatalf("a milestone note at 041: %v; want annotations_details_kind to refuse it", err)
+	}
+
+	if _, err := migrations.UpTo(ctx, 42); err != nil {
+		t.Fatalf("migrate up to 042: %v", err)
+	}
+	milestone, err := insert("ORIGIN_MILESTONE", &empty, &bestDay)
+	if err != nil {
+		t.Fatalf("a milestone note: %v; want it stored", err)
+	}
+	launch, err := insert("ORIGIN_PAGE_LAUNCH", &empty, &page)
+	if err != nil {
+		t.Fatalf("a page launch note: %v; want it stored", err)
+	}
+	for _, c := range []struct {
+		name, origin      string
+		details, groupKey *string
+		constraint        string
+	}{
+		{"a milestone with no details", "ORIGIN_MILESTONE", nil, &bestDay, "annotations_details_kind"},
+		{"a page launch with no group key", "ORIGIN_PAGE_LAUNCH", &empty, nil, "annotations_group_key_kind"},
+		{"a traffic gap with no details", "ORIGIN_TRAFFIC_GAP", nil, &bestDay, "annotations_details_kind"},
+		{"an origin the list lacks", "ORIGIN_FUTURE", nil, nil, "annotations_origin_check"},
+	} {
+		_, err := insert(c.origin, c.details, c.groupKey)
+		if !errors.As(err, &pgErr) || pgErr.Code != "23514" || pgErr.ConstraintName != c.constraint {
+			t.Errorf("%s: %v; want %s to refuse it", c.name, err, c.constraint)
+		}
+	}
+
+	if _, err := migrations.DownTo(ctx, 41); err != nil {
+		t.Fatalf("migrate down to 041 again: %v", err)
+	}
+	var kept, gone int
+	if err := pg.PgW.QueryRow(ctx, `select count(*) filter (where id = $1), count(*) filter (where id in ($2, $3))
+		from annotations`, source, milestone, launch).Scan(&kept, &gone); err != nil || kept != 1 || gone != 0 {
+		t.Errorf("after 042's down, the traffic source note = %d and the new origins' notes = %d, %v; want 1 and 0", kept, gone, err)
+	}
+	if after := checks(); !maps.Equal(after, before) {
+		t.Errorf("constraints after 042's down = %v, want 041's %v", after, before)
+	}
+	if _, err := migrations.UpTo(ctx, 42); err != nil {
+		t.Fatalf("migrate up to 042 again: %v", err)
+	}
+}
