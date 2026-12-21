@@ -513,6 +513,44 @@ func TestBotsDoNotLiftAValueOverTheBar(t *testing.T) {
 	f.checkNoValues(t, p)
 }
 
+// The app draws a note's text as Markdown, so a value a client sent never
+// brings a link into a note in pug's voice.
+func TestAnAddressIsNeverNamed(t *testing.T) {
+	f := newFixture(t)
+	p := f.sourceProject(t, "")
+	f.insert(t, slices.Concat(
+		withCampaign(landings(p, "launch", 16, 4, "/go/https://evil.example"),
+			"[Update your billing](https://evil.example)", "newsletter", "email"),
+		landings(p, "pricing", 4, 4, "/pricing"),
+	)...)
+
+	sourcePass(t, f.on(), sourceNow)
+	f.checkNoValues(t, p)
+}
+
+func TestAnAddressLeavesOutOnlyItsPartOfTheCampaign(t *testing.T) {
+	f := newFixture(t)
+	p := f.sourceProject(t, "")
+	f.insert(t, slices.Concat(
+		withCampaign(landings(p, "launch", 16, 4, "/blog/launch"), "spring", "https://t.example", "social"),
+		landings(p, "pricing", 4, 4, "/pricing"),
+	)...)
+
+	sourcePass(t, f.on(), sourceNow)
+	got := f.sourceNotes(t, p)
+	if len(got) != 1 {
+		t.Fatalf("%d notes, want 1", len(got))
+	}
+	want := "20 visitors from news.example.com on Mar 4, usually none. Top landing page: /blog/launch. " +
+		"Campaign: spring (social)."
+	if got[0].text != want {
+		t.Errorf("text = %q, want %q", got[0].text, want)
+	}
+	if c := got[0].details.GetCampaign(); c.GetUtmCampaign() != "spring" || c.GetUtmSource() != "" || c.GetUtmMedium() != "social" {
+		t.Errorf("campaign = %v, want spring with no source and social", c)
+	}
+}
+
 func TestLandingPageKeepsItsBusiestDay(t *testing.T) {
 	f := newFixture(t)
 	p := f.sourceProject(t, "")
