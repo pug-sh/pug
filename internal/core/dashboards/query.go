@@ -177,7 +177,7 @@ func renderInsightTile(
 
 	assembled := TileQuery(spec, timeRange, granularity, timezone)
 	assembled.SetMaxAge(maxAge)
-	if err := protovalidate.Validate(assembled); err != nil {
+	if err := protovalidate.Validate(assembled, protovalidate.WithFailFast()); err != nil {
 		slog.WarnContext(ctx, "dashboard tile query invalid",
 			slog.String("tile_id", tile.ID), slog.String("reason", err.Error()))
 		return nil, "invalid query parameters: " + err.Error(), nil

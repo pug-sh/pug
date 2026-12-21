@@ -425,6 +425,28 @@ func TestRenderDashboard_PerTileRangeCapErrorIsolation(t *testing.T) {
 	}
 }
 
+// A stored spec that breaks several rules renders as the first alone.
+func TestRenderDashboard_TileErrorNamesTheFirstBrokenRule(t *testing.T) {
+	queryJSON, err := SpecMessageToMap(twoBadKinds())
+	if err != nil {
+		t.Fatalf("SpecMessageToMap: %v", err)
+	}
+	dashboard := DashboardWithTiles{
+		Dashboard: dbread.Dashboard{ProjectID: "proj", DefaultTimeRange: "TIME_RANGE_PRESET_LAST_30_DAYS", DefaultGranularity: "GRANULARITY_DAY"},
+		Tiles:     []dbread.DashboardTile{{ID: "insight", Kind: int16(TileKindInsight), InsightQuery: queryJSON}},
+	}
+
+	// A nil service is safe: the tile fails validation before its query would run.
+	rendered, err := RenderDashboard(context.Background(), nil, dashboard, DashboardQueryOverrides{})
+	if err != nil {
+		t.Fatalf("RenderDashboard: %v", err)
+	}
+	const want = "invalid query parameters: validation error: spec.events[0].event.kind: "
+	if got := rendered.Tiles[0].ErrorMessage; !strings.HasPrefix(got, want) {
+		t.Errorf("tile error = %q, want one violation, starting %q", got, want)
+	}
+}
+
 func TestRenderDashboard_PropagatesContextCancellation(t *testing.T) {
 	// A context cancellation / deadline arriving during tile execution must fail
 	// the whole RenderDashboard call (so the handler maps it to Canceled/

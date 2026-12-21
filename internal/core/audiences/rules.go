@@ -63,7 +63,7 @@ func membersQuery(projectID string, rules *audiencesv1.AudienceRuleSet, asOf tim
 	if rules == nil || proto.Size(rules) > maxRuleSetBytes {
 		return nil, fmt.Errorf("%w: provide a rule set of at most %d bytes", ErrInvalidRules, maxRuleSetBytes)
 	}
-	if err := protovalidate.Validate(rules); err != nil {
+	if err := protovalidate.Validate(rules, protovalidate.WithFailFast()); err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrInvalidRules, err)
 	}
 

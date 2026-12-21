@@ -582,7 +582,7 @@ func checkQueries(tiles []patchTile, timeRange *commonv1.TimeRange, granularity 
 		if !ok || (!all && !t.queried) {
 			continue
 		}
-		if err := protovalidate.Validate(TileQuery(insight.Spec, timeRange, granularity, timezone)); err != nil {
+		if err := protovalidate.Validate(TileQuery(insight.Spec, timeRange, granularity, timezone), protovalidate.WithFailFast()); err != nil {
 			return &TileQueryError{Message: fmt.Sprintf("%s doesn't fit the dashboard's window: %v", t.label, err)}
 		}
 		if err := checkFormulas(insight.Spec, t.label); err != nil {
