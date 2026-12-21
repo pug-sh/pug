@@ -23,3 +23,9 @@ where project_id = @project_id
   )
 order by requested_at desc
 limit 1;
+
+-- name: CountOpenEraseRequests :one
+-- A project's erase requests the erasure pass has yet to finish.
+select count(*)
+from compliance_requests
+where project_id = @project_id and kind = 'erase' and status in ('pending', 'processing');

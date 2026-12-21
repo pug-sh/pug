@@ -3,6 +3,7 @@ package erasure
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -69,10 +70,13 @@ func checkQuery(t table, pairs []pair) (string, []any) {
 		" GROUP BY project_id, " + t.key, args
 }
 
-// aliasQuery reads the aliases of pairs' profiles, as they stand once merged.
+// aliasQuery reads the aliases of pairs' profiles, as they stand once merged: FINAL returns each
+// alias of a profile once, since they are the table's whole sorting key. It reads at most
+// maxAliases+1 a profile, one more than a request may hold, so a profile past the cap shows as one.
 func aliasQuery(pairs []pair) (string, []any) {
 	w, args := where(aliasesTable, pairs)
-	return "SELECT DISTINCT project_id, profile_id, alias_id FROM profile_aliases FINAL WHERE " + w, args
+	return "SELECT project_id, profile_id, alias_id FROM profile_aliases FINAL WHERE " + w +
+		" LIMIT " + strconv.Itoa(maxAliases+1) + " BY project_id, profile_id", args
 }
 
 // countQuery counts each of pairs' events. Without FINAL, it counts a row not yet merged with its

@@ -66,11 +66,19 @@ export enum ComplianceRequestStatus {
 }
 
 export message DeleteRequest {
-  string id = 1 [(buf.validate.field).required = true];
+  // Up to 255 characters, the longest identifier ingest stores.
+  string id = 1 [
+    (buf.validate.field).required = true,
+    (buf.validate.field).string.max_len = 255
+  ];
 }
 
 export message DeleteDataSubjectRequest {
-  string external_id = 1 [(buf.validate.field).required = true];
+  // Up to 255 characters, the longest external id ingest stores.
+  string external_id = 1 [
+    (buf.validate.field).required = true,
+    (buf.validate.field).string.max_len = 255
+  ];
 }
 
 // DeleteResponse and DeleteDataSubjectResponse are kept as distinct types (not a

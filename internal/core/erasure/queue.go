@@ -19,7 +19,7 @@ import (
 // pass planned, or queued without recording it, before it ended. While a table holds a failing
 // mutation or too many unfinished ones it queues nothing, not even those, and returns an error
 // naming the table.
-func (s *Service) queue(ctx context.Context, m mutations) error {
+func (s *Service) queue(ctx context.Context, m mutations, turn string) error {
 	if table, reason, ok := m.blocked(s.fullAt); ok {
 		err := fmt.Errorf("%s holds %d unfinished mutations or more", table, s.fullAt)
 		if reason != "" {
@@ -29,15 +29,18 @@ func (s *Service) queue(ctx context.Context, m mutations) error {
 		telemetry.RecordError(ctx, err)
 		return err
 	}
-	formErr := s.form(ctx)
+	formErr := s.form(ctx, turn)
 	return errors.Join(formErr, s.resume(ctx, m))
 }
 
-// form plans a batch for the processing requests in none, oldest first, and records it. It queues
-// nothing.
-func (s *Service) form(ctx context.Context) error {
+// form plans a batch for the processing requests in none, in turns across projects (turn orders
+// the projects of each round), and records it. It queues nothing.
+func (s *Service) form(ctx context.Context, turn string) error {
 	// Each request takes a tuple at least, so a batch holds no more requests than this.
-	rows, err := s.read.ListUnbatchedEraseRequests(ctx, int32(s.lim.statements*s.lim.tuples))
+	rows, err := s.read.ListUnbatchedEraseRequests(ctx, dbread.ListUnbatchedEraseRequestsParams{
+		Turn:     turn,
+		RowLimit: int32(s.lim.statements * s.lim.tuples),
+	})
 	if err != nil {
 		slog.ErrorContext(ctx, "failed to list erase requests in no batch", slogx.Error(err))
 		telemetry.RecordError(ctx, err)

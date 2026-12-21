@@ -174,13 +174,22 @@ func (q *Queries) ListErasureStatementRequests(ctx context.Context, arg ListEras
 }
 
 const listPendingEraseRequests = `-- name: ListPendingEraseRequests :many
-select id, project_id, profile_id, external_id, distinct_ids,
-  (distinct_ids is not null)::boolean as frozen
-from compliance_requests
-where kind = 'erase' and status = 'pending'
-order by requested_at, id
-limit $1
+select id, project_id, profile_id, external_id, distinct_ids, frozen
+from (
+  select id, project_id, profile_id, external_id, distinct_ids, requested_at,
+    (distinct_ids is not null)::boolean as frozen,
+    row_number() over (partition by project_id order by requested_at, id) as round
+  from compliance_requests
+  where kind = 'erase' and status = 'pending'
+) pending
+order by round, md5(project_id || $1::text), requested_at, id
+limit $2
 `
+
+type ListPendingEraseRequestsParams struct {
+	Turn     string
+	RowLimit int32
+}
 
 type ListPendingEraseRequestsRow struct {
 	ID          string
@@ -191,10 +200,12 @@ type ListPendingEraseRequestsRow struct {
 	Frozen      bool
 }
 
-// The erase requests the pass freezes next, oldest first. frozen says the request
-// has its identifiers already, as a reopened one does.
-func (q *Queries) ListPendingEraseRequests(ctx context.Context, rowLimit int32) ([]ListPendingEraseRequestsRow, error) {
-	rows, err := q.db.Query(ctx, listPendingEraseRequests, rowLimit)
+// The erase requests the pass freezes next, in turns: every project's oldest before any project's
+// second, and so on, each project's own oldest first. turn orders the projects within a round, so
+// the project that goes first changes from pass to pass. frozen says the request has its
+// identifiers already, as a reopened one does.
+func (q *Queries) ListPendingEraseRequests(ctx context.Context, arg ListPendingEraseRequestsParams) ([]ListPendingEraseRequestsRow, error) {
+	rows, err := q.db.Query(ctx, listPendingEraseRequests, arg.Turn, arg.RowLimit)
 	if err != nil {
 		return nil, err
 	}
@@ -222,11 +233,20 @@ func (q *Queries) ListPendingEraseRequests(ctx context.Context, rowLimit int32) 
 
 const listUnbatchedEraseRequests = `-- name: ListUnbatchedEraseRequests :many
 select id, project_id, profile_id, distinct_ids
-from compliance_requests
-where kind = 'erase' and status = 'processing' and batch_id is null
-order by requested_at, id
-limit $1
+from (
+  select id, project_id, profile_id, distinct_ids, requested_at,
+    row_number() over (partition by project_id order by requested_at, id) as round
+  from compliance_requests
+  where kind = 'erase' and status = 'processing' and batch_id is null
+) unbatched
+order by round, md5(project_id || $1::text), requested_at, id
+limit $2
 `
+
+type ListUnbatchedEraseRequestsParams struct {
+	Turn     string
+	RowLimit int32
+}
 
 type ListUnbatchedEraseRequestsRow struct {
 	ID          string
@@ -235,9 +255,10 @@ type ListUnbatchedEraseRequestsRow struct {
 	DistinctIds []string
 }
 
-// Processing erase requests in no batch, oldest first: the ones the next batch takes.
-func (q *Queries) ListUnbatchedEraseRequests(ctx context.Context, rowLimit int32) ([]ListUnbatchedEraseRequestsRow, error) {
-	rows, err := q.db.Query(ctx, listUnbatchedEraseRequests, rowLimit)
+// Processing erase requests in no batch, the ones the next batch takes, in the same turns as
+// ListPendingEraseRequests.
+func (q *Queries) ListUnbatchedEraseRequests(ctx context.Context, arg ListUnbatchedEraseRequestsParams) ([]ListUnbatchedEraseRequestsRow, error) {
+	rows, err := q.db.Query(ctx, listUnbatchedEraseRequests, arg.Turn, arg.RowLimit)
 	if err != nil {
 		return nil, err
 	}

@@ -174,14 +174,14 @@ func (f *fixture) waitForDeletes(t *testing.T) {
 
 func (f *fixture) form(t *testing.T) {
 	t.Helper()
-	if err := f.svc.form(t.Context()); err != nil {
+	if err := f.svc.form(t.Context(), "turn"); err != nil {
 		t.Fatalf("form: %v", err)
 	}
 }
 
 func (f *fixture) queue(t *testing.T) {
 	t.Helper()
-	if err := f.svc.queue(t.Context(), f.mutations(t)); err != nil {
+	if err := f.svc.queue(t.Context(), f.mutations(t), "turn"); err != nil {
 		t.Fatalf("queue: %v", err)
 	}
 }
@@ -381,16 +381,41 @@ func TestQueueSendsATableNoMoreDeletesThanABatch(t *testing.T) {
 	f.wantAllQueued(t, batchB2, identifierTables...)
 }
 
+// Each project's oldest request goes into a batch before any project's second.
+func TestBatchTakesEachProjectsOldestFirst(t *testing.T) {
+	f := newFixture(t)
+	f.svc.lim.tuples = 1
+	f.svc.lim.statements = 2
+	other := f.project(t)
+	a1 := f.frozenRequest(t, f.projectID, "", "user-a1")
+	a2 := f.frozenRequest(t, f.projectID, "", "user-a2")
+	b1 := f.frozenRequest(t, other, "", "user-b1")
+	for id, ago := range map[string]time.Duration{a1: 3 * time.Hour, a2: 2 * time.Hour, b1: time.Hour} {
+		f.exec(t, "update compliance_requests set requested_at = $1 where id = $2", time.Now().Add(-ago), id)
+	}
+
+	f.form(t)
+
+	for id, want := range map[string]bool{a1: true, b1: true, a2: false} {
+		if batchID, _, _ := f.place(t, id); (batchID != "") != want {
+			t.Errorf("request %s: batch %q, want batched %t", id, batchID, want)
+		}
+	}
+}
+
 func TestQueueSkipsAStatementWhoseRequestsAreGone(t *testing.T) {
 	f := newFixture(t)
 	f.svc.lim.tuples = 1
 	f.svc.newID = func() string { return batchB1 }
 	p2 := f.project(t)
-	f.frozenRequest(t, f.projectID, "", "user-1")
+	kept := f.frozenRequest(t, f.projectID, "", "user-1")
 	gone := f.frozenRequest(t, p2, "", "user-2")
 	f.form(t)
-	if _, n, _ := f.place(t, gone); n != 1 {
-		t.Fatalf("the second project's request is at statement %d, want 1", n)
+	// The projects take turns, so either request can be first.
+	_, keptAt, _ := f.place(t, kept)
+	_, goneAt, _ := f.place(t, gone)
+	if keptAt == goneAt {
+		t.Fatalf("both requests are at statement %d, want a statement each", keptAt)
 	}
 	f.exec(t, "delete from projects where id = $1", p2)
 
@@ -401,11 +426,11 @@ func TestQueueSkipsAStatementWhoseRequestsAreGone(t *testing.T) {
 		if tb.byProfile {
 			want = 0
 		}
-		if c := f.commands(t, tb.name, marker(batchB1, 0)); c != want {
-			t.Errorf("%s: %d commands hold statement 0's marker, want %d", tb.name, c, want)
+		if c := f.commands(t, tb.name, marker(batchB1, keptAt)); c != want {
+			t.Errorf("%s: %d commands hold statement %d's marker, want %d", tb.name, c, keptAt, want)
 		}
-		if c := f.commands(t, tb.name, marker(batchB1, 1)); c != 0 {
-			t.Errorf("%s: statement 1, which only the deleted project's request held, was queued", tb.name)
+		if c := f.commands(t, tb.name, marker(batchB1, goneAt)); c != 0 {
+			t.Errorf("%s: statement %d, which only the deleted project's request held, was queued", tb.name, goneAt)
 		}
 	}
 	left, err := f.svc.read.ListUnqueuedErasureStatements(t.Context())

@@ -278,6 +278,7 @@ func (x *DeleteRequest) ClearId() {
 type DeleteRequest_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
+	// Up to 255 characters, the longest identifier ingest stores.
 	Id *string
 }
 
@@ -356,6 +357,7 @@ func (x *DeleteDataSubjectRequest) ClearExternalId() {
 type DeleteDataSubjectRequest_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
+	// Up to 255 characters, the longest external id ingest stores.
 	ExternalId *string
 }
 
@@ -2657,11 +2659,11 @@ var File_shared_profiles_v1_profiles_proto protoreflect.FileDescriptor
 
 const file_shared_profiles_v1_profiles_proto_rawDesc = "" +
 	"\n" +
-	"!shared/profiles/v1/profiles.proto\x12\x12shared.profiles.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1dcommon/v1/filter_schema.proto\x1a\x17common/v1/filters.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\")\n" +
-	"\rDeleteRequest\x12\x16\n" +
-	"\x02id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x02idX\x02\"E\n" +
-	"\x18DeleteDataSubjectRequest\x12'\n" +
-	"\vexternal_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\n" +
+	"!shared/profiles/v1/profiles.proto\x12\x12shared.profiles.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1dcommon/v1/filter_schema.proto\x1a\x17common/v1/filters.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\".\n" +
+	"\rDeleteRequest\x12\x1b\n" +
+	"\x02id\x18\x01 \x01(\tB\v\xbaH\b\xc8\x01\x01r\x03\x18\xff\x01R\x02idX\x02\"J\n" +
+	"\x18DeleteDataSubjectRequest\x12,\n" +
+	"\vexternal_id\x18\x01 \x01(\tB\v\xbaH\b\xc8\x01\x01r\x03\x18\xff\x01R\n" +
 	"externalIdX\x02\"v\n" +
 	"\x0eDeleteResponse\x12\x1d\n" +
 	"\n" +

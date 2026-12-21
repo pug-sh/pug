@@ -3,6 +3,7 @@ package erasure
 import (
 	"context"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -162,7 +163,7 @@ func (f *fixture) count(t *testing.T, table, column, value string) int {
 
 func (f *fixture) freeze(t *testing.T) {
 	t.Helper()
-	if err := f.svc.freeze(t.Context()); err != nil {
+	if err := f.svc.freeze(t.Context(), "turn"); err != nil {
 		t.Fatalf("freeze: %v", err)
 	}
 }
@@ -417,12 +418,156 @@ func TestFreezeTakesTheOldestFirst(t *testing.T) {
 	}
 }
 
+// Each project's oldest request goes before any project's second.
+func TestFreezeTakesEachProjectsOldestFirst(t *testing.T) {
+	f := newFixture(t)
+	f.svc.freezeLimit = 2
+	other := f.project(t)
+	a1 := f.request(t, pgtype.Text{}, text("user-a1"))
+	a2 := f.request(t, pgtype.Text{}, text("user-a2"))
+	b1 := f.requestIn(t, other, pgtype.Text{}, text("user-b1"))
+	for id, ago := range map[string]time.Duration{a1: 3 * time.Hour, a2: 2 * time.Hour, b1: time.Hour} {
+		f.exec(t, "update compliance_requests set requested_at = $1 where id = $2", time.Now().Add(-ago), id)
+	}
+
+	f.freeze(t)
+
+	for id, want := range map[string]string{a1: "processing", b1: "processing", a2: "pending"} {
+		if got := f.row(t, id).status; got != want {
+			t.Errorf("request %s: status %q, want %q", id, got, want)
+		}
+	}
+}
+
+// Which project goes first in a round changes from pass to pass. The projects have fixed ids, so
+// the turns below order them the same way on every run.
+func TestFreezeTurnsChangeWhichProjectGoesFirst(t *testing.T) {
+	f := newFixture(t)
+	f.svc.freezeLimit = 1
+	projects := []string{"turnsprojecta0000000", "turnsprojectb0000000"}
+	for _, id := range projects {
+		f.exec(t, "insert into projects (id, org_id, display_name) values ($1, $2, $3)", id, f.orgID, "Project "+id)
+		f.requestIn(t, id, pgtype.Text{}, text("user-"+id))
+	}
+
+	first := map[string]bool{}
+	for turn := range 20 {
+		reqs, err := f.svc.pending(t.Context(), strconv.Itoa(turn))
+		if err != nil {
+			t.Fatalf("pending: %v", err)
+		}
+		if len(reqs) != 1 {
+			t.Fatalf("listed %d requests, want 1", len(reqs))
+		}
+		first[reqs[0].projectID] = true
+	}
+
+	for _, id := range projects {
+		if !first[id] {
+			t.Errorf("project %s went first in none of 20 turns", id)
+		}
+	}
+}
+
+// aliasesOf gives profileID n aliases in ClickHouse, anon-0 and on.
+func (f *fixture) aliasesOf(t *testing.T, profileID string, n int) {
+	t.Helper()
+	if err := f.ch.Conn.Exec(t.Context(),
+		"INSERT INTO profile_aliases (alias_id, profile_id, external_id, project_id) "+
+			"SELECT concat('anon-', toString(number)), ?, '', ? FROM numbers(?)",
+		profileID, f.projectID, n); err != nil {
+		t.Fatalf("insert aliases: %v", err)
+	}
+}
+
+// A profile with more aliases than a request may hold fails its own request, and the others freeze.
+func TestFreezeFailsAProfileWithTooManyAliases(t *testing.T) {
+	f := newFixture(t)
+	over := f.profile(t, "user-1")
+	f.aliasesOf(t, over, maxAliases+1)
+	at := f.profile(t, "user-2")
+	f.aliasesOf(t, at, maxAliases)
+	overID := f.request(t, text(over), text("user-1"))
+	atID := f.request(t, text(at), text("user-2"))
+
+	f.freeze(t)
+
+	if r := f.row(t, overID); r.status != "failed" || r.error != errTooManyAliases.Error() {
+		t.Errorf("request over the cap: status %q, error %q; want failed, %q", r.status, r.error, errTooManyAliases)
+	}
+	if n := f.count(t, "profiles", "id", over); n != 1 {
+		t.Errorf("%d profile rows left for the failed request, want its 1", n)
+	}
+	if r := f.row(t, atID); r.status != "processing" || len(r.distinctIDs) != maxAliases+2 {
+		t.Errorf("request at the cap: status %q with %d identifiers, want processing with %d",
+			r.status, len(r.distinctIDs), maxAliases+2)
+	}
+}
+
+// A pass resolves only so many identifiers. The requests past them wait for the next pass,
+// untouched.
+func TestFreezeLeavesTheRequestsPastItsBudgetPending(t *testing.T) {
+	f := newFixture(t)
+	f.svc.passIdentifiers = 5
+	p1 := f.profile(t, "user-1")
+	f.alias(t, p1, "anon-1a")
+	f.alias(t, p1, "anon-1b")
+	p2 := f.profile(t, "user-2")
+	f.alias(t, p2, "anon-2a")
+	f.alias(t, p2, "anon-2b")
+	r1 := f.request(t, text(p1), text("user-1"))
+	r2 := f.request(t, text(p2), text("user-2"))
+	r3 := f.request(t, pgtype.Text{}, text("user-3"))
+	for id, ago := range map[string]time.Duration{r1: 3 * time.Hour, r2: 2 * time.Hour, r3: time.Hour} {
+		f.exec(t, "update compliance_requests set requested_at = $1 where id = $2", time.Now().Add(-ago), id)
+	}
+
+	f.freeze(t)
+
+	if got := f.row(t, r1).status; got != "processing" {
+		t.Errorf("first request: status %q, want processing", got)
+	}
+	for _, id := range []string{r2, r3} {
+		if r := f.row(t, id); r.status != "pending" || r.error != "" || r.distinctIDs != nil {
+			t.Errorf("request %s past the budget: status %q, error %q, identifiers %q; want pending and untouched",
+				id, r.status, r.error, r.distinctIDs)
+		}
+	}
+	if n := f.count(t, "profiles", "id", p2); n != 1 {
+		t.Errorf("%d profile rows left for a request past the budget, want its 1", n)
+	}
+
+	f.freeze(t)
+
+	for _, id := range []string{r2, r3} {
+		if got := f.row(t, id).status; got != "processing" {
+			t.Errorf("request %s on the next pass: status %q, want processing", id, got)
+		}
+	}
+}
+
+func TestIdentifiersKeepTheFirstOfEach(t *testing.T) {
+	for _, tt := range []struct {
+		externalID, profileID string
+		aliases, want         []string
+	}{
+		{"user-1", "p1", []string{"anon-1", "user-1", "anon-2", "anon-1", "p1"}, []string{"user-1", "p1", "anon-1", "anon-2"}},
+		{"", "p1", []string{"anon-1"}, []string{"p1", "anon-1"}},
+		{"user-1", "", nil, []string{"user-1"}},
+		{"", "", nil, []string{}},
+	} {
+		if got := identifiers(tt.externalID, tt.profileID, tt.aliases); !slices.Equal(got, tt.want) {
+			t.Errorf("identifiers(%q, %q, %q) = %q, want %q", tt.externalID, tt.profileID, tt.aliases, got, tt.want)
+		}
+	}
+}
+
 // A request deleted after the pass listed it, as a project's deletion does, deletes nothing.
 func TestFreezeSkipsAVanishedRequest(t *testing.T) {
 	f := newFixture(t)
 	profileID := f.profile(t, "user-1")
 	id := f.request(t, text(profileID), text("user-1"))
-	reqs, err := f.svc.pending(t.Context())
+	reqs, err := f.svc.pending(t.Context(), "turn")
 	if err != nil {
 		t.Fatalf("pending: %v", err)
 	}
@@ -447,7 +592,7 @@ func TestFreezeSkipsAVanishedRequest(t *testing.T) {
 func TestFreezeLeavesARequestFinishedElsewhere(t *testing.T) {
 	f := newFixture(t)
 	id := f.request(t, text(strings.Repeat("p", 140<<10)), pgtype.Text{})
-	reqs, err := f.svc.pending(t.Context())
+	reqs, err := f.svc.pending(t.Context(), "turn")
 	if err != nil {
 		t.Fatalf("pending: %v", err)
 	}

@@ -3,16 +3,21 @@ package profiles
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
+	"buf.build/go/protovalidate"
 	"connectrpc.com/connect"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/pug-sh/pug/internal/apperr"
 	coreprofiles "github.com/pug-sh/pug/internal/core/profiles"
+	"github.com/pug-sh/pug/internal/deps/postgres"
 	profilesv1 "github.com/pug-sh/pug/internal/gen/proto/shared/profiles/v1"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
+	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
 	"github.com/pug-sh/pug/internal/testutil"
+	"github.com/rs/xid"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -168,5 +173,71 @@ func TestGetDeletionRequest_NotFound(t *testing.T) {
 	}
 	if ae.Reason() != apperr.ReasonDeletionRequestNotFound {
 		t.Errorf("reason = %v, want DELETION_REQUEST_NOT_FOUND", ae.Reason())
+	}
+}
+
+// Erasure takes identifiers up to ingest's own limit: no stored id is longer.
+func TestErasureRequestsTakeIdentifiersUpToIngestsLimit(t *testing.T) {
+	for _, tt := range []struct {
+		n    int
+		want bool
+	}{{255, true}, {256, false}} {
+		id := strings.Repeat("x", tt.n)
+		for name, msg := range map[string]proto.Message{
+			"Delete":            profilesv1.DeleteRequest_builder{Id: proto.String(id)}.Build(),
+			"DeleteDataSubject": profilesv1.DeleteDataSubjectRequest_builder{ExternalId: proto.String(id)}.Build(),
+		} {
+			if err := protovalidate.Validate(msg); (err == nil) != tt.want {
+				t.Errorf("%s with a %d-character id: validation error %v, want valid %t", name, tt.n, err, tt.want)
+			}
+		}
+	}
+}
+
+func TestErasureRPCsPastTheOpenRequestCap(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+
+	ctx := context.Background()
+	pg := testutil.SetupPostgres(t)
+	projectID := seedProject(t, ctx, pg)
+	if _, err := pg.PgW.Exec(ctx, `insert into compliance_requests (id, project_id, kind, external_id)
+		select 'cap' || lpad(g::text, 17, '0'), $1, 'erase', 'subject-' || g
+		from generate_series(1, $2::int) g`, projectID, coreprofiles.MaxOpenErasures); err != nil {
+		t.Fatalf("seed open requests: %v", err)
+	}
+	profileID := xid.New().String()
+	if _, err := dbwrite.New(pg.PgW).UpsertProfileByExternalID(ctx, dbwrite.UpsertProfileByExternalIDParams{
+		ID:         profileID,
+		ProjectID:  projectID,
+		ExternalID: postgres.NewText("subject-with-profile"),
+		Properties: map[string]any{},
+	}); err != nil {
+		t.Fatalf("upsert profile: %v", err)
+	}
+	s := NewServer(coreprofiles.NewService(pg.PgW, nil))
+
+	for name, call := range map[string]func() error{
+		"Delete": func() error {
+			_, err := s.Delete(authCtx(projectID),
+				connect.NewRequest(profilesv1.DeleteRequest_builder{Id: proto.String(profileID)}.Build()))
+			return err
+		},
+		"DeleteDataSubject": func() error {
+			_, err := s.DeleteDataSubject(authCtx(projectID),
+				connect.NewRequest(profilesv1.DeleteDataSubjectRequest_builder{ExternalId: proto.String("subject-new")}.Build()))
+			return err
+		},
+	} {
+		err := call()
+		var ae *apperr.Error
+		if !errors.As(err, &ae) || ae.Code() != connect.CodeResourceExhausted || ae.Reason() != apperr.ReasonResourceExhausted {
+			t.Errorf("%s past the cap: %v (%T), want a resource exhausted apperr", name, err, err)
+			continue
+		}
+		if strings.Contains(ae.Message(), "profiles:") {
+			t.Errorf("%s: message %q leaks the internal sentinel", name, ae.Message())
+		}
 	}
 }

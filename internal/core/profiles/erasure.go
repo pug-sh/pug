@@ -43,7 +43,17 @@ var (
 	// erase read boundary enforces kind = 'erase' in SQL via GetEraseRequestByID,
 	// which is stronger than a Go-side check.)
 	ErrInvalidComplianceStatus = errors.New("profiles: invalid compliance status")
+	// ErrTooManyOpenErasures is returned when a new erase request, or a failed one
+	// asked again, would put a project past MaxOpenErasures open requests. A request
+	// already open for the subject is still returned.
+	ErrTooManyOpenErasures = errors.New("profiles: too many open erase requests")
 )
+
+// MaxOpenErasures is how many erase requests a project may have open (pending or
+// processing) at once: one pass's freeze limit, so a pass can freeze a project's
+// whole backlog. Concurrent requests can each pass the count, so the cap can be
+// passed by however many run at once.
+const MaxOpenErasures = 1000
 
 // ComplianceStatus is the lifecycle of a compliance request. Mirrors the
 // compliance_requests.status CHECK constraint and the proto
@@ -404,6 +414,10 @@ func (s *Service) requestErasure(ctx context.Context, projectID, externalID, pro
 
 	qtx := s.write.WithTx(tx)
 
+	if err := s.roomForErasure(ctx, s.read.WithTx(tx), projectID); err != nil {
+		return "", "", err
+	}
+
 	if _, err := qtx.CreateComplianceRequest(ctx, dbwrite.CreateComplianceRequestParams{
 		ID:          requestID,
 		ProjectID:   projectID,
@@ -507,6 +521,9 @@ func (s *Service) reopenErasure(ctx context.Context, projectID, profileID, exter
 		return "", "", false, err
 	}
 	if status.canReopen() {
+		if err := s.roomForErasure(ctx, s.read, projectID); err != nil {
+			return "", "", false, err
+		}
 		n, err := s.write.ReopenComplianceRequest(ctx, dbwrite.ReopenComplianceRequestParams{
 			ID:        existing.ID,
 			ProjectID: projectID,
@@ -530,6 +547,22 @@ func (s *Service) reopenErasure(ctx context.Context, projectID, profileID, exter
 		slog.String("project_id", projectID), slog.String("request_id", existing.ID),
 		slog.String("prior_status", existing.Status))
 	return existing.ID, status, true, nil
+}
+
+// roomForErasure returns ErrTooManyOpenErasures when the project already has
+// MaxOpenErasures erase requests open.
+func (s *Service) roomForErasure(ctx context.Context, q *dbread.Queries, projectID string) error {
+	n, err := q.CountOpenEraseRequests(ctx, projectID)
+	if err != nil {
+		slog.ErrorContext(ctx, "failed counting open erasure requests", slogx.Error(err),
+			slog.String("project_id", projectID))
+		telemetry.RecordError(ctx, err)
+		return err
+	}
+	if n >= MaxOpenErasures {
+		return ErrTooManyOpenErasures
+	}
+	return nil
 }
 
 // currentStatus reads the status an erase request has now.

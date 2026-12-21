@@ -125,8 +125,9 @@ func TestReadQueries(t *testing.T) {
 		want string
 	}{
 		{"aliasQuery", aliasQuery,
-			"SELECT DISTINCT project_id, profile_id, alias_id FROM profile_aliases FINAL WHERE " +
-				"project_id IN (?) AND profile_id IN (?) AND (project_id, profile_id) IN ((?, ?))"},
+			"SELECT project_id, profile_id, alias_id FROM profile_aliases FINAL WHERE " +
+				"project_id IN (?) AND profile_id IN (?) AND (project_id, profile_id) IN ((?, ?)) " +
+				"LIMIT 2001 BY project_id, profile_id"},
 		{"countQuery", countQuery,
 			"SELECT project_id, distinct_id, count() FROM events WHERE " +
 				"project_id IN (?) AND distinct_id IN (?) AND (project_id, distinct_id) IN ((?, ?)) " +
@@ -188,14 +189,6 @@ func TestReadsAreNoLongerThanDeletes(t *testing.T) {
 		if r, d := emptyQueryLen(tt.read), emptyLen(named(t, tt.table), 0); r > d {
 			t.Errorf("the empty %s is %d bytes, longer than the empty delete on %s, %d", tt.name, r, tt.table, d)
 		}
-	}
-}
-
-// A profile id too long for the alias read is one of its request's identifiers, and the count
-// fails the request for it, as long as the count is no shorter a query.
-func TestAliasQueryIsNoLongerThanCountQuery(t *testing.T) {
-	if a, c := emptyQueryLen(aliasQuery), emptyQueryLen(countQuery); a > c {
-		t.Errorf("the empty alias read is %d bytes, longer than the empty count's %d", a, c)
 	}
 }
 

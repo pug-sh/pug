@@ -839,3 +839,43 @@ func TestErasure_ByID_BotTaggedIsErasable(t *testing.T) {
 		t.Errorf("bot activity rows = %d after erasure, want 0 (the bot = 1 row must go too)", got)
 	}
 }
+
+// TestErasure_OpenRequestsPerProjectAreCapped pins the cap on a project's open erase
+// requests: past it a new subject is refused, while a subject that already has an
+// open request still gets it back and another project is unaffected. Reviving a
+// failed request counts as opening one.
+func TestErasure_OpenRequestsPerProjectAreCapped(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+
+	ctx := context.Background()
+	pg := testutil.SetupPostgres(t)
+	projectID := seedProject(t, ctx, pg)
+	if _, err := pg.PgW.Exec(ctx, `insert into compliance_requests (id, project_id, kind, external_id)
+		select 'cap' || lpad(g::text, 17, '0'), $1, 'erase', 'subject-' || g
+		from generate_series(1, $2::int) g`, projectID, profiles.MaxOpenErasures); err != nil {
+		t.Fatalf("seed open requests: %v", err)
+	}
+	svc := profiles.NewService(pg.PgW, nil)
+
+	if _, _, err := svc.RequestErasureByExternalID(ctx, projectID, "subject-new", ""); !errors.Is(err, profiles.ErrTooManyOpenErasures) {
+		t.Errorf("request past the cap: err %v, want ErrTooManyOpenErasures", err)
+	}
+	if id, _, err := svc.RequestErasureByExternalID(ctx, projectID, "subject-1", ""); err != nil || id != "cap00000000000000001" {
+		t.Errorf("request for a subject with an open request: id %q, err %v; want that request", id, err)
+	}
+	if _, _, err := svc.RequestErasureByExternalID(ctx, seedProject(t, ctx, pg), "subject-new", ""); err != nil {
+		t.Errorf("request in another project: %v", err)
+	}
+
+	if _, err := pg.PgW.Exec(ctx, `update compliance_requests set status = 'failed' where id = 'cap00000000000000002'`); err != nil {
+		t.Fatalf("fail a request: %v", err)
+	}
+	if _, _, err := svc.RequestErasureByExternalID(ctx, projectID, "subject-new", ""); err != nil {
+		t.Fatalf("request once one failed: %v", err)
+	}
+	if _, _, err := svc.RequestErasureByExternalID(ctx, projectID, "subject-2", ""); !errors.Is(err, profiles.ErrTooManyOpenErasures) {
+		t.Errorf("reviving a failed request past the cap: err %v, want ErrTooManyOpenErasures", err)
+	}
+}

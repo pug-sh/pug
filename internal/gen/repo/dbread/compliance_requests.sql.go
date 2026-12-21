@@ -9,6 +9,20 @@ import (
 	"context"
 )
 
+const countOpenEraseRequests = `-- name: CountOpenEraseRequests :one
+select count(*)
+from compliance_requests
+where project_id = $1 and kind = 'erase' and status in ('pending', 'processing')
+`
+
+// A project's erase requests the erasure pass has yet to finish.
+func (q *Queries) CountOpenEraseRequests(ctx context.Context, projectID string) (int64, error) {
+	row := q.db.QueryRow(ctx, countOpenEraseRequests, projectID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const getEraseRequestByID = `-- name: GetEraseRequestByID :one
 select id, project_id, kind, profile_id, external_id, status, distinct_ids, session_ids, events_affected, requested_by, requested_at, completed_at, update_time, error, batch_id, first_statement, statement_count, done_tables from compliance_requests
 where id = $1 and project_id = $2 and kind = 'erase'

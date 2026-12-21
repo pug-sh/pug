@@ -5,6 +5,6 @@
 "shared.dashboards.v1": {"minor": 5, "status": "served", "digest": "sha256:b93063518960e97bec008b830608629f11b158340c9990ddc3e7c51337a4a763"},
 "shared.findings.v1": {"minor": 4, "status": "served", "digest": "sha256:2d847e8f03de6ee941bd83fa9825695954f0a949c7d4be6b39d542f33e36436e"},
 "shared.insights.v1": {"minor": 5, "status": "served", "digest": "sha256:585e3a618f7be50e0eb84640dabfc06f450563842a3ac68c00fc4b46b3c9a277"},
-"shared.profiles.v1": {"minor": 2, "status": "served", "digest": "sha256:ddd8790c133612bf2da6ac9dd9d9e038f72200000eb185b4351e38fc138706c9"},
+"shared.profiles.v1": {"minor": 3, "status": "served", "digest": "sha256:814b6168a80a619bcbbc088a2f759583065163175ee1ce83f7bbb035544b294e"},
 "shared.projects.v1": {"minor": 1, "status": "served", "digest": "sha256:c0c8b2e45763242b83b36ccc710f4759f3a39b619fae3801925f8767f616d48e"}
 }}

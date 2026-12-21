@@ -120,6 +120,15 @@ A repeat call for a `FAILED` request reopens it to `pending` and clears its
 error, as today, and now also its batch. It keeps its frozen identifiers. The
 next pass picks it up.
 
+The id or external id a request names is at most 255 characters, the longest
+identifier ingest stores. A project may have 1,000 erase requests open
+(`pending` or `processing`), one pass's freeze limit. Past that, a call that
+would open one more, a new request or a repeat call that would reopen a failed
+one, is refused with `RESOURCE_EXHAUSTED` until some finish. A call for a person
+whose request is already open still gets that request back. Calls at the same
+moment can each pass the count, so a project can go past the cap by as many as
+run at once.
+
 With no publish, a request can no longer be recorded and then lost on the way to
 the worker. The row is the job.
 
@@ -136,9 +145,15 @@ Each pass:
    one grouped query per table. Each request whose rows are gone completes (see
    "When a request is done"). One whose delete vanished with rows left goes
    back to the queue (see "Failures").
-2. **Freezes new requests**, up to 1,000 a pass, oldest first.
-   - It reads their aliases and counts their events in ClickHouse, once for all
-     of them, grouped like the row checks.
+2. **Freezes new requests**, up to 1,000 a pass, in turns: every project's
+   oldest request before any project's second, and so on, each project's own
+   oldest first. Which project goes first in a round changes every pass.
+   - It reads their aliases 20 requests at a time, at most 2,001 a profile, and
+     counts their events in ClickHouse, grouped like the row checks, until the
+     pass has resolved 20,000 identifiers. The requests after that wait for the
+     next pass as they are. The first request is resolved whatever its size, so
+     none waits forever. A profile with more than 2,000 aliases fails its own
+     request (see "Failures").
    - Then one Postgres transaction per request freezes its identifiers and
      event count, as today's `freezeIdentifiers` does, hard-deletes its devices
      and profile, as today's `hardDeletePostgres` does, and moves it to
@@ -229,10 +244,12 @@ Rules:
    it longest. `profile_aliases` statement `n` holds the profile ids of statement
    `n`'s requests, a split request's in its first statement only, and an empty
    statement is not queued.
-5. **At most 10 statements per batch.** Requests that don't fit wait for the
-   next pass, oldest first, so a later request never takes the place of an
-   earlier one. A request that alone needs more than 10 gets a batch of its
-   own. A pass also sends each table at most 10 deletes, oldest batch first,
+5. **At most 10 statements per batch.** A batch takes requests in the freeze's
+   turns, so one project's backlog can't hold back another project's requests.
+   Requests that don't fit wait for the next pass, and within a project a later
+   request never takes the place of an earlier one. A request that alone needs
+   more than 10 gets a batch of its own. One at the alias cap needs 9 at most,
+   even with every identifier 255 characters long. A pass also sends each table at most 10 deletes, oldest batch first,
    counting one that failed to send, since ClickHouse may have taken it. So
    statements an earlier pass couldn't queue never add to a new batch's: the
    rest wait for the next pass, as do a big request's statements past its
@@ -399,6 +416,7 @@ machine and are only indicative; the rows and bytes don't depend on load.
 | One of a request's statements is gone from `system.mutations` before a pass saw it finish, and the request has rows at or before its cut on that table | The pass cannot tell a killed delete from a finished one that ClickHouse pruned (`finished_mutations_to_keep`, 100 by default) with an uncovered row left. Either way the rows still need deleting. Once none of the request's statements on any table is still unfinished in `system.mutations`, the request goes back to no batch and joins the next batch on all four tables, and the pass logs it. Waiting for them keeps a second delete of its identifiers from being queued while one is still there. |
 | Same, and the request has no rows at or before its cut there | The request is done on that table. |
 | A request resolves no identifiers | Fails it, as the worker did, with the error `erasure request resolved no identifiers`. A `processing` request in no batch with none, which neither the freeze nor the old worker leaves, is failed by the batch that would take it, with the same error. |
+| A request's profile has more than 2,000 aliases | Fails it at the freeze, before anything is deleted, with the error `the profile has more than 2000 aliases`. The customer sees `FAILED` with that error, and a repeat call reopens the request and fails it the same way while the aliases are there. pug has no tool for this today. An operator can erase such a person only by hand: delete every alias's rows from `events` and `distinct_id_activity_states`, then the profile's rows from `profile_aliases`, all in ClickHouse, and call the request RPC again. With no aliases left, the next passes erase the rest and complete it. |
 | A request has an identifier too long for a statement | Fails it at the freeze, before its Postgres rows are deleted. A request the old worker froze is failed by the batch that would start with it. A batch that can't hold a request after its first statement, whose marker is shorter, ends before it, so the next batch starts with it. |
 | A request is still `processing` a day after its batch was queued | Records an error naming the batch and the tables it waits on, every pass. |
 | A Postgres, ClickHouse or Redis step fails | Records it and leaves the request where it was. The pass exits non-zero, and the next one retries. |
@@ -450,15 +468,14 @@ own.
 
 ## Statuses and the API
 
-No proto changes to `shared.profiles.v1`. The statuses keep their documented
-order:
+The statuses keep their documented order:
 
 | Status | Before | After |
 |---|---|---|
 | `PENDING` | until the worker took the message, seconds | until the next pass, up to 5 minutes |
 | `PROCESSING` | while the worker ran the deletes | from the freeze until the request's rows are gone |
 | `COMPLETED` | after the last delete returned | after the request's rows are gone |
-| `FAILED` | no identifiers, or a fifth failed delivery | no identifiers, or an identifier too long for a statement |
+| `FAILED` | no identifiers, or a fifth failed delivery | no identifiers, an identifier too long for a statement, or a profile with more than 2,000 aliases |
 
 `events_identified` is still counted at the freeze and `completed_at` set at
 completion. `error` is still set only on `FAILED`. A failing or slow delete is

@@ -3,6 +3,7 @@ package profiles
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 
 	"connectrpc.com/connect"
@@ -54,6 +55,9 @@ func (s *Server) Delete(
 		if errors.Is(err, coreprofiles.ErrProfileNotFound) {
 			return nil, apperr.NotFound(apperr.ReasonProfileNotFound, "profile not found", apperr.Resource("profile", profileID))
 		}
+		if errors.Is(err, coreprofiles.ErrTooManyOpenErasures) {
+			return nil, tooManyOpenErasures()
+		}
 		// Already logged + recorded at the service layer; only translate for the client.
 		return nil, connect.NewError(connect.CodeInternal, errors.New("failed to delete profile"))
 	}
@@ -81,6 +85,9 @@ func (s *Server) DeleteDataSubject(
 	if err != nil {
 		if errors.Is(err, coreprofiles.ErrProfileNotFound) {
 			return nil, apperr.NotFound(apperr.ReasonProfileNotFound, "profile not found", apperr.Resource("profile", externalID))
+		}
+		if errors.Is(err, coreprofiles.ErrTooManyOpenErasures) {
+			return nil, tooManyOpenErasures()
 		}
 		// Already logged + recorded at the service layer; only translate for the client.
 		return nil, connect.NewError(connect.CodeInternal, errors.New("failed to erase data subject"))
@@ -114,6 +121,13 @@ func (s *Server) GetDeletionRequest(
 	}
 
 	return connect.NewResponse(toDeletionRequestResponse(dr)), nil
+}
+
+// tooManyOpenErasures is the answer to an erase request past the project's cap on
+// open requests.
+func tooManyOpenErasures() error {
+	return apperr.Err(connect.CodeResourceExhausted, apperr.ReasonResourceExhausted,
+		fmt.Sprintf("This project has %d erasure requests in progress. Send more once some finish.", coreprofiles.MaxOpenErasures))
 }
 
 // requestedBy returns the initiating customer id for accountability, or "" for

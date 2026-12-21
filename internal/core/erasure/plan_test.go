@@ -253,3 +253,21 @@ func TestListsMeasureTheRendering(t *testing.T) {
 		}
 	}
 }
+
+// A request at the alias cap fits a batch even when every identifier is as long as ingest allows,
+// so the cap, not the batch, is what fails a request for its aliases.
+func TestARequestAtTheAliasCapFitsABatch(t *testing.T) {
+	const ingestMax = 255
+	r := frozen{id: "r1", projectID: strings.Repeat("p", 20), profileID: strings.Repeat("q", ingestMax)}
+	r.ids = append(r.ids, strings.Repeat("e", ingestMax), r.profileID)
+	for i := range maxAliases {
+		r.ids = append(r.ids, fmt.Sprintf("%05d", i)+strings.Repeat("a", ingestMax-5))
+	}
+	if !placeable(r, defaultLimits) {
+		t.Errorf("a request with %d identifiers of %d characters doesn't fit a batch", len(r.ids), ingestMax)
+	}
+	p := planBatch([]frozen{r}, defaultLimits)
+	if len(p.placed) != 1 || p.statements > defaultLimits.statements {
+		t.Errorf("planned %v in %d statements, want one request in at most %d", p.placed, p.statements, defaultLimits.statements)
+	}
+}
