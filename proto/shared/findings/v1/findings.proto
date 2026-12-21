@@ -63,7 +63,7 @@ export message ExplainRequest {
     id: "explain_request.counts_only"
     message: "Findings explain event counts for now."
     expression:
-      "this.spec.events.all(e, e.aggregation in ["
+      "this.spec.events.size() > 50 || this.spec.events.all(e, e.aggregation in ["
       "  shared.insights.v1.AggregationType.AGGREGATION_TYPE_UNSPECIFIED,"
       "  shared.insights.v1.AggregationType.AGGREGATION_TYPE_TOTAL"
       "])"

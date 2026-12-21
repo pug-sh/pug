@@ -1,10 +1,10 @@
 {"format": 1, "unserved": ["sdk.devices.v1", "shared.campaigns.v1", "shared.delivery.v1"], "packages": {
 "sdk.events.v1": {"minor": 2, "status": "served", "internal": ["EventBatch"], "digest": "sha256:3476df14dd16e19cbfe09838cbed8c5e4dd8f89f692aa1e5d2b7bbba75ae7ec7"},
 "sdk.profiles.v1": {"minor": 2, "status": "served", "internal": ["ProfileIdentifyMessage"], "digest": "sha256:70c4964eb13cd1e119eea70b03c57987f28bc81d7b2908e9b3825afd56e2815f"},
-"shared.activity.v1": {"minor": 1, "status": "served", "digest": "sha256:df366a3ec4332390cd7e341c2679ffd4c92c6a13dae7f68b38a659fb16130ef7"},
-"shared.dashboards.v1": {"minor": 6, "status": "served", "digest": "sha256:d6c559b8848b823bb219c28ab4c5d5be659f47d0e36093f86f00555d71ed6a12"},
-"shared.findings.v1": {"minor": 5, "status": "served", "digest": "sha256:b6dabff7d68ab6f22efe0dc3d1d30c9ba7d6202ea7f98755c7218e72e6438b17"},
-"shared.insights.v1": {"minor": 6, "status": "served", "digest": "sha256:e47dd7de36eb9e9781b368b426221561a327c76b0a0b01393932b8cd04babb32"},
+"shared.activity.v1": {"minor": 2, "status": "served", "digest": "sha256:a38edc8f2b6e0f531cfb1452ea7f71e339fdc0665945b1309d4dad463ba14fa3"},
+"shared.dashboards.v1": {"minor": 6, "status": "served", "digest": "sha256:7106cd2bccaf4928a8a0c5a24558acc9da6bb352ea882b3a9210fdb2d98cb004"},
+"shared.findings.v1": {"minor": 5, "status": "served", "digest": "sha256:edfafa3a7a13a0c6027991eb0cc12f80565a3942f08d45b9c61f23ec8d107309"},
+"shared.insights.v1": {"minor": 6, "status": "served", "digest": "sha256:9a331caea0ba0f24e887f1a2f8b7b5b02a8d3b6ac2c34332222276f1760eb9a5"},
 "shared.profiles.v1": {"minor": 2, "status": "served", "digest": "sha256:ddd8790c133612bf2da6ac9dd9d9e038f72200000eb185b4351e38fc138706c9"},
 "shared.projects.v1": {"minor": 1, "status": "served", "digest": "sha256:c0c8b2e45763242b83b36ccc710f4759f3a39b619fae3801925f8767f616d48e"}
 }}

@@ -2026,6 +2026,8 @@ type UpdateRequest_builder struct {
 	Uri *string
 	// The fields to replace, named as in Annotation: text, start_time, emoji,
 	// category, uri, end_time, ongoing and chart_query, or * for all of them.
+	// At most 20 paths, room for each field to come; the cap is the first rule,
+	// so a longer mask is refused before any rule walks it.
 	UpdateMask *fieldmaskpb.FieldMask
 	// Under CreateRequest.end_time's rules, but for its 400 days, which the
 	// database checks: an ongoing note may end however long it ran, and an
@@ -2379,7 +2381,7 @@ const file_dashboard_annotations_v1_annotations_proto_rawDesc = "" +
 	"\x0eCreateResponse\x12D\n" +
 	"\n" +
 	"annotation\x18\x01 \x01(\v2$.dashboard.annotations.v1.AnnotationR\n" +
-	"annotationX\x02\"\xf3\x0e\n" +
+	"annotationX\x02\"\x82\x11\n" +
 	"\rUpdateRequest\x12(\n" +
 	"\x02id\x18\x01 \x01(\tB\x18\xbaH\x15\xc8\x01\x01r\x102\x0e^[0-9a-v]{20}$R\x02id\x12\"\n" +
 	"\x04text\x18\x02 \x01(\tB\x0e\xbaH\vr\t\x10\x01\x18\xf4\x03\xba\x01\x01\x00R\x04text\x12I\n" +
@@ -2388,20 +2390,21 @@ const file_dashboard_annotations_v1_annotations_proto_rawDesc = "" +
 	"\x05emoji\x18\x04 \x01(\tB\a\xbaH\x04r\x02(@R\x05emoji\x12E\n" +
 	"\bcategory\x18\x05 \x01(\x0e2\x1f.common.annotations.v1.CategoryB\b\xbaH\x05\x82\x01\x02\x10\x01R\bcategory\x12\x88\x01\n" +
 	"\x03uri\x18\x06 \x01(\tBv\xbaHs\xba\x01k\n" +
-	"\turi_https\x12!uri must be empty or an https URI\x1a;this == '' || (this.startsWith('https://') && this.isUri())r\x03\x18\x80\x10R\x03uri\x12\xbb\x02\n" +
-	"\vupdate_mask\x18\a \x01(\v2\x1a.google.protobuf.FieldMaskB\xfd\x01\xbaH\xf9\x01\xba\x01\xf5\x01\n" +
-	"\x11update_mask_paths\x12iupdate_mask can name only text, start_time, emoji, category, uri, end_time, ongoing and chart_query, or *\x1authis.paths.all(p, p in ['text', 'start_time', 'emoji', 'category', 'uri', 'end_time', 'ongoing', 'chart_query', '*'])R\n" +
+	"\turi_https\x12!uri must be empty or an https URI\x1a;this == '' || (this.startsWith('https://') && this.isUri())r\x03\x18\x80\x10R\x03uri\x12\xb0\x03\n" +
+	"\vupdate_mask\x18\a \x01(\v2\x1a.google.protobuf.FieldMaskB\xf2\x02\xbaH\xee\x02\xba\x01W\n" +
+	"\x15update_mask_paths_max\x12%update_mask can name at most 20 paths\x1a\x17this.paths.size() <= 20\xba\x01\x90\x02\n" +
+	"\x11update_mask_paths\x12iupdate_mask can name only text, start_time, emoji, category, uri, end_time, ongoing and chart_query, or *\x1a\x8f\x01this.paths.size() > 20 || this.paths.all(p, p in ['text', 'start_time', 'emoji', 'category', 'uri', 'end_time', 'ongoing', 'chart_query', '*'])R\n" +
 	"updateMask\x12E\n" +
 	"\bend_time\x18\b \x01(\v2\x1a.google.protobuf.TimestampB\x0e\xbaH\v\xb2\x01\b*\x06\b\x80\x87\xb5\xc3\x03R\aendTime\x12\x18\n" +
 	"\aongoing\x18\t \x01(\bR\aongoing\x12E\n" +
 	"\vchart_query\x18\n" +
 	" \x01(\v2$.shared.insights.v1.InsightQuerySpecR\n" +
 	"chartQuery\x12(\n" +
-	"\x04etag\x18\v \x01(\tB\x14\xbaH\x11r\x0f2\r^[0-9]{1,20}$R\x04etag:\xc5\a\xbaH\xc1\a\x1a\xab\x01\n" +
-	"\rtext_required\x121text is required unless update_mask leaves it out\x1aghas(this.text) || (has(this.update_mask) && !this.update_mask.paths.exists(p, p == 'text' || p == '*'))\x1a\xc3\x01\n" +
-	"\x13start_time_required\x127start_time is required unless update_mask leaves it out\x1ashas(this.start_time) || (has(this.update_mask) && !this.update_mask.paths.exists(p, p == 'start_time' || p == '*'))\x1a\xca\x02\n" +
-	"\frange_length\x123end_time must be at least 1 minute after start_time\x1a\x84\x02!has(this.end_time) || !has(this.start_time) || (has(this.update_mask) && !(this.update_mask.paths.exists(p, p == 'start_time' || p == '*') && this.update_mask.paths.exists(p, p == 'end_time' || p == '*'))) || this.end_time - this.start_time >= duration('60s')\x1a\xfd\x01\n" +
-	"\x13ongoing_without_end\x12\x1fan ongoing note has no end_time\x1a\xc4\x01!(this.ongoing && has(this.end_time)) || (has(this.update_mask) && !(this.update_mask.paths.exists(p, p == 'ongoing' || p == '*') && this.update_mask.paths.exists(p, p == 'end_time' || p == '*')))X\x02\"X\n" +
+	"\x04etag\x18\v \x01(\tB\x14\xbaH\x11r\x0f2\r^[0-9]{1,20}$R\x04etag:\xdf\b\xbaH\xdb\b\x1a\xd2\x01\n" +
+	"\rtext_required\x121text is required unless update_mask leaves it out\x1a\x8d\x01this.update_mask.paths.size() > 20 || has(this.text) || (has(this.update_mask) && !this.update_mask.paths.exists(p, p == 'text' || p == '*'))\x1a\xea\x01\n" +
+	"\x13start_time_required\x127start_time is required unless update_mask leaves it out\x1a\x99\x01this.update_mask.paths.size() > 20 || has(this.start_time) || (has(this.update_mask) && !this.update_mask.paths.exists(p, p == 'start_time' || p == '*'))\x1a\xf0\x02\n" +
+	"\frange_length\x123end_time must be at least 1 minute after start_time\x1a\xaa\x02this.update_mask.paths.size() > 20 || !has(this.end_time) || !has(this.start_time) || (has(this.update_mask) && !(this.update_mask.paths.exists(p, p == 'start_time' || p == '*') && this.update_mask.paths.exists(p, p == 'end_time' || p == '*'))) || this.end_time - this.start_time >= duration('60s')\x1a\xa3\x02\n" +
+	"\x13ongoing_without_end\x12\x1fan ongoing note has no end_time\x1a\xea\x01this.update_mask.paths.size() > 20 || !(this.ongoing && has(this.end_time)) || (has(this.update_mask) && !(this.update_mask.paths.exists(p, p == 'ongoing' || p == '*') && this.update_mask.paths.exists(p, p == 'end_time' || p == '*')))X\x02\"X\n" +
 	"\x0eUpdateResponse\x12D\n" +
 	"\n" +
 	"annotation\x18\x01 \x01(\v2$.dashboard.annotations.v1.AnnotationR\n" +

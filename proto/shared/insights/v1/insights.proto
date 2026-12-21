@@ -229,7 +229,8 @@ message InsightQuerySpec {
     id: "insight_query_spec.numeric_agg_only_trends_segmentation"
     message: "SUM/AVG/MIN/MAX aggregation types are only supported for trends and segmentation"
     expression:
-      "this.insight_type in ["
+      "this.events.size() > 50"
+      "|| this.insight_type in ["
       "  shared.insights.v1.InsightType.INSIGHT_TYPE_TRENDS,"
       "  shared.insights.v1.InsightType.INSIGHT_TYPE_SEGMENTATION"
       "] || this.events.all(e,"
@@ -251,14 +252,17 @@ message InsightQuerySpec {
   option (buf.validate.message).cel = {
     id: "insight_query_spec.hidden_needs_formula"
     message: "an event can be hidden only when the spec has a formula"
-    expression: "this.formulas.size() > 0 || this.events.all(e, !e.hidden)"
+    expression: "this.events.size() > 50 || this.formulas.size() > 0 || this.events.all(e, !e.hidden)"
   };
 
   InsightType insight_type = 1 [(buf.validate.field) = {
     required: true
     enum: {defined_only: true, not_in: [0]}
   }];
-  repeated EventQuery events = 2;
+  // At most 50, more series than a chart can show. The rules above that walk
+  // events pass a longer list, which this cap then refuses: message rules run
+  // before field rules.
+  repeated EventQuery events = 2 [(buf.validate.field).repeated.max_items = 50];
   repeated Breakdown breakdowns = 3 [(buf.validate.field).repeated.max_items = 5];
   // How many breakdown values to keep, 10 when 0; the rest add up under
   // "$others". Trends keeps them per event and kind; with two or more events,
