@@ -224,8 +224,10 @@ A new package `dashboard.annotations.v1`: sign-in only, project from `x-project-
     answers `Aborted` with `ANNOTATION_CHANGED`, and nothing changes. An empty mask holds to
     the etag too. Without one the last write wins.
 - **`Delete`** deletes a person's note. A note pug wrote is soft-deleted, as in AIP-164:
-  `Delete` sets `delete_time` and keeps the row (`DismissPugAnnotation`, any origin but a
-  person's), so later passes extend that row instead of writing the note again. `List` leaves soft-deleted notes out, and there is no `Undelete` yet. The RPC's
+  `Delete` sets `delete_time` and keeps the row (`DismissPugAnnotation`, any origin the server
+  knows but a person's), so later passes extend that row instead of writing the note again. A
+  note of an origin the server doesn't know answers `NotFound` and stays as it is. `List` leaves
+  soft-deleted notes out, and there is no `Undelete` yet. The RPC's
   leading comment says all of this. With an `etag` it holds to it as `Update` does.
 - The etag is a condition in each write's `WHERE` clause, so the check and the write are one
   statement. When a write changes no row, the service reads the note: missing or deleted is
