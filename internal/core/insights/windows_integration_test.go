@@ -8,6 +8,7 @@ import (
 	"math"
 	"net/url"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -785,5 +786,106 @@ func TestIntegration_NewestEvent(t *testing.T) {
 	}
 	if got, ok, err := executor.NewestEvent(ctx, "proj_empty", now); err != nil || ok {
 		t.Errorf("a project without events: %v, %v, %v; want none", got, ok, err)
+	}
+}
+
+// A finding's chart filtered by two lists of 1,000 ids counts five windows under the server's
+// default max_query_size, as the 3 ids that have events do.
+func TestIntegration_CountWindowsLongFilterLists(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	ctx := t.Context()
+	ch := testutil.SetupClickHouse(t)
+	executor := insights.NewExecutor(ch.Conn)
+	const project = "proj_long_filter_lists"
+	ids := orderIDs(2000)
+	matching := []string{ids[0], ids[999], ids[1500]}
+
+	now := utc(12, 17, 0, 0)
+	windows := make([]insights.TimeWindow, 5)
+	var events []testutil.Event
+	for i := range windows {
+		to := now.AddDate(0, 0, -7*i)
+		windows[i] = insights.TimeWindow{From: to.AddDate(0, 0, -1), To: to}
+		// Window i holds i+1 events of the 3 ids, and one of an id on neither list.
+		for j := range i + 2 {
+			id := "other"
+			if j <= i {
+				id = matching[j%len(matching)]
+			}
+			e := windowEvent(project, "page_view", windows[i].From.Add(time.Duration(j)*time.Hour), nil)
+			e.Custom = map[string]string{"order_id": id}
+			events = append(events, e)
+		}
+	}
+	testutil.InsertEvents(ctx, t, ch.Conn, events...)
+
+	count := func(lists ...[]string) []int64 {
+		t.Helper()
+		filters := make([]*commonv1.PropertyFilter, len(lists))
+		for i, values := range lists {
+			filters[i] = commonv1.PropertyFilter_builder{
+				Property: proto.String("order_id"), Operator: commonv1.FilterOperator_FILTER_OPERATOR_IN.Enum(), Values: values,
+			}.Build()
+		}
+		req := countsReq("", false, "")
+		req.GetSpec().SetFilterGroups([]*insightsv1.FilterGroup{insightsv1.FilterGroup_builder{
+			Operator: commonv1.LogicalOperator_LOGICAL_OPERATOR_OR.Enum(), Filters: filters,
+		}.Build()})
+		counts, err := executor.CountWindows(ctx, project, req, nil, windows, now)
+		if err != nil {
+			t.Fatalf("CountWindows with %d lists: %v", len(lists), err)
+		}
+		return counts
+	}
+	want := []int64{1, 2, 3, 4, 5}
+	if got := count(matching); !slices.Equal(got, want) {
+		t.Fatalf("the 3 ids count %v, want %v", got, want)
+	}
+	if got := count(ids[:1000], ids[1000:]); !slices.Equal(got, want) {
+		t.Errorf("the two lists of 1,000 ids count %v, want %v, as the 3 ids do", got, want)
+	}
+}
+
+// CountWindows' reads share rows that have no time range of their own: a window's read selects
+// only its window's granules because ClickHouse pushes the window's span into it. Without that,
+// every window would read the project's whole history and count the same, so only the plan
+// shows it.
+func TestIntegration_CountWindowsReadOnlyTheirSpans(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	ctx := t.Context()
+	ch := testutil.SetupClickHouse(t)
+	const project = "proj_window_spans"
+	now := utc(12, 17, 0, 0)
+	windows := make([]insights.TimeWindow, 5)
+	var events []testutil.Event
+	for i := range windows {
+		to := now.AddDate(0, 0, -7*i)
+		windows[i] = insights.TimeWindow{From: to.AddDate(0, 0, -1), To: to}
+		events = append(events, windowEvent(project, "page_view", windows[i].From, nil))
+	}
+	testutil.InsertEvents(ctx, t, ch.Conn, events...)
+
+	req := countsReq("", false, "", equals("order_id", "o1"))
+	sql, args, err := insights.WindowCountsSQL(insights.NewExecutor(ch.Conn), project, req, windows, now)
+	if err != nil {
+		t.Fatalf("WindowCountsSQL: %v", err)
+	}
+	plan := explainPlan(ctx, t, ch.Conn, "indexes = 1", sql, args)
+	if got := strings.Count(plan, "ReadFromMergeTree"); got != len(windows) {
+		t.Errorf("events is read %d times, want %d, once per window:\n%s", got, len(windows), plan)
+	}
+	for _, w := range windows {
+		for _, want := range []string{
+			fmt.Sprintf("toStartOfMinute(occur_time) in [%d, +Inf)", w.From.Unix()),
+			fmt.Sprintf("toStartOfMinute(occur_time) in (-Inf, %d]", w.To.Unix()),
+		} {
+			if !strings.Contains(plan, want) {
+				t.Errorf("no read selects granules by %s:\n%s", want, plan)
+			}
+		}
 	}
 }

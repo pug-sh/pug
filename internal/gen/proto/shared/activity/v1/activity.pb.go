@@ -3161,7 +3161,7 @@ var File_shared_activity_v1_activity_proto protoreflect.FileDescriptor
 
 const file_shared_activity_v1_activity_proto_rawDesc = "" +
 	"\n" +
-	"!shared/activity/v1/activity.proto\x12\x12shared.activity.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1dcommon/v1/filter_schema.proto\x1a\x17common/v1/filters.proto\x1a\x14common/v1/time.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xda\x04\n" +
+	"!shared/activity/v1/activity.proto\x12\x12shared.activity.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1dcommon/v1/filter_schema.proto\x1a\x17common/v1/filters.proto\x1a\x14common/v1/time.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xf4\x04\n" +
 	"\x16GetActivityFeedRequest\x12'\n" +
 	"\vdistinct_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\n" +
 	"distinctId\x12\x1d\n" +
@@ -3175,8 +3175,8 @@ const file_shared_activity_v1_activity_proto_rawDesc = "" +
 	"\n" +
 	"page_token\x18\x06 \x01(\tR\tpageToken\x128\n" +
 	"\x06events\x18\a \x03(\v2\x16.common.v1.EventFilterB\b\xbaH\x05\x92\x01\x02\x102R\x06events\x12!\n" +
-	"\finclude_bots\x18\b \x01(\bR\vincludeBots:\xcb\x01\xbaH\xc7\x01\x1a\xc4\x01\n" +
-	"'activity_feed.events_non_empty_in_multi\x12Eeach event filter must specify a kind or at least one property filter\x1aRthis.events.size() <= 1|| this.events.all(e, e.kind != '' || e.filters.size() > 0)X\x02\"\xc3\x02\n" +
+	"\finclude_bots\x18\b \x01(\bR\vincludeBots:\xe5\x01\xbaH\xe1\x01\x1a\xde\x01\n" +
+	"'activity_feed.events_non_empty_in_multi\x12Eeach event filter must specify a kind or at least one property filter\x1althis.events.size() > 50|| this.events.size() <= 1|| this.events.all(e, e.kind != '' || e.filters.size() > 0)X\x02\"\xc3\x02\n" +
 	"\rActivityEvent\x12\x19\n" +
 	"\bevent_id\x18\x01 \x01(\tR\aeventId\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x1f\n" +
@@ -3198,7 +3198,7 @@ const file_shared_activity_v1_activity_proto_rawDesc = "" +
 	"$utmSourceR\n" +
 	"$utmMediumR\f$utmCampaignR\t$pathnameR\t$hostnameR\t$referrerR\x0f$referrerDomainR\b$channelR\a$localeR\v$screenSizeR\b$utmTermR\v$utmContentR\n" +
 	"$pageTitleR\x04$botR\v$bot_reasonR\bproperty\x12>\n" +
-	"\x06source\x18\x02 \x01(\x0e2\x19.common.v1.PropertySourceB\v\xbaH\b\xc8\x01\x01\x82\x01\x02\x18\x01R\x06sourceX\x02\"\xad\x10\n" +
+	"\x06source\x18\x02 \x01(\x0e2\x19.common.v1.PropertySourceB\v\xbaH\b\xc8\x01\x01\x82\x01\x02\x18\x01R\x06sourceX\x02\"\xc7\x10\n" +
 	"\x17GetEventExplorerRequest\x12\x1f\n" +
 	"\vdistinct_id\x18\x01 \x01(\tR\n" +
 	"distinctId\x12\x1d\n" +
@@ -3216,21 +3216,21 @@ const file_shared_activity_v1_activity_proto_rawDesc = "" +
 	"\x04sort\x18\t \x01(\x0e2%.shared.activity.v1.EventExplorerSortB\b\xbaH\x05\x82\x01\x02\x10\x01R\x04sort\x12_\n" +
 	"\x0esort_direction\x18\n" +
 	" \x01(\x0e2..shared.activity.v1.EventExplorerSortDirectionB\b\xbaH\x05\x82\x01\x02\x10\x01R\rsortDirection\x12R\n" +
-	"\rsort_property\x18\v \x01(\v2-.shared.activity.v1.EventExplorerSortPropertyR\fsortProperty:\xab\v\xbaH\xa7\v\x1a\xc5\x01\n" +
-	"(event_explorer.events_non_empty_in_multi\x12Eeach event filter must specify a kind or at least one property filter\x1aRthis.events.size() <= 1|| this.events.all(e, e.kind != '' || e.filters.size() > 0)\x1a\xe1\x01\n" +
+	"\rsort_property\x18\v \x01(\v2-.shared.activity.v1.EventExplorerSortPropertyR\fsortProperty:\xc5\v\xbaH\xc1\v\x1a\xdf\x01\n" +
+	"(event_explorer.events_non_empty_in_multi\x12Eeach event filter must specify a kind or at least one property filter\x1althis.events.size() > 50|| this.events.size() <= 1|| this.events.all(e, e.kind != '' || e.filters.size() > 0)\x1a\xe1\x01\n" +
 	"\x1cevent_explorer.sort_property\x12Tsort_property is required with EVENT_EXPLORER_SORT_PROPERTY and allowed only with it\x1akhas(this.sort_property) == (this.sort == shared.activity.v1.EventExplorerSort.EVENT_EXPLORER_SORT_PROPERTY)\x1a\xac\x02\n" +
 	"#event_explorer.page_token_time_sort\x12Lonly the time sort pages: send page_token only with EVENT_EXPLORER_SORT_TIME\x1a\xb6\x01this.page_token == ''|| this.sort == shared.activity.v1.EventExplorerSort.EVENT_EXPLORER_SORT_UNSPECIFIED|| this.sort == shared.activity.v1.EventExplorerSort.EVENT_EXPLORER_SORT_TIME\x1a\xa9\x02\n" +
 	"\x1devent_explorer.sort_page_size\x12Oa sort other than time returns at most 200 events: set page_size to 200 or less\x1a\xb6\x01this.sort == shared.activity.v1.EventExplorerSort.EVENT_EXPLORER_SORT_UNSPECIFIED|| this.sort == shared.activity.v1.EventExplorerSort.EVENT_EXPLORER_SORT_TIME|| this.page_size <= 200\x1a\x9d\x03\n" +
 	"\"event_explorer.sort_property_range\x12\x82\x01sorting by $url, $pathname, $referrer, $pageTitle, $browserVersion, $city or $osVersion requires a time range of at most 361 hours\x1a\xf1\x01!has(this.sort_property)|| !(this.sort_property.property in ['$url', '$pathname', '$referrer', '$pageTitle', '$browserVersion', '$city', '$osVersion'])|| (has(this.time_range) && this.time_range.to <= this.time_range.from + duration('361h'))X\x02\"\x7f\n" +
 	"\x18GetEventExplorerResponse\x129\n" +
 	"\x06events\x18\x01 \x03(\v2!.shared.activity.v1.ActivityEventR\x06events\x12&\n" +
-	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageTokenX\x02\"\xcd\x03\n" +
-	"\x18GetPropertyValuesRequest\x12S\n" +
-	"\fproperty_key\x18\x01 \x01(\tB0\xbaH-\xc8\x01\x01r(2&^\\$?[a-zA-Z0-9_-]+(\\.[a-zA-Z0-9_-]+)*$R\vpropertyKey\x12@\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageTokenX\x02\"\xd3\x03\n" +
+	"\x18GetPropertyValuesRequest\x12V\n" +
+	"\fproperty_key\x18\x01 \x01(\tB3\xbaH0\xc8\x01\x01r+\x18\x80\b2&^\\$?[a-zA-Z0-9_-]+(\\.[a-zA-Z0-9_-]+)*$R\vpropertyKey\x12@\n" +
 	"\x06source\x18\x02 \x01(\x0e2\x19.common.v1.PropertySourceB\r\xbaH\n" +
-	"\xc8\x01\x01\x82\x01\x04\x10\x01 \x00R\x06source\x127\n" +
+	"\xc8\x01\x01\x82\x01\x04\x10\x01 \x00R\x06source\x12:\n" +
 	"\n" +
-	"event_kind\x18\x03 \x01(\tB\x18\xbaH\x15r\x132\x11^[a-zA-Z0-9_.-]*$R\teventKind:\xde\x01\xbaH\xda\x01\x1a\xd7\x01\n" +
+	"event_kind\x18\x03 \x01(\tB\x1b\xbaH\x18r\x16\x18\xff\x012\x11^[a-zA-Z0-9_.-]*$R\teventKind:\xde\x01\xbaH\xda\x01\x1a\xd7\x01\n" +
 	"2get_property_values_request.auto_key_dollar_prefix\x12?auto property keys must start with '$' (for example '$browser')\x1a`this.source != common.v1.PropertySource.PROPERTY_SOURCE_AUTO|| this.property_key.startsWith('$')X\x02\"5\n" +
 	"\x19GetPropertyValuesResponse\x12\x16\n" +
 	"\x06values\x18\x01 \x03(\tR\x06valuesX\x02\"\x9e\x01\n" +

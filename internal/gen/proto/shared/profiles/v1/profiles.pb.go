@@ -2697,18 +2697,19 @@ const file_shared_profiles_v1_profiles_proto_rawDesc = "" +
 	"\x02id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x02id\x12!\n" +
 	"\finclude_bots\x18\x02 \x01(\bR\vincludeBotsX\x02\"F\n" +
 	"\vGetResponse\x125\n" +
-	"\aprofile\x18\x01 \x01(\v2\x1b.shared.profiles.v1.ProfileR\aprofileX\x02\"\x86\x01\n" +
-	"\vFilterGroup\x12=\n" +
-	"\afilters\x18\x01 \x03(\v2\x19.common.v1.PropertyFilterB\b\xbaH\x05\x92\x01\x02\b\x01R\afilters\x126\n" +
-	"\boperator\x18\x02 \x01(\x0e2\x1a.common.v1.LogicalOperatorR\boperatorX\x02\"\xab\x01\n" +
-	"\x17ProfileListSortProperty\x12L\n" +
-	"\bproperty\x18\x01 \x01(\tB0\xbaH-\xc8\x01\x01r(2&^\\$?[a-zA-Z0-9_-]+(\\.[a-zA-Z0-9_-]+)*$R\bproperty\x12@\n" +
+	"\aprofile\x18\x01 \x01(\v2\x1b.shared.profiles.v1.ProfileR\aprofileX\x02\"\x88\x01\n" +
+	"\vFilterGroup\x12?\n" +
+	"\afilters\x18\x01 \x03(\v2\x19.common.v1.PropertyFilterB\n" +
+	"\xbaH\a\x92\x01\x04\b\x01\x102R\afilters\x126\n" +
+	"\boperator\x18\x02 \x01(\x0e2\x1a.common.v1.LogicalOperatorR\boperatorX\x02\"\xae\x01\n" +
+	"\x17ProfileListSortProperty\x12O\n" +
+	"\bproperty\x18\x01 \x01(\tB3\xbaH0\xc8\x01\x01r+\x18\x80\b2&^\\$?[a-zA-Z0-9_-]+(\\.[a-zA-Z0-9_-]+)*$R\bproperty\x12@\n" +
 	"\x06source\x18\x02 \x01(\x0e2\x19.common.v1.PropertySourceB\r\xbaH\n" +
-	"\xc8\x01\x01\x82\x01\x04\x18\x01\x18\x03R\x06sourceX\x02\"\xe9\x05\n" +
+	"\xc8\x01\x01\x82\x01\x04\x18\x01\x18\x03R\x06sourceX\x02\"\xf3\x05\n" +
 	"\vListRequest\x12\x1d\n" +
 	"\n" +
-	"page_token\x18\x01 \x01(\tR\tpageToken\x12D\n" +
-	"\rfilter_groups\x18\x02 \x03(\v2\x1f.shared.profiles.v1.FilterGroupR\ffilterGroups\x12P\n" +
+	"page_token\x18\x01 \x01(\tR\tpageToken\x12N\n" +
+	"\rfilter_groups\x18\x02 \x03(\v2\x1f.shared.profiles.v1.FilterGroupB\b\xbaH\x05\x92\x01\x02\x102R\ffilterGroups\x12P\n" +
 	"\x16filter_groups_operator\x18\x03 \x01(\x0e2\x1a.common.v1.LogicalOperatorR\x14filterGroupsOperator\x12!\n" +
 	"\finclude_bots\x18\x04 \x01(\bR\vincludeBots\x12A\n" +
 	"\x04sort\x18\x05 \x01(\x0e2#.shared.profiles.v1.ProfileListSortB\b\xbaH\x05\x82\x01\x02\x10\x01R\x04sort\x12]\n" +

@@ -42,6 +42,9 @@ func (s *server) Explain(
 	if err != nil {
 		return nil, err
 	}
+	if err := coreinsights.CheckSpecSize(req.Msg.GetSpec()); err != nil {
+		return nil, explainError(req.Msg, err)
+	}
 	finding, err := s.service.Explain(ctx, principal.Project.ID, principal.Project.ReportingTimezone, req.Msg, time.Now())
 	if err != nil {
 		return nil, explainError(req.Msg, err)
