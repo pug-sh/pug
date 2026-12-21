@@ -434,6 +434,25 @@ func TestBatchIdentify_SkipsInvalidItems(t *testing.T) {
 	}
 }
 
+// An item that breaks several rules is listed with the first alone.
+func TestBatchIdentify_ListsAnItemsFirstBrokenRule(t *testing.T) {
+	spy := &spyJetStream{}
+	res, err := NewServer(spy).BatchIdentify(sdkContext("proj-test"), batch(
+		identify(t, "cookieless-\x00", "\x00", strings.Repeat("d", 37), nil),
+	))
+	if err != nil {
+		t.Fatalf("BatchIdentify: %v", err)
+	}
+	invalid := res.Msg.GetInvalidIdentifies()
+	if len(invalid) != 1 {
+		t.Fatalf("invalid_identifies = %v, want one entry", invalid)
+	}
+	want := "external_id: external_id must not start with the reserved 'cookieless-' prefix"
+	if v := invalid[0].GetViolations(); len(v) != 1 || v[0] != want {
+		t.Errorf("violations = %q, want only %q", v, want)
+	}
+}
+
 // Items are checked before merging: {c} would otherwise merge into the bad item's
 // message and be skipped with it.
 func TestBatchIdentify_SkipsInvalidItemBeforeMerging(t *testing.T) {

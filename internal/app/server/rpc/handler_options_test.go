@@ -2,11 +2,15 @@ package rpc
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
+	"slices"
 	"sync"
 	"testing"
+	"time"
 
 	"connectrpc.com/authn"
 	"connectrpc.com/connect"
@@ -14,13 +18,17 @@ import (
 	"go.opentelemetry.io/otel/codes"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
+	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/protobuf/proto"
 
 	coreorgs "github.com/pug-sh/pug/internal/core/orgs"
 	"github.com/pug-sh/pug/internal/correlation"
 	"github.com/pug-sh/pug/internal/deps/telemetry"
+	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	orgsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/orgs/v1"
 	"github.com/pug-sh/pug/internal/gen/proto/dashboard/orgs/v1/orgsv1connect"
+	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
+	"github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1/insightsv1connect"
 	profilesv1 "github.com/pug-sh/pug/internal/gen/proto/shared/profiles/v1"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/profiles/v1/profilesv1connect"
 	"github.com/pug-sh/pug/internal/gen/repo/dbread"
@@ -235,5 +243,93 @@ func TestHandlerOptions_canceledRequestIsNotAServerError(t *testing.T) {
 	}
 	if levels := logs.gotLevels(); len(levels) != 1 || levels[0] != slog.LevelWarn {
 		t.Errorf("access log levels = %v, want one WARN", levels)
+	}
+}
+
+// TestHandlerOptions_refusesWithTheFirstBrokenRule: validation stops at a request's
+// first broken rule, so an empty Query, which leaves three required fields out, is
+// refused naming one.
+func TestHandlerOptions_refusesWithTheFirstBrokenRule(t *testing.T) {
+	opts, _, _ := recordChain(t, fakeRoleLookup{})
+	_, handler := insightsv1connect.NewInsightsServiceHandler(insightsv1connect.UnimplementedInsightsServiceHandler{}, opts)
+	srv := serveAs(t, &Principal{
+		AuthType: AuthTypePrivateKey,
+		Project:  &dbread.Project{ID: "proj-1", OrgID: "org-1"},
+	}, handler)
+
+	_, err := insightsv1connect.NewInsightsServiceClient(srv.Client(), srv.URL).
+		Query(context.Background(), connect.NewRequest(&insightsv1.QueryRequest{}))
+	cerr, ok := errors.AsType[*connect.Error](err)
+	if !ok || cerr.Code() != connect.CodeInvalidArgument {
+		t.Fatalf("err = %v, want InvalidArgument from validate", err)
+	}
+	var fields []string
+	for _, d := range cerr.Details() {
+		if msg, err := d.Value(); err == nil {
+			if br, ok := msg.(*errdetails.BadRequest); ok {
+				for _, fv := range br.GetFieldViolations() {
+					fields = append(fields, fv.GetField())
+				}
+			}
+		}
+	}
+	if want := []string{"spec"}; !slices.Equal(fields, want) {
+		t.Errorf("BadRequest names %q, want %q", fields, want)
+	}
+}
+
+// The interceptor's validator stops at a request's first broken rule: a spec with a
+// million empty filters in a group, or a million values over the length limit, is
+// refused with one violation, in little time and memory.
+func TestFailFastValidatorStopsAtTheFirstBrokenRule(t *testing.T) {
+	empty := make([]*commonv1.PropertyFilter, 1_000_000)
+	for i := range empty {
+		empty[i] = &commonv1.PropertyFilter{}
+	}
+	value := long(1025)
+	tooLong := make([]string, 1_000_000)
+	for i := range tooLong {
+		tooLong[i] = value
+	}
+	tests := []struct {
+		name string
+		req  *insightsv1.QueryRequest
+		want string
+	}{
+		{
+			name: "a million empty filters",
+			req: trendsQuery(func(s *insightsv1.InsightQuerySpec) {
+				s.SetFilterGroups([]*insightsv1.FilterGroup{groupOf(empty...)})
+			}),
+			want: "spec.filter_groups.filters: repeated.max_items",
+		},
+		{
+			name: "a million values over the length limit",
+			req: trendsQuery(func(s *insightsv1.InsightQuerySpec) {
+				s.SetFilterGroups([]*insightsv1.FilterGroup{groupOf(inFilter(tooLong...))})
+			}),
+			want: "spec.filter_groups.filters.values: repeated.max_items",
+		},
+	}
+	// The validator compiles a message's rules on first use; do it off the clock.
+	_ = failFastValidator{}.Validate(trendsQuery(func(*insightsv1.InsightQuerySpec) {}))
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var before, after runtime.MemStats
+			runtime.ReadMemStats(&before)
+			start := time.Now()
+			err := failFastValidator{}.Validate(tt.req)
+			took := time.Since(start)
+			runtime.ReadMemStats(&after)
+			if got := brokenRules(err); len(got) != 1 || got[0] != tt.want {
+				t.Fatalf("broke %d rules, first %q, want only %q", len(got), got[:min(len(got), 1)], tt.want)
+			}
+			if took > time.Second {
+				t.Errorf("took %v, want under a second", took)
+			}
+			if alloc := after.TotalAlloc - before.TotalAlloc; alloc > 1<<20 {
+				t.Errorf("allocated %d bytes, want under 1 MiB", alloc)
+			}
+		})
 	}
 }

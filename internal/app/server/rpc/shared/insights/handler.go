@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"google.golang.org/protobuf/proto"
 
 	"github.com/pug-sh/pug/internal/app/server/rpc"
 	"github.com/pug-sh/pug/internal/apperr"
@@ -50,6 +51,9 @@ func (s *server) Query(
 	if err != nil {
 		return nil, err
 	}
+	if err := coreinsights.CheckSpecSize(req.Msg.GetSpec()); err != nil {
+		return nil, apperr.Invalid(apperr.ReasonInvalidInsightQuery, "invalid query parameters: "+err.Error())
+	}
 
 	// Bucketing timezone is server-authoritative: inject the project's stored
 	// reporting_timezone, ignoring any client-supplied value, so day/week/month
@@ -79,6 +83,9 @@ func (s *server) SegmentUsers(
 	principal, err := rpc.MustGetPrincipalWithProject(ctx)
 	if err != nil {
 		return nil, err
+	}
+	if err := coreinsights.CheckSpecSize(segmentSelection(req.Msg)); err != nil {
+		return nil, apperr.Invalid(apperr.ReasonInvalidInsightQuery, "invalid query parameters: "+err.Error())
 	}
 
 	sql, args, err := coreinsights.BuildSegmentUsersQuery(req.Msg, principal.Project.ID)
@@ -112,6 +119,16 @@ func (s *server) SegmentUsers(
 	}
 
 	return connect.NewResponse(resp), nil
+}
+
+// segmentSelection is the request without its paging fields, so that every page
+// of one selection measures the same, at any page size. page_token's max_len and
+// page_size's lte bound them.
+func segmentSelection(req *insightsv1.SegmentUsersRequest) *insightsv1.SegmentUsersRequest {
+	selection := proto.CloneOf(req)
+	selection.ClearPageToken()
+	selection.ClearPageSize()
+	return selection
 }
 
 func (s *server) GetFilterSchema(

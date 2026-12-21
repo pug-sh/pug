@@ -12,6 +12,7 @@ import (
 	"github.com/rs/xid"
 	"google.golang.org/protobuf/proto"
 
+	coreinsights "github.com/pug-sh/pug/internal/core/insights"
 	"github.com/pug-sh/pug/internal/core/insights/formula"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	dashboardsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/dashboards/v1"
@@ -573,16 +574,19 @@ func checkPlacement(tiles []patchTile) error {
 	return nil
 }
 
-// checkQueries validates, as QueryDashboard does, the query of each insight tile
-// whose spec the call set, or of every insight tile when the window changed. It
-// also checks their formulas, which QueryDashboard doesn't.
+// checkQueries checks, as QueryDashboard does, the size and rules of the query of
+// each insight tile whose spec the call set, or of every insight tile when the
+// window changed. It also checks their formulas, which QueryDashboard doesn't.
 func checkQueries(tiles []patchTile, timeRange *commonv1.TimeRange, granularity insightsv1.Granularity, timezone string, all bool) error {
 	for _, t := range tiles {
 		insight, ok := t.payload.Content.(InsightTile)
 		if !ok || (!all && !t.queried) {
 			continue
 		}
-		if err := protovalidate.Validate(TileQuery(insight.Spec, timeRange, granularity, timezone)); err != nil {
+		if err := coreinsights.CheckSpecSize(insight.Spec); err != nil {
+			return &TileQueryError{Message: fmt.Sprintf("%s: %v", t.label, err)}
+		}
+		if err := protovalidate.Validate(TileQuery(insight.Spec, timeRange, granularity, timezone), protovalidate.WithFailFast()); err != nil {
 			return &TileQueryError{Message: fmt.Sprintf("%s doesn't fit the dashboard's window: %v", t.label, err)}
 		}
 		if err := checkFormulas(insight.Spec, t.label); err != nil {

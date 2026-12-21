@@ -76,11 +76,14 @@ service ActivityService {
 export message GetActivityFeedRequest {
   // In a multi-event filter list, each event must specify a kind or at least one property filter.
   // A single-element list with an empty EventFilter is allowed (matches all events).
+  // Past events' cap of 50 the rule passes, and the cap refuses the list: message
+  // rules run before field rules.
   option (buf.validate.message).cel = {
     id: "activity_feed.events_non_empty_in_multi"
     message: "each event filter must specify a kind or at least one property filter"
     expression:
-      "this.events.size() <= 1"
+      "this.events.size() > 50"
+      "|| this.events.size() <= 1"
       "|| this.events.all(e, e.kind != '' || e.filters.size() > 0)"
   };
   // Required. The profile ID to fetch events for.
@@ -211,11 +214,14 @@ export message EventExplorerSortProperty {
 
 export message GetEventExplorerRequest {
   // In a multi-event filter list, each event must specify a kind or at least one property filter.
+  // Past events' cap of 50 the rule passes, and the cap refuses the list: message
+  // rules run before field rules.
   option (buf.validate.message).cel = {
     id: "event_explorer.events_non_empty_in_multi"
     message: "each event filter must specify a kind or at least one property filter"
     expression:
-      "this.events.size() <= 1"
+      "this.events.size() > 50"
+      "|| this.events.size() <= 1"
       "|| this.events.all(e, e.kind != '' || e.filters.size() > 0)"
   };
   option (buf.validate.message).cel = {
@@ -314,14 +320,20 @@ export message GetPropertyValuesRequest {
   string property_key = 1 [(buf.validate.field) = {
     required: true
     // See common.v1.PropertyFilter.property for the empty-segment rationale.
-    string: {pattern: "^\\$?[a-zA-Z0-9_-]+(\\.[a-zA-Z0-9_-]+)*$"}
+    string: {
+      pattern: "^\\$?[a-zA-Z0-9_-]+(\\.[a-zA-Z0-9_-]+)*$"
+      max_len: 1024
+    }
   }];
   common.v1.PropertySource source = 2 [(buf.validate.field) = {
     required: true
     enum: {defined_only: true, not_in: [0]}
   }];
   string event_kind = 3 [(buf.validate.field) = {
-    string: {pattern: "^[a-zA-Z0-9_.-]*$"}
+    string: {
+      pattern: "^[a-zA-Z0-9_.-]*$"
+      max_len: 255
+    }
   }];
 }
 
