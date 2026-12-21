@@ -147,9 +147,13 @@ every write.
 
 Migration 041 adds two origins pug writes, `ORIGIN_TRAFFIC_SOURCE` and `ORIGIN_TRAFFIC_GAP`, with
 `details` and `group_key`. `details` is read as `burst` is, dropping the fields a newer pass
-writes. A server rolled back past one that knows more origins leaves that one's notes out of
-`List`, with a warning, and finds none of them by id, so the rest of the project's notes still
-show. 041's down deletes the new origins' notes.
+writes. From 041's release on, a server rolled back past one that knows more origins leaves that
+one's notes out of `List`, with a warning, and finds none of them by id, so the rest of the
+project's notes still show. A server from before 041 leaves nothing out: its `List` fails on a
+page that holds a note of an origin it doesn't know, and so does `Explain` when its window holds
+one. So a pass that writes the new origins is switched on only once no server will be rolled back
+past 041's release; rolling one back past it takes 041's down first, which deletes the new
+origins' notes.
 
 Check constraints:
 - `origin` is one of the four names.
