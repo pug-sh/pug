@@ -57,6 +57,8 @@ type Annotation struct {
 	Span         pgtype.Range[pgtype.Timestamptz]
 	ChartQuery   []byte
 	Version      int64
+	Details      map[string]any
+	GroupKey     pgtype.Text
 }
 
 type ApiKey struct {
