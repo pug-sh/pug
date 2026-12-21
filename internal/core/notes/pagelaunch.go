@@ -157,12 +157,13 @@ func (s *Service) pageLaunches(ctx context.Context, projects []Project, now time
 }
 
 // launchesInZone judges one zone's projects. A page that drew
-// launchMinVisitors visitors today and none before the window's first day in
-// the launchScreenDays days before today is busy. A busy page with a launch
-// note, dismissed or not, extends it while the note's first view is in the
-// window. One with none is a candidate, noted when it has no views before the
-// window at all, and the project's first day came launchMinProjectDays or
-// more days before the page's first view.
+// launchMinVisitors visitors today is busy, and a busy page viewed in the
+// launchScreenDays days before today, before the window's first day, is old.
+// A busy page that isn't old and has a launch note, dismissed or not, extends
+// it while the note's first view is in the window. One with none is a
+// candidate, noted when it has no views before the window at all and the
+// project's first day came launchMinProjectDays or more days before the
+// page's first view.
 func (s *Service) launchesInZone(ctx context.Context, r reader, z zoneProjects, created map[string]time.Time, now time.Time,
 	res *Result,
 ) error {
