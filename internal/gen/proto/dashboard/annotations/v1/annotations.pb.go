@@ -40,7 +40,7 @@ const (
 	// Pug wrote it when the project's visitors fell far below usual.
 	Origin_ORIGIN_TRAFFIC_GAP Origin = 4
 	// Pug wrote it for a milestone of the project's own: its best day yet, or
-	// its first visitors from an AI assistant.
+	// its first visitors from AI assistants.
 	Origin_ORIGIN_MILESTONE Origin = 5
 	// Pug wrote it for a page that was new and drew many visitors soon after.
 	Origin_ORIGIN_PAGE_LAUNCH Origin = 6
@@ -2129,7 +2129,7 @@ type MilestoneDetails_builder struct {
 	// Fields of oneof xxx_hidden_Milestone:
 	// A day, or days running, each the project's best yet.
 	BestDay *BestDay
-	// The project's first visitors from an AI assistant.
+	// The project's first visitors from AI assistants.
 	FirstAiVisit *FirstAiVisit
 	// -- end of xxx_hidden_Milestone
 }
@@ -2167,7 +2167,7 @@ type milestoneDetails_BestDay struct {
 }
 
 type milestoneDetails_FirstAiVisit struct {
-	// The project's first visitors from an AI assistant.
+	// The project's first visitors from AI assistants.
 	FirstAiVisit *FirstAiVisit `protobuf:"bytes,2,opt,name=first_ai_visit,json=firstAiVisit,oneof"`
 }
 
@@ -2432,12 +2432,11 @@ func (b0 BestDay_builder) Build() *BestDay {
 	return m0
 }
 
-// The project's first visitors from an AI assistant, by its referrer or its
-// links' utm_source.
+// The project's first visitors from AI assistants, as the channel taxonomy
+// tells them by their referrer and utm_source.
 type FirstAiVisit struct {
 	state                   protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_VisitorCount int64                  `protobuf:"varint,1,opt,name=visitor_count,json=visitorCount"`
-	xxx_hidden_Assistant    *string                `protobuf:"bytes,2,opt,name=assistant"`
 	XXX_raceDetectHookData  protoimpl.RaceDetectHookData
 	XXX_presence            [1]uint32
 	unknownFields           protoimpl.UnknownFields
@@ -2476,24 +2475,9 @@ func (x *FirstAiVisit) GetVisitorCount() int64 {
 	return 0
 }
 
-func (x *FirstAiVisit) GetAssistant() string {
-	if x != nil {
-		if x.xxx_hidden_Assistant != nil {
-			return *x.xxx_hidden_Assistant
-		}
-		return ""
-	}
-	return ""
-}
-
 func (x *FirstAiVisit) SetVisitorCount(v int64) {
 	x.xxx_hidden_VisitorCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 2)
-}
-
-func (x *FirstAiVisit) SetAssistant(v string) {
-	x.xxx_hidden_Assistant = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 2)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 1)
 }
 
 func (x *FirstAiVisit) HasVisitorCount() bool {
@@ -2503,21 +2487,9 @@ func (x *FirstAiVisit) HasVisitorCount() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 0)
 }
 
-func (x *FirstAiVisit) HasAssistant() bool {
-	if x == nil {
-		return false
-	}
-	return protoimpl.X.Present(&(x.XXX_presence[0]), 1)
-}
-
 func (x *FirstAiVisit) ClearVisitorCount() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_VisitorCount = 0
-}
-
-func (x *FirstAiVisit) ClearAssistant() {
-	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 1)
-	x.xxx_hidden_Assistant = nil
 }
 
 type FirstAiVisit_builder struct {
@@ -2525,10 +2497,6 @@ type FirstAiVisit_builder struct {
 
 	// Distinct visitors from AI assistants over the note's span.
 	VisitorCount *int64
-	// The assistant that the most of them came from on one day of the note,
-	// when 15 or more did: a domain of pug's list of them, such as chatgpt.com.
-	// Empty until one did.
-	Assistant *string
 }
 
 func (b0 FirstAiVisit_builder) Build() *FirstAiVisit {
@@ -2536,12 +2504,8 @@ func (b0 FirstAiVisit_builder) Build() *FirstAiVisit {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.VisitorCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 2)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 1)
 		x.xxx_hidden_VisitorCount = *b.VisitorCount
-	}
-	if b.Assistant != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 2)
-		x.xxx_hidden_Assistant = b.Assistant
 	}
 	return m0
 }
@@ -4099,10 +4063,9 @@ const file_dashboard_annotations_v1_annotations_proto_rawDesc = "" +
 	"\x12mark_visitor_count\x18\x05 \x01(\x03R\x10markVisitorCount\x12\x1b\n" +
 	"\tday_count\x18\x06 \x01(\x05R\bdayCount\x12\x1f\n" +
 	"\vhistory_cut\x18\a \x01(\bR\n" +
-	"historyCutX\x02\"S\n" +
+	"historyCutX\x02\"5\n" +
 	"\fFirstAiVisit\x12#\n" +
-	"\rvisitor_count\x18\x01 \x01(\x03R\fvisitorCount\x12\x1c\n" +
-	"\tassistant\x18\x02 \x01(\tR\tassistantX\x02\"\xb6\x02\n" +
+	"\rvisitor_count\x18\x01 \x01(\x03R\fvisitorCountX\x02\"\xb6\x02\n" +
 	"\x11PageLaunchDetails\x12\x12\n" +
 	"\x04path\x18\x01 \x01(\tR\x04path\x12B\n" +
 	"\x0ffirst_view_time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\rfirstViewTime\x12#\n" +

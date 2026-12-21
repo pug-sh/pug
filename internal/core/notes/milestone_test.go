@@ -2,11 +2,14 @@ package notes
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
 	"google.golang.org/protobuf/encoding/protojson"
 
+	"github.com/pug-sh/pug/internal/attribution"
+	"github.com/pug-sh/pug/internal/autoprop"
 	commonannotationsv1 "github.com/pug-sh/pug/internal/gen/proto/common/annotations/v1"
 	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
 	"github.com/pug-sh/pug/internal/testutil"
@@ -299,5 +302,188 @@ func TestBestDay(t *testing.T) {
 		if got := f.milestoneNotes(t, p); len(got) != 0 {
 			t.Errorf("%d milestone notes with the switch off, want none", len(got))
 		}
+	})
+}
+
+// aiVisits gives n visitors on March d from 10:00 UTC, 20 minutes apart, each
+// arriving from referrer and with source as their utm_source, either left out
+// when empty.
+func aiVisits(project, prefix string, n, d int, referrer, source string) []testutil.Event {
+	events := visits(project, prefix, n, at(d, 10, 0), time.Duration(n)*20*time.Minute, referrer)
+	if source != "" {
+		events = tagged(events, attribution.PropUTMSource, source)
+	}
+	return events
+}
+
+// firstAINotes returns the project's first AI visit notes, oldest first.
+func (f *fixture) firstAINotes(t *testing.T, project string) []storedMilestone {
+	t.Helper()
+	return slices.DeleteFunc(f.milestoneNotes(t, project), func(n storedMilestone) bool { return n.groupKey != firstAIKey })
+}
+
+// A visitor counts as an AI assistant's exactly when the channel taxonomy files
+// their referrer and utm_source so, as ingest stores them.
+func TestAIVisitsMatchTheChannelTaxonomy(t *testing.T) {
+	f := newFixture(t)
+	page := "https://shop.example.com/"
+	for _, c := range []struct {
+		name string
+		in   attribution.Input
+	}{
+		{"an assistant's referrer", attribution.Input{URL: page, Referrer: "https://chatgpt.com/"}},
+		{"its www host", attribution.Input{URL: page, Referrer: "https://www.perplexity.ai/search?q=dogs"}},
+		{"its subdomain", attribution.Input{URL: page, Referrer: "https://labs.perplexity.ai/"}},
+		{"a name it ends with", attribution.Input{URL: page, Referrer: "https://notperplexity.ai/"}},
+		{"a search engine", attribution.Input{URL: page, Referrer: "https://www.google.com/"}},
+		{"gemini, not google", attribution.Input{URL: page, Referrer: "https://gemini.google.com/app"}},
+		{"its utm_source tag", attribution.Input{URL: page + "?utm_source=chatgpt.com"}},
+		{"a bare name", attribution.Input{URL: page + "?utm_source=Perplexity"}},
+		{"another bare name", attribution.Input{URL: page + "?utm_source=openai"}},
+		{"a newsletter", attribution.Input{URL: page + "?utm_source=newsletter"}},
+		{"a source's subdomain", attribution.Input{URL: page + "?utm_source=m.chatgpt.com"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			p := f.project(t, "")
+			out := attribution.Derive(c.in)
+			e := visits(p, "v", 1, at(14, 10, 0), time.Minute, out.ReferrerDomain)
+			if out.UTMSource != "" {
+				e = tagged(e, attribution.PropUTMSource, out.UTMSource)
+			}
+			f.insert(t, e...)
+			got, err := reader{ch: f.ch.Conn}.aiVisits(t.Context(), []string{p}, at(14, 0, 0), at(15, 0, 0))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want := out.Channel == attribution.ChannelAIAssistants; (got[p].visitors == 1) != want {
+				t.Errorf("channel %q, and the read counted %d visitors from AI assistants; want 1 just when the channel is %q",
+					out.Channel, got[p].visitors, attribution.ChannelAIAssistants)
+			}
+		})
+	}
+}
+
+func TestFirstAIVisit(t *testing.T) {
+	// seed gives a project 32 days of other visitors, from Feb 10 to Mar 13.
+	seed := func(t *testing.T, f *fixture) string {
+		p := f.project(t, "")
+		f.insert(t, everyDay(p, "day", 10, -18, 13)...)
+		return p
+	}
+	check := func(t *testing.T, n storedMilestone, start, end time.Time, text string, visitors int64) {
+		t.Helper()
+		if !n.start.Equal(start) || !n.end.Equal(end) || n.text != text {
+			t.Errorf("note spans [%s, %s) with %q; want [%s, %s) with %q", n.start.UTC(), n.end.UTC(), n.text, start, end, text)
+		}
+		if n.emoji != milestoneEmoji || n.category != commonannotationsv1.Category_CATEGORY_TRAFFIC.String() {
+			t.Errorf("emoji %q and category %s, want a trophy and traffic", n.emoji, n.category)
+		}
+		if got := n.details.GetFirstAiVisit().GetVisitorCount(); got != visitors {
+			t.Errorf("details = %v, want %d visitors", n.details, visitors)
+		}
+	}
+
+	t.Run("a first visit from an assistant", func(t *testing.T) {
+		f := newFixture(t)
+		p := seed(t, f)
+		f.insert(t, aiVisits(p, "ai", 2, 14, "chatgpt.com", "")...)
+		res := milestonePass(t, f.milestonesOn(), bestNow)
+		got := f.firstAINotes(t, p)
+		if len(got) != 1 {
+			t.Fatalf("%d first AI visit notes, want 1", len(got))
+		}
+		// The two came at 10:00 and 10:20.
+		check(t, got[0], at(14, 10, 0), at(14, 10, 30), "First visitors from AI assistants: 2 on Mar 14.", 2)
+		if res.Candidates != 1 || res.Written != 1 {
+			t.Errorf("result = %+v, want 1 candidate and 1 note", res)
+		}
+	})
+
+	t.Run("one visitor, by a utm_source tag", func(t *testing.T) {
+		f := newFixture(t)
+		p := seed(t, f)
+		f.insert(t, aiVisits(p, "ai", 1, 14, "", "chatgpt.com")...)
+		milestonePass(t, f.milestonesOn(), bestNow)
+		got := f.firstAINotes(t, p)
+		if len(got) != 1 {
+			t.Fatalf("%d first AI visit notes, want 1", len(got))
+		}
+		check(t, got[0], at(14, 10, 0), at(14, 10, 30), "First visitor from an AI assistant on Mar 14.", 1)
+	})
+
+	t.Run("one in the 28 days before", func(t *testing.T) {
+		f := newFixture(t)
+		p := seed(t, f)
+		f.insert(t, aiVisits(p, "before", 1, 4, "chatgpt.com", "")...)
+		f.insert(t, aiVisits(p, "ai", 2, 14, "chatgpt.com", "")...)
+		res := milestonePass(t, f.milestonesOn(), bestNow)
+		if got := f.firstAINotes(t, p); len(got) != 0 || res.Candidates != 0 {
+			t.Errorf("%d notes and result %+v; want none, and no candidate", len(got), res)
+		}
+	})
+
+	t.Run("one long before", func(t *testing.T) {
+		f := newFixture(t)
+		p := seed(t, f)
+		f.insert(t, visits(p, "long", 1, at(14, 10, 0).AddDate(0, 0, -500), time.Minute, "perplexity.ai")...)
+		f.insert(t, aiVisits(p, "ai", 2, 14, "chatgpt.com", "")...)
+		res := milestonePass(t, f.milestonesOn(), bestNow)
+		if got := f.firstAINotes(t, p); len(got) != 0 || res.Candidates != 1 {
+			t.Errorf("%d notes and result %+v; want none, and 1 candidate", len(got), res)
+		}
+	})
+
+	t.Run("a new project", func(t *testing.T) {
+		f := newFixture(t)
+		p := f.project(t, "")
+		f.insert(t, everyDay(p, "day", 10, -13, 13)...) // 27 days
+		f.insert(t, aiVisits(p, "ai", 2, 14, "chatgpt.com", "")...)
+		milestonePass(t, f.milestonesOn(), bestNow)
+		if got := f.firstAINotes(t, p); len(got) != 0 {
+			t.Errorf("%d notes, want none for a project with 27 days of visitors", len(got))
+		}
+	})
+
+	t.Run("a bot's", func(t *testing.T) {
+		f := newFixture(t)
+		p := seed(t, f)
+		f.insert(t, tagged(aiVisits(p, "ai", 2, 14, "chatgpt.com", ""), autoprop.PropBot, "true")...)
+		milestonePass(t, f.milestonesOn(), bestNow)
+		if got := f.firstAINotes(t, p); len(got) != 0 {
+			t.Errorf("%d notes, want none for a bot's visits", len(got))
+		}
+	})
+
+	t.Run("the day goes on", func(t *testing.T) {
+		f := newFixture(t)
+		svc := f.milestonesOn()
+		p := seed(t, f)
+		f.insert(t, aiVisits(p, "ai", 1, 14, "chatgpt.com", "")...)
+		milestonePass(t, svc, at(14, 12, 0))
+		f.insert(t, visits(p, "later", 2, at(14, 15, 0), time.Hour, "perplexity.ai")...)
+		res := milestonePass(t, svc, at(14, 16, 30))
+		got := f.firstAINotes(t, p)
+		if len(got) != 1 {
+			t.Fatalf("%d first AI visit notes, want 1", len(got))
+		}
+		check(t, got[0], at(14, 10, 0), at(14, 16, 0), "First visitors from AI assistants: 3 on Mar 14.", 3)
+		if res.Extended != 1 || res.Written != 0 {
+			t.Errorf("result = %+v, want the note extended", res)
+		}
+	})
+
+	t.Run("never again", func(t *testing.T) {
+		f := newFixture(t)
+		svc := f.milestonesOn()
+		p := seed(t, f)
+		f.insert(t, aiVisits(p, "ai", 2, 14, "chatgpt.com", "")...)
+		milestonePass(t, svc, bestNow)
+		f.insert(t, aiVisits(p, "next", 3, 15, "chatgpt.com", "")...)
+		res := milestonePass(t, svc, at(15, 18, 0))
+		got := f.firstAINotes(t, p)
+		if len(got) != 1 || res.Written != 0 || res.Extended != 0 {
+			t.Fatalf("%d notes and result %+v, want the one note untouched", len(got), res)
+		}
+		check(t, got[0], at(14, 10, 0), at(14, 10, 30), "First visitors from AI assistants: 2 on Mar 14.", 2)
 	})
 }

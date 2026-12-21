@@ -97,3 +97,20 @@ func TestBestDayText(t *testing.T) {
 		}
 	}
 }
+
+func TestFirstAIText(t *testing.T) {
+	span := coreannotations.Span{Start: time.Date(2026, 11, 11, 9, 30, 0, 0, time.UTC), End: time.Date(2026, 11, 11, 15, 0, 0, 0, time.UTC)}
+	for _, c := range []struct {
+		visitors int64
+		want     string
+	}{
+		{1, "First visitor from an AI assistant on Nov 11."},
+		{3, "First visitors from AI assistants: 3 on Nov 11."},
+		{2500, "First visitors from AI assistants: 2,500 on Nov 11."},
+	} {
+		d := annotationsv1.FirstAiVisit_builder{VisitorCount: proto.Int64(c.visitors)}.Build()
+		if got := firstAIText(d, span, time.UTC); got != c.want {
+			t.Errorf("firstAIText(%d visitors) = %q, want %q", c.visitors, got, c.want)
+		}
+	}
+}

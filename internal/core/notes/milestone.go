@@ -84,8 +84,12 @@ type dailyCounts struct {
 
 // end returns when day i's last half hour with visitors ends, or now when that
 // is earlier.
-func (c dailyCounts) end(i int, now time.Time) time.Time {
-	if end := c.last[i].Add(halfHour); end.Before(now) {
+func (c dailyCounts) end(i int, now time.Time) time.Time { return halfEnd(c.last[i], now) }
+
+// halfEnd returns when the half hour that starts at start ends, or now when
+// that is earlier.
+func halfEnd(start, now time.Time) time.Time {
+	if end := start.Add(halfHour); end.Before(now) {
 		return end
 	}
 	return now
@@ -105,10 +109,11 @@ func bestOf(visitors []int64) (best int64, day, withVisitors int) {
 	return best, day, withVisitors
 }
 
-// milestones runs the milestone source: it notes a project's best day yet,
+// milestones runs the milestone source. It notes a project's best day yet,
 // and its first day to reach one of visitorMarks, and extends the note while
-// each next day is a best day again. Each zone's projects are judged on that
-// zone's days, and a zone or a note that fails doesn't stop the rest.
+// each next day is a best day again; and it notes the day of a project's first
+// visitors from AI assistants. Each zone's projects are judged on that zone's
+// days, and a zone or a note that fails doesn't stop the rest.
 func (s *Service) milestones(ctx context.Context, projects []Project, now time.Time) (Result, error) {
 	var (
 		res  Result
@@ -116,7 +121,11 @@ func (s *Service) milestones(ctx context.Context, projects []Project, now time.T
 	)
 	r := reader{ch: s.ch}
 	for _, z := range byZone(projects) {
-		if err := s.bestDaysInZone(ctx, r, z, now, &res); err != nil {
+		starts := dayStarts(z.loc, now, bestGateDays+1)
+		if err := s.bestDaysInZone(ctx, r, z, starts, now, &res); err != nil {
+			errs = append(errs, err)
+		}
+		if err := s.firstAIInZone(ctx, r, z, starts, now, &res); err != nil {
 			errs = append(errs, err)
 		}
 	}
@@ -127,8 +136,7 @@ func (s *Service) milestones(ctx context.Context, projects []Project, now time.T
 // is judged against it; any other is a candidate when today passes the best of
 // its last bestGateDays days, and only the candidates' longer history is read,
 // in one read for the zone.
-func (s *Service) bestDaysInZone(ctx context.Context, r reader, z zoneProjects, now time.Time, res *Result) error {
-	starts := dayStarts(z.loc, now, bestGateDays+1)
+func (s *Service) bestDaysInZone(ctx context.Context, r reader, z zoneProjects, starts []time.Time, now time.Time, res *Result) error {
 	today, yesterday := starts[bestGateDays], starts[bestGateDays-1]
 	zone := slog.String("time_zone", z.loc.String())
 

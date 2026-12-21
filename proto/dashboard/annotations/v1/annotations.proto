@@ -66,7 +66,7 @@ export enum Origin {
   // Pug wrote it when the project's visitors fell far below usual.
   ORIGIN_TRAFFIC_GAP = 4;
   // Pug wrote it for a milestone of the project's own: its best day yet, or
-  // its first visitors from an AI assistant.
+  // its first visitors from AI assistants.
   ORIGIN_MILESTONE = 5;
   // Pug wrote it for a page that was new and drew many visitors soon after.
   ORIGIN_PAGE_LAUNCH = 6;
@@ -205,7 +205,7 @@ export message MilestoneDetails {
   oneof milestone {
     // A day, or days running, each the project's best yet.
     BestDay best_day = 1;
-    // The project's first visitors from an AI assistant.
+    // The project's first visitors from AI assistants.
     FirstAiVisit first_ai_visit = 2;
   }
 }
@@ -232,15 +232,11 @@ export message BestDay {
   bool history_cut = 7;
 }
 
-// The project's first visitors from an AI assistant, by its referrer or its
-// links' utm_source.
+// The project's first visitors from AI assistants, as the channel taxonomy
+// tells them by their referrer and utm_source.
 export message FirstAiVisit {
   // Distinct visitors from AI assistants over the note's span.
   int64 visitor_count = 1;
-  // The assistant that the most of them came from on one day of the note,
-  // when 15 or more did: a domain of pug's list of them, such as chatgpt.com.
-  // Empty until one did.
-  string assistant = 2;
 }
 
 // What pug saw of a page that was new and drew many visitors soon after.

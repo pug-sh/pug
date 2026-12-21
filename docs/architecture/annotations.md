@@ -297,7 +297,8 @@ each of the two quiet 24 hours, and those over the note's span.
 best of the note's days and that day's start, the best day before the note's first among the 400
 days before it and that day's start, the round number of visitors one of the note's days reached
 and no earlier day did (0 for none), how many days the note covers, and whether the project has
-events from before those 400 days, so that no round number is claimed.
+events from before those 400 days, so that no round number is claimed. `FirstAiVisit` carries the
+distinct visitors from AI assistants over the note's span.
 
 Validation stays in protovalidate:
 - the text's length;

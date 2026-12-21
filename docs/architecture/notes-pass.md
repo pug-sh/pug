@@ -218,7 +218,8 @@ are, and a day's visitors are of every kind of event.
    can't tell whether one of their days reached the round number, so only the tenth counts there,
    and its note says "Best day in over a year" instead.
 
-This source's candidates are the projects that step 2 reads further back.
+This source's candidates are the projects that step 2 reads further back, and those of first AI
+visits (below).
 
 **The note.** A best day note spans its days, from the first's start to 30 minutes after the
 last's last half hour with a visitor, or now if that is earlier. Its last day is always its best.
@@ -248,6 +249,39 @@ before the 400 days.
 The read of 400 days merges each half hour's visitors first, then puts each half hour in its day,
 so it looks up a day once a half hour rather than once a row. A project whose today passes its 28
 days but not its 400 is read again on every pass that day.
+
+### First visitors from AI assistants
+
+A first AI visit note (group key `first-ai`) marks the day a project's first visitors from AI
+assistants came: "First visitors from AI assistants: 3 on May 14." A visitor is an AI assistant's
+when the referrer domain or the utm_source of one of their page views is, as the channel taxonomy
+tells them: a referrer domain that is one of `attribution.AIDomains` or a subdomain of one, or a
+utm_source, without case, that is one of `attribution.AISources` or such a domain. The pass
+matches the rollup's `$referrerDomain` and `$utmSource` rows itself rather than reading
+`$channel`, which events stored before the taxonomy had an AI channel lack. A utm_medium doesn't
+matter here, though a paid one files the visit in a paid channel.
+
+**The rule**, for each zone in use, over the zone's projects:
+
+1. **Read:** each project's visitors from AI assistants today, and its first and last half hours
+   with any.
+2. **Once:** a project with a first AI visit note of any age, dismissed or not, gets no other. One
+   Postgres read finds every project's.
+3. **Candidates:** a project with no such note and no visitor from an AI assistant in the 28 days
+   before today.
+4. **First:** it had none before those 28 days either, back to its first events, and it has at
+   least 28 days with visitors among the 400 before today, as a best day needs.
+
+**The note** spans today's first half hour with a visitor from an AI assistant to 30 minutes after
+the last, or now if that is earlier, and grows while today lasts. Its details (`FirstAiVisit`) hold
+its visitors from AI assistants. It names no assistant: on a day an assistant's domain brings 15
+or more visitors, a traffic source note names it.
+
+**Cost.** For each zone, one read of today's referrer and utm_source rows of its projects, and,
+when one of them has visitors from AI assistants, one Postgres read of the first AI visit notes.
+For each zone with a candidate, a read of its 28 days of those rows, and only for a candidate with
+none, one of every older row and one of its 400 days. A project with such visitors every day stops
+at the 28 days.
 
 ## Switches
 
