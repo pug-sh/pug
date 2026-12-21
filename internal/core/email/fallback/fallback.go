@@ -35,17 +35,28 @@ type Config struct {
 	Name ProviderName `env:"PUG_EMAIL_PROVIDER,default=resend"`
 }
 
+// SelectedProvider returns the provider PUG_EMAIL_PROVIDER names, read as
+// NewProvider reads it: unset means resend, and a set value counts as it is,
+// so a blank, padded or mixed-case one names no provider. Check it with Valid.
+func SelectedProvider(ctx context.Context) (ProviderName, error) {
+	var cfg Config
+	if err := envconfig.Process(ctx, &cfg); err != nil {
+		return "", err
+	}
+	return cfg.Name, nil
+}
+
 // NewProvider builds the operator-configured Provider chosen by
 // PUG_EMAIL_PROVIDER (resend | ses | cloudflare).
 func NewProvider(ctx context.Context) (coreemail.Provider, error) {
-	var cfg Config
-	if err := envconfig.Process(ctx, &cfg); err != nil {
+	name, err := SelectedProvider(ctx)
+	if err != nil {
 		return nil, err
 	}
-	if !cfg.Name.Valid() {
-		return nil, fmt.Errorf("email: unsupported fallback provider %q (set PUG_EMAIL_PROVIDER to one of: resend, ses, cloudflare)", cfg.Name)
+	if !name.Valid() {
+		return nil, fmt.Errorf("email: unsupported fallback provider %q (set PUG_EMAIL_PROVIDER to one of: resend, ses, cloudflare)", name)
 	}
-	switch cfg.Name {
+	switch name {
 	case ProviderResend:
 		var resendCfg resenddeps.Config
 		if err := envconfig.Process(ctx, &resendCfg); err != nil {
@@ -66,5 +77,5 @@ func NewProvider(ctx context.Context) (coreemail.Provider, error) {
 		return cloudflaredeps.New(cloudflareCfg)
 	}
 	// Unreachable because of Valid() above, but the compiler doesn't know that.
-	return nil, fmt.Errorf("email: unsupported fallback provider %q", cfg.Name)
+	return nil, fmt.Errorf("email: unsupported fallback provider %q", name)
 }

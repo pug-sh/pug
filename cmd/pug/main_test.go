@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
+	"os"
 	"strings"
 	"testing"
 
@@ -41,7 +43,7 @@ func TestEmailDevStatus(t *testing.T) {
 		t.Setenv("PUG_EMAIL_FROM", "noreply@example.com")
 		t.Setenv("PUG_RESEND_API_KEY", "test-api-key")
 
-		enabled, status := emailDevStatus()
+		enabled, status := emailDevStatus(t.Context())
 		if enabled {
 			t.Fatal("expected email worker to be disabled")
 		}
@@ -53,10 +55,14 @@ func TestEmailDevStatus(t *testing.T) {
 	t.Run("default resend requires API key", func(t *testing.T) {
 		t.Setenv("PUG_DASHBOARD_BASE_URL", "https://dashboard.example")
 		t.Setenv("PUG_EMAIL_FROM", "noreply@example.com")
+		// Unset, not blank: the default covers only an unset variable.
 		t.Setenv("PUG_EMAIL_PROVIDER", "")
+		if err := os.Unsetenv("PUG_EMAIL_PROVIDER"); err != nil {
+			t.Fatal(err)
+		}
 		t.Setenv("PUG_RESEND_API_KEY", "")
 
-		enabled, status := emailDevStatus()
+		enabled, status := emailDevStatus(t.Context())
 		if enabled {
 			t.Fatal("expected email worker to be disabled")
 		}
@@ -71,7 +77,7 @@ func TestEmailDevStatus(t *testing.T) {
 		t.Setenv("PUG_EMAIL_PROVIDER", "resend")
 		t.Setenv("PUG_RESEND_API_KEY", "test-api-key")
 
-		enabled, status := emailDevStatus()
+		enabled, status := emailDevStatus(t.Context())
 		if !enabled {
 			t.Fatal("expected email worker to be enabled")
 		}
@@ -86,7 +92,7 @@ func TestEmailDevStatus(t *testing.T) {
 		t.Setenv("PUG_EMAIL_PROVIDER", "ses")
 		t.Setenv("PUG_RESEND_API_KEY", "")
 
-		enabled, status := emailDevStatus()
+		enabled, status := emailDevStatus(t.Context())
 		if !enabled {
 			t.Fatal("expected email worker to be enabled")
 		}
@@ -102,7 +108,7 @@ func TestEmailDevStatus(t *testing.T) {
 		t.Setenv("PUG_CLOUDFLARE_EMAIL_ACCOUNT_ID", "")
 		t.Setenv("PUG_CLOUDFLARE_EMAIL_API_TOKEN", "test-token")
 
-		enabled, status := emailDevStatus()
+		enabled, status := emailDevStatus(t.Context())
 		if enabled {
 			t.Fatal("expected email worker to be disabled")
 		}
@@ -119,7 +125,7 @@ func TestEmailDevStatus(t *testing.T) {
 		t.Setenv("PUG_CLOUDFLARE_EMAIL_ACCOUNT_ID", "test-account")
 		t.Setenv("PUG_CLOUDFLARE_EMAIL_API_TOKEN", " \n")
 
-		enabled, status := emailDevStatus()
+		enabled, status := emailDevStatus(t.Context())
 		if enabled {
 			t.Fatal("expected email worker to be disabled")
 		}
@@ -135,7 +141,7 @@ func TestEmailDevStatus(t *testing.T) {
 		t.Setenv("PUG_CLOUDFLARE_EMAIL_ACCOUNT_ID", "test-account")
 		t.Setenv("PUG_CLOUDFLARE_EMAIL_API_TOKEN", "test-token")
 
-		enabled, status := emailDevStatus()
+		enabled, status := emailDevStatus(t.Context())
 		if !enabled {
 			t.Fatal("expected email worker to be enabled")
 		}
@@ -149,7 +155,7 @@ func TestEmailDevStatus(t *testing.T) {
 		t.Setenv("PUG_EMAIL_FROM", "noreply@example.com")
 		t.Setenv("PUG_EMAIL_PROVIDER", "mailgun")
 
-		enabled, status := emailDevStatus()
+		enabled, status := emailDevStatus(t.Context())
 		if enabled {
 			t.Fatal("expected email worker to be disabled")
 		}
@@ -157,6 +163,36 @@ func TestEmailDevStatus(t *testing.T) {
 			t.Fatalf("status = %q, want %q", status, want)
 		}
 	})
+}
+
+// The worker takes PUG_EMAIL_PROVIDER as it is, so the launcher must too: a
+// value the worker refuses stops it at startup, and with it all of pug dev.
+func TestEmailDevStatusReadsProviderAsWorker(t *testing.T) {
+	t.Setenv("PUG_DASHBOARD_BASE_URL", "https://dashboard.example")
+	t.Setenv("PUG_EMAIL_FROM", "noreply@example.com")
+	t.Setenv("PUG_RESEND_API_KEY", "test-api-key")
+	t.Setenv("PUG_CLOUDFLARE_EMAIL_ACCOUNT_ID", "test-account")
+	t.Setenv("PUG_CLOUDFLARE_EMAIL_API_TOKEN", "test-token")
+
+	cases := map[string]bool{
+		"resend":     true,
+		"ses":        true,
+		"cloudflare": true,
+		// The worker's default covers only an unset variable.
+		"":           false,
+		" resend":    false,
+		"Resend":     false,
+		"SES":        false,
+		"Cloudflare": false,
+	}
+	for value, want := range cases {
+		t.Run(fmt.Sprintf("%q", value), func(t *testing.T) {
+			t.Setenv("PUG_EMAIL_PROVIDER", value)
+			if enabled, status := emailDevStatus(t.Context()); enabled != want {
+				t.Fatalf("enabled = %v (%s), want %v", enabled, status, want)
+			}
+		})
+	}
 }
 
 func TestRenderEmailPreviewKinds(t *testing.T) {
