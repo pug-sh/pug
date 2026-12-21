@@ -266,7 +266,10 @@ release updates pug's copy first, so pug never refuses an emoji the dashboard of
 
 `TrafficSourceDetails` carries the referrer's domain, its distinct visitors over the note's span
 and on its busiest day, how many days it brought far more visitors than usual, and its usual
-day: the average over the 28 days before the first of them.
+day: the average over the 28 days before the first of them. Once 15 or more of its visitors
+opened one page, or arrived with one campaign's links, on a day of the note, it also carries
+that page's path and that campaign's UTM values, each with its busiest day's visitors. A path or
+UTM value names no person at that bar, which matters because no erasure reaches a note.
 
 `TrafficGapDetails` carries the usual day the fall was judged against, the distinct visitors in
 each of the two quiet 24 hours, and those over the note's span.
