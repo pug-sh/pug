@@ -394,6 +394,30 @@ func TestProviderSendRejectedSuccessBodies(t *testing.T) {
 	}
 }
 
+// The worker's deadline can pass after Cloudflare answers and before the SDK
+// looks at the answer, and the SDK then returns the deadline's error alone.
+func TestProviderSendKeepsAnswerPastDeadline(t *testing.T) {
+	cases := map[string]*http.Response{
+		"refused": jsonResponse(http.StatusBadRequest, envelope(10001, "email.sending.error.invalid_request_schema")),
+		// Cloudflare took the request, so a retry would likely send it twice.
+		"accepted": jsonResponse(http.StatusOK, okBody),
+	}
+	for name, resp := range cases {
+		t.Run(name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			provider := newTestProvider(t, roundTripFunc(func(*http.Request) (*http.Response, error) {
+				cancel()
+				return resp, nil
+			}))
+			err := provider.Send(ctx, testMessage())
+			if !emailspec.IsPermanentError(err) {
+				t.Fatalf("err = %v, want a permanent error", err)
+			}
+		})
+	}
+}
+
 func TestProviderSendErrorsOmitToken(t *testing.T) {
 	cases := map[string]roundTripFunc{
 		"refused": func(*http.Request) (*http.Response, error) {

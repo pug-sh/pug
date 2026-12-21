@@ -88,17 +88,25 @@ func (p *Provider) Send(ctx context.Context, msg emailspec.Message) error {
 	if err != nil {
 		return emailspec.NewPermanentError(fmt.Errorf("cloudflare send email: %w", err))
 	}
-	// The SDK keeps the response when it returns an error, so the status still
-	// decides, and hands a []byte the body as it came.
+	// A middleware keeps the response: the SDK drops it when the deadline passes
+	// after it came, and the status still decides. Given a []byte, the SDK hands
+	// over the body as it came.
 	var (
 		resp *http.Response
 		body []byte
 	)
-	_, err = p.sending.Send(ctx, params, option.WithResponseInto(&resp), option.WithResponseBodyInto(&body))
+	keep := option.WithMiddleware(func(req *http.Request, next option.MiddlewareNext) (*http.Response, error) {
+		r, sendErr := next(req)
+		resp = r
+		return r, sendErr
+	})
+	_, err = p.sending.Send(ctx, params, keep, option.WithResponseBodyInto(&body))
 	if resp == nil {
 		// No answer: a lost connection or a timeout.
 		return p.redact(fmt.Errorf("cloudflare send email: %w", err))
 	}
+	// The SDK leaves the body open when the deadline passed before it read it.
+	defer resp.Body.Close()
 	if resp.StatusCode/100 == 2 {
 		var ans answer
 		if err != nil || json.Unmarshal(body, &ans) != nil {
