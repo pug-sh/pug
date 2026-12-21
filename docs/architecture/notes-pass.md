@@ -106,10 +106,15 @@ value it names cleared the bar on a day of its own. The details hold each value 
 day's visitors, and the text adds "Top landing page: /blog/launch." and "Campaign: spring
 (newsletter, email).", leaving out a source or medium that is empty.
 
-The values are a client's. Before they are stored, NUL is removed (Postgres refuses it), bytes that
-aren't UTF-8 are replaced (the details' encoding refuses them), and each is cut to 100 characters.
-Logs never print them. A sentence that would take the text past an annotation's 500 characters is
-left out, and the details still hold its value.
+The values are a client's, and anyone holding a project's public key can make up the 15 visitors a
+value needs. Before they are stored, bytes that aren't UTF-8 are replaced (the details' encoding
+refuses them), control characters (NUL among them, which Postgres refuses) and line and paragraph
+separators are removed, and each is cut to 100 characters. A value holding `://` is left out: the
+app draws a note's text as Markdown, where an address is a link, so a value could otherwise put a
+link in a note in pug's voice; with line breaks removed, a value can't start a heading or a list
+either. Leaving out a campaign's source or medium keeps the rest of the campaign. Logs never print
+the values. A sentence that would take the text past an annotation's 500 characters is left out,
+and the details still hold its value.
 
 **Cost.** Every ClickHouse read is under a 2 GiB `max_memory_usage`, and all but the last two are
 of the 30-minute rollup:

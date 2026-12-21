@@ -5,6 +5,7 @@ import (
 	"math"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	coreannotations "github.com/pug-sh/pug/internal/core/annotations"
@@ -69,10 +70,23 @@ func campaignSentence(c *annotationsv1.TrafficSourceCampaign) string {
 }
 
 // cleanValue readies a path or UTM value, which a client sent, for a note: it
-// removes NUL, which Postgres refuses, replaces bytes that aren't UTF-8, which
-// the details' encoding refuses, and keeps the first maxValueRunes characters.
+// replaces bytes that aren't UTF-8, which the details' encoding refuses, removes
+// control characters (NUL among them, which Postgres refuses) and line and
+// paragraph separators, and keeps the first maxValueRunes characters. A value
+// holding "://" cleans to "", so the note leaves it out. The app draws a note's
+// text as Markdown, where an address is a link and a line break can start a
+// heading or a list, and anyone holding a project's public key can make up the
+// 15 visitors a value needs.
 func cleanValue(s string) string {
-	s = strings.ToValidUTF8(strings.ReplaceAll(s, "\x00", ""), string(utf8.RuneError))
+	s = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) || r == 0x2028 || r == 0x2029 {
+			return -1
+		}
+		return r
+	}, strings.ToValidUTF8(s, string(utf8.RuneError)))
+	if strings.Contains(s, "://") {
+		return ""
+	}
 	return cut(s, maxValueRunes)
 }
 

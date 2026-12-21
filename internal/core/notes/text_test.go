@@ -208,6 +208,15 @@ func TestCleanValue(t *testing.T) {
 		{"cut by characters", strings.Repeat(eAcute, 101), strings.Repeat(eAcute, 100)},
 		{"NUL removed before the cut", "\x00" + strings.Repeat("a", 100), strings.Repeat("a", 100)},
 		{"invalid UTF-8 replaced", "/a\xffb", "/a" + string(utf8.RuneError) + "b"},
+		// The app draws a note's text as Markdown, where a line break starts a
+		// heading, a list or a quote, and an address is a link.
+		{"a line break removed", "spring\n# sale", "spring# sale"},
+		{"a tab removed", "spring\tsale", "springsale"},
+		{"a line separator removed", "spring" + string(rune(0x2028)) + "sale", "springsale"},
+		{"a paragraph separator removed", "spring" + string(rune(0x2029)) + "sale", "springsale"},
+		{"an address left out", "/go/https://evil.example", ""},
+		{"a link left out", "[Update your billing](https://evil.example)", ""},
+		{"an address past the cut left out", strings.Repeat("a", 100) + "https://evil.example", ""},
 	} {
 		if got := cleanValue(c.in); got != c.want {
 			t.Errorf("%s: cleanValue(%q) = %q, want %q", c.name, c.in, got, c.want)
