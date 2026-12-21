@@ -2,6 +2,7 @@ package insights
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -75,7 +76,73 @@ func TestWindowQueriesRead(t *testing.T) {
 			if got, want := strings.Contains(sql, limit), tc.windowRollups == 0; got != want {
 				t.Errorf("CountWindows limits its rows: %v, want %v:\n%s", got, want, sql)
 			}
+			// Its reads from events share one filtered read only under the limit; a rollup window's
+			// partial buckets otherwise keep their spans in their own read of events.
+			if got, want := strings.Contains(sql, "WITH filtered AS"), tc.windowRollups == 0; got != want {
+				t.Errorf("CountWindows shares its read of events: %v, want %v:\n%s", got, want, sql)
+			}
+			if got := strings.Count(sql, "FROM events"); got != 1 {
+				t.Errorf("CountWindows reads events %d times, want 1:\n%s", got, sql)
+			}
 		})
+	}
+}
+
+// A filter keeps a chart off the rollups, so CountWindows reads each window from events. Its
+// statement holds the filter once, in the rows the windows share, as a count of one window does:
+// its SQL names the filter's property as often, and the filter adds as many args.
+func TestWindowCountsHoldFilterOnce(t *testing.T) {
+	now := time.Date(2026, 12, 17, 0, 0, 0, 0, time.UTC)
+	windows := make([]TimeWindow, 5)
+	for i := range windows {
+		to := now.AddDate(0, 0, -7*i)
+		windows[i] = TimeWindow{to.AddDate(0, 0, -1), to}
+	}
+	ids := make([]string, 1000)
+	for i := range ids {
+		ids[i] = fmt.Sprintf("%08x-0000-4000-8000-%012x", i, i)
+	}
+	request := func(values ...string) *insightsv1.QueryRequest {
+		spec := insightsv1.InsightQuerySpec_builder{
+			InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(),
+			Events: []*insightsv1.EventQuery{insightsv1.EventQuery_builder{
+				Event: commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build(),
+			}.Build()},
+		}.Build()
+		if len(values) > 0 {
+			spec.SetFilterGroups([]*insightsv1.FilterGroup{insightsv1.FilterGroup_builder{
+				Filters: []*commonv1.PropertyFilter{commonv1.PropertyFilter_builder{
+					Property: proto.String("order_id"), Operator: commonv1.FilterOperator_FILTER_OPERATOR_IN.Enum(), Values: values,
+				}.Build()},
+			}.Build()})
+		}
+		// Hours keep every window off the daily rollup, with the filter and without it.
+		return insightsv1.QueryRequest_builder{Spec: spec, Granularity: insightsv1.Granularity_GRANULARITY_HOUR.Enum()}.Build()
+	}
+	e := &Executor{rollup: useDailyRollup}
+	count := func(req *insightsv1.QueryRequest, windows []TimeWindow) (string, int) {
+		t.Helper()
+		sql, args, err := e.windowCountsQuery("proj", req, nil, windows, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return sql, len(args)
+	}
+	one, oneArgs := count(request(ids...), windows[:1])
+	_, oneBareArgs := count(request(), windows[:1])
+	five, fiveArgs := count(request(ids...), windows)
+	_, fiveBareArgs := count(request(), windows)
+
+	const key = "'order_id'"
+	if got, want := strings.Count(five, key), strings.Count(one, key); want == 0 || got != want {
+		t.Errorf("5 windows name the filter's property %d times, want %d, as one window does", got, want)
+	}
+	filterArgs := oneArgs - oneBareArgs
+	if filterArgs < len(ids) {
+		t.Fatalf("the filter adds %d args to one window, want at least its %d values", filterArgs, len(ids))
+	}
+	if got := fiveArgs - fiveBareArgs; got != filterArgs {
+		t.Errorf("the filter adds %d args to 5 windows, want %d, as to one", got, filterArgs)
 	}
 }
 
