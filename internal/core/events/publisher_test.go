@@ -131,4 +131,30 @@ func TestPublisher(t *testing.T) {
 			t.Errorf("stored %d messages, want 1", got)
 		}
 	})
+
+	t.Run("re-sent request spanning many months is stored once", func(t *testing.T) {
+		stream, err := js.Stream(ctx, "events")
+		if err != nil {
+			t.Fatalf("get stream: %v", err)
+		}
+		before, err := stream.Info(ctx)
+		if err != nil {
+			t.Fatalf("stream info: %v", err)
+		}
+
+		batch := spanningMonths(120)
+		for range 2 {
+			if err := publisher.Publish(ctx, "proj-4", batch); err != nil {
+				t.Fatalf("Publish: %v", err)
+			}
+		}
+
+		after, err := stream.Info(ctx)
+		if err != nil {
+			t.Fatalf("stream info: %v", err)
+		}
+		if got := after.State.Msgs - before.State.Msgs; got != 3 {
+			t.Errorf("stored %d messages, want the 3 one send makes", got)
+		}
+	})
 }

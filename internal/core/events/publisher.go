@@ -32,7 +32,57 @@ func NewPublisher(producer jetstream.JetStream) *Publisher {
 	return &Publisher{producer: producer}
 }
 
+// maxMonthsPerMessage bounds the calendar months, in UTC, that one message's events
+// span. A UTC month touches at most two months in any server time zone, so a message
+// spans at most 100 of the months the events tables are partitioned by: ClickHouse's
+// default max_partitions_per_insert_block, so the events worker can always store a
+// message on its own.
+const maxMonthsPerMessage = 50
+
+// Publish publishes events as one EventBatch, or, when they span more than
+// maxMonthsPerMessage calendar months, as one per maxMonthsPerMessage months. Each
+// message is named by its own events, so when a later one fails, the client's retry
+// re-sends the earlier ones under the same names and JetStream drops them.
 func (p *Publisher) Publish(ctx context.Context, projectID string, events []*eventsv1.Event) error {
+	parts := byMonths(events, maxMonthsPerMessage)
+	if len(parts) <= 1 {
+		return p.publish(ctx, projectID, events)
+	}
+	slog.InfoContext(ctx, "publishing events spanning many months as several messages",
+		slog.String("project_id", projectID),
+		slog.Int("events", len(events)),
+		slog.Int("messages", len(parts)))
+	for _, part := range parts {
+		if err := p.publish(ctx, projectID, part); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// byMonths splits events into parts spanning at most n calendar months each, in UTC.
+// It gives months to parts in the order the events first name them and keeps the
+// events' order within a part.
+func byMonths(events []*eventsv1.Event, n int) [][]*eventsv1.Event {
+	partOf := make(map[int]int)
+	var parts [][]*eventsv1.Event
+	for _, e := range events {
+		at := e.GetOccurTime().AsTime()
+		month := at.Year()*12 + int(at.Month())
+		i, ok := partOf[month]
+		if !ok {
+			i = len(partOf) / n
+			partOf[month] = i
+		}
+		if i == len(parts) {
+			parts = append(parts, nil)
+		}
+		parts[i] = append(parts[i], e)
+	}
+	return parts
+}
+
+func (p *Publisher) publish(ctx context.Context, projectID string, events []*eventsv1.Event) error {
 	batch := eventsv1.EventBatch_builder{
 		ProjectId: &projectID,
 		Events:    events,
