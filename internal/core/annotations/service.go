@@ -1,5 +1,5 @@
 // Package annotations stores the notes drawn on a project's charts: notes that
-// people write, and burst notes that the burst pass writes.
+// people write, and notes that pug's passes write about a project's traffic.
 package annotations
 
 import (
@@ -36,7 +36,7 @@ const defaultPageSize = 100
 
 var (
 	ErrNotFound         = errors.New("annotation not found")
-	ErrNotEditable      = errors.New("a burst note can be dismissed but not edited")
+	ErrNotEditable      = errors.New("a note pug wrote can be dismissed but not edited")
 	ErrUnknownProject   = errors.New("annotation project has no row")
 	ErrUnsupportedEmoji = errors.New("emoji is not one Twemoji draws")
 	// ErrInvalidRange is a note whose end isn't 1 minute to 400 days after its
@@ -49,6 +49,11 @@ var (
 	// ErrInvalidChartQuery is a chart query Postgres can't store: one holding a
 	// NUL, which event data can carry into a filter value.
 	ErrInvalidChartQuery = errors.New("annotation chart query holds a NUL")
+
+	// errUnknownOrigin is a note whose origin this server doesn't know: one a
+	// newer server wrote, read after a rollback. List leaves it out and get
+	// treats it as missing, so the rest of the project's notes still show.
+	errUnknownOrigin = errors.New("annotation has an unknown origin")
 )
 
 // etagOf is the etag of a note at version, the count of writes to it.
@@ -147,8 +152,10 @@ func NewService(pg *pgxpool.Pool) *Service {
 }
 
 // List returns the project's notes that overlap [start, end), by start time and
-// then id, leaving out soft-deleted burst notes. A pageSize of 0 means 100. The
-// token it returns is empty on the last page.
+// then id, leaving out soft-deleted notes pug wrote and notes of an origin this
+// server doesn't know. A pageSize of 0 means 100. A page may hold fewer notes
+// than that and still not be the last: the token it returns is empty only on
+// the last page.
 func (s *Service) List(ctx context.Context, projectID string, start, end time.Time, pageSize int32, pageToken string) (_ []*annotationsv1.Annotation, _ string, err error) {
 	defer func() { recordFailure(ctx, "list", err) }()
 	if pageSize == 0 {
@@ -178,6 +185,12 @@ func (s *Service) List(ctx context.Context, projectID string, start, end time.Ti
 	notes := make([]*annotationsv1.Annotation, 0, len(rows))
 	for _, r := range rows {
 		n, err := decode(r)
+		if errors.Is(err, errUnknownOrigin) {
+			// next comes from the rows read, so paging still moves past it.
+			slog.WarnContext(ctx, "annotation of an unknown origin left out",
+				slog.String("annotation_id", r.ID), slog.String("origin", r.Origin))
+			continue
+		}
 		if err != nil {
 			return nil, "", err
 		}
@@ -301,7 +314,7 @@ func (s *Service) Update(ctx context.Context, projectID, id, etag string, n Pers
 		return nil, err
 	}
 	switch {
-	case note.GetOrigin() == annotationsv1.Origin_ORIGIN_BURST:
+	case note.GetOrigin() != annotationsv1.Origin_ORIGIN_PERSON:
 		return nil, ErrNotEditable
 	case replace != (Fields{}) && updated == 0:
 		// A person's note is there, so only its etag kept the write out.
@@ -312,10 +325,10 @@ func (s *Service) Update(ctx context.Context, projectID, id, etag string, n Pers
 	return note, nil
 }
 
-// Delete deletes a person's note, and soft-deletes a burst note, so that later
-// passes extend it instead of noting its burst again. With an etag it does so
+// Delete deletes a person's note, and soft-deletes a note pug wrote, so that
+// later passes extend it instead of writing it again. With an etag it does so
 // only if the note is still at that etag, and returns ErrChanged otherwise. It
-// returns ErrNotFound when the project has no such note, or the burst note is
+// returns ErrNotFound when the project has no such note, or pug's note is
 // already deleted.
 func (s *Service) Delete(ctx context.Context, projectID, id, etag string) (err error) {
 	defer func() { recordFailure(ctx, "delete", err) }()
@@ -329,11 +342,11 @@ func (s *Service) Delete(ctx context.Context, projectID, id, etag string) (err e
 	if deleted > 0 {
 		return nil
 	}
-	dismissed, err := s.write.DismissBurstAnnotation(ctx, dbwrite.DismissBurstAnnotationParams{
+	dismissed, err := s.write.DismissPugAnnotation(ctx, dbwrite.DismissPugAnnotationParams{
 		ProjectID: projectID, ID: id, CheckEtag: check, Version: version,
 	})
 	if err != nil {
-		return fmt.Errorf("dismiss burst annotation: %w", err)
+		return fmt.Errorf("dismiss annotation: %w", err)
 	}
 	if dismissed > 0 {
 		return nil
@@ -370,13 +383,17 @@ func (s *Service) get(ctx context.Context, projectID, id string) (*annotationsv1
 	if err != nil {
 		return nil, fmt.Errorf("get annotation: %w", err)
 	}
-	return decode(dbread.ListAnnotationsRow(row))
+	note, err := decode(dbread.ListAnnotationsRow(row))
+	if errors.Is(err, errUnknownOrigin) {
+		return nil, ErrNotFound
+	}
+	return note, err
 }
 
 func decode(r dbread.ListAnnotationsRow) (*annotationsv1.Annotation, error) {
 	origin, ok := annotationsv1.Origin_value[r.Origin]
 	if !ok {
-		return nil, fmt.Errorf("annotation %s has unknown origin %q", r.ID, r.Origin)
+		return nil, fmt.Errorf("annotation %s has origin %q: %w", r.ID, r.Origin, errUnknownOrigin)
 	}
 	category, ok := commonannotationsv1.Category_value[r.Category]
 	if !ok {
@@ -414,6 +431,19 @@ func decode(r dbread.ListAnnotationsRow) (*annotationsv1.Annotation, error) {
 		}
 		b.Burst = d
 	}
+	if d := detailsMessage(annotationsv1.Origin(origin)); d != nil && r.Details != nil {
+		// As decodeBurst does, so a server rolled back past a newer pass still
+		// lists that pass's notes.
+		if err := (protojson.UnmarshalOptions{DiscardUnknown: true}).Unmarshal(r.Details, d); err != nil {
+			return nil, fmt.Errorf("annotation %s: decode %s details: %w", r.ID, r.Origin, err)
+		}
+		switch d := d.(type) {
+		case *annotationsv1.TrafficSourceDetails:
+			b.TrafficSource = d
+		case *annotationsv1.TrafficGapDetails:
+			b.TrafficGap = d
+		}
+	}
 	if r.ChartQuery != nil {
 		// As decodeBurst does, so a server rolled back past a newer one still
 		// lists the notes written on the newer one's charts.
@@ -424,6 +454,18 @@ func decode(r dbread.ListAnnotationsRow) (*annotationsv1.Annotation, error) {
 		b.ChartQuery = q
 	}
 	return b.Build(), nil
+}
+
+// detailsMessage is an empty details message for an origin whose notes keep
+// theirs in the details column, and nil for any other origin.
+func detailsMessage(origin annotationsv1.Origin) proto.Message {
+	switch origin {
+	case annotationsv1.Origin_ORIGIN_TRAFFIC_SOURCE:
+		return &annotationsv1.TrafficSourceDetails{}
+	case annotationsv1.Origin_ORIGIN_TRAFFIC_GAP:
+		return &annotationsv1.TrafficGapDetails{}
+	}
+	return nil
 }
 
 // decodeBurst drops fields it doesn't know, so a server rolled back past a

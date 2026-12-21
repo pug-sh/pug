@@ -12,7 +12,7 @@ import (
 )
 
 const getAnnotation = `-- name: GetAnnotation :one
-select a.id, a.start_time, a.end_time, a.ongoing, a.text, a.origin, a.burst, a.emoji, a.category, a.uri, a.chart_query, a.version, a.create_time, a.update_time,
+select a.id, a.start_time, a.end_time, a.ongoing, a.text, a.origin, a.burst, a.details, a.emoji, a.category, a.uri, a.chart_query, a.version, a.create_time, a.update_time,
   coalesce(nullif(c.display_name, ''), split_part(c.email, '@', 1), '')::text as author_display_name
 from annotations a
 left join customers c on c.id = a.author_id
@@ -32,6 +32,7 @@ type GetAnnotationRow struct {
 	Text              string
 	Origin            string
 	Burst             []byte
+	Details           []byte
 	Emoji             string
 	Category          string
 	Uri               string
@@ -53,6 +54,7 @@ func (q *Queries) GetAnnotation(ctx context.Context, arg GetAnnotationParams) (G
 		&i.Text,
 		&i.Origin,
 		&i.Burst,
+		&i.Details,
 		&i.Emoji,
 		&i.Category,
 		&i.Uri,
@@ -132,7 +134,7 @@ func (q *Queries) HasAnnotationChartQueryNaming(ctx context.Context, arg HasAnno
 }
 
 const listAnnotations = `-- name: ListAnnotations :many
-select a.id, a.start_time, a.end_time, a.ongoing, a.text, a.origin, a.burst, a.emoji, a.category, a.uri, a.chart_query, a.version, a.create_time, a.update_time,
+select a.id, a.start_time, a.end_time, a.ongoing, a.text, a.origin, a.burst, a.details, a.emoji, a.category, a.uri, a.chart_query, a.version, a.create_time, a.update_time,
   coalesce(nullif(c.display_name, ''), split_part(c.email, '@', 1), '')::text as author_display_name
 from annotations a
 left join customers c on c.id = a.author_id
@@ -161,6 +163,7 @@ type ListAnnotationsRow struct {
 	Text              string
 	Origin            string
 	Burst             []byte
+	Details           []byte
 	Emoji             string
 	Category          string
 	Uri               string
@@ -196,6 +199,7 @@ func (q *Queries) ListAnnotations(ctx context.Context, arg ListAnnotationsParams
 			&i.Text,
 			&i.Origin,
 			&i.Burst,
+			&i.Details,
 			&i.Emoji,
 			&i.Category,
 			&i.Uri,

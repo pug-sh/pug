@@ -24,10 +24,11 @@ delete from annotations
 where project_id = @project_id and id = @id and origin = 'ORIGIN_PERSON'
   and (not @check_etag::boolean or version = @version);
 
--- name: DismissBurstAnnotation :execrows
+-- name: DismissPugAnnotation :execrows
+-- Soft-deletes a note pug wrote, of any origin but a person's, so that later passes find it and don't write it again.
 update annotations
 set delete_time = now()
-where project_id = @project_id and id = @id and origin = 'ORIGIN_BURST' and delete_time is null
+where project_id = @project_id and id = @id and origin <> 'ORIGIN_PERSON' and delete_time is null
   and (not @check_etag::boolean or version = @version);
 
 -- name: CreateBurstAnnotation :exec

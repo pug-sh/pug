@@ -131,22 +131,23 @@ func (q *Queries) DeletePersonAnnotation(ctx context.Context, arg DeletePersonAn
 	return result.RowsAffected(), nil
 }
 
-const dismissBurstAnnotation = `-- name: DismissBurstAnnotation :execrows
+const dismissPugAnnotation = `-- name: DismissPugAnnotation :execrows
 update annotations
 set delete_time = now()
-where project_id = $1 and id = $2 and origin = 'ORIGIN_BURST' and delete_time is null
+where project_id = $1 and id = $2 and origin <> 'ORIGIN_PERSON' and delete_time is null
   and (not $3::boolean or version = $4)
 `
 
-type DismissBurstAnnotationParams struct {
+type DismissPugAnnotationParams struct {
 	ProjectID string
 	ID        string
 	CheckEtag bool
 	Version   int64
 }
 
-func (q *Queries) DismissBurstAnnotation(ctx context.Context, arg DismissBurstAnnotationParams) (int64, error) {
-	result, err := q.db.Exec(ctx, dismissBurstAnnotation,
+// Soft-deletes a note pug wrote, of any origin but a person's, so that later passes find it and don't write it again.
+func (q *Queries) DismissPugAnnotation(ctx context.Context, arg DismissPugAnnotationParams) (int64, error) {
+	result, err := q.db.Exec(ctx, dismissPugAnnotation,
 		arg.ProjectID,
 		arg.ID,
 		arg.CheckEtag,
