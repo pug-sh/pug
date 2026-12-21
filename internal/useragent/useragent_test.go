@@ -46,7 +46,7 @@ func TestParse(t *testing.T) {
 			},
 		},
 		{
-			name: "iphone safari — browser normalized to Safari, mobile true",
+			name: "iphone safari: browser normalized to Safari, mobile true",
 			ua:   "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
 			want: Properties{
 				PropBrowser:        "Safari",
@@ -58,7 +58,7 @@ func TestParse(t *testing.T) {
 			},
 		},
 		{
-			name: "ipad safari — tablet is not mobile, browser Safari",
+			name: "ipad safari: tablet is not mobile, browser Safari",
 			ua:   "Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
 			want: Properties{
 				PropBrowser:        "Safari",
@@ -70,7 +70,7 @@ func TestParse(t *testing.T) {
 			},
 		},
 		{
-			name: "android chrome — browser, os, and device",
+			name: "android chrome: browser, os, and device",
 			ua:   "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36",
 			want: Properties{
 				PropBrowser:        "Google Chrome",
@@ -82,7 +82,7 @@ func TestParse(t *testing.T) {
 			},
 		},
 		{
-			name: "firefox on ubuntu — distro folded to Linux",
+			name: "firefox on ubuntu: distro folded to Linux",
 			ua:   "Mozilla/5.0 (X11; Ubuntu; Linux x86_64; rv:126.0) Gecko/20100101 Firefox/126.0",
 			want: Properties{
 				PropBrowser:        "Firefox",
@@ -239,6 +239,42 @@ func TestParse(t *testing.T) {
 			},
 		},
 		{
+			name: "android webview: a motorola model the table lacks is named as the phone sends it",
+			ua:   "Mozilla/5.0 (Linux; Android 15; motorola edge 99 fusion Build/V1TES35.21-40-2; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/138.0.7204.63 Mobile Safari/537.36",
+			want: Properties{
+				PropBrowser:        "Chrome Mobile WebView",
+				PropBrowserVersion: "138",
+				PropOS:             "Android",
+				PropOSVersion:      "15",
+				PropDevice:         "motorola edge 99 fusion",
+				PropMobile:         "true",
+			},
+		},
+		{
+			name: "android webview: a moto model the table lacks is named without its build",
+			ua:   "Mozilla/5.0 (Linux; Android 14; moto g999 5G Build/U1UGS34.23-82-2-5; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/138.0.7204.63 Mobile Safari/537.36",
+			want: Properties{
+				PropBrowser:        "Chrome Mobile WebView",
+				PropBrowserVersion: "138",
+				PropOS:             "Android",
+				PropOSVersion:      "14",
+				PropDevice:         "moto g999 5G",
+				PropMobile:         "true",
+			},
+		},
+		{
+			name: "android webview: a motorola model with a long build is named as the phone sends it",
+			ua:   "Mozilla/5.0 (Linux; Android 15; motorola edge 99 fusion Build/V1TES35.21-40-2-10-3-1-7-4; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/138.0.7204.63 Mobile Safari/537.36",
+			want: Properties{
+				PropBrowser:        "Chrome Mobile WebView",
+				PropBrowserVersion: "138",
+				PropOS:             "Android",
+				PropOSVersion:      "15",
+				PropDevice:         "motorola edge 99 fusion",
+				PropMobile:         "true",
+			},
+		},
+		{
 			name: "chrome on android: a family uap-go cut the brand from would name an Olive Oil",
 			ua:   "Mozilla/5.0 (Linux; Android 4.0.4; Celkon CT3 Build/IMM76D) AppleWebKit/535.19 (KHTML, like Gecko) Chrome/18.0.1025.166 Mobile Safari/535.19",
 			want: Properties{
@@ -343,7 +379,7 @@ func TestParse(t *testing.T) {
 			},
 		},
 		{
-			name: "googlebot — browser and device (Spider)",
+			name: "googlebot: browser and device (Spider)",
 			ua:   "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
 			want: Properties{
 				PropBrowser:        "Googlebot",
@@ -353,17 +389,17 @@ func TestParse(t *testing.T) {
 			},
 		},
 		{
-			name: "empty header — returns nil",
+			name: "empty header: returns nil",
 			ua:   "",
 			want: nil,
 		},
 		{
-			name: "garbage string — returns nil (all Other)",
+			name: "garbage string: returns nil (all Other)",
 			ua:   "not-a-real-user-agent",
 			want: nil,
 		},
 		{
-			name: "curl — browser only, no os or device",
+			name: "curl: browser only, no os or device",
 			ua:   "curl/8.1.2",
 			want: Properties{
 				PropBrowser:        "curl",
