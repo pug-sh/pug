@@ -365,8 +365,10 @@ func (s *Service) Delete(ctx context.Context, projectID, id, etag string) (err e
 // recordFailure logs and records an error a person-facing method returns,
 // where it was met, so the handler only translates it. ErrNotFound,
 // ErrNotEditable, ErrUnsupportedEmoji, ErrInvalidRange and ErrChanged are
-// answers, not failures. The burst pass logs and records
-// the errors of the methods it calls itself, with the step and project.
+// answers, not failures. The methods a pass calls to write pug's notes, the
+// burst notes' and LivePugNote, LivePugNotes and WritePugNote, return their
+// errors unrecorded: the pass logs and records each one itself, with the step
+// and project, so recording here too would record it twice.
 func recordFailure(ctx context.Context, op string, err error) {
 	if err == nil || errors.Is(err, ErrNotFound) || errors.Is(err, ErrNotEditable) || errors.Is(err, ErrUnsupportedEmoji) ||
 		errors.Is(err, ErrInvalidRange) || errors.Is(err, ErrChanged) || errors.Is(err, ErrInvalidChartQuery) {
