@@ -259,19 +259,29 @@ func TestProviderSendClassifiesStatuses(t *testing.T) {
 
 // Go would follow a redirect as a GET, whose answer says nothing about the send.
 func TestProviderSendRefusesRedirects(t *testing.T) {
-	calls := 0
-	provider := newTestProvider(t, roundTripFunc(func(*http.Request) (*http.Response, error) {
-		calls++
-		resp := jsonResponse(http.StatusFound, "")
-		resp.Header.Set("Location", "https://elsewhere.example/")
-		return resp, nil
-	}))
-	err := provider.Send(context.Background(), testMessage())
-	if !emailspec.IsPermanentError(err) {
-		t.Fatalf("err = %v, want a permanent error", err)
+	cases := map[string]string{
+		"empty body": "",
+		// The SDK reads only 4xx and 5xx as errors, so a redirect whose body
+		// looks like a sent email must still fail.
+		"success-shaped body": okBody,
 	}
-	if calls != 1 {
-		t.Fatalf("transport called %d times, want 1", calls)
+	for name, body := range cases {
+		t.Run(name, func(t *testing.T) {
+			calls := 0
+			provider := newTestProvider(t, roundTripFunc(func(*http.Request) (*http.Response, error) {
+				calls++
+				resp := jsonResponse(http.StatusFound, body)
+				resp.Header.Set("Location", "https://elsewhere.example/")
+				return resp, nil
+			}))
+			err := provider.Send(context.Background(), testMessage())
+			if !emailspec.IsPermanentError(err) {
+				t.Fatalf("err = %v, want a permanent error", err)
+			}
+			if calls != 1 {
+				t.Fatalf("transport called %d times, want 1", calls)
+			}
+		})
 	}
 }
 

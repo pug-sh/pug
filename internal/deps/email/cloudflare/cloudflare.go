@@ -71,17 +71,19 @@ func (p *Provider) Send(ctx context.Context, msg emailspec.Message) error {
 	// couldn't decode, so the status still decides.
 	var resp *http.Response
 	res, err := p.sending.Send(ctx, params, option.WithResponseInto(&resp))
-	if err == nil {
-		return accepted(res)
-	}
 	if resp == nil {
 		// No answer: a lost connection or a timeout.
 		return fmt.Errorf("cloudflare send email: %w", err)
 	}
 	if resp.StatusCode/100 == 2 {
-		// Cloudflare took the request, so a retry would likely send it twice.
-		return emailspec.NewPermanentError(errors.New("cloudflare send email: unreadable answer"))
+		if err != nil {
+			// Cloudflare took the request, so a retry would likely send it twice.
+			return emailspec.NewPermanentError(errors.New("cloudflare send email: unreadable answer"))
+		}
+		return accepted(res)
 	}
+	// The SDK reads only 4xx and 5xx as errors, so a redirect, refused rather
+	// than followed, ends here too.
 	refusal := fmt.Errorf("cloudflare send email: HTTP %d%s", resp.StatusCode, describe(err))
 	if retryable(resp.StatusCode) {
 		return refusal
