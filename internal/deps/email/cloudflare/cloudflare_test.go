@@ -342,6 +342,8 @@ func TestProviderSendAcceptedOutcomes(t *testing.T) {
 	cases := map[string]string{
 		"delivered": okBody,
 		"queued":    `{"success":true,"errors":[],"messages":[],"result":{"message_id":"<m1@example.com>","delivered":[],"permanent_bounces":[],"queued":["test@example.com"],"suppressed_recipients":[]}}`,
+		// Mail servers ignore an address's case, and Cloudflare may change it.
+		"delivered in another case": `{"success":true,"errors":[],"messages":[],"result":{"message_id":"<m1@example.com>","delivered":["Test@Example.com"],"permanent_bounces":[],"queued":[],"suppressed_recipients":[]}}`,
 	}
 	for name, body := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -376,6 +378,7 @@ func TestProviderSendRejectedSuccessBodies(t *testing.T) {
 		{"suppressed", `{"success":true,"errors":[],"messages":[],"result":{"message_id":"<m1@example.com>","delivered":[],"permanent_bounces":[],"queued":[],"suppressed_recipients":["test@example.com"]}}`},
 		// Cloudflare documents a status for each recipient.
 		{"recipient in no list", `{"success":true,"errors":[],"messages":[],"result":{"message_id":"<m1@example.com>","delivered":[],"permanent_bounces":[],"queued":[],"suppressed_recipients":[]}}`},
+		{"another address delivered", `{"success":true,"errors":[],"messages":[],"result":{"message_id":"<m1@example.com>","delivered":["other@example.com"],"permanent_bounces":[],"queued":[],"suppressed_recipients":[]}}`},
 		// The SDK's own types read a field of the wrong type as missing, which
 		// would hide the bounce.
 		{"bounce list not a list", `{"success":true,"errors":[],"messages":[],"result":{"message_id":"<m1@example.com>","delivered":["test@example.com"],"permanent_bounces":"test@example.com","queued":[],"suppressed_recipients":[]}}`},

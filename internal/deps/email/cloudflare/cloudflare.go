@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/mail"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/cloudflare/cloudflare-go/v7/email_sending"
@@ -113,7 +114,7 @@ func (p *Provider) Send(ctx context.Context, msg emailspec.Message) error {
 			// Cloudflare took the request, so a retry would likely send it twice.
 			return emailspec.NewPermanentError(errors.New("cloudflare send email: unreadable answer"))
 		}
-		return accepted(ans)
+		return accepted(ans, msg.To)
 	}
 	// The SDK reads only 4xx and 5xx as errors, so a redirect, refused rather
 	// than followed, ends here too.
@@ -193,9 +194,10 @@ type answer struct {
 }
 
 // accepted reads a 2xx answer, which means Cloudflare took the request, not
-// that the email will arrive. pug sends one recipient per message, so any
-// address in one of its lists is that recipient, however Cloudflare spells it.
-func accepted(ans answer) error {
+// that the email will arrive. pug sends one recipient per message, so a bounce
+// or suppression of any address fails the send, while only the recipient's own
+// address counts as delivered or queued.
+func accepted(ans answer, to string) error {
 	var reason string
 	switch {
 	case !ans.Success:
@@ -206,12 +208,18 @@ func accepted(ans answer) error {
 		reason = "recipient bounced permanently"
 	case len(ans.Result.SuppressedRecipients) > 0:
 		reason = "recipient is suppressed"
-	case len(ans.Result.Delivered) == 0 && len(ans.Result.Queued) == 0:
+	case !listed(ans.Result.Delivered, to) && !listed(ans.Result.Queued, to):
 		reason = "answer lists the recipient as neither delivered nor queued"
 	default:
 		return nil
 	}
 	return emailspec.NewPermanentError(errors.New("cloudflare send email: " + reason))
+}
+
+// listed reports whether addrs holds the recipient's address. Mail servers
+// ignore an address's case, and Cloudflare may change it.
+func listed(addrs []string, to string) bool {
+	return slices.ContainsFunc(addrs, func(addr string) bool { return strings.EqualFold(addr, to) })
 }
 
 // describe lists Cloudflare's error codes and messages, or nothing for an answer
