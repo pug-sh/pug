@@ -657,10 +657,10 @@ const file_common_v1_filter_schema_proto_rawDesc = "" +
 	"\flast_seen_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"lastSeenAt\x12;\n" +
 	"\n" +
-	"value_type\x18\x04 \x01(\x0e2\x1c.common.v1.PropertyValueTypeR\tvalueTypeX\x02\"\xa7\x01\n" +
-	"\x16GetFilterSchemaRequest\x127\n" +
+	"value_type\x18\x04 \x01(\x0e2\x1c.common.v1.PropertyValueTypeR\tvalueTypeX\x02\"\xaa\x01\n" +
+	"\x16GetFilterSchemaRequest\x12:\n" +
 	"\n" +
-	"event_kind\x18\x01 \x01(\tB\x18\xbaH\x15r\x132\x11^[a-zA-Z0-9_.-]*$R\teventKind\x12R\n" +
+	"event_kind\x18\x01 \x01(\tB\x1b\xbaH\x18r\x16\x18\xff\x012\x11^[a-zA-Z0-9_.-]*$R\teventKind\x12R\n" +
 	"\rallowed_types\x18\x02 \x03(\x0e2\x1c.common.v1.PropertyValueTypeB\x0f\xbaH\f\x92\x01\t\"\a\x82\x01\x04\x10\x01 \x00R\fallowedTypesX\x02\"\xb5\x02\n" +
 	"\x17GetFilterSchemaResponse\x120\n" +
 	"\x06events\x18\x01 \x03(\v2\x18.common.v1.EventNameMetaR\x06events\x12H\n" +

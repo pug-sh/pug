@@ -915,6 +915,32 @@ func TestBatchCreate_DropsInvalidEventsAlone(t *testing.T) {
 	}
 }
 
+// An event that breaks one rule many times over, here with 100,000 empty property
+// values, is dropped naming the first alone.
+func TestBatchCreate_InvalidEventNamesItsFirstBrokenRule(t *testing.T) {
+	js := &stubJetStream{}
+	s := &Server{publisher: coreevents.NewPublisher(js), geoProvider: stubProvider{}}
+	e := testConsentedEvent("u1")
+	props := make(map[string]*commonv1.PropertyValue, 100_000)
+	for i := range 100_000 {
+		props[fmt.Sprintf("k%d", i)] = &commonv1.PropertyValue{}
+	}
+	e.SetCustomProperties(props)
+	req := connect.NewRequest(eventsv1.BatchCreateRequest_builder{Events: []*eventsv1.Event{e}}.Build())
+
+	resp, err := s.BatchCreate(ctxWithProject(context.Background()), req)
+	if err != nil {
+		t.Fatalf("BatchCreate: %v", err)
+	}
+	invalid := resp.Msg.GetInvalidEvents()
+	if len(invalid) != 1 {
+		t.Fatalf("invalid_events = %d entries, want 1", len(invalid))
+	}
+	if v := invalid[0].GetViolations(); len(v) != 1 || !strings.Contains(v[0], "event.custom_properties[") {
+		t.Errorf("violations = %q, want one naming a custom property", v)
+	}
+}
+
 func TestBatchCreate_AllInvalidPublishesNothing(t *testing.T) {
 	js := &stubJetStream{}
 	s := &Server{publisher: coreevents.NewPublisher(js), geoProvider: stubProvider{}}

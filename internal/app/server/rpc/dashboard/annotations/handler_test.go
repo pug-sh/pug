@@ -21,6 +21,7 @@ import (
 	"github.com/pug-sh/pug/internal/app/server/rpc"
 	"github.com/pug-sh/pug/internal/apperr"
 	coreannotations "github.com/pug-sh/pug/internal/core/annotations"
+	"github.com/pug-sh/pug/internal/core/insights/insightstest"
 	commonannotationsv1 "github.com/pug-sh/pug/internal/gen/proto/common/annotations/v1"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
@@ -510,6 +511,50 @@ func TestUpdateChartQuery(t *testing.T) {
 		if a := res.Msg.GetAnnotation(); a.HasChartQuery() != (c.want != nil) || !proto.Equal(a.GetChartQuery(), c.want) {
 			t.Errorf("%s: chart_query = %v, want %v", c.name, a.GetChartQuery(), c.want)
 		}
+	}
+}
+
+// A chart query over the size limit is refused, on Create and on an Update that
+// replaces one, and nothing of it is saved.
+func TestChartQueryOverTheSizeLimit(t *testing.T) {
+	h := newHarness(t)
+	ctx := t.Context()
+	t0 := time.Date(2026, 5, 12, 9, 0, 0, 0, time.UTC)
+	refused := func(call string, err error) {
+		t.Helper()
+		if connect.CodeOf(err) != connect.CodeInvalidArgument || reasonOf(err) != string(apperr.ReasonAnnotationChartQueryInvalid) {
+			t.Errorf("%s = %v, reason %q; want InvalidArgument, %s", call, err, reasonOf(err), apperr.ReasonAnnotationChartQueryInvalid)
+		}
+	}
+
+	_, err := h.client.Create(ctx, connect.NewRequest(annotationsv1.CreateRequest_builder{
+		Text: proto.String("Launch"), StartTime: timestamppb.New(t0), ChartQuery: insightstest.OverMaxSize(),
+	}.Build()))
+	refused("Create", err)
+
+	created, err := h.client.Create(ctx, connect.NewRequest(annotationsv1.CreateRequest_builder{
+		Text: proto.String("Launch"), StartTime: timestamppb.New(t0),
+	}.Build()))
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	_, err = h.client.Update(ctx, connect.NewRequest(annotationsv1.UpdateRequest_builder{
+		Id:         proto.String(created.Msg.GetAnnotation().GetId()),
+		Text:       proto.String("Launch"),
+		StartTime:  timestamppb.New(t0),
+		ChartQuery: insightstest.OverMaxSize(),
+	}.Build()))
+	refused("Update", err)
+
+	res, err := h.client.List(ctx, connect.NewRequest(annotationsv1.ListRequest_builder{
+		StartTime: timestamppb.New(t0.Add(-time.Hour)),
+		EndTime:   timestamppb.New(t0.Add(time.Hour)),
+	}.Build()))
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if notes := res.Msg.GetAnnotations(); len(notes) != 1 || notes[0].HasChartQuery() {
+		t.Errorf("List = %v, want one note, without a chart query", notes)
 	}
 }
 

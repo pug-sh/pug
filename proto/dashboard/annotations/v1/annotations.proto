@@ -206,15 +206,17 @@ export message CreateResponse {
 }
 
 export message UpdateRequest {
+  // A rule here that walks update_mask's paths passes a mask over its cap of 20,
+  // which the field's own first rule then refuses: message rules run first.
   option (buf.validate.message).cel = {
     id: "text_required"
     message: "text is required unless update_mask leaves it out"
-    expression: "has(this.text) || (has(this.update_mask) && !this.update_mask.paths.exists(p, p == 'text' || p == '*'))"
+    expression: "this.update_mask.paths.size() > 20 || has(this.text) || (has(this.update_mask) && !this.update_mask.paths.exists(p, p == 'text' || p == '*'))"
   };
   option (buf.validate.message).cel = {
     id: "start_time_required"
     message: "start_time is required unless update_mask leaves it out"
-    expression: "has(this.start_time) || (has(this.update_mask) && !this.update_mask.paths.exists(p, p == 'start_time' || p == '*'))"
+    expression: "this.update_mask.paths.size() > 20 || has(this.start_time) || (has(this.update_mask) && !this.update_mask.paths.exists(p, p == 'start_time' || p == '*'))"
   };
   // CreateRequest's two rules, checked only on the fields the update writes:
   // all it sets with no update_mask, or those the mask names. A field the mask
@@ -226,12 +228,12 @@ export message UpdateRequest {
   option (buf.validate.message).cel = {
     id: "range_length"
     message: "end_time must be at least 1 minute after start_time"
-    expression: "!has(this.end_time) || !has(this.start_time) || (has(this.update_mask) && !(this.update_mask.paths.exists(p, p == 'start_time' || p == '*') && this.update_mask.paths.exists(p, p == 'end_time' || p == '*'))) || this.end_time - this.start_time >= duration('60s')"
+    expression: "this.update_mask.paths.size() > 20 || !has(this.end_time) || !has(this.start_time) || (has(this.update_mask) && !(this.update_mask.paths.exists(p, p == 'start_time' || p == '*') && this.update_mask.paths.exists(p, p == 'end_time' || p == '*'))) || this.end_time - this.start_time >= duration('60s')"
   };
   option (buf.validate.message).cel = {
     id: "ongoing_without_end"
     message: "an ongoing note has no end_time"
-    expression: "!(this.ongoing && has(this.end_time)) || (has(this.update_mask) && !(this.update_mask.paths.exists(p, p == 'ongoing' || p == '*') && this.update_mask.paths.exists(p, p == 'end_time' || p == '*')))"
+    expression: "this.update_mask.paths.size() > 20 || !(this.ongoing && has(this.end_time)) || (has(this.update_mask) && !(this.update_mask.paths.exists(p, p == 'ongoing' || p == '*') && this.update_mask.paths.exists(p, p == 'end_time' || p == '*')))"
   };
 
   string id = 1 [(buf.validate.field) = {
@@ -264,11 +266,20 @@ export message UpdateRequest {
   }];
   // The fields to replace, named as in Annotation: text, start_time, emoji,
   // category, uri, end_time, ongoing and chart_query, or * for all of them.
-  google.protobuf.FieldMask update_mask = 7 [(buf.validate.field).cel = {
-    id: "update_mask_paths"
-    message: "update_mask can name only text, start_time, emoji, category, uri, end_time, ongoing and chart_query, or *"
-    expression: "this.paths.all(p, p in ['text', 'start_time', 'emoji', 'category', 'uri', 'end_time', 'ongoing', 'chart_query', '*'])"
-  }];
+  // At most 20 paths, room for each field to come; the cap is the first rule,
+  // so a longer mask is refused before any rule walks it.
+  google.protobuf.FieldMask update_mask = 7 [
+    (buf.validate.field).cel = {
+      id: "update_mask_paths_max"
+      message: "update_mask can name at most 20 paths"
+      expression: "this.paths.size() <= 20"
+    },
+    (buf.validate.field).cel = {
+      id: "update_mask_paths"
+      message: "update_mask can name only text, start_time, emoji, category, uri, end_time, ongoing and chart_query, or *"
+      expression: "this.paths.size() > 20 || this.paths.all(p, p in ['text', 'start_time', 'emoji', 'category', 'uri', 'end_time', 'ongoing', 'chart_query', '*'])"
+    }
+  ];
   // Under CreateRequest.end_time's rules, but for its 400 days, which the
   // database checks: an ongoing note may end however long it ran, and an
   // update may leave a longer range's ends as they were. With no update_mask,
