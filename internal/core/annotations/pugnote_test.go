@@ -252,6 +252,72 @@ func TestWritePugNoteUnknownProject(t *testing.T) {
 	}
 }
 
+// The purge job takes no lock of the writer's, so it can delete a note's
+// project after the writer found the note and before it extends it.
+func TestWritePugNoteProjectDeletedWhileExtending(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	t0 := time.Date(2026, 3, 4, 9, 0, 0, 0, time.UTC)
+	first, _, err := f.svc.WritePugNote(ctx, sourceWrite(f.project, Span{Start: t0, End: t0.Add(time.Hour)}, "first", 20))
+	if err != nil {
+		t.Fatalf("write the first note: %v", err)
+	}
+
+	tx, err := f.pg.Begin(ctx)
+	if err != nil {
+		t.Fatalf("begin: %v", err)
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	// Holds the note's row, so the write finds the note and then waits to
+	// change it.
+	if _, err := tx.Exec(ctx, "select 1 from annotations where id = $1 for update", first); err != nil {
+		t.Fatalf("lock the note's row: %v", err)
+	}
+	type result struct {
+		id       string
+		extended bool
+		err      error
+	}
+	done := make(chan result, 1)
+	go func() {
+		id, extended, err := f.svc.WritePugNote(ctx, sourceWrite(f.project, Span{Start: t0, End: t0.Add(2 * time.Hour)}, "second", 64))
+		done <- result{id, extended, err}
+	}()
+	// Releases the row if the test stops early, so the write ends before the test does.
+	waited := false
+	defer func() {
+		if !waited {
+			_ = tx.Rollback(context.WithoutCancel(ctx))
+			<-done
+		}
+	}()
+
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		var waiting int
+		if err := f.pg.QueryRow(ctx, `select count(*) from pg_stat_activity
+			where datname = current_database() and wait_event_type = 'Lock'`).Scan(&waiting); err != nil {
+			t.Fatalf("read pg_stat_activity: %v", err)
+		}
+		if waiting > 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("WritePugNote never waited for the note's row")
+		}
+	}
+	if _, err := tx.Exec(ctx, "delete from projects where id = $1", f.project); err != nil {
+		t.Fatalf("delete the project: %v", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatalf("commit: %v", err)
+	}
+	r := <-done
+	waited = true
+	if !errors.Is(r.err, ErrUnknownProject) {
+		t.Errorf("WritePugNote while its project was deleted = %q, %v, %v; want ErrUnknownProject", r.id, r.extended, r.err)
+	}
+}
+
 func TestLivePugNote(t *testing.T) {
 	f := newFixture(t)
 	ctx := t.Context()

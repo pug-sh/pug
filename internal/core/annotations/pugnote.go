@@ -116,9 +116,11 @@ func pugNote(origin annotationsv1.Origin, id string, start, end, deleted pgtype.
 // origin and key, it looks for a note live by w.EndedAfter again. When one is
 // there, as when another pass wrote it since the caller looked, it extends that
 // note: its span grows to cover w.Span as well and never shrinks, its text and
-// details are replaced, and a dismissed note stays dismissed. Otherwise it
-// writes a new note. It returns ErrUnknownProject when the project has no row,
-// as when a deleted project's events are still being read.
+// details are replaced, and a dismissed note stays dismissed. Otherwise, or
+// when that note is gone by the time it writes, it writes a new note. It
+// returns ErrUnknownProject when the project has no row, as when a deleted
+// project's events are still being read, or the purge job deleted the project
+// while the note was being extended.
 func (s *Service) WritePugNote(ctx context.Context, w PugNoteWrite) (id string, extended bool, err error) {
 	want := detailsMessage(w.Origin)
 	if want == nil {
@@ -144,8 +146,7 @@ func (s *Service) WritePugNote(ctx context.Context, w PugNoteWrite) (id string, 
 			return err
 		}
 		if live != nil {
-			id, extended = live.ID, true
-			_, err := write.ExtendPugAnnotation(ctx, dbwrite.ExtendPugAnnotationParams{
+			changed, err := write.ExtendPugAnnotation(ctx, dbwrite.ExtendPugAnnotationParams{
 				StartTime: postgres.NewTimestamptz(w.Span.Start),
 				EndTime:   postgres.NewTimestamptz(w.Span.End),
 				Text:      w.Text,
@@ -153,7 +154,21 @@ func (s *Service) WritePugNote(ctx context.Context, w PugNoteWrite) (id string, 
 				ProjectID: w.ProjectID,
 				ID:        live.ID,
 			})
-			return err
+			if err != nil {
+				return err
+			}
+			if changed == 0 {
+				// The write would change nothing, or the note is gone: the
+				// lock doesn't keep out the purge job, which can delete the
+				// note's project after the lookup above.
+				if live, err = livePugNote(ctx, s.read.WithTx(tx), w.ProjectID, w.Origin, w.GroupKey, w.EndedAfter); err != nil {
+					return err
+				}
+			}
+			if live != nil {
+				id, extended = live.ID, true
+				return nil
+			}
 		}
 		id, extended = xid.New().String(), false
 		return write.CreatePugAnnotation(ctx, dbwrite.CreatePugAnnotationParams{
