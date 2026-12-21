@@ -1,0 +1,390 @@
+package notes
+
+import (
+	"fmt"
+	"testing"
+	"time"
+
+	"google.golang.org/protobuf/encoding/protojson"
+
+	"github.com/pug-sh/pug/internal/autoprop"
+	coreannotations "github.com/pug-sh/pug/internal/core/annotations"
+	commonannotationsv1 "github.com/pug-sh/pug/internal/gen/proto/common/annotations/v1"
+	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
+	"github.com/pug-sh/pug/internal/testutil"
+)
+
+// gapNow is when most traffic gap tests' pass runs: its blocks end at gapEnd.
+var gapNow = gapEnd.Add(10 * time.Minute)
+
+// blocks gives n(k) visitors over block k before end, for k from 0 to 30. who
+// names them: each is new to the project.
+func blocks(project, who string, end time.Time, n func(k int) int) []testutil.Event {
+	var events []testutil.Event
+	for k := 0; k <= len(gapCounts{}.blocks); k++ {
+		if v := n(k); v > 0 {
+			prefix := fmt.Sprintf("%s-%s-%d", who, end.Format("Jan2T15"), k)
+			events = append(events, visits(project, prefix, v, blockStart(end, k), 24*time.Hour, "")...)
+		}
+	}
+	return events
+}
+
+// stopped is n(k) for a project with 100 visitors in each of blocks 2 to 11,
+// and quiet visitors in each of blocks 0 and 1.
+func stopped(quiet int) func(int) int {
+	return func(k int) int {
+		switch {
+		case k <= 1:
+			return quiet
+		case k <= 11:
+			return 100
+		default:
+			return 0
+		}
+	}
+}
+
+// gapsOn is f's Service with the traffic gap switch on.
+func (f *fixture) gapsOn() *Service {
+	return NewService(f.ch.Conn, f.pg, f.notes, Config{TrafficGaps: true})
+}
+
+// gapPass runs svc's pass at now, and returns what the traffic gap source did.
+func gapPass(t *testing.T, svc *Service, now time.Time) Result {
+	t.Helper()
+	res, err := svc.Pass(t.Context(), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res["traffic_gap"]
+}
+
+// storedGap is a traffic gap note as stored.
+type storedGap struct {
+	groupKey, text, emoji, category string
+	start, end                      time.Time
+	details                         *annotationsv1.TrafficGapDetails
+}
+
+// gapNotes returns the project's traffic gap notes, oldest first.
+func (f *fixture) gapNotes(t *testing.T, project string) []storedGap {
+	t.Helper()
+	rows, err := f.pg.Query(t.Context(), `select group_key, text, emoji, category, start_time, end_time, details
+		from annotations where project_id = $1 and origin = 'ORIGIN_TRAFFIC_GAP' order by start_time`, project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var out []storedGap
+	for rows.Next() {
+		var (
+			n       storedGap
+			details []byte
+		)
+		if err := rows.Scan(&n.groupKey, &n.text, &n.emoji, &n.category, &n.start, &n.end, &details); err != nil {
+			t.Fatal(err)
+		}
+		n.details = &annotationsv1.TrafficGapDetails{}
+		if err := protojson.Unmarshal(details, n.details); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, n)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// oneGap returns the project's gap note, and fails unless it has one exactly.
+func (f *fixture) oneGap(t *testing.T, project string) storedGap {
+	t.Helper()
+	got := f.gapNotes(t, project)
+	if len(got) != 1 {
+		t.Fatalf("%d gap notes, want 1", len(got))
+	}
+	return got[0]
+}
+
+// checkGapSpan fails unless n spans [start, end).
+func checkGapSpan(t *testing.T, n storedGap, start, end time.Time) {
+	t.Helper()
+	if !n.start.Equal(start) || !n.end.Equal(end) {
+		t.Errorf("note spans [%s, %s), want [%s, %s)", n.start.UTC(), n.end.UTC(), start, end)
+	}
+}
+
+// checkNoGap fails if the pass wrote anything, or the project has a note.
+func (f *fixture) checkNoGap(t *testing.T, res Result, project string) {
+	t.Helper()
+	if res.Written != 0 || res.Extended != 0 {
+		t.Errorf("result = %+v, want nothing written", res)
+	}
+	if n := f.countNotes(t, project); n != 0 {
+		t.Errorf("%d notes, want none", n)
+	}
+}
+
+func TestTwoQuietDaysAreNoted(t *testing.T) {
+	f := newFixture(t)
+	p, falling := f.project(t, ""), f.project(t, "")
+	f.insert(t, blocks(p, "human", gapEnd, stopped(3))...)
+	f.insert(t, blocks(falling, "human", gapEnd, func(k int) int {
+		switch k {
+		case 0:
+			return 1
+		case 1:
+			return 6
+		}
+		return stopped(0)(k)
+	})...)
+
+	res := gapPass(t, f.gapsOn(), gapNow)
+	if res.Candidates != 2 || res.Written != 2 || res.Extended != 0 {
+		t.Errorf("result = %+v, want 2 candidates, 2 written", res)
+	}
+	n := f.oneGap(t, p)
+	checkGapSpan(t, n, at(12, 12, 0), at(14, 12, 0))
+	if want := "Visitors fell to 3 and 3 in two days from Mar 12, usually about 100 a day. Tracking may have stopped."; n.text != want {
+		t.Errorf("text = %q, want %q", n.text, want)
+	}
+	if n.groupKey != "project" || n.emoji != string(rune(0x26A0)) || n.category != "CATEGORY_DATA" {
+		t.Errorf("group key, emoji, category = %q, %q, %q", n.groupKey, n.emoji, n.category)
+	}
+	if d := n.details; d.GetUsualDailyVisitorCount() != 100 || d.GetFirstWindowVisitorCount() != 3 ||
+		d.GetSecondWindowVisitorCount() != 3 || d.GetVisitorCount() != 6 {
+		t.Errorf("details = %v", d)
+	}
+
+	// The earlier window comes first.
+	n = f.oneGap(t, falling)
+	if want := "Visitors fell to 6 and 1 in two days from Mar 12, usually about 100 a day. Tracking may have stopped."; n.text != want {
+		t.Errorf("text = %q, want %q", n.text, want)
+	}
+	if d := n.details; d.GetFirstWindowVisitorCount() != 6 || d.GetSecondWindowVisitorCount() != 1 || d.GetVisitorCount() != 7 {
+		t.Errorf("details = %v", d)
+	}
+}
+
+func TestOneQuietDayIsNotAGap(t *testing.T) {
+	f := newFixture(t)
+	p := f.project(t, "")
+	f.insert(t, blocks(p, "human", gapEnd, func(k int) int {
+		if k == 0 {
+			return 3
+		}
+		return stopped(100)(k)
+	})...)
+
+	f.checkNoGap(t, gapPass(t, f.gapsOn(), gapNow), p)
+}
+
+func TestUsualUnderTwentyIsNotJudged(t *testing.T) {
+	f := newFixture(t)
+	p := f.project(t, "")
+	f.insert(t, blocks(p, "human", gapEnd, func(k int) int {
+		if k <= 1 {
+			return 3
+		}
+		return 19
+	})...)
+
+	res := gapPass(t, f.gapsOn(), gapNow)
+	if res.Candidates != 0 {
+		t.Errorf("result = %+v, want no candidate", res)
+	}
+	f.checkNoGap(t, res, p)
+}
+
+func TestThreeDayOldProjectThatStopsIsNoted(t *testing.T) {
+	f := newFixture(t)
+	p := f.project(t, "")
+	f.insert(t, blocks(p, "human", gapEnd, func(k int) int {
+		if k >= 2 && k <= 4 {
+			return 100
+		}
+		return 0
+	})...)
+
+	gapPass(t, f.gapsOn(), gapNow)
+	checkGapSpan(t, f.oneGap(t, p), at(12, 12, 0), at(14, 12, 0))
+}
+
+func TestEndOfShortSurgeIsNotAGap(t *testing.T) {
+	f := newFixture(t)
+	for _, c := range []struct {
+		name string
+		last int // the surge's earliest block
+	}{
+		// The week before is the usual 30 again, which holds against the
+		// end of the surge on its own.
+		{"five days", 6},
+		// The surge covers the week before too, so only the smaller median
+		// holds.
+		{"a week", 8},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			p := f.project(t, "")
+			f.insert(t, blocks(p, "human", gapEnd, func(k int) int {
+				if k >= 2 && k <= c.last {
+					return 300
+				}
+				return 30
+			})...)
+
+			gapPass(t, f.gapsOn(), gapNow)
+			if n := f.countNotes(t, p); n != 0 {
+				t.Errorf("%d notes, want none", n)
+			}
+		})
+	}
+}
+
+func TestRecoveryStopsTheExtension(t *testing.T) {
+	f := newFixture(t)
+	p := f.project(t, "")
+	f.insert(t, blocks(p, "human", gapEnd, stopped(3))...)
+	svc := f.gapsOn()
+
+	gapPass(t, svc, gapNow)
+	if res := gapPass(t, svc, gapNow.Add(time.Hour)); res.Written != 0 || res.Extended != 1 {
+		t.Errorf("a pass an hour on = %+v, want 1 extended", res)
+	}
+	n := f.oneGap(t, p)
+	checkGapSpan(t, n, at(12, 12, 0), at(14, 13, 0))
+	if want := "Visitors far below usual from Mar 12 to 14, about 3 a day, usually about 100. Tracking may have stopped."; n.text != want {
+		t.Errorf("text = %q, want %q", n.text, want)
+	}
+	if d := n.details; d.GetUsualDailyVisitorCount() != 100 || d.GetFirstWindowVisitorCount() != 3 ||
+		d.GetSecondWindowVisitorCount() != 3 || d.GetVisitorCount() != 6 {
+		t.Errorf("details = %v", d)
+	}
+
+	f.insert(t, visits(p, "back", 100, gapEnd.Add(time.Hour), 6*time.Hour, "")...)
+	if res := gapPass(t, svc, gapNow.Add(7*time.Hour)); res.Written != 0 || res.Extended != 0 {
+		t.Errorf("a pass after the recovery = %+v, want nothing written", res)
+	}
+	checkGapSpan(t, f.oneGap(t, p), at(12, 12, 0), at(14, 13, 0))
+}
+
+func TestDeadProjectGetsOneNote(t *testing.T) {
+	f := newFixture(t)
+	p := f.project(t, "")
+	f.insert(t, blocks(p, "human", gapEnd, stopped(0))...)
+	svc := f.gapsOn()
+
+	for d := range 41 {
+		gapPass(t, svc, gapNow.Add(time.Duration(d)*24*time.Hour))
+	}
+	last := gapEnd.Add(40 * 24 * time.Hour)
+	counts, err := reader{ch: f.ch.Conn}.readGapCounts(t.Context(), []string{p}, last)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c, ok := counts[p]; ok {
+		t.Fatalf("the last pass read %+v for the project, want no rows", c)
+	}
+	checkGapSpan(t, f.oneGap(t, p), at(12, 12, 0), last)
+}
+
+func TestGapNoteStopsGrowingAt90Days(t *testing.T) {
+	f := newFixture(t)
+	p := f.project(t, "")
+	start := gapEnd.Add(-90*24*time.Hour - time.Hour)
+	if _, _, err := f.notes.WritePugNote(t.Context(), coreannotations.PugNoteWrite{
+		ProjectID:  p,
+		Origin:     annotationsv1.Origin_ORIGIN_TRAFFIC_GAP,
+		GroupKey:   "project",
+		EndedAfter: start,
+		Span:       coreannotations.Span{Start: start, End: gapEnd.Add(-24 * time.Hour)},
+		Text:       "Visitors far below usual",
+		Details:    gapDetails(100, 3, 3, 6),
+		Emoji:      string(rune(0x26A0)),
+		Category:   commonannotationsv1.Category_CATEGORY_DATA,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	svc := f.gapsOn()
+
+	if res := gapPass(t, svc, gapNow); res.Extended != 1 {
+		t.Errorf("result = %+v, want 1 extended", res)
+	}
+	checkGapSpan(t, f.oneGap(t, p), start, start.Add(90*24*time.Hour))
+	if res := gapPass(t, svc, gapNow.Add(time.Hour)); res.Written != 0 || res.Extended != 0 {
+		t.Errorf("a pass past 90 days = %+v, want nothing written", res)
+	}
+	checkGapSpan(t, f.oneGap(t, p), start, start.Add(90*24*time.Hour))
+}
+
+func TestBotsDoNotHideAGap(t *testing.T) {
+	f := newFixture(t)
+	p := f.project(t, "")
+	f.insert(t, blocks(p, "human", gapEnd, stopped(0))...)
+	f.insert(t, tagged(blocks(p, "bot", gapEnd, func(k int) int {
+		if k <= 11 {
+			return 500
+		}
+		return 0
+	}), autoprop.PropBot, "true")...)
+
+	gapPass(t, f.gapsOn(), gapNow)
+	checkGapSpan(t, f.oneGap(t, p), at(12, 12, 0), at(14, 12, 0))
+}
+
+func TestUnderTwoBlocksOfHistoryIsNotJudged(t *testing.T) {
+	f := newFixture(t)
+	p := f.project(t, "")
+	f.insert(t, blocks(p, "human", gapEnd, func(k int) int {
+		if k == 2 {
+			return 100
+		}
+		return 0
+	})...)
+
+	res := gapPass(t, f.gapsOn(), gapNow)
+	if res.Candidates != 0 {
+		t.Errorf("result = %+v, want no candidate", res)
+	}
+	f.checkNoGap(t, res, p)
+}
+
+func TestQuietWeekendsAreNotGaps(t *testing.T) {
+	f := newFixture(t)
+	p := f.project(t, "")
+	var events []testutil.Event
+	for day := at(-15, 0, 0); day.Before(at(19, 0, 0)); day = day.AddDate(0, 0, 1) { // Fri Feb 13 to Wed Mar 18
+		n := 100
+		switch {
+		case day.Weekday() == time.Saturday || day.Weekday() == time.Sunday:
+			n = 10
+		case !day.Before(at(17, 0, 0)): // Tue Mar 17 and Wed Mar 18
+			n = 3
+		}
+		events = append(events, visits(p, day.Format("Jan2"), n, day, 24*time.Hour, "")...)
+	}
+	f.insert(t, events...)
+	svc := f.gapsOn()
+
+	// Blocks 0 and 1 are Sunday and Saturday.
+	f.checkNoGap(t, gapPass(t, svc, at(16, 0, 10)), p)
+
+	// Blocks 0 and 1 are Wednesday and Tuesday.
+	if res := gapPass(t, svc, at(19, 0, 10)); res.Written != 1 {
+		t.Errorf("result = %+v, want 1 written", res)
+	}
+	checkGapSpan(t, f.oneGap(t, p), at(17, 0, 0), at(19, 0, 0))
+}
+
+func TestGapSwitchOffWritesNothing(t *testing.T) {
+	f := newFixture(t)
+	p := f.project(t, "")
+	f.insert(t, blocks(p, "human", gapEnd, stopped(3))...)
+
+	if res := gapPass(t, f.on(), gapNow); res.Written != 1 {
+		t.Errorf("result = %+v, want 1 written", res)
+	}
+	if n := f.countNotes(t, p); n != 0 {
+		t.Errorf("%d notes, want none", n)
+	}
+}

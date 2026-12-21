@@ -28,6 +28,7 @@ import (
 // Config holds a switch for each source.
 type Config struct {
 	TrafficSources bool `env:"PUG_TRAFFIC_SOURCE_NOTES_ENABLED,default=false"`
+	TrafficGaps    bool `env:"PUG_TRAFFIC_GAP_NOTES_ENABLED,default=false"`
 }
 
 // Project is a live project, as the sources judge it.
@@ -60,7 +61,10 @@ type Service struct {
 
 func NewService(ch *chdb.Conn, pg *pgxpool.Pool, notes *coreannotations.Service, cfg Config) *Service {
 	s := &Service{ch: ch, read: dbread.New(pg), notes: notes, cfg: cfg}
-	s.sources = []source{{name: "traffic_source", on: cfg.TrafficSources, run: s.trafficSources}}
+	s.sources = []source{
+		{name: "traffic_source", on: cfg.TrafficSources, run: s.trafficSources},
+		{name: "traffic_gap", on: cfg.TrafficGaps, run: s.trafficGaps},
+	}
 	return s
 }
 

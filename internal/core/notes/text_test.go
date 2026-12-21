@@ -87,3 +87,59 @@ func TestSourceTextCutsALongDomain(t *testing.T) {
 		t.Errorf("sourceText = %q, want the domain's first 100 characters and not its 101st", text)
 	}
 }
+
+func gapDetails(usual, first, second, visitors int64) *annotationsv1.TrafficGapDetails {
+	return annotationsv1.TrafficGapDetails_builder{
+		UsualDailyVisitorCount:   proto.Int64(usual),
+		FirstWindowVisitorCount:  proto.Int64(first),
+		SecondWindowVisitorCount: proto.Int64(second),
+		VisitorCount:             proto.Int64(visitors),
+	}.Build()
+}
+
+func TestGapText(t *testing.T) {
+	kolkata := mustLoad(t, "Asia/Kolkata")
+	sixDays := coreannotations.Span{Start: at(4, 12, 0), End: at(10, 12, 0)}
+	for _, c := range []struct {
+		name    string
+		details *annotationsv1.TrafficGapDetails
+		span    coreannotations.Span
+		loc     *time.Location
+		want    string
+	}{
+		{
+			"two days", gapDetails(170, 6, 1, 7), coreannotations.Span{Start: at(4, 12, 0), End: at(6, 12, 0)}, time.UTC,
+			"Visitors fell to 6 and 1 in two days from Mar 4, usually about 170 a day. Tracking may have stopped.",
+		},
+		{
+			"the zone's day", gapDetails(170, 6, 1, 7), coreannotations.Span{Start: at(4, 20, 0), End: at(6, 20, 0)}, kolkata,
+			"Visitors fell to 6 and 1 in two days from Mar 5, usually about 170 a day. Tracking may have stopped.",
+		},
+		{
+			"an hour past two days", gapDetails(100, 3, 3, 6), coreannotations.Span{Start: at(12, 12, 0), End: at(14, 13, 0)}, time.UTC,
+			"Visitors far below usual from Mar 12 to 14, about 3 a day, usually about 100. Tracking may have stopped.",
+		},
+		{
+			"extended", gapDetails(170, 6, 1, 12), sixDays, time.UTC,
+			"Visitors far below usual from Mar 4 to 10, about 2 a day, usually about 170. Tracking may have stopped.",
+		},
+		{
+			"rounded half up", gapDetails(170, 6, 1, 15), sixDays, time.UTC,
+			"Visitors far below usual from Mar 4 to 10, about 3 a day, usually about 170. Tracking may have stopped.",
+		},
+		{
+			"no visitors", gapDetails(170, 0, 0, 0), sixDays, time.UTC,
+			"Visitors far below usual from Mar 4 to 10, no visitors, usually about 170. Tracking may have stopped.",
+		},
+		{
+			"under one a day", gapDetails(170, 1, 1, 3), sixDays, time.UTC,
+			"Visitors far below usual from Mar 4 to 10, under 1 a day, usually about 170. Tracking may have stopped.",
+		},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if got := gapText(c.details, c.span, c.loc); got != c.want {
+				t.Errorf("gapText = %q, want %q", got, c.want)
+			}
+		})
+	}
+}
