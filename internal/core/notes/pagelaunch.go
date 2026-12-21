@@ -288,7 +288,7 @@ func (s *Service) extendLaunch(ctx context.Context, p Project, path string, n *c
 	visitors := max(stored.GetVisitorCount(), since.visitors)
 	span := coreannotations.Span{Start: n.Span.Start, End: later(n.Span.End, halfEnd(b.last, now))}
 	if peak == stored.GetPeakDayVisitorCount() && peakDay.Equal(stored.GetPeakDayStartTime().AsTime()) &&
-		visitors == stored.GetVisitorCount() && span == n.Span {
+		visitors == stored.GetVisitorCount() && sameSpan(span, n.Span) {
 		return nil
 	}
 	d := annotationsv1.PageLaunchDetails_builder{

@@ -51,8 +51,10 @@ func TestPageLaunchText(t *testing.T) {
 
 func TestPageKey(t *testing.T) {
 	long := strings.Repeat("\u00e9", 1024)
-	if pageKey("/blog/a") != pageKey("/blog/a") {
-		t.Error("a path's key differs between calls")
+	// A page's key never changes, or a page noted before a release would be
+	// noted again after it.
+	if got, want := pageKey("/blog/a"), "page:f3c419e6c8f7d10c36feb81ee4052bf7"; got != want {
+		t.Errorf("pageKey(/blog/a) = %q, want %q", got, want)
 	}
 	if pageKey("/blog/a") == pageKey("/blog/b") || pageKey(long) == pageKey(long+"x") {
 		t.Error("two paths share a key")

@@ -182,7 +182,7 @@ func (s *Service) extendFirstAI(ctx context.Context, p Project, n *coreannotatio
 	if v.first.Before(span.Start) {
 		span.Start = v.first
 	}
-	if v.visitors == stored.GetFirstAiVisit().GetVisitorCount() && span == n.Span {
+	if v.visitors == stored.GetFirstAiVisit().GetVisitorCount() && sameSpan(span, n.Span) {
 		return nil
 	}
 	d := annotationsv1.FirstAiVisit_builder{VisitorCount: proto.Int64(v.visitors)}.Build()

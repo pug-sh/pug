@@ -472,6 +472,18 @@ func TestFirstAIVisit(t *testing.T) {
 		}
 	})
 
+	t.Run("a pass with nothing new", func(t *testing.T) {
+		f := newFixture(t)
+		svc := f.milestonesOn()
+		p := seed(t, f)
+		f.insert(t, aiVisits(p, "ai", 2, 14, "chatgpt.com", "")...)
+		milestonePass(t, svc, bestNow)
+		res := milestonePass(t, svc, bestNow.Add(5*time.Minute))
+		if got := f.firstAINotes(t, p); len(got) != 1 || res.Written != 0 || res.Extended != 0 {
+			t.Errorf("%d notes and result %+v, want the one note untouched", len(got), res)
+		}
+	})
+
 	t.Run("never again", func(t *testing.T) {
 		f := newFixture(t)
 		svc := f.milestonesOn()

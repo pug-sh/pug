@@ -276,6 +276,9 @@ func later(a, b time.Time) time.Time {
 	return a
 }
 
+// sameSpan reports whether a and b start and end at the same instants.
+func sameSpan(a, b coreannotations.Span) bool { return a.Start.Equal(b.Start) && a.End.Equal(b.End) }
+
 // writeBestDay writes a best day note over span, live while it ended no
 // earlier than endedAfter.
 func (s *Service) writeBestDay(ctx context.Context, p Project, extending bool, endedAfter time.Time,

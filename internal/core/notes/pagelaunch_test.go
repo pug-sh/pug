@@ -297,6 +297,17 @@ func TestPageLaunch(t *testing.T) {
 		}
 	})
 
+	t.Run("a pass with nothing new", func(t *testing.T) {
+		f := newFixture(t)
+		svc := f.launchesOn()
+		p := f.launchProject(t, "")
+		f.insert(t, launchDay(p, launchPath, 15, 14)...)
+		launchPass(t, svc, now)
+		if res := launchPass(t, svc, now.Add(5*time.Minute)); res.Written != 0 || res.Extended != 0 {
+			t.Errorf("result = %+v, want nothing written", res)
+		}
+	})
+
 	t.Run("the next days", func(t *testing.T) {
 		f := newFixture(t)
 		svc := f.launchesOn()
