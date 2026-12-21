@@ -242,6 +242,31 @@ func TestOwnHostnamesSearchAndEmptyAreNotSources(t *testing.T) {
 	}
 }
 
+// A DNS name may end in a dot, and ingest keeps it in a referrer domain and in
+// a hostname: example.com. is still the project's own site, and google.com.
+// still a search engine.
+func TestTrailingDotsKeepTheExclusions(t *testing.T) {
+	f := newFixture(t)
+	dottedReferrers, dottedHost := f.project(t, ""), f.project(t, "")
+	events := quiet(dottedReferrers)
+	for _, referrer := range []string{"example.com.", "google.com."} {
+		events = append(events, onDay(dottedReferrers, 20, 4, referrer)...)
+	}
+	f.insert(t, events...)
+	f.insert(t, tagged(append(quiet(dottedHost), onDay(dottedHost, 20, 4, "example.com")...),
+		attribution.PropHostname, "www.example.com.")...)
+
+	res := sourcePass(t, f.on(), sourceNow)
+	if res.Candidates != 3 || res.Skipped != 3 || res.Written != 0 {
+		t.Errorf("result = %+v, want 3 candidates, all skipped", res)
+	}
+	for _, p := range []string{dottedReferrers, dottedHost} {
+		if n := f.countNotes(t, p); n != 0 {
+			t.Errorf("%d notes, want none", n)
+		}
+	}
+}
+
 func TestSurgeOverTwoDaysIsOneNote(t *testing.T) {
 	f := newFixture(t)
 	p := f.sourceProject(t, "")

@@ -164,16 +164,18 @@ func notASource(domain string, hosts map[string]bool) string {
 		return "not a hostname"
 	case hosts[bareHost(domain)]:
 		return "the project's own hostname"
-	case attribution.IsSearchReferrer(domain):
+	case attribution.IsSearchReferrer(strings.TrimSuffix(domain, ".")):
+		// A DNS name may end in a dot, which the search sets don't have.
 		return "a search engine"
 	}
 	return ""
 }
 
 // bareHost lowercases a hostname and drops one leading "www.", as ingest does
-// to a referrer domain.
+// to a referrer domain, and a trailing dot, which ingest keeps on both: a DNS
+// name may end in one, so example.com. and example.com are one host.
 func bareHost(host string) string {
-	return strings.TrimPrefix(strings.ToLower(host), "www.")
+	return strings.TrimPrefix(strings.TrimSuffix(strings.ToLower(host), "."), "www.")
 }
 
 // usualDay averages a domain's visitors over the history days that start at
