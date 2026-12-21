@@ -363,6 +363,9 @@ func TestProviderSendRejectedSuccessBodies(t *testing.T) {
 		{"empty message id", `{"success":true,"errors":[],"messages":[],"result":{"message_id":"","delivered":["test@example.com"],"permanent_bounces":[],"queued":[],"suppressed_recipients":[]}}`},
 		{"no result", `{"success":true,"errors":[],"messages":[],"result":null}`},
 		{"not successful", envelope(10002, "email.sending.error.internal_server")},
+		// Cloudflare documents a failure only with an error status, but the SDK
+		// doesn't read success at all.
+		{"not successful with a message id", `{"success":false,"errors":[{"code":10002,"message":"email.sending.error.internal_server"}],"messages":[],"result":{"message_id":"<m1@example.com>","delivered":["test@example.com"],"permanent_bounces":[],"queued":[],"suppressed_recipients":[]}}`},
 		{"not json", "not json"},
 		{"bounced", bouncedBody},
 		{"suppressed", `{"success":true,"errors":[],"messages":[],"result":{"message_id":"<m1@example.com>","delivered":[],"permanent_bounces":[],"queued":[],"suppressed_recipients":["test@example.com"]}}`},

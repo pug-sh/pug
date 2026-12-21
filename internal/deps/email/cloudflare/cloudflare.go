@@ -148,9 +148,11 @@ func replyToAddress(addr *mail.Address) email_sending.EmailSendingSendParamsRepl
 // answer is Cloudflare's reply to a send. The SDK decodes a type of its caller's
 // with encoding/json, which refuses a field of the wrong type. Its own types
 // read such a field as missing, so a bounce list sent as text would count as no
-// bounce.
+// bounce. The SDK doesn't read success, which Cloudflare's schema makes true
+// on every 2xx.
 type answer struct {
-	Result struct {
+	Success bool `json:"success"`
+	Result  struct {
 		MessageID            string   `json:"message_id"`
 		PermanentBounces     []string `json:"permanent_bounces"`
 		SuppressedRecipients []string `json:"suppressed_recipients"`
@@ -163,6 +165,8 @@ type answer struct {
 func accepted(ans answer) error {
 	var reason string
 	switch {
+	case !ans.Success:
+		reason = "answer reports a failure"
 	case ans.Result.MessageID == "":
 		reason = "answer has no message id"
 	case len(ans.Result.PermanentBounces) > 0:
