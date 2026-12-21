@@ -1158,4 +1158,14 @@ func TestListSkipsUnknownOrigin(t *testing.T) {
 	if _, err := f.edit(ctx, f.project, u, "Edited", t0); !errors.Is(err, ErrNotFound) {
 		t.Errorf("Update of a note of a newer origin = %v, want ErrNotFound", err)
 	}
+	if err := f.svc.Delete(ctx, f.project, u, ""); !errors.Is(err, ErrNotFound) {
+		t.Errorf("Delete of a note of a newer origin = %v, want ErrNotFound", err)
+	}
+	var live bool
+	if err := f.pg.QueryRow(ctx, "select delete_time is null from annotations where id = $1", u).Scan(&live); err != nil {
+		t.Fatalf("read the note of a newer origin: %v", err)
+	}
+	if !live {
+		t.Error("Delete dismissed a note of a newer origin")
+	}
 }

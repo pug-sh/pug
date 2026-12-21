@@ -25,10 +25,11 @@ where project_id = @project_id and id = @id and origin = 'ORIGIN_PERSON'
   and (not @check_etag::boolean or version = @version);
 
 -- name: DismissPugAnnotation :execrows
--- Soft-deletes a note pug wrote, of any origin but a person's, so that later passes find it and don't write it again.
+-- Soft-deletes a note pug wrote, of one of origins, so that later passes find it and don't write it again. A note of
+-- an origin the server doesn't know stays as it is, as List and Get leave it out.
 update annotations
 set delete_time = now()
-where project_id = @project_id and id = @id and origin <> 'ORIGIN_PERSON' and delete_time is null
+where project_id = @project_id and id = @id and origin = any(@origins::text[]) and delete_time is null
   and (not @check_etag::boolean or version = @version);
 
 -- name: CreateBurstAnnotation :exec
