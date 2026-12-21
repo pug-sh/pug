@@ -272,8 +272,13 @@ release updates pug's copy first, so pug never refuses an emoji the dashboard of
 and on its busiest day, how many days it brought far more visitors than usual, and its usual
 day: the average over the 28 days before the first of them. Once 15 or more of its visitors
 opened one page, or arrived with one campaign's links, on a day of the note, it also carries
-that page's path and that campaign's UTM values, each with its busiest day's visitors. A path or
-UTM value names no person at that bar, which matters because no erasure reaches a note.
+that page's path and that campaign's UTM values, each with its busiest day's visitors. The bar
+is a frequency rule, not anonymity: it keeps out a value only a few visitors share, such as a
+link sent to one person, but a page about a person can draw 15 visitors, and its path can name
+them. A note keeps these values until its project is deleted, since no erasure reaches a note
+and dismissing one keeps its row. So a pass stores only a value that the site or a campaign set
+and that many visitors share, as a path and UTM values are, never one that describes a single
+visitor, such as a trait or a distinct id.
 
 `TrafficGapDetails` carries the usual day the fall was judged against, the distinct visitors in
 each of the two quiet 24 hours, and those over the note's span.
