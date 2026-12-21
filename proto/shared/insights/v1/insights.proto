@@ -188,13 +188,12 @@ message InsightQuerySpec {
   };
 
   // Duplicate breakdown properties produce silently wrong aggregation.
+  // Message rules run before field rules, so a list over its max_items reaches
+  // this one: past the cap it passes, and the cap refuses the list.
   option (buf.validate.message).cel = {
     id: "insight_query_spec.unique_breakdown_properties"
     message: "breakdown properties must be unique"
-    expression:
-      "this.breakdowns.size() <= 1"
-      "|| !this.breakdowns.exists(b,"
-      "     this.breakdowns.filter(x, x.property == b.property).size() > 1)"
+    expression: "this.breakdowns.size() > 5 || this.breakdowns.map(b, b.property).unique()"
   };
 
   // breakdown_limit without breakdowns is a no-op (likely a client mistake).
