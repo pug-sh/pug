@@ -1,6 +1,6 @@
 # The notes pass
 
-Status: built; no source writes notes yet.
+Status: built, with one source, traffic sources, off by default.
 
 `pug cron notes` writes chart notes about a project's own traffic, such as a referrer that brought far
 more visitors than usual. Each kind of note is a source. Burst notes, about automated traffic, have
@@ -40,6 +40,59 @@ sent, such as a referrer domain, and a log is out of reach of any erasure.
 A visitor is a distinct id in the rollup's rows with `bot = 0`. Cookieless ids count, so on a site
 where many visitors reject consent, a note's count can be higher than the default chart's, which
 leaves cookieless ids out.
+
+## Traffic sources
+
+A traffic source note (`ORIGIN_TRAFFIC_SOURCE`, group key `referrer:<domain>`) says that a referrer
+domain brought a project far more visitors today than on its usual day: "64 visitors from
+news.example.com on Mar 4, usually about 1 a day". Its emoji is a megaphone (U+1F4E3), in the
+Traffic category.
+
+**Days.** A project's days are its reporting zone's (`""` is UTC). A day starts at local midnight,
+or at the start of the UTC half hour holding it when the zone's offset isn't a whole number of half
+hours (Asia/Kathmandu's, say), up to 15 minutes early, so that every day is whole rollup buckets. A
+day the clocks change on is as long as it is locally, and where the clocks skip midnight, the day
+starts where they land. Today is the last day that has started. The reads put each half hour in a
+day by these starts, which the query is given, never by ClickHouse's zone functions.
+
+**The rule**, for each zone in use, over the zone's projects:
+
+1. **Candidates:** a referrer domain (`$referrerDomain` not empty) with 15 or more visitors to a
+   project today.
+2. **Not a source**, each a skip:
+   - one of the project's own hostnames: the `$hostname`s of its page views over today and the 28
+     days before, compared without case or one leading `www.`;
+   - a search engine, by `attribution.IsSearchReferrer`, so the channel taxonomy stays the one list;
+   - a domain without a DNS name's shape (`attribution.ValidHostname`).
+3. **History:** the domain's visitors on each of the 28 days before today. Only the days that start
+   at or after the project's first events count: its first half hour with an event, read from a
+   day before the first of the 28. The usual day averages the days that count, a day with none
+   counting zero. A project with no day that counts isn't judged, or a new project's regular
+   referrers would be surges against the days before it existed.
+4. **Surge:** today's visitors are at least 15, and at least 5 times the usual day.
+
+**The note.** A note of the domain is live when it ended no earlier than yesterday's start,
+dismissed or not.
+
+- A live note keeps its start and ends at the later of its end and today's, so a surge over several
+  days is one note, and its text names the days: "Mar 4 to 9".
+- Otherwise a new note starts at today's first half hour with at least twice a usual half hour's
+  visitors (a 48th of the usual day), and at least one.
+- Today's end is 30 minutes after today's last half hour with a visitor from the domain, or now if
+  that is earlier.
+
+Its details (`TrafficSourceDetails`) hold the whole domain, the visitors over the note's span with
+each counted once, the busiest day's visitors, the days from the one it started on to today, and
+the usual day as it was when it started. The text keeps saying that usual day while the surge
+raises later days' averages. It names the domain, never a URL or path, cut to 100 characters, and a
+domain with a DNS name's shape holds no NUL.
+
+**Cost.** Every read is of the 30-minute rollup, under a 2 GiB `max_memory_usage`:
+
+- for each zone, one read of today's referrer rows of its projects;
+- for the projects with a candidate left, their hostnames and their first events, and the
+  candidates' history in one read;
+- for each note, two reads of the one domain's rows: today's half hours and the span's visitors.
 
 ## Switches
 

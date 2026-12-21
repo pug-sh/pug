@@ -1,0 +1,493 @@
+package notes
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"slices"
+	"strings"
+	"time"
+
+	"google.golang.org/protobuf/proto"
+
+	"github.com/pug-sh/pug/internal/attribution"
+	coreannotations "github.com/pug-sh/pug/internal/core/annotations"
+	chq "github.com/pug-sh/pug/internal/core/clickhouse"
+	"github.com/pug-sh/pug/internal/core/insights/rollup30m"
+	commonannotationsv1 "github.com/pug-sh/pug/internal/gen/proto/common/annotations/v1"
+	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
+)
+
+// The traffic source rule's values: docs/architecture/notes-pass.md's
+// "Traffic sources".
+const (
+	// sourceMinVisitors is the fewest visitors a referrer domain must bring a
+	// project today to be noted.
+	sourceMinVisitors = 15
+	// sourceFactor is how many times its usual day a domain's visitors today
+	// must be.
+	sourceFactor = 5
+	// historyDays are the days before today that a domain's usual day averages.
+	historyDays = 28
+	// halfHoursPerDay is how many half hours a usual day has, to make a usual
+	// half hour of a usual day.
+	halfHoursPerDay = 48
+)
+
+// referrerDim is the rollup's dimension of referrer domains.
+const referrerDim = "$referrerDomain"
+
+// sourceEmoji is a megaphone.
+var sourceEmoji = string(rune(0x1F4E3))
+
+// sourceKey is the group key of a domain's notes.
+func sourceKey(domain string) string { return "referrer:" + domain }
+
+// sourceCandidate is a referrer domain that brought a project at least
+// sourceMinVisitors visitors today.
+type sourceCandidate struct {
+	projectID, domain string
+	visitors          int64 // today's
+}
+
+type pairKey struct{ projectID, domain string }
+
+func (c sourceCandidate) key() pairKey { return pairKey{c.projectID, c.domain} }
+
+// zoneProjects are the live projects in one reporting zone.
+type zoneProjects struct {
+	loc *time.Location
+	ids []string
+}
+
+// byZone groups projects by their zone, in the zones' name order.
+func byZone(projects []Project) []zoneProjects {
+	var out []zoneProjects
+	for _, p := range projects {
+		i := slices.IndexFunc(out, func(z zoneProjects) bool { return z.loc.String() == p.Loc.String() })
+		if i < 0 {
+			i = len(out)
+			out = append(out, zoneProjects{loc: p.Loc})
+		}
+		out[i].ids = append(out[i].ids, p.ID)
+	}
+	slices.SortFunc(out, func(a, b zoneProjects) int { return strings.Compare(a.loc.String(), b.loc.String()) })
+	return out
+}
+
+// trafficSources runs the traffic_source source: it notes a referrer domain
+// that brought a project far more visitors today than on its usual day. Each
+// zone's projects are judged on that zone's day, and a zone or a note that
+// fails doesn't stop the rest.
+func (s *Service) trafficSources(ctx context.Context, projects []Project, now time.Time) (Result, error) {
+	var (
+		res  Result
+		errs []error
+	)
+	r := reader{ch: s.ch}
+	for _, z := range byZone(projects) {
+		if err := s.sourcesInZone(ctx, r, z, now, &res); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return res, errors.Join(errs...)
+}
+
+// sourcesInZone judges the referrer domains of one zone's projects.
+func (s *Service) sourcesInZone(ctx context.Context, r reader, z zoneProjects, now time.Time, res *Result) error {
+	starts := dayStarts(z.loc, now, historyDays+1)
+	today := starts[historyDays]
+	zone := slog.String("time_zone", z.loc.String())
+
+	cands, err := r.sourceCandidates(ctx, z.ids, today, now)
+	if err != nil {
+		return failed(ctx, "read traffic source candidates", err, zone)
+	}
+	if len(cands) == 0 {
+		return nil
+	}
+	res.Candidates += len(cands)
+	hosts, err := r.hostnames(ctx, candidateProjects(cands), starts[0], now)
+	if err != nil {
+		return failed(ctx, "read the projects' hostnames", err, zone)
+	}
+	cands = slices.DeleteFunc(cands, func(c sourceCandidate) bool {
+		why := notASource(c.domain, hosts[c.projectID])
+		if why != "" {
+			res.Skipped++
+			slog.DebugContext(ctx, "not a traffic source", slog.String("project_id", c.projectID),
+				slog.String("group_key_digest", keyDigest(sourceKey(c.domain))), slog.String("reason", why))
+		}
+		return why != ""
+	})
+	if len(cands) == 0 {
+		return nil
+	}
+
+	first, err := r.firstEvents(ctx, candidateProjects(cands), starts[0].Add(-24*time.Hour), now)
+	if err != nil {
+		return failed(ctx, "read the projects' first events", err, zone)
+	}
+	history, err := r.sourceHistory(ctx, cands, starts[:historyDays], today)
+	if err != nil {
+		return failed(ctx, "read the traffic sources' history", err, zone)
+	}
+	var errs []error
+	for _, c := range cands {
+		firstEvents, ok := first[c.projectID]
+		if !ok {
+			continue
+		}
+		usual, judged := usualDay(starts[:historyDays], firstEvents, history[c.key()])
+		if !judged || !surging(c.visitors, usual) {
+			continue
+		}
+		if err := s.noteSource(ctx, r, z.loc, starts, now, c, usual, res); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// notASource returns why a referrer domain is no traffic source of a project
+// whose pages are on hosts, or "" when it is one.
+func notASource(domain string, hosts map[string]bool) string {
+	switch {
+	case !attribution.ValidHostname(domain):
+		return "not a hostname"
+	case hosts[bareHost(domain)]:
+		return "the project's own hostname"
+	case attribution.IsSearchReferrer(domain):
+		return "a search engine"
+	}
+	return ""
+}
+
+// bareHost lowercases a hostname and drops one leading "www.", as ingest does
+// to a referrer domain.
+func bareHost(host string) string {
+	return strings.TrimPrefix(strings.ToLower(host), "www.")
+}
+
+// usualDay averages a domain's visitors over the history days that start at
+// or after the project's first events, a day with none counting zero. judged
+// is false when no day does: the project has no history to judge by.
+func usualDay(starts []time.Time, firstEvents time.Time, visitors []int64) (usual float64, judged bool) {
+	var sum int64
+	days := 0
+	for i, start := range starts {
+		if start.Before(firstEvents) {
+			continue
+		}
+		sum += visitors[i]
+		days++
+	}
+	if days == 0 {
+		return 0, false
+	}
+	return float64(sum) / float64(days), true
+}
+
+// surging is the rule: today's visitors are at least sourceMinVisitors, and at
+// least sourceFactor times the usual day.
+func surging(today int64, usual float64) bool {
+	return today >= sourceMinVisitors && float64(today) >= sourceFactor*usual
+}
+
+// noteSource writes the note of a domain that passed the rule today: a new
+// note, or the live one extended.
+func (s *Service) noteSource(ctx context.Context, r reader, loc *time.Location, starts []time.Time, now time.Time,
+	c sourceCandidate, usual float64, res *Result,
+) error {
+	key := sourceKey(c.domain)
+	attrs := []any{slog.String("project_id", c.projectID), slog.String("group_key_digest", keyDigest(key))}
+	today, yesterday := starts[historyDays], starts[historyDays-1]
+	live, err := s.notes.LivePugNote(ctx, c.projectID, annotationsv1.Origin_ORIGIN_TRAFFIC_SOURCE, key, yesterday)
+	if err != nil {
+		return failed(ctx, "look up a live traffic source note", err, attrs...)
+	}
+	buckets, err := r.domainBuckets(ctx, c.projectID, c.domain, today, now)
+	if err != nil {
+		return failed(ctx, "read a traffic source's half hours", err, attrs...)
+	}
+	if len(buckets) == 0 {
+		// Its rows went after the candidates read, as when a person's data was
+		// erased.
+		return nil
+	}
+	end := buckets[len(buckets)-1].start.Add(halfHour)
+	if now.Before(end) {
+		end = now
+	}
+	span := coreannotations.Span{Start: surgeStart(buckets, usual), End: end}
+	peak := c.visitors
+	if live != nil {
+		stored, _ := live.Details.(*annotationsv1.TrafficSourceDetails)
+		span.Start = live.Span.Start
+		if live.Span.End.After(span.End) {
+			span.End = live.Span.End
+		}
+		peak = max(peak, stored.GetPeakDayVisitorCount())
+		usual = stored.GetUsualDailyVisitors()
+	}
+	visitors, err := r.domainVisitors(ctx, c.projectID, c.domain, span.Start, span.End)
+	if err != nil {
+		return failed(ctx, "read a traffic source's visitors", err, attrs...)
+	}
+	days := localDate(loc, today).Sub(localDate(loc, span.Start)) / (24 * time.Hour)
+	details := annotationsv1.TrafficSourceDetails_builder{
+		ReferrerDomain:      proto.String(c.domain),
+		VisitorCount:        proto.Int64(visitors),
+		PeakDayVisitorCount: proto.Int64(peak),
+		DayCount:            proto.Int32(int32(days) + 1),
+		UsualDailyVisitors:  proto.Float64(usual),
+	}.Build()
+	return s.note(ctx, s.cfg.TrafficSources, live != nil, coreannotations.PugNoteWrite{
+		ProjectID:  c.projectID,
+		Origin:     annotationsv1.Origin_ORIGIN_TRAFFIC_SOURCE,
+		GroupKey:   key,
+		EndedAfter: yesterday,
+		Span:       span,
+		Text:       sourceText(details, span, loc),
+		Details:    details,
+		Emoji:      sourceEmoji,
+		Category:   commonannotationsv1.Category_CATEGORY_TRAFFIC,
+	}, res)
+}
+
+// bucketVisitors are a domain's visitors in one half hour.
+type bucketVisitors struct {
+	start    time.Time
+	visitors int64
+}
+
+// surgeStart returns when a new note of a domain starts: at the first of
+// today's half hours with at least twice a usual half hour's visitors, and at
+// least one. buckets are today's half hours with any, in order; their visitors
+// add up to at least today's, which are at least five usual days, so one of
+// them always has that many.
+func surgeStart(buckets []bucketVisitors, usual float64) time.Time {
+	least := max(1, 2*usual/halfHoursPerDay)
+	for _, b := range buckets {
+		if float64(b.visitors) >= least {
+			return b.start
+		}
+	}
+	return buckets[0].start
+}
+
+// candidateProjects returns the projects cands name, each once.
+func candidateProjects(cands []sourceCandidate) []string {
+	var ids []string
+	for _, c := range cands {
+		if !slices.Contains(ids, c.projectID) {
+			ids = append(ids, c.projectID)
+		}
+	}
+	return ids
+}
+
+// referrals holds every read of page views from referrer domains that ingest
+// didn't tag as a bot's, over [from, to).
+func referrals(from, to time.Time, more ...chq.Condition) []chq.Condition {
+	return append([]chq.Condition{
+		chq.Eq("kind", "page_view"),
+		chq.Eq("dim_name", referrerDim),
+		chq.BotFilter(false, ""),
+		chq.Gte("bucket", from.UTC()),
+		chq.Lt("bucket", to.UTC()),
+	}, more...)
+}
+
+// sourceCandidates returns the referrer domains that brought each of
+// projectIDs at least sourceMinVisitors visitors over [from, to).
+func (r reader) sourceCandidates(ctx context.Context, projectIDs []string, from, to time.Time) ([]sourceCandidate, error) {
+	query, args, err := chq.NewQuery().
+		Select("project_id", "dim_value", "uniqMerge(uniq_state) AS visitors").
+		From(rollup30m.Table).
+		Where(referrals(from, to, chq.In("project_id", projectIDs), chq.Neq("dim_value", ""))...).
+		GroupBy("project_id", "dim_value").
+		HavingExpr("visitors >= ?", sourceMinVisitors).
+		OrderBy("project_id", "dim_value").
+		WithMaxMemoryUsage(readMaxMemory).
+		Build()
+	if err != nil {
+		return nil, fmt.Errorf("build the traffic source candidates query: %w", err)
+	}
+	rows, err := r.ch.Query(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("read traffic source candidates: %w", err)
+	}
+	defer rows.Close()
+	var out []sourceCandidate
+	for rows.Next() {
+		var (
+			c        sourceCandidate
+			visitors uint64
+		)
+		if err := rows.Scan(&c.projectID, &c.domain, &visitors); err != nil {
+			return nil, fmt.Errorf("scan a traffic source candidate: %w", err)
+		}
+		c.visitors = int64(visitors)
+		out = append(out, c)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read traffic source candidates: %w", err)
+	}
+	return out, nil
+}
+
+// hostnames returns the hostnames each of projectIDs had pages viewed on over
+// [from, to), as bareHost gives them.
+func (r reader) hostnames(ctx context.Context, projectIDs []string, from, to time.Time) (map[string]map[string]bool, error) {
+	query, args, err := chq.NewQuery().
+		Select("project_id", "dim_value").
+		From(rollup30m.Table).
+		Where(
+			chq.In("project_id", projectIDs),
+			chq.Eq("kind", "page_view"),
+			chq.Eq("dim_name", "$hostname"),
+			chq.Neq("dim_value", ""),
+			chq.Gte("bucket", from.UTC()),
+			chq.Lt("bucket", to.UTC()),
+		).
+		GroupBy("project_id", "dim_value").
+		WithMaxMemoryUsage(readMaxMemory).
+		Build()
+	if err != nil {
+		return nil, fmt.Errorf("build the hostnames query: %w", err)
+	}
+	rows, err := r.ch.Query(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("read hostnames: %w", err)
+	}
+	defer rows.Close()
+	out := make(map[string]map[string]bool, len(projectIDs))
+	for rows.Next() {
+		var projectID, host string
+		if err := rows.Scan(&projectID, &host); err != nil {
+			return nil, fmt.Errorf("scan a hostname: %w", err)
+		}
+		if out[projectID] == nil {
+			out[projectID] = map[string]bool{}
+		}
+		out[projectID][bareHost(host)] = true
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read hostnames: %w", err)
+	}
+	return out, nil
+}
+
+// sourceHistory returns the visitors from each candidate's domain to its
+// project on each of the days that start at starts, consecutive days of which
+// the last ends at end, in one read. A day's visitors are each counted once.
+// Each half hour falls in the last day that starts at or before it, by the
+// starts themselves rather than ClickHouse's zone functions.
+func (r reader) sourceHistory(ctx context.Context, cands []sourceCandidate, starts []time.Time, end time.Time) (map[pairKey][]int64, error) {
+	out := make(map[pairKey][]int64, len(cands))
+	var domains []string
+	for _, c := range cands {
+		out[c.key()] = make([]int64, len(starts))
+		if !slices.Contains(domains, c.domain) {
+			domains = append(domains, c.domain)
+		}
+	}
+	seconds := make([]int64, len(starts))
+	for i, start := range starts {
+		seconds[i] = start.Unix()
+	}
+	query, args, err := chq.NewQuery().
+		Select("project_id", "dim_value").
+		SelectExpr("arrayLastIndex(x -> x <= toUnixTimestamp(bucket), ?) AS day", seconds).
+		Select("uniqMerge(uniq_state) AS visitors").
+		From(rollup30m.Table).
+		Where(referrals(starts[0], end, chq.In("project_id", candidateProjects(cands)), chq.In("dim_value", domains))...).
+		GroupBy("project_id", "dim_value", "day").
+		WithMaxMemoryUsage(readMaxMemory).
+		Build()
+	if err != nil {
+		return nil, fmt.Errorf("build the traffic source history query: %w", err)
+	}
+	rows, err := r.ch.Query(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("read traffic source history: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var (
+			k        pairKey
+			day      uint32 // arrayLastIndex's type
+			visitors uint64
+		)
+		if err := rows.Scan(&k.projectID, &k.domain, &day, &visitors); err != nil {
+			return nil, fmt.Errorf("scan a traffic source's day: %w", err)
+		}
+		// The query reads two projects' domains crosswise; only the candidates
+		// count. day is 1-based.
+		if days, ok := out[k]; ok && day >= 1 && int(day) <= len(days) {
+			days[day-1] = int64(visitors)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read traffic source history: %w", err)
+	}
+	return out, nil
+}
+
+// domainBuckets returns the visitors from domain to the project in each half
+// hour over [from, to) that had any, in order.
+func (r reader) domainBuckets(ctx context.Context, projectID, domain string, from, to time.Time) ([]bucketVisitors, error) {
+	query, args, err := chq.NewQuery().
+		Select("bucket", "uniqMerge(uniq_state) AS visitors").
+		From(rollup30m.Table).
+		Where(referrals(from, to, chq.Eq("project_id", projectID), chq.Eq("dim_value", domain))...).
+		GroupBy("bucket").
+		OrderBy("bucket").
+		WithMaxMemoryUsage(readMaxMemory).
+		Build()
+	if err != nil {
+		return nil, fmt.Errorf("build the traffic source half hours query: %w", err)
+	}
+	rows, err := r.ch.Query(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("read a traffic source's half hours: %w", err)
+	}
+	defer rows.Close()
+	var out []bucketVisitors
+	for rows.Next() {
+		var (
+			b        bucketVisitors
+			visitors uint64
+		)
+		if err := rows.Scan(&b.start, &visitors); err != nil {
+			return nil, fmt.Errorf("scan a traffic source's half hour: %w", err)
+		}
+		b.visitors = int64(visitors)
+		out = append(out, b)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read a traffic source's half hours: %w", err)
+	}
+	return out, nil
+}
+
+// domainVisitors returns the visitors from domain to the project over [from,
+// to), each counted once.
+func (r reader) domainVisitors(ctx context.Context, projectID, domain string, from, to time.Time) (int64, error) {
+	query, args, err := chq.NewQuery().
+		Select("uniqMerge(uniq_state)").
+		From(rollup30m.Table).
+		Where(referrals(from, to, chq.Eq("project_id", projectID), chq.Eq("dim_value", domain))...).
+		WithMaxMemoryUsage(readMaxMemory).
+		Build()
+	if err != nil {
+		return 0, fmt.Errorf("build the traffic source visitors query: %w", err)
+	}
+	var visitors uint64
+	if err := r.ch.QueryRow(ctx, query, args...).Scan(&visitors); err != nil {
+		return 0, fmt.Errorf("read a traffic source's visitors: %w", err)
+	}
+	return int64(visitors), nil
+}

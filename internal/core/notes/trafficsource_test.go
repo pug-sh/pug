@@ -1,0 +1,410 @@
+package notes
+
+import (
+	"bytes"
+	"fmt"
+	"log/slog"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"google.golang.org/protobuf/encoding/protojson"
+
+	"github.com/pug-sh/pug/internal/attribution"
+	"github.com/pug-sh/pug/internal/autoprop"
+	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
+	"github.com/pug-sh/pug/internal/testutil"
+)
+
+// sourceNow is when most traffic source tests' pass runs.
+var sourceNow = at(4, 20, 5)
+
+// at is 2026-03-d hh:mm UTC; a d out of March's range normalizes, so Mar 0 is
+// Feb 28.
+func at(d, hh, mm int) time.Time { return time.Date(2026, 3, d, hh, mm, 0, 0, time.UTC) }
+
+// visits gives n distinct visitors, prefix-0 to prefix-(n-1), one page view
+// each on example.com, evenly over [from, from+over), from referrer unless it
+// is empty.
+func visits(project, prefix string, n int, from time.Time, over time.Duration, referrer string) []testutil.Event {
+	events := make([]testutil.Event, n)
+	for i := range events {
+		auto := map[string]string{
+			autoprop.PropPlatform:    "web",
+			attribution.PropHostname: "example.com",
+		}
+		if referrer != "" {
+			auto[attribution.PropReferrerDomain] = referrer
+		}
+		events[i] = testutil.Event{
+			EventID:    uuid.NewString(),
+			ProjectID:  project,
+			DistinctID: fmt.Sprintf("%s-%d", prefix, i),
+			Kind:       "page_view",
+			SessionID:  uuid.NewString(),
+			Auto:       auto,
+			OccurTime:  from.Add(over * time.Duration(i) / time.Duration(n)),
+		}
+	}
+	return events
+}
+
+// onDay gives n visitors from referrer over 08:00 to 20:00 UTC on March d,
+// each new to the project.
+func onDay(project string, n, d int, referrer string) []testutil.Event {
+	return visits(project, fmt.Sprintf("%d-%s", d, referrer), n, at(d, 8, 0), 12*time.Hour, referrer)
+}
+
+// quiet is a project's other traffic: one visitor a day with no referrer, at
+// noon UTC from Jan 20 to Mar 7, so that every day of a pass's history counts.
+func quiet(project string) []testutil.Event {
+	var events []testutil.Event
+	for d := -39; d <= 7; d++ {
+		events = append(events, visits(project, fmt.Sprintf("quiet%d", d), 1, at(d, 12, 0), time.Minute, "")...)
+	}
+	return events
+}
+
+// tagged sets the auto property key to value on each event.
+func tagged(events []testutil.Event, key, value string) []testutil.Event {
+	for _, e := range events {
+		e.Auto[key] = value
+	}
+	return events
+}
+
+// insert seeds events; the 30-minute rollup's view fills as they go in.
+func (f *fixture) insert(t *testing.T, events ...testutil.Event) {
+	t.Helper()
+	testutil.InsertEvents(t.Context(), t, f.ch.Conn, events...)
+}
+
+// sourceProject seeds a project in zone with its other traffic.
+func (f *fixture) sourceProject(t *testing.T, zone string) string {
+	t.Helper()
+	id := f.project(t, zone)
+	f.insert(t, quiet(id)...)
+	return id
+}
+
+// on is f's Service with the traffic source switch on.
+func (f *fixture) on() *Service {
+	return NewService(f.ch.Conn, f.pg, f.notes, Config{TrafficSources: true})
+}
+
+// sourcePass runs svc's pass at now, and returns what the traffic source did.
+func sourcePass(t *testing.T, svc *Service, now time.Time) Result {
+	t.Helper()
+	res, err := svc.Pass(t.Context(), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res["traffic_source"]
+}
+
+// storedSource is a traffic source note as stored.
+type storedSource struct {
+	id, groupKey, text string
+	start, end         time.Time
+	deleted            bool
+	details            *annotationsv1.TrafficSourceDetails
+}
+
+// sourceNotes returns the project's traffic source notes, dismissed ones too,
+// oldest first.
+func (f *fixture) sourceNotes(t *testing.T, project string) []storedSource {
+	t.Helper()
+	rows, err := f.pg.Query(t.Context(), `select id, group_key, text, start_time, end_time, delete_time is not null, details
+		from annotations where project_id = $1 and origin = 'ORIGIN_TRAFFIC_SOURCE' order by start_time`, project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var out []storedSource
+	for rows.Next() {
+		var (
+			n       storedSource
+			details []byte
+		)
+		if err := rows.Scan(&n.id, &n.groupKey, &n.text, &n.start, &n.end, &n.deleted, &details); err != nil {
+			t.Fatal(err)
+		}
+		n.details = &annotationsv1.TrafficSourceDetails{}
+		if err := protojson.Unmarshal(details, n.details); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, n)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// checkSpan fails unless n spans [start, end).
+func checkSpan(t *testing.T, n storedSource, start, end time.Time) {
+	t.Helper()
+	if !n.start.Equal(start) || !n.end.Equal(end) {
+		t.Errorf("note spans [%s, %s), want [%s, %s)", n.start.UTC(), n.end.UTC(), start, end)
+	}
+}
+
+func TestNewDomainIsNotedFromFifteen(t *testing.T) {
+	f := newFixture(t)
+	noted, unnoted := f.sourceProject(t, ""), f.sourceProject(t, "")
+	f.insert(t, append(onDay(noted, 20, 4, "news.example.com"), onDay(unnoted, 14, 4, "news.example.com")...)...)
+
+	res := sourcePass(t, f.on(), sourceNow)
+	if res.Candidates != 1 || res.Written != 1 {
+		t.Errorf("result = %+v, want 1 candidate, 1 written", res)
+	}
+	if got := f.sourceNotes(t, unnoted); len(got) != 0 {
+		t.Errorf("14 visitors made %d notes, want none", len(got))
+	}
+	got := f.sourceNotes(t, noted)
+	if len(got) != 1 {
+		t.Fatalf("20 visitors made %d notes, want 1", len(got))
+	}
+	n := got[0]
+	// One visitor every 36 minutes from 08:00, the last at 19:24.
+	checkSpan(t, n, at(4, 8, 0), at(4, 19, 30))
+	if want := "20 visitors from news.example.com on Mar 4, usually none"; n.text != want {
+		t.Errorf("text = %q, want %q", n.text, want)
+	}
+	if n.groupKey != "referrer:news.example.com" {
+		t.Errorf("group key = %q", n.groupKey)
+	}
+	d := n.details
+	if d.GetReferrerDomain() != "news.example.com" || d.GetVisitorCount() != 20 || d.GetPeakDayVisitorCount() != 20 ||
+		d.GetDayCount() != 1 || d.GetUsualDailyVisitors() != 0 {
+		t.Errorf("details = %v", d)
+	}
+}
+
+func TestUsualDayOfTenNeedsFifty(t *testing.T) {
+	f := newFixture(t)
+	under, over := f.sourceProject(t, ""), f.sourceProject(t, "")
+	var events []testutil.Event
+	for _, p := range []string{under, over} {
+		for d := -24; d <= 3; d++ { // Feb 4 to Mar 3
+			events = append(events, onDay(p, 10, d, "forum.example.com")...)
+		}
+	}
+	events = append(events, onDay(under, 40, 4, "forum.example.com")...)
+	events = append(events, onDay(over, 60, 4, "forum.example.com")...)
+	f.insert(t, events...)
+
+	sourcePass(t, f.on(), sourceNow)
+	if got := f.sourceNotes(t, under); len(got) != 0 {
+		t.Errorf("40 visitors made %d notes, want none", len(got))
+	}
+	got := f.sourceNotes(t, over)
+	if len(got) != 1 {
+		t.Fatalf("60 visitors made %d notes, want 1", len(got))
+	}
+	if want := "60 visitors from forum.example.com on Mar 4, usually about 10 a day"; got[0].text != want {
+		t.Errorf("text = %q, want %q", got[0].text, want)
+	}
+}
+
+func TestOwnHostnamesSearchAndEmptyAreNotSources(t *testing.T) {
+	f := newFixture(t)
+	p := f.project(t, "")
+	events := quiet(p)
+	for _, referrer := range []string{"example.com", "google.com", ""} {
+		events = append(events, onDay(p, 20, 4, referrer)...)
+	}
+	f.insert(t, tagged(events, attribution.PropHostname, "www.example.com")...)
+
+	res := sourcePass(t, f.on(), sourceNow)
+	if res.Candidates != 2 || res.Skipped != 2 || res.Written != 0 {
+		t.Errorf("result = %+v, want 2 candidates, both skipped", res)
+	}
+	if n := f.countNotes(t, p); n != 0 {
+		t.Errorf("%d notes, want none", n)
+	}
+}
+
+func TestSurgeOverTwoDaysIsOneNote(t *testing.T) {
+	f := newFixture(t)
+	p := f.sourceProject(t, "")
+	f.insert(t, append(onDay(p, 20, 4, "social.example.com"), onDay(p, 20, 5, "social.example.com")...)...)
+
+	svc := f.on()
+	first := sourcePass(t, svc, sourceNow)
+	second := sourcePass(t, svc, at(5, 20, 5))
+	if first.Written != 1 || second.Extended != 1 || second.Written != 0 {
+		t.Errorf("results = %+v then %+v, want written then extended", first, second)
+	}
+	got := f.sourceNotes(t, p)
+	if len(got) != 1 {
+		t.Fatalf("%d notes, want 1", len(got))
+	}
+	n := got[0]
+	checkSpan(t, n, at(4, 8, 0), at(5, 19, 30))
+	if want := "40 visitors from social.example.com, Mar 4 to 5, usually none"; n.text != want {
+		t.Errorf("text = %q, want %q", n.text, want)
+	}
+	if d := n.details; d.GetDayCount() != 2 || d.GetVisitorCount() != 40 || d.GetPeakDayVisitorCount() != 20 {
+		t.Errorf("details = %v, want 2 days, 40 visitors, a peak day of 20", d)
+	}
+}
+
+func TestQuietDayBetweenSurgesMakesTwoNotes(t *testing.T) {
+	f := newFixture(t)
+	p := f.sourceProject(t, "")
+	f.insert(t, append(onDay(p, 20, 3, "social.example.com"), onDay(p, 20, 5, "social.example.com")...)...)
+
+	svc := f.on()
+	for d := 3; d <= 5; d++ {
+		sourcePass(t, svc, at(d, 20, 5))
+	}
+	got := f.sourceNotes(t, p)
+	if len(got) != 2 {
+		t.Fatalf("%d notes, want 2", len(got))
+	}
+	checkSpan(t, got[0], at(3, 8, 0), at(3, 19, 30))
+	checkSpan(t, got[1], at(5, 8, 0), at(5, 19, 30))
+}
+
+func TestProjectAheadOfUTCIsJudgedOnItsDay(t *testing.T) {
+	f := newFixture(t)
+	utc, kolkata := f.sourceProject(t, ""), f.sourceProject(t, "Asia/Kolkata")
+	var events []testutil.Event
+	for _, p := range []string{utc, kolkata} {
+		// Kolkata's Mar 4 starts at Mar 3 18:30 UTC.
+		events = append(events, visits(p, "before", 10, at(3, 17, 0), 89*time.Minute, "news.example.com")...)
+		events = append(events, visits(p, "after", 10, at(3, 18, 30), 4*time.Hour, "news.example.com")...)
+	}
+	f.insert(t, events...)
+
+	sourcePass(t, f.on(), at(3, 23, 0))
+	if n := len(f.sourceNotes(t, utc)); n != 1 {
+		t.Errorf("the project in UTC has %d notes, want 1", n)
+	}
+	if n := len(f.sourceNotes(t, kolkata)); n != 0 {
+		t.Errorf("the project in Kolkata has %d notes, want none", n)
+	}
+}
+
+func TestTaggedBotsDoNotCount(t *testing.T) {
+	f := newFixture(t)
+	p := f.sourceProject(t, "")
+	f.insert(t, tagged(onDay(p, 20, 4, "news.example.com"), autoprop.PropBot, "true")...)
+
+	if res := sourcePass(t, f.on(), sourceNow); res.Candidates != 0 {
+		t.Errorf("result = %+v, want no candidate", res)
+	}
+	if n := f.countNotes(t, p); n != 0 {
+		t.Errorf("%d notes, want none", n)
+	}
+}
+
+func TestSourceSwitchOffWritesNothing(t *testing.T) {
+	f := newFixture(t)
+	p := f.sourceProject(t, "")
+	f.insert(t, onDay(p, 20, 4, "news.example.com")...)
+
+	if res := sourcePass(t, f.svc, sourceNow); res.Written != 1 {
+		t.Errorf("result = %+v, want 1 written", res)
+	}
+	if n := f.countNotes(t, p); n != 0 {
+		t.Errorf("%d notes, want none", n)
+	}
+}
+
+func TestDismissedSourceNoteIsExtendedNotRewritten(t *testing.T) {
+	f := newFixture(t)
+	p := f.sourceProject(t, "")
+	f.insert(t, append(onDay(p, 20, 4, "news.example.com"), onDay(p, 20, 5, "news.example.com")...)...)
+
+	svc := f.on()
+	sourcePass(t, svc, sourceNow)
+	written := f.sourceNotes(t, p)
+	if len(written) != 1 {
+		t.Fatalf("%d notes after the first pass, want 1", len(written))
+	}
+	if err := f.notes.Delete(t.Context(), p, written[0].id, ""); err != nil {
+		t.Fatal(err)
+	}
+
+	if res := sourcePass(t, svc, at(5, 20, 5)); res.Extended != 1 {
+		t.Errorf("result = %+v, want 1 extended", res)
+	}
+	got := f.sourceNotes(t, p)
+	if len(got) != 1 || got[0].id != written[0].id {
+		t.Fatalf("notes = %+v, want the first one alone", got)
+	}
+	if !got[0].deleted {
+		t.Error("the note is no longer dismissed")
+	}
+	checkSpan(t, got[0], at(4, 8, 0), at(5, 19, 30))
+}
+
+// A project whose first events were 3 days ago has history only since then,
+// so the forum that has sent it 20 visitors every day is no surge: not on its
+// first day, and not later.
+func TestNewProjectsRegularSourceIsNotASurge(t *testing.T) {
+	f := newFixture(t)
+	p := f.project(t, "")
+	var events []testutil.Event
+	for d := 1; d <= 4; d++ {
+		events = append(events, onDay(p, 20, d, "forum.example.com")...)
+	}
+	f.insert(t, events...)
+
+	svc := f.on()
+	for d := 1; d <= 4; d++ {
+		sourcePass(t, svc, at(d, 20, 5))
+		if n := f.countNotes(t, p); n != 0 {
+			t.Fatalf("the pass on Mar %d left %d notes, want none", d, n)
+		}
+	}
+}
+
+func TestLongDomainIsCutInTextOnly(t *testing.T) {
+	if len(longDomain) != 128 || !attribution.ValidHostname(longDomain) {
+		t.Fatalf("the test's domain has %d characters, valid %v", len(longDomain), attribution.ValidHostname(longDomain))
+	}
+	f := newFixture(t)
+	p := f.sourceProject(t, "")
+	f.insert(t, onDay(p, 20, 4, longDomain)...)
+
+	sourcePass(t, f.on(), sourceNow)
+	got := f.sourceNotes(t, p)
+	if len(got) != 1 {
+		t.Fatalf("%d notes, want 1", len(got))
+	}
+	n := got[0]
+	if !strings.Contains(n.text, longDomain[:100]) || strings.Contains(n.text, longDomain[:101]) {
+		t.Errorf("text = %q, want the domain's first 100 characters and not its 101st", n.text)
+	}
+	if n.groupKey != "referrer:"+longDomain || n.details.GetReferrerDomain() != longDomain {
+		t.Errorf("group key %q and details' domain %q, want the whole domain in both", n.groupKey, n.details.GetReferrerDomain())
+	}
+}
+
+func TestLogsNameTheSourceByDigest(t *testing.T) {
+	f := newFixture(t)
+	p := f.sourceProject(t, "")
+	f.insert(t, append(onDay(p, 20, 4, "news.example.com"), onDay(p, 20, 4, "google.com")...)...)
+
+	var logs bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+
+	if res := sourcePass(t, f.on(), sourceNow); res.Written != 1 || res.Skipped != 1 {
+		t.Fatalf("result = %+v, want 1 written, 1 skipped", res)
+	}
+	out := logs.String()
+	for _, domain := range []string{"news.example.com", "google.com"} {
+		if strings.Contains(out, domain) {
+			t.Errorf("the logs name %s:\n%s", domain, out)
+		}
+	}
+	if !strings.Contains(out, keyDigest("referrer:news.example.com")) {
+		t.Errorf("the logs lack the note's key digest:\n%s", out)
+	}
+}

@@ -59,7 +59,9 @@ type Service struct {
 }
 
 func NewService(ch *chdb.Conn, pg *pgxpool.Pool, notes *coreannotations.Service, cfg Config) *Service {
-	return &Service{ch: ch, read: dbread.New(pg), notes: notes, cfg: cfg}
+	s := &Service{ch: ch, read: dbread.New(pg), notes: notes, cfg: cfg}
+	s.sources = []source{{name: "traffic_source", on: cfg.TrafficSources, run: s.trafficSources}}
+	return s
 }
 
 // Pass runs each source over the live projects, once the 30-minute rollup the
