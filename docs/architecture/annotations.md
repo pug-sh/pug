@@ -335,13 +335,17 @@ The other notes pug writes, of `ORIGIN_TRAFFIC_SOURCE` and `ORIGIN_TRAFFIC_GAP`,
 `WritePugNote`, the same way. In one transaction it takes an advisory lock on the project, origin
 and `group_key` (`LockPugNote`, the two-int form under a class of its own, 1886742322, beside the
 burst lock's 1886742321), and looks again for the key's note that ended at or after the episode's
-`EndedAfter`, dismissed or not. When one is there it extends it: the span grows to cover the new
-one too and never shrinks, the text and details are replaced, and `delete_time` stays, so a
-dismissed note stays dismissed. A write that would change nothing writes no row, so the note's
-etag holds. Nor does a write that ends before the note does: it was computed before the write
-that set the note's end, as when a pass overran into the next, so its text and details would
-describe only part of the note's span. Otherwise it writes a new note. `LivePugNote` and
-`LivePugNotes` read the same note without the lock, for one project or every project at once.
+`EndedAfter`, dismissed or not. That must still be the note the pass read before it worked the
+write out (`PugNoteWrite.Live`, from `LivePugNote` or `LivePugNotes`), at the `version` read, or
+none when it read none. Otherwise another write made, changed or dismissed a note of the key since,
+as a pass that lost its job lock's connection can beside the next pass, and the write changes
+nothing and returns `ErrChanged`: its text and details may describe only part of the note as it is
+now, or another episode. The pass skips it, and its next pass reads the note again. When the note
+is the one read, the writer extends it: the span grows to cover the new one too and never shrinks,
+the text and details are replaced, and `delete_time` stays, so a dismissed note stays dismissed. A
+write that would change nothing writes no row, so the note's etag holds. When the pass read none
+and none is there, it writes a new note. `LivePugNote` and `LivePugNotes` read the same note
+without the lock, for one project or every project at once.
 
 `PUG_BURST_NOTES_ENABLED` decides whether it writes, and is off by default. Off, the pass logs
 each burst it would note, so the first deploy shows what it would flag before anyone sees a note.
