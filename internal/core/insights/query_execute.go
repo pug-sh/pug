@@ -245,6 +245,13 @@ func ExecuteQuery(
 		metrics := req.GetSpec().GetSession().GetMetrics()
 		resp.SetSessionStats(sessionStatsResult(metrics, slices.Concat(results...), req.HasComparisonTimeRange()))
 
+	case insightsv1.InsightType_INSIGHT_TYPE_USUAL_RANGE:
+		result, err := executor.usualRange(ctx, projectID, req, now)
+		if err != nil {
+			return nil, err
+		}
+		resp.SetUsualRange(result)
+
 	default:
 		err := fmt.Errorf("unsupported insight type %s", req.GetSpec().GetInsightType().String())
 		slog.ErrorContext(ctx, "unsupported insight type reached ExecuteQuery default",

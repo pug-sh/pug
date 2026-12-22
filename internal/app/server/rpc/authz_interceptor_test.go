@@ -462,6 +462,8 @@ func TestRoleGatedRPCsAreGated(t *testing.T) {
 		"/shared.profiles.v1.ProfilesService/GetDeletionRequest":      true,
 		"/shared.profiles.v1.ProfilesService/Delete":                  true,
 		"/shared.profiles.v1.ProfilesService/DeleteDataSubject":       true,
+
+		"/dashboard.trackinghealth.v1.TrackingHealthService/GetTrackingHealth": true,
 	}
 
 	for proc := range roleGated {

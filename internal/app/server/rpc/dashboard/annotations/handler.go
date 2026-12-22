@@ -166,7 +166,7 @@ func annotationError(err error) error {
 	case errors.Is(err, coreannotations.ErrNotFound):
 		return apperr.NotFound(apperr.ReasonAnnotationNotFound, "annotation not found")
 	case errors.Is(err, coreannotations.ErrNotEditable):
-		return apperr.FailedPrecondition(apperr.ReasonAnnotationNotEditable, "a burst note can be dismissed but not edited")
+		return apperr.FailedPrecondition(apperr.ReasonAnnotationNotEditable, "a note pug wrote can be dismissed but not edited")
 	case errors.Is(err, coreannotations.ErrUnsupportedEmoji):
 		return apperr.Invalid(apperr.ReasonAnnotationEmojiUnsupported, "the emoji isn't one the dashboard can draw")
 	case errors.Is(err, coreannotations.ErrChanged):

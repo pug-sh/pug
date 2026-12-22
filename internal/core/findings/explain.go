@@ -161,7 +161,7 @@ func (s *Service) Explain(ctx context.Context, projectID, timezone string, req *
 	}
 
 	observed := whole{total, len(kept), charted}.observe(dims, keptCounts)
-	near := nearby(notes, window)
+	near, listed := nearby(notes, window)
 	finding := findingsv1.Finding_builder{
 		Spec:        req.GetSpec(),
 		Series:      req.GetSeries(),
@@ -171,7 +171,7 @@ func (s *Service) Explain(ctx context.Context, projectID, timezone string, req *
 		Filling:     proto.Bool(now.Sub(window.To) < lateData),
 		ComputeTime: timestamppb.New(now),
 		Observed:    observed,
-		Nearby:      near[:min(len(near), maxNearby)],
+		Nearby:      listed,
 		Hypotheses:  hypotheses(observed, near, req.GetSpec().GetEvents()[0].GetEvent().GetKind()),
 	}
 	for i, w := range weeks {
