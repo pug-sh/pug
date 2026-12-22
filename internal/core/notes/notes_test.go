@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	"net"
+	"os"
 	"regexp"
 	"slices"
 	"strings"
@@ -503,5 +505,29 @@ func TestNoteLogsTheKeysDigest(t *testing.T) {
 	}
 	if strings.Contains(logs.String(), "news.example.com") {
 		t.Errorf("the key is in the log:\n%s", logs.String())
+	}
+}
+
+// A step that the deadline stops has said so. A ClickHouse read says it by the timeout of its connection, which has the
+// pass's deadline too, or by the context's error, whichever comes first.
+func TestCutShortIsSaidOnce(t *testing.T) {
+	over, cancel := context.WithCancel(t.Context())
+	cancel()
+	refused := errors.New("refused")
+	for _, c := range []struct {
+		name string
+		ctx  context.Context
+		errs []error
+		want int
+	}{
+		{"in time, with a failure", t.Context(), []error{refused}, 1},
+		{"between steps", over, nil, 1},
+		{"between steps, after a failure", over, []error{refused}, 2},
+		{"during a step", over, []error{refused, fmt.Errorf("write note: %w", context.DeadlineExceeded)}, 2},
+		{"during a read, by its connection", over, []error{errors.Join(refused, &net.OpError{Op: "read", Err: os.ErrDeadlineExceeded})}, 1},
+	} {
+		if got := cutShort(c.ctx, "the test", c.errs); len(got) != c.want {
+			t.Errorf("%s: %d errors, want %d: %v", c.name, len(got), c.want, got)
+		}
 	}
 }
