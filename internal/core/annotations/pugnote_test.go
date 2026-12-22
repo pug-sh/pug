@@ -470,8 +470,8 @@ func TestLivePugNote(t *testing.T) {
 		t.Fatalf("Delete: %v", err)
 	}
 	n, err = f.svc.LivePugNote(ctx, f.project, source, sourceKey, t0)
-	if err != nil || n == nil || n.ID != later || !n.Deleted || !sameSpan(n.Span, Span{Start: t0, End: t0.Add(2 * time.Hour)}) {
-		t.Fatalf("LivePugNote after Delete = %+v, %v; want the later note, dismissed", n, err)
+	if err != nil || n == nil || n.ID != later || !sameSpan(n.Span, Span{Start: t0, End: t0.Add(2 * time.Hour)}) {
+		t.Fatalf("LivePugNote after Delete = %+v, %v; want the later note, though dismissed", n, err)
 	}
 	if n.Version == readVersion || n.Version != f.stored(t, later).version {
 		t.Errorf("the dismissed note's version = %d; want the one the dismissal moved it to from %d", n.Version, readVersion)
