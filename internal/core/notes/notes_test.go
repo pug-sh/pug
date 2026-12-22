@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/rs/xid"
+	"github.com/sethvargo/go-envconfig"
 
 	coreannotations "github.com/pug-sh/pug/internal/core/annotations"
 	"github.com/pug-sh/pug/internal/core/insights/rollup30m"
@@ -46,6 +47,45 @@ func TestPassWithoutRollupJudgesNothing(t *testing.T) {
 	}
 	if got != nil || len(res) != 0 {
 		t.Errorf("Pass handed a source %v and returned %v, want neither without the rollup", got, res)
+	}
+}
+
+// A rebuild drops the rollup's view and empties its table while a pass runs. The
+// project's visitors are back, but the pass counts none. It writes nothing then,
+// even when the rebuild has made another view before the pass would write.
+func TestRebuildDuringAPassWritesNothing(t *testing.T) {
+	for _, finished := range []bool{false, true} {
+		t.Run(fmt.Sprintf("finished=%t", finished), func(t *testing.T) {
+			f := newFixture(t)
+			p := f.project(t, "")
+			f.insert(t, blocks(p, "human", gapEnd, stopped(0))...)
+			f.insert(t, visits(p, "back", 100, gapEnd.Add(time.Hour), 6*time.Hour, "")...)
+			svc := f.gapsOn()
+			gapPass(t, svc, gapNow)
+
+			var view string
+			if err := f.ch.Conn.QueryRow(t.Context(),
+				"SELECT create_table_query FROM system.tables WHERE database = currentDatabase() AND name = ?", rollup30m.View).Scan(&view); err != nil {
+				t.Fatal(err)
+			}
+			steps := []string{"DROP VIEW " + rollup30m.View + " SYNC", "TRUNCATE TABLE " + rollup30m.Table + " SYNC"}
+			if finished {
+				steps = append(steps, view)
+			}
+			rebuild := source{name: "rebuild", run: func(ctx context.Context, _ []Project, _ time.Time) (Result, error) {
+				for _, q := range steps {
+					if err := f.ch.Conn.Exec(ctx, q); err != nil {
+						return Result{}, err
+					}
+				}
+				return Result{}, nil
+			}}
+			svc.sources = append([]source{rebuild}, svc.sources...)
+			if res := gapPass(t, svc, gapNow.Add(7*time.Hour)); res.Extended != 0 || res.Skipped != 1 {
+				t.Errorf("result = %+v, want the note skipped", res)
+			}
+			checkGapSpan(t, f.oneGap(t, p), at(12, 12, 0), at(14, 12, 0))
+		})
 	}
 }
 
@@ -138,6 +178,24 @@ func TestByZoneSplitsABigZone(t *testing.T) {
 	}
 }
 
+func TestEachSwitchReadsItsVariable(t *testing.T) {
+	for on, want := range map[string]Config{
+		"":                                 {},
+		"PUG_TRAFFIC_SOURCE_NOTES_ENABLED": {TrafficSources: true},
+		"PUG_TRAFFIC_GAP_NOTES_ENABLED":    {TrafficGaps: true},
+	} {
+		var got Config
+		if err := envconfig.ProcessWith(t.Context(), &envconfig.Config{
+			Target: &got, Lookuper: envconfig.MapLookuper(map[string]string{on: "true"}),
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if got != want {
+			t.Errorf("with %q on, Config = %+v, want %+v", on, got, want)
+		}
+	}
+}
+
 func TestKeyDigest(t *testing.T) {
 	const key = "referrer:news.example.com"
 	d := keyDigest(key)
@@ -217,6 +275,24 @@ func TestNoteSkipsANoteChangedSinceRead(t *testing.T) {
 	}
 	if n := f.countNotes(t, project); n != 1 {
 		t.Errorf("%d notes stored, want one", n)
+	}
+}
+
+// A rebuild that began since the pass read the rollup skips the note, whichever
+// source it is.
+func TestNoteSkipsAnotherBuildsCounts(t *testing.T) {
+	f := newFixture(t)
+	project := f.project(t, "")
+	f.svc.build = "an earlier build"
+	var res Result
+	if err := f.svc.note(t.Context(), true, sourceWrite(project), &res); err != nil {
+		t.Fatal(err)
+	}
+	if want := (Result{Skipped: 1}); res != want {
+		t.Errorf("note counted %+v, want %+v", res, want)
+	}
+	if n := f.countNotes(t, project); n != 0 {
+		t.Errorf("%d notes stored, want none", n)
 	}
 }
 

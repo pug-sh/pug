@@ -19,6 +19,17 @@ const readMaxMemory = 2 << 30
 // logging them; the pass logs each one once.
 type reader struct{ ch *chdb.Conn }
 
+// totals holds every read of visitors across every kind, but for events ingest
+// tagged as a bot's, over [from, to).
+func totals(from, to time.Time, more ...chq.Condition) []chq.Condition {
+	return append([]chq.Condition{
+		chq.Eq("dim_name", "$__total__"),
+		chq.BotFilter(false, ""),
+		chq.Gte("bucket", from.UTC()),
+		chq.Lt("bucket", to.UTC()),
+	}, more...)
+}
+
 // firstEvents returns, for each of projectIDs with any, the start of its first
 // half hour over [from, to) with an event that ingest didn't tag as a bot's, and
 // that meets each of more, such as being a page view.
@@ -26,13 +37,7 @@ func (r reader) firstEvents(ctx context.Context, projectIDs []string, from, to t
 	query, args, err := chq.NewQuery().
 		Select("project_id", "min(bucket)").
 		From(rollup30m.Table).
-		Where(append([]chq.Condition{
-			chq.In("project_id", projectIDs),
-			chq.Eq("dim_name", "$__total__"),
-			chq.BotFilter(false, ""),
-			chq.Gte("bucket", from.UTC()),
-			chq.Lt("bucket", to.UTC()),
-		}, more...)...).
+		Where(totals(from, to, append([]chq.Condition{chq.In("project_id", projectIDs)}, more...)...)...).
 		GroupBy("project_id").
 		WithMaxMemoryUsage(readMaxMemory).
 		Build()

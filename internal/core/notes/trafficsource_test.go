@@ -141,7 +141,7 @@ func (f *fixture) sourceProject(t *testing.T, zone string) string {
 
 // on is f's Service with the traffic source switch on.
 func (f *fixture) on() *Service {
-	return NewService(f.ch.Conn, f.pg, f.notes, Config{TrafficSources: true})
+	return f.service(Config{TrafficSources: true})
 }
 
 // sourcePass runs svc's pass at now, and returns what the traffic source did.

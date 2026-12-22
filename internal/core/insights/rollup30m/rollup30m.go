@@ -37,6 +37,12 @@ const (
 // server runs it on its own connection at start.
 const BuiltQuery = "SELECT count() FROM system.tables WHERE database = currentDatabase() AND name = '" + View + "'"
 
+// BuildIDQuery returns View's UUID in the connection's database, or "" before a
+// build has finished and while one runs. A build drops View before it empties
+// Table, and creates another, with a UUID of its own. So a reader that gets the
+// same UUID before and after its reads knows that no build emptied Table between.
+const BuildIDQuery = "SELECT any(toString(uuid)) FROM system.tables WHERE database = currentDatabase() AND name = '" + View + "'"
+
 const (
 	// defaultLead is the time from a build reading ClickHouse's clock to its
 	// cutover. It only has to cover creating the view. An insert stamps its rows

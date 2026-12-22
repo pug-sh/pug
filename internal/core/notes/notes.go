@@ -30,6 +30,7 @@ import (
 // Config holds a switch for each source.
 type Config struct {
 	TrafficSources bool `env:"PUG_TRAFFIC_SOURCE_NOTES_ENABLED,default=false"`
+	TrafficGaps    bool `env:"PUG_TRAFFIC_GAP_NOTES_ENABLED,default=false"`
 }
 
 // Project is a live project, as the sources judge it.
@@ -63,11 +64,17 @@ type Service struct {
 	notes   *coreannotations.Service
 	cfg     Config
 	sources []source
+	// build is the 30-minute rollup's build the running pass reads, by its id.
+	// Pass sets it, so a Service runs one pass at a time.
+	build string
 }
 
 func NewService(ch *chdb.Conn, pg *pgxpool.Pool, notes *coreannotations.Service, cfg Config) *Service {
 	s := &Service{ch: ch, read: dbread.New(pg), notes: notes, cfg: cfg}
-	s.sources = []source{{name: "traffic_source", on: cfg.TrafficSources, run: s.trafficSources}}
+	s.sources = []source{
+		{name: "traffic_source", on: cfg.TrafficSources, run: s.trafficSources},
+		{name: "traffic_gap", on: cfg.TrafficGaps, run: s.trafficGaps},
+	}
 	return s
 }
 
@@ -77,14 +84,15 @@ func NewService(ch *chdb.Conn, pg *pgxpool.Pool, notes *coreannotations.Service,
 // results are keyed by source name. A pass that is cut short leaves out the
 // projects it didn't get to, so each pass starts at another one.
 func (s *Service) Pass(ctx context.Context, now time.Time) (map[string]Result, error) {
-	built, err := s.rollupBuilt(ctx)
+	build, err := s.rollupBuild(ctx)
 	if err != nil {
 		return nil, failed(ctx, "look up the 30-minute rollup", err)
 	}
-	if !built {
-		slog.WarnContext(ctx, "the 30-minute rollup is not built, so the notes pass judges nothing until pug migrate builds it")
+	if build == "" {
+		slog.WarnContext(ctx, "the 30-minute rollup is not built, so the notes pass judges nothing until pug migrate builds it, or pug clickhouse rebuild-rollup --truncate after a rebuild that was cut short")
 		return map[string]Result{}, nil
 	}
+	s.build = build
 	projects, err := s.projects(ctx)
 	if err != nil {
 		return nil, failed(ctx, "list projects", err)
@@ -109,13 +117,14 @@ func (s *Service) Pass(ctx context.Context, now time.Time) (map[string]Result, e
 	return results, errors.Join(errs...)
 }
 
-// rollupBuilt reports whether a build of the 30-minute rollup has finished.
-func (s *Service) rollupBuilt(ctx context.Context) (bool, error) {
-	var n uint64
-	if err := s.ch.QueryRow(ctx, rollup30m.BuiltQuery).Scan(&n); err != nil {
-		return false, err
+// rollupBuild returns the id of the 30-minute rollup's finished build, or ""
+// when it has none.
+func (s *Service) rollupBuild(ctx context.Context) (string, error) {
+	var id string
+	if err := s.ch.QueryRow(ctx, rollup30m.BuildIDQuery).Scan(&id); err != nil {
+		return "", err
 	}
-	return n > 0, nil
+	return id, nil
 }
 
 // projects reads the live projects, each in its reporting zone and with when it
@@ -139,12 +148,14 @@ func (s *Service) projects(ctx context.Context) ([]Project, error) {
 }
 
 // note writes w when on, and logs it either way by project, origin, span and
-// the digest of its group key, never the key: a key holds what a client sent,
+// the digest of its group key, never the key: a key can hold what a client sent,
 // such as a referrer domain, and a log is out of reach of any erasure. It
 // counts the write in res: when on, as the writer answers, and off, as extended
 // when the caller found a live note of w's key, w.Live. A project deleted since
 // the pass read it is a skip, and so is a note of w's key that another write made
-// or changed since the pass read the key: the next pass reads the note again.
+// or changed since the pass read the key: the next pass reads the note again. So
+// is every note once a rebuild of the 30-minute rollup has begun, finished or
+// not, since w may rest on counts of an emptied table.
 func (s *Service) note(ctx context.Context, on bool, w coreannotations.PugNoteWrite, res *Result) error {
 	extending := w.Live != nil
 	attrs := []any{
@@ -154,6 +165,15 @@ func (s *Service) note(ctx context.Context, on bool, w coreannotations.PugNoteWr
 		slog.Time("start_time", w.Span.Start),
 		slog.Time("end_time", w.Span.End),
 		slog.Bool("enabled", on),
+	}
+	build, err := s.rollupBuild(ctx)
+	if err != nil {
+		return failed(ctx, "look up the 30-minute rollup", err, attrs...)
+	}
+	if build != s.build {
+		res.Skipped++
+		slog.WarnContext(ctx, "a rebuild of the 30-minute rollup began during the pass, so a pass after it judges this again", attrs...)
+		return nil
 	}
 	if on {
 		id, extended, err := s.notes.WritePugNote(ctx, w)
