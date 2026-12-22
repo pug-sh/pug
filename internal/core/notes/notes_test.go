@@ -191,13 +191,14 @@ func TestSourcesStopAtTheDeadline(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			f := newFixture(t)
 			var projects []Project
-			for _, zone := range []string{"UTC", "UTC", "Asia/Kolkata"} {
+			// Two are left in a note's own zone, so that a source that went on would log an error for each.
+			for _, zone := range []string{"UTC", "UTC", "UTC", "Asia/Kolkata"} {
 				p := f.launchProject(t, zone)
 				f.insert(t, tagged(landings(p, "surge", c.visitors, 14, launchPath), attribution.PropReferrerDomain, "chatgpt.com")...)
 				f.insert(t, pageViews(p, "surge", 15, at(14, 10, 0), 5*time.Hour, "/https://example.com/")...)
 				projects = append(projects, Project{ID: p, Loc: mustLoad(t, zone)})
 			}
-			slices.Reverse(projects[:2])
+			slices.Reverse(projects[:3])
 			run := sourceNamed(f.service(Config{Milestones: true, PageLaunches: true}), c.source)
 			if c.grown {
 				if _, err := run(t.Context(), projects, at(14, 16, 0)); err != nil {
