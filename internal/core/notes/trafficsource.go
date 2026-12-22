@@ -28,6 +28,10 @@ const (
 	// sourceFactor is how many times its usual day a domain's visitors in a day
 	// must be.
 	sourceFactor = 5
+	// sourceMaxPerProject is the most domains the pass judges for a project on
+	// one day, those with the most visitors, so that one project can't use up
+	// the time every project's notes share.
+	sourceMaxPerProject = 20
 	// historyDays are the days before the one judged that a domain's usual day
 	// averages.
 	historyDays = 28
@@ -134,11 +138,17 @@ func (s *Service) sourcesOnDay(ctx context.Context, r reader, z zoneProjects, st
 	if err != nil {
 		return failed(ctx, "read the projects' hostnames", err, zone)
 	}
+	sources := map[string]int{} // each project's so far, the most visitors first
 	cands = slices.DeleteFunc(cands, func(c sourceCandidate) bool {
 		why := notASource(c.domain, hosts[c.projectID])
+		if why == "" {
+			if sources[c.projectID]++; sources[c.projectID] > sourceMaxPerProject {
+				why = "past the project's busiest sources"
+			}
+		}
 		if why != "" {
 			res.Skipped++
-			slog.DebugContext(ctx, "not a traffic source", slog.String("project_id", c.projectID),
+			slog.DebugContext(ctx, "not judged as a traffic source", slog.String("project_id", c.projectID),
 				slog.String("group_key_digest", keyDigest(sourceKey(c.domain))), slog.String("reason", why))
 		}
 		return why != ""
@@ -224,14 +234,19 @@ func surging(visitors int64, usual float64) bool {
 // passes the rule. A live note is judged against the usual day stored when it
 // started, since a surge's own days raise the later days' usual day, and is
 // extended; otherwise a new note needs usual, the judged day's, passed. A note
-// grows to sourceMaxSpan at most, and is written only when its end moves.
+// grows to sourceMaxSpan at most, and is written again only when its end moves
+// or it has more visitors.
 func (s *Service) noteSource(ctx context.Context, r reader, loc *time.Location, starts []time.Time, until time.Time,
 	c sourceCandidate, usual float64, res *Result,
 ) error {
 	key := sourceKey(c.domain)
 	attrs := []any{slog.String("project_id", c.projectID), slog.String("group_key_digest", keyDigest(key))}
-	day, dayBefore := starts[historyDays], starts[historyDays-1]
-	live, err := s.notes.LivePugNote(ctx, c.projectID, annotationsv1.Origin_ORIGIN_TRAFFIC_SOURCE, key, dayBefore)
+	day := starts[historyDays]
+	// A note with a visitor on the day before ends at least a half hour into it.
+	// One that ends as that day starts had its last visitor earlier, and a quiet
+	// day since.
+	endedAfter := starts[historyDays-1].Add(halfHour)
+	live, err := s.notes.LivePugNote(ctx, c.projectID, annotationsv1.Origin_ORIGIN_TRAFFIC_SOURCE, key, endedAfter)
 	if err != nil {
 		return failed(ctx, "look up a live traffic source note", err, attrs...)
 	}
@@ -266,18 +281,32 @@ func (s *Service) noteSource(ctx context.Context, r reader, loc *time.Location, 
 		if limit := span.Start.Add(sourceMaxSpan); limit.Before(span.End) {
 			span.End = limit
 		}
-		if !span.End.After(live.Span.End) {
-			return nil
-		}
 		peak = max(peak, stored.GetPeakDayVisitorCount())
 	} else if span.End.Sub(span.Start) < minSpan {
 		// The surge starts in the half hour this pass runs early in: the next
 		// pass writes the note, as a span this short can't be stored.
 		return nil
 	}
+	firstDay, lastDay := spanDays(span, loc)
+	if judged := localDate(loc, day); judged.Before(firstDay) || judged.After(lastDay) {
+		// The day isn't one of the live note's: the note started after it, as
+		// when an earlier pass failed on that day, or was at its longest before.
+		return nil
+	}
 	visitors, err := r.domainVisitors(ctx, c.projectID, c.domain, span.Start, span.End)
 	if err != nil {
 		return failed(ctx, "read a traffic source's visitors", err, attrs...)
+	}
+	if firstDay.Equal(lastDay) {
+		// The span lies within the day, and some of its visitors may have come
+		// since the day's were read.
+		peak = max(peak, visitors)
+	}
+	if live != nil && !span.End.After(live.Span.End) &&
+		visitors <= stored.GetVisitorCount() && peak <= stored.GetPeakDayVisitorCount() {
+		// Nothing to add. A count that fell, as after an erasure, doesn't change
+		// the note either.
+		return nil
 	}
 	page, campaign, err := r.domainTops(ctx, c.projectID, c.domain, day, until)
 	if err != nil {
@@ -286,17 +315,11 @@ func (s *Service) noteSource(ctx context.Context, r reader, loc *time.Location, 
 	if live != nil {
 		page, campaign = busier(stored.GetLandingPage(), page), busier(stored.GetCampaign(), campaign)
 	}
-	days := localDate(loc, day).Sub(localDate(loc, span.Start)) / (24 * time.Hour)
-	if days == 0 {
-		// The span lies within the day, and some of its visitors may have come
-		// since the day's were read.
-		peak = max(peak, visitors)
-	}
 	details := annotationsv1.TrafficSourceDetails_builder{
 		ReferrerDomain:      proto.String(c.domain),
 		VisitorCount:        proto.Int64(visitors),
 		PeakDayVisitorCount: proto.Int64(peak),
-		DayCount:            proto.Int32(int32(days) + 1),
+		DayCount:            proto.Int32(int32(lastDay.Sub(firstDay)/(24*time.Hour)) + 1),
 		UsualDailyVisitors:  proto.Float64(usual),
 		LandingPage:         page,
 		Campaign:            campaign,
@@ -305,7 +328,7 @@ func (s *Service) noteSource(ctx context.Context, r reader, loc *time.Location, 
 		ProjectID:  c.projectID,
 		Origin:     annotationsv1.Origin_ORIGIN_TRAFFIC_SOURCE,
 		GroupKey:   key,
-		EndedAfter: dayBefore,
+		EndedAfter: endedAfter,
 		Live:       live,
 		Span:       span,
 		Text:       sourceText(details, span, loc),
@@ -370,7 +393,8 @@ func referrals(from, to time.Time, more ...chq.Condition) []chq.Condition {
 }
 
 // sourceCandidates returns the referrer domains that brought each of
-// projectIDs at least sourceMinVisitors visitors over [from, to).
+// projectIDs at least sourceMinVisitors visitors over [from, to), a project's
+// with the most visitors first.
 func (r reader) sourceCandidates(ctx context.Context, projectIDs []string, from, to time.Time) ([]sourceCandidate, error) {
 	query, args, err := chq.NewQuery().
 		Select("project_id", "dim_value", "uniqMerge(uniq_state) AS visitors").
@@ -378,7 +402,7 @@ func (r reader) sourceCandidates(ctx context.Context, projectIDs []string, from,
 		Where(referrals(from, to, chq.In("project_id", projectIDs), chq.Neq("dim_value", ""))...).
 		GroupBy("project_id", "dim_value").
 		HavingExpr("visitors >= ?", sourceMinVisitors).
-		OrderBy("project_id", "dim_value").
+		OrderBy("project_id", "visitors DESC", "dim_value").
 		WithMaxMemoryUsage(readMaxMemory).
 		Build()
 	if err != nil {
