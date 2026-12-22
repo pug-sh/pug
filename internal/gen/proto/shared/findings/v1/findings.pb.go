@@ -34,7 +34,7 @@ const (
 	Exclusion_EXCLUSION_NO_DATA_YET Exclusion = 1
 	// Its count is under half or over double what the other windows' trend puts there.
 	Exclusion_EXCLUSION_UNUSUAL Exclusion = 2
-	// An incident note or a note pug wrote, but for one of a cookieless shift, covers at least a
+	// An incident note, or one pug wrote of a burst, a traffic source or a gap, covers at least a
 	// tenth of it. A window from before the event had a whole day of data is EXCLUSION_NO_DATA_YET
 	// even where a note covers it.
 	Exclusion_EXCLUSION_NOTE Exclusion = 3
@@ -763,8 +763,9 @@ type Finding_builder struct {
 	// The time of the project's newest event, whatever its kind. Unset without one.
 	NewestEventTime *timestamppb.Timestamp
 	Observed        *Observed
-	// The project's notes that start up to 24 hours before time_range or overlap it, at most 20,
-	// the nearest to its start first. A note near a change is context, not its cause.
+	// The project's notes that start up to 24 hours before time_range or overlap it, the nearest to
+	// its start first. At most 20: when more are near, notes people wrote are kept before those pug
+	// wrote. A note near a change is context, not its cause.
 	Nearby []*NearbyNote
 	// Guesses that fit the observed change, never causes. Say 'may explain', and give the observed
 	// numbers first. Empty unless observed.usual is false.

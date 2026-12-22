@@ -1096,6 +1096,8 @@ func TestListDecodesPugNoteDetails(t *testing.T) {
 	source := insertPugNote(t, f.pg, f.project, "ORIGIN_TRAFFIC_SOURCE", "referrer:news.example.com", span,
 		`{"referrerDomain":"news.example.com","visitorCount":"64","laterField":1}`)
 	gap := insertPugNote(t, f.pg, f.project, "ORIGIN_TRAFFIC_GAP", "project", span, `{"usualDailyVisitorCount":"170"}`)
+	best := insertPugNote(t, f.pg, f.project, "ORIGIN_MILESTONE", "best-day", span, `{"bestDay":{"peakDayVisitorCount":"240"}}`)
+	launch := insertPugNote(t, f.pg, f.project, "ORIGIN_PAGE_LAUNCH", "page:0", span, `{"path":"/blog/launch","visitorCount":"24"}`)
 	got, _, err := f.svc.List(t.Context(), f.project, t0, t0.Add(time.Hour), 0, "")
 	if err != nil {
 		t.Fatalf("List: %v", err)
@@ -1115,6 +1117,18 @@ func TestListDecodesPugNoteDetails(t *testing.T) {
 	}
 	if o := byID[gap].GetOrigin(); o != annotationsv1.Origin_ORIGIN_TRAFFIC_GAP {
 		t.Errorf("the gap note's origin = %v", o)
+	}
+	if d := byID[best].GetMilestone().GetBestDay(); d.GetPeakDayVisitorCount() != 240 {
+		t.Errorf("the milestone note's details = %v, want a best day of 240", byID[best].GetMilestone())
+	}
+	if o := byID[best].GetOrigin(); o != annotationsv1.Origin_ORIGIN_MILESTONE {
+		t.Errorf("the milestone note's origin = %v", o)
+	}
+	if d := byID[launch].GetPageLaunch(); d.GetPath() != "/blog/launch" || d.GetVisitorCount() != 24 {
+		t.Errorf("the page launch note's details = %v, want /blog/launch and 24 visitors", d)
+	}
+	if o := byID[launch].GetOrigin(); o != annotationsv1.Origin_ORIGIN_PAGE_LAUNCH {
+		t.Errorf("the page launch note's origin = %v", o)
 	}
 }
 

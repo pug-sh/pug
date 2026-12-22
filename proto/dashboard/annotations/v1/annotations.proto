@@ -162,11 +162,11 @@ export message TrafficSourceDetails {
   int32 day_count = 4;
   // Its average day over the 28 days before the first of them.
   double usual_daily_visitors = 5;
-  // The path that the most of its visitors opened on one day of the note,
-  // when 15 or more did. Unset until one did.
+  // The path that the most of its visitors landed on, on one day of the note,
+  // when 15 or more did. Unset until 15 did.
   TrafficSourcePage landing_page = 6;
   // The campaign that the most of its visitors arrived with on one day of the
-  // note, when 15 or more did. Unset until one did.
+  // note, when 15 or more did. Unset until 15 did.
   TrafficSourceCampaign campaign = 7;
 }
 
@@ -174,8 +174,8 @@ export message TrafficSourceDetails {
 export message TrafficSourcePage {
   // The path, cut to 100 characters.
   string path = 1;
-  // Distinct visitors from the referrer that opened it on its busiest day of
-  // the note.
+  // Distinct visitors from the referrer that landed on it on its busiest day
+  // of the note.
   int64 peak_day_visitor_count = 2;
 }
 
@@ -221,8 +221,8 @@ export message BestDay {
   int64 peak_day_visitor_count = 1;
   // When that day starts.
   google.protobuf.Timestamp peak_day_start_time = 2;
-  // Distinct visitors on the best day before the note's first, of the 400
-  // days before it.
+  // Distinct visitors on the best day before the note's first, or on the best
+  // of the 400 days before it when history_cut is set.
   int64 previous_best_day_visitor_count = 3;
   // When that day starts.
   google.protobuf.Timestamp previous_best_day_start_time = 4;
@@ -232,9 +232,8 @@ export message BestDay {
   int64 mark_visitor_count = 5;
   // The days from the note's first to its last.
   int32 day_count = 6;
-  // Whether a day before those 400 days had more visitors than the best day
-  // before, so that the note's days are only the best in over a year, and no
-  // mark is claimed.
+  // Whether a day before those 400 days had at least as many visitors as the
+  // best of the note's days, so that they are only the best in over a year.
   bool history_cut = 7;
 }
 
@@ -247,7 +246,8 @@ export message FirstAiVisit {
 
 // What pug saw of a page that was new and drew many visitors soon after.
 export message PageLaunchDetails {
-  // The page's path, cut to 100 characters.
+  // The page's path, cut to 100 characters. A path with a trailing slash and
+  // the same one without are one page, shown without if any view had it so.
   string path = 1;
   // The start of the half hour of the page's first view.
   google.protobuf.Timestamp first_view_time = 2;

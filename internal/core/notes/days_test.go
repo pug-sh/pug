@@ -86,3 +86,29 @@ func TestDayStartsMidnightGap(t *testing.T) {
 		t.Errorf("the instant before Sep 6 starts is %s, want on Sep 5", got)
 	}
 }
+
+func TestHoldsDay(t *testing.T) {
+	newYork, kathmandu := mustLoad(t, "America/New_York"), mustLoad(t, "Asia/Kathmandu")
+	for _, c := range []struct {
+		name     string
+		loc      *time.Location
+		start, t time.Time
+		want     bool
+	}{
+		{"the note's first day, from before it starts", time.UTC, time.Date(2025, 12, 5, 14, 0, 0, 0, time.UTC), time.Date(2025, 12, 5, 0, 0, 0, 0, time.UTC), true},
+		{"the day before", time.UTC, time.Date(2025, 12, 5, 14, 0, 0, 0, time.UTC), time.Date(2025, 12, 4, 23, 59, 0, 0, time.UTC), false},
+		{"the 90th day's end", time.UTC, time.Date(2025, 12, 5, 14, 0, 0, 0, time.UTC), time.Date(2026, 3, 4, 23, 59, 0, 0, time.UTC), true},
+		{"the 91st day's start", time.UTC, time.Date(2025, 12, 5, 14, 0, 0, 0, time.UTC), time.Date(2026, 3, 5, 0, 0, 0, 0, time.UTC), false},
+		{"the 90th day, an hour short", newYork, time.Date(2025, 12, 9, 0, 0, 0, 0, newYork), time.Date(2026, 3, 8, 23, 59, 0, 0, newYork), true},
+		{"the 91st day, after an hour short", newYork, time.Date(2025, 12, 9, 0, 0, 0, 0, newYork), time.Date(2026, 3, 9, 0, 0, 0, 0, newYork), false},
+		{"the 90th day, with an hour more", newYork, time.Date(2025, 8, 5, 0, 0, 0, 0, newYork), time.Date(2025, 11, 2, 23, 59, 0, 0, newYork), true},
+		{"the 91st day, after an hour more", newYork, time.Date(2025, 8, 5, 0, 0, 0, 0, newYork), time.Date(2025, 11, 3, 0, 0, 0, 0, newYork), false},
+		{"the 91st day, from the half hour holding its midnight", kathmandu, time.Date(2025, 12, 5, 14, 0, 0, 0, kathmandu), time.Date(2026, 3, 4, 23, 45, 0, 0, kathmandu), false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if got := holdsDay(c.loc, c.start, c.t); got != c.want {
+				t.Errorf("holdsDay(%s, %s) = %v, want %v", c.start, c.t, got, c.want)
+			}
+		})
+	}
+}

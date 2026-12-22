@@ -106,7 +106,7 @@ func TestNearby(t *testing.T) {
 		note("after", commonannotationsv1.Category_CATEGORY_OTHER, "after the window", noon.Add(time.Hour), time.Time{}),
 	}
 
-	got := nearby(notes, window)
+	got, _ := nearby(notes, window)
 	if want := []string{"campaign", "burst", "release", "outage"}; !slices.Equal(ids(got), want) {
 		t.Fatalf("nearby %v, want %v", ids(got), want)
 	}
@@ -135,7 +135,7 @@ func TestNearby_AllNearestFirst(t *testing.T) {
 	for i := range 25 {
 		notes = append(notes, note(fmt.Sprintf("n%02d", 24-i), commonannotationsv1.Category_CATEGORY_OTHER, "x", noon.Add(time.Duration(24-i)*time.Minute), time.Time{}))
 	}
-	got := nearby(notes, insights.TimeWindow{From: noon, To: noon.Add(time.Hour)})
+	got, _ := nearby(notes, insights.TimeWindow{From: noon, To: noon.Add(time.Hour)})
 	if len(got) != 25 || got[0].GetAnnotationId() != "n00" || got[24].GetAnnotationId() != "n24" {
 		t.Errorf("nearby %v, want n00 to n24", ids(got))
 	}
@@ -249,6 +249,55 @@ func TestExplain_NamesNearbyNotes(t *testing.T) {
 	}
 }
 
+// Pug can write 20 notes a day, all nearer than what a person noted the evening before. A person's
+// note goes before any of pug's, and the ones kept are still in order of distance.
+func TestExplain_KeepsPeoplesNotesBeforePugs(t *testing.T) {
+	person := func(i int, before time.Duration) *annotationsv1.Annotation {
+		return note(fmt.Sprintf("person%02d", i), commonannotationsv1.Category_CATEGORY_OTHER, "x", noon.Add(-before), time.Time{})
+	}
+	pug := func(i int, before time.Duration) *annotationsv1.Annotation {
+		return pugNote(fmt.Sprintf("pug%02d", i), annotationsv1.Origin_ORIGIN_TRAFFIC_SOURCE, noon.Add(-before), noon.Add(12*time.Hour))
+	}
+	for _, tc := range []struct {
+		name        string
+		people, pug int // how many are near, pug's all nearer than people's
+		want        []string
+	}{
+		{"two of a person's farther than 20 of pug's", 2, 20, append(numbered("pug", 18), "person00", "person01")},
+		{"all fit", 2, 18, append(numbered("pug", 18), "person00", "person01")},
+		{"19 of people's leave pug one place", 19, 3, append(numbered("pug", 1), numbered("person", 19)...)},
+		{"20 of people's leave pug none", 20, 3, numbered("person", 20)},
+		{"more of people's than fit", 23, 3, numbered("person", 20)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			notes := &fakeNotes{}
+			for i := range tc.people {
+				notes.notes = append(notes.notes, person(i, 5*time.Hour+time.Duration(i)*time.Minute))
+			}
+			for i := range tc.pug {
+				notes.notes = append(notes.notes, pug(i, time.Duration(i+1)*time.Minute))
+			}
+			f := &fakeCounter{counts: []int64{1000, 1000, 1000, 1000, 1000}, total: value("", 1000, 1000), newest: longAgo.Add(-time.Minute)}
+			got, err := (&Service{counts: f, notes: notes}).Explain(t.Context(), "proj", "", anHour().Build(), longAgo)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(ids(got.GetNearby()), tc.want) {
+				t.Errorf("nearby %v, want %v", ids(got.GetNearby()), tc.want)
+			}
+		})
+	}
+}
+
+// numbered returns n ids: prefix00, prefix01 and on.
+func numbered(prefix string, n int) []string {
+	out := make([]string, n)
+	for i := range out {
+		out[i] = fmt.Sprintf("%s%02d", prefix, i)
+	}
+	return out
+}
+
 // pugNote is a note pug wrote of origin over [start, end), whose text names what the pass saw.
 func pugNote(id string, origin annotationsv1.Origin, start, end time.Time) *annotationsv1.Annotation {
 	return annotationsv1.Annotation_builder{
@@ -275,7 +324,8 @@ func TestEveryPugOriginHasAFixedTitle(t *testing.T) {
 	}
 }
 
-// Every note pug writes but a cookieless shift's says its time was unusual, so it leaves a week out. A shift lasts: the
+// A burst, a traffic source and a gap are times when traffic wasn't as usual. A milestone and a page launch are not:
+// a project that grows would have one in most weeks, and lose them all. Nor is a cookieless shift, which lasts: the
 // weeks either side of its note differ as much as the one the note is in.
 func TestPugNotesMarkUnusualWeeks(t *testing.T) {
 	t0 := time.Date(2026, 3, 4, 0, 0, 0, 0, time.UTC)
@@ -284,8 +334,8 @@ func TestPugNotesMarkUnusualWeeks(t *testing.T) {
 		annotationsv1.Origin_ORIGIN_BURST:            true,
 		annotationsv1.Origin_ORIGIN_TRAFFIC_SOURCE:   true,
 		annotationsv1.Origin_ORIGIN_TRAFFIC_GAP:      true,
-		annotationsv1.Origin_ORIGIN_MILESTONE:        true,
-		annotationsv1.Origin_ORIGIN_PAGE_LAUNCH:      true,
+		annotationsv1.Origin_ORIGIN_MILESTONE:        false,
+		annotationsv1.Origin_ORIGIN_PAGE_LAUNCH:      false,
 		annotationsv1.Origin_ORIGIN_COOKIELESS_SHIFT: false,
 	}
 	for value, name := range annotationsv1.Origin_name {

@@ -26,7 +26,7 @@ where project_id = @project_id and id = @id and origin = 'ORIGIN_PERSON'
 
 -- name: DismissPugAnnotation :execrows
 -- Soft-deletes a note pug wrote, of one of origins, so that later passes find it and don't write it again. A note of
--- an origin the server doesn't know stays as it is, as List and Get leave it out.
+-- an origin the server doesn't know stays as it is, as List leaves it out.
 update annotations
 set delete_time = now()
 where project_id = @project_id and id = @id and origin = any(@origins::text[]) and delete_time is null

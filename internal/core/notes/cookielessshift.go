@@ -188,7 +188,7 @@ func (s *Service) writeShift(ctx context.Context, p Project, sh shift, span core
 		PreviousCookielessVisitorCount: proto.Int64(sh.cookielessBefore),
 		PreviousDayCount:               proto.Int32(int32(sh.daysBefore)),
 	}.Build()
-	return s.note(ctx, s.cfg.CookielessShifts, false, coreannotations.PugNoteWrite{
+	return s.note(ctx, s.cfg.CookielessShifts, coreannotations.PugNoteWrite{
 		ProjectID:  p.ID,
 		Origin:     annotationsv1.Origin_ORIGIN_COOKIELESS_SHIFT,
 		GroupKey:   cookielessShiftKey,

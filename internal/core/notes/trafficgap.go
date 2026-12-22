@@ -29,6 +29,9 @@ const (
 	gapMaxSpan = 90 * 24 * time.Hour
 	// blockLen is the length of a block.
 	blockLen = 24 * time.Hour
+	// gapReadProjects is the most projects a read names, for the reason
+	// maxZoneProjects is.
+	gapReadProjects = maxZoneProjects
 )
 
 // gapKey is the group key of every gap note: a project has one gap at a time.
@@ -48,6 +51,15 @@ type gapCounts struct {
 // blockStart returns when block k before end starts.
 func blockStart(end time.Time, k int) time.Time {
 	return end.Add(-time.Duration(k+1) * blockLen)
+}
+
+// since leaves out what is dated before the project was created: a wrong clock's
+// event, or an import's.
+func (c gapCounts) since(created time.Time) gapCounts {
+	if c.first.Before(created) {
+		c.first = created
+	}
+	return c
 }
 
 // counted reports whether block k before end starts at or after the project's
@@ -114,7 +126,8 @@ func upperMedian(vs []int64) int64 {
 // the note while they stay there. Its blocks are 24 hours long and end on the
 // last whole half hour, in no zone; only the note's text is in the project's.
 // Candidates counts the projects with a usual day to judge by, of at least 20.
-// A note that fails doesn't stop the rest.
+// A note that fails doesn't stop the rest. The pass's deadline does, since every
+// read after it would fail too.
 func (s *Service) trafficGaps(ctx context.Context, projects []Project, now time.Time) (Result, error) {
 	var res Result
 	if len(projects) == 0 {
@@ -138,7 +151,10 @@ func (s *Service) trafficGaps(ctx context.Context, projects []Project, now time.
 	}
 	var errs []error
 	for _, p := range projects {
-		c := counts[p.ID]
+		if err := ctx.Err(); err != nil {
+			return res, errors.Join(append(errs, failed(ctx, "cut the traffic gaps short", err))...)
+		}
+		c := counts[p.ID].since(p.Created)
 		usual, judged := gapUsual(c, end)
 		if judged && usual >= gapMinUsual {
 			res.Candidates++
@@ -161,7 +177,8 @@ func (s *Service) trafficGaps(ctx context.Context, projects []Project, now time.
 // the 31 blocks read is older than c.first says, and is judged again with every
 // block counted: its blocks without visitors lower the usual day.
 func (s *Service) noteGap(ctx context.Context, r reader, p Project, c gapCounts, end time.Time, usual int64, res *Result) error {
-	older, err := r.firstEvents(ctx, []string{p.ID}, time.Unix(0, 0), c.first)
+	// From the half hour the project was created in, which can hold its first events.
+	older, err := r.firstEvents(ctx, []string{p.ID}, p.Created.Truncate(halfHour), c.first)
 	if err != nil {
 		return failed(ctx, "read a project's first events", err, slog.String("project_id", p.ID))
 	}
@@ -228,7 +245,7 @@ func (s *Service) extendGap(ctx context.Context, r reader, p Project, n *coreann
 func (s *Service) writeGap(ctx context.Context, p Project, live *coreannotations.PugNote, span coreannotations.Span,
 	end time.Time, d *annotationsv1.TrafficGapDetails, res *Result,
 ) error {
-	return s.note(ctx, s.cfg.TrafficGaps, live != nil, coreannotations.PugNoteWrite{
+	return s.note(ctx, s.cfg.TrafficGaps, coreannotations.PugNoteWrite{
 		ProjectID:  p.ID,
 		Origin:     annotationsv1.Origin_ORIGIN_TRAFFIC_GAP,
 		GroupKey:   gapKey,
@@ -243,9 +260,20 @@ func (s *Service) writeGap(ctx context.Context, p Project, live *coreannotations
 }
 
 // readGapCounts returns gapCounts for each of projectIDs with events in the 31
-// blocks before end, in one read. A project the read lacks has zero blocks and
-// no first events.
+// blocks before end, gapReadProjects projects a read. A project the reads lack
+// has zero blocks and no first events.
 func (r reader) readGapCounts(ctx context.Context, projectIDs []string, end time.Time) (map[string]gapCounts, error) {
+	out := make(map[string]gapCounts, len(projectIDs))
+	for some := range slices.Chunk(projectIDs, gapReadProjects) {
+		if err := r.addGapCounts(ctx, some, end, out); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// addGapCounts sets the counts of projectIDs in out, in one read.
+func (r reader) addGapCounts(ctx context.Context, projectIDs []string, end time.Time, out map[string]gapCounts) error {
 	n := len(gapCounts{}.blocks)
 	query, args, err := chq.NewQuery().
 		Select("project_id").
@@ -259,14 +287,13 @@ func (r reader) readGapCounts(ctx context.Context, projectIDs []string, end time
 		WithMaxMemoryUsage(readMaxMemory).
 		Build()
 	if err != nil {
-		return nil, fmt.Errorf("build the 24-hour blocks query: %w", err)
+		return fmt.Errorf("build the 24-hour blocks query: %w", err)
 	}
 	rows, err := r.ch.Query(ctx, query, args...)
 	if err != nil {
-		return nil, fmt.Errorf("read 24-hour blocks: %w", err)
+		return fmt.Errorf("read 24-hour blocks: %w", err)
 	}
 	defer rows.Close()
-	out := make(map[string]gapCounts, len(projectIDs))
 	for rows.Next() {
 		var (
 			projectID string
@@ -275,7 +302,7 @@ func (r reader) readGapCounts(ctx context.Context, projectIDs []string, end time
 			first     time.Time
 		)
 		if err := rows.Scan(&projectID, &block, &visitors, &first); err != nil {
-			return nil, fmt.Errorf("scan a 24-hour block: %w", err)
+			return fmt.Errorf("scan a 24-hour block: %w", err)
 		}
 		c := out[projectID]
 		// Block 30 only dates the first events.
@@ -288,9 +315,9 @@ func (r reader) readGapCounts(ctx context.Context, projectIDs []string, end time
 		out[projectID] = c
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("read 24-hour blocks: %w", err)
+		return fmt.Errorf("read 24-hour blocks: %w", err)
 	}
-	return out, nil
+	return nil
 }
 
 // busiestDay returns the most visitors the project had in any 24 hours that end on

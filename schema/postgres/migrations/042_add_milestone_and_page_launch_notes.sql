@@ -7,7 +7,7 @@ alter table annotations add constraint annotations_origin_check check (origin in
   ('ORIGIN_PERSON', 'ORIGIN_BURST', 'ORIGIN_TRAFFIC_SOURCE', 'ORIGIN_TRAFFIC_GAP', 'ORIGIN_MILESTONE',
    'ORIGIN_PAGE_LAUNCH'));
 
--- group_key is best-day or first-ai for a milestone, and page:<path> for a page launch.
+-- group_key is best-day or first-ai for a milestone, and page: and a digest of the path for a page launch.
 alter table annotations
   drop constraint annotations_details_kind,
   drop constraint annotations_group_key_kind,

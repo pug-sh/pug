@@ -22,6 +22,10 @@ import (
 // today.
 var bestNow = at(14, 18, 0)
 
+// beforeThe400 is noon on Feb 6, 2025, the last day before the 400 that a best
+// day on March 14 is judged against.
+var beforeThe400 = at(14, 12, 0).AddDate(0, 0, -401)
+
 // everyDay gives n visitors on each March day from first to last, over 08:00 to
 // 20:00 UTC, each new to the project unless an earlier call gave the same
 // prefix. A day before March 1 is in February or earlier, as time.Date has it.
@@ -29,6 +33,16 @@ func everyDay(project, prefix string, n, first, last int) []testutil.Event {
 	var events []testutil.Event
 	for d := first; d <= last; d++ {
 		events = append(events, visits(project, fmt.Sprintf("%s%d", prefix, d), n, at(d, 8, 0), 12*time.Hour, "")...)
+	}
+	return events
+}
+
+// serverEvents is everyDay's visitors as a backend sends them: an event of its
+// own kind, with no property of a page view's.
+func serverEvents(project string, n, first, last int) []testutil.Event {
+	events := everyDay(project, "server", n, first, last)
+	for i := range events {
+		events[i].Kind, events[i].Auto = "order_completed", map[string]string{}
 	}
 	return events
 }
@@ -239,6 +253,49 @@ func TestBestDay(t *testing.T) {
 			"Best day yet: 40 visitors on Mar 14, past 10 on Mar 13.", 40, at(14, 0, 0), 10, at(13, 0, 0), 0, 1)
 	})
 
+	t.Run("a mark, as its note grows", func(t *testing.T) {
+		f := newFixture(t)
+		svc := f.milestonesOn()
+		p := f.project(t, "")
+		f.insert(t, everyDay(p, "day", 10, -18, 13)...)
+		f.insert(t, everyDay(p, "more", 85, 1, 1)...) // 95 on March 1
+		f.insert(t, visits(p, "growing", 120, at(14, 8, 0), 10*time.Hour, "")...)
+		milestonePass(t, svc, at(14, 17, 0)) // by which 108 have come
+		milestonePass(t, svc, at(14, 18, 30))
+		checkBestDay(t, f.oneMilestone(t, p), at(14, 0, 0), at(14, 18, 0),
+			"First 100-visitor day: 120 visitors on Mar 14, past 95 on Mar 1.", 120, at(14, 0, 0), 95, at(1, 0, 0), 100, 1)
+		f.insert(t, morning(p, 140, 15)...)
+		milestonePass(t, svc, at(15, 18, 0))
+		checkBestDay(t, f.oneMilestone(t, p), at(14, 0, 0), at(15, 12, 0),
+			"Best days yet, Mar 14 to 15: 140 visitors on Mar 15, past 95 on Mar 1. No earlier day reached 100.",
+			140, at(15, 0, 0), 95, at(1, 0, 0), 100, 2)
+	})
+
+	// The note's day then starts at another time. Noon UTC is 17:30 in Kolkata,
+	// and 19:00 is 00:30 on the next day, which only joins the note once it is a
+	// best day.
+	t.Run("the project's zone changes", func(t *testing.T) {
+		f := newFixture(t)
+		svc := f.milestonesOn()
+		p := f.project(t, "")
+		for d := -18; d <= 13; d++ {
+			f.insert(t, visits(p, fmt.Sprintf("noon%d", d), 10, at(d, 12, 0), time.Hour, "")...)
+		}
+		f.insert(t, visits(p, "best", 25, at(14, 12, 0), time.Hour, "")...)
+		milestonePass(t, svc, bestNow)
+		if _, err := f.pg.Exec(t.Context(), "update projects set reporting_timezone = 'Asia/Kolkata' where id = $1", p); err != nil {
+			t.Fatal(err)
+		}
+		f.insert(t, visits(p, "quiet", 5, at(14, 19, 0), time.Hour, "")...)
+		milestonePass(t, svc, at(15, 2, 0))
+		checkBestDay(t, f.oneMilestone(t, p), at(14, 0, 0), at(14, 13, 0),
+			"Best day yet: 25 visitors on Mar 14, past 10 on Mar 13.", 25, at(14, 0, 0), 10, at(13, 0, 0), 0, 1)
+		f.insert(t, visits(p, "better", 55, at(15, 6, 0), time.Hour, "")...)
+		milestonePass(t, svc, at(15, 12, 0))
+		checkBestDay(t, f.oneMilestone(t, p), at(14, 0, 0), at(15, 7, 0),
+			"Best days yet, Mar 14 to 15: 60 visitors on Mar 15, past 10 on Mar 13.", 60, at(14, 18, 30), 10, at(13, 0, 0), 0, 2)
+	})
+
 	// The day's last pass ends the note at the pass, within the half hour of the
 	// day's last visitor.
 	t.Run("the day ends after its last pass", func(t *testing.T) {
@@ -274,6 +331,34 @@ func TestBestDay(t *testing.T) {
 		milestonePass(t, svc, at(16, 12, 0))
 		checkBestDay(t, f.oneMilestone(t, p), at(14, 0, 0), at(16, 10, 0),
 			"Best days yet, Mar 14 to 16: 40 visitors on Mar 16, past 10 on Mar 13.", 40, at(16, 0, 0), 10, at(13, 0, 0), 0, 3)
+	})
+	// New York's clocks go back an hour on Nov 1, so 90 times 24 hours from the
+	// note's start end at 23:00 on its 90th day.
+	t.Run("the 90th day, past a clock change", func(t *testing.T) {
+		f := newFixture(t)
+		svc := f.milestonesOn()
+		p, ny := f.project(t, "America/New_York"), mustLoad(t, "America/New_York")
+		nov := func(d int) time.Time { return time.Date(2026, 11, d, 0, 0, 0, 0, ny) }
+		f.insert(t, visits(p, "89th", 25, nov(11).Add(8*time.Hour), 4*time.Hour, "")...)
+		f.insert(t, visits(p, "90th", 40, nov(12).Add(8*time.Hour), 4*time.Hour, "")...)
+		f.insert(t, visits(p, "late", 5, nov(12).Add(23*time.Hour), 50*time.Minute, "")...)
+		first := time.Date(2026, 8, 15, 0, 0, 0, 0, ny)
+		stored := annotationsv1.BestDay_builder{
+			PeakDayVisitorCount:         proto.Int64(25),
+			PeakDayStartTime:            timestamppb.New(nov(11)),
+			PreviousBestDayVisitorCount: proto.Int64(10),
+			PreviousBestDayStartTime:    timestamppb.New(first.AddDate(0, 0, -1)),
+			DayCount:                    proto.Int32(89),
+		}.Build()
+		var res Result
+		span := coreannotations.Span{Start: first, End: nov(11).Add(12 * time.Hour)}
+		if err := svc.writeBestDay(t.Context(), Project{ID: p, Loc: ny}, nil, first, span, stored, &res); err != nil {
+			t.Fatal(err)
+		}
+		milestonePass(t, svc, nov(13).Add(-2*time.Minute))
+		milestonePass(t, svc, nov(13).Add(45*time.Minute))
+		checkBestDay(t, f.oneMilestone(t, p), first, nov(13),
+			"Best days yet, Aug 15 to Nov 12: 45 visitors on Nov 12, past 10 on Aug 14.", 45, nov(12), 10, first.AddDate(0, 0, -1), 0, 90)
 	})
 	t.Run("the 91st day", func(t *testing.T) {
 		f := newFixture(t)
@@ -324,30 +409,99 @@ func TestBestDay(t *testing.T) {
 			"Best day yet: 25 visitors on Mar 14, past 10 on Mar 13.", 25, at(14, 0, 0), 10, at(13, 0, 0), 0, 1)
 	})
 
-	// The day is then only the best in over a year, and claims no round number:
-	// 100 past 95 isn't a tenth more, so it gets no note.
+	// Short of it, a day is only the best in over a year, and claims no round
+	// number the older day reached: 100 past 95 isn't a tenth more, so it gets no
+	// note. Neither does a tie as the day grows make it the best yet.
 	t.Run("a better day before the 400 days", func(t *testing.T) {
 		f := newFixture(t)
 		svc := f.milestonesOn()
 		p, markOnly := f.project(t, ""), f.project(t, "")
-		old := at(14, 12, 0).AddDate(0, 0, -401)
+		for project, n := range map[string]struct{ older, today int }{p: {118, 105}, markOnly: {100, 100}} {
+			f.insert(t, everyDay(project, "day", 10, -18, 12)...)
+			f.insert(t, morning(project, 95, 13)...)
+			f.insert(t, visits(project, "old", n.older, beforeThe400, time.Minute, "")...)
+			f.insert(t, morning(project, n.today, 14)...)
+		}
+		check := func(text string) {
+			t.Helper()
+			n := f.oneMilestone(t, p)
+			if n.text != text {
+				t.Errorf("text = %q, want %q", n.text, text)
+			}
+			if d := n.details.GetBestDay(); !d.GetHistoryCut() || d.GetMarkVisitorCount() != 0 {
+				t.Errorf("details = %v, want the history cut and no mark", d)
+			}
+		}
+		milestonePass(t, svc, bestNow)
+		check("Best day in over a year: 105 visitors on Mar 14, past 95 on Mar 13.")
+		f.insert(t, visits(p, "later", 13, at(14, 12, 0), time.Hour, "")...)
+		milestonePass(t, svc, bestNow.Add(5*time.Minute))
+		check("Best day in over a year: 118 visitors on Mar 14, past 95 on Mar 13.")
+		if got := f.milestoneNotes(t, markOnly); len(got) != 0 {
+			t.Errorf("100 visitors past 95, and 100 before the 400 days: %d notes, want none", len(got))
+		}
+	})
+
+	// Past it, if only by a visitor, a day is the best of all, and the best before
+	// it is the best older day, the latest of two alike.
+	t.Run("past the best day before the 400 days", func(t *testing.T) {
+		f := newFixture(t)
+		svc := f.milestonesOn()
+		p, markOnly, byOne := f.project(t, ""), f.project(t, ""), f.project(t, "")
 		f.insert(t, everyDay(p, "day", 10, -18, 13)...)
-		f.insert(t, visits(p, "old", 11, old, time.Minute, "")...)
-		f.insert(t, morning(p, 101, 14)...)
+		for daysBefore, n := range map[int]int{20: 60, 10: 60, 0: 40} {
+			f.insert(t, visits(p, fmt.Sprintf("old%d", daysBefore), n, beforeThe400.AddDate(0, 0, -daysBefore), time.Minute, "")...)
+		}
+		f.insert(t, morning(p, 120, 14)...)
 		f.insert(t, everyDay(markOnly, "day", 10, -18, 12)...)
 		f.insert(t, morning(markOnly, 95, 13)...)
-		f.insert(t, visits(markOnly, "old", 96, old, time.Minute, "")...)
+		f.insert(t, visits(markOnly, "old", 96, beforeThe400, time.Minute, "")...)
 		f.insert(t, morning(markOnly, 100, 14)...)
+		f.insert(t, everyDay(byOne, "day", 10, -18, 12)...)
+		f.insert(t, morning(byOne, 95, 13)...)
+		f.insert(t, visits(byOne, "old", 104, beforeThe400, time.Minute, "")...)
+		f.insert(t, morning(byOne, 105, 14)...)
 		milestonePass(t, svc, bestNow)
+		older := time.Date(2025, 2, 6, 0, 0, 0, 0, time.UTC)
+		checkBestDay(t, f.oneMilestone(t, p), at(14, 0, 0), at(14, 12, 0),
+			"First 100-visitor day: 120 visitors on Mar 14, past 60 on Jan 27, 2025.", 120, at(14, 0, 0), 60, older.AddDate(0, 0, -10), 100, 1)
+		checkBestDay(t, f.oneMilestone(t, markOnly), at(14, 0, 0), at(14, 12, 0),
+			"First 100-visitor day: 100 visitors on Mar 14, past 96 on Feb 6, 2025.", 100, at(14, 0, 0), 96, older, 100, 1)
+		checkBestDay(t, f.oneMilestone(t, byOne), at(14, 0, 0), at(14, 12, 0),
+			"Best day yet: 105 visitors on Mar 14, past 104 on Feb 6, 2025.", 105, at(14, 0, 0), 104, older, 0, 1)
+	})
+	t.Run("the next day passes the best day before the 400 days", func(t *testing.T) {
+		f := newFixture(t)
+		svc := f.milestonesOn()
+		p := f.project(t, "")
+		f.insert(t, everyDay(p, "day", 10, -18, 13)...)
+		f.insert(t, visits(p, "old", 96, beforeThe400, time.Minute, "")...)
+		f.insert(t, morning(p, 95, 14)...)
+		milestonePass(t, svc, bestNow)
+		if got, want := f.oneMilestone(t, p).text, "Best day in over a year: 95 visitors on Mar 14, past 10 on Mar 13."; got != want {
+			t.Errorf("text = %q, want %q", got, want)
+		}
+		f.insert(t, morning(p, 100, 15)...) // under a tenth more than 95 or 96, but the first 100
+		milestonePass(t, svc, at(15, 18, 0))
+		checkBestDay(t, f.oneMilestone(t, p), at(14, 0, 0), at(15, 12, 0),
+			"Best days yet, Mar 14 to 15: 100 visitors on Mar 15, past 96 on Feb 6, 2025. No earlier day reached 100.",
+			100, at(15, 0, 0), 96, time.Date(2025, 2, 6, 0, 0, 0, 0, time.UTC), 100, 2)
+	})
+
+	// 100 visitors aren't a tenth more than 95, nor the first 100.
+	t.Run("the next day reaches a mark that the best day before the 400 days did", func(t *testing.T) {
+		f := newFixture(t)
+		svc := f.milestonesOn()
+		p := f.project(t, "")
+		f.insert(t, everyDay(p, "day", 10, -18, 13)...)
+		f.insert(t, visits(p, "old", 120, beforeThe400, time.Minute, "")...)
+		f.insert(t, morning(p, 95, 14)...)
+		milestonePass(t, svc, bestNow)
+		f.insert(t, morning(p, 100, 15)...)
+		milestonePass(t, svc, at(15, 18, 0))
 		n := f.oneMilestone(t, p)
-		if want := "Best day in over a year: 101 visitors on Mar 14, past 10 on Mar 13."; n.text != want {
-			t.Errorf("text = %q, want %q", n.text, want)
-		}
-		if d := n.details.GetBestDay(); !d.GetHistoryCut() || d.GetMarkVisitorCount() != 0 {
-			t.Errorf("details = %v, want the history cut and no mark", d)
-		}
-		if got := f.milestoneNotes(t, markOnly); len(got) != 0 {
-			t.Errorf("100 visitors past 95, and 96 before the 400 days: %d notes, want none", len(got))
+		if want := "Best day in over a year: 95 visitors on Mar 14, past 10 on Mar 13."; n.text != want || !n.end.Equal(at(14, 12, 0)) {
+			t.Errorf("a note of %q that ends at %v, want %q, ending at noon on Mar 14", n.text, n.end, want)
 		}
 	})
 
@@ -590,7 +744,7 @@ func TestFirstAIVisit(t *testing.T) {
 	t.Run("one long before", func(t *testing.T) {
 		f := newFixture(t)
 		p := seed(t, f)
-		f.insert(t, visits(p, "long", 1, at(14, 10, 0).AddDate(0, 0, -500), time.Minute, "perplexity.ai")...)
+		f.insert(t, visits(p, "long", 1, at(14, 10, 0).AddDate(0, 0, -400), time.Minute, "perplexity.ai")...)
 		f.insert(t, aiVisits(p, "ai", 2, 14, "chatgpt.com", "")...)
 		res := milestonePass(t, f.milestonesOn(), bestNow)
 		if got := f.firstAINotes(t, p); len(got) != 0 || res.Candidates != 1 {
@@ -606,6 +760,38 @@ func TestFirstAIVisit(t *testing.T) {
 		milestonePass(t, f.milestonesOn(), bestNow)
 		if got := f.firstAINotes(t, p); len(got) != 0 {
 			t.Errorf("27 days with visitors since its creation: %d first AI visit notes, want none", len(got))
+		}
+	})
+
+	// One visitor's clock is wrong. Two may be an import's, who came then.
+	t.Run("a visit dated before the project existed", func(t *testing.T) {
+		f := newFixture(t)
+		one, two := seed(t, f), seed(t, f)
+		for p, n := range map[string]int{one: 1, two: 2} {
+			f.insert(t, visits(p, "clock", n, time.Date(2020, 1, 1, 0, 5, 0, 0, time.UTC), time.Minute, "chatgpt.com")...)
+			f.insert(t, aiVisits(p, "ai", 2, 14, "chatgpt.com", "")...)
+		}
+		milestonePass(t, f.milestonesOn(), bestNow)
+		got := f.firstAINotes(t, one)
+		if len(got) != 1 {
+			t.Fatalf("one visitor before the project existed: %d first AI visit notes, want 1", len(got))
+		}
+		check(t, got[0], at(14, 10, 0), at(14, 10, 30), "First visitors from AI assistants: 2 on Mar 14.", 2)
+		if got := f.firstAINotes(t, two); len(got) != 0 {
+			t.Errorf("two visitors before the project existed: %d first AI visit notes, want none", len(got))
+		}
+	})
+
+	// Its visitors from AI assistants came before too, unseen: pug has none of its
+	// page views from before that day.
+	t.Run("web tracking added to an older project", func(t *testing.T) {
+		f := newFixture(t)
+		p := f.project(t, "")
+		f.insert(t, serverEvents(p, 10, -18, 13)...)
+		f.insert(t, aiVisits(p, "ai", 2, 14, "chatgpt.com", "")...)
+		milestonePass(t, f.milestonesOn(), bestNow)
+		if got := f.firstAINotes(t, p); len(got) != 0 {
+			t.Errorf("%d notes, want none on its first day of page views: %s", len(got), got[0].text)
 		}
 	})
 
@@ -698,6 +884,21 @@ func TestFirstAIVisit(t *testing.T) {
 			t.Fatalf("%d first AI visit notes, want 1", len(got))
 		}
 		check(t, got[0], at(14, 10, 0), at(15, 0, 0), "First visitors from AI assistants: 2 on Mar 14.", 2)
+	})
+
+	t.Run("a visit earlier that day that comes late", func(t *testing.T) {
+		f := newFixture(t)
+		svc := f.milestonesOn()
+		p := seed(t, f)
+		f.insert(t, aiVisits(p, "ai", 2, 14, "chatgpt.com", "")...)
+		milestonePass(t, svc, bestNow)
+		f.insert(t, visits(p, "late", 1, at(14, 8, 10), time.Minute, "chatgpt.com")...)
+		milestonePass(t, svc, bestNow.Add(5*time.Minute))
+		got := f.firstAINotes(t, p)
+		if len(got) != 1 {
+			t.Fatalf("%d first AI visit notes, want 1", len(got))
+		}
+		check(t, got[0], at(14, 8, 0), at(14, 10, 30), "First visitors from AI assistants: 3 on Mar 14.", 3)
 	})
 
 	// Such as from an app that was offline. The note keeps its day.
