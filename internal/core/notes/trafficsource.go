@@ -1,6 +1,7 @@
 package notes
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -504,8 +505,9 @@ func referrals(from, to time.Time, more ...chq.Condition) []chq.Condition {
 }
 
 // sourceCandidates returns the referrer domains that brought each of
-// projectIDs at least sourceMinVisitors visitors over [from, to), a project's
-// with the most visitors first.
+// projectIDs at least sourceMinVisitors visitors over [from, to), in the order
+// of projectIDs, and a project's with the most visitors first. Each pass starts
+// projectIDs at another project, so one that is cut short leaves out others.
 func (r reader) sourceCandidates(ctx context.Context, projectIDs []string, from, to time.Time) ([]sourceCandidate, error) {
 	query, args, err := chq.NewQuery().
 		Select("project_id", "dim_value", "uniqMerge(uniq_state) AS visitors").
@@ -539,6 +541,11 @@ func (r reader) sourceCandidates(ctx context.Context, projectIDs []string, from,
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("read traffic source candidates: %w", err)
 	}
+	place := make(map[string]int, len(projectIDs))
+	for i, id := range projectIDs {
+		place[id] = i
+	}
+	slices.SortStableFunc(out, func(a, b sourceCandidate) int { return cmp.Compare(place[a.projectID], place[b.projectID]) })
 	return out, nil
 }
 
