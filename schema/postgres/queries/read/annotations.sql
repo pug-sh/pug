@@ -1,6 +1,6 @@
 -- name: ListAnnotations :many
 -- annotations_project_span_idx finds the notes whose span overlaps the window.
-select a.id, a.start_time, a.end_time, a.ongoing, a.text, a.origin, a.burst, a.emoji, a.category, a.uri, a.chart_query, a.version, a.create_time, a.update_time,
+select a.id, a.start_time, a.end_time, a.ongoing, a.text, a.origin, a.burst, a.details, a.emoji, a.category, a.uri, a.chart_query, a.version, a.create_time, a.update_time,
   coalesce(nullif(c.display_name, ''), split_part(c.email, '@', 1), '')::text as author_display_name
 from annotations a
 left join customers c on c.id = a.author_id
@@ -12,7 +12,7 @@ order by a.start_time, a.id
 limit @row_limit;
 
 -- name: GetAnnotation :one
-select a.id, a.start_time, a.end_time, a.ongoing, a.text, a.origin, a.burst, a.emoji, a.category, a.uri, a.chart_query, a.version, a.create_time, a.update_time,
+select a.id, a.start_time, a.end_time, a.ongoing, a.text, a.origin, a.burst, a.details, a.emoji, a.category, a.uri, a.chart_query, a.version, a.create_time, a.update_time,
   coalesce(nullif(c.display_name, ''), split_part(c.email, '@', 1), '')::text as author_display_name
 from annotations a
 left join customers c on c.id = a.author_id
@@ -46,3 +46,25 @@ select exists (
   select 1 from annotations a, jsonb_path_query(a.chart_query, 'strict $.**') v
   where a.project_id = @project_id and a.chart_query is not null
     and jsonb_typeof(v) = 'string' and v #>> '{}' = @id::text) as named;
+
+-- name: GetLivePugAnnotation :one
+-- The latest note of an origin and key that ended at or after ended_after, dismissed or not, through
+-- annotations_group_idx. A pass extends it, instead of writing the episode again, if it is still at
+-- the version read.
+select id, start_time, end_time, details, version
+from annotations
+where project_id = @project_id
+  and origin = @origin
+  and group_key = @group_key::text
+  and end_time >= @ended_after
+order by end_time desc, id desc
+limit 1;
+
+-- name: ListLivePugAnnotations :many
+-- GetLivePugAnnotation's note for every project that has one, in one read.
+select distinct on (project_id) project_id, id, start_time, end_time, details, version
+from annotations
+where origin = @origin
+  and group_key = @group_key::text
+  and end_time >= @ended_after
+order by project_id, end_time desc, id desc;

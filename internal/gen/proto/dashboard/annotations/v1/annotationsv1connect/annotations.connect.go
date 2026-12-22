@@ -49,7 +49,9 @@ const (
 // AnnotationsServiceClient is a client for the dashboard.annotations.v1.AnnotationsService service.
 type AnnotationsServiceClient interface {
 	// Lists the notes that overlap [start_time, end_time), by start time and then
-	// id. Soft-deleted burst notes are left out. A page_size of 0 means 100.
+	// id. Soft-deleted notes pug wrote are left out, and so is a note of an
+	// origin this server doesn't know. A page_size of 0 means 100; a page may
+	// hold fewer notes and still have a next_page_token.
 	List(context.Context, *connect.Request[v1.ListRequest]) (*connect.Response[v1.ListResponse], error)
 	// Adds a note at a moment, over a range, or ongoing from a moment, written
 	// by the caller. An emoji Twemoji doesn't draw gets INVALID_ARGUMENT with
@@ -61,15 +63,16 @@ type AnnotationsServiceClient interface {
 	// named field the request leaves unset; an empty mask changes nothing.
 	// Without an etag the last write wins. When etag is set and the note
 	// changed since, it gets ABORTED with ANNOTATION_CHANGED and nothing
-	// changes. A burst note can't be edited: it gets
+	// changes. A note pug wrote can't be edited: it gets
 	// FAILED_PRECONDITION with ANNOTATION_NOT_EDITABLE. An emoji is checked as
 	// Create checks it. A change that leaves the note's range invalid together
 	// with the fields it keeps, such as ongoing on a note that keeps its end,
 	// gets INVALID_ARGUMENT with ANNOTATION_RANGE_INVALID.
 	Update(context.Context, *connect.Request[v1.UpdateRequest]) (*connect.Response[v1.UpdateResponse], error)
-	// Deletes a note. A person's note is deleted. A burst note is soft-deleted,
-	// as in AIP-164: it gets a delete time, List leaves it out, and its row stays,
-	// so that later passes extend it instead of noting the burst again. There is
+	// Deletes a note. A person's note is deleted. A note pug wrote is
+	// soft-deleted, as in AIP-164: it gets a delete time, List leaves it out,
+	// and its row stays, so that later passes extend it instead of writing it
+	// again. There is
 	// no Undelete. A note already deleted is NOT_FOUND. When etag is set and
 	// the note changed since, it gets ABORTED with ANNOTATION_CHANGED and
 	// nothing changes.
@@ -147,7 +150,9 @@ func (c *annotationsServiceClient) Delete(ctx context.Context, req *connect.Requ
 // service.
 type AnnotationsServiceHandler interface {
 	// Lists the notes that overlap [start_time, end_time), by start time and then
-	// id. Soft-deleted burst notes are left out. A page_size of 0 means 100.
+	// id. Soft-deleted notes pug wrote are left out, and so is a note of an
+	// origin this server doesn't know. A page_size of 0 means 100; a page may
+	// hold fewer notes and still have a next_page_token.
 	List(context.Context, *connect.Request[v1.ListRequest]) (*connect.Response[v1.ListResponse], error)
 	// Adds a note at a moment, over a range, or ongoing from a moment, written
 	// by the caller. An emoji Twemoji doesn't draw gets INVALID_ARGUMENT with
@@ -159,15 +164,16 @@ type AnnotationsServiceHandler interface {
 	// named field the request leaves unset; an empty mask changes nothing.
 	// Without an etag the last write wins. When etag is set and the note
 	// changed since, it gets ABORTED with ANNOTATION_CHANGED and nothing
-	// changes. A burst note can't be edited: it gets
+	// changes. A note pug wrote can't be edited: it gets
 	// FAILED_PRECONDITION with ANNOTATION_NOT_EDITABLE. An emoji is checked as
 	// Create checks it. A change that leaves the note's range invalid together
 	// with the fields it keeps, such as ongoing on a note that keeps its end,
 	// gets INVALID_ARGUMENT with ANNOTATION_RANGE_INVALID.
 	Update(context.Context, *connect.Request[v1.UpdateRequest]) (*connect.Response[v1.UpdateResponse], error)
-	// Deletes a note. A person's note is deleted. A burst note is soft-deleted,
-	// as in AIP-164: it gets a delete time, List leaves it out, and its row stays,
-	// so that later passes extend it instead of noting the burst again. There is
+	// Deletes a note. A person's note is deleted. A note pug wrote is
+	// soft-deleted, as in AIP-164: it gets a delete time, List leaves it out,
+	// and its row stays, so that later passes extend it instead of writing it
+	// again. There is
 	// no Undelete. A note already deleted is NOT_FOUND. When etag is set and
 	// the note changed since, it gets ABORTED with ANNOTATION_CHANGED and
 	// nothing changes.

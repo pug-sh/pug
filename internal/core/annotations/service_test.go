@@ -1025,3 +1025,147 @@ func TestEtagChangesInOneTransaction(t *testing.T) {
 		t.Errorf("both writes left etag %q; want a new one on each", notes[0].GetEtag())
 	}
 }
+
+// insertPugNote writes a note of an origin pug writes straight to the table, with details as protojson, and returns
+// its id.
+func insertPugNote(t *testing.T, pg *pgxpool.Pool, projectID, origin, groupKey string, span Span, details string) string {
+	t.Helper()
+	id := xid.New().String()
+	if _, err := pg.Exec(t.Context(), `insert into annotations (id, project_id, start_time, end_time, text, origin, details, group_key)
+		values ($1, $2, $3, $4, 'Pug saw something', $5, $6::text::jsonb, $7)`,
+		id, projectID, span.Start, span.End, origin, details, groupKey); err != nil {
+		t.Fatalf("insert a %s note: %v", origin, err)
+	}
+	return id
+}
+
+// pugOrigins are the origins pug writes through WritePugNote.
+var pugOrigins = []string{"ORIGIN_TRAFFIC_SOURCE", "ORIGIN_TRAFFIC_GAP"}
+
+func TestPugNotesCannotBeEdited(t *testing.T) {
+	f := newFixture(t)
+	t0 := time.Date(2026, 3, 4, 9, 0, 0, 0, time.UTC)
+	for _, origin := range pugOrigins {
+		id := insertPugNote(t, f.pg, f.project, origin, "key", Span{Start: t0, End: t0.Add(time.Hour)}, "{}")
+		if _, err := f.edit(t.Context(), f.project, id, "Edited", t0); !errors.Is(err, ErrNotEditable) {
+			t.Errorf("Update of a %s note = %v, want ErrNotEditable", origin, err)
+		}
+		var text string
+		if err := f.pg.QueryRow(t.Context(), "select text from annotations where id = $1", id).Scan(&text); err != nil ||
+			text != "Pug saw something" {
+			t.Errorf("a %s note's text after Update = %q, %v; want it unchanged", origin, text, err)
+		}
+	}
+}
+
+func TestDeleteDismissesPugNotes(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	t0 := time.Date(2026, 3, 4, 9, 0, 0, 0, time.UTC)
+	for _, origin := range pugOrigins {
+		id := insertPugNote(t, f.pg, f.project, origin, "key", Span{Start: t0, End: t0.Add(time.Hour)}, "{}")
+		if err := f.svc.Delete(ctx, f.project, id, ""); err != nil {
+			t.Fatalf("Delete of a %s note: %v", origin, err)
+		}
+		var deleted bool
+		if err := f.pg.QueryRow(ctx, "select delete_time is not null from annotations where id = $1", id).Scan(&deleted); err != nil ||
+			!deleted {
+			t.Errorf("a dismissed %s note's row has a delete time: %v, %v; want the row kept with one", origin, deleted, err)
+		}
+		got, _, err := f.svc.List(ctx, f.project, t0.Add(-time.Hour), t0.Add(2*time.Hour), 0, "")
+		if err != nil {
+			t.Fatalf("List: %v", err)
+		}
+		if slices.Contains(ids(got), id) {
+			t.Errorf("List after dismissing a %s note = %v, want it left out", origin, ids(got))
+		}
+		if err := f.svc.Delete(ctx, f.project, id, ""); !errors.Is(err, ErrNotFound) {
+			t.Errorf("second Delete of a %s note = %v, want ErrNotFound", origin, err)
+		}
+	}
+}
+
+func TestListDecodesPugNoteDetails(t *testing.T) {
+	f := newFixture(t)
+	t0 := time.Date(2026, 3, 4, 9, 0, 0, 0, time.UTC)
+	span := Span{Start: t0, End: t0.Add(time.Hour)}
+	// A field a newer pass writes is dropped, as decodeBurst drops one.
+	source := insertPugNote(t, f.pg, f.project, "ORIGIN_TRAFFIC_SOURCE", "referrer:news.example.com", span,
+		`{"referrerDomain":"news.example.com","visitorCount":"64","laterField":1}`)
+	gap := insertPugNote(t, f.pg, f.project, "ORIGIN_TRAFFIC_GAP", "project", span, `{"usualDailyVisitorCount":"170"}`)
+	got, _, err := f.svc.List(t.Context(), f.project, t0, t0.Add(time.Hour), 0, "")
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	byID := map[string]*annotationsv1.Annotation{}
+	for _, n := range got {
+		byID[n.GetId()] = n
+	}
+	if d := byID[source].GetTrafficSource(); d.GetReferrerDomain() != "news.example.com" || d.GetVisitorCount() != 64 {
+		t.Errorf("the traffic source note's details = %v, want news.example.com and 64 visitors", d)
+	}
+	if o := byID[source].GetOrigin(); o != annotationsv1.Origin_ORIGIN_TRAFFIC_SOURCE {
+		t.Errorf("the traffic source note's origin = %v", o)
+	}
+	if d := byID[gap].GetTrafficGap(); d.GetUsualDailyVisitorCount() != 170 {
+		t.Errorf("the gap note's details = %v, want a usual day of 170", d)
+	}
+	if o := byID[gap].GetOrigin(); o != annotationsv1.Origin_ORIGIN_TRAFFIC_GAP {
+		t.Errorf("the gap note's origin = %v", o)
+	}
+}
+
+// A server rolled back past a newer one skips that one's notes of new origins, and still pages past them.
+func TestListSkipsUnknownOrigin(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	if _, err := f.pg.Exec(ctx, "alter table annotations drop constraint annotations_origin_check"); err != nil {
+		t.Fatalf("drop the origin check: %v", err)
+	}
+	t0 := time.Date(2026, 3, 4, 9, 0, 0, 0, time.UTC)
+	a := f.note(t, f.project, "A", t0)
+	u := xid.New().String()
+	if _, err := f.pg.Exec(ctx, `insert into annotations (id, project_id, start_time, end_time, text, origin)
+		values ($1, $2, $3, $4, 'From a newer server', 'ORIGIN_FUTURE')`,
+		u, f.project, t0.Add(time.Minute), t0.Add(time.Hour)); err != nil {
+		t.Fatalf("insert a note of a newer origin: %v", err)
+	}
+	b := f.note(t, f.project, "B", t0.Add(2*time.Minute))
+	from, to := t0.Add(-time.Hour), t0.Add(2*time.Hour)
+
+	var pages [][]string
+	token := ""
+	for range 4 {
+		got, next, err := f.svc.List(ctx, f.project, from, to, 1, token)
+		if err != nil {
+			t.Fatalf("List page %d: %v", len(pages)+1, err)
+		}
+		pages = append(pages, ids(got))
+		if next == "" {
+			break
+		}
+		token = next
+	}
+	want := [][]string{{a}, {}, {b}}
+	if !slices.EqualFunc(pages, want, slices.Equal) {
+		t.Errorf("pages of 1 = %v, want %v", pages, want)
+	}
+
+	got, next, err := f.svc.List(ctx, f.project, from, to, 100, "")
+	if err != nil || next != "" || !slices.Equal(ids(got), []string{a, b}) {
+		t.Errorf("a page of 100 = %v, %q, %v; want [%s %s] and no next page", ids(got), next, err, a, b)
+	}
+	if _, err := f.edit(ctx, f.project, u, "Edited", t0); !errors.Is(err, ErrNotFound) {
+		t.Errorf("Update of a note of a newer origin = %v, want ErrNotFound", err)
+	}
+	if err := f.svc.Delete(ctx, f.project, u, ""); !errors.Is(err, ErrNotFound) {
+		t.Errorf("Delete of a note of a newer origin = %v, want ErrNotFound", err)
+	}
+	var live bool
+	if err := f.pg.QueryRow(ctx, "select delete_time is null from annotations where id = $1", u).Scan(&live); err != nil {
+		t.Fatalf("read the note of a newer origin: %v", err)
+	}
+	if !live {
+		t.Error("Delete dismissed a note of a newer origin")
+	}
+}
