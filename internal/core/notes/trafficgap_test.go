@@ -670,32 +670,54 @@ func TestOneProjectsFailureDoesNotStopTheRest(t *testing.T) {
 }
 
 // Every read after the deadline fails too, so the projects left get one error
-// together, not one each.
+// together, not one each. When a step fails of the deadline, that is the error.
 func TestGapsStopAtTheDeadline(t *testing.T) {
-	f := newFixture(t)
-	var projects []Project
-	for range 4 {
-		p := f.project(t, "")
-		projects = append(projects, Project{ID: p, Loc: time.UTC})
-		f.insert(t, blocks(p, "human", gapEnd, stopped(3))...)
-	}
+	for _, c := range []struct {
+		name    string
+		during  bool // whether the first note's write is still waiting for a lock at the deadline
+		written int
+	}{
+		{"after the first note", false, 1},
+		{"during the first note's write", true, 0},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newFixture(t)
+			var projects []Project
+			for range 4 {
+				p := f.project(t, "")
+				projects = append(projects, Project{ID: p, Loc: time.UTC})
+				f.insert(t, blocks(p, "human", gapEnd, stopped(3))...)
+			}
 
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-	var logs bytes.Buffer
-	prev := slog.Default()
-	slog.SetDefault(slog.New(onLine{Handler: slog.NewTextHandler(&logs, nil), msg: "pug note", do: cancel}))
-	t.Cleanup(func() { slog.SetDefault(prev) })
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			if c.during {
+				tx, err := f.pg.Begin(t.Context())
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer func() { _ = tx.Rollback(context.WithoutCancel(t.Context())) }()
+				if _, err := tx.Exec(t.Context(), "lock table annotations in exclusive mode"); err != nil {
+					t.Fatal(err)
+				}
+				defer time.AfterFunc(time.Second, cancel).Stop()
+			}
+			var logs bytes.Buffer
+			prev := slog.Default()
+			slog.SetDefault(slog.New(onLine{Handler: slog.NewTextHandler(&logs, nil), msg: "pug note", do: cancel}))
+			t.Cleanup(func() { slog.SetDefault(prev) })
 
-	res, err := f.service(Config{TrafficGaps: true}).trafficGaps(ctx, projects, gapNow)
-	if !errors.Is(err, context.Canceled) {
-		t.Errorf("error = %v, want the deadline's", err)
-	}
-	if res.Written != 1 {
-		t.Errorf("%d notes written, want the first project's alone", res.Written)
-	}
-	if n := strings.Count(logs.String(), "level=ERROR"); n != 1 {
-		t.Errorf("%d error lines, want 1:\n%s", n, logs.String())
+			res, err := f.service(Config{TrafficGaps: true}).trafficGaps(ctx, projects, gapNow)
+			if !errors.Is(err, context.Canceled) {
+				t.Errorf("error = %v, want the deadline's", err)
+			}
+			if res.Written != c.written {
+				t.Errorf("%d notes written, want %d", res.Written, c.written)
+			}
+			if n := strings.Count(logs.String(), "level=ERROR"); n != 1 {
+				t.Errorf("%d error lines, want 1:\n%s", n, logs.String())
+			}
+		})
 	}
 }
 
