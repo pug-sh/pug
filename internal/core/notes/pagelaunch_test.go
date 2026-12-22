@@ -357,6 +357,11 @@ func TestPageLaunch(t *testing.T) {
 		}
 		checkLaunch(t, f.oneLaunch(t, p), launchPath, at(14, 10, 0), at(14, 16, 0),
 			"New page /blog/launch drew 18 visitors on Mar 14, first viewed Mar 13.", at(13, 10, 0), 38, 18, at(14, 0, 0))
+		// One of them again, so that only the first view moves.
+		f.insert(t, pageViews(p, "late", 1, at(12, 9, 0), time.Minute, launchPath)...)
+		launchPass(t, svc, bestNow.Add(15*time.Minute))
+		checkLaunch(t, f.oneLaunch(t, p), launchPath, at(14, 10, 0), at(14, 16, 0),
+			"New page /blog/launch drew 18 visitors on Mar 14, first viewed Mar 12.", at(12, 9, 0), 38, 18, at(14, 0, 0))
 	})
 
 	t.Run("busy on the day before too, with no pass between", func(t *testing.T) {
