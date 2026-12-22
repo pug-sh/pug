@@ -21,6 +21,9 @@ type fixture struct {
 
 func setup(t *testing.T) *fixture {
 	t.Helper()
+	if testing.Short() {
+		t.Skip("requires ClickHouse")
+	}
 	ch := testutil.SetupClickHouse(t)
 	return &fixture{t: t, svc: NewService(ch.Conn), ch: ch}
 }
@@ -43,6 +46,47 @@ func (f *fixture) insert(events ...testutil.Event) {
 		}
 	}
 	testutil.InsertEvents(f.t.Context(), f.t, f.ch.Conn, events...)
+}
+
+// sent is n page views a visitor sent, dated at and arriving ahead earlier.
+type sent struct {
+	visitor string
+	n       int
+	at      time.Time
+	ahead   time.Duration
+}
+
+// arrive stores events with an arrival time of their own, which ingestion
+// leaves to ClickHouse.
+func (f *fixture) arrive(events ...sent) {
+	f.t.Helper()
+	batch, err := f.ch.Conn.PrepareBatch(f.t.Context(),
+		"INSERT INTO events (event_id, project_id, distinct_id, kind, session_id, occur_time, insert_time)")
+	if err != nil {
+		f.t.Fatalf("prepare the insert: %v", err)
+	}
+	for _, e := range events {
+		for range e.n {
+			f.n++
+			id := fmt.Sprintf("00000000-0000-4000-8000-%012d", f.n)
+			if err := batch.Append(id, projectID, e.visitor, "page_view", id, e.at, e.at.Add(-e.ahead)); err != nil {
+				f.t.Fatalf("append an event: %v", err)
+			}
+		}
+	}
+	if err := batch.Send(); err != nil {
+		f.t.Fatalf("insert events: %v", err)
+	}
+}
+
+// visitors is n visitors, each sending one page view as e does.
+func visitors(n int, e sent) []sent {
+	out := make([]sent, n)
+	for i := range out {
+		out[i] = e
+		out[i].visitor, out[i].n = fmt.Sprintf("%s-%d", e.visitor, i), 1
+	}
+	return out
 }
 
 // check runs every check on projectID, created long before the window unless
@@ -137,26 +181,33 @@ func TestCheckOfAProjectWithNoEvents(t *testing.T) {
 	}
 }
 
-func TestOldBrowserSDKFindsWebEventsWithoutPlatform(t *testing.T) {
+func TestOldBrowserSDKFindsThePugWebReleasesWithoutPlatform(t *testing.T) {
 	f := setup(t)
 	now := time.Date(2026, 3, 10, 12, 0, 0, 0, time.UTC)
 	site := "https://shop.example.com/"
+	other := page(now.Add(-day24), site, "", "0.0.2")
+	other.ProjectID = "p_other"
 	f.insert(times(3, page(now.Add(-2*day24), site, "", "0.0.2"))...)
 	f.insert(
 		page(now.Add(-day24), site, "", "0.0.3"),
-		page(now.Add(-3*day24), site, "", ""),
-		// pug-web 0.0.4 on: it sends $platform.
-		page(now.Add(-day24), site, "web", "0.0.5"),
-		// A crawler request isn't a browser's.
+		page(now.Add(-3*day24), site, "", "0.0.1"),
+		// The first release that sends $platform.
+		page(now.Add(-day24), site, "web", "0.0.4"),
+		// An app that shows a web page, at a version pug-web had too.
+		page(now.Add(-day24), site, "android", "0.0.3"),
+		// An API caller that reports a page without $platform.
+		page(now.Add(-day24), site, "", ""),
+		page(now.Add(-day24), site, "", "2.1.0"),
+		// A server's SDK, at a version pug-web had too.
+		testutil.Event{Kind: "order_paid", Auto: map[string]string{"$url": site, "$lib": "sdk-go", "$sdkVersion": "0.0.2"}, OccurTime: now.Add(-day24)},
+		// An app's screen isn't a web page.
+		testutil.Event{Kind: "app_open", Auto: map[string]string{"$url": "shop://cart", "$sdkVersion": "0.0.2"}, OccurTime: now.Add(-day24)},
 		testutil.Event{Kind: "crawler_request", Auto: map[string]string{"$url": site}, OccurTime: now.Add(-day24)},
-		// An app's event has no web URL.
-		testutil.Event{Kind: "app_open", OccurTime: now.Add(-day24)},
+		// Outside the window.
 		page(now.Add(-40*day24), site, "", "0.0.2"),
 		page(now.Add(time.Minute), site, "", "0.0.2"),
+		other,
 	)
-	other := page(now.Add(-day24), site, "", "0.0.2")
-	other.ProjectID = "p_other"
-	f.insert(other)
 
 	c := f.check(Project{Timezone: "UTC"}, now, healthv1.TrackingCheckKind_TRACKING_CHECK_KIND_OLD_BROWSER_SDK)
 	if c.GetState() != warn || c.GetEventCount() != 5 {
@@ -171,31 +222,31 @@ func TestOldBrowserSDKFindsWebEventsWithoutPlatform(t *testing.T) {
 	for _, v := range c.GetOldBrowserSdk().GetVersions() {
 		got = append(got, version{v.GetVersion(), v.GetEventCount()})
 	}
-	want := []version{{"0.0.2", 3}, {"", 1}, {"0.0.3", 1}}
+	want := []version{{"0.0.2", 3}, {"0.0.1", 1}, {"0.0.3", 1}}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Errorf("versions = %v, want %v", got, want)
 	}
 }
 
-func TestOldBrowserSDKReturnsTheVersionsWithTheMostEvents(t *testing.T) {
-	f := setup(t)
-	now := time.Date(2026, 3, 10, 12, 0, 0, 0, time.UTC)
-	var events []testutil.Event
-	for i := range maxRows + 3 {
-		events = append(events, times(i+1, page(now.Add(-day24), "https://shop.example.com/", "", fmt.Sprintf("0.0.%d", i)))...)
+// place is an EmailAddressPlace a test can compare.
+type place struct {
+	kind              healthv1.EmailAddressPlaceKind
+	name              string
+	events, addresses int64
+}
+
+const (
+	property  = healthv1.EmailAddressPlaceKind_EMAIL_ADDRESS_PLACE_KIND_PROPERTY
+	clickText = healthv1.EmailAddressPlaceKind_EMAIL_ADDRESS_PLACE_KIND_CLICK_TEXT
+	pageURL   = healthv1.EmailAddressPlaceKind_EMAIL_ADDRESS_PLACE_KIND_URL
+)
+
+func places(c *healthv1.TrackingCheck) []place {
+	var out []place
+	for _, p := range c.GetEmailAddresses().GetPlaces() {
+		out = append(out, place{p.GetKind(), p.GetName(), p.GetEventCount(), p.GetAddressCount()})
 	}
-	f.insert(events...)
-	c := f.check(Project{Timezone: "UTC"}, now, healthv1.TrackingCheckKind_TRACKING_CHECK_KIND_OLD_BROWSER_SDK)
-	if want := int64(len(events)); c.GetEventCount() != want {
-		t.Errorf("count = %d, want every version's %d", c.GetEventCount(), want)
-	}
-	versions := c.GetOldBrowserSdk().GetVersions()
-	if len(versions) != maxRows {
-		t.Fatalf("%d versions, want %d", len(versions), maxRows)
-	}
-	if v := versions[0]; v.GetVersion() != fmt.Sprintf("0.0.%d", maxRows+2) || v.GetEventCount() != maxRows+3 {
-		t.Errorf("first version = %v, want the one with the most events", v)
-	}
+	return out
 }
 
 func TestEmailAddressesCountsPlacesNotValues(t *testing.T) {
@@ -205,23 +256,25 @@ func TestEmailAddressesCountsPlacesNotValues(t *testing.T) {
 	custom := func(kind string, d int, props map[string]string) testutil.Event {
 		return testutil.Event{Kind: kind, Custom: props, OccurTime: at(d)}
 	}
-	signup := custom("signup", 1, map[string]string{"email": "Ana@Example.com"})
-	signup.Auto = map[string]string{"$url": "https://shop.example.com/u/Cy@Example.com"}
+	signup := custom("signup", 1, map[string]string{"email": "Ana@Example.org"})
+	signup.Auto = map[string]string{"$url": "https://shop.example.com/u/Cy@Example.org"}
+	// Not addresses on their own.
+	feedback := custom("feedback", 1, map[string]string{"note": "write to hello@example.net", "reply": "hello@example.net please"})
+	feedback.Auto = map[string]string{"$url": "https://shop.example.com/help"}
 	f.insert(
 		signup,
-		custom("signup", 2, map[string]string{"email": "ana@example.com"}),
-		custom("signup", 3, map[string]string{"email": "bo@example.com"}),
-		custom("contact_shown", 4, map[string]string{"contact": "hello@shop.example.com"}),
-		custom("contact_shown", 5, map[string]string{"contact": "hello@shop.example.com"}),
-		// Not an address on its own.
-		custom("feedback", 1, map[string]string{"note": "write to hello@shop.example.com"}),
-		custom("click", 6, map[string]string{"text": "hello@shop.example.com", "tag": "a"}),
+		feedback,
+		custom("signup", 2, map[string]string{"email": "ana@example.org"}),
+		custom("signup", 3, map[string]string{"email": "bo@example.org"}),
+		custom("contact_shown", 4, map[string]string{"contact": "hello@example.net"}),
+		custom("contact_shown", 5, map[string]string{"contact": "hello@example.net"}),
+		custom("click", 6, map[string]string{"text": "hello@example.net", "tag": "a"}),
 		// A text property, but not a click's.
-		custom("share", 7, map[string]string{"text": "di@example.com"}),
-		page(at(8), "https://shop.example.com/signup?email=cy%40example.com", "web", ""),
-		page(at(9), "https://shop.example.com/u/Cy@Example.com", "web", ""),
+		custom("share", 7, map[string]string{"text": "di@example.org"}),
+		page(at(8), "https://shop.example.com/signup?email=cy%40example.org", "web", ""),
+		page(at(9), "https://shop.example.com/u/Cy@Example.org", "web", ""),
 		page(at(1), "https://shop.example.com/pricing", "web", ""),
-		custom("signup", 40, map[string]string{"email": "old@example.com"}),
+		custom("signup", 40, map[string]string{"email": "old@example.org"}),
 	)
 
 	c := f.check(Project{Timezone: "UTC"}, now, healthv1.TrackingCheckKind_TRACKING_CHECK_KIND_EMAIL_ADDRESSES)
@@ -233,65 +286,207 @@ func TestEmailAddressesCountsPlacesNotValues(t *testing.T) {
 		t.Errorf("count = %d, want 9 events", c.GetEventCount())
 	}
 	seen(t, c, at(9), at(1))
-	type place struct {
-		kind              healthv1.EmailAddressPlaceKind
-		name              string
-		events, addresses int64
-	}
-	var got []place
-	for _, p := range c.GetEmailAddresses().GetPlaces() {
-		got = append(got, place{p.GetKind(), p.GetName(), p.GetEventCount(), p.GetAddressCount()})
-	}
-	property := healthv1.EmailAddressPlaceKind_EMAIL_ADDRESS_PLACE_KIND_PROPERTY
 	want := []place{
 		{property, "email", 3, 2},
-		{healthv1.EmailAddressPlaceKind_EMAIL_ADDRESS_PLACE_KIND_URL, "", 3, 1},
+		{pageURL, "", 3, 1},
 		{property, "contact", 2, 1},
-		{healthv1.EmailAddressPlaceKind_EMAIL_ADDRESS_PLACE_KIND_CLICK_TEXT, "", 1, 1},
+		{clickText, "", 1, 1},
 		{property, "text", 1, 1},
 	}
-	if fmt.Sprint(got) != fmt.Sprint(want) {
+	if got := places(c); fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Errorf("places = %v,\nwant %v", got, want)
 	}
 }
 
-func TestEmailAddressesJudgesEveryPlace(t *testing.T) {
+func TestEmailAddressesOfOnePlace(t *testing.T) {
+	now := time.Date(2026, 3, 10, 12, 0, 0, 0, time.UTC)
+	// custom is an event of kind on the page at url, with one custom property.
+	custom := func(kind, url, name, value string) testutil.Event {
+		e := testutil.Event{Kind: kind, Custom: map[string]string{name: value}, OccurTime: now.Add(-day24)}
+		if url != "" {
+			e.Auto = map[string]string{"$url": url}
+		}
+		return e
+	}
+	view := func(url string) testutil.Event { return page(now.Add(-day24), url, "web", "") }
+	site := "https://www.shop.example.com/contact"
+	for _, tc := range []struct {
+		name   string
+		events []testutil.Event
+		state  healthv1.TrackingCheckState
+		total  int64
+		places []place
+	}{
+		{
+			"the site's own addresses",
+			[]testutil.Event{
+				custom("click", site, "text", "sales@shop.example.com"),
+				custom("click", "https://WWW.Shop.Example.com/", "text", "help@example.com"),
+				custom("contact_shown", site, "contact", "press@mail.example.com"),
+				view("https://shop.example.com/thanks?to=orders@example.com"),
+			},
+			ok, 0, nil,
+		},
+		{
+			"addresses with no page to be the site's of",
+			[]testutil.Event{custom("signup", "", "email", "ana@example.org"), custom("signup", "", "email", "bo@example.org")},
+			warn, 2, []place{{property, "email", 2, 2}},
+		},
+		{
+			// pug-web cuts a dead_click's text at 20 characters.
+			"a contact link's dead click",
+			[]testutil.Event{custom("click", site, "text", "customers@example.net"), custom("dead_click", site, "text", "customers@example.ne")},
+			info, 1, []place{{clickText, "", 1, 1}},
+		},
+		{
+			"another property of a click",
+			[]testutil.Event{custom("click", site, "label", "ana@example.org"), custom("dead_click", site, "label", "ana@example.org")},
+			info, 2, []place{{property, "label", 2, 1}},
+		},
+		{
+			"one address behind two encoded paths",
+			[]testutil.Event{
+				view("https://shop.example.com/login?next=%2Fwelcome%3Femail%3Dana%40example.org"),
+				view("https://shop.example.com/login?next=%2Fcart%3Femail%3Dana%40example.org"),
+			},
+			info, 2, []place{{pageURL, "", 2, 1}},
+		},
+		{
+			"handles in encoded URLs",
+			[]testutil.Event{
+				view("https://shop.example.com/share?u=https%3A%2F%2Fblog.example.net%2F%40ana.roe"),
+				view("https://shop.example.com/share?u=https%3A%2F%2Fblog.example.net%2F%40bo.doe"),
+			},
+			ok, 0, nil,
+		},
+		{
+			"every address in a URL",
+			[]testutil.Event{
+				view("https://shop.example.com/invite?from=cy@example.org&to=ana@example.org&cc=ANA@example.org"),
+				view("https://shop.example.com/invite?from=cy@example.org&to=bo@example.org"),
+			},
+			warn, 2, []place{{pageURL, "", 2, 3}},
+		},
+		{
+			"one address in each of two places",
+			[]testutil.Event{custom("signup", site, "email", "ana@example.org"), custom("signup", site, "backup", "bo@example.org")},
+			info, 2, []place{{property, "backup", 1, 1}, {property, "email", 1, 1}},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := setup(t)
+			f.insert(tc.events...)
+			c := f.check(Project{Timezone: "UTC"}, now, healthv1.TrackingCheckKind_TRACKING_CHECK_KIND_EMAIL_ADDRESSES)
+			if c.GetState() != tc.state || c.GetEventCount() != tc.total {
+				t.Errorf("state = %v, count = %d, want %v, %d", c.GetState(), c.GetEventCount(), tc.state, tc.total)
+			}
+			if got := places(c); fmt.Sprint(got) != fmt.Sprint(tc.places) {
+				t.Errorf("places = %v, want %v", got, tc.places)
+			}
+		})
+	}
+}
+
+func TestEmailAddressesListsPeoplesFirst(t *testing.T) {
 	f := setup(t)
 	now := time.Date(2026, 3, 10, 12, 0, 0, 0, time.UTC)
 	var events []testutil.Event
-	for i := range maxRows {
+	for i := range 20 {
 		events = append(events, times(3, testutil.Event{
 			Kind:      "contact_shown",
-			Custom:    map[string]string{fmt.Sprintf("p%02d", i): "hello@shop.example.com"},
+			Custom:    map[string]string{fmt.Sprintf("p%02d", i): "hello@example.net"},
 			OccurTime: now.Add(-day24),
 		})...)
 	}
 	f.insert(events...)
 	c := f.check(Project{Timezone: "UTC"}, now, healthv1.TrackingCheckKind_TRACKING_CHECK_KIND_EMAIL_ADDRESSES)
-	if c.GetState() != info {
-		t.Errorf("one address a place: state = %v, want INFO", c.GetState())
+	if got := places(c); c.GetState() != info || len(got) != 20 {
+		t.Errorf("one address a place: state = %v with %d places, want INFO with 20", c.GetState(), len(got))
 	}
 
-	// Past the places returned, a property with two people's addresses.
+	// The place with the fewest events, and the only one with two addresses.
 	f.insert(
-		testutil.Event{Kind: "signup", Custom: map[string]string{"zz": "ana@example.com"}, OccurTime: now.Add(-day24)},
-		testutil.Event{Kind: "signup", Custom: map[string]string{"zz": "bo@example.com"}, OccurTime: now.Add(-day24)},
+		testutil.Event{Kind: "signup", Custom: map[string]string{"zz": "ana@example.org"}, OccurTime: now.Add(-day24)},
+		testutil.Event{Kind: "signup", Custom: map[string]string{"zz": "bo@example.org"}, OccurTime: now.Add(-day24)},
 	)
 	c = f.check(Project{Timezone: "UTC"}, now, healthv1.TrackingCheckKind_TRACKING_CHECK_KIND_EMAIL_ADDRESSES)
-	if c.GetState() != warn {
-		t.Errorf("state = %v, want WARN from a place past the %d returned", c.GetState(), maxRows)
+	if c.GetState() != warn || c.GetEventCount() != 62 {
+		t.Errorf("state = %v, count = %d, want WARN over every place's 62", c.GetState(), c.GetEventCount())
 	}
-	places := c.GetEmailAddresses().GetPlaces()
-	if len(places) != maxRows {
-		t.Fatalf("%d places, want %d", len(places), maxRows)
+	got := places(c)
+	if len(got) != 20 {
+		t.Fatalf("%d places, want the first 20 of 21", len(got))
 	}
-	for _, p := range places {
-		if p.GetName() == "zz" {
-			t.Errorf("places hold zz, want the %d with the most events", maxRows)
-		}
+	if want := (place{property, "zz", 2, 2}); got[0] != want {
+		t.Errorf("first place = %v, want %v", got[0], want)
 	}
-	if c.GetEventCount() != 3*maxRows+2 {
-		t.Errorf("count = %d, want every place's %d", c.GetEventCount(), 3*maxRows+2)
+	if want := (place{property, "p00", 3, 1}); got[1] != want {
+		t.Errorf("second place = %v, want %v", got[1], want)
+	}
+}
+
+func TestClocksAheadJudgesADay(t *testing.T) {
+	now := time.Date(2026, 3, 20, 12, 0, 0, 0, time.UTC)
+	from := now.Add(-30 * day24)
+	day := time.Date(2026, 3, 10, 0, 0, 0, 0, time.UTC)
+	noon := day.Add(12 * time.Hour)
+	const late = 5 * time.Minute
+	onTime := func(n int, at time.Time) []sent {
+		return visitors(n, sent{visitor: "on-time", at: at, ahead: late - time.Millisecond})
+	}
+	for _, tc := range []struct {
+		name                 string
+		events               [][]sent
+		state                healthv1.TrackingCheckState
+		ahead, future, total int64
+		share                float64
+	}{
+		{"none ahead", [][]sent{onTime(100, noon)}, ok, 0, 0, 100, 0},
+		{"one event ahead", [][]sent{onTime(100, noon), {{visitor: "ahead", n: 1, at: noon, ahead: late}}}, info, 1, 0, 101, 0},
+		{"5% of a day ahead", [][]sent{onTime(95, noon), visitors(5, sent{visitor: "ahead", at: noon, ahead: late})},
+			warn, 5, 0, 100, 0.05},
+		{"under 5% ahead", [][]sent{onTime(120, noon), visitors(5, sent{visitor: "ahead", at: noon, ahead: late})},
+			info, 5, 0, 125, 0.04},
+		{"a day of 99 events", [][]sent{visitors(99, sent{visitor: "ahead", at: noon, ahead: late})},
+			info, 99, 0, 99, 0},
+		{"four visitors' clocks", [][]sent{onTime(80, noon), visitors(3, sent{visitor: "ahead", at: noon, ahead: late}), {{visitor: "d", n: 17, at: noon, ahead: time.Hour}}},
+			info, 20, 0, 100, 0},
+		{
+			"the day the window starts in", [][]sent{
+				visitors(100, sent{visitor: "ahead", at: from, ahead: time.Hour}),
+				visitors(100, sent{visitor: "before", at: from.Add(-time.Millisecond), ahead: time.Hour}),
+			},
+			info, 100, 0, 100, 0,
+		},
+		{
+			"after the window", [][]sent{
+				visitors(100, sent{visitor: "ahead", at: now, ahead: time.Hour}),
+				onTime(7, now.Add(time.Minute)),
+			},
+			info, 100, 100, 0, 0,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := setup(t)
+			for _, events := range tc.events {
+				f.arrive(events...)
+			}
+			f.insert(testutil.Event{ProjectID: "p_other", Kind: "page_view", OccurTime: noon})
+			c := f.check(Project{Timezone: "UTC"}, now, healthv1.TrackingCheckKind_TRACKING_CHECK_KIND_CLOCKS_AHEAD)
+			d := c.GetClocksAhead()
+			if c.GetState() != tc.state || c.GetEventCount() != tc.ahead {
+				t.Errorf("state = %v, ahead = %d, want %v, %d", c.GetState(), c.GetEventCount(), tc.state, tc.ahead)
+			}
+			if d.GetFutureEventCount() != tc.future || d.GetCheckedEventCount() != tc.total {
+				t.Errorf("future = %d, checked = %d, want %d, %d", d.GetFutureEventCount(), d.GetCheckedEventCount(), tc.future, tc.total)
+			}
+			if d.GetWorstDayShare() != tc.share || d.HasWorstDayStartTime() != (tc.share > 0) {
+				t.Errorf("worst day = %v at %v, want a share of %v", d.GetWorstDayStartTime().AsTime(), d.GetWorstDayShare(), tc.share)
+			}
+			if tc.share > 0 && !d.GetWorstDayStartTime().AsTime().Equal(day) {
+				t.Errorf("worst day = %v, want %v", d.GetWorstDayStartTime().AsTime(), day)
+			}
+		})
 	}
 }
 
@@ -301,33 +496,22 @@ func TestClocksAheadCountsDaysInTheProjectZone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Events dated after the wall clock are ahead of their arrival, so the
-	// window ends days after it.
-	wall := time.Now().UTC().Truncate(time.Second)
-	now := wall.Add(3 * day24)
-	l := wall.Add(2 * day24).In(kolkata)
-	day := time.Date(l.Year(), l.Month(), l.Day(), 0, 0, 0, 0, kolkata)
+	now := time.Date(2026, 3, 20, 12, 0, 0, 0, time.UTC)
+	day := time.Date(2026, 3, 10, 0, 0, 0, 0, kolkata)
 	// One day in Kolkata, two in UTC: 50 events at 00:10 and 50 at 23:50.
-	f.insert(times(50, page(day.Add(10*time.Minute), "https://shop.example.com/", "web", ""))...)
-	f.insert(times(50, page(day.Add(23*time.Hour+50*time.Minute), "https://shop.example.com/", "web", ""))...)
-	f.insert(times(120, page(wall.Add(-10*day24), "https://shop.example.com/", "web", ""))...)
-	// Under 5 minutes ahead.
-	f.insert(times(5, page(wall.Add(2*time.Minute), "https://shop.example.com/", "web", ""))...)
-	// After the window.
-	f.insert(times(4, page(now.Add(day24), "https://shop.example.com/", "web", ""))...)
+	morning, night := day.Add(10*time.Minute), day.Add(23*time.Hour+50*time.Minute)
+	f.arrive(visitors(50, sent{visitor: "morning", at: morning, ahead: time.Hour})...)
+	f.arrive(visitors(50, sent{visitor: "night", at: night, ahead: time.Hour})...)
+	f.arrive(visitors(4, sent{visitor: "tomorrow", at: now.Add(day24), ahead: day24})...)
+	// A day with none ahead, after one with some.
+	f.arrive(sent{visitor: "on-time", n: 3, at: day.Add(2 * day24)})
 
 	c := f.check(Project{Timezone: "Asia/Kolkata"}, now, healthv1.TrackingCheckKind_TRACKING_CHECK_KIND_CLOCKS_AHEAD)
-	if c.GetState() != warn {
-		t.Errorf("state = %v, want WARN: a Kolkata day of 100 events all ahead", c.GetState())
-	}
-	if c.GetEventCount() != 104 {
-		t.Errorf("ahead = %d, want the day's 100 and the 4 after the window", c.GetEventCount())
-	}
-	seen(t, c, day.Add(10*time.Minute), now.Add(day24))
 	d := c.GetClocksAhead()
-	if d.GetCheckedEventCount() != 225 || d.GetFutureEventCount() != 4 {
-		t.Errorf("checked = %d, future = %d, want 225 and 4", d.GetCheckedEventCount(), d.GetFutureEventCount())
+	if c.GetState() != warn || c.GetEventCount() != 104 {
+		t.Errorf("state = %v, ahead = %d, want WARN over the day's 100 and the 4 after the window", c.GetState(), c.GetEventCount())
 	}
+	seen(t, c, morning, now.Add(day24))
 	if got := d.GetWorstDayStartTime().AsTime(); !got.Equal(day) || d.GetWorstDayShare() != 1 {
 		t.Errorf("worst day = %v at %v, want %v at 1", got, d.GetWorstDayShare(), day)
 	}
@@ -339,14 +523,36 @@ func TestClocksAheadCountsDaysInTheProjectZone(t *testing.T) {
 	}
 }
 
+func TestAProjectZoneThatDoesNotLoadFailsOnlyTheClocks(t *testing.T) {
+	f := setup(t)
+	now := time.Date(2026, 3, 10, 12, 0, 0, 0, time.UTC)
+	resp, err := f.svc.Check(t.Context(), Project{ID: projectID, CreateTime: now.Add(-60 * day24), Timezone: "Mars/Olympus"}, now)
+	if err != nil {
+		t.Fatalf("Check: %v", err)
+	}
+	for _, c := range resp.GetChecks() {
+		want := ok
+		if c.GetKind() == healthv1.TrackingCheckKind_TRACKING_CHECK_KIND_CLOCKS_AHEAD {
+			want = unknown
+		}
+		if c.GetState() != want {
+			t.Errorf("%v = %v, want %v", c.GetKind(), c.GetState(), want)
+		}
+	}
+}
+
 func TestBeforeProjectCountsAllTime(t *testing.T) {
 	f := setup(t)
 	now := time.Date(2026, 3, 10, 12, 0, 0, 0, time.UTC)
 	created := now.Add(-60 * day24)
 	site := "https://shop.example.com/"
 	f.insert(times(2, page(created.Add(-400*day24), site, "web", ""))...)
+	other := page(created.Add(-500*day24), site, "web", "")
+	other.ProjectID = "p_other"
 	f.insert(
+		other,
 		page(created.Add(-time.Hour), site, "web", ""),
+		page(created, site, "web", ""),
 		page(created.Add(time.Hour), site, "web", ""),
 		page(now.Add(-day24), site, "web", ""),
 	)

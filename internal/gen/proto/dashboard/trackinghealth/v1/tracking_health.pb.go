@@ -26,21 +26,24 @@ type TrackingCheckKind int32
 
 const (
 	TrackingCheckKind_TRACKING_CHECK_KIND_UNSPECIFIED TrackingCheckKind = 0
-	// Web events that carry no $platform, which pug-web sends from 0.0.4 on.
-	// Ingest tags bots only on events that say they are web, so a site on an
-	// older release counts its bots as people. Crawler requests are left out.
-	// WARN when it found any.
+	// Web events from a pug-web release before 0.0.4, which sends no $platform.
+	// Ingest tags bots only on events that say they are web, so a site on such a
+	// release counts its bots as people. WARN when it found any.
 	TrackingCheckKind_TRACKING_CHECK_KIND_OLD_BROWSER_SDK TrackingCheckKind = 1
 	// Email addresses in what events carry: a custom property's value, a click's
-	// text or a page's URL. Profile traits are left out, since an address there
-	// was sent on purpose. WARN when a place holds two or more distinct
-	// addresses, which are people's; INFO when each place holds one, which is
-	// often the site's own, as in a contact link.
+	// text or a page's URL. An address at the domain of the event's page is left
+	// out as the site's own, and profile traits are left out since an address
+	// there was sent on purpose. WARN when a place holds two or more distinct
+	// addresses, which are usually people's; INFO when each place holds one,
+	// which is often a contact link's.
 	TrackingCheckKind_TRACKING_CHECK_KIND_EMAIL_ADDRESSES TrackingCheckKind = 2
-	// Events dated 5 minutes or more after they arrived, as when a device's
-	// clock runs ahead. It counts the events dated from the window's start on,
-	// later than its end included. WARN when, on a day of the window with 100
-	// events or more, 5% of them or more were ahead; INFO when some were.
+	// Events dated 5 minutes or more after they arrived, as when a clock runs
+	// ahead or a local time is sent as UTC. It counts the events dated from the
+	// window's start on, later than its end included. It judges each day that is
+	// wholly after the window's start, has 100 events or more, and has 5 visitors
+	// or more with an event ahead, since fewer are only their own devices'
+	// clocks. WARN when 5% or more of such a day's events were ahead; INFO when
+	// any event was.
 	TrackingCheckKind_TRACKING_CHECK_KIND_CLOCKS_AHEAD TrackingCheckKind = 3
 	// Events dated before the project was created, as from an import. Unlike
 	// every other kind it counts all of the project's events, not only the
@@ -99,6 +102,9 @@ const (
 	TrackingCheckState_TRACKING_CHECK_STATE_INFO TrackingCheckState = 2
 	// Something to fix.
 	TrackingCheckState_TRACKING_CHECK_STATE_WARN TrackingCheckState = 3
+	// The check could not run, so what it would find is not known. Asking again
+	// may answer it.
+	TrackingCheckState_TRACKING_CHECK_STATE_UNKNOWN TrackingCheckState = 4
 )
 
 // Enum value maps for TrackingCheckState.
@@ -108,12 +114,14 @@ var (
 		1: "TRACKING_CHECK_STATE_OK",
 		2: "TRACKING_CHECK_STATE_INFO",
 		3: "TRACKING_CHECK_STATE_WARN",
+		4: "TRACKING_CHECK_STATE_UNKNOWN",
 	}
 	TrackingCheckState_value = map[string]int32{
 		"TRACKING_CHECK_STATE_UNSPECIFIED": 0,
 		"TRACKING_CHECK_STATE_OK":          1,
 		"TRACKING_CHECK_STATE_INFO":        2,
 		"TRACKING_CHECK_STATE_WARN":        3,
+		"TRACKING_CHECK_STATE_UNKNOWN":     4,
 	}
 )
 
@@ -145,11 +153,10 @@ const (
 	EmailAddressPlaceKind_EMAIL_ADDRESS_PLACE_KIND_UNSPECIFIED EmailAddressPlaceKind = 0
 	// A custom property whose whole value is an address.
 	EmailAddressPlaceKind_EMAIL_ADDRESS_PLACE_KIND_PROPERTY EmailAddressPlaceKind = 1
-	// The text of a clicked element, as pug-web sends it on a click, when the
+	// The text of a clicked element, as pug-web sends it on click, when the
 	// whole text is an address, as on a mailto link.
 	EmailAddressPlaceKind_EMAIL_ADDRESS_PLACE_KIND_CLICK_TEXT EmailAddressPlaceKind = 2
-	// A page's URL, holding an address anywhere in its path or its query, its @
-	// as it is or encoded.
+	// A page's URL, holding addresses anywhere in it, encoded or not.
 	EmailAddressPlaceKind_EMAIL_ADDRESS_PLACE_KIND_URL EmailAddressPlaceKind = 3
 )
 
@@ -671,12 +678,14 @@ type TrackingCheck_builder struct {
 	Kind  *TrackingCheckKind
 	State *TrackingCheckState
 	// How many events the check found, over what its kind counts: the window, or
-	// all time for TRACKING_CHECK_KIND_BEFORE_PROJECT. Zero on OK.
+	// all time for TRACKING_CHECK_KIND_BEFORE_PROJECT. Zero on OK, and unset on
+	// UNKNOWN.
 	EventCount *int64
-	// When the earliest and the latest of those events were dated. Unset on OK.
+	// When the earliest and the latest of those events were dated. Unset on OK
+	// and UNKNOWN.
 	FirstSeenTime *timestamppb.Timestamp
 	LastSeenTime  *timestamppb.Timestamp
-	// What the check found, for its kind. Set on every check, OK included.
+	// What the check found, for its kind. Set on OK too, and unset on UNKNOWN.
 
 	// Fields of oneof xxx_hidden_Details:
 	OldBrowserSdk  *OldBrowserSdkDetails
@@ -835,8 +844,7 @@ func (x *OldBrowserSdkDetails) ClearFirstFixedVersion() {
 type OldBrowserSdkDetails_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
-	// Each release found, by its $sdkVersion ("" when an event carries none),
-	// the most events first, at most 20.
+	// Each release found, by its $sdkVersion, the most events first.
 	Versions []*SdkVersionCount
 	// The first pug-web release that sends $platform.
 	FirstFixedVersion *string
@@ -1010,8 +1018,8 @@ func (x *EmailAddressDetails) SetPlaces(v []*EmailAddressPlace) {
 type EmailAddressDetails_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
-	// Where the addresses were, the most events first, at most 20 places. The
-	// check's state judges every place, those left out included.
+	// Where the addresses were, at most 20 places: those that held two or more
+	// distinct addresses first, then the most events first.
 	Places []*EmailAddressPlace
 }
 
@@ -1169,10 +1177,11 @@ type EmailAddressPlace_builder struct {
 	// The custom property's name, on EMAIL_ADDRESS_PLACE_KIND_PROPERTY; empty on
 	// the other kinds.
 	Name *string
-	// How many events held an address there.
+	// How many events held an address there. An event with addresses in two
+	// places counts in both, and once in the check's event_count.
 	EventCount *int64
 	// How many distinct addresses it held, an address counted once whatever its
-	// letters' case.
+	// letters' case. Past some 50,000 it is an estimate, within about 1%.
 	AddressCount *int64
 }
 
@@ -1333,15 +1342,15 @@ func (x *ClocksAheadDetails) ClearWorstDayShare() {
 type ClocksAheadDetails_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
-	// How many events were dated in the window, so a client can say what share
-	// of them were ahead.
+	// How many events were dated in the window. The share of them ahead is
+	// (event_count - future_event_count) / checked_event_count; zero here means
+	// the window had no events to check.
 	CheckedEventCount *int64
-	// Of the events the check found, those dated after the window's end, which
-	// no chart shows until their date comes.
+	// Of the events the check found, those dated after the window's end.
 	FutureEventCount *int64
-	// The window's day, in the project's reporting zone, with the largest share
-	// of its events ahead among days of 100 events or more, and that share, from
-	// 0 to 1. Unset when no such day had any.
+	// Of the days the check judged, in the project's reporting zone, the start
+	// of the one with the largest share of its events ahead, and that share,
+	// from 0 to 1. Unset when it judged none.
 	WorstDayStartTime *timestamppb.Timestamp
 	WorstDayShare     *float64
 }
@@ -1486,12 +1495,13 @@ const file_dashboard_trackinghealth_v1_tracking_health_proto_rawDesc = "" +
 	"#TRACKING_CHECK_KIND_OLD_BROWSER_SDK\x10\x01\x12'\n" +
 	"#TRACKING_CHECK_KIND_EMAIL_ADDRESSES\x10\x02\x12$\n" +
 	" TRACKING_CHECK_KIND_CLOCKS_AHEAD\x10\x03\x12&\n" +
-	"\"TRACKING_CHECK_KIND_BEFORE_PROJECT\x10\x040\x02*\x97\x01\n" +
+	"\"TRACKING_CHECK_KIND_BEFORE_PROJECT\x10\x040\x02*\xb9\x01\n" +
 	"\x12TrackingCheckState\x12$\n" +
 	" TRACKING_CHECK_STATE_UNSPECIFIED\x10\x00\x12\x1b\n" +
 	"\x17TRACKING_CHECK_STATE_OK\x10\x01\x12\x1d\n" +
 	"\x19TRACKING_CHECK_STATE_INFO\x10\x02\x12\x1d\n" +
-	"\x19TRACKING_CHECK_STATE_WARN\x10\x030\x02*\xb5\x01\n" +
+	"\x19TRACKING_CHECK_STATE_WARN\x10\x03\x12 \n" +
+	"\x1cTRACKING_CHECK_STATE_UNKNOWN\x10\x040\x02*\xb5\x01\n" +
 	"\x15EmailAddressPlaceKind\x12(\n" +
 	"$EMAIL_ADDRESS_PLACE_KIND_UNSPECIFIED\x10\x00\x12%\n" +
 	"!EMAIL_ADDRESS_PLACE_KIND_PROPERTY\x10\x01\x12'\n" +

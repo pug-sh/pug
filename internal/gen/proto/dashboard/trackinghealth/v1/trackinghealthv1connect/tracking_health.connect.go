@@ -43,7 +43,9 @@ const (
 type TrackingHealthServiceClient interface {
 	// Runs every check and returns each, those that found nothing included. A
 	// check counts the events dated in the window the response states, the 30
-	// days before the request, except where its kind says otherwise.
+	// days before the request, except where its kind says otherwise. A check that
+	// could not run says so in its state and leaves the others as they are; the
+	// call fails only when none could.
 	GetTrackingHealth(context.Context, *connect.Request[v1.GetTrackingHealthRequest]) (*connect.Response[v1.GetTrackingHealthResponse], error)
 }
 
@@ -83,7 +85,9 @@ func (c *trackingHealthServiceClient) GetTrackingHealth(ctx context.Context, req
 type TrackingHealthServiceHandler interface {
 	// Runs every check and returns each, those that found nothing included. A
 	// check counts the events dated in the window the response states, the 30
-	// days before the request, except where its kind says otherwise.
+	// days before the request, except where its kind says otherwise. A check that
+	// could not run says so in its state and leaves the others as they are; the
+	// call fails only when none could.
 	GetTrackingHealth(context.Context, *connect.Request[v1.GetTrackingHealthRequest]) (*connect.Response[v1.GetTrackingHealthResponse], error)
 }
 
