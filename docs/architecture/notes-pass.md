@@ -53,6 +53,11 @@ A visitor is a distinct id in the rollup's rows with `bot = 0`. Cookieless ids c
 where many visitors reject consent, a note's count can be higher than the default chart's, which
 leaves cookieless ids out.
 
+Each pass judges the day it runs in. So a traffic source, first AI visit or page launch note leaves
+out visitors who come in its day's last 5 minutes, after that day's last pass, and can show a few
+fewer than the chart; a day that meets a source's rule only then gets no note. A best day note
+takes its last day's count again the next day.
+
 ## Traffic sources
 
 A traffic source note (`ORIGIN_TRAFFIC_SOURCE`, group key `referrer:<domain>`) says that a referrer
