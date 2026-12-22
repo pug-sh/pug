@@ -226,7 +226,7 @@ func (s *Service) pageLaunches(ctx context.Context, projects []Project, now time
 		res  Result
 		errs []error
 	)
-	r := reader{ch: s.ch}
+	r := reader{ch: s.ch, now: now}
 	for _, z := range byZone(projects) {
 		if err := s.launchesInZone(ctx, r, z, now, &res); err != nil {
 			errs = append(errs, err)
