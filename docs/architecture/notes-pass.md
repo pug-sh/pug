@@ -175,8 +175,9 @@ ingest didn't tag as a bot's, by fixed rules (`outcome.go`):
 - a click on a link that calls or writes to somebody (`tel:`, `sms:`, `mailto:`, WhatsApp, Telegram,
   Skype, FaceTime) or books a time (Calendly, Cal.com), by the click's `href`, which only newer
   browser SDKs send. A link that shares the page by email or WhatsApp names nobody and doesn't
-  count, nor does a public Telegram name. For the 28 days after a site starts sending `href`, the
-  usual share still misses some of these clicks;
+  count, nor does a public Telegram name or the invite to a WhatsApp group. A Telegram group's
+  invite reads as a number does, so it counts. For the 28 days after a site starts sending `href`,
+  the usual share still misses some of these clicks;
 - a form that isn't for signing in or out or for searching, which visitors do with no step toward
   anything. Pug judges it by its page's path and its action's, read word by word, so a form on
   `/blog/designing-a-logo` counts and one sent to `/logout` doesn't.

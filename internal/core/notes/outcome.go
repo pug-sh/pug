@@ -44,11 +44,14 @@ const (
 	// action: a button's, not a paragraph's.
 	maxActionRunes = 40
 	// contactLink matches a click's href that calls or writes to somebody, or
-	// books a time. The browser SDK sends "redacted" for a number or an address. A
-	// link that only shares the page names nobody ("mailto:", "https://wa.me/"),
-	// so it doesn't match, nor does a public Telegram name, such as a channel's.
+	// books a time. The browser SDK sends "redacted" for a number, an address or
+	// the code of a chat or group. A link that only shares the page names nobody
+	// ("mailto:", "https://wa.me/"), so it doesn't match, nor does a public
+	// Telegram name, such as a channel's, or a WhatsApp group's invite. A Telegram
+	// group's invite reads as a number does, so it matches.
 	contactLink = `(?i)^((tel|sms|mailto|whatsapp|tg|facetime|facetime-audio|skype|callto|sips?):[^?]|` +
-		`https?://(wa\.me/[^?]|(api|web)\.whatsapp\.com/send/?\?phone=|(t\.me|telegram\.(me|dog))/redacted|calendly\.com/|cal\.com/))`
+		`https?://(wa\.me/[^?]|((api|web|www)\.)?whatsapp\.com/send/?\?phone=|api\.whatsapp\.com/redacted|` +
+		`(t\.me|telegram\.(me|dog))/redacted|calendly\.com/|cal\.com/))`
 	// notAGoalForm matches the words of the page or action of a form for signing
 	// in or out or for searching, which visitors send with no step toward
 	// anything. It doesn't match designing, authors, authentic or research.
