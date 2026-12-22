@@ -130,8 +130,8 @@ func (s *Service) projects(ctx context.Context) ([]Project, error) {
 	return projects, nil
 }
 
-// note writes w when on, and logs it either way by project, origin and the
-// digest of its group key, never the key: a key holds what a client sent,
+// note writes w when on, and logs it either way by project, origin, span and
+// the digest of its group key, never the key: a key holds what a client sent,
 // such as a referrer domain, and a log is out of reach of any erasure. It
 // counts the write in res. extending is whether the caller found a live note
 // of w's key, which it passes as w.Live; on, the writer's answer counts
@@ -145,6 +145,8 @@ func (s *Service) note(ctx context.Context, on, extending bool, w coreannotation
 		slog.String("project_id", w.ProjectID),
 		slog.String("origin", w.Origin.String()),
 		slog.String("group_key_digest", keyDigest(w.GroupKey)),
+		slog.Time("start_time", w.Span.Start),
+		slog.Time("end_time", w.Span.End),
 		slog.Bool("enabled", on),
 	}
 	// A rebuild drops the view before it empties the table, so while the view is

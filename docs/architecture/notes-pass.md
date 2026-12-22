@@ -36,9 +36,9 @@ still the note the source read, at the version read. A note of the key that anot
 changed or dismissed since the source read it is a skip, which the next pass, reading the note
 again, makes good. So is a project deleted since the pass read it.
 
-Each note a source writes, or would write, gets a log line with its project, its origin and a
-digest of its group key: the first 12 hex digits of the key's sha256. The key holds what a client
-sent, such as a referrer domain, and a log is out of reach of any erasure.
+Each note a source writes, or would write, gets a log line with its project, its origin, its start
+and end, and a digest of its group key: the first 12 hex digits of the key's sha256. The key holds
+what a client sent, such as a referrer domain, and a log is out of reach of any erasure.
 
 ## Who counts
 
@@ -49,7 +49,7 @@ leaves cookieless ids out.
 ## Traffic sources
 
 A traffic source note (`ORIGIN_TRAFFIC_SOURCE`, group key `referrer:<domain>`) says that a referrer
-domain brought a project far more visitors today than on its usual day: "64 visitors from
+domain brought a project far more visitors in a day than on its usual day: "64 visitors from
 news.example.com on Mar 4, usually about 1 a day. Top landing page: /blog/launch. Campaign: spring
 (newsletter, email)." Its emoji is a megaphone (U+1F4E3), in the Traffic category.
 
@@ -57,51 +57,56 @@ news.example.com on Mar 4, usually about 1 a day. Top landing page: /blog/launch
 or at the start of the UTC half hour holding it when the zone's offset isn't a whole number of half
 hours (Asia/Kathmandu's, say), up to 15 minutes early, so that every day is whole rollup buckets. A
 day the clocks change on is as long as it is locally, and where the clocks skip midnight, the day
-starts where they land. Today is the last day that has started. The reads put each half hour in a
-day by these starts, which the query is given, never by ClickHouse's zone functions.
+starts where they land. The reads put each half hour in a day by these starts, which the query is
+given, never by ClickHouse's zone functions.
+
+Each pass judges two days by the rule below: yesterday, up to its end, then today, the last day that
+has started, up to now. A day's last pass runs up to 5 minutes before the day ends. If only that
+day's passes judged it, a surge that meets the rule in those minutes would get no note, and a note
+would leave their visitors out.
 
 **The rule**, for each zone in use, over the zone's projects:
 
 1. **Candidates:** a referrer domain (`$referrerDomain` not empty) with 15 or more visitors to a
-   project today.
+   project on the day judged.
 2. **Not a source**, each a skip:
-   - one of the project's own hostnames: the `$hostname`s of its page views over today and the 28
+   - one of the project's own hostnames: the `$hostname`s of its page views over the day and the 28
      days before, compared without case, one leading `www.` or a trailing dot, which a DNS name
      may end in and ingest keeps;
    - a search engine, by `attribution.IsSearchReferrer` on the domain without a trailing dot, so
      the channel taxonomy stays the one list;
    - a domain without a DNS name's shape (`attribution.ValidHostname`).
-3. **History:** the domain's visitors on each of the 28 days before today. Only the days that start
+3. **History:** the domain's visitors on each of the 28 days before the day. Only the days that start
    at or after the project's first events count: its first half hour with an event, read from a
    day before the first of the 28. The usual day averages the days that count, a day with none
    counting zero. A project with no day that counts isn't judged, or a new project's regular
    referrers would be surges against the days before it existed.
-4. **Surge:** today's visitors are at least 15, and at least 5 times the usual day. A domain
+4. **Surge:** the day's visitors are at least 15, and at least 5 times the usual day. A domain
    with a live note (below) is judged against the usual day stored when that note started
    instead: a campaign's own days raise the later days' averages, and would otherwise end its
    note while it still runs.
 
-**The note.** A note of the domain is live when it ended no earlier than yesterday's start,
-dismissed or not.
+**The note.** A note of the domain is live when it ended no earlier than the start of the day before
+the one judged, dismissed or not.
 
-- A live note keeps its start and ends at the later of its end and today's, so a surge over several
-  days is one note, and its text names the days: "Mar 4 to 9". It grows to 90 days after its start
-  at most, as a gap note does, and a pass that can't move its end writes nothing.
-- Otherwise a new note starts at today's first half hour with at least twice a usual half hour's
+- A live note keeps its start and moves its end to the day's (below) when that is later, so a surge
+  over several days is one note, and its text names the days: "Mar 4 to 9". It grows to 90 days
+  after its start at most, as a gap note does, and a pass that can't move its end writes nothing.
+- Otherwise a new note starts at the day's first half hour with at least twice a usual half hour's
   visitors (a 48th of the usual day), and at least one.
-- Today's end is 30 minutes after today's last half hour with a visitor from the domain, or now if
-  that is earlier. A new note that would span less than a minute, as in the first minute of its
-  half hour, waits for the next pass: `annotations_span_length` holds every note but a burst note
-  to a minute at least.
+- For a note, the day ends 30 minutes after the start of its last half hour with a visitor from the
+  domain, or now if that is earlier. A new note that would span less than a minute, as in the first
+  minute of its half hour, waits for the next pass: `annotations_span_length` holds every note but a
+  burst note to a minute at least.
 
 Its details (`TrafficSourceDetails`) hold the whole domain, the visitors over the note's span with
-each counted once, the busiest day's visitors, the days from the one it started on to today, and
+each counted once, the busiest day's visitors, the days from its first to its last, and
 the usual day as it was when it started. The text keeps saying that usual day while the surge
 raises later days' averages. It names the domain cut to 100 characters, and a domain with a DNS
 name's shape holds no NUL.
 
-**Landing page and campaign.** Each pass also reads today's page views from the domain that
-ingest didn't tag as a bot's, from events, since the rollup holds one dimension a row:
+**Landing page and campaign.** For each note, the pass also reads the day's page views from the
+domain that ingest didn't tag as a bot's, from events, since the rollup holds one dimension a row:
 
 - the path (`pathname`, not empty) that the most distinct visitors landed on;
 - the campaign that the most arrived with: `utm_campaign`, not empty, with its `utm_source` and
@@ -128,16 +133,16 @@ the values. A sentence that would take the text past an annotation's 500 charact
 and the details still hold its value.
 
 **Cost.** Every ClickHouse read is under a 2 GiB `max_memory_usage`, and all but the last two are
-of the 30-minute rollup:
+of the 30-minute rollup. For each of the two days:
 
-- for each zone, one read of today's referrer rows of its projects;
+- for each zone, one read of the day's referrer rows of its projects;
 - for the projects with a candidate left, their hostnames and their first events, and the
   candidates' history in one read;
 - for each candidate whose project has a usual day, one Postgres read of its live note, which the
   rule needs;
-- for each note, two reads of the one domain's rows: today's half hours and the span's visitors;
+- for each note, two reads of the one domain's rows: the day's half hours and the span's visitors;
 - and two reads of events, one for the landing page and one for the campaign, over the one
-  project's page views today.
+  project's page views that day.
 
 ## Traffic gaps
 
@@ -214,7 +219,8 @@ Each source has its own switch, off by default:
 | Traffic gaps | `PUG_TRAFFIC_GAP_NOTES_ENABLED` |
 
 Off, a source reads and judges as it would on, and logs each note it would write or extend, so its
-notes can be checked against the logs before it goes on.
+notes can be checked against the logs before it goes on. Nothing is stored, so each pass that judges
+the day logs its note again, on the next day too.
 
 ## Cost
 
