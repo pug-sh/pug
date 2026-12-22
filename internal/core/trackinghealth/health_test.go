@@ -233,6 +233,31 @@ func TestEmailAddressCheck(t *testing.T) {
 	}
 }
 
+// A property's name can hold an address itself, which is never returned.
+func TestEmailAddressCheckNamesAProperty(t *testing.T) {
+	for _, tc := range []struct{ name, sent, want string }{
+		{"an ordinary name", "customer_email", "customer_email"},
+		{"an at sign that is no address", "@type", "@type"},
+		{"an at sign between words", "price@checkout", "price@checkout"},
+		{"an address", "ana@example.org", "[email]"},
+		{"an address among words", "plan of Ana.Roe+x@mail.example.org now", "plan of [email] now"},
+		{"two addresses", "ana@example.org bo@example.org", "[email] [email]"},
+		{"an encoded address", "email=ana%40example.org", "[email]"},
+		{"an address with letters beyond ASCII", "j\u00f6rg@example.org", "[email]"},
+		// Dropping the tab makes an address of it.
+		{"an address split by a tab", "ana@exam\tple.org", "[email]"},
+		// Cut first, its end would be gone and the rest of it left.
+		{"an address at the cut", strings.Repeat("n", 120) + " ana@example.org", strings.Repeat("n", 120) + " [email]"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := emailAddressCheck([]addressPlace{{kind: property, propertyName: tc.sent, events: 1, addresses: 1}}, found{events: 1})
+			if got := places(c); len(got) != 1 || got[0].name != tc.want {
+				t.Errorf("places = %v, want one named %q", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestClocksAheadCheck(t *testing.T) {
 	from := on(1, 12)
 	quiet := day{start: on(2, 0), events: 1000, ahead: 10, visitorsAhead: 6}
@@ -254,6 +279,7 @@ func TestClocksAheadCheck(t *testing.T) {
 		{"a day too small to judge", []day{{start: on(2, 0), events: 99, ahead: 99, visitorsAhead: 9}}, seenAhead, info, time.Time{}, 0, 99},
 		{"too few visitors to judge", []day{{start: on(2, 0), events: 100, ahead: 100, visitorsAhead: 2}}, seenAhead, info, time.Time{}, 0, 100},
 		{"the day the window starts in", []day{{start: on(1, 0), events: 300, ahead: 300, visitorsAhead: 9}, quiet}, seenAhead, info, on(2, 0), 0.01, 1300},
+		{"a day the window starts with", []day{{start: from, events: 300, ahead: 300, visitorsAhead: 9}, quiet}, seenAhead, warn, from, 1, 1300},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c := clocksAheadCheck(aheadReads{days: tc.days, ahead: tc.ahead, future: 7}, from)

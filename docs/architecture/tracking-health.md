@@ -51,7 +51,8 @@ For each place the check counts the events and the distinct addresses, lowercase
 returns an address. It also counts how many of the addresses are external: on an event whose page is
 at another domain, or that has no page. The rest are taken for the site's own, as in a contact link:
 `hello@shop.example.com` on `www.shop.example.com`. Profile traits are left out: an address there was
-sent on purpose, as identify's email.
+sent on purpose, as identify's email. A property's name can hold an address itself, which reads
+`[email]` in the answer.
 
 Each place also gives the time of its latest event with an external address. A `WARN` stays for up to
 30 days after a site stops sending people's addresses, and a contact link that is still clicked keeps
@@ -64,15 +65,16 @@ staff addresses it sends. The details list 20 places at most, those with two ext
 more first.
 
 `OK` is no promise that events hold no address. The check doesn't look for one inside a longer
-text, nor in a page's title or `$referrer`. An image path such as `/logo@2x.png` in a page URL
-reads as an address; page URLs rarely hold one.
+text, nor in a property's name, a page's title or `$referrer`. An image path such as `/logo@2x.png`
+in a page URL reads as an address; page URLs rarely hold one.
 
 **Clocks ahead.** Events dated 5 minutes or more after they arrived (`occur_time` against
 `insert_time`), as when a clock runs ahead or a server sends its local time as UTC. It counts from
 the window's start with no end, so an event dated after the call counts too. It judges a day of the
 project's reporting zone when:
 
-- it starts after the window does, since the window holds only the end of its first day;
+- it starts at or after the window's start, since the window holds only the end of a day that starts
+  before it;
 - it has 100 events or more, since a few events on a quiet day would make any share;
 - 3 visitors or more sent an event ahead, since fewer are their own devices' clocks, which a site
   can't fix.

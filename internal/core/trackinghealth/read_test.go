@@ -384,6 +384,20 @@ func TestEmailAddressesOfOnePlace(t *testing.T) {
 			info, 2, []place{{pageURL, "", 2, 1, 1}},
 		},
 		{
+			// Decoded once, each path is still encoded: %2Fcart%3Femail%3Dana@example.org.
+			"one address behind two paths encoded twice",
+			[]testutil.Event{
+				view("https://shop.example.com/login?next=%252Fwelcome%253Femail%253Dana@example.org"),
+				view("https://shop.example.com/login?next=%252Fcart%253Femail%253Dana@example.org"),
+			},
+			info, 2, []place{{pageURL, "", 2, 1, 1}},
+		},
+		{
+			"a property named by an address",
+			[]testutil.Event{custom("signup", site, "ana@example.org", "bo@example.net")},
+			info, 1, []place{{property, "[email]", 1, 1, 1}},
+		},
+		{
 			"handles in encoded URLs",
 			[]testutil.Event{
 				view("https://shop.example.com/share?u=https%3A%2F%2Fblog.example.net%2F%40ana.roe"),
@@ -598,6 +612,24 @@ func TestClocksAheadCountsDaysInTheProjectZone(t *testing.T) {
 	c = f.check(Project{Timezone: "UTC"}, now, healthv1.TrackingCheckKind_TRACKING_CHECK_KIND_CLOCKS_AHEAD)
 	if c.GetState() != info || c.GetClocksAhead().HasWorstDayStartTime() {
 		t.Errorf("UTC: state = %v, worst day = %v, want INFO with no day judged", c.GetState(), c.GetClocksAhead().GetWorstDayStartTime())
+	}
+}
+
+// A call at the project's midnight has a window that starts at midnight too, so
+// it holds its first day whole.
+func TestClocksAheadJudgesAWholeFirstDay(t *testing.T) {
+	f := setup(t)
+	kolkata, err := time.LoadLocation("Asia/Kolkata")
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 3, 20, 0, 0, 0, 0, kolkata)
+	first := now.Add(-30 * day24)
+	f.arrive(visitors(100, sent{visitor: "ahead", at: first.Add(time.Hour), ahead: time.Hour})...)
+
+	c := f.check(Project{Timezone: "Asia/Kolkata"}, now, healthv1.TrackingCheckKind_TRACKING_CHECK_KIND_CLOCKS_AHEAD)
+	if d := c.GetClocksAhead(); c.GetState() != warn || !d.GetWorstDayStartTime().AsTime().Equal(first) {
+		t.Errorf("state = %v, worst day = %v, want WARN on %v", c.GetState(), d.GetWorstDayStartTime().AsTime(), first)
 	}
 }
 

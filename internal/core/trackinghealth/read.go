@@ -15,7 +15,10 @@ import (
 const (
 	// wholeAddress matches a value that is an email address and nothing else.
 	wholeAddress = `^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$`
-	// urlAddress matches each email address in a decoded, lowercased URL.
+	// urlAddress matches each email address in a decoded, lowercased URL. An
+	// address can hold a %, which it leaves out: in a URL encoded twice, what comes
+	// before the address is still encoded, and one address behind two paths would
+	// read as two.
 	urlAddress = `[a-z0-9._+-]+@[a-z0-9.-]+\.[a-z]{2,}`
 )
 

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"regexp"
 	"strings"
 	"time"
 	"unicode"
@@ -226,7 +227,7 @@ func emailAddressCheck(places []addressPlace, all found) *healthv1.TrackingCheck
 			ExternalAddressCount: proto.Int64(p.external),
 		}.Build()
 		if p.kind == healthv1.EmailAddressPlaceKind_EMAIL_ADDRESS_PLACE_KIND_PROPERTY {
-			place.SetName(cleanText(p.propertyName, maxNameRunes))
+			place.SetName(cleanName(p.propertyName))
 		}
 		if p.external > 0 {
 			place.SetNewestExternalAddressTime(timestamppb.New(p.lastExternal))
@@ -245,17 +246,25 @@ func emailAddressCheck(places []addressPlace, all found) *healthv1.TrackingCheck
 	return c
 }
 
-// cleanText readies a property's name, which a client sent, for a response:
-// valid UTF-8, no control characters, at most maxRunes.
-func cleanText(v string, maxRunes int) string {
+// addressInName matches an email address in a property's name, encoded or not,
+// and whatever touches it: losing some of a name is better than returning an
+// address.
+var addressInName = regexp.MustCompile(`[^\s@]+(@|%40)[^\s@]+\.[^\s@]+`)
+
+// cleanName readies a property's name, which a client sent, for a response:
+// valid UTF-8, no control characters, "[email]" for an address, at most
+// maxNameRunes. The control characters go first, since dropping one can make an
+// address, and the cut comes last, since it could leave part of one.
+func cleanName(v string) string {
 	v = strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) {
 			return -1
 		}
 		return r
 	}, strings.ToValidUTF8(v, "\uFFFD"))
-	if utf8.RuneCountInString(v) > maxRunes {
-		v = string([]rune(v)[:maxRunes])
+	v = addressInName.ReplaceAllLiteralString(v, "[email]")
+	if utf8.RuneCountInString(v) > maxNameRunes {
+		v = string([]rune(v)[:maxNameRunes])
 	}
 	return v
 }
@@ -284,7 +293,7 @@ func clocksAheadCheck(r aheadReads, from time.Time) *healthv1.TrackingCheck {
 	var worstShare float64
 	for _, d := range r.days {
 		checked += d.events
-		// The window holds only the end of its first day.
+		// The window holds only the end of a day that starts before it.
 		if d.start.Before(from) || d.events < dayMinEvents || d.visitorsAhead < dayMinVisitors {
 			continue
 		}

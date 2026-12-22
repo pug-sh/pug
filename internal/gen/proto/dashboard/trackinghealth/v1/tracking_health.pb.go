@@ -39,11 +39,11 @@ const (
 	TrackingCheckKind_TRACKING_CHECK_KIND_EMAIL_ADDRESSES TrackingCheckKind = 2
 	// Events dated 5 minutes or more after they arrived, as when a clock runs
 	// ahead or a local time is sent as UTC. It counts the events dated from the
-	// window's start on, later than its end included. It judges each day that is
-	// wholly after the window's start, has 100 events or more, and has 3 visitors
-	// or more with an event ahead, since fewer are only their own devices'
-	// clocks. WARN when 5% or more of such a day's events were ahead; INFO when
-	// any event was.
+	// window's start on, later than its end included. It judges each day that
+	// starts at or after the window's start, has 100 events or more, and has 3
+	// visitors or more with an event ahead, since fewer are only their own
+	// devices' clocks. WARN when 5% or more of such a day's events were ahead;
+	// INFO when any event was.
 	TrackingCheckKind_TRACKING_CHECK_KIND_CLOCKS_AHEAD TrackingCheckKind = 3
 	// Events dated before the project was created, as from an import. Unlike
 	// every other kind it counts all of the project's events, not only the
@@ -1223,7 +1223,7 @@ type EmailAddressPlace_builder struct {
 
 	Kind *EmailAddressPlaceKind
 	// The custom property's name, on EMAIL_ADDRESS_PLACE_KIND_PROPERTY; empty on
-	// the other kinds.
+	// the other kinds. An email address in the name itself reads "[email]".
 	Name *string
 	// How many events held an address there. An event with addresses in two
 	// places counts in both, and once in the check's event_count.
