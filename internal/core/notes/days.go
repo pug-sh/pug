@@ -29,6 +29,18 @@ func dayOf(loc *time.Location, t time.Time) (int, time.Month, int) {
 	return y, m, d
 }
 
+// maxNoteDays is how many of a project's days a note judged day by day holds at
+// most.
+const maxNoteDays = 90
+
+// holdsDay reports whether a note that starts at start can hold the local day
+// holding t: one from the note's first day to its maxNoteDays'th. It counts
+// dates, so no limit falls within a day, whose visitors are counted whole.
+func holdsDay(loc *time.Location, start, t time.Time) bool {
+	since := localDate(loc, t).Sub(localDate(loc, start))
+	return since >= 0 && since < maxNoteDays*24*time.Hour
+}
+
 // dayStart returns when the local day y-m-d starts in loc, in UTC: its first
 // instant, moved back to the start of the UTC half hour holding it. A day out
 // of its month's range normalizes, as time.Date's does.
