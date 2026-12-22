@@ -3,10 +3,13 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
+	"os"
 	"strings"
 	"testing"
 
 	coreemail "github.com/pug-sh/pug/internal/core/email"
+	"github.com/pug-sh/pug/internal/core/email/fallback"
 )
 
 func TestFormatInfraHealth(t *testing.T) {
@@ -41,7 +44,7 @@ func TestEmailDevStatus(t *testing.T) {
 		t.Setenv("PUG_EMAIL_FROM", "noreply@example.com")
 		t.Setenv("PUG_RESEND_API_KEY", "test-api-key")
 
-		enabled, status := emailDevStatus()
+		enabled, status := emailDevStatus(t.Context())
 		if enabled {
 			t.Fatal("expected email worker to be disabled")
 		}
@@ -53,10 +56,14 @@ func TestEmailDevStatus(t *testing.T) {
 	t.Run("default resend requires API key", func(t *testing.T) {
 		t.Setenv("PUG_DASHBOARD_BASE_URL", "https://dashboard.example")
 		t.Setenv("PUG_EMAIL_FROM", "noreply@example.com")
+		// Unset, not blank: the default covers only an unset variable.
 		t.Setenv("PUG_EMAIL_PROVIDER", "")
+		if err := os.Unsetenv("PUG_EMAIL_PROVIDER"); err != nil {
+			t.Fatal(err)
+		}
 		t.Setenv("PUG_RESEND_API_KEY", "")
 
-		enabled, status := emailDevStatus()
+		enabled, status := emailDevStatus(t.Context())
 		if enabled {
 			t.Fatal("expected email worker to be disabled")
 		}
@@ -71,7 +78,7 @@ func TestEmailDevStatus(t *testing.T) {
 		t.Setenv("PUG_EMAIL_PROVIDER", "resend")
 		t.Setenv("PUG_RESEND_API_KEY", "test-api-key")
 
-		enabled, status := emailDevStatus()
+		enabled, status := emailDevStatus(t.Context())
 		if !enabled {
 			t.Fatal("expected email worker to be enabled")
 		}
@@ -80,13 +87,80 @@ func TestEmailDevStatus(t *testing.T) {
 		}
 	})
 
+	t.Run("ses requires region", func(t *testing.T) {
+		t.Setenv("PUG_DASHBOARD_BASE_URL", "https://dashboard.example")
+		t.Setenv("PUG_EMAIL_FROM", "noreply@example.com")
+		t.Setenv("PUG_EMAIL_PROVIDER", "ses")
+		t.Setenv("PUG_SES_REGION", "")
+		// The worker takes no region from AWS_REGION.
+		t.Setenv("AWS_REGION", "us-east-1")
+
+		enabled, status := emailDevStatus(t.Context())
+		if enabled {
+			t.Fatal("expected email worker to be disabled")
+		}
+		if want := "disabled (missing PUG_SES_REGION for ses)"; status != want {
+			t.Fatalf("status = %q, want %q", status, want)
+		}
+	})
+
 	t.Run("ses enabled without app-specific credentials", func(t *testing.T) {
 		t.Setenv("PUG_DASHBOARD_BASE_URL", "https://dashboard.example")
 		t.Setenv("PUG_EMAIL_FROM", "noreply@example.com")
 		t.Setenv("PUG_EMAIL_PROVIDER", "ses")
+		t.Setenv("PUG_SES_REGION", "us-east-1")
 		t.Setenv("PUG_RESEND_API_KEY", "")
 
-		enabled, status := emailDevStatus()
+		enabled, status := emailDevStatus(t.Context())
+		if !enabled {
+			t.Fatal("expected email worker to be enabled")
+		}
+		if want := "email"; status != want {
+			t.Fatalf("status = %q, want %q", status, want)
+		}
+	})
+
+	t.Run("cloudflare requires account ID", func(t *testing.T) {
+		t.Setenv("PUG_DASHBOARD_BASE_URL", "https://dashboard.example")
+		t.Setenv("PUG_EMAIL_FROM", "noreply@example.com")
+		t.Setenv("PUG_EMAIL_PROVIDER", "cloudflare")
+		t.Setenv("PUG_CLOUDFLARE_EMAIL_ACCOUNT_ID", "")
+		t.Setenv("PUG_CLOUDFLARE_EMAIL_API_TOKEN", "test-token")
+
+		enabled, status := emailDevStatus(t.Context())
+		if enabled {
+			t.Fatal("expected email worker to be disabled")
+		}
+		if want := "disabled (missing PUG_CLOUDFLARE_EMAIL_ACCOUNT_ID for cloudflare)"; status != want {
+			t.Fatalf("status = %q, want %q", status, want)
+		}
+	})
+
+	// A blank value is missing, as the provider itself reads it.
+	t.Run("cloudflare requires API token", func(t *testing.T) {
+		t.Setenv("PUG_DASHBOARD_BASE_URL", "https://dashboard.example")
+		t.Setenv("PUG_EMAIL_FROM", "noreply@example.com")
+		t.Setenv("PUG_EMAIL_PROVIDER", "cloudflare")
+		t.Setenv("PUG_CLOUDFLARE_EMAIL_ACCOUNT_ID", "test-account")
+		t.Setenv("PUG_CLOUDFLARE_EMAIL_API_TOKEN", " \n")
+
+		enabled, status := emailDevStatus(t.Context())
+		if enabled {
+			t.Fatal("expected email worker to be disabled")
+		}
+		if want := "disabled (missing PUG_CLOUDFLARE_EMAIL_API_TOKEN for cloudflare)"; status != want {
+			t.Fatalf("status = %q, want %q", status, want)
+		}
+	})
+
+	t.Run("cloudflare enabled when configured", func(t *testing.T) {
+		t.Setenv("PUG_DASHBOARD_BASE_URL", "https://dashboard.example")
+		t.Setenv("PUG_EMAIL_FROM", "noreply@example.com")
+		t.Setenv("PUG_EMAIL_PROVIDER", "cloudflare")
+		t.Setenv("PUG_CLOUDFLARE_EMAIL_ACCOUNT_ID", "test-account")
+		t.Setenv("PUG_CLOUDFLARE_EMAIL_API_TOKEN", "test-token")
+
+		enabled, status := emailDevStatus(t.Context())
 		if !enabled {
 			t.Fatal("expected email worker to be enabled")
 		}
@@ -100,7 +174,7 @@ func TestEmailDevStatus(t *testing.T) {
 		t.Setenv("PUG_EMAIL_FROM", "noreply@example.com")
 		t.Setenv("PUG_EMAIL_PROVIDER", "mailgun")
 
-		enabled, status := emailDevStatus()
+		enabled, status := emailDevStatus(t.Context())
 		if enabled {
 			t.Fatal("expected email worker to be disabled")
 		}
@@ -108,6 +182,42 @@ func TestEmailDevStatus(t *testing.T) {
 			t.Fatalf("status = %q, want %q", status, want)
 		}
 	})
+}
+
+// An email worker that fails at startup stops the rest of pug dev with it, so
+// the launcher starts one only when the worker's own provider would start.
+func TestEmailDevStatusAgreesWithWorker(t *testing.T) {
+	configured := map[string]string{
+		"PUG_RESEND_API_KEY":              "test-api-key",
+		"PUG_SES_REGION":                  "us-east-1",
+		"PUG_CLOUDFLARE_EMAIL_ACCOUNT_ID": "test-account",
+		"PUG_CLOUDFLARE_EMAIL_API_TOKEN":  "test-token",
+	}
+	t.Setenv("PUG_DASHBOARD_BASE_URL", "https://dashboard.example")
+	t.Setenv("PUG_EMAIL_FROM", "noreply@example.com")
+	for key, value := range configured {
+		t.Setenv(key, value)
+	}
+
+	check := func(t *testing.T) {
+		t.Helper()
+		_, err := fallback.NewProvider(t.Context())
+		if enabled, status := emailDevStatus(t.Context()); enabled != (err == nil) {
+			t.Errorf("enabled = %v (%s), but the worker's provider gives error %v", enabled, status, err)
+		}
+	}
+	for _, provider := range []string{"resend", "ses", "cloudflare", "", " resend", "Resend", "SES", "Cloudflare"} {
+		t.Run(fmt.Sprintf("%q", provider), func(t *testing.T) {
+			t.Setenv("PUG_EMAIL_PROVIDER", provider)
+			check(t)
+			for key := range configured {
+				t.Run("without "+key, func(t *testing.T) {
+					t.Setenv(key, "")
+					check(t)
+				})
+			}
+		})
+	}
 }
 
 func TestRenderEmailPreviewKinds(t *testing.T) {

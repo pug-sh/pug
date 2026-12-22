@@ -30,6 +30,7 @@ import (
 	"github.com/pug-sh/pug/internal/app/workers/profiles/identify"
 	"github.com/pug-sh/pug/internal/app/workers/profiles/upsert"
 	coreemail "github.com/pug-sh/pug/internal/core/email"
+	"github.com/pug-sh/pug/internal/core/email/fallback"
 	"github.com/pug-sh/pug/internal/core/email/templates"
 	natsworker "github.com/pug-sh/pug/internal/deps/nats"
 	"github.com/pug-sh/pug/internal/dotenv"
@@ -116,7 +117,7 @@ func runMigrateSteps(ctx context.Context, steps []migrateStep) error {
 	return nil
 }
 
-func emailDevStatus() (bool, string) {
+func emailDevStatus(ctx context.Context) (bool, string) {
 	if os.Getenv("PUG_DASHBOARD_BASE_URL") == "" {
 		return false, "disabled (missing PUG_DASHBOARD_BASE_URL)"
 	}
@@ -124,18 +125,33 @@ func emailDevStatus() (bool, string) {
 		return false, "disabled (missing PUG_EMAIL_FROM)"
 	}
 
-	provider := strings.TrimSpace(strings.ToLower(os.Getenv("PUG_EMAIL_PROVIDER")))
-	if provider == "" {
-		provider = "resend"
+	// Read as the worker reads it: a value the worker refuses stops it at
+	// startup, and with it the rest of pug dev.
+	provider, err := fallback.SelectedProvider(ctx)
+	if err != nil {
+		return false, fmt.Sprintf("disabled (%v)", err)
 	}
 
 	switch provider {
-	case "resend":
+	case fallback.ProviderResend:
 		if os.Getenv("PUG_RESEND_API_KEY") == "" {
 			return false, "disabled (missing PUG_RESEND_API_KEY for resend)"
 		}
 		return true, "email"
-	case "ses":
+	case fallback.ProviderSES:
+		// The provider needs this one even when AWS_REGION is set.
+		if os.Getenv("PUG_SES_REGION") == "" {
+			return false, "disabled (missing PUG_SES_REGION for ses)"
+		}
+		return true, "email"
+	case fallback.ProviderCloudflare:
+		// Blank counts as missing, as the provider reads it.
+		if strings.TrimSpace(os.Getenv("PUG_CLOUDFLARE_EMAIL_ACCOUNT_ID")) == "" {
+			return false, "disabled (missing PUG_CLOUDFLARE_EMAIL_ACCOUNT_ID for cloudflare)"
+		}
+		if strings.TrimSpace(os.Getenv("PUG_CLOUDFLARE_EMAIL_API_TOKEN")) == "" {
+			return false, "disabled (missing PUG_CLOUDFLARE_EMAIL_API_TOKEN for cloudflare)"
+		}
 		return true, "email"
 	default:
 		return false, fmt.Sprintf("disabled (unsupported provider %q)", provider)
@@ -365,7 +381,7 @@ var devCmd = &cobra.Command{
 		fmt.Println(bold + "Workers:" + reset)
 		fmt.Println("  "+yellow+"Profiles:"+reset, "identify, alias, upsert")
 		fmt.Println("  "+yellow+"Events:"+reset, "events")
-		emailEnabled, emailStatus := emailDevStatus()
+		emailEnabled, emailStatus := emailDevStatus(sigCtx)
 		fmt.Println("  "+yellow+"Email:"+reset, emailStatus)
 		demoEnabled := demoworker.Enabled(sigCtx)
 		if demoEnabled {
