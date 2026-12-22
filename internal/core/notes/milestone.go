@@ -164,10 +164,7 @@ func (s *Service) milestones(ctx context.Context, projects []Project, now time.T
 			errs = append(errs, err)
 		}
 	}
-	if err := ctx.Err(); err != nil {
-		errs = append(errs, failed(ctx, "cut the milestones short", err))
-	}
-	return res, errors.Join(errs...)
+	return res, errors.Join(cutShort(ctx, "the milestones", errs)...)
 }
 
 // bestDaysInZone judges one zone's projects' days. A project with a live note

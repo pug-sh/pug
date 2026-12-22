@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	chdriver "github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 	"github.com/jackc/pgx/v5"
 	"github.com/rs/xid"
 	"github.com/sethvargo/go-envconfig"
@@ -22,6 +23,7 @@ import (
 	"github.com/pug-sh/pug/internal/attribution"
 	coreannotations "github.com/pug-sh/pug/internal/core/annotations"
 	"github.com/pug-sh/pug/internal/core/insights/rollup30m"
+	chdb "github.com/pug-sh/pug/internal/deps/clickhouse"
 )
 
 // runs is a source that counts the projects it was handed and returns err.
@@ -260,7 +262,7 @@ func (f *fixture) growingAndNew(t *testing.T, source string, visitors int) []Pro
 
 // A note grows on nearly every pass while its day lasts. In a zone with many of them, passes that are cut short would
 // never get to a new note that waited for them all.
-func TestNewNotesComeBeforeGrowingOnes(t *testing.T) {
+func TestMilestonesAndLaunchesWriteNewNotesFirst(t *testing.T) {
 	for _, c := range []struct {
 		name, source string
 		visitors     int // under 20 make no best day
@@ -286,6 +288,73 @@ func TestNewNotesComeBeforeGrowingOnes(t *testing.T) {
 			}
 			if n := strings.Count(logs.String(), "level=ERROR"); n != 1 {
 				t.Errorf("%d error lines, want 1:\n%s", n, logs)
+			}
+		})
+	}
+}
+
+// cutConn calls cut as its read numbered at, from 0, begins, so that the read fails as one does that the deadline cuts
+// off.
+type cutConn struct {
+	chdriver.Conn
+	at, reads int
+	cut       func()
+}
+
+func (c *cutConn) begin() {
+	if c.reads == c.at {
+		c.cut()
+	}
+	c.reads++
+}
+
+func (c *cutConn) Query(ctx context.Context, query string, args ...any) (chdriver.Rows, error) {
+	c.begin()
+	return c.Conn.Query(ctx, query, args...)
+}
+
+func (c *cutConn) QueryRow(ctx context.Context, query string, args ...any) chdriver.Row {
+	c.begin()
+	return c.Conn.QueryRow(ctx, query, args...)
+}
+
+// Whichever read the deadline cuts off, the source logs one error for both. The switches are off, so that every run finds
+// the same notes stored.
+func TestAReadCutOffIsLoggedOnce(t *testing.T) {
+	for _, c := range []struct {
+		name, source string
+		visitors     int // under 20 make no best day
+	}{
+		{"milestones", "milestone", 40},
+		{"page launches", "page_launch", 40},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newFixture(t)
+			projects := f.growingAndNew(t, c.source, c.visitors)
+			conn := &cutConn{Conn: f.ch.Conn}
+			svc := f.service(Config{})
+			svc.ch = &chdb.Conn{Conn: conn}
+			run := sourceNamed(svc, c.source)
+
+			for {
+				ctx, cancel := context.WithCancel(t.Context())
+				conn.reads, conn.cut = 0, cancel
+				logs := logsUntil(t, "", nil)
+				_, err := run(ctx, projects, at(14, 20, 5))
+				cancel()
+				if conn.reads <= conn.at {
+					break // the source has no more reads
+				}
+				if !errors.Is(err, context.Canceled) {
+					t.Errorf("read %d: error = %v, want the deadline's", conn.at, err)
+				}
+				if n := strings.Count(logs.String(), "level=ERROR"); n != 1 {
+					t.Errorf("read %d: %d error lines, want 1:\n%s", conn.at, n, logs)
+				}
+				conn.at++
+			}
+			if conn.at < 8 {
+				t.Errorf("the source made %d reads, want 8 at least, for a new note and one that grows", conn.at)
 			}
 		})
 	}

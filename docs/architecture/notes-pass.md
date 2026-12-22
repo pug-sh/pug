@@ -37,10 +37,7 @@ Each pass:
    notes extended, skips).
 
 Each pass starts one project further on than the last, so that when passes run out of their 3
-minutes, they don't all leave out the same projects. Milestones and page launches also write a
-zone's new notes before those that grow. A new note is written once, but one that grows is written
-on nearly every pass, and many of them would leave the new ones no time. A best day can't wait for a
-later day's pass: it is noted only while it lasts.
+minutes, they don't all leave out the same projects.
 
 Every note goes through `annotations.WritePugNote` ([annotations.md](annotations.md)), which
 extends the live note of the same group key instead of writing a second one, and only if it is
@@ -393,7 +390,8 @@ those rows, and only for a candidate with none, one of every older row and one o
 project with such visitors every day stops at the 28 days.
 
 Past the pass's 3 minutes, best days and first AI visits stop with one error between them, and the
-notes they wrote stay.
+notes they wrote stay. Both write a zone's new notes before they extend its live ones, as traffic
+sources do. A best day needs that most, since no later day's pass can note it.
 
 ## Page launches
 
@@ -444,7 +442,8 @@ the next. A read names 20 pages at most, and more take more reads: a path can ta
 ClickHouse takes 256 KiB of query text by default. Past 1 GiB of pages a read goes on from disk, so
 a site with very many of them slows its zone's read and doesn't fail it.
 
-Past the pass's 3 minutes, this source stops with one error too, and the notes it wrote stay.
+Past the pass's 3 minutes, this source stops with one error too, and the notes it wrote stay. It
+writes a zone's new notes first too.
 
 ## Wrong clocks
 
