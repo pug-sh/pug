@@ -922,3 +922,30 @@ func TestSourceNoteStopsGrowingAt90Days(t *testing.T) {
 	}
 	checkSpan(t, got[0], start, start.Add(90*24*time.Hour))
 }
+
+// ClickHouse takes 256 KiB of query text by default, and these domains' names take about 300 KB together.
+func TestSourceHistoryOfManyLongDomains(t *testing.T) {
+	f := newFixture(t)
+	p := f.project(t, "")
+	label := strings.Repeat("a", 60)
+	cands := make([]sourceCandidate, 1500)
+	for i := range cands {
+		cands[i] = sourceCandidate{projectID: p, domain: fmt.Sprintf("%s.%s.%s.d%04d.example", label, label, label, i)}
+	}
+	first, last := cands[0], cands[len(cands)-1]
+	f.insert(t, append(onDay(p, 3, 3, first.domain), onDay(p, 4, 3, last.domain)...)...)
+
+	starts := dayStarts(time.UTC, at(4, 12, 0), historyDays+1)
+	got, err := reader{ch: f.ch.Conn}.sourceHistory(t.Context(), cands, starts[:historyDays], starts[historyDays])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != len(cands) {
+		t.Errorf("%d domains' days, want %d", len(got), len(cands))
+	}
+	for c, want := range map[sourceCandidate]int64{first: 3, last: 4} {
+		if days := got[c.key()]; len(days) != historyDays || days[historyDays-1] != want {
+			t.Errorf("days of %s = %v, want %d visitors on the last", c.domain, days, want)
+		}
+	}
+}

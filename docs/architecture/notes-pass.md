@@ -142,7 +142,8 @@ of the 30-minute rollup. For each of the two days:
 
 - for each zone, one read of the day's referrer rows of its projects;
 - for the projects with a candidate left, their hostnames and their first events, and the
-  candidates' history in one read;
+  candidates' history, at most 200 domains a read, since ClickHouse takes 256 KiB of query text by
+  default;
 - for each candidate whose project has a usual day, one Postgres read of its live note, which the
   rule needs;
 - for each note, two reads of the one domain's rows: the day's half hours and the span's visitors;
