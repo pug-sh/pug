@@ -53,6 +53,10 @@ at another domain, or that has no page. The rest are taken for the site's own, a
 `hello@shop.example.com` on `www.shop.example.com`. Profile traits are left out: an address there was
 sent on purpose, as identify's email.
 
+Each place also gives the time of its latest event with an external address. A `WARN` stays for up to
+30 days after a site stops sending people's addresses, and a contact link that is still clicked keeps
+the check's newest event recent, so that time is what shows that a fix worked.
+
 `WARN` when one place holds two external addresses or more, which are usually people's. `INFO` for
 any others: one external address alone is often a contact link's at a mail provider. The site's own
 are only `INFO` however many they are, so a company's tool on its own domain gets no warning for the

@@ -205,8 +205,10 @@ type addressPlace struct {
 	propertyName      string
 	events, addresses int64
 	// external is how many of the addresses were on an event whose page is at
-	// another domain, or that has no page.
-	external int64
+	// another domain, or that has no page, and lastExternal when the latest such
+	// event was dated.
+	external     int64
+	lastExternal time.Time
 }
 
 // emailAddressCheck judges the places that held addresses, and all, the events
@@ -225,6 +227,9 @@ func emailAddressCheck(places []addressPlace, all found) *healthv1.TrackingCheck
 		}.Build()
 		if p.kind == healthv1.EmailAddressPlaceKind_EMAIL_ADDRESS_PLACE_KIND_PROPERTY {
 			place.SetName(cleanText(p.propertyName, maxNameRunes))
+		}
+		if p.external > 0 {
+			place.SetNewestExternalAddressTime(timestamppb.New(p.lastExternal))
 		}
 		details.SetPlaces(append(details.GetPlaces(), place))
 	}

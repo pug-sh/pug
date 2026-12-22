@@ -44,10 +44,10 @@ export enum TrackingCheckKind {
   TRACKING_CHECK_KIND_OLD_BROWSER_SDK = 1;
   // Email addresses in what events carry: a custom property's value, a click's
   // text or a page's URL. Profile traits are left out, since an address there
-  // was sent on purpose. WARN when a place holds two or more distinct addresses
-  // at another domain than their event's page, which are usually people's. INFO
-  // for any others: one alone is often a contact link's, and those at the
-  // page's own domain are taken for the site's.
+  // was sent on purpose. WARN when a place has an external_address_count of two
+  // or more, which are usually people's. INFO for any others: one alone is
+  // often a contact link's, and those at the page's own domain are taken for
+  // the site's.
   TRACKING_CHECK_KIND_EMAIL_ADDRESSES = 2;
   // Events dated 5 minutes or more after they arrived, as when a clock runs
   // ahead or a local time is sent as UTC. It counts the events dated from the
@@ -131,6 +131,11 @@ export message EmailAddressPlace {
   // has no page. Two or more make the check WARN. The rest are taken for the
   // site's own, as in a contact link.
   int64 external_address_count = 5;
+  // When the latest event that held one of those external addresses there was
+  // dated. The check's newest_event_time covers the site's own too, so this is
+  // what stops moving once a site no longer sends people's. Unset when
+  // external_address_count is 0.
+  google.protobuf.Timestamp newest_external_address_time = 6;
 }
 
 export enum EmailAddressPlaceKind {

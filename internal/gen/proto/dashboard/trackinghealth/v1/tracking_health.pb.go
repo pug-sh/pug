@@ -32,10 +32,10 @@ const (
 	TrackingCheckKind_TRACKING_CHECK_KIND_OLD_BROWSER_SDK TrackingCheckKind = 1
 	// Email addresses in what events carry: a custom property's value, a click's
 	// text or a page's URL. Profile traits are left out, since an address there
-	// was sent on purpose. WARN when a place holds two or more distinct addresses
-	// at another domain than their event's page, which are usually people's. INFO
-	// for any others: one alone is often a contact link's, and those at the
-	// page's own domain are taken for the site's.
+	// was sent on purpose. WARN when a place has an external_address_count of two
+	// or more, which are usually people's. INFO for any others: one alone is
+	// often a contact link's, and those at the page's own domain are taken for
+	// the site's.
 	TrackingCheckKind_TRACKING_CHECK_KIND_EMAIL_ADDRESSES TrackingCheckKind = 2
 	// Events dated 5 minutes or more after they arrived, as when a clock runs
 	// ahead or a local time is sent as UTC. It counts the events dated from the
@@ -1033,16 +1033,17 @@ func (b0 EmailAddressDetails_builder) Build() *EmailAddressDetails {
 
 // A place in events that held email addresses: never an address, only counts.
 type EmailAddressPlace struct {
-	state                           protoimpl.MessageState `protogen:"opaque.v1"`
-	xxx_hidden_Kind                 EmailAddressPlaceKind  `protobuf:"varint,1,opt,name=kind,enum=dashboard.trackinghealth.v1.EmailAddressPlaceKind"`
-	xxx_hidden_Name                 *string                `protobuf:"bytes,2,opt,name=name"`
-	xxx_hidden_EventCount           int64                  `protobuf:"varint,3,opt,name=event_count,json=eventCount"`
-	xxx_hidden_AddressCount         int64                  `protobuf:"varint,4,opt,name=address_count,json=addressCount"`
-	xxx_hidden_ExternalAddressCount int64                  `protobuf:"varint,5,opt,name=external_address_count,json=externalAddressCount"`
-	XXX_raceDetectHookData          protoimpl.RaceDetectHookData
-	XXX_presence                    [1]uint32
-	unknownFields                   protoimpl.UnknownFields
-	sizeCache                       protoimpl.SizeCache
+	state                                protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Kind                      EmailAddressPlaceKind  `protobuf:"varint,1,opt,name=kind,enum=dashboard.trackinghealth.v1.EmailAddressPlaceKind"`
+	xxx_hidden_Name                      *string                `protobuf:"bytes,2,opt,name=name"`
+	xxx_hidden_EventCount                int64                  `protobuf:"varint,3,opt,name=event_count,json=eventCount"`
+	xxx_hidden_AddressCount              int64                  `protobuf:"varint,4,opt,name=address_count,json=addressCount"`
+	xxx_hidden_ExternalAddressCount      int64                  `protobuf:"varint,5,opt,name=external_address_count,json=externalAddressCount"`
+	xxx_hidden_NewestExternalAddressTime *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=newest_external_address_time,json=newestExternalAddressTime"`
+	XXX_raceDetectHookData               protoimpl.RaceDetectHookData
+	XXX_presence                         [1]uint32
+	unknownFields                        protoimpl.UnknownFields
+	sizeCache                            protoimpl.SizeCache
 }
 
 func (x *EmailAddressPlace) Reset() {
@@ -1110,29 +1111,40 @@ func (x *EmailAddressPlace) GetExternalAddressCount() int64 {
 	return 0
 }
 
+func (x *EmailAddressPlace) GetNewestExternalAddressTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.xxx_hidden_NewestExternalAddressTime
+	}
+	return nil
+}
+
 func (x *EmailAddressPlace) SetKind(v EmailAddressPlaceKind) {
 	x.xxx_hidden_Kind = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 5)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 6)
 }
 
 func (x *EmailAddressPlace) SetName(v string) {
 	x.xxx_hidden_Name = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 5)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 6)
 }
 
 func (x *EmailAddressPlace) SetEventCount(v int64) {
 	x.xxx_hidden_EventCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 5)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 6)
 }
 
 func (x *EmailAddressPlace) SetAddressCount(v int64) {
 	x.xxx_hidden_AddressCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 5)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 6)
 }
 
 func (x *EmailAddressPlace) SetExternalAddressCount(v int64) {
 	x.xxx_hidden_ExternalAddressCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 5)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 6)
+}
+
+func (x *EmailAddressPlace) SetNewestExternalAddressTime(v *timestamppb.Timestamp) {
+	x.xxx_hidden_NewestExternalAddressTime = v
 }
 
 func (x *EmailAddressPlace) HasKind() bool {
@@ -1170,6 +1182,13 @@ func (x *EmailAddressPlace) HasExternalAddressCount() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
 }
 
+func (x *EmailAddressPlace) HasNewestExternalAddressTime() bool {
+	if x == nil {
+		return false
+	}
+	return x.xxx_hidden_NewestExternalAddressTime != nil
+}
+
 func (x *EmailAddressPlace) ClearKind() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_Kind = EmailAddressPlaceKind_EMAIL_ADDRESS_PLACE_KIND_UNSPECIFIED
@@ -1195,6 +1214,10 @@ func (x *EmailAddressPlace) ClearExternalAddressCount() {
 	x.xxx_hidden_ExternalAddressCount = 0
 }
 
+func (x *EmailAddressPlace) ClearNewestExternalAddressTime() {
+	x.xxx_hidden_NewestExternalAddressTime = nil
+}
+
 type EmailAddressPlace_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
@@ -1212,6 +1235,11 @@ type EmailAddressPlace_builder struct {
 	// has no page. Two or more make the check WARN. The rest are taken for the
 	// site's own, as in a contact link.
 	ExternalAddressCount *int64
+	// When the latest event that held one of those external addresses there was
+	// dated. The check's newest_event_time covers the site's own too, so this is
+	// what stops moving once a site no longer sends people's. Unset when
+	// external_address_count is 0.
+	NewestExternalAddressTime *timestamppb.Timestamp
 }
 
 func (b0 EmailAddressPlace_builder) Build() *EmailAddressPlace {
@@ -1219,25 +1247,26 @@ func (b0 EmailAddressPlace_builder) Build() *EmailAddressPlace {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.Kind != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 5)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 6)
 		x.xxx_hidden_Kind = *b.Kind
 	}
 	if b.Name != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 5)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 6)
 		x.xxx_hidden_Name = b.Name
 	}
 	if b.EventCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 5)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 6)
 		x.xxx_hidden_EventCount = *b.EventCount
 	}
 	if b.AddressCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 5)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 6)
 		x.xxx_hidden_AddressCount = *b.AddressCount
 	}
 	if b.ExternalAddressCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 5)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 6)
 		x.xxx_hidden_ExternalAddressCount = *b.ExternalAddressCount
 	}
+	x.xxx_hidden_NewestExternalAddressTime = b.NewestExternalAddressTime
 	return m0
 }
 
@@ -1509,14 +1538,15 @@ const file_dashboard_trackinghealth_v1_tracking_health_proto_rawDesc = "" +
 	"\vevent_count\x18\x02 \x01(\x03R\n" +
 	"eventCountX\x02\"_\n" +
 	"\x13EmailAddressDetails\x12F\n" +
-	"\x06places\x18\x01 \x03(\v2..dashboard.trackinghealth.v1.EmailAddressPlaceR\x06placesX\x02\"\xed\x01\n" +
+	"\x06places\x18\x01 \x03(\v2..dashboard.trackinghealth.v1.EmailAddressPlaceR\x06placesX\x02\"\xca\x02\n" +
 	"\x11EmailAddressPlace\x12F\n" +
 	"\x04kind\x18\x01 \x01(\x0e22.dashboard.trackinghealth.v1.EmailAddressPlaceKindR\x04kind\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1f\n" +
 	"\vevent_count\x18\x03 \x01(\x03R\n" +
 	"eventCount\x12#\n" +
 	"\raddress_count\x18\x04 \x01(\x03R\faddressCount\x124\n" +
-	"\x16external_address_count\x18\x05 \x01(\x03R\x14externalAddressCountX\x02\"\xe9\x01\n" +
+	"\x16external_address_count\x18\x05 \x01(\x03R\x14externalAddressCount\x12[\n" +
+	"\x1cnewest_external_address_time\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\x19newestExternalAddressTimeX\x02\"\xe9\x01\n" +
 	"\x12ClocksAheadDetails\x12.\n" +
 	"\x13checked_event_count\x18\x01 \x01(\x03R\x11checkedEventCount\x12,\n" +
 	"\x12future_event_count\x18\x02 \x01(\x03R\x10futureEventCount\x12K\n" +
@@ -1576,15 +1606,16 @@ var file_dashboard_trackinghealth_v1_tracking_health_proto_depIdxs = []int32{
 	7,  // 11: dashboard.trackinghealth.v1.OldBrowserSdkDetails.versions:type_name -> dashboard.trackinghealth.v1.SdkVersionCount
 	9,  // 12: dashboard.trackinghealth.v1.EmailAddressDetails.places:type_name -> dashboard.trackinghealth.v1.EmailAddressPlace
 	2,  // 13: dashboard.trackinghealth.v1.EmailAddressPlace.kind:type_name -> dashboard.trackinghealth.v1.EmailAddressPlaceKind
-	12, // 14: dashboard.trackinghealth.v1.ClocksAheadDetails.worst_day_start_time:type_name -> google.protobuf.Timestamp
-	12, // 15: dashboard.trackinghealth.v1.BeforeProjectDetails.project_create_time:type_name -> google.protobuf.Timestamp
-	3,  // 16: dashboard.trackinghealth.v1.TrackingHealthService.GetTrackingHealth:input_type -> dashboard.trackinghealth.v1.GetTrackingHealthRequest
-	4,  // 17: dashboard.trackinghealth.v1.TrackingHealthService.GetTrackingHealth:output_type -> dashboard.trackinghealth.v1.GetTrackingHealthResponse
-	17, // [17:18] is the sub-list for method output_type
-	16, // [16:17] is the sub-list for method input_type
-	16, // [16:16] is the sub-list for extension type_name
-	16, // [16:16] is the sub-list for extension extendee
-	0,  // [0:16] is the sub-list for field type_name
+	12, // 14: dashboard.trackinghealth.v1.EmailAddressPlace.newest_external_address_time:type_name -> google.protobuf.Timestamp
+	12, // 15: dashboard.trackinghealth.v1.ClocksAheadDetails.worst_day_start_time:type_name -> google.protobuf.Timestamp
+	12, // 16: dashboard.trackinghealth.v1.BeforeProjectDetails.project_create_time:type_name -> google.protobuf.Timestamp
+	3,  // 17: dashboard.trackinghealth.v1.TrackingHealthService.GetTrackingHealth:input_type -> dashboard.trackinghealth.v1.GetTrackingHealthRequest
+	4,  // 18: dashboard.trackinghealth.v1.TrackingHealthService.GetTrackingHealth:output_type -> dashboard.trackinghealth.v1.GetTrackingHealthResponse
+	18, // [18:19] is the sub-list for method output_type
+	17, // [17:18] is the sub-list for method input_type
+	17, // [17:17] is the sub-list for extension type_name
+	17, // [17:17] is the sub-list for extension extendee
+	0,  // [0:17] is the sub-list for field type_name
 }
 
 func init() { file_dashboard_trackinghealth_v1_tracking_health_proto_init() }

@@ -419,6 +419,48 @@ func TestEmailAddressesOfOnePlace(t *testing.T) {
 	}
 }
 
+// A site that stops sending people's addresses keeps its WARN until they leave
+// the window, while its contact link is still clicked: the times of the
+// external addresses alone show that they stopped.
+func TestEmailAddressesDatesTheExternalOnes(t *testing.T) {
+	f := setup(t)
+	now := time.Date(2026, 3, 20, 12, 0, 0, 0, time.UTC)
+	at := func(d int) time.Time { return now.Add(-time.Duration(d) * day24) }
+	event := func(kind string, d int, name, address string) testutil.Event {
+		return testutil.Event{
+			Kind: kind, Auto: map[string]string{"$url": "https://shop.example.com/"},
+			Custom: map[string]string{name: address}, OccurTime: at(d),
+		}
+	}
+	f.insert(
+		event("signup", 9, "email", "ana@example.org"),
+		event("signup", 8, "email", "bo@example.org"),
+		event("click", 6, "text", "bo@example.org"),
+		event("click", 5, "text", "cy@example.org"),
+		event("click", 7, "text", "ana@example.org"),
+		event("click", 1, "text", "sales@example.com"),
+		event("contact_shown", 2, "contact", "help@example.com"),
+	)
+	c := f.check(Project{Timezone: "UTC"}, now, healthv1.TrackingCheckKind_TRACKING_CHECK_KIND_EMAIL_ADDRESSES)
+	if c.GetState() != warn {
+		t.Errorf("state = %v, want WARN", c.GetState())
+	}
+	seen(t, c, at(9), at(1))
+	want := []place{{clickText, "", 4, 4, 3}, {property, "email", 2, 2, 2}, {property, "contact", 1, 1, 0}}
+	if got := places(c); !slices.Equal(got, want) {
+		t.Fatalf("places = %v, want %v", got, want)
+	}
+	got := c.GetEmailAddresses().GetPlaces()
+	for i, want := range []time.Time{at(5), at(8)} {
+		if newest := got[i].GetNewestExternalAddressTime().AsTime(); !newest.Equal(want) {
+			t.Errorf("%v: newest external address = %v, want %v", got[i].GetKind(), newest, want)
+		}
+	}
+	if got[2].HasNewestExternalAddressTime() {
+		t.Errorf("the site's own address: newest external address = %v, want none", got[2].GetNewestExternalAddressTime().AsTime())
+	}
+}
+
 func TestEmailAddressesListsPeoplesFirst(t *testing.T) {
 	f := setup(t)
 	now := time.Date(2026, 3, 10, 12, 0, 0, 0, time.UTC)

@@ -215,8 +215,8 @@ func TestEmailAddressCheck(t *testing.T) {
 	}
 
 	c := emailAddressCheck([]addressPlace{
-		{kind: property, propertyName: "email\x00" + strings.Repeat("n", 200), events: 9, addresses: 4, external: 1},
-		{kind: clickText, propertyName: "text", events: 5, addresses: 1},
+		{kind: property, propertyName: "email\x00" + strings.Repeat("n", 200), events: 9, addresses: 4, external: 1, lastExternal: on(2, 0)},
+		{kind: clickText, propertyName: "text", events: 5, addresses: 1, lastExternal: time.Unix(0, 0)},
 	}, found{events: 11, first: on(1, 0), last: on(3, 0)})
 	if c.GetEventCount() != 11 {
 		t.Errorf("count = %d, want every event's 11", c.GetEventCount())
@@ -226,6 +226,10 @@ func TestEmailAddressCheck(t *testing.T) {
 	want := []place{{property, "email" + strings.Repeat("n", 123), 9, 4, 1}, {clickText, "", 5, 1, 0}}
 	if got := places(c); !slices.Equal(got, want) {
 		t.Errorf("places = %v, want %v", got, want)
+	}
+	// The site's own addresses have no external time.
+	if got := c.GetEmailAddresses().GetPlaces(); !got[0].GetNewestExternalAddressTime().AsTime().Equal(on(2, 0)) || got[1].HasNewestExternalAddressTime() {
+		t.Errorf("newest external addresses = %v, %v, want %v and none", got[0].GetNewestExternalAddressTime(), got[1].GetNewestExternalAddressTime(), on(2, 0))
 	}
 }
 
