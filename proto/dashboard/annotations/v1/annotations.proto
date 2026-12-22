@@ -147,11 +147,11 @@ export message TrafficSourceDetails {
   int32 day_count = 4;
   // Its average day over the 28 days before the first of them.
   double usual_daily_visitors = 5;
-  // The path that the most of its visitors opened on one day of the note,
-  // when 15 or more did. Unset until one did.
+  // The path that the most of its visitors landed on, on one day of the note,
+  // when 15 or more did. Unset until 15 did.
   TrafficSourcePage landing_page = 6;
   // The campaign that the most of its visitors arrived with on one day of the
-  // note, when 15 or more did. Unset until one did.
+  // note, when 15 or more did. Unset until 15 did.
   TrafficSourceCampaign campaign = 7;
   // How many of its visitors took a next step after arriving, against how many
   // of the project's visitors usually do. Unset on a note written before pug
@@ -186,8 +186,8 @@ export message TrafficSourceOutcome {
 export message TrafficSourcePage {
   // The path, cut to 100 characters.
   string path = 1;
-  // Distinct visitors from the referrer that opened it on its busiest day of
-  // the note.
+  // Distinct visitors from the referrer that landed on it on its busiest day
+  // of the note.
   int64 peak_day_visitor_count = 2;
 }
 

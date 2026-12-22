@@ -113,7 +113,7 @@ func (q *Queries) GetLiveBurstAnnotation(ctx context.Context, arg GetLiveBurstAn
 }
 
 const getLivePugAnnotation = `-- name: GetLivePugAnnotation :one
-select id, start_time, end_time, delete_time, details, version
+select id, start_time, end_time, details, version
 from annotations
 where project_id = $1
   and origin = $2
@@ -131,12 +131,11 @@ type GetLivePugAnnotationParams struct {
 }
 
 type GetLivePugAnnotationRow struct {
-	ID         string
-	StartTime  pgtype.Timestamptz
-	EndTime    pgtype.Timestamptz
-	DeleteTime pgtype.Timestamptz
-	Details    []byte
-	Version    int64
+	ID        string
+	StartTime pgtype.Timestamptz
+	EndTime   pgtype.Timestamptz
+	Details   []byte
+	Version   int64
 }
 
 // The latest note of an origin and key that ended at or after ended_after, dismissed or not, through
@@ -154,7 +153,6 @@ func (q *Queries) GetLivePugAnnotation(ctx context.Context, arg GetLivePugAnnota
 		&i.ID,
 		&i.StartTime,
 		&i.EndTime,
-		&i.DeleteTime,
 		&i.Details,
 		&i.Version,
 	)
@@ -318,7 +316,7 @@ func (q *Queries) ListBurstAnnotationSpans(ctx context.Context, arg ListBurstAnn
 }
 
 const listLivePugAnnotations = `-- name: ListLivePugAnnotations :many
-select distinct on (project_id) project_id, id, start_time, end_time, delete_time, details, version
+select distinct on (project_id) project_id, id, start_time, end_time, details, version
 from annotations
 where origin = $1
   and group_key = $2::text
@@ -333,13 +331,12 @@ type ListLivePugAnnotationsParams struct {
 }
 
 type ListLivePugAnnotationsRow struct {
-	ProjectID  string
-	ID         string
-	StartTime  pgtype.Timestamptz
-	EndTime    pgtype.Timestamptz
-	DeleteTime pgtype.Timestamptz
-	Details    []byte
-	Version    int64
+	ProjectID string
+	ID        string
+	StartTime pgtype.Timestamptz
+	EndTime   pgtype.Timestamptz
+	Details   []byte
+	Version   int64
 }
 
 // GetLivePugAnnotation's note for every project that has one, in one read.
@@ -357,7 +354,62 @@ func (q *Queries) ListLivePugAnnotations(ctx context.Context, arg ListLivePugAnn
 			&i.ID,
 			&i.StartTime,
 			&i.EndTime,
-			&i.DeleteTime,
+			&i.Details,
+			&i.Version,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLivePugAnnotationsByKey = `-- name: ListLivePugAnnotationsByKey :many
+select distinct on (project_id, group_key) project_id, group_key::text as group_key, id, start_time, end_time, details, version
+from annotations
+where project_id = any($1::char(20)[])
+  and origin = $2
+  and group_key is not null
+  and end_time >= $3
+order by project_id, group_key, end_time desc, id desc
+`
+
+type ListLivePugAnnotationsByKeyParams struct {
+	ProjectIds []string
+	Origin     string
+	EndedAfter pgtype.Timestamptz
+}
+
+type ListLivePugAnnotationsByKeyRow struct {
+	ProjectID string
+	GroupKey  string
+	ID        string
+	StartTime pgtype.Timestamptz
+	EndTime   pgtype.Timestamptz
+	Details   []byte
+	Version   int64
+}
+
+// GetLivePugAnnotation's note for every key of an origin that has one, for each of project_ids, in one read.
+// project_ids are cast to the column's own type, or no index on it could find them.
+func (q *Queries) ListLivePugAnnotationsByKey(ctx context.Context, arg ListLivePugAnnotationsByKeyParams) ([]ListLivePugAnnotationsByKeyRow, error) {
+	rows, err := q.db.Query(ctx, listLivePugAnnotationsByKey, arg.ProjectIds, arg.Origin, arg.EndedAfter)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListLivePugAnnotationsByKeyRow
+	for rows.Next() {
+		var i ListLivePugAnnotationsByKeyRow
+		if err := rows.Scan(
+			&i.ProjectID,
+			&i.GroupKey,
+			&i.ID,
+			&i.StartTime,
+			&i.EndTime,
 			&i.Details,
 			&i.Version,
 		); err != nil {

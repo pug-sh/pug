@@ -35,7 +35,7 @@ const (
 // ("l.facebook.com" matches "facebook.com"). Source sets are matched against
 // the lowercased utm_source verbatim, plus the same domain suffix match for
 // utm_source values that are themselves domains.
-// Google's ccTLD family (google.com, google.co.uk, images.google.de, …) is
+// Google's ccTLD family (google.com, google.co.uk, images.google.de) is
 // matched structurally by isGoogleSearchHost instead of enumeration.
 var (
 	searchDomains = []string{
@@ -118,16 +118,16 @@ var (
 //	 1 | paid medium AND search source/ref                     | Paid Search
 //	 2 | paid medium AND social source/ref                     | Paid Social
 //	 3 | paid medium AND video source/ref                      | Paid Video
-//	 4 | medium ∈ {display, banner, expandable, interstitial,  | Display
+//	 4 | medium in {display, banner, expandable, interstitial, | Display
 //	   |           cpm}                                        |
 //	 5 | paid medium, unmatched source                         | Paid Other
 //	 6 | AI source/ref                                         | AI Assistants
 //	 7 | search source/ref, or medium = organic                | Organic Search
-//	 8 | social source/ref, or medium ∈ {social,               | Organic Social
+//	 8 | social source/ref, or medium in {social,              | Organic Social
 //	   |   social-network, social-media, sm}                   |
 //	 9 | video source/ref, or medium = video                   | Organic Video
-//	10 | source or medium ∈ {email, e-mail, e_mail, newsletter}| Email
-//	   |   or a webmail referrer                               |
+//	10 | source or medium in {email, e-mail, e_mail,           | Email
+//	   |   newsletter}, or a webmail referrer                  |
 //	11 | medium = affiliate                                    | Affiliate
 //	12 | ref != ""                                             | Referral
 //	13 | any UTM, or an unresolvable referrer, but             | Unassigned
@@ -180,8 +180,8 @@ func classifyChannel(ref, src, med string, anySignal bool) string {
 }
 
 // isPaidMedium implements the paid-medium pattern ^(.*cp.*|ppc|retargeting|paid.*)$
-// without regexp: any medium containing "cp" (cpc, cpm, ecpc, …), exactly
-// "ppc"/"retargeting", or a "paid" prefix (paid, paid_social, paid-search, …).
+// without regexp: any medium containing "cp" (such as cpc, cpm or ecpc), exactly
+// "ppc"/"retargeting", or a "paid" prefix (such as paid_social or paid-search).
 func isPaidMedium(med string) bool {
 	if med == "" {
 		return false
@@ -232,7 +232,7 @@ func matchesSource(src string, names, domains []string) bool {
 
 // isGoogleSearchHost matches google's SEARCH hosts without enumerating the
 // ccTLDs: a dot-boundary suffix of the host must be "google." followed by a
-// TLD-shaped tail (one or two labels of 2–3 alphabetic chars), AND the whole
+// TLD-shaped tail (one or two labels of 2 or 3 alphabetic chars), AND the whole
 // prefix before it must be a googleSearchSubdomains entry:
 // google.com, google.co.uk and images.google.de match; accounts.google.com,
 // mail.google.com and search.google.com do not. The tail-shape check is what
@@ -261,7 +261,7 @@ func isGoogleSearchHost(host string) bool {
 }
 
 // tldShaped reports whether tail looks like a public-suffix tail of google's
-// ccTLD family: one or two labels, each 2–3 lowercase-alphabetic characters
+// ccTLD family: one or two labels, each 2 or 3 lowercase-alphabetic characters
 // ("com", "de", "co.uk", "com.br"). Cut rather than Split: this runs for every
 // google-referred pageview, and Split's slice would be the only allocation
 // classifyChannel makes.

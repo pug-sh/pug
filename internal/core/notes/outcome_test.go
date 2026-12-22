@@ -591,6 +591,39 @@ func TestNoteCountsAStepTakenLate(t *testing.T) {
 	}
 }
 
+// From a surge's second day a pass judges both of its days, and leaves the steps taken since the last pass for the second.
+func TestRunningNoteCountsNextStepsOnceAPass(t *testing.T) {
+	f := newFixture(t)
+	p := f.sourceProject(t, "")
+	f.insert(t, usualVisitors(p, 10)...)
+
+	const n, referrer = 20, "news.example.com"
+	f.insert(t, onDay(p, n, 4, referrer)...)
+	svc := f.on()
+	sourcePass(t, svc, sourceNow)
+	f.insert(t, visits(p, "early", n, at(5, 9, 0), 4*time.Minute, referrer)...)
+	sourcePass(t, svc, at(5, 9, 5))
+
+	last, _ := surgeVisitor(n-1, n, 4, referrer) // came at 19:24
+	f.insert(t, act(p, last, "purchase", at(5, 9, 6), "", nil))
+	f.insert(t, visits(p, "late", n, at(5, 9, 6), 3*time.Minute, referrer)...)
+	if res := sourcePass(t, svc, at(5, 9, 10)); res.Extended != 1 || res.Written != 0 {
+		t.Errorf("a step and more visitors: result = %+v, want 1 extended", res)
+	}
+	before, _ := surgeVisitor(n-2, n, 4, referrer) // came at 18:48
+	f.insert(t, act(p, before, "purchase", at(5, 9, 11), "", nil))
+	if res := sourcePass(t, svc, at(5, 9, 15)); res.Extended != 1 || res.Written != 0 {
+		t.Errorf("a step alone: result = %+v, want 1 extended", res)
+	}
+	got := f.sourceNotes(t, p)
+	if len(got) != 1 {
+		t.Fatalf("%d notes, want 1", len(got))
+	}
+	if o := got[0].details.GetOutcome(); o.GetVisitorCount() != 3*n || o.GetNextStepVisitorCount() != 2 {
+		t.Errorf("outcome = %v, want 2 of 60 visitors", o)
+	}
+}
+
 func TestOutcomeKeepsTheUsualCountsOfItsStart(t *testing.T) {
 	f := newFixture(t)
 	p := f.sourceProject(t, "")

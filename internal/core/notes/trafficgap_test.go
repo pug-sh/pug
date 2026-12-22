@@ -1,8 +1,13 @@
 package notes
 
 import (
+	"bytes"
+	"context"
+	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -469,5 +474,109 @@ func TestGapSwitchOffWritesNothing(t *testing.T) {
 	}
 	if n := f.countNotes(t, p); n != 0 {
 		t.Errorf("%d notes, want none", n)
+	}
+}
+
+// Every read after the deadline fails too, so the projects left get one error
+// together, not one each.
+func TestGapsStopAtTheDeadline(t *testing.T) {
+	f := newFixture(t)
+	var projects []Project
+	for range 4 {
+		p := f.project(t, "")
+		projects = append(projects, Project{ID: p, Loc: time.UTC})
+		f.insert(t, blocks(p, "human", gapEnd, stopped(3))...)
+	}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	var logs bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(onLine{Handler: slog.NewTextHandler(&logs, nil), msg: "pug note", do: cancel}))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+
+	res, err := f.gapsOn().trafficGaps(ctx, projects, gapNow)
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("error = %v, want the deadline's", err)
+	}
+	if res.Written != 1 {
+		t.Errorf("%d notes written, want the first project's alone", res.Written)
+	}
+	if n := strings.Count(logs.String(), "level=ERROR"); n != 1 {
+		t.Errorf("%d error lines, want 1:\n%s", n, logs.String())
+	}
+}
+
+// createdAt makes when the time the project was created.
+func (f *fixture) createdAt(t *testing.T, project string, when time.Time) {
+	t.Helper()
+	if _, err := f.pg.Exec(t.Context(), "update projects set create_time = $1 where id = $2", when, project); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A device whose clock is wrong can date an event before the project existed. The
+// blocks before then have no visitors because there was no project.
+func TestEventsBeforeTheProjectDoNotHideAGap(t *testing.T) {
+	f := newFixture(t)
+	for _, c := range []struct {
+		name string
+		k    int // the block that holds the event
+	}{
+		{"in the blocks read", 25},
+		{"before them", 200},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			p := f.project(t, "")
+			f.createdAt(t, p, blockStart(gapEnd, 11))
+			f.insert(t, blocks(p, "human", gapEnd, stopped(0))...)
+			f.insert(t, visits(p, "wrong-clock", 1, blockStart(gapEnd, c.k), time.Hour, "")...)
+
+			gapPass(t, f.gapsOn(), gapNow)
+			checkGapSpan(t, f.oneGap(t, p), blockStart(gapEnd, 1), gapEnd)
+		})
+	}
+}
+
+// A project's first events often come in the half hour it was created in, whose
+// bucket starts before the project does. This one was tried out then, silent for
+// weeks, and had visitors for nine days.
+func TestFirstEventsAsTheProjectWasCreatedCount(t *testing.T) {
+	f := newFixture(t)
+	p := f.project(t, "")
+	halfHour := blockStart(gapEnd, 60)
+	f.createdAt(t, p, halfHour.Add(17*time.Minute))
+	f.insert(t, visits(p, "try-out", 1, halfHour.Add(20*time.Minute), time.Minute, "")...)
+	f.insert(t, blocks(p, "human", gapEnd, func(k int) int {
+		if k >= 2 && k <= 10 {
+			return 100
+		}
+		return 0
+	})...)
+
+	f.checkNoGap(t, gapPass(t, f.gapsOn(), gapNow), p)
+}
+
+// ClickHouse takes 256 KiB of query text by default, about 10,900 project ids.
+func TestGapCountsReadManyProjects(t *testing.T) {
+	f := newFixture(t)
+	first, last := f.project(t, ""), f.project(t, "")
+	ids := []string{first}
+	for i := range 12_000 {
+		ids = append(ids, fmt.Sprintf("p%019d", i))
+	}
+	ids = append(ids, last)
+	for _, p := range []string{first, last} {
+		f.insert(t, blocks(p, "human", gapEnd, stopped(3))...)
+	}
+
+	counts, err := reader{ch: f.ch.Conn}.readGapCounts(t.Context(), ids, gapEnd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{first, last} {
+		if got := counts[p].blocks[2]; got != 100 {
+			t.Errorf("project %s has %d visitors in block 2, want 100", p, got)
+		}
 	}
 }

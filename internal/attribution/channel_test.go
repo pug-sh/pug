@@ -3,7 +3,7 @@ package attribution
 import "testing"
 
 // TestClassifyChannelRules pins the normative rule table row by row, plus the
-// precedence between rows. The full Input → Derive path is exercised so the
+// precedence between rows. The full Input to Derive path is exercised so the
 // tests also cover UTM completion, self-blanking, and lowercasing feeding the
 // classifier. Editing an expectation here is a taxonomy change: update
 // docs/architecture/web-analytics.md alongside.
@@ -147,9 +147,9 @@ func TestClassifyChannelRules(t *testing.T) {
 		{"self-referral with www collapses to direct", Input{URL: page, Referrer: "https://www.pugandpals.example.com/"}, ChannelDirect},
 		// Auth bounce: blanked before classification, so Direct like a self-referral.
 		{"auth bounce collapses to direct", Input{URL: page, Referrer: "https://accounts.google.com/o/oauth2/v2/auth"}, ChannelDirect},
-		// Precedence: search ref + email medium → Organic Search (rule 7 before 10).
+		// Precedence: search ref + email medium is Organic Search (rule 7 before 10).
 		{"search ref beats email medium", Input{URL: page, Referrer: "https://www.google.com", UTMMedium: "email"}, ChannelOrganicSearch},
-		// Precedence: social ref + affiliate medium → Organic Social (8 before 11).
+		// Precedence: social ref + affiliate medium is Organic Social (8 before 11).
 		{"social ref beats affiliate medium", Input{URL: page, Referrer: "https://reddit.com/x", UTMMedium: "affiliate"}, ChannelOrganicSocial},
 		// Case-insensitivity of src/med.
 		{"uppercase medium classified", Input{URL: page, UTMSource: "Google", UTMMedium: "CPC"}, ChannelPaidSearch},

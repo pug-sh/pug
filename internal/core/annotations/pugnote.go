@@ -27,9 +27,6 @@ type PugNote struct {
 	// Span is [Start, End): such a note's end is exclusive, as a person's
 	// range's is.
 	Span Span
-	// Deleted is a note someone dismissed. A pass still extends it, and it
-	// stays dismissed.
-	Deleted bool
 	// Details is *annotationsv1.TrafficSourceDetails or
 	// *annotationsv1.TrafficGapDetails, by the note's origin.
 	Details proto.Message
@@ -49,9 +46,9 @@ type PugNoteWrite struct {
 	// EndedAfter makes a note of the key that ended at or after it this
 	// episode's, to extend rather than write again.
 	EndedAfter time.Time
-	// Live is the note LivePugNote or LivePugNotes gave the caller for the
-	// key by EndedAfter, or nil when it gave none. The write applies only
-	// while that is still the key's live note, at the version read.
+	// Live is the note LivePugNote, LivePugNotes or LivePugNotesByKey gave the
+	// caller for the key by EndedAfter, or nil when it gave none. The write
+	// applies only while that is still the key's live note, at the version read.
 	Live *PugNote
 	// Span is the whole note's, so it must cover Live's: Text and Details
 	// replace the note's and describe all of it.
@@ -82,7 +79,7 @@ func livePugNote(ctx context.Context, read *dbread.Queries, projectID string, or
 	if err != nil {
 		return nil, fmt.Errorf("get live %s annotation: %w", origin, err)
 	}
-	return pugNote(origin, row.ID, row.StartTime, row.EndTime, row.DeleteTime, row.Details, row.Version)
+	return pugNote(origin, row.ID, row.StartTime, row.EndTime, row.Details, row.Version)
 }
 
 // LivePugNotes returns LivePugNote's note for every project that has one, by
@@ -98,7 +95,7 @@ func (s *Service) LivePugNotes(ctx context.Context, origin annotationsv1.Origin,
 	}
 	notes := make(map[string]*PugNote, len(rows))
 	for _, r := range rows {
-		n, err := pugNote(origin, r.ID, r.StartTime, r.EndTime, r.DeleteTime, r.Details, r.Version)
+		n, err := pugNote(origin, r.ID, r.StartTime, r.EndTime, r.Details, r.Version)
 		if err != nil {
 			return nil, err
 		}
@@ -107,9 +104,34 @@ func (s *Service) LivePugNotes(ctx context.Context, origin annotationsv1.Origin,
 	return notes, nil
 }
 
+// LivePugNotesByKey returns LivePugNote's note for every key of origin that has
+// one, for each of projectIDs, by project id and then by key, in one read.
+func (s *Service) LivePugNotesByKey(ctx context.Context, origin annotationsv1.Origin, projectIDs []string, endedAfter time.Time) (map[string]map[string]*PugNote, error) {
+	rows, err := s.read.ListLivePugAnnotationsByKey(ctx, dbread.ListLivePugAnnotationsByKeyParams{
+		ProjectIds: projectIDs,
+		Origin:     origin.String(),
+		EndedAfter: postgres.NewTimestamptz(endedAfter),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list live %s annotations by key: %w", origin, err)
+	}
+	notes := make(map[string]map[string]*PugNote)
+	for _, r := range rows {
+		n, err := pugNote(origin, r.ID, r.StartTime, r.EndTime, r.Details, r.Version)
+		if err != nil {
+			return nil, err
+		}
+		if notes[r.ProjectID] == nil {
+			notes[r.ProjectID] = make(map[string]*PugNote)
+		}
+		notes[r.ProjectID][r.GroupKey] = n
+	}
+	return notes, nil
+}
+
 // pugNote decodes a note's row as decode does, dropping the fields of its
 // details that a newer pass wrote.
-func pugNote(origin annotationsv1.Origin, id string, start, end, deleted pgtype.Timestamptz, details []byte, version int64) (*PugNote, error) {
+func pugNote(origin annotationsv1.Origin, id string, start, end pgtype.Timestamptz, details []byte, version int64) (*PugNote, error) {
 	d := detailsMessage(origin)
 	if d == nil {
 		return nil, fmt.Errorf("annotation %s: origin %s keeps no details", id, origin)
@@ -117,7 +139,7 @@ func pugNote(origin annotationsv1.Origin, id string, start, end, deleted pgtype.
 	if err := (protojson.UnmarshalOptions{DiscardUnknown: true}).Unmarshal(details, d); err != nil {
 		return nil, fmt.Errorf("annotation %s: decode %s details: %w", id, origin, err)
 	}
-	return &PugNote{ID: id, Span: Span{Start: start.Time, End: end.Time}, Deleted: deleted.Valid, Details: d, Version: version}, nil
+	return &PugNote{ID: id, Span: Span{Start: start.Time, End: end.Time}, Details: d, Version: version}, nil
 }
 
 // WritePugNote writes the note for one episode of a source, and returns its id

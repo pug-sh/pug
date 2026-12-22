@@ -181,7 +181,7 @@ type DismissPugAnnotationParams struct {
 }
 
 // Soft-deletes a note pug wrote, of one of origins, so that later passes find it and don't write it again. A note of
-// an origin the server doesn't know stays as it is, as List and Get leave it out.
+// an origin the server doesn't know stays as it is, as List leaves it out.
 func (q *Queries) DismissPugAnnotation(ctx context.Context, arg DismissPugAnnotationParams) (int64, error) {
 	result, err := q.db.Exec(ctx, dismissPugAnnotation,
 		arg.ProjectID,

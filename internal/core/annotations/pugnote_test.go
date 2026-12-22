@@ -3,6 +3,7 @@ package annotations
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"testing"
 	"time"
@@ -52,6 +53,8 @@ func (f *fixture) read(t *testing.T, w PugNoteWrite) PugNoteWrite {
 type stored struct {
 	span     Span
 	text     string
+	emoji    string
+	category string
 	visitors int64
 	deleted  bool
 	version  int64
@@ -61,9 +64,9 @@ type stored struct {
 func (f *fixture) stored(t *testing.T, id string) stored {
 	t.Helper()
 	var s stored
-	if err := f.pg.QueryRow(t.Context(), `select start_time, end_time, text, (details->>'visitorCount')::bigint,
+	if err := f.pg.QueryRow(t.Context(), `select start_time, end_time, text, emoji, category, (details->>'visitorCount')::bigint,
 		delete_time is not null, version, update_time from annotations where id = $1`, id).
-		Scan(&s.span.Start, &s.span.End, &s.text, &s.visitors, &s.deleted, &s.version, &s.updated); err != nil {
+		Scan(&s.span.Start, &s.span.End, &s.text, &s.emoji, &s.category, &s.visitors, &s.deleted, &s.version, &s.updated); err != nil {
 		t.Fatalf("read note %s: %v", id, err)
 	}
 	return s
@@ -140,7 +143,8 @@ func TestWritePugNoteInsertsThenExtends(t *testing.T) {
 	f := newFixture(t)
 	ctx := t.Context()
 	t0 := time.Date(2026, 3, 4, 9, 0, 0, 0, time.UTC)
-	id, extended, err := f.svc.WritePugNote(ctx, sourceWrite(f.project, Span{Start: t0, End: t0.Add(time.Hour)}, "first", 20))
+	first := sourceWrite(f.project, Span{Start: t0, End: t0.Add(time.Hour)}, "first", 20)
+	id, extended, err := f.svc.WritePugNote(ctx, first)
 	if err != nil || id == "" || extended {
 		t.Fatalf("first WritePugNote = %q, %v, %v; want a new note", id, extended, err)
 	}
@@ -151,6 +155,9 @@ func TestWritePugNoteInsertsThenExtends(t *testing.T) {
 	got := f.stored(t, id)
 	if !sameSpan(got.span, Span{Start: t0.Add(-30 * time.Minute), End: t0.Add(3 * time.Hour)}) || got.text != "second" || got.visitors != 64 {
 		t.Errorf("the note = %+v; want [t0-30m, t0+3h), the second text and 64 visitors", got)
+	}
+	if got.emoji != first.Emoji || got.category != first.Category.String() {
+		t.Errorf("the note's emoji and category = %+q, %s; want %+q, %s", got.emoji, got.category, first.Emoji, first.Category)
 	}
 	if n := f.countPugNotes(t, f.project); n != 1 {
 		t.Errorf("the project has %d pug notes, want 1", n)
@@ -331,8 +338,8 @@ func TestWritePugNoteUnchangedKeepsEtag(t *testing.T) {
 		t.Fatalf("WritePugNote: %v", err)
 	}
 	before := f.stored(t, id)
-	if _, _, err := f.svc.WritePugNote(ctx, f.read(t, w)); err != nil {
-		t.Fatalf("WritePugNote again: %v", err)
+	if again, extended, err := f.svc.WritePugNote(ctx, f.read(t, w)); err != nil || again != id || !extended {
+		t.Fatalf("WritePugNote again = %q, %v, %v; want %s extended", again, extended, err, id)
 	}
 	if after := f.stored(t, id); after.version != before.version || !after.updated.Equal(before.updated) {
 		t.Errorf("an unchanged write moved the note from version %d at %s to %d at %s",
@@ -353,10 +360,15 @@ func TestWritePugNoteRefusesOtherOrigins(t *testing.T) {
 		}
 	}
 	// A gap's details on a traffic source note would be dropped on every read.
-	w := sourceWrite(f.project, Span{Start: t0, End: t0.Add(time.Hour)}, "note", 20)
-	w.Details = annotationsv1.TrafficGapDetails_builder{UsualDailyVisitorCount: proto.Int64(170)}.Build()
-	if _, _, err := f.svc.WritePugNote(t.Context(), w); err == nil {
-		t.Error("WritePugNote of a traffic source note with a gap's details succeeded, want an error")
+	for name, details := range map[string]proto.Message{
+		"a gap's": annotationsv1.TrafficGapDetails_builder{UsualDailyVisitorCount: proto.Int64(170)}.Build(),
+		"no":      nil,
+	} {
+		w := sourceWrite(f.project, Span{Start: t0, End: t0.Add(time.Hour)}, "note", 20)
+		w.Details = details
+		if _, _, err := f.svc.WritePugNote(t.Context(), w); err == nil {
+			t.Errorf("WritePugNote of a traffic source note with %s details succeeded, want an error", name)
+		}
 	}
 	if n := f.countPugNotes(t, f.project); n != 0 {
 		t.Errorf("the project has %d pug notes, want none", n)
@@ -442,8 +454,9 @@ func TestLivePugNote(t *testing.T) {
 	source := annotationsv1.Origin_ORIGIN_TRAFFIC_SOURCE
 	earlier := insertPugNote(t, f.pg, f.project, source.String(), sourceKey, Span{Start: t0, End: t0.Add(time.Hour)},
 		`{"referrerDomain":"news.example.com","visitorCount":"20"}`)
+	// A field a newer pass wrote is dropped, as List drops one.
 	later := insertPugNote(t, f.pg, f.project, source.String(), sourceKey, Span{Start: t0, End: t0.Add(2 * time.Hour)},
-		`{"referrerDomain":"news.example.com","visitorCount":"64"}`)
+		`{"referrerDomain":"news.example.com","visitorCount":"64","laterField":1}`)
 	insertPugNote(t, f.pg, f.project, source.String(), "referrer:other.example.com", Span{Start: t0, End: t0.Add(3 * time.Hour)}, "{}")
 	insertPugNote(t, f.pg, f.project, "ORIGIN_TRAFFIC_GAP", sourceKey, Span{Start: t0, End: t0.Add(3 * time.Hour)}, "{}")
 
@@ -465,13 +478,16 @@ func TestLivePugNote(t *testing.T) {
 	if err != nil || n == nil || n.ID != later || n.Version != f.stored(t, later).version {
 		t.Fatalf("LivePugNote = %+v, %v; want the later note %s at its version, not %s", n, err, later, earlier)
 	}
+	if n, err := f.svc.LivePugNote(ctx, f.project, source, sourceKey, t0.Add(2*time.Hour)); err != nil || n == nil || n.ID != later {
+		t.Errorf("LivePugNote with the later note's own end as endedAfter = %+v, %v; want %s", n, err, later)
+	}
 	readVersion := n.Version
 	if err := f.svc.Delete(ctx, f.project, later, ""); err != nil {
 		t.Fatalf("Delete: %v", err)
 	}
 	n, err = f.svc.LivePugNote(ctx, f.project, source, sourceKey, t0)
-	if err != nil || n == nil || n.ID != later || !n.Deleted || !sameSpan(n.Span, Span{Start: t0, End: t0.Add(2 * time.Hour)}) {
-		t.Fatalf("LivePugNote after Delete = %+v, %v; want the later note, dismissed", n, err)
+	if err != nil || n == nil || n.ID != later || !sameSpan(n.Span, Span{Start: t0, End: t0.Add(2 * time.Hour)}) {
+		t.Fatalf("LivePugNote after Delete = %+v, %v; want the later note, though dismissed", n, err)
 	}
 	if n.Version == readVersion || n.Version != f.stored(t, later).version {
 		t.Errorf("the dismissed note's version = %d; want the one the dismissal moved it to from %d", n.Version, readVersion)
@@ -495,8 +511,14 @@ func TestLivePugNotesByProject(t *testing.T) {
 	latest := insertPugNote(t, f.pg, f.project, gap.String(), "project", Span{Start: t0, End: t0.Add(2 * time.Hour)},
 		`{"usualDailyVisitorCount":"170"}`)
 	other := insertPugNote(t, f.pg, f.other, gap.String(), "project", Span{Start: t0, End: t0.Add(time.Hour)}, `{"usualDailyVisitorCount":"30"}`)
+	// Notes of another origin and of another key, which end later, and one that ended before endedAfter.
+	insertPugNote(t, f.pg, f.project, "ORIGIN_TRAFFIC_SOURCE", "project", Span{Start: t0, End: t0.Add(3 * time.Hour)}, "{}")
+	insertPugNote(t, f.pg, f.project, gap.String(), "another", Span{Start: t0, End: t0.Add(3 * time.Hour)}, "{}")
+	insertPugNote(t, f.pg, third, gap.String(), "project", Span{Start: t0, End: t0.Add(30 * time.Minute)}, "{}")
 
-	notes, err := f.svc.LivePugNotes(ctx, gap, "project", t0)
+	// The other project's note ended at endedAfter itself, which still counts.
+	endedAfter := t0.Add(time.Hour)
+	notes, err := f.svc.LivePugNotes(ctx, gap, "project", endedAfter)
 	if err != nil {
 		t.Fatalf("LivePugNotes: %v", err)
 	}
@@ -516,8 +538,63 @@ func TestLivePugNotesByProject(t *testing.T) {
 	if err := f.pg.QueryRow(ctx, "update annotations set text = 'moved' where id = $1 returning version", latest).Scan(&moved); err != nil {
 		t.Fatalf("move the note: %v", err)
 	}
-	if notes, err = f.svc.LivePugNotes(ctx, gap, "project", t0); err != nil || notes[f.project].Version != moved {
+	if notes, err = f.svc.LivePugNotes(ctx, gap, "project", endedAfter); err != nil || notes[f.project].Version != moved {
 		t.Errorf("LivePugNotes after a change = %v, %v; want the note at version %d", notes[f.project], err, moved)
+	}
+	if err := f.svc.Delete(ctx, f.project, latest, ""); err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+	if notes, err = f.svc.LivePugNotes(ctx, gap, "project", endedAfter); err != nil || idOf(notes[f.project]) != latest {
+		t.Errorf("LivePugNotes after Delete = %v, %v; want the dismissed note %s still", notes[f.project], err, latest)
+	}
+}
+
+func TestLivePugNotesByKey(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	unasked := xid.New().String()
+	if _, err := f.pg.Exec(ctx, "insert into projects (id, org_id, display_name) select $1, org_id, 'third' from projects where id = $2",
+		unasked, f.project); err != nil {
+		t.Fatalf("seed a third project: %v", err)
+	}
+	t0 := time.Date(2026, 3, 4, 9, 0, 0, 0, time.UTC)
+	source, gap := annotationsv1.Origin_ORIGIN_TRAFFIC_SOURCE, annotationsv1.Origin_ORIGIN_TRAFFIC_GAP
+	const otherKey, goneKey = "referrer:blog.example.com", "referrer:gone.example.com"
+	insert := func(project string, origin annotationsv1.Origin, key string, end time.Duration, visitors string) string {
+		return insertPugNote(t, f.pg, project, origin.String(), key, Span{Start: t0.Add(-3 * time.Hour), End: t0.Add(end)},
+			`{"visitorCount":"`+visitors+`"}`)
+	}
+	insert(f.project, source, sourceKey, time.Hour, "20")
+	latest := insert(f.project, source, sourceKey, 2*time.Hour, "40")
+	dismissed := insert(f.project, source, otherKey, 0, "15")
+	if err := f.svc.Delete(ctx, f.project, dismissed, ""); err != nil {
+		t.Fatalf("dismiss a note: %v", err)
+	}
+	insert(f.project, source, goneKey, -time.Microsecond, "15")
+	insertPugNote(t, f.pg, f.project, gap.String(), "project", Span{Start: t0, End: t0.Add(time.Hour)}, "{}")
+	other := insert(f.other, source, sourceKey, time.Hour, "30")
+	insert(unasked, source, sourceKey, time.Hour, "50")
+
+	notes, err := f.svc.LivePugNotesByKey(ctx, source, []string{f.project, f.other}, t0)
+	if err != nil {
+		t.Fatalf("LivePugNotesByKey: %v", err)
+	}
+	got := map[string]string{}
+	for project, byKey := range notes {
+		for key, n := range byKey {
+			got[project+" "+key] = n.ID
+		}
+	}
+	want := map[string]string{f.project + " " + sourceKey: latest, f.project + " " + otherKey: dismissed, f.other + " " + sourceKey: other}
+	if !maps.Equal(got, want) {
+		t.Fatalf("LivePugNotesByKey = %v; want %v", got, want)
+	}
+	for key := range notes[f.project] {
+		// Each is the note LivePugNote returns for its key.
+		if n, err := f.svc.LivePugNote(ctx, f.project, source, key, t0); err != nil || n == nil || n.ID != notes[f.project][key].ID ||
+			n.Version != notes[f.project][key].Version || n.Span != notes[f.project][key].Span || !proto.Equal(n.Details, notes[f.project][key].Details) {
+			t.Errorf("%s = %+v; want LivePugNote's %+v, %v", key, notes[f.project][key], n, err)
+		}
 	}
 }
 
