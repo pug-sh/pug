@@ -459,6 +459,9 @@ start. So:
    no `pug migrate` that has yet to apply 019;
 3. turn the setting back on.
 
+`pug cron notes` needs no switch: it looks for the MV at its start and before each
+note, and writes nothing without it.
+
 A self-hosted server builds the rollup at its next `pug migrate` and keeps its
 current routing until its operator turns the setting on. Turning the setting on
 before 019 has run changes nothing but a warning at start. From this release the

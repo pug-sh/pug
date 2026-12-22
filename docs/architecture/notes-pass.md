@@ -20,7 +20,9 @@ lock, and non-zero when a source fails.
 Each pass:
 
 1. Checks that the 30-minute rollup is built (`rollup30m.BuiltQuery`), since the sources read it.
-   Until a build has finished, the pass logs a warning and judges nothing.
+   Until a build has finished, the pass logs a warning and judges nothing. It checks again before
+   each note, and skips the note once a rebuild has begun: an emptied table reads as no visitors, and
+   a rebuild drops the view before it empties the table.
 2. Reads the live projects, each with its reporting zone. A zone this server can't load is UTC,
    with a warning that names the project.
 3. Runs each source over them. A source that fails has logged and recorded its failure, and the
