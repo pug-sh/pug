@@ -233,8 +233,9 @@ func TestBuildUserFlowQuery(t *testing.T) {
 	if !strings.Contains(sql, "groupArray((occur_time, kind))") {
 		t.Errorf("expected groupArray((occur_time, kind)) in SQL, got: %s", sql)
 	}
-	if !strings.Contains(sql, "count(DISTINCT group_key)") {
-		t.Errorf("expected count(DISTINCT group_key), got: %s", sql)
+	// A session has one row per step, so counting rows counts sessions, without a set of their ids.
+	if !strings.Contains(sql, "count() AS value") {
+		t.Errorf("expected count() AS value, got: %s", sql)
 	}
 	// Step-indexed model: the 0-based source depth is carried through and grouped
 	// on, so the same label at two positions stays two distinct nodes.

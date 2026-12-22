@@ -125,7 +125,7 @@ func (r *userFlowRows) Scan(dest ...any) error {
 	row := r.rows[r.idx]
 	r.idx++
 	// QueryUserFlow scans step (Int32), source, target, then the count into a
-	// uint64 (ClickHouse count(DISTINCT) is UInt64) before narrowing to int64; the
+	// uint64 (ClickHouse count() is UInt64) before narrowing to int64; the
 	// mock must match those destination types positionally.
 	*dest[0].(*int32) = row[0].(int32)
 	*dest[1].(*string) = row[1].(string)
