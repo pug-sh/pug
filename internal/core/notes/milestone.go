@@ -75,11 +75,12 @@ func isBestDay(today, best int64, cut bool) bool {
 	return beatsBest(today, best) || (!cut && markReached(best, today) > 0)
 }
 
-// dailyCounts are a project's visitors on each of a run of days, and the start
-// of each day's last half hour with any.
+// dailyCounts are a project's visitors on each of a run of days, the cookieless
+// ones among them, and the start of each day's last half hour with any.
 type dailyCounts struct {
-	visitors []int64
-	last     []time.Time // zero for a day with none
+	visitors   []int64
+	cookieless []int64
+	last       []time.Time // zero for a day with none
 }
 
 // end returns when day i's last half hour with visitors ends, or now when that
@@ -369,8 +370,8 @@ func thousands(n int64) string {
 
 // dailyVisitors returns, for each of projectIDs with any, its visitors on each
 // of the days that start at starts, consecutive days of which the last ends at
-// end, and the start of each day's last half hour with any, in one read. A
-// day's visitors are each counted once. The read merges each half hour first,
+// end, the cookieless ones among them, and the start of each day's last half
+// hour with any, in one read. A day's visitors are each counted once. The read merges each half hour first,
 // then puts it in the last day that starts at or before it, by the starts
 // themselves rather than ClickHouse's zone functions: a lookup a half hour
 // rather than a row, so that 400 days stay cheap.
@@ -380,7 +381,8 @@ func (r reader) dailyVisitors(ctx context.Context, projectIDs []string, starts [
 		seconds[i] = start.Unix()
 	}
 	halves := chq.NewQuery().
-		Select("project_id", "bucket", "uniqMergeState(uniq_state) AS state").
+		Select("project_id", "bucket", "uniqMergeState(uniq_state) AS state",
+			"uniqMergeStateIf(uniq_state, cookieless = 1) AS cookieless_state").
 		From(rollup30m.Table).
 		Where(totals(starts[0], end, chq.In("project_id", projectIDs))...).
 		GroupBy("project_id", "bucket")
@@ -388,7 +390,7 @@ func (r reader) dailyVisitors(ctx context.Context, projectIDs []string, starts [
 		With("halves", halves).
 		Select("project_id").
 		SelectExpr("arrayLastIndex(x -> x <= toUnixTimestamp(bucket), ?) AS day", seconds).
-		Select("uniqMerge(state) AS visitors", "max(bucket) AS last_half").
+		Select("uniqMerge(state) AS visitors", "uniqMerge(cookieless_state) AS cookieless_visitors", "max(bucket) AS last_half").
 		From("halves").
 		GroupBy("project_id", "day").
 		WithMaxMemoryUsage(readMaxMemory).
@@ -404,22 +406,28 @@ func (r reader) dailyVisitors(ctx context.Context, projectIDs []string, starts [
 	out := make(map[string]dailyCounts, len(projectIDs))
 	for rows.Next() {
 		var (
-			projectID string
-			day       uint32 // arrayLastIndex's type
-			visitors  uint64
-			last      time.Time
+			projectID  string
+			day        uint32 // arrayLastIndex's type
+			visitors   uint64
+			cookieless uint64
+			last       time.Time
 		)
-		if err := rows.Scan(&projectID, &day, &visitors, &last); err != nil {
+		if err := rows.Scan(&projectID, &day, &visitors, &cookieless, &last); err != nil {
 			return nil, fmt.Errorf("scan a project's day: %w", err)
 		}
 		c, ok := out[projectID]
 		if !ok {
-			c = dailyCounts{visitors: make([]int64, len(starts)), last: make([]time.Time, len(starts))}
+			c = dailyCounts{
+				visitors:   make([]int64, len(starts)),
+				cookieless: make([]int64, len(starts)),
+				last:       make([]time.Time, len(starts)),
+			}
 			out[projectID] = c
 		}
 		// day is 1-based.
 		if day >= 1 && int(day) <= len(starts) {
 			c.visitors[day-1] = int64(visitors)
+			c.cookieless[day-1] = int64(cookieless)
 			c.last[day-1] = last
 		}
 	}

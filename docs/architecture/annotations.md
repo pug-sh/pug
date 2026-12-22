@@ -108,7 +108,7 @@ A Postgres migration (036) creates `annotations`:
 | `start_time` | `timestamptz` not null | the point a person picked, or a burst's first event |
 | `end_time` | `timestamptz` | a burst's last event, or the end of any other range; null on a point and on an ongoing note |
 | `text` | `text` not null | 1 to 500 characters |
-| `origin` | `varchar(30)` not null | the proto enum name: `ORIGIN_PERSON`, `ORIGIN_BURST`, `ORIGIN_TRAFFIC_SOURCE`, `ORIGIN_TRAFFIC_GAP`, `ORIGIN_MILESTONE` or `ORIGIN_PAGE_LAUNCH` |
+| `origin` | `varchar(30)` not null | the proto enum name: `ORIGIN_PERSON`, `ORIGIN_BURST`, `ORIGIN_TRAFFIC_SOURCE`, `ORIGIN_TRAFFIC_GAP`, `ORIGIN_MILESTONE`, `ORIGIN_PAGE_LAUNCH` or `ORIGIN_COOKIELESS_SHIFT` |
 | `author_id` | `char(20)`, references `customers(id)` on delete set null | who wrote a person's note |
 | `burst` | `jsonb` | a burst note's details: protojson of `BurstDetails` |
 | `setup_key` | `text` | a burst note's setup digest, which later passes match on |
@@ -122,8 +122,8 @@ A Postgres migration (036) creates `annotations`:
 | `span` | `tstzrange`, generated and stored | what `List` overlaps its window with |
 | `chart_query` | `jsonb` | the query of the chart a person wrote the note on: protojson of `shared.insights.v1.InsightQuerySpec`; null for none |
 | `version` | `bigint` not null default 0 | how many times the note was written, which its etag is |
-| `details` | `jsonb` | the details of a note of any origin `pug cron notes` writes: protojson of `TrafficSourceDetails`, `TrafficGapDetails`, `MilestoneDetails` or `PageLaunchDetails` |
-| `group_key` | `text` | what one source's notes have in common: `referrer:<domain>` for a traffic source, `project` for a gap, `best-day` or `first-ai` for a milestone, `page:` and a digest of the path for a page launch |
+| `details` | `jsonb` | the details of a note of any origin `pug cron notes` writes: protojson of `TrafficSourceDetails`, `TrafficGapDetails`, `MilestoneDetails`, `PageLaunchDetails` or `CookielessShiftDetails` |
+| `group_key` | `text` | what one source's notes have in common: `referrer:<domain>` for a traffic source, `project` for a gap or a cookieless shift, `best-day` or `first-ai` for a milestone, `page:` and a digest of the path for a page launch |
 
 Migration 037 adds the last three, and files burst notes written
 before it in Traffic, with U+1F916 (a robot face), as the burst pass now writes them.
@@ -172,6 +172,9 @@ Migration 042 adds two more on the same terms, `ORIGIN_MILESTONE` and `ORIGIN_PA
 with `details` and `group_key`. A server rolled back past 042, but not past 041's release, leaves
 their notes out as above. 042's down deletes them. Each of 042's checks lists every origin it
 covers, so a migration that adds another origin lists these as well.
+
+Migration 043 adds one more on the same terms, `ORIGIN_COOKIELESS_SHIFT`: a server rolled back past
+043, but not past 041's release, leaves its notes out, and 043's down deletes them.
 
 Check constraints:
 - `origin` is one of the four names.
@@ -258,13 +261,14 @@ A new package `dashboard.annotations.v1`: sign-in only, project from `x-project-
 - `ongoing`, set on a person's range that hasn't ended, which the dashboard draws to now;
 - `text`;
 - `origin` (enum `Origin`: `ORIGIN_UNSPECIFIED`, `ORIGIN_PERSON`, `ORIGIN_BURST`,
-  `ORIGIN_TRAFFIC_SOURCE`, `ORIGIN_TRAFFIC_GAP`, `ORIGIN_MILESTONE`, `ORIGIN_PAGE_LAUNCH`);
+  `ORIGIN_TRAFFIC_SOURCE`, `ORIGIN_TRAFFIC_GAP`, `ORIGIN_MILESTONE`, `ORIGIN_PAGE_LAUNCH`,
+  `ORIGIN_COOKIELESS_SHIFT`);
 - the author's display name (output only). An author who never set one, as a magic-link sign-up
   leaves it, goes by the part of their email before the @, as the dashboard's member list names
   them. It is empty on a note pug wrote and once the author is deleted;
 - the oneof `details`: `burst` on a burst note, `traffic_source` on a traffic source note,
-  `traffic_gap` on a gap note, `milestone` on a milestone note and `page_launch` on a page launch
-  note;
+  `traffic_gap` on a gap note, `milestone` on a milestone note, `page_launch` on a page launch note
+  and `cookieless_shift` on a cookieless shift note;
 - `create_time` and `update_time`;
 - `etag` (output only), which changes on every write to the note's row. The author's display
   name, read from their account, can change without it;
@@ -314,6 +318,10 @@ the distinct visitors from AI assistants over the note's span.
 `PageLaunchDetails` carries a new page's path, cut to 100 characters, the start of the half hour
 of its first view, its distinct visitors from then to the note's end, and its busiest day's
 visitors and that day's start, of the days a pass saw it draw 15 or more.
+
+`CookielessShiftDetails` carries the visitors of the note's day and the day after it, those of the
+days before that they were judged against, the cookieless ones among each, and how many days before
+there were, 14 at most. Each day's visitors are counted on their own, then summed.
 
 Validation stays in protovalidate:
 - the text's length;

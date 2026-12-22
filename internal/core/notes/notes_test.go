@@ -119,7 +119,7 @@ func TestOneSurgeGetsANoteFromEachSource(t *testing.T) {
 	f := newFixture(t)
 	p := f.launchProject(t, "UTC")
 	f.insert(t, tagged(landings(p, "surge", 40, 14, launchPath), attribution.PropReferrerDomain, "chatgpt.com")...)
-	svc := NewService(f.ch.Conn, f.pg, f.notes, Config{TrafficSources: true, TrafficGaps: true, Milestones: true, PageLaunches: true})
+	svc := NewService(f.ch.Conn, f.pg, f.notes, Config{TrafficSources: true, TrafficGaps: true, Milestones: true, PageLaunches: true, CookielessShifts: true})
 	if _, err := svc.Pass(t.Context(), at(14, 20, 5)); err != nil {
 		t.Fatal(err)
 	}

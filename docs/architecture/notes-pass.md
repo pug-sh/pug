@@ -1,11 +1,12 @@
 # The notes pass
 
-Status: built, with four sources, traffic sources, traffic gaps, milestones and page launches,
-each off by default.
+Status: built, with five sources, traffic sources, traffic gaps, milestones, page launches and
+cookieless shifts, each off by default.
 
 `pug cron notes` writes chart notes about a project's own traffic: a referrer that brought far more
 visitors than usual, visitors that fell far below usual for two days, a milestone such as the
-project's best day yet, or a new page that drew many visitors. Each kind of note is a source.
+project's best day yet, a new page that drew many visitors, or a share of cookieless visitors that
+moved far. Each kind of note is a source.
 Burst notes, about automated traffic, have a pass of their own, `pug cron bursts`
 ([annotations.md](annotations.md)).
 
@@ -352,6 +353,58 @@ For a candidate, one read of its projects' every page row, which is the costly o
 their `$__total__` rows. A page that the full read rules out, such as one back after weeks away,
 is read again on every pass that day.
 
+## Cookieless shifts
+
+A cookieless shift note (`ORIGIN_COOKIELESS_SHIFT`, group key `project`) marks the day a project's
+share of cookieless visitors moved far, up or down: "From Mar 9, 60% of visitors are cookieless, up
+from 5%. Without them, visitors went from about 38 to 20 a day; with them, from 40 to 50. The
+consent banner or SDK setup may have changed." Charts leave cookieless visitors out unless someone
+includes them, so on such a day they jump or fall though the site's traffic may not have. The text
+gives both counts, so a reader can tell which it was. Its emoji is a cookie (U+1F36A), in the Data
+category.
+
+Its days are the project's, as a traffic source's are, and whole ones only. Each day's visitors are
+counted on their own and then summed: a cookieless visitor's id changes every day, so distinct ids
+over several days would count that visitor once a day and any other only once.
+
+**The rule**, for each zone in use, over the zone's projects:
+
+1. **Read:** each project's visitors on each of the last 43 whole days, and the cookieless ones
+   among them, in one read.
+2. **Shift:** two days in a row with 20 or more visitors each, and a cookieless share that is on
+   both at least 30 percentage points above the share of the days before them, or on both at least
+   30 below. One odd day makes none.
+3. **Days before:** the 14 days before those two, with 50 or more visitors in all. Days before the
+   project's first visitors don't count. Nor do the days up to the first day of the shift before
+   this one, so a change that lasts is one shift, and a change back is another, judged against the
+   days between the two.
+4. **Fresh:** a shift is noted when its second day is one of the last 7, so passes that failed for a
+   few days still note it, on the right day. The read lets a pass look for shifts over 28 days,
+   oldest first. One that is no longer fresh gets no note, but still ends the days before the next:
+   with the source switched on 10 days after a change, the pass writes nothing, where one that
+   looked back a week alone would name a later day.
+
+This source's candidates are the fresh shifts that have no note yet.
+
+**The note** spans the first of the two days. It is written once the second is over, one to three
+days after the change: a change late in a day moves that day's share too little, and the next day is
+then the first. A site with under 20 visitors a day on weekends that changes on a Friday can get a
+note dated Monday. A shift's note is never extended, and a dismissed one counts as noted. With the
+switch off nothing is stored, so each pass logs a shift again while it is fresh.
+
+Its details (`CookielessShiftDetails`) hold the visitors of the two days and of the days before
+them, the cookieless ones among each, and how many days before were counted.
+
+**What it doesn't say.** Pug sees the share move, not why, so the text says what may have changed.
+The other sources count cookieless visitors, so a change in how visitors are counted can look like
+traffic to them: a site that sent nothing for visitors who hadn't consented, and starts to count
+them as cookieless, gains visitors it had all along, and can get a best day or a traffic source note
+for it. They aren't held back on such a day, since a shift is known only once its second day is
+over.
+
+**Cost.** For each zone, one read of its projects' `$__total__` rows over 43 days, under a 2 GiB
+`max_memory_usage`, and one Postgres read of the last cookieless shift notes.
+
 ## Switches
 
 Each source has its own switch, off by default:
@@ -362,6 +415,7 @@ Each source has its own switch, off by default:
 | Traffic gaps | `PUG_TRAFFIC_GAP_NOTES_ENABLED` |
 | Milestones | `PUG_MILESTONE_NOTES_ENABLED` |
 | Page launches | `PUG_PAGE_LAUNCH_NOTES_ENABLED` |
+| Cookieless shifts | `PUG_COOKIELESS_SHIFT_NOTES_ENABLED` |
 
 Off, a source reads and judges as it would on, and logs each note it would write or extend, so its
 notes can be checked against the logs before it goes on.

@@ -133,7 +133,9 @@ only weeks that start after it count.
 
 **`EXCLUSION_NOTE`.** An incident note or a note pug wrote that covers at least a
 tenth of a week's window leaves it out, with the note's `annotation_id`. A point
-covers nothing, and an ongoing note covers everything after its start. The rule
+covers nothing, and an ongoing note covers everything after its start. A cookieless
+shift's note leaves no week out: a shift lasts, so the weeks either side of its note
+differ as much as the note's own. The rule
 runs after the one above, so a week from before the first day stays
 `EXCLUSION_NO_DATA_YET`, with no `annotation_id`, even where a note covers it.
 It runs before the next one, so a week a note left out doesn't count towards its
