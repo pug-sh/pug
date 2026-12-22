@@ -4,14 +4,20 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
+	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/pug-sh/pug/internal/apperr"
 	coredashboards "github.com/pug-sh/pug/internal/core/dashboards"
+	coreinsights "github.com/pug-sh/pug/internal/core/insights"
+	"github.com/pug-sh/pug/internal/deps/telemetry"
 	dashboardsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/dashboards/v1"
 	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
+	"github.com/pug-sh/pug/internal/slogx"
 )
 
 func roDashboardToRPC(ctx context.Context, dashboard coredashboards.DashboardWithTiles) (*dashboardsv1.Dashboard, error) {
@@ -55,6 +61,33 @@ func wDashboardToRPC(ctx context.Context, dashboard dbwrite.Dashboard) *dashboar
 		DefaultTimeRange:   coredashboards.DashboardDefaultTimeRangePresetFromDB(ctx, dashboard.DefaultTimeRange).Enum(),
 		DefaultGranularity: coredashboards.DashboardGranularityFromDB(ctx, dashboard.DefaultGranularity).Enum(),
 	}.Build()
+}
+
+// tileInputsFromRPC translates a request's tiles, refusing one whose query is
+// over the size limit. Its errors are ready to return.
+func tileInputsFromRPC(ctx context.Context, dashboardID string, in []*dashboardsv1.DashboardTileInput) ([]coredashboards.UpsertTileInput, error) {
+	tiles := make([]coredashboards.UpsertTileInput, 0, len(in))
+	for i, t := range in {
+		if err := coreinsights.CheckSpecSize(t.GetInsight().GetSpec()); err != nil {
+			return nil, apperr.Invalid(apperr.ReasonInvalidInsightQuery, fmt.Sprintf("tiles[%d]: %v", i, err))
+		}
+		converted, err := upsertTileInputFromRPC(t)
+		if err != nil {
+			// protovalidate has already enforced oneof.required on the input;
+			// reaching this branch means a proto change added a new content
+			// kind without updating upsertTileInputFromRPC (schema drift), not
+			// a client input bug. Map to CodeInternal so the alarm fires.
+			slog.ErrorContext(ctx, "schema drift: unrecognized tile content",
+				slogx.Error(err),
+				slog.String("dashboard_id", dashboardID),
+				slog.Int("tile_index", i),
+			)
+			telemetry.RecordError(ctx, err)
+			return nil, connect.NewError(connect.CodeInternal, errors.New("internal error"))
+		}
+		tiles = append(tiles, converted)
+	}
+	return tiles, nil
 }
 
 // upsertTileInputFromRPC translates a single proto DashboardTileInput to its

@@ -269,37 +269,8 @@ func reconcileTilesInTx(ctx context.Context, r *dbread.Queries, w *dbwrite.Queri
 		enc := encoded[i]
 		switch tile.ID {
 		case "":
-			if _, err := w.CreateDashboardTile(ctx, dbwrite.CreateDashboardTileParams{
-				ID:            finalIDs[i],
-				DashboardID:   dashboardID,
-				ProjectID:     projectID,
-				Kind:          int16(enc.Kind),
-				ViewMode:      enc.ViewMode,
-				DisplayName:   tile.Payload.DisplayName,
-				Description:   tile.Payload.Description,
-				InsightQuery:  enc.InsightQuery,
-				MarkdownBody:  enc.MarkdownBody,
-				Position:      enc.Position,
-				Compare:       enc.Compare,
-				Thresholds:    enc.Thresholds,
-				Header:        enc.Header,
-				Visualization: enc.Visualization,
-				PayloadHash:   enc.PayloadHash,
-			}); err != nil {
-				// CreateDashboardTile is `INSERT ... SELECT ... FROM dashboards d
-				// WHERE d.id = $X AND d.project_id = $Y`: zero rows when the
-				// dashboard row was deleted concurrent with this tx. Surface as
-				// 404 rather than CodeInternal. The row lock acquired upfront
-				// makes this very unlikely but not impossible (lock acquired
-				// AFTER a sibling tx's DELETE commits).
-				if errors.Is(err, pgx.ErrNoRows) {
-					return nil, ErrDashboardNotFound
-				}
-				if conflict := translateUniqueViolation(err); conflict != nil {
-					return nil, conflict
-				}
-				return nil, recordServiceError(ctx, "failed to insert tile during upsert", err,
-					slog.String("project_id", projectID), slog.String("dashboard_id", dashboardID), slog.Int("tile_index", i))
+			if _, err := insertTileInTx(ctx, w, projectID, dashboardID, finalIDs[i], i, tile.Payload, enc); err != nil {
+				return nil, err
 			}
 			tilesChanged = true
 
@@ -350,4 +321,43 @@ func reconcileTilesInTx(ctx context.Context, r *dbread.Queries, w *dbwrite.Queri
 			slog.String("project_id", projectID), slog.String("dashboard_id", dashboardID))
 	}
 	return finalIDs, nil
+}
+
+// insertTileInTx saves a new tile, the call's index-th, as id. enc is payload
+// encoded.
+func insertTileInTx(ctx context.Context, w *dbwrite.Queries, projectID, dashboardID, id string, index int, payload TilePayload, enc EncodedTilePayload) (dbwrite.DashboardTile, error) {
+	row, err := w.CreateDashboardTile(ctx, dbwrite.CreateDashboardTileParams{
+		ID:            id,
+		DashboardID:   dashboardID,
+		ProjectID:     projectID,
+		Kind:          int16(enc.Kind),
+		ViewMode:      enc.ViewMode,
+		DisplayName:   payload.DisplayName,
+		Description:   payload.Description,
+		InsightQuery:  enc.InsightQuery,
+		MarkdownBody:  enc.MarkdownBody,
+		Position:      enc.Position,
+		Compare:       enc.Compare,
+		Thresholds:    enc.Thresholds,
+		Header:        enc.Header,
+		Visualization: enc.Visualization,
+		PayloadHash:   enc.PayloadHash,
+	})
+	if err == nil {
+		return row, nil
+	}
+	// CreateDashboardTile is `INSERT ... SELECT ... FROM dashboards d
+	// WHERE d.id = $X AND d.project_id = $Y`: zero rows when the
+	// dashboard row was deleted concurrent with this tx. Surface as
+	// 404 rather than CodeInternal. The row lock acquired upfront
+	// makes this very unlikely but not impossible (lock acquired
+	// AFTER a sibling tx's DELETE commits).
+	if errors.Is(err, pgx.ErrNoRows) {
+		return dbwrite.DashboardTile{}, ErrDashboardNotFound
+	}
+	if conflict := translateUniqueViolation(err); conflict != nil {
+		return dbwrite.DashboardTile{}, conflict
+	}
+	return dbwrite.DashboardTile{}, recordServiceError(ctx, "failed to insert tile", err,
+		slog.String("project_id", projectID), slog.String("dashboard_id", dashboardID), slog.Int("tile_index", index))
 }
