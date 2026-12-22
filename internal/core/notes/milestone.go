@@ -359,9 +359,10 @@ func (s *Service) noteBestDays(ctx context.Context, r reader, z zoneProjects, ca
 // it lasts. A note that is only the best in over a year becomes the best yet once
 // its best day passes the better day before that. A note keeps its best when a
 // day's count falls below it, as it does while a burst's note has visitors that c
-// doesn't count yet. It is written only when its best or its end moves. Once it
-// says that bursts are left out it goes on saying so, their notes dismissed or
-// not: the best day before it stays as stored, without them.
+// doesn't count yet. It is written only when its best or its end moves, or when a
+// chart first shows more than its best because of a burst. Once it says that
+// bursts are left out it goes on saying so, their notes dismissed or not: the best
+// day before it stays as stored, without them.
 func (s *Service) extendBestDay(ctx context.Context, r reader, p Project, n *coreannotations.PugNote, c dailyCounts,
 	starts []time.Time, settled, endedAfter time.Time, res *Result,
 ) error {
@@ -397,7 +398,11 @@ func (s *Service) extendBestDay(ctx context.Context, r reader, p Project, n *cor
 			span.End = later(span.End, c.end(bestGateDays, settled))
 		}
 	}
-	if peak == d.GetPeakDayVisitorCount() && !span.End.After(n.Span.End) {
+	leftOut := d.GetBurstsLeftOut()
+	for i := max(dayIndex(starts, span.Start), 0); i <= dayIndex(starts, peakDay); i++ {
+		leftOut = leftOut || c.chartPasses(i, peak)
+	}
+	if peak == d.GetPeakDayVisitorCount() && !span.End.After(n.Span.End) && leftOut == d.GetBurstsLeftOut() {
 		return nil
 	}
 	days := localDate(p.Loc, peakDay).Sub(localDate(p.Loc, span.Start)) / (24 * time.Hour)
@@ -413,10 +418,6 @@ func (s *Service) extendBestDay(ctx context.Context, r reader, p Project, n *cor
 		b.HistoryCut = proto.Bool(true)
 	} else if mark := markReached(prev.visitors, peak); mark > 0 {
 		b.MarkVisitorCount = proto.Int64(mark)
-	}
-	leftOut := d.GetBurstsLeftOut()
-	for i := max(dayIndex(starts, span.Start), 0); i <= dayIndex(starts, peakDay); i++ {
-		leftOut = leftOut || c.chartPasses(i, peak)
 	}
 	if leftOut {
 		b.BurstsLeftOut = proto.Bool(true)

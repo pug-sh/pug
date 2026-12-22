@@ -355,10 +355,10 @@ half hour with a visitor. Its last day is always its best.
   the exception: once its best day passes the better day before the 400, it is the best yet, and
   names that day.
 - It holds 90 days at most, so that a best day after them doesn't join it, and is written only when
-  its best day's visitors or its end move. It keeps its best day's visitors when a later pass counts
-  fewer, as one does while a burst's note has visitors too recent to count. So when a burst is noted
-  only after a best day counted it, as after an outage of the burst pass, that count stays too high,
-  and the next best day has to pass it.
+  its best day's visitors or its end move, or when it must first say that a chart shows more (below).
+  It keeps its best day's visitors when a later pass counts fewer, as one does while a burst's note
+  has visitors too recent to count. So when a burst is noted only after a best day counted it, as
+  after an outage of the burst pass, that count stays too high, and the next best day has to pass it.
 - Its last day is told from its end, not from the start it stores, since a project that changes its
   time zone has days that start at other times.
 - A chart shows a burst's visitors. When it so shows more on one of the note's best days, or on a

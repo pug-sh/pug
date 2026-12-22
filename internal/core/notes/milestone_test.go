@@ -892,6 +892,25 @@ func TestBestDayLeavesBurstsOut(t *testing.T) {
 		}
 	})
 
+	// As when they reach pug late. Neither the note's count nor its end moves, and a
+	// chart shows 75.
+	t.Run("in half hours the note had counted", func(t *testing.T) {
+		f := newFixture(t)
+		svc := f.milestonesOn()
+		p := seed(t, f)
+		f.insert(t, morning(p, 25, 14)...)
+		milestonePass(t, svc, bestNow)
+		check(t, f.oneMilestone(t, p), at(14, 12, 0), false)
+		f.burst(t, p, 50, at(14, 9, 0), 10*time.Minute)
+		if res := milestonePass(t, svc, bestNow.Add(5*time.Minute)); res.Extended != 1 || res.Written != 0 {
+			t.Errorf("result = %+v, want the note extended", res)
+		}
+		check(t, f.oneMilestone(t, p), at(14, 12, 0), true)
+		if res := milestonePass(t, svc, bestNow.Add(10*time.Minute)); res.Extended != 0 || res.Written != 0 {
+			t.Errorf("the pass after it: result = %+v, want nothing written", res)
+		}
+	})
+
 	// The burst pass can take 63 minutes to count a visitor in a note, so no pass
 	// counts one before.
 	t.Run("before the burst pass noted them", func(t *testing.T) {
