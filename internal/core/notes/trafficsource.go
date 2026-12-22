@@ -32,6 +32,9 @@ const (
 	// one day, those with the most visitors, so that one project can't use up
 	// the time every project's notes share.
 	sourceMaxPerProject = 20
+	// sourceReadDomains is the most domains a read names. One can take 253 bytes,
+	// and ClickHouse takes 256 KiB of query text by default.
+	sourceReadDomains = 200
 	// historyDays are the days before the one judged that a domain's usual day
 	// averages.
 	historyDays = 28
@@ -475,14 +478,27 @@ func (r reader) hostnames(ctx context.Context, projectIDs []string, from, to tim
 
 // sourceHistory returns the visitors from each candidate's domain to its
 // project on each of the days that start at starts, consecutive days of which
-// the last ends at end, in one read. A day's visitors are each counted once.
-// Each half hour falls in the last day that starts at or before it, by the
-// starts themselves rather than ClickHouse's zone functions.
+// the last ends at end, sourceReadDomains candidates a read. A day's visitors
+// are each counted once.
 func (r reader) sourceHistory(ctx context.Context, cands []sourceCandidate, starts []time.Time, end time.Time) (map[pairKey][]int64, error) {
 	out := make(map[pairKey][]int64, len(cands))
-	var domains []string
 	for _, c := range cands {
 		out[c.key()] = make([]int64, len(starts))
+	}
+	for some := range slices.Chunk(cands, sourceReadDomains) {
+		if err := r.addHistory(ctx, some, starts, end, out); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// addHistory sets the days of cands in out, in one read. Each half hour falls in
+// the last day that starts at or before it, by the starts themselves rather than
+// ClickHouse's zone functions.
+func (r reader) addHistory(ctx context.Context, cands []sourceCandidate, starts []time.Time, end time.Time, out map[pairKey][]int64) error {
+	var domains []string
+	for _, c := range cands {
 		if !slices.Contains(domains, c.domain) {
 			domains = append(domains, c.domain)
 		}
@@ -501,11 +517,11 @@ func (r reader) sourceHistory(ctx context.Context, cands []sourceCandidate, star
 		WithMaxMemoryUsage(readMaxMemory).
 		Build()
 	if err != nil {
-		return nil, fmt.Errorf("build the traffic source history query: %w", err)
+		return fmt.Errorf("build the traffic source history query: %w", err)
 	}
 	rows, err := r.ch.Query(ctx, query, args...)
 	if err != nil {
-		return nil, fmt.Errorf("read traffic source history: %w", err)
+		return fmt.Errorf("read traffic source history: %w", err)
 	}
 	defer rows.Close()
 	for rows.Next() {
@@ -515,7 +531,7 @@ func (r reader) sourceHistory(ctx context.Context, cands []sourceCandidate, star
 			visitors uint64
 		)
 		if err := rows.Scan(&k.projectID, &k.domain, &day, &visitors); err != nil {
-			return nil, fmt.Errorf("scan a traffic source's day: %w", err)
+			return fmt.Errorf("scan a traffic source's day: %w", err)
 		}
 		// The query reads two projects' domains crosswise; only the candidates
 		// count. day is 1-based.
@@ -524,9 +540,9 @@ func (r reader) sourceHistory(ctx context.Context, cands []sourceCandidate, star
 		}
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("read traffic source history: %w", err)
+		return fmt.Errorf("read traffic source history: %w", err)
 	}
-	return out, nil
+	return nil
 }
 
 // domainBuckets returns the visitors from domain to the project in each half
