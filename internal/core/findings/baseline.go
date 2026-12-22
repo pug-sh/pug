@@ -83,11 +83,10 @@ func dataFrom(days []insights.DayCount, from time.Time) time.Time {
 	return from
 }
 
-// leaveOut marks the weeks that start before dataFrom, then those an incident note or a note pug
-// wrote covers a tenth of (markingNote). If all four are left, it also marks the one, if any, that
-// is under half or over double what the four weeks' trend puts there. Judged against the trend, and
-// not the other weeks, so that an event that grows or fades steadily loses none. counts are the
-// weeks' counts, in order.
+// leaveOut marks the weeks that start before dataFrom, then those with a note that marks them
+// (markingNote). If all four are left, it also marks the one, if any, that is under half or over
+// double what the four weeks' trend puts there. Judged against the trend, and not the other weeks,
+// so that an event that grows or fades steadily loses none. counts are the weeks' counts, in order.
 func leaveOut(weeks []week, counts []int64, dataFrom time.Time, notes []*annotationsv1.Annotation) {
 	left := 0
 	for i := range weeks {

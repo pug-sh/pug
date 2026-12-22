@@ -50,16 +50,9 @@ func aiReferrals(from, to time.Time, more ...chq.Condition) []chq.Condition {
 	}, more...)
 }
 
-// aiDay is a project's visitors from AI assistants over a window, each counted
-// once, and the starts of its first and last half hours with any.
-type aiDay struct {
-	visitors    int64
-	first, last time.Time
-}
-
-// aiVisits returns aiDay for each of projectIDs with a visitor from an AI
-// assistant over [from, to).
-func (r reader) aiVisits(ctx context.Context, projectIDs []string, from, to time.Time) (map[string]aiDay, error) {
+// aiVisits returns, for each of projectIDs with any, its visitors from AI
+// assistants over [from, to).
+func (r reader) aiVisits(ctx context.Context, projectIDs []string, from, to time.Time) (map[string]views, error) {
 	query, args, err := chq.NewQuery().
 		Select("project_id", "uniqMerge(uniq_state) AS visitors", "min(bucket) AS first_half", "max(bucket) AS last_half").
 		From(rollup30m.Table).
@@ -75,18 +68,18 @@ func (r reader) aiVisits(ctx context.Context, projectIDs []string, from, to time
 		return nil, fmt.Errorf("read AI visits: %w", err)
 	}
 	defer rows.Close()
-	out := make(map[string]aiDay, len(projectIDs))
+	out := make(map[string]views, len(projectIDs))
 	for rows.Next() {
 		var (
 			projectID string
 			visitors  uint64
-			d         aiDay
+			v         views
 		)
-		if err := rows.Scan(&projectID, &visitors, &d.first, &d.last); err != nil {
+		if err := rows.Scan(&projectID, &visitors, &v.first, &v.last); err != nil {
 			return nil, fmt.Errorf("scan a project's AI visits: %w", err)
 		}
-		d.visitors = int64(visitors)
-		out[projectID] = d
+		v.visitors = int64(visitors)
+		out[projectID] = v
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("read AI visits: %w", err)
@@ -96,14 +89,12 @@ func (r reader) aiVisits(ctx context.Context, projectIDs []string, from, to time
 
 // firstAIInZone judges one zone's projects on two days: yesterday, up to its
 // end, then today. Yesterday's last pass ran before that day's last visitors
-// came, so today's count them. created is when each project was, by id.
-func (s *Service) firstAIInZone(ctx context.Context, r reader, z zoneProjects, created map[string]time.Time,
-	now time.Time, res *Result,
-) error {
+// came, so today's count them.
+func (s *Service) firstAIInZone(ctx context.Context, r reader, z zoneProjects, now time.Time, res *Result) error {
 	starts := dayStarts(z.loc, now, bestGateDays+2)
 	today := starts[bestGateDays+1]
-	yesterdayErr := s.firstAIOnDay(ctx, r, z, created, starts[:bestGateDays+1], today, res)
-	todayErr := s.firstAIOnDay(ctx, r, z, created, starts[1:], now, res)
+	yesterdayErr := s.firstAIOnDay(ctx, r, z, starts[:bestGateDays+1], today, res)
+	todayErr := s.firstAIOnDay(ctx, r, z, starts[1:], now, res)
 	return errors.Join(yesterdayErr, todayErr)
 }
 
@@ -112,12 +103,11 @@ func (s *Service) firstAIInZone(ctx context.Context, r reader, z zoneProjects, c
 // until: that day's end, or now. A project with such visitors that day and no
 // note of the key, of any age and dismissed or not, is a candidate when it had
 // none in the bestGateDays days before it. It is noted when it had none before
-// those either, and among the bestHistoryDays before the day it had visitors on
-// bestMinHistoryDays since it was created, so that a new project's every first
-// isn't a milestone. A note of that day is extended.
-func (s *Service) firstAIOnDay(ctx context.Context, r reader, z zoneProjects, created map[string]time.Time,
-	starts []time.Time, until time.Time, res *Result,
-) error {
+// those either (views.happened), and among the bestHistoryDays before the day it
+// had page views on bestMinHistoryDays since it was created, so that neither a
+// new project's every first nor the first pug could see is a milestone. A note
+// of that day is extended.
+func (s *Service) firstAIOnDay(ctx context.Context, r reader, z zoneProjects, starts []time.Time, until time.Time, res *Result) error {
 	day := starts[bestGateDays]
 	zone := slog.String("time_zone", z.loc.String())
 	visits, err := r.aiVisits(ctx, z.ids, day, until)
@@ -166,17 +156,17 @@ func (s *Service) firstAIOnDay(ctx context.Context, r reader, z zoneProjects, cr
 	if err != nil {
 		return errors.Join(append(errs, failed(ctx, "read the candidates' older visitors from AI assistants", err, zone))...)
 	}
-	cands = slices.DeleteFunc(cands, func(id string) bool { _, ok := older[id]; return ok })
+	cands = slices.DeleteFunc(cands, func(id string) bool { return older[id].happened(z.created[id]) })
 	if len(cands) == 0 {
 		return errors.Join(errs...)
 	}
 	hstarts := dayStarts(z.loc, day, bestHistoryDays+1)
-	history, err := r.dailyVisitors(ctx, cands, hstarts[:bestHistoryDays], day)
+	history, err := r.dailyVisitors(ctx, cands, hstarts[:bestHistoryDays], day, chq.Eq("kind", "page_view"))
 	if err != nil {
 		return errors.Join(append(errs, failed(ctx, "read the candidates' history", err, zone))...)
 	}
 	for _, id := range cands {
-		if !hasHistory(history[id].visitors, hstarts, created[id]) {
+		if !hasHistory(history[id].visitors, hstarts, z.created[id]) {
 			continue
 		}
 		v := visits[id]
@@ -191,7 +181,7 @@ func (s *Service) firstAIOnDay(ctx context.Context, r reader, z zoneProjects, cr
 
 // extendFirstAI grows a first AI visit note to cover v, its day's visitors from
 // AI assistants up to until. It is written only when they or its span changed.
-func (s *Service) extendFirstAI(ctx context.Context, p Project, n *coreannotations.PugNote, v aiDay, until time.Time, res *Result) error {
+func (s *Service) extendFirstAI(ctx context.Context, p Project, n *coreannotations.PugNote, v views, until time.Time, res *Result) error {
 	stored, _ := n.Details.(*annotationsv1.MilestoneDetails)
 	span := coreannotations.Span{Start: n.Span.Start, End: later(n.Span.End, halfEnd(v.last, until))}
 	if v.first.Before(span.Start) {

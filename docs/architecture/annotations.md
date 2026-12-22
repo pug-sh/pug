@@ -124,7 +124,7 @@ A Postgres migration (036) creates `annotations`:
 | `chart_query` | `jsonb` | the query of the chart a person wrote the note on: protojson of `shared.insights.v1.InsightQuerySpec`; null for none |
 | `version` | `bigint` not null default 0 | how many times the note was written, which its etag is |
 | `details` | `jsonb` | the details of a note of any origin `pug cron notes` writes: protojson of `TrafficSourceDetails`, `TrafficGapDetails`, `MilestoneDetails` or `PageLaunchDetails` |
-| `group_key` | `text` | what one source's notes have in common: `referrer:<domain>` for a traffic source, `project` for a gap, `best-day` or `first-ai` for a milestone, `page:` and a digest of the path for a page launch |
+| `group_key` | `text` | what one source's notes have in common: `referrer:<domain>` for a traffic source, `project` for a gap, `best-day` or `first-ai` for a milestone, `page:` and a digest of the path without its trailing slash for a page launch |
 
 Migration 037 adds the last three, and files burst notes written
 before it in Traffic, with U+1F916 (a robot face), as the burst pass now writes them.
@@ -307,12 +307,12 @@ visitor, such as a trait or a distinct id.
 each of the two quiet 24 hours, and those over the note's span.
 
 `MilestoneDetails` carries one kind of milestone. `BestDay` carries the distinct visitors on the
-best of the note's days and that day's start, the best day before the note's first among the 400
-days before it and that day's start, the round number of visitors one of the note's days reached
-and no earlier day did (0 for none), how many days the note covers, whether a day before those 400
-was better than the best of them, so that no round number is claimed, and whether a chart shows
-more visitors than these counts, which leave out those of burst notes. `FirstAiVisit` carries the
-distinct visitors from AI assistants over the note's span.
+best of the note's days and that day's start, the best day before the note's first and that day's
+start, the round number of visitors one of the note's days reached and no earlier day did (0 for
+none), how many days the note covers, whether a day more than 400 days before the note had at
+least as many visitors as its best, so that the best day before is only the best of those 400, and
+whether a chart shows more visitors than these counts, which leave out those of burst notes.
+`FirstAiVisit` carries the distinct visitors from AI assistants over the note's span.
 
 `PageLaunchDetails` carries a new page's path, cut to 100 characters, the start of the half hour
 of its first view, its distinct visitors from then to the note's end, and its busiest day's

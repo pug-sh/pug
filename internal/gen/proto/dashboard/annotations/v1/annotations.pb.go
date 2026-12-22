@@ -2412,8 +2412,8 @@ type BestDay_builder struct {
 	PeakDayVisitorCount *int64
 	// When that day starts.
 	PeakDayStartTime *timestamppb.Timestamp
-	// Distinct visitors on the best day before the note's first, of the 400
-	// days before it.
+	// Distinct visitors on the best day before the note's first, or on the best
+	// of the 400 days before it when history_cut is set.
 	PreviousBestDayVisitorCount *int64
 	// When that day starts.
 	PreviousBestDayStartTime *timestamppb.Timestamp
@@ -2423,9 +2423,8 @@ type BestDay_builder struct {
 	MarkVisitorCount *int64
 	// The days from the note's first to its last.
 	DayCount *int32
-	// Whether a day before those 400 days had more visitors than the best day
-	// before, so that the note's days are only the best in over a year, and no
-	// mark is claimed.
+	// Whether a day before those 400 days had at least as many visitors as the
+	// best of the note's days, so that they are only the best in over a year.
 	HistoryCut *bool
 	// Whether a chart shows more visitors than the best day's on one of the
 	// note's days, or than the previous best day's on a day before them, because
@@ -2709,7 +2708,8 @@ func (x *PageLaunchDetails) ClearPeakDayStartTime() {
 type PageLaunchDetails_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
-	// The page's path, cut to 100 characters.
+	// The page's path, cut to 100 characters. A path with a trailing slash and
+	// the same one without are one page, shown without if any view had it so.
 	Path *string
 	// The start of the half hour of the page's first view.
 	FirstViewTime *timestamppb.Timestamp

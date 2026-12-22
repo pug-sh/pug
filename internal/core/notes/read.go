@@ -24,6 +24,20 @@ const readSpillThreshold = readMaxMemory / 2
 // logging them; the pass logs each one once.
 type reader struct{ ch *chdb.Conn }
 
+// views are the visitors of some page views, each counted once, and the starts
+// of the first and last half hours with any.
+type views struct {
+	visitors    int64
+	first, last time.Time
+}
+
+// happened reports whether v holds views that came when they say. One visitor's,
+// all dated before the project was created, didn't: a wrong clock dated them.
+// More visitors' may be an import's.
+func (v views) happened(created time.Time) bool {
+	return v.visitors > 1 || (v.visitors == 1 && v.last.Add(halfHour).After(created))
+}
+
 // totals holds every read of visitors across every kind, but for events ingest
 // tagged as a bot's, over [from, to).
 func totals(from, to time.Time, more ...chq.Condition) []chq.Condition {
