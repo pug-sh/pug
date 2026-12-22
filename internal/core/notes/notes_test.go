@@ -128,8 +128,8 @@ func TestPassSeesLiveProjectsWithZones(t *testing.T) {
 	}
 }
 
-// A pass cut short leaves out the projects it didn't get to. The next pass starts further on, so they aren't left out
-// again.
+// A pass cut short leaves out the projects it didn't get to. The next pass starts further on, so it isn't always the
+// same ones.
 func TestEachPassStartsAtAnotherProject(t *testing.T) {
 	f := newFixture(t)
 	want := []string{f.project(t, ""), f.project(t, ""), f.project(t, "")}
