@@ -27,8 +27,8 @@ Each pass:
 4. Logs one line for each source: its switch, and what it counted (candidates, notes written,
    notes extended, skips).
 
-Each pass takes the projects from another one on, so that those a pass doesn't get to within its 3
-minutes aren't left out by the next.
+Each pass starts one project further on than the last, so that when passes run out of their 3
+minutes, they don't all leave out the same projects.
 
 Every note goes through `annotations.WritePugNote` ([annotations.md](annotations.md)), which
 extends the live note of the same group key instead of writing a second one, and only if it is
