@@ -187,10 +187,12 @@ A visitor took one when it came within a day of their first page view from the d
 note's span. The visitors are distinct ids, as in the note's own count, but a step is matched to
 them by person, through `identity_union` as funnels do (`insights.md`, "Identity Resolution"):
 `identify()` gives a visitor another id, and a site sends most sign-ups and purchases under it. The
-usual share is the project's: its visitors over the 28 days before the note
-started, each from their first page view of those days, counted once when the note starts and kept,
-so a pass that writes a note again recounts only its own visitors. A note written before pug counted
-next steps gets the usual counts of the 28 days before its start the next time a pass writes it.
+usual share is the project's: its visitors over the 28 days before the note started, each from their
+first page view of those days. As with the usual day, a page view dated before the project was
+created doesn't count: an import that brought no next steps would make any surge look better than
+usual. Pug counts them once, when the note starts, and keeps the counts, so a pass that writes a note
+again recounts only its own visitors. A note written before pug counted next steps gets the usual
+counts of its start the next time a pass writes it.
 
 The steps are never cut at the end of the day judged, since a visitor who came minutes before
 midnight may take theirs after it. A pass counts them again while it judges one of the note's days,

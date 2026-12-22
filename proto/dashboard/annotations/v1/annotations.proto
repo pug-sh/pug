@@ -173,7 +173,8 @@ export message TrafficSourceOutcome {
   // How many of them took a next step.
   int64 next_step_visitor_count = 2;
   // The project's distinct visitors over the 28 days before the note started,
-  // counted when it started.
+  // or since the project was created when that is later, counted when the note
+  // started.
   int64 usual_visitor_count = 3;
   // How many of them took a next step, counted when the note started.
   int64 usual_next_step_visitor_count = 4;

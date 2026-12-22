@@ -134,8 +134,9 @@ func nextStep() chq.Condition {
 // outcome counts what the visitors from domain to the project over span did:
 // how many took a next step. A note keeps the usual counts stored when it
 // started; one with none stored, a new note or one written before pug counted
-// them, counts them over the historyDays before its start.
-func (r reader) outcome(ctx context.Context, projectID, domain string, span coreannotations.Span,
+// them, counts them over the historyDays before its start, from when the project
+// was created on: an event dated before that is an import's or a wrong clock's.
+func (r reader) outcome(ctx context.Context, projectID, domain string, created time.Time, span coreannotations.Span,
 	stored *annotationsv1.TrafficSourceOutcome,
 ) (*annotationsv1.TrafficSourceOutcome, error) {
 	counts, err := r.nextSteps(ctx, projectID, domain, span.Start, span.End)
@@ -145,6 +146,9 @@ func (r reader) outcome(ctx context.Context, projectID, domain string, span core
 	usual := stepCounts{visitors: stored.GetUsualVisitorCount(), stepped: stored.GetUsualNextStepVisitorCount()}
 	if stored == nil {
 		from := span.Start.Add(-historyDays * 24 * time.Hour)
+		if created.After(from) {
+			from = created
+		}
 		if usual, err = r.nextSteps(ctx, projectID, "", from, span.Start); err != nil {
 			return nil, err
 		}

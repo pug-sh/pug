@@ -204,7 +204,7 @@ func (s *Service) sourcesOnDay(ctx context.Context, r reader, z zoneProjects, st
 		if ctx.Err() != nil {
 			break
 		}
-		if err := s.noteSource(ctx, r, z.loc, starts, until, sg, res); err != nil {
+		if err := s.noteSource(ctx, r, z, starts, until, sg, res); err != nil {
 			errs = append(errs, err)
 		}
 	}
@@ -374,7 +374,7 @@ func surging(visitors int64, usual float64) bool {
 // It writes a live note only when its end moves, it has more visitors, a busier
 // day, or a landing page or campaign with more, or what it says of their next
 // steps changes.
-func (s *Service) noteSource(ctx context.Context, r reader, loc *time.Location, starts []time.Time, until time.Time, c surge, res *Result) error {
+func (s *Service) noteSource(ctx context.Context, r reader, z zoneProjects, starts []time.Time, until time.Time, c surge, res *Result) error {
 	key, live := sourceKey(c.domain), c.live
 	attrs := []any{slog.String("project_id", c.projectID), slog.String("group_key_digest", keyDigest(key))}
 	day := starts[historyDays]
@@ -412,7 +412,7 @@ func (s *Service) noteSource(ctx context.Context, r reader, loc *time.Location, 
 	if err != nil {
 		return failed(ctx, "read a traffic source's visitors", err, attrs...)
 	}
-	firstDay, lastDay := spanDays(span, loc)
+	firstDay, lastDay := spanDays(span, z.loc)
 	if firstDay.Equal(lastDay) {
 		// The span lies within the day, and some of its visitors may have come
 		// since the day's were read.
@@ -435,7 +435,7 @@ func (s *Service) noteSource(ctx context.Context, r reader, loc *time.Location, 
 		// write.
 		return nil
 	}
-	outcome, outcomeErr := r.outcome(ctx, c.projectID, c.domain, span, stored.GetOutcome())
+	outcome, outcomeErr := r.outcome(ctx, c.projectID, c.domain, z.created[c.projectID], span, stored.GetOutcome())
 	if outcomeErr != nil {
 		outcomeErr = failed(ctx, "read a traffic source's next steps", outcomeErr, attrs...)
 		if ctx.Err() != nil {
@@ -465,7 +465,7 @@ func (s *Service) noteSource(ctx context.Context, r reader, loc *time.Location, 
 		EndedAfter: liveSince(starts),
 		Live:       live,
 		Span:       span,
-		Text:       sourceText(details, span, loc),
+		Text:       sourceText(details, span, z.loc),
 		Details:    details,
 		Emoji:      sourceEmoji,
 		Category:   commonannotationsv1.Category_CATEGORY_TRAFFIC,

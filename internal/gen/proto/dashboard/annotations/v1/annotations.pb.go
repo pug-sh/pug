@@ -1637,7 +1637,8 @@ type TrafficSourceOutcome_builder struct {
 	// How many of them took a next step.
 	NextStepVisitorCount *int64
 	// The project's distinct visitors over the 28 days before the note started,
-	// counted when it started.
+	// or since the project was created when that is later, counted when the note
+	// started.
 	UsualVisitorCount *int64
 	// How many of them took a next step, counted when the note started.
 	UsualNextStepVisitorCount *int64

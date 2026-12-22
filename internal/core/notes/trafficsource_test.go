@@ -451,7 +451,7 @@ func TestPeakDayIsNeverUnderItsNotesVisitors(t *testing.T) {
 	// The day's read saw 20 of the 25.
 	c := surge{projectID: p, domain: "news.example.com", visitors: 20}
 	var res Result
-	if err := f.on().noteSource(t.Context(), reader{ch: f.ch.Conn, now: sourceNow}, time.UTC, dayStarts(time.UTC, sourceNow, historyDays+1), sourceNow, c, &res); err != nil {
+	if err := f.on().noteSource(t.Context(), reader{ch: f.ch.Conn, now: sourceNow}, zoneProjects{loc: time.UTC}, dayStarts(time.UTC, sourceNow, historyDays+1), sourceNow, c, &res); err != nil {
 		t.Fatal(err)
 	}
 	got := f.sourceNotes(t, p)

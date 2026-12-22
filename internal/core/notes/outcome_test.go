@@ -776,6 +776,30 @@ func TestOutcomeKeepsTheUsualCountsOfItsStart(t *testing.T) {
 	}
 }
 
+// An import can bring a site's old page views without the steps that followed
+// them, and would make any surge look better than usual.
+func TestUsualCountsStartWithTheProject(t *testing.T) {
+	f := newFixture(t)
+	p := f.sourceProject(t, "")
+	f.createdAt(t, p, at(1, 0, 0))
+	f.insert(t, visits(p, "imported", 200, at(-10, 0, 0), 72*time.Hour, "")...)
+	f.insert(t, usualVisitors(p, 10)...)
+
+	const n, referrer = 20, "news.example.com"
+	f.insert(t, onDay(p, n, 4, referrer)...)
+	sourcePass(t, f.on(), sourceNow)
+
+	got := f.sourceNotes(t, p)
+	if len(got) != 1 {
+		t.Fatalf("%d notes, want 1", len(got))
+	}
+	// quiet's visitors of March 1 to 3 are among them.
+	if o := got[0].details.GetOutcome(); o.GetUsualVisitorCount() != 103 || o.GetUsualNextStepVisitorCount() != 10 {
+		t.Errorf("usual = %d of %d, want 10 of the 103 visitors since the project was created",
+			o.GetUsualNextStepVisitorCount(), o.GetUsualVisitorCount())
+	}
+}
+
 func TestNoteWrittenBeforeOutcomesGetsOneFromItsStart(t *testing.T) {
 	f := newFixture(t)
 	p := f.sourceProject(t, "")
