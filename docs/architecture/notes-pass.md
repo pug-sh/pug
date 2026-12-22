@@ -360,7 +360,7 @@ didn't tag as a bot's, and its visitors are counted once a day, cookieless ones 
 3. **At most 20:** of each project's pages left, the pass judges the 20 with the most visitors on the
    day, since every project's notes share its 3 minutes. The rest are skips, and one that has a note
    keeps it as it was. A path that holds `://` is a skip too, and takes none of the 20 places: a
-   note can't print it.
+   note can't print it. A page that step 5 rules out has taken one.
 4. **Once:** a page gets one launch note, ever, found by its key: `page:` and a digest of its path.
    A busy page with a note, dismissed or not, extends it while the note's first view is in the
    window, but not back to a day before the note's start. One with none is a candidate.
@@ -374,8 +374,9 @@ didn't tag as a bot's, and its visitors are counted once a day, cookieless ones 
 or now if that is earlier. Each later day of the window that draws 15 or more grows it to cover that
 day, and becomes its peak day when it drew more than the peak, so a note can span a quieter day
 between two busy ones. Its details (`PageLaunchDetails`) hold the path, cut to 100 characters, the
-half hour of its first view, its visitors since then, and its peak day. The text names the first
-view's day only when it came before the peak day.
+half hour of its first view, its visitors since then, and its peak day. A view that comes late, as
+from an app that was offline, moves the first view back. The text names the first view's day only
+when it came before the peak day.
 
 **Cost.** For each zone and each of the two days, one read of its projects' page rows over the day
 and the 22 days before the window. Then a Postgres read for each page judged: one first viewed in
@@ -383,7 +384,8 @@ the window, or one back after 22 days or more away. For candidates, a read of th
 page row, which is the costly one, and one of their `$__total__` rows. A page that the full read
 rules out, such as one back after weeks away, is read again on every pass that day and the next. A
 read names 20 pages at most, and more take more reads: a path can take 4 KiB, and ClickHouse takes
-256 KiB of query text by default.
+256 KiB of query text by default. Past 1 GiB of pages a read goes on from disk, so a site with very
+many of them slows its zone's read and doesn't fail it.
 
 ## Switches
 

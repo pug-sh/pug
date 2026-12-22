@@ -342,8 +342,8 @@ func TestPageLaunch(t *testing.T) {
 			"New page /blog/launch drew 22 visitors on Mar 14.", at(14, 20, 0), 22, 22, at(14, 0, 0))
 	})
 
-	// Such as from an app that was offline. They count toward the page's visitors,
-	// but no day before the note's can be its busiest.
+	// Such as from an app that was offline. They count toward the page's visitors
+	// and move its first view back, but no day before the note's can be its busiest.
 	t.Run("visitors of the day before that come late", func(t *testing.T) {
 		f := newFixture(t)
 		svc := f.launchesOn()
@@ -352,8 +352,11 @@ func TestPageLaunch(t *testing.T) {
 		launchPass(t, svc, bestNow)
 		f.insert(t, pageViews(p, "late", 20, at(13, 10, 0), 2*time.Hour, launchPath)...)
 		launchPass(t, svc, bestNow.Add(5*time.Minute))
+		if res := launchPass(t, svc, bestNow.Add(10*time.Minute)); res.Extended != 0 || res.Written != 0 {
+			t.Errorf("the pass after it: result = %+v, want nothing written", res)
+		}
 		checkLaunch(t, f.oneLaunch(t, p), launchPath, at(14, 10, 0), at(14, 16, 0),
-			"New page /blog/launch drew 18 visitors on Mar 14.", at(14, 10, 0), 38, 18, at(14, 0, 0))
+			"New page /blog/launch drew 18 visitors on Mar 14, first viewed Mar 13.", at(13, 10, 0), 38, 18, at(14, 0, 0))
 	})
 
 	t.Run("busy on the day before too, with no pass between", func(t *testing.T) {
