@@ -1398,11 +1398,11 @@ type TrafficSourceDetails_builder struct {
 	DayCount *int32
 	// Its average day over the 28 days before the first of them.
 	UsualDailyVisitors *float64
-	// The path that the most of its visitors opened on one day of the note,
-	// when 15 or more did. Unset until one did.
+	// The path that the most of its visitors landed on, on one day of the note,
+	// when 15 or more did. Unset until 15 did.
 	LandingPage *TrafficSourcePage
 	// The campaign that the most of its visitors arrived with on one day of the
-	// note, when 15 or more did. Unset until one did.
+	// note, when 15 or more did. Unset until 15 did.
 	Campaign *TrafficSourceCampaign
 }
 
@@ -1527,8 +1527,8 @@ type TrafficSourcePage_builder struct {
 
 	// The path, cut to 100 characters.
 	Path *string
-	// Distinct visitors from the referrer that opened it on its busiest day of
-	// the note.
+	// Distinct visitors from the referrer that landed on it on its busiest day
+	// of the note.
 	PeakDayVisitorCount *int64
 }
 

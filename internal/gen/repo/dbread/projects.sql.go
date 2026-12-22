@@ -7,6 +7,8 @@ package dbread
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const getProjectByID = `-- name: GetProjectByID :one
@@ -205,15 +207,17 @@ func (q *Queries) GetProjectsWithOrgByCustomerID(ctx context.Context, customerID
 }
 
 const listLiveProjectTimezones = `-- name: ListLiveProjectTimezones :many
-select id, reporting_timezone from projects where deletion_time is null order by id
+select id, reporting_timezone, create_time from projects where deletion_time is null order by id
 `
 
 type ListLiveProjectTimezonesRow struct {
 	ID                string
 	ReportingTimezone string
+	CreateTime        pgtype.Timestamptz
 }
 
-// Every project the notes pass judges, with the zone its days are in.
+// Every project the notes pass judges, with the zone its days are in and when
+// it was created.
 func (q *Queries) ListLiveProjectTimezones(ctx context.Context) ([]ListLiveProjectTimezonesRow, error) {
 	rows, err := q.db.Query(ctx, listLiveProjectTimezones)
 	if err != nil {
@@ -223,7 +227,7 @@ func (q *Queries) ListLiveProjectTimezones(ctx context.Context) ([]ListLiveProje
 	var items []ListLiveProjectTimezonesRow
 	for rows.Next() {
 		var i ListLiveProjectTimezonesRow
-		if err := rows.Scan(&i.ID, &i.ReportingTimezone); err != nil {
+		if err := rows.Scan(&i.ID, &i.ReportingTimezone, &i.CreateTime); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

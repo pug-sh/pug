@@ -20,18 +20,19 @@ const readMaxMemory = 2 << 30
 type reader struct{ ch *chdb.Conn }
 
 // firstEvents returns, for each of projectIDs with any, the start of its first
-// half hour over [from, to) with an event that ingest didn't tag as a bot's.
-func (r reader) firstEvents(ctx context.Context, projectIDs []string, from, to time.Time) (map[string]time.Time, error) {
+// half hour over [from, to) with an event that ingest didn't tag as a bot's, and
+// that meets each of more, such as being a page view.
+func (r reader) firstEvents(ctx context.Context, projectIDs []string, from, to time.Time, more ...chq.Condition) (map[string]time.Time, error) {
 	query, args, err := chq.NewQuery().
 		Select("project_id", "min(bucket)").
 		From(rollup30m.Table).
-		Where(
+		Where(append([]chq.Condition{
 			chq.In("project_id", projectIDs),
 			chq.Eq("dim_name", "$__total__"),
 			chq.BotFilter(false, ""),
 			chq.Gte("bucket", from.UTC()),
 			chq.Lt("bucket", to.UTC()),
-		).
+		}, more...)...).
 		GroupBy("project_id").
 		WithMaxMemoryUsage(readMaxMemory).
 		Build()
