@@ -62,6 +62,11 @@ const (
 	ResourceInsight    Resource = "insight"
 	ResourceActivity   Resource = "activity"
 	ResourceProfile    Resource = "profile"
+
+	// ResourceTrackingHealth is a project's tracking checks, its org resolved from
+	// the x-project-id project. They only read what the project's events carry, so
+	// every role reads and there is nothing to write.
+	ResourceTrackingHealth Resource = "tracking_health"
 )
 
 const (
@@ -79,6 +84,7 @@ var allResources = []Resource{
 	ResourceOrg, ResourceMember, ResourceInvitation,
 	ResourceProject, ResourceDomain, ResourceUsage, ResourceBilling, ResourceAPIKey,
 	ResourceAppClaim, ResourceAnnotation, ResourceAudience, ResourceDashboard, ResourceInsight, ResourceActivity, ResourceProfile,
+	ResourceTrackingHealth,
 }
 
 var allActions = []Action{ActionCreate, ActionRead, ActionUpdate, ActionDelete}
