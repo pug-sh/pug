@@ -84,12 +84,14 @@ func pathViews(from, to time.Time, more ...chq.Condition) []chq.Condition {
 	}, more...)
 }
 
-// pageDays selects each page viewed over [from, to) and its pageDay.
-func pageDays(from, to time.Time, more ...chq.Condition) *chq.Query {
+// pageDays selects each page of projectIDs viewed over [from, to), under more
+// conditions, and its pageDay.
+func pageDays(projectIDs []string, from, to time.Time, more ...chq.Condition) *chq.Query {
 	return chq.NewQuery().
 		Select("project_id", "dim_value", "uniqMerge(uniq_state) AS visitors", "min(bucket) AS first_half", "max(bucket) AS last_half").
 		From(rollup30m.Table).
-		Where(pathViews(from, to, more...)...).
+		Where(pathViews(from, to, chq.In("project_id", projectIDs))...).
+		Where(more...).
 		GroupBy("project_id", "dim_value")
 }
 
@@ -98,13 +100,12 @@ func pageDays(from, to time.Time, more ...chq.Condition) *chq.Query {
 // ClickHouse matches the two itself: a site can have more busy pages than a
 // query's text can name.
 func (r reader) newPages(ctx context.Context, projectIDs []string, from, before, day, until time.Time) (map[projectPage]pageDay, error) {
-	projects := chq.In("project_id", projectIDs)
 	return r.readPages(ctx, chq.NewQuery().
-		With("busy", pageDays(day, until, projects).HavingExpr("visitors >= ?", int64(launchMinVisitors))).
+		With("busy", pageDays(projectIDs, day, until).HavingExpr("visitors >= ?", int64(launchMinVisitors))).
 		With("old", chq.NewQuery().
 			Select("project_id", "dim_value").
 			From(rollup30m.Table).
-			Where(pathViews(from, before, projects,
+			Where(pathViews(from, before, chq.In("project_id", projectIDs),
 				chq.RawCond("(project_id, dim_value) IN (SELECT project_id, dim_value FROM busy)"))...)).
 		Select("project_id", "dim_value", "visitors", "first_half", "last_half").
 		From("busy").
@@ -116,7 +117,7 @@ func (r reader) newPages(ctx context.Context, projectIDs []string, from, before,
 func (r reader) pageVisits(ctx context.Context, pages []projectPage, from, to time.Time) (map[projectPage]pageDay, error) {
 	out := make(map[projectPage]pageDay, len(pages))
 	for some := range slices.Chunk(pages, launchReadPages) {
-		visits, err := r.readPages(ctx, pageDays(from, to, chq.In("project_id", pageProjects(some)), chq.In("dim_value", pagePaths(some))))
+		visits, err := r.readPages(ctx, pageDays(pageProjects(some), from, to, chq.In("dim_value", pagePaths(some))))
 		if err != nil {
 			return nil, err
 		}
