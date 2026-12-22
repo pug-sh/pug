@@ -224,16 +224,19 @@ are, and a day's visitors are of every kind of event.
    of each day's last half hour with any, in one read.
 2. **Candidates:** a project with no live note (below) whose today passes the best of those 28
    days, by the rule in step 4. Only the candidates are read further back, in one read for the
-   zone: their visitors on each of the 400 days before today, and whether they have events from
-   before those days.
+   zone: their visitors on each of the 400 days before today.
 3. **History:** a project needs at least 28 days with visitors among the 400, or a new project's
-   every day would be its best yet. Its best day before today is the one of the 400 with the most
-   visitors, the latest on a tie.
+   every day would be its best yet. Only days since the project was created count toward the 28,
+   its creation day included: a wrong clock or an import dates events before the project existed.
+   Its best day before today is the one of all 400 with the most visitors, the latest on a tie, as
+   the chart shows the days before its creation too.
 4. **Best day:** today has at least 20 visitors, and at least a tenth more than the best day
    before it, or it reaches a round number that day didn't. The floor and the tenth keep a small
-   project's slow climb from a note every few days. A project with events from before the 400 days
-   can't tell whether one of their days reached the round number, so only the tenth counts there,
-   and its note says "Best day in over a year" instead.
+   project's slow climb from a note every few days. A project that passes is read once more, for
+   its best day before the 400, by UTC days. When that day had more visitors than the best of the
+   400, it may have reached the round number, so only the tenth counts, and the note says "Best day
+   in over a year" instead. Older events that made no better day, such as a wrong clock's, change
+   nothing.
 
 This source's candidates are the projects that step 2 reads further back, and those of first AI
 visits (below).
@@ -253,15 +256,15 @@ last's last half hour with a visitor, or now if that is earlier. Its last day is
   written only when its best day's visitors or its end move.
 
 Its details (`BestDay`) hold the best day's visitors and start, the best day before the note's and
-its start, the round number reached, the note's days, and whether the project has events from
-before the 400 days.
+its start, the round number reached, the note's days, and whether a day before the 400 was better
+than the best of them.
 
 **Cost.** Every read is of the 30-minute rollup's `$__total__` rows, under a 2 GiB
 `max_memory_usage`:
 
 - for each zone, one read of its projects' 29 days, and one Postgres read of their live notes;
-- for each zone with a candidate, one read of the candidates' 400 days, and one of whether they
-  have events from before them.
+- for each zone with a candidate, one read of the candidates' 400 days, and, for those that pass,
+  one of all their older rows.
 
 The read of 400 days merges each half hour's visitors first, then puts each half hour in its day,
 so it looks up a day once a half hour rather than once a row. A project whose today passes its 28
@@ -287,7 +290,8 @@ matter here, though a paid one files the visit in a paid channel.
 3. **Candidates:** a project with no such note and no visitor from an AI assistant in the 28 days
    before today.
 4. **First:** it had none before those 28 days either, back to its first events, and it has at
-   least 28 days with visitors among the 400 before today, as a best day needs.
+   least 28 days with visitors among the 400 before today, counted from its creation, as a best day
+   needs.
 
 **The note** spans today's first half hour with a visitor from an AI assistant to 30 minutes after
 the last, or now if that is earlier, and grows while today lasts. Its details (`FirstAiVisit`) hold

@@ -307,9 +307,9 @@ each of the two quiet 24 hours, and those over the note's span.
 `MilestoneDetails` carries one kind of milestone. `BestDay` carries the distinct visitors on the
 best of the note's days and that day's start, the best day before the note's first among the 400
 days before it and that day's start, the round number of visitors one of the note's days reached
-and no earlier day did (0 for none), how many days the note covers, and whether the project has
-events from before those 400 days, so that no round number is claimed. `FirstAiVisit` carries the
-distinct visitors from AI assistants over the note's span.
+and no earlier day did (0 for none), how many days the note covers, and whether a day before those
+400 was better than the best of them, so that no round number is claimed. `FirstAiVisit` carries
+the distinct visitors from AI assistants over the note's span.
 
 `PageLaunchDetails` carries a new page's path, cut to 100 characters, the start of the half hour
 of its first view, its distinct visitors from then to the note's end, and its busiest day's

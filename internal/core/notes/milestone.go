@@ -30,9 +30,9 @@ const (
 	// bestHistoryDays are the days before today that a best day is judged
 	// against.
 	bestHistoryDays = 400
-	// bestMinHistoryDays is the fewest of those days with visitors that a
-	// project needs to be judged, so that a new project's every day isn't its
-	// best yet.
+	// bestMinHistoryDays is the fewest of those days with visitors, since the
+	// project was created, that it needs to be judged, so that a new project's
+	// every day isn't its best yet.
 	bestMinHistoryDays = 28
 	// bestMaxSpan is the longest a best day note grows.
 	bestMaxSpan = 90 * 24 * time.Hour
@@ -69,7 +69,7 @@ func markReached(best, today int64) int64 {
 
 // isBestDay is the rule: a day of today visitors beats best, the best day
 // before it, or reaches one of visitorMarks that best didn't. cut is whether
-// the project has days before those best was taken from, which might have
+// a day before those best was taken from had more visitors, which might have
 // reached the mark, so that only beating best counts.
 func isBestDay(today, best int64, cut bool) bool {
 	return beatsBest(today, best) || (!cut && markReached(best, today) > 0)
@@ -95,18 +95,29 @@ func halfEnd(start, now time.Time) time.Time {
 	return now
 }
 
-// bestOf returns the most visitors of any day of visitors, the index of the
-// last day with that many, and how many days had any.
-func bestOf(visitors []int64) (best int64, day, withVisitors int) {
+// bestOf returns the most visitors of any day of visitors, and the index of the
+// last day with that many.
+func bestOf(visitors []int64) (best int64, day int) {
 	for i, v := range visitors {
-		if v > 0 {
-			withVisitors++
-		}
 		if v >= best {
 			best, day = v, i
 		}
 	}
-	return best, day, withVisitors
+	return best, day
+}
+
+// hasHistory reports whether a project had visitors on bestMinHistoryDays days
+// since it was created. Day i of visitors is [starts[i], starts[i+1]). A wrong
+// clock or an import dates events before the project existed, so those days say
+// nothing of how long pug has counted it.
+func hasHistory(visitors []int64, starts []time.Time, created time.Time) bool {
+	days := 0
+	for i, v := range visitors {
+		if v > 0 && created.Before(starts[i+1]) {
+			days++
+		}
+	}
+	return days >= bestMinHistoryDays
 }
 
 // milestones runs the milestone source. It notes a project's best day yet,
@@ -119,13 +130,13 @@ func (s *Service) milestones(ctx context.Context, projects []Project, now time.T
 		res  Result
 		errs []error
 	)
-	r := reader{ch: s.ch}
+	r, created := reader{ch: s.ch}, createdTimes(projects)
 	for _, z := range byZone(projects) {
 		starts := dayStarts(z.loc, now, bestGateDays+1)
-		if err := s.bestDaysInZone(ctx, r, z, starts, now, &res); err != nil {
+		if err := s.bestDaysInZone(ctx, r, z, created, starts, now, &res); err != nil {
 			errs = append(errs, err)
 		}
-		if err := s.firstAIInZone(ctx, r, z, starts, now, &res); err != nil {
+		if err := s.firstAIInZone(ctx, r, z, created, starts, now, &res); err != nil {
 			errs = append(errs, err)
 		}
 	}
@@ -135,8 +146,10 @@ func (s *Service) milestones(ctx context.Context, projects []Project, now time.T
 // bestDaysInZone judges one zone's projects' days. A project with a live note
 // is judged against it; any other is a candidate when today passes the best of
 // its last bestGateDays days, and only the candidates' longer history is read,
-// in one read for the zone.
-func (s *Service) bestDaysInZone(ctx context.Context, r reader, z zoneProjects, starts []time.Time, now time.Time, res *Result) error {
+// in one read for the zone. created is when each project was created, by id.
+func (s *Service) bestDaysInZone(ctx context.Context, r reader, z zoneProjects, created map[string]time.Time,
+	starts []time.Time, now time.Time, res *Result,
+) error {
 	today, yesterday := starts[bestGateDays], starts[bestGateDays-1]
 	zone := slog.String("time_zone", z.loc.String())
 
@@ -182,16 +195,24 @@ func (s *Service) bestDaysInZone(ctx context.Context, r reader, z zoneProjects, 
 	if err != nil {
 		return errors.Join(append(errs, failed(ctx, "read the candidates' history", err, zone))...)
 	}
-	older, err := r.firstEvents(ctx, cands, time.Unix(0, 0), hstarts[0])
+	cands = slices.DeleteFunc(cands, func(id string) bool {
+		visitors := history[id].visitors
+		best, _ := bestOf(visitors)
+		return !hasHistory(visitors, hstarts, created[id]) || !isBestDay(days[id].visitors[bestGateDays], best, false)
+	})
+	if len(cands) == 0 {
+		return errors.Join(errs...)
+	}
+	older, err := r.bestBefore(ctx, cands, hstarts[0])
 	if err != nil {
-		return errors.Join(append(errs, failed(ctx, "read the candidates' older events", err, zone))...)
+		return errors.Join(append(errs, failed(ctx, "read the candidates' older days", err, zone))...)
 	}
 	for _, id := range cands {
-		prev, prevDay, withVisitors := bestOf(history[id].visitors)
-		_, cut := older[id]
+		prev, prevDay := bestOf(history[id].visitors)
+		cut := older[id] > prev
 		c := days[id]
 		count := c.visitors[bestGateDays]
-		if withVisitors < bestMinHistoryDays || !isBestDay(count, prev, cut) {
+		if !isBestDay(count, prev, cut) {
 			continue
 		}
 		b := annotationsv1.BestDay_builder{
@@ -404,6 +425,47 @@ func (r reader) dailyVisitors(ctx context.Context, projectIDs []string, starts [
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("read daily visitors: %w", err)
+	}
+	return out, nil
+}
+
+// bestBefore returns, for each of projectIDs with any, the most visitors it had
+// on a day before end, back to its first. Its days are UTC's: they only tell
+// whether an older day was better than the best of a project's own days since.
+func (r reader) bestBefore(ctx context.Context, projectIDs []string, end time.Time) (map[string]int64, error) {
+	days := chq.NewQuery().
+		Select("project_id", "uniqMerge(uniq_state) AS visitors").
+		From(rollup30m.Table).
+		Where(totals(time.Unix(0, 0), end, chq.In("project_id", projectIDs))...).
+		GroupBy("project_id", "toDate(bucket)")
+	query, args, err := chq.NewQuery().
+		With("days", days).
+		Select("project_id", "max(visitors)").
+		From("days").
+		GroupBy("project_id").
+		WithMaxMemoryUsage(readMaxMemory).
+		Build()
+	if err != nil {
+		return nil, fmt.Errorf("build the best day before query: %w", err)
+	}
+	rows, err := r.ch.Query(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("read best days before: %w", err)
+	}
+	defer rows.Close()
+	out := make(map[string]int64, len(projectIDs))
+	for rows.Next() {
+		var (
+			projectID string
+			visitors  uint64
+		)
+		if err := rows.Scan(&projectID, &visitors); err != nil {
+			return nil, fmt.Errorf("scan a project's best day before: %w", err)
+		}
+		out[projectID] = int64(visitors)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read best days before: %w", err)
 	}
 	return out, nil
 }

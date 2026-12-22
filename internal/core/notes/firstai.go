@@ -98,10 +98,13 @@ func (r reader) aiVisits(ctx context.Context, projectIDs []string, from, to time
 // visitors from AI assistants came, and extends the note while that day lasts.
 // A project with such visitors today and no note of the key, of any age and
 // dismissed or not, is a candidate when it had none in the bestGateDays days
-// before today. It is noted when it had none before those either, and at least
-// bestMinHistoryDays days with visitors among the bestHistoryDays before
-// today, so that a new project's every first isn't a milestone.
-func (s *Service) firstAIInZone(ctx context.Context, r reader, z zoneProjects, starts []time.Time, now time.Time, res *Result) error {
+// before today. It is noted when it had none before those either, and among the
+// bestHistoryDays before today it had visitors on bestMinHistoryDays since it
+// was created, so that a new project's every first isn't a milestone. created
+// is when each project was, by id.
+func (s *Service) firstAIInZone(ctx context.Context, r reader, z zoneProjects, created map[string]time.Time,
+	starts []time.Time, now time.Time, res *Result,
+) error {
 	today := starts[bestGateDays]
 	zone := slog.String("time_zone", z.loc.String())
 	visits, err := r.aiVisits(ctx, z.ids, today, now)
@@ -160,7 +163,7 @@ func (s *Service) firstAIInZone(ctx context.Context, r reader, z zoneProjects, s
 		return errors.Join(append(errs, failed(ctx, "read the candidates' history", err, zone))...)
 	}
 	for _, id := range cands {
-		if _, _, withVisitors := bestOf(history[id].visitors); withVisitors < bestMinHistoryDays {
+		if !hasHistory(history[id].visitors, hstarts, created[id]) {
 			continue
 		}
 		v := visits[id]

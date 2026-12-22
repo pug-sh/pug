@@ -257,13 +257,20 @@ func TestBestDay(t *testing.T) {
 			"Best day yet: 25 visitors on Mar 14, past 10 on Mar 13.", 25, at(14, 0, 0), 10, at(13, 0, 0), 0, 1)
 	})
 
-	t.Run("events from before the 400 days", func(t *testing.T) {
+	// The day is then only the best in over a year, and claims no round number:
+	// 100 past 95 isn't a tenth more, so it gets no note.
+	t.Run("a better day before the 400 days", func(t *testing.T) {
 		f := newFixture(t)
 		svc := f.milestonesOn()
-		p := f.project(t, "")
+		p, markOnly := f.project(t, ""), f.project(t, "")
+		old := at(14, 12, 0).AddDate(0, 0, -401)
 		f.insert(t, everyDay(p, "day", 10, -18, 13)...)
-		f.insert(t, visits(p, "old", 1, at(14, 12, 0).AddDate(0, 0, -401), time.Minute, "")...)
+		f.insert(t, visits(p, "old", 11, old, time.Minute, "")...)
 		f.insert(t, morning(p, 101, 14)...)
+		f.insert(t, everyDay(markOnly, "day", 10, -18, 12)...)
+		f.insert(t, morning(markOnly, 95, 13)...)
+		f.insert(t, visits(markOnly, "old", 96, old, time.Minute, "")...)
+		f.insert(t, morning(markOnly, 100, 14)...)
 		milestonePass(t, svc, bestNow)
 		n := f.oneMilestone(t, p)
 		if want := "Best day in over a year: 101 visitors on Mar 14, past 10 on Mar 13."; n.text != want {
@@ -271,6 +278,49 @@ func TestBestDay(t *testing.T) {
 		}
 		if d := n.details.GetBestDay(); !d.GetHistoryCut() || d.GetMarkVisitorCount() != 0 {
 			t.Errorf("details = %v, want the history cut and no mark", d)
+		}
+		if got := f.milestoneNotes(t, markOnly); len(got) != 0 {
+			t.Errorf("100 visitors past 95, and 96 before the 400 days: %d notes, want none", len(got))
+		}
+	})
+
+	// Such as a wrong clock's: none of them was better than the best of the
+	// 400, which is then the best of all.
+	t.Run("no better day before the 400 days", func(t *testing.T) {
+		f := newFixture(t)
+		svc := f.milestonesOn()
+		p := f.project(t, "")
+		f.insert(t, everyDay(p, "day", 10, -18, 13)...)
+		f.insert(t, visits(p, "old", 10, at(14, 12, 0).AddDate(0, 0, -401), time.Minute, "")...)
+		f.insert(t, morning(p, 101, 14)...)
+		milestonePass(t, svc, bestNow)
+		n := f.oneMilestone(t, p)
+		if want := "First 100-visitor day: 101 visitors on Mar 14, past 10 on Mar 13."; n.text != want {
+			t.Errorf("text = %q, want %q", n.text, want)
+		}
+		if d := n.details.GetBestDay(); d.GetHistoryCut() || d.GetMarkVisitorCount() != 100 {
+			t.Errorf("details = %v, want the mark of 100 and no history cut", d)
+		}
+	})
+
+	// A wrong clock or an import dates events before the project existed. Their
+	// days don't count toward the 28 it needs; the day it was created does.
+	t.Run("events dated before the project's creation", func(t *testing.T) {
+		f := newFixture(t)
+		svc := f.milestonesOn()
+		days27, days28 := f.project(t, ""), f.project(t, "")
+		f.created(t, days27, at(-13, 12, 0))
+		f.created(t, days28, at(-14, 23, 30))
+		for _, p := range []string{days27, days28} {
+			f.insert(t, everyDay(p, "day", 10, -18, 13)...)
+			f.insert(t, morning(p, 25, 14)...)
+		}
+		milestonePass(t, svc, bestNow)
+		if got := f.milestoneNotes(t, days27); len(got) != 0 {
+			t.Errorf("27 days with visitors since its creation: %d notes, want none", len(got))
+		}
+		if got := f.milestoneNotes(t, days28); len(got) != 1 {
+			t.Errorf("28 days with visitors since its creation: %d notes, want 1", len(got))
 		}
 	})
 
@@ -446,6 +496,17 @@ func TestFirstAIVisit(t *testing.T) {
 		res := milestonePass(t, f.milestonesOn(), bestNow)
 		if got := f.firstAINotes(t, p); len(got) != 0 || res.Candidates != 1 {
 			t.Errorf("%d notes and result %+v; want none, and 1 candidate", len(got), res)
+		}
+	})
+
+	t.Run("events dated before the project's creation", func(t *testing.T) {
+		f := newFixture(t)
+		p := seed(t, f)
+		f.created(t, p, at(-13, 12, 0)) // 27 of its 32 days with visitors come since
+		f.insert(t, aiVisits(p, "ai", 2, 14, "chatgpt.com", "")...)
+		milestonePass(t, f.milestonesOn(), bestNow)
+		if got := f.firstAINotes(t, p); len(got) != 0 {
+			t.Errorf("27 days with visitors since its creation: %d first AI visit notes, want none", len(got))
 		}
 	})
 

@@ -136,6 +136,15 @@ func (s *Service) projects(ctx context.Context) ([]Project, error) {
 	return projects, nil
 }
 
+// createdTimes returns when each of projects was created, by id.
+func createdTimes(projects []Project) map[string]time.Time {
+	created := make(map[string]time.Time, len(projects))
+	for _, p := range projects {
+		created[p.ID] = p.Created
+	}
+	return created
+}
+
 // minSpan is the shortest span annotations_span_length lets a note other than
 // a burst note have.
 const minSpan = time.Minute

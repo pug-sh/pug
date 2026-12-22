@@ -227,8 +227,9 @@ export message BestDay {
   int64 mark_visitor_count = 5;
   // The days from the note's first to its last.
   int32 day_count = 6;
-  // Whether the project has events from before those 400 days, so that the
-  // best day before is only theirs, and no mark is claimed.
+  // Whether a day before those 400 days had more visitors than the best day
+  // before, so that the note's days are only the best in over a year, and no
+  // mark is claimed.
   bool history_cut = 7;
 }
 

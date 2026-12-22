@@ -143,11 +143,7 @@ func (s *Service) pageLaunches(ctx context.Context, projects []Project, now time
 		res  Result
 		errs []error
 	)
-	created := make(map[string]time.Time, len(projects))
-	for _, p := range projects {
-		created[p.ID] = p.Created
-	}
-	r := reader{ch: s.ch}
+	r, created := reader{ch: s.ch}, createdTimes(projects)
 	for _, z := range byZone(projects) {
 		if err := s.launchesInZone(ctx, r, z, created, now, &res); err != nil {
 			errs = append(errs, err)

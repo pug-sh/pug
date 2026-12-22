@@ -2398,8 +2398,9 @@ type BestDay_builder struct {
 	MarkVisitorCount *int64
 	// The days from the note's first to its last.
 	DayCount *int32
-	// Whether the project has events from before those 400 days, so that the
-	// best day before is only theirs, and no mark is claimed.
+	// Whether a day before those 400 days had more visitors than the best day
+	// before, so that the note's days are only the best in over a year, and no
+	// mark is claimed.
 	HistoryCut *bool
 }
 
