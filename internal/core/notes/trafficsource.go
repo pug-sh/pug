@@ -121,10 +121,7 @@ func (s *Service) trafficSources(ctx context.Context, projects []Project, now ti
 			errs = append(errs, err)
 		}
 	}
-	if err := ctx.Err(); err != nil {
-		errs = append(errs, failed(ctx, "cut the traffic sources short", err))
-	}
-	return res, errors.Join(errs...)
+	return res, errors.Join(cutShort(ctx, "the traffic sources", errs)...)
 }
 
 // sourcesInZone judges the referrer domains of one zone's projects on two days:
@@ -180,7 +177,7 @@ func (s *Service) sourcesOnDay(ctx context.Context, r reader, z zoneProjects, st
 	}
 	surges, fresh := goingOn(ctx, z.loc, cands, live, day, res)
 	if len(fresh) > 0 {
-		first, err := r.firstEvents(ctx, candidateProjects(fresh), starts[0].Add(-24*time.Hour), until, chq.Eq("kind", "page_view"))
+		first, err := r.firstPageViews(ctx, candidateProjects(fresh), z.created, starts[0].Add(-24*time.Hour), until)
 		if err != nil {
 			return failed(ctx, "read the projects' first page views", err, zone)
 		}
@@ -189,11 +186,18 @@ func (s *Service) sourcesOnDay(ctx context.Context, r reader, z zoneProjects, st
 			return failed(ctx, "read the traffic sources' history", err, zone)
 		}
 		// Those that go on come first, so they come first for a place too.
-		surges = append(surges, starting(fresh, first, z.created, starts[:historyDays], history)...)
+		surges = append(surges, starting(fresh, first, starts[:historyDays], history)...)
+	}
+	surges = placed(ctx, surges, live, day, until, res)
+	// New notes are written first. Each is written once, and then it is one that
+	// goes on, so they can't hold those up for long. The other way round, passes
+	// that are cut short would never get to a new one.
+	if i := slices.IndexFunc(surges, func(sg surge) bool { return sg.live == nil }); i > 0 {
+		surges = slices.Concat(surges[i:], surges[:i])
 	}
 
 	var errs []error
-	for _, sg := range placed(ctx, surges, live, day, until, res) {
+	for _, sg := range surges {
 		if ctx.Err() != nil {
 			break
 		}
@@ -259,19 +263,14 @@ func goingOn(ctx context.Context, loc *time.Location, cands []sourceCandidate, l
 
 // starting returns the candidates without a live note that surge against their
 // history, their visitors on each of the days that start at starts. A day counts
-// only when it starts at or after the project's first page view, in first, and
-// after the project was created, or a site's regular sources would be surges
-// against the days before pug tracked it. A page view dated before the project
-// was created is a wrong clock's or an import's.
-func starting(cands []sourceCandidate, first, created map[string]time.Time, starts []time.Time, history map[pairKey][]int64) []surge {
+// only when it starts at or after the project's first page view, in first, or a
+// site's regular sources would be surges against the days before pug tracked it.
+func starting(cands []sourceCandidate, first map[string]time.Time, starts []time.Time, history map[pairKey][]int64) []surge {
 	var surges []surge
 	for _, c := range cands {
 		tracked, ok := first[c.projectID]
 		if !ok {
 			continue
-		}
-		if created[c.projectID].After(tracked) {
-			tracked = created[c.projectID]
 		}
 		if usual, judged := usualDay(starts, tracked, history[c.key()]); judged && surging(c.visitors, usual) {
 			surges = append(surges, surge{sourceCandidate: c, usual: usual})
@@ -547,6 +546,36 @@ func (r reader) sourceCandidates(ctx context.Context, projectIDs []string, from,
 	}
 	slices.SortStableFunc(out, func(a, b sourceCandidate) int { return cmp.Compare(place[a.projectID], place[b.projectID]) })
 	return out, nil
+}
+
+// firstPageViews returns, for each of projectIDs with any, the start of the half
+// hour of its first page view over [from, to) since the project was created. One
+// dated before that is a wrong clock's or an import's, and would make history of
+// days on which pug didn't track the site yet. The few projects with one take a
+// read each, as a query that also gave the creation of each could be too long.
+func (r reader) firstPageViews(ctx context.Context, projectIDs []string, created map[string]time.Time, from, to time.Time) (map[string]time.Time, error) {
+	pageView := chq.Eq("kind", "page_view")
+	first, err := r.firstEvents(ctx, projectIDs, from, to, pageView)
+	if err != nil {
+		return nil, err
+	}
+	for id, start := range first {
+		// The half hour a project was created in can hold its first page view.
+		since := created[id].Truncate(halfHour)
+		if !start.Before(since) {
+			continue
+		}
+		own, err := r.firstEvents(ctx, []string{id}, since, to, pageView)
+		if err != nil {
+			return nil, err
+		}
+		if start, ok := own[id]; ok {
+			first[id] = start
+		} else {
+			delete(first, id)
+		}
+	}
+	return first, nil
 }
 
 // hostnames returns the hostnames each of projectIDs had pages viewed on over

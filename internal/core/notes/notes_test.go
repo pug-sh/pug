@@ -7,12 +7,15 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	"net"
+	"os"
 	"regexp"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	chdriver "github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 	"github.com/jackc/pgx/v5"
 	"github.com/rs/xid"
 	"github.com/sethvargo/go-envconfig"
@@ -20,6 +23,7 @@ import (
 	"github.com/pug-sh/pug/internal/attribution"
 	coreannotations "github.com/pug-sh/pug/internal/core/annotations"
 	"github.com/pug-sh/pug/internal/core/insights/rollup30m"
+	chdb "github.com/pug-sh/pug/internal/deps/clickhouse"
 )
 
 // runs is a source that counts the projects it was handed and returns err.
@@ -258,7 +262,7 @@ func (f *fixture) growingAndNew(t *testing.T, source string, visitors int) []Pro
 
 // A note grows on nearly every pass while its day lasts. In a zone with many of them, passes that are cut short would
 // never get to a new note that waited for them all.
-func TestNewNotesComeBeforeGrowingOnes(t *testing.T) {
+func TestMilestonesAndLaunchesWriteNewNotesFirst(t *testing.T) {
 	for _, c := range []struct {
 		name, source string
 		visitors     int // under 20 make no best day
@@ -284,6 +288,73 @@ func TestNewNotesComeBeforeGrowingOnes(t *testing.T) {
 			}
 			if n := strings.Count(logs.String(), "level=ERROR"); n != 1 {
 				t.Errorf("%d error lines, want 1:\n%s", n, logs)
+			}
+		})
+	}
+}
+
+// cutConn calls cut as its read numbered at, from 0, begins, so that the read fails as one does that the deadline cuts
+// off.
+type cutConn struct {
+	chdriver.Conn
+	at, reads int
+	cut       func()
+}
+
+func (c *cutConn) begin() {
+	if c.reads == c.at {
+		c.cut()
+	}
+	c.reads++
+}
+
+func (c *cutConn) Query(ctx context.Context, query string, args ...any) (chdriver.Rows, error) {
+	c.begin()
+	return c.Conn.Query(ctx, query, args...)
+}
+
+func (c *cutConn) QueryRow(ctx context.Context, query string, args ...any) chdriver.Row {
+	c.begin()
+	return c.Conn.QueryRow(ctx, query, args...)
+}
+
+// Whichever read the deadline cuts off, the source logs one error for both. The switches are off, so that every run finds
+// the same notes stored.
+func TestAReadCutOffIsLoggedOnce(t *testing.T) {
+	for _, c := range []struct {
+		name, source string
+		visitors     int // under 20 make no best day
+	}{
+		{"milestones", "milestone", 40},
+		{"page launches", "page_launch", 40},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newFixture(t)
+			projects := f.growingAndNew(t, c.source, c.visitors)
+			conn := &cutConn{Conn: f.ch.Conn}
+			svc := f.service(Config{})
+			svc.ch = &chdb.Conn{Conn: conn}
+			run := sourceNamed(svc, c.source)
+
+			for {
+				ctx, cancel := context.WithCancel(t.Context())
+				conn.reads, conn.cut = 0, cancel
+				logs := logsUntil(t, "", nil)
+				_, err := run(ctx, projects, at(14, 20, 5))
+				cancel()
+				if conn.reads <= conn.at {
+					break // the source has no more reads
+				}
+				if !errors.Is(err, context.Canceled) {
+					t.Errorf("read %d: error = %v, want the deadline's", conn.at, err)
+				}
+				if n := strings.Count(logs.String(), "level=ERROR"); n != 1 {
+					t.Errorf("read %d: %d error lines, want 1:\n%s", conn.at, n, logs)
+				}
+				conn.at++
+			}
+			if conn.at < 8 {
+				t.Errorf("the source made %d reads, want 8 at least, for a new note and one that grows", conn.at)
 			}
 		})
 	}
@@ -503,5 +574,29 @@ func TestNoteLogsTheKeysDigest(t *testing.T) {
 	}
 	if strings.Contains(logs.String(), "news.example.com") {
 		t.Errorf("the key is in the log:\n%s", logs.String())
+	}
+}
+
+// A step that the deadline stops has said so. A ClickHouse read says it by the timeout of its connection, which has the
+// pass's deadline too, or by the context's error, whichever comes first.
+func TestCutShortIsSaidOnce(t *testing.T) {
+	over, cancel := context.WithCancel(t.Context())
+	cancel()
+	refused := errors.New("refused")
+	for _, c := range []struct {
+		name string
+		ctx  context.Context
+		errs []error
+		want int
+	}{
+		{"in time, with a failure", t.Context(), []error{refused}, 1},
+		{"between steps", over, nil, 1},
+		{"between steps, after a failure", over, []error{refused}, 2},
+		{"during a step", over, []error{refused, fmt.Errorf("write note: %w", context.DeadlineExceeded)}, 2},
+		{"during a read, by its connection", over, []error{errors.Join(refused, &net.OpError{Op: "read", Err: os.ErrDeadlineExceeded})}, 1},
+	} {
+		if got := cutShort(c.ctx, "the test", c.errs); len(got) != c.want {
+			t.Errorf("%s: %d errors, want %d: %v", c.name, len(got), c.want, got)
+		}
 	}
 }

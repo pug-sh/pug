@@ -37,10 +37,7 @@ Each pass:
    notes extended, skips).
 
 Each pass starts one project further on than the last, so that when passes run out of their 3
-minutes, they don't all leave out the same projects. Milestones and page launches also write a
-zone's new notes before those that grow. A new note is written once, but one that grows is written
-on nearly every pass, and many of them would leave the new ones no time. A best day can't wait for a
-later day's pass: it is noted only while it lasts.
+minutes, they don't all leave out the same projects.
 
 Every note goes through `annotations.WritePugNote` ([annotations.md](annotations.md)), which
 extends the live note of the same group key instead of writing a second one, and only if it is
@@ -104,10 +101,10 @@ would leave their visitors out.
      that day, since each takes a read of its history.
 3. **Usual day:** the average of the domain's visitors over the 28 days before the day, a day with
    none counting zero. Only the days since pug began to track the site count, or its regular
-   referrers would be surges against the days before: those that start at or after both the
-   project's first page view, to the half hour and read from a day before the first of the 28, and
-   its creation. So a server's events, a crawler's page views and a page view dated before the
-   project existed are no history of the site. A project with no day that counts isn't judged.
+   referrers would be surges against the days before: those that start at or after the project's
+   first page view since its creation, to the half hour and read from a day before the first of the
+   28. So a server's events, a crawler's page views and a page view dated before the project
+   existed are no history of the site. A project with no day that counts isn't judged.
    A domain with a live note is judged against the usual day stored when that note started instead:
    a campaign's own days raise the later days' averages, and would otherwise end its note while it
    still runs.
@@ -178,14 +175,15 @@ of the 30-minute rollup. For each of the two days:
   a read names each and ClickHouse takes 256 KiB of query text by default;
 - for the projects with a candidate, their hostnames, and one Postgres read of their sources' live
   notes;
-- for the candidates without a live note, their projects' first page views and their history, at most
-  200 domains a read;
+- for the candidates without a live note, their projects' first page views, with one more read for a
+  project that has any from before its creation, and their history, at most 200 domains a read;
 - for each surge with a place, at most 20 a project, two reads of the one domain's rows, the day's
   half hours and the span's visitors, and two reads of events, one for the landing page and one for
   the campaign, over the one project's page views that day.
 
 Past the pass's 3 minutes, this source stops with one error, rather than fail on every read it has
-left. The notes it wrote stay.
+left. The notes it wrote stay. It writes a day's new notes before it extends the live ones, which
+would otherwise keep passes that are cut short from ever getting to a new one.
 
 ## Traffic gaps
 
@@ -424,7 +422,9 @@ those rows, and only for a candidate with none, one of every older row and one o
 project with such visitors every day stops at the 28 days.
 
 Past the pass's 3 minutes, best days and first AI visits stop with one error between them, and the
-notes they wrote stay.
+notes they wrote stay. Both write a zone's new notes before they extend its live ones, as traffic
+sources do. A best day needs that most, since a day that has been judged to its end is never noted
+later.
 
 ## Page launches
 
@@ -475,7 +475,8 @@ the next. A read names 20 pages at most, and more take more reads: a path can ta
 ClickHouse takes 256 KiB of query text by default. Past 1 GiB of pages a read goes on from disk, so
 a site with very many of them slows its zone's read and doesn't fail it.
 
-Past the pass's 3 minutes, this source stops with one error too, and the notes it wrote stay.
+Past the pass's 3 minutes, this source stops with one error too, and the notes it wrote stay. It
+writes a zone's new notes first too.
 
 ## Wrong clocks
 

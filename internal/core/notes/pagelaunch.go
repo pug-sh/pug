@@ -232,10 +232,7 @@ func (s *Service) pageLaunches(ctx context.Context, projects []Project, now time
 			errs = append(errs, err)
 		}
 	}
-	if err := ctx.Err(); err != nil {
-		errs = append(errs, failed(ctx, "cut the page launches short", err))
-	}
-	return res, errors.Join(errs...)
+	return res, errors.Join(cutShort(ctx, "the page launches", errs)...)
 }
 
 // launchesInZone judges one zone's projects on two days: yesterday, up to its
