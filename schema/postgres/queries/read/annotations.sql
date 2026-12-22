@@ -51,7 +51,7 @@ select exists (
 -- The latest note of an origin and key that ended at or after ended_after, dismissed or not, through
 -- annotations_group_idx. A pass extends it, instead of writing the episode again, if it is still at
 -- the version read.
-select id, start_time, end_time, delete_time, details, version
+select id, start_time, end_time, details, version
 from annotations
 where project_id = @project_id
   and origin = @origin
@@ -62,7 +62,7 @@ limit 1;
 
 -- name: ListLivePugAnnotations :many
 -- GetLivePugAnnotation's note for every project that has one, in one read.
-select distinct on (project_id) project_id, id, start_time, end_time, delete_time, details, version
+select distinct on (project_id) project_id, id, start_time, end_time, details, version
 from annotations
 where origin = @origin
   and group_key = @group_key::text
