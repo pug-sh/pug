@@ -144,8 +144,8 @@ func (s *Service) trafficGaps(ctx context.Context, projects []Project, now time.
 	}
 	var errs []error
 	for _, p := range projects {
-		if err := ctx.Err(); err != nil {
-			return res, errors.Join(append(errs, failed(ctx, "cut the traffic gaps short", err))...)
+		if ctx.Err() != nil {
+			break
 		}
 		c := counts[p.ID].since(p.Created)
 		usual, judged := gapUsual(c, end)
@@ -163,7 +163,7 @@ func (s *Service) trafficGaps(ctx context.Context, projects []Project, now time.
 			errs = append(errs, err)
 		}
 	}
-	return res, errors.Join(errs...)
+	return res, errors.Join(cutShort(ctx, "the traffic gaps", errs)...)
 }
 
 // noteGap writes a new gap note over blocks 1 and 0. A project with events before
