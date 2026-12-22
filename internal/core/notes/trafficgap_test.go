@@ -402,6 +402,41 @@ func TestNoteStaysEndedAfterASmallRecovery(t *testing.T) {
 	}
 }
 
+// The same people come back each day. Each counts once in the note's visitors,
+// and once a day in the average its text gives.
+func TestLongerNoteGivesTheAverageOfItsDays(t *testing.T) {
+	f := newFixture(t)
+	p := f.project(t, "")
+	f.insert(t, blocks(p, "human", gapEnd, stopped(0))...)
+	for d := range 6 {
+		f.insert(t, visits(p, "regular", 15, at(12+d, 12, 0), 24*time.Hour, "")...)
+	}
+	// The seventh day isn't over at the last pass, so the average leaves it out.
+	f.insert(t, visits(p, "new", 4, at(18, 12, 0), 12*time.Hour, "")...)
+	svc := f.gapsOn()
+
+	for h := 0; h <= 108; h += 12 {
+		gapPass(t, svc, gapNow.Add(time.Duration(h)*time.Hour))
+		var visitors int64
+		switch h {
+		case 96:
+			visitors = 15
+		case 108:
+			visitors = 19
+		default:
+			continue
+		}
+		n := f.oneGap(t, p)
+		checkGapSpan(t, n, at(12, 12, 0), gapEnd.Add(time.Duration(h)*time.Hour))
+		if want := "Visitors far below usual from Mar 12 to 18, about 15 a day, usually about 100. Tracking may have stopped."; n.text != want {
+			t.Errorf("%d hours on, text = %q, want %q", h, n.text, want)
+		}
+		if got := n.details.GetVisitorCount(); got != visitors {
+			t.Errorf("%d hours on, %d visitors over the note, want %d", h, got, visitors)
+		}
+	}
+}
+
 func TestDeadProjectGetsOneNote(t *testing.T) {
 	f := newFixture(t)
 	p := f.project(t, "")

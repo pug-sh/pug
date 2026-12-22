@@ -182,15 +182,10 @@ func (s *Service) noteGap(ctx context.Context, r reader, p Project, c gapCounts,
 		}
 	}
 	span := coreannotations.Span{Start: blockStart(end, 1), End: end}
-	visitors, err := r.projectVisitors(ctx, p.ID, span.Start, span.End)
-	if err != nil {
-		return failed(ctx, "read a traffic gap's visitors", err, slog.String("project_id", p.ID))
-	}
-	return s.writeGap(ctx, p, nil, span, end, annotationsv1.TrafficGapDetails_builder{
+	return s.writeGap(ctx, r, p, nil, span, end, annotationsv1.TrafficGapDetails_builder{
 		UsualDailyVisitorCount:   proto.Int64(usual),
 		FirstWindowVisitorCount:  proto.Int64(c.blocks[1]),
 		SecondWindowVisitorCount: proto.Int64(c.blocks[0]),
-		VisitorCount:             proto.Int64(visitors),
 	}.Build(), res)
 }
 
@@ -220,24 +215,24 @@ func (s *Service) extendGap(ctx context.Context, r reader, p Project, n *coreann
 	if gapFactor*busiest > usual {
 		return nil
 	}
-	visitors, err := r.projectVisitors(ctx, p.ID, span.Start, span.End)
-	if err != nil {
-		return failed(ctx, "read a traffic gap's visitors", err, slog.String("project_id", p.ID))
-	}
-	return s.writeGap(ctx, p, n, span, end, annotationsv1.TrafficGapDetails_builder{
+	return s.writeGap(ctx, r, p, n, span, end, annotationsv1.TrafficGapDetails_builder{
 		UsualDailyVisitorCount:   proto.Int64(usual),
 		FirstWindowVisitorCount:  proto.Int64(stored.GetFirstWindowVisitorCount()),
 		SecondWindowVisitorCount: proto.Int64(stored.GetSecondWindowVisitorCount()),
-		VisitorCount:             proto.Int64(visitors),
 	}.Build(), res)
 }
 
 // writeGap writes a gap note over span, live while it ended no earlier than
-// block 1's start. live is the note the pass read for p, which the write
-// extends, or nil for a new note.
-func (s *Service) writeGap(ctx context.Context, p Project, live *coreannotations.PugNote, span coreannotations.Span,
+// block 1's start, and counts the span's visitors into d. live is the note the
+// pass read for p, which the write extends, or nil for a new note.
+func (s *Service) writeGap(ctx context.Context, r reader, p Project, live *coreannotations.PugNote, span coreannotations.Span,
 	end time.Time, d *annotationsv1.TrafficGapDetails, res *Result,
 ) error {
+	visitors, daily, err := r.spanVisitors(ctx, p.ID, span)
+	if err != nil {
+		return failed(ctx, "read a traffic gap's visitors", err, slog.String("project_id", p.ID))
+	}
+	d.SetVisitorCount(visitors)
 	return s.note(ctx, s.cfg.TrafficGaps, coreannotations.PugNoteWrite{
 		ProjectID:  p.ID,
 		Origin:     annotationsv1.Origin_ORIGIN_TRAFFIC_GAP,
@@ -245,7 +240,7 @@ func (s *Service) writeGap(ctx context.Context, p Project, live *coreannotations
 		EndedAfter: blockStart(end, 1),
 		Live:       live,
 		Span:       span,
-		Text:       gapText(d, span, p.Loc),
+		Text:       gapText(d, daily, span, p.Loc),
 		Details:    d,
 		Emoji:      gapEmoji,
 		Category:   commonannotationsv1.Category_CATEGORY_DATA,
@@ -344,21 +339,30 @@ func (r reader) busiestDay(ctx context.Context, projectID string, from, to time.
 	return int64(visitors), nil
 }
 
-// projectVisitors returns the project's visitors over [from, to), each counted
-// once.
-func (r reader) projectVisitors(ctx context.Context, projectID string, from, to time.Time) (int64, error) {
-	query, args, err := chq.NewQuery().
-		Select("uniqMerge(uniq_state)").
+// spanVisitors returns the project's visitors over span, each counted once, and
+// the average of the visitors in each whole 24 hours of it, from its start.
+// Someone who comes back on another day counts in both, as in the usual day.
+func (r reader) spanVisitors(ctx context.Context, projectID string, span coreannotations.Span) (visitors int64, daily float64, err error) {
+	days := chq.NewQuery().
+		SelectExpr("intDiv(toUnixTimestamp(bucket) - ?, ?) AS day", span.Start.Unix(), int64(blockLen/time.Second)).
+		Select("uniqMergeState(uniq_state) AS visitors").
 		From(rollup30m.Table).
-		Where(totals(from, to, chq.Eq("project_id", projectID))...).
+		Where(totals(span.Start, span.End, chq.Eq("project_id", projectID))...).
+		GroupBy("day")
+	whole := int64(span.End.Sub(span.Start) / blockLen)
+	query, args, err := chq.NewQuery().
+		With("days", days).
+		Select("uniqMerge(visitors)").
+		SelectExpr("sumIf(finalizeAggregation(visitors), day < ?)", whole).
+		From("days").
 		WithMaxMemoryUsage(readMaxMemory).
 		Build()
 	if err != nil {
-		return 0, fmt.Errorf("build the project visitors query: %w", err)
+		return 0, 0, fmt.Errorf("build the span's visitors query: %w", err)
 	}
-	var visitors uint64
-	if err := r.ch.QueryRow(ctx, query, args...).Scan(&visitors); err != nil {
-		return 0, fmt.Errorf("read a project's visitors: %w", err)
+	var once, byDay uint64
+	if err := r.ch.QueryRow(ctx, query, args...).Scan(&once, &byDay); err != nil {
+		return 0, 0, fmt.Errorf("read a span's visitors: %w", err)
 	}
-	return int64(visitors), nil
+	return int64(once), float64(byDay) / float64(whole), nil
 }

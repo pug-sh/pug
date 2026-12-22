@@ -231,9 +231,10 @@ blocks still has its note extended.
   job stopped or the switch off, the note is no longer live, and a gap still going on after that
   gets a second note, over its latest two days. Both notes are right about the days they cover.
 
-Extended past two blocks, the text gives the span's visitors a day, 24 hours of the span rounded
-half up: "Visitors far below usual from Mar 4 to 9, about 2 a day, usually about 170. Tracking may
-have stopped." Below 1 it says "under 1 a day", and "no visitors" for none.
+Extended past two blocks, the text gives the average of the visitors in each whole 24 hours of the
+span, from its start, rounded half up: "Visitors far below usual from Mar 4 to 9, about 2 a day,
+usually about 170. Tracking may have stopped." Someone who comes back each day counts each day, as in
+the usual day. Below 1 it says "under 1 a day", and "no visitors" when the span had none.
 
 Its details (`TrafficGapDetails`) hold the usual day, both blocks' visitors as they were when the note
 was written, and the visitors over the note's span, each counted once.
