@@ -1,7 +1,11 @@
 package notes
 
 import (
+	"bytes"
+	"context"
+	"errors"
 	"fmt"
+	"log/slog"
 	"regexp"
 	"slices"
 	"strings"
@@ -621,6 +625,80 @@ func TestRunningNoteCountsNextStepsOnceAPass(t *testing.T) {
 	}
 	if o := got[0].details.GetOutcome(); o.GetVisitorCount() != 3*n || o.GetNextStepVisitorCount() != 2 {
 		t.Errorf("outcome = %v, want 2 of 60 visitors", o)
+	}
+}
+
+// Only the read of next steps joins the profiles, so it alone fails on a project with too many of them, or here with
+// none to read. The note is worth having without its sentence.
+func TestFailedNextStepsReadCostsOnlyItsSentence(t *testing.T) {
+	f := newFixture(t)
+	p := f.sourceProject(t, "")
+	f.insert(t, usualVisitors(p, 10)...)
+	f.insert(t, onDay(p, 20, 4, "news.example.com")...)
+	rename := func(from, to string) {
+		t.Helper()
+		if err := f.ch.Conn.Exec(t.Context(), "rename table "+from+" to "+to); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const (
+		headline = "20 visitors from news.example.com on Mar 4, usually none."
+		sentence = " None of them has taken a next step so far; usually 8% do within a day."
+	)
+	svc := f.on()
+	for i, step := range []struct {
+		name    string
+		fails   bool
+		written int
+		text    string
+	}{
+		{"a new note", true, 1, headline},
+		{"the read works again", false, 1, headline + sentence},
+		{"nothing new", true, 0, headline + sentence},
+	} {
+		if step.fails {
+			rename("profiles", "profiles_away")
+		}
+		res, err := svc.Pass(t.Context(), sourceNow.Add(time.Duration(i)*passEvery))
+		if step.fails {
+			rename("profiles_away", "profiles")
+		}
+		if (err != nil) != step.fails {
+			t.Errorf("%s: err = %v, want one: %t", step.name, err, step.fails)
+		}
+		if r := res["traffic_source"]; r.Written+r.Extended != step.written {
+			t.Errorf("%s: result = %+v, want %d notes written", step.name, r, step.written)
+		}
+		got := f.sourceNotes(t, p)
+		if len(got) != 1 {
+			t.Fatalf("%s: %d notes, want 1", step.name, len(got))
+		}
+		if got[0].text != step.text {
+			t.Errorf("%s: text = %q, want %q", step.name, got[0].text, step.text)
+		}
+	}
+}
+
+// Past the pass's deadline a note's write would fail as its read of next steps did.
+func TestNextStepsReadPastTheDeadlineWritesNoNote(t *testing.T) {
+	f := newFixture(t)
+	p := f.sourceProject(t, "")
+	f.insert(t, onDay(p, 20, 4, "news.example.com")...)
+	if err := f.ch.Conn.Exec(t.Context(), "rename table profiles to profiles_away"); err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	var logs bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(onLine{Handler: slog.NewTextHandler(&logs, nil), msg: "notes pass step failed", do: cancel}))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	if _, err := f.on().trafficSources(ctx, []Project{{ID: p, Loc: time.UTC}}, sourceNow); !errors.Is(err, context.Canceled) {
+		t.Errorf("error = %v, want the deadline's too", err)
+	}
+	if n := strings.Count(logs.String(), "level=ERROR"); n != 2 {
+		t.Errorf("%d error lines, want 2, the read's and the deadline's:\n%s", n, logs.String())
 	}
 }
 

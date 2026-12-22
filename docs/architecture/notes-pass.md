@@ -237,7 +237,9 @@ of the 30-minute rollup. For each of the two days:
   aliases, which it holds in memory: a project with millions of profiles can run past the limit.
 
 Past the pass's 3 minutes, this source stops with one error, rather than fail on every read it has
-left. The notes it wrote stay.
+left. The notes it wrote stay. A read of next steps that fails costs a note only its sentence, until
+a later pass can read them. The pass reports the error, and leaves a note with nothing else new as
+it is.
 
 ## Traffic gaps
 

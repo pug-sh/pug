@@ -435,12 +435,18 @@ func (s *Service) noteSource(ctx context.Context, r reader, loc *time.Location, 
 		// write.
 		return nil
 	}
-	outcome, err := r.outcome(ctx, c.projectID, c.domain, span, stored.GetOutcome())
-	if err != nil {
-		return failed(ctx, "read a traffic source's next steps", err, attrs...)
+	outcome, outcomeErr := r.outcome(ctx, c.projectID, c.domain, span, stored.GetOutcome())
+	if outcomeErr != nil {
+		outcomeErr = failed(ctx, "read a traffic source's next steps", outcomeErr, attrs...)
+		if ctx.Err() != nil {
+			return outcomeErr
+		}
 	}
-	if !changed && visitors <= stored.GetVisitorCount() && outcomeSentence(outcome) == outcomeSentence(stored.GetOutcome()) {
-		return nil
+	// A note with something else to say is worth writing without its next steps,
+	// which a later pass reads again.
+	if !changed && visitors <= stored.GetVisitorCount() &&
+		(outcomeErr != nil || outcomeSentence(outcome) == outcomeSentence(stored.GetOutcome())) {
+		return outcomeErr
 	}
 	details := annotationsv1.TrafficSourceDetails_builder{
 		ReferrerDomain:      proto.String(c.domain),
@@ -452,7 +458,7 @@ func (s *Service) noteSource(ctx context.Context, r reader, loc *time.Location, 
 		Campaign:            campaign,
 		Outcome:             outcome,
 	}.Build()
-	return s.note(ctx, s.cfg.TrafficSources, coreannotations.PugNoteWrite{
+	err = s.note(ctx, s.cfg.TrafficSources, coreannotations.PugNoteWrite{
 		ProjectID:  c.projectID,
 		Origin:     annotationsv1.Origin_ORIGIN_TRAFFIC_SOURCE,
 		GroupKey:   key,
@@ -464,6 +470,7 @@ func (s *Service) noteSource(ctx context.Context, r reader, loc *time.Location, 
 		Emoji:      sourceEmoji,
 		Category:   commonannotationsv1.Category_CATEGORY_TRAFFIC,
 	}, res)
+	return errors.Join(outcomeErr, err)
 }
 
 // busier returns whichever of a note's stored value and the judged day's had
