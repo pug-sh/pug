@@ -194,9 +194,11 @@ values can share it. `lead` is unset when nothing is half an event off.
 ## Notes near it
 
 `nearby` lists the project's notes that start up to 24 hours before the window
-or overlap it, at most 20, the nearest to its start first. Each has its emoji,
-first line as its title (at most 100 characters), category, times, and how long
-before the window it starts, unset when it starts inside. A note pug wrote shows only
+or overlap it, at most 20, the nearest to its start first. When more are near,
+people's notes are kept before pug's, which can be 20 a day from traffic sources
+alone. Each has its emoji, first line as its title (at most 100 characters),
+category, times, and how long before the window it starts, unset when it starts
+inside. A note pug wrote shows only
 that, never what the pass saw, since API keys and assistants read findings too. Its
 text is what the pass saw, so its title is fixed by origin: "Likely automated
 traffic" for a burst, "Traffic from one source" for a traffic source, and "Visitors
