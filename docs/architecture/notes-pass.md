@@ -151,6 +151,10 @@ ingest didn't tag as a bot's, by fixed rules (`outcome.go`):
   doesn't;
 - a click on a text of at most 40 characters that reads as a call to action ("Book now", "Start
   free", "Pricing"): a button's, not a paragraph's;
+- a click on a link that calls or writes to somebody (`tel:`, `sms:`, `mailto:`, WhatsApp) or books
+  a time (Calendly, Cal.com), by the click's `href`, which only newer browser SDKs send. A link that
+  shares the page by email or WhatsApp names nobody and doesn't count. For the 28 days after a site
+  starts sending `href`, the usual share still misses some of these clicks;
 - a form sent from a page, or to an action, that isn't for signing in or searching, which visitors
   do with no step toward anything.
 

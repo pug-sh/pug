@@ -32,6 +32,10 @@ const (
 	// maxActionRunes is the longest click text that can read as a call to
 	// action: a button's, not a paragraph's.
 	maxActionRunes = 40
+	// contactLink matches a click's href that calls or writes to somebody, or
+	// books a time. A link that only shares the page names nobody ("mailto:",
+	// "https://wa.me/"), so it doesn't match.
+	contactLink = `(?i)^((tel|sms|mailto|whatsapp):[^?]|https?://(wa\.me/[^?]|(api|web)\.whatsapp\.com/send/?\?phone=|calendly\.com/|cal\.com/))`
 	// notAGoalForm matches the path or action of a form for signing in or
 	// searching, which visitors send with no step toward anything.
 	notAGoalForm = `(?i)(sign.?in|log.?in|auth|password|search)`
@@ -75,17 +79,23 @@ func ownConversion() chq.Condition {
 
 // nextStep is the next-step rule: a conversion of pug's catalog, an event of
 // the site's own that reads as one, a click on a short text that reads as a
-// call to action, or a form sent from a page, or to an action, that isn't for
-// signing in or searching. It reads a click's text only to judge it.
+// call to action or on a link that contacts somebody or books a time, or a form
+// sent from a page, or to an action, that isn't for signing in or searching. It
+// reads a click's text and href only to judge it.
 func nextStep() chq.Condition {
-	text, action := chq.PropertyExpr("text"), chq.PropertyExpr("action")
+	text, href, action := chq.PropertyExpr("text"), chq.PropertyExpr("href"), chq.PropertyExpr("action")
 	return chq.Or(
 		chq.RawCond("has(?, kind)", stepKinds),
 		ownConversion(),
 		chq.And(
 			chq.Eq("kind", "click"),
-			chq.RawCond("lengthUTF8("+text+") BETWEEN 1 AND ?", maxActionRunes),
-			chq.RawCond("match("+text+", ?)", callToAction),
+			chq.Or(
+				chq.And(
+					chq.RawCond("lengthUTF8("+text+") BETWEEN 1 AND ?", maxActionRunes),
+					chq.RawCond("match("+text+", ?)", callToAction),
+				),
+				chq.RawCond("match("+href+", ?)", contactLink),
+			),
 		),
 		chq.And(
 			chq.Eq("kind", "form_submit"),

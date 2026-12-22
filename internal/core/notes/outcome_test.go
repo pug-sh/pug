@@ -2,6 +2,7 @@ package notes
 
 import (
 	"fmt"
+	"regexp"
 	"slices"
 	"testing"
 	"time"
@@ -58,6 +59,34 @@ func usualVisitors(project string, stepped int) []testutil.Event {
 	return events
 }
 
+func TestContactLink(t *testing.T) {
+	re := regexp.MustCompile(contactLink)
+	for href, want := range map[string]bool{
+		"tel:redacted":           true,
+		"sms:redacted":           true,
+		"mailto:redacted":        true,
+		"whatsapp:redacted":      true,
+		"https://wa.me/redacted": true,
+		"https://api.whatsapp.com/send?phone=redacted": true,
+		"https://web.whatsapp.com/send?phone=redacted": true,
+		"https://calendly.com/example/intro":           true,
+		"https://cal.com/example":                      true,
+
+		"":                              false,
+		"mailto:":                       false,
+		"sms:":                          false,
+		"whatsapp:":                     false,
+		"https://wa.me/":                false,
+		"https://api.whatsapp.com/send": false,
+		"https://local.com/example":     false,
+		"https://example.com/tel:1":     false,
+	} {
+		if got := re.MatchString(href); got != want {
+			t.Errorf("%q counts = %t, want %t", href, got, want)
+		}
+	}
+}
+
 func TestSourceNoteCountsNextSteps(t *testing.T) {
 	f := newFixture(t)
 	p := f.sourceProject(t, "")
@@ -106,6 +135,15 @@ func TestSourceNoteCountsNextSteps(t *testing.T) {
 		func(v string, a time.Time) []testutil.Event { // a search box
 			return []testutil.Event{act(p, v, "form_submit", a.Add(time.Minute), "/", map[string]string{"action": "/api/search/"})}
 		},
+		func(v string, a time.Time) []testutil.Event { // counts: a phone number
+			return []testutil.Event{act(p, v, "click", a.Add(time.Minute), "/", map[string]string{"text": "+1 555 0100", "href": "tel:redacted"})}
+		},
+		func(v string, a time.Time) []testutil.Event { // counts: an icon that opens a chat
+			return []testutil.Event{act(p, v, "click", a.Add(time.Minute), "/", map[string]string{"href": "https://wa.me/redacted"})}
+		},
+		func(v string, a time.Time) []testutil.Event { // shares the page by email
+			return []testutil.Event{act(p, v, "click", a.Add(time.Minute), "/", map[string]string{"text": "Email this", "href": "mailto:"})}
+		},
 	} {
 		steps = append(steps, step(surgeVisitor(i, n, 4, referrer))...)
 	}
@@ -117,12 +155,12 @@ func TestSourceNoteCountsNextSteps(t *testing.T) {
 		t.Fatalf("%d notes, want 1", len(got))
 	}
 	o := got[0].details.GetOutcome()
-	if o.GetVisitorCount() != n || o.GetNextStepVisitorCount() != 5 ||
+	if o.GetVisitorCount() != n || o.GetNextStepVisitorCount() != 7 ||
 		o.GetUsualVisitorCount() != 128 || o.GetUsualNextStepVisitorCount() != 10 {
-		t.Errorf("outcome = %v, want 5 of 50 visitors, against 10 of 128", o)
+		t.Errorf("outcome = %v, want 7 of 50 visitors, against 10 of 128", o)
 	}
 	want := "50 visitors from news.example.com on Mar 4, usually none. " +
-		"5 of them (10%) took a next step within a day, against a usual 8%."
+		"7 of them (14%) took a next step within a day, against a usual 8%."
 	if got[0].text != want {
 		t.Errorf("text = %q, want %q", got[0].text, want)
 	}
