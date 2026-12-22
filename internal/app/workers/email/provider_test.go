@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/pug-sh/pug/internal/core/email/fallback"
+	cloudflaredeps "github.com/pug-sh/pug/internal/deps/email/cloudflare"
 	resenddeps "github.com/pug-sh/pug/internal/deps/email/resend"
 	sesdeps "github.com/pug-sh/pug/internal/deps/email/ses"
 )
@@ -48,5 +49,33 @@ func TestNewFallbackProviderSES(t *testing.T) {
 	}
 	if _, ok := provider.(*sesdeps.Provider); !ok {
 		t.Fatalf("expected *ses.Provider, got %T", provider)
+	}
+}
+
+func TestNewFallbackProviderCloudflare(t *testing.T) {
+	t.Setenv("PUG_EMAIL_PROVIDER", "cloudflare")
+	t.Setenv("PUG_CLOUDFLARE_EMAIL_ACCOUNT_ID", "test-account")
+	t.Setenv("PUG_CLOUDFLARE_EMAIL_API_TOKEN", "test-token")
+
+	provider, err := fallback.NewProvider(context.Background())
+	if err != nil {
+		t.Fatalf("fallback.NewProvider: %v", err)
+	}
+	if _, ok := provider.(*cloudflaredeps.Provider); !ok {
+		t.Fatalf("expected *cloudflare.Provider, got %T", provider)
+	}
+}
+
+func TestNewFallbackProviderCloudflareNeedsToken(t *testing.T) {
+	t.Setenv("PUG_EMAIL_PROVIDER", "cloudflare")
+	t.Setenv("PUG_CLOUDFLARE_EMAIL_ACCOUNT_ID", "test-account")
+	t.Setenv("PUG_CLOUDFLARE_EMAIL_API_TOKEN", "")
+
+	_, err := fallback.NewProvider(context.Background())
+	if err == nil {
+		t.Fatal("expected error")
+	}
+	if !strings.Contains(err.Error(), "PUG_CLOUDFLARE_EMAIL_API_TOKEN") {
+		t.Fatalf("expected the missing variable in the error, got %v", err)
 	}
 }
