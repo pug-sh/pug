@@ -379,9 +379,9 @@ func (e *Executor) QueryFunnel(ctx context.Context, projectID string, q FunnelQu
 		recordQueryError(ctx, "clickhouse: query funnel iteration failed", projectID, sql, len(args), err)
 		return nil, fmt.Errorf("QueryFunnel: %w", err)
 	}
-	// ClickHouse UNION ALL does not reliably apply a trailing ORDER BY across
-	// all branches in every version. Sort client-side to guarantee step order
-	// and stable breakdown series ordering.
+	// GroupFunnelSeries adds each row's step to its series in row order: sort by
+	// breakdown, then step, so each series' steps are in order whatever order the
+	// statement returns its rows in.
 	slices.SortFunc(result, func(a, b FunnelRow) int {
 		for i := range a.Breakdowns {
 			if i >= len(b.Breakdowns) {

@@ -3,6 +3,7 @@ package cron
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 
 	"github.com/jackc/pgx/v5"
@@ -13,7 +14,7 @@ import (
 )
 
 // ErrLockHeld means another pass holds the job's lock and this one did nothing.
-// Not a failed pass — whoever holds it is doing the work, and a caller driving a
+// Not a failed pass: whoever holds it is doing the work, and a caller driving a
 // CronJob should map this to exit 0. It is a distinct value rather than a nil so
 // that "skipped" and "ran" are tellable apart: every pass returning nil looks
 // identical whether the job is healthy or its lock has been wedged for a day.
@@ -21,7 +22,7 @@ var ErrLockHeld = errors.New("cron: another pass holds the job lock")
 
 // WithLock runs fn holding job's lock, so a pass that overruns its schedule
 // cannot double up with the next one. Contention returns ErrLockHeld. See
-// docs/architecture/usage.md §4 for why the lock is transaction-scoped, and for
+// section 4 of docs/architecture/usage.md for why the lock is transaction-scoped, and for
 // the one setting that can drop it mid-pass.
 func WithLock(ctx context.Context, pgW *pgxpool.Pool, job Job, fn func(context.Context) error) (err error) {
 	tx, err := pgW.Begin(ctx)
@@ -31,8 +32,8 @@ func WithLock(ctx context.Context, pgW *pgxpool.Pool, job Job, fn func(context.C
 		return err
 	}
 	// The tx sits idle for the whole pass, so an idle_in_transaction_session_timeout
-	// can kill it and drop the lock while fn still runs. Joining the rollback error
-	// is what makes that a failed pass rather than a log line.
+	// can kill it and drop the lock while fn still runs. Adding the rollback error
+	// (withRollbackError) is what makes that a failed pass rather than a log line.
 	defer func() {
 		rollbackErr := tx.Rollback(ctx)
 		if rollbackErr == nil || errors.Is(rollbackErr, pgx.ErrTxClosed) || errors.Is(rollbackErr, context.Canceled) {
@@ -40,11 +41,11 @@ func WithLock(ctx context.Context, pgW *pgxpool.Pool, job Job, fn func(context.C
 		}
 		slog.ErrorContext(ctx, "failed rolling back the cron lock tx", slogx.Error(rollbackErr))
 		telemetry.RecordError(ctx, rollbackErr)
-		err = errors.Join(err, rollbackErr)
+		err = withRollbackError(err, rollbackErr)
 	}()
 
 	// The tx holds the lock while doing nothing, which is exactly what a non-zero
-	// idle_in_transaction_session_timeout kills — several managed Postgres
+	// idle_in_transaction_session_timeout kills, and several managed Postgres
 	// providers ship one. Disabling it for this transaction only (SET LOCAL reverts
 	// when the connection returns to the pool) is what makes "cannot double-meter"
 	// true for the pass's whole duration rather than only until the timeout fires.
@@ -72,4 +73,15 @@ func WithLock(ctx context.Context, pgW *pgxpool.Pool, job Job, fn func(context.C
 	// fn writes through its own pool, not this tx: the lock is a mutual-exclusion
 	// token, not a unit of work.
 	return fn(ctx)
+}
+
+// withRollbackError adds a failed rollback of the lock tx to the pass's err.
+// After contention it returns the rollback's error without ErrLockHeld: a
+// caller exits 0 on errors.Is(err, ErrLockHeld), which a join of the two would
+// still match, and a rollback that failed is a failed pass either way.
+func withRollbackError(err, rollbackErr error) error {
+	if errors.Is(err, ErrLockHeld) {
+		return fmt.Errorf("cron: another pass holds the job lock, and rolling back failed: %w", rollbackErr)
+	}
+	return errors.Join(err, rollbackErr)
 }
