@@ -238,3 +238,38 @@ func TestIntegrationCopiedColumnsReadAsTheirMaps(t *testing.T) {
 		}
 	}
 }
+
+// SELECT * leaves out the events columns ClickHouse computes, MATERIALIZED and ALIAS ones, so
+// EventColumns names each of them after the star: a query reading one from rows selected with
+// EventColumns finds it there, and a column added to events without it fails here.
+func TestIntegrationEventColumnsNameComputedColumns(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test in short mode")
+	}
+	ch := testutil.SetupClickHouse(t)
+	ctx := context.Background()
+	rows, err := ch.Conn.Query(ctx, `SELECT name FROM system.columns
+		WHERE database = currentDatabase() AND table = 'events' AND default_kind IN ('MATERIALIZED', 'ALIAS')
+		ORDER BY name`)
+	if err != nil {
+		t.Fatalf("read the columns of events: %v", err)
+	}
+	defer func() { _ = rows.Close() }()
+	want := []string{"*"}
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			t.Fatalf("scan: %v", err)
+		}
+		want = append(want, name)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("read the columns of events: %v", err)
+	}
+	if len(want) == 1 {
+		t.Fatal("events has no MATERIALIZED or ALIAS column, want migration 020's copies")
+	}
+	if got := clickhouse.EventColumns(); !slices.Equal(got, want) {
+		t.Errorf("EventColumns() = %v, want %v", got, want)
+	}
+}

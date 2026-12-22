@@ -116,22 +116,36 @@ export message PropertyFilter {
     // (properties.`a`.`b`). Empty segments would produce malformed CH
     // identifiers (`properties.`.``), so require non-empty segments between
     // dots, no leading or trailing dot.
-    string: {pattern: "^\\$?[a-zA-Z0-9_-]+(\\.[a-zA-Z0-9_-]+)*$"}
+    string: {
+      pattern: "^\\$?[a-zA-Z0-9_-]+(\\.[a-zA-Z0-9_-]+)*$"
+      max_len: 1024
+    }
   }];
   FilterOperator operator = 2 [(buf.validate.field) = {
     required: true
     enum: {defined_only: true, not_in: [0]}
   }];
-  string value = 3;
-  repeated string values = 4;
+  // A value, or each of values, is at most 1,024 characters, as long as an
+  // event's string value can be; values holds at most 1,000.
+  string value = 3 [(buf.validate.field).string.max_len = 1024];
+  repeated string values = 4 [(buf.validate.field).repeated = {
+    max_items: 1000
+    items: {
+      string: {max_len: 1024}
+    }
+  }];
   PropertySource source = 5 [(buf.validate.field).enum.defined_only = true];
 }
 
 // EventFilter selects events by kind with optional per-event property filters.
 // Used across activity feeds, event explorer, and insights queries.
 export message EventFilter {
-  string kind = 1 [(buf.validate.field).string = {pattern: "^[a-zA-Z0-9_.-]*$"}];
-  repeated PropertyFilter filters = 2;
+  // At most 255 characters, as long as an event's kind can be.
+  string kind = 1 [(buf.validate.field).string = {
+    pattern: "^[a-zA-Z0-9_.-]*$"
+    max_len: 255
+  }];
+  repeated PropertyFilter filters = 2 [(buf.validate.field).repeated.max_items = 50];
 }
 
 // LogicalOperator defines how conditions are combined.

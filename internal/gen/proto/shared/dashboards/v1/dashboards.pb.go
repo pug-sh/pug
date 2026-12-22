@@ -1783,7 +1783,8 @@ const file_shared_dashboards_v1_dashboards_proto_rawDesc = "" +
 	"\x01h\x18\x04 \x01(\x05B\n" +
 	"\xbaH\a\x1a\x05\x18\xa0\x06(\x01R\x01h:\xb3\x01\xbaH\xaf\x01\x1ak\n" +
 	"\x11position.complete\x12\x1cposition needs x, y, w and h\x1a8has(this.x) && has(this.y) && has(this.w) && has(this.h)\x1a@\n" +
-	"\rposition.fits\x12\x18x + w must be at most 12\x1a\x15this.x + this.w <= 12X\x02\"\xd1\t\n" +
+	"\rposition.fits\x12\x18x + w must be at most 12\x1a\x15this.x + this.w <= 12X\x02\"\xbc\n" +
+	"\n" +
 	"\rUpsertRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12;\n" +
 	"\vupdate_time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
@@ -1794,12 +1795,12 @@ const file_shared_dashboards_v1_dashboards_proto_rawDesc = "" +
 	"\x12default_time_range\x18\x05 \x01(\x0e2\x1a.common.v1.TimeRangePresetB\b\xbaH\x05\x82\x01\x02\x10\x01R\x10defaultTimeRange\x12Z\n" +
 	"\x13default_granularity\x18\x06 \x01(\x0e2\x1f.shared.insights.v1.GranularityB\b\xbaH\x05\x82\x01\x02\x10\x01R\x12defaultGranularity\x12:\n" +
 	"\x05tiles\x18\a \x03(\v2\x1a.shared.dashboards.v1.TileB\b\xbaH\x05\x92\x01\x02\x10dR\x05tiles\x12&\n" +
-	"\x06remove\x18\b \x03(\tB\x0e\xbaH\v\x92\x01\b\x10d\"\x04r\x02\x10\x01R\x06remove:\x81\x06\xbaH\xfd\x05\x1at\n" +
-	" upsert_request.create_needs_name\x12'creating a dashboard needs display_name\x1a'this.id != '' || has(this.display_name)\x1a\xc3\x01\n" +
-	"\x1cupsert_request.create_is_new\x12=creating a dashboard takes no update_time, remove or tile ids\x1adthis.id != ''|| (!has(this.update_time) && this.remove.size() == 0 && this.tiles.all(t, t.id == ''))\x1a\x83\x01\n" +
-	"%upsert_request.edit_needs_update_time\x122editing a dashboard needs the update_time you read\x1a&this.id == '' || has(this.update_time)\x1a\x95\x01\n" +
-	"\x1fupsert_request.new_tile_content\x121a new tile needs exactly one of spec and markdown\x1a?this.tiles.all(t, t.id != '' || has(t.spec) != has(t.markdown))\x1a\xa0\x01\n" +
-	"\x1eupsert_request.tile_ids_unique\x126a tile id appears at most once across tiles and remove\x1aF(this.tiles.filter(t, t.id != '').map(t, t.id) + this.remove).unique()X\x02\"\x8c\x01\n" +
+	"\x06remove\x18\b \x03(\tB\x0e\xbaH\v\x92\x01\b\x10d\"\x04r\x02\x10\x01R\x06remove:\xec\x06\xbaH\xe8\x06\x1at\n" +
+	" upsert_request.create_needs_name\x12'creating a dashboard needs display_name\x1a'this.id != '' || has(this.display_name)\x1a\xdd\x01\n" +
+	"\x1cupsert_request.create_is_new\x12=creating a dashboard takes no update_time, remove or tile ids\x1a~this.tiles.size() > 100|| this.id != ''|| (!has(this.update_time) && this.remove.size() == 0 && this.tiles.all(t, t.id == ''))\x1a\x83\x01\n" +
+	"%upsert_request.edit_needs_update_time\x122editing a dashboard needs the update_time you read\x1a&this.id == '' || has(this.update_time)\x1a\xb0\x01\n" +
+	"\x1fupsert_request.new_tile_content\x121a new tile needs exactly one of spec and markdown\x1aZthis.tiles.size() > 100 || this.tiles.all(t, t.id != '' || has(t.spec) != has(t.markdown))\x1a\xd6\x01\n" +
+	"\x1eupsert_request.tile_ids_unique\x126a tile id appears at most once across tiles and remove\x1a|this.tiles.size() > 100 || this.remove.size() > 100|| (this.tiles.filter(t, t.id != '').map(t, t.id) + this.remove).unique()X\x02\"\x8c\x01\n" +
 	"\x0eUpsertResponse\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12;\n" +
 	"\vupdate_time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\n" +

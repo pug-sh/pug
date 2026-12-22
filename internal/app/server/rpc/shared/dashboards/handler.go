@@ -17,6 +17,7 @@ import (
 	"github.com/pug-sh/pug/internal/app/server/rpc"
 	"github.com/pug-sh/pug/internal/apperr"
 	coredashboards "github.com/pug-sh/pug/internal/core/dashboards"
+	coreinsights "github.com/pug-sh/pug/internal/core/insights"
 	"github.com/pug-sh/pug/internal/deps/telemetry"
 	shareddashboardsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/dashboards/v1"
 	"github.com/pug-sh/pug/internal/gen/proto/shared/dashboards/v1/shareddashboardsv1connect"
@@ -124,6 +125,9 @@ func (s *Server) Upsert(
 		in.UpdateTime = msg.GetUpdateTime().AsTime()
 	}
 	for i, t := range msg.GetTiles() {
+		if err := coreinsights.CheckSpecSize(t.GetSpec()); err != nil {
+			return nil, apperr.Invalid(apperr.ReasonInvalidInsightQuery, fmt.Sprintf("tiles[%d]: %v", i, err))
+		}
 		in.Tiles[i] = coredashboards.PatchTileInput{
 			ID:          t.GetId(),
 			DisplayName: proto.ValueOrNil(t.HasDisplayName(), t.GetDisplayName),

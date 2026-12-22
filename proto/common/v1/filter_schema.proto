@@ -62,7 +62,10 @@ export message PropertyKeyMeta {
 // signal that the filter-schema concept is service-agnostic.
 export message GetFilterSchemaRequest {
   string event_kind = 1 [(buf.validate.field) = {
-    string: {pattern: "^[a-zA-Z0-9_.-]*$"}
+    string: {
+      pattern: "^[a-zA-Z0-9_.-]*$"
+      max_len: 255
+    }
   }];
   repeated PropertyValueType allowed_types = 2 [
     (buf.validate.field).repeated.items = {

@@ -15,6 +15,7 @@ import (
 	"github.com/pug-sh/pug/internal/apperr"
 	corefindings "github.com/pug-sh/pug/internal/core/findings"
 	coreinsights "github.com/pug-sh/pug/internal/core/insights"
+	"github.com/pug-sh/pug/internal/core/insights/insightstest"
 	commonv1 "github.com/pug-sh/pug/internal/gen/proto/common/v1"
 	findingsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/findings/v1"
 	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
@@ -47,6 +48,18 @@ func signUps(filters ...*commonv1.PropertyFilter) []*insightsv1.EventQuery {
 	return []*insightsv1.EventQuery{insightsv1.EventQuery_builder{
 		Event: commonv1.EventFilter_builder{Kind: proto.String("sign_up"), Filters: filters}.Build(),
 	}.Build()}
+}
+
+// A spec over the size limit is refused before it is explained.
+func TestExplain_RefusesASpecOverTheSizeLimit(t *testing.T) {
+	f := &fakeExplainer{}
+	_, err := (&server{service: f}).Explain(inProject(t), connect.NewRequest(findingsv1.ExplainRequest_builder{Spec: insightstest.OverMaxSize()}.Build()))
+	if ae, ok := errors.AsType[*apperr.Error](err); !ok || ae.Code() != connect.CodeInvalidArgument || ae.Reason() != apperr.ReasonInvalidInsightQuery {
+		t.Errorf("err = %v, want InvalidArgument %s", err, apperr.ReasonInvalidInsightQuery)
+	}
+	if f.projectID != "" {
+		t.Error("the spec reached the service")
+	}
 }
 
 func TestExplain_UsesTheProjectsZone(t *testing.T) {
