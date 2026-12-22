@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
@@ -40,7 +42,7 @@ func New(ctx context.Context, cfg Config) (*Provider, error) {
 
 // sanitizeHeader strips CR and LF from header values. The SES SDK likely
 // rejects malformed headers internally, but stripping here keeps parity with
-// the SMTP provider's defense-in-depth (smtp.go::sanitizeHeader) — any
+// the SMTP provider's defense-in-depth (smtp.go::sanitizeHeader): any
 // user-controlled string that reaches Subject or Reply-To has already been
 // scrubbed once at the application layer, this is the second pass.
 func sanitizeHeader(v string) string {
@@ -74,6 +76,12 @@ func (p *Provider) Send(ctx context.Context, msg emailspec.Message) error {
 	}
 	if replyTo != "" {
 		input.ReplyToAddresses = []string{replyTo}
+	}
+	headers := msg.UnsubscribeHeaders()
+	for _, name := range slices.Sorted(maps.Keys(headers)) {
+		value := headers[name]
+		input.Content.Simple.Headers = append(input.Content.Simple.Headers,
+			types.MessageHeader{Name: &name, Value: &value})
 	}
 
 	sent, err := p.client.SendEmail(ctx, input)

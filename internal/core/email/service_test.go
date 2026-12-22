@@ -107,3 +107,34 @@ func TestServiceInviteSubjectReflectsInviter(t *testing.T) {
 		t.Fatalf("no-inviter subject = %q, want %q", cap.got.Subject, want)
 	}
 }
+
+// A sign-in link or an invite is how its reader gets into pug, so no
+// unsubscribe may ever stop one.
+func TestAccountEmailNeverUnsubscribes(t *testing.T) {
+	sends := map[string]func(context.Context, *coreemail.Service) error{
+		"magic link": func(ctx context.Context, svc *coreemail.Service) error {
+			return svc.SendMagicLink(ctx, "to@example.com", "tok", "key-1")
+		},
+		"invite": func(ctx context.Context, svc *coreemail.Service) error {
+			return svc.SendOrgMemberInvite(ctx, "to@example.com", "Acme", "Alice", "tok", "key-2")
+		},
+	}
+	for name, send := range sends {
+		t.Run(name, func(t *testing.T) {
+			cap := &captureProvider{}
+			svc, err := coreemail.NewService(coreemail.Config{
+				DashboardBaseURL: "https://dashboard.example",
+				From:             "noreply@operator.com",
+			}, cap)
+			if err != nil {
+				t.Fatalf("NewService: %v", err)
+			}
+			if err := send(context.Background(), svc); err != nil {
+				t.Fatalf("send: %v", err)
+			}
+			if cap.got.UnsubscribeURL != "" {
+				t.Fatalf("UnsubscribeURL = %q, want none", cap.got.UnsubscribeURL)
+			}
+		})
+	}
+}

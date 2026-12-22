@@ -3,6 +3,9 @@ package ses
 import (
 	"context"
 	"errors"
+	"fmt"
+	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/aws/aws-sdk-go-v2/service/sesv2"
@@ -49,6 +52,42 @@ func TestProviderSendBuildsSESRequest(t *testing.T) {
 	}
 	if got := *fake.input.Content.Simple.Body.Text.Data; got != "Hello" {
 		t.Fatalf("Body.Text.Data = %q", got)
+	}
+}
+
+// A mail app shows its own unsubscribe button only for an email with both
+// headers. A sign-in email has no link, so it must get neither.
+func TestProviderSendUnsubscribeHeaders(t *testing.T) {
+	cases := []struct {
+		name string
+		url  string
+		want []sesv2types.MessageHeader
+	}{
+		{"link", "https://api.example.com/u?token=t", []sesv2types.MessageHeader{
+			{Name: stringPtr("List-Unsubscribe"), Value: stringPtr("<https://api.example.com/u?token=t>")},
+			{Name: stringPtr("List-Unsubscribe-Post"), Value: stringPtr("List-Unsubscribe=One-Click")},
+		}},
+		{"no link", "", nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			fake := &fakeSender{output: &sesv2.SendEmailOutput{MessageId: stringPtr("message-123")}}
+			provider := &Provider{client: fake}
+			err := provider.Send(context.Background(), emailspec.Message{
+				From:           "noreply@example.com",
+				To:             "user@example.com",
+				Subject:        "Subject",
+				HTMLBody:       "<p>Hello</p>",
+				TextBody:       "Hello",
+				UnsubscribeURL: tc.url,
+			})
+			if err != nil {
+				t.Fatalf("Send: %v", err)
+			}
+			if got := fake.input.Content.Simple.Headers; !reflect.DeepEqual(got, tc.want) {
+				t.Fatalf("Headers = %s, want %s", headerText(got), headerText(tc.want))
+			}
+		})
 	}
 }
 
@@ -153,4 +192,16 @@ func (f *fakeSender) SendEmail(_ context.Context, input *sesv2.SendEmailInput, _
 
 func stringPtr(v string) *string {
 	return &v
+}
+
+// headerText prints headers by value, since %v shows their pointers.
+func headerText(headers []sesv2types.MessageHeader) string {
+	if headers == nil {
+		return "nil"
+	}
+	var b strings.Builder
+	for _, h := range headers {
+		fmt.Fprintf(&b, "[%s: %s]", *h.Name, *h.Value)
+	}
+	return b.String()
 }
