@@ -141,7 +141,7 @@ var organicReferrers = []string{
 	"https://news.ycombinator.com",
 	"https://www.youtube.com",
 	// Self-referral: attribution.Derive blanks it (same host as $url), so the
-	// session classifies Direct — keeps the blanking path exercised in demo data.
+	// session classifies Direct, which keeps the blanking path exercised in demo data.
 	storeURL + "/",
 }
 
@@ -200,3 +200,11 @@ var clubPlans = []clubPlan{
 
 var clickTexts = []string{"Add to cart", "Buy now", "Apply", "Sizing guide", "View all", "Sign up", "Checkout", "Bring me this", ""}
 var cssTags = []string{"BUTTON", "A", "DIV", "SPAN", "INPUT", "LABEL", "LI"}
+
+// clickLinks are the links a click can land on, each to the page its text names.
+var clickLinks = []struct{ text, path string }{
+	{"Sizing guide", "/help/harness-sizing"},
+	{"View all", "/collections/toys"},
+	{"Sign up", "/signup"},
+	{"Checkout", "/checkout"},
+}

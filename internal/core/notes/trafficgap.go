@@ -170,13 +170,15 @@ func (s *Service) trafficGaps(ctx context.Context, projects []Project, now time.
 // the 31 blocks read is older than c.first says, and is judged again with every
 // block counted: its blocks without visitors lower the usual day.
 func (s *Service) noteGap(ctx context.Context, r reader, p Project, c gapCounts, end time.Time, usual int64, res *Result) error {
-	// From the half hour the project was created in, which can hold its first events.
+	// From the half hour the project was created in, which can hold its first events
+	// and starts before the project did: a block that starts with it doesn't count.
 	older, err := r.firstEvents(ctx, []string{p.ID}, p.Created.Truncate(halfHour), c.first)
 	if err != nil {
 		return failed(ctx, "read a project's first events", err, slog.String("project_id", p.ID))
 	}
 	if first, ok := older[p.ID]; ok {
 		c.first = first
+		c = c.since(p.Created)
 		if usual, _ = gapUsual(c, end); !isGap(c, usual) {
 			return nil
 		}

@@ -106,6 +106,7 @@ func buildPolicyRules() [][]string {
 		ResourceAPIKey,
 		ResourceUsage,
 		ResourceBilling,
+		ResourceTrackingHealth,
 	)...)
 
 	// member: full CRUD on all project-scoped resources. The read half overlaps
