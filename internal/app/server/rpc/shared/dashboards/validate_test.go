@@ -130,25 +130,30 @@ func TestUpsertRequestRules(t *testing.T) {
 	}
 }
 
-// The spec leaves session out, so only the type can trip tile.spec_drawable.
-func TestTileSpecDrawableRefusesSessionStatsByType(t *testing.T) {
-	tile := shareddashboardsv1.Tile_builder{
-		DisplayName: proto.String("Stats"),
-		Spec: insightsv1.InsightQuerySpec_builder{
-			InsightType: insightsv1.InsightType_INSIGHT_TYPE_SESSION_STATS.Enum(),
-		}.Build(),
-	}.Build()
-	err := protovalidate.Validate(tile)
-	var ve *protovalidate.ValidationError
-	if !errors.As(err, &ve) {
-		t.Fatalf("expected a validation error, got %v", err)
+// The specs leave session out, so only the type can trip tile.spec_drawable.
+func TestTileSpecDrawableRefusesByType(t *testing.T) {
+	for _, insightType := range []insightsv1.InsightType{
+		insightsv1.InsightType_INSIGHT_TYPE_SESSION_STATS,
+		insightsv1.InsightType_INSIGHT_TYPE_USUAL_RANGE,
+	} {
+		t.Run(insightType.String(), func(t *testing.T) {
+			tile := shareddashboardsv1.Tile_builder{
+				DisplayName: proto.String("Stats"),
+				Spec:        insightsv1.InsightQuerySpec_builder{InsightType: insightType.Enum()}.Build(),
+			}.Build()
+			err := protovalidate.Validate(tile)
+			var ve *protovalidate.ValidationError
+			if !errors.As(err, &ve) {
+				t.Fatalf("expected a validation error, got %v", err)
+			}
+			for _, v := range ve.Violations {
+				if v.Proto.GetRuleId() == "tile.spec_drawable" {
+					return
+				}
+			}
+			t.Fatalf("tile.spec_drawable did not refuse the spec: %v", err)
+		})
 	}
-	for _, v := range ve.Violations {
-		if v.Proto.GetRuleId() == "tile.spec_drawable" {
-			return
-		}
-	}
-	t.Fatalf("tile.spec_drawable did not refuse a session stats spec: %v", err)
 }
 
 func TestGetRequestNeedsID(t *testing.T) {

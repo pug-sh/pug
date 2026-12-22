@@ -23,14 +23,15 @@ service InsightsService {
   // the computed result. A single call covers every insight type, chosen by the
   // InsightQuerySpec (its insight_type, events, breakdowns and filters, among
   // others): trends, segmentation, funnel, retention, user flow (Sankey), top-K,
-  // map (a metric per country, returned as top_k rows keyed by ISO alpha-2) and
-  // session stats.
+  // map (a metric per country, returned as top_k rows keyed by ISO alpha-2),
+  // session stats and usual range (is this count normal for the time of day?).
   // Map, user flow and top-K each carry their own sub-message (spec.map /
   // spec.user_flow / spec.top_k) and take no events or breakdowns; a map's
   // country dimension is implicit, so spec.map may be empty. Session insights
-  // (trends or segmentation with spec.session.metric, or session stats) take no
-  // events either, and only trends takes breakdowns: SESSION_METRIC_ENTRY and
-  // SESSION_METRIC_EXIT need exactly one, and the other metrics take any number.
+  // (trends, segmentation or usual range with spec.session.metric, or session
+  // stats) take no events either, and only trends takes breakdowns:
+  // SESSION_METRIC_ENTRY and SESSION_METRIC_EXIT need exactly one, and the other
+  // metrics take any number.
   // The request also carries the time range and granularity, and it is the
   // right tool for any project-wide or over-time question; per-granularity range
   // caps apply. Leave max_age out for live numbers: with it, the answer can come
@@ -57,6 +58,15 @@ service InsightsService {
   // 370 days of it, and each entry then carries comparison_total, the metric over
   // that period. A session counts in the period it started in, so one that started
   // between the two periods counts in neither.
+  // Usual range (INSIGHT_TYPE_USUAL_RANGE) tells whether a count is normal for the
+  // time of day, such as today's visitors so far. Set one event with aggregation
+  // AGGREGATION_TYPE_UNIQUE_USERS or AGGREGATION_TYPE_TOTAL, or spec.session.metric
+  // to SESSION_METRIC_SESSIONS, with GRANULARITY_HOUR and a time_range of at most 25
+  // hours, and no breakdowns. The answer is usual_range: total is the count over
+  // time_range, usual_total the median of the same count on similar past days, and
+  // points the lowest and highest count of each hour on them. With too little
+  // history or under about 500 visitors a day, usual_total and points are absent:
+  // nothing can then be said about what is usual.
   // In trends, each series names its event by event_index, its index in
   // spec.events. With two or more events and a breakdown, every event keeps the
   // breakdown values the first event counts most and adds the rest under
@@ -114,12 +124,13 @@ message InsightQuerySpec {
   // The id predates session stats, which it now admits too; tests name it.
   option (buf.validate.message).cel = {
     id: "insight_query_spec.session_only_trends_segmentation"
-    message: "session is only valid for trends, segmentation and session stats insight types"
+    message: "session is only valid for trends, segmentation, session stats and usual range insight types"
     expression:
       "!has(this.session) || this.insight_type in ["
       "  shared.insights.v1.InsightType.INSIGHT_TYPE_TRENDS,"
       "  shared.insights.v1.InsightType.INSIGHT_TYPE_SEGMENTATION,"
-      "  shared.insights.v1.InsightType.INSIGHT_TYPE_SESSION_STATS"
+      "  shared.insights.v1.InsightType.INSIGHT_TYPE_SESSION_STATS,"
+      "  shared.insights.v1.InsightType.INSIGHT_TYPE_USUAL_RANGE"
       "]"
   };
   option (buf.validate.message).cel = {
@@ -131,7 +142,7 @@ message InsightQuerySpec {
   // see the insight type: session stats leaves it unset.
   option (buf.validate.message).cel = {
     id: "insight_query_spec.session_metric_required"
-    message: "trends and segmentation session insights require session.metric"
+    message: "trends, segmentation and usual range session insights require session.metric"
     expression:
       "!has(this.session) || has(this.session.metric)"
       "|| this.insight_type == shared.insights.v1.InsightType.INSIGHT_TYPE_SESSION_STATS"
@@ -162,6 +173,26 @@ message InsightQuerySpec {
     message: "breakdowns are not supported for session stats insight type; break down one session metric with trends"
     expression:
       "this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_SESSION_STATS"
+      "|| this.breakdowns.size() == 0"
+  };
+  option (buf.validate.message).cel = {
+    id: "insight_query_spec.usual_range_one_count"
+    message: "usual range insight type requires one event with aggregation TOTAL or UNIQUE_USERS, or a session with metric SESSIONS"
+    expression:
+      "this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_USUAL_RANGE"
+      "|| (has(this.session)"
+      "  ? this.session.metric == shared.insights.v1.SessionMetric.SESSION_METRIC_SESSIONS"
+      "  : this.events.size() == 1 && this.events[0].aggregation in ["
+      "      shared.insights.v1.AggregationType.AGGREGATION_TYPE_UNSPECIFIED,"
+      "      shared.insights.v1.AggregationType.AGGREGATION_TYPE_TOTAL,"
+      "      shared.insights.v1.AggregationType.AGGREGATION_TYPE_UNIQUE_USERS"
+      "    ])"
+  };
+  option (buf.validate.message).cel = {
+    id: "insight_query_spec.usual_range_no_breakdowns"
+    message: "breakdowns are not supported for usual range insight type; filter on one value instead"
+    expression:
+      "this.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_USUAL_RANGE"
       "|| this.breakdowns.size() == 0"
   };
   option (buf.validate.message).cel = {
@@ -300,8 +331,9 @@ message InsightQuerySpec {
 
   // Session-level metrics. When present, events must be empty and insight_type
   // decides the response shape: TRENDS returns a time series, SEGMENTATION a
-  // scalar, SESSION_STATS one entry per metric. Only TRENDS takes breakdowns, and
-  // ENTRY and EXIT need exactly one. Each session is measured over its full set of
+  // scalar, SESSION_STATS one entry per metric, USUAL_RANGE a count and what is
+  // usual for it. Only TRENDS takes breakdowns, and ENTRY and EXIT need exactly
+  // one. Each session is measured over its full set of
   // (scoped) events and attributed to its start instant: the time window selects
   // sessions by start time, it does not clip a session's events.
   SessionQuery session = 9;
@@ -316,7 +348,7 @@ message InsightQuerySpec {
   // daily, so one returning human counts as a new user every day. By default
   // they are EXCLUDED from user-counting metrics (UNIQUE_USERS and
   // PER_USER_AVG, numerator and denominator alike, wherever those metrics
-  // appear: trends, segmentation, top K) and from person-based insights
+  // appear: trends, segmentation, usual range, top K) and from person-based insights
   // (funnel, retention, user flow, and USER-dimension top K; these resolve
   // people rather than events, so they exclude regardless of which metric is
   // selected). Set true to include them. Event totals, numeric aggregations,
@@ -615,6 +647,15 @@ message QueryRequest {
       "this.granularity != shared.insights.v1.Granularity.GRANULARITY_MONTH"
       "|| this.time_range.to - this.time_range.from <= duration('87660h')"
   };
+  // An hour more than a day, for a day the clocks go back.
+  option (buf.validate.message).cel = {
+    id: "query_request.usual_range_hourly"
+    message: "usual range insight type requires GRANULARITY_HOUR and a time range of at most 25 hours"
+    expression:
+      "this.spec.insight_type != shared.insights.v1.InsightType.INSIGHT_TYPE_USUAL_RANGE"
+      "|| (this.granularity == shared.insights.v1.Granularity.GRANULARITY_HOUR"
+      "  && this.time_range.to - this.time_range.from <= duration('25h'))"
+  };
   option (buf.validate.message).cel = {
     id: "query_request.comparison_requires_session_stats"
     message: "comparison_time_range is only supported for session stats insight type"
@@ -700,6 +741,8 @@ message QueryResponse {
     TopKResult top_k = 7;
     // SESSION_STATS.
     SessionStatsResult session_stats = 8;
+    // USUAL_RANGE.
+    UsualRangeResult usual_range = 10;
   }
   // When the request that made this answer came in. Set only for a request with max_age.
   google.protobuf.Timestamp computed_at = 9;
@@ -742,6 +785,9 @@ enum InsightType {
   // Several session metrics at once, over time_range and optionally an earlier
   // period. Set spec.session.metrics; the answer is session_stats.
   INSIGHT_TYPE_SESSION_STATS = 8;
+  // A count over at most 25 hours, and what is usual for the project over the same
+  // clock times. The answer is usual_range.
+  INSIGHT_TYPE_USUAL_RANGE = 9;
 }
 
 // Granularity values are listed from finest to coarsest by source-order convention.
@@ -791,8 +837,9 @@ enum SessionMetric {
 }
 
 message SessionQuery {
-  // The session metric to compute. Required for TRENDS and SEGMENTATION, and left
-  // unset for SESSION_STATS, which lists its metrics in metrics.
+  // The session metric to compute. Required for TRENDS, SEGMENTATION and
+  // USUAL_RANGE, which takes SESSIONS only, and left unset for SESSION_STATS, which
+  // lists its metrics in metrics.
   SessionMetric metric = 1 [(buf.validate.field).enum = {
     defined_only: true
     not_in: [0]
@@ -1114,6 +1161,36 @@ message SessionMetricStats {
   // sessions shorter than 24 hours, the same points a TRENDS query for this metric
   // alone returns. Buckets with no session are absent, as in TrendsResult.
   repeated DataPoint points = 4;
+}
+
+// UsualRangeResult is a count over time_range, and what is usual over the same clock
+// times in the project's timezone. Usual goes by the 10 most recent past days of the
+// same kind, Monday to Friday or Saturday and Sunday, at most 28 days back. A past
+// day doesn't count when it was nearly empty, with under 50 visitors in the 24 hours
+// from time_range's start, or when one of time_range's hours had nobody on it though
+// that hour's median is 10 or more: tracking was probably off. The request's filters
+// apply to all of these counts. A session query goes by sessions instead of visitors.
+message UsualRangeResult {
+  // The count over time_range: the number a SEGMENTATION query returns.
+  double total = 1;
+  // The median of the same count on the past days. When time_range touches two
+  // days, both have to be of the same kind as the days they stand for. Absent with
+  // fewer than 3 such past days, or when the middle one of them has under 500
+  // visitors in the 24 hours from time_range's start.
+  double usual_total = 2;
+  // What is usual for each hour of time_range so far, by the past days of the same
+  // kind as the hour's own day. An hour with fewer than 5 of them, or with under 500
+  // visitors on the middle one, is left out.
+  repeated UsualRangePoint points = 3;
+}
+
+// UsualRangePoint holds the lowest and the highest count of one clock hour on the
+// past days. The hour time_range ends in is compared with the same part of it.
+message UsualRangePoint {
+  // The start of the hour, as in TrendsResult.
+  google.protobuf.Timestamp time = 1;
+  double low = 2;
+  double high = 3;
 }
 
 // FunnelResult contains one FunnelSeries per breakdown combination.
