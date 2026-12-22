@@ -315,6 +315,108 @@ func TestSurgeOverTwoDaysIsOneNote(t *testing.T) {
 	}
 }
 
+// A surge that passes the rule in its day's last minutes, after that day's last
+// pass, is noted by the next day's first.
+func TestSurgeLateInTheDayIsNoted(t *testing.T) {
+	f := newFixture(t)
+	p := f.sourceProject(t, "")
+	f.insert(t, visits(p, "evening", 14, at(4, 22, 0), time.Hour, "news.example.com")...)
+	svc := f.on()
+	if res := sourcePass(t, svc, at(4, 23, 55)); res.Candidates != 0 {
+		t.Errorf("14 visitors: result = %+v, want no candidate", res)
+	}
+
+	f.insert(t, visits(p, "last", 1, at(4, 23, 56), time.Minute, "news.example.com")...)
+	if res := sourcePass(t, svc, at(5, 0, 0)); res.Written != 1 {
+		t.Errorf("the 15th visitor: result = %+v, want 1 written", res)
+	}
+	got := f.sourceNotes(t, p)
+	if len(got) != 1 {
+		t.Fatalf("%d notes, want 1", len(got))
+	}
+	n := got[0]
+	checkSpan(t, n, at(4, 22, 0), at(5, 0, 0))
+	if want := "15 visitors from news.example.com on Mar 4, usually none."; n.text != want {
+		t.Errorf("text = %q, want %q", n.text, want)
+	}
+	if d := n.details; d.GetDayCount() != 1 || d.GetPeakDayVisitorCount() != 15 {
+		t.Errorf("details = %v, want 1 day and a peak day of 15", d)
+	}
+}
+
+// The visitors after a day's last pass join its note the next day, once.
+func TestNoteTakesItsDaysLastVisitors(t *testing.T) {
+	f := newFixture(t)
+	p := f.sourceProject(t, "")
+	f.insert(t, visits(p, "evening", 20, at(4, 22, 0), 110*time.Minute, "news.example.com")...)
+	svc := f.on()
+	sourcePass(t, svc, at(4, 23, 55))
+	f.insert(t, visits(p, "last", 2, at(4, 23, 56), 2*time.Minute, "news.example.com")...)
+
+	if res := sourcePass(t, svc, at(5, 0, 5)); res.Extended != 1 || res.Written != 0 {
+		t.Errorf("the next day's first pass: result = %+v, want 1 extended", res)
+	}
+	if res := sourcePass(t, svc, at(5, 0, 10)); res.Extended != 0 || res.Written != 0 {
+		t.Errorf("the pass after it: result = %+v, want nothing written", res)
+	}
+	got := f.sourceNotes(t, p)
+	if len(got) != 1 {
+		t.Fatalf("%d notes, want 1", len(got))
+	}
+	checkSpan(t, got[0], at(4, 22, 0), at(5, 0, 0))
+	if d := got[0].details; d.GetVisitorCount() != 22 || d.GetPeakDayVisitorCount() != 22 || d.GetDayCount() != 1 {
+		t.Errorf("details = %v, want 22 visitors, a peak day of 22 and 1 day", d)
+	}
+}
+
+// Only yesterday and today are judged: an older surge that no pass saw gets no
+// note.
+func TestSurgeTwoDaysAgoIsNotNoted(t *testing.T) {
+	f := newFixture(t)
+	p := f.sourceProject(t, "")
+	f.insert(t, onDay(p, 20, 4, "news.example.com")...)
+	if res := sourcePass(t, f.on(), at(6, 0, 0)); res.Candidates != 0 {
+		t.Errorf("result = %+v, want no candidate", res)
+	}
+	if n := f.countNotes(t, p); n != 0 {
+		t.Errorf("%d notes, want none", n)
+	}
+}
+
+// Visitors can come between a pass's read of the day and its read of the note's
+// span. A note of one day never has more visitors than its peak day.
+func TestPeakDayIsNeverUnderItsNotesVisitors(t *testing.T) {
+	f := newFixture(t)
+	p := f.sourceProject(t, "")
+	f.insert(t, onDay(p, 25, 4, "news.example.com")...)
+	// The day's read saw 20 of the 25.
+	c := sourceCandidate{projectID: p, domain: "news.example.com", visitors: 20}
+	var res Result
+	if err := f.on().noteSource(t.Context(), reader{ch: f.ch.Conn}, time.UTC, dayStarts(time.UTC, sourceNow, historyDays+1), sourceNow, c, 0, &res); err != nil {
+		t.Fatal(err)
+	}
+	got := f.sourceNotes(t, p)
+	if len(got) != 1 {
+		t.Fatalf("%d notes, want 1", len(got))
+	}
+	if d := got[0].details; d.GetVisitorCount() != 25 || d.GetPeakDayVisitorCount() != 25 {
+		t.Errorf("details = %v, want 25 visitors and a peak day of 25", d)
+	}
+}
+
+// ClickHouse can fail a query after it has sent the row.
+func TestTopReportsAnErrorAfterItsRow(t *testing.T) {
+	f := newFixture(t)
+	var value string
+	var ok uint8
+	// One block a row, and 0.3 seconds between them: the second one fails.
+	found, err := (reader{ch: f.ch.Conn}).top(t.Context(), `select toString(number), throwIf(number = 1, 'late failure')
+		from numbers(2) where sleepEachRow(0.3) = 0 settings max_block_size = 1`, nil, &value, &ok)
+	if err == nil || !strings.Contains(err.Error(), "late failure") {
+		t.Errorf("top = %v, %v with value %q; want the late failure", found, err, value)
+	}
+}
+
 func TestQuietDayBetweenSurgesMakesTwoNotes(t *testing.T) {
 	f := newFixture(t)
 	p := f.sourceProject(t, "")
@@ -330,6 +432,114 @@ func TestQuietDayBetweenSurgesMakesTwoNotes(t *testing.T) {
 	}
 	checkSpan(t, got[0], at(3, 8, 0), at(3, 19, 30))
 	checkSpan(t, got[1], at(5, 8, 0), at(5, 19, 30))
+}
+
+// A surge that lasts into its day's last half hour ends its note at midnight, where the quiet day starts.
+func TestQuietDayAfterASurgeToMidnightMakesTwoNotes(t *testing.T) {
+	f := newFixture(t)
+	p := f.sourceProject(t, "")
+	f.insert(t, append(visits(p, "evening", 20, at(3, 20, 0), 4*time.Hour, "social.example.com"),
+		onDay(p, 20, 5, "social.example.com")...)...)
+
+	svc := f.on()
+	for d := 4; d <= 5; d++ {
+		sourcePass(t, svc, at(d, 20, 5))
+	}
+	got := f.sourceNotes(t, p)
+	if len(got) != 2 {
+		t.Fatalf("%d notes, want 2", len(got))
+	}
+	checkSpan(t, got[0], at(3, 20, 0), at(4, 0, 0))
+	checkSpan(t, got[1], at(5, 8, 0), at(5, 19, 30))
+}
+
+// Visitors whose events arrive late, inside the span a note already has, still reach its counts and text.
+func TestNoteCountsVisitorsWhoArriveLate(t *testing.T) {
+	f := newFixture(t)
+	p := f.sourceProject(t, "")
+	f.insert(t, append(onDay(p, 20, 4, "social.example.com"), onDay(p, 16, 5, "social.example.com")...)...)
+	svc := f.on()
+	sourcePass(t, svc, sourceNow)
+	sourcePass(t, svc, at(5, 20, 5))
+
+	// Six more on Mar 4, yesterday by now, and none in a half hour that would move the note's end.
+	f.insert(t, visits(p, "late", 6, at(4, 9, 0), time.Hour, "social.example.com")...)
+	if res := sourcePass(t, svc, at(5, 20, 10)); res.Extended != 1 || res.Written != 0 {
+		t.Errorf("the pass after they arrived: result = %+v, want 1 extended", res)
+	}
+	if res := sourcePass(t, svc, at(5, 20, 15)); res.Extended != 0 || res.Written != 0 {
+		t.Errorf("the pass after it: result = %+v, want nothing written", res)
+	}
+	got := f.sourceNotes(t, p)
+	if len(got) != 1 {
+		t.Fatalf("%d notes, want 1", len(got))
+	}
+	n := got[0]
+	checkSpan(t, n, at(4, 8, 0), at(5, 19, 30))
+	if want := "42 visitors from social.example.com, Mar 4 to 5, usually none."; n.text != want {
+		t.Errorf("text = %q, want %q", n.text, want)
+	}
+	if d := n.details; d.GetVisitorCount() != 42 || d.GetPeakDayVisitorCount() != 26 || d.GetDayCount() != 2 {
+		t.Errorf("details = %v, want 42 visitors, a peak day of 26 and 2 days", d)
+	}
+}
+
+// A day before the note's first isn't the note's, however many visitors it had: a pass that failed on yesterday still
+// notes today, and the next one then finds that note when it judges yesterday.
+func TestDayBeforeANoteIsNotItsPeak(t *testing.T) {
+	f := newFixture(t)
+	p := f.sourceProject(t, "")
+	f.insert(t, onDay(p, 20, 5, "social.example.com")...)
+	svc := f.on()
+	sourcePass(t, svc, at(5, 20, 5))
+
+	f.insert(t, onDay(p, 30, 4, "social.example.com")...)
+	if res := sourcePass(t, svc, at(5, 20, 10)); res.Extended != 0 || res.Written != 0 {
+		t.Errorf("result = %+v, want nothing written", res)
+	}
+	got := f.sourceNotes(t, p)
+	if len(got) != 1 {
+		t.Fatalf("%d notes, want 1", len(got))
+	}
+	checkSpan(t, got[0], at(5, 8, 0), at(5, 19, 30))
+	if d := got[0].details; d.GetVisitorCount() != 20 || d.GetPeakDayVisitorCount() != 20 || d.GetDayCount() != 1 {
+		t.Errorf("details = %v, want 20 visitors, a peak day of 20 and 1 day", d)
+	}
+}
+
+// One project with many surging domains can't use up the pass, which every project shares.
+func TestAProjectsBusiestTwentySourcesAreNoted(t *testing.T) {
+	f := newFixture(t)
+	p, other := f.sourceProject(t, ""), f.sourceProject(t, "")
+	var events []testutil.Event
+	for i := range 21 {
+		// The first in name order has the fewest visitors, and the search engine and its own hostname the most.
+		n := 16
+		if i == 0 {
+			n = 15
+		}
+		events = append(events, onDay(p, n, 4, fmt.Sprintf("blog%02d.example.net", i))...)
+	}
+	events = append(events, onDay(p, 40, 4, "google.com")...)
+	events = append(events, onDay(p, 40, 4, "example.com")...)
+	events = append(events, onDay(other, 15, 4, "blog00.example.net")...)
+	f.insert(t, events...)
+
+	if res := sourcePass(t, f.on(), sourceNow); res.Written != 21 {
+		t.Errorf("result = %+v, want 21 written", res)
+	}
+	got := f.sourceNotes(t, p)
+	if len(got) != 20 {
+		t.Errorf("%d notes on the project with 21 sources, want 20", len(got))
+	}
+	for _, n := range got {
+		if n.groupKey == sourceKey("blog00.example.net") {
+			t.Error("the source with the fewest visitors got a note")
+		}
+	}
+	if n := len(f.sourceNotes(t, other)); n != 1 {
+		t.Errorf("%d notes on the other project, want 1", n)
+	}
 }
 
 func TestProjectAheadOfUTCIsJudgedOnItsDay(t *testing.T) {
@@ -375,6 +585,23 @@ func TestSourceSwitchOffWritesNothing(t *testing.T) {
 	}
 	if n := f.countNotes(t, p); n != 0 {
 		t.Errorf("%d notes, want none", n)
+	}
+}
+
+// Off, the log is the only place a note shows, and a day's note is logged the
+// next day too: the line says when the note starts and ends.
+func TestSwitchedOffNoteIsLoggedWithItsSpan(t *testing.T) {
+	f := newFixture(t)
+	p := f.sourceProject(t, "")
+	f.insert(t, onDay(p, 20, 4, "news.example.com")...)
+
+	var logs bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	sourcePass(t, f.svc, at(5, 0, 5))
+	if want := "start_time=2026-03-04T08:00:00.000Z end_time=2026-03-04T19:30:00.000Z"; !strings.Contains(logs.String(), want) {
+		t.Errorf("logs = %s; want a line with %s", logs.String(), want)
 	}
 }
 
@@ -694,4 +921,31 @@ func TestSourceNoteStopsGrowingAt90Days(t *testing.T) {
 		t.Fatalf("%d notes, want 1", len(got))
 	}
 	checkSpan(t, got[0], start, start.Add(90*24*time.Hour))
+}
+
+// ClickHouse takes 256 KiB of query text by default, and these domains' names take about 300 KB together.
+func TestSourceHistoryOfManyLongDomains(t *testing.T) {
+	f := newFixture(t)
+	p := f.project(t, "")
+	label := strings.Repeat("a", 60)
+	cands := make([]sourceCandidate, 1500)
+	for i := range cands {
+		cands[i] = sourceCandidate{projectID: p, domain: fmt.Sprintf("%s.%s.%s.d%04d.example", label, label, label, i)}
+	}
+	first, last := cands[0], cands[len(cands)-1]
+	f.insert(t, append(onDay(p, 3, 3, first.domain), onDay(p, 4, 3, last.domain)...)...)
+
+	starts := dayStarts(time.UTC, at(4, 12, 0), historyDays+1)
+	got, err := reader{ch: f.ch.Conn}.sourceHistory(t.Context(), cands, starts[:historyDays], starts[historyDays])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != len(cands) {
+		t.Errorf("%d domains' days, want %d", len(got), len(cands))
+	}
+	for c, want := range map[sourceCandidate]int64{first: 3, last: 4} {
+		if days := got[c.key()]; len(days) != historyDays || days[historyDays-1] != want {
+			t.Errorf("days of %s = %v, want %d visitors on the last", c.domain, days, want)
+		}
+	}
 }

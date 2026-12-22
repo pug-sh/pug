@@ -131,7 +131,7 @@ before it in Traffic, with U+1F916 (a robot face), as the burst pass now writes 
 Migration 038 adds `ongoing` and `span`, and lets a person's note be a
 range. A note's `span` is:
 - `[start, start]` on a point, since `[start, start)` is empty and overlaps nothing;
-- `[start, end)` on a person's range and on a traffic source or gap note, end exclusive;
+- `[start, end)` on a person's range and on a note `pug cron notes` writes, end exclusive;
 - `[start, end]` on a burst note, both ends being visitors' arrivals;
 - `[start,)` on an ongoing note, with no upper bound, so every window after its start finds it.
 
@@ -170,14 +170,15 @@ past 041's release. Rolling back past it goes in this order:
 
 Migration 042 adds two more on the same terms, `ORIGIN_MILESTONE` and `ORIGIN_PAGE_LAUNCH`, each
 with `details` and `group_key`. A server rolled back past 042, but not past 041's release, leaves
-their notes out as above. 042's down deletes them. Each of 042's checks lists every origin it
-covers, so a migration that adds another origin lists these as well.
+their notes out as above. 042's down deletes them, the dismissed ones too, so once 042 is up again
+a pass can write a note someone had dismissed. Each of 042's checks lists every origin it covers, so
+a migration that adds another origin lists these as well.
 
 Check constraints:
-- `origin` is one of the four names.
+- `origin` is one of the names above.
 - A burst note has `burst`, `setup_key`, `new_since_time` and an `end_time`, and no other note
   has `burst`, `setup_key` or `new_since_time`.
-- `annotations_details_kind` and `annotations_group_key_kind`: a traffic source or gap note has
+- `annotations_details_kind` and `annotations_group_key_kind`: a note `pug cron notes` writes has
   `details` and a `group_key`, and no other note has either. It has an `end_time` too, which the
   pass moves on while the episode lasts.
 - `annotations_span_length`: a burst note's `end_time` is 0 to 24 hours after its `start_time`,
@@ -187,7 +188,7 @@ Check constraints:
   so is a write that leaves both ends as they were, such as an edit of the text. A check can't
   see the stored row, so the trigger `annotations_cap_typed_range` holds this rule, and its
   violation names `annotations_span_length`, which the service maps as it does the check's. It
-  applies to every origin but bursts, so it caps a traffic source or gap note too. The
+  applies to every origin but bursts, so it caps the notes `pug cron notes` writes too. The
   400 days are written as 9600 hours: `timestamptz` plus `'400 days'` counts calendar days in
   the session's time zone, and across a DST change would miss the API's bound by an hour.
 - `annotations_ongoing_has_no_end`: an ongoing note has no `end_time`.
@@ -203,7 +204,7 @@ Indexes:
 - `(project_id, start_time, id)`, to page through them in order.
 - `(project_id, setup_key, end_time)` where `origin = 'ORIGIN_BURST'`, for the pass's lookups.
 - `annotations_group_idx`: `(project_id, origin, group_key, end_time)` where `group_key` is set,
-  for a traffic source or gap note's lookups.
+  for the lookups of `pug cron notes`.
 
 Queries go in `schema/postgres/queries/read/` and `write/`, by the sqlc conventions.
 
