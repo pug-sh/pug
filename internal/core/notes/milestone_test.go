@@ -976,21 +976,31 @@ func TestBestDayLeavesBurstsOut(t *testing.T) {
 	t.Run("on the first of two best days", func(t *testing.T) {
 		f := newFixture(t)
 		svc := f.milestonesOn()
-		p := seed(t, f)
-		f.insert(t, morning(p, 25, 14)...)
-		milestonePass(t, svc, bestNow)
-		check(t, f.oneMilestone(t, p), at(14, 12, 0), false)
-		// No pass runs until the next day, which has no burst. A chart still
-		// shows more on Mar 14.
-		f.burst(t, p, 100, at(14, 20, 0), 10*time.Minute)
-		f.insert(t, morning(p, 28, 15)...)
-		milestonePass(t, svc, at(15, 18, 0))
-		n := f.oneMilestone(t, p)
-		if want := "Best days yet, Mar 14 to 15: 28 visitors on Mar 15, past 10 on Mar 13, not counting likely automated ones."; n.text != want {
-			t.Errorf("text = %q, want %q", n.text, want)
+		many, few := seed(t, f), seed(t, f)
+		for _, p := range []string{many, few} {
+			f.insert(t, morning(p, 25, 14)...)
 		}
-		if !n.details.GetBestDay().GetBurstsLeftOut() {
-			t.Error("bursts_left_out = false once the next day is the best, want true")
+		milestonePass(t, svc, bestNow)
+		// No pass runs until the next day, which has no burst. On Mar 14 a chart
+		// then shows 125 visitors in one project, still more than the note's 28, and
+		// 27 in the other.
+		for p, n := range map[string]int{many: 100, few: 2} {
+			check(t, f.oneMilestone(t, p), at(14, 12, 0), false)
+			f.burst(t, p, n, at(14, 20, 0), 10*time.Minute)
+			f.insert(t, morning(p, 28, 15)...)
+		}
+		milestonePass(t, svc, at(15, 18, 0))
+		for p, want := range map[string]string{
+			many: "Best days yet, Mar 14 to 15: 28 visitors on Mar 15, past 10 on Mar 13, not counting likely automated ones.",
+			few:  "Best days yet, Mar 14 to 15: 28 visitors on Mar 15, past 10 on Mar 13.",
+		} {
+			n := f.oneMilestone(t, p)
+			if n.text != want {
+				t.Errorf("text = %q, want %q", n.text, want)
+			}
+			if got := n.details.GetBestDay().GetBurstsLeftOut(); got != (p == many) {
+				t.Errorf("bursts_left_out = %t once the next day is the best, want %t", got, p == many)
+			}
 		}
 	})
 }
