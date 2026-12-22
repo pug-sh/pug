@@ -144,32 +144,41 @@ func TestWritePugNoteInsertsThenExtends(t *testing.T) {
 	if err != nil || id == "" || extended {
 		t.Fatalf("first WritePugNote = %q, %v, %v; want a new note", id, extended, err)
 	}
-	id2, extended, err := f.svc.WritePugNote(ctx, f.read(t, sourceWrite(f.project, Span{Start: t0.Add(30 * time.Minute), End: t0.Add(3 * time.Hour)}, "second", 64)))
+	id2, extended, err := f.svc.WritePugNote(ctx, f.read(t, sourceWrite(f.project, Span{Start: t0.Add(-30 * time.Minute), End: t0.Add(3 * time.Hour)}, "second", 64)))
 	if err != nil || id2 != id || !extended {
 		t.Fatalf("second WritePugNote = %q, %v, %v; want %s extended", id2, extended, err, id)
 	}
 	got := f.stored(t, id)
-	if !sameSpan(got.span, Span{Start: t0, End: t0.Add(3 * time.Hour)}) || got.text != "second" || got.visitors != 64 {
-		t.Errorf("the note = %+v; want [t0, t0+3h), the second text and 64 visitors", got)
+	if !sameSpan(got.span, Span{Start: t0.Add(-30 * time.Minute), End: t0.Add(3 * time.Hour)}) || got.text != "second" || got.visitors != 64 {
+		t.Errorf("the note = %+v; want [t0-30m, t0+3h), the second text and 64 visitors", got)
 	}
 	if n := f.countPugNotes(t, f.project); n != 1 {
 		t.Errorf("the project has %d pug notes, want 1", n)
 	}
 }
 
-func TestWritePugNoteSpanNeverShrinks(t *testing.T) {
+// An extension's text and details replace the note's and describe all of it, so
+// they are only right for a span that covers the note.
+func TestWritePugNoteRefusesASpanShortOfTheNote(t *testing.T) {
 	f := newFixture(t)
 	ctx := t.Context()
 	t0 := time.Date(2026, 3, 4, 9, 0, 0, 0, time.UTC)
-	id, _, err := f.svc.WritePugNote(ctx, sourceWrite(f.project, Span{Start: t0, End: t0.Add(5 * time.Hour)}, "wide", 20))
+	note := Span{Start: t0, End: t0.Add(5 * time.Hour)}
+	id, _, err := f.svc.WritePugNote(ctx, sourceWrite(f.project, note, "wide", 20))
 	if err != nil {
 		t.Fatalf("WritePugNote: %v", err)
 	}
-	if _, _, err := f.svc.WritePugNote(ctx, f.read(t, sourceWrite(f.project, Span{Start: t0.Add(time.Hour), End: t0.Add(2 * time.Hour)}, "narrow", 20))); err != nil {
-		t.Fatalf("WritePugNote: %v", err)
-	}
-	if got := f.stored(t, id).span; !sameSpan(got, Span{Start: t0, End: t0.Add(5 * time.Hour)}) {
-		t.Errorf("the span = %v; want [t0, t0+5h) kept", got)
+	for name, span := range map[string]Span{
+		"starts later": {Start: t0.Add(time.Hour), End: t0.Add(6 * time.Hour)},
+		"ends earlier": {Start: t0.Add(-time.Hour), End: t0.Add(4 * time.Hour)},
+	} {
+		w := f.read(t, sourceWrite(f.project, span, "short", 64))
+		if _, _, err := f.svc.WritePugNote(ctx, w); err == nil || errors.Is(err, ErrChanged) || errors.Is(err, ErrUnknownProject) {
+			t.Errorf("WritePugNote of a span that %s = %v; want an error of its own", name, err)
+		}
+		if got := f.stored(t, id); !sameSpan(got.span, note) || got.text != "wide" || got.visitors != 20 {
+			t.Errorf("the note after a span that %s = %+v; want it as it was", name, got)
+		}
 	}
 }
 

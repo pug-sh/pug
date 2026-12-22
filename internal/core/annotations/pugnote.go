@@ -53,6 +53,8 @@ type PugNoteWrite struct {
 	// key by EndedAfter, or nil when it gave none. The write applies only
 	// while that is still the key's live note, at the version read.
 	Live *PugNote
+	// Span is the whole note's, so it must cover Live's: Text and Details
+	// replace the note's and describe all of it.
 	Span Span
 	Text string
 	// Details is the origin's details message.
@@ -126,9 +128,9 @@ func pugNote(origin annotationsv1.Origin, id string, start, end, deleted pgtype.
 // that lost its lock's connection can beside the next one, it changes nothing
 // and returns ErrChanged: the caller's numbers may not hold for the note as it
 // is now, and its next pass reads it again. When the caller read none and none
-// is there, it writes a new note. Otherwise it extends the note: its span grows
-// to cover w.Span as well and never shrinks, its text and details are replaced,
-// and a dismissed note stays dismissed. It returns ErrUnknownProject when the
+// is there, it writes a new note. Otherwise it extends the note: w's span, text
+// and details replace the note's, and a dismissed note stays dismissed. A span
+// that doesn't cover the note's is refused. It returns ErrUnknownProject when the
 // project has no row, as when a deleted project's events are still being read,
 // or the purge job deleted the project after the caller read the note.
 func (s *Service) WritePugNote(ctx context.Context, w PugNoteWrite) (id string, extended bool, err error) {
@@ -138,6 +140,9 @@ func (s *Service) WritePugNote(ctx context.Context, w PugNoteWrite) (id string, 
 	}
 	if w.Details == nil || w.Details.ProtoReflect().Descriptor() != want.ProtoReflect().Descriptor() {
 		return "", false, fmt.Errorf("a %s note's details must be %s", w.Origin, want.ProtoReflect().Descriptor().FullName())
+	}
+	if w.Live != nil && (w.Span.Start.After(w.Live.Span.Start) || w.Span.End.Before(w.Live.Span.End)) {
+		return "", false, fmt.Errorf("a %s note's new span must cover the note's", w.Origin)
 	}
 	details, err := protojson.Marshal(w.Details)
 	if err != nil {

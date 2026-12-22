@@ -75,15 +75,14 @@ insert into annotations (id, project_id, start_time, end_time, text, origin, det
 values (@id, @project_id, @start_time, @end_time, @text, @origin, @details, @group_key::text, @emoji, @category);
 
 -- name: ExtendPugAnnotation :execrows
--- Grows a note pug wrote to cover a span as well, and replaces its text and details, if the note is still at version.
--- A dismissed note stays dismissed. A write that would change nothing writes no row, so the note's etag holds. The
--- details parameter has no cast, as CreatePugAnnotation's has none: ::jsonb would type it by the global jsonb override,
--- as a map.
+-- Replaces the span, text and details of a note pug wrote, if the note is still at version. A dismissed note stays
+-- dismissed. A write that would change nothing writes no row, so the note's etag holds. The details parameter has no
+-- cast, as CreatePugAnnotation's has none: ::jsonb would type it by the global jsonb override, as a map.
 update annotations
-set start_time = least(start_time, @start_time::timestamptz),
-    end_time = greatest(end_time, @end_time::timestamptz),
+set start_time = @start_time::timestamptz,
+    end_time = @end_time::timestamptz,
     text = @text,
     details = @details
 where project_id = @project_id and id = @id and version = @version and group_key is not null
   and (start_time, end_time, text, details) is distinct from
-      (least(start_time, @start_time::timestamptz), greatest(end_time, @end_time::timestamptz), @text, @details);
+      (@start_time::timestamptz, @end_time::timestamptz, @text, @details);
