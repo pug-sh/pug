@@ -130,7 +130,7 @@ func pugNote(origin annotationsv1.Origin, id string, start, end, deleted pgtype.
 // to cover w.Span as well and never shrinks, its text and details are replaced,
 // and a dismissed note stays dismissed. It returns ErrUnknownProject when the
 // project has no row, as when a deleted project's events are still being read,
-// or the purge job deleted the project while the note was being extended.
+// or the purge job deleted the project after the caller read the note.
 func (s *Service) WritePugNote(ctx context.Context, w PugNoteWrite) (id string, extended bool, err error) {
 	want := detailsMessage(w.Origin)
 	if want == nil {
@@ -155,8 +155,8 @@ func (s *Service) WritePugNote(ctx context.Context, w PugNoteWrite) (id string, 
 		if err != nil {
 			return err
 		}
-		if !sameNote(live, w.Live) {
-			return ErrChanged
+		if err := unchanged(live, w.Live); err != nil {
+			return err
 		}
 		if live != nil {
 			changed, err := write.ExtendPugAnnotation(ctx, dbwrite.ExtendPugAnnotationParams{
@@ -201,8 +201,8 @@ func (s *Service) WritePugNote(ctx context.Context, w PugNoteWrite) (id string, 
 	if errors.As(err, &pgErr) && pgErr.Code == pgerrcode.ForeignKeyViolation {
 		return "", false, ErrUnknownProject
 	}
-	if errors.Is(err, ErrChanged) {
-		return "", false, ErrChanged
+	if errors.Is(err, ErrChanged) || errors.Is(err, ErrUnknownProject) {
+		return "", false, err
 	}
 	if err != nil {
 		return "", false, fmt.Errorf("write %s annotation: %w", origin, err)
@@ -210,10 +210,20 @@ func (s *Service) WritePugNote(ctx context.Context, w PugNoteWrite) (id string, 
 	return id, extended, nil
 }
 
-// sameNote reports whether a and b are one note at one version, or both none.
-func sameNote(a, b *PugNote) bool {
-	if a == nil || b == nil {
-		return a == b
+// unchanged compares live, the key's note now, with read, the note the caller
+// read. It returns nil for the same note at the same version, or none in both,
+// and ErrChanged for another note or version. None where there was one is
+// ErrUnknownProject: a note pug wrote is dismissed, never deleted, so only its
+// project's deletion takes it away.
+func unchanged(live, read *PugNote) error {
+	switch {
+	case live == nil && read == nil:
+		return nil
+	case live == nil:
+		return ErrUnknownProject
+	case read == nil || live.ID != read.ID || live.Version != read.Version:
+		return ErrChanged
+	default:
+		return nil
 	}
-	return a.ID == b.ID && a.Version == b.Version
 }

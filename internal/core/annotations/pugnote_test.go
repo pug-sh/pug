@@ -349,6 +349,24 @@ func TestWritePugNoteUnknownProject(t *testing.T) {
 	}
 }
 
+// A project deleted after a pass read its note takes the note with it. The write
+// answers that the project is gone, not that the note changed.
+func TestWritePugNoteProjectDeletedAfterRead(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	t0 := time.Date(2026, 3, 4, 9, 0, 0, 0, time.UTC)
+	if _, _, err := f.svc.WritePugNote(ctx, sourceWrite(f.project, Span{Start: t0, End: t0.Add(time.Hour)}, "first", 20)); err != nil {
+		t.Fatalf("write the first note: %v", err)
+	}
+	second := f.read(t, sourceWrite(f.project, Span{Start: t0, End: t0.Add(2 * time.Hour)}, "second", 64))
+	if _, err := f.pg.Exec(ctx, "delete from projects where id = $1", f.project); err != nil {
+		t.Fatalf("delete the project: %v", err)
+	}
+	if id, extended, err := f.svc.WritePugNote(ctx, second); !errors.Is(err, ErrUnknownProject) {
+		t.Errorf("WritePugNote after its project was deleted = %q, %v, %v; want ErrUnknownProject", id, extended, err)
+	}
+}
+
 // The purge job takes no lock of the writer's, so it can delete a note's
 // project after the writer found the note and before it extends it.
 func TestWritePugNoteProjectDeletedWhileExtending(t *testing.T) {
