@@ -139,6 +139,10 @@ func emailDevStatus(ctx context.Context) (bool, string) {
 		}
 		return true, "email"
 	case fallback.ProviderSES:
+		// The provider needs this one even when AWS_REGION is set.
+		if os.Getenv("PUG_SES_REGION") == "" {
+			return false, "disabled (missing PUG_SES_REGION for ses)"
+		}
 		return true, "email"
 	case fallback.ProviderCloudflare:
 		// Blank counts as missing, as the provider reads it.
