@@ -555,9 +555,9 @@ the server's zone.
 Notes cascade from `projects` when the purge job deletes the project row. Add `annotations` to
 the Postgres table in `project-deletion.md`. Event retention doesn't apply to notes.
 
-A burst or gap note holds no visitor data. A traffic source note can: its landing page's path may
-name a person, even though 15 or more visitors opened that page. The path and the campaign's UTM
-values stay until the project is deleted, since no erasure reaches a note.
+A burst, gap or milestone note holds no visitor data. A traffic source note and a page launch note
+can: a page's path may name a person, even though 15 or more visitors opened that page. The path and
+a campaign's UTM values stay until the project is deleted, since no erasure reaches a note.
 
 A person's note can hold visitor data too, in its chart query: a chart filtered on
 a person's distinct id or external id names them. Data-subject erasure's freeze clears
@@ -572,6 +572,7 @@ by id finds a person that only a chart query still names, such as once retention
 events, so a repeat call clears it (`profiles.md`).
 Erasure doesn't reach:
 - a traffic source note's landing page path and UTM values, in its details or its text;
+- a page launch note's path, in its details or its text, and the digest of it in its group key;
 - a filter matching part of an identifier, such as a `contains` or prefix filter;
 - a person's name or id typed into a note's text, which is the writer's, as a dashboard's name is;
 - a value that identifies the person but isn't one of the request's identifiers, such as an email
