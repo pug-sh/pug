@@ -140,8 +140,10 @@ func (s *Service) projects(ctx context.Context) ([]Project, error) {
 // digest of its group key, never the key: a key holds what a client sent,
 // such as a referrer domain, and a log is out of reach of any erasure. It
 // counts the write in res. extending is whether the caller found a live note
-// of w's key; on, the writer's answer counts instead, since another pass may
-// have written one since. A project deleted since the pass read it is a skip.
+// of w's key, which it passes as w.Live; on, the writer's answer counts
+// instead. A project deleted since the pass read it is a skip, and so is a
+// note of w's key that another write made or changed since the pass read the
+// key: the next pass reads the note again.
 func (s *Service) note(ctx context.Context, on, extending bool, w coreannotations.PugNoteWrite, res *Result) error {
 	attrs := []any{
 		slog.String("project_id", w.ProjectID),
@@ -154,6 +156,11 @@ func (s *Service) note(ctx context.Context, on, extending bool, w coreannotation
 		if errors.Is(err, coreannotations.ErrUnknownProject) {
 			res.Skipped++
 			slog.InfoContext(ctx, "the project is gone, so pug wrote no note", attrs...)
+			return nil
+		}
+		if errors.Is(err, coreannotations.ErrChanged) {
+			res.Skipped++
+			slog.InfoContext(ctx, "the note changed since the pass read it, so the next pass writes it", attrs...)
 			return nil
 		}
 		if err != nil {

@@ -198,6 +198,29 @@ func TestNewDomainIsNotedFromFifteen(t *testing.T) {
 	}
 }
 
+// A note other than a burst note spans a minute at least
+// (annotations_span_length), so a surge that starts in the half hour a pass
+// runs early in waits for the next pass.
+func TestNewNoteWaitsOutItsFirstMinute(t *testing.T) {
+	f := newFixture(t)
+	p := f.sourceProject(t, "")
+	start := at(4, 20, 0)
+	f.insert(t, visits(p, "early", 20, start, 15*time.Second, "news.example.com")...)
+
+	if res := sourcePass(t, f.on(), start.Add(20*time.Second)); res.Candidates != 1 || res.Written != 0 {
+		t.Errorf("the pass 20 s into the half hour = %+v, want 1 candidate, none written", res)
+	}
+	if got := f.sourceNotes(t, p); len(got) != 0 {
+		t.Fatalf("the pass 20 s into the half hour made %d notes, want none", len(got))
+	}
+	sourcePass(t, f.on(), start.Add(5*time.Minute))
+	got := f.sourceNotes(t, p)
+	if len(got) != 1 {
+		t.Fatalf("the next pass made %d notes, want 1", len(got))
+	}
+	checkSpan(t, got[0], start, start.Add(5*time.Minute))
+}
+
 func TestUsualDayOfTenNeedsFifty(t *testing.T) {
 	f := newFixture(t)
 	under, over := f.sourceProject(t, ""), f.sourceProject(t, "")
@@ -239,6 +262,31 @@ func TestOwnHostnamesSearchAndEmptyAreNotSources(t *testing.T) {
 	}
 	if n := f.countNotes(t, p); n != 0 {
 		t.Errorf("%d notes, want none", n)
+	}
+}
+
+// A DNS name may end in a dot, and ingest keeps it in a referrer domain and in
+// a hostname: example.com. is still the project's own site, and google.com.
+// still a search engine.
+func TestTrailingDotsKeepTheExclusions(t *testing.T) {
+	f := newFixture(t)
+	dottedReferrers, dottedHost := f.project(t, ""), f.project(t, "")
+	events := quiet(dottedReferrers)
+	for _, referrer := range []string{"example.com.", "google.com."} {
+		events = append(events, onDay(dottedReferrers, 20, 4, referrer)...)
+	}
+	f.insert(t, events...)
+	f.insert(t, tagged(append(quiet(dottedHost), onDay(dottedHost, 20, 4, "example.com")...),
+		attribution.PropHostname, "www.example.com.")...)
+
+	res := sourcePass(t, f.on(), sourceNow)
+	if res.Candidates != 3 || res.Skipped != 3 || res.Written != 0 {
+		t.Errorf("result = %+v, want 3 candidates, all skipped", res)
+	}
+	for _, p := range []string{dottedReferrers, dottedHost} {
+		if n := f.countNotes(t, p); n != 0 {
+			t.Errorf("%d notes, want none", n)
+		}
 	}
 }
 

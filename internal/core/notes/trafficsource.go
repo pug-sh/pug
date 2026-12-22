@@ -35,6 +35,9 @@ const (
 	halfHoursPerDay = 48
 	// sourceMaxSpan is the longest a traffic source note grows.
 	sourceMaxSpan = 90 * 24 * time.Hour
+	// minSpan is the shortest span annotations_span_length lets a note other
+	// than a burst note have.
+	minSpan = time.Minute
 	// valueMinVisitors is the fewest visitors from a domain that must have had
 	// a path or campaign on one day for a note to name it: fewer could single
 	// a person out, and no erasure reaches a note.
@@ -164,16 +167,18 @@ func notASource(domain string, hosts map[string]bool) string {
 		return "not a hostname"
 	case hosts[bareHost(domain)]:
 		return "the project's own hostname"
-	case attribution.IsSearchReferrer(domain):
+	case attribution.IsSearchReferrer(strings.TrimSuffix(domain, ".")):
+		// A DNS name may end in a dot, which the search sets don't have.
 		return "a search engine"
 	}
 	return ""
 }
 
 // bareHost lowercases a hostname and drops one leading "www.", as ingest does
-// to a referrer domain.
+// to a referrer domain, and a trailing dot, which ingest keeps on both: a DNS
+// name may end in one, so example.com. and example.com are one host.
 func bareHost(host string) string {
-	return strings.TrimPrefix(strings.ToLower(host), "www.")
+	return strings.TrimPrefix(strings.TrimSuffix(strings.ToLower(host), "."), "www.")
 }
 
 // usualDay averages a domain's visitors over the history days that start at
@@ -252,6 +257,10 @@ func (s *Service) noteSource(ctx context.Context, r reader, loc *time.Location, 
 			return nil
 		}
 		peak = max(peak, stored.GetPeakDayVisitorCount())
+	} else if span.End.Sub(span.Start) < minSpan {
+		// The surge starts in the half hour this pass runs early in: the next
+		// pass writes the note, as a span this short can't be stored.
+		return nil
 	}
 	visitors, err := r.domainVisitors(ctx, c.projectID, c.domain, span.Start, span.End)
 	if err != nil {
@@ -279,6 +288,7 @@ func (s *Service) noteSource(ctx context.Context, r reader, loc *time.Location, 
 		Origin:     annotationsv1.Origin_ORIGIN_TRAFFIC_SOURCE,
 		GroupKey:   key,
 		EndedAfter: yesterday,
+		Live:       live,
 		Span:       span,
 		Text:       sourceText(details, span, loc),
 		Details:    details,

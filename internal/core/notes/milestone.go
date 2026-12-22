@@ -207,7 +207,7 @@ func (s *Service) bestDaysInZone(ctx context.Context, r reader, z zoneProjects, 
 			b.MarkVisitorCount = proto.Int64(mark)
 		}
 		span := coreannotations.Span{Start: today, End: c.end(bestGateDays, now)}
-		if err := s.writeBestDay(ctx, Project{ID: id, Loc: z.loc}, false, endedAfter, span, b.Build(), res); err != nil {
+		if err := s.writeBestDay(ctx, Project{ID: id, Loc: z.loc}, nil, endedAfter, span, b.Build(), res); err != nil {
 			errs = append(errs, err)
 		}
 	}
@@ -265,7 +265,7 @@ func (s *Service) extendBestDay(ctx context.Context, p Project, n *coreannotatio
 	} else if mark := markReached(d.GetPreviousBestDayVisitorCount(), peak); mark > 0 {
 		b.MarkVisitorCount = proto.Int64(mark)
 	}
-	return s.writeBestDay(ctx, p, true, endedAfter, span, b.Build(), res)
+	return s.writeBestDay(ctx, p, n, endedAfter, span, b.Build(), res)
 }
 
 // later returns whichever of a and b is later.
@@ -280,15 +280,17 @@ func later(a, b time.Time) time.Time {
 func sameSpan(a, b coreannotations.Span) bool { return a.Start.Equal(b.Start) && a.End.Equal(b.End) }
 
 // writeBestDay writes a best day note over span, live while it ended no
-// earlier than endedAfter.
-func (s *Service) writeBestDay(ctx context.Context, p Project, extending bool, endedAfter time.Time,
+// earlier than endedAfter. live is the note the pass read for p, which the
+// write extends, or nil for a new note.
+func (s *Service) writeBestDay(ctx context.Context, p Project, live *coreannotations.PugNote, endedAfter time.Time,
 	span coreannotations.Span, d *annotationsv1.BestDay, res *Result,
 ) error {
-	return s.note(ctx, s.cfg.Milestones, extending, coreannotations.PugNoteWrite{
+	return s.note(ctx, s.cfg.Milestones, live != nil, coreannotations.PugNoteWrite{
 		ProjectID:  p.ID,
 		Origin:     annotationsv1.Origin_ORIGIN_MILESTONE,
 		GroupKey:   bestDayKey,
 		EndedAfter: endedAfter,
+		Live:       live,
 		Span:       span,
 		Text:       bestDayText(d, span, p.Loc),
 		Details:    annotationsv1.MilestoneDetails_builder{BestDay: d}.Build(),

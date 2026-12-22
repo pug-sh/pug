@@ -264,7 +264,7 @@ func (s *Service) launchesInZone(ctx context.Context, r reader, z zoneProjects, 
 			PeakDayStartTime:    timestamppb.New(today),
 		}.Build()
 		span := coreannotations.Span{Start: b.first, End: halfEnd(b.last, now)}
-		if err := s.writeLaunch(ctx, Project{ID: p.projectID, Loc: z.loc}, false, p.path, span, d, res); err != nil {
+		if err := s.writeLaunch(ctx, Project{ID: p.projectID, Loc: z.loc}, nil, p.path, span, d, res); err != nil {
 			errs = append(errs, err)
 		}
 	}
@@ -299,18 +299,20 @@ func (s *Service) extendLaunch(ctx context.Context, p Project, path string, n *c
 		PeakDayVisitorCount: proto.Int64(peak),
 		PeakDayStartTime:    timestamppb.New(peakDay),
 	}.Build()
-	return s.writeLaunch(ctx, p, true, path, span, d, res)
+	return s.writeLaunch(ctx, p, n, path, span, d, res)
 }
 
-// writeLaunch writes the launch note of the page at path over span. A page has
-// one, ever, so any note of its key is the one to extend.
-func (s *Service) writeLaunch(ctx context.Context, p Project, extending bool, path string, span coreannotations.Span,
-	d *annotationsv1.PageLaunchDetails, res *Result,
+// writeLaunch writes the launch note of the page at path over span. live is the
+// note the pass read for the page, which the write extends, or nil for a new
+// note. A page has one, ever, so any note of its key is the one to extend.
+func (s *Service) writeLaunch(ctx context.Context, p Project, live *coreannotations.PugNote, path string,
+	span coreannotations.Span, d *annotationsv1.PageLaunchDetails, res *Result,
 ) error {
-	return s.note(ctx, s.cfg.PageLaunches, extending, coreannotations.PugNoteWrite{
+	return s.note(ctx, s.cfg.PageLaunches, live != nil, coreannotations.PugNoteWrite{
 		ProjectID: p.ID,
 		Origin:    annotationsv1.Origin_ORIGIN_PAGE_LAUNCH,
 		GroupKey:  pageKey(path),
+		Live:      live,
 		Span:      span,
 		Text:      pageLaunchText(d, p.Loc),
 		Details:   d,

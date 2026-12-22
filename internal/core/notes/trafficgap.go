@@ -161,7 +161,7 @@ func (s *Service) noteGap(ctx context.Context, r reader, p Project, c gapCounts,
 	if err != nil {
 		return failed(ctx, "read a traffic gap's visitors", err, slog.String("project_id", p.ID))
 	}
-	return s.writeGap(ctx, p, false, span, end, annotationsv1.TrafficGapDetails_builder{
+	return s.writeGap(ctx, p, nil, span, end, annotationsv1.TrafficGapDetails_builder{
 		UsualDailyVisitorCount:   proto.Int64(usual),
 		FirstWindowVisitorCount:  proto.Int64(c.blocks[1]),
 		SecondWindowVisitorCount: proto.Int64(c.blocks[0]),
@@ -189,7 +189,7 @@ func (s *Service) extendGap(ctx context.Context, r reader, p Project, n *coreann
 	if err != nil {
 		return failed(ctx, "read a traffic gap's visitors", err, slog.String("project_id", p.ID))
 	}
-	return s.writeGap(ctx, p, true, span, end, annotationsv1.TrafficGapDetails_builder{
+	return s.writeGap(ctx, p, n, span, end, annotationsv1.TrafficGapDetails_builder{
 		UsualDailyVisitorCount:   proto.Int64(stored.GetUsualDailyVisitorCount()),
 		FirstWindowVisitorCount:  proto.Int64(stored.GetFirstWindowVisitorCount()),
 		SecondWindowVisitorCount: proto.Int64(stored.GetSecondWindowVisitorCount()),
@@ -198,15 +198,17 @@ func (s *Service) extendGap(ctx context.Context, r reader, p Project, n *coreann
 }
 
 // writeGap writes a gap note over span, live while it ended no earlier than
-// block 1's start.
-func (s *Service) writeGap(ctx context.Context, p Project, extending bool, span coreannotations.Span, end time.Time,
-	d *annotationsv1.TrafficGapDetails, res *Result,
+// block 1's start. live is the note the pass read for p, which the write
+// extends, or nil for a new note.
+func (s *Service) writeGap(ctx context.Context, p Project, live *coreannotations.PugNote, span coreannotations.Span,
+	end time.Time, d *annotationsv1.TrafficGapDetails, res *Result,
 ) error {
-	return s.note(ctx, s.cfg.TrafficGaps, extending, coreannotations.PugNoteWrite{
+	return s.note(ctx, s.cfg.TrafficGaps, live != nil, coreannotations.PugNoteWrite{
 		ProjectID:  p.ID,
 		Origin:     annotationsv1.Origin_ORIGIN_TRAFFIC_GAP,
 		GroupKey:   gapKey,
 		EndedAfter: blockStart(end, 1),
+		Live:       live,
 		Span:       span,
 		Text:       gapText(d, span, p.Loc),
 		Details:    d,

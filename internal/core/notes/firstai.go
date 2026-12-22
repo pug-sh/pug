@@ -128,7 +128,7 @@ func (s *Service) firstAIInZone(ctx context.Context, r reader, z zoneProjects, s
 		case n == nil:
 			cands = append(cands, id)
 		case !n.Span.Start.Before(today):
-			if err := s.extendFirstAI(ctx, Project{ID: id, Loc: z.loc}, n, v, today, now, res); err != nil {
+			if err := s.extendFirstAI(ctx, Project{ID: id, Loc: z.loc}, n, v, now, res); err != nil {
 				errs = append(errs, err)
 			}
 		}
@@ -166,7 +166,7 @@ func (s *Service) firstAIInZone(ctx context.Context, r reader, z zoneProjects, s
 		v := visits[id]
 		span := coreannotations.Span{Start: v.first, End: halfEnd(v.last, now)}
 		d := annotationsv1.FirstAiVisit_builder{VisitorCount: proto.Int64(v.visitors)}.Build()
-		if err := s.writeFirstAI(ctx, Project{ID: id, Loc: z.loc}, false, today, span, d, res); err != nil {
+		if err := s.writeFirstAI(ctx, Project{ID: id, Loc: z.loc}, nil, span, d, res); err != nil {
 			errs = append(errs, err)
 		}
 	}
@@ -176,7 +176,7 @@ func (s *Service) firstAIInZone(ctx context.Context, r reader, z zoneProjects, s
 // extendFirstAI grows a first AI visit note whose day is today to cover
 // today's visitors from AI assistants. It is written only when they or its
 // span changed.
-func (s *Service) extendFirstAI(ctx context.Context, p Project, n *coreannotations.PugNote, v aiDay, today, now time.Time, res *Result) error {
+func (s *Service) extendFirstAI(ctx context.Context, p Project, n *coreannotations.PugNote, v aiDay, now time.Time, res *Result) error {
 	stored, _ := n.Details.(*annotationsv1.MilestoneDetails)
 	span := coreannotations.Span{Start: n.Span.Start, End: later(n.Span.End, halfEnd(v.last, now))}
 	if v.first.Before(span.Start) {
@@ -186,24 +186,25 @@ func (s *Service) extendFirstAI(ctx context.Context, p Project, n *coreannotatio
 		return nil
 	}
 	d := annotationsv1.FirstAiVisit_builder{VisitorCount: proto.Int64(v.visitors)}.Build()
-	return s.writeFirstAI(ctx, p, true, today, span, d, res)
+	return s.writeFirstAI(ctx, p, n, span, d, res)
 }
 
-// writeFirstAI writes a first AI visit note over span, live while it ended no
-// earlier than today's start.
-func (s *Service) writeFirstAI(ctx context.Context, p Project, extending bool, today time.Time,
-	span coreannotations.Span, d *annotationsv1.FirstAiVisit, res *Result,
+// writeFirstAI writes a project's first AI visit note over span. live is the
+// note the pass read for p, which the write extends, or nil for a new note. A
+// project has one, ever, so any note of the key is the one to extend.
+func (s *Service) writeFirstAI(ctx context.Context, p Project, live *coreannotations.PugNote, span coreannotations.Span,
+	d *annotationsv1.FirstAiVisit, res *Result,
 ) error {
-	return s.note(ctx, s.cfg.Milestones, extending, coreannotations.PugNoteWrite{
-		ProjectID:  p.ID,
-		Origin:     annotationsv1.Origin_ORIGIN_MILESTONE,
-		GroupKey:   firstAIKey,
-		EndedAfter: today,
-		Span:       span,
-		Text:       firstAIText(d, span, p.Loc),
-		Details:    annotationsv1.MilestoneDetails_builder{FirstAiVisit: d}.Build(),
-		Emoji:      milestoneEmoji,
-		Category:   commonannotationsv1.Category_CATEGORY_TRAFFIC,
+	return s.note(ctx, s.cfg.Milestones, live != nil, coreannotations.PugNoteWrite{
+		ProjectID: p.ID,
+		Origin:    annotationsv1.Origin_ORIGIN_MILESTONE,
+		GroupKey:  firstAIKey,
+		Live:      live,
+		Span:      span,
+		Text:      firstAIText(d, span, p.Loc),
+		Details:   annotationsv1.MilestoneDetails_builder{FirstAiVisit: d}.Build(),
+		Emoji:     milestoneEmoji,
+		Category:  commonannotationsv1.Category_CATEGORY_TRAFFIC,
 	}, res)
 }
 

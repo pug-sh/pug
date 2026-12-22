@@ -31,8 +31,10 @@ Each pass:
    notes extended, skips).
 
 Every note goes through `annotations.WritePugNote` ([annotations.md](annotations.md)), which
-extends the live note of the same group key instead of writing a second one. A project deleted
-since the pass read it is a skip.
+extends the live note of the same group key instead of writing a second one, and only if it is
+still the note the source read, at the version read. A note of the key that another write made,
+changed or dismissed since the source read it is a skip, which the next pass, reading the note
+again, makes good. So is a project deleted since the pass read it.
 
 A source looks only at its own notes, so one surge can get several, each saying something
 different: a traffic source note says who sent the visitors, a best day note that the day is a
@@ -69,8 +71,10 @@ day by these starts, which the query is given, never by ClickHouse's zone functi
    project today.
 2. **Not a source**, each a skip:
    - one of the project's own hostnames: the `$hostname`s of its page views over today and the 28
-     days before, compared without case or one leading `www.`;
-   - a search engine, by `attribution.IsSearchReferrer`, so the channel taxonomy stays the one list;
+     days before, compared without case, one leading `www.` or a trailing dot, which a DNS name
+     may end in and ingest keeps;
+   - a search engine, by `attribution.IsSearchReferrer` on the domain without a trailing dot, so
+     the channel taxonomy stays the one list;
    - a domain without a DNS name's shape (`attribution.ValidHostname`).
 3. **History:** the domain's visitors on each of the 28 days before today. Only the days that start
    at or after the project's first events count: its first half hour with an event, read from a
@@ -91,7 +95,9 @@ dismissed or not.
 - Otherwise a new note starts at today's first half hour with at least twice a usual half hour's
   visitors (a 48th of the usual day), and at least one.
 - Today's end is 30 minutes after today's last half hour with a visitor from the domain, or now if
-  that is earlier.
+  that is earlier. A new note that would span less than a minute, as in the first minute of its
+  half hour, waits for the next pass: `annotations_span_length` holds every note but a burst note
+  to a minute at least.
 
 Its details (`TrafficSourceDetails`) hold the whole domain, the visitors over the note's span with
 each counted once, the busiest day's visitors, the days from the one it started on to today, and
