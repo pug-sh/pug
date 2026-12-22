@@ -33,6 +33,9 @@ type PugNote struct {
 	// Details is *annotationsv1.TrafficSourceDetails or
 	// *annotationsv1.TrafficGapDetails, by the note's origin.
 	Details proto.Message
+	// Version is the note's version as it was read. Every change to the note
+	// moves it, a dismissal too, so a write can tell the note changed since.
+	Version int64
 }
 
 // PugNoteWrite is the note a pass would write for one episode of a source.
@@ -46,8 +49,12 @@ type PugNoteWrite struct {
 	// EndedAfter makes a note of the key that ended at or after it this
 	// episode's, to extend rather than write again.
 	EndedAfter time.Time
-	Span       Span
-	Text       string
+	// Live is the note LivePugNote or LivePugNotes gave the caller for the
+	// key by EndedAfter, or nil when it gave none. The write applies only
+	// while that is still the key's live note, at the version read.
+	Live *PugNote
+	Span Span
+	Text string
 	// Details is the origin's details message.
 	Details  proto.Message
 	Emoji    string
@@ -73,7 +80,7 @@ func livePugNote(ctx context.Context, read *dbread.Queries, projectID string, or
 	if err != nil {
 		return nil, fmt.Errorf("get live %s annotation: %w", origin, err)
 	}
-	return pugNote(origin, row.ID, row.StartTime, row.EndTime, row.DeleteTime, row.Details)
+	return pugNote(origin, row.ID, row.StartTime, row.EndTime, row.DeleteTime, row.Details, row.Version)
 }
 
 // LivePugNotes returns LivePugNote's note for every project that has one, by
@@ -89,7 +96,7 @@ func (s *Service) LivePugNotes(ctx context.Context, origin annotationsv1.Origin,
 	}
 	notes := make(map[string]*PugNote, len(rows))
 	for _, r := range rows {
-		n, err := pugNote(origin, r.ID, r.StartTime, r.EndTime, r.DeleteTime, r.Details)
+		n, err := pugNote(origin, r.ID, r.StartTime, r.EndTime, r.DeleteTime, r.Details, r.Version)
 		if err != nil {
 			return nil, err
 		}
@@ -100,7 +107,7 @@ func (s *Service) LivePugNotes(ctx context.Context, origin annotationsv1.Origin,
 
 // pugNote decodes a note's row as decode does, dropping the fields of its
 // details that a newer pass wrote.
-func pugNote(origin annotationsv1.Origin, id string, start, end, deleted pgtype.Timestamptz, details []byte) (*PugNote, error) {
+func pugNote(origin annotationsv1.Origin, id string, start, end, deleted pgtype.Timestamptz, details []byte, version int64) (*PugNote, error) {
 	d := detailsMessage(origin)
 	if d == nil {
 		return nil, fmt.Errorf("annotation %s: origin %s keeps no details", id, origin)
@@ -108,20 +115,22 @@ func pugNote(origin annotationsv1.Origin, id string, start, end, deleted pgtype.
 	if err := (protojson.UnmarshalOptions{DiscardUnknown: true}).Unmarshal(details, d); err != nil {
 		return nil, fmt.Errorf("annotation %s: decode %s details: %w", id, origin, err)
 	}
-	return &PugNote{ID: id, Span: Span{Start: start.Time, End: end.Time}, Deleted: deleted.Valid, Details: d}, nil
+	return &PugNote{ID: id, Span: Span{Start: start.Time, End: end.Time}, Deleted: deleted.Valid, Details: d, Version: version}, nil
 }
 
 // WritePugNote writes the note for one episode of a source, and returns its id
 // and whether it extended a note already there. Under a lock on the project,
-// origin and key, it looks for a note live by w.EndedAfter again. When none is
-// there, or that note is gone by the time it writes, it writes a new note. When
-// one is there, as when another pass wrote it since the caller looked, it
-// extends that note: its span grows to cover w.Span as well and never shrinks,
-// its text and details are replaced, and a dismissed note stays dismissed. A
-// write that ends before the note does leaves it as it is: it was computed
-// before the write that set the note's end. It returns ErrUnknownProject when
-// the project has no row, as when a deleted project's events are still being
-// read, or the purge job deleted the project while the note was being extended.
+// origin and key, it looks again for the key's note live by w.EndedAfter, which
+// must still be w.Live, the note the caller read, at the version read. When
+// another write made, changed or dismissed a note of the key since, as a pass
+// that lost its lock's connection can beside the next one, it changes nothing
+// and returns ErrChanged: the caller's numbers may not hold for the note as it
+// is now, and its next pass reads it again. When the caller read none and none
+// is there, it writes a new note. Otherwise it extends the note: its span grows
+// to cover w.Span as well and never shrinks, its text and details are replaced,
+// and a dismissed note stays dismissed. It returns ErrUnknownProject when the
+// project has no row, as when a deleted project's events are still being read,
+// or the purge job deleted the project while the note was being extended.
 func (s *Service) WritePugNote(ctx context.Context, w PugNoteWrite) (id string, extended bool, err error) {
 	want := detailsMessage(w.Origin)
 	if want == nil {
@@ -146,22 +155,20 @@ func (s *Service) WritePugNote(ctx context.Context, w PugNoteWrite) (id string, 
 		if err != nil {
 			return err
 		}
+		if !sameNote(live, w.Live) {
+			return ErrChanged
+		}
 		if live != nil {
-			// A write that ends before the note does was computed before the
-			// one that set the note's end, so it changes nothing: its text and
-			// details would describe only part of the note's span.
-			var changed int64
-			if !w.Span.End.Before(live.Span.End) {
-				if changed, err = write.ExtendPugAnnotation(ctx, dbwrite.ExtendPugAnnotationParams{
-					StartTime: postgres.NewTimestamptz(w.Span.Start),
-					EndTime:   postgres.NewTimestamptz(w.Span.End),
-					Text:      w.Text,
-					Details:   details,
-					ProjectID: w.ProjectID,
-					ID:        live.ID,
-				}); err != nil {
-					return err
-				}
+			changed, err := write.ExtendPugAnnotation(ctx, dbwrite.ExtendPugAnnotationParams{
+				StartTime: postgres.NewTimestamptz(w.Span.Start),
+				EndTime:   postgres.NewTimestamptz(w.Span.End),
+				Text:      w.Text,
+				Details:   details,
+				ProjectID: w.ProjectID,
+				ID:        live.ID,
+			})
+			if err != nil {
+				return err
 			}
 			if changed == 0 {
 				// The write changed nothing, or the note is gone: the lock
@@ -194,8 +201,19 @@ func (s *Service) WritePugNote(ctx context.Context, w PugNoteWrite) (id string, 
 	if errors.As(err, &pgErr) && pgErr.Code == pgerrcode.ForeignKeyViolation {
 		return "", false, ErrUnknownProject
 	}
+	if errors.Is(err, ErrChanged) {
+		return "", false, ErrChanged
+	}
 	if err != nil {
 		return "", false, fmt.Errorf("write %s annotation: %w", origin, err)
 	}
 	return id, extended, nil
+}
+
+// sameNote reports whether a and b are one note at one version, or both none.
+func sameNote(a, b *PugNote) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return a.ID == b.ID && a.Version == b.Version
 }

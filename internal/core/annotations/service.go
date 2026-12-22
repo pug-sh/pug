@@ -44,7 +44,8 @@ var (
 	// replaces clash with the ones it keeps.
 	ErrInvalidRange = errors.New("annotation range is invalid")
 	// ErrChanged is a write with an etag the note no longer has: it changed
-	// since the caller read it.
+	// since the caller read it. WritePugNote returns it too, when the key's
+	// live note is no longer the one the pass read, at the version read.
 	ErrChanged = errors.New("annotation changed since it was read")
 	// ErrInvalidChartQuery is a chart query Postgres can't store: one holding a
 	// NUL, which event data can carry into a filter value.
@@ -367,8 +368,9 @@ func (s *Service) Delete(ctx context.Context, projectID, id, etag string) (err e
 // ErrNotEditable, ErrUnsupportedEmoji, ErrInvalidRange and ErrChanged are
 // answers, not failures. The methods a pass calls to write pug's notes, the
 // burst notes' and LivePugNote, LivePugNotes and WritePugNote, return their
-// errors unrecorded: the pass logs and records each one itself, with the step
-// and project, so recording here too would record it twice.
+// errors unrecorded: the pass logs and records each failure itself, with the
+// step and project, so recording here too would record it twice. It skips
+// WritePugNote's ErrChanged, which is an answer there too.
 func recordFailure(ctx context.Context, op string, err error) {
 	if err == nil || errors.Is(err, ErrNotFound) || errors.Is(err, ErrNotEditable) || errors.Is(err, ErrUnsupportedEmoji) ||
 		errors.Is(err, ErrInvalidRange) || errors.Is(err, ErrChanged) || errors.Is(err, ErrInvalidChartQuery) {
