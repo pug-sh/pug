@@ -290,6 +290,22 @@ func TestBestDay(t *testing.T) {
 			"Best day yet: 25 visitors on Mar 14, past 10 on Mar 13.", 25, at(13, 18, 30), 10, at(12, 18, 30), 0, 1)
 	})
 
+	// A note spans a minute at least (annotations_span_length), so a best day
+	// in the day's first minute waits for the next pass.
+	t.Run("in the day's first minute", func(t *testing.T) {
+		f := newFixture(t)
+		svc := f.milestonesOn()
+		p := f.project(t, "")
+		f.insert(t, everyDay(p, "day", 10, -18, 13)...)
+		f.insert(t, visits(p, "rush", 25, at(14, 0, 0), 15*time.Second, "")...)
+		if res := milestonePass(t, svc, at(14, 0, 0).Add(20*time.Second)); res.Candidates != 1 || res.Written != 0 || res.Skipped != 1 {
+			t.Errorf("a pass 20 s into the day = %+v, want 1 candidate, skipped", res)
+		}
+		milestonePass(t, svc, at(14, 0, 5))
+		checkBestDay(t, f.oneMilestone(t, p), at(14, 0, 0), at(14, 0, 5),
+			"Best day yet: 25 visitors on Mar 14, past 10 on Mar 13.", 25, at(14, 0, 0), 10, at(13, 0, 0), 0, 1)
+	})
+
 	t.Run("switched off", func(t *testing.T) {
 		f := newFixture(t)
 		p := f.project(t, "")
@@ -470,6 +486,22 @@ func TestFirstAIVisit(t *testing.T) {
 		if res.Extended != 1 || res.Written != 0 {
 			t.Errorf("result = %+v, want the note extended", res)
 		}
+	})
+
+	t.Run("in a half hour's first minute", func(t *testing.T) {
+		f := newFixture(t)
+		svc := f.milestonesOn()
+		p := seed(t, f)
+		f.insert(t, visits(p, "ai", 2, at(14, 12, 0), 15*time.Second, "chatgpt.com")...)
+		if res := milestonePass(t, svc, at(14, 12, 0).Add(20*time.Second)); res.Candidates != 1 || res.Written != 0 || res.Skipped != 1 {
+			t.Errorf("a pass 20 s into the half hour = %+v, want 1 candidate, skipped", res)
+		}
+		milestonePass(t, svc, at(14, 12, 5))
+		got := f.firstAINotes(t, p)
+		if len(got) != 1 {
+			t.Fatalf("%d first AI visit notes after the next pass, want 1", len(got))
+		}
+		check(t, got[0], at(14, 12, 0), at(14, 12, 5), "First visitors from AI assistants: 2 on Mar 14.", 2)
 	})
 
 	t.Run("a pass with nothing new", func(t *testing.T) {

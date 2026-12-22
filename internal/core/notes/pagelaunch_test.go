@@ -297,6 +297,19 @@ func TestPageLaunch(t *testing.T) {
 		}
 	})
 
+	t.Run("in a half hour's first minute", func(t *testing.T) {
+		f := newFixture(t)
+		svc := f.launchesOn()
+		p := f.launchProject(t, "")
+		f.insert(t, pageViews(p, "rush", 20, at(14, 12, 0), 15*time.Second, launchPath)...)
+		if res := launchPass(t, svc, at(14, 12, 0).Add(20*time.Second)); res.Candidates != 1 || res.Written != 0 || res.Skipped != 1 {
+			t.Errorf("a pass 20 s into the half hour = %+v, want 1 candidate, skipped", res)
+		}
+		launchPass(t, svc, at(14, 12, 5))
+		checkLaunch(t, f.oneLaunch(t, p), launchPath, at(14, 12, 0), at(14, 12, 5),
+			"New page /blog/launch drew 20 visitors on Mar 14.", at(14, 12, 0), 20, 20, at(14, 0, 0))
+	})
+
 	t.Run("a pass with nothing new", func(t *testing.T) {
 		f := newFixture(t)
 		svc := f.launchesOn()

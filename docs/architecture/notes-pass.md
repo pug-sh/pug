@@ -34,7 +34,9 @@ Every note goes through `annotations.WritePugNote` ([annotations.md](annotations
 extends the live note of the same group key instead of writing a second one, and only if it is
 still the note the source read, at the version read. A note of the key that another write made,
 changed or dismissed since the source read it is a skip, which the next pass, reading the note
-again, makes good. So is a project deleted since the pass read it.
+again, makes good. So is a project deleted since the pass read it. A new note that would span less
+than a minute, as in the first minute of its first half hour, is a skip too, and the next pass
+writes it: `annotations_span_length` holds every note but a burst note to a minute at least.
 
 A source looks only at its own notes, so one surge can get several, each saying something
 different: a traffic source note says who sent the visitors, a best day note that the day is a
@@ -95,9 +97,7 @@ dismissed or not.
 - Otherwise a new note starts at today's first half hour with at least twice a usual half hour's
   visitors (a 48th of the usual day), and at least one.
 - Today's end is 30 minutes after today's last half hour with a visitor from the domain, or now if
-  that is earlier. A new note that would span less than a minute, as in the first minute of its
-  half hour, waits for the next pass: `annotations_span_length` holds every note but a burst note
-  to a minute at least.
+  that is earlier.
 
 Its details (`TrafficSourceDetails`) hold the whole domain, the visitors over the note's span with
 each counted once, the busiest day's visitors, the days from the one it started on to today, and

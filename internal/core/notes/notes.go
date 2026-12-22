@@ -136,6 +136,10 @@ func (s *Service) projects(ctx context.Context) ([]Project, error) {
 	return projects, nil
 }
 
+// minSpan is the shortest span annotations_span_length lets a note other than
+// a burst note have.
+const minSpan = time.Minute
+
 // note writes w when on, and logs it either way by project, origin and the
 // digest of its group key, never the key: a key holds what a client sent,
 // such as a referrer domain, and a log is out of reach of any erasure. It
@@ -143,13 +147,19 @@ func (s *Service) projects(ctx context.Context) ([]Project, error) {
 // of w's key, which it passes as w.Live; on, the writer's answer counts
 // instead. A project deleted since the pass read it is a skip, and so is a
 // note of w's key that another write made or changed since the pass read the
-// key: the next pass reads the note again.
+// key: the next pass reads the note again. So is a new note under minSpan,
+// whose first half hour has only begun: the next pass writes it.
 func (s *Service) note(ctx context.Context, on, extending bool, w coreannotations.PugNoteWrite, res *Result) error {
 	attrs := []any{
 		slog.String("project_id", w.ProjectID),
 		slog.String("origin", w.Origin.String()),
 		slog.String("group_key_digest", keyDigest(w.GroupKey)),
 		slog.Bool("enabled", on),
+	}
+	if !extending && w.Span.End.Sub(w.Span.Start) < minSpan {
+		res.Skipped++
+		slog.InfoContext(ctx, "the note would span under a minute, so the next pass writes it", attrs...)
+		return nil
 	}
 	if on {
 		id, extended, err := s.notes.WritePugNote(ctx, w)
