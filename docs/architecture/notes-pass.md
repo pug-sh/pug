@@ -111,7 +111,9 @@ name's shape holds no NUL.
 **Landing page and campaign.** For each note, the pass also reads the day's page views from the
 domain that ingest didn't tag as a bot's, from events, since the rollup holds one dimension a row:
 
-- the path (`pathname`, not empty) that the most distinct visitors landed on;
+- the path (`pathname`, not empty) that the most distinct visitors landed on, the first of each
+  session's page views that day. On a single-page site the pages a visitor opens next carry the
+  same referrer, and counting those would name a page like `/pricing` that they went on to;
 - the campaign that the most arrived with: `utm_campaign`, not empty, with its `utm_source` and
   `utm_medium`, the three counted as one value.
 

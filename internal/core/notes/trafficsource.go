@@ -613,19 +613,24 @@ func landed(domain string, from, to time.Time, more ...chq.Condition) []chq.Cond
 // domainTops returns the path that the most visitors from domain to the
 // project landed on over [from, to), and the campaign (its UTM campaign,
 // source and medium) that the most arrived with, each nil when fewer than
-// valueMinVisitors had it. A tie goes to the first value in order. It reads
-// events, since the rollup holds one dimension a row, and its values are
-// cleanValue's.
+// valueMinVisitors had it. A session lands on the first page it views from
+// domain: a single-page site's referrer stays the same as its visitors open
+// other pages. A tie goes to the first value in order. It reads events, since
+// the rollup holds one dimension a row, and its values are cleanValue's.
 func (r reader) domainTops(ctx context.Context, projectID, domain string, from, to time.Time) (
 	*annotationsv1.TrafficSourcePage, *annotationsv1.TrafficSourceCampaign, error,
 ) {
 	query, args, err := chq.NewQuery().
-		Select("pathname", "uniqExact(distinct_id) AS visitors").
-		From("events").
-		Where(landed(domain, from, to, chq.Eq("project_id", projectID), chq.Neq("pathname", ""))...).
-		GroupBy("pathname").
+		With("landings", chq.NewQuery().
+			Select("distinct_id", "argMin(pathname, occur_time) AS landing").
+			From("events").
+			Where(landed(domain, from, to, chq.Eq("project_id", projectID), chq.Neq("pathname", ""))...).
+			GroupBy("session_id", "distinct_id")).
+		Select("landing", "uniqExact(distinct_id) AS visitors").
+		From("landings").
+		GroupBy("landing").
 		HavingExpr("visitors >= ?", valueMinVisitors).
-		OrderBy("visitors DESC", "pathname").
+		OrderBy("visitors DESC", "landing").
 		Limit(1).
 		WithMaxMemoryUsage(readMaxMemory).
 		Build()

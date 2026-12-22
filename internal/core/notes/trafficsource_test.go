@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -81,6 +82,19 @@ func tagged(events []testutil.Event, key, value string) []testutil.Event {
 // each landing on path over 08:00 to 20:00 UTC on March d.
 func landings(project, prefix string, n, d int, path string) []testutil.Event {
 	return tagged(visits(project, prefix, n, at(d, 8, 0), 12*time.Hour, "news.example.com"), attribution.PropPathname, path)
+}
+
+// thenOpen gives the page view that each of landed's visitors sends for path a minute later in the same session. Its
+// referrer is still the outside one, as on a single-page site, where a route change leaves document.referrer as it was.
+func thenOpen(landed []testutil.Event, path string) []testutil.Event {
+	events := slices.Clone(landed)
+	for i := range events {
+		events[i].EventID = uuid.NewString()
+		events[i].Auto = maps.Clone(events[i].Auto)
+		events[i].Auto[attribution.PropPathname] = path
+		events[i].OccurTime = events[i].OccurTime.Add(time.Minute)
+	}
+	return events
 }
 
 // withCampaign sets each event's campaign: its UTM campaign, source and medium.
@@ -753,6 +767,51 @@ func TestSourceNoteNamesItsLandingPageAndCampaign(t *testing.T) {
 	if c := n.details.GetCampaign(); c.GetUtmCampaign() != "spring" || c.GetUtmSource() != "newsletter" ||
 		c.GetUtmMedium() != "email" || c.GetPeakDayVisitorCount() != 16 {
 		t.Errorf("campaign = %v, want spring (newsletter, email) with 16 visitors", c)
+	}
+}
+
+// A visitor lands on one page a visit. The pages they open after it on a single-page site carry the referrer too.
+func TestLandingPageIsAVisitsFirst(t *testing.T) {
+	for _, c := range []struct {
+		name     string
+		events   func(project string) []testutil.Event
+		want     string
+		visitors int64
+	}{
+		{"a page more visitors opened later", func(p string) []testutil.Event {
+			launch, pricing := landings(p, "launch", 16, 4, "/blog/launch"), landings(p, "pricing", 4, 4, "/pricing")
+			return slices.Concat(launch, thenOpen(launch, "/pricing"), pricing)
+		}, "/blog/launch", 16},
+		{"a page as many opened later", func(p string) []testutil.Event {
+			launch := landings(p, "launch", 20, 4, "/blog/launch")
+			return slices.Concat(launch, thenOpen(launch, "/"))
+		}, "/blog/launch", 20},
+		{"another page on a second visit", func(p string) []testutil.Event {
+			first := landings(p, "launch", 15, 4, "/blog/launch")
+			second := thenOpen(first, "/blog/again")
+			for i := range second {
+				second[i].SessionID = uuid.NewString()
+			}
+			return append(first, second...)
+		}, "/blog/again", 15},
+		{"a page nobody landed on", func(p string) []testutil.Event {
+			a, b := landings(p, "a", 10, 4, "/blog/a"), landings(p, "b", 10, 4, "/blog/b")
+			return slices.Concat(a, thenOpen(a, "/pricing"), b, thenOpen(b, "/pricing"))
+		}, "", 0},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newFixture(t)
+			p := f.sourceProject(t, "")
+			f.insert(t, c.events(p)...)
+			sourcePass(t, f.on(), sourceNow)
+			got := f.sourceNotes(t, p)
+			if len(got) != 1 {
+				t.Fatalf("%d notes, want 1", len(got))
+			}
+			if page := got[0].details.GetLandingPage(); page.GetPath() != c.want || page.GetPeakDayVisitorCount() != c.visitors {
+				t.Errorf("landing page = %v, want %q with %d visitors", page, c.want, c.visitors)
+			}
+		})
 	}
 }
 
