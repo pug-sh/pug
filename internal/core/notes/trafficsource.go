@@ -236,7 +236,8 @@ func surging(visitors int64, usual float64) bool {
 // started, since a surge's own days raise the later days' usual day, and is
 // extended; otherwise a new note needs usual, the judged day's, passed. A note
 // holds maxNoteDays at most, and is written again only when its end moves, it has
-// more visitors, or a landing page or campaign with more.
+// more visitors, a landing page or campaign with more, or more of them took a
+// next step.
 func (s *Service) noteSource(ctx context.Context, r reader, loc *time.Location, starts []time.Time, until time.Time,
 	c sourceCandidate, usual float64, res *Result,
 ) error {
@@ -305,19 +306,20 @@ func (s *Service) noteSource(ctx context.Context, r reader, loc *time.Location, 
 	if err != nil {
 		return failed(ctx, "read a traffic source's landing page and campaign", err, attrs...)
 	}
+	outcome, err := r.outcome(ctx, c.projectID, c.domain, span, stored.GetOutcome())
+	if err != nil {
+		return failed(ctx, "read a traffic source's next steps", err, attrs...)
+	}
 	if live != nil {
 		page, campaign = busier(stored.GetLandingPage(), page), busier(stored.GetCampaign(), campaign)
 		if !span.End.After(live.Span.End) &&
 			visitors <= stored.GetVisitorCount() && peak <= stored.GetPeakDayVisitorCount() &&
-			proto.Equal(page, stored.GetLandingPage()) && proto.Equal(campaign, stored.GetCampaign()) {
+			proto.Equal(page, stored.GetLandingPage()) && proto.Equal(campaign, stored.GetCampaign()) &&
+			outcome.GetNextStepVisitorCount() <= stored.GetOutcome().GetNextStepVisitorCount() {
 			// Nothing to add. A count that fell, as after an erasure, doesn't change
 			// the note either.
 			return nil
 		}
-	}
-	outcome, err := r.outcome(ctx, c.projectID, c.domain, span, stored.GetOutcome())
-	if err != nil {
-		return failed(ctx, "read a traffic source's next steps", err, attrs...)
 	}
 	details := annotationsv1.TrafficSourceDetails_builder{
 		ReferrerDomain:      proto.String(c.domain),

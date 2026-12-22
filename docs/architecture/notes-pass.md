@@ -100,8 +100,8 @@ last visitor earlier, so a surge that runs to midnight and one two days later ar
   over several days is one note, and its text names the days: "Mar 4 to 9". It holds 90 of the
   project's days at most, counted by date: a limit in hours could fall within a day, whose visitors
   are counted whole. A pass that can't move its end writes it again only when it has more visitors,
-  or a landing page or campaign with more (below), as when events arrive late, and never for a day
-  before the note's first or past its last.
+  a landing page or campaign with more, or more of them took a next step (below), and never for a
+  day before the note's first or past its last.
 - Otherwise a new note starts at the day's first half hour with at least twice a usual half hour's
   visitors (a 48th of the usual day), and at least one.
 - For a note, the day ends 30 minutes after the start of its last half hour with a visitor from the
@@ -169,9 +169,9 @@ so a pass that writes a note again recounts only its own visitors. A note writte
 next steps gets the usual counts of the 28 days before its start the next time a pass writes it.
 
 The steps are never cut at the end of the day judged, since a visitor who came minutes before
-midnight may take theirs after it. A pass writes a note again only when its end moves or it has more
-visitors or a busier landing page or campaign, though, so a step taken after the last such pass isn't
-counted. Cookieless ids count, as everywhere in the pass, but a cookieless visitor gets a new id at
+midnight may take theirs after it. A pass counts them again while it judges one of the note's days,
+which is up to the end of the day after the note's last, and writes the note when more visitors took
+one. Cookieless ids count, as everywhere in the pass, but a cookieless visitor gets a new id at
 midnight UTC, and a step after that isn't tied to their visit.
 
 The details (`TrafficSourceOutcome`) hold the four counts, and the text adds, right after its first
@@ -196,11 +196,10 @@ of the 30-minute rollup. For each of the two days:
 - for each candidate whose project has a usual day, one Postgres read of its live note, which the
   rule needs;
 - for each note, two reads of the one domain's rows, the day's half hours and the span's visitors,
-  and two reads of events, one for the landing page and one for the campaign, over the one project's
-  page views that day;
-- for each note written, one more read of events, for the next steps of the domain's visitors over
-  the span, and for a new one another, for the next steps of the project's visitors over the 28 days
-  before it. A read of next steps joins the visitors' first page views with them.
+  and three reads of events: one for the landing page and one for the campaign, over the one
+  project's page views that day, and one for the next steps of the domain's visitors over the span;
+- for a new note, one more read of events, for the next steps of the project's visitors over the 28
+  days before it. A read of next steps joins the visitors' first page views with them.
 
 ## Traffic gaps
 

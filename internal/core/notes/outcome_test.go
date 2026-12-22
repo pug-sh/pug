@@ -218,6 +218,36 @@ func TestStepAfterMidnightCountsForTheDayBefore(t *testing.T) {
 	}
 }
 
+// A visitor may take their step hours after the note's last one came, when nothing else about the note changes.
+func TestNoteCountsAStepTakenLate(t *testing.T) {
+	f := newFixture(t)
+	p := f.sourceProject(t, "")
+	f.insert(t, usualVisitors(p, 10)...)
+
+	const n, referrer = 20, "news.example.com"
+	f.insert(t, onDay(p, n, 4, referrer)...)
+	svc := f.on()
+	sourcePass(t, svc, sourceNow)
+
+	first, _ := surgeVisitor(0, n, 4, referrer) // came at 8:00
+	f.insert(t, act(p, first, "purchase", at(5, 7, 30), "", nil))
+	if res := sourcePass(t, svc, at(5, 7, 35)); res.Extended != 1 || res.Written != 0 {
+		t.Errorf("the pass after the step: result = %+v, want 1 extended", res)
+	}
+	if res := sourcePass(t, svc, at(5, 7, 40)); res.Extended != 0 || res.Written != 0 {
+		t.Errorf("the pass after that: result = %+v, want nothing written", res)
+	}
+	got := f.sourceNotes(t, p)
+	if len(got) != 1 {
+		t.Fatalf("%d notes, want 1", len(got))
+	}
+	want := "20 visitors from news.example.com on Mar 4, usually none. " +
+		"1 of them (5%) took a next step within a day, against a usual 8%."
+	if got[0].text != want {
+		t.Errorf("text = %q, want %q", got[0].text, want)
+	}
+}
+
 func TestOutcomeKeepsTheUsualCountsOfItsStart(t *testing.T) {
 	f := newFixture(t)
 	p := f.sourceProject(t, "")
