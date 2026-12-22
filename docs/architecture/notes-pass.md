@@ -232,9 +232,9 @@ of the 30-minute rollup. For each of the two days:
   the campaign, over the one project's page views that day;
 - for each of those whose note doesn't run on into the day after, or that the day changed, one read
   of events for the next steps of the domain's visitors over the note's span, and for a new note
-  another, for those of the project's visitors over the 28 days before it. Such a read joins the
-  visitors' first page views with the steps, and each of the two with the project's profiles and
-  aliases, which it holds in memory: a project with millions of profiles can run past the limit.
+  another, for those of the project's visitors over the 28 days before it. Such a read joins each
+  visitor's first page view with the next step after it, and both sides with the project's profiles
+  and aliases, which it holds in memory: a project with millions of profiles can run past the limit.
 
 Past the pass's 3 minutes, this source stops with one error, rather than fail on every read it has
 left. The notes it wrote stay. A read of next steps that fails costs a note only its sentence, until

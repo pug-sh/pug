@@ -459,6 +459,38 @@ func TestStepsAfterIdentifyCount(t *testing.T) {
 	}
 }
 
+// A step counts for the arrivals it follows within a day, not for every arrival
+// of its person: one with two ids took a step before the first's arrival, one
+// after it, and none from the second's until more than a day later.
+func TestStepCountsForTheArrivalsItFollows(t *testing.T) {
+	f := newFixture(t)
+	p := f.sourceProject(t, "")
+	f.insert(t, usualVisitors(p, 10)...)
+
+	const n, referrer = 40, "news.example.com"
+	f.insert(t, onDay(p, n, 3, referrer)...)
+	f.insert(t, onDay(p, n, 4, referrer)...)
+	first, arrived := surgeVisitor(n/10, n, 3, referrer)
+	second, arrivedLater := surgeVisitor(n/2, n, 3, referrer)
+	f.identify(t, p, first, "customer")
+	f.identify(t, p, second, "customer")
+	f.insert(t,
+		act(p, "customer", "purchase", arrived.Add(-time.Hour), "", nil),
+		act(p, "customer", "purchase", arrived.Add(time.Hour), "", nil),
+		act(p, "customer", "purchase", arrivedLater.Add(25*time.Hour), "", nil),
+	)
+
+	sourcePass(t, f.on(), at(3, 20, 5))
+	sourcePass(t, f.on(), sourceNow)
+	got := f.sourceNotes(t, p)
+	if len(got) != 1 {
+		t.Fatalf("%d notes, want 1", len(got))
+	}
+	if o := got[0].details.GetOutcome(); o.GetVisitorCount() != 2*n || o.GetNextStepVisitorCount() != 1 {
+		t.Errorf("outcome = %v, want 1 of 80 visitors: only the first id's arrival had a step within a day", o)
+	}
+}
+
 // A pass writes a note minutes after its visitors came, with most of their steps
 // still to come, and later passes write it again only for what changed.
 func TestOutcomeIsSoFarUntilTheVisitorsDayIsOver(t *testing.T) {

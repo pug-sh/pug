@@ -188,12 +188,13 @@ func (r reader) nextSteps(ctx context.Context, projectID, domain string, from, t
 			chq.Lt("e.occur_time", to.Add(stepWindow).UTC()),
 			nextStep(),
 		)
+	// ASOF: each arrival meets only its person's first step after it. Meeting every step of theirs would cost a person with
+	// many ids as many rows as their ids times their steps, and a site that identifies everyone as one user has such a person.
 	visitors := chq.NewQuery().
-		Select("a.distinct_id", "a.arrived_at AS arrived_at").
-		SelectExpr("max(s.occur_time >= a.arrived_at AND s.occur_time < a.arrived_at + toIntervalSecond(?)) AS stepped",
+		Select("a.arrived_at AS arrived_at").
+		SelectExpr("s.occur_time >= a.arrived_at AND s.occur_time < a.arrived_at + toIntervalSecond(?) AS stepped",
 			int64(stepWindow/time.Second)).
-		From("arrivals AS a LEFT JOIN steps AS s ON s.user_key = a.user_key").
-		GroupBy("a.distinct_id", "a.arrived_at")
+		From("arrivals AS a ASOF LEFT JOIN steps AS s ON s.user_key = a.user_key AND s.occur_time >= a.arrived_at")
 	inTime := chq.Gt("arrived_at", r.now.Add(-pendingWindow))
 	query, args, err := profiles.WithIdentityUnion(chq.NewQuery(), projectID).
 		With("arrivals", arrivals).
