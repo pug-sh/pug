@@ -256,10 +256,9 @@ func (s *Service) launchesInZone(ctx context.Context, r reader, z zoneProjects, 
 // the busy pages that aren't old and whose path a note can print, each
 // project's launchMaxPages busiest are judged. One with a launch note, dismissed
 // or not, extends it while the note's first view is in the window, unless the
-// note starts after the day. One with none is a candidate, noted when it wasn't
-// viewed before the window at all (views.happened) and the project had page
-// views on launchMinProjectDays days before the page's first view. It stops at
-// the pass's deadline, which pageLaunches reports.
+// note starts after the day. One with none is a candidate. The new notes come
+// first, for bestDaysInZone's reason. It stops at the pass's deadline, which
+// pageLaunches reports.
 func (s *Service) launchesOnDay(ctx context.Context, r reader, z zoneProjects, starts []time.Time, until time.Time, res *Result) error {
 	if ctx.Err() != nil {
 		return nil
@@ -272,9 +271,9 @@ func (s *Service) launchesOnDay(ctx context.Context, r reader, z zoneProjects, s
 		return failed(ctx, "read a day's new pages", err, zone)
 	}
 	var (
-		cands, extending []projectPage
-		notes            = make(map[projectPage]*coreannotations.PugNote)
-		errs             []error
+		cands, growing []projectPage
+		notes          = make(map[projectPage]*coreannotations.PugNote)
+		errs           []error
 	)
 	for _, p := range judgedPages(ctx, z.ids, busy, res) {
 		if ctx.Err() != nil {
@@ -290,48 +289,57 @@ func (s *Service) launchesOnDay(ctx context.Context, r reader, z zoneProjects, s
 		default:
 			d, _ := n.Details.(*annotationsv1.PageLaunchDetails)
 			if !d.GetFirstViewTime().AsTime().Before(windowStart) && n.Span.Start.Before(until) {
-				extending = append(extending, p)
+				growing = append(growing, p)
 				notes[p] = n
 			}
 		}
 	}
-	if len(extending) > 0 {
-		since, err := r.pageVisits(ctx, extending, windowStart, until)
-		if err != nil {
-			errs = append(errs, failed(ctx, "read the launched pages' visitors", err, zone))
-		} else {
-			for _, p := range extending {
-				if ctx.Err() != nil {
-					return errors.Join(errs...)
-				}
-				if err := s.extendLaunch(ctx, Project{ID: p.projectID, Loc: z.loc}, p.path, notes[p], busy[p].views, since[p].views, day, until, res); err != nil {
-					errs = append(errs, err)
-				}
-			}
-		}
+	if len(cands) > 0 {
+		errs = append(errs, s.noteLaunches(ctx, r, z, cands, busy, windowStart, day, until, res))
 	}
-	if len(cands) == 0 {
+	if len(growing) == 0 || ctx.Err() != nil {
 		return errors.Join(errs...)
 	}
+	since, err := r.pageVisits(ctx, growing, windowStart, until)
+	if err != nil {
+		return errors.Join(append(errs, failed(ctx, "read the launched pages' visitors", err, zone))...)
+	}
+	for _, p := range growing {
+		if ctx.Err() != nil {
+			break
+		}
+		errs = append(errs, s.extendLaunch(ctx, Project{ID: p.projectID, Loc: z.loc}, p.path, notes[p], busy[p].views, since[p].views, day, until, res))
+	}
+	return errors.Join(errs...)
+}
 
+// noteLaunches notes those of cands, pages of one zone's projects without a launch
+// note, that weren't viewed before windowStart at all (views.happened), when their
+// project had page views on launchMinProjectDays days before the page's first
+// view. busy has their views on the day that starts at day, up to until.
+func (s *Service) noteLaunches(ctx context.Context, r reader, z zoneProjects, cands []projectPage, busy map[projectPage]viewedPage,
+	windowStart, day, until time.Time, res *Result,
+) error {
 	res.Candidates += len(cands)
+	zone := slog.String("time_zone", z.loc.String())
 	older, err := r.pageVisits(ctx, cands, time.Unix(0, 0), windowStart)
 	if err != nil {
-		return errors.Join(append(errs, failed(ctx, "read the new pages' history", err, zone))...)
+		return failed(ctx, "read the new pages' history", err, zone)
 	}
 	cands = slices.DeleteFunc(cands, func(p projectPage) bool { return older[p].happened(z.created[p.projectID]) })
 	if len(cands) == 0 {
-		return errors.Join(errs...)
+		return nil
 	}
 	since, err := r.pageVisits(ctx, cands, windowStart, until)
 	if err != nil {
-		return errors.Join(append(errs, failed(ctx, "read the new pages' visitors", err, zone))...)
+		return failed(ctx, "read the new pages' visitors", err, zone)
 	}
 	hstarts := dayStarts(z.loc, day, bestHistoryDays+1)
 	history, err := r.dailyVisitors(ctx, pageProjects(cands), hstarts[:bestHistoryDays], day, chq.Eq("kind", "page_view"))
 	if err != nil {
-		return errors.Join(append(errs, failed(ctx, "read the projects' days of page views", err, zone))...)
+		return failed(ctx, "read the projects' days of page views", err, zone)
 	}
+	var errs []error
 	for _, p := range cands {
 		if ctx.Err() != nil {
 			break

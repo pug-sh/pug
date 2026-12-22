@@ -37,7 +37,10 @@ Each pass:
    notes extended, skips).
 
 Each pass starts one project further on than the last, so that when passes run out of their 3
-minutes, they don't all leave out the same projects.
+minutes, they don't all leave out the same projects. Milestones and page launches also write a
+zone's new notes before those that grow. A new note is written once, but one that grows is written
+on nearly every pass, and many of them would leave the new ones no time. A best day can't wait for a
+later day's pass: it is noted only while it lasts.
 
 Every note goes through `annotations.WritePugNote` ([annotations.md](annotations.md)), which
 extends the live note of the same group key instead of writing a second one, and only if it is
