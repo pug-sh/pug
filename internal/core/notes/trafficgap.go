@@ -114,7 +114,8 @@ func upperMedian(vs []int64) int64 {
 // the note while they stay there. Its blocks are 24 hours long and end on the
 // last whole half hour, in no zone; only the note's text is in the project's.
 // Candidates counts the projects with a usual day to judge by, of at least 20.
-// A note that fails doesn't stop the rest.
+// A note that fails doesn't stop the rest. The pass's deadline does, since every
+// read after it would fail too.
 func (s *Service) trafficGaps(ctx context.Context, projects []Project, now time.Time) (Result, error) {
 	var res Result
 	if len(projects) == 0 {
@@ -138,6 +139,9 @@ func (s *Service) trafficGaps(ctx context.Context, projects []Project, now time.
 	}
 	var errs []error
 	for _, p := range projects {
+		if err := ctx.Err(); err != nil {
+			return res, errors.Join(append(errs, failed(ctx, "cut the traffic gaps short", err))...)
+		}
 		c := counts[p.ID]
 		usual, judged := gapUsual(c, end)
 		if judged && usual >= gapMinUsual {

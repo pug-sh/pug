@@ -1,8 +1,13 @@
 package notes
 
 import (
+	"bytes"
+	"context"
+	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -469,5 +474,35 @@ func TestGapSwitchOffWritesNothing(t *testing.T) {
 	}
 	if n := f.countNotes(t, p); n != 0 {
 		t.Errorf("%d notes, want none", n)
+	}
+}
+
+// Every read after the deadline fails too, so the projects left get one error
+// together, not one each.
+func TestGapsStopAtTheDeadline(t *testing.T) {
+	f := newFixture(t)
+	var projects []Project
+	for range 4 {
+		p := f.project(t, "")
+		projects = append(projects, Project{ID: p, Loc: time.UTC})
+		f.insert(t, blocks(p, "human", gapEnd, stopped(3))...)
+	}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	var logs bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(onLine{Handler: slog.NewTextHandler(&logs, nil), msg: "pug note", do: cancel}))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+
+	res, err := f.gapsOn().trafficGaps(ctx, projects, gapNow)
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("error = %v, want the deadline's", err)
+	}
+	if res.Written != 1 {
+		t.Errorf("%d notes written, want the first project's alone", res.Written)
+	}
+	if n := strings.Count(logs.String(), "level=ERROR"); n != 1 {
+		t.Errorf("%d error lines, want 1:\n%s", n, logs.String())
 	}
 }
