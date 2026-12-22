@@ -99,6 +99,7 @@ var permissionRegistry = map[string]authzspec.Spec{
 	"/dashboard.dashboards.v1.DashboardsService/Create":         authzspec.ProjGated(authz.ResourceDashboard, authz.ActionCreate),
 	"/dashboard.dashboards.v1.DashboardsService/Update":         authzspec.ProjGated(authz.ResourceDashboard, authz.ActionUpdate),
 	"/dashboard.dashboards.v1.DashboardsService/Delete":         authzspec.ProjGated(authz.ResourceDashboard, authz.ActionDelete),
+	"/dashboard.dashboards.v1.DashboardsService/AddTiles":       authzspec.ProjGated(authz.ResourceDashboard, authz.ActionUpdate, "appends tiles to an existing dashboard"),
 	"/dashboard.dashboards.v1.DashboardsService/Upsert":         authzspec.ProjGated(authz.ResourceDashboard, authz.ActionUpdate, "reconciles tiles of an existing dashboard"),
 
 	// --- dashboard.usage.v1.UsageService ---
