@@ -58,7 +58,7 @@ func TestRunChecksKeepsTheAnswersOfTheOthers(t *testing.T) {
 	if got[0].GetKind() != first || got[1].GetKind() != second {
 		t.Errorf("kinds = %v, %v, want each check's own", got[0].GetKind(), got[1].GetKind())
 	}
-	if c := got[0]; c.HasEventCount() || c.HasFirstSeenTime() || c.HasLastSeenTime() || c.HasDetails() {
+	if c := got[0]; c.HasEventCount() || c.HasOldestEventTime() || c.HasNewestEventTime() || c.HasDetails() {
 		t.Errorf("failed check = %v, want its kind and state alone", c)
 	}
 
@@ -169,7 +169,7 @@ func TestEveryReadHasAMemoryLimit(t *testing.T) {
 
 func TestOldBrowserSDKCheck(t *testing.T) {
 	c := oldBrowserSDKCheck(nil)
-	if c.GetState() != ok || !c.HasEventCount() || c.GetEventCount() != 0 || c.HasFirstSeenTime() {
+	if c.GetState() != ok || !c.HasEventCount() || c.GetEventCount() != 0 || c.HasOldestEventTime() {
 		t.Errorf("no events: check = %v, want OK with a count of 0 and no times", c)
 	}
 	if got := c.GetOldBrowserSdk().GetFirstFixedVersion(); got != "0.0.4" {
@@ -270,7 +270,7 @@ func TestClocksAheadCheck(t *testing.T) {
 
 func TestBeforeProjectCheck(t *testing.T) {
 	created := on(10, 0)
-	if c := beforeProjectCheck(found{}, created); c.GetState() != ok || c.HasFirstSeenTime() {
+	if c := beforeProjectCheck(found{}, created); c.GetState() != ok || c.HasOldestEventTime() {
 		t.Errorf("none before: check = %v, want OK with no times", c)
 	}
 	c := beforeProjectCheck(found{events: 1, first: on(1, 0), last: on(1, 0)}, created)

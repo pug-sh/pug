@@ -137,11 +137,11 @@ const day24 = 24 * time.Hour
 
 func seen(t *testing.T, c *healthv1.TrackingCheck, first, last time.Time) {
 	t.Helper()
-	if got := c.GetFirstSeenTime().AsTime(); !got.Equal(first) {
-		t.Errorf("first seen = %v, want %v", got, first)
+	if got := c.GetOldestEventTime().AsTime(); !got.Equal(first) {
+		t.Errorf("oldest event = %v, want %v", got, first)
 	}
-	if got := c.GetLastSeenTime().AsTime(); !got.Equal(last) {
-		t.Errorf("last seen = %v, want %v", got, last)
+	if got := c.GetNewestEventTime().AsTime(); !got.Equal(last) {
+		t.Errorf("newest event = %v, want %v", got, last)
 	}
 }
 
@@ -166,7 +166,7 @@ func TestCheckOfAProjectWithNoEvents(t *testing.T) {
 		t.Fatalf("%d checks, want %d", len(resp.GetChecks()), len(want))
 	}
 	for i, c := range resp.GetChecks() {
-		if c.GetKind() != want[i] || c.GetState() != ok || c.GetEventCount() != 0 || c.HasFirstSeenTime() || c.HasLastSeenTime() {
+		if c.GetKind() != want[i] || c.GetState() != ok || c.GetEventCount() != 0 || c.HasOldestEventTime() || c.HasNewestEventTime() {
 			t.Errorf("check %d = %v, want %v OK with no count or times", i, c, want[i])
 		}
 		if !c.HasDetails() {

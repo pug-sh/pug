@@ -355,17 +355,17 @@ func (b0 GetTrackingHealthResponse_builder) Build() *GetTrackingHealthResponse {
 }
 
 type TrackingCheck struct {
-	state                    protoimpl.MessageState  `protogen:"opaque.v1"`
-	xxx_hidden_Kind          TrackingCheckKind       `protobuf:"varint,1,opt,name=kind,enum=dashboard.trackinghealth.v1.TrackingCheckKind"`
-	xxx_hidden_State         TrackingCheckState      `protobuf:"varint,2,opt,name=state,enum=dashboard.trackinghealth.v1.TrackingCheckState"`
-	xxx_hidden_EventCount    int64                   `protobuf:"varint,3,opt,name=event_count,json=eventCount"`
-	xxx_hidden_FirstSeenTime *timestamppb.Timestamp  `protobuf:"bytes,4,opt,name=first_seen_time,json=firstSeenTime"`
-	xxx_hidden_LastSeenTime  *timestamppb.Timestamp  `protobuf:"bytes,5,opt,name=last_seen_time,json=lastSeenTime"`
-	xxx_hidden_Details       isTrackingCheck_Details `protobuf_oneof:"details"`
-	XXX_raceDetectHookData   protoimpl.RaceDetectHookData
-	XXX_presence             [1]uint32
-	unknownFields            protoimpl.UnknownFields
-	sizeCache                protoimpl.SizeCache
+	state                      protoimpl.MessageState  `protogen:"opaque.v1"`
+	xxx_hidden_Kind            TrackingCheckKind       `protobuf:"varint,1,opt,name=kind,enum=dashboard.trackinghealth.v1.TrackingCheckKind"`
+	xxx_hidden_State           TrackingCheckState      `protobuf:"varint,2,opt,name=state,enum=dashboard.trackinghealth.v1.TrackingCheckState"`
+	xxx_hidden_EventCount      int64                   `protobuf:"varint,3,opt,name=event_count,json=eventCount"`
+	xxx_hidden_OldestEventTime *timestamppb.Timestamp  `protobuf:"bytes,4,opt,name=oldest_event_time,json=oldestEventTime"`
+	xxx_hidden_NewestEventTime *timestamppb.Timestamp  `protobuf:"bytes,5,opt,name=newest_event_time,json=newestEventTime"`
+	xxx_hidden_Details         isTrackingCheck_Details `protobuf_oneof:"details"`
+	XXX_raceDetectHookData     protoimpl.RaceDetectHookData
+	XXX_presence               [1]uint32
+	unknownFields              protoimpl.UnknownFields
+	sizeCache                  protoimpl.SizeCache
 }
 
 func (x *TrackingCheck) Reset() {
@@ -418,16 +418,16 @@ func (x *TrackingCheck) GetEventCount() int64 {
 	return 0
 }
 
-func (x *TrackingCheck) GetFirstSeenTime() *timestamppb.Timestamp {
+func (x *TrackingCheck) GetOldestEventTime() *timestamppb.Timestamp {
 	if x != nil {
-		return x.xxx_hidden_FirstSeenTime
+		return x.xxx_hidden_OldestEventTime
 	}
 	return nil
 }
 
-func (x *TrackingCheck) GetLastSeenTime() *timestamppb.Timestamp {
+func (x *TrackingCheck) GetNewestEventTime() *timestamppb.Timestamp {
 	if x != nil {
-		return x.xxx_hidden_LastSeenTime
+		return x.xxx_hidden_NewestEventTime
 	}
 	return nil
 }
@@ -483,12 +483,12 @@ func (x *TrackingCheck) SetEventCount(v int64) {
 	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 6)
 }
 
-func (x *TrackingCheck) SetFirstSeenTime(v *timestamppb.Timestamp) {
-	x.xxx_hidden_FirstSeenTime = v
+func (x *TrackingCheck) SetOldestEventTime(v *timestamppb.Timestamp) {
+	x.xxx_hidden_OldestEventTime = v
 }
 
-func (x *TrackingCheck) SetLastSeenTime(v *timestamppb.Timestamp) {
-	x.xxx_hidden_LastSeenTime = v
+func (x *TrackingCheck) SetNewestEventTime(v *timestamppb.Timestamp) {
+	x.xxx_hidden_NewestEventTime = v
 }
 
 func (x *TrackingCheck) SetOldBrowserSdk(v *OldBrowserSdkDetails) {
@@ -544,18 +544,18 @@ func (x *TrackingCheck) HasEventCount() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 2)
 }
 
-func (x *TrackingCheck) HasFirstSeenTime() bool {
+func (x *TrackingCheck) HasOldestEventTime() bool {
 	if x == nil {
 		return false
 	}
-	return x.xxx_hidden_FirstSeenTime != nil
+	return x.xxx_hidden_OldestEventTime != nil
 }
 
-func (x *TrackingCheck) HasLastSeenTime() bool {
+func (x *TrackingCheck) HasNewestEventTime() bool {
 	if x == nil {
 		return false
 	}
-	return x.xxx_hidden_LastSeenTime != nil
+	return x.xxx_hidden_NewestEventTime != nil
 }
 
 func (x *TrackingCheck) HasDetails() bool {
@@ -612,12 +612,12 @@ func (x *TrackingCheck) ClearEventCount() {
 	x.xxx_hidden_EventCount = 0
 }
 
-func (x *TrackingCheck) ClearFirstSeenTime() {
-	x.xxx_hidden_FirstSeenTime = nil
+func (x *TrackingCheck) ClearOldestEventTime() {
+	x.xxx_hidden_OldestEventTime = nil
 }
 
-func (x *TrackingCheck) ClearLastSeenTime() {
-	x.xxx_hidden_LastSeenTime = nil
+func (x *TrackingCheck) ClearNewestEventTime() {
+	x.xxx_hidden_NewestEventTime = nil
 }
 
 func (x *TrackingCheck) ClearDetails() {
@@ -683,8 +683,8 @@ type TrackingCheck_builder struct {
 	EventCount *int64
 	// When the earliest and the latest of those events were dated. Unset on OK
 	// and UNKNOWN.
-	FirstSeenTime *timestamppb.Timestamp
-	LastSeenTime  *timestamppb.Timestamp
+	OldestEventTime *timestamppb.Timestamp
+	NewestEventTime *timestamppb.Timestamp
 	// What the check found, for its kind. Set on OK too, and unset on UNKNOWN.
 
 	// Fields of oneof xxx_hidden_Details:
@@ -711,8 +711,8 @@ func (b0 TrackingCheck_builder) Build() *TrackingCheck {
 		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 6)
 		x.xxx_hidden_EventCount = *b.EventCount
 	}
-	x.xxx_hidden_FirstSeenTime = b.FirstSeenTime
-	x.xxx_hidden_LastSeenTime = b.LastSeenTime
+	x.xxx_hidden_OldestEventTime = b.OldestEventTime
+	x.xxx_hidden_NewestEventTime = b.NewestEventTime
 	if b.OldBrowserSdk != nil {
 		x.xxx_hidden_Details = &trackingCheck_OldBrowserSdk{b.OldBrowserSdk}
 	}
@@ -1455,14 +1455,14 @@ const file_dashboard_trackinghealth_v1_tracking_health_proto_rawDesc = "" +
 	"\n" +
 	"start_time\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\tstartTime\x125\n" +
 	"\bend_time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\aendTime\x12B\n" +
-	"\x06checks\x18\x03 \x03(\v2*.dashboard.trackinghealth.v1.TrackingCheckR\x06checksX\x02\"\xba\x05\n" +
+	"\x06checks\x18\x03 \x03(\v2*.dashboard.trackinghealth.v1.TrackingCheckR\x06checksX\x02\"\xc4\x05\n" +
 	"\rTrackingCheck\x12B\n" +
 	"\x04kind\x18\x01 \x01(\x0e2..dashboard.trackinghealth.v1.TrackingCheckKindR\x04kind\x12E\n" +
 	"\x05state\x18\x02 \x01(\x0e2/.dashboard.trackinghealth.v1.TrackingCheckStateR\x05state\x12\x1f\n" +
 	"\vevent_count\x18\x03 \x01(\x03R\n" +
-	"eventCount\x12B\n" +
-	"\x0ffirst_seen_time\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\rfirstSeenTime\x12@\n" +
-	"\x0elast_seen_time\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\flastSeenTime\x12[\n" +
+	"eventCount\x12F\n" +
+	"\x11oldest_event_time\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x0foldestEventTime\x12F\n" +
+	"\x11newest_event_time\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\x0fnewestEventTime\x12[\n" +
 	"\x0fold_browser_sdk\x18\x06 \x01(\v21.dashboard.trackinghealth.v1.OldBrowserSdkDetailsH\x00R\roldBrowserSdk\x12[\n" +
 	"\x0femail_addresses\x18\a \x01(\v20.dashboard.trackinghealth.v1.EmailAddressDetailsH\x00R\x0eemailAddresses\x12T\n" +
 	"\fclocks_ahead\x18\b \x01(\v2/.dashboard.trackinghealth.v1.ClocksAheadDetailsH\x00R\vclocksAhead\x12Z\n" +
@@ -1533,8 +1533,8 @@ var file_dashboard_trackinghealth_v1_tracking_health_proto_depIdxs = []int32{
 	5,  // 2: dashboard.trackinghealth.v1.GetTrackingHealthResponse.checks:type_name -> dashboard.trackinghealth.v1.TrackingCheck
 	0,  // 3: dashboard.trackinghealth.v1.TrackingCheck.kind:type_name -> dashboard.trackinghealth.v1.TrackingCheckKind
 	1,  // 4: dashboard.trackinghealth.v1.TrackingCheck.state:type_name -> dashboard.trackinghealth.v1.TrackingCheckState
-	12, // 5: dashboard.trackinghealth.v1.TrackingCheck.first_seen_time:type_name -> google.protobuf.Timestamp
-	12, // 6: dashboard.trackinghealth.v1.TrackingCheck.last_seen_time:type_name -> google.protobuf.Timestamp
+	12, // 5: dashboard.trackinghealth.v1.TrackingCheck.oldest_event_time:type_name -> google.protobuf.Timestamp
+	12, // 6: dashboard.trackinghealth.v1.TrackingCheck.newest_event_time:type_name -> google.protobuf.Timestamp
 	6,  // 7: dashboard.trackinghealth.v1.TrackingCheck.old_browser_sdk:type_name -> dashboard.trackinghealth.v1.OldBrowserSdkDetails
 	8,  // 8: dashboard.trackinghealth.v1.TrackingCheck.email_addresses:type_name -> dashboard.trackinghealth.v1.EmailAddressDetails
 	10, // 9: dashboard.trackinghealth.v1.TrackingCheck.clocks_ahead:type_name -> dashboard.trackinghealth.v1.ClocksAheadDetails

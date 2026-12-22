@@ -86,8 +86,8 @@ export message TrackingCheck {
   int64 event_count = 3;
   // When the earliest and the latest of those events were dated. Unset on OK
   // and UNKNOWN.
-  google.protobuf.Timestamp first_seen_time = 4;
-  google.protobuf.Timestamp last_seen_time = 5;
+  google.protobuf.Timestamp oldest_event_time = 4;
+  google.protobuf.Timestamp newest_event_time = 5;
   // What the check found, for its kind. Set on OK too, and unset on UNKNOWN.
   oneof details {
     OldBrowserSdkDetails old_browser_sdk = 6;

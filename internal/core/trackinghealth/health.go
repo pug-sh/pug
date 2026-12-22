@@ -168,8 +168,8 @@ func (f *found) add(o found) {
 func (f *found) set(c *healthv1.TrackingCheck) {
 	c.SetEventCount(f.events)
 	if f.events > 0 {
-		c.SetFirstSeenTime(timestamppb.New(f.first))
-		c.SetLastSeenTime(timestamppb.New(f.last))
+		c.SetOldestEventTime(timestamppb.New(f.first))
+		c.SetNewestEventTime(timestamppb.New(f.last))
 	}
 }
 
