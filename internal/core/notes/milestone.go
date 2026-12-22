@@ -137,7 +137,7 @@ func (s *Service) milestones(ctx context.Context, projects []Project, now time.T
 		if err := s.bestDaysInZone(ctx, r, z, created, starts, now, &res); err != nil {
 			errs = append(errs, err)
 		}
-		if err := s.firstAIInZone(ctx, r, z, created, starts, now, &res); err != nil {
+		if err := s.firstAIInZone(ctx, r, z, created, now, &res); err != nil {
 			errs = append(errs, err)
 		}
 	}
@@ -204,7 +204,7 @@ func (s *Service) bestDaysInZone(ctx context.Context, r reader, z zoneProjects, 
 	if len(cands) == 0 {
 		return errors.Join(errs...)
 	}
-	older, err := r.bestBefore(ctx, cands, hstarts[0])
+	older, err := r.bestBefore(ctx, cands, z.loc, hstarts[0])
 	if err != nil {
 		return errors.Join(append(errs, failed(ctx, "read the candidates' older days", err, zone))...)
 	}
@@ -237,11 +237,11 @@ func (s *Service) bestDaysInZone(ctx context.Context, r reader, z zoneProjects, 
 }
 
 // extendBestDay judges a live best day note, whose last day is its best and
-// is yesterday or today. Yesterday is over, so its count is final: the note
-// takes it when it grew since. Today joins the note when it is a best day
-// past the note's best, judged against the best day before the note stored
-// on it, and grows the note while it lasts. A note grows to bestMaxSpan at
-// most, and is written only when its best or its end moves.
+// is yesterday or today. Yesterday is over, so its count and its end are final:
+// the note takes them when they moved since. Today joins the note when it is a
+// best day past the note's best, judged against the best day before the note
+// stored on it, unless the note holds bestMaxSpan's days already, and grows the
+// note while it lasts. A note is written only when its best or its end moves.
 func (s *Service) extendBestDay(ctx context.Context, p Project, n *coreannotations.PugNote, c dailyCounts,
 	starts []time.Time, now, endedAfter time.Time, res *Result,
 ) error {
@@ -256,11 +256,10 @@ func (s *Service) extendBestDay(ctx context.Context, p Project, n *coreannotatio
 		peak = max(peak, todayCount)
 		span.End = later(span.End, c.end(bestGateDays, now))
 	case peakDay.Equal(yesterday):
-		if final := c.visitors[bestGateDays-1]; final > peak {
-			peak = final
-			span.End = later(span.End, c.end(bestGateDays-1, now))
-		}
-		if isBestDay(todayCount, peak, d.GetHistoryCut()) {
+		peak = max(peak, c.visitors[bestGateDays-1])
+		span.End = later(span.End, c.end(bestGateDays-1, now))
+		fits := localDate(p.Loc, today).Sub(localDate(p.Loc, span.Start)) < bestMaxSpan
+		if fits && isBestDay(todayCount, peak, d.GetHistoryCut()) {
 			peak, peakDay = todayCount, today
 			span.End = later(span.End, c.end(bestGateDays, now))
 		}
@@ -438,14 +437,19 @@ func (r reader) dailyVisitors(ctx context.Context, projectIDs []string, starts [
 }
 
 // bestBefore returns, for each of projectIDs with any, the most visitors it had
-// on a day before end, back to its first. Its days are UTC's: they only tell
-// whether an older day was better than the best of a project's own days since.
-func (r reader) bestBefore(ctx context.Context, projectIDs []string, end time.Time) (map[string]int64, error) {
+// on one of loc's days before end, back to its first. ClickHouse finds each half
+// hour's day here, since an event can be dated decades back, which makes more
+// days than dailyVisitors could take the starts of. That is the day of its last
+// second: a day starts with the half hour that holds local midnight, as
+// dayStarts has it.
+func (r reader) bestBefore(ctx context.Context, projectIDs []string, loc *time.Location, end time.Time) (map[string]int64, error) {
 	days := chq.NewQuery().
-		Select("project_id", "uniqMerge(uniq_state) AS visitors").
+		Select("project_id").
+		SelectExpr("toDate(bucket + ?, ?) AS day", int64(halfHour/time.Second)-1, loc.String()).
+		Select("uniqMerge(uniq_state) AS visitors").
 		From(rollup30m.Table).
 		Where(totals(time.Unix(0, 0), end, chq.In("project_id", projectIDs))...).
-		GroupBy("project_id", "toDate(bucket)")
+		GroupBy("project_id", "day")
 	query, args, err := chq.NewQuery().
 		With("days", days).
 		Select("project_id", "max(visitors)").

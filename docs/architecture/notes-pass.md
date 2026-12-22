@@ -46,9 +46,9 @@ different: a traffic source note says who sent the visitors, a best day note tha
 record, a first AI visit note that AI assistants have begun to send visitors, and a page launch
 note which page took off.
 
-Each note a source writes, or would write, gets a log line with its project, its origin and a
-digest of its group key: the first 12 hex digits of the key's sha256. The key holds what a client
-sent, such as a referrer domain, and a log is out of reach of any erasure.
+Each note a source writes, or would write, gets a log line with its project, its origin, its start
+and end, and a digest of its group key: the first 12 hex digits of the key's sha256. The key holds
+what a client sent, such as a referrer domain, and a log is out of reach of any erasure.
 
 ## Who counts
 
@@ -56,15 +56,16 @@ A visitor is a distinct id in the rollup's rows with `bot = 0`. Cookieless ids c
 where many visitors reject consent, a note's count can be higher than the default chart's, which
 leaves cookieless ids out.
 
-Each pass judges the day it runs in. So a traffic source, first AI visit or page launch note leaves
-out visitors who come in its day's last 5 minutes, after that day's last pass, and can show a few
-fewer than the chart; a day that meets a source's rule only then gets no note. A best day note
-takes its last day's count again the next day.
+For traffic sources, first AI visits and page launches, each pass judges yesterday, up to its end,
+and then today. So the visitors who come in a day's last 5 minutes, after that day's last pass,
+count the next day, and a day that meets a source's rule only then gets its note. A best day note
+takes its last day's count again the next day, but a day that beats the best before it only in
+those 5 minutes gets no note.
 
 ## Traffic sources
 
 A traffic source note (`ORIGIN_TRAFFIC_SOURCE`, group key `referrer:<domain>`) says that a referrer
-domain brought a project far more visitors today than on its usual day: "64 visitors from
+domain brought a project far more visitors in a day than on its usual day: "64 visitors from
 news.example.com on Mar 4, usually about 1 a day. Top landing page: /blog/launch. Campaign: spring
 (newsletter, email)." Its emoji is a megaphone (U+1F4E3), in the Traffic category.
 
@@ -72,49 +73,59 @@ news.example.com on Mar 4, usually about 1 a day. Top landing page: /blog/launch
 or at the start of the UTC half hour holding it when the zone's offset isn't a whole number of half
 hours (Asia/Kathmandu's, say), up to 15 minutes early, so that every day is whole rollup buckets. A
 day the clocks change on is as long as it is locally, and where the clocks skip midnight, the day
-starts where they land. Today is the last day that has started. The reads put each half hour in a
-day by these starts, which the query is given, never by ClickHouse's zone functions.
+starts where they land. The reads put each half hour in a day by these starts, which the query is
+given, never by ClickHouse's zone functions.
+
+Each pass judges two days by the rule below: yesterday, up to its end, then today, the last day that
+has started, up to now. A day's last pass runs up to 5 minutes before the day ends. If only that
+day's passes judged it, a surge that meets the rule in those minutes would get no note, and a note
+would leave their visitors out.
 
 **The rule**, for each zone in use, over the zone's projects:
 
 1. **Candidates:** a referrer domain (`$referrerDomain` not empty) with 15 or more visitors to a
-   project today.
-2. **Not a source**, each a skip:
-   - one of the project's own hostnames: the `$hostname`s of its page views over today and the 28
+   project on the day judged.
+2. **Not judged**, each a skip:
+   - one of the project's own hostnames: the `$hostname`s of its page views over the day and the 28
      days before, compared without case, one leading `www.` or a trailing dot, which a DNS name
      may end in and ingest keeps;
    - a search engine, by `attribution.IsSearchReferrer` on the domain without a trailing dot, so
      the channel taxonomy stays the one list;
-   - a domain without a DNS name's shape (`attribution.ValidHostname`).
-3. **History:** the domain's visitors on each of the 28 days before today. Only the days that start
+   - a domain without a DNS name's shape (`attribution.ValidHostname`);
+   - a domain past the project's 20 with the most visitors that day, once the others are out. Every
+     project's notes share the pass's 3 minutes, and one project's domains could otherwise use them up.
+3. **History:** the domain's visitors on each of the 28 days before the day. Only the days that start
    at or after the project's first events count: its first half hour with an event, read from a
    day before the first of the 28. The usual day averages the days that count, a day with none
    counting zero. A project with no day that counts isn't judged, or a new project's regular
    referrers would be surges against the days before it existed.
-4. **Surge:** today's visitors are at least 15, and at least 5 times the usual day. A domain
+4. **Surge:** the day's visitors are at least 15, and at least 5 times the usual day. A domain
    with a live note (below) is judged against the usual day stored when that note started
    instead: a campaign's own days raise the later days' averages, and would otherwise end its
    note while it still runs.
 
-**The note.** A note of the domain is live when it ended no earlier than yesterday's start,
-dismissed or not.
+**The note.** A note of the domain is live when it had a visitor on the day before the one judged, or
+later: it ended at least half an hour into that day, dismissed or not. One that ended as that day
+started had its last visitor earlier, so a surge that runs to midnight and one two days later are
+two notes.
 
-- A live note keeps its start and ends at the later of its end and today's, so a surge over several
-  days is one note, and its text names the days: "Mar 4 to 9". It grows to 90 days after its start
-  at most, as a gap note does, and a pass that can't move its end writes nothing.
-- Otherwise a new note starts at today's first half hour with at least twice a usual half hour's
+- A live note keeps its start and moves its end to the day's (below) when that is later, so a surge
+  over several days is one note, and its text names the days: "Mar 4 to 9". It grows to 90 days
+  after its start at most, as a gap note does. A pass that can't move its end writes it again only
+  when it has more visitors, as when events arrive late, and never for a day the note doesn't cover.
+- Otherwise a new note starts at the day's first half hour with at least twice a usual half hour's
   visitors (a 48th of the usual day), and at least one.
-- Today's end is 30 minutes after today's last half hour with a visitor from the domain, or now if
-  that is earlier.
+- For a note, the day ends 30 minutes after the start of its last half hour with a visitor from the
+  domain, or now if that is earlier.
 
 Its details (`TrafficSourceDetails`) hold the whole domain, the visitors over the note's span with
-each counted once, the busiest day's visitors, the days from the one it started on to today, and
+each counted once, the busiest day's visitors, the days from its first to its last, and
 the usual day as it was when it started. The text keeps saying that usual day while the surge
 raises later days' averages. It names the domain cut to 100 characters, and a domain with a DNS
 name's shape holds no NUL.
 
-**Landing page and campaign.** Each pass also reads today's page views from the domain that
-ingest didn't tag as a bot's, from events, since the rollup holds one dimension a row:
+**Landing page and campaign.** For each note, the pass also reads the day's page views from the
+domain that ingest didn't tag as a bot's, from events, since the rollup holds one dimension a row:
 
 - the path (`pathname`, not empty) that the most distinct visitors landed on;
 - the campaign that the most arrived with: `utm_campaign`, not empty, with its `utm_source` and
@@ -141,16 +152,17 @@ the values. A sentence that would take the text past an annotation's 500 charact
 and the details still hold its value.
 
 **Cost.** Every ClickHouse read is under a 2 GiB `max_memory_usage`, and all but the last two are
-of the 30-minute rollup:
+of the 30-minute rollup. For each of the two days:
 
-- for each zone, one read of today's referrer rows of its projects;
+- for each zone, one read of the day's referrer rows of its projects;
 - for the projects with a candidate left, their hostnames and their first events, and the
-  candidates' history in one read;
+  candidates' history, at most 200 domains a read, since ClickHouse takes 256 KiB of query text by
+  default;
 - for each candidate whose project has a usual day, one Postgres read of its live note, which the
   rule needs;
-- for each note, two reads of the one domain's rows: today's half hours and the span's visitors;
-- and two reads of events, one for the landing page and one for the campaign, over the one
-  project's page views today.
+- for each note, two reads of the one domain's rows: the day's half hours and the span's visitors;
+- and, for a note that is new, moves its end or has more visitors, two reads of events, one for the
+  landing page and one for the campaign, over the one project's page views that day.
 
 ## Traffic gaps
 
@@ -246,10 +258,9 @@ are, and a day's visitors are of every kind of event.
 4. **Best day:** today has at least 20 visitors, and at least a tenth more than the best day
    before it, or it reaches a round number that day didn't. The floor and the tenth keep a small
    project's slow climb from a note every few days. A project that passes is read once more, for
-   its best day before the 400, by UTC days. When that day had more visitors than the best of the
-   400, it may have reached the round number, so only the tenth counts, and the note says "Best day
-   in over a year" instead. Older events that made no better day, such as a wrong clock's, change
-   nothing.
+   its best day before the 400. When that day had more visitors than the best of the 400, it may
+   have reached the round number, so only the tenth counts, and the note says "Best day in over a
+   year" instead. Older events that made no better day, such as a wrong clock's, change nothing.
 
 This source's candidates are the projects that step 2 reads further back, and those of first AI
 visits (below).
@@ -259,14 +270,15 @@ last's last half hour with a visitor, or now if that is earlier. Its last day is
 
 - It is live, dismissed or not, while it has a half hour of yesterday or of today: one whose last
   day was the day before yesterday ended by yesterday's start, and today can't join it.
-- Yesterday is over, so a live note whose last day is yesterday takes that day's count again when
-  it grew, as it does with a day's last minutes and with events that come late.
+- Yesterday is over, so a live note whose last day is yesterday takes that day's count and end
+  again when they moved, as they do with a day's last minutes and with events that come late.
 - Today joins a live note when it is a best day past the note's best day, by step 4, and the note
   then reads "Best days yet, May 14 to 15: 260 visitors on May 15, past 180 on Apr 2."; a round
   number one of its days reached and no earlier day did gets a sentence of its own: "No earlier day
   reached 1,000."
-- A note keeps the best day before it as stored when it started, grows to 90 days at most, and is
-  written only when its best day's visitors or its end move.
+- A note keeps the best day before it as stored when it started, holds 90 days at most, so that a
+  best day after them doesn't join it, and is written only when its best day's visitors or its end
+  move.
 
 Its details (`BestDay`) hold the best day's visitors and start, the best day before the note's and
 its start, the round number reached, the note's days, and whether a day before the 400 was better
@@ -280,8 +292,10 @@ than the best of them.
   one of all their older rows.
 
 The read of 400 days merges each half hour's visitors first, then puts each half hour in its day,
-so it looks up a day once a half hour rather than once a row. A project whose today passes its 28
-days but not its 400 is read again on every pass that day.
+so it looks up a day once a half hour rather than once a row. The read of older rows has ClickHouse
+find each half hour's day in the project's zone instead, since an event can be dated decades back:
+the day of its last second, so that a day starts where it does in the other reads. A project whose
+today passes its 28 days but not its 400 is read again on every pass that day.
 
 ### First visitors from AI assistants
 
@@ -294,28 +308,29 @@ matches the rollup's `$referrerDomain` and `$utmSource` rows itself rather than 
 `$channel`, which events stored before the taxonomy had an AI channel lack. A utm_medium doesn't
 matter here, though a paid one files the visit in a paid channel.
 
-**The rule**, for each zone in use, over the zone's projects:
+**The rule**, for each zone in use, over the zone's projects, on yesterday and then on today:
 
-1. **Read:** each project's visitors from AI assistants today, and its first and last half hours
-   with any.
+1. **Read:** each project's visitors from AI assistants on the day, and its first and last half
+   hours with any.
 2. **Once:** a project with a first AI visit note of any age, dismissed or not, gets no other. One
    Postgres read finds every project's.
 3. **Candidates:** a project with no such note and no visitor from an AI assistant in the 28 days
-   before today.
+   before the day.
 4. **First:** it had none before those 28 days either, back to its first events, and it has at
-   least 28 days with visitors among the 400 before today, counted from its creation, as a best day
-   needs.
+   least 28 days with visitors among the 400 before the day, counted from its creation, as a best
+   day needs.
 
-**The note** spans today's first half hour with a visitor from an AI assistant to 30 minutes after
-the last, or now if that is earlier, and grows while today lasts. Its details (`FirstAiVisit`) hold
-its visitors from AI assistants. It names no assistant: on a day an assistant's domain brings 15
-or more visitors, a traffic source note names it.
+**The note** spans the day's first half hour with a visitor from an AI assistant to 30 minutes after
+the last, or now if that is earlier, and grows while the day lasts. The next day's passes give it
+the day's last visitors. Its details (`FirstAiVisit`) hold its visitors from AI assistants. It
+names no assistant: on a day an assistant's domain brings 15 or more visitors, a traffic source
+note names it.
 
-**Cost.** For each zone, one read of today's referrer and utm_source rows of its projects, and,
-when one of them has visitors from AI assistants, one Postgres read of the first AI visit notes.
-For each zone with a candidate, a read of its 28 days of those rows, and only for a candidate with
-none, one of every older row and one of its 400 days. A project with such visitors every day stops
-at the 28 days.
+**Cost.** For each zone and each of the two days, one read of the day's referrer and utm_source rows
+of its projects, and, when one of them has visitors from AI assistants, one Postgres read of the
+first AI visit notes. For each zone with a candidate, a read of its 28 days of those rows, and only
+for a candidate with none, one of every older row and one of its 400 days. A project with such
+visitors every day stops at the 28 days.
 
 ## Page launches
 
@@ -323,35 +338,40 @@ A page launch note marks a new page that drew a crowd in its first week: "New pa
 drew 150 visitors on May 14, first viewed May 12." A page is a `$pathname` of page views that ingest
 didn't tag as a bot's, and its visitors are counted once a day, cookieless ones included.
 
-**The rule**, for each zone in use, over the zone's projects:
+**The rule**, for each zone in use, over the zone's projects, on yesterday and then on today:
 
-1. **Busy:** a page that drew 15 or more visitors today. 15 is also the bar a client value passes
-   before a note prints it.
-2. **Screen:** a busy page with a view in the 28 days before today, before the window's first day,
-   is an old page, and drops out. The window is the day of the page's first view and the 6 days
-   after it, so its first day is 6 days before today.
-3. **Once:** a page gets one launch note, ever, found by its key: `page:` and a digest of its path.
+1. **Busy:** a page that drew 15 or more visitors on the day. 15 is also the bar a client value
+   passes before a note prints it.
+2. **Screen:** a busy page with a view in the 28 days before the day, before the window's first
+   day, is an old page, and drops out. The window is the day of the page's first view and the 6
+   days after it, so its first day is 6 days before the day judged.
+3. **At most 20:** of each project's pages left, the pass judges the 20 with the most visitors on the
+   day, since every project's notes share its 3 minutes. The rest are skips, and one that has a note
+   keeps it as it was. A path that holds `://` is a skip too, and takes none of the 20 places: a
+   note can't print it.
+4. **Once:** a page gets one launch note, ever, found by its key: `page:` and a digest of its path.
    A busy page with a note, dismissed or not, extends it while the note's first view is in the
-   window. One with none is a candidate.
-4. **New:** a candidate whose path holds `://` is skipped, since a note can't print it. Any other
-   is noted when it has no view at all before the window's first day, and its first view came 14 or
-   more days after the project's first day: the day of its first events or of its creation,
-   whichever is later. A page viewed in a project's first days was there before pug saw it, and a
-   project's creation day outweighs events dated earlier, such as a wrong clock's or an import's.
+   window, but not back to a day before the note's start. One with none is a candidate.
+5. **New:** a candidate is noted when it has no view at all before the window's first day, and its
+   first view came 14 or more days after the project's first day: the day of its first events or of
+   its creation, whichever is later. A page viewed in a project's first days was there before pug
+   saw it, and a project's creation day outweighs events dated earlier, such as a wrong clock's or
+   an import's.
 
-**The note** spans today's first half hour with a view of the page to 30 minutes after the last,
+**The note** spans the day's first half hour with a view of the page to 30 minutes after the last,
 or now if that is earlier. Each later day of the window that draws 15 or more grows it to cover that
 day, and becomes its peak day when it drew more than the peak, so a note can span a quieter day
 between two busy ones. Its details (`PageLaunchDetails`) hold the path, cut to 100 characters, the
 half hour of its first view, its visitors since then, and its peak day. The text names the first
 view's day only when it came before the peak day.
 
-**Cost.** For each zone, one read of today's page rows of its projects. When a page is busy, one
-read of its projects' page rows over the 22 days before the window, and a Postgres read for each
-page that read leaves: a page first viewed in the window, or one back after 22 days or more away.
-For a candidate, one read of its projects' every page row, which is the costly one, and one of
-their `$__total__` rows. A page that the full read rules out, such as one back after weeks away,
-is read again on every pass that day.
+**Cost.** For each zone and each of the two days, one read of its projects' page rows over the day
+and the 22 days before the window. Then a Postgres read for each page judged: one first viewed in
+the window, or one back after 22 days or more away. For candidates, a read of their projects' every
+page row, which is the costly one, and one of their `$__total__` rows. A page that the full read
+rules out, such as one back after weeks away, is read again on every pass that day and the next. A
+read names 20 pages at most, and more take more reads: a path can take 4 KiB, and ClickHouse takes
+256 KiB of query text by default.
 
 ## Cookieless shifts
 
@@ -418,7 +438,9 @@ Each source has its own switch, off by default:
 | Cookieless shifts | `PUG_COOKIELESS_SHIFT_NOTES_ENABLED` |
 
 Off, a source reads and judges as it would on, and logs each note it would write or extend, so its
-notes can be checked against the logs before it goes on.
+notes can be checked against the logs before it goes on. Nothing is stored, so each pass that would
+write a note logs it again: a traffic source's, a first AI visit's and a page launch's on the next
+day too.
 
 ## Cost
 
