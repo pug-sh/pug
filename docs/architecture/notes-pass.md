@@ -56,9 +56,10 @@ leaves cookieless ids out.
 ## Traffic sources
 
 A traffic source note (`ORIGIN_TRAFFIC_SOURCE`, group key `referrer:<domain>`) says that a referrer
-domain brought a project far more visitors in a day than on its usual day: "64 visitors from
-news.example.com on Mar 4, usually about 1 a day. Top landing page: /blog/launch. Campaign: spring
-(newsletter, email)." Its emoji is a megaphone (U+1F4E3), in the Traffic category.
+domain brought a project far more visitors in a day than on its usual day, and what they did: "64
+visitors from news.example.com on Mar 4, usually about 1 a day. 6 of them (9%) took a next step
+within a day, against a usual 10%. Top landing page: /blog/launch. Campaign: spring (newsletter,
+email)." Its emoji is a megaphone (U+1F4E3), in the Traffic category.
 
 **Days.** A project's days are its reporting zone's (`""` is UTC). A day starts at local midnight,
 or at the start of the UTC half hour holding it when the zone's offset isn't a whole number of half
@@ -111,9 +112,10 @@ last visitor earlier, so a surge that runs to midnight and one two days later ar
   over several days is one note, and its text names the days: "Mar 4 to 9". It holds 90 of the
   project's days at most, counted by date: a limit in hours could fall within a day, whose visitors
   are counted whole. A pass that can't move its end writes it again only when it has more visitors,
-  or a landing page or campaign with more (below), as when events arrive late, and never for a day
-  before the note's first or past its last. More visitors alone don't make it write a note that runs
-  on into the day after: it judges that day next, and counts the note's whole span again.
+  a landing page or campaign with more, as when events arrive late, or news of their next steps (both
+  below), and never for a day before the note's first or past its last. More visitors or more steps
+  alone don't make it write a note that runs on into the day after: it judges that day next, and
+  counts the note's whole span again.
 - Otherwise a new note starts at the day's first half hour with at least twice a usual half hour's
   visitors (a 48th of the usual day), and at least one.
 - For a note, the day ends 30 minutes after the start of its last half hour with a visitor from the
@@ -156,7 +158,77 @@ campaign's source or medium keeps the rest of the campaign. Logs never print
 the values. A sentence that would take the text past an annotation's 500 characters is left out,
 and the details still hold its value.
 
-**Cost.** Every ClickHouse read is under a 2 GiB `max_memory_usage`, and all but the last two are
+**Outcome.** Each note also says how many of the domain's visitors took a next step, so a surge
+that brought customers reads apart from one that brought only visitors. A next step is an event that
+ingest didn't tag as a bot's, by fixed rules (`outcome.go`):
+
+- a conversion of pug's event catalog (`proto/common/events/v1`): `signup`, `trial_started`,
+  `trial_converted`, `subscription_started`, `checkout_started`, `add_to_cart`, `purchase`,
+  `payment_succeeded`, `app_install` or `file_downloaded`;
+- an event of the site's own, a kind the catalog doesn't hold, whose name reads as a conversion that
+  went through. The name is read word by word, however it joins its words (`tour_booked`,
+  `tourBooked`), so `tour_booked` and `user_signed_up` count and `bookmark_added` doesn't. A name
+  that only looked at something (`quote_hovered`), failed (`signup_failed`), was called off or
+  undone (`booking_cancelled`, `newsletter_unsubscribed`), or set a list's filter or order
+  (`apply_filter`) doesn't count either;
+- a click on a text of at most 40 characters that reads as a call to action ("Book now", "Start
+  free", "Pricing"): a button's, not a paragraph's, nor one that offers to share the page ("Share on
+  WhatsApp");
+- a click on a link that calls or writes to somebody (`tel:`, `sms:`, `mailto:`, WhatsApp, Telegram,
+  Skype, FaceTime) or books a time (Calendly, Cal.com), by the click's `href`, which only newer
+  browser SDKs send. A link that shares the page by email, text message or WhatsApp names nobody, so
+  a click on it never counts, even when its text is "WhatsApp". A public Telegram name isn't such a
+  contact either, nor is the invite to a WhatsApp group. A Telegram group's invite reads as a number
+  does, so it counts. For the 28 days after a site starts sending `href`, the usual share still
+  misses some of these clicks;
+- a form that isn't for signing in or out or for searching, which visitors do with no step toward
+  anything. Pug judges it by its page's path and its action's, read word by word, so a form on
+  `/blog/designing-a-logo` counts and one sent to `/logout` doesn't.
+
+A visitor took one when it came within a day of their first page view from the domain over the
+note's span. The visitors are distinct ids, as in the note's own count, but a step is matched to
+them by person, through `identity_union` as funnels do (`insights.md`, "Identity Resolution"):
+`identify()` gives a visitor another id, and a site sends most sign-ups and purchases under it. The
+usual share is the project's: its visitors over the 28 days before the note started, each from their
+first page view of those days. As with the usual day, a page view dated before the project was
+created doesn't count: an import that brought no next steps would make any surge look better than
+usual. Pug counts them once, when the note starts, and keeps the counts, so a pass that writes a note
+again recounts only its own visitors. A note written before pug counted next steps gets the usual
+counts of its start the next time a pass writes it.
+
+The steps are never cut at the end of the day judged, since a visitor who came minutes before
+midnight may take theirs after it. A pass counts them again while it judges one of the note's days,
+which is up to the end of the day after the note's last. It writes the note when what it says of
+them changes, when the note has no counts of them yet, and when the last visitor who had time to
+take a step runs out of it. The last two matter where nobody takes a step: the note then says
+nothing of them, and only its counts can be wrong. Cookieless ids count, as everywhere in the pass,
+but a cookieless visitor gets a new id at midnight UTC, and a step after that isn't tied to their
+visit.
+
+The details (`TrafficSourceOutcome`) hold the counts, and the text adds, right after its first
+sentence, since an app lists a note by its first characters: "11 of them (5%) took a next step
+within a day, well under the usual 15%." It says "well under" or "well over" only when the two
+shares' 95% Wilson intervals don't overlap, so a note of a few dozen visitors claims no difference
+its counts can't show, and one share is at least 1.5 times the other, since thousands of visitors
+show even a slight one. Otherwise it says "against a usual 12%". With fewer than 30 usual visitors
+it gives no usual share, with none of them taking a step it says "usually none do", and when neither
+the note's visitors nor the usual ones took any it adds nothing. A click's text, which can describe
+one visitor, is read only to judge it: neither the details nor the text keep it.
+
+A pass writes a note minutes after its first visitors came, when most of their steps are still to
+come. A visitor with no step who still has time to take one is pending (`pending_visitor_count`),
+and while the note has any it says "None of them has taken a next step so far; usually 15% do within
+a day." It compares the two shares only when the pending visitors can't change the answer, so a
+surge that already brought far more steps than usual says so at once, and one that brought few waits
+until nearly all its visitors have had their day. A visitor is pending for 22 hours, not 24: the
+last pass that judges a day runs minutes before the next one ends, an hour sooner when clocks go
+forward, and a note it left open would say "so far" for good. A step in the two hours after that
+still counts, so a later pass can change a sentence that already reads as final.
+
+These are pug's rules for every project, which needs no setup; one that names its own goals could
+replace them later.
+
+**Cost.** Every ClickHouse read is under a 2 GiB `max_memory_usage`, and all but the last ones are
 of the 30-minute rollup. For each of the two days:
 
 - for each zone, one read of the day's referrer rows of its projects, 5,000 of them at a time, since
@@ -167,11 +239,20 @@ of the 30-minute rollup. For each of the two days:
   project that has any from before its creation, and their history, at most 200 domains a read;
 - for each surge with a place, at most 20 a project, two reads of the one domain's rows, the day's
   half hours and the span's visitors, and two reads of events, one for the landing page and one for
-  the campaign, over the one project's page views that day.
+  the campaign, over the one project's page views that day;
+- for each of those whose note doesn't run on into the day after, or that the day changed, one read
+  of events for the next steps of the domain's visitors over the note's span, and for a new note
+  another, for those of the project's visitors over the 28 days before it. Such a read joins each
+  visitor's first page view with the next step after it, and both sides with the project's profiles
+  and aliases, which it holds in memory: a project with millions of profiles can run past the limit.
 
 Past the pass's 3 minutes, this source stops with one error, rather than fail on every read it has
 left. The notes it wrote stay. It writes a day's new notes before it extends the live ones, which
 would otherwise keep passes that are cut short from ever getting to a new one.
+
+A read of next steps that fails costs a note only its sentence, until a later pass can read them: the
+note keeps the usual counts of its start. The pass reports the error, and leaves a note with nothing
+else new as it is.
 
 ## Traffic gaps
 

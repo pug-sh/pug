@@ -357,8 +357,9 @@ func TestSurgeOverTwoDaysIsOneNote(t *testing.T) {
 	svc := f.on()
 	first := sourcePass(t, svc, sourceNow)
 	second := sourcePass(t, svc, at(5, 20, 5))
-	if first.Written != 1 || second.Extended != 1 || second.Written != 0 {
-		t.Errorf("results = %+v then %+v, want written then extended", first, second)
+	// The second pass writes the first day's last counts, then the second day.
+	if first.Written != 1 || second.Extended != 2 || second.Written != 0 {
+		t.Errorf("results = %+v then %+v, want written, then extended twice", first, second)
 	}
 	got := f.sourceNotes(t, p)
 	if len(got) != 1 {
@@ -451,7 +452,7 @@ func TestPeakDayIsNeverUnderItsNotesVisitors(t *testing.T) {
 	// The day's read saw 20 of the 25.
 	c := surge{projectID: p, domain: "news.example.com", visitors: 20}
 	var res Result
-	if err := f.on().noteSource(t.Context(), reader{ch: f.ch.Conn}, time.UTC, dayStarts(time.UTC, sourceNow, historyDays+1), sourceNow, c, &res); err != nil {
+	if err := f.on().noteSource(t.Context(), reader{ch: f.ch.Conn, now: sourceNow}, zoneProjects{loc: time.UTC}, dayStarts(time.UTC, sourceNow, historyDays+1), sourceNow, c, &res); err != nil {
 		t.Fatal(err)
 	}
 	got := f.sourceNotes(t, p)
@@ -720,8 +721,9 @@ func TestRunningSourceComesBeforeNewOnes(t *testing.T) {
 	svc := f.on()
 	sourcePass(t, svc, sourceNow)
 
-	if res := sourcePass(t, svc, at(5, 20, 5)); res.Extended != 1 || res.Written != 19 || res.Skipped != 1 {
-		t.Errorf("result = %+v, want 1 extended, 19 written and 1 skipped", res)
+	// It is extended with the first day's last counts, then with the second day.
+	if res := sourcePass(t, svc, at(5, 20, 5)); res.Extended != 2 || res.Written != 19 || res.Skipped != 1 {
+		t.Errorf("result = %+v, want 2 extended, 19 written and 1 skipped", res)
 	}
 }
 
@@ -836,8 +838,9 @@ func TestDismissedSourceNoteIsExtendedNotRewritten(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if res := sourcePass(t, svc, at(5, 20, 5)); res.Extended != 1 {
-		t.Errorf("result = %+v, want 1 extended", res)
+	// With the first day's last counts, then with the second day.
+	if res := sourcePass(t, svc, at(5, 20, 5)); res.Extended != 2 || res.Written != 0 {
+		t.Errorf("result = %+v, want 2 extended", res)
 	}
 	got := f.sourceNotes(t, p)
 	if len(got) != 1 || got[0].id != written[0].id {
@@ -1303,8 +1306,8 @@ func TestSourceNoteStopsGrowingAt90Days(t *testing.T) {
 			if res := sourcePass(t, svc, at(c.last, 20, 5)); res.Extended != 1 {
 				t.Errorf("the 90th day's result = %+v, want the note extended", res)
 			}
-			if res := sourcePass(t, svc, at(c.last+1, 20, 5)); res.Written != 0 || res.Extended != 0 {
-				t.Errorf("the 91st day's result = %+v, want nothing written", res)
+			if res := sourcePass(t, svc, at(c.last+1, 20, 5)); res.Written != 0 || res.Extended != 1 {
+				t.Errorf("the 91st day's result = %+v, want the 90th's last counts alone written", res)
 			}
 			got := f.sourceNotes(t, p)
 			if len(got) != 1 {
@@ -1514,8 +1517,9 @@ func TestCutShortPassesGetToEveryProjectOfAZone(t *testing.T) {
 	}
 }
 
-// Each of two projects has a note that goes on and a new surge. A pass cut short after two notes has written the two new
-// ones: if those that go on came first, passes that are all cut short would never get to a new one.
+// Each of two projects has a note that goes on and a new surge. The pass first writes the two notes' last counts of the
+// day before. Cut short after two more, it has written the two new ones: if those that go on came first, passes that are
+// all cut short would never get to a new one.
 func TestNewNotesComeBeforeThoseThatGoOn(t *testing.T) {
 	f := newFixture(t)
 	var projects []Project
@@ -1536,7 +1540,7 @@ func TestNewNotesComeBeforeThoseThatGoOn(t *testing.T) {
 	prev := slog.Default()
 	t.Cleanup(func() { slog.SetDefault(prev) })
 	slog.SetDefault(slog.New(onLine{Handler: slog.NewTextHandler(new(bytes.Buffer), nil), msg: "pug note", do: func() {
-		if notes++; notes == 2 {
+		if notes++; notes == 4 {
 			cancel()
 		}
 	}}))
