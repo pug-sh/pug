@@ -782,6 +782,29 @@ func TestFirstAIVisit(t *testing.T) {
 		}
 	})
 
+	// Created at noon on Feb 14, it has page views on 28 days by Mar 14, and the 28
+	// days that a candidate has no such visit in begin on the day it was created. A
+	// view of 2020 comes before them.
+	t.Run("a visit dated earlier on the day the project was created", func(t *testing.T) {
+		f := newFixture(t)
+		one, two := seed(t, f), seed(t, f)
+		for p, older := range map[string]string{one: "clock", two: "another"} {
+			f.created(t, p, at(-14, 12, 0))
+			f.insert(t, visits(p, "clock", 1, at(-14, 8, 0), time.Minute, "chatgpt.com")...)
+			f.insert(t, visits(p, older, 1, time.Date(2020, 1, 1, 0, 5, 0, 0, time.UTC), time.Minute, "chatgpt.com")...)
+			f.insert(t, aiVisits(p, "ai", 2, 14, "chatgpt.com", "")...)
+		}
+		milestonePass(t, f.milestonesOn(), bestNow)
+		if got := f.firstAINotes(t, one); len(got) != 1 {
+			t.Errorf("one visitor before the project existed: %d first AI visit notes, want 1", len(got))
+		} else {
+			check(t, got[0], at(14, 10, 0), at(14, 10, 30), "First visitors from AI assistants: 2 on Mar 14.", 2)
+		}
+		if got := f.firstAINotes(t, two); len(got) != 0 {
+			t.Errorf("two visitors before the project existed: %d first AI visit notes, want none", len(got))
+		}
+	})
+
 	// Its visitors from AI assistants came before too, unseen: pug has none of its
 	// page views from before that day.
 	t.Run("web tracking added to an older project", func(t *testing.T) {
