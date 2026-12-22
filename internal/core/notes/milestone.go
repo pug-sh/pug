@@ -203,10 +203,10 @@ func (s *Service) bestDaysInZone(ctx context.Context, r reader, z zoneProjects, 
 	for id, c := range days {
 		c.leaveOut(bursts[id], starts, settled)
 	}
-	// A note whose last day is yesterday or today ends at least a half hour
-	// into yesterday; one whose last day was before ended by yesterday's
-	// start, and today can't extend it.
-	endedAfter := yesterday.Add(halfHour)
+	// A note whose last day is yesterday or today ended after yesterday
+	// started. One whose last day was before ended by then, and today can't
+	// extend it. Postgres stores microseconds.
+	endedAfter := yesterday.Add(time.Microsecond)
 	live, err := s.notes.LivePugNotes(ctx, annotationsv1.Origin_ORIGIN_MILESTONE, bestDayKey, endedAfter)
 	if err != nil {
 		return failed(ctx, "look up live best day notes", err, zone)

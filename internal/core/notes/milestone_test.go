@@ -42,7 +42,7 @@ func morning(project string, n, d int) []testutil.Event {
 
 // milestonesOn is f's Service with the milestone switch on.
 func (f *fixture) milestonesOn() *Service {
-	return NewService(f.ch.Conn, f.pg, f.notes, Config{Milestones: true})
+	return f.service(Config{Milestones: true})
 }
 
 // milestonePass runs svc's pass at now, and returns what the milestone source
@@ -257,6 +257,24 @@ func TestBestDay(t *testing.T) {
 	})
 
 	// A note holds 90 days at most, so a best day after them is none of its.
+	t.Run("days noted only in their first half hours", func(t *testing.T) {
+		f := newFixture(t)
+		svc := f.milestonesOn()
+		p := f.project(t, "")
+		f.insert(t, everyDay(p, "day", 10, -18, 13)...)
+		f.insert(t, visits(p, "first", 25, at(14, 0, 0), 5*time.Minute, "")...)
+		milestonePass(t, svc, at(14, 1, 10)) // that day's only pass
+		checkBestDay(t, f.oneMilestone(t, p), at(14, 0, 0), at(14, 0, 30),
+			"Best day yet: 25 visitors on Mar 14, past 10 on Mar 13.", 25, at(14, 0, 0), 10, at(13, 0, 0), 0, 1)
+		f.insert(t, visits(p, "second", 30, at(15, 0, 0), 30*time.Second, "")...)
+		milestonePass(t, svc, at(15, 1, 10)) // and this day's
+		checkBestDay(t, f.oneMilestone(t, p), at(14, 0, 0), at(15, 0, 30),
+			"Best days yet, Mar 14 to 15: 30 visitors on Mar 15, past 10 on Mar 13.", 30, at(15, 0, 0), 10, at(13, 0, 0), 0, 2)
+		f.insert(t, visits(p, "third", 40, at(16, 9, 0), time.Hour, "")...)
+		milestonePass(t, svc, at(16, 12, 0))
+		checkBestDay(t, f.oneMilestone(t, p), at(14, 0, 0), at(16, 10, 0),
+			"Best days yet, Mar 14 to 16: 40 visitors on Mar 16, past 10 on Mar 13.", 40, at(16, 0, 0), 10, at(13, 0, 0), 0, 3)
+	})
 	t.Run("the 91st day", func(t *testing.T) {
 		f := newFixture(t)
 		svc := f.milestonesOn()

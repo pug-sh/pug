@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"maps"
 	"regexp"
@@ -48,26 +49,42 @@ func TestPassWithoutRollupJudgesNothing(t *testing.T) {
 }
 
 // A rebuild drops the rollup's view and empties its table while a pass runs. The
-// project's visitors are back, but the pass counts none.
+// project's visitors are back, but the pass counts none. It writes nothing then,
+// even when the rebuild has made another view before the pass would write.
 func TestRebuildDuringAPassWritesNothing(t *testing.T) {
-	f := newFixture(t)
-	p := f.project(t, "")
-	f.insert(t, blocks(p, "human", gapEnd, stopped(0))...)
-	f.insert(t, visits(p, "back", 100, gapEnd.Add(time.Hour), 6*time.Hour, "")...)
-	svc := f.gapsOn()
-	gapPass(t, svc, gapNow)
+	for _, finished := range []bool{false, true} {
+		t.Run(fmt.Sprintf("finished=%t", finished), func(t *testing.T) {
+			f := newFixture(t)
+			p := f.project(t, "")
+			f.insert(t, blocks(p, "human", gapEnd, stopped(0))...)
+			f.insert(t, visits(p, "back", 100, gapEnd.Add(time.Hour), 6*time.Hour, "")...)
+			svc := f.gapsOn()
+			gapPass(t, svc, gapNow)
 
-	rebuild := source{name: "rebuild", run: func(ctx context.Context, _ []Project, _ time.Time) (Result, error) {
-		if err := f.ch.Conn.Exec(ctx, "DROP VIEW "+rollup30m.View+" SYNC"); err != nil {
-			return Result{}, err
-		}
-		return Result{}, f.ch.Conn.Exec(ctx, "TRUNCATE TABLE "+rollup30m.Table+" SYNC")
-	}}
-	svc.sources = append([]source{rebuild}, svc.sources...)
-	if res := gapPass(t, svc, gapNow.Add(7*time.Hour)); res.Extended != 0 || res.Skipped != 1 {
-		t.Errorf("result = %+v, want the note skipped", res)
+			var view string
+			if err := f.ch.Conn.QueryRow(t.Context(),
+				"SELECT create_table_query FROM system.tables WHERE database = currentDatabase() AND name = ?", rollup30m.View).Scan(&view); err != nil {
+				t.Fatal(err)
+			}
+			steps := []string{"DROP VIEW " + rollup30m.View + " SYNC", "TRUNCATE TABLE " + rollup30m.Table + " SYNC"}
+			if finished {
+				steps = append(steps, view)
+			}
+			rebuild := source{name: "rebuild", run: func(ctx context.Context, _ []Project, _ time.Time) (Result, error) {
+				for _, q := range steps {
+					if err := f.ch.Conn.Exec(ctx, q); err != nil {
+						return Result{}, err
+					}
+				}
+				return Result{}, nil
+			}}
+			svc.sources = append([]source{rebuild}, svc.sources...)
+			if res := gapPass(t, svc, gapNow.Add(7*time.Hour)); res.Extended != 0 || res.Skipped != 1 {
+				t.Errorf("result = %+v, want the note skipped", res)
+			}
+			checkGapSpan(t, f.oneGap(t, p), at(12, 12, 0), at(14, 12, 0))
+		})
 	}
-	checkGapSpan(t, f.oneGap(t, p), at(12, 12, 0), at(14, 12, 0))
 }
 
 func TestFailingSourceDoesNotStopTheNext(t *testing.T) {
@@ -119,7 +136,7 @@ func TestOneSurgeGetsANoteFromEachSource(t *testing.T) {
 	f := newFixture(t)
 	p := f.launchProject(t, "UTC")
 	f.insert(t, tagged(landings(p, "surge", 40, 14, launchPath), attribution.PropReferrerDomain, "chatgpt.com")...)
-	svc := NewService(f.ch.Conn, f.pg, f.notes, Config{TrafficSources: true, TrafficGaps: true, Milestones: true, PageLaunches: true})
+	svc := f.service(Config{TrafficSources: true, TrafficGaps: true, Milestones: true, PageLaunches: true})
 	if _, err := svc.Pass(t.Context(), at(14, 20, 5)); err != nil {
 		t.Fatal(err)
 	}

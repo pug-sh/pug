@@ -31,7 +31,7 @@ func launchDay(project, path string, n, d int) []testutil.Event {
 }
 
 func (f *fixture) launchesOn() *Service {
-	return NewService(f.ch.Conn, f.pg, f.notes, Config{PageLaunches: true})
+	return f.service(Config{PageLaunches: true})
 }
 
 // launchPass runs svc's pass at now, and returns what the page launch source
@@ -476,8 +476,7 @@ func TestPageLaunch(t *testing.T) {
 		f := newFixture(t)
 		p := f.launchProject(t, "")
 		f.insert(t, launchDay(p, launchPath, 15, 14)...)
-		svc := NewService(f.ch.Conn, f.pg, f.notes, Config{})
-		res, err := svc.Pass(t.Context(), now)
+		res, err := f.svc.Pass(t.Context(), now)
 		if err != nil {
 			t.Fatal(err)
 		}
