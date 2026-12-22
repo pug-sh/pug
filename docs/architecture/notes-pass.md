@@ -110,10 +110,11 @@ later: it ended after that day started, dismissed or not. One that ended as that
 last visitor earlier, so a surge that runs to midnight and one two days later are two notes.
 
 - A live note keeps its start and moves its end to the day's (below) when that is later, so a surge
-  over several days is one note, and its text names the days: "Mar 4 to 9". It grows to 90 days
-  after its start at most, as a gap note does. A pass that can't move its end writes it again only
-  when it has more visitors, or a landing page or campaign with more (below), as when events arrive
-  late, and never for a day the note doesn't cover.
+  over several days is one note, and its text names the days: "Mar 4 to 9". It holds 90 of the
+  project's days at most, counted by date: a limit in hours could fall within a day, whose visitors
+  are counted whole. A pass that can't move its end writes it again only when it has more visitors,
+  or a landing page or campaign with more (below), as when events arrive late, and never for a day
+  before the note's first or past its last.
 - Otherwise a new note starts at the day's first half hour with at least twice a usual half hour's
   visitors (a 48th of the usual day), and at least one.
 - For a note, the day ends 30 minutes after the start of its last half hour with a visitor from the
@@ -213,7 +214,8 @@ blocks still has its note extended.
   would run on across the recovery. Each pass reads those hours again, so passes that didn't run
   neither end a note nor hide a recovery. If visitors stay away for another two days, that is a new
   gap, with a note of its own.
-- A note grows to 90 days at most.
+- A note grows to 90 times 24 hours at most. Its visitors are counted over its own span, so unlike a
+  traffic source note's, its limit can fall within a day.
 - A project that stays dead gets no second note while the pass runs: its note runs on, and by the
   time it stops, the project's medians are far under 20. If no pass writes for two days, with the
   job stopped or the switch off, the note is no longer live, and a gap still going on after that
@@ -374,7 +376,7 @@ didn't tag as a bot's, and its visitors are counted once a day, cookieless ones 
 3. **At most 20:** of each project's pages left, the pass judges the 20 with the most visitors on the
    day, since every project's notes share its 3 minutes. The rest are skips, and one that has a note
    keeps it as it was. A path that holds `://` is a skip too, and takes none of the 20 places: a
-   note can't print it.
+   note can't print it. A page that step 5 rules out has taken one.
 4. **Once:** a page gets one launch note, ever, found by its key: `page:` and a digest of its path.
    A busy page with a note, dismissed or not, extends it while the note's first view is in the
    window, but not back to a day before the note's start. One with none is a candidate.
@@ -388,8 +390,9 @@ didn't tag as a bot's, and its visitors are counted once a day, cookieless ones 
 or now if that is earlier. Each later day of the window that draws 15 or more grows it to cover that
 day, and becomes its peak day when it drew more than the peak, so a note can span a quieter day
 between two busy ones. Its details (`PageLaunchDetails`) hold the path, cut to 100 characters, the
-half hour of its first view, its visitors since then, and its peak day. The text names the first
-view's day only when it came before the peak day.
+half hour of its first view, its visitors since then, and its peak day. A view that comes late, as
+from an app that was offline, moves the first view back. The text names the first view's day only
+when it came before the peak day.
 
 **Cost.** For each zone and each of the two days, one read of its projects' page rows over the day
 and the 22 days before the window. Then a Postgres read for each page judged: one first viewed in
@@ -397,7 +400,8 @@ the window, or one back after 22 days or more away. For candidates, a read of th
 page row, which is the costly one, and one of their `$__total__` rows. A page that the full read
 rules out, such as one back after weeks away, is read again on every pass that day and the next. A
 read names 20 pages at most, and more take more reads: a path can take 4 KiB, and ClickHouse takes
-256 KiB of query text by default.
+256 KiB of query text by default. Past 1 GiB of pages a read goes on from disk, so a site with very
+many of them slows its zone's read and doesn't fail it.
 
 ## Switches
 

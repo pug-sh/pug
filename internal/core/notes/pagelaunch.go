@@ -126,9 +126,12 @@ func (r reader) pageVisits(ctx context.Context, pages []projectPage, from, to ti
 	return out, nil
 }
 
-// readPages runs a query that selects what pageDays does.
+// readPages runs a query that selects what pageDays does. Its groups are the
+// pages of a whole zone's projects, so past readSpillThreshold they go to disk:
+// one site with very many pages slows the read then, and doesn't fail it for the
+// rest.
 func (r reader) readPages(ctx context.Context, q *chq.Query) (map[projectPage]pageDay, error) {
-	query, args, err := q.WithMaxMemoryUsage(readMaxMemory).Build()
+	query, args, err := q.WithMaxMemoryUsage(readMaxMemory).WithSpillThreshold(readSpillThreshold).Build()
 	if err != nil {
 		return nil, fmt.Errorf("build the page visits query: %w", err)
 	}
@@ -327,9 +330,10 @@ func (s *Service) launchesOnDay(ctx context.Context, r reader, z zoneProjects, c
 }
 
 // extendLaunch grows a page's launch note to cover the day that starts at day,
-// which drew b up to until, with since its visitors since its first view. The
-// day becomes its peak day when it drew more than the peak. It is written only
-// when its span or counts changed.
+// which drew b up to until, with since its visits over the window so far. The
+// day becomes its peak day when it drew more than the peak, and a view that came
+// late moves its first view back. It is written only when its span, its first
+// view or its counts changed.
 func (s *Service) extendLaunch(ctx context.Context, p Project, path string, n *coreannotations.PugNote, b, since pageDay,
 	day, until time.Time, res *Result,
 ) error {
@@ -342,14 +346,18 @@ func (s *Service) extendLaunch(ctx context.Context, p Project, path string, n *c
 		peak, peakDay = b.visitors, day
 	}
 	visitors := max(stored.GetVisitorCount(), since.visitors)
+	first := stored.GetFirstViewTime().AsTime()
+	if !since.first.IsZero() && since.first.Before(first) {
+		first = since.first // of a view that came late
+	}
 	span := coreannotations.Span{Start: n.Span.Start, End: later(n.Span.End, halfEnd(b.last, until))}
 	if peak == stored.GetPeakDayVisitorCount() && peakDay.Equal(stored.GetPeakDayStartTime().AsTime()) &&
-		visitors == stored.GetVisitorCount() && sameSpan(span, n.Span) {
+		visitors == stored.GetVisitorCount() && first.Equal(stored.GetFirstViewTime().AsTime()) && sameSpan(span, n.Span) {
 		return nil
 	}
 	d := annotationsv1.PageLaunchDetails_builder{
 		Path:                proto.String(stored.GetPath()),
-		FirstViewTime:       stored.GetFirstViewTime(),
+		FirstViewTime:       timestamppb.New(first),
 		VisitorCount:        proto.Int64(visitors),
 		PeakDayVisitorCount: proto.Int64(peak),
 		PeakDayStartTime:    timestamppb.New(peakDay),

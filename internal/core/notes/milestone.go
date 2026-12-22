@@ -34,8 +34,6 @@ const (
 	// project was created, that it needs to be judged, so that a new project's
 	// every day isn't its best yet.
 	bestMinHistoryDays = 28
-	// bestMaxSpan is the longest a best day note grows.
-	bestMaxSpan = 90 * 24 * time.Hour
 	// burstSettle is how far behind now a pass counts the visitors of best
 	// days. By then the burst pass has noted any burst they came in: its last
 	// pass to see a visitor starts within 30 minutes of them, and takes 3 at
@@ -294,9 +292,9 @@ func (s *Service) bestDaysInZone(ctx context.Context, r reader, z zoneProjects, 
 // is yesterday or today. Yesterday is over, so its count and its end are final:
 // the note takes them when they moved since. Today joins the note when it is a
 // best day past the note's best, judged against the best day before the note
-// stored on it, unless the note holds bestMaxSpan's days already, and grows the
-// note while it lasts. A note keeps its best when a day's count falls below it,
-// as it does while a burst's note has visitors that c doesn't count yet. It is
+// stored on it, unless the note holds maxNoteDays already, and grows the note
+// while it lasts. A note keeps its best when a day's count falls below it, as
+// it does while a burst's note has visitors that c doesn't count yet. It is
 // written only when its best or its end moves. It goes on saying that bursts are
 // left out while hasBursts, whether the project has a burst note left: a
 // dismissed one's visitors count again.
@@ -316,17 +314,13 @@ func (s *Service) extendBestDay(ctx context.Context, p Project, n *coreannotatio
 	case peakDay.Equal(yesterday):
 		peak = max(peak, c.visitors[bestGateDays-1])
 		span.End = later(span.End, c.end(bestGateDays-1, settled))
-		fits := localDate(p.Loc, today).Sub(localDate(p.Loc, span.Start)) < bestMaxSpan
-		if fits && isBestDay(todayCount, peak, d.GetHistoryCut()) {
+		if holdsDay(p.Loc, span.Start, today) && isBestDay(todayCount, peak, d.GetHistoryCut()) {
 			peak, peakDay = todayCount, today
 			span.End = later(span.End, c.end(bestGateDays, settled))
 		}
 	default:
 		// Not a note this pass would have left live.
 		return nil
-	}
-	if limit := span.Start.Add(bestMaxSpan); limit.Before(span.End) {
-		span.End = limit
 	}
 	if peak == d.GetPeakDayVisitorCount() && !span.End.After(n.Span.End) {
 		return nil

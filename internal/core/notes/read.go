@@ -14,6 +14,11 @@ import (
 // reads.
 const readMaxMemory = 2 << 30
 
+// readSpillThreshold is how many bytes of groups a read of pages holds before it
+// moves them to disk. Merging them back takes memory too, so it is half of
+// readMaxMemory.
+const readSpillThreshold = readMaxMemory / 2
+
 // reader runs the pass's ClickHouse reads, all of them over the 30-minute
 // rollup but domainTops's, which read events. It returns errors without
 // logging them; the pass logs each one once.

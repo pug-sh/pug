@@ -41,8 +41,6 @@ const (
 	// halfHoursPerDay is how many half hours a usual day has, to make a usual
 	// half hour of a usual day.
 	halfHoursPerDay = 48
-	// sourceMaxSpan is the longest a traffic source note grows.
-	sourceMaxSpan = 90 * 24 * time.Hour
 	// valueMinVisitors is the fewest visitors from a domain that must have had
 	// a path or campaign on one day for a note to name it: fewer could single
 	// a person out, and no erasure reaches a note.
@@ -234,8 +232,8 @@ func surging(visitors int64, usual float64) bool {
 // passes the rule. A live note is judged against the usual day stored when it
 // started, since a surge's own days raise the later days' usual day, and is
 // extended; otherwise a new note needs usual, the judged day's, passed. A note
-// grows to sourceMaxSpan at most, and is written again only when its end moves,
-// it has more visitors, or a landing page or campaign with more.
+// holds maxNoteDays at most, and is written again only when its end moves, it has
+// more visitors, or a landing page or campaign with more.
 func (s *Service) noteSource(ctx context.Context, r reader, loc *time.Location, starts []time.Time, until time.Time,
 	c sourceCandidate, usual float64, res *Result,
 ) error {
@@ -253,6 +251,11 @@ func (s *Service) noteSource(ctx context.Context, r reader, loc *time.Location, 
 	}
 	var stored *annotationsv1.TrafficSourceDetails
 	if live != nil {
+		if !holdsDay(loc, live.Span.Start, day) {
+			// The note started after the day, as when an earlier pass failed on it,
+			// or has all its days.
+			return nil
+		}
 		stored, _ = live.Details.(*annotationsv1.TrafficSourceDetails)
 		usual = stored.GetUsualDailyVisitors()
 	}
@@ -279,21 +282,13 @@ func (s *Service) noteSource(ctx context.Context, r reader, loc *time.Location, 
 		if live.Span.End.After(span.End) {
 			span.End = live.Span.End
 		}
-		if limit := span.Start.Add(sourceMaxSpan); limit.Before(span.End) {
-			span.End = limit
-		}
 		peak = max(peak, stored.GetPeakDayVisitorCount())
-	}
-	firstDay, lastDay := spanDays(span, loc)
-	if judged := localDate(loc, day); judged.Before(firstDay) || judged.After(lastDay) {
-		// The day isn't one of the live note's: the note started after it, as
-		// when an earlier pass failed on that day, or was at its longest before.
-		return nil
 	}
 	visitors, err := r.domainVisitors(ctx, c.projectID, c.domain, span.Start, span.End)
 	if err != nil {
 		return failed(ctx, "read a traffic source's visitors", err, attrs...)
 	}
+	firstDay, lastDay := spanDays(span, loc)
 	if firstDay.Equal(lastDay) {
 		// The span lies within the day, and some of its visitors may have come
 		// since the day's were read.
