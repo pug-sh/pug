@@ -310,6 +310,52 @@ func TestPageLaunch(t *testing.T) {
 			"New page /blog/launch drew 20 visitors on Mar 14.", at(14, 12, 0), 20, 20, at(14, 0, 0))
 	})
 
+	// The 15th comes after the last pass of the page's seventh day. The next day's
+	// passes judge that day once more, by its own window.
+	t.Run("15 visitors after the day's last pass", func(t *testing.T) {
+		f := newFixture(t)
+		svc := f.launchesOn()
+		p := f.launchProject(t, "")
+		f.insert(t, pageViews(p, "first", 1, at(8, 10, 0), time.Minute, launchPath)...)
+		f.insert(t, pageViews(p, "evening", 14, at(14, 20, 0), 3*time.Hour, launchPath)...)
+		f.checkNoLaunch(t, launchPass(t, svc, at(14, 23, 55)), p)
+		f.insert(t, pageViews(p, "last", 1, at(14, 23, 56), time.Minute, launchPath)...)
+		launchPass(t, svc, at(15, 0, 5))
+		checkLaunch(t, f.oneLaunch(t, p), launchPath, at(14, 20, 0), at(15, 0, 0),
+			"New page /blog/launch drew 15 visitors on Mar 14, first viewed Mar 8.", at(8, 10, 0), 16, 15, at(14, 0, 0))
+	})
+
+	t.Run("the day's last visitors", func(t *testing.T) {
+		f := newFixture(t)
+		svc := f.launchesOn()
+		p := f.launchProject(t, "")
+		f.insert(t, pageViews(p, "evening", 20, at(14, 20, 0), 3*time.Hour, launchPath)...)
+		launchPass(t, svc, at(14, 23, 55))
+		f.insert(t, pageViews(p, "last", 2, at(14, 23, 56), 2*time.Minute, launchPath)...)
+		if res := launchPass(t, svc, at(15, 0, 5)); res.Extended != 1 || res.Written != 0 {
+			t.Errorf("the next day's first pass: result = %+v, want the note extended", res)
+		}
+		if res := launchPass(t, svc, at(15, 0, 10)); res.Extended != 0 || res.Written != 0 {
+			t.Errorf("the pass after it: result = %+v, want nothing written", res)
+		}
+		checkLaunch(t, f.oneLaunch(t, p), launchPath, at(14, 20, 0), at(15, 0, 0),
+			"New page /blog/launch drew 22 visitors on Mar 14.", at(14, 20, 0), 22, 22, at(14, 0, 0))
+	})
+
+	// Such as from an app that was offline. They count toward the page's visitors,
+	// but no day before the note's can be its busiest.
+	t.Run("visitors of the day before that come late", func(t *testing.T) {
+		f := newFixture(t)
+		svc := f.launchesOn()
+		p := f.launchProject(t, "")
+		f.insert(t, launchDay(p, launchPath, 18, 14)...) // to 15:40
+		launchPass(t, svc, bestNow)
+		f.insert(t, pageViews(p, "late", 20, at(13, 10, 0), 2*time.Hour, launchPath)...)
+		launchPass(t, svc, bestNow.Add(5*time.Minute))
+		checkLaunch(t, f.oneLaunch(t, p), launchPath, at(14, 10, 0), at(14, 16, 0),
+			"New page /blog/launch drew 18 visitors on Mar 14.", at(14, 10, 0), 38, 18, at(14, 0, 0))
+	})
+
 	t.Run("a pass with nothing new", func(t *testing.T) {
 		f := newFixture(t)
 		svc := f.launchesOn()

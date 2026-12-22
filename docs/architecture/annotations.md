@@ -170,8 +170,9 @@ past 041's release. Rolling back past it goes in this order:
 
 Migration 042 adds two more on the same terms, `ORIGIN_MILESTONE` and `ORIGIN_PAGE_LAUNCH`, each
 with `details` and `group_key`. A server rolled back past 042, but not past 041's release, leaves
-their notes out as above. 042's down deletes them. Each of 042's checks lists every origin it
-covers, so a migration that adds another origin lists these as well.
+their notes out as above. 042's down deletes them, the dismissed ones too, so once 042 is up again
+a pass can write a note someone had dismissed. Each of 042's checks lists every origin it covers, so
+a migration that adds another origin lists these as well.
 
 Check constraints:
 - `origin` is one of the four names.

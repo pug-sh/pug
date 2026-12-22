@@ -152,24 +152,37 @@ func (s *Service) pageLaunches(ctx context.Context, projects []Project, now time
 	return res, errors.Join(errs...)
 }
 
-// launchesInZone judges one zone's projects. A page that drew
-// launchMinVisitors visitors today is busy, and a busy page viewed in the
-// launchScreenDays days before today, before the window's first day, is old.
-// A busy page that isn't old and has a launch note, dismissed or not, extends
-// it while the note's first view is in the window. One with none is a
-// candidate, noted when it has no views before the window at all and the
-// project's first day came launchMinProjectDays or more days before the
-// page's first view.
+// launchesInZone judges one zone's projects on two days: yesterday, up to its
+// end, then today. Yesterday's last pass ran before that day's last visitors
+// came, so today's count them.
 func (s *Service) launchesInZone(ctx context.Context, r reader, z zoneProjects, created map[string]time.Time, now time.Time,
 	res *Result,
 ) error {
-	starts := dayStarts(z.loc, now, launchScreenDays+1)
-	today := starts[launchScreenDays]
+	starts := dayStarts(z.loc, now, launchScreenDays+2)
+	today := starts[launchScreenDays+1]
+	yesterdayErr := s.launchesOnDay(ctx, r, z, created, starts[:launchScreenDays+1], today, res)
+	todayErr := s.launchesOnDay(ctx, r, z, created, starts[1:], now, res)
+	return errors.Join(yesterdayErr, todayErr)
+}
+
+// launchesOnDay judges one zone's projects on the last of the days that start
+// at starts, up to until: that day's end, or now. A page that drew
+// launchMinVisitors visitors that day is busy, and a busy page viewed in the
+// launchScreenDays days before it, before the window's first day, is old. A
+// busy page that isn't old and has a launch note, dismissed or not, extends it
+// while the note's first view is in the window, unless the note starts after the
+// day. One with none is a candidate, noted when it has no views before the
+// window at all and the project's first day came launchMinProjectDays or more
+// days before the page's first view.
+func (s *Service) launchesOnDay(ctx context.Context, r reader, z zoneProjects, created map[string]time.Time, starts []time.Time,
+	until time.Time, res *Result,
+) error {
+	day := starts[launchScreenDays]
 	windowStart := starts[launchScreenDays-launchWindowDays+1]
 	zone := slog.String("time_zone", z.loc.String())
-	busy, err := r.pageVisits(ctx, z.ids, nil, today, now, launchMinVisitors)
+	busy, err := r.pageVisits(ctx, z.ids, nil, day, until, launchMinVisitors)
 	if err != nil {
-		return failed(ctx, "read today's busy pages", err, zone)
+		return failed(ctx, "read a day's busy pages", err, zone)
 	}
 	if len(busy) == 0 {
 		return nil
@@ -198,19 +211,19 @@ func (s *Service) launchesInZone(ctx context.Context, r reader, z zoneProjects, 
 			cands = append(cands, p)
 		default:
 			d, _ := n.Details.(*annotationsv1.PageLaunchDetails)
-			if !d.GetFirstViewTime().AsTime().Before(windowStart) {
+			if !d.GetFirstViewTime().AsTime().Before(windowStart) && n.Span.Start.Before(until) {
 				extending = append(extending, p)
 				notes[p] = n
 			}
 		}
 	}
 	if len(extending) > 0 {
-		since, err := r.pageVisits(ctx, pageProjects(extending), pagePaths(extending), windowStart, now, 1)
+		since, err := r.pageVisits(ctx, pageProjects(extending), pagePaths(extending), windowStart, until, 1)
 		if err != nil {
 			errs = append(errs, failed(ctx, "read the launched pages' visitors", err, zone))
 		} else {
 			for _, p := range extending {
-				if err := s.extendLaunch(ctx, Project{ID: p.projectID, Loc: z.loc}, p.path, notes[p], busy[p], since[p], today, now, res); err != nil {
+				if err := s.extendLaunch(ctx, Project{ID: p.projectID, Loc: z.loc}, p.path, notes[p], busy[p], since[p], day, until, res); err != nil {
 					errs = append(errs, err)
 				}
 			}
@@ -233,7 +246,7 @@ func (s *Service) launchesInZone(ctx context.Context, r reader, z zoneProjects, 
 	if len(cands) == 0 {
 		return errors.Join(errs...)
 	}
-	history, err := r.pageVisits(ctx, pageProjects(cands), pagePaths(cands), time.Unix(0, 0), now, 1)
+	history, err := r.pageVisits(ctx, pageProjects(cands), pagePaths(cands), time.Unix(0, 0), until, 1)
 	if err != nil {
 		return errors.Join(append(errs, failed(ctx, "read the new pages' history", err, zone))...)
 	}
@@ -241,7 +254,7 @@ func (s *Service) launchesInZone(ctx context.Context, r reader, z zoneProjects, 
 	if len(cands) == 0 {
 		return errors.Join(errs...)
 	}
-	firsts, err := r.firstEvents(ctx, pageProjects(cands), time.Unix(0, 0), now)
+	firsts, err := r.firstEvents(ctx, pageProjects(cands), time.Unix(0, 0), until)
 	if err != nil {
 		return errors.Join(append(errs, failed(ctx, "read the projects' first events", err, zone))...)
 	}
@@ -257,9 +270,9 @@ func (s *Service) launchesInZone(ctx context.Context, r reader, z zoneProjects, 
 			FirstViewTime:       timestamppb.New(h.first),
 			VisitorCount:        proto.Int64(h.visitors),
 			PeakDayVisitorCount: proto.Int64(b.visitors),
-			PeakDayStartTime:    timestamppb.New(today),
+			PeakDayStartTime:    timestamppb.New(day),
 		}.Build()
-		span := coreannotations.Span{Start: b.first, End: halfEnd(b.last, now)}
+		span := coreannotations.Span{Start: b.first, End: halfEnd(b.last, until)}
 		if err := s.writeLaunch(ctx, Project{ID: p.projectID, Loc: z.loc}, nil, p.path, span, d, res); err != nil {
 			errs = append(errs, err)
 		}
@@ -267,23 +280,23 @@ func (s *Service) launchesInZone(ctx context.Context, r reader, z zoneProjects, 
 	return errors.Join(errs...)
 }
 
-// extendLaunch grows a page's launch note to cover today, which drew b, with
-// since its visitors since its first view. Today becomes its peak day when it
-// drew more than the peak. It is written only when its span or counts
-// changed.
+// extendLaunch grows a page's launch note to cover the day that starts at day,
+// which drew b up to until, with since its visitors since its first view. The
+// day becomes its peak day when it drew more than the peak. It is written only
+// when its span or counts changed.
 func (s *Service) extendLaunch(ctx context.Context, p Project, path string, n *coreannotations.PugNote, b, since pageDay,
-	today, now time.Time, res *Result,
+	day, until time.Time, res *Result,
 ) error {
 	stored, _ := n.Details.(*annotationsv1.PageLaunchDetails)
 	peak, peakDay := stored.GetPeakDayVisitorCount(), stored.GetPeakDayStartTime().AsTime()
 	switch {
-	case peakDay.Equal(today):
+	case peakDay.Equal(day):
 		peak = max(peak, b.visitors)
 	case b.visitors > peak:
-		peak, peakDay = b.visitors, today
+		peak, peakDay = b.visitors, day
 	}
 	visitors := max(stored.GetVisitorCount(), since.visitors)
-	span := coreannotations.Span{Start: n.Span.Start, End: later(n.Span.End, halfEnd(b.last, now))}
+	span := coreannotations.Span{Start: n.Span.Start, End: later(n.Span.End, halfEnd(b.last, until))}
 	if peak == stored.GetPeakDayVisitorCount() && peakDay.Equal(stored.GetPeakDayStartTime().AsTime()) &&
 		visitors == stored.GetVisitorCount() && sameSpan(span, n.Span) {
 		return nil
