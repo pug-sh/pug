@@ -62,8 +62,10 @@ day by these starts, which the query is given, never by ClickHouse's zone functi
    project today.
 2. **Not a source**, each a skip:
    - one of the project's own hostnames: the `$hostname`s of its page views over today and the 28
-     days before, compared without case or one leading `www.`;
-   - a search engine, by `attribution.IsSearchReferrer`, so the channel taxonomy stays the one list;
+     days before, compared without case, one leading `www.` or a trailing dot, which a DNS name
+     may end in and ingest keeps;
+   - a search engine, by `attribution.IsSearchReferrer` on the domain without a trailing dot, so
+     the channel taxonomy stays the one list;
    - a domain without a DNS name's shape (`attribution.ValidHostname`).
 3. **History:** the domain's visitors on each of the 28 days before today. Only the days that start
    at or after the project's first events count: its first half hour with an event, read from a
@@ -84,7 +86,9 @@ dismissed or not.
 - Otherwise a new note starts at today's first half hour with at least twice a usual half hour's
   visitors (a 48th of the usual day), and at least one.
 - Today's end is 30 minutes after today's last half hour with a visitor from the domain, or now if
-  that is earlier.
+  that is earlier. A new note that would span less than a minute, as in the first minute of its
+  half hour, waits for the next pass: `annotations_span_length` holds every note but a burst note
+  to a minute at least.
 
 Its details (`TrafficSourceDetails`) hold the whole domain, the visitors over the note's span with
 each counted once, the busiest day's visitors, the days from the one it started on to today, and
