@@ -113,7 +113,7 @@ func (f *fixture) checkShiftDays(t *testing.T, project string, days ...int) []st
 
 func TestCookielessShiftIsNoted(t *testing.T) {
 	f := newFixture(t)
-	p, steady := f.project(t, ""), f.project(t, "")
+	p, steady, idle := f.project(t, ""), f.project(t, ""), f.project(t, "")
 	f.insert(t, append(mixedDays(p, 20, 1, 4, 17), mixedDays(p, 25, 15, 18, 19)...)...)
 	f.insert(t, mixedDays(steady, 20, 12, 4, 19)...)
 
@@ -147,6 +147,7 @@ func TestCookielessShiftIsNoted(t *testing.T) {
 		t.Errorf("group key %q, emoji %q, category %s; want %q, a cookie and data", n.groupKey, n.emoji, n.category, cookielessShiftKey)
 	}
 	f.checkShiftDays(t, steady)
+	f.checkShiftDays(t, idle)
 }
 
 func TestCookielessShiftBackIsItsOwnNote(t *testing.T) {
