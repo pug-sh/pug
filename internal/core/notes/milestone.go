@@ -199,7 +199,8 @@ func daysCounted(visitors []int64, starts []time.Time, created, until time.Time)
 // and its first day to reach one of visitorMarks, and extends the note while
 // each next day is a best day again; and it notes the day of a project's first
 // visitors from AI assistants. Each zone's projects are judged on that zone's
-// days, and a zone or a note that fails doesn't stop the rest.
+// days, and a zone or a note that fails doesn't stop the rest. The pass's
+// deadline does, since every read after it would fail too.
 func (s *Service) milestones(ctx context.Context, projects []Project, now time.Time) (Result, error) {
 	var (
 		res  Result
@@ -215,6 +216,9 @@ func (s *Service) milestones(ctx context.Context, projects []Project, now time.T
 			errs = append(errs, err)
 		}
 	}
+	if err := ctx.Err(); err != nil {
+		errs = append(errs, failed(ctx, "cut the milestones short", err))
+	}
 	return res, errors.Join(errs...)
 }
 
@@ -223,8 +227,12 @@ func (s *Service) milestones(ctx context.Context, projects []Project, now time.T
 // Today is the day of the last half hour it counts, so that a day's last one is
 // counted too. A project with a live note is judged against it; any other is a
 // candidate when today passes the best of its last bestGateDays days, and only
-// the candidates' longer history is read, in one read for the zone.
+// the candidates' longer history is read, in one read for the zone. It stops at
+// the pass's deadline, which milestones reports.
 func (s *Service) bestDaysInZone(ctx context.Context, r reader, z zoneProjects, settled time.Time, res *Result) error {
+	if ctx.Err() != nil {
+		return nil
+	}
 	lastHalf := settled.Add(-halfHour)
 	starts := dayStarts(z.loc, lastHalf, bestGateDays+1)
 	hstarts := dayStarts(z.loc, lastHalf, bestHistoryDays+1)
@@ -255,6 +263,9 @@ func (s *Service) bestDaysInZone(ctx context.Context, r reader, z zoneProjects, 
 		errs  []error
 	)
 	for _, id := range z.ids {
+		if ctx.Err() != nil {
+			return errors.Join(errs...)
+		}
 		c, ok := days[id]
 		if !ok {
 			continue
@@ -297,6 +308,9 @@ func (s *Service) bestDaysInZone(ctx context.Context, r reader, z zoneProjects, 
 		return errors.Join(append(errs, failed(ctx, "read the candidates' older days", err, zone))...)
 	}
 	for _, id := range cands {
+		if ctx.Err() != nil {
+			break
+		}
 		best, bestDay := bestOf(history[id].most)
 		c := days[id]
 		count := c.least[bestGateDays]
@@ -421,7 +435,7 @@ func sameSpan(a, b coreannotations.Span) bool { return a.Start.Equal(b.Start) &&
 func (s *Service) writeBestDay(ctx context.Context, p Project, live *coreannotations.PugNote, endedAfter time.Time,
 	span coreannotations.Span, d *annotationsv1.BestDay, res *Result,
 ) error {
-	return s.note(ctx, s.cfg.Milestones, live != nil, coreannotations.PugNoteWrite{
+	return s.note(ctx, s.cfg.Milestones, coreannotations.PugNoteWrite{
 		ProjectID:  p.ID,
 		Origin:     annotationsv1.Origin_ORIGIN_MILESTONE,
 		GroupKey:   bestDayKey,
@@ -490,11 +504,10 @@ func thousands(n int64) string {
 // dailyVisitors returns, for each of projectIDs with any under more conditions,
 // its visitors on each of the days that start at starts, consecutive days of
 // which the last ends at end, and the start of each day's last half hour with
-// any, in one read. A
-// day's visitors are each counted once. The read merges each half hour first,
-// then puts it in the last day that starts at or before it, by the starts
-// themselves rather than ClickHouse's zone functions: a lookup a half hour
-// rather than a row, so that 400 days stay cheap.
+// any, in one read. A day's visitors are each counted once. The read merges each
+// half hour first, then puts it in the last day that starts at or before it, by
+// the starts themselves rather than ClickHouse's zone functions: a lookup a half
+// hour rather than a row, so that 400 days stay cheap.
 func (r reader) dailyVisitors(ctx context.Context, projectIDs []string, starts []time.Time, end time.Time, more ...chq.Condition) (map[string]dailyCounts, error) {
 	seconds := make([]int64, len(starts))
 	for i, start := range starts {

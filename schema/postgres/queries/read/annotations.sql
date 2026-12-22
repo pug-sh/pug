@@ -51,7 +51,7 @@ select exists (
 -- The latest note of an origin and key that ended at or after ended_after, dismissed or not, through
 -- annotations_group_idx. A pass extends it, instead of writing the episode again, if it is still at
 -- the version read.
-select id, start_time, end_time, delete_time, details, version
+select id, start_time, end_time, details, version
 from annotations
 where project_id = @project_id
   and origin = @origin
@@ -62,12 +62,23 @@ limit 1;
 
 -- name: ListLivePugAnnotations :many
 -- GetLivePugAnnotation's note for every project that has one, in one read.
-select distinct on (project_id) project_id, id, start_time, end_time, delete_time, details, version
+select distinct on (project_id) project_id, id, start_time, end_time, details, version
 from annotations
 where origin = @origin
   and group_key = @group_key::text
   and end_time >= @ended_after
 order by project_id, end_time desc, id desc;
+
+-- name: ListLivePugAnnotationsByKey :many
+-- GetLivePugAnnotation's note for every key of an origin that has one, for each of project_ids, in one read.
+-- project_ids are cast to the column's own type, or no index on it could find them.
+select distinct on (project_id, group_key) project_id, group_key::text as group_key, id, start_time, end_time, details, version
+from annotations
+where project_id = any(@project_ids::char(20)[])
+  and origin = @origin
+  and group_key is not null
+  and end_time >= @ended_after
+order by project_id, group_key, end_time desc, id desc;
 
 -- name: ListBurstAnnotations :many
 -- Every project's burst notes that ended at or after ended_after, but the dismissed ones.

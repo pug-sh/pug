@@ -21,19 +21,26 @@ service DashboardsService {
   rpc Get(DashboardsServiceGetRequest) returns (DashboardsServiceGetResponse) {}
   rpc List(DashboardsServiceListRequest) returns (DashboardsServiceListResponse) {}
   rpc Update(DashboardsServiceUpdateRequest) returns (DashboardsServiceUpdateResponse) {}
-  // Upsert is the only mutation path for dashboard tiles. It applies an atomic
-  // edit: dashboard metadata is replaced and the tile set is reconciled in a
-  // single transaction. Reconciliation has four branches: tiles with empty id
-  // are inserted; tiles whose id matches an existing row are updated (or
-  // skipped when byte-equivalent); existing tiles whose id is absent from the
-  // request are deleted; a populated id that does NOT match any existing tile
-  // is rejected with CodeNotFound (no insert-as-new fallback). Duplicate
-  // non-empty ids within one request are rejected with CodeInvalidArgument.
-  // Last-write-wins under concurrent edits (the server acquires a row lock on
-  // the dashboard for the duration of the tx), unless expected_update_time is
-  // set. The returned tiles are in request order so clients can map back to
-  // their local draft.
+  // Upsert is the only call here that changes or deletes a tile: AddTiles only
+  // appends. It applies an atomic edit: dashboard metadata is replaced and the
+  // tile set is reconciled in a single transaction. Reconciliation has four
+  // branches: tiles with empty id are inserted; tiles whose id matches an
+  // existing row are updated (or skipped when byte-equivalent); existing tiles
+  // whose id is absent from the request are deleted; a populated id that does
+  // NOT match any existing tile is rejected with CodeNotFound (no insert-as-new
+  // fallback). Duplicate non-empty ids within one request are rejected with
+  // CodeInvalidArgument. Last-write-wins under concurrent edits (the server
+  // acquires a row lock on the dashboard for the duration of the tx), unless
+  // expected_update_time is set. The returned tiles are in request order so
+  // clients can map back to their local draft.
   rpc Upsert(DashboardsServiceUpsertRequest) returns (DashboardsServiceUpsertResponse) {}
+  // AddTiles appends tiles below the ones a dashboard has, all or none. It
+  // changes no existing tile, so it takes no expected_update_time, but it moves
+  // the dashboard's update_time: an Upsert that sends the older time is refused
+  // and can't drop the new tiles. More than 100 tiles in all is refused with
+  // InvalidArgument and DASHBOARD_TILE_LIMIT. Sending a call again adds its tiles
+  // again, so after a lost answer read the dashboard before retrying.
+  rpc AddTiles(DashboardsServiceAddTilesRequest) returns (DashboardsServiceAddTilesResponse) {}
   rpc QueryDashboard(DashboardsServiceQueryDashboardRequest) returns (DashboardsServiceQueryDashboardResponse) {}
 }
 
@@ -345,6 +352,32 @@ message DashboardTileInput {
 
 message DashboardsServiceUpsertResponse {
   Dashboard dashboard = 1;
+}
+
+message DashboardsServiceAddTilesRequest {
+  string dashboard_id = 1 [(buf.validate.field).required = true];
+  // Saved as sent, but for position and display_name. The server picks where a
+  // tile goes and keeps the size its position is drawn at: whole columns of 6
+  // units, at least 2, cut at the grid's right edge, and at least 15 rows (9 for
+  // a KPI or markdown). x affects that width, so send a copied position whole.
+  // Without a position a tile takes its kind's width and its row's height. A
+  // display_name already in use, ignoring case, takes a number: "Signups (2)".
+  repeated DashboardTileInput tiles = 2 [(buf.validate.field).repeated = {
+    min_items: 1
+    max_items: 100
+    items: {
+      cel: {
+        id: "add_tiles_request.tile_without_id"
+        message: "a new tile takes no id"
+        expression: "this.id == ''"
+      }
+    }
+  }];
+}
+
+message DashboardsServiceAddTilesResponse {
+  // The new tiles as saved, in request order.
+  repeated DashboardTile tiles = 1;
 }
 
 message DashboardsServiceQueryDashboardRequest {

@@ -489,6 +489,23 @@ func TestBestDay(t *testing.T) {
 			100, at(15, 0, 0), 96, time.Date(2025, 2, 6, 0, 0, 0, 0, time.UTC), 100, 2)
 	})
 
+	// 100 visitors aren't a tenth more than 95, nor the first 100.
+	t.Run("the next day reaches a mark that the best day before the 400 days did", func(t *testing.T) {
+		f := newFixture(t)
+		svc := f.milestonesOn()
+		p := f.project(t, "")
+		f.insert(t, everyDay(p, "day", 10, -18, 13)...)
+		f.insert(t, visits(p, "old", 120, beforeThe400, time.Minute, "")...)
+		f.insert(t, morning(p, 95, 14)...)
+		milestonePass(t, svc, bestNow)
+		f.insert(t, morning(p, 100, 15)...)
+		milestonePass(t, svc, at(15, 18, 0))
+		n := f.oneMilestone(t, p)
+		if want := "Best day in over a year: 95 visitors on Mar 14, past 10 on Mar 13."; n.text != want || !n.end.Equal(at(14, 12, 0)) {
+			t.Errorf("a note of %q that ends at %v, want %q, ending at noon on Mar 14", n.text, n.end, want)
+		}
+	})
+
 	// A day before the 400 is one of the project's, like the rest. In Kolkata, 120
 	// visitors from 19:00 UTC to 05:00 are one day's, on two days in UTC, and 120
 	// from 13:30 UTC to 23:30 are two days', on one day in UTC. In Kathmandu, a day

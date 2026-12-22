@@ -2,20 +2,26 @@ package notes
 
 import (
 	"bytes"
+	"cmp"
+	"context"
+	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/rs/xid"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
 	"github.com/pug-sh/pug/internal/attribution"
 	"github.com/pug-sh/pug/internal/autoprop"
 	coreannotations "github.com/pug-sh/pug/internal/core/annotations"
+	chq "github.com/pug-sh/pug/internal/core/clickhouse"
 	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
 	"github.com/pug-sh/pug/internal/testutil"
 )
@@ -69,6 +75,22 @@ func quiet(project string) []testutil.Event {
 	return events
 }
 
+// newSources gives n referrers, named after prefix, visitors visitors each on March d.
+func newSources(project, prefix string, n, visitors, d int) []testutil.Event {
+	var events []testutil.Event
+	for i := range n {
+		events = append(events, onDay(project, visitors, d, fmt.Sprintf("%s%03d.example.net", prefix, i))...)
+	}
+	return events
+}
+
+// regulars gives a project whose first page view was on Mar 2 n referrers that bring it visitors visitors each on
+// Mar 3 and again on Mar 4, so none of them surges.
+func regulars(project string, n, visitors int) []testutil.Event {
+	return slices.Concat(visits(project, "first", 1, at(2, 12, 0), time.Minute, ""),
+		newSources(project, "regular", n, visitors, 3), newSources(project, "regular", n, visitors, 4))
+}
+
 // tagged sets the auto property key to value on each event.
 func tagged(events []testutil.Event, key, value string) []testutil.Event {
 	for _, e := range events {
@@ -81,6 +103,19 @@ func tagged(events []testutil.Event, key, value string) []testutil.Event {
 // each landing on path over 08:00 to 20:00 UTC on March d.
 func landings(project, prefix string, n, d int, path string) []testutil.Event {
 	return tagged(visits(project, prefix, n, at(d, 8, 0), 12*time.Hour, "news.example.com"), attribution.PropPathname, path)
+}
+
+// thenOpen gives the page view that each of landed's visitors sends for path a minute later in the same session. Its
+// referrer is still the outside one, as on a single-page site, where a route change leaves document.referrer as it was.
+func thenOpen(landed []testutil.Event, path string) []testutil.Event {
+	events := slices.Clone(landed)
+	for i := range events {
+		events[i].EventID = uuid.NewString()
+		events[i].Auto = maps.Clone(events[i].Auto)
+		events[i].Auto[attribution.PropPathname] = path
+		events[i].OccurTime = events[i].OccurTime.Add(time.Minute)
+	}
+	return events
 }
 
 // withCampaign sets each event's campaign: its UTM campaign, source and medium.
@@ -154,6 +189,17 @@ func (f *fixture) sourceNotes(t *testing.T, project string) []storedSource {
 	}
 	if err := rows.Err(); err != nil {
 		t.Fatal(err)
+	}
+	return out
+}
+
+// notesOf returns those of notes that are domain's.
+func notesOf(notes []storedSource, domain string) []storedSource {
+	var out []storedSource
+	for _, n := range notes {
+		if n.groupKey == sourceKey(domain) {
+			out = append(out, n)
+		}
 	}
 	return out
 }
@@ -290,6 +336,19 @@ func TestTrailingDotsKeepTheExclusions(t *testing.T) {
 	}
 }
 
+// A hostname the project had a page on at any time in the 28 days is its own, such as an old site's that now sends its
+// visitors on.
+func TestOwnHostnameFromEarlierIsNotASource(t *testing.T) {
+	f := newFixture(t)
+	p := f.sourceProject(t, "")
+	f.insert(t, tagged(visits(p, "old", 1, at(-20, 9, 0), time.Minute, ""), attribution.PropHostname, "old.example.net")...)
+	f.insert(t, onDay(p, 20, 4, "old.example.net")...)
+
+	if res := sourcePass(t, f.on(), sourceNow); res.Candidates != 1 || res.Skipped != 1 || res.Written != 0 {
+		t.Errorf("result = %+v, want 1 candidate, skipped", res)
+	}
+}
+
 func TestSurgeOverTwoDaysIsOneNote(t *testing.T) {
 	f := newFixture(t)
 	p := f.sourceProject(t, "")
@@ -390,9 +449,9 @@ func TestPeakDayIsNeverUnderItsNotesVisitors(t *testing.T) {
 	p := f.sourceProject(t, "")
 	f.insert(t, onDay(p, 25, 4, "news.example.com")...)
 	// The day's read saw 20 of the 25.
-	c := sourceCandidate{projectID: p, domain: "news.example.com", visitors: 20}
+	c := surge{projectID: p, domain: "news.example.com", visitors: 20}
 	var res Result
-	if err := f.on().noteSource(t.Context(), reader{ch: f.ch.Conn}, time.UTC, dayStarts(time.UTC, sourceNow, historyDays+1), sourceNow, c, 0, &res); err != nil {
+	if err := f.on().noteSource(t.Context(), reader{ch: f.ch.Conn}, time.UTC, dayStarts(time.UTC, sourceNow, historyDays+1), sourceNow, c, &res); err != nil {
 		t.Fatal(err)
 	}
 	got := f.sourceNotes(t, p)
@@ -453,30 +512,26 @@ func TestQuietDayAfterASurgeToMidnightMakesTwoNotes(t *testing.T) {
 	checkSpan(t, got[1], at(5, 8, 0), at(5, 19, 30))
 }
 
-// A note can end minutes into a day, when the passes after the one that wrote it judge busier domains only. The domain
+// A note ends minutes into a day when no pass after the one that wrote it moves its end, as when they fail. The domain
 // had visitors that day all the same, so its next day is the same surge.
 func TestNoteThatEndedMinutesIntoADayRunsOn(t *testing.T) {
 	f := newFixture(t)
 	p := f.sourceProject(t, "")
 	f.insert(t, visits(p, "midnight", 15, at(4, 0, 0), 4*time.Minute, "social.example.com")...)
+	f.insert(t, onDay(p, 20, 5, "social.example.com")...)
 	svc := f.on()
 	sourcePass(t, svc, at(4, 0, 5))
 
-	events := onDay(p, 20, 5, "social.example.com")
-	for i := range sourceMaxPerProject {
-		events = append(events, onDay(p, 16, 4, fmt.Sprintf("blog%02d.example.net", i))...)
+	// The next day's pass fails on yesterday, which would move the end, and judges today.
+	now := at(5, 20, 5)
+	var res Result
+	if err := svc.sourcesOnDay(t.Context(), reader{ch: f.ch.Conn}, zoneProjects{loc: time.UTC, ids: []string{p}},
+		dayStarts(time.UTC, now, historyDays+1), now, &res); err != nil {
+		t.Fatal(err)
 	}
-	f.insert(t, events...)
-	sourcePass(t, svc, at(5, 20, 5))
-
-	var got []storedSource
-	for _, n := range f.sourceNotes(t, p) {
-		if n.groupKey == sourceKey("social.example.com") {
-			got = append(got, n)
-		}
-	}
+	got := f.sourceNotes(t, p)
 	if len(got) != 1 {
-		t.Fatalf("%d notes from social.example.com, want 1", len(got))
+		t.Fatalf("%d notes, want 1", len(got))
 	}
 	checkSpan(t, got[0], at(4, 0, 0), at(5, 19, 30))
 }
@@ -512,6 +567,30 @@ func TestNoteCountsVisitorsWhoArriveLate(t *testing.T) {
 	}
 }
 
+// From a surge's second day a pass judges both of its days, and what came since the last pass is on the second.
+func TestRunningNoteIsWrittenOnceAPass(t *testing.T) {
+	f := newFixture(t)
+	p := f.sourceProject(t, "")
+	f.insert(t, onDay(p, 30, 4, "social.example.com")...)
+	svc := f.on()
+	sourcePass(t, svc, sourceNow)
+
+	for i := range 3 {
+		f.insert(t, visits(p, fmt.Sprintf("part%d", i), 20, at(5, 9, 5*i), 4*time.Minute, "social.example.com")...)
+		if res := sourcePass(t, svc, at(5, 9, 5*i+5)); res.Extended != 1 || res.Written != 0 {
+			t.Errorf("pass %d of the second day: result = %+v, want 1 extended", i+1, res)
+		}
+	}
+	got := f.sourceNotes(t, p)
+	if len(got) != 1 {
+		t.Fatalf("%d notes, want 1", len(got))
+	}
+	checkSpan(t, got[0], at(4, 8, 0), at(5, 9, 15))
+	if d := got[0].details; d.GetVisitorCount() != 90 || d.GetPeakDayVisitorCount() != 60 || d.GetDayCount() != 2 {
+		t.Errorf("details = %v, want 90 visitors, a peak day of 60 and 2 days", d)
+	}
+}
+
 // A day before the note's first isn't the note's, however many visitors it had: a pass that failed on yesterday still
 // notes today, and the next one then finds that note when it judges yesterday.
 func TestDayBeforeANoteIsNotItsPeak(t *testing.T) {
@@ -535,7 +614,7 @@ func TestDayBeforeANoteIsNotItsPeak(t *testing.T) {
 	}
 }
 
-// One project with many surging domains can't use up the pass, which every project shares.
+// Past 20 surges on a day, a project's busiest have the notes. Another project's places are its own.
 func TestAProjectsBusiestTwentySourcesAreNoted(t *testing.T) {
 	f := newFixture(t)
 	p, other := f.sourceProject(t, ""), f.sourceProject(t, "")
@@ -567,6 +646,115 @@ func TestAProjectsBusiestTwentySourcesAreNoted(t *testing.T) {
 	}
 	if n := len(f.sourceNotes(t, other)); n != 1 {
 		t.Errorf("%d notes on the other project, want 1", n)
+	}
+}
+
+// Busy referrers that bring as many visitors every day don't keep a new one from its note.
+func TestRegularSourcesTakeNoPlaces(t *testing.T) {
+	f := newFixture(t)
+	p := f.project(t, "")
+	f.insert(t, append(regulars(p, 20, 20), onDay(p, 18, 4, "news.example.com")...)...)
+
+	sourcePass(t, f.on(), sourceNow)
+	if got := f.sourceNotes(t, p); len(got) != 1 || len(notesOf(got, "news.example.com")) != 1 {
+		t.Errorf("notes = %+v, want one, of news.example.com", got)
+	}
+}
+
+// The places are the day's, not each pass's, so domains made up through the day can't fill a chart.
+func TestTheDaysPassesShareItsPlaces(t *testing.T) {
+	f := newFixture(t)
+	p := f.sourceProject(t, "")
+	svc := f.on()
+	for i, want := range []int{12, 20, 20} {
+		f.insert(t, newSources(p, fmt.Sprintf("wave%d-", i), 12, 16+i, 4)...)
+		sourcePass(t, svc, sourceNow.Add(time.Duration(i)*5*time.Minute))
+		if got := len(f.sourceNotes(t, p)); got != want {
+			t.Errorf("after pass %d: %d notes, want %d", i+1, got, want)
+		}
+	}
+}
+
+func TestTheNextDayHasPlacesOfItsOwn(t *testing.T) {
+	f := newFixture(t)
+	p := f.sourceProject(t, "")
+	f.insert(t, append(newSources(p, "tuesday", 20, 16, 4), newSources(p, "wednesday", 20, 16, 5)...)...)
+	svc := f.on()
+	sourcePass(t, svc, sourceNow)
+	sourcePass(t, svc, at(5, 20, 5))
+	if got := len(f.sourceNotes(t, p)); got != 40 {
+		t.Errorf("%d notes over two days, want 40", got)
+	}
+}
+
+// A note that covers part of the day goes on growing, however many busier sources surge after it.
+func TestNotedSourceKeepsItsPlace(t *testing.T) {
+	f := newFixture(t)
+	p := f.sourceProject(t, "")
+	f.insert(t, visits(p, "morning", 16, at(4, 8, 0), time.Hour, "news.example.com")...)
+	svc := f.on()
+	sourcePass(t, svc, at(4, 9, 5))
+
+	f.insert(t, visits(p, "later", 4, at(4, 10, 0), time.Hour, "news.example.com")...)
+	f.insert(t, newSources(p, "blog", 20, 30, 4)...)
+	sourcePass(t, svc, sourceNow)
+	got := f.sourceNotes(t, p)
+	if len(got) != 20 {
+		t.Errorf("%d notes, want 20", len(got))
+	}
+	news := notesOf(got, "news.example.com")
+	if len(news) != 1 {
+		t.Fatalf("%d notes of news.example.com, want 1", len(news))
+	}
+	if n := news[0].details.GetVisitorCount(); n != 20 {
+		t.Errorf("its note has %d visitors, want all 20", n)
+	}
+}
+
+// A surge that runs on from the day before comes before new ones, though they are busier.
+func TestRunningSourceComesBeforeNewOnes(t *testing.T) {
+	f := newFixture(t)
+	p := f.sourceProject(t, "")
+	f.insert(t, append(onDay(p, 20, 4, "social.example.com"), onDay(p, 15, 5, "social.example.com")...)...)
+	f.insert(t, newSources(p, "blog", 20, 16, 5)...)
+	svc := f.on()
+	sourcePass(t, svc, sourceNow)
+
+	if res := sourcePass(t, svc, at(5, 20, 5)); res.Extended != 1 || res.Written != 19 || res.Skipped != 1 {
+		t.Errorf("result = %+v, want 1 extended, 19 written and 1 skipped", res)
+	}
+}
+
+// A surge without a place is a note someone may look for, so the log counts them, once a project and day.
+func TestSurgesWithoutAPlaceAreLogged(t *testing.T) {
+	f := newFixture(t)
+	p := f.sourceProject(t, "")
+	f.insert(t, newSources(p, "blog", 23, 16, 4)...)
+
+	var logs bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	if res := sourcePass(t, f.on(), sourceNow); res.Written != 20 || res.Skipped != 3 {
+		t.Errorf("result = %+v, want 20 written, 3 skipped", res)
+	}
+	if want := "project_id=" + p + " day=2026-03-04T00:00:00.000Z surges=3"; strings.Count(logs.String(), want) != 1 {
+		t.Errorf("logs = %s; want one line with %s", logs.String(), want)
+	}
+}
+
+// Each new domain costs a read of 28 days, and anyone with a project's public key can make domains up, so the pass
+// judges only a project's 200 busiest.
+func TestOnlyTheBusiestNewDomainsAreJudged(t *testing.T) {
+	for busier, want := range map[int]int{199: 1, 200: 0} {
+		t.Run(fmt.Sprintf("%d busier", busier), func(t *testing.T) {
+			f := newFixture(t)
+			p := f.project(t, "")
+			f.insert(t, append(regulars(p, busier, 16), onDay(p, 15, 4, "news.example.com")...)...)
+			if res := sourcePass(t, f.on(), sourceNow); res.Written != want {
+				t.Errorf("result = %+v, want %d written", res, want)
+			}
+		})
 	}
 }
 
@@ -682,6 +870,65 @@ func TestNewProjectsRegularSourceIsNotASurge(t *testing.T) {
 	}
 }
 
+// A regular source is no surge on the first days its site is tracked, whatever the project's events say of the time
+// before: its servers' events and crawlers' page views are no days without the source, and a page view dated before the
+// project was created is a wrong clock's or an import's.
+func TestHistoryStartsWithTheSitesPageViews(t *testing.T) {
+	for _, c := range []struct {
+		name    string
+		created time.Time
+		before  func(project string) []testutil.Event
+	}{
+		{"server events since January", at(-39, 0, 0), func(p string) []testutil.Event {
+			events := quiet(p)
+			for i := range events {
+				events[i].Kind = "order_paid"
+			}
+			return events
+		}},
+		{"crawlers since January", at(-39, 0, 0), func(p string) []testutil.Event {
+			return tagged(quiet(p), autoprop.PropBot, "true")
+		}},
+		{"a page view from before the project", at(1, 7, 0), func(p string) []testutil.Event {
+			return visits(p, "wrong clock", 1, at(-20, 12, 0), time.Minute, "")
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newFixture(t)
+			p := f.project(t, "")
+			if _, err := f.pg.Exec(t.Context(), "update projects set create_time = $1 where id = $2", c.created, p); err != nil {
+				t.Fatal(err)
+			}
+			f.insert(t, c.before(p)...)
+			svc := f.on()
+			for d := 1; d <= 4; d++ {
+				f.insert(t, onDay(p, 20, d, "forum.example.com")...)
+				sourcePass(t, svc, at(d, 20, 5))
+				if n := f.countNotes(t, p); n != 0 {
+					t.Fatalf("the pass on Mar %d left %d notes, want none", d, n)
+				}
+			}
+		})
+	}
+}
+
+// Every one of the 28 days counts for a site tracked for longer, the first of them too.
+func TestUsualDayAveragesAll28Days(t *testing.T) {
+	f := newFixture(t)
+	p := f.sourceProject(t, "")
+	// Feb 4 is the first of Mar 4's 28 days.
+	f.insert(t, append(onDay(p, 56, -24, "forum.example.com"), onDay(p, 20, 4, "forum.example.com")...)...)
+
+	sourcePass(t, f.on(), sourceNow)
+	got := f.sourceNotes(t, p)
+	if len(got) != 1 {
+		t.Fatalf("%d notes, want 1", len(got))
+	}
+	if want := "20 visitors from forum.example.com on Mar 4, usually about 2 a day."; got[0].text != want {
+		t.Errorf("text = %q, want %q", got[0].text, want)
+	}
+}
+
 func TestLongDomainIsCutInTextOnly(t *testing.T) {
 	if len(longDomain) != 128 || !attribution.ValidHostname(longDomain) {
 		t.Fatalf("the test's domain has %d characters, valid %v", len(longDomain), attribution.ValidHostname(longDomain))
@@ -753,6 +1000,51 @@ func TestSourceNoteNamesItsLandingPageAndCampaign(t *testing.T) {
 	if c := n.details.GetCampaign(); c.GetUtmCampaign() != "spring" || c.GetUtmSource() != "newsletter" ||
 		c.GetUtmMedium() != "email" || c.GetPeakDayVisitorCount() != 16 {
 		t.Errorf("campaign = %v, want spring (newsletter, email) with 16 visitors", c)
+	}
+}
+
+// A visitor lands on one page a visit. The pages they open after it on a single-page site carry the referrer too.
+func TestLandingPageIsAVisitsFirst(t *testing.T) {
+	for _, c := range []struct {
+		name     string
+		events   func(project string) []testutil.Event
+		want     string
+		visitors int64
+	}{
+		{"a page more visitors opened later", func(p string) []testutil.Event {
+			launch, pricing := landings(p, "launch", 16, 4, "/blog/launch"), landings(p, "pricing", 4, 4, "/pricing")
+			return slices.Concat(launch, thenOpen(launch, "/pricing"), pricing)
+		}, "/blog/launch", 16},
+		{"a page as many opened later", func(p string) []testutil.Event {
+			launch := landings(p, "launch", 20, 4, "/blog/launch")
+			return slices.Concat(launch, thenOpen(launch, "/"))
+		}, "/blog/launch", 20},
+		{"another page on a second visit", func(p string) []testutil.Event {
+			first := landings(p, "launch", 15, 4, "/blog/launch")
+			second := thenOpen(first, "/blog/again")
+			for i := range second {
+				second[i].SessionID = uuid.NewString()
+			}
+			return append(first, second...)
+		}, "/blog/again", 15},
+		{"a page nobody landed on", func(p string) []testutil.Event {
+			a, b := landings(p, "a", 10, 4, "/blog/a"), landings(p, "b", 10, 4, "/blog/b")
+			return slices.Concat(a, thenOpen(a, "/pricing"), b, thenOpen(b, "/pricing"))
+		}, "", 0},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newFixture(t)
+			p := f.sourceProject(t, "")
+			f.insert(t, c.events(p)...)
+			sourcePass(t, f.on(), sourceNow)
+			got := f.sourceNotes(t, p)
+			if len(got) != 1 {
+				t.Fatalf("%d notes, want 1", len(got))
+			}
+			if page := got[0].details.GetLandingPage(); page.GetPath() != c.want || page.GetPeakDayVisitorCount() != c.visitors {
+				t.Errorf("landing page = %v, want %q with %d visitors", page, c.want, c.visitors)
+			}
+		})
 	}
 }
 
@@ -1031,5 +1323,141 @@ func TestSourceHistoryOfManyLongDomains(t *testing.T) {
 		if days := got[c.key()]; len(days) != historyDays || days[historyDays-1] != want {
 			t.Errorf("days of %s = %v, want %d visitors on the last", c.domain, days, want)
 		}
+	}
+}
+
+// A read names every project of a group, or every one with a candidate, and ClickHouse limits a query's text.
+func TestReadsNameAFullGroup(t *testing.T) {
+	f := newFixture(t)
+	ids := make([]string, maxZoneProjects)
+	for i := range ids {
+		ids[i] = xid.New().String()
+	}
+	r, from, to := reader{ch: f.ch.Conn}, at(4, 0, 0), at(5, 0, 0)
+	if _, err := r.sourceCandidates(t.Context(), ids, from, to); err != nil {
+		t.Errorf("candidates: %v", err)
+	}
+	if _, err := r.hostnames(t.Context(), ids, from, to); err != nil {
+		t.Errorf("hostnames: %v", err)
+	}
+	if _, err := r.firstEvents(t.Context(), ids, from, to, chq.Eq("kind", "page_view")); err != nil {
+		t.Errorf("first page views: %v", err)
+	}
+}
+
+func TestSurgeStartsAtTwiceAUsualHalfHour(t *testing.T) {
+	one, two := bucketVisitors{start: at(4, 8, 0), visitors: 1}, bucketVisitors{start: at(4, 9, 30), visitors: 2}
+	for _, c := range []struct {
+		name  string
+		usual float64
+		want  time.Time
+	}{
+		{"usually none", 0, one.start},
+		{"usually one every other hour", 12, one.start},
+		{"usually one a half hour", 48, two.start},
+	} {
+		if got := surgeStart([]bucketVisitors{one, two}, c.usual); !got.Equal(c.want) {
+			t.Errorf("%s: the surge starts at %s, want %s", c.name, got, c.want)
+		}
+	}
+}
+
+// A note that can't be written fails the pass. The project's other notes, its other day and the other zones still get
+// theirs.
+func TestAFailedNoteDoesNotStopTheRest(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		zone string // of the project whose note fails
+		day  int    // it surges on
+		same bool   // whether the other note is the same project's
+	}{
+		{"the day's other notes", "", 4, true},
+		{"the next day", "", 3, true},
+		{"the next zone", "Asia/Kolkata", 4, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newFixture(t)
+			if _, err := f.pg.Exec(t.Context(),
+				"alter table annotations add constraint refused check (group_key <> 'referrer:refused.example.com')"); err != nil {
+				t.Fatal(err)
+			}
+			failing := f.sourceProject(t, c.zone)
+			other := failing
+			projects := []Project{{ID: failing, Loc: mustLoad(t, cmp.Or(c.zone, "UTC"))}}
+			if !c.same {
+				other = f.sourceProject(t, "")
+				projects = append(projects, Project{ID: other, Loc: time.UTC})
+			}
+			f.insert(t, append(onDay(failing, 30, c.day, "refused.example.com"), onDay(other, 20, 4, "news.example.com")...)...)
+
+			if _, err := f.on().trafficSources(t.Context(), projects, sourceNow); err == nil {
+				t.Error("no error for the note that can't be written")
+			}
+			if n := len(notesOf(f.sourceNotes(t, other), "news.example.com")); n != 1 {
+				t.Errorf("%d notes of news.example.com, want 1", n)
+			}
+		})
+	}
+}
+
+// onLine is a log handler that calls do once a line has been logged with the message msg.
+type onLine struct {
+	slog.Handler
+	msg string
+	do  func()
+}
+
+func (h onLine) Handle(ctx context.Context, r slog.Record) error {
+	err := h.Handler.Handle(ctx, r)
+	if r.Message == h.msg {
+		h.do()
+	}
+	return err
+}
+
+// Every read after the deadline fails too, so the pass stops there and says so once.
+func TestPassStopsAtItsDeadline(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		until string // the log line the deadline passes at, or "" for before the pass
+		notes int
+	}{
+		{"before the first zone", "", 0},
+		{"after the first note", "pug note", 1},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newFixture(t)
+			var projects []Project
+			var events []testutil.Event
+			for _, zone := range []string{"America/New_York", "Europe/Berlin", "UTC"} {
+				p := f.sourceProject(t, zone)
+				projects = append(projects, Project{ID: p, Loc: mustLoad(t, zone)})
+				events = append(events, newSources(p, "blog", 3, 20, 4)...)
+			}
+			f.insert(t, events...)
+
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			if c.until == "" {
+				cancel()
+			}
+			var logs bytes.Buffer
+			prev := slog.Default()
+			slog.SetDefault(slog.New(onLine{Handler: slog.NewTextHandler(&logs, nil), msg: c.until, do: cancel}))
+			t.Cleanup(func() { slog.SetDefault(prev) })
+			if _, err := f.on().trafficSources(ctx, projects, sourceNow); !errors.Is(err, context.Canceled) {
+				t.Errorf("error = %v, want the deadline's", err)
+			}
+			if n := strings.Count(logs.String(), "level=ERROR"); n != 1 {
+				t.Errorf("%d error lines, want 1:\n%s", n, logs.String())
+			}
+			var notes int
+			for _, p := range projects {
+				notes += f.countNotes(t, p.ID)
+			}
+			if notes != c.notes {
+				t.Errorf("%d notes, want %d", notes, c.notes)
+			}
+		})
 	}
 }
