@@ -270,9 +270,11 @@ are, and a day's visitors are of every kind of event.
 4. **Best day:** today has at least 20 visitors, and at least a tenth more than the best day
    before it, or it reaches a round number that day didn't. The floor and the tenth keep a small
    project's slow climb from a note every few days. A project that passes is read once more, for
-   its best day before the 400. When that day had more visitors than the best of the 400, it may
-   have reached the round number, so only the tenth counts, and the note says "Best day in over a
-   year" instead. Older events that made no better day, such as a wrong clock's, change nothing.
+   its best day before the 400, which matters only when it had more visitors than the best of the
+   400. A round number it reached is then not today's to claim. If today drew more than it too, it
+   is the best day before today that the note names. If not, the note says "Best day in over a
+   year" and names the best of the 400. Older events that made no better day, such as a wrong
+   clock's, change nothing.
 
 This source's candidates are the projects that step 2 reads further back, and those of first AI
 visits (below).
@@ -288,20 +290,25 @@ last's last half hour with a visitor, or now if that is earlier. Its last day is
   then reads "Best days yet, May 14 to 15: 260 visitors on May 15, past 180 on Apr 2."; a round
   number one of its days reached and no earlier day did gets a sentence of its own: "No earlier day
   reached 1,000."
-- A note keeps the best day before it as stored when it started, holds 90 days at most, so that a
-  best day after them doesn't join it, and is written only when its best day's visitors or its end
-  move.
+- A note keeps the best day before it as stored when it started. One that says "in over a year" is
+  the exception: once its best day passes the better day before the 400, it is the best yet, and
+  names that day.
+- It holds 90 days at most, so that a best day after them doesn't join it, and is written only when
+  its best day's visitors or its end move.
+- Its last day is told from its end, not from the start it stores, since a project that changes its
+  time zone has days that start at other times.
 
 Its details (`BestDay`) hold the best day's visitors and start, the best day before the note's and
-its start, the round number reached, the note's days, and whether a day before the 400 was better
-than the best of them.
+its start, the round number reached, the note's days, and whether a day before the 400 had at least
+as many visitors as the note's best.
 
 **Cost.** Every read is of the 30-minute rollup's `$__total__` rows, under a 2 GiB
 `max_memory_usage`:
 
 - for each zone, one read of its projects' 29 days, and one Postgres read of their live notes;
 - for each zone with a candidate, one read of the candidates' 400 days, and, for those that pass,
-  one of all their older rows.
+  one of all their older rows;
+- for each live note that says "in over a year", one read of its project's older rows.
 
 The read of 400 days merges each half hour's visitors first, then puts each half hour in its day,
 so it looks up a day once a half hour rather than once a row. The read of older rows has ClickHouse

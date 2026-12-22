@@ -66,11 +66,30 @@ func markReached(best, today int64) int64 {
 }
 
 // isBestDay is the rule: a day of today visitors beats best, the best day
-// before it, or reaches one of visitorMarks that best didn't. cut is whether
-// a day before those best was taken from had more visitors, which might have
-// reached the mark, so that only beating best counts.
-func isBestDay(today, best int64, cut bool) bool {
-	return beatsBest(today, best) || (!cut && markReached(best, today) > 0)
+// before it, or reaches one of visitorMarks that no day before it did. older is
+// the most visitors on a day before those best was taken from, or 0.
+func isBestDay(today, best, older int64) bool {
+	return beatsBest(today, best) || markReached(max(best, older), today) > 0
+}
+
+// dayCount is a day's visitors, and when it starts.
+type dayCount struct {
+	visitors int64
+	start    time.Time
+}
+
+// bestPassed returns the best day that a best day of count visitors passed:
+// recent, the best of the bestHistoryDays before it, or older, the best day
+// before those, when that had more. cut is whether older had at least count, so
+// that the day passed only recent.
+func bestPassed(count int64, recent, older dayCount) (prev dayCount, cut bool) {
+	switch {
+	case older.visitors <= recent.visitors:
+		return recent, false
+	case older.visitors < count:
+		return older, false
+	}
+	return recent, true
 }
 
 // dailyCounts are a project's visitors on each of a run of days, and the start
@@ -179,12 +198,12 @@ func (s *Service) bestDaysInZone(ctx context.Context, r reader, z zoneProjects, 
 		}
 		p := Project{ID: id, Loc: z.loc}
 		if n := live[id]; n != nil {
-			if err := s.extendBestDay(ctx, p, n, c, starts, now, endedAfter, res); err != nil {
+			if err := s.extendBestDay(ctx, r, p, n, c, starts, now, endedAfter, res); err != nil {
 				errs = append(errs, err)
 			}
 			continue
 		}
-		if isBestDay(c.visitors[bestGateDays], slices.Max(c.visitors[:bestGateDays]), false) {
+		if isBestDay(c.visitors[bestGateDays], slices.Max(c.visitors[:bestGateDays]), 0) {
 			cands = append(cands, id)
 		}
 	}
@@ -201,7 +220,7 @@ func (s *Service) bestDaysInZone(ctx context.Context, r reader, z zoneProjects, 
 	cands = slices.DeleteFunc(cands, func(id string) bool {
 		visitors := history[id].visitors
 		best, _ := bestOf(visitors)
-		return !hasHistory(visitors, hstarts, z.created[id]) || !isBestDay(days[id].visitors[bestGateDays], best, false)
+		return !hasHistory(visitors, hstarts, z.created[id]) || !isBestDay(days[id].visitors[bestGateDays], best, 0)
 	})
 	if len(cands) == 0 {
 		return errors.Join(errs...)
@@ -211,23 +230,23 @@ func (s *Service) bestDaysInZone(ctx context.Context, r reader, z zoneProjects, 
 		return errors.Join(append(errs, failed(ctx, "read the candidates' older days", err, zone))...)
 	}
 	for _, id := range cands {
-		prev, prevDay := bestOf(history[id].visitors)
-		cut := older[id] > prev
+		best, bestDay := bestOf(history[id].visitors)
 		c := days[id]
 		count := c.visitors[bestGateDays]
-		if !isBestDay(count, prev, cut) {
+		if !isBestDay(count, best, older[id].visitors) {
 			continue
 		}
+		prev, cut := bestPassed(count, dayCount{visitors: best, start: hstarts[bestDay]}, older[id])
 		b := annotationsv1.BestDay_builder{
 			PeakDayVisitorCount:         proto.Int64(count),
 			PeakDayStartTime:            timestamppb.New(today),
-			PreviousBestDayVisitorCount: proto.Int64(prev),
-			PreviousBestDayStartTime:    timestamppb.New(hstarts[prevDay]),
+			PreviousBestDayVisitorCount: proto.Int64(prev.visitors),
+			PreviousBestDayStartTime:    timestamppb.New(prev.start),
 			DayCount:                    proto.Int32(1),
 		}
 		if cut {
 			b.HistoryCut = proto.Bool(true)
-		} else if mark := markReached(prev, count); mark > 0 {
+		} else if mark := markReached(prev.visitors, count); mark > 0 {
 			b.MarkVisitorCount = proto.Int64(mark)
 		}
 		span := coreannotations.Span{Start: today, End: c.end(bestGateDays, now)}
@@ -243,45 +262,58 @@ func (s *Service) bestDaysInZone(ctx context.Context, r reader, z zoneProjects, 
 // the note takes them when they moved since. Today joins the note when it is a
 // best day past the note's best, judged against the best day before the note
 // stored on it, unless the note holds maxNoteDays already, and grows the note
-// while it lasts. A note is written only when its best or its end moves.
-func (s *Service) extendBestDay(ctx context.Context, p Project, n *coreannotations.PugNote, c dailyCounts,
+// while it lasts. A note that is only the best in over a year becomes the best
+// yet once its best day passes the better day before that. A note is written only
+// when its best or its end moves.
+func (s *Service) extendBestDay(ctx context.Context, r reader, p Project, n *coreannotations.PugNote, c dailyCounts,
 	starts []time.Time, now, endedAfter time.Time, res *Result,
 ) error {
 	stored, _ := n.Details.(*annotationsv1.MilestoneDetails)
 	d := stored.GetBestDay()
+	var older dayCount // the better day, which the note doesn't keep
+	if d.GetHistoryCut() {
+		best, err := r.bestBefore(ctx, []string{p.ID}, p.Loc, dayStarts(p.Loc, n.Span.Start, bestHistoryDays+1)[0])
+		if err != nil {
+			return failed(ctx, "read a best day note's older days", err, slog.String("project_id", p.ID))
+		}
+		older = best[p.ID]
+	}
 	today, yesterday := starts[bestGateDays], starts[bestGateDays-1]
-	peak, peakDay := d.GetPeakDayVisitorCount(), d.GetPeakDayStartTime().AsTime()
+	// The note ended in its last day, which is today when that is past today's
+	// start. The day's stored start doesn't tell: in a zone the project has
+	// changed to since, its days start at other times.
+	peak, peakDay := d.GetPeakDayVisitorCount(), yesterday
+	if n.Span.End.After(today) {
+		peakDay = today
+	}
 	span := n.Span
 	todayCount := c.visitors[bestGateDays]
-	switch {
-	case peakDay.Equal(today):
+	if peakDay.Equal(today) {
 		peak = max(peak, todayCount)
 		span.End = later(span.End, c.end(bestGateDays, now))
-	case peakDay.Equal(yesterday):
+	} else {
 		peak = max(peak, c.visitors[bestGateDays-1])
 		span.End = later(span.End, c.end(bestGateDays-1, now))
-		if holdsDay(p.Loc, span.Start, today) && isBestDay(todayCount, peak, d.GetHistoryCut()) {
+		if holdsDay(p.Loc, span.Start, today) && isBestDay(todayCount, peak, older.visitors) {
 			peak, peakDay = todayCount, today
 			span.End = later(span.End, c.end(bestGateDays, now))
 		}
-	default:
-		// Not a note this pass would have left live.
-		return nil
 	}
 	if peak == d.GetPeakDayVisitorCount() && !span.End.After(n.Span.End) {
 		return nil
 	}
 	days := localDate(p.Loc, peakDay).Sub(localDate(p.Loc, span.Start)) / (24 * time.Hour)
+	prev, cut := bestPassed(peak, dayCount{visitors: d.GetPreviousBestDayVisitorCount(), start: d.GetPreviousBestDayStartTime().AsTime()}, older)
 	b := annotationsv1.BestDay_builder{
 		PeakDayVisitorCount:         proto.Int64(peak),
 		PeakDayStartTime:            timestamppb.New(peakDay),
-		PreviousBestDayVisitorCount: proto.Int64(d.GetPreviousBestDayVisitorCount()),
-		PreviousBestDayStartTime:    d.GetPreviousBestDayStartTime(),
+		PreviousBestDayVisitorCount: proto.Int64(prev.visitors),
+		PreviousBestDayStartTime:    timestamppb.New(prev.start),
 		DayCount:                    proto.Int32(int32(days) + 1),
 	}
-	if d.GetHistoryCut() {
+	if cut {
 		b.HistoryCut = proto.Bool(true)
-	} else if mark := markReached(d.GetPreviousBestDayVisitorCount(), peak); mark > 0 {
+	} else if mark := markReached(prev.visitors, peak); mark > 0 {
 		b.MarkVisitorCount = proto.Int64(mark)
 	}
 	return s.writeBestDay(ctx, p, n, endedAfter, span, b.Build(), res)
@@ -320,8 +352,8 @@ func (s *Service) writeBestDay(ctx context.Context, p Project, live *coreannotat
 
 // bestDayText words a best day note, its dates in loc: the best of its days,
 // the best day before them, and the round number of visitors one of them
-// reached first, when one did. With days before the 400 the pass read, it
-// claims only the best day in over a year.
+// reached first, when one did. Short of a better day before the 400, it claims
+// only the best day in over a year.
 func bestDayText(d *annotationsv1.BestDay, span coreannotations.Span, loc *time.Location) string {
 	peakDay := d.GetPeakDayStartTime().AsTime()
 	counts := fmt.Sprintf("%s visitors on %s, past %s on %s.",
@@ -429,13 +461,13 @@ func (r reader) dailyVisitors(ctx context.Context, projectIDs []string, starts [
 	return out, nil
 }
 
-// bestBefore returns, for each of projectIDs with any, the most visitors it had
-// on one of loc's days before end, back to its first. ClickHouse finds each half
+// bestBefore returns, for each of projectIDs with any, the best of loc's days
+// before end, back to its first, the latest on a tie. ClickHouse finds each half
 // hour's day here, since an event can be dated decades back, which makes more
 // days than dailyVisitors could take the starts of. That is the day of its last
 // second: a day starts with the half hour that holds local midnight, as
 // dayStarts has it.
-func (r reader) bestBefore(ctx context.Context, projectIDs []string, loc *time.Location, end time.Time) (map[string]int64, error) {
+func (r reader) bestBefore(ctx context.Context, projectIDs []string, loc *time.Location, end time.Time) (map[string]dayCount, error) {
 	days := chq.NewQuery().
 		Select("project_id").
 		SelectExpr("toDate(bucket + ?, ?) AS day", int64(halfHour/time.Second)-1, loc.String()).
@@ -445,7 +477,7 @@ func (r reader) bestBefore(ctx context.Context, projectIDs []string, loc *time.L
 		GroupBy("project_id", "day")
 	query, args, err := chq.NewQuery().
 		With("days", days).
-		Select("project_id", "max(visitors)").
+		Select("project_id", "max(visitors)", "argMax(day, (visitors, day))").
 		From("days").
 		GroupBy("project_id").
 		WithMaxMemoryUsage(readMaxMemory).
@@ -458,16 +490,18 @@ func (r reader) bestBefore(ctx context.Context, projectIDs []string, loc *time.L
 		return nil, fmt.Errorf("read best days before: %w", err)
 	}
 	defer rows.Close()
-	out := make(map[string]int64, len(projectIDs))
+	out := make(map[string]dayCount, len(projectIDs))
 	for rows.Next() {
 		var (
 			projectID string
 			visitors  uint64
+			day       time.Time // its date, whatever the zone
 		)
-		if err := rows.Scan(&projectID, &visitors); err != nil {
+		if err := rows.Scan(&projectID, &visitors, &day); err != nil {
 			return nil, fmt.Errorf("scan a project's best day before: %w", err)
 		}
-		out[projectID] = int64(visitors)
+		y, m, d := day.Date()
+		out[projectID] = dayCount{visitors: int64(visitors), start: dayStart(loc, y, m, d)}
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("read best days before: %w", err)

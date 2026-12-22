@@ -22,6 +22,10 @@ import (
 // today.
 var bestNow = at(14, 18, 0)
 
+// beforeThe400 is noon on Feb 6, 2025, the last day before the 400 that a best
+// day on March 14 is judged against.
+var beforeThe400 = at(14, 12, 0).AddDate(0, 0, -401)
+
 // everyDay gives n visitors on each March day from first to last, over 08:00 to
 // 20:00 UTC, each new to the project unless an earlier call gave the same
 // prefix. A day before March 1 is in February or earlier, as time.Date has it.
@@ -249,6 +253,49 @@ func TestBestDay(t *testing.T) {
 			"Best day yet: 40 visitors on Mar 14, past 10 on Mar 13.", 40, at(14, 0, 0), 10, at(13, 0, 0), 0, 1)
 	})
 
+	t.Run("a mark, as its note grows", func(t *testing.T) {
+		f := newFixture(t)
+		svc := f.milestonesOn()
+		p := f.project(t, "")
+		f.insert(t, everyDay(p, "day", 10, -18, 13)...)
+		f.insert(t, everyDay(p, "more", 85, 1, 1)...) // 95 on March 1
+		f.insert(t, visits(p, "growing", 120, at(14, 8, 0), 10*time.Hour, "")...)
+		milestonePass(t, svc, at(14, 17, 0)) // by which 108 have come
+		milestonePass(t, svc, at(14, 18, 30))
+		checkBestDay(t, f.oneMilestone(t, p), at(14, 0, 0), at(14, 18, 0),
+			"First 100-visitor day: 120 visitors on Mar 14, past 95 on Mar 1.", 120, at(14, 0, 0), 95, at(1, 0, 0), 100, 1)
+		f.insert(t, morning(p, 140, 15)...)
+		milestonePass(t, svc, at(15, 18, 0))
+		checkBestDay(t, f.oneMilestone(t, p), at(14, 0, 0), at(15, 12, 0),
+			"Best days yet, Mar 14 to 15: 140 visitors on Mar 15, past 95 on Mar 1. No earlier day reached 100.",
+			140, at(15, 0, 0), 95, at(1, 0, 0), 100, 2)
+	})
+
+	// The note's day then starts at another time. Noon UTC is 17:30 in Kolkata,
+	// and 19:00 is 00:30 on the next day, which only joins the note once it is a
+	// best day.
+	t.Run("the project's zone changes", func(t *testing.T) {
+		f := newFixture(t)
+		svc := f.milestonesOn()
+		p := f.project(t, "")
+		for d := -18; d <= 13; d++ {
+			f.insert(t, visits(p, fmt.Sprintf("noon%d", d), 10, at(d, 12, 0), time.Hour, "")...)
+		}
+		f.insert(t, visits(p, "best", 25, at(14, 12, 0), time.Hour, "")...)
+		milestonePass(t, svc, bestNow)
+		if _, err := f.pg.Exec(t.Context(), "update projects set reporting_timezone = 'Asia/Kolkata' where id = $1", p); err != nil {
+			t.Fatal(err)
+		}
+		f.insert(t, visits(p, "quiet", 5, at(14, 19, 0), time.Hour, "")...)
+		milestonePass(t, svc, at(15, 2, 0))
+		checkBestDay(t, f.oneMilestone(t, p), at(14, 0, 0), at(14, 13, 0),
+			"Best day yet: 25 visitors on Mar 14, past 10 on Mar 13.", 25, at(14, 0, 0), 10, at(13, 0, 0), 0, 1)
+		f.insert(t, visits(p, "better", 55, at(15, 6, 0), time.Hour, "")...)
+		milestonePass(t, svc, at(15, 12, 0))
+		checkBestDay(t, f.oneMilestone(t, p), at(14, 0, 0), at(15, 7, 0),
+			"Best days yet, Mar 14 to 15: 60 visitors on Mar 15, past 10 on Mar 13.", 60, at(14, 18, 30), 10, at(13, 0, 0), 0, 2)
+	})
+
 	// The day's last pass ends the note at the pass, within the half hour of the
 	// day's last visitor.
 	t.Run("the day ends after its last pass", func(t *testing.T) {
@@ -362,31 +409,83 @@ func TestBestDay(t *testing.T) {
 			"Best day yet: 25 visitors on Mar 14, past 10 on Mar 13.", 25, at(14, 0, 0), 10, at(13, 0, 0), 0, 1)
 	})
 
-	// The day is then only the best in over a year, and claims no round number:
-	// 100 past 95 isn't a tenth more, so it gets no note.
+	// Short of it, a day is only the best in over a year, and claims no round
+	// number the older day reached: 100 past 95 isn't a tenth more, so it gets no
+	// note. Neither does a tie as the day grows make it the best yet.
 	t.Run("a better day before the 400 days", func(t *testing.T) {
 		f := newFixture(t)
 		svc := f.milestonesOn()
 		p, markOnly := f.project(t, ""), f.project(t, "")
-		old := at(14, 12, 0).AddDate(0, 0, -401)
+		for project, n := range map[string]struct{ older, today int }{p: {118, 105}, markOnly: {100, 100}} {
+			f.insert(t, everyDay(project, "day", 10, -18, 12)...)
+			f.insert(t, morning(project, 95, 13)...)
+			f.insert(t, visits(project, "old", n.older, beforeThe400, time.Minute, "")...)
+			f.insert(t, morning(project, n.today, 14)...)
+		}
+		check := func(text string) {
+			t.Helper()
+			n := f.oneMilestone(t, p)
+			if n.text != text {
+				t.Errorf("text = %q, want %q", n.text, text)
+			}
+			if d := n.details.GetBestDay(); !d.GetHistoryCut() || d.GetMarkVisitorCount() != 0 {
+				t.Errorf("details = %v, want the history cut and no mark", d)
+			}
+		}
+		milestonePass(t, svc, bestNow)
+		check("Best day in over a year: 105 visitors on Mar 14, past 95 on Mar 13.")
+		f.insert(t, visits(p, "later", 13, at(14, 12, 0), time.Hour, "")...)
+		milestonePass(t, svc, bestNow.Add(5*time.Minute))
+		check("Best day in over a year: 118 visitors on Mar 14, past 95 on Mar 13.")
+		if got := f.milestoneNotes(t, markOnly); len(got) != 0 {
+			t.Errorf("100 visitors past 95, and 100 before the 400 days: %d notes, want none", len(got))
+		}
+	})
+
+	// Past it, if only by a visitor, a day is the best of all, and the best before
+	// it is the best older day, the latest of two alike.
+	t.Run("past the best day before the 400 days", func(t *testing.T) {
+		f := newFixture(t)
+		svc := f.milestonesOn()
+		p, markOnly, byOne := f.project(t, ""), f.project(t, ""), f.project(t, "")
 		f.insert(t, everyDay(p, "day", 10, -18, 13)...)
-		f.insert(t, visits(p, "old", 11, old, time.Minute, "")...)
-		f.insert(t, morning(p, 101, 14)...)
+		for daysBefore, n := range map[int]int{20: 60, 10: 60, 0: 40} {
+			f.insert(t, visits(p, fmt.Sprintf("old%d", daysBefore), n, beforeThe400.AddDate(0, 0, -daysBefore), time.Minute, "")...)
+		}
+		f.insert(t, morning(p, 120, 14)...)
 		f.insert(t, everyDay(markOnly, "day", 10, -18, 12)...)
 		f.insert(t, morning(markOnly, 95, 13)...)
-		f.insert(t, visits(markOnly, "old", 96, old, time.Minute, "")...)
+		f.insert(t, visits(markOnly, "old", 96, beforeThe400, time.Minute, "")...)
 		f.insert(t, morning(markOnly, 100, 14)...)
+		f.insert(t, everyDay(byOne, "day", 10, -18, 12)...)
+		f.insert(t, morning(byOne, 95, 13)...)
+		f.insert(t, visits(byOne, "old", 104, beforeThe400, time.Minute, "")...)
+		f.insert(t, morning(byOne, 105, 14)...)
 		milestonePass(t, svc, bestNow)
-		n := f.oneMilestone(t, p)
-		if want := "Best day in over a year: 101 visitors on Mar 14, past 10 on Mar 13."; n.text != want {
-			t.Errorf("text = %q, want %q", n.text, want)
+		older := time.Date(2025, 2, 6, 0, 0, 0, 0, time.UTC)
+		checkBestDay(t, f.oneMilestone(t, p), at(14, 0, 0), at(14, 12, 0),
+			"First 100-visitor day: 120 visitors on Mar 14, past 60 on Jan 27, 2025.", 120, at(14, 0, 0), 60, older.AddDate(0, 0, -10), 100, 1)
+		checkBestDay(t, f.oneMilestone(t, markOnly), at(14, 0, 0), at(14, 12, 0),
+			"First 100-visitor day: 100 visitors on Mar 14, past 96 on Feb 6, 2025.", 100, at(14, 0, 0), 96, older, 100, 1)
+		checkBestDay(t, f.oneMilestone(t, byOne), at(14, 0, 0), at(14, 12, 0),
+			"Best day yet: 105 visitors on Mar 14, past 104 on Feb 6, 2025.", 105, at(14, 0, 0), 104, older, 0, 1)
+	})
+	t.Run("the next day passes the best day before the 400 days", func(t *testing.T) {
+		f := newFixture(t)
+		svc := f.milestonesOn()
+		p := f.project(t, "")
+		f.insert(t, everyDay(p, "day", 10, -18, 13)...)
+		f.insert(t, visits(p, "old", 96, beforeThe400, time.Minute, "")...)
+		f.insert(t, morning(p, 95, 14)...)
+		milestonePass(t, svc, bestNow)
+		if got, want := f.oneMilestone(t, p).text, "Best day in over a year: 95 visitors on Mar 14, past 10 on Mar 13."; got != want {
+			t.Errorf("text = %q, want %q", got, want)
 		}
-		if d := n.details.GetBestDay(); !d.GetHistoryCut() || d.GetMarkVisitorCount() != 0 {
-			t.Errorf("details = %v, want the history cut and no mark", d)
-		}
-		if got := f.milestoneNotes(t, markOnly); len(got) != 0 {
-			t.Errorf("100 visitors past 95, and 96 before the 400 days: %d notes, want none", len(got))
-		}
+		f.insert(t, morning(p, 100, 15)...) // under a tenth more than 95 or 96, but the first 100
+		milestonePass(t, svc, at(15, 18, 0))
+		checkBestDay(t, f.oneMilestone(t, p), at(14, 0, 0), at(15, 12, 0),
+			"Best days yet, Mar 14 to 15: 100 visitors on Mar 15, past 96 on Feb 6, 2025. No earlier day reached 100.",
+			100, at(15, 0, 0), 96, time.Date(2025, 2, 6, 0, 0, 0, 0, time.UTC), 100, 2)
 	})
 
 	// A day before the 400 is one of the project's, like the rest. In Kolkata, 120

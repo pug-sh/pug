@@ -2387,8 +2387,8 @@ type BestDay_builder struct {
 	PeakDayVisitorCount *int64
 	// When that day starts.
 	PeakDayStartTime *timestamppb.Timestamp
-	// Distinct visitors on the best day before the note's first, of the 400
-	// days before it.
+	// Distinct visitors on the best day before the note's first, or on the best
+	// of the 400 days before it when history_cut is set.
 	PreviousBestDayVisitorCount *int64
 	// When that day starts.
 	PreviousBestDayStartTime *timestamppb.Timestamp
@@ -2398,9 +2398,8 @@ type BestDay_builder struct {
 	MarkVisitorCount *int64
 	// The days from the note's first to its last.
 	DayCount *int32
-	// Whether a day before those 400 days had more visitors than the best day
-	// before, so that the note's days are only the best in over a year, and no
-	// mark is claimed.
+	// Whether a day before those 400 days had at least as many visitors as the
+	// best of the note's days, so that they are only the best in over a year.
 	HistoryCut *bool
 }
 
