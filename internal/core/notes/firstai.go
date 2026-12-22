@@ -96,14 +96,12 @@ func (r reader) aiVisits(ctx context.Context, projectIDs []string, from, to time
 
 // firstAIInZone judges one zone's projects on two days: yesterday, up to its
 // end, then today. Yesterday's last pass ran before that day's last visitors
-// came, so today's count them. created is when each project was, by id.
-func (s *Service) firstAIInZone(ctx context.Context, r reader, z zoneProjects, created map[string]time.Time,
-	now time.Time, res *Result,
-) error {
+// came, so today's count them.
+func (s *Service) firstAIInZone(ctx context.Context, r reader, z zoneProjects, now time.Time, res *Result) error {
 	starts := dayStarts(z.loc, now, bestGateDays+2)
 	today := starts[bestGateDays+1]
-	yesterdayErr := s.firstAIOnDay(ctx, r, z, created, starts[:bestGateDays+1], today, res)
-	todayErr := s.firstAIOnDay(ctx, r, z, created, starts[1:], now, res)
+	yesterdayErr := s.firstAIOnDay(ctx, r, z, starts[:bestGateDays+1], today, res)
+	todayErr := s.firstAIOnDay(ctx, r, z, starts[1:], now, res)
 	return errors.Join(yesterdayErr, todayErr)
 }
 
@@ -115,9 +113,7 @@ func (s *Service) firstAIInZone(ctx context.Context, r reader, z zoneProjects, c
 // those either, and among the bestHistoryDays before the day it had visitors on
 // bestMinHistoryDays since it was created, so that a new project's every first
 // isn't a milestone. A note of that day is extended.
-func (s *Service) firstAIOnDay(ctx context.Context, r reader, z zoneProjects, created map[string]time.Time,
-	starts []time.Time, until time.Time, res *Result,
-) error {
+func (s *Service) firstAIOnDay(ctx context.Context, r reader, z zoneProjects, starts []time.Time, until time.Time, res *Result) error {
 	day := starts[bestGateDays]
 	zone := slog.String("time_zone", z.loc.String())
 	visits, err := r.aiVisits(ctx, z.ids, day, until)
@@ -176,7 +172,7 @@ func (s *Service) firstAIOnDay(ctx context.Context, r reader, z zoneProjects, cr
 		return errors.Join(append(errs, failed(ctx, "read the candidates' history", err, zone))...)
 	}
 	for _, id := range cands {
-		if !hasHistory(history[id].visitors, hstarts, created[id]) {
+		if !hasHistory(history[id].visitors, hstarts, z.created[id]) {
 			continue
 		}
 		v := visits[id]

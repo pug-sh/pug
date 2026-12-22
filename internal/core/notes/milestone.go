@@ -128,13 +128,13 @@ func (s *Service) milestones(ctx context.Context, projects []Project, now time.T
 		res  Result
 		errs []error
 	)
-	r, created := reader{ch: s.ch}, createdTimes(projects)
+	r := reader{ch: s.ch}
 	for _, z := range byZone(projects) {
 		starts := dayStarts(z.loc, now, bestGateDays+1)
-		if err := s.bestDaysInZone(ctx, r, z, created, starts, now, &res); err != nil {
+		if err := s.bestDaysInZone(ctx, r, z, starts, now, &res); err != nil {
 			errs = append(errs, err)
 		}
-		if err := s.firstAIInZone(ctx, r, z, created, now, &res); err != nil {
+		if err := s.firstAIInZone(ctx, r, z, now, &res); err != nil {
 			errs = append(errs, err)
 		}
 	}
@@ -144,10 +144,8 @@ func (s *Service) milestones(ctx context.Context, projects []Project, now time.T
 // bestDaysInZone judges one zone's projects' days. A project with a live note
 // is judged against it; any other is a candidate when today passes the best of
 // its last bestGateDays days, and only the candidates' longer history is read,
-// in one read for the zone. created is when each project was created, by id.
-func (s *Service) bestDaysInZone(ctx context.Context, r reader, z zoneProjects, created map[string]time.Time,
-	starts []time.Time, now time.Time, res *Result,
-) error {
+// in one read for the zone.
+func (s *Service) bestDaysInZone(ctx context.Context, r reader, z zoneProjects, starts []time.Time, now time.Time, res *Result) error {
 	today, yesterday := starts[bestGateDays], starts[bestGateDays-1]
 	zone := slog.String("time_zone", z.loc.String())
 
@@ -197,7 +195,7 @@ func (s *Service) bestDaysInZone(ctx context.Context, r reader, z zoneProjects, 
 	cands = slices.DeleteFunc(cands, func(id string) bool {
 		visitors := history[id].visitors
 		best, _ := bestOf(visitors)
-		return !hasHistory(visitors, hstarts, created[id]) || !isBestDay(days[id].visitors[bestGateDays], best, false)
+		return !hasHistory(visitors, hstarts, z.created[id]) || !isBestDay(days[id].visitors[bestGateDays], best, false)
 	})
 	if len(cands) == 0 {
 		return errors.Join(errs...)

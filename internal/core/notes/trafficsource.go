@@ -69,8 +69,9 @@ func (c sourceCandidate) key() pairKey { return pairKey{c.projectID, c.domain} }
 
 // zoneProjects are the live projects in one reporting zone.
 type zoneProjects struct {
-	loc *time.Location
-	ids []string
+	loc     *time.Location
+	ids     []string
+	created map[string]time.Time // when each was created, by id
 }
 
 // byZone groups projects by their zone, in the zones' name order.
@@ -80,9 +81,10 @@ func byZone(projects []Project) []zoneProjects {
 		i := slices.IndexFunc(out, func(z zoneProjects) bool { return z.loc.String() == p.Loc.String() })
 		if i < 0 {
 			i = len(out)
-			out = append(out, zoneProjects{loc: p.Loc})
+			out = append(out, zoneProjects{loc: p.Loc, created: make(map[string]time.Time)})
 		}
 		out[i].ids = append(out[i].ids, p.ID)
+		out[i].created[p.ID] = p.Created
 	}
 	slices.SortFunc(out, func(a, b zoneProjects) int { return strings.Compare(a.loc.String(), b.loc.String()) })
 	return out

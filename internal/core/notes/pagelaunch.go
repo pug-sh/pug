@@ -215,9 +215,9 @@ func (s *Service) pageLaunches(ctx context.Context, projects []Project, now time
 		res  Result
 		errs []error
 	)
-	r, created := reader{ch: s.ch}, createdTimes(projects)
+	r := reader{ch: s.ch}
 	for _, z := range byZone(projects) {
-		if err := s.launchesInZone(ctx, r, z, created, now, &res); err != nil {
+		if err := s.launchesInZone(ctx, r, z, now, &res); err != nil {
 			errs = append(errs, err)
 		}
 	}
@@ -227,13 +227,11 @@ func (s *Service) pageLaunches(ctx context.Context, projects []Project, now time
 // launchesInZone judges one zone's projects on two days: yesterday, up to its
 // end, then today. Yesterday's last pass ran before that day's last visitors
 // came, so today's count them.
-func (s *Service) launchesInZone(ctx context.Context, r reader, z zoneProjects, created map[string]time.Time, now time.Time,
-	res *Result,
-) error {
+func (s *Service) launchesInZone(ctx context.Context, r reader, z zoneProjects, now time.Time, res *Result) error {
 	starts := dayStarts(z.loc, now, launchScreenDays+2)
 	today := starts[launchScreenDays+1]
-	yesterdayErr := s.launchesOnDay(ctx, r, z, created, starts[:launchScreenDays+1], today, res)
-	todayErr := s.launchesOnDay(ctx, r, z, created, starts[1:], now, res)
+	yesterdayErr := s.launchesOnDay(ctx, r, z, starts[:launchScreenDays+1], today, res)
+	todayErr := s.launchesOnDay(ctx, r, z, starts[1:], now, res)
 	return errors.Join(yesterdayErr, todayErr)
 }
 
@@ -247,9 +245,7 @@ func (s *Service) launchesInZone(ctx context.Context, r reader, z zoneProjects, 
 // note starts after the day. One with none is a candidate, noted when it has no
 // views before the window at all and the project's first day came
 // launchMinProjectDays or more days before the page's first view.
-func (s *Service) launchesOnDay(ctx context.Context, r reader, z zoneProjects, created map[string]time.Time, starts []time.Time,
-	until time.Time, res *Result,
-) error {
+func (s *Service) launchesOnDay(ctx context.Context, r reader, z zoneProjects, starts []time.Time, until time.Time, res *Result) error {
 	day := starts[launchScreenDays]
 	windowStart := starts[launchScreenDays-launchWindowDays+1]
 	zone := slog.String("time_zone", z.loc.String())
@@ -309,7 +305,7 @@ func (s *Service) launchesOnDay(ctx context.Context, r reader, z zoneProjects, c
 	}
 	for _, p := range cands {
 		h := history[p]
-		first := localDate(z.loc, later(created[p.projectID], firsts[p.projectID]))
+		first := localDate(z.loc, later(z.created[p.projectID], firsts[p.projectID]))
 		if localDate(z.loc, h.first).Sub(first) < launchMinProjectDays*24*time.Hour {
 			continue
 		}
