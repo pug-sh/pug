@@ -195,7 +195,7 @@ func TestOldBrowserSDKCheck(t *testing.T) {
 }
 
 func TestEmailAddressCheck(t *testing.T) {
-	one := addressPlace{kind: property, propertyName: "contact", events: 9, addresses: 1}
+	one := addressPlace{kind: property, propertyName: "contact", events: 9, addresses: 1, external: 1}
 	for _, tc := range []struct {
 		name   string
 		places []addressPlace
@@ -203,7 +203,9 @@ func TestEmailAddressCheck(t *testing.T) {
 	}{
 		{"none", nil, ok},
 		{"one address a place", []addressPlace{one, one, one}, info},
-		{"people's addresses", []addressPlace{one, {kind: pageURL, events: 2, addresses: 2}}, warn},
+		{"the site's own addresses", []addressPlace{{kind: clickText, events: 40, addresses: 12}}, info},
+		{"one address beside the site's own", []addressPlace{{kind: clickText, events: 40, addresses: 12, external: 1}}, info},
+		{"people's addresses", []addressPlace{one, {kind: pageURL, events: 2, addresses: 2, external: 2}}, warn},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := emailAddressCheck(tc.places, found{}).GetState(); got != tc.want {
@@ -213,7 +215,7 @@ func TestEmailAddressCheck(t *testing.T) {
 	}
 
 	c := emailAddressCheck([]addressPlace{
-		{kind: property, propertyName: "email\x00" + strings.Repeat("n", 200), events: 9, addresses: 1},
+		{kind: property, propertyName: "email\x00" + strings.Repeat("n", 200), events: 9, addresses: 4, external: 1},
 		{kind: clickText, propertyName: "text", events: 5, addresses: 1},
 	}, found{events: 11, first: on(1, 0), last: on(3, 0)})
 	if c.GetEventCount() != 11 {
@@ -221,7 +223,7 @@ func TestEmailAddressCheck(t *testing.T) {
 	}
 	seen(t, c, on(1, 0), on(3, 0))
 	// A name is cleaned and cut, and a click's text has none.
-	want := []place{{property, "email" + strings.Repeat("n", 123), 9, 1}, {clickText, "", 5, 1}}
+	want := []place{{property, "email" + strings.Repeat("n", 123), 9, 4, 1}, {clickText, "", 5, 1, 0}}
 	if got := places(c); !slices.Equal(got, want) {
 		t.Errorf("places = %v, want %v", got, want)
 	}
@@ -231,7 +233,7 @@ func TestClocksAheadCheck(t *testing.T) {
 	from := on(1, 12)
 	quiet := day{start: on(2, 0), events: 1000, ahead: 10, visitorsAhead: 6}
 	busy := day{start: on(3, 0), events: 2000, ahead: 120, visitorsAhead: 40}
-	bad := day{start: on(4, 0), events: 200, ahead: 20, visitorsAhead: 5}
+	bad := day{start: on(4, 0), events: 200, ahead: 20, visitorsAhead: 3}
 	seenAhead := found{events: 150, first: on(1, 13), last: on(4, 2)}
 	for _, tc := range []struct {
 		name    string
@@ -246,7 +248,7 @@ func TestClocksAheadCheck(t *testing.T) {
 		{"a small share", []day{quiet}, seenAhead, info, on(2, 0), 0.01, 1000},
 		{"the largest share, not the most events", []day{quiet, busy, bad}, seenAhead, warn, on(4, 0), 0.1, 3200},
 		{"a day too small to judge", []day{{start: on(2, 0), events: 99, ahead: 99, visitorsAhead: 9}}, seenAhead, info, time.Time{}, 0, 99},
-		{"too few visitors to judge", []day{{start: on(2, 0), events: 100, ahead: 100, visitorsAhead: 4}}, seenAhead, info, time.Time{}, 0, 100},
+		{"too few visitors to judge", []day{{start: on(2, 0), events: 100, ahead: 100, visitorsAhead: 2}}, seenAhead, info, time.Time{}, 0, 100},
 		{"the day the window starts in", []day{{start: on(1, 0), events: 300, ahead: 300, visitorsAhead: 9}, quiet}, seenAhead, info, on(2, 0), 0.01, 1300},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

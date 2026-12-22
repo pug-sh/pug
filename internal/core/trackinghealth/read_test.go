@@ -2,6 +2,7 @@ package trackinghealth
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -230,9 +231,9 @@ func TestOldBrowserSDKFindsThePugWebReleasesWithoutPlatform(t *testing.T) {
 
 // place is an EmailAddressPlace a test can compare.
 type place struct {
-	kind              healthv1.EmailAddressPlaceKind
-	name              string
-	events, addresses int64
+	kind                        healthv1.EmailAddressPlaceKind
+	name                        string
+	events, addresses, external int64
 }
 
 const (
@@ -244,7 +245,7 @@ const (
 func places(c *healthv1.TrackingCheck) []place {
 	var out []place
 	for _, p := range c.GetEmailAddresses().GetPlaces() {
-		out = append(out, place{p.GetKind(), p.GetName(), p.GetEventCount(), p.GetAddressCount()})
+		out = append(out, place{p.GetKind(), p.GetName(), p.GetEventCount(), p.GetAddressCount(), p.GetExternalAddressCount()})
 	}
 	return out
 }
@@ -287,11 +288,11 @@ func TestEmailAddressesCountsPlacesNotValues(t *testing.T) {
 	}
 	seen(t, c, at(9), at(1))
 	want := []place{
-		{property, "email", 3, 2},
-		{pageURL, "", 3, 1},
-		{property, "contact", 2, 1},
-		{clickText, "", 1, 1},
-		{property, "text", 1, 1},
+		{property, "email", 3, 2, 2},
+		{pageURL, "", 3, 1, 1},
+		{property, "contact", 2, 1, 1},
+		{clickText, "", 1, 1, 1},
+		{property, "text", 1, 1, 1},
 	}
 	if got := places(c); fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Errorf("places = %v,\nwant %v", got, want)
@@ -325,23 +326,54 @@ func TestEmailAddressesOfOnePlace(t *testing.T) {
 				custom("contact_shown", site, "contact", "press@mail.example.com"),
 				view("https://shop.example.com/thanks?to=orders@example.com"),
 			},
-			ok, 0, nil,
+			info, 4, []place{{clickText, "", 2, 2, 0}, {property, "contact", 1, 1, 0}, {pageURL, "", 1, 1, 0}},
+		},
+		{
+			"one address beside the site's own",
+			[]testutil.Event{
+				custom("click", site, "text", "sales@example.com"),
+				custom("click", site, "text", "help@example.com"),
+				custom("click", site, "text", "shop@example.net"),
+			},
+			info, 3, []place{{clickText, "", 3, 3, 1}},
+		},
+		{
+			"people's addresses beside the site's own",
+			[]testutil.Event{
+				custom("click", site, "text", "sales@example.com"),
+				custom("click", site, "text", "ana@example.org"),
+				custom("click", site, "text", "bo@example.org"),
+			},
+			warn, 3, []place{{clickText, "", 3, 3, 2}},
+		},
+		{
+			"one address on its own site and on another",
+			[]testutil.Event{
+				custom("click", site, "text", "sales@example.com"),
+				custom("click", "https://blog.example.net/", "text", "Sales@Example.com"),
+			},
+			info, 2, []place{{clickText, "", 2, 1, 1}},
+		},
+		{
+			"the site's own and another's in one URL",
+			[]testutil.Event{view("https://shop.example.com/invite?from=orders@example.com&to=ana@example.org")},
+			info, 1, []place{{pageURL, "", 1, 2, 1}},
 		},
 		{
 			"addresses with no page to be the site's of",
 			[]testutil.Event{custom("signup", "", "email", "ana@example.org"), custom("signup", "", "email", "bo@example.org")},
-			warn, 2, []place{{property, "email", 2, 2}},
+			warn, 2, []place{{property, "email", 2, 2, 2}},
 		},
 		{
 			// pug-web cuts a dead_click's text at 20 characters.
 			"a contact link's dead click",
 			[]testutil.Event{custom("click", site, "text", "customers@example.net"), custom("dead_click", site, "text", "customers@example.ne")},
-			info, 1, []place{{clickText, "", 1, 1}},
+			info, 1, []place{{clickText, "", 1, 1, 1}},
 		},
 		{
 			"another property of a click",
 			[]testutil.Event{custom("click", site, "label", "ana@example.org"), custom("dead_click", site, "label", "ana@example.org")},
-			info, 2, []place{{property, "label", 2, 1}},
+			info, 2, []place{{property, "label", 2, 1, 1}},
 		},
 		{
 			"one address behind two encoded paths",
@@ -349,7 +381,7 @@ func TestEmailAddressesOfOnePlace(t *testing.T) {
 				view("https://shop.example.com/login?next=%2Fwelcome%3Femail%3Dana%40example.org"),
 				view("https://shop.example.com/login?next=%2Fcart%3Femail%3Dana%40example.org"),
 			},
-			info, 2, []place{{pageURL, "", 2, 1}},
+			info, 2, []place{{pageURL, "", 2, 1, 1}},
 		},
 		{
 			"handles in encoded URLs",
@@ -365,12 +397,12 @@ func TestEmailAddressesOfOnePlace(t *testing.T) {
 				view("https://shop.example.com/invite?from=cy@example.org&to=ana@example.org&cc=ANA@example.org"),
 				view("https://shop.example.com/invite?from=cy@example.org&to=bo@example.org"),
 			},
-			warn, 2, []place{{pageURL, "", 2, 3}},
+			warn, 2, []place{{pageURL, "", 2, 3, 3}},
 		},
 		{
 			"one address in each of two places",
 			[]testutil.Event{custom("signup", site, "email", "ana@example.org"), custom("signup", site, "backup", "bo@example.org")},
-			info, 2, []place{{property, "backup", 1, 1}, {property, "email", 1, 1}},
+			info, 2, []place{{property, "backup", 1, 1, 1}, {property, "email", 1, 1, 1}},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -404,24 +436,28 @@ func TestEmailAddressesListsPeoplesFirst(t *testing.T) {
 		t.Errorf("one address a place: state = %v with %d places, want INFO with 20", c.GetState(), len(got))
 	}
 
-	// The place with the fewest events, and the only one with two addresses.
+	// The place with the fewest events, and the only one with two addresses that
+	// aren't the site's own, and one with more events that holds two of those.
+	own := page(now.Add(-day24), "https://shop.example.com/", "web", "")
+	own.Custom = map[string]string{"contact": "sales@example.com"}
+	f.insert(times(3, own)...)
+	own.Custom = map[string]string{"contact": "help@example.com"}
 	f.insert(
+		own,
 		testutil.Event{Kind: "signup", Custom: map[string]string{"zz": "ana@example.org"}, OccurTime: now.Add(-day24)},
 		testutil.Event{Kind: "signup", Custom: map[string]string{"zz": "bo@example.org"}, OccurTime: now.Add(-day24)},
 	)
 	c = f.check(Project{Timezone: "UTC"}, now, healthv1.TrackingCheckKind_TRACKING_CHECK_KIND_EMAIL_ADDRESSES)
-	if c.GetState() != warn || c.GetEventCount() != 62 {
-		t.Errorf("state = %v, count = %d, want WARN over every place's 62", c.GetState(), c.GetEventCount())
+	if c.GetState() != warn || c.GetEventCount() != 66 {
+		t.Errorf("state = %v, count = %d, want WARN over every place's 66", c.GetState(), c.GetEventCount())
 	}
 	got := places(c)
 	if len(got) != 20 {
-		t.Fatalf("%d places, want the first 20 of 21", len(got))
+		t.Fatalf("%d places, want the first 20 of 22", len(got))
 	}
-	if want := (place{property, "zz", 2, 2}); got[0] != want {
-		t.Errorf("first place = %v, want %v", got[0], want)
-	}
-	if want := (place{property, "p00", 3, 1}); got[1] != want {
-		t.Errorf("second place = %v, want %v", got[1], want)
+	want := []place{{property, "zz", 2, 2, 2}, {property, "contact", 4, 2, 0}, {property, "p00", 3, 1, 1}}
+	if !slices.Equal(got[:3], want) {
+		t.Errorf("first places = %v, want %v", got[:3], want)
 	}
 }
 
@@ -443,13 +479,13 @@ func TestClocksAheadJudgesADay(t *testing.T) {
 	}{
 		{"none ahead", [][]sent{onTime(100, noon)}, ok, 0, 0, 100, 0},
 		{"one event ahead", [][]sent{onTime(100, noon), {{visitor: "ahead", n: 1, at: noon, ahead: late}}}, info, 1, 0, 101, 0},
-		{"5% of a day ahead", [][]sent{onTime(95, noon), visitors(5, sent{visitor: "ahead", at: noon, ahead: late})},
+		{"5% of a day ahead", [][]sent{onTime(95, noon), visitors(2, sent{visitor: "ahead", at: noon, ahead: late}), {{visitor: "c", n: 3, at: noon, ahead: late}}},
 			warn, 5, 0, 100, 0.05},
 		{"under 5% ahead", [][]sent{onTime(120, noon), visitors(5, sent{visitor: "ahead", at: noon, ahead: late})},
 			info, 5, 0, 125, 0.04},
 		{"a day of 99 events", [][]sent{visitors(99, sent{visitor: "ahead", at: noon, ahead: late})},
 			info, 99, 0, 99, 0},
-		{"four visitors' clocks", [][]sent{onTime(80, noon), visitors(3, sent{visitor: "ahead", at: noon, ahead: late}), {{visitor: "d", n: 17, at: noon, ahead: time.Hour}}},
+		{"two visitors' clocks", [][]sent{onTime(80, noon), {{visitor: "a", n: 1, at: noon, ahead: late}, {visitor: "b", n: 19, at: noon, ahead: time.Hour}}},
 			info, 20, 0, 100, 0},
 		{
 			"the day the window starts in", [][]sent{

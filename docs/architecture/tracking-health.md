@@ -48,14 +48,16 @@ details list the releases found and the first one that fixes it. `WARN` on any e
 - a page's URL, with every address anywhere in it, encoded or not.
 
 For each place the check counts the events and the distinct addresses, lowercased, and never
-returns an address. An address at the domain of the event's page is the site's own, as in a contact
-link, and is left out: `hello@shop.example.com` on `www.shop.example.com`. So a company's own tool
-on its own domain can hold its staff's addresses unseen. Profile traits are left out too: an
-address there was sent on purpose, as identify's email.
+returns an address. It also counts how many of the addresses are external: on an event whose page is
+at another domain, or that has no page. The rest are taken for the site's own, as in a contact link:
+`hello@shop.example.com` on `www.shop.example.com`. Profile traits are left out: an address there was
+sent on purpose, as identify's email.
 
-`WARN` when one place holds two addresses or more, which are usually people's; `INFO` when each
-place holds one, which is often a contact link's at a mail provider. The details list 20 places at
-most, those with two addresses or more first.
+`WARN` when one place holds two external addresses or more, which are usually people's. `INFO` for
+any others: one external address alone is often a contact link's at a mail provider. The site's own
+are only `INFO` however many they are, so a company's tool on its own domain gets no warning for the
+staff addresses it sends. The details list 20 places at most, those with two external addresses or
+more first.
 
 `OK` is no promise that events hold no address. The check doesn't look for one inside a longer
 text, nor in a page's title or `$referrer`. An image path such as `/logo@2x.png` in a page URL
@@ -68,7 +70,7 @@ project's reporting zone when:
 
 - it starts after the window does, since the window holds only the end of its first day;
 - it has 100 events or more, since a few events on a quiet day would make any share;
-- 5 visitors or more sent an event ahead, since fewer are their own devices' clocks, which a site
+- 3 visitors or more sent an event ahead, since fewer are their own devices' clocks, which a site
   can't fix.
 
 `WARN` when 5% or more of such a day's events were ahead; `INFO` when any event was. The details

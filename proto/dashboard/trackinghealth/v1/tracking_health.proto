@@ -43,16 +43,16 @@ export enum TrackingCheckKind {
   // release counts its bots as people. WARN when it found any.
   TRACKING_CHECK_KIND_OLD_BROWSER_SDK = 1;
   // Email addresses in what events carry: a custom property's value, a click's
-  // text or a page's URL. An address at the domain of the event's page is left
-  // out as the site's own, and profile traits are left out since an address
-  // there was sent on purpose. WARN when a place holds two or more distinct
-  // addresses, which are usually people's; INFO when each place holds one,
-  // which is often a contact link's.
+  // text or a page's URL. Profile traits are left out, since an address there
+  // was sent on purpose. WARN when a place holds two or more distinct addresses
+  // at another domain than their event's page, which are usually people's. INFO
+  // for any others: one alone is often a contact link's, and those at the
+  // page's own domain are taken for the site's.
   TRACKING_CHECK_KIND_EMAIL_ADDRESSES = 2;
   // Events dated 5 minutes or more after they arrived, as when a clock runs
   // ahead or a local time is sent as UTC. It counts the events dated from the
   // window's start on, later than its end included. It judges each day that is
-  // wholly after the window's start, has 100 events or more, and has 5 visitors
+  // wholly after the window's start, has 100 events or more, and has 3 visitors
   // or more with an event ahead, since fewer are only their own devices'
   // clocks. WARN when 5% or more of such a day's events were ahead; INFO when
   // any event was.
@@ -110,8 +110,8 @@ export message SdkVersionCount {
 }
 
 export message EmailAddressDetails {
-  // Where the addresses were, at most 20 places: those that held two or more
-  // distinct addresses first, then the most events first.
+  // Where the addresses were, at most 20 places: those with an
+  // external_address_count of two or more first, then the most events first.
   repeated EmailAddressPlace places = 1;
 }
 
@@ -127,6 +127,10 @@ export message EmailAddressPlace {
   // How many distinct addresses it held, an address counted once whatever its
   // letters' case. Past some 50,000 it is an estimate, within about 1%.
   int64 address_count = 4;
+  // How many of those were on an event whose page is at another domain, or that
+  // has no page. Two or more make the check WARN. The rest are taken for the
+  // site's own, as in a contact link.
+  int64 external_address_count = 5;
 }
 
 export enum EmailAddressPlaceKind {

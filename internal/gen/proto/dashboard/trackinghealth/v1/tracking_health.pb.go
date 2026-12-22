@@ -31,16 +31,16 @@ const (
 	// release counts its bots as people. WARN when it found any.
 	TrackingCheckKind_TRACKING_CHECK_KIND_OLD_BROWSER_SDK TrackingCheckKind = 1
 	// Email addresses in what events carry: a custom property's value, a click's
-	// text or a page's URL. An address at the domain of the event's page is left
-	// out as the site's own, and profile traits are left out since an address
-	// there was sent on purpose. WARN when a place holds two or more distinct
-	// addresses, which are usually people's; INFO when each place holds one,
-	// which is often a contact link's.
+	// text or a page's URL. Profile traits are left out, since an address there
+	// was sent on purpose. WARN when a place holds two or more distinct addresses
+	// at another domain than their event's page, which are usually people's. INFO
+	// for any others: one alone is often a contact link's, and those at the
+	// page's own domain are taken for the site's.
 	TrackingCheckKind_TRACKING_CHECK_KIND_EMAIL_ADDRESSES TrackingCheckKind = 2
 	// Events dated 5 minutes or more after they arrived, as when a clock runs
 	// ahead or a local time is sent as UTC. It counts the events dated from the
 	// window's start on, later than its end included. It judges each day that is
-	// wholly after the window's start, has 100 events or more, and has 5 visitors
+	// wholly after the window's start, has 100 events or more, and has 3 visitors
 	// or more with an event ahead, since fewer are only their own devices'
 	// clocks. WARN when 5% or more of such a day's events were ahead; INFO when
 	// any event was.
@@ -1018,8 +1018,8 @@ func (x *EmailAddressDetails) SetPlaces(v []*EmailAddressPlace) {
 type EmailAddressDetails_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
-	// Where the addresses were, at most 20 places: those that held two or more
-	// distinct addresses first, then the most events first.
+	// Where the addresses were, at most 20 places: those with an
+	// external_address_count of two or more first, then the most events first.
 	Places []*EmailAddressPlace
 }
 
@@ -1033,15 +1033,16 @@ func (b0 EmailAddressDetails_builder) Build() *EmailAddressDetails {
 
 // A place in events that held email addresses: never an address, only counts.
 type EmailAddressPlace struct {
-	state                   protoimpl.MessageState `protogen:"opaque.v1"`
-	xxx_hidden_Kind         EmailAddressPlaceKind  `protobuf:"varint,1,opt,name=kind,enum=dashboard.trackinghealth.v1.EmailAddressPlaceKind"`
-	xxx_hidden_Name         *string                `protobuf:"bytes,2,opt,name=name"`
-	xxx_hidden_EventCount   int64                  `protobuf:"varint,3,opt,name=event_count,json=eventCount"`
-	xxx_hidden_AddressCount int64                  `protobuf:"varint,4,opt,name=address_count,json=addressCount"`
-	XXX_raceDetectHookData  protoimpl.RaceDetectHookData
-	XXX_presence            [1]uint32
-	unknownFields           protoimpl.UnknownFields
-	sizeCache               protoimpl.SizeCache
+	state                           protoimpl.MessageState `protogen:"opaque.v1"`
+	xxx_hidden_Kind                 EmailAddressPlaceKind  `protobuf:"varint,1,opt,name=kind,enum=dashboard.trackinghealth.v1.EmailAddressPlaceKind"`
+	xxx_hidden_Name                 *string                `protobuf:"bytes,2,opt,name=name"`
+	xxx_hidden_EventCount           int64                  `protobuf:"varint,3,opt,name=event_count,json=eventCount"`
+	xxx_hidden_AddressCount         int64                  `protobuf:"varint,4,opt,name=address_count,json=addressCount"`
+	xxx_hidden_ExternalAddressCount int64                  `protobuf:"varint,5,opt,name=external_address_count,json=externalAddressCount"`
+	XXX_raceDetectHookData          protoimpl.RaceDetectHookData
+	XXX_presence                    [1]uint32
+	unknownFields                   protoimpl.UnknownFields
+	sizeCache                       protoimpl.SizeCache
 }
 
 func (x *EmailAddressPlace) Reset() {
@@ -1102,24 +1103,36 @@ func (x *EmailAddressPlace) GetAddressCount() int64 {
 	return 0
 }
 
+func (x *EmailAddressPlace) GetExternalAddressCount() int64 {
+	if x != nil {
+		return x.xxx_hidden_ExternalAddressCount
+	}
+	return 0
+}
+
 func (x *EmailAddressPlace) SetKind(v EmailAddressPlaceKind) {
 	x.xxx_hidden_Kind = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 4)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 0, 5)
 }
 
 func (x *EmailAddressPlace) SetName(v string) {
 	x.xxx_hidden_Name = &v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 4)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 1, 5)
 }
 
 func (x *EmailAddressPlace) SetEventCount(v int64) {
 	x.xxx_hidden_EventCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 4)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 2, 5)
 }
 
 func (x *EmailAddressPlace) SetAddressCount(v int64) {
 	x.xxx_hidden_AddressCount = v
-	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 4)
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 3, 5)
+}
+
+func (x *EmailAddressPlace) SetExternalAddressCount(v int64) {
+	x.xxx_hidden_ExternalAddressCount = v
+	protoimpl.X.SetPresent(&(x.XXX_presence[0]), 4, 5)
 }
 
 func (x *EmailAddressPlace) HasKind() bool {
@@ -1150,6 +1163,13 @@ func (x *EmailAddressPlace) HasAddressCount() bool {
 	return protoimpl.X.Present(&(x.XXX_presence[0]), 3)
 }
 
+func (x *EmailAddressPlace) HasExternalAddressCount() bool {
+	if x == nil {
+		return false
+	}
+	return protoimpl.X.Present(&(x.XXX_presence[0]), 4)
+}
+
 func (x *EmailAddressPlace) ClearKind() {
 	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 0)
 	x.xxx_hidden_Kind = EmailAddressPlaceKind_EMAIL_ADDRESS_PLACE_KIND_UNSPECIFIED
@@ -1170,6 +1190,11 @@ func (x *EmailAddressPlace) ClearAddressCount() {
 	x.xxx_hidden_AddressCount = 0
 }
 
+func (x *EmailAddressPlace) ClearExternalAddressCount() {
+	protoimpl.X.ClearPresent(&(x.XXX_presence[0]), 4)
+	x.xxx_hidden_ExternalAddressCount = 0
+}
+
 type EmailAddressPlace_builder struct {
 	_ [0]func() // Prevents comparability and use of unkeyed literals for the builder.
 
@@ -1183,6 +1208,10 @@ type EmailAddressPlace_builder struct {
 	// How many distinct addresses it held, an address counted once whatever its
 	// letters' case. Past some 50,000 it is an estimate, within about 1%.
 	AddressCount *int64
+	// How many of those were on an event whose page is at another domain, or that
+	// has no page. Two or more make the check WARN. The rest are taken for the
+	// site's own, as in a contact link.
+	ExternalAddressCount *int64
 }
 
 func (b0 EmailAddressPlace_builder) Build() *EmailAddressPlace {
@@ -1190,20 +1219,24 @@ func (b0 EmailAddressPlace_builder) Build() *EmailAddressPlace {
 	b, x := &b0, m0
 	_, _ = b, x
 	if b.Kind != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 4)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 0, 5)
 		x.xxx_hidden_Kind = *b.Kind
 	}
 	if b.Name != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 4)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 1, 5)
 		x.xxx_hidden_Name = b.Name
 	}
 	if b.EventCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 4)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 2, 5)
 		x.xxx_hidden_EventCount = *b.EventCount
 	}
 	if b.AddressCount != nil {
-		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 4)
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 3, 5)
 		x.xxx_hidden_AddressCount = *b.AddressCount
+	}
+	if b.ExternalAddressCount != nil {
+		protoimpl.X.SetPresentNonAtomic(&(x.XXX_presence[0]), 4, 5)
+		x.xxx_hidden_ExternalAddressCount = *b.ExternalAddressCount
 	}
 	return m0
 }
@@ -1476,13 +1509,14 @@ const file_dashboard_trackinghealth_v1_tracking_health_proto_rawDesc = "" +
 	"\vevent_count\x18\x02 \x01(\x03R\n" +
 	"eventCountX\x02\"_\n" +
 	"\x13EmailAddressDetails\x12F\n" +
-	"\x06places\x18\x01 \x03(\v2..dashboard.trackinghealth.v1.EmailAddressPlaceR\x06placesX\x02\"\xb7\x01\n" +
+	"\x06places\x18\x01 \x03(\v2..dashboard.trackinghealth.v1.EmailAddressPlaceR\x06placesX\x02\"\xed\x01\n" +
 	"\x11EmailAddressPlace\x12F\n" +
 	"\x04kind\x18\x01 \x01(\x0e22.dashboard.trackinghealth.v1.EmailAddressPlaceKindR\x04kind\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1f\n" +
 	"\vevent_count\x18\x03 \x01(\x03R\n" +
 	"eventCount\x12#\n" +
-	"\raddress_count\x18\x04 \x01(\x03R\faddressCountX\x02\"\xe9\x01\n" +
+	"\raddress_count\x18\x04 \x01(\x03R\faddressCount\x124\n" +
+	"\x16external_address_count\x18\x05 \x01(\x03R\x14externalAddressCountX\x02\"\xe9\x01\n" +
 	"\x12ClocksAheadDetails\x12.\n" +
 	"\x13checked_event_count\x18\x01 \x01(\x03R\x11checkedEventCount\x12,\n" +
 	"\x12future_event_count\x18\x02 \x01(\x03R\x10futureEventCount\x12K\n" +

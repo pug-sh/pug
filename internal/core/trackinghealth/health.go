@@ -37,8 +37,8 @@ const (
 	maxPlaces = 20
 	// maxNameRunes is the longest property name the email check returns.
 	maxNameRunes = 128
-	// peopleAddresses is how many distinct addresses one place must hold to be
-	// taken for people's: one is often a contact link's.
+	// peopleAddresses is how many distinct addresses that aren't the site's own
+	// one place must hold to be taken for people's: one is often a contact link's.
 	peopleAddresses = 2
 
 	// aheadBy is how much later than its arrival an event must be dated to count
@@ -49,7 +49,7 @@ const (
 	dayMinEvents = 100
 	// dayMinVisitors is the fewest visitors with an event ahead a day needs to be
 	// judged: fewer are their own devices' clocks, which a site can't fix.
-	dayMinVisitors = 5
+	dayMinVisitors = 3
 	// dayShareAhead is the share of a judged day's events ahead that makes the
 	// check WARN.
 	dayShareAhead = 0.05
@@ -204,20 +204,24 @@ type addressPlace struct {
 	kind              healthv1.EmailAddressPlaceKind
 	propertyName      string
 	events, addresses int64
+	// external is how many of the addresses were on an event whose page is at
+	// another domain, or that has no page.
+	external int64
 }
 
 // emailAddressCheck judges the places that held addresses, and all, the events
-// that held one anywhere. A place that holds peopleAddresses is among places
-// if any does.
+// that held one anywhere. A place with peopleAddresses external ones is among
+// places if any has them.
 func emailAddressCheck(places []addressPlace, all found) *healthv1.TrackingCheck {
 	details := healthv1.EmailAddressDetails_builder{}.Build()
 	var most int64
 	for _, p := range places {
-		most = max(most, p.addresses)
+		most = max(most, p.external)
 		place := healthv1.EmailAddressPlace_builder{
-			Kind:         p.kind.Enum(),
-			EventCount:   proto.Int64(p.events),
-			AddressCount: proto.Int64(p.addresses),
+			Kind:                 p.kind.Enum(),
+			EventCount:           proto.Int64(p.events),
+			AddressCount:         proto.Int64(p.addresses),
+			ExternalAddressCount: proto.Int64(p.external),
 		}.Build()
 		if p.kind == healthv1.EmailAddressPlaceKind_EMAIL_ADDRESS_PLACE_KIND_PROPERTY {
 			place.SetName(cleanText(p.propertyName, maxNameRunes))
@@ -228,7 +232,7 @@ func emailAddressCheck(places []addressPlace, all found) *healthv1.TrackingCheck
 	switch {
 	case most >= peopleAddresses:
 		state = healthv1.TrackingCheckState_TRACKING_CHECK_STATE_WARN
-	case most > 0:
+	case len(places) > 0:
 		state = healthv1.TrackingCheckState_TRACKING_CHECK_STATE_INFO
 	}
 	c := healthv1.TrackingCheck_builder{State: state.Enum(), EmailAddresses: details}.Build()

@@ -99,16 +99,17 @@ func (r reader) emailAddresses(ctx context.Context) (*healthv1.TrackingCheck, er
 		From("events").
 		Where(r.inWindow(chq.RawCond("(arrayExists(v -> position(ifNull(v, ''), '@') > 0, custom_properties.values.String) " +
 			"OR position(url, '@') > 0 OR position(url, '%40') > 0)"))...)
-	// The places left without the site's own addresses, numbered within their
-	// event: (place, name, addresses, number).
+	// The places that hold an address, numbered within their event: (place, name,
+	// addresses, number).
 	hits := chq.NewQuery().
 		Select(
 			"occur_time",
-			"arrayFilter(p -> notEmpty(p.3), arrayMap(p -> tuple(p.1, p.2, "+
-				"arrayFilter(a -> cutToFirstSignificantSubdomain(concat('https://', splitByChar('@', a)[2])) != site, p.3)), places)) AS held",
+			"site",
+			"arrayFilter(p -> notEmpty(p.3), places) AS held",
 			"arrayJoin(arrayMap((p, n) -> tuple(p.1, p.2, p.3, n), held, arrayEnumerate(held))) AS hit",
 		).
 		From("texts")
+	// An address at the registrable domain of its event's page is the site's own.
 	places := chq.NewQuery().
 		Select(
 			"hit.1 AS place",
@@ -116,6 +117,7 @@ func (r reader) emailAddresses(ctx context.Context) (*healthv1.TrackingCheck, er
 			"count() AS events",
 			"countIf(hit.4 = 1) AS first_hits",
 			"uniqArray(hit.3) AS addresses",
+			"uniqArray(arrayFilter(a -> cutToFirstSignificantSubdomain(concat('https://', splitByChar('@', a)[2])) != site, hit.3)) AS external_addresses",
 			"min(occur_time) AS first",
 			"max(occur_time) AS last",
 		).
@@ -127,10 +129,10 @@ func (r reader) emailAddresses(ctx context.Context) (*healthv1.TrackingCheck, er
 		With("texts", texts).
 		With("hits", hits).
 		With("places", places).
-		Select("place", "name", "events", "addresses",
+		Select("place", "name", "events", "addresses", "external_addresses",
 			"sum(first_hits) OVER ()", "min(first) OVER ()", "max(last) OVER ()").
 		From("places").
-		OrderBy(fmt.Sprintf("addresses >= %d DESC", peopleAddresses), "events DESC", "place", "name").
+		OrderBy(fmt.Sprintf("external_addresses >= %d DESC", peopleAddresses), "events DESC", "place", "name").
 		Limit(maxPlaces).
 		WithMaxMemoryUsage(readMaxMemory).
 		Build()
@@ -147,11 +149,11 @@ func (r reader) emailAddresses(ctx context.Context) (*healthv1.TrackingCheck, er
 	for rows.Next() {
 		var p addressPlace
 		var place string
-		var events, addresses, total uint64
-		if err := rows.Scan(&place, &p.propertyName, &events, &addresses, &total, &all.first, &all.last); err != nil {
+		var events, addresses, external, total uint64
+		if err := rows.Scan(&place, &p.propertyName, &events, &addresses, &external, &total, &all.first, &all.last); err != nil {
 			return nil, fmt.Errorf("scan a place's email addresses: %w", err)
 		}
-		p.kind, p.events, p.addresses = placeKind(place), int64(events), int64(addresses)
+		p.kind, p.events, p.addresses, p.external = placeKind(place), int64(events), int64(addresses), int64(external)
 		all.events = int64(total)
 		out = append(out, p)
 	}
