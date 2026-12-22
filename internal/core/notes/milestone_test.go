@@ -679,6 +679,25 @@ func TestBestDayLeavesBurstsOut(t *testing.T) {
 		checkBestDay(t, f.oneMilestone(t, p), at(13, 18, 30), at(14, 7, 0), textLess, 25, at(13, 18, 30), 10, at(12, 18, 30), 0, 1)
 	})
 
+	// The note's day then starts before the note does: at 00:00 on Mar 14 in
+	// Kolkata, which is 18:30 the day before.
+	t.Run("on the day, once the project's zone changed", func(t *testing.T) {
+		f := newFixture(t)
+		p := f.project(t, "")
+		for d := -18; d <= 13; d++ {
+			f.insert(t, visits(p, fmt.Sprintf("noon%d", d), 10, at(d, 12, 0), time.Hour, "")...)
+		}
+		f.insert(t, visits(p, "today", 25, at(14, 12, 0), time.Hour, "")...)
+		milestonePass(t, f.milestonesOn(), bestNow)
+		check(t, f.oneMilestone(t, p), at(14, 13, 0), false)
+		if _, err := f.pg.Exec(t.Context(), "update projects set reporting_timezone = 'Asia/Kolkata' where id = $1", p); err != nil {
+			t.Fatal(err)
+		}
+		f.burst(t, p, 100, at(14, 16, 40), 10*time.Minute)
+		milestonePass(t, f.milestonesOn(), at(15, 2, 0))
+		checkBestDay(t, f.oneMilestone(t, p), at(14, 0, 0), at(14, 17, 0), textLess, 25, at(13, 18, 30), 10, at(13, 0, 0), 0, 1)
+	})
+
 	t.Run("as the burst pass notes them", func(t *testing.T) {
 		f := newFixture(t)
 		p := seed(t, f)

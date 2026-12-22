@@ -395,9 +395,8 @@ func (s *Service) extendBestDay(ctx context.Context, r reader, p Project, n *cor
 		b.MarkVisitorCount = proto.Int64(mark)
 	}
 	leftOut := d.GetBurstsLeftOut()
-	for i, start := range starts {
-		inNote := !start.Before(span.Start) && !start.After(peakDay)
-		leftOut = leftOut || (inNote && c.chartPasses(i, peak))
+	for i := max(dayIndex(starts, span.Start), 0); i <= dayIndex(starts, peakDay); i++ {
+		leftOut = leftOut || c.chartPasses(i, peak)
 	}
 	if leftOut {
 		b.BurstsLeftOut = proto.Bool(true)
