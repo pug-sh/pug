@@ -303,15 +303,17 @@ func TestShiftSwitchOffWritesNothing(t *testing.T) {
 	f.checkShiftDays(t, p)
 }
 
-// Every read after the deadline fails too, so the source stops there and says so once. The one note it got to is of the
-// first project it was handed, here the one with the higher id.
+// Every read after the deadline fails too, so the source stops there and says so once. When a step fails of the deadline,
+// that is the error. The one note it got to is of the first project it was handed, here the one with the higher id.
 func TestShiftsStopAtTheDeadline(t *testing.T) {
 	for _, c := range []struct {
 		name, until string // the log line the deadline passes at, or "" for before the source runs
+		during      bool   // whether the first note's write is still waiting for a lock at the deadline
 		written     int
 	}{
-		{"before the first zone", "", 0},
-		{"after the first note", "pug note", 1},
+		{"before the first zone", "", false, 0},
+		{"after the first note", "pug note", false, 1},
+		{"during the first note's write", "pug note", true, 0},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f := newFixture(t)
@@ -327,6 +329,17 @@ func TestShiftsStopAtTheDeadline(t *testing.T) {
 			defer cancel()
 			if c.until == "" {
 				cancel()
+			}
+			if c.during {
+				tx, err := f.pg.Begin(t.Context())
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer func() { _ = tx.Rollback(context.WithoutCancel(t.Context())) }()
+				if _, err := tx.Exec(t.Context(), "lock table annotations in exclusive mode"); err != nil {
+					t.Fatal(err)
+				}
+				defer time.AfterFunc(time.Second, cancel).Stop()
 			}
 			var logs bytes.Buffer
 			prev := slog.Default()

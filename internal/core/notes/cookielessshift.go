@@ -126,10 +126,7 @@ func (s *Service) cookielessShifts(ctx context.Context, projects []Project, now 
 			errs = append(errs, err)
 		}
 	}
-	if err := ctx.Err(); err != nil {
-		errs = append(errs, failed(ctx, "cut the cookieless shifts short", err))
-	}
-	return res, errors.Join(errs...)
+	return res, errors.Join(cutShort(ctx, "the cookieless shifts", errs)...)
 }
 
 // shiftsInZone finds the shifts of one zone's projects over its last
