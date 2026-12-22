@@ -275,12 +275,37 @@ func TestEveryPugOriginHasAFixedTitle(t *testing.T) {
 	}
 }
 
+// Every note pug writes but a cookieless shift's says its time was unusual, so it leaves a week out. A shift lasts: the
+// weeks either side of its note differ as much as the one the note is in.
 func TestPugNotesMarkUnusualWeeks(t *testing.T) {
 	t0 := time.Date(2026, 3, 4, 0, 0, 0, 0, time.UTC)
 	w := insights.TimeWindow{From: t0, To: t0.Add(10 * time.Hour)}
-	source := pugNote("source", annotationsv1.Origin_ORIGIN_TRAFFIC_SOURCE, t0, t0.Add(time.Hour))
-	if got := markingNote([]*annotationsv1.Annotation{source}, w); got != "source" {
-		t.Errorf("markingNote of a traffic source note over a tenth of the window = %q, want source", got)
+	marks := map[annotationsv1.Origin]bool{
+		annotationsv1.Origin_ORIGIN_BURST:            true,
+		annotationsv1.Origin_ORIGIN_TRAFFIC_SOURCE:   true,
+		annotationsv1.Origin_ORIGIN_TRAFFIC_GAP:      true,
+		annotationsv1.Origin_ORIGIN_MILESTONE:        true,
+		annotationsv1.Origin_ORIGIN_PAGE_LAUNCH:      true,
+		annotationsv1.Origin_ORIGIN_COOKIELESS_SHIFT: false,
+	}
+	for value, name := range annotationsv1.Origin_name {
+		origin := annotationsv1.Origin(value)
+		if origin == annotationsv1.Origin_ORIGIN_UNSPECIFIED || origin == annotationsv1.Origin_ORIGIN_PERSON {
+			continue
+		}
+		want, ok := marks[origin]
+		if !ok {
+			t.Errorf("no expectation for a %s note: say whether it leaves a week out", name)
+			continue
+		}
+		// A tenth of the window is enough for a note that marks, and the whole of it isn't for one that doesn't.
+		to := t0.Add(time.Hour)
+		if !want {
+			to = w.To
+		}
+		if got := markingNote([]*annotationsv1.Annotation{pugNote("n", origin, t0, to)}, w); (got == "n") != want {
+			t.Errorf("markingNote of a %s note = %q, want it to mark the week: %v", name, got, want)
+		}
 	}
 	person := note("person", commonannotationsv1.Category_CATEGORY_TRAFFIC, "Newsletter", w.From, w.To)
 	if got := markingNote([]*annotationsv1.Annotation{person}, w); got != "" {

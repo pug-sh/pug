@@ -1039,8 +1039,19 @@ func insertPugNote(t *testing.T, pg *pgxpool.Pool, projectID, origin, groupKey s
 	return id
 }
 
-// pugOrigins are the origins pug writes through WritePugNote.
-var pugOrigins = []string{"ORIGIN_TRAFFIC_SOURCE", "ORIGIN_TRAFFIC_GAP"}
+// pugOrigins are the origins pug writes through WritePugNote: every one but a person's and a burst's.
+var pugOrigins = func() []string {
+	var names []string
+	for v, name := range annotationsv1.Origin_name {
+		switch annotationsv1.Origin(v) {
+		case annotationsv1.Origin_ORIGIN_UNSPECIFIED, annotationsv1.Origin_ORIGIN_PERSON, annotationsv1.Origin_ORIGIN_BURST:
+		default:
+			names = append(names, name)
+		}
+	}
+	slices.Sort(names)
+	return names
+}()
 
 func TestPugNotesCannotBeEdited(t *testing.T) {
 	f := newFixture(t)
@@ -1112,6 +1123,36 @@ func TestListDecodesPugNoteDetails(t *testing.T) {
 	}
 	if o := byID[gap].GetOrigin(); o != annotationsv1.Origin_ORIGIN_TRAFFIC_GAP {
 		t.Errorf("the gap note's origin = %v", o)
+	}
+}
+
+// List gives each origin's details back in the field of the oneof that is theirs.
+func TestListReturnsEveryOriginsDetails(t *testing.T) {
+	f := newFixture(t)
+	t0 := time.Date(2026, 3, 4, 9, 0, 0, 0, time.UTC)
+	want := map[string]string{}
+	for _, origin := range pugOrigins {
+		d := detailsMessage(annotationsv1.Origin(annotationsv1.Origin_value[origin]))
+		if d == nil {
+			t.Errorf("a %s note keeps no details", origin)
+			continue
+		}
+		id := insertPugNote(t, f.pg, f.project, origin, "key", Span{Start: t0, End: t0.Add(time.Hour)}, "{}")
+		want[id] = string(d.ProtoReflect().Descriptor().FullName())
+	}
+	got, _, err := f.svc.List(t.Context(), f.project, t0, t0.Add(time.Hour), 0, "")
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if len(got) != len(want) {
+		t.Errorf("List gave %d notes, want %d", len(got), len(want))
+	}
+	for _, n := range got {
+		m := n.ProtoReflect()
+		field := m.WhichOneof(m.Descriptor().Oneofs().ByName("details"))
+		if field == nil || string(field.Message().FullName()) != want[n.GetId()] {
+			t.Errorf("a %s note's details are in field %v, want one of %s", n.GetOrigin(), field, want[n.GetId()])
+		}
 	}
 }
 
