@@ -246,11 +246,12 @@ func TestBestDay(t *testing.T) {
 		svc := f.milestonesOn()
 		p := f.project(t, "")
 		f.insert(t, everyDay(p, "day", 10, -18, 13)...)
-		f.insert(t, visits(p, "evening", 25, at(14, 20, 0), 225*time.Minute, "")...) // to 23:36
+		f.insert(t, visits(p, "evening", 25, at(14, 20, 0), time.Hour, "")...)
 		const text = "Best day yet: 25 visitors on Mar 14, past 10 on Mar 13."
-		milestonePass(t, svc, at(14, 23, 55))
-		checkBestDay(t, f.oneMilestone(t, p), at(14, 0, 0), at(14, 23, 55), text, 25, at(14, 0, 0), 10, at(13, 0, 0), 0, 1)
-		milestonePass(t, svc, at(15, 0, 5))
+		milestonePass(t, svc, at(14, 23, 50))
+		checkBestDay(t, f.oneMilestone(t, p), at(14, 0, 0), at(14, 21, 0), text, 25, at(14, 0, 0), 10, at(13, 0, 0), 0, 1)
+		f.insert(t, visits(p, "evening", 25, at(14, 23, 51), 5*time.Minute, "")...) // the same visitors
+		milestonePass(t, svc, at(15, 1, 15))
 		checkBestDay(t, f.oneMilestone(t, p), at(14, 0, 0), at(15, 0, 0), text, 25, at(14, 0, 0), 10, at(13, 0, 0), 0, 1)
 	})
 
@@ -597,6 +598,19 @@ func TestFirstAIVisit(t *testing.T) {
 		milestonePass(t, f.milestonesOn(), bestNow)
 		if got := f.firstAINotes(t, p); len(got) != 0 {
 			t.Errorf("%d notes, want none for a project with 27 days of visitors", len(got))
+		}
+	})
+
+	// On that day the project had 27 days of visitors.
+	t.Run("one the day before in a new project", func(t *testing.T) {
+		f := newFixture(t)
+		p := f.project(t, "")
+		f.insert(t, everyDay(p, "day", 10, -14, 13)...) // 28 days
+		f.insert(t, aiVisits(p, "before", 1, 13, "chatgpt.com", "")...)
+		f.insert(t, aiVisits(p, "ai", 2, 14, "chatgpt.com", "")...)
+		milestonePass(t, f.milestonesOn(), bestNow)
+		if got := f.firstAINotes(t, p); len(got) != 0 {
+			t.Errorf("%d notes, want none: %s", len(got), got[0].text)
 		}
 	})
 

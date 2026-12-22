@@ -356,6 +356,16 @@ func TestPageLaunch(t *testing.T) {
 			"New page /blog/launch drew 18 visitors on Mar 14.", at(14, 10, 0), 38, 18, at(14, 0, 0))
 	})
 
+	t.Run("busy on the day before too, with no pass between", func(t *testing.T) {
+		f := newFixture(t)
+		p := f.launchProject(t, "")
+		f.insert(t, launchDay(p, launchPath, 24, 13)...)
+		f.insert(t, launchDay(p, launchPath, 15, 14)...)
+		launchPass(t, f.launchesOn(), now)
+		checkLaunch(t, f.oneLaunch(t, p), launchPath, at(13, 10, 0), end,
+			"New page /blog/launch drew 24 visitors on Mar 13.", at(13, 10, 0), 39, 24, at(13, 0, 0))
+	})
+
 	// ClickHouse takes 256 KiB of query text, and these 80 paths have 4 KB each.
 	t.Run("more long paths than a query can name", func(t *testing.T) {
 		f := newFixture(t)
@@ -396,8 +406,8 @@ func TestPageLaunch(t *testing.T) {
 			t.Errorf("%d page launch notes for 22 new pages, want 20", len(got))
 		}
 		for _, n := range got {
-			if v := n.details.GetPeakDayVisitorCount(); v < 17 {
-				t.Errorf("a note of %s with %d visitors, want the 20 busiest, of 17 or more", n.details.GetPath(), v)
+			if path, v := n.details.GetPath(), n.details.GetPeakDayVisitorCount(); v < 17 || !strings.HasPrefix(path, "/new/") {
+				t.Errorf("a note of %q with %d visitors, want the 20 busiest new pages, of 17 or more", path, v)
 			}
 		}
 		f.oneLaunch(t, other)
