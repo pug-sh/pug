@@ -455,9 +455,12 @@ dropping the MV and emptying the table, and a server checks for the MV only at
 start. So:
 1. turn `PUG_ROLLUP_30M_ENABLED` off on every server and on `pug cron tiles`, or
    they serve partial numbers until the rebuild ends;
-2. run the rebuild while nothing else builds the rollup: no second rebuild, and
+2. suspend `pug cron notes` and let a running pass end: a pass checks that the
+   rollup is built only as it starts, and would take the emptied table for no
+   visitors;
+3. run the rebuild while nothing else builds the rollup: no second rebuild, and
    no `pug migrate` that has yet to apply 019;
-3. turn the setting back on.
+4. turn the setting back on, and resume the job.
 
 A self-hosted server builds the rollup at its next `pug migrate` and keeps its
 current routing until its operator turns the setting on. Turning the setting on
