@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -1040,18 +1041,9 @@ func insertPugNote(t *testing.T, pg *pgxpool.Pool, projectID, origin, groupKey s
 }
 
 // pugOrigins are the origins pug writes through WritePugNote: every one but a person's and a burst's.
-var pugOrigins = func() []string {
-	var names []string
-	for v, name := range annotationsv1.Origin_name {
-		switch annotationsv1.Origin(v) {
-		case annotationsv1.Origin_ORIGIN_UNSPECIFIED, annotationsv1.Origin_ORIGIN_PERSON, annotationsv1.Origin_ORIGIN_BURST:
-		default:
-			names = append(names, name)
-		}
-	}
-	slices.Sort(names)
-	return names
-}()
+var pugOrigins = slices.DeleteFunc(slices.Sorted(maps.Keys(annotationsv1.Origin_value)), func(name string) bool {
+	return name == "ORIGIN_UNSPECIFIED" || name == "ORIGIN_PERSON" || name == "ORIGIN_BURST"
+})
 
 func TestPugNotesCannotBeEdited(t *testing.T) {
 	f := newFixture(t)
