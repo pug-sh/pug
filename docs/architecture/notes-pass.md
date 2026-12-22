@@ -84,13 +84,15 @@ would leave their visitors out.
 
 1. **Candidates:** a referrer domain (`$referrerDomain` not empty) with 15 or more visitors to a
    project on the day judged.
-2. **Not a source**, each a skip:
+2. **Not judged**, each a skip:
    - one of the project's own hostnames: the `$hostname`s of its page views over the day and the 28
      days before, compared without case, one leading `www.` or a trailing dot, which a DNS name
      may end in and ingest keeps;
    - a search engine, by `attribution.IsSearchReferrer` on the domain without a trailing dot, so
      the channel taxonomy stays the one list;
-   - a domain without a DNS name's shape (`attribution.ValidHostname`).
+   - a domain without a DNS name's shape (`attribution.ValidHostname`);
+   - a domain past the project's 20 with the most visitors that day, once the others are out. Every
+     project's notes share the pass's 3 minutes, and one project's domains could otherwise use them up.
 3. **History:** the domain's visitors on each of the 28 days before the day. Only the days that start
    at or after the project's first events count: its first half hour with an event, read from a
    day before the first of the 28. The usual day averages the days that count, a day with none
@@ -101,12 +103,15 @@ would leave their visitors out.
    instead: a campaign's own days raise the later days' averages, and would otherwise end its
    note while it still runs.
 
-**The note.** A note of the domain is live when it ended no earlier than the start of the day before
-the one judged, dismissed or not.
+**The note.** A note of the domain is live when it had a visitor on the day before the one judged, or
+later: it ended at least half an hour into that day, dismissed or not. One that ended as that day
+started had its last visitor earlier, so a surge that runs to midnight and one two days later are
+two notes.
 
 - A live note keeps its start and moves its end to the day's (below) when that is later, so a surge
   over several days is one note, and its text names the days: "Mar 4 to 9". It grows to 90 days
-  after its start at most, as a gap note does, and a pass that can't move its end writes nothing.
+  after its start at most, as a gap note does. A pass that can't move its end writes it again only
+  when it has more visitors, as when events arrive late, and never for a day the note doesn't cover.
 - Otherwise a new note starts at the day's first half hour with at least twice a usual half hour's
   visitors (a 48th of the usual day), and at least one.
 - For a note, the day ends 30 minutes after the start of its last half hour with a visitor from the
@@ -154,8 +159,8 @@ of the 30-minute rollup. For each of the two days:
 - for each candidate whose project has a usual day, one Postgres read of its live note, which the
   rule needs;
 - for each note, two reads of the one domain's rows: the day's half hours and the span's visitors;
-- and two reads of events, one for the landing page and one for the campaign, over the one
-  project's page views that day.
+- and, for a note that is new, moves its end or has more visitors, two reads of events, one for the
+  landing page and one for the campaign, over the one project's page views that day.
 
 ## Traffic gaps
 
