@@ -293,7 +293,9 @@ link sent to one person, but a page about a person can draw 15 visitors, and its
 them. A note keeps these values until its project is deleted, since no erasure reaches a note
 and dismissing one keeps its row. So a pass stores only a value that the site or a campaign set
 and that many visitors share, as a path and UTM values are, never one that describes a single
-visitor, such as a trait or a distinct id.
+visitor, such as a trait or a distinct id. Its `outcome` counts how many of the visitors took a next
+step, such as a signup or a purchase, within a day, how many still have time to, and how many of the
+project's visitors usually do (`notes-pass.md`, "Outcome").
 
 `TrafficGapDetails` carries the usual day the fall was judged against, the distinct visitors in
 each of the two quiet 24 hours, and those over the note's span.

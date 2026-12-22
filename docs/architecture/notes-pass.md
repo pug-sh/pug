@@ -100,8 +100,8 @@ last visitor earlier, so a surge that runs to midnight and one two days later ar
   over several days is one note, and its text names the days: "Mar 4 to 9". It holds 90 of the
   project's days at most, counted by date: a limit in hours could fall within a day, whose visitors
   are counted whole. A pass that can't move its end writes it again only when it has more visitors,
-  a landing page or campaign with more, or more of them took a next step (below), and never for a
-  day before the note's first or past its last.
+  a landing page or campaign with more, or what it says of their next steps changes (below), and
+  never for a day before the note's first or past its last.
 - Otherwise a new note starts at the day's first half hour with at least twice a usual half hour's
   visitors (a 48th of the usual day), and at least one.
 - For a note, the day ends 30 minutes after the start of its last half hour with a visitor from the
@@ -152,16 +152,16 @@ ingest didn't tag as a bot's, by fixed rules (`outcome.go`):
 - an event of the site's own, a kind the catalog doesn't hold, whose name reads as a conversion that
   went through. The name is read word by word, however it joins its words (`tour_booked`,
   `tourBooked`), so `tour_booked` and `user_signed_up` count and `bookmark_added` doesn't. A name
-  that only looked at something (`quote_hovered`), failed (`signup_failed`), was called off or undone
-  (`booking_cancelled`, `newsletter_unsubscribed`), or set a list's filter or order
+  that only looked at something (`quote_hovered`), failed (`signup_failed`), was called off or
+  undone (`booking_cancelled`, `newsletter_unsubscribed`), or set a list's filter or order
   (`apply_filter`) doesn't count either;
 - a click on a text of at most 40 characters that reads as a call to action ("Book now", "Start
   free", "Pricing"): a button's, not a paragraph's;
 - a click on a link that calls or writes to somebody (`tel:`, `sms:`, `mailto:`, WhatsApp, Telegram,
   Skype, FaceTime) or books a time (Calendly, Cal.com), by the click's `href`, which only newer
-  browser SDKs send. A link that shares the page by email or WhatsApp names nobody and doesn't count,
-  nor does a public Telegram name. For the 28 days after a site starts sending `href`, the usual
-  share still misses some of these clicks;
+  browser SDKs send. A link that shares the page by email or WhatsApp names nobody and doesn't
+  count, nor does a public Telegram name. For the 28 days after a site starts sending `href`, the
+  usual share still misses some of these clicks;
 - a form that isn't for signing in or out or for searching, which visitors do with no step toward
   anything. Pug judges it by its page's path and its action's, read word by word, so a form on
   `/blog/designing-a-logo` counts and one sent to `/logout` doesn't.
@@ -177,18 +177,28 @@ next steps gets the usual counts of the 28 days before its start the next time a
 
 The steps are never cut at the end of the day judged, since a visitor who came minutes before
 midnight may take theirs after it. A pass counts them again while it judges one of the note's days,
-which is up to the end of the day after the note's last, and writes the note when more visitors took
-one. Cookieless ids count, as everywhere in the pass, but a cookieless visitor gets a new id at
-midnight UTC, and a step after that isn't tied to their visit.
+which is up to the end of the day after the note's last, and writes the note when what it says of
+them changes. Cookieless ids count, as everywhere in the pass, but a cookieless visitor gets a new
+id at midnight UTC, and a step after that isn't tied to their visit.
 
-The details (`TrafficSourceOutcome`) hold the four counts, and the text adds, right after its first
+The details (`TrafficSourceOutcome`) hold the counts, and the text adds, right after its first
 sentence, since an app lists a note by its first characters: "11 of them (5%) took a next step
 within a day, well under the usual 15%." It says "well under" or "well over" only when the two
 shares' 95% Wilson intervals don't overlap, so a note of a few dozen visitors claims no difference
-its counts can't show, and otherwise "against a usual 12%". With fewer than 30 usual visitors it
-gives no usual share, with none of them taking a step it says "usually none do", and when neither
+its counts can't show, and one share is at least 1.5 times the other, since thousands of visitors
+show even a slight one. Otherwise it says "against a usual 12%". With fewer than 30 usual visitors
+it gives no usual share, with none of them taking a step it says "usually none do", and when neither
 the note's visitors nor the usual ones took any it adds nothing. A click's text, which can describe
 one visitor, is read only to judge it: neither the details nor the text keep it.
+
+A pass writes a note minutes after its first visitors came, when most of their steps are still to
+come. A visitor with no step who still has time to take one is pending (`pending_visitor_count`),
+and while the note has any it says "None of them has taken a next step so far; usually 15% do within
+a day." It compares the two shares only when the pending visitors can't change the answer, so a
+surge that already brought far more steps than usual says so at once, and one that brought few waits
+until nearly all its visitors have had their day. A visitor is pending for 22 hours, not 24: the
+last pass that judges a day runs minutes before the next one ends, an hour sooner when clocks go
+forward, and a note it left open would say "so far" for good.
 
 These are pug's rules for every project, which needs no setup; one that names its own goals could
 replace them later.

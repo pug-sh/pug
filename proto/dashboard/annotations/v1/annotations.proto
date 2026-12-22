@@ -177,6 +177,9 @@ export message TrafficSourceOutcome {
   int64 usual_visitor_count = 3;
   // How many of them took a next step, counted when the note started.
   int64 usual_next_step_visitor_count = 4;
+  // How many of the note's visitors had taken none when pug last wrote it but
+  // still had time to, so next_step_visitor_count may still grow by as many.
+  int64 pending_visitor_count = 5;
 }
 
 // A page that a traffic source's visitors landed on.

@@ -22,6 +22,11 @@ const (
 	// stepWindow is how long after a visitor's first page view a next step
 	// counts.
 	stepWindow = 24 * time.Hour
+	// pendingWindow is how long after that page view a visitor with no next step
+	// counts as pending. The last pass that judges a day runs minutes before the
+	// next day ends, and that day is an hour short when clocks go forward, so a
+	// full stepWindow would leave the day's last visitors pending for good.
+	pendingWindow = 22 * time.Hour
 	// conversionName matches the words of a site's own event kind that read as a
 	// conversion. Those in its last group must end there: a bookmark is no
 	// booking, a leaderboard no lead and an installment no install.
@@ -130,32 +135,37 @@ func nextStep() chq.Condition {
 func (r reader) outcome(ctx context.Context, projectID, domain string, span coreannotations.Span,
 	stored *annotationsv1.TrafficSourceOutcome,
 ) (*annotationsv1.TrafficSourceOutcome, error) {
-	visitors, stepped, err := r.nextSteps(ctx, projectID, domain, span.Start, span.End)
+	counts, err := r.nextSteps(ctx, projectID, domain, span.Start, span.End)
 	if err != nil {
 		return nil, err
 	}
-	usualVisitors, usualStepped := stored.GetUsualVisitorCount(), stored.GetUsualNextStepVisitorCount()
+	usual := stepCounts{visitors: stored.GetUsualVisitorCount(), stepped: stored.GetUsualNextStepVisitorCount()}
 	if stored == nil {
 		from := span.Start.Add(-historyDays * 24 * time.Hour)
-		if usualVisitors, usualStepped, err = r.nextSteps(ctx, projectID, "", from, span.Start); err != nil {
+		if usual, err = r.nextSteps(ctx, projectID, "", from, span.Start); err != nil {
 			return nil, err
 		}
 	}
 	return annotationsv1.TrafficSourceOutcome_builder{
-		VisitorCount:              proto.Int64(visitors),
-		NextStepVisitorCount:      proto.Int64(stepped),
-		UsualVisitorCount:         proto.Int64(usualVisitors),
-		UsualNextStepVisitorCount: proto.Int64(usualStepped),
+		VisitorCount:              proto.Int64(counts.visitors),
+		NextStepVisitorCount:      proto.Int64(counts.stepped),
+		UsualVisitorCount:         proto.Int64(usual.visitors),
+		UsualNextStepVisitorCount: proto.Int64(usual.stepped),
+		PendingVisitorCount:       proto.Int64(counts.pending),
 	}.Build(), nil
 }
 
-// nextSteps returns the project's distinct visitors with a page view over
-// [from, to), from domain unless it is "", and how many of them took a next
+// stepCounts counts visitors, those who took a next step, and those who took
+// none but still have time to.
+type stepCounts struct{ visitors, stepped, pending int64 }
+
+// nextSteps counts the project's distinct visitors with a page view over
+// [from, to), from domain unless it is "", and those of them who took a next
 // step within stepWindow of their first such page view, so up to a stepWindow
 // after to. A visitor is a distinct id, as in the note's own count, but a step is
 // its person's: identify() gives a visitor another id, under which they sign up
 // or buy. It reads events, those that ingest didn't tag as a bot's.
-func (r reader) nextSteps(ctx context.Context, projectID, domain string, from, to time.Time) (visitors, stepped int64, err error) {
+func (r reader) nextSteps(ctx context.Context, projectID, domain string, from, to time.Time) (stepCounts, error) {
 	arrivals := chq.NewQuery().
 		Select("e.distinct_id AS distinct_id", profiles.IdentityUserKeyExpr()+" AS user_key", "min(e.occur_time) AS arrived_at").
 		From(profiles.IdentityJoinedEvents()).
@@ -178,22 +188,29 @@ func (r reader) nextSteps(ctx context.Context, projectID, domain string, from, t
 			chq.Lt("e.occur_time", to.Add(stepWindow).UTC()),
 			nextStep(),
 		)
+	visitors := chq.NewQuery().
+		Select("a.distinct_id", "a.arrived_at AS arrived_at").
+		SelectExpr("max(s.occur_time >= a.arrived_at AND s.occur_time < a.arrived_at + toIntervalSecond(?)) AS stepped",
+			int64(stepWindow/time.Second)).
+		From("arrivals AS a LEFT JOIN steps AS s ON s.user_key = a.user_key").
+		GroupBy("a.distinct_id", "a.arrived_at")
+	inTime := chq.Gt("arrived_at", r.now.Add(-pendingWindow))
 	query, args, err := profiles.WithIdentityUnion(chq.NewQuery(), projectID).
 		With("arrivals", arrivals).
 		With("steps", steps).
-		Select("uniqExact(a.distinct_id)").
-		SelectExpr("uniqExactIf(a.distinct_id, s.occur_time >= a.arrived_at AND s.occur_time < a.arrived_at + toIntervalSecond(?))",
-			int64(stepWindow/time.Second)).
-		From("arrivals AS a LEFT JOIN steps AS s ON s.user_key = a.user_key").
+		With("visitors", visitors).
+		Select("count()", "countIf(stepped)").
+		SelectExpr("countIf(NOT stepped AND "+inTime.SQL()+")", inTime.Args()...).
+		From("visitors").
 		WithJoinDefaults().
 		WithMaxMemoryUsage(readMaxMemory).
 		Build()
 	if err != nil {
-		return 0, 0, fmt.Errorf("build the next steps query: %w", err)
+		return stepCounts{}, fmt.Errorf("build the next steps query: %w", err)
 	}
-	var v, s uint64
-	if err := r.ch.QueryRow(ctx, query, args...).Scan(&v, &s); err != nil {
-		return 0, 0, fmt.Errorf("read next steps: %w", err)
+	var visited, stepped, pending uint64
+	if err := r.ch.QueryRow(ctx, query, args...).Scan(&visited, &stepped, &pending); err != nil {
+		return stepCounts{}, fmt.Errorf("read next steps: %w", err)
 	}
-	return int64(v), int64(s), nil
+	return stepCounts{visitors: int64(visited), stepped: int64(stepped), pending: int64(pending)}, nil
 }

@@ -100,7 +100,7 @@ func (s *Service) trafficSources(ctx context.Context, projects []Project, now ti
 		res  Result
 		errs []error
 	)
-	r := reader{ch: s.ch}
+	r := reader{ch: s.ch, now: now}
 	for _, z := range byZone(projects) {
 		if err := s.sourcesInZone(ctx, r, z, now, &res); err != nil {
 			errs = append(errs, err)
@@ -236,8 +236,8 @@ func surging(visitors int64, usual float64) bool {
 // started, since a surge's own days raise the later days' usual day, and is
 // extended; otherwise a new note needs usual, the judged day's, passed. A note
 // holds maxNoteDays at most, and is written again only when its end moves, it has
-// more visitors, a landing page or campaign with more, or more of them took a
-// next step.
+// more visitors or a landing page or campaign with more, or what it says of their
+// next steps changes.
 func (s *Service) noteSource(ctx context.Context, r reader, loc *time.Location, starts []time.Time, until time.Time,
 	c sourceCandidate, usual float64, res *Result,
 ) error {
@@ -315,9 +315,9 @@ func (s *Service) noteSource(ctx context.Context, r reader, loc *time.Location, 
 		if !span.End.After(live.Span.End) &&
 			visitors <= stored.GetVisitorCount() && peak <= stored.GetPeakDayVisitorCount() &&
 			proto.Equal(page, stored.GetLandingPage()) && proto.Equal(campaign, stored.GetCampaign()) &&
-			outcome.GetNextStepVisitorCount() <= stored.GetOutcome().GetNextStepVisitorCount() {
-			// Nothing to add. A count that fell, as after an erasure, doesn't change
-			// the note either.
+			outcomeSentence(outcome) == outcomeSentence(stored.GetOutcome()) {
+			// Nothing to add. Fewer visitors, as after an erasure, don't change the
+			// note either.
 			return nil
 		}
 	}

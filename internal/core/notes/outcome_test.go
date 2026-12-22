@@ -366,6 +366,9 @@ func TestSourceNoteCountsNextSteps(t *testing.T) {
 		steps = append(steps, step(surgeVisitor(i, n, 4, referrer))...)
 	}
 	f.insert(t, steps...)
+	// Bots are among neither the note's visitors nor the usual ones.
+	bots := append(visits(p, "bot", 5, at(4, 9, 0), time.Hour, referrer), visits(p, "usual-bot", 5, at(1, 9, 0), time.Hour, "")...)
+	f.insert(t, tagged(bots, autoprop.PropBot, "true")...)
 
 	sourcePass(t, f.on(), sourceNow)
 	got := f.sourceNotes(t, p)
@@ -378,7 +381,7 @@ func TestSourceNoteCountsNextSteps(t *testing.T) {
 		t.Errorf("outcome = %v, want 7 of 50 visitors, against 10 of 128", o)
 	}
 	want := "50 visitors from news.example.com on Mar 4, usually none. " +
-		"7 of them (14%) took a next step within a day, against a usual 8%."
+		"7 of them (14%) have taken a next step so far; usually 8% do within a day."
 	if got[0].text != want {
 		t.Errorf("text = %q, want %q", got[0].text, want)
 	}
@@ -445,6 +448,91 @@ func TestStepsAfterIdentifyCount(t *testing.T) {
 		t.Errorf("usual = %d of %d, want 11 of 128: 10 who clicked, and one who bought once identified",
 			o.GetUsualNextStepVisitorCount(), o.GetUsualVisitorCount())
 	}
+	want := "20 visitors from news.example.com on Mar 4, usually none. " +
+		"8 of them (40%) have taken a next step so far, well over the usual 9%."
+	if got[0].text != want {
+		t.Errorf("text = %q, want %q", got[0].text, want)
+	}
+}
+
+// A pass writes a note minutes after its visitors came, with most of their steps
+// still to come, and later passes write it again only for what changed.
+func TestOutcomeIsSoFarUntilTheVisitorsDayIsOver(t *testing.T) {
+	f := newFixture(t)
+	p := f.sourceProject(t, "")
+	f.insert(t, usualVisitors(p, 20)...)
+	const n, referrer = 40, "news.example.com"
+	surge := visits(p, "new", n, at(4, 12, 0), 9*time.Minute, referrer)
+	f.insert(t, surge...)
+
+	svc := f.on()
+	check := func(now time.Time, wrote Result, outcome string) {
+		t.Helper()
+		wrote.Candidates = 1
+		if res := sourcePass(t, svc, now); res != wrote {
+			t.Errorf("the pass at %s: result = %+v, want %+v", now, res, wrote)
+		}
+		got := f.sourceNotes(t, p)
+		if len(got) != 1 {
+			t.Fatalf("the pass at %s: %d notes, want 1", now, len(got))
+		}
+		if want := "40 visitors from news.example.com on Mar 4, usually none. " + outcome; got[0].text != want {
+			t.Errorf("the pass at %s: text = %q, want %q", now, got[0].text, want)
+		}
+	}
+	none := "None of them has taken a next step so far; usually 16% do within a day."
+	check(at(4, 12, 10), Result{Written: 1}, none)
+	check(at(4, 12, 45), Result{Extended: 1}, none) // the note's end moves to the end of the half hour
+	check(at(4, 12, 50), Result{}, none)
+
+	for _, e := range surge[:6] {
+		f.insert(t, click(p, e.DistinctID, e.OccurTime.Add(3*time.Hour), "Start free"))
+	}
+	six := "6 of them (15%) have taken a next step so far; usually 16% do within a day."
+	check(at(4, 15, 15), Result{Extended: 1}, six)
+	check(at(5, 9, 55), Result{}, six)
+	check(at(5, 23, 50), Result{Extended: 1}, "6 of them (15%) took a next step within a day, against a usual 16%.")
+	check(at(5, 23, 55), Result{}, "6 of them (15%) took a next step within a day, against a usual 16%.")
+}
+
+// The last pass that judges a day runs minutes before the next one ends, so its
+// last visitors have had less than a day, and an hour less when clocks go forward.
+func TestLastPassLeavesNoOutcomeOpen(t *testing.T) {
+	for _, c := range []struct {
+		name, zone  string
+		day         time.Time // the start of the note's day
+		first, last time.Time // the first pass after it, and the last that judges it
+	}{
+		{"a day of 24 hours follows", "", at(4, 0, 0), at(5, 0, 5), at(5, 23, 55)},
+		{"a day of 23 hours follows", "America/New_York", at(7, 5, 0), at(8, 5, 5), at(9, 3, 55)},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newFixture(t)
+			p := f.sourceProject(t, c.zone)
+			f.insert(t, usualVisitors(p, 10)...)
+			const referrer = "news.example.com"
+			f.insert(t, visits(p, "new", 20, c.day.Add(12*time.Hour), 11*time.Hour, referrer)...)
+			f.insert(t, visits(p, "last", 1, c.day.Add(24*time.Hour-2*time.Minute), time.Minute, referrer)...)
+
+			svc := f.on()
+			for _, pass := range []struct {
+				at   time.Time
+				open bool
+			}{{c.first, true}, {c.last, false}} {
+				sourcePass(t, svc, pass.at)
+				got := f.sourceNotes(t, p)
+				if len(got) != 1 {
+					t.Fatalf("the pass at %s: %d notes, want 1", pass.at, len(got))
+				}
+				if n := got[0].details.GetOutcome().GetPendingVisitorCount(); (n > 0) != pass.open {
+					t.Errorf("the pass at %s: %d visitors pending, want some = %t", pass.at, n, pass.open)
+				}
+				if soFar := strings.Contains(got[0].text, "so far"); soFar != pass.open {
+					t.Errorf("the pass at %s: text = %q, want \"so far\" in it = %t", pass.at, got[0].text, pass.open)
+				}
+			}
+		})
+	}
 }
 
 // The next day's first pass takes a day's last visitors into its note, with a
@@ -497,7 +585,7 @@ func TestNoteCountsAStepTakenLate(t *testing.T) {
 		t.Fatalf("%d notes, want 1", len(got))
 	}
 	want := "20 visitors from news.example.com on Mar 4, usually none. " +
-		"1 of them (5%) took a next step within a day, against a usual 8%."
+		"1 of them (5%) has taken a next step so far; usually 8% do within a day."
 	if got[0].text != want {
 		t.Errorf("text = %q, want %q", got[0].text, want)
 	}
