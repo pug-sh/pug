@@ -556,3 +556,27 @@ func TestFirstEventsAsTheProjectWasCreatedCount(t *testing.T) {
 
 	f.checkNoGap(t, gapPass(t, f.gapsOn(), gapNow), p)
 }
+
+// ClickHouse takes 256 KiB of query text by default, about 10,900 project ids.
+func TestGapCountsReadManyProjects(t *testing.T) {
+	f := newFixture(t)
+	first, last := f.project(t, ""), f.project(t, "")
+	ids := []string{first}
+	for i := range 12_000 {
+		ids = append(ids, fmt.Sprintf("p%019d", i))
+	}
+	ids = append(ids, last)
+	for _, p := range []string{first, last} {
+		f.insert(t, blocks(p, "human", gapEnd, stopped(3))...)
+	}
+
+	counts, err := reader{ch: f.ch.Conn}.readGapCounts(t.Context(), ids, gapEnd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{first, last} {
+		if got := counts[p].blocks[2]; got != 100 {
+			t.Errorf("project %s has %d visitors in block 2, want 100", p, got)
+		}
+	}
+}

@@ -238,7 +238,7 @@ absorbs that.
 **Cost.** Every read is of the 30-minute rollup's `$__total__` rows, under a 2 GiB
 `max_memory_usage`:
 
-- one read of every live project's 31 blocks;
+- one read of the live projects' 31 blocks, 5,000 projects at a time;
 - for each note written, one read of its project's visitors over the span;
 - for each new one, one read of its project's history before the 31 blocks;
 - for each live one that blocks 0 and 1 would extend, one read of every 24 hours that ended after it
