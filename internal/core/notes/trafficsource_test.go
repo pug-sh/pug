@@ -106,7 +106,7 @@ func (f *fixture) sourceProject(t *testing.T, zone string) string {
 
 // on is f's Service with the traffic source switch on.
 func (f *fixture) on() *Service {
-	return NewService(f.ch.Conn, f.pg, f.notes, Config{TrafficSources: true})
+	return f.service(Config{TrafficSources: true})
 }
 
 // sourcePass runs svc's pass at now, and returns what the traffic source did.
@@ -453,6 +453,34 @@ func TestQuietDayAfterASurgeToMidnightMakesTwoNotes(t *testing.T) {
 	checkSpan(t, got[1], at(5, 8, 0), at(5, 19, 30))
 }
 
+// A note can end minutes into a day, when the passes after the one that wrote it judge busier domains only. The domain
+// had visitors that day all the same, so its next day is the same surge.
+func TestNoteThatEndedMinutesIntoADayRunsOn(t *testing.T) {
+	f := newFixture(t)
+	p := f.sourceProject(t, "")
+	f.insert(t, visits(p, "midnight", 15, at(4, 0, 0), 4*time.Minute, "social.example.com")...)
+	svc := f.on()
+	sourcePass(t, svc, at(4, 0, 5))
+
+	events := onDay(p, 20, 5, "social.example.com")
+	for i := range sourceMaxPerProject {
+		events = append(events, onDay(p, 16, 4, fmt.Sprintf("blog%02d.example.net", i))...)
+	}
+	f.insert(t, events...)
+	sourcePass(t, svc, at(5, 20, 5))
+
+	var got []storedSource
+	for _, n := range f.sourceNotes(t, p) {
+		if n.groupKey == sourceKey("social.example.com") {
+			got = append(got, n)
+		}
+	}
+	if len(got) != 1 {
+		t.Fatalf("%d notes from social.example.com, want 1", len(got))
+	}
+	checkSpan(t, got[0], at(4, 0, 0), at(5, 19, 30))
+}
+
 // Visitors whose events arrive late, inside the span a note already has, still reach its counts and text.
 func TestNoteCountsVisitorsWhoArriveLate(t *testing.T) {
 	f := newFixture(t)
@@ -725,6 +753,49 @@ func TestSourceNoteNamesItsLandingPageAndCampaign(t *testing.T) {
 	if c := n.details.GetCampaign(); c.GetUtmCampaign() != "spring" || c.GetUtmSource() != "newsletter" ||
 		c.GetUtmMedium() != "email" || c.GetPeakDayVisitorCount() != 16 {
 		t.Errorf("campaign = %v, want spring (newsletter, email) with 16 visitors", c)
+	}
+}
+
+// A visitor the note already counts can still take a value to the bar, as when a page view arrives late.
+func TestNoteNamesAValueThatReachesTheBarLate(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		with func([]testutil.Event) []testutil.Event
+		want string
+	}{
+		{"landing page", func(events []testutil.Event) []testutil.Event {
+			return tagged(events, attribution.PropPathname, "/blog/launch")
+		}, "Top landing page: /blog/launch."},
+		{"campaign", func(events []testutil.Event) []testutil.Event {
+			return withCampaign(events, "spring", "newsletter", "email")
+		}, "Campaign: spring (newsletter, email)."},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newFixture(t)
+			p := f.sourceProject(t, "")
+			from := func(prefix string, n int) []testutil.Event {
+				return visits(p, prefix, n, at(4, 8, 0), 12*time.Hour, "news.example.com")
+			}
+			f.insert(t, slices.Concat(c.with(from("some", 14)), from("rest", 6))...)
+			svc := f.on()
+			sourcePass(t, svc, sourceNow)
+			f.checkNoValues(t, p)
+
+			f.insert(t, c.with(from("rest", 1))...)
+			if res := sourcePass(t, svc, sourceNow.Add(5*time.Minute)); res.Extended != 1 || res.Written != 0 {
+				t.Errorf("the pass after it arrived: result = %+v, want 1 extended", res)
+			}
+			if res := sourcePass(t, svc, sourceNow.Add(10*time.Minute)); res.Extended != 0 || res.Written != 0 {
+				t.Errorf("the pass after that: result = %+v, want nothing written", res)
+			}
+			got := f.sourceNotes(t, p)
+			if len(got) != 1 {
+				t.Fatalf("%d notes, want 1", len(got))
+			}
+			if want := "20 visitors from news.example.com on Mar 4, usually none. " + c.want; got[0].text != want {
+				t.Errorf("text = %q, want %q", got[0].text, want)
+			}
+		})
 	}
 }
 

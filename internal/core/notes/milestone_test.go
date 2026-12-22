@@ -41,7 +41,7 @@ func morning(project string, n, d int) []testutil.Event {
 
 // milestonesOn is f's Service with the milestone switch on.
 func (f *fixture) milestonesOn() *Service {
-	return NewService(f.ch.Conn, f.pg, f.notes, Config{Milestones: true})
+	return f.service(Config{Milestones: true})
 }
 
 // milestonePass runs svc's pass at now, and returns what the milestone source
