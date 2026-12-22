@@ -163,8 +163,11 @@ blocks 2 to 29 are the history. Only the note's text uses the project's zone, fo
    must also hold at most a fifth of the same block a week before, block 7 or 8, when that block
    counts: a project whose weekends are a tenth of its weekdays would get a note every Monday
    otherwise. A real stop passes, since the week before was normal.
+4. **Older projects:** before a new note, one more read looks for events before those 31 blocks. A
+   project that has any is judged again with all 28 history blocks counted, so that a week of
+   visitors after months of silence doesn't end in a gap note.
 
-This source's candidates are the projects with a usual day of at least 20.
+This source's candidates are the projects with a usual day of at least 20 at step 2.
 
 **The note.** A project's gap note is live when it ended no earlier than block 1's start, dismissed
 or not. One Postgres read finds every project's live note, so a project with no rows left in the
@@ -193,8 +196,9 @@ was written, and the visitors over the note's span, each counted once.
 absorbs that.
 
 **Cost.** Every read is of the 30-minute rollup's `$__total__` rows, under a 2 GiB
-`max_memory_usage`: one read of every live project's 31 blocks, and for each note written, one read
-of its project's visitors over the span.
+`max_memory_usage`: one read of every live project's 31 blocks, for each note written, one read of
+its project's visitors over the span, and for each new one, one read of its project's history before
+the 31 blocks.
 
 ## Switches
 

@@ -241,6 +241,36 @@ func TestEndOfShortSurgeIsNotAGap(t *testing.T) {
 	}
 }
 
+// The project's first events are older than the blocks a pass reads, so every
+// block counts, the ones without visitors too.
+func TestSilenceSinceFirstEventsCounts(t *testing.T) {
+	f := newFixture(t)
+	for _, c := range []struct {
+		name string
+		last int // the earliest block with visitors
+		want int
+	}{
+		{"visitors in a quarter of the history", 8, 0},
+		{"visitors in over half the history", 16, 1},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			p := f.project(t, "")
+			f.insert(t, visits(p, "first", 5, blockStart(gapEnd, 40), 24*time.Hour, "")...)
+			f.insert(t, blocks(p, "human", gapEnd, func(k int) int {
+				if k >= 2 && k <= c.last {
+					return 100
+				}
+				return 0
+			})...)
+
+			gapPass(t, f.gapsOn(), gapNow)
+			if n := f.countNotes(t, p); n != c.want {
+				t.Errorf("%d notes, want %d", n, c.want)
+			}
+		})
+	}
+}
+
 func TestRecoveryStopsTheExtension(t *testing.T) {
 	f := newFixture(t)
 	p := f.project(t, "")

@@ -156,8 +156,20 @@ func (s *Service) trafficGaps(ctx context.Context, projects []Project, now time.
 	return res, errors.Join(errs...)
 }
 
-// noteGap writes a new gap note over blocks 1 and 0.
+// noteGap writes a new gap note over blocks 1 and 0. A project with events before
+// the 31 blocks read is older than c.first says, and is judged again with every
+// block counted: its blocks without visitors lower the usual day.
 func (s *Service) noteGap(ctx context.Context, r reader, p Project, c gapCounts, end time.Time, usual int64, res *Result) error {
+	older, err := r.firstEvents(ctx, []string{p.ID}, time.Unix(0, 0), c.first)
+	if err != nil {
+		return failed(ctx, "read a project's first events", err, slog.String("project_id", p.ID))
+	}
+	if first, ok := older[p.ID]; ok {
+		c.first = first
+		if usual, _ = gapUsual(c, end); !isGap(c, end, usual) {
+			return nil
+		}
+	}
 	span := coreannotations.Span{Start: blockStart(end, 1), End: end}
 	visitors, err := r.projectVisitors(ctx, p.ID, span.Start, span.End)
 	if err != nil {
