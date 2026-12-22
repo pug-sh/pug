@@ -15,6 +15,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/rs/xid"
+	"github.com/sethvargo/go-envconfig"
 
 	"github.com/pug-sh/pug/internal/attribution"
 	coreannotations "github.com/pug-sh/pug/internal/core/annotations"
@@ -288,6 +289,24 @@ func TestByZoneSplitsABigZone(t *testing.T) {
 	}
 }
 
+func TestEachSwitchReadsItsVariable(t *testing.T) {
+	for on, want := range map[string]Config{
+		"":                                 {},
+		"PUG_TRAFFIC_SOURCE_NOTES_ENABLED": {TrafficSources: true},
+		"PUG_TRAFFIC_GAP_NOTES_ENABLED":    {TrafficGaps: true},
+	} {
+		var got Config
+		if err := envconfig.ProcessWith(t.Context(), &envconfig.Config{
+			Target: &got, Lookuper: envconfig.MapLookuper(map[string]string{on: "true"}),
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if got != want {
+			t.Errorf("with %q on, Config = %+v, want %+v", on, got, want)
+		}
+	}
+}
+
 func TestKeyDigest(t *testing.T) {
 	const key = "referrer:news.example.com"
 	d := keyDigest(key)
@@ -367,6 +386,24 @@ func TestNoteSkipsANoteChangedSinceRead(t *testing.T) {
 	}
 	if n := f.countNotes(t, project); n != 1 {
 		t.Errorf("%d notes stored, want one", n)
+	}
+}
+
+// A rebuild that began since the pass read the rollup skips the note, whichever
+// source it is.
+func TestNoteSkipsAnotherBuildsCounts(t *testing.T) {
+	f := newFixture(t)
+	project := f.project(t, "")
+	f.svc.build = "an earlier build"
+	var res Result
+	if err := f.svc.note(t.Context(), true, sourceWrite(project), &res); err != nil {
+		t.Fatal(err)
+	}
+	if want := (Result{Skipped: 1}); res != want {
+		t.Errorf("note counted %+v, want %+v", res, want)
+	}
+	if n := f.countNotes(t, project); n != 0 {
+		t.Errorf("%d notes stored, want none", n)
 	}
 }
 
