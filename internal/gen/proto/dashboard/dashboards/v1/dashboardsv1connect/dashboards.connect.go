@@ -49,6 +49,9 @@ const (
 	// DashboardsServiceUpsertProcedure is the fully-qualified name of the DashboardsService's Upsert
 	// RPC.
 	DashboardsServiceUpsertProcedure = "/dashboard.dashboards.v1.DashboardsService/Upsert"
+	// DashboardsServiceAddTilesProcedure is the fully-qualified name of the DashboardsService's
+	// AddTiles RPC.
+	DashboardsServiceAddTilesProcedure = "/dashboard.dashboards.v1.DashboardsService/AddTiles"
 	// DashboardsServiceQueryDashboardProcedure is the fully-qualified name of the DashboardsService's
 	// QueryDashboard RPC.
 	DashboardsServiceQueryDashboardProcedure = "/dashboard.dashboards.v1.DashboardsService/QueryDashboard"
@@ -61,19 +64,26 @@ type DashboardsServiceClient interface {
 	Get(context.Context, *connect.Request[v1.DashboardsServiceGetRequest]) (*connect.Response[v1.DashboardsServiceGetResponse], error)
 	List(context.Context, *connect.Request[v1.DashboardsServiceListRequest]) (*connect.Response[v1.DashboardsServiceListResponse], error)
 	Update(context.Context, *connect.Request[v1.DashboardsServiceUpdateRequest]) (*connect.Response[v1.DashboardsServiceUpdateResponse], error)
-	// Upsert is the only mutation path for dashboard tiles. It applies an atomic
-	// edit: dashboard metadata is replaced and the tile set is reconciled in a
-	// single transaction. Reconciliation has four branches: tiles with empty id
-	// are inserted; tiles whose id matches an existing row are updated (or
-	// skipped when byte-equivalent); existing tiles whose id is absent from the
-	// request are deleted; a populated id that does NOT match any existing tile
-	// is rejected with CodeNotFound (no insert-as-new fallback). Duplicate
-	// non-empty ids within one request are rejected with CodeInvalidArgument.
-	// Last-write-wins under concurrent edits (the server acquires a row lock on
-	// the dashboard for the duration of the tx), unless expected_update_time is
-	// set. The returned tiles are in request order so clients can map back to
-	// their local draft.
+	// Upsert is the only call here that changes or deletes a tile: AddTiles only
+	// appends. It applies an atomic edit: dashboard metadata is replaced and the
+	// tile set is reconciled in a single transaction. Reconciliation has four
+	// branches: tiles with empty id are inserted; tiles whose id matches an
+	// existing row are updated (or skipped when byte-equivalent); existing tiles
+	// whose id is absent from the request are deleted; a populated id that does
+	// NOT match any existing tile is rejected with CodeNotFound (no insert-as-new
+	// fallback). Duplicate non-empty ids within one request are rejected with
+	// CodeInvalidArgument. Last-write-wins under concurrent edits (the server
+	// acquires a row lock on the dashboard for the duration of the tx), unless
+	// expected_update_time is set. The returned tiles are in request order so
+	// clients can map back to their local draft.
 	Upsert(context.Context, *connect.Request[v1.DashboardsServiceUpsertRequest]) (*connect.Response[v1.DashboardsServiceUpsertResponse], error)
+	// AddTiles appends tiles below the ones a dashboard has, all or none. It
+	// changes no existing tile, so it takes no expected_update_time, but it moves
+	// the dashboard's update_time: an Upsert that sends the older time is refused
+	// and can't drop the new tiles. More than 100 tiles in all is refused with
+	// InvalidArgument and DASHBOARD_TILE_LIMIT. Sending a call again adds its tiles
+	// again, so after a lost answer read the dashboard before retrying.
+	AddTiles(context.Context, *connect.Request[v1.DashboardsServiceAddTilesRequest]) (*connect.Response[v1.DashboardsServiceAddTilesResponse], error)
 	QueryDashboard(context.Context, *connect.Request[v1.DashboardsServiceQueryDashboardRequest]) (*connect.Response[v1.DashboardsServiceQueryDashboardResponse], error)
 }
 
@@ -124,6 +134,12 @@ func NewDashboardsServiceClient(httpClient connect.HTTPClient, baseURL string, o
 			connect.WithSchema(dashboardsServiceMethods.ByName("Upsert")),
 			connect.WithClientOptions(opts...),
 		),
+		addTiles: connect.NewClient[v1.DashboardsServiceAddTilesRequest, v1.DashboardsServiceAddTilesResponse](
+			httpClient,
+			baseURL+DashboardsServiceAddTilesProcedure,
+			connect.WithSchema(dashboardsServiceMethods.ByName("AddTiles")),
+			connect.WithClientOptions(opts...),
+		),
 		queryDashboard: connect.NewClient[v1.DashboardsServiceQueryDashboardRequest, v1.DashboardsServiceQueryDashboardResponse](
 			httpClient,
 			baseURL+DashboardsServiceQueryDashboardProcedure,
@@ -141,6 +157,7 @@ type dashboardsServiceClient struct {
 	list           *connect.Client[v1.DashboardsServiceListRequest, v1.DashboardsServiceListResponse]
 	update         *connect.Client[v1.DashboardsServiceUpdateRequest, v1.DashboardsServiceUpdateResponse]
 	upsert         *connect.Client[v1.DashboardsServiceUpsertRequest, v1.DashboardsServiceUpsertResponse]
+	addTiles       *connect.Client[v1.DashboardsServiceAddTilesRequest, v1.DashboardsServiceAddTilesResponse]
 	queryDashboard *connect.Client[v1.DashboardsServiceQueryDashboardRequest, v1.DashboardsServiceQueryDashboardResponse]
 }
 
@@ -174,6 +191,11 @@ func (c *dashboardsServiceClient) Upsert(ctx context.Context, req *connect.Reque
 	return c.upsert.CallUnary(ctx, req)
 }
 
+// AddTiles calls dashboard.dashboards.v1.DashboardsService.AddTiles.
+func (c *dashboardsServiceClient) AddTiles(ctx context.Context, req *connect.Request[v1.DashboardsServiceAddTilesRequest]) (*connect.Response[v1.DashboardsServiceAddTilesResponse], error) {
+	return c.addTiles.CallUnary(ctx, req)
+}
+
 // QueryDashboard calls dashboard.dashboards.v1.DashboardsService.QueryDashboard.
 func (c *dashboardsServiceClient) QueryDashboard(ctx context.Context, req *connect.Request[v1.DashboardsServiceQueryDashboardRequest]) (*connect.Response[v1.DashboardsServiceQueryDashboardResponse], error) {
 	return c.queryDashboard.CallUnary(ctx, req)
@@ -187,19 +209,26 @@ type DashboardsServiceHandler interface {
 	Get(context.Context, *connect.Request[v1.DashboardsServiceGetRequest]) (*connect.Response[v1.DashboardsServiceGetResponse], error)
 	List(context.Context, *connect.Request[v1.DashboardsServiceListRequest]) (*connect.Response[v1.DashboardsServiceListResponse], error)
 	Update(context.Context, *connect.Request[v1.DashboardsServiceUpdateRequest]) (*connect.Response[v1.DashboardsServiceUpdateResponse], error)
-	// Upsert is the only mutation path for dashboard tiles. It applies an atomic
-	// edit: dashboard metadata is replaced and the tile set is reconciled in a
-	// single transaction. Reconciliation has four branches: tiles with empty id
-	// are inserted; tiles whose id matches an existing row are updated (or
-	// skipped when byte-equivalent); existing tiles whose id is absent from the
-	// request are deleted; a populated id that does NOT match any existing tile
-	// is rejected with CodeNotFound (no insert-as-new fallback). Duplicate
-	// non-empty ids within one request are rejected with CodeInvalidArgument.
-	// Last-write-wins under concurrent edits (the server acquires a row lock on
-	// the dashboard for the duration of the tx), unless expected_update_time is
-	// set. The returned tiles are in request order so clients can map back to
-	// their local draft.
+	// Upsert is the only call here that changes or deletes a tile: AddTiles only
+	// appends. It applies an atomic edit: dashboard metadata is replaced and the
+	// tile set is reconciled in a single transaction. Reconciliation has four
+	// branches: tiles with empty id are inserted; tiles whose id matches an
+	// existing row are updated (or skipped when byte-equivalent); existing tiles
+	// whose id is absent from the request are deleted; a populated id that does
+	// NOT match any existing tile is rejected with CodeNotFound (no insert-as-new
+	// fallback). Duplicate non-empty ids within one request are rejected with
+	// CodeInvalidArgument. Last-write-wins under concurrent edits (the server
+	// acquires a row lock on the dashboard for the duration of the tx), unless
+	// expected_update_time is set. The returned tiles are in request order so
+	// clients can map back to their local draft.
 	Upsert(context.Context, *connect.Request[v1.DashboardsServiceUpsertRequest]) (*connect.Response[v1.DashboardsServiceUpsertResponse], error)
+	// AddTiles appends tiles below the ones a dashboard has, all or none. It
+	// changes no existing tile, so it takes no expected_update_time, but it moves
+	// the dashboard's update_time: an Upsert that sends the older time is refused
+	// and can't drop the new tiles. More than 100 tiles in all is refused with
+	// InvalidArgument and DASHBOARD_TILE_LIMIT. Sending a call again adds its tiles
+	// again, so after a lost answer read the dashboard before retrying.
+	AddTiles(context.Context, *connect.Request[v1.DashboardsServiceAddTilesRequest]) (*connect.Response[v1.DashboardsServiceAddTilesResponse], error)
 	QueryDashboard(context.Context, *connect.Request[v1.DashboardsServiceQueryDashboardRequest]) (*connect.Response[v1.DashboardsServiceQueryDashboardResponse], error)
 }
 
@@ -246,6 +275,12 @@ func NewDashboardsServiceHandler(svc DashboardsServiceHandler, opts ...connect.H
 		connect.WithSchema(dashboardsServiceMethods.ByName("Upsert")),
 		connect.WithHandlerOptions(opts...),
 	)
+	dashboardsServiceAddTilesHandler := connect.NewUnaryHandler(
+		DashboardsServiceAddTilesProcedure,
+		svc.AddTiles,
+		connect.WithSchema(dashboardsServiceMethods.ByName("AddTiles")),
+		connect.WithHandlerOptions(opts...),
+	)
 	dashboardsServiceQueryDashboardHandler := connect.NewUnaryHandler(
 		DashboardsServiceQueryDashboardProcedure,
 		svc.QueryDashboard,
@@ -266,6 +301,8 @@ func NewDashboardsServiceHandler(svc DashboardsServiceHandler, opts ...connect.H
 			dashboardsServiceUpdateHandler.ServeHTTP(w, r)
 		case DashboardsServiceUpsertProcedure:
 			dashboardsServiceUpsertHandler.ServeHTTP(w, r)
+		case DashboardsServiceAddTilesProcedure:
+			dashboardsServiceAddTilesHandler.ServeHTTP(w, r)
 		case DashboardsServiceQueryDashboardProcedure:
 			dashboardsServiceQueryDashboardHandler.ServeHTTP(w, r)
 		default:
@@ -299,6 +336,10 @@ func (UnimplementedDashboardsServiceHandler) Update(context.Context, *connect.Re
 
 func (UnimplementedDashboardsServiceHandler) Upsert(context.Context, *connect.Request[v1.DashboardsServiceUpsertRequest]) (*connect.Response[v1.DashboardsServiceUpsertResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("dashboard.dashboards.v1.DashboardsService.Upsert is not implemented"))
+}
+
+func (UnimplementedDashboardsServiceHandler) AddTiles(context.Context, *connect.Request[v1.DashboardsServiceAddTilesRequest]) (*connect.Response[v1.DashboardsServiceAddTilesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("dashboard.dashboards.v1.DashboardsService.AddTiles is not implemented"))
 }
 
 func (UnimplementedDashboardsServiceHandler) QueryDashboard(context.Context, *connect.Request[v1.DashboardsServiceQueryDashboardRequest]) (*connect.Response[v1.DashboardsServiceQueryDashboardResponse], error) {

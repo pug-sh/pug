@@ -434,6 +434,7 @@ func TestRoleGatedRPCsAreGated(t *testing.T) {
 		"/dashboard.dashboards.v1.DashboardsService/Update":           true,
 		"/dashboard.dashboards.v1.DashboardsService/Delete":           true,
 		"/dashboard.dashboards.v1.DashboardsService/Upsert":           true,
+		"/dashboard.dashboards.v1.DashboardsService/AddTiles":         true,
 		"/dashboard.usage.v1.UsageService/GetUsage":                   true,
 		"/dashboard.billing.v1.BillingService/GetBillingStatus":       true,
 		"/dashboard.billing.v1.BillingService/ConfirmCheckout":        true,
@@ -590,9 +591,9 @@ func TestRoleGatedAdminOnlyRPCs(t *testing.T) {
 	}
 }
 
-// A connection acts with its person's role: a viewer reads dashboards, and a
+// Over a connection or in the app, a viewer reads dashboards, and a
 // member also creates and edits them.
-func TestSharedDashboardsRoles(t *testing.T) {
+func TestDashboardsRoles(t *testing.T) {
 	authorizer := mustAuthorizer(t)
 	for _, tc := range []struct {
 		proc string
@@ -603,6 +604,8 @@ func TestSharedDashboardsRoles(t *testing.T) {
 		{"/shared.dashboards.v1.DashboardsService/Get", coreorgs.RoleViewer, true},
 		{"/shared.dashboards.v1.DashboardsService/Upsert", coreorgs.RoleViewer, false},
 		{"/shared.dashboards.v1.DashboardsService/Upsert", coreorgs.RoleMember, true},
+		{"/dashboard.dashboards.v1.DashboardsService/AddTiles", coreorgs.RoleViewer, false},
+		{"/dashboard.dashboards.v1.DashboardsService/AddTiles", coreorgs.RoleMember, true},
 	} {
 		spec := permissionRegistry[tc.proc]
 		err := authorizeRoleGated(jwtProjectCtx(), authorizer, fakeRoleLookup{role: tc.role}, reqFor(spec), spec)
