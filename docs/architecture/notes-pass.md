@@ -313,11 +313,11 @@ are, and a day's visitors are of every kind of event.
 3. **Candidates:** a project with no live note (below) whose today passes the best of those 28
    days, each by its fewest, by the rule in step 5. Only the candidates are read further back, in
    one read for the zone: their visitors on each of the 400 days before today.
-4. **History:** a project needs at least 28 days with visitors among the 400, or a new project's
-   every day would be its best yet. Only days since the project was created count toward the 28,
-   its creation day included: a wrong clock or an import dates events before the project existed.
-   Its best day before today is the one of all 400 with the most visitors, the latest on a tie, as
-   the chart shows the days before its creation too.
+4. **History:** a project needs at least 28 days with visitors among the 400, each by its most, or a
+   new project's every day would be its best yet. Only days since the project was created count
+   toward the 28, its creation day included: a wrong clock or an import dates events before the
+   project existed. Its best day before today is the one of all 400 with the most visitors, the
+   latest on a tie, as the chart shows the days before its creation too.
 5. **Best day:** today has at least 20 visitors, and at least a tenth more than the best day
    before it, or it reaches a round number that day didn't. The floor and the tenth keep a small
    project's slow climb from a note every few days. A project that passes is read once more, for

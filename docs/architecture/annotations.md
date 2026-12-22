@@ -48,8 +48,9 @@ exactly the case where the owner has nothing to remember.
 
 ## Anti-goals
 
-- A wrong burst note costs nothing but a dismissal: until then, best day notes leave its visitors
-  out ([notes-pass.md](notes-pass.md)). Detection never changes or hides events.
+- A wrong burst note costs little but a dismissal. Until then, best day notes leave its visitors
+  out, and one already written goes on naming the best day before it without them
+  ([notes-pass.md](notes-pass.md)). Detection never changes or hides events.
 - Detection adds no work to ingestion.
 - No note text or burst detail reaches a public dashboard link.
 - Burst notes hold no personal data: counts and the shared setup, never visitor ids. A client can
