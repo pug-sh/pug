@@ -265,9 +265,11 @@ are, and a day's visitors are of every kind of event.
    traffic neither makes a best day nor hides the next real one. The 40 minutes give the burst
    pass time to note a burst: its last pass to see a visitor starts within 30 minutes of them, and
    takes 3 at most. A burst's note doesn't tell how many of its visitors came on each side of a
-   midnight, so both days leave out all of them. A dismissed burst note's visitors count, as
-   whoever dismissed it says they were people. With `PUG_BURST_NOTES_ENABLED` off there are no
-   burst notes, and nothing is left out.
+   midnight, so both days leave out all of them. It doesn't tell who they were either, so a visitor
+   that two notes count, one for each of two setups, is left out twice. Both only lower a day's
+   count. A dismissed burst note's visitors count, as whoever dismissed it says they were people.
+   With `PUG_BURST_NOTES_ENABLED` off no new burst gets a note, and those noted before stay left
+   out.
 3. **Candidates:** a project with no live note (below) whose today passes the best of those 28
    days, by the rule in step 5. Only the candidates are read further back, in one read for the
    zone: their visitors on each of the 400 days before today.
@@ -304,8 +306,8 @@ half hour with a visitor. Its last day is always its best.
   burst's note has visitors too recent to count.
 - A chart shows a burst's visitors. When it so shows more on one of the note's best days, or on a
   day before them, than the note's counts, the note says so: "Best day yet: 240 visitors on May 14,
-  past 180 on Apr 2, not counting likely automated ones." Once the project's burst notes are all
-  dismissed, it stops saying so when it is next written.
+  past 180 on Apr 2, not counting likely automated ones." It goes on saying so once the burst's note
+  is dismissed, as the best day before the note's stays as stored, without those visitors.
 
 Its details (`BestDay`) hold the best day's visitors and start, the best day before the note's and
 its start, the round number reached, the note's days, whether a day before the 400 was better than

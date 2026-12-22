@@ -590,7 +590,8 @@ func TestBestDayLeavesBurstsOut(t *testing.T) {
 		}
 	})
 
-	// Its visitors count again, so the note no longer leaves any out.
+	// Its visitors count again. The note goes on saying that some are left out:
+	// it can't tell whether that was on this day or on the best one before it.
 	t.Run("a burst note dismissed later", func(t *testing.T) {
 		f := newFixture(t)
 		svc := f.milestonesOn()
@@ -604,11 +605,31 @@ func TestBestDayLeavesBurstsOut(t *testing.T) {
 		}
 		milestonePass(t, svc, bestNow.Add(5*time.Minute))
 		n := f.oneMilestone(t, p)
-		if want := "First 100-visitor day: 125 visitors on Mar 14, past 10 on Mar 13."; n.text != want {
+		if want := "First 100-visitor day: 125 visitors on Mar 14, past 10 on Mar 13, not counting likely automated ones."; n.text != want {
 			t.Errorf("text = %q, want %q", n.text, want)
 		}
-		if n.details.GetBestDay().GetBurstsLeftOut() {
-			t.Error("bursts_left_out = true with no burst note left, want false")
+	})
+
+	// A chart shows 110 visitors on Mar 10, and the note keeps the 10 of Mar 13
+	// as the best day before it.
+	t.Run("a burst note of a day before dismissed later", func(t *testing.T) {
+		f := newFixture(t)
+		svc := f.milestonesOn()
+		p := seed(t, f)
+		id := f.burst(t, p, 100, at(10, 13, 0), 10*time.Minute)
+		f.insert(t, morning(p, 25, 14)...)
+		milestonePass(t, svc, bestNow)
+		if err := f.notes.Delete(t.Context(), p, id, ""); err != nil {
+			t.Fatal(err)
+		}
+		f.insert(t, visits(p, "evening", 5, at(14, 18, 0), 20*time.Minute, "")...)
+		milestonePass(t, svc, at(14, 19, 10))
+		n := f.oneMilestone(t, p)
+		if want := "Best day yet: 30 visitors on Mar 14, past 10 on Mar 13, not counting likely automated ones."; n.text != want {
+			t.Errorf("text = %q, want %q", n.text, want)
+		}
+		if !n.details.GetBestDay().GetBurstsLeftOut() {
+			t.Error("bursts_left_out = false after the day grew, want true")
 		}
 	})
 

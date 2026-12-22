@@ -2430,6 +2430,8 @@ type BestDay_builder struct {
 	// Whether the best day, or a day before the note's that would have been the
 	// best before it, had visitors of a burst pug noted as likely automated.
 	// They are left out of the counts here, so a chart shows more on that day.
+	// It stays true when the burst's note is dismissed later, though the best
+	// day's count may then take them in.
 	BurstsLeftOut *bool
 }
 

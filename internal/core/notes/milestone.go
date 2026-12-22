@@ -90,7 +90,8 @@ type dailyCounts struct {
 // leaveOut takes the visitors of bursts out of c, whose days start at starts
 // and the last of which ends at end. A burst's note doesn't tell how many of
 // them came on each side of a midnight, so they are left out of both days, all
-// of them, and neither day counts one.
+// of them, and neither day counts one. Nor does it tell who they were, so a
+// visitor that two notes count is left out twice.
 func (c dailyCounts) leaveOut(bursts []coreannotations.BurstVisitors, starts []time.Time, end time.Time) {
 	for _, b := range bursts {
 		for i, start := range starts {
@@ -220,7 +221,7 @@ func (s *Service) bestDaysInZone(ctx context.Context, r reader, z zoneProjects, 
 		}
 		p := Project{ID: id, Loc: z.loc}
 		if n := live[id]; n != nil {
-			if err := s.extendBestDay(ctx, p, n, c, len(bursts[id]) > 0, starts, settled, endedAfter, res); err != nil {
+			if err := s.extendBestDay(ctx, p, n, c, starts, settled, endedAfter, res); err != nil {
 				errs = append(errs, err)
 			}
 			continue
@@ -295,10 +296,10 @@ func (s *Service) bestDaysInZone(ctx context.Context, r reader, z zoneProjects, 
 // stored on it, unless the note holds maxNoteDays already, and grows the note
 // while it lasts. A note keeps its best when a day's count falls below it, as
 // it does while a burst's note has visitors that c doesn't count yet. It is
-// written only when its best or its end moves. It goes on saying that bursts are
-// left out while hasBursts, whether the project has a burst note left: a
-// dismissed one's visitors count again.
-func (s *Service) extendBestDay(ctx context.Context, p Project, n *coreannotations.PugNote, c dailyCounts, hasBursts bool,
+// written only when its best or its end moves. Once it says that bursts are left
+// out it goes on saying so, their notes dismissed or not: the best day before
+// it stays as stored, without them.
+func (s *Service) extendBestDay(ctx context.Context, p Project, n *coreannotations.PugNote, c dailyCounts,
 	starts []time.Time, settled, endedAfter time.Time, res *Result,
 ) error {
 	stored, _ := n.Details.(*annotationsv1.MilestoneDetails)
@@ -338,7 +339,7 @@ func (s *Service) extendBestDay(ctx context.Context, p Project, n *coreannotatio
 	} else if mark := markReached(d.GetPreviousBestDayVisitorCount(), peak); mark > 0 {
 		b.MarkVisitorCount = proto.Int64(mark)
 	}
-	leftOut := d.GetBurstsLeftOut() && hasBursts
+	leftOut := d.GetBurstsLeftOut()
 	for i, start := range starts {
 		inNote := !start.Before(span.Start) && !start.After(peakDay)
 		leftOut = leftOut || (inNote && c.chartPasses(i, peak))
