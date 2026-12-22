@@ -59,6 +59,21 @@ func usualVisitors(project string, stepped int) []testutil.Event {
 	return events
 }
 
+// identify leaves in ClickHouse what identify() does: a profile of the external
+// id, with the anonymous one as its alias.
+func (f *fixture) identify(t *testing.T, project, anonymous, external string) {
+	t.Helper()
+	profile := "profile-" + external
+	if err := f.ch.Conn.Exec(t.Context(), "insert into profiles (project_id, id, external_id, properties) values (?, ?, ?, '{}')",
+		project, profile, external); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.ch.Conn.Exec(t.Context(), "insert into profile_aliases (project_id, profile_id, alias_id) values (?, ?, ?)",
+		project, profile, anonymous); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestContactLink(t *testing.T) {
 	re := regexp.MustCompile(contactLink)
 	for href, want := range map[string]bool{
@@ -189,6 +204,43 @@ func TestNextStepsCountWithinADay(t *testing.T) {
 	}
 	if o := got[0].details.GetOutcome(); o.GetVisitorCount() != 2*n || o.GetNextStepVisitorCount() != 1 {
 		t.Errorf("outcome = %v, want 1 of 40 visitors: a step 25 hours after arriving is too late", o)
+	}
+}
+
+// The SDK sends an anonymous id until the site calls identify(), then the site's
+// own, so a visitor who signs up takes their later steps under another id.
+func TestStepsAfterIdentifyCount(t *testing.T) {
+	f := newFixture(t)
+	p := f.sourceProject(t, "")
+	usual := usualVisitors(p, 10)
+	f.insert(t, usual...)
+	f.identify(t, p, usual[50].DistinctID, "customer")
+	f.insert(t, act(p, "customer", "purchase", usual[50].OccurTime.Add(time.Hour), "", nil))
+
+	const n, referrer = 20, "news.example.com"
+	surge := visits(p, "anon", n, at(4, 8, 0), 12*time.Hour, referrer)
+	f.insert(t, surge...)
+	for i, e := range surge[:8] {
+		user := fmt.Sprintf("user-%d", i)
+		f.identify(t, p, e.DistinctID, user)
+		f.insert(t, act(p, user, "purchase", e.OccurTime.Add(10*time.Minute), "", nil))
+	}
+	// A step from before the visitor came from the referrer is not one either.
+	f.identify(t, p, surge[8].DistinctID, "user-8")
+	f.insert(t, act(p, "user-8", "purchase", surge[8].OccurTime.Add(-time.Hour), "", nil))
+
+	sourcePass(t, f.on(), sourceNow)
+	got := f.sourceNotes(t, p)
+	if len(got) != 1 {
+		t.Fatalf("%d notes, want 1", len(got))
+	}
+	o := got[0].details.GetOutcome()
+	if o.GetVisitorCount() != n || o.GetNextStepVisitorCount() != 8 {
+		t.Errorf("outcome = %v, want 8 of 20 visitors, those who bought once identified", o)
+	}
+	if o.GetUsualVisitorCount() != 128 || o.GetUsualNextStepVisitorCount() != 11 {
+		t.Errorf("usual = %d of %d, want 11 of 128: 10 who clicked, and one who bought once identified",
+			o.GetUsualNextStepVisitorCount(), o.GetUsualVisitorCount())
 	}
 }
 

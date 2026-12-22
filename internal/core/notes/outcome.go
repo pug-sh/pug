@@ -12,6 +12,7 @@ import (
 
 	coreannotations "github.com/pug-sh/pug/internal/core/annotations"
 	chq "github.com/pug-sh/pug/internal/core/clickhouse"
+	"github.com/pug-sh/pug/internal/core/profiles"
 	commoneventsv1 "github.com/pug-sh/pug/internal/gen/proto/common/events/v1"
 	annotationsv1 "github.com/pug-sh/pug/internal/gen/proto/dashboard/annotations/v1"
 )
@@ -71,9 +72,9 @@ func catalog() []string {
 // conversion.
 func ownConversion() chq.Condition {
 	return chq.And(
-		chq.RawCond("NOT has(?, kind)", catalogKinds),
-		chq.RawCond("match(kind, ?)", conversionName),
-		chq.RawCond("NOT match(kind, ?)", lookingName),
+		chq.RawCond("NOT has(?, e.kind)", catalogKinds),
+		chq.RawCond("match(e.kind, ?)", conversionName),
+		chq.RawCond("NOT match(e.kind, ?)", lookingName),
 	)
 }
 
@@ -81,14 +82,15 @@ func ownConversion() chq.Condition {
 // the site's own that reads as one, a click on a short text that reads as a
 // call to action or on a link that contacts somebody or books a time, or a form
 // sent from a page, or to an action, that isn't for signing in or searching. It
-// reads a click's text and href only to judge it.
+// reads a click's text and href only to judge it. Its columns are those of an
+// events scan with the alias e.
 func nextStep() chq.Condition {
-	text, href, action := chq.PropertyExpr("text"), chq.PropertyExpr("href"), chq.PropertyExpr("action")
+	text, href, action := chq.PropertyExprAliased("text", "e"), chq.PropertyExprAliased("href", "e"), chq.PropertyExprAliased("action", "e")
 	return chq.Or(
-		chq.RawCond("has(?, kind)", stepKinds),
+		chq.RawCond("has(?, e.kind)", stepKinds),
 		ownConversion(),
 		chq.And(
-			chq.Eq("kind", "click"),
+			chq.Eq("e.kind", "click"),
 			chq.Or(
 				chq.And(
 					chq.RawCond("lengthUTF8("+text+") BETWEEN 1 AND ?", maxActionRunes),
@@ -98,8 +100,8 @@ func nextStep() chq.Condition {
 			),
 		),
 		chq.And(
-			chq.Eq("kind", "form_submit"),
-			chq.RawCond("NOT match(concat(pathname, ' ', "+action+"), ?)", notAGoalForm),
+			chq.Eq("e.kind", "form_submit"),
+			chq.RawCond("NOT match(concat(e.pathname, ' ', "+action+"), ?)", notAGoalForm),
 		),
 	)
 }
@@ -133,37 +135,39 @@ func (r reader) outcome(ctx context.Context, projectID, domain string, span core
 // nextSteps returns the project's distinct visitors with a page view over
 // [from, to), from domain unless it is "", and how many of them took a next
 // step within stepWindow of their first such page view, so up to a stepWindow
-// after to. It reads events, those that ingest didn't tag as a bot's.
+// after to. A visitor is a distinct id, as in the note's own count, but a step is
+// its person's: identify() gives a visitor another id, under which they sign up
+// or buy. It reads events, those that ingest didn't tag as a bot's.
 func (r reader) nextSteps(ctx context.Context, projectID, domain string, from, to time.Time) (visitors, stepped int64, err error) {
 	arrivals := chq.NewQuery().
-		Select("distinct_id", "min(occur_time) AS arrived_at").
-		From("events").
+		Select("e.distinct_id AS distinct_id", profiles.IdentityUserKeyExpr()+" AS user_key", "min(e.occur_time) AS arrived_at").
+		From(profiles.IdentityJoinedEvents()).
 		Where(
-			chq.Eq("project_id", projectID),
-			chq.Eq("kind", "page_view"),
-			chq.BotFilter(false, ""),
-			chq.When(domain != "", chq.Eq("referrer_domain", domain)),
-			chq.Gte("occur_time", from.UTC()),
-			chq.Lt("occur_time", to.UTC()),
+			chq.Eq("e.project_id", projectID),
+			chq.Eq("e.kind", "page_view"),
+			chq.BotFilter(false, "e"),
+			chq.When(domain != "", chq.Eq("e.referrer_domain", domain)),
+			chq.Gte("e.occur_time", from.UTC()),
+			chq.Lt("e.occur_time", to.UTC()),
 		).
-		GroupBy("distinct_id")
+		GroupBy("distinct_id", "user_key")
 	steps := chq.NewQuery().
-		Select("distinct_id", "occur_time").
-		From("events").
+		Select(profiles.IdentityUserKeyExpr()+" AS user_key", "e.occur_time AS occur_time").
+		From(profiles.IdentityJoinedEvents()).
 		Where(
-			chq.Eq("project_id", projectID),
-			chq.BotFilter(false, ""),
-			chq.Gte("occur_time", from.UTC()),
-			chq.Lt("occur_time", to.Add(stepWindow).UTC()),
+			chq.Eq("e.project_id", projectID),
+			chq.BotFilter(false, "e"),
+			chq.Gte("e.occur_time", from.UTC()),
+			chq.Lt("e.occur_time", to.Add(stepWindow).UTC()),
 			nextStep(),
 		)
-	query, args, err := chq.NewQuery().
+	query, args, err := profiles.WithIdentityUnion(chq.NewQuery(), projectID).
 		With("arrivals", arrivals).
 		With("steps", steps).
 		Select("uniqExact(a.distinct_id)").
 		SelectExpr("uniqExactIf(a.distinct_id, s.occur_time >= a.arrived_at AND s.occur_time < a.arrived_at + toIntervalSecond(?))",
 			int64(stepWindow/time.Second)).
-		From("arrivals AS a LEFT JOIN steps AS s ON s.distinct_id = a.distinct_id").
+		From("arrivals AS a LEFT JOIN steps AS s ON s.user_key = a.user_key").
 		WithJoinDefaults().
 		WithMaxMemoryUsage(readMaxMemory).
 		Build()

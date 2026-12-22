@@ -163,7 +163,10 @@ ingest didn't tag as a bot's, by fixed rules (`outcome.go`):
   do with no step toward anything.
 
 A visitor took one when it came within a day of their first page view from the domain over the
-note's span. The usual share is the project's: its visitors over the 28 days before the note
+note's span. The visitors are distinct ids, as in the note's own count, but a step is matched to
+them by person, through `identity_union` as funnels do (`insights.md`, "Identity Resolution"):
+`identify()` gives a visitor another id, and a site sends most sign-ups and purchases under it. The
+usual share is the project's: its visitors over the 28 days before the note
 started, each from their first page view of those days, counted once when the note starts and kept,
 so a pass that writes a note again recounts only its own visitors. A note written before pug counted
 next steps gets the usual counts of the 28 days before its start the next time a pass writes it.
