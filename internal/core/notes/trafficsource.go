@@ -84,8 +84,9 @@ const maxZoneProjects = 5000
 // zoneProjects are live projects in one reporting zone, at most maxZoneProjects
 // of them.
 type zoneProjects struct {
-	loc *time.Location
-	ids []string
+	loc     *time.Location
+	ids     []string
+	created map[string]time.Time // when each was created, by id
 }
 
 // byZone groups projects by their zone, in the order projects first name each. A
@@ -98,9 +99,10 @@ func byZone(projects []Project) []zoneProjects {
 		})
 		if i < 0 {
 			i = len(out)
-			out = append(out, zoneProjects{loc: p.Loc})
+			out = append(out, zoneProjects{loc: p.Loc, created: make(map[string]time.Time)})
 		}
 		out[i].ids = append(out[i].ids, p.ID)
+		out[i].created[p.ID] = p.Created
 	}
 	return out
 }
@@ -115,9 +117,9 @@ func (s *Service) trafficSources(ctx context.Context, projects []Project, now ti
 		res  Result
 		errs []error
 	)
-	r, created := reader{ch: s.ch}, createdTimes(projects)
+	r := reader{ch: s.ch}
 	for _, z := range byZone(projects) {
-		if err := s.sourcesInZone(ctx, r, z, created, now, &res); err != nil {
+		if err := s.sourcesInZone(ctx, r, z, now, &res); err != nil {
 			errs = append(errs, err)
 		}
 	}
@@ -130,11 +132,11 @@ func (s *Service) trafficSources(ctx context.Context, projects []Project, now ti
 // sourcesInZone judges the referrer domains of one zone's projects on two days:
 // yesterday, up to its end, then today. Yesterday's last pass ran before that
 // day's last visitors came, so today's count them.
-func (s *Service) sourcesInZone(ctx context.Context, r reader, z zoneProjects, created map[string]time.Time, now time.Time, res *Result) error {
+func (s *Service) sourcesInZone(ctx context.Context, r reader, z zoneProjects, now time.Time, res *Result) error {
 	starts := dayStarts(z.loc, now, historyDays+2)
 	today := starts[historyDays+1]
-	yesterdayErr := s.sourcesOnDay(ctx, r, z, created, starts[:historyDays+1], today, res)
-	todayErr := s.sourcesOnDay(ctx, r, z, created, starts[1:], now, res)
+	yesterdayErr := s.sourcesOnDay(ctx, r, z, starts[:historyDays+1], today, res)
+	todayErr := s.sourcesOnDay(ctx, r, z, starts[1:], now, res)
 	return errors.Join(yesterdayErr, todayErr)
 }
 
@@ -142,7 +144,7 @@ func (s *Service) sourcesInZone(ctx context.Context, r reader, z zoneProjects, c
 // the days that start at starts, up to until: that day's end, or now. The
 // historyDays before it are its history. It stops at the pass's deadline, which
 // trafficSources reports.
-func (s *Service) sourcesOnDay(ctx context.Context, r reader, z zoneProjects, created map[string]time.Time, starts []time.Time, until time.Time, res *Result) error {
+func (s *Service) sourcesOnDay(ctx context.Context, r reader, z zoneProjects, starts []time.Time, until time.Time, res *Result) error {
 	if ctx.Err() != nil {
 		return nil
 	}
@@ -189,7 +191,7 @@ func (s *Service) sourcesOnDay(ctx context.Context, r reader, z zoneProjects, cr
 			return failed(ctx, "read the traffic sources' history", err, zone)
 		}
 		// Those that go on come first, so they come first for a place too.
-		surges = append(surges, starting(fresh, first, created, starts[:historyDays], history)...)
+		surges = append(surges, starting(fresh, first, z.created, starts[:historyDays], history)...)
 	}
 
 	var errs []error

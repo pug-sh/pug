@@ -33,9 +33,8 @@ Each pass:
 4. Logs one line for each source: its switch, and what it counted (candidates, notes written,
    notes extended, skips).
 
-A pass that runs out of its 3 minutes stops there, rather than fail on every read it has left, and
-keeps the notes it wrote. Each pass takes the projects from another one on, so those it didn't get
-to aren't left out by the next.
+Each pass takes the projects from another one on, so that those a pass doesn't get to within its 3
+minutes aren't left out by the next.
 
 Every note goes through `annotations.WritePugNote` ([annotations.md](annotations.md)), which
 extends the live note of the same group key instead of writing a second one, and only if it is
@@ -169,6 +168,9 @@ of the 30-minute rollup. For each of the two days:
   half hours and the span's visitors, and two reads of events, one for the landing page and one for
   the campaign, over the one project's page views that day.
 
+Past the pass's 3 minutes, this source stops with one error, rather than fail on every read it has
+left. The notes it wrote stay.
+
 ## Traffic gaps
 
 A traffic gap note (`ORIGIN_TRAFFIC_GAP`, group key `project`) says that a project's visitors fell
@@ -243,6 +245,8 @@ absorbs that.
 - for each new one, one read of its project's history before the 31 blocks;
 - for each live one that blocks 0 and 1 would extend, one read of every 24 hours that ended after it
   did.
+
+Past the pass's 3 minutes, this source stops with one error too, and the notes it wrote stay.
 
 ## Switches
 
