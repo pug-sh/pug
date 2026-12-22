@@ -1423,6 +1423,7 @@ func TestPassStopsAtItsDeadline(t *testing.T) {
 		notes int
 	}{
 		{"before the first zone", "", 0},
+		{"before a read that then fails of it", "not judged as a traffic source", 0},
 		{"after the first note", "pug note", 1},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -1433,6 +1434,7 @@ func TestPassStopsAtItsDeadline(t *testing.T) {
 				p := f.sourceProject(t, zone)
 				projects = append(projects, Project{ID: p, Loc: mustLoad(t, zone)})
 				events = append(events, newSources(p, "blog", 3, 20, 4)...)
+				events = append(events, onDay(p, 20, 4, "google.com")...) // not a traffic source
 			}
 			f.insert(t, events...)
 
@@ -1443,7 +1445,8 @@ func TestPassStopsAtItsDeadline(t *testing.T) {
 			}
 			var logs bytes.Buffer
 			prev := slog.Default()
-			slog.SetDefault(slog.New(onLine{Handler: slog.NewTextHandler(&logs, nil), msg: c.until, do: cancel}))
+			handler := slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})
+			slog.SetDefault(slog.New(onLine{Handler: handler, msg: c.until, do: cancel}))
 			t.Cleanup(func() { slog.SetDefault(prev) })
 			if _, err := f.on().trafficSources(ctx, projects, sourceNow); !errors.Is(err, context.Canceled) {
 				t.Errorf("error = %v, want the deadline's", err)

@@ -124,10 +124,7 @@ func (s *Service) trafficSources(ctx context.Context, projects []Project, now ti
 			errs = append(errs, err)
 		}
 	}
-	if err := ctx.Err(); err != nil {
-		errs = append(errs, failed(ctx, "cut the traffic sources short", err))
-	}
-	return res, errors.Join(errs...)
+	return res, errors.Join(cutShort(ctx, "the traffic sources", errs)...)
 }
 
 // sourcesInZone judges the referrer domains of one zone's projects on two days:
