@@ -77,7 +77,7 @@ type pairKey struct{ projectID, domain string }
 func (c sourceCandidate) key() pairKey { return pairKey{c.projectID, c.domain} }
 
 // maxZoneProjects is the most projects in a zoneProjects, all of which a read
-// names. An id takes 23 bytes of a query, and ClickHouse takes 256 KiB of query
+// names. An id takes 24 bytes of a query, and ClickHouse takes 256 KiB of query
 // text by default.
 const maxZoneProjects = 5000
 
