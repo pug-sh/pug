@@ -191,9 +191,16 @@ func (s *Service) sourcesOnDay(ctx context.Context, r reader, z zoneProjects, st
 		// Those that go on come first, so they come first for a place too.
 		surges = append(surges, starting(fresh, first, z.created, starts[:historyDays], history)...)
 	}
+	surges = placed(ctx, surges, live, day, until, res)
+	// New notes are written first. Each is written once, and then it is one that
+	// goes on, so they can't hold those up for long. The other way round, passes
+	// that are cut short would never get to a new one.
+	if i := slices.IndexFunc(surges, func(sg surge) bool { return sg.live == nil }); i > 0 {
+		surges = slices.Concat(surges[i:], surges[:i])
+	}
 
 	var errs []error
-	for _, sg := range placed(ctx, surges, live, day, until, res) {
+	for _, sg := range surges {
 		if ctx.Err() != nil {
 			break
 		}

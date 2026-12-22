@@ -1494,3 +1494,39 @@ func TestCutShortPassesGetToEveryProjectOfAZone(t *testing.T) {
 		}
 	}
 }
+
+// Each of two projects has a note that goes on and a new surge. A pass cut short after two notes has written the two new
+// ones: if those that go on came first, passes that are all cut short would never get to a new one.
+func TestNewNotesComeBeforeThoseThatGoOn(t *testing.T) {
+	f := newFixture(t)
+	var projects []Project
+	var events []testutil.Event
+	for range 2 {
+		p := f.sourceProject(t, "")
+		projects = append(projects, Project{ID: p, Loc: time.UTC})
+		events = slices.Concat(events, newSources(p, "running", 1, 20, 4), newSources(p, "running", 1, 20, 5),
+			newSources(p, "new", 1, 20, 5))
+	}
+	f.insert(t, events...)
+	svc := f.on()
+	sourcePass(t, svc, sourceNow)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	notes := 0
+	prev := slog.Default()
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	slog.SetDefault(slog.New(onLine{Handler: slog.NewTextHandler(new(bytes.Buffer), nil), msg: "pug note", do: func() {
+		if notes++; notes == 2 {
+			cancel()
+		}
+	}}))
+	if _, err := svc.trafficSources(ctx, projects, at(5, 20, 5)); !errors.Is(err, context.Canceled) {
+		t.Errorf("error = %v, want the deadline's", err)
+	}
+	for i, p := range projects {
+		if n := len(notesOf(f.sourceNotes(t, p.ID), "new000.example.net")); n != 1 {
+			t.Errorf("project %d has %d notes of its new surge, want 1", i, n)
+		}
+	}
+}

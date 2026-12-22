@@ -163,7 +163,8 @@ of the 30-minute rollup. For each of the two days:
   the campaign, over the one project's page views that day.
 
 Past the pass's 3 minutes, this source stops with one error, rather than fail on every read it has
-left. The notes it wrote stay.
+left. The notes it wrote stay. It writes a day's new notes before it extends the live ones, which
+would otherwise keep passes that are cut short from ever getting to a new one.
 
 ## Switches
 
