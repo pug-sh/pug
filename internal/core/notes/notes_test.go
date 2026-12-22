@@ -7,12 +7,15 @@ import (
 	"log/slog"
 	"maps"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/rs/xid"
 
+	"github.com/pug-sh/pug/internal/attribution"
 	"github.com/pug-sh/pug/internal/core/insights/rollup30m"
 )
 
@@ -83,6 +86,38 @@ func TestPassSeesLiveProjectsWithZones(t *testing.T) {
 	// A zone this server can't load is judged in UTC.
 	if want := map[string]string{kolkata: "Asia/Kolkata", utc: "UTC", mars: "UTC"}; !maps.Equal(zones, want) {
 		t.Errorf("the source was handed %v, want %v", zones, want)
+	}
+}
+
+// TestOneSurgeGetsANoteFromEachSource: an AI assistant sends a crowd to a new
+// page, and makes the day the project's best. Each source notes what it saw,
+// whatever the others noted.
+func TestOneSurgeGetsANoteFromEachSource(t *testing.T) {
+	f := newFixture(t)
+	p := f.launchProject(t, "UTC")
+	f.insert(t, tagged(landings(p, "surge", 40, 14, launchPath), attribution.PropReferrerDomain, "chatgpt.com")...)
+	svc := NewService(f.ch.Conn, f.pg, f.notes, Config{TrafficSources: true, TrafficGaps: true, Milestones: true, PageLaunches: true})
+	if _, err := svc.Pass(t.Context(), at(14, 20, 5)); err != nil {
+		t.Fatal(err)
+	}
+
+	rows, err := f.pg.Query(t.Context(), "select origin || ' ' || group_key from annotations where project_id = $1", p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		t.Fatal(err)
+	}
+	slices.Sort(got)
+	want := []string{
+		"ORIGIN_MILESTONE " + bestDayKey,
+		"ORIGIN_MILESTONE " + firstAIKey,
+		"ORIGIN_PAGE_LAUNCH " + pageKey(launchPath),
+		"ORIGIN_TRAFFIC_SOURCE " + sourceKey("chatgpt.com"),
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("notes = %q, want %q", got, want)
 	}
 }
 

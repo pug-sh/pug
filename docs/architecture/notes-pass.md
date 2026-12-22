@@ -34,6 +34,11 @@ Every note goes through `annotations.WritePugNote` ([annotations.md](annotations
 extends the live note of the same group key instead of writing a second one. A project deleted
 since the pass read it is a skip.
 
+A source looks only at its own notes, so one surge can get several, each saying something
+different: a traffic source note says who sent the visitors, a best day note that the day is a
+record, a first AI visit note that AI assistants have begun to send visitors, and a page launch
+note which page took off.
+
 Each note a source writes, or would write, gets a log line with its project, its origin and a
 digest of its group key: the first 12 hex digits of the key's sha256. The key holds what a client
 sent, such as a referrer domain, and a log is out of reach of any erasure.
@@ -312,9 +317,6 @@ day, and becomes its peak day when it drew more than the peak, so a note can spa
 between two busy ones. Its details (`PageLaunchDetails`) hold the path, cut to 100 characters, the
 half hour of its first view, its visitors since then, and its peak day. The text names the first
 view's day only when it came before the peak day.
-
-A page whose launch a referral surge carried can also get a traffic source note, whose top landing
-page it is. The two say different things: which page took off, and who sent its visitors.
 
 **Cost.** For each zone, one read of today's page rows of its projects. When a page is busy, one
 read of its projects' page rows over the 22 days before the window, and a Postgres read for each
