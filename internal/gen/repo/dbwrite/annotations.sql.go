@@ -232,7 +232,7 @@ set start_time = least(start_time, $1::timestamptz),
     end_time = greatest(end_time, $2::timestamptz),
     text = $3,
     details = $4
-where project_id = $5 and id = $6 and group_key is not null
+where project_id = $5 and id = $6 and version = $7 and group_key is not null
   and (start_time, end_time, text, details) is distinct from
       (least(start_time, $1::timestamptz), greatest(end_time, $2::timestamptz), $3, $4)
 `
@@ -244,11 +244,13 @@ type ExtendPugAnnotationParams struct {
 	Details   []byte
 	ProjectID string
 	ID        string
+	Version   int64
 }
 
-// Grows a note pug wrote to cover a span as well, and replaces its text and details. A dismissed note stays
-// dismissed. A write that would change nothing writes no row, so the note's etag holds. The details parameter has no
-// cast, as CreatePugAnnotation's has none: ::jsonb would type it by the global jsonb override, as a map.
+// Grows a note pug wrote to cover a span as well, and replaces its text and details, if the note is still at version.
+// A dismissed note stays dismissed. A write that would change nothing writes no row, so the note's etag holds. The
+// details parameter has no cast, as CreatePugAnnotation's has none: ::jsonb would type it by the global jsonb override,
+// as a map.
 func (q *Queries) ExtendPugAnnotation(ctx context.Context, arg ExtendPugAnnotationParams) (int64, error) {
 	result, err := q.db.Exec(ctx, extendPugAnnotation,
 		arg.StartTime,
@@ -257,6 +259,7 @@ func (q *Queries) ExtendPugAnnotation(ctx context.Context, arg ExtendPugAnnotati
 		arg.Details,
 		arg.ProjectID,
 		arg.ID,
+		arg.Version,
 	)
 	if err != nil {
 		return 0, err

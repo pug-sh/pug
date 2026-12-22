@@ -166,22 +166,25 @@ func (s *Service) WritePugNote(ctx context.Context, w PugNoteWrite) (id string, 
 				Details:   details,
 				ProjectID: w.ProjectID,
 				ID:        live.ID,
+				Version:   live.Version,
 			})
 			if err != nil {
 				return err
 			}
 			if changed == 0 {
-				// The write changed nothing, or the note is gone: the lock
-				// doesn't keep out the purge job, which can delete the note's
-				// project after the lookup above.
-				if live, err = livePugNote(ctx, s.read.WithTx(tx), w.ProjectID, w.Origin, w.GroupKey, w.EndedAfter); err != nil {
+				// The write had nothing to change, or the note changed or went
+				// after the lookup above: the lock keeps out neither a dismissal
+				// nor the purge job.
+				again, err := livePugNote(ctx, s.read.WithTx(tx), w.ProjectID, w.Origin, w.GroupKey, w.EndedAfter)
+				if err != nil {
+					return err
+				}
+				if err := unchanged(again, live); err != nil {
 					return err
 				}
 			}
-			if live != nil {
-				id, extended = live.ID, true
-				return nil
-			}
+			id, extended = live.ID, true
+			return nil
 		}
 		id, extended = xid.New().String(), false
 		return write.CreatePugAnnotation(ctx, dbwrite.CreatePugAnnotationParams{
