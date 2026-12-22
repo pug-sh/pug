@@ -43,7 +43,7 @@ again, makes good. So is a project deleted since the pass read it. A new note th
 than a minute, as in the first minute of its first half hour, is a skip too, and the next pass
 writes it: `annotations_span_length` holds every note but a burst note to a minute at least.
 
-A source looks only at its own notes, so one surge can get several, each saying something
+No source looks at another's notes, so one surge can get several, each saying something
 different: a traffic source note says who sent the visitors, a best day note that the day is a
 record, a first AI visit note that AI assistants have begun to send visitors, and a page launch
 note which page took off.
@@ -61,7 +61,7 @@ leaves cookieless ids out.
 For traffic sources, first AI visits and page launches, each pass judges yesterday, up to its end,
 and then today. So the visitors who come in a day's last 5 minutes, after that day's last pass,
 count the next day, and a day that meets a source's rule only then gets its note. Best days run at
-least 40 minutes behind, so a day's last visitors are counted before the next day is judged.
+least 65 minutes behind, so a day's last visitors are counted before the next day is judged.
 
 ## Traffic sources
 
@@ -258,21 +258,25 @@ are, and a day's visitors are of every kind of event.
 
 1. **Read:** each project's visitors on today and on each of the 28 days before it, and the start
    of each day's last half hour with any, in one read. It counts the half hours that ended at
-   least 40 minutes before the pass, and today is the day of the last one, so a day's last half
-   hour is counted after the day, and the day is judged with it.
-2. **Bursts:** a day's count leaves out the visitors of every burst note
-   ([annotations.md](annotations.md)) that reaches it, here and in the reads below, so automated
-   traffic neither makes a best day nor hides the next real one. The 40 minutes give the burst
-   pass time to note a burst: its last pass to see a visitor starts within 30 minutes of them, and
-   takes 3 at most. A burst's note doesn't tell how many of its visitors came on each side of a
-   midnight, so both days leave out all of them. It doesn't tell who they were either, so a visitor
-   that two notes count, one for each of two setups, is left out twice. Both only lower a day's
-   count. A dismissed burst note's visitors count, as whoever dismissed it says they were people.
-   With `PUG_BURST_NOTES_ENABLED` off no new burst gets a note, and those noted before stay left
-   out.
+   least 65 minutes before the pass, and today is the day of the last one, so a day's last half
+   hour is counted after the day, and the day is judged with it. The 65 minutes give the burst pass
+   time to count a visitor in a note: one who came while a burst was too slow to extend its note
+   joins it up to 60 minutes later, if more come by then, and that pass takes 3 at most.
+2. **Bursts:** each day's count, here and in the reads below, leaves out the visitors of burst
+   notes ([annotations.md](annotations.md)). A note tells how many visitors a burst brought, but not
+   how many of them came on each side of a midnight, nor which of them another note counts too, as
+   one does that came with two setups. So a day has two counts of people:
+   - **the fewest:** its visitors less those of every burst that reaches it, each burst's whole;
+   - **the most:** its visitors less only those who must have been a burst's. The days a burst
+     reaches had, together, no more people than their visitors less the burst's, so none of them
+     had more than that. With several bursts, the one that leaves the fewest counts.
+
+   A day is judged by its fewest against the most of the days before it, so what the notes don't
+   tell never makes a day the best. It can hide a best day: one that a burst reaches over a
+   midnight, or one after a day that had several bursts.
 3. **Candidates:** a project with no live note (below) whose today passes the best of those 28
-   days, by the rule in step 5. Only the candidates are read further back, in one read for the
-   zone: their visitors on each of the 400 days before today.
+   days, each by its fewest, by the rule in step 5. Only the candidates are read further back, in
+   one read for the zone: their visitors on each of the 400 days before today.
 4. **History:** a project needs at least 28 days with visitors among the 400, or a new project's
    every day would be its best yet. Only days since the project was created count toward the 28,
    its creation day included: a wrong clock or an import dates events before the project existed.
@@ -289,21 +293,33 @@ are, and a day's visitors are of every kind of event.
 This source's candidates are the projects that step 3 reads further back, and those of first AI
 visits (below).
 
+**What leaving bursts out misses.** It goes by the burst notes there are:
+
+- A burst's note counts the visitors who were new when it came. When they come back on a later day,
+  or open a page after a midnight that the burst ended before, that day counts them as people. So it
+  does those of automated traffic too slow or too small for a note.
+- A burst's note also counts the people who came meanwhile with the same browser setup, so they are
+  left out with it.
+- A dismissed burst note's visitors count, as whoever dismissed it says they were people.
+- With `PUG_BURST_NOTES_ENABLED` off no new burst gets a note, and those noted before stay left out.
+
 **The note.** A best day note spans its days, from the first's start to the end of the last's last
 half hour with a visitor. Its last day is always its best.
 
 - It is live, dismissed or not, while it reaches into yesterday or today, however little: one whose
   last day was the day before yesterday ended by yesterday's start, and today can't join it.
 - Yesterday is over, so a live note whose last day is yesterday takes that day's count and end
-  again when they moved, as they do with a day's last minutes and with events that come late.
-- Today joins a live note when it is a best day past the note's best day, by step 5, and the note
-  then reads "Best days yet, May 14 to 15: 260 visitors on May 15, past 180 on Apr 2."; a round
-  number one of its days reached and no earlier day did gets a sentence of its own: "No earlier day
-  reached 1,000."
+  again when they moved, as they do with events that come late.
+- Today joins a live note when it is a best day by step 5, past the note's best day and past the
+  most people yesterday can have had. The note then reads "Best days yet, May 14 to 15: 260 visitors
+  on May 15, past 180 on Apr 2."; a round number one of its days reached and no earlier day did gets
+  a sentence of its own: "No earlier day reached 1,000."
 - A note keeps the best day before it as stored when it started, holds 90 days at most, so that a
   best day after them doesn't join it, and is written only when its best day's visitors or its end
   move. It keeps its best day's visitors when a later pass counts fewer, as one does while a
-  burst's note has visitors too recent to count.
+  burst's note has visitors too recent to count. So when a burst is noted only after a best day
+  counted it, as after an outage of the burst pass, that count stays too high, and the next best day
+  has to pass it.
 - A chart shows a burst's visitors. When it so shows more on one of the note's best days, or on a
   day before them, than the note's counts, the note says so: "Best day yet: 240 visitors on May 14,
   past 180 on Apr 2, not counting likely automated ones." It goes on saying so once the burst's note
