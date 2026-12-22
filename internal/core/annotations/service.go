@@ -261,8 +261,9 @@ func (s *Service) Create(ctx context.Context, projectID, authorID string, n Pers
 // empty update mask do, still holding to the etag. It returns
 // ErrUnsupportedEmoji for an emoji Twemoji doesn't draw, ErrInvalidRange
 // when the fields it replaces and the ones it keeps make an invalid range,
-// ErrNotEditable for a burst note, and ErrNotFound when the project has no
-// such note, or the burst note is deleted.
+// ErrNotEditable for a note pug wrote, and ErrNotFound when the project has no
+// such note, pug's note is dismissed, or the note's origin is one this server
+// doesn't know.
 func (s *Service) Update(ctx context.Context, projectID, id, etag string, n PersonNote, replace Fields) (_ *annotationsv1.Annotation, err error) {
 	defer func() { recordFailure(ctx, "update", err) }()
 	if replace.Emoji && n.Emoji != "" && !drawable(n.Emoji) {
@@ -330,8 +331,8 @@ func (s *Service) Update(ctx context.Context, projectID, id, etag string, n Pers
 // later passes extend it instead of writing it again. With an etag it does so
 // only if the note is still at that etag, and returns ErrChanged otherwise. It
 // returns ErrNotFound when the project has no such note, pug's note is already
-// deleted, or the note's origin is one this server doesn't know, as List and
-// Get leave such a note out.
+// deleted, or the note's origin is one this server doesn't know, as List
+// leaves such a note out.
 func (s *Service) Delete(ctx context.Context, projectID, id, etag string) (err error) {
 	defer func() { recordFailure(ctx, "delete", err) }()
 	check, version := etag != "", etagVersion(etag)

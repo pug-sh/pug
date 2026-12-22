@@ -19,8 +19,8 @@ import (
 	"github.com/pug-sh/pug/internal/gen/repo/dbwrite"
 )
 
-// Span is the time a burst note covers. Both ends are moments a new visitor
-// arrived, so both are inclusive.
+// Span is the time a note pug wrote covers. A burst note's ends are both moments
+// a new visitor arrived, so both are inclusive. Any other note's end is exclusive.
 type Span struct{ Start, End time.Time }
 
 // Every burst note is about traffic, and its robot face tells it from a
