@@ -147,20 +147,24 @@ that brought customers reads apart from one that brought only visitors. A next s
 ingest didn't tag as a bot's, by fixed rules (`outcome.go`):
 
 - a conversion of pug's event catalog (`proto/common/events/v1`): `signup`, `trial_started`,
-  `subscription_started`, `checkout_started`, `add_to_cart`, `purchase`, `payment_succeeded`,
-  `app_install` or `file_downloaded`;
-- an event of the site's own, a kind the catalog doesn't hold, whose name reads as a conversion
-  (`book`, `contact`, `download`, `demo` and the like) and not as only looking at something
-  (`hover`, `view`, `seen`, `impression`, `shown`), so `tour_booked` counts and `quote_hovered`
-  doesn't;
+  `trial_converted`, `subscription_started`, `checkout_started`, `add_to_cart`, `purchase`,
+  `payment_succeeded`, `app_install` or `file_downloaded`;
+- an event of the site's own, a kind the catalog doesn't hold, whose name reads as a conversion that
+  went through. The name is read word by word, however it joins its words (`tour_booked`,
+  `tourBooked`), so `tour_booked` and `user_signed_up` count and `bookmark_added` doesn't. A name
+  that only looked at something (`quote_hovered`), failed (`signup_failed`), was called off or undone
+  (`booking_cancelled`, `newsletter_unsubscribed`), or set a list's filter or order
+  (`apply_filter`) doesn't count either;
 - a click on a text of at most 40 characters that reads as a call to action ("Book now", "Start
   free", "Pricing"): a button's, not a paragraph's;
-- a click on a link that calls or writes to somebody (`tel:`, `sms:`, `mailto:`, WhatsApp) or books
-  a time (Calendly, Cal.com), by the click's `href`, which only newer browser SDKs send. A link that
-  shares the page by email or WhatsApp names nobody and doesn't count. For the 28 days after a site
-  starts sending `href`, the usual share still misses some of these clicks;
-- a form sent from a page, or to an action, that isn't for signing in or searching, which visitors
-  do with no step toward anything.
+- a click on a link that calls or writes to somebody (`tel:`, `sms:`, `mailto:`, WhatsApp, Telegram,
+  Skype, FaceTime) or books a time (Calendly, Cal.com), by the click's `href`, which only newer
+  browser SDKs send. A link that shares the page by email or WhatsApp names nobody and doesn't count,
+  nor does a public Telegram name. For the 28 days after a site starts sending `href`, the usual
+  share still misses some of these clicks;
+- a form that isn't for signing in or out or for searching, which visitors do with no step toward
+  anything. Pug judges it by its page's path and its action's, read word by word, so a form on
+  `/blog/designing-a-logo` counts and one sent to `/logout` doesn't.
 
 A visitor took one when it came within a day of their first page view from the domain over the
 note's span. The visitors are distinct ids, as in the note's own count, but a step is matched to

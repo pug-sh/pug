@@ -1466,11 +1466,11 @@ func (b0 TrafficSourceDetails_builder) Build() *TrafficSourceDetails {
 // What a traffic source's visitors did after arriving. A next step is an event,
 // not tagged as a bot's, that pug counts by fixed rules: a signup, a purchase
 // or another conversion of pug's event catalog; an event of the site's own
-// whose name reads as one; a click on a short text that reads as a call to
-// action, or on a link that contacts somebody or books a time; or a form sent
-// from a page, or to an action, that isn't for signing in or searching. A
-// visitor took one when it came within a day of their first page view of the
-// period counted.
+// whose name reads as one that went through; a click on a short text that reads
+// as a call to action, or on a link that contacts somebody or books a time; or a
+// form that isn't for signing in or out or for searching. A visitor took one when
+// it came within a day of their first page view of the period counted, under any
+// id that identify() gave them.
 type TrafficSourceOutcome struct {
 	state                                protoimpl.MessageState `protogen:"opaque.v1"`
 	xxx_hidden_VisitorCount              int64                  `protobuf:"varint,1,opt,name=visitor_count,json=visitorCount"`

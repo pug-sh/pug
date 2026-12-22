@@ -22,30 +22,38 @@ const (
 	// stepWindow is how long after a visitor's first page view a next step
 	// counts.
 	stepWindow = 24 * time.Hour
-	// conversionName matches the kind of a site's own event that reads as a
-	// conversion.
-	conversionName = `(?i)(sign.?up|regist|purchase|order|checkout|subscri|trial|book|reserv|appointment|lead|contact|enquir|inquir|demo|quote|download|install|apply|join|waitlist|upgrade)`
-	// lookingName matches one that reads as only looking at something, such as
-	// quote_hovered.
-	lookingName = `(?i)(hover|view|seen|impression|shown)`
+	// conversionName matches the words of a site's own event kind that read as a
+	// conversion. Those in its last group must end there: a bookmark is no
+	// booking, a leaderboard no lead and an installment no install.
+	conversionName = `(?i)\b(signup|sign(ed)? up\b|regist(er|rat)|purchas|(pre)?order|check ?out|subscri|trial|reserv|appointment|contact|enquir|inquir|quote|download|apply|waitlist|upgrad|` +
+		`(book(s|ed|ings?)?|leads?|demos?|install(s|ed|ation)?|join(s|ed)?)\b)`
+	// notConvertedName matches the words of one that only looked at something
+	// (quote_hovered, but not interview_booked), failed, was called off or undone
+	// (signup_failed, booking_cancelled), or set a list's order or filter.
+	notConvertedName = `(?i)((^|[^r])view|overview|hover|seen|impression|shown|` +
+		`fail|error|invalid|blocked|\bdenied\b|declin|reject|abandon|cancel|refund|expir|\bend(ed|ing)\b|remov|delet|dismiss|skip|\bclosed?\b|` +
+		`filter|\bsort)`
 	// callToAction matches a click's text that reads as a call to action.
-	callToAction = `(?i)\b(book|buy|order|subscribe|sign ?up|get started|start|try|contact|call|whatsapp|download|join|register|demo|enquire|quote|apply|checkout|add to cart|pricing)\b`
+	callToAction = `(?i)\b(book|buy|order|subscribe|sign[- ]?up|get started|start|try|contact|call|whatsapp|download|join|register|demo|enquire|quote|apply|checkout|add to cart|pricing)\b`
 	// maxActionRunes is the longest click text that can read as a call to
 	// action: a button's, not a paragraph's.
 	maxActionRunes = 40
 	// contactLink matches a click's href that calls or writes to somebody, or
-	// books a time. A link that only shares the page names nobody ("mailto:",
-	// "https://wa.me/"), so it doesn't match.
-	contactLink = `(?i)^((tel|sms|mailto|whatsapp):[^?]|https?://(wa\.me/[^?]|(api|web)\.whatsapp\.com/send/?\?phone=|calendly\.com/|cal\.com/))`
-	// notAGoalForm matches the path or action of a form for signing in or
-	// searching, which visitors send with no step toward anything.
-	notAGoalForm = `(?i)(sign.?in|log.?in|auth|password|search)`
+	// books a time. The browser SDK sends "redacted" for a number or an address. A
+	// link that only shares the page names nobody ("mailto:", "https://wa.me/"),
+	// so it doesn't match, nor does a public Telegram name, such as a channel's.
+	contactLink = `(?i)^((tel|sms|mailto|whatsapp|tg|facetime|facetime-audio|skype|callto|sips?):[^?]|` +
+		`https?://(wa\.me/[^?]|(api|web)\.whatsapp\.com/send/?\?phone=|(t\.me|telegram\.(me|dog))/redacted|calendly\.com/|cal\.com/))`
+	// notAGoalForm matches the words of the page or action of a form for signing
+	// in or out or for searching, which visitors send with no step toward
+	// anything. It doesn't match designing, authors, authentic or research.
+	notAGoalForm = `(?i)((sign|log)(in|out)([^g]|$)|\b(sign|log) (in|out)\b|auth(\b|enticat|ori[sz]|[nz]\b)|password|(^|[^e])search)`
 )
 
 // stepKinds are the conversions of pug's event catalog, each a next step.
 var stepKinds = []string{
-	"signup", "trial_started", "subscription_started", "checkout_started", "add_to_cart", "purchase",
-	"payment_succeeded", "app_install", "file_downloaded",
+	"signup", "trial_started", "trial_converted", "subscription_started", "checkout_started", "add_to_cart",
+	"purchase", "payment_succeeded", "app_install", "file_downloaded",
 }
 
 // catalogKinds are the kinds of pug's event catalog (proto/common/events/v1),
@@ -68,24 +76,33 @@ func catalog() []string {
 	return kinds
 }
 
-// ownConversion is an event of the site's own whose kind reads as a
-// conversion.
+// words is the SQL of an expression's words with one space between them, so that
+// a pattern's \b finds where a word starts and ends: tour_booked, tourBooked and
+// tour-booked are all "tour booked".
+func words(expr string) string {
+	return "replaceRegexpAll(" + expr + `, '([a-z])([A-Z])|[^A-Za-z]+', '\\1 \\2')`
+}
+
+// ownConversion is an event of the site's own whose kind reads as a conversion
+// that went through.
 func ownConversion() chq.Condition {
 	return chq.And(
 		chq.RawCond("NOT has(?, e.kind)", catalogKinds),
-		chq.RawCond("match(e.kind, ?)", conversionName),
-		chq.RawCond("NOT match(e.kind, ?)", lookingName),
+		chq.RawCond("match("+words("e.kind")+", ?)", conversionName),
+		chq.RawCond("NOT match("+words("e.kind")+", ?)", notConvertedName),
 	)
 }
 
 // nextStep is the next-step rule: a conversion of pug's catalog, an event of
 // the site's own that reads as one, a click on a short text that reads as a
 // call to action or on a link that contacts somebody or books a time, or a form
-// sent from a page, or to an action, that isn't for signing in or searching. It
-// reads a click's text and href only to judge it. Its columns are those of an
-// events scan with the alias e.
+// that isn't for signing in or out or for searching. It judges a form by its
+// page's path and its action's, never by the action's hostname, which is the same
+// for each of a site's forms, and reads a click's text and href only to judge it.
+// Its columns are those of an events scan with the alias e.
 func nextStep() chq.Condition {
 	text, href, action := chq.PropertyExprAliased("text", "e"), chq.PropertyExprAliased("href", "e"), chq.PropertyExprAliased("action", "e")
+	form := "concat(e.pathname, ' ', replaceRegexpOne(" + action + ", '^[A-Za-z]+://[^/]*', ''))"
 	return chq.Or(
 		chq.RawCond("has(?, e.kind)", stepKinds),
 		ownConversion(),
@@ -101,7 +118,7 @@ func nextStep() chq.Condition {
 		),
 		chq.And(
 			chq.Eq("e.kind", "form_submit"),
-			chq.RawCond("NOT match(concat(e.pathname, ' ', "+action+"), ?)", notAGoalForm),
+			chq.RawCond("NOT match("+words(form)+", ?)", notAGoalForm),
 		),
 	)
 }
