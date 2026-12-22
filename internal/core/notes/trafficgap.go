@@ -50,6 +50,15 @@ func blockStart(end time.Time, k int) time.Time {
 	return end.Add(-time.Duration(k+1) * blockLen)
 }
 
+// since leaves out what is dated before the project was created: a wrong clock's
+// event, or an import's.
+func (c gapCounts) since(created time.Time) gapCounts {
+	if c.first.Before(created) {
+		c.first = created
+	}
+	return c
+}
+
 // counted reports whether block k before end starts at or after the project's
 // first events. A block before them is left out, not counted as zero. Blocks
 // start earlier as k grows, so the counted ones are always 0 to some k.
@@ -142,7 +151,7 @@ func (s *Service) trafficGaps(ctx context.Context, projects []Project, now time.
 		if err := ctx.Err(); err != nil {
 			return res, errors.Join(append(errs, failed(ctx, "cut the traffic gaps short", err))...)
 		}
-		c := counts[p.ID]
+		c := counts[p.ID].since(p.Created)
 		usual, judged := gapUsual(c, end)
 		if judged && usual >= gapMinUsual {
 			res.Candidates++
@@ -165,7 +174,8 @@ func (s *Service) trafficGaps(ctx context.Context, projects []Project, now time.
 // the 31 blocks read is older than c.first says, and is judged again with every
 // block counted: its blocks without visitors lower the usual day.
 func (s *Service) noteGap(ctx context.Context, r reader, p Project, c gapCounts, end time.Time, usual int64, res *Result) error {
-	older, err := r.firstEvents(ctx, []string{p.ID}, time.Unix(0, 0), c.first)
+	// From the half hour the project was created in, which can hold its first events.
+	older, err := r.firstEvents(ctx, []string{p.ID}, p.Created.Truncate(halfHour), c.first)
 	if err != nil {
 		return failed(ctx, "read a project's first events", err, slog.String("project_id", p.ID))
 	}

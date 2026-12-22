@@ -506,3 +506,53 @@ func TestGapsStopAtTheDeadline(t *testing.T) {
 		t.Errorf("%d error lines, want 1:\n%s", n, logs.String())
 	}
 }
+
+// createdAt makes when the time the project was created.
+func (f *fixture) createdAt(t *testing.T, project string, when time.Time) {
+	t.Helper()
+	if _, err := f.pg.Exec(t.Context(), "update projects set create_time = $1 where id = $2", when, project); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A device whose clock is wrong can date an event before the project existed. The
+// blocks before then have no visitors because there was no project.
+func TestEventsBeforeTheProjectDoNotHideAGap(t *testing.T) {
+	f := newFixture(t)
+	for _, c := range []struct {
+		name string
+		k    int // the block that holds the event
+	}{
+		{"in the blocks read", 25},
+		{"before them", 200},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			p := f.project(t, "")
+			f.createdAt(t, p, blockStart(gapEnd, 11))
+			f.insert(t, blocks(p, "human", gapEnd, stopped(0))...)
+			f.insert(t, visits(p, "wrong-clock", 1, blockStart(gapEnd, c.k), time.Hour, "")...)
+
+			gapPass(t, f.gapsOn(), gapNow)
+			checkGapSpan(t, f.oneGap(t, p), blockStart(gapEnd, 1), gapEnd)
+		})
+	}
+}
+
+// A project's first events often come in the half hour it was created in, whose
+// bucket starts before the project does. This one was tried out then, silent for
+// weeks, and had visitors for nine days.
+func TestFirstEventsAsTheProjectWasCreatedCount(t *testing.T) {
+	f := newFixture(t)
+	p := f.project(t, "")
+	halfHour := blockStart(gapEnd, 60)
+	f.createdAt(t, p, halfHour.Add(17*time.Minute))
+	f.insert(t, visits(p, "try-out", 1, halfHour.Add(20*time.Minute), time.Minute, "")...)
+	f.insert(t, blocks(p, "human", gapEnd, func(k int) int {
+		if k >= 2 && k <= 10 {
+			return 100
+		}
+		return 0
+	})...)
+
+	f.checkNoGap(t, gapPass(t, f.gapsOn(), gapNow), p)
+}

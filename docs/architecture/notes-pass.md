@@ -185,8 +185,9 @@ blocks 2 to 29 are the history. Only the note's text uses the project's zone, fo
 1. **Read:** each project's visitors in each block, of every kind of event, and its first half hour
    with events in the 31 blocks before `end`. A project with no rows there has no visitors in any
    block.
-2. **History:** a block counts when it starts at or after the project's first events. One before
-   them is left out, not counted as zero, so a project that breaks in its first week is still
+2. **History:** a block counts when it starts at or after both the project's first events and its
+   creation, since a device with a wrong clock can date an event before the project existed. One
+   before them is left out, not counted as zero, so a project that breaks in its first week is still
    judged, and at least 2 history blocks must count. The usual day is the smaller of two medians,
    the upper middle value when the count is even: of the counted blocks among 2 to 8, the week
    before, and of all counted blocks. A single surge day can't move a median, and the smaller one
@@ -197,8 +198,8 @@ blocks 2 to 29 are the history. Only the note's text uses the project's zone, fo
    otherwise. A block with no visitors is compared as if it had one, so a weekend with none isn't a
    fall from one with four or fewer. A real stop passes, since the week before was normal. On a site
    with no weekend visitors that stops on a Friday, it passes once both blocks are weekdays.
-4. **Older projects:** before a new note, one more read looks for events before those 31 blocks. A
-   project that has any is judged again with all 28 history blocks counted, so that a week of
+4. **Older projects:** before a new note, one more read looks for events before those 31 blocks, back
+   to the project's creation. A project that has any is judged again with all 28 history blocks counted, so that a week of
    visitors after months of silence doesn't end in a gap note.
 
 This source's candidates are the projects with a usual day of at least 20 at step 2.
