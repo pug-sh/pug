@@ -202,7 +202,8 @@ blocks still has its note extended.
   would run on across the recovery. Each pass reads those hours again, so passes that didn't run
   neither end a note nor hide a recovery. If visitors stay away for another two days, that is a new
   gap, with a note of its own.
-- A note grows to 90 days at most.
+- A note grows to 90 times 24 hours at most. Its visitors are counted over its own span, so unlike a
+  traffic source note's, its limit can fall within a day.
 - A project that stays dead gets no second note while the pass runs: its note runs on, and by the
   time it stops, the project's medians are far under 20. If no pass writes for two days, with the
   job stopped or the switch off, the note is no longer live, and a gap still going on after that
