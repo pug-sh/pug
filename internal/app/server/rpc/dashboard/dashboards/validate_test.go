@@ -484,6 +484,19 @@ func TestInsightTileContent_RejectsSessionStats(t *testing.T) {
 	}
 }
 
+func TestInsightTileContent_RejectsUsualRange(t *testing.T) {
+	spec := insightsv1.InsightQuerySpec_builder{
+		InsightType: insightsv1.InsightType_INSIGHT_TYPE_USUAL_RANGE.Enum(),
+		Events: []*insightsv1.EventQuery{insightsv1.EventQuery_builder{
+			Event: commonv1.EventFilter_builder{Kind: proto.String("page_view")}.Build(),
+		}.Build()},
+	}.Build()
+	err := protovalidate.Validate(dashboardsv1.InsightTileContent_builder{Spec: spec}.Build())
+	if !violatesRule(err, "insight_tile.no_usual_range") {
+		t.Fatalf("expected insight_tile.no_usual_range, got %v", err)
+	}
+}
+
 func TestInsightTileContent_RejectsSessionMetricsOnTrends(t *testing.T) {
 	spec := insightsv1.InsightQuerySpec_builder{
 		InsightType: insightsv1.InsightType_INSIGHT_TYPE_TRENDS.Enum(),

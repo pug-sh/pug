@@ -1,0 +1,386 @@
+package insights
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"time"
+
+	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
+
+	"github.com/pug-sh/pug/internal/cookieless"
+	chq "github.com/pug-sh/pug/internal/core/clickhouse"
+	insightsv1 "github.com/pug-sh/pug/internal/gen/proto/shared/insights/v1"
+	"github.com/pug-sh/pug/internal/tzx"
+)
+
+// What a usual range goes by. See docs/architecture/insights.md (Usual range).
+const (
+	usualDaysBack = 28  // how far back a past day may lie
+	usualMaxDays  = 10  // only so many past days count, the most recent
+	usualMinDays  = 3   // past days a usual total needs
+	usualBandDays = 5   // past days an hour's band needs
+	usualEmpty    = 50  // visitors a past day needs to count
+	usualBusy     = 10  // an hour's median visitors from which an hour of 0 means tracking was off
+	usualFloor    = 500 // visitors the middle one of the past days needs
+)
+
+// usualRange answers a USUAL_RANGE request: the count over its time_range, as a segmentation gives
+// it, and what is usual there.
+func (e *Executor) usualRange(ctx context.Context, projectID string, req *insightsv1.QueryRequest, now time.Time) (*insightsv1.UsualRangeResult, error) {
+	loc, err := tzx.Load(req.GetTimezone())
+	if err != nil {
+		return nil, &InvalidQueryError{Message: err.Error(), err: err}
+	}
+	totalQuery, usedRollup, err := segmentationQueryForExecution(req, projectID, now, e.rollup)
+	if err != nil {
+		return nil, buildQueryError(ctx, projectID, "usual range", usedRollup, err)
+	}
+	from, to := req.GetTimeRange().GetFrom().AsTime().In(loc), req.GetTimeRange().GetTo().AsTime().In(loc)
+	if to.After(now) {
+		to = now.In(loc)
+	}
+	days := pastDays(from, to)
+
+	var total float64
+	eg, egCtx := e.group(ctx)
+	if len(days) > 0 {
+		sql, args, err := e.pastDaysQuery(projectID, req, days)
+		if err != nil {
+			return nil, buildQueryError(ctx, projectID, "usual range", false, err)
+		}
+		eg.Go(func() error {
+			return e.ch.eachRow(egCtx, "count past days", projectID, sql, args, func(rows driver.Rows) error {
+				var day, isTotal uint8
+				var hour time.Time
+				var count, visitors, size float64
+				if err := rows.Scan(&day, &hour, &isTotal, &count, &visitors, &size); err != nil {
+					return err
+				}
+				if isTotal == 1 {
+					days[day].total, days[day].size = count, size
+				} else {
+					days[day].hours[hour.Unix()], days[day].visitors[hour.Unix()] = count, visitors
+				}
+				return nil
+			})
+		})
+	}
+	eg.Go(func() (err error) {
+		total, err = e.QueryScalar(egCtx, projectID, totalQuery)
+		return err
+	})
+	if err := eg.Wait(); err != nil {
+		return nil, queryFailed(err)
+	}
+	result := usualOf(chartHours(from, to), days)
+	result.SetTotal(total)
+	return result, nil
+}
+
+// pastDay is a usual range's time_range moved back by whole days, and what it counts.
+type pastDay struct {
+	back     int // by how many days
+	from, to time.Time
+	next     time.Time         // from, a day later
+	total    float64           // the count over [from, to)
+	size     float64           // the visitors, or sessions, of [from, next)
+	hours    map[int64]float64 // the count by hour, keyed by the hour's start in Unix seconds
+	visitors map[int64]float64 // the visitors, or sessions, by hour, keyed alike
+}
+
+// pastDays returns [from, to) moved back by 1, 2 and up to usualDaysBack days. It leaves out a day that
+// has no time in it: one whose clocks skipped all of it, or every day when the clocks go back within
+// [from, to), as from 1:50 to 1:10.
+func pastDays(from, to time.Time) []pastDay {
+	var days []pastDay
+	next := from
+	for back := 1; back <= usualDaysBack; back++ {
+		d := pastDay{
+			back: back, from: daysBefore(from, back), to: daysBefore(to, back), next: next,
+			hours: map[int64]float64{}, visitors: map[int64]float64{},
+		}
+		if d.from.Before(d.to) {
+			days = append(days, d)
+		}
+		next = d.from
+	}
+	return days
+}
+
+// daysBefore moves t back by whole days of its own clock. If the clocks skipped that time, it returns
+// the moment they went forward, where AddDate returns a time up to an hour before or after it.
+func daysBefore(t time.Time, days int) time.Time {
+	before := t.AddDate(0, 0, -days)
+	if before.Hour() == t.Hour() && before.Minute() == t.Minute() {
+		return before
+	}
+	_, forward := before.AddDate(0, 0, -1).ZoneBounds()
+	return forward
+}
+
+// pastDaysQuery counts days, all in one read. Its rows are (day, hour, is_total, count, visitors,
+// size), day being an index into days. is_total marks a day's own row, whose hour means nothing.
+//
+// The read comes in pieces, cut at every instant where a day's from, to or next lies, so that each
+// piece is in a day's range or out of it as a whole. A piece can be in several days' ranges, since a
+// time_range may be longer than a day. A day counts a visitor once, by merging the states of its
+// pieces.
+func (e *Executor) pastDaysQuery(projectID string, req *insightsv1.QueryRequest, days []pastDay) (string, []any, error) {
+	var froms, tos, nexts []time.Time
+	for _, d := range days {
+		froms, tos, nexts = append(froms, d.from), append(tos, d.to), append(nexts, d.next)
+	}
+	cuts := slices.SortedFunc(slices.Values(slices.Concat(froms, tos, nexts)), time.Time.Compare)
+
+	q := chq.NewQuery()
+	count, size := "sumIf(n, at < ends)", "sumIf(n, at < next)"
+	visitors := count
+	if req.GetSpec().GetSession() != nil {
+		if err := pastSessions(q, projectID, req, cuts); err != nil {
+			return "", nil, err
+		}
+	} else {
+		if err := e.pastEvents(q, projectID, req, cuts); err != nil {
+			return "", nil, err
+		}
+		users := insightsv1.AggregationType_AGGREGATION_TYPE_UNIQUE_USERS
+		people := ""
+		if excludeCookielessForAgg(req.GetSpec(), users) {
+			people = " AND cookieless = 0"
+		}
+		visitors, size = "uniqMergeIf(u, at < ends"+people+")", "uniqMergeIf(u, at < next"+people+")"
+		if aggregationType(req) == users {
+			count = visitors
+		}
+	}
+	return q.
+		With("days", chq.NewQuery().
+			Select("toUInt8(number) AS day").
+			SelectExpr("CAST(?, 'Array(Int64)')[day + 1] AS starts", millis(froms)).
+			SelectExpr("CAST(?, 'Array(Int64)')[day + 1] AS ends", millis(tos)).
+			SelectExpr("CAST(?, 'Array(Int64)')[day + 1] AS next", millis(nexts)).
+			// puglint:exempt (it reads no table)
+			From(fmt.Sprintf("numbers(%d)", len(days)))).
+		Select("day", "hour", "toUInt8(grouping(hour)) AS is_total").
+		Select("toFloat64("+count+") AS count", "toFloat64("+visitors+") AS visitors", "toFloat64("+size+") AS size").
+		From("pieces CROSS JOIN days").
+		Where(chq.RawCond("at >= starts AND at < greatest(ends, next)")).
+		GroupBy("GROUPING SETS ((day), (day, hour))").
+		WithQueryCache(analyticsCacheTTL).
+		WithStandardGrouping().
+		Build()
+}
+
+// pastEvents adds to q the pieces of an event: for each chart hour, last cut before it (at) and
+// whether its visitors are cookieless, how many events there are (n) and the state of their visitors
+// (u). They come from the 30-minute rollup where it serves the chart, but for the half hours that a
+// cut splits, which come from events.
+func (e *Executor) pastEvents(q *chq.Query, projectID string, req *insightsv1.QueryRequest, cuts []time.Time) error {
+	from, to := cuts[0], cuts[len(cuts)-1]
+	conds, err := eventConditions(req, projectID)
+	if err != nil {
+		return err
+	}
+	hour, err := bucketExpr(req.GetGranularity(), "occur_time", req.GetTimezone())
+	if err != nil {
+		return err
+	}
+	events := chq.NewQuery().
+		Select(hour+" AS hour").
+		SelectExpr(lastCut("occur_time"), millis(cuts)).
+		Select("toUInt8(startsWith(distinct_id, '"+cookieless.IDPrefix+"')) AS cookieless", "count() AS n", "uniqState(distinct_id) AS u").
+		From("events").
+		Where(chq.Eq("project_id", projectID), chq.Gte("occur_time", from), chq.Lt("occur_time", to)).
+		Where(conds...).
+		GroupBy("hour", "at", "cookieless")
+	if e.rollup != use30mRollup || !eventRollupSpec(req.GetSpec()) || !tzx.OffsetsAligned(from.Location(), rollup30mGrain, from, to) {
+		q.With("pieces", events)
+		return nil
+	}
+
+	hour, err = bucketExpr(req.GetGranularity(), "bucket", req.GetTimezone())
+	if err != nil {
+		return err
+	}
+	var split []int64 // the half hours that a cut splits, by their start
+	var spans []timeSpan
+	for _, cut := range cuts {
+		half := cut.Truncate(rollup30mGrain)
+		if ms := half.UnixMilli(); !half.Equal(cut) && !slices.Contains(split, ms) {
+			split, spans = append(split, ms), append(spans, timeSpan{half, half.Add(rollup30mGrain)})
+		}
+	}
+	reads := []*chq.Query{chq.NewQuery().
+		Select(hour+" AS hour", "toInt64(toUnixTimestamp(bucket)) * 1000 AS at", "cookieless", "cnt AS n", "uniq_state AS u").
+		From(rollup30mTable).
+		Where(
+			chq.Eq("project_id", projectID),
+			chq.Eq("dim_name", totalDimName),
+			rollupKind(req),
+			chq.Gte("bucket", from),
+			chq.Lt("bucket", to),
+			chq.When(len(split) > 0, chq.RawCond("NOT has(CAST(?, 'Array(Int64)'), at)", split)),
+			botExclusionCond(excludeBots(req.GetSpec()), ""),
+		)}
+	if len(split) > 0 {
+		reads = append(reads, events.Where(edgeSpans(spans)))
+	}
+	q.WithUnion("pieces", chq.UnionAll(reads...))
+	return nil
+}
+
+// pastSessions adds to q the pieces of a session query: for each chart hour and last cut before it
+// (at), how many sessions started (n).
+func pastSessions(q *chq.Query, projectID string, req *insightsv1.QueryRequest, cuts []time.Time) error {
+	from, to := cuts[0], cuts[len(cuts)-1]
+	sessions, err := sessionRowsQuery(req.GetSpec(), projectID, from, to, sessionStartedIn(from, to))
+	if err != nil {
+		return err
+	}
+	hour, err := bucketExpr(req.GetGranularity(), "start_time", req.GetTimezone())
+	if err != nil {
+		return err
+	}
+	q.With("sessions", sessions).
+		With("pieces", chq.NewQuery().
+			Select(hour+" AS hour").
+			SelectExpr(lastCut("start_time"), millis(cuts)).
+			Select("count() AS n").
+			From("sessions").
+			GroupBy("hour", "at"))
+	return nil
+}
+
+// lastCut selects as at the last of its argument's cuts at or before column, all of them in Unix
+// milliseconds.
+func lastCut(column string) string {
+	return "roundDown(toUnixTimestamp64Milli(" + column + "), CAST(?, 'Array(Int64)')) AS at"
+}
+
+// millis returns times in Unix milliseconds, a finer time rounded up as chq.Gte and chq.Lt round it.
+func millis(times []time.Time) []int64 {
+	ms := make([]int64, len(times))
+	for i, t := range times {
+		ms[i] = t.Add(time.Millisecond - time.Nanosecond).UnixMilli()
+	}
+	return ms
+}
+
+// chartHours returns the start of each of the chart's hours that [from, to) touches.
+func chartHours(from, to time.Time) []time.Time {
+	var hours []time.Time
+	for t := hourStart(from); t.Before(to); t = hourStart(t.Add(time.Hour)) {
+		hours = append(hours, t)
+	}
+	return hours
+}
+
+// hourStart returns the start of the chart's hour that t is in. The chart counts a day's hours from its
+// midnight, so once the clocks have moved by half an hour, as on Lord Howe Island, the rest of that
+// day's hours start at half past.
+func hourStart(t time.Time) time.Time {
+	midnight := time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, t.Location())
+	return t.Add(-(t.Sub(midnight) % time.Hour))
+}
+
+func isWeekend(t time.Time) bool {
+	return t.Weekday() == time.Saturday || t.Weekday() == time.Sunday
+}
+
+// usualOf returns a usual range's answer but for its own total. hours are the chart's hours that its
+// time_range touches, and days its past days, from the most recent back.
+func usualOf(hours []time.Time, days []pastDay) *insightsv1.UsualRangeResult {
+	type pastHour struct {
+		count    float64
+		visitors float64 // or sessions
+		weekend  bool
+		missing  bool // none of the day's hours starts at that time
+	}
+	past := make([][]pastHour, len(days)) // by day, then by hour of time_range
+	empty := make([]bool, len(days))
+	for d, day := range days {
+		empty[d] = day.size < usualEmpty
+		for _, hour := range hours {
+			at := daysBefore(hour, day.back)
+			sameTime := at.Hour() == hour.Hour() && at.Minute() == hour.Minute()
+			past[d] = append(past[d], pastHour{
+				count:    day.hours[at.Unix()],
+				visitors: day.visitors[at.Unix()],
+				weekend:  isWeekend(at),
+				missing:  !sameTime || !hourStart(at).Equal(at),
+			})
+		}
+	}
+
+	// A day doesn't count when it is empty, or was broken: an hour that is usually busy had nobody.
+	out := slices.Clone(empty)
+	for h := range hours {
+		for _, weekend := range []bool{false, true} {
+			var visitors []float64
+			for d := range days {
+				if p := past[d][h]; !empty[d] && !p.missing && p.weekend == weekend {
+					visitors = append(visitors, p.visitors)
+				}
+			}
+			if len(visitors) == 0 || median(visitors) < usualBusy {
+				continue
+			}
+			for d := range days {
+				if p := past[d][h]; !p.missing && p.weekend == weekend && p.visitors == 0 {
+					out[d] = true
+				}
+			}
+		}
+	}
+
+	// counts returns what count says of the most recent days it finds alike, and nothing when they
+	// are fewer than atLeast or have too few visitors.
+	counts := func(atLeast int, count func(d int) (n float64, alike bool)) []float64 {
+		var ns, sizes []float64
+		for d, day := range days {
+			if n, alike := count(d); alike && !out[d] && len(ns) < usualMaxDays {
+				ns, sizes = append(ns, n), append(sizes, day.size)
+			}
+		}
+		if len(ns) < atLeast || median(sizes) < usualFloor {
+			return nil
+		}
+		return ns
+	}
+	result := &insightsv1.UsualRangeResult{}
+	totals := counts(usualMinDays, func(d int) (float64, bool) {
+		for h, hour := range hours {
+			if past[d][h].weekend != isWeekend(hour) {
+				return 0, false
+			}
+		}
+		return days[d].total, true
+	})
+	if len(totals) > 0 {
+		result.SetUsualTotal(median(totals))
+	}
+	for h, hour := range hours {
+		band := counts(usualBandDays, func(d int) (float64, bool) {
+			p := past[d][h]
+			return p.count, !p.missing && p.weekend == isWeekend(hour)
+		})
+		if len(band) > 0 {
+			result.SetPoints(append(result.GetPoints(), insightsv1.UsualRangePoint_builder{
+				Time: timestamppb.New(hour),
+				Low:  proto.Float64(slices.Min(band)),
+				High: proto.Float64(slices.Max(band)),
+			}.Build()))
+		}
+	}
+	return result
+}
+
+// median returns the middle one of values, or the mean of the middle two. There must be one.
+func median(values []float64) float64 {
+	sorted := slices.Sorted(slices.Values(values))
+	n := len(sorted)
+	return (sorted[(n-1)/2] + sorted[n/2]) / 2
+}

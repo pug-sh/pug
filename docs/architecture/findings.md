@@ -131,7 +131,7 @@ before the window. Growth of 3 times a week, a weekly send and a spike of up to
 three days all keep their weeks. A first day is nearly always a partial one, so
 only weeks that start after it count.
 
-**`EXCLUSION_NOTE`.** An incident note or a burst note that covers at least a
+**`EXCLUSION_NOTE`.** An incident note or a note pug wrote that covers at least a
 tenth of a week's window leaves it out, with the note's `annotation_id`. A point
 covers nothing, and an ongoing note covers everything after its start. The rule
 runs after the one above, so a week from before the first day stays
@@ -194,11 +194,15 @@ values can share it. `lead` is unset when nothing is half an event off.
 ## Notes near it
 
 `nearby` lists the project's notes that start up to 24 hours before the window
-or overlap it, at most 20, the nearest to its start first. Each has its emoji,
-first line as its title (at most 100 characters), category, times, and how long
-before the window it starts, unset when it starts inside. A burst note shows only
-that, never what the burst pass saw, since API keys and assistants read findings
-too. Its text is what the pass saw, so its title is "Likely automated traffic". Explain reads the notes from the oldest baseline window on, for the rule
+or overlap it, at most 20, the nearest to its start first. When more are near,
+people's notes are kept before pug's, which can be 20 a day from traffic sources
+alone. Each has its emoji, first line as its title (at most 100 characters),
+category, times, and how long before the window it starts, unset when it starts
+inside. A note pug wrote shows only
+that, never what the pass saw, since API keys and assistants read findings too. Its
+text is what the pass saw, so its title is fixed by origin: "Likely automated
+traffic" for a burst, "Traffic from one source" for a traffic source, and "Visitors
+far below usual" for a gap. Explain reads the notes from the oldest baseline window on, for the rule
 above, in one paged read beside the counts.
 
 A note can't say when a change began inside the window, so nothing says "began 40

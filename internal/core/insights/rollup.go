@@ -108,15 +108,16 @@ func canUseEventRollup(spec *insightsv1.InsightQuerySpec, gran insightsv1.Granul
 	return eventRollupSpec(spec)
 }
 
-// eventRollupSpec reports whether a trends or segmentation spec reads only what
-// an event rollup keeps: no filters, at most one materialized breakdown, and a
-// count or visitor metric per event kind. The granularity is each rollup's own check.
+// eventRollupSpec reports whether a trends, segmentation or usual range spec reads
+// only what an event rollup keeps: no filters, at most one materialized breakdown, and
+// a count or visitor metric per event kind. The granularity is each rollup's own check.
 func eventRollupSpec(spec *insightsv1.InsightQuerySpec) bool {
 	// An insight type the rollup cannot serve falls back to the raw builder.
 	//exhaustive:ignore
 	switch spec.GetInsightType() {
 	case insightsv1.InsightType_INSIGHT_TYPE_TRENDS,
-		insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION:
+		insightsv1.InsightType_INSIGHT_TYPE_SEGMENTATION,
+		insightsv1.InsightType_INSIGHT_TYPE_USUAL_RANGE:
 	default:
 		return false
 	}
