@@ -1461,3 +1461,33 @@ func TestPassStopsAtItsDeadline(t *testing.T) {
 		})
 	}
 }
+
+// Three passes are each cut short after one note. Each starts at another project, so every project of the zone gets
+// one.
+func TestCutShortPassesGetToEveryProjectOfAZone(t *testing.T) {
+	f := newFixture(t)
+	var projects []string
+	var events []testutil.Event
+	for range 3 {
+		p := f.sourceProject(t, "")
+		projects = append(projects, p)
+		events = append(events, newSources(p, "blog", 3, 20, 4)...)
+	}
+	f.insert(t, events...)
+
+	prev := slog.Default()
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	for i := range projects {
+		ctx, cancel := context.WithCancel(t.Context())
+		slog.SetDefault(slog.New(onLine{Handler: slog.NewTextHandler(new(bytes.Buffer), nil), msg: "pug note", do: cancel}))
+		if _, err := f.on().Pass(ctx, sourceNow.Add(time.Duration(i)*passEvery)); !errors.Is(err, context.Canceled) {
+			t.Errorf("pass %d: error = %v, want the deadline's", i, err)
+		}
+		cancel()
+	}
+	for i, p := range projects {
+		if n := f.countNotes(t, p); n != 1 {
+			t.Errorf("project %d has %d notes, want 1", i, n)
+		}
+	}
+}
